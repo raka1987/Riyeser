@@ -18,7 +18,8 @@
   background: var(--cc-bg); color: var(--cc-text); font-family: var(--cc-font); font-size: 14px; line-height: 1.4; text-align: left; -webkit-font-smoothing: antialiased; }
 .cc-root[hidden] { display: none; }
 .cc-root *, .cc-root *::before, .cc-root *::after { box-sizing: border-box; }
-.cc-root button, .cc-root input, .cc-root select { font: inherit; color: inherit; }
+.cc-root button, .cc-root input, .cc-root select { font: inherit; }
+.cc-menu button, .cc-root .cc-qa, .cc-root .cc-stat, .cc-more button, .cc-root select, .cc-find input, .cc-n input { color: var(--cc-text); }
 .cc-root button { cursor: pointer; }
 .cc-root :focus-visible { outline: 2px solid var(--cc-accent); outline-offset: 2px; border-radius: 6px; }
 .cc-root h1:focus { outline: none; }
