@@ -130,6 +130,10 @@ body{overflow:hidden;user-select:none}
 .xinfo small{display:block;font-weight:600;color:var(--muted)}.xinfo.ok{background:var(--ok-bg);color:var(--ok)}.xinfo.bad{background:var(--warn-bg);color:var(--warn)}.xinfo[hidden]{display:none}
 .amtq{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}.amtq button{min-height:52px;border-radius:12px;border:1.5px solid var(--line);background:#fff;font-weight:700;font-size:17px}
 .amtq button.on{border-color:var(--green);background:var(--green-l);color:var(--green-d)}
+.clist{max-height:min(46vh,380px);overflow-y:auto}.clist button small{color:var(--muted);font-weight:600;white-space:nowrap}
+.cnew{border-top:1px solid var(--line);margin-top:10px;padding-top:10px}.cnew summary{font-weight:700;cursor:pointer;min-height:40px;display:flex;align-items:center;color:var(--green-d)}
+.chip .pts{margin-left:auto;background:var(--green-l);color:var(--green-d);border-radius:999px;padding:3px 10px;font-weight:700;font-size:13px;white-space:nowrap}.chip .pts[hidden]{display:none}
+@media (max-width:520px){.xrow.two{flex-direction:column}}
 .opener{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#e8f0fa;color:var(--navy);border-radius:12px;padding:8px 8px 8px 14px;font-weight:700}
 #pOpen .donec{margin:16px auto;gap:10px}#pOpen .keys button{min-height:48px}#pOpen .keys .kclr{min-height:42px}#pOpen .quick button{min-height:48px}
 .lowwarn{display:block;margin:0 0 10px;padding:9px 14px;border-radius:12px;background:var(--warn-bg);color:var(--warn);font-weight:600;font-size:14px;text-decoration:none}
@@ -197,7 +201,7 @@ body{overflow:hidden;user-select:none}
     <div class="seg" id="otype">{% if 'tables' in f %}<button data-t="dine_in" class="on">Dine-in</button>{% endif %}{% if 'takeaway' in f %}<button data-t="takeaway" class="{{ 'on' if 'tables' not in f }}">Takeaway</button>{% endif %}</div>
     {% endif %}
     {% if mode == 'restaurant' and 'tables' in f %}<button class="chip" id="tableBtn"><svg class="ic" viewBox="0 0 24 24"><path d="M3 9h18M5 9v11M19 9v11M7 5h10l2 4H5l2-4Z"/></svg><div><b id="tableLbl">Choose a table</b><small>Tap to pick the table</small></div></button>{% endif %}
-    {% if 'customer' in f %}<button class="chip" id="custBtn"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><div><b id="custLbl">{{ walk_in }}</b><small>Tap to choose a customer</small></div></button>{% endif %}
+    {% if 'customer' in f %}<button class="chip" id="custBtn"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><div style="min-width:0"><b id="custLbl">{{ walk_in }}</b><small>Tap to choose a customer</small></div><span class="pts" id="custPts" hidden></span></button>{% endif %}
     <div class="lines" id="lines"></div>
     <div class="cf">
       <div class="extra">
@@ -332,7 +336,10 @@ body{overflow:hidden;user-select:none}
   <div style="display:flex;gap:10px"><button class="btn" data-close style="flex:1">OK</button><a class="btn go" id="unkAdd" style="flex:1.4" href="#">Add a new product with this code</a></div></div></div>
 {% include "pos/_till_modals.html" %}
 {% if 'customer' in f %}<div class="modal" id="mCust"><div class="box"><h2>Choose a customer<button class="x" data-close>×</button></h2>
-  <label class="fld"><input id="cq" placeholder="Search customers"></label><div class="clist" id="clist"></div></div></div>{% endif %}
+  <label class="fld"><input id="cq" placeholder="{{ 'Name, phone number or loyalty card' if 'loyalty' in extras.on else 'Search customers' }}" autocomplete="off"></label><div class="clist" id="clist"></div>
+  {% if 'loyalty' in extras.on %}<details class="cnew" id="cNew"><summary>Add a new customer</summary>
+    <div class="xrow two" style="margin-top:10px"><input id="cnName" placeholder="Name" maxlength="120" aria-label="New customer's name"><input id="cnPhone" placeholder="Phone" inputmode="tel" maxlength="40" aria-label="New customer's phone"></div>
+    <p class="err" id="cnErr" style="margin:8px 0"></p><button type="button" class="btn go" id="cnAdd" style="width:100%">Add and choose</button></details>{% endif %}</div></div>{% endif %}
 {% endblock %}
 
 {% block scripts %}
@@ -346,7 +353,7 @@ const SHIFTS={{ shifts|tojson }}, FLOATS={{ floats|tojson }}, RULES={{ rules|toj
 const PINS={{ (tl_lock.pins_on if tl_lock else False)|tojson }}, SC={{ scanner|tojson }}, CAN_ADD={{ can_add_products|tojson }}, NEW_ITEM='{{ url_for('inventory.edit') }}';
 const PROMOS={{ promos|tojson }}, FLOOR={{ floor|tojson }}, CAN_SETUP={{ can_setup|tojson }}, TABLES_URL='{{ url_for('pos.tables_setup') }}';
 const TILL_LOC={{ till_locs|tojson }}, DRAWERS={{ drawers|tojson }}, LOCS={{ locations|tojson }}, MULTI_LOC={{ multi_loc|tojson }};
-const EX={{ extras|tojson }}, XON=new Set(EX.on), MORE=[];let scanHook=null;
+const EX={{ extras|tojson }}, XON=new Set(EX.on), MORE=[];let scanHook=null,afterDraw=()=>{},custHit=(i,q)=>CUSTOMERS[i].toLowerCase().includes(q),custSub=i=>'';
 const BYID={};ITEMS.forEach(i=>BYID[i.id]=i);const TILES=ITEMS.filter(i=>!i.parent);
 const U={open:'{{ url_for('pos.shift_open') }}',sale:'{{ url_for('pos.sale') }}',order:'{{ url_for('pos.save_order') }}',orders:'{{ url_for('pos.orders') }}',base:'{{ url_for('pos.register') }}',photo:'{{ url_for('pos.photo', iid=0) }}'.replace(/0$/,'')};
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
@@ -442,7 +449,7 @@ function draw(){
   if($('#tableBtn')){$('#tableBtn').style.display=otype==='dine_in'?'':'none';$('#tableLbl').textContent=table?'Table '+table:'Choose a table';}
   if($('#custLbl'))$('#custLbl').textContent=cust?CUSTOMERS[CUST_IDS.indexOf(+cust)]||WALK_IN:WALK_IN;
   if($('#tact'))$('#tact').hidden=!(orderId&&cart.length);
-  const dr=DRAWERS[till()];$('#nosale').hidden=!(dr&&dr.mode==='printer'&&dr.nosale!==false);keepCart();}
+  const dr=DRAWERS[till()];$('#nosale').hidden=!(dr&&dr.mode==='printer'&&dr.nosale!==false);afterDraw();keepCart();}
 function keepCart(){try{const k='riyeser.cart.'+till();if(!cart.length||billPart||paid.length)sessionStorage.removeItem(k);
   else sessionStorage.setItem(k,JSON.stringify({cart:cart.map(({_t,_own,_promo,...l})=>l),orderId,table,cust,otype,codes,at:Date.now()}));}catch(e){}}
 function restoreCart(){try{const v=JSON.parse(sessionStorage.getItem('riyeser.cart.'+till())||'null');
@@ -554,7 +561,7 @@ async function complete(){$('#complete').disabled=true;
   if(!d.ok){$('#payErr').textContent=d.error;updPay();
     if(d.reprice&&!paid.some(p=>p.txn_id)){keepCart();setTimeout(()=>location.reload(),3500);}  // fetch the prices and promotions as they are now
     return;}
-  last=d;cart.forEach(l=>takeStock(l.id,l.qty));
+  last=d;cart.forEach(l=>takeStock(l.id,l.qty));document.dispatchEvent(new CustomEvent('riyeser:sale-done',{detail:d}));
   const cardTot=(d.cards||[]).reduce((s,c)=>s+c.amount,0)||(d.method==='card'?d.total:0);
   $('#give').innerHTML=d.method==='card'?`<span>Paid by card</span><span class="n">${fmt(d.total)}</span>`:(d.paid_by&&!d.drawer)?`<span>${esc(d.paid_by)}</span><span class="n">${fmt(d.total)}</span>`:`<span>Give change</span><span class="n">${fmt(d.change)}</span>`;
   $('#giveCo').hidden=!d.cashout;$('#giveCo').innerHTML=d.cashout?`<span>Give cash out</span><span class="n">${fmt(d.cashout)}</span>`:'';
@@ -749,7 +756,7 @@ if($('#promoBtn')){$('#promoBtn').onclick=()=>{$('#codeIn').value='';$('#codeErr
 // a promotion that starts or ends while the till is open (a happy hour): the sale on screen follows the clock
 setInterval(()=>{if(!$$('.panel.show').length&&cart.length)draw();},20000);
 if($('#custBtn')){const dc=()=>{const q=$('#cq').value.trim().toLowerCase();
-  $('#clist').innerHTML=`<button data-cust=""><b>${esc(WALK_IN)}</b></button>`+CUSTOMERS.map((n,i)=>n!==WALK_IN&&(!q||n.toLowerCase().includes(q))?`<button data-cust="${CUST_IDS[i]}"><b>${esc(n)}</b></button>`:'').join('');};
+  $('#clist').innerHTML=`<button data-cust=""><b>${esc(WALK_IN)}</b></button>`+CUSTOMERS.map((n,i)=>n!==WALK_IN&&(!q||custHit(i,q))?`<button data-cust="${CUST_IDS[i]}"><b>${esc(n)}</b>${custSub(i)}</button>`:'').join('');};
   $('#custBtn').onclick=()=>{$('#cq').value='';dc();show('#mCust',true);$('#cq').focus();};$('#cq').addEventListener('input',dc);}
 // Tables / Held in the top menu
 $$('[data-open]').forEach(a=>a.addEventListener('click',async e=>{if(!a.closest('#tnav'))return;e.preventDefault();await loadOrders();a.dataset.open==='tables'?showTables():showOrders();}));

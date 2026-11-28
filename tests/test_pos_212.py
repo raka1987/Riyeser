@@ -384,3 +384,185 @@ def test_the_close_till_figures_count_gift_cards_apart_from_cash(shop):
     assert fig["other"] == [["Gift card / store credit", TEA]] and fig["total"] == 1000 + TEA
     page = c.get("/pos/close").data.decode()
     assert "Gift card / store credit" in page
+
+
+# ================================================================ 2. loyalty points
+def loyalty_on(s, **rates):
+    c = s["admin"]
+    c.post("/pos/setup", data={"mode": "retail", "features_for": "retail", "extras_shown": "1",
+                               "feature_retail": ["scan", "stock", "sku", "hold", "customer", "discount", "notes"],
+                               "extra": list(retail.EXTRA_KEYS)})
+    if rates:
+        data = {"points": "1", "spend": "1.00", "redeem_points": "100", "redeem_value": "1.00", "min_redeem": "100"}
+        data.update(rates)
+        c.post("/retail/loyalty/settings", data=data)
+
+
+def points(s, cid):
+    return one(s, "SELECT loyalty_points FROM contacts WHERE id=?", cid)
+
+
+def test_loyalty_is_off_until_it_is_turned_on(shop):
+    c = shop["admin"]
+    cust = customer(shop)
+    with shop["app"].app_context():
+        assert not retail.on(get_db(), "loyalty")
+    assert sell(c, [{"item_id": shop["tea"], "qty": 4}], customer_id=cust).get_json()["ok"]
+    assert points(shop, cust) == 0 and b"mPoints" not in c.get("/pos/").data
+    assert b"is turned off" in c.get("/retail/loyalty").data
+    r = sell(c, [{"item_id": shop["tea"], "qty": 1}], customer_id=cust, tenders=[{"method": "points", "amount": TEA}])
+    assert r.status_code == 400 and "turned off" in r.get_json()["error"]
+
+
+def test_a_customer_earns_points_on_what_they_spend_and_not_on_gift_cards(shop):
+    loyalty_on(shop)
+    c = shop["admin"]
+    cust = customer(shop)
+    d = sell(c, [{"item_id": shop["tea"], "qty": 4}, {"gift": {"amount": 5000}}], customer_id=cust).get_json()
+    assert d["ok"] and d["total"] == 4 * TEA + 5000
+    assert points(shop, cust) == 13                                       # 13.28 spent on tea: 13 points
+    assert d["customer"] == {"id": cust, "points": 13}
+    assert {n["text"] for n in d["notes"]} >= {"Points earned: 13", "Points balance: 13"}
+    assert "Points earned: 13" in c.get(f"/pos/receipt/{d['sale_id']}?view=1").data.decode()
+    # nobody chosen (the walk-in customer): no points for anyone
+    assert sell(c, [{"item_id": shop["tea"], "qty": 4}]).get_json()["ok"]
+    assert one(shop, "SELECT COUNT(*) FROM loyalty_txns") == 1
+    # 2 points for every 5.00
+    c.post("/retail/loyalty/settings", data={"points": "2", "spend": "5.00", "redeem_points": "100",
+                                             "redeem_value": "1.00", "min_redeem": "0"})
+    sell(c, [{"item_id": shop["tea"], "qty": 4}], customer_id=cust)
+    assert points(shop, cust) == 13 + 4
+    books_ok(shop)
+
+
+def test_points_pay_part_of_a_sale_and_post_to_loyalty_rewards(shop):
+    loyalty_on(shop, redeem_points="100", redeem_value="1.00", min_redeem="100")
+    c = shop["admin"]
+    cust = customer(shop)
+    with shop["app"].app_context():
+        db = get_db()
+        db.execute("UPDATE contacts SET loyalty_points=250 WHERE id=?", (cust,))
+        db.commit()
+    tea = [{"item_id": shop["tea"], "qty": 1}]
+    # 2.00 with 200 points, the rest (1.32) in cash
+    d = sell(c, tea, customer_id=cust, tenders=[{"method": "points", "amount": 200},
+                                                {"method": "cash", "tendered": 200}]).get_json()
+    assert d["ok"] and d["change"] == 200 - 132
+    assert points(shop, cust) == 250 - 200 + 1                             # earned on the 1.32 paid in money
+    assert bal(shop, "loyalty_rewards") == -200                            # an expense: what the programme cost
+    doc = q(shop, "SELECT d.* FROM documents d JOIN pos_sales p ON p.document_id=d.id WHERE p.id=?", d["sale_id"])[0]
+    assert doc["status"] == "paid" and doc["tax_total"] == 30              # the sale and its tax are unchanged
+    assert one(shop, "SELECT ref FROM pos_tenders WHERE sale_id=? AND method='points'", d["sale_id"]) == "200"
+    rc = c.get(f"/pos/receipt/{d['sale_id']}?view=1").data.decode()
+    assert "Loyalty points" in rc and "Points used: 200" in rc and "Points balance: 51" in rc
+    # not enough points, under the minimum, or nobody chosen: refused, nothing saved
+    r = sell(c, tea, customer_id=cust, tenders=[{"method": "points", "amount": 300}, {"method": "cash", "tendered": 100}])
+    assert r.status_code == 400 and "isn't enough" in r.get_json()["error"]
+    r = sell(c, tea, customer_id=cust, tenders=[{"method": "points", "amount": 50}, {"method": "cash", "tendered": 500}])
+    assert r.status_code == 400 and "from 100 points" in r.get_json()["error"]
+    r = sell(c, tea, tenders=[{"method": "points", "amount": 100}, {"method": "cash", "tendered": 500}])
+    assert r.status_code == 400 and "Choose the customer" in r.get_json()["error"]
+    assert one(shop, "SELECT COUNT(*) FROM pos_sales") == 1 and points(shop, cust) == 51
+    books_ok(shop)
+
+
+def test_a_void_and_a_refund_put_points_right(shop):
+    loyalty_on(shop)
+    c = shop["admin"]
+    cust = customer(shop)
+    with shop["app"].app_context():
+        db = get_db()
+        db.execute("UPDATE contacts SET loyalty_points=300 WHERE id=?", (cust,))
+        db.commit()
+    d = sell(c, [{"item_id": shop["tea"], "qty": 4}], customer_id=cust,
+             tenders=[{"method": "points", "amount": 300}, {"method": "cash", "tendered": 2000}]).get_json()
+    assert d["ok"] and points(shop, cust) == 10                            # 300 used, 10 earned on 10.28
+    c.post(f"/pos/sale/{d['sale_id']}/void", data={"reason": "Wrong item"})
+    assert points(shop, cust) == 300 and bal(shop, "loyalty_rewards") == 0
+    # a refund takes back what the refunded amount earned
+    d = sell(c, [{"item_id": shop["tea"], "qty": 4}], customer_id=cust).get_json()
+    assert points(shop, cust) == 313
+    lid = one(shop, "SELECT l.id FROM document_lines l JOIN pos_sales p ON p.document_id=l.document_id WHERE p.id=?",
+              d["sale_id"])
+    assert c.post(f"/pos/sale/{d['sale_id']}/refund", json={"lines": {str(lid): 2}, "method": "cash",
+                                                            "till_id": 1}).get_json()["ok"]
+    assert points(shop, cust) == 313 - 6                                   # 6.64 refunded: 6 points back
+    assert c.post(f"/pos/sale/{d['sale_id']}/refund", json={"lines": {str(lid): 2}, "method": "cash",
+                                                            "till_id": 1}).get_json()["ok"]
+    assert points(shop, cust) == 313 - 12                                  # never more than the sale earned (13)
+    books_ok(shop)
+
+
+def test_adjusting_points_needs_a_manager_and_a_reason(shop):
+    loyalty_on(shop)
+    cust = customer(shop)
+    sup, _ = add_user(shop, "sam", "supervisor", "9999", "Sam Supervisor")
+    add_user(shop, "casey", "cashier")
+    c = shop["app"].test_client()
+    c.post("/login", data={"username": "casey", "password": "pw-synthetic1"})
+    page = c.get(f"/retail/loyalty/{cust}").data
+    assert b"Manager PIN" in page and b"No points yet" in page
+    r = c.post(f"/retail/loyalty/{cust}/adjust", data={"direction": "add", "points": "50", "reason": "Goodwill",
+                                                       "manager_pin": "1234"}, follow_redirects=True)
+    assert b"A manager needs to approve this" in r.data and points(shop, cust) == 0
+    r = c.post(f"/retail/loyalty/{cust}/adjust", data={"direction": "add", "points": "50", "reason": "Goodwill",
+                                                       "manager_pin": "9999"}, follow_redirects=True)
+    assert b"50 points added" in r.data and points(shop, cust) == 50
+    log = q(shop, "SELECT * FROM pos_approvals WHERE action='points'")[0]
+    assert log["approved_by"] == sup and log["amount"] == 50 and log["reason"] == "Goodwill"
+    # the owner approves their own; more than the customer has can't come off
+    a = shop["admin"]
+    assert b"You can approve this yourself" in a.get(f"/retail/loyalty/{cust}").data
+    r = a.post(f"/retail/loyalty/{cust}/adjust", data={"direction": "off", "points": "80", "reason": "Correction"},
+               follow_redirects=True)
+    assert b"only has 50 points" in r.data and points(shop, cust) == 50
+    a.post(f"/retail/loyalty/{cust}/adjust", data={"direction": "off", "points": "20", "reason": "Correction"})
+    assert points(shop, cust) == 30
+    assert [t["kind"] for t in q(shop, "SELECT kind FROM loyalty_txns ORDER BY id")] == ["adjust", "adjust"]
+
+
+def test_finding_a_customer_by_phone_or_card_and_adding_one_at_the_till(shop):
+    loyalty_on(shop)
+    c = shop["admin"]
+    cust = customer(shop, phone="0400 000 001")
+    c.post(f"/retail/loyalty/{cust}/card", data={"code": "loyal-0001"})
+    page = c.get("/pos/").data.decode()
+    assert '"phone": "0400000001"' in page and '"code": "LOYAL0001"' in page and "Add a new customer" in page
+    assert b"Sample Customer" in c.get("/retail/loyalty?q=000+001").data
+    assert b"Sample Customer" in c.get("/retail/loyalty?q=LOYAL-0001").data
+    assert b"No customer matches" in c.get("/retail/loyalty?q=zzzz").data
+    other = customer(shop, "Other Customer")
+    r = c.post(f"/retail/loyalty/{other}/card", data={"code": "LOYAL 0001"}, follow_redirects=True)
+    assert b"Another customer already has that loyalty card" in r.data
+    new = c.post("/retail/customers/quick", json={"name": "New Shopper", "phone": "0400 000 009"}).get_json()
+    assert new["ok"] and new["phone"] == "0400000009"
+    dup = c.post("/retail/customers/quick", json={"name": "Someone Else", "phone": "0400-000-001"})
+    assert dup.status_code == 400 and "Sample Customer already has that phone number" in dup.get_json()["error"]
+    assert c.post("/retail/customers/quick", json={"name": " "}).status_code == 400
+    assert sell(c, [{"item_id": shop["tea"], "qty": 1}], customer_id=new["id"]).get_json()["customer"]["points"] == 3
+    rep = c.get("/retail/loyalty").data.decode()
+    assert "New Shopper" in rep and "Points customers hold" in rep
+
+
+def test_points_stay_on_the_shared_customer_for_the_other_programs(shop, monkeypatch):
+    loyalty_on(shop)
+    c = shop["admin"]
+    cust = customer(shop)
+    sell(c, [{"item_id": shop["tea"], "qty": 4}], customer_id=cust)
+    for ed in ("invoices", "plus", "bookings"):
+        monkeypatch.setenv("RIYESER_APP_EDITION", ed)
+        page = c.get("/retail/loyalty")
+        assert page.status_code == 200 and b"Sample Customer" in page.data
+        assert b"Earned on a sale" in c.get(f"/retail/loyalty/{cust}").data
+    assert c.get("/retail/loyalty/9999").status_code == 404
+
+
+def test_the_2_11_0_file_gets_loyalty_columns_with_everyone_at_zero(old):
+    c = old["admin"]
+    c.get("/pos/")
+    assert one(old, "SELECT COUNT(*) FROM contacts WHERE loyalty_points<>0") == 0
+    loyalty_on(old)
+    cust = one(old, "SELECT id FROM contacts WHERE name='Sample Customer'")
+    assert sell(c, [{"item_id": old["tea"], "qty": 4}], customer_id=cust).get_json()["customer"]["points"] == 13
+    with old["app"].app_context():
+        assert books_consistent(get_db()) == []

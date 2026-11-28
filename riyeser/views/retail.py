@@ -2,13 +2,14 @@
 They sit on their own pages (not the till's), so Riyeser Invoices, Accounting and Bookings open them too."""
 from datetime import date
 
-from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, abort
+from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, abort, g
 
 from ..db import get_db, to_cents, audit
 from ..ledger import PostingError
 from . import guarded, once, opt_int
 from .. import perms, retail
 from .. import store_credit as SC
+from .. import loyalty as LY
 
 bp = Blueprint("retail", __name__, url_prefix="/retail")
 
@@ -157,3 +158,143 @@ def gift_pay():
     flash(f"{request_money(amount)} of {doc['number']} paid by {SC.KINDS[card['kind']].lower()} {SC.mask(card['code'])}."
           f" {request_money(card['balance'])} is left on it.", "ok")
     return redirect(url_for("documents.pay", side="sale", contact=doc["contact_id"]))
+
+
+# ------------------------------------------------------------ customers at the till, and loyalty points
+@bp.route("/customers/quick", methods=["POST"])
+def quick_customer():
+    """Add a customer from the till (a name, and a phone number to find them by next time)."""
+    db = get_db()
+    d = request.get_json(silent=True) or request.form
+    name = str(d.get("name") or "").strip()[:120]
+    phone = str(d.get("phone") or "").strip()[:40]
+    if not perms.can("sales", perms.EDIT):
+        return jsonify(ok=False, error="Your user can't add customers. Ask a manager."), 403
+    if len(name) < 2:
+        return jsonify(ok=False, error="Type the customer's name."), 400
+    digits = "".join(ch for ch in phone if ch.isdigit())
+    if digits:
+        for r in db.execute("SELECT id, name, phone FROM contacts WHERE kind='customer' AND active=1 AND phone IS NOT NULL"):
+            if "".join(ch for ch in r["phone"] if ch.isdigit()) == digits:
+                return jsonify(ok=False, error=f"{r['name']} already has that phone number. Choose them from the list."), 400
+    cid = db.execute("INSERT INTO contacts (kind, name, phone, terms_days) VALUES ('customer',?,?,0)",
+                     (name, phone or None)).lastrowid
+    audit(db, "customer_quick_add", name)
+    db.commit()
+    return jsonify(ok=True, id=cid, name=name, phone=digits, code="", points=0)
+
+
+@bp.route("/loyalty")
+def loyalty():
+    off = _need("loyalty")
+    if off:
+        return off
+    db = get_db()
+    start, end = request.args.get("from") or date.today().replace(day=1).isoformat(), \
+        request.args.get("to") or date.today().isoformat()
+    rep = LY.report(db, start, end)
+    q = (request.args.get("q") or "").strip()
+    found = None
+    if q:
+        digits = "".join(ch for ch in q if ch.isdigit())
+        code = LY.clean_code(q)
+        found = [r for r in db.execute("SELECT id, name, phone, loyalty_code, loyalty_points FROM contacts WHERE"
+                                       " kind='customer' AND active=1 ORDER BY name")
+                 if q.lower() in r["name"].lower() or (len(digits) >= 3 and digits in "".join(
+                     ch for ch in (r["phone"] or "") if ch.isdigit())) or (code and code == LY.clean_code(r["loyalty_code"]))][:50]
+    return render_template("retail/loyalty.html", rep=rep, c=rep["conf"], start=start, end=end, q=q, found=found,
+                           can_change=perms.can("setup", perms.FULL), value_of=lambda p: LY.value_of(rep["conf"], p))
+
+
+@bp.route("/loyalty/settings", methods=["POST"])
+@guarded
+@once
+def loyalty_settings():
+    db = get_db()
+    if not perms.can("setup", perms.FULL):
+        raise PostingError("Only an owner or administrator can change the loyalty rates.")
+    f = request.form
+    vals = dict(spend=max(to_cents(f.get("spend") or "1"), 1), points=max(opt_int(f.get("points")) or 1, 1),
+                redeem_points=max(opt_int(f.get("redeem_points")) or 100, 1),
+                redeem_value=max(to_cents(f.get("redeem_value") or "1"), 1),
+                min_redeem=max(opt_int(f.get("min_redeem")) or 0, 0))
+    retail.save_settings(db, "loyalty", vals)
+    audit(db, "loyalty_settings", str(vals))
+    flash("Loyalty rates saved. They apply from the next sale; points already earned are kept.", "ok")
+    return redirect(url_for("retail.loyalty"))
+
+
+@bp.route("/loyalty/<int:cid>")
+def loyalty_member(cid):
+    off = _need("loyalty")
+    if off:
+        return off
+    db = get_db()
+    who = db.execute("SELECT * FROM contacts WHERE id=? AND kind='customer'", (cid,)).fetchone() or abort(404)
+    txns = db.execute("SELECT t.*, d.number, COALESCE(u.full_name, u.username) who FROM loyalty_txns t"
+                      " LEFT JOIN documents d ON d.id=t.document_id LEFT JOIN users u ON u.id=t.user_id"
+                      " WHERE t.contact_id=? ORDER BY t.id DESC LIMIT 300", (cid,)).fetchall()
+    words = dict(earn="Earned on a sale", redeem="Used to pay", adjust="Changed by hand",
+                 unearn="Taken back (refund or void)", unredeem="Put back (payment voided)")
+    c = LY.conf(db)
+    from .pos import self_approves
+    return render_template("retail/loyalty_member.html", who=who, txns=txns, words=words, c=c,
+                           worth=LY.value_of(c, who["loyalty_points"] or 0), reasons=LY.ADJUST_REASONS,
+                           is_manager=self_approves())
+
+
+@bp.route("/loyalty/<int:cid>/adjust", methods=["POST"])
+@guarded
+@once
+def loyalty_adjust(cid):
+    """Add or take off points by hand: a manager's approval (their own, or their PIN) and a reason, every time."""
+    db = get_db()
+    if not retail.on(db, "loyalty"):
+        raise PostingError("Loyalty points are turned off in POS setup.")
+    db.execute("SELECT 1 FROM contacts WHERE id=? AND kind='customer'", (cid,)).fetchone() or abort(404)
+    f = request.form
+    try:
+        pts = int((f.get("points") or "").strip())
+    except ValueError:
+        raise PostingError("Type the points as a whole number, for example 50 or -50.")
+    if f.get("direction") == "off":
+        pts = -abs(pts)
+    reason = (f.get("reason") or "").strip()
+    if not pts or not reason:
+        raise PostingError("Enter the points and choose a reason.")
+    from . import pos as P
+    if P.self_approves():
+        appr = P.self_approval(db, "points", f"customer {cid}", pts, reason)
+    else:
+        if P._fails(db, g.user["id"]) >= P.MAX_FAILS:
+            raise PostingError("Too many wrong tries. Wait 5 minutes, then try again.")
+        try:
+            who, method = P._find_approver(db, dict(P.approval_rules(db), method="pin"), f.get("manager_pin"), None)
+        except PostingError as e:
+            db.execute("INSERT INTO pos_auth_fails (user_id) VALUES (?)", (g.user["id"],))
+            audit(db, "pos_pin_failed", f"manager approval for points asked by {g.user['username']}")
+            db.commit()
+            raise PostingError(f"A manager needs to approve this. {e}")
+        appr = db.execute("INSERT INTO pos_approvals (action, ref, amount, reason, requested_by, approved_by, method,"
+                          " used_at) VALUES ('points',?,?,?,?,?,?,datetime('now','localtime'))",
+                          (f"customer {cid}", pts, reason, g.user["id"], who["id"], method)).lastrowid
+    new = LY.adjust(db, cid, pts, reason, appr)
+    flash(f"{abs(pts)} points {'added' if pts > 0 else 'taken off'}. The balance is now {new}.", "ok")
+    return redirect(url_for("retail.loyalty_member", cid=cid))
+
+
+@bp.route("/loyalty/<int:cid>/card", methods=["POST"])
+@guarded
+@once
+def loyalty_card(cid):
+    db = get_db()
+    db.execute("SELECT 1 FROM contacts WHERE id=? AND kind='customer'", (cid,)).fetchone() or abort(404)
+    code = LY.clean_code(request.form.get("code"))
+    if code and len(code) < 4:
+        raise PostingError("A loyalty card number needs at least 4 letters or numbers.")
+    if code and db.execute("SELECT 1 FROM contacts WHERE id<>? AND UPPER(REPLACE(REPLACE(loyalty_code,' ',''),'-',''))=?",
+                           (cid, code)).fetchone():
+        raise PostingError("Another customer already has that loyalty card.")
+    db.execute("UPDATE contacts SET loyalty_code=? WHERE id=?", (code or None, cid))
+    flash("Loyalty card saved: scan it at the till to choose this customer." if code else "Loyalty card removed.", "ok")
+    return redirect(url_for("retail.loyalty_member", cid=cid))

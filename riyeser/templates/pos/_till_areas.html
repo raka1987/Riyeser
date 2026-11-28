@@ -6,3 +6,8 @@
   <label class="fld" id="gcAmtBox" hidden style="margin:0"><span>Take this much from it</span><input id="gcAmt" inputmode="decimal" aria-label="Amount to take from the card"></label>
   <button type="button" class="btn go big" id="gcUse" disabled>Check the card first</button>
 </div>{% endif %}
+{% if 'loyalty' in extras.on %}<div class="xarea" data-area="points" id="pointsArea" hidden>
+  <div class="xinfo ok" id="lpInfo"></div>
+  <label class="fld" style="margin:0"><span>Points to use</span><input id="lpPts" inputmode="numeric" aria-label="Points to use"></label>
+  <button type="button" class="btn go big" id="lpUse">Use points</button>
+</div>{% endif %}

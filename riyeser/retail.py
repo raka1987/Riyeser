@@ -12,6 +12,8 @@ import json
 EXTRAS = [
     ("gift_cards", "Gift cards and store credit", "Sell and top up gift cards, pay with them, refund to store credit",
      None, True),
+    ("loyalty", "Loyalty points", "Customers earn points as they spend and pay with them later. Off until you "
+     "choose the rates", None, False),
 ]
 EXTRA_KEYS = {e[0] for e in EXTRAS}
 
@@ -46,6 +48,17 @@ def ensure_schema(db):
         entry_id INTEGER REFERENCES journal_entries(id), user_id INTEGER REFERENCES users(id), note TEXT,
         created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')))""")
     db.execute("CREATE INDEX IF NOT EXISTS gift_card_txns_card ON gift_card_txns(card_id)")
+    # ---- loyalty: points on the shared customer record, every change kept
+    _add(db, "contacts", (("loyalty_points", "INTEGER NOT NULL DEFAULT 0"),
+                          ("loyalty_code", "TEXT")))          # a loyalty card's number, to scan at the till
+    db.execute("""CREATE TABLE IF NOT EXISTS loyalty_txns (
+        id INTEGER PRIMARY KEY, contact_id INTEGER NOT NULL REFERENCES contacts(id),
+        kind TEXT NOT NULL,                        -- earn, redeem, adjust, unearn, unredeem
+        points INTEGER NOT NULL, balance_after INTEGER NOT NULL, document_id INTEGER REFERENCES documents(id),
+        payment_id INTEGER REFERENCES payments(id), amount INTEGER,       -- cents spent (earn) or paid (redeem)
+        approval_id INTEGER REFERENCES pos_approvals(id), user_id INTEGER REFERENCES users(id), note TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')))""")
+    db.execute("CREATE INDEX IF NOT EXISTS loyalty_txns_contact ON loyalty_txns(contact_id)")
 
 
 # ------------------------------------------------------------ the switches and each feature's settings
@@ -127,6 +140,7 @@ def special_account(db, key, code, name, kind, taxed=False):
 # key of the extra, the screen that manages it, its name in the menus
 SCREENS = [
     ("gift_cards", "retail.gift_cards", "Gift cards & store credit"),
+    ("loyalty", "retail.loyalty", "Loyalty points"),
 ]
 
 

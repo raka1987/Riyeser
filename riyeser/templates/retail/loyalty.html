@@ -1,0 +1,34 @@
+{% extends "base.html" %}{% block title %}Loyalty points{% endblock %}
+{% block content %}{% include "retail/_styles.html" %}
+<style>.ly-rate{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;line-height:2.2}.ly-rate input{width:92px;text-align:right}.ly-rate b{font-weight:600}</style>
+<div class="head"><div><h1>Loyalty points</h1><p class="sub">Customers earn points when their customer card is on the sale, and pay with points later. Points are kept on the customer, so every Riyeser program sees the same balance.</p></div>
+  <div class="actions"><a class="btn" href="{{ url_for('help.index') }}#loyalty">Help</a></div></div>
+<div class="rt-kpis">
+  <div class="rt-kpi"><div class="lbl">Points customers hold</div><div class="val">{{ '{:,}'.format(rep.outstanding) }}</div><div class="note">Worth {{ rep.value|money }} if all were used</div></div>
+  <div class="rt-kpi"><div class="lbl">Earned in this period</div><div class="val">{{ '{:,}'.format(rep.earned) }}</div><div class="note">After refunds and voids</div></div>
+  <div class="rt-kpi"><div class="lbl">Used in this period</div><div class="val">{{ '{:,}'.format(rep.used) }}</div><div class="note">{{ rep.used_value|money }} paid with points</div></div>
+</div>
+<div class="card">
+  <form class="rt-bar" method="get"><div style="flex:1 1 220px"><label for="lq">Find a customer</label><input id="lq" name="q" value="{{ q }}" placeholder="Name, phone number or loyalty card" autocomplete="off"></div>
+    <div><label for="lfrom">Report from</label><input id="lfrom" type="date" name="from" value="{{ start }}"></div><div><label for="lto">to</label><input id="lto" type="date" name="to" value="{{ end }}"></div>
+    <div><button class="btn">Show</button></div></form>
+  {% if found is not none %}<h2 style="margin-top:4px">Customers matching “{{ q }}”</h2>
+    {% if found %}<div class="tbl"><table><tr><th>Customer</th><th>Phone</th><th>Loyalty card</th><th class="rt-r">Points</th><th></th></tr>
+    {% for m in found %}<tr><td><a href="{{ url_for('retail.loyalty_member', cid=m.id) }}">{{ m.name }}</a></td><td>{{ m.phone or '' }}</td><td class="rt-code">{{ m.loyalty_code or '' }}</td><td class="rt-r num">{{ '{:,}'.format(m.loyalty_points or 0) }}</td><td class="rt-r"><a class="btn sm" href="{{ url_for('retail.loyalty_member', cid=m.id) }}">Open</a></td></tr>{% endfor %}</table></div>
+    {% else %}<div class="rt-empty"><b>No customer matches</b>Check the spelling, or add them under Customers. A customer starts earning as soon as they are chosen on a sale.</div>{% endif %}
+  {% endif %}
+  <h2 style="margin-top:{{ '18px' if found is not none else '4px' }}">Members</h2>
+  {% if rep.members %}<div class="tbl"><table><tr><th>Customer</th><th>Phone</th><th>Last activity</th><th class="rt-r">Points</th><th class="rt-r">Worth</th><th></th></tr>
+    {% for m in rep.members %}<tr><td><a href="{{ url_for('retail.loyalty_member', cid=m.id) }}">{{ m.name }}</a></td><td>{{ m.phone or '' }}</td><td>{{ (m.last_at or '')[:10]|ddate }}</td>
+      <td class="rt-r num">{{ '{:,}'.format(m.loyalty_points or 0) }}</td><td class="rt-r num">{{ value_of(m.loyalty_points or 0)|money }}</td><td class="rt-r"><a class="btn sm" href="{{ url_for('retail.loyalty_member', cid=m.id) }}">Open</a></td></tr>{% endfor %}
+    <tr class="tot"><td colspan="3"><b>{{ rep.members|length }} member{{ '' if rep.members|length == 1 else 's' }}</b></td><td class="rt-r num"><b>{{ '{:,}'.format(rep.outstanding) }}</b></td><td class="rt-r num"><b>{{ rep.value|money }}</b></td><td></td></tr></table></div>
+  {% else %}<div class="rt-empty"><b>No one has points yet</b>At the till, tap the customer box and choose the customer (find them by name or phone, or add them there). They earn points on that sale straight away.</div>{% endif %}
+</div>
+<div class="card"><h2 style="margin-top:0">Rates</h2>
+  <form method="post" action="{{ url_for('retail.loyalty_settings') }}"><fieldset {{ 'disabled' if not can_change }} style="border:0;padding:0;margin:0;min-width:0">
+  <div class="ly-rate"><span>Customers earn</span><input name="points" inputmode="numeric" value="{{ c.points }}" aria-label="Points earned"><span>point(s) for every</span><input name="spend" inputmode="decimal" value="{{ c.spend|cents }}" aria-label="Amount spent"><span>spent.</span></div>
+  <div class="ly-rate"><input name="redeem_points" inputmode="numeric" value="{{ c.redeem_points }}" aria-label="Points to redeem"><span>points pay</span><input name="redeem_value" inputmode="decimal" value="{{ c.redeem_value|cents }}" aria-label="Value of those points"><span>of a sale. Points can be used once a customer has</span><input name="min_redeem" inputmode="numeric" value="{{ c.min_redeem }}" aria-label="Fewest points to redeem"><span>or more.</span></div>
+  <p class="muted" style="font-size:13px;margin:10px 0 12px">With these rates a customer gets back <b>{{ '%.1f'|format(100.0 * c.points * c.redeem_value / (c.spend * c.redeem_points)) }}%</b> of what they spend. Gift cards bought, and anything paid with points, earn no points. In the books, points used go to “Loyalty Rewards” (an expense): the sale and its {{ tl.tax if tl.has_tax else 'tax' }} stay as they were.{% if not can_change %} Only an owner or administrator can change the rates.{% endif %}</p>
+  {% if can_change %}<button class="btn pri">Save rates</button>{% endif %}
+  </fieldset></form></div>
+{% endblock %}

@@ -49,3 +49,33 @@ $('#gcUse').onclick=()=>{const a=gcAmount();if(!gcCard||a<=0)return;
   if($('#pPay').classList.contains('show')&&$('#giftArea')&&!$('#giftArea').hidden){$('#gcCode').value=code;gcCheck();return true;}
   return prev?prev(code):false;};}
 {% endif %}
+{% if 'loyalty' in extras.on %}
+// ---- loyalty: find the customer by phone or loyalty card, show their points, pay with points
+const LC=EX.loyalty.conf, CINFO={};EX.loyalty.customers.forEach(c=>CINFO[c.id]=c);
+const ptsOf=id=>(CINFO[id]||{}).points||0, ptsValue=p=>Math.floor(p*LC.redeem_value/LC.redeem_points), ptsFor=c=>Math.ceil(c*LC.redeem_points/LC.redeem_value);
+const digits=s=>String(s||'').replace(/\D/g,''), codeOf=s=>String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+custHit=(i,q)=>{const c=CINFO[CUST_IDS[i]]||{},d=digits(q);return CUSTOMERS[i].toLowerCase().includes(q)||(d.length>=3&&(c.phone||'').includes(d))||(!!c.code&&c.code===codeOf(q));};
+custSub=i=>{const c=CINFO[CUST_IDS[i]]||{};return `<small>${c.points?c.points.toLocaleString()+' points':''}</small>`;};
+afterDraw=()=>{const e=$('#custPts');if(!e)return;const p=cust?ptsOf(+cust):0;e.hidden=!cust;e.textContent=p.toLocaleString()+' point'+(p===1?'':'s');};
+function ptsUsable(){if(!cust)return 0;const have=ptsOf(+cust)-paid.filter(p=>p.method==='points').reduce((a,p)=>a+p.points,0);return have>=LC.min_redeem?have:0;}
+{ const prev=updExtraPay;updExtraPay=()=>{prev();const b=$('#mPoints');if(!b)return;const ok=!billPart&&ptsUsable()>0&&ptsValue(ptsUsable())>0&&!paid.some(p=>p.method==='points');b.hidden=!ok;if(!ok&&method==='points'){$('#pointsArea').hidden=true;}}; }
+function lpDraw(){const have=ptsUsable(),want=Math.min(Math.max(parseInt($('#lpPts').value,10)||0,0),have,ptsFor(leftToPay())),amt=Math.min(ptsValue(want),leftToPay());
+  $('#lpInfo').innerHTML=`<span>${esc(CUSTOMERS[CUST_IDS.indexOf(+cust)]||'')}<small>${have.toLocaleString()} points</small></span><span class="n">${fmt(ptsValue(have))}</span>`;
+  $('#lpUse').disabled=amt<=0;$('#lpUse').textContent=amt>0?'Use '+ptsFor(amt).toLocaleString()+' points ('+fmt(amt)+')':'Nothing to use';return{want,amt};}
+{ const prev=openExtraPay;openExtraPay=m=>{prev(m);if(m==='points'){$('#lpPts').value=Math.min(ptsUsable(),ptsFor(leftToPay()));lpDraw();}}; }
+$('#lpPts').addEventListener('input',lpDraw);
+$('#lpUse').onclick=()=>{const {amt}=lpDraw();if(amt<=0)return;
+  paid.push({method:'points',amount:amt,points:ptsFor(amt),label:'Loyalty points',sub:ptsFor(amt).toLocaleString()+' points'});cardAmt=leftToPay();
+  if(!leftToPay())return complete();
+  toast(fmt(leftToPay())+' left to pay. Choose how.');method=null;$$('#methods button').forEach(b=>b.classList.remove('on'));$$('.xarea').forEach(x=>x.hidden=true);updPay();};
+// after a sale the customer's points are what the server says they are now
+document.addEventListener('riyeser:sale-done',e=>{const c=e.detail&&e.detail.customer;if(c&&CINFO[c.id])CINFO[c.id].points=c.points||0;});
+// a new customer from the till: name and phone, chosen straight away
+if($('#cnAdd'))$('#cnAdd').onclick=async()=>{$('#cnErr').textContent='';const d=await post(EX.urls.quick_customer,{name:$('#cnName').value,phone:$('#cnPhone').value});
+  if(!d.ok){$('#cnErr').textContent=d.error;return;}CUSTOMERS.push(d.name);CUST_IDS.push(d.id);CINFO[d.id]={id:d.id,phone:d.phone,code:'',points:0};EX.loyalty.customers.push(CINFO[d.id]);
+  cust=d.id;$('#cnName').value='';$('#cnPhone').value='';$('#cNew').open=false;show('#mCust',false);draw();toast(d.name+' added');};
+// scanning a loyalty card on the Sell screen chooses that customer (a product with the same code wins)
+{ const prev=scanHook;scanHook=code=>{if(prev&&prev(code))return true;
+  if($$('.modal.show,.panel.show').length||byCode(code))return false;const k=codeOf(code),c=EX.loyalty.customers.find(x=>x.code&&x.code===k);
+  if(!c)return false;cust=c.id;draw();if(SC.beep)RiyeserScanner.beep(true);toast((CUSTOMERS[CUST_IDS.indexOf(c.id)]||'Customer')+' · '+ptsOf(c.id).toLocaleString()+' points');return true;};}
+{% endif %}

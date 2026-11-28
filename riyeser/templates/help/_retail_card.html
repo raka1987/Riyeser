@@ -10,3 +10,12 @@
 <li><b>{{ tl.tax if tl.has_tax else 'Tax' }}:</b> Riyeser charges it when the card is spent, not when it is sold. Some countries want it when the card is sold: change this under Gift cards &amp; store credit, Settings. Ask your accountant which applies to you.</li>
 <li><b>Expiry:</b> cards never expire unless you choose a time under Settings. A lost card can be turned off; an expired or turned-off card's balance can be written off.</li>
 <li>Turn gift cards off (or on) under <b>POS setup</b>, Extras.</li></ul></div>{% endif %}
+{% if retail_on('loyalty') %}<div class="card"><h2 id="loyalty">Loyalty points</h2><ul>
+<li><b>Earning:</b> choose the customer on the sale (tap the customer box at the till) and they earn points on what they pay. Find them by name, phone number or by scanning their loyalty card, or add them there with <b>Add a new customer</b>. Gift cards bought, and anything paid with points, earn nothing.</li>
+<li><b>Paying with points:</b> on the payment screen tap <b>Points</b> (it shows once the customer has enough), choose how many, and pay the rest by cash or card.</li>
+<li><b>The receipt</b> shows points earned, points used and the balance.</li>
+<li><b>Refunds and voids</b> take back the points the refunded amount earned, and put back points that paid for a voided sale.</li>
+<li><b>Rates:</b> under <b>Loyalty points</b> in the menu, choose how many points for each amount spent and what the points are worth. The page shows what share of their spending customers get back.</li>
+<li><b>Changing points by hand</b> (goodwill, a correction): open the customer under Loyalty points. It needs a manager (or a manager's PIN) and a reason, and is kept in the override log.</li>
+<li><b>In the books:</b> points used go to <b>Loyalty Rewards</b> (an expense). The sale and its {{ tl.tax if tl.has_tax else 'tax' }} stay as they were.</li>
+<li>Loyalty is off until you turn it on under <b>POS setup</b>, Extras. Turning it off keeps everyone's points.</li></ul></div>{% endif %}

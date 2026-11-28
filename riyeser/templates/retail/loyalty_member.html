@@ -1,0 +1,26 @@
+{% extends "base.html" %}{% block title %}{{ who.name }}: loyalty points{% endblock %}
+{% block content %}{% include "retail/_styles.html" %}
+<div class="head"><div><h1>{{ who.name }}</h1><p class="sub">Loyalty points{% if who.phone %} · {{ who.phone }}{% endif %}</p></div>
+  <div class="actions"><a class="btn" href="{{ url_for('retail.loyalty') }}">All members</a><a class="btn" href="{{ url_for('contacts.edit', kind='customer', cid=who.id) }}">Customer card</a></div></div>
+<div class="rt-kpis"><div class="rt-kpi"><div class="lbl">Points now</div><div class="val">{{ '{:,}'.format(who.loyalty_points or 0) }}</div><div class="note">Worth {{ worth|money }}{% if (who.loyalty_points or 0) < c.min_redeem %} · can be used from {{ c.min_redeem }} points{% endif %}</div></div></div>
+<div class="rt-two">
+  <div class="card"><h2 style="margin-top:0">History</h2>
+    <div class="tbl"><table><tr><th>When</th><th>What happened</th><th>Document</th><th>By</th><th class="rt-r">Points</th><th class="rt-r">Balance</th></tr>
+    {% for t in txns %}<tr><td>{{ t.created_at[:16] }}</td><td>{{ words.get(t.kind, t.kind) }}{% if t.note %} <span class="muted">· {{ t.note }}</span>{% endif %}</td><td>{{ t.number or '' }}</td><td>{{ t.who or '' }}</td>
+      <td class="rt-r num">{{ '+' if t.points > 0 else '−' }}{{ '{:,}'.format(t.points|abs) }}</td><td class="rt-r num">{{ '{:,}'.format(t.balance_after) }}</td></tr>
+    {% else %}<tr><td colspan="6" class="wrap muted">No points yet. Choose {{ who.name }} on a sale at the till and they start earning.</td></tr>{% endfor %}</table></div></div>
+  <div>
+  <div class="card"><h2 style="margin-top:0">Add or take off points</h2>
+    <form method="post" action="{{ url_for('retail.loyalty_adjust', cid=who.id) }}"><div class="rt-set">
+      <div><label for="ldir">What to do</label><select id="ldir" name="direction"><option value="add">Add points</option><option value="off">Take points off</option></select></div>
+      <div><label for="lpts">How many</label><input id="lpts" name="points" inputmode="numeric" required></div>
+      <div><label for="lwhy">Reason</label><select id="lwhy" name="reason">{% for r in reasons %}<option>{{ r }}</option>{% endfor %}</select></div>
+      {% if not is_manager %}<div><label for="lpin">Manager PIN</label><input id="lpin" name="manager_pin" type="password" inputmode="numeric" autocomplete="off" required></div>{% endif %}
+      <div><button class="btn pri">Save</button></div></div>
+    <p class="muted" style="font-size:13px;margin:12px 0 0">{{ 'You can approve this yourself.' if is_manager else 'A manager needs to approve this with their PIN.' }} Every change is kept in the override log with who did it and why.</p></form></div>
+  <div class="card"><h2 style="margin-top:0">Loyalty card</h2>
+    <form method="post" action="{{ url_for('retail.loyalty_card', cid=who.id) }}" class="rt-acts"><div style="flex:1 1 180px"><label for="lcode">Card number (scan or type; empty = none)</label><input id="lcode" name="code" value="{{ who.loyalty_code or '' }}" maxlength="32" autocomplete="off"></div><button class="btn" style="align-self:flex-end">Save card</button></form>
+    <p class="muted" style="font-size:13px;margin:12px 0 0">Scan this card at the till to choose {{ who.name }} in one go. Without a card, find them by name or phone number.</p></div>
+  </div>
+</div>
+{% endblock %}

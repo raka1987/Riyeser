@@ -25,7 +25,7 @@ bp = Blueprint("pos", __name__, url_prefix="/pos")
 
 METHODS = {"cash": "Cash", "card": "Card / EFTPOS"}
 # Other ways to pay (2.12, each one an extra on POS setup): no money comes into the drawer or the card machine
-OTHER_TENDERS = {"gift": "Gift card / store credit"}
+OTHER_TENDERS = {"gift": "Gift card / store credit", "points": "Loyalty points"}
 METHOD_LABELS = {**METHODS, **OTHER_TENDERS, "split": "Split payment", "online": "Paid online", "bill": "Split bill",
                  "credit": "Store credit"}
 WALK_IN = "Walk-in Customer"
@@ -132,6 +132,7 @@ REASONS = {
     "refund": ["Faulty item", "Customer changed mind", "Wrong item", "Price error", "Other"],
     "discount": ["Damaged item", "Staff discount", "Price match", "Loyal customer", "Other"],
     "close": ["Gave wrong change", "Paid out from the till", "Counting error", "Unknown"],
+    "points": ["Goodwill", "Correction", "Promotion", "Joined with points", "Other"],
 }
 APPROVAL_TTL = timedelta(minutes=10)
 MAX_FAILS = 3
@@ -273,7 +274,7 @@ def approvals():
         sort="created_at", dir="desc", date_col="created_at", per_page=60, search=("reason", "asker", "approver"),
         search_hint="Reason or person", noun="approvals", choices=[
             Choice("action", "What", [("void", "Void sale"), ("refund", "Refund"), ("discount", "Discount"),
-                                      ("close", "Close till")])]))
+                                      ("close", "Close till"), ("points", "Loyalty points")])]))
     log = lst.fetch(db, "SELECT a.*, COALESCE(r.full_name, r.username) asker, COALESCE(m.full_name, m.username) approver"
                         " FROM pos_approvals a LEFT JOIN users r ON r.id=a.requested_by LEFT JOIN users m ON"
                         " m.id=a.approved_by")
@@ -697,6 +698,10 @@ def till_extras(db, mode):
             gst_on = db.execute("SELECT gst_registered FROM company WHERE id=1").fetchone()[0]
             rate = (tc["rate"] or 0) if tc and gst_on else 0
         out["gift"] = dict(rate=rate, print_code=c["print_code"])
+    if "loyalty" in on:
+        from .. import loyalty as LY
+        out["loyalty"] = dict(conf=LY.conf(db), customers=LY.till_customers(db))
+        out["urls"]["quick_customer"] = url_for("retail.quick_customer")
     return out
 
 
@@ -1044,6 +1049,8 @@ def _sale_reply(db, sid, low=None, repeat=False, drawer=None):
                    others=others, paid_by="Paid by " + METHOD_LABELS.get(s["method"], "").lower()
                    if s["method"] in OTHER_TENDERS else "Paid" if others else None,
                    notes=[dict(text=t, amount=a) for t, a in receipt_notes(db, s)],
+                   customer=dict(db.execute("SELECT c.id, c.loyalty_points points FROM contacts c JOIN documents d"
+                                            " ON d.contact_id=c.id WHERE d.id=?", (s["document_id"],)).fetchone()),
                    drawer_opened=bool(drawer and drawer["opened"]), drawer_error=drawer["error"] if drawer else None,
                    cards=[dict(scheme=x["card_scheme"], last4=x["card_last4"], auth=x["auth_code"],
                                amount=x["amount"], total=x["approved_amount"], tip=x["tip"]) for x in txns],
@@ -1086,6 +1093,18 @@ def after_sale_lines(db, doc_id, lines, customer_id=None):
             SC.after_sale(db, doc_id, lines, customer_id)
         except SC.CardError as e:
             raise PostingError(str(e))
+
+
+def earn_points(db, doc_id, cid, total, lines, tenders):
+    """Loyalty: the customer on the sale earns points on what they paid for goods (not on gift cards bought, and
+    not on the part paid with points)."""
+    from .. import retail
+    if not retail.on(db, "loyalty") or cid == walk_in_customer(db):
+        return 0
+    from .. import loyalty as LY
+    spent = total - sum(l["unit_price"] for l in lines if l.get("gift")) \
+        - sum(t["amount"] for t in tenders if t["method"] == "points")
+    return LY.earn(db, cid, doc_id, spent)
 
 
 def promo_time(at):
@@ -1148,6 +1167,17 @@ def _other_tender(db, t, doc_id, cid, today):
         except SC.CardError as e:
             raise PostingError(str(e))
         t["ref"] = str(card["id"])
+    elif t["method"] == "points":
+        from .. import loyalty as LY
+        if not retail.on(db, "loyalty"):
+            raise PostingError("Loyalty points are turned off in POS setup.")
+        if cid == walk_in_customer(db):
+            raise PostingError("Choose the customer first: points are kept on their customer card.")
+        try:
+            t["payment_id"], used = LY.redeem(db, cid, t["amount"], doc_id, today, reference="POS")
+        except LY.LoyaltyError as e:
+            raise PostingError(str(e))
+        t["ref"] = str(used)
 
 
 def record_tenders(db, sid, doc_id, cid, tenders, today, number, checkout, part_id=None):
@@ -1252,6 +1282,7 @@ def sale():
         number = db.execute("SELECT number FROM documents WHERE id=?", (doc_id,)).fetchone()[0]
         first_pid = record_tenders(db, sid, doc_id, cid, tenders, today, number, checkout)
         db.execute("UPDATE pos_sales SET payment_id=? WHERE id=?", (first_pid, sid))
+        earn_points(db, doc_id, cid, total, lines, tenders)
         if disc_approval:
             db.execute("UPDATE pos_approvals SET ref=? WHERE id=?", (f"sale {sid}", disc_approval))
         oid = opt_int(data.get("order_id"))
@@ -1320,8 +1351,8 @@ def receipt(sid):
 
 def receipt_notes(db, s):
     """Extra lines under a receipt's payments: [(text, cents or None)] (gift card codes and balances...)."""
-    from .. import store_credit as SC
-    return SC.receipt_notes(db, s["document_id"])
+    from .. import store_credit as SC, loyalty as LY
+    return SC.receipt_notes(db, s["document_id"]) + LY.receipt_notes(db, s["document_id"])
 
 
 def _receipt_till(db, s):
@@ -1491,8 +1522,10 @@ def void(sid):
         SC.undo_sale(db, s["document_id"])     # gift cards sold on this sale: only while they are unused
     except SC.CardError as e:
         raise PostingError(str(e))
+    from .. import loyalty as LY
+    LY.undo_sale(db, s["document_id"])         # the points the sale earned come back off
     for pid in pids or ([s["payment_id"]] if s["payment_id"] else []):  # a free sale (M28) has no payment
-        void_payment(db, pid)                  # (a gift card payment goes back on the card)
+        void_payment(db, pid)                  # (a gift card payment goes back on the card; points go back)
     void_document(db, s["document_id"])
     db.execute("UPDATE pos_sales SET voided=1 WHERE id=?", (sid,))
     audit(db, "pos_void", f"#{sid}: {reason}")
@@ -1602,6 +1635,8 @@ def refund(sid):
                                              f"Refund {s['number']}", eid)
         except SC.CardError as e:
             raise PostingError(str(e))
+        from .. import loyalty as LY
+        LY.on_refund(db, s["document_id"], total)     # the points this amount earned come back off
         for l, q in stock:
             item = db.execute("SELECT * FROM items WHERE id=?", (l["item_id"],)).fetchone()
             if not item["is_inventoried"]:

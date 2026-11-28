@@ -1,5 +1,6 @@
 // Riyeser POS 2.12 in a real browser: the extras built in the shared retail layer.
 //   1. gift cards and store credit: sell one, pay with it (part, with cash), check a balance, refund to store credit
+//   2. loyalty: find the customer by phone or loyalty card, earn points, pay with points, adjust, the report
 // Each part checks its screens at 1366x768, 1024x768 and 390 wide: no sideways scroll, no script errors, nothing
 // hanging out of its box, and nothing of ours in a new window.
 //   python tests/browser/serve_pos_212.py 8341 retail &
@@ -107,6 +108,58 @@ async function layout(b, base, urls, label, prep) {
       await addItem(p2, 'Surf Cap'); await p2.click('#pay'); await p2.click('#methods [data-m="gift"]');
       o = await overflows(p2, '#pPay .card'); const ms = await p2.$$eval('#methods button', bs => bs.map(x => Math.round(x.getBoundingClientRect().height)));
       check(await side(p2) <= 0 && !o.length && new Set(ms).size === 1 && !p2.errs.length, `${w}x${h} the payment screen with Gift card fits, its buttons the same height ${o.join('; ')} ${ms}`);
+      await p2.context().close();
+    }
+  }
+
+  // ================================================================ 2. loyalty points
+  if (want('loyalty')) {
+    const pg = await login(b, R); await openTill(pg, R);
+    // find the customer by phone number; their points show on the sale
+    await pg.click('#custBtn'); await pg.fill('#cq', '000 001');
+    check((await pg.$$('#clist [data-cust]')).length === 2 && (await pg.textContent('#clist')).includes('450 points'), 'the customer is found by phone number, with their points');
+    await shot(pg, '02-loyalty-find-customer');
+    await pg.click('#clist [data-cust]:has-text("Sample Customer")');
+    check((await pg.textContent('#custPts')).includes('450 points'), 'the sale shows the customer and their 450 points');
+    await addItem(pg, 'Surf Cap'); await pg.click('#pay');
+    check(await pg.isVisible('#mPoints'), 'Points is a way to pay once the customer has enough');
+    await pg.click('#mPoints');
+    check((await pg.inputValue('#lpPts')) === '450' && (await pg.textContent('#lpUse')).includes('4.50'), '450 points are worth 4.50 off this sale');
+    await shot(pg, '02-loyalty-pay-with-points');
+    await pg.click('#lpUse'); await pg.waitForSelector('#leftBox:not([hidden])');
+    check((await pg.textContent('#leftAmt')).includes('17.50'), '17.50 is left to pay after the points');
+    await pg.click('#methods [data-m="cash"]'); await pg.click('#quick [data-cash]'); await pg.click('#complete'); await pg.waitForSelector('#pDone.show');
+    const done = await pg.textContent('#doneCard');
+    check(done.includes('Points used: 450') && done.includes('Points earned: 17') && done.includes('Points balance: 17'), 'the sale-complete screen shows points used, earned and the balance');
+    await pg.click('#noRc');
+    // walk-in: no Points button; scanning the loyalty card chooses the customer
+    await addItem(pg, 'Board Wax'); await pg.click('#pay');
+    check(!(await pg.isVisible('#mPoints')), 'no Points button for a walk-in customer'); await pg.click('[data-back]');
+    await pg.evaluate(() => { for (const ch of 'LOYAL-0001') document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ch, bubbles: true })); document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+    await pg.waitForTimeout(250);
+    check((await pg.textContent('#custLbl')).includes('Sample Customer'), 'scanning the loyalty card chooses the customer');
+    // add a new customer at the till
+    await pg.click('#custBtn'); await pg.click('#cNew summary'); await pg.fill('#cnName', 'New Shopper'); await pg.fill('#cnPhone', '0400 000 077'); await pg.click('#cnAdd');
+    await pg.waitForSelector('#mCust:not(.show)', { state: 'attached' });
+    check((await pg.textContent('#custLbl')).includes('New Shopper') && (await pg.textContent('#custPts')).includes('0 points'), 'a new customer is added and chosen at the till');
+    await pg.click('#clear');
+    // the shared screens: the report, a member, adjusting points
+    await pg.goto(R + '/retail/loyalty'); await pg.waitForLoadState('load');
+    check((await pg.textContent('.rt-kpis')).includes('Points customers hold') && (await pg.textContent('.tbl')).includes('Sample Customer'), 'Loyalty points lists the members and what the points are worth');
+    await shot(pg, '02-loyalty-report');
+    await pg.click('.tbl a:has-text("Sample Customer")'); await pg.waitForLoadState('load');
+    await pg.fill('#lpts', '100'); await Promise.all([pg.waitForNavigation(), pg.click('form[action$="/adjust"] button')]);
+    check((await pg.textContent('.rt-kpis')).includes('117') && (await pg.textContent('.tbl')).includes('Changed by hand'), 'a manager adds 100 points with a reason, and it is in the history');
+    check(!pg.errs.length && !pg.popups.length, `loyalty: no script errors, nothing in a new window ${pg.errs.join(' | ')}`);
+    await pg.context().close();
+    await layout(b, R, ['/retail/loyalty', '/retail/loyalty?q=sample', '/retail/loyalty/2', '/pos/setup'], 'loyalty');
+    for (const [w, h] of SIZES) {
+      const p2 = await login(b, R, w, h); await openTill(p2, R);
+      await p2.click('#custBtn'); await p2.click('#cNew summary'); let o = await overflows(p2, '.modal.show .box');
+      check(await side(p2) <= 0 && !o.length, `${w}x${h} Choose a customer (with Add a new customer) fits ${o.join('; ')}`);
+      await p2.click('#clist [data-cust]:has-text("Sample Customer")'); await addItem(p2, 'Surf Cap'); await p2.click('#pay'); await p2.click('#mPoints');
+      o = await overflows(p2, '#pPay .card'); const ms = await p2.$$eval('#methods button', bs => bs.filter(x => x.getClientRects().length).map(x => Math.round(x.getBoundingClientRect().height)));
+      check(await side(p2) <= 0 && !o.length && new Set(ms).size === 1 && !p2.errs.length, `${w}x${h} the payment screen with Points fits ${o.join('; ')} ${ms}`);
       await p2.context().close();
     }
   }

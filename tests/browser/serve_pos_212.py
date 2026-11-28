@@ -55,6 +55,9 @@ with app.app_context():
         if qty:
             L.save_document(db, "purchase", dict(contact_id=sup, date=today),
                             [dict(item_id=iid, qty=qty, unit_price=cost, tax_code_id=tc["GST"])], "open")
+    from riyeser import retail  # noqa: E402
+    retail.save_switches(db, set(retail.EXTRA_KEYS))       # every 2.12 extra switched on
+    db.execute("UPDATE contacts SET loyalty_points=450, loyalty_code='LOYAL-0001' WHERE name='Sample Customer'")
     db.commit()
 c = app.test_client()
 c.post("/login", data={"username": "admin", "password": "admin"})

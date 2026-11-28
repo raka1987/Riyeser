@@ -651,6 +651,8 @@ def void_payment(db, payment_id):
     db.execute("UPDATE payments SET voided=1 WHERE id=?", (payment_id,))
     from . import store_credit
     store_credit.undo_payment(db, payment_id)   # paid with a gift card or store credit: it goes back on the card
+    from . import loyalty
+    loyalty.undo_payment(db, payment_id)        # paid with loyalty points: the points go back
     audit(db, "void_payment", str(payment_id))
 
 
