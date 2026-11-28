@@ -89,7 +89,7 @@ test('staff see none of it: no menu, no page, and the lock refuses anyone who is
   await assert.rejects(a.act('removePc', { id: U(5) }), /Unlock the Control centre first/);
   // the page is only drawn once the lock is open (central.js: ctx.admin is the lock's own answer)
   assert.match(src('renderer/central.js'), /admin: !!s\.open,/);
-  assert.match(src('renderer/central.js'), /\$\('#cclockv'\)\.hidden = !!s\.open; \$\('#ccroot'\)\.hidden = !s\.open;\s*\n\s*if \(!s\.open\) return renderLockView/);
+  assert.match(src('renderer/central.js'), /\$\('#cclockv'\)\.hidden = !!s\.open; \$\('#ccroot'\)\.hidden = !s\.open;\s*\n\s*if \(!s\.open\) \{[^\n]*\n[^\n]*\n\s*\['#ccbody', '#ccroot \[data-cc-navbox\]', '#ccroot \[data-cc-bar\]'\]\.forEach\(\(q\) => \{ \$\(q\)\.innerHTML = ''; \}\);\s*\n\s*return renderLockView/, 'locked: the page is emptied');
 });
 
 test('billing is for the owner only: not in an admin\'s menu, not drawn for them, not read for them', async () => {

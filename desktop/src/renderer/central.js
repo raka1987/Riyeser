@@ -1013,7 +1013,11 @@ function renderAdmin(focus) {
   if (!adminOpen()) return;
   const s = adm.state || { open: false, needed: true };
   $('#cclockv').hidden = !!s.open; $('#ccroot').hidden = !s.open;
-  if (!s.open) return renderLockView(adm.msg);
+  if (!s.open) {   // locked: nothing of the business stays in the page behind the lock
+    document.querySelectorAll('#ccbody [data-slot]').forEach((x) => $('#ccslots').appendChild(x));
+    ['#ccbody', '#ccroot [data-cc-navbox]', '#ccroot [data-cc-bar]'].forEach((q) => { $(q).innerHTML = ''; });
+    return renderLockView(adm.msg);
+  }
   cc.draw({ focus: !!focus, keep: !focus });
 }
 /** This PC's own parts, drawn into the page they sit in (they keep their ids from the Admin pop-up). */
