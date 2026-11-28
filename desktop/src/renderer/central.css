@@ -487,3 +487,18 @@ table.ot td:nth-child(2) { min-width: 260px; } table.ot td:nth-child(3) { min-wi
 .upconfirm .wrow { flex-wrap: wrap; }
 .upconfirm .setrow + .setrow { margin-top: 8px; } .upconfirm .askbody > .setrow:last-of-type { margin-bottom: 8px; }
 .upconfirm .setrow input[type=time] { width: auto; height: auto; font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 3px 6px; margin-top: 4px; }
+
+/* ---- the Control centre: a full page under the top bar (it was the Admin pop-up). Its own look is control-centre.css ---- */
+.main[hidden] { display: none; }
+.ccv { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
+.ccv[hidden] { display: none; }
+.ccv .admlockv { flex: 1; overflow-y: auto; display: grid; place-items: center; padding: 24px 16px; } .ccv .admlockv[hidden] { display: none; }
+.ccv .cc-root { flex: 1; }
+.ccv .lockcard { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 24px 26px; box-shadow: var(--shadow); }
+.lockcard h2 { margin: 10px 0 6px; font-size: 20px; } .lockic { color: var(--accent); } .locknote { margin: 14px 0 0 !important; }
+.tbbtn .ic { width: 16px; height: 16px; } .tbbtn [data-ic] { display: grid; }
+.tbbtn.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.cc-root .admsec h3 { margin: 0 0 12px; font-size: 14.5px; } .cc-root .admsec h4 { margin: 16px 0 8px; font-size: 13.5px; }
+.cc-root .admsec .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cc-root .tblwrap { overflow-x: auto; }
+@media (max-width: 560px) { #adminbtnt { display: none; } .tb { gap: 8px; padding: 0 12px; } .workh { margin-left: 0; } }

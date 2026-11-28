@@ -5,6 +5,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'">
   <title>Riyeser Central</title>
   <link rel="stylesheet" href="central.css">
+  <link rel="stylesheet" href="control-centre.css">
 </head>
 <body>
   <a class="skip" href="#tiles">Skip to your programs</a>
@@ -18,7 +19,7 @@
         <input id="q" type="search" placeholder="Search programs, customers, files…" autocomplete="off" spellcheck="false" aria-label="Search programs, customers and files" aria-controls="results">
         <button id="qclear" class="clear" hidden aria-label="Clear the search" data-ic="x"></button>
       </div>
-      <button id="adminbtn" class="tbbtn" aria-haspopup="dialog"><span aria-hidden="true">🔒</span> Admin</button>
+      <button id="adminbtn" class="tbbtn" aria-expanded="false" aria-controls="ccv"><span data-ic="lock" aria-hidden="true"></span><span id="adminbtnt">Control centre</span></button>
       <div class="avwrap">
         <button id="avbtn" class="av" aria-haspopup="menu" aria-expanded="false" aria-controls="avmenu" aria-label="Your account, Settings and Help"><span id="avtxt">R</span></button>
         <div id="avmenu" class="menu avmenu" role="menu" hidden></div>
@@ -43,36 +44,37 @@
         </section>
       </div>
     </main>
+    <!-- The Control centre (it was the 🔒 Admin pop-up): a full page for the owner and admins, same lock. control-centre.js
+         draws the menu and each page; this PC's own parts (updates, backups, online connections, demo mode, fresh
+         start, advanced) are kept here and shown inside the page they belong to. -->
+    <section id="ccv" class="ccv" aria-label="Control centre" hidden>
+      <div id="cclockv" class="admlockv" hidden></div>
+      <div id="ccroot" class="cc-root" hidden>
+        <nav class="cc-nav" data-cc-navbox aria-label="Control centre"></nav>
+        <div class="cc-main" data-cc-main id="ccmain">
+          <div data-cc-body id="ccbody"></div>
+          <div class="cc-slotbox" id="ccslots" hidden>
+            <section class="admsec cc-panel" data-slot="updates"><div id="updates" class="banner" hidden></div><div id="adm-updates"></div></section>
+            <section class="admsec cc-panel" data-slot="backups"><div id="adm-backups"></div></section>
+            <section class="admsec cc-panel" data-slot="online">
+              <div class="panel" id="onlinep" hidden><div class="ph"><span class="grow">Status</span><button class="lnk" id="onlinenow">Sync now <span class="chev">›</span></button></div><div id="online"></div></div>
+              <div id="adm-online"></div><div id="osset"></div></section>
+            <div class="cc-slotbox" data-slot="thispc">
+              <section class="admsec cc-panel"><h3>Demo mode</h3><div id="adm-demo"></div></section>
+              <section class="admsec cc-panel"><h3>Fresh start</h3><div id="adm-fresh"></div></section>
+              <section class="admsec cc-panel"><h3>Advanced</h3><div id="adm-advanced"></div></section>
+            </div>
+          </div>
+        </div>
+        <nav class="cc-bar" data-cc-bar aria-label="Control centre sections"></nav>
+      </div>
+    </section>
   </div>
 
   <!-- a small popover: Needs attention, and what a status chip is about -->
   <div id="pop" class="pop" role="dialog" aria-modal="false" hidden></div>
   <!-- a tile's ⋯ / right-click menu -->
   <div id="tmenu" class="menu tmenu" role="menu" hidden></div>
-
-  <!-- 🔒 Admin panel -->
-  <dialog id="admdlg" class="licdlg admdlg" aria-labelledby="admh">
-    <div class="admhead"><h2 id="admh">🔒 Admin</h2><span id="admwho" class="lbl"></span><span class="grow"></span><button class="btn s sm" id="admlock" hidden>Lock now</button><button class="x" data-close aria-label="Close">✕</button></div>
-    <div id="admlockv" class="admlockv" hidden></div>
-    <div id="admopen" class="admbody" hidden>
-      <nav class="admnav" id="admnav" aria-label="Admin sections"></nav>
-      <div class="admmain" id="admmain">
-        <section class="admsec" data-sec="overview"><h3>Overview</h3><div id="adm-overview"></div></section>
-        <section class="admsec" data-sec="pcs"><h3>PCs &amp; licences</h3><div id="adm-pcs"></div></section>
-        <section class="admsec" data-sec="people"><h3>People &amp; access</h3><div id="adm-people"></div></section>
-        <section class="admsec" data-sec="updates"><h3>Updates</h3><div id="updates" class="banner" hidden></div><div id="adm-updates"></div></section>
-        <section class="admsec" data-sec="online"><h3>Online connections</h3>
-          <div class="panel" id="onlinep" hidden><div class="ph"><span class="grow">Status</span><button class="lnk" id="onlinenow">Sync now <span class="chev">›</span></button></div><div id="online"></div></div>
-          <div id="adm-online"></div><div id="osset"></div></section>
-        <section class="admsec" data-sec="branches"><h3>Branches &amp; relay</h3><div id="adm-branches"></div></section>
-        <section class="admsec" data-sec="backups"><h3>Backups</h3><div id="adm-backups"></div></section>
-        <section class="admsec" data-sec="help"><h3>Get help &amp; diagnostics</h3><div id="adm-help"></div></section>
-        <section class="admsec" data-sec="demo"><h3>Demo mode</h3><div id="adm-demo"></div></section>
-        <section class="admsec" data-sec="fresh"><h3>Fresh start</h3><div id="adm-fresh"></div></section>
-        <section class="admsec" data-sec="advanced"><h3>Advanced</h3><div id="adm-advanced"></div></section>
-      </div>
-    </div>
-  </dialog>
 
   <dialog id="licdlg" class="licdlg">
     <form method="dialog" class="lichead"><b>Your Riyeser licence</b><button class="x" value="close" aria-label="Close">✕</button></form>
@@ -108,6 +110,7 @@
   <script src="demo-ui.js"></script>
   <script src="licence-ui.js"></script>
   <script src="launcher.js"></script>
+  <script src="control-centre.js"></script>
   <script src="central.js"></script>
   <script src="account-need.js"></script>
   <script src="company.js"></script>

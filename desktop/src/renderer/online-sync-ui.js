@@ -38,7 +38,7 @@
     }
     if (v === 'off') {
       const who = s.syncPc ? esc(s.syncPc) : 'Another PC';
-      return `${line(`<b>Off on this PC.</b> ${who} brings in what your website sends.`, s.otherPc ? 'Automatic: the PC with the company file does it. If that\'s this PC, choose “This PC” in Admin → Online connections.' : 'Turn it on in Admin → Online connections if this PC should do it.')}${links()}`;
+      return `${line(`<b>Off on this PC.</b> ${who} brings in what your website sends.`, s.otherPc ? 'Automatic: the PC with the company file does it. If that\'s this PC, choose “This PC” in Control centre → Settings → Online connections.' : 'Turn it on in Control centre → Settings → Online connections if this PC should do it.')}${links()}`;
     }
     if (v === 'paused') return line(`<b>Paused: demo mode is on.</b>`, 'What your website sends waits in your online post box until you leave demo mode.');
     if (v === 'starting') return line('<b>Checking…</b>', 'Riyeser Central is looking at your online post box.');

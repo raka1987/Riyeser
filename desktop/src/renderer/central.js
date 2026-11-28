@@ -36,6 +36,7 @@ const P = {
   help: '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.5a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6M12 17h.01"/>',
   out: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 16l-4-4 4-4M6 12h10"/>',
   key: '<circle cx="8" cy="14" r="4"/><path d="M11 11l8-8M16 6l2 2M14 8l2 2"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   pc: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
   doc: '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/>',
   pdf: '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/><path d="M9.5 16.5h5M9.5 13h5"/>',
@@ -107,7 +108,7 @@ function renderTop() {
   const a = who(); const s = coState();
   $('#adminbtn').hidden = a.who === 'individual';
   const nm = (s.company && s.company.your_name) || (s.signedIn || '').split('@')[0] || '';
-  const ini = (demoState.on ? 'Ricky' : nm).trim().split(/[\s._-]+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+  const ini = (demoState.on ? 'Sam Carter' : nm).trim().split(/[\s._-]+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
   if (ini) $('#avtxt').textContent = ini; else $('#avtxt').innerHTML = icon('user', 20);
   $('#avbtn').title = s.signedIn ? `Signed in as ${s.signedIn}` : 'Not signed in';
   const acc = !!(hasAcc() || has('invoices')); const files = has('desk');
@@ -116,7 +117,7 @@ function renderTop() {
 function renderHome() {
   if (!today) return;
   const a = who(); const s = coState();
-  const name = L9.firstName(demoState.on ? 'Ricky' : (s.company && s.company.your_name) || '');
+  const name = L9.firstName(demoState.on ? 'Sam' : (s.company && s.company.your_name) || '');
   $('#hello').textContent = L9.greeting(new Date(), name);
   const date = new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
   $('#sub').textContent = a.who === 'individual' ? date : `${a.business} · ${date}`;
@@ -165,7 +166,7 @@ function popHtml(kind) {
     const att = attentionItems(); const a = who();
     if (!att.length) return '<h3>All good</h3><p class="lbl">Nothing needs attention. Riyeser tells you here, quietly, if something stops working.</p>';
     return `<h3>Needs attention</h3><ul class="attl">${att.map((x) => `<li><div class="grow"><b>${esc(x.title)}</b>${x.detail ? `<small>${esc(x.detail)}</small>` : ''}</div>${attActs(x)}</li>`).join('')}</ul>
-      ${a.who !== 'individual' && att.some((x) => x.admin) ? `<p class="lbl">${a.who === 'staff' ? 'An owner or admin can see more in ' : 'More in '}<button class="lnk" data-adm-go="overview">🔒 Admin</button>.</p>` : ''}`;
+      ${a.who !== 'individual' && att.some((x) => x.admin) ? `<p class="lbl">${a.who === 'staff' ? 'An owner or admin can see more in ' : 'More in '}<button class="lnk" data-adm-go="overview">Control centre</button>.</p>` : ''}`;
   }
   if (kind === 'overdue' && m && m.found) {
     const rows = m.receivables.filter((r) => r.overdue).slice(0, 6);
@@ -265,7 +266,7 @@ async function tileAction(a, id) {
     if (await installApp(id, { quiet: true })) toast(`${p.full} is repaired.`);
   }
   if (a === 'uninstall') {
-    if (who().who !== 'individual' && !(await adminReady())) { toast('Uninstalling a program is done by an owner or admin: unlock 🔒 Admin first.'); return openAdmin('overview'); }
+    if (who().who !== 'individual' && !(await adminReady())) { toast('Uninstalling a program is done by an owner or admin: unlock the Control centre first.'); return openAdmin('overview'); }
     if (!(await askConfirm({ title: `Uninstall ${p.full}?`, body: `Windows removes the program from this PC. Your records stay on this PC and in your backups, so installing it again brings everything back.`, ok: 'Uninstall' }))) return;
     const r = await bridge.call('central:uninstall', id);
     toast(r.settings ? 'Choose it in Windows\' Installed apps to uninstall it.' : `Windows is uninstalling ${p.full}. It disappears from here once it's done.`);
@@ -296,7 +297,7 @@ async function refresh() {
   sync = await bridge.call('onlineSync:status').catch(() => sync);
   backups = await bridge.call('backup:status').catch(() => backups);
   renderPlanBar(); renderHome(); renderApps();
-  if (adminOpen()) renderAdmin();
+  if (adminOpen() && !$('#ccmain').contains(document.activeElement)) renderAdmin();   // never under someone typing
 }
 
 // ---------- install a program from here (no trip to the website) ----------
@@ -549,7 +550,7 @@ async function restoreEverything() {
 window.RiyeserBackup = { restoreEverything: () => safe(restoreEverything) };
 document.addEventListener('click', (e) => {
   const k = e.target.closest('[data-bk]'); if (!k) return;
-  if (k.dataset.bk === 'all') safe(async () => { k.disabled = true; try { const r = await bridge.call('backup:all'); bkMsg(`Backed up ${r.parts.length} part${r.parts.length === 1 ? '' : 's'} into ${r.file}`); backups = await bridge.call('backup:status').catch(() => backups); renderHome(); if (adminOpen()) renderAdmin(); } finally { k.disabled = false; } });
+  if (k.dataset.bk === 'all') safe(async () => { k.disabled = true; try { const r = await bridge.call('backup:all'); bkMsg(`Backed up ${r.parts.length} part${r.parts.length === 1 ? '' : 's'} into ${r.file}`); backups = await bridge.call('backup:status').catch(() => backups); renderHome(); renderAdminSection('backups'); } finally { k.disabled = false; } });
   if (k.dataset.bk === 'restore') safe(restoreEverything);
   if (k.dataset.bk === 'folder') safe(() => bridge.call('backup:folder'));
 });
@@ -679,8 +680,8 @@ function askUpdate(ids) {
       if (k === 'now') {
         const g = await bridge.call('central:updateGate').catch(() => ({}));
         if (g.needsAdmin && !(await adminReady())) {
-          err('It’s work hours, so an owner or admin approves updates. Unlock 🔒 Admin and press Update now again, or pick a time after work with Set a time…');
-          const row = d.querySelector('.wrow'); if (!row.querySelector('[data-upconfirm="unlock"]')) row.insertAdjacentHTML('afterbegin', '<button class="btn s" data-upconfirm="unlock">Unlock 🔒 Admin</button>');
+          err('It’s work hours, so an owner or admin approves updates. Unlock the Control centre and press Update now again, or pick a time after work with Set a time…');
+          const row = d.querySelector('.wrow'); if (!row.querySelector('[data-upconfirm="unlock"]')) row.insertAdjacentHTML('afterbegin', '<button class="btn s" data-upconfirm="unlock">Unlock the Control centre</button>');
           return;
         }
         answer = 'now'; d.close(); return;
@@ -765,8 +766,8 @@ window.RiyeserCentralDemo = { startDemo, loadDemo, askConfirm, state: () => demo
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-demo]'); if (!b) return;
   const a = b.dataset.demo; const T = window.RiyeserDemo.TEXT;
-  if (a === 'try') safe(async () => { if ($('#admdlg').open) $('#admdlg').close(); await startDemo(); });
-  if (a === 'leave') safe(async () => { if (await askConfirm({ title: 'Leave demo mode?', body: T.confirmLeave, ok: 'Leave demo mode' })) { if ($('#admdlg').open) $('#admdlg').close(); await leaveDemo(false); } });
+  if (a === 'try') safe(async () => { closeAdmin(); await startDemo(); });
+  if (a === 'leave') safe(async () => { if (await askConfirm({ title: 'Leave demo mode?', body: T.confirmLeave, ok: 'Leave demo mode' })) { closeAdmin(); await leaveDemo(false); } });
   if (a === 'retry') safe(() => leaveDemo(true));
 });
 
@@ -835,7 +836,7 @@ function licLine(s) {
   return 'Licence needed';
 }
 // the paid programs' tiles say where they stand on the plan; anything that stops work is under "Needs attention"
-function renderLicence() { if (today) renderHome(); if (adminOpen()) renderAdminSection('pcs'); }
+function renderLicence() { if (today) renderHome(); if (adminOpen() && cc.state.sec === 'applications') renderAdmin(); }
 function openPlan(o) {
   const icon = { ok: '✅', trial: '🎁', warn: '⏳', bad: '⛔' };
   $('#licbody').innerHTML = `<div class="state${o.stale ? ' bad' : ''}"><span class="big">${o.stale ? '🔑' : '🏢'}</span><div><b>Your Riyeser plan${o.companyCode ? ` · ${esc(o.companyCode)}` : ''}</b>
@@ -880,6 +881,7 @@ const finder = { q: '', type: null, year: null, kind: null };
 let searchSeq = 0;
 async function runSearch() {
   const active = finder.q.trim() || finder.type || finder.year || finder.kind;
+  if (active) closeAdmin();
   $('#results').hidden = !active; $('#home').hidden = !!active || view !== 'home'; $('#appsv').hidden = !!active || view !== 'apps'; $('#qclear').hidden = !active;
   closePop(); closeMenus();
   if (!active) return;
@@ -918,106 +920,173 @@ async function runSearch() {
   $('#results').innerHTML = `<div class="rtop"><h2>Results for “${esc(finder.q.trim() || 'your filters')}”</h2><button class="lnk" id="rclose">Back to your programs</button></div>${sections.join('')}`;
 }
 
-// ---------- 🔒 Admin panel (owner or admin + two-step code; locks again after 15 minutes without use) ----------
-let adm = { state: null, sec: 'overview', biz: null, bizAt: 0, msg: '' };
-const adminOpen = () => $('#admdlg').open;
-const SECS = [
-  ['overview', 'Overview'], ['pcs', 'PCs & licences'], ['people', 'People & access'], ['updates', 'Updates'], ['online', 'Online connections'],
-  ['branches', 'Branches & relay'], ['backups', 'Backups'], ['help', 'Get help & diagnostics'], ['demo', 'Demo mode'], ['fresh', 'Fresh start'], ['advanced', 'Advanced'],
-];
-/** The sections this PC has: someone on their own (or a PC set up on its own) has no business sections. */
-function admSections() {
-  const a = who(); const biz = a.who !== 'individual' && (a.linked || a.demo);
-  return SECS.filter(([id]) => (biz ? true : !['people', 'online', 'branches'].includes(id)))
-    .map(([id, t]) => [id, id === 'pcs' && !biz ? 'Plan & licence' : t]);
+// ---------- the Control centre (owner or admin + two-step code; locks again after 15 minutes without use) ----------
+// It was the 🔒 Admin pop-up before Central 1.10. Same lock; now a full page with the left menu Overview, People,
+// Applications, Communications, Devices (PCs, Updates, Backups), Security (with the Audit log), Monitoring, Billing
+// (the owner only) and Settings (Online connections, Branches & relay, and this PC: Demo mode, Fresh start, Advanced).
+// control-centre.js draws it (the same file as riyeser.com/link); this is where its facts come from and what its
+// buttons do here. Everything about the business is read and changed through admin:business / admin:act, with the
+// unlocked person's own Riyeser session: the server checks every one again.
+const CCX = window.RiyeserCC;
+let adm = { state: null, biz: null, bizAt: 0, step: null, msg: '' };
+const adminOpen = () => !$('#ccv').hidden;
+let ccPrices = null;
+let ccViewPref = ''; try { ccViewPref = localStorage.getItem('cc-view') || ''; } catch { /* storage unavailable */ }
+/** Who is looking, for control-centre.js. Staff never get past the lock, so they see none of it. */
+function ccCtx() {
+  const a = who(); const s = adm.state || {}; const b = adm.biz || {};
+  const biz = a.who !== 'individual' && !!(a.linked || a.demo);
+  return { host: 'central', admin: !!s.open, owner: biz ? s.role === 'owner' : true, biz, online: biz && !!b.online, locked: !!s.needed, offlineLevel: s.level === 'offline',
+    viewPref: ccViewPref, hasLinkOffice: has('linkoffice'), prices: ccPrices || {}, now: Date.now(), demo: !!demoState.on };
 }
-async function adminReady() { try { adm.state = await bridge.call('admin:state'); } catch { return false; } return !!adm.state.open; }
+/** What control-centre.js draws: the business (from Riyeser online, null parts when it couldn't be read) and this PC. */
+function ccModel() {
+  const a = who(); const co = coState(); const c = co.company || {}; const b = adm.biz || {};
+  const v = versions || { installed: {}, latest: {} };
+  const mine = programs.filter((p) => p.status !== 'missing');
+  const list = [{ id: 'central', name: 'Riyeser Central', version: appVersion || v.installed.central || '' }, ...mine.map((p) => ({ id: p.id, name: p.full || p.name, version: v.installed[p.id] || '' }))]
+    .map((p) => ({ ...p, latest: (v.latest || {})[p.id] || '', update: (upd.updates || []).some((u) => u.id === p.id) }));
+  const att = attentionItems();
+  const GO = { online: 'settings:online', updates: 'devices:updates', backup: 'devices:backups' };
+  const last = backups && backups.backups && backups.backups[0] ? backups.backups[0].when : null;
+  const ready = (upd.updates || []).length;
+  const checks = [
+    { title: 'Updates', detail: ready ? `${ready} ready. ${L9.scheduleLine(auto) || ''}`.trim() : upd.checkedAt ? `Up to date · checked ${whenAgo(upd.checkedAt).toLowerCase()}` : 'Up to date', tone: ready ? 'warn' : 'ok', go: 'devices:updates', label: 'Updates' },
+    { title: 'Backups', detail: last ? `Last backup ${whenAgo(last).toLowerCase()}. Every day, the last 30 kept.` : 'The first backup is made a minute or two after Riyeser Central starts.', tone: last && Date.now() - new Date(last).getTime() < 7 * 86400000 ? 'ok' : 'warn', go: 'devices:backups', label: 'Backups' },
+    ...(a.who !== 'individual' && (a.linked || a.demo) ? [{ title: 'Online connections', detail: sync && sync.view === 'problem' ? sync.message || 'Needs a look' : sync && sync.syncing ? 'Bringing in what your website sends' : 'Off on this PC, or not set up', tone: sync && sync.view === 'problem' ? 'bad' : 'ok', go: 'settings:online', label: 'Open' }] : []),
+    ...att.filter((x) => !['online', 'updates', 'backup'].includes(x.id) && !/^auto-/.test(x.id)).map((x) => ({ title: x.title, detail: x.detail || '', tone: 'warn', state: 'Needs a look' })),
+  ];
+  const thisPc = { central: appVersion, programs: list, licence: `${licLine(lic)}.`, updates: { ready, line: L9.scheduleLine(auto) || '' }, backups: { last },
+    attention: att.map((x) => ({ id: x.id, title: x.title, detail: x.detail || '', go: GO[x.id] || (/^auto-/.test(x.id) ? 'devices:updates' : 'monitoring'), label: 'See' })), checks };
+  const local = c.name ? { name: c.name, code: c.company_code || '' } : null;
+  const me = b.me || { name: c.your_name || '', email: (adm.state && adm.state.email) || co.signedIn || '', role: (adm.state && adm.state.role) || co.role || '' };
+  return { ...b, business: b.business || (a.who === 'individual' ? null : local || (a.business ? { name: a.business } : null)), me, thisPc,
+    plan: b.plan || null };
+}
+const ccApi = Object.fromEntries(['setAccess', 'removePerson', 'decideJoin', 'removePc', 'billingQuote', 'paypalSubscribe', 'paypalCancel'].map((n) => [n, (args) => bridge.call('admin:act', n, args || {})]));
+ccApi.openManage = () => bridge.call('admin:act', 'openManage', { sandbox: !!(adm.biz && adm.biz.billing && adm.biz.billing.manageUrl === 'sandbox') });
+const cc = CCX.create($('#ccroot'), {
+  model: ccModel, ctx: ccCtx,
+  act: (name, data, el, form) => ccAct(name, data, el, form),
+  beforeRender() { document.querySelectorAll('#ccbody [data-slot]').forEach((s) => $('#ccslots').appendChild(s)); },   // this PC's own parts go back before the page is redrawn
+  slot(name, el) { const s = $(`#ccslots > [data-slot="${name}"]`); if (s) el.replaceWith(s); },
+  afterRender(st) { const sec = { updates: 'updates', backups: 'backups', online: 'online', thispc: 'thispc' }[st.tab]; fillSlots(st.sec, sec); },
+});
+const ccAct = CCX.actions(cc, {
+  api: ccApi, model: ccModel, toast,
+  confirm: ({ title, body, ok, cancel }) => askConfirm({ title, body, ok, cancel: cancel || 'Cancel' }),
+  reload: () => admBiz(true),
+  async own(name, data) {
+    if (adm.state && adm.state.needed) bridge.call('admin:touch').then((s) => { adm.state = s; }).catch(() => {});
+    if (name === 'lock') { await admLock(); return true; }
+    if (name === 'retry' && adm.state && adm.state.level === 'offline') { await admLock('Sign in with your two-step code to see everything again.'); return true; }   // back online: a full sign-in
+    if (name === 'copy' || name === 'invite') { const t = name === 'copy' ? data.text : (ccModel().business || {}).code; if (!t) return true;
+      await bridge.call('company:copy', t); toast(name === 'invite' ? 'Company ID copied. Give it to your staff: they ask to join, and you approve them here.' : 'Company ID copied'); return true; }
+    if (name === 'report') { await reportIssue(); return true; }
+    if (name === 'gethelp') { await bridge.call('central:getHelp'); return true; }
+    if (name === 'ticket-open') { await bridge.call('support:open', data.ref); return true; }
+    if (name === 'link') { await bridge.call('central:team'); return true; }
+    if (name === 'view-mode') { ccViewPref = data.mode === 'simple' || data.mode === 'full' ? data.mode : ''; try { localStorage.setItem('cc-view', ccViewPref); } catch { /* ignore */ } cc.draw({ keep: true }); return true; }
+    return false;
+  },
+});
+async function adminReady() { try { adm.state = await bridge.call('admin:state'); } catch { return false; } return !!adm.state.open && adm.state.level !== 'offline'; }
+/** Open the Control centre at a section: a new id ("devices:updates") or one of the old Admin pop-up's (CCX.OLD_ADMIN_MAP). */
 async function openAdmin(sec) {
   closePop(); closeMenus();
-  if (sec) adm.sec = sec;
-  await adminReady();
-  const d = $('#admdlg'); if (!d.open) d.showModal();
+  try { adm.state = await bridge.call('admin:state'); } catch { adm.state = adm.state || { open: false, needed: true }; }
+  if (!$('#results').hidden) { $('#q').value = ''; Object.assign(finder, { q: '', type: null, year: null, kind: null }); $('#results').hidden = true; $('#qclear').hidden = true; }
+  $('#ccv').hidden = false; $('#main').hidden = true;
+  $('#adminbtn').classList.add('on'); $('#adminbtn').setAttribute('aria-expanded', 'true');
   backupBox(); freshBox();
-  renderAdmin();
+  if (sec) { const [s, t] = CCX.resolve(sec); Object.assign(cc.state, { sec: s, tab: t, person: '', pc: '', more: false }); }
+  renderAdmin(true);
+  if (!ccPrices) ccPrices = await bridge.call('admin:prices').catch(() => null);
+  if (adm.state.open) { await admBiz(); if (adminOpen()) renderAdmin(); }
 }
-function renderAdmin() {
+function closeAdmin() {
+  if (!adminOpen()) return;
+  $('#ccv').hidden = true; $('#main').hidden = false; freshReset();
+  $('#adminbtn').classList.remove('on'); $('#adminbtn').setAttribute('aria-expanded', 'false');
+}
+function renderAdmin(focus) {
+  if (!adminOpen()) return;
   const s = adm.state || { open: false, needed: true };
-  const a = who();
-  $('#admh').textContent = a.who === 'individual' ? 'Manage this PC' : '🔒 Admin';
-  $('#admlockv').hidden = s.open; $('#admopen').hidden = !s.open; $('#admdlg').classList.toggle('locked', !s.open);
-  $('#admlock').hidden = !(s.open && s.needed);
-  $('#admwho').textContent = s.open && s.needed && s.email ? `Unlocked by ${s.email}` : a.who === 'individual' ? '' : !s.needed ? 'This PC isn\'t linked to an online business, so the panel isn\'t locked.' : '';
-  if (!s.open) return renderLockView();
-  const secs = admSections(); if (!secs.some(([id]) => id === adm.sec)) adm.sec = 'overview';
-  const att = attentionItems().length;
-  $('#admnav').innerHTML = secs.map(([id, t]) => `<button data-adm="${id}"${adm.sec === id ? ' aria-current="page" class="on"' : ''}>${esc(t)}${id === 'overview' && att ? ` <span class="nb">${att}</span>` : id === 'updates' && (upd.updates || []).length ? ` <span class="nb">${upd.updates.length}</span>` : ''}</button>`).join('');
-  document.querySelectorAll('#admmain .admsec').forEach((x) => { x.hidden = x.dataset.sec !== adm.sec; });
-  renderAdminSection(adm.sec);
+  $('#cclockv').hidden = !!s.open; $('#ccroot').hidden = !s.open;
+  if (!s.open) return renderLockView(adm.msg);
+  cc.draw({ focus: !!focus, keep: !focus });
+}
+/** This PC's own parts, drawn into the page they sit in (they keep their ids from the Admin pop-up). */
+function fillSlots(sec, tab) {
+  if (sec === 'devices' && tab === 'updates') renderAdminSection('updates');
+  if (sec === 'devices' && tab === 'backups') { backupBox(); renderAdminSection('backups'); }
+  if (sec === 'settings' && tab === 'online') { renderAdminSection('online'); if (window.RiyeserOnlineSync) window.RiyeserOnlineSync.render(sync); }
+  if (sec === 'settings' && tab === 'thispc') { freshBox(); ['demo', 'advanced'].forEach(renderAdminSection); }
 }
 function renderLockView(err = '') {
-  const s = adm.state || {}; const co = coState(); const box = $('#admlockv');
+  const s = adm.state || {}; const co = coState(); const box = $('#cclockv');
   const email = co.role === 'owner' || co.role === 'admin' ? co.signedIn || '' : '';
   const biz = (co.company && co.company.name) || 'this business';
   if (s.pendingCode || adm.step === 'code') {
-    box.innerHTML = `<div class="lockcard"><div class="lockic" aria-hidden="true">🔒</div><h3>Type your two-step code</h3><p class="lbl">Open your authenticator app and type the 6 numbers for Riyeser.</p>
+    box.innerHTML = `<div class="lockcard"><div class="lockic" aria-hidden="true">${icon('lock', 24)}</div><h2>Type your two-step code</h2><p class="lbl">Open your authenticator app and type the 6 numbers for Riyeser.</p>
       <form id="admcodef"><label class="wf"><span>Code</span><input name="code" id="admcode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required></label>
       ${s.demo ? '<p class="lbl">Demo mode: the code is <b>123456</b>.</p>' : ''}${err ? `<div class="werr" role="alert">${esc(err)}</div>` : ''}
       <div class="wrow"><button type="button" class="btn s" data-admback>Back</button><button class="btn">Unlock</button></div></form></div>`;
     $('#admcode').focus();
     $('#admcodef').onsubmit = (e) => { e.preventDefault(); const c = $('#admcode').value; safe(async () => {
-      try { adm.state = await bridge.call('admin:code', c); adm.step = null; adm.biz = null; renderAdmin(); } catch (x) { renderLockView(x.message); } }); };
+      try { adm.state = await bridge.call('admin:code', c); adm.step = null; adm.biz = null; adm.msg = ''; renderAdmin(true); await admBiz(true); renderAdmin(); } catch (x) { renderLockView(x.message); } }); };
     return;
   }
-  box.innerHTML = `<div class="lockcard"><div class="lockic" aria-hidden="true">🔒</div><h3>The Admin panel is locked</h3>
-    <p class="lbl">PCs, people, updates, backups and the other settings for ${esc(biz)}. An owner or admin signs in with their Riyeser account and two-step code. It locks again after 15 minutes without use.</p>
+  box.innerHTML = `<div class="lockcard"><div class="lockic" aria-hidden="true">${icon('lock', 24)}</div><h2>The Control centre is locked</h2>
+    <p class="lbl">People, programs, PCs, phones, security and settings for ${esc(biz)}, in one place. The owner or an admin signs in with their Riyeser account and two-step code. It locks again after 15 minutes without use.</p>
     <form id="admunf">${s.demo ? '<p class="lbl">Demo mode: just press Next, then type <b>123456</b>.</p>' : `<label class="wf"><span>Owner or admin email</span><input name="email" type="email" autocomplete="username" required value="${esc(email)}" spellcheck="false" autocapitalize="none"></label>
       <label class="wf"><span>Password</span><input name="password" type="password" autocomplete="current-password" required></label>`}
       ${err ? `<div class="werr" role="alert">${esc(err)}</div>` : ''}
-      <div class="wrow"><button type="button" class="btn s" data-close>Cancel</button><button class="btn">Next</button></div></form></div>`;
+      <div class="wrow"><button type="button" class="btn s" data-close>Cancel</button><button class="btn">Next</button></div></form>
+    <p class="lbl locknote">No internet? The owner or admin signed in on this PC can still open this PC’s sections.</p></div>`;
   const f = $('#admunf'); const first = f.querySelector(email ? 'input[name=password]' : 'input'); (first || f.querySelector('.btn:not(.s)')).focus();
   f.onsubmit = (e) => { e.preventDefault(); const x = new FormData(f); safe(async () => {
-    try { await bridge.call('admin:unlock', String(x.get('email') || ''), String(x.get('password') || '')); adm.step = 'code'; adm.state = await bridge.call('admin:state'); renderLockView(); } catch (z) { renderLockView(z.message); } }); };
+    try {
+      const r = await bridge.call('admin:unlock', String(x.get('email') || ''), String(x.get('password') || ''));
+      adm.state = await bridge.call('admin:state'); adm.msg = '';
+      if (r && r.offline) { adm.step = null; adm.biz = { online: false }; adm.bizAt = Date.now(); toast('No internet: showing this PC’s sections only.'); renderAdmin(true); return; }
+      adm.step = 'code'; renderLockView();
+    } catch (z) { renderLockView(z.message); } }); };
 }
 const kv = (k, v) => `<div class="kv"><span>${esc(k)}</span><b>${v}</b></div>`;
 const whenAgo = (t) => (t ? ago(new Date(t).getTime()) : '—');
 async function admBiz(force) {
+  const s = adm.state || {};
+  if (!s.open || !s.needed) { adm.biz = null; return null; }   // a PC with no online business: only this PC's things
   if (!force && adm.biz && Date.now() - adm.bizAt < 60000) return adm.biz;
-  try { adm.biz = await bridge.call('admin:business'); adm.bizAt = Date.now(); } catch { adm.biz = null; }
+  try { adm.biz = await bridge.call('admin:business'); adm.bizAt = Date.now(); } catch { adm.biz = { online: false }; }
   return adm.biz;
+}
+const progName = (id) => (id === 'central' ? 'Riyeser Central' : NAMES()[id] || id);
+const DAYS = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [0, 'Sun']];
+const WHEN = [['outside', 'Outside work hours', 'Updates install by themselves only outside the work hours below, while each program is closed.'],
+  ['approve', 'Only when I approve', 'Nothing installs by itself. Install now under “Updates ready” when it suits you.'],
+  ['asap', 'As soon as possible', 'Each program updates as soon as it’s closed, any time of day.']];
+/** Control centre → Devices → Updates: "When to install updates", this PC's work hours, "N updates ready" and the last automatic update. */
+function autoHtml(au) {
+  const h = au.hours || { days: [1, 2, 3, 4, 5], start: '08:00', end: '18:00' }; const dis = au.demo ? ' disabled' : '';
+  const line = au.offline ? 'No internet: sign in with your two-step code to change when updates install.' : au.demo ? 'Demo mode is on, so nothing updates by itself.' : au.last ? L9.autoLine(au.last, progName(au.last.id)) : 'Nothing updated by itself yet.';
+  const n = (au.ready || []).length; const can = who().who !== 'staff';
+  const ready = au.demo || (!n && !au.week) ? '' : `<div class="autoready"><div class="grow"><b>${au.week ? 'Updates have been waiting a week' : `${n} update${n === 1 ? '' : 's'} ready`}</b>
+    <small>${au.week ? 'Install now or leave the PC on overnight.' : au.mode === 'approve' ? 'They wait for your approval. Open programs update once they’re closed.' : `They install by themselves after work hours (after ${esc(h.end)}). Install now, or leave them for tonight.`}</small></div>
+    ${can ? `<button class="btn sm" data-autoapprove>Install now</button>${au.week ? '' : '<button class="btn sm s" data-autotonight>Tonight</button>'}` : '<small>Updates are waiting for an administrator.</small>'}</div>`;
+  return `<div class="autorow"><b class="autoh">When to install updates</b>
+    <div class="autowhen" role="radiogroup" aria-label="When to install updates">${WHEN.map(([v, t, d]) => `<label class="setrow"><input type="radio" name="updwhen" value="${v}"${au.mode === v ? ' checked' : ''}${dis}><span><b>${t}${v === 'outside' ? ' <span class="rec">recommended</span>' : ''}</b><small>${d}</small></span></label>`).join('')}</div>
+    <div class="workh"${au.mode === 'outside' ? '' : ' hidden'}><span class="lbl">Work hours on this PC</span>
+      <span class="days">${DAYS.map(([d, t]) => `<label class="day"><input type="checkbox" data-wday="${d}"${h.days.includes(d) ? ' checked' : ''}${dis}><span>${t}</span></label>`).join('')}</span>
+      <span class="hrs"><input type="time" id="whstart" value="${esc(h.start)}" aria-label="Work starts"${dis}> to <input type="time" id="whend" value="${esc(h.end)}" aria-label="Work ends"${dis}></span></div>
+    <p class="lbl autonote">${au.mode === 'outside' ? (au.inWork ? 'It’s work time now: updates wait until after work. ' : 'It’s outside work hours now: updates can install. ') : ''}Downloads happen in the background at any time. Nothing pops up.</p></div>
+    ${ready}<p class="lbl autolast" id="admautolast">${esc(line)}</p>`;
 }
 async function renderAdminSection(sec) {
   if (!adminOpen() || !(adm.state && adm.state.open)) return;
-  const a = who(); const co = coState(); const c = co.company || {};
   const put = (id, html) => { const el = $(`#adm-${id}`); if (el) el.innerHTML = html; };
-  if (sec === 'overview') {
-    const att = attentionItems(); const n = programs.filter((p) => p.status !== 'missing').length;
-    put('overview', `${att.length ? `<div class="attbox"><b>Needs attention</b><ul class="attl">${att.map((x) => `<li><div class="grow"><b>${esc(x.title)}</b>${x.detail ? `<small>${esc(x.detail)}</small>` : ''}</div>${attActs(x)}</li>`).join('')}</ul></div>` : '<div class="okbox">✓ Nothing needs attention. Everything on this PC is working.</div>'}
-      <div class="kvs">${kv('This PC', `Riyeser Central ${esc(appVersion)}`)}${kv('Programs installed', String(n))}${a.who !== 'individual' ? kv('Business', esc(a.business || '—')) : ''}${kv('Signed in', esc(co.signedIn || (demoState.on ? 'Demo mode' : 'Not signed in')))}${kv('Updates', (upd.updates || []).length ? `${upd.updates.length} ready · <button class="lnk" data-adm="updates">See updates</button>` : 'Up to date')}${kv('Last backup', backups && backups.backups && backups.backups[0] ? esc(whenAgo(backups.backups[0].when)) : 'Not yet')}</div>`);
-  }
-  if (sec === 'pcs') {
-    const o = lic && lic.online;
-    const plan = o ? `<ul class="planrows sm">${o.rows.map((r) => `<li class="t-${r.tone}"><span></span><b>${esc(r.name)}</b><span class="pt">${esc(r.text)}</span></li>`).join('') || '<li><span></span><b>No paid programs yet</b><span class="pt">The free programs are always free.</span></li>'}</ul>`
-      : `<p class="admp">${esc(licLine(lic))}.</p>`;
-    put('pcs', `<h4>Your plan</h4>${plan}<div class="row"><button class="btn sm" data-lic="open">${o ? 'Plan details' : 'Licence'}</button>${o ? '<button class="btn sm s" data-lic="refresh">Check now</button>' : ''}</div>
-      ${a.linked || a.demo ? '<h4>PCs linked to the business</h4><div id="admpcs" class="lbl">Reading…</div>' : ''}`);
-    if (a.linked || a.demo) {
-      const b = await admBiz();
-      const el = $('#admpcs'); if (!el) return;
-      el.outerHTML = b && b.pcs ? `<table class="tbl wide"><tr><th>PC</th><th>Riyeser Central</th><th>Last seen</th></tr>${b.pcs.map((p) => `<tr><td>${icon('pc', 16)} ${esc(p.name)}</td><td>${esc(p.version || '—')}</td><td>${esc(whenAgo(p.lastSeen))}</td></tr>`).join('') || '<tr><td colspan="3" class="lbl">No PCs yet.</td></tr>'}</table>
-        <p class="lbl">To take a PC off the business, remove it in Riyeser Link → Management → PCs.</p>`
-        : '<p class="lbl">Couldn\'t read the PCs right now. Check the internet and try again.</p>';
-    }
-  }
-  if (sec === 'people') {
-    const code = demoState.on ? 'RIY-7K3M-Q2' : c.company_code || '';
-    put('people', `${code ? `<h4>Access link</h4><div class="wid sm"><span>${esc(code)}</span><button class="btn" data-copy="${esc(code)}">Copy</button></div><p class="lbl">Staff and other PCs join with this Company ID (or a branch code), and an owner or admin approves them.</p>` : ''}
-      <h4>People</h4><div id="admppl" class="lbl">Reading…</div>
-      <div class="row"><button class="btn sm" data-web="people">Manage people in Riyeser Link</button><button class="btn sm s" data-web="requests">Join requests</button></div>`);
-    const b = await admBiz(); const el = $('#admppl'); if (!el) return;
-    el.outerHTML = b && b.people ? `<p class="admp">${b.people.total} ${b.people.total === 1 ? 'person' : 'people'} · ${b.people.owners} owner${b.people.owners === 1 ? '' : 's'}, ${b.people.admins} admin${b.people.admins === 1 ? '' : 's'}${b.requests && b.requests.length ? ` · <b class="warn">${b.requests.length} waiting to join</b>` : ''}</p>
-      <div class="ppl">${b.people.list.map((m) => `<span class="pp"><b>${esc(m.name)}</b> <small>${esc(m.role === 'member' ? 'staff' : m.role)}</small></span>`).join('')}</div>`
-      : '<p class="lbl">Couldn\'t read the people right now.</p>';
-  }
+  const thisPcOnly = adm.state.level === 'offline';   // no internet: shown, but changing a setting needs a full sign-in
   if (sec === 'updates') {
     if (!versions) versions = await bridge.call('central:versions', false).catch(() => null);
     const v = versions || { installed: {}, latest: {}, channel: 'stable' };
@@ -1025,12 +1094,12 @@ async function renderAdminSection(sec) {
     if (!v.installed.central && appVersion) v.installed.central = appVersion;
     const nm = (id) => (id === 'central' ? 'Riyeser Central' : (programs.find((p) => p.id === id) || {}).full || id);
     if (!auto) auto = await bridge.call('central:autoUpdate').catch(() => null);
-    const au = auto || { mode: 'outside', waiting: {} };
+    const au = { ...(auto || { mode: 'outside', waiting: {} }), ...(thisPcOnly ? { demo: true, offline: true } : {}) };
     const modeWhy = { outside: 'Installs after work hours', approve: 'Waits for an owner or admin to approve it', asap: 'Installs once it’s closed' };
     const waitWhy = (id) => (au.demo ? '' : (au.waiting && au.waiting[id]) || ((au.pending || []).some((p) => p.id === id) ? modeWhy[au.mode] || '' : ''));
-    put('updates', `${autoHtml(au)}<table class="tbl wide"><tr><th>Program</th><th>On this PC</th><th>Latest</th><th></th></tr>${ids.map((id) => { const u = (upd.updates || []).find((x) => x.id === id);
-      return `<tr><td>${esc(nm(id))}</td><td>${esc(v.installed[id] || '—')}</td><td>${esc(v.latest[id] || '—')}</td><td${u && waitWhy(id) ? ` title="${esc(waitWhy(id))}"` : ''}>${u ? `<span class="warn">Update ready</span>${waitWhy(id) ? `<small class="uwhy">${esc(waitWhy(id))}</small>` : ''}` : v.latest[id] ? '<span class="ok">Up to date</span>' : ''}</td></tr>`; }).join('') || `<tr><td colspan="4" class="lbl">Versions show here once Central has checked.</td></tr>`}</table>
-      <div class="row"><button class="btn sm s" id="admcheck">Check now</button><label class="inl">Updates channel <select id="admchan"><option value="stable"${v.channel === 'stable' ? ' selected' : ''}>Stable (recommended)</option><option value="early"${v.channel === 'early' ? ' selected' : ''}>Early access</option></select></label></div>
+    put('updates', `${autoHtml(au)}<div class="tblwrap"><table class="tbl wide"><tr><th>Program</th><th>On this PC</th><th>Latest</th><th></th></tr>${ids.map((id) => { const u = (upd.updates || []).find((x) => x.id === id);
+      return `<tr><td>${esc(nm(id))}</td><td>${esc(v.installed[id] || '—')}</td><td>${esc(v.latest[id] || '—')}</td><td${u && waitWhy(id) ? ` title="${esc(waitWhy(id))}"` : ''}>${u ? `<span class="warn">Update ready</span>${waitWhy(id) ? `<small class="uwhy">${esc(waitWhy(id))}</small>` : ''}` : v.latest[id] ? '<span class="ok">Up to date</span>' : ''}</td></tr>`; }).join('') || `<tr><td colspan="4" class="lbl">Versions show here once Central has checked.</td></tr>`}</table></div>
+      <div class="row"><button class="btn sm s" id="admcheck">Check now</button><label class="inl">Updates channel <select id="admchan"${thisPcOnly ? ' disabled' : ''}><option value="stable"${v.channel === 'stable' ? ' selected' : ''}>Stable (recommended)</option><option value="early"${v.channel === 'early' ? ' selected' : ''}>Early access</option></select></label></div>
       <p class="lbl">${v.note ? `${esc(v.note)} ` : v.release ? `Release: ${esc(v.release)}. ` : ''}Early access gets new versions a little sooner, before everyone else.</p>`);
     $('#admcheck').onclick = () => safe(async () => { versions = await bridge.call('central:versions', true); await checkForUpdates(false, false); renderAdminSection('updates'); });
     document.querySelectorAll('#adm-updates input[name=updwhen]').forEach((r) => { r.onchange = () => safe(async () => {
@@ -1045,56 +1114,40 @@ async function renderAdminSection(sec) {
     $('#admchan').onchange = (e) => safe(async () => { await bridge.call('central:setChannel', e.target.value); versions = null; toast(e.target.value === 'early' ? 'Early access is on for this PC.' : 'Back on the stable channel.'); await checkForUpdates(true); renderAdminSection('updates'); });
   }
   if (sec === 'online') put('online', '<p class="lbl">Bookings, orders and payments from your website come in through one PC. <button class="lnk" data-os="guide">Connect your website</button> · <button class="lnk" data-os="trail">Activity</button></p>');
-  if (sec === 'branches') {
-    put('branches', '<div id="admbr" class="lbl">Reading…</div>');
-    const b = await admBiz(); const el = $('#admbr'); if (!el) return;
-    const r = b && b.relay;
-    el.outerHTML = !b ? '<p class="lbl">Couldn\'t read the branches right now.</p>' : `<h4>Branches</h4>${b.branches && b.branches.length ? `<div class="ppl">${b.branches.map((x) => `<span class="pp"><b>${esc(x.name)}</b></span>`).join('')}</div>` : '<p class="lbl">No branches. Everyone is in one place.</p>'}
-      <h4>Calls between sites (relay)</h4>${r ? `<p class="admp">${r.enabled ? `On · ${r.relays} relay${r.relays === 1 ? '' : 's'}` : 'Off'}</p>${r.offices.length ? `<table class="tbl wide"><tr><th>Office PC</th><th>Link Office</th><th>Last seen</th><th>Relay</th></tr>${r.offices.map((o) => `<tr><td>${esc(o.name)}</td><td>${esc(o.version || '—')}</td><td>${esc(whenAgo(o.lastSeen))}</td><td>${o.revoked ? '<span class="bad">Removed</span>' : o.relay ? 'This PC is the relay' : ''}</td></tr>`).join('')}</table>` : ''}` : '<p class="lbl">Riyeser Link Office isn\'t set up for this business.</p>'}
-      <div class="row">${has('linkoffice') ? '<button class="btn sm" data-open="linkoffice">Open Riyeser Link Office</button>' : ''}<button class="btn sm s" data-web="phones">Phones and sites in Riyeser Link</button></div>`;
-  }
   if (sec === 'backups') {
     const el = $('#bklist'); const list = (backups && backups.backups) || [];
-    if (el) el.innerHTML = list.length ? `<h4>Latest backups</h4><table class="tbl wide"><tr><th>Backup</th><th>When</th></tr>${list.map((b) => `<tr><td>${esc(b.name)}</td><td>${esc(whenAgo(b.when))}</td></tr>`).join('')}</table>`
+    if (el) el.innerHTML = list.length ? `<h4>Latest backups</h4><div class="tblwrap"><table class="tbl wide"><tr><th>Backup</th><th>When</th></tr>${list.map((b) => `<tr><td>${esc(b.name)}</td><td>${esc(whenAgo(b.when))}</td></tr>`).join('')}</table></div>`
       : '<p class="lbl">The first backup is made a minute or two after Riyeser Central starts.</p>';
   }
-  if (sec === 'help') put('help', `<p class="admp">Something not working? Report it with this PC's technical details (never your records), or ask Riyeser Support.</p>
-      <div class="row"><button class="btn sm" data-act="report">Report an issue</button><button class="btn sm s" data-act="gethelp">Get help</button><button class="btn sm s" data-web="requestsHelp">Your help requests</button><button class="btn sm s" data-help="central">Help pages</button></div>`);
   if (sec === 'demo') put('demo', demoState.on ? `<p class="admp"><b>Demo mode is on.</b> Every program shows practice data for ${esc(window.RiyeserDemo.BUSINESS)}. Your own records are safe and separate.</p><div class="row"><button class="btn sm" data-demo="leave">Leave demo mode</button></div>`
     : `<p class="admp">${esc(window.RiyeserDemo.TEXT.demoSub)}</p><div class="row"><button class="btn sm s" data-demo="try">${esc(window.RiyeserDemo.TEXT.tryButton)}</button></div>`);
   if (sec === 'advanced') put('advanced', `<div class="kvs">${kv('Riyeser Central', esc(appVersion))}${kv('Getting started', cl && cl.hidden ? '<button class="lnk" data-advshow>Show it again</button>' : 'Shown on the home screen')}</div>
       <p class="admp">A program installed somewhere unusual? Point Central to it from <button class="lnk" data-view="apps">Add a program</button> → Locate….</p>
-      ${adm.state && adm.state.needed ? '<div class="row"><button class="btn sm s" data-admlock>Lock the Admin panel now</button></div>' : ''}`);
+      ${adm.state && adm.state.needed ? '<div class="row"><button class="btn sm s" data-admlock>Lock the Control centre now</button></div>' : ''}`);
 }
 async function admLock(msg = '') {
-  await bridge.call('admin:lock').catch(() => null); adm.state = await bridge.call('admin:state').catch(() => adm.state); adm.step = null; adm.biz = null;
-  renderAdmin(); if (msg) renderLockView(msg);
+  await bridge.call('admin:lock').catch(() => null); adm.state = await bridge.call('admin:state').catch(() => adm.state); adm.step = null; adm.biz = null; adm.msg = msg;
+  renderAdmin();
 }
-// re-locks after 15 minutes without use (the main process keeps the time; anything done in the panel restarts it)
+// re-locks after 15 minutes without use (the main process keeps the time; anything done in the Control centre restarts it)
 let admTouchAt = 0;
-['pointerdown', 'keydown'].forEach((ev) => $('#admdlg').addEventListener(ev, () => { if (adm.state && adm.state.open && adm.state.needed && Date.now() - admTouchAt > 20000) { admTouchAt = Date.now(); bridge.call('admin:touch').then((s) => { adm.state = s; }).catch(() => {}); } }, true));
+['pointerdown', 'keydown'].forEach((ev) => $('#ccv').addEventListener(ev, () => { if (adm.state && adm.state.open && adm.state.needed && Date.now() - admTouchAt > 20000) { admTouchAt = Date.now(); bridge.call('admin:touch').then((s) => { adm.state = s; }).catch(() => {}); } }, true));
 setInterval(async () => {
   if (!adminOpen() || !adm.state || !adm.state.needed || !adm.state.open) return;
   const s = await bridge.call('admin:state').catch(() => null);
-  if (s && !s.open) { adm.state = s; adm.step = null; renderAdmin(); renderLockView('Locked again after 15 minutes without use. Sign in to carry on.'); }
+  if (s && !s.open) { adm.state = s; adm.step = null; adm.biz = null; adm.msg = 'Locked again after 15 minutes without use. Sign in to carry on.'; renderAdmin(); }
 }, 20000);
-$('#admdlg').addEventListener('close', freshReset);
-$('#admdlg').addEventListener('click', (e) => {
-  if (e.target.closest('[data-close]')) { $('#admdlg').close(); return; }
-  const n = e.target.closest('[data-adm]'); if (n) { adm.sec = n.dataset.adm; renderAdmin(); const f = $(`#admnav [data-adm="${adm.sec}"]`); if (f) f.focus(); return; }
-  if (e.target.closest('#admlock, [data-admlock]')) { admLock(); return; }
-  if (e.target.closest('[data-admback]')) { adm.step = null; safe(async () => { await bridge.call('admin:lock'); adm.state = await bridge.call('admin:state'); renderAdmin(); }); return; }
+$('#ccv').addEventListener('click', (e) => {
+  if (e.target.closest('[data-close]')) { closeAdmin(); $('#adminbtn').focus(); return; }
+  if (e.target.closest('[data-admlock]')) { admLock(); return; }
+  if (e.target.closest('[data-admback]')) { adm.step = null; safe(async () => { await bridge.call('admin:lock'); adm.state = await bridge.call('admin:state'); adm.msg = ''; renderAdmin(); }); return; }
   if (e.target.closest('[data-advshow]')) { safe(async () => { await setChecklistHidden(false); renderAdminSection('advanced'); }); }
-});
-$('#admnav').addEventListener('keydown', (e) => {
-  const items = [...$('#admnav').querySelectorAll('button')]; const i = items.indexOf(document.activeElement); if (i < 0) return;
-  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const j = (i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length; items[j].focus(); items[j].click(); }
 });
 
 // ---------- the avatar menu: your account, Settings, Help, Sign out ----------
 function renderAvMenu() {
   const s = coState(); const a = who();
-  const head = `<div class="mhead"><b>${esc((s.company && s.company.your_name) || (demoState.on ? 'Ricky (demo)' : s.signedIn ? s.signedIn.split('@')[0] : 'Not signed in'))}</b><small>${esc(s.signedIn || (a.who === 'individual' ? 'On this PC' : a.business))}</small></div>`;
+  const head = `<div class="mhead"><b>${esc((s.company && s.company.your_name) || (demoState.on ? 'Sam Carter (demo)' : s.signedIn ? s.signedIn.split('@')[0] : 'Not signed in'))}</b><small>${esc(s.signedIn || (a.who === 'individual' ? 'On this PC' : a.business))}</small></div>`;
   $('#avmenu').innerHTML = `${head}<button role="menuitem" data-av="account">${icon('user', 16)}Your account</button><button role="menuitem" data-av="settings">${icon('gear', 16)}Settings</button>
     <button role="menuitem" data-av="updates">${icon('update', 16)}Updates${(upd.updates || []).length ? ` <span class="nb">${upd.updates.length}</span>` : ''}</button>
     <button role="menuitem" data-av="help">${icon('help', 16)}Help</button>${a.who === 'individual' ? `<button role="menuitem" data-av="manage">${icon('pc', 16)}Manage this PC</button>` : ''}<hr>
@@ -1104,7 +1157,7 @@ function openAccount() { closeMenus(); if (window.RiyeserCompany) window.Riyeser
 function openHelp() {
   closeMenus();
   const mine = programs.filter((p) => p.status !== 'missing');
-  $('#helpbody').innerHTML = `<div class="hlist"><button class="hrow" data-help="central"><b>Riyeser Central guide</b><small>Your programs, search, the Admin panel</small></button>
+  $('#helpbody').innerHTML = `<div class="hlist"><button class="hrow" data-help="central"><b>Riyeser Central guide</b><small>Your programs, search, the Control centre</small></button>
       ${mine.map((p) => `<button class="hrow" data-help="${esc(p.id)}">${logo(p, 22)}<span><b>${esc(p.full)}</b><small>How to use it</small></span></button>`).join('')}</div>
     <div class="row"><button class="btn sm" data-act="gethelp">Get help from Riyeser Support</button><button class="btn sm s" data-act="report">Report an issue</button>${cl && !cl.hidden && !cl.demo ? '<button class="btn sm s" data-helpcl>Getting started</button>' : ''}</div>
     <p class="lbl">Riyeser Central ${esc(appVersion)}. Shows information from your other Riyeser programs and never changes it.</p>`;
@@ -1117,12 +1170,12 @@ $('#avbtn').addEventListener('click', (e) => {
 });
 $('#avmenu').addEventListener('keydown', (e) => menuKeys(e, $('#avmenu')));
 $('#tmenu').addEventListener('keydown', (e) => menuKeys(e, $('#tmenu')));
-$('#adminbtn').addEventListener('click', () => openAdmin());
+$('#adminbtn').addEventListener('click', () => (adminOpen() ? closeAdmin() : openAdmin()));
 $('#pill').addEventListener('click', (e) => openPop('attention', e.currentTarget));
 // the wizard (sign in, set up again) is drawn over the page, so the dialogs it's opened from get out of its way
 document.addEventListener('click', (e) => {
   const w = e.target.closest('[data-w="link"], [data-w="restart"], [data-w="local"], [data-w="co-signup"]');
-  if (w) { closePop(); closeMenus(); ['#acctdlg', '#admdlg', '#helpdlg', '#setdlg'].forEach((d) => { if ($(d).open) $(d).close(); }); }
+  if (w) { closePop(); closeMenus(); closeAdmin(); ['#acctdlg', '#helpdlg', '#setdlg'].forEach((d) => { if ($(d).open) $(d).close(); }); }
 }, true);
 
 // ---------- events ----------
@@ -1140,9 +1193,9 @@ document.addEventListener('click', (e) => {
   const ap = e.target.closest('[data-autoapprove], [data-autotonight]');
   if (ap) { closePop(); const now = ap.hasAttribute('data-autoapprove'); safe(async () => {
     try { auto = await bridge.call(now ? 'central:autoApprove' : 'central:autoTonight'); }
-    catch (x) { if (who().who !== 'staff' && !(await adminReady())) { toast('Unlock 🔒 Admin to approve updates.'); openAdmin('updates'); return; } throw x; }
+    catch (x) { if (who().who !== 'staff' && !(await adminReady())) { toast('Unlock the Control centre to approve updates.'); openAdmin('updates'); return; } throw x; }
     toast(now ? 'Installing now. Programs that are open update once they’re closed.' : 'They’ll install tonight, after work hours.');
-    renderHome(); if (adminOpen() && adm.sec === 'updates') renderAdminSection('updates'); }); return; }
+    renderHome(); renderAdminSection('updates'); }); return; }
   const ar = e.target.closest('[data-autoretry]');
   if (ar) { closePop(); safe(async () => { toast('Trying again in the background…'); auto = await bridge.call('central:autoRetry', ar.dataset.autoretry); renderHome(); }); return; }
   const ag = e.target.closest('[data-adm-go]');
@@ -1164,7 +1217,7 @@ document.addEventListener('click', (e) => {
   const ib = e.target.closest('[data-install]');
   if (ib) { closePop(); installApp(ib.dataset.install); return; }
   const vw = e.target.closest('[data-view]');
-  if (vw) { if ($('#admdlg').open) $('#admdlg').close(); if (!$('#results').hidden) $('#qclear').click(); setView(vw.dataset.view); return; }
+  if (vw) { closeAdmin(); if (!$('#results').hidden) $('#qclear').click(); setView(vw.dataset.view); return; }
   const act = e.target.closest('[data-act]');
   if (act) {
     closeMenus(); closePop();
@@ -1188,6 +1241,8 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     if (!$('#tmenu').hidden || !$('#avmenu').hidden) { e.preventDefault(); closeMenus(true); return; }
     if (!$('#pop').hidden) { e.preventDefault(); closePop(true); return; }
+    // the Control centre is a page: Escape goes back to the programs (never while typing, never under a dialog)
+    if (adminOpen() && !document.querySelector('dialog[open]') && !/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '')) { e.preventDefault(); closeAdmin(); $('#adminbtn').focus(); return; }
   }
   // the tile menu from the keyboard: the Menu key or Shift+F10 on a tile
   const t = document.activeElement && document.activeElement.closest && document.activeElement.closest('#tiles [data-tile]');
@@ -1205,7 +1260,7 @@ $('#q').addEventListener('keydown', (e) => {
 $('#qclear').addEventListener('click', () => { $('#q').value = ''; Object.assign(finder, { q: '', type: null, year: null, kind: null }); safe(runSearch); $('#q').focus(); });
 if (bridge && bridge.on) bridge.on('online-sync', (s) => { sync = s; renderHome(); });
 // the automatic updates: quietly redrawn (an update went in, one is waiting, one needs a look)
-if (bridge && bridge.on) bridge.on('auto-update', (a) => { const had = auto && auto.last && auto.last.at; auto = a; renderHome(); if (adminOpen() && adm.sec === 'updates') renderAdminSection('updates'); if (a && a.last && a.last.at !== had) checkForUpdates(true); });
+if (bridge && bridge.on) bridge.on('auto-update', (a) => { const had = auto && auto.last && auto.last.at; auto = a; renderHome(); renderAdminSection('updates'); if (a && a.last && a.last.at !== had) checkForUpdates(true); });
 
 let appVersion = '';
 (async () => {
@@ -1225,4 +1280,4 @@ let appVersion = '';
   setInterval(() => { if (view === 'home' && $('#results').hidden && !document.hidden && !installing) loadChecklist(); }, 60 * 1000);
   bridge.on('licence-changed', () => loadChecklist());
 })();
-window.RiyeserCentralHome = { renderHome, openAdmin, openSettings, openHelp, openAccount, tiles: () => tileList, attention: attentionItems };
+window.RiyeserCentralHome = { renderHome, openAdmin, openControlCentre: openAdmin, closeControlCentre: closeAdmin, controlCentre: cc, openSettings, openHelp, openAccount, tiles: () => tileList, attention: attentionItems };

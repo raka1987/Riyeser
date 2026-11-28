@@ -181,7 +181,7 @@ function showCreated(c) {
   wiz(`<div class="wdone">✅</div><h1>${esc(c.name)} is set up</h1>
     <p class="wsub">Give this Company ID to your staff and branches. They choose <b>Join an existing company</b> and enter it, then you approve them.</p>
     <div class="wid"><span id="wid">${esc(c.company_code || '')}</span><button class="btn" data-w="copy">Copy</button></div>
-    <p class="wnote">You can always find it under <b>Your account</b> (your initials, top right) and in <b>🔒 Admin → People &amp; access</b>. Branch codes (for staff who belong to a branch) are in Riyeser Link.</p>
+    <p class="wnote">You can always find it under <b>Your account</b> (your initials, top right) and in <b>Control centre → People</b>. Branch codes (for staff who belong to a branch) are in Riyeser Link.</p>
     <div class="wrow"><button class="btn" data-w="done">Start using Riyeser</button></div>`);
 }
 
