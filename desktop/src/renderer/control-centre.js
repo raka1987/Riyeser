@@ -407,7 +407,7 @@
           <div class="cc-li"><i class="cc-dot ${relay && relay.enabled ? 'is-ok' : ''}"></i><div class="cc-t"><b>Calls between sites (Riyeser relay)</b><small>${relay ? (relay.enabled ? `On · ${plural(relay.sites || 0, 'site')} joined` : 'Off: calls stay inside each office') : 'Not set up'}</small></div>${relay && relay.enabled ? pill('Connected', 'ok') : pill('Off')}</div>
           <div class="cc-li"><i class="cc-dot"></i><div class="cc-t"><b>Standby phone server</b><small>A second PC that takes over if ${esc(off.pc_name || 'the office PC')} stops.</small></div>${planned()}</div>
           <p class="cc-p cc-meta">One always-on PC on site carries the calls. It still needs Riyeser Link Office open on that PC for now.</p>`)}
-        ${panel('Not in Riyeser Link Office yet', ['Queues with waiting', 'Phone numbers and outside lines', 'Voicemail', 'Active calls, live'].map((t) => `<div class="cc-li"><div class="cc-t"><b>${t}</b></div>${planned()}</div>`).join('') + '<p class="cc-p cc-meta">Riyeser Link Office is for calls inside your business. It can’t call outside numbers or emergency services.</p>')}
+        ${panel('Not in Riyeser Link Office yet', [...(mode === 'full' ? ['Queues with waiting'] : []), 'Phone numbers and outside lines', 'Voicemail', 'Active calls, live'].map((t) => `<div class="cc-li"><div class="cc-t"><b>${t}</b></div>${planned()}</div>`).join('') + '<p class="cc-p cc-meta">Riyeser Link Office is for calls inside your business. It can’t call outside numbers or emergency services.</p>')}
       </div>
       ${extTable(exts.slice(0, 6))}${exts.length > 6 ? `<p class="cc-p cc-meta">${go(`See all ${exts.length} extensions`, 'communications', 'extensions')}</p>` : ''}${where}`;
   }
