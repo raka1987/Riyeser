@@ -921,7 +921,7 @@ async function runSearch() {
 }
 
 // ---------- the Control centre (owner or admin + two-step code; locks again after 15 minutes without use) ----------
-// It was the 🔒 Admin pop-up before Central 1.10. Same lock; now a full page with the left menu Overview, People,
+// It was the 🔒 Admin pop-up. Same lock; now a full page with the left menu Overview, People,
 // Applications, Communications, Devices (PCs, Updates, Backups), Security (with the Audit log), Monitoring, Billing
 // (the owner only) and Settings (Online connections, Branches & relay, and this PC: Demo mode, Fresh start, Advanced).
 // control-centre.js draws it (the same file as riyeser.com/link); this is where its facts come from and what its

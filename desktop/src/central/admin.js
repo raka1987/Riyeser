@@ -1,4 +1,4 @@
-// Riyeser Central: the Control centre's lock (it was the 🔒 Admin panel before 1.10), what it reads about the
+// Riyeser Central: the Control centre's lock (it was the 🔒 Admin panel), what it reads about the
 // business, and the changes an owner or admin can make from it.
 //
 // On a PC linked to an online business the Control centre opens only for the business's owner or an admin: their
