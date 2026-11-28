@@ -299,3 +299,11 @@
   with every role and per-person ticks, then this `team-chat.sql` twice, and checks everyone can still do exactly the same
   (`PSQL="psql -h … -U postgres" website/team/test/roles-migration-test.sh`; needs git). HQ: `../../hq/test-hq-roles.js`
   (People and Roles at 1366 and 390, the Admin's limits).
+- `control-centre-test.js`: Management as the Control centre (the same layout as Riyeser Central's, `control-centre.js`): nothing before the
+  code; the left menu (Overview, People, Applications, Communications, Devices, Security, Monitoring, Billing, Settings) on a wide screen and
+  Home · People · Link · More along the bottom on a phone; every section at 1366x768, 1280x720 and 390 wide (no sideways scroll, nothing cut
+  off); the ten Management tools still there with the same ids, and they open; People → Manage (the "roles are labels for now" note, no
+  privilege ticks, saved through `set_access`); approve a join request; a PC's programs and Remove (asks first); Communications read-only;
+  Planned tabs can't be pressed; the keyboard; Lock now; an admin has no Billing and sees no amounts; staff have no Control centre at all;
+  Simple and Full; dark. No database change: `rules-test.sql` and `security-test.sql` are as they were. Riyeser Central:
+  `desktop/test/control-centre.test.js` and `desktop/test/ui/control-centre-ui.js`; the documents are in `docs/control-centre/`.
