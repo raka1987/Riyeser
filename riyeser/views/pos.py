@@ -654,7 +654,19 @@ def register():
     from .pos_floor import floor
     drawers = {t["id"]: dict(mode=t["drawer_mode"], raw=bool(receipt_printer_of(t)), after=t["print_after"] or "ask",
                              nosale=drawer_opens_on(t, "no_sale")) for t in tills}
+    kept = {}   # sales kept when the program was closed (kept_sale below), back on their tills now
+    for t in tills:
+        raw = db.execute("SELECT kept_sale FROM pos_tills WHERE id=?", (t["id"],)).fetchone()
+        if raw and raw[0]:
+            try:
+                kept[t["id"]] = json.loads(raw[0])
+            except ValueError:
+                pass
+    if kept:
+        db.execute(f"UPDATE pos_tills SET kept_sale=NULL WHERE id IN ({','.join('?' * len(kept))})", list(kept))
+        db.commit()
     return render_template("pos/front.html", items_json=json.dumps(items), cats=cats, customers=customers, low_count=low,
+                           kept=kept,
                            till_locs=till_locs, drawers=drawers, multi_loc=several(db),
                            locations={l["id"]: l["name"] for l in stores(db)},
                            walk_in=WALK_IN, methods=METHODS, mode=mode, features=sorted(features),
@@ -662,6 +674,29 @@ def register():
                            scanner=PP.scanner_settings(db), can_add_products=perms.can("stock", perms.EDIT),
                            promos=pos_promos.active_promotions(db), floor=floor(db) if mode == "restaurant" else [],
                            can_setup=perms.can("setup", perms.FULL), **approval_ctx(db))
+
+
+@bp.route("/kept-sale", methods=["POST"])
+def kept_sale():
+    """The app window is closing with a sale on the till (riyeser/desktop.py, inapp.js "Close Riyeser POS? The current
+    sale is kept."): keep it on its till, for the next time the till opens (register())."""
+    d = request.get_json(silent=True) or {}
+    till = d.get("till")
+    till = int(till) if isinstance(till, (int, str)) and str(till).isdigit() else None
+    sale = d.get("sale")
+    db = get_db()
+    if not till or not db.execute("SELECT 1 FROM pos_tills WHERE id=?", (till,)).fetchone():
+        return jsonify(ok=False, error="No such till."), 404
+    if not isinstance(sale, dict) or not isinstance(sale.get("cart"), list) or not sale["cart"]:
+        db.execute("UPDATE pos_tills SET kept_sale=NULL WHERE id=?", (till,))
+        db.commit()
+        return jsonify(ok=True, kept=False)
+    raw = json.dumps(sale)
+    if len(raw) > 200_000:
+        return jsonify(ok=False, error="That sale is too big to keep."), 413
+    db.execute("UPDATE pos_tills SET kept_sale=? WHERE id=?", (raw, till))
+    db.commit()
+    return jsonify(ok=True, kept=True)
 
 
 @bp.route("/photo/<int:iid>")

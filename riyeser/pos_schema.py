@@ -155,3 +155,6 @@ def ensure_schema(db):
         promo_id INTEGER REFERENCES pos_promotions(id), name TEXT NOT NULL, amount INTEGER NOT NULL,
         whole INTEGER NOT NULL DEFAULT 0)""")             # whole = 1: the line's share of an amount off the sale
     db.execute("CREATE INDEX IF NOT EXISTS pos_sale_promos_doc ON pos_sale_promos(document_id)")
+    # ---- 2.11.2: the sale on the till when the program was closed with it ("Close Riyeser POS? The current sale is
+    # kept."): JSON {cart, order, table, customer, ...}, put back on the till the next time it opens
+    _add(db, "pos_tills", (("kept_sale", "TEXT"),))

@@ -3,8 +3,8 @@
 h1{font-size:22px;margin:0 0 4px}table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border-bottom:1px solid #999;padding:7px 6px;text-align:left}td.n,th.n{text-align:right}
 .meta{display:grid;grid-template-columns:1fr 1fr;gap:6px 24px;margin-top:10px}.sig{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:40px}.sig div{border-top:1px solid #000;padding-top:4px}
 .box{display:inline-block;width:70px;height:22px;border:1px solid #000}
-@media print{.np{display:none}@page{margin:12mm}}@media (max-width:500px){.meta,.sig{grid-template-columns:1fr}}</style></head>
-<body onload="setTimeout(()=>window.print(),300)"><div class="r">
+@media print{.np{display:none}@page{margin:12mm}}@media (max-width:500px){.meta,.sig{grid-template-columns:1fr}}</style><script src="{{ url_for('static', filename='print_page.js') }}"></script></head>
+<body data-home="{{ url_for('inventory.transfers') }}" onload="setTimeout(()=>window.print(),300)"><div class="r">
 <h1>Stock transfer {{ t.number }}</h1><div>{{ company.name }}</div>
 <div class="meta"><div><b>From:</b> {{ t.from_name }}</div><div><b>To:</b> {{ t.to_name }}</div>
 <div><b>Status:</b> {{ status[t.status] }}</div><div><b>Sent:</b> {{ t.sent_at[:16] if t.sent_at else 'Not yet' }}{% if t.sent_by %} by {{ users.get(t.sent_by, '') }}{% endif %}</div>
@@ -13,4 +13,4 @@ h1{font-size:22px;margin:0 0 4px}table{width:100%;border-collapse:collapse;margi
 {% for l in lines %}<tr><td>{{ l.sku }}</td><td>{{ l.name }}</td><td class="n">{{ '%g'|format(l.qty) }}</td><td class="n">{{ '%g'|format(l.qty_received) }}</td><td class="n"><span class="box"></span></td></tr>{% endfor %}
 <tr><td></td><td><b>Total units</b></td><td class="n"><b>{{ '%g'|format(lines|sum(attribute='qty')) }}</b></td><td></td><td></td></tr></table>
 <div class="sig"><div>Sent by (name and signature)</div><div>Received by (name, signature and date)</div></div>
-<p class="np" style="margin-top:24px"><button onclick="print()">Print</button> <button onclick="close()">Close</button></p></div></body></html>
+<p class="np" style="margin-top:24px"><button onclick="print()">Print</button> <button onclick="riyeserClose()">Close</button></p></div></body></html>

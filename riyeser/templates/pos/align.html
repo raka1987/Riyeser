@@ -11,8 +11,8 @@ body{margin:0;background:#fff;color:#000;font:{{ (12 * lc.font)|round(1) }}px/1.
 .ruler{display:flex;height:14px;border-bottom:1px solid #000;margin:4px 0}
 .ruler i{flex:1;border-left:1px solid #000;height:6px;align-self:flex-end}.ruler i:nth-child(5n+1){height:10px}.ruler i:nth-child(10n+1){height:14px}
 @media print{.r{margin:0 0 0 {{ lc.left }}}@page{size:{{ lc.page_mm }}mm auto;margin:0}}
-</style></head>
-<body{% if not preview %} onload="setTimeout(()=>window.print(),300)"{% endif %}><div class="r">
+</style><script src="{{ url_for('static', filename='print_page.js') }}"></script></head>
+<body data-home="{{ url_for('pos.register') }}"{% if not preview %} onload="setTimeout(()=>window.print(),300)"{% endif %}><div class="r">
 <div class="c b">TOP</div>
 <div class="edge"><span class="l">L</span><span class="rr">R</span>
   <div class="ruler" aria-hidden="true">{% for i in range((lay.content_mm)|int) %}<i></i>{% endfor %}</div>

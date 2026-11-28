@@ -334,6 +334,7 @@ const CUSTOMERS={{ customers|map(attribute='name')|list|tojson }}, CUST_IDS={{ c
 const SHIFTS={{ shifts|tojson }}, FLOATS={{ floats|tojson }}, RULES={{ rules|tojson }}, SELF_OK={{ self_ok|tojson }};
 const PINS={{ (tl_lock.pins_on if tl_lock else False)|tojson }}, SC={{ scanner|tojson }}, CAN_ADD={{ can_add_products|tojson }}, NEW_ITEM='{{ url_for('inventory.edit') }}';
 const PROMOS={{ promos|tojson }}, FLOOR={{ floor|tojson }}, CAN_SETUP={{ can_setup|tojson }}, TABLES_URL='{{ url_for('pos.tables_setup') }}';
+const KEPT={{ kept|tojson }};   // sales kept when the program was closed with them on the till (POS 2.11.2)
 const TILL_LOC={{ till_locs|tojson }}, DRAWERS={{ drawers|tojson }}, LOCS={{ locations|tojson }}, MULTI_LOC={{ multi_loc|tojson }};
 const BYID={};ITEMS.forEach(i=>BYID[i.id]=i);const TILES=ITEMS.filter(i=>!i.parent);
 const U={open:'{{ url_for('pos.shift_open') }}',sale:'{{ url_for('pos.sale') }}',order:'{{ url_for('pos.save_order') }}',orders:'{{ url_for('pos.orders') }}',base:'{{ url_for('pos.register') }}',photo:'{{ url_for('pos.photo', iid=0) }}'.replace(/0$/,'')};
@@ -427,10 +428,14 @@ function draw(){
   if($('#custLbl'))$('#custLbl').textContent=cust?CUSTOMERS[CUST_IDS.indexOf(+cust)]||WALK_IN:WALK_IN;
   if($('#tact'))$('#tact').hidden=!(orderId&&cart.length);
   const dr=DRAWERS[till()];$('#nosale').hidden=!(dr&&dr.mode==='printer'&&dr.nosale!==false);keepCart();}
+const cartNow=()=>({cart:cart.map(({_t,_own,_promo,...l})=>l),orderId,table,cust,otype,codes,at:Date.now()});
 function keepCart(){try{const k='riyeser.cart.'+till();if(!cart.length||billPart||paid.length)sessionStorage.removeItem(k);
-  else sessionStorage.setItem(k,JSON.stringify({cart:cart.map(({_t,_own,_promo,...l})=>l),orderId,table,cust,otype,codes,at:Date.now()}));}catch(e){}}
-function restoreCart(){try{const v=JSON.parse(sessionStorage.getItem('riyeser.cart.'+till())||'null');
-  if(v&&Date.now()-v.at<12*3600000&&v.cart&&v.cart.length){cart=v.cart.filter(l=>BYID[l.id]);orderId=v.orderId;table=v.table;cust=v.cust;
+  else sessionStorage.setItem(k,JSON.stringify(cartNow()));}catch(e){}}
+function restoreCart(){try{let v=JSON.parse(sessionStorage.getItem('riyeser.cart.'+till())||'null'),age=12*3600000;
+  if(!(v&&v.cart&&v.cart.length)){   // the sale kept when the program was closed: back on its till
+    const opts=[...$('#till').options].map(o=>o.value),t=String(till()) in KEPT?String(till()):Object.keys(KEPT).find(k=>opts.includes(k));
+    if(t){v=KEPT[t];age=7*24*3600000;if(t!==String(till())){$('#till').value=t;$('#till').dispatchEvent(new Event('change'));}}}
+  if(v&&Date.now()-v.at<age&&v.cart&&v.cart.length){cart=v.cart.filter(l=>BYID[l.id]);orderId=v.orderId;table=v.table;cust=v.cust;
     codes=(v.codes||[]).filter(c=>PROMOS.some(p=>p.code===c));
     // a sale kept from before the business type was switched (Retail <-> Restaurant) takes this type's usual order type
     const ok=MODE==='restaurant'?otypes.includes(v.otype):v.otype==='retail';if(v.otype&&ok)otype=v.otype;
@@ -780,6 +785,11 @@ async function recAct(a,id){const x=unres.find(u=>u.id===id);if(!x)return;
     try{await RT.run({kind:'refund',amount:x.approved_amount,till_id:x.till_id,orphan_of:x.id,approval_id:ap.approval_id,doneLabel:'Done'});toast('Refunded to the card.');}catch(e){if(!e.txn)toast(e.message);}
     unres=await (await fetch(U.base+'terminal/unresolved')).json();drawRec();}}
 drawRec();
+// The app window's X (riyeser/desktop.py via inapp.js): ask "Close Riyeser POS?" only with a sale on the till or the
+// till open, and keep the sale on the till when it closes.
+window.RiyeserTill={closeState:()=>({sale:cart.length>0,shift:!!SHIFTS[till()]}),
+  keep:async()=>{if(!till())return;keepCart();
+    try{await fetch(U.base+'kept-sale',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({till:+till(),sale:cart.length&&!billPart&&!paid.length?cartNow():null})});}catch(e){}}};
 restoreCart();if(MODE==='restaurant'&&otypes.includes(otype))setType(otype);
 drawCats();drawGrid();draw();loadOrders().then(()=>{const h=location.hash.slice(1);if(h==='tables'&&$('#tables'))showTables();else if(h==='held')showOrders();if(h)history.replaceState(null,'',location.pathname);});
 })();

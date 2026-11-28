@@ -65,6 +65,215 @@ def keep_own_pages_in_app(base, show=None):
     return real
 
 
+# ---------------------------------------------------------------- the app window's X (POS 2.11.2)
+# The owner's report (POS 2.11.1): "closing the receipt print screen closes the whole application". Printing a receipt
+# shows Chromium's print preview (Printer / Copies / Layout ... Print, Cancel) over the WHOLE app window. It looks like a
+# screen of its own, so the owner closed it with the only X in sight: the title bar's X of the Riyeser POS window
+# itself. That closed the one and only app window, webview.start() returned and the program ended.
+# From 2.11.2:
+#   * the print box is the Windows one (a small window of its own, with its own Cancel and X), not the full-window
+#     preview (use_system_print_dialog);
+#   * if a print preview is showing all the same, the app window's X (or Alt+F4) closes the preview, not the program;
+#   * Riyeser POS asks once before closing while a sale is on the till or the till is open (and keeps the sale);
+#   * only the main window ends the program: any other window closing just closes (and the main window closing
+#     closes the others).
+
+PRINT_PREVIEW_ARG = "--disable-print-preview"   # Chromium (WebView2): window.print() shows the Windows print box
+_PYWEBVIEW_ARGS = "--disable-features=ElasticOverscroll"   # what pywebview itself passes to WebView2
+
+
+def use_system_print_dialog(env=None):
+    """Make WebView2 show the Windows print box instead of its full-window print preview. pywebview gives no option
+    for it, so it goes in WebView2's own environment variable (read when the window's WebView2 starts). Turn it off
+    with RIYESER_PRINT_PREVIEW=1."""
+    env = os.environ if env is None else env
+    if env.get("RIYESER_PRINT_PREVIEW") == "1":
+        return False
+    have = env.get("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "")
+    if PRINT_PREVIEW_ARG in have.split():
+        return True
+    parts = [a for a in (have or _PYWEBVIEW_ARGS).split() if a]
+    if _PYWEBVIEW_ARGS not in parts:
+        parts.insert(0, _PYWEBVIEW_ARGS)
+    env["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = " ".join(parts + [PRINT_PREVIEW_ARG])
+    return True
+
+
+# the till page answers: 'asked' when it is showing "Close Riyeser POS?", anything else means close now
+ASK_CLOSE_JS = "(window.RiyeserInApp && RiyeserInApp.askClose) ? RiyeserInApp.askClose() : 'close'"
+
+
+class MainWindowGuard:
+    """What the main window's X / Alt+F4 does. on_closing() is pywebview's `closing` event: False keeps the window.
+
+    * a print preview is showing (the page said so, through DesktopApi.printing): close the preview, keep the app;
+    * ask_first (Riyeser POS): the page decides whether to ask "Close Riyeser POS?" (a sale on the till or the till
+      open), and calls close_app() / keep_working() from its buttons. A second X while it is asking closes;
+    * otherwise the window closes and the program ends."""
+    PRINT_STALE = 600     # seconds: a print preview the page never said was over doesn't block closing for ever
+    ASK_TIMEOUT = 3       # seconds: a page that doesn't answer doesn't stop the program closing
+
+    def __init__(self, home, ask_first=False, clock=time.monotonic, spawn=None):
+        self.window = None
+        self.home = home
+        self.ask_first = ask_first
+        self.clock = clock
+        self.spawn = spawn or (lambda f: threading.Thread(target=f, daemon=True).start())
+        self._printing_since = None
+        self._asking = False
+        self.quitting = False
+
+    # the page tells us about printing (beforeprint / afterprint)
+    def printing(self, on):
+        self._printing_since = self.clock() if on else None
+
+    def print_open(self):
+        return self._printing_since is not None and self.clock() - self._printing_since < self.PRINT_STALE
+
+    def on_closing(self):
+        if self.quitting or self.window is None:
+            return True
+        if self.print_open():
+            self._printing_since = None
+            self.spawn(self.dismiss_print)
+            return False
+        if self.ask_first and not self._asking:
+            self.spawn(self.ask)
+            return False
+        return True
+
+    def dismiss_print(self):
+        """Close the print preview by showing the page again (the till keeps its sale through a reload)."""
+        try:
+            url = self.window.get_current_url() or ""
+        except Exception:
+            url = ""
+        if not is_internal(url, self.home):
+            url = self.home
+        try:
+            self.window.load_url(url)
+        except Exception:
+            pass
+
+    def ask(self):
+        box = {}
+        t = threading.Thread(target=lambda: box.setdefault("a", self.window.evaluate_js(ASK_CLOSE_JS)), daemon=True)
+        t.start()
+        t.join(self.ASK_TIMEOUT)
+        if box.get("a") == "asked":
+            self._asking = True
+        else:
+            self.quit()
+
+    def keep_working(self):
+        self._asking = False
+
+    def quit(self):
+        self.quitting = True
+        try:
+            self.window.destroy()
+        except Exception:
+            pass
+
+
+class DesktopApi:
+    """window.pywebview.api for the pages (inapp.js): only these three calls."""
+    def __init__(self, guard):
+        self._guard = guard
+
+    def printing(self, on=True):
+        self._guard.printing(bool(on))
+        return True
+
+    def close_app(self):
+        self._guard.spawn(self._guard.quit)
+        return True
+
+    def keep_working(self):
+        self._guard.keep_working()
+        return True
+
+
+def close_others(webview_mod, main):
+    """The main window has closed: close every other window too, so the program ends (pywebview ends it when the
+    last window closes). A window that isn't the main one closing does nothing more than close."""
+    for w in list(getattr(webview_mod, "windows", []) or []):
+        if w is not main:
+            try:
+                w.destroy()
+            except Exception:
+                pass
+
+
+def open_main_window(webview_mod, title, url, home, ask_first=False):
+    """The one main window, with its guard (X / Alt+F4) and the pages' api. Returns (window, guard)."""
+    guard = MainWindowGuard(home, ask_first=ask_first)
+    window = webview_mod.create_window(title, url, width=1360, height=860, min_size=(1000, 650),
+                                       js_api=DesktopApi(guard))
+    guard.window = window
+    window.events.closing += guard.on_closing
+    window.events.closed += lambda: close_others(webview_mod, window)
+    return window, guard
+
+
+def window_selftest(webview_mod, window, guard, home, out):
+    """The packaged program's window check (packaging/smoke_packaged.py --window-check, Windows CI): a second window
+    opened and closed leaves the main window working; the main window's X during a print preview only closes the
+    preview; the page's print calls reach the guard. Writes the results to `out` (JSON) and closes the program."""
+    import json
+    res = {"ok": False, "steps": []}
+
+    def step(name, ok, **kw):
+        res["steps"].append(dict(name=name, ok=bool(ok), **kw))
+        return ok
+
+    def alive():
+        try:
+            return window in webview_mod.windows and window.evaluate_js("1+1") == 2
+        except Exception:
+            return False
+
+    def run():
+        try:
+            window.events.loaded.wait(60)
+            step("main window loaded", alive())
+            sec = webview_mod.create_window("Second window", home + "/login", width=500, height=400)
+            sec.events.loaded.wait(60)
+            sec.destroy()
+            time.sleep(2)
+            step("second window closed, main window still open", alive(),
+                 windows=len(webview_mod.windows))
+            for _ in range(20):    # the page's api is there once pywebview has set it up
+                try:
+                    window.evaluate_js("window.pywebview && window.pywebview.api && window.pywebview.api.printing"
+                                       " ? (window.pywebview.api.printing(true), 1) : 0")
+                except Exception:
+                    pass
+                time.sleep(0.5)
+                if guard.print_open():
+                    break
+            step("the page's print notice reaches the app", guard.print_open())
+            window.destroy()          # the X while "printing": closes the preview only
+            time.sleep(3)
+            step("X during a print preview keeps the app open", alive() and not guard.print_open())
+            if os.name == "nt":
+                import subprocess
+                cmd = subprocess.run(["powershell", "-NoProfile", "-Command",
+                                      "Get-CimInstance Win32_Process | Where-Object Name -eq 'msedgewebview2.exe'"
+                                      " | ForEach-Object CommandLine"], capture_output=True, text=True,
+                                     timeout=60).stdout or ""
+                step("WebView2 started with the Windows print box (" + PRINT_PREVIEW_ARG + ")",
+                     PRINT_PREVIEW_ARG in cmd, info_only=True)
+            res["ok"] = all(s["ok"] for s in res["steps"] if not s.get("info_only"))
+        except Exception as e:
+            step("error", False, error=f"{type(e).__name__}: {e}")
+        finally:
+            with open(out, "w", encoding="utf-8") as f:
+                json.dump(res, f, indent=1)
+            guard.quit()
+    threading.Thread(target=run, daemon=True).start()
+
+
 # Screens Riyeser Central can open the app on (quick access): --page=pos opens the Shop counter.
 START_PAGES = {"pos": "/pos/", "invoice": "/sale/new", "estimate": "/estimate/new"}
 
@@ -89,6 +298,7 @@ def main(argv=None):
     p.add_argument("--port", type=int, default=0)
     p.add_argument("--no-window", action="store_true", help="run the server only (for testing)")
     p.add_argument("--page", help="open on this screen: pos (Shop counter) or invoice (New invoice)")
+    p.add_argument("--window-selftest", help=argparse.SUPPRESS)   # packaging/smoke_packaged.py --window-check
     p.add_argument("command", nargs="?", help="init / serve / backup - same as the riyeser command")
     args, rest = p.parse_known_args(argv)
     if args.command:  # the desktop build doubles as the full riyeser command
@@ -139,8 +349,10 @@ def main(argv=None):
             webview.settings["ALLOW_DOWNLOADS"] = True  # PDFs, CSV exports
         except Exception:
             pass
-        window = webview.create_window(app_name, url + start_path(args.page), width=1360, height=860,
-                                       min_size=(1000, 650))
+        use_system_print_dialog()
+        window, guard = open_main_window(webview, app_name, url + start_path(args.page), url, ask_first=is_pos_app())
+        if args.window_selftest:
+            window_selftest(webview, window, guard, url, args.window_selftest)
 
         def show_in_app(link):
             # not on the window's own thread (it is busy handing us the link): the in-app viewer, else the page itself

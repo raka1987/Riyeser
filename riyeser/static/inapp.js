@@ -1,4 +1,4 @@
-/* Print and view inside the app window (POS 2.11.1).
+/* Print and view inside the app window (POS 2.11.1; the app window's X, POS 2.11.2).
    The Riyeser programs run in an app window (pywebview). A link that opens a new window (target="_blank", or
    window.open) is handed to the computer's default web browser, which isn't signed in: a receipt opened the browser at
    the sign-in page. So links to Riyeser's own pages never leave the app:
@@ -10,6 +10,15 @@
 (function () {
   if (window.RiyeserInApp) return;
   const internal = href => { try { const u = new URL(href, location.href); return u.origin === location.origin; } catch (e) { return false; } };
+  // The app window (riyeser/desktop.py) is told when a print box is showing, so that its X closes the print box and
+  // not the program (POS 2.11.2). Works from this window and from frames in it.
+  const api = () => { try { const p = (window.top || window).pywebview; return p && p.api; } catch (e) { return null; } };
+  function tell(on) { try { const a = api(); if (a && a.printing) a.printing(!!on); } catch (e) { /* not the app */ } }
+  function watchPrint(w) {
+    try { if (!w || w.__riyeserPrintWatch) return; w.__riyeserPrintWatch = true;
+      w.addEventListener('beforeprint', () => tell(true)); w.addEventListener('afterprint', () => tell(false)); } catch (e) { /* not ours */ }
+  }
+  watchPrint(window);
   let frame = null;
   function print(url) {
     if (frame) frame.remove();
@@ -20,6 +29,7 @@
     frame.addEventListener('load', () => {
       let w = null; try { w = frame.contentWindow; } catch (e) { /* not ours */ }
       if (!w) return;
+      watchPrint(w);
       // our print pages print themselves when they load (body onload); others are printed from here
       let auto = false; try { auto = /print\(\)/.test(w.document.body.getAttribute('onload') || ''); } catch (e) { /* PDF */ }
       if (!auto) setTimeout(() => { try { w.focus(); w.print(); } catch (e) { view(url); } }, 300);
@@ -38,6 +48,7 @@
         '<button type="button" class="iv-b iv-x" data-iv="close" aria-label="Close">Close</button></div><iframe class="iv-f" title="Document"></iframe>';
       const st = document.createElement('style');
       st.textContent = '#inappViewer{position:fixed;inset:0;z-index:200;background:rgba(15,23,42,.55);display:flex;flex-direction:column;padding:16px}' +
+        '#inappViewer[hidden]{display:none}' +
         '#inappViewer .iv-bar{display:flex;align-items:center;gap:8px;background:#fff;border-radius:14px 14px 0 0;padding:10px 12px;border-bottom:1px solid #e2e8f0;flex-wrap:wrap}' +
         '#inappViewer .iv-t{font:700 15px system-ui,sans-serif;color:#0f172a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;max-width:60%}' +
         '#inappViewer .iv-sp{flex:1}#inappViewer .iv-b{font:600 14px system-ui,sans-serif;border:1.5px solid #cbd5e1;background:#fff;color:#0f172a;border-radius:10px;padding:8px 14px;min-height:40px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}' +
@@ -45,9 +56,10 @@
         '@media (max-width:600px){#inappViewer{padding:0}#inappViewer .iv-bar,#inappViewer .iv-f{border-radius:0}}';
       document.head.appendChild(st);
       document.body.appendChild(box);
+      box.querySelector('iframe').addEventListener('load', e => { try { watchPrint(e.target.contentWindow); } catch (err) { /* not ours */ } });
       box.addEventListener('click', e => {
         const b = e.target.closest('[data-iv]'); if (!b) return;
-        if (b.dataset.iv === 'close') { box.hidden = true; box.querySelector('iframe').src = 'about:blank'; }
+        if (b.dataset.iv === 'close') closeViewer();
         if (b.dataset.iv === 'print') { try { const w = box.querySelector('iframe').contentWindow; w.focus(); w.print(); } catch (err) { window.print(); } }
       });
       document.addEventListener('keydown', e => { if (e.key === 'Escape' && box && !box.hidden) box.querySelector('[data-iv=close]').click(); });
@@ -57,6 +69,49 @@
     box.querySelector('iframe').src = url;
     box.hidden = false;
     return box;
+  }
+  function closeViewer() {
+    if (!box || box.hidden) return false;
+    box.hidden = true; box.querySelector('iframe').src = 'about:blank'; return true;
+  }
+  // The app window's X on Riyeser POS (riyeser/desktop.py asks here): with a sale on the till or the till open, ask
+  // once "Close Riyeser POS?" and answer 'asked'; otherwise (or asked already) 'close'. No other pop-up.
+  let ask = null;
+  function askClose() {
+    const T = window.RiyeserTill;
+    let st = null; try { st = T && T.closeState ? T.closeState() : null; } catch (e) { st = null; }
+    if (!st || (!st.sale && !st.shift)) return 'close';
+    if (ask && !ask.hidden) return 'close';         // the X again while asking: close
+    if (!ask) {
+      ask = document.createElement('div');
+      ask.id = 'askClose'; ask.setAttribute('role', 'alertdialog'); ask.setAttribute('aria-modal', 'true');
+      ask.setAttribute('aria-labelledby', 'askCloseT');
+      ask.innerHTML = '<div class="ac-b"><p id="askCloseT" class="ac-t"></p><div class="ac-a">' +
+        '<button type="button" class="ac-k" data-ac="keep">Keep working</button>' +
+        '<button type="button" class="ac-c" data-ac="close">Close</button></div></div>';
+      const st2 = document.createElement('style');
+      st2.textContent = '#askClose{position:fixed;inset:0;z-index:300;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:16px}' +
+        '#askClose[hidden]{display:none}#askClose .ac-b{background:#fff;border-radius:14px;padding:20px;max-width:420px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.25)}' +
+        '#askClose .ac-t{font:600 17px/1.4 system-ui,sans-serif;color:#0f172a;margin:0 0 16px}#askClose .ac-a{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}' +
+        '#askClose button{font:600 15px system-ui,sans-serif;border-radius:10px;padding:10px 18px;min-height:44px;cursor:pointer;border:1.5px solid #cbd5e1;background:#fff;color:#0f172a}' +
+        '#askClose .ac-c{background:#0f172a;color:#fff;border-color:#0f172a}';
+      document.head.appendChild(st2);
+      document.body.appendChild(ask);
+      ask.addEventListener('click', async e => {
+        const b = e.target.closest('[data-ac]'); if (!b) return;
+        const a = api();
+        if (b.dataset.ac === 'keep') { ask.hidden = true; try { if (a && a.keep_working) a.keep_working(); } catch (err) { /* */ } return; }
+        b.disabled = true;
+        try { const T2 = window.RiyeserTill; if (T2 && T2.keep) await T2.keep(); } catch (err) { /* close all the same */ }
+        try { if (a && a.close_app) a.close_app(); } catch (err) { /* */ }
+      });
+      document.addEventListener('keydown', e => { if (e.key === 'Escape' && ask && !ask.hidden) ask.querySelector('[data-ac=keep]').click(); });
+    }
+    ask.querySelector('.ac-t').textContent = st.sale ? 'Close Riyeser POS? The current sale is kept.' : 'Close Riyeser POS? The till stays open.';
+    ask.querySelector('[data-ac=close]').disabled = false;
+    ask.hidden = false;
+    ask.querySelector('[data-ac=keep]').focus();
+    return 'asked';
   }
   document.addEventListener('click', e => {
     const a = e.target.closest && e.target.closest('a[href]');
@@ -84,5 +139,5 @@
     if (url && internal(String(url))) { view(new URL(String(url), location.href).href); return null; }
     return open0 ? open0.call(window, url, name, features) : null;
   };
-  window.RiyeserInApp = { print, view, internal };
+  window.RiyeserInApp = { print, view, internal, closeViewer, askClose, printing: tell };
 })();

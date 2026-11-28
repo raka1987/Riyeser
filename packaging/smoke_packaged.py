@@ -50,11 +50,39 @@ class Client:
             return e.code, e.geturl(), e.read()
 
 
+def window_check(exe, env, work):
+    """POS 2.11.2 ("closing the receipt print screen closes the whole application"): start the program WITH its app
+    window and let it check itself (riyeser/desktop.py window_selftest): a second window opened and closed with its X
+    leaves the main window working; the main window's X while a print box is showing closes only the print box; the
+    page's print notices reach the app. The program then closes itself."""
+    out = work / "window-selftest.json"
+    port = free_port()
+    proc = subprocess.Popen([str(Path(exe).resolve()), "--port", str(port), "--window-selftest", str(out)], env=env,
+                            cwd=str(work), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        proc.wait(240)
+    except subprocess.TimeoutExpired:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True)
+        else:
+            proc.kill()
+        return [("app window", "the program didn't close itself after its window check (4 minutes)")]
+    if not out.exists():
+        return [("app window", f"no window check results (the program ended with code {proc.returncode})")]
+    res = json.loads(out.read_text("utf-8"))
+    for st in res.get("steps", []):
+        print(f"  window check: {'ok  ' if st.get('ok') else ('note' if st.get('info_only') else 'FAIL')} "
+              f"{st.get('name')}{' - ' + st['error'] if st.get('error') else ''}")
+    return [] if res.get("ok") else [("app window", "the window check failed (see above)")]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--exe", required=True)
     ap.add_argument("--edition", required=True)
     ap.add_argument("--allow-optimize", type=int, default=2, help="the optimisation level the build must have")
+    ap.add_argument("--window-check", type=int, default=1 if os.name == "nt" else 0,
+                    help="1: also open the real app window (riyeser/desktop.py window_selftest); Windows CI has one")
     a = ap.parse_args()
 
     work = Path(tempfile.mkdtemp(prefix="riyeser-smoke-"))
@@ -141,6 +169,8 @@ def main():
             proc.wait(20)
         except subprocess.TimeoutExpired:
             proc.kill()
+    if a.window_check:
+        failures += window_check(a.exe, env, work)
     if failures:
         print("FAILED:")
         for u, e in failures:

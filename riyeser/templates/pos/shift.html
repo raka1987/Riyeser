@@ -3,8 +3,8 @@
 h1{font-size:16px;text-align:center;margin:0}.c{text-align:center}hr{border:0;border-top:1px dashed #000;margin:8px 0}
 table{width:100%;border-collapse:collapse}td{padding:1px 0;vertical-align:top}td.n{text-align:right;white-space:nowrap}.t td{font-weight:bold}
 .np{text-align:center;margin:14px 0}.np button,.np a{font:14px system-ui,sans-serif;padding:8px 14px;margin:0 4px}
-@media print{.np{display:none}@page{size:{{ lc.page_mm }}mm auto;margin:0}.r{margin:0 0 0 {{ lc.left }};padding-left:0;padding-right:0}}</style></head>
-<body onload="setTimeout(()=>window.print(),300)"><div class="r">
+@media print{.np{display:none}@page{size:{{ lc.page_mm }}mm auto;margin:0}.r{margin:0 0 0 {{ lc.left }};padding-left:0;padding-right:0}}</style><script src="{{ url_for('static', filename='print_page.js') }}"></script></head>
+<body data-home="{{ url_for('pos.close_till') }}" onload="setTimeout(()=>window.print(),300)"><div class="r">
 <h1>{{ company.name }}</h1>
 <div class="c">{% if company.abn %}{{ tl.tax_id }} {{ company.abn }}<br>{% endif %}<b>{{ 'Z-REPORT (TILL CLOSED)' if sh.status == 'closed' else 'X-READ (TILL STILL OPEN)' }}</b><br>
 {{ sh.till_name }} · #{{ sh.id }}<br>Opened {{ sh.opened_at[:16] }} by {{ users.get(sh.opened_by, '') }}<br>
