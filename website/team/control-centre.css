@@ -96,7 +96,7 @@
 .cc-okline { display: flex; align-items: center; gap: 10px; color: var(--cc-ok); font-weight: 600; font-size: 13.5px; } .cc-okline span { color: var(--cc-text); font-weight: 500; }
 .cc-off, .cc-wait { display: flex; align-items: center; gap: 14px; border-color: var(--cc-warn); background: var(--cc-warn-soft); }
 .cc-off > .cc-ic, .cc-wait > .cc-ic { width: 24px; height: 24px; color: var(--cc-warn); } .cc-off > div, .cc-wait > div { flex: 1; min-width: 0; }
-.cc-off b, .cc-wait b { display: block; font-size: 14px; } .cc-off span, .cc-wait span { display: block; font-size: 13px; color: var(--cc-text); }
+.cc-off > div > b, .cc-wait > div > b { display: block; font-size: 14px; } .cc-off > div > span, .cc-wait > div > span { display: block; font-size: 13px; color: var(--cc-text); }
 .cc-wait { border-color: var(--cc-accent); background: var(--cc-accent-soft); } .cc-wait > .cc-ic { color: var(--cc-accent); }
 
 /* list rows */
