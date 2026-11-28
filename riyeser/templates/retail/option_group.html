@@ -1,0 +1,32 @@
+{% extends "base.html" %}{% block title %}{{ g.name if g else 'New option group' }}{% endblock %}
+{% block content %}{% include "retail/_styles.html" %}
+<style>.oc td{white-space:normal}.oc input,.oc select{width:100%;min-width:0}.oc .p{width:130px}.oc .q{width:90px}.oc .s{min-width:170px}
+.plist{max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:6px 12px}.plist h4{margin:10px 0 4px;font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted)}
+.plist label{display:flex;gap:8px;align-items:center;min-height:34px}.plist label[hidden]{display:none}
+@media (max-width:640px){.oc .s{min-width:130px}}</style>
+<div class="head"><div><h1>{{ g.name if g else 'New option group' }}</h1><p class="sub">A group is one question the till asks, with its answers: “Size?” Small, Regular, Large.</p></div>
+  <div class="actions"><a class="btn" href="{{ url_for('retail.options') }}">All option groups</a></div></div>
+<form method="post"><fieldset {{ 'disabled' if not can_change }} style="border:0;padding:0;margin:0;min-width:0">
+<div class="card"><h2 style="margin-top:0">1 · The group</h2>
+  <div class="rt-set"><div><label for="gname">Name</label><input id="gname" name="name" value="{{ g.name if g }}" maxlength="60" placeholder="e.g. Size" required></div>
+    <div><label for="gmax">How many can be chosen</label><select id="gmax" name="max_pick">{% set mx = g.max_pick if g else 1 %}<option value="1" {{ 'selected' if mx == 1 }}>One</option>{% for n in (2, 3, 4, 5) %}<option value="{{ n }}" {{ 'selected' if mx == n }}>Up to {{ n }}</option>{% endfor %}<option value="any" {{ 'selected' if g and not mx }}>Any number</option></select></div>
+    <div><label class="check"><input type="checkbox" name="required" value="1" {{ 'checked' if g and g.required }}> The customer must choose (the till won't add the item without it)</label></div></div></div>
+<div class="card"><h2 style="margin-top:0">2 · The choices</h2>
+  <p class="sub" style="margin-top:-4px">What each choice adds to the price, as the customer pays it ({{ tl.inc if tl.has_tax else 'the price at the till' }}). Leave the price empty for no extra. If a choice uses something you keep in stock, pick it and the stock comes off when it sells.</p>
+  <div class="tbl"><table class="oc"><tr><th>Choice</th><th class="p">Adds to the price</th><th class="s">Uses stock of (optional)</th><th class="q">How many</th></tr>
+  {% for c in (choices|list) + [none, none, none] %}<tr><td><input type="hidden" name="choice_id" value="{{ c.id if c }}"><input name="choice_name" value="{{ c.name if c }}" maxlength="60" placeholder="{{ 'e.g. Large' if loop.first and not c else '' if c else 'Add a choice' }}" aria-label="Choice name"></td>
+    <td class="p"><input name="choice_price" class="right" inputmode="decimal" value="{{ c.price|cents if c and c.price }}" placeholder="0.00" aria-label="Adds to the price"></td>
+    <td class="s"><select name="choice_stock" aria-label="Stock item it uses"><option value="">Nothing</option>{% for s in stock_items %}<option value="{{ s.id }}" {{ 'selected' if c and c.stock_item_id == s.id }}>{{ s.name }}</option>{% endfor %}</select></td>
+    <td class="q"><input name="choice_qty" class="right" inputmode="decimal" value="{{ '%g'|format(c.stock_qty) if c else '1' }}" aria-label="How many it uses"></td></tr>{% endfor %}</table></div>
+  <p class="muted" style="font-size:13px;margin:10px 0 0">To take a choice off, clear its name. Need more rows? Save, then open the group again.</p></div>
+<div class="card"><h2 style="margin-top:0">3 · Products that use it</h2>
+  {% if products %}<div class="rt-bar"><div style="flex:1 1 220px"><label for="pfind">Find a product</label><input id="pfind" placeholder="Type to narrow the list" autocomplete="off"></div><div><button type="button" class="btn" id="pall">Tick all shown</button></div><div><button type="button" class="btn" id="pnone">Untick all shown</button></div></div>
+  <div class="plist" id="plist">{% for cat, rows in products|groupby('category') %}<h4>{{ cat or 'No category' }}</h4>{% for p in rows %}<label data-n="{{ (p.name ~ ' ' ~ p.sku ~ ' ' ~ (cat or ''))|lower }}"><input type="checkbox" name="item" value="{{ p.id }}" {{ 'checked' if p.id in on_items }}> {{ p.name }} <span class="muted">{{ p.sku }}</span></label>{% endfor %}{% endfor %}</div>
+  {% else %}<p class="muted" style="margin:0">No products yet. Add products first, then come back and tick them.</p>{% endif %}</div>
+{% if can_change %}<p class="actions" style="justify-content:space-between"><span>{% if g %}<button class="btn danger" name="what" value="remove" formnovalidate onclick="return confirm('Remove this option group from every product? Past sales keep what was chosen.')">Remove this group</button>{% endif %}</span><span class="actions"><a class="btn" href="{{ url_for('retail.options') }}">Cancel</a><button class="btn pri">Save option group</button></span></p>{% endif %}
+</fieldset></form>
+<script>(function(){const f=document.getElementById('pfind');if(!f)return;const rows=[...document.querySelectorAll('#plist label')];
+  f.addEventListener('input',()=>{const q=f.value.trim().toLowerCase();rows.forEach(r=>r.hidden=!!q&&!r.dataset.n.includes(q));});
+  const set=v=>rows.filter(r=>!r.hidden).forEach(r=>r.querySelector('input').checked=v);
+  document.getElementById('pall').onclick=()=>set(true);document.getElementById('pnone').onclick=()=>set(false);})();</script>
+{% endblock %}

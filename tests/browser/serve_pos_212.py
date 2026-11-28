@@ -55,6 +55,17 @@ with app.app_context():
         if qty:
             L.save_document(db, "purchase", dict(contact_id=sup, date=today),
                             [dict(item_id=iid, qty=qty, unit_price=cost, tax_code_id=tc["GST"])], "open")
+    # priced options: a size (must choose) and extras on the coffees / the hoodie
+    first_two = list(items.values())[:1]
+    g1 = db.execute("INSERT INTO option_groups (name, required, min_pick, max_pick, sort) VALUES ('Size',1,1,1,1)").lastrowid
+    for n, (nm, pr) in enumerate((("Small", 0), ("Regular", 50), ("Large", 100))):
+        db.execute("INSERT INTO option_choices (group_id, name, price, sort) VALUES (?,?,?,?)", (g1, nm, pr, n))
+    g2 = db.execute("INSERT INTO option_groups (name, required, min_pick, max_pick, sort) VALUES ('Extras',0,0,0,2)").lastrowid
+    for n, (nm, pr) in enumerate((("Extra shot", 50), ("Oat milk", 70), ("Gift wrap", 0))):
+        db.execute("INSERT INTO option_choices (group_id, name, price, sort) VALUES (?,?,?,?)", (g2, nm, pr, n))
+    for iid in first_two:
+        db.execute("INSERT INTO item_option_groups (item_id, group_id, sort) VALUES (?,?,1)", (iid, g1))
+        db.execute("INSERT INTO item_option_groups (item_id, group_id, sort) VALUES (?,?,2)", (iid, g2))
     from riyeser import retail  # noqa: E402
     retail.save_switches(db, set(retail.EXTRA_KEYS))       # every 2.12 extra switched on
     db.execute("UPDATE contacts SET loyalty_points=450, loyalty_code='LOYAL-0001' WHERE name='Sample Customer'")

@@ -127,6 +127,8 @@ def send_to_kitchen(db, o, lines):
     send_no = (db.execute("SELECT COALESCE(MAX(send_no),0) FROM kds_tickets WHERE order_id=?",
                           (o["id"],)).fetchone()[0] or 0) + 1
     cache, tickets, stamp = {}, {}, now()
+    opt = {r["id"]: r["name"] for r in db.execute("SELECT id, name FROM option_choices")} \
+        if any(l.get("mods") for l in todo) else {}
     for l in todo:
         st = station_for(db, l["item_id"], cache)
         if st is None:
@@ -135,8 +137,9 @@ def send_to_kitchen(db, o, lines):
             tickets[st] = db.execute("INSERT INTO kds_tickets (order_id, station_id, send_no, created_at) VALUES"
                                      " (?,?,?,?)", (o["id"], st, send_no, stamp)).lastrowid
         db.execute("INSERT INTO kds_items (ticket_id, line_uid, name, qty, note, moved_from) VALUES (?,?,?,?,?,?)",
-                   (tickets[st], l["uid"], names.get(l["item_id"], "?"), l["qty"], l.get("note") or None,
-                    l.get("moved_from")))
+                   (tickets[st], l["uid"], names.get(l["item_id"], "?"), l["qty"],
+                    " · ".join(x for x in (", ".join(opt[m] for m in l.get("mods") or [] if m in opt),
+                                           l.get("note") or "") if x) or None, l.get("moved_from")))
         l["sent"] = stamp
     printing = [s["id"] for s in stations(db) if s["id"] in tickets and s["output"] in ("print", "both")]
     return lines, send_no, printing

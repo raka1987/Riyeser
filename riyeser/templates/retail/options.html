@@ -1,0 +1,26 @@
+{% extends "base.html" %}{% block title %}Product options{% endblock %}
+{% block content %}{% include "retail/_styles.html" %}
+<style>.og{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}.og .g{border:1px solid var(--line);border-radius:14px;padding:14px 16px;background:#fff;display:flex;flex-direction:column;gap:6px;min-width:0}
+.og .g h3{margin:0;font-size:16px;display:flex;justify-content:space-between;gap:8px;align-items:center}.og .g ul{margin:0;padding:0;list-style:none;font-size:14px}
+.og .g li{display:flex;justify-content:space-between;gap:10px;padding:3px 0;border-bottom:1px dashed var(--line)}.og .g li:last-child{border:0}.og .g li span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.og .g .ft2{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:auto;padding-top:6px;color:var(--muted);font-size:13px}.og .g.off{opacity:.6}
+.pick{display:flex;flex-wrap:wrap;gap:8px 16px;margin:8px 0 12px}</style>
+<div class="head"><div><h1>Product options</h1><p class="sub">Sizes and extras the customer chooses: Size (Small, Large +1.00), Extras (extra shot +0.50). Make a group once and tick the products that use it. The till asks when one of those products is tapped.</p></div>
+  <div class="actions">{% if can_change %}<a class="btn pri" href="{{ url_for('retail.option_group') }}">+ New option group</a>{% endif %}<a class="btn" href="{{ url_for('help.index') }}#options">Help</a></div></div>
+{% if item %}<div class="card"><h2 style="margin-top:0">Options on {{ item.name }}</h2>
+  {% if groups|selectattr('active')|list %}<form method="post" action="{{ url_for('retail.option_item', iid=item.id) }}"><div class="pick">{% for g in groups if g.active %}<label class="check"><input type="checkbox" name="group" value="{{ g.id }}" {{ 'checked' if g.id in mine }} {{ 'disabled' if not can_change }}> {{ g.name }} <span class="muted">({{ g.choices|selectattr('active')|list|length }} choices)</span></label>{% endfor %}</div>
+    {% if can_change %}<button class="btn pri">Save for this product</button>{% endif %} <a class="btn" href="{{ url_for('inventory.edit', iid=item.id) }}">Back to the product</a></form>
+  {% else %}<p class="muted" style="margin:0">No option groups yet. Make one first, then tick it here.</p>{% if can_change %}<p style="margin:12px 0 0"><a class="btn pri" href="{{ url_for('retail.option_group', item=item.id) }}">+ New option group for {{ item.name }}</a></p>{% endif %}{% endif %}</div>{% endif %}
+<div class="card"><h2 style="margin-top:0">Option groups</h2>
+  {% if groups|selectattr('active')|list %}<div class="og">{% for g in groups if g.active %}<div class="g"><h3><span>{{ g.name }}</span><span class="badge {{ 'open' if g.required }}">{{ 'Must choose' if g.required else 'Optional' }}</span></h3>
+    <ul>{% for c in g.choices if c.active %}<li><span>{{ c.name }}{% if c.stock_name %} <span class="muted">· uses {{ '%g'|format(c.stock_qty) }} {{ c.stock_name }}</span>{% endif %}</span><span class="num">{{ ('+' ~ (c.price|money)) if c.price else 'No extra' }}</span></li>{% endfor %}</ul>
+    <div class="ft2"><span>{{ 'Any number' if not g.max else 'Choose one' if g.max == 1 else 'Up to ' ~ g.max }} · on {{ used.get(g.id, 0) }} product{{ '' if used.get(g.id, 0) == 1 else 's' }}</span>{% if can_change %}<a class="btn sm" href="{{ url_for('retail.option_group', gid=g.id) }}">Change</a>{% endif %}</div></div>{% endfor %}</div>
+  {% else %}<div class="rt-empty"><b>No options yet</b>Make a group such as “Size” or “Extras”, add its choices with what each adds to the price, and tick the products that use it.
+    {% if can_change %}<br><a class="btn pri" href="{{ url_for('retail.option_group') }}">+ New option group</a>{% endif %}</div>{% endif %}
+</div>
+<div class="card"><h2 style="margin-top:0">What sold</h2>
+  <form class="rt-bar" method="get"><div><label for="ofrom">From</label><input id="ofrom" type="date" name="from" value="{{ start }}"></div><div><label for="oto">to</label><input id="oto" type="date" name="to" value="{{ end }}"></div><div><button class="btn">Show</button></div></form>
+  {% if sold %}<div class="tbl"><table><tr><th>Group</th><th>Choice</th><th class="rt-r">Times chosen</th><th class="rt-r">Added to sales</th></tr>
+    {% for s in sold %}<tr><td>{{ s.group }}</td><td>{{ s.name }}</td><td class="rt-r num">{{ '%g'|format(s.count) }}</td><td class="rt-r num">{{ s.value|money }}</td></tr>{% endfor %}</table></div>
+  {% else %}<p class="muted" style="margin:0">No options were sold in these dates.</p>{% endif %}</div>
+{% endblock %}

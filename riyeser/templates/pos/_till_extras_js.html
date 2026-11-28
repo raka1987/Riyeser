@@ -79,3 +79,19 @@ if($('#cnAdd'))$('#cnAdd').onclick=async()=>{$('#cnErr').textContent='';const d=
   if($$('.modal.show,.panel.show').length||byCode(code))return false;const k=codeOf(code),c=EX.loyalty.customers.find(x=>x.code&&x.code===k);
   if(!c)return false;cust=c.id;draw();if(SC.beep)RiyeserScanner.beep(true);toast((CUSTOMERS[CUST_IDS.indexOf(c.id)]||'Customer')+' · '+ptsOf(c.id).toLocaleString()+' points');return true;};}
 {% endif %}
+{% if 'modifiers' in extras.on %}
+// ---- priced options: tapping a product that has option groups asks what the customer wants
+let opItem=null,opSel={};
+const opRule=g=>(g.required||g.min>0?'must choose':'optional')+' · '+(g.max===1?'one':g.max?'up to '+g.max:'any number');
+function opDraw(){const gs=optsFor(opItem);let sum=opItem.price,miss=null;
+  $('#opGroups').innerHTML=gs.map(g=>{const sel=opSel[g.id]||[];sel.forEach(i=>sum+=(OCH[i]||{}).price||0);
+    const low=Math.max(g.min||0,g.required?1:0);if(sel.length<low&&!miss)miss=g.name;
+    return `<div class="ogrp"><div class="lbl"><span>${esc(g.name)}</span><em>${opRule(g)}</em></div><div class="vchips">${g.choices.map(c=>`<button type="button" data-oc="${g.id}|${c.id}" class="${sel.includes(c.id)?'on':''}">${esc(c.name)}${c.price?`<small>+${fmt(c.price)}</small>`:''}</button>`).join('')}</div></div>`;}).join('');
+  $('#opAdd').disabled=!!miss;$('#opAdd').textContent=miss?'Choose '+miss:'Add to the sale · '+fmt(sum);}
+openOpts=it=>{opItem=it;opSel={};$('#opTitle').textContent=it.name;$('#opErr').textContent='';opDraw();show('#mOpt',true);};
+$('#opGroups').addEventListener('click',e=>{const b=e.target.closest('[data-oc]');if(!b)return;const [g,c]=b.dataset.oc.split('|').map(Number),grp=OPT.groups[g];let sel=opSel[g]||[];
+  if(sel.includes(c))sel=sel.filter(x=>x!==c);else if(grp.max===1)sel=[c];else if(grp.max&&sel.length>=grp.max){$('#opErr').textContent='Up to '+grp.max+' of '+grp.name+'.';return;}else sel=sel.concat(c);
+  $('#opErr').textContent='';opSel[g]=sel;opDraw();});
+$('#opAdd').onclick=()=>{const ids=[];optsFor(opItem).forEach(g=>g.choices.forEach(c=>{if((opSel[g.id]||[]).includes(c.id))ids.push(c.id);}));
+  show('#mOpt',false);if(add(opItem.id,ids.length?ids:[]))toast(opItem.name+' added');};
+{% endif %}

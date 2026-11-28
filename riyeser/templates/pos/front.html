@@ -92,7 +92,9 @@ body{overflow:hidden;user-select:none}
 .tables button.long{font-size:15px}.tables button small.seats{font-weight:600;color:var(--muted)}.tables button.busy small.seats{display:none}
 .tnone{grid-column:1/-1;text-align:center;padding:18px 8px;display:flex;flex-direction:column;align-items:center;gap:12px}
 .tnone b{font-size:20px}.tnone span{color:var(--muted)}
-.cl .md.promo{color:var(--green-d);font-weight:700}
+.cl .md.promo{color:var(--green-d);font-weight:700}.cl .md.opt{color:#334155;font-weight:600}
+.ogrp{margin-bottom:14px}.ogrp .lbl{display:flex;justify-content:space-between;gap:8px;margin-bottom:6px}.ogrp .lbl em{font-style:normal;color:var(--warn);font-weight:700;text-transform:none;letter-spacing:0}
+.ogrp .vchips button{display:flex;gap:8px;align-items:center}.ogrp .vchips button small{font-weight:700;color:var(--muted)}.ogrp .vchips button.on small{color:var(--green-d)}
 .saved{display:flex;justify-content:space-between;color:var(--green-d);font-weight:700;font-size:14px}
 .saved[hidden]{display:none}
 .codes{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}.codes button{border:1.5px solid var(--green);background:var(--green-l);color:var(--green-d);border-radius:999px;padding:8px 14px;font-weight:700;min-height:44px}
@@ -388,7 +390,7 @@ function reprice(){const now=payAt||new Date(),live=PROMOS.filter(p=>promoOn(p,n
   if(offers.length&&sum>0){const p=offers.reduce((a,b)=>b.value>a.value?b:a),off=Math.min(Math.trunc(p.value),sum);let cum=0,given=0;
     pl.forEach(l=>{cum+=l._t;const sh=Math.floor(off*cum/sum)-given;given+=sh;l._t-=sh;});wholePromo={name:p.name,saved:off};}}
 // what the server needs for one line of the sale
-const lineBody=l=>l.gift?{gift:{code:l.gift.code,amount:l.price}}:{item_id:l.id,qty:l.qty,discount_pct:l.disc,note:l.note};
+const lineBody=l=>l.gift?{gift:{code:l.gift.code,amount:l.price}}:{item_id:l.id,qty:l.qty,discount_pct:l.disc,note:l.note,mods:l.mods};
 function priced(){const sig=cart.map(l=>l.id+'|'+l.qty+'|'+l.price+'|'+(l.disc||0)).join(';')+'#'+codes.join(',')+'#'+hhmm(payAt||new Date());
   if(sig!==priceSig){reprice();priceSig=sig;}}
 const lt=l=>{priced();return l._t===undefined?Math.round(l.qty*l.price*(1-(l.disc||0)/100)):l._t;}, cartTotal=()=>cart.reduce((s,l)=>s+lt(l),0);
@@ -421,10 +423,16 @@ function drawGrid(){const q=$('#q').value.trim().toLowerCase();
     <div class="ph">${i.photo?`<img src="${U.photo}${i.id}" alt="" loading="lazy">`:esc(i.tile||initials(i.name))}${badge(i)}</div>
     <div class="ln1"><span>${esc(i.name)}${F.has('sku')?`<span class="sku">${esc(i.sku)}</span>`:''}</span><span class="n">${i.kind==='product'&&i.price_to>i.price?'<span class="from">from</span>':''}${fmt(i.price)}</span></div></button>`;}).join('')
    ||`<div class="none">${q?'No items match “'+esc(q)+'”.':'No items here yet. Add products in Inventory, and tick “Show in Favourites” for the ones you sell most.'}</div>`;}
-function add(id){const it=BYID[id];if(!it)return;if(billPart||orderStatus==='billing'){toast('This bill is being paid. Undo the split to change it.');return;}
-  if(it.kind==='product'){openVar(it);return;}
-  const l=cart.find(c=>c.id==id&&!c.note&&!c.disc&&!c.sent);
-  if(l)l.qty++;else cart.push({id:it.id,name:it.name,price:it.price,rate:it.rate,qty:1,disc:0,note:'',uid:null,sent:null});draw();}
+// priced options (an extra on POS setup): the groups a product uses, and what a set of choices adds and is called
+const OPT=EX.options||{groups:{},items:{}}, OCH={};Object.values(OPT.groups).forEach(g=>g.choices.forEach(c=>OCH[c.id]=c));
+const optsFor=it=>((OPT.items[it.id]||[]).map(g=>OPT.groups[g]).filter(Boolean)), optPrice=m=>(m||[]).reduce((s,i)=>s+((OCH[i]||{}).price||0),0), optText=m=>(m||[]).map(i=>(OCH[i]||{}).name).filter(Boolean).join(', ');
+let openOpts=null;
+function add(id,mods){const it=BYID[id];if(!it)return false;if(billPart||orderStatus==='billing'){toast('This bill is being paid. Undo the split to change it.');return false;}
+  if(it.kind==='product'){openVar(it);return false;}
+  if(!mods&&openOpts&&optsFor(it).length){openOpts(it);return false;}
+  const key=(mods||[]).join(',');
+  const l=cart.find(c=>c.id==id&&!c.note&&!c.disc&&!c.sent&&(c.mods||[]).join(',')===key);
+  if(l)l.qty++;else cart.push({id:it.id,name:it.name,price:it.price+optPrice(mods),rate:it.rate,qty:1,disc:0,note:'',uid:null,sent:null,mods:mods&&mods.length?mods:undefined,opts:optText(mods)||undefined});draw();return true;}
 // the quick picker for a product with variants: the options narrow the list, one tap adds
 let vProd=null,vSel=[];
 function openVar(p){vProd=p;vSel=p.options.map(()=>null);$('#vTitle').textContent=p.name;drawVar();show('#mVar',true);}
@@ -438,7 +446,7 @@ function drawVar(){const p=vProd,rank=c=>(c.vals||[]).map((v,k)=>String(((p.opti
 function label(){if(MODE!=='restaurant')return orderId?'Held sale #'+orderId:'';return otype==='dine_in'?(table?'Table '+table:'Dine-in'):otype==='takeaway'?'Takeaway'+(orderId?' #'+orderId:''):'';}
 function draw(){
   $('#lines').innerHTML=cart.length?cart.map((l,i)=>`<div class="cl" data-edit="${i}"><span class="qty">${+l.qty.toFixed(3)}<svg class="ic" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span>
-    <div><div class="nm">${esc(l.name)}</div>${l.note?`<div class="md note">${esc(l.note)}</div>`:''}${l._promo?`<div class="md promo">${esc(l._promo.name)} −${fmt(l._promo.saved)}</div>`:l.disc?`<div class="md">${l.disc}% off</div>`:''}${l.sent?`<div class="md sent">Sent to kitchen ${esc(String(l.sent).slice(11,16))}</div>`:''}${l.moved_from?`<div class="md mv">Moved from ${esc(l.moved_from)}</div>`:''}</div><span class="pr n">${fmt(own(l))}</span></div>`).join('')
+    <div><div class="nm">${esc(l.name)}</div>${l.opts?`<div class="md opt">${esc(l.opts)}</div>`:''}${l.note?`<div class="md note">${esc(l.note)}</div>`:''}${l._promo?`<div class="md promo">${esc(l._promo.name)} −${fmt(l._promo.saved)}</div>`:l.disc?`<div class="md">${l.disc}% off</div>`:''}${l.sent?`<div class="md sent">Sent to kitchen ${esc(String(l.sent).slice(11,16))}</div>`:''}${l.moved_from?`<div class="md mv">Moved from ${esc(l.moved_from)}</div>`:''}</div><span class="pr n">${fmt(own(l))}</span></div>`).join('')
    :`<div class="empty">${MODE==='restaurant'?'Tap menu items to start an order.':'Scan or tap items to start a sale.'}</div>`;
   const t=total();$('#total').textContent=fmt(t);$('#gst').textContent=fmt(gstOf());$('#pay').textContent=cart.length?'Pay '+fmt(t):'Pay';
   const sv=billPart?0:savedTotal();$('#savedRow').hidden=!sv;$('#savedAmt').textContent=fmt(sv);
@@ -467,7 +475,7 @@ function orderLabel(o){return (o.order_type==='dine_in'?'Table '+o.table_no:o.or
 function showOrders(){$('#olist').innerHTML=openOrders.length?openOrders.map(o=>`<button data-open="${o.id}"><span><b>${esc(orderLabel(o))}</b><br>
   <small>${o.lines.length} item(s) · started ${esc(o.created_at.slice(11,16))}${o.kitchen_sent_at?' · sent to kitchen '+esc(o.kitchen_sent_at.slice(11,16)):''}</small></span><b class="n">${fmt(o.total)}</b></button>`).join('')
   :'<p style="color:var(--muted)">Nothing open right now.</p>';show('#mOrders',true);}
-function loadCart(o){cart=o.lines.map(l=>{const it=BYID[l.item_id]||{rate:10};return{id:l.item_id,name:l.name,price:l.price,rate:it.rate,qty:l.qty,disc:l.discount_pct,note:l.note,uid:l.uid,sent:l.sent,moved_from:l.moved_from||''};});
+function loadCart(o){cart=o.lines.map(l=>{const it=BYID[l.item_id]||{rate:10};return{id:l.item_id,name:l.name,price:l.price,rate:it.rate,qty:l.qty,disc:l.discount_pct,note:l.note,uid:l.uid,sent:l.sent,moved_from:l.moved_from||'',mods:l.mods,opts:l.opts};});
   orderId=o.id;table=o.table_no;cust=o.customer_id;orderStatus=o.status||'open';bill=o.bill||null;}
 function openOrder(id){const o=openOrders.find(x=>x.id==id);if(!o)return;
   loadCart(o);$$('.modal').forEach(m=>m.classList.remove('show'));
@@ -487,7 +495,7 @@ function showTables(){const busy={};openOrders.filter(o=>o.order_type==='dine_in
 async function saveOrder(kitchen){
   if(cart.some(l=>l.gift)){toast('Take payment for the gift card first. It can\'t be put on hold.');return null;}
   const body={id:orderId,order_type:otype,table_no:table,customer_id:cust,kitchen:!!kitchen,
-    lines:cart.map(l=>({item_id:l.id,qty:l.qty,discount_pct:l.disc,note:l.note,uid:l.uid}))};
+    lines:cart.map(l=>({item_id:l.id,qty:l.qty,discount_pct:l.disc,note:l.note,uid:l.uid,mods:l.mods}))};
   let r;try{r=await fetch(U.order,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});}catch(e){toast('Riyeser isn\'t answering. Check this PC is on, then try again.');return null;}
   const d=await r.json().catch(()=>({ok:false,error:'Could not save the order.'}));
   if(!d.ok){toast(d.error);return null;}if(d.order)loadCart(d.order);return d;}
@@ -503,7 +511,7 @@ function openPay(){method=null;tend=0;cardEdit=false;$$('#methods button').forEa
   if(billPart){const pl=billPart.lines,mine=pl?cart.filter(l=>pl[l.uid]>0):[];
     $('#sumlines').innerHTML=`<div class="sl"><span class="q">${billPart.n}</span><div><b>${esc(billPart.label)}'s part</b><small>${bill.parts.length} parts · whole bill ${fmt(bill.total)}</small></div><span class="n">${fmt(billPart.amount)}</span></div>`
       +mine.map(l=>`<div class="sl"><span class="q">${+(+pl[l.uid]).toFixed(3)}</span><div><b>${esc(l.name)}</b></div><span class="n"></span></div>`).join('');}
-  else $('#sumlines').innerHTML=cart.map(l=>`<div class="sl"><span class="q">${+l.qty.toFixed(3)}</span><div><b>${esc(l.name)}</b>${l.note?`<small>${esc(l.note)}</small>`:''}${l._promo?`<small>${esc(l._promo.name)} −${fmt(l._promo.saved)}</small>`:l.disc?`<small>${l.disc}% off</small>`:''}</div><span class="n">${fmt(own(l))}</span></div>`).join('')
+  else $('#sumlines').innerHTML=cart.map(l=>`<div class="sl"><span class="q">${+l.qty.toFixed(3)}</span><div><b>${esc(l.name)}</b>${l.opts?`<small>${esc(l.opts)}</small>`:''}${l.note?`<small>${esc(l.note)}</small>`:''}${l._promo?`<small>${esc(l._promo.name)} −${fmt(l._promo.saved)}</small>`:l.disc?`<small>${l.disc}% off</small>`:''}</div><span class="n">${fmt(own(l))}</span></div>`).join('')
     +(wholePromo?`<div class="sl"><span class="q"></span><div><b>${esc(wholePromo.name)}</b><small>Off the whole sale</small></div><span class="n">−${fmt(wholePromo.saved)}</span></div>`:'');
   $('#dueGst').parentNode.style.display=billPart?'none':'';
   const r0=leftToPay(),q=[r0,Math.ceil(r0/500)*500,Math.ceil(r0/1000)*1000,Math.ceil(r0/2000)*2000,Math.ceil(r0/5000)*5000,Math.ceil(r0/10000)*10000].filter((v,i,a)=>v>0&&a.indexOf(v)===i).slice(0,4);
@@ -607,7 +615,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button,[da
   if(b.dataset.more){show('#mMore',false);const m=MORE.find(x=>x.key===b.dataset.more);if(m)m.run();return;}
   if(b.dataset.back!==undefined){paid=paid.filter(p=>!p.method||p.method==='card');show('#pPay',false);payAt=null;if(billPart){billPart=null;paid=[];showBill();}else draw();return;}
   if(b.dataset.vo!==undefined){const k=+b.dataset.vo;vSel[k]=vSel[k]===b.dataset.vv?null:b.dataset.vv;drawVar();return;}
-  if(b.dataset.vid){const c=BYID[b.dataset.vid];show('#mVar',false);add(c.id);toast(c.name+' added');return;}
+  if(b.dataset.vid){const c=BYID[b.dataset.vid];show('#mVar',false);if(add(c.id))toast(c.name+' added');return;}
   if(b.dataset.ta){tableAction(b.dataset.ta);return;}
   if(b.dataset.paypart){payPart(+b.dataset.paypart);return;}
   if(b.dataset.mv){const [u,dlt]=b.dataset.mv.split('|'),l=cart.find(x=>x.uid===u);mvSel[u]=Math.min(l.qty,Math.max(0,(mvSel[u]||0)+(+dlt)));drawMove();return;}
@@ -716,7 +724,7 @@ function scanned(code){if($('#lockScr')&&$('#lockScr').classList.contains('show'
   if(scanHook&&scanHook(code))return;
   if($('#pPay').classList.contains('show')||$('#pDone').classList.contains('show')||$('#pOpen').classList.contains('show')){toast('Finish this first, then scan.');return;}
   const it=byCode(code);if(SC.beep)RiyeserScanner.beep(!!it);
-  if(it){if($('#mVar').classList.contains('show'))show('#mVar',false);add(it.id);toast(it.name+' added');return;}
+  if(it){if($('#mVar').classList.contains('show'))show('#mVar',false);if(add(it.id))toast(it.name+' added');return;}
   $('#unkCode').textContent=code;const offer=SC.unknown==='offer'&&CAN_ADD;$('#unkAdd').hidden=!offer;$('#unkAsk').hidden=offer;
   $('#unkAdd').href=NEW_ITEM+'?barcode='+encodeURIComponent(code);show('#mUnknown',true);}
 if(F.has('scan')&&window.RiyeserScanner)RiyeserScanner.attach({prefix:SC.prefix,suffix:SC.suffix,capture:SC.capture,owns:el=>el&&el.id==='q',onScan:scanned});
@@ -798,7 +806,7 @@ function drawRec(){if(!unres.length){show('#mRecover',false);return;}
 async function recAct(a,id){const x=unres.find(u=>u.id===id);if(!x)return;
   if(a==='watch'){show('#mRecover',false);try{const t=await RT.watch(x,{doneLabel:x.kind==='payment'?'Continue':'Done'});x.status=t.status;Object.assign(x,t);}catch(e){if(e.txn)Object.assign(x,e.txn);}
     unres=await (await fetch(U.base+'terminal/unresolved')).json();drawRec();return;}
-  if(a==='resume'){const p=x.payload||{};cart=(p.lines||[]).map(l=>{if(l.gift)return{id:null,gift:{code:l.gift.code},nopromo:true,name:l.name||'Gift card',price:l.gift.amount,rate:(EX.gift||{}).rate||0,qty:1,disc:0,note:''};const it=ITEMS.find(i=>i.id===l.item_id)||{};return{id:l.item_id,name:it.name||l.name||'?',price:it.price||0,rate:it.rate||0,qty:l.qty,disc:l.discount_pct||0,note:l.note||''};}).filter(l=>l.price);
+  if(a==='resume'){const p=x.payload||{};cart=(p.lines||[]).map(l=>{if(l.gift)return{id:null,gift:{code:l.gift.code},nopromo:true,name:l.name||'Gift card',price:l.gift.amount,rate:(EX.gift||{}).rate||0,qty:1,disc:0,note:''};const it=ITEMS.find(i=>i.id===l.item_id)||{};return{id:l.item_id,name:it.name||l.name||'?',price:(it.price||0)+optPrice(l.mods),rate:it.rate||0,qty:l.qty,disc:l.discount_pct||0,note:l.note||'',mods:l.mods,opts:optText(l.mods)||undefined};}).filter(l=>l.price);
     orderId=p.order_id||null;cust=p.customer_id||null;table=p.table_no||null;if(p.order_type)otype=p.order_type;checkout=x.checkout_ref;
     paid=unres.filter(u=>u.kind==='payment'&&u.status==='approved'&&u.checkout_ref===x.checkout_ref).map(u=>({amount:u.amount,txn_id:u.id,scheme:u.card_scheme,last4:u.card_last4,auth:u.auth_code}));
     unres=unres.filter(u=>u.checkout_ref!==x.checkout_ref||u.kind!=='payment');show('#mRecover',false);draw();openPay();return;}

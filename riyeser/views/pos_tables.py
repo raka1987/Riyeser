@@ -335,6 +335,8 @@ def split_bill(oid):
                                                 reference=sale_reference(info) + " (split bill)",
                                                 notes=(o["note"] or "")[:200], location_id=loc), lines, "open")
         pos_promos.remember(db, doc_id, promo_used)
+        from .pos import after_sale_lines
+        after_sale_lines(db, doc_id, lines)     # options chosen on the table's items (and their stock)
         doc = db.execute("SELECT * FROM documents WHERE id=?", (doc_id,)).fetchone()
         total = doc["total"]
         if total <= 0:

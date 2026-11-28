@@ -19,3 +19,11 @@
 <li><b>Changing points by hand</b> (goodwill, a correction): open the customer under Loyalty points. It needs a manager (or a manager's PIN) and a reason, and is kept in the override log.</li>
 <li><b>In the books:</b> points used go to <b>Loyalty Rewards</b> (an expense). The sale and its {{ tl.tax if tl.has_tax else 'tax' }} stay as they were.</li>
 <li>Loyalty is off until you turn it on under <b>POS setup</b>, Extras. Turning it off keeps everyone's points.</li></ul></div>{% endif %}
+{% if retail_on('modifiers') %}<div class="card"><h2 id="options">Product options (sizes and extras)</h2><ul>
+<li><b>Set them up:</b> <b>Product options</b> in the menu, then <b>New option group</b>. A group is one question with its answers: “Size” with Small, Regular, Large; “Extras” with extra shot, oat milk. Type what each choice adds to the price (as the customer pays it), and tick the products that use the group. A product's page also has an <b>Options</b> button.</li>
+<li><b>Must choose</b> means the till won't add the item until a choice is made (a size). Leave it unticked for extras.</li>
+<li><b>At the till:</b> tap the product, choose the options, and the price is shown before you add it. The options show on the sale, the receipt and the kitchen docket and screen.</li>
+<li><b>Stock:</b> if a choice uses something you keep in stock (an extra shot uses one “Espresso shot”), pick that stock item on the choice. Selling it takes the stock; a refund or void puts it back.</li>
+<li><b>Promotions and discounts</b> apply to the item with its options, as one price.</li>
+<li><b>What sold</b> on the Product options page shows how often each choice was chosen and what it added to sales.</li>
+<li>A product with variants gives its options to every variant.</li></ul></div>{% endif %}

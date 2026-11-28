@@ -566,3 +566,158 @@ def test_the_2_11_0_file_gets_loyalty_columns_with_everyone_at_zero(old):
     assert sell(c, [{"item_id": old["tea"], "qty": 4}], customer_id=cust).get_json()["customer"]["points"] == 13
     with old["app"].app_context():
         assert books_consistent(get_db()) == []
+
+
+# ================================================================ 3. priced options (modifiers)
+def option_group(c, name="Size", required=True, max_pick="1", choices=(("Small", "", "", "1"), ("Large", "1.00", "", "1")),
+                 items=(), gid=None):
+    data = {"name": name, "max_pick": max_pick, "choice_id": [""] * len(choices),
+            "choice_name": [x[0] for x in choices], "choice_price": [x[1] for x in choices],
+            "choice_stock": [str(x[2]) for x in choices], "choice_qty": [x[3] for x in choices],
+            "item": [str(i) for i in items]}
+    if required:
+        data["required"] = "1"
+    return c.post(f"/retail/options/group/{gid}" if gid else "/retail/options/group", data=data, follow_redirects=True)
+
+
+def choice(s, name):
+    return one(s, "SELECT id FROM option_choices WHERE name=? AND active=1", name)
+
+
+def stock_item(s, sku="SHOT", name="Espresso shot", cost=40, qty=100):
+    with s["app"].app_context():
+        db = get_db()
+        tea = db.execute("SELECT * FROM items WHERE id=?", (s["tea"],)).fetchone()
+        sup = db.execute("SELECT id FROM contacts WHERE kind='supplier'").fetchone()[0]
+        iid = db.execute("INSERT INTO items (sku, name, is_inventoried, is_sold, is_bought, income_account_id,"
+                         " expense_account_id, asset_account_id, sell_price, buy_price, sale_tax_code_id, active)"
+                         " VALUES (?,?,1,0,1,?,?,?,0,?,?,1)", (sku, name, tea["income_account_id"],
+                                                             tea["expense_account_id"], tea["asset_account_id"], cost,
+                                                             tea["sale_tax_code_id"])).lastrowid
+        L.save_document(db, "purchase", dict(contact_id=sup, date=TODAY),
+                        [dict(item_id=iid, qty=qty, unit_price=cost, tax_code_id=tea["sale_tax_code_id"])], "open")
+        db.commit()
+    return iid
+
+
+def test_options_add_to_the_price_show_on_the_receipt_and_must_be_chosen_when_required(shop):
+    c = shop["admin"]
+    assert b"No options yet" in c.get("/retail/options").data
+    r = option_group(c, items=[shop["tea"]])
+    assert b"Size saved: 2 choices on 1 product" in r.data
+    option_group(c, "Extras", required=False, max_pick="any",
+                 choices=(("Honey", "0.50", "", "1"), ("Lemon", "", "", "1")), items=[shop["tea"]])
+    page = c.get("/pos/").data.decode()
+    assert '"options"' in page and "mOpt" in page and '"Large"' in page
+    small, large, honey, lemon = (choice(shop, n) for n in ("Small", "Large", "Honey", "Lemon"))
+    # the size must be chosen
+    r = sell(c, [{"item_id": shop["tea"], "qty": 1}])
+    assert r.status_code == 400 and r.get_json()["error"] == "Choose a Size for Tea."
+    r = sell(c, [{"item_id": shop["tea"], "qty": 1, "mods": [small, large]}])
+    assert r.status_code == 400 and "Only 1 of Size" in r.get_json()["error"]
+    r = sell(c, [{"item_id": shop["tea"], "qty": 1, "mods": [large, 9999]}])
+    assert r.status_code == 400 and "doesn't have one of the options" in r.get_json()["error"]
+    assert one(shop, "SELECT COUNT(*) FROM pos_sales") == 0
+    # Large (+1.00) with honey (+0.50) and lemon: 3.32 + 1.50 each, tax included
+    d = sell(c, [{"item_id": shop["tea"], "qty": 2, "mods": [large, honey, lemon], "note": "extra hot"}]).get_json()
+    assert d["ok"] and d["total"] == 2 * (TEA + 150)
+    line = q(shop, "SELECT l.* FROM document_lines l JOIN pos_sales p ON p.document_id=l.document_id WHERE p.id=?",
+             d["sale_id"])[0]
+    assert line["description"] == "Tea (Large, Honey, Lemon; extra hot)" and line["unit_price"] == TEA + 150
+    assert line["tax_amount"] == round(2 * (TEA + 150) / 11)
+    import json as J
+    assert [(m["group"], m["name"], m["price"]) for m in J.loads(line["options"])] == [
+        ("Size", "Large", 100), ("Extras", "Honey", 50), ("Extras", "Lemon", 0)]
+    assert "Tea (Large, Honey, Lemon; extra hot)" in c.get(f"/pos/receipt/{d['sale_id']}?view=1").data.decode()
+    # the report: what sold
+    rep = c.get("/retail/options").data.decode()
+    assert "What sold" in rep and "Honey" in rep and "$1.00" in rep and "$2.00" in rep
+    books_ok(shop)
+
+
+def test_an_option_tied_to_a_stock_item_takes_stock_and_a_refund_or_void_puts_it_back(shop):
+    c = shop["admin"]
+    shot = stock_item(shop)
+    option_group(c, "Extras", required=False, max_pick="any", choices=(("Extra shot", "0.50", shot, "2"),),
+                 items=[shop["tea"]])
+    extra = choice(shop, "Extra shot")
+    d = sell(c, [{"item_id": shop["tea"], "qty": 3, "mods": [extra]}]).get_json()
+    assert d["ok"] and d["total"] == 3 * (TEA + 50)
+    assert one(shop, "SELECT qty_on_hand FROM items WHERE id=?", shot) == 100 - 6      # 2 shots each
+    assert one(shop, "SELECT qty_on_hand FROM items WHERE id=?", shop["tea"]) == 47
+    books_ok(shop)                                                          # stock value == the Inventory account
+    lid = one(shop, "SELECT l.id FROM document_lines l JOIN pos_sales p ON p.document_id=l.document_id WHERE p.id=?",
+              d["sale_id"])
+    assert c.post(f"/pos/sale/{d['sale_id']}/refund", json={"lines": {str(lid): 1}, "method": "cash",
+                                                            "till_id": 1}).get_json()["amount"] == TEA + 50
+    assert one(shop, "SELECT qty_on_hand FROM items WHERE id=?", shot) == 96
+    books_ok(shop)
+    d2 = sell(c, [{"item_id": shop["tea"], "qty": 1, "mods": [extra]}]).get_json()
+    c.post(f"/pos/sale/{d2['sale_id']}/void", data={"reason": "Wrong item"})
+    assert one(shop, "SELECT qty_on_hand FROM items WHERE id=?", shot) == 96
+    assert one(shop, "SELECT qty_on_hand FROM items WHERE id=?", shop["tea"]) == 48
+    # not enough of the option's stock: the same "sell anyway?" question as any item
+    with shop["app"].app_context():
+        db = get_db()
+        L.stock_adjust(db, shot, TODAY, -95)
+        db.commit()
+    r = sell(c, [{"item_id": shop["tea"], "qty": 1, "mods": [extra]}])
+    assert r.status_code == 409 and "Espresso shot" in r.get_json()["error"]
+    books_ok(shop)
+
+
+def test_options_work_with_promotions_held_sales_and_changes_to_the_group(shop):
+    c = shop["admin"]
+    option_group(c, items=[shop["tea"]])
+    large = choice(shop, "Large")
+    c.post("/pos/promotions", data={"what": "save", "name": "Tea time", "kind": "percent", "value": "10",
+                                    "scope": "item", "item_id": str(shop["tea"])})
+    d = sell(c, [{"item_id": shop["tea"], "qty": 1, "mods": [large]}], expect_total=round((TEA + 100) * 0.9)).get_json()
+    assert d["ok"] and d["total"] == 389                                    # 10% off the item with its option
+    # a held sale keeps the options, with the right price
+    h = c.post("/pos/order", json={"order_type": "retail", "lines": [{"item_id": shop["tea"], "qty": 2,
+                                                                      "mods": [large]}]}).get_json()
+    assert h["ok"] and h["order"]["lines"][0]["opts"] == "Large" and h["order"]["lines"][0]["price"] == TEA + 100
+    assert h["order"]["lines"][0]["mods"] == [large] and h["order"]["total"] == round(2 * (TEA + 100) * 0.9)
+    # renaming a choice and taking one off: past sales keep what they said
+    gid = one(shop, "SELECT id FROM option_groups")
+    small = choice(shop, "Small")
+    r = c.post(f"/retail/options/group/{gid}", data={
+        "name": "Cup size", "max_pick": "1", "required": "1", "choice_id": [str(large), ""],
+        "choice_name": ["Jumbo", ""], "choice_price": ["1.50", ""], "choice_stock": ["", ""], "choice_qty": ["1", "1"],
+        "item": [str(shop["tea"])]}, follow_redirects=True)
+    assert b"Cup size saved: 1 choice on 1 product" in r.data
+    assert one(shop, "SELECT active FROM option_choices WHERE id=?", small) == 0
+    assert sell(c, [{"item_id": shop["tea"], "qty": 1, "mods": [small]}]).status_code == 400
+    assert "Tea (Large)" in c.get(f"/pos/receipt/{d['sale_id']}?view=1").data.decode()
+    # removing the group: the product sells plainly again
+    c.post(f"/retail/options/group/{gid}", data={"what": "remove"})
+    assert sell(c, [{"item_id": shop["tea"], "qty": 1}], expect_total=round(TEA * 0.9)).get_json()["ok"]
+    books_ok(shop)
+
+
+def test_options_switched_off_are_ignored_and_the_screens_say_so(shop):
+    c = shop["admin"]
+    option_group(c, items=[shop["tea"]])
+    c.post("/pos/setup", data={"mode": "retail", "features_for": "retail", "extras_shown": "1"})
+    assert b"is turned off" in c.get("/retail/options").data and b"mOpt" not in c.get("/pos/").data
+    d = sell(c, [{"item_id": shop["tea"], "qty": 1}]).get_json()             # no size asked for
+    assert d["ok"] and d["total"] == TEA
+    books_ok(shop)
+
+
+def test_the_options_page_for_one_product_and_who_may_change_it(shop):
+    c = shop["admin"]
+    option_group(c)                                                          # no products yet
+    gid = one(shop, "SELECT id FROM option_groups")
+    page = c.get(f"/retail/options?item={shop['tea']}").data.decode()
+    assert "Options on Tea" in page and "Size" in page
+    c.post(f"/retail/options/item/{shop['tea']}", data={"group": [str(gid)]})
+    assert one(shop, "SELECT COUNT(*) FROM item_option_groups WHERE item_id=?", shop["tea"]) == 1
+    assert b"Options (sizes, extras" in c.get(f"/inventory/{shop['tea']}/edit").data
+    add_user(shop, "casey", "cashier")
+    cash = shop["app"].test_client()
+    cash.post("/login", data={"username": "casey", "password": "pw-synthetic1"})
+    r = cash.post(f"/retail/options/item/{shop['tea']}", data={}, follow_redirects=True)
+    assert one(shop, "SELECT COUNT(*) FROM item_option_groups WHERE item_id=?", shop["tea"]) == 1
+    assert cash.get("/retail/options/group/999").status_code == 404

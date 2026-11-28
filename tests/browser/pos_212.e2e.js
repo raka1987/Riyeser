@@ -1,6 +1,7 @@
 // Riyeser POS 2.12 in a real browser: the extras built in the shared retail layer.
 //   1. gift cards and store credit: sell one, pay with it (part, with cash), check a balance, refund to store credit
 //   2. loyalty: find the customer by phone or loyalty card, earn points, pay with points, adjust, the report
+//   3. priced options: chosen at the till (a size that must be chosen, extras), on the receipt and the kitchen docket
 // Each part checks its screens at 1366x768, 1024x768 and 390 wide: no sideways scroll, no script errors, nothing
 // hanging out of its box, and nothing of ours in a new window.
 //   python tests/browser/serve_pos_212.py 8341 retail &
@@ -77,7 +78,7 @@ async function layout(b, base, urls, label, prep) {
     await shot(pg, '01-gift-card-balance');
     await pg.click('#mBal [data-close]');
     // pay with it: part from the card, the rest in cash
-    await addItem(pg, 'Surf Hoodie'); await pg.click('#pay'); await pg.click('#methods [data-m="gift"]');
+    await addItem(pg, 'Leg Rope'); await addItem(pg, 'Surf Cap'); await addItem(pg, 'Board Wax'); await pg.click('#pay'); await pg.click('#methods [data-m="gift"]');
     await pg.fill('#gcCode', 'GIFT-2001'); await pg.click('#gcCheck'); await pg.waitForSelector('#gcAmtBox:not([hidden])');
     check((await pg.inputValue('#gcAmt')) === '50.00' && (await pg.textContent('#gcUse')).includes('50.00'), 'the card offers what it has (50.00 of a 66.00 sale)');
     await shot(pg, '01-gift-card-pay');
@@ -106,7 +107,7 @@ async function layout(b, base, urls, label, prep) {
       await more(p2, 'giftsell'); let o = await overflows(p2, '.modal.show .box');
       check(await side(p2) <= 0 && !o.length, `${w}x${h} Sell a gift card fits ${o.join('; ')}`); await p2.click('#mGift [data-close]');
       await addItem(p2, 'Surf Cap'); await p2.click('#pay'); await p2.click('#methods [data-m="gift"]');
-      o = await overflows(p2, '#pPay .card'); const ms = await p2.$$eval('#methods button', bs => bs.map(x => Math.round(x.getBoundingClientRect().height)));
+      o = await overflows(p2, '#pPay .card'); const ms = await p2.$$eval('#methods button', bs => bs.filter(x => x.getClientRects().length).map(x => Math.round(x.getBoundingClientRect().height)));
       check(await side(p2) <= 0 && !o.length && new Set(ms).size === 1 && !p2.errs.length, `${w}x${h} the payment screen with Gift card fits, its buttons the same height ${o.join('; ')} ${ms}`);
       await p2.context().close();
     }
@@ -160,6 +161,48 @@ async function layout(b, base, urls, label, prep) {
       await p2.click('#clist [data-cust]:has-text("Sample Customer")'); await addItem(p2, 'Surf Cap'); await p2.click('#pay'); await p2.click('#mPoints');
       o = await overflows(p2, '#pPay .card'); const ms = await p2.$$eval('#methods button', bs => bs.filter(x => x.getClientRects().length).map(x => Math.round(x.getBoundingClientRect().height)));
       check(await side(p2) <= 0 && !o.length && new Set(ms).size === 1 && !p2.errs.length, `${w}x${h} the payment screen with Points fits ${o.join('; ')} ${ms}`);
+      await p2.context().close();
+    }
+  }
+
+  // ================================================================ 3. priced options
+  if (want('options')) {
+    const pg = await login(b, R); await openTill(pg, R);
+    await addItem(pg, 'Surf Hoodie'); await pg.waitForSelector('#mOpt.show');
+    check((await pg.textContent('#opAdd')).includes('Choose Size') && await pg.isDisabled('#opAdd'), 'tapping a product with options asks; a size must be chosen first');
+    await pg.click('#opGroups [data-oc]:has-text("Large")'); await pg.click('#opGroups [data-oc]:has-text("Gift wrap")'); await pg.click('#opGroups [data-oc]:has-text("Extra shot")');
+    check((await pg.textContent('#opAdd')).includes('67.50'), 'the price with the options (66.00 + 1.00 + 0.50) shows before adding');
+    await shot(pg, '03-options-at-the-till');
+    await pg.click('#opAdd'); await pg.waitForSelector('#mOpt:not(.show)', { state: 'attached' });
+    check((await pg.textContent('#lines')).includes('Large, Extra shot, Gift wrap') && (await pg.textContent('#total')).includes('67.50'), 'the sale shows the item with what was chosen, at 67.50');
+    await addItem(pg, 'Surf Hoodie'); await pg.click('#opGroups [data-oc]:has-text("Small")'); await pg.click('#opAdd');
+    check((await pg.$$('#lines .cl')).length === 2 && (await pg.textContent('#total')).includes('133.50'), 'different choices are different lines (133.50 in all)');
+    await pg.click('#hold'); await pg.waitForTimeout(400); await pg.click('#tnav [data-open="held"]'); await pg.click('#olist [data-open]');
+    check((await pg.textContent('#lines')).includes('Large, Extra shot, Gift wrap') && (await pg.textContent('#total')).includes('133.50'), 'a held sale comes back with its options and prices');
+    await pg.click('#pay'); await pg.click('#methods [data-m="cash"]'); await pg.click('#quick [data-cash]'); await pg.click('#complete'); await pg.waitForSelector('#pDone.show');
+    const rc = await pg.evaluate(async u => (await fetch(u + '?view=1')).text(), (await pg.getAttribute('#viewRc', 'href')).split('?')[0].replace('/view', ''));
+    check(rc.includes('Surf Hoodie (Large, Extra shot, Gift wrap)') && rc.includes('133.50'), 'the receipt names the options');
+    await pg.click('#noRc');
+    // the back office: groups, one group, and what sold
+    await pg.goto(R + '/retail/options'); await pg.waitForLoadState('load');
+    check((await pg.textContent('.og')).includes('Must choose') && (await pg.textContent('body')).includes('What sold') && (await pg.textContent('.tbl')).includes('Extra shot'), 'Product options lists the groups and what sold');
+    await shot(pg, '03-options-setup');
+    check(!pg.errs.length && !pg.popups.length, `options: no script errors, nothing in a new window ${pg.errs.join(' | ')}`);
+    await pg.context().close();
+    // a restaurant: the options print on the kitchen docket and show on a table's order
+    const rq = await login(b, Q); await openTill(rq, Q);
+    await rq.click('#otype [data-t="takeaway"]'); await addItem(rq, 'Flat White'); await rq.click('#opGroups [data-oc]:has-text("Regular")'); await rq.click('#opGroups [data-oc]:has-text("Oat milk")'); await rq.click('#opAdd');
+    await rq.click('#kitchen'); await rq.waitForTimeout(600);
+    const orders = await get(rq, Q + '/pos/orders'); const o = orders[orders.length - 1];
+    const dk = await rq.evaluate(async u => (await fetch(u)).text(), Q + '/pos/docket/' + o.id + '?send=1');
+    check(o.lines[0].opts === 'Regular, Oat milk' && dk.includes('Regular, Oat milk'), 'the kitchen docket shows the options');
+    check(!rq.errs.length, `options (restaurant): no script errors ${rq.errs.join(' | ')}`);
+    await rq.context().close();
+    await layout(b, R, ['/retail/options', '/retail/options?item=1', '/retail/options/group', '/retail/options/group/1'], 'options');
+    for (const [w, h] of SIZES) {
+      const p2 = await login(b, R, w, h); await openTill(p2, R); await addItem(p2, 'Surf Hoodie'); await p2.waitForSelector('#mOpt.show');
+      const o2 = await overflows(p2, '.modal.show .box'); const tall = await p2.$$eval('#opGroups [data-oc]', bs => Math.min(...bs.map(x => x.getBoundingClientRect().height)));
+      check(await side(p2) <= 0 && !o2.length && tall >= 44 && !p2.errs.length, `${w}x${h} the options pop-up fits, with touch-sized choices (${tall}px) ${o2.join('; ')}`);
       await p2.context().close();
     }
   }

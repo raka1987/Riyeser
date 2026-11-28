@@ -14,6 +14,8 @@ EXTRAS = [
      None, True),
     ("loyalty", "Loyalty points", "Customers earn points as they spend and pay with them later. Off until you "
      "choose the rates", None, False),
+    ("modifiers", "Priced options", "Sizes and extras on a product (Large +1.00, extra shot +0.50), chosen at the "
+     "till", None, True),
 ]
 EXTRA_KEYS = {e[0] for e in EXTRAS}
 
@@ -59,6 +61,20 @@ def ensure_schema(db):
         approval_id INTEGER REFERENCES pos_approvals(id), user_id INTEGER REFERENCES users(id), note TEXT,
         created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')))""")
     db.execute("CREATE INDEX IF NOT EXISTS loyalty_txns_contact ON loyalty_txns(contact_id)")
+    # ---- priced options (modifiers): groups of choices, used by any number of products
+    db.execute("""CREATE TABLE IF NOT EXISTS option_groups (
+        id INTEGER PRIMARY KEY, name TEXT NOT NULL, required INTEGER NOT NULL DEFAULT 0,
+        min_pick INTEGER NOT NULL DEFAULT 0, max_pick INTEGER NOT NULL DEFAULT 1,     -- max 0 = any number
+        sort INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS option_choices (
+        id INTEGER PRIMARY KEY, group_id INTEGER NOT NULL REFERENCES option_groups(id), name TEXT NOT NULL,
+        price INTEGER NOT NULL DEFAULT 0,          -- cents added to the item's price, as the customer pays it
+        stock_item_id INTEGER REFERENCES items(id), stock_qty REAL NOT NULL DEFAULT 1,
+        sort INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS item_option_groups (
+        item_id INTEGER NOT NULL REFERENCES items(id), group_id INTEGER NOT NULL REFERENCES option_groups(id),
+        sort INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (item_id, group_id))""")
+    _add(db, "document_lines", (("options", "TEXT"),))     # JSON: what was chosen on this line
 
 
 # ------------------------------------------------------------ the switches and each feature's settings
@@ -141,6 +157,7 @@ def special_account(db, key, code, name, kind, taxed=False):
 SCREENS = [
     ("gift_cards", "retail.gift_cards", "Gift cards & store credit"),
     ("loyalty", "retail.loyalty", "Loyalty points"),
+    ("modifiers", "retail.options", "Product options"),
 ]
 
 

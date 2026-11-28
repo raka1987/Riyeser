@@ -10,6 +10,7 @@ from . import guarded, once, opt_int
 from .. import perms, retail
 from .. import store_credit as SC
 from .. import loyalty as LY
+from .. import modifiers as MOD
 
 bp = Blueprint("retail", __name__, url_prefix="/retail")
 
@@ -298,3 +299,148 @@ def loyalty_card(cid):
     db.execute("UPDATE contacts SET loyalty_code=? WHERE id=?", (code or None, cid))
     flash("Loyalty card saved: scan it at the till to choose this customer." if code else "Loyalty card removed.", "ok")
     return redirect(url_for("retail.loyalty_member", cid=cid))
+
+
+# ------------------------------------------------------------ priced options (modifiers) on products
+def _can_edit_products():
+    return perms.can("stock", perms.EDIT) or perms.can("setup", perms.FULL)
+
+
+def _products(db):
+    """Products that can have options: everything sold that isn't itself a variant (a variant uses its product's)."""
+    return db.execute("SELECT id, sku, name, category FROM items WHERE active=1 AND parent_id IS NULL AND"
+                      " (is_sold=1 OR has_variants=1) ORDER BY COALESCE(category,'~'), name").fetchall()
+
+
+@bp.route("/options")
+def options():
+    off = _need("modifiers")
+    if off:
+        return off
+    db = get_db()
+    start = request.args.get("from") or date.today().replace(day=1).isoformat()
+    end = request.args.get("to") or date.today().isoformat()
+    groups = MOD.groups(db, active_only=False)
+    used = {r["group_id"]: r["n"] for r in db.execute("SELECT group_id, COUNT(*) n FROM item_option_groups x JOIN items i"
+                                                      " ON i.id=x.item_id WHERE i.active=1 GROUP BY group_id")}
+    item = None
+    if opt_int(request.args.get("item")):
+        item = db.execute("SELECT * FROM items WHERE id=?", (opt_int(request.args.get("item")),)).fetchone()
+        if item and item["parent_id"]:
+            item = db.execute("SELECT * FROM items WHERE id=?", (item["parent_id"],)).fetchone()
+    mine = {r["group_id"] for r in db.execute("SELECT group_id FROM item_option_groups WHERE item_id=?",
+                                              (item["id"],))} if item else set()
+    return render_template("retail/options.html", groups=groups, used=used, sold=MOD.sold(db, start, end),
+                           start=start, end=end, can_change=_can_edit_products(), item=item, mine=mine)
+
+
+@bp.route("/options/group", methods=["GET", "POST"])
+@bp.route("/options/group/<int:gid>", methods=["GET", "POST"])
+def option_group(gid=None):
+    off = _need("modifiers")
+    if off:
+        return off
+    db = get_db()
+    g = db.execute("SELECT * FROM option_groups WHERE id=?", (gid,)).fetchone() if gid else None
+    if gid and not g:
+        abort(404)
+    if request.method == "POST":
+        return _save_group(gid)
+    choices = db.execute("SELECT * FROM option_choices WHERE group_id=? AND active=1 ORDER BY sort, id",
+                         (gid,)).fetchall() if gid else []
+    on_items = {r["item_id"] for r in db.execute("SELECT item_id FROM item_option_groups WHERE group_id=?", (gid,))} \
+        if gid else ({opt_int(request.args.get("item"))} if request.args.get("item") else set())
+    stock_items = db.execute("SELECT id, sku, name FROM items WHERE active=1 AND is_inventoried=1 AND has_variants=0"
+                             " ORDER BY name").fetchall()
+    return render_template("retail/option_group.html", g=g, choices=choices, products=_products(db),
+                           on_items=on_items, stock_items=stock_items, can_change=_can_edit_products())
+
+
+@guarded
+@once
+def _save_group(gid):
+    db = get_db()
+    if not _can_edit_products():
+        raise PostingError("Your user can't change products. Ask a manager.")
+    f = request.form
+    if f.get("what") == "remove" and gid:
+        db.execute("UPDATE option_groups SET active=0 WHERE id=?", (gid,))
+        db.execute("DELETE FROM item_option_groups WHERE group_id=?", (gid,))
+        audit(db, "option_group_removed", str(gid))
+        flash("Option group removed. Past sales keep what was chosen.", "ok")
+        return redirect(url_for("retail.options"))
+    name = (f.get("name") or "").strip()[:60]
+    if not name:
+        raise PostingError("Give the group a name, for example Size or Extras.")
+    many = f.get("max_pick") or "1"
+    max_pick = 0 if many == "any" else min(max(opt_int(many) or 1, 1), 20)
+    required = 1 if f.get("required") else 0
+    rows = []
+    for n in range(len(f.getlist("choice_name"))):
+        cname = f.getlist("choice_name")[n].strip()[:60]
+        if not cname:
+            continue
+        price = to_cents(f.getlist("choice_price")[n] or "0")
+        if price < 0:
+            raise PostingError(f"{cname}: an option can add to the price, not take off it.")
+        sid = opt_int(f.getlist("choice_stock")[n])
+        try:
+            sq = float(f.getlist("choice_qty")[n] or 1)
+        except ValueError:
+            raise PostingError(f"{cname}: how many it uses from stock must be a number.")
+        if sq <= 0:
+            raise PostingError(f"{cname}: how many it uses from stock must be more than 0.")
+        rows.append((opt_int(f.getlist("choice_id")[n]), cname, price, sid, sq))
+    if not rows:
+        raise PostingError("Add at least one choice, for example Large.")
+    if len({r[1].lower() for r in rows}) != len(rows):
+        raise PostingError("Two choices have the same name.")
+    if max_pick and required and max_pick > len(rows):
+        max_pick = len(rows)
+    if gid:
+        db.execute("UPDATE option_groups SET name=?, required=?, min_pick=?, max_pick=?, active=1 WHERE id=?",
+                   (name, required, required, max_pick, gid))
+    else:
+        gid = db.execute("INSERT INTO option_groups (name, required, min_pick, max_pick, sort) VALUES (?,?,?,?,"
+                         "(SELECT COALESCE(MAX(sort),0)+1 FROM option_groups))",
+                         (name, required, required, max_pick)).lastrowid
+    keep = set()
+    for n, (cid, cname, price, sid, sq) in enumerate(rows):
+        if cid and db.execute("SELECT 1 FROM option_choices WHERE id=? AND group_id=?", (cid, gid)).fetchone():
+            db.execute("UPDATE option_choices SET name=?, price=?, stock_item_id=?, stock_qty=?, sort=?, active=1"
+                       " WHERE id=?", (cname, price, sid, sq, n, cid))
+        else:
+            cid = db.execute("INSERT INTO option_choices (group_id, name, price, stock_item_id, stock_qty, sort)"
+                             " VALUES (?,?,?,?,?,?)", (gid, cname, price, sid, sq, n)).lastrowid
+        keep.add(cid)
+    # a choice taken off the list is kept (switched off) so past sales still say what it was
+    for r in db.execute("SELECT id FROM option_choices WHERE group_id=? AND active=1", (gid,)).fetchall():
+        if r["id"] not in keep:
+            db.execute("UPDATE option_choices SET active=0 WHERE id=?", (r["id"],))
+    ok = {p["id"] for p in _products(db)}
+    want = {int(x) for x in f.getlist("item") if x.isdigit() and int(x) in ok}
+    db.execute("DELETE FROM item_option_groups WHERE group_id=?", (gid,))
+    for iid in want:
+        db.execute("INSERT INTO item_option_groups (item_id, group_id) VALUES (?,?)", (iid, gid))
+    audit(db, "option_group_saved", f"{name}: {len(rows)} choices on {len(want)} products")
+    flash(f"{name} saved: {len(rows)} choice{'' if len(rows) == 1 else 's'} on {len(want)} product"
+          f"{'' if len(want) == 1 else 's'}." + ("" if want else " Tick the products that use it."), "ok")
+    return redirect(url_for("retail.options"))
+
+
+@bp.route("/options/item/<int:iid>", methods=["POST"])
+@guarded
+@once
+def option_item(iid):
+    """Which groups one product uses (from the product's own page)."""
+    db = get_db()
+    if not _can_edit_products():
+        raise PostingError("Your user can't change products. Ask a manager.")
+    db.execute("SELECT 1 FROM items WHERE id=?", (iid,)).fetchone() or abort(404)
+    ok = {r["id"] for r in db.execute("SELECT id FROM option_groups WHERE active=1")}
+    want = [int(x) for x in request.form.getlist("group") if x.isdigit() and int(x) in ok]
+    db.execute("DELETE FROM item_option_groups WHERE item_id=?", (iid,))
+    for n, gid in enumerate(want):
+        db.execute("INSERT INTO item_option_groups (item_id, group_id, sort) VALUES (?,?,?)", (iid, gid, n))
+    flash("Options saved for this product.", "ok")
+    return redirect(url_for("retail.options", item=iid))

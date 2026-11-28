@@ -702,6 +702,9 @@ def till_extras(db, mode):
         from .. import loyalty as LY
         out["loyalty"] = dict(conf=LY.conf(db), customers=LY.till_customers(db))
         out["urls"]["quick_customer"] = url_for("retail.quick_customer")
+    if "modifiers" in on:
+        from .. import modifiers as MOD
+        out["options"] = dict(groups={g["id"]: g for g in MOD.groups(db)}, items=MOD.item_groups(db))
     return out
 
 
@@ -822,6 +825,8 @@ def _clean_lines(raw):
         out.append(dict(item_id=int(l["item_id"]), qty=float(l.get("qty") or 1),
                         discount_pct=min(max(float(l.get("discount_pct") or 0), 0), 100),
                         note=str(l.get("note") or "")[:120], uid=str(l.get("uid") or "")[:24] or None))
+        if l.get("mods"):
+            out[-1]["mods"] = sorted({int(x) for x in l["mods"]})
         if out[-1]["qty"] <= 0:
             raise ValueError("Quantities must be more than 0.")
     return out
@@ -832,10 +837,16 @@ def _order_json(db, o):
     lines = lines_of(o)
     names = {r["id"]: r for r in db.execute("SELECT i.id, i.name, i.sell_price, i.parent_id, i.category, t.rate"
                                             " FROM items i LEFT JOIN tax_codes t ON t.id=i.sale_tax_code_id")}
+    opt = {r["id"]: r for r in db.execute("SELECT id, name, price FROM option_choices")} \
+        if any(l.get("mods") for l in lines) else {}
     for l in lines:
         it = names.get(l["item_id"])
         l["name"] = it["name"] if it else "?"
         l["price"] = _price_inc(it, it["rate"]) if it else 0
+        if l.get("mods"):    # priced options: part of the line's own price, named under the item
+            picked = [opt[m] for m in l["mods"] if m in opt]
+            l["price"] += sum(c["price"] or 0 for c in picked)
+            l["opts"] = ", ".join(c["name"] for c in picked)
     from .. import pos_promos
     cart = []
     for l in lines:   # the table's total with the promotions running now (a variant uses its product's category)
@@ -1057,6 +1068,11 @@ def _sale_reply(db, sid, low=None, repeat=False, drawer=None):
                    receipt_url=url_for("pos.receipt", sid=sid), view_url=url_for("pos.receipt_view", sid=sid, new=1))
 
 
+def _has_options(db, item):
+    return db.execute("SELECT 1 FROM item_option_groups WHERE item_id IN (?,?) LIMIT 1",
+                      (item["id"], item["parent_id"] or -1)).fetchone() is not None
+
+
 def build_sale_lines(db, raw):
     """The lines of a till sale (or a table's bill) from what the till sent, at today's prices."""
     lines = []
@@ -1077,9 +1093,21 @@ def build_sale_lines(db, raw):
             raise PostingError("The sale has an invalid item or quantity.")
         disc = min(max(float(l.get("discount_pct") or 0), 0), 100)
         note = str(l.get("note") or "").strip()[:120]
-        lines.append(dict(item_id=item["id"], qty=qty, unit_price=_price_inc(item, item["rate"]),
+        mods = []
+        if l.get("mods") or _has_options(db, item):
+            from .. import retail, modifiers as MOD
+            if retail.on(db, "modifiers"):
+                try:
+                    mods = MOD.resolve(db, item, l.get("mods"))
+                except MOD.OptionError as e:
+                    raise PostingError(str(e))
+        extra = "; ".join(x for x in (", ".join(m["name"] for m in mods), note) if x)
+        lines.append(dict(item_id=item["id"], qty=qty,
+                          unit_price=_price_inc(item, item["rate"]) + sum(m["price"] for m in mods),
                           discount_pct=disc, tax_code_id=item["sale_tax_code_id"],
-                          description=f"{item['name']} ({note})" if note else item["name"]))
+                          description=f"{item['name']} ({extra})" if extra else item["name"]))
+        if mods:
+            lines[-1]["options"] = mods
     if not lines:
         raise PostingError("Add at least one item.")
     return lines
@@ -1093,6 +1121,9 @@ def after_sale_lines(db, doc_id, lines, customer_id=None):
             SC.after_sale(db, doc_id, lines, customer_id)
         except SC.CardError as e:
             raise PostingError(str(e))
+    if any(l.get("options") for l in lines):
+        from .. import modifiers as MOD
+        MOD.after_sale(db, doc_id, lines)     # what was chosen, and the stock of choices tied to a stock item
 
 
 def earn_points(db, doc_id, cid, total, lines, tenders):
@@ -1225,7 +1256,8 @@ def sale():
         loc = till_location(db, till)  # the stock comes off the till's location
         from ..ledger import check_stock, StockShort
         try:
-            check_stock(db, lines, bool(data.get("sell_anyway")), location_id=loc)  # S25
+            from .. import modifiers as MOD
+            check_stock(db, lines + MOD.stock_wanted(lines), bool(data.get("sell_anyway")), location_id=loc)  # S25
         except StockShort as e:
             return jsonify(ok=False, error=str(e), confirm_stock=e.confirm,
                            confirm_key="sell_anyway" if e.confirm else None), 409
@@ -1653,6 +1685,12 @@ def refund(sid):
                                      (item["expense_account_id"] or linked(db, "cogs"), 0, amt)):
                     db.execute("INSERT INTO journal_lines (entry_id, account_id, debit, credit, memo) VALUES"
                                " (?,?,?,?,?)", (eid, acct, dr, cr, f"Refund stock {item['sku']}"))
+        from .. import modifiers as MOD
+        for l, q in stock:      # options tied to a stock item: that stock comes back too
+            if l["options"]:
+                MOD.refund_stock(db, l, q, eid, today, db.execute("SELECT location_id FROM documents WHERE id=?",
+                                                                  (s["document_id"],)).fetchone()[0],
+                                 f"Refund {s['number']}")
         shift = open_shift(db, till) if till else None
         rid = db.execute("INSERT INTO pos_refunds (sale_id, entry_id, method, amount, tax, lines, reason, user_id,"
                          " approval_id, shift_id) VALUES (?,?,?,?,?,?,?,?,?,?)",

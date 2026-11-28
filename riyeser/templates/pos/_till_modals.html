@@ -12,3 +12,8 @@
   <div class="xinfo" id="blInfo" hidden></div>
   <p style="color:var(--muted);margin:12px 0 0">Works for gift cards and for store credit from a refund.</p></div></div>
 {% endif %}
+{% if 'modifiers' in extras.on %}
+<div class="modal" id="mOpt"><div class="box vbox"><h2><span id="opTitle">Options</span><button class="x" data-close>×</button></h2>
+  <div id="opGroups"></div><p class="err" id="opErr" style="margin:4px 0 10px"></p>
+  <div style="display:flex;gap:10px"><button class="btn" data-close style="flex:1">Cancel</button><button class="btn go" id="opAdd" style="flex:1.6">Add to the sale</button></div></div></div>
+{% endif %}
