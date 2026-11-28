@@ -1,0 +1,11 @@
+<!doctype html><html><head><meta charset="utf-8"><title>{{ c.kind_name }}</title>
+<style>body{font:13px/1.45 "Courier New",monospace;margin:0;background:#fff;color:#000}.r{width:72mm;max-width:100%;margin:0 auto;padding:10px 4px}
+.c{text-align:center}h1{font-size:16px;margin:0 0 4px;text-align:center}.code{font-size:18px;font-weight:bold;letter-spacing:1px;text-align:center;margin:8px 0}
+.bal{font-size:16px;font-weight:bold;text-align:center}hr{border:0;border-top:1px dashed #000;margin:8px 0}
+.bc{display:block;margin:6px auto;max-width:100%}@media print{@page{size:80mm auto;margin:0}}</style></head>
+<body onload="setTimeout(()=>window.print(),300)"><div class="r">
+<h1>{{ company.name }}</h1><div class="c">{{ c.kind_name|upper }}</div><hr>
+{% if barcode_svg is defined %}{{ barcode_svg(card.code, height=42)|safe }}{% endif %}
+<div class="code">{{ c.pretty }}</div><div class="bal">{{ c.balance|money }}</div>
+{% if c.expires %}<div class="c">Use by {{ c.expires|ddate }}</div>{% endif %}
+<hr><div class="c">Bring this slip (or the code) next time you shop.<br>Treat it like cash.</div></div></body></html>

@@ -41,7 +41,7 @@ body{overflow:hidden;user-select:none}
 .cl .pr{font-size:16.5px;white-space:nowrap}
 .empty{color:var(--muted);text-align:center;padding:40px 10px}
 .cf{padding:12px 18px 18px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:10px}
-.extra{display:flex;gap:8px}.extra .btn{flex:1;min-height:46px;font-size:14.5px;padding:6px}
+.extra{display:flex;gap:8px;flex-wrap:wrap}.extra .btn{flex:1 1 auto;min-height:46px;font-size:14.5px;padding:6px 10px}
 .gst{display:flex;justify-content:space-between;color:var(--muted);font-size:14px}
 .ttl{display:flex;justify-content:space-between;align-items:baseline;font-size:28px;font-weight:800;letter-spacing:-.4px}
 .pay{border:0;border-radius:14px;background:var(--green);color:#fff;font-size:26px;font-weight:700;min-height:72px}
@@ -58,7 +58,7 @@ body{overflow:hidden;user-select:none}
 .sl .q{width:38px;height:34px;border:1.5px solid var(--line2);border-radius:9px;display:grid;place-items:center;font-weight:700}
 .sl small{display:block;color:var(--muted)}
 .tend{padding:20px;display:flex;flex-direction:column;gap:12px}
-.methods{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.methods{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:10px}
 .methods button{border:2px solid var(--line);background:#fff;border-radius:16px;padding:14px 10px;font-weight:700;font-size:18px;display:flex;flex-direction:column;align-items:center;gap:6px;min-height:90px}
 .methods button .ic{width:30px;height:30px}
 .methods button.on{border-color:var(--green);background:var(--green-l);color:var(--green-d)}
@@ -110,7 +110,7 @@ body{overflow:hidden;user-select:none}
 .stepper button{width:56px;height:56px;border-radius:14px;border:1.5px solid var(--line2);background:#fff;font-size:26px;font-weight:700}
 .stepper b{font-size:26px;min-width:60px;text-align:center}
 .pcts{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}.pcts button{border:1.5px solid var(--line2);background:#fff;border-radius:10px;padding:8px 14px;font-weight:700}
-#cashArea,#cardArea{display:flex;flex-direction:column;gap:12px}#cashArea[hidden],#cardArea[hidden],#ckeys[hidden]{display:none}
+#cashArea,#cardArea,.xarea{display:flex;flex-direction:column;gap:12px}#cashArea[hidden],#cardArea[hidden],#ckeys[hidden],.xarea[hidden]{display:none}
 .paid{display:flex;flex-direction:column;gap:6px}.paid:empty{display:none}
 .paid div{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--ok-bg);color:var(--ok);border-radius:12px;padding:10px 14px;font-weight:700}
 .paid div small{display:block;font-weight:600;color:#3f6b52;font-size:12.5px}
@@ -123,6 +123,13 @@ body{overflow:hidden;user-select:none}
 .give.co{background:var(--warn-bg);color:var(--warn)}
 .cardinfo{color:var(--muted);font-size:14.5px;text-align:center}
 #pPay [hidden],#pDone [hidden],#mUnknown [hidden]{display:none!important}
+#mLine.fixed .fld,#mLine.fixed .pcts,#mLine.fixed #lnSent{display:none}
+.xrow{display:flex;gap:8px;align-items:stretch}.xrow input{flex:1;min-width:0;border:1.5px solid var(--line2);border-radius:12px;padding:12px 14px;font-size:18px;outline:0}.xrow input:focus{border-color:var(--green)}
+.xrow .btn{min-height:52px;white-space:nowrap}
+.xinfo{border-radius:14px;padding:12px 16px;background:#f1f5f9;display:flex;justify-content:space-between;align-items:center;gap:10px;font-weight:700}
+.xinfo small{display:block;font-weight:600;color:var(--muted)}.xinfo.ok{background:var(--ok-bg);color:var(--ok)}.xinfo.bad{background:var(--warn-bg);color:var(--warn)}.xinfo[hidden]{display:none}
+.amtq{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}.amtq button{min-height:52px;border-radius:12px;border:1.5px solid var(--line);background:#fff;font-weight:700;font-size:17px}
+.amtq button.on{border-color:var(--green);background:var(--green-l);color:var(--green-d)}
 .opener{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#e8f0fa;color:var(--navy);border-radius:12px;padding:8px 8px 8px 14px;font-weight:700}
 #pOpen .donec{margin:16px auto;gap:10px}#pOpen .keys button{min-height:48px}#pOpen .keys .kclr{min-height:42px}#pOpen .quick button{min-height:48px}
 .lowwarn{display:block;margin:0 0 10px;padding:9px 14px;border-radius:12px;background:var(--warn-bg);color:var(--warn);font-weight:600;font-size:14px;text-decoration:none}
@@ -197,6 +204,7 @@ body{overflow:hidden;user-select:none}
         {% if 'kitchen' in f %}<button class="btn amber" id="kitchen" disabled>Send to kitchen</button>{% endif %}
         <button class="btn" id="nosale" hidden title="Open the cash drawer without a sale">No sale</button>
         {% if promos|selectattr('code')|list %}<button class="btn" id="promoBtn" title="Type a promo code">Promo code</button>{% endif %}
+        <button class="btn" id="moreBtn" hidden title="Gift cards and other things to do at the till">More</button>
         <button class="btn danger" id="clear">Clear</button>
       </div>
       <div class="saved" id="wholeRow" hidden><span id="wholeName"></span><span class="n" id="wholeAmt"></span></div>
@@ -236,6 +244,7 @@ body{overflow:hidden;user-select:none}
     <div class="methods" id="methods">
       <button data-m="cash"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 10v4M18 10v4"/></svg>Cash</button>
       <button data-m="card"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg>Card</button>
+      {% include "pos/_till_methods.html" %}
     </div>
     <div id="cashArea" hidden>
       <div class="quick" id="quick"></div>
@@ -250,6 +259,7 @@ body{overflow:hidden;user-select:none}
       <button class="btn go big" id="cardGo">Send to card machine</button>
       <div class="cardinfo" id="cardInfo"></div>
     </div>
+    {% include "pos/_till_areas.html" %}
     <p class="err" id="payErr"></p>
     <button class="btn go big" id="complete" disabled>Complete sale</button>
   </div>
@@ -320,6 +330,7 @@ body{overflow:hidden;user-select:none}
   <p style="margin:-4px 0 14px">No product has the barcode <b class="n" id="unkCode" style="font-family:ui-monospace,Consolas,monospace"></b>.</p>
   <p id="unkAsk" style="margin:0 0 14px;color:var(--muted)">Ask a manager to add it as a product, then scan it again.</p>
   <div style="display:flex;gap:10px"><button class="btn" data-close style="flex:1">OK</button><a class="btn go" id="unkAdd" style="flex:1.4" href="#">Add a new product with this code</a></div></div></div>
+{% include "pos/_till_modals.html" %}
 {% if 'customer' in f %}<div class="modal" id="mCust"><div class="box"><h2>Choose a customer<button class="x" data-close>×</button></h2>
   <label class="fld"><input id="cq" placeholder="Search customers"></label><div class="clist" id="clist"></div></div></div>{% endif %}
 {% endblock %}
@@ -335,6 +346,7 @@ const SHIFTS={{ shifts|tojson }}, FLOATS={{ floats|tojson }}, RULES={{ rules|toj
 const PINS={{ (tl_lock.pins_on if tl_lock else False)|tojson }}, SC={{ scanner|tojson }}, CAN_ADD={{ can_add_products|tojson }}, NEW_ITEM='{{ url_for('inventory.edit') }}';
 const PROMOS={{ promos|tojson }}, FLOOR={{ floor|tojson }}, CAN_SETUP={{ can_setup|tojson }}, TABLES_URL='{{ url_for('pos.tables_setup') }}';
 const TILL_LOC={{ till_locs|tojson }}, DRAWERS={{ drawers|tojson }}, LOCS={{ locations|tojson }}, MULTI_LOC={{ multi_loc|tojson }};
+const EX={{ extras|tojson }}, XON=new Set(EX.on), MORE=[];let scanHook=null;
 const BYID={};ITEMS.forEach(i=>BYID[i.id]=i);const TILES=ITEMS.filter(i=>!i.parent);
 const U={open:'{{ url_for('pos.shift_open') }}',sale:'{{ url_for('pos.sale') }}',order:'{{ url_for('pos.save_order') }}',orders:'{{ url_for('pos.orders') }}',base:'{{ url_for('pos.register') }}',photo:'{{ url_for('pos.photo', iid=0) }}'.replace(/0$/,'')};
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
@@ -355,7 +367,9 @@ function promoOn(p,now,cs){const day=ymd(now),hm=hhmm(now);if(p.start&&day<p.sta
   const f=p.time_from||'',t=p.time_to||'';if(f&&t&&f>t){if(!(hm>=f||hm<t))return false;}else{if(f&&hm<f)return false;if(t&&hm>=t)return false;}
   if(p.code&&!cs.includes(p.code))return false;return true;}
 function reprice(){const now=payAt||new Date(),live=PROMOS.filter(p=>promoOn(p,now,codes));let sum=0;
-  cart.forEach(l=>{const it=BYID[l.id]||{},base=Math.round(l.qty*l.price);let t=Math.round(l.qty*l.price*(1-(l.disc||0)/100)),best=null;
+  cart.forEach(l=>{if(l.nopromo){l._promo=null;l._t=l._own=Math.round(l.qty*l.price);}});   // gift cards: never discounted
+  const pl=cart.filter(l=>!l.nopromo);
+  pl.forEach(l=>{const it=BYID[l.id]||{},base=Math.round(l.qty*l.price);let t=Math.round(l.qty*l.price*(1-(l.disc||0)/100)),best=null;
     live.forEach(p=>{if(p.kind==='amount'&&p.scope==='sale')return;
       if(p.scope==='item'&&p.item_id!==l.id&&p.item_id!==(it.parent||-1))return;
       if(p.scope==='category'&&(!p.category||it.pcat!==p.category))return;
@@ -365,7 +379,9 @@ function reprice(){const now=payAt||new Date(),live=PROMOS.filter(p=>promoOn(p,n
     l._t=t;l._own=t;sum+=t;});
   wholePromo=null;const offers=live.filter(p=>p.kind==='amount'&&p.scope==='sale'&&p.value>0);
   if(offers.length&&sum>0){const p=offers.reduce((a,b)=>b.value>a.value?b:a),off=Math.min(Math.trunc(p.value),sum);let cum=0,given=0;
-    cart.forEach(l=>{cum+=l._t;const sh=Math.floor(off*cum/sum)-given;given+=sh;l._t-=sh;});wholePromo={name:p.name,saved:off};}}
+    pl.forEach(l=>{cum+=l._t;const sh=Math.floor(off*cum/sum)-given;given+=sh;l._t-=sh;});wholePromo={name:p.name,saved:off};}}
+// what the server needs for one line of the sale
+const lineBody=l=>l.gift?{gift:{code:l.gift.code,amount:l.price}}:{item_id:l.id,qty:l.qty,discount_pct:l.disc,note:l.note};
 function priced(){const sig=cart.map(l=>l.id+'|'+l.qty+'|'+l.price+'|'+(l.disc||0)).join(';')+'#'+codes.join(',')+'#'+hhmm(payAt||new Date());
   if(sig!==priceSig){reprice();priceSig=sig;}}
 const lt=l=>{priced();return l._t===undefined?Math.round(l.qty*l.price*(1-(l.disc||0)/100)):l._t;}, cartTotal=()=>cart.reduce((s,l)=>s+lt(l),0);
@@ -430,7 +446,7 @@ function draw(){
 function keepCart(){try{const k='riyeser.cart.'+till();if(!cart.length||billPart||paid.length)sessionStorage.removeItem(k);
   else sessionStorage.setItem(k,JSON.stringify({cart:cart.map(({_t,_own,_promo,...l})=>l),orderId,table,cust,otype,codes,at:Date.now()}));}catch(e){}}
 function restoreCart(){try{const v=JSON.parse(sessionStorage.getItem('riyeser.cart.'+till())||'null');
-  if(v&&Date.now()-v.at<12*3600000&&v.cart&&v.cart.length){cart=v.cart.filter(l=>BYID[l.id]);orderId=v.orderId;table=v.table;cust=v.cust;
+  if(v&&Date.now()-v.at<12*3600000&&v.cart&&v.cart.length){cart=v.cart.filter(l=>BYID[l.id]||(l.gift&&XON.has('gift_cards')));orderId=v.orderId;table=v.table;cust=v.cust;
     codes=(v.codes||[]).filter(c=>PROMOS.some(p=>p.code===c));
     // a sale kept from before the business type was switched (Retail <-> Restaurant) takes this type's usual order type
     const ok=MODE==='restaurant'?otypes.includes(v.otype):v.otype==='retail';if(v.otype&&ok)otype=v.otype;
@@ -462,6 +478,7 @@ function showTables(){const busy={};openOrders.filter(o=>o.order_type==='dine_in
   $('#tHint').hidden=!tPick;$('#tHint').textContent=tPick==='merge'?'Tables with an open order are shown in orange.':tPick?'A table that already has an order is merged with this one.':'';
   show('#mTables',true);}
 async function saveOrder(kitchen){
+  if(cart.some(l=>l.gift)){toast('Take payment for the gift card first. It can\'t be put on hold.');return null;}
   const body={id:orderId,order_type:otype,table_no:table,customer_id:cust,kitchen:!!kitchen,
     lines:cart.map(l=>({item_id:l.id,qty:l.qty,discount_pct:l.disc,note:l.note,uid:l.uid}))};
   let r;try{r=await fetch(U.order,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});}catch(e){toast('Riyeser isn\'t answering. Check this PC is on, then try again.');return null;}
@@ -471,7 +488,7 @@ let tPick=null,mvSel={};
 async function post(url,body){let r;try{r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});}catch(e){return{ok:false,error:'Riyeser isn\'t answering. Check this PC is on, then try again.'};}
   return r.json().catch(()=>({ok:false,error:'Something went wrong.'}));}
 // payment
-function openPay(){method=null;tend=0;cardEdit=false;$$('#methods button').forEach(b=>b.classList.remove('on'));$('#cashArea').hidden=true;$('#cardArea').hidden=true;$('#payErr').textContent='';
+function openPay(){method=null;tend=0;cardEdit=false;$$('#methods button').forEach(b=>b.classList.remove('on'));$('#cashArea').hidden=true;$('#cardArea').hidden=true;$$('.xarea').forEach(a=>a.hidden=true);$('#payErr').textContent='';
   if(!checkout)checkout=newRef();
   if(!payAt)payAt=new Date();
   const t=total();$('#due').textContent=fmt(t);$('#dueGst').textContent=fmt(gstOf());cardAmt=leftToPay();
@@ -488,7 +505,8 @@ function openPay(){method=null;tend=0;cardEdit=false;$$('#methods button').forEa
 function till(){return $('#till').value||null;}
 function updPay(){const t=leftToPay();$('#tend').textContent=fmt(tend);$$('#quick button').forEach(b=>b.classList.toggle('on',+b.dataset.cash===tend));
   const c=tend-t,e=$('#chg');e.className='chg'+(c<0?' short':'');e.innerHTML=c<0?`<span>Still to pay</span><span class="n">${fmt(-c)}</span>`:`<span>Change to give</span><span class="n">${fmt(c)}</span>`;
-  $('#paidList').innerHTML=paid.map(p=>`<div><span>Card ${p.scheme?esc(p.scheme)+' ':''}${p.last4?'••'+esc(p.last4):''}<small>${p.txn_id?'Approved'+(p.auth?' · auth '+esc(p.auth):''):'Card (not linked)'}</small></span><span class="n">${fmt(p.amount)}</span></div>`).join('');
+  $('#paidList').innerHTML=paid.map((p,i)=>p.method&&p.method!=='card'?`<div><span>${esc(p.label)}<small>${esc(p.sub||'')}</small></span><span class="n">${fmt(p.amount)} <button type="button" class="btn sm" data-unpaid="${i}" aria-label="Take this payment off">×</button></span></div>`
+    :`<div><span>Card ${p.scheme?esc(p.scheme)+' ':''}${p.last4?'••'+esc(p.last4):''}<small>${p.txn_id?'Approved'+(p.auth?' · auth '+esc(p.auth):''):'Card (not linked)'}</small></span><span class="n">${fmt(p.amount)}</span></div>`).join('');
   $('#leftBox').hidden=!paid.length;$('#leftAmt').textContent=fmt(t);
   const linkedT=RT.linked(till()),info=RT.tillOf(till());
   if(cardAmt>t||(cardAmt<=0&&!cardEdit))cardAmt=t;$('#cardAmt').textContent=fmt(cardAmt);$('#ckeys').hidden=!cardEdit;
@@ -500,11 +518,11 @@ function updPay(){const t=leftToPay();$('#tend').textContent=fmt(tend);$$('#quic
   $('#cardInfo').textContent=linkedT?(info.cashier_confirms?'Then tap Approved or Declined.':'The customer taps, inserts or swipes on the machine.'):'Key this amount into the card machine. When it’s approved, tap the button.';
   $('.back').style.visibility=paid.some(p=>p.txn_id)?'hidden':'';
   const done=t===0&&paid.length;
-  $('#complete').hidden=method==='card'&&!done;
+  $('#complete').hidden=!!method&&method!=='cash'&&!done;updExtraPay();
   $('#complete').disabled=!(done||(method==='cash'&&tend>=t));$('#complete').textContent=done?'Finish sale':'Complete sale';}
 async function payCard(){$('#payErr').textContent='';const amt=cardAmt,t=till();
   if(!RT.linked(t)){paid.push({amount:amt,txn_id:null});cardEdit=false;cardAmt=leftToPay();if(!leftToPay())return complete();updPay();return;}
-  const payload=billPart?{bill_id:bill.id,part_id:billPart.id,order_id:orderId,total:total()}:{lines:cart.map(l=>({item_id:l.id,qty:l.qty,discount_pct:l.disc,note:l.note,name:l.name})),customer_id:cust,order_id:orderId,
+  const payload=billPart?{bill_id:bill.id,part_id:billPart.id,order_id:orderId,total:total()}:{lines:cart.map(l=>({...lineBody(l),name:l.name})),customer_id:cust,order_id:orderId,
     order_type:otype,table_no:table,total:total(),paid:paid.map(p=>p.txn_id).filter(Boolean)};
   try{const x=await RT.run({kind:'payment',amount:amt,till_id:t,checkout_ref:checkout,payload,till_name:$('#till').selectedOptions[0].text});
     if(x.checkout_ref!==checkout){toast('That was another payment. Finish it from the list.');return;}
@@ -515,10 +533,10 @@ async function payCard(){$('#payErr').textContent='';const amt=cardAmt,t=till();
     else $('#payErr').textContent=err.message;updPay();}}
 async function complete(){$('#complete').disabled=true;
   const tl=till(),left=leftToPay();
-  const tenders=paid.map(p=>({method:'card',amount:p.amount,txn_id:p.txn_id}));if(left>0||(method==='cash'&&tend>0&&!paid.length))tenders.push({method:'cash',tendered:tend});
+  const tenders=paid.map(p=>p.method&&p.method!=='card'?{method:p.method,amount:p.amount,code:p.code,points:p.points}:{method:'card',amount:p.amount,txn_id:p.txn_id});if(left>0||(method==='cash'&&tend>0&&!paid.length))tenders.push({method:'cash',tendered:tend});
   const at=payAt||new Date();
   const body={order_id:orderId,order_type:otype,table_no:table,customer_id:cust,method:paid.length?'card':method,tenders,checkout_ref:checkout,till_id:tl,
-    lines:cart.map(l=>({item_id:l.id,qty:l.qty,discount_pct:l.disc,note:l.note})),promo_codes:codes,promo_at:ymd(at)+' '+hhmm(at),expect_total:billPart?null:total()};
+    lines:cart.map(lineBody),promo_codes:codes,promo_at:ymd(at)+' '+hhmm(at),expect_total:billPart?null:total()};
   if(billPart)return completePart(tenders);
   const top=Math.max(0,...cart.map(l=>l.disc||0));
   if(RULES.discount&&top>RULES.discount_limit&&!SELF_OK){
@@ -538,10 +556,10 @@ async function complete(){$('#complete').disabled=true;
     return;}
   last=d;cart.forEach(l=>takeStock(l.id,l.qty));
   const cardTot=(d.cards||[]).reduce((s,c)=>s+c.amount,0)||(d.method==='card'?d.total:0);
-  $('#give').innerHTML=d.method==='card'?`<span>Paid by card</span><span class="n">${fmt(d.total)}</span>`:`<span>Give change</span><span class="n">${fmt(d.change)}</span>`;
+  $('#give').innerHTML=d.method==='card'?`<span>Paid by card</span><span class="n">${fmt(d.total)}</span>`:(d.paid_by&&!d.drawer)?`<span>${esc(d.paid_by)}</span><span class="n">${fmt(d.total)}</span>`:`<span>Give change</span><span class="n">${fmt(d.change)}</span>`;
   $('#giveCo').hidden=!d.cashout;$('#giveCo').innerHTML=d.cashout?`<span>Give cash out</span><span class="n">${fmt(d.cashout)}</span>`:'';
   $('#doneCard').innerHTML=(d.cards||[]).map(c=>`${esc(c.scheme||'Card')} ${c.last4?'••'+esc(c.last4):''}${c.auth?' · auth '+esc(c.auth):''} · ${fmt(c.amount)}`).join('<br>')
-    +(d.method==='split'?`<br>Card ${fmt(cardTot)} + cash ${fmt(d.total-cardTot)}`:'')+(cardTot&&!d.drawer?'<br>No cash: the drawer stays shut.':'');
+    +(d.method==='split'&&!(d.others||[]).length?`<br>Card ${fmt(cardTot)} + cash ${fmt(d.total-cardTot)}`:'')+(d.others||[]).map(o=>`<br>${esc(o.label)} ${fmt(o.amount)}`).join('')+(d.notes||[]).map(o=>`<br>${esc(o.text)}${o.amount===null?'':' '+fmt(o.amount)}`).join('')+(cardTot&&!d.drawer?'<br>No cash: the drawer stays shut.':'');
   if(d.drawer)document.dispatchEvent(new CustomEvent('riyeser:open-drawer',{detail:{cashout:d.cashout||0,change:d.change||0}}));
   drawerNote(d);$('#newSale').textContent='New sale';$('#viewRc').href=d.view_url+'&till='+encodeURIComponent(tl||'');$('#viewRc').hidden=false;
   $('#doneNote').textContent='Saved to Accounting · stock updated';afterSale();
@@ -578,7 +596,9 @@ function payPart(id){const p=bill.parts.find(x=>x.id===id);if(!p||p.paid)return;
 // events
 document.addEventListener('click',async e=>{const b=e.target.closest('button,[data-edit],[data-sl]');if(!b)return;
   if(b.dataset.close!==undefined){b.closest('.modal').classList.remove('show');return;}
-  if(b.dataset.back!==undefined){show('#pPay',false);payAt=null;if(billPart){billPart=null;paid=[];showBill();}else draw();return;}
+  if(b.dataset.unpaid!==undefined){paid.splice(+b.dataset.unpaid,1);cardAmt=leftToPay();updPay();return;}
+  if(b.dataset.more){show('#mMore',false);const m=MORE.find(x=>x.key===b.dataset.more);if(m)m.run();return;}
+  if(b.dataset.back!==undefined){paid=paid.filter(p=>!p.method||p.method==='card');show('#pPay',false);payAt=null;if(billPart){billPart=null;paid=[];showBill();}else draw();return;}
   if(b.dataset.vo!==undefined){const k=+b.dataset.vo;vSel[k]=vSel[k]===b.dataset.vv?null:b.dataset.vv;drawVar();return;}
   if(b.dataset.vid){const c=BYID[b.dataset.vid];show('#mVar',false);add(c.id);toast(c.name+' added');return;}
   if(b.dataset.ta){tableAction(b.dataset.ta);return;}
@@ -592,7 +612,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button,[da
   if(b.dataset.cat){cat=b.dataset.cat;$('#q').value='';drawCats();drawGrid();return;}
   if(b.dataset.rec){recAct(b.dataset.rec,+b.dataset.rid);return;}
   if(b.dataset.id){add(b.dataset.id);return;}
-  if(b.dataset.edit!==undefined){if(orderStatus==='billing'){showBill();return;}editIdx=+b.dataset.edit;const l=cart[editIdx];$('#lnTitle').textContent=l.name;$('#lnQty').textContent=+l.qty.toFixed(3);
+  if(b.dataset.edit!==undefined){if(orderStatus==='billing'){showBill();return;}editIdx=+b.dataset.edit;const l=cart[editIdx];$('#lnTitle').textContent=l.name;$('#mLine').classList.toggle('fixed',!!l.gift);$('#lnQty').textContent=+l.qty.toFixed(3);
     if($('#lnNote')){$('#lnNote').value=l.note||'';$('#lnNote').disabled=!!l.sent;}if($('#lnDisc'))$('#lnDisc').value=l.disc||'';$('#lnSent').hidden=!l.sent;show('#mLine',true);return;}
   if(b.dataset.p!==undefined){$('#lnDisc').value=+b.dataset.p||'';return;}
   if(b.dataset.t){setType(b.dataset.t);return;}
@@ -602,7 +622,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button,[da
     table=t;show('#mTables',false);draw();return;}
   if(b.dataset.open){openOrder(b.dataset.open);return;}
   if(b.dataset.cust!==undefined){cust=b.dataset.cust?+b.dataset.cust:null;show('#mCust',false);draw();return;}
-  if(b.dataset.m){method=b.dataset.m;$$('#methods button').forEach(x=>x.classList.toggle('on',x===b));$('#cashArea').hidden=method!=='cash';$('#cardArea').hidden=method!=='card';cardAmt=leftToPay();cardEdit=false;updPay();return;}
+  if(b.dataset.m){method=b.dataset.m;$$('#methods button').forEach(x=>x.classList.toggle('on',x===b));$('#cashArea').hidden=method!=='cash';$('#cardArea').hidden=method!=='card';$$('.xarea').forEach(a=>a.hidden=a.dataset.area!==method);cardAmt=leftToPay();cardEdit=false;openExtraPay(method);updPay();return;}
   if(b.id==='cardPart'){cardEdit=!cardEdit;if(cardEdit)cardAmt=0;else if(!cardAmt)cardAmt=leftToPay();updPay();return;}
   if(b.closest('#ckeys')){let c=padKey(String(cardAmt),b);cardAmt=Math.min(+c,leftToPay());$('#cardAmt').textContent=fmt(cardAmt);$('#cardGo').disabled=cardAmt<=0;
     $('#cardGo').textContent=RT.linked(till())?'Send '+fmt(cardAmt)+' to card machine':'Card approved: '+fmt(cardAmt);return;}
@@ -686,6 +706,7 @@ $('#q').addEventListener('keydown',e=>{if(e.key!=='Enter')return;e.preventDefaul
 // barcode scanners (POS setup › Hardware): a fast burst of characters ending in Enter is a scan, wherever the focus is
 function byCode(q){q=String(q).toLowerCase();return ITEMS.find(i=>i.kind!=='product'&&((i.sku||'').toLowerCase()===q||(i.barcodes||[]).includes(q)));}
 function scanned(code){if($('#lockScr')&&$('#lockScr').classList.contains('show'))return;
+  if(scanHook&&scanHook(code))return;
   if($('#pPay').classList.contains('show')||$('#pDone').classList.contains('show')||$('#pOpen').classList.contains('show')){toast('Finish this first, then scan.');return;}
   const it=byCode(code);if(SC.beep)RiyeserScanner.beep(!!it);
   if(it){if($('#mVar').classList.contains('show'))show('#mVar',false);add(it.id);toast(it.name+' added');return;}
@@ -770,7 +791,7 @@ function drawRec(){if(!unres.length){show('#mRecover',false);return;}
 async function recAct(a,id){const x=unres.find(u=>u.id===id);if(!x)return;
   if(a==='watch'){show('#mRecover',false);try{const t=await RT.watch(x,{doneLabel:x.kind==='payment'?'Continue':'Done'});x.status=t.status;Object.assign(x,t);}catch(e){if(e.txn)Object.assign(x,e.txn);}
     unres=await (await fetch(U.base+'terminal/unresolved')).json();drawRec();return;}
-  if(a==='resume'){const p=x.payload||{};cart=(p.lines||[]).map(l=>{const it=ITEMS.find(i=>i.id===l.item_id)||{};return{id:l.item_id,name:it.name||l.name||'?',price:it.price||0,rate:it.rate||0,qty:l.qty,disc:l.discount_pct||0,note:l.note||''};}).filter(l=>l.price);
+  if(a==='resume'){const p=x.payload||{};cart=(p.lines||[]).map(l=>{if(l.gift)return{id:null,gift:{code:l.gift.code},nopromo:true,name:l.name||'Gift card',price:l.gift.amount,rate:(EX.gift||{}).rate||0,qty:1,disc:0,note:''};const it=ITEMS.find(i=>i.id===l.item_id)||{};return{id:l.item_id,name:it.name||l.name||'?',price:it.price||0,rate:it.rate||0,qty:l.qty,disc:l.discount_pct||0,note:l.note||''};}).filter(l=>l.price);
     orderId=p.order_id||null;cust=p.customer_id||null;table=p.table_no||null;if(p.order_type)otype=p.order_type;checkout=x.checkout_ref;
     paid=unres.filter(u=>u.kind==='payment'&&u.status==='approved'&&u.checkout_ref===x.checkout_ref).map(u=>({amount:u.amount,txn_id:u.id,scheme:u.card_scheme,last4:u.card_last4,auth:u.auth_code}));
     unres=unres.filter(u=>u.checkout_ref!==x.checkout_ref||u.kind!=='payment');show('#mRecover',false);draw();openPay();return;}
@@ -779,6 +800,8 @@ async function recAct(a,id){const x=unres.find(u=>u.id===id);if(!x)return;
     show('#mRecover',false);
     try{await RT.run({kind:'refund',amount:x.approved_amount,till_id:x.till_id,orphan_of:x.id,approval_id:ap.approval_id,doneLabel:'Done'});toast('Refunded to the card.');}catch(e){if(!e.txn)toast(e.message);}
     unres=await (await fetch(U.base+'terminal/unresolved')).json();drawRec();}}
+{% include "pos/_till_extras_js.html" %}
+$('#moreBtn').hidden=!MORE.length;$('#moreBtn').onclick=()=>{$('#moreList').innerHTML=MORE.map(m=>`<button data-more="${m.key}"><b>${esc(m.title)}</b><small>${esc(m.sub)}</small></button>`).join('');show('#mMore',true);};
 drawRec();
 restoreCart();if(MODE==='restaurant'&&otypes.includes(otype))setType(otype);
 drawCats();drawGrid();draw();loadOrders().then(()=>{const h=location.hash.slice(1);if(h==='tables'&&$('#tables'))showTables();else if(h==='held')showOrders();if(h)history.replaceState(null,'',location.pathname);});

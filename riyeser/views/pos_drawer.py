@@ -187,8 +187,15 @@ def receipt_data(db, sid, part=None):
                 total=total, tax=0 if part or not tax_name else s["tax_total"], tax_name=tax_name,
                 tenders=[(METHOD_LABELS.get(t["method"], t["method"]), t["amount"]) for t in tenders],
                 change=sum(t["change_given"] for t in tenders),
-                footer=foot + [f"Served by {s['full_name'] or s['username']}"]), \
+                footer=_notes(db, s, money_format(co)) + foot + [f"Served by {s['full_name'] or s['username']}"]), \
         any(t["method"] == "cash" for t in tenders)
+
+
+def _notes(db, s, fm):
+    """Gift card codes and balances, loyalty points...: the same extra lines the on-screen receipt shows."""
+    from .pos import receipt_notes
+    from ..drawer import money
+    return [t if a is None else f"{t}: {money(a, fm)}" for t, a in receipt_notes(db, s)]
 
 
 @bp.route("/receipt/<int:sid>/raw", methods=["POST"])

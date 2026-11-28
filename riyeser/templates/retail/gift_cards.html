@@ -1,0 +1,33 @@
+{% extends "base.html" %}{% block title %}Gift cards & store credit{% endblock %}
+{% block content %}{% include "retail/_styles.html" %}
+<div class="head"><div><h1>Gift cards &amp; store credit</h1><p class="sub">Money customers have paid in advance. It is owed to them until it is spent, so it sits in “Gift Cards &amp; Store Credit” in the books, not in sales.</p></div>
+  <div class="actions">{% if not product.pos_separate %}<a class="btn pri" href="{{ url_for('pos.register') }}">Sell a gift card at the till</a>{% endif %}<a class="btn" href="{{ url_for('help.index') }}#gift-cards">Help</a></div></div>
+<div class="rt-kpis">
+  <div class="rt-kpi"><div class="lbl">Still owed to customers</div><div class="val">{{ out.total|money }}</div><div class="note">{{ out.count }} card{{ '' if out.count == 1 else 's' }} with money on {{ 'it' if out.count == 1 else 'them' }}</div></div>
+  <div class="rt-kpi"><div class="lbl">In the books</div><div class="val">{{ out.ledger|money }}</div>
+    {% if out.ledger == out.total - out.tax_inside %}<div class="note ok">Matches the cards{% if out.tax_inside %} (after {{ out.tax_inside|money }} {{ tl.tax }} already charged){% endif %}</div>{% else %}<div class="note bad">Doesn’t match the cards: a journal has posted to this account</div>{% endif %}</div>
+  <div class="rt-kpi"><div class="lbl">{{ tl.tax if tl.has_tax else 'Tax' }} on gift cards</div><div class="val" style="font-size:18px;line-height:1.35">{{ 'When the card is sold' if conf.tax == 'sale' else 'When the card is spent' }}</div><div class="note">{{ 'Cards expire after ' ~ conf.expiry_months ~ ' months' if conf.expiry_months else 'Cards never expire' }}</div></div>
+</div>
+<div class="card">
+  <form class="rt-bar" method="get"><div style="flex:1 1 240px"><label for="gq">Find a card</label><input id="gq" name="q" value="{{ q }}" placeholder="Scan or type the code, or a customer's name" autocomplete="off"></div>
+    <div><label for="gshow">Show</label><select id="gshow" name="show" onchange="this.form.submit()"><option value="live" {{ 'selected' if show == 'live' }}>Cards with money on them</option><option value="all" {{ 'selected' if show == 'all' }}>Every card</option><option value="expired" {{ 'selected' if show == 'expired' }}>Expired</option></select></div>
+    <div><button class="btn">Search</button></div></form>
+  {% if rows %}<div class="tbl"><table><tr><th>Code</th><th>Type</th><th>Customer</th><th>Status</th><th>Use by</th><th>Last used</th><th class="rt-r">Balance</th><th></th></tr>
+    {% for c in rows %}<tr><td class="rt-code"><a href="{{ url_for('retail.gift_card', cid=c.id) }}">{{ c.pretty }}</a></td><td>{{ c.kind_name }}</td><td>{{ c.customer or '' }}</td>
+      <td><span class="badge {{ 'paid' if c.state == 'ok' else 'open' if c.state == 'expired' else '' }}">{{ c.state_text }}</span></td><td>{{ c.expires|ddate if c.expires else 'No expiry' }}</td><td>{{ (c.last_used or '')[:10]|ddate }}</td>
+      <td class="rt-r num">{{ c.balance|money }}</td><td class="rt-r"><a class="btn sm" href="{{ url_for('retail.gift_card', cid=c.id) }}">Open</a></td></tr>{% endfor %}</table></div>
+  {% elif any_cards %}<div class="rt-empty"><b>No cards match</b>Try another code or name, or choose “Every card”.</div>
+  {% else %}<div class="rt-empty"><b>No gift cards yet</b>Sell one at the till: on the Sell screen tap <b style="display:inline;font-size:inherit">More</b>, then <b style="display:inline;font-size:inherit">Gift card</b>. Type or scan the code on the card, or let Riyeser make one and print it on the receipt.
+    {% if not product.pos_separate %}<br><a class="btn pri" href="{{ url_for('pos.register') }}">Open the till</a>{% endif %}</div>{% endif %}
+</div>
+<div class="card"><h2 style="margin-top:0">Settings</h2>
+  <form method="post" action="{{ url_for('retail.gift_settings') }}"><fieldset {{ 'disabled' if not can_change }} style="border:0;padding:0;margin:0;min-width:0">
+  <div class="rt-set">
+    <div><label for="gtax">When is {{ tl.tax if tl.has_tax else 'tax' }} charged?</label><select id="gtax" name="tax"><option value="redeem" {{ 'selected' if conf.tax != 'sale' }}>When the card is spent (usual)</option><option value="sale" {{ 'selected' if conf.tax == 'sale' }}>When the card is sold</option></select></div>
+    <div><label for="gexp">Cards expire after</label><select id="gexp" name="expiry_months">{% for m, n in ((0, 'Never'), (12, '1 year'), (24, '2 years'), (36, '3 years'), (60, '5 years')) %}<option value="{{ m }}" {{ 'selected' if conf.expiry_months == m }}>{{ n }}</option>{% endfor %}{% if conf.expiry_months not in (0, 12, 24, 36, 60) %}<option value="{{ conf.expiry_months }}" selected>{{ conf.expiry_months }} months</option>{% endif %}</select></div>
+    <div><label class="check"><input type="checkbox" name="print_code" value="1" {{ 'checked' if conf.print_code }}> Print the card's code on the receipt</label></div>
+    {% if can_change %}<div><button class="btn pri">Save settings</button></div>{% endif %}
+  </div>
+  <p class="muted" style="margin:12px 0 0;font-size:13px">The rules for tax on gift cards and how long they must last are different in each country: ask your accountant which applies to you. A change here applies to cards sold from now on.{% if not can_change %} Only an owner or administrator can change these.{% endif %}</p>
+  </fieldset></form></div>
+{% endblock %}

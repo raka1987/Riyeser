@@ -7,7 +7,7 @@ from flask import Flask, g, session, redirect, url_for, request, abort, flash, r
 from . import db as dbmod
 from .db import fmt_money, cents_str, get_db
 
-__version__ = "2.11.1"
+__version__ = "2.12.0"
 
 
 def create_app(test_config=None):
@@ -255,6 +255,8 @@ def create_app(test_config=None):
     app.register_blueprint(bookings.bp)
     app.register_blueprint(links.bp)
     app.register_blueprint(help.bp)
+    from .views import retail as retail_view
+    app.register_blueprint(retail_view.bp)   # 2.12: gift cards, loyalty, laybys... shared by every program
     from .views import branding as branding_view
     app.register_blueprint(branding_view.bp)
     app.jinja_env.globals["help_section"] = help.section_for
@@ -264,6 +266,23 @@ def create_app(test_config=None):
     app.jinja_env.globals["central_demo"] = bool(app.config["DEMO_MODE"])
     app.jinja_env.globals["demo_login"] = (demo_mode.DEMO_USER, demo_mode.DEMO_PASSWORD)
     app.jinja_env.globals["editions"] = dbmod.EDITIONS
+
+    def retail_links(mode=None):
+        """The menus' links to the shared retail screens that are switched on (riyeser/retail.py)."""
+        from . import retail
+        try:
+            return retail.links(get_db(), mode)
+        except Exception:
+            return []
+    app.jinja_env.globals["retail_links"] = retail_links
+
+    def retail_on(key):
+        from . import retail
+        try:
+            return retail.on(get_db(), key)
+        except Exception:
+            return False
+    app.jinja_env.globals["retail_on"] = retail_on
 
     def free_plan(product):
         """For banners and pills: how much of a free allowance is left (None when it doesn't apply here)."""
@@ -340,7 +359,8 @@ def write_error_log(app, ref, where, err, text):
 
 # Riyeser POS is the till plus what a shop needs to run it: products and stock, customers, users, help.
 # Everything else is Riyeser Accounting's, so POS sends people back to the till.
-POS_APP_AREAS = ("pos.", "inventory.", "contacts.", "companies.", "help.", "auth.", "backups.", "email.", "kds.")
+POS_APP_AREAS = ("pos.", "inventory.", "contacts.", "companies.", "help.", "auth.", "backups.", "email.", "kds.",
+                 "retail.")
 
 
 def _separate_app_redirect(endpoint):
@@ -379,7 +399,7 @@ def _separate_app_redirect(endpoint):
 
 # Riyeser Invoices (free): quotes, invoices, customers, receiving payments and who owes you. Everything else is
 # Riyeser Accounting's, and opens there with the same company file.
-INVOICES_APP_ENDPOINTS = ("companies.", "help.", "auth.", "backups.", "email.", "online.")
+INVOICES_APP_ENDPOINTS = ("companies.", "help.", "auth.", "backups.", "email.", "online.", "retail.")
 INVOICES_APP_EXACT = {"static", "core.company", "core.invoices_upgrade", "core.bookings_app", "documents.save_pdf",
                       "core.dashboard", "core.today", "core.estimate_app"}   # Today is the home screen
 
@@ -405,7 +425,7 @@ def _invoices_app_redirect(endpoint):
 def _bookings_app_redirect(endpoint):
     from . import perms
     home = url_for("bookings.calendar")
-    if endpoint.startswith(("bookings.", "companies.", "help.", "auth.", "backups.", "email.", "online.")) or \
+    if endpoint.startswith(("bookings.", "companies.", "help.", "auth.", "backups.", "email.", "online.", "retail.")) or \
             endpoint in ("static", "core.company", "core.dashboard", "core.today", "core.estimate_app"):   # Today is the home screen
         return None
     if endpoint.startswith(("documents.", "contacts.")):

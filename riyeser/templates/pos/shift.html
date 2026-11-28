@@ -13,7 +13,9 @@ table{width:100%;border-collapse:collapse}td{padding:1px 0;vertical-align:top}td
 <tr><td>Sales ({{ fig.count }})</td><td class="n">{{ fig.total|money }}</td></tr>
 <tr><td>&nbsp; Card</td><td class="n">{{ fig.card|money }}</td></tr>
 <tr><td>&nbsp; Cash</td><td class="n">{{ fig.cash|money }}</td></tr>
-<tr><td>Refunds ({{ fig.refunds }})</td><td class="n">-{{ (fig.refund_cash + fig.refund_card)|money }}</td></tr>
+{% for name, amt in fig.other or [] %}<tr><td>&nbsp; {{ name }}</td><td class="n">{{ amt|money }}</td></tr>{% endfor %}
+<tr><td>Refunds ({{ fig.refunds }})</td><td class="n">-{{ (fig.refund_cash + fig.refund_card + (fig.ref_other or [])|sum(attribute=1))|money }}</td></tr>
+{% for name, amt in fig.ref_other or [] %}<tr><td>&nbsp; to {{ name|lower }}</td><td class="n">-{{ amt|money }}</td></tr>{% endfor %}
 <tr><td>Voids ({{ fig.voids }})</td><td class="n">{{ fig.void_total|money }}</td></tr>
 <tr><td>Discounts given</td><td class="n">{{ fig.discounts|money }}</td></tr>
 {% if tl.has_tax %}<tr><td>{{ tl.tax }} included</td><td class="n">{{ fig.gst|money }}</td></tr>{% endif %}

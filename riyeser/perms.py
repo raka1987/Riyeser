@@ -264,8 +264,8 @@ def area_of(endpoint, view_args, args, db):
                     "pos.hardware_start", "pos.hardware_test_print", "pos.hardware_test_docket",
                     "pos.hardware_scanner_tested", "pos.tables_setup", "pos.promotions"):
         return "setup"  # how the till is set up is a setup decision, not a sales one
-    if bp == "pos":
-        return "sales"
+    if bp == "pos" or bp == "retail":
+        return "sales"   # (changing a retail extra's settings also needs Full on Setup: checked in the view)
     if bp == "kds":
         return None if endpoint == "kds.pair" else "kitchen"  # the kitchen screen has its own permission
     if bp == "banking":

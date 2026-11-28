@@ -1,0 +1,8 @@
+{#- The payment screen's areas for the extra ways to pay. data-area matches the method button. -#}
+{% if 'gift_cards' in extras.on %}<div class="xarea" data-area="gift" id="giftArea" hidden>
+  <div class="lbl">Gift card or store credit</div>
+  <div class="xrow"><input id="gcCode" placeholder="Scan or type the code" autocomplete="off" inputmode="text" aria-label="Gift card code"><button type="button" class="btn" id="gcCheck">Check</button></div>
+  <div class="xinfo" id="gcInfo" hidden></div>
+  <label class="fld" id="gcAmtBox" hidden style="margin:0"><span>Take this much from it</span><input id="gcAmt" inputmode="decimal" aria-label="Amount to take from the card"></label>
+  <button type="button" class="btn go big" id="gcUse" disabled>Check the card first</button>
+</div>{% endif %}

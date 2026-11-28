@@ -34,6 +34,7 @@
 <li>The <b>Category</b> (e.g. Coffee, Hardware) decides which tab the item shows under in Riyeser POS.</li></ul></div>
 
 {% include "help/_pos_card.html" %}
+{% include "help/_retail_card.html" %}
 
 <div class="card"><h2 id="banking">Money &amp; banking</h2><ul>
 <li><b>Money Out</b> / <b>Money In</b>: payments and deposits that aren't for an invoice or bill (rent, bank fees, interest). {% if tl.has_tax %}Amounts include {{ tl.word }} unless you untick it.{% endif %}</li>

@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% block title %}{{ c.kind_name }} {{ c.mask }}{% endblock %}
+{% block content %}{% include "retail/_styles.html" %}
+<div class="head"><div><h1>{{ c.kind_name }} <span class="rt-code">{{ c.pretty }}</span></h1><p class="sub">{{ c.state_text }}{% if c.customer %} · {{ c.customer }}{% endif %}{% if c.expires %} · use by {{ c.expires|ddate }}{% endif %}</p></div>
+  <div class="actions"><a class="btn" href="{{ url_for('retail.gift_cards') }}">All cards</a><a class="btn" data-print href="{{ url_for('retail.gift_slip', cid=card.id) }}">Print a slip</a></div></div>
+<div class="rt-kpis"><div class="rt-kpi"><div class="lbl">On the card now</div><div class="val">{{ c.balance|money }}</div><div class="note">{{ 'Store credit from a refund' if c.kind == 'credit' else 'Sold as a gift card' }}</div></div></div>
+<div class="rt-two">
+  <div class="card"><h2 style="margin-top:0">History</h2>
+    <div class="tbl"><table><tr><th>When</th><th>What happened</th><th>Document</th><th>By</th><th class="rt-r">Amount</th><th class="rt-r">Balance</th></tr>
+    {% for t in txns %}<tr><td>{{ t.created_at[:16] }}</td><td>{{ words.get(t.kind, t.kind) }}{% if t.note %} <span class="muted">· {{ t.note }}</span>{% endif %}</td><td>{{ t.number or '' }}</td><td>{{ t.who or '' }}</td>
+      <td class="rt-r num">{{ '+' if t.amount > 0 else '−' }}{{ (t.amount|abs)|money }}</td><td class="rt-r num">{{ t.balance_after|money }}</td></tr>
+    {% else %}<tr><td colspan="6" class="wrap muted">Nothing has happened on this card yet.</td></tr>{% endfor %}</table></div></div>
+  <div class="card"><h2 style="margin-top:0">Change this card</h2>
+    {% if can_change %}
+    <form method="post" action="{{ url_for('retail.gift_change', cid=card.id) }}" class="rt-acts" style="margin-bottom:14px"><input type="hidden" name="what" value="expiry">
+      <div style="flex:1 1 160px"><label for="gex">Use by (empty = never expires)</label><input id="gex" type="date" name="expires" value="{{ card.expires or '' }}"></div><button class="btn" style="align-self:flex-end">Save date</button></form>
+    <div class="rt-acts">
+      <form method="post" action="{{ url_for('retail.gift_change', cid=card.id) }}"><input type="hidden" name="what" value="{{ 'off' if card.active else 'on' }}"><button class="btn {{ 'danger' if card.active }}">{{ 'Turn this card off' if card.active else 'Turn this card on' }}</button></form>
+      {% if c.state in ('expired', 'off') and c.balance > 0 %}<form method="post" action="{{ url_for('retail.gift_change', cid=card.id) }}" onsubmit="return confirm('Write off {{ c.balance|money }}? It stops being owed to the customer and shows as other income.')"><input type="hidden" name="what" value="writeoff"><button class="btn">Write off what is left</button></form>{% endif %}
+    </div>
+    <p class="muted" style="font-size:13px;margin:12px 0 0">Turn a lost or stolen card off so nobody can spend it. An expired or turned-off card's balance can be written off: it is no longer owed and becomes other income.</p>
+    {% else %}<p class="muted" style="margin:0">Only an owner or administrator can change a card.</p>{% endif %}</div>
+</div>
+{% endblock %}

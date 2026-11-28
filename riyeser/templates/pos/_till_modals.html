@@ -1,0 +1,14 @@
+{#- Pop-ups for the 2.12 extras at the till. The script is in _till_extras_js.html. -#}
+<div class="modal" id="mMore"><div class="box"><h2>More<button class="x" data-close>×</button></h2><div class="acts4" id="moreList"></div></div></div>
+{% if 'gift_cards' in extras.on %}
+<div class="modal" id="mGift"><div class="box"><h2>Sell a gift card<button class="x" data-close>×</button></h2>
+  <div class="lbl">Amount</div><div class="amtq" id="gsQuick">{% for c in (2000, 5000, 10000, 20000) %}<button type="button" data-gs="{{ c }}">{{ c|money_whole }}</button>{% endfor %}</div>
+  <label class="fld"><span>Or type another amount</span><input id="gsAmt" inputmode="decimal" autocomplete="off" placeholder="{{ 0|money }}"></label>
+  <label class="fld"><span>Card code: scan or type it. Leave empty and Riyeser makes one{{ ' and prints it on the receipt' if extras.gift.print_code }}.</span><input id="gsCode" maxlength="32" autocomplete="off"></label>
+  <p class="err" id="gsErr" style="margin:8px 0"></p>
+  <div style="display:flex;gap:10px"><button class="btn" data-close style="flex:1">Cancel</button><button class="btn go" id="gsAdd" style="flex:1.4">Add to the sale</button></div></div></div>
+<div class="modal" id="mBal"><div class="box"><h2>Check a balance<button class="x" data-close>×</button></h2>
+  <div class="xrow" style="margin-bottom:12px"><input id="blCode" placeholder="Scan or type the code" autocomplete="off" aria-label="Gift card code"><button type="button" class="btn go" id="blGo">Check</button></div>
+  <div class="xinfo" id="blInfo" hidden></div>
+  <p style="color:var(--muted);margin:12px 0 0">Works for gift cards and for store credit from a refund.</p></div></div>
+{% endif %}

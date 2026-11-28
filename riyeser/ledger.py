@@ -560,10 +560,13 @@ def void_document(db, doc_id):
 
 # =================================================================== payments
 def record_payment(db, direction, contact_id, bank_account_id, date, allocations, reference=None, memo=None,
-                   amount=None):
+                   amount=None, debits=None):
     """allocations: list of (document_id, amount_cents). amount: what was received (paid); more than the
     allocations leaves the rest as the customer's (supplier's) credit (S43), and with no allocations it's a
-    deposit. Returns the payment id."""
+    deposit. Returns the payment id.
+    debits (money in only): the invoice is paid by something that isn't money in a bank account (a gift card,
+    loyalty points, a layby's deposits): these journal lines, adding up to the payment, are debited instead of a
+    bank account, and bank_account_id is the account they mainly come from."""
     allocations = [(d, a) for d, a in allocations if a]
     if not allocations and not amount:
         raise PostingError("Enter an amount against at least one document.")
@@ -579,9 +582,13 @@ def record_payment(db, direction, contact_id, bank_account_id, date, allocations
             raise PostingError(f"Amount for {doc['number']} exceeds the balance due.")
         total += amt
     bank = db.execute("SELECT is_bank FROM accounts WHERE id=?", (bank_account_id,)).fetchone()
-    if not bank or not bank["is_bank"]:
+    if debits is not None and direction != "in":
+        raise PostingError("Only money in can be paid without a bank account.")
+    if not bank or (not bank["is_bank"] and debits is None):
         raise PostingError("Choose a bank or credit card account for the payment.")  # M19
     received = total if amount is None else amount
+    if debits is not None and sum(l.get("debit") or 0 for l in debits) != received:
+        raise PostingError("The payment's lines don't add up to the payment.")
     if received < total:
         raise PostingError(f"The amounts applied ({fmt_money(total)}) are more than the payment ({fmt_money(received)}).")
     if received <= 0:
@@ -590,7 +597,8 @@ def record_payment(db, direction, contact_id, bank_account_id, date, allocations
     control = linked(db, "receivables" if direction == "in" else "payables")
     contact = db.execute("SELECT name FROM contacts WHERE id=?", (contact_id,)).fetchone()
     if direction == "in":
-        lines = [dict(account_id=bank_account_id, debit=received), dict(account_id=control, credit=received)]
+        lines = (list(debits) if debits is not None else [dict(account_id=bank_account_id, debit=received)]) \
+            + [dict(account_id=control, credit=received)]
         m = memo or f"Payment; {contact['name']}"
     else:
         lines = [dict(account_id=control, debit=received), dict(account_id=bank_account_id, credit=received)]
@@ -641,6 +649,8 @@ def void_payment(db, payment_id):
     if cr:
         db.execute("UPDATE documents SET status='void' WHERE id=?", (cr["id"],))
     db.execute("UPDATE payments SET voided=1 WHERE id=?", (payment_id,))
+    from . import store_credit
+    store_credit.undo_payment(db, payment_id)   # paid with a gift card or store credit: it goes back on the card
     audit(db, "void_payment", str(payment_id))
 
 

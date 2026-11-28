@@ -26,6 +26,7 @@ table{width:100%;border-collapse:collapse}td{padding:2px 0;vertical-align:top}td
 {% if tl.has_tax %}<tr><td>{{ tl.tax }} included</td><td class="n">{{ s.tax_total|money }}</td></tr>{% endif %}
 {% for t in tenders %}{% if t.method == 'cash' %}<tr><td>Cash</td><td class="n">{{ t.tendered|money }}</td></tr>
 <tr><td>Change</td><td class="n">{{ t.change_given|money }}</td></tr>
+{% elif t.method != 'card' %}<tr><td>{{ methods.get(t.method, t.method) }}</td><td class="n">{{ t.amount|money }}</td></tr>
 {% else %}<tr><td>{{ methods.card }}</td><td class="n">{{ t.amount|money }}</td></tr>
 {% if t.terminal_txn_id %}{% if t.card_scheme or t.card_last4 %}<tr><td colspan="2">&nbsp; {{ t.card_scheme or 'Card' }} {% if t.card_last4 %}&bull;&bull;{{ t.card_last4 }}{% endif %}{% if t.entry_mode %} ({{ t.entry_mode }}){% endif %}</td></tr>{% endif %}
 {% if t.auth_code %}<tr><td colspan="2">&nbsp; Auth {{ t.auth_code }}</td></tr>{% endif %}
@@ -36,6 +37,7 @@ table{width:100%;border-collapse:collapse}td{padding:2px 0;vertical-align:top}td
 {% if t.approved_amount and t.approved_amount != t.amount %}<tr><td>&nbsp; Charged to card</td><td class="n">{{ t.approved_amount|money }}</td></tr>{% endif %}
 {% endif %}{% endif %}{% else %}{% if s.total %}<tr><td>{{ methods[s.method] or ('Paid online' if s.method == 'online' else s.method) }}</td><td class="n">{{ s.tendered|money }}</td></tr>
 {% if s.method == 'cash' %}<tr><td>Change</td><td class="n">{{ s.change_given|money }}</td></tr>{% endif %}{% endif %}{% endfor %}</table>
+{% if notes %}<hr><table>{% for text, amt in notes %}<tr><td{% if amt is none %} colspan="2"{% endif %}>{{ text }}</td>{% if amt is not none %}<td class="n">{{ amt|money }}</td>{% endif %}</tr>{% endfor %}</table>{% endif %}
 {% for t in tenders if t.receipt %}<hr><div style="white-space:pre-wrap;font-size:12px">{{ t.receipt|join('\n') }}</div>{% endfor %}
 <hr><div class="c">{% if s.cname != 'Walk-in Customer' %}Customer: {{ s.cname }}<br>{% endif %}Served by {{ s.full_name or s.username }}{% for f in footer %}<br>{{ f }}{% endfor %}</div>
 {% if not preview %}<p class="c np"><button onclick="print()">Print</button>

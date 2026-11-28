@@ -1,0 +1,22 @@
+<style>
+/* the shared retail screens (gift cards, loyalty, laybys...): tiles that line up, tables that scroll in their own box */
+.rt-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:18px}
+.rt-kpi{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 16px;min-width:0}
+.rt-kpi .lbl{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.6px}
+.rt-kpi .val{font-size:26px;font-weight:700;letter-spacing:-.4px;margin-top:4px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.rt-kpi .note{color:var(--muted);font-size:12.5px;margin-top:2px}
+.rt-kpi .note.ok{color:#0f7b63;font-weight:600}.rt-kpi .note.bad{color:#b42318;font-weight:600}
+.rt-bar{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px}
+.rt-bar>div{min-width:0}.rt-bar input,.rt-bar select{min-width:0}
+.rt-empty{text-align:center;padding:34px 16px;color:var(--muted)}
+.rt-empty b{display:block;font-size:17px;color:var(--ink,#0f172a);margin-bottom:6px}
+.rt-empty .btn{margin-top:14px}
+.rt-two{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:18px;align-items:start}
+.rt-set{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px 18px;align-items:end}
+.rt-set label.check{display:flex;gap:8px;align-items:center;min-height:38px}
+.rt-code{font-family:ui-monospace,Consolas,monospace;letter-spacing:.5px;white-space:nowrap}
+.rt-r{text-align:right}
+.rt-acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.rt-acts form{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0}
+@media (max-width:900px){.rt-two{grid-template-columns:1fr}}
+</style>

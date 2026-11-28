@@ -20,6 +20,16 @@
 <tr class="grand"><td colspan="5">Total payment</td><td class="n" id="p-total"></td><td></td></tr></table>
 <p><label class="check"><input type="checkbox" name="date_ok" value="1"> Save anyway if the payment is dated before the {{ L.doc|lower }}</label></p>
 <p><button class="btn pri">Record payment</button></p></form>
+{% if side == 'sale' and docs and retail_on('gift_cards') %}<h2>Pay with a gift card or store credit</h2>
+<form method="post" class="card" action="{{ url_for('retail.gift_pay') }}"><div class="fields">
+<div><label for="gp-doc">Invoice</label><select id="gp-doc" name="document_id">{% for d in docs %}<option value="{{ d.id }}">{{ d.number }} ({{ (d.total - d.amount_paid)|money }} due)</option>{% endfor %}</select></div>
+<div><label for="gp-code">Card code</label><input id="gp-code" name="code" required autocomplete="off" placeholder="Scan or type the code"></div>
+<div><label for="gp-amount">Amount <small>(blank = as much as the card covers)</small></label><input id="gp-amount" name="amount" class="right" inputmode="decimal"></div>
+<div><label for="gp-date">Date</label><input id="gp-date" type="date" name="date" value="{{ today() }}" required></div></div>
+<p class="muted" id="gp-info" role="status">The amount comes off the card and off the invoice. No money goes into a bank account: the gift card was paid for when it was sold.</p>
+<p><button class="btn pri">Pay with this card</button> <a class="btn" href="{{ url_for('retail.gift_cards') }}">Gift cards &amp; store credit</a></p></form>
+<script>document.getElementById('gp-code').addEventListener('change',async e=>{const i=document.getElementById('gp-info'),c=e.target.value.trim();if(!c)return;
+  try{const d=await (await fetch('{{ url_for('retail.gift_lookup') }}?code='+encodeURIComponent(c))).json();i.textContent=d.ok?d.card.kind_name+' '+d.card.mask+': '+d.card.state_text.toLowerCase()+', '+(d.card.balance/100).toFixed(2)+' on it.':d.error;}catch(err){}});</script>{% endif %}
 {% if credits %}<h2>Credit available</h2>
 <div class="tbl"><table><tr><th>Credit</th><th>Date</th><th class="n">Available</th><th>Use on</th><th>Refund</th></tr>
 {% for c in credits %}<tr><td><a href="{{ url_for('documents.view', doc_id=c.id) }}">{{ c.number }}</a></td><td>{{ c.date }}</td><td class="n">{{ c.available|money }}</td>

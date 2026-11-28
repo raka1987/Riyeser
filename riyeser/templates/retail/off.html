@@ -1,0 +1,6 @@
+{% extends "base.html" %}{% block title %}{{ name }}{% endblock %}
+{% block content %}{% include "retail/_styles.html" %}
+<div class="head"><div><h1>{{ name }}</h1><p class="sub">This is switched off, so it shows nowhere in Riyeser.</p></div></div>
+<div class="card rt-empty"><b>{{ name }} is turned off</b>Turn it on under POS setup, in “Extras”. Nothing is lost while it is off.
+  {% if can('setup') %}<br><a class="btn pri" href="{{ url_for('pos.setup') }}#extras">Open POS setup</a>{% endif %}</div>
+{% endblock %}

@@ -1,0 +1,51 @@
+// ===================================================================== the 2.12 extras at the till
+// (inside the till's own script: cart, paid, draw(), updPay() and the rest are in reach)
+const money2c=v=>{const n=parseFloat(String(v||'').replace(/[^0-9.]/g,''));return isFinite(n)?Math.round(n*100):0;};
+let updExtraPay=()=>{},openExtraPay=m=>{};
+{% if 'gift_cards' in extras.on %}
+// ---- gift cards and store credit: sell or top up (a line on the sale), pay with one, check a balance
+async function gcLookup(code){try{const r=await fetch(EX.urls.gift_lookup+'?code='+encodeURIComponent(code));return await r.json();}catch(e){return{ok:false,error:'Riyeser isn\'t answering. Try again.'};}}
+const gcText=c=>`${c.kind_name} ${c.mask}`+(c.customer?' · '+c.customer:'');
+let gsAmt=0,gcCard=null;
+function gsDraw(){$$('#gsQuick button').forEach(b=>b.classList.toggle('on',+b.dataset.gs===gsAmt));}
+MORE.push({key:'giftsell',title:'Gift card',sub:'Sell a new one or top one up',run(){gsAmt=0;$('#gsAmt').value='';$('#gsCode').value='';$('#gsErr').textContent='';gsDraw();show('#mGift',true);}});
+MORE.push({key:'giftbal',title:'Check a balance',sub:'Gift card or store credit',run(){$('#blCode').value='';$('#blInfo').hidden=true;show('#mBal',true);setTimeout(()=>$('#blCode').focus(),50);}});
+$('#gsQuick').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;gsAmt=+b.dataset.gs;$('#gsAmt').value='';gsDraw();});
+$('#gsAmt').addEventListener('input',()=>{gsAmt=money2c($('#gsAmt').value);gsDraw();});
+$('#gsAdd').onclick=async()=>{const code=$('#gsCode').value.trim();$('#gsErr').textContent='';
+  if(gsAmt<=0){$('#gsErr').textContent='Choose or type the amount.';return;}
+  let top=false;
+  if(code){if(code.replace(/[^a-z0-9]/gi,'').length<4){$('#gsErr').textContent='A code needs at least 4 letters or numbers.';return;}
+    if(cart.some(l=>l.gift&&l.gift.code&&l.gift.code.toUpperCase()===code.toUpperCase())){$('#gsErr').textContent='That card is already on this sale.';return;}
+    const d=await gcLookup(code);
+    if(d.ok){if(d.card.kind!=='gift'){$('#gsErr').textContent='That code is a store credit, not a gift card. Use a new code.';return;}
+      if(d.card.state==='off'){$('#gsErr').textContent='That card has been turned off. Ask a manager.';return;}top=true;}}
+  cart.push({id:null,gift:{code},nopromo:true,name:top?'Gift card top-up':'Gift card',price:gsAmt,rate:(EX.gift||{}).rate||0,qty:1,disc:0,note:code?'Card '+code:'New code on the receipt',uid:null,sent:null});
+  show('#mGift',false);draw();toast(top?'Top-up added':'Gift card added');};
+const blShow=(el,d)=>{el.hidden=false;el.className='xinfo '+(d.ok&&d.card.state==='ok'?'ok':'bad');
+  el.innerHTML=d.ok?`<span>${esc(gcText(d.card))}<small>${esc(d.card.state_text)}${d.card.expires?' · use by '+esc(d.card.expires):''}</small></span><span class="n">${fmt(d.card.balance)}</span>`:`<span>${esc(d.error)}</span>`;};
+const blGo=async()=>{const c=$('#blCode').value.trim();if(!c)return;blShow($('#blInfo'),await gcLookup(c));};
+$('#blGo').onclick=blGo;$('#blCode').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();blGo();}});
+// paying with one
+function gcReset(){gcCard=null;$('#gcInfo').hidden=true;$('#gcAmtBox').hidden=true;$('#gcUse').disabled=true;$('#gcUse').textContent='Check the card first';}
+{ const prev=openExtraPay;openExtraPay=m=>{prev(m);if(m==='gift'){$('#gcCode').value='';gcReset();setTimeout(()=>$('#gcCode').focus(),50);}}; }
+function gcAmount(){return Math.min(money2c($('#gcAmt').value),gcCard?gcCard.balance:0,leftToPay());}
+function gcDraw(){if(!gcCard)return;const a=gcAmount();$('#gcUse').disabled=a<=0;$('#gcUse').textContent=a>0?'Take '+fmt(a)+' from the card':'Nothing to take';}
+async function gcCheck(){const c=$('#gcCode').value.trim();if(!c)return;gcReset();const d=await gcLookup(c);blShow($('#gcInfo'),d);
+  if(!d.ok||d.card.state!=='ok')return;
+  if(paid.some(p=>p.method==='gift'&&p.card_id===d.card.id)){$('#gcInfo').className='xinfo bad';$('#gcInfo').innerHTML='<span>That card is already on this sale.</span>';return;}
+  gcCard=d.card;$('#gcAmtBox').hidden=false;$('#gcAmt').value=(Math.min(gcCard.balance,leftToPay())/100).toFixed(2);gcDraw();}
+$('#gcCheck').onclick=gcCheck;$('#gcCode').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();gcCheck();}});
+$('#gcCode').addEventListener('input',gcReset);$('#gcAmt').addEventListener('input',gcDraw);
+$('#gcUse').onclick=()=>{const a=gcAmount();if(!gcCard||a<=0)return;
+  paid.push({method:'gift',amount:a,code:gcCard.code,card_id:gcCard.id,label:gcText(gcCard),sub:fmt(gcCard.balance-a)+' left on it after this sale'});
+  $('#gcCode').value='';gcReset();cardAmt=leftToPay();
+  if(!leftToPay())return complete();
+  toast(fmt(leftToPay())+' left to pay. Choose how.');method=null;$$('#methods button').forEach(b=>b.classList.remove('on'));$$('.xarea').forEach(x=>x.hidden=true);updPay();};
+// a scan while a gift card box is open is the card's code, not a product
+{ const prev=scanHook;scanHook=code=>{
+  if($('#mGift').classList.contains('show')){$('#gsCode').value=code;return true;}
+  if($('#mBal').classList.contains('show')){$('#blCode').value=code;blGo();return true;}
+  if($('#pPay').classList.contains('show')&&$('#giftArea')&&!$('#giftArea').hidden){$('#gcCode').value=code;gcCheck();return true;}
+  return prev?prev(code):false;};}
+{% endif %}

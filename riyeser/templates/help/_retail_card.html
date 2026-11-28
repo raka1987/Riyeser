@@ -1,0 +1,12 @@
+{#- Help for the 2.12 extras (gift cards, loyalty, options, laybys...). Each part only shows while its extra is on. -#}
+{% if retail_on('gift_cards') %}<div class="card"><h2 id="gift-cards">Gift cards &amp; store credit</h2><ul>
+<li><b>Sell a gift card:</b> on the Sell screen tap <b>More</b>, then <b>Gift card</b>. Choose the amount, then scan or type the code on the card. Leave the code empty and Riyeser makes one and prints it on the receipt. Take payment as usual.</li>
+<li><b>Top up a card:</b> the same steps with the code of a card you have already sold.</li>
+<li><b>Pay with a gift card:</b> on the payment screen tap <b>Gift card</b>, scan or type the code and tap <b>Check</b>. Take all or part of the sale from the card; the rest can be paid by cash or card. The receipt shows what is left on the card.</li>
+<li><b>Check a balance:</b> <b>More</b>, then <b>Check a balance</b>.</li>
+<li><b>Refund to store credit:</b> when you refund a sale, choose <b>Store credit</b> under “Pay back by”. A customer with a customer card keeps one store credit that grows; anyone else gets a code to bring back. Store credit is spent just like a gift card.</li>
+<li><b>On an invoice:</b> under <b>Receive payments</b>, choose the customer, then “Pay with a gift card or store credit”.</li>
+<li><b>In the books:</b> a gift card is money you owe the customer until it is spent, so it goes to <b>Gift Cards &amp; Store Credit</b> (a liability), not to sales. The sale is counted when the card is spent. <b>Gift cards &amp; store credit</b> in the menu shows what is still owed and checks it against the books.</li>
+<li><b>{{ tl.tax if tl.has_tax else 'Tax' }}:</b> Riyeser charges it when the card is spent, not when it is sold. Some countries want it when the card is sold: change this under Gift cards &amp; store credit, Settings. Ask your accountant which applies to you.</li>
+<li><b>Expiry:</b> cards never expire unless you choose a time under Settings. A lost card can be turned off; an expired or turned-off card's balance can be written off.</li>
+<li>Turn gift cards off (or on) under <b>POS setup</b>, Extras.</li></ul></div>{% endif %}
