@@ -985,6 +985,27 @@ async function admBiz(force) {
   try { adm.biz = await bridge.call('admin:business'); adm.bizAt = Date.now(); } catch { adm.biz = null; }
   return adm.biz;
 }
+const progName = (id) => (id === 'central' ? 'Riyeser Central' : NAMES()[id] || id);
+const DAYS = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [0, 'Sun']];
+const WHEN = [['outside', 'Outside work hours', 'Updates install by themselves only outside the work hours below, while each program is closed.'],
+  ['approve', 'Only when I approve', 'Nothing installs by itself. Install now under “Updates ready” when it suits you.'],
+  ['asap', 'As soon as possible', 'Each program updates as soon as it’s closed, any time of day.']];
+/** Admin → Updates: "When to install updates", this PC's work hours, "N updates ready" and the last automatic update. */
+function autoHtml(au) {
+  const h = au.hours || { days: [1, 2, 3, 4, 5], start: '08:00', end: '18:00' }; const dis = au.demo ? ' disabled' : '';
+  const line = au.offline ? 'No internet: sign in with your two-step code to change when updates install.' : au.demo ? 'Demo mode is on, so nothing updates by itself.' : au.last ? L9.autoLine(au.last, progName(au.last.id)) : 'Nothing updated by itself yet.';
+  const n = (au.ready || []).length; const can = who().who !== 'staff';
+  const ready = au.demo || (!n && !au.week) ? '' : `<div class="autoready"><div class="grow"><b>${au.week ? 'Updates have been waiting a week' : `${n} update${n === 1 ? '' : 's'} ready`}</b>
+    <small>${au.week ? 'Install now or leave the PC on overnight.' : au.mode === 'approve' ? 'They wait for your approval. Open programs update once they’re closed.' : `They install by themselves after work hours (after ${esc(h.end)}). Install now, or leave them for tonight.`}</small></div>
+    ${can ? `<button class="btn sm" data-autoapprove>Install now</button>${au.week ? '' : '<button class="btn sm s" data-autotonight>Tonight</button>'}` : '<small>Updates are waiting for an administrator.</small>'}</div>`;
+  return `<div class="autorow"><b class="autoh">When to install updates</b>
+    <div class="autowhen" role="radiogroup" aria-label="When to install updates">${WHEN.map(([v, t, d]) => `<label class="setrow"><input type="radio" name="updwhen" value="${v}"${au.mode === v ? ' checked' : ''}${dis}><span><b>${t}${v === 'outside' ? ' <span class="rec">recommended</span>' : ''}</b><small>${d}</small></span></label>`).join('')}</div>
+    <div class="workh"${au.mode === 'outside' ? '' : ' hidden'}><span class="lbl">Work hours on this PC</span>
+      <span class="days">${DAYS.map(([d, t]) => `<label class="day"><input type="checkbox" data-wday="${d}"${h.days.includes(d) ? ' checked' : ''}${dis}><span>${t}</span></label>`).join('')}</span>
+      <span class="hrs"><input type="time" id="whstart" value="${esc(h.start)}" aria-label="Work starts"${dis}> to <input type="time" id="whend" value="${esc(h.end)}" aria-label="Work ends"${dis}></span></div>
+    <p class="lbl autonote">${au.mode === 'outside' ? (au.inWork ? 'It’s work time now: updates wait until after work. ' : 'It’s outside work hours now: updates can install. ') : ''}Downloads happen in the background at any time. Nothing pops up.</p></div>
+    ${ready}<p class="lbl autolast" id="admautolast">${esc(line)}</p>`;
+}
 async function renderAdminSection(sec) {
   if (!adminOpen() || !(adm.state && adm.state.open)) return;
   const a = who(); const co = coState(); const c = co.company || {};
