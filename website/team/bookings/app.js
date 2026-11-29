@@ -180,9 +180,10 @@
         <div class="foot">${LIVE ? `Signed in as <b>${esc(LIVE.me.name)}</b><br>${esc(LIVE.me.role === 'owner' ? 'Owner' : LIVE.me.role === 'admin' ? 'Admin' : ['', 'Own schedule', 'Bookings', 'Full access'][LIVE.level])}
           ${LIVE.businesses.length > 1 ? `<br><select class="i" style="margin-top:6px" aria-label="Business" onchange="BK_LIVE.switchTo(this.value)">${LIVE.businesses.map((x) => `<option value="${x.id}" ${x.id === LIVE.ws ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}
           <br><a href="../">Riyeser Link</a> · <a href="#" onclick="BK_LIVE.signOut();return false">Sign out</a>` : 'Signed in as <b>Demo Owner</b><br>Owner · all locations · <a href="../">Sign in for real</a>'}</div></aside>
-      <div class="main"><header class="top"><span class="crumb">${esc(BIZ)} / <b>Bookings</b></span>
+      <div class="scrim navscrim" onclick="document.body.classList.remove('navopen')" aria-hidden="true"></div>
+      <div class="main"><header class="top"><button class="iconbtn menubtn" aria-label="Menu" onclick="document.body.classList.toggle('navopen')">${ic('list', 20)}</button><span class="crumb">${esc(BIZ)} / <b>Bookings</b></span>
         <label class="search">${ic('search')}<input placeholder="Search bookings, customers or reference" aria-label="Search"></label><span class="grow"></span>
-        <button class="iconbtn" aria-label="Notifications: 2 new">${ic('bell', 20)}<i class="dot"></i></button><span class="av" title="Demo Owner">DO</span></header>
+        ${LIVE ? '' : `<button class="iconbtn" aria-label="Notifications: 2 new">${ic('bell', 20)}<i class="dot"></i></button>`}<span class="av" title="${esc(LIVE ? LIVE.me.name : 'Demo Owner')}">${esc(LIVE ? LIVE.initials(LIVE.me.name) : 'DO')}</span></header>
         <main class="content">${body}</main></div></div>`;
   }
 
@@ -396,7 +397,7 @@
       <div id="bkerr"></div>${c ? customerForm(c) : ''}
       <div class="row"><label class="search" style="max-width:420px">${ic('search')}<input placeholder="Search by name, business, phone or email" aria-label="Search customers" value="${esc(look)}" onchange="location.hash='customers?q='+encodeURIComponent(this.value)"></label></div>
       <div class="card" style="padding:6px 12px"><table class="t"><thead><tr><th>Name</th><th>Business</th><th>Phone</th><th>Email</th><th>Bookings</th><th></th></tr></thead><tbody>
-        ${list.map((x) => `<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.company)}</td><td>${esc(x.phone)}</td><td>${esc(x.email)}</td><td>${B.filter((b) => b.cust === x.id).length}</td><td><a class="btn sm" href="#customers?edit=${x.id}">Edit</a></td></tr>`).join('') || '<tr><td colspan="6" class="muted">No customers yet. They\'re added when you book.</td></tr>'}</tbody></table></div>`);
+        ${list.map((x) => `<tr class="click" onclick="location.hash='customers?edit=${x.id}'"><td><b>${esc(x.name)}</b></td><td>${esc(x.company)}</td><td>${esc(x.phone)}</td><td>${esc(x.email)}</td><td>${B.filter((b) => b.cust === x.id).length}</td><td><a class="btn sm" href="#customers?edit=${x.id}">Edit</a></td></tr>`).join('') || '<tr><td colspan="6" class="muted">No customers yet. They\'re added when you book.</td></tr>'}</tbody></table></div>`);
   }
 
   // ---------------------------------------------------------------- set up (live): services, staff and their hours, rooms
@@ -409,7 +410,7 @@
     if (tab === 'services') {
       const x = edit ? svc(edit) || {} : null;
       body = `<div class="card" style="padding:6px 12px"><table class="t"><thead><tr><th>Service</th><th>Where</th><th>Length</th><th>Needs</th><th>Price guide</th><th></th></tr></thead><tbody>
-        ${SERVICES.map((v) => `<tr><td><b>${esc(v.name)}</b></td><td>${tags(v)}</td><td>${v.mins} min${v.visit && v.travel ? ` · ${v.travel} travel` : ''}${v.buffer ? ` · ${v.buffer} after` : ''}</td><td>${esc(v.who)}${missingNeed(v) ? ' <span class="pill bad">none set up</span>' : ''}</td><td>${esc(v.price || '—')}</td><td>${full ? `<a class="btn sm" href="#services?t=services&edit=${v.id}">Edit</a>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No services yet.</td></tr>'}</tbody></table></div>
+        ${SERVICES.map((v) => `<tr${full ? ` class="click" onclick="location.hash='services?t=services&edit=${v.id}'"` : ''}><td><b>${esc(v.name)}</b></td><td>${tags(v)}</td><td>${v.mins} min${v.visit && v.travel ? ` · ${v.travel} travel` : ''}${v.buffer ? ` · ${v.buffer} after` : ''}</td><td>${esc(v.who)}${missingNeed(v) ? ' <span class="pill bad">none set up</span>' : ''}</td><td>${esc(v.price || '—')}</td><td>${full ? `<a class="btn sm" href="#services?t=services&edit=${v.id}">Edit</a>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No services yet.</td></tr>'}</tbody></table></div>
         ${full ? `<form class="card" onsubmit="BK.saveSvc(event)"><h2>${x && x.id ? `Change ${esc(x.name)}` : 'Add a service'}</h2><input type="hidden" name="id" value="${esc((x && x.id) || '')}"><div class="fields">
           <label class="f wide">Name<input class="i" name="name" required value="${esc((x && x.name) || '')}" placeholder="For example Plumbing call-out"></label>
           <div class="f wide"><b>Where is it done?</b><label class="choice"><input type="radio" name="visit" value="0" ${x && x.visit ? '' : 'checked'}><span><b>At your premises</b><br><small class="muted">The customer comes to you</small></span></label>
@@ -425,7 +426,7 @@
       const x = edit ? RES.find((r) => r.id === edit) || {} : null; const h = (x && x.hours) || { 1: [480, 1020], 2: [480, 1020], 3: [480, 1020], 4: [480, 1020], 5: [480, 1020] };
       const first = Object.values(h)[0] || [480, 1020]; const used = new Set(STAFF.map((r) => r.user_id).filter(Boolean));
       body = `<div class="card" style="padding:6px 12px"><table class="t"><thead><tr><th>Staff</th><th>Works</th><th></th></tr></thead><tbody>
-        ${STAFF.map((r) => `<tr><td><b>${esc(r.name)}</b></td><td>${r.hours ? Object.keys(r.hours).map((d) => DAYS[d]).join(', ') + ` · ${hm(Object.values(r.hours)[0][0])}–${hm(Object.values(r.hours)[0][1])}` : 'Any time'}</td>
+        ${STAFF.map((r) => `<tr${full ? ` class="click" onclick="if(!event.target.closest('a'))location.hash='services?t=staff&edit=${r.id}'"` : ''}><td><b>${esc(r.name)}</b></td><td>${r.hours ? Object.keys(r.hours).map((d) => DAYS[d]).join(', ') + ` · ${hm(Object.values(r.hours)[0][0])}–${hm(Object.values(r.hours)[0][1])}` : 'Any time'}</td>
           <td class="r">${full ? `<a class="btn sm" href="#services?t=staff&edit=${r.id}">Edit</a>` : ''}<a class="btn sm" href="#services?t=staff&leave=${r.id}">Add leave</a></td></tr>`).join('') || '<tr><td colspan="3" class="muted">No staff yet.</td></tr>'}</tbody></table></div>
         ${q.get('leave') ? `<form class="card" onsubmit="BK.saveLeave(event,'${esc(q.get('leave'))}')"><h2>Leave for ${esc((staff(q.get('leave')) || {}).name || '')}</h2><div class="fields">
           <label class="f">Day<input class="i" name="d" type="date" value="${HOME}"></label><label class="f">From<input class="i" name="a" type="time" value="00:00"></label><label class="f">To<input class="i" name="z" type="time" value="23:59"></label>
@@ -610,6 +611,7 @@
     const h = location.hash.slice(1) || 'overview'; const [path, qs] = h.split('?'); const q = new URLSearchParams(qs || '');
     const [page, arg] = path.split('/');
     const view = { overview, calendar, bookings, new: newBooking, booking: () => booking(arg), customers, services: LIVE ? setup : services, availability, online, public: publicPage, integrations, team, reports, mobile }[page] || overview;
+    document.body.classList.remove('navopen');
     document.getElementById('root').innerHTML = view(q);
     window.scrollTo(0, 0);
   }
