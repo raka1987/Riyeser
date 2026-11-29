@@ -1,0 +1,41 @@
+name: Print to PDF check
+# POS 2.11.3: a receipt printed the way Riyeser POS prints it, through the Windows print box to "Microsoft Print to
+# PDF", should be a whole PDF (packaging/print_pdf_check.py). Runs on pushes to its branch.
+on:
+  push:
+    branches: [fix/print-pdf]
+    paths: [packaging/print_pdf_check.py, .github/workflows/print-pdf-check.yml, riyeser/desktop.py]
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install . pypdf
+      - name: Microsoft Print to PDF, writing straight to a file
+        shell: pwsh
+        run: |
+          Get-Service Spooler | Select-Object Status, StartType
+          if (-not (Get-Printer -Name "Microsoft Print to PDF" -ErrorAction SilentlyContinue)) {
+            Enable-WindowsOptionalFeature -Online -FeatureName Printing-PrintToPDFServices-Features -All -NoRestart | Out-Null
+          }
+          Get-Printer | Select-Object Name, PortName, DriverName | Format-Table -AutoSize
+          New-Item -ItemType Directory -Force out | Out-Null
+          (Get-CimInstance Win32_Printer -Filter "Name='Microsoft Print to PDF'") | Invoke-CimMethod -MethodName SetDefaultPrinter | Out-Null
+      - name: Print the receipt each way
+        shell: pwsh
+        run: |
+          foreach ($v in "frame", "top", "frame_big", "frame_nopage") {
+            $out = "$PWD\out\$v.pdf"
+            Add-PrinterPort -Name $out
+            Set-Printer -Name "Microsoft Print to PDF" -PortName $out
+            Write-Host "===== $v"
+            python packaging/print_pdf_check.py --variant $v --out $out
+            Set-Printer -Name "Microsoft Print to PDF" -PortName "PORTPROMPT:"
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: print-pdf, path: out/ }
