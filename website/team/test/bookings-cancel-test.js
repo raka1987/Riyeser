@@ -22,6 +22,7 @@ const APP = 'http://127.0.0.1:8098/bookings/'; const ALEX = '11111111-1111-1111-
 
   // cancel without a fee: a panel, a reason, billing locked
   const b1 = await book(4, '11:00');
+  check(!(await pg.isVisible('#cancelpanel')), 'the cancel panel is closed until Cancel booking is pressed');
   await pg.click('button:has-text("Cancel booking")'); await pg.waitForTimeout(300);
   check(dialogs === 0 && await pg.isVisible('#cancelpanel'), 'Cancel opens a panel, no pop-up');
   check(!(await pg.isChecked('#cxfee')), 'the fee is off unless ticked');

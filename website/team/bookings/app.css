@@ -247,3 +247,4 @@ h1, h2, .kv > *, td, .li, .w, .w b, .hist span, .errbox, .pill, .card p { overfl
 .custwarn { margin-top: 6px; padding: 8px 10px; border-radius: 8px; background: #fff8e6; border: 1px solid #f3d99a; font-weight: 400; font-size: 13.5px; line-height: 1.45; }
 .custwarn.bad { background: #fdecea; border-color: #f1c4c0; }
 .pill.bad { background: #fdecea; color: #b42318; }
+.cancelpanel[hidden] { display: none; }   /* closed until Cancel booking is pressed */

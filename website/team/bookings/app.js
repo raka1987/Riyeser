@@ -180,7 +180,7 @@
         <nav class="nav">${(LIVE ? NAV.filter(([id]) => ['overview', 'calendar', 'bookings', 'customers', 'services', 'reports'].includes(id)).map(([id, l, i]) => [id, { services: 'Set up', reports: 'Settings' }[id] || l, i]) : NAV).map(([id, label, i]) => `<a href="#${id}" class="${page === id ? 'on' : ''}">${ic(i)}<span>${label}</span>${id === 'bookings' && B.some((b) => b.status === 'requested') ? `<span class="badge">${B.filter((b) => b.status === 'requested').length}</span>` : ''}</a>`).join('')}</nav>
         <div class="foot">${LIVE ? `Signed in as <b>${esc(LIVE.me.name)}</b><br>${esc(LIVE.me.role === 'owner' ? 'Owner' : LIVE.me.role === 'admin' ? 'Admin' : ['', 'Own schedule', 'Bookings', 'Full access'][LIVE.level])}
           ${LIVE.businesses.length > 1 ? `<br><select class="i" style="margin-top:6px" aria-label="Business" onchange="BK_LIVE.switchTo(this.value)">${LIVE.businesses.map((x) => `<option value="${x.id}" ${x.id === LIVE.ws ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}
-          <br><a href="../">Riyeser Link</a> · <a href="#" onclick="BK_LIVE.signOut();return false">Sign out</a>` : 'Signed in as <b>Demo Owner</b><br>Owner · all locations · <a href="../">Sign in for real</a>'}</div></aside>
+          ${LIVE.desktop ? `<br><span class="small">${(LIVE.links || []).map((l) => `<a href="${esc(l.href)}">${esc(l.label)}</a>`).join(' · ')}</span>` : '<br><a href="../">Riyeser Link</a> · <a href="#" onclick="BK_LIVE.signOut();return false">Sign out</a>'}` : 'Signed in as <b>Demo Owner</b><br>Owner · all locations · <a href="../">Sign in for real</a>'}</div></aside>
       <div class="scrim navscrim" onclick="document.body.classList.remove('navopen')" aria-hidden="true"></div>
       <div class="main"><header class="top"><button class="iconbtn menubtn" aria-label="Menu" onclick="document.body.classList.toggle('navopen')">${ic('list', 20)}</button><span class="crumb">${esc(BIZ)} / <b>Bookings</b></span>
         <label class="search">${ic('search')}<input placeholder="Search bookings, customers or reference" aria-label="Search"></label><span class="grow"></span>
@@ -348,6 +348,7 @@
     return r.length ? `That time isn't free: ${r.join(' ')}` : 'That time isn\'t free. Choose another time.';
   }
   BK.why = why;
+  BK.setCurrency = async (c) => { try { if (LIVE.saveSettings) await LIVE.saveSettings({ currency: c }); LIVE.currency = c; await BK.reload(); route(); toast(`Prices are now in ${c}.`); } catch (e) { toast(e.message); } };
   BK.setTz = async (tz) => { try { await LIVE.setTimezone(tz); await BK.reload(); LIVE.tz = (LIVE.loc && LIVE.loc.timezone) || tz; route(); toast(`Times are now ${tz} time.`); } catch (e) { toast(e.message); } };
   BK.set = (k, v) => { const [p, qs] = location.hash.slice(1).split('?'); const q = new URLSearchParams(qs || ''); q.set(k, v); if (k !== 'at') q.delete('at'); delete draft.at; location.hash = `${p}?${q}`; };
   BK.confirm = async (sid, ds, pref, mins) => {
@@ -394,10 +395,10 @@
       <div class="grid2"><section class="card"><h2>Details</h2><div class="kv">
           <span>Customer</span><b>${esc(c.name)}${c.company && c.company !== c.name ? ' · ' + esc(c.company) : ''}${c.id ? ` <a class="small" href="#customers?edit=${c.id}">Edit details</a>` : ''}${custWarn(c, b.id)}</b><span>Contact</span><span>${esc(c.phone || '—')}${c.email ? ` · <a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : ''}</span>
           ${s.visit ? `<span>Address</span><span>${esc(b.where || c.address || '—')}</span>` : '<span>Where</span><span>In-house</span>'}
-          <span>Service</span><span>${esc(s.name)} · ${b.mins} min${s.visit ? ` · ${s.travel} min travel before, ${s.buffer} after` : s.buffer ? ` + ${s.buffer} min kept free` : ''}</span><span>Assigned to</span><span>${b.staff ? esc(staff(b.staff).name) : '<span class="pill warn">No one yet</span>'}</span>
+          <span>Service</span><span>${esc(s.name)} · ${b.mins} min${[s.visit && s.travel ? `${s.travel} min travel before` : '', s.buffer ? `${s.buffer} min kept free after` : ''].filter(Boolean).map((x) => ` · ${x}`).join('')}</span><span>Assigned to</span><span>${b.staff ? esc(staff(b.staff).name) : '<span class="pill warn">No one yet</span>'}</span>
           <span>Booked by</span><span>${esc(b.src)}</span><span>Notes</span><span>${esc(b.notes || '—')}</span></div></section>
         <aside class="card"><h2>Bill this booking</h2><div id="bkbill"><p class="small muted">Loading…</p></div>
-          ${LIVE ? '<h2 style="margin-top:18px">Emails to the customer</h2><div id="bkmail" class="small muted">Loading…</div>' : ''}
+          ${LIVE && LIVE.emails ? '<h2 style="margin-top:18px">Emails to the customer</h2><div id="bkmail" class="small muted">Loading…</div>' : ''}
           <h2 style="margin-top:18px">History</h2><div class="hist">${b.log.slice().reverse().map((h) => `<div><time>${esc(new Date(h.at).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }))}</time><span>${esc(h.t)}</span></div>`).join('')}</div></aside></div>`);
   }
   // ---------------------------------------------------------------- BK-06 / BK-07 Convert to Sale, BK-05 emails
@@ -421,7 +422,10 @@
     if (open && open.state === 'billed') {
       el.innerHTML = `<p><span class="pill ok">Billed</span> ${esc(DEST[open.destination])} · <b>${esc(open.financial_ref)}</b>${open.payment ? ` · ${esc(PAY[open.payment] || open.payment)}` : ''}</p><p class="small muted">${esc(open.description)} · ${esc(amt(open.amount_cents))}</p>${hist}`;
     } else if (open && open.state === 'draft') {
-      el.innerHTML = `<p><span class="pill warn">Draft linked</span> ${esc(DEST[open.destination])} · ${esc(open.draft_ref)}</p><p class="small muted">Finish it in ${esc(DEST[open.destination])} on your PC. It shows Billed here once the sale is done or the invoice is issued. Closing the draft there doesn't bill it.</p>${hist}`;
+      el.innerHTML = LIVE && LIVE.desktop ? `<p><span class="pill warn">Draft linked</span> ${esc(DEST[open.destination])} · ${esc(open.draft_ref)}</p>
+        <p class="small muted">${open.destination === 'pos' ? 'It\'s waiting in <b>Riyeser POS</b> under held sales (Orders), with the customer chosen: add what to charge and take payment.' : 'It\'s a quote with the customer and this line: check the price, then <b>Convert to invoice</b> to issue it.'} It shows Billed here once the sale is done or the invoice is issued.</p>
+        <div class="row">${open.document_id ? `<a class="btn sm" href="/document/${Number(open.document_id)}">Open the quote</a>` : ''}<button class="btn sm" onclick="BK.unconvert('${open.id}','${id}')">Close the draft</button></div>${hist}`
+        : `<p><span class="pill warn">Draft linked</span> ${esc(DEST[open.destination])} · ${esc(open.draft_ref)}</p><p class="small muted">Finish it in ${esc(DEST[open.destination])} on your PC. It shows Billed here once the sale is done or the invoice is issued. Closing the draft there doesn't bill it.</p>${hist}`;
     } else if (open) {
       el.innerHTML = `<p><span class="pill">Sent to ${esc(DEST[open.destination])}</span> ${esc(open.description)} · ${esc(amt(open.amount_cents))}</p><p class="small muted">Waiting for ${esc(DEST[open.destination])} on your PC to open it (Bookings tab). Nothing is billed yet.</p>
         <div class="row"><button class="btn sm" onclick="BK.unconvert('${open.id}','${id}')">Take it back</button></div>${hist}`;
@@ -432,14 +436,14 @@
         <div class="row"><button class="btn" onclick="BK.feeOpen['${id}']=1;BK.fillBilling('${id}')">Bill the cancellation fee</button></div>${hist}`;
     } else {
       const price = s.price_cents ? (s.price_cents / 100).toFixed(2) : '';
-      el.innerHTML = `<p class="small muted" style="margin-top:-4px">Opens a draft in POS or Invoices with ${esc(cust(b.cust).name)} and this line. Products and materials are added there. Bookings never takes payment.</p>
+      el.innerHTML = `<p class="small muted" style="margin-top:-4px">Opens a draft in POS or Invoices${LIVE && LIVE.desktop ? ' straight away (the same company file)' : ''} with ${esc(cust(b.cust).name)} and this line. Products and materials are added there. Bookings never takes payment.</p>
         <div class="stack"><label class="f">What the sale is for<input class="i" id="cvdesc" maxlength="200" value="${esc(b.lateFee && ['cancelled', 'no_show'].includes(b.status) ? 'Late cancellation fee: ' + s.name : s.name)}"></label>
           <label class="f">Amount (${esc(cur())}, optional)<input class="i" id="cvamt" inputmode="decimal" placeholder="Leave empty to price it there" value="${price}"></label>
           <fieldset class="f"><legend>Send to</legend><div class="seg2"><label><input type="radio" name="cvdest" value="pos" checked> POS</label><label><input type="radio" name="cvdest" value="invoices"> Invoices</label></div></fieldset>
           <button class="btn pri" id="cvgo" onclick="BK.convertIt('${id}')">Convert to Sale</button></div>${hist}`;
     }
     const m = document.getElementById('bkmail');
-    if (m && LIVE) { try { const em = await LIVE.emails(id); const KIND = { request: 'Request received', booked: 'Booked', confirmed: 'Confirmed', moved: 'Changed', cancelled: 'Cancelled' };
+    if (m && LIVE && LIVE.emails) { try { const em = await LIVE.emails(id); const KIND = { request: 'Request received', booked: 'Booked', confirmed: 'Confirmed', moved: 'Changed', cancelled: 'Cancelled' };
       const ST = { queued: 'waiting to send', sent: 'sent', failed: 'not sent', held: 'not sent (no address)' };
       m.innerHTML = em.length ? em.map((x) => `<div>${esc(KIND[x.kind] || x.kind)}: <b>${esc(ST[x.status] || x.status)}</b>${x.sent_at ? ' · ' + esc(new Date(x.sent_at).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })) : ''}${x.error ? ' · ' + esc(x.error) : ''}</div>`).join('')
         : (cust(b.cust).email ? 'None yet.' : 'No email address for this customer.'); } catch (e) { m.textContent = e.message; } }
@@ -464,10 +468,11 @@
     if (!LIVE) { toast(`Demo: this would open a draft in ${DEST[dest]} for ${cust(B.find((x) => x.id === id).cust).name}. Nothing is sent.`); return; }
     const btn = document.getElementById('cvgo'); btn.disabled = true; btn.textContent = 'Sending…';
     convKey[id] = convKey[id] || `web-${id.slice(0, 8)}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-    try { await LIVE.convert(id, dest, desc, cents, convKey[id]); delete convKey[id]; toast(`Sent to ${DEST[dest]}. Open the Bookings tab there on your PC.`); BK.fillBilling(id); }
+    try { await LIVE.convert(id, dest, desc, cents, convKey[id]); delete convKey[id]; toast(LIVE.desktop ? (dest === 'pos' ? 'Ready in POS as a held sale.' : 'Quote made in Invoices.') : `Sent to ${DEST[dest]}. Open the Bookings tab there on your PC.`); BK.fillBilling(id); }
     catch (e) { btn.disabled = false; btn.textContent = 'Convert to Sale'; fail(e); }
   };
-  BK.unconvert = async (cid, id) => { try { await LIVE.conversionCancel(cid); BK.fillBilling(id); toast('Taken back. Nothing was billed.'); } catch (e) { fail(e); } };
+  BK.unconvert = async (cid, id) => { if (LIVE && LIVE.desktop && !confirm('Close this draft without billing? The held sale or quote is removed.')) return;
+    try { await LIVE.conversionCancel(cid); BK.fillBilling(id); toast('Closed. Nothing was billed.'); } catch (e) { fail(e); } };
   const fail = (e) => { const x = document.getElementById('bkerr'); if (x) { x.innerHTML = `<div class="errbox" role="alert">${esc(e.message)}</div>`; window.scrollTo(0, 0); } else toast(e.message); };
   BK.step = async (id, st) => { try { await BK.status(id, st); route(); toast(`${LABEL[st]}. The office sees it straight away.`); } catch (e) { fail(e); } };
   const CX_REASONS = ['Customer cancelled', 'Customer didn\'t turn up', 'Rescheduled (new booking made)', 'We cancelled', 'Weather', 'Booked by mistake', 'Other'];
@@ -542,7 +547,7 @@
           <label class="f">Day<input class="i" name="d" type="date" value="${HOME}"></label><label class="f">From<input class="i" name="a" type="time" value="00:00"></label><label class="f">To<input class="i" name="z" type="time" value="23:59"></label>
           <label class="f wide">Note<input class="i" name="note" value="Leave"></label></div><div class="row" style="margin-top:12px"><span class="grow"></span><a class="btn" href="#services?t=staff">Cancel</a><button class="btn pri">Add leave</button></div></form>` : ''}
         ${full ? `<form class="card" onsubmit="BK.saveStaff(event)"><h2>${x && x.id ? `Change ${esc(x.name)}` : 'Add a staff member'}</h2><input type="hidden" name="id" value="${esc((x && x.id) || '')}"><div class="fields">
-          <label class="f">Person<select class="i" name="user"><option value="">Not in Riyeser (name only)</option>${LIVE.members.filter((p) => !used.has(p.user_id) || (x && x.user_id === p.user_id)).map((p) => `<option value="${p.user_id}" ${x && x.user_id === p.user_id ? 'selected' : ''}>${esc(p.display_name)}</option>`).join('')}</select><small>From Riyeser Central → People: they see their own jobs on their phone</small></label>
+          <label class="f">Person<select class="i" name="user"><option value="">${LIVE.desktop ? 'Not a user here (name only)' : 'Not in Riyeser (name only)'}</option>${LIVE.members.filter((p) => !used.has(p.user_id) || (x && x.user_id === p.user_id)).map((p) => `<option value="${p.user_id}" ${x && x.user_id === p.user_id ? 'selected' : ''}>${esc(p.display_name)}</option>`).join('')}</select><small>${LIVE.desktop ? 'A user of this program (Users &amp; roles): they see their own jobs when they sign in' : 'From Riyeser Central → People: they see their own jobs on their phone'}</small></label>
           <label class="f">Name on the calendar<input class="i" name="name" value="${esc((x && x.name) || '')}" placeholder="Same as the person"></label>
           <div class="f wide"><b>Working days</b><div class="row">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<label class="check sm"><input type="checkbox" name="day" value="${d}" ${h[d] ? 'checked' : ''}> ${DAYS[d]}</label>`).join('')}</div></div>
           <label class="f">Starts<input class="i" name="a" type="time" value="${hm(first[0])}"></label><label class="f">Finishes<input class="i" name="z" type="time" value="${hm(first[1] % 1440)}"></label>
@@ -681,12 +686,15 @@
   function settings() {
     const full = LIVE.level >= 3; const zones = [...new Set([LIVE.tz, Intl.DateTimeFormat().resolvedOptions().timeZone, 'Pacific/Fiji', 'Pacific/Auckland', 'Pacific/Tongatapu', 'Pacific/Apia', 'Pacific/Port_Moresby', 'Australia/Adelaide', 'Australia/Darwin', 'Australia/Sydney', 'Australia/Brisbane', 'Australia/Perth', 'UTC'])];
     return frame('reports', `<div class="head"><div><h1>Settings</h1><p>${esc(BIZ)}</p></div></div>
-      <section class="card"><h2>Time zone</h2><p class="small muted" style="margin-top:-4px">Every booking time is in this time zone, on every PC and phone.</p>
+      ${LIVE.desktop ? `<section class="card"><h2>Date and time</h2><p class="small muted" style="margin:0">Bookings use this PC's own date and clock (Windows settings).</p></section>` : ''}
+      <section class="card" ${LIVE.desktop ? 'hidden' : ''}><h2>Time zone</h2><p class="small muted" style="margin-top:-4px">Every booking time is in this time zone, on every PC and phone.</p>
         ${full ? `<select class="i" style="max-width:320px" aria-label="Time zone" onchange="BK.setTz(this.value)">${zones.map((z) => `<option ${z === LIVE.tz ? 'selected' : ''}>${esc(z)}</option>`).join('')}</select>` : `<b>${esc(LIVE.tz)}</b>`}
         ${LIVE.loc ? '' : `<p class="errbox" style="margin-top:10px">Not saved yet${LIVE.locError ? ` (${esc(LIVE.locError)})` : ''}. Choose it above.</p>`}</section>
-      ${full ? '<section class="card" id="bkpage"><h2>Booking page</h2><p class="small muted">Loading…</p></section>' : ''}
+      ${full && LIVE.pageGet ? '<section class="card" id="bkpage"><h2>Booking page</h2><p class="small muted">Loading…</p></section>' : ''}
+      ${LIVE.desktop && full ? `<section class="card"><h2>Currency</h2><p class="small muted" style="margin-top:-4px">Shown on prices and when you Convert to Sale.</p>
+        <select class="i" style="max-width:200px" aria-label="Currency" onchange="BK.setCurrency(this.value)">${['USD', 'FJD', 'AUD', 'NZD'].map((c) => `<option ${c === LIVE.currency ? 'selected' : ''}>${c}</option>`).join('')}</select></section>` : ''}
       <section class="card"><h2>Who can use Bookings</h2><p>Your access: <b>${esc(LEVEL_NAME[LIVE.level] || 'None')}</b></p>
-        <p class="small muted">People and what each can do (Full, Add & edit, or View their own jobs) are set in one place: <b>Riyeser Central → Control centre → People</b>, or <a href="../">Riyeser Link</a> → People.</p></section>`);
+        <p class="small muted">${LIVE.desktop ? 'People and what each can do (Full, Add & edit, or View their own jobs) are set in <b>Users &amp; roles</b> in this program, or in <b>Riyeser Central → Control centre → People</b> when this PC is linked.' : 'People and what each can do (Full, Add & edit, or View their own jobs) are set in one place: <b>Riyeser Central → Control centre → People</b>, or <a href="../">Riyeser Link</a> → People.'}</p></section>`);
   }
   const LEVEL_NAME = { 3: 'Full (set up, booking page, everything)', 2: 'Add & edit bookings', 1: 'View their own jobs' };
   // ---------------------------------------------------------------- BK-01 / BK-03 / BK-04 the booking page (Full access)
