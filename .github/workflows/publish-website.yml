@@ -19,8 +19,8 @@ on:
       layout:
         description: "combined = Riyeser Services at riyeser.com/ and the website at /software/ (use once riyeser.com points here); website = website only"
         type: choice
-        options: [website, combined]
-        default: website
+        options: [combined, website]
+        default: combined   # riyeser.com needs combined: "website" leaves out riyeser.com/link (sign in) and /hq
       target:
         description: "code-repo = this repository's GitHub Pages (as before); downloads-repo = the public riyeser-downloads repository's gh-pages branch (docs/GOING-PRIVATE.md, step 6)"
         type: choice
