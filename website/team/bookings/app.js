@@ -125,13 +125,14 @@
   const ref = (b) => b.ref || b.id;
   if (LIVE) {
     const ctx = { RES, STAFF, SERVICES, B, CUSTOMERS, DB, addDays };
-    const reload = () => LIVE.load(ctx);
+    // BK-12: a refresh that takes too long gives up (and says so) instead of leaving the screen waiting
+    const reload = () => Promise.race([LIVE.load(ctx), new Promise((_, no) => setTimeout(() => no(new Error('Riyeser took too long to answer.')), 20000))]);
     const find = (id) => B.find((x) => x.id === id);
     Object.assign(BK, {
       ctx, reload,
       free(s, ds, mins, pref) {
         const k = `${s.id}|${ds}|${pref || ''}`; if (LIVE.avail[k]) return LIVE.avail[k];
-        if (!LIVE.avail[`${k}:asked`]) { LIVE.avail[`${k}:asked`] = 1; LIVE.free(s.id, ds, mins, pref).then((x) => { LIVE.avail[k] = x; route(); }).catch((e) => { LIVE.avail[k] = []; toast(e.message); route(); }); }
+        if (!LIVE.avail[`${k}:asked`]) { LIVE.avail[`${k}:asked`] = 1; LIVE.free(s.id, ds, mins, pref).then((x) => { LIVE.avail[k] = x; route(true); }).catch((e) => { LIVE.avail[k] = []; toast(e.message); route(true); }); }
         return null;
       },
       async book(f) {
@@ -741,7 +742,7 @@
   const SHAPES = { d: /^\d{4}-\d{2}-\d{2}$/, at: /^\d{2}:\d{2}$/, mins: /^\d{1,4}$/, v: /^(day|week|month|agenda)$/, f: /^[a-z_]{1,20}$/, t: /^[a-z]{1,20}$/, svc: ID, staff: ID, edit: ID, leave: ID, q: /^[^]{0,80}$/ };
   function safeQuery(qs) { const raw = new URLSearchParams(qs || ''); const out = new URLSearchParams();
     raw.forEach((v, k) => { if (SHAPES[k] && SHAPES[k].test(v)) out.set(k, v); }); return out; }
-  function route() {
+  function route(keep) {
     const h = location.hash.slice(1) || 'overview'; const [path, qs] = h.split('?'); const q = safeQuery(qs);
     const [page, raw] = path.split('/'); const arg = ID.test(raw || '') ? raw : '';
     // BK-10: signed in, only finished screens can be opened (no demo booking page, integrations, reports or permissions)
@@ -749,16 +750,52 @@
       : { overview, calendar, bookings, new: newBooking, booking: () => booking(arg), customers, services, availability, online, public: publicPage, integrations, team, reports, mobile };
     const view = views[page] || overview;
     document.body.classList.remove('navopen');
+    const y = window.scrollY;
+    // redrawn in place (keep): the box being typed in keeps the cursor where it was
+    const a = document.activeElement; const fid = keep && a && a.id && document.getElementById('root').contains(a) ? a.id : null;
+    let sel = null; try { sel = fid && a.selectionStart != null ? [a.selectionStart, a.selectionEnd] : null; } catch { sel = null; }
     document.getElementById('root').innerHTML = view(q);
+    if (fid) { const n = document.getElementById(fid); if (n) { n.focus({ preventScroll: true }); if (sel) { try { n.setSelectionRange(sel[0], sel[1]); } catch { /* not a text box */ } } } }
     if (page === 'booking' && arg) BK.fillBilling(arg);
     if (LIVE && page === 'reports') BK.fillPage();
-    window.scrollTo(0, 0);
+    window.scrollTo(0, keep ? y : 0);
+    bar();
   }
-  addEventListener('hashchange', route);
+  addEventListener('hashchange', () => { state.waiting = false; route(); });
+  // ---------------------------------------------------------------- BK-12 refresh and recovery
+  // Other PCs' changes arrive while someone is typing: the screen isn't redrawn under them (nothing typed is lost, the
+  // cursor and scroll stay); a bar offers "Show changes" instead. Offline, or a refresh that failed: a bar says so,
+  // with the time of the last good refresh, and Try again. Saving always asks the server, so nothing is saved twice.
+  const state = { waiting: false, offline: !navigator.onLine, failed: null, at: Date.now() };
+  const editing = () => { const a = document.activeElement; const root = document.getElementById('root');
+    if (a && root.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return true;
+    return [...root.querySelectorAll('input, textarea, select')].some((x) => (x.type === 'checkbox' || x.type === 'radio' ? x.checked !== x.defaultChecked
+      : x.tagName === 'SELECT' ? [...x.options].some((o) => o.selected !== o.defaultSelected) : x.value !== x.defaultValue)); };
+  const clock = (t) => new Date(t).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' });
+  function bar() {
+    let b = document.getElementById('bkbar'); if (!LIVE) return;
+    const msg = state.offline ? [`You're offline. Showing bookings as at ${clock(state.at)}. Changes can't be saved until you're back online.`, '']
+      : state.failed ? [`Couldn't refresh (${state.failed}). Showing bookings as at ${clock(state.at)}.`, 'Try again']
+        : state.waiting ? ['Bookings changed on another screen.', 'Show changes'] : null;
+    if (!msg) { if (b) b.remove(); return; }
+    if (!b) { b = document.createElement('div'); b.id = 'bkbar'; b.className = 'bkbar'; b.setAttribute('role', 'status'); document.body.appendChild(b); }
+    b.innerHTML = `<span>${esc(msg[0])}</span>${msg[1] ? `<button class="btn sm" type="button" id="bkbarbtn">${esc(msg[1])}</button>` : ''}`;
+    const x = document.getElementById('bkbarbtn'); if (x) x.onclick = () => refresh(true);
+  }
+  async function refresh(force) {
+    if (state.offline) return bar();
+    try { await BK.reload(); state.failed = null; state.at = Date.now(); }
+    catch (e) { state.failed = e.message || 'no answer'; return bar(); }
+    if (!force && editing()) { state.waiting = true; return bar(); }
+    state.waiting = false; route(true);
+  }
+  addEventListener('offline', () => { state.offline = true; bar(); });
+  addEventListener('online', () => { state.offline = false; refresh(false); });
   if (LIVE) {
     document.getElementById('root').innerHTML = '<p style="padding:40px">Opening your bookings…</p>';
-    BK.reload().then(() => { route(); LIVE.live(async () => { await BK.reload().catch(() => null);
-      if (!/^#new/.test(location.hash) || !document.activeElement || !document.activeElement.closest('.fields')) route(); }); })
-      .catch((e) => { document.getElementById('root').innerHTML = `<div class="card" style="margin:40px"><p>Riyeser couldn't open your bookings: ${esc(e.message)}</p><p><a href="">Try again</a></p></div>`; });
+    const first = () => BK.reload().then(() => { state.at = Date.now(); route(); LIVE.live(() => refresh(false)); })
+      .catch((e) => { document.getElementById('root').innerHTML = `<div class="card" style="margin:40px"><p>Riyeser couldn't open your bookings: ${esc(e.message)}</p><p><button class="btn pri" type="button" id="bkretry">Try again</button></p></div>`;
+        document.getElementById('bkretry').onclick = () => { document.getElementById('root').innerHTML = '<p style="padding:40px">Opening your bookings…</p>'; first(); }; });
+    first();
   } else route();
 })();

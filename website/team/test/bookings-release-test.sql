@@ -200,5 +200,24 @@ select pg_temp.ok(public.bk_conversions_of(:'job2') -> 0 ->> 'state' = 'requeste
 select public.bk_conversion_cancel(:'c3id');
 select pg_temp.refused(format('select public.bk_convert(%L, %L, %L, %s, %L)', :'job2', 'pos', 'Fee', 5000, 'conv-key-0007'), 'converting a cancel without a fee', 'invalid');
 
+-- ================================================================ BK-09: time zones, daylight saving, midnight
+-- Other Cafe is in Adelaide (daylight saving: +10:30 in summer, +9:30 in winter). Staff work 09:00-17:00 on Sundays and
+-- 20:00-midnight on Saturdays. Free times are 09:00 local on both changeover Sundays; a late shift runs to midnight.
+select pg_temp.as_user('44444444-4444-4444-4444-444444444444');
+select public.bk_location_save(:'other', '{"name": "Cafe", "timezone": "Australia/Adelaide"}');
+select public.bk_resource_save(:'other', '{"name": "Lee", "user_id": "44444444-4444-4444-4444-444444444444", "hours": [
+  {"weekday": 0, "starts": "09:00", "ends": "17:00"}, {"weekday": 6, "starts": "20:00", "ends": "00:00"}]}');
+select id as coffee from public.bk_services where workspace_id = :'other' \gset
+select public.bk_availability(:'other', :'coffee', '2027-04-04 00:00 Australia/Adelaide', '2027-04-04 23:59 Australia/Adelaide') as apr \gset
+select public.bk_availability(:'other', :'coffee', '2027-10-03 00:00 Australia/Adelaide', '2027-10-03 23:59 Australia/Adelaide') as oct \gset
+select pg_temp.ok(:'apr'::json -> 'slots' -> 0 ->> 'local_start' = '2027-04-04T09:00' and (:'apr'::json -> 'slots' -> 0 ->> 'start')::timestamptz = '2027-04-03 23:30:00+00', 'April changeover Sunday: 09:00 local is 23:30 UTC (+9:30): ' || left(:'apr', 160));
+select pg_temp.ok(:'oct'::json -> 'slots' -> 0 ->> 'local_start' = '2027-10-03T09:00' and (:'oct'::json -> 'slots' -> 0 ->> 'start')::timestamptz = '2027-10-02 22:30:00+00', 'October changeover Sunday: 09:00 local is 22:30 UTC (+10:30)');
+select public.bk_availability(:'other', :'coffee', '2027-04-10 00:00 Australia/Adelaide', '2027-04-11 02:00 Australia/Adelaide') as sat \gset
+select pg_temp.ok(:'sat'::text ~ '2027-04-10T23:45' and :'sat'::text !~ '2027-04-11T00:00', 'a shift to midnight: the last start is 23:45');
+-- a booking keeps its time when the business's time zone is changed later
+select public.bk_book(:'other', format('{"service_id": "%s", "start_at": "2027-04-04T09:00:00+09:30", "customer": {"name": "Early Bird"}}', :'coffee')::jsonb) ->> 'id' as early \gset
+select public.bk_location_save(:'other', format('{"id": "%s", "timezone": "Pacific/Fiji"}', (select id from public.bk_locations where workspace_id = :'other'))::jsonb);
+select pg_temp.ok((select starts_at = '2027-04-03 23:30:00+00' and timezone = 'Australia/Adelaide' from public.bk_bookings where id = :'early'), 'an earlier booking keeps its time and time zone');
+
 reset role;
 select 'ALL RELEASE TESTS PASSED' as result;

@@ -37,7 +37,11 @@ do $$ declare extra text; begin
       'relay_enroll_claim', 'relay_leave', 'relay_sync', 'can_see_channel', 'is_admin', 'is_member', 'is_owner',
       'audit_change', 'ring_group_for_branch', 'ring_group_member_left',
       -- the free trial's anonymous PC record: one PC code's own dates only, earliest kept, rate-limited (trial guard)
-      'pc_trial_seen');
+      'pc_trial_seen',
+      -- the public booking page (Bookings release, 30 Nov 2026): only a published page's own services and free times,
+      -- first names only; booking checked like the office and rate-limited per address and contact; the customer's
+      -- link (a 48-hex code, stored hashed, expires) shows and cancels only that booking (bookings-release-test.sql)
+      'bk_public_book', 'bk_public_cancel', 'bk_public_manage', 'bk_public_page', 'bk_public_slots');
   assert extra is null, 'unreviewed functions signed-out visitors can run: ' || extra;
 end $$;
 
