@@ -126,8 +126,8 @@ const side = pg => pg.evaluate(() => document.documentElement.scrollWidth - wind
   await shot(pg, 'PIN-scan-unknown-cashier-after-1366');
   if (await pg.isVisible('#mUnknown.show')) await pg.click('#mUnknown .x');
   // ---- manager PIN approval on the same screen: Jo refunds, Sam approves with his PIN, Jo stays signed in
-  await pg.goto(R + '/pos/sales'); await pg.click('[data-refund] >> nth=0'); await pg.waitForTimeout(500);
-  await pg.click('#rfLines [data-inc="0"]'); await pg.click('#rfMethod [data-m=cash]'); await pg.click('#rfGo');
+  await pg.goto(R + '/pos/sales'); await pg.click('[data-return] >> nth=0'); await pg.waitForTimeout(500);
+  await pg.click('#rtLines [data-rtinc="0"]'); await pg.click('#rtMethod [data-rtm=cash]'); await pg.click('#rtGo');
   await pg.waitForTimeout(400);
   const asked = await pg.isVisible('#mApprove.show');
   check(asked, 'a cashier\'s refund asks for a manager\'s approval');

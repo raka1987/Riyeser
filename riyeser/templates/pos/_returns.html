@@ -1,0 +1,99 @@
+{# Returns (POS 2.12.0): find a receipt (typed or scanned), choose what's coming back, mark anything faulty (it isn't
+   put back on the shelf), then Refund, or on the Sell screen Exchange it for something else.
+   Needs pos/_terminal.html (card refunds), requestApproval and toast (pos/_pos.html).
+   window.RiyeserReturns.open(saleId, {onExchange}) / .find(code, {onExchange}) / .ask({onExchange}) #}
+<style>
+#mRet .rl{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+#mRet .rl small{display:block;color:var(--muted)}
+#mRet .stp{display:flex;align-items:center;gap:8px}#mRet .stp button{width:44px;height:44px;border-radius:12px;border:1.5px solid var(--line2);background:#fff;font-size:22px;font-weight:700}
+#mRet .stp b{min-width:30px;text-align:center;font-size:18px}
+#mRet .fy{grid-column:1/-1;display:flex;gap:8px;align-items:center;margin-top:-4px;color:#7a3a05;font-size:14.5px}
+#mRet .fy input{width:20px;height:20px}
+#mRet .box{max-width:620px;width:100%;max-height:92vh;overflow:auto}
+#mFind .box{max-width:460px;width:100%}
+#mRet [hidden],#mFind [hidden]{display:none!important}
+#mFind input{width:100%;font-size:22px;padding:12px 14px;border:1.5px solid var(--line2);border-radius:12px;letter-spacing:1px;text-transform:uppercase}
+</style>
+<div class="modal" id="mFind" role="dialog" aria-labelledby="fdTitle"><div class="box"><h2><span id="fdTitle">Return or exchange</span><button class="x" data-fclose aria-label="Close">&times;</button></h2>
+  <p style="margin:-6px 0 12px;color:var(--muted)">Scan the barcode on the customer’s receipt, or type the receipt number.</p>
+  <form id="fdForm"><input id="fdQ" autocomplete="off" placeholder="e.g. INV00012" aria-label="Receipt number"></form>
+  <p class="err" id="fdErr" style="color:var(--err);font-weight:600;min-height:1.2em;margin:10px 0"></p>
+  <div style="display:flex;gap:10px"><button class="btn" data-fclose style="flex:1">Cancel</button><button class="btn go" id="fdGo" style="flex:1.4">Find receipt</button></div></div></div>
+<div class="modal" id="mRet" role="dialog" aria-labelledby="rtTitle"><div class="box"><h2><span id="rtTitle">Return</span><button class="x" data-rtclose aria-label="Close">&times;</button></h2>
+  <p style="margin:-6px 0 10px;color:var(--muted)" id="rtSub">Choose what the customer is bringing back.</p>
+  <div id="rtLines"></div>
+  <div id="rtPay"><div class="lbl" style="margin:14px 0 8px">Pay back by</div>
+  <div class="seg" id="rtMethod">{% for k, v in {'cash': 'Cash', 'card': 'Card / EFTPOS'}.items() %}<button type="button" data-rtm="{{ k }}">{{ v }}</button>{% endfor %}</div></div>
+  <div class="ttl" style="display:flex;justify-content:space-between;font-size:24px;font-weight:800;margin:16px 0 6px"><span>Coming back</span><span class="n" id="rtTotal"></span></div>
+  <p class="err" id="rtErr" style="color:var(--err);font-weight:600;min-height:1.2em"></p>
+  <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" data-rtclose style="flex:1">Cancel</button><button class="btn" id="rtEx" style="flex:1.2" hidden disabled>Exchange</button><button class="btn go" id="rtGo" style="flex:1.4" disabled>Refund</button></div></div></div>
+<script>
+window.RiyeserReturns=(function(){
+const $=s=>document.querySelector(s), fmt={{ money_js() }};
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const BASE='{{ url_for('pos.register') }}';
+let rt=null, opts={};
+const tillId=()=>(document.getElementById('till')||{}).value||null;
+const show=(id,on)=>$(id).classList.toggle('show',on);
+const total=()=>rt?rt.lines.reduce((a,l)=>a+Math.round(l.q*l.each),0):0;
+async function open(sid,o){opts=o||{};let d;
+  try{d=await (await fetch(BASE+'sale/'+sid+'/lines')).json();}catch(e){toast('Riyeser isn’t answering. Try again.');return;}
+  if(d.voided){toast('Receipt '+d.number+' was voided, so there’s nothing to refund.');return;}
+  rt={sid,num:d.number,method:d.method,lines:d.lines.map(l=>({...l,q:0,faulty:false}))};
+  if(!rt.lines.some(l=>l.left>0)){toast('Everything on receipt '+d.number+' has already been refunded.');rt=null;return;}
+  draw();show('#mRet',true);}
+async function find(code,o,quiet){opts=o||opts||{};const q=String(code||'').replace(/\s+/g,'').toUpperCase();
+  if(!q){$('#fdErr').textContent='Scan or type the receipt number.';return false;}
+  let d;try{const r=await fetch(BASE+'sale/find?q='+encodeURIComponent(q));d=await r.json();}catch(e){d={ok:false,error:'Riyeser isn’t answering. Try again.'};}
+  if(!d.ok){if($('#mFind').classList.contains('show'))$('#fdErr').textContent=d.error;else if(!quiet)toast(d.error);return false;}
+  show('#mFind',false);await open(d.sale_id,opts);return true;}
+function ask(o){opts=o||{};$('#fdQ').value='';$('#fdErr').textContent='';show('#mFind',true);setTimeout(()=>$('#fdQ').focus(),50);}
+function draw(){$('#rtTitle').textContent='Return from '+rt.num;
+  const ex=!!opts.onExchange;$('#rtEx').hidden=!ex;
+  $('#rtSub').textContent=ex?'Choose what the customer is bringing back, then Refund, or Exchange it for something else.':'Choose what the customer is bringing back.';
+  $('#rtLines').innerHTML=rt.lines.map((l,i)=>`<div class="rl"><div><b>${esc(l.description)}</b><small>${fmt(l.each)} each · ${l.left>0?+l.left.toFixed(3)+' can be returned':'already refunded'}</small></div>
+    <div class="stp"><button type="button" data-rtdec="${i}" ${l.q<=0?'disabled':''} aria-label="One less">&minus;</button><b class="n">${+l.q.toFixed(3)}</b><button type="button" data-rtinc="${i}" ${l.q>=l.left?'disabled':''} aria-label="One more">+</button></div><b class="n">${fmt(Math.round(l.q*l.each))}</b>
+    ${l.q>0&&l.stocked?`<label class="fy"><input type="checkbox" data-rtfaulty="${i}" ${l.faulty?'checked':''}> Faulty or damaged: don’t put back on the shelf</label>`:''}</div>`).join('');
+  document.querySelectorAll('#rtMethod button').forEach(x=>x.classList.toggle('on',x.dataset.rtm===rt.method));
+  const t=total();$('#rtTotal').textContent=fmt(t);$('#rtGo').disabled=t<=0;$('#rtEx').disabled=t<=0;$('#rtGo').textContent=t>0?'Refund '+fmt(t):'Refund';$('#rtErr').textContent='';}
+function picked(){const lines={},restock={};rt.lines.forEach(l=>{if(l.q>0){lines[l.id]=l.q;if(l.faulty)restock[l.id]=false;}});return{lines,restock};}
+function faultyNote(){const n=rt.lines.filter(l=>l.q>0&&l.faulty).length;return n?' · '+n+' faulty, not restocked':'';}
+async function send(body){const r=await fetch(BASE+'sale/'+rt.sid+'/refund',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  return r.json().catch(()=>({ok:false,error:'Something went wrong.'}));}
+async function doRefund(){const amt=total(),till=tillId(),RT=window.RiyeserTerminal,{lines,restock}=picked();
+  let a;try{a=await requestApproval({action:'refund',ref:rt.sid,amount:amt,what:'Refund from '+rt.num,detail:'Paid back by '+(rt.method==='cash'?'cash':'card')+faultyNote(),amountLabel:fmt(amt),verb:'Approve refund'});}catch(e){return;}
+  const body={lines,restock,method:rt.method,approval_id:a.approval_id,reason:a.reason,till_id:till};
+  if(rt.method==='card'&&RT&&RT.linked(till)){  // the money goes back through the card machine first
+    const pv=await send({...body,preview:true});if(!pv.ok){$('#rtErr').textContent=pv.error;return;}
+    show('#mRet',false);
+    let x;try{x=await RT.run({kind:'refund',amount:pv.amount,till_id:till,sale_id:rt.sid,approval_id:a.approval_id,payload:{lines,restock,reason:a.reason,method:'card'},doneLabel:'Record the refund'});}
+    catch(err){toast(err.txn?'The card refund did not go through. Nothing was refunded.':err.message);show('#mRet',true);return;}
+    body.terminal_txn_id=x.id;}
+  const d=await send(body);
+  if(!d.ok){$('#rtErr').textContent=d.error;show('#mRet',true);return;}
+  show('#mRet',false);
+  toast('Refunded '+fmt(d.amount)+(rt.method==='card'?' to the card.':'. Pay this back to the customer.')+(Object.keys(d.written_off||{}).length?' Faulty items written off.':''));
+  rt=null;if(opts.onRefund)opts.onRefund(d);else setTimeout(()=>location.reload(),1200);}
+async function doExchange(){const {lines,restock}=picked();
+  const pv=await send({lines,restock,method:'cash',preview:true});if(!pv.ok){$('#rtErr').textContent=pv.error;return;}
+  const amt=pv.amount;  // to the cent, as the refund will work it out
+  let a;try{a=await requestApproval({action:'refund',ref:rt.sid,amount:amt,what:'Exchange from '+rt.num,detail:'Coming back'+faultyNote()+'. It pays towards what they take instead.',amountLabel:fmt(amt),verb:'Approve exchange'});}catch(e){return;}
+  const x={sale_id:+rt.sid,number:rt.num,lines,restock,approval_id:a.approval_id,reason:a.reason||'Exchange',amount:amt,
+    items:rt.lines.filter(l=>l.q>0).map(l=>({name:l.description,qty:l.q,faulty:l.faulty,amount:Math.round(l.q*l.each)}))};
+  show('#mRet',false);rt=null;opts.onExchange(x);}
+document.addEventListener('click',e=>{const b=e.target.closest('button,input[type=checkbox]');if(!b)return;
+  if(b.dataset.fclose!==undefined){show('#mFind',false);return;}
+  if(b.id==='fdGo'){find($('#fdQ').value);return;}
+  if(b.dataset.rtclose!==undefined){show('#mRet',false);rt=null;return;}
+  if(!rt)return;
+  if(b.dataset.rtm){rt.method=b.dataset.rtm;draw();return;}
+  if(b.dataset.rtinc!==undefined||b.dataset.rtdec!==undefined){const l=rt.lines[+(b.dataset.rtinc??b.dataset.rtdec)];
+    l.q=Math.min(l.left,Math.max(0,l.q+(b.dataset.rtinc!==undefined?1:-1)));if(l.q<=0)l.faulty=false;draw();return;}
+  if(b.dataset.rtfaulty!==undefined){rt.lines[+b.dataset.rtfaulty].faulty=b.checked;return;}
+  if(b.id==='rtGo'&&!b.disabled){doRefund();return;}
+  if(b.id==='rtEx'&&!b.disabled){doExchange();return;}});
+$('#fdForm').addEventListener('submit',e=>{e.preventDefault();find($('#fdQ').value);});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-return]');if(b){e.preventDefault();open(b.dataset.return,{});}});
+return{open,find,ask,isOpen:()=>$('#mFind').classList.contains('show')||$('#mRet').classList.contains('show'),finding:()=>$('#mFind').classList.contains('show')};
+})();
+</script>

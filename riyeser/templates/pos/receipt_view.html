@@ -38,6 +38,8 @@
       <button class="btn" id="rvSend">Email receipt</button><p class="rv-msg" id="rvMailMsg" role="status"></p>
       {% else %}<b>Email the receipt</b><p class="rv-note" id="rvNoMail">Email isn't set up yet.{% if can_setup %} <a href="{{ url_for('email.index') }}">Set up email</a> to send receipts to customers.{% else %} An owner or manager can set it up under Setup › Email.{% endif %}</p>{% endif %}
     </div>
+    {% if not s.voided and lv('sales') >= 2 and not just_sold %}<div class="card rv-btns"><button class="btn" data-return="{{ s.id }}"><svg class="ic" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>Refund or return items</button>
+      <p class="rv-note">Choose what's coming back. Faulty items can be kept off the shelf. To swap for something else, use <b>Return or exchange</b> on the till.</p></div>{% endif %}
     <div class="rv-btns">{% if just_sold %}<a class="btn go" href="{{ url_for('pos.register') }}">New sale</a>{% endif %}
       <a class="btn" href="{{ url_for('pos.sales_history') if back == 'all' else url_for('pos.sales', date=s.date) }}">{{ 'Back to all sales' if back == 'all' else 'Sales on ' ~ s.date if s.date != today() else "Today's sales" }}</a>
       {% if not just_sold %}<a class="btn" href="{{ url_for('pos.register') }}">Back to the till</a>{% endif %}</div>
@@ -45,6 +47,8 @@
 </div>
 {% endblock %}
 {% block scripts %}
+{% include "pos/_terminal.html" %}
+{% include "pos/_returns.html" %}
 <script>
 (function(){
 const $=s=>document.querySelector(s), RC={{ rc|tojson }}, RAW={{ url_for('pos.receipt_raw', sid=s.id)|tojson }}, HAS_PRINTER={{ (printer is not none and printer != '')|tojson }};

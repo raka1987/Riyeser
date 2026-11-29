@@ -160,3 +160,7 @@ def ensure_schema(db):
     _add(db, "pos_tills", (("kept_sale", "TEXT"),))
     # ---- 2.12.0: POS reports (riyeser/views/pos_reports.py): JSON {"email_to": "...", "email_on_close": true}
     _add(db, "company", (("pos_report_settings", "TEXT"),))
+    # ---- 2.12.0: returns. written_off: JSON {line_id: qty} of faulty items not put back into stock; an exchange's
+    # return is linked to the new sale it paid towards (and the new sale to the receipt it exchanged)
+    _add(db, "pos_refunds", (("written_off", "TEXT"), ("exchange_sale_id", "INTEGER REFERENCES pos_sales(id)")))
+    _add(db, "pos_sales", (("exchanged_from", "INTEGER REFERENCES pos_sales(id)"),))

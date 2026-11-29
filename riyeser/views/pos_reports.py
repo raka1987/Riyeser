@@ -326,9 +326,9 @@ def figures(db, start, end):
         voids=[dict(when=s["created_at"], number=s["number"], till=tills.get(s["till_id"]) or "", who=users.get(
             s["user_id"]) or "Unknown", amount=s["total"], reason=_void_reason(db, s)) for s in voids],
         refunds=[dict(when=r["created_at"], number=r["number"], till=tills.get(r["sale_till"]) or "",
-                      who=users.get(r["user_id"]) or "Unknown", amount=r["amount"], method=METHODS.get(r["method"],
-                                                                                                       r["method"]),
-                      reason=r["reason"] or "") for r in refunds],
+                      who=users.get(r["user_id"]) or "Unknown", amount=r["amount"],
+                      method=_refund_how(db, r), reason=(r["reason"] or "") + _written_off_note(r))
+                 for r in refunds],
         discounts=[dict(when=by_sale[l["sale_id"]]["created_at"], number=by_sale[l["sale_id"]]["number"],
                         who=users.get(by_sale[l["sale_id"]]["user_id"]) or "Unknown",
                         item=l["iname"] or l["description"] or "", pct=l["discount_pct"], amount=a)
@@ -344,6 +344,24 @@ def figures(db, start, end):
     return dict(start=start, end=end, totals=totals, tax=tax_fig, methods=list(methods.values()), by_day=by_day,
                 by_till=by_till, by_cashier=by_cashier, products=products, categories=categories,
                 exceptions=exceptions, sales=sales, users=users, tills=tills)
+
+
+def _refund_how(db, r):
+    """How the money went back: Cash, Card, or an exchange (towards the receipt it paid for)."""
+    if "exchange_sale_id" in r.keys() and r["exchange_sale_id"]:
+        n = db.execute("SELECT d.number FROM pos_sales p JOIN documents d ON d.id=p.document_id WHERE p.id=?",
+                       (r["exchange_sale_id"],)).fetchone()
+        return f"Exchange for {n['number']}" if n else "Exchange"
+    return METHODS.get(r["method"], r["method"])
+
+
+def _written_off_note(r):
+    try:
+        w = json.loads(r["written_off"]) if "written_off" in r.keys() and r["written_off"] else {}
+    except ValueError:
+        w = {}
+    n = sum(float(v) for v in w.values())
+    return f" (faulty: {n:g} written off, not restocked)" if n else ""
 
 
 def _void_reason(db, s):

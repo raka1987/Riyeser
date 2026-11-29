@@ -96,6 +96,17 @@ def pos_free_plan():
 
 
 @bp.app_template_global()
+def receipt_barcode(number):
+    """The receipt number as a Code 128 barcode for the printed receipt: scanned at the till to refund or exchange."""
+    from markupsafe import Markup
+    from .. import barcode128
+    try:
+        return Markup(barcode128.svg(number, height=44, module=1.5))
+    except ValueError:
+        return Markup("")
+
+
+@bp.app_template_global()
 def pos_is_restaurant():
     """For the menus: Tables only shows for a restaurant."""
     try:
@@ -1171,6 +1182,18 @@ def sale():
             return jsonify(ok=False, reprice=True, total=total,
                            error=f"A price or promotion has just changed: the total is now {request_money(total)}."
                                  " Check it with the customer, then take payment again."), 409
+        exchanged = None
+        if data.get("exchange"):
+            # An exchange (POS 2.12.0): the items coming back are refunded into the drawer and that money pays
+            # towards this sale. The customer pays any difference (cash or card), or gets it back as change.
+            exchanged, credit = _exchange_return(db, data, total, till)
+            raw = [dict(t) for t in (data.get("tenders") or []) if isinstance(t, dict)]
+            cash = next((t for t in raw if t.get("method") == "cash"), None)
+            if cash:
+                cash["tendered"] = int(cash.get("tendered") or 0) + credit
+            else:
+                raw.append(dict(method="cash", tendered=credit))
+            data = dict(data, tenders=raw)
         tenders = [] if total == 0 else _tenders_from(data, total, T.provider_for(db, till))
         cash_t = next((t for t in tenders if t["method"] == "cash"), None)
         if cash_t and cash_t["change"] > BIG_CHANGE and not data.get("confirm_big"):
@@ -1197,6 +1220,11 @@ def sale():
                          (doc_id, method, tendered, change, g.user["id"], till,
                           shift["id"] if shift else None, checkout)).lastrowid
         number = db.execute("SELECT number FROM documents WHERE id=?", (doc_id,)).fetchone()[0]
+        if exchanged:
+            db.execute("UPDATE pos_sales SET exchanged_from=? WHERE id=?", (exchanged["sale_id"], sid))
+            db.execute("UPDATE pos_refunds SET exchange_sale_id=? WHERE id=?", (sid, exchanged["refund_id"]))
+            db.execute("UPDATE documents SET notes=TRIM(COALESCE(notes,'') || ' Exchange for ' || ?) WHERE id=?",
+                       (exchanged["number"], doc_id))
         first_pid = record_tenders(db, sid, doc_id, cid, tenders, today, number, checkout)
         db.execute("UPDATE pos_sales SET payment_id=? WHERE id=?", (first_pid, sid))
         if disc_approval:
@@ -1223,6 +1251,23 @@ def sale():
     from .reorder import low_after_sale
     low = low_after_sale(db, [l["item_id"] for l in lines], loc) if _sees_low_stock() else []  # a warning only
     return _sale_reply(db, sid, low, drawer=drawer)
+
+
+def _exchange_return(db, data, total, till):
+    """The return half of an exchange, inside the sale's transaction. Returns ({sale_id, refund_id, number}, credit)."""
+    x = data.get("exchange") or {}
+    if not isinstance(x, dict):
+        raise PostingError("Choose what the customer is bringing back.")
+    if data.get("order_id") or data.get("bill_id"):
+        raise PostingError("An exchange is a sale of its own: finish or clear this order first.")
+    if total <= 0:
+        raise PostingError("Add what the customer is taking instead, or give a refund.")
+    old = db.execute("SELECT p.*, d.number, d.total, d.tax_total, d.subtotal, d.date, d.notes FROM pos_sales p"
+                     " JOIN documents d ON d.id=p.document_id WHERE p.id=?", (opt_int(x.get("sale_id")),)).fetchone()
+    if not old:
+        raise PostingError("That receipt wasn't found.")
+    r = refund_lines(db, old, x, "cash", till, exchange=True)
+    return dict(sale_id=old["id"], refund_id=r["refund_id"], number=old["number"]), r["amount"]
 
 
 def _sees_low_stock():
@@ -1304,6 +1349,7 @@ def receipt_view(sid):
     refunded = db.execute("SELECT COALESCE(SUM(amount),0) FROM pos_refunds WHERE sale_id=?", (sid,)).fetchone()[0]
     part = opt_int(request.args.get("part"))
     return render_template("pos/receipt_view.html", s=s, mode=mode, features=sorted(features), tills=_tills(db),
+                           card_payments=card_ctx(db), **approval_ctx(db),
                            active="sales", till=t, printer=receipt_printer_of(t), part=part,
                            email_ready=bool(mailer.settings(db)), cust_email=(cust["email"] if cust else "") or "",
                            refunded=refunded, labels=METHOD_LABELS, can_setup=perms.can("setup", perms.FULL),
@@ -1422,6 +1468,7 @@ def sales_history():
                          " LEFT JOIN pos_tills t ON t.id=p.till_id",
                      sums=("CASE WHEN voided=0 THEN total - refunded ELSE 0 END",))
     return render_template("pos/sales_all.html", rows=rows, lst=lst, labels=METHOD_LABELS, tills=tills,
+                           card_payments=card_ctx(db), **approval_ctx(db),
                            net=lst.sums["CASE WHEN voided=0 THEN total - refunded ELSE 0 END"])
 
 
@@ -1461,9 +1508,10 @@ def _refundable(db, s):
         for lid, q in json.loads(r["lines"]).items():
             done[int(lid)] = done.get(int(lid), 0) + q
     out = []
-    for l in db.execute("SELECT * FROM document_lines WHERE document_id=? ORDER BY id", (s["document_id"],)):
+    for l in db.execute("SELECT l.*, COALESCE(i.is_inventoried, 0) stocked FROM document_lines l LEFT JOIN items i"
+                        " ON i.id=l.item_id WHERE l.document_id=? ORDER BY l.id", (s["document_id"],)):
         left = l["qty"] - done.get(l["id"], 0)
-        out.append(dict(id=l["id"], description=l["description"], qty=l["qty"], left=left,
+        out.append(dict(id=l["id"], description=l["description"], qty=l["qty"], left=left, stocked=bool(l["stocked"]),
                         each=round((l["net_amount"] + l["tax_amount"]) / l["qty"]) if l["qty"] else 0))
     return out
 
@@ -1485,87 +1533,14 @@ def refund(sid):
     """Refund some or all items of a sale: income, GST and stock are reversed, money goes back out."""
     db = get_db()
     d = request.get_json(silent=True) or {}
+    till = opt_int(d.get("till_id"))
     try:
         write_txn(db)  # Refund pressed twice at once: the second waits, then sees what is left to refund
         s = _sale(db, sid)
-        if s["voided"]:
-            raise PostingError("This sale was voided, so there is nothing to refund.")
         method = d.get("method") if d.get("method") in METHODS else s["method"] if s["method"] in METHODS else "card"
-        want = {int(k): float(v) for k, v in (d.get("lines") or {}).items() if float(v or 0) > 0}
-        if not want:
-            raise PostingError("Choose what to refund.")
-        lines = {l["id"]: l for l in db.execute("SELECT * FROM document_lines WHERE document_id=?",
-                                                (s["document_id"],))}
-        left = {l["id"]: l["left"] for l in _refundable(db, s)}
-        jl, total, tax, stock = [], 0, 0, []
-        for lid, q in want.items():
-            l = lines.get(lid)
-            if not l or q > left.get(lid, 0) + 1e-9:
-                raise PostingError("You can't refund more than was sold.")
-            # what is refunded so far (by quantity) and with this refund, each rounded the same way: the parts
-            # always add up to the line, so refunding a line one at a time returns its income and GST to the cent
-            done = l["qty"] - left[lid]
-            share = lambda amt, n: round_cents(amt * min(n / l["qty"], 1))
-            net = share(l["net_amount"], done + q) - share(l["net_amount"], done)
-            t = share(l["tax_amount"], done + q) - share(l["tax_amount"], done)
-            jl.append(dict(account_id=l["account_id"], debit=net, tax_code_id=l["tax_code_id"],
-                           memo=f"Refund {l['description']}"))
-            if t:
-                tc = tax_code(db, l["tax_code_id"])
-                jl.append(dict(account_id=(tc["collected_account_id"] if tc else None) or linked(db, "gst_collected"),
-                               debit=t, memo=f"{tax_word(db)} refund"))
-            total, tax = total + net + t, tax + t
-            if l["item_id"]:
-                stock.append((l, q))
-        if d.get("preview"):  # what the card machine must refund, before anything is approved or posted
-            return jsonify(ok=True, amount=total, method=method)
-        till = opt_int(d.get("till_id"))
-        txn_id = opt_int(d.get("terminal_txn_id"))
-        if method == "card" and not txn_id and T.provider_for(db, till) != "none":
-            raise PostingError("Card refunds on this till go back through the card machine.")
-        if txn_id:
-            x = T.get(db, txn_id)
-            if not x or x["kind"] != "refund" or x["status"] != "approved" or x["refund_id"] or x["amount"] != total:
-                raise PostingError("The card machine hasn't approved this refund (or it is already recorded).")
-        reason = str(d.get("reason") or "").strip()[:120]
-        if self_approves():
-            appr = self_approval(db, "refund", sid, total, reason or "Refund by manager")
-        else:
-            a = use_approval(db, d.get("approval_id"), "refund", sid)
-            appr, reason = a["id"], a["reason"]
-        today = date.today().isoformat()
-        jl.append(dict(account_id=linked(db, "pos_cash" if method == "cash" else "pos_card"), credit=total,
-                       memo=f"Refund {s['number']}"))
-        eid = post_entry(db, today, f"POS refund {s['number']}", "pos_refund", jl, reference=s["number"],
-                         contact_id=db.execute("SELECT contact_id FROM documents WHERE id=?",
-                                               (s["document_id"],)).fetchone()[0])
-        for l, q in stock:
-            item = db.execute("SELECT * FROM items WHERE id=?", (l["item_id"],)).fetchone()
-            if not item["is_inventoried"]:
-                continue
-            mv = db.execute("SELECT unit_cost FROM stock_movements WHERE source_type='invoice' AND source_id=? AND"
-                            " item_id=? ORDER BY id LIMIT 1", (s["document_id"], item["id"])).fetchone()
-            cost = mv["unit_cost"] if mv else item["avg_cost"]
-            stock_in(db, item["id"], q, cost, today, "pos_refund", eid, f"Refund {s['number']}",
-                     location_id=db.execute("SELECT location_id FROM documents WHERE id=?",
-                                            (s["document_id"],)).fetchone()[0])  # back where it was sold
-            amt = round_cents(cost * q)
-            if amt:
-                for acct, dr, cr in ((item["asset_account_id"] or linked(db, "inventory"), amt, 0),
-                                     (item["expense_account_id"] or linked(db, "cogs"), 0, amt)):
-                    db.execute("INSERT INTO journal_lines (entry_id, account_id, debit, credit, memo) VALUES"
-                               " (?,?,?,?,?)", (eid, acct, dr, cr, f"Refund stock {item['sku']}"))
-        shift = open_shift(db, till) if till else None
-        rid = db.execute("INSERT INTO pos_refunds (sale_id, entry_id, method, amount, tax, lines, reason, user_id,"
-                         " approval_id, shift_id) VALUES (?,?,?,?,?,?,?,?,?,?)",
-                         (sid, eid, method, total, tax, json.dumps({str(k): v for k, v in want.items()}), reason,
-                          g.user["id"], appr, shift["id"] if shift else None)).lastrowid
-        if txn_id:
-            try:
-                T.claim_for_refund(db, txn_id, rid, sid, total)
-            except T.TerminalError as e:
-                raise PostingError(str(e))
-        audit(db, "pos_refund", f"{s['number']} {total / 100:.2f} {method}: {reason}")
+        r = refund_lines(db, s, d, method, till)
+        if r.get("preview"):  # what the card machine must refund, before anything is approved or posted
+            return jsonify(ok=True, amount=r["amount"], method=method)
         db.commit()
     except (PostingError, ValueError, TypeError) as e:
         db.rollback()
@@ -1573,9 +1548,132 @@ def refund(sid):
     drawer = None
     if method == "cash":  # the money comes out of the drawer
         from .pos_drawer import open_drawer
-        drawer = open_drawer(db, till or s["till_id"], "refund", rid)
-    return jsonify(ok=True, refund_id=rid, amount=total, drawer_opened=bool(drawer and drawer["opened"]),
-                   drawer_error=drawer["error"] if drawer else None)
+        drawer = open_drawer(db, till or s["till_id"], "refund", r["refund_id"])
+    return jsonify(ok=True, refund_id=r["refund_id"], amount=r["amount"], drawer_opened=bool(drawer and drawer["opened"]),
+                   drawer_error=drawer["error"] if drawer else None, written_off=r["written_off"])
+
+
+def _want(raw):
+    try:
+        return {int(k): float(v) for k, v in (raw or {}).items() if float(v or 0) > 0}
+    except (TypeError, ValueError, AttributeError):
+        raise PostingError("Choose what to refund.")
+
+
+def refund_lines(db, s, d, method, till, exchange=False):
+    """The refund itself (inside the caller's transaction): d = {lines: {line_id: qty}, restock: {line_id: false},
+    approval_id, reason, terminal_txn_id, preview}. A line with restock false is faulty: it doesn't go back into stock
+    and its cost is written off (Inventory adjustments) instead of coming back off cost of sales.
+    exchange=True: part of an exchange (pos.sale): the money stays in the drawer as the new sale's payment.
+    Returns {refund_id, amount, tax, written_off} or {preview: True, amount}."""
+    sid = s["id"]
+    if s["voided"]:
+        raise PostingError("This sale was voided, so there is nothing to refund.")
+    want = _want(d.get("lines"))
+    if not want:
+        raise PostingError("Choose what to refund.")
+    keep_out = {int(k) for k, v in (d.get("restock") or {}).items() if v is False or str(v).lower() in ("0", "false")}
+    lines = {l["id"]: l for l in db.execute("SELECT * FROM document_lines WHERE document_id=?", (s["document_id"],))}
+    left = {l["id"]: l["left"] for l in _refundable(db, s)}
+    jl, total, tax, stock = [], 0, 0, []
+    for lid, q in want.items():
+        l = lines.get(lid)
+        if not l or q > left.get(lid, 0) + 1e-9:
+            raise PostingError("You can't refund more than was sold.")
+        # what is refunded so far (by quantity) and with this refund, each rounded the same way: the parts
+        # always add up to the line, so refunding a line one at a time returns its income and GST to the cent
+        done = l["qty"] - left[lid]
+        share = lambda amt, n: round_cents(amt * min(n / l["qty"], 1))
+        net = share(l["net_amount"], done + q) - share(l["net_amount"], done)
+        t = share(l["tax_amount"], done + q) - share(l["tax_amount"], done)
+        jl.append(dict(account_id=l["account_id"], debit=net, tax_code_id=l["tax_code_id"],
+                       memo=f"Refund {l['description']}"))
+        if t:
+            tc = tax_code(db, l["tax_code_id"])
+            jl.append(dict(account_id=(tc["collected_account_id"] if tc else None) or linked(db, "gst_collected"),
+                           debit=t, memo=f"{tax_word(db)} refund"))
+        total, tax = total + net + t, tax + t
+        if l["item_id"]:
+            stock.append((l, q, lid in keep_out))
+    if d.get("preview"):
+        return dict(preview=True, amount=total)
+    txn_id = opt_int(d.get("terminal_txn_id"))
+    if method == "card" and not txn_id and not exchange and T.provider_for(db, till) != "none":
+        raise PostingError("Card refunds on this till go back through the card machine.")
+    if txn_id:
+        x = T.get(db, txn_id)
+        if not x or x["kind"] != "refund" or x["status"] != "approved" or x["refund_id"] or x["amount"] != total:
+            raise PostingError("The card machine hasn't approved this refund (or it is already recorded).")
+    reason = str(d.get("reason") or "").strip()[:120]
+    if self_approves():
+        appr = self_approval(db, "refund", sid, total, reason or ("Exchange" if exchange else "Refund by manager"))
+    else:
+        a = use_approval(db, d.get("approval_id"), "refund", sid)
+        appr, reason = a["id"], a["reason"]
+    today = date.today().isoformat()
+    jl.append(dict(account_id=linked(db, "pos_cash" if method == "cash" else "pos_card"), credit=total,
+                   memo=f"{'Exchange' if exchange else 'Refund'} {s['number']}"))
+    eid = post_entry(db, today, f"POS {'exchange' if exchange else 'refund'} {s['number']}", "pos_refund", jl,
+                     reference=s["number"],
+                     contact_id=db.execute("SELECT contact_id FROM documents WHERE id=?",
+                                           (s["document_id"],)).fetchone()[0])
+    written_off = {}
+    for l, q, faulty in stock:
+        item = db.execute("SELECT * FROM items WHERE id=?", (l["item_id"],)).fetchone()
+        if not item["is_inventoried"]:
+            continue
+        mv = db.execute("SELECT unit_cost FROM stock_movements WHERE source_type='invoice' AND source_id=? AND"
+                        " item_id=? ORDER BY id LIMIT 1", (s["document_id"], item["id"])).fetchone()
+        cost = mv["unit_cost"] if mv else item["avg_cost"]
+        amt = round_cents(cost * q)
+        if faulty:
+            # faulty: it never goes back on the shelf. Its cost moves from cost of sales to stock written off.
+            written_off[str(l["id"])] = q
+            if amt:
+                for acct, dr, cr in ((linked(db, "stock_adjust"), amt, 0),
+                                     (item["expense_account_id"] or linked(db, "cogs"), 0, amt)):
+                    db.execute("INSERT INTO journal_lines (entry_id, account_id, debit, credit, memo) VALUES"
+                               " (?,?,?,?,?)", (eid, acct, dr, cr, f"Faulty return written off {item['sku']}"))
+            continue
+        stock_in(db, item["id"], q, cost, today, "pos_refund", eid, f"Refund {s['number']}",
+                 location_id=db.execute("SELECT location_id FROM documents WHERE id=?",
+                                        (s["document_id"],)).fetchone()[0])  # back where it was sold
+        if amt:
+            for acct, dr, cr in ((item["asset_account_id"] or linked(db, "inventory"), amt, 0),
+                                 (item["expense_account_id"] or linked(db, "cogs"), 0, amt)):
+                db.execute("INSERT INTO journal_lines (entry_id, account_id, debit, credit, memo) VALUES"
+                           " (?,?,?,?,?)", (eid, acct, dr, cr, f"Refund stock {item['sku']}"))
+    shift = open_shift(db, till) if till else None
+    rid = db.execute("INSERT INTO pos_refunds (sale_id, entry_id, method, amount, tax, lines, reason, user_id,"
+                     " approval_id, shift_id, written_off) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                     (sid, eid, method, total, tax, json.dumps({str(k): v for k, v in want.items()}), reason,
+                      g.user["id"], appr, shift["id"] if shift else None,
+                      json.dumps(written_off) if written_off else None)).lastrowid
+    if txn_id:
+        try:
+            T.claim_for_refund(db, txn_id, rid, sid, total)
+        except T.TerminalError as e:
+            raise PostingError(str(e))
+    audit(db, "pos_exchange_return" if exchange else "pos_refund",
+          f"{s['number']} {total / 100:.2f} {method}: {reason}" + (f" (faulty, not restocked: {len(written_off)})"
+                                                                     if written_off else ""))
+    return dict(refund_id=rid, amount=total, tax=tax, written_off=written_off)
+
+
+@bp.route("/sale/find")
+def find_sale():
+    """A receipt typed or scanned at the till (its number, as printed under the barcode) -> the sale."""
+    db = get_db()
+    q = "".join(str(request.args.get("q") or "").split()).upper()
+    if not q:
+        return jsonify(ok=False, error="Type or scan the receipt number."), 400
+    r = db.execute("SELECT p.id, p.voided, d.number, d.date, d.total FROM pos_sales p JOIN documents d"
+                   " ON d.id=p.document_id WHERE UPPER(d.number)=? ORDER BY p.id DESC LIMIT 1", (q,)).fetchone()
+    if not r:
+        return jsonify(ok=False, error=f"No sale has the receipt number {q}."), 404
+    if r["voided"]:
+        return jsonify(ok=False, error=f"Receipt {r['number']} was voided, so there's nothing to refund."), 400
+    return jsonify(ok=True, sale_id=r["id"], number=r["number"], date=r["date"], total=r["total"])
 
 
 from . import pos_card  # noqa: E402,F401  card terminal routes (riyeser/views/pos_card.py)
