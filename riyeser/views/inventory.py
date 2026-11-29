@@ -56,8 +56,28 @@ def edit(iid=None):
         from .variants import _flags
         vflags = _flags(item)
     prefill = None if item else (request.args.get("barcode") or "").strip()[:64] or None  # "add a product" from a scan
+    lk = lookups(db)
     return render_template("inventory/edit.html", item=item, defaults=defaults, categories=cats, has_photo=has_photo,
-                           suppliers=suppliers, vflags=vflags, prefill_barcode=prefill, **lookups(db))
+                           suppliers=suppliers, vflags=vflags, prefill_barcode=prefill, **lk,
+                           **_account_choices(lk["accounts"], item, defaults))
+
+
+# Each account box on the product form lists only the accounts that fit it (the owner: "a lot of items don't relate to
+# sales"). An account the product already uses, or the default, always stays in its list, so nothing changes by itself.
+ACCOUNT_KINDS = {"income": ("income", "other_income"),
+                 "cost": ("cost_of_sales", "expense", "other_expense"),
+                 "asset": ("asset",)}
+
+
+def _account_choices(accounts, item, defaults):
+    def pick(kind, keep):
+        keep = {k for k in keep if k}
+        return [a for a in accounts
+                if a["id"] in keep or (a["type"] in ACCOUNT_KINDS[kind] and not (kind == "asset" and a["is_bank"]))]
+    it = item or {}
+    return dict(income_accounts=pick("income", (it["income_account_id"] if item else None, defaults["income"])),
+                cost_accounts=pick("cost", (it["expense_account_id"] if item else None, defaults["cogs"])),
+                asset_accounts=pick("asset", (it["asset_account_id"] if item else None, defaults["asset"])))
 
 
 @guarded

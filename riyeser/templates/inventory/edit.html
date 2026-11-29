@@ -29,9 +29,9 @@
 <p class="muted" style="margin:6px 0 0;font-size:12.5px">A square-ish photo works best. It is shrunk automatically before saving.</p></div>
 <div><label>Selling price{{ ' (' ~ tl.ex ~ ')' if tl.has_tax }}{% if vf %} <small>for new variants</small>{% endif %}</label><input name="sell_price" value="{{ item.sell_price|cents if item }}"></div>
 <div><label>Buying price{{ ' (' ~ tl.ex ~ ')' if tl.has_tax }}</label><input name="buy_price" value="{{ item.buy_price|cents if item }}"></div>
-<div><label>Income account</label>{{ account_select('income_account_id', accounts, item.income_account_id if item else defaults.income) }}</div>
-<div><label>Expense / COGS account</label>{{ account_select('expense_account_id', accounts, item.expense_account_id if item else defaults.cogs) }}</div>
-<div><label>Inventory asset account</label>{{ account_select('asset_account_id', accounts, item.asset_account_id if item and item.asset_account_id else defaults.asset) }}</div>
+<div><label>Income account</label>{{ account_select('income_account_id', income_accounts, item.income_account_id if item else defaults.income) }}</div>
+<div><label>Expense / COGS account</label>{{ account_select('expense_account_id', cost_accounts, item.expense_account_id if item else defaults.cogs) }}</div>
+<div><label>Inventory asset account</label>{{ account_select('asset_account_id', asset_accounts, item.asset_account_id if item and item.asset_account_id else defaults.asset) }}</div>
 <div><label>Tax code when sold</label>{{ tax_select('sale_tax_code_id', tax_codes, item.sale_tax_code_id if item else (tax_codes|selectattr('code','equalto','GST')|first or tax_codes|selectattr('kind','equalto','gst')|first or {'id': None}).id) }}</div>
 <div><label>Tax code when bought</label>{{ tax_select('purchase_tax_code_id', tax_codes, item.purchase_tax_code_id if item else (tax_codes|selectattr('code','equalto','GST')|first or tax_codes|selectattr('kind','equalto','gst')|first or {'id': None}).id) }}</div>
 <div><label>Reorder level</label><input name="reorder_level" value="{{ '%g'|format(item.reorder_level) if item else 0 }}"></div>

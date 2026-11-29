@@ -57,3 +57,32 @@ def test_new_product_from_an_item_list_comes_back_to_it(tmp_path, monkeypatch):
     assert '"price": 15000' in body
     setup = c.get("/bookings/setup").get_data(as_text=True)
     assert "+ New product" in setup and "data-items" in setup and "Service call out" in setup
+
+
+def _options(page, name):
+    import re
+    sel = re.search(r'<select name="%s".*?</select>' % name, page, re.S).group(0)
+    return re.findall(r'<option value="(\d+)"', sel)
+
+
+def test_each_account_box_lists_only_the_accounts_that_fit(tmp_path, monkeypatch):
+    monkeypatch.setenv("RIYESER_APP_EDITION", "pos")
+    app, c = _client(tmp_path)
+    with app.app_context():
+        db = get_db()
+        kind = {str(r["id"]): (r["type"], r["is_bank"]) for r in db.execute("SELECT id, type, is_bank FROM accounts")}
+    page = c.get("/inventory/new").get_data(as_text=True)
+    inc, cost, asset = (_options(page, n) for n in ("income_account_id", "expense_account_id", "asset_account_id"))
+    assert inc and all(kind[i][0] in ("income", "other_income") for i in inc)
+    assert cost and all(kind[i][0] in ("cost_of_sales", "expense", "other_expense") for i in cost)
+    assert asset and all(kind[i][0] == "asset" and not kind[i][1] for i in asset)
+    # a product already using another kind of account keeps it in its list
+    with app.app_context():
+        db = get_db()
+        odd = db.execute("SELECT id FROM accounts WHERE type='liability' ORDER BY id LIMIT 1").fetchone()["id"]
+    _new(c, sku="DEP", name="Deposit")
+    with app.app_context():
+        db = get_db()
+        iid = db.execute("SELECT id FROM items WHERE sku='DEP'").fetchone()["id"]
+        db.execute("UPDATE items SET income_account_id=? WHERE id=?", (odd, iid)); db.commit()
+    assert str(odd) in _options(c.get(f"/inventory/{iid}/edit").get_data(as_text=True), "income_account_id")
