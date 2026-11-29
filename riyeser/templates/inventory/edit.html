@@ -5,7 +5,7 @@
 {% if item and item.has_variants %}<p class="sub">A product with variants. What you set here (category, accounts, tax, name) applies to all of its variants; each variant's SKU, barcode, price, cost and stock are on its Variants page.</p>
 {% elif item and item.parent_id %}<p class="sub">A variant of <a href="{{ url_for('inventory.variants', iid=item.parent_id) }}">its product</a>. Its category, accounts and tax follow the product.</p>{% endif %}</div>
 {% if item and not item.parent_id %}<div class="actions"><a class="btn" href="{{ url_for('inventory.variants', iid=item.id) }}">{{ 'Variants' if item.has_variants else 'Add variants (size, colour…)' }}</a></div>{% endif %}</div>
-<form method="post" class="card" id="itemForm"><div class="fields">
+<form method="post" class="card" id="itemForm">{% if request.values.get('picker') %}<input type="hidden" name="picker" value="1">{% endif %}<div class="fields">
 <div><label>SKU / item number</label><input name="sku" value="{{ item.sku if item }}" required></div>
 <div><label>Name</label><input name="name" value="{{ item.name if item }}" required></div>
 <div><label>Category (POS tab)</label><input name="category" list="cats" value="{{ item.category or '' if item }}" placeholder="e.g. Coffee, Mains, Hardware">

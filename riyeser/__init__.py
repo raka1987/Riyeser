@@ -214,6 +214,8 @@ def create_app(test_config=None):
                        "title": dbmod.EDITIONS[ed]["title"] if ed else "Riyeser Accounting",
                        "letter": {"basic": "B", "enterprise": "P"}.get(ed, "R"),
                        "cls": {"basic": "ed-basic", "enterprise": "ed-plus"}.get(ed, ""), "separate": bool(app_edition())}
+        # Products (the same screens everywhere); stocktakes, adjustments and stock reports only where stock is kept
+        product["stock_here"] = not (is_invoices_app() or is_bookings_app() or is_estimate_app())
         product["pos_separate"] = is_accounting_app() or is_invoices_app() or is_bookings_app() or is_estimate_app()
         product["bookings_separate"] = is_accounting_app() or is_invoices_app() or is_pos_app() or is_estimate_app()  # Accounting builds: the till is in Riyeser POS
         product["estimate_separate"] = app_edition() is not None or is_invoices_app() or is_bookings_app() or is_pos_app()
@@ -379,6 +381,11 @@ def _separate_app_redirect(endpoint):
 
 # Riyeser Invoices (free): quotes, invoices, customers, receiving payments and who owes you. Everything else is
 # Riyeser Accounting's, and opens there with the same company file.
+# Products: every app can list, add and change them (the same screens as POS and Accounting), so no app needs another
+# one to work. Stocktakes, adjustments, locations and transfers stay in POS and Accounting.
+PRODUCT_ENDPOINTS = {"inventory.index", "inventory.edit", "inventory.view", "inventory.variants",
+                     "inventory.variants_export", "inventory.variants_import", "pos.photo"}
+
 INVOICES_APP_ENDPOINTS = ("companies.", "help.", "auth.", "backups.", "email.", "online.")
 INVOICES_APP_EXACT = {"static", "core.company", "core.invoices_upgrade", "core.bookings_app", "documents.save_pdf",
                       "core.dashboard", "core.today", "core.estimate_app"}   # Today is the home screen
@@ -386,7 +393,7 @@ INVOICES_APP_EXACT = {"static", "core.company", "core.invoices_upgrade", "core.b
 
 def _invoices_app_redirect(endpoint):
     from . import perms
-    if endpoint in INVOICES_APP_EXACT or endpoint.startswith(INVOICES_APP_ENDPOINTS):
+    if endpoint in INVOICES_APP_EXACT or endpoint in PRODUCT_ENDPOINTS or endpoint.startswith(INVOICES_APP_ENDPOINTS):
         return None
     if endpoint == "reports.show" and (request.view_args or {}).get("name") == "aged_receivables":
         return None
@@ -406,7 +413,8 @@ def _bookings_app_redirect(endpoint):
     from . import perms
     home = url_for("bookings.calendar")
     if endpoint.startswith(("bookings.", "companies.", "help.", "auth.", "backups.", "email.", "online.")) or \
-            endpoint in ("static", "core.company", "core.dashboard", "core.today", "core.estimate_app"):   # Today is the home screen
+            endpoint in ("static", "core.company", "core.dashboard", "core.today", "core.estimate_app") or \
+            endpoint in PRODUCT_ENDPOINTS:   # Today is the home screen
         return None
     if endpoint.startswith(("documents.", "contacts.")):
         try:
@@ -429,7 +437,7 @@ ESTIMATE_QUOTE_ENDPOINTS = {"documents.view", "documents.email", "documents.save
 def _estimate_app_redirect(endpoint):
     from . import perms
     if endpoint.startswith(("estimate.", "companies.", "help.", "auth.", "backups.", "email.")) or \
-            endpoint in ("static", "core.bookings_app", "core.invoices_upgrade"):
+            endpoint in ("static", "core.bookings_app", "core.invoices_upgrade") or endpoint in PRODUCT_ENDPOINTS:
         return None
     if endpoint in ("core.dashboard", "core.today"):
         return redirect(url_for("estimate.index"))   # the Estimates list is the home screen

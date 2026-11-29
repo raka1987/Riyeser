@@ -9,7 +9,7 @@
 {% if product.key == 'estimate' or (request.endpoint or '').startswith('estimate.') %}<link rel="stylesheet" href="{{ url_for('static', filename='measure/estimate.css') }}">{% endif %}
 {% block head %}{% endblock %}
 </head>
-<body class="{{ product.cls }}">
+<body class="{{ product.cls }}{{ ' picker' if request.values.get('picker') }}">
 {% set ep = request.endpoint or '' %}
 {% macro nav(endpoint, label) -%}
 <a href="{{ url_for(endpoint, **kwargs) }}" class="{{ 'on' if request.path == url_for(endpoint, **kwargs) }}">{{ label }}</a>
@@ -47,6 +47,7 @@
     {% if can('sales') %}<a class="home{{ ' on' if ep.startswith('contacts.') }}" href="{{ url_for('contacts.index', kind='customer') }}">{{ icon('pay') }}<span>Customers</span></a>{% endif %}
     <a class="home{{ ' on' if ep == 'estimate.settings' }}" href="{{ url_for('estimate.settings') }}">{{ icon('setup') }}<span>Settings</span></a>
     <a class="home{{ ' on' if ep == 'estimate.help_page' }}" href="{{ url_for('estimate.help_page') }}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/></svg><span>Help</span></a>
+    {% if can('stock') %}{% call sec('stock', 'Products') %}{{ nav('inventory.index', 'Products') }}{{ nav('inventory.edit', 'New product') }}{% endcall %}{% endif %}
     {% call sec('setup', 'More') %}<a href="{{ url_for('companies.index') }}">Companies</a>{% if can('setup') %}{{ nav('branding.index', 'Business details & branding') }}{{ nav('core.country', 'Country & tax') }}{% endif %}{% if user and user.role == 'admin' %}{{ nav('auth.users', 'Users') }}{% endif %}{% if can('setup') %}{{ nav('backups.index', 'Backups') }}{{ nav('email.index', 'Email') }}{% endif %}{{ nav('help.diagnostics_view', 'Support diagnostics') }}{% endcall %}
     {% elif bk_app %}
     <a class="brand book" href="{{ url_for('bookings.calendar') }}"><div class="logo">Bk</div><div>{{ product.app }}<small>Riyeser</small></div></a>
@@ -54,6 +55,7 @@
     <a class="home{{ ' on' if ep in ('bookings.calendar', 'bookings.week', 'bookings.upcoming') }}" href="{{ url_for('bookings.calendar') }}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 14h3"/></svg><span>Calendar</span></a>
     <a class="home{{ ' on' if ep.startswith('companies.') }}" href="{{ url_for('companies.index') }}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21V8l6-4v17M9 21h12V10l-6-3v14M13 11h2M13 15h2M5 11h2M5 15h2"/></svg><span>Companies</span></a>
     {% if can('bookings') %}{% call sec('sales', 'Bookings') %}{% if can('bookings', 2) %}{{ nav('bookings.edit', 'New booking') }}{% endif %}{{ nav('bookings.calendar', 'Day') }}{{ nav('bookings.week', 'Week') }}{{ nav('bookings.upcoming', 'List & to invoice') }}{% if can('sales') %}{{ nav('contacts.index', 'Customers', kind='customer') }}{{ nav('documents.index', 'Invoices', side='sale') }}{% endif %}{% endcall %}{% endif %}
+    {% if can('stock') %}{% call sec('stock', 'Products') %}{{ nav('inventory.index', 'Products') }}{{ nav('inventory.edit', 'New product') }}{% endcall %}{% endif %}
     {% call sec('setup', 'Setup') %}{% if can('sales') %}{{ nav('online.index', 'Online orders & bookings') }}{% endif %}{% if can('setup') %}{{ nav('online.settings', 'Online connections') }}{% endif %}{{ nav('bookings.setup', 'Bookings setup') }}{% if can('setup') %}{{ nav('branding.index', 'Business details & branding') }}{{ nav('core.country', 'Country & tax') }}{% endif %}{% if user and user.role == 'admin' %}{{ nav('auth.users', 'Users & roles') }}{% endif %}{% if can('setup') %}{{ nav('backups.index', 'Backups') }}{{ nav('email.index', 'Email') }}{% endif %}{{ nav('help.index', 'Help') }}{{ nav('help.diagnostics_view', 'Support diagnostics') }}{% endcall %}
     {% elif inv_app %}
     <a class="brand inv" href="{{ url_for('documents.index', side='sale') }}"><div class="logo">In</div><div>{{ product.app }}<small><span class="ed-pill">Free</span> Riyeser</small></div></a>
@@ -63,6 +65,7 @@
     <a class="home{{ ' on' if ep.startswith('companies.') }}" href="{{ url_for('companies.index') }}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21V8l6-4v17M9 21h12V10l-6-3v14M13 11h2M13 15h2M5 11h2M5 15h2"/></svg><span>Companies</span></a>
     {% if can('sales') %}{% call sec('sales', 'Sales') %}{{ nav('documents.edit', 'New invoice', side='sale') }}{{ nav('documents.edit', 'New quote', side='sale', status='quote') }}{{ nav('documents.index', 'All invoices', side='sale') }}{{ nav('documents.pay', 'Receive payments', side='sale') }}{{ nav('contacts.statements_all', 'Statements') }}{{ nav('contacts.index', 'Customers', kind='customer') }}{% endcall %}
     {% call sec('reports', 'Reports') %}{{ nav('reports.show', 'Who owes me', name='aged_receivables') }}{% endcall %}{% endif %}
+    {% if can('stock') %}{% call sec('stock', 'Products') %}{{ nav('inventory.index', 'Products') }}{{ nav('inventory.edit', 'New product') }}{% endcall %}{% endif %}
     {% call sec('setup', 'Setup') %}{% if can('sales') %}{{ nav('online.index', 'Online orders & bookings') }}{% endif %}{% if can('setup') %}{{ nav('online.settings', 'Online connections') }}{% endif %}{% if can('setup') %}{{ nav('core.company', 'Company details') }}{{ nav('branding.index', 'Business details & branding') }}{{ nav('core.country', 'Country & tax') }}{% endif %}{% if user and user.role == 'admin' %}{{ nav('auth.users', 'Users') }}{% endif %}{{ nav('core.invoices_upgrade', 'Need stock or bills?') }}{% if can('setup') %}{{ nav('backups.index', 'Backups') }}{{ nav('email.index', 'Email') }}{% endif %}{{ nav('help.index', 'Help') }}{{ nav('help.diagnostics_view', 'Support diagnostics') }}{% endcall %}
     {% elif pos_app %}
     <a class="brand pos" href="{{ url_for('pos.register') }}"><div class="logo">Po</div><div>{{ product.app }}<small>Riyeser</small></div></a>

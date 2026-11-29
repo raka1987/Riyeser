@@ -139,5 +139,35 @@
     if (url && internal(String(url))) { view(new URL(String(url), location.href).href); return null; }
     return open0 ? open0.call(window, url, name, features) : null;
   };
-  window.RiyeserInApp = { print, view, internal, closeViewer, askClose, printing: tell };
+  // "+ New product" beside an item list (a[data-new-item="<the list's id>"]): the same product form in the panel, so
+  // nothing typed on this page is lost; once saved (inventory/picked.html) the product is added to every item list
+  // on the page (select[data-items]) and chosen in the one it came from.
+  let pickFor = null;
+  document.addEventListener('click', e => {
+    const a = e.target.closest && e.target.closest('a[data-new-item]'); if (!a) return;
+    e.preventDefault(); e.stopPropagation();
+    pickFor = a.getAttribute('data-new-item') || null;
+    const u = new URL(a.href, location.href); u.searchParams.set('picker', '1');
+    view(u.href, (a.textContent || 'New product').replace(/^\+\s*/, '').trim());
+  }, true);
+  function itemAdded(it) {
+    const label = it.sku && it.sku !== it.name ? it.name + ' (' + it.sku + ')' : it.name;
+    document.querySelectorAll('select[data-items]').forEach(sel => {
+      let o = Array.from(sel.options).find(x => x.value === String(it.id));
+      if (!o) {
+        const mode = sel.dataset.items;   // how that list names its items: 'sku', 'sku name' or (default) the name
+        o = new Option(mode === 'sku' ? it.sku : mode === 'sku name' ? it.sku + ' ' + it.name : label, String(it.id));
+        o.dataset.price = it.price; o.dataset.tax = it.tax == null ? '' : it.tax; sel.add(o);
+      }
+      if (pickFor && (sel.id === pickFor || sel.closest('[data-new-item-for="' + pickFor + '"]'))) {
+        sel.value = String(it.id); sel.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    });
+    // invoice lines fill in the description, price, account and tax from this list (static/app.js)
+    if (window.RIYESER_ITEMS && !window.RIYESER_ITEMS[it.id])
+      window.RIYESER_ITEMS[it.id] = { name: it.name, price: (it.price || 0) / 100, account: it.account, tax: it.tax };
+    pickFor = null;
+    closeViewer();
+  }
+  window.RiyeserInApp = { print, view, internal, closeViewer, askClose, printing: tell, itemAdded };
 })();

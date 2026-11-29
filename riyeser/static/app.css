@@ -357,3 +357,6 @@ h3.qopts-on{margin-top:var(--sp-4)}
 .logo-prev.mono{width:150px;height:70px;background:#fff}
 .brand-prev{border:1px solid var(--line);border-radius:var(--r-md);padding:20px;background:#fff;max-width:760px}
 .brand-prev .brand-head{margin-bottom:0}
+
+/* "+ New product" from an item list: the same product form, in the in-app panel, without the menus */
+body.picker .side,body.picker .top,body.picker .scrim{display:none!important}body.picker .content{padding:16px}

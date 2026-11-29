@@ -25,9 +25,9 @@
 <td><input name="l_rate" value="{{ l.rate|cents if l.rate else '' }}" style="width:80px" inputmode="decimal" aria-label="Rate"></td>
 <td><input name="l_cost" value="{{ l.cost|cents if l.cost else '' }}" style="width:80px" inputmode="decimal" aria-label="Your cost"></td>
 <td><input name="l_min" value="{{ l.min_charge|cents if l.min_charge else '' }}" style="width:70px" inputmode="decimal" aria-label="Minimum charge"></td>
-<td><select name="l_item" aria-label="Stock item"><option value="">—</option>{% for i in items %}<option value="{{ i.id }}" {{ 'selected' if l.item_id == i.id }}>{{ i.sku }} {{ i.name }}</option>{% endfor %}</select></td>
+<td><select name="l_item" aria-label="Product" data-items="sku name"><option value="">—</option>{% for i in items %}<option value="{{ i.id }}" {{ 'selected' if l.item_id == i.id }}>{{ i.sku }} {{ i.name }}</option>{% endfor %}</select></td>
 </tr>{% endfor %}</tbody></table></div>
-<p class="small muted">Leave a description empty to drop that line. Save to get three more empty lines.</p>
+<p class="small muted">Leave a description empty to drop that line. Save to get three more empty lines.{% if not read_only and can('stock', 2) %} <a class="btn sm" href="{{ url_for('inventory.edit') }}" data-new-item="">+ New product</a>{% endif %}</p>
 {% if not read_only %}<div class="est-foot"><a class="btn" href="{{ url_for('estimate.templates') }}">← Templates</a><button class="btn pri big">Save template</button></div>{% endif %}
 </form>
 {% endblock %}

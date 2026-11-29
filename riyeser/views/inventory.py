@@ -107,6 +107,9 @@ def _save(iid):
     propagate(db, iid)  # a product with variants: they follow its category, accounts, tax and name
     _save_photo(db, iid, f)
     audit(db, "save_item", vals[0])
+    if f.get("picker"):   # "+ New product" from an item list: hand the new product back to that list
+        return render_template("inventory/picked.html", item=db.execute(
+            "SELECT id, sku, name, sell_price, sale_tax_code_id, income_account_id FROM items WHERE id=?", (iid,)).fetchone())
     flash(f"Item {vals[0]} saved.", "ok")
     return redirect(url_for("inventory.view", iid=iid))
 
