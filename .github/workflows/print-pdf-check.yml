@@ -4,7 +4,7 @@ name: Print to PDF check
 on:
   push:
     branches: [fix/print-pdf]
-    paths: [packaging/print_pdf_check.py, .github/workflows/print-pdf-check.yml, riyeser/desktop.py]
+    paths: [packaging/print_pdf_check.py, packaging/pdfjs-check/**, .github/workflows/print-pdf-check.yml, riyeser/desktop.py]
   workflow_dispatch:
 jobs:
   check:
@@ -36,6 +36,17 @@ jobs:
             python packaging/print_pdf_check.py --variant $v --out $out
             Set-Printer -Name "Microsoft Print to PDF" -PortName "PORTPROMPT:"
           }
+          # as on the till: no file port, so Windows asks where to save ("Save Print Output As")
+          Write-Host "===== frame, Save Print Output As"
+          python packaging/print_pdf_check.py --variant frame --out "$PWD\out\frame_saveas.pdf"
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Open each PDF with pdf.js 4.10 (Riyeser PDF's engine)
+        shell: pwsh
+        run: |
+          cd packaging/pdfjs-check
+          npm install --no-audit --no-fund
+          node check.mjs (Get-ChildItem ..\..\out\*.pdf | ForEach-Object FullName)
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: print-pdf, path: out/ }
