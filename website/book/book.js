@@ -275,7 +275,7 @@
       + (p.phone ? '<div><dt>Phone</dt><dd><a href="tel:' + esc(String(p.phone).replace(/[^0-9+]/g, '')) + '">' + esc(p.phone) + '</a></dd></div>' : '')
       + (list ? '<div><dt>Opening hours</dt><dd><ul class="hours">' + list + '</ul></dd></div>' : '');
     return '<aside class="side" aria-label="About ' + esc(p.name) + '">' + (rows ? '<section class="card about"><h2>' + esc(p.name) + '</h2><dl>' + rows + '</dl></section>' : '')
-      + '<section class="card trust"><span>Available times come straight from ' + esc(p.name) + '\'s calendar. You\'ll get a confirmation by text or email.</span><span>No account needed. No cookies or tracking.</span></section></aside>';
+      + '<section class="card trust"><span>Available times come straight from ' + esc(p.name) + '\'s calendar.' + (p.engine ? ' Your booking goes straight into it, and you get your own link to see or cancel it.' : ' You\'ll get a confirmation by text or email.') + '</span><span>No account needed. No cookies or tracking.</span></section></aside>';
   }
   // The Riyeser wordmark (assets/logo-wordmark.svg, the same paths): letters in the text colour, the swoosh brand blue.
   var WM_SW = 'M2 29C62 15 172 8 266 11C178 15 78 23 7 41Z';
