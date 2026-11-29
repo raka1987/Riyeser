@@ -307,3 +307,8 @@
   Planned tabs can't be pressed; the keyboard; Lock now; an admin has no Billing and sees no amounts; staff have no Control centre at all;
   Simple and Full; dark. No database change: `rules-test.sql` and `security-test.sql` are as they were. Riyeser Central:
   `desktop/test/control-centre.test.js` and `desktop/test/ui/control-centre-ui.js`; the documents are in `docs/control-centre/`.
+- `bookings-engine-test.sql`: Riyeser Bookings 2.0, the shared calendar (book any minute, buffers and travel, hours and
+  leave, rooms and staff together, moves that fail leave the booking as it was, cancelling frees the time,
+  Idempotency-Key, On my way only at the customer's address, View sees only their own, another business sees nothing).
+  Same set-up as `rules-test.sql`. Then `PSQL="psql -d <that database>" sh bookings-race-test.sh`: two people take the
+  last slot at once and only one gets it.

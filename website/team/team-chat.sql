@@ -11242,3 +11242,609 @@ revoke all on function public.person_invite_create(uuid, text, text, boolean, uu
   public.join_with_person_code(text, text), public.set_person_access(uuid, uuid, text[], jsonb), public.request_join_any(text, text, text) from public, anon;
 grant execute on function public.person_invite_create(uuid, text, text, boolean, uuid[], text[], jsonb, int), public.person_invite_cancel(uuid),
   public.join_with_person_code(text, text), public.set_person_access(uuid, uuid, text[], jsonb), public.request_join_any(text, text, text) to authenticated;
+
+-- ================================================================ Riyeser Bookings 2.0: one shared calendar
+-- The one place every booking lives for a business that's online: the office, staff phones, the booking page,
+-- the widget and the API all read and write here, so a time taken on one PC is taken everywhere at once.
+-- (Riyeser Bookings used on its own, not linked to a business, keeps its own calendar on the PC as before.)
+-- The rules (the owner's development guide, "Booking engine and assignment"):
+--   * times are half-open [start, end), in UTC, with the location's time zone kept for showing them;
+--   * a booking holds its resources (staff, rooms, tables, vehicles, equipment) for its time plus the service's
+--     buffers, and for a service at the customer's address (trades), the travel allowance before it;
+--   * every check (business, service, hours, leave, every resource's capacity) is made in one transaction, with the
+--     resources locked, so two people can't take the last place at the same moment;
+--   * moving a booking replaces its allocations or leaves the original exactly as it was;
+--   * the same Idempotency-Key gives the same answer; with a different body, an error;
+--   * "On my way" and "Arrived" only for a service done at the customer's address;
+--   * each change is written to bk_outbox in the same transaction (emails, webhooks and live updates go after commit).
+-- Who may: the person's Bookings level (Riyeser Central → People): 3 Full (set up, override hours), 2 Add & edit
+-- (book, move, cancel), 1 View (their own schedule only, and its status), 0 none. Owners and admins: 3. Not set: 2.
+
+create table if not exists public.bk_locations (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  name text not null check (length(trim(name)) between 1 and 80),
+  timezone text not null default 'UTC' check (length(timezone) between 1 and 60),
+  address text check (length(address) <= 300),
+  active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+create index if not exists bk_locations_ws on public.bk_locations (workspace_id);
+
+create table if not exists public.bk_resources (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  location_id uuid references public.bk_locations(id) on delete set null,
+  kind text not null default 'staff' check (kind in ('staff', 'room', 'table', 'vehicle', 'equipment')),
+  name text not null check (length(trim(name)) between 1 and 80),
+  user_id uuid references auth.users(id) on delete set null,       -- staff: the Riyeser person (My schedule)
+  capacity int not null default 1 check (capacity between 1 and 1000),
+  skills text[] not null default '{}' check (cardinality(skills) <= 30),
+  colour text check (colour ~ '^#[0-9a-fA-F]{6}$'),
+  active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+create index if not exists bk_resources_ws on public.bk_resources (workspace_id, kind);
+
+create table if not exists public.bk_services (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  name text not null check (length(trim(name)) between 1 and 80),
+  description text check (length(description) <= 1000),
+  minutes int not null default 60 check (minutes between 5 and 10080),
+  buffer_before int not null default 0 check (buffer_before between 0 and 480),
+  buffer_after int not null default 0 check (buffer_after between 0 and 480),
+  travel_minutes int not null default 0 check (travel_minutes between 0 and 480),
+  at_customer boolean not null default false,          -- done at the customer's address: On my way / Arrived
+  price_cents bigint not null default 0 check (price_cents between 0 and 100000000000),
+  max_quantity int not null default 1 check (max_quantity between 1 and 1000),
+  assignment text not null default 'auto' check (assignment in ('auto', 'manual')),
+  product_ref text check (length(product_ref) <= 64),  -- the POS / Invoices product, for the handover
+  active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+create index if not exists bk_services_ws on public.bk_services (workspace_id);
+
+-- What a service needs at once (none listed: one staff member)
+create table if not exists public.bk_service_needs (
+  id bigint generated always as identity primary key,
+  service_id uuid not null references public.bk_services(id) on delete cascade,
+  kind text not null check (kind in ('staff', 'room', 'table', 'vehicle', 'equipment')),
+  qty int not null default 1 check (qty between 1 and 20),
+  skill text check (length(skill) <= 40)
+);
+create index if not exists bk_service_needs_service on public.bk_service_needs (service_id);
+
+-- Working hours, in the location's local time (a resource with none: no limit, e.g. a table or a van)
+create table if not exists public.bk_hours (
+  id bigint generated always as identity primary key,
+  resource_id uuid not null references public.bk_resources(id) on delete cascade,
+  weekday int not null check (weekday between 0 and 6),   -- 0 Sunday … 6 Saturday
+  starts time not null,
+  ends time not null check (ends > starts or ends = '00:00'),   -- 00:00 as the end: midnight
+  effective_from date,
+  effective_to date
+);
+create index if not exists bk_hours_resource on public.bk_hours (resource_id, weekday);
+
+-- Leave and closures: a person (resource), a location, or the whole business (both empty)
+create table if not exists public.bk_exceptions (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  resource_id uuid references public.bk_resources(id) on delete cascade,
+  location_id uuid references public.bk_locations(id) on delete cascade,
+  kind text not null default 'leave' check (kind in ('leave', 'closed')),
+  starts_at timestamptz not null,
+  ends_at timestamptz not null check (ends_at > starts_at),
+  note text check (length(note) <= 200)
+);
+create index if not exists bk_exceptions_ws on public.bk_exceptions (workspace_id, starts_at);
+
+create table if not exists public.bk_customers (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  name text not null check (length(trim(name)) between 1 and 120),
+  company text check (length(company) <= 120),
+  email text check (length(email) <= 200),
+  phone text check (length(phone) <= 40),
+  address text check (length(address) <= 300),
+  search text not null default '',                     -- lower-case name, company, email and phone digits
+  created_at timestamptz not null default now()
+);
+create index if not exists bk_customers_ws on public.bk_customers (workspace_id, lower(email));
+
+create table if not exists public.bk_bookings (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  ref text not null,
+  location_id uuid references public.bk_locations(id) on delete set null,
+  service_id uuid not null references public.bk_services(id),
+  customer_id uuid references public.bk_customers(id) on delete set null,
+  starts_at timestamptz not null,
+  ends_at timestamptz not null check (ends_at > starts_at),
+  timezone text not null default 'UTC',
+  quantity int not null default 1 check (quantity between 1 and 1000),
+  status text not null default 'booked' check (status in ('pending', 'booked', 'confirmed', 'on_way', 'arrived', 'done', 'cancelled', 'no_show')),
+  source text not null default 'desk' check (source in ('desk', 'phone', 'web', 'api', 'import')),
+  version int not null default 1,
+  notes text check (length(notes) <= 2000),
+  site_address text check (length(site_address) <= 300),
+  cancel_reason text check (length(cancel_reason) <= 300),
+  legacy_ref text check (length(legacy_ref) <= 80),     -- the old booking it was moved from (the migration)
+  created_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (workspace_id, ref)
+);
+create index if not exists bk_bookings_time on public.bk_bookings (workspace_id, starts_at);
+
+create table if not exists public.bk_allocations (
+  id bigint generated always as identity primary key,
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  booking_id uuid not null references public.bk_bookings(id) on delete cascade,
+  resource_id uuid not null references public.bk_resources(id) on delete cascade,
+  span tstzrange not null,           -- the time held: the booking plus buffers and travel
+  qty int not null default 1 check (qty between 1 and 1000)
+);
+create index if not exists bk_allocations_resource on public.bk_allocations (resource_id);
+create index if not exists bk_allocations_span on public.bk_allocations using gist (span);
+create index if not exists bk_allocations_booking on public.bk_allocations (booking_id);
+
+create table if not exists public.bk_idempotency (
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  key text not null check (key ~ '^[A-Za-z0-9._:-]{1,100}$'),
+  body_hash text not null,
+  result json not null,
+  created_at timestamptz not null default now(),
+  primary key (workspace_id, key)
+);
+
+create table if not exists public.bk_outbox (
+  id bigint generated always as identity primary key,
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  event text not null check (event in ('booking.created', 'booking.confirmed', 'booking.rescheduled', 'booking.cancelled',
+                                        'booking.completed', 'booking.status', 'assignment.changed', 'availability.changed')),
+  booking_id uuid,
+  payload jsonb not null default '{}',
+  created_at timestamptz not null default now(),
+  sent_at timestamptz
+);
+create index if not exists bk_outbox_waiting on public.bk_outbox (created_at) where sent_at is null;
+
+do $$ declare t text; begin
+  foreach t in array array['bk_locations', 'bk_resources', 'bk_services', 'bk_service_needs', 'bk_hours', 'bk_exceptions',
+                           'bk_customers', 'bk_bookings', 'bk_allocations', 'bk_idempotency', 'bk_outbox'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('revoke all on public.%I from anon, authenticated', t);
+  end loop;
+end $$;
+
+-- ---------------------------------------------------------------- who may do what
+create or replace function public.bk_level(ws uuid) returns int
+  language sql stable security definer set search_path = public as $$
+  select coalesce((select case
+      when m.role in ('owner', 'admin') then 3
+      when m.programs is not null and not ('bookings' = any (m.programs)) then 0
+      when m.levels ? 'bookings' then least(greatest((m.levels ->> 'bookings')::int, 0), 3)
+      else 2 end
+    from members m where m.workspace_id = ws and m.user_id = auth.uid()), 0)
+$$;
+-- The bookings someone with View (1) may see: the ones they're working on
+create or replace function public.bk_mine(b uuid) returns boolean
+  language sql stable security definer set search_path = public as $$
+  select exists (select 1 from bk_allocations a join bk_resources r on r.id = a.resource_id
+                 where a.booking_id = b and r.user_id = auth.uid())
+$$;
+
+grant select on public.bk_locations, public.bk_resources, public.bk_services, public.bk_service_needs, public.bk_hours,
+  public.bk_exceptions, public.bk_customers, public.bk_bookings, public.bk_allocations to authenticated;
+drop policy if exists bk_loc_read on public.bk_locations;
+create policy bk_loc_read on public.bk_locations for select to authenticated using (public.bk_level(workspace_id) >= 1);
+drop policy if exists bk_res_read on public.bk_resources;
+create policy bk_res_read on public.bk_resources for select to authenticated using (public.bk_level(workspace_id) >= 1);
+drop policy if exists bk_svc_read on public.bk_services;
+create policy bk_svc_read on public.bk_services for select to authenticated using (public.bk_level(workspace_id) >= 1);
+drop policy if exists bk_need_read on public.bk_service_needs;
+create policy bk_need_read on public.bk_service_needs for select to authenticated
+  using (exists (select 1 from bk_services s where s.id = service_id and public.bk_level(s.workspace_id) >= 1));
+drop policy if exists bk_hours_read on public.bk_hours;
+create policy bk_hours_read on public.bk_hours for select to authenticated
+  using (exists (select 1 from bk_resources r where r.id = resource_id and public.bk_level(r.workspace_id) >= 1));
+drop policy if exists bk_exc_read on public.bk_exceptions;
+create policy bk_exc_read on public.bk_exceptions for select to authenticated using (public.bk_level(workspace_id) >= 1);
+drop policy if exists bk_cust_read on public.bk_customers;
+create policy bk_cust_read on public.bk_customers for select to authenticated using (public.bk_level(workspace_id) >= 2);
+drop policy if exists bk_book_read on public.bk_bookings;
+create policy bk_book_read on public.bk_bookings for select to authenticated
+  using (public.bk_level(workspace_id) >= 2 or (public.bk_level(workspace_id) = 1 and public.bk_mine(id)));
+drop policy if exists bk_alloc_read on public.bk_allocations;
+create policy bk_alloc_read on public.bk_allocations for select to authenticated
+  using (public.bk_level(workspace_id) >= 2 or (public.bk_level(workspace_id) = 1 and public.bk_mine(booking_id)));
+
+-- live updates for every PC and phone
+do $$ begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'bk_bookings') then
+      alter publication supabase_realtime add table public.bk_bookings; end if;
+    if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'bk_allocations') then
+      alter publication supabase_realtime add table public.bk_allocations; end if;
+  end if;
+end $$;
+
+-- a refusal with a code the programs and the API can act on (hint): forbidden, not_found, invalid, conflict, stale
+create or replace function public.bk_fail(code text, msg text) returns void language plpgsql as $$
+begin raise exception '%', msg using hint = code; end $$;
+
+create or replace function public.bk_need(ws uuid, lvl int) returns void
+  language plpgsql stable security definer set search_path = public as $$
+begin
+  if public.bk_level(ws) < lvl then
+    perform bk_fail('forbidden', case lvl when 3 then 'Only someone with Full access to Bookings can do that.'
+                                       else 'You don''t have access to change bookings. Ask the owner (Riyeser Central → People).' end);
+  end if;
+  if (select status from workspaces where id = ws) is distinct from 'active' then perform bk_fail('forbidden', 'This business''s Riyeser account is closed or paused.'); end if;
+  if not public.api_mod_on(ws, 'bookings') then perform bk_fail('forbidden', 'Riyeser Bookings isn''t on (its free trial has ended). The owner can add it in Billing.'); end if;
+end $$;
+
+-- ---------------------------------------------------------------- the engine
+-- Is [s, e) inside the resource's working hours? (No hours set: yes.) Each local day of a booking must be covered.
+create or replace function public.bk_in_hours(res uuid, tz text, s timestamptz, e timestamptz) returns boolean
+  language plpgsql stable security definer set search_path = public as $$
+declare ls timestamp := s at time zone tz; le timestamp := e at time zone tz; d date; a timestamp; b timestamp;
+begin
+  if not exists (select 1 from bk_hours where resource_id = res) then return true; end if;
+  d := ls::date;
+  while d::timestamp < le loop
+    a := greatest(ls, d::timestamp); b := least(le, d::timestamp + interval '1 day');
+    if not exists (select 1 from bk_hours h where h.resource_id = res and h.weekday = extract(dow from d)
+                     and (h.effective_from is null or h.effective_from <= d) and (h.effective_to is null or h.effective_to >= d)
+                     and d::timestamp + h.starts <= a
+                     and (case when h.ends = '00:00' then d::timestamp + interval '1 day' else d::timestamp + h.ends end) >= b) then
+      return false;
+    end if;
+    d := d + 1;
+  end loop;
+  return true;
+end $$;
+
+-- The resources that would serve one booking, or null. Deterministic: by name, then id. Locks nothing (the callers do).
+create or replace function public.bk_pick(ws uuid, svc bk_services, loc uuid, tz text, s timestamptz, e timestamptz, quant int,
+                                          pref uuid, override_hours boolean, skip_booking uuid) returns uuid[]
+  language plpgsql stable security definer set search_path = public as $$
+declare hold tstzrange; n record; r bk_resources; got uuid[] := '{}'; found int; take int; used int;
+begin
+  hold := tstzrange(s - make_interval(mins => svc.buffer_before + case when svc.at_customer then svc.travel_minutes else 0 end),
+                    e + make_interval(mins => svc.buffer_after), '[)');
+  -- the business or the location closed
+  if exists (select 1 from bk_exceptions x where x.workspace_id = ws and x.resource_id is null and x.kind = 'closed'
+               and (x.location_id is null or x.location_id = loc) and tstzrange(x.starts_at, x.ends_at, '[)') && tstzrange(s, e, '[)')) then
+    return null;
+  end if;
+  for n in select nd.kind, nd.qty as need, nd.skill from bk_service_needs nd where nd.service_id = svc.id
+           union all select 'staff'::text, 1, null::text where not exists (select 1 from bk_service_needs nd2 where nd2.service_id = svc.id)
+           order by 1 loop
+    found := 0;
+    for r in select * from bk_resources x where x.workspace_id = ws and x.active and x.kind = n.kind
+               and (n.skill is null or n.skill = any (x.skills)) and (loc is null or x.location_id is null or x.location_id = loc)
+               and not x.id = any (got)
+               and (pref is null or x.id = pref or not exists (select 1 from bk_resources p where p.id = pref and p.kind = n.kind))
+             order by lower(x.name), x.id loop
+      exit when found >= n.need;
+      take := case when r.capacity > 1 then quant else 1 end;
+      if take > r.capacity then continue; end if;
+      -- hours are in the resource's own location's time
+      if not override_hours and not bk_in_hours(r.id, coalesce((select l.timezone from bk_locations l where l.id = r.location_id), tz), s, e) then continue; end if;
+      if exists (select 1 from bk_exceptions x where x.resource_id = r.id and tstzrange(x.starts_at, x.ends_at, '[)') && hold) then continue; end if;
+      select coalesce(sum(a.qty), 0) into used from bk_allocations a join bk_bookings b on b.id = a.booking_id
+        where a.resource_id = r.id and a.span && hold and b.status not in ('cancelled', 'no_show')
+          and (skip_booking is null or a.booking_id <> skip_booking);
+      if used + take > r.capacity then continue; end if;
+      got := got || r.id; found := found + 1;
+    end loop;
+    if found < n.need then return null; end if;
+  end loop;
+  return got;
+end $$;
+
+-- Holds the resources for a booking (its row already written), or refuses. Locks the resources it could use first.
+create or replace function public.bk_place(bk bk_bookings, pref uuid, override_hours boolean) returns uuid[]
+  language plpgsql security definer set search_path = public as $$
+declare svc bk_services; got uuid[]; hold tstzrange; k text;
+begin
+  select * into svc from bk_services where id = bk.service_id;
+  perform 1 from bk_resources where workspace_id = bk.workspace_id and active
+    and kind in (select kind from bk_service_needs where service_id = svc.id union select 'staff') order by id for update;
+  got := bk_pick(bk.workspace_id, svc, bk.location_id, bk.timezone, bk.starts_at, bk.ends_at, bk.quantity, pref, override_hours, bk.id);
+  if got is null then
+    k := case when pref is not null then (select name from bk_resources where id = pref) end;
+    perform bk_fail('conflict', case when k is not null then k || ' isn''t free then. Choose another time or person.'
+                                     else 'That time isn''t free. Choose another time.' end);
+  end if;
+  hold := tstzrange(bk.starts_at - make_interval(mins => svc.buffer_before + case when svc.at_customer then svc.travel_minutes else 0 end),
+                    bk.ends_at + make_interval(mins => svc.buffer_after), '[)');
+  insert into bk_allocations (workspace_id, booking_id, resource_id, span, qty)
+    select bk.workspace_id, bk.id, r.id, hold, case when r.capacity > 1 then bk.quantity else 1 end from bk_resources r where r.id = any (got);
+  return got;
+end $$;
+
+create or replace function public.bk_json(b uuid) returns json
+  language sql stable security definer set search_path = public as $$
+  select json_build_object('id', x.id, 'ref', x.ref, 'status', x.status, 'version', x.version, 'starts_at', x.starts_at, 'ends_at', x.ends_at,
+    'timezone', x.timezone, 'local_start', to_char(x.starts_at at time zone x.timezone, 'YYYY-MM-DD"T"HH24:MI'),
+    'service_id', x.service_id, 'customer_id', x.customer_id, 'quantity', x.quantity,
+    'resources', (select coalesce(json_agg(a.resource_id order by a.resource_id), '[]') from bk_allocations a where a.booking_id = x.id))
+  from bk_bookings x where x.id = b
+$$;
+
+create or replace function public.bk_tz(ws uuid, loc uuid) returns text
+  language sql stable security definer set search_path = public as $$
+  select coalesce((select timezone from bk_locations where id = loc and workspace_id = ws),
+                  (select timezone from bk_locations where workspace_id = ws and active order by created_at, id limit 1),
+                  (select timezone from api_booking_settings where workspace_id = ws), 'UTC')
+$$;
+
+create or replace function public.bk_new_ref(ws uuid) returns text language plpgsql volatile set search_path = public, extensions as $$
+declare c text; a text := 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; b bytea;
+begin
+  loop
+    b := gen_random_bytes(6);
+    c := 'BK-' || (select string_agg(substr(a, 1 + (get_byte(b, i) % length(a)), 1), '' order by i) from generate_series(0, 5) i);
+    exit when not exists (select 1 from bk_bookings where workspace_id = ws and ref = c);
+  end loop;
+  return c;
+end $$;
+
+-- A customer from {id} or {name, email, phone, company, address}: the same email in this business is the same person.
+create or replace function public.bk_customer(ws uuid, c jsonb) returns uuid
+  language plpgsql security definer set search_path = public as $$
+declare id uuid; nm text := left(trim(coalesce(c ->> 'name', '')), 120); em text := lower(left(trim(coalesce(c ->> 'email', '')), 200));
+begin
+  if c is null or jsonb_typeof(c) <> 'object' then return null; end if;
+  if c ? 'id' then
+    select x.id into id from bk_customers x where x.id = (c ->> 'id')::uuid and x.workspace_id = ws;
+    if id is null then perform bk_fail('not_found', 'That customer isn''t in this business.'); end if;
+    return id;
+  end if;
+  if em <> '' and em !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$' then perform bk_fail('invalid', 'That email address doesn''t look right.'); end if;
+  if em <> '' then select x.id into id from bk_customers x where x.workspace_id = ws and lower(x.email) = em order by created_at limit 1; end if;
+  if id is not null then return id; end if;
+  if nm = '' then perform bk_fail('invalid', 'Type the customer''s name.'); end if;
+  insert into bk_customers (workspace_id, name, company, email, phone, address, search)
+    values (ws, nm, nullif(left(trim(coalesce(c ->> 'company', '')), 120), ''), nullif(em, ''), nullif(left(trim(coalesce(c ->> 'phone', '')), 40), ''),
+            nullif(left(trim(coalesce(c ->> 'address', '')), 300), ''),
+            lower(nm || ' ' || coalesce(c ->> 'company', '') || ' ' || em || ' ' || regexp_replace(coalesce(c ->> 'phone', ''), '[^0-9]', '', 'g')))
+    returning bk_customers.id into id;
+  return id;
+end $$;
+
+-- ---------------------------------------------------------------- book, move, cancel, status
+-- args: service_id, start_at (any minute), location_id, quantity, resource_id (a chosen person or room), customer {…},
+-- notes, site_address, source, override_hours (Full only: outside working hours, never over another booking or leave).
+create or replace function public.bk_book(ws uuid, args jsonb, idempotency_key text default null) returns json
+  language plpgsql security definer set search_path = public as $$
+declare svc bk_services; b bk_bookings; idem text := nullif(trim(coalesce(idempotency_key, '')), ''); h text; prev bk_idempotency;
+        s timestamptz; qty int; loc uuid; pref uuid; over boolean := coalesce((args ->> 'override_hours')::boolean, false); out json;
+begin
+  perform bk_need(ws, 2);
+  if over then perform bk_need(ws, 3); end if;
+  if jsonb_typeof(args) is distinct from 'object' then perform bk_fail('invalid', 'Send the booking''s details.'); end if;
+  h := md5(args::text);
+  if idem is not null then
+    if idem !~ '^[A-Za-z0-9._:-]{1,100}$' then perform bk_fail('invalid', 'Idempotency-Key: up to 100 letters, digits and . _ : -'); end if;
+    perform pg_advisory_xact_lock(hashtext(ws::text || idem));
+    select * into prev from bk_idempotency where workspace_id = ws and key = idem;
+    if prev.key is not null then
+      if prev.body_hash <> h then perform bk_fail('idempotency_conflict', 'That Idempotency-Key was already used for a different booking.'); end if;
+      return (prev.result::jsonb || '{"replay": true}')::json;
+    end if;
+  end if;
+  select * into svc from bk_services where id = (args ->> 'service_id')::uuid and workspace_id = ws and active;
+  if svc.id is null then perform bk_fail('not_found', 'Choose a service from this business.'); end if;
+  begin s := (args ->> 'start_at')::timestamptz; exception when others then s := null; end;
+  if s is null then perform bk_fail('invalid', 'Choose a start time.'); end if;
+  qty := coalesce((args ->> 'quantity')::int, 1);
+  if qty < 1 or qty > svc.max_quantity then perform bk_fail('invalid', format('Between 1 and %s for %s.', svc.max_quantity, svc.name)); end if;
+  loc := (args ->> 'location_id')::uuid;
+  if loc is not null and not exists (select 1 from bk_locations where id = loc and workspace_id = ws and active) then perform bk_fail('not_found', 'Choose a location from this business.'); end if;
+  pref := (args ->> 'resource_id')::uuid;
+  if pref is not null and not exists (select 1 from bk_resources where id = pref and workspace_id = ws and active) then perform bk_fail('not_found', 'Choose a person or place from this business.'); end if;
+  insert into bk_bookings (workspace_id, ref, location_id, service_id, customer_id, starts_at, ends_at, timezone, quantity, status, source, notes, site_address, created_by)
+    values (ws, bk_new_ref(ws), loc, svc.id, bk_customer(ws, args -> 'customer'), s, s + make_interval(mins => svc.minutes), bk_tz(ws, loc), qty,
+            case when args ->> 'source' = 'web' and svc.assignment = 'manual' then 'pending' else 'booked' end,
+            case when args ->> 'source' in ('desk', 'phone', 'web', 'api') then args ->> 'source' else 'desk' end,
+            nullif(left(coalesce(args ->> 'notes', ''), 2000), ''), nullif(left(coalesce(args ->> 'site_address', ''), 300), ''), auth.uid())
+    returning * into b;
+  perform bk_place(b, pref, over);
+  insert into bk_outbox (workspace_id, event, booking_id, payload) values (ws, 'booking.created', b.id, jsonb_build_object('ref', b.ref, 'starts_at', b.starts_at));
+  insert into audit_log (workspace_id, action, details) values (ws, 'booking.create', jsonb_build_object('ref', b.ref, 'starts_at', b.starts_at));
+  out := bk_json(b.id);
+  if idem is not null then insert into bk_idempotency (workspace_id, key, body_hash, result) values (ws, idem, h, out); end if;
+  return out;
+end $$;
+
+-- Move a booking (a new time, person or place). The version must be the one you saw: someone else's change wins.
+-- If the new time can't be had, the booking stays exactly as it was.
+create or replace function public.bk_reschedule(booking uuid, version int, args jsonb) returns json
+  language plpgsql security definer set search_path = public as $$
+declare b bk_bookings; svc bk_services; s timestamptz; over boolean := coalesce((args ->> 'override_hours')::boolean, false); pref uuid;
+begin
+  select * into b from bk_bookings where id = booking for update;
+  if b.id is null then perform bk_fail('not_found', 'That booking isn''t there any more.'); end if;
+  perform bk_need(b.workspace_id, 2);
+  if over then perform bk_need(b.workspace_id, 3); end if;
+  if b.version <> bk_reschedule.version then perform bk_fail('stale', 'Someone else changed this booking just now. It has been reloaded: check it and try again.'); end if;
+  if b.status in ('cancelled', 'done', 'no_show') then perform bk_fail('invalid', 'A finished or cancelled booking can''t be moved.'); end if;
+  select * into svc from bk_services where id = b.service_id;
+  begin s := coalesce((args ->> 'start_at')::timestamptz, b.starts_at); exception when others then s := null; end;
+  if s is null then perform bk_fail('invalid', 'Choose a start time.'); end if;
+  pref := (args ->> 'resource_id')::uuid;
+  if pref is not null and not exists (select 1 from bk_resources where id = pref and workspace_id = b.workspace_id and active) then perform bk_fail('not_found', 'Choose a person or place from this business.'); end if;
+  delete from bk_allocations where booking_id = b.id;
+  update bk_bookings set starts_at = s, ends_at = s + make_interval(mins => svc.minutes), version = bk_bookings.version + 1, updated_at = now()
+    where id = b.id returning * into b;
+  perform bk_place(b, pref, over);
+  insert into bk_outbox (workspace_id, event, booking_id, payload) values (b.workspace_id, 'booking.rescheduled', b.id, jsonb_build_object('ref', b.ref, 'starts_at', b.starts_at));
+  insert into audit_log (workspace_id, action, details) values (b.workspace_id, 'booking.move', jsonb_build_object('ref', b.ref, 'starts_at', b.starts_at));
+  return bk_json(b.id);
+end $$;
+
+create or replace function public.bk_cancel(booking uuid, version int, reason text default null) returns json
+  language plpgsql security definer set search_path = public as $$
+declare b bk_bookings;
+begin
+  select * into b from bk_bookings where id = booking for update;
+  if b.id is null then perform bk_fail('not_found', 'That booking isn''t there any more.'); end if;
+  perform bk_need(b.workspace_id, 2);
+  if b.version <> bk_cancel.version then perform bk_fail('stale', 'Someone else changed this booking just now. It has been reloaded: check it and try again.'); end if;
+  if b.status = 'cancelled' then return bk_json(b.id); end if;
+  delete from bk_allocations where booking_id = b.id;          -- the time is free again straight away
+  update bk_bookings set status = 'cancelled', cancel_reason = nullif(left(coalesce(reason, ''), 300), ''), version = bk_bookings.version + 1, updated_at = now() where id = b.id;
+  insert into bk_outbox (workspace_id, event, booking_id, payload) values (b.workspace_id, 'booking.cancelled', b.id, jsonb_build_object('ref', b.ref));
+  insert into audit_log (workspace_id, action, details) values (b.workspace_id, 'booking.cancel', jsonb_build_object('ref', b.ref));
+  return bk_json(b.id);
+end $$;
+
+-- confirmed, on_way, arrived, done, no_show. Staff with View may change their own bookings' status; On my way and
+-- Arrived only for a service done at the customer's address.
+create or replace function public.bk_set_status(booking uuid, status text) returns json
+  language plpgsql security definer set search_path = public as $$
+declare b bk_bookings; svc bk_services; lvl int;
+begin
+  select * into b from bk_bookings where id = booking for update;
+  if b.id is null then perform bk_fail('not_found', 'That booking isn''t there any more.'); end if;
+  lvl := bk_level(b.workspace_id);
+  if lvl < 2 and not (lvl = 1 and bk_mine(b.id)) then perform bk_fail('forbidden', 'That isn''t one of your bookings.'); end if;
+  perform bk_need(b.workspace_id, least(lvl, 2));
+  if status not in ('confirmed', 'on_way', 'arrived', 'done', 'no_show') then perform bk_fail('invalid', 'That isn''t a status Riyeser knows.'); end if;
+  if b.status in ('cancelled') then perform bk_fail('invalid', 'This booking was cancelled.'); end if;
+  select * into svc from bk_services where id = b.service_id;
+  if status in ('on_way', 'arrived') and not svc.at_customer then
+    perform bk_fail('invalid', 'On my way and Arrived are only for services done at the customer''s address.');
+  end if;
+  if status = 'no_show' then delete from bk_allocations where booking_id = b.id; end if;
+  update bk_bookings set status = bk_set_status.status, version = bk_bookings.version + 1, updated_at = now() where id = b.id;
+  insert into bk_outbox (workspace_id, event, booking_id, payload)
+    values (b.workspace_id, case status when 'confirmed' then 'booking.confirmed' when 'done' then 'booking.completed' else 'booking.status' end, b.id,
+            jsonb_build_object('ref', b.ref, 'status', status));
+  return bk_json(b.id);
+end $$;
+
+-- Free start times for a service, every step minutes (5 to 240; the office can also type any minute when booking).
+-- Advisory only: bk_book checks again. Names no customers.
+create or replace function public.bk_availability(ws uuid, service uuid, from_at timestamptz, to_at timestamptz,
+                                                  quantity int default 1, resource uuid default null, location uuid default null, step int default 15) returns json
+  language plpgsql stable security definer set search_path = public as $$
+declare svc bk_services; t timestamptz; got uuid[]; tz text; out jsonb := '[]';
+begin
+  if bk_level(ws) < 1 then perform bk_fail('forbidden', 'You don''t have access to Bookings in this business.'); end if;
+  select * into svc from bk_services where id = service and workspace_id = ws and active;
+  if svc.id is null then perform bk_fail('not_found', 'Choose a service from this business.'); end if;
+  if step < 5 or step > 240 then perform bk_fail('invalid', 'Start times every 5 to 240 minutes.'); end if;
+  if to_at <= from_at or to_at - from_at > interval '31 days' then perform bk_fail('invalid', 'Ask for up to 31 days at a time.'); end if;
+  tz := bk_tz(ws, location);
+  t := to_timestamp(ceil(extract(epoch from greatest(from_at, now())) / (step * 60)) * step * 60);
+  while t + make_interval(mins => svc.minutes) <= to_at loop
+    got := bk_pick(ws, svc, location, tz, t, t + make_interval(mins => svc.minutes), coalesce(quantity, 1), resource, false, null);
+    if got is not null then
+      out := out || jsonb_build_object('start', t, 'end', t + make_interval(mins => svc.minutes),
+                                       'local_start', to_char(t at time zone tz, 'YYYY-MM-DD"T"HH24:MI'), 'resources', to_jsonb(got));
+    end if;
+    t := t + make_interval(mins => step);
+  end loop;
+  return json_build_object('timezone', tz, 'service', svc.id, 'minutes', svc.minutes, 'slots', out);
+end $$;
+
+-- ---------------------------------------------------------------- setting up (Full access)
+create or replace function public.bk_service_save(ws uuid, s jsonb) returns uuid
+  language plpgsql security definer set search_path = public as $$
+declare rid uuid := (s ->> 'id')::uuid; n jsonb;
+begin
+  perform bk_need(ws, 3);
+  if rid is not null and not exists (select 1 from bk_services x where x.id = rid and x.workspace_id = ws) then perform bk_fail('not_found', 'That service isn''t in this business.'); end if;
+  if rid is null then
+    insert into bk_services (workspace_id, name) values (ws, coalesce(nullif(trim(s ->> 'name'), ''), 'Service')) returning bk_services.id into rid;
+  end if;
+  update bk_services x set name = coalesce(nullif(trim(s ->> 'name'), ''), x.name), description = coalesce(s ->> 'description', x.description),
+    minutes = coalesce((s ->> 'minutes')::int, x.minutes), buffer_before = coalesce((s ->> 'buffer_before')::int, x.buffer_before),
+    buffer_after = coalesce((s ->> 'buffer_after')::int, x.buffer_after), travel_minutes = coalesce((s ->> 'travel_minutes')::int, x.travel_minutes),
+    at_customer = coalesce((s ->> 'at_customer')::boolean, x.at_customer), price_cents = coalesce((s ->> 'price_cents')::bigint, x.price_cents),
+    max_quantity = coalesce((s ->> 'max_quantity')::int, x.max_quantity), assignment = coalesce(s ->> 'assignment', x.assignment),
+    product_ref = coalesce(s ->> 'product_ref', x.product_ref), active = coalesce((s ->> 'active')::boolean, x.active)
+    where x.id = rid;
+  if s ? 'needs' then
+    delete from bk_service_needs where service_id = rid;
+    for n in select * from jsonb_array_elements(s -> 'needs') loop
+      insert into bk_service_needs (service_id, kind, qty, skill) values (rid, n ->> 'kind', coalesce((n ->> 'qty')::int, 1), nullif(n ->> 'skill', ''));
+    end loop;
+  end if;
+  return rid;
+end $$;
+
+create or replace function public.bk_resource_save(ws uuid, r jsonb) returns uuid
+  language plpgsql security definer set search_path = public as $$
+declare rid uuid := (r ->> 'id')::uuid; h jsonb;
+begin
+  perform bk_need(ws, 3);
+  if rid is not null and not exists (select 1 from bk_resources x where x.id = rid and x.workspace_id = ws) then perform bk_fail('not_found', 'That isn''t in this business.'); end if;
+  if (r ->> 'user_id') is not null and not exists (select 1 from members where workspace_id = ws and user_id = (r ->> 'user_id')::uuid) then
+    perform bk_fail('not_found', 'Choose a person from this business.');
+  end if;
+  if (r ->> 'location_id') is not null and not exists (select 1 from bk_locations where workspace_id = ws and bk_locations.id = (r ->> 'location_id')::uuid) then
+    perform bk_fail('not_found', 'Choose a location from this business.');
+  end if;
+  if rid is null then
+    insert into bk_resources (workspace_id, name, kind) values (ws, coalesce(nullif(trim(r ->> 'name'), ''), 'Staff'), coalesce(r ->> 'kind', 'staff')) returning bk_resources.id into rid;
+  end if;
+  update bk_resources x set name = coalesce(nullif(trim(r ->> 'name'), ''), x.name), kind = coalesce(r ->> 'kind', x.kind),
+    user_id = case when r ? 'user_id' then (r ->> 'user_id')::uuid else x.user_id end,
+    location_id = case when r ? 'location_id' then (r ->> 'location_id')::uuid else x.location_id end,
+    capacity = coalesce((r ->> 'capacity')::int, x.capacity),
+    skills = case when r ? 'skills' then array(select jsonb_array_elements_text(r -> 'skills')) else x.skills end,
+    colour = coalesce(r ->> 'colour', x.colour), active = coalesce((r ->> 'active')::boolean, x.active)
+    where x.id = rid;
+  if r ? 'hours' then        -- [{weekday, starts "09:00", ends "17:00"}]
+    delete from bk_hours where resource_id = rid;
+    for h in select * from jsonb_array_elements(r -> 'hours') loop
+      insert into bk_hours (resource_id, weekday, starts, ends) values (rid, (h ->> 'weekday')::int, (h ->> 'starts')::time, (h ->> 'ends')::time);
+    end loop;
+  end if;
+  return rid;
+end $$;
+
+create or replace function public.bk_location_save(ws uuid, l jsonb) returns uuid
+  language plpgsql security definer set search_path = public as $$
+declare rid uuid := (l ->> 'id')::uuid; tz text := l ->> 'timezone';
+begin
+  perform bk_need(ws, 3);
+  if tz is not null and not exists (select 1 from pg_timezone_names where name = tz) then perform bk_fail('invalid', 'Choose a time zone from the list (like Pacific/Fiji).'); end if;
+  if rid is not null and not exists (select 1 from bk_locations x where x.id = rid and x.workspace_id = ws) then perform bk_fail('not_found', 'That location isn''t in this business.'); end if;
+  if rid is null then insert into bk_locations (workspace_id, name) values (ws, coalesce(nullif(trim(l ->> 'name'), ''), 'Main')) returning bk_locations.id into rid; end if;
+  update bk_locations x set name = coalesce(nullif(trim(l ->> 'name'), ''), x.name), timezone = coalesce(tz, x.timezone),
+    address = coalesce(l ->> 'address', x.address), active = coalesce((l ->> 'active')::boolean, x.active) where x.id = rid;
+  return rid;
+end $$;
+
+-- Leave (a person, Add & edit for their own; Full for anyone) and closures (Full)
+create or replace function public.bk_exception_add(ws uuid, resource uuid, location uuid, kind text, starts_at timestamptz, ends_at timestamptz, note text) returns uuid
+  language plpgsql security definer set search_path = public as $$
+declare rid uuid;
+begin
+  perform bk_need(ws, case when kind = 'leave' and exists (select 1 from bk_resources r where r.id = resource and r.user_id = auth.uid()) then 2 else 3 end);
+  if resource is not null and not exists (select 1 from bk_resources r where r.id = resource and r.workspace_id = ws) then perform bk_fail('not_found', 'That isn''t in this business.'); end if;
+  if location is not null and not exists (select 1 from bk_locations l where l.id = location and l.workspace_id = ws) then perform bk_fail('not_found', 'That location isn''t in this business.'); end if;
+  insert into bk_exceptions (workspace_id, resource_id, location_id, kind, starts_at, ends_at, note)
+    values (ws, resource, location, kind, starts_at, ends_at, nullif(left(coalesce(note, ''), 200), '')) returning bk_exceptions.id into rid;
+  return rid;
+end $$;
+
+revoke all on function public.bk_fail(text, text), public.bk_pick(uuid, bk_services, uuid, text, timestamptz, timestamptz, int, uuid, boolean, uuid),
+  public.bk_place(bk_bookings, uuid, boolean), public.bk_customer(uuid, jsonb), public.bk_new_ref(uuid), public.bk_in_hours(uuid, text, timestamptz, timestamptz),
+  public.bk_need(uuid, int), public.bk_json(uuid), public.bk_tz(uuid, uuid) from public, anon, authenticated;
+revoke all on function public.bk_book(uuid, jsonb, text), public.bk_reschedule(uuid, int, jsonb), public.bk_cancel(uuid, int, text),
+  public.bk_set_status(uuid, text), public.bk_availability(uuid, uuid, timestamptz, timestamptz, int, uuid, uuid, int),
+  public.bk_service_save(uuid, jsonb), public.bk_resource_save(uuid, jsonb), public.bk_location_save(uuid, jsonb),
+  public.bk_exception_add(uuid, uuid, uuid, text, timestamptz, timestamptz, text), public.bk_level(uuid), public.bk_mine(uuid) from public, anon;
+grant execute on function public.bk_book(uuid, jsonb, text), public.bk_reschedule(uuid, int, jsonb), public.bk_cancel(uuid, int, text),
+  public.bk_set_status(uuid, text), public.bk_availability(uuid, uuid, timestamptz, timestamptz, int, uuid, uuid, int),
+  public.bk_service_save(uuid, jsonb), public.bk_resource_save(uuid, jsonb), public.bk_location_save(uuid, jsonb),
+  public.bk_exception_add(uuid, uuid, uuid, text, timestamptz, timestamptz, text), public.bk_level(uuid), public.bk_mine(uuid) to authenticated;
