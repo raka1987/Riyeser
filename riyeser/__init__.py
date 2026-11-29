@@ -349,6 +349,8 @@ def _separate_app_redirect(endpoint):
     """Keep each app to its own screens. Riyeser POS shows only the till (and products, customers, users, help);
     Accounting Basics and Plus send the till's screens to Riyeser POS. Both open the same company file."""
     from .edition import is_pos_app, is_accounting_app, is_invoices_app, is_bookings_app, is_estimate_app
+    if not endpoint:
+        return None   # no such page (e.g. the browser's /favicon.ico): a plain "not found", never "That's part of ..."
     if endpoint in ("core.country", "core.country_review") or endpoint.startswith("branding."):
         return None   # every app sets the business's country and tax, and its details & branding (the same file)
     if is_estimate_app():
@@ -367,7 +369,7 @@ def _separate_app_redirect(endpoint):
             return redirect(url_for("pos.register"))
         if endpoint.startswith("bookings."):
             return redirect(url_for("core.bookings_app"))
-        if endpoint.startswith(POS_APP_AREAS + ("online.",)) or endpoint in ("static", "core.bookings_app", "core.today", "core.estimate_app"):
+        if endpoint.startswith(POS_APP_AREAS + ("online.",)) or endpoint in ("static", "core.bookings_app", "core.today", "core.estimate_app", "core.linked"):
             return None
         flash("That's part of Riyeser Accounting. Open it in Riyeser Accounting: it uses the same company file.",
               "error")
@@ -387,7 +389,7 @@ PRODUCT_ENDPOINTS = {"inventory.index", "inventory.edit", "inventory.view", "inv
                      "inventory.variants_export", "inventory.variants_import", "pos.photo"}
 
 INVOICES_APP_ENDPOINTS = ("companies.", "help.", "auth.", "backups.", "email.", "online.")
-INVOICES_APP_EXACT = {"static", "core.company", "core.invoices_upgrade", "core.bookings_app", "documents.save_pdf",
+INVOICES_APP_EXACT = {"static", "core.company", "core.invoices_upgrade", "core.bookings_app", "documents.save_pdf", "core.linked",
                       "core.dashboard", "core.today", "core.estimate_app"}   # Today is the home screen
 
 
@@ -413,7 +415,7 @@ def _bookings_app_redirect(endpoint):
     from . import perms
     home = url_for("bookings.calendar")
     if endpoint.startswith(("bookings.", "companies.", "help.", "auth.", "backups.", "email.", "online.")) or \
-            endpoint in ("static", "core.company", "core.dashboard", "core.today", "core.estimate_app") or \
+            endpoint in ("static", "core.company", "core.dashboard", "core.today", "core.estimate_app", "core.linked") or \
             endpoint in PRODUCT_ENDPOINTS:   # Today is the home screen
         return None
     if endpoint.startswith(("documents.", "contacts.")):
@@ -437,7 +439,7 @@ ESTIMATE_QUOTE_ENDPOINTS = {"documents.view", "documents.email", "documents.save
 def _estimate_app_redirect(endpoint):
     from . import perms
     if endpoint.startswith(("estimate.", "companies.", "help.", "auth.", "backups.", "email.")) or \
-            endpoint in ("static", "core.bookings_app", "core.invoices_upgrade") or endpoint in PRODUCT_ENDPOINTS:
+            endpoint in ("static", "core.bookings_app", "core.invoices_upgrade", "core.linked") or endpoint in PRODUCT_ENDPOINTS:
         return None
     if endpoint in ("core.dashboard", "core.today"):
         return redirect(url_for("estimate.index"))   # the Estimates list is the home screen

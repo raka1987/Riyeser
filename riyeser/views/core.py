@@ -257,6 +257,24 @@ def upgrade():
     return render_template("core/upgrade.html", here=g.company["edition"], separate_apps=bool(app_edition()))
 
 
+@bp.route("/setup/linked", methods=["GET", "POST"])
+def linked():
+    """Linked to Riyeser: the business this PC's programs are linked to, which of them are here and their plans, and who
+    is attached. The same page in every program. Link this PC / Change opens Riyeser Central at Your account."""
+    from .. import linked as L
+    from .links import app_exe, open_app, _local_desktop
+    exe_of = app_exe if _local_desktop() else (lambda name: None)
+    if request.method == "POST":
+        central = exe_of("Riyeser Central")
+        if central:
+            open_app(central, ["--open=company"])
+            flash("Opening Riyeser Central…", "ok")
+        else:
+            flash("Riyeser Central isn't on this computer. Download it from riyeser.com, then link this PC there.", "error")
+        return redirect(url_for("core.linked"))
+    return render_template("core/linked.html", **L.overview(exe_of))
+
+
 @bp.route("/setup/bookings-app", methods=["GET", "POST"])
 def bookings_app():
     """In Accounting, Invoices and POS: Riyeser Bookings is its own app, on the same company file. Installed on this

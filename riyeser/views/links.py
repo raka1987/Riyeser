@@ -252,11 +252,11 @@ def pos_exe():
     return app_exe("Riyeser POS")
 
 
-def open_app(exe):
+def open_app(exe, args=()):
     """Start another Riyeser app on the same company files (RIYESER_HOME / RIYESER_DB) as this one."""
     import os
     import subprocess
-    subprocess.Popen([exe], env=dict(os.environ), cwd=os.path.dirname(exe), close_fds=True,
+    subprocess.Popen([exe, *args], env=dict(os.environ), cwd=os.path.dirname(exe), close_fds=True,
                      creationflags=getattr(subprocess, "DETACHED_PROCESS", 0))
 
 

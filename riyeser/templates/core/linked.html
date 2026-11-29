@@ -1,0 +1,40 @@
+{% extends "base.html" %}{% block title %}Linked to Riyeser{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Linked to Riyeser</h1><p class="sub">Every Riyeser program on this computer uses the same business. Check here that yours are linked, and who is attached.</p></div></div>
+
+<div class="card lk-status {{ 'on' if linked else 'off' }}">
+{% if linked %}
+  <div class="lk-row"><span class="badge paid lk-big">✓ Linked</span>
+    <div><h2 style="margin:0">{{ profile.name }}</h2>
+      <p class="muted" style="margin:2px 0 0">Business ID <b class="lk-code" id="lkCode">{{ profile.company_code }}</b>
+      <button type="button" class="btn sm" onclick="navigator.clipboard&&navigator.clipboard.writeText(document.getElementById('lkCode').textContent).then(()=>{this.textContent='Copied'})">Copy</button></p></div></div>
+  <p style="margin:12px 0 0">This computer and the Riyeser programs on it are linked to <b>{{ profile.name }}</b>. Your plan, updates and the people below all come from this business.</p>
+  {% if central %}<form method="post" style="margin-top:12px"><button class="btn">Change business in Riyeser Central</button></form>{% endif %}
+{% else %}
+  <div class="lk-row"><span class="badge err lk-big">Not linked</span>
+    <div><h2 style="margin:0">{{ profile.name if profile else 'No business yet' }}</h2>
+      <p class="muted" style="margin:2px 0 0">{% if profile %}Kept on this computer only: not linked to a Riyeser business online.{% else %}This computer isn't linked to a Riyeser business.{% endif %}</p></div></div>
+  <p style="margin:12px 0 0">Link this computer once in <b>Riyeser Central</b>, with your <b>Business ID</b> (it looks like RIY-1234-AB) or an invite code. Every Riyeser program on this computer is linked at the same time.</p>
+  {% if central %}<form method="post" style="margin-top:12px"><button class="btn pri">Link this computer in Riyeser Central</button></form>
+  {% else %}<p><a class="btn pri" href="https://riyeser.com/download/" target="_blank" rel="noopener">Download Riyeser Central</a></p>{% endif %}
+{% endif %}
+</div>
+
+<div class="card"><h2 style="margin-top:0">Your Riyeser programs on this computer</h2>
+{% if programs %}<div class="tbl"><table><tr><th>Program</th><th>Linked</th><th>Plan</th></tr>
+{% for p in programs %}<tr><td><b>{{ p.name }}</b>{% if p.note %}<br><small class="muted">{{ p.note }}</small>{% endif %}</td>
+<td>{% if linked %}<span class="badge paid">✓ {{ profile.name }}</span>{% else %}<span class="badge err">Not linked</span>{% endif %}</td>
+<td>{% if p.plan %}<span class="badge {{ 'paid' if p.tone == 'ok' else 'err' if p.tone == 'bad' else 'open' }}">{{ p.plan }}</span>{% endif %}</td></tr>{% endfor %}</table></div>
+{% else %}<p class="muted">The programs installed on this computer show here.</p>{% endif %}
+</div>
+
+{% if linked %}<div class="card"><h2 style="margin-top:0">People in {{ profile.name }}</h2>
+{% if people and people.people %}<div class="tbl"><table><tr><th>Name</th><th>Role</th><th>Job</th><th>Joined</th><th>Joined with</th></tr>
+{% for x in people.people %}<tr><td><b>{{ x.name }}</b></td><td>{{ {'owner': 'Owner', 'admin': 'Admin'}.get(x.role, 'Staff') }}</td><td>{{ x.job|replace('_', ' ')|capitalize if x.job else '' }}</td>
+<td>{{ x.joined }}</td><td>{% if x.code %}<span class="lk-code">{{ x.code }}</span>{% elif x.role == 'owner' %}Started the business{% else %}Business ID{% endif %}</td></tr>{% endfor %}</table></div>
+<p class="muted small" style="margin:8px 0 0">From Riyeser Central{% if people.at %}, {{ people.at }}{% endif %}. People are added and removed in Riyeser Central → Control centre → People.</p>
+{% else %}<p class="muted">Open Riyeser Central while connected to the internet and the people in {{ profile.name }} show here.</p>{% endif %}
+</div>{% endif %}
+<style>.lk-row{display:flex;gap:16px;align-items:center;flex-wrap:wrap}.lk-big{font-size:15px;padding:6px 12px}
+.lk-code{font-family:ui-monospace,Consolas,monospace;letter-spacing:.06em}.lk-status.on{border-left:5px solid #15885f}.lk-status.off{border-left:5px solid #c62f2f}</style>
+{% endblock %}

@@ -116,7 +116,7 @@ tfoot td{font-weight:700}
 .badge{display:inline-block;padding:2px 9px;border-radius:var(--pill-r);font-size:var(--fs-xs);line-height:18px;font-weight:600;background:#eef1f4;color:#475467;white-space:nowrap;vertical-align:middle}
 .badge.open{background:#fff4e5;color:var(--warn)}.badge.paid{background:var(--ok-bg);color:var(--ok)}
 .badge.void{background:var(--err-bg);color:var(--err)}.badge.quote,.badge.order{background:#eaf0ff;color:#3346b3}
-.badge.over{background:var(--err-bg);color:var(--err)}
+.badge.over{background:var(--err-bg);color:var(--err)}.badge.err{background:var(--err-bg);color:var(--err)}
 .flash{padding:10px 14px;border-radius:8px;margin-bottom:14px;border:1px solid}
 .flash.ok{background:var(--ok-bg);color:var(--ok);border-color:#b7e4c7}
 .flash.error{background:var(--err-bg);color:var(--err);border-color:#f3c3bd}
