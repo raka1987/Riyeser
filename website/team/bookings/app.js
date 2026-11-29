@@ -311,7 +311,7 @@
   const KIND = { room: 'a space (room, chair or bay)', table: 'a table', vehicle: 'a vehicle', equipment: 'equipment', staff: 'a staff member' };
   /** What a service needs that the business hasn't set up (a room, a vehicle…): the plain reason, or ''. */
   const missingNeed = (s) => { const k = (s.kinds || []).find((x) => x !== 'staff' && !RES.some((r) => r.room && r.kind === x));
-    return k ? `${s.name} is set to need ${KIND[k]} as well, and there isn't one yet. Add one under Set up → Spaces and vehicles, or edit ${s.name} and set "Who or what it takes" to "Staff only".` : ''; };
+    return k ? `${s.name} is set to need ${KIND[k]} as well, and there isn't one yet. Go to Set up → Services, tap ${s.name} and press Save: it will then be done by your staff only.` : ''; };
   BK.missingNeed = missingNeed;
   const WD = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
   /** Why a time can't be had, in plain words: in the past, nobody works that day, or each person's own reason. */
@@ -409,29 +409,24 @@
   const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const dollars = (c) => (c ? (c / 100).toFixed(2).replace(/\.00$/, '') : '');
   function setup(q) {
-    const tab = q.get('t') || 'services'; const edit = q.get('edit'); const full = LIVE.level >= 3;
-    const tabs = `<div class="tabs">${[['services', 'Services'], ['staff', 'Staff and hours'], ['rooms', 'Spaces and vehicles']].map(([k, l]) => `<a href="#services?t=${k}" class="${k === tab ? 'on' : ''}">${l}</a>`).join('')}</div>`;
+    const tab = ['services', 'staff'].includes(q.get('t')) ? q.get('t') : 'services'; const edit = q.get('edit'); const full = LIVE.level >= 3;
+    const tabs = `<div class="tabs">${[['services', 'Services'], ['staff', 'Staff and hours']].map(([k, l]) => `<a href="#services?t=${k}" class="${k === tab ? 'on' : ''}">${l}</a>`).join('')}</div>`;
     let body = '';
     if (tab === 'services') {
       const x = edit ? svc(edit) || {} : null;
-      body = `<div class="card" style="padding:6px 12px"><table class="t"><thead><tr><th>Service</th><th>Where</th><th>Length</th><th>Needs</th><th>Price guide</th><th></th></tr></thead><tbody>
-        ${SERVICES.map((v) => `<tr${full ? ` class="click" onclick="location.hash='services?t=services&edit=${v.id}'"` : ''}><td><b>${esc(v.name)}</b></td><td>${tags(v)}</td><td>${v.mins} min${v.visit && v.travel ? ` · ${v.travel} travel` : ''}${v.buffer ? ` · ${v.buffer} after` : ''}</td><td>${esc(v.who)}${missingNeed(v) ? ' <span class="pill bad">none set up</span>' : ''}</td><td>${esc(v.price || '—')}</td><td>${full ? `<a class="btn sm" href="#services?t=services&edit=${v.id}">Edit</a>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No services yet.</td></tr>'}</tbody></table></div>
+      body = `<div class="card" style="padding:6px 12px"><table class="t"><thead><tr><th>Service</th><th>Where</th><th>Length</th><th>Price guide</th><th></th></tr></thead><tbody>
+        ${SERVICES.map((v) => `<tr${full ? ` class="click" onclick="location.hash='services?t=services&edit=${v.id}'"` : ''}><td><b>${esc(v.name)}</b></td><td>${tags(v)}</td><td>${v.mins} min${v.visit && v.travel ? ` · ${v.travel} travel` : ''}${v.buffer ? ` · ${v.buffer} after` : ''}</td><td>${esc(v.price || '—')}</td><td>${full ? `<a class="btn sm" href="#services?t=services&edit=${v.id}">Edit</a>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">No services yet.</td></tr>'}</tbody></table></div>
         ${full ? `<form class="card" onsubmit="BK.saveSvc(event)"><h2>${x && x.id ? `Change ${esc(x.name)}` : 'Add a service'}</h2><input type="hidden" name="id" value="${esc((x && x.id) || '')}"><div class="fields">
           <label class="f wide">Name<input class="i" name="name" required value="${esc((x && x.name) || '')}" placeholder="For example Plumbing call-out"></label>
           <div class="f wide"><b>Where is it done?</b><label class="choice"><input type="radio" name="visit" value="0" ${x && x.visit ? '' : 'checked'}><span><b>In-house</b><br><small class="muted">The customer comes to you</small></span></label>
             <label class="choice"><input type="radio" name="visit" value="1" ${x && x.visit ? 'checked' : ''}><span><b>Call-out</b><br><small class="muted">You go to the customer's address: On my way and Arrived, the address, travel time</small></span></label></div>
           <label class="f">Length (minutes)<input class="i" name="minutes" type="number" min="5" max="10080" value="${(x && x.mins) || 60}"></label>
           <label class="f">Price guide ($)<input class="i" name="price" inputmode="decimal" value="${esc(x ? dollars(x.price_cents) : '')}"><small>Optional. Shown only; Bookings never charges</small></label>
-          <details class="f wide more"${x && (x.travel || x.buffer || x.product_ref || (x.kinds && x.kinds.join(',') !== 'staff')) ? ' open' : ''}><summary>More options</summary><div class="fields">
+          <details class="f wide more"${x && (x.travel || x.buffer || x.product_ref) ? ' open' : ''}><summary>More options</summary><div class="fields">
           <label class="f">Travel before (minutes)<input class="i" name="travel" type="number" min="0" max="480" value="${(x && x.travel) || 0}"><small>Call-outs only</small></label>
           <label class="f">Kept free after (minutes)<input class="i" name="after" type="number" min="0" max="480" value="${(x && x.buffer) || 0}"><small>Time to pack up or clean before the next one</small></label>
           <label class="f">POS / Invoices product code<input class="i" name="product" value="${esc((x && x.product_ref) || '')}" placeholder="Optional"><small>Suggested when you bill it</small></label>
-          ${(() => { // only choices for what the business has: no vehicle set up, no "and a vehicle" (the owner: it was a trap)
-            const have = new Set(RES.filter((r) => r.room).map((r) => r.kind)); const cur = x && x.kinds ? x.kinds.join(',') : 'staff';
-            const opts = [['staff', 'Staff only'], ['staff,room', 'Staff and a space (room, chair or bay)', 'room'], ['room', 'A space only (no staff)', 'room'], ['staff,vehicle', 'Staff and a vehicle', 'vehicle'], ['staff,equipment', 'Staff and equipment', 'equipment']]
-              .filter(([k, , need]) => !need || have.has(need) || k === cur);
-            return opts.length > 1 ? `<label class="f">Who or what it takes<select class="i" name="needs">${opts.map(([k, l]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`
-              : '<input type="hidden" name="needs" value="staff"><p class="f small muted">Done by your staff. If a service also takes a space (like a chair or a bay) or a vehicle, add it under Spaces and vehicles first.</p>'; })()}
+          <input type="hidden" name="needs" value="staff">
           </div></details>
         </div><div class="row" style="margin-top:12px">${x && x.id ? `<button type="button" class="btn danger" onclick="BK.archiveSvc('${x.id}')">Stop offering it</button>` : ''}<span class="grow"></span>${x ? '<a class="btn" href="#services">Cancel</a>' : ''}<button class="btn pri">${x && x.id ? 'Save' : 'Add service'}</button></div></form>` : ''}`;
     } else if (tab === 'staff') {
