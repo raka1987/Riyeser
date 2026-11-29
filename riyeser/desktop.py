@@ -216,6 +216,21 @@ def open_main_window(webview_mod, title, url, home, ask_first=False):
     return window, guard
 
 
+def press_x(window):
+    """The window's title-bar X, as Windows sends it (WM_CLOSE), for the window check. pywebview's destroy() isn't
+    quite the same: when the close is cancelled it still releases the wait for a script's answer, so the next
+    evaluate_js() would come back without one."""
+    if os.name == "nt":
+        try:
+            import ctypes
+            hwnd = int(window.native.Handle.ToInt64())
+            if ctypes.windll.user32.PostMessageW(hwnd, 0x0010, 0, 0):   # WM_CLOSE
+                return
+        except Exception:
+            pass
+    window.destroy()
+
+
 def window_selftest(webview_mod, window, guard, home, out):
     """The packaged program's window check (packaging/smoke_packaged.py --window-check, Windows CI): a second window
     opened and closed leaves the main window working; the main window's X during a print preview only closes the
@@ -253,17 +268,23 @@ def window_selftest(webview_mod, window, guard, home, out):
                 if guard.print_open():
                     break
             step("the page's print notice reaches the app", guard.print_open())
-            window.destroy()          # the X while "printing": closes the preview only
-            time.sleep(3)
-            step("X during a print preview keeps the app open", alive() and not guard.print_open())
+            press_x(window)           # the X while "printing": closes the preview only
+            time.sleep(4)
+            still = window in webview_mod.windows
+            step("X during a print preview keeps the app open", still and alive() and not guard.print_open(),
+                 window_open=still, preview_dismissed=not guard.print_open())
             if os.name == "nt":
                 import subprocess
                 cmd = subprocess.run(["powershell", "-NoProfile", "-Command",
                                       "Get-CimInstance Win32_Process | Where-Object Name -eq 'msedgewebview2.exe'"
                                       " | ForEach-Object CommandLine"], capture_output=True, text=True,
                                      timeout=60).stdout or ""
+                lines = [ln for ln in cmd.splitlines() if ln.strip()]
+                browser = [ln for ln in lines if "--type=" not in ln]
                 step("WebView2 started with the Windows print box (" + PRINT_PREVIEW_ARG + ")",
-                     PRINT_PREVIEW_ARG in cmd, info_only=True)
+                     PRINT_PREVIEW_ARG in cmd, info_only=True, processes=len(lines),
+                     env=os.environ.get("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"),
+                     browser_cmdline=(browser[0] if browser else (lines[0] if lines else ""))[:600])
             res["ok"] = all(s["ok"] for s in res["steps"] if not s.get("info_only"))
         except Exception as e:
             step("error", False, error=f"{type(e).__name__}: {e}")

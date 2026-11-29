@@ -73,6 +73,9 @@ def window_check(exe, env, work):
     for st in res.get("steps", []):
         print(f"  window check: {'ok  ' if st.get('ok') else ('note' if st.get('info_only') else 'FAIL')} "
               f"{st.get('name')}{' - ' + st['error'] if st.get('error') else ''}")
+        extra = {k: v for k, v in st.items() if k not in ("name", "ok", "error", "info_only")}
+        if extra:
+            print("      " + json.dumps(extra))
     return [] if res.get("ok") else [("app window", "the window check failed (see above)")]
 
 
