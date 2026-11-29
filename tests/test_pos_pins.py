@@ -416,10 +416,12 @@ def test_every_money_keypad_has_clear_and_delete(shop):
 def test_a_cashier_signs_in_with_their_till_pin_and_gets_the_till_only(shop):
     s = shop
     k = s["app"].test_client()
-    assert "login-pin" not in k.get("/login").get_data(as_text=True)              # no cashier PINs yet: not offered
+    page = k.get("/login").get_data(as_text=True)
+    assert 'id="pinForm" hidden' in page and "Add Till PINs under Users" in page    # no cashier PINs yet: admin only
     p = till_pc(s)
     page = k.get("/login").get_data(as_text=True)
-    assert 'id="login-pin"' in page and "Opens the till only" in page
+    assert 'id="pinForm" hidden' not in page and "Cashier Login" in page and "Admin Login" in page
+    assert 'id="adminForm" hidden' in page and "A Till PIN opens the till only" in page
     r = k.post("/login/pin", data={"pin": "0000"}, follow_redirects=True)
     assert "That PIN isn" in r.get_data(as_text=True)
     r = k.post("/login/pin", data={"pin": "1111"})
@@ -442,7 +444,7 @@ def test_pin_sign_in_is_only_on_the_till_pc_and_wrong_pins_are_slowed_down(shop)
     till_pc(s)
     far = s["app"].test_client()
     far.environ_base["REMOTE_ADDR"] = "192.168.1.50"                                 # another PC on the network
-    assert "login-pin" not in far.get("/login").get_data(as_text=True)
+    assert 'id="pinForm" hidden' in far.get("/login").get_data(as_text=True)
     far.post("/login/pin", data={"pin": "1111"})
     assert far.get("/pos/").status_code == 302                                       # not signed in
     k = s["app"].test_client()

@@ -107,7 +107,7 @@ def login():
         left = _wait_left(key, now)
         if left:
             flash(f"Too many wrong passwords for {uname}. Try again in {left} seconds.", "error")
-            return render_template("auth/login.html", choices=choices, pin_login=_offer_pin_login()), 429
+            return _login_page(choices), 429
         with co.using(path):
             db = get_db()
             u = db.execute("SELECT * FROM users WHERE username=? AND active=1", (uname,)).fetchone()
@@ -126,7 +126,7 @@ def login():
             no = blocked_message(u)   # linked, and Central → People doesn't give them this program
             if no:
                 flash(no, "error")
-                return render_template("auth/login.html", choices=choices, pin_login=_offer_pin_login()), 403
+                return _login_page(choices), 403
         if ok:
             session.clear()
             access = co.access_after_login(u["username"], u["password_hash"])
@@ -139,7 +139,23 @@ def login():
             nxt = request.args.get("next") or ""
             return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else url_for("core.dashboard"))
         flash("Invalid username or password.", "error")
-    return render_template("auth/login.html", choices=choices, pin_login=_offer_pin_login())
+    return _login_page(choices)
+
+
+def _login_page(choices):
+    """The sign-in screen: Riyeser POS has its own (Cashier Login with a Till PIN, or Admin Login)."""
+    from ..edition import is_pos_app
+    if not is_pos_app():
+        return render_template("auth/login.html", choices=choices, pin_login=False)
+    from .. import companies as co
+    tills = []
+    try:
+        with co.using(co.path_of(co.MAIN)):
+            tills = [(t["id"], t["name"]) for t in get_db().execute("SELECT id, name FROM pos_tills WHERE active=1"
+                                                                     " ORDER BY id")]
+    except Exception:
+        pass
+    return render_template("auth/login_pos.html", choices=choices, pin_login=_offer_pin_login(), tills=tills)
 
 
 def _offer_pin_login():

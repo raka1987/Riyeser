@@ -1,0 +1,143 @@
+{% from "_macros.html" import flashes %}
+{#- Riyeser POS sign-in (2.12.0): Cashier Login (Till PIN, straight to the till) or Admin Login (username and
+    password, to the back office). auth/login.html is still the sign-in for every other program. -#}
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in · {{ product.app }}</title><link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+<style>
+:root{--teal:#0f9b8e;--teal-d:#0b7a70;--teal-l:#e6f6f4;--ink:#0f172a;--muted:#64748b;--line:#e2e8f0}
+*{box-sizing:border-box}
+html,body{height:100%}
+body.pl{margin:0;min-height:100vh;display:flex;flex-direction:column;background:#f7fafc;color:var(--ink);overflow-x:hidden;
+  font:15px/1.45 "Segoe UI Variable Text","Segoe UI","Inter",system-ui,-apple-system,Roboto,sans-serif}
+.pl-top{display:flex;justify-content:space-between;align-items:center;padding:22px clamp(18px,4vw,48px) 0;gap:16px}
+.pl-brand{display:flex;align-items:center;gap:14px}
+.pl-brand img{height:34px;width:auto;display:block}
+.pl-brand .sep{width:1px;height:30px;background:#cbd5e1}
+.pl-brand b{font-size:22px;font-weight:800;color:var(--teal);letter-spacing:-.3px}
+.pl-clock{text-align:right}.pl-clock .t{font-size:26px;font-weight:800;letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+.pl-clock .d{font-size:13.5px;color:var(--muted)}
+.pl-main{flex:1;display:grid;grid-template-columns:minmax(0,400px) minmax(0,400px);justify-content:center;align-items:center;
+  gap:clamp(24px,5vw,64px);padding:24px clamp(16px,4vw,48px) 130px;position:relative;z-index:1}
+.pl-card{background:#fff;border-radius:22px;box-shadow:0 12px 36px rgba(15,23,42,.08),0 1px 2px rgba(15,23,42,.05);padding:26px 26px 22px}
+.pl-card h1{margin:4px 0 2px;font-size:23px;text-align:center;letter-spacing:-.3px}
+.pl-card .sub{margin:0 0 16px;text-align:center;color:var(--muted);font-size:13.5px}
+.pl-lock{display:block;margin:0 auto;color:var(--teal)}
+.pl-dots{display:flex;justify-content:center;gap:10px;margin:0 0 16px}
+.pl-dots i{width:44px;height:48px;border:1.5px solid #9fd8d1;border-radius:11px;display:grid;place-items:center;font-style:normal}
+.pl-dots i.f::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--ink)}
+.pl-keys{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.pl-keys button{min-height:54px;border:0;border-radius:13px;background:#f1f5f9;font-size:22px;font-weight:700;color:var(--ink);cursor:pointer;
+  box-shadow:inset 0 -2px 0 rgba(15,23,42,.06);transition:background .1s}
+.pl-keys button:hover{background:#e8eef4}.pl-keys button:active{background:#dde5ee;transform:translateY(1px)}
+.pl-keys .go{background:var(--teal);color:#fff;box-shadow:none}.pl-keys .go:hover{background:var(--teal-d)}.pl-keys .go:disabled{background:#9fd8d1;cursor:default}
+.pl-form label{display:block;font-weight:600;font-size:13.5px;margin:0 0 6px}
+.pl-form input,.pl-form select{width:100%;font-size:16px;padding:12px 14px;border:1.5px solid var(--line);border-radius:12px;margin-bottom:14px;background:#fff}
+.pl-form input:focus,.pl-form select:focus{outline:none;border-color:var(--teal);box-shadow:0 0 0 3px rgba(15,155,142,.15)}
+.pl-form .btn-go{width:100%;min-height:50px;border:0;border-radius:13px;background:var(--teal);color:#fff;font-size:16.5px;font-weight:700;cursor:pointer;margin-top:4px}
+.pl-form .btn-go:hover{background:var(--teal-d)}
+.pl-form .forgot{display:block;text-align:center;margin-top:14px;font-size:13.5px;color:var(--teal-d)}
+.pl-choose{display:flex;flex-direction:column;gap:16px}
+.pl-opt{display:grid;grid-template-columns:64px 1px 1fr 20px;align-items:center;gap:16px;width:100%;min-height:96px;padding:0 22px;border-radius:20px;
+  border:1.5px solid #cbd5e1;background:#fff;color:var(--ink);cursor:pointer;text-align:left;font:inherit;transition:transform .08s,box-shadow .15s}
+.pl-opt:hover{box-shadow:0 8px 22px rgba(15,23,42,.08)}.pl-opt:active{transform:scale(.99)}
+.pl-opt .ico{display:grid;place-items:center}.pl-opt .ico svg{width:40px;height:40px}
+.pl-opt .bar{height:46px;background:currentColor;opacity:.25}
+.pl-opt b{font-size:21px;font-weight:800;letter-spacing:-.2px;display:block}.pl-opt small{display:block;font-size:13px;opacity:.75;margin-top:2px}
+.pl-opt[aria-pressed=true]{background:linear-gradient(135deg,#14b3a3,#0b7a70);border-color:transparent;color:#fff;box-shadow:0 10px 26px rgba(11,122,112,.28)}
+.pl-opt:disabled{opacity:.55;cursor:not-allowed;box-shadow:none}
+.pl-note{font-size:13px;color:var(--muted);margin:2px 4px 0}
+.pl-err{margin:0 0 12px}.pl-err .flash{margin:0;border-radius:12px}
+.pl-foot{position:relative;z-index:1;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;
+  padding:14px clamp(18px,4vw,48px);background:rgba(255,255,255,.92);border-top:1px solid var(--line);font-size:14.5px}
+.pl-foot .shop{display:flex;align-items:center;gap:10px}.pl-foot .shop .sep{color:#cbd5e1}
+.pl-foot .net{display:flex;align-items:center;gap:8px;font-weight:600}.pl-foot .net i{width:11px;height:11px;border-radius:50%;background:#16a34a}
+.pl-foot .net.off i{background:#94a3b8}
+.pl-wave{position:fixed;left:0;right:0;bottom:0;height:150px;z-index:0;pointer-events:none}
+[hidden]{display:none!important}
+@media (max-width:860px){.pl-main{grid-template-columns:minmax(0,420px);padding-bottom:110px}.pl-choose{order:-1}.pl-opt{min-height:76px}
+  .pl-opt b{font-size:18px}.pl-clock .t{font-size:21px}.pl-brand img{height:28px}.pl-brand b{font-size:19px}}
+@media (max-height:700px) and (min-width:861px){.pl-keys button{min-height:46px}.pl-dots i{height:42px}.pl-main{padding-bottom:100px}}
+</style></head>
+<body class="pl {{ product.cls }}">
+<header class="pl-top">
+  <div class="pl-brand"><img src="{{ url_for('static', filename='logo-wordmark.svg') }}" alt="Riyeser" width="109" height="34"><span class="sep"></span><b>POS</b></div>
+  <div class="pl-clock" aria-live="off"><div class="t" id="plTime"></div><div class="d" id="plDate"></div></div>
+</header>
+
+<main class="pl-main">
+  <section class="pl-card" aria-labelledby="plTitle">
+    <div class="pl-err">{{ flashes() }}{% if central_demo %}<div class="flash demo" role="status">Demo mode: sign in with <b>{{ demo_login[0] }}</b> / <b>{{ demo_login[1] }}</b></div>{% endif %}</div>
+    <svg class="pl-lock" width="34" height="38" viewBox="0 0 24 26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="11" width="18" height="13" rx="3"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/><circle cx="12" cy="17" r="1.4" fill="currentColor"/><path d="M12 18v2.5"/></svg>
+    <!-- Cashier: Till PIN -->
+    <form method="post" action="{{ url_for('auth.login_pin') }}" id="pinForm"{% if not pin_login %} hidden{% endif %}>
+      <h1 id="plTitle">Enter PIN</h1><p class="sub">Type your Till PIN to open the till.</p>
+      <input type="hidden" name="pin" id="pinVal"><input type="hidden" name="company" class="coSync">
+      <div class="pl-dots" id="pinDots" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <span id="pinCount" style="position:absolute;left:-9999px" aria-live="polite"></span>
+      <div class="pl-keys" id="pinKeys">{% for k in ['1','2','3','4','5','6','7','8','9'] %}<button type="button" data-k="{{ k }}">{{ k }}</button>{% endfor %}
+        <button type="button" data-k="del" aria-label="Delete"><svg width="26" height="20" viewBox="0 0 26 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h15a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H8l-6-8z"/><path d="m12 7 6 6m0-6-6 6"/></svg></button>
+        <button type="button" data-k="0">0</button>
+        <button type="submit" class="go" id="pinGo" aria-label="Open POS" disabled><svg width="26" height="20" viewBox="0 0 26 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 10h21M15 3l8 7-8 7"/></svg></button></div>
+    </form>
+    <!-- Admin: username and password -->
+    <form method="post" action="{{ url_for('auth.login') }}" class="pl-form" id="adminForm"{% if pin_login %} hidden{% endif %}>
+      <h1>Admin sign in</h1><p class="sub">Products, setup and reports.</p>
+      {% if choices and choices|length > 1 %}<label for="login-company">Company</label><select id="login-company" name="company">{% for c in choices %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select>{% endif %}
+      <label for="login-username">Username</label><input id="login-username" name="username" autocomplete="username" required>
+      <label for="login-password">Password</label><input id="login-password" name="password" type="password" autocomplete="current-password" required>
+      <button class="btn-go">Sign in</button>
+      <a class="forgot" href="{{ url_for('auth.forgot') }}">Forgot password?</a>
+    </form>
+  </section>
+
+  <nav class="pl-choose" aria-label="Sign in as">
+    <button type="button" class="pl-opt" data-mode="cashier" aria-pressed="{{ 'true' if pin_login else 'false' }}"{% if not pin_login %} disabled{% endif %}>
+      <span class="ico"><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="14" y="3" width="12" height="6" rx="1.5"/><path d="M20 9v4"/><rect x="7" y="13" width="26" height="12" rx="2"/><path d="M11 17h5M19 17h2M24 17h5M11 21h5M19 21h2M24 21h5"/><path d="M4 25h32v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M15 31h10"/></svg></span>
+      <span class="bar"></span><span><b>Cashier Login</b><small>{{ 'Your Till PIN, straight to the till' if pin_login else 'Add Till PINs under Users & roles' }}</small></span>
+      <svg width="12" height="20" viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m2 2 8 8-8 8"/></svg></button>
+    <button type="button" class="pl-opt" data-mode="admin" aria-pressed="{{ 'false' if pin_login else 'true' }}">
+      <span class="ico"><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><circle cx="20" cy="20" r="5.5"/><path d="M20 3.5l3 3.6 4.6-1 1 4.6 4.6 1-1 4.6 3.4 3.2-3.4 3.2 1 4.6-4.6 1-1 4.6-4.6-1-3 3.6-3-3.6-4.6 1-1-4.6-4.6-1 1-4.6L4.4 20l3.4-3.2-1-4.6 4.6-1 1-4.6 4.6 1z"/></svg></span>
+      <span class="bar"></span><span><b>Admin Login</b><small>The back office: products, setup, reports</small></span>
+      <svg width="12" height="20" viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m2 2 8 8-8 8"/></svg></button>
+    {% if pin_login %}<p class="pl-note">A Till PIN opens the till only. The back office always needs a username and password.</p>{% endif %}
+  </nav>
+</main>
+
+<svg class="pl-wave" viewBox="0 0 1440 150" preserveAspectRatio="none" aria-hidden="true"><path d="M0 70C220 40 360 150 640 120S1060 30 1440 40V150H0z" fill="#14b3a3" opacity=".22"/><path d="M0 110C300 70 520 150 820 128S1200 70 1440 92V150H0z" fill="#0f9b8e" opacity=".35"/></svg>
+<footer class="pl-foot">
+  <div class="shop"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l1.5-5h15L21 9M3 9v11h18V9M3 9h18M9 20v-6h6v6"/></svg>
+    <span>{{ company.name if company else product.app }}</span>{% if tills %}<span class="sep">|</span><span id="plTill" data-tills='{{ tills|tojson }}'>{{ tills[0][1] }}</span>{% endif %}</div>
+  <div class="net" id="plNet"><i></i><span>Online</span></div>
+</footer>
+<script>
+(function(){
+  const $=s=>document.querySelector(s);
+  // the clock, in this PC's time
+  function tick(){const d=new Date();$('#plTime').textContent=d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
+    $('#plDate').textContent=d.toLocaleDateString([], {weekday:'short',day:'numeric',month:'short',year:'numeric'});}
+  tick();setInterval(tick,15000);
+  // the till this PC uses (the till screen remembers it)
+  const tl=$('#plTill');if(tl){try{const id=localStorage.getItem('riyeser.till'),t=JSON.parse(tl.dataset.tills).find(x=>String(x[0])===id);if(t)tl.textContent=t[1];}catch(e){}}
+  // online: Riyeser POS works offline too; this is only whether the PC has a connection
+  function net(){const on=navigator.onLine!==false;$('#plNet').classList.toggle('off',!on);$('#plNet span').textContent=on?'Online':'Offline (still works)';}
+  net();addEventListener('online',net);addEventListener('offline',net);
+  // Cashier Login / Admin Login
+  function mode(m){document.querySelectorAll('.pl-opt').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===m)));
+    $('#pinForm').hidden=m!=='cashier';$('#adminForm').hidden=m!=='admin';
+    if(m==='admin')setTimeout(()=>$('#login-username').focus(),30);}
+  document.querySelectorAll('.pl-opt').forEach(b=>b.addEventListener('click',()=>{if(!b.disabled)mode(b.dataset.mode);}));
+  // the PIN pad: on screen, or the keyboard's numbers
+  let pin='';
+  function draw(){const n=Math.max(4,pin.length);$('#pinDots').innerHTML=Array.from({length:n},(_,i)=>`<i class="${i<pin.length?'f':''}"></i>`).join('');
+    $('#pinCount').textContent=pin.length+' numbers';$('#pinGo').disabled=pin.length<4;$('#pinVal').value=pin;}
+  function key(k){if(k==='del')pin=pin.slice(0,-1);else if(pin.length<6)pin+=k;draw();}
+  $('#pinKeys').addEventListener('click',e=>{const b=e.target.closest('button[data-k]');if(b)key(b.dataset.k);});
+  document.addEventListener('keydown',e=>{if($('#pinForm').hidden||e.target.closest('input,select'))return;
+    if(/^[0-9]$/.test(e.key)){key(e.key);e.preventDefault();}else if(e.key==='Backspace'){key('del');e.preventDefault();}
+    else if(e.key==='Enter'&&pin.length>=4){$('#pinForm').requestSubmit();}});
+  $('#pinForm').addEventListener('submit',e=>{if(pin.length<4){e.preventDefault();return;}const co=$('#login-company');document.querySelectorAll('.coSync').forEach(i=>i.value=co?co.value:'');});
+  draw();
+  {% if request.args.get('admin') or request.method == 'POST' or not pin_login %}mode('admin');{% endif %}
+})();
+</script>
+</body></html>

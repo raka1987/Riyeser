@@ -11,7 +11,7 @@ const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (
   const b = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
   const pg = await (await b.newContext({ viewport: { width: 1366, height: 768 } })).newPage(); pg.errs = [];
   pg.on('pageerror', e => pg.errs.push(e.message)); pg.on('dialog', d => d.accept());
-  await pg.goto(Q + '/login'); await pg.fill('input[name=username]', 'admin'); await pg.fill('input[name=password]', 'admin');
+  await pg.goto(Q + '/login?admin=1'); await pg.fill('input[name=username]', 'admin'); await pg.fill('input[name=password]', 'admin');
   await Promise.all([pg.waitForNavigation(), pg.press('input[name=password]', 'Enter')]);
   await pg.goto(Q + '/pos/'); await pg.waitForTimeout(300);
   if (await pg.isVisible('#pOpen.show')) { await pg.click('#openGo'); await pg.waitForTimeout(500); }
