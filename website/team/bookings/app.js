@@ -420,7 +420,12 @@
           <label class="f">Kept free after (minutes)<input class="i" name="after" type="number" min="0" max="480" value="${(x && x.buffer) || 0}"></label>
           <label class="f">Price guide ($)<input class="i" name="price" inputmode="decimal" value="${esc(x ? dollars(x.price_cents) : '')}"><small>Shown only; Bookings never charges</small></label>
           <label class="f">POS / Invoices product code<input class="i" name="product" value="${esc((x && x.product_ref) || '')}" placeholder="Optional"><small>Suggested when you bill it</small></label>
-          <label class="f">It needs<select class="i" name="needs">${[['staff', 'One staff member'], ['staff,room', 'A staff member and a room'], ['room', 'A room only'], ['staff,vehicle', 'A staff member and a vehicle']].map(([k, l]) => `<option value="${k}" ${x && x.kinds && x.kinds.join(',') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+          ${(() => { // only choices for what the business has: no vehicle set up, no "and a vehicle" (the owner: it was a trap)
+            const have = new Set(RES.filter((r) => r.room).map((r) => r.kind)); const cur = x && x.kinds ? x.kinds.join(',') : 'staff';
+            const opts = [['staff', 'One staff member'], ['staff,room', 'A staff member and a room', 'room'], ['room', 'A room only', 'room'], ['staff,vehicle', 'A staff member and a vehicle', 'vehicle'], ['staff,equipment', 'A staff member and equipment', 'equipment']]
+              .filter(([k, , need]) => !need || have.has(need) || k === cur);
+            return opts.length > 1 ? `<label class="f">It needs<select class="i" name="needs">${opts.map(([k, l]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`
+              : '<input type="hidden" name="needs" value="staff"><p class="f small muted">Done by one staff member. If a service also needs a room or a vehicle, add it under Rooms and equipment first.</p>'; })()}
         </div><div class="row" style="margin-top:12px">${x && x.id ? `<button type="button" class="btn danger" onclick="BK.archiveSvc('${x.id}')">Stop offering it</button>` : ''}<span class="grow"></span>${x ? '<a class="btn" href="#services">Cancel</a>' : ''}<button class="btn pri">${x && x.id ? 'Save' : 'Add service'}</button></div></form>` : ''}`;
     } else if (tab === 'staff') {
       const x = edit ? RES.find((r) => r.id === edit) || {} : null; const h = (x && x.hours) || { 1: [480, 1020], 2: [480, 1020], 3: [480, 1020], 4: [480, 1020], 5: [480, 1020] };
