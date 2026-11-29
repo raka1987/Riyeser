@@ -91,9 +91,14 @@
       const B = (ok(bk) || []).map((b) => { const lo = local(b.starts_at, b.timezone || L.tz);
         return { id: b.id, ref: b.ref, date: lo.date, start: lo.min, mins: Math.round((new Date(b.ends_at) - new Date(b.starts_at)) / 60000), svc: b.service_id, cust: b.customer_id,
           staff: alloc[b.id] || null, status: fromServer(b.status), src: { desk: 'Office', phone: 'Phone', web: 'Booking page', api: 'Website', import: 'Moved from the PC' }[b.source] || b.source,
-          version: b.version, qty: b.quantity, notes: b.notes || '', where: b.site_address || '', bill: b.bill_state, billedRef: b.billed_ref, lateFee: b.late_fee,
+          version: b.version, qty: b.quantity, notes: b.notes || '', where: b.site_address || '', bill: b.bill_state, billedRef: b.billed_ref, lateFee: b.late_fee, reason: b.cancel_reason || '',
           log: [{ at: new Date(b.created_at).getTime(), t: 'Booked' }, ...(b.updated_at !== b.created_at ? [{ at: new Date(b.updated_at).getTime(), t: `Last changed (${fromServer(b.status).replace('_', ' ')})` }] : [])] }; });
-      const C = (ok(cu) || []).map((c) => ({ id: c.id, name: c.name, company: c.company || '', email: c.email || '', phone: c.phone || '', address: c.address || '' }));
+      const off = {}; if (level >= 2) {
+        const [cx, nx] = await Promise.all(['cancelled', 'no_show'].map((st) => sb.from('bk_bookings').select('customer_id, starts_at, cancel_reason').eq('workspace_id', ws).eq('status', st).order('starts_at', { ascending: false }).limit(5000)));
+        [[cx, 'cancelled'], [nx, 'noshow']].forEach(([r, k]) => (ok(r) || []).forEach((x) => { if (!x.customer_id) return; const o = off[x.customer_id] = off[x.customer_id] || { cancelled: 0, noshow: 0, last: null };
+          o[k]++; if (!o.last || x.starts_at > o.last.at) o.last = { at: x.starts_at, why: k === 'noshow' ? 'No-show' : (x.cancel_reason || 'Cancelled') }; })); }
+      const C = (ok(cu) || []).map((c) => ({ id: c.id, name: c.name, company: c.company || '', email: c.email || '', phone: c.phone || '', address: c.address || '',
+        cancelled: (off[c.id] || {}).cancelled || 0, noshow: (off[c.id] || {}).noshow || 0, lastOff: (off[c.id] || {}).last || null }));
       const leave = (ok(exc) || []).filter((x) => x.resource_id).flatMap((x) => { const a = local(x.starts_at, L.tz); const z = local(x.ends_at, L.tz); const out = [];
         for (let d = a.date; d <= z.date; d = ctx.addDays(d, 1)) out.push({ res: x.resource_id, date: d, from: d === a.date ? a.min : 0, to: d === z.date ? z.min : 1440, why: x.note || (x.kind === 'leave' ? 'Leave' : 'Closed') });
         return out; });
@@ -111,7 +116,7 @@
       return ok(await sb.rpc('bk_book', { ws, args, idempotency_key: `desk-${me.id.slice(0, 8)}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}` }));
     };
     L.move = async (id, version, to) => ok(await sb.rpc('bk_reschedule', { booking: id, version, args: { start_at: toUtc(to.date, to.start, L.tz), ...(to.staff ? { resource_id: to.staff } : {}) } }));
-    L.cancel = async (id, version, fee) => ok(await sb.rpc('bk_cancel', { booking: id, version, reason: null, late_fee: !!fee }));
+    L.cancel = async (id, version, fee, reason) => ok(await sb.rpc('bk_cancel', { booking: id, version, reason: reason || null, late_fee: !!fee }));
     L.status = async (id, st) => ok(await sb.rpc('bk_set_status', { booking: id, status: toServer(st) }));
     L.free = async (svc, ds, mins, pref) => {
       const from = toUtc(ds, 0, L.tz); const to = toUtc(ds, 1440, L.tz);

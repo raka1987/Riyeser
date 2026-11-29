@@ -241,3 +241,9 @@ h1, h2, .kv > *, td, .li, .w, .w b, .hist span, .errbox, .pill, .card p { overfl
 .bkbar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 50; display: flex; gap: 12px; align-items: center; max-width: min(640px, calc(100vw - 24px));
   padding: 10px 14px; border-radius: 12px; background: #1f2a3a; color: #fff; box-shadow: 0 8px 24px rgba(0,0,0,.25); font-size: 14px; }
 .bkbar .btn { background: #fff; color: #1f2a3a; border-color: #fff; flex: none; }
+/* cancelling: a panel, not pop-ups; repeat cancellers and double bookings */
+.cancelpanel { margin-top: 14px; padding: 14px; border: 1px solid #f1c4c0; border-radius: 12px; background: #fff7f6; display: flex; flex-direction: column; gap: 12px; }
+.cancelpanel h3 { margin: 0; font-size: 16px; }
+.custwarn { margin-top: 6px; padding: 8px 10px; border-radius: 8px; background: #fff8e6; border: 1px solid #f3d99a; font-weight: 400; font-size: 13.5px; line-height: 1.45; }
+.custwarn.bad { background: #fdecea; border-color: #f1c4c0; }
+.pill.bad { background: #fdecea; color: #b42318; }

@@ -113,7 +113,7 @@
       Object.assign(b, { date: ds, start, staff: r, version: b.version + 1, status: b.status === 'requested' ? 'confirmed' : b.status });
       b.log.push({ at: Date.now(), t: `Moved from ${was} to ${nice(ds, { weekday: 'short', day: 'numeric', month: 'short' })} ${hm(start)} with ${staff(r).name}` }); save(); return b;
     },
-    cancel(id, fee) { const b = B.find((x) => x.id === id); if (!b || !active(b)) return; b.status = 'cancelled'; b.lateFee = !!fee; if (fee) b.bill = 'ready'; b.version++; b.log.push({ at: Date.now(), t: 'Cancelled. The time is free again.' }); save(); },
+    cancel(id, fee, reason) { const b = B.find((x) => x.id === id); if (!b || !active(b)) return; b.status = 'cancelled'; b.reason = reason || ''; b.lateFee = !!fee; if (fee) b.bill = 'ready'; b.version++; b.log.push({ at: Date.now(), t: 'Cancelled. The time is free again.' }); save(); },
     status(id, st) {
       const b = B.find((x) => x.id === id); const s = svc(b.svc);
       if (['on_way', 'arrived'].includes(st) && !s.visit) throw new Error('On my way and Arrived are only for visits at the customer\'s address.');
@@ -142,7 +142,7 @@
         const r = await LIVE.book({ ...f, start: toMin(f.at), qty: Math.max(1, parseInt(f.qty, 10) || 1) }); await reload(); return find(r.id);
       },
       async move(id, version, to) { const b = find(id); const r = await LIVE.move(id, version, { date: to.date || b.date, start: to.at != null ? toMin(to.at) : b.start, staff: to.staff === undefined ? b.staff : to.staff || null }); await reload(); return find(r.id); },
-      async cancel(id, fee) { const b = find(id); await LIVE.cancel(id, b.version, fee); await reload(); },
+      async cancel(id, fee, reason) { const b = find(id); await LIVE.cancel(id, b.version, fee, reason); await reload(); },
       async status(id, st) { await LIVE.status(id, st); await reload(); return find(id); },
       reset() { location.reload(); },
     });
@@ -309,7 +309,7 @@
         <div class="stack">
           <p class="muted small" style="margin:0">A person's name, a business name, or both.</p>
           <div class="pair">
-            <label class="f">Name<input class="i" id="bkname" list="bkcust" autocomplete="off" value="${esc(draft.name || '')}" oninput="BK.draft('name',this.value);BK.fillCust(this.value)" placeholder="Start typing to find"><datalist id="bkcust">${CUSTOMERS.map((c) => `<option value="${esc(c.name)}">`).join('')}</datalist></label>
+            <label class="f">Name<input class="i" id="bkname" list="bkcust" autocomplete="off" value="${esc(draft.name || '')}" oninput="BK.draft('name',this.value);BK.fillCust(this.value)" placeholder="Start typing to find"><datalist id="bkcust">${CUSTOMERS.map((c) => `<option value="${esc(c.name)}">`).join('')}</datalist><span id="bkcustnote">${custWarn(CUSTOMERS.find((c) => c.name.toLowerCase() === String(draft.name || '').trim().toLowerCase()))}</span></label>
             <label class="f">Business name<input class="i" id="bkcompany" value="${esc(draft.company || '')}" oninput="BK.draft('company',this.value)" placeholder="If it's a business"></label>
           </div>
           <div class="pair">
@@ -326,7 +326,7 @@
   }
   BK.draft = (k, v) => { draft[k] = v; const e = document.getElementById('bkerr'); if (e && /name or their business/.test(e.textContent)) e.innerHTML = ''; };
   /** Picking an existing customer fills in their business, phone, email and address (only boxes still empty). */
-  BK.fillCust = (n) => { const c = CUSTOMERS.find((x) => x.name.toLowerCase() === String(n).trim().toLowerCase()); if (!c) return;
+  BK.fillCust = (n) => { const c = CUSTOMERS.find((x) => x.name.toLowerCase() === String(n).trim().toLowerCase()); const note = document.getElementById('bkcustnote'); if (note) note.innerHTML = c ? BK.custWarn(c) : ''; if (!c) return;
     [['bkcompany', 'company', c.company], ['bkphone', 'phone', c.phone], ['bkemail', 'email', c.email], ['bkwhere', 'where', c.address]].forEach(([id, k, v]) => { const el = document.getElementById(id); if (el && !el.value && v) { el.value = v; draft[k] = v; } }); };
   const hoursOfAny = (s, d) => RES.some((r) => !r.room && canDo(r, s) && hoursOf(r, d));
   const KIND = { room: 'a space (room, chair or bay)', table: 'a table', vehicle: 'a vehicle', equipment: 'equipment', staff: 'a staff member' };
@@ -380,12 +380,19 @@
       <div class="card"><div class="steps" aria-label="Progress">${b.status === 'requested' ? '<span class="step now"><i>1</i>Requested online: choose who goes (Move, below)</span>' : b.status === 'cancelled' ? '<span class="step now"><i>×</i>Cancelled</span>' : fl.map(([k, l], i) => `<span class="step ${i < idx ? 'done' : i === idx ? 'now' : ''}"><i>${i < idx ? '✓' : i + 1}</i>${l}</span>`).join('')}</div>
         <div class="row" style="margin-top:14px">${live && next && b.status !== 'requested' ? `<button class="btn pri" onclick="BK.step('${b.id}','${next[0]}')">${next[0] === 'on_way' ? 'On my way' : next[0] === 'arrived' ? 'I\'ve arrived' : next[1] === 'Completed' ? 'Complete' : next[1]}</button>` : ''}
           ${b.status === 'requested' ? `<button class="btn pri" onclick="BK.step('${b.id}','confirmed')">Confirm request</button>` : ''}
-          <span class="grow"></span>${live ? `<button class="btn danger" onclick="BK.cancelIt('${b.id}')">${b.status === 'requested' ? 'Decline' : 'Cancel booking'}</button>` : ''}</div></div>
+          <span class="grow"></span>${live ? `<button class="btn danger" onclick="BK.cancelPanel(true)">${b.status === 'requested' ? 'Decline' : 'Cancel booking'}</button>` : ''}</div>
+        ${live ? `<div id="cancelpanel" class="cancelpanel" hidden><h3>${b.status === 'requested' ? 'Decline this request' : 'Cancel this booking'}</h3>
+          <label class="f">Reason<select class="i" id="cxwhy">${CX_REASONS.map((r) => `<option>${esc(r)}</option>`).join('')}</select></label>
+          <label class="f">More detail (optional)<input class="i" id="cxmore" maxlength="200" placeholder="For example: rang at 8am, rebooking next week"></label>
+          ${b.status === 'requested' ? '' : '<label class="chk"><input type="checkbox" id="cxfee"> Charge a cancellation fee (it can then be billed in POS or Invoices)</label>'}
+          <div class="row"><button class="btn" onclick="BK.cancelPanel(false)">Keep the booking</button><button class="btn danger" id="cxgo" onclick="BK.cancelIt('${b.id}')">${b.status === 'requested' ? 'Decline' : 'Cancel booking'}</button></div>
+          <p class="small muted">The time becomes free straight away. The reason is kept on the customer's record.</p></div>` : ''}
+        ${b.status === 'cancelled' ? `<p class="small" style="margin-top:12px"><b>Cancelled:</b> ${esc(b.reason || 'no reason given')}${b.lateFee ? ' · cancellation fee to bill' : ''}</p>` : ''}</div>
       ${live ? `<section class="card"><h2>Move or reassign</h2><div class="fields"><label class="f">Day<input class="i" id="mvd" type="date" value="${b.date}"></label><label class="f">Time<input class="i" id="mvt" type="time" step="60" value="${hm(b.start)}"></label>
           <label class="f">Who<select class="i" id="mvs"><option value="">Anyone free</option>${eligible.map((x) => `<option value="${x.id}" ${x.id === b.staff ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label></div>
         <div class="row" style="margin-top:10px"><span class="small muted">Checked before it's saved. If the new time isn't free, nothing changes.</span><span class="grow"></span><button class="btn pri" onclick="BK.moveIt('${b.id}',${b.version})">Move</button></div></section>` : ''}
       <div class="grid2"><section class="card"><h2>Details</h2><div class="kv">
-          <span>Customer</span><b>${esc(c.name)}${c.company && c.company !== c.name ? ' · ' + esc(c.company) : ''}${c.id ? ` <a class="small" href="#customers?edit=${c.id}">Edit details</a>` : ''}</b><span>Contact</span><span>${esc(c.phone || '—')}${c.email ? ` · <a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : ''}</span>
+          <span>Customer</span><b>${esc(c.name)}${c.company && c.company !== c.name ? ' · ' + esc(c.company) : ''}${c.id ? ` <a class="small" href="#customers?edit=${c.id}">Edit details</a>` : ''}${custWarn(c, b.id)}</b><span>Contact</span><span>${esc(c.phone || '—')}${c.email ? ` · <a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : ''}</span>
           ${s.visit ? `<span>Address</span><span>${esc(b.where || c.address || '—')}</span>` : '<span>Where</span><span>In-house</span>'}
           <span>Service</span><span>${esc(s.name)} · ${b.mins} min${s.visit ? ` · ${s.travel} min travel before, ${s.buffer} after` : s.buffer ? ` + ${s.buffer} min kept free` : ''}</span><span>Assigned to</span><span>${b.staff ? esc(staff(b.staff).name) : '<span class="pill warn">No one yet</span>'}</span>
           <span>Booked by</span><span>${esc(b.src)}</span><span>Notes</span><span>${esc(b.notes || '—')}</span></div></section>
@@ -419,7 +426,10 @@
       el.innerHTML = `<p><span class="pill">Sent to ${esc(DEST[open.destination])}</span> ${esc(open.description)} · ${esc(amt(open.amount_cents))}</p><p class="small muted">Waiting for ${esc(DEST[open.destination])} on your PC to open it (Bookings tab). Nothing is billed yet.</p>
         <div class="row"><button class="btn sm" onclick="BK.unconvert('${open.id}','${id}')">Take it back</button></div>${hist}`;
     } else if (['cancelled', 'no_show'].includes(b.status) && !b.lateFee) {
-      el.innerHTML = `<p class="small muted">Cancelled without a fee: nothing to bill.</p>${hist}`;
+      el.innerHTML = `<p><span class="pill">Locked</span> ${b.status === 'no_show' ? 'No-show' : 'Cancelled'} without a fee: nothing to bill.</p>${b.reason ? `<p class="small muted">Reason: ${esc(b.reason)}</p>` : ''}${hist}`;
+    } else if (['cancelled', 'no_show'].includes(b.status) && !BK.feeOpen[id]) {
+      el.innerHTML = `<p><span class="pill warn">Cancellation fee</span> A fee was chosen when this was cancelled${b.reason ? ` (${esc(b.reason)})` : ''}. Nothing is billed until you choose to.</p>
+        <div class="row"><button class="btn" onclick="BK.feeOpen['${id}']=1;BK.fillBilling('${id}')">Bill the cancellation fee</button></div>${hist}`;
     } else {
       const price = s.price_cents ? (s.price_cents / 100).toFixed(2) : '';
       el.innerHTML = `<p class="small muted" style="margin-top:-4px">Opens a draft in POS or Invoices with ${esc(cust(b.cust).name)} and this line. Products and materials are added there. Bookings never takes payment.</p>
@@ -434,6 +444,18 @@
       m.innerHTML = em.length ? em.map((x) => `<div>${esc(KIND[x.kind] || x.kind)}: <b>${esc(ST[x.status] || x.status)}</b>${x.sent_at ? ' · ' + esc(new Date(x.sent_at).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })) : ''}${x.error ? ' · ' + esc(x.error) : ''}</div>`).join('')
         : (cust(b.cust).email ? 'None yet.' : 'No email address for this customer.'); } catch (e) { m.textContent = e.message; } }
   };
+  BK.feeOpen = {};
+  /** Repeat cancellers and double bookings: what the office should see about this customer (empty when nothing). */
+  function custWarn(c, exceptId) {
+    if (!c || !c.id) return '';
+    const off = (c.cancelled || 0) + (c.noshow || 0);
+    const next = B.filter((b) => b.cust === c.id && b.id !== exceptId && active(b) && b.status !== 'completed' && b.date >= HOME).sort((a, b) => (a.date + hm(a.start)).localeCompare(b.date + hm(b.start)));
+    const bits = [];
+    if (off) bits.push(`${off >= 2 ? '<b>Repeat canceller:</b> ' : ''}cancelled ${c.cancelled || 0} time${c.cancelled === 1 ? '' : 's'}${c.noshow ? `, didn't turn up ${c.noshow} time${c.noshow === 1 ? '' : 's'}` : ''}${c.lastOff ? ` (last: ${esc(c.lastOff.why)})` : ''}`);
+    if (next.length) bits.push(`<b>Already booked:</b> ${next.slice(0, 3).map((b) => `<a href="#booking/${b.id}">${esc(nice(b.date, { weekday: 'short', day: 'numeric', month: 'short' }))} ${hm(b.start)}</a>`).join(', ')}`);
+    return bits.length ? `<div class="custwarn ${off >= 2 ? 'bad' : ''}">${bits.join('<br>')}</div>` : '';
+  }
+  BK.custWarn = custWarn;
   BK.convertIt = async (id) => {
     const desc = document.getElementById('cvdesc').value.trim(); const cents = centsOf(document.getElementById('cvamt').value);
     const dest = (document.querySelector('input[name=cvdest]:checked') || {}).value;
@@ -448,9 +470,13 @@
   BK.unconvert = async (cid, id) => { try { await LIVE.conversionCancel(cid); BK.fillBilling(id); toast('Taken back. Nothing was billed.'); } catch (e) { fail(e); } };
   const fail = (e) => { const x = document.getElementById('bkerr'); if (x) { x.innerHTML = `<div class="errbox" role="alert">${esc(e.message)}</div>`; window.scrollTo(0, 0); } else toast(e.message); };
   BK.step = async (id, st) => { try { await BK.status(id, st); route(); toast(`${LABEL[st]}. The office sees it straight away.`); } catch (e) { fail(e); } };
-  BK.cancelIt = async (id) => { if (!confirm('Cancel this booking? The time becomes free straight away.')) return;
-    const fee = confirm('Charge a cancellation fee?\n\nOK: yes, it goes to the Bookings tab in POS and Invoices to bill.\nCancel: no fee.');
-    try { await BK.cancel(id, fee); route(); toast(fee ? 'Cancelled. The fee is waiting in the Bookings tab in POS and Invoices.' : 'Cancelled. The time is free again.'); } catch (e) { fail(e); } };
+  const CX_REASONS = ['Customer cancelled', 'Customer didn\'t turn up', 'Rescheduled (new booking made)', 'We cancelled', 'Weather', 'Booked by mistake', 'Other'];
+  BK.cancelPanel = (open) => { const p = document.getElementById('cancelpanel'); if (!p) return; p.hidden = !open; if (open) p.scrollIntoView({ block: 'center' }); };
+  BK.cancelIt = async (id) => {
+    const why = document.getElementById('cxwhy').value; const more = document.getElementById('cxmore').value.trim(); const feeBox = document.getElementById('cxfee'); const fee = !!(feeBox && feeBox.checked);
+    const btn = document.getElementById('cxgo'); btn.disabled = true;
+    try { await BK.cancel(id, fee, (why + (more ? `: ${more}` : '')).slice(0, 300)); route(); toast(fee ? 'Cancelled. The fee can be billed from this booking.' : 'Cancelled. The time is free again, and billing is locked.'); }
+    catch (e) { btn.disabled = false; fail(e); } };
   BK.moveIt = async (id, v) => { const g = (x) => document.getElementById(x).value;
     try { const b = await BK.move(id, v, { date: g('mvd'), at: g('mvt'), staff: g('mvs') }); route(); toast(`Moved to ${hm(b.start)}${b.staff ? ' with ' + staff(b.staff).name : ''}.`); }
     catch (e) { const b = B.find((x) => x.id === id); fail(e.code === 'conflict' && b ? new Error(why(svc(b.svc), g('mvd'), toMin(g('mvt')), b.mins, g('mvs') || null, b.id) + ' The booking stays where it was.') : e); } };
@@ -477,8 +503,8 @@
     return frame('customers', `<div class="head"><div><h1>Customers</h1><p>Shared with POS and Invoices: pick them there when you bill</p></div><a class="btn pri" href="#customers?edit=new">+ Add customer</a></div>
       <div id="bkerr"></div>${c ? customerForm(c) : ''}
       <div class="row"><label class="search" style="max-width:420px">${ic('search')}<input placeholder="Search by name, business, phone or email" aria-label="Search customers" value="${esc(look)}" onchange="location.hash='customers?q='+encodeURIComponent(this.value)"></label></div>
-      <div class="card" style="padding:6px 12px"><table class="t"><thead><tr><th>Name</th><th>Business</th><th>Phone</th><th>Email</th><th>Bookings</th><th></th></tr></thead><tbody>
-        ${list.map((x) => `<tr class="click" onclick="location.hash='customers?edit=${x.id}'"><td><b>${esc(x.name)}</b></td><td>${esc(x.company)}</td><td>${esc(x.phone)}</td><td>${esc(x.email)}</td><td>${B.filter((b) => b.cust === x.id).length}</td><td><a class="btn sm" href="#customers?edit=${x.id}">Edit</a></td></tr>`).join('') || '<tr><td colspan="6" class="muted">No customers yet. They\'re added when you book.</td></tr>'}</tbody></table></div>`);
+      <div class="card" style="padding:6px 12px"><table class="t"><thead><tr><th>Name</th><th>Business</th><th>Phone</th><th>Email</th><th>Bookings</th><th>Cancelled</th><th></th></tr></thead><tbody>
+        ${list.map((x) => `<tr class="click" onclick="location.hash='customers?edit=${x.id}'"><td><b>${esc(x.name)}</b></td><td>${esc(x.company)}</td><td>${esc(x.phone)}</td><td>${esc(x.email)}</td><td>${B.filter((b) => b.cust === x.id).length}</td><td>${(x.cancelled || 0) + (x.noshow || 0) ? `<span class="pill ${(x.cancelled || 0) + (x.noshow || 0) >= 2 ? 'bad' : ''}">${(x.cancelled || 0) + (x.noshow || 0)}</span>` : ''}</td><td><a class="btn sm" href="#customers?edit=${x.id}">Edit</a></td></tr>`).join('') || '<tr><td colspan="7" class="muted">No customers yet. They\'re added when you book.</td></tr>'}</tbody></table></div>`);
   }
 
   // ---------------------------------------------------------------- set up (live): services, staff and their hours, rooms
@@ -557,7 +583,7 @@
       location.hash = '#customers'; route(); toast('Saved. Every booking for them shows the new details.');
     } catch (err) { fail(err); } };
   function customerForm(c) {
-    return `<form class="card" onsubmit="BK.saveCust(event)"><h2>${c.id ? `Change ${esc(c.name)}` : 'Add a customer'}</h2><input type="hidden" name="id" value="${esc(c.id || '')}"><div class="fields">
+    return `<form class="card" onsubmit="BK.saveCust(event)"><h2>${c.id ? `Change ${esc(c.name)}` : 'Add a customer'}</h2>${c.id ? custWarn(c) : ''}<input type="hidden" name="id" value="${esc(c.id || '')}"><div class="fields">
       <label class="f">Name<input class="i" name="name" value="${esc(c.name || '')}" placeholder="Person or contact name"></label>
       <label class="f">Business name<input class="i" name="company" value="${esc(c.company || '')}" placeholder="If it's a business"></label>
       <label class="f">Phone<input class="i" name="phone" value="${esc(c.phone || '')}"></label><label class="f">Email<input class="i" name="email" type="email" value="${esc(c.email || '')}"></label>
@@ -773,8 +799,8 @@
   const state = { waiting: false, offline: !navigator.onLine, failed: null, at: Date.now() };
   const editing = () => { const a = document.activeElement; const root = document.getElementById('root');
     if (a && root.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return true;
-    return [...root.querySelectorAll('input, textarea, select')].some((x) => (x.type === 'checkbox' || x.type === 'radio' ? x.checked !== x.defaultChecked
-      : x.tagName === 'SELECT' ? [...x.options].some((o) => o.selected !== o.defaultSelected) : x.value !== x.defaultValue)); };
+    return [...root.querySelectorAll('input, textarea, select')].filter((x) => !x.closest('[hidden]')).some((x) => (x.type === 'checkbox' || x.type === 'radio' ? x.checked !== x.defaultChecked
+      : x.tagName === 'SELECT' ? x.selectedIndex !== Math.max(0, [...x.options].findIndex((o) => o.defaultSelected)) : x.value !== x.defaultValue)); };
   const clock = (t) => new Date(t).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' });
   function bar() {
     let b = document.getElementById('bkbar'); if (!LIVE) return;

@@ -39,7 +39,7 @@ const sess = (sub, email) => JSON.stringify({ access_token: tok(sub), refresh_to
   // edit the customer
   await alex.click('a:has-text("Edit details")'); await alex.waitForSelector('form input[name=company]'); await alex.fill('input[name=email]', 'accounts@waqa.example'); await alex.click('form button.pri'); await alex.waitForTimeout(800);
   console.log('customers:', (await alex.innerText('table')).replace(/\s+/g, ' ').slice(0, 160));
-  await alex.goto(url); await alex.waitForSelector('button:has-text("Cancel booking")'); await alex.click('button:has-text("Cancel booking")'); await alex.waitForTimeout(900);
+  await alex.goto(url); await alex.waitForSelector('button:has-text("Cancel booking")'); await alex.click('button:has-text("Cancel booking")'); await alex.check('#cxfee'); await alex.click('#cxgo'); await alex.waitForTimeout(900);
   console.log('after cancel with fee:', await alex.textContent('.head .row'));
   await alex.goto(`http://127.0.0.1:8098/bookings/#calendar?d=${day}`); await alex.waitForTimeout(800); await alex.screenshot({ path: '/tmp/bk2/live-calendar.png' });
   console.log('errors:', errs); await br.close();
