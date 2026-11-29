@@ -333,7 +333,8 @@ def test_z_report_is_emailed_when_a_till_closes_only_when_turned_on(shop, monkey
 def pdf_text(data):
     from pypdf import PdfReader
     assert data[:5] == b"%PDF-"
-    return "\n".join(p.extract_text() for p in PdfReader(io.BytesIO(data)).pages)
+    text = "\n".join(p.extract_text() for p in PdfReader(io.BytesIO(data)).pages)
+    return " ".join(text.split())     # a table cell wraps long words onto the next line: compare the words only
 
 
 def test_the_whole_report_downloads_as_a_pdf(shop):
