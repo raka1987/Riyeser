@@ -673,8 +673,11 @@ function registerIpc() {
   // programsFn: the Riyeser programs installed on this PC, sent to Riyeser when the PC links, at the daily check-in
   const on = new online.Online({ store, fetchFn: (u, o) => net.fetch(u, o), appData, appVersion: app.getVersion(), deviceName: os.hostname(),
     programsFn: () => installedVersions(), shareDevice: true });
-  // The 🔒 Admin panel (central/admin.js): an owner or admin, with two-step sign-in, held in memory for 15 minutes of use
+  // The Control centre (central/admin.js): an owner or admin, with two-step sign-in, held in memory for 15 minutes of use.
+  // No internet: the owner or admin signed in on this PC gets the "this PC only" level (savedRole: what Riyeser last said).
   const admin = new AdminLock({ readCompany: () => online.readCompany(appData), isDemo: demoOn,
+    savedRole: () => { const c = store.get('online-role', null); return c && on.session && c.email === on.session.user.email ? { ws: c.ws, email: c.email, role: c.role } : null; },
+    deviceId: () => { try { return on.deviceId(); } catch { return null; } }, openExternal: (u) => shell.openExternal(u),
     makeOnline: () => new online.Online({ store: memoryStore(store), fetchFn: (u, o) => net.fetch(u, o), appData, appVersion: app.getVersion(), deviceName: os.hostname() }) });
   handle('admin:state', () => admin.state());
   handle('admin:unlock', (email, password) => admin.unlock(email, password));
@@ -682,6 +685,9 @@ function registerIpc() {
   handle('admin:lock', () => admin.lock());
   handle('admin:touch', () => admin.touch());
   handle('admin:business', () => admin.business());
+  // a change from the Control centre (people, join requests, PCs, billing): admin.act checks the name and the arguments
+  handle('admin:act', (name, args) => admin.act(String(name || ''), args && typeof args === 'object' ? args : {}));
+  handle('admin:prices', () => ({ ...prices.PRICE }));
   // ...and soon after the list changes (only when it's different from what this PC last sent)
   usage = usageCounts.createUsageCounts({ store, config: () => on.config(), fetchFn: (u, o) => net.fetch(u, o), isDemo: demoOn, packaged: app.isPackaged,
     appVersion: app.getVersion(), osVersion: process.platform === 'win32' ? `Windows ${os.release()}` : `${os.type()} ${os.release()}`,
@@ -945,7 +951,7 @@ function registerIpc() {
   handle('central:updateGate', () => workGate());
   handle('central:installUpdates', async (ids) => {
     const g = await workGate();
-    if (g.needsAdmin) throw new Error('It’s work hours, so an owner or admin approves updates. Unlock 🔒 Admin and try again, or pick a time after work with Set a time…');
+    if (g.needsAdmin) throw new Error('It’s work hours, so an owner or admin approves updates. Unlock the Control centre and try again, or pick a time after work with Set a time…');
     if (g.by) installLog({ id: 'central', stage: 'approved', how: 'update now', detail: `during work hours, by ${g.by}` });
     return manualUpdatesWhenFree(ids);
   });

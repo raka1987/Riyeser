@@ -1207,3 +1207,16 @@ table.lo-am td.lo-chk { white-space: normal; min-width: 190px; max-width: 290px;
   .lo-rlyacts .btn, .lo-advbtns .btn { flex: 1 1 100%; min-height: 44px; }
   .lo-advbtns, .lo-advsel { width: 100%; } .lo-advsel select { width: 100%; min-height: 44px; }
 }
+
+/* ---- Management as the Control centre (control-centre.css has its look; this only makes room for it in Riyeser Link) ---- */
+.lk-view.cc-host { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+.lk-view.cc-host > * { max-width: none; } .lk-view.cc-host > .lk-vtop { display: none; } .lk-view.cc-host > .cc-root { flex: 1; }
+.lk-ccwm { display: none; } .lk-ccwm .wm { height: 26px; color: var(--ink); }
+.shell.incc .lk-li { display: none; } .shell.incc .lk-ccwm { display: block; }
+@media (min-width: 761px) { .shell.incc { grid-template-columns: 0 minmax(0, 1fr); } .shell.incc .lk-list { display: none; } }
+@media (max-width: 760px) { .shell.incc { grid-template-rows: var(--toph) minmax(0, 1fr) 0; } .shell.incc .lk-tabbar { display: none; } }
+.cc-root .cc-tools { grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 10px; }
+.cc-root .lk-tile { padding: 12px; background: var(--cc-panel); border-color: var(--cc-line); color: var(--cc-text); border-radius: 12px; } .cc-root .lk-tile:hover { border-color: var(--cc-accent); }
+.cc-root .lk-tile > .ic { color: var(--cc-accent); } .cc-root .lk-tile b { color: var(--cc-text); } .cc-root .lk-tile small { color: var(--cc-muted); }
+.cc-root .lk-mgnote { margin: 12px 0 0; } .cc-root .rg-notice { margin: 0; }
+@media (max-width: 760px) { .shell.incc .lk-ptitle { visibility: hidden; } }

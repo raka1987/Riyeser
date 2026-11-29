@@ -134,6 +134,12 @@
         return (r && r.user) || null;
       },
       async devices(ws) { return ok(await sb.from('devices').select('id, user_id, device_name, platform, app_version, last_seen').eq('workspace_id', ws).order('last_seen', { ascending: false })); },
+      // Control centre → Devices: each PC with the programs it last reported (a database before that part: without them)
+      async devicesFull(ws) {
+        let r = await sb.from('devices').select('id, user_id, device_name, platform, app_version, linked_at, last_seen, programs, programs_at, retired_at').eq('workspace_id', ws).order('last_seen', { ascending: false });
+        if (r.error) r = await sb.from('devices').select('id, user_id, device_name, platform, app_version, linked_at, last_seen').eq('workspace_id', ws).order('last_seen', { ascending: false });
+        return ok(r).filter((d) => !d.retired_at);
+      },
       async unlinkDevice(id) { ok(await sb.from('devices').delete().eq('id', id)); },
       async aal() { return ok(await sb.auth.mfa.getAuthenticatorAssuranceLevel()); },
       async factors() { const f = ok(await sb.auth.mfa.listFactors()); return (f.totp || []).filter((x) => x.status === 'verified'); },
@@ -621,6 +627,8 @@
       async updateMyDetails(_w, uid, name, phone) { const p = ppl.find((x) => x[0] === uid); if (p && name) p[1] = name;
         me.user_metadata = { ...(me.user_metadata || {}), riyeser_signup: { ...((me.user_metadata || {}).riyeser_signup || {}), you: name, phone } }; return me; },
       async devices() { return devs.slice(); },
+      async devicesFull() { const pr = { d1: [['accounting-basics', '3.4.1'], ['bookings', '1.4.2'], ['team', '1.3.1'], ['linkoffice', '1.2.3'], ['pdf', '0.26.0']], d2: [['bookings', '1.4.2'], ['team', '1.3.1'], ['invoices', '1.2.0']] };
+        return devs.map((d) => ({ ...d, linked_at: new Date(Date.now() - 90 * 864e5).toISOString(), programs: (pr[d.id] || []).map(([id, version]) => ({ id, version })), programs_at: d.last_seen })); },
       async unlinkDevice(id) { const i = devs.findIndex((d) => d.id === id); if (i >= 0) devs.splice(i, 1); },
       async aal() { return { currentLevel: mfa.on ? 'aal2' : 'aal1', nextLevel: mfa.on ? 'aal2' : 'aal1' }; },
       async factors() { return mfa.on ? [{ id: 'f1', status: 'verified' }] : []; },
@@ -1273,6 +1281,7 @@
     S.team = S.teams.find((t) => t.id === S.team.id) || S.team;
     S.requests = await loadRequests();
     renderSide(); if (S.home) renderHome();
+    if (S.ccDraw && document.getElementById('mgopen')) S.ccDraw();
   }
 
   function joinRequests() {
@@ -2592,6 +2601,7 @@
     sh.classList.toggle('inchat', S.nav === 'chat' && S.pane === 'main'); sh.classList.toggle('inright', S.pane === 'right');
     sh.classList.toggle('inview', S.nav !== 'chat' && S.pane !== 'right'); sh.classList.toggle('details', !!S.details && S.nav === 'chat');
     sh.dataset.nav = S.nav; sh.classList.toggle('rail', railOn());
+    sh.classList.toggle('incc', !!document.querySelector('#mview.cc-host'));   // the Control centre: its own menu, no chat list
   }
   function go(pane) { S.pane = pane; if (pane !== 'right' && !wideRight()) S.details = false; paneClasses(); if (narrow()) Hist.move(pane); }
 
@@ -2634,7 +2644,7 @@
     const missed = missedNew();
     if (!el.dataset.ready) {
       el.dataset.ready = '1';
-      el.innerHTML = `<div class="lk-brand"><span class="lk-li" aria-hidden="true">Li.</span><span class="lk-biz" id="lkbiz"></span></div>
+      el.innerHTML = `<div class="lk-brand"><span class="lk-li" aria-hidden="true">Li.</span><span class="lk-ccwm" aria-hidden="true">${wordmark(false)}</span><span class="lk-biz" id="lkbiz"></span></div>
         <b class="lk-ptitle" id="ptitle"></b>
         <div class="lk-search" id="srch" role="search">${ic('search')}<input id="q" type="search" autocomplete="off" placeholder="Search chats and people" aria-label="Search chats and people"><div class="lk-pop lk-sres" id="sres" hidden></div></div>
         <span class="lk-sp"></span>
@@ -2897,7 +2907,8 @@
     el.innerHTML = `<div class="lk-view" id="mview" data-view="${k}"><div class="lk-vtop"><h1>${esc(TITLES[k] || '')}</h1>
       <button class="lk-ib lk-vclose" id="vclose" aria-label="Back to chat" title="Back to chat">${ic('x')}</button></div>${viewHtml(k)}</div>`;
     el.querySelector('#vclose').onclick = () => setNav('chat');
-    wireView(el);
+    el.querySelector('#mview').classList.toggle('cc-host', k === 'manage' && isAdmin() && Mgmt.open() && !(needs2step() && !S.mfaOn));
+    wireView(el); paneClasses();
   }
   function card(title, body, cls = '', id = '') { return `<section class="lk-card ${cls}"${id ? ` id="${id}"` : ''}>${title ? `<h3>${title}</h3>` : ''}${body}</section>`; }
   function personRow(p, actions = true) {
@@ -2982,23 +2993,107 @@
       <input name="code" id="mgcode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required class="dpn" aria-label="6-number code">
       ${DEMO ? '<p class="muted small mghint">Demo: the code is <b>123456</b>.</p>' : ''}<p class="ferr" id="mgerr" role="alert" hidden></p>
       <button class="btn p" id="mgunlock">Unlock</button></form>`;
+    // Unlocked: the Control centre (control-centre.js, the same layout as Riyeser Central). mountCc() fills it.
+    return `<div class="cc-root" id="mgopen"><nav class="cc-nav" data-cc-navbox aria-label="Control centre"></nav>
+      <div class="cc-main" data-cc-main><div data-cc-body><p class="cc-p cc-meta" id="ccloading">Reading your business…</p></div></div>
+      <nav class="cc-bar" data-cc-bar aria-label="Control centre sections"></nav></div>`;
+  }
+  // ---- Control centre (phase 1): Management, laid out like Riyeser Central's. It reuses this page's own tools (People &
+  // access, Join requests, Company, Branches, Ring groups, Desk phones, Connections, Security, History, Billing): they
+  // are the tiles on its Overview and the buttons in its sections. Nothing new on the server: every change still goes
+  // through the same functions, which check the business, the role and two-step sign-in again.
+  const CCX = window.RiyeserCC;
+  const ccPref = () => { try { return localStorage.getItem('riyeser.cc.view') || ''; } catch { return ''; } };
+  async function loadCc() {
+    const ws = S.team.id; const soft = (p) => p.catch(() => null);
+    const [devs, lic, hist, ls, relay, tix] = await Promise.all([soft(api.devicesFull ? api.devicesFull(ws) : api.devices(ws)), soft(api.licence(ws)), soft(api.history(ws)), soft(api.linkStatus(ws)), soft(api.linkRelayStatus(ws)), soft(api.myTickets())]);
+    if (isOwner() && S.billing === undefined) await loadBilling().catch(() => {});
+    if (S.team && S.team.id === ws) S.ccData = { ws, devs, lic, hist, ls, relay, tix, at: Date.now() };
+  }
+  function ccCtx() {
+    const d = S.ccData || {};
+    return { host: 'web', admin: isAdmin() && Mgmt.open(), owner: isOwner(), biz: true, online: navigator.onLine !== false && [d.devs, d.lic, d.hist].some((x) => x != null), loading: !S.ccData || S.ccData.ws !== S.team.id, locked: true,
+      viewPref: ccPref(), prices: PRICE, now: Date.now(), demo: DEMO, tools: mgToolsHtml(), notice: mgNoticeHtml() };
+  }
+  function ccModel() {
+    const d = S.ccData || {}; const t = S.team; const me = personOf(S.user.id) || {}; const arr = (x) => (Array.isArray(x) ? x : null);
+    const real = S.requests.filter((r) => r.id);
+    const b = isOwner() && S.billing ? S.billing : null; const sub = b ? realSub() : null;
+    return {
+      business: { name: t.name, code: t.company_code || '', legal_name: t.legal_name || '', tax_number: t.tax_number || '', address: t.address || '', phone: t.phone || '', email: t.email || '', country: t.country || '', require_approval: t.require_approval !== false },
+      me: { id: S.user.id, name: me.display_name || '', email: S.user.email || '', role: t.role },
+      people: S.people.map((p) => ({ id: p.user_id, name: p.display_name, role: p.role, job: p.job_role || 'staff', ext: p.extension == null ? '' : String(p.extension) })),
+      requests: real.map((r) => ({ id: r.id, name: r.display_name || '', email: r.email || '', branchId: r.branch_id || null, note: r.note || '', at: r.created_at })),
+      branches: S.branches.map((x) => ({ id: x.id, name: x.name, ext: x.extension == null ? '' : String(x.extension), people: x.people || [] })),
+      pcs: arr(d.devs) && d.devs.map((x) => ({ id: x.id, name: x.device_name || 'A PC', userId: x.user_id, platform: x.platform || '', version: x.app_version || '', linkedAt: x.linked_at || null, lastSeen: x.last_seen,
+        programs: (arr(x.programs) || []).filter((p) => p && p.id), programsAt: x.programs_at || null })),
+      plan: CCX.planFrom(d.lic && d.lic.modules && d.lic.seats ? d.lic : null),
+      comms: d.ls || arr(S.groups) || d.relay ? CCX.commsFrom({ status: d.ls, groups: S.groups, relay: d.relay }) : null,
+      audit: arr(d.hist),
+      tickets: arr(d.tix) && d.tix.map((x) => ({ ref: x.ref || '', subject: x.subject || '', status: x.status || 'new', updated: x.updated_at || x.created_at })),
+      billing: b ? { subscription: sub, orders: b.orders || [], payments: b.payments || [], modules: (b.licence || {}).modules || {}, paypalReady: !!(S.paypal && S.paypal.ready) && !sub, manageUrl: manageUrl() } : null,
+      billingOff: isOwner() && !b,
+    };
+  }
+  // This page's own tools, as tiles on the Control centre's Overview (the same ids as before, so every one is still there).
+  function mgToolsHtml() {
     const tile = (id, icon, title, sub, extra = '') => `<button class="lk-tile" id="${id}">${ic(icon)}<span><b>${title}</b><small>${sub}</small></span>${extra}</button>`;
-    const n = S.requests.length;
-    const chk = groupsToCheck();
-    return `<div class="lk-mgbar" id="mgopen">${ic('shield')}<span>Unlocked. It locks again after 15 minutes without use.</span><button class="btn sm" id="mglock">${ic('lock')} Lock now</button></div>
-      ${chk.length ? `<div class="rg-notice" id="mgrgnote" role="status">${ic('info')}<span><b>Choose who answers each branch number</b>Calling a branch now rings only the people you choose, not everyone in it. Until you check, ${chk.length === 1 ? `${esc(chk[0].name)} rings` : 'each branch rings'} the people who were in it.</span><span class="rg-nbtns"><button class="btn sm p" id="rgnotego">Choose now</button></span></div>` : ''}
-      <div class="lk-tiles">
+    const n = S.requests.length; const chk = groupsToCheck().length;
+    return `<div class="lk-tiles cc-tools">
       ${tile('coppl', 'users', 'People &amp; access', 'Job roles, admins and branches')}
       ${tile('coreq', 'user', 'Join requests', n ? `${n} waiting for you` : 'No one waiting', n ? `<span class="badge">${n}</span>` : '')}
       ${tile('coinfo', 'building', 'Company', 'Business details, Company ID, linked PCs')}
       ${tile('mgbr', 'branch', 'Branches &amp; extensions', 'Branch join codes and who\'s in each')}
-      ${Array.isArray(S.groups) ? tile('mgrg', 'phone', 'Phones &amp; calls: Ring groups', groupsToCheck().length ? `${groupsToCheck().length} branch number${groupsToCheck().length === 1 ? '' : 's'} to check` : 'Who answers each branch and group number', groupsToCheck().length ? `<span class="badge">${groupsToCheck().length}</span>` : '') : ''}
+      ${Array.isArray(S.groups) ? tile('mgrg', 'phone', 'Phones &amp; calls: Ring groups', chk ? `${chk} branch number${chk === 1 ? '' : 's'} to check` : 'Who answers each branch and group number', chk ? `<span class="badge">${chk}</span>` : '') : ''}
       ${tile('cophones', 'desk', 'Desk phones', 'Riyeser Link Office and every desk phone')}
       ${tile('coconn', 'grid', 'Connections', 'Your website: API keys, booking widget, webhooks')}
       ${tile('cosec', 'shield', 'Security', 'Two-step sign-in and your password')}
       ${tile('cohist', 'clock', 'History', 'Who changed what, and when')}
       ${isOwner() ? tile('coplan', 'card', 'Billing &amp; plan', 'Your plan, payments and file storage') : ''}
-      </div><p class="muted small lk-mgnote">Admins are for the owner and IT staff. Only the owner can make someone an admin.</p>`;
+      </div><p class="cc-p cc-meta lk-mgnote">Admins are for the owner and IT staff. Only the owner can make someone an admin.</p>`;
+  }
+  function mgNoticeHtml() {
+    const chk = groupsToCheck(); if (!chk.length) return '';
+    return `<div class="rg-notice" id="mgrgnote" role="status">${ic('info')}<span><b>Choose who answers each branch number</b>Calling a branch now rings only the people you choose, not everyone in it. Until you check, ${chk.length === 1 ? `${esc(chk[0].name)} rings` : 'each branch rings'} the people who were in it.</span><span class="rg-nbtns"><button class="btn sm p" id="rgnotego">Choose now</button></span></div>`;
+  }
+  const MG_TOOLS = { people: () => peopleAccess(), requests: () => joinRequests(), company: () => companyInfo(false), branches: () => manageBranches(), rings: () => openRingGroups('manage'), phones: () => phonesPage('manage'),
+    connections: () => connectionsPage('manage'), security: () => security(), history: () => showHistory(), billing: () => planBilling() };
+  function wireMgTools(el) {
+    const on = (id, fn) => { const b = el.querySelector(id); if (b) b.onclick = fn; };
+    const t = (id, fn) => on(id, () => (Mgmt.open() ? fn() : renderMain()));
+    t('#coppl', MG_TOOLS.people); t('#coreq', MG_TOOLS.requests); t('#coinfo', MG_TOOLS.company); t('#mgbr', MG_TOOLS.branches); t('#cophones', MG_TOOLS.phones); t('#coconn', MG_TOOLS.connections);
+    t('#cosec', MG_TOOLS.security); t('#cohist', MG_TOOLS.history); t('#coplan', MG_TOOLS.billing); t('#mgrg', MG_TOOLS.rings); on('#rgnotego', MG_TOOLS.rings);
+  }
+  function mountCc(root) {
+    const cc = CCX.create(root, { model: ccModel, ctx: ccCtx, act: (...a) => act(...a), afterRender: () => wireMgTools(root) });
+    if (S.ccState) Object.assign(cc.state, S.ccState, { billForm: null }); S.ccState = cc.state;
+    const act = CCX.actions(cc, {
+      model: ccModel, toast: (text) => phMsg(esc(text), 'ok'),
+      confirm: ({ title, body, ok, cancel }) => ask(body, { title, yes: ok, no: cancel || 'Cancel', danger: true }),
+      reload: async () => { await refreshCompany().catch(() => {}); await loadCc(); },
+      api: { setAccess: (f) => api.setAccess(S.team.id, f.id, f.job, f.admin, f.branches), removePerson: (f) => api.removePerson(S.team.id, f.id),
+        decideJoin: (f) => api.decideJoin(f.id, !!f.approve, f.job, !!f.admin, f.branches || []), removePc: (f) => api.unlinkDevice(f.id) },
+      async own(name, data) {
+        if (!Mgmt.open()) { renderMain(); return true; }
+        if (name === 'lock') { Mgmt.lock(); return true; }
+        if (name === 'link') { setNav('chat'); return true; }
+        if (name === 'copy') { try { await navigator.clipboard.writeText(data.text || ''); phMsg('Company ID copied.', 'ok'); } catch { /* select it instead */ } return true; }
+        if (name === 'invite') { invite(); return true; }
+        if (name === 'report') { reportIssue(); return true; }
+        if (name === 'gethelp') { getHelp(); return true; }
+        if (name === 'ticket-open') { const x = ((S.ccData || {}).tix || []).find((y) => y.ref === data.ref); if (x) openTicket(x.id); return true; }
+        if (name === 'tool') { if (MG_TOOLS[data.tool]) MG_TOOLS[data.tool](); return true; }
+        if (name === 'view-mode') { try { localStorage.setItem('riyeser.cc.view', data.mode === 'simple' || data.mode === 'full' ? data.mode : ''); } catch { /* private window */ } cc.draw({ keep: true }); return true; }
+        // paying uses this page's own, tested flow (Add to my plan, PayPal, bank transfer, receipts)
+        if (name === 'bill-add') { addToPlan({}); return true; }
+        if (name === 'bill-cancel') { cancelSubscription(); return true; }
+        if (name === 'bill-manage') { window.open(manageUrl(), '_blank', 'noopener'); return true; }
+        return false;
+      },
+    });
+    S.ccDraw = () => { if (document.body.contains(root)) cc.draw({ keep: true }); };
+    cc.draw();   // straight away with what this page already has; the rest is read and drawn in a moment
+    if (!S.ccData || S.ccData.ws !== S.team.id || Date.now() - S.ccData.at > 60000) loadCc().then(() => { if (document.body.contains(root)) cc.draw({ keep: true }); });
   }
   function wireView(el) {
     el.querySelectorAll('[data-go-ch]').forEach((b) => b.onclick = () => openChannel(b.dataset.goCh));
@@ -3030,9 +3125,7 @@
         try { await Mgmt.unlock(el.querySelector('#mgcode').value); await refreshCompany().catch(() => {}); renderMain(); renderTop(); }
         catch (x) { err.textContent = plainError(x); err.hidden = false; el.querySelector('#mgunlock').disabled = false; el.querySelector('#mgcode').select(); } };
     }
-    const t = (id, fn) => on(id, () => (Mgmt.open() ? fn() : renderMain()));
-    t('#coppl', peopleAccess); t('#coreq', joinRequests); t('#coinfo', () => companyInfo(false)); t('#mgbr', manageBranches); t('#cophones', () => phonesPage('manage')); t('#coconn', () => connectionsPage('manage'));
-    t('#cosec', security); t('#cohist', showHistory); t('#coplan', planBilling); t('#mgrg', () => openRingGroups('manage')); on('#rgnotego', () => openRingGroups('manage'));
+    const ccRoot = el.querySelector('#mgopen.cc-root'); if (ccRoot) mountCc(ccRoot);
     on('#set-rg', () => openRingGroups('settings'));
     wireRings(el);
   }

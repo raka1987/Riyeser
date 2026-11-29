@@ -241,9 +241,9 @@ async function contrast(pg, sel) {
     assert.ok(!(await pg.$('.modal')) && !(await pg.$('#coppl')), 'locked again after 15 idle minutes; People & access closed');
     // using it keeps it open; Lock now; and a reload locks it
     await pg.fill('#mgcode', '123456'); await pg.click('#mgunlock'); await pg.waitForSelector('#mgopen');
-    await pg.evaluate(() => window.RiyeserTeam.management.tick(Date.now() + 10 * 60000)); await pg.click('#mgopen span');
+    await pg.evaluate(() => window.RiyeserTeam.management.tick(Date.now() + 10 * 60000)); await pg.click('#mgopen h1');   // anywhere in the Control centre counts as use
     await pg.evaluate(() => window.RiyeserTeam.management.tick(Date.now() + 20 * 60000)); assert.ok(await pg.$('#mgopen'), 'still open: used 10 minutes ago');
-    await pg.click('#mglock'); await pg.waitForSelector('#mglocked');
+    await pg.click('#mgopen .cc-foot [data-cc-act="lock"]'); await pg.waitForSelector('#mglocked');   // Lock now, at the foot of the menu
     await pg.fill('#mgcode', '123456'); await pg.click('#mgunlock'); await pg.waitForSelector('#mgopen');
     await pg.reload(); await pg.waitForSelector('#lkshell .item'); assert.strictEqual(await pg.evaluate(() => window.RiyeserTeam.management.open), false, 'a reload locks it');
     await pg.evaluate(() => window.RiyeserTeam.setNav('chat'));

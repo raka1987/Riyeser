@@ -52,6 +52,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   await manage(pg);
   check(!!(await pg.$('#coppl')) && !(await pg.$('#cobill')) && !(await pg.$('#coplan')), 'admin: Management, but no Billing and no Billing & plan');
   check(!/US\$\d|\$\d+ a month/.test(await pg.textContent('#mview')), 'admin: no prices in Management');
+  await pg.click('#mgopen .cc-backlink');   // the Control centre has its own menu in place of the chat list: back to Riyeser Link first
   await pg.click('[data-ch="c-jobs"]'); await pg.waitForTimeout(200); await pg.click('#infobtn'); await pg.waitForSelector('#ifiles');
   t = (await pg.textContent('#ifiles')).replace(/\s+/g, ' ');
   check(t.includes('Files: 17 GB of 20 GB') && t.includes('Ask the owner to contact Riyeser support') && !/US\$|\$\d/.test(t), `admin Info panel: ${t}`);

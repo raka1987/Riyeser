@@ -1,0 +1,192 @@
+#!/usr/bin/env node
+// The Control centre in Riyeser Central's own window code (central.html, central.css, central.js, control-centre.js),
+// opened in Chromium with a pretend main process, to check what only a window can show:
+//   the lock (email and password, then the code; staff refused; nothing behind it), every section at 1366x768,
+//   1280x720 and 390 wide (no sideways scroll, nothing cut off), the keyboard, no internet ("this PC only"), Simple and
+//   Full, billing for the owner only, and that a change asks first and goes to the main process with the right words.
+// Not part of `npm test` (it needs Playwright's Chromium): run it by hand or in a job that has it.
+//   node desktop/test/ui/control-centre-ui.js [--out=<folder for screenshots>]
+// The business data is control-centre.js's own sample (Sample Trading Co), the same the real demo mode shows.
+const path = require('path'); const fs = require('fs');
+let chromium; try { ({ chromium } = require('playwright')); } catch { ({ chromium } = require('/opt/node-tools/node_modules/playwright')); }
+const R = path.join(__dirname, '..', '..', 'src', 'renderer');
+const CC = require(path.join(R, 'control-centre.js'));
+const out = (process.argv.find((a) => a.startsWith('--out=')) || '').slice(6);
+if (out) fs.mkdirSync(out, { recursive: true });
+let failed = 0; const check = (ok, what) => { if (!ok) { failed++; console.log('  FAIL', what); } };
+
+/** The pretend main process: answers what the window asks at start, and the Control centre's own calls. */
+function stub(sc) {
+  const calls = []; window.__calls = calls;
+  const progs = [['accounting', 'Accounting Plus', '3.4.1'], ['payroll', 'Payroll', '2.8.1'], ['pos', 'POS', '1.6.0'], ['team', 'Link', '1.3.1'], ['linkoffice', 'Link Office', '1.3.1'], ['desk', 'Documents', '1.2.0'], ['pdf', 'PDF', '0.26.0'], ['bookings', 'Bookings', '1.4.2'], ['estimate', 'Estimate', '1.1.0'], ['invoices', 'Invoices', '1.2.0']]
+    .map(([id, name, v], i) => ({ id, name, full: `Riyeser ${name}`, desc: '', status: i < 7 ? 'installed' : 'missing', version: v }));
+  const st = { open: false, level: 'none', pending: false, role: null, email: null };
+  const state = () => ({ needed: sc.linked, open: !sc.linked || st.open, email: st.email, until: Date.now() + 9e5, idle: 9e5, demo: false, pendingCode: st.pending, level: !sc.linked ? 'local' : !st.open ? 'none' : st.level, role: st.role });
+  const company = sc.linked ? { mode: 'online', name: 'Sample Trading Co', company_code: 'RIY-7K3M-Q2', workspace_id: 'w', your_name: sc.role === 'member' ? 'Mele Tupou' : 'Sam Carter', kind: 'business' } : sc.individual ? null : { mode: 'local', name: 'Sample Trading Co', your_name: 'Sam Carter', kind: 'business' };
+  const biz = sc.biz;
+  const act = (name, a) => {
+    if (name === 'billingQuote') return { amount: 20 * a.mods.length, charge_from: '2027-01-08', charged_today: false, buy_now: !!a.buyNow, due_now: 20 * a.mods.length, early_bird: false };
+    if (name === 'paypalSubscribe') return { opened: true, ref: 'RI-TEST-1' };
+    if (name === 'removePc') biz.pcs = biz.pcs.filter((p) => p.id !== a.id);
+    if (name === 'decideJoin') biz.requests = biz.requests.filter((r) => r.id !== a.id);
+    return true;
+  };
+  const A = {
+    'app:version': () => '1.9.2', 'app:platform': () => 'win32', 'demo:get': () => ({ on: false, business: 'Sample Trading Co', neverSetUp: false }),
+    'central:programs': () => progs, 'central:today': () => ({ calendars: 0, meetings: [], meetingErrors: [], tasks: [], taskCount: 0, money: { found: false }, recent: [], payroll: { found: false, lastRun: null }, organisedRoot: '' }),
+    'central:checklist': () => ({ hidden: true, items: [], done: 0, total: 0, planMissing: [] }), 'onlineSync:status': () => ({ view: 'off', syncing: false, mode: 'auto', recent: [] }),
+    'backup:status': () => ({ folder: 'C:\\Users\\sam\\Documents\\Riyeser\\Backups\\Everything', backups: [{ name: 'Riyeser backup 2026-11-28.zip', when: new Date(Date.now() - 5 * 3600000).toISOString() }] }), 'backup:result': () => null,
+    'central:autoUpdate': () => ({ mode: 'outside', hours: { days: [1, 2, 3, 4, 5], start: '08:00', end: '18:00' }, inWork: false, demo: false, allowed: true, last: null, history: [], waiting: {}, attention: [], pending: [], ready: [], week: false }),
+    'central:updates': () => ({ checkedAt: Date.now(), updates: [{ id: 'payroll', name: 'Riyeser Payroll', from: '2.8.1', to: '2.8.2' }] }),
+    'central:versions': () => ({ installed: Object.fromEntries([['central', '1.9.2'], ...progs.filter((p) => p.status === 'installed').map((p) => [p.id, p.version])]), latest: Object.fromEntries([['central', '1.9.2'], ...progs.map((p) => [p.id, p.id === 'payroll' ? '2.8.2' : p.version])]), channel: 'stable', release: 'Riyeser 2026.11.28' }),
+    'central:licence': () => ({ mode: 'trial', daysLeft: 60, trialEnds: new Date(Date.now() + 60 * 864e5).toISOString() }),
+    'company:get': () => ({ company, role: sc.linked ? sc.role : null, kind: company ? 'business' : null, onlineReady: true, signedIn: sc.linked ? (sc.role === 'member' ? 'mele@sampletrading.example' : 'sam@sampletrading.example') : null, pendingJoin: null, skipped: !company, unlinked: false, signedOut: false, lastEmail: '' }),
+    'firstrun:get': () => ({ show: false, run: null }), 'central:prefs': () => ({ startWithWindows: true, notify: true, canStart: true }), 'central:usageGet': () => ({ on: true }),
+    'admin:state': state, 'admin:touch': state, 'admin:lock': () => { Object.assign(st, { open: false, pending: false, level: 'none', role: null, email: null }); return state(); },
+    'admin:unlock': (email) => { if (sc.offline) { if (sc.role === 'member') throw new Error('Can’t reach Riyeser, so it can’t check who you are. Without internet the Control centre only opens for the owner or admin whose Riyeser account is signed in on this PC. Check the internet and try again.');
+      Object.assign(st, { open: true, level: 'offline', role: sc.role, email }); return { offline: true }; } st.pending = true; st.email = email; return { needsCode: true }; },
+    'admin:code': (code) => { if (code !== '123456') throw new Error('That code isn’t right.'); if (sc.role === 'member') { st.pending = false; throw new Error('Only Sample Trading Co\'s owner or an admin can open the Control centre.'); }
+      Object.assign(st, { open: true, pending: false, level: 'full', role: sc.role }); return state(); },
+    'admin:business': () => (st.level === 'offline' ? { online: false, me: { email: st.email, role: st.role } } : { online: true, ...biz, me: { ...biz.me, role: sc.role }, billing: sc.role === 'owner' ? biz.billing : null }),
+    'admin:prices': () => ({ basic: 25, plus: 39, bookings: 25, calls: 20, payroll: 25, pos: 29, as_built: 29, estimate: 20, users_included: 3 }),
+    'admin:act': act, 'company:copy': () => true, 'support:prepare': () => ({ signedIn: true, products: [{ id: 'central', name: 'Riyeser Central' }], business: 'Sample Trading Co' }),
+  };
+  window.api = { on() {}, call: async (name, ...args) => { calls.push([name, ...args]); const f = A[name]; return JSON.parse(JSON.stringify(f ? f(...args) ?? null : null)); } };
+}
+const SIZES = [[1366, 768], [1280, 720], [390, 844]];
+const PAGES = [['overview', ''], ['people', 'everyone'], ['people', 'requests'], ['applications', 'plan'], ['applications', 'thispc'], ['communications', 'overview'], ['communications', 'extensions'], ['communications', 'phones'], ['communications', 'groups'], ['communications', 'calls'],
+  ['devices', 'pcs'], ['devices', 'updates'], ['devices', 'backups'], ['security', 'overview'], ['security', 'audit'], ['monitoring', ''], ['billing', ''], ['settings', 'organisation'], ['settings', 'branches'], ['settings', 'online'], ['settings', 'thispc'], ['settings', 'view']];
+/** Nothing wider than the window, no page scrolling sideways, no text cut off (ellipsis and boxes that scroll by themselves are fine). */
+const layout = () => {
+  const bad = []; const root = document.querySelector('#ccroot'); const main = document.querySelector('#ccmain');
+  if (document.documentElement.scrollWidth > innerWidth + 1) bad.push('the window scrolls sideways');
+  if (main.scrollWidth > main.clientWidth + 1) bad.push('the page scrolls sideways');
+  for (const el of root.querySelectorAll('b, small, span, td, th, h1, h2, h3, p, button, label, select')) {
+    if (!el.offsetParent || el.classList.contains('cc-sr')) continue; const cs = getComputedStyle(el); const r = el.getBoundingClientRect();
+    const box = el.closest('.cc-tblwrap, .tblwrap, .cc-tabs');   // these scroll inside their own box
+    if (!box && r.width && (r.right > innerWidth + 1 || r.left < -1)) bad.push(`off the side: ${el.textContent.trim().slice(0, 40)}`);
+    if (el.children.length === 0 && el.scrollWidth > el.clientWidth + 1 && cs.textOverflow !== 'ellipsis' && cs.display !== 'inline') bad.push(`cut off: ${el.textContent.trim().slice(0, 40)}`);
+  }
+  return bad.slice(0, 6);
+};
+async function open(b, sc, [w, h]) {
+  const pg = await b.newPage({ viewport: { width: w, height: h } }); const errs = [];
+  pg.on('pageerror', (e) => errs.push(e.message));
+  await pg.addInitScript(stub, { ...sc, biz: CC.sample(Date.now(), { full: sc.full !== false }) });
+  await pg.goto('file://' + path.join(R, 'central.html')); await pg.waitForSelector('#tiles .tile');
+  return { pg, errs };
+}
+const unlock = async (pg) => { await pg.click('#adminbtn'); await pg.waitForSelector('#admunf'); await pg.fill('#admunf [name=password]', 'pw'); await pg.click('#admunf .btn:not(.s)');
+  await pg.waitForSelector('#admcode'); await pg.fill('#admcode', '123456'); await pg.click('#admcodef .btn:not(.s)'); await pg.waitForSelector('#ccroot:not([hidden]) h1'); await pg.waitForTimeout(250); };
+const go = (pg, s, t) => pg.evaluate(([s, t]) => window.RiyeserCentralHome.controlCentre.open(s, t), [s, t]);
+
+(async () => {
+  const b = await chromium.launch();
+  const owner = { linked: true, role: 'owner' };
+  // 1. the lock, then every section at each size
+  for (const size of SIZES) {
+    const { pg, errs } = await open(b, owner, size); const tag = size[0];
+    await pg.click('#adminbtn'); await pg.waitForSelector('#admunf');
+    check(await pg.isHidden('#ccroot') && await pg.isHidden('#main'), `${tag}: locked: only the lock card shows`);
+    check(/The Control centre is locked/.test(await pg.textContent('#cclockv')), `${tag}: the lock says so`);
+    check(!(await pg.$('#ccbody h1')), `${tag}: nothing is drawn behind the lock`);
+    if (out) await pg.screenshot({ path: path.join(out, `ui-locked-${tag}.png`) });
+    await pg.fill('#admunf [name=password]', 'pw'); await pg.click('#admunf .btn:not(.s)'); await pg.waitForSelector('#admcode');
+    await pg.fill('#admcode', '000000'); await pg.click('#admcodef .btn:not(.s)'); await pg.waitForSelector('#cclockv .werr');
+    check(await pg.isHidden('#ccroot'), `${tag}: a wrong code opens nothing`);
+    await pg.fill('#admcode', '123456'); await pg.click('#admcodef .btn:not(.s)'); await pg.waitForSelector('#ccroot:not([hidden]) h1'); await pg.waitForTimeout(250);
+    for (const [s, t] of PAGES) {
+      await go(pg, s, t); await pg.waitForTimeout(120);
+      const got = await pg.evaluate(() => [document.querySelector('#ccroot').dataset.sec, (document.querySelector('#ccbody h1') || {}).textContent]);
+      check(got[0] === s && !!got[1], `${tag}: ${s} ${t} opens (${got})`);
+      const bad = await pg.evaluate(layout); check(!bad.length, `${tag}: ${s} ${t}: ${bad.join('; ')}`);
+      if (out) await pg.screenshot({ path: path.join(out, `ui-${s}${t ? '-' + t : ''}-${tag}.png`) });
+    }
+    if (tag === 390) {
+      check(await pg.isHidden('.cc-nav') && await pg.isVisible('.cc-bar'), '390: the bottom bar replaces the left menu');
+      check((await pg.$$eval('.cc-bar button span', (x) => x.map((e) => e.textContent))).join() === 'Home,People,Link,More', '390: Home, People, Link, More');
+      await pg.click('.cc-bar [data-cc-more]'); check((await pg.$$eval('.cc-more [data-cc-nav]', (x) => x.map((e) => e.dataset.ccNav))).join() === 'applications,communications,devices,security,monitoring,billing,settings', '390: More has the rest');
+      await pg.click('.cc-more [data-cc-nav="devices"]'); check((await pg.textContent('#ccbody h1')) === 'Devices', '390: More → Devices');
+    } else {
+      check((await pg.$$eval('.cc-menu button span', (x) => x.map((e) => e.textContent))).join() === 'Overview,People,Applications,Communications,Devices,Security,Monitoring,Billing,Settings', `${tag}: the left menu`);
+    }
+    check(!errs.length, `${tag}: no script errors: ${errs.join(' | ')}`); await pg.close();
+  }
+  // 2. keyboard, changes ask first, Escape goes back, Lock now
+  { const { pg, errs } = await open(b, owner, SIZES[0]); await unlock(pg);
+    await pg.focus('.cc-menu button.on'); await pg.keyboard.press('ArrowDown'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(150);
+    check((await pg.textContent('#ccbody h1')) === 'People', 'keyboard: arrow down and Enter open People');
+    check(await pg.evaluate(() => document.activeElement && document.activeElement.id === 'cc-title'), 'keyboard: the page heading takes the focus');
+    await pg.keyboard.press('Tab'); check(await pg.evaluate(() => { const a = document.activeElement; const o = getComputedStyle(a); return !!a.closest('#ccbody') && (o.outlineStyle !== 'none' || a.matches(':focus-visible')); }), 'keyboard: Tab moves into the page with a visible focus');
+    await go(pg, 'devices', 'pcs'); await pg.click('[data-cc-act="pc-remove"][data-id="d7"]'); await pg.waitForSelector('dialog.askdlg[open]');
+    check(/Remove RV-TILL-01 from the business\?/.test(await pg.textContent('dialog.askdlg')), 'Remove a PC asks first, by name');
+    check(await pg.evaluate(() => document.activeElement.value === 'no'), 'the safe answer has the focus');
+    await pg.click('dialog.askdlg button[value=no]'); check(!(await pg.evaluate(() => window.__calls.some((c) => c[0] === 'admin:act'))), 'Cancel changes nothing');
+    await pg.click('[data-cc-act="pc-remove"][data-id="d7"]'); await pg.click('dialog.askdlg button[value=yes]'); await pg.waitForTimeout(300);
+    check(JSON.stringify(await pg.evaluate(() => window.__calls.find((c) => c[0] === 'admin:act'))) === '["admin:act","removePc",{"id":"d7"}]', 'Remove this PC → admin:act removePc');
+    check(!(await pg.$('[data-cc-act="pc-remove"][data-id="d7"]')), 'the PC is gone from the list');
+    await go(pg, 'people', 'requests'); await pg.selectOption('[data-cc-form="join"] [name=job]', 'sales'); await pg.click('[data-cc-form="join"] button.cc-btn:not(.s)'); await pg.waitForTimeout(300);
+    const dj = await pg.evaluate(() => window.__calls.filter((c) => c[0] === 'admin:act').pop());
+    check(dj[1] === 'decideJoin' && dj[2].approve === true && dj[2].job === 'sales' && dj[2].id === 'r1' && dj[2].branches.join() === 'b-ng', `Approve → decideJoin with the job and branch (${JSON.stringify(dj)})`);
+    // billing: Buy now; only PayPal's approval leaves the window (the main process opens it)
+    await go(pg, 'billing', ''); await pg.click('[data-cc-act="bill-add"]'); await pg.check('#cc-billform input[value=estimate]'); await pg.waitForSelector('#cc-billform input[name=start]');
+    await pg.check('#cc-billform input[name=start][value=now]'); await pg.waitForSelector('[data-cc-duenow]');
+    check(/Charged today when you pay: US\$20\.00/.test(await pg.textContent('[data-cc-duenow]')), 'Buy now says what is charged today');
+    await pg.click('#cc-billform button.cc-btn:not(.s)'); await pg.waitForSelector('.cc-wait');
+    const pay = await pg.evaluate(() => window.__calls.filter((c) => c[0] === 'admin:act').pop());
+    check(pay[1] === 'paypalSubscribe' && pay[2].buyNow === true && pay[2].mods.join() === 'estimate', `Pay with PayPal → paypalSubscribe, buy now (${JSON.stringify(pay)})`);
+    check(/Waiting for PayPal to confirm RI-TEST-1/.test(await pg.textContent('.cc-wait')), 'then it waits for PayPal here, in the window');
+    check(!(await pg.evaluate(() => window.__opened)), 'the window itself opens nothing');
+    await pg.keyboard.press('Escape'); await pg.focus('#adminbtn'); await pg.keyboard.press('Escape');
+    check(await pg.isHidden('#ccv') && await pg.isVisible('#tiles'), 'Escape goes back to the programs');
+    await pg.click('#adminbtn'); await pg.waitForSelector('#ccroot:not([hidden])'); await pg.click('.cc-foot [data-cc-act="lock"]'); await pg.waitForSelector('#admunf');
+    check(await pg.isHidden('#ccroot') && !(await pg.$('#ccbody h1, #ccbody table')), 'Lock now: locked, and the page is emptied');
+    check(!errs.length, `no script errors: ${errs.join(' | ')}`); await pg.close(); }
+  // 3. an admin: no Billing; staff: refused, nothing shown
+  { const { pg } = await open(b, { linked: true, role: 'admin' }, SIZES[0]); await unlock(pg);
+    check(!(await pg.$('.cc-menu [data-cc-nav="billing"]')), 'an admin has no Billing in the menu');
+    await go(pg, 'billing', ''); check((await pg.textContent('#ccbody h1')) === 'Overview' && !/US\$\d/.test(await pg.textContent('#ccroot')), 'asking for Billing as an admin shows Overview, no amounts');
+    check(!(await pg.evaluate(() => window.__calls.some((c) => /billing|paypal/i.test(JSON.stringify(c))))), 'nothing about billing is asked for an admin');
+    await pg.close(); }
+  { const { pg } = await open(b, { linked: true, role: 'member' }, SIZES[0]);
+    await pg.click('#adminbtn'); await pg.waitForSelector('#admunf'); await pg.fill('#admunf [name=email]', 'mele@sampletrading.example'); await pg.fill('#admunf [name=password]', 'pw'); await pg.click('#admunf .btn:not(.s)');
+    await pg.waitForSelector('#admcode'); await pg.fill('#admcode', '123456'); await pg.click('#admcodef .btn:not(.s)'); await pg.waitForSelector('#cclockv .werr');
+    check(/Only Sample Trading Co's owner or an admin can open the Control centre/.test(await pg.textContent('#cclockv .werr')), 'staff: refused, plainly');
+    check(await pg.isHidden('#ccroot') && (await pg.textContent('#ccbody')).trim() === '' && (await pg.textContent('[data-cc-navbox]')).trim() === '', 'staff see none of it: no menu, no page');
+    check(!(await pg.evaluate(() => window.__calls.some((c) => c[0] === 'admin:business' || c[0] === 'admin:act'))), 'and nothing about the business was read');
+    await pg.close(); }
+  // 4. no internet: this PC's sections, and a plain note on the rest; staff still refused
+  for (const size of [SIZES[0], SIZES[2]]) { const { pg, errs } = await open(b, { linked: true, role: 'owner', offline: true }, size); const tag = size[0];
+    await pg.click('#adminbtn'); await pg.waitForSelector('#admunf'); await pg.fill('#admunf [name=password]', 'pw'); await pg.click('#admunf .btn:not(.s)'); await pg.waitForSelector('#ccroot:not([hidden]) h1'); await pg.waitForTimeout(200);
+    check(/No internet right now.*These sections need a connection: People, Communications, Billing\..*Everything about this PC still works\./s.test(await pg.textContent('#ccbody')), `${tag} offline: Overview says which sections need a connection`);
+    if (out) await pg.screenshot({ path: path.join(out, `ui-offline-overview-${tag}.png`) });
+    for (const [s, t, re] of [['people', '', /People needs an internet connection/], ['communications', '', /Communications needs an internet connection/], ['billing', '', /Billing needs an internet connection/], ['devices', 'pcs', /The list of PCs needs an internet connection/]]) {
+      await go(pg, s, t); check(re.test(await pg.textContent('#ccbody')), `${tag} offline: ${s} says it needs a connection`); const bad = await pg.evaluate(layout); check(!bad.length, `${tag} offline ${s}: ${bad.join('; ')}`); }
+    await go(pg, 'devices', 'updates'); await pg.waitForSelector('#ccbody #adm-updates table'); check(/Riyeser Payroll.*Update ready/s.test(await pg.textContent('#adm-updates')), `${tag} offline: this PC's updates still show`);
+    check(await pg.isDisabled('#adm-updates input[name=updwhen]'), `${tag} offline: the update setting can't be changed without a sign-in`);
+    await go(pg, 'devices', 'backups'); check(/Back up everything…/.test(await pg.textContent('#ccbody')) && /Latest backups/.test(await pg.textContent('#ccbody')), `${tag} offline: this PC's backups still show`);
+    await go(pg, 'applications', 'thispc'); check(/Riyeser Central.*1\.9\.2/s.test(await pg.textContent('#ccbody')), `${tag} offline: this PC's programs still show`);
+    if (out && tag === 1366) { await go(pg, 'people', ''); await pg.screenshot({ path: path.join(out, 'ui-offline-people-1366.png') }); }
+    check(!errs.length, `${tag} offline: no script errors: ${errs.join(' | ')}`); await pg.close(); }
+  { const { pg } = await open(b, { linked: true, role: 'member', offline: true }, SIZES[0]);
+    await pg.click('#adminbtn'); await pg.waitForSelector('#admunf'); await pg.fill('#admunf [name=email]', 'mele@sampletrading.example'); await pg.fill('#admunf [name=password]', 'pw'); await pg.click('#admunf .btn:not(.s)'); await pg.waitForSelector('#cclockv .werr');
+    check(await pg.isHidden('#ccroot'), 'offline: staff still get nothing'); await pg.close(); }
+  // 5. Simple (1 branch, 3 PCs) and Full (3 branches, 7 PCs), chosen by itself
+  { const { pg } = await open(b, { linked: true, role: 'owner', full: false }, SIZES[0]); await unlock(pg);
+    check(await pg.evaluate(() => document.querySelector('#ccroot').dataset.mode) === 'simple', 'one branch and 3 PCs: Simple');
+    await go(pg, 'people', 'everyone'); check(!/Groups|Access requests|All branches/.test(await pg.textContent('#ccbody')), 'Simple: no Groups, no branch filter');
+    await go(pg, 'communications', 'overview'); check(!/Queues/.test(await pg.textContent('#ccbody')), 'Simple: no Queues');
+    if (out) { await go(pg, 'people', 'everyone'); await pg.screenshot({ path: path.join(out, 'ui-simple-people-1366.png') }); }
+    await go(pg, 'settings', 'view'); await pg.check('[data-cc-view="full"]'); await go(pg, 'people', 'everyone'); check(/All branches/.test(await pg.innerHTML('#ccbody')), 'the owner can choose Full in Settings → View');
+    await pg.close(); }
+  { const { pg } = await open(b, owner, SIZES[0]); await unlock(pg); check(await pg.evaluate(() => document.querySelector('#ccroot').dataset.mode) === 'full', '3 branches and 7 PCs: Full'); await pg.close(); }
+  // 6. a PC on its own (no business): Manage this PC opens without a lock, with this PC's sections only
+  { const { pg, errs } = await open(b, { linked: false, individual: true }, SIZES[0]);
+    check(await pg.isHidden('#adminbtn'), 'someone on their own has no Control centre button');
+    await pg.evaluate(() => window.RiyeserCentralHome.openAdmin('overview')); await pg.waitForSelector('#ccroot:not([hidden]) h1');
+    check((await pg.$$eval('.cc-menu button span', (x) => x.map((e) => e.textContent))).join() === 'Overview,Applications,Devices,Monitoring,Settings', 'this PC only: Overview, Applications, Devices, Monitoring, Settings');
+    check(!errs.length, `individual: no script errors: ${errs.join(' | ')}`); await pg.close(); }
+  await b.close();
+  console.log(failed ? `CONTROL CENTRE UI: ${failed} FAILED` : 'CONTROL CENTRE UI: ALL PASSED');
+  process.exit(failed ? 1 : 0);
+})().catch((e) => { console.error('FAIL', e); process.exit(1); });

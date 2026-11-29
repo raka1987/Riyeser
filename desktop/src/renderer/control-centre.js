@@ -1,0 +1,802 @@
+// Riyeser Control centre (phase 1): one layout for the business's owner and admins, in Riyeser Central and on
+// riyeser.com/link. This file is the same in both places (desktop/src/renderer and website/team; a test checks it).
+//
+// It only draws. Each host (central.js, team.js) gives it a plain "model" of what it could read just now and handles
+// the actions; nothing here talks to a server. Parts of the model that are null couldn't be read (no internet, or
+// this PC isn't linked): the section says so plainly instead of showing empty or made-up numbers.
+//
+// Honesty rule: anything that isn't real yet is either left out or carries a small "Planned" pill and has no controls.
+// Roles are labels in this phase: the person page says so and shows no privilege ticks.
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api; else root.RiyeserCC = api;
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + 's'}`;
+
+  // ---------------------------------------------------------------- the menu
+  // tabs: [id, label, planned?, fullOnly?]. need: 'online' = read from Riyeser online; 'pc' = this PC (Central only).
+  const SECTIONS = [
+    { id: 'overview', label: 'Overview', icon: 'home', tabs: [] },
+    { id: 'people', label: 'People', icon: 'users', need: 'online', biz: true,
+      tabs: [['everyone', 'Everyone'], ['requests', 'Join requests'], ['groups', 'Groups', true, true], ['access', 'Access requests', true, true]] },
+    { id: 'applications', label: 'Applications', icon: 'grid', tabs: [['plan', 'Your plan'], ['thispc', 'On this PC', false, false, 'pc']] },
+    { id: 'communications', label: 'Communications', icon: 'phone', need: 'online', biz: true,
+      tabs: [['overview', 'Overview'], ['extensions', 'Extensions'], ['phones', 'Desk phones'], ['groups', 'Ring groups'], ['calls', 'Call history'],
+        ['queues', 'Queues', true, true], ['numbers', 'Numbers', true, true], ['voicemail', 'Voicemail', true, true]] },
+    { id: 'devices', label: 'Devices', icon: 'pc', tabs: [['pcs', 'PCs', false, false, 'biz'], ['updates', 'Updates'], ['backups', 'Backups'], ['rules', 'Organisation rules', true, true]] },
+    { id: 'security', label: 'Security', icon: 'shield', biz: true, tabs: [['overview', 'Overview'], ['audit', 'Audit log'], ['policies', 'Policies', true, true]] },
+    { id: 'monitoring', label: 'Monitoring', icon: 'pulse', tabs: [] },
+    { id: 'billing', label: 'Billing', icon: 'card', need: 'online', biz: true, ownerOnly: true, tabs: [] },
+    { id: 'settings', label: 'Settings', icon: 'sliders',
+      tabs: [['organisation', 'Organisation', false, false, 'biz'], ['branches', 'Branches & relay', false, false, 'biz'], ['online', 'Online connections', false, false, 'biz'],
+        ['thispc', 'This PC', false, false, 'pc'], ['view', 'View']] },
+  ];
+  const sectionOf = (id) => SECTIONS.find((s) => s.id === id) || SECTIONS[0];
+
+  // Everything the old 🔒 Admin pop-up did, and where it is now. `has` is text the new place must show (a test checks).
+  const OLD_ADMIN_MAP = [
+    { old: 'overview', label: 'Overview', to: ['overview', ''], what: 'Needs attention, this PC, business, signed in, updates, last backup' },
+    { old: 'pcs', label: 'PCs & licences', to: ['devices', 'pcs'], also: [['applications', 'plan']], what: 'Your plan, Plan details / Licence, Check now, the PCs linked to the business' },
+    { old: 'people', label: 'People & access', to: ['people', 'everyone'], what: 'Company ID with Copy, people and their roles, join requests waiting' },
+    { old: 'updates', label: 'Updates', to: ['devices', 'updates'], what: 'When updates install, work hours, each program\'s version, Check now, Updates channel, Update all' },
+    { old: 'online', label: 'Online connections', to: ['settings', 'online'], what: 'Status, Sync now, which PC brings in website orders, Connect your website, Activity' },
+    { old: 'branches', label: 'Branches & relay', to: ['settings', 'branches'], also: [['communications', 'overview']], what: 'Branches, calls between sites (relay), office PCs, Open Riyeser Link Office' },
+    { old: 'backups', label: 'Backups', to: ['devices', 'backups'], what: 'Back up everything, Restore everything from a backup, Open the backups folder, latest backups' },
+    { old: 'help', label: 'Get help & diagnostics', to: ['monitoring', ''], what: 'Report an issue, Get help, Your help requests, Help pages' },
+    { old: 'demo', label: 'Demo mode', to: ['settings', 'thispc'], what: 'Try demo mode / Leave demo mode' },
+    { old: 'fresh', label: 'Fresh start', to: ['settings', 'thispc'], what: 'Start fresh, Bring back a fresh start' },
+    { old: 'advanced', label: 'Advanced', to: ['settings', 'thispc'], what: 'Central\'s version, show Getting started again, Locate a program, Lock now' },
+  ];
+  /** An old Admin section id (or a new "sec" / "sec:tab") -> [sec, tab]. */
+  function resolve(target) {
+    const t = String(target || 'overview');
+    const old = OLD_ADMIN_MAP.find((m) => m.old === t);
+    if (old && !SECTIONS.some((s) => s.id === t)) return old.to.slice();
+    if (old && t === 'overview') return ['overview', ''];
+    const [sec, tab] = t.split(':');
+    return SECTIONS.some((s) => s.id === sec) ? [sec, tab || ''] : ['overview', ''];
+  }
+
+  // What is not real yet (phase 2 and later). Shown with a "Planned" pill and no controls, or left out.
+  const PLANNED = [
+    { id: 'groups', where: 'People', label: 'Groups and departments', phase: 2 },
+    { id: 'privileges', where: 'People', label: 'Privileges inside each program', phase: 3 },
+    { id: 'access-requests', where: 'People', label: 'Access requests with a second approver', phase: 3 },
+    { id: 'two-step-per-person', where: 'Security', label: 'Who has two-step sign-in on, person by person', phase: 2 },
+    { id: 'policies', where: 'Security', label: 'Sign-in policies for the whole business', phase: 2 },
+    { id: 'assign-programs', where: 'Applications', label: 'Give a program to a person or group; install by rule', phase: 2 },
+    { id: 'org-rules', where: 'Devices', label: 'Organisation rules for updates and backups, with per-PC exceptions', phase: 2 },
+    { id: 'pc-backup-status', where: 'Devices', label: 'Backup status of every PC', phase: 2 },
+    { id: 'bulk', where: 'Devices and People', label: 'Bulk actions on several PCs or people', phase: 2 },
+    { id: 'lock-pc', where: 'Devices', label: 'Lock a lost PC', phase: 2 },
+    { id: 'comms-write', where: 'Communications', label: 'Changing extensions, phones and ring groups from here', phase: 4 },
+    { id: 'queues', where: 'Communications', label: 'Queues, phone numbers and voicemail', phase: 5 },
+    { id: 'business-checks', where: 'Monitoring', label: 'Checks across every PC, and standing consent for diagnostics', phase: 2 },
+    { id: 'weekly', where: 'Overview', label: 'Weekly one-line summary by email', phase: 2 },
+    { id: 'program-defaults', where: 'Settings', label: 'Program defaults pushed to every PC', phase: 5 },
+  ];
+  const planned = (text = 'Planned') => `<span class="cc-pln">${esc(text)}</span>`;
+
+  /**
+   * Simple or Full, chosen automatically: Simple for one branch (or none) and up to 5 PCs; Full for anything bigger.
+   * pref 'simple' | 'full' is the owner's own choice in Settings -> View; anything else means automatic.
+   */
+  function viewMode({ branches = 0, pcs = 0, pref = '' } = {}) {
+    if (pref === 'simple' || pref === 'full') return pref;
+    return Number(branches) <= 1 && Number(pcs) <= 5 ? 'simple' : 'full';
+  }
+  const modeOf = (model, ctx) => viewMode({ branches: (model.branches || []).length, pcs: (model.pcs || []).length, pref: ctx.viewPref });
+
+  /** The menu for this person: staff get nothing; only the owner gets Billing; a PC on its own has no business sections. */
+  function sections(ctx = {}) {
+    if (!ctx.admin) return [];
+    return SECTIONS.filter((s) => (!s.ownerOnly || ctx.owner) && (!s.biz || ctx.biz));
+  }
+  function tabsOf(sec, ctx = {}, mode = 'full') {
+    return sectionOf(sec).tabs.map(([id, label, isPlanned, fullOnly, need]) => ({ id, label, planned: !!isPlanned, fullOnly: !!fullOnly, need: need || '' }))
+      .filter((t) => (!t.fullOnly || mode === 'full') && (t.need !== 'pc' || ctx.host === 'central') && (t.need !== 'biz' || ctx.biz));
+  }
+  /** Sections that can't be shown right now because they need Riyeser online. */
+  function needConnection(ctx = {}) { return ctx.online || ctx.loading ? [] : sections(ctx).filter((s) => s.need === 'online').map((s) => s.label); }
+
+  // ---------------------------------------------------------------- small pieces
+  const IC = {
+    home: '<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/>',
+    users: '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="17" cy="9" r="2.4"/><path d="M16 14.2c2.4 0 4 1.5 4.5 4.3"/>',
+    user: '<circle cx="12" cy="8.5" r="3.6"/><path d="M4.5 20c.9-3.8 3.9-6 7.5-6s6.6 2.2 7.5 6"/>',
+    grid: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>',
+    phone: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a1 1 0 0 1-1 1A15 15 0 0 1 4 5a1 1 0 0 1 1-1z"/>',
+    pc: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+    shield: '<path d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.500-7-5.500-7-10V6z"/>',
+    pulse: '<path d="M3 12h4l2-6 4 12 2-6h6"/>',
+    card: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/>',
+    sliders: '<path d="M5 4v6M5 14v6M12 4v2M12 10v10M19 4v9M19 17v3"/><path d="M3 12h4M10 8h4M17 15h4"/>',
+    lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+    search: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.200-4.200"/>',
+    check: '<path d="M5 12.500l4.500 4.500L19 7.500"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    more: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+    cloudoff: '<path d="M4 4l16 16"/><path d="M8 18h9a4 4 0 0 0 2.200-7.300M17 9.500A6 6 0 0 0 7.300 7.300M6 9.200A4.500 4.500 0 0 0 7 18"/>',
+    back: '<path d="M15 5l-7 7 7 7"/>',
+    info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/>',
+    clock: '<circle cx="12" cy="12" r="8.500"/><path d="M12 7.500V12l3 2"/>',
+    send: '<path d="M4 12l16-8-6 16-3-7z"/>',
+    refresh: '<path d="M20 12a8 8 0 1 1-2.300-5.600"/><path d="M20 4v5h-5"/>',
+    disk: '<ellipse cx="12" cy="6.500" rx="7" ry="2.500"/><path d="M5 6.500v11c0 1.400 3.100 2.500 7 2.500s7-1.100 7-2.500v-11M5 12c0 1.400 3.100 2.500 7 2.500s7-1.100 7-2.500"/>',
+    building: '<rect x="5" y="3" width="14" height="18" rx="1.500"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2"/>',
+    ext: '<path d="M14 5h5v5M19 5l-8 8M11 7H6a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-5"/>',
+  };
+  const ic = (n, cls = '') => `<svg class="cc-ic ${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${IC[n] || IC.info}</svg>`;
+  const tn = (t) => (t ? `is-${t}` : '');
+  const pill = (text, tone = '') => `<span class="cc-pl ${tn(tone)}">${tone ? '<i class="cc-dot"></i>' : ''}${esc(text)}</span>`;
+  const btn = (label, attrs = '', cls = '') => `<button type="button" class="cc-btn ${cls}" ${attrs}>${label}</button>`;
+  const empty = (title, text = '') => `<div class="cc-empty"><b>${esc(title)}</b>${text ? `<span>${esc(text)}</span>` : ''}</div>`;
+  const panel = (title, body, { sub = '', right = '', cls = '', id = '' } = {}) => `<section class="cc-panel ${cls}"${id ? ` id="${id}"` : ''}>${title ? `<h2 class="cc-pt"><span>${esc(title)}</span>${sub ? `<small>${esc(sub)}</small>` : ''}${right ? `<span class="cc-ptr">${right}</span>` : ''}</h2>` : ''}${body}</section>`;
+  const note = (html, icon = 'info') => `<p class="cc-note">${ic(icon)}<span>${html}</span></p>`;
+  const go = (label, sec, tab = '') => `<button type="button" class="cc-lnk" data-cc-go="${sec}${tab ? ':' + tab : ''}">${esc(label)}</button>`;
+  const stat = (icon, n, label, sub = '', tone = '', target = '') => `<${target ? `button type="button" data-cc-go="${target}"` : 'div'} class="cc-stat cc-panel"><span class="cc-ib ${tn(tone)}">${ic(icon)}</span><span class="cc-st"><b>${esc(n)}</b><small>${esc(label)}${sub ? ` · ${esc(sub)}` : ''}</small></span></${target ? 'button' : 'div'}>`;
+  /** When a section can't be read: say why, plainly, with one thing to do. */
+  const offlineCard = (what, ctx) => (ctx.loading ? `<div class="cc-panel"><p class="cc-p cc-meta" role="status">Reading ${esc(what.toLowerCase())}…</p></div>` : `<div class="cc-panel cc-off" data-cc-offline>${ic('cloudoff')}<div><b>${esc(what)} needs an internet connection</b><span>${ctx.host === 'central'
+    ? 'This PC can’t reach Riyeser right now. Everything about this PC still works: Applications, Devices, Monitoring and Settings.' : 'Riyeser can’t be reached right now.'} Nothing is lost.</span></div>${btn('Try again', 'data-cc-act="retry"', 's')}</div>`);
+
+  const ago = (t, now = Date.now()) => {
+    if (!t) return '—';
+    const m = Math.round((now - new Date(t).getTime()) / 60000);
+    if (m < 1) return 'Just now'; if (m < 60) return `${m} min ago`;
+    const h = Math.round(m / 60); if (h < 24) return `${h} h ago`;
+    const d = Math.round(h / 24); return d === 1 ? 'Yesterday' : d < 7 ? `${d} days ago` : new Date(t).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: d > 300 ? 'numeric' : undefined });
+  };
+  const day = (t) => (t ? new Date(String(t).length === 10 ? `${t}T00:00:00` : t).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+  const money = (n) => `US$${Number(n || 0).toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const initials = (n) => (String(n || '').trim().split(/\s+/).map((w) => (w.match(/[\p{L}\p{N}]/u) || [''])[0]).join('').slice(0, 2) || '?').toUpperCase();
+  const avatar = (name, i = 0) => `<span class="cc-pav c${(Math.abs(i) % 6) + 1}" aria-hidden="true">${esc(initials(name))}</span>`;
+
+  // Job roles are labels today (nothing inside the programs reads them yet). The same six as Riyeser Link.
+  const JOBS = [['manager', 'Manager'], ['bookkeeper', 'Bookkeeper'], ['sales', 'Sales'], ['payroll', 'Payroll'], ['staff', 'Staff'], ['readonly', 'Read-only']];
+  const jobName = (k) => (JOBS.find((j) => j[0] === k) || [k, k ? String(k)[0].toUpperCase() + String(k).slice(1) : 'Staff'])[1];
+  const accessName = (p) => (p.role === 'owner' ? 'Owner' : p.role === 'admin' ? 'Admin' : 'Staff');
+
+  // The programs: paid ones by their plan name (company_licence), and the id each PC reports for it.
+  const MODS = [['basic', 'Accounting Basics', 'accounting-basics'], ['plus', 'Accounting Plus', 'accounting'], ['bookings', 'Bookings', 'bookings'], ['calls', 'Riyeser Link', 'team'],
+    ['payroll', 'Payroll', 'payroll'], ['pos', 'POS', 'pos'], ['as_built', 'As Built', 'services'], ['estimate', 'Riyeser Estimate', 'estimate']];
+  const FREE = [['central', 'Riyeser Central'], ['invoices', 'Invoices'], ['desk', 'Riyeser Documents'], ['pdf', 'PDF']];
+  const PROG = { central: ['Ce', '#1d4ed8'], 'accounting-basics': ['Ab', '#16a05a'], accounting: ['P.', '#1a5fd6'], bookings: ['Bk', '#e11d48'], team: ['Li', '#a21caf'], linkoffice: ['Lo', '#0e7490'],
+    payroll: ['Py', '#5b54d6'], pos: ['Po', '#0f8f82'], services: ['As', '#d98a0b'], estimate: ['Es', '#ea580c'], invoices: ['In', '#0284c7'], desk: ['Do', '#0e7c86'], pdf: ['Pd', '#d6423a'] };
+  const PROG_NAME = { central: 'Riyeser Central', 'accounting-basics': 'Accounting Basics', accounting: 'Accounting Plus', bookings: 'Bookings', team: 'Riyeser Link', linkoffice: 'Riyeser Link Office',
+    payroll: 'Payroll', pos: 'POS', services: 'As Built', estimate: 'Riyeser Estimate', invoices: 'Invoices', desk: 'Riyeser Documents', pdf: 'PDF' };
+  const progName = (id) => PROG_NAME[id] || id;
+  const chip = (id) => { const p = PROG[id] || [String(id).slice(0, 2), '#5d6a82']; return `<span class="cc-logo" style="background:${p[1]}" title="${esc(progName(id))}" aria-hidden="true">${esc(p[0])}</span>`; };
+
+  // The change history's plain words (audit_log.action), the same as Riyeser Link's History.
+  const AUDIT = {
+    'workspaces.update': 'changed the company details', 'members.insert': 'added someone to the company', 'members.update': 'changed someone\'s access',
+    'members.delete': 'removed someone from the company', 'branches.insert': 'added a branch', 'branches.update': 'changed a branch', 'branches.delete': 'removed a branch',
+    'branch_members.insert': 'put someone in a branch', 'branch_members.delete': 'took someone out of a branch', 'devices.insert': 'linked a PC', 'devices.delete': 'unlinked a PC',
+    'join_request.approved': 'approved a join request', 'join_request.declined': 'declined a join request',
+    'channel.rename': 'renamed a channel', 'channel.archive': 'archived a channel', 'channel.unarchive': 'brought back a channel', 'channel.topic': 'changed a channel\'s topic', 'channel.members': 'changed who\'s in a private channel',
+    'ring_group.insert': 'made a ring group', 'ring_group.update': 'changed who answers a ring group', 'ring_group.delete': 'deleted a ring group', 'ring_group.confirm': 'kept who answers the branch numbers',
+    'link.assign_phone': 'gave a desk phone to someone', 'link.add_phone': 'added a desk phone', 'link.unassign_phone': 'took a desk phone off someone', 'link.new_password': 'made a new phone password',
+    'link.set_dnd': 'changed Do not disturb', 'link.reveal_password': 'looked at a phone password', 'link.reveal_own': 'looked at their own phone password', 'link.set_dnd_own': 'changed their own Do not disturb',
+    'link.name_phone': 'named or moved a desk phone', 'link.bulk_phones': 'changed several desk phones at once', 'link.phone_action': 'restarted, rang, ignored or removed a desk phone',
+    'link.phone_settings': 'changed a desk phone\'s settings', 'link.bulk_done': 'Riyeser Link Office finished a change to several phones',
+    'link.support_allowed': 'let Riyeser help with the phones for an hour', 'link.support_ended': 'ended Riyeser\'s help with the phones',
+    'api_key.create': 'made an API key', 'api_key.rename': 'renamed an API key', 'api_key.access': 'changed where an API key works', 'api_key.revoke': 'revoked an API key',
+    'api_webhook.create': 'added a webhook', 'api_webhook.update': 'changed a webhook', 'api_webhook.rotate': 'made a new webhook secret', 'api_webhook.delete': 'deleted a webhook', 'api_inbox.retry': 'tried a post box item again',
+    'support.reported': 'reported an issue to Riyeser', 'support.reopened': 'told Riyeser an issue is still happening', 'support.fixed': 'confirmed an issue is fixed',
+  };
+  /** One history row -> { who, what, about } in plain words. names: user id -> display name. */
+  function auditLine(h, names = {}) {
+    const d = h.details || {}; const v = (k) => (d[k] && typeof d[k] === 'object' && 'now' in d[k] ? d[k].now : d[k]);
+    const who = h.actor ? names[h.actor] || 'Someone who left' : 'Riyeser';
+    const about = [v('display_name'), v('device_name'), v('name'), d.user_id ? names[v('user_id')] : null, d.extension ? `extension ${d.extension}` : null].filter((x) => x && typeof x !== 'object')[0] || '';
+    const changed = String(h.action || '').endsWith('.update') ? Object.keys(d).filter((k) => d[k] && typeof d[k] === 'object' && 'was' in d[k]).map((k) => k.replace(/_/g, ' ')).join(', ') : '';
+    return { who, what: AUDIT[h.action] || String(h.action || '').replace(/[._]/g, ' '), about: String(about), changed };
+  }
+
+  // ---------------------------------------------------------------- what needs the owner
+  /** Real things only: people waiting to join, this PC's own problems, updates ready, a late backup, a plan that needs a look. */
+  function needsYou(model = {}, ctx = {}) {
+    const out = [];
+    const reqs = model.requests || [];
+    if (reqs.length) out.push({ id: 'requests', icon: 'user', tone: 'acc', title: `${plural(reqs.length, 'person is', 'people are')} waiting to join`, detail: reqs.slice(0, 3).map((r) => r.name).filter(Boolean).join(', '), go: 'people:requests', label: 'Review' });
+    const pc = model.thisPc;
+    if (pc) {
+      for (const a of pc.attention || []) out.push({ id: `pc-${a.id}`, icon: 'pc', tone: 'warn', title: a.title, detail: a.detail || '', go: a.go || 'monitoring', label: a.label || 'See' });
+      if (pc.updates && pc.updates.ready && !(pc.attention || []).some((a) => /update/i.test(a.id))) out.push({ id: 'updates', icon: 'refresh', tone: 'acc', title: `${plural(pc.updates.ready, 'update is', 'updates are')} ready on this PC`, detail: pc.updates.line || '', go: 'devices:updates', label: 'See updates' });
+    }
+    const plan = model.plan;
+    const on = new Set((model.pcs || []).flatMap((d) => (d.programs || []).map((p) => p.id)).concat(pc ? pc.programs.map((p) => p.id) : []));
+    if (plan) for (const r of plan.rows || []) if (r.tone === 'bad' && on.has((MODS.find((m) => m[0] === r.id) || [])[2])) out.push({ id: `plan-${r.id}`, icon: 'card', tone: 'warn', title: `${r.name}: ${r.text}`, detail: ctx.owner ? '' : 'The owner can pay for it under Billing.', go: ctx.owner ? 'billing' : 'applications:plan', label: ctx.owner ? 'Billing' : 'See plan' });
+    return out;
+  }
+  const badges = (model, ctx) => { const n = needsYou(model, ctx); const by = (p) => n.filter((x) => String(x.go).startsWith(p)).length;
+    return { overview: n.length, people: by('people'), devices: by('devices'), monitoring: by('monitoring'), billing: by('billing') }; };
+
+  // ---------------------------------------------------------------- the frame: left menu, page head, tabs, phone bar
+  function navHtml(model, ctx, state) {
+    const secs = sections(ctx); const b = badges(model, ctx); const mode = modeOf(model, ctx);
+    const biz = model.business || {}; const br = (model.branches || []).length; const ppl = (model.people || []).length;
+    const sub = !ctx.biz ? 'This PC' : [mode === 'full' && br ? plural(br, 'branch', 'branches') : '', ppl ? plural(ppl, 'person', 'people') : ''].filter(Boolean).join(' · ') || 'Your business';
+    const me = model.me || {};
+    return `${ctx.host === 'web' ? `<button type="button" class="cc-backlink" data-cc-act="link">${ic('back')}<span>Riyeser Link</span></button>` : ''}<div class="cc-hd"><b>${esc(biz.name || (ctx.biz ? 'Your business' : 'This PC'))}</b><span>${esc(sub)}</span></div>
+      <ul class="cc-menu" role="list">${secs.map((s) => `<li><button type="button" data-cc-nav="${s.id}"${state.sec === s.id ? ' class="on" aria-current="page"' : ''}>${ic(s.icon)}<span>${esc(s.label)}</span>${s.need === 'online' && !ctx.online && !ctx.loading ? `<i class="cc-noff" title="Needs a connection">${ic('cloudoff')}</i>` : b[s.id] ? `<i class="cc-nb">${b[s.id]}</i>` : ''}</button></li>`).join('')}</ul>
+      <div class="cc-foot"><div class="cc-who"><b title="${esc(me.email || '')}">${ctx.locked === false ? 'Not locked' : esc(me.name || me.email || 'Unlocked')}</b><small>${ctx.locked === false ? 'This PC isn’t linked to an online business' : `${esc(ctx.owner ? 'Owner' : 'Admin')} · ${ctx.offlineLevel ? 'this PC only until you’re online' : 'unlocked · locks after 15 min'}`}</small></div>
+        ${ctx.locked === false ? '' : `<button type="button" class="cc-iconbtn" data-cc-act="lock" aria-label="Lock the Control centre now" title="Lock now">${ic('lock')}</button>`}</div>`;
+  }
+  /** The bar along the bottom on a phone: Home, People, Link, More. */
+  function barHtml(model, ctx, state) {
+    const b = badges(model, ctx); const cur = state.more ? 'more' : state.sec === 'overview' ? 'home' : state.sec === 'people' ? 'people' : 'more';
+    const item = (k, icon, label, attrs, n = 0) => `<button type="button" ${attrs}${cur === k ? ' class="on" aria-current="page"' : ''}>${ic(icon)}<span>${label}</span>${n ? `<i class="cc-nb">${n}</i>` : ''}</button>`;
+    return item('home', 'home', 'Home', 'data-cc-nav="overview"') + (ctx.biz ? item('people', 'users', 'People', 'data-cc-nav="people"', b.people) : '')
+      + item('link', 'phone', 'Link', 'data-cc-act="link"') + item('more', 'more', 'More', 'data-cc-more');
+  }
+  function moreHtml(model, ctx, state) {
+    const secs = sections(ctx).filter((s) => !['overview', 'people'].includes(s.id));
+    return `<div class="cc-ph"><div><h1>More</h1><p>${esc((model.business || {}).name || 'This PC')}</p></div></div>
+      <div class="cc-panel cc-more">${secs.map((s) => `<button type="button" data-cc-nav="${s.id}">${ic(s.icon)}<span>${esc(s.label)}</span>${s.need === 'online' && !ctx.online ? '<small>Needs a connection</small>' : ''}</button>`).join('')}
+      ${ctx.locked === false ? '' : `<button type="button" data-cc-act="lock">${ic('lock')}<span>Lock now</span></button>`}</div>`;
+  }
+  function headHtml(title, sub, acts = '') { return `<div class="cc-ph"><div><h1 id="cc-title" tabindex="-1">${esc(title)}</h1><p>${sub}</p></div>${acts ? `<div class="cc-acts">${acts}</div>` : ''}</div>`; }
+  function tabsHtml(sec, cur, ctx, mode, counts = {}) {
+    const tabs = tabsOf(sec, ctx, mode); if (tabs.length < 2) return '';
+    return `<div class="cc-tabs" role="tablist" aria-label="${esc(sectionOf(sec).label)}">${tabs.map((t) => (t.planned
+      ? `<span class="cc-tab planned" role="tab" aria-disabled="true" aria-selected="false">${esc(t.label)} ${planned()}</span>`
+      : `<button type="button" role="tab" class="cc-tab${t.id === cur ? ' on' : ''}" aria-selected="${t.id === cur}" data-cc-tab="${t.id}">${esc(t.label)}${counts[t.id] != null ? ` <i class="cc-cnt${counts[t.id + ':warn'] ? ' w' : ''}">${counts[t.id]}</i>` : ''}</button>`)).join('')}</div>`;
+  }
+  const firstTab = (sec, ctx, mode) => (tabsOf(sec, ctx, mode).find((t) => !t.planned) || { id: '' }).id;
+
+  // ---------------------------------------------------------------- Overview
+  function overview(model, ctx) {
+    const mode = modeOf(model, ctx); const needs = needsYou(model, ctx); const off = needConnection(ctx); const nc = ctx.loading ? 'reading…' : 'needs a connection';
+    const names = Object.fromEntries((model.people || []).map((p) => [p.id, p.name]));
+    const today = new Date(ctx.now || Date.now()).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    const pcs = model.pcs; const people = model.people; const plan = model.plan; const pc = model.thisPc;
+    const paid = plan ? (plan.rows || []).filter((r) => r.active).length : null;
+    const tiles = [
+      ctx.biz ? stat('users', people ? people.length : '—', 'People', people ? ((model.requests || []).length ? `${model.requests.length} waiting to join` : 'in the business') : nc, '', 'people') : '',
+      stat('grid', plan ? paid + FREE.length : pc ? pc.programs.length : '—', 'Applications', plan ? `${paid} paid, ${FREE.length} free` : pc ? 'on this PC' : '', '', 'applications'),
+      ctx.biz ? stat('pc', pcs ? pcs.length : '—', pcs && pcs.length === 1 ? 'PC' : 'PCs', pcs ? 'linked' : nc, '', 'devices:pcs') : (pc ? stat('pc', pc.central || '—', 'Riyeser Central', 'on this PC', '', 'devices:updates') : ''),
+      ctx.biz ? stat('shield', model.audit ? model.audit.length : '—', 'Changes recorded', model.audit ? 'audit log' : nc, '', 'security:audit')
+        : (pc ? stat('disk', pc.backups && pc.backups.last ? ago(pc.backups.last, ctx.now) : 'Not yet', 'Last backup', 'this PC', pc.backups && pc.backups.last ? 'ok' : 'warn', 'devices:backups') : ''),
+    ].filter(Boolean).join('');
+    const quick = [
+      ctx.biz && ctx.online ? ['user', 'Join requests', 'data-cc-go="people:requests"'] : null,
+      ctx.biz && (model.business || {}).code ? ['plus', 'Invite staff', 'data-cc-act="invite"'] : null,
+      ctx.host === 'central' ? ['refresh', 'Updates', 'data-cc-go="devices:updates"'] : null,
+      ctx.host === 'central' ? ['disk', 'Back up this PC', 'data-cc-go="devices:backups"'] : null,
+      ctx.biz && ctx.online ? ['pc', 'See every PC', 'data-cc-go="devices:pcs"'] : null,
+      ['send', 'Report an issue', 'data-cc-act="report"'],
+    ].filter(Boolean);
+    const acts = (model.audit || []).slice(0, 5).map((h) => { const l = auditLine(h, names); return `<div class="cc-actrow"><time>${esc(ago(h.at, ctx.now))}</time><span><b>${esc(l.who)}</b> ${esc(l.what)}${l.about ? ` · ${esc(l.about)}` : ''}</span></div>`; }).join('');
+    const apps = pc ? pc.programs.slice(0, 5).map((p) => `<div class="cc-li"><span class="cc-lic">${chip(p.id)}</span><div class="cc-t"><b>${esc(p.name)}</b><small>${esc(p.version ? `Version ${p.version}` : 'Installed')}</small></div>${p.update ? pill('Update ready', 'warn') : pill('Up to date', 'ok')}</div>`).join('')
+      : pcs ? perProgram(pcs).slice(0, 5).map((p) => `<div class="cc-li"><span class="cc-lic">${chip(p.id)}</span><div class="cc-t"><b>${esc(progName(p.id))}</b><small>On ${plural(p.pcs, 'PC')}${p.versions.length ? ` · ${p.versions.length === 1 ? `version ${esc(p.versions[0])}` : `${p.versions.length} versions`}` : ''}</small></div></div>`).join('') : '';
+    return `${headHtml('Overview', `${esc(today)}${ctx.biz && mode === 'full' ? ' · every branch, managed from here' : ''}`, needs.length ? pill(`${needs.length} ${needs.length === 1 ? 'thing needs' : 'things need'} you`, 'warn') : pill('Nothing needs you', 'ok'))}
+      ${ctx.notice || ''}
+      ${off.length ? `<div class="cc-panel cc-off" data-cc-offline>${ic('cloudoff')}<div><b>No internet right now</b><span>These sections need a connection: <b>${esc(off.join(', '))}</b>. Everything about this PC still works.</span></div>${btn('Try again', 'data-cc-act="retry"', 's')}</div>` : ''}
+      ${panel('Needs you', needs.length ? needs.map((n) => `<div class="cc-li"><span class="cc-ib ${tn(n.tone)}">${ic(n.icon)}</span><div class="cc-t"><b>${esc(n.title)}</b>${n.detail ? `<small>${esc(n.detail)}</small>` : ''}</div>${btn(esc(n.label), `data-cc-go="${n.go}"`, 'sm')}</div>`).join('')
+        : `<div class="cc-okline">${ic('check')}<span>Nothing needs you. ${ctx.host === 'central' ? 'Everything on this PC is working.' : 'Nobody is waiting to join.'}</span></div>`, { sub: 'Everything else is looked after', id: 'cc-needs' })}
+      <div class="cc-stats">${tiles}</div>
+      <div class="cc-g3">
+        ${panel('Quick actions', `<div class="cc-quick">${quick.map(([i, l, a]) => `<button type="button" class="cc-qa" ${a}>${ic(i)}<span>${esc(l)}</span></button>`).join('')}</div>`)}
+        ${ctx.biz ? panel('Recent activity', acts || (model.audit ? empty('Nothing yet', 'Changes to people, access, branches and PCs show here.') : empty('Needs a connection')), { right: model.audit ? go('Audit log', 'security', 'audit') : '' }) : ''}
+        ${panel(pc ? 'Applications on this PC' : 'Applications on your PCs', apps || empty(pcs ? 'No programs reported yet' : 'Needs a connection', pcs ? 'Each PC reports its programs when Riyeser Central checks in.' : ''), { right: go('See all', 'applications') })}
+      </div>
+      ${ctx.tools ? panel('Tools', ctx.tools, { sub: 'Everything you could do here before, in one place' }) : ''}`;
+  }
+  /** From the PCs' own reports: program -> how many PCs have it, and which versions. */
+  function perProgram(pcs) {
+    const m = new Map();
+    for (const d of pcs || []) for (const p of d.programs || []) { const x = m.get(p.id) || { id: p.id, pcs: 0, versions: new Set() }; x.pcs++; if (p.version) x.versions.add(p.version); m.set(p.id, x); }
+    return [...m.values()].map((x) => ({ ...x, versions: [...x.versions].sort() })).sort((a, b) => b.pcs - a.pcs || a.id.localeCompare(b.id));
+  }
+
+  // ---------------------------------------------------------------- People
+  const branchNames = (p, branches) => (branches || []).filter((b) => (b.people || []).includes(p.id)).map((b) => b.name);
+  function people(model, ctx, state) {
+    const mode = modeOf(model, ctx);
+    if (!model.people) return headHtml('People', 'Everyone in the business and what they can open') + offlineCard('People', ctx);
+    if (state.person) { const p = model.people.find((x) => x.id === state.person); if (p) return person(p, model, ctx, mode); }
+    const tab = state.tab === 'requests' ? 'requests' : 'everyone'; const reqs = model.requests || [];
+    const head = headHtml('People', mode === 'full' ? 'Everyone in every branch, and what each person’s job is' : 'Everyone in the business, and what each person’s job is',
+      (model.business || {}).code ? btn(`${ic('plus')} Invite staff`, 'data-cc-act="invite"') : '');
+    const tabs = tabsHtml('people', tab, ctx, mode, { everyone: model.people.length, requests: reqs.length, 'requests:warn': reqs.length > 0 });
+    if (tab === 'requests') return `${head}${tabs}${requests(model, ctx)}`;
+    const q = String(state.q || '').trim().toLowerCase(); const br = state.branch || ''; const role = state.role || '';
+    const list = model.people.filter((p) => (!q || `${p.name} ${p.ext || ''} ${p.email || ''}`.toLowerCase().includes(q))
+      && (!br || ((model.branches || []).find((b) => b.id === br) || { people: [] }).people.includes(p.id)) && (!role || (role === 'admin' ? p.role !== 'member' : p.job === role && p.role === 'member')));
+    const full = mode === 'full';
+    return `${head}${tabs}
+      <div class="cc-fbar"><label class="cc-find">${ic('search')}<input type="search" data-cc-filter="q" value="${esc(state.q || '')}" placeholder="Search people" aria-label="Search people" autocomplete="off"></label>
+        ${full && (model.branches || []).length ? `<select data-cc-filter="branch" aria-label="Branch"><option value="">All branches</option>${model.branches.map((b) => `<option value="${esc(b.id)}"${b.id === br ? ' selected' : ''}>${esc(b.name)}</option>`).join('')}</select>` : ''}
+        <select data-cc-filter="role" aria-label="Job role"><option value="">All job roles</option><option value="admin"${role === 'admin' ? ' selected' : ''}>Owner and admins</option>${JOBS.map(([k, l]) => `<option value="${k}"${role === k ? ' selected' : ''}>${l}</option>`).join('')}</select>
+        <span class="cc-fcnt" aria-live="polite">Showing ${list.length} of ${model.people.length}</span></div>
+      <div class="cc-panel cc-tblwrap"><table class="cc-tbl cc-ppl"><thead><tr><th>Person</th>${full ? '<th class="cc-hide-s">Branch</th>' : ''}<th class="cc-hide-s">Job role</th><th>Access</th><th class="cc-hide-s">Extension</th><th><span class="cc-sr">Manage</span></th></tr></thead><tbody>
+        ${list.map((p, i) => `<tr><td><span class="cc-cell">${avatar(p.name, i)}<span><b>${esc(p.name)}${p.id === (model.me || {}).id ? ' <i class="cc-you">you</i>' : ''}</b><small class="cc-show-s">${esc([p.role === 'owner' ? 'Owner' : jobName(p.job), full ? branchNames(p, model.branches).join(', ') : ''].filter(Boolean).join(' · '))}</small></span></span></td>
+          ${full ? `<td class="cc-hide-s">${esc(branchNames(p, model.branches).join(', ') || '—')}</td>` : ''}<td class="cc-hide-s">${esc(p.role === 'owner' ? 'Owner' : jobName(p.job))}</td>
+          <td>${p.role === 'member' ? pill('Staff') : pill(accessName(p), 'acc')}</td><td class="cc-hide-s">${esc(p.ext || '—')}</td>
+          <td class="cc-r"><button type="button" class="cc-lnk" data-cc-person="${esc(p.id)}" aria-label="Manage ${esc(p.name)}">Manage</button></td></tr>`).join('') || `<tr><td colspan="6">${empty('Nobody matches', 'Clear the search or the filters.')}</td></tr>`}
+      </tbody></table></div>
+      ${note('Job roles are <b>labels for now</b>: they say what someone’s job is, and the programs don’t check them yet. What works today is <b>Owner</b>, <b>Admin</b> and <b>Staff</b>, and which branches a person is in. Who has two-step sign-in on, person by person, is ' + planned() + '.')}`;
+  }
+  function person(p, model, ctx, mode) {
+    const owner = p.role === 'owner'; const me = p.id === (model.me || {}).id; const mine = (model.branches || []).filter((b) => (b.people || []).includes(p.id)).map((b) => b.id);
+    const canRemove = !owner && !me && (p.role !== 'admin' || ctx.owner);
+    return `<button type="button" class="cc-crumb" data-cc-person="">${ic('back')} People</button>
+      ${headHtml(p.name, `${esc(owner ? 'Owner' : jobName(p.job))}${p.role === 'admin' ? ' · Admin' : ''}${p.ext ? ` · extension ${esc(p.ext)}` : ''}`)}
+      <div class="cc-g2">
+        <form class="cc-panel cc-form" data-cc-form="person" data-id="${esc(p.id)}"><h2 class="cc-pt"><span>Job and access</span></h2>
+          ${owner ? '<p class="cc-p">The owner can do everything, and can’t be made an admin or staff here.</p>' : `<label class="cc-f"><span>Job role</span><select name="job">${JOBS.map(([k, l]) => `<option value="${k}"${k === p.job ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+          <label class="cc-check"><input type="checkbox" name="admin"${p.role === 'admin' ? ' checked' : ''}${ctx.owner ? '' : ' disabled'}><span><b>Admin</b><small>Can open the Control centre and change people, branches, PCs and phones. Never billing. ${ctx.owner ? 'For the owner’s IT person.' : 'Only the owner can change this.'}</small></span></label>`}
+          ${(model.branches || []).length ? `<fieldset class="cc-fs"><legend>Branches</legend>${model.branches.map((b) => `<label class="cc-check sm"><input type="checkbox" name="br" value="${esc(b.id)}"${mine.includes(b.id) ? ' checked' : ''}><span>${esc(b.name)}</span></label>`).join('')}</fieldset>` : ''}
+          <div class="cc-frow">${canRemove ? btn('Remove from the business', `data-cc-act="person-remove" data-id="${esc(p.id)}" data-name="${esc(p.name)}"`, 'danger') : ''}<span class="cc-grow"></span><button class="cc-btn">Save</button></div></form>
+        ${panel('What this person can do', `${note('<b>Job roles are labels for now.</b> Choosing “Bookkeeper” or “Sales” doesn’t yet change what the person can open or do inside a program. Today everyone who can open a program can use all of it.')}
+          <div class="cc-li"><span class="cc-ib">${ic('grid')}</span><div class="cc-t"><b>Privileges inside each program</b><small>Named privileges, limits, end dates and where each one comes from.</small></div>${planned()}</div>
+          <div class="cc-li"><span class="cc-ib">${ic('shield')}</span><div class="cc-t"><b>Sensitive access needs a second approver</b><small>Payroll, bank and billing.</small></div>${planned()}</div>
+          ${mode === 'full' ? `<div class="cc-li"><span class="cc-ib">${ic('users')}</span><div class="cc-t"><b>Groups and departments</b><small>Give access to a group once.</small></div>${planned()}</div>` : ''}`)}
+      </div>`;
+  }
+  function requests(model, ctx) {
+    const reqs = model.requests || [];
+    if (!reqs.length) return `<div class="cc-panel">${empty('Nobody is waiting', 'Give people the Company ID or a branch code. They ask to join, and you approve them here.')}</div>`;
+    return reqs.map((r, i) => { const br = (model.branches || []).find((b) => b.id === r.branchId);
+      return `<form class="cc-panel cc-form cc-req" data-cc-form="join" data-id="${esc(r.id)}"><div class="cc-cell">${avatar(r.name, i)}<div class="cc-t"><b>${esc(r.name)}</b><small>${esc([r.email, br ? `asked for ${br.name}` : '', ago(r.at, ctx.now)].filter(Boolean).join(' · '))}</small></div></div>
+        ${r.note ? `<p class="cc-quote">“${esc(r.note)}”</p>` : ''}
+        <div class="cc-g2 tight"><label class="cc-f"><span>Job role</span><select name="job">${JOBS.map(([k, l]) => `<option value="${k}"${k === 'staff' ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+          <label class="cc-check"><input type="checkbox" name="admin"${ctx.owner ? '' : ' disabled'}><span><b>Admin</b><small>${ctx.owner ? 'Only for your IT person.' : 'Only the owner can make someone an admin.'}</small></span></label></div>
+        ${(model.branches || []).length ? `<fieldset class="cc-fs"><legend>Branches</legend>${model.branches.map((b) => `<label class="cc-check sm"><input type="checkbox" name="br" value="${esc(b.id)}"${b.id === r.branchId ? ' checked' : ''}><span>${esc(b.name)}</span></label>`).join('')}</fieldset>` : ''}
+        <div class="cc-frow"><span class="cc-grow"></span>${btn('Decline', `data-cc-act="join-decline" data-id="${esc(r.id)}" data-name="${esc(r.name)}"`, 's')}<button class="cc-btn">Approve</button></div></form>`; }).join('');
+  }
+
+  // ---------------------------------------------------------------- Applications
+  function applications(model, ctx, state) {
+    const mode = modeOf(model, ctx); const tab = state.tab === 'thispc' && ctx.host === 'central' ? 'thispc' : 'plan';
+    const head = headHtml('Applications', 'The programs on your plan, and where each one is installed');
+    const tabs = tabsHtml('applications', tab, ctx, mode);
+    if (tab === 'thispc') { const pc = model.thisPc || { programs: [] };
+      return `${head}${tabs}<div class="cc-panel cc-tblwrap"><table class="cc-tbl"><thead><tr><th>Program</th><th>On this PC</th><th>Newest</th><th>Status</th></tr></thead><tbody>
+        ${pc.programs.map((p) => `<tr><td><span class="cc-cell">${chip(p.id)}<b>${esc(p.name)}</b></span></td><td>${esc(p.version || '—')}</td><td>${esc(p.latest || '—')}</td><td>${p.update ? pill('Update ready', 'warn') : p.latest ? pill('Up to date', 'ok') : pill('Installed')}</td></tr>`).join('') || `<tr><td colspan="4">${empty('No programs on this PC yet')}</td></tr>`}</tbody></table></div>
+        <div class="cc-frow">${btn('Add a program', 'data-view="apps"', 's')}${go('Updates for this PC', 'devices', 'updates')}</div>
+        ${note('To uninstall or repair a program, use its ⋯ menu on the home screen. Installing a program on other PCs from here is ' + planned() + '.')}`; }
+    const plan = model.plan; const per = model.pcs ? perProgram(model.pcs) : null; const pcCount = (id) => (per ? (per.find((x) => x.id === id) || { pcs: 0 }).pcs : null);
+    const rows = plan ? MODS.filter(([k]) => (plan.rows || []).some((r) => r.id === k)).map(([k, name, pid]) => { const r = plan.rows.find((x) => x.id === k); const n = pcCount(pid);
+      return `<tr><td><span class="cc-cell">${chip(pid)}<b>${esc(name)}</b></span></td><td>${pill(r.text, r.tone === 'ok' ? 'ok' : r.tone === 'bad' ? 'bad' : r.tone === 'warn' ? 'warn' : '')}</td>
+        <td class="cc-hide-s">${esc(r.seats || '—')}</td><td>${n == null ? '—' : n ? `On ${plural(n, 'PC')}` : 'Not installed'}</td></tr>`; }).join('') : '';
+    return `${head}${tabs}
+      ${plan ? `<div class="cc-panel cc-tblwrap"><table class="cc-tbl"><thead><tr><th>Program</th><th>On your plan</th><th class="cc-hide-s">People</th><th>Installed</th></tr></thead><tbody>${rows || `<tr><td colspan="4">${empty('No paid programs yet', 'The free programs are always free.')}</td></tr>`}</tbody></table></div>
+        <p class="cc-p cc-meta">${esc(plan.people || '')}${plan.billing ? ` · billed ${esc(plan.billing)}` : ''}${plan.checked ? ` · checked ${esc(plan.checked)}` : ''}</p>`
+        : (ctx.biz ? offlineCard('Your plan', ctx) : panel('Your plan', `<p class="cc-p">${esc((model.thisPc && model.thisPc.licence) || 'This PC isn’t linked to an online business.')}</p>`))}
+      ${panel('Always free', `<div class="cc-free">${FREE.map(([id, name]) => `<span class="cc-cell">${chip(id)}<span><b>${esc(name)}</b>${pcCount(id) ? `<small>On ${plural(pcCount(id), 'PC')}</small>` : ''}</span></span>`).join('')}</div>`)}
+      <div class="cc-frow">${ctx.host === 'central' ? btn('Plan details', 'data-lic="open"', 's') + btn('Check now', 'data-lic="refresh"', 's') : ''}${ctx.owner && ctx.online ? btn('Add programs or people', 'data-cc-go="billing"') : ''}</div>
+      ${note(`${ctx.owner ? '' : 'Only the owner can pay for programs or change the plan. '}Giving a program to one person or a group, and installing it on other PCs from here, are ${planned()}.`)}`;
+  }
+
+  // ---------------------------------------------------------------- Communications (read-only in this phase)
+  const extStatus = (e) => (e.type === 'group' ? pill(`Ring group · ${plural(e.members || 0, 'person', 'people')}`) : e.dnd ? pill('Do not disturb', 'warn') : e.registered ? pill('Online', 'ok') : pill('Not connected'));
+  function communications(model, ctx, state) {
+    const mode = modeOf(model, ctx); const c = model.comms;
+    const head = headHtml('Communications', 'Your phone system in one place: Riyeser Link and Riyeser Link Office', pill('Read-only for now'));
+    if (!c) return head + offlineCard('Communications', ctx);
+    const tab = ['extensions', 'phones', 'groups', 'calls'].includes(state.tab) ? state.tab : 'overview';
+    const exts = c.extensions || []; const phones = (c.phones || []).filter((p) => p.assigned); const online = phones.filter((p) => p.registered).length;
+    const tabs = tabsHtml('communications', tab, ctx, mode, { extensions: exts.length, phones: phones.length, groups: (c.groups || []).length });
+    const where = `${note(`Changes are still made in <b>Riyeser Link Office</b> on the office PC, or in <b>Riyeser Link → Desk phones</b> and <b>Ring groups</b>. Making them from here is ${planned()}.`)}
+      <div class="cc-frow">${ctx.host === 'central' ? (ctx.hasLinkOffice ? btn('Open Riyeser Link Office', 'data-open="linkoffice"', 's') : '') + btn('Phones in Riyeser Link', 'data-web="phones"', 's') : btn('Desk phones', 'data-cc-act="tool" data-tool="phones"', 's') + btn('Ring groups', 'data-cc-act="tool" data-tool="rings"', 's')}</div>`;
+    if (!c.offices || !c.offices.length) {
+      return `${head}${tabs}<div class="cc-panel">${empty('Riyeser Link Office isn’t set up yet', 'It runs on one always-on PC in your office and looks after the desk phones. Once it is running, its extensions, phones and ring groups show here.')}</div>
+        ${(c.groups || []).length && tab !== 'overview' ? '' : ''}${ringGroups(c)}${where}`;
+    }
+    const extTable = (list) => `<div class="cc-panel cc-tblwrap"><table class="cc-tbl"><thead><tr><th>Extension</th><th>Number</th><th class="cc-hide-s">Phones</th><th>Status</th></tr></thead><tbody>
+      ${list.map((e) => `<tr><td><b>${esc(e.name || '—')}</b></td><td>${esc(e.extension)}</td><td class="cc-hide-s">${e.type === 'group' ? '—' : esc([e.desk_phones ? plural(e.desk_phones, 'desk phone') : '', e.app_users ? 'Riyeser Link app' : ''].filter(Boolean).join(' · ') || 'None yet')}</td><td>${extStatus(e)}</td></tr>`).join('') || `<tr><td colspan="4">${empty('No extensions yet')}</td></tr>`}</tbody></table></div>`;
+    if (tab === 'extensions') return `${head}${tabs}${extTable(exts)}${where}`;
+    if (tab === 'phones') return `${head}${tabs}<div class="cc-panel cc-tblwrap"><table class="cc-tbl"><thead><tr><th>Desk phone</th><th>Extension</th><th class="cc-hide-s">Where</th><th>Status</th></tr></thead><tbody>
+      ${phones.map((p) => `<tr><td><b>${esc(p.name || [p.vendor, p.model].filter(Boolean).join(' ') || 'Desk phone')}</b><small class="cc-sub">${esc([p.vendor, p.model].filter(Boolean).join(' '))}</small></td><td>${esc(p.extension || '—')}</td><td class="cc-hide-s">${esc(p.location || '—')}</td><td>${p.registered ? pill('Online', 'ok') : pill(p.last_registered ? `Offline since ${ago(p.last_registered, ctx.now).toLowerCase()}` : 'Not connected yet', 'warn')}</td></tr>`).join('') || `<tr><td colspan="4">${empty('No desk phones yet')}</td></tr>`}</tbody></table></div>
+      ${(c.phones || []).some((p) => !p.assigned && !p.ignored) ? `<p class="cc-p cc-meta">${plural((c.phones || []).filter((p) => !p.assigned && !p.ignored).length, 'new phone is', 'new phones are')} waiting to be given to someone.</p>` : ''}${where}`;
+    if (tab === 'groups') return `${head}${tabs}${ringGroups(c, true)}${where}`;
+    if (tab === 'calls') return `${head}${tabs}${c.calls && c.calls.length ? `<div class="cc-panel cc-tblwrap"><table class="cc-tbl"><thead><tr><th>When</th><th>From</th><th>To</th><th>Result</th></tr></thead><tbody>
+      ${c.calls.slice(0, 50).map((x) => `<tr><td>${esc(ago(x.at, ctx.now))}</td><td>${esc(x.from || '—')}</td><td>${esc(x.to || '—')}</td><td>${x.missed ? pill('Missed', 'warn') : pill(x.secs ? `${Math.max(1, Math.round(x.secs / 60))} min` : 'Answered', 'ok')}</td></tr>`).join('')}</tbody></table></div><p class="cc-p cc-meta">${esc(c.callsNote || '')}</p>`
+      : `<div class="cc-panel">${empty('Call history stays on the office PC', 'Riyeser Link Office keeps the last 90 days of calls on the PC it runs on. Open Riyeser Link Office there and choose Recent calls.')}</div>`}
+      ${note(`A business-wide call history and the calls chart are ${planned()}.`)}${where}`;
+    const off = c.offices[0]; const relay = c.relay;
+    return `${head}${tabs}
+      <div class="cc-stats">${stat('phone', exts.length, 'Extensions', plural(exts.filter((e) => e.type === 'group').length, 'ring group'))}${stat('pc', `${online} of ${phones.length}`, 'Desk phones online', phones.length - online ? `${phones.length - online} offline` : 'all on', phones.length - online ? 'warn' : 'ok')}
+        ${stat('users', (c.groups || []).length, 'Ring groups', (c.groups || []).some((g) => g.needs_review) ? 'some to check' : 'all set')}${stat('pulse', exts.filter((e) => e.dnd).length, 'Do not disturb', 'now')}</div>
+      <div class="cc-g2">
+        ${panel('Riyeser phone service', `${c.offices.map((o) => `<div class="cc-li"><i class="cc-dot ${o.fresh ? 'is-ok' : 'is-warn'}"></i><div class="cc-t"><b>Running on ${esc(o.pc_name || 'the office PC')}</b><small>Riyeser Link Office ${esc(o.version || '')} · last seen ${esc(ago(o.last_seen, ctx.now).toLowerCase())}</small></div>${o.fresh ? pill('Healthy', 'ok') : pill('Not seen lately', 'warn')}</div>`).join('')}
+          <div class="cc-li"><i class="cc-dot ${relay && relay.enabled ? 'is-ok' : ''}"></i><div class="cc-t"><b>Calls between sites (Riyeser relay)</b><small>${relay ? (relay.enabled ? `On · ${plural(relay.sites || 0, 'site')} joined` : 'Off: calls stay inside each office') : 'Not set up'}</small></div>${relay && relay.enabled ? pill('Connected', 'ok') : pill('Off')}</div>
+          <div class="cc-li"><i class="cc-dot"></i><div class="cc-t"><b>Standby phone server</b><small>A second PC that takes over if ${esc(off.pc_name || 'the office PC')} stops.</small></div>${planned()}</div>
+          <p class="cc-p cc-meta">One always-on PC on site carries the calls. It still needs Riyeser Link Office open on that PC for now.</p>`)}
+        ${panel('Not in Riyeser Link Office yet', [...(mode === 'full' ? ['Queues with waiting'] : []), 'Phone numbers and outside lines', 'Voicemail', 'Active calls, live'].map((t) => `<div class="cc-li"><div class="cc-t"><b>${t}</b></div>${planned()}</div>`).join('') + '<p class="cc-p cc-meta">Riyeser Link Office is for calls inside your business. It can’t call outside numbers or emergency services.</p>')}
+      </div>
+      ${extTable(exts.slice(0, 6))}${exts.length > 6 ? `<p class="cc-p cc-meta">${go(`See all ${exts.length} extensions`, 'communications', 'extensions')}</p>` : ''}${where}`;
+  }
+  const STRATEGY = { all: 'Rings everyone', order: 'Rings in order', rotate: 'Rotates' };
+  function ringGroups(c, always = false) {
+    const g = c.groups || []; if (!g.length && !always) return '';
+    return `<div class="cc-panel cc-tblwrap"><table class="cc-tbl"><thead><tr><th>Ring group</th><th>Number</th><th class="cc-hide-s">How it rings</th><th>Who answers</th></tr></thead><tbody>
+      ${g.map((x) => `<tr><td><b>${esc(x.name)}</b>${x.needs_review ? ` ${pill('Check who answers', 'warn')}` : ''}</td><td>${esc(x.extension || '—')}</td><td class="cc-hide-s">${esc(STRATEGY[x.strategy] || x.strategy || '—')}</td><td>${esc((x.members || []).map((m) => m.name).filter(Boolean).join(', ') || 'Nobody chosen')}</td></tr>`).join('') || `<tr><td colspan="4">${empty('No ring groups yet')}</td></tr>`}</tbody></table></div>`;
+  }
+
+  // ---------------------------------------------------------------- Devices
+  function devices(model, ctx, state) {
+    const mode = modeOf(model, ctx); const tabs0 = tabsOf('devices', ctx, mode).filter((t) => !t.planned);
+    const tab = tabs0.some((t) => t.id === state.tab) ? state.tab : tabs0[0].id;
+    const head = headHtml('Devices', ctx.biz ? 'Every PC linked to the business, with its programs and versions' : 'This PC’s updates and backups');
+    const tabs = tabsHtml('devices', tab, ctx, mode, { pcs: model.pcs ? model.pcs.length : undefined });
+    if (tab === 'updates') return `${head}${tabs}${ctx.host === 'central' ? '<div data-cc-slot="updates"></div>' : versionsByPc(model, ctx)}
+      ${ctx.biz ? note(`When updates install is set on each PC for now${ctx.host === 'central' ? ' (this page sets it for this PC)' : ', in Riyeser Central → Control centre → Devices → Updates'}. One rule for every PC, with marked exceptions, is ${planned()}.`) : ''}`;
+    if (tab === 'backups') return `${head}${tabs}${ctx.host === 'central' ? '<div data-cc-slot="backups"></div>' : panel('Backups', '<p class="cc-p">Every PC backs up its own Riyeser programs once a day into <b>Documents\\Riyeser</b> on that PC, and keeps the last 30. Back up, restore and open the folder from Riyeser Central on the PC itself.</p>')}
+      ${ctx.biz ? note(`Seeing every PC’s backup status here is ${planned()}. A restore always happens at the PC it restores.`) : ''}`;
+    if (!model.pcs) return `${head}${tabs}${offlineCard('The list of PCs', ctx)}`;
+    const names = Object.fromEntries((model.people || []).map((p) => [p.id, p.name]));
+    const q = String(state.q || '').trim().toLowerCase(); const list = model.pcs.filter((d) => !q || `${d.name} ${names[d.userId] || ''}`.toLowerCase().includes(q));
+    const open = state.pc || '';
+    return `${head}${tabs}
+      <div class="cc-fbar"><label class="cc-find">${ic('search')}<input type="search" data-cc-filter="q" value="${esc(state.q || '')}" placeholder="Search PCs" aria-label="Search PCs" autocomplete="off"></label><span class="cc-fcnt" aria-live="polite">Showing ${list.length} of ${model.pcs.length}</span></div>
+      <div class="cc-panel cc-tblwrap"><table class="cc-tbl cc-pcs"><thead><tr><th>PC</th><th class="cc-hide-s">Linked by</th><th>Central</th><th>Programs</th><th class="cc-hide-s">Last seen</th><th><span class="cc-sr">Actions</span></th></tr></thead><tbody>
+        ${list.map((d) => `<tr${d.id === open ? ' class="cur"' : ''}><td><span class="cc-cell">${ic('pc')}<b>${esc(d.name)}</b>${d.thisPc ? ' <small class="cc-you">this PC</small>' : ''}</span></td><td class="cc-hide-s">${esc(names[d.userId] || '—')}</td><td>${esc(d.version || '—')}</td>
+          <td><button type="button" class="cc-lnk" data-cc-pc="${esc(d.id === open ? '' : d.id)}" aria-expanded="${d.id === open}">${(d.programs || []).length ? plural(d.programs.length, 'program') : 'Not reported'}</button></td><td class="cc-hide-s">${esc(ago(d.lastSeen, ctx.now))}</td>
+          <td class="cc-r">${btn('Remove', `data-cc-act="pc-remove" data-id="${esc(d.id)}" data-name="${esc(d.name)}"`, 'sm s')}</td></tr>
+          ${d.id === open ? `<tr class="cc-sub-row"><td colspan="6"><div class="cc-progs">${(d.programs || []).map((p) => `<span class="cc-cell">${chip(p.id)}<span><b>${esc(progName(p.id))}</b><small>${esc(p.version || 'version not reported')}</small></span></span>`).join('') || '<span class="cc-meta">This PC hasn’t reported its programs yet. It does when Riyeser Central next checks in.</span>'}</div>
+            <p class="cc-p cc-meta">${d.programsAt ? `Reported ${esc(ago(d.programsAt, ctx.now).toLowerCase())}. ` : ''}Linked ${esc(day(d.linkedAt))}${d.platform ? ` · ${esc(d.platform)}` : ''}.</p></td></tr>` : ''}`).join('') || `<tr><td colspan="6">${empty('No PCs match')}</td></tr>`}
+      </tbody></table></div>
+      ${note(`<b>Remove</b> unlinks a PC from the business: it stops getting the business’s plan and information until someone links it again. Nothing on the PC is deleted. Locking a lost PC, backup status and bulk actions are ${planned()}.`)}`;
+  }
+  function versionsByPc(model, ctx) {
+    if (!model.pcs) return offlineCard('Versions on each PC', ctx);
+    const per = perProgram(model.pcs.map((d) => ({ programs: [{ id: 'central', version: d.version }, ...(d.programs || []).filter((p) => p.id !== 'central')] })));
+    return `<div class="cc-panel cc-tblwrap"><table class="cc-tbl"><thead><tr><th>Program</th><th>PCs</th><th>Versions in use</th></tr></thead><tbody>${per.map((p) => `<tr><td><span class="cc-cell">${chip(p.id)}<b>${esc(progName(p.id))}</b></span></td><td>${p.pcs}</td><td>${esc(p.versions.join(', ') || '—')}${p.versions.length > 1 ? ` ${pill('More than one version', 'warn')}` : ''}</td></tr>`).join('') || `<tr><td colspan="3">${empty('No PCs yet')}</td></tr>`}</tbody></table></div>
+      <p class="cc-p cc-meta">From what each PC last reported. Each PC installs its own updates by itself, outside work hours.</p>`;
+  }
+
+  // ---------------------------------------------------------------- Security
+  function security(model, ctx, state) {
+    const mode = modeOf(model, ctx); const tab = state.tab === 'audit' ? 'audit' : 'overview';
+    const head = headHtml('Security', 'Who can run the business’s systems, and a record of every change that nobody can alter', ctx.locked === false ? '' : btn(`${ic('lock')} Lock now`, 'data-cc-act="lock"', 's'));
+    const tabs = tabsHtml('security', tab, ctx, mode);
+    const names = Object.fromEntries((model.people || []).map((p) => [p.id, p.name]));
+    const rows = (list) => list.map((h) => { const l = auditLine(h, names); return `<tr><td>${esc(ago(h.at, ctx.now))}</td><td><b>${esc(l.who)}</b><small class="cc-sub">${esc(l.what)}${l.about ? ` · ${esc(l.about)}` : ''}${l.changed ? ` (${esc(l.changed)})` : ''}</small></td><td>${pill('Recorded', 'ok')}</td></tr>`; }).join('');
+    const table = (list) => `<table class="cc-tbl cc-audit"><thead><tr><th>When</th><th>Who and what</th><th>Outcome</th></tr></thead><tbody>${rows(list) || `<tr><td colspan="3">${empty('Nothing yet')}</td></tr>`}</tbody></table>`;
+    if (tab === 'audit') return `${head}${tabs}${model.audit ? `<div class="cc-panel cc-tblwrap">${table(model.audit)}</div><p class="cc-p cc-meta">The newest ${model.audit.length} changes. The record is written by Riyeser’s database itself: nobody can edit or delete it. Passwords and private content are never recorded. Refused attempts, old and new values for every change, and export are ${planned()}.</p>` : offlineCard('The audit log', ctx)}`;
+    const ppl = model.people; const admins = ppl ? ppl.filter((p) => p.role !== 'member') : null;
+    return `${head}${tabs}
+      <div class="cc-stats">${stat('users', admins ? admins.length : '—', 'Owner and admins', admins ? `1 owner, ${plural(admins.length - 1, 'admin')}` : 'needs a connection')}
+        ${stat('shield', ctx.locked === false ? 'Off' : ctx.offlineLevel ? 'Offline' : 'On', 'Your two-step sign-in', ctx.locked === false ? 'this PC isn’t linked' : ctx.offlineLevel ? 'checked when you’re online' : 'checked to open this', ctx.locked === false || ctx.offlineLevel ? 'warn' : 'ok')}
+        ${stat('lock', '15 min', 'Idle lock', 'locks by itself')}${stat('clock', model.audit ? model.audit.length : '—', 'Changes recorded', model.audit ? 'cannot be altered' : 'needs a connection', '', 'security:audit')}</div>
+      <div class="cc-g2">
+        ${panel('Sign-in rules', `<div class="cc-li"><span class="cc-ib is-ok">${ic('check')}</span><div class="cc-t"><b>The owner and admins must use two-step sign-in</b><small>Enforced today: the Control centre and every admin change need a code from an authenticator app, checked by Riyeser’s server.</small></div>${pill('On', 'ok')}</div>
+          <div class="cc-li"><span class="cc-ib is-ok">${ic('check')}</span><div class="cc-t"><b>Only the owner can make or unmake an admin</b><small>And the owner can’t be demoted.</small></div>${pill('On', 'ok')}</div>
+          <div class="cc-li"><span class="cc-ib">${ic('users')}</span><div class="cc-t"><b>Who has two-step sign-in on, person by person</b><small>Riyeser’s server doesn’t tell a business this yet.</small></div>${planned()}</div>
+          <div class="cc-li"><span class="cc-ib">${ic('shield')}</span><div class="cc-t"><b>Everyone must use two-step sign-in</b><small>From a date you choose, with reminders first.</small></div>${planned()}</div>
+          <div class="cc-frow">${ctx.host === 'central' ? btn('Two-step sign-in and password', 'data-web="people"', 's') : btn('Two-step sign-in and password', 'data-cc-act="tool" data-tool="security"', 's')}</div>`)}
+        ${panel('Audit log', model.audit ? table(model.audit.slice(0, 6)) : empty('Needs a connection'), { sub: 'Cannot be edited or deleted', right: model.audit ? go('See all', 'security', 'audit') : '' })}
+      </div>
+      ${admins ? panel('Owner and admins', `<div class="cc-chips">${admins.map((p, i) => `<span class="cc-cell">${avatar(p.name, i)}<span><b>${esc(p.name)}</b><small>${esc(accessName(p))}</small></span></span>`).join('')}</div>`) : ''}`;
+  }
+
+  // ---------------------------------------------------------------- Monitoring
+  const TICKET = { new: ['Received', 'acc'], investigating: ['We’re looking into it', 'acc'], waiting_us: ['With Riyeser', 'acc'], waiting_customer: ['Waiting for your reply', 'warn'], done: ['Resolved', 'ok'] };
+  function monitoring(model, ctx) {
+    const pc = model.thisPc; const t = model.tickets;
+    const checks = pc ? (pc.checks || []).map((c) => `<div class="cc-li"><i class="cc-dot ${tn(c.tone || 'ok')}"></i><div class="cc-t"><b>${esc(c.title)}</b><small>${esc(c.detail || '')}</small></div>${c.go ? go(c.label || 'Open', ...String(c.go).split(':')) : pill(c.state || 'Working', c.tone || 'ok')}</div>`).join('') : '';
+    return `${headHtml('Monitoring', 'What Riyeser checks by itself, and your requests to Riyeser Support', btn(`${ic('send')} Report an issue`, 'data-cc-act="report"'))}
+      <div class="cc-g2">
+        ${ctx.host === 'central' ? panel('This PC', checks || empty('Nothing to show yet'), { sub: 'Checked by Riyeser Central' }) : panel('Checks', `<p class="cc-p">Each PC checks its own updates, backups and website connection, and shows anything broken under “Needs attention” in Riyeser Central on that PC.</p>`)}
+        ${panel('Diagnostics and consent', `<div class="cc-li"><span class="cc-ib is-ok">${ic('check')}</span><div class="cc-t"><b>Ask me each time</b><small>Riyeser sends technical details only when you press Report an issue, and shows you exactly what will be sent first.</small></div>${pill('On', 'ok')}</div>
+          <p class="cc-p cc-meta">Only versions, error messages and log lines. Never invoices, payroll, customers, files or messages. Emails, long numbers and anything after “password” are hidden on this PC and again by Riyeser.</p>
+          <div class="cc-li"><div class="cc-t"><b>Standing consent, and checks across every PC</b></div>${planned()}</div>`)}
+      </div>
+      ${panel('Your requests to Riyeser Support', t ? (t.length ? `<div class="cc-tblwrap"><table class="cc-tbl"><thead><tr><th>Request</th><th>About</th><th>Status</th><th class="cc-hide-s">Updated</th><th><span class="cc-sr">Open</span></th></tr></thead><tbody>
+        ${t.slice(0, 20).map((x) => { const s = TICKET[x.status] || [x.status || 'Open', '']; return `<tr><td><b>${esc(x.ref)}</b></td><td>${esc(x.subject || '')}</td><td>${pill(s[0], s[1])}</td><td class="cc-hide-s">${esc(ago(x.updated, ctx.now))}</td><td class="cc-r"><button type="button" class="cc-lnk" data-cc-act="ticket-open" data-ref="${esc(x.ref)}" aria-label="Open ${esc(x.ref)}">Open</button></td></tr>`; }).join('')}</tbody></table></div>`
+        : empty('No requests yet', 'Report an issue and it shows here with its number and Riyeser’s reply.')) : empty('Needs a connection', 'Your requests are kept with your Riyeser account.'),
+      { right: btn('Get help', 'data-cc-act="gethelp"', 'sm s') + (ctx.host === 'central' ? btn('Help pages', 'data-help="central"', 'sm s') : '') })}`;
+  }
+
+  // ---------------------------------------------------------------- Billing (the owner only)
+  const SUB = { pending: ['Waiting for PayPal to confirm', 'warn'], active: ['Paid · renews by itself', 'ok'], payment_failed: ['Payment didn’t go through', 'bad'], suspended: ['PayPal stopped this subscription', 'bad'], cancelled: ['Cancelled', 'warn'] };
+  const modName = (k) => (MODS.find((m) => m[0] === k) || [k, k])[1];
+  const orderWhat = (o) => `${(o.modules || []).map(modName).join(', ')} · ${plural(o.people || 1, 'person', 'people')} · ${o.billing === 'yearly' ? 'yearly' : 'monthly'}`;
+  function billing(model, ctx, state) {
+    const head = headHtml('Billing', 'Only you, the owner, see this. All amounts in US dollars.');
+    if (!ctx.owner) return `${head}<div class="cc-panel">${empty('Only the owner sees billing')}</div>`;
+    const b = model.billing; if (!b) return head + (ctx.online && model.billingOff ? `<div class="cc-panel">${empty('Paying online isn’t switched on yet', 'Email info@riyeser.com with the programs you want and Riyeser will send an invoice.')}</div>` : offlineCard('Billing', ctx));
+    const sub = b.subscription; const st = sub ? SUB[sub.status] || [sub.status, ''] : null; const plan = model.plan;
+    const pays = b.payments || []; const invoices = (b.orders || []).filter((o) => o.method === 'bank');
+    const form = state.billForm;
+    return `${head}
+      ${state.billWait ? `<div class="cc-panel cc-wait" role="status">${ic('clock')}<div><b>Waiting for PayPal to confirm ${esc(state.billWait.ref || '')}</b><span>Approve the payment in the browser window that opened, then come back here. This checks by itself every few seconds.</span></div>${btn('Check now', 'data-cc-act="bill-check"', 's')}</div>` : ''}
+      <div class="cc-g2">
+        <section class="cc-panel" id="cc-plan"><h2 class="cc-pt"><span>Your plan</span>${st ? `<span class="cc-ptr">${pill(st[0], st[1])}</span>` : ''}</h2>
+          ${sub ? `<div class="cc-price"><b>${money(sub.amount)}</b><span>a ${sub.billing === 'yearly' ? 'year' : 'month'}</span>${sub.next_charge_at ? `<small>Next payment <b>${esc(day(sub.next_charge_at))}</b> · PayPal</small>` : ''}</div><p class="cc-p cc-meta">${esc(orderWhat(sub))} · ${esc(sub.ref || '')}</p>` : '<p class="cc-p">You aren’t paying for anything yet. Paid programs are free for 90 days from first use.</p>'}
+          ${plan ? (plan.rows || []).map((r) => `<div class="cc-li"><div class="cc-t"><b>${esc(r.name)}</b>${r.seats ? `<small>${esc(r.seats)}</small>` : ''}</div>${pill(r.text, r.tone === 'ok' ? 'ok' : r.tone === 'bad' ? 'bad' : r.tone === 'warn' ? 'warn' : '')}</div>`).join('') : ''}
+          <div class="cc-frow">${form ? '' : btn(`${ic('plus')} Add programs or people`, 'data-cc-act="bill-add"')}${sub && b.manageUrl ? btn(`Manage in PayPal ${ic('ext')}`, 'data-cc-act="bill-manage"', 's') : ''}<span class="cc-grow"></span>${sub && ['active', 'payment_failed', 'suspended'].includes(sub.status) ? btn('Cancel plan', 'data-cc-act="bill-cancel"', 'danger') : ''}</div>
+        </section>
+        ${form ? billForm(model, ctx, form) : panel('Receipts', pays.length ? `<div class="cc-tblwrap"><table class="cc-tbl"><thead><tr><th>Date</th><th>Receipt</th><th class="cc-r">Amount</th><th>Status</th></tr></thead><tbody>
+          ${pays.slice(0, 12).map((p) => `<tr><td>${esc(day(p.at))}</td><td>${esc(p.ref || '—')}<small class="cc-sub">${esc((p.module_names || []).join(', '))}</small></td><td class="cc-r">${p.amount != null ? money(p.amount) : ''}</td><td>${p.practice ? pill('Test: not charged') : p.status === 'completed' ? pill('Paid', 'ok') : pill('Didn’t go through', 'bad')}</td></tr>`).join('')}</tbody></table></div>` : empty('No payments yet'))
+          + (invoices.length ? panel('Bank transfer invoices', `<div class="cc-tblwrap"><table class="cc-tbl"><thead><tr><th>Invoice</th><th>For</th><th class="cc-r">Amount</th><th>Status</th></tr></thead><tbody>${invoices.map((o) => `<tr><td><b>${esc(o.ref)}</b></td><td>${esc(orderWhat(o))}</td><td class="cc-r">${money(o.total)}</td><td>${o.status === 'paid' ? pill('Paid', 'ok') : o.status === 'void' ? pill('Cancelled') : pill(`Due ${day(o.due_date)}`, 'warn')}</td></tr>`).join('')}</tbody></table></div>`) : '')}
+      </div>
+      ${note(`You choose everything here. <b>Only the PayPal approval opens your browser</b>${ctx.host === 'central' ? ', then you come back to Riyeser Central' : ''}. Programs keep working offline between payments. Printing a receipt, bank transfer and refunds are on your Riyeser home page at riyeser.com/link for now. Hints about unused seats are ${planned()}.`, 'lock')}`;
+  }
+  function billForm(model, ctx, form) {
+    const b = model.billing || {}; const q = form.quote; const mods = form.mods || []; const L = (b.modules || {});
+    const state = (m) => { const v = L[m] || {}; return v.status === 'active' ? `Paid to ${day(v.paid_until)}` : v.status === 'trial' ? (v.days_left != null ? `Free trial · ${plural(v.days_left, 'day')} left` : 'Free for 90 days from first use') : v.status === 'cancelled' && v.active ? `Works to ${day(v.paid_until)}` : 'Not active'; };
+    const price = ctx.prices || {}; const unit = { calls: 'People', payroll: 'Office users', bookings: 'Staff calendars', pos: 'Tills' };
+    const onTrial = q && q.charge_from && q.charged_today === false;
+    return `<form class="cc-panel cc-form" data-cc-form="billing" id="cc-billform"><h2 class="cc-pt"><span>Add programs or people</span></h2>
+      <p class="cc-p cc-meta">Prices are per business, a month, in US dollars${price.users_included ? `, with ${price.users_included} users included in each program` : ''}. Riyeser works the total out for you.</p>
+      <div class="cc-mods">${MODS.filter(([k]) => k !== 'as_built' || mods.includes(k)).map(([k, name]) => `<div class="cc-mod${mods.includes(k) ? ' on' : ''}"><label class="cc-check"><input type="checkbox" name="m" value="${k}"${mods.includes(k) ? ' checked' : ''}><span><b>${esc(name)}</b><small>${price[k] ? `US$${price[k]} a month · ` : ''}${esc(state(k))}</small></span></label>
+        <label class="cc-n"><span>${esc(unit[k] || 'Users')}</span><input type="number" name="u_${k}" min="1" max="${k === 'pos' ? 100 : 500}" value="${esc((form.typed || {})[k] || (k === 'pos' ? 1 : (k === 'calls' ? Math.max(3, (model.people || []).length) : 3)))}" inputmode="numeric" aria-label="${esc(`${unit[k] || 'Users'} for ${name}`)}"></label></div>`).join('')}</div>
+      <fieldset class="cc-fs cc-inline"><legend>Pay</legend><label class="cc-check sm"><input type="radio" name="period" value="monthly"${form.period !== 'yearly' ? ' checked' : ''}><span>Monthly</span></label><label class="cc-check sm"><input type="radio" name="period" value="yearly"${form.period === 'yearly' ? ' checked' : ''}><span>Yearly (10 months for 12)</span></label></fieldset>
+      <div class="cc-quoteline" aria-live="polite">${!mods.length ? '<span class="cc-meta">Tick a program to see the total.</span>' : form.quoting ? '<span class="cc-meta">Working out the total…</span>' : form.error ? `<span class="cc-err" role="alert">${esc(form.error)}</span>` : q ? `<b>${money(q.amount)}</b> a ${form.period === 'yearly' ? 'year' : 'month'}${q.early_bird ? ` <small>Early bird: ${money(q.first_amount)} to start with</small>` : ''}` : ''}</div>
+      ${onTrial ? `<fieldset class="cc-fs"><legend>When to start paying</legend>
+        <label class="cc-check"><input type="radio" name="start" value="later"${form.start === 'now' ? '' : ' checked'}><span><b>Start paying when my free trial ends</b><small>Nothing is charged today. The first payment is on ${esc(day(q.charge_from))}.</small></span></label>
+        <label class="cc-check"><input type="radio" name="start" value="now"${form.start === 'now' ? ' checked' : ''}><span><b>Buy now: start my paid plan today</b><small>The first payment is today, and your paid time starts today.</small></span></label></fieldset>${form.start === 'now' && form.nowQuote ? `<p class="cc-p cc-meta" data-cc-duenow>Charged today when you pay: <b>${money(form.nowQuote.due_now)}</b>. Your remaining free days end today, for these programs only.</p>` : ''}` : q && mods.length && !form.quoting && q.due_now != null ? `<p class="cc-p cc-meta">Charged today when you pay with PayPal: ${money(q.due_now)}.</p>` : ''}
+      <div class="cc-frow">${btn('Cancel', 'data-cc-act="bill-close"', 's')}<span class="cc-grow"></span><button class="cc-btn"${mods.length && q && !form.quoting && b.paypalReady && !form.busy ? '' : ' disabled'}>${form.busy ? 'Opening PayPal…' : `Pay with PayPal ${ic('ext')}`}</button></div>
+      ${b.paypalReady ? '<p class="cc-p cc-meta">PayPal opens in your browser to approve the payment (card or PayPal balance). Nothing else leaves this page.</p>' : '<p class="cc-p cc-meta">Paying by PayPal isn’t switched on for this business yet. Use Add to my plan on your Riyeser home page, or email info@riyeser.com.</p>'}</form>`;
+  }
+
+  // ---------------------------------------------------------------- Settings
+  function settings(model, ctx, state) {
+    const mode = modeOf(model, ctx); const tabs0 = tabsOf('settings', ctx, mode); const tab = tabs0.some((t) => t.id === state.tab) ? state.tab : tabs0[0].id;
+    const head = headHtml('Settings', ctx.biz ? 'Your organisation, its branches, and this PC' : 'This PC');
+    const tabs = tabsHtml('settings', tab, ctx, mode); const biz = model.business || {};
+    if (tab === 'organisation') {
+      const kv = (k, v) => `<div class="cc-kv"><span>${esc(k)}</span><b>${esc(v || '—')}</b></div>`;
+      return `${head}${tabs}<div class="cc-g2">
+        ${panel('Organisation profile', `${kv('Business name', biz.name)}${kv('Legal name', biz.legal_name)}${kv('Tax number', biz.tax_number)}${kv('Address', biz.address)}${kv('Phone', biz.phone)}${kv('Email', biz.email)}${kv('Country', biz.country)}
+          <div class="cc-frow">${ctx.host === 'central' ? btn('Change in Your account', 'data-view="company"', 's') : btn('Change the details', 'data-cc-act="tool" data-tool="company"', 's')}</div>`)}
+        ${panel('Company ID', biz.code ? `<div class="cc-code"><span>${esc(biz.code)}</span>${btn('Copy', `data-cc-act="copy" data-text="${esc(biz.code)}"`, 'sm')}</div><p class="cc-p cc-meta">Staff and other PCs join with this Company ID (or a branch code). ${biz.require_approval === false ? 'They join straight away.' : 'An owner or admin approves each one.'}</p>` : empty('Needs a connection'))}
+      </div>${note(`Logo and colours, and program defaults pushed to every PC (tax codes, invoice numbers, receipts), are ${planned()}. They are still set inside each program.`)}`;
+    }
+    if (tab === 'branches') {
+      const br = model.branches; const relay = model.comms && model.comms.relay;
+      return `${head}${tabs}<div class="cc-g2">
+        ${panel('Branches', br ? (br.length ? `<div class="cc-tblwrap"><table class="cc-tbl"><thead><tr><th>Branch</th><th>Number</th><th>People</th></tr></thead><tbody>${br.map((b) => `<tr><td><b>${esc(b.name)}</b></td><td>${esc(b.ext || '—')}</td><td>${(b.people || []).length}</td></tr>`).join('')}</tbody></table></div>` : empty('No branches', 'Everyone is in one place.')) : empty('Needs a connection'),
+        { right: ctx.host === 'web' ? btn('Branches and join codes', 'data-cc-act="tool" data-tool="branches"', 'sm s') : '' })}
+        ${panel('Calls between sites (relay)', model.comms ? `<p class="cc-p">${relay ? (relay.enabled ? `On · ${plural(relay.sites || 0, 'site')} joined` : 'Off') : 'Riyeser Link Office isn’t set up for this business.'}</p>
+          ${(model.comms.offices || []).length ? `<div class="cc-tblwrap"><table class="cc-tbl"><thead><tr><th>Office PC</th><th>Link Office</th><th>Last seen</th></tr></thead><tbody>${model.comms.offices.map((o) => `<tr><td><b>${esc(o.pc_name || '—')}</b></td><td>${esc(o.version || '—')}</td><td>${esc(ago(o.last_seen, ctx.now))}</td></tr>`).join('')}</tbody></table></div>` : ''}
+          <div class="cc-frow">${ctx.host === 'central' ? (ctx.hasLinkOffice ? btn('Open Riyeser Link Office', 'data-open="linkoffice"', 's') : '') + btn('Phones and sites in Riyeser Link', 'data-web="phones"', 's') : btn('Sites and the Riyeser relay', 'data-cc-act="tool" data-tool="phones"', 's')}</div>` : empty('Needs a connection'))}
+      </div>${ctx.host === 'central' ? note('New branches and branch join codes are made in Riyeser Link → Control centre → Settings → Branches & relay.') : ''}`;
+    }
+    if (tab === 'online') return `${head}${tabs}${ctx.host === 'central' ? '<div data-cc-slot="online"></div>' : panel('Website connections', `<p class="cc-p">Bookings, orders and payments from your website: API keys, the booking widget and webhooks.</p><div class="cc-frow">${btn('Open Connections', 'data-cc-act="tool" data-tool="connections"')}</div>`)}`;
+    if (tab === 'thispc') return `${head}${tabs}<div data-cc-slot="thispc"></div>`;
+    const pref = ctx.viewPref === 'simple' || ctx.viewPref === 'full' ? ctx.viewPref : 'auto';
+    const auto = viewMode({ branches: (model.branches || []).length, pcs: (model.pcs || []).length });
+    const opt = (v, title, sub) => `<label class="cc-check"><input type="radio" name="ccview" value="${v}" data-cc-view="${v}"${pref === v ? ' checked' : ''}><span><b>${title}</b><small>${sub}</small></span></label>`;
+    return `${head}${tabs}${panel('How much the Control centre shows', `<fieldset class="cc-fs" aria-label="View">
+        ${opt('auto', `Choose for me <span class="cc-rec">Recommended</span>`, `Simple for one branch and up to 5 PCs, Full for anything bigger. Right now: <b>${auto === 'simple' ? 'Simple' : 'Full'}</b>.`)}
+        ${opt('simple', 'Simple', 'Hides Groups, Departments, Queues and the branch filter.')}${opt('full', 'Full', 'Shows branch filters and the parts planned for bigger organisations.')}</fieldset>
+        <p class="cc-p cc-meta">Nothing is ever removed by switching. This choice is kept on this ${ctx.host === 'central' ? 'PC' : 'browser'}.</p>`)}`;
+  }
+
+  // ---------------------------------------------------------------- one page
+  const VIEWS = { overview, people, applications, communications, devices, security, monitoring, billing, settings };
+  /** The main area's HTML for state { sec, tab, q, branch, role, person, pc, billForm, more }. */
+  function render(model, ctx, state) {
+    if (!ctx.admin) return '';   // staff see none of it
+    if (state.more) return moreHtml(model, ctx, state);
+    const ok = sections(ctx).some((s) => s.id === state.sec); const sec = ok ? state.sec : 'overview';
+    return VIEWS[sec](model || {}, ctx, { ...state, sec });
+  }
+
+  // ---------------------------------------------------------------- the page's own behaviour (menu, tabs, filters)
+  /**
+   * create(root, host) wires one Control centre. root holds [data-cc-navbox], [data-cc-main] and [data-cc-bar].
+   * host: { model(): the newest model, ctx(): who is looking, act(name, data, el, form): the host does it,
+   *         slot(name, el): the host fills its own part, afterRender(state) }.
+   */
+  function create(root, host) {
+    const state = { sec: 'overview', tab: '', q: '', branch: '', role: '', person: '', pc: '', billForm: null, billWait: null, more: false };
+    const $ = (s) => root.querySelector(s);
+    function draw({ focus = false, keep = false } = {}) {
+      if (host.beforeRender) host.beforeRender(state);
+      const model = host.model() || {}; const ctx = host.ctx();
+      if (!sections(ctx).some((s) => s.id === state.sec)) state.sec = 'overview';
+      const main = $('[data-cc-main]'); const nav = $('[data-cc-navbox]'); const bar = $('[data-cc-bar]');
+      const act = keep && document.activeElement && main.contains(document.activeElement) ? document.activeElement : null;
+      const key = act && (act.dataset.ccFilter ? `[data-cc-filter="${act.dataset.ccFilter}"]` : act.name ? `[name="${act.name}"]${act.type === 'checkbox' || act.type === 'radio' ? `[value="${act.value}"]` : ''}` : '');
+      const pos = act && typeof act.selectionStart === 'number' ? act.selectionStart : null; const top = main.scrollTop;
+      if (nav) nav.innerHTML = navHtml(model, ctx, state);
+      if (bar) bar.innerHTML = barHtml(model, ctx, state);
+      const body = main.querySelector('[data-cc-body]') || main;
+      body.innerHTML = render(model, ctx, state);
+      root.dataset.sec = state.sec; root.dataset.tab = state.tab || ''; root.dataset.mode = modeOf(model, ctx);
+      body.querySelectorAll('[data-cc-slot]').forEach((el) => host.slot && host.slot(el.dataset.ccSlot, el));
+      if (host.afterRender) host.afterRender(state);
+      if (key) { const again = body.querySelector(key); if (again) { again.focus(); if (pos != null && again.setSelectionRange) { try { again.setSelectionRange(pos, pos); } catch { /* not a text box */ } } } main.scrollTop = top; }
+      else if (focus) { main.scrollTop = 0; const h = body.querySelector('#cc-title'); if (h) h.focus({ preventScroll: true }); }
+    }
+    function open(target, tab) {
+      const [sec, t] = resolve(tab ? `${target}:${tab}` : target);
+      Object.assign(state, { sec, tab: t, q: '', branch: '', role: '', person: '', pc: '', more: false }); if (sec !== 'billing') state.billForm = null;
+      draw({ focus: true });
+    }
+    root.addEventListener('click', (e) => {
+      const el = (sel) => e.target.closest(sel);
+      let x;
+      if ((x = el('[data-cc-nav]'))) { open(x.dataset.ccNav); return; }
+      if ((x = el('[data-cc-more]'))) { state.more = !state.more; draw({ focus: true }); return; }
+      if ((x = el('[data-cc-go]'))) { open(x.dataset.ccGo); return; }
+      if ((x = el('[data-cc-tab]'))) { Object.assign(state, { tab: x.dataset.ccTab, q: '', person: '', pc: '' }); draw(); const again = root.querySelector(`[data-cc-tab="${state.tab}"]`); if (again) again.focus(); return; }
+      if ((x = el('[data-cc-person]'))) { state.person = x.dataset.ccPerson; draw({ focus: true }); return; }
+      if ((x = el('[data-cc-pc]'))) { state.pc = x.dataset.ccPc; draw({ keep: true }); const again = root.querySelector('[data-cc-pc][aria-expanded="true"]'); if (again) again.focus(); return; }
+      if ((x = el('[data-cc-act]'))) { host.act(x.dataset.ccAct, { ...x.dataset }, x, null); }
+    });
+    root.addEventListener('input', (e) => {
+      const f = e.target.closest('[data-cc-filter]');
+      if (f && f.tagName === 'INPUT') { state[f.dataset.ccFilter] = f.value; draw({ keep: true }); }
+    });
+    root.addEventListener('change', (e) => {
+      const f = e.target.closest('[data-cc-filter]'); if (f && f.tagName === 'SELECT') { state[f.dataset.ccFilter] = f.value; draw({ keep: true }); return; }
+      const v = e.target.closest('[data-cc-view]'); if (v) { host.act('view-mode', { mode: v.dataset.ccView }, v, null); return; }
+      const bf = e.target.closest('[data-cc-form="billing"]'); if (bf) host.act('bill-change', {}, e.target, bf);
+    });
+    root.addEventListener('submit', (e) => {
+      const f = e.target.closest('[data-cc-form]'); if (!f) return;
+      e.preventDefault(); host.act(`${f.dataset.ccForm}-save`, { ...f.dataset }, f, f);
+    });
+    // the menu from the keyboard: up and down move, like a list; tabs: left and right
+    root.addEventListener('keydown', (e) => {
+      const nav = e.target.closest('.cc-menu'); const tabs = e.target.closest('.cc-tabs');
+      if (nav && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { const items = [...nav.querySelectorAll('button')]; const i = items.indexOf(document.activeElement); if (i < 0) return;
+        e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus(); }
+      if (tabs && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) { const items = [...tabs.querySelectorAll('button')]; const i = items.indexOf(document.activeElement); if (i < 0) return;
+        e.preventDefault(); items[(i + (e.key === 'ArrowRight' ? 1 : -1) + items.length) % items.length].focus(); }
+    });
+    return { state, draw, open };
+  }
+  /** What a form holds, for the host: the person / join request forms, and the billing form. */
+  function readForm(f) {
+    const d = new FormData(f); const all = (k) => d.getAll(k).map(String);
+    if (f.dataset.ccForm === 'billing') {
+      const mods = all('m'); const users = {}; let tills = 1;
+      for (const m of mods) { const n = Math.max(1, Math.min(m === 'pos' ? 100 : 500, parseInt(d.get(`u_${m}`), 10) || 1)); if (m === 'pos') tills = n; else users[m] = n; }
+      const typed = {}; f.querySelectorAll('input[type=number]').forEach((i) => { typed[i.name.slice(2)] = i.value; });
+      return { mods: mods.includes('plus') ? mods.filter((m) => m !== 'basic') : mods, users, typed, tills, people: Math.max(1, ...Object.values(users)), period: d.get('period') === 'yearly' ? 'yearly' : 'monthly', start: d.get('start') === 'now' ? 'now' : 'later' };
+    }
+    return { id: f.dataset.id, job: String(d.get('job') || 'staff'), admin: !!d.get('admin'), branches: all('br') };
+  }
+
+  // ---------------------------------------------------------------- what the buttons do (the same in both hosts)
+  /**
+   * actions(cc, h) -> act(name, data, el, form). h: { api: { setAccess, removePerson, decideJoin, removePc, billingQuote,
+   * paypalSubscribe, paypalCancel, openManage }, confirm({ title, body, ok }) -> Promise<bool>, toast(text),
+   * reload() -> Promise (reads the model again), model(), own(name, data, el, form) -> true when the host did it itself }.
+   * Every change is made by Riyeser's server, which checks again who is asking; this only asks and shows the answer.
+   */
+  function actions(cc, h) {
+    let seq = 0; let poll = null;
+    const st = cc.state; const say = (e) => h.toast((e && e.message) || String(e));
+    const done = async (text) => { await h.reload(); cc.draw({ keep: true }); if (text) h.toast(text); };
+    async function quote() {
+      const f = st.billForm; if (!f) return;
+      Object.assign(f, { quote: null, nowQuote: null, error: '' });
+      if (!f.mods.length) { f.quoting = false; cc.draw({ keep: true }); return; }
+      const n = ++seq; f.quoting = true; cc.draw({ keep: true });
+      const ask = (buyNow) => h.api.billingQuote({ mods: f.mods, people: f.people, period: f.period, users: f.users, tills: f.tills, buyNow });
+      try {
+        const q = await ask(false); if (n !== seq || st.billForm !== f) return;
+        f.quote = q;
+        if (q && q.charge_from && q.charged_today === false && f.start === 'now') {
+          const qq = await ask(true).catch(() => null); if (n !== seq || st.billForm !== f) return;
+          if (qq && qq.buy_now) f.nowQuote = qq; else f.error = 'Buy now isn’t switched on yet. Choose “Start paying when my free trial ends”.';
+        }
+      } catch (e) { if (n !== seq) return; f.error = (e && e.message) || 'Couldn’t work out the total. Try again.'; }
+      f.quoting = false; cc.draw({ keep: true });
+    }
+    function watch(ref) {
+      clearInterval(poll); let tries = 0;
+      poll = setInterval(async () => {
+        if (!st.billWait || ++tries > 60) { clearInterval(poll); if (st.billWait) { st.billWait = null; cc.draw({ keep: true }); h.toast('PayPal hasn’t confirmed it yet. It can take a few minutes: check Billing again later.'); } return; }
+        await h.reload().catch(() => null);
+        const o = (((h.model() || {}).billing || {}).orders || []).find((x) => x.ref === ref) || ((h.model() || {}).billing || {}).subscription;
+        if (o && (!ref || o.ref === ref) && ['active', 'paid'].includes(o.status)) { clearInterval(poll); st.billWait = null; cc.draw({ keep: true }); h.toast('Payment confirmed. Your plan is up to date.'); }
+        else if (st.sec === 'billing') cc.draw({ keep: true });
+      }, 5000);
+    }
+    return async function act(name, data = {}, el = null, form = null) {
+      try {
+        if (h.own && (await h.own(name, data, el, form)) === true) return;
+        if (name === 'retry') { await h.reload(); cc.draw(); return; }
+        if (name === 'person-save') { const f = readForm(form); await h.api.setAccess(f); await done('Saved. It applies straight away, on every device.'); return; }
+        if (name === 'person-remove') {
+          if (!(await h.confirm({ title: `Remove ${data.name || 'this person'} from the business?`, body: 'They lose access on all their devices straight away. Their old messages and records stay.', ok: 'Remove' }))) return;
+          await h.api.removePerson({ id: data.id }); st.person = ''; await done(`${data.name || 'They'} no longer has access.`); return;
+        }
+        if (name === 'join-save') { const f = readForm(form); await h.api.decideJoin({ ...f, approve: true }); await done('Approved. They’re in.'); return; }
+        if (name === 'join-decline') {
+          if (!(await h.confirm({ title: `Decline ${data.name || 'this request'}?`, body: 'They aren’t added to the business. They can ask again.', ok: 'Decline' }))) return;
+          await h.api.decideJoin({ id: data.id, approve: false, job: null, admin: false, branches: [] }); await done('Declined.'); return;
+        }
+        if (name === 'pc-remove') {
+          if (!(await h.confirm({ title: `Remove ${data.name || 'this PC'} from the business?`, body: 'It stops getting the business’s plan and information until someone links it again. Nothing on the PC is deleted.', ok: 'Remove this PC' }))) return;
+          await h.api.removePc({ id: data.id }); st.pc = ''; await done(`${data.name || 'The PC'} is unlinked.`); return;
+        }
+        if (name === 'bill-add') { st.billForm = { mods: [], users: {}, typed: {}, tills: 1, people: 1, period: 'monthly', start: 'later' }; cc.draw(); const f = document.getElementById('cc-billform'); if (f) { const i = f.querySelector('input'); if (i) i.focus(); } return; }
+        if (name === 'bill-close') { st.billForm = null; seq++; cc.draw(); return; }
+        if (name === 'bill-change') { const f = readForm(form); Object.assign(st.billForm, { mods: f.mods, users: f.users, typed: f.typed, tills: f.tills, people: f.people, period: f.period, start: f.start }); await quote(); return; }
+        if (name === 'billing-save') {
+          const f = st.billForm; if (!f || !f.mods.length || !f.quote || f.busy) return;
+          const r0 = readForm(form); const buyNow = !!(f.quote.charge_from && f.quote.charged_today === false && f.start === 'now' && f.nowQuote);
+          f.busy = true; cc.draw({ keep: true });
+          try { const r = await h.api.paypalSubscribe({ mods: r0.mods, people: r0.people, period: r0.period, users: r0.users, tills: r0.tills, buyNow });
+            st.billForm = null; st.billWait = { ref: (r && r.ref) || '' }; cc.draw(); watch(st.billWait.ref); }
+          catch (e) { f.busy = false; f.error = (e && e.message) || 'PayPal isn’t answering right now. Try again in a minute.'; cc.draw({ keep: true }); }
+          return;
+        }
+        if (name === 'bill-check') { await h.reload(); const b = (h.model() || {}).billing || {}; const s = b.subscription;
+          if (s && s.status === 'active' && (!st.billWait.ref || s.ref === st.billWait.ref)) { st.billWait = null; clearInterval(poll); h.toast('Payment confirmed. Your plan is up to date.'); } else h.toast('PayPal hasn’t confirmed it yet.');
+          cc.draw({ keep: true }); return; }
+        if (name === 'bill-manage') { await h.api.openManage(); return; }
+        if (name === 'bill-cancel') {
+          const s = ((h.model() || {}).billing || {}).subscription || {}; const until = s.works_until || s.paid_through;
+          if (!(await h.confirm({ title: 'Cancel your PayPal subscription?', body: `PayPal won’t charge you again. Your programs keep working until ${until ? day(until) : 'the end of what you’ve paid'}, then stop. Nothing is deleted, and you can pay again any time.`, ok: 'Cancel plan', cancel: 'Keep it' }))) return;
+          await h.api.paypalCancel(); await done('Cancelled. Everything keeps working until the end of what you’ve paid.'); return;
+        }
+      } catch (e) { say(e); }
+    };
+  }
+
+  // ---------------------------------------------------------------- shaping what the server sends
+  /** company_licence() -> the plan rows the pages show. */
+  function planFrom(lic, now = Date.now()) {
+    if (!lic || !lic.modules) return null;
+    const seats = lic.seats || {}; const users = seats.users || {};
+    const rows = MODS.filter(([k]) => lic.modules[k] && (k !== 'estimate' || lic.modules[k].status)).map(([k, name]) => { const v = lic.modules[k] || {};
+      const text = v.status === 'active' ? `Paid${v.paid_until ? ` until ${day(v.paid_until)}` : ''}` : v.status === 'trial' && v.starts_on_first_use && !v.trial_ends ? 'Free for 90 days from first use'
+        : v.status === 'trial' ? `Free trial · ${plural(v.days_left || 0, 'day')} left` : v.status === 'cancelled' ? (v.active ? `Cancelled · works until ${day(v.paid_until)}` : 'Cancelled') : 'Trial ended';
+      return { id: k, name, text, active: !!v.active, used: v.status !== 'trial' || !v.starts_on_first_use, tone: v.status === 'active' ? 'ok' : v.active ? ((v.days_left || 99) <= 14 ? 'warn' : '') : 'bad',
+        seats: k === 'pos' ? plural(seats.tills || 1, 'till') : `${users[k] || seats.included || 3} ${k === 'calls' ? 'people' : 'users'}` }; });
+    return { rows, people: `${plural(seats.used || 0, 'person', 'people')} in the business · ${seats.included || 3} included in each paid program`, billing: lic.billing === 'yearly' ? 'yearly' : 'monthly',
+      checked: lic.checked_at ? ago(lic.checked_at, now).toLowerCase() : '' };
+  }
+  /** link_status(), ring_groups_list() and link_relay_status() -> what Communications shows. */
+  function commsFrom({ status, groups, relay } = {}, now = Date.now()) {
+    if (!status && !groups && !relay) return null;
+    const offices = ((status && status.offices) || []).map((o) => ({ ...o, fresh: !!o.last_seen && now - new Date(o.last_seen).getTime() < 10 * 60000 }));
+    const main = offices[0] || {};
+    return { offices, extensions: main.extensions || [], phones: main.phones || [], counts: main.counts || {}, groups: Array.isArray(groups) ? groups : [],
+      relay: relay && typeof relay === 'object' ? { enabled: !!relay.enabled, sites: (relay.offices || []).filter((o) => !o.revoked).length } : null, calls: null };
+  }
+
+  // ---------------------------------------------------------------- demo mode: Sample Trading Co (made-up people only)
+  function sample(now = Date.now(), { full = true } = {}) {
+    const t = (min) => new Date(now - min * 60000).toISOString(); const d = (n) => new Date(now + n * 864e5).toISOString().slice(0, 10);
+    const people = [['u-sam', 'Sam Carter', 'owner', 'manager', '101'], ['u-alex', 'Alex Morgan', 'admin', 'manager', '102'], ['u-priya', 'Priya Nair', 'member', 'bookkeeper', '103'],
+      ['u-jordan', 'Jordan Lee', 'member', 'payroll', '104'], ['u-noor', 'Noor Rahman', 'member', 'manager', '201'], ['u-mele', 'Mele Tupou', 'member', 'staff', '202'], ['u-ines', 'Ines Duarte', 'member', 'sales', '301']]
+      .slice(0, full ? 7 : 4).map(([id, name, role, job, ext]) => ({ id, name, role, job, ext, email: `${name.split(' ')[0].toLowerCase()}@sampletrading.example` }));
+    const branches = (full ? [['b-hs', 'Harbour Street', '100', ['u-sam', 'u-alex', 'u-priya', 'u-jordan']], ['b-ng', 'Northgate', '200', ['u-noor', 'u-mele']], ['b-rv', 'Riverside', '300', ['u-ines']]]
+      : [['b-hs', 'Harbour Street', '100', people.map((p) => p.id)]]).map(([id, name, ext, ppl]) => ({ id, name, ext, people: ppl }));
+    const progs = (ids, v = {}) => ids.map((id) => ({ id, version: v[id] || { accounting: '3.4.1', payroll: '2.8.1', pos: '1.6.0', bookings: '1.4.2', team: '1.3.1', linkoffice: '1.3.1', invoices: '1.2.0', desk: '0.26.0', pdf: '0.26.0', estimate: '1.1.0' }[id] }));
+    const pcs = [['d1', 'HQ-FRONT-01', 'u-sam', '1.9.4', 2, ['accounting', 'payroll', 'team', 'desk', 'pdf'], true], ['d2', 'HQ-FIN-01', 'u-priya', '1.9.4', 25, ['accounting', 'payroll', 'invoices', 'pdf']],
+      ['d3', 'HQ-SERVER', 'u-alex', '1.9.4', 4, ['linkoffice', 'team']], ['d4', 'NG-OFFICE-01', 'u-noor', '1.9.4', 60, ['pos', 'bookings', 'team']], ['d5', 'NG-TILL-01', 'u-mele', '1.9.4', 90, ['pos']],
+      ['d6', 'RV-OFFICE-01', 'u-ines', '1.9.3', 60 * 26, ['pos', 'bookings', 'estimate']], ['d7', 'RV-TILL-01', 'u-ines', '1.9.3', 60 * 27, ['pos']]]
+      .slice(0, full ? 7 : 3).map(([id, name, userId, version, seen, ids, thisPc]) => ({ id, name, userId, version, platform: 'Windows', lastSeen: t(seen), linkedAt: t(60 * 24 * 90), programs: progs(ids), programsAt: t(seen + 5), thisPc: !!thisPc }));
+    const lic = { modules: { plus: { status: 'active', active: true, paid_until: d(16), days_left: 16 }, payroll: { status: 'active', active: true, paid_until: d(16), days_left: 16 }, bookings: { status: 'active', active: true, paid_until: d(16), days_left: 16 },
+      pos: { status: 'active', active: true, paid_until: d(16), days_left: 16 }, calls: { status: 'active', active: true, paid_until: d(16), days_left: 16 }, estimate: { status: 'trial', active: true, trial_ends: d(41), days_left: 41 } },
+      seats: { included: 3, used: people.length, users: { plus: 6, payroll: 4, bookings: 9, calls: people.length }, tills: full ? 3 : 1 }, billing: 'monthly', checked_at: t(3) };
+    const exts = [{ extension: '100', name: 'Front desk · Harbour Street', type: 'group', members: 4 }, ...people.map((p, i) => ({ extension: p.ext, name: p.name, type: 'person', registered: i === 5 ? 0 : 1, desk_phones: 1, app_users: i < 2 ? 1 : 0, dnd: i === 3 }))];
+    const phones = people.map((p, i) => ({ mac: `00156500000${i}`, vendor: i % 2 ? 'Grandstream' : 'Yealink', model: i % 2 ? 'GRP2602' : 'T33G', extension: p.ext, assigned: true, registered: i !== 5, last_registered: t(i === 5 ? 190 : 1), name: p.name, location: (branches.find((b) => b.people.includes(p.id)) || {}).name }));
+    return {
+      business: { name: 'Sample Trading Co', code: 'RIY-7K3M-Q2', legal_name: 'Sample Trading Co Pty Ltd', tax_number: '12 345 678 901', address: '4 Harbour Street', phone: '(02) 5550 0142', email: 'office@sampletrading.example', country: 'Australia', require_approval: true },
+      me: { id: 'u-sam', name: 'Sam Carter', email: 'sam@sampletrading.example', role: 'owner' },
+      people, branches, pcs,
+      requests: [{ id: 'r1', name: 'Tevita Fifita', email: 'tevita@sampletrading.example', branchId: full ? 'b-ng' : 'b-hs', note: 'New on the sales desk', at: t(90) }],
+      plan: planFrom(lic, now),
+      comms: commsFrom({ status: { offices: [{ office_id: 'lo1', pc_name: 'HQ-SERVER', version: '1.3.1', state: 'running', last_seen: t(1), extensions: exts, phones, counts: {} }] },
+        groups: branches.map((b) => ({ id: `g-${b.id}`, name: b.name, extension: b.ext, strategy: 'all', needs_review: false, members: b.people.map((id) => ({ name: (people.find((p) => p.id === id) || {}).name })) })),
+        relay: { enabled: full, offices: full ? [{ pc_name: 'HQ-SERVER' }, { pc_name: 'NG-OFFICE-01' }, { pc_name: 'RV-OFFICE-01' }] : [] } }, now),
+      audit: [{ id: 6, at: t(12), actor: 'u-sam', action: 'members.update', details: { user_id: 'u-priya', job_role: { was: 'staff', now: 'bookkeeper' } } }, { id: 5, at: t(95), actor: 'u-alex', action: 'link.assign_phone', details: { extension: '202' } },
+        { id: 4, at: t(60 * 20), actor: 'u-sam', action: 'join_request.approved', details: { display_name: 'Mele Tupou' } }, { id: 3, at: t(60 * 50), actor: 'u-alex', action: 'devices.insert', details: { device_name: 'RV-TILL-01' } },
+        { id: 2, at: t(60 * 75), actor: 'u-sam', action: 'branches.insert', details: { name: 'Riverside' } }, { id: 1, at: t(60 * 100), actor: 'u-sam', action: 'workspaces.update', details: { phone: { was: '', now: '(02) 5550 0142' } } }],
+      tickets: [{ ref: 'T-1042', subject: 'Payroll export stops at 90%', status: 'investigating', updated: t(200) }, { ref: 'T-1018', subject: 'Desk phone at Northgate won’t register', status: 'done', updated: t(60 * 24 * 6) }],
+      billing: { subscription: { ref: 'RI-2026-0412', status: 'active', amount: 517, billing: 'monthly', next_charge_at: d(16), modules: ['plus', 'payroll', 'bookings', 'pos', 'calls'], people: people.length },
+        payments: [0, 30, 61, 91].map((n, i) => ({ at: t(60 * 24 * (n + 14)), ref: `R-2026-0${412 - i * 41}`, amount: 517 - (i > 1 ? 14 : 0), status: 'completed', method: 'paypal', module_names: ['Business bundle'] })),
+        orders: [], modules: lic.modules, paypalReady: true, manageUrl: 'https://www.paypal.com/myaccount/autopay/' },
+    };
+  }
+
+  return { SECTIONS, OLD_ADMIN_MAP, PLANNED, JOBS, MODS, FREE, AUDIT, esc, resolve, viewMode, sections, tabsOf, needConnection, needsYou, badges, perProgram, auditLine,
+    navHtml, barHtml, render, create, actions, readForm, planFrom, commsFrom, sample, progName, jobName, firstTab, ago, day, money };
+});

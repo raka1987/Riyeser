@@ -146,7 +146,7 @@ test('search box: programs and their one-click jobs (customers and files come fr
   assert.deepStrictEqual(L.searchLocal('   ', t), []);
 });
 
-// ---------------------------------------------------------------- the 🔒 Admin panel's lock
+// ---------------------------------------------------------------- the Control centre's lock (it was the 🔒 Admin panel's; more in control-centre.test.js)
 function onlineFake({ code = '123456', role = 'owner', mfa = true, ws = 'w1' } = {}) {
   const calls = [];
   return {
@@ -155,7 +155,8 @@ function onlineFake({ code = '123456', role = 'owner', mfa = true, ws = 'w1' } =
     signOut() { calls.push(['signOut']); },
     async verifyCode(c) { calls.push(['verify', c]); if (c !== code) throw new Error('That code isn\'t right.'); return { email: 'x' }; },
     async memberships() { return role ? [{ role, workspaces: { id: ws } }] : []; },
-    async call(p, o) { calls.push(['call', p, o && o.body]); if (/devices/.test(p)) return [{ id: 'd', device_name: 'OFFICE', app_version: '1.9.0', last_seen: 'x', secret: 's' }]; if (/members/.test(p)) return [{ display_name: 'A', role: 'owner', user_id: 'u' }, { display_name: 'B', role: 'member' }];
+    async rpc(fn, args) { calls.push(['rpc', fn, args]); if (fn === 'link_relay_status') return { enabled: true, relays: [{}], offices: [{ pc_name: 'O', version: '1.3.1', relay: true }] }; return null; },
+    async call(p, o) { calls.push(['call', p, o && o.body]); if (/devices/.test(p)) return [{ id: 'd', device_name: 'OFFICE', app_version: '1.9.0', last_seen: 'x', secret: 's' }]; if (/\/members\?/.test(p)) return [{ display_name: 'A', role: 'owner', user_id: 'u' }, { display_name: 'B', role: 'member' }];
       if (/join_requests/.test(p)) return [{ display_name: 'C', email: 'c@x', created_at: 't' }]; if (/branches/.test(p)) return [{ name: 'Suva' }]; return { enabled: true, relays: [{}], offices: [{ pc_name: 'O', version: '1.3.1', relay: true }] }; },
   };
 }
@@ -168,8 +169,8 @@ test('Admin lock: open straight away on a PC with no online business; locked on 
   assert.strictEqual(a.state().open, true, 'set up on this PC only: nobody to ask');
   company = { mode: 'online', workspace_id: 'w1', name: 'Coastal' };
   assert.deepStrictEqual([a.state().needed, a.state().open], [true, false]);
-  assert.throws(() => a.require(), /Unlock the Admin panel first/);
-  await assert.rejects(a.business(), /Unlock the Admin panel first/);
+  assert.throws(() => a.require(), /Unlock the Control centre first/);
+  await assert.rejects(a.business(), /Unlock the Control centre first/);
 });
 
 test('Admin lock: password, then a fresh two-step code; only the owner or an admin; no two-step sign-in, no entry', async () => {
@@ -209,22 +210,26 @@ test('Admin lock: locks again after 15 minutes without use; using it starts the 
   assert.strictEqual(a.lock().open, false);
 });
 
-test('Admin panel: the business\'s PCs, people, join requests, branches and relay — only the fields the panel shows', async () => {
+test('Control centre: the business\'s PCs, people, join requests, branches and relay — only the fields it shows', async () => {
   const company = { mode: 'online', workspace_id: 'w1', name: 'Coastal' }; const fake = onlineFake();
-  const a = new AdminLock({ readCompany: () => company, isDemo: () => false, makeOnline: () => fake });
+  const a = new AdminLock({ readCompany: () => company, isDemo: () => false, makeOnline: () => fake, deviceId: () => 'd' });
   await a.unlock('owner@x', 'pw'); await a.unlockCode('123456');
   const b = await a.business();
-  assert.deepStrictEqual(b.pcs, [{ id: 'd', name: 'OFFICE', platform: '', version: '1.9.0', linkedAt: null, lastSeen: 'x' }]);
-  assert.deepStrictEqual([b.people.total, b.people.owners, b.people.admins], [2, 1, 0]);
-  assert.deepStrictEqual(b.requests, [{ name: 'C', at: 't' }]);   // never the email
-  assert.deepStrictEqual(b.branches, [{ name: 'Suva' }]);
-  assert.deepStrictEqual([b.relay.enabled, b.relay.relays, b.relay.offices[0].relay], [true, 1, true]);
-  assert.ok(fake.calls.some((c) => c[0] === 'call' && /workspace_id=eq\.w1/.test(c[1])), 'read for this business only');
-  assert.ok(!JSON.stringify(b).includes('secret') && !JSON.stringify(b).includes('c@x'));
-  assert.deepStrictEqual(shapeBusiness({}), { pcs: null, people: null, requests: null, branches: null, relay: null });
+  assert.deepStrictEqual(b.pcs, [{ id: 'd', name: 'OFFICE', userId: null, platform: '', version: '1.9.0', linkedAt: null, lastSeen: 'x', programs: [], programsAt: null, thisPc: true }]);
+  assert.deepStrictEqual(b.people.map((p) => [p.name, p.role, p.job]), [['A', 'owner', 'staff'], ['B', 'member', 'staff']]);
+  assert.deepStrictEqual(b.requests, [{ id: undefined, name: 'C', email: 'c@x', branchId: null, note: '', at: 't' }]);   // an owner or admin approves by name and email, as on riyeser.com
+  assert.deepStrictEqual(b.branches, [{ id: undefined, name: 'Suva', ext: '', people: [] }]);
+  assert.deepStrictEqual([b.comms.relay.enabled, b.comms.relay.sites], [true, 1]);
+  assert.strictEqual(b.online, true);
+  const reads = fake.calls.filter((c) => c[0] === 'call' && /^\/rest\/v1\/(devices|members|join_requests|branches|audit_log)/.test(c[1]));
+  assert.ok(reads.length >= 5 && reads.every((c) => /workspace_id=eq\.w1/.test(c[1])), 'read for this business only');
+  assert.ok(fake.calls.filter((c) => c[0] === 'rpc' && c[2] && 'ws' in c[2]).every((c) => c[2].ws === 'w1'), 'every function is asked about this business only');
+  assert.ok(!JSON.stringify(b).includes('secret'), 'never more than the Control centre shows');
+  const none = shapeBusiness({});
+  assert.deepStrictEqual([none.online, none.pcs, none.people, none.requests, none.branches, none.comms, none.audit, none.billing], [false, null, null, null, null, null, null, null]);
 });
 
-test('Admin panel in demo mode: any email and the code 123456; Sample Trading Co\'s made-up PCs and people', async () => {
+test('Control centre in demo mode: any email and the code 123456; Sample Trading Co\'s made-up PCs and people', async () => {
   let demo = true;
   const a = new AdminLock({ readCompany: () => null, isDemo: () => demo, makeOnline: () => { throw new Error('never online in demo mode'); } });
   assert.deepStrictEqual([a.state().needed, a.state().open, a.state().demo], [true, false, true]);
@@ -233,7 +238,8 @@ test('Admin panel in demo mode: any email and the code 123456; Sample Trading Co
   assert.strictEqual((await a.unlockCode('123456')).open, true);
   const b = await a.business();
   assert.deepStrictEqual(b.pcs.map((x) => x.name), sampleBusiness(Date.now()).pcs.map((x) => x.name));
-  assert.ok(b.pcs.length && b.people.total && b.branches.length);
+  assert.ok(b.pcs.length && b.people.length && b.branches.length);
+  assert.strictEqual(b.business.name, 'Sample Trading Co');
   demo = false;
   assert.strictEqual(a.state().needed, false, 'out of demo mode on a PC with no business: no lock');
   assert.strictEqual(a.admin, null, 'the demo unlock ends with demo mode');
@@ -254,7 +260,7 @@ test('central-main: what only the Admin panel does is refused by Central itself 
 // ---------------------------------------------------------------- nothing lost
 test('nothing lost: every feature of the 1.8 home screen is reachable from the 1.9 launcher', () => {
   const html = src('renderer/central.html'); const js = src('renderer/central.js'); const company = src('renderer/company.js'); const os2 = src('renderer/online-sync-ui.js');
-  const page = `${html}\n${js}`;
+  const page = `${html}\n${js}\n${src('renderer/control-centre.js')}`;   // the Control centre's pages are drawn by control-centre.js
   const features = {
     'open each program (tile)': /data-open="\$\{esc\(t\.id\)\}"/,
     'Riyeser Link (own app or Central\'s window), unread count': /data-act="team"/,
@@ -272,7 +278,7 @@ test('nothing lost: every feature of the 1.8 home screen is reachable from the 1
     'Help pages': /data-help="central"/,
     'Get help (riyeser.com)': /data-act="gethelp"/,
     'Report an issue': /data-act="report"/,
-    'Check for updates / Update all': /id="admcheck"[\s\S]*|id="updall"/,
+    'Check for updates / Update all': /id="admcheck"[\s\S]*id = 'updall'|id = 'updall'[\s\S]*id="admcheck"/,
     'update one program': /data-tact="update"/,
     'Settings: Getting started, usage counts, privacy': /id="sethide"[\s\S]*id="setusage" checked[\s\S]*About Riyeser Central and your privacy/,
     'theme (light / dark)': /name="settheme" value="dark"/,
@@ -288,7 +294,7 @@ test('nothing lost: every feature of the 1.8 home screen is reachable from the 1
     'version and "never changes it"': /Shows information from your other Riyeser programs and never changes it/,
   };
   for (const [name, re] of Object.entries(features)) assert.match(page, re, name);
-  assert.match(os2, /\$\('#osset'\)/, 'Online connections\' mode lives in the Admin panel');
+  assert.match(os2, /\$\('#osset'\)/, 'Online connections\' mode lives in the Control centre (Settings)');
   assert.match(company, /function renderCompany\(\)/);
   // the jobs from 1.8's Shortcuts are all still there
   for (const t of ['Open the till', 'New invoice', 'New booking', 'New estimate', 'Run payroll', 'Documents Inbox', 'Find a document', 'Open a PDF', 'Combine PDFs']) assert.ok(L.JOBS.some((j) => j.t === t), t);
@@ -298,11 +304,12 @@ test('nothing lost: every feature of the 1.8 home screen is reachable from the 1
 
 test('the launcher: top bar, greeting with the business, one pill, tiles, Add a program, chips; Admin hidden from someone on their own', () => {
   const html = src('renderer/central.html'); const js = src('renderer/central.js');
-  for (const id of ['adminbtn', 'avbtn', 'avmenu', 'hello', 'sub', 'pill', 'tiles', 'chips', 'admdlg', 'setdlg', 'helpdlg', 'acctdlg', 'pop', 'tmenu']) assert.match(html, new RegExp(`id="${id}"`), id);
+  for (const id of ['adminbtn', 'avbtn', 'avmenu', 'hello', 'sub', 'pill', 'tiles', 'chips', 'ccv', 'ccroot', 'cclockv', 'setdlg', 'helpdlg', 'acctdlg', 'pop', 'tmenu']) assert.match(html, new RegExp(`id="${id}"`), id);
   assert.ok(html.indexOf('launcher.js') < html.indexOf('central.js') && html.indexOf('central.js') < html.indexOf('company.js'));
   assert.match(js, /\$\('#adminbtn'\)\.hidden = a\.who === 'individual'/);
   assert.match(js, /a\.who === 'individual' \? date : `\$\{a\.business\} · \$\{date\}`/, 'someone on their own sees no business');
-  assert.match(js, /\['people', 'online', 'branches'\]\.includes\(id\)/, 'no business sections for someone on their own');
+  assert.match(js, /const biz = a\.who !== 'individual' && !!\(a\.linked \|\| a\.demo\)/, 'no business sections for someone on their own');
+  assert.ok(!html.includes('id="admdlg"'), 'the Admin pop-up is gone: the Control centre is a page');
   // no pop-ups: nothing opens by itself, no browser dialogs
   assert.doesNotMatch(js, /\b(alert|confirm|prompt)\(/);
   assert.doesNotMatch(src('renderer/company.js'), /first === 'signedout'\) \{ if \(typeof setView/);

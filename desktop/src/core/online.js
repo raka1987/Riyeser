@@ -120,7 +120,7 @@ class Online {
     if (auth) h.Authorization = `Bearer ${await this.token()}`;
     let r;
     try { r = await this.fetchFn(c.url + pathname, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) }); }
-    catch { throw new Error(plain(0)); }
+    catch { const e = new Error(plain(0)); e.status = 0; throw e; }   // status 0: Riyeser couldn't be reached (the Control centre's offline level)
     const text = await r.text(); let data = null; try { data = text ? JSON.parse(text) : null; } catch { data = text; }
     if (!r.ok) { const e = new Error(plain(r.status, data)); e.status = r.status; throw e; }
     return data;
