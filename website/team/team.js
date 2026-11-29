@@ -2673,6 +2673,7 @@
         <button class="lk-ib lk-sbtn" id="srchbtn" aria-label="Search">${ic('search')}</button>
         <button class="lk-tb" id="tbcalls" aria-label="Calls">${ic('phone')}<span>Calls</span><b class="badge" id="tbmiss" hidden></b></button>
         <button class="lk-tb" id="tbpeople" aria-label="People">${ic('users')}<span>People</span></button>
+        <a class="lk-tb" id="tbbook" href="bookings/" aria-label="Bookings">${ic('clock')}<span>Bookings</span></a>
         <button class="lk-status" id="stbtn" aria-haspopup="true" aria-label="Your status"></button>
         <button class="lk-user" id="umenu" aria-haspopup="true" aria-label="You: your status, Settings and more"><span id="umav"></span></button>`;
       el.querySelector('#srchbtn').onclick = () => { el.classList.toggle('searching'); el.querySelector('#q').focus(); };
@@ -5852,6 +5853,7 @@
       if (!still) return start();
       S.aal = lv.currentLevel;
       if (lv.nextLevel === 'aal2' && lv.currentLevel !== 'aal2') return codeScreen();
+      if (params.get('next') === 'bookings' && !DEMO) { location.replace('bookings/'); return; }   // signed in from Riyeser Bookings: back there
       if (AUTH.recovery) return newPasswordScreen();   // the reset link: choose a new password first
       if (AUTH.confirmed) { AUTH.confirmed = false; return confirmedScreen(); }
       if (teams instanceof Error) throw teams;

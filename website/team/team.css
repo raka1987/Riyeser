@@ -1222,3 +1222,4 @@ table.lo-am td.lo-chk { white-space: normal; min-width: 190px; max-width: 290px;
 .cc-root .lk-tile > .ic { color: var(--cc-accent); } .cc-root .lk-tile b { color: var(--cc-text); } .cc-root .lk-tile small { color: var(--cc-muted); }
 .cc-root .lk-mgnote { margin: 12px 0 0; } .cc-root .rg-notice { margin: 0; }
 @media (max-width: 760px) { .shell.incc .lk-ptitle { visibility: hidden; } }
+a.lk-tb { text-decoration: none; }

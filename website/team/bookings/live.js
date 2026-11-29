@@ -41,7 +41,7 @@
     }
     const me = session.user;
     let mem;
-    try { mem = ok(await sb.from('members').select('workspace_id, role, display_name, workspaces(name, status)').eq('user_id', me.id)); } catch (e) { card(`<p>${esc(e.message)}</p>`); return; }
+    try { mem = ok(await sb.from('members').select('workspace_id, role, display_name, workspaces(name)').eq('user_id', me.id)); } catch (e) { card(`<p>${esc(e.message)}</p>`); return; }
     if (!mem || !mem.length) { card('<h1 style="font-size:22px;margin:0 0 8px">Riyeser Bookings</h1><p>You\'re not in a business yet. Join one with the code you were given at <a href="../">riyeser.com/link</a>.</p>'); return; }
     let pick = ''; try { pick = localStorage.getItem('riyeser.bookings.ws') || ''; } catch { /* private window */ }
     const m = mem.find((x) => x.workspace_id === pick) || mem.find((x) => x.role === 'owner') || mem[0];

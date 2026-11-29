@@ -179,7 +179,7 @@
         <nav class="nav">${NAV.map(([id, label, i]) => `<a href="#${id}" class="${page === id ? 'on' : ''}">${ic(i)}<span>${label}</span>${id === 'bookings' ? '<span class="badge">2</span>' : ''}</a>`).join('')}</nav>
         <div class="foot">${LIVE ? `Signed in as <b>${esc(LIVE.me.name)}</b><br>${esc(LIVE.me.role === 'owner' ? 'Owner' : LIVE.me.role === 'admin' ? 'Admin' : ['', 'Own schedule', 'Bookings', 'Full access'][LIVE.level])}
           ${LIVE.businesses.length > 1 ? `<br><select class="i" style="margin-top:6px" aria-label="Business" onchange="BK_LIVE.switchTo(this.value)">${LIVE.businesses.map((x) => `<option value="${x.id}" ${x.id === LIVE.ws ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}
-          <br><a href="#" onclick="BK_LIVE.signOut();return false">Sign out</a>` : 'Signed in as <b>Demo Owner</b><br>Owner · all locations · <a href="../">Sign in for real</a>'}</div></aside>
+          <br><a href="../">Riyeser Link</a> · <a href="#" onclick="BK_LIVE.signOut();return false">Sign out</a>` : 'Signed in as <b>Demo Owner</b><br>Owner · all locations · <a href="../">Sign in for real</a>'}</div></aside>
       <div class="main"><header class="top"><span class="crumb">${esc(BIZ)} / <b>Bookings</b></span>
         <label class="search">${ic('search')}<input placeholder="Search bookings, customers or reference" aria-label="Search"></label><span class="grow"></span>
         <button class="iconbtn" aria-label="Notifications: 2 new">${ic('bell', 20)}<i class="dot"></i></button><span class="av" title="Demo Owner">DO</span></header>
