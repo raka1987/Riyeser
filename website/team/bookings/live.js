@@ -29,7 +29,8 @@
   // the server's steps and the screens' (the screens say Completed and Requested)
   const fromServer = (s) => ({ pending: 'requested', booked: 'confirmed', done: 'completed' }[s] || s);
   const toServer = (s) => ({ completed: 'done' }[s] || s);
-  const money = (c) => (c ? `$${(c / 100).toFixed(c % 100 ? 2 : 0)}` : '');
+  // BK-13: the business's currency (from its booking page settings), shown before every amount
+  const money = (c, cur) => (c ? `${(cur || (window.BK_LIVE || {}).currency || 'USD') === 'USD' ? 'US$' : (cur || window.BK_LIVE.currency) + ' $'}${(c / 100).toFixed(c % 100 ? 2 : 0)}` : '');
   const initials = (n) => String(n || '?').split(/\s+/).map((x) => x[0]).join('').slice(0, 2).toUpperCase();
 
   (async function start() {
@@ -70,6 +71,7 @@
         loc = (ok(await sb.from('bk_locations').select('*').eq('workspace_id', ws).order('created_at')) || [])[0] || null;
       }
       L.loc = loc; if (loc) L.tz = loc.timezone;
+      try { const inf = ok(await sb.rpc('bk_info', { ws })) || {}; L.currency = inf.currency || 'USD'; L.page = inf; } catch { L.currency = L.currency || 'USD'; }
       const hours = ok(hrs) || [];
       const R = (ok(res) || []).filter((r) => r.active).map((r) => {
         const h = {}; hours.filter((x) => x.resource_id === r.id).forEach((x) => { h[x.weekday] = [Number(x.starts.slice(0, 2)) * 60 + Number(x.starts.slice(3, 5)), x.ends.startsWith('00:00') ? 1440 : Number(x.ends.slice(0, 2)) * 60 + Number(x.ends.slice(3, 5))]; });
@@ -79,7 +81,7 @@
       const N = ok(needs) || [];
       const S = (ok(svcs) || []).filter((s) => s.active).map((s) => { const kinds = N.filter((n) => n.service_id === s.id).map((n) => n.kind);
         return { id: s.id, name: s.name, mins: s.minutes, travel: s.travel_minutes, buffer: s.buffer_after, visit: s.at_customer, price: money(s.price_cents), price_cents: s.price_cents,
-          who: (kinds.length ? kinds : ['staff']).map((k) => ({ staff: 'staff', room: 'a space', table: 'a table', vehicle: 'a vehicle', equipment: 'equipment' }[k] || k)).join(' and ').replace(/^./, (c) => c.toUpperCase()), kinds: kinds.length ? kinds : ['staff'], capacity: s.max_quantity, online: true, product_ref: s.product_ref || '' }; });
+          who: (kinds.length ? kinds : ['staff']).map((k) => ({ staff: 'staff', room: 'a space', table: 'a table', vehicle: 'a vehicle', equipment: 'equipment' }[k] || k)).join(' and ').replace(/^./, (c) => c.toUpperCase()), kinds: kinds.length ? kinds : ['staff'], capacity: s.max_quantity, online: s.online !== false, product_ref: s.product_ref || '' }; });
       const from = new Date(Date.now() - 45 * 864e5).toISOString(); const to = new Date(Date.now() + 180 * 864e5).toISOString();
       const [bk, al, cu] = await Promise.all([
         sb.from('bk_bookings').select('*').eq('workspace_id', ws).gte('starts_at', from).lte('starts_at', to).order('starts_at').limit(3000),
@@ -117,6 +119,14 @@
       return (r.slots || []).map((x) => ({ t: local(x.start, L.tz).min, r: (x.resources || [])[0] }));
     };
     L.saveService = async (s) => ok(await sb.rpc('bk_service_save', { ws, s }));
+    // BK-01 / BK-03 / BK-04: the booking page (Full access)
+    L.pageGet = async () => ok(await sb.rpc('bk_page_get', { ws }));
+    L.pageSave = async (settings) => ok(await sb.rpc('bk_page_save', { ws, settings }));
+    // BK-06 / BK-07: Convert to Sale; BK-05: the customer emails a booking has had
+    L.convert = async (id, dest, desc, cents, key) => ok(await sb.rpc('bk_convert', { booking: id, destination: dest, description: desc, amount_cents: cents, idempotency_key: key }));
+    L.conversions = async (id) => ok(await sb.rpc('bk_conversions_of', { booking: id })) || [];
+    L.conversionCancel = async (cid) => ok(await sb.rpc('bk_conversion_cancel', { conversion: cid }));
+    L.emails = async (id) => ok(await sb.rpc('bk_emails_of', { booking: id })) || [];
     L.saveResource = async (r) => ok(await sb.rpc('bk_resource_save', { ws, r }));
     L.saveCustomer = async (c) => ok(await sb.rpc('bk_customer_save', { ws, c }));
     L.explain = async (svc, ds, start, pref) => ok(await sb.rpc('bk_explain', { ws, service: svc, start_at: toUtc(ds, start, L.tz), resource: pref || null, location: L.loc ? L.loc.id : null }));

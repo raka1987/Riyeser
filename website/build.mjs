@@ -1771,7 +1771,10 @@ writeFileSync(join(OUT, 'widget', 'book.js'), readFileSync(join(ROOT, 'widget', 
 // which is the same page (it shows "That page isn't here" for any other missing address). /book/?b=harbour-hair works
 // on any host too. The page talks only to the API (connect-src) and shows only the business's logo (img-src data:).
 mkdirSync(join(OUT, 'book'), { recursive: true });
-const bookJs = readFileSync(join(ROOT, 'book', 'book.js'), 'utf8').replace("'__RIYESER_API__'", JSON.stringify(API_BASE));
+// …and Riyeser Bookings' own engine: the REST API with the public (publishable) key from team/config.js
+const PUB_KEY = (() => { try { return (/supabaseKey:\s*"([^"]+)"/.exec(readFileSync(join(ROOT, 'team', 'config.js'), 'utf8')) || [])[1] || ''; } catch { return ''; } })();
+const bookJs = readFileSync(join(ROOT, 'book', 'book.js'), 'utf8').replace("'__RIYESER_API__'", JSON.stringify(API_BASE))
+  .replace("'__RIYESER_REST__'", JSON.stringify(SUPABASE_ORIGIN ? `${SUPABASE_ORIGIN}/rest/v1` : '__RIYESER_REST__')).replace("'__RIYESER_ANON__'", JSON.stringify(PUB_KEY || '__RIYESER_ANON__'));
 const bookCss = readFileSync(join(ROOT, 'book', 'book.css'), 'utf8');
 writeFileSync(join(OUT, 'book', 'book.js'), bookJs);
 writeFileSync(join(OUT, 'book', 'book.css'), bookCss);

@@ -374,7 +374,8 @@
         <div class="row">${pill(b.status)}${b.bill === 'ready' ? ' <span class="pill warn">Ready to bill</span>' : b.bill === 'billed' ? ` <span class="pill ok">Billed${b.billedRef ? ' · ' + esc(b.billedRef) : ''}</span>` : ''}</div></div><div id="bkerr"></div>
       <div class="card"><div class="steps" aria-label="Progress">${b.status === 'requested' ? '<span class="step now"><i>1</i>Requested online: choose who goes (Move, below)</span>' : b.status === 'cancelled' ? '<span class="step now"><i>×</i>Cancelled</span>' : fl.map(([k, l], i) => `<span class="step ${i < idx ? 'done' : i === idx ? 'now' : ''}"><i>${i < idx ? '✓' : i + 1}</i>${l}</span>`).join('')}</div>
         <div class="row" style="margin-top:14px">${live && next && b.status !== 'requested' ? `<button class="btn pri" onclick="BK.step('${b.id}','${next[0]}')">${next[0] === 'on_way' ? 'On my way' : next[0] === 'arrived' ? 'I\'ve arrived' : next[1] === 'Completed' ? 'Complete' : next[1]}</button>` : ''}
-          <span class="grow"></span>${live ? `<button class="btn danger" onclick="BK.cancelIt('${b.id}')">Cancel booking</button>` : ''}</div></div>
+          ${b.status === 'requested' ? `<button class="btn pri" onclick="BK.step('${b.id}','confirmed')">Confirm request</button>` : ''}
+          <span class="grow"></span>${live ? `<button class="btn danger" onclick="BK.cancelIt('${b.id}')">${b.status === 'requested' ? 'Decline' : 'Cancel booking'}</button>` : ''}</div></div>
       ${live ? `<section class="card"><h2>Move or reassign</h2><div class="fields"><label class="f">Day<input class="i" id="mvd" type="date" value="${b.date}"></label><label class="f">Time<input class="i" id="mvt" type="time" step="60" value="${hm(b.start)}"></label>
           <label class="f">Who<select class="i" id="mvs"><option value="">Anyone free</option>${eligible.map((x) => `<option value="${x.id}" ${x.id === b.staff ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label></div>
         <div class="row" style="margin-top:10px"><span class="small muted">Checked before it's saved. If the new time isn't free, nothing changes.</span><span class="grow"></span><button class="btn pri" onclick="BK.moveIt('${b.id}',${b.version})">Move</button></div></section>` : ''}
@@ -383,10 +384,63 @@
           ${s.visit ? `<span>Address</span><span>${esc(b.where || c.address || '—')}</span>` : '<span>Where</span><span>In-house</span>'}
           <span>Service</span><span>${esc(s.name)} · ${b.mins} min${s.visit ? ` · ${s.travel} min travel before, ${s.buffer} after` : s.buffer ? ` + ${s.buffer} min kept free` : ''}</span><span>Assigned to</span><span>${b.staff ? esc(staff(b.staff).name) : '<span class="pill warn">No one yet</span>'}</span>
           <span>Booked by</span><span>${esc(b.src)}</span><span>Notes</span><span>${esc(b.notes || '—')}</span></div></section>
-        <aside class="card"><h2>Charge the customer</h2><p class="small muted" style="margin-top:-4px">Bookings never takes payment. These open with <b>${esc(c.name)}</b> chosen and nothing else: you add what to charge.</p>
-          <div class="row"><button class="btn" onclick="toast('Riyeser POS opens a new sale for ${esc(c.name).replace(/'/g, '')}. No items added.')">Open in POS</button><button class="btn" onclick="toast('Riyeser Invoicing opens a new invoice for ${esc(c.name).replace(/'/g, '')}. No items added.')">Open in Invoicing</button></div>
+        <aside class="card"><h2>Bill this booking</h2><div id="bkbill"><p class="small muted">Loading…</p></div>
+          ${LIVE ? '<h2 style="margin-top:18px">Emails to the customer</h2><div id="bkmail" class="small muted">Loading…</div>' : ''}
           <h2 style="margin-top:18px">History</h2><div class="hist">${b.log.slice().reverse().map((h) => `<div><time>${esc(new Date(h.at).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }))}</time><span>${esc(h.t)}</span></div>`).join('')}</div></aside></div>`);
   }
+  // ---------------------------------------------------------------- BK-06 / BK-07 Convert to Sale, BK-05 emails
+  // Filled in after the page is drawn (it asks the server). A booking goes to POS or Invoices once: it's Billed only
+  // when that program reports the finished sale's or issued invoice's own number.
+  const convKey = {};      // one key per booking while this page is open: pressing twice sends the same conversion
+  const DEST = { pos: 'POS', invoices: 'Invoices' };
+  const PAY = { unpaid: 'Unpaid', part_paid: 'Part paid', paid: 'Paid', refunded: 'Refunded' };
+  const centsOf = (v) => { const t = String(v || '').replace(/[^0-9.]/g, ''); if (t === '') return null; const n = Math.round(parseFloat(t) * 100); return Number.isFinite(n) ? n : NaN; };
+  const cur = () => (LIVE && LIVE.currency) || 'USD';
+  const amt = (c) => (c == null ? 'not priced' : `${cur() === 'USD' ? 'US$' : cur() + ' $'}${(c / 100).toFixed(2)}`);
+  BK.fillBilling = async (id) => {
+    const el = document.getElementById('bkbill'); if (!el) return; const b = B.find((x) => x.id === id); if (!b) return; const s = svc(b.svc);
+    const canBill = !LIVE || LIVE.level >= 2;
+    let list = [];
+    if (LIVE && canBill) { try { list = await LIVE.conversions(id); } catch (e) { el.innerHTML = `<p class="errbox">${esc(e.message)}</p>`; return; } }
+    const open = list.find((c) => ['requested', 'draft', 'billed'].includes(c.state));
+    const past = list.filter((c) => c !== open);
+    const hist = past.length ? `<p class="small muted" style="margin-top:10px">${past.map((c) => `${esc(DEST[c.destination])}: ${c.state === 'voided' ? `voided${c.financial_ref ? ' (' + esc(c.financial_ref) + ')' : ''}` : 'draft closed'}`).join(' · ')}</p>` : '';
+    if (!canBill) { el.innerHTML = '<p class="small muted">The office bills bookings.</p>'; return; }
+    if (open && open.state === 'billed') {
+      el.innerHTML = `<p><span class="pill ok">Billed</span> ${esc(DEST[open.destination])} · <b>${esc(open.financial_ref)}</b>${open.payment ? ` · ${esc(PAY[open.payment] || open.payment)}` : ''}</p><p class="small muted">${esc(open.description)} · ${esc(amt(open.amount_cents))}</p>${hist}`;
+    } else if (open && open.state === 'draft') {
+      el.innerHTML = `<p><span class="pill warn">Draft linked</span> ${esc(DEST[open.destination])} · ${esc(open.draft_ref)}</p><p class="small muted">Finish it in ${esc(DEST[open.destination])} on your PC. It shows Billed here once the sale is done or the invoice is issued. Closing the draft there doesn't bill it.</p>${hist}`;
+    } else if (open) {
+      el.innerHTML = `<p><span class="pill">Sent to ${esc(DEST[open.destination])}</span> ${esc(open.description)} · ${esc(amt(open.amount_cents))}</p><p class="small muted">Waiting for ${esc(DEST[open.destination])} on your PC to open it (Bookings tab). Nothing is billed yet.</p>
+        <div class="row"><button class="btn sm" onclick="BK.unconvert('${open.id}','${id}')">Take it back</button></div>${hist}`;
+    } else if (['cancelled', 'no_show'].includes(b.status) && !b.lateFee) {
+      el.innerHTML = `<p class="small muted">Cancelled without a fee: nothing to bill.</p>${hist}`;
+    } else {
+      const price = s.price_cents ? (s.price_cents / 100).toFixed(2) : '';
+      el.innerHTML = `<p class="small muted" style="margin-top:-4px">Opens a draft in POS or Invoices with ${esc(cust(b.cust).name)} and this line. Products and materials are added there. Bookings never takes payment.</p>
+        <div class="stack"><label class="f">What the sale is for<input class="i" id="cvdesc" maxlength="200" value="${esc(b.lateFee && ['cancelled', 'no_show'].includes(b.status) ? 'Late cancellation fee: ' + s.name : s.name)}"></label>
+          <label class="f">Amount (${esc(cur())}, optional)<input class="i" id="cvamt" inputmode="decimal" placeholder="Leave empty to price it there" value="${price}"></label>
+          <fieldset class="f"><legend>Send to</legend><div class="seg2"><label><input type="radio" name="cvdest" value="pos" checked> POS</label><label><input type="radio" name="cvdest" value="invoices"> Invoices</label></div></fieldset>
+          <button class="btn pri" id="cvgo" onclick="BK.convertIt('${id}')">Convert to Sale</button></div>${hist}`;
+    }
+    const m = document.getElementById('bkmail');
+    if (m && LIVE) { try { const em = await LIVE.emails(id); const KIND = { request: 'Request received', booked: 'Booked', confirmed: 'Confirmed', moved: 'Changed', cancelled: 'Cancelled' };
+      const ST = { queued: 'waiting to send', sent: 'sent', failed: 'not sent', held: 'not sent (no address)' };
+      m.innerHTML = em.length ? em.map((x) => `<div>${esc(KIND[x.kind] || x.kind)}: <b>${esc(ST[x.status] || x.status)}</b>${x.sent_at ? ' · ' + esc(new Date(x.sent_at).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })) : ''}${x.error ? ' · ' + esc(x.error) : ''}</div>`).join('')
+        : (cust(b.cust).email ? 'None yet.' : 'No email address for this customer.'); } catch (e) { m.textContent = e.message; } }
+  };
+  BK.convertIt = async (id) => {
+    const desc = document.getElementById('cvdesc').value.trim(); const cents = centsOf(document.getElementById('cvamt').value);
+    const dest = (document.querySelector('input[name=cvdest]:checked') || {}).value;
+    if (!desc) return fail(new Error('Type what the sale is for.'));
+    if (Number.isNaN(cents) || (cents != null && cents < 0)) return fail(new Error('The amount should be a number, like 150 or 150.50 (or leave it empty).'));
+    if (!LIVE) { toast(`Demo: this would open a draft in ${DEST[dest]} for ${cust(B.find((x) => x.id === id).cust).name}. Nothing is sent.`); return; }
+    const btn = document.getElementById('cvgo'); btn.disabled = true; btn.textContent = 'Sending…';
+    convKey[id] = convKey[id] || `web-${id.slice(0, 8)}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    try { await LIVE.convert(id, dest, desc, cents, convKey[id]); delete convKey[id]; toast(`Sent to ${DEST[dest]}. Open the Bookings tab there on your PC.`); BK.fillBilling(id); }
+    catch (e) { btn.disabled = false; btn.textContent = 'Convert to Sale'; fail(e); }
+  };
+  BK.unconvert = async (cid, id) => { try { await LIVE.conversionCancel(cid); BK.fillBilling(id); toast('Taken back. Nothing was billed.'); } catch (e) { fail(e); } };
   const fail = (e) => { const x = document.getElementById('bkerr'); if (x) { x.innerHTML = `<div class="errbox" role="alert">${esc(e.message)}</div>`; window.scrollTo(0, 0); } else toast(e.message); };
   BK.step = async (id, st) => { try { await BK.status(id, st); route(); toast(`${LABEL[st]}. The office sees it straight away.`); } catch (e) { fail(e); } };
   BK.cancelIt = async (id) => { if (!confirm('Cancel this booking? The time becomes free straight away.')) return;
@@ -438,7 +492,8 @@
           <div class="f wide"><b>Where is it done?</b><label class="choice"><input type="radio" name="visit" value="0" ${x && x.visit ? '' : 'checked'}><span><b>In-house</b><br><small class="muted">The customer comes to you</small></span></label>
             <label class="choice"><input type="radio" name="visit" value="1" ${x && x.visit ? 'checked' : ''}><span><b>Call-out</b><br><small class="muted">You go to the customer's address: On my way and Arrived, the address, travel time</small></span></label></div>
           <label class="f">Length (minutes)<input class="i" name="minutes" type="number" min="5" max="10080" value="${(x && x.mins) || 60}"></label>
-          <label class="f">Price guide ($)<input class="i" name="price" inputmode="decimal" value="${esc(x ? dollars(x.price_cents) : '')}"><small>Optional. Shown only; Bookings never charges</small></label>
+          <label class="f">Price guide (${esc((LIVE && LIVE.currency) || 'USD')})<input class="i" name="price" inputmode="decimal" value="${esc(x ? dollars(x.price_cents) : '')}"><small>Optional. Shown only; Bookings never charges</small></label>
+          <label class="chk f wide"><input type="checkbox" name="online" value="1" ${!x || x.online !== false ? 'checked' : ''}> Show on the booking page</label>
           <details class="f wide more"${x && (x.travel || x.buffer || x.product_ref) ? ' open' : ''}><summary>More options</summary><div class="fields">
           <label class="f">Travel before (minutes)<input class="i" name="travel" type="number" min="0" max="480" value="${(x && x.travel) || 0}"><small>Call-outs only</small></label>
           <label class="f">Kept free after (minutes)<input class="i" name="after" type="number" min="0" max="480" value="${(x && x.buffer) || 0}"><small>Time to pack up or clean before the next one</small></label>
@@ -475,7 +530,7 @@
   const done = async (text, to) => { await BK.reload(); location.hash = to; route(); toast(text); };
   BK.saveSvc = async (e) => { const f = form(e); const kinds = f.needs.split(',');
     try { await LIVE.saveService({ ...(f.id ? { id: f.id } : {}), name: f.name, minutes: +f.minutes, travel_minutes: f.visit === '1' ? +f.travel : 0, buffer_after: +f.after, at_customer: f.visit === '1',
-      price_cents: Math.round((parseFloat(String(f.price).replace(/[^0-9.]/g, '')) || 0) * 100), product_ref: f.product || null, needs: kinds.map((k) => ({ kind: k })) });
+      price_cents: Math.round((parseFloat(String(f.price).replace(/[^0-9.]/g, '')) || 0) * 100), product_ref: f.product || null, online: f.online === '1', needs: kinds.map((k) => ({ kind: k })) });
       if (!STAFF.length) await done('Saved. Now add who does it: their working days and times.', '#services?t=staff'); else await done('Saved. Every PC has it now.', '#services?t=services'); } catch (err) { fail(err); } };
   BK.archiveSvc = async (id) => { if (!confirm('Stop offering this service? Its old bookings keep their details.')) return; try { await LIVE.saveService({ id, active: false }); await done('It\'s no longer offered.', '#services'); } catch (err) { fail(err); } };
   BK.saveStaff = async (e) => { const f = form(e); const days = new FormData(e.target).getAll('day'); const a = f.a || '08:00'; const z = f.z || '17:00';
@@ -598,8 +653,49 @@
       <section class="card"><h2>Time zone</h2><p class="small muted" style="margin-top:-4px">Every booking time is in this time zone, on every PC and phone.</p>
         ${full ? `<select class="i" style="max-width:320px" aria-label="Time zone" onchange="BK.setTz(this.value)">${zones.map((z) => `<option ${z === LIVE.tz ? 'selected' : ''}>${esc(z)}</option>`).join('')}</select>` : `<b>${esc(LIVE.tz)}</b>`}
         ${LIVE.loc ? '' : `<p class="errbox" style="margin-top:10px">Not saved yet${LIVE.locError ? ` (${esc(LIVE.locError)})` : ''}. Choose it above.</p>`}</section>
-      <section class="card"><h2>Who can use Bookings</h2><p class="small muted">People and what they can do are set in one place: <b>Riyeser Central → Control centre → People</b> (Bookings: Full, Add & edit, or View their own jobs).</p></section>`);
+      ${full ? '<section class="card" id="bkpage"><h2>Booking page</h2><p class="small muted">Loading…</p></section>' : ''}
+      <section class="card"><h2>Who can use Bookings</h2><p>Your access: <b>${esc(LEVEL_NAME[LIVE.level] || 'None')}</b></p>
+        <p class="small muted">People and what each can do (Full, Add & edit, or View their own jobs) are set in one place: <b>Riyeser Central → Control centre → People</b>, or <a href="../">Riyeser Link</a> → People.</p></section>`);
   }
+  const LEVEL_NAME = { 3: 'Full (set up, booking page, everything)', 2: 'Add & edit bookings', 1: 'View their own jobs' };
+  // ---------------------------------------------------------------- BK-01 / BK-03 / BK-04 the booking page (Full access)
+  // Saved on the server; the page at riyeser.com/book/<address> only takes bookings while it's Live.
+  BK.fillPage = async () => {
+    const el = document.getElementById('bkpage'); if (!el || !LIVE) return;
+    let p; try { p = await LIVE.pageGet(); } catch (e) { el.innerHTML = `<h2>Booking page</h2><p class="errbox">${esc(e.message)}</p>`; return; }
+    const STATE = { live: ['ok', 'Live: taking bookings'], unpublished: ['warn', 'Not published: takes no bookings'], draft: ['', 'Draft: not saved yet'] };
+    const st = STATE[p.state] || ['', p.state]; const chk = (k, l) => `<label class="chk"><input type="checkbox" id="pg_${k}" ${p[k] ? 'checked' : ''}> ${l}</label>`;
+    el.innerHTML = `<div class="row" style="justify-content:space-between"><h2 style="margin:0">Booking page</h2><span class="pill ${st[0]}">${esc(st[1])}</span></div>
+      <p class="small muted">Customers book themselves at your own address, with the same free times as the office. No account needed and no payment taken.</p>
+      ${p.state === 'live' ? `<div class="share"><div><b class="url">${esc(p.url)}</b><div class="row" style="margin-top:8px"><button class="btn sm" id="pgcopy" onclick="BK.copyLink()">Copy link</button><a class="btn sm" href="${esc(p.url)}" target="_blank" rel="noopener">Open</a><button class="btn sm" onclick="BK.qrDownload()">Download QR</button></div></div><div id="pgqr" class="qr" aria-label="QR code for ${esc(p.url)}"></div></div>` : ''}
+      ${p.ready ? '' : `<p class="errbox">${esc(p.not_ready)}</p>`}
+      <div class="stack" style="margin-top:12px">
+        <label class="f">Address<span class="addr"><span>riyeser.com/book/</span><input class="i" id="pg_slug" maxlength="40" value="${esc(p.slug)}" autocapitalize="off" spellcheck="false"></span></label>
+        <label class="f">Welcome text (optional)<input class="i" id="pg_intro" maxlength="300" value="${esc(p.intro || '')}"></label>
+        <div class="pair"><label class="f">New bookings<select class="i" id="pg_confirm_mode"><option value="instant" ${p.confirm_mode === 'instant' ? 'selected' : ''}>Confirm straight away</option><option value="request" ${p.confirm_mode === 'request' ? 'selected' : ''}>I'll confirm each one</option></select></label>
+          <label class="f">Requests not confirmed are let go after (hours)<input class="i" id="pg_request_hours" type="number" min="1" max="168" value="${p.request_hours}"></label></div>
+        <div class="pair"><label class="f">Customers can cancel online up to (hours before)<input class="i" id="pg_cancel_hours" type="number" min="0" max="720" value="${p.cancel_hours}"></label>
+          <label class="f">Earliest booking (minutes from now)<input class="i" id="pg_notice_minutes" type="number" min="0" max="10080" value="${p.notice_minutes}"></label></div>
+        <div class="pair"><label class="f">How far ahead (days)<input class="i" id="pg_days_ahead" type="number" min="1" max="365" value="${p.days_ahead}"></label>
+          <label class="f">Currency<select class="i" id="pg_currency">${['USD', 'FJD', 'AUD', 'NZD'].map((c) => `<option ${c === p.currency ? 'selected' : ''}>${c}</option>`).join('')}</select></label></div>
+        ${chk('show_prices', 'Show prices')}${chk('show_staff', 'Let customers choose who')}${chk('show_contact', 'Show our address and phone')}
+        <p class="small muted">Which services are on the page: Set up → Services → "Show on the booking page". ${p.online_services} shown now.</p>
+        <div class="actions" style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" onclick="BK.savePage(null)">Save</button>
+          ${p.state === 'live' ? '<button class="btn danger" onclick="BK.savePage(false)">Unpublish</button>' : `<button class="btn pri" onclick="BK.savePage(true)" ${p.ready ? '' : 'disabled'}>Save and publish</button>`}</div></div>`;
+    if (p.state === 'live' && window.qrcode) { const q = window.qrcode(0, 'M'); q.addData(p.url); q.make(); document.getElementById('pgqr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); BK.pageUrl = p.url; }
+  };
+  BK.savePage = async (publish) => {
+    const g = (k) => document.getElementById('pg_' + k); const n = (k) => parseInt(g(k).value, 10);
+    const settings = { slug: g('slug').value, intro: g('intro').value, confirm_mode: g('confirm_mode').value, request_hours: n('request_hours'), cancel_hours: n('cancel_hours'),
+      notice_minutes: n('notice_minutes'), days_ahead: n('days_ahead'), currency: g('currency').value, show_prices: g('show_prices').checked, show_staff: g('show_staff').checked, show_contact: g('show_contact').checked };
+    if (publish !== null) settings.enabled = publish;
+    try { await LIVE.pageSave(settings); LIVE.currency = settings.currency; await BK.fillPage(); toast(publish === true ? 'Published. Customers can book now.' : publish === false ? 'Unpublished. The page takes no bookings.' : 'Saved.'); }
+    catch (e) { fail(e); }
+  };
+  BK.copyLink = async () => { const u = BK.pageUrl; try { await navigator.clipboard.writeText(u); toast('Link copied.'); }
+    catch { const t = document.createElement('textarea'); t.value = u; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); toast('Link copied.'); } catch { prompt('Copy this link:', u); } t.remove(); } };
+  BK.qrDownload = () => { if (!window.qrcode || !BK.pageUrl) return; const q = window.qrcode(0, 'M'); q.addData(BK.pageUrl); q.make();
+    const a = document.createElement('a'); a.href = q.createDataURL(10, 16); a.download = 'booking-page-qr.gif'; document.body.appendChild(a); a.click(); a.remove(); };
   function reports() {
     return frame('reports', `<div class="head"><div><h1>Reports & settings</h1><p>How bookings are going (no money: that's in POS and Accounting)</p></div><select class="i" style="width:auto"><option>Last 30 days</option></select></div>
       <div class="grid4">${[['Bookings', '128'], ['Turned up', '92%'], ['No-shows', '3'], ['Booked online', '41%']].map(([l, n]) => `<div class="stat"><span>${l}</span><b>${n}</b></div>`).join('')}</div>
@@ -654,6 +750,8 @@
     const view = views[page] || overview;
     document.body.classList.remove('navopen');
     document.getElementById('root').innerHTML = view(q);
+    if (page === 'booking' && arg) BK.fillBilling(arg);
+    if (LIVE && page === 'reports') BK.fillPage();
     window.scrollTo(0, 0);
   }
   addEventListener('hashchange', route);

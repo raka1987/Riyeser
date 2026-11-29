@@ -5,8 +5,11 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlparse, parse_qsl
 DB = sys.argv[1]; ROOT = sys.argv[2]; PORT = int(sys.argv[3])
 def q(s): return "'" + str(s).replace("'", "''") + "'"
-def run(uid, sql):
-    pre = f"set role authenticated; select set_config('request.jwt.claim.sub', {q(uid)}, false); select set_config('request.jwt.claims', {q(json.dumps({'sub': uid, 'aal': 'aal2'}))}, false);"
+def run(uid, sql, ip='203.0.113.7'):
+    # signed in: the person's role and id; no session (the public booking page): the anon role, no id
+    hdr = q(json.dumps({'x-forwarded-for': ip}))
+    pre = (f"set role authenticated; select set_config('request.jwt.claim.sub', {q(uid)}, false); select set_config('request.jwt.claims', {q(json.dumps({'sub': uid, 'aal': 'aal2'}))}, false);" if uid
+           else "set role anon; select set_config('request.jwt.claim.sub', '', false); select set_config('request.jwt.claims', '{}', false);") + f" select set_config('request.headers', {hdr}, false);"
     p = subprocess.run(['psql', '-d', DB, '-At', '-v', 'ON_ERROR_STOP=1', '-c', pre + " select '@@OUT@@';" + sql], capture_output=True, text=True)
     if p.returncode:
         msg = re.search(r'ERROR:\s+(.*)', p.stderr); hint = re.search(r'HINT:\s+(.*)', p.stderr)
@@ -51,5 +54,5 @@ class H(SimpleHTTPRequestHandler):
         if not m: return self.out(404, {'message': 'not found'})
         body = json.loads(self.rfile.read(int(self.headers.get('Content-Length', 0))) or b'{}')
         args = ', '.join(f"{k} => {'null' if v is None else q(json.dumps(v) if isinstance(v, (dict, list)) else (str(v).lower() if isinstance(v, bool) else v))}" for k, v in body.items())
-        r, e = run(self.uid(), f"select to_json(public.{m.group(1)}({args}));"); self.out(400 if e else 200, e or r)
+        r, e = run(self.uid(), f"select to_json(public.{m.group(1)}({args}));", self.headers.get('X-Test-IP') or '203.0.113.7'); self.out(400 if e else 200, e or r)
 ThreadingHTTPServer(('127.0.0.1', PORT), H).serve_forever()

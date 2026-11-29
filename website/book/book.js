@@ -10,6 +10,11 @@
 (function () {
   'use strict';
   var API = '__RIYESER_API__';
+  // Riyeser Bookings' own engine (riyeser.com/link/bookings): the public functions bk_public_* through the REST API with
+  // the public key (it only allows what those functions allow). Tried first; a business still on the PC program falls
+  // back to the API above.
+  var REST = '__RIYESER_REST__';
+  var ANON = '__RIYESER_ANON__';
   var doc = document;
   var BASE = doc.body.getAttribute('data-base') || '/';
   var app = doc.getElementById('app');
@@ -120,7 +125,29 @@
     };
   }
   function previewLook() { try { var j = JSON.parse(localStorage.getItem('riyeser.book.preview') || 'null'); return j && Date.now() - (j.at || 0) < 864e5 ? j.look : null; } catch (e) { return null; } }
-  var api = preview ? sample(Object.assign({ demo: 'preview' }, previewLook() || {})) : slug === 'demo' ? sample() : real;
+  function rpc(fn, args) {
+    return fetch(REST.replace(/\/$/, '') + '/rpc/' + fn, { method: 'POST', headers: { apikey: ANON, Authorization: 'Bearer ' + ANON, 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(args), mode: 'cors', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer' })
+      .then(function (r) {
+        return r.text().then(function (t) {
+          var j = null; try { j = t ? JSON.parse(t) : null; } catch (x) { /* not JSON */ }
+          if (!r.ok) throw { status: r.status, code: r.status >= 500 ? 'unavailable' : 'http_' + r.status, message: null };
+          if (j && j.error) throw { status: 400, code: j.error.code, message: j.error.message, details: j.error.details || [] };
+          return j || {};
+        });
+      }, function () { throw { network: true }; });
+  }
+  var engine = {
+    profile: function () { return rpc('bk_public_page', { slug: slug }); },
+    slots: function (q) { return rpc('bk_public_slots', { slug: slug, service: q.service, from_day: q.from, days: q.days || 7, staff: q.staff || null }); },
+    send: function (body, idem) { return rpc('bk_public_book', { slug: slug, body: body, idem: idem }); },
+    event: function () { return Promise.resolve(S.done); },
+    manage: function (t) { return rpc('bk_public_manage', { token: t }); },
+    cancel: function (t) { return rpc('bk_public_cancel', { token: t }); },
+  };
+  var hasEngine = REST.indexOf('__') !== 0 && ANON.indexOf('__') !== 0;
+  var api = preview ? sample(Object.assign({ demo: 'preview' }, previewLook() || {})) : slug === 'demo' ? sample() : hasEngine ? engine : real;
+  var manageToken = (new URLSearchParams(location.search).get('m') || '').toLowerCase();
 
   // ---------------------------------------------------------------- plain words for what can go wrong
   function plain(e) {
@@ -220,11 +247,14 @@
       return '<label for="' + id + '"><span>' + label + '</span><' + (type === 'textarea' ? 'textarea' : 'input type="' + type + '"') + ' id="' + id + '" name="' + name + '"' + (more || '') + (e[name] ? ' aria-invalid="true" aria-describedby="' + id + '-e"' : '')
         + (type === 'textarea' ? '>' + esc(f[name] || '') + '</textarea>' : ' value="' + esc(f[name] || '') + '">') + (e[name] ? '<span class="fe" id="' + id + '-e">' + esc(e[name]) + '</span>' : '') + '</label>'; };
     return summary() + (S.msg ? '<p class="note bad" role="alert" tabindex="-1" id="formmsg">' + esc(S.msg) + '</p>' : '')
-      + '<form novalidate>' + fld('name', 'Your name', 'text', ' autocomplete="name" maxlength="120" required')
+      + '<form novalidate>' + (S.p.engine ? '<div class="two">' + fld('name', 'Your name', 'text', ' autocomplete="name" maxlength="120"') + fld('company', 'Business name <i>(if booking for one)</i>', 'text', ' autocomplete="organization" maxlength="120"') + '</div>'
+        : fld('name', 'Your name', 'text', ' autocomplete="name" maxlength="120" required'))
+      + (S.p.engine && svc() && svc().at_customer ? fld('address', 'Address <i>(where we come to)</i>', 'text', ' autocomplete="street-address" maxlength="300"') : '')
       + '<div class="two">' + fld('phone', 'Phone <i>(phone or email)</i>', 'tel', ' autocomplete="tel" inputmode="tel" maxlength="40"') + fld('email', 'Email', 'email', ' autocomplete="email" maxlength="200"') + '</div>'
       + fld('note', 'Anything we should know? <i>(optional)</i>', 'textarea', ' maxlength="2000" rows="3"')
-      + '<div class="row"><button class="btn pri" type="submit" id="send"' + (S.sending ? ' disabled' : '') + '>' + (S.sending ? 'Sending…' : S.failed ? 'Try again' : 'Request booking') + '</button></div>'
-      + '<p class="fine">' + esc(S.p.name) + ' confirms your booking by text or email. What you type goes only to them.</p></form>';
+      + '<div class="row"><button class="btn pri" type="submit" id="send"' + (S.sending ? ' disabled' : '') + '>' + (S.sending ? 'Sending…' : S.failed ? 'Try again' : S.p.mode === 'instant' ? 'Book now' : 'Request booking') + '</button></div>'
+      + '<p class="fine">' + (S.p.mode === 'instant' ? 'You\'re booked straight away. ' : esc(S.p.name) + ' confirms your booking by text or email. ')
+      + (S.p.engine && S.p.cancel_hours != null ? 'You can cancel online up to ' + esc(S.p.cancel_hours) + ' hours before. ' : '') + 'What you type goes only to ' + esc(S.p.name) + '. No payment is taken here.</p></form>';
   }
   function doneView() {
     var r = S.done || {}; var res = r.result || {}; var st = res.state || ''; var ok = st === 'confirmed';
@@ -233,6 +263,8 @@
       + (ok ? 'Booking confirmed' : bad ? 'This time couldn\'t be booked' : 'Booking request sent') + '</h2>' + summary()
       + '<p>' + esc(res.message || (ok ? 'See you then.' : bad ? 'Please choose another time or contact ' + S.p.name + '.' : S.p.name + ' will confirm your booking soon, by text or email.')) + '</p>'
       + (res.reference ? '<p class="hint">Reference: <span class="ref">' + esc(res.reference) + '</span></p>' : '')
+      + (res.manage ? '<p class="hint">Keep this link to see or cancel your booking: <a href="' + esc(manageUrl(res.manage)) + '">' + esc(manageUrl(res.manage).replace(/^https?:\/\//, '')) + '</a></p>'
+        + '<div class="row"><button type="button" class="btn" data-a="ics">Add to calendar</button></div>' : '')
       + '<div class="row"><button type="button" class="btn" data-a="again">Make another booking</button></div></div>';
   }
   function aside(p) {
@@ -272,18 +304,20 @@
   function readForm() { Array.prototype.forEach.call(app.querySelectorAll('form [name]'), function (i) { S.form[i.name] = i.value; }); }
   function check() {
     var f = S.form; var e = {};
-    if (!(f.name || '').trim()) e.name = 'Please type your name.';
+    if (!(f.name || '').trim() && !(f.company || '').trim()) e.name = S.p && S.p.engine ? 'Please type your name or your business name.' : 'Please type your name.';
+    var sv0 = svc(); if (sv0 && sv0.at_customer && !(f.address || '').trim()) e.address = 'Please type the address we should come to.';
     if (!(f.phone || '').trim() && !(f.email || '').trim()) e.phone = 'Please give a phone number or an email address.';
     if ((f.email || '').trim() && !/^[^\s@<>()",;:]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/.test(f.email.trim())) e.email = 'That email doesn\'t look right.';
     if ((f.phone || '').trim() && !/^[0-9 +().-]{5,40}$/.test(f.phone.trim())) e.phone = 'Use numbers, spaces and + ( ) - only.';
     return e;
   }
-  function fieldOf(path) { return /email/.test(path) ? 'email' : /phone/.test(path) ? 'phone' : /name/.test(path) ? 'name' : /notes?/.test(path) ? 'note' : ''; }
+  function fieldOf(path) { return /email/.test(path) ? 'email' : /phone/.test(path) ? 'phone' : /company/.test(path) ? 'company' : /name/.test(path) ? 'name' : /address/.test(path) ? 'address' : /notes?/.test(path) ? 'note' : ''; }
   function submit() {
     readForm(); S.errs = check(); S.msg = '';
     if (Object.keys(S.errs).length) { S.msg = 'Please check the details below.'; draw(); var bad = app.querySelector('[aria-invalid=true]'); if (bad) bad.focus(); say(S.msg); return; }
-    var f = S.form; var c = { name: f.name.trim() }; if ((f.email || '').trim()) c.email = f.email.trim(); if ((f.phone || '').trim()) c.phone = f.phone.trim();
-    var body = { service: S.svc, start: S.slot.start, customer: c }; if (S.slot.end) body.end = S.slot.end; if (S.staff) body.staff = S.staff; if ((f.note || '').trim()) body.notes = f.note.trim();
+    var f = S.form; var c = {}; if ((f.name || '').trim()) c.name = f.name.trim(); if ((f.company || '').trim()) c.company = f.company.trim();
+    if ((f.email || '').trim()) c.email = f.email.trim(); if ((f.phone || '').trim()) c.phone = f.phone.trim();
+    var body = { service: S.svc, start: S.slot.start, customer: c }; if ((f.address || '').trim()) body.address = f.address.trim(); if (S.slot.end) body.end = S.slot.end; if (S.staff) body.staff = S.staff; if ((f.note || '').trim()) body.notes = f.note.trim();
     var sig = JSON.stringify(body);
     if (!S.idem || sig !== S.sig) { S.idem = uuid(); S.sig = sig; }   // the same key when the same request is tried again
     S.sending = true; draw(); say('Sending…');
@@ -326,13 +360,54 @@
       if (a === 'reload') start();
       if (a === 'next') { S.from = addDays(S.from, 7); loadSlots('s-day-h'); }
       if (a === 'prev') { var t0 = today(tz()); S.from = addDays(S.from, -7) < t0 ? t0 : addDays(S.from, -7); loadSlots('s-day-h'); }
+      if (a === 'ics' && S.done && S.done.result) { var sv1 = svc(); icsDownload({ reference: S.done.result.reference, service: sv1 ? sv1.name : 'Booking', business: S.p.name, start: S.slot.start, end: S.slot.end, address: S.form.address || '' }); }
+      if (a === 'cancel-booking') { cancelBooking(); }
+      if (a === 'ics-manage' && S.m) icsDownload({ reference: S.m.reference, service: S.m.service, business: S.m.business, start: S.m.start, end: S.m.end, address: S.m.address || '' });
       if (a === 'again') { S.form = { name: S.form.name, phone: S.form.phone, email: S.form.email }; S.done = null; S.slot = null; S.svc = null; S.slots = null; S.msg = ''; draw('s-svc-h'); }
     });
     var f = app.querySelector('form'); if (f) f.onsubmit = function (e) { e.preventDefault(); if (!S.sending) submit(); };
   }
+  // ---------------------------------------------------------------- the customer's own booking (the link in the confirmation)
+  function manageUrl(t) { return location.origin + BASE + 'book/' + encodeURIComponent(slug) + '?m=' + encodeURIComponent(t); }
+  function icsDownload(b) {
+    var z = function (iso) { return new Date(iso).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, ''); };
+    var t = function (v) { return String(v || '').replace(/[\\;,]/g, function (c) { return '\\' + c; }).replace(/\r?\n/g, ' '); };
+    var lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Riyeser//Bookings//EN', 'BEGIN:VEVENT', 'UID:' + t(b.reference) + '@riyeser.com', 'DTSTAMP:' + z(new Date().toISOString()),
+      'DTSTART:' + z(b.start), 'DTEND:' + z(b.end || b.start), 'SUMMARY:' + t(b.service + ' with ' + b.business), 'DESCRIPTION:' + t('Reference ' + b.reference)].concat(b.address ? ['LOCATION:' + t(b.address)] : []).concat(['END:VEVENT', 'END:VCALENDAR']);
+    var a = doc.createElement('a'); a.href = URL.createObjectURL(new Blob([lines.join('\r\n')], { type: 'text/calendar' })); a.download = (b.reference || 'booking') + '.ics'; doc.body.appendChild(a); a.click(); a.remove();
+  }
+  function manageView(note) {
+    loading();
+    engine.manage(manageToken).then(function (m) {
+      S.m = m; var p = { name: m.business, phone: m.phone, colour: null };
+      var st = m.state === 'cancelled' ? 'Cancelled' : m.state === 'pending' ? 'Waiting for ' + m.business + ' to confirm' : m.state === 'done' ? 'Done' : 'Confirmed';
+      app.innerHTML = '<main class="card msg" id="main"><span class="logo" aria-hidden="true">' + esc(initials(m.business)) + '</span><h1 tabindex="-1" id="msghead">Your booking with ' + esc(m.business) + '</h1>'
+        + (note ? '<p class="note" role="status">' + esc(note) + '</p>' : '')
+        + '<dl class="mdl"><div><dt>What</dt><dd>' + esc(m.service) + ' · ' + esc(mins(m.minutes)) + '</dd></div><div><dt>When</dt><dd>' + esc(longDay(m.local_start.slice(0, 10))) + ' at ' + esc(timeLabel(m.local_start))
+        + ' <small>(' + esc(String(m.timezone).replace(/_/g, ' ')) + ' time)</small></dd></div>' + (m.address ? '<div><dt>Where</dt><dd>' + esc(m.address) + '</dd></div>' : '')
+        + '<div><dt>Reference</dt><dd class="ref">' + esc(m.reference) + '</dd></div><div><dt>Status</dt><dd><b>' + esc(st) + '</b></dd></div></dl>'
+        + (m.state !== 'cancelled' ? '<div class="row"><button type="button" class="btn" data-a="ics-manage">Add to calendar</button>' + (m.can_cancel ? '<button type="button" class="btn danger" data-a="cancel-booking">Cancel booking</button>' : '') + '</div>'
+          + (m.can_cancel ? '<p class="hint">You can cancel online up to ' + esc(m.cancel_hours) + ' hours before.</p>' : m.state !== 'done' ? '<p class="hint">It\'s less than ' + esc(m.cancel_hours) + ' hours away, so it can\'t be cancelled online. Please contact ' + esc(m.business) + (m.phone ? ' on <a href="tel:' + esc(String(m.phone).replace(/[^0-9+]/g, '')) + '">' + esc(m.phone) + '</a>' : '') + '.</p>' : '') : '')
+        + '<p><a href="' + BASE + 'book/' + esc(encodeURIComponent(m.slug || slug)) + '">Make another booking</a></p></main>' + foot();
+      wire(); doc.title = 'Your booking · ' + m.business; var hd = doc.getElementById('msghead'); if (hd) hd.focus();
+    }, function (e) { message({ title: 'We couldn\'t find that booking', text: (e && e.message) || plain(e), home: true, focus: true }); });
+  }
+  function cancelBooking() {
+    if (!window.confirm('Cancel this booking? The time will be given to someone else.')) return;
+    engine.cancel(manageToken).then(function () { manageView('Your booking is cancelled.'); }, function (e) { manageView((e && e.message) || plain(e)); });
+  }
+  function profileOf() {
+    if (api !== engine) return api.profile();
+    // not on the engine (or switched off there): the PC program's page, if it has one (it says "not taking online
+    // bookings" when it hasn't)
+    return engine.profile().catch(function (e) {
+      if (e && (e.code === 'page_not_found' || e.network || e.status >= 400)) { api = real; return real.profile(); }
+      throw e; });
+  }
   function start() {
     loading();
-    api.profile().then(function (p) {
+    if (manageToken && api === engine) { manageView(); return; }
+    profileOf().then(function (p) {
       S.p = p; paint(p.colour);
       if (!p.accepting || !(p.services || []).length) { notTaking(p); return; }
       doc.title = 'Book with ' + p.name;

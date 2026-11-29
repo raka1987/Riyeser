@@ -89,7 +89,12 @@ async function api(route) {
   const open = async (url, o = {}) => {
     const ctx = await b.newContext({ viewport: o.vp || { width: 1280, height: 900 }, colorScheme: o.dark ? 'dark' : 'light', locale: 'en-NZ', timezoneId: 'Pacific/Fiji', deviceScaleFactor: o.dpr || 1 });
     await ctx.route(API + '/**', api);
-    ctx.on('request', (r) => { const u = r.url(); if (!u.startsWith(SITE) && !u.startsWith(API) && !u.startsWith('data:')) external.push(u); });
+    // Riyeser Bookings' own engine (bk_public_*, the same Riyeser address) is asked first; these businesses aren't on it,
+    // so it answers "not found" and the page uses the PC program's API as before
+    const ENGINE = API.replace('/functions/v1/api', '/rest/v1/rpc/bk_public_');
+    await ctx.route(ENGINE + '**', (r) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' },
+      body: JSON.stringify({ error: { code: 'page_not_found', message: 'Not on the engine.' } }) }));
+    ctx.on('request', (r) => { const u = r.url(); if (!u.startsWith(SITE) && !u.startsWith(API) && !u.startsWith(ENGINE) && !u.startsWith('data:')) external.push(u); });
     const pg = await ctx.newPage(); pg.on('pageerror', (e) => errs.push(url + ': ' + e.message));
     await pg.addInitScript(() => { window.__csp = []; document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(e.violatedDirective + ' ' + e.blockedURI)); });
     await pg.goto(SITE + url); return pg;

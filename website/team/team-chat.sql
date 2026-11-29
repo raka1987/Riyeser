@@ -11781,7 +11781,8 @@ begin
     buffer_after = coalesce((s ->> 'buffer_after')::int, x.buffer_after), travel_minutes = coalesce((s ->> 'travel_minutes')::int, x.travel_minutes),
     at_customer = coalesce((s ->> 'at_customer')::boolean, x.at_customer), price_cents = coalesce((s ->> 'price_cents')::bigint, x.price_cents),
     max_quantity = coalesce((s ->> 'max_quantity')::int, x.max_quantity), assignment = coalesce(s ->> 'assignment', x.assignment),
-    product_ref = coalesce(s ->> 'product_ref', x.product_ref), active = coalesce((s ->> 'active')::boolean, x.active)
+    product_ref = coalesce(s ->> 'product_ref', x.product_ref), active = coalesce((s ->> 'active')::boolean, x.active),
+    online = coalesce((s ->> 'online')::boolean, x.online)   -- (column added with the release fixes, further down)
     where x.id = rid;
   if s ? 'needs' then
     delete from bk_service_needs where service_id = rid;
@@ -12568,3 +12569,17 @@ revoke all on function public.bk_public_page(text), public.bk_public_slots(text,
   public.bk_public_manage(text), public.bk_public_cancel(text) from public;
 grant execute on function public.bk_public_page(text), public.bk_public_slots(text, text, text, int, text), public.bk_public_book(text, jsonb, text),
   public.bk_public_manage(text), public.bk_public_cancel(text) to anon, authenticated;
+
+-- Anyone with Bookings access: the business's currency and whether its booking page is live (for the screens).
+create or replace function public.bk_info(ws uuid) returns json
+  language plpgsql stable security definer set search_path = public as $$
+declare p booking_pages;
+begin
+  if bk_level(ws) < 1 then perform bk_fail('forbidden', 'You don''t have access to Bookings in this business.'); end if;
+  select * into p from booking_pages where workspace_id = ws;
+  return json_build_object('currency', coalesce(p.currency, 'USD'), 'state', case when p.workspace_id is null then 'draft' when p.enabled then 'live' else 'unpublished' end,
+    'url', case when p.slug is not null then 'https://riyeser.com/book/' || p.slug end, 'mode', coalesce(p.confirm_mode, 'request'),
+    'requests', (select count(*) from bk_bookings b where b.workspace_id = ws and b.status = 'pending' and b.starts_at > now()));
+end $$;
+revoke all on function public.bk_info(uuid) from public, anon;
+grant execute on function public.bk_info(uuid) to authenticated;

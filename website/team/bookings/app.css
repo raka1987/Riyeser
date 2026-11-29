@@ -221,3 +221,19 @@ input.i[type=date]::-webkit-date-and-time-value, input.i[type=time]::-webkit-dat
   .content .card.bkform { overflow-x: hidden; padding: 16px; }
   .arow { padding: 10px; } .arow .times { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; } .arow .time { min-width: 0; }
 }
+
+/* Release fixes (30 Nov 2026): Convert to Sale, the booking page settings */
+.stack { display: flex; flex-direction: column; gap: 12px; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+fieldset.f { border: 0; padding: 0; margin: 0; min-width: 0; } fieldset.f legend { padding: 0; margin-bottom: 6px; font-weight: 600; font-size: 13.5px; }
+.seg2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.seg2 label { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; font-weight: 600; }
+.seg2 label:has(input:checked) { border-color: var(--bk); box-shadow: 0 0 0 2px color-mix(in srgb, var(--bk) 25%, transparent); }
+label.chk { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 500; cursor: pointer; } label.chk input { width: 20px; height: 20px; }
+.share { display: flex; gap: 16px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 12px; border: 1px solid var(--line); border-radius: 12px; margin-top: 10px; }
+.share .url { word-break: break-all; } .qr { width: 132px; height: 132px; flex: none; background: #fff; border-radius: 8px; } .qr svg { width: 100%; height: 100%; }
+.addr { display: flex; align-items: center; gap: 6px; } .addr > span { color: var(--muted, #64708a); white-space: nowrap; font-size: 14px; } .addr .i { flex: 1; min-width: 0; }
+@media (max-width: 760px) { .pair { grid-template-columns: 1fr; } .addr { flex-wrap: wrap; } .qr { width: 160px; height: 160px; } }
+/* BK-13: long names, business names and addresses wrap instead of pushing the page sideways */
+h1, h2, .kv > *, td, .li, .w, .w b, .hist span, .errbox, .pill, .card p { overflow-wrap: anywhere; min-width: 0; }
+.kv { grid-template-columns: minmax(84px, max-content) minmax(0, 1fr); }
