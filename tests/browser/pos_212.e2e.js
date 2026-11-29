@@ -4,6 +4,7 @@
 //   3. priced options: chosen at the till (a size that must be chosen, extras), on the receipt and the kitchen docket
 //   4. laybys (deposit, a payment, complete, cancel) and charging a sale to an account customer
 //   5. exchanges: items back and new ones in one sale; pay the difference, get it back, or a plain return
+//   6. labels: choose products and quantities, each label size, barcodes made for products with none, printed in the app
 // Each part checks its screens at 1366x768, 1024x768 and 390 wide: no sideways scroll, no script errors, nothing
 // hanging out of its box, and nothing of ours in a new window.
 //   python tests/browser/serve_pos_212.py 8341 retail &
@@ -314,6 +315,42 @@ async function layout(b, base, urls, label, prep) {
       check(await side(p2) <= 0 && !o.length && !p2.errs.length, `${w}x${h} Exchange or return (choose the items) fits ${o.join('; ')}`);
       await p2.context().close();
     }
+  }
+
+  // ================================================================ 6. barcode and shelf labels
+  if (want('labels')) {
+    const pg = await login(b, R); await pg.goto(R + '/retail/labels'); await pg.waitForLoadState('load');
+    check((await pg.textContent('.content')).includes('have no barcode') && await pg.isDisabled('#lprint'), 'Print labels says which products have no barcode; nothing to print yet');
+    await Promise.all([pg.waitForNavigation(), pg.click('form[action$="/barcodes"] button')]);
+    check((await pg.textContent('.content')).includes('now have a barcode') && !(await pg.textContent('.content')).includes('have no barcode'), 'Make barcodes gives every product a barcode');
+    const codes = await pg.$$eval('.tbl td.rt-code', tds => tds.map(t => t.textContent.trim()));
+    check(codes.length >= 4 && codes.every(c => /^20\d{11}$/.test(c)), `the new barcodes are 13-number in-store codes (${codes[0]})`);
+    await pg.click('[data-lfill="1"]'); await pg.fill('.lbq >> nth=0', '6');
+    check((await pg.textContent('#lcount')).includes('9 labels for 4 products'), 'the count of labels follows what is typed');
+    await pg.click('#lprev'); await pg.waitForSelector('#lprevCard:not([hidden])');
+    const fr = pg.frameLocator('#lframe'); await fr.locator('.lb').first().waitFor();
+    const n = await fr.locator('.lb').count(), svgs = await fr.locator('.lb svg').count();
+    check(n === 9 && svgs === 9, `the preview shows 9 labels, each with a barcode (${n}, ${svgs})`);
+    // every label keeps its content inside its own box, and the sheet's columns are the label paper's width
+    const fits = await pg.frames().find(f => f.url().includes('/labels/sheet')).evaluate(() => [...document.querySelectorAll('.lb')].every(l => { const b = l.getBoundingClientRect(); return l.scrollHeight <= l.clientHeight + 1 && [...l.children].every(c => { const r = c.getBoundingClientRect(); return r.left >= b.left - 0.5 && r.right <= b.right + 0.5 && r.bottom <= b.bottom + 0.5; }); }));
+    check(fits, 'name, price and barcode fit inside each label (A4, 24 to a sheet)');
+    await shot(pg, '06-labels-choose'); await pg.locator('#lprevCard').scrollIntoViewIfNeeded(); await pg.waitForTimeout(300); await shot(pg, '06-labels-preview');
+    for (const size of ['a4-65', 'a4-21', 'a4-14', 'letter-30', 'letter-10', 'roll-58', 'roll-80']) {
+      await pg.selectOption('#lsize', size); await pg.click('#lprev'); await pg.waitForTimeout(350);
+      const f = pg.frames().find(x => x.url().includes('size=' + size)); await f.waitForSelector('.lb');
+      const ok = await f.evaluate(() => [...document.querySelectorAll('.lb')].every(l => l.scrollHeight <= l.clientHeight + 1 && l.scrollWidth <= l.clientWidth + 1 && [...l.querySelectorAll('svg')].every(s => s.getBoundingClientRect().width > 60)));
+      check(ok, `${size}: every label's content fits its label`);
+    }
+    await pg.selectOption('#lsize', 'a4-24');
+    await pg.evaluate(() => { window.__printed = 0; }); await pg.click('#lprint'); await pg.waitForTimeout(1200);
+    check(await pg.evaluate(() => window.__printed) >= 1 && !pg.popups.length, 'Print the labels prints inside the app (no new window)');
+    // the till scans a made barcode
+    await openTill(pg, R); await pg.evaluate(c => { for (const ch of c) document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ch, bubbles: true })); document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); }, codes[1]);
+    await pg.waitForTimeout(300);
+    check((await pg.$$('#lines .cl')).length === 1, 'scanning a made barcode at the till adds the product');
+    check(!pg.errs.length && !pg.popups.length, `labels: no script errors, nothing in a new window ${pg.errs.join(' | ')}`);
+    await pg.context().close();
+    await layout(b, R, ['/retail/labels', '/retail/labels?q=zzzz', '/retail/labels?cat=Accessories'], 'labels');
   }
 
   await b.close();

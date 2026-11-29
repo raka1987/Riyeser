@@ -22,6 +22,8 @@ EXTRAS = [
      True),
     ("exchanges", "Exchanges in one step", "Return items and sell new ones in one sale: the customer pays or gets "
      "back the difference", None, True),
+    ("labels", "Barcode and shelf labels", "Print labels with name, price and barcode; make barcodes for products "
+     "that have none", None, True),
 ]
 EXTRA_KEYS = {e[0] for e in EXTRAS}
 
@@ -195,6 +197,7 @@ SCREENS = [
     ("modifiers", "retail.options", "Product options"),
     ("layby", "retail.laybys", "Laybys"),
     ("account_sales", "retail.accounts", "Account customers"),
+    ("labels", "retail.labels", "Print labels"),
 ]
 
 

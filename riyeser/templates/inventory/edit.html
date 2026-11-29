@@ -4,7 +4,7 @@
 <div class="head"><div><h1>{{ item.sku ~ ' ' ~ item.name if item else 'New item' }}</h1>
 {% if item and item.has_variants %}<p class="sub">A product with variants. What you set here (category, accounts, tax, name) applies to all of its variants; each variant's SKU, barcode, price, cost and stock are on its Variants page.</p>
 {% elif item and item.parent_id %}<p class="sub">A variant of <a href="{{ url_for('inventory.variants', iid=item.parent_id) }}">its product</a>. Its category, accounts and tax follow the product.</p>{% endif %}</div>
-{% if item and not item.parent_id %}<div class="actions">{% if retail_on('modifiers') %}<a class="btn" href="{{ url_for('retail.options', item=item.id) }}">Options (sizes, extras…)</a>{% endif %}<a class="btn" href="{{ url_for('inventory.variants', iid=item.id) }}">{{ 'Variants' if item.has_variants else 'Add variants (size, colour…)' }}</a></div>{% endif %}</div>
+{% if item and not item.parent_id %}<div class="actions">{% if retail_on('labels') and not item.has_variants %}<a class="btn" href="{{ url_for('retail.labels', items=item.id, q=item.sku) }}">Print a label</a>{% endif %}{% if retail_on('modifiers') %}<a class="btn" href="{{ url_for('retail.options', item=item.id) }}">Options (sizes, extras…)</a>{% endif %}<a class="btn" href="{{ url_for('inventory.variants', iid=item.id) }}">{{ 'Variants' if item.has_variants else 'Add variants (size, colour…)' }}</a></div>{% endif %}</div>
 <form method="post" class="card" id="itemForm"><div class="fields">
 <div><label>SKU / item number</label><input name="sku" value="{{ item.sku if item }}" required></div>
 <div><label>Name</label><input name="name" value="{{ item.name if item }}" required></div>

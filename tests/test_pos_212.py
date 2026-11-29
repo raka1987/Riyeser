@@ -1110,3 +1110,86 @@ def test_exchanges_off_and_on_a_2_11_0_file(old):
     r = sell(c, [{"ret": {"sale_id": sid, "line_id": lid, "qty": 1}}, {"item_id": old["tea"], "qty": 1}])
     assert r.status_code == 400 and "turned off" in r.get_json()["error"]
     assert b"mExch" not in c.get("/pos/").data
+
+
+# ================================================================ 6. barcode and shelf labels
+def test_code128_and_ean13_are_encoded_to_the_standard():
+    """Checked against ReportLab's own barcode tables (ReportLab is already used for the PDFs): the same bars."""
+    from riyeser import barcodes as BC
+    assert len(BC.CODE128) == 107 and len(set(BC.CODE128)) == 107
+    assert all(sum(map(int, p)) == 11 for p in BC.CODE128[:106]) and sum(map(int, BC.CODE128[106])) == 13
+    import reportlab.graphics.barcode.code128 as rl
+    for v in range(107):
+        assert "".join(str(ord(ch.lower()) - 96) for ch in rl._patterns[v]) == BC.CODE128[v]
+    # set B for text, set C (two numbers a symbol) for an even run of numbers; check symbol = weighted sum mod 103
+    assert BC.code128_values("AB-1") == [104, 33, 34, 13, 17, (104 + 33 + 68 + 39 + 68) % 103, 106]
+    assert BC.code128_values("123456") == [105, 12, 34, 56, (105 + 12 + 68 + 168) % 103, 106]
+    assert BC.code128_values("12345")[0] == 104                              # an odd count of numbers: set B
+    bits = BC.code128_modules("TEA-01")
+    assert len(bits) == 11 * (1 + 6 + 1) + 13 and bits.startswith("11010010000") and bits.endswith("1100011101011")
+    with pytest.raises(ValueError):
+        BC.code128_values("café")
+    # EAN-13: check digit, the 95 bars, and the same left / right halves as ReportLab
+    assert BC.ean_check_digit("400638133393") == "1" and BC.is_ean13("4006381333931")
+    assert not BC.is_ean13("4006381333932") and BC.as_ean13("036000291452") == "0036000291452"      # a UPC-A
+    bars = BC.ean13_modules("4006381333931")
+    assert len(bars) == 95 and bars[:3] == "101" and bars[45:50] == "01010" and bars[-3:] == "101"
+    from reportlab.graphics.barcode.eanbc import Ean13BarcodeWidget
+    w = Ean13BarcodeWidget("4006381333931")
+    left = []
+    w._encode_left("4006381333931", left.append)
+    assert bars[3:45] == "".join(left)
+    assert bars[50:92] == "".join(w._right[int(ch)] for ch in "333931")
+    # an in-store barcode: the 20 range, valid, different for every product, and never one already used
+    a, b2 = BC.new_ean13(7), BC.new_ean13(8)
+    assert a.startswith("20") and BC.is_ean13(a) and BC.is_ean13(b2) and a != b2
+    assert BC.new_ean13(7, taken={a}) != a
+    assert BC.modules("9300000000017")[0] == "code128"                       # 13 numbers with a wrong check digit
+    svg = BC.svg("4006381333931")
+    assert svg.startswith("<svg") and "crispEdges" in svg and svg.count("<rect") == 1 + 30 and BC.svg("café") == ""
+
+
+def test_the_labels_screen_makes_barcodes_and_lays_out_each_label_size(shop):
+    c = shop["admin"]
+    m = mug(shop)                                                               # no barcode yet
+    page = c.get("/retail/labels").data.decode()
+    assert "1 product has no barcode" in page and "Make barcodes" in page and "Tea" in page and "Mug" in page
+    assert "$15.00" in page and "9300000000017" in page                        # the price as the customer pays it
+    r = c.post("/retail/labels/barcodes", follow_redirects=True)
+    assert b"1 product now has a barcode" in r.data
+    from riyeser import barcodes as BC
+    code = one(shop, "SELECT barcodes FROM items WHERE id=?", m)
+    assert BC.is_ean13(code) and code.startswith("20")
+    assert one(shop, "SELECT barcodes FROM items WHERE id=?", shop["tea"]) == "9300000000017"     # untouched
+    assert b"Every product already has a barcode" in c.post("/retail/labels/barcodes", follow_redirects=True).data
+    assert f'"barcodes": ["{code}"]' in c.get("/pos/").data.decode()            # the till scans it
+    # a sheet: 3 mugs and 2 teas after 4 used labels; name, price, barcode on each
+    sheet = c.get(f"/retail/labels/sheet?size=a4-24&skip=4&show=name,price,barcode&items={m}x3,{shop['tea']}x2").data.decode()
+    assert sheet.count('class="lb"') == 5 and sheet.count("<svg") == 5 and sheet.count("$15.00") == 3
+    assert "size:A4" in sheet and "repeat(3,63.5mm)" in sheet and sheet.count("<div></div>") == 4
+    assert "onload" not in sheet and code in sheet
+    assert 'onload="setTimeout(()=>window.print(),300)"' in c.get(f"/retail/labels/sheet?items={m}x1&print=1").data.decode()
+    for size, mark in (("a4-65", "repeat(5,38.1mm)"), ("a4-21", "repeat(3,63.5mm)"), ("a4-14", "repeat(2,99.1mm)"),
+                       ("letter-30", "size:letter"), ("letter-10", "repeat(2,101.6mm)")):
+        assert mark in c.get(f"/retail/labels/sheet?size={size}&items={m}x40").data.decode()
+    roll = c.get(f"/retail/labels/sheet?size=roll-58&show=name,price&items={m}x2").data.decode()
+    assert "size:58mm auto" in roll and roll.count('class="pg"') == 2 and "<svg" not in roll
+    assert "size:80mm auto" in c.get(f"/retail/labels/sheet?size=roll-80&items={m}x1").data.decode()
+    assert b"No labels chosen" in c.get("/retail/labels/sheet").data
+    many = c.get(f"/retail/labels/sheet?size=a4-65&items={m}x70").data.decode()
+    assert many.count('class="pg"') == 2 and many.count('class="lb"') == 70      # a second sheet after 65
+    assert b"Print a label" in c.get(f"/inventory/{m}/edit").data
+    assert b"No product matches" in c.get("/retail/labels?q=zzzz").data
+
+
+def test_labels_off_and_who_may_make_barcodes(shop):
+    c = shop["admin"]
+    m = mug(shop)
+    add_user(shop, "casey", "cashier")
+    cash = shop["app"].test_client()
+    cash.post("/login", data={"username": "casey", "password": "pw-synthetic1"})
+    assert cash.get("/retail/labels").status_code == 200                        # a cashier can print labels
+    cash.post("/retail/labels/barcodes")
+    assert one(shop, "SELECT barcodes FROM items WHERE id=?", m) is None        # but not change products
+    c.post("/pos/setup", data={"mode": "retail", "features_for": "retail", "extras_shown": "1"})
+    assert b"is turned off" in c.get("/retail/labels").data and b"is turned off" in c.get("/retail/labels/sheet").data

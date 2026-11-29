@@ -1,0 +1,25 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Labels</title>
+{#- One label = name, price, barcode (an SVG stretched to the label's width) and the code under it. Sheets are laid
+    out in millimetres to match the label paper; a receipt-printer roll prints one label after another. -#}
+<style>
+@page{size:{% if size.roll %}{{ size.roll }}mm auto{% else %}{{ size.page }}{% endif %};margin:0}
+*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff;color:#000;font-family:Arial,Helvetica,sans-serif}
+.pg{position:relative;width:{{ size.roll or size.pw }}mm;{% if not size.roll %}height:{{ size.ph }}mm;{% endif %}overflow:hidden;page-break-after:always;break-after:page}
+.pg:last-child{page-break-after:auto;break-after:auto}
+{% if size.roll %}.pg{padding:2mm {{ (size.roll - size.w) / 2 }}mm}{% else %}.grid{position:absolute;top:{{ size.top }}mm;left:{{ size.left }}mm;display:grid;grid-template-columns:repeat({{ size.cols }},{{ size.w }}mm);grid-auto-rows:{{ size.h }}mm;column-gap:{{ size.gx }}mm;row-gap:{{ size.gy }}mm}{% endif %}
+.lb{width:{{ size.w }}mm;height:{{ size.h }}mm;padding:{{ 1.2 if size.h < 26 else 2 }}mm {{ 1.6 if size.w < 45 else 3 }}mm;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;text-align:center}
+.lb .nm{font-size:{{ 6.5 if size.h < 26 else 9 if size.w < 70 else 11 }}pt;font-weight:bold;line-height:1.1;max-height:2.2em;overflow:hidden}
+.lb .pr{font-size:{{ 9 if size.h < 26 else 14 if size.w < 70 else 18 }}pt;font-weight:bold;line-height:1.05}
+.lb .bc{display:block;width:{{ '92%' if size.w < 70 else '80%' }};height:{{ 5.5 if size.h < 26 else 9 if size.h < 36 else 11 }}mm;margin:0 auto}
+.lb .cd{font-size:{{ 5 if size.h < 26 else 6.5 }}pt;letter-spacing:.4px;line-height:1.1;font-family:"Courier New",monospace;margin-top:.5mm}
+.lb .sk{font-size:{{ 5 if size.h < 26 else 6.5 }}pt;line-height:1.1}
+.none{font:14px Arial;padding:20mm;text-align:center;color:#444}
+@media screen{body{background:#e9edf2}.pg{background:#fff;margin:10px auto;box-shadow:0 1px 6px rgba(0,0,0,.25)}.lb{outline:1px dashed #c5ccd6;outline-offset:-1px}}
+</style></head>
+<body{% if auto and count %} onload="setTimeout(()=>window.print(),300)"{% endif %}>
+{% macro label(i) %}<div class="lb">{% if 'name' in show %}<div class="nm">{{ i.name }}</div>{% endif %}{% if 'price' in show %}<div class="pr">{{ i.price|money }}</div>{% endif %}
+{% if 'barcode' in show %}<div>{{ barcode_svg(i.code, height=30)|safe }}<div class="cd">{{ i.code }}</div></div>{% endif %}{% if 'sku' in show %}<div class="sk">{{ i.sku }}</div>{% endif %}</div>{% endmacro %}
+{% if not count %}<div class="none">No labels chosen. Type how many labels each product needs, then press Preview.</div>
+{% elif size.roll %}{% for pg in pages %}<div class="pg">{{ label(pg[0]) }}</div>{% endfor %}
+{% else %}{% for pg in pages %}<div class="pg"><div class="grid">{% for i in pg %}{% if i %}{{ label(i) }}{% else %}<div></div>{% endif %}{% endfor %}</div></div>{% endfor %}{% endif %}
+</body></html>

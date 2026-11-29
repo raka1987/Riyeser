@@ -12,6 +12,7 @@ from .. import store_credit as SC
 from .. import loyalty as LY
 from .. import modifiers as MOD
 from .. import laybys as LB
+from .. import barcodes as BC
 
 bp = Blueprint("retail", __name__, url_prefix="/retail")
 
@@ -85,7 +86,7 @@ def gift_slip(cid):
     """A small slip to hand over with a store credit or gift card: its code and what is on it."""
     db = get_db()
     card = db.execute("SELECT * FROM gift_cards WHERE id=?", (cid,)).fetchone() or abort(404)
-    return render_template("retail/gift_slip.html", c=SC.as_json(db, card), card=card)
+    return render_template("retail/gift_slip.html", c=SC.as_json(db, card), card=card, barcode_svg=BC.svg)
 
 
 @bp.route("/gift-cards/<int:cid>/change", methods=["POST"])
@@ -688,3 +689,104 @@ def account_pay(cid):
     from ..countries import request_money
     flash("Payment taken: " + ", ".join(f"{request_money(a)} off {n}" for n, a in paid) + ".", "ok")
     return redirect(url_for("retail.accounts"))
+
+
+# ------------------------------------------------------------ barcode and shelf labels
+# Label stock: sheets (mm: the label, the page's top / left margin, the gap between columns) and receipt-printer rolls
+LABEL_SIZES = {
+    "a4-65": dict(name="A4 sheet · 65 labels (38.1 × 21.2 mm)", page="A4", pw=210, ph=297, cols=5, rows=13, w=38.1, h=21.2, top=10.7, left=4.7, gx=2.5, gy=0),
+    "a4-24": dict(name="A4 sheet · 24 labels (63.5 × 33.9 mm)", page="A4", pw=210, ph=297, cols=3, rows=8, w=63.5, h=33.9, top=12.9, left=7.2, gx=2.5, gy=0),
+    "a4-21": dict(name="A4 sheet · 21 labels (63.5 × 38.1 mm)", page="A4", pw=210, ph=297, cols=3, rows=7, w=63.5, h=38.1, top=15.1, left=7.2, gx=2.5, gy=0),
+    "a4-14": dict(name="A4 sheet · 14 labels (99.1 × 38.1 mm)", page="A4", pw=210, ph=297, cols=2, rows=7, w=99.1, h=38.1, top=15.1, left=4.7, gx=2.5, gy=0),
+    "letter-30": dict(name="US Letter sheet · 30 labels (2⅝ × 1 in)", page="letter", pw=215.9, ph=279.4, cols=3, rows=10, w=66.7, h=25.4, top=12.7, left=4.8, gx=3.2, gy=0),
+    "letter-10": dict(name="US Letter sheet · 10 labels (4 × 2 in)", page="letter", pw=215.9, ph=279.4, cols=2, rows=5, w=101.6, h=50.8, top=12.7, left=4.0, gx=4.8, gy=0),
+    "roll-58": dict(name="Receipt printer · 58 mm paper", roll=58, w=48, h=30),
+    "roll-80": dict(name="Receipt printer · 80 mm paper", roll=80, w=72, h=34),
+}
+LABEL_SHOWS = (("name", "Product name"), ("price", "Price"), ("barcode", "Barcode"), ("sku", "Product code"))
+
+
+def _label_items(db, q="", cat=""):
+    from .pos import _price_inc
+    rows = db.execute("SELECT i.*, t.rate, p.name pname, p.category pcat FROM items i LEFT JOIN tax_codes t ON"
+                      " t.id=i.sale_tax_code_id LEFT JOIN items p ON p.id=i.parent_id WHERE i.active=1 AND i.is_sold=1"
+                      " AND i.has_variants=0 ORDER BY COALESCE(i.category, p.category, '~'), i.name").fetchall()
+    out = []
+    for r in rows:
+        category = r["category"] or r["pcat"] or ""
+        codes = [b.strip() for b in (r["barcodes"] or "").split(",") if b.strip()]
+        if cat and category != cat:
+            continue
+        if q and q not in (r["name"] + " " + r["sku"] + " " + " ".join(codes)).lower():
+            continue
+        out.append(dict(id=r["id"], name=r["name"], sku=r["sku"], category=category, price=_price_inc(r, r["rate"]),
+                        barcode=codes[0] if codes else "", code=codes[0] if codes else r["sku"],
+                        stock=r["qty_on_hand"] if r["is_inventoried"] else None))
+    return out
+
+
+@bp.route("/labels")
+def labels():
+    off = _need("labels")
+    if off:
+        return off
+    db = get_db()
+    q, cat = (request.args.get("q") or "").strip().lower(), request.args.get("cat") or ""
+    every = _label_items(db)
+    items = [i for i in every if (not cat or i["category"] == cat) and
+             (not q or q in (i["name"] + " " + i["sku"] + " " + i["barcode"]).lower())]
+    pre = {int(x) for x in (request.args.get("items") or "").split(",") if x.isdigit()}
+    return render_template("retail/labels.html", items=items[:400], more=max(len(items) - 400, 0), q=request.args.get("q") or "",
+                           cat=cat, cats=sorted({i["category"] for i in every if i["category"]}), sizes=LABEL_SIZES,
+                           shows=LABEL_SHOWS, without=sum(1 for i in every if not i["barcode"]), any_items=bool(every),
+                           pre=pre, can_change=_can_edit_products())
+
+
+@bp.route("/labels/sheet")
+def labels_sheet():
+    """The labels themselves, laid out for the chosen sheet or roll. ?print=1 prints as soon as it opens."""
+    off = _need("labels")
+    if off:
+        return off
+    db = get_db()
+    size = LABEL_SIZES.get(request.args.get("size")) or LABEL_SIZES["a4-24"]
+    show = {k for k, _n in LABEL_SHOWS if k in (request.args.get("show") or "name,price,barcode").split(",")}
+    by_id = {i["id"]: i for i in _label_items(db)}
+    labels_ = []
+    for part in (request.args.get("items") or "").split(","):
+        iid, _x, n = part.partition("x")
+        if iid.isdigit() and int(iid) in by_id:
+            n = min(max(int(n) if n.isdigit() else 1, 0), 500)
+            labels_ += [by_id[int(iid)]] * n
+    labels_ = labels_[:2000]
+    skip = 0 if size.get("roll") else min(max(opt_int(request.args.get("skip")) or 0, 0),
+                                          size["cols"] * size["rows"] - 1)
+    cells = [None] * skip + labels_
+    per = 1 if size.get("roll") else size["cols"] * size["rows"]
+    pages = [cells[n:n + per] for n in range(0, len(cells), per)] or [[]]
+    return render_template("retail/labels_sheet.html", size=size, pages=pages, show=show, count=len(labels_),
+                           auto=bool(request.args.get("print")), barcode_svg=BC.svg, kind=lambda c: BC.modules(c)[0])
+
+
+@bp.route("/labels/barcodes", methods=["POST"])
+@guarded
+@once
+def labels_barcodes():
+    """Give an in-store barcode (EAN-13 in the 20... range) to every product that has none."""
+    db = get_db()
+    if not _can_edit_products():
+        raise PostingError("Your user can't change products. Ask a manager.")
+    taken = set()
+    for r in db.execute("SELECT barcodes FROM items WHERE barcodes IS NOT NULL"):
+        taken.update(b.strip() for b in r["barcodes"].split(",") if b.strip())
+    n = 0
+    for r in db.execute("SELECT id FROM items WHERE active=1 AND is_sold=1 AND has_variants=0 AND"
+                        " (barcodes IS NULL OR TRIM(barcodes)='')").fetchall():
+        code = BC.new_ean13(r["id"], taken)
+        taken.add(code)
+        db.execute("UPDATE items SET barcodes=? WHERE id=?", (code, r["id"]))
+        n += 1
+    audit(db, "barcodes_made", f"{n} products")
+    flash(f"{n} product{' now has' if n == 1 else 's now have'} a barcode. Print their labels and the till will scan them."
+          if n else "Every product already has a barcode.", "ok")
+    return redirect(url_for("retail.labels"))

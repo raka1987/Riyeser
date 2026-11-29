@@ -42,3 +42,9 @@
 <li>Returns need a manager, exactly like a refund (managers confirm their own).</li>
 <li><b>In the books:</b> the returned items are refunded off the old sale (their {{ tl.tax if tl.has_tax else 'tax' }} comes back and the stock returns to the shelf at what it cost), and the new items are a new sale with their own {{ tl.tax if tl.has_tax else 'tax' }}. The receipt shows both.</li>
 <li>A sale that was part of an exchange can't be voided: refund its items instead.</li></ul></div>{% endif %}
+{% if retail_on('labels') %}<div class="card"><h2 id="labels">Barcode and shelf labels</h2><ul>
+<li><b>Print labels:</b> <b>Print labels</b> in the menu. Type how many labels each product needs (or tap “1 of each shown” or “As many as are in stock”), choose the label paper, press <b>Preview</b>, then <b>Print the labels</b>. A product's page has a <b>Print a label</b> button too.</li>
+<li><b>Label paper:</b> common A4 and US Letter sheets of sticky labels, or strips on a 58 mm or 80 mm receipt printer. Print at 100% (“actual size”), not “fit to page”, so the labels line up. If a sheet is partly used, say how many labels are gone and printing starts after them.</li>
+<li><b>What is on a label:</b> the name, the price as the customer pays it, the barcode and (if you tick it) the product code.</li>
+<li><b>Products with no barcode:</b> press <b>Make barcodes</b> and Riyeser gives each one a 13-number in-store barcode (starting with 20, the range kept for a shop's own numbers). Until then the label carries the product code as a barcode, which the till scans as well.</li>
+<li>The barcodes are made on this PC: nothing is sent anywhere and it works without the internet.</li></ul></div>{% endif %}
