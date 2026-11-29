@@ -34,8 +34,10 @@ UNCATEGORISED = "No category"
 
 # ------------------------------------------------------------ who may see them
 def can_see_reports():
-    """Owners, managers and supervisors (Sales: Full). A cashier sees the Today screen, not the business's figures."""
-    return perms.can("sales", perms.FULL)
+    """Administrators only: the business's figures are confidential. Staff have the till's own end-of-day screens
+    (Today's sales, the X-read and the Z-report when they close the till)."""
+    u = g.get("user")
+    return bool(u) and u["role"] == "admin"
 
 
 @bp.app_template_global()
@@ -48,8 +50,8 @@ def pos_can_see_reports():
 
 def _guard():
     if not can_see_reports():
-        flash("Reports are for managers. Ask a manager or the owner to open them.", "error")
-        return redirect(url_for("pos.sales"))
+        flash("Sales reports are for administrators.", "error")
+        return redirect(url_for("pos.register"))
     return None
 
 
@@ -362,7 +364,7 @@ def reports():
     return render_template("pos/reports.html", fig=figures(db, start, end), start=start, end=end, preset=key,
                            presets=PRESETS, label=period_label(start, end), mode=mode, features=sorted(features),
                            tills=_tills(db), settings=report_settings(db), email_ready=_email_ready(db),
-                           can_setup=perms.can("setup", perms.FULL), csv_kinds=CSV_KINDS, active="reports",
+                           can_setup=True, csv_kinds=CSV_KINDS,
                            **approval_ctx(db))
 
 
@@ -658,10 +660,10 @@ def _email_ready(db):
 
 @bp.route("/reports/email", methods=["POST"])
 def reports_email_settings():
-    """Where reports are emailed, and whether each Z-report goes there when a till is closed (Setup: Full)."""
-    if not perms.can("setup", perms.FULL):
-        flash("Only someone who can change POS setup can change where reports are emailed.", "error")
-        return redirect(url_for("pos.reports"))
+    """Where reports are emailed, and whether each Z-report goes there when a till is closed (administrators)."""
+    stop = _guard()
+    if stop:
+        return stop
     db = get_db()
     to = (request.form.get("email_to") or "").strip()
     on = bool(request.form.get("email_on_close"))

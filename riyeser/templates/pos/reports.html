@@ -1,9 +1,10 @@
-{% extends "pos/_pos.html" %}{% set active = 'reports' %}
-{% block title %}Reports {{ start }} to {{ end }}{% endblock %}
-{% block css %}
-.today{padding:20px 22px 40px;max-width:1320px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
-.h1{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
-.h1 h1{margin:0;font-size:30px;letter-spacing:-.5px}.h1 p{margin:4px 0 0;color:var(--muted)}
+{% extends "base.html" %}
+{% block title %}Sales reports{% endblock %}
+{% block content %}
+<style>
+.rpt{--green:#0e7c72;--green-l:#e6f4f2;--green-d:#0b5f57;--line2:var(--line-2)}
+.rpt .card{padding:0;margin:0}.rpt .card.pd{padding:20px}.rpt .card.kpi{padding:16px 18px}
+.rpt.today{max-width:1320px;display:flex;flex-direction:column;gap:18px}
 .acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .pills{display:flex;gap:6px;flex-wrap:wrap}
 .pills a{padding:8px 14px;border-radius:999px;border:1.5px solid var(--line2);background:#fff;text-decoration:none;color:var(--ink);font-weight:600;font-size:14px;white-space:nowrap}
@@ -34,15 +35,14 @@ table.t td small{color:var(--muted)}
 .mail input[type=email]{border:1.5px solid var(--line2);border-radius:12px;padding:10px 12px;min-height:44px;min-width:260px;background:#fff}
 .mail label{display:flex;gap:8px;align-items:center}
 @media (max-width:1100px){.k4{grid-template-columns:repeat(2,1fr)}.g2{grid-template-columns:1fr}}
-@media (max-width:700px){.today{padding:14px 14px 30px}.h1 h1{font-size:24px}table.t th,table.t td{padding:9px;font-size:14px}}
-@media print{.tbar,.noprint{display:none!important}.shell{height:auto}.main{overflow:visible}body{background:#fff}.card{box-shadow:none;break-inside:avoid}[data-ex]{display:block!important}}
-{% endblock %}
-{% block body %}
+@media (max-width:700px){table.t th,table.t td{padding:9px;font-size:14px}}
+@media print{.side,.top,.noprint{display:none!important}body{background:#fff}.card{box-shadow:none;break-inside:avoid}[data-ex]{display:block!important}}
+</style>
 {% set t = fig.totals %}{% set x = fig.tax %}{% set ex = fig.exceptions %}
 {% set q = {'start': start, 'end': end} %}
-<div class="today">
-  <div class="h1"><div><h1>Reports</h1><p>{{ label }} · {{ company.name }}</p></div>
-    <div class="acts noprint"><a class="btn sm go" href="{{ url_for('pos.reports_pdf', **q) }}">Download PDF</a><button type="button" class="btn sm" onclick="print()">Print</button><a class="btn sm" href="{{ url_for('pos.reports_csv', kind='summary', **q) }}">Summary (CSV)</a><a class="btn sm" href="{{ url_for('pos.reports_csv', kind='sales', **q) }}">Every sale (CSV)</a><a class="btn sm" href="{{ url_for('help.index') }}#pos">Help</a></div></div>
+<div class="today rpt">
+  <div class="head"><div><h1>Sales reports</h1><p class="sub">{{ label }} · {{ company.name }} · only administrators see this page</p></div>
+    <div class="actions acts noprint"><a class="btn sm pri" href="{{ url_for('pos.reports_pdf', **q) }}">Download PDF</a><button type="button" class="btn sm" onclick="print()">Print</button><a class="btn sm" href="{{ url_for('pos.reports_csv', kind='summary', **q) }}">Summary (CSV)</a><a class="btn sm" href="{{ url_for('pos.reports_csv', kind='sales', **q) }}">Every sale (CSV)</a><a class="btn sm" href="{{ url_for('help.index') }}#pos">Help</a></div></div>
 
   <div class="card pd noprint" style="display:flex;flex-direction:column;gap:12px">
     <nav class="pills" aria-label="Quick dates">{% for k, name in presets %}<a href="{{ url_for('pos.reports', p=k) }}" class="{{ 'on' if preset == k }}">{{ name }}</a>{% endfor %}</nav>

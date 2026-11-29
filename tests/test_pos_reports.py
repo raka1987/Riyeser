@@ -182,28 +182,31 @@ def test_dates_from_the_address_are_checked(shop):
 
 
 # ------------------------------------------------------------ the screen, who sees it, and the standalone app
-def test_reports_open_in_riyeser_pos_for_managers_not_cashiers(shop):
+def test_reports_are_in_the_back_office_for_administrators_only(shop):
     s = shop
     a_week_of_trade(s)
     page = s["admin"].get("/pos/reports?p=this_month").get_data(as_text=True)
-    for words in ("Reports", "GST summary", "By day", "Products", "Categories", "By cashier", "To check",
+    for words in ("Sales reports", "GST summary", "By day", "Products", "Categories", "By cashier", "To check",
                   "Rang up twice", "Bread", "Bakery", "(1A)", "(G1)"):
         assert words in page, words
-    assert 'href="/pos/reports"' in s["admin"].get("/pos/sales").get_data(as_text=True)    # in the menu
-    # a cashier gets the Today screen, not the business's figures
+    assert 'class="side"' in page                                  # the back office, not the till screen
+    assert 'href="/pos/reports"' in s["admin"].get("/inventory/").get_data(as_text=True)   # in its menu
+    assert "/pos/reports" not in s["admin"].get("/pos/").get_data(as_text=True)           # not on the till
+    assert "/pos/reports" not in s["admin"].get("/pos/sales").get_data(as_text=True)
+    # staff: a cashier, a supervisor and even a manager (everything but users) are kept out, and see no link
     add_user(s, "casey", "cashier", full="Casey Cashier")
-    cashier = s["app"].test_client()
-    cashier.post("/login", data={"username": "casey", "password": "pw-synthetic1"})
-    r = cashier.get("/pos/reports")
-    assert r.status_code == 302 and r.headers["Location"].endswith("/pos/sales")
-    assert cashier.get("/pos/reports/products.csv").status_code == 302
-    assert "/pos/reports" not in cashier.get("/pos/sales").get_data(as_text=True)
-    # a supervisor (Sales: Full) can see them, but can't change where reports are emailed
     add_user(s, "sam", "supervisor", full="Sam Supervisor")
-    sup = s["app"].test_client()
-    sup.post("/login", data={"username": "sam", "password": "pw-synthetic1"})
-    assert sup.get("/pos/reports").status_code == 200
-    sup.post("/pos/reports/email", data={"email_to": "me@example.com", "email_on_close": "1"})
+    add_user(s, "mo", "manager", full="Mo Manager")
+    for name in ("casey", "sam", "mo"):
+        k = s["app"].test_client()
+        k.post("/login", data={"username": name, "password": "pw-synthetic1"})
+        for url in ("/pos/reports", "/pos/reports/products.csv", "/pos/reports/report.pdf"):
+            r = k.get(url)
+            assert r.status_code == 302 and r.headers["Location"].endswith("/pos/"), (name, url)
+        assert k.post("/pos/reports/send", data={"to": "me@example.com"}).status_code == 302
+        k.post("/pos/reports/email", data={"email_to": "me@example.com", "email_on_close": "1"})
+        assert "/pos/reports" not in k.get("/inventory/", follow_redirects=True).get_data(as_text=True), name
+        assert "/pos/reports" not in k.get("/pos/sales").get_data(as_text=True), name
     with s["app"].app_context():
         assert R.report_settings(get_db())["email_to"] == ""
 
@@ -359,8 +362,3 @@ def test_the_whole_report_downloads_as_a_pdf(shop):
     # a business with no sales tax: no tax summary
     run(s, "UPDATE company SET country='NZ', tax_name='None' WHERE id=1")
     assert "GST summary" not in pdf_text(c.get("/pos/reports/report.pdf?p=today").get_data())
-    # a cashier can't download it
-    add_user(s, "casey", "cashier")
-    k = s["app"].test_client()
-    k.post("/login", data={"username": "casey", "password": "pw-synthetic1"})
-    assert k.get("/pos/reports/report.pdf").status_code == 302
