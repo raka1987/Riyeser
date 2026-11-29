@@ -164,3 +164,25 @@ def ensure_schema(db):
     # return is linked to the new sale it paid towards (and the new sale to the receipt it exchanged)
     _add(db, "pos_refunds", (("written_off", "TEXT"), ("exchange_sale_id", "INTEGER REFERENCES pos_sales(id)")))
     _add(db, "pos_sales", (("exchanged_from", "INTEGER REFERENCES pos_sales(id)"),))
+    # ---- 2.12.0: store credit (riyeser/views/pos_credit.py). A voucher is what the shop owes the customer: issued by a
+    # refund (or a return without a receipt) and spent at the till, in part or all at once. Its balance is always
+    # its amount less what has been spent; the Store Credit Owed account holds the total of all balances.
+    db.execute("""CREATE TABLE IF NOT EXISTS pos_vouchers (
+        id INTEGER PRIMARY KEY, code TEXT NOT NULL UNIQUE, amount INTEGER NOT NULL, balance INTEGER NOT NULL,
+        refund_id INTEGER REFERENCES pos_refunds(id), return_id INTEGER, contact_id INTEGER REFERENCES contacts(id),
+        note TEXT, created_by INTEGER REFERENCES users(id),
+        created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')))""")
+    db.execute("""CREATE TABLE IF NOT EXISTS pos_voucher_uses (
+        id INTEGER PRIMARY KEY, voucher_id INTEGER NOT NULL REFERENCES pos_vouchers(id),
+        sale_id INTEGER REFERENCES pos_sales(id), amount INTEGER NOT NULL, entry_id INTEGER,
+        created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')))""")
+    _add(db, "pos_tenders", (("voucher_id", "INTEGER REFERENCES pos_vouchers(id)"),))
+    # ---- 2.12.0: returns without a receipt: no sale to refund against, so they're kept here (lines: JSON list of
+    # {item_id, name, qty, each, net, tax, faulty}). Paid back in cash or as store credit, always with a manager.
+    db.execute("""CREATE TABLE IF NOT EXISTS pos_returns (
+        id INTEGER PRIMARY KEY, entry_id INTEGER REFERENCES journal_entries(id), method TEXT NOT NULL,
+        amount INTEGER NOT NULL, tax INTEGER NOT NULL DEFAULT 0, lines TEXT NOT NULL, reason TEXT,
+        user_id INTEGER REFERENCES users(id), approval_id INTEGER REFERENCES pos_approvals(id),
+        till_id INTEGER REFERENCES pos_tills(id), shift_id INTEGER REFERENCES pos_shifts(id),
+        voucher_id INTEGER REFERENCES pos_vouchers(id),
+        created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')))""")

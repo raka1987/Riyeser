@@ -111,10 +111,53 @@ const visible = (pg, sel) => pg.locator(sel).isVisible();
   check((await pg.textContent('#rtLines')).includes('1 can be returned'), 'All sales: the second wax is still there to return');
   await pg.click('[data-rtclose]');
   check(!pg.errs.length, 'no script errors on the receipt screens ' + pg.errs.join(' | '));
+  // ---- 4. the second wax back as store credit: the voucher, printed with its code
+  await pg.goto(R + `/pos/receipt/${s1.sale_id}/view`); pg.errs.length = 0;
+  await pg.click(`[data-return="${s1.sale_id}"]`); await pg.waitForSelector('#mRet.show');
+  await pg.click('[data-rtinc="0"]'); await pg.click('[data-rtm="credit"]'); await pg.click('#rtGo'); await approve(pg, 'Customer changed mind');
+  await pg.waitForSelector('#mCredit.show');
+  const code = (await pg.textContent('#crCode')).trim();
+  check(/^SC-[A-Z0-9]{8}$/.test(code) && money(await pg.textContent('#crAmt')) === 550, `store credit ${code} for 5.50`);
+  await Promise.all([pg.waitForNavigation(), pg.click('#crPrint')]);
+  check((await pg.textContent('body')).includes('STORE CREDIT') && (await pg.content()).includes('Barcode ' + code), 'the voucher prints with its code and barcode');
+  // ---- 5. spend it at the till: 5.50 of credit towards a 22.00 cap, the rest in cash
+  await pg.goto(R + '/pos/'); pg.errs.length = 0;
+  await pg.click(`[data-id="${cap}"]`); await pg.click('#pay'); await pg.waitForSelector('#pPay.show');
+  check(await visible(pg, '#mCreditBtn'), 'the pay screen offers Store credit');
+  await pg.click('[data-m="credit"]'); await pg.fill('#scCode', 'sc-nope0000'); await pg.press('#scCode', 'Enter');
+  await pg.waitForFunction(() => document.querySelector('#payErr').textContent.length > 0);
+  check(/No store credit has the code/.test(await pg.textContent('#payErr')), 'a wrong code says so');
+  await pg.click('[data-m="credit"]'); await pg.fill('#scCode', code.toLowerCase()); await pg.press('#scCode', 'Enter');
+  await pg.waitForFunction(() => document.querySelector('#paidList').textContent.includes('Store credit'));
+  check(money(await pg.textContent('#leftAmt')) === 2200 - 550, 'store credit takes 5.50 off: 16.50 left to pay');
+  await pg.click('[data-m="cash"]'); await pg.click('#quick button >> nth=0'); await pg.click('#complete');
+  await pg.waitForSelector('#pDone.show');
+  const v = await api(pg, '/pos/credit?code=' + code);
+  check(!v.ok && /all been used/.test(v.error), 'the store credit is used up');
+  check(!pg.errs.length, 'no script errors paying with store credit ' + pg.errs.join(' | '));
+  // ---- 6. a return without a receipt: search, lower the price, faulty, as store credit
+  await pg.goto(R + '/pos/'); pg.errs.length = 0;
+  await pg.click('#retBtn'); await pg.waitForSelector('#mFind.show'); await pg.click('#fdNoRc'); await pg.waitForSelector('#mNoRc.show');
+  await pg.fill('#nrQ', 'hood'); await pg.click('#nrHits [data-nradd] >> nth=0');
+  check((await pg.textContent('#nrLines')).includes('Surf Hoodie') && money(await pg.textContent('#nrTotal')) === 6600, 'found the hoodie: 66.00');
+  await pg.fill('[data-nreach="0"]', '80'); await pg.press('[data-nreach="0"]', 'Tab');
+  check(money(await pg.textContent('#nrTotal')) === 6600, 'the price paid back can\u2019t be more than it sells for');
+  await pg.fill('[data-nreach="0"]', '40'); await pg.press('[data-nreach="0"]', 'Tab');
+  check(money(await pg.textContent('#nrTotal')) === 4000, 'a lower price: 40.00');
+  await pg.check('[data-nrfaulty="0"]');
+  check(/store credit/i.test(await pg.textContent('#nrGo')), 'store credit is the first choice without a receipt');
+  await pg.click('#nrGo'); await approve(pg, 'No receipt');
+  await pg.waitForSelector('#mCredit.show');
+  check(money(await pg.textContent('#crAmt')) === 4000, 'store credit of 40.00 for the return without a receipt');
+  await pg.click('#crDone');
+  check(!pg.errs.length, 'no script errors returning without a receipt ' + pg.errs.join(' | '));
   // the owner's report shows the exchange and the faulty item
   await pg.goto(R + '/pos/reports?p=today');
   const rep = await pg.textContent('body');
   check(rep.includes('Exchange for ') && rep.includes('not restocked'), 'Sales reports list the exchange and the faulty return');
+  check(rep.includes('No receipt: store credit') && rep.includes('Store credit'), 'Sales reports list the return without a receipt and the store credit');
+  await pg.goto(R + '/pos/credits?show=all');
+  check((await pg.textContent('body')).includes(code), 'Store credit (back office) lists the voucher');
 
   await b.close();
   console.log(failed ? `${failed} FAILED` : 'all passed');

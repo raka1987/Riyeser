@@ -24,7 +24,9 @@ from ..terminals import ENTRY_MODES
 bp = Blueprint("pos", __name__, url_prefix="/pos")
 
 METHODS = {"cash": "Cash", "card": "Card / EFTPOS"}
-METHOD_LABELS = {**METHODS, "split": "Split payment", "online": "Paid online", "bill": "Split bill"}
+METHOD_LABELS = {**METHODS, "split": "Split payment", "online": "Paid online", "bill": "Split bill",
+                 "credit": "Store credit"}
+REFUND_METHODS = {**METHODS, "credit": "Store credit"}   # a refund can also be paid back as store credit
 WALK_IN = "Walk-in Customer"
 
 
@@ -138,6 +140,7 @@ METHOD_NAMES = {"pin": "PIN only", "either": "Card or PIN", "both": "Card + PIN"
 REASONS = {
     "void": ["Wrong item", "Customer changed mind", "Duplicate sale", "Price error", "Training / test sale", "Other"],
     "refund": ["Faulty item", "Customer changed mind", "Wrong item", "Price error", "Other"],
+    "return": ["No receipt", "Gift return", "Faulty item", "Customer changed mind", "Other"],
     "discount": ["Damaged item", "Staff discount", "Price match", "Loyal customer", "Other"],
     "close": ["Gave wrong change", "Paid out from the till", "Counting error", "Unknown"],
 }
@@ -396,6 +399,14 @@ def cashier_totals(db, day=None, shift=None):
         x = row(r["user_id"])
         x["refunds"] += 1
         x["refund_total"] += r["amount"]
+    if shift is not None:
+        xw, xa = "r.shift_id=?", (shift["id"],)
+    else:
+        xw, xa = "substr(r.created_at,1,10)=?", (day,)
+    for r in db.execute(f"SELECT r.user_id, r.amount FROM pos_returns r WHERE {xw}", xa):   # without a receipt
+        x = row(r["user_id"])
+        x["refunds"] += 1
+        x["refund_total"] += r["amount"]
     for r in db.execute(f"SELECT e.user_id FROM pos_drawer_events e WHERE e.kind='no_sale' AND {nw}", na):
         row(r["user_id"])["no_sales"] += 1
     names = {u["id"]: u["full_name"] or u["username"] for u in db.execute("SELECT id, full_name, username FROM users")}
@@ -412,6 +423,7 @@ def shift_figures(db, sh):
     live = [r for r in sales if not r["voided"]]
     voids = [r for r in sales if r["voided"]]
     refunds = db.execute("SELECT * FROM pos_refunds WHERE shift_id=?", (sh["id"],)).fetchall()
+    refunds += db.execute("SELECT * FROM pos_returns WHERE shift_id=?", (sh["id"],)).fetchall()   # no receipt
     cash, card = _tender_sums(db, "p.shift_id=?", (sh["id"],))
     ref_cash = sum(r["amount"] for r in refunds if r["method"] == "cash")
     ref_card = sum(r["amount"] for r in refunds if r["method"] == "card")
@@ -1118,13 +1130,18 @@ def record_tenders(db, sid, doc_id, cid, tenders, today, number, checkout, part_
     """Record each way the customer paid against the sale's invoice, with the card machine's extras."""
     for t in tenders:
         if t["amount"]:
-            t["payment_id"] = record_payment(db, "in", cid, linked(db, "pos_" + t["method"]), today,
+            # store credit is received like cash (the invoice is paid), then moved off what the shop owes
+            t["payment_id"] = record_payment(db, "in", cid, linked(db, "pos_cash" if t["method"] == "credit" else
+                                                                   "pos_" + t["method"]), today,
                                              [(doc_id, t["amount"])], reference="POS",
-                                             memo=f"POS {METHODS[t['method']]}")
+                                             memo=f"POS {METHOD_LABELS[t['method']]}")
+            if t["method"] == "credit":
+                from .pos_credit import spend_credit
+                spend_credit(db, sid, t, today, number)
         db.execute("INSERT INTO pos_tenders (sale_id, method, amount, tendered, change_given, payment_id,"
-                   " terminal_txn_id, part_id) VALUES (?,?,?,?,?,?,?,?)",
+                   " terminal_txn_id, part_id, voucher_id) VALUES (?,?,?,?,?,?,?,?,?)",
                    (sid, t["method"], t["amount"], t["tendered"], t["change"], t.get("payment_id"), t["txn_id"],
-                    part_id))
+                    part_id, t["voucher"]["id"] if t.get("voucher") else None))
         if t["txn_id"]:
             try:
                 x = T.claim_for_sale(db, t["txn_id"], sid, checkout)
@@ -1194,7 +1211,15 @@ def sale():
             else:
                 raw.append(dict(method="cash", tendered=credit))
             data = dict(data, tenders=raw)
-        tenders = [] if total == 0 else _tenders_from(data, total, T.provider_for(db, till))
+        credits = []
+        if any(isinstance(t, dict) and t.get("method") == "credit" for t in (data.get("tenders") or [])):
+            if exchanged:
+                raise PostingError("Finish the exchange first, then use the store credit on a sale of its own.")
+            from .pos_credit import credit_tenders   # store credit pays first; cash or card pays the rest
+            credits, others = credit_tenders(db, data.get("tenders"), total)
+            data = dict(data, tenders=others)
+        rest = total - sum(c["amount"] for c in credits)
+        tenders = [] if total == 0 else credits + (_tenders_from(data, rest, T.provider_for(db, till)) if rest else [])
         cash_t = next((t for t in tenders if t["method"] == "cash"), None)
         if cash_t and cash_t["change"] > BIG_CHANGE and not data.get("confirm_big"):
             db.rollback()
@@ -1396,9 +1421,12 @@ def day_summary(db, day):
                       " JOIN documents d ON d.id=p.document_id JOIN contacts c ON c.id=d.contact_id"
                       " LEFT JOIN pos_tills t ON t.id=p.till_id WHERE d.date=? ORDER BY p.id DESC", (day,)).fetchall()
     live = [r for r in rows if not r["voided"]]
-    refunds = db.execute("SELECT r.*, d.number FROM pos_refunds r JOIN pos_sales p ON p.id=r.sale_id"
+    refunds = db.execute("SELECT r.id, r.method, r.amount, r.tax, r.reason, r.created_at, r.sale_id, d.number"
+                         " FROM pos_refunds r JOIN pos_sales p ON p.id=r.sale_id"
                          " JOIN documents d ON d.id=p.document_id WHERE substr(r.created_at,1,10)=?"
-                         " ORDER BY r.id DESC", (day,)).fetchall()
+                         " UNION ALL SELECT r.id, r.method, r.amount, r.tax, r.reason, r.created_at, NULL, 'No receipt'"
+                         " FROM pos_returns r WHERE substr(r.created_at,1,10)=? ORDER BY created_at DESC",
+                         (day, day)).fetchall()
     refunded = {}
     for r in db.execute("SELECT sale_id, SUM(amount) a FROM pos_refunds GROUP BY sale_id"):
         refunded[r["sale_id"]] = r["a"]
@@ -1537,7 +1565,8 @@ def refund(sid):
     try:
         write_txn(db)  # Refund pressed twice at once: the second waits, then sees what is left to refund
         s = _sale(db, sid)
-        method = d.get("method") if d.get("method") in METHODS else s["method"] if s["method"] in METHODS else "card"
+        method = d.get("method") if d.get("method") in REFUND_METHODS else \
+            s["method"] if s["method"] in METHODS else "card"
         r = refund_lines(db, s, d, method, till)
         if r.get("preview"):  # what the card machine must refund, before anything is approved or posted
             return jsonify(ok=True, amount=r["amount"], method=method)
@@ -1549,8 +1578,10 @@ def refund(sid):
     if method == "cash":  # the money comes out of the drawer
         from .pos_drawer import open_drawer
         drawer = open_drawer(db, till or s["till_id"], "refund", r["refund_id"])
+    v = r.get("voucher")
     return jsonify(ok=True, refund_id=r["refund_id"], amount=r["amount"], drawer_opened=bool(drawer and drawer["opened"]),
-                   drawer_error=drawer["error"] if drawer else None, written_off=r["written_off"])
+                   drawer_error=drawer["error"] if drawer else None, written_off=r["written_off"], voucher=v,
+                   voucher_url=url_for("pos.credit_slip", vid=v["id"]) if v else None)
 
 
 def _want(raw):
@@ -1598,6 +1629,8 @@ def refund_lines(db, s, d, method, till, exchange=False):
     if d.get("preview"):
         return dict(preview=True, amount=total)
     txn_id = opt_int(d.get("terminal_txn_id"))
+    if method == "credit" and (txn_id or exchange):
+        raise PostingError("Store credit can't go through the card machine.")
     if method == "card" and not txn_id and not exchange and T.provider_for(db, till) != "none":
         raise PostingError("Card refunds on this till go back through the card machine.")
     if txn_id:
@@ -1611,8 +1644,14 @@ def refund_lines(db, s, d, method, till, exchange=False):
         a = use_approval(db, d.get("approval_id"), "refund", sid)
         appr, reason = a["id"], a["reason"]
     today = date.today().isoformat()
-    jl.append(dict(account_id=linked(db, "pos_cash" if method == "cash" else "pos_card"), credit=total,
-                   memo=f"{'Exchange' if exchange else 'Refund'} {s['number']}"))
+    if method == "credit":
+        from .pos_credit import credit_account
+        pay_to = credit_account(db)
+    else:
+        pay_to = linked(db, "pos_cash" if method == "cash" else "pos_card")
+    jl.append(dict(account_id=pay_to, credit=total,
+                   memo=f"{'Exchange' if exchange else 'Refund'} {s['number']}" + (" (store credit)" if method == "credit"
+                                                                                   else "")))
     eid = post_entry(db, today, f"POS {'exchange' if exchange else 'refund'} {s['number']}", "pos_refund", jl,
                      reference=s["number"],
                      contact_id=db.execute("SELECT contact_id FROM documents WHERE id=?",
@@ -1654,10 +1693,14 @@ def refund_lines(db, s, d, method, till, exchange=False):
             T.claim_for_refund(db, txn_id, rid, sid, total)
         except T.TerminalError as e:
             raise PostingError(str(e))
+    voucher = None
+    if method == "credit":
+        from .pos_credit import issue_voucher
+        voucher = issue_voucher(db, total, refund_id=rid, note=f"Refund from {s['number']}")
     audit(db, "pos_exchange_return" if exchange else "pos_refund",
           f"{s['number']} {total / 100:.2f} {method}: {reason}" + (f" (faulty, not restocked: {len(written_off)})"
                                                                      if written_off else ""))
-    return dict(refund_id=rid, amount=total, tax=tax, written_off=written_off)
+    return dict(refund_id=rid, amount=total, tax=tax, written_off=written_off, voucher=voucher)
 
 
 @bp.route("/sale/find")
@@ -1685,3 +1728,4 @@ from . import pos_cashier  # noqa: E402,F401  who's selling: Till PINs, switch c
 from . import pos_floor  # noqa: E402,F401  tables and areas for restaurants (pos_floor.py)
 from . import pos_promotions  # noqa: E402,F401  the Promotions screen (pos_promotions.py; rules in riyeser/pos_promos.py)
 from . import pos_reports  # noqa: E402,F401  Reports: any dates, tax, products, CSV and email (pos_reports.py)
+from . import pos_credit  # noqa: E402,F401  store credit and returns without a receipt (pos_credit.py)

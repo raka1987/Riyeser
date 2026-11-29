@@ -58,7 +58,9 @@ body{overflow:hidden;user-select:none}
 .sl .q{width:38px;height:34px;border:1.5px solid var(--line2);border-radius:9px;display:grid;place-items:center;font-weight:700}
 .sl small{display:block;color:var(--muted)}
 .tend{padding:20px;display:flex;flex-direction:column;gap:12px}
-.methods{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.methods{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.methods.two{grid-template-columns:repeat(2,1fr)}.methods button[hidden]{display:none}
+.scform{display:flex;gap:8px;margin-top:4px}.scform input{flex:1;font-size:19px;padding:12px;border:1.5px solid var(--line2);border-radius:12px;letter-spacing:1px;text-transform:uppercase;min-width:0}
+.paid .unc{border:0;background:none;color:var(--err);font-weight:700;margin-left:6px;cursor:pointer}
 .methods button{border:2px solid var(--line);background:#fff;border-radius:16px;padding:14px 10px;font-weight:700;font-size:18px;display:flex;flex-direction:column;align-items:center;gap:6px;min-height:90px}
 .methods button .ic{width:30px;height:30px}
 .methods button.on{border-color:var(--green);background:var(--green-l);color:var(--green-d)}
@@ -239,6 +241,11 @@ body{overflow:hidden;user-select:none}
     <div class="methods" id="methods">
       <button data-m="cash"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 10v4M18 10v4"/></svg>Cash</button>
       <button data-m="card"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg>Card</button>
+      <button data-m="credit" id="mCreditBtn"><svg class="ic" viewBox="0 0 24 24"><path d="M3 8h18v11H3z"/><path d="M3 8l2-4h14l2 4M12 8v11M8 12h-2M18 12h-2"/></svg>Store credit</button>
+    </div>
+    <div id="creditArea" hidden>
+      <form class="scform" id="scForm"><input id="scCode" autocomplete="off" placeholder="SC-…" aria-label="Store credit code"><button class="btn go">Use it</button></form>
+      <div class="cardinfo" id="scInfo">Scan the barcode on the store credit voucher, or type its code. Part of it can be used: the rest stays on the voucher.</div>
     </div>
     <div id="cashArea" hidden>
       <div class="quick" id="quick"></div>
@@ -351,7 +358,8 @@ const otypes=$$('#otype button').map(b=>b.dataset.t);
 const RT=window.RiyeserTerminal;
 let checkout=null,paid=[],cardAmt=0,cardEdit=false,resumed=null,billPart=null,bill=null,orderStatus='open';
 const newRef=()=>{const a=new Uint8Array(12);(window.crypto||window.msCrypto).getRandomValues(a);return 'co-'+[...a].map(b=>b.toString(16).padStart(2,'0')).join('');};
-const paidSum=()=>paid.reduce((s,p)=>s+p.amount,0), leftToPay=()=>Math.max(0,total()-credit()-paidSum());
+let credits=[];   // store credit used on this sale: [{code, amount, balance}]
+const paidSum=()=>paid.reduce((s,p)=>s+p.amount,0)+credits.reduce((s,c)=>s+c.amount,0), leftToPay=()=>Math.max(0,total()-credit()-paidSum());
 let cart=[],cat=ITEMS.some(i=>i.fav)?'★':'All',orderId=null,otype=MODE==='restaurant'?(otypes[0]||'takeaway'):'retail',table=null,cust=null,method=null,tend=0,editIdx=null,openOrders=[],last=null;
 // ---- promotions (the same rules as riyeser/pos_promos.py; the server's answer is the one that counts)
 let codes=[],wholePromo=null,priceSig=null,payAt=null,exch=null;  // exch: an exchange's return (pos/_returns.html)
@@ -450,7 +458,7 @@ function restoreCart(){try{let v=JSON.parse(sessionStorage.getItem('riyeser.cart
     const ok=MODE==='restaurant'?otypes.includes(v.otype):v.otype==='retail';if(v.otype&&ok)otype=v.otype;
     if(otype!=='dine_in')table=null;}}catch(e){}}
 function setType(t){otype=t;$$('#otype button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));draw();}
-function reset(){exch=null;cart=[];orderId=null;table=null;cust=null;method=null;tend=0;checkout=null;paid=[];resumed=null;billPart=null;bill=null;orderStatus='open';codes=[];payAt=null;if(MODE==='restaurant')setType(otypes[0]||'takeaway');else draw();}
+function reset(){exch=null;credits=[];cart=[];orderId=null;table=null;cust=null;method=null;tend=0;checkout=null;paid=[];resumed=null;billPart=null;bill=null;orderStatus='open';codes=[];payAt=null;if(MODE==='restaurant')setType(otypes[0]||'takeaway');else draw();}
 // held orders / tables
 async function loadOrders(){try{openOrders=await (await fetch(U.orders)).json();}catch(e){openOrders=[];}
   $$('[data-ocount]').forEach(n=>{n.hidden=!openOrders.length;n.textContent=openOrders.length;});}
@@ -504,8 +512,8 @@ function till(){return $('#till').value||null;}
 function updPay(){const t=leftToPay();$('#tend').textContent=fmt(tend);$$('#quick button').forEach(b=>b.classList.toggle('on',+b.dataset.cash===tend));
   const back=exch?Math.max(0,credit()-total()):0;
   const c=tend-t+back,e=$('#chg');e.className='chg'+(c<0?' short':'');e.innerHTML=c<0?`<span>Still to pay</span><span class="n">${fmt(-c)}</span>`:`<span>${back&&!tend?'Give back to the customer':'Change to give'}</span><span class="n">${fmt(c)}</span>`;
-  $('#paidList').innerHTML=paid.map(p=>`<div><span>Card ${p.scheme?esc(p.scheme)+' ':''}${p.last4?'••'+esc(p.last4):''}<small>${p.txn_id?'Approved'+(p.auth?' · auth '+esc(p.auth):''):'Card (not linked)'}</small></span><span class="n">${fmt(p.amount)}</span></div>`).join('');
-  $('#leftBox').hidden=!paid.length;$('#leftAmt').textContent=fmt(t);
+  $('#paidList').innerHTML=credits.map((c,i)=>`<div><span>Store credit ${esc(c.code)}<small>${fmt(c.balance-c.amount)} stays on the voucher <button type="button" class="unc" data-uncredit="${i}">Remove</button></small></span><span class="n">${fmt(c.amount)}</span></div>`).join('')+paid.map(p=>`<div><span>Card ${p.scheme?esc(p.scheme)+' ':''}${p.last4?'••'+esc(p.last4):''}<small>${p.txn_id?'Approved'+(p.auth?' · auth '+esc(p.auth):''):'Card (not linked)'}</small></span><span class="n">${fmt(p.amount)}</span></div>`).join('');
+  $('#leftBox').hidden=!paid.length&&!credits.length;$('#leftAmt').textContent=fmt(t);
   const linkedT=RT.linked(till()),info=RT.tillOf(till());
   if(cardAmt>t||(cardAmt<=0&&!cardEdit))cardAmt=t;$('#cardAmt').textContent=fmt(cardAmt);$('#ckeys').hidden=!cardEdit;
   $('#cardLbl').textContent=cardAmt<t?'Charge to card (part)':'Charge to card';
@@ -515,7 +523,8 @@ function updPay(){const t=leftToPay();$('#tend').textContent=fmt(tend);$$('#quic
   $('#cardGo').disabled=cardAmt<=0;
   $('#cardInfo').textContent=linkedT?(info.cashier_confirms?'Then tap Approved or Declined.':'The customer taps, inserts or swipes on the machine.'):'Key this amount into the card machine. When it’s approved, tap the button.';
   $('.back').style.visibility=paid.some(p=>p.txn_id)?'hidden':'';
-  const done=t===0&&(paid.length||!!exch);
+  const done=t===0&&(paid.length||credits.length||!!exch);
+  $('#mCreditBtn').hidden=!!billPart||!!exch;$('#methods').classList.toggle('two',!!billPart||!!exch);
   $('#complete').hidden=method==='card'&&!done;
   $('#complete').disabled=!(done||(method==='cash'&&tend>=t));$('#complete').textContent=done?'Finish sale':'Complete sale';}
 async function payCard(){$('#payErr').textContent='';const amt=cardAmt,t=till();
@@ -531,7 +540,7 @@ async function payCard(){$('#payErr').textContent='';const amt=cardAmt,t=till();
     else $('#payErr').textContent=err.message;updPay();}}
 async function complete(){$('#complete').disabled=true;
   const tl=till(),left=leftToPay();
-  const tenders=paid.map(p=>({method:'card',amount:p.amount,txn_id:p.txn_id}));if(left>0||(method==='cash'&&tend>0&&!paid.length))tenders.push({method:'cash',tendered:tend});
+  const tenders=paid.map(p=>({method:'card',amount:p.amount,txn_id:p.txn_id})).concat(credits.map(c=>({method:'credit',code:c.code,amount:c.amount})));if(left>0||(method==='cash'&&tend>0&&!paid.length))tenders.push({method:'cash',tendered:tend});
   const at=payAt||new Date();
   const body={order_id:orderId,order_type:otype,table_no:table,customer_id:cust,method:paid.length?'card':method,tenders,checkout_ref:checkout,till_id:tl,
     lines:cart.map(l=>({item_id:l.id,qty:l.qty,discount_pct:l.disc,note:l.note})),promo_codes:codes,promo_at:ymd(at)+' '+hhmm(at),expect_total:billPart?null:total()};
@@ -555,7 +564,7 @@ async function complete(){$('#complete').disabled=true;
     return;}
   last=d;cart.forEach(l=>takeStock(l.id,l.qty));
   const cardTot=(d.cards||[]).reduce((s,c)=>s+c.amount,0)||(d.method==='card'?d.total:0);
-  $('#give').innerHTML=d.method==='card'?`<span>Paid by card</span><span class="n">${fmt(d.total)}</span>`:`<span>Give change</span><span class="n">${fmt(d.change)}</span>`;
+  $('#give').innerHTML=d.method==='credit'?`<span>Paid by store credit</span><span class="n">${fmt(d.total)}</span>`:d.method==='card'?`<span>Paid by card</span><span class="n">${fmt(d.total)}</span>`:`<span>Give change</span><span class="n">${fmt(d.change)}</span>`;
   $('#giveCo').hidden=!d.cashout;$('#giveCo').innerHTML=d.cashout?`<span>Give cash out</span><span class="n">${fmt(d.cashout)}</span>`:'';
   $('#doneCard').innerHTML=(d.cards||[]).map(c=>`${esc(c.scheme||'Card')} ${c.last4?'••'+esc(c.last4):''}${c.auth?' · auth '+esc(c.auth):''} · ${fmt(c.amount)}`).join('<br>')
     +(d.method==='split'?`<br>Card ${fmt(cardTot)} + cash ${fmt(d.total-cardTot)}`:'')+(cardTot&&!d.drawer?'<br>No cash: the drawer stays shut.':'');
@@ -619,7 +628,8 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button,[da
     table=t;show('#mTables',false);draw();return;}
   if(b.dataset.open){openOrder(b.dataset.open);return;}
   if(b.dataset.cust!==undefined){cust=b.dataset.cust?+b.dataset.cust:null;show('#mCust',false);draw();return;}
-  if(b.dataset.m){method=b.dataset.m;$$('#methods button').forEach(x=>x.classList.toggle('on',x===b));$('#cashArea').hidden=method!=='cash';$('#cardArea').hidden=method!=='card';cardAmt=leftToPay();cardEdit=false;updPay();return;}
+  if(b.dataset.uncredit!==undefined){credits.splice(+b.dataset.uncredit,1);cardAmt=leftToPay();updPay();return;}
+  if(b.dataset.m){method=b.dataset.m;$$('#methods button').forEach(x=>x.classList.toggle('on',x===b));$('#cashArea').hidden=method!=='cash';$('#cardArea').hidden=method!=='card';$('#creditArea').hidden=method!=='credit';if(method==='credit')setTimeout(()=>$('#scCode').focus(),30);cardAmt=leftToPay();cardEdit=false;updPay();return;}
   if(b.id==='cardPart'){cardEdit=!cardEdit;if(cardEdit)cardAmt=0;else if(!cardAmt)cardAmt=leftToPay();updPay();return;}
   if(b.closest('#ckeys')){let c=padKey(String(cardAmt),b);cardAmt=Math.min(+c,leftToPay());$('#cardAmt').textContent=fmt(cardAmt);$('#cardGo').disabled=cardAmt<=0;
     $('#cardGo').textContent=RT.linked(till())?'Send '+fmt(cardAmt)+' to card machine':'Card approved: '+fmt(cardAmt);return;}
@@ -690,6 +700,7 @@ if($('#tact'))$('#tact').onclick=async()=>{if(!orderId)return;$('#taTitle').text
     $('#taHist').innerHTML=h.length?h.map(e=>`<div>${esc(e.at.slice(11,16))} · ${esc((say[e.kind]||(()=>e.kind))(e.details))} · ${esc(e.who||'')}</div>`).join(''):'Nothing moved or split yet.';}catch(e){}};
 // ---- "No sale": open the drawer with a reason (staff need a manager)
 if($('#retBtn'))$('#retBtn').onclick=()=>RiyeserReturns.ask(RET_OPTS);
+$('#scForm').addEventListener('submit',e=>{e.preventDefault();const c=$('#scCode').value.trim();if(c)useCredit(c);});
 $('#exCancel').onclick=()=>{exch=null;draw();toast('Exchange cancelled. Nothing was refunded.');};
 $('#nosale').onclick=async()=>{const t=till();let ap;
   try{ap=await requestApproval({action:'nosale',ref:t,what:'Open the cash drawer',detail:'No sale',verb:SELF_OK?'Open the drawer':'Approve'});}catch(e){return;}
@@ -706,9 +717,22 @@ $('#q').addEventListener('keydown',e=>{if(e.key!=='Enter')return;e.preventDefaul
 function byCode(q){q=String(q).toLowerCase();return ITEMS.find(i=>i.kind!=='product'&&((i.sku||'').toLowerCase()===q||(i.barcodes||[]).includes(q)));}
 const RET_OPTS={onExchange:x=>{if(billPart||orderId||paid.length){toast('Finish or clear this sale first, then start the exchange.');return;}
   exch=x;draw();toast('Now add what the customer is taking instead. '+fmt(x.amount)+' comes off.');$('#q').focus();},onRefund:()=>{}};
+const looksLikeCredit=c=>/^SC-?[A-Z0-9]{8}$/i.test(String(c).trim());
+async function lookupCredit(code){try{const r=await fetch('{{ url_for('pos.credit_lookup') }}?code='+encodeURIComponent(code));return await r.json();}
+  catch(e){return{ok:false,error:'Riyeser isn\u2019t answering. Try again.'};}}
+async function useCredit(code){$('#payErr').textContent='';const d=await lookupCredit(code);
+  if(!d.ok){$('#payErr').textContent=d.error;return;}
+  if(credits.some(c=>c.code===d.code)){$('#payErr').textContent='That store credit is already on this sale.';return;}
+  const left=leftToPay();if(left<=0){$('#payErr').textContent='There\u2019s nothing left to pay.';return;}
+  const amt=Math.min(d.balance,left);credits.push({code:d.code,amount:amt,balance:d.balance});$('#scCode').value='';
+  toast('Store credit '+d.code+': '+fmt(amt)+' used'+(d.balance>amt?', '+fmt(d.balance-amt)+' stays on it.':'.'));
+  method=leftToPay()?null:method;$$('#methods button').forEach(x=>x.classList.remove('on'));$('#creditArea').hidden=true;cardAmt=leftToPay();updPay();}
+async function creditBalance(code){const d=await lookupCredit(code);toast(d.ok?'Store credit '+d.code+': '+fmt(d.balance)+' to spend. Use it when they pay.':d.error);}
 const looksLikeReceipt=c=>/^[A-Za-z]{2,5}-?\d{3,}$/.test(String(c));
 function scanned(code){if($('#lockScr')&&$('#lockScr').classList.contains('show'))return;
   if(window.RiyeserReturns&&RiyeserReturns.finding()){RiyeserReturns.find(code,RET_OPTS);return;}
+  if(window.RiyeserReturns&&RiyeserReturns.returning()){RiyeserReturns.scanItem(code);return;}
+  if(looksLikeCredit(code)){if($('#pPay').classList.contains('show'))useCredit(code);else creditBalance(code);return;}
   if($('#pPay').classList.contains('show')||$('#pDone').classList.contains('show')||$('#pOpen').classList.contains('show')){toast('Finish this first, then scan.');return;}
   const it=byCode(code);if(SC.beep)RiyeserScanner.beep(!!it);
   if(it){if($('#mVar').classList.contains('show'))show('#mVar',false);add(it.id);toast(it.name+' added');return;}

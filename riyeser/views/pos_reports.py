@@ -146,6 +146,12 @@ def figures(db, start, end):
         " JOIN documents d ON d.id=p.document_id WHERE substr(r.created_at,1,10) BETWEEN ? AND ? ORDER BY r.id",
         (start, end)).fetchall()
 
+    # returns without a receipt (POS 2.12.0) count as refunds everywhere below
+    nr = db.execute("SELECT * FROM pos_returns WHERE substr(created_at,1,10) BETWEEN ? AND ? ORDER BY id",
+                    (start, end)).fetchall()
+    refunds = list(refunds) + [dict(r, number="No receipt", sale_till=r["till_id"], sale_id=None, document_id=None,
+                                    written_off=None, exchange_sale_id=None, no_receipt=True) for r in nr]
+
     # ---- the lines sold (live sales only), and each refund's lines
     lines = db.execute(
         "SELECT l.*, d.date, p.id sale_id, i.name iname, i.sku,"
@@ -155,6 +161,16 @@ def figures(db, start, end):
         " WHERE d.date BETWEEN ? AND ? AND p.voided=0 ORDER BY l.id", (start, end)).fetchall()
     refund_lines = []   # (refund row, line row, qty refunded, gross refunded, tax refunded)
     for r in refunds:
+        if isinstance(r, dict) and r.get("no_receipt"):
+            for x in json.loads(r["lines"] or "[]"):
+                it = db.execute("SELECT i.name, i.sku, COALESCE(NULLIF(i.category,''), NULLIF(par.category,''), '') cat"
+                                " FROM items i LEFT JOIN items par ON par.id=i.parent_id WHERE i.id=?",
+                                (x["item_id"],)).fetchone()
+                line = dict(id=None, item_id=x["item_id"], description=x["name"], iname=it["name"] if it else x["name"],
+                            sku=it["sku"] if it else "", cat=it["cat"] if it else "", tax_amount=x["tax"],
+                            net_amount=x["net"], qty=x["qty"])
+                refund_lines.append((r, line, x["qty"], x["gross"], x["tax"]))
+            continue
         try:
             want = {int(k): float(v) for k, v in json.loads(r["lines"] or "{}").items()}
         except (ValueError, TypeError, AttributeError):
@@ -348,14 +364,19 @@ def figures(db, start, end):
 
 def _refund_how(db, r):
     """How the money went back: Cash, Card, or an exchange (towards the receipt it paid for)."""
+    if "no_receipt" in r.keys():
+        return "No receipt: " + ("store credit" if r["method"] == "credit" else METHODS.get(r["method"], r["method"]))
     if "exchange_sale_id" in r.keys() and r["exchange_sale_id"]:
         n = db.execute("SELECT d.number FROM pos_sales p JOIN documents d ON d.id=p.document_id WHERE p.id=?",
                        (r["exchange_sale_id"],)).fetchone()
         return f"Exchange for {n['number']}" if n else "Exchange"
-    return METHODS.get(r["method"], r["method"])
+    return METHOD_LABELS.get(r["method"], r["method"])
 
 
 def _written_off_note(r):
+    if "no_receipt" in r.keys():
+        n = sum(float(x["qty"]) for x in json.loads(r["lines"] or "[]") if x.get("faulty"))
+        return f" (faulty: {n:g} not restocked)" if n else ""
     try:
         w = json.loads(r["written_off"]) if "written_off" in r.keys() and r["written_off"] else {}
     except ValueError:
