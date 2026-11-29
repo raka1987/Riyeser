@@ -257,14 +257,18 @@
   // ---------------------------------------------------------------- bookings list
   function bookings(q) {
     const f = q.get('f') || 'all';
-    const rows = B.filter((b) => (f === 'requested' ? b.status === 'requested' : b.date === HOME) && (f === 'all' || f === 'requested' || (f === 'unassigned' && !b.staff && active(b))
-      || (f === 'upcoming' && ['confirmed', 'requested'].includes(b.status)) || (f === 'active' && ['checked_in', 'on_way', 'arrived', 'in_progress'].includes(b.status)))).sort((a, b) => a.start - b.start);
+    // Today: everything on today; Upcoming: every booking from today on that's still to happen (owner, 30 Nov: a
+    // booking for Friday didn't show, as these all looked at today only); Unassigned: from today on, nobody yet
+    const keep = { all: (b) => b.date === HOME, upcoming: (b) => b.date >= HOME && active(b) && b.status !== 'completed',
+      active: (b) => b.date === HOME && ['checked_in', 'on_way', 'arrived', 'in_progress'].includes(b.status),
+      unassigned: (b) => b.date >= HOME && !b.staff && active(b), requested: (b) => b.status === 'requested' }[f] || ((b) => b.date === HOME);
+    const rows = B.filter(keep).sort((a, b) => (a.date + hm(a.start)).localeCompare(b.date + hm(b.start))).slice(0, 300);
     const req = B.filter((b) => b.status === 'requested').length;
     return frame('bookings', `<div class="head"><div><h1>Bookings</h1><p>${esc(nice(HOME))} · every booking, from the office, staff, your booking page and website</p></div><a class="btn pri" href="#new">+ New booking</a></div>
-      <div class="tabs">${[['all', 'All today'], ['upcoming', 'Upcoming'], ['active', 'In progress'], ['unassigned', 'Unassigned'], ['requested', `Requests (${req})`]].map(([k, l]) => `<a href="#bookings?f=${k}" class="${k === f ? 'on' : ''}">${l}</a>`).join('')}</div>
+      <div class="tabs">${[['all', 'Today'], ['upcoming', 'Upcoming'], ['active', 'In progress'], ['unassigned', 'Unassigned'], ['requested', `Requests (${req})`]].map(([k, l]) => `<a href="#bookings?f=${k}" class="${k === f ? 'on' : ''}">${l}</a>`).join('')}</div>
       <div class="card" style="padding:6px 12px"><table class="t"><thead><tr><th>Reference</th><th>When</th><th>Customer</th><th>Service</th><th>Assigned to</th><th>Source</th><th>Status</th></tr></thead><tbody>
         ${rows.map((b) => `<tr class="click" onclick="location.hash='booking/${b.id}'"><td><b>${esc(ref(b))}</b></td><td>${esc(nice(b.date, { day: 'numeric', month: 'short' }))} · ${when(b)}</td><td>${esc(cust(b.cust).name)}</td><td>${esc(svc(b.svc).name)}${svc(b.svc).visit ? ' <span class="tag visit">Call-out</span>' : ''}</td><td>${b.staff ? esc(staff(b.staff).name) : '<span class="pill warn">Unassigned</span>'}</td><td class="muted">${esc(b.src)}</td><td>${pill(b.status)}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">No bookings here.</td></tr>'}
-      </tbody></table></div>`);
+      ${rows.length ? '' : `<tr><td colspan="7" class="muted">${f === 'all' ? 'Nothing booked today. Upcoming shows the days ahead.' : 'None.'}</td></tr>`}</tbody></table></div>`);
   }
 
   // ---------------------------------------------------------------- 03 new booking
