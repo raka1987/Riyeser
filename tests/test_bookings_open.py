@@ -1,4 +1,6 @@
 """POS 2.11.3: the Riyeser Bookings page offered the download even with Bookings installed on this computer."""
+import pytest
+
 from riyeser import create_app
 from riyeser.db import init_db
 from riyeser.views import links
@@ -13,7 +15,10 @@ def _client(tmp_path):
     return c
 
 
-def test_installed_bookings_opens_instead_of_downloading(tmp_path, monkeypatch):
+
+@pytest.mark.parametrize("edition", ["pos", "invoices", "plus"])
+def test_installed_bookings_opens_instead_of_downloading(tmp_path, monkeypatch, edition):
+    monkeypatch.setenv("RIYESER_APP_EDITION", edition)
     exe = tmp_path / "Programs" / "Riyeser Bookings" / "Riyeser Bookings.exe"
     exe.parent.mkdir(parents=True)
     exe.write_bytes(b"")

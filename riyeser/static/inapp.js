@@ -153,6 +153,7 @@
     view(u.href, (a.textContent || 'New product').replace(/^\+\s*/, '').trim(), { form: true });
   }, true);
   function itemAdded(it) {
+    if (it.sold === false || it.sold === 0) { pickFor = null; closeViewer(); return; }   // not sold: not for these sales lists
     const label = it.sku && it.sku !== it.name ? it.name + ' (' + it.sku + ')' : it.name;
     document.querySelectorAll('select[data-items]').forEach(sel => {
       let o = Array.from(sel.options).find(x => x.value === String(it.id));

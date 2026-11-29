@@ -976,7 +976,8 @@ def setup():
     db = get_db()
     if request.method == "POST":
         return _save_setup()
-    items = db.execute("SELECT id, name FROM items WHERE is_sold=1 ORDER BY name").fetchall()
+    items = db.execute("SELECT id, name FROM items WHERE is_sold=1 AND (active=1 OR id IN"   # products you sell, in use
+                       " (SELECT item_id FROM booking_services WHERE item_id IS NOT NULL)) ORDER BY name").fetchall()
     return render_template("bookings/setup.html", res=resources(db, True), svcs=services(db, True), modes=MODES,
                            here=mode(), m=M(), items=items, hours=(g.company.get("bookings_hours") or "07:00-18:00"),
                            colours=COLOURS, labour_rate=g.company.get("bookings_labour_rate") or 0)
