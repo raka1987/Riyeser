@@ -345,6 +345,20 @@ def write_error_log(app, ref, where, err, text):
 POS_APP_AREAS = ("pos.", "inventory.", "contacts.", "companies.", "help.", "auth.", "backups.", "email.", "kds.")
 
 
+def _pos_home():
+    """Where Riyeser POS opens after signing in. With cashier PINs in use the till starts locked for the cashiers, so
+    the owner or a manager (who looks after products or setup) starts in the back office, with Open POS a tap away.
+    Otherwise the till, as before."""
+    from . import pos_pins, perms
+    from .db import get_db
+    try:
+        if pos_pins.active(get_db()) and (perms.can("setup") or perms.can("stock", perms.EDIT)):
+            return "core.today"
+    except Exception:
+        pass
+    return "pos.register"
+
+
 def _separate_app_redirect(endpoint):
     """Keep each app to its own screens. Riyeser POS shows only the till (and products, customers, users, help);
     Accounting Basics and Plus send the till's screens to Riyeser POS. Both open the same company file."""
@@ -367,7 +381,7 @@ def _separate_app_redirect(endpoint):
         return _invoices_app_redirect(endpoint)
     if is_pos_app():
         if endpoint == "core.dashboard":
-            return redirect(url_for("pos.register"))
+            return redirect(url_for(_pos_home()))
         if endpoint.startswith("bookings."):
             return redirect(url_for("core.bookings_app"))
         if endpoint.startswith(POS_APP_AREAS + ("online.",)) or endpoint in ("static", "core.bookings_app", "core.today", "core.estimate_app", "core.linked"):

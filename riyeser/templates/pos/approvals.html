@@ -15,7 +15,7 @@
 @media (max-width:900px){.opt3{grid-template-columns:1fr}.rule{grid-template-columns:1fr 60px}.rule .lim{grid-column:1/-1}}
 </style>
 <div class="head"><div><h1>Manager approvals</h1><p class="sub">Choose what needs a manager at the till, and how managers approve. Staff never log out: the manager approves on the same screen.</p></div>
-  <div class="actions"><a class="btn" href="{{ url_for('pos.register') }}">Open the till</a></div></div>
+  <div class="actions"><a class="btn" href="{{ url_for('pos.register') }}">Open POS</a></div></div>
 {% if not can_change %}<div class="flash error">Only an owner or administrator can change these settings.</div>{% endif %}
 
 <form method="post" class="card"><input type="hidden" name="what" value="rules"><fieldset {{ 'disabled' if not can_change }} style="border:0;padding:0;margin:0">

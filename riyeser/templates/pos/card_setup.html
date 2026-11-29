@@ -22,7 +22,7 @@
 @media (max-width:900px){.cp-opts{grid-template-columns:1fr}}
 </style>
 <div class="head"><div><h1>Card payments</h1><p class="sub">How each till takes cards (EFTPOS). The amount goes to the card machine, the customer pays, and the machine tells the till approved or declined.</p></div>
-  <div class="actions"><a class="btn" href="{{ url_for('pos.setup') }}">POS setup</a><a class="btn" href="{{ url_for('pos.register') }}">Open the till</a></div></div>
+  <div class="actions"><a class="btn" href="{{ url_for('pos.setup') }}">POS setup</a><a class="btn" href="{{ url_for('pos.register') }}">Open POS</a></div></div>
 <div class="tip" style="display:flex;gap:10px;align-items:flex-start;background:var(--brand-l);color:#1e3a5f;border-radius:12px;padding:12px 14px;margin-bottom:18px"><span>ⓘ</span>
   <div>Changing this never changes past sales. <b>Practice terminal</b> is a pretend machine for training: no money moves.{% if demo %} This is a demo company, so tills use the practice terminal unless you choose otherwise.{% endif %}
   Linked terminals from card providers (Stripe Terminal, Windcave, and more) are coming: they'll appear here once Riyeser is certified with each provider.{% if not can_change %} <b>Only an owner or administrator can change this.</b>{% endif %}</div></div>

@@ -12,6 +12,7 @@ from flask import g, request, session, jsonify, redirect, url_for
 
 from ..db import get_db, audit
 from .. import pos_pins as P
+from .. import perms
 from . import opt_int
 from .pos import bp
 
@@ -24,7 +25,10 @@ OPEN_WHEN_LOCKED = {"pos.register", "pos.cashier_state", "pos.cashier_unlock", "
 BACK_OFFICE = {"pos.setup", "pos.set_mode", "pos.approvals", "pos.hardware", "pos.hardware_save", "pos.hardware_start",
                "pos.hardware_test_print", "pos.hardware_test_docket", "pos.hardware_scanner_tested",
                "pos.hardware_preview", "pos.hardware_align", "pos.card_setup", "pos.drawer_setup", "pos.drawer_test",
-               "pos.kitchen_setup", "pos.tables_setup", "pos.promotions"}
+               "pos.kitchen_setup", "pos.tables_setup", "pos.promotions",
+               # 2.12.0: the owner's Sales reports and the list of store credit are back office too
+               "pos.reports", "pos.reports_csv", "pos.reports_pdf", "pos.reports_send", "pos.reports_email_settings",
+               "pos.credits_list"}
 
 
 def _company_key():
@@ -109,7 +113,8 @@ def lock_ctx(db):
     c = g.get("cashier")
     return dict(pins_on=True, lock_minutes=s["lock_minutes"], cashier_tiles=tiles,
                 cashier=dict(id=c["id"], name=P.name_of(c)) if c is not None else None,
-                till_locked=bool(g.get("till_locked")), signed_in_name=P.name_of(g.signed_in))
+                till_locked=bool(g.get("till_locked")), signed_in_name=P.name_of(g.signed_in),
+                signed_in_office=perms.can("setup", user=g.signed_in) or perms.can("stock", perms.EDIT, user=g.signed_in))
 
 
 @bp.app_context_processor

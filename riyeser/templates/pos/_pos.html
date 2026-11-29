@@ -151,7 +151,7 @@ function toast(m){const t=document.getElementById('toast');t.textContent=m;t.sty
     <div class="pinpad" id="lkKeys">{% for k in ['1','2','3','4','5','6','7','8','9'] %}<button type="button" data-k="{{ k }}">{{ k }}</button>{% endfor %}<button type="button" data-k="clear" aria-label="Clear (C)">C</button><button type="button" data-k="0">0</button><button type="button" data-k="del" aria-label="Delete">&#9003;</button></div>
     <p class="lk-err" id="lkErr" role="alert"></p>
     <div class="lk-foot"><button type="button" class="btn" id="lkBack">Back</button><button type="button" class="btn go" id="lkGo" disabled>Unlock</button></div></div>
-  <p class="lk-out">This PC is signed in as {{ tlk.signed_in_name }}. <a href="{{ url_for('auth.logout') }}">Sign out</a></p>
+  <p class="lk-out">This PC is signed in as {{ tlk.signed_in_name }}.{% if tlk.signed_in_office %} <a href="{{ url_for('core.today') if product.key == 'pos' else url_for('core.dashboard') }}">Back office</a> ·{% endif %} <a href="{{ url_for('auth.logout') }}">Sign out</a></p>
 </div></div>
 <script>
 /* Till PINs: the lock screen, "Switch cashier", auto-lock after {{ tlk.lock_minutes }} minute(s) of no use, and the

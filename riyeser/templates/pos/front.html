@@ -188,7 +188,7 @@ body{overflow:hidden;user-select:none}
   <aside class="card cart">
     <div class="ch"><h2 id="cTitle">Current sale</h2>
       <div style="display:flex;gap:6px">{% if mode == 'restaurant' %}<button class="tact" id="tact" hidden aria-label="Move, merge or split this order"><svg class="ic" viewBox="0 0 24 24" style="width:18px;height:18px"><path d="M4 7h11M11 3l4 4-4 4M20 17H9M13 13l-4 4 4 4"/></svg>Table</button>{% endif %}
-      {% if 'hold' in f or mode == 'restaurant' %}<button class="hold" id="hold" disabled><svg class="ic" viewBox="0 0 24 24" style="width:18px;height:18px"><path d="M9 5v14M15 5v14"/></svg>Hold</button>{% endif %}</div></div>
+      {% if 'hold' in f or mode == 'restaurant' %}<button class="hold" id="hold" disabled title="{{ 'Keep this order open (it stays on its table) and start a new sale' if mode == 'restaurant' else 'Put this sale aside and start a new one' }}">{% if mode == 'restaurant' %}<svg class="ic" viewBox="0 0 24 24" style="width:18px;height:18px"><path d="M12 5v14M5 12h14"/></svg>Save &amp; new sale{% else %}<svg class="ic" viewBox="0 0 24 24" style="width:18px;height:18px"><path d="M9 5v14M15 5v14"/></svg>Hold{% endif %}</button>{% endif %}</div></div>
     {% if mode == 'restaurant' and ('tables' in f or 'takeaway' in f) %}
     <div class="seg" id="otype">{% if 'tables' in f %}<button data-t="dine_in" class="on">Dine-in</button>{% endif %}{% if 'takeaway' in f %}<button data-t="takeaway" class="{{ 'on' if 'tables' not in f }}">Takeaway</button>{% endif %}</div>
     {% endif %}
@@ -444,6 +444,7 @@ function draw(){
   if($('#tableBtn')){$('#tableBtn').style.display=otype==='dine_in'?'':'none';$('#tableLbl').textContent=table?'Table '+table:'Choose a table';}
   if($('#custLbl'))$('#custLbl').textContent=cust?CUSTOMERS[CUST_IDS.indexOf(+cust)]||WALK_IN:WALK_IN;
   if($('#tact'))$('#tact').hidden=!(orderId&&cart.length);
+  $('#clear').textContent=orderId?'Cancel order':'Clear';
   const dr=DRAWERS[till()];$('#nosale').hidden=!(dr&&dr.mode==='printer'&&dr.nosale!==false);keepCart();}
 const cartNow=()=>({cart:cart.map(({_t,_own,_promo,...l})=>l),orderId,table,cust,otype,codes,at:Date.now()});
 function keepCart(){try{const k='riyeser.cart.'+till();if(!cart.length||billPart||paid.length)sessionStorage.removeItem(k);
@@ -746,7 +747,7 @@ if(F.has('scan')&&window.RiyeserScanner)RiyeserScanner.attach({prefix:SC.prefix,
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){$$('.modal').forEach(m=>m.classList.remove('show'));return;}
   const t=e.target;if(t.matches('input,select,textarea')||$$('.modal.show,.panel.show').length||e.ctrlKey||e.metaKey||e.altKey)return;
   if(e.key.length===1){$('#q').focus();}});
-$('#pay').onclick=()=>{if(orderStatus==='billing'){showBill();return;}if(otype==='dine_in'&&!table){loadOrders().then(showTables);toast('Choose a table first');return;}openPay();};
+$('#pay').onclick=()=>{if(orderStatus==='billing'){showBill();return;}openPay();};   // a walk-in pays at the counter: no table needed
 $('#complete').onclick=complete;$('#cardGo').onclick=payCard;$('#newSale').onclick=newSale;
 $('#noRc').onclick=()=>{toast('No receipt. The sale is saved.');newSale();};
 // the receipt prints inside the app: straight to the till's receipt printer when it has one, else the Windows print box
@@ -758,10 +759,10 @@ $('#printRc').onclick=async()=>{await printReceipt(false);newSale();};
 // Save as PDF: the receipt as a PDF in Documents\Riyeser, without the printer (no Microsoft Print to PDF)
 $('#pdfRc').onclick=async()=>{const u=$('#pdfRc').dataset.url;if(!u)return;const d=await post(u,{});toast(d.ok?'Saved as PDF: '+d.path:(d.error||'The PDF couldn\'t be saved.'));};
 $('#clear').onclick=async()=>{if(!cart.length&&!orderId)return;if(orderStatus==='billing'){showBill();return;}
-  if(orderId){if(!confirm('Cancel this open order?'))return;await fetch(U.base+'order/'+orderId+'/cancel',{method:'POST'});loadOrders();}reset();};
-if($('#hold'))$('#hold').onclick=async()=>{if(otype==='dine_in'&&!table){await loadOrders();showTables();toast('Choose a table first');return;}
-  const d=await saveOrder(false);if(d){toast((MODE==='restaurant'?'Order saved':'Sale held')+' as #'+d.id);reset();loadOrders();}};
-if($('#kitchen'))$('#kitchen').onclick=async()=>{if(otype==='dine_in'&&!table){await loadOrders();showTables();toast('Choose a table first');return;}
+  if(orderId){if(!confirm('Cancel this whole order'+(table?' for table '+table:'')+'? To keep it and start a new sale, tap Save & new sale instead.'))return;await fetch(U.base+'order/'+orderId+'/cancel',{method:'POST'});loadOrders();}reset();};
+if($('#hold'))$('#hold').onclick=async()=>{if(otype==='dine_in'&&!table){await loadOrders();showTables();toast('Choose a table, or tap Takeaway for a walk-in customer.');return;}
+  const d=await saveOrder(false);if(d){toast(MODE==='restaurant'?(table?'Table '+table+'\u2019s order is kept.':'Order #'+d.id+' is kept.')+' Ready for a new sale.':'Sale held as #'+d.id);reset();loadOrders();}};
+if($('#kitchen'))$('#kitchen').onclick=async()=>{if(otype==='dine_in'&&!table){await loadOrders();showTables();toast('Choose a table, or tap Takeaway for a walk-in customer.');return;}
   const d=await saveOrder(true);if(!d)return;orderId=d.id;
   if(d.nothing_new){toast('Nothing new to send: everything on this order is already in the kitchen.');draw();return;}
   if(d.docket_url)RiyeserInApp.print(d.docket_url);

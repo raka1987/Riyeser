@@ -37,7 +37,9 @@ button{font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .it.done .n,.it.done .q{text-decoration:line-through;color:#94a3b8}.it.done .note{color:#cbd5e1}
 .it.void .n,.it.void .q{text-decoration:line-through;color:var(--red)}.it .vd{display:inline-block;margin-top:4px;font-size:12.5px;font-weight:800;color:#fff;background:var(--red);border-radius:8px;padding:2px 8px}
 .onote{padding:8px 14px;font-style:italic;color:#475569;border-top:1px solid var(--line)}
-.bump{margin:10px 12px 12px;border:0;border-radius:12px;background:#0f172a;color:#fff;font-weight:800;font-size:17px;min-height:54px}
+.th .tr{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.bump{border:0;border-radius:10px;background:#fff;color:#0f172a;font-weight:800;font-size:16px;min-height:44px;min-width:96px;padding:6px 14px;box-shadow:0 1px 2px rgba(0,0,0,.25);cursor:pointer}
+.bump:active{transform:scale(.97)}.bump:disabled{opacity:.6}
 .empty{text-align:center;color:#94a3b8;padding:80px 20px;font-size:20px}.empty b{display:block;color:#e2e8f0;font-size:26px;margin-bottom:6px}
 @media (max-width:700px){.nm small{display:none}.tb span{display:none}.grid{grid-template-columns:1fr}.top{gap:6px;padding:0 8px}.nm{font-size:16px}}
 </style></head>
@@ -68,10 +70,10 @@ function draw(){if(!data)return;const now=Date.now()/1000-offset;
   if(!list.length){$('#grid').innerHTML='<div class="empty" style="grid-column:1/-1"><b>All caught up</b>New orders appear here as soon as they are sent from the till.</div>';return;}
   $('#grid').innerHTML=list.map(t=>{const w=t.waited+(now-data._at);const cls=w>=data.red?'red':w>=data.amber?'amber':'';
     const moved=[...new Set(t.items.filter(i=>i.moved_from).map(i=>i.moved_from))];
-    return `<article class="tk ${cls} ${seen&&!seen.has(t.id)?'new':''}" data-t="${t.id}"><div class="th"><div><b>${esc(t.label)}</b><small>${esc(t.station)} · sent ${esc(t.at)}${t.send>1?' · round '+t.send:''}</small></div><div class="w" data-w="${t.id}">${mmss(w)}</div></div>
+    return `<article class="tk ${cls} ${seen&&!seen.has(t.id)?'new':''}" data-t="${t.id}"><div class="th"><div><b>${esc(t.label)}</b><small>${esc(t.station)} · sent ${esc(t.at)}${t.send>1?' · round '+t.send:''}</small></div><div class="tr"><div class="w" data-w="${t.id}">${mmss(w)}</div>${CAN?`<button class="bump" data-bump="${t.id}" title="This order is done: take it off the screen">Bump ✓</button>`:''}</div></div>
       ${(t.recalled||t.cancelled||moved.length)?`<div class="tags">${t.recalled?'<span class="tag rc">Recalled</span>':''}${t.cancelled?'<span class="tag cx">Order cancelled</span>':''}${moved.map(m=>`<span class="tag">Moved from ${esc(m)}</span>`).join('')}</div>`:''}
       <ul class="its">${t.items.map(i=>`<li class="it ${i.voided?'void':i.bumped?'done':''}" data-i="${i.id}" role="button" tabindex="0"><span class="q">${+(+i.qty).toFixed(2)}</span><div><div class="n">${esc(i.name)}</div>${i.note?`<div class="note">${esc(i.note)}</div>`:''}${i.voided?`<span class="vd">VOID${i.voided_qty&&i.voided_qty<i.qty?' '+(+i.voided_qty)+' of '+(+i.qty):''}</span>`:i.voided_qty?`<span class="vd">VOID ${+i.voided_qty}</span>`:''}${i.moved_from?`<span class="mv">Moved from ${esc(i.moved_from)}</span>`:''}</div></li>`).join('')}</ul>
-      ${t.note?`<div class="onote">${esc(t.note)}</div>`:''}${CAN?`<button class="bump" data-bump="${t.id}">Bump order</button>`:''}</article>`;}).join('');}
+      ${t.note?`<div class="onote">${esc(t.note)}</div>`:''}</article>`;}).join('');}
 function tick(){const d=new Date();$('#clock').textContent=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
   if(!data)return;const now=Date.now()/1000-offset;data.tickets.forEach(t=>{const e=document.querySelector(`[data-w="${t.id}"]`);if(!e)return;const w=t.waited+(now-data._at);
     e.textContent=mmss(w);const tk=e.closest('.tk');tk.classList.toggle('red',w>=data.red);tk.classList.toggle('amber',w>=data.amber&&w<data.red);});}

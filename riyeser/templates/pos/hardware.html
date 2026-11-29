@@ -61,7 +61,7 @@
 {% macro printer_select(name, current, blank, id) %}<select name="{{ name }}" id="{{ id }}"><option value="">{{ blank }}</option>{% for p in printers %}<option {{ 'selected' if p == current }}>{{ p }}</option>{% endfor %}{% if current and current not in printers %}<option selected>{{ current }}</option>{% endif %}</select>{% endmacro %}
 
 <div class="head"><div><h1>{% if wizard %}Set up {{ t.name }}{% else %}Hardware{% endif %}</h1><p class="sub">{% if wizard %}A few quick steps for this till's printer, cash drawer and scanner. Skip anything you don't have. You can change it all later under POS setup › Hardware.{% else %}Printers, cash drawer, barcode scanner and card machine, for each till. Each one shows whether it's set up, with a Test button.{% endif %}</p></div>
-  <div class="actions"><a class="btn" href="{{ url_for('pos.setup') }}">POS setup</a><a class="btn" href="{{ url_for('pos.register') }}">Open the till</a></div></div>
+  <div class="actions"><a class="btn" href="{{ url_for('pos.setup') }}">POS setup</a><a class="btn" href="{{ url_for('pos.register') }}">Open POS</a></div></div>
 <div class="hw-note"><span aria-hidden="true">ⓘ</span><div><b>Works with most 80 mm and 58 mm receipt printers installed in Windows (ESC/POS).</b> Riyeser prints straight to the printer you choose, without the Windows print box, and falls back to the print box if anything goes wrong. <span class="badge">Beta</span> Not yet tested by Riyeser on every printer, drawer and scanner.{% if not raw_ok %} <b>This computer isn't Windows, so it can't print straight to a printer: receipts use the print box.</b>{% endif %}{% if not can_change %} Only an owner or administrator can change these settings.{% endif %}</div></div>
 
 {% if tills|length > 1 %}<nav class="hw-tills" aria-label="Till">{% for x in tills %}<a href="{{ url_for('pos.hardware_start' if wizard else 'pos.hardware', till=x.id) }}" class="{{ 'on' if x.id == t.id }}">{{ x.name }}{% if not x.hw_setup_at %} <span class="muted small" style="margin-left:6px">· new</span>{% endif %}</a>{% endfor %}</nav>{% endif %}
@@ -204,7 +204,7 @@
 {% if wizard == 'done' %}
 <div class="card"><div class="hw-h"><div><h2>{{ t.name }} is ready</h2><p>Here's what's set up. You can change any of it under POS setup › Hardware.</p></div></div>
   <div class="hw-check">{% for d in devices %}<a href="{{ url_for('pos.hardware', till=t.id) }}#{{ d.key }}" class="st-{{ d.state }}"><span class="hw-dot" aria-hidden="true">{{ {'ok': '✓', 'problem': '!', 'planned': '…'}.get(d.state, '–') }}</span><span style="min-width:0"><b>{{ d.name }}</b><small>{{ d.text }}</small></span></a>{% endfor %}</div>
-  <div class="hw-foot"><a class="btn pri" href="{{ url_for('pos.register') }}">Open the till</a><a class="btn" href="{{ url_for('pos.hardware', till=t.id) }}">Hardware page</a></div></div>
+  <div class="hw-foot"><a class="btn pri" href="{{ url_for('pos.register') }}">Open POS</a><a class="btn" href="{{ url_for('pos.hardware', till=t.id) }}">Hardware page</a></div></div>
 {% elif wizard and wizard != 'card' %}
 <p class="actions" style="justify-content:flex-start;margin-top:12px"><a class="btn" href="{{ next_url }}">Skip this step</a></p>
 {% endif %}

@@ -362,3 +362,23 @@ def test_the_whole_report_downloads_as_a_pdf(shop):
     # a business with no sales tax: no tax summary
     run(s, "UPDATE company SET country='NZ', tax_name='None' WHERE id=1")
     assert "GST summary" not in pdf_text(c.get("/pos/reports/report.pdf?p=today").get_data())
+
+
+def test_with_cashier_pins_the_admin_signs_in_to_the_back_office_and_reports_never_ask_for_a_pin(shop):
+    """The owner's report: once cashiers had Till PINs, signing in as admin went straight to "Who's selling?"."""
+    from tests.test_pos_pins import till_pc
+    s = shop
+    c = s["admin"]
+    assert c.get("/").headers["Location"].endswith("/pos/")             # no cashier PINs yet: straight to the till
+    till_pc(s)                                                          # cashiers with Till PINs: the till locks
+    home = c.get("/")
+    assert home.status_code == 302 and "/pos/" not in home.headers["Location"]   # the admin starts in the back office
+    assert "Open POS" in c.get(home.headers["Location"], follow_redirects=True).get_data(as_text=True)
+    for url in ("/pos/reports", "/pos/reports/summary.csv", "/pos/credits"):
+        assert c.get(url).status_code == 200, url                       # back office: no PIN asked for
+    till = c.get("/pos/").get_data(as_text=True)
+    assert "Who's selling?" in till and ">Back office</a>" in till      # the locked till has a way back
+    # a cashier signed in on their own PC still starts on the till
+    k = s["app"].test_client()
+    k.post("/login", data={"username": "maria", "password": "pw-synthetic1"})
+    assert k.get("/").headers["Location"].endswith("/pos/")

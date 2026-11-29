@@ -25,7 +25,7 @@
 </style>
 {% set e = edit.row if edit else None %}{% set ej = edit.j if edit else None %}
 <div class="head"><div><h1>Promotions</h1><p class="sub">Take a percentage or an amount off a product, a category or the whole sale. The till applies a promotion by itself while it is running, and the receipt shows it.</p></div>
-  <div class="actions">{% if can_change and not (new or edit) %}<a class="btn pri" href="{{ url_for('pos.promotions', new=1) }}#form">+ New promotion</a>{% endif %}<a class="btn" href="{{ url_for('pos.register') }}">Open the till</a></div></div>
+  <div class="actions">{% if can_change and not (new or edit) %}<a class="btn pri" href="{{ url_for('pos.promotions', new=1) }}#form">+ New promotion</a>{% endif %}<a class="btn" href="{{ url_for('pos.register') }}">Open POS</a></div></div>
 <div class="pm-how"><span aria-hidden="true">ⓘ</span><div>Each item gets its one best promotion: they don't add together on an item. An amount off the whole sale comes off once, after the items' own promotions. A promotion with a code only counts when the cashier types that code at the till (<b>Promo code</b>). Staff can still give their own discount on an item at the till; the bigger of the two is used.</div></div>
 
 {% if can_change and (new or edit) %}

@@ -19,7 +19,7 @@
 @media (max-width:560px){.pinset{grid-template-columns:1fr}}
 </style>
 <div class="head"><div><h1>POS setup</h1><p class="sub">Tell Riyeser what kind of business you run. The till only shows the buttons and screens you need.</p></div>
-  <div class="actions"><a class="btn" href="{{ url_for('pos.register') }}">Open the till</a></div></div>
+  <div class="actions"><a class="btn" href="{{ url_for('pos.register') }}">Open POS</a></div></div>
 <div class="tip"><span>ⓘ</span><div>Changing this never deletes sales, products or stock. It only changes what the till shows{% if not can_change %}. <b>Only an owner or administrator can change it.</b>{% else %}, and you can switch back at any time.{% endif %}</div></div>
 <form method="post" id="setupForm">
 <input type="hidden" name="mode_changed" id="modeChanged" value="0"><input type="hidden" name="features_for" id="featuresFor" value="{{ mode }}">
