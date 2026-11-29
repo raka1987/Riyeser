@@ -1,7 +1,7 @@
 // Riyeser Central: the Riyeser home screen. Opens every Riyeser program and shows, like a PA would, what needs
 // attention today: meetings, to-dos, money owed and owing, and recent documents, plus one search for every file.
 // It only READS the other programs' data, so it can never damage their files.
-const { app, BrowserWindow, ipcMain, shell, dialog, nativeTheme, net, session, clipboard, powerMonitor } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, nativeTheme, net, session, clipboard, powerMonitor, Tray, Menu, powerSaveBlocker, Notification } = require('electron');
 const { execFile, spawn } = require('child_process');
 const updates = require('./central/updates');
 const autoUpdate = require('./central/auto-update');
@@ -46,6 +46,7 @@ app.setName('Riyeser Central');
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 
 let win = null; let store = null;
+let phones = null;   // the office phones, when this PC runs them (central/phones.js)
 let localApp = null; let onlineSync = null;   // online connections (set up in registerIpc)
 // A new online booking or order: a Windows notification; clicking it brings Central forward.
 function showOnlineNotification(n) {
@@ -688,6 +689,15 @@ function registerIpc() {
   // a change from the Control centre (people, join requests, PCs, billing): admin.act checks the name and the arguments
   handle('admin:act', (name, args) => admin.act(String(name || ''), args && typeof args === 'object' ? args : {}));
   handle('admin:prices', () => ({ ...prices.PRICE }));
+  // The office phones on this PC (the owner's Phase 2): Central runs them, so Riyeser Link Office isn't needed
+  phones = require('./central/phones').createCentralPhones({ app, store, handle, launch,
+    findLinkOffice: () => { const p = PROGRAMS.find((x) => x.id === 'linkoffice'); return (p && locate(p)) || ''; },
+    electron: { BrowserWindow, Tray, Menu, powerSaveBlocker, powerMonitor },
+    getMainWin: () => win,
+    notify: (title, body) => { if (Notification.isSupported()) new Notification({ title, body, silent: true }).show(); },
+    showMain: () => { if (!win) createWindow(); else { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } },
+    quit: () => { quitting = true; if (phones) phones.stop(); app.quit(); } });
+  if (phones.wanted()) setTimeout(() => phones.start().catch((e) => console.error('office phones:', e.message)), 2000);
   // ...and soon after the list changes (only when it's different from what this PC last sent)
   usage = usageCounts.createUsageCounts({ store, config: () => on.config(), fetchFn: (u, o) => net.fetch(u, o), isDemo: demoOn, packaged: app.isPackaged,
     appVersion: app.getVersion(), osVersion: process.platform === 'win32' ? `Windows ${os.release()}` : `${os.type()} ${os.release()}`,
@@ -1209,6 +1219,8 @@ function openTeam(opts = {}) {
 function createWindow() {
   win = new BrowserWindow({
     width: 1280, height: 860, minWidth: 900, minHeight: 600, title: 'Riyeser Central',
+    // started with Windows to run the office phones (--hidden): by the clock only, until someone opens it
+    show: !(process.argv.includes('--hidden') && phones && phones.wanted()),
     icon: path.join(__dirname, 'renderer', process.platform === 'win32' ? 'icon-central.ico' : 'icon-central.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
   });
@@ -1218,6 +1230,8 @@ function createWindow() {
   if (openAtStart) { const v = openAtStart; openAtStart = ''; win.webContents.once('did-finish-load', () => setTimeout(() => { if (win && !win.isDestroyed()) win.webContents.send('central:open', v); }, 800)); }
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   // Closing Central closes the hidden Link window too, so Central really quits.
+  // Running the office phones: closing the window keeps Central by the clock (Quit from the tray icon)
+  win.on('close', (e) => { if (!quitting && phones && phones.keepRunning()) { e.preventDefault(); win.hide(); } });
   win.on('closed', () => { win = null; quitting = true; if (teamWin && !teamWin.isDestroyed()) teamWin.destroy(); });
   // Link was used before: start it quietly in the background so calls can ring.
   let t = null; try { t = store.get('team', null); } catch { /* none yet */ }
@@ -1229,6 +1243,7 @@ function createWindow() {
 const openArg = (argv) => { const a = (argv || []).find((x) => /^--open=/.test(String(x))); const v = a ? String(a).slice(7) : ''; return v === 'company' ? v : ''; };
 let openAtStart = openArg(process.argv);
 app.on('second-instance', (_e, argv) => {
+  if (!win) createWindow();
   if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus();
     const v = openArg(argv); if (v && !win.isDestroyed()) win.webContents.send('central:open', v); }
 });
@@ -1286,4 +1301,5 @@ app.whenReady().then(async () => {
   }
 });
 app.on('before-quit', () => { quitting = true; if (onlineSync) onlineSync.stop(); if (localApp) localApp.stop(); });
-app.on('window-all-closed', () => app.quit());
+app.on('window-all-closed', () => { if (phones && phones.running && !quitting) return; app.quit(); });
+app.on('will-quit', () => { if (phones) phones.stop(); });

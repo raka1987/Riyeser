@@ -30,7 +30,7 @@ test('the checklist: every admin action in Link Office has a line, and every lin
     'link:relay-mute', 'link:relay-ns', 'link:relay-admin-code', 'link:relay-admin-lock', 'link:relay-admin', 'link:relay-retry', 'link:phoneAddress', 'link:recheckAddress', 'link:openRouter', 'link:dismissIp',
     'link:saveTemplate', 'link:phoneSettings'];   // the last two are covered by the bulk tests' "each phone" lines
   const listed = CHECKLIST.map((x) => x[2]).join(' ');
-  const handlers = [...fs.readFileSync(path.join(__dirname, '..', 'src', 'link-main.js'), 'utf8').matchAll(/handle\('([a-zA-Z:_-]+)'/g)].map((m) => m[1]);
+  const handlers = [...(fs.readFileSync(path.join(__dirname, '..', 'src', 'link-main.js'), 'utf8') + fs.readFileSync(path.join(__dirname, '..', 'src', 'link', 'host.js'), 'utf8')).matchAll(/handle\('([a-zA-Z:_-]+)'/g)].map((m) => m[1]);
   assert.ok(handlers.length > 50);
   for (const h of handlers) assert.ok(listed.includes(h) || NOT_ADMIN.includes(h), `${h} is in Link Office but not on the checklist`);
   // every change the website can send to the office PC is on the list
@@ -78,12 +78,12 @@ test('Link Office: its settings, phones and extensions are in its own backup and
   assert.ok(own.accepts.includes('Everything'), 'it can restore from Central\'s all-in-one backup');
   assert.ok(specs.everythingSpec({ appData }, ['linkoffice']).parts.some((p) => p.id === 'linkoffice'));
   assert.ok(!specs.everythingSpec({ appData }, ['pdf']).parts.some((p) => p.id === 'linkoffice'), 'only on a PC that has Link Office');
-  const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'link-main.js'), 'utf8');
+  const main = (fs.readFileSync(path.join(__dirname, '..', 'src', 'link-main.js'), 'utf8') + fs.readFileSync(path.join(__dirname, '..', 'src', 'link', 'host.js'), 'utf8'));
   for (const h of ['backup:now', 'backup:restore', 'backup:folder', 'link:export', 'link:import']) assert.ok(main.includes(`handle('${h}'`), h);
 });
 
 test('Link Office: Start with Windows and Open logs are wired to Windows, and only to that', () => {
-  const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'link-main.js'), 'utf8');
+  const main = (fs.readFileSync(path.join(__dirname, '..', 'src', 'link-main.js'), 'utf8') + fs.readFileSync(path.join(__dirname, '..', 'src', 'link', 'host.js'), 'utf8'));
   assert.match(main, /const startWithWindows = \(on\) => app\.setLoginItemSettings\(\{ openAtLogin: on, \.\.\.LOGIN \}\)/);
   assert.match(main, /handle\('link:startWithWindows', \(on\) => \{ startWithWindows\(!!on\); return startsWithWindows\(\); \}\)/);
   assert.match(main, /handle\('link:openLogs'[^\n]*shell\.(openPath|showItemInFolder)/);

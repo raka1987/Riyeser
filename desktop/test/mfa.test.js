@@ -73,5 +73,5 @@ test('S11: Central\'s sign-in form shows the code step, and Central and Link Off
   assert.match(src('renderer/company.js'), /r\.needsCode\) return showCode/);
   assert.match(src('renderer/company.js'), /company:verifyCode/);
   assert.match(src('central-main.js'), /handle\('company:verifyCode'/);
-  assert.match(src('link-main.js'), /needsCode/);
+  assert.match(src('link/host.js'), /needsCode/);   // Link Office's sign-in (link/host.js, shared with Central)
 });

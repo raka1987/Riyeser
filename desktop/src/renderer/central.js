@@ -935,11 +935,18 @@ const adminOpen = () => !$('#ccv').hidden;
 let ccPrices = null;
 let ccViewPref = ''; try { ccViewPref = localStorage.getItem('cc-view') || ''; } catch { /* storage unavailable */ }
 /** Who is looking, for control-centre.js. Staff never get past the lock, so they see none of it. */
+// The office phones on this PC (central/phones.js): kept fresh while the Control centre is open
+let phonesState = null;
+async function loadPhones(redraw = true) {
+  try { phonesState = await bridge.call('phones:state'); } catch { phonesState = null; }
+  if (redraw && typeof cc !== 'undefined' && cc && !$('#ccroot').hidden) cc.draw({ keep: true });
+}
+if (bridge && bridge.on) bridge.on('phones:changed', () => loadPhones());
 function ccCtx() {
   const a = who(); const s = adm.state || {}; const b = adm.biz || {};
   const biz = a.who !== 'individual' && !!(a.linked || a.demo);
   return { host: 'central', admin: !!s.open, owner: biz ? s.role === 'owner' : true, biz, online: biz && !!b.online, locked: !!s.needed, offlineLevel: s.level === 'offline',
-    viewPref: ccViewPref, hasLinkOffice: has('linkoffice'), prices: ccPrices || {}, now: Date.now(), demo: !!demoState.on };
+    viewPref: ccViewPref, hasLinkOffice: has('linkoffice'), prices: ccPrices || {}, now: Date.now(), demo: !!demoState.on, phones: phonesState };
 }
 /** What control-centre.js draws: the business (from Riyeser online, null parts when it couldn't be read) and this PC. */
 function ccModel() {
@@ -985,6 +992,15 @@ const ccAct = CCX.actions(cc, {
     if (name === 'copy' || name === 'invite') { const t = name === 'copy' ? data.text : (ccModel().business || {}).code; if (!t) return true;
       await bridge.call('company:copy', t); toast(name === 'invite' ? 'Company ID copied. Give it to your staff: they ask to join, and you approve them here.' : 'Company ID copied'); return true; }
     if (name === 'report') { await reportIssue(); return true; }
+    // the office phones on this PC (an owner or admin, in the unlocked Control centre)
+    if (name === 'phones-on') {
+      if (!(await askConfirm({ title: 'Run the office phones on this PC?', body: `Riyeser Central looks after the desk phones from this PC, starts with Windows and keeps the PC awake, as Riyeser Link Office did.${phonesState && phonesState.linkOffice ? ' Riyeser Link Office stops, and its people, phones and ring groups carry straight over.' : ''} Choose the PC that is always on in the office.`, ok: 'Run the phones here' }))) return true;
+      toast('Starting the office phones…'); phonesState = await bridge.call('phones:on'); cc.draw({ keep: true }); toast('The office phones run in Riyeser Central on this PC.'); return true; }
+    if (name === 'phones-off') {
+      if (!(await askConfirm({ title: 'Stop running the office phones here?', body: 'The desk phones stop working until another PC runs them. People, phones and ring groups are kept on this PC.', ok: 'Stop the phones here' }))) return true;
+      phonesState = await bridge.call('phones:off'); cc.draw({ keep: true }); toast('The office phones have stopped on this PC.'); return true; }
+    if (name === 'phones-open') { await bridge.call('phones:open'); return true; }
+    if (name === 'phones-uninstall-lo') { await tileAction('uninstall', 'linkoffice'); await loadPhones(); return true; }
     if (name === 'gethelp') { await bridge.call('central:getHelp'); return true; }
     if (name === 'ticket-open') { await bridge.call('support:open', data.ref); return true; }
     if (name === 'link') { await bridge.call('central:team'); return true; }
@@ -997,6 +1013,7 @@ async function adminReady() { try { adm.state = await bridge.call('admin:state')
 async function openAdmin(sec) {
   closePop(); closeMenus();
   try { adm.state = await bridge.call('admin:state'); } catch { adm.state = adm.state || { open: false, needed: true }; }
+  await loadPhones(false);   // the office phones on this PC, for Communications
   if (!$('#results').hidden) { $('#q').value = ''; Object.assign(finder, { q: '', type: null, year: null, kind: null }); $('#results').hidden = true; $('#qclear').hidden = true; }
   $('#ccv').hidden = false; $('#main').hidden = true;
   $('#adminbtn').classList.add('on'); $('#adminbtn').setAttribute('aria-expanded', 'true');

@@ -374,17 +374,34 @@
 
   // ---------------------------------------------------------------- Communications (read-only in this phase)
   const extStatus = (e) => (e.type === 'group' ? pill(`Ring group · ${plural(e.members || 0, 'person', 'people')}`) : e.dnd ? pill('Do not disturb', 'warn') : e.registered ? pill('Online', 'ok') : pill('Not connected'));
+  // The office phones on this PC (Central only; the owner's Phase 2): Central runs the phone engine Link Office had
+  function phonesHere(ctx) {
+    const p = ctx.phones; if (ctx.host !== 'central' || !p) return '';
+    if (p.running) {
+      const tone = p.state === 'running' ? 'ok' : 'warn';
+      const st = p.state === 'waiting-licence' ? pill('Waiting for Riyeser Link', 'warn') : p.state === 'running' ? pill('Running', 'ok') : pill(p.state === 'error' ? 'Problem: open phone settings' : 'Starting', 'warn');
+      return panel('Office phones on this PC', `<div class="cc-li"><i class="cc-dot is-${tone}"></i><div class="cc-t"><b>Riyeser Central runs the office phones on ${esc(p.pc)}</b>
+          <small>${plural(p.phones, 'desk phone')} connected${p.onCalls ? ` · ${p.onCalls} on calls` : ''}${p.found ? ` · ${plural(p.found, 'new phone')} waiting to be given to someone` : ''}</small></div>${st}</div>
+        ${p.state === 'waiting-licence' ? '<p class="cc-p">The phones work while Riyeser Link is on, in its free trial or paid. Start or renew it under Billing; nothing is lost meanwhile.</p>' : ''}
+        <div class="cc-frow">${btn('Open phone settings', 'data-cc-act="phones-open"')}${p.linkOffice ? btn('Uninstall Riyeser Link Office', 'data-cc-act="phones-uninstall-lo"', 's') : ''}<span class="cc-grow"></span>${btn('Stop running the phones here', 'data-cc-act="phones-off"', 's')}</div>
+        ${p.linkOffice ? '<p class="cc-p cc-meta">Riyeser Link Office isn’t needed on this PC any more: everything it had is in Riyeser Central.</p>' : ''}`, { id: 'cc-phones' });
+    }
+    return panel('Office phones on this PC', `<p class="cc-p">One always-on PC in the office runs the desk phones: people, extensions, desk phones and ring groups. Riyeser Central does it${p.linkOffice ? ', taking over from Riyeser Link Office with everything already set up' : ''}.</p>
+      <p class="cc-p cc-meta">Works while Riyeser Link is on: in its free trial or paid. Calls stay inside your business.</p>
+      <div class="cc-frow">${btn('Run the office phones on this PC', 'data-cc-act="phones-on"')}</div>`, { id: 'cc-phones' });
+  }
   function communications(model, ctx, state) {
     const mode = modeOf(model, ctx); const c = model.comms;
-    const head = headHtml('Communications', 'Your phone system in one place: Riyeser Link and Riyeser Link Office', pill('Read-only for now'));
-    if (!c) return head + offlineCard('Communications', ctx);
+    const here = ctx.host === 'central' && ctx.phones && ctx.phones.running;
+    const head = headHtml('Communications', here ? 'Your phone system in one place: Riyeser Link and the office phones' : 'Your phone system in one place: Riyeser Link and Riyeser Link Office', here ? '' : pill('Read-only for now'));
+    if (!c) return head + phonesHere(ctx) + offlineCard('Communications', ctx);
     const tab = ['extensions', 'phones', 'groups', 'calls'].includes(state.tab) ? state.tab : 'overview';
     const exts = c.extensions || []; const phones = (c.phones || []).filter((p) => p.assigned); const online = phones.filter((p) => p.registered).length;
     const tabs = tabsHtml('communications', tab, ctx, mode, { extensions: exts.length, phones: phones.length, groups: (c.groups || []).length });
-    const where = `${note(`Changes are still made in <b>Riyeser Link Office</b> on the office PC, or in <b>Riyeser Link → Desk phones</b> and <b>Ring groups</b>. Making them from here is ${planned()}.`)}
+    const where = `${note(here ? 'Changes are made in <b>Open phone settings</b> above, or in <b>Riyeser Link → Desk phones</b> and <b>Ring groups</b>.' : `Changes are still made in <b>Riyeser Link Office</b> on the office PC, or in <b>Riyeser Link → Desk phones</b> and <b>Ring groups</b>. Making them from here is ${planned()}.`)}
       <div class="cc-frow">${ctx.host === 'central' ? (ctx.hasLinkOffice ? btn('Open Riyeser Link Office', 'data-open="linkoffice"', 's') : '') + btn('Phones in Riyeser Link', 'data-web="phones"', 's') : btn('Desk phones', 'data-cc-act="tool" data-tool="phones"', 's') + btn('Ring groups', 'data-cc-act="tool" data-tool="rings"', 's')}</div>`;
     if (!c.offices || !c.offices.length) {
-      return `${head}${tabs}<div class="cc-panel">${empty('Riyeser Link Office isn’t set up yet', 'It runs on one always-on PC in your office and looks after the desk phones. Once it is running, its extensions, phones and ring groups show here.')}</div>
+      return `${head}${tabs}${phonesHere(ctx)}<div class="cc-panel">${empty('Riyeser Link Office isn’t set up yet', 'It runs on one always-on PC in your office and looks after the desk phones. Once it is running, its extensions, phones and ring groups show here.')}</div>
         ${(c.groups || []).length && tab !== 'overview' ? '' : ''}${ringGroups(c)}${where}`;
     }
     const extTable = (list) => `<div class="cc-panel cc-tblwrap"><table class="cc-tbl"><thead><tr><th>Extension</th><th>Number</th><th class="cc-hide-s">Phones</th><th>Status</th></tr></thead><tbody>
@@ -399,14 +416,14 @@
       : `<div class="cc-panel">${empty('Call history stays on the office PC', 'Riyeser Link Office keeps the last 90 days of calls on the PC it runs on. Open Riyeser Link Office there and choose Recent calls.')}</div>`}
       ${note(`A business-wide call history and the calls chart are ${planned()}.`)}${where}`;
     const off = c.offices[0]; const relay = c.relay;
-    return `${head}${tabs}
+    return `${head}${tabs}${phonesHere(ctx)}
       <div class="cc-stats">${stat('phone', exts.length, 'Extensions', plural(exts.filter((e) => e.type === 'group').length, 'ring group'))}${stat('pc', `${online} of ${phones.length}`, 'Desk phones online', phones.length - online ? `${phones.length - online} offline` : 'all on', phones.length - online ? 'warn' : 'ok')}
         ${stat('users', (c.groups || []).length, 'Ring groups', (c.groups || []).some((g) => g.needs_review) ? 'some to check' : 'all set')}${stat('pulse', exts.filter((e) => e.dnd).length, 'Do not disturb', 'now')}</div>
       <div class="cc-g2">
         ${panel('Riyeser phone service', `${c.offices.map((o) => `<div class="cc-li"><i class="cc-dot ${o.fresh ? 'is-ok' : 'is-warn'}"></i><div class="cc-t"><b>Running on ${esc(o.pc_name || 'the office PC')}</b><small>Riyeser Link Office ${esc(o.version || '')} · last seen ${esc(ago(o.last_seen, ctx.now).toLowerCase())}</small></div>${o.fresh ? pill('Healthy', 'ok') : pill('Not seen lately', 'warn')}</div>`).join('')}
           <div class="cc-li"><i class="cc-dot ${relay && relay.enabled ? 'is-ok' : ''}"></i><div class="cc-t"><b>Calls between sites (Riyeser relay)</b><small>${relay ? (relay.enabled ? `On · ${plural(relay.sites || 0, 'site')} joined` : 'Off: calls stay inside each office') : 'Not set up'}</small></div>${relay && relay.enabled ? pill('Connected', 'ok') : pill('Off')}</div>
           <div class="cc-li"><i class="cc-dot"></i><div class="cc-t"><b>Standby phone server</b><small>A second PC that takes over if ${esc(off.pc_name || 'the office PC')} stops.</small></div>${planned()}</div>
-          <p class="cc-p cc-meta">One always-on PC on site carries the calls. It still needs Riyeser Link Office open on that PC for now.</p>`)}
+          <p class="cc-p cc-meta">One always-on PC on site carries the calls${here ? ': this one, in Riyeser Central' : '. Riyeser Central can run them: see Office phones on this PC'}.</p>`)}
         ${panel('Not in Riyeser Link Office yet', [...(mode === 'full' ? ['Queues with waiting'] : []), 'Phone numbers and outside lines', 'Voicemail', 'Active calls, live'].map((t) => `<div class="cc-li"><div class="cc-t"><b>${t}</b></div>${planned()}</div>`).join('') + '<p class="cc-p cc-meta">Riyeser Link Office is for calls inside your business. It can’t call outside numbers or emergency services.</p>')}
       </div>
       ${extTable(exts.slice(0, 6))}${exts.length > 6 ? `<p class="cc-p cc-meta">${go(`See all ${exts.length} extensions`, 'communications', 'extensions')}</p>` : ''}${where}`;
