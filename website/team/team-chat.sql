@@ -11128,7 +11128,7 @@ create index if not exists join_code_attempts_user on public.join_code_attempts 
 alter table public.join_code_attempts enable row level security;
 revoke all on public.join_code_attempts from authenticated, anon;
 
-create or replace function public.new_person_code() returns text language plpgsql volatile set search_path = public as $$
+create or replace function public.new_person_code() returns text language plpgsql volatile set search_path = public, extensions as $$
 declare c text; a text := 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; b bytea;
 begin
   loop

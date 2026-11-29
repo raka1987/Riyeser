@@ -96,4 +96,13 @@ do $$ begin assert (select count(*) from public.members where programs is not nu
 
 -- the Business ID still works as before (no approval needed in this business)
 reset role;
+
+-- On Supabase, gen_random_bytes lives in the "extensions" schema: every function that uses it must look there
+do $$ begin
+  assert not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.prosrc like '%gen_random_bytes%'
+      and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c like 'search_path=%extensions%')),
+    'a function uses gen_random_bytes without "extensions" in its search_path';
+end $$;
+
 select 'ALL PERSON CODE TESTS PASSED' as result;

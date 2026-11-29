@@ -378,12 +378,13 @@
     const v = f.typed || {};
     return `${back}${headHtml('Add a person', 'Set up what they can open and do. Riyeser makes a one-time join code for them.')}
       <form class="cc-panel cc-form" data-cc-form="add">
-        <div class="cc-g2 tight"><label class="cc-f"><span>Their name</span><input name="name" maxlength="60" autocomplete="off" value="${esc(v.name || '')}" placeholder="As everyone will see it"></label>
+        <div class="cc-g2 tight"><label class="cc-f"><span>Their full name <small>(as everyone will see it)</small></span><input name="name" maxlength="60" autocomplete="off" value="${esc(v.name || '')}" placeholder="For example Ana Kioa"></label>
           <label class="cc-f"><span>Job role</span><select name="job">${JOBS.map(([k, l]) => `<option value="${k}"${k === (v.job || 'staff') ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div>
         <label class="cc-check"><input type="checkbox" name="admin"${ctx.owner ? '' : ' disabled'}><span><b>Admin</b><small>Can open the Control centre and change people, branches, PCs and phones. Never billing. ${ctx.owner ? 'For your IT person.' : 'Only the owner can make someone an admin.'}</small></span></label>
         ${(model.branches || []).length ? `<fieldset class="cc-fs"><legend>Branches</legend>${model.branches.map((b) => `<label class="cc-check sm"><input type="checkbox" name="br" value="${esc(b.id)}"><span>${esc(b.name)}</span></label>`).join('')}</fieldset>` : ''}
         ${accessFields(null, v.job || 'staff')}
         <label class="cc-f cc-ext"><span>Phone extension <small>(optional: only if they use the office phones)</small></span><input name="ext" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="For example 105"></label>
+        ${note('No username or password to make here: when they use the code, they sign in with their own email and choose their own password. Nobody else ever sees it.', 'lock')}
         ${f.error ? `<p class="cc-err" role="alert">${esc(f.error)}</p>` : ''}
         <div class="cc-frow">${btn('Cancel', 'data-cc-act="add-close"', 's')}<span class="cc-grow"></span><button class="cc-btn"${f.busy ? ' disabled' : ''}>${f.busy ? 'Making the code…' : 'Make their join code'}</button></div></form>`;
   }
