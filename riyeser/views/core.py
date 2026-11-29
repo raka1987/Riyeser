@@ -257,11 +257,19 @@ def upgrade():
     return render_template("core/upgrade.html", here=g.company["edition"], separate_apps=bool(app_edition()))
 
 
-@bp.route("/setup/bookings-app")
+@bp.route("/setup/bookings-app", methods=["GET", "POST"])
 def bookings_app():
-    """In Accounting, Invoices and POS: Riyeser Bookings is its own app, on the same company file."""
+    """In Accounting, Invoices and POS: Riyeser Bookings is its own app, on the same company file. Installed on this
+    computer: open it (POS 2.11.3: this page used to offer the download even when Bookings was installed)."""
     from ..edition import download_url
-    return render_template("core/bookings_app.html", download=download_url("bookings"))
+    from ..db import BOOKINGS_APP
+    from .links import app_exe, open_app, _local_desktop
+    exe = app_exe(BOOKINGS_APP["app"]) if _local_desktop() else None
+    if request.method == "POST" and exe:
+        open_app(exe)
+        flash("Opening Riyeser Bookings…", "ok")
+        return redirect(url_for("core.bookings_app"))
+    return render_template("core/bookings_app.html", download=download_url("bookings"), installed=bool(exe))
 
 
 @bp.route("/setup/estimate-app")

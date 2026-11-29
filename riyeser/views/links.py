@@ -236,14 +236,28 @@ def _do_import():
 
 
 # ------------------------------------------------------------ Riyeser POS (the till is its own app)
-def pos_exe():
-    """Where the Riyeser POS installer puts the app for this Windows user (None if it isn't installed)."""
+def app_exe(app_name):
+    """Where a Riyeser installer puts an app for this Windows user, e.g. "Riyeser POS" (None if it isn't
+    installed)."""
     import os
     base = os.environ.get("LOCALAPPDATA")
     if not base:
         return None
-    exe = os.path.join(base, "Programs", "Riyeser POS", "Riyeser POS.exe")
+    exe = os.path.join(base, "Programs", app_name, app_name + ".exe")
     return exe if os.path.exists(exe) else None
+
+
+def pos_exe():
+    """Where the Riyeser POS installer puts the app for this Windows user (None if it isn't installed)."""
+    return app_exe("Riyeser POS")
+
+
+def open_app(exe):
+    """Start another Riyeser app on the same company files (RIYESER_HOME / RIYESER_DB) as this one."""
+    import os
+    import subprocess
+    subprocess.Popen([exe], env=dict(os.environ), cwd=os.path.dirname(exe), close_fds=True,
+                     creationflags=getattr(subprocess, "DETACHED_PROCESS", 0))
 
 
 def _local_desktop():
@@ -258,11 +272,7 @@ def pos_app():
     db = get_db()
     exe = pos_exe() if _local_desktop() else None
     if request.method == "POST" and exe:
-        import os
-        import subprocess
-        env = dict(os.environ)  # same company files (RIYESER_HOME / RIYESER_DB) as this app
-        subprocess.Popen([exe], env=env, cwd=os.path.dirname(exe), close_fds=True,
-                         creationflags=getattr(subprocess, "DETACHED_PROCESS", 0))
+        open_app(exe)
         flash("Opening Riyeser POS…", "ok")
         return redirect(url_for("links.pos_app"))
     sales = db.execute("SELECT COUNT(*) n, COALESCE(SUM(d.total),0) t FROM pos_sales p JOIN documents d"
