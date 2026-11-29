@@ -602,10 +602,10 @@ def report_pdf(db, fig, label):
           for v in e["discounts"]], [32, 26, 36, 54, 30]),
         ("No sale (drawer opened without a sale)", ["When", "Till", "Who", "Reason"],
          [[when(v["when"]), v["till"], v["who"], v["reason"]] for v in e["no_sales"]], [32, 30, 40, 76]),
-        ("Drawers over or short", ["Closed", "Till", "Who", "Expected", "Counted", "Over / short"],
+        ("Drawers over or short", ["Closed", "Till", "Who", "Expected", "Counted", "Over / short", "Reason"],
          [[when(v["when"]), v["till"], v["who"], m(v["expected"]), m(v["counted"]),
-           ("Over " if v["variance"] > 0 else "Short ") + m(abs(v["variance"])) if v["variance"] else "-"]
-          for v in e["drawers"] if v["variance"]], [32, 24, 36, 28, 28, 30])]
+           ("Over " if v["variance"] > 0 else "Short ") + m(abs(v["variance"])) if v["variance"] else "-", v["reason"]]
+          for v in e["drawers"] if v["variance"]], [28, 18, 28, 24, 24, 28, 28])]
     shown = False
     for title, cols, rows, widths in parts:
         if not rows:
@@ -615,7 +615,8 @@ def report_pdf(db, fig, label):
             doc.add_page()
         doc.set_font(P.FONT, "B", 9.5)
         doc.cell(0, 6, P._t(f"{title} ({len(rows)})"), new_x="LMARGIN", new_y="NEXT")
-        table(cols, rows, widths, ["L"] * (len(cols) - 1) + ["R"] if cols[-1] != "Reason" else ["L"] * len(cols))
+        table(cols, rows, widths, [("R" if c in ("Amount", "Expected", "Counted", "Over / short") else "L")
+                                   for c in cols])
         doc.ln(2)
     if not shown:
         doc.notes("Nothing to check: no voids, refunds, discounts, No sale or drawers out.")
