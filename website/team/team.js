@@ -2358,6 +2358,9 @@
       <form id="mguf"><input name="code" id="mgucode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required class="dpn" aria-label="6-number code">
       ${DEMO ? '<p class="muted small mghint">Demo: the code is <b>123456</b>.</p>' : ''}<p class="ferr" id="mguerr" role="alert" hidden></p>
       <div class="mfoot"><button type="button" class="btn" id="cl">Cancel</button><button class="btn p" id="mgugo">Unlock</button></div></form>`, (d, close) => {
+      // The owner: nothing may show behind this box. It covers the whole page until the code is typed (Cancel, too,
+      // goes back to a page that was already showing; clicking beside it does nothing).
+      d.classList.add('mglock'); d.onclick = null;
       d.querySelector('#cl').onclick = close; d.querySelector('#mgucode').focus();
       d.querySelector('#mguf').onsubmit = async (e) => { e.preventDefault(); const err = d.querySelector('#mguerr');
         try { await Mgmt.unlock(d.querySelector('#mgucode').value); close(); renderTop(); if (then) then(); }

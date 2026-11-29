@@ -355,6 +355,8 @@ fieldset.yn input { width: auto; margin: 0; padding: 0; }
 
 /* ================================================================ shared: dialogs, avatars, badges */
 .modal { position: fixed; inset: 0; z-index: 40; background: rgba(8, 12, 30, .55); display: grid; place-items: center; padding: 16px; }
+/* Management is locked: the box covers the page completely, so nothing behind it can be read */
+.modal.mglock { background: var(--bg, #0b1020); backdrop-filter: blur(24px); }
 .mcard { width: 100%; max-width: 440px; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 16px; padding: 22px; box-shadow: 0 30px 60px -20px rgba(0, 0, 0, .45); max-height: calc(100vh - 32px); overflow-y: auto; }
 .mcard h3 { margin: 0 0 6px; color: var(--ink); display: flex; align-items: center; gap: 8px; } .mcard p { margin: 0 0 14px; color: var(--muted); line-height: 1.5; }
 .mcard .askp { color: var(--text); font-size: 15px; }
