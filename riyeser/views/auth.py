@@ -107,7 +107,7 @@ def login():
         left = _wait_left(key, now)
         if left:
             flash(f"Too many wrong passwords for {uname}. Try again in {left} seconds.", "error")
-            return render_template("auth/login.html", choices=choices), 429
+            return render_template("auth/login.html", choices=choices, pin_login=_offer_pin_login()), 429
         with co.using(path):
             db = get_db()
             u = db.execute("SELECT * FROM users WHERE username=? AND active=1", (uname,)).fetchone()
@@ -126,7 +126,7 @@ def login():
             no = blocked_message(u)   # linked, and Central → People doesn't give them this program
             if no:
                 flash(no, "error")
-                return render_template("auth/login.html", choices=choices), 403
+                return render_template("auth/login.html", choices=choices, pin_login=_offer_pin_login()), 403
         if ok:
             session.clear()
             access = co.access_after_login(u["username"], u["password_hash"])
@@ -139,7 +139,70 @@ def login():
             nxt = request.args.get("next") or ""
             return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else url_for("core.dashboard"))
         flash("Invalid username or password.", "error")
-    return render_template("auth/login.html", choices=choices)
+    return render_template("auth/login.html", choices=choices, pin_login=_offer_pin_login())
+
+
+def _offer_pin_login():
+    from .. import companies as co
+    return bool(_pin_login_people(co.path_of(co.MAIN)))
+
+
+def _pin_login_people(path):
+    """Cashiers who may sign in to Riyeser POS with their Till PIN (POS 2.12.0): only in Riyeser POS, only on this
+    computer (the till PC itself: the desktop server only listens on 127.0.0.1), and only while Till PINs are in use.
+    A PIN sign-in opens the till only, never the back office."""
+    from ..edition import is_pos_app
+    from .. import companies as co, pos_pins as P
+    if not is_pos_app() or request.remote_addr not in ("127.0.0.1", "::1") or not path:
+        return []
+    try:
+        with co.using(path):
+            db = get_db()
+            return P.cashiers(db) if P.settings(db)["pins"] != "off" else []
+    except Exception:
+        return []
+
+
+@bp.route("/login/pin", methods=["POST"])
+def login_pin():
+    """A cashier signs in to the till with their Till PIN (PINs are unique, so the PIN alone says who it is)."""
+    import time
+    from .. import companies as co, pos_pins as P
+    choices = co.all_companies()
+    cid = request.form.get("company") or co.MAIN
+    path = co.path_of(cid) if any(c["id"] == cid for c in choices) else None
+    if not path:
+        cid, path = co.MAIN, co.path_of(co.MAIN)
+    key, now = (path, "#till-pin"), time.time()
+    left = _wait_left(key, now)
+    if left:
+        flash(f"Too many wrong PINs. Try again in {left} seconds.", "error")
+        return redirect(url_for("auth.login"))
+    pin = "".join(ch for ch in str(request.form.get("pin") or "") if ch.isdigit())
+    people = _pin_login_people(path)
+    who = next((u for u in people if P.matches(u, pin)), None) if len(pin) >= 4 else None
+    with co.using(path):
+        db = get_db()
+        audit(db, "login_pin" if who else "login_pin_failed", who["username"] if who else "")
+        db.commit()
+    if not who:
+        _failed(key, now)
+        flash("That PIN isn't right. Try again, or sign in with your username and password.", "error")
+        return redirect(url_for("auth.login"))
+    _fails().pop(key, None)
+    from ..linked import blocked_message
+    no = blocked_message(who)
+    if no:
+        flash(no, "error")
+        return redirect(url_for("auth.login"))
+    session.clear()
+    session["access"] = {cid: who["id"]}
+    session["co"] = cid
+    session["uid"] = who["id"]
+    session["pwv"] = {cid: pw_mark(who["password_hash"])}
+    session["pin_only"] = True                                       # the till only (riyeser/__init__.py)
+    session["till_cashier"] = {cid: {"uid": who["id"], "at": now}}  # and the till is open for them straight away
+    return redirect(url_for("pos.register"))
 
 
 def _local_reset_allowed():

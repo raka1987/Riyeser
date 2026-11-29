@@ -3,6 +3,7 @@ summary for the BAS, by day / payment / till / cashier, every product and catego
 refunds, discounts, No sale, drawers out), CSV downloads and email (the summary now, the Z-report at close).
 Synthetic data only. Every test that moves money ends with the books check."""
 import csv
+import pytest
 import io
 import json
 from datetime import date, timedelta
@@ -369,8 +370,8 @@ def test_with_cashier_pins_the_admin_signs_in_to_the_back_office_and_reports_nev
     from tests.test_pos_pins import till_pc
     s = shop
     c = s["admin"]
-    assert c.get("/").headers["Location"].endswith("/pos/")             # no cashier PINs yet: straight to the till
-    till_pc(s)                                                          # cashiers with Till PINs: the till locks
+    assert "/pos/" not in c.get("/").headers["Location"]               # the admin starts in the back office...
+    till_pc(s)                                                          # ...with cashier Till PINs too
     home = c.get("/")
     assert home.status_code == 302 and "/pos/" not in home.headers["Location"]   # the admin starts in the back office
     assert "Open POS" in c.get(home.headers["Location"], follow_redirects=True).get_data(as_text=True)
@@ -382,3 +383,20 @@ def test_with_cashier_pins_the_admin_signs_in_to_the_back_office_and_reports_nev
     k = s["app"].test_client()
     k.post("/login", data={"username": "maria", "password": "pw-synthetic1"})
     assert k.get("/").headers["Location"].endswith("/pos/")
+
+
+def test_the_desktop_pos_app_opens_on_its_home_screen_not_straight_on_the_till(monkeypatch):
+    """The installed program used to open on /pos/, so signing in as admin went to the till's PIN screen."""
+    from riyeser import desktop
+    import riyeser.edition as E
+    seen = {}
+
+    def stop(self, a=None, namespace=None):
+        seen["args"] = list(a or [])
+        raise SystemExit
+    monkeypatch.setattr(E, "is_pos_app", lambda: True)
+    monkeypatch.setattr(desktop.argparse.ArgumentParser, "parse_known_args", stop)
+    with pytest.raises(SystemExit):
+        desktop.main([])
+    assert not any(a.startswith("--page") for a in seen["args"])
+    assert desktop.start_path("pos") == "/pos/"                       # Riyeser Central's quick access still works

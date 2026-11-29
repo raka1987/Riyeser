@@ -34,8 +34,9 @@ def sell(c, item):
 
 def test_pos_app_shows_only_the_till(tmp_path, monkeypatch):
     app, c, item = make(tmp_path, monkeypatch, "pos")
-    r = c.get("/")
-    assert r.status_code == 302 and r.headers["Location"].endswith("/pos/")
+    r = c.get("/")   # the admin starts in the POS back office (2.12.0, the owner's request); cashiers on the till
+    assert r.status_code == 302 and r.headers["Location"].endswith("/today")
+    assert "Open POS" in c.get("/today").get_data(as_text=True)
     page = c.get("/pos/setup").get_data(as_text=True)
     assert "Riyeser POS" in page and "ed-pos" in page
     assert "General journal" not in page and "Bank accounts" not in page and "Search transactions" not in page

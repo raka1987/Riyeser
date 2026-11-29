@@ -410,3 +410,44 @@ def test_every_money_keypad_has_clear_and_delete(shop):
     assert 'data-k="clear" aria-label="Clear (C)">C<' in page                       # the PIN pad too
     kds = shop["app"].test_client().get("/kds/pair").get_data(as_text=True)
     assert 'data-k="clear"' in kds and 'data-k="del"' in kds
+
+
+# ------------------------------------------------------------ 2.12.0: cashiers sign in to the till with their PIN
+def test_a_cashier_signs_in_with_their_till_pin_and_gets_the_till_only(shop):
+    s = shop
+    k = s["app"].test_client()
+    assert "login-pin" not in k.get("/login").get_data(as_text=True)              # no cashier PINs yet: not offered
+    p = till_pc(s)
+    page = k.get("/login").get_data(as_text=True)
+    assert 'id="login-pin"' in page and "Opens the till only" in page
+    r = k.post("/login/pin", data={"pin": "0000"}, follow_redirects=True)
+    assert "That PIN isn" in r.get_data(as_text=True)
+    r = k.post("/login/pin", data={"pin": "1111"})
+    assert r.headers["Location"].endswith("/pos/")
+    till = k.get("/pos/").get_data(as_text=True)
+    assert 'class="lock show"' not in till and "Maria Synthetic" in till             # open for Maria, no second PIN
+    assert sale(k, s).get_json()["ok"]
+    with s["app"].app_context():
+        assert get_db().execute("SELECT user_id FROM pos_sales").fetchone()[0] == p["maria"]
+    for url in ("/", "/today", "/inventory/", "/pos/setup", "/pos/reports", "/users"):   # never the back office
+        r = k.get(url, follow_redirects=True)
+        assert r.request.path == "/pos/", url
+    k.get("/logout")
+    assert k.get("/pos/").status_code == 302                                         # signed out: sign in again
+    books_ok(s)
+
+
+def test_pin_sign_in_is_only_on_the_till_pc_and_wrong_pins_are_slowed_down(shop):
+    s = shop
+    till_pc(s)
+    far = s["app"].test_client()
+    far.environ_base["REMOTE_ADDR"] = "192.168.1.50"                                 # another PC on the network
+    assert "login-pin" not in far.get("/login").get_data(as_text=True)
+    far.post("/login/pin", data={"pin": "1111"})
+    assert far.get("/pos/").status_code == 302                                       # not signed in
+    k = s["app"].test_client()
+    for _ in range(6):
+        r = k.post("/login/pin", data={"pin": "0000"}, follow_redirects=True)
+    assert "Too many wrong PINs" in r.get_data(as_text=True)
+    k.post("/login/pin", data={"pin": "1111"})                                       # even the right one waits
+    assert k.get("/pos/").status_code == 302

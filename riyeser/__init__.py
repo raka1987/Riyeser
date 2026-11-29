@@ -142,11 +142,11 @@ def create_app(test_config=None):
                 from .views.auth import pw_mark
                 session["pwv"] = {co.MAIN: pw_mark(u["password_hash"])}
                 g.user = u
-        public = ("auth.login", "auth.setup_company", "static", "auth.forgot", "auth.forgot_email", "auth.forgot_email_reset", "auth.forgot_owner", "auth.forgot_owner_code", "auth.forgot_owner_reset")
+        public = ("auth.login", "auth.login_pin", "auth.setup_company", "static", "auth.forgot", "auth.forgot_email", "auth.forgot_email_reset", "auth.forgot_owner", "auth.forgot_owner_code", "auth.forgot_owner_reset")
         if g.user is None and request.endpoint not in public:
             return redirect(url_for("auth.login", next=request.path))
         if g.user is not None and request.method == "POST" and g.user["role"] == "viewer" \
-                and request.endpoint not in ("auth.logout", "auth.login", "auth.forgot", "auth.forgot_email", "auth.forgot_email_reset", "auth.forgot_owner", "auth.forgot_owner_code", "auth.forgot_owner_reset"):
+                and request.endpoint not in ("auth.logout", "auth.login", "auth.login_pin", "auth.forgot", "auth.forgot_email", "auth.forgot_email_reset", "auth.forgot_owner", "auth.forgot_owner_code", "auth.forgot_owner_reset"):
             abort(403)
         if g.user is not None:
             from .views.backups import auto_backup, send_due_email
@@ -164,6 +164,10 @@ def create_app(test_config=None):
                 flash(why, "error")
                 back = request.referrer if request.method == "POST" and request.referrer else url_for("core.dashboard")
                 return redirect(back)
+        if g.user is not None and session.get("pin_only"):
+            stop = _pin_only_redirect(request.endpoint or "")
+            if stop:
+                return stop
         if g.user is not None:
             sep = _separate_app_redirect(request.endpoint or "")
             if sep:
@@ -345,14 +349,26 @@ def write_error_log(app, ref, where, err, text):
 POS_APP_AREAS = ("pos.", "inventory.", "contacts.", "companies.", "help.", "auth.", "backups.", "email.", "kds.")
 
 
+def _pin_only_redirect(endpoint):
+    """Someone who signed in with their Till PIN (auth.login_pin) has the till and nothing else: no back office."""
+    from .views.pos_cashier import BACK_OFFICE
+    if endpoint in ("static", "auth.logout", "auth.login", "auth.login_pin") or endpoint.startswith("kds."):
+        return None
+    if endpoint.startswith("pos.") and endpoint not in BACK_OFFICE:
+        return None
+    if endpoint in ("core.dashboard", "core.today"):
+        return redirect(url_for("pos.register"))
+    flash("You signed in with your Till PIN, which opens the till only. Sign out, then sign in with your "
+          "username and password for the rest.", "error")
+    return redirect(url_for("pos.register"))
+
+
 def _pos_home():
-    """Where Riyeser POS opens after signing in. With cashier PINs in use the till starts locked for the cashiers, so
-    the owner or a manager (who looks after products or setup) starts in the back office, with Open POS a tap away.
-    Otherwise the till, as before."""
-    from . import pos_pins, perms
-    from .db import get_db
+    """Where Riyeser POS opens after signing in: the back office for the admin, owner and managers (anyone who looks
+    after setup or products), with Open POS a tap away; the till for cashiers."""
+    from . import perms
     try:
-        if pos_pins.active(get_db()) and (perms.can("setup") or perms.can("stock", perms.EDIT)):
+        if perms.can("setup") or perms.can("stock", perms.EDIT):
             return "core.today"
     except Exception:
         pass
