@@ -71,6 +71,12 @@
         sub += net; tax += t;
         $(".line-total", tr).textContent = money(incl ? gross : net);
       });
+      const fr = $("#freight", docForm);   // freight at the foot: taxed like a line, on its own tax code
+      if (fr) {
+        const gross = num(fr.value), rate = TAX[($("#freight_tax", docForm) || {}).value] || 0;
+        const t = incl ? Math.round(gross * rate / (100 + rate) * 100) / 100 : Math.round(gross * rate) / 100;
+        sub += incl ? gross - t : gross; tax += t;
+      }
       $("#t-sub").textContent = money(sub); $("#t-tax").textContent = money(tax); $("#t-total").textContent = money(sub + tax);
     }
     const jf = $("#journal-form");

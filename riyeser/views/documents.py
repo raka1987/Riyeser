@@ -19,6 +19,15 @@ LABELS = {
 }
 
 
+def freight_account(db):
+    """Freight charged to the customer: its own box at the foot of quotes and invoices (the owner: freight changes every
+    time, so it isn't a product). It is kept as a line on this account (Freight Collected), so it carries from a quote
+    to its invoice and reports apart from sales. None when the chart has no such income account."""
+    return db.execute("SELECT id, tax_code_id FROM accounts WHERE active=1 AND type='income' AND"
+                      " (code='4-3000' OR lower(name) LIKE '%freight%') ORDER BY code='4-3000' DESC, code LIMIT 1"
+                      ).fetchone()
+
+
 def _side(side):
     if side not in LABELS:
         abort(404)
@@ -106,6 +115,14 @@ def edit(side, doc_id=None):
                   "close it and make a new order.", "error")
             return redirect(url_for("documents.view", doc_id=doc_id))
         lines = db.execute("SELECT * FROM document_lines WHERE document_id=?", (doc_id,)).fetchall()
+    fa = freight_account(db) if side == "sale" else None
+    freight = None
+    if fa:
+        freight = dict(account_id=fa["id"], tax_code_id=fa["tax_code_id"], amount=0)
+        mine = [l for l in (lines or []) if l["account_id"] == fa["id"] and not l["item_id"]]
+        if mine:
+            freight.update(amount=sum(round(l["qty"] * l["unit_price"]) for l in mine), tax_code_id=mine[0]["tax_code_id"])
+            lines = [l for l in lines if l not in mine]
     contacts = db.execute("SELECT * FROM contacts WHERE kind=? AND active=1 ORDER BY name", (L["kind"],)).fetchall()
     col = "is_sold" if side == "sale" else "is_bought"
     items = db.execute(f"SELECT * FROM items WHERE active=1 AND {col}=1 ORDER BY sku").fetchall()
@@ -128,7 +145,7 @@ def edit(side, doc_id=None):
     from ..quote_options import of as options_of
     qoptions = options_of(db, doc_id) if doc_id else []
     return render_template("documents/edit.html", side=side, L=L, doc=doc, lines=lines, contacts=contacts,
-                           qoptions=qoptions,
+                           qoptions=qoptions, freight=freight,
                            items=items, item_json=json.dumps(item_json), contact_json=json.dumps(contact_json),
                            tax_json=json.dumps(tax_json), default_account=default_account, default_tax=default_tax,
                            kind=kind,
@@ -164,6 +181,18 @@ def _save(side, doc_id):
                           qty=qty, unit_price=price,
                           discount_pct=opt_float(l["discount"]), account_id=opt_int(l["account"]),
                           tax_code_id=opt_int(l["tax"]), job_id=opt_int(l["job"])))
+    fa = freight_account(db) if side == "sale" else None
+    if fa and (f.get("freight") or "").strip():
+        try:
+            amount = to_cents(f.get("freight"))
+        except ValueError:
+            raise PostingError(f"Freight must be an amount (you typed \"{f.get('freight')}\").")
+        if amount < 0:
+            raise PostingError("Freight can't be below 0.")
+        if amount:
+            lines.append(dict(item_id=None, description="Freight", qty=1.0, unit_price=amount, discount_pct=None,
+                              account_id=fa["id"], tax_code_id=opt_int(f.get("freight_tax")) or fa["tax_code_id"],
+                              job_id=None))
     status = "open" if kind == "credit" else f.get("status", "open")
     if status not in ("quote", "order", "open"):
         raise ValueError("Invalid status.")
