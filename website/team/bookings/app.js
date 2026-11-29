@@ -639,10 +639,19 @@
 
   // ---------------------------------------------------------------- router
   window.toast = (t) => { const d = document.createElement('div'); d.className = 'toast'; d.setAttribute('role', 'status'); d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2600); };
+  // BK-11: anything taken from the address bar is checked against what it should look like before it's used anywhere
+  // (so a crafted link can't put script into the page or into a button).
+  const ID = /^[A-Za-z0-9_-]{1,64}$/;
+  const SHAPES = { d: /^\d{4}-\d{2}-\d{2}$/, at: /^\d{2}:\d{2}$/, mins: /^\d{1,4}$/, v: /^(day|week|month|agenda)$/, f: /^[a-z_]{1,20}$/, t: /^[a-z]{1,20}$/, svc: ID, staff: ID, edit: ID, leave: ID, q: /^[^]{0,80}$/ };
+  function safeQuery(qs) { const raw = new URLSearchParams(qs || ''); const out = new URLSearchParams();
+    raw.forEach((v, k) => { if (SHAPES[k] && SHAPES[k].test(v)) out.set(k, v); }); return out; }
   function route() {
-    const h = location.hash.slice(1) || 'overview'; const [path, qs] = h.split('?'); const q = new URLSearchParams(qs || '');
-    const [page, arg] = path.split('/');
-    const view = { overview, calendar, bookings, new: newBooking, booking: () => booking(arg), customers, services: LIVE ? setup : services, availability, online, public: publicPage, integrations, team, reports: LIVE ? settings : reports, mobile }[page] || overview;
+    const h = location.hash.slice(1) || 'overview'; const [path, qs] = h.split('?'); const q = safeQuery(qs);
+    const [page, raw] = path.split('/'); const arg = ID.test(raw || '') ? raw : '';
+    // BK-10: signed in, only finished screens can be opened (no demo booking page, integrations, reports or permissions)
+    const views = LIVE ? { overview, calendar, bookings, new: newBooking, booking: () => booking(arg), customers, services: setup, reports: settings }
+      : { overview, calendar, bookings, new: newBooking, booking: () => booking(arg), customers, services, availability, online, public: publicPage, integrations, team, reports, mobile };
+    const view = views[page] || overview;
     document.body.classList.remove('navopen');
     document.getElementById('root').innerHTML = view(q);
     window.scrollTo(0, 0);

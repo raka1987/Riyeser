@@ -155,6 +155,10 @@ do $$ declare l jsonb := current_setting('test.bl')::jsonb; begin
   assert (l -> 0 -> 'customer' ->> 'name') is not null and (l -> 0 ->> 'ready')::boolean;
   assert exists (select 1 from jsonb_array_elements(l) x where x -> 'customer' ->> 'company' = 'Larry Ltd' and (x ->> 'late_fee')::boolean);
 end $$;
+-- billing now goes through Convert to Sale (bk_conversions-test.sql has the rest): billed needs a real number
+select pg_temp.refused(format('select public.bk_mark_billed(%L, %L)', :'b3id', 'Sale 1042'), 'billed without converting first', 'invalid');
+select public.bk_convert(:'b3id', 'pos', 'Plumbing call-out', 9500, 'engine-test-0001') ->> 'id' as conv \gset
+select pg_temp.refused(format('select public.bk_mark_billed(%L, %L)', :'b3id', ''), 'a blank sale number', 'invalid');
 select public.bk_mark_billed(:'b3id', 'Sale 1042') ->> 'bill_state' = 'billed' as billed_ok \gset
 \if :billed_ok \else \echo 'billed' \quit \endif
 select jsonb_array_length(public.bk_bill_list(:'ws')::jsonb) = 1 as left_one \gset

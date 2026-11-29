@@ -11938,3 +11938,633 @@ grant execute on function public.bk_book(uuid, jsonb, text), public.bk_reschedul
   public.bk_service_save(uuid, jsonb), public.bk_resource_save(uuid, jsonb), public.bk_location_save(uuid, jsonb),
   public.bk_exception_add(uuid, uuid, uuid, text, timestamptz, timestamptz, text), public.bk_level(uuid), public.bk_mine(uuid),
   public.bk_customer_save(uuid, jsonb), public.bk_bill_list(uuid), public.bk_mark_billed(uuid, text), public.bk_explain(uuid, uuid, timestamptz, uuid, uuid) to authenticated;
+
+-- ================================================================ Riyeser Bookings: release fixes (30 Nov 2026)
+-- The developer handover "Final fixes & release plan" (BK-01 … BK-13). Safe to run again.
+--  * The public booking page (riyeser.com/book/<address>) runs on the same engine as the office: bk_public_*.
+--    Published settings live on booking_pages (one per business), with the confirmation mode, cancellation cut-off,
+--    currency, and which services are online.
+--  * Convert to Sale: a booking is handed to POS or Invoices as a conversion (bk_conversions); it's only Billed when
+--    the receiving program reports the sale or issued invoice's own number. One active conversion per booking.
+--  * Customer emails are queued in email_outbox once per change (never claimed as sent until the sender says so).
+
+-- ---------------------------------------------------------------- settings
+alter table public.booking_pages add column if not exists confirm_mode text not null default 'request' check (confirm_mode in ('instant', 'request'));
+alter table public.booking_pages add column if not exists cancel_hours int not null default 24 check (cancel_hours between 0 and 720);
+alter table public.booking_pages add column if not exists request_hours int not null default 24 check (request_hours between 1 and 168);
+alter table public.booking_pages add column if not exists notice_minutes int not null default 60 check (notice_minutes between 0 and 10080);
+alter table public.booking_pages add column if not exists days_ahead int not null default 60 check (days_ahead between 1 and 365);
+alter table public.booking_pages add column if not exists currency text not null default 'USD' check (currency in ('USD', 'FJD', 'AUD', 'NZD'));
+alter table public.bk_services add column if not exists online boolean not null default true;   -- shown on the booking page
+alter table public.bk_bookings add column if not exists manage_hash text;              -- sha256 of the customer's own link
+alter table public.bk_bookings add column if not exists manage_expires timestamptz;
+alter table public.bk_bookings add column if not exists request_expires timestamptz;   -- a request not confirmed by then is let go
+create index if not exists bk_bookings_manage on public.bk_bookings (manage_hash) where manage_hash is not null;
+alter table public.bk_bookings drop constraint if exists bk_bookings_bill_state_check;
+alter table public.bk_bookings add constraint bk_bookings_bill_state_check check (bill_state in ('none', 'ready', 'billed'));
+
+-- Booking currency: the business's (FJD, AUD, NZD or USD), from its booking page settings; US$ until set.
+create or replace function public.bk_currency(ws uuid) returns text language sql stable security definer set search_path = public as $$
+  select coalesce((select currency from booking_pages where workspace_id = ws), 'USD')
+$$;
+
+-- For Full access (owners and admins): the booking page as it is saved, and what publishing needs.
+create or replace function public.bk_page_get(ws uuid) returns json
+  language plpgsql stable security definer set search_path = public as $$
+declare p booking_pages; w workspaces; online int; staffed int;
+begin
+  perform bk_need(ws, 3);
+  select * into w from workspaces where id = ws;
+  select * into p from booking_pages where workspace_id = ws;
+  select count(*) into online from bk_services s where s.workspace_id = ws and s.active and s.online;
+  select count(*) into staffed from bk_resources r where r.workspace_id = ws and r.active and r.kind = 'staff' and exists (select 1 from bk_hours h where h.resource_id = r.id);
+  return json_build_object(
+    'saved', p.workspace_id is not null,
+    'slug', coalesce(p.slug, booking_page_suggest(ws)), 'enabled', coalesce(p.enabled, false), 'intro', p.intro, 'colour', coalesce(p.colour, '#0e7c86'),
+    'show_prices', coalesce(p.show_prices, true), 'show_staff', coalesce(p.show_staff, true), 'show_contact', coalesce(p.show_contact, true),
+    'confirm_mode', coalesce(p.confirm_mode, 'request'), 'cancel_hours', coalesce(p.cancel_hours, 24), 'request_hours', coalesce(p.request_hours, 24),
+    'notice_minutes', coalesce(p.notice_minutes, 60), 'days_ahead', coalesce(p.days_ahead, 60), 'currency', coalesce(p.currency, 'USD'),
+    'state', case when p.workspace_id is null then 'draft' when p.enabled then 'live' else 'unpublished' end,
+    'url', 'https://riyeser.com/book/' || coalesce(p.slug, booking_page_suggest(ws)),
+    'business', json_build_object('name', w.name, 'address', w.address, 'phone', w.phone),
+    'online_services', online, 'staff_with_hours', staffed,
+    'ready', online > 0 and staffed > 0 and w.status = 'active',
+    'not_ready', case when w.status is distinct from 'active' then 'Your Riyeser plan isn''t active, so the page can''t take bookings.'
+                      when online = 0 then 'Add a service and tick "Show on the booking page" first.'
+                      when staffed = 0 then 'Add who does the work, with their working hours, first (Set up → Staff and hours).' end,
+    'requests_waiting', (select count(*) from bk_bookings b where b.workspace_id = ws and b.status = 'pending' and b.starts_at > now()));
+end $$;
+
+-- Save (and publish or unpublish). settings: slug, enabled, intro, show_prices, show_staff, show_contact,
+-- confirm_mode (instant/request), cancel_hours, request_hours, notice_minutes, days_ahead, currency. Left out: unchanged.
+-- Publishing only works when the page can really take a booking; an unpublished page takes none.
+create or replace function public.bk_page_save(ws uuid, settings jsonb) returns json
+  language plpgsql security definer set search_path = public, extensions as $$
+declare s jsonb := coalesce(settings, '{}'::jsonb); p booking_pages; v text; was boolean; info json; n int;
+begin
+  perform bk_need(ws, 3);
+  if jsonb_typeof(s) <> 'object' then perform bk_fail('invalid', 'Send the page''s settings.'); end if;
+  select * into p from booking_pages where workspace_id = ws for update;
+  was := coalesce(p.enabled, false);
+  begin v := case when s ? 'slug' then booking_page_clean_slug(s ->> 'slug') else coalesce(p.slug, booking_page_suggest(ws)) end;
+  exception when others then perform bk_fail('invalid', sqlerrm); end;
+  if exists (select 1 from booking_pages x where x.slug = v and x.workspace_id <> ws) then
+    perform bk_fail('invalid', 'riyeser.com/book/' || v || ' is taken. Try adding your town, like ' || left(v, 33) || '-suva.'); end if;
+  if s ? 'intro' and length(coalesce(s ->> 'intro', '')) > 300 then perform bk_fail('invalid', 'The welcome text can be up to 300 letters.'); end if;
+  if s ? 'confirm_mode' and s ->> 'confirm_mode' not in ('instant', 'request') then perform bk_fail('invalid', 'Choose Confirm straight away or I''ll confirm each one.'); end if;
+  if s ? 'currency' and s ->> 'currency' not in ('USD', 'FJD', 'AUD', 'NZD') then perform bk_fail('invalid', 'Currency: USD, FJD, AUD or NZD.'); end if;
+  foreach v in array array['cancel_hours:0:720', 'request_hours:1:168', 'notice_minutes:0:10080', 'days_ahead:1:365'] loop
+    if s ? split_part(v, ':', 1) then
+      begin n := (s ->> split_part(v, ':', 1))::int; exception when others then n := null; end;
+      if n is null or n < split_part(v, ':', 2)::int or n > split_part(v, ':', 3)::int then
+        perform bk_fail('invalid', format('%s: a whole number from %s to %s.', replace(split_part(v, ':', 1), '_', ' '), split_part(v, ':', 2), split_part(v, ':', 3))); end if;
+    end if;
+  end loop;
+  v := case when s ? 'slug' then booking_page_clean_slug(s ->> 'slug') else coalesce(p.slug, booking_page_suggest(ws)) end;
+  insert into booking_pages as b (workspace_id, slug, enabled, intro, show_prices, show_staff, show_contact, confirm_mode, cancel_hours, request_hours,
+                                  notice_minutes, days_ahead, currency, updated_by)
+    values (ws, v, false, nullif(trim(regexp_replace(coalesce(s ->> 'intro', ''), '[[:cntrl:]]', ' ', 'g')), ''),
+            coalesce((s ->> 'show_prices')::boolean, true), coalesce((s ->> 'show_staff')::boolean, true), coalesce((s ->> 'show_contact')::boolean, true),
+            coalesce(s ->> 'confirm_mode', 'request'), coalesce((s ->> 'cancel_hours')::int, 24), coalesce((s ->> 'request_hours')::int, 24),
+            coalesce((s ->> 'notice_minutes')::int, 60), coalesce((s ->> 'days_ahead')::int, 60), coalesce(s ->> 'currency', 'USD'), auth.uid())
+    on conflict (workspace_id) do update set slug = v,
+      intro = case when s ? 'intro' then nullif(trim(regexp_replace(coalesce(s ->> 'intro', ''), '[[:cntrl:]]', ' ', 'g')), '') else b.intro end,
+      show_prices = coalesce((s ->> 'show_prices')::boolean, b.show_prices), show_staff = coalesce((s ->> 'show_staff')::boolean, b.show_staff),
+      show_contact = coalesce((s ->> 'show_contact')::boolean, b.show_contact), confirm_mode = coalesce(s ->> 'confirm_mode', b.confirm_mode),
+      cancel_hours = coalesce((s ->> 'cancel_hours')::int, b.cancel_hours), request_hours = coalesce((s ->> 'request_hours')::int, b.request_hours),
+      notice_minutes = coalesce((s ->> 'notice_minutes')::int, b.notice_minutes), days_ahead = coalesce((s ->> 'days_ahead')::int, b.days_ahead),
+      currency = coalesce(s ->> 'currency', b.currency), updated_at = now(), updated_by = auth.uid();
+  if s ? 'enabled' then
+    if (s ->> 'enabled')::boolean then
+      info := bk_page_get(ws);
+      if not (info ->> 'ready')::boolean then perform bk_fail('invalid', 'Not published: ' || (info ->> 'not_ready')); end if;
+    end if;
+    update booking_pages set enabled = (s ->> 'enabled')::boolean where workspace_id = ws;
+  end if;
+  select * into p from booking_pages where workspace_id = ws;
+  insert into audit_log (workspace_id, action, details) values (ws,
+    case when p.enabled and not was then 'booking_page.on' when was and not p.enabled then 'booking_page.off' else 'booking_page.update' end,
+    jsonb_build_object('slug', p.slug, 'enabled', p.enabled, 'confirm_mode', p.confirm_mode));
+  return bk_page_get(ws);
+end $$;
+
+-- ---------------------------------------------------------------- requests that weren't confirmed in time
+-- A request from the booking page holds its time (so nobody else books it) until it's confirmed, or until its time
+-- runs out (the page's "confirm within" hours, never past the booking's start). Then it's let go: cancelled, the time
+-- freed, and the customer told. Run before anything that looks at free times.
+create or replace function public.bk_expire_requests(ws uuid) returns int
+  language plpgsql security definer set search_path = public as $$
+declare b bk_bookings; n int := 0;
+begin
+  for b in select * from bk_bookings x where x.workspace_id = ws and x.status = 'pending' and x.request_expires is not null and x.request_expires <= now() for update skip locked loop
+    delete from bk_allocations where booking_id = b.id;
+    update bk_bookings set status = 'cancelled', cancel_reason = 'Request not confirmed in time', version = version + 1, updated_at = now() where id = b.id;
+    insert into bk_outbox (workspace_id, event, booking_id, payload) values (ws, 'booking.cancelled', b.id, jsonb_build_object('ref', b.ref, 'why', 'expired'));
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+-- Confirmed (or anything else) by the business: it no longer runs out.
+create or replace function public.bk_request_settled() returns trigger language plpgsql as $$
+begin
+  if old.status = 'pending' and new.status <> 'pending' then new.request_expires := null; end if;
+  return new;
+end $$;
+drop trigger if exists bk_request_settled on public.bk_bookings;
+create trigger bk_request_settled before update of status on public.bk_bookings for each row execute function public.bk_request_settled();
+
+-- ---------------------------------------------------------------- the public booking page (no account needed)
+-- Every answer is JSON; a refusal is {"error": {"code", "message", "details"}} so the page can explain it.
+create or replace function public.bk_pub_err(code text, msg text, details jsonb default '[]') returns json language sql immutable as $$
+  select json_build_object('error', json_build_object('code', code, 'message', msg, 'details', details))
+$$;
+-- The visitor's internet address (/24 or /48) and a count for it; null address: only the per-business limits apply.
+create or replace function public.bk_pub_hit(what text, per interval, lim int) returns boolean
+  language plpgsql security definer set search_path = public as $$
+declare ip text := request_client_ip(); b text;
+begin
+  b := 'bkp:' || what || ':' || coalesce(api_ip_trunc(ip), 'none') || ':' || floor(extract(epoch from now()) / extract(epoch from per));
+  return api_rate_hit(b, per * 2) <= lim;
+end $$;
+-- The page from its address: published, the business active, Bookings on. null when it can't take bookings.
+create or replace function public.bk_pub_find(slug text) returns booking_pages
+  language plpgsql stable security definer set search_path = public as $$
+declare p booking_pages;
+begin
+  if coalesce(slug, '') !~ '^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$' then return null; end if;
+  select * into p from booking_pages b where b.slug = bk_pub_find.slug and b.enabled;
+  if p.workspace_id is null then return null; end if;
+  if not exists (select 1 from workspaces w where w.id = p.workspace_id and w.status = 'active' and w.kind <> 'personal') then return null; end if;
+  if not api_mod_on(p.workspace_id, 'bookings') then return null; end if;
+  return p;
+end $$;
+
+-- What the page shows: the business, its online services (price only if shown), who customers can choose (first names
+-- only), opening hours for the next 7 days. Nothing about other customers or bookings.
+create or replace function public.bk_public_page(slug text) returns json
+  language plpgsql volatile security definer set search_path = public as $$
+declare p booking_pages; w workspaces; tz text;
+begin
+  if not bk_pub_hit('page', interval '1 minute', 60) then return bk_pub_err('rate_limited', 'Too many requests from here. Wait a minute and try again.'); end if;
+  p := bk_pub_find(slug);
+  if p.workspace_id is null then return bk_pub_err('page_not_found', 'This business isn''t taking online bookings here.'); end if;
+  select * into w from workspaces where id = p.workspace_id;
+  tz := bk_tz(p.workspace_id, null);
+  return json_build_object('engine', true, 'slug', p.slug, 'name', w.name, 'intro', p.intro, 'colour', p.colour, 'logo', p.logo,
+    'address', case when p.show_contact then w.address end, 'phone', case when p.show_contact then w.phone end,
+    'timezone', tz, 'slot_minutes', 15, 'days_ahead', p.days_ahead, 'mode', p.confirm_mode, 'cancel_hours', p.cancel_hours, 'currency', p.currency,
+    'accepting', true, 'reason', null,
+    'services', (select coalesce(json_agg(json_build_object('sku', s.id, 'name', s.name, 'description', s.description, 'category', null,
+        'duration_minutes', s.minutes, 'at_customer', s.at_customer,
+        'price', case when p.show_prices and s.price_cents > 0 then round(s.price_cents / 100.0, 2) end, 'currency', case when p.show_prices then p.currency end)
+        order by lower(s.name)), '[]') from bk_services s where s.workspace_id = p.workspace_id and s.active and s.online),
+    'staff', case when p.show_staff then (select coalesce(json_agg(json_build_object('ref', r.id, 'name', split_part(trim(r.name), ' ', 1), 'services', '[]'::json) order by lower(r.name)), '[]')
+        from bk_resources r where r.workspace_id = p.workspace_id and r.active and r.kind = 'staff' and exists (select 1 from bk_hours h where h.resource_id = r.id)) else '[]'::json end,
+    'hours', (select coalesce(json_agg(json_build_object('day', d, 'open', to_char(o1, 'HH24:MI'), 'close', to_char(c1, 'HH24:MI')) order by d), '[]') from (
+        select dd::date d, min(h.starts) o1, max(case when h.ends = '00:00' then time '23:59' else h.ends end) c1
+        from generate_series((now() at time zone tz)::date, (now() at time zone tz)::date + 6, interval '1 day') dd
+        join bk_hours h on h.weekday = extract(dow from dd)::int
+        join bk_resources r on r.id = h.resource_id and r.workspace_id = p.workspace_id and r.active and r.kind = 'staff'
+        where (h.effective_from is null or h.effective_from <= dd::date) and (h.effective_to is null or h.effective_to >= dd::date)
+        group by 1) x));
+end $$;
+
+-- Free start times (every 15 minutes) for one service over up to 14 days from a local date, optionally with one
+-- person. The same rules as the office (bk_pick): hours, leave, other bookings, travel and time kept free.
+create or replace function public.bk_public_slots(slug text, service text, from_day text, days int default 7, staff text default null) returns json
+  language plpgsql volatile security definer set search_path = public as $$
+declare p booking_pages; svc bk_services; tz text; d0 date; t timestamptz; t1 timestamptz; lo timestamptz; got uuid[]; pref uuid; out jsonb := '[]'; n int := 0;
+begin
+  if not bk_pub_hit('slots', interval '1 minute', 120) then return bk_pub_err('rate_limited', 'Too many requests from here. Wait a minute and try again.'); end if;
+  p := bk_pub_find(slug);
+  if p.workspace_id is null then return bk_pub_err('page_not_found', 'This business isn''t taking online bookings here.'); end if;
+  if coalesce(service, '') !~ '^[0-9a-f-]{36}$' then return bk_pub_err('invalid_payload', 'Choose a service.'); end if;
+  select * into svc from bk_services s where s.id = service::uuid and s.workspace_id = p.workspace_id and s.active and s.online;
+  if svc.id is null then return bk_pub_err('invalid_payload', 'Choose a service.'); end if;
+  if staff is not null and staff <> '' then
+    if staff !~ '^[0-9a-f-]{36}$' or not p.show_staff then return bk_pub_err('invalid_payload', 'Choose who you''d like.'); end if;
+    select r.id into pref from bk_resources r where r.id = staff::uuid and r.workspace_id = p.workspace_id and r.active and r.kind = 'staff';
+    if pref is null then return bk_pub_err('invalid_payload', 'Choose who you''d like.'); end if;
+  end if;
+  perform bk_expire_requests(p.workspace_id);
+  tz := bk_tz(p.workspace_id, null);
+  begin d0 := from_day::date; exception when others then d0 := (now() at time zone tz)::date; end;
+  days := least(greatest(coalesce(days, 7), 1), 14);
+  lo := now() + make_interval(mins => p.notice_minutes);
+  t := (d0::timestamp at time zone tz);
+  t1 := least(((d0 + days)::timestamp at time zone tz), now() + make_interval(days => p.days_ahead));
+  if t < lo then t := to_timestamp(ceil(extract(epoch from lo) / 900) * 900); end if;
+  while t < t1 and n < 1500 loop
+    n := n + 1;
+    if exists (select 1 from bk_hours h join bk_resources r on r.id = h.resource_id where r.workspace_id = p.workspace_id and r.active and r.kind = 'staff'
+               and (pref is null or r.id = pref) and h.weekday = extract(dow from (t at time zone tz))::int
+               and (t at time zone tz)::time >= h.starts and ((t at time zone tz)::time < h.ends or h.ends = '00:00')) then
+      got := bk_pick(p.workspace_id, svc, null, tz, t, t + make_interval(mins => svc.minutes), 1, pref, false, null);
+      if got is not null then
+        out := out || jsonb_build_object('start', t, 'end', t + make_interval(mins => svc.minutes), 'local_start', to_char(t at time zone tz, 'YYYY-MM-DD"T"HH24:MI'), 'staff', '[]'::jsonb, 'capacity', 1);
+      end if;
+    end if;
+    t := t + interval '15 minutes';
+  end loop;
+  return json_build_object('timezone', tz, 'service', svc.id, 'slots', out);
+end $$;
+
+-- Book from the page. body: {service, start, staff?, customer: {name?, company?, phone?, email?}, address?, notes?}.
+-- Checked like the office (and a name or business, a phone or email, an address for a call-out), then booked in one
+-- step: either it's had or "that time has just gone". The same Idempotency-Key gives the same answer (no second booking).
+-- Answer: {id, status: 'done', result: {state: confirmed | pending, reference, message, manage, local_start, timezone}}
+-- where manage is the customer's own link code (only this booking; it stops working 30 days after the booking).
+create or replace function public.bk_public_book(slug text, body jsonb, idem text default null) returns json
+  language plpgsql volatile security definer set search_path = public, extensions as $$
+declare p booking_pages; svc bk_services; c jsonb := coalesce(body -> 'customer', '{}'); nm text; co text; em text; ph text; addr text; notes text;
+  s timestamptz; pref uuid; errs jsonb := '[]'; b bk_bookings; tz text; tok text; out json; ikey text; h text; prev bk_idempotency; hint text; cid uuid;
+begin
+  if not bk_pub_hit('book', interval '1 hour', 20) then return bk_pub_err('rate_limited', 'Too many bookings from here. Please wait a while or contact the business.'); end if;
+  p := bk_pub_find(slug);
+  if p.workspace_id is null then return bk_pub_err('page_not_found', 'This business isn''t taking online bookings here.'); end if;
+  if jsonb_typeof(body) is distinct from 'object' then return bk_pub_err('invalid_payload', 'Please check the details below.'); end if;
+  ikey := nullif(trim(coalesce(idem, '')), '');
+  if ikey is not null then
+    if ikey !~ '^[A-Za-z0-9._:-]{8,100}$' then return bk_pub_err('invalid_payload', 'Please try again.'); end if;
+    ikey := 'pub:' || ikey; h := md5(body::text);
+    perform pg_advisory_xact_lock(hashtext(p.workspace_id::text || ikey));
+    select * into prev from bk_idempotency where workspace_id = p.workspace_id and bk_idempotency.key = ikey;
+    if prev.key is not null then
+      if prev.body_hash <> h then return bk_pub_err('idempotency_conflict', 'Please try again.'); end if;
+      return prev.result;
+    end if;
+  end if;
+  nm := left(trim(regexp_replace(coalesce(c ->> 'name', ''), '[[:cntrl:]]', ' ', 'g')), 120);
+  co := left(trim(regexp_replace(coalesce(c ->> 'company', ''), '[[:cntrl:]]', ' ', 'g')), 120);
+  em := lower(left(trim(coalesce(c ->> 'email', '')), 200));
+  ph := left(trim(coalesce(c ->> 'phone', '')), 40);
+  addr := left(trim(regexp_replace(coalesce(body ->> 'address', ''), '[[:cntrl:]]', ' ', 'g')), 300);
+  notes := left(trim(coalesce(body ->> 'notes', '')), 2000);
+  if nm = '' and co = '' then errs := errs || '[{"field": "customer.name", "message": "Please type your name or your business name."}]'; end if;
+  if em = '' and ph = '' then errs := errs || '[{"field": "customer.phone", "message": "Please give a phone number or an email address."}]'; end if;
+  if em <> '' and em !~ '^[^@[:space:]<>()",;:]+@[a-z0-9-]+(\.[a-z0-9-]+)+$' then errs := errs || '[{"field": "customer.email", "message": "That email doesn''t look right."}]'; end if;
+  if ph <> '' and ph !~ '^[0-9 +().-]{5,40}$' then errs := errs || '[{"field": "customer.phone", "message": "Use numbers, spaces and + ( ) - only."}]'; end if;
+  if coalesce(body ->> 'service', '') ~ '^[0-9a-f-]{36}$' then
+    select * into svc from bk_services x where x.id = (body ->> 'service')::uuid and x.workspace_id = p.workspace_id and x.active and x.online;
+  end if;
+  if svc.id is null then errs := errs || '[{"field": "service", "message": "Please choose a service."}]';
+  elsif svc.at_customer and addr = '' then errs := errs || '[{"field": "address", "message": "Please type the address we should come to."}]'; end if;
+  if coalesce(body ->> 'staff', '') <> '' then
+    if p.show_staff and body ->> 'staff' ~ '^[0-9a-f-]{36}$' then
+      select r.id into pref from bk_resources r where r.id = (body ->> 'staff')::uuid and r.workspace_id = p.workspace_id and r.active and r.kind = 'staff'; end if;
+    if pref is null then errs := errs || '[{"field": "staff", "message": "Please choose who you''d like again."}]'; end if;
+  end if;
+  begin s := (body ->> 'start')::timestamptz; exception when others then s := null; end;
+  if s is null then errs := errs || '[{"field": "start", "message": "Please choose a time."}]'; end if;
+  if jsonb_array_length(errs) > 0 then return bk_pub_err('invalid_payload', 'Please check the details below.', errs); end if;
+  if s < now() + make_interval(mins => p.notice_minutes) or s > now() + make_interval(days => p.days_ahead) then
+    return bk_pub_err('slot_not_available', 'Sorry, that time can''t be booked online. Please choose another time.'); end if;
+  if (em <> '' and not bk_pub_hit('contact:' || md5(em), interval '1 day', 6)) or (ph <> '' and not bk_pub_hit('contact:' || md5(regexp_replace(ph, '[^0-9]', '', 'g')), interval '1 day', 6)) then
+    return bk_pub_err('rate_limited', 'You''ve made several bookings today. Please contact the business directly.'); end if;
+  perform bk_expire_requests(p.workspace_id);
+  tz := bk_tz(p.workspace_id, null);
+  tok := encode(gen_random_bytes(24), 'hex');
+  begin
+    cid := bk_customer(p.workspace_id, jsonb_strip_nulls(jsonb_build_object('name', coalesce(nullif(nm, ''), co), 'company', nullif(co, ''), 'email', nullif(em, ''),
+                                                                            'phone', nullif(ph, ''), 'address', nullif(addr, ''))));
+    insert into bk_bookings (workspace_id, ref, service_id, customer_id, starts_at, ends_at, timezone, quantity, status, source, notes, site_address,
+                             manage_hash, manage_expires, request_expires)
+      values (p.workspace_id, bk_new_ref(p.workspace_id), svc.id, cid, s, s + make_interval(mins => svc.minutes), tz, 1,
+              case when p.confirm_mode = 'instant' then 'booked' else 'pending' end, 'web', nullif(notes, ''), case when svc.at_customer then nullif(addr, '') end,
+              encode(sha256(convert_to(tok, 'UTF8')), 'hex'), s + make_interval(mins => svc.minutes) + interval '30 days',
+              case when p.confirm_mode = 'request' then least(now() + make_interval(hours => p.request_hours), s) end)
+      returning * into b;
+    perform bk_place(b, pref, false);
+  exception when others then
+    get stacked diagnostics hint = pg_exception_hint;
+    if hint = 'conflict' then return bk_pub_err('slot_not_available', 'Sorry, that time has just gone. Please choose another time.'); end if;
+    if hint in ('invalid', 'not_found') then return bk_pub_err('invalid_payload', sqlerrm); end if;
+    raise;
+  end;
+  insert into bk_outbox (workspace_id, event, booking_id, payload) values (p.workspace_id, 'booking.created', b.id, jsonb_build_object('ref', b.ref, 'starts_at', b.starts_at, 'source', 'web'));
+  insert into audit_log (workspace_id, action, details) values (p.workspace_id, 'booking.create', jsonb_build_object('ref', b.ref, 'starts_at', b.starts_at, 'source', 'web'));
+  out := json_build_object('id', b.id, 'kind', 'booking', 'status', 'done', 'result', json_build_object(
+    'state', case when b.status = 'pending' then 'pending' else 'confirmed' end, 'reference', b.ref, 'manage', tok,
+    'local_start', to_char(b.starts_at at time zone tz, 'YYYY-MM-DD"T"HH24:MI'), 'timezone', tz,
+    'message', case when b.status = 'pending' then 'We''ve got your request. ' || (select name from workspaces where id = p.workspace_id) || ' will confirm it soon.'
+                    else 'You''re booked in. See you then.' end));
+  if ikey is not null then insert into bk_idempotency (workspace_id, key, body_hash, result) values (p.workspace_id, ikey, h, out); end if;
+  return out;
+end $$;
+
+-- The customer's own link: their booking (only that one) and whether they can still cancel online.
+create or replace function public.bk_pub_by_token(token text) returns bk_bookings
+  language plpgsql stable security definer set search_path = public, extensions as $$
+declare b bk_bookings;
+begin
+  if coalesce(token, '') !~ '^[0-9a-f]{48}$' then return null; end if;
+  select * into b from bk_bookings x where x.manage_hash = encode(sha256(convert_to(token, 'UTF8')), 'hex') and x.manage_expires > now();
+  return b;
+end $$;
+create or replace function public.bk_public_manage(token text) returns json
+  language plpgsql volatile security definer set search_path = public as $$
+declare b bk_bookings; p booking_pages; w workspaces; s bk_services;
+begin
+  if not bk_pub_hit('manage', interval '1 minute', 30) then return bk_pub_err('rate_limited', 'Too many requests from here. Wait a minute and try again.'); end if;
+  b := bk_pub_by_token(token);
+  if b.id is null then return bk_pub_err('not_found', 'That link has expired or isn''t right. Please contact the business.'); end if;
+  perform bk_expire_requests(b.workspace_id);
+  select * into b from bk_bookings where id = b.id;
+  select * into p from booking_pages where workspace_id = b.workspace_id;
+  select * into w from workspaces where id = b.workspace_id;
+  select * into s from bk_services where id = b.service_id;
+  return json_build_object('reference', b.ref, 'service', s.name, 'minutes', s.minutes, 'business', w.name, 'slug', p.slug,
+    'phone', case when coalesce(p.show_contact, true) then w.phone end,
+    'start', b.starts_at, 'end', b.ends_at, 'timezone', b.timezone, 'local_start', to_char(b.starts_at at time zone b.timezone, 'YYYY-MM-DD"T"HH24:MI'),
+    'local_end', to_char(b.ends_at at time zone b.timezone, 'YYYY-MM-DD"T"HH24:MI'),
+    'address', b.site_address, 'state', case when b.status = 'pending' then 'pending' when b.status in ('cancelled', 'no_show') then 'cancelled'
+                                              when b.status = 'done' then 'done' else 'confirmed' end,
+    'cancel_hours', coalesce(p.cancel_hours, 24),
+    'can_cancel', b.status not in ('cancelled', 'no_show', 'done') and b.starts_at - make_interval(hours => coalesce(p.cancel_hours, 24)) > now());
+end $$;
+create or replace function public.bk_public_cancel(token text) returns json
+  language plpgsql volatile security definer set search_path = public as $$
+declare b bk_bookings; p booking_pages;
+begin
+  if not bk_pub_hit('manage', interval '1 minute', 30) then return bk_pub_err('rate_limited', 'Too many requests from here. Wait a minute and try again.'); end if;
+  b := bk_pub_by_token(token);
+  if b.id is null then return bk_pub_err('not_found', 'That link has expired or isn''t right. Please contact the business.'); end if;
+  select * into b from bk_bookings where id = b.id for update;
+  select * into p from booking_pages where workspace_id = b.workspace_id;
+  if b.status in ('cancelled', 'no_show') then return bk_public_manage(token); end if;
+  if b.status = 'done' or b.starts_at - make_interval(hours => coalesce(p.cancel_hours, 24)) <= now() then
+    return bk_pub_err('too_late', format('Bookings can be cancelled online up to %s hours before. Please contact the business.', coalesce(p.cancel_hours, 24))); end if;
+  delete from bk_allocations where booking_id = b.id;
+  update bk_bookings set status = 'cancelled', cancel_reason = 'Cancelled by the customer online', version = version + 1, updated_at = now() where id = b.id;
+  insert into bk_outbox (workspace_id, event, booking_id, payload) values (b.workspace_id, 'booking.cancelled', b.id, jsonb_build_object('ref', b.ref, 'by', 'customer'));
+  insert into audit_log (workspace_id, action, details) values (b.workspace_id, 'booking.cancel', jsonb_build_object('ref', b.ref, 'by', 'customer'));
+  return bk_public_manage(token);
+end $$;
+
+-- ---------------------------------------------------------------- Convert to Sale (POS or Invoices)
+-- Staff choose a booking, an optional amount and where it goes. The receiving program on the business's PC (through
+-- Riyeser Central) opens a draft sale or invoice with the customer and that line, and reports back: the draft's
+-- number (Draft linked), then the finished sale's or issued invoice's own number (Billed), or that the draft was closed
+-- (back to Ready). Only one conversion per booking can be open or billed at a time. Payment, tax, discounts and stock
+-- are the receiving program's: Bookings never charges, and never sends a second sale for the same booking by itself.
+create table if not exists public.bk_conversions (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  booking_id uuid not null references public.bk_bookings(id) on delete cascade,
+  destination text not null check (destination in ('pos', 'invoices')),
+  description text not null check (length(trim(description)) between 1 and 200),
+  amount_cents bigint check (amount_cents between 0 and 100000000000),   -- null: left for the sale to price
+  currency text not null default 'USD' check (currency in ('USD', 'FJD', 'AUD', 'NZD')),
+  state text not null default 'requested' check (state in ('requested', 'draft', 'billed', 'closed', 'voided')),
+  draft_ref text check (length(draft_ref) <= 60),
+  financial_ref text check (length(financial_ref) <= 60),
+  payment text check (payment in ('unpaid', 'part_paid', 'paid', 'refunded')),
+  idempotency_key text not null check (idempotency_key ~ '^[A-Za-z0-9._:-]{8,100}$'),
+  created_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (workspace_id, idempotency_key)
+);
+create unique index if not exists bk_conversions_one_active on public.bk_conversions (booking_id) where state in ('requested', 'draft', 'billed');
+create unique index if not exists bk_conversions_ref on public.bk_conversions (workspace_id, destination, financial_ref) where financial_ref is not null and state = 'billed';
+create index if not exists bk_conversions_waiting on public.bk_conversions (workspace_id, destination, state);
+alter table public.bk_conversions enable row level security;
+revoke all on public.bk_conversions from public, anon, authenticated;
+
+create or replace function public.bk_conversion_json(c bk_conversions) returns json language sql stable security definer set search_path = public as $$
+  select json_build_object('id', c.id, 'booking_id', c.booking_id, 'destination', c.destination, 'description', c.description,
+    'amount_cents', c.amount_cents, 'currency', c.currency, 'state', c.state, 'draft_ref', c.draft_ref, 'financial_ref', c.financial_ref,
+    'payment', c.payment, 'created_at', c.created_at, 'updated_at', c.updated_at)
+$$;
+
+-- Convert to Sale. amount_cents null keeps it unpriced (0 is an explicit zero). Pressed twice, or with the same key:
+-- the same conversion. A booking already sent somewhere: that one back (open it there), never a second.
+create or replace function public.bk_convert(booking uuid, destination text, description text, amount_cents bigint, idempotency_key text) returns json
+  language plpgsql security definer set search_path = public as $$
+declare b bk_bookings; c bk_conversions; d text := left(trim(regexp_replace(coalesce(description, ''), '[[:cntrl:]]', ' ', 'g')), 200);
+begin
+  select * into b from bk_bookings where id = booking for update;
+  if b.id is null then perform bk_fail('not_found', 'That booking isn''t there any more.'); end if;
+  perform bk_need(b.workspace_id, 2);
+  if destination not in ('pos', 'invoices') then perform bk_fail('invalid', 'Choose POS or Invoices.'); end if;
+  if coalesce(idempotency_key, '') !~ '^[A-Za-z0-9._:-]{8,100}$' then perform bk_fail('invalid', 'Please try again.'); end if;
+  select * into c from bk_conversions x where x.workspace_id = b.workspace_id and x.idempotency_key = bk_convert.idempotency_key;
+  if c.id is not null then
+    if c.booking_id <> b.id then perform bk_fail('invalid', 'Please try again.'); end if;
+    return bk_conversion_json(c);
+  end if;
+  select * into c from bk_conversions x where x.booking_id = b.id and x.state in ('requested', 'draft', 'billed');
+  if c.id is not null then
+    if c.state = 'billed' or c.destination <> bk_convert.destination then
+      perform bk_fail('already', case when c.state = 'billed' then 'This booking is already billed (' || coalesce(c.financial_ref, '') || ').'
+        else 'This booking was already sent to ' || case c.destination when 'pos' then 'POS' else 'Invoices' end || '. Open it there, or close that draft first.' end);
+    end if;
+    return bk_conversion_json(c);    -- reopen the same draft
+  end if;
+  if b.bill_state = 'billed' then perform bk_fail('already', 'This booking is already billed.'); end if;
+  if b.status in ('cancelled', 'no_show') and not b.late_fee then
+    perform bk_fail('invalid', 'This booking was cancelled without a fee, so there''s nothing to charge.'); end if;
+  if d = '' then perform bk_fail('invalid', 'Type what the sale is for.'); end if;
+  if amount_cents is not null and (amount_cents < 0 or amount_cents > 100000000000) then perform bk_fail('invalid', 'The amount can''t be below zero.'); end if;
+  insert into bk_conversions (workspace_id, booking_id, destination, description, amount_cents, currency, idempotency_key, created_by)
+    values (b.workspace_id, b.id, destination, d, amount_cents, bk_currency(b.workspace_id), idempotency_key, auth.uid()) returning * into c;
+  insert into audit_log (workspace_id, action, details) values (b.workspace_id, 'booking.convert', jsonb_build_object('ref', b.ref, 'to', destination, 'amount_cents', amount_cents));
+  return bk_conversion_json(c);
+end $$;
+
+-- What's waiting for POS or Invoices on this business (Riyeser Central fetches it for the PC): sent and draft
+-- conversions with the booking and customer, newest last.
+create or replace function public.bk_conversions_waiting(ws uuid, destination text) returns json
+  language plpgsql stable security definer set search_path = public as $$
+begin
+  if bk_level(ws) < 2 then perform bk_fail('forbidden', 'You don''t have access to bookings in this business.'); end if;
+  return (select coalesce(json_agg(x order by x.created_at), '[]') from (
+    select c.id, c.state, c.description, c.amount_cents, c.currency, c.draft_ref, c.idempotency_key, c.created_at, b.id as booking_id, b.ref as booking_ref,
+      to_char(b.starts_at at time zone b.timezone, 'YYYY-MM-DD"T"HH24:MI') as local_start, s.name as service, s.product_ref,
+      json_build_object('id', cu.id, 'name', cu.name, 'company', cu.company, 'email', cu.email, 'phone', cu.phone, 'address', coalesce(b.site_address, cu.address)) as customer
+    from bk_conversions c join bk_bookings b on b.id = c.booking_id join bk_services s on s.id = b.service_id left join bk_customers cu on cu.id = b.customer_id
+    where c.workspace_id = ws and c.destination = bk_conversions_waiting.destination and c.state in ('requested', 'draft') limit 200) x);
+end $$;
+
+-- The receiving program's answer. what: 'draft' (opened a draft: its number), 'billed' (the sale was finished or the
+-- invoice issued: its own number, required), 'closed' (the draft was closed without billing), 'voided' (the sale or
+-- invoice was voided or refunded there), 'payment' (unpaid / part_paid / paid / refunded). Answers that don't fit the
+-- conversion's state are refused; the same answer twice is fine.
+create or replace function public.bk_conversion_report(conversion uuid, what text, ref text default null, pay text default null) returns json
+  language plpgsql security definer set search_path = public as $$
+declare c bk_conversions; b bk_bookings; r text := nullif(trim(coalesce(ref, '')), '');
+begin
+  select * into c from bk_conversions where id = conversion for update;
+  if c.id is null then perform bk_fail('not_found', 'That conversion isn''t there any more.'); end if;
+  perform bk_need(c.workspace_id, 2);
+  select * into b from bk_bookings where id = c.booking_id for update;
+  if r is not null and r !~ '^[A-Za-z0-9][A-Za-z0-9 ._/#-]{0,59}$' then perform bk_fail('invalid', 'That reference doesn''t look like a sale or invoice number.'); end if;
+  if what = 'draft' then
+    if c.state = 'draft' and c.draft_ref is not distinct from r then return bk_conversion_json(c); end if;
+    if c.state <> 'requested' then perform bk_fail('invalid', 'That conversion is ' || c.state || ' already.'); end if;
+    if r is null then perform bk_fail('invalid', 'The draft''s number is needed.'); end if;
+    update bk_conversions set state = 'draft', draft_ref = r, updated_at = now() where id = c.id returning * into c;
+  elsif what = 'billed' then
+    if r is null then perform bk_fail('invalid', 'The sale''s or invoice''s own number is needed to mark it billed.'); end if;
+    if c.state = 'billed' then
+      if c.financial_ref = r then return bk_conversion_json(c); end if;
+      perform bk_fail('already', 'This booking is already billed as ' || c.financial_ref || '.');
+    end if;
+    if c.state not in ('requested', 'draft') then perform bk_fail('invalid', 'That conversion was ' || c.state || '. Convert the booking again.'); end if;
+    if exists (select 1 from bk_conversions x where x.workspace_id = c.workspace_id and x.destination = c.destination and x.financial_ref = r and x.state = 'billed') then
+      perform bk_fail('invalid', r || ' is already used for another booking.'); end if;
+    update bk_conversions set state = 'billed', financial_ref = r, payment = coalesce(pay, bk_conversions.payment, 'unpaid'), updated_at = now() where id = c.id returning * into c;
+    update bk_bookings set bill_state = 'billed', billed_ref = r, billed_at = now(), updated_at = now() where id = b.id;
+    insert into bk_outbox (workspace_id, event, booking_id, payload) values (b.workspace_id, 'booking.status', b.id, jsonb_build_object('ref', b.ref, 'billed', r));
+  elsif what = 'closed' then
+    if c.state = 'closed' then return bk_conversion_json(c); end if;
+    if c.state not in ('requested', 'draft') then perform bk_fail('invalid', 'Only a draft can be closed.'); end if;
+    update bk_conversions set state = 'closed', updated_at = now() where id = c.id returning * into c;
+  elsif what = 'voided' then
+    if c.state = 'voided' then return bk_conversion_json(c); end if;
+    if c.state <> 'billed' then perform bk_fail('invalid', 'Only a billed sale or invoice can be voided.'); end if;
+    update bk_conversions set state = 'voided', payment = case when pay = 'refunded' then 'refunded' else bk_conversions.payment end, updated_at = now() where id = c.id returning * into c;
+    update bk_bookings set bill_state = case when status = 'done' or late_fee then 'ready' else 'none' end, billed_ref = null, billed_at = null, updated_at = now() where id = b.id;
+  elsif what = 'payment' then
+    if c.state <> 'billed' or coalesce(pay, '') not in ('unpaid', 'part_paid', 'paid', 'refunded') then perform bk_fail('invalid', 'Payment status is for a billed sale or invoice: unpaid, part_paid, paid or refunded.'); end if;
+    update bk_conversions set payment = pay, updated_at = now() where id = c.id returning * into c;
+  else
+    perform bk_fail('invalid', 'what: draft, billed, closed, voided or payment.');
+  end if;
+  insert into audit_log (workspace_id, action, details) values (c.workspace_id, 'booking.conversion', jsonb_build_object('ref', b.ref, 'what', what, 'number', r));
+  return bk_conversion_json(c);
+end $$;
+
+-- Staff close a conversion that never reached the PC (sent by mistake): only while nothing was drafted.
+create or replace function public.bk_conversion_cancel(conversion uuid) returns json
+  language plpgsql security definer set search_path = public as $$
+declare c bk_conversions;
+begin
+  select * into c from bk_conversions where id = conversion for update;
+  if c.id is null then perform bk_fail('not_found', 'That conversion isn''t there any more.'); end if;
+  perform bk_need(c.workspace_id, 2);
+  if c.state = 'closed' then return bk_conversion_json(c); end if;
+  if c.state <> 'requested' then perform bk_fail('invalid', case when c.state = 'draft' then 'There''s a draft (' || c.draft_ref || ') in ' || case c.destination when 'pos' then 'POS' else 'Invoices' end || ': close it there.' else 'It''s ' || c.state || ' already.' end); end if;
+  update bk_conversions set state = 'closed', updated_at = now() where id = c.id returning * into c;
+  return bk_conversion_json(c);
+end $$;
+
+-- The old one-step "billed" (never used by a released program): kept so nothing breaks, but it now needs a real number
+-- and goes through a conversion, so it follows the same rules.
+create or replace function public.bk_mark_billed(booking uuid, ref text) returns json
+  language plpgsql security definer set search_path = public as $$
+declare c bk_conversions; b bk_bookings; r text := nullif(trim(coalesce(ref, '')), '');
+begin
+  select * into b from bk_bookings where id = booking;
+  if b.id is null then perform bk_fail('not_found', 'That booking isn''t there any more.'); end if;
+  perform bk_need(b.workspace_id, 2);
+  if r is null then perform bk_fail('invalid', 'The sale''s or invoice''s own number is needed to mark it billed.'); end if;
+  select * into c from bk_conversions x where x.booking_id = b.id and x.state in ('requested', 'draft', 'billed');
+  if c.id is null then perform bk_fail('invalid', 'Use Convert to Sale first.'); end if;
+  perform bk_conversion_report(c.id, 'billed', r);
+  return bk_json(b.id);
+end $$;
+
+-- The billing list (and each booking) with its conversion, so screens show Ready / Draft linked / Billed / Paid.
+create or replace function public.bk_bill_list(ws uuid) returns json
+  language plpgsql stable security definer set search_path = public as $$
+declare tz text; out json;
+begin
+  if bk_level(ws) < 2 then perform bk_fail('forbidden', 'You don''t have access to bookings in this business.'); end if;
+  tz := bk_tz(ws, null);
+  select coalesce(json_agg(r order by r.ready desc, r.starts_at), '[]') into out from (
+    select b.id, b.ref, b.starts_at, b.ends_at, b.timezone, to_char(b.starts_at at time zone b.timezone, 'YYYY-MM-DD"T"HH24:MI') as local_start,
+      b.status, b.bill_state, b.late_fee, b.bill_state = 'ready' as ready, s.name as service, s.product_ref, s.price_cents, bk_currency(ws) as currency,
+      (select string_agg(r.name, ', ' order by r.name) from bk_allocations a join bk_resources r on r.id = a.resource_id where a.booking_id = b.id) as staff,
+      json_build_object('id', c.id, 'name', c.name, 'company', c.company, 'email', c.email, 'phone', c.phone, 'address', coalesce(b.site_address, c.address)) as customer,
+      (select bk_conversion_json(x) from bk_conversions x where x.booking_id = b.id order by x.state in ('requested', 'draft', 'billed') desc, x.created_at desc limit 1) as conversion
+    from bk_bookings b join bk_services s on s.id = b.service_id left join bk_customers c on c.id = b.customer_id
+    where b.workspace_id = ws and b.bill_state <> 'billed'
+      and (b.bill_state = 'ready' or exists (select 1 from bk_conversions x where x.booking_id = b.id and x.state in ('requested', 'draft'))
+           or (b.status not in ('cancelled', 'no_show') and (b.starts_at at time zone tz)::date = (now() at time zone tz)::date))
+    limit 300) r;
+  return out;
+end $$;
+-- One booking's conversions (newest first), for its page.
+create or replace function public.bk_conversions_of(booking uuid) returns json
+  language plpgsql stable security definer set search_path = public as $$
+declare b bk_bookings;
+begin
+  select * into b from bk_bookings where id = booking;
+  if b.id is null or bk_level(b.workspace_id) < 2 then return '[]'::json; end if;
+  return (select coalesce(json_agg(bk_conversion_json(x) order by x.created_at desc), '[]') from bk_conversions x where x.booking_id = b.id);
+end $$;
+
+-- ---------------------------------------------------------------- customer emails
+-- Booked, request received, confirmed, moved and cancelled: one email per change to the customer's email address,
+-- queued in email_outbox (the sending job sends and records sent / failed; nothing is shown as sent before that).
+-- Each has an "Add to calendar" link with the right time zone, and online bookings their own manage link.
+alter table public.email_outbox add column if not exists bk_booking_id uuid;
+alter table public.email_outbox add column if not exists dedupe text check (length(dedupe) <= 120);
+create unique index if not exists email_outbox_dedupe on public.email_outbox (dedupe) where dedupe is not null;
+
+create or replace function public.bk_customer_email() returns trigger
+  language plpgsql security definer set search_path = public as $$
+declare b bk_bookings; c bk_customers; s bk_services; w workspaces; p booking_pages; subj text; body text; kind text; whenis text; cal text; dd text;
+begin
+  if new.booking_id is null or new.event not in ('booking.created', 'booking.confirmed', 'booking.rescheduled', 'booking.cancelled') then return new; end if;
+  select * into b from bk_bookings where id = new.booking_id;
+  select * into c from bk_customers where id = b.customer_id;
+  if c.id is null or coalesce(c.email, '') !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$' then return new; end if;
+  select * into s from bk_services where id = b.service_id;
+  select * into w from workspaces where id = b.workspace_id;
+  select * into p from booking_pages where workspace_id = b.workspace_id;
+  kind := case new.event when 'booking.created' then case when b.status = 'pending' then 'request' else 'booked' end
+                         when 'booking.confirmed' then 'confirmed' when 'booking.rescheduled' then 'moved' else 'cancelled' end;
+  -- booked straight away and then marked Confirmed by staff: they already have their confirmation
+  if kind = 'confirmed' and exists (select 1 from email_outbox e where e.dedupe = 'bk:' || b.id || ':booked') then return new; end if;
+  dd := 'bk:' || b.id || ':' || kind || case when kind in ('moved', 'cancelled') then ':' || b.version else '' end;
+  whenis := trim(to_char(b.starts_at at time zone b.timezone, 'FMDay FMDD FMMonth YYYY, HH24:MI')) || ' (' || replace(b.timezone, '_', ' ') || ' time)';
+  cal := 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' || replace(replace(s.name || ' with ' || w.name, ' ', '+'), '&', 'and')
+      || '&dates=' || to_char(b.starts_at at time zone 'UTC', 'YYYYMMDD"T"HH24MISS"Z"') || '/' || to_char(b.ends_at at time zone 'UTC', 'YYYYMMDD"T"HH24MISS"Z"')
+      || '&ctz=' || b.timezone;
+  subj := case kind when 'request' then 'Booking request received: ' when 'booked' then 'Booking confirmed: ' when 'confirmed' then 'Booking confirmed: '
+                    when 'moved' then 'Booking changed: ' else 'Booking cancelled: ' end || s.name || ' with ' || w.name;
+  body := 'Hi ' || split_part(c.name, ' ', 1) || ',' || E'\n\n'
+    || case kind when 'request' then 'Thanks for your booking request. ' || w.name || ' will confirm it soon.'
+                 when 'cancelled' then 'Your booking has been cancelled.' || case when b.cancel_reason = 'Request not confirmed in time' then ' It wasn''t confirmed in time, so the time has been freed.' else '' end
+                 when 'moved' then 'Your booking has been changed. The new time is below.'
+                 else 'You''re booked in.' end || E'\n\n'
+    || s.name || E'\n' || whenis || E'\n' || case when b.site_address is not null then 'At: ' || b.site_address || E'\n' else '' end
+    || 'Reference: ' || b.ref || E'\n'
+    || case when kind <> 'cancelled' then E'\nAdd to calendar: ' || cal || E'\n' else '' end
+    || case when b.manage_hash is not null and kind <> 'cancelled' and p.slug is not null then E'\nTo cancel, use the link in your booking confirmation on ' || 'riyeser.com/book/' || p.slug
+            || ' or contact ' || w.name || coalesce(' on ' || w.phone, '') || '.' || E'\n'
+            else case when kind <> 'cancelled' then E'\nTo change or cancel, contact ' || w.name || coalesce(' on ' || w.phone, '') || '.' || E'\n' else '' end end;
+  insert into email_outbox (to_address, subject, body_text, body_html, template, workspace_id, bk_booking_id, dedupe, status)
+    values (c.email, left(subj, 200), left(body, 19000), email_html(left(subj, 200), left(body, 19000)), 'booking.' || kind, b.workspace_id, b.id, dd, 'queued')
+    on conflict (dedupe) where dedupe is not null do nothing;
+  return new;
+end $$;
+drop trigger if exists bk_customer_email on public.bk_outbox;
+create trigger bk_customer_email after insert on public.bk_outbox for each row execute function public.bk_customer_email();
+
+-- What emails a booking has had (for its page): kind, queued / sent / failed, when. No message text.
+create or replace function public.bk_emails_of(booking uuid) returns json
+  language plpgsql stable security definer set search_path = public as $$
+declare b bk_bookings;
+begin
+  select * into b from bk_bookings where id = booking;
+  if b.id is null or bk_level(b.workspace_id) < 2 then return '[]'::json; end if;
+  return (select coalesce(json_agg(json_build_object('kind', replace(e.template, 'booking.', ''), 'status', e.status, 'created_at', e.created_at, 'sent_at', e.sent_at,
+            'error', case when e.status = 'failed' then e.last_error end) order by e.id), '[]') from email_outbox e where e.bk_booking_id = b.id);
+end $$;
+
+-- ---------------------------------------------------------------- who may call what
+revoke all on function public.bk_currency(uuid), public.bk_expire_requests(uuid), public.bk_pub_err(text, text, jsonb), public.bk_pub_hit(text, interval, int),
+  public.bk_pub_find(text), public.bk_pub_by_token(text), public.bk_conversion_json(bk_conversions), public.bk_customer_email(), public.bk_request_settled() from public, anon, authenticated;
+revoke all on function public.bk_page_get(uuid), public.bk_page_save(uuid, jsonb), public.bk_convert(uuid, text, text, bigint, text),
+  public.bk_conversions_waiting(uuid, text), public.bk_conversion_report(uuid, text, text, text), public.bk_conversion_cancel(uuid),
+  public.bk_conversions_of(uuid), public.bk_emails_of(uuid), public.bk_mark_billed(uuid, text), public.bk_bill_list(uuid) from public, anon;
+grant execute on function public.bk_page_get(uuid), public.bk_page_save(uuid, jsonb), public.bk_convert(uuid, text, text, bigint, text),
+  public.bk_conversions_waiting(uuid, text), public.bk_conversion_report(uuid, text, text, text), public.bk_conversion_cancel(uuid),
+  public.bk_conversions_of(uuid), public.bk_emails_of(uuid), public.bk_mark_billed(uuid, text), public.bk_bill_list(uuid) to authenticated;
+revoke all on function public.bk_public_page(text), public.bk_public_slots(text, text, text, int, text), public.bk_public_book(text, jsonb, text),
+  public.bk_public_manage(text), public.bk_public_cancel(text) from public;
+grant execute on function public.bk_public_page(text), public.bk_public_slots(text, text, text, int, text), public.bk_public_book(text, jsonb, text),
+  public.bk_public_manage(text), public.bk_public_cancel(text) to anon, authenticated;
