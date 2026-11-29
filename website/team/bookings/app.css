@@ -182,3 +182,20 @@ a.time { text-decoration: none; color: inherit; }
   .content .card { overflow-x: auto; } table.t { min-width: 520px; }
   body.navopen .navscrim { display: block; position: fixed; inset: 0; background: rgba(15,23,42,.35); z-index: 55; }
 }
+
+details.more { border-top: 1px solid var(--line); padding-top: 10px; } details.more > summary { cursor: pointer; font-weight: 650; min-height: 40px; display: flex; align-items: center; color: var(--muted); }
+details.more > .fields { margin-top: 8px; }
+
+/* New booking: big day buttons, and free times person by person */
+.days { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 8px; scroll-snap-type: x proximity; }
+.day { flex: none; width: 66px; min-height: 74px; border: 1px solid var(--line); border-radius: 12px; background: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; text-decoration: none; color: inherit; scroll-snap-align: start; }
+.day b { font-size: 22px; line-height: 1.1; } .day small { font-size: 11.5px; color: var(--muted); }
+.day.on { background: var(--bk); border-color: var(--bk); color: #fff; } .day.on small { color: #ffe1ea; }
+.day.off { opacity: .45; }
+.avail { display: flex; flex-direction: column; gap: 10px; }
+.arow { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: #fff; }
+.arow .who { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; } .arow .who small { display: block; color: var(--muted); font-size: 12.5px; }
+.arow .av { width: 34px; height: 34px; font-size: 12px; } .arow .times { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); }
+.arow .time { min-height: 42px; }
+.fields > *, .grid2 > *, .f { min-width: 0; } .days { max-width: 100%; }
+@media (max-width: 760px) { .arow .times { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; } .arow .time { min-height: 40px; font-size: 14px; } }

@@ -15,7 +15,7 @@ const sess = (sub, email) => JSON.stringify({ access_token: tok(sub), refresh_to
   await alex.waitForSelector('.head h1', { timeout: 15000 }); console.log('opened:', await alex.textContent('.head h1'), '|', (await alex.textContent('.note')).slice(0, 80));
   // set up: a service at the customer's address, and Sam's hours Mon-Sun 08:00-17:00 (so any test day works)
   await alex.goto('http://127.0.0.1:8098/bookings/#services'); await alex.waitForSelector('form'); 
-  await alex.fill('input[name=name]', 'Plumbing call-out'); await alex.check('input[name=visit][value="1"]'); await alex.fill('input[name=travel]', '30'); await alex.fill('input[name=after]', '15'); await alex.fill('input[name=price]', '85');
+  await alex.fill('input[name=name]', 'Plumbing call-out'); await alex.check('input[name=visit][value="1"]'); await alex.click('details.more summary'); await alex.fill('input[name=travel]', '30'); await alex.fill('input[name=after]', '15'); await alex.fill('input[name=price]', '85');
   await alex.click('button:has-text("Add service")'); await alex.waitForTimeout(800); await say(alex, 'add service:');
   await alex.goto('http://127.0.0.1:8098/bookings/#services?t=staff'); await alex.waitForSelector('select[name=user]');
   await alex.selectOption('select[name=user]', { label: 'Sam Tech' }); for (const d of ['0', '6']) await alex.check(`input[name=day][value="${d}"]`);

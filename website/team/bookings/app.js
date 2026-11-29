@@ -176,7 +176,7 @@
     return `<div class="app"><aside class="side" aria-label="Bookings menu">
         <a class="brand" href="#overview" aria-label="Riyeser Bookings home">${LOGO}<small>BOOKINGS</small></a>
         <a class="btn pri newbtn" href="#new">+ New booking</a>
-        <nav class="nav">${NAV.map(([id, label, i]) => `<a href="#${id}" class="${page === id ? 'on' : ''}">${ic(i)}<span>${label}</span>${id === 'bookings' ? '<span class="badge">2</span>' : ''}</a>`).join('')}</nav>
+        <nav class="nav">${(LIVE ? NAV.filter(([id]) => ['overview', 'calendar', 'bookings', 'customers', 'services', 'reports'].includes(id)).map(([id, l, i]) => [id, { services: 'Set up', reports: 'Settings' }[id] || l, i]) : NAV).map(([id, label, i]) => `<a href="#${id}" class="${page === id ? 'on' : ''}">${ic(i)}<span>${label}</span>${id === 'bookings' && B.some((b) => b.status === 'requested') ? `<span class="badge">${B.filter((b) => b.status === 'requested').length}</span>` : ''}</a>`).join('')}</nav>
         <div class="foot">${LIVE ? `Signed in as <b>${esc(LIVE.me.name)}</b><br>${esc(LIVE.me.role === 'owner' ? 'Owner' : LIVE.me.role === 'admin' ? 'Admin' : ['', 'Own schedule', 'Bookings', 'Full access'][LIVE.level])}
           ${LIVE.businesses.length > 1 ? `<br><select class="i" style="margin-top:6px" aria-label="Business" onchange="BK_LIVE.switchTo(this.value)">${LIVE.businesses.map((x) => `<option value="${x.id}" ${x.id === LIVE.ws ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}
           <br><a href="../">Riyeser Link</a> · <a href="#" onclick="BK_LIVE.signOut();return false">Sign out</a>` : 'Signed in as <b>Demo Owner</b><br>Owner · all locations · <a href="../">Sign in for real</a>'}</div></aside>
@@ -269,25 +269,29 @@
   // ---------------------------------------------------------------- 03 new booking
   const draft = {};       // what's typed for the customer, kept while the page redraws
   function newBooking(q) {
-    if (!SERVICES.length) return frame('calendar', `<div class="head"><div><h1>New booking</h1><p>First add what customers book.</p></div></div><div class="card"><p>There are no services yet. <a class="btn pri" href="#services">Add a service</a></p></div>`);
+    if (!SERVICES.length) return frame('calendar', `<div class="head"><div><h1>New booking</h1><p>First add what customers book.</p></div></div><div class="card"><p>There are no services yet. <a class="btn pri" href="#services">Add a service (Set up)</a></p></div>`);
     const sid = svc(q.get('svc')) ? q.get('svc') : svc(draft.svc) ? draft.svc : SERVICES[0].id; const s = svc(sid); const ds = q.get('d') || HOME; const pref = q.get('staff') || '';
     const mins = parseInt(q.get('mins'), 10) || s.mins; const at = q.get('at') || '';
-    const free = s ? BK.free(s, ds, mins, pref || null, 1) : []; const eligible = RES.filter((r) => canDo(r, s));
+    const eligible = RES.filter((r) => canDo(r, s));
     const link = (k, v) => { const p = new URLSearchParams({ svc: sid, d: ds, staff: pref, mins: String(mins), at }); p.set(k, v); return `#new?${p}`; };
     return frame('calendar', `<div class="head"><div><h1>New booking</h1><p>Only times that really are free are shown. You can also type any minute: it's checked when you confirm.${LIVE ? ` Times are <b>${esc(LIVE.tz)}</b> time (<a href="#reports">change</a>).` : ''}</p></div><a class="btn ghost" href="#calendar?d=${ds}">Cancel</a></div>
       <div id="bkerr">${missingNeed(s) ? `<div class="errbox" role="alert">${esc(missingNeed(s))}</div>` : ''}</div>
       <div class="grid2"><section class="card"><div class="fields">
           <label class="f wide">Service<select class="i" id="bksvc" onchange="BK.set('svc',this.value)">${SERVICES.map((x) => `<option value="${x.id}" ${x.id === sid ? 'selected' : ''}>${esc(x.name)} · ${x.mins} min${x.visit ? ' · call-out' : ' · in-house'}</option>`).join('')}</select>
             <small>${tags(s)}${s.visit ? ` · ${s.travel} min travel before and ${s.buffer} min after are kept free` : s.buffer ? ` · ${s.buffer} min kept free after` : ''}</small></label>
-          <label class="f">Day<input class="i" id="bkday" type="date" value="${ds}" onchange="BK.set('d',this.value)"></label>
+          <div class="f wide"><b>Day</b><div class="days" role="listbox" aria-label="Day">${[...Array(14)].map((_, i) => addDays(TODAY, i)).map((d) => `<a class="day ${d === ds ? 'on' : ''} ${hoursOfAny(s, d) ? '' : 'off'}" role="option" aria-selected="${d === ds}" href="${link('d', d).replace(/&at=[^&]*/, '&at=')}"><small>${d === TODAY ? 'Today' : esc(nice(d, { weekday: 'short' }))}</small><b>${Number(d.slice(8))}</b><small>${esc(nice(d, { month: 'short' }))}</small></a>`).join('')}</div>
+            <span class="row small"><span class="muted">Another date:</span><input class="i" id="bkday" type="date" value="${ds}" onchange="BK.set('d',this.value)" style="width:170px"></span></div>
           <label class="f">How long<span class="row"><input class="i" id="bkmins" type="number" min="5" step="1" value="${mins}" style="width:110px" onchange="BK.set('mins',this.value)"> <span class="muted">minutes</span></span><small>Any length, to the minute</small></label>
           <label class="f">Who<select class="i" id="bkwho" onchange="BK.set('staff',this.value)"><option value="">Anyone free (Riyeser picks)</option>${eligible.map((x) => `<option value="${x.id}" ${pref === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
           ${s.capacity > 1 ? `<label class="f">How many people<input class="i" id="bkqty" type="number" min="1" max="${s.capacity}" value="1"></label>` : ''}
           <div class="f wide"><b>Free times on ${esc(nice(ds, { weekday: 'long', day: 'numeric', month: 'short' }))}</b>
-            <div class="times" role="listbox" aria-label="Free times">${free === null ? '<span class="muted small" style="grid-column:1/-1">Finding free times…</span>' : free.map((x) => `<a class="time ${hm(x.t) === at ? 'on' : ''}" role="option" aria-selected="${hm(x.t) === at}" href="${link('at', hm(x.t))}">${hm(x.t)}<small>${esc(((staff(x.r) || {}).name || '').split(' ')[0])}</small></a>`).join('') || `<span class="muted small" style="grid-column:1/-1">${esc((() => { const need = missingNeed(s); if (need) return need; const who = pref ? [staff(pref)].filter(Boolean) : RES.filter((r) => canDo(r, s) && !r.room);
-              if (!who.length) return `Nobody does ${s.name} yet. Add who does it under Services & resources.`;
-              if (who.every((r) => !hoursOf(r, ds))) return `${who.length === 1 ? who[0].name + ' doesn\'t' : 'Nobody who does ' + s.name + ' does'} work on ${WD[dow(ds)]}. Try another day, or change working days under Services & resources → Staff and hours.`;
-              return ds < TODAY ? 'That day has passed.' : 'Everyone is booked or away that day. Try another day or person, or type a time.'; })())}</span>`}</div>
+            ${(() => { const need = missingNeed(s); if (need) return `<p class="muted small">${esc(need)}</p>`;
+              const people = (pref ? [staff(pref)] : eligible.filter((r) => !r.room)).filter(Boolean);
+              if (!people.length) return `<p class="muted small">Nobody does ${esc(s.name)} yet. Add who does it under <a href="#services?t=staff">Set up → Staff and hours</a>.</p>`;
+              return `<div class="avail">${people.map((r) => { const h = hoursOf(r, ds); const list = h ? BK.free(s, ds, mins, r.id, 1) : [];
+                const pick = (t) => { const p = new URLSearchParams({ svc: sid, d: ds, staff: r.id, mins: String(mins), at: hm(t) }); return `#new?${p}`; };
+                return `<div class="arow"><div class="who"><span class="av">${esc(r.short || r.name.slice(0, 2))}</span><span><b>${esc(r.name)}</b><small>${h ? `Works ${hm(h[0])}–${hm(h[1] % 1440 || 1440).replace('24:00', '00:00')}` : `Not working ${WD[dow(ds)].replace(/s$/, '')}`}</small></span></div>
+                  <div class="times">${!h ? '<span class="muted small">Not working this day</span>' : list === null ? '<span class="muted small">Finding free times…</span>' : list.length ? list.map((x) => `<a class="time ${hm(x.t) === at && (pref === r.id) ? 'on' : ''}" role="option" href="${pick(x.t)}">${hm(x.t)}</a>`).join('') : `<span class="muted small">${ds < TODAY ? 'That day has passed' : 'Fully booked or away'}</span>`}</div></div>`; }).join('')}</div>`; })()}
             <span class="row small"><span class="muted">Or type any time:</span><input class="i" id="bkat" type="time" step="60" value="${at || draft.at || ''}" oninput="BK.draft('at',this.value)" style="width:130px"></span></div>
           <label class="f">Customer's name<input class="i" id="bkname" list="bkcust" value="${esc(draft.name || '')}" oninput="BK.draft('name',this.value)" placeholder="Start typing: existing customers are suggested">
             <datalist id="bkcust">${CUSTOMERS.map((c) => `<option value="${esc(c.name)}">`).join('')}</datalist></label>
@@ -303,10 +307,11 @@
           <p class="note" style="margin-top:14px">Bookings doesn't take payment. After the work, staff can open POS or Invoicing with this customer already chosen, and add what to charge there.</p></aside></div>`);
   }
   BK.draft = (k, v) => { draft[k] = v; };
+  const hoursOfAny = (s, d) => RES.some((r) => !r.room && canDo(r, s) && hoursOf(r, d));
   const KIND = { room: 'a space (room, chair or bay)', table: 'a table', vehicle: 'a vehicle', equipment: 'equipment', staff: 'a staff member' };
   /** What a service needs that the business hasn't set up (a room, a vehicle…): the plain reason, or ''. */
   const missingNeed = (s) => { const k = (s.kinds || []).find((x) => x !== 'staff' && !RES.some((r) => r.room && r.kind === x));
-    return k ? `${s.name} is set to need ${KIND[k]} as well, and there isn't one yet. Add one under Services & resources → Spaces and vehicles, or edit ${s.name} and set "Who or what it takes" to "Staff only".` : ''; };
+    return k ? `${s.name} is set to need ${KIND[k]} as well, and there isn't one yet. Add one under Set up → Spaces and vehicles, or edit ${s.name} and set "Who or what it takes" to "Staff only".` : ''; };
   BK.missingNeed = missingNeed;
   const WD = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
   /** Why a time can't be had, in plain words: in the past, nobody works that day, or each person's own reason. */
@@ -316,8 +321,8 @@
     if (ds < nowDs || (ds === nowDs && start < nowMin)) return 'That time has already passed. Choose a later time.';
     const need = missingNeed(s); if (need) return need;
     const who = pref ? [staff(pref)].filter(Boolean) : RES.filter((r) => canDo(r, s) && !r.room);
-    if (!who.length) return `Nobody does ${s.name} yet. Add who does it under Services & resources.`;
-    if (who.every((r) => !hoursOf(r, ds))) return `${who.length === 1 ? `${who[0].name} doesn't` : 'Nobody who does ' + s.name + ' does'} work on ${WD[dow(ds)]}. Choose another day, or change working days under Services & resources → Staff and hours.`;
+    if (!who.length) return `Nobody does ${s.name} yet. Add who does it under Set up.`;
+    if (who.every((r) => !hoursOf(r, ds))) return `${who.length === 1 ? `${who[0].name} doesn't` : 'Nobody who does ' + s.name + ' does'} work on ${WD[dow(ds)]}. Choose another day, or change working days under Set up → Staff and hours.`;
     const r = [...new Set(who.map((x) => whyNot(x, s, ds, start, mins, 1, skip, false)).filter(Boolean))].slice(0, 3);
     return r.length ? `That time isn't free: ${r.join(' ')}` : 'That time isn\'t free. Choose another time.';
   }
@@ -416,9 +421,10 @@
           <div class="f wide"><b>Where is it done?</b><label class="choice"><input type="radio" name="visit" value="0" ${x && x.visit ? '' : 'checked'}><span><b>In-house</b><br><small class="muted">The customer comes to you</small></span></label>
             <label class="choice"><input type="radio" name="visit" value="1" ${x && x.visit ? 'checked' : ''}><span><b>Call-out</b><br><small class="muted">You go to the customer's address: On my way and Arrived, the address, travel time</small></span></label></div>
           <label class="f">Length (minutes)<input class="i" name="minutes" type="number" min="5" max="10080" value="${(x && x.mins) || 60}"></label>
-          <label class="f">Travel before (minutes)<input class="i" name="travel" type="number" min="0" max="480" value="${(x && x.travel) || 0}"><small>Only for the customer's address</small></label>
-          <label class="f">Kept free after (minutes)<input class="i" name="after" type="number" min="0" max="480" value="${(x && x.buffer) || 0}"></label>
-          <label class="f">Price guide ($)<input class="i" name="price" inputmode="decimal" value="${esc(x ? dollars(x.price_cents) : '')}"><small>Shown only; Bookings never charges</small></label>
+          <label class="f">Price guide ($)<input class="i" name="price" inputmode="decimal" value="${esc(x ? dollars(x.price_cents) : '')}"><small>Optional. Shown only; Bookings never charges</small></label>
+          <details class="f wide more"${x && (x.travel || x.buffer || x.product_ref || (x.kinds && x.kinds.join(',') !== 'staff')) ? ' open' : ''}><summary>More options</summary><div class="fields">
+          <label class="f">Travel before (minutes)<input class="i" name="travel" type="number" min="0" max="480" value="${(x && x.travel) || 0}"><small>Call-outs only</small></label>
+          <label class="f">Kept free after (minutes)<input class="i" name="after" type="number" min="0" max="480" value="${(x && x.buffer) || 0}"><small>Time to pack up or clean before the next one</small></label>
           <label class="f">POS / Invoices product code<input class="i" name="product" value="${esc((x && x.product_ref) || '')}" placeholder="Optional"><small>Suggested when you bill it</small></label>
           ${(() => { // only choices for what the business has: no vehicle set up, no "and a vehicle" (the owner: it was a trap)
             const have = new Set(RES.filter((r) => r.room).map((r) => r.kind)); const cur = x && x.kinds ? x.kinds.join(',') : 'staff';
@@ -426,6 +432,7 @@
               .filter(([k, , need]) => !need || have.has(need) || k === cur);
             return opts.length > 1 ? `<label class="f">Who or what it takes<select class="i" name="needs">${opts.map(([k, l]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`
               : '<input type="hidden" name="needs" value="staff"><p class="f small muted">Done by your staff. If a service also takes a space (like a chair or a bay) or a vehicle, add it under Spaces and vehicles first.</p>'; })()}
+          </div></details>
         </div><div class="row" style="margin-top:12px">${x && x.id ? `<button type="button" class="btn danger" onclick="BK.archiveSvc('${x.id}')">Stop offering it</button>` : ''}<span class="grow"></span>${x ? '<a class="btn" href="#services">Cancel</a>' : ''}<button class="btn pri">${x && x.id ? 'Save' : 'Add service'}</button></div></form>` : ''}`;
     } else if (tab === 'staff') {
       const x = edit ? RES.find((r) => r.id === edit) || {} : null; const h = (x && x.hours) || { 1: [480, 1020], 2: [480, 1020], 3: [480, 1020], 4: [480, 1020], 5: [480, 1020] };
@@ -450,7 +457,7 @@
           <label class="f">Type<select class="i" name="kind"><option value="room">Space (room, chair, bay)</option><option value="table">Table</option><option value="vehicle">Vehicle</option><option value="equipment">Equipment</option></select></label>
           <label class="f">How many at once<input class="i" name="cap" type="number" min="1" max="1000" value="1"></label></div><div class="row" style="margin-top:12px"><span class="grow"></span><button class="btn pri">Add</button></div></form>` : ''}`;
     }
-    return frame('services', `<div class="head"><div><h1>Services & resources</h1><p>${full ? 'What customers book, who does it and when they work' : 'Only someone with Full access to Bookings can change these.'}</p></div></div>${tabs}<div id="bkerr"></div>${body}`);
+    return frame('services', `<div class="head"><div><h1>Set up</h1><p>${full ? 'What customers book, who does it and when they work' : 'Only someone with Full access to Bookings can change these.'}</p></div></div>${tabs}<div id="bkerr"></div>${body}`);
   }
   const form = (e) => { e.preventDefault(); return Object.fromEntries(new FormData(e.target)); };
   const done = async (text, to) => { await BK.reload(); location.hash = to; route(); toast(text); };
@@ -573,6 +580,14 @@
   }
 
   // ---------------------------------------------------------------- 14 reports & settings
+  function settings() {
+    const full = LIVE.level >= 3; const zones = [...new Set([LIVE.tz, Intl.DateTimeFormat().resolvedOptions().timeZone, 'Pacific/Fiji', 'Pacific/Auckland', 'Pacific/Tongatapu', 'Pacific/Apia', 'Pacific/Port_Moresby', 'Australia/Adelaide', 'Australia/Darwin', 'Australia/Sydney', 'Australia/Brisbane', 'Australia/Perth', 'UTC'])];
+    return frame('reports', `<div class="head"><div><h1>Settings</h1><p>${esc(BIZ)}</p></div></div>
+      <section class="card"><h2>Time zone</h2><p class="small muted" style="margin-top:-4px">Every booking time is in this time zone, on every PC and phone.</p>
+        ${full ? `<select class="i" style="max-width:320px" aria-label="Time zone" onchange="BK.setTz(this.value)">${zones.map((z) => `<option ${z === LIVE.tz ? 'selected' : ''}>${esc(z)}</option>`).join('')}</select>` : `<b>${esc(LIVE.tz)}</b>`}
+        ${LIVE.loc ? '' : `<p class="errbox" style="margin-top:10px">Not saved yet${LIVE.locError ? ` (${esc(LIVE.locError)})` : ''}. Choose it above.</p>`}</section>
+      <section class="card"><h2>Who can use Bookings</h2><p class="small muted">People and what they can do are set in one place: <b>Riyeser Central → Control centre → People</b> (Bookings: Full, Add & edit, or View their own jobs).</p></section>`);
+  }
   function reports() {
     return frame('reports', `<div class="head"><div><h1>Reports & settings</h1><p>How bookings are going (no money: that's in POS and Accounting)</p></div><select class="i" style="width:auto"><option>Last 30 days</option></select></div>
       <div class="grid4">${[['Bookings', '128'], ['Turned up', '92%'], ['No-shows', '3'], ['Booked online', '41%']].map(([l, n]) => `<div class="stat"><span>${l}</span><b>${n}</b></div>`).join('')}</div>
@@ -615,7 +630,7 @@
   function route() {
     const h = location.hash.slice(1) || 'overview'; const [path, qs] = h.split('?'); const q = new URLSearchParams(qs || '');
     const [page, arg] = path.split('/');
-    const view = { overview, calendar, bookings, new: newBooking, booking: () => booking(arg), customers, services: LIVE ? setup : services, availability, online, public: publicPage, integrations, team, reports, mobile }[page] || overview;
+    const view = { overview, calendar, bookings, new: newBooking, booking: () => booking(arg), customers, services: LIVE ? setup : services, availability, online, public: publicPage, integrations, team, reports: LIVE ? settings : reports, mobile }[page] || overview;
     document.body.classList.remove('navopen');
     document.getElementById('root').innerHTML = view(q);
     window.scrollTo(0, 0);
