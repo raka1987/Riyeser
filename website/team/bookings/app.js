@@ -199,6 +199,7 @@
           ${needs.map((b) => `<a class="li" href="#booking/${b.id}"><span class="t">${hm(b.start)}</span><span class="w"><b>${esc(cust(b.cust).name)}</b><small>${esc(svc(b.svc).name)} · ${b.status === 'requested' ? 'online request: choose who goes' : 'no one assigned'}</small></span>${pill(b.status)}</a>`).join('') || '<p class="muted small">Nothing waiting.</p>'}</div></section>
         <section class="card"><h2>Today</h2><div class="list">
           ${todays.map((b) => `<a class="li" href="#booking/${b.id}"><span class="t">${hm(b.start)}</span><span class="w"><b>${esc(cust(b.cust).name)}</b><small>${esc(svc(b.svc).name)} · ${b.staff ? esc(staff(b.staff).name) : 'Unassigned'}</small></span>${pill(b.status)}</a>`).join('') || '<p class="muted small">No bookings today.</p>'}</div></section></div>
+      ${LIVE && !LIVE.loc ? `<div class="errbox">Your time zone isn't saved yet${LIVE.locError ? ` (${esc(LIVE.locError)})` : ''}. Set it under <a href="#reports">Reports & settings</a>, or bookings may be checked at the wrong time of day.</div>` : ''}
       ${LIVE ? `<p class="note">Live: every PC and phone in ${esc(BIZ)} sees the same bookings, and changes show straight away.${!SERVICES.length || !STAFF.length ? ' To start, <a href="#services">add your services and staff</a>.' : ''}</p>`
         : '<p class="note">This is a working demo with made-up data, kept in this browser only. Book, move, cancel and change steps: the same rules the real shared calendar uses. <button class="btn sm" onclick="BK.reset()">Start the demo again</button></p>'}`);
   }
@@ -272,7 +273,7 @@
     const mins = parseInt(q.get('mins'), 10) || s.mins; const at = q.get('at') || '';
     const free = s ? BK.free(s, ds, mins, pref || null, 1) : []; const eligible = RES.filter((r) => canDo(r, s));
     const link = (k, v) => { const p = new URLSearchParams({ svc: sid, d: ds, staff: pref, mins: String(mins), at }); p.set(k, v); return `#new?${p}`; };
-    return frame('calendar', `<div class="head"><div><h1>New booking</h1><p>Only times that really are free are shown. You can also type any minute: it's checked when you confirm.</p></div><a class="btn ghost" href="#calendar?d=${ds}">Cancel</a></div>
+    return frame('calendar', `<div class="head"><div><h1>New booking</h1><p>Only times that really are free are shown. You can also type any minute: it's checked when you confirm.${LIVE ? ` Times are <b>${esc(LIVE.tz)}</b> time (<a href="#reports">change</a>).` : ''}</p></div><a class="btn ghost" href="#calendar?d=${ds}">Cancel</a></div>
       <div id="bkerr"></div>
       <div class="grid2"><section class="card"><div class="fields">
           <label class="f wide">Service<select class="i" id="bksvc" onchange="BK.set('svc',this.value)">${SERVICES.map((x) => `<option value="${x.id}" ${x.id === sid ? 'selected' : ''}>${esc(x.name)} · ${x.mins} min${x.visit ? ' · visit' : ''}</option>`).join('')}</select>
@@ -314,6 +315,7 @@
     return r.length ? `That time isn't free: ${r.join(' ')}` : 'That time isn\'t free. Choose another time.';
   }
   BK.why = why;
+  BK.setTz = async (tz) => { try { await LIVE.setTimezone(tz); await BK.reload(); LIVE.tz = (LIVE.loc && LIVE.loc.timezone) || tz; route(); toast(`Times are now ${tz} time.`); } catch (e) { toast(e.message); } };
   BK.set = (k, v) => { const [p, qs] = location.hash.slice(1).split('?'); const q = new URLSearchParams(qs || ''); q.set(k, v); if (k !== 'at') q.delete('at'); delete draft.at; location.hash = `${p}?${q}`; };
   BK.confirm = async (sid, ds, pref, mins) => {
     const v = (id) => (document.getElementById(id) || {}).value || '';
@@ -560,7 +562,8 @@
       <div class="grid4">${[['Bookings', '128'], ['Turned up', '92%'], ['No-shows', '3'], ['Booked online', '41%']].map(([l, n]) => `<div class="stat"><span>${l}</span><b>${n}</b></div>`).join('')}</div>
       <div class="grid2e"><section class="card"><h2>Most booked</h2><div class="list">${[['Plumbing call-out', 54], ['Haircut', 38], ['Consultation', 21]].map(([n, c]) => `<div class="li"><span class="w"><b>${n}</b></span><span>${c}</span></div>`).join('')}</div></section>
         <section class="card"><h2>How busy each person is</h2><div class="list">${STAFF.map((s, i) => `<div class="li"><span class="w"><b>${esc(s.name)}</b></span><span>${[78, 64, 71][i]}% booked</span></div>`).join('')}</div></section></div>
-      <section class="card"><h2>Settings</h2><div class="list"><div class="li"><span class="w"><b>Time zone</b><small>Pacific/Fiji</small></span><button class="btn sm">Change</button></div>
+      <section class="card"><h2>Settings</h2><div class="list"><div class="li"><span class="w"><b>Time zone</b><small>${LIVE ? `${esc(LIVE.tz)}${LIVE.loc ? '' : ' (not saved yet' + (LIVE.locError ? ': ' + esc(LIVE.locError) : '') + ')'}` : 'Pacific/Fiji'}</small></span>
+          ${LIVE && LIVE.level >= 3 ? `<select class="i" style="width:auto" aria-label="Time zone" onchange="BK.setTz(this.value)">${[...new Set([LIVE.tz, Intl.DateTimeFormat().resolvedOptions().timeZone, 'Pacific/Fiji', 'Pacific/Auckland', 'Pacific/Tongatapu', 'Pacific/Apia', 'Pacific/Port_Moresby', 'Australia/Adelaide', 'Australia/Sydney', 'Australia/Brisbane', 'Australia/Perth', 'UTC'])].map((z) => `<option ${z === LIVE.tz ? 'selected' : ''}>${esc(z)}</option>`).join('')}</select>` : '<button class="btn sm">Change</button>'}</div>
         <div class="li"><span class="w"><b>Cancellation and no-show wording</b><small>Shown on your booking page</small></span><button class="btn sm">Edit</button></div>
         <div class="li"><span class="w"><b>Notifications to staff</b><small>New assignment, changes and cancellations: on their phone and by email</small></span><button class="btn sm">Edit</button></div></div>
         <details style="margin-top:8px"><summary class="small" style="cursor:pointer;min-height:44px;display:flex;align-items:center">Advanced</summary><p class="small muted">Booking reference format, how long cancelled bookings are kept, export.</p></details></section>`);

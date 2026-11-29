@@ -64,7 +64,7 @@
         sb.from('bk_service_needs').select('*'), sb.from('bk_exceptions').select('*').eq('workspace_id', ws)]);
       let loc = (ok(locs) || [])[0] || null;
       if (!loc && level >= 3) {     // the first time: the business's location, in this computer's time zone
-        await sb.rpc('bk_location_save', { ws, l: { name: 'Main', timezone: L.tz } });
+        try { ok(await sb.rpc('bk_location_save', { ws, l: { name: 'Main', timezone: L.tz } })); } catch (e) { L.locError = e.message; }
         loc = (ok(await sb.from('bk_locations').select('*').eq('workspace_id', ws).order('created_at')) || [])[0] || null;
       }
       L.loc = loc; if (loc) L.tz = loc.timezone;
@@ -117,6 +117,7 @@
     L.saveService = async (s) => ok(await sb.rpc('bk_service_save', { ws, s }));
     L.saveResource = async (r) => ok(await sb.rpc('bk_resource_save', { ws, r }));
     L.saveCustomer = async (c) => ok(await sb.rpc('bk_customer_save', { ws, c }));
+    L.setTimezone = async (tz) => ok(await sb.rpc('bk_location_save', { ws, l: { ...(L.loc ? { id: L.loc.id } : { name: 'Main' }), timezone: tz } }));
     L.addLeave = async (res, ds, fromMin, toMin, note) => ok(await sb.rpc('bk_exception_add', { ws, resource: res, location: null, kind: 'leave', starts_at: toUtc(ds, fromMin, L.tz), ends_at: toUtc(ds, toMin, L.tz), note }));
     L.switchTo = (id) => { try { localStorage.setItem('riyeser.bookings.ws', id); } catch { /* private window */ } location.reload(); };
     L.signOut = async () => { await sb.auth.signOut(); location.href = '../'; };
