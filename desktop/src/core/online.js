@@ -298,8 +298,26 @@ class Online {
       try { r = await this.rpc('company_licence', { ws: c.workspace_id }); } catch { await sent; return null; }   // keep the last one
     }
     await sent;
+    await this.refreshPeople(c.workspace_id, now).catch(() => null);   // who is in the business, for every program to show
     if (!r || typeof r !== 'object' || !r.modules) return null;
     return require('./licence').saveOnline(this.appData, r, now, s);
+  }
+  /**
+   * The business's people, saved in %APPDATA%\Riyeser\people.json for every Riyeser program's "Linked to Riyeser" page
+   * (the owner: each program shows who is attached). Names, roles, job and when they joined only: members of a
+   * business can already see these. Never emails, phone passwords or anything else. null when it can't.
+   */
+  async refreshPeople(ws, now = Date.now()) {
+    const rows = await this.call(`/rest/v1/members?select=display_name,role,job_role,joined_at&workspace_id=eq.${encodeURIComponent(ws)}&order=display_name`);
+    if (!Array.isArray(rows)) return null;
+    const clean = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
+    const people = rows.slice(0, 500).map((m) => ({ name: clean(m.display_name, 60), role: ['owner', 'admin'].includes(m.role) ? m.role : 'member',
+      job: clean(m.job_role, 40), joined: clean(m.joined_at, 40) }));
+    const f = path.join(this.appData, 'Riyeser', 'people.json');
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(`${f}.tmp`, JSON.stringify({ ws, at: new Date(now).toISOString(), people }, null, 1));
+    fs.renameSync(`${f}.tmp`, f);
+    return people;
   }
   /** The signed licence from the "licence" function, or null (not switched on yet, offline, or an odd answer). */
   async signedLicence(ws) {

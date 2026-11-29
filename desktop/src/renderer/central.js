@@ -827,6 +827,8 @@ window.RiyeserCentralReport = { reportIssue };
 // ---------- licence: one free 90-day trial, then one licence for every Riyeser program ----------
 let lic = null;
 if (bridge && bridge.on) bridge.on('licence-changed', () => loadLicence());
+// a program's "Linked to Riyeser" page asked for Your account (Link this PC / Change)
+if (bridge && bridge.on) bridge.on('central:open', (v) => { if (v === 'company') setView('company'); });
 async function loadLicence() { try { lic = await bridge.call('central:licence'); } catch { lic = null; } renderLicence(); }
 function licLine(s) {
   if (!s) return 'Licence';

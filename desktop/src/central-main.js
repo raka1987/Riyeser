@@ -1215,6 +1215,7 @@ function createWindow() {
   win.removeMenu();
   if (process.argv.includes('--minimized')) win.minimize();   // opened again after an automatic update while away
   win.loadFile(path.join(__dirname, 'renderer', 'central.html'));
+  if (openAtStart) { const v = openAtStart; openAtStart = ''; win.webContents.once('did-finish-load', () => setTimeout(() => { if (win && !win.isDestroyed()) win.webContents.send('central:open', v); }, 800)); }
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   // Closing Central closes the hidden Link window too, so Central really quits.
   win.on('closed', () => { win = null; quitting = true; if (teamWin && !teamWin.isDestroyed()) teamWin.destroy(); });
@@ -1224,7 +1225,13 @@ function createWindow() {
   if (t && t.background && !teamApp()) setTimeout(() => openTeam({ background: true }), 4000);
 }
 
-app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
+// --open=company (a program's "Linked to Riyeser" page: Link this PC / Change): Central opens at Your account
+const openArg = (argv) => { const a = (argv || []).find((x) => /^--open=/.test(String(x))); const v = a ? String(a).slice(7) : ''; return v === 'company' ? v : ''; };
+let openAtStart = openArg(process.argv);
+app.on('second-instance', (_e, argv) => {
+  if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus();
+    const v = openArg(argv); if (v && !win.isDestroyed()) win.webContents.send('central:open', v); }
+});
 let backupResult = null;   // OWNER-BACKUP: what a restore on this start did (shown once the window is up)
 app.whenReady().then(async () => {
   nativeTheme.themeSource = 'system';
