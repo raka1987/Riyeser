@@ -6,33 +6,120 @@
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const LOGO = document.getElementById('logo-src').innerHTML;
 
-  // ---------------------------------------------------------------- demo data (made up)
+  // ---------------------------------------------------------------- demo data (made up) and the calendar's rules
+  // The same rules as the server's engine (team-chat.sql, bk_book / bk_reschedule): any start minute; a visit holds
+  // the person for its travel before and the time kept free after; working hours; leave; capacity; a move that can't
+  // be had leaves the booking as it was; On my way / Arrived only for a visit. This copy keeps everything in this
+  // browser only (made-up data): the real one keeps it on Riyeser's server for every PC and phone.
   const BIZ = 'Demo Plumbing & Salon Fiji';
   const STAFF = [{ id: 's1', name: 'John Tui', short: 'JT', job: 'Technician' }, { id: 's2', name: 'Mere Lal', short: 'ML', job: 'Technician' },
     { id: 's3', name: 'Asha Raj', short: 'AR', job: 'Stylist' }];
+  const ROOMS = [{ id: 'r1', name: 'Training room', short: 'TR', job: 'Room · up to 12 people', room: true, capacity: 12 }];
+  const RES = [...STAFF, ...ROOMS];
   const SERVICES = [
-    { id: 'v1', name: 'Plumbing call-out', mins: 60, buffer: 15, visit: true, price: 'From $85', who: 'Technicians', capacity: 1, online: true },
-    { id: 'v2', name: 'Hot water install', mins: 180, buffer: 30, visit: true, price: 'Quote', who: 'Technicians', capacity: 1, online: false },
-    { id: 'v3', name: 'Haircut', mins: 45, buffer: 0, visit: false, price: '$35', who: 'Stylists', capacity: 1, online: true },
-    { id: 'v4', name: 'Consultation', mins: 30, buffer: 5, visit: false, price: 'Free', who: 'Anyone', capacity: 1, online: true },
-    { id: 'v5', name: 'Training room', mins: 120, buffer: 0, visit: false, price: '', who: 'Meeting room', capacity: 12, online: true }];
-  const CUSTOMERS = [
-    { id: 'c1', name: 'James Wilson', company: '', email: 'james@example.com', phone: '+679 900 1111', address: '12 Demo Street, Suva', n: 3 },
-    { id: 'c2', name: 'Westin Demo Resort', company: 'Westin Demo Resort', email: 'facilities@example.com', phone: '+679 900 2222', address: 'Denarau Island, Nadi', n: 5 },
-    { id: 'c3', name: 'Sarah Brown', company: '', email: 'sarah@example.com', phone: '+679 900 3333', address: '', n: 2 },
-    { id: 'c4', name: 'Michael Lee', company: 'Lee Cafe', email: 'michael@example.com', phone: '+679 900 4444', address: '4 Harbour Road, Lautoka', n: 1 }];
-  const B = [
-    { id: 'BK-00121', at: '08:00', mins: 60, svc: 'v1', cust: 'c1', staff: 's1', status: 'completed', src: 'Phone' },
-    { id: 'BK-00124', at: '10:00', mins: 120, svc: 'v2', cust: 'c2', staff: 's1', status: 'on_way', src: 'Website' },
-    { id: 'BK-00125', at: '09:00', mins: 45, svc: 'v3', cust: 'c3', staff: 's3', status: 'checked_in', src: 'Booking page' },
-    { id: 'BK-00126', at: '11:30', mins: 60, svc: 'v1', cust: 'c4', staff: null, status: 'requested', src: 'Booking page' },
-    { id: 'BK-00127', at: '14:00', mins: 60, svc: 'v1', cust: 'c1', staff: 's2', status: 'confirmed', src: 'Office' },
-    { id: 'BK-00128', at: '13:15', mins: 45, svc: 'v3', cust: 'c1', staff: 's3', status: 'confirmed', src: 'Office' },
-    { id: 'BK-00129', at: '15:30', mins: 30, svc: 'v4', cust: 'c4', staff: 's3', status: 'confirmed', src: 'Website' }];
-  const BLOCKS = [{ staff: 's2', at: '08:00', mins: 120, why: 'Leave (morning)' }];
+    { id: 'v1', name: 'Plumbing call-out', mins: 60, travel: 30, buffer: 15, visit: true, price: 'From $85', who: 'Technicians', capacity: 1, online: true },
+    { id: 'v2', name: 'Hot water install', mins: 180, travel: 30, buffer: 30, visit: true, price: 'Quote', who: 'Technicians', capacity: 1, online: false },
+    { id: 'v3', name: 'Haircut', mins: 45, travel: 0, buffer: 0, visit: false, price: '$35', who: 'Stylists', capacity: 1, online: true },
+    { id: 'v4', name: 'Consultation', mins: 30, travel: 0, buffer: 5, visit: false, price: 'Free', who: 'Anyone', capacity: 1, online: true },
+    { id: 'v5', name: 'Training room', mins: 120, travel: 0, buffer: 0, visit: false, price: '', who: 'Meeting room', capacity: 12, online: true }];
+  // working hours in minutes from midnight, by weekday (0 Sunday): technicians Mon–Fri 8–17, stylists Tue–Sat 9–17
+  const HOURS = { Technician: { 1: [480, 1020], 2: [480, 1020], 3: [480, 1020], 4: [480, 1020], 5: [480, 1020] },
+    Stylist: { 2: [540, 1020], 3: [540, 1020], 4: [540, 1020], 5: [540, 1020], 6: [540, 1020] } };
+  const pad = (n) => String(n).padStart(2, '0');
+  const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const TODAY = iso(new Date());
+  const addDays = (ds, n) => { const d = new Date(`${ds}T12:00:00`); d.setDate(d.getDate() + n); return iso(d); };
+  const dow = (ds) => new Date(`${ds}T12:00:00`).getDay();
+  const nice = (ds, o = { weekday: 'long', day: 'numeric', month: 'long' }) => new Date(`${ds}T12:00:00`).toLocaleDateString('en-AU', o);
+  const hm = (m) => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
+  const toMin = (t) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + (m || 0); };
+  // the demo's day: today, or the next Tuesday when today is the weekend (so there's something on the calendar)
+  const HOME = [0, 6].includes(dow(TODAY)) ? addDays(TODAY, dow(TODAY) === 0 ? 2 : 3) : TODAY;
+  const KEY = 'riyeser-bookings2-demo-v1';
+  function seed() {
+    const c = [
+      { id: 'c1', name: 'James Wilson', company: '', email: 'james@example.com', phone: '+679 900 1111', address: '12 Demo Street, Suva' },
+      { id: 'c2', name: 'Westin Demo Resort', company: 'Westin Demo Resort', email: 'facilities@example.com', phone: '+679 900 2222', address: 'Denarau Island, Nadi' },
+      { id: 'c3', name: 'Sarah Brown', company: '', email: 'sarah@example.com', phone: '+679 900 3333', address: '' },
+      { id: 'c4', name: 'Michael Lee', company: 'Lee Cafe', email: 'michael@example.com', phone: '+679 900 4444', address: '4 Harbour Road, Lautoka' }];
+    // today's bookings, on whatever day today is (made up); moved to Tuesday if today is the weekend
+    const d = HOME;
+    const mk = (n, start, mins, svc, cust, staff, status, src) => ({ id: `BK-00${n}`, date: d, start, mins, svc, cust, staff, status, src, version: 1, notes: '', where: '', qty: 1,
+      log: [{ at: Date.now() - 864e5, t: `Booked (${src})` }] });
+    return { c, b: [mk(121, 510, 60, 'v1', 'c1', 's1', 'completed', 'Phone'), mk(124, 645, 120, 'v2', 'c2', 's1', 'on_way', 'Website'),
+      mk(125, 600, 45, 'v3', 'c3', 's3', 'checked_in', 'Booking page'), mk(126, 690, 60, 'v1', 'c4', null, 'requested', 'Booking page'),
+      mk(127, 840, 60, 'v1', 'c1', 's2', 'confirmed', 'Office'), mk(128, 795, 45, 'v3', 'c1', 's3', 'confirmed', 'Office'), mk(129, 930, 30, 'v4', 'c4', 's3', 'confirmed', 'Website')],
+      leave: [{ res: 's2', date: d, from: 480, to: 600, why: 'Leave (morning)' }], next: 130 };
+  }
+  let DB; try { DB = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { DB = null; }
+  if (!DB || !DB.b) DB = seed();
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch { /* private window: this visit only */ } };
+  const CUSTOMERS = DB.c; const B = DB.b;
   const svc = (id) => SERVICES.find((s) => s.id === id);
-  const cust = (id) => CUSTOMERS.find((c) => c.id === id);
-  const staff = (id) => STAFF.find((s) => s.id === id);
+  const cust = (id) => CUSTOMERS.find((c) => c.id === id) || { name: 'Customer', phone: '', email: '', address: '', company: '' };
+  const staff = (id) => RES.find((s) => s.id === id);
+  const active = (b) => !['cancelled', 'no_show'].includes(b.status);
+  const hold = (b, s = svc(b.svc)) => [b.start - (s.visit ? s.travel : 0), b.start + b.mins + s.buffer];
+  const canDo = (r, s) => (s.who === 'Meeting room' ? !!r.room : r.room ? false : s.who === 'Technicians' ? r.job === 'Technician' : s.who === 'Stylists' ? r.job === 'Stylist' : true);
+  const hoursOf = (r, ds) => (r.room ? [420, 1260] : (HOURS[r.job] || {})[dow(ds)] || null);
+  /** Why this person or room can't take it, or '' when they can. */
+  function whyNot(r, s, ds, start, mins, qty, skip, override) {
+    if (!canDo(r, s)) return `${r.name} doesn't do ${s.name}.`;
+    const h = hoursOf(r, ds);
+    if (!override && (!h || start < h[0] || start + mins > h[1])) return h ? `${r.name} works ${hm(h[0])} to ${hm(h[1])} that day.` : `${r.name} doesn't work that day.`;
+    const [a, z] = [start - (s.visit ? s.travel : 0), start + mins + s.buffer];
+    const lv = DB.leave.find((x) => x.res === r.id && x.date === ds && x.from < z && x.to > a);
+    if (lv) return `${r.name} is away then (${lv.why.toLowerCase()}).`;
+    const take = r.capacity > 1 ? qty : 1;
+    const used = B.filter((b) => b.id !== skip && active(b) && b.staff === r.id && b.date === ds).filter((b) => { const [x, y] = hold(b); return x < z && y > a; })
+      .reduce((n, b) => n + (r.capacity > 1 ? b.qty || 1 : 1), 0);
+    if (used + take > (r.capacity || 1)) return `${r.name} isn't free then${s.visit ? ' (including travel time)' : ''}.`;
+    return '';
+  }
+  function pick(s, ds, start, mins, pref, qty, skip, override) {
+    const list = pref ? [staff(pref)] : RES.filter((r) => canDo(r, s)).sort((x, y) => x.name.localeCompare(y.name));
+    for (const r of list) if (r && !whyNot(r, s, ds, start, mins, qty, skip, override)) return r.id;
+    return null;
+  }
+  const BK = window.BK = {
+    free(s, ds, mins, pref, qty) {           // free start times every 15 minutes (any minute can still be typed)
+      const out = []; const now = new Date(); const nowMin = ds === TODAY ? now.getHours() * 60 + now.getMinutes() : ds < TODAY ? 9999 : -1;
+      for (let t = 360; t + mins <= 1320; t += 15) { if (t <= nowMin) continue; const r = pick(s, ds, t, mins, pref, qty); if (r) out.push({ t, r }); }
+      return out;
+    },
+    book(f) {
+      const s = svc(f.svc); if (!s) throw new Error('Choose a service.');
+      if (!f.date) throw new Error('Choose a day.'); if (!/^\d{1,2}:\d{2}$/.test(f.at || '')) throw new Error('Choose a time.');
+      const start = toMin(f.at); const mins = Math.max(5, parseInt(f.mins, 10) || s.mins); const qty = Math.max(1, parseInt(f.qty, 10) || 1);
+      if (!String(f.name || '').trim() && !f.cust) throw new Error('Type the customer\'s name.');
+      const r = pick(s, f.date, start, mins, f.staff || null, qty, null, false);
+      if (!r) { const who = f.staff ? staff(f.staff) : null;
+        throw new Error(who ? whyNot(who, s, f.date, start, mins, qty, null, false) + ' Choose another time or person.' : `Nobody who does ${s.name} is free at ${f.at}. Choose another time.`); }
+      let c = f.cust ? cust(f.cust) : CUSTOMERS.find((x) => f.email && x.email.toLowerCase() === String(f.email).trim().toLowerCase());
+      if (!c || !c.id) { c = { id: `c${Date.now()}`, name: String(f.name).trim(), company: '', email: String(f.email || '').trim(), phone: String(f.phone || '').trim(), address: String(f.where || '').trim() }; CUSTOMERS.push(c); }
+      const b = { id: `BK-00${DB.next++}`, date: f.date, start, mins, svc: s.id, cust: c.id, staff: r, status: 'confirmed', src: 'Office', version: 1, qty,
+        notes: String(f.notes || ''), where: s.visit ? String(f.where || c.address || '') : '', log: [{ at: Date.now(), t: `Booked in the office with ${staff(r).name}` }] };
+      B.push(b); save(); return b;
+    },
+    move(id, version, to) {
+      const b = B.find((x) => x.id === id); if (!b) throw new Error('That booking isn\'t there any more.');
+      if (b.version !== version) throw new Error('Someone else changed this booking just now. It has been reloaded: check it and try again.');
+      if (!active(b) || b.status === 'completed') throw new Error('A finished or cancelled booking can\'t be moved.');
+      const s = svc(b.svc); const ds = to.date || b.date; const start = to.at != null ? toMin(to.at) : b.start; const pref = to.staff === undefined ? b.staff : to.staff || null;
+      const r = pick(s, ds, start, b.mins, pref, b.qty || 1, b.id, false);
+      if (!r) { const who = pref ? staff(pref) : null; throw new Error((who ? whyNot(who, s, ds, start, b.mins, b.qty || 1, b.id, false) : 'Nobody is free then.') + ' The booking stays where it was.'); }
+      const was = `${nice(b.date, { weekday: 'short', day: 'numeric', month: 'short' })} ${hm(b.start)} with ${b.staff ? staff(b.staff).name : 'nobody'}`;
+      Object.assign(b, { date: ds, start, staff: r, version: b.version + 1, status: b.status === 'requested' ? 'confirmed' : b.status });
+      b.log.push({ at: Date.now(), t: `Moved from ${was} to ${nice(ds, { weekday: 'short', day: 'numeric', month: 'short' })} ${hm(start)} with ${staff(r).name}` }); save(); return b;
+    },
+    cancel(id) { const b = B.find((x) => x.id === id); if (!b || !active(b)) return; b.status = 'cancelled'; b.version++; b.log.push({ at: Date.now(), t: 'Cancelled. The time is free again.' }); save(); },
+    status(id, st) {
+      const b = B.find((x) => x.id === id); const s = svc(b.svc);
+      if (['on_way', 'arrived'].includes(st) && !s.visit) throw new Error('On my way and Arrived are only for visits at the customer\'s address.');
+      b.status = st; b.version++; b.log.push({ at: Date.now(), t: LABEL[st] }); save(); return b;
+    },
+    reset() { try { localStorage.removeItem(KEY); } catch { /* nothing kept */ } location.hash = '#overview'; location.reload(); },
+  };
 
   // Status flows: at the customer's address (a visit) has the travel steps; everything else is checked in.
   const FLOW_VISIT = [['confirmed', 'Confirmed'], ['acknowledged', 'Acknowledged'], ['on_way', 'On my way'], ['arrived', 'Arrived'], ['in_progress', 'In progress'], ['completed', 'Completed']];
@@ -42,8 +129,9 @@
   const TONE = { requested: 'warn', confirmed: 'bk', acknowledged: 'info', on_way: 'info', arrived: 'info', checked_in: 'info', in_progress: 'info', completed: 'ok', cancelled: 'bad', no_show: 'bad' };
   const flow = (b) => (svc(b.svc).visit ? FLOW_VISIT : FLOW_HERE);
   const pill = (st) => `<span class="pill ${TONE[st] || ''}">${esc(LABEL[st] || st)}</span>`;
-  const end = (at, mins) => { const [h, m] = at.split(':').map(Number); const t = h * 60 + m + mins; return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
+  const when = (b) => `${hm(b.start)}–${hm(b.start + b.mins)}`;
   const tags = (s) => (s.visit ? '<span class="tag visit">Visit · at the customer\'s address</span>' : '<span class="tag">At your premises</span>');
+  const today = () => B.filter((b) => b.date === HOME);
 
   const IC = {
     home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>', cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
@@ -72,109 +160,174 @@
 
   // ---------------------------------------------------------------- 01 overview
   function overview() {
-    const todays = [...B].sort((a, b) => a.at.localeCompare(b.at));
-    const needs = B.filter((b) => b.status === 'requested' || !b.staff);
-    return frame('overview', `<div class="head"><div><h1>Today at a glance</h1><p>Monday 30 November · ${esc(BIZ)}</p></div>
+    const t = today(); const todays = [...t].sort((a, b) => a.start - b.start);
+    const needs = B.filter((b) => b.date >= HOME && (b.status === 'requested' || (!b.staff && active(b))));
+    return frame('overview', `<div class="head"><div><h1>${HOME === TODAY ? 'Today' : esc(nice(HOME, { weekday: 'long' }))} at a glance</h1><p>${esc(nice(HOME))} · ${esc(BIZ)}</p></div>
         <div class="row"><a class="btn" href="#calendar">Open the calendar</a><a class="btn pri" href="#new">+ New booking</a></div></div>
-      <div class="grid4">${[['Bookings today', B.length, 'all', 'across 3 staff'], ['Upcoming', B.filter((b) => ['confirmed', 'requested'].includes(b.status)).length, 'upcoming', 'still to start'],
-        ['Checked in or on site', B.filter((b) => ['checked_in', 'on_way', 'arrived', 'in_progress'].includes(b.status)).length, 'active', 'right now'],
-        ['Unassigned', B.filter((b) => !b.staff).length, 'unassigned', 'need a person']].map(([l, n, f, s]) => `<a class="stat" href="#bookings?f=${f}"><span>${l}</span><b>${n}</b><small>${s}</small></a>`).join('')}</div>
+      <div class="grid4">${[['Bookings today', t.filter(active).length, 'all', `across ${STAFF.length} staff`], ['Upcoming', t.filter((b) => ['confirmed', 'requested'].includes(b.status)).length, 'upcoming', 'still to start'],
+        ['Checked in or on site', t.filter((b) => ['checked_in', 'on_way', 'arrived', 'in_progress'].includes(b.status)).length, 'active', 'right now'],
+        ['Unassigned', t.filter((b) => !b.staff && active(b)).length, 'unassigned', 'need a person']].map(([l, n, f, s]) => `<a class="stat" href="#bookings?f=${f}"><span>${l}</span><b>${n}</b><small>${s}</small></a>`).join('')}</div>
       <div class="grid2"><section class="card"><h2>Needs you <span class="pill warn">${needs.length}</span></h2><div class="list">
-          ${needs.map((b) => `<a class="li" href="#booking/${b.id}"><span class="t">${b.at}</span><span class="w"><b>${esc(cust(b.cust).name)}</b><small>${esc(svc(b.svc).name)} · ${b.status === 'requested' ? 'online request: confirm or decline' : 'no one assigned'}</small></span>${pill(b.status)}</a>`).join('')}</div></section>
+          ${needs.map((b) => `<a class="li" href="#booking/${b.id}"><span class="t">${hm(b.start)}</span><span class="w"><b>${esc(cust(b.cust).name)}</b><small>${esc(svc(b.svc).name)} · ${b.status === 'requested' ? 'online request: choose who goes' : 'no one assigned'}</small></span>${pill(b.status)}</a>`).join('') || '<p class="muted small">Nothing waiting.</p>'}</div></section>
         <section class="card"><h2>Today</h2><div class="list">
-          ${todays.map((b) => `<a class="li" href="#booking/${b.id}"><span class="t">${b.at}</span><span class="w"><b>${esc(cust(b.cust).name)}</b><small>${esc(svc(b.svc).name)} · ${b.staff ? esc(staff(b.staff).name) : 'Unassigned'}</small></span>${pill(b.status)}</a>`).join('')}</div></section></div>`);
+          ${todays.map((b) => `<a class="li" href="#booking/${b.id}"><span class="t">${hm(b.start)}</span><span class="w"><b>${esc(cust(b.cust).name)}</b><small>${esc(svc(b.svc).name)} · ${b.staff ? esc(staff(b.staff).name) : 'Unassigned'}</small></span>${pill(b.status)}</a>`).join('') || '<p class="muted small">No bookings today.</p>'}</div></section></div>
+      <p class="note">This is a working demo with made-up data, kept in this browser only. Book, move, cancel and change steps: the same rules the real shared calendar uses. <button class="btn sm" onclick="BK.reset()">Start the demo again</button></p>`);
   }
 
-  // ---------------------------------------------------------------- 02 calendar (team schedule, day view)
+  // ---------------------------------------------------------------- 02 calendar (team schedule)
+  const PX = 72; const H0 = 7; const H1 = 19;            // 72 px an hour, 07:00 to 19:00
+  const y = (m) => (m - H0 * 60) * PX / 60;
   function calendar(q) {
-    const view = q.get('v') || 'day'; const startH = 7; const endH = 18; const slotsPer = 4; // 15-minute rows; times are any minute
-    const cols = [...STAFF.map((s) => ({ id: s.id, name: s.name, sub: s.job, short: s.short })), { id: null, name: 'Unassigned', sub: 'requests and open jobs', short: '?' }];
-    const top = (at) => { const [h, m] = at.split(':').map(Number); return ((h - startH) * 60 + m) * 72 / 60; };
-    const hours = []; for (let h = startH; h < endH; h++) hours.push(h);
-    const body = view !== 'day' ? `<div class="card"><p class="muted">The ${view} view shows the same bookings ${view === 'week' ? 'across seven days, one column a day' : view === 'month' ? 'as a month at a glance, with a count on each day' : 'as a simple list by date and time'}. (Drawn in the next round.)</p></div>`
-      : `<div class="cal"><div class="calgrid" style="grid-template-columns:64px repeat(${cols.length}, minmax(170px, 1fr))">
-        <div class="calh" style="border-right:1px solid var(--line)"></div>${cols.map((c) => `<div class="calh"><span class="av">${esc(c.short)}</span><span>${esc(c.name)}<br><small>${esc(c.sub)}</small></span></div>`).join('')}
-        <div class="timecol">${hours.map((h) => `<div class="tl">${String(h).padStart(2, '0')}:00</div>`).join('')}</div>
-        ${cols.map((c) => `<div class="col">${hours.map((h) => [0, 30].map((m) => `<a class="slot" href="#new?staff=${c.id || ''}&at=${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}" aria-label="New booking at ${h}:${String(m).padStart(2, '0')} with ${esc(c.name)}"></a>`).join('')).join('')}
-          ${BLOCKS.filter((x) => x.staff === c.id).map((x) => `<div class="ev block" style="top:${top(x.at)}px;height:${x.mins * 72 / 60 - 4}px"><b>${esc(x.why)}</b><small>${x.at}–${end(x.at, x.mins)}</small></div>`).join('')}
-          ${B.filter((b) => b.staff === c.id).map((b) => { const s = svc(b.svc); const t = TONE[b.status]; return `<a class="ev ${t === 'bk' ? '' : t === 'bad' ? 'grey' : t}" href="#booking/${b.id}" style="top:${top(b.at)}px;height:${b.mins * 72 / 60 - 4}px"><b>${b.at} ${esc(cust(b.cust).name)}</b><small>${esc(s.name)}${s.visit ? ' · visit' : ''} · ${esc(LABEL[b.status])}</small></a>`; }).join('')}
-          ${c.id === null ? '' : ''}<div class="nowline" style="top:${top('10:40')}px" aria-hidden="true"></div></div>`).join('')}
+    const view = q.get('v') || 'day'; const ds = q.get('d') || HOME;
+    const step = view === 'month' ? 30 : view === 'week' ? 7 : 1;
+    const go = (n) => `#calendar?v=${view}&d=${view === 'month' ? (() => { const d = new Date(`${ds}T12:00:00`); d.setMonth(d.getMonth() + n); return iso(d); })() : addDays(ds, n * step)}`;
+    let body;
+    if (view === 'day') {
+      const cols = [...RES, { id: null, name: 'Unassigned', job: 'requests and open jobs', short: '?' }];
+      const hours = []; for (let h = H0; h < H1; h++) hours.push(h);
+      const now = new Date(); const nowM = now.getHours() * 60 + now.getMinutes();
+      body = `<div class="cal"><div class="calgrid" style="grid-template-columns:64px repeat(${cols.length}, minmax(160px, 1fr))">
+        <div class="calh" style="border-right:1px solid var(--line)"></div>${cols.map((c) => `<div class="calh"><span class="av">${esc(c.short)}</span><span>${esc(c.name)}<br><small>${esc(c.job)}</small></span></div>`).join('')}
+        <div class="timecol">${hours.map((h) => `<div class="tl">${pad(h)}:00</div>`).join('')}</div>
+        ${cols.map((c) => { const r = c.id ? staff(c.id) : null; const h = r ? hoursOf(r, ds) : null;
+          const off = r ? (h ? `<div class="offhrs" style="top:0;height:${Math.max(0, y(h[0]))}px"></div><div class="offhrs" style="top:${y(h[1])}px;bottom:0"></div>` : '<div class="offhrs" style="top:0;bottom:0"></div>') : '';
+          return `<div class="col" data-res="${c.id || ''}">${off}${hours.map((hh) => [0, 30].map((m) => `<a class="slot" href="#new?staff=${c.id || ''}&d=${ds}&at=${pad(hh)}:${pad(m)}" aria-label="New booking at ${hh}:${pad(m)} with ${esc(c.name)}"></a>`).join('')).join('')}
+          ${DB.leave.filter((x) => x.res === c.id && x.date === ds).map((x) => `<div class="ev block" style="top:${y(x.from)}px;height:${(x.to - x.from) * PX / 60 - 4}px"><b>${esc(x.why)}</b><small>${hm(x.from)}–${hm(x.to)}</small></div>`).join('')}
+          ${B.filter((b) => b.date === ds && (b.staff || null) === c.id && active(b)).map((b) => { const s = svc(b.svc); const t = TONE[b.status]; const [a, z] = hold(b, s);
+            return `${a < b.start ? `<div class="hold" style="top:${y(a)}px;height:${(b.start - a) * PX / 60}px" title="Travel time">travel</div>` : ''}${z > b.start + b.mins ? `<div class="hold" style="top:${y(b.start + b.mins)}px;height:${(z - b.start - b.mins) * PX / 60}px" title="Kept free after">${s.visit ? '' : 'buffer'}</div>` : ''}
+              <a class="ev ${t === 'bk' ? '' : t === 'bad' ? 'grey' : t}" data-id="${b.id}" draggable="false" href="#booking/${b.id}" style="top:${y(b.start)}px;height:${Math.max(20, b.mins * PX / 60 - 4)}px"><b>${hm(b.start)} ${esc(cust(b.cust).name)}</b><small>${esc(s.name)}${s.visit ? ' · visit' : ''} · ${esc(LABEL[b.status])}</small></a>`; }).join('')}
+          ${ds === TODAY && nowM >= H0 * 60 && nowM < H1 * 60 ? `<div class="nowline" style="top:${y(nowM)}px" aria-hidden="true"></div>` : ''}</div>`; }).join('')}
       </div></div>`;
-    return frame('calendar', `<div class="head"><div><h1>Team schedule</h1><p>Monday 30 November · click an empty time to book it; drag a booking to move it (checked by the server first)</p></div>
-        <div class="row"><div class="seg" role="group" aria-label="Whose schedule"><button class="on">Team</button><button>My schedule</button></div>
-        <div class="seg" role="group" aria-label="View">${['day', 'week', 'month', 'agenda'].map((v) => `<button class="${v === view ? 'on' : ''}" onclick="location.hash='calendar?v=${v}'">${v[0].toUpperCase() + v.slice(1)}</button>`).join('')}</div>
-        <button class="btn sm">‹</button><button class="btn sm">Today</button><button class="btn sm">›</button></div></div>
-      <div class="row"><select class="i" style="width:auto" aria-label="Location"><option>All locations</option><option>Suva</option><option>Nadi</option></select>
-        <select class="i" style="width:auto" aria-label="Service"><option>All services</option>${SERVICES.map((s) => `<option>${esc(s.name)}</option>`).join('')}</select>
-        <select class="i" style="width:auto" aria-label="Status"><option>All statuses</option>${Object.values(LABEL).map((l) => `<option>${l}</option>`).join('')}</select>
-        <span class="grow"></span><span class="small muted">Hatched: not working (leave, closed)</span></div>${body}`);
+    } else if (view === 'week') {
+      const start = addDays(ds, -((dow(ds) + 6) % 7)); const days = [...Array(7)].map((_, i) => addDays(start, i));
+      body = `<div class="week">${days.map((d) => { const list = B.filter((b) => b.date === d && active(b)).sort((a, b) => a.start - b.start);
+        return `<div class="wday ${d === TODAY ? 'today' : ''}"><a class="wh" href="#calendar?v=day&d=${d}"><b>${esc(nice(d, { weekday: 'short' }))}</b> ${esc(nice(d, { day: 'numeric', month: 'short' }))}</a>
+          ${list.map((b) => `<a class="wev ${TONE[b.status]}" href="#booking/${b.id}"><b>${hm(b.start)}</b> ${esc(cust(b.cust).name)}<small>${esc(svc(b.svc).name)} · ${b.staff ? esc(staff(b.staff).name) : 'Unassigned'}</small></a>`).join('') || '<small class="muted">Nothing booked</small>'}
+          <a class="wadd" href="#new?d=${d}">+ Book</a></div>`; }).join('')}</div>`;
+    } else if (view === 'month') {
+      const first = `${ds.slice(0, 8)}01`; const lead = (dow(first) + 6) % 7; const cells = [];
+      for (let i = 0; i < 42; i++) cells.push(addDays(first, i - lead));
+      body = `<div class="month">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((x) => `<div class="mh">${x}</div>`).join('')}${cells.map((d) => { const n = B.filter((b) => b.date === d && active(b)).length;
+        return `<a class="mday ${d.slice(0, 7) !== ds.slice(0, 7) ? 'other' : ''} ${d === TODAY ? 'today' : ''}" href="#calendar?v=day&d=${d}"><span>${Number(d.slice(8))}</span>${n ? `<b>${n} booking${n === 1 ? '' : 's'}</b>` : ''}</a>`; }).join('')}</div>`;
+    } else {
+      const list = B.filter((b) => b.date >= ds && active(b)).sort((a, b) => (a.date + hm(a.start)).localeCompare(b.date + hm(b.start))).slice(0, 60);
+      body = `<div class="card" style="padding:6px 12px"><table class="t"><thead><tr><th>Day</th><th>Time</th><th>Customer</th><th>Service</th><th>With</th><th>Status</th></tr></thead><tbody>
+        ${list.map((b) => `<tr class="click" onclick="location.hash='booking/${b.id}'"><td>${esc(nice(b.date, { weekday: 'short', day: 'numeric', month: 'short' }))}</td><td>${when(b)}</td><td>${esc(cust(b.cust).name)}</td><td>${esc(svc(b.svc).name)}</td><td>${b.staff ? esc(staff(b.staff).name) : 'Unassigned'}</td><td>${pill(b.status)}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Nothing booked from this day on.</td></tr>'}</tbody></table></div>`;
+    }
+    const label = view === 'month' ? nice(ds, { month: 'long', year: 'numeric' }) : view === 'week' ? `Week of ${nice(addDays(ds, -((dow(ds) + 6) % 7)), { day: 'numeric', month: 'long' })}` : nice(ds);
+    return frame('calendar', `<div class="head"><div><h1>Team schedule</h1><p>${esc(label)}${view === 'day' ? ' · click an empty time to book it · drag a booking to another time or person to move it' : ''}</p></div>
+        <div class="row"><div class="seg" role="group" aria-label="View">${['day', 'week', 'month', 'agenda'].map((v) => `<a class="${v === view ? 'on' : ''}" href="#calendar?v=${v}&d=${ds}">${v[0].toUpperCase() + v.slice(1)}</a>`).join('')}</div>
+        <a class="btn sm" href="${go(-1)}" aria-label="Earlier">‹</a><a class="btn sm" href="#calendar?v=${view}&d=${TODAY}">Today</a><a class="btn sm" href="${go(1)}" aria-label="Later">›</a>
+        <input class="i" type="date" value="${ds}" aria-label="Go to a day" style="width:auto" onchange="location.hash='calendar?v=${view}&d='+this.value"></div></div>
+      ${view === 'day' ? '<div class="row"><span class="small muted"><span class="key hatch"></span> not working (outside hours, leave) · <span class="key holdk"></span> travel and time kept free</span></div>' : ''}${body}`);
   }
 
   // ---------------------------------------------------------------- bookings list
   function bookings(q) {
     const f = q.get('f') || 'all';
-    const rows = B.filter((b) => f === 'all' || (f === 'unassigned' && !b.staff) || (f === 'upcoming' && ['confirmed', 'requested'].includes(b.status)) || (f === 'active' && ['checked_in', 'on_way', 'arrived', 'in_progress'].includes(b.status)));
-    return frame('bookings', `<div class="head"><div><h1>Bookings</h1><p>Every booking, from the office, staff, your booking page and website</p></div><a class="btn pri" href="#new">+ New booking</a></div>
-      <div class="tabs">${[['all', 'All today'], ['upcoming', 'Upcoming'], ['active', 'In progress'], ['unassigned', 'Unassigned'], ['requested', 'Requests (2)']].map(([k, l]) => `<a href="#bookings?f=${k}" class="${k === f ? 'on' : ''}">${l}</a>`).join('')}</div>
+    const rows = B.filter((b) => (f === 'requested' ? b.status === 'requested' : b.date === HOME) && (f === 'all' || f === 'requested' || (f === 'unassigned' && !b.staff && active(b))
+      || (f === 'upcoming' && ['confirmed', 'requested'].includes(b.status)) || (f === 'active' && ['checked_in', 'on_way', 'arrived', 'in_progress'].includes(b.status)))).sort((a, b) => a.start - b.start);
+    const req = B.filter((b) => b.status === 'requested').length;
+    return frame('bookings', `<div class="head"><div><h1>Bookings</h1><p>${esc(nice(HOME))} · every booking, from the office, staff, your booking page and website</p></div><a class="btn pri" href="#new">+ New booking</a></div>
+      <div class="tabs">${[['all', 'All today'], ['upcoming', 'Upcoming'], ['active', 'In progress'], ['unassigned', 'Unassigned'], ['requested', `Requests (${req})`]].map(([k, l]) => `<a href="#bookings?f=${k}" class="${k === f ? 'on' : ''}">${l}</a>`).join('')}</div>
       <div class="card" style="padding:6px 12px"><table class="t"><thead><tr><th>Reference</th><th>When</th><th>Customer</th><th>Service</th><th>Assigned to</th><th>Source</th><th>Status</th></tr></thead><tbody>
-        ${rows.map((b) => `<tr class="click" onclick="location.hash='booking/${b.id}'"><td><b>${b.id}</b></td><td>30 Nov · ${b.at}–${end(b.at, b.mins)}</td><td>${esc(cust(b.cust).name)}</td><td>${esc(svc(b.svc).name)}${svc(b.svc).visit ? ' <span class="tag visit">Visit</span>' : ''}</td><td>${b.staff ? esc(staff(b.staff).name) : '<span class="pill warn">Unassigned</span>'}</td><td class="muted">${esc(b.src)}</td><td>${pill(b.status)}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">No bookings here.</td></tr>'}
+        ${rows.map((b) => `<tr class="click" onclick="location.hash='booking/${b.id}'"><td><b>${b.id}</b></td><td>${esc(nice(b.date, { day: 'numeric', month: 'short' }))} · ${when(b)}</td><td>${esc(cust(b.cust).name)}</td><td>${esc(svc(b.svc).name)}${svc(b.svc).visit ? ' <span class="tag visit">Visit</span>' : ''}</td><td>${b.staff ? esc(staff(b.staff).name) : '<span class="pill warn">Unassigned</span>'}</td><td class="muted">${esc(b.src)}</td><td>${pill(b.status)}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">No bookings here.</td></tr>'}
       </tbody></table></div>`);
   }
 
   // ---------------------------------------------------------------- 03 new booking
+  const draft = {};       // what's typed for the customer, kept while the page redraws
   function newBooking(q) {
-    const sid = q.get('svc') || 'v1'; const s = svc(sid); const at = q.get('at') || '09:00';
-    const times = ['08:00', '09:00', '09:45', '10:30', '11:15', '12:00', '13:30', '14:15', '15:00', '16:00'];
-    const full = ['10:30', '12:00'];
-    return frame('calendar', `<div class="head"><div><h1>New booking</h1><p>Only times that really are free are shown: staff, rooms and equipment are all checked.</p></div><a class="btn ghost" href="#calendar">Cancel</a></div>
+    const sid = q.get('svc') || draft.svc || 'v1'; const s = svc(sid); const ds = q.get('d') || HOME; const pref = q.get('staff') || '';
+    const mins = parseInt(q.get('mins'), 10) || s.mins; const at = q.get('at') || '';
+    const free = BK.free(s, ds, mins, pref || null, 1); const eligible = RES.filter((r) => canDo(r, s));
+    const link = (k, v) => { const p = new URLSearchParams({ svc: sid, d: ds, staff: pref, mins: String(mins), at }); p.set(k, v); return `#new?${p}`; };
+    return frame('calendar', `<div class="head"><div><h1>New booking</h1><p>Only times that really are free are shown. You can also type any minute: it's checked when you confirm.</p></div><a class="btn ghost" href="#calendar?d=${ds}">Cancel</a></div>
+      <div id="bkerr"></div>
       <div class="grid2"><section class="card"><div class="fields">
-          <label class="f wide">Service<select class="i" onchange="location.hash='new?svc='+this.value">${SERVICES.map((x) => `<option value="${x.id}" ${x.id === sid ? 'selected' : ''}>${esc(x.name)} · ${x.mins} min${x.visit ? ' · visit' : ''}</option>`).join('')}</select>
-            <small>${tags(s)} ${s.buffer ? `· ${s.buffer} min kept free after it${s.visit ? ' for travel' : ''}` : ''}</small></label>
-          <label class="f">Date<input class="i" type="date" value="2026-11-30"></label>
-          <label class="f">How long<span class="row"><input class="i" type="number" min="5" step="1" value="${s.mins}" style="width:110px"> <span class="muted">minutes</span></span><small>Any length, to the minute</small></label>
-          <label class="f">${s.capacity > 1 ? 'How many people' : 'Who'}${s.capacity > 1 ? `<input class="i" type="number" min="1" max="${s.capacity}" value="1">` : `<select class="i"><option>Anyone available (Riyeser picks)</option>${STAFF.filter((x) => (s.visit ? x.job === 'Technician' : true)).map((x) => `<option ${q.get('staff') === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`}</label>
-          <label class="f">Location<select class="i"><option>Suva</option><option>Nadi</option></select></label>
-          <div class="f wide"><b>Time</b><div class="times" role="listbox" aria-label="Free times">${times.map((t) => full.includes(t) ? `<button class="time full" disabled aria-disabled="true">${t}<small>Full</small></button>` : `<button class="time ${t === at ? 'on' : ''}" role="option" aria-selected="${t === at}">${t}<small>to ${end(t, s.mins)}</small></button>`).join('')}</div>
-            <span class="row small"><span class="muted">Or type any time:</span><input class="i" type="time" step="60" value="${at}" style="width:130px"><span class="muted">(checked when you confirm)</span></span></div>
-          <label class="f wide">Customer<span class="row"><input class="i grow" placeholder="Search by name, phone or email" value="${q.get('svc') ? '' : 'James Wilson'}"><button class="btn">+ New customer</button></span>
-            <small>Uses your customer list, shared with POS and Invoicing. A possible duplicate is shown before a new one is added.</small></label>
-          ${s.visit ? '<label class="f wide">Where<input class="i" value="12 Demo Street, Suva"><small>The customer\'s address. Staff get directions to it.</small></label>' : ''}
-          <label class="f wide">Notes for staff<textarea class="i" placeholder="e.g. Gate code 1234, dog in the yard"></textarea></label>
-          <label class="check wide"><input type="checkbox" checked><span><b>Send the customer a confirmation</b><small>Email with the details and Add to calendar (Google, Apple, Outlook)</small></span></label>
+          <label class="f wide">Service<select class="i" id="bksvc" onchange="BK.set('svc',this.value)">${SERVICES.map((x) => `<option value="${x.id}" ${x.id === sid ? 'selected' : ''}>${esc(x.name)} · ${x.mins} min${x.visit ? ' · visit' : ''}</option>`).join('')}</select>
+            <small>${tags(s)}${s.visit ? ` · ${s.travel} min travel before and ${s.buffer} min after are kept free` : s.buffer ? ` · ${s.buffer} min kept free after` : ''}</small></label>
+          <label class="f">Day<input class="i" id="bkday" type="date" value="${ds}" onchange="BK.set('d',this.value)"></label>
+          <label class="f">How long<span class="row"><input class="i" id="bkmins" type="number" min="5" step="1" value="${mins}" style="width:110px" onchange="BK.set('mins',this.value)"> <span class="muted">minutes</span></span><small>Any length, to the minute</small></label>
+          <label class="f">Who<select class="i" id="bkwho" onchange="BK.set('staff',this.value)"><option value="">Anyone free (Riyeser picks)</option>${eligible.map((x) => `<option value="${x.id}" ${pref === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
+          ${s.capacity > 1 ? `<label class="f">How many people<input class="i" id="bkqty" type="number" min="1" max="${s.capacity}" value="1"></label>` : ''}
+          <div class="f wide"><b>Free times on ${esc(nice(ds, { weekday: 'long', day: 'numeric', month: 'short' }))}</b>
+            <div class="times" role="listbox" aria-label="Free times">${free.map((x) => `<a class="time ${hm(x.t) === at ? 'on' : ''}" role="option" aria-selected="${hm(x.t) === at}" href="${link('at', hm(x.t))}">${hm(x.t)}<small>${esc(staff(x.r).name.split(' ')[0])}</small></a>`).join('') || '<span class="muted small" style="grid-column:1/-1">No free times that day for this. Try another day or person, or type a time.</span>'}</div>
+            <span class="row small"><span class="muted">Or type any time:</span><input class="i" id="bkat" type="time" step="60" value="${at}" style="width:130px"></span></div>
+          <label class="f">Customer's name<input class="i" id="bkname" list="bkcust" value="${esc(draft.name || '')}" oninput="BK.draft('name',this.value)" placeholder="Start typing: existing customers are suggested">
+            <datalist id="bkcust">${CUSTOMERS.map((c) => `<option value="${esc(c.name)}">`).join('')}</datalist></label>
+          <label class="f">Phone<input class="i" id="bkphone" value="${esc(draft.phone || '')}" oninput="BK.draft('phone',this.value)"></label>
+          <label class="f wide">Email<input class="i" id="bkemail" type="email" value="${esc(draft.email || '')}" oninput="BK.draft('email',this.value)"><small>The confirmation goes here, with Add to calendar.</small></label>
+          ${s.visit ? `<label class="f wide">Where (the customer's address)<input class="i" id="bkwhere" value="${esc(draft.where || '')}" oninput="BK.draft('where',this.value)"></label>` : ''}
+          <label class="f wide">Notes for staff<textarea class="i" id="bknotes" oninput="BK.draft('notes',this.value)" placeholder="e.g. Gate code 1234, dog in the yard">${esc(draft.notes || '')}</textarea></label>
         </div>
-        <div class="row" style="margin-top:14px"><span class="grow"></span><a class="btn" href="#calendar">Cancel</a><button class="btn pri" onclick="this.disabled=true;this.textContent='Booking…';setTimeout(()=>location.hash='booking/BK-00127',600)">Confirm booking</button></div></section>
-        <aside class="card"><h2>Summary</h2><div class="kv"><span>Service</span><b>${esc(s.name)}</b><span>When</span><b>Mon 30 Nov, ${at}–${end(at, s.mins)}</b><span>Where</span><b>${s.visit ? '12 Demo Street, Suva' : 'Suva (your premises)'}</b><span>With</span><b>Anyone available</b><span>Customer</span><b>James Wilson</b><span>Price guide</span><b>${esc(s.price || '—')}</b></div>
+        <div class="row" style="margin-top:14px"><span class="grow"></span><a class="btn" href="#calendar?d=${ds}">Cancel</a><button class="btn pri" onclick="BK.confirm('${sid}','${ds}','${pref}',${mins})">Confirm booking</button></div></section>
+        <aside class="card"><h2>Summary</h2><div class="kv"><span>Service</span><b>${esc(s.name)}</b><span>When</span><b>${esc(nice(ds, { weekday: 'short', day: 'numeric', month: 'short' }))}${at ? `, ${at}–${hm(toMin(at) + mins)}` : ' (choose a time)'}</b>
+            <span>With</span><b>${pref ? esc(staff(pref).name) : 'Anyone free'}</b><span>Price guide</span><b>${esc(s.price || '—')}</b></div>
           <p class="note" style="margin-top:14px">Bookings doesn't take payment. After the work, staff can open POS or Invoicing with this customer already chosen, and add what to charge there.</p></aside></div>`);
   }
+  BK.draft = (k, v) => { draft[k] = v; };
+  BK.set = (k, v) => { const [p, qs] = location.hash.slice(1).split('?'); const q = new URLSearchParams(qs || ''); q.set(k, v); if (k !== 'at') q.delete('at'); location.hash = `${p}?${q}`; };
+  BK.confirm = (sid, ds, pref, mins) => {
+    const v = (id) => (document.getElementById(id) || {}).value || '';
+    const name = v('bkname').trim(); const existing = CUSTOMERS.find((c) => c.name.toLowerCase() === name.toLowerCase());
+    try {
+      const b = BK.book({ svc: sid, date: ds, staff: pref, mins, at: v('bkat'), cust: existing ? existing.id : null, name, phone: v('bkphone'), email: v('bkemail'), where: v('bkwhere'), notes: v('bknotes'), qty: v('bkqty') });
+      Object.keys(draft).forEach((k) => delete draft[k]);
+      location.hash = `booking/${b.id}`; toast(`Booked: ${b.id} with ${staff(b.staff).name}. Everyone sees it straight away.`);
+    } catch (e) { document.getElementById('bkerr').innerHTML = `<div class="errbox" role="alert">${esc(e.message)}</div>`; window.scrollTo(0, 0); }
+  };
 
   // ---------------------------------------------------------------- 04 booking details
   function booking(id) {
-    const b = B.find((x) => x.id === id) || B[1]; const s = svc(b.svc); const c = cust(b.cust); const fl = flow(b);
-    const idx = fl.findIndex(([k]) => k === b.status); const next = idx >= 0 && idx < fl.length - 1 ? fl[idx + 1] : null;
-    return frame('bookings', `<div class="head"><div><p class="small"><a href="#bookings">‹ Bookings</a></p><h1>${b.id} · ${esc(c.name)}</h1><p>${esc(s.name)} · Mon 30 Nov, ${b.at}–${end(b.at, b.mins)} · ${tags(s)}</p></div>
-        <div class="row">${pill(b.status)}</div></div>
-      <div class="card"><div class="steps" aria-label="Progress">${b.status === 'requested' ? '<span class="step now"><i>1</i>Requested online: confirm or decline</span>' : fl.map(([k, l], i) => `<span class="step ${i < idx ? 'done' : i === idx ? 'now' : ''}"><i>${i < idx ? '✓' : i + 1}</i>${l}</span>`).join('')}</div>
-        <div class="row" style="margin-top:14px">${b.status === 'requested' ? '<button class="btn pri">Confirm booking</button><button class="btn">Decline</button>' : next ? `<button class="btn pri">${s.visit && next[0] === 'on_way' ? 'Mark: on my way' : next[1] === 'Completed' ? 'Complete' : 'Mark: ' + next[1].toLowerCase()}</button>` : ''}
-          <a class="btn" href="#new?svc=${s.id}">Reschedule</a><button class="btn">Edit</button><button class="btn">Assign</button><span class="grow"></span><button class="btn danger">Cancel booking</button><button class="btn ghost danger" title="Only for a booking made by mistake: it is removed, with a record in the history">Delete</button></div></div>
+    const b = B.find((x) => x.id === id); if (!b) return frame('bookings', '<div class="card"><p>That booking isn\'t here. <a href="#bookings">Back to bookings</a></p></div>');
+    const s = svc(b.svc); const c = cust(b.cust); const fl = flow(b);
+    const idx = fl.findIndex(([k]) => k === b.status); const next = idx >= 0 && idx < fl.length - 1 ? fl[idx + 1] : null; const live = active(b) && b.status !== 'completed';
+    const eligible = RES.filter((r) => canDo(r, s));
+    return frame('bookings', `<div class="head"><div><p class="small"><a href="#calendar?d=${b.date}">‹ Calendar</a></p><h1>${b.id} · ${esc(c.name)}</h1><p>${esc(s.name)} · ${esc(nice(b.date, { weekday: 'short', day: 'numeric', month: 'short' }))}, ${when(b)} · ${tags(s)}</p></div>
+        <div class="row">${pill(b.status)}</div></div><div id="bkerr"></div>
+      <div class="card"><div class="steps" aria-label="Progress">${b.status === 'requested' ? '<span class="step now"><i>1</i>Requested online: choose who goes (Move, below)</span>' : b.status === 'cancelled' ? '<span class="step now"><i>×</i>Cancelled</span>' : fl.map(([k, l], i) => `<span class="step ${i < idx ? 'done' : i === idx ? 'now' : ''}"><i>${i < idx ? '✓' : i + 1}</i>${l}</span>`).join('')}</div>
+        <div class="row" style="margin-top:14px">${live && next && b.status !== 'requested' ? `<button class="btn pri" onclick="BK.step('${b.id}','${next[0]}')">${next[0] === 'on_way' ? 'On my way' : next[0] === 'arrived' ? 'I\'ve arrived' : next[1] === 'Completed' ? 'Complete' : next[1]}</button>` : ''}
+          <span class="grow"></span>${live ? `<button class="btn danger" onclick="BK.cancelIt('${b.id}')">Cancel booking</button>` : ''}</div></div>
+      ${live ? `<section class="card"><h2>Move or reassign</h2><div class="fields"><label class="f">Day<input class="i" id="mvd" type="date" value="${b.date}"></label><label class="f">Time<input class="i" id="mvt" type="time" step="60" value="${hm(b.start)}"></label>
+          <label class="f">Who<select class="i" id="mvs"><option value="">Anyone free</option>${eligible.map((x) => `<option value="${x.id}" ${x.id === b.staff ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label></div>
+        <div class="row" style="margin-top:10px"><span class="small muted">Checked before it's saved. If the new time isn't free, nothing changes.</span><span class="grow"></span><button class="btn pri" onclick="BK.moveIt('${b.id}',${b.version})">Move</button></div></section>` : ''}
       <div class="grid2"><section class="card"><h2>Details</h2><div class="kv">
-          <span>Customer</span><b>${esc(c.name)}${c.company && c.company !== c.name ? ' · ' + esc(c.company) : ''}</b><span>Contact</span><span>${esc(c.phone)} · <a href="mailto:${esc(c.email)}">${esc(c.email)}</a></span>
-          ${s.visit ? `<span>Address</span><span>${esc(c.address || '—')} · <a href="#">Directions</a></span>` : '<span>Where</span><span>Suva (your premises)</span>'}
-          <span>Service</span><span>${esc(s.name)} · ${b.mins} min${s.buffer ? ` + ${s.buffer} min ${s.visit ? 'travel' : 'buffer'}` : ''}</span><span>Assigned to</span><span>${b.staff ? esc(staff(b.staff).name) : '<span class="pill warn">No one yet</span>'}</span>
-          <span>Booked by</span><span>${esc(b.src)} · 28 Nov 2026, 4:12 pm</span><span>Notes</span><span>Gate code 1234. Ask for the facilities manager.</span><span>Confirmation</span><span>Emailed with Add to calendar · reminder goes the day before</span></div></section>
+          <span>Customer</span><b>${esc(c.name)}${c.company && c.company !== c.name ? ' · ' + esc(c.company) : ''}</b><span>Contact</span><span>${esc(c.phone || '—')}${c.email ? ` · <a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : ''}</span>
+          ${s.visit ? `<span>Address</span><span>${esc(b.where || c.address || '—')}</span>` : '<span>Where</span><span>At your premises</span>'}
+          <span>Service</span><span>${esc(s.name)} · ${b.mins} min${s.visit ? ` · ${s.travel} min travel before, ${s.buffer} after` : s.buffer ? ` + ${s.buffer} min kept free` : ''}</span><span>Assigned to</span><span>${b.staff ? esc(staff(b.staff).name) : '<span class="pill warn">No one yet</span>'}</span>
+          <span>Booked by</span><span>${esc(b.src)}</span><span>Notes</span><span>${esc(b.notes || '—')}</span></div></section>
         <aside class="card"><h2>Charge the customer</h2><p class="small muted" style="margin-top:-4px">Bookings never takes payment. These open with <b>${esc(c.name)}</b> chosen and nothing else: you add what to charge.</p>
-          <div class="row"><button class="btn" onclick="toast('Riyeser POS opens a new sale for ${esc(c.name)}. No items added.')">Open in POS</button><button class="btn" onclick="toast('Riyeser Invoicing opens a new invoice for ${esc(c.name)}. No items added.')">Open in Invoicing</button></div>
-          <p class="small muted">Shown only when your business has POS or Invoicing and you can use them. A booking can be completed without being paid.</p>
-          <h2 style="margin-top:18px">History</h2><div class="hist">
-            <div><time>28 Nov 4:12 pm</time><span>Booked on your website</span></div><div><time>28 Nov 4:12 pm</time><span>Confirmation emailed</span></div>
-            <div><time>29 Nov 9:03 am</time><span>Assigned to John Tui by Demo Owner</span></div><div><time>30 Nov 9:41 am</time><span>John: ${s.visit ? 'on my way' : 'checked in'}</span></div></div></aside></div>`);
+          <div class="row"><button class="btn" onclick="toast('Riyeser POS opens a new sale for ${esc(c.name).replace(/'/g, '')}. No items added.')">Open in POS</button><button class="btn" onclick="toast('Riyeser Invoicing opens a new invoice for ${esc(c.name).replace(/'/g, '')}. No items added.')">Open in Invoicing</button></div>
+          <h2 style="margin-top:18px">History</h2><div class="hist">${b.log.slice().reverse().map((h) => `<div><time>${esc(new Date(h.at).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }))}</time><span>${esc(h.t)}</span></div>`).join('')}</div></aside></div>`);
   }
+  const fail = (e) => { const x = document.getElementById('bkerr'); if (x) { x.innerHTML = `<div class="errbox" role="alert">${esc(e.message)}</div>`; window.scrollTo(0, 0); } else toast(e.message); };
+  BK.step = (id, st) => { try { BK.status(id, st); route(); toast(`${LABEL[st]}. The office sees it straight away.`); } catch (e) { fail(e); } };
+  BK.cancelIt = (id) => { if (!confirm('Cancel this booking? The time becomes free straight away.')) return; BK.cancel(id); route(); toast('Cancelled. The time is free again.'); };
+  BK.moveIt = (id, v) => { const g = (x) => document.getElementById(x).value;
+    try { const b = BK.move(id, v, { date: g('mvd'), at: g('mvt'), staff: g('mvs') }); route(); toast(`Moved to ${hm(b.start)} with ${staff(b.staff).name}.`); } catch (e) { fail(e); } };
+
+  // drag a booking on the day view to another time or person (snaps to 5 minutes; checked like any move)
+  let drag = null;
+  document.addEventListener('dragstart', (e) => { if (e.target.closest && e.target.closest('.ev[data-id]')) e.preventDefault(); });
+  document.addEventListener('pointerdown', (e) => { const ev = e.target.closest('.col .ev[data-id]'); if (!ev || e.button) return;
+    drag = { el: ev, id: ev.dataset.id, x: e.clientX, y: e.clientY, top: parseFloat(ev.style.top), moved: false }; });
+  document.addEventListener('pointercancel', () => { if (drag) { drag.el.style.transform = ''; drag.el.classList.remove('dragging'); drag = null; } });
+  document.addEventListener('pointermove', (e) => { if (!drag) return; const dx = e.clientX - drag.x; const dy = e.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < 6) return; drag.moved = true; drag.el.classList.add('dragging'); drag.el.style.transform = `translate(${dx}px, ${dy}px)`; });
+  document.addEventListener('pointerup', (e) => { if (!drag) return; const d = drag; drag = null; if (!d.moved) return;
+    d.el.style.transform = ''; d.el.classList.remove('dragging'); d.el.addEventListener('click', (c) => c.preventDefault(), { once: true });
+    const col = document.elementsFromPoint(e.clientX, e.clientY).find((x) => x.classList && x.classList.contains('col'));
+    if (!col) return; const b = B.find((x) => x.id === d.id); const minute = Math.round(((d.top + e.clientY - d.y) * 60 / PX + H0 * 60) / 5) * 5;
+    try { BK.move(b.id, b.version, { date: b.date, at: hm(minute), staff: col.dataset.res || null }); route(); toast(`Moved to ${hm(minute)}${col.dataset.res ? ' with ' + staff(col.dataset.res).name : ''}.`); }
+    catch (err) { route(); toast(err.message); } });
 
   // ---------------------------------------------------------------- 07 customers
   function customers() {
     return frame('customers', `<div class="head"><div><h1>Customers</h1><p>One customer list, shared with POS, Invoicing and Accounting</p></div><button class="btn pri">+ Add customer</button></div>
       <div class="row"><label class="search" style="max-width:420px">${ic('search')}<input placeholder="Search by name, phone or email" aria-label="Search customers"></label><span class="grow"></span><span class="small muted">Possible duplicates: 1 to review</span></div>
       <div class="card" style="padding:6px 12px"><table class="t"><thead><tr><th>Name</th><th>Company</th><th>Phone</th><th>Email</th><th>Bookings</th></tr></thead><tbody>
-        ${CUSTOMERS.map((c) => `<tr class="click"><td><b>${esc(c.name)}</b></td><td>${esc(c.company)}</td><td>${esc(c.phone)}</td><td>${esc(c.email)}</td><td>${c.n}</td></tr>`).join('')}</tbody></table></div>
+        ${CUSTOMERS.map((c) => `<tr class="click"><td><b>${esc(c.name)}</b></td><td>${esc(c.company)}</td><td>${esc(c.phone)}</td><td>${esc(c.email)}</td><td>${B.filter((b) => b.cust === c.id).length}</td></tr>`).join('')}</tbody></table></div>
       <p class="note">Technicians see only the customers on their own bookings. Merging two customers is always checked by a person first.</p>`);
   }
 
@@ -278,12 +431,12 @@
 
   // ---------------------------------------------------------------- 05 + 06 staff on their phones
   function mobile() {
-    const mine = B.filter((b) => b.staff === 's1');
-    const visit = B.find((b) => b.id === 'BK-00124'); const here = B.find((b) => b.id === 'BK-00125');
+    const mine = B.filter((b) => b.staff === 's1' && active(b)).sort((a, b) => (a.date + hm(a.start)).localeCompare(b.date + hm(b.start))).slice(0, 5);
+    const visit = B.find((b) => b.id === 'BK-00124') || B[0]; const here = B.find((b) => b.id === 'BK-00125') || B[0];
     const ph = (inner, nav = 'Home') => `<div class="phone"><div class="ph-top">${LOGO}</div><div class="ph-body">${inner}</div><nav class="ph-nav">${['Home', 'Calendar', 'More'].map((n) => `<a href="#" class="${n === nav ? 'on' : ''}">${n}</a>`).join('')}</nav></div>`;
     const sched = ph(`<div><h2 style="margin:0;font-size:20px">Monday, 30 November</h2><span class="small muted">John Tui · my schedule</span></div>
       <div class="grid2e" style="gap:10px"><div class="stat"><span>Today</span><b>${mine.length}</b></div><div class="stat"><span>Completed</span><b>1</b></div></div>
-      <div class="card" style="padding:4px 12px"><div class="list">${mine.map((b) => `<a class="li" href="#mobile"><span class="t">${b.at}</span><span class="w"><b>${esc(cust(b.cust).name)}</b><small>${esc(svc(b.svc).name)}</small></span>${pill(b.status)}</a>`).join('')}
+      <div class="card" style="padding:4px 12px"><div class="list">${mine.map((b) => `<a class="li" href="#mobile"><span class="t">${hm(b.start)}</span><span class="w"><b>${esc(cust(b.cust).name)}</b><small>${esc(svc(b.svc).name)}</small></span>${pill(b.status)}</a>`).join('')}
         <a class="li" href="#mobile"><span class="t">14:00</span><span class="w"><b>Lee Cafe</b><small>Plumbing call-out</small></span><span class="pill warn">New</span></a></div></div>`);
     const visitPh = ph(`<div><span class="small muted">10:00 – 12:00 · Hot water install</span><h2 style="margin:2px 0 0;font-size:20px">${esc(cust(visit.cust).name)}</h2></div>
       <div class="card"><div class="kv" style="grid-template-columns:84px 1fr"><span>Where</span><span>Denarau Island, Nadi</span><span>Contact</span><span>Facilities manager</span><span>Notes</span><span>Gate code 1234</span></div>
