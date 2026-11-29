@@ -1161,7 +1161,7 @@ function registerIpc() {
   });
   // The Admin panel's links to Riyeser Link (people, join requests, phones and branches): only these places.
   handle('central:openWeb', (what) => {
-    const url = { signup: 'https://riyeser.com/link/?signup', people: 'https://riyeser.com/link/', requests: 'https://riyeser.com/link/?requests', phones: 'https://riyeser.com/link/?phones', requestsHelp: 'https://riyeser.com/link/?help' }[String(what)];
+    const url = { signup: 'https://riyeser.com/link/?signup', people: 'https://riyeser.com/link/', requests: 'https://riyeser.com/link/?requests', phones: 'https://riyeser.com/link/?phones', requestsHelp: 'https://riyeser.com/link/?help', bookings: 'https://riyeser.com/link/bookings/' }[String(what)];
     if (!url) throw new Error('Unknown page.');
     return shell.openExternal(url).then(() => true);
   });

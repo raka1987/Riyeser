@@ -286,6 +286,7 @@
         : (pc ? stat('disk', pc.backups && pc.backups.last ? ago(pc.backups.last, ctx.now) : 'Not yet', 'Last backup', 'this PC', pc.backups && pc.backups.last ? 'ok' : 'warn', 'devices:backups') : ''),
     ].filter(Boolean).join('');
     const quick = [
+      ctx.biz && ctx.online ? ['clock', 'Open Bookings', ctx.host === 'central' ? 'data-web="bookings"' : 'data-cc-act="open-bookings"'] : null,
       ctx.biz && ctx.online ? ['user', 'Join requests', 'data-cc-go="people:requests"'] : null,
       ctx.biz ? (model.invites ? ['plus', 'Add a person', 'data-cc-act="person-add"'] : (model.business || {}).code ? ['plus', 'Invite staff', 'data-cc-act="invite"'] : null) : null,
       ctx.host === 'central' ? ['refresh', 'Updates', 'data-cc-go="devices:updates"'] : null,

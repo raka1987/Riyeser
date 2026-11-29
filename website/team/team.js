@@ -3107,6 +3107,7 @@
         if (name === 'link') { setNav('chat'); return true; }
         if (name === 'copy') { try { await navigator.clipboard.writeText(data.text || ''); phMsg(/^JOIN-/.test(data.text || '') ? 'Join code copied.' : 'Company ID copied.', 'ok'); } catch { /* select it instead */ } return true; }
         if (name === 'invite') { invite(); return true; }
+        if (name === 'open-bookings') { location.href = 'bookings/'; return true; }
         if (name === 'report') { reportIssue(); return true; }
         if (name === 'gethelp') { getHelp(); return true; }
         if (name === 'ticket-open') { const x = ((S.ccData || {}).tix || []).find((y) => y.ref === data.ref); if (x) openTicket(x.id); return true; }
