@@ -11,12 +11,13 @@
   // the person for its travel before and the time kept free after; working hours; leave; capacity; a move that can't
   // be had leaves the booking as it was; On my way / Arrived only for a visit. This copy keeps everything in this
   // browser only (made-up data): the real one keeps it on Riyeser's server for every PC and phone.
-  const BIZ = 'Demo Plumbing & Salon Fiji';
-  const STAFF = [{ id: 's1', name: 'John Tui', short: 'JT', job: 'Technician' }, { id: 's2', name: 'Mere Lal', short: 'ML', job: 'Technician' },
+  const LIVE = window.BK_LIVE || null;     // signed in at riyeser.com/link: the business's real calendar (live.js)
+  const BIZ = LIVE ? LIVE.biz : 'Demo Plumbing & Salon Fiji';
+  const STAFF = LIVE ? [] : [{ id: 's1', name: 'John Tui', short: 'JT', job: 'Technician' }, { id: 's2', name: 'Mere Lal', short: 'ML', job: 'Technician' },
     { id: 's3', name: 'Asha Raj', short: 'AR', job: 'Stylist' }];
-  const ROOMS = [{ id: 'r1', name: 'Training room', short: 'TR', job: 'Room · up to 12 people', room: true, capacity: 12 }];
+  const ROOMS = LIVE ? [] : [{ id: 'r1', name: 'Training room', short: 'TR', job: 'Room · up to 12 people', room: true, capacity: 12 }];
   const RES = [...STAFF, ...ROOMS];
-  const SERVICES = [
+  const SERVICES = LIVE ? [] : [
     { id: 'v1', name: 'Plumbing call-out', mins: 60, travel: 30, buffer: 15, visit: true, price: 'From $85', who: 'Technicians', capacity: 1, online: true },
     { id: 'v2', name: 'Hot water install', mins: 180, travel: 30, buffer: 30, visit: true, price: 'Quote', who: 'Technicians', capacity: 1, online: false },
     { id: 'v3', name: 'Haircut', mins: 45, travel: 0, buffer: 0, visit: false, price: '$35', who: 'Stylists', capacity: 1, online: true },
@@ -27,14 +28,14 @@
     Stylist: { 2: [540, 1020], 3: [540, 1020], 4: [540, 1020], 5: [540, 1020], 6: [540, 1020] } };
   const pad = (n) => String(n).padStart(2, '0');
   const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  const TODAY = iso(new Date());
+  const TODAY = LIVE ? LIVE.local(new Date().toISOString(), LIVE.tz).date : iso(new Date());
   const addDays = (ds, n) => { const d = new Date(`${ds}T12:00:00`); d.setDate(d.getDate() + n); return iso(d); };
   const dow = (ds) => new Date(`${ds}T12:00:00`).getDay();
   const nice = (ds, o = { weekday: 'long', day: 'numeric', month: 'long' }) => new Date(`${ds}T12:00:00`).toLocaleDateString('en-AU', o);
   const hm = (m) => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
   const toMin = (t) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + (m || 0); };
   // the demo's day: today, or the next Tuesday when today is the weekend (so there's something on the calendar)
-  const HOME = [0, 6].includes(dow(TODAY)) ? addDays(TODAY, dow(TODAY) === 0 ? 2 : 3) : TODAY;
+  const HOME = LIVE || ![0, 6].includes(dow(TODAY)) ? TODAY : addDays(TODAY, dow(TODAY) === 0 ? 2 : 3);
   const KEY = 'riyeser-bookings2-demo-v1';
   function seed() {
     const c = [
@@ -51,17 +52,17 @@
       mk(127, 840, 60, 'v1', 'c1', 's2', 'confirmed', 'Office'), mk(128, 795, 45, 'v3', 'c1', 's3', 'confirmed', 'Office'), mk(129, 930, 30, 'v4', 'c4', 's3', 'confirmed', 'Website')],
       leave: [{ res: 's2', date: d, from: 480, to: 600, why: 'Leave (morning)' }], next: 130 };
   }
-  let DB; try { DB = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { DB = null; }
-  if (!DB || !DB.b) DB = seed();
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch { /* private window: this visit only */ } };
+  let DB = null; if (!LIVE) { try { DB = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { DB = null; } }
+  if (LIVE) DB = { c: [], b: [], leave: [], next: 0 }; else if (!DB || !DB.b) DB = seed();
+  const save = () => { if (LIVE) return; try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch { /* private window: this visit only */ } };
   const CUSTOMERS = DB.c; const B = DB.b;
   const svc = (id) => SERVICES.find((s) => s.id === id);
   const cust = (id) => CUSTOMERS.find((c) => c.id === id) || { name: 'Customer', phone: '', email: '', address: '', company: '' };
   const staff = (id) => RES.find((s) => s.id === id);
   const active = (b) => !['cancelled', 'no_show'].includes(b.status);
   const hold = (b, s = svc(b.svc)) => [b.start - (s.visit ? s.travel : 0), b.start + b.mins + s.buffer];
-  const canDo = (r, s) => (s.who === 'Meeting room' ? !!r.room : r.room ? false : s.who === 'Technicians' ? r.job === 'Technician' : s.who === 'Stylists' ? r.job === 'Stylist' : true);
-  const hoursOf = (r, ds) => (r.room ? [420, 1260] : (HOURS[r.job] || {})[dow(ds)] || null);
+  const canDo = (r, s) => (s.kinds ? s.kinds.includes(r.room ? r.kind : 'staff') : s.who === 'Meeting room' ? !!r.room : r.room ? false : s.who === 'Technicians' ? r.job === 'Technician' : s.who === 'Stylists' ? r.job === 'Stylist' : true);
+  const hoursOf = (r, ds) => (LIVE ? (r.hours ? r.hours[dow(ds)] || null : [0, 1440]) : r.room ? [420, 1260] : (HOURS[r.job] || {})[dow(ds)] || null);
   /** Why this person or room can't take it, or '' when they can. */
   function whyNot(r, s, ds, start, mins, qty, skip, override) {
     if (!canDo(r, s)) return `${r.name} doesn't do ${s.name}.`;
@@ -96,7 +97,7 @@
       if (!r) { const who = f.staff ? staff(f.staff) : null;
         throw new Error(who ? whyNot(who, s, f.date, start, mins, qty, null, false) + ' Choose another time or person.' : `Nobody who does ${s.name} is free at ${f.at}. Choose another time.`); }
       let c = f.cust ? cust(f.cust) : CUSTOMERS.find((x) => f.email && x.email.toLowerCase() === String(f.email).trim().toLowerCase());
-      if (!c || !c.id) { c = { id: `c${Date.now()}`, name: String(f.name).trim(), company: '', email: String(f.email || '').trim(), phone: String(f.phone || '').trim(), address: String(f.where || '').trim() }; CUSTOMERS.push(c); }
+      if (!c || !c.id) { c = { id: `c${Date.now()}`, name: String(f.name).trim(), company: String(f.company || '').trim(), email: String(f.email || '').trim(), phone: String(f.phone || '').trim(), address: String(f.where || '').trim() }; CUSTOMERS.push(c); }
       const b = { id: `BK-00${DB.next++}`, date: f.date, start, mins, svc: s.id, cust: c.id, staff: r, status: 'confirmed', src: 'Office', version: 1, qty,
         notes: String(f.notes || ''), where: s.visit ? String(f.where || c.address || '') : '', log: [{ at: Date.now(), t: `Booked in the office with ${staff(r).name}` }] };
       B.push(b); save(); return b;
@@ -112,14 +113,39 @@
       Object.assign(b, { date: ds, start, staff: r, version: b.version + 1, status: b.status === 'requested' ? 'confirmed' : b.status });
       b.log.push({ at: Date.now(), t: `Moved from ${was} to ${nice(ds, { weekday: 'short', day: 'numeric', month: 'short' })} ${hm(start)} with ${staff(r).name}` }); save(); return b;
     },
-    cancel(id) { const b = B.find((x) => x.id === id); if (!b || !active(b)) return; b.status = 'cancelled'; b.version++; b.log.push({ at: Date.now(), t: 'Cancelled. The time is free again.' }); save(); },
+    cancel(id, fee) { const b = B.find((x) => x.id === id); if (!b || !active(b)) return; b.status = 'cancelled'; b.lateFee = !!fee; if (fee) b.bill = 'ready'; b.version++; b.log.push({ at: Date.now(), t: 'Cancelled. The time is free again.' }); save(); },
     status(id, st) {
       const b = B.find((x) => x.id === id); const s = svc(b.svc);
       if (['on_way', 'arrived'].includes(st) && !s.visit) throw new Error('On my way and Arrived are only for visits at the customer\'s address.');
-      b.status = st; b.version++; b.log.push({ at: Date.now(), t: LABEL[st] }); save(); return b;
+      b.status = st; b.version++; if (st === 'completed' && !b.bill) b.bill = 'ready'; b.log.push({ at: Date.now(), t: LABEL[st] }); save(); return b;
     },
     reset() { try { localStorage.removeItem(KEY); } catch { /* nothing kept */ } location.hash = '#overview'; location.reload(); },
   };
+
+  const ref = (b) => b.ref || b.id;
+  if (LIVE) {
+    const ctx = { RES, STAFF, SERVICES, B, CUSTOMERS, DB, addDays };
+    const reload = () => LIVE.load(ctx);
+    const find = (id) => B.find((x) => x.id === id);
+    Object.assign(BK, {
+      ctx, reload,
+      free(s, ds, mins, pref) {
+        const k = `${s.id}|${ds}|${pref || ''}`; if (LIVE.avail[k]) return LIVE.avail[k];
+        if (!LIVE.avail[`${k}:asked`]) { LIVE.avail[`${k}:asked`] = 1; LIVE.free(s.id, ds, mins, pref).then((x) => { LIVE.avail[k] = x; route(); }).catch((e) => { LIVE.avail[k] = []; toast(e.message); route(); }); }
+        return null;
+      },
+      async book(f) {
+        const s = svc(f.svc); if (!s) throw new Error('Choose a service.');
+        if (!f.date) throw new Error('Choose a day.'); if (!/^\d{1,2}:\d{2}$/.test(f.at || '')) throw new Error('Choose a time.');
+        if (!String(f.name || '').trim() && !f.cust) throw new Error('Type the customer\'s name.');
+        const r = await LIVE.book({ ...f, start: toMin(f.at), qty: Math.max(1, parseInt(f.qty, 10) || 1) }); await reload(); return find(r.id);
+      },
+      async move(id, version, to) { const b = find(id); const r = await LIVE.move(id, version, { date: to.date || b.date, start: to.at != null ? toMin(to.at) : b.start, staff: to.staff === undefined ? b.staff : to.staff || null }); await reload(); return find(r.id); },
+      async cancel(id, fee) { const b = find(id); await LIVE.cancel(id, b.version, fee); await reload(); },
+      async status(id, st) { await LIVE.status(id, st); await reload(); return find(id); },
+      reset() { location.reload(); },
+    });
+  }
 
   // Status flows: at the customer's address (a visit) has the travel steps; everything else is checked in.
   const FLOW_VISIT = [['confirmed', 'Confirmed'], ['acknowledged', 'Acknowledged'], ['on_way', 'On my way'], ['arrived', 'Arrived'], ['in_progress', 'In progress'], ['completed', 'Completed']];
@@ -151,7 +177,9 @@
         <a class="brand" href="#overview" aria-label="Riyeser Bookings home">${LOGO}<small>BOOKINGS</small></a>
         <a class="btn pri newbtn" href="#new">+ New booking</a>
         <nav class="nav">${NAV.map(([id, label, i]) => `<a href="#${id}" class="${page === id ? 'on' : ''}">${ic(i)}<span>${label}</span>${id === 'bookings' ? '<span class="badge">2</span>' : ''}</a>`).join('')}</nav>
-        <div class="foot">Signed in as <b>Demo Owner</b><br>Owner · all locations</div></aside>
+        <div class="foot">${LIVE ? `Signed in as <b>${esc(LIVE.me.name)}</b><br>${esc(LIVE.me.role === 'owner' ? 'Owner' : LIVE.me.role === 'admin' ? 'Admin' : ['', 'Own schedule', 'Bookings', 'Full access'][LIVE.level])}
+          ${LIVE.businesses.length > 1 ? `<br><select class="i" style="margin-top:6px" aria-label="Business" onchange="BK_LIVE.switchTo(this.value)">${LIVE.businesses.map((x) => `<option value="${x.id}" ${x.id === LIVE.ws ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}
+          <br><a href="#" onclick="BK_LIVE.signOut();return false">Sign out</a>` : 'Signed in as <b>Demo Owner</b><br>Owner · all locations · <a href="../">Sign in for real</a>'}</div></aside>
       <div class="main"><header class="top"><span class="crumb">${esc(BIZ)} / <b>Bookings</b></span>
         <label class="search">${ic('search')}<input placeholder="Search bookings, customers or reference" aria-label="Search"></label><span class="grow"></span>
         <button class="iconbtn" aria-label="Notifications: 2 new">${ic('bell', 20)}<i class="dot"></i></button><span class="av" title="Demo Owner">DO</span></header>
@@ -171,7 +199,8 @@
           ${needs.map((b) => `<a class="li" href="#booking/${b.id}"><span class="t">${hm(b.start)}</span><span class="w"><b>${esc(cust(b.cust).name)}</b><small>${esc(svc(b.svc).name)} · ${b.status === 'requested' ? 'online request: choose who goes' : 'no one assigned'}</small></span>${pill(b.status)}</a>`).join('') || '<p class="muted small">Nothing waiting.</p>'}</div></section>
         <section class="card"><h2>Today</h2><div class="list">
           ${todays.map((b) => `<a class="li" href="#booking/${b.id}"><span class="t">${hm(b.start)}</span><span class="w"><b>${esc(cust(b.cust).name)}</b><small>${esc(svc(b.svc).name)} · ${b.staff ? esc(staff(b.staff).name) : 'Unassigned'}</small></span>${pill(b.status)}</a>`).join('') || '<p class="muted small">No bookings today.</p>'}</div></section></div>
-      <p class="note">This is a working demo with made-up data, kept in this browser only. Book, move, cancel and change steps: the same rules the real shared calendar uses. <button class="btn sm" onclick="BK.reset()">Start the demo again</button></p>`);
+      ${LIVE ? `<p class="note">Live: every PC and phone in ${esc(BIZ)} sees the same bookings, and changes show straight away.${!SERVICES.length || !STAFF.length ? ' To start, <a href="#services">add your services and staff</a>.' : ''}</p>`
+        : '<p class="note">This is a working demo with made-up data, kept in this browser only. Book, move, cancel and change steps: the same rules the real shared calendar uses. <button class="btn sm" onclick="BK.reset()">Start the demo again</button></p>'}`);
   }
 
   // ---------------------------------------------------------------- 02 calendar (team schedule)
@@ -231,16 +260,17 @@
     return frame('bookings', `<div class="head"><div><h1>Bookings</h1><p>${esc(nice(HOME))} · every booking, from the office, staff, your booking page and website</p></div><a class="btn pri" href="#new">+ New booking</a></div>
       <div class="tabs">${[['all', 'All today'], ['upcoming', 'Upcoming'], ['active', 'In progress'], ['unassigned', 'Unassigned'], ['requested', `Requests (${req})`]].map(([k, l]) => `<a href="#bookings?f=${k}" class="${k === f ? 'on' : ''}">${l}</a>`).join('')}</div>
       <div class="card" style="padding:6px 12px"><table class="t"><thead><tr><th>Reference</th><th>When</th><th>Customer</th><th>Service</th><th>Assigned to</th><th>Source</th><th>Status</th></tr></thead><tbody>
-        ${rows.map((b) => `<tr class="click" onclick="location.hash='booking/${b.id}'"><td><b>${b.id}</b></td><td>${esc(nice(b.date, { day: 'numeric', month: 'short' }))} · ${when(b)}</td><td>${esc(cust(b.cust).name)}</td><td>${esc(svc(b.svc).name)}${svc(b.svc).visit ? ' <span class="tag visit">Visit</span>' : ''}</td><td>${b.staff ? esc(staff(b.staff).name) : '<span class="pill warn">Unassigned</span>'}</td><td class="muted">${esc(b.src)}</td><td>${pill(b.status)}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">No bookings here.</td></tr>'}
+        ${rows.map((b) => `<tr class="click" onclick="location.hash='booking/${b.id}'"><td><b>${esc(ref(b))}</b></td><td>${esc(nice(b.date, { day: 'numeric', month: 'short' }))} · ${when(b)}</td><td>${esc(cust(b.cust).name)}</td><td>${esc(svc(b.svc).name)}${svc(b.svc).visit ? ' <span class="tag visit">Visit</span>' : ''}</td><td>${b.staff ? esc(staff(b.staff).name) : '<span class="pill warn">Unassigned</span>'}</td><td class="muted">${esc(b.src)}</td><td>${pill(b.status)}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">No bookings here.</td></tr>'}
       </tbody></table></div>`);
   }
 
   // ---------------------------------------------------------------- 03 new booking
   const draft = {};       // what's typed for the customer, kept while the page redraws
   function newBooking(q) {
-    const sid = q.get('svc') || draft.svc || 'v1'; const s = svc(sid); const ds = q.get('d') || HOME; const pref = q.get('staff') || '';
+    if (!SERVICES.length) return frame('calendar', `<div class="head"><div><h1>New booking</h1><p>First add what customers book.</p></div></div><div class="card"><p>There are no services yet. <a class="btn pri" href="#services">Add a service</a></p></div>`);
+    const sid = svc(q.get('svc')) ? q.get('svc') : svc(draft.svc) ? draft.svc : SERVICES[0].id; const s = svc(sid); const ds = q.get('d') || HOME; const pref = q.get('staff') || '';
     const mins = parseInt(q.get('mins'), 10) || s.mins; const at = q.get('at') || '';
-    const free = BK.free(s, ds, mins, pref || null, 1); const eligible = RES.filter((r) => canDo(r, s));
+    const free = s ? BK.free(s, ds, mins, pref || null, 1) : []; const eligible = RES.filter((r) => canDo(r, s));
     const link = (k, v) => { const p = new URLSearchParams({ svc: sid, d: ds, staff: pref, mins: String(mins), at }); p.set(k, v); return `#new?${p}`; };
     return frame('calendar', `<div class="head"><div><h1>New booking</h1><p>Only times that really are free are shown. You can also type any minute: it's checked when you confirm.</p></div><a class="btn ghost" href="#calendar?d=${ds}">Cancel</a></div>
       <div id="bkerr"></div>
@@ -252,10 +282,11 @@
           <label class="f">Who<select class="i" id="bkwho" onchange="BK.set('staff',this.value)"><option value="">Anyone free (Riyeser picks)</option>${eligible.map((x) => `<option value="${x.id}" ${pref === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
           ${s.capacity > 1 ? `<label class="f">How many people<input class="i" id="bkqty" type="number" min="1" max="${s.capacity}" value="1"></label>` : ''}
           <div class="f wide"><b>Free times on ${esc(nice(ds, { weekday: 'long', day: 'numeric', month: 'short' }))}</b>
-            <div class="times" role="listbox" aria-label="Free times">${free.map((x) => `<a class="time ${hm(x.t) === at ? 'on' : ''}" role="option" aria-selected="${hm(x.t) === at}" href="${link('at', hm(x.t))}">${hm(x.t)}<small>${esc(staff(x.r).name.split(' ')[0])}</small></a>`).join('') || '<span class="muted small" style="grid-column:1/-1">No free times that day for this. Try another day or person, or type a time.</span>'}</div>
-            <span class="row small"><span class="muted">Or type any time:</span><input class="i" id="bkat" type="time" step="60" value="${at}" style="width:130px"></span></div>
+            <div class="times" role="listbox" aria-label="Free times">${free === null ? '<span class="muted small" style="grid-column:1/-1">Finding free times…</span>' : free.map((x) => `<a class="time ${hm(x.t) === at ? 'on' : ''}" role="option" aria-selected="${hm(x.t) === at}" href="${link('at', hm(x.t))}">${hm(x.t)}<small>${esc(((staff(x.r) || {}).name || '').split(' ')[0])}</small></a>`).join('') || '<span class="muted small" style="grid-column:1/-1">No free times that day for this. Try another day or person, or type a time.</span>'}</div>
+            <span class="row small"><span class="muted">Or type any time:</span><input class="i" id="bkat" type="time" step="60" value="${at || draft.at || ''}" oninput="BK.draft('at',this.value)" style="width:130px"></span></div>
           <label class="f">Customer's name<input class="i" id="bkname" list="bkcust" value="${esc(draft.name || '')}" oninput="BK.draft('name',this.value)" placeholder="Start typing: existing customers are suggested">
             <datalist id="bkcust">${CUSTOMERS.map((c) => `<option value="${esc(c.name)}">`).join('')}</datalist></label>
+          <label class="f">Business name<input class="i" id="bkcompany" value="${esc(draft.company || '')}" oninput="BK.draft('company',this.value)" placeholder="If it's a business"></label>
           <label class="f">Phone<input class="i" id="bkphone" value="${esc(draft.phone || '')}" oninput="BK.draft('phone',this.value)"></label>
           <label class="f wide">Email<input class="i" id="bkemail" type="email" value="${esc(draft.email || '')}" oninput="BK.draft('email',this.value)"><small>The confirmation goes here, with Add to calendar.</small></label>
           ${s.visit ? `<label class="f wide">Where (the customer's address)<input class="i" id="bkwhere" value="${esc(draft.where || '')}" oninput="BK.draft('where',this.value)"></label>` : ''}
@@ -267,14 +298,14 @@
           <p class="note" style="margin-top:14px">Bookings doesn't take payment. After the work, staff can open POS or Invoicing with this customer already chosen, and add what to charge there.</p></aside></div>`);
   }
   BK.draft = (k, v) => { draft[k] = v; };
-  BK.set = (k, v) => { const [p, qs] = location.hash.slice(1).split('?'); const q = new URLSearchParams(qs || ''); q.set(k, v); if (k !== 'at') q.delete('at'); location.hash = `${p}?${q}`; };
-  BK.confirm = (sid, ds, pref, mins) => {
+  BK.set = (k, v) => { const [p, qs] = location.hash.slice(1).split('?'); const q = new URLSearchParams(qs || ''); q.set(k, v); if (k !== 'at') q.delete('at'); delete draft.at; location.hash = `${p}?${q}`; };
+  BK.confirm = async (sid, ds, pref, mins) => {
     const v = (id) => (document.getElementById(id) || {}).value || '';
     const name = v('bkname').trim(); const existing = CUSTOMERS.find((c) => c.name.toLowerCase() === name.toLowerCase());
     try {
-      const b = BK.book({ svc: sid, date: ds, staff: pref, mins, at: v('bkat'), cust: existing ? existing.id : null, name, phone: v('bkphone'), email: v('bkemail'), where: v('bkwhere'), notes: v('bknotes'), qty: v('bkqty') });
+      const b = await BK.book({ svc: sid, date: ds, staff: pref, mins, at: v('bkat'), cust: existing ? existing.id : null, name, company: v('bkcompany'), phone: v('bkphone'), email: v('bkemail'), where: v('bkwhere'), notes: v('bknotes'), qty: v('bkqty') });
       Object.keys(draft).forEach((k) => delete draft[k]);
-      location.hash = `booking/${b.id}`; toast(`Booked: ${b.id} with ${staff(b.staff).name}. Everyone sees it straight away.`);
+      location.hash = `booking/${b.id}`; toast(`Booked: ${ref(b)}${b.staff ? ' with ' + staff(b.staff).name : ''}. Everyone sees it straight away.`);
     } catch (e) { document.getElementById('bkerr').innerHTML = `<div class="errbox" role="alert">${esc(e.message)}</div>`; window.scrollTo(0, 0); }
   };
 
@@ -284,8 +315,8 @@
     const s = svc(b.svc); const c = cust(b.cust); const fl = flow(b);
     const idx = fl.findIndex(([k]) => k === b.status); const next = idx >= 0 && idx < fl.length - 1 ? fl[idx + 1] : null; const live = active(b) && b.status !== 'completed';
     const eligible = RES.filter((r) => canDo(r, s));
-    return frame('bookings', `<div class="head"><div><p class="small"><a href="#calendar?d=${b.date}">‹ Calendar</a></p><h1>${b.id} · ${esc(c.name)}</h1><p>${esc(s.name)} · ${esc(nice(b.date, { weekday: 'short', day: 'numeric', month: 'short' }))}, ${when(b)} · ${tags(s)}</p></div>
-        <div class="row">${pill(b.status)}</div></div><div id="bkerr"></div>
+    return frame('bookings', `<div class="head"><div><p class="small"><a href="#calendar?d=${b.date}">‹ Calendar</a></p><h1>${esc(ref(b))} · ${esc(c.name)}</h1><p>${esc(s.name)} · ${esc(nice(b.date, { weekday: 'short', day: 'numeric', month: 'short' }))}, ${when(b)} · ${tags(s)}</p></div>
+        <div class="row">${pill(b.status)}${b.bill === 'ready' ? ' <span class="pill warn">Ready to bill</span>' : b.bill === 'billed' ? ` <span class="pill ok">Billed${b.billedRef ? ' · ' + esc(b.billedRef) : ''}</span>` : ''}</div></div><div id="bkerr"></div>
       <div class="card"><div class="steps" aria-label="Progress">${b.status === 'requested' ? '<span class="step now"><i>1</i>Requested online: choose who goes (Move, below)</span>' : b.status === 'cancelled' ? '<span class="step now"><i>×</i>Cancelled</span>' : fl.map(([k, l], i) => `<span class="step ${i < idx ? 'done' : i === idx ? 'now' : ''}"><i>${i < idx ? '✓' : i + 1}</i>${l}</span>`).join('')}</div>
         <div class="row" style="margin-top:14px">${live && next && b.status !== 'requested' ? `<button class="btn pri" onclick="BK.step('${b.id}','${next[0]}')">${next[0] === 'on_way' ? 'On my way' : next[0] === 'arrived' ? 'I\'ve arrived' : next[1] === 'Completed' ? 'Complete' : next[1]}</button>` : ''}
           <span class="grow"></span>${live ? `<button class="btn danger" onclick="BK.cancelIt('${b.id}')">Cancel booking</button>` : ''}</div></div>
@@ -293,7 +324,7 @@
           <label class="f">Who<select class="i" id="mvs"><option value="">Anyone free</option>${eligible.map((x) => `<option value="${x.id}" ${x.id === b.staff ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label></div>
         <div class="row" style="margin-top:10px"><span class="small muted">Checked before it's saved. If the new time isn't free, nothing changes.</span><span class="grow"></span><button class="btn pri" onclick="BK.moveIt('${b.id}',${b.version})">Move</button></div></section>` : ''}
       <div class="grid2"><section class="card"><h2>Details</h2><div class="kv">
-          <span>Customer</span><b>${esc(c.name)}${c.company && c.company !== c.name ? ' · ' + esc(c.company) : ''}</b><span>Contact</span><span>${esc(c.phone || '—')}${c.email ? ` · <a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : ''}</span>
+          <span>Customer</span><b>${esc(c.name)}${c.company && c.company !== c.name ? ' · ' + esc(c.company) : ''}${c.id ? ` <a class="small" href="#customers?edit=${c.id}">Edit details</a>` : ''}</b><span>Contact</span><span>${esc(c.phone || '—')}${c.email ? ` · <a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : ''}</span>
           ${s.visit ? `<span>Address</span><span>${esc(b.where || c.address || '—')}</span>` : '<span>Where</span><span>At your premises</span>'}
           <span>Service</span><span>${esc(s.name)} · ${b.mins} min${s.visit ? ` · ${s.travel} min travel before, ${s.buffer} after` : s.buffer ? ` + ${s.buffer} min kept free` : ''}</span><span>Assigned to</span><span>${b.staff ? esc(staff(b.staff).name) : '<span class="pill warn">No one yet</span>'}</span>
           <span>Booked by</span><span>${esc(b.src)}</span><span>Notes</span><span>${esc(b.notes || '—')}</span></div></section>
@@ -302,10 +333,12 @@
           <h2 style="margin-top:18px">History</h2><div class="hist">${b.log.slice().reverse().map((h) => `<div><time>${esc(new Date(h.at).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }))}</time><span>${esc(h.t)}</span></div>`).join('')}</div></aside></div>`);
   }
   const fail = (e) => { const x = document.getElementById('bkerr'); if (x) { x.innerHTML = `<div class="errbox" role="alert">${esc(e.message)}</div>`; window.scrollTo(0, 0); } else toast(e.message); };
-  BK.step = (id, st) => { try { BK.status(id, st); route(); toast(`${LABEL[st]}. The office sees it straight away.`); } catch (e) { fail(e); } };
-  BK.cancelIt = (id) => { if (!confirm('Cancel this booking? The time becomes free straight away.')) return; BK.cancel(id); route(); toast('Cancelled. The time is free again.'); };
-  BK.moveIt = (id, v) => { const g = (x) => document.getElementById(x).value;
-    try { const b = BK.move(id, v, { date: g('mvd'), at: g('mvt'), staff: g('mvs') }); route(); toast(`Moved to ${hm(b.start)} with ${staff(b.staff).name}.`); } catch (e) { fail(e); } };
+  BK.step = async (id, st) => { try { await BK.status(id, st); route(); toast(`${LABEL[st]}. The office sees it straight away.`); } catch (e) { fail(e); } };
+  BK.cancelIt = async (id) => { if (!confirm('Cancel this booking? The time becomes free straight away.')) return;
+    const fee = confirm('Charge a cancellation fee?\n\nOK: yes, it goes to the Bookings tab in POS and Invoices to bill.\nCancel: no fee.');
+    try { await BK.cancel(id, fee); route(); toast(fee ? 'Cancelled. The fee is waiting in the Bookings tab in POS and Invoices.' : 'Cancelled. The time is free again.'); } catch (e) { fail(e); } };
+  BK.moveIt = async (id, v) => { const g = (x) => document.getElementById(x).value;
+    try { const b = await BK.move(id, v, { date: g('mvd'), at: g('mvt'), staff: g('mvs') }); route(); toast(`Moved to ${hm(b.start)}${b.staff ? ' with ' + staff(b.staff).name : ''}.`); } catch (e) { fail(e); } };
 
   // drag a booking on the day view to another time or person (snaps to 5 minutes; checked like any move)
   let drag = null;
@@ -315,20 +348,103 @@
   document.addEventListener('pointercancel', () => { if (drag) { drag.el.style.transform = ''; drag.el.classList.remove('dragging'); drag = null; } });
   document.addEventListener('pointermove', (e) => { if (!drag) return; const dx = e.clientX - drag.x; const dy = e.clientY - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) < 6) return; drag.moved = true; drag.el.classList.add('dragging'); drag.el.style.transform = `translate(${dx}px, ${dy}px)`; });
-  document.addEventListener('pointerup', (e) => { if (!drag) return; const d = drag; drag = null; if (!d.moved) return;
+  document.addEventListener('pointerup', async (e) => { if (!drag) return; const d = drag; drag = null; if (!d.moved) return;
     d.el.style.transform = ''; d.el.classList.remove('dragging'); d.el.addEventListener('click', (c) => c.preventDefault(), { once: true });
     const col = document.elementsFromPoint(e.clientX, e.clientY).find((x) => x.classList && x.classList.contains('col'));
     if (!col) return; const b = B.find((x) => x.id === d.id); const minute = Math.round(((d.top + e.clientY - d.y) * 60 / PX + H0 * 60) / 5) * 5;
-    try { BK.move(b.id, b.version, { date: b.date, at: hm(minute), staff: col.dataset.res || null }); route(); toast(`Moved to ${hm(minute)}${col.dataset.res ? ' with ' + staff(col.dataset.res).name : ''}.`); }
+    try { await BK.move(b.id, b.version, { date: b.date, at: hm(minute), staff: col.dataset.res || null }); route(); toast(`Moved to ${hm(minute)}${col.dataset.res ? ' with ' + staff(col.dataset.res).name : ''}.`); }
     catch (err) { route(); toast(err.message); } });
 
   // ---------------------------------------------------------------- 07 customers
-  function customers() {
-    return frame('customers', `<div class="head"><div><h1>Customers</h1><p>One customer list, shared with POS, Invoicing and Accounting</p></div><button class="btn pri">+ Add customer</button></div>
-      <div class="row"><label class="search" style="max-width:420px">${ic('search')}<input placeholder="Search by name, phone or email" aria-label="Search customers"></label><span class="grow"></span><span class="small muted">Possible duplicates: 1 to review</span></div>
-      <div class="card" style="padding:6px 12px"><table class="t"><thead><tr><th>Name</th><th>Company</th><th>Phone</th><th>Email</th><th>Bookings</th></tr></thead><tbody>
-        ${CUSTOMERS.map((c) => `<tr class="click"><td><b>${esc(c.name)}</b></td><td>${esc(c.company)}</td><td>${esc(c.phone)}</td><td>${esc(c.email)}</td><td>${B.filter((b) => b.cust === c.id).length}</td></tr>`).join('')}</tbody></table></div>
-      <p class="note">Technicians see only the customers on their own bookings. Merging two customers is always checked by a person first.</p>`);
+  function customers(q) {
+    const edit = q && q.get('edit'); const c = edit === 'new' ? {} : edit ? cust(edit) : null; const look = String((q && q.get('q')) || '').toLowerCase();
+    const list = CUSTOMERS.filter((x) => !look || `${x.name} ${x.company} ${x.email} ${x.phone}`.toLowerCase().includes(look));
+    return frame('customers', `<div class="head"><div><h1>Customers</h1><p>Shared with POS and Invoices: pick them there when you bill</p></div><a class="btn pri" href="#customers?edit=new">+ Add customer</a></div>
+      <div id="bkerr"></div>${c ? customerForm(c) : ''}
+      <div class="row"><label class="search" style="max-width:420px">${ic('search')}<input placeholder="Search by name, business, phone or email" aria-label="Search customers" value="${esc(look)}" onchange="location.hash='customers?q='+encodeURIComponent(this.value)"></label></div>
+      <div class="card" style="padding:6px 12px"><table class="t"><thead><tr><th>Name</th><th>Business</th><th>Phone</th><th>Email</th><th>Bookings</th><th></th></tr></thead><tbody>
+        ${list.map((x) => `<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.company)}</td><td>${esc(x.phone)}</td><td>${esc(x.email)}</td><td>${B.filter((b) => b.cust === x.id).length}</td><td><a class="btn sm" href="#customers?edit=${x.id}">Edit</a></td></tr>`).join('') || '<tr><td colspan="6" class="muted">No customers yet. They\'re added when you book.</td></tr>'}</tbody></table></div>`);
+  }
+
+  // ---------------------------------------------------------------- set up (live): services, staff and their hours, rooms
+  const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const dollars = (c) => (c ? (c / 100).toFixed(2).replace(/\.00$/, '') : '');
+  function setup(q) {
+    const tab = q.get('t') || 'services'; const edit = q.get('edit'); const full = LIVE.level >= 3;
+    const tabs = `<div class="tabs">${[['services', 'Services'], ['staff', 'Staff and hours'], ['rooms', 'Rooms and equipment']].map(([k, l]) => `<a href="#services?t=${k}" class="${k === tab ? 'on' : ''}">${l}</a>`).join('')}</div>`;
+    let body = '';
+    if (tab === 'services') {
+      const x = edit ? svc(edit) || {} : null;
+      body = `<div class="card" style="padding:6px 12px"><table class="t"><thead><tr><th>Service</th><th>Where</th><th>Length</th><th>Needs</th><th>Price guide</th><th></th></tr></thead><tbody>
+        ${SERVICES.map((v) => `<tr><td><b>${esc(v.name)}</b></td><td>${tags(v)}</td><td>${v.mins} min${v.visit && v.travel ? ` · ${v.travel} travel` : ''}${v.buffer ? ` · ${v.buffer} after` : ''}</td><td>${esc(v.who)}</td><td>${esc(v.price || '—')}</td><td>${full ? `<a class="btn sm" href="#services?t=services&edit=${v.id}">Edit</a>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No services yet.</td></tr>'}</tbody></table></div>
+        ${full ? `<form class="card" onsubmit="BK.saveSvc(event)"><h2>${x && x.id ? `Change ${esc(x.name)}` : 'Add a service'}</h2><input type="hidden" name="id" value="${esc((x && x.id) || '')}"><div class="fields">
+          <label class="f wide">Name<input class="i" name="name" required value="${esc((x && x.name) || '')}" placeholder="For example Plumbing call-out"></label>
+          <div class="f wide"><b>Where is it done?</b><label class="choice"><input type="radio" name="visit" value="0" ${x && x.visit ? '' : 'checked'}><span><b>At your premises</b><br><small class="muted">The customer comes to you</small></span></label>
+            <label class="choice"><input type="radio" name="visit" value="1" ${x && x.visit ? 'checked' : ''}><span><b>At the customer's address</b><br><small class="muted">Trades and call-outs: On my way and Arrived, the address, travel time</small></span></label></div>
+          <label class="f">Length (minutes)<input class="i" name="minutes" type="number" min="5" max="10080" value="${(x && x.mins) || 60}"></label>
+          <label class="f">Travel before (minutes)<input class="i" name="travel" type="number" min="0" max="480" value="${(x && x.travel) || 0}"><small>Only for the customer's address</small></label>
+          <label class="f">Kept free after (minutes)<input class="i" name="after" type="number" min="0" max="480" value="${(x && x.buffer) || 0}"></label>
+          <label class="f">Price guide ($)<input class="i" name="price" inputmode="decimal" value="${esc(x ? dollars(x.price_cents) : '')}"><small>Shown only; Bookings never charges</small></label>
+          <label class="f">POS / Invoices product code<input class="i" name="product" value="${esc((x && x.product_ref) || '')}" placeholder="Optional"><small>Suggested when you bill it</small></label>
+          <label class="f">It needs<select class="i" name="needs">${[['staff', 'One staff member'], ['staff,room', 'A staff member and a room'], ['room', 'A room only'], ['staff,vehicle', 'A staff member and a vehicle']].map(([k, l]) => `<option value="${k}" ${x && x.kinds && x.kinds.join(',') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        </div><div class="row" style="margin-top:12px">${x && x.id ? `<button type="button" class="btn danger" onclick="BK.archiveSvc('${x.id}')">Stop offering it</button>` : ''}<span class="grow"></span>${x ? '<a class="btn" href="#services">Cancel</a>' : ''}<button class="btn pri">${x && x.id ? 'Save' : 'Add service'}</button></div></form>` : ''}`;
+    } else if (tab === 'staff') {
+      const x = edit ? RES.find((r) => r.id === edit) || {} : null; const h = (x && x.hours) || { 1: [480, 1020], 2: [480, 1020], 3: [480, 1020], 4: [480, 1020], 5: [480, 1020] };
+      const first = Object.values(h)[0] || [480, 1020]; const used = new Set(STAFF.map((r) => r.user_id).filter(Boolean));
+      body = `<div class="card" style="padding:6px 12px"><table class="t"><thead><tr><th>Staff</th><th>Works</th><th></th></tr></thead><tbody>
+        ${STAFF.map((r) => `<tr><td><b>${esc(r.name)}</b></td><td>${r.hours ? Object.keys(r.hours).map((d) => DAYS[d]).join(', ') + ` · ${hm(Object.values(r.hours)[0][0])}–${hm(Object.values(r.hours)[0][1])}` : 'Any time'}</td>
+          <td class="r">${full ? `<a class="btn sm" href="#services?t=staff&edit=${r.id}">Edit</a>` : ''}<a class="btn sm" href="#services?t=staff&leave=${r.id}">Add leave</a></td></tr>`).join('') || '<tr><td colspan="3" class="muted">No staff yet.</td></tr>'}</tbody></table></div>
+        ${q.get('leave') ? `<form class="card" onsubmit="BK.saveLeave(event,'${esc(q.get('leave'))}')"><h2>Leave for ${esc((staff(q.get('leave')) || {}).name || '')}</h2><div class="fields">
+          <label class="f">Day<input class="i" name="d" type="date" value="${HOME}"></label><label class="f">From<input class="i" name="a" type="time" value="00:00"></label><label class="f">To<input class="i" name="z" type="time" value="23:59"></label>
+          <label class="f wide">Note<input class="i" name="note" value="Leave"></label></div><div class="row" style="margin-top:12px"><span class="grow"></span><a class="btn" href="#services?t=staff">Cancel</a><button class="btn pri">Add leave</button></div></form>` : ''}
+        ${full ? `<form class="card" onsubmit="BK.saveStaff(event)"><h2>${x && x.id ? `Change ${esc(x.name)}` : 'Add a staff member'}</h2><input type="hidden" name="id" value="${esc((x && x.id) || '')}"><div class="fields">
+          <label class="f">Person<select class="i" name="user"><option value="">Not in Riyeser (name only)</option>${LIVE.members.filter((p) => !used.has(p.user_id) || (x && x.user_id === p.user_id)).map((p) => `<option value="${p.user_id}" ${x && x.user_id === p.user_id ? 'selected' : ''}>${esc(p.display_name)}</option>`).join('')}</select><small>From Riyeser Central → People: they see their own jobs on their phone</small></label>
+          <label class="f">Name on the calendar<input class="i" name="name" value="${esc((x && x.name) || '')}" placeholder="Same as the person"></label>
+          <div class="f wide"><b>Working days</b><div class="row">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<label class="check sm"><input type="checkbox" name="day" value="${d}" ${h[d] ? 'checked' : ''}> ${DAYS[d]}</label>`).join('')}</div></div>
+          <label class="f">Starts<input class="i" name="a" type="time" value="${hm(first[0])}"></label><label class="f">Finishes<input class="i" name="z" type="time" value="${hm(first[1] % 1440)}"></label>
+        </div><div class="row" style="margin-top:12px">${x && x.id ? `<button type="button" class="btn danger" onclick="BK.archiveRes('${x.id}')">Remove from the calendar</button>` : ''}<span class="grow"></span>${x ? '<a class="btn" href="#services?t=staff">Cancel</a>' : ''}<button class="btn pri">${x && x.id ? 'Save' : 'Add staff'}</button></div></form>` : ''}`;
+    } else {
+      const rooms = RES.filter((r) => r.room);
+      body = `<div class="card" style="padding:6px 12px"><table class="t"><thead><tr><th>Name</th><th>Type</th><th>Capacity</th><th></th></tr></thead><tbody>
+        ${rooms.map((r) => `<tr><td><b>${esc(r.name)}</b></td><td>${esc(r.kind)}</td><td>${r.capacity}</td><td>${full ? `<button class="btn sm" onclick="BK.archiveRes('${r.id}')">Remove</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">None yet.</td></tr>'}</tbody></table></div>
+        ${full ? `<form class="card" onsubmit="BK.saveRoom(event)"><h2>Add a room, table, vehicle or equipment</h2><div class="fields"><label class="f">Name<input class="i" name="name" required placeholder="For example Training room"></label>
+          <label class="f">Type<select class="i" name="kind"><option value="room">Room</option><option value="table">Table</option><option value="vehicle">Vehicle</option><option value="equipment">Equipment</option></select></label>
+          <label class="f">How many at once<input class="i" name="cap" type="number" min="1" max="1000" value="1"></label></div><div class="row" style="margin-top:12px"><span class="grow"></span><button class="btn pri">Add</button></div></form>` : ''}`;
+    }
+    return frame('services', `<div class="head"><div><h1>Services & resources</h1><p>${full ? 'What customers book, who does it and when they work' : 'Only someone with Full access to Bookings can change these.'}</p></div></div>${tabs}<div id="bkerr"></div>${body}`);
+  }
+  const form = (e) => { e.preventDefault(); return Object.fromEntries(new FormData(e.target)); };
+  const done = async (text, to) => { await BK.reload(); location.hash = to; route(); toast(text); };
+  BK.saveSvc = async (e) => { const f = form(e); const kinds = f.needs.split(',');
+    try { await LIVE.saveService({ ...(f.id ? { id: f.id } : {}), name: f.name, minutes: +f.minutes, travel_minutes: f.visit === '1' ? +f.travel : 0, buffer_after: +f.after, at_customer: f.visit === '1',
+      price_cents: Math.round((parseFloat(String(f.price).replace(/[^0-9.]/g, '')) || 0) * 100), product_ref: f.product || null, needs: kinds.map((k) => ({ kind: k })) });
+      await done('Saved. Every PC has it now.', '#services?t=services'); } catch (err) { fail(err); } };
+  BK.archiveSvc = async (id) => { if (!confirm('Stop offering this service? Its old bookings keep their details.')) return; try { await LIVE.saveService({ id, active: false }); await done('It\'s no longer offered.', '#services'); } catch (err) { fail(err); } };
+  BK.saveStaff = async (e) => { const f = form(e); const days = new FormData(e.target).getAll('day'); const a = f.a || '08:00'; const z = f.z || '17:00';
+    const name = f.name || ((LIVE.members.find((p) => p.user_id === f.user) || {}).display_name) || '';
+    if (!name) { fail(new Error('Choose the person or type a name.')); return; } if (!days.length) { fail(new Error('Tick the days they work.')); return; }
+    try { await LIVE.saveResource({ ...(f.id ? { id: f.id } : {}), name, kind: 'staff', user_id: f.user || null, hours: days.map((d) => ({ weekday: +d, starts: a, ends: z })) });
+      await done('Saved. Their hours apply straight away.', '#services?t=staff'); } catch (err) { fail(err); } };
+  BK.saveRoom = async (e) => { const f = form(e); try { await LIVE.saveResource({ name: f.name, kind: f.kind, capacity: +f.cap || 1 }); await done('Added.', '#services?t=rooms'); } catch (err) { fail(err); } };
+  BK.archiveRes = async (id) => { if (!confirm('Take this off the calendar? Their past bookings keep their details.')) return; try { await LIVE.saveResource({ id, active: false }); await done('Removed from the calendar.', '#services?t=staff'); } catch (err) { fail(err); } };
+  BK.saveLeave = async (e, id) => { const f = form(e); try { await LIVE.addLeave(id, f.d, toMin(f.a), Math.max(toMin(f.z), toMin(f.a) + 5), f.note || 'Leave'); await done('Leave added. That time can\'t be booked.', '#services?t=staff'); } catch (err) { fail(err); } };
+
+  // customers: anyone with Add & edit can fix a name, business name, email, phone or address
+  BK.saveCust = async (e) => { const f = form(e);
+    if (!f.name.trim()) { fail(new Error('Type the customer\'s name.')); return; }
+    if (f.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email)) { fail(new Error('That email address doesn\'t look right.')); return; }
+    try {
+      if (LIVE) { await LIVE.saveCustomer({ ...(f.id ? { id: f.id } : {}), name: f.name, company: f.company, email: f.email, phone: f.phone, address: f.address }); await BK.reload(); }
+      else { const c = f.id ? cust(f.id) : (() => { const n = { id: `c${Date.now()}` }; CUSTOMERS.push(n); return n; })(); Object.assign(c, { name: f.name.trim(), company: f.company, email: f.email, phone: f.phone, address: f.address }); save(); }
+      location.hash = '#customers'; route(); toast('Saved. Every booking for them shows the new details.');
+    } catch (err) { fail(err); } };
+  function customerForm(c) {
+    return `<form class="card" onsubmit="BK.saveCust(event)"><h2>${c.id ? `Change ${esc(c.name)}` : 'Add a customer'}</h2><input type="hidden" name="id" value="${esc(c.id || '')}"><div class="fields">
+      <label class="f">Name<input class="i" name="name" value="${esc(c.name || '')}" placeholder="Person or contact name"></label>
+      <label class="f">Business name<input class="i" name="company" value="${esc(c.company || '')}" placeholder="If it's a business"></label>
+      <label class="f">Phone<input class="i" name="phone" value="${esc(c.phone || '')}"></label><label class="f">Email<input class="i" name="email" type="email" value="${esc(c.email || '')}"></label>
+      <label class="f wide">Address<input class="i" name="address" value="${esc(c.address || '')}"></label></div>
+      <div class="row" style="margin-top:12px"><span class="grow"></span><a class="btn" href="#customers">Cancel</a><button class="btn pri">Save</button></div></form>`;
   }
 
   // ---------------------------------------------------------------- 08 services & resources
@@ -459,9 +575,15 @@
   function route() {
     const h = location.hash.slice(1) || 'overview'; const [path, qs] = h.split('?'); const q = new URLSearchParams(qs || '');
     const [page, arg] = path.split('/');
-    const view = { overview, calendar, bookings, new: newBooking, booking: () => booking(arg), customers, services, availability, online, public: publicPage, integrations, team, reports, mobile }[page] || overview;
+    const view = { overview, calendar, bookings, new: newBooking, booking: () => booking(arg), customers, services: LIVE ? setup : services, availability, online, public: publicPage, integrations, team, reports, mobile }[page] || overview;
     document.getElementById('root').innerHTML = view(q);
     window.scrollTo(0, 0);
   }
-  addEventListener('hashchange', route); route();
+  addEventListener('hashchange', route);
+  if (LIVE) {
+    document.getElementById('root').innerHTML = '<p style="padding:40px">Opening your bookings…</p>';
+    BK.reload().then(() => { route(); LIVE.live(async () => { await BK.reload().catch(() => null);
+      if (!/^#new/.test(location.hash) || !document.activeElement || !document.activeElement.closest('.fields')) route(); }); })
+      .catch((e) => { document.getElementById('root').innerHTML = `<div class="card" style="margin:40px"><p>Riyeser couldn't open your bookings: ${esc(e.message)}</p><p><a href="">Try again</a></p></div>`; });
+  } else route();
 })();
