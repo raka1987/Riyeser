@@ -1,0 +1,43 @@
+name: TEST build - POS reports (remove before merging)
+
+# A one-off test installer of Riyeser POS from the pos-reports branch, attached to a PRE-RELEASE (never "latest"), so
+# the owner can download it with one link. The website's Download buttons and Riyeser Central's update checks use
+# releases/latest, which never serves a pre-release. Delete this file and the test-pos-reports release before merging.
+on:
+  push:
+    branches: [pos-reports]
+
+concurrency: { group: test-pos-reports, cancel-in-progress: true }
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions: { contents: write }
+    env: { APP: "Riyeser POS" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install . pyinstaller
+      - run: python packaging/build_desktop.py --edition pos
+      - name: Every screen opens in the built program
+        shell: pwsh
+        run: python packaging/smoke_packaged.py --exe "dist\$env:APP.exe" --edition pos
+      - name: Windows installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          $ver = (Select-String -Path pyproject.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          & $iscc "/DEdition=pos" "/DAppVersion=$ver" packaging\installer.iss
+          if ($LASTEXITCODE -ne 0) { throw "Installer build failed" }
+          Copy-Item (Get-ChildItem dist\RiyeserPOS-Setup-*.exe | Select-Object -First 1).FullName dist\RiyeserPOS-Setup-TEST-pos-reports.exe
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: test-pos-reports
+          target_commitish: ${{ github.sha }}
+          name: "TEST build: Riyeser POS reports (not for customers)"
+          body: "A test installer of Riyeser POS with the new Reports screen (pull request #15). Not a release: it will be deleted once tested."
+          prerelease: true
+          make_latest: false
+          files: dist/RiyeserPOS-Setup-TEST-pos-reports.exe
