@@ -30,7 +30,7 @@ def test_freight_is_added_to_the_invoice_on_freight_collected(client, app):
         db = get_db()
         d = db.execute("SELECT subtotal, tax_total, total FROM documents WHERE id=?", (did,)).fetchone()
         fl = db.execute("SELECT l.*, a.code FROM document_lines l JOIN accounts a ON a.id=l.account_id"
-                        " WHERE document_id=? AND description='Freight'", (did,)).fetchone()
+                        " WHERE l.document_id=? AND l.description='Freight'", (did,)).fetchone()
     assert (d["subtotal"], d["tax_total"]) == (12500, 1250) and fl["code"] == "4-3000" and fl["unit_price"] == 2500
     assert "Freight" in client.get(f"/document/{did}").get_data(as_text=True)
 
