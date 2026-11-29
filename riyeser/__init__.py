@@ -349,7 +349,8 @@ def _separate_app_redirect(endpoint):
     """Keep each app to its own screens. Riyeser POS shows only the till (and products, customers, users, help);
     Accounting Basics and Plus send the till's screens to Riyeser POS. Both open the same company file."""
     from .edition import is_pos_app, is_accounting_app, is_invoices_app, is_bookings_app, is_estimate_app
-    if not endpoint:
+    from werkzeug.exceptions import NotFound
+    if not endpoint and isinstance(getattr(request, "routing_exception", None), NotFound):
         return None   # no such page (e.g. the browser's /favicon.ico): a plain "not found", never "That's part of ..."
     if endpoint in ("core.country", "core.country_review") or endpoint.startswith("branding."):
         return None   # every app sets the business's country and tax, and its details & branding (the same file)
