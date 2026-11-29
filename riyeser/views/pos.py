@@ -25,7 +25,8 @@ bp = Blueprint("pos", __name__, url_prefix="/pos")
 
 METHODS = {"cash": "Cash", "card": "Card / EFTPOS"}
 # Other ways to pay (2.12, each one an extra on POS setup): no money comes into the drawer or the card machine
-OTHER_TENDERS = {"gift": "Gift card / store credit", "points": "Loyalty points"}
+OTHER_TENDERS = {"gift": "Gift card / store credit", "points": "Loyalty points", "account": "On account",
+                 "deposit": "Layby deposits"}
 METHOD_LABELS = {**METHODS, **OTHER_TENDERS, "split": "Split payment", "online": "Paid online", "bill": "Split bill",
                  "credit": "Store credit"}
 WALK_IN = "Walk-in Customer"
@@ -416,15 +417,20 @@ def shift_figures(db, sh):
                       (sh["id"],)).fetchone()[0]
     term = terminal_totals(db, "p.shift_id=?", (sh["id"],), "r.shift_id=?", (sh["id"],))
     extras = term["tips"] + term["cashout"] + term["surcharge"]
+    from .. import laybys as LB
+    layby = LB.shift_money(db, sh["id"])           # deposits and payments taken, refunds paid back
+    moves = LB.till_moves(db, sh["id"])            # account customers paying their account; cash paid in and out
+    acct_paid = sum(r["amount"] for r in moves["rows"] if r["kind"] == "account_payment")
     return dict(by_cashier=cashier_totals(db, shift=sh), other=[[METHOD_LABELS[m], a] for m, a in sorted(other.items())],
                 ref_other=[[METHOD_LABELS.get(m, m), a] for m, a in sorted(_sum_by(
                     (r["method"], r["amount"]) for r in refunds if r["method"] not in METHODS).items())],
                 count=len(live), total=cash + card + sum(other.values()), cash=cash, card=card, gst=sum(r["tax_total"] for r in live)
                 - sum(r["tax"] for r in refunds), voids=len(voids), void_total=sum(r["total"] for r in voids),
                 refunds=len(refunds), refund_cash=ref_cash, refund_card=ref_card, discounts=int(disc),
-                float=sh["float_amount"], expected=sh["float_amount"] + cash - ref_cash - term["cashout"],
-                card_net=card - ref_card, terminal=term, card_extras=extras,
-                card_machine=card - ref_card + extras)
+                float=sh["float_amount"], layby=layby, account_paid=acct_paid, moves_cash=moves["cash"],
+                expected=sh["float_amount"] + cash - ref_cash - term["cashout"] + layby["cash"] + moves["cash"],
+                card_net=card - ref_card + layby["card"] + moves["card"], terminal=term, card_extras=extras,
+                card_machine=card - ref_card + extras + layby["card"] + moves["card"])
 
 
 def _sum_by(pairs):
@@ -705,6 +711,13 @@ def till_extras(db, mode):
     if "modifiers" in on:
         from .. import modifiers as MOD
         out["options"] = dict(groups={g["id"]: g for g in MOD.groups(db)}, items=MOD.item_groups(db))
+    from .. import laybys as LB
+    if "layby" in on:
+        out["layby"] = LB.conf(db)
+        out["urls"].update(layby=url_for("pos.layby_new"), laybys=url_for("retail.laybys"))
+    if "account_sales" in on:
+        out["accounts"] = {r["id"]: LB.account_info(db, r["id"]) for r in db.execute(
+            "SELECT id FROM contacts WHERE kind='customer' AND active=1 AND account_customer=1")}
     return out
 
 
@@ -962,7 +975,7 @@ def _tenders_from(data, total, provider):
     cards, cash = [], None
     for t in raw:
         m = (t or {}).get("method")
-        if m in OTHER_TENDERS:
+        if m in OTHER_TENDERS and m != "deposit":      # (a layby's deposits are only used by completing the layby)
             amt = int(t.get("amount") or 0)
             if amt <= 0:
                 raise PostingError(f"A {OTHER_TENDERS[m].lower()} payment must be more than {request_money(0)}.")
@@ -1209,6 +1222,20 @@ def _other_tender(db, t, doc_id, cid, today):
         except LY.LoyaltyError as e:
             raise PostingError(str(e))
         t["ref"] = str(used)
+    elif t["method"] == "account":
+        from .. import laybys as LB
+        if not retail.on(db, "account_sales"):
+            raise PostingError("Charging to account is turned off in POS setup.")
+        try:
+            t["ref"] = LB.charge(db, cid, t["amount"], doc_id)     # nothing is paid: the invoice stays open
+        except LB.LaybyError as e:
+            raise PostingError(str(e))
+    elif t["method"] == "deposit":
+        from .. import laybys as LB
+        acct = LB.deposits_account(db)       # the layby's deposits pay the invoice (the liability comes down)
+        t["payment_id"] = record_payment(db, "in", cid, acct, today, [(doc_id, t["amount"])], reference="POS",
+                                         memo="Layby deposits used",
+                                         debits=[dict(account_id=acct, debit=t["amount"], memo="Layby deposits")])
 
 
 def record_tenders(db, sid, doc_id, cid, tenders, today, number, checkout, part_id=None):
@@ -1585,7 +1612,11 @@ def sale_lines(sid):
     s = _sale(db, sid)
     card = db.execute("SELECT * FROM pos_terminal_txns WHERE sale_id=? AND kind='payment' AND status='approved'"
                       " ORDER BY id LIMIT 1", (sid,)).fetchone()
-    return jsonify(number=s["number"], method=s["method"] if s["method"] in METHODS else "credit" if s["method"] == "gift" else "card",
+    owing = db.execute("SELECT total-amount_paid o, status FROM documents WHERE id=?", (s["document_id"],)).fetchone()
+    return jsonify(number=s["number"], method=s["method"] if s["method"] in METHODS else "credit" if s["method"] == "gift"
+                   else "account" if s["method"] == "account" else "card",
+                   on_account=owing["o"] if owing["status"] == "open" and db.execute(
+                       "SELECT 1 FROM pos_tenders WHERE sale_id=? AND method='account'", (sid,)).fetchone() else 0,
                    voided=bool(s["voided"]), lines=_refundable(db, s),
                    card=dict(txn_id=card["id"], scheme=card["card_scheme"], last4=card["card_last4"],
                              provider=card["provider"]) if card else None)
@@ -1607,6 +1638,8 @@ def refund(sid):
             if not retail.on(db, "gift_cards"):
                 raise PostingError("Store credit is turned off in POS setup.")
             method = "credit"
+        if d.get("method") == "account":       # the sale was charged to their account: take it off what they owe
+            method = "account"
         want = {int(k): float(v) for k, v in (d.get("lines") or {}).items() if float(v or 0) > 0}
         if not want:
             raise PostingError("Choose what to refund.")
@@ -1652,9 +1685,17 @@ def refund(sid):
             a = use_approval(db, d.get("approval_id"), "refund", sid)
             appr, reason = a["id"], a["reason"]
         today = date.today().isoformat()
-        jl.append(dict(account_id=SC.account(db) if method == "credit" else
-                       linked(db, "pos_cash" if method == "cash" else "pos_card"), credit=total,
-                       memo=f"Refund {s['number']}" + (" to store credit" if method == "credit" else "")))
+        if method == "account":
+            owed = db.execute("SELECT total-amount_paid o, status FROM documents WHERE id=?", (s["document_id"],)).fetchone()
+            if owed["status"] != "open" or total > owed["o"]:
+                raise PostingError(f"Only {request_money(max(owed['o'], 0) if owed['status'] == 'open' else 0)} of this "
+                                   "sale is still owing on the account. Refund the rest another way.")
+            db.execute("UPDATE documents SET amount_paid=amount_paid+?, status=CASE WHEN amount_paid+?>=total THEN"
+                       " 'paid' ELSE 'open' END WHERE id=?", (total, total, s["document_id"]))
+        jl.append(dict(account_id=linked(db, "receivables") if method == "account" else SC.account(db)
+                       if method == "credit" else linked(db, "pos_cash" if method == "cash" else "pos_card"),
+                       credit=total, memo=f"Refund {s['number']}" + (" to store credit" if method == "credit" else
+                                                                     " off their account" if method == "account" else "")))
         cust_id = db.execute("SELECT contact_id FROM documents WHERE id=?", (s["document_id"],)).fetchone()[0]
         eid = post_entry(db, today, f"POS refund {s['number']}", "pos_refund", jl, reference=s["number"],
                          contact_id=cust_id)
@@ -1715,6 +1756,51 @@ def refund(sid):
                    store_credit=SC.as_json(db, credit_card) | {"slip_url": url_for("retail.gift_slip",
                                                                                    cid=credit_card["id"])}
                    if credit_card else None)
+
+
+@bp.route("/layby", methods=["POST"])
+def layby_new():
+    """Put the sale on the till on layby: the items at today's prices (promotions included), with a deposit."""
+    from .. import retail, laybys as LB, pos_promos
+    from ..locations import till_location
+    from ..ledger import check_stock, StockShort
+    db = get_db()
+    d = request.get_json(silent=True) or {}
+    try:
+        if not retail.on(db, "layby"):
+            raise PostingError("Laybys are turned off in POS setup.")
+        write_txn(db)
+        lines = build_sale_lines(db, d.get("lines"))
+        till = valid_till(db, d.get("till_id"))
+        loc = till_location(db, till)
+        try:
+            from .. import modifiers as MOD
+            check_stock(db, lines + MOD.stock_wanted(lines), bool(d.get("sell_anyway")), location_id=loc)
+        except StockShort as e:
+            return jsonify(ok=False, error=str(e), confirm_key="sell_anyway" if e.confirm else None), 409
+        discount_approval(db, lines, d)
+        pos_promos.apply(db, lines, d.get("promo_codes") or (), promo_time(d.get("promo_at")))
+        shift = open_shift(db, till) if till else None
+        lid = LB.create(db, opt_int(d.get("customer_id")), lines, int(d.get("deposit") or 0),
+                        d.get("method") if d.get("method") in LB.PAY_METHODS else "cash", (d.get("due") or "").strip()
+                        or None, g.user["id"], till, shift["id"] if shift else None, loc, d.get("note"),
+                        allow_small=self_approves())
+        oid = opt_int(d.get("order_id"))
+        if oid:    # a held sale that became a layby is no longer held
+            db.execute("UPDATE pos_orders SET status='cancelled', updated_at=datetime('now','localtime') WHERE id=?"
+                       " AND status='open'", (oid,))
+        db.commit()
+    except (PostingError, ValueError, KeyError, TypeError) as e:
+        db.rollback()
+        return jsonify(ok=False, error=str(e) or "Could not save the layby."), 400
+    lb = db.execute("SELECT * FROM laybys WHERE id=?", (lid,)).fetchone()
+    drawer = None
+    if lb["paid"] and d.get("method") != "card":
+        from .pos_drawer import open_drawer
+        drawer = open_drawer(db, till, "sale", f"layby {lid}")
+    return jsonify(ok=True, id=lid, number=lb["number"], total=lb["total"], paid=lb["paid"], due=lb["due_date"],
+                   balance=lb["total"] - lb["paid"], slip_url=url_for("retail.layby_slip", lid=lid),
+                   view_url=url_for("retail.layby", lid=lid), drawer_error=drawer["error"] if drawer else None)
 
 
 from . import pos_card  # noqa: E402,F401  card terminal routes (riyeser/views/pos_card.py)

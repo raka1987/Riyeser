@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% block title %}Account customers{% endblock %}
+{% block content %}{% include "retail/_styles.html" %}
+<style>.ac td{white-space:nowrap}.ac form{display:inline}</style>
+<div class="head"><div><h1>Account customers</h1><p class="sub">Customers who can take goods now and pay later. At the till, choose the customer and tap <b>On account</b>: the sale becomes an invoice on their account, due on their terms. Take their payment here, or under Receive payments in Riyeser Invoices and Accounting.</p></div>
+  <div class="actions">{% if product.key != 'pos' %}<a class="btn" href="{{ url_for('documents.pay', side='sale') }}">Receive payments</a>{% endif %}<a class="btn" href="{{ url_for('help.index') }}#laybys">Help</a></div></div>
+<div class="rt-kpis"><div class="rt-kpi"><div class="lbl">Owed by account customers</div><div class="val">{{ total|money }}</div><div class="note">Every open invoice, from the till or not</div></div></div>
+<div class="card">
+  <form class="rt-bar" method="get"><div style="flex:1 1 240px"><label for="aq">Add a customer: find them by name</label><input id="aq" name="q" value="{{ q }}" placeholder="Type a name, then turn “Can charge” on" autocomplete="off"></div><div><button class="btn">Find</button></div></form>
+  {% if rows %}<div class="tbl"><table class="ac"><tr><th>Customer</th><th>Can charge</th><th>Days to pay</th><th>Credit limit <small>(empty = none)</small></th><th class="rt-r">Owes now</th><th></th></tr>
+    {% for r in rows %}{% set fid = 'acf' ~ r.id %}<tr><td>{{ r.name }}</td>
+      <td><label class="check"><input type="checkbox" form="{{ fid }}" name="account_customer" value="1" {{ 'checked' if r.ok }} {{ 'disabled' if not can_change }} aria-label="{{ r.name }} can charge to their account"> Yes</label></td>
+      <td><input form="{{ fid }}" name="terms_days" inputmode="numeric" value="{{ r.terms }}" {{ 'disabled' if not can_change }} aria-label="Days to pay" style="width:80px"></td>
+      <td><input form="{{ fid }}" name="credit_limit" class="right" inputmode="decimal" value="{{ r.limit|cents if r.limit }}" {{ 'disabled' if not can_change }} aria-label="Credit limit" style="width:120px"></td>
+      <td class="rt-r num">{{ r.owing|money }}</td><td class="rt-r"><form id="{{ fid }}" method="post" action="{{ url_for('retail.account_save', cid=r.id) }}">{% if can_change %}<button class="btn sm">Save</button>{% endif %}</form>{% if r.owing > 0 %} <button type="button" class="btn sm" data-paytoggle="pay{{ r.id }}">Take a payment</button>{% endif %}</td></tr>
+    {% if r.owing > 0 %}<tr id="pay{{ r.id }}" hidden><td colspan="6"><form method="post" action="{{ url_for('retail.account_pay', cid=r.id) }}" class="rt-acts"><b>{{ r.name }} pays</b>
+      <input name="amount" class="right" inputmode="decimal" value="{{ r.owing|cents }}" aria-label="Amount paid" style="width:120px"><select name="method" aria-label="Paid by" style="width:auto"><option value="cash">Cash</option><option value="card">Card</option></select>
+      <button class="btn sm pri">Take payment</button><span class="muted">The oldest invoices are paid first. Cash goes in the till drawer.</span></form></td></tr>{% endif %}{% endfor %}</table></div>
+  <script>document.addEventListener('click',e=>{const b=e.target.closest('[data-paytoggle]');if(!b)return;const r=document.getElementById(b.dataset.paytoggle);r.hidden=!r.hidden;if(!r.hidden)r.querySelector('input').focus();});</script>
+  {% elif q %}<div class="rt-empty"><b>No customer matches “{{ q }}”</b>Check the spelling, or add them under Customers first.</div>
+  {% else %}<div class="rt-empty"><b>No account customers yet</b>Find a customer by name above, tick “Can charge” and save. Then they can be charged at the till.</div>{% endif %}
+  {% if not can_change %}<p class="muted" style="font-size:13px;margin:10px 0 0">Only a manager can change who may charge to their account.</p>{% endif %}
+</div>
+{% endblock %}

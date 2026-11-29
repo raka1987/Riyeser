@@ -1,0 +1,47 @@
+{% extends "base.html" %}{% block title %}Layby {{ lb.number }}{% endblock %}
+{% block content %}{% include "retail/_styles.html" %}
+<style>.lb-act{display:grid;gap:12px}.lb-act form{border:1px solid var(--line);border-radius:14px;padding:14px 16px;background:#fff}.lb-act h3{margin:0 0 8px;font-size:15.5px}
+.lb-act .rt-set{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}.lb-act form{min-width:0}.lb-act input:not([type=checkbox]),.lb-act select{min-width:0;width:100%}.lb-act label.check{display:flex;gap:8px;align-items:flex-start;margin-top:8px}.lb-act label.check input{width:auto;margin-top:3px}</style>
+<div class="head"><div><h1>Layby {{ lb.number }} <span class="badge {{ 'open' if lb.status == 'open' else 'paid' if lb.status == 'completed' else 'void' }}">{{ lb.status|title }}</span></h1>
+  <p class="sub">{{ lb.customer }}{% if lb.phone %} · {{ lb.phone }}{% endif %} · started {{ lb.created_at[:10]|ddate }}{% if lb.due_date %} · pay by {{ lb.due_date|ddate }}{% endif %}</p></div>
+  <div class="actions"><a class="btn" href="{{ url_for('retail.laybys') }}">All laybys</a><a class="btn" data-print href="{{ url_for('retail.layby_slip', lid=lb.id) }}">Print the layby slip</a>{% if lb.sale_id and not product.pos_separate %}<a class="btn" href="{{ url_for('pos.receipt_view', sid=lb.sale_id) }}">Receipt {{ sale.number if sale }}</a>{% endif %}</div></div>
+<div class="rt-kpis">
+  <div class="rt-kpi"><div class="lbl">Total</div><div class="val">{{ lb.total|money }}</div></div>
+  <div class="rt-kpi"><div class="lbl">Paid so far</div><div class="val">{{ lb.paid|money }}</div></div>
+  <div class="rt-kpi"><div class="lbl">Left to pay</div><div class="val">{{ (bal if lb.status == 'open' else 0)|money }}</div>{% if lb.status == 'cancelled' and lb.cancel_fee %}<div class="note">Fee kept: {{ lb.cancel_fee|money }}</div>{% endif %}</div>
+</div>
+<div class="rt-two">
+  <div>
+  <div class="card"><h2 style="margin-top:0">Items put aside</h2>
+    <div class="tbl"><table><tr><th>Item</th><th class="rt-r">Qty</th><th class="rt-r">Amount</th></tr>
+    {% for l in lines %}<tr><td class="wrap">{{ l.description }}</td><td class="rt-r num">{{ '%g'|format(l.qty) }}</td><td class="rt-r num">{{ line_total(l)|money }}</td></tr>{% endfor %}
+    <tr class="tot"><td colspan="2"><b>Total{{ ' ' ~ tl.inc if tl.has_tax }}</b></td><td class="rt-r num"><b>{{ lb.total|money }}</b></td></tr></table></div>
+    {% if lb.note %}<p class="muted" style="margin:10px 0 0">{{ lb.note }}</p>{% endif %}</div>
+  <div class="card"><h2 style="margin-top:0">Payments</h2>
+    <div class="tbl"><table><tr><th>When</th><th>What</th><th>How</th><th>By</th><th class="rt-r">Amount</th></tr>
+    {% for p in pays %}<tr><td>{{ p.created_at[:16] }}</td><td>{{ words.get(p.kind, p.kind) }}</td><td>{{ methods.get(p.method, p.method) }}</td><td>{{ p.who or '' }}</td><td class="rt-r num">{{ '−' if p.kind in ('refund', 'applied') }}{{ p.amount|money }}</td></tr>
+    {% else %}<tr><td colspan="5" class="wrap muted">No payments yet.</td></tr>{% endfor %}</table></div></div>
+  </div>
+  <div class="lb-act">
+  {% if lb.status == 'open' %}
+    <form method="post" action="{{ url_for('retail.layby_pay', lid=lb.id) }}"><h3>Take a payment</h3><div class="rt-set">
+      <div><label for="pa">Amount</label><input id="pa" name="amount" class="right" inputmode="decimal" required></div>
+      <div><label for="pm">Paid by</label><select id="pm" name="method"><option value="cash">Cash</option><option value="card">Card</option></select></div>
+      <div><button class="btn pri">Take payment</button></div></div></form>
+    <form method="post" action="{{ url_for('retail.layby_complete', lid=lb.id) }}"><h3>Pay the rest and hand over</h3><div class="rt-set">
+      <div><label>Left to pay</label><div style="font-size:20px;font-weight:700;min-height:38px;display:flex;align-items:center" class="num">{{ bal|money }}</div></div>
+      <div><label for="cm">Paid by</label><select id="cm" name="method"><option value="cash">Cash</option><option value="card">Card</option></select></div>
+      <div><label for="ct">Cash handed over <small>(for change)</small></label><input id="ct" name="tendered" class="right" inputmode="decimal" placeholder="{{ bal|cents }}"></div>
+      <div><button class="btn pri">Complete the layby</button></div></div>
+      <p class="muted" style="font-size:13px;margin:10px 0 0">The sale is made now: stock comes off, {{ tl.tax ~ ' is counted' if tl.has_tax else 'it shows in sales' }} and the customer gets a receipt.</p><label class="check" style="font-size:13px;white-space:normal"><input type="checkbox" name="sell_anyway" value="1"> Hand over even if the stock count says there isn't enough</label></form>
+    <form method="post" action="{{ url_for('retail.layby_cancel', lid=lb.id) }}" onsubmit="return confirm('Cancel this layby and pay the customer back?')"><h3>Cancel the layby</h3><div class="rt-set">
+      <div><label for="xf">Fee kept</label><input id="xf" name="fee" class="right" inputmode="decimal" value="{{ fee|cents }}"></div>
+      <div><label for="xm">Pay back by</label><select id="xm" name="refund_method"><option value="cash">Cash</option><option value="card">Card</option>{% if credit_on %}<option value="credit">Store credit</option>{% endif %}</select></div>
+      <div><label for="xr">Reason</label><input id="xr" name="reason" maxlength="120" placeholder="Customer changed mind"></div>
+      {% if not is_manager %}<div><label for="xp">Manager PIN</label><input id="xp" name="manager_pin" type="password" inputmode="numeric" autocomplete="off" required></div>{% endif %}
+      <div><button class="btn danger">Cancel and pay back</button></div></div>
+      <p class="muted" style="font-size:13px;margin:10px 0 0">The customer has paid {{ lb.paid|money }}. They get that back less the fee kept. {{ 'You can approve this yourself.' if is_manager else 'A manager approves this with their PIN.' }}</p></form>
+  {% else %}<div class="card" style="margin:0"><p class="muted" style="margin:0">This layby is {{ lb.status }}{% if lb.closed_at %} ({{ lb.closed_at[:10]|ddate }}){% endif %}. Nothing more can be done on it.</p></div>{% endif %}
+  </div>
+</div>
+{% endblock %}

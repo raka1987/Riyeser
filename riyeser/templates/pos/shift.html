@@ -21,6 +21,9 @@ table{width:100%;border-collapse:collapse}td{padding:1px 0;vertical-align:top}td
 {% if tl.has_tax %}<tr><td>{{ tl.tax }} included</td><td class="n">{{ fig.gst|money }}</td></tr>{% endif %}
 </table><hr>
 <table>
+{% if fig.layby and (fig.layby.taken or fig.layby.refunded) %}<tr><td>Layby payments taken</td><td class="n">{{ fig.layby.taken|money }}</td></tr>
+{% if fig.layby.refunded %}<tr><td>Layby refunds</td><td class="n">-{{ fig.layby.refunded|money }}</td></tr>{% endif %}<tr><td colspan="2">&nbsp;</td></tr>{% endif %}
+{% if fig.account_paid %}<tr><td>Paid on account</td><td class="n">{{ fig.account_paid|money }}</td></tr><tr><td colspan="2">&nbsp;</td></tr>{% endif %}
 <tr><td>Float</td><td class="n">{{ fig.float|money }}</td></tr>
 <tr><td>Cash expected</td><td class="n">{{ fig.expected|money }}</td></tr>
 {% if sh.status == 'closed' %}<tr><td>Cash counted</td><td class="n">{{ sh.counted|money }}</td></tr>

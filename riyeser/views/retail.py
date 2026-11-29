@@ -11,6 +11,7 @@ from .. import perms, retail
 from .. import store_credit as SC
 from .. import loyalty as LY
 from .. import modifiers as MOD
+from .. import laybys as LB
 
 bp = Blueprint("retail", __name__, url_prefix="/retail")
 
@@ -444,3 +445,246 @@ def option_item(iid):
         db.execute("INSERT INTO item_option_groups (item_id, group_id, sort) VALUES (?,?,?)", (iid, gid, n))
     flash("Options saved for this product.", "ok")
     return redirect(url_for("retail.options", item=iid))
+
+
+# ------------------------------------------------------------ a manager's say-so on a back-office form
+def manager_ok(db, action, ref, amount, reason, pin):
+    """Managers approve their own (it is still logged); anyone else needs a manager's PIN typed on the form.
+    Returns the approval's id (kept in the override log)."""
+    from . import pos as P
+    if P.self_approves():
+        return P.self_approval(db, action, ref, amount, reason)
+    if P._fails(db, g.user["id"]) >= P.MAX_FAILS:
+        raise PostingError("Too many wrong tries. Wait 5 minutes, then try again.")
+    try:
+        who, method = P._find_approver(db, dict(P.approval_rules(db), method="pin"), pin, None)
+    except PostingError as e:
+        db.execute("INSERT INTO pos_auth_fails (user_id) VALUES (?)", (g.user["id"],))
+        audit(db, "pos_pin_failed", f"manager approval for {action} asked by {g.user['username']}")
+        db.commit()
+        raise PostingError(f"A manager needs to approve this. {e}")
+    return db.execute("INSERT INTO pos_approvals (action, ref, amount, reason, requested_by, approved_by, method,"
+                      " used_at) VALUES (?,?,?,?,?,?,?,datetime('now','localtime'))",
+                      (action, str(ref), amount, reason, g.user["id"], who["id"], method)).lastrowid
+
+
+def _till_now(db, till_id=None):
+    """The till (and its open shift) a back-office payment goes through: the one chosen, else the first open one."""
+    from . import pos as P
+    tills = P._tills(db)
+    t = next((x for x in tills if x["id"] == opt_int(till_id)), None) \
+        or next((x for x in tills if P.open_shift(db, x["id"])), None) or (tills[0] if tills else None)
+    sh = P.open_shift(db, t["id"]) if t else None
+    return (t["id"] if t else None), (sh["id"] if sh else None)
+
+
+# ------------------------------------------------------------ laybys
+@bp.route("/laybys")
+def laybys():
+    off = _need("layby")
+    if off:
+        return off
+    db = get_db()
+    show = request.args.get("show") or "open"
+    s = LB.summary(db)
+    rows = s["open"] if show == "open" else db.execute(
+        "SELECT l.*, c.name customer, c.phone FROM laybys l JOIN contacts c ON c.id=l.contact_id WHERE l.status=?"
+        " ORDER BY l.id DESC LIMIT 300", (show if show in ("completed", "cancelled") else "open",)).fetchall()
+    return render_template("retail/laybys.html", s=s, rows=rows, show=show, c=LB.conf(db),
+                           can_change=perms.can("setup", perms.FULL))
+
+
+@bp.route("/laybys/settings", methods=["POST"])
+@guarded
+@once
+def layby_settings():
+    db = get_db()
+    if not perms.can("setup", perms.FULL):
+        raise PostingError("Only an owner or administrator can change the layby rules.")
+    f = request.form
+    retail.save_settings(db, "layby", dict(min_deposit_pct=min(max(opt_int(f.get("min_deposit_pct")) or 0, 0), 100),
+                                           weeks=min(max(opt_int(f.get("weeks")) or 8, 1), 104),
+                                           cancel_fee_pct=min(max(opt_int(f.get("cancel_fee_pct")) or 0, 0), 100),
+                                           cancel_fee_min=max(to_cents(f.get("cancel_fee_min") or "0"), 0)))
+    flash("Layby rules saved. They apply to new laybys and to cancellations from now on.", "ok")
+    return redirect(url_for("retail.laybys"))
+
+
+def _layby(db, lid):
+    lb = db.execute("SELECT l.*, c.name customer, c.phone, c.email FROM laybys l JOIN contacts c ON c.id=l.contact_id"
+                    " WHERE l.id=?", (lid,)).fetchone()
+    return lb or abort(404)
+
+
+@bp.route("/laybys/<int:lid>")
+def layby(lid):
+    off = _need("layby")
+    if off:
+        return off
+    db = get_db()
+    lb = _layby(db, lid)
+    pays = db.execute("SELECT p.*, COALESCE(u.full_name, u.username) who FROM layby_payments p LEFT JOIN users u ON"
+                      " u.id=p.user_id WHERE p.layby_id=? ORDER BY p.id", (lid,)).fetchall()
+    from . import pos as P
+    c = LB.conf(db)
+    sale = db.execute("SELECT d.number FROM documents d WHERE d.id=?", (lb["document_id"],)).fetchone() \
+        if lb["document_id"] else None
+    return render_template("retail/layby.html", lb=lb, lines=LB.lines_of(lb), pays=pays, bal=LB.balance(lb), c=c,
+                           fee=LB.cancel_fee(c, lb), is_manager=P.self_approves(), tills=P._tills(db), sale=sale,
+                           credit_on=retail.on(db, "gift_cards"), line_total=LB.line_total,
+                           words=dict(deposit="Deposit", payment="Payment", refund="Paid back", fee="Fee kept",
+                                      applied="Used on the sale"),
+                           methods=dict(LB.PAY_METHODS, credit="Store credit", fee="", deposit=""))
+
+
+@bp.route("/laybys/<int:lid>/slip")
+def layby_slip(lid):
+    db = get_db()
+    lb = _layby(db, lid)
+    return render_template("retail/layby_slip.html", lb=lb, lines=LB.lines_of(lb), bal=LB.balance(lb),
+                           line_total=LB.line_total)
+
+
+@bp.route("/laybys/<int:lid>/pay", methods=["POST"])
+@guarded
+@once
+def layby_pay(lid):
+    db = get_db()
+    if not retail.on(db, "layby"):
+        raise PostingError("Laybys are turned off in POS setup.")
+    f = request.form
+    till, shift = _till_now(db, f.get("till_id"))
+    lb = LB.pay(db, lid, to_cents(f.get("amount") or "0"), f.get("method"), g.user["id"], till, shift)
+    from ..countries import request_money
+    flash(f"Payment taken. {request_money(LB.balance(lb))} is left to pay on {lb['number']}.", "ok")
+    return redirect(url_for("retail.layby", lid=lid))
+
+
+@bp.route("/laybys/<int:lid>/complete", methods=["POST"])
+@guarded
+@once
+def layby_complete(lid):
+    """Pay the rest and hand the goods over: the sale is made now, paid by the deposits held and today's payment."""
+    from . import pos as P
+    from ..ledger import save_document, check_stock
+    db = get_db()
+    if not retail.on(db, "layby"):
+        raise PostingError("Laybys are turned off in POS setup.")
+    f = request.form
+    lb = db.execute("SELECT * FROM laybys WHERE id=?", (lid,)).fetchone() or abort(404)
+    if lb["status"] != "open":
+        raise PostingError("That layby isn't open.")
+    if P.plan(db)["locked"]:
+        from ..plan import capped_message
+        raise PostingError(capped_message("pos"))
+    lines = LB.lines_of(lb)
+    till, shift = _till_now(db, f.get("till_id"))
+    check_stock(db, lines + MOD.stock_wanted(lines), bool(f.get("sell_anyway")), location_id=lb["location_id"])
+    today = date.today().isoformat()
+    doc_id = save_document(db, "sale", dict(contact_id=lb["contact_id"], date=today, due_date=today,
+                                            tax_inclusive=True, reference=f"POS Layby {lb['number']}",
+                                            notes=lb["note"], location_id=lb["location_id"]), lines, "open")
+    P.after_sale_lines(db, doc_id, lines, lb["contact_id"])
+    doc = db.execute("SELECT * FROM documents WHERE id=?", (doc_id,)).fetchone()
+    left = doc["total"] - lb["paid"]
+    if left < 0:
+        raise PostingError("More has been paid than the layby's total. Cancel it and refund instead.")
+    method = f.get("method") if f.get("method") in LB.PAY_METHODS else "cash"
+    tendered = max(to_cents(f.get("tendered") or "0"), left) if method == "cash" else left
+    rest = [] if not left else P._tenders_from({"tenders": [dict(method="cash", tendered=tendered)] if method == "cash"
+                                                else [dict(method="card", amount=left)]}, left, "none")
+    tenders = ([dict(method="deposit", amount=lb["paid"], tendered=lb["paid"], change=0, txn_id=None)]
+               if lb["paid"] else []) + rest
+    change = next((t["change"] for t in rest if t["method"] == "cash"), 0)
+    sid = db.execute("INSERT INTO pos_sales (document_id, method, tendered, change_given, user_id, till_id, shift_id)"
+                     " VALUES (?,?,?,?,?,?,?)", (doc_id, method if rest else "deposit", sum(t["tendered"] for t in tenders),
+                                                 change, g.user["id"], till, shift)).lastrowid
+    first = P.record_tenders(db, sid, doc_id, lb["contact_id"], tenders, today, doc["number"], None)
+    db.execute("UPDATE pos_sales SET payment_id=? WHERE id=?", (first, sid))
+    P.earn_points(db, doc_id, lb["contact_id"], doc["total"], lines, tenders)
+    LB.mark_completed(db, lid, sid, doc_id)
+    audit(db, "layby_completed", f"{lb['number']} -> sale #{sid}")
+    from ..countries import request_money
+    flash(f"{lb['number']} is paid in full and handed over: receipt {doc['number']}."
+          + (f" Give {request_money(change)} change." if change else ""), "ok")
+    return redirect(url_for("retail.layby", lid=lid))
+
+
+@bp.route("/laybys/<int:lid>/cancel", methods=["POST"])
+@guarded
+@once
+def layby_cancel(lid):
+    db = get_db()
+    if not retail.on(db, "layby"):
+        raise PostingError("Laybys are turned off in POS setup.")
+    f = request.form
+    lb = db.execute("SELECT * FROM laybys WHERE id=?", (lid,)).fetchone() or abort(404)
+    reason = (f.get("reason") or "").strip()[:120] or "Customer changed mind"
+    fee = to_cents(f.get("fee") or "0")
+    appr = manager_ok(db, "refund", f"layby {lid}", lb["paid"] - fee, reason, f.get("manager_pin"))
+    till, shift = _till_now(db, f.get("till_id"))
+    refund, card = LB.cancel(db, lid, fee, f.get("refund_method") or "cash", g.user["id"], reason, till, shift)
+    db.execute("UPDATE pos_approvals SET ref=? WHERE id=?", (f"layby {lb['number']}", appr))
+    from ..countries import request_money
+    how = {"cash": "in cash", "card": "to the card", "credit": "as store credit"}.get(f.get("refund_method"), "")
+    flash(f"{lb['number']} cancelled." + (f" Pay back {request_money(refund)} {how}." if refund else " Nothing to pay back.")
+          + (f" Store credit code: {SC.pretty(card['code'])}." if card else ""), "ok")
+    return redirect(url_for("retail.layby", lid=lid))
+
+
+# ------------------------------------------------------------ account customers (charge a sale to their account)
+@bp.route("/accounts")
+def accounts():
+    off = _need("account_sales")
+    if off:
+        return off
+    db = get_db()
+    q = (request.args.get("q") or "").strip().lower()
+    rows = []
+    for r in db.execute("SELECT id, name, phone, account_customer FROM contacts WHERE kind='customer' AND active=1"
+                        " AND name<>'Walk-in Customer' ORDER BY account_customer DESC, name"):
+        if r["account_customer"] or (q and q in r["name"].lower()):
+            rows.append(dict(LB.account_info(db, r["id"]), phone=r["phone"]))
+    return render_template("retail/accounts.html", rows=rows[:300], q=request.args.get("q") or "",
+                           can_change=perms.can("sales", perms.FULL) or perms.can("setup", perms.FULL),
+                           total=sum(r["owing"] for r in rows if r["ok"]))
+
+
+@bp.route("/accounts/<int:cid>", methods=["POST"])
+@guarded
+@once
+def account_save(cid):
+    db = get_db()
+    if not (perms.can("sales", perms.FULL) or perms.can("setup", perms.FULL)):
+        raise PostingError("Only a manager can change who may charge to their account.")
+    db.execute("SELECT 1 FROM contacts WHERE id=? AND kind='customer'", (cid,)).fetchone() or abort(404)
+    f = request.form
+    limit = to_cents(f.get("credit_limit") or "0")
+    terms = opt_int(f.get("terms_days"))
+    if limit < 0 or (terms is not None and not 0 <= terms <= 365):
+        raise PostingError("Check the credit limit and the days to pay.")
+    db.execute("UPDATE contacts SET account_customer=?, credit_limit=?, terms_days=? WHERE id=?",
+               (1 if f.get("account_customer") else 0, limit or None, 30 if terms is None else terms, cid))
+    name = db.execute("SELECT name FROM contacts WHERE id=?", (cid,)).fetchone()["name"]
+    audit(db, "account_customer", f"{name}: {'on' if f.get('account_customer') else 'off'}, limit {limit / 100:.2f}")
+    flash(f"{name} can now charge sales to their account." if f.get("account_customer") else
+          f"{name} can no longer charge to their account. What they owe is unchanged.", "ok")
+    return redirect(url_for("retail.accounts"))
+
+
+@bp.route("/accounts/<int:cid>/pay", methods=["POST"])
+@guarded
+@once
+def account_pay(cid):
+    """An account customer pays at the till (cash or card): the oldest invoices are paid first."""
+    db = get_db()
+    if not retail.on(db, "account_sales"):
+        raise PostingError("Charging to account is turned off in POS setup.")
+    db.execute("SELECT 1 FROM contacts WHERE id=? AND kind='customer'", (cid,)).fetchone() or abort(404)
+    f = request.form
+    till, shift = _till_now(db, f.get("till_id"))
+    _pid, paid = LB.take_account_payment(db, cid, to_cents(f.get("amount") or "0"), f.get("method"), g.user["id"],
+                                         till, shift)
+    from ..countries import request_money
+    flash("Payment taken: " + ", ".join(f"{request_money(a)} off {n}" for n, a in paid) + ".", "ok")
+    return redirect(url_for("retail.accounts"))

@@ -11,3 +11,8 @@
   <label class="fld" style="margin:0"><span>Points to use</span><input id="lpPts" inputmode="numeric" aria-label="Points to use"></label>
   <button type="button" class="btn go big" id="lpUse">Use points</button>
 </div>{% endif %}
+{% if 'account_sales' in extras.on %}<div class="xarea" data-area="account" id="accountArea" hidden>
+  <div class="xinfo" id="acInfo"></div>
+  <p style="margin:0;color:var(--muted)">Nothing is paid now. The sale becomes an invoice on the customer's account.</p>
+  <button type="button" class="btn go big" id="acUse">Charge to account</button>
+</div>{% endif %}

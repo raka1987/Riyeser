@@ -84,7 +84,7 @@ table.t td.r,table.t th.r{text-align:right}.tscroll{overflow-x:auto}.bycash tabl
   <p style="margin:-6px 0 10px;color:var(--muted)">Choose what the customer is bringing back. Stock goes back{{ ' and ' ~ tl.word ~ ' comes off' if tl.has_tax }}.</p>
   <div id="rfLines"></div>
   <div class="lbl" style="margin:14px 0 8px">Pay back by</div>
-  <div class="seg" id="rfMethod">{% for k, v in methods.items() %}<button data-m="{{ k }}">{{ v }}</button>{% endfor %}{% if retail_on('gift_cards') %}<button data-m="credit">Store credit</button>{% endif %}</div>
+  <div class="seg" id="rfMethod">{% for k, v in methods.items() %}<button data-m="{{ k }}">{{ v }}</button>{% endfor %}{% if retail_on('gift_cards') %}<button data-m="credit">Store credit</button>{% endif %}<button data-m="account" id="rfAccount" hidden>Off their account</button></div>
   <div class="ttl" style="display:flex;justify-content:space-between;font-size:24px;font-weight:800;margin:16px 0 6px"><span>Refund</span><span class="n" id="rfTotal">{{ 0|money }}</span></div>
   <p class="err" id="rfErr" style="color:var(--err);font-weight:600;min-height:1.2em"></p>
   <div style="display:flex;gap:10px"><button class="btn" data-rclose style="flex:1">Cancel</button><button class="btn go" id="rfGo" style="flex:1.4" disabled>Refund</button></div></div></div>
@@ -107,7 +107,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
       const f=$('#voidForm');f.action=BASE+'sale/'+sid+'/void';f.approval_id.value=a.approval_id||'';f.reason.value=a.reason;f.submit();}catch(err){}
     return;}
   if(b.dataset.refund){const r=await fetch(BASE+'sale/'+b.dataset.refund+'/lines');const d=await r.json();
-    rf={sid:b.dataset.refund,num:d.number,method:d.method,lines:d.lines.map(l=>({...l,q:0}))};drawRf();$('#mRefund').classList.add('show');return;}
+    rf={sid:b.dataset.refund,num:d.number,method:d.method,lines:d.lines.map(l=>({...l,q:0}))};$('#rfAccount').hidden=!d.on_account;drawRf();$('#mRefund').classList.add('show');return;}
   if(b.dataset.rclose!==undefined){$('#mRefund').classList.remove('show');rf=null;return;}
   if(!rf)return;
   if(b.dataset.m){rf.method=b.dataset.m;drawRf();return;}
@@ -117,7 +117,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
     const lines={};rf.lines.forEach(l=>{if(l.q>0)lines[l.id]=l.q;});
     const send=async body=>{const r=await fetch(BASE+'sale/'+rf.sid+'/refund',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
       return r.json().catch(()=>({ok:false,error:'Something went wrong.'}));};
-    try{const a=await requestApproval({action:'refund',ref:rf.sid,amount:amt,what:'Refund from '+rf.num,detail:rf.method==='credit'?'Kept as store credit':'Paid back by '+(rf.method==='cash'?'cash':'card'),amountLabel:fmt(amt),verb:'Approve refund'});
+    try{const a=await requestApproval({action:'refund',ref:rf.sid,amount:amt,what:'Refund from '+rf.num,detail:rf.method==='credit'?'Kept as store credit':rf.method==='account'?'Taken off their account':'Paid back by '+(rf.method==='cash'?'cash':'card'),amountLabel:fmt(amt),verb:'Approve refund'});
       const body={lines,method:rf.method,approval_id:a.approval_id,reason:a.reason,till_id:till};
       if(rf.method==='card'&&RT.linked(till)){  // the money goes back through the card machine first
         const pv=await send({...body,preview:true});if(!pv.ok){$('#rfErr').textContent=pv.error;return;}
@@ -129,7 +129,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
       if(!d.ok){$('#rfErr').textContent=d.error;$('#mRefund').classList.add('show');return;}
       if(d.store_credit){const c=d.store_credit;$('#scCode').textContent=c.pretty;$('#scBal').textContent=fmt(c.balance);$('#scWho').textContent=c.customer?'Kept on '+c.customer+'\u2019s store credit. They can also use this code:':'Give the customer this code. They need it to spend the credit:';
         $('#scPrint').href=c.slip_url;$('#mCredit').classList.add('show');return;}
-      toast('Refunded '+fmt(d.amount)+(rf.method==='card'?' to the card.':'. Pay this back to the customer.'));setTimeout(()=>location.reload(),900);}catch(err){}}});
+      toast('Refunded '+fmt(d.amount)+(rf.method==='card'?' to the card.':rf.method==='account'?' off their account.':'. Pay this back to the customer.'));setTimeout(()=>location.reload(),900);}catch(err){}}});
 // a card refund the machine approved but Riyeser never recorded (opened from the Sell screen's list)
 (async function(){const id=new URLSearchParams(location.search).get('refund_txn');if(!id)return;
   const x=((await (await fetch(BASE+'terminal/'+id)).json()).txn)||null;if(!x||x.status!=='approved'||x.refund_id||!x.sale_id||!x.payload)return;

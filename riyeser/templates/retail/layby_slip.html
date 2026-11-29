@@ -1,0 +1,13 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Layby {{ lb.number }}</title>
+<style>body{font:13px/1.45 "Courier New",monospace;margin:0;background:#fff;color:#000}.r{width:72mm;max-width:100%;margin:0 auto;padding:10px 4px}
+.c{text-align:center}h1{font-size:16px;margin:0 0 4px;text-align:center}hr{border:0;border-top:1px dashed #000;margin:8px 0}
+table{width:100%;border-collapse:collapse}td{padding:2px 0;vertical-align:top}td.n{text-align:right;white-space:nowrap}.t td{font-weight:bold;font-size:15px}
+@media print{@page{size:80mm auto;margin:0}}</style></head>
+<body onload="setTimeout(()=>window.print(),300)"><div class="r">
+<h1>{{ company.name }}</h1><div class="c"><b>LAYBY {{ lb.number }}</b><br>{{ lb.created_at[:16] }}</div><hr>
+<div>{{ lb.customer }}{% if lb.phone %}<br>{{ lb.phone }}{% endif %}</div><hr>
+<table>{% for l in lines %}<tr><td>{{ '%g'|format(l.qty) }} x {{ l.description }}</td><td class="n">{{ line_total(l)|money }}</td></tr>{% endfor %}</table><hr>
+<table><tr class="t"><td>TOTAL</td><td class="n">{{ lb.total|money }}</td></tr><tr><td>Paid so far</td><td class="n">{{ lb.paid|money }}</td></tr>
+{% if lb.status == 'open' %}<tr class="t"><td>LEFT TO PAY</td><td class="n">{{ bal|money }}</td></tr>{% else %}<tr><td colspan="2">{{ lb.status|upper }}</td></tr>{% endif %}</table>
+{% if lb.status == 'open' and lb.due_date %}<hr><div class="c">Please pay in full by {{ lb.due_date|ddate }}.<br>Bring this slip when you pay or collect.</div>{% endif %}
+</div></body></html>

@@ -1,0 +1,31 @@
+{% extends "base.html" %}{% block title %}Laybys{% endblock %}
+{% block content %}{% include "retail/_styles.html" %}
+<div class="head"><div><h1>Laybys</h1><p class="sub">Items put aside for a customer with a deposit, paid off over time. The money held is “Customer Deposits” in the books until the layby is completed; then it becomes a sale.</p></div>
+  <div class="actions">{% if not product.pos_separate %}<a class="btn pri" href="{{ url_for('pos.register') }}">Start a layby at the till</a>{% endif %}<a class="btn" href="{{ url_for('help.index') }}#laybys">Help</a></div></div>
+<div class="rt-kpis">
+  <div class="rt-kpi"><div class="lbl">Open laybys</div><div class="val">{{ s.open|length }}</div><div class="note {{ 'bad' if s.overdue }}">{{ s.overdue ~ ' past the pay-by date' if s.overdue else 'None past the pay-by date' }}</div></div>
+  <div class="rt-kpi"><div class="lbl">Deposits held</div><div class="val">{{ s.held|money }}</div>{% if s.ledger == s.held %}<div class="note ok">Matches Customer Deposits in the books</div>{% else %}<div class="note">Customer Deposits in the books: {{ s.ledger|money }} (it also holds other deposits)</div>{% endif %}</div>
+  <div class="rt-kpi"><div class="lbl">Still to be paid</div><div class="val">{{ s.owing|money }}</div><div class="note">When these are completed</div></div>
+</div>
+<div class="card">
+  <form class="rt-bar" method="get"><div><label for="lshow">Show</label><select id="lshow" name="show" onchange="this.form.submit()"><option value="open" {{ 'selected' if show == 'open' }}>Open laybys</option><option value="completed" {{ 'selected' if show == 'completed' }}>Completed</option><option value="cancelled" {{ 'selected' if show == 'cancelled' }}>Cancelled</option></select></div></form>
+  {% if rows %}<div class="tbl"><table><tr><th>Layby</th><th>Customer</th><th>Phone</th><th>Started</th><th>Pay by</th><th class="rt-r">Total</th><th class="rt-r">Paid</th><th class="rt-r">Left to pay</th><th></th></tr>
+    {% for r in rows %}<tr><td><a href="{{ url_for('retail.layby', lid=r.id) }}">{{ r.number }}</a></td><td>{{ r.customer }}</td><td>{{ r.phone or '' }}</td><td>{{ r.created_at[:10]|ddate }}</td>
+      <td>{{ r.due_date|ddate if r.due_date }}{% if r.status == 'open' and r.due_date and r.due_date < s.today %} <span class="badge over">Overdue</span>{% endif %}</td>
+      <td class="rt-r num">{{ r.total|money }}</td><td class="rt-r num">{{ r.paid|money }}</td><td class="rt-r num">{{ ((r.total - r.paid) if r.status == 'open' else 0)|money }}</td>
+      <td class="rt-r"><a class="btn sm" href="{{ url_for('retail.layby', lid=r.id) }}">Open</a></td></tr>{% endfor %}</table></div>
+  {% elif show == 'open' %}<div class="rt-empty"><b>No open laybys</b>At the till, add the items, choose the customer, then tap <b style="display:inline;font-size:inherit">More</b> and <b style="display:inline;font-size:inherit">Put on layby</b>. Take the deposit and the items are held under the customer's name.
+    {% if not product.pos_separate %}<br><a class="btn pri" href="{{ url_for('pos.register') }}">Open the till</a>{% endif %}</div>
+  {% else %}<div class="rt-empty"><b>None yet</b>Laybys that are {{ show }} show here.</div>{% endif %}
+</div>
+<div class="card"><h2 style="margin-top:0">Layby rules</h2>
+  <form method="post" action="{{ url_for('retail.layby_settings') }}"><fieldset {{ 'disabled' if not can_change }} style="border:0;padding:0;margin:0;min-width:0">
+  <div class="rt-set">
+    <div><label for="lmin">Smallest deposit (% of the total)</label><input id="lmin" name="min_deposit_pct" inputmode="numeric" value="{{ c.min_deposit_pct }}"></div>
+    <div><label for="lwk">Weeks to pay it off</label><input id="lwk" name="weeks" inputmode="numeric" value="{{ c.weeks }}"></div>
+    <div><label for="lfp">Fee kept on cancelling (% of the total)</label><input id="lfp" name="cancel_fee_pct" inputmode="numeric" value="{{ c.cancel_fee_pct }}"></div>
+    <div><label for="lfm">…but at least</label><input id="lfm" name="cancel_fee_min" inputmode="decimal" value="{{ c.cancel_fee_min|cents }}"></div>
+    {% if can_change %}<div><button class="btn pri">Save rules</button></div>{% endif %}</div>
+  <p class="muted" style="font-size:13px;margin:12px 0 0">A fee of 0 pays everything back on cancelling. The fee can be changed for one layby when it is cancelled. Layby and refund rules differ between countries and states: check what applies to you.{% if not can_change %} Only an owner or administrator can change the rules.{% endif %}</p>
+  </fieldset></form></div>
+{% endblock %}

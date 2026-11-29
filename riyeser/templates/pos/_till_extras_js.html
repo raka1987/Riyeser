@@ -95,3 +95,43 @@ $('#opGroups').addEventListener('click',e=>{const b=e.target.closest('[data-oc]'
 $('#opAdd').onclick=()=>{const ids=[];optsFor(opItem).forEach(g=>g.choices.forEach(c=>{if((opSel[g.id]||[]).includes(c.id))ids.push(c.id);}));
   show('#mOpt',false);if(add(opItem.id,ids.length?ids:[]))toast(opItem.name+' added');};
 {% endif %}
+{% if 'layby' in extras.on %}
+// ---- laybys: put the sale on the till aside under the customer's name, with a deposit
+let lbDep=0,lbMeth='cash';
+const lbMin=()=>Math.ceil(total()*EX.layby.min_deposit_pct/100);
+function lbDraw(){$$('#lbQuick button').forEach(b=>b.classList.toggle('on',+b.dataset.ld===lbDep));$$('#lbMethod button').forEach(b=>b.classList.toggle('on',b.dataset.lm===lbMeth));
+  $('#lbGo').textContent=lbDep>0?'Take '+fmt(lbDep)+' and put on layby':'Put on layby';}
+MORE.push({key:'layby',title:'Put on layby',sub:'Hold these items with a deposit',run(){
+  if(!cart.length){toast('Add the items first, then put them on layby.');return;}
+  if(cart.some(l=>l.gift)){toast('A gift card can\'t go on layby. Sell it on its own.');return;}
+  if(!cust){toast('Choose the customer first: a layby is kept under their name.');if($('#custBtn'))$('#custBtn').click();return;}
+  const t=total(),m=lbMin(),opts=[m,Math.ceil(t*.25/500)*500,Math.ceil(t*.5/500)*500].filter((v,i,a)=>v>0&&v<t&&a.indexOf(v)===i).slice(0,3);
+  $('#lbInfo').innerHTML=`<span>${esc(CUSTOMERS[CUST_IDS.indexOf(+cust)]||'')}<small>${cart.length} item${cart.length===1?'':'s'} put aside · smallest deposit ${fmt(m)}</small></span><span class="n">${fmt(t)}</span>`;
+  $('#lbQuick').innerHTML=opts.map((v,i)=>`<button type="button" data-ld="${v}">${fmt(v)}</button>`).join('');
+  lbDep=m;lbMeth='cash';$('#lbDep').value='';$('#lbErr').textContent='';
+  const d=new Date();d.setDate(d.getDate()+7*EX.layby.weeks);$('#lbDue').value=ymd(d);lbDraw();show('#mLayby',true);}});
+MORE.push({key:'laybys',title:'Laybys',sub:'Take a payment, complete or cancel',run(){location.href=EX.urls.laybys;}});
+$('#lbQuick').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;lbDep=+b.dataset.ld;$('#lbDep').value='';lbDraw();});
+$('#lbDep').addEventListener('input',()=>{lbDep=money2c($('#lbDep').value);lbDraw();});
+$('#lbMethod').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;lbMeth=b.dataset.lm;lbDraw();});
+$('#lbGo').onclick=async()=>{$('#lbErr').textContent='';$('#lbGo').disabled=true;const at=new Date();
+  const body={lines:cart.map(lineBody),customer_id:cust,deposit:lbDep,method:lbMeth,due:$('#lbDue').value,till_id:till(),order_id:orderId,promo_codes:codes,promo_at:ymd(at)+' '+hhmm(at)};
+  let d=await post(EX.urls.layby,body);
+  if(!d.ok&&d.confirm_key&&confirm(d.error)){body[d.confirm_key]=true;d=await post(EX.urls.layby,body);}
+  $('#lbGo').disabled=false;if(!d.ok){$('#lbErr').textContent=d.error;return;}
+  show('#mLayby',false);$('#ldInfo').innerHTML=`<span>Layby ${esc(d.number)}<small>${fmt(d.paid)} paid · pay by ${esc(d.due||'')}</small></span><span class="n">${fmt(d.balance)} left</span>`;
+  $('#ldNote').textContent=(lbMeth==='cash'&&d.paid?'Put '+fmt(d.paid)+' in the drawer. ':'')+'The items are held for the customer. Find it again under More, Laybys.';$('#ldSlip').href=d.slip_url;
+  if(d.drawer_error)toast('The cash drawer didn\'t open: '+d.drawer_error);reset();loadOrders();show('#mLaybyDone',true);};
+{% endif %}
+{% if 'account_sales' in extras.on %}
+// ---- charge to account: an account customer takes the goods now; the sale is an invoice they pay later
+const ACCT=EX.accounts||{};
+{ const prev=updExtraPay;updExtraPay=()=>{prev();const b=$('#mAccount');if(!b)return;const a=cust?ACCT[cust]:null;b.hidden=!a||!!billPart||paid.some(p=>p.method==='account');if(b.hidden&&method==='account')$('#accountArea').hidden=true;}; }
+function acDraw(){const a=ACCT[cust];if(!a)return;const amt=leftToPay(),over=a.limit&&a.owing+amt>a.limit;
+  $('#acInfo').className='xinfo '+(over?'bad':'ok');
+  $('#acInfo').innerHTML=`<span>${esc(a.name)}<small>Owes ${fmt(a.owing)} now${a.limit?' · limit '+fmt(a.limit):''} · ${a.terms} days to pay</small></span><span class="n">${fmt(amt)}</span>`;
+  $('#acUse').disabled=over||amt<=0;$('#acUse').textContent=over?'Over their credit limit':'Charge '+fmt(amt)+' to account';}
+{ const prev=openExtraPay;openExtraPay=m=>{prev(m);if(m==='account')acDraw();}; }
+$('#acUse').onclick=()=>{const a=ACCT[cust],amt=leftToPay();if(!a||amt<=0)return;paid.push({method:'account',amount:amt,label:'On account',sub:a.name});complete();};
+document.addEventListener('riyeser:sale-done',e=>{const d=e.detail||{},c=d.customer&&ACCT[d.customer.id];if(c)(d.others||[]).forEach(o=>{if(o.label==='On account')c.owing+=o.amount;});});
+{% endif %}

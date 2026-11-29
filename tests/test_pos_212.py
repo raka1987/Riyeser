@@ -721,3 +721,244 @@ def test_the_options_page_for_one_product_and_who_may_change_it(shop):
     r = cash.post(f"/retail/options/item/{shop['tea']}", data={}, follow_redirects=True)
     assert one(shop, "SELECT COUNT(*) FROM item_option_groups WHERE item_id=?", shop["tea"]) == 1
     assert cash.get("/retail/options/group/999").status_code == 404
+
+
+# ================================================================ 4. laybys, and sales charged to account
+def layby(c, s, cust, qty=10, deposit=1000, **kw):
+    return c.post("/pos/layby", json={"lines": [{"item_id": s["tea"], "qty": qty}], "customer_id": cust,
+                                      "deposit": deposit, "method": "cash", "till_id": 1, **kw})
+
+
+def cash_in_till(s):
+    with s["app"].app_context():
+        db = get_db()
+        return L.account_balance(db, linked(db, "pos_cash"))
+
+
+def test_a_layby_holds_a_deposit_as_a_liability_until_it_is_completed(shop):
+    c = shop["admin"]
+    cust = customer(shop)
+    assert b"No open laybys" in c.get("/retail/laybys").data
+    c.post("/pos/shift/open", json={"till_id": 1, "float": "100.00"})
+    r = layby(c, shop, None)
+    assert r.status_code == 400 and "Choose the customer" in r.get_json()["error"]
+    r = layby(c, shop, cust, deposit=3320)
+    assert r.status_code == 400 and "normal sale" in r.get_json()["error"]
+    d = layby(c, shop, cust).get_json()                                     # 10 teas = 33.20, 10.00 deposit
+    assert d["ok"] and d["total"] == 3320 and d["paid"] == 1000 and d["balance"] == 2320 and d["number"] == "LB00001"
+    lid = d["id"]
+    assert bal(shop, "layby_deposits") == 1000 and cash_in_till(shop) == 1000
+    assert one(shop, "SELECT COUNT(*) FROM pos_sales") == 0                   # not a sale yet
+    assert one(shop, "SELECT qty_on_hand FROM items WHERE id=?", shop["tea"]) == 50   # stock stays until handed over
+    with shop["app"].app_context():
+        db = get_db()
+        inc = db.execute("SELECT COALESCE(SUM(l.credit-l.debit),0) FROM journal_lines l JOIN accounts a ON"
+                         " a.id=l.account_id WHERE a.type='income'").fetchone()[0]
+        assert inc == 0 and bal(shop, "gst_collected") == 0                   # no income or tax on a deposit
+    # a later payment; paying it all here is refused (use "pay the rest")
+    r = c.post(f"/retail/laybys/{lid}/pay", data={"amount": "5.00", "method": "card"}, follow_redirects=True)
+    assert b"is left to pay on LB00001" in r.data
+    r = c.post(f"/retail/laybys/{lid}/pay", data={"amount": "18.20", "method": "cash"}, follow_redirects=True)
+    assert b"to finish it" in r.data
+    assert bal(shop, "layby_deposits") == 1500
+    page = c.get(f"/retail/laybys/{lid}").data.decode()
+    assert "Take a payment" in page and "$18.20" in page and "Deposit" in page
+    assert c.get(f"/retail/laybys/{lid}/slip").status_code == 200
+    # the till's close screen counts the cash deposit in the drawer
+    with shop["app"].app_context():
+        from riyeser.views import pos as P
+        db = get_db()
+        with shop["app"].test_request_context():
+            fig = P.shift_figures(db, P.open_shift(db, 1))
+    assert fig["expected"] == 10000 + 1000 and fig["layby"]["taken"] == 1500 and fig["layby"]["card"] == 500
+    # complete it: the sale is made now, paid by the deposits held and the rest in cash
+    r = c.post(f"/retail/laybys/{lid}/complete", data={"method": "cash", "tendered": "20.00"}, follow_redirects=True)
+    assert b"paid in full and handed over" in r.data and b"change" in r.data
+    lb = q(shop, "SELECT * FROM laybys WHERE id=?", lid)[0]
+    assert lb["status"] == "completed" and lb["sale_id"]
+    doc = q(shop, "SELECT * FROM documents WHERE id=?", lb["document_id"])[0]
+    assert doc["status"] == "paid" and doc["total"] == 3320 and doc["tax_total"] == 302
+    assert bal(shop, "layby_deposits") == 0 and bal(shop, "gst_collected") == 302
+    assert one(shop, "SELECT qty_on_hand FROM items WHERE id=?", shop["tea"]) == 40
+    tenders = q(shop, "SELECT method, amount FROM pos_tenders WHERE sale_id=? ORDER BY id", lb["sale_id"])
+    assert [(t["method"], t["amount"]) for t in tenders] == [("deposit", 1500), ("cash", 1820)]
+    assert cash_in_till(shop) == 1000 + 1820
+    assert "Layby deposits" in c.get(f"/pos/receipt/{lb['sale_id']}?view=1").data.decode()
+    assert b"LB00001" in c.get("/retail/laybys?show=completed").data
+    books_ok(shop)
+
+
+def test_cancelling_a_layby_pays_back_the_deposit_less_the_fee_kept(shop):
+    c = shop["admin"]
+    cust = customer(shop)
+    c.post("/retail/laybys/settings", data={"min_deposit_pct": "20", "weeks": "4", "cancel_fee_pct": "10",
+                                            "cancel_fee_min": "2.00"})
+    r = layby(c, shop, cust, deposit=100)
+    lid = layby(c, shop, cust, deposit=1000).get_json()["id"]
+    assert b'value="3.32"' in c.get(f"/retail/laybys/{lid}").data             # 10% of 33.20
+    r = c.post(f"/retail/laybys/{lid}/cancel", data={"fee": "3.30", "refund_method": "cash", "reason": "Moved away"},
+               follow_redirects=True)
+    assert b"cancelled" in r.data and b"6.70" in r.data
+    assert bal(shop, "layby_deposits") == 100                                  # the other (small) layby's
+    assert bal(shop, "layby_fees") == 300 and bal(shop, "gst_collected") == 30       # the fee is income, with tax
+    assert cash_in_till(shop) == 100 + 1000 - 670
+    assert one(shop, "SELECT status FROM laybys WHERE id=?", lid) == "cancelled"
+    assert one(shop, "SELECT COUNT(*) FROM pos_approvals WHERE action='refund'") == 1
+    # to store credit instead of cash
+    lid2 = one(shop, "SELECT id FROM laybys WHERE status='open'")
+    r = c.post(f"/retail/laybys/{lid2}/cancel", data={"fee": "0", "refund_method": "credit"}, follow_redirects=True)
+    assert b"Store credit code" in r.data and bal(shop, "gift_cards") == 100 and bal(shop, "layby_deposits") == 0
+    assert one(shop, "SELECT balance FROM gift_cards WHERE contact_id=?", cust) == 100
+    books_ok(shop)
+
+
+def test_a_small_deposit_and_a_cancellation_need_a_manager(shop):
+    cust = customer(shop)
+    add_user(shop, "sam", "supervisor", "9999", "Sam Supervisor")
+    add_user(shop, "casey", "cashier")
+    c = shop["app"].test_client()
+    c.post("/login", data={"username": "casey", "password": "pw-synthetic1"})
+    r = layby(c, shop, cust, deposit=100)                                     # under 20%
+    assert r.status_code == 400 and "at least 20%" in r.get_json()["error"]
+    lid = layby(c, shop, cust, deposit=700).get_json()["id"]
+    assert b"Manager PIN" in c.get(f"/retail/laybys/{lid}").data
+    r = c.post(f"/retail/laybys/{lid}/cancel", data={"fee": "0", "refund_method": "cash", "manager_pin": "0000"},
+               follow_redirects=True)
+    assert b"A manager needs to approve this" in r.data and one(shop, "SELECT status FROM laybys") == "open"
+    r = c.post(f"/retail/laybys/{lid}/cancel", data={"fee": "0", "refund_method": "cash", "manager_pin": "9999"},
+               follow_redirects=True)
+    assert one(shop, "SELECT status FROM laybys") == "cancelled" and bal(shop, "layby_deposits") == 0
+    books_ok(shop)
+
+
+def test_a_layby_keeps_the_days_prices_and_promotions(shop):
+    c = shop["admin"]
+    cust = customer(shop)
+    c.post("/pos/promotions", data={"what": "save", "name": "Tea time", "kind": "percent", "value": "10",
+                                    "scope": "sale"})
+    lid = layby(c, shop, cust, deposit=1000).get_json()["id"]
+    assert one(shop, "SELECT total FROM laybys WHERE id=?", lid) == 2988      # 33.20 less 10%
+    with shop["app"].app_context():
+        db = get_db()
+        db.execute("UPDATE pos_promotions SET active=0")
+        db.execute("UPDATE items SET sell_price=500 WHERE id=?", (shop["tea"],))     # the price goes up later
+        db.commit()
+    c.post(f"/retail/laybys/{lid}/complete", data={"method": "card"})
+    doc = q(shop, "SELECT d.* FROM documents d JOIN laybys l ON l.document_id=d.id WHERE l.id=?", lid)[0]
+    assert doc["total"] == 2988 and doc["status"] == "paid"
+    books_ok(shop)
+
+
+def account_customer(s, cust, limit="", terms="14"):
+    return s["admin"].post(f"/retail/accounts/{cust}", data={"account_customer": "1", "credit_limit": limit,
+                                                             "terms_days": terms}, follow_redirects=True)
+
+
+def test_charging_a_sale_to_account_leaves_an_open_invoice_in_the_shared_books(shop, monkeypatch):
+    c = shop["admin"]
+    cust = customer(shop, "Example Builders Pty Ltd")
+    tea = [{"item_id": shop["tea"], "qty": 10}]
+    on_acct = [{"method": "account", "amount": 3320}]
+    r = sell(c, tea, customer_id=cust, tenders=on_acct)
+    assert r.status_code == 400 and "Only an account customer" in r.get_json()["error"]
+    assert b"No account customers yet" in c.get("/retail/accounts").data
+    assert b"can now charge sales" in account_customer(shop, cust, limit="50.00").data
+    assert '"account_sales"' in c.get("/pos/").data.decode() and f'"{cust}": ' in c.get("/pos/").data.decode()
+    d = sell(c, tea, customer_id=cust, tenders=on_acct).get_json()
+    assert d["ok"] and d["method"] == "account" and d["change"] == 0
+    doc = q(shop, "SELECT d.* FROM documents d JOIN pos_sales p ON p.document_id=d.id WHERE p.id=?", d["sale_id"])[0]
+    assert doc["status"] == "open" and doc["amount_paid"] == 0 and doc["total"] == 3320
+    from datetime import date, timedelta
+    assert doc["due_date"] == (date.today() + timedelta(days=14)).isoformat()
+    assert cash_in_till(shop) == 0 and one(shop, "SELECT qty_on_hand FROM items WHERE id=?", shop["tea"]) == 40
+    with shop["app"].app_context():
+        db = get_db()
+        assert L.account_balance(db, linked(db, "receivables")) == 3320
+    # over the credit limit: refused, nothing sold
+    r = sell(c, tea, customer_id=cust, tenders=on_acct)
+    assert r.status_code == 400 and "over their credit limit" in r.get_json()["error"]
+    assert one(shop, "SELECT COUNT(*) FROM pos_sales") == 1
+    # part cash, the rest on account
+    d2 = sell(c, [{"item_id": shop["tea"], "qty": 2}], customer_id=cust,
+              tenders=[{"method": "account", "amount": 500}, {"method": "cash", "tendered": 200}]).get_json()
+    assert d2["ok"] and d2["change"] == 200 - 164
+    # Invoices and Accounting see the same invoice, and take the payment
+    for ed in ("invoices", "plus"):
+        monkeypatch.setenv("RIYESER_APP_EDITION", ed)
+        assert doc["number"].encode() in c.get(f"/sale/pay?contact={cust}").data
+        assert b"Example Builders" in c.get("/retail/accounts").data
+    with shop["app"].app_context():
+        db = get_db()
+        L.record_payment(db, "in", cust, linked(db, "default_bank"), TODAY, [(doc["id"], 3320)])
+        db.commit()
+    monkeypatch.setenv("RIYESER_APP_EDITION", "pos")
+    assert one(shop, "SELECT status FROM documents WHERE id=?", doc["id"]) == "paid"
+    books_ok(shop)
+
+
+def test_a_refund_of_an_account_sale_comes_off_what_they_owe(shop):
+    c = shop["admin"]
+    cust = customer(shop, "Example Builders Pty Ltd")
+    account_customer(shop, cust)
+    d = sell(c, [{"item_id": shop["tea"], "qty": 4}], customer_id=cust,
+             tenders=[{"method": "account", "amount": 4 * TEA}]).get_json()
+    info = c.get(f"/pos/sale/{d['sale_id']}/lines").get_json()
+    assert info["method"] == "account" and info["on_account"] == 4 * TEA
+    lid = info["lines"][0]["id"]
+    r = c.post(f"/pos/sale/{d['sale_id']}/refund", json={"lines": {str(lid): 1}, "method": "account", "till_id": 1})
+    assert r.get_json()["ok"]
+    doc = q(shop, "SELECT d.* FROM documents d JOIN pos_sales p ON p.document_id=d.id WHERE p.id=?", d["sale_id"])[0]
+    assert doc["total"] - doc["amount_paid"] == 3 * TEA and doc["status"] == "open" and cash_in_till(shop) == 0
+    with shop["app"].app_context():
+        db = get_db()
+        assert L.account_balance(db, linked(db, "receivables")) == 3 * TEA
+        L.record_payment(db, "in", cust, linked(db, "default_bank"), TODAY, [(doc["id"], 3 * TEA)])
+        db.commit()
+    r = c.post(f"/pos/sale/{d['sale_id']}/refund", json={"lines": {str(lid): 1}, "method": "account", "till_id": 1})
+    assert r.status_code == 400 and "still owing" in r.get_json()["error"]     # it is paid now: refund another way
+    books_ok(shop)
+
+
+def test_laybys_and_account_sales_off_and_on_the_2_11_0_file(old):
+    c = old["admin"]
+    c.get("/pos/")
+    cust = one(old, "SELECT id FROM contacts WHERE name='Sample Customer'")
+    assert one(old, "SELECT account_customer FROM contacts WHERE id=?", cust) == 0
+    d = c.post("/pos/layby", json={"lines": [{"item_id": old["mug"], "qty": 2}], "customer_id": cust,
+                                   "deposit": 1000, "method": "cash", "till_id": 1}).get_json()
+    assert d["ok"] and d["total"] == 3000
+    c.post(f"/retail/laybys/{d['id']}/complete", data={"method": "cash"})
+    assert one(old, "SELECT status FROM laybys") == "completed"
+    with old["app"].app_context():
+        assert books_consistent(get_db()) == []
+    c.post("/pos/setup", data={"mode": "retail", "features_for": "retail", "extras_shown": "1"})
+    assert b"is turned off" in c.get("/retail/laybys").data and b"is turned off" in c.get("/retail/accounts").data
+    r = c.post("/pos/layby", json={"lines": [{"item_id": old["mug"], "qty": 1}], "customer_id": cust, "deposit": 500})
+    assert r.status_code == 400 and "turned off" in r.get_json()["error"]
+
+
+def test_an_account_customer_pays_at_the_till_oldest_invoice_first(shop):
+    c = shop["admin"]
+    cust = customer(shop, "Example Builders Pty Ltd")
+    account_customer(shop, cust)
+    c.post("/pos/shift/open", json={"till_id": 1, "float": "100.00"})
+    for n in (1, 2):
+        assert sell(c, [{"item_id": shop["tea"], "qty": n}], customer_id=cust,
+                    tenders=[{"method": "account", "amount": n * TEA}]).get_json()["ok"]
+    page = c.get("/retail/accounts").data.decode()
+    assert "Take a payment" in page and "$9.96" in page                       # 3 teas owed
+    r = c.post(f"/retail/accounts/{cust}/pay", data={"amount": "20.00", "method": "cash"}, follow_redirects=True)
+    assert b"more than their open invoices" in r.data
+    r = c.post(f"/retail/accounts/{cust}/pay", data={"amount": "5.00", "method": "cash"}, follow_redirects=True)
+    assert b"Payment taken" in r.data
+    docs = q(shop, "SELECT total, amount_paid, status FROM documents WHERE contact_id=? ORDER BY id", cust)
+    assert [(d["amount_paid"], d["status"]) for d in docs] == [(TEA, "paid"), (500 - TEA, "open")]
+    assert cash_in_till(shop) == 500
+    with shop["app"].app_context():
+        from riyeser.views import pos as P
+        db = get_db()
+        with shop["app"].test_request_context():
+            fig = P.shift_figures(db, P.open_shift(db, 1))
+    assert fig["expected"] == 10000 + 500 and fig["account_paid"] == 500 and fig["cash"] == 0
+    assert "On account" in dict(map(tuple, fig["other"]))
+    books_ok(shop)

@@ -17,3 +17,16 @@
   <div id="opGroups"></div><p class="err" id="opErr" style="margin:4px 0 10px"></p>
   <div style="display:flex;gap:10px"><button class="btn" data-close style="flex:1">Cancel</button><button class="btn go" id="opAdd" style="flex:1.6">Add to the sale</button></div></div></div>
 {% endif %}
+{% if 'layby' in extras.on %}
+<div class="modal" id="mLayby"><div class="box"><h2>Put on layby<button class="x" data-close>×</button></h2>
+  <div class="xinfo" id="lbInfo"></div>
+  <div class="lbl" style="margin-top:14px">Deposit paid now</div><div class="amtq" id="lbQuick"></div>
+  <label class="fld"><span>Or type the deposit</span><input id="lbDep" inputmode="decimal" autocomplete="off"></label>
+  <div class="seg sm" id="lbMethod" style="margin-bottom:14px"><button type="button" data-lm="cash" class="on">Cash</button><button type="button" data-lm="card">Card</button></div>
+  <label class="fld"><span>Pay in full by</span><input id="lbDue" type="date"></label>
+  <p class="err" id="lbErr" style="margin:4px 0 10px"></p>
+  <div style="display:flex;gap:10px"><button class="btn" data-close style="flex:1">Cancel</button><button class="btn go" id="lbGo" style="flex:1.6;white-space:normal;line-height:1.25">Put on layby</button></div></div></div>
+<div class="modal" id="mLaybyDone"><div class="box"><h2>On layby<button class="x" data-close>×</button></h2>
+  <div class="xinfo ok" id="ldInfo"></div><p id="ldNote" style="color:var(--muted);margin:12px 0"></p>
+  <div style="display:flex;gap:10px"><a class="btn" id="ldSlip" data-print href="#" style="flex:1">Print the layby slip</a><button class="btn go" data-close style="flex:1.2">Done</button></div></div></div>
+{% endif %}

@@ -52,6 +52,8 @@ table.t td.r,table.t th.r{text-align:right}
           {% if fig.refund_cash %}<div><span>Cash refunds</span><span class="n">−{{ fig.refund_cash|money }}</span></div>{% endif %}
           {% if fig.terminal and fig.terminal.cashout %}<div><span>Cash out given on card payments</span><span class="n">−{{ fig.terminal.cashout|money }}</span></div>{% endif %}
           {% if fig.voids %}<div><span>Voided sales (already taken off)</span><span class="n">{{ fig.voids }}</span></div>{% endif %}
+          {% if fig.layby and fig.layby.cash %}<div><span>Layby payments in cash{{ ' (after refunds)' if fig.layby.refunded }}</span><span class="n">{{ fig.layby.cash|money }}</span></div>{% endif %}
+          {% if fig.moves_cash %}<div><span>Other cash in and out{{ ' (customers paying their account)' if fig.account_paid }}</span><span class="n">{{ fig.moves_cash|money }}</span></div>{% endif %}
           <div class="big"><span>Should be in the drawer</span><span class="n">{{ fig.expected|money }}</span></div>
         </div>
         <div class="var ok" id="var"></div>

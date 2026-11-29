@@ -16,6 +16,10 @@ EXTRAS = [
      "choose the rates", None, False),
     ("modifiers", "Priced options", "Sizes and extras on a product (Large +1.00, extra shot +0.50), chosen at the "
      "till", None, True),
+    ("layby", "Laybys and deposits", "Put items aside with a deposit, take payments, then complete or cancel",
+     None, True),
+    ("account_sales", "Charge to account", "An account customer's sale becomes an invoice they pay later", None,
+     True),
 ]
 EXTRA_KEYS = {e[0] for e in EXTRAS}
 
@@ -75,6 +79,32 @@ def ensure_schema(db):
         item_id INTEGER NOT NULL REFERENCES items(id), group_id INTEGER NOT NULL REFERENCES option_groups(id),
         sort INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (item_id, group_id))""")
     _add(db, "document_lines", (("options", "TEXT"),))     # JSON: what was chosen on this line
+    # ---- laybys (items put aside with a deposit) and sales charged to a customer's account
+    db.execute("""CREATE TABLE IF NOT EXISTS laybys (
+        id INTEGER PRIMARY KEY, number TEXT NOT NULL UNIQUE, contact_id INTEGER NOT NULL REFERENCES contacts(id),
+        status TEXT NOT NULL DEFAULT 'open',       -- open, completed, cancelled
+        lines TEXT NOT NULL,                       -- JSON: the priced lines, fixed when the layby was made
+        total INTEGER NOT NULL, paid INTEGER NOT NULL DEFAULT 0, due_date TEXT, note TEXT,
+        location_id INTEGER REFERENCES stock_locations(id), till_id INTEGER REFERENCES pos_tills(id),
+        sale_id INTEGER REFERENCES pos_sales(id), document_id INTEGER REFERENCES documents(id),
+        cancel_fee INTEGER NOT NULL DEFAULT 0, user_id INTEGER REFERENCES users(id),
+        created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')), closed_at TEXT)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS layby_payments (
+        id INTEGER PRIMARY KEY, layby_id INTEGER NOT NULL REFERENCES laybys(id),
+        kind TEXT NOT NULL,                        -- deposit, payment, refund, fee, applied (to the final sale)
+        method TEXT NOT NULL, amount INTEGER NOT NULL, entry_id INTEGER REFERENCES journal_entries(id),
+        till_id INTEGER REFERENCES pos_tills(id), shift_id INTEGER REFERENCES pos_shifts(id),
+        user_id INTEGER REFERENCES users(id), created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')))""")
+    _add(db, "contacts", (("account_customer", "INTEGER NOT NULL DEFAULT 0"),))   # may charge sales to their account
+    # ---- money through a till that isn't a sale: an account customer paying their account, cash paid in or out
+    db.execute("""CREATE TABLE IF NOT EXISTS pos_till_moves (
+        id INTEGER PRIMARY KEY, till_id INTEGER REFERENCES pos_tills(id), shift_id INTEGER REFERENCES pos_shifts(id),
+        kind TEXT NOT NULL,                        -- account_payment, paid_in, paid_out
+        method TEXT NOT NULL DEFAULT 'cash', amount INTEGER NOT NULL,     -- + into the till, - out of it
+        reason TEXT, account_id INTEGER REFERENCES accounts(id), entry_id INTEGER REFERENCES journal_entries(id),
+        payment_id INTEGER REFERENCES payments(id), contact_id INTEGER REFERENCES contacts(id),
+        user_id INTEGER REFERENCES users(id), approval_id INTEGER REFERENCES pos_approvals(id),
+        created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')))""")
 
 
 # ------------------------------------------------------------ the switches and each feature's settings
@@ -158,6 +188,8 @@ SCREENS = [
     ("gift_cards", "retail.gift_cards", "Gift cards & store credit"),
     ("loyalty", "retail.loyalty", "Loyalty points"),
     ("modifiers", "retail.options", "Product options"),
+    ("layby", "retail.laybys", "Laybys"),
+    ("account_sales", "retail.accounts", "Account customers"),
 ]
 
 

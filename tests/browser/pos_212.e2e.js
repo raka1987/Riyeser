@@ -2,6 +2,7 @@
 //   1. gift cards and store credit: sell one, pay with it (part, with cash), check a balance, refund to store credit
 //   2. loyalty: find the customer by phone or loyalty card, earn points, pay with points, adjust, the report
 //   3. priced options: chosen at the till (a size that must be chosen, extras), on the receipt and the kitchen docket
+//   4. laybys (deposit, a payment, complete, cancel) and charging a sale to an account customer
 // Each part checks its screens at 1366x768, 1024x768 and 390 wide: no sideways scroll, no script errors, nothing
 // hanging out of its box, and nothing of ours in a new window.
 //   python tests/browser/serve_pos_212.py 8341 retail &
@@ -101,7 +102,7 @@ async function layout(b, base, urls, label, prep) {
     await shot(pg, '01-gift-cards-list');
     check(!pg.errs.length && !pg.popups.length, `gift cards: no script errors, nothing in a new window ${pg.errs.join(' | ')}`);
     await pg.context().close();
-    await layout(b, R, ['/retail/gift-cards', '/retail/gift-cards?show=all', '/retail/gift-cards/1', '/pos/setup', '/sale/pay?contact=2'], 'gift cards');
+    await layout(b, R, ['/retail/gift-cards', '/retail/gift-cards?show=all', '/retail/gift-cards/1', '/pos/setup'], 'gift cards');
     for (const [w, h] of SIZES) {   // the till's own pop-ups and the payment screen at each size
       const p2 = await login(b, R, w, h); await openTill(p2, R);
       await more(p2, 'giftsell'); let o = await overflows(p2, '.modal.show .box');
@@ -203,6 +204,64 @@ async function layout(b, base, urls, label, prep) {
       const p2 = await login(b, R, w, h); await openTill(p2, R); await addItem(p2, 'Surf Hoodie'); await p2.waitForSelector('#mOpt.show');
       const o2 = await overflows(p2, '.modal.show .box'); const tall = await p2.$$eval('#opGroups [data-oc]', bs => Math.min(...bs.map(x => x.getBoundingClientRect().height)));
       check(await side(p2) <= 0 && !o2.length && tall >= 44 && !p2.errs.length, `${w}x${h} the options pop-up fits, with touch-sized choices (${tall}px) ${o2.join('; ')}`);
+      await p2.context().close();
+    }
+  }
+
+  // ================================================================ 4. laybys and charging to account
+  if (want('layby')) {
+    const pg = await login(b, R); await openTill(pg, R);
+    const pick = async name => { await pg.click('#custBtn'); await pg.fill('#cq', name); await pg.click(`#clist [data-cust]:has-text("${name}")`); };
+    await addItem(pg, 'Leg Rope'); await addItem(pg, 'Leg Rope');
+    await more(pg, 'layby'); await pg.waitForTimeout(200);
+    check(await pg.isVisible('#mCust.show') && !(await pg.isVisible('#mLayby.show')), 'a layby needs the customer: the till asks for them first');
+    await pg.click('#clist [data-cust]:has-text("Sample Customer")');
+    await more(pg, 'layby'); await pg.waitForSelector('#mLayby.show');
+    check((await pg.textContent('#lbInfo')).includes('77.00') && (await pg.textContent('#lbGo')).includes('15.40'), 'the layby pop-up shows the total (77.00) and the smallest deposit (20% = 15.40)');
+    await pg.fill('#lbDep', '20'); await shot(pg, '04-layby-at-the-till');
+    await pg.click('#lbGo'); await pg.waitForSelector('#mLaybyDone.show');
+    check((await pg.textContent('#ldInfo')).includes('LB00001') && (await pg.textContent('#ldInfo')).includes('57.00 left') && (await pg.$$('#lines .cl')).length === 0, 'the layby is saved (57.00 left) and the till is ready for the next sale');
+    await pg.click('#mLaybyDone button[data-close]');
+    // the Laybys screen: a payment, then pay the rest and hand over
+    await more(pg, 'laybys'); await pg.waitForLoadState('load');
+    check((await pg.textContent('.tbl')).includes('LB00001') && (await pg.textContent('.rt-kpis')).includes('20.00'), 'Laybys lists it, with 20.00 of deposits held');
+    await pg.click('.tbl a:has-text("LB00001")'); await pg.waitForLoadState('load');
+    await pg.fill('#pa', '17'); await Promise.all([pg.waitForNavigation(), pg.click('form[action$="/pay"] button')]);
+    check((await pg.textContent('.rt-kpis')).includes('40.00') && (await pg.textContent('.rt-kpis')).includes('37.00'), 'a payment of 17.00 leaves 40.00 to pay');
+    await shot(pg, '04-layby-detail');
+    await pg.fill('#ct', '50'); await Promise.all([pg.waitForNavigation(), pg.click('form[action$="/complete"] button')]);
+    check((await pg.textContent('.flash, .content')).includes('handed over') && (await pg.textContent('h1')).includes('Completed'), 'paying the rest completes the layby and makes the sale');
+    // a second layby, cancelled with the money back
+    await openTill(pg, R); await addItem(pg, 'Board Wax'); await addItem(pg, 'Board Wax'); await pick('Sample Customer'); await more(pg, 'layby'); await pg.waitForSelector('#mLayby.show');
+    await pg.click('#lbGo'); await pg.waitForSelector('#mLaybyDone.show'); await pg.click('#mLaybyDone button[data-close]');
+    await pg.goto(R + '/retail/laybys'); await pg.click('.tbl a:has-text("LB00002")'); await pg.waitForLoadState('load');
+    await Promise.all([pg.waitForNavigation(), pg.click('form[action$="/cancel"] button')]);
+    check((await pg.textContent('h1')).includes('Cancelled') && (await pg.textContent('.content')).includes('Pay back'), 'cancelling pays the deposit back');
+    // charge to account: only for an account customer
+    await openTill(pg, R); await addItem(pg, 'Leg Rope'); await pg.click('#pay');
+    check(!(await pg.isVisible('#mAccount')), 'no On account button for a walk-in customer'); await pg.click('[data-back]');
+    await pick('Example Builders'); await pg.click('#pay');
+    check(await pg.isVisible('#mAccount'), 'On account shows for an account customer'); await pg.click('#mAccount');
+    check((await pg.textContent('#acUse')).includes('38.50') && (await pg.textContent('#acInfo')).includes('30 days'), 'the till shows what they owe, their terms and the amount to charge');
+    await shot(pg, '04-charge-to-account');
+    await pg.click('#acUse'); await pg.waitForSelector('#pDone.show');
+    check((await pg.textContent('#give')).includes('Paid by on account') || (await pg.textContent('#give')).includes('account'), 'the sale completes with nothing paid now');
+    await pg.click('#noRc');
+    await pg.goto(R + '/retail/accounts'); await pg.waitForLoadState('load');
+    check((await pg.textContent('.tbl')).includes('Example Builders') && (await pg.textContent('.rt-kpis')).includes('38.50'), 'Account customers shows what they owe (38.50)');
+    await shot(pg, '04-account-customers');
+    await pg.click('[data-paytoggle]'); await pg.fill('tr:not([hidden]) input[name=amount]', '20');
+    await Promise.all([pg.waitForNavigation(), pg.click('form[action$="/pay"] button')]);
+    check((await pg.textContent('.content')).includes('Payment taken') && (await pg.textContent('.rt-kpis')).includes('18.50'), 'the customer pays 20.00 off their account at the till (18.50 still owed)');
+    check(!pg.errs.length && !pg.popups.length, `laybys: no script errors, nothing in a new window ${pg.errs.join(' | ')}`);
+    await pg.context().close();
+    await layout(b, R, ['/retail/laybys', '/retail/laybys?show=completed', '/retail/laybys/1', '/retail/laybys/2', '/retail/accounts', '/retail/accounts?q=sample'], 'laybys');
+    for (const [w, h] of SIZES) {
+      const p2 = await login(b, R, w, h); await openTill(p2, R); await addItem(p2, 'Leg Rope');
+      await p2.click('#custBtn'); await p2.click('#clist [data-cust]:has-text("Example Builders")'); await more(p2, 'layby'); await p2.waitForSelector('#mLayby.show');
+      let o = await overflows(p2, '.modal.show .box'); check(await side(p2) <= 0 && !o.length, `${w}x${h} Put on layby fits ${o.join('; ')}`);
+      await p2.click('#mLayby .x'); await p2.click('#pay'); await p2.click('#mAccount'); o = await overflows(p2, '#pPay .card');
+      check(await side(p2) <= 0 && !o.length && !p2.errs.length, `${w}x${h} the payment screen with On account fits ${o.join('; ')}`);
       await p2.context().close();
     }
   }

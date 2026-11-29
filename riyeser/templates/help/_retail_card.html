@@ -27,3 +27,11 @@
 <li><b>Promotions and discounts</b> apply to the item with its options, as one price.</li>
 <li><b>What sold</b> on the Product options page shows how often each choice was chosen and what it added to sales.</li>
 <li>A product with variants gives its options to every variant.</li></ul></div>{% endif %}
+{% if retail_on('layby') or retail_on('account_sales') %}<div class="card"><h2 id="laybys">Laybys and charging to account</h2><ul>
+{% if retail_on('layby') %}<li><b>Start a layby:</b> at the till add the items, choose the customer, then tap <b>More</b> and <b>Put on layby</b>. Take the deposit (cash or card) and choose the pay-by date. Print the layby slip for the customer.</li>
+<li><b>Later payments, finishing and cancelling:</b> <b>More</b>, <b>Laybys</b> (or Laybys in the menu). Open the layby to take a payment, to <b>pay the rest and hand over</b> (this makes the sale and the receipt), or to cancel and pay the customer back, less a fee if you keep one. Cancelling needs a manager.</li>
+<li><b>Prices</b> are fixed on the day the layby starts, promotions included. <b>Stock</b> stays in your count until the layby is completed: the goods are on your shelf, put aside, not sold yet.</li>
+<li><b>In the books:</b> deposits and payments are <b>Customer Deposits</b> (money you hold for the customer). The sale, its {{ tl.tax if tl.has_tax else 'tax' }} and the stock are counted when the layby is completed. Card deposits are keyed into the card machine by hand.</li>{% endif %}
+{% if retail_on('account_sales') %}<li><b>Charge to account:</b> under <b>Account customers</b> in the menu, find the customer, tick “Can charge”, and set their days to pay and a credit limit if you want one. At the till choose that customer and tap <b>On account</b> on the payment screen. The sale becomes an invoice on their account. When they pay, open <b>Account customers</b> and tap <b>Take a payment</b> (cash or card at the till; the oldest invoices are paid first), or use Receive payments in Riyeser Invoices or Accounting.</li>
+<li>A refund of an account sale can go <b>off their account</b> (what they still owe comes down) instead of paying money out.</li>{% endif %}
+<li>Turn these on or off under <b>POS setup</b>, Extras.</li></ul></div>{% endif %}

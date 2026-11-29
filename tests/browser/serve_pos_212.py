@@ -66,6 +66,7 @@ with app.app_context():
     for iid in first_two:
         db.execute("INSERT INTO item_option_groups (item_id, group_id, sort) VALUES (?,?,1)", (iid, g1))
         db.execute("INSERT INTO item_option_groups (item_id, group_id, sort) VALUES (?,?,2)", (iid, g2))
+    db.execute("UPDATE contacts SET account_customer=1, credit_limit=100000 WHERE name='Example Builders Pty Ltd'")
     from riyeser import retail  # noqa: E402
     retail.save_switches(db, set(retail.EXTRA_KEYS))       # every 2.12 extra switched on
     db.execute("UPDATE contacts SET loyalty_points=450, loyalty_code='LOYAL-0001' WHERE name='Sample Customer'")
