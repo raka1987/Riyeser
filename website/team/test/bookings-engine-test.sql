@@ -141,13 +141,46 @@ do $$ declare a jsonb := current_setting('test.av')::jsonb; begin
   assert a::text !~* 'mere|waqa|example\.com', 'no customer details';
 end $$;
 
+-- billing (the Bookings tab in POS and Invoices): done -> ready to bill; a late cancel can carry a fee; billed leaves the list
+select pg_temp.as_user('11111111-1111-1111-1111-111111111111');
+select public.bk_set_status(:'b3id', 'done') ->> 'bill_state' = 'ready' as ready_ok \gset
+\if :ready_ok \else \echo 'done should be ready to bill' \quit \endif
+select public.bk_book(:'ws', format('{"service_id": "%s", "start_at": "2027-03-04T09:00:00+12:00", "resource_id": "%s", "customer": {"name": "Late Larry", "company": "Larry Ltd"}}', :'callout', :'kim')::jsonb) ->> 'id' as late \gset
+select public.bk_cancel(:'late', 1, 'Rang an hour before', true) ->> 'bill_state' = 'ready' as fee_ok \gset
+\if :fee_ok \else \echo 'a late cancel with a fee should be ready to bill' \quit \endif
+select public.bk_bill_list(:'ws') as bl \gset
+select set_config('test.bl', :'bl', false);
+do $$ declare l jsonb := current_setting('test.bl')::jsonb; begin
+  assert jsonb_array_length(l) = 2, 'two ready to bill: ' || l::text;
+  assert (l -> 0 -> 'customer' ->> 'name') is not null and (l -> 0 ->> 'ready')::boolean;
+  assert exists (select 1 from jsonb_array_elements(l) x where x -> 'customer' ->> 'company' = 'Larry Ltd' and (x ->> 'late_fee')::boolean);
+end $$;
+select public.bk_mark_billed(:'b3id', 'Sale 1042') ->> 'bill_state' = 'billed' as billed_ok \gset
+\if :billed_ok \else \echo 'billed' \quit \endif
+select jsonb_array_length(public.bk_bill_list(:'ws')::jsonb) = 1 as left_one \gset
+\if :left_one \else \echo 'billed should leave the list' \quit \endif
+-- fixing a customer's details: a business name and a new email; a bad email is refused
+reset role;
+select customer_id as mere from public.bk_bookings where id = :'b1id' \gset
+set role authenticated;
+select pg_temp.as_user('22222222-2222-2222-2222-222222222222');
+select public.bk_customer_save(:'ws', format('{"id": "%s", "name": "Mere Waqa", "company": "Waqa Plumbing Supplies", "email": "accounts@waqa.example", "phone": "+679 999 0000"}', :'mere')::jsonb);
+select pg_temp.refused(format('select public.bk_customer_save(%L, %L)', :'ws', format('{"id": "%s", "name": "Mere", "email": "not-an-email"}', :'mere')), 'a bad email', 'invalid');
+select pg_temp.as_user('44444444-4444-4444-4444-444444444444');
+select pg_temp.refused(format('select public.bk_customer_save(%L, %L)', :'ws', format('{"id": "%s", "name": "Hacked"}', :'mere')), 'another business editing', 'forbidden');
+select pg_temp.as_user('33333333-3333-3333-3333-333333333333');
+select pg_temp.refused(format('select public.bk_bill_list(%L)', :'ws'), 'View can''t see the billing list', 'forbidden');
+reset role;
+do $$ begin assert (select company from public.bk_customers where email = 'accounts@waqa.example') = 'Waqa Plumbing Supplies'; end $$;
+set role authenticated;
+
 -- the outbox has each change, written with it (sent after commit)
 reset role;
 do $$ begin
-  assert (select count(*) from public.bk_outbox where event = 'booking.created') >= 6;
+  assert (select count(*) from public.bk_outbox where event = 'booking.created') >= 7;
   assert (select count(*) from public.bk_outbox where event = 'booking.rescheduled') = 1;
-  assert (select count(*) from public.bk_outbox where event = 'booking.cancelled') = 1;
-  assert (select count(*) from public.bk_outbox where event = 'booking.status') = 2;
+  assert (select count(*) from public.bk_outbox where event = 'booking.cancelled') = 2;
+  assert (select count(*) from public.bk_outbox where event = 'booking.status') = 3;
   assert exists (select 1 from public.audit_log where action = 'booking.create');
 end $$;
 

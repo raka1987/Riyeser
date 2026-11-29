@@ -11378,6 +11378,15 @@ create table if not exists public.bk_bookings (
 );
 create index if not exists bk_bookings_time on public.bk_bookings (workspace_id, starts_at);
 
+-- (added 29 Nov 2026) the steps the screens show, and billing for the Bookings tab in POS and Invoices
+alter table public.bk_bookings drop constraint if exists bk_bookings_status_check;
+alter table public.bk_bookings add constraint bk_bookings_status_check check (status in ('pending', 'booked', 'confirmed', 'acknowledged', 'on_way', 'arrived',
+  'checked_in', 'in_progress', 'done', 'cancelled', 'no_show'));
+alter table public.bk_bookings add column if not exists bill_state text not null default 'none' check (bill_state in ('none', 'ready', 'billed'));
+alter table public.bk_bookings add column if not exists billed_ref text check (length(billed_ref) <= 60);
+alter table public.bk_bookings add column if not exists billed_at timestamptz;
+alter table public.bk_bookings add column if not exists late_fee boolean not null default false;   -- cancelled late or no-show: charge a fee
+
 create table if not exists public.bk_allocations (
   id bigint generated always as identity primary key,
   workspace_id uuid not null references public.workspaces(id) on delete cascade,
@@ -11569,7 +11578,7 @@ end $$;
 
 create or replace function public.bk_json(b uuid) returns json
   language sql stable security definer set search_path = public as $$
-  select json_build_object('id', x.id, 'ref', x.ref, 'status', x.status, 'version', x.version, 'starts_at', x.starts_at, 'ends_at', x.ends_at,
+  select json_build_object('id', x.id, 'ref', x.ref, 'status', x.status, 'version', x.version, 'bill_state', x.bill_state, 'starts_at', x.starts_at, 'ends_at', x.ends_at,
     'timezone', x.timezone, 'local_start', to_char(x.starts_at at time zone x.timezone, 'YYYY-MM-DD"T"HH24:MI'),
     'service_id', x.service_id, 'customer_id', x.customer_id, 'quantity', x.quantity,
     'resources', (select coalesce(json_agg(a.resource_id order by a.resource_id), '[]') from bk_allocations a where a.booking_id = x.id))
@@ -11688,7 +11697,8 @@ begin
   return bk_json(b.id);
 end $$;
 
-create or replace function public.bk_cancel(booking uuid, version int, reason text default null) returns json
+drop function if exists public.bk_cancel(uuid, int, text);
+create or replace function public.bk_cancel(booking uuid, version int, reason text default null, late_fee boolean default false) returns json
   language plpgsql security definer set search_path = public as $$
 declare b bk_bookings;
 begin
@@ -11698,7 +11708,8 @@ begin
   if b.version <> bk_cancel.version then perform bk_fail('stale', 'Someone else changed this booking just now. It has been reloaded: check it and try again.'); end if;
   if b.status = 'cancelled' then return bk_json(b.id); end if;
   delete from bk_allocations where booking_id = b.id;          -- the time is free again straight away
-  update bk_bookings set status = 'cancelled', cancel_reason = nullif(left(coalesce(reason, ''), 300), ''), version = bk_bookings.version + 1, updated_at = now() where id = b.id;
+  update bk_bookings set status = 'cancelled', cancel_reason = nullif(left(coalesce(reason, ''), 300), ''), version = bk_bookings.version + 1, updated_at = now(),
+    late_fee = coalesce(bk_cancel.late_fee, false), bill_state = case when coalesce(bk_cancel.late_fee, false) and bill_state = 'none' then 'ready' else bill_state end where id = b.id;
   insert into bk_outbox (workspace_id, event, booking_id, payload) values (b.workspace_id, 'booking.cancelled', b.id, jsonb_build_object('ref', b.ref));
   insert into audit_log (workspace_id, action, details) values (b.workspace_id, 'booking.cancel', jsonb_build_object('ref', b.ref));
   return bk_json(b.id);
@@ -11715,14 +11726,15 @@ begin
   lvl := bk_level(b.workspace_id);
   if lvl < 2 and not (lvl = 1 and bk_mine(b.id)) then perform bk_fail('forbidden', 'That isn''t one of your bookings.'); end if;
   perform bk_need(b.workspace_id, least(lvl, 2));
-  if status not in ('confirmed', 'on_way', 'arrived', 'done', 'no_show') then perform bk_fail('invalid', 'That isn''t a status Riyeser knows.'); end if;
+  if status not in ('confirmed', 'acknowledged', 'on_way', 'arrived', 'checked_in', 'in_progress', 'done', 'no_show') then perform bk_fail('invalid', 'That isn''t a status Riyeser knows.'); end if;
   if b.status in ('cancelled') then perform bk_fail('invalid', 'This booking was cancelled.'); end if;
   select * into svc from bk_services where id = b.service_id;
   if status in ('on_way', 'arrived') and not svc.at_customer then
     perform bk_fail('invalid', 'On my way and Arrived are only for services done at the customer''s address.');
   end if;
   if status = 'no_show' then delete from bk_allocations where booking_id = b.id; end if;
-  update bk_bookings set status = bk_set_status.status, version = bk_bookings.version + 1, updated_at = now() where id = b.id;
+  update bk_bookings set status = bk_set_status.status, version = bk_bookings.version + 1, updated_at = now(),
+    bill_state = case when bk_set_status.status = 'done' and bill_state = 'none' then 'ready' else bill_state end where id = b.id;
   insert into bk_outbox (workspace_id, event, booking_id, payload)
     values (b.workspace_id, case status when 'confirmed' then 'booking.confirmed' when 'done' then 'booking.completed' else 'booking.status' end, b.id,
             jsonb_build_object('ref', b.ref, 'status', status));
@@ -11837,14 +11849,69 @@ begin
   return rid;
 end $$;
 
+-- Fix a customer's details (Add & edit): name, business name, email, phone, address. Bookings keep pointing at them.
+create or replace function public.bk_customer_save(ws uuid, c jsonb) returns uuid
+  language plpgsql security definer set search_path = public as $$
+declare cid uuid := (c ->> 'id')::uuid; nm text := left(trim(coalesce(c ->> 'name', '')), 120); em text := lower(left(trim(coalesce(c ->> 'email', '')), 200));
+begin
+  perform bk_need(ws, 2);
+  if cid is null then return bk_customer(ws, c - 'id'); end if;
+  if not exists (select 1 from bk_customers x where x.id = cid and x.workspace_id = ws) then perform bk_fail('not_found', 'That customer isn''t in this business.'); end if;
+  if nm = '' then perform bk_fail('invalid', 'Type the customer''s name.'); end if;
+  if em <> '' and em !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$' then perform bk_fail('invalid', 'That email address doesn''t look right.'); end if;
+  update bk_customers x set name = nm, company = nullif(left(trim(coalesce(c ->> 'company', '')), 120), ''), email = nullif(em, ''),
+    phone = nullif(left(trim(coalesce(c ->> 'phone', '')), 40), ''), address = nullif(left(trim(coalesce(c ->> 'address', '')), 300), ''),
+    search = lower(nm || ' ' || coalesce(c ->> 'company', '') || ' ' || em || ' ' || regexp_replace(coalesce(c ->> 'phone', ''), '[^0-9]', '', 'g'))
+    where x.id = cid;
+  insert into audit_log (workspace_id, action, details) values (ws, 'booking.customer', jsonb_build_object('name', nm));
+  return cid;
+end $$;
+
+-- What the Bookings tab in POS and Invoices lists (Riyeser Central fetches it for the PC): ready to bill (finished,
+-- or cancelled late / no-show with a fee), then today's bookings not billed or cancelled. Customer details included.
+create or replace function public.bk_bill_list(ws uuid) returns json
+  language plpgsql stable security definer set search_path = public as $$
+declare tz text; out json;
+begin
+  if bk_level(ws) < 2 then perform bk_fail('forbidden', 'You don''t have access to bookings in this business.'); end if;
+  tz := bk_tz(ws, null);
+  select coalesce(json_agg(r order by r.ready desc, r.starts_at), '[]') into out from (
+    select b.id, b.ref, b.starts_at, b.ends_at, b.timezone, to_char(b.starts_at at time zone b.timezone, 'YYYY-MM-DD"T"HH24:MI') as local_start,
+      b.status, b.bill_state, b.late_fee, b.bill_state = 'ready' as ready, s.name as service, s.product_ref, s.price_cents,
+      (select string_agg(r.name, ', ' order by r.name) from bk_allocations a join bk_resources r on r.id = a.resource_id where a.booking_id = b.id) as staff,
+      json_build_object('id', c.id, 'name', c.name, 'company', c.company, 'email', c.email, 'phone', c.phone, 'address', coalesce(b.site_address, c.address)) as customer
+    from bk_bookings b join bk_services s on s.id = b.service_id left join bk_customers c on c.id = b.customer_id
+    where b.workspace_id = ws and b.bill_state <> 'billed'
+      and (b.bill_state = 'ready' or (b.status not in ('cancelled', 'no_show') and (b.starts_at at time zone tz)::date = (now() at time zone tz)::date))
+    limit 300) r;
+  return out;
+end $$;
+
+-- POS or Invoices saved the sale / invoice for a booking: it's billed (it leaves the tab on every PC). The sale's own
+-- number is kept so the booking can show it. Billing a cancelled booking is only for its late fee.
+create or replace function public.bk_mark_billed(booking uuid, ref text) returns json
+  language plpgsql security definer set search_path = public as $$
+declare b bk_bookings;
+begin
+  select * into b from bk_bookings where id = booking for update;
+  if b.id is null then perform bk_fail('not_found', 'That booking isn''t there any more.'); end if;
+  perform bk_need(b.workspace_id, 2);
+  if b.bill_state = 'billed' then return bk_json(b.id); end if;
+  update bk_bookings set bill_state = 'billed', billed_ref = nullif(left(coalesce(bk_mark_billed.ref, ''), 60), ''), billed_at = now(), updated_at = now() where id = b.id;
+  insert into bk_outbox (workspace_id, event, booking_id, payload) values (b.workspace_id, 'booking.status', b.id, jsonb_build_object('ref', b.ref, 'billed', bk_mark_billed.ref));
+  return bk_json(b.id);
+end $$;
+
 revoke all on function public.bk_fail(text, text), public.bk_pick(uuid, bk_services, uuid, text, timestamptz, timestamptz, int, uuid, boolean, uuid),
   public.bk_place(bk_bookings, uuid, boolean), public.bk_customer(uuid, jsonb), public.bk_new_ref(uuid), public.bk_in_hours(uuid, text, timestamptz, timestamptz),
   public.bk_need(uuid, int), public.bk_json(uuid), public.bk_tz(uuid, uuid) from public, anon, authenticated;
-revoke all on function public.bk_book(uuid, jsonb, text), public.bk_reschedule(uuid, int, jsonb), public.bk_cancel(uuid, int, text),
+revoke all on function public.bk_book(uuid, jsonb, text), public.bk_reschedule(uuid, int, jsonb), public.bk_cancel(uuid, int, text, boolean),
   public.bk_set_status(uuid, text), public.bk_availability(uuid, uuid, timestamptz, timestamptz, int, uuid, uuid, int),
   public.bk_service_save(uuid, jsonb), public.bk_resource_save(uuid, jsonb), public.bk_location_save(uuid, jsonb),
-  public.bk_exception_add(uuid, uuid, uuid, text, timestamptz, timestamptz, text), public.bk_level(uuid), public.bk_mine(uuid) from public, anon;
-grant execute on function public.bk_book(uuid, jsonb, text), public.bk_reschedule(uuid, int, jsonb), public.bk_cancel(uuid, int, text),
+  public.bk_exception_add(uuid, uuid, uuid, text, timestamptz, timestamptz, text), public.bk_level(uuid), public.bk_mine(uuid),
+  public.bk_customer_save(uuid, jsonb), public.bk_bill_list(uuid), public.bk_mark_billed(uuid, text) from public, anon;
+grant execute on function public.bk_book(uuid, jsonb, text), public.bk_reschedule(uuid, int, jsonb), public.bk_cancel(uuid, int, text, boolean),
   public.bk_set_status(uuid, text), public.bk_availability(uuid, uuid, timestamptz, timestamptz, int, uuid, uuid, int),
   public.bk_service_save(uuid, jsonb), public.bk_resource_save(uuid, jsonb), public.bk_location_save(uuid, jsonb),
-  public.bk_exception_add(uuid, uuid, uuid, text, timestamptz, timestamptz, text), public.bk_level(uuid), public.bk_mine(uuid) to authenticated;
+  public.bk_exception_add(uuid, uuid, uuid, text, timestamptz, timestamptz, text), public.bk_level(uuid), public.bk_mine(uuid),
+  public.bk_customer_save(uuid, jsonb), public.bk_bill_list(uuid), public.bk_mark_billed(uuid, text) to authenticated;
