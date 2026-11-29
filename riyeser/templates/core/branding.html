@@ -40,5 +40,9 @@
 
 <div class="card"><h3>Preview</h3><p class="muted" style="margin-top:0">The top of an invoice (save to update).</p>
 <div class="brand-prev">{{ bmac.letterhead(tl.invoice, (co.invoice_prefix or 'INV') ~ '00123', [('Date', today()|ddate)], b=brand) }}</div></div>
+<div class="card"><h3>Powered by Riyeser</h3>
+<p class="muted" style="margin-top:-4px">Receipts, invoices and other documents end with a small "Powered by Riyeser" line and logo.</p>
+{% if paid %}<label class="check"><input type="checkbox" name="hide_powered" value="1" {{ 'checked' if co.hide_powered }}> Don't show "Powered by Riyeser" (your plan includes this)</label>
+{% else %}<p class="small"><span class="badge">Free or trial</span> It's always shown on free versions and during the free trial. With a paid plan you can switch it off here.</p>{% endif %}</div>
 <button class="btn pri">Save business details</button></form>
 {% endblock %}

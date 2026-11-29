@@ -956,3 +956,34 @@ def test_kitchen_ready_shows_on_the_till_until_collected(shop):
     assert c.get("/pos/ready.json").get_json()["ready"] == []
     c.post(f"/pos/order/{oid}/cancel")
     assert c.get("/pos/ready.json").get_json()["ready"] == []
+
+
+def test_receipts_say_powered_by_riyeser(shop):
+    """Free versions are marketing (the owner, 30 Nov 2026): every receipt ends with "Powered by Riyeser"."""
+    from riyeser import pos_print as PP
+    assert PP.footer_lines({"footer": "Thank you!\nReturns within 14 days"})[-1] == "Powered by Riyeser · riyeser.com"
+    assert PP.footer_lines({"footer": "a\nb\nc\nd\ne\nf"}) == ["a", "b", "c", "d", "Powered by Riyeser · riyeser.com"]
+
+
+def test_powered_by_can_be_switched_off_only_on_a_paid_plan(shop, monkeypatch):
+    """Free versions and trials always show "Powered by Riyeser"; a paying business can switch it off (the owner)."""
+    from riyeser import branding as B, pos_print as PP
+    s, c = shop, shop["c"]
+    page = c.get("/setup/branding/").get_data(as_text=True)
+    assert "always shown on free versions" in page and 'name="hide_powered"' not in page
+    c.post("/setup/branding/", data={"name": "Synthetic Surf Shop", "hide_powered": "1"})      # not paid: ignored
+    with s["app"].app_context():
+        db = get_db()
+        assert db.execute("SELECT hide_powered FROM company").fetchone()[0] == 0
+        assert PP.receipt_brand(db, db.execute("SELECT * FROM company").fetchone(), PP.receipt_settings(db), {"tax": "GST"})[2][-1] == PP.POWERED
+    monkeypatch.setattr(B, "paid_plan", lambda now=None: True)
+    assert 'name="hide_powered"' in c.get("/setup/branding/").get_data(as_text=True)
+    c.post("/setup/branding/", data={"name": "Synthetic Surf Shop", "hide_powered": "1"})
+    with s["app"].app_context():
+        db = get_db()
+        co = db.execute("SELECT * FROM company").fetchone()
+        assert co["hide_powered"] == 1 and B.business_brand(db)["powered"] is False
+        assert PP.POWERED not in PP.receipt_brand(db, co, PP.receipt_settings(db), {"tax": "GST"})[2]
+    monkeypatch.setattr(B, "paid_plan", lambda now=None: False)        # the plan lapses: it shows again
+    with s["app"].app_context():
+        assert B.business_brand(get_db())["powered"] is True

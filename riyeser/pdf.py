@@ -51,7 +51,7 @@ def _t(s):
     return str(s if s is not None else "")
 
 
-# The Riyeser wordmark for the "produced with" line (the same file as the website's assets/logo-wordmark.svg).
+# The Riyeser wordmark for the "Powered by" line (the same file as the website's assets/logo-wordmark.svg).
 WORDMARK = Path(__file__).with_name("static") / "logo-wordmark.svg"
 WORDMARK_RATIO = 388 / 121          # its viewBox: width / height
 _WM_CACHE = {}
@@ -109,21 +109,28 @@ class _PDF(FPDF):
         self.set_y(-12)
         self.set_font(FONT, "", 7.5)
         self.set_text_color(*MUTED)
-        text = _t(f"{self.company['name']}  -  page {self.page_no()}  -  produced with ")
+        if not (self.brand or {}).get("powered", True):   # a paid plan switched "Powered by Riyeser" off
+            self.cell(0, 5, _t(f"{self.company['name']}  -  page {self.page_no()}"), align="C")
+            return
+        text = _t(f"{self.company['name']}  -  page {self.page_no()}  -  Powered by ")
+        tail = _t("  -  riyeser.com")
         logo = _wordmark()
         if logo is None:
-            self.cell(0, 5, text + "Riyeser", align="C")
+            self.cell(0, 5, text + "Riyeser" + tail, align="C")
             return
-        # "... produced with" and the Riyeser wordmark (static/logo-wordmark.svg), centred together on the line
+        # "... Powered by", the Riyeser wordmark and riyeser.com (static/logo-wordmark.svg), centred together on the line
         # (3.4 mm high: its capitals match the 7.5 pt text; its baseline, 78/121 of the way down, sits on the text's)
         h, gap = 3.4, 0.6
         w = h * WORDMARK_RATIO
         tw = self.get_string_width(text)
-        x = (self.w - tw - gap - w) / 2
+        ew = self.get_string_width(tail)
+        x = (self.w - tw - gap - w - ew) / 2
         y = self.get_y()
         self.set_x(x)
         self.cell(tw, 5, text)
         self.image(logo, x=x + tw + gap, y=y + 1.2, h=h, alt_text="Riyeser")
+        self.set_xy(x + tw + gap + w, y)
+        self.cell(ew, 5, tail, link="https://riyeser.com")
 
     def header_block(self, title, number, rows):
         """The business's own letterhead: its logo, name, tax number and contact details on the left (Setup,

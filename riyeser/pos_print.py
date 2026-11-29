@@ -176,13 +176,19 @@ def header_lines(co, rs, labels, brand=None):
     return [str(x) for x in out]
 
 
+# Every receipt ends with this line (the owner, 30 Nov 2026: free versions carry "Powered by Riyeser" as marketing).
+POWERED = "Powered by Riyeser · riyeser.com"
+
+
 def footer_lines(rs, brand=None):
-    """The receipt's footer. Left at the standard "Thank you!", it uses the receipt note from the business details."""
+    """The receipt's footer. Left at the standard "Thank you!", it uses the receipt note from the business details.
+    The last line is POWERED (the business's own lines first, up to 4), unless a paid plan switched it off."""
     text = (rs.get("footer") or "").replace("\r", "")
     note = ((brand or {}).get("footers") or {}).get("receipt")
     if note and text.strip() == RECEIPT_DEFAULTS["footer"]:
         text = str(note).replace("\r", "")
-    return [x for x in text.split("\n") if x.strip()][:4]
+    own = [x for x in text.split("\n") if x.strip()][:4]
+    return own + [POWERED] if (brand or {}).get("powered", True) else own
 
 
 def receipt_brand(db, co, rs, labels):
