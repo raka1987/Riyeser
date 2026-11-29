@@ -274,7 +274,7 @@
     const free = s ? BK.free(s, ds, mins, pref || null, 1) : []; const eligible = RES.filter((r) => canDo(r, s));
     const link = (k, v) => { const p = new URLSearchParams({ svc: sid, d: ds, staff: pref, mins: String(mins), at }); p.set(k, v); return `#new?${p}`; };
     return frame('calendar', `<div class="head"><div><h1>New booking</h1><p>Only times that really are free are shown. You can also type any minute: it's checked when you confirm.${LIVE ? ` Times are <b>${esc(LIVE.tz)}</b> time (<a href="#reports">change</a>).` : ''}</p></div><a class="btn ghost" href="#calendar?d=${ds}">Cancel</a></div>
-      <div id="bkerr"></div>
+      <div id="bkerr">${missingNeed(s) ? `<div class="errbox" role="alert">${esc(missingNeed(s))}</div>` : ''}</div>
       <div class="grid2"><section class="card"><div class="fields">
           <label class="f wide">Service<select class="i" id="bksvc" onchange="BK.set('svc',this.value)">${SERVICES.map((x) => `<option value="${x.id}" ${x.id === sid ? 'selected' : ''}>${esc(x.name)} · ${x.mins} min${x.visit ? ' · visit' : ''}</option>`).join('')}</select>
             <small>${tags(s)}${s.visit ? ` · ${s.travel} min travel before and ${s.buffer} min after are kept free` : s.buffer ? ` · ${s.buffer} min kept free after` : ''}</small></label>
@@ -283,7 +283,7 @@
           <label class="f">Who<select class="i" id="bkwho" onchange="BK.set('staff',this.value)"><option value="">Anyone free (Riyeser picks)</option>${eligible.map((x) => `<option value="${x.id}" ${pref === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
           ${s.capacity > 1 ? `<label class="f">How many people<input class="i" id="bkqty" type="number" min="1" max="${s.capacity}" value="1"></label>` : ''}
           <div class="f wide"><b>Free times on ${esc(nice(ds, { weekday: 'long', day: 'numeric', month: 'short' }))}</b>
-            <div class="times" role="listbox" aria-label="Free times">${free === null ? '<span class="muted small" style="grid-column:1/-1">Finding free times…</span>' : free.map((x) => `<a class="time ${hm(x.t) === at ? 'on' : ''}" role="option" aria-selected="${hm(x.t) === at}" href="${link('at', hm(x.t))}">${hm(x.t)}<small>${esc(((staff(x.r) || {}).name || '').split(' ')[0])}</small></a>`).join('') || `<span class="muted small" style="grid-column:1/-1">${esc((() => { const who = pref ? [staff(pref)].filter(Boolean) : RES.filter((r) => canDo(r, s));
+            <div class="times" role="listbox" aria-label="Free times">${free === null ? '<span class="muted small" style="grid-column:1/-1">Finding free times…</span>' : free.map((x) => `<a class="time ${hm(x.t) === at ? 'on' : ''}" role="option" aria-selected="${hm(x.t) === at}" href="${link('at', hm(x.t))}">${hm(x.t)}<small>${esc(((staff(x.r) || {}).name || '').split(' ')[0])}</small></a>`).join('') || `<span class="muted small" style="grid-column:1/-1">${esc((() => { const need = missingNeed(s); if (need) return need; const who = pref ? [staff(pref)].filter(Boolean) : RES.filter((r) => canDo(r, s) && !r.room);
               if (!who.length) return `Nobody does ${s.name} yet. Add who does it under Services & resources.`;
               if (who.every((r) => !hoursOf(r, ds))) return `${who.length === 1 ? who[0].name + ' doesn\'t' : 'Nobody who does ' + s.name + ' does'} work on ${WD[dow(ds)]}. Try another day, or change working days under Services & resources → Staff and hours.`;
               return ds < TODAY ? 'That day has passed.' : 'Everyone is booked or away that day. Try another day or person, or type a time.'; })())}</span>`}</div>
@@ -302,13 +302,19 @@
           <p class="note" style="margin-top:14px">Bookings doesn't take payment. After the work, staff can open POS or Invoicing with this customer already chosen, and add what to charge there.</p></aside></div>`);
   }
   BK.draft = (k, v) => { draft[k] = v; };
+  const KIND = { room: 'a room', table: 'a table', vehicle: 'a vehicle', equipment: 'equipment', staff: 'a staff member' };
+  /** What a service needs that the business hasn't set up (a room, a vehicle…): the plain reason, or ''. */
+  const missingNeed = (s) => { const k = (s.kinds || []).find((x) => x !== 'staff' && !RES.some((r) => r.room && r.kind === x));
+    return k ? `${s.name} is set to need ${KIND[k]} as well, and there isn't one yet. Add one under Services & resources → Rooms and equipment, or edit ${s.name} and set "It needs" to "One staff member".` : ''; };
+  BK.missingNeed = missingNeed;
   const WD = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
   /** Why a time can't be had, in plain words: in the past, nobody works that day, or each person's own reason. */
   function why(s, ds, start, mins, pref, skip) {
     const now = new Date(); const nowDs = TODAY; const nowMin = now.getHours() * 60 + now.getMinutes();
     if (!LIVE && false) return '';
     if (ds < nowDs || (ds === nowDs && start < nowMin)) return 'That time has already passed. Choose a later time.';
-    const who = pref ? [staff(pref)].filter(Boolean) : RES.filter((r) => canDo(r, s));
+    const need = missingNeed(s); if (need) return need;
+    const who = pref ? [staff(pref)].filter(Boolean) : RES.filter((r) => canDo(r, s) && !r.room);
     if (!who.length) return `Nobody does ${s.name} yet. Add who does it under Services & resources.`;
     if (who.every((r) => !hoursOf(r, ds))) return `${who.length === 1 ? `${who[0].name} doesn't` : 'Nobody who does ' + s.name + ' does'} work on ${WD[dow(ds)]}. Choose another day, or change working days under Services & resources → Staff and hours.`;
     const r = [...new Set(who.map((x) => whyNot(x, s, ds, start, mins, 1, skip, false)).filter(Boolean))].slice(0, 3);
@@ -403,7 +409,7 @@
     if (tab === 'services') {
       const x = edit ? svc(edit) || {} : null;
       body = `<div class="card" style="padding:6px 12px"><table class="t"><thead><tr><th>Service</th><th>Where</th><th>Length</th><th>Needs</th><th>Price guide</th><th></th></tr></thead><tbody>
-        ${SERVICES.map((v) => `<tr><td><b>${esc(v.name)}</b></td><td>${tags(v)}</td><td>${v.mins} min${v.visit && v.travel ? ` · ${v.travel} travel` : ''}${v.buffer ? ` · ${v.buffer} after` : ''}</td><td>${esc(v.who)}</td><td>${esc(v.price || '—')}</td><td>${full ? `<a class="btn sm" href="#services?t=services&edit=${v.id}">Edit</a>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No services yet.</td></tr>'}</tbody></table></div>
+        ${SERVICES.map((v) => `<tr><td><b>${esc(v.name)}</b></td><td>${tags(v)}</td><td>${v.mins} min${v.visit && v.travel ? ` · ${v.travel} travel` : ''}${v.buffer ? ` · ${v.buffer} after` : ''}</td><td>${esc(v.who)}${missingNeed(v) ? ' <span class="pill bad">none set up</span>' : ''}</td><td>${esc(v.price || '—')}</td><td>${full ? `<a class="btn sm" href="#services?t=services&edit=${v.id}">Edit</a>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No services yet.</td></tr>'}</tbody></table></div>
         ${full ? `<form class="card" onsubmit="BK.saveSvc(event)"><h2>${x && x.id ? `Change ${esc(x.name)}` : 'Add a service'}</h2><input type="hidden" name="id" value="${esc((x && x.id) || '')}"><div class="fields">
           <label class="f wide">Name<input class="i" name="name" required value="${esc((x && x.name) || '')}" placeholder="For example Plumbing call-out"></label>
           <div class="f wide"><b>Where is it done?</b><label class="choice"><input type="radio" name="visit" value="0" ${x && x.visit ? '' : 'checked'}><span><b>At your premises</b><br><small class="muted">The customer comes to you</small></span></label>

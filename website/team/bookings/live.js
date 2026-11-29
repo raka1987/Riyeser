@@ -79,7 +79,7 @@
       const N = ok(needs) || [];
       const S = (ok(svcs) || []).filter((s) => s.active).map((s) => { const kinds = N.filter((n) => n.service_id === s.id).map((n) => n.kind);
         return { id: s.id, name: s.name, mins: s.minutes, travel: s.travel_minutes, buffer: s.buffer_after, visit: s.at_customer, price: money(s.price_cents), price_cents: s.price_cents,
-          who: kinds.length ? kinds.join(' and ') : 'One staff member', kinds: kinds.length ? kinds : ['staff'], capacity: s.max_quantity, online: true, product_ref: s.product_ref || '' }; });
+          who: (kinds.length ? kinds : ['staff']).map((k) => ({ staff: 'a staff member', room: 'a room', table: 'a table', vehicle: 'a vehicle', equipment: 'equipment' }[k] || k)).join(' and ').replace(/^a/, 'A'), kinds: kinds.length ? kinds : ['staff'], capacity: s.max_quantity, online: true, product_ref: s.product_ref || '' }; });
       const from = new Date(Date.now() - 45 * 864e5).toISOString(); const to = new Date(Date.now() + 180 * 864e5).toISOString();
       const [bk, al, cu] = await Promise.all([
         sb.from('bk_bookings').select('*').eq('workspace_id', ws).gte('starts_at', from).lte('starts_at', to).order('starts_at').limit(3000),
