@@ -230,6 +230,8 @@ def migrate(db):
     for col in ("pos_pin_hash", "pos_card_hash", "pos_card_last4"):
         if col not in ucols:
             db.execute(f"ALTER TABLE users ADD COLUMN {col} TEXT")
+    if "riyeser_person" not in ucols:   # the Riyeser person this user is (Central → People), when linked; riyeser/linked.py
+        db.execute("ALTER TABLE users ADD COLUMN riyeser_person TEXT")
     if "pos_approval_rules" not in {r["name"] for r in db.execute("PRAGMA table_info(company)")}:
         db.execute("ALTER TABLE company ADD COLUMN pos_approval_rules TEXT")  # JSON; empty = the defaults
     db.execute("""CREATE TABLE IF NOT EXISTS pos_approvals (

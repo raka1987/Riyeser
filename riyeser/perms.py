@@ -195,7 +195,27 @@ def levels_for(user):
             pass
     if user["role"] == "viewer":  # a viewer never changes anything, whatever is saved
         base = {a: min(v, VIEW) for a, v in base.items()}
+    base = _from_central(user, base)
     return _capped(base, user)
+
+
+def _from_central(user, base):
+    """Linked to a business, and this user matched to a Riyeser person: Central → People decides. A program not
+    ticked for them: nothing. Levels set there: those (areas not set: Hidden). The owner: everything. Otherwise as is."""
+    try:
+        from .linked import access_for
+        a = access_for(user)
+    except Exception:  # noqa: BLE001  a damaged people.json never locks anyone out or in
+        return base
+    if not a:
+        return base
+    if a["owner"]:
+        return {k: FULL for k in AREA_KEYS}
+    if not a["allowed"]:
+        return {k: HIDDEN for k in AREA_KEYS}
+    if a["levels"] is None:
+        return base
+    return {k: int(a["levels"].get(k, HIDDEN)) for k in AREA_KEYS}
 
 
 def _capped(levels, user):

@@ -122,6 +122,12 @@ def login():
         else:
             _failed(key, now)
         if ok:
+            from ..linked import blocked_message
+            no = blocked_message(u)   # linked, and Central → People doesn't give them this program
+            if no:
+                flash(no, "error")
+                return render_template("auth/login.html", choices=choices), 403
+        if ok:
             session.clear()
             access = co.access_after_login(u["username"], u["password_hash"])
             access[cid] = u["id"]
@@ -525,14 +531,18 @@ def users():
             others.append({**c, "has": {r["username"] for r in _users_in(c["path"])}})
     offered = perms.presets_for_app()
     app = perms.app_key()
+    from .. import linked
+    people = linked.linked_people()   # linked to a business: each user can be matched to a Riyeser person
     for r in rows:
         r["preset"], r["customised"] = perms.closest_preset(r, offered)
+        r["central"] = linked.access_for(r, people) if people else None
     return render_template("auth/users.html", users=rows, others=others, lst=lst, areas=perms.AREAS, level_names=perms.LEVELS,
                            presets=offered, presets_json=json.dumps({k: v for k, (_, v, _) in offered.items()}),
                            preset_names_json=json.dumps({**{k: n for k, (n, _, _) in offered.items()}, "admin": "Administrator"}),
                            hints_json=json.dumps({**{k: h for k, (_, _, h) in offered.items()}, "admin": perms.HINTS["admin"]}),
                            default_preset=perms.DEFAULT_PRESET.get(app, "readonly"),
-                           till_pins=app in ("pos", None), levels=perms.levels_for)
+                           till_pins=app in ("pos", None), levels=perms.levels_for,
+                           riyeser_people=(people or {}).get("people") if people else None)
 
 
 @bp.route("/users/save", methods=["POST"])
@@ -554,9 +564,15 @@ def save_user():
             if not others:
                 raise ValueError("Keep at least one active administrator, or nobody could manage users.")
         levels = perms.parse_form(f)
+        was = db.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
+        from ..linked import access_for
+        c = access_for(was) if was else None
+        if c and (c["owner"] or not c["allowed"] or c["levels"] is not None):
+            levels = json.loads(was["perms"]) if was["perms"] else None   # set in Central → People: what's here stays as it was
         db.execute("UPDATE users SET full_name=?, role=?, active=?, perms=?, email=? WHERE id=?",
-                   (f.get("full_name"), role, active, None if role == "admin" else json.dumps(levels),
+                   (f.get("full_name"), role, active, None if role == "admin" or levels is None else json.dumps(levels),
                     _email_field(f), uid))
+        _save_riyeser_person(db, uid, f)
         _save_till_pin(db, uid, f, active)
         if f.get("password"):
             check_password_rules(f["password"])
@@ -566,7 +582,7 @@ def save_user():
                 from .. import companies as co
                 session["pwv"] = {**(session.get("pwv") or {}), co.current_id(): pw_mark(new_hash)}  # you stay signed in
         name = db.execute("SELECT username FROM users WHERE id=?", (uid,)).fetchone()["username"]
-        audit(db, "save_user", f"{name}: {role}" + ("" if role == "admin" else " " + ", ".join(f"{a}={v}" for a, v in levels.items())))
+        audit(db, "save_user", f"{name}: {role}" + ("" if role == "admin" or not levels else " " + ", ".join(f"{a}={v}" for a, v in levels.items())))
     else:
         if not f.get("username", "").strip() or not f.get("password"):
             raise ValueError("Username and password are required.")
@@ -595,10 +611,30 @@ def save_user():
                             (f["username"].strip(), generate_password_hash(f["password"]), f.get("full_name"), role,
                              json.dumps(levels) if levels else None, _email_field(f))).lastrowid
         _save_till_pin(db, new_id, f, 1)
+        _save_riyeser_person(db, new_id, f)
         audit(db, "add_user", f"{f['username'].strip()}: {preset}")
     _copy_to_other_companies(db, f)
     flash("User saved.", "ok")
     return redirect(url_for("auth.users"))
+
+
+def _save_riyeser_person(db, uid, f):
+    """Users & roles → "Riyeser person" (only shown while linked): who this user is in Central → People. Only someone
+    in this business's people.json; empty unmatches (the program decides again)."""
+    if "riyeser_person" not in f:
+        return
+    from .. import linked
+    pid = (f.get("riyeser_person") or "").strip()
+    d = linked.linked_people()
+    if pid and not (d and any(x["id"] == pid for x in d["people"])):
+        raise ValueError("Choose a person from your business in Riyeser Central → People.")
+    if pid and db.execute("SELECT 1 FROM users WHERE riyeser_person=? AND id<>?", (pid, uid)).fetchone():
+        raise ValueError("That Riyeser person is already matched to another user here.")
+    old = db.execute("SELECT username, riyeser_person FROM users WHERE id=?", (uid,)).fetchone()
+    if (old["riyeser_person"] or "") != pid:
+        db.execute("UPDATE users SET riyeser_person=? WHERE id=?", (pid or None, uid))
+        who = next((x["name"] for x in (d or {"people": []})["people"] if x["id"] == pid), "")
+        audit(db, "riyeser_person", f"{old['username']}: {('matched to ' + who) if pid else 'no longer matched'}")
 
 
 def _save_till_pin(db, uid, f, active):

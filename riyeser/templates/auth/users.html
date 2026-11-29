@@ -1,7 +1,8 @@
 {% extends "base.html" %}{% block title %}Users{% endblock %}
 {% import "_list.html" as ls %}
 {% block content %}
-<style>.user-tags{margin-top:6px;display:flex;gap:6px;flex-wrap:wrap}.preset-hint{margin:6px 0 0;max-width:340px;line-height:1.4}
+<style>.central-note{border-left:4px solid var(--accent,#1d4ed8);line-height:1.5}.central-set{margin:10px 0 0;padding:8px 12px;border-radius:8px;background:var(--soft,#eef3ff);font-size:13.5px}
+.central-set.bad{background:#fdecec;color:#9b1c1c}[data-from-central] .presets{display:none}.user-tags{margin-top:6px;display:flex;gap:6px;flex-wrap:wrap}.preset-hint{margin:6px 0 0;max-width:340px;line-height:1.4}
 .preset-field{min-width:240px}</style>
 <div class="head"><div><h1>Users &amp; roles</h1><p class="sub">Choose what each person can see and change. Administrators can do everything, including managing users.</p></div></div>
 
@@ -9,6 +10,8 @@
   <span><i class="lv0"></i>Hidden — not shown at all</span><span><i class="lv1"></i>View — look and print only</span>
   <span><i class="lv2"></i>Add &amp; edit — but not delete or void</span><span><i class="lv3"></i>Full — including delete and void</span></div>
 
+{% if riyeser_people is not none %}<div class="card central-note"><b>Linked to your business in Riyeser.</b> Match each user here to a <b>Riyeser person</b>. Then which programs they can open and what they can do are set in one place: <b>Riyeser Central → Control centre → People</b>. Users not matched keep the access you set here. Administrators here can always manage this program.
+  <form method="post" action="{{ url_for('core.linked') }}" style="display:inline"><button class="btn sm" style="margin-left:6px">Open Riyeser Central</button></form></div>{% endif %}
 {{ ls.bar(lst, sort_select=True) }}
 {% if not users %}<div class="card"><p class="muted" style="margin:0">Nobody matches these filters. <a href="{{ lst.clear_url() }}">Clear filters</a></p></div>{% endif %}
 {% for u in users %}{% set L = levels(u) %}
@@ -28,14 +31,19 @@
       <div><label>New password</label><input name="password" type="password" placeholder="Leave blank to keep"></div>
       {% if till_pins %}<div class="pin-field"><label for="tp{{ u.id }}">Till PIN <span class="muted small">({{ 'PIN set' if u.pos_pin_hash else 'No PIN' }})</span></label><input id="tp{{ u.id }}" name="till_pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" autocomplete="new-password" placeholder="{{ 'New PIN to reset it' if u.pos_pin_hash else '4 to 6 numbers' }}" title="4 to 6 numbers">
         {% if u.pos_pin_hash %}<label class="check small" style="margin-top:6px"><input type="checkbox" name="till_pin_remove" value="1"> Remove PIN</label>{% endif %}</div>{% endif %}
+      {% if riyeser_people is not none %}<div><label for="rp{{ u.id }}">Riyeser person</label><select id="rp{{ u.id }}" name="riyeser_person">
+        <option value="">Not matched (set here)</option>
+        {% for x in riyeser_people if x.id %}<option value="{{ x.id }}" {{ 'selected' if u.riyeser_person == x.id }}>{{ x.name }}{% if x.role == 'owner' %} · owner{% elif x.job %} · {{ x.job|capitalize }}{% endif %}{% if not u.riyeser_person and (u.full_name or '')|lower == x.name|lower %} (same name){% endif %}</option>{% endfor %}</select></div>{% endif %}
       <label class="check" style="margin-top:22px"><input type="checkbox" name="active" value="1" {{ 'checked' if u.active }}> Active</label>
     </div>
   </div>
-  <div class="perm-wrap" {% if u.role == 'admin' %}hidden{% endif %}>
+  {% set C = u.central %}{% set from_central = C and u.role != 'admin' and (C.owner or not C.allowed or C.levels is not none) %}
+  {% if C and u.role != 'admin' %}<div class="central-set {{ 'bad' if not C.allowed }}" data-central-set>{% if not C.allowed %}<b>Can’t open this program.</b> It isn’t ticked for {{ C.person.name }} in Riyeser Central → People.{% elif from_central %}<b>Set in Riyeser Central → People</b> for {{ C.person.name }}{% if C.person.code %} (joined with code {{ C.person.code }}){% endif %}. Change it there: every linked program follows it.{% else %}Matched to {{ C.person.name }}. Riyeser Central → People hasn’t set their access yet, so it’s set here.{% endif %}</div>{% endif %}
+  <div class="perm-wrap" {% if u.role == 'admin' %}hidden{% endif %} {% if from_central %}data-from-central{% endif %}>
     <div class="presets"><span class="muted">Quick set:</span>{% for key, (name, _, _) in presets.items() %}<button type="button" class="btn sm" data-preset="{{ key }}">{{ name }}</button>{% endfor %}</div>
     <table class="perm-grid"><tr><th>Area</th>{% for v, name in level_names %}<th class="c">{{ name }}</th>{% endfor %}</tr>
     {% for a, name, desc in areas %}<tr><td><b>{{ name }}</b><div class="muted small">{{ desc if tl.bas or 'GST/BAS' not in desc else desc.replace('GST/BAS', tl.report if tl.has_tax else 'tax reports') }}</div></td>
-      {% for v, _ in level_names %}<td class="c"><input type="radio" name="perm_{{ a }}" value="{{ v }}" {{ 'checked' if L[a] == v }} {{ 'disabled' if u.role == 'viewer' and v > 1 }} aria-label="{{ name }}: {{ level_names[v][1] }}"></td>{% endfor %}</tr>{% endfor %}
+      {% for v, _ in level_names %}<td class="c"><input type="radio" name="perm_{{ a }}" value="{{ v }}" {{ 'checked' if L[a] == v }} {{ 'disabled' if (u.role == 'viewer' and v > 1) or from_central }} aria-label="{{ name }}: {{ level_names[v][1] }}"></td>{% endfor %}</tr>{% endfor %}
     </table>
   </div>
   <div class="admin-note muted" {% if u.role != 'admin' %}hidden{% endif %}>Administrators have full access to every area.</div>
