@@ -38,7 +38,8 @@ class FakeEvent:
 class FakeWindow:
     def __init__(self, wv, title, url, js_api=None, **kw):
         self.wv, self.title, self.url, self.js_api, self.kw = wv, title, url, js_api, kw
-        self.events = types.SimpleNamespace(closing=FakeEvent(), closed=FakeEvent(), loaded=threading.Event())
+        self.events = types.SimpleNamespace(closing=FakeEvent(), closed=FakeEvent(), loaded=threading.Event(),
+                                            before_show=FakeEvent())
         self.open = True
         self.loads, self.js = [], []
         self.answer = "close"      # what the page answers to evaluate_js
@@ -229,6 +230,24 @@ def test_webview2_is_asked_for_the_windows_print_box():
         "--disable-features=ElasticOverscroll", "--some-flag", "--disable-print-preview"]
     env = {"RIYESER_PRINT_PREVIEW": "1"}
     assert not desktop.use_system_print_dialog(env) and "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS" not in env
+
+
+def test_every_window_gets_the_windows_print_box_before_it_shows():
+    wv = FakeWebview()
+    w, g = desktop.open_main_window(wv, "Riyeser POS", HOME + "/pos/", HOME)
+    other = desktop.new_window(wv, "Other", HOME + "/x")
+    for x in (w, other):        # pywebview (WinForms): the WebView2 is made, not started yet
+        x.native = types.SimpleNamespace(webview=types.SimpleNamespace(CreationProperties=types.SimpleNamespace(
+            AdditionalBrowserArguments="--disable-features=ElasticOverscroll --allow-file-access-from-files")))
+        x.events.before_show.set()
+        x.events.before_show.set()     # once only
+        assert x.native.webview.CreationProperties.AdditionalBrowserArguments.split() == [
+            "--disable-features=ElasticOverscroll", "--allow-file-access-from-files", "--disable-print-preview"]
+    plain = desktop.new_window(wv, "Plain", HOME, print_box=False)
+    assert plain.events.before_show.items == []
+    odd = desktop.new_window(wv, "Odd", HOME)   # not WebView2: nothing happens, nothing breaks
+    odd.native = None
+    assert odd.events.before_show.set() is False
 
 
 # ================================================================ the real main(), with the stand-in pywebview

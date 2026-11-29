@@ -84,8 +84,9 @@ _PYWEBVIEW_ARGS = "--disable-features=ElasticOverscroll"   # what pywebview itse
 
 def use_system_print_dialog(env=None):
     """Make WebView2 show the Windows print box instead of its full-window print preview. pywebview gives no option
-    for it, so it goes in WebView2's own environment variable (read when the window's WebView2 starts). Turn it off
-    with RIYESER_PRINT_PREVIEW=1."""
+    for it: it goes on each window's WebView2 start-up arguments (add_print_arg, before the window shows) and, for
+    any WebView2 started some other way, in WebView2's own environment variable (which WebView2 ignores when the
+    program passes arguments of its own, as pywebview does). Turn it off with RIYESER_PRINT_PREVIEW=1."""
     env = os.environ if env is None else env
     if env.get("RIYESER_PRINT_PREVIEW") == "1":
         return False
@@ -97,6 +98,30 @@ def use_system_print_dialog(env=None):
         parts.insert(0, _PYWEBVIEW_ARGS)
     env["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = " ".join(parts + [PRINT_PREVIEW_ARG])
     return True
+
+
+def add_print_arg(window):
+    """pywebview's `before_show` (WinForms + WebView2): the window's WebView2 is made but not started yet (it starts
+    when the window first shows), so its start-up arguments can still take the Windows print box. Every window gets
+    the same arguments: WebView2 windows sharing a profile must."""
+    try:
+        props = window.native.webview.CreationProperties
+        args = props.AdditionalBrowserArguments or ""
+        if PRINT_PREVIEW_ARG not in args.split():
+            props.AdditionalBrowserArguments = (args + " " + PRINT_PREVIEW_ARG).strip()
+        return True
+    except Exception:   # not WebView2 (macOS, Linux), or a pywebview that works differently: the print preview stays
+        return False
+
+
+def new_window(webview_mod, title, url, print_box=True, **kw):
+    """Every window this program opens: with the Windows print box when print_box (see use_system_print_dialog)."""
+    w = webview_mod.create_window(title, url, **kw)
+    if print_box:
+        def before_show():   # returns nothing: a False from an event handler can mean "don't" to pywebview
+            add_print_arg(w)
+        w.events.before_show += before_show
+    return w
 
 
 # the till page answers: 'asked' when it is showing "Close Riyeser POS?", anything else means close now
@@ -115,6 +140,7 @@ class MainWindowGuard:
 
     def __init__(self, home, ask_first=False, clock=time.monotonic, spawn=None):
         self.window = None
+        self.print_box = False   # the Windows print box (open_main_window)
         self.home = home
         self.ask_first = ask_first
         self.clock = clock
@@ -205,11 +231,12 @@ def close_others(webview_mod, main):
                 pass
 
 
-def open_main_window(webview_mod, title, url, home, ask_first=False):
+def open_main_window(webview_mod, title, url, home, ask_first=False, print_box=True):
     """The one main window, with its guard (X / Alt+F4) and the pages' api. Returns (window, guard)."""
     guard = MainWindowGuard(home, ask_first=ask_first)
-    window = webview_mod.create_window(title, url, width=1360, height=860, min_size=(1000, 650),
-                                       js_api=DesktopApi(guard))
+    window = new_window(webview_mod, title, url, print_box, width=1360, height=860, min_size=(1000, 650),
+                        js_api=DesktopApi(guard))
+    guard.print_box = print_box
     guard.window = window
     window.events.closing += guard.on_closing
     window.events.closed += lambda: close_others(webview_mod, window)
@@ -242,17 +269,24 @@ def window_selftest(webview_mod, window, guard, home, out):
         res["steps"].append(dict(name=name, ok=bool(ok), **kw))
         return ok
 
-    def alive():
-        try:
-            return window in webview_mod.windows and window.evaluate_js("1+1") == 2
-        except Exception:
-            return False
+    def alive():   # the window is there and its page answers (it may be loading again: give it 15 s)
+        for _ in range(15):
+            if window not in webview_mod.windows:
+                return False
+            try:
+                if window.evaluate_js("1+1") == 2:
+                    return True
+            except Exception:
+                pass
+            time.sleep(1)
+        return False
 
     def run():
         try:
             window.events.loaded.wait(60)
             step("main window loaded", alive())
-            sec = webview_mod.create_window("Second window", home + "/login", width=500, height=400)
+            sec = new_window(webview_mod, "Second window", home + "/login", getattr(guard, "print_box", True),
+                             width=500, height=400)
             sec.events.loaded.wait(60)
             sec.destroy()
             time.sleep(2)
@@ -282,7 +316,7 @@ def window_selftest(webview_mod, window, guard, home, out):
                 lines = [ln for ln in cmd.splitlines() if ln.strip()]
                 browser = [ln for ln in lines if "--type=" not in ln]
                 step("WebView2 started with the Windows print box (" + PRINT_PREVIEW_ARG + ")",
-                     PRINT_PREVIEW_ARG in cmd, info_only=True, processes=len(lines),
+                     PRINT_PREVIEW_ARG in cmd, info_only=not guard.print_box, processes=len(lines),
                      env=os.environ.get("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"),
                      browser_cmdline=(browser[0] if browser else (lines[0] if lines else ""))[:600])
             res["ok"] = all(s["ok"] for s in res["steps"] if not s.get("info_only"))
@@ -370,8 +404,9 @@ def main(argv=None):
             webview.settings["ALLOW_DOWNLOADS"] = True  # PDFs, CSV exports
         except Exception:
             pass
-        use_system_print_dialog()
-        window, guard = open_main_window(webview, app_name, url + start_path(args.page), url, ask_first=is_pos_app())
+        box = use_system_print_dialog()
+        window, guard = open_main_window(webview, app_name, url + start_path(args.page), url, ask_first=is_pos_app(),
+                                         print_box=box)
         if args.window_selftest:
             window_selftest(webview, window, guard, url, args.window_selftest)
 
