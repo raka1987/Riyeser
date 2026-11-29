@@ -39,7 +39,7 @@
     return frame;
   }
   let box = null;
-  function view(url, title) {
+  function view(url, title, opts) {
     if (!box) {
       box = document.createElement('div');
       box.id = 'inappViewer'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
@@ -65,6 +65,8 @@
       document.addEventListener('keydown', e => { if (e.key === 'Escape' && box && !box.hidden) box.querySelector('[data-iv=close]').click(); });
     }
     box.querySelector('.iv-t').textContent = title || 'Document';
+    // a form in the panel (+ New product) has no Print or Save a copy
+    box.querySelector('[data-iv=print]').style.display = box.querySelector('[data-iv=save]').style.display = opts && opts.form ? 'none' : '';
     box.querySelector('[data-iv=save]').href = url;
     box.querySelector('iframe').src = url;
     box.hidden = false;
@@ -148,7 +150,7 @@
     e.preventDefault(); e.stopPropagation();
     pickFor = a.getAttribute('data-new-item') || null;
     const u = new URL(a.href, location.href); u.searchParams.set('picker', '1');
-    view(u.href, (a.textContent || 'New product').replace(/^\+\s*/, '').trim());
+    view(u.href, (a.textContent || 'New product').replace(/^\+\s*/, '').trim(), { form: true });
   }, true);
   function itemAdded(it) {
     const label = it.sku && it.sku !== it.name ? it.name + ' (' + it.sku + ')' : it.name;
