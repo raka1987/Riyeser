@@ -25,26 +25,23 @@ def _one(app, sql, args=()):
 
 
 def test_bookings_app_shows_the_calendar_only(tmp_path, monkeypatch):
+    """The Bookings program opens on the new Bookings screens (30 Nov 2026), and only its own screens."""
     app, c, item = make(tmp_path, monkeypatch, "bookings")
-    home = c.get("/")   # Today is the home screen: today's bookings, who owes you, follow-ups
-    assert home.status_code == 200 and "Today's bookings" in home.get_data(as_text=True)
-    assert "Bills due" not in home.get_data(as_text=True) and "Low stock" not in home.get_data(as_text=True)
-    page = c.get("/bookings/").get_data(as_text=True)
-    assert "Riyeser Bookings" in page and "ed-book" in page and "No staff yet" in page   # blank: nothing added
-    c.post("/bookings/setup/starters")
-    assert "Staff 1" in c.get("/bookings/").get_data(as_text=True)   # suggested staff for trades jobs
+    home = c.get("/")
+    assert home.status_code == 302 and home.headers["Location"].endswith("/bk2/")
+    assert c.get("/bookings/").headers["Location"].endswith("/bk2/")
+    page = c.get("/bk2/").get_data(as_text=True)
+    assert "Riyeser Bookings" in page and "bookings2/local.js" in page
     for gone in ("Bank accounts", "General journal", "Enter bill", "Payroll"):
         assert gone not in page, gone
     for url in ("/banking/", "/purchase/new", "/inventory/count", "/pos/"):
         r = c.get(url)
-        assert r.status_code == 302 and r.headers["Location"].endswith("/bookings/"), url
-    assert c.get("/bookings/week").status_code == 200 and c.get("/bookings/list").status_code == 200
-    assert c.get("/bookings/setup").status_code == 200
+        assert r.status_code == 302 and r.headers["Location"].endswith("/bk2/"), url
 
 
 @pytest.mark.parametrize("mode,who", [("jobs", "Staff 1"), ("appointments", "Staff 1"), ("tables", "Table 1")])
 def test_each_kind_of_business(tmp_path, monkeypatch, mode, who):
-    app, c, item = make(tmp_path, monkeypatch, "bookings")
+    app, c, item = make(tmp_path, monkeypatch, None)
     with app.app_context():
         get_db().execute("UPDATE company SET bookings_mode=?", (mode,))
         get_db().commit()
@@ -58,7 +55,7 @@ def test_each_kind_of_business(tmp_path, monkeypatch, mode, who):
 
 
 def test_book_clash_and_invoice(tmp_path, monkeypatch):
-    app, c, item = make(tmp_path, monkeypatch, "bookings")
+    app, c, item = make(tmp_path, monkeypatch, None)
     c.post("/bookings/setup/starters")                  # the suggested staff and job types
     cust = _cust(app)
     staff = _one(app, "SELECT id FROM booking_resources")["id"]
@@ -129,7 +126,7 @@ def test_new_customer_from_the_booking_form(tmp_path, monkeypatch):
 
 
 def test_table_bigger_than_its_seats_is_refused(tmp_path, monkeypatch):
-    app, c, item = make(tmp_path, monkeypatch, "bookings")
+    app, c, item = make(tmp_path, monkeypatch, None)
     with app.app_context():
         get_db().execute("UPDATE company SET bookings_mode='tables'")
         get_db().commit()
@@ -140,13 +137,20 @@ def test_table_bigger_than_its_seats_is_refused(tmp_path, monkeypatch):
 
 
 def test_bookings_trial_then_licence(tmp_path, monkeypatch):
+    """The new Bookings keeps the free trial: the days left on top; when it ends new bookings pause (all still to see)."""
     app, c, item = make(tmp_path, monkeypatch, "bookings")
+    svc = c.post("/bk2/api/service", json={"name": "Visit", "minutes": 60}).get_json()
+    c.post("/bk2/api/resource", json={"name": "Sam", "kind": "staff"})      # no hours set: any time
     _trial(tmp_path, 10)
-    assert "Free trial · 80 days left" in c.get("/bookings/").get_data(as_text=True)
+    assert "Free trial · 80 days left" in c.get("/bk2/").get_data(as_text=True)
+    args = {"service_id": svc, "start_at": "2031-03-04 10:00", "customer": {"name": "X"}}
     _trial(tmp_path, 95)
-    assert "90-day free trial has ended" in _book(c, title="X").get_data(as_text=True)
+    r = c.post("/bk2/api/book", json=args)
+    assert r.status_code == 400 and "90-day free trial has ended" in r.get_json()["error"]["message"]
+    assert c.get("/bk2/api/state").status_code == 200          # still there to see
     _trial(tmp_path, 95, licensed=True)
-    assert "Visit saved" in _book(c, title="X").get_data(as_text=True)
+    assert c.post("/bk2/api/book", json=args).status_code == 200
+    assert "Free trial" not in c.get("/bk2/").get_data(as_text=True)
 
 
 @pytest.mark.parametrize("edition", ["basics", "plus", "invoices", "pos"])
