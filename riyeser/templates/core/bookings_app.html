@@ -1,11 +1,10 @@
 {% extends "base.html" %}{% block title %}Riyeser Bookings{% endblock %}
 {% block content %}
-<div class="head"><div><h1>Riyeser Bookings</h1><p class="sub">Jobs, call-outs and appointments for your whole team, on every PC and phone.</p></div></div>
-<div class="card"><p>Riyeser Bookings is online: the same calendar on every computer and phone in your business, with your own booking page for customers. When a job is done, <b>Convert to Sale</b> sends it here: open <b>From Bookings</b> in the menu.</p>
-<ul><li>Call-outs at the customer's address, or in-house appointments</li><li>Each staff member's free times, leave and working hours</li><li>Your own booking page and QR code, with the customer's own link to cancel</li></ul>
-<p class="row" style="gap:10px;flex-wrap:wrap">
-{% if installed %}<form method="post" style="display:inline"><button class="btn pri">Open Riyeser Bookings</button></form>{% endif %}
-<a class="btn {{ 'pri' if not installed }}" href="https://riyeser.com/link/bookings/" target="_blank" rel="noopener">Open in your browser</a>
-{% if not installed %}<a class="btn" href="{{ download }}" target="_blank" rel="noopener">⬇ Get the Riyeser Bookings program</a>{% endif %}</p>
-<p class="small muted">Free for 90 days, then {{ prices.bookings }} a month per business.</p></div>
+<div class="head"><div><h1>Riyeser Bookings</h1><p class="sub">Book and schedule jobs, appointments or restaurant tables — then invoice them here.</p></div></div>
+<div class="card"><p>Bookings is its own app. It opens <b>the same company file</b> as this one, so your customers are already there, and when you click <b>Invoice this</b> on a booking, the invoice appears here straight away.</p>
+<ul><li>Trades &amp; site jobs: jobs at the customer's address, given to your staff</li><li>Appointments: services with a staff member, at your place</li><li>Restaurant tables: tables for a party, alongside Riyeser POS</li></ul>
+{% if installed %}<p><b>Riyeser Bookings is installed on this computer.</b></p>
+<form method="post"><button class="btn pri">Open Riyeser Bookings</button></form>
+{% else %}<p>Free for 90 days, then {{ prices.bookings }} a month per business.</p>
+<a class="btn pri" href="{{ download }}" target="_blank" rel="noopener">⬇ Download Riyeser Bookings</a>{% endif %}</div>
 {% endblock %}

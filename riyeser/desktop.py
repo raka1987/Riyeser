@@ -451,39 +451,6 @@ def start_path(page):
     return START_PAGES.get((page or "").strip().lower(), "")
 
 
-# Riyeser Bookings on Windows (the owner, 30 Nov 2026): the program opens the new, online Riyeser Bookings (the same
-# calendar on every PC and phone: riyeser.com/link/bookings) in its own window, instead of the older bookings kept in
-# the company file on one PC. Signed in once, it stays signed in (the window keeps its own storage under
-# %LOCALAPPDATA%\Riyeser\Bookings\web). No window toolkit: the web browser.
-BOOKINGS_WEB = "https://riyeser.com/link/bookings/"
-
-
-def bookings_storage():
-    base = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), ".riyeser")
-    return os.path.join(base, "Riyeser", "Bookings", "web")
-
-
-def run_online_bookings(app_name, webview_mod=None):
-    url = os.environ.get("RIYESER_BOOKINGS_URL") or BOOKINGS_WEB
-    store = bookings_storage()
-    try:
-        os.makedirs(store, exist_ok=True)
-        if webview_mod is None:
-            import webview as webview_mod
-        try:
-            webview_mod.settings["ALLOW_DOWNLOADS"] = True              # calendar files (.ics), QR codes
-            webview_mod.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True   # maps, links that open a new tab
-        except Exception:
-            pass
-        webview_mod.create_window(app_name, url, width=1360, height=860, min_size=(1000, 650))
-        webview_mod.start(private_mode=False, storage_path=store)
-        return 0
-    except Exception as e:  # no app window here: the browser
-        print(f"(No app window available: {e}; opening Riyeser Bookings in your browser.)")
-        webbrowser.open(url)
-        return 0
-
-
 def main(argv=None):
     from .db import EDITIONS, POS_APP, INVOICES_APP, BOOKINGS_APP, ESTIMATE_APP
     from .edition import app_edition, is_pos_app, is_invoices_app, is_bookings_app, is_estimate_app
@@ -506,8 +473,6 @@ def main(argv=None):
         from .cli import main as cli_main
         return cli_main(([] if not args.data_dir else ["--data-dir", args.data_dir]) + [args.command] + rest)
 
-    if is_bookings_app() and not args.no_window and not args.window_selftest:
-        return run_online_bookings(app_name)   # Riyeser Bookings is the online calendar now (30 Nov 2026)
     from .cli import data_dir, _configure
     # the free trial's registry copy (HKCU\Software\Riyeser\Trial, riyeser/trial_guard.py): Windows only, the app itself
     from .trial_guard import use_windows_defaults
