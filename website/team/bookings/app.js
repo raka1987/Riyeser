@@ -274,39 +274,55 @@
     const mins = parseInt(q.get('mins'), 10) || s.mins; const at = q.get('at') || '';
     const eligible = RES.filter((r) => canDo(r, s));
     const link = (k, v) => { const p = new URLSearchParams({ svc: sid, d: ds, staff: pref, mins: String(mins), at }); p.set(k, v); return `#new?${p}`; };
-    return frame('calendar', `<div class="head"><div><h1>New booking</h1><p>Only times that really are free are shown. You can also type any minute: it's checked when you confirm.${LIVE ? ` Times are <b>${esc(LIVE.tz)}</b> time (<a href="#reports">change</a>).` : ''}</p></div><a class="btn ghost" href="#calendar?d=${ds}">Cancel</a></div>
+    const sec = (n, t) => `<h3 class="step"><span>${n}</span>${t}</h3>`;
+    return frame('calendar', `<div class="head"><div><h1>New booking</h1><p>Tap a day, then a free time.${LIVE ? ` Times are ${esc(LIVE.tz)} time (<a href="#reports">change</a>).` : ''}</p></div></div>
       <div id="bkerr">${missingNeed(s) ? `<div class="errbox" role="alert">${esc(missingNeed(s))}</div>` : ''}</div>
-      <div class="grid2"><section class="card"><div class="fields">
-          <label class="f wide">Service<select class="i" id="bksvc" onchange="BK.set('svc',this.value)">${SERVICES.map((x) => `<option value="${x.id}" ${x.id === sid ? 'selected' : ''}>${esc(x.name)} · ${x.mins} min${x.visit ? ' · call-out' : ' · in-house'}</option>`).join('')}</select>
-            <small>${tags(s)}${[s.visit && s.travel ? `${s.travel} min travel before` : '', s.buffer ? `${s.buffer} min kept free after` : ''].filter(Boolean).map((x) => ` · ${x}`).join('')}</small></label>
-          <div class="f wide"><b>Day</b><div class="days" role="listbox" aria-label="Day">${[...Array(14)].map((_, i) => addDays(TODAY, i)).map((d) => `<a class="day ${d === ds ? 'on' : ''} ${hoursOfAny(s, d) ? '' : 'off'}" role="option" aria-selected="${d === ds}" href="${link('d', d).replace(/&at=[^&]*/, '&at=')}"><small>${d === TODAY ? 'Today' : esc(nice(d, { weekday: 'short' }))}</small><b>${Number(d.slice(8))}</b><small>${esc(nice(d, { month: 'short' }))}</small></a>`).join('')}</div>
-            <span class="row small"><span class="muted">Another date:</span><input class="i" id="bkday" type="date" value="${ds}" onchange="BK.set('d',this.value)" style="width:170px"></span></div>
-          <label class="f">How long<span class="row"><input class="i" id="bkmins" type="number" min="5" step="1" value="${mins}" style="width:110px" onchange="BK.set('mins',this.value)"> <span class="muted">minutes</span></span><small>Any length, to the minute</small></label>
-          <label class="f">Who<select class="i" id="bkwho" onchange="BK.set('staff',this.value)"><option value="">Anyone free (Riyeser picks)</option>${eligible.map((x) => `<option value="${x.id}" ${pref === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
+      <div class="grid2"><section class="card bkform">
+        ${sec(1, 'Service')}
+        <div class="stack">
+          <label class="f"><select class="i" id="bksvc" aria-label="Service" onchange="BK.set('svc',this.value)">${SERVICES.map((x) => `<option value="${x.id}" ${x.id === sid ? 'selected' : ''}>${esc(x.name)} (${x.visit ? 'call-out' : 'in-house'})</option>`).join('')}</select>
+            <small>${s.visit ? 'Call-out: you go to the customer' : 'In-house: the customer comes to you'}${[s.visit && s.travel ? `${s.travel} min travel before` : '', s.buffer ? `${s.buffer} min kept free after` : ''].filter(Boolean).map((x) => ` · ${x}`).join('')}</small></label>
+          <div class="pair">
+            <label class="f">How long (minutes)<input class="i" id="bkmins" type="number" min="5" step="1" inputmode="numeric" value="${mins}" onchange="BK.set('mins',this.value)"></label>
+            <label class="f">Who<select class="i" id="bkwho" onchange="BK.set('staff',this.value)"><option value="">Anyone free</option>${eligible.filter((r) => !r.room).map((x) => `<option value="${x.id}" ${pref === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
+          </div>
           ${s.capacity > 1 ? `<label class="f">How many people<input class="i" id="bkqty" type="number" min="1" max="${s.capacity}" value="1"></label>` : ''}
-          <div class="f wide"><b>Free times on ${esc(nice(ds, { weekday: 'long', day: 'numeric', month: 'short' }))}</b>
-            ${(() => { const need = missingNeed(s); if (need) return `<p class="muted small">${esc(need)}</p>`;
-              const people = (pref ? [staff(pref)] : eligible.filter((r) => !r.room)).filter(Boolean);
-              if (!people.length) return `<p class="muted small">Nobody does ${esc(s.name)} yet. Add who does it under <a href="#services?t=staff">Set up → Staff and hours</a>.</p>`;
-              return `<div class="avail">${people.map((r) => { const h = hoursOf(r, ds); const list = h ? BK.free(s, ds, mins, r.id, 1) : [];
-                const pick = (t) => { const p = new URLSearchParams({ svc: sid, d: ds, staff: r.id, mins: String(mins), at: hm(t) }); return `#new?${p}`; };
-                return `<div class="arow"><div class="who"><span class="av">${esc(r.short || r.name.slice(0, 2))}</span><span><b>${esc(r.name)}</b><small>${h ? `Works ${hm(h[0])}–${hm(h[1] % 1440 || 1440).replace('24:00', '00:00')}` : `Not working ${WD[dow(ds)].replace(/s$/, '')}`}</small></span></div>
-                  <div class="times">${!h ? '<span class="muted small">Not working this day</span>' : list === null ? '<span class="muted small">Finding free times…</span>' : list.length ? list.map((x) => `<a class="time ${hm(x.t) === at && (pref === r.id) ? 'on' : ''}" role="option" href="${pick(x.t)}">${hm(x.t)}</a>`).join('') : `<span class="muted small">${ds < TODAY ? 'That day has passed' : 'Fully booked or away'}</span>`}</div></div>`; }).join('')}</div>`; })()}
-            <span class="row small"><span class="muted">Or type any time:</span><input class="i" id="bkat" type="time" step="60" value="${at || draft.at || ''}" oninput="BK.draft('at',this.value)" style="width:130px"></span></div>
-          <label class="f">Customer's name<input class="i" id="bkname" list="bkcust" value="${esc(draft.name || '')}" oninput="BK.draft('name',this.value)" placeholder="Start typing: existing customers are suggested">
-            <datalist id="bkcust">${CUSTOMERS.map((c) => `<option value="${esc(c.name)}">`).join('')}</datalist></label>
-          <label class="f">Business name<input class="i" id="bkcompany" value="${esc(draft.company || '')}" oninput="BK.draft('company',this.value)" placeholder="If it's a business"></label>
-          <label class="f">Phone<input class="i" id="bkphone" value="${esc(draft.phone || '')}" oninput="BK.draft('phone',this.value)"></label>
-          <label class="f wide">Email<input class="i" id="bkemail" type="email" value="${esc(draft.email || '')}" oninput="BK.draft('email',this.value)"><small>The confirmation goes here, with Add to calendar.</small></label>
-          ${s.visit ? `<label class="f wide">Where (the customer's address)<input class="i" id="bkwhere" value="${esc(draft.where || '')}" oninput="BK.draft('where',this.value)"></label>` : ''}
-          <label class="f wide">Notes for staff<textarea class="i" id="bknotes" oninput="BK.draft('notes',this.value)" placeholder="e.g. Gate code 1234, dog in the yard">${esc(draft.notes || '')}</textarea></label>
         </div>
-        <div class="row" style="margin-top:14px"><span class="grow"></span><a class="btn" href="#calendar?d=${ds}">Cancel</a><button class="btn pri" onclick="BK.confirm('${sid}','${ds}','${pref}',${mins})">Confirm booking</button></div></section>
+        ${sec(2, 'Day')}
+        <div class="days" role="listbox" aria-label="Day">${[...Array(14)].map((_, i) => addDays(TODAY, i)).map((d) => `<a class="day ${d === ds ? 'on' : ''} ${hoursOfAny(s, d) ? '' : 'off'}" role="option" aria-selected="${d === ds}" href="${link('d', d).replace(/&at=[^&]*/, '&at=')}"><small>${d === TODAY ? 'Today' : esc(nice(d, { weekday: 'short' }))}</small><b>${Number(d.slice(8))}</b><small>${esc(nice(d, { month: 'short' }))}</small></a>`).join('')}</div>
+        <label class="f inline">Another date<input class="i" id="bkday" type="date" value="${ds}" onchange="BK.set('d',this.value)"></label>
+        ${sec(3, `Time on ${esc(nice(ds, { weekday: 'short', day: 'numeric', month: 'short' }))}`)}
+        ${(() => { const need = missingNeed(s); if (need) return `<p class="muted small">${esc(need)}</p>`;
+          const people = (pref ? [staff(pref)] : eligible.filter((r) => !r.room)).filter(Boolean);
+          if (!people.length) return `<p class="muted small">Nobody does ${esc(s.name)} yet. Add who does it under <a href="#services?t=staff">Set up → Staff and hours</a>.</p>`;
+          return `<div class="avail">${people.map((r) => { const h = hoursOf(r, ds); const list = h ? BK.free(s, ds, mins, r.id, 1) : [];
+            const pick = (t) => { const p = new URLSearchParams({ svc: sid, d: ds, staff: r.id, mins: String(mins), at: hm(t) }); return `#new?${p}`; };
+            return `<div class="arow"><div class="who"><span class="av">${esc(r.short || r.name.slice(0, 2))}</span><span><b>${esc(r.name)}</b><small>${h ? `Works ${hm(h[0])}–${hm(h[1] % 1440 || 1440).replace('24:00', '00:00')}` : `Not working ${WD[dow(ds)].replace(/s$/, '')}`}</small></span></div>
+              <div class="times">${!h ? '<span class="muted small">Not working this day</span>' : list === null ? '<span class="muted small">Finding free times…</span>' : list.length ? list.map((x) => `<a class="time ${hm(x.t) === at && (pref === r.id) ? 'on' : ''}" role="option" href="${pick(x.t)}">${hm(x.t)}</a>`).join('') : `<span class="muted small">${ds < TODAY ? 'That day has passed' : 'Fully booked or away'}</span>`}</div></div>`; }).join('')}</div>`; })()}
+        <label class="f inline">Or type a time<input class="i" id="bkat" type="time" step="60" value="${at || draft.at || ''}" oninput="BK.draft('at',this.value)"></label>
+        ${sec(4, 'Customer')}
+        <div class="stack">
+          <p class="muted small" style="margin:0">A person's name, a business name, or both.</p>
+          <div class="pair">
+            <label class="f">Name<input class="i" id="bkname" list="bkcust" autocomplete="off" value="${esc(draft.name || '')}" oninput="BK.draft('name',this.value);BK.fillCust(this.value)" placeholder="Start typing to find"><datalist id="bkcust">${CUSTOMERS.map((c) => `<option value="${esc(c.name)}">`).join('')}</datalist></label>
+            <label class="f">Business name<input class="i" id="bkcompany" value="${esc(draft.company || '')}" oninput="BK.draft('company',this.value)" placeholder="If it's a business"></label>
+          </div>
+          <div class="pair">
+            <label class="f">Phone<input class="i" id="bkphone" type="tel" value="${esc(draft.phone || '')}" oninput="BK.draft('phone',this.value)"></label>
+            <label class="f">Email<input class="i" id="bkemail" type="email" value="${esc(draft.email || '')}" oninput="BK.draft('email',this.value)"></label>
+          </div>
+          <label class="f">${s.visit ? 'Address (where to go)' : 'Address'}<input class="i" id="bkwhere" autocomplete="street-address" value="${esc(draft.where || '')}" oninput="BK.draft('where',this.value)" placeholder="${s.visit ? 'Street, town' : 'Optional'}"></label>
+          <label class="f">Notes for staff<textarea class="i" id="bknotes" oninput="BK.draft('notes',this.value)" placeholder="For example gate code 1234, dog in the yard">${esc(draft.notes || '')}</textarea></label>
+        </div>
+        <div class="actions"><a class="btn" href="#calendar?d=${ds}">Cancel</a><button class="btn pri" onclick="BK.confirm('${sid}','${ds}','${pref}',${mins})">Confirm booking</button></div></section>
         <aside class="card"><h2>Summary</h2><div class="kv"><span>Service</span><b>${esc(s.name)}</b><span>When</span><b>${esc(nice(ds, { weekday: 'short', day: 'numeric', month: 'short' }))}${at ? `, ${at}–${hm(toMin(at) + mins)}` : ' (choose a time)'}</b>
             <span>With</span><b>${pref ? esc(staff(pref).name) : 'Anyone free'}</b><span>Price guide</span><b>${esc(s.price || '—')}</b></div>
-          <p class="note" style="margin-top:14px">Bookings doesn't take payment. After the work, staff can open POS or Invoicing with this customer already chosen, and add what to charge there.</p></aside></div>`);
+          <p class="note" style="margin-top:14px">Bookings doesn't take payment. After the work, open POS or Invoicing with this customer already chosen and add what to charge there.</p></aside></div>`);
   }
-  BK.draft = (k, v) => { draft[k] = v; };
+  BK.draft = (k, v) => { draft[k] = v; const e = document.getElementById('bkerr'); if (e && /name or their business/.test(e.textContent)) e.innerHTML = ''; };
+  /** Picking an existing customer fills in their business, phone, email and address (only boxes still empty). */
+  BK.fillCust = (n) => { const c = CUSTOMERS.find((x) => x.name.toLowerCase() === String(n).trim().toLowerCase()); if (!c) return;
+    [['bkcompany', 'company', c.company], ['bkphone', 'phone', c.phone], ['bkemail', 'email', c.email], ['bkwhere', 'where', c.address]].forEach(([id, k, v]) => { const el = document.getElementById(id); if (el && !el.value && v) { el.value = v; draft[k] = v; } }); };
   const hoursOfAny = (s, d) => RES.some((r) => !r.room && canDo(r, s) && hoursOf(r, d));
   const KIND = { room: 'a space (room, chair or bay)', table: 'a table', vehicle: 'a vehicle', equipment: 'equipment', staff: 'a staff member' };
   /** What a service needs that the business hasn't set up (a room, a vehicle…): the plain reason, or ''. */
@@ -332,7 +348,8 @@
   BK.confirm = async (sid, ds, pref, mins) => {
     const v = (id) => (document.getElementById(id) || {}).value || '';
     const at0 = v('bkat'); if (/^\d{1,2}:\d{2}$/.test(at0) && /already passed/.test(why(svc(sid), ds, toMin(at0), mins, pref || null))) { document.getElementById('bkerr').innerHTML = '<div class="errbox" role="alert">That time has already passed. Choose a later time.</div>'; window.scrollTo(0, 0); return; }
-    const name = v('bkname').trim(); const existing = CUSTOMERS.find((c) => c.name.toLowerCase() === name.toLowerCase());
+    const name = v('bkname').trim() || v('bkcompany').trim(); const existing = CUSTOMERS.find((c) => c.name.toLowerCase() === name.toLowerCase());
+    if (!name) { document.getElementById('bkerr').innerHTML = '<div class="errbox" role="alert">Type the customer\'s name or their business name.</div>'; window.scrollTo(0, 0); return; }
     try {
       const b = await BK.book({ svc: sid, date: ds, staff: pref, mins, at: v('bkat'), cust: existing ? existing.id : null, name, company: v('bkcompany'), phone: v('bkphone'), email: v('bkemail'), where: v('bkwhere'), notes: v('bknotes'), qty: v('bkqty') });
       Object.keys(draft).forEach((k) => delete draft[k]);

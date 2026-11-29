@@ -199,3 +199,25 @@ details.more > .fields { margin-top: 8px; }
 .arow .time { min-height: 42px; }
 .fields > *, .grid2 > *, .f { min-width: 0; } .days { max-width: 100%; }
 @media (max-width: 760px) { .arow .times { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; } .arow .time { min-height: 40px; font-size: 14px; } }
+
+/* New booking, tidied for phones (owner, 30 Nov): numbered steps, every box the same height and full width, even gaps.
+   16px text in boxes so iPhones don't zoom in when you tap one (the "jumbled" look). */
+input.i, select.i, textarea.i { font-size: 16px; min-height: 48px; box-sizing: border-box; max-width: 100%; }
+input.i[type=date], input.i[type=time] { -webkit-appearance: none; appearance: none; display: block; min-width: 0; width: 100%; line-height: 46px; text-align: left; }
+input.i[type=date]::-webkit-date-and-time-value, input.i[type=time]::-webkit-date-and-time-value { text-align: left; }
+.bkform h3.step { display: flex; align-items: center; gap: 10px; margin: 24px 0 12px; font-size: 17px; color: var(--ink, #1f2a3a); }
+.bkform h3.step:first-child { margin-top: 0; }
+.bkform h3.step span { width: 26px; height: 26px; border-radius: 50%; background: var(--bk); color: #fff; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.bkform .stack { display: flex; flex-direction: column; gap: 14px; }
+.bkform .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.bkform label.f.inline { margin-top: 12px; }
+.bkform .avail + label.f.inline, .bkform p + label.f.inline { margin-top: 14px; }
+.bkform .actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); }
+.bkform .actions .btn { min-height: 48px; padding: 0 20px; }
+.bkform .days { margin: 0 -2px; }
+@media (max-width: 760px) {
+  .bkform .pair { grid-template-columns: 1fr; }
+  .bkform .actions { flex-direction: column-reverse; } .bkform .actions .btn { width: 100%; justify-content: center; }
+  .content .card.bkform { overflow-x: hidden; padding: 16px; }
+  .arow { padding: 10px; } .arow .times { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; } .arow .time { min-width: 0; }
+}
