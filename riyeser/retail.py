@@ -24,6 +24,8 @@ EXTRAS = [
      "back the difference", None, True),
     ("labels", "Barcode and shelf labels", "Print labels with name, price and barcode; make barcodes for products "
      "that have none", None, True),
+    ("deals", "Buy X get Y and bundles", "Promotions such as buy 2 get 1 free, or three items together for one "
+     "price", None, True),
 ]
 EXTRA_KEYS = {e[0] for e in EXTRAS}
 
@@ -100,6 +102,11 @@ def ensure_schema(db):
         till_id INTEGER REFERENCES pos_tills(id), shift_id INTEGER REFERENCES pos_shifts(id),
         user_id INTEGER REFERENCES users(id), created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')))""")
     _add(db, "contacts", (("account_customer", "INTEGER NOT NULL DEFAULT 0"),))   # may charge sales to their account
+    # ---- promotions: buy X get Y, and bundles (riyeser/pos_promos.py)
+    _add(db, "pos_promotions", (("buy_qty", "INTEGER"), ("get_qty", "INTEGER"),
+                                ("get_scope", "TEXT"),            # same (as what is bought), item, category
+                                ("get_item_id", "INTEGER REFERENCES items(id)"), ("get_category", "TEXT"),
+                                ("bundle_items", "TEXT")))        # JSON [{"item_id": 3, "qty": 1}, ...]
     # ---- exchanges: a return and a new sale in one step
     _add(db, "pos_refunds", (("exchange_amount", "INTEGER NOT NULL DEFAULT 0"),      # went to a new sale, not paid back
                              ("exchange_sale_id", "INTEGER REFERENCES pos_sales(id)")))

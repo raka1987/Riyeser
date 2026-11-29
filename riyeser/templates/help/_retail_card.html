@@ -48,3 +48,9 @@
 <li><b>What is on a label:</b> the name, the price as the customer pays it, the barcode and (if you tick it) the product code.</li>
 <li><b>Products with no barcode:</b> press <b>Make barcodes</b> and Riyeser gives each one a 13-number in-store barcode (starting with 20, the range kept for a shop's own numbers). Until then the label carries the product code as a barcode, which the till scans as well.</li>
 <li>The barcodes are made on this PC: nothing is sent anywhere and it works without the internet.</li></ul></div>{% endif %}
+{% if retail_on('deals') %}<div class="card"><h2 id="deals">Buy X get Y and bundles</h2><ul>
+<li>Both are made under <b>Promotions</b>, with the same dates, days, times and promo codes as any promotion.</li>
+<li><b>Buy X get Y:</b> choose what must be bought (a product, a category or anything), how many, and what the customer gets: more of the same, another product, or something from another category, free (100% off) or at a percentage off. The cheapest matching items get the discount. Examples: buy 2 get 1 free; buy a coffee, get a muffin half price.</li>
+<li><b>Bundle:</b> choose the products that go together and one price for the set. Whenever a sale has the whole set, those items come to the bundle's price. Two sets on one sale count twice.</li>
+<li>An item in one of these deals gets the deal or its other promotion (or the discount you typed), whichever takes more off, never both. They work on whole items, not on items sold by weight.</li>
+<li>The receipt shows each item at its normal price and what the deal took off.</li></ul></div>{% endif %}

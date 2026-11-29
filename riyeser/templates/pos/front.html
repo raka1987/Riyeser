@@ -380,7 +380,7 @@ function reprice(){const now=payAt||new Date(),live=PROMOS.filter(p=>promoOn(p,n
   cart.forEach(l=>{if(l.nopromo){l._promo=null;l._t=l._own=Math.round(l.qty*l.price);}});   // gift cards: never discounted
   const pl=cart.filter(l=>!l.nopromo);
   pl.forEach(l=>{const it=BYID[l.id]||{},base=Math.round(l.qty*l.price);let t=Math.round(l.qty*l.price*(1-(l.disc||0)/100)),best=null;
-    live.forEach(p=>{if(p.kind==='amount'&&p.scope==='sale')return;
+    live.forEach(p=>{if(p.kind==='bxgy'||p.kind==='bundle')return;if(p.kind==='amount'&&p.scope==='sale')return;
       if(p.scope==='item'&&p.item_id!==l.id&&p.item_id!==(it.parent||-1))return;
       if(p.scope==='category'&&(!p.category||it.pcat!==p.category))return;
       const pt=p.kind==='percent'?Math.round(l.qty*l.price*(1-Math.min(Math.max(p.value,0),100)/100)):Math.round(l.qty*Math.max(l.price-Math.trunc(p.value),0));
@@ -392,8 +392,17 @@ function reprice(){const now=payAt||new Date(),live=PROMOS.filter(p=>promoOn(p,n
     pl.forEach(l=>{cum+=l._t;const sh=Math.floor(off*cum/sum)-given;given+=sh;l._t-=sh;});wholePromo={name:p.name,saved:off};}}
 // what the server needs for one line of the sale
 const lineBody=l=>l.gift?{gift:{code:l.gift.code,amount:l.price}}:l.ret?{ret:{sale_id:l.ret.sale_id,line_id:l.ret.line_id,qty:l.qty}}:{item_id:l.id,qty:l.qty,discount_pct:l.disc,note:l.note,mods:l.mods};
+// Buy X get Y and bundles are worked out by the server only (POST /pos/price): the till shows its own sums at
+// once, asks, and redraws with the answer. Paying waits for the answer.
+const DEALS=PROMOS.some(p=>p.kind==='bxgy'||p.kind==='bundle');let srv=null,asking=null,askSig=null;
+function useSrv(){const pl=cart.filter(l=>!l.nopromo);if(!srv||srv.lines.length!==pl.length)return;
+  pl.forEach((l,i)=>{const x=srv.lines[i];l._t=x.total;l._own=x.own;l._promo=x.promo;});wholePromo=srv.whole;}
+function askSrv(sig){const pl=cart.filter(l=>!l.nopromo);if(!pl.length)return;const at=payAt||new Date();askSig=sig;
+  asking=post(U.base+'price',{lines:pl.map(lineBody),promo_codes:codes,promo_at:ymd(at)+' '+hhmm(at)}).then(d=>{asking=null;askSig=null;
+    if(!d.ok)return;srv={sig,lines:d.lines,whole:d.whole};priceSig=null;draw();
+    if($('#pPay').classList.contains('show')&&!billPart){$('#due').textContent=fmt(total());$('#dueGst').textContent=fmt(gstOf());cardAmt=leftToPay();updPay();}});}
 function priced(){const sig=cart.map(l=>l.id+'|'+l.qty+'|'+l.price+'|'+(l.disc||0)).join(';')+'#'+codes.join(',')+'#'+hhmm(payAt||new Date());
-  if(sig!==priceSig){reprice();priceSig=sig;}}
+  if(sig!==priceSig){reprice();if(DEALS&&srv&&srv.sig===sig)useSrv();priceSig=sig;if(DEALS&&(!srv||srv.sig!==sig)&&askSig!==sig)askSrv(sig);}}
 const lt=l=>{priced();return l._t===undefined?Math.round(l.qty*l.price*(1-(l.disc||0)/100)):l._t;}, cartTotal=()=>cart.reduce((s,l)=>s+lt(l),0);
 const own=l=>{priced();return l._own===undefined?lt(l):l._own;};   // before its share of an amount off the whole sale
 const savedTotal=()=>{priced();return cart.reduce((s,l)=>s+(l._promo?l._promo.saved:0),0)+(wholePromo?wholePromo.saved:0);};
@@ -445,7 +454,7 @@ function drawVar(){const p=vProd,rank=c=>(c.vals||[]).map((v,k)=>String(((p.opti
   $('#vGrid').innerHTML=list.map(c=>{const st=stockOf(c),out=F.has('stock')&&st!==null&&st<=0;
     return `<button data-vid="${c.id}" class="${out?'out':''}"><b>${esc((c.vals||[]).join(' / ')||c.name)}</b><span class="n">${fmt(c.price)}</span><small>${st===null?esc(c.sku):out?'Sold out here':+st.toFixed(2)+' in stock'}</small></button>`;}).join('')||'<p style="color:var(--muted)">No variant with those choices.</p>';}
 function label(){if(MODE!=='restaurant')return orderId?'Held sale #'+orderId:'';return otype==='dine_in'?(table?'Table '+table:'Dine-in'):otype==='takeaway'?'Takeaway'+(orderId?' #'+orderId:''):'';}
-function draw(){
+function draw(){priced();   // the promotions first, so each line shows what it was given
   $('#lines').innerHTML=cart.length?cart.map((l,i)=>`<div class="cl${l.ret?' ret':''}" data-edit="${i}"><span class="qty">${+l.qty.toFixed(3)}<svg class="ic" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span>
     <div><div class="nm">${esc(l.name)}</div>${l.opts?`<div class="md opt">${esc(l.opts)}</div>`:''}${l.note?`<div class="md note">${esc(l.note)}</div>`:''}${l._promo?`<div class="md promo">${esc(l._promo.name)} −${fmt(l._promo.saved)}</div>`:l.disc?`<div class="md">${l.disc}% off</div>`:''}${l.sent?`<div class="md sent">Sent to kitchen ${esc(String(l.sent).slice(11,16))}</div>`:''}${l.moved_from?`<div class="md mv">Moved from ${esc(l.moved_from)}</div>`:''}</div><span class="pr n">${fmt(own(l))}</span></div>`).join('')
    :`<div class="empty">${MODE==='restaurant'?'Tap menu items to start an order.':'Scan or tap items to start a sale.'}</div>`;
@@ -736,7 +745,7 @@ if(F.has('scan')&&window.RiyeserScanner)RiyeserScanner.attach({prefix:SC.prefix,
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){$$('.modal').forEach(m=>m.classList.remove('show'));return;}
   const t=e.target;if(t.matches('input,select,textarea')||$$('.modal.show,.panel.show').length||e.ctrlKey||e.metaKey||e.altKey)return;
   if(e.key.length===1){$('#q').focus();}});
-$('#pay').onclick=()=>{if(orderStatus==='billing'){showBill();return;}if(payHook&&payHook())return;if(otype==='dine_in'&&!table){loadOrders().then(showTables);toast('Choose a table first');return;}openPay();};
+$('#pay').onclick=()=>{if(orderStatus==='billing'){showBill();return;}if(asking){asking.then(()=>$('#pay').click());return;}if(payHook&&payHook())return;if(otype==='dine_in'&&!table){loadOrders().then(showTables);toast('Choose a table first');return;}openPay();};
 $('#complete').onclick=complete;$('#cardGo').onclick=payCard;$('#newSale').onclick=newSale;
 $('#noRc').onclick=()=>{toast('No receipt. The sale is saved.');newSale();};
 // the receipt prints inside the app: straight to the till's receipt printer when it has one, else the Windows print box

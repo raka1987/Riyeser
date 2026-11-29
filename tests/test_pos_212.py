@@ -1193,3 +1193,140 @@ def test_labels_off_and_who_may_make_barcodes(shop):
     assert one(shop, "SELECT barcodes FROM items WHERE id=?", m) is None        # but not change products
     c.post("/pos/setup", data={"mode": "retail", "features_for": "retail", "extras_shown": "1"})
     assert b"is turned off" in c.get("/retail/labels").data and b"is turned off" in c.get("/retail/labels/sheet").data
+
+
+# ================================================================ 7. buy X get Y, and bundles
+def promo(c, **kw):
+    data = {"what": "save", "name": "Deal", "kind": "percent", "value": "10", "scope": "sale"}
+    data.update(kw)
+    return c.post("/pos/promotions", data=data, follow_redirects=True)
+
+
+def deal(**kw):
+    """A promotion as riyeser.pos_promos.price() takes it."""
+    p = dict(id=1, name="Deal", kind="bxgy", value=100, scope="sale", category=None, item_id=None, start=None,
+             end=None, days=[], time_from=None, time_to=None, code=None, buy_qty=2, get_qty=1, get_scope="same",
+             get_item_id=None, get_category=None, bundle=[])
+    p.update(kw)
+    return p
+
+
+def cart(*rows):
+    return [dict(item_id=i, parent_id=None, category=cat, qty=q, price=p, manual_pct=0) for i, cat, q, p in rows]
+
+
+def test_buy_x_get_y_frees_the_cheapest_and_never_stacks():
+    from riyeser import pos_promos as PR
+    # buy 2 get 1 free on anything: 3 teas -> one free; 6 -> two free; 5 -> one free
+    for qty, free in ((2, 0), (3, 1), (5, 1), (6, 2)):
+        out, _w = PR.price([deal()], cart((1, "Drinks", qty, 332)))
+        assert out[0]["total"] == (qty - free) * 332 and (out[0]["promo"] or {}).get("saved", 0) == free * 332
+    # mixed prices: the cheapest of each three is the free one
+    out, _w = PR.price([deal()], cart((1, "Drinks", 1, 332), (2, "Homewares", 2, 1500)))
+    assert [x["total"] for x in out] == [0, 3000] and out[0]["promo"]["name"] == "Deal" and out[1]["promo"] is None
+    # only one category counts; 50% off instead of free
+    out, _w = PR.price([deal(scope="category", category="Drinks", value=50)],
+                       cart((1, "Drinks", 3, 332), (2, "Homewares", 3, 1500)))
+    assert [x["total"] for x in out] == [3 * 332 - 166, 4500]
+    # buy a mug, get a tea free (another product): one tea free for each mug, no more
+    p = deal(scope="item", item_id=2, buy_qty=1, get_qty=1, get_scope="item", get_item_id=1)
+    out, _w = PR.price([p], cart((1, "Drinks", 3, 332), (2, "Homewares", 2, 1500)))
+    assert [x["total"] for x in out] == [332, 3000]
+    out, _w = PR.price([p], cart((1, "Drinks", 3, 332)))                       # no mug: no deal
+    assert out[0]["total"] == 996 and out[0]["promo"] is None
+    # it never adds to another promotion: the item gets whichever takes more off
+    ten = deal(id=2, name="Ten", kind="percent", value=10)
+    out, _w = PR.price([deal(), ten], cart((1, "Drinks", 3, 332), (2, "Homewares", 1, 1500)))
+    assert out[0]["total"] == 664 and out[0]["promo"]["name"] == "Deal"       # a free tea beats 10% off the teas
+    assert out[1]["total"] == 1350 and out[1]["promo"]["name"] == "Ten"       # the mug only has the 10%
+    eighty = deal(id=2, name="Eighty", kind="percent", value=80)
+    out, _w = PR.price([deal(), eighty], cart((1, "Drinks", 3, 332)))
+    assert out[0]["total"] == 199 and out[0]["promo"]["name"] == "Eighty"
+    # an item sold by weight (1.5 of it) isn't part of a deal
+    out, _w = PR.price([deal()], cart((1, "Drinks", 1.5, 332), (1, "Drinks", 1.5, 332)))
+    assert all(x["promo"] is None for x in out)
+    # a code: only with the code
+    assert PR.price([deal(code="B2G1")], cart((1, "Drinks", 3, 332)))[0][0]["total"] == 996
+    assert PR.price([deal(code="B2G1")], cart((1, "Drinks", 3, 332)), codes=["b2g1"])[0][0]["total"] == 664
+
+
+def test_a_bundle_prices_the_whole_set_and_shares_the_saving_to_the_cent():
+    from riyeser import pos_promos as PR
+    b = deal(kind="bundle", value=1500, bundle=[dict(item_id=1, qty=2), dict(item_id=2, qty=1)])   # 2 teas + a mug
+    out, _w = PR.price([b], cart((1, "Drinks", 2, 332), (2, "Homewares", 1, 1500)))
+    assert sum(x["total"] for x in out) == 1500 and out[0]["promo"]["saved"] + out[1]["promo"]["saved"] == 664
+    out, _w = PR.price([b], cart((1, "Drinks", 5, 332), (2, "Homewares", 2, 1500)))   # two sets, one tea over
+    assert sum(x["total"] for x in out) == 2 * 1500 + 332
+    out, _w = PR.price([b], cart((1, "Drinks", 1, 332), (2, "Homewares", 1, 1500)))   # not the whole set
+    assert sum(x["total"] for x in out) == 1832 and all(x["promo"] is None for x in out)
+    # a set split over several lines (one with a typed discount that is smaller than the deal)
+    lines = cart((1, "Drinks", 1, 332), (2, "Homewares", 1, 1500), (1, "Drinks", 1, 332))
+    lines[2]["manual_pct"] = 5
+    assert sum(x["total"] for x in PR.price([b], lines)[0]) == 1500
+    # an item in the bundle isn't also in a buy 2 get 1 made later
+    out, _w = PR.price([b, deal(id=2, name="B2G1")], cart((1, "Drinks", 3, 332), (2, "Homewares", 1, 1500)))
+    assert sum(x["total"] for x in out) == 1500 + 332
+
+
+def test_deals_at_the_till_on_the_receipt_and_in_the_books(shop):
+    c = shop["admin"]
+    m = mug(shop)
+    r = promo(c, name="Tea 3 for 2", kind="bxgy", buy_qty="2", get_qty="1", get_pct="100", scope="item",
+              item_id=str(shop["tea"]), get_scope="same")
+    assert b"Tea 3 for 2 saved" in r.data and b"Buy 2 get 1 free" in r.data
+    r = promo(c, name="Tea set", kind="bundle", bundle_item=[str(shop["tea"]), str(m), "", "", ""],
+              bundle_qty=["2", "1", "1", "1", "1"], bundle_price="16.00")
+    assert b"Tea set saved" in r.data and b"Bundle for $16.00" in r.data
+    lines = [{"item_id": shop["tea"], "qty": 3}]
+    # the till asks the server for the price (the deal isn't worked out in the till's own script)
+    p = c.post("/pos/price", json={"lines": lines}).get_json()
+    assert p["ok"] and p["lines"][0]["total"] == 664 and p["lines"][0]["promo"] == {"name": "Tea 3 for 2", "saved": 332}
+    assert sell(c, lines, expect_total=996).status_code == 409                   # the wrong total is refused
+    d = sell(c, lines, expect_total=664).get_json()
+    assert d["ok"] and d["total"] == 664
+    doc = q(shop, "SELECT d.* FROM documents d JOIN pos_sales p ON p.document_id=d.id WHERE p.id=?", d["sale_id"])[0]
+    assert doc["total"] == 664 and doc["tax_total"] == 60                        # tax on what was paid
+    assert stock(shop, shop["tea"]) == 47                                        # all three left the shelf
+    rc = c.get(f"/pos/receipt/{d['sale_id']}?view=1").data.decode()
+    assert "Tea 3 for 2" in rc and "-$3.32" in rc and "$9.96" in rc
+    # 2 teas + a mug: the bundle (16.00, saving 5.64) beats nothing else here
+    d = sell(c, [{"item_id": shop["tea"], "qty": 2}, {"item_id": m, "qty": 1}], expect_total=1600).get_json()
+    assert d["ok"] and "Tea set" in c.get(f"/pos/receipt/{d['sale_id']}?view=1").data.decode()
+    # a held sale shows the deal's total too
+    h = c.post("/pos/order", json={"order_type": "retail", "lines": lines}).get_json()
+    assert h["order"]["total"] == 664
+    books_ok(shop)
+
+
+def test_deal_forms_are_checked_and_the_switch_turns_deals_off(shop):
+    c = shop["admin"]
+    m = mug(shop)
+    page = c.get("/pos/promotions?new=1").data.decode()
+    assert "Buy X get Y" in page and "Bundle price" in page
+    assert b"how many to buy" in promo(c, kind="bxgy", buy_qty="0", get_qty="1").data
+    assert b"Choose the product they get" in promo(c, kind="bxgy", buy_qty="1", get_qty="1", get_scope="item").data
+    assert b"at least two items" in promo(c, kind="bundle", bundle_item=[str(m)], bundle_qty=["1"],
+                                           bundle_price="5.00").data
+    assert b"must be less" in promo(c, kind="bundle", bundle_item=[str(m), str(shop["tea"])],
+                                    bundle_qty=["1", "1"], bundle_price="20.00").data
+    assert one(shop, "SELECT COUNT(*) FROM pos_promotions") == 0
+    promo(c, name="B2G1", kind="bxgy", buy_qty="2", get_qty="1", scope="sale")
+    assert one(shop, "SELECT COUNT(*) FROM pos_promotions") == 1
+    assert c.post("/pos/price", json={"lines": [{"item_id": shop["tea"], "qty": 3}]}).get_json()["lines"][0]["total"] == 664
+    # off in POS setup: the deal stops running (it is kept), and can't be made
+    c.post("/pos/setup", data={"mode": "retail", "features_for": "retail", "extras_shown": "1"})
+    assert c.post("/pos/price", json={"lines": [{"item_id": shop["tea"], "qty": 3}]}).get_json()["lines"][0]["total"] == 996
+    assert sell(c, [{"item_id": shop["tea"], "qty": 3}], expect_total=996).get_json()["ok"]
+    page = c.get("/pos/promotions").data.decode()
+    assert "is off in POS setup" in page and "Bundle price" not in c.get("/pos/promotions?new=1").data.decode()
+    assert b"turned off in POS setup" in promo(c, name="Again", kind="bxgy", buy_qty="2", get_qty="1").data
+    books_ok(shop)
+
+
+def test_a_gift_card_on_a_sale_is_never_discounted_by_a_promotion(shop):
+    c = shop["admin"]
+    promo(c, name="Ten off all", kind="percent", value="10", scope="sale")
+    d = sell(c, [{"item_id": shop["tea"], "qty": 1}, {"gift": {"amount": 5000, "code": "PROMO-GC-1"}}],
+             expect_total=round(TEA * 0.9) + 5000).get_json()
+    assert d["ok"] and one(shop, "SELECT balance FROM gift_cards") == 5000
+    books_ok(shop)

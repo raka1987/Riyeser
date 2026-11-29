@@ -1865,6 +1865,26 @@ def _refund_reply(db, out, refund_only=False):
                    if card else None)
 
 
+@bp.route("/price", methods=["POST"])
+def price_cart():
+    """What the sale on the till comes to with the promotions running now. The till works out simple promotions
+    itself; with a Buy X get Y or a bundle running it asks here, so those rules live in one place."""
+    from .. import pos_promos
+    db = get_db()
+    d = request.get_json(silent=True) or {}
+    try:
+        lines = build_sale_lines(db, [l for l in (d.get("lines") or []) if isinstance(l, dict)
+                                      and not l.get("gift") and not l.get("ret")])
+    except (PostingError, ValueError, KeyError, TypeError) as e:
+        return jsonify(ok=False, error=str(e)), 400
+    priced, whole = pos_promos.price(pos_promos.active_promotions(db), pos_promos.cart_of(db, lines),
+                                     promo_time(d.get("promo_at")), d.get("promo_codes") or ())
+    return jsonify(ok=True, whole=dict(name=whole["name"], saved=whole["saved"]) if whole else None,
+                   lines=[dict(total=x["total"], own=x["total"] + x["sale_share"],
+                               promo=dict(name=x["promo"]["name"], saved=x["promo"]["saved"]) if x["promo"] else None)
+                          for x in priced])
+
+
 @bp.route("/exchange/find")
 def exchange_find():
     """Recent sales for the exchange pop-up: by receipt number (typed or scanned), else the latest."""

@@ -5,6 +5,7 @@
 //   4. laybys (deposit, a payment, complete, cancel) and charging a sale to an account customer
 //   5. exchanges: items back and new ones in one sale; pay the difference, get it back, or a plain return
 //   6. labels: choose products and quantities, each label size, barcodes made for products with none, printed in the app
+//   7. buy X get Y and bundles: made on the Promotions screen, applied at the till by the server's price
 // Each part checks its screens at 1366x768, 1024x768 and 390 wide: no sideways scroll, no script errors, nothing
 // hanging out of its box, and nothing of ours in a new window.
 //   python tests/browser/serve_pos_212.py 8341 retail &
@@ -351,6 +352,41 @@ async function layout(b, base, urls, label, prep) {
     check(!pg.errs.length && !pg.popups.length, `labels: no script errors, nothing in a new window ${pg.errs.join(' | ')}`);
     await pg.context().close();
     await layout(b, R, ['/retail/labels', '/retail/labels?q=zzzz', '/retail/labels?cat=Accessories'], 'labels');
+  }
+
+  // ================================================================ 7. buy X get Y and bundles
+  if (want('deals')) {
+    const pg = await login(b, R);
+    await pg.goto(R + '/pos/promotions?new=1'); await pg.waitForLoadState('load');
+    await pg.fill('#pname', 'Wax 3 for 2'); await pg.check('input[name=kind][value=bxgy]');
+    check(await pg.isVisible('input[name=buy_qty]') && !(await pg.isVisible('#pvalue')) && !(await pg.isVisible('#pbprice')), 'choosing Buy X get Y shows its own boxes (and hides the others)');
+    await pg.check('input[name=scope][value=item]'); await pg.selectOption('#pitem', { label: 'Board Wax (WAX)' });
+    await shot(pg, '07-buy-x-get-y-form');
+    await Promise.all([pg.waitForNavigation(), pg.click('#form button.pri')]);
+    check((await pg.textContent('.pm-list')).includes('Buy 2 get 1 free'), 'the promotion is listed as “Buy 2 get 1 free”');
+    await pg.goto(R + '/pos/promotions?new=1'); await pg.fill('#pname', 'Surf starter'); await pg.check('input[name=kind][value=bundle]');
+    await pg.selectOption('select[name=bundle_item] >> nth=0', { label: 'Surf Cap (CAP)' }); await pg.selectOption('select[name=bundle_item] >> nth=1', { label: 'Leg Rope (LEASH)' });
+    await pg.fill('#pbprice', '50'); await Promise.all([pg.waitForNavigation(), pg.click('#form button.pri')]);
+    check((await pg.textContent('.pm-list')).includes('Bundle for $50.00') && (await pg.textContent('.pm-list')).includes('Surf Cap'), 'the bundle is listed with its price and products');
+    await shot(pg, '07-deals-list');
+    // at the till: 3 waxes = pay for 2; cap + leg rope = 50.00
+    await openTill(pg, R);
+    for (let i = 0; i < 3; i++) await addItem(pg, 'Board Wax');
+    await pg.waitForFunction(() => document.querySelector('#total').textContent.includes('11.00'), null, { timeout: 5000 }).catch(() => {});
+    check((await pg.textContent('#total')).includes('11.00') && (await pg.textContent('#lines')).includes('Wax 3 for 2'), 'three waxes come to 11.00: the third is free, and the sale says why');
+    await addItem(pg, 'Surf Cap'); await addItem(pg, 'Leg Rope');
+    await pg.waitForFunction(() => document.querySelector('#total').textContent.includes('61.00'), null, { timeout: 5000 }).catch(() => {});
+    check((await pg.textContent('#total')).includes('61.00') && (await pg.textContent('#savedAmt')).includes('16.00'), 'with the cap and leg rope bundle (50.00) the sale is 61.00; you save 16.00');
+    await shot(pg, '07-deals-at-the-till');
+    await pg.click('#pay'); await pg.waitForSelector('#pPay.show');
+    check((await pg.textContent('#due')).includes('61.00'), 'the payment screen asks for 61.00');
+    await pg.click('#methods [data-m="cash"]'); await pg.click('#quick [data-cash]'); await pg.click('#complete'); await pg.waitForSelector('#pDone.show');
+    const rc = await pg.evaluate(async u => (await fetch(u + '?view=1')).text(), (await pg.getAttribute('#viewRc', 'href')).split('?')[0].replace('/view', ''));
+    check(rc.includes('Wax 3 for 2') && rc.includes('Surf starter') && rc.includes('61.00'), 'the receipt shows both deals and the 61.00 total');
+    await pg.click('#noRc');
+    check(!pg.errs.length && !pg.popups.length, `deals: no script errors, nothing in a new window ${pg.errs.join(' | ')}`);
+    await pg.context().close();
+    await layout(b, R, ['/pos/promotions', '/pos/promotions?new=1', '/pos/promotions?edit=1', '/pos/promotions?edit=2'], 'deals');
   }
 
   await b.close();

@@ -39,16 +39,49 @@ def clean(db, f):
     if not name:
         raise PostingError("Give the promotion a name. It prints on the receipt, for example Happy hour.")
     kind = f.get("kind") if f.get("kind") in PR.KINDS else "percent"
-    raw = (f.get("value") or "").strip().replace("%", "")
+    from .. import retail
+    if kind in PR.DEALS and not retail.on(db, "deals"):
+        raise PostingError("Buy X get Y and bundles are turned off in POS setup.")
+    deal = dict(buy_qty=None, get_qty=None, get_scope=None, get_item_id=None, get_category=None, bundle_items=None)
+    if kind == "bxgy":
+        raw = (f.get("get_pct") or "100").strip().replace("%", "")
+    elif kind == "bundle":
+        raw = (f.get("bundle_price") or "").strip()
+    else:
+        raw = (f.get("value") or "").strip().replace("%", "")
     try:
-        value = float(raw) if kind == "percent" else to_cents(raw)
+        value = float(raw) if kind in ("percent", "bxgy") else to_cents(raw)
     except (ValueError, TypeError, ArithmeticError):
-        raise PostingError("Type how much comes off, as a number.")
-    if kind == "percent" and not 0 < value <= 100:
+        raise PostingError("Type the bundle's price, as a number." if kind == "bundle" else
+                           "Type how much comes off, as a number.")
+    if kind in ("percent", "bxgy") and not 0 < value <= 100:
         raise PostingError("A percentage off is between 1 and 100.")
     if kind == "amount" and value <= 0:
         raise PostingError("Type the amount to take off.")
+    if kind == "bundle":
+        deal["bundle_items"], normal = _bundle(db, f)
+        if value <= 0:
+            raise PostingError("Type the price for the whole bundle.")
+        if value >= normal:
+            from ..countries import request_money
+            raise PostingError(f"Those items already come to {request_money(normal)}: the bundle's price must be less.")
+    if kind == "bxgy":
+        deal["buy_qty"], deal["get_qty"] = opt_int(f.get("buy_qty")) or 0, opt_int(f.get("get_qty")) or 0
+        if not 1 <= deal["buy_qty"] <= 99 or not 1 <= deal["get_qty"] <= 99:
+            raise PostingError("Type how many to buy and how many they get, as whole numbers.")
+        deal["get_scope"] = f.get("get_scope") if f.get("get_scope") in ("same", "item", "category") else "same"
+        if deal["get_scope"] == "item":
+            deal["get_item_id"] = opt_int(f.get("get_item_id"))
+            if not deal["get_item_id"] or not db.execute("SELECT 1 FROM items WHERE id=?",
+                                                         (deal["get_item_id"],)).fetchone():
+                raise PostingError("Choose the product they get.")
+        elif deal["get_scope"] == "category":
+            deal["get_category"] = (f.get("get_category") or "").strip()
+            if not deal["get_category"]:
+                raise PostingError("Choose the category they get.")
     scope = f.get("scope") if f.get("scope") in PR.SCOPES else "sale"
+    if kind == "bundle":
+        scope = "sale"
     category = item_id = None
     if scope == "category":
         category = (f.get("category") or "").strip()
@@ -70,7 +103,26 @@ def clean(db, f):
             raise PostingError(f"Another promotion already uses the code {code}.")
     return dict(name=name, kind=kind, value=value, scope=scope, category=category, item_id=item_id, start_date=start,
                 end_date=end, days=json.dumps(days) if days and len(days) < 7 else None,
-                time_from=_clock(f.get("time_from")), time_to=_clock(f.get("time_to")), code=code)
+                time_from=_clock(f.get("time_from")), time_to=_clock(f.get("time_to")), code=code, **deal)
+
+
+def _bundle(db, f):
+    """The products in a bundle from the form: (JSON for the table, what they come to at their normal prices)."""
+    from .pos import _price_inc
+    rows, normal = {}, 0
+    for iid, qty in zip(f.getlist("bundle_item"), f.getlist("bundle_qty")):
+        if not iid.strip():
+            continue
+        item = db.execute("SELECT i.*, t.rate FROM items i LEFT JOIN tax_codes t ON t.id=i.sale_tax_code_id WHERE"
+                          " i.id=?", (opt_int(iid) or 0,)).fetchone()
+        n = opt_int(qty) or 1
+        if not item or not 1 <= n <= 99:
+            raise PostingError("Choose each product in the bundle and how many of it.")
+        rows[item["id"]] = rows.get(item["id"], 0) + n
+        normal += n * _price_inc(item, item["rate"])
+    if sum(rows.values()) < 2:
+        raise PostingError("A bundle needs at least two items (two products, or two of one).")
+    return json.dumps([dict(item_id=i, qty=q) for i, q in rows.items()]), normal
 
 
 def can_change():
@@ -88,22 +140,31 @@ def promotions():
     rows = db.execute("SELECT p.*, i.name item_name FROM pos_promotions p LEFT JOIN items i ON i.id=p.item_id"
                       " ORDER BY p.active DESC, p.id DESC").fetchall()
     now = datetime.now()
+    from .. import retail
+    deals_on = retail.on(db, "deals")
+    names = {r["id"]: r["name"] for r in db.execute("SELECT id, name FROM items")}
     listed = []
     for r in rows:
         j = PR.as_json(r)
         ended = bool(j["end"] and j["end"] < now.strftime("%Y-%m-%d"))
         state = "off" if not r["active"] else "ended" if ended else \
             "code" if j["code"] and PR.is_on(j, now, [j["code"]]) else "on" if PR.is_on(j, now) else "later"
-        listed.append(dict(row=r, j=j, when=PR.when_text(j), state=state,
-                           what=r["item_name"] if r["scope"] == "item" else r["category"] if r["scope"] == "category"
-                           else "Everything"))
+        what = r["item_name"] if r["scope"] == "item" else r["category"] if r["scope"] == "category" else "Everything"
+        if r["kind"] == "bundle":
+            what = ", ".join(f"{x['qty']} × {names.get(x['item_id'], '?')}" for x in j["bundle"])
+        elif r["kind"] == "bxgy" and j["get_scope"] != "same":
+            what += " → " + (names.get(j["get_item_id"], "?") if j["get_scope"] == "item" else j["get_category"] or "?")
+        if r["kind"] in PR.DEALS and not deals_on and state not in ("off", "ended"):
+            state = "extra_off"
+        listed.append(dict(row=r, j=j, when=PR.when_text(j), state=state, what=what, deal=PR.describe(j)))
     edit = next((x for x in listed if x["row"]["id"] == opt_int(request.args.get("edit"))), None)
     items = db.execute("SELECT id, name, sku FROM items WHERE active=1 AND parent_id IS NULL AND (is_sold=1 OR"
                        " has_variants=1) ORDER BY name").fetchall()
     cats = [r[0] for r in db.execute("SELECT DISTINCT category FROM items WHERE active=1 AND category IS NOT NULL"
                                      " AND category<>'' ORDER BY category")]
     mode, _features = pos_config(db)
-    return render_template("pos/promotions.html", promos=listed, edit=edit, items=items, cats=cats, kinds=PR.KINDS,
+    return render_template("pos/promotions.html", promos=listed, edit=edit, items=items, cats=cats,
+                           kinds={k: v for k, v in PR.KINDS.items() if deals_on or k not in PR.DEALS}, deals_on=deals_on,
                            scopes=PR.SCOPES, day_names=PR.DAY_NAMES, can_change=can_change(), mode=mode,
                            new=bool(request.args.get("new")) or (not listed and can_change()))
 
