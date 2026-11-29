@@ -1030,7 +1030,8 @@ def _sale_reply(db, sid, low=None, repeat=False, drawer=None):
                    drawer_opened=bool(drawer and drawer["opened"]), drawer_error=drawer["error"] if drawer else None,
                    cards=[dict(scheme=x["card_scheme"], last4=x["card_last4"], auth=x["auth_code"],
                                amount=x["amount"], total=x["approved_amount"], tip=x["tip"]) for x in txns],
-                   receipt_url=url_for("pos.receipt", sid=sid), view_url=url_for("pos.receipt_view", sid=sid, new=1))
+                   receipt_url=url_for("pos.receipt", sid=sid), view_url=url_for("pos.receipt_view", sid=sid, new=1),
+                   pdf_url=url_for("pos.receipt_save_pdf", sid=sid))
 
 
 def build_sale_lines(db, raw):
@@ -1267,6 +1268,24 @@ def _receipt_till(db, s):
     t = db.execute("SELECT * FROM pos_tills WHERE id=? AND active=1",
                    (opt_int(request.values.get("till")) or s["till_id"] or 0,)).fetchone()
     return t or (_tills(db) or [None])[0]
+
+
+@bp.route("/receipt/<int:sid>/pdf", methods=["POST"])
+def receipt_save_pdf(sid):
+    """Save as PDF (the owner: printing to "Microsoft Print to PDF" gave a file Riyeser PDF couldn't open): the same PDF
+    the emailed receipt has, written straight into Documents\\Riyeser, no printer involved."""
+    db = get_db()
+    s = _sale(db, sid)
+    from .. import pdf as pdfmod
+    try:
+        path = str(pdfmod.save_document_pdf(db, s["document_id"]))
+        ok, msg = True, f"Saved as PDF: {path}"
+    except OSError as e:
+        path, ok, msg = None, False, f"The PDF couldn't be saved: {e}"
+    if request.is_json:
+        return jsonify(ok=ok, path=path, error=None if ok else msg)
+    flash(msg, "ok" if ok else "error")
+    return redirect(request.form.get("back") or url_for("pos.receipt_view", sid=sid))
 
 
 @bp.route("/receipt/<int:sid>/view")

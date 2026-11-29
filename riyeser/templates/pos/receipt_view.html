@@ -29,6 +29,8 @@
       <p class="rv-note" id="rvWhere">{% if printer %}Prints on {{ printer }}{% if till %} ({{ till.name }}){% endif %}.{% else %}Opens the Windows print box.{% endif %}</p>
       {% if not printer %}<div class="rv-hint" id="rvHint">No receipt printer is chosen for {{ till.name if till else 'this till' }}. On an office (A4) printer the receipt still prints at receipt width, as a narrow strip at the top of the page.{% if can_setup %} To print on receipt paper, <a href="{{ url_for('pos.hardware', till=till.id if till else None) }}#receipt">choose your receipt printer in Hardware</a>.{% else %} Ask an owner or manager to choose the receipt printer in Setup › Hardware.{% endif %}</div>{% endif %}
       <p class="rv-msg" id="rvMsg" role="status"></p>
+      <form method="post" action="{{ url_for('pos.receipt_save_pdf', sid=s.id) }}"><input type="hidden" name="back" value="{{ request.full_path }}"><button class="btn" id="rvPdf"><svg class="ic" viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6zM14 2v6h6M9 14h6M9 18h6"/></svg>Save as PDF</button></form>
+      <p class="rv-note">Saves the receipt as a PDF in your Documents\Riyeser folder. No printer needed.</p>
     </div>
     <div class="card rv-mail">
       {% if email_ready %}<label for="rvTo">Email the receipt</label>

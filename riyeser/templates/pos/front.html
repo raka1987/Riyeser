@@ -268,6 +268,7 @@ body{overflow:hidden;user-select:none}
     <button class="btn" id="printRc"><svg class="ic" viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 18H4v-7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v7h-2M7 14h10v7H7z"/></svg>Print receipt</button>
     <button class="btn" id="noRc"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m6 6 12 12"/></svg>No receipt</button>
   </div>
+  <button class="btn" id="pdfRc" hidden><svg class="ic" viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6zM14 2v6h6M9 14h6M9 18h6"/></svg>Save as PDF</button>
   <a class="btn" id="viewRc" href="#"><svg class="ic" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>View or email the receipt</a>
   <div style="font-size:13.5px;color:var(--muted)" id="doneNote"></div>
   <div id="lowNote" hidden></div>
@@ -548,7 +549,7 @@ async function complete(){$('#complete').disabled=true;
   $('#doneCard').innerHTML=(d.cards||[]).map(c=>`${esc(c.scheme||'Card')} ${c.last4?'••'+esc(c.last4):''}${c.auth?' · auth '+esc(c.auth):''} · ${fmt(c.amount)}`).join('<br>')
     +(d.method==='split'?`<br>Card ${fmt(cardTot)} + cash ${fmt(d.total-cardTot)}`:'')+(cardTot&&!d.drawer?'<br>No cash: the drawer stays shut.':'');
   if(d.drawer)document.dispatchEvent(new CustomEvent('riyeser:open-drawer',{detail:{cashout:d.cashout||0,change:d.change||0}}));
-  drawerNote(d);$('#newSale').textContent='New sale';$('#viewRc').href=d.view_url+'&till='+encodeURIComponent(tl||'');$('#viewRc').hidden=false;
+  drawerNote(d);$('#pdfRc').hidden=!d.pdf_url;$('#pdfRc').dataset.url=d.pdf_url||'';$('#newSale').textContent='New sale';$('#viewRc').href=d.view_url+'&till='+encodeURIComponent(tl||'');$('#viewRc').hidden=false;
   $('#doneNote').textContent='Saved to Accounting · stock updated';afterSale();
   const ln=$('#lowNote');if(ln){ln.hidden=!(d.low_stock&&d.low_stock.length);ln.textContent=ln.hidden?'':'Low on stock: '+d.low_stock.join(', ');}
   show('#pPay',false);show('#pDone',true);reset();loadOrders();drawGrid();}
@@ -564,7 +565,7 @@ async function completePart(tenders){
   let d=await post(U.base+'bill/'+bill.id+'/pay',body);
   if(!d.ok&&d.confirm_key&&confirm(d.error)){body[d.confirm_key]=true;d=await post(U.base+'bill/'+bill.id+'/pay',body);}
   if(!d.ok){$('#payErr').textContent=d.error;updPay();return;}
-  last={receipt_url:d.receipt_url,sale_id:d.sale_id,part_id:d.part_id};bill=d.bill;$('#viewRc').hidden=!d.view_url;if(d.view_url)$('#viewRc').href=d.view_url;
+  last={receipt_url:d.receipt_url,sale_id:d.sale_id,part_id:d.part_id};bill=d.bill;$('#pdfRc').hidden=!d.pdf_url;$('#pdfRc').dataset.url=d.pdf_url||'';$('#viewRc').hidden=!d.view_url;if(d.view_url)$('#viewRc').href=d.view_url;
   $('#give').innerHTML=d.method==='card'?`<span>Paid by card</span><span class="n">${fmt(d.total)}</span>`:`<span>Give change</span><span class="n">${fmt(d.change)}</span>`;
   $('#giveCo').hidden=!d.cashout;$('#giveCo').innerHTML=d.cashout?`<span>Give cash out</span><span class="n">${fmt(d.cashout)}</span>`:'';
   $('#doneCard').innerHTML=(d.cards||[]).map(c=>`${esc(c.scheme||'Card')} ${c.last4?'••'+esc(c.last4):''}${c.auth?' · auth '+esc(c.auth):''} · ${fmt(c.amount)}`).join('<br>');
@@ -710,6 +711,8 @@ async function printReceipt(auto){if(!last)return;const dr=DRAWERS[till()];
     if(d.ok){toast('Receipt printed');return;}if(d.error)toast(d.error);}
   RiyeserInApp.print(last.receipt_url);}
 $('#printRc').onclick=async()=>{await printReceipt(false);newSale();};
+// Save as PDF: the receipt as a PDF in Documents\Riyeser, without the printer (no Microsoft Print to PDF)
+$('#pdfRc').onclick=async()=>{const u=$('#pdfRc').dataset.url;if(!u)return;const d=await post(u,{});toast(d.ok?'Saved as PDF: '+d.path:(d.error||'The PDF couldn\'t be saved.'));};
 $('#clear').onclick=async()=>{if(!cart.length&&!orderId)return;if(orderStatus==='billing'){showBill();return;}
   if(orderId){if(!confirm('Cancel this open order?'))return;await fetch(U.base+'order/'+orderId+'/cancel',{method:'POST'});loadOrders();}reset();};
 if($('#hold'))$('#hold').onclick=async()=>{if(otype==='dine_in'&&!table){await loadOrders();showTables();toast('Choose a table first');return;}
