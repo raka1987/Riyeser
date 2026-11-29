@@ -12504,6 +12504,17 @@ alter table public.email_outbox add column if not exists bk_booking_id uuid;
 alter table public.email_outbox add column if not exists dedupe text check (length(dedupe) <= 120);
 create unique index if not exists email_outbox_dedupe on public.email_outbox (dedupe) where dedupe is not null;
 
+-- A booking email comes from the business (its name at the top), with a small "Powered by Riyeser" and the logo at
+-- the bottom (the owner, 30 Nov 2026: free versions are marketing). Not "Riyeser Support": that's Riyeser's own mail.
+create or replace function public.bk_email_html(subj text, body text, biz text) returns text language sql immutable as $$
+  select '<!doctype html><html><body style="margin:0;background:#f4f6fa;font-family:Segoe UI,Arial,sans-serif;color:#2c3a5a">'
+    || '<div style="max-width:560px;margin:0 auto;padding:24px 16px"><div style="font-size:18px;font-weight:700;color:#0f1d3d;margin-bottom:12px">' || public.email_esc(biz) || '</div>'
+    || '<div style="background:#fff;border:1px solid #e3e8f1;border-radius:12px;padding:20px 22px;line-height:1.55;font-size:15px">'
+    || '<h1 style="font-size:18px;color:#0f1d3d;margin:0 0 12px">' || public.email_esc(subj) || '</h1>'
+    || replace(public.email_esc(body), E'\n', '<br>')
+    || '</div><p style="font-size:12px;color:#64708a;margin-top:14px">Powered by <a href="https://riyeser.com" style="color:#64708a"><img src="https://riyeser.com/assets/logo-wordmark.png" width="58" height="18" alt="Riyeser" style="vertical-align:middle"></a> &middot; riyeser.com</p></div></body></html>'
+$$;
+
 create or replace function public.bk_customer_email() returns trigger
   language plpgsql security definer set search_path = public as $$
 declare b bk_bookings; c bk_customers; s bk_services; w workspaces; p booking_pages; subj text; body text; kind text; whenis text; cal text; dd text;
@@ -12538,7 +12549,8 @@ begin
             || ' or contact ' || w.name || coalesce(' on ' || w.phone, '') || '.' || E'\n'
             else case when kind <> 'cancelled' then E'\nTo change or cancel, contact ' || w.name || coalesce(' on ' || w.phone, '') || '.' || E'\n' else '' end end;
   insert into email_outbox (to_address, subject, body_text, body_html, template, workspace_id, bk_booking_id, dedupe, status)
-    values (c.email, left(subj, 200), left(body, 19000), email_html(left(subj, 200), left(body, 19000)), 'booking.' || kind, b.workspace_id, b.id, dd, 'queued')
+    values (c.email, left(subj, 200), left(body || E'\n' || w.name || E'\n\nPowered by Riyeser · riyeser.com', 19000),
+            bk_email_html(left(subj, 200), left(body || E'\n' || w.name, 19000), w.name), 'booking.' || kind, b.workspace_id, b.id, dd, 'queued')
     on conflict (dedupe) where dedupe is not null do nothing;
   return new;
 end $$;
@@ -12557,7 +12569,7 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------- who may call what
-revoke all on function public.bk_currency(uuid), public.bk_expire_requests(uuid), public.bk_pub_err(text, text, jsonb), public.bk_pub_hit(text, interval, int),
+revoke all on function public.bk_email_html(text, text, text), public.bk_currency(uuid), public.bk_expire_requests(uuid), public.bk_pub_err(text, text, jsonb), public.bk_pub_hit(text, interval, int),
   public.bk_pub_find(text), public.bk_pub_by_token(text), public.bk_conversion_json(bk_conversions), public.bk_customer_email(), public.bk_request_settled() from public, anon, authenticated;
 revoke all on function public.bk_page_get(uuid), public.bk_page_save(uuid, jsonb), public.bk_convert(uuid, text, text, bigint, text),
   public.bk_conversions_waiting(uuid, text), public.bk_conversion_report(uuid, text, text, text), public.bk_conversion_cancel(uuid),

@@ -146,6 +146,7 @@ select pg_temp.ok((select count(*) from public.email_outbox where bk_booking_id 
 select pg_temp.ok((select count(*) from public.email_outbox where bk_booking_id = :'r2' and template = 'booking.confirmed') = 1, 'confirmed email');
 select pg_temp.ok((select count(*) from public.email_outbox where bk_booking_id = (:'r1'::json ->> 'id')::uuid and template = 'booking.cancelled') = 1, 'let-go email');
 select pg_temp.ok((select bool_and(status = 'queued') from public.email_outbox where bk_booking_id is not null), 'queued, not claimed as sent');
+select pg_temp.ok((select bool_and(body_text ~ 'Powered by Riyeser' and body_html ~ 'Powered by' and body_html ~ 'Test Plumbing' and body_html !~ 'Riyeser Support') from public.email_outbox where bk_booking_id is not null), 'from the business, with Powered by Riyeser');
 select pg_temp.ok((select body_text ~ 'Pacific/Fiji|Pacific Fiji' and body_text ~ 'ctz=Pacific/Fiji' from public.email_outbox where bk_booking_id = :'r2' and template = 'booking.confirmed'), 'the time zone in the email and calendar link');
 insert into public.bk_outbox (workspace_id, event, booking_id, payload) values (:'ws', 'booking.confirmed', :'r2', '{}');
 select pg_temp.ok((select count(*) from public.email_outbox where bk_booking_id = :'r2' and template = 'booking.confirmed') = 1, 'the same change twice: one email');
