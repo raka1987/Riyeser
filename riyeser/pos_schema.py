@@ -158,3 +158,5 @@ def ensure_schema(db):
     # ---- 2.11.2: the sale on the till when the program was closed with it ("Close Riyeser POS? The current sale is
     # kept."): JSON {cart, order, table, customer, ...}, put back on the till the next time it opens
     _add(db, "pos_tills", (("kept_sale", "TEXT"),))
+    # ---- 2.12.0: POS reports (riyeser/views/pos_reports.py): JSON {"email_to": "...", "email_on_close": true}
+    _add(db, "company", (("pos_report_settings", "TEXT"),))

@@ -459,7 +459,9 @@ def close_till():
             db.rollback()
             flash(str(e), "error")
             return redirect(url_for("pos.close_till", till=till))
-        flash("Till closed. The Z-report is ready to print.", "ok")
+        from .pos_reports import email_z_report
+        emailed = email_z_report(db, sid)
+        flash("Till closed. The Z-report is ready to print" + (". It is being emailed to you too." if emailed else "."), "ok")
         return redirect(url_for("pos.shift_report", shid=sid, done=1))
     mode, features = pos_config(db)
     history = db.execute("SELECT s.*, t.name till_name, u.full_name, u.username FROM pos_shifts s JOIN pos_tills t"
@@ -1584,3 +1586,4 @@ from . import pos_hardware  # noqa: E402,F401  printers, drawer, scanner: the Ha
 from . import pos_cashier  # noqa: E402,F401  who's selling: Till PINs, switch cashier, auto-lock (pos_cashier.py)
 from . import pos_floor  # noqa: E402,F401  tables and areas for restaurants (pos_floor.py)
 from . import pos_promotions  # noqa: E402,F401  the Promotions screen (pos_promotions.py; rules in riyeser/pos_promos.py)
+from . import pos_reports  # noqa: E402,F401  Reports: any dates, tax, products, CSV and email (pos_reports.py)
