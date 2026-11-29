@@ -305,13 +305,13 @@ class Online {
   /**
    * The business's people, saved in %APPDATA%\Riyeser\people.json for every Riyeser program's "Linked to Riyeser" page
    * (the owner: each program shows who is attached) and for linked programs to follow each person's programs and access.
-   * Id, name, role, job, when they joined, programs and access levels only: members of a business can already see these.
-   * Never emails, phone passwords, codes or anything else. null when it can't.
+   * Id, name, role, job, when they joined, the used code they joined with, programs and access levels only: members of a
+   * business can already see these. Never emails, phone passwords, a working code or anything else. null when it can't.
    */
   async refreshPeople(ws, now = Date.now()) {
     const q = (cols) => this.call(`/rest/v1/members?select=${cols}&workspace_id=eq.${encodeURIComponent(ws)}&order=display_name`);
     // with each person's programs and access (Control centre → People) once Riyeser's server has them; before that, without
-    let rows = await q('user_id,display_name,role,job_role,joined_at,programs,levels').catch(() => null);
+    let rows = await q('user_id,display_name,role,job_role,joined_at,programs,levels,joined_with').catch(() => null);
     if (!Array.isArray(rows)) rows = await q('user_id,display_name,role,job_role,joined_at');
     if (!Array.isArray(rows)) return null;
     const clean = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
@@ -319,7 +319,8 @@ class Online {
     const levels = (l) => { if (!l || typeof l !== 'object') return null; const o = {}; for (const a of AREAS) if (Number.isInteger(l[a]) && l[a] >= 0 && l[a] <= 3) o[a] = l[a]; return o; };
     const people = rows.slice(0, 500).map((m) => ({ id: clean(m.user_id, 40), name: clean(m.display_name, 60), role: ['owner', 'admin'].includes(m.role) ? m.role : 'member',
       job: clean(m.job_role, 40), joined: clean(m.joined_at, 40),
-      ...('programs' in m ? { programs: Array.isArray(m.programs) ? m.programs.map((x) => clean(x, 30)).slice(0, 12) : null, levels: levels(m.levels) } : {}) }));
+      // code: the one-time code they joined with (used up, so it can't be used again): each program shows who joined how
+      ...('programs' in m ? { programs: Array.isArray(m.programs) ? m.programs.map((x) => clean(x, 30)).slice(0, 12) : null, levels: levels(m.levels), code: clean(m.joined_with, 20) } : {}) }));
     const f = path.join(this.appData, 'Riyeser', 'people.json');
     fs.mkdirSync(path.dirname(f), { recursive: true });
     fs.writeFileSync(`${f}.tmp`, JSON.stringify({ ws, at: new Date(now).toISOString(), people }, null, 1));
