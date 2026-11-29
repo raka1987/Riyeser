@@ -6,6 +6,5 @@
 (function () {
   const it = {{ {'id': item.id, 'sku': item.sku, 'name': item.name, 'price': item.sell_price, 'tax': item.sale_tax_code_id, 'account': item.income_account_id}|tojson }};
   try { if (window.parent !== window && window.parent.RiyeserInApp) { window.parent.RiyeserInApp.itemAdded(it); return; } } catch (e) { /* */ }
-  try { if (window.opener && window.opener.RiyeserInApp) { window.opener.RiyeserInApp.itemAdded(it); window.close(); } } catch (e) { /* */ }
 })();
 </script></body></html>

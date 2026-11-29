@@ -31,7 +31,7 @@ def test_invoices_app_shows_only_invoicing(tmp_path, monkeypatch):
     assert c.get("/sale/pay").status_code == 200
     assert c.get("/reports/aged_receivables").status_code == 200
     # everything else is Accounting's: it explains how to move up, and nothing is lost
-    for url in ("/banking/", "/purchase/new", "/inventory/", "/cards/supplier", "/reports/pnl", "/pos/"):
+    for url in ("/banking/", "/purchase/new", "/inventory/count", "/cards/supplier", "/reports/pnl", "/pos/"):
         r = c.get(url)
         assert r.status_code == 302 and r.headers["Location"].endswith("/setup/accounting-basics"), url
     up = c.get("/setup/accounting-basics").get_data(as_text=True)

@@ -244,7 +244,7 @@ def test_estimate_is_its_own_app(tmp_path, monkeypatch):
         assert f"<span>{menu}</span>" in page, menu
     for gone in ("Bank accounts", "General journal", "Enter bill", "Payroll", "Stock items"):
         assert gone not in page
-    for url in ("/banking/", "/purchase/new", "/inventory/", "/pos/", "/bookings/", "/sale/list"):
+    for url in ("/banking/", "/purchase/new", "/inventory/count", "/pos/", "/bookings/", "/sale/list"):
         r = c.get(url)
         assert r.status_code == 302 and "/estimate" in r.headers["Location"], url
     assert c.get("/estimate/templates").status_code == 200 and c.get("/estimate/settings").status_code == 200

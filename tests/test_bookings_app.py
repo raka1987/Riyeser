@@ -35,7 +35,7 @@ def test_bookings_app_shows_the_calendar_only(tmp_path, monkeypatch):
     assert "Staff 1" in c.get("/bookings/").get_data(as_text=True)   # suggested staff for trades jobs
     for gone in ("Bank accounts", "General journal", "Enter bill", "Payroll"):
         assert gone not in page, gone
-    for url in ("/banking/", "/purchase/new", "/inventory/", "/pos/"):
+    for url in ("/banking/", "/purchase/new", "/inventory/count", "/pos/"):
         r = c.get(url)
         assert r.status_code == 302 and r.headers["Location"].endswith("/bookings/"), url
     assert c.get("/bookings/week").status_code == 200 and c.get("/bookings/list").status_code == 200
