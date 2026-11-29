@@ -72,7 +72,7 @@ def keep_own_pages_in_app(base, show=None):
 # itself. That closed the one and only app window, webview.start() returned and the program ended.
 # From 2.11.2:
 #   * the print box is the Windows one (a small window of its own, with its own Cancel and X), not the full-window
-#     preview (use_system_print_dialog);
+#     preview (use_system_print_dialog, add_print_arg_to_pywebview);
 #   * if a print preview is showing all the same, the app window's X (or Alt+F4) closes the preview, not the program;
 #   * Riyeser POS asks once before closing while a sale is on the till or the till is open (and keeps the sale);
 #   * only the main window ends the program: any other window closing just closes (and the main window closing
@@ -83,10 +83,10 @@ _PYWEBVIEW_ARGS = "--disable-features=ElasticOverscroll"   # what pywebview itse
 
 
 def use_system_print_dialog(env=None):
-    """Make WebView2 show the Windows print box instead of its full-window print preview. pywebview gives no option
-    for it: it goes on each window's WebView2 start-up arguments (add_print_arg, before the window shows) and, for
-    any WebView2 started some other way, in WebView2's own environment variable (which WebView2 ignores when the
-    program passes arguments of its own, as pywebview does). Turn it off with RIYESER_PRINT_PREVIEW=1."""
+    """Whether WebView2 should show the Windows print box instead of its full-window print preview (on unless
+    RIYESER_PRINT_PREVIEW=1). It is a WebView2 start-up argument, which pywebview offers no option for: see
+    add_print_arg_to_pywebview. The environment variable is also set, for any WebView2 started some other way
+    (WebView2 ignores it when the program passes arguments of its own, as pywebview does)."""
     env = os.environ if env is None else env
     if env.get("RIYESER_PRINT_PREVIEW") == "1":
         return False
@@ -100,33 +100,117 @@ def use_system_print_dialog(env=None):
     return True
 
 
-def add_print_arg(window):
-    """pywebview's `before_show` (WinForms + WebView2): the window's WebView2 is made but not started yet (it starts
-    when the window first shows), so its start-up arguments can still take the Windows print box. Every window gets
-    the same arguments: WebView2 windows sharing a profile must."""
-    try:
-        props = window.native.webview.CreationProperties
-        args = props.AdditionalBrowserArguments or ""
-        if PRINT_PREVIEW_ARG not in args.split():
-            props.AdditionalBrowserArguments = (args + " " + PRINT_PREVIEW_ARG).strip()
-        PRINT_ARG_LOG.append(str(props.AdditionalBrowserArguments))
-        return True
-    except Exception as e:   # not WebView2 (macOS, Linux), or a pywebview that works differently: the preview stays
-        PRINT_ARG_LOG.append(f"{type(e).__name__}: {e}")
+def _with_print_arg(args):
+    args = str(args or "")
+    return args if PRINT_PREVIEW_ARG in args.split() else (args + " " + PRINT_PREVIEW_ARG).strip()
+
+
+def add_print_arg_to_pywebview(chromium=None):
+    """Put the Windows print box on every WebView2 pywebview starts (WinForms backend). pywebview makes each window's
+    WebView2 and starts it (EnsureCoreWebView2Async) in the same constructor, before any window event, so the
+    argument has to go in there:
+      * newer pywebview builds the arguments in one method (_build_browser_args): add ours to what it returns;
+      * pywebview 6.2.x writes them inline: while the constructor runs, note the WebView2 it makes and add ours just
+        before it starts (the constructor's last step before starting is TaskScheduler.FromCurrentSynchronizationContext).
+    `chromium` is pywebview's webview.platforms.edgechromium (for the tests); by default it is the one pywebview's
+    WinForms backend uses. Returns what it did (also in PRINT_ARG_LOG), or False when there is nothing to do it to
+    (macOS, Linux, WebView2 missing)."""
+    if chromium is None:
+        if os.name != "nt":
+            return False
+        try:
+            from webview.platforms import winforms   # what pywebview's own start imports on Windows
+            chromium = getattr(winforms, "Chromium", None)
+        except Exception as e:
+            PRINT_ARG_LOG.append(f"no WinForms backend: {type(e).__name__}: {e}")
+            return False
+    cls = getattr(chromium, "WinFormsEdgeChrome", None) or getattr(chromium, "EdgeChrome", None)
+    if cls is None:
+        PRINT_ARG_LOG.append("no WebView2 in pywebview")
         return False
+    if getattr(cls, "_riyeser_print_arg", None):
+        return cls._riyeser_print_arg
+    if callable(getattr(cls, "_build_browser_args", None)):
+        built = cls._build_browser_args
+
+        def _build_browser_args(self, *a, **kw):
+            return _with_print_arg(built(self, *a, **kw))
+        cls._build_browser_args = _build_browser_args
+        how = "browser args"
+    elif hasattr(chromium, "WebView2") and hasattr(chromium, "TaskScheduler"):
+        init = cls.__init__
+
+        def __init__(self, *a, **kw):
+            real_wv, real_ts, made = chromium.WebView2, chromium.TaskScheduler, []
+
+            def make_webview2(*x, **y):
+                w = real_wv(*x, **y)
+                made.append(w)
+                return w
+
+            class Scheduler:
+                def __getattr__(self, name):
+                    return getattr(real_ts, name)
+
+                @staticmethod
+                def FromCurrentSynchronizationContext():
+                    for w in made:   # the WebView2 is made and set up, not started yet
+                        try:
+                            props = w.CreationProperties
+                            props.AdditionalBrowserArguments = _with_print_arg(props.AdditionalBrowserArguments)
+                            PRINT_ARG_LOG.append(str(props.AdditionalBrowserArguments))
+                        except Exception as e:
+                            PRINT_ARG_LOG.append(f"{type(e).__name__}: {e}")
+                    return real_ts.FromCurrentSynchronizationContext()
+
+            chromium.WebView2, chromium.TaskScheduler = make_webview2, Scheduler()
+            try:
+                init(self, *a, **kw)
+            finally:
+                chromium.WebView2, chromium.TaskScheduler = real_wv, real_ts
+        cls.__init__ = __init__
+        how = "constructor"
+    else:
+        PRINT_ARG_LOG.append("pywebview works differently: the print preview stays")
+        return False
+    cls._riyeser_print_arg = how
+    PRINT_ARG_LOG.append("hooked: " + how)
+    return how
 
 
-PRINT_ARG_LOG = []   # what add_print_arg did (the window check reports it)
+PRINT_ARG_LOG = []   # what add_print_arg_to_pywebview did (the window check reports it)
 
 
 def new_window(webview_mod, title, url, print_box=True, **kw):
-    """Every window this program opens: with the Windows print box when print_box (see use_system_print_dialog)."""
-    w = webview_mod.create_window(title, url, **kw)
-    if print_box:
-        def before_show():   # returns nothing: a False from an event handler can mean "don't" to pywebview
-            add_print_arg(w)
-        w.events.before_show += before_show
-    return w
+    """Every window this program opens. The Windows print box is set for all of them at once
+    (add_print_arg_to_pywebview); print_box is kept for the callers."""
+    return webview_mod.create_window(title, url, **kw)
+
+
+def reload_page(window, fallback_url):
+    """Show the window's page again: a real reload. pywebview's load_url() of the address already showing does nothing
+    in pywebview 6.2.x (WebView2 skips an unchanged Source) yet marks the page not loaded, so every later script waits
+    for a load that never comes. WinForms + WebView2: CoreWebView2.Reload() on the window's own thread; anything
+    else: load_url()."""
+    native = getattr(window, "native", None)
+    wv = getattr(native, "webview", None)
+    if wv is not None and hasattr(native, "Invoke"):
+        done = []
+
+        def go():   # WebView2 only answers on the window's own thread
+            core = wv.CoreWebView2
+            if core is not None:
+                core.Reload()
+                done.append(True)
+        try:
+            from System import Func, Type   # pythonnet, as pywebview's WinForms backend uses
+            native.Invoke(Func[Type](go))
+        except Exception:
+            pass
+        if done:
+            return "reload"
+    window.load_url(fallback_url)
+    return "load_url"
 
 
 # the till page answers: 'asked' when it is showing "Close Riyeser POS?", anything else means close now
@@ -182,7 +266,7 @@ class MainWindowGuard:
         if not is_internal(url, self.home):
             url = self.home
         try:
-            self.window.load_url(url)
+            reload_page(self.window, url)
         except Exception:
             pass
 
@@ -434,6 +518,8 @@ def main(argv=None):
         except Exception:
             pass
         box = use_system_print_dialog()
+        if box:
+            add_print_arg_to_pywebview()
         window, guard = open_main_window(webview, app_name, url + start_path(args.page), url, ask_first=is_pos_app(),
                                          print_box=box)
         if args.window_selftest:

@@ -5,6 +5,7 @@ window's own. That closed the program. These tests drive riyeser/desktop.py with
 behaves as pywebview does on Windows: the X (or Alt+F4, or destroy()) first runs the `closing` handlers (any False
 keeps the window), then the window closes, and the program ends when the last window has closed.
 Synthetic data only; nothing is printed."""
+import os
 import re
 import sys
 import threading
@@ -232,22 +233,101 @@ def test_webview2_is_asked_for_the_windows_print_box():
     assert not desktop.use_system_print_dialog(env) and "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS" not in env
 
 
-def test_every_window_gets_the_windows_print_box_before_it_shows():
-    wv = FakeWebview()
-    w, g = desktop.open_main_window(wv, "Riyeser POS", HOME + "/pos/", HOME)
-    other = desktop.new_window(wv, "Other", HOME + "/x")
-    for x in (w, other):        # pywebview (WinForms): the WebView2 is made, not started yet
-        x.native = types.SimpleNamespace(webview=types.SimpleNamespace(CreationProperties=types.SimpleNamespace(
-            AdditionalBrowserArguments="--disable-features=ElasticOverscroll --allow-file-access-from-files")))
-        x.events.before_show.set()
-        x.events.before_show.set()     # once only
-        assert x.native.webview.CreationProperties.AdditionalBrowserArguments.split() == [
+class _Props:
+    def __init__(self):
+        self.AdditionalBrowserArguments = ""
+
+
+class _WebView2:
+    def __init__(self):
+        self.CreationProperties = None
+        self.started_with = None
+
+    def EnsureCoreWebView2Async(self, _env):     # WebView2 takes its start-up arguments here, once
+        self.started_with = self.CreationProperties.AdditionalBrowserArguments
+
+
+class _Scheduler:
+    @staticmethod
+    def FromCurrentSynchronizationContext():
+        return "ui-scheduler"
+
+
+def _pywebview_621():
+    """pywebview 6.2.1's webview.platforms.edgechromium, as far as the start of a window's WebView2 goes."""
+    mod = types.SimpleNamespace(WebView2=_WebView2, TaskScheduler=_Scheduler, CoreWebView2CreationProperties=_Props)
+
+    class EdgeChrome:
+        def __init__(self, form, window, cache_dir):
+            self.webview = mod.WebView2()
+            props = mod.CoreWebView2CreationProperties()
+            props.AdditionalBrowserArguments = "--disable-features=ElasticOverscroll"
+            props.AdditionalBrowserArguments += " --allow-file-access-from-files"
+            self.webview.CreationProperties = props
+            self.syncContextTaskScheduler = mod.TaskScheduler.FromCurrentSynchronizationContext()
+            self.webview.EnsureCoreWebView2Async(None)
+    mod.EdgeChrome = EdgeChrome
+    return mod
+
+
+def _pywebview_newer():
+    mod = types.SimpleNamespace()
+
+    class WebView2Core:
+        def _build_browser_args(self):
+            return "--disable-features=ElasticOverscroll --allow-file-access-from-files"
+
+    class WinFormsEdgeChrome(WebView2Core):
+        def __init__(self, form, window, cache_dir):
+            self.webview = _WebView2()
+            props = _Props()
+            props.AdditionalBrowserArguments = self._build_browser_args()
+            self.webview.CreationProperties = props
+            self.webview.EnsureCoreWebView2Async(None)
+    mod.WinFormsEdgeChrome = WinFormsEdgeChrome
+    return mod
+
+
+@pytest.mark.parametrize("make", [_pywebview_621, _pywebview_newer])
+def test_every_webview2_starts_with_the_windows_print_box(make):
+    mod = make()
+    assert desktop.add_print_arg_to_pywebview(mod)
+    assert desktop.add_print_arg_to_pywebview(mod)       # twice: still once on the command line
+    cls = getattr(mod, "WinFormsEdgeChrome", None) or mod.EdgeChrome
+    for _ in range(2):                                  # the main window, then a second one
+        e = cls(None, None, "cache")
+        assert e.webview.started_with.split() == [
             "--disable-features=ElasticOverscroll", "--allow-file-access-from-files", "--disable-print-preview"]
-    plain = desktop.new_window(wv, "Plain", HOME, print_box=False)
-    assert plain.events.before_show.items == []
-    odd = desktop.new_window(wv, "Odd", HOME)   # not WebView2: nothing happens, nothing breaks
-    odd.native = None
-    assert odd.events.before_show.set() is False
+    if hasattr(mod, "TaskScheduler"):                   # pywebview's own names are back as they were
+        assert mod.WebView2 is _WebView2 and mod.TaskScheduler is _Scheduler
+        assert e.syncContextTaskScheduler == "ui-scheduler"
+
+
+def test_no_webview2_no_print_box_nothing_breaks():
+    assert desktop.add_print_arg_to_pywebview(types.SimpleNamespace()) is False
+    odd = types.SimpleNamespace(EdgeChrome=type("EdgeChrome", (), {}))   # a pywebview that works differently
+    assert desktop.add_print_arg_to_pywebview(odd) is False
+    if os.name != "nt":
+        assert desktop.add_print_arg_to_pywebview() is False             # macOS, Linux
+
+
+def test_the_x_during_printing_really_reloads_the_page_in_webview2():
+    """pywebview 6.2.1's load_url() of the same address does nothing and leaves every later script waiting."""
+    reloaded = []
+    core = types.SimpleNamespace(Reload=lambda: reloaded.append(1))
+    native = types.SimpleNamespace(webview=types.SimpleNamespace(CoreWebView2=core),
+                                   Invoke=lambda f: f())
+    fake_system = types.SimpleNamespace(Func={object: lambda fn: fn}, Type=object)
+    import sys as _sys
+    _sys.modules["System"] = fake_system
+    try:
+        w = types.SimpleNamespace(native=native, load_url=lambda u: pytest.fail("load_url used"))
+        assert desktop.reload_page(w, HOME + "/pos/") == "reload" and reloaded == [1]
+    finally:
+        del _sys.modules["System"]
+    loads = []
+    plain = types.SimpleNamespace(native=None, load_url=loads.append)   # macOS, Linux
+    assert desktop.reload_page(plain, HOME + "/pos/") == "load_url" and loads == [HOME + "/pos/"]
 
 
 # ================================================================ the real main(), with the stand-in pywebview
