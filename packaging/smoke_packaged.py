@@ -59,24 +59,31 @@ def window_check(exe, env, work):
     port = free_port()
     proc = subprocess.Popen([str(Path(exe).resolve()), "--port", str(port), "--window-selftest", str(out)], env=env,
                             cwd=str(work), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    hung = False
     try:
-        proc.wait(240)
+        proc.wait(300)
     except subprocess.TimeoutExpired:
+        hung = True
         if os.name == "nt":
             subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True)
         else:
             proc.kill()
-        return [("app window", "the program didn't close itself after its window check (4 minutes)")]
+    log = Path(str(out) + ".log")
+    if log.exists():
+        print("pywebview's log (window check):\n" + log.read_text("utf-8", errors="replace")[-4000:])
     if not out.exists():
-        return [("app window", f"no window check results (the program ended with code {proc.returncode})")]
+        return [("app window", f"no window check results (the program {'hung' if hung else f'ended with code {proc.returncode}'})")]
     res = json.loads(out.read_text("utf-8"))
+    print("  window check: WebView2 arguments set:", res.get("print_args"))
     for st in res.get("steps", []):
         print(f"  window check: {'ok  ' if st.get('ok') else ('note' if st.get('info_only') else 'FAIL')} "
               f"{st.get('name')}{' - ' + st['error'] if st.get('error') else ''}")
         extra = {k: v for k, v in st.items() if k not in ("name", "ok", "error", "info_only")}
         if extra:
             print("      " + json.dumps(extra))
-    return [] if res.get("ok") else [("app window", "the window check failed (see above)")]
+    if hung:
+        return [("app window", "the program didn't close itself after its window check (5 minutes)")]
+    return [] if res.get("ok") and res.get("done") else [("app window", "the window check failed (see above)")]
 
 
 def main():

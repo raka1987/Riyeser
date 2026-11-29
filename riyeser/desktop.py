@@ -109,9 +109,14 @@ def add_print_arg(window):
         args = props.AdditionalBrowserArguments or ""
         if PRINT_PREVIEW_ARG not in args.split():
             props.AdditionalBrowserArguments = (args + " " + PRINT_PREVIEW_ARG).strip()
+        PRINT_ARG_LOG.append(str(props.AdditionalBrowserArguments))
         return True
-    except Exception:   # not WebView2 (macOS, Linux), or a pywebview that works differently: the print preview stays
+    except Exception as e:   # not WebView2 (macOS, Linux), or a pywebview that works differently: the preview stays
+        PRINT_ARG_LOG.append(f"{type(e).__name__}: {e}")
         return False
+
+
+PRINT_ARG_LOG = []   # what add_print_arg did (the window check reports it)
 
 
 def new_window(webview_mod, title, url, print_box=True, **kw):
@@ -261,20 +266,46 @@ def press_x(window):
 def window_selftest(webview_mod, window, guard, home, out):
     """The packaged program's window check (packaging/smoke_packaged.py --window-check, Windows CI): a second window
     opened and closed leaves the main window working; the main window's X during a print preview only closes the
-    preview; the page's print calls reach the guard. Writes the results to `out` (JSON) and closes the program."""
+    preview; the page's print calls reach the guard. Writes the results to `out` (JSON) as it goes, pywebview's log
+    next to it, and closes the program."""
     import json
-    res = {"ok": False, "steps": []}
+    import logging
+    try:
+        h = logging.FileHandler(out + ".log", encoding="utf-8")
+        h.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+        lg = logging.getLogger("pywebview")
+        lg.addHandler(h)
+        lg.setLevel(logging.DEBUG)
+    except OSError:
+        pass
+    res = {"ok": False, "steps": [], "done": False}
+
+    def save():
+        try:
+            res["print_args"] = list(PRINT_ARG_LOG)
+            with open(out, "w", encoding="utf-8") as f:
+                json.dump(res, f, indent=1)
+        except OSError:
+            pass
 
     def step(name, ok, **kw):
         res["steps"].append(dict(name=name, ok=bool(ok), **kw))
+        save()
         return ok
 
+    def js(script, timeout=10):   # evaluate_js, but never waiting for ever
+        box = {}
+        t = threading.Thread(target=lambda: box.setdefault("v", window.evaluate_js(script)), daemon=True)
+        t.start()
+        t.join(timeout)
+        return box.get("v")
+
     def alive():   # the window is there and its page answers (it may be loading again: give it 15 s)
-        for _ in range(15):
+        for _ in range(5):
             if window not in webview_mod.windows:
                 return False
             try:
-                if window.evaluate_js("1+1") == 2:
+                if js("1+1", 3) == 2:
                     return True
             except Exception:
                 pass
@@ -283,19 +314,18 @@ def window_selftest(webview_mod, window, guard, home, out):
 
     def run():
         try:
-            window.events.loaded.wait(60)
-            step("main window loaded", alive())
+            step("main window loaded", window.events.loaded.wait(60) and alive())
             sec = new_window(webview_mod, "Second window", home + "/login", getattr(guard, "print_box", True),
                              width=500, height=400)
-            sec.events.loaded.wait(60)
+            loaded = sec.events.loaded.wait(60)
             sec.destroy()
             time.sleep(2)
-            step("second window closed, main window still open", alive(),
+            step("second window closed, main window still open", alive(), second_loaded=bool(loaded),
                  windows=len(webview_mod.windows))
-            for _ in range(20):    # the page's api is there once pywebview has set it up
+            for _ in range(10):    # the page's api is there once pywebview has set it up
                 try:
-                    window.evaluate_js("window.pywebview && window.pywebview.api && window.pywebview.api.printing"
-                                       " ? (window.pywebview.api.printing(true), 1) : 0")
+                    js("window.pywebview && window.pywebview.api && window.pywebview.api.printing"
+                       " ? (window.pywebview.api.printing(true), 1) : 0", 3)
                 except Exception:
                     pass
                 time.sleep(0.5)
@@ -317,14 +347,13 @@ def window_selftest(webview_mod, window, guard, home, out):
                 browser = [ln for ln in lines if "--type=" not in ln]
                 step("WebView2 started with the Windows print box (" + PRINT_PREVIEW_ARG + ")",
                      PRINT_PREVIEW_ARG in cmd, info_only=not guard.print_box, processes=len(lines),
-                     env=os.environ.get("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"),
                      browser_cmdline=(browser[0] if browser else (lines[0] if lines else ""))[:600])
             res["ok"] = all(s["ok"] for s in res["steps"] if not s.get("info_only"))
         except Exception as e:
             step("error", False, error=f"{type(e).__name__}: {e}")
         finally:
-            with open(out, "w", encoding="utf-8") as f:
-                json.dump(res, f, indent=1)
+            res["done"] = True
+            save()
             guard.quit()
     threading.Thread(target=run, daemon=True).start()
 
