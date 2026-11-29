@@ -73,13 +73,13 @@
       const hours = ok(hrs) || [];
       const R = (ok(res) || []).filter((r) => r.active).map((r) => {
         const h = {}; hours.filter((x) => x.resource_id === r.id).forEach((x) => { h[x.weekday] = [Number(x.starts.slice(0, 2)) * 60 + Number(x.starts.slice(3, 5)), x.ends.startsWith('00:00') ? 1440 : Number(x.ends.slice(0, 2)) * 60 + Number(x.ends.slice(3, 5))]; });
-        return { id: r.id, name: r.name, short: initials(r.name), job: r.kind === 'staff' ? 'Staff' : r.kind[0].toUpperCase() + r.kind.slice(1) + (r.capacity > 1 ? ` · up to ${r.capacity}` : ''),
+        return { id: r.id, name: r.name, short: initials(r.name), job: r.kind === 'staff' ? 'Staff' : ({ room: 'Space', table: 'Table', vehicle: 'Vehicle', equipment: 'Equipment' }[r.kind] || r.kind) + (r.capacity > 1 ? ` · up to ${r.capacity}` : ''),
           room: r.kind !== 'staff', kind: r.kind, capacity: r.capacity, user_id: r.user_id, hours: Object.keys(h).length ? h : null };
       });
       const N = ok(needs) || [];
       const S = (ok(svcs) || []).filter((s) => s.active).map((s) => { const kinds = N.filter((n) => n.service_id === s.id).map((n) => n.kind);
         return { id: s.id, name: s.name, mins: s.minutes, travel: s.travel_minutes, buffer: s.buffer_after, visit: s.at_customer, price: money(s.price_cents), price_cents: s.price_cents,
-          who: (kinds.length ? kinds : ['staff']).map((k) => ({ staff: 'a staff member', room: 'a room', table: 'a table', vehicle: 'a vehicle', equipment: 'equipment' }[k] || k)).join(' and ').replace(/^a/, 'A'), kinds: kinds.length ? kinds : ['staff'], capacity: s.max_quantity, online: true, product_ref: s.product_ref || '' }; });
+          who: (kinds.length ? kinds : ['staff']).map((k) => ({ staff: 'staff', room: 'a space', table: 'a table', vehicle: 'a vehicle', equipment: 'equipment' }[k] || k)).join(' and ').replace(/^./, (c) => c.toUpperCase()), kinds: kinds.length ? kinds : ['staff'], capacity: s.max_quantity, online: true, product_ref: s.product_ref || '' }; });
       const from = new Date(Date.now() - 45 * 864e5).toISOString(); const to = new Date(Date.now() + 180 * 864e5).toISOString();
       const [bk, al, cu] = await Promise.all([
         sb.from('bk_bookings').select('*').eq('workspace_id', ws).gte('starts_at', from).lte('starts_at', to).order('starts_at').limit(3000),

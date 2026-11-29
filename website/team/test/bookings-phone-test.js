@@ -1,5 +1,5 @@
 // Riyeser Bookings on a phone (390 px wide): the menu button opens the menu; set up a service that needs a vehicle by
-// mistake, see the plain message, fix it on the service, then book. Same set-up as bookings-live-test.js.
+// mistake is no longer possible (no vehicle: no 'and a vehicle' choice), then book. Same set-up as bookings-live-test.js.
 const { chromium, devices } = require('playwright');
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const tok = (sub) => `${b64({ alg: 'none' })}.${b64({ sub, role: 'authenticated', exp: 4102444800 })}.x`;
@@ -11,12 +11,10 @@ const tok = (sub) => `${b64({ alg: 'none' })}.${b64({ sub, role: 'authenticated'
   const menu = async (label) => { await pg.click('.menubtn'); await pg.waitForSelector('.side a:has-text("' + label + '")', { state: 'visible' }); await pg.click('.side a:has-text("' + label + '")'); await pg.waitForTimeout(500); };
   console.log('menu hidden at first:', !(await pg.isVisible('.side')), '| avatar:', await pg.textContent('.top .av'));
   await menu('Services & resources'); console.log('opened:', await pg.textContent('.head h1'), '| menu closed again:', !(await pg.isVisible('.side')));
-  await pg.fill('input[name=name]', 'Call Out Fee'); await pg.check('input[name=visit][value="1"]'); await pg.fill('input[name=after]', '60'); await pg.selectOption('select[name=needs]', 'staff,vehicle'); await pg.click('button:has-text("Add service")'); await pg.waitForTimeout(800);
+  await pg.fill('input[name=name]', 'Call Out Fee'); await pg.check('input[name=visit][value="1"]'); await pg.fill('input[name=after]', '60'); console.log('no "and a vehicle" choice without a vehicle:', !(await pg.$('select[name=needs]'))); await pg.click('button:has-text("Add service")'); await pg.waitForTimeout(800);
   await pg.selectOption('select[name=user]', { label: 'Alex Owner' }); await pg.click('button:has-text("Add staff")'); await pg.waitForTimeout(700);
   const mon = await pg.evaluate(() => { const d = new Date(); do { d.setDate(d.getDate() + 1); } while (d.getDay() !== 1); const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; });
-  await pg.goto(`${B}#new?d=${mon}`); await pg.waitForTimeout(900); console.log('warning on New booking:', (await pg.textContent('#bkerr')).trim().slice(0, 80));
-  await menu('Services & resources'); await pg.click('tr.click:has-text("Call Out Fee")'); await pg.waitForSelector('select[name=needs]'); await pg.selectOption('select[name=needs]', 'staff'); await pg.click('form button.pri:has-text("Save")'); await pg.waitForTimeout(900);
-  console.log('after saving the service:', (await pg.$('.errbox')) ? 'ERROR ' + await pg.textContent('.errbox') : (await pg.innerText('table')).split('\n').slice(1, 2).join(' '));
+  await menu('Services & resources'); console.log('service list:', (await pg.innerText('table')).split('\n').slice(1, 2).join(' '));
   await pg.click('.side a.newbtn', { force: true }).catch(async () => { await pg.click('.menubtn'); await pg.click('.side a.newbtn'); });
   await pg.goto(`${B}#new?d=${mon}`); await pg.waitForSelector('#bkat'); await pg.waitForTimeout(900);
   console.log('free times now:', (await pg.$$('.times a.time')).length);
