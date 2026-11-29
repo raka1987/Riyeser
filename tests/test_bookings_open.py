@@ -36,5 +36,5 @@ def test_not_installed_offers_the_download(tmp_path, monkeypatch):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     c = _client(tmp_path)
     page = c.get("/setup/bookings-app").get_data(as_text=True)
-    assert "Download Riyeser Bookings" in page and "Open Riyeser Bookings" not in page
+    assert "Get the Riyeser Bookings program" in page and "Open Riyeser Bookings" not in page and "Open in your browser" in page
     c.post("/setup/bookings-app")       # nothing to open: nothing happens
