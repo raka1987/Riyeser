@@ -282,7 +282,10 @@
           <label class="f">Who<select class="i" id="bkwho" onchange="BK.set('staff',this.value)"><option value="">Anyone free (Riyeser picks)</option>${eligible.map((x) => `<option value="${x.id}" ${pref === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
           ${s.capacity > 1 ? `<label class="f">How many people<input class="i" id="bkqty" type="number" min="1" max="${s.capacity}" value="1"></label>` : ''}
           <div class="f wide"><b>Free times on ${esc(nice(ds, { weekday: 'long', day: 'numeric', month: 'short' }))}</b>
-            <div class="times" role="listbox" aria-label="Free times">${free === null ? '<span class="muted small" style="grid-column:1/-1">Finding free times…</span>' : free.map((x) => `<a class="time ${hm(x.t) === at ? 'on' : ''}" role="option" aria-selected="${hm(x.t) === at}" href="${link('at', hm(x.t))}">${hm(x.t)}<small>${esc(((staff(x.r) || {}).name || '').split(' ')[0])}</small></a>`).join('') || '<span class="muted small" style="grid-column:1/-1">No free times that day for this. Try another day or person, or type a time.</span>'}</div>
+            <div class="times" role="listbox" aria-label="Free times">${free === null ? '<span class="muted small" style="grid-column:1/-1">Finding free times…</span>' : free.map((x) => `<a class="time ${hm(x.t) === at ? 'on' : ''}" role="option" aria-selected="${hm(x.t) === at}" href="${link('at', hm(x.t))}">${hm(x.t)}<small>${esc(((staff(x.r) || {}).name || '').split(' ')[0])}</small></a>`).join('') || `<span class="muted small" style="grid-column:1/-1">${esc((() => { const who = pref ? [staff(pref)].filter(Boolean) : RES.filter((r) => canDo(r, s));
+              if (!who.length) return `Nobody does ${s.name} yet. Add who does it under Services & resources.`;
+              if (who.every((r) => !hoursOf(r, ds))) return `${who.length === 1 ? who[0].name + ' doesn\'t' : 'Nobody who does ' + s.name + ' does'} work on ${WD[dow(ds)]}. Try another day, or change working days under Services & resources → Staff and hours.`;
+              return ds < TODAY ? 'That day has passed.' : 'Everyone is booked or away that day. Try another day or person, or type a time.'; })())}</span>`}</div>
             <span class="row small"><span class="muted">Or type any time:</span><input class="i" id="bkat" type="time" step="60" value="${at || draft.at || ''}" oninput="BK.draft('at',this.value)" style="width:130px"></span></div>
           <label class="f">Customer's name<input class="i" id="bkname" list="bkcust" value="${esc(draft.name || '')}" oninput="BK.draft('name',this.value)" placeholder="Start typing: existing customers are suggested">
             <datalist id="bkcust">${CUSTOMERS.map((c) => `<option value="${esc(c.name)}">`).join('')}</datalist></label>
@@ -298,15 +301,32 @@
           <p class="note" style="margin-top:14px">Bookings doesn't take payment. After the work, staff can open POS or Invoicing with this customer already chosen, and add what to charge there.</p></aside></div>`);
   }
   BK.draft = (k, v) => { draft[k] = v; };
+  const WD = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
+  /** Why a time can't be had, in plain words: in the past, nobody works that day, or each person's own reason. */
+  function why(s, ds, start, mins, pref, skip) {
+    const now = new Date(); const nowDs = TODAY; const nowMin = now.getHours() * 60 + now.getMinutes();
+    if (!LIVE && false) return '';
+    if (ds < nowDs || (ds === nowDs && start < nowMin)) return 'That time has already passed. Choose a later time.';
+    const who = pref ? [staff(pref)].filter(Boolean) : RES.filter((r) => canDo(r, s));
+    if (!who.length) return `Nobody does ${s.name} yet. Add who does it under Services & resources.`;
+    if (who.every((r) => !hoursOf(r, ds))) return `${who.length === 1 ? `${who[0].name} doesn't` : 'Nobody who does ' + s.name + ' does'} work on ${WD[dow(ds)]}. Choose another day, or change working days under Services & resources → Staff and hours.`;
+    const r = [...new Set(who.map((x) => whyNot(x, s, ds, start, mins, 1, skip, false)).filter(Boolean))].slice(0, 3);
+    return r.length ? `That time isn't free: ${r.join(' ')}` : 'That time isn\'t free. Choose another time.';
+  }
+  BK.why = why;
   BK.set = (k, v) => { const [p, qs] = location.hash.slice(1).split('?'); const q = new URLSearchParams(qs || ''); q.set(k, v); if (k !== 'at') q.delete('at'); delete draft.at; location.hash = `${p}?${q}`; };
   BK.confirm = async (sid, ds, pref, mins) => {
     const v = (id) => (document.getElementById(id) || {}).value || '';
+    const at0 = v('bkat'); if (/^\d{1,2}:\d{2}$/.test(at0) && /already passed/.test(why(svc(sid), ds, toMin(at0), mins, pref || null))) { document.getElementById('bkerr').innerHTML = '<div class="errbox" role="alert">That time has already passed. Choose a later time.</div>'; window.scrollTo(0, 0); return; }
     const name = v('bkname').trim(); const existing = CUSTOMERS.find((c) => c.name.toLowerCase() === name.toLowerCase());
     try {
       const b = await BK.book({ svc: sid, date: ds, staff: pref, mins, at: v('bkat'), cust: existing ? existing.id : null, name, company: v('bkcompany'), phone: v('bkphone'), email: v('bkemail'), where: v('bkwhere'), notes: v('bknotes'), qty: v('bkqty') });
       Object.keys(draft).forEach((k) => delete draft[k]);
       location.hash = `booking/${b.id}`; toast(`Booked: ${ref(b)}${b.staff ? ' with ' + staff(b.staff).name : ''}. Everyone sees it straight away.`);
-    } catch (e) { document.getElementById('bkerr').innerHTML = `<div class="errbox" role="alert">${esc(e.message)}</div>`; window.scrollTo(0, 0); }
+    } catch (e) {
+      const at = (document.getElementById('bkat') || {}).value || '';
+      const msg = (e.code === 'conflict' || /isn't free|already passed/.test(e.message)) && /^\d{1,2}:\d{2}$/.test(at) ? why(svc(sid), ds, toMin(at), mins, pref || null) : e.message;
+      document.getElementById('bkerr').innerHTML = `<div class="errbox" role="alert">${esc(msg)}</div>`; window.scrollTo(0, 0); }
   };
 
   // ---------------------------------------------------------------- 04 booking details
@@ -338,7 +358,8 @@
     const fee = confirm('Charge a cancellation fee?\n\nOK: yes, it goes to the Bookings tab in POS and Invoices to bill.\nCancel: no fee.');
     try { await BK.cancel(id, fee); route(); toast(fee ? 'Cancelled. The fee is waiting in the Bookings tab in POS and Invoices.' : 'Cancelled. The time is free again.'); } catch (e) { fail(e); } };
   BK.moveIt = async (id, v) => { const g = (x) => document.getElementById(x).value;
-    try { const b = await BK.move(id, v, { date: g('mvd'), at: g('mvt'), staff: g('mvs') }); route(); toast(`Moved to ${hm(b.start)}${b.staff ? ' with ' + staff(b.staff).name : ''}.`); } catch (e) { fail(e); } };
+    try { const b = await BK.move(id, v, { date: g('mvd'), at: g('mvt'), staff: g('mvs') }); route(); toast(`Moved to ${hm(b.start)}${b.staff ? ' with ' + staff(b.staff).name : ''}.`); }
+    catch (e) { const b = B.find((x) => x.id === id); fail(e.code === 'conflict' && b ? new Error(why(svc(b.svc), g('mvd'), toMin(g('mvt')), b.mins, g('mvs') || null, b.id) + ' The booking stays where it was.') : e); } };
 
   // drag a booking on the day view to another time or person (snaps to 5 minutes; checked like any move)
   let drag = null;
@@ -418,7 +439,7 @@
   BK.saveSvc = async (e) => { const f = form(e); const kinds = f.needs.split(',');
     try { await LIVE.saveService({ ...(f.id ? { id: f.id } : {}), name: f.name, minutes: +f.minutes, travel_minutes: f.visit === '1' ? +f.travel : 0, buffer_after: +f.after, at_customer: f.visit === '1',
       price_cents: Math.round((parseFloat(String(f.price).replace(/[^0-9.]/g, '')) || 0) * 100), product_ref: f.product || null, needs: kinds.map((k) => ({ kind: k })) });
-      await done('Saved. Every PC has it now.', '#services?t=services'); } catch (err) { fail(err); } };
+      if (!STAFF.length) await done('Saved. Now add who does it: their working days and times.', '#services?t=staff'); else await done('Saved. Every PC has it now.', '#services?t=services'); } catch (err) { fail(err); } };
   BK.archiveSvc = async (id) => { if (!confirm('Stop offering this service? Its old bookings keep their details.')) return; try { await LIVE.saveService({ id, active: false }); await done('It\'s no longer offered.', '#services'); } catch (err) { fail(err); } };
   BK.saveStaff = async (e) => { const f = form(e); const days = new FormData(e.target).getAll('day'); const a = f.a || '08:00'; const z = f.z || '17:00';
     const name = f.name || ((LIVE.members.find((p) => p.user_id === f.user) || {}).display_name) || '';
