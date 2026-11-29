@@ -788,6 +788,11 @@ function registerIpc() {
   };
   setTimeout(trialOnline, 15000);
   setInterval(trialOnline, 6 * 3600 * 1000);
+  // Convert to Sale from Riyeser Bookings: answers from POS and Invoices go up, what's waiting for them comes down,
+  // every 2 minutes while this PC is linked and signed in (core/online.js syncBookingHandoff)
+  const bookingHandoff = async () => { if (demoOn()) return null; return on.syncBookingHandoff().catch(() => null); };
+  setTimeout(bookingHandoff, 20000);
+  setInterval(bookingHandoff, 2 * 60 * 1000);
   handle('company:get', () => companyState());
   handle('company:signIn', (email, password, create) => on.signIn(String(email || '').trim(), String(password || ''), !!create));
   handle('company:verifyCode', (code) => on.verifyCode(code));   // S11: two-step sign-in

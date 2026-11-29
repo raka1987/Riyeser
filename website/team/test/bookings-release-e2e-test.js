@@ -11,7 +11,7 @@ const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const tok = (sub) => `${b64({ alg: 'none' })}.${b64({ sub, role: 'authenticated', exp: 4102444800 })}.x`;
 const sql = (q) => execSync(`psql -qtA -d ${process.env.DB || 't_live'} -c "${q.replace(/"/g, '\\"')}"`).toString().trim();
 const fail = []; const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (!ok) fail.push(what); };
-const SHOTS = process.env.SHOTS || path.join(__dirname, '..', '..', '..', 'screenshots'); fs.mkdirSync(SHOTS, { recursive: true });
+const SHOTS = process.env.SHOTS || path.join(require('os').tmpdir(), 'bookings-shots'); fs.mkdirSync(SHOTS, { recursive: true });
 const APP = 'http://127.0.0.1:8098/bookings/';
 const ALEX = '11111111-1111-1111-1111-111111111111';
 

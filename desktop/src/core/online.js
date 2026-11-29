@@ -327,6 +327,46 @@ class Online {
     fs.renameSync(`${f}.tmp`, f);
     return people;
   }
+  /**
+   * Convert to Sale from Riyeser Bookings (riyeser.com/link/bookings), relayed for POS and Invoices on this PC:
+   *  1. the programs' answers (%APPDATA%\Riyeser\bookings-handoff-out\*.json: a draft's number, the finished sale's or
+   *     issued invoice's own number, paid, closed, voided) go to Riyeser one by one, oldest first, and each file is
+   *     removed once it's taken. Refused (it doesn't fit that booking any more): moved to failed\ with the reason, never
+   *     sent again. Offline: kept, sent next time (sending the same answer twice is harmless).
+   *  2. what's waiting for POS and for Invoices is saved in bookings-handoff.json for their From Bookings tab.
+   * null when it can't (not an online business, not signed in). Never throws.
+   */
+  async syncBookingHandoff(now = Date.now()) {
+    const c = readCompany(this.appData);
+    if (!c || c.mode !== 'online' || !c.workspace_id || !this.session) return null;
+    const dir = path.join(this.appData, 'Riyeser', 'bookings-handoff-out');
+    const out = { sent: 0, refused: 0, waiting: null };
+    let files = [];
+    try { files = fs.readdirSync(dir).filter((f) => /^[\w.-]+\.json$/.test(f)).sort(); } catch { /* none yet */ }
+    for (const f of files.slice(0, 200)) {
+      let r; try { r = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); } catch { r = null; }
+      const ok = r && /^[0-9a-f-]{36}$/.test(String(r.id)) && ['draft', 'billed', 'closed', 'voided', 'payment'].includes(r.what);
+      try {
+        if (ok) await this.rpc('bk_conversion_report', { conversion: r.id, what: r.what, ref: r.ref || null, pay: r.pay || null });
+        if (!ok) throw Object.assign(new Error('Not a Bookings answer.'), { status: 400 });
+        fs.unlinkSync(path.join(dir, f)); out.sent++;
+      } catch (e) {
+        if (!e.status || e.status >= 500 || e.status === 401) break;            // offline or signed out: try again later
+        fs.mkdirSync(path.join(dir, 'failed'), { recursive: true });
+        fs.writeFileSync(path.join(dir, 'failed', f), JSON.stringify({ ...(r || {}), error: String(e.message).slice(0, 300) }, null, 1));
+        fs.unlinkSync(path.join(dir, f)); out.refused++;
+      }
+    }
+    try {
+      const [pos, invoices] = await Promise.all(['pos', 'invoices'].map((d) => this.rpc('bk_conversions_waiting', { ws: c.workspace_id, destination: d })));
+      const f = path.join(this.appData, 'Riyeser', 'bookings-handoff.json');
+      fs.mkdirSync(path.dirname(f), { recursive: true });
+      fs.writeFileSync(`${f}.tmp`, JSON.stringify({ ws: c.workspace_id, at: new Date(now).toISOString(), pos: Array.isArray(pos) ? pos : [], invoices: Array.isArray(invoices) ? invoices : [] }, null, 1));
+      fs.renameSync(`${f}.tmp`, f);
+      out.waiting = (Array.isArray(pos) ? pos.length : 0) + (Array.isArray(invoices) ? invoices.length : 0);
+    } catch { /* no Bookings access, or Riyeser hasn't had this release yet: leave the last list */ }
+    return out;
+  }
   /** The signed licence from the "licence" function, or null (not switched on yet, offline, or an odd answer). */
   async signedLicence(ws) {
     try {
