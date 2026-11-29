@@ -35,13 +35,13 @@ export const WHERE = { win: 'Windows', web: 'Web browser', phone: 'Phone browser
 export const NET = { offline: 'Works offline', lan: 'Office network', online: 'Needs internet' };
 
 // The release the register was checked against (the program versions are in that release's notes on GitHub).
-export const CHECKED = { date: '28 November 2026', release: 'riyeser-2026.11.28-67' };
+export const CHECKED = { date: '28 November 2026', release: 'riyeser-2026.11.29-68' };
 
 // ---------- each program at a glance ----------
 // runs: where it runs · net: internet in one line · account: is a Riyeser account needed · hw: hardware in one line
 // countries: what it is set up for · version: in the release above
 export const FACTS = {
-  central: { version: '1.9.2', runs: 'Windows 10 and 11 PCs', net: 'Works offline. Needs the internet to download and update programs, and for Online connections.',
+  central: { version: '1.9.3', runs: 'Windows 10 and 11 PCs', net: 'Works offline. Needs the internet to download and update programs, and for Online connections.',
     account: 'Not needed. Sign in with a free Riyeser account only to link the PC to your business (Riyeser Link, Online connections, a paid plan).',
     hw: 'Any PC that runs Windows 10 or 11.', countries: 'Any country.' },
   documents: { version: '1.0.0', runs: 'Windows 10 and 11 PCs; the library can sit on a shared network folder',
