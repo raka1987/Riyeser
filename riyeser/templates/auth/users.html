@@ -14,13 +14,13 @@
   <form method="post" action="{{ url_for('core.linked') }}" style="display:inline"><button class="btn sm" style="margin-left:6px">Open Riyeser Central</button></form></div>{% endif %}
 {{ ls.bar(lst, sort_select=True) }}
 {% if not users %}<div class="card"><p class="muted" style="margin:0">Nobody matches these filters. <a href="{{ lst.clear_url() }}">Clear filters</a></p></div>{% endif %}
-{% for u in users %}{% set L = levels(u) %}
+{% for u in users %}{% set L = levels(u) %}{% set C = u.central %}{% set from_central = C and u.role != 'admin' and (C.owner or not C.allowed or C.levels is not none) %}
 <form class="card user-card" method="post" action="{{ url_for('auth.save_user') }}">
   <input type="hidden" name="id" value="{{ u.id }}">
   <div class="user-head">
     <div class="av">{{ ((u.full_name or u.username) or '?')[:1]|upper }}</div>
     <div><b>{{ u.username }}</b>{% if not u.active %} <span class="badge void">inactive</span>{% endif %}<div class="muted">{{ u.full_name or '' }}</div>
-      <div class="user-tags"><span class="badge" title="Their access matches this starting point. You can still fine-tune it below.">{{ 'Administrator' if u.preset == 'admin' else (presets[u.preset][0] ~ (' (customised)' if u.customised else '')) if u.preset else 'Custom' }}</span>{% if till_pins %} <span class="badge {{ 'paid' if u.pos_pin_hash else '' }}" data-pin-state>{{ 'PIN set' if u.pos_pin_hash else 'No PIN' }}</span>{% endif %}</div></div>
+      <div class="user-tags">{% if from_central %}<span class="badge {{ 'void' if not C.allowed else 'paid' }}">{{ 'No access here' if not C.allowed else 'From Riyeser Central' }}</span>{% else %}<span class="badge" title="Their access matches this starting point. You can still fine-tune it below.">{{ 'Administrator' if u.preset == 'admin' else (presets[u.preset][0] ~ (' (customised)' if u.customised else '')) if u.preset else 'Custom' }}</span>{% endif %}{% if till_pins %} <span class="badge {{ 'paid' if u.pos_pin_hash else '' }}" data-pin-state>{{ 'PIN set' if u.pos_pin_hash else 'No PIN' }}</span>{% endif %}</div></div>
     <div class="user-fields">
       <div><label>Full name</label><input name="full_name" value="{{ u.full_name or '' }}"></div>
       <div><label>Email (for password reset codes)</label><input name="email" type="email" value="{{ u.email or '' }}" autocomplete="off"></div>
@@ -37,9 +37,8 @@
       <label class="check" style="margin-top:22px"><input type="checkbox" name="active" value="1" {{ 'checked' if u.active }}> Active</label>
     </div>
   </div>
-  {% set C = u.central %}{% set from_central = C and u.role != 'admin' and (C.owner or not C.allowed or C.levels is not none) %}
   {% if C and u.role != 'admin' %}<div class="central-set {{ 'bad' if not C.allowed }}" data-central-set>{% if not C.allowed %}<b>Can’t open this program.</b> It isn’t ticked for {{ C.person.name }} in Riyeser Central → People.{% elif from_central %}<b>Set in Riyeser Central → People</b> for {{ C.person.name }}{% if C.person.code %} (joined with code {{ C.person.code }}){% endif %}. Change it there: every linked program follows it.{% else %}Matched to {{ C.person.name }}. Riyeser Central → People hasn’t set their access yet, so it’s set here.{% endif %}</div>{% endif %}
-  <div class="perm-wrap" {% if u.role == 'admin' %}hidden{% endif %} {% if from_central %}data-from-central{% endif %}>
+  <div class="perm-wrap" {% if u.role == 'admin' or (C and not C.allowed) %}hidden{% endif %} {% if from_central %}data-from-central{% endif %}>
     <div class="presets"><span class="muted">Quick set:</span>{% for key, (name, _, _) in presets.items() %}<button type="button" class="btn sm" data-preset="{{ key }}">{{ name }}</button>{% endfor %}</div>
     <table class="perm-grid"><tr><th>Area</th>{% for v, name in level_names %}<th class="c">{{ name }}</th>{% endfor %}</tr>
     {% for a, name, desc in areas %}<tr><td><b>{{ name }}</b><div class="muted small">{{ desc if tl.bas or 'GST/BAS' not in desc else desc.replace('GST/BAS', tl.report if tl.has_tax else 'tax reports') }}</div></td>
