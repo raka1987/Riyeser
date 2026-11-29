@@ -6,7 +6,9 @@
 (function () {
   const root = document.getElementById('root');
   const CFG = window.RIYESER_TEAM;
-  const demo = () => { const s = document.createElement('script'); s.src = 'app.js'; document.body.appendChild(s); };
+  // app.js with the version stamp the site build gives it (the prefetch link), so an old copy is never used
+  const appSrc = (document.querySelector('link[rel=prefetch][href^="app.js"]') || { getAttribute: () => 'app.js' }).getAttribute('href');
+  const demo = () => { const s = document.createElement('script'); s.src = appSrc; document.body.appendChild(s); };
   if (/[?&]demo\b/.test(location.search) || !window.supabase || !CFG || !CFG.supabaseUrl) { demo(); return; }
   const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, storageKey: 'riyeser.team.session' } });
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -117,6 +119,7 @@
     L.saveService = async (s) => ok(await sb.rpc('bk_service_save', { ws, s }));
     L.saveResource = async (r) => ok(await sb.rpc('bk_resource_save', { ws, r }));
     L.saveCustomer = async (c) => ok(await sb.rpc('bk_customer_save', { ws, c }));
+    L.explain = async (svc, ds, start, pref) => ok(await sb.rpc('bk_explain', { ws, service: svc, start_at: toUtc(ds, start, L.tz), resource: pref || null, location: L.loc ? L.loc.id : null }));
     L.setTimezone = async (tz) => ok(await sb.rpc('bk_location_save', { ws, l: { ...(L.loc ? { id: L.loc.id } : { name: 'Main' }), timezone: tz } }));
     L.addLeave = async (res, ds, fromMin, toMin, note) => ok(await sb.rpc('bk_exception_add', { ws, resource: res, location: null, kind: 'leave', starts_at: toUtc(ds, fromMin, L.tz), ends_at: toUtc(ds, toMin, L.tz), note }));
     L.switchTo = (id) => { try { localStorage.setItem('riyeser.bookings.ws', id); } catch { /* private window */ } location.reload(); };

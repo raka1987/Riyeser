@@ -56,7 +56,7 @@ for (const dir of ['link', 'team']) {
 {
   const { createHash } = await import('node:crypto');
   const stamp = (file) => createHash('sha256').update(readFileSync(file)).digest('hex').slice(0, 8);
-  for (const page of ['link/index.html', 'team/index.html', 'hq/index.html']) {
+  for (const page of ['link/index.html', 'team/index.html', 'hq/index.html', 'link/bookings/index.html', 'team/bookings/index.html']) {
     const f = join(OUT, page); const dir = dirname(f);
     writeFileSync(f, readFileSync(f, 'utf8').replace(/(src|href)="([^":?#]+\.(?:js|css))"/g, (m, attr, url) => `${attr}="${url}?v=${stamp(join(dir, url))}"`));
   }

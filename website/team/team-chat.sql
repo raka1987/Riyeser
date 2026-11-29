@@ -11902,6 +11902,29 @@ begin
   return bk_json(b.id);
 end $$;
 
+-- Why a time can't be had, in facts the screens can show (no customer details): the time zone used, the local time,
+-- and for each person or place who could do it: their hours that day, leave, and what's already booked then.
+create or replace function public.bk_explain(ws uuid, service uuid, start_at timestamptz, resource uuid default null, location uuid default null) returns json
+  language plpgsql stable security definer set search_path = public as $$
+declare svc bk_services; tz text; e timestamptz; hold tstzrange; out jsonb := '[]'; r bk_resources; rtz text;
+begin
+  if bk_level(ws) < 2 then perform bk_fail('forbidden', 'You don''t have access to bookings in this business.'); end if;
+  select * into svc from bk_services x where x.id = service and x.workspace_id = ws;
+  if svc.id is null then perform bk_fail('not_found', 'Choose a service from this business.'); end if;
+  tz := bk_tz(ws, location); e := start_at + make_interval(mins => svc.minutes);
+  hold := tstzrange(start_at - make_interval(mins => svc.buffer_before + case when svc.at_customer then svc.travel_minutes else 0 end), e + make_interval(mins => svc.buffer_after), '[)');
+  for r in select * from bk_resources x where x.workspace_id = ws and x.active and (resource is null or x.id = resource) order by lower(x.name) loop
+    rtz := coalesce((select l.timezone from bk_locations l where l.id = r.location_id), tz);
+    out := out || jsonb_build_object('name', r.name, 'kind', r.kind, 'timezone', rtz,
+      'local_start', to_char(start_at at time zone rtz, 'Dy YYYY-MM-DD HH24:MI'), 'in_hours', bk_in_hours(r.id, rtz, start_at, e),
+      'hours_that_day', (select coalesce(jsonb_agg(to_char(h.starts, 'HH24:MI') || '-' || to_char(h.ends, 'HH24:MI')), '[]') from bk_hours h
+                          where h.resource_id = r.id and h.weekday = extract(dow from (start_at at time zone rtz)::date)),
+      'away', exists (select 1 from bk_exceptions x where x.resource_id = r.id and tstzrange(x.starts_at, x.ends_at, '[)') && hold),
+      'booked_then', (select count(*) from bk_allocations a join bk_bookings b on b.id = a.booking_id where a.resource_id = r.id and a.span && hold and b.status not in ('cancelled', 'no_show')));
+  end loop;
+  return json_build_object('timezone', tz, 'locations', (select count(*) from bk_locations where workspace_id = ws), 'local_start', to_char(start_at at time zone tz, 'Dy YYYY-MM-DD HH24:MI'), 'resources', out);
+end $$;
+
 revoke all on function public.bk_fail(text, text), public.bk_pick(uuid, bk_services, uuid, text, timestamptz, timestamptz, int, uuid, boolean, uuid),
   public.bk_place(bk_bookings, uuid, boolean), public.bk_customer(uuid, jsonb), public.bk_new_ref(uuid), public.bk_in_hours(uuid, text, timestamptz, timestamptz),
   public.bk_need(uuid, int), public.bk_json(uuid), public.bk_tz(uuid, uuid) from public, anon, authenticated;
@@ -11909,9 +11932,9 @@ revoke all on function public.bk_book(uuid, jsonb, text), public.bk_reschedule(u
   public.bk_set_status(uuid, text), public.bk_availability(uuid, uuid, timestamptz, timestamptz, int, uuid, uuid, int),
   public.bk_service_save(uuid, jsonb), public.bk_resource_save(uuid, jsonb), public.bk_location_save(uuid, jsonb),
   public.bk_exception_add(uuid, uuid, uuid, text, timestamptz, timestamptz, text), public.bk_level(uuid), public.bk_mine(uuid),
-  public.bk_customer_save(uuid, jsonb), public.bk_bill_list(uuid), public.bk_mark_billed(uuid, text) from public, anon;
+  public.bk_customer_save(uuid, jsonb), public.bk_bill_list(uuid), public.bk_mark_billed(uuid, text), public.bk_explain(uuid, uuid, timestamptz, uuid, uuid) from public, anon;
 grant execute on function public.bk_book(uuid, jsonb, text), public.bk_reschedule(uuid, int, jsonb), public.bk_cancel(uuid, int, text, boolean),
   public.bk_set_status(uuid, text), public.bk_availability(uuid, uuid, timestamptz, timestamptz, int, uuid, uuid, int),
   public.bk_service_save(uuid, jsonb), public.bk_resource_save(uuid, jsonb), public.bk_location_save(uuid, jsonb),
   public.bk_exception_add(uuid, uuid, uuid, text, timestamptz, timestamptz, text), public.bk_level(uuid), public.bk_mine(uuid),
-  public.bk_customer_save(uuid, jsonb), public.bk_bill_list(uuid), public.bk_mark_billed(uuid, text) to authenticated;
+  public.bk_customer_save(uuid, jsonb), public.bk_bill_list(uuid), public.bk_mark_billed(uuid, text), public.bk_explain(uuid, uuid, timestamptz, uuid, uuid) to authenticated;

@@ -328,7 +328,11 @@
     } catch (e) {
       const at = (document.getElementById('bkat') || {}).value || '';
       const msg = (e.code === 'conflict' || /isn't free|already passed/.test(e.message)) && /^\d{1,2}:\d{2}$/.test(at) ? why(svc(sid), ds, toMin(at), mins, pref || null) : e.message;
-      document.getElementById('bkerr').innerHTML = `<div class="errbox" role="alert">${esc(msg)}</div>`; window.scrollTo(0, 0); }
+      document.getElementById('bkerr').innerHTML = `<div class="errbox" role="alert">${esc(msg)}<div id="bkwhy" class="small" style="font-weight:400;margin-top:6px"></div></div>`; window.scrollTo(0, 0);
+      // what the server itself checked (time zone, each person's hours that day, leave, bookings then)
+      if (LIVE && e.code === 'conflict' && /^\d{1,2}:\d{2}$/.test(at)) LIVE.explain(sid, ds, toMin(at), pref || null).then((x) => { const el = document.getElementById('bkwhy'); if (!el) return;
+        el.innerHTML = `Riyeser checked ${esc(x.local_start)} (${esc(x.timezone)}${x.locations ? '' : ', no business time zone saved'}): ` + (x.resources || []).map((r) => `${esc(r.name)}: ${r.in_hours ? 'working' : `not working then (hours that day: ${esc((r.hours_that_day || []).join(', ') || 'none')})`}${r.away ? ', away' : ''}${r.booked_then ? `, ${r.booked_then} booking(s) then` : ''}`).join(' · ') || 'nobody can do this service.'; }).catch(() => null);
+    }
   };
 
   // ---------------------------------------------------------------- 04 booking details
