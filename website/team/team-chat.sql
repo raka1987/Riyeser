@@ -11075,3 +11075,164 @@ revoke all on function public.hq_touch(), public.hq_set_account_kind(uuid, text,
   public.hq_ops_runs(), public.usd_only(), public.hq_overview(boolean), public.hq_attention(boolean) from public, anon;
 grant execute on function public.hq_touch(), public.hq_set_account_kind(uuid, text, text), public.hq_test_accounts(), public.hq_kpis(boolean),
   public.hq_ops_runs(), public.hq_overview(boolean), public.hq_attention(boolean) to authenticated;
+
+-- ---------------------------------------------------------------- people: one-time invite codes, programs and permissions
+-- The owner's Phase 3 (29 Nov 2026): "Add a person" makes a one-time code (JOIN-XXXX-XXXX) for one named person, with
+-- the programs they may use, their permissions (the programs' own areas and levels) and their extension. Typing the
+-- code joins them straight away, with exactly that. The plain Business ID still asks the owner or an admin to approve.
+-- Everything about a person is in one place (their profile): set_person_access changes it later. A program that isn't
+-- linked to Riyeser keeps its own users and permissions (standalone), so none of this is needed to use one.
+alter table public.members add column if not exists programs text[];      -- null: every program the business has
+alter table public.members add column if not exists levels jsonb;         -- null: follow their job role
+alter table public.members add column if not exists joined_with text;     -- the invite code they joined with
+
+create or replace function public.valid_programs(p text[]) returns boolean language sql immutable as $$
+  select p is null or (cardinality(p) <= 12 and p <@ array['accounting-basics', 'accounting', 'pos', 'invoices', 'bookings',
+    'estimate', 'payroll', 'link', 'documents', 'pdf', 'asbuilt']::text[])
+$$;
+-- The programs' areas (riyeser/perms.py AREAS) and levels 0 Hidden, 1 View, 2 Add & edit, 3 Full
+create or replace function public.valid_levels(l jsonb) returns boolean language sql immutable as $$
+  select l is null or (jsonb_typeof(l) = 'object' and not exists (select 1 from jsonb_each(l) e
+    where e.key not in ('sales', 'purchases', 'banking', 'stock', 'bookings', 'kitchen', 'payroll', 'expenses', 'accounts', 'setup')
+       or jsonb_typeof(e.value) <> 'number' or e.value::text !~ '^[0-3]$'))
+$$;
+
+create table if not exists public.person_invites (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  code text not null unique,
+  display_name text not null check (length(trim(display_name)) between 1 and 60),
+  job_role text not null default 'staff',
+  make_admin boolean not null default false,
+  branch_ids uuid[] not null default '{}',
+  programs text[] check (public.valid_programs(programs)),
+  levels jsonb check (public.valid_levels(levels)),
+  extension int check (extension between 10 and 9999),
+  created_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null default now() + interval '7 days',
+  used_by uuid references auth.users(id) on delete set null,
+  used_at timestamptz,
+  cancelled_at timestamptz
+);
+create index if not exists person_invites_ws on public.person_invites (workspace_id, created_at desc);
+alter table public.person_invites enable row level security;
+drop policy if exists pinv_read on public.person_invites;
+create policy pinv_read on public.person_invites for select to authenticated using (public.is_admin(workspace_id));
+revoke all on public.person_invites from authenticated, anon;
+grant select on public.person_invites to authenticated;   -- owners and admins only (pinv_read); changes go through the functions
+
+-- Wrong codes: at most 10 an hour for each person (codes can't be guessed)
+create table if not exists public.join_code_attempts (user_id uuid not null, at timestamptz not null default now());
+create index if not exists join_code_attempts_user on public.join_code_attempts (user_id, at desc);
+alter table public.join_code_attempts enable row level security;
+revoke all on public.join_code_attempts from authenticated, anon;
+
+create or replace function public.new_person_code() returns text language plpgsql volatile set search_path = public as $$
+declare c text; a text := 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; b bytea;
+begin
+  loop
+    b := gen_random_bytes(8);
+    c := 'JOIN-' || (select string_agg(substr(a, 1 + (get_byte(b, i) % length(a)), 1), '' order by i) from generate_series(0, 3) i)
+      || '-' || (select string_agg(substr(a, 1 + (get_byte(b, i) % length(a)), 1), '' order by i) from generate_series(4, 7) i);
+    exit when not exists (select 1 from person_invites where code = c);
+  end loop;
+  return c;
+end $$;
+revoke all on function public.new_person_code() from public, anon, authenticated;
+
+-- Add a person: the code, for one named person, with what they may use. Owners and admins (two-step sign-in).
+create or replace function public.person_invite_create(ws uuid, display_name text, job_role text, make_admin boolean,
+    branch_ids uuid[], programs text[], levels jsonb, extension int) returns json
+  language plpgsql security definer set search_path = public as $$
+declare c text; r person_invites;
+begin
+  if not is_admin(ws) then raise exception 'Only the company''s owner or an admin can add people'; end if;
+  if coalesce(make_admin, false) and not is_owner(ws) then raise exception 'Only the owner can make someone an admin.'; end if;
+  if coalesce(trim(display_name), '') = '' then raise exception 'Type the person''s name.'; end if;
+  if coalesce(job_role, 'staff') not in ('manager', 'bookkeeper', 'sales', 'payroll', 'staff', 'readonly') then raise exception 'Choose a job role'; end if;
+  if not valid_programs(programs) then raise exception 'Choose the programs from the list.'; end if;
+  if not valid_levels(levels) then raise exception 'Those permissions aren''t ones Riyeser knows.'; end if;
+  if extension is not null and not number_free(ws, extension) then raise exception 'Extension % is already used. Choose another.', extension; end if;
+  if (select count(*) from person_invites where workspace_id = ws and used_at is null and cancelled_at is null and expires_at > now()) >= 200 then
+    raise exception 'There are already 200 codes waiting. Cancel some first.';
+  end if;
+  c := new_person_code();
+  insert into person_invites (workspace_id, code, display_name, job_role, make_admin, branch_ids, programs, levels, extension, created_by)
+    values (ws, c, left(trim(display_name), 60), coalesce(job_role, 'staff'), coalesce(make_admin, false),
+            (select coalesce(array_agg(b), '{}') from unnest(coalesce(branch_ids, '{}')) b where exists (select 1 from branches where id = b and workspace_id = ws)),
+            programs, levels, extension, auth.uid())
+    returning * into r;
+  return json_build_object('id', r.id, 'code', r.code, 'expires_at', r.expires_at, 'display_name', r.display_name);
+end $$;
+
+create or replace function public.person_invite_cancel(invite uuid) returns void
+  language plpgsql security definer set search_path = public as $$
+declare ws uuid;
+begin
+  select workspace_id into ws from person_invites where id = invite;
+  if ws is null or not is_admin(ws) then raise exception 'Only the company''s owner or an admin can cancel codes'; end if;
+  update person_invites set cancelled_at = now() where id = invite and used_at is null and cancelled_at is null;
+end $$;
+
+-- Typing the code: joins straight away, with exactly what the code says (one person, once, within 7 days).
+create or replace function public.join_with_person_code(code text, your_name text) returns json
+  language plpgsql security definer set search_path = public as $$
+declare r person_invites; c text := upper(trim(code)); nm text;
+begin
+  if auth.uid() is null then raise exception 'Sign in first'; end if;
+  if (select count(*) from join_code_attempts where user_id = auth.uid() and at > now() - interval '1 hour') >= 10 then
+    raise exception 'Too many codes tried. Wait an hour, or ask for a new code.';
+  end if;
+  select * into r from person_invites where person_invites.code = c for update;
+  if r.id is null or r.cancelled_at is not null or r.expires_at <= now() or (r.used_at is not null and r.used_by <> auth.uid()) then
+    -- an answer, not an error, so the wrong try is kept (an error would undo it, and the limit would never count)
+    insert into join_code_attempts (user_id) values (auth.uid());
+    return json_build_object('status', 'invalid', 'message', 'That code isn''t working: it may be mistyped, used already, cancelled or more than 7 days old. Ask for a new one.');
+  end if;
+  if (select status from workspaces where id = r.workspace_id) <> 'active' then raise exception 'This business is closed. Contact Riyeser support.'; end if;
+  select name into nm from workspaces where id = r.workspace_id;
+  if exists (select 1 from members where workspace_id = r.workspace_id and user_id = auth.uid()) then
+    return json_build_object('status', 'member', 'company_name', nm, 'workspace_id', r.workspace_id);
+  end if;
+  insert into members (workspace_id, user_id, display_name, role, job_role, programs, levels, joined_with)
+    values (r.workspace_id, auth.uid(), coalesce(nullif(left(trim(your_name), 60), ''), r.display_name),
+            case when r.make_admin then 'admin' else 'member' end, r.job_role, r.programs, r.levels, r.code);
+  perform set_person_branches(r.workspace_id, auth.uid(), r.branch_ids);
+  if r.extension is not null and number_free(r.workspace_id, r.extension) then
+    update members set extension = r.extension where workspace_id = r.workspace_id and user_id = auth.uid();
+  end if;
+  perform give_extension(r.workspace_id, auth.uid());
+  update person_invites set used_by = auth.uid(), used_at = now() where id = r.id;
+  return json_build_object('status', 'member', 'company_name', nm, 'workspace_id', r.workspace_id);
+end $$;
+
+-- A person's programs and permissions, changed later from their profile (job role, admin and branches: set_access).
+create or replace function public.set_person_access(ws uuid, person uuid, programs text[], levels jsonb) returns void
+  language plpgsql security definer set search_path = public as $$
+begin
+  if not is_admin(ws) then raise exception 'Only the company''s owner or an admin can change access'; end if;
+  if not exists (select 1 from members where workspace_id = ws and user_id = person) then raise exception 'That person isn''t in the company'; end if;
+  if not valid_programs(programs) then raise exception 'Choose the programs from the list.'; end if;
+  if not valid_levels(levels) then raise exception 'Those permissions aren''t ones Riyeser knows.'; end if;
+  if exists (select 1 from members where workspace_id = ws and user_id = person and role = 'owner') then
+    raise exception 'The owner can always use everything.';
+  end if;
+  if not is_owner(ws) and exists (select 1 from members where workspace_id = ws and user_id = person and role = 'admin') then
+    raise exception 'Only the owner can change an admin''s access.';
+  end if;
+  update members m set programs = set_person_access.programs, levels = set_person_access.levels where m.workspace_id = ws and m.user_id = person;
+end $$;
+
+-- The Business ID still works as before; a person code typed into the same box goes to join_with_person_code.
+create or replace function public.request_join_any(code text, your_name text, note text) returns json
+  language plpgsql security definer set search_path = public as $$
+begin
+  if upper(trim(code)) like 'JOIN-%' then return join_with_person_code(code, your_name); end if;
+  return request_join(code, your_name, note);
+end $$;
+
+revoke all on function public.person_invite_create(uuid, text, text, boolean, uuid[], text[], jsonb, int), public.person_invite_cancel(uuid),
+  public.join_with_person_code(text, text), public.set_person_access(uuid, uuid, text[], jsonb), public.request_join_any(text, text, text) from public, anon;
+grant execute on function public.person_invite_create(uuid, text, text, boolean, uuid[], text[], jsonb, int), public.person_invite_cancel(uuid),
+  public.join_with_person_code(text, text), public.set_person_access(uuid, uuid, text[], jsonb), public.request_join_any(text, text, text) to authenticated;
