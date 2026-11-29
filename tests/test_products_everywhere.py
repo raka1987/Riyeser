@@ -76,6 +76,9 @@ def test_each_account_box_lists_only_the_accounts_that_fit(tmp_path, monkeypatch
     assert inc and all(kind[i][0] in ("income", "other_income") for i in inc)
     assert cost and all(kind[i][0] in ("cost_of_sales", "expense", "other_expense") for i in cost)
     assert asset and all(kind[i][0] == "asset" and not kind[i][1] for i in asset)
+    with app.app_context():
+        names = {str(r["id"]): r["name"] for r in get_db().execute("SELECT id, name FROM accounts")}
+    assert all("Inventor" in names[i] or "Stock" in names[i] for i in asset)   # no debtors, vehicles or equipment
     # a product already using another kind of account keeps it in its list
     with app.app_context():
         db = get_db()

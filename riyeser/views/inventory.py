@@ -64,6 +64,7 @@ def edit(iid=None):
 
 # Each account box on the product form lists only the accounts that fit it (the owner: "a lot of items don't relate to
 # sales"). An account the product already uses, or the default, always stays in its list, so nothing changes by itself.
+# The inventory asset box lists stock accounts (asset accounts named Inventory or Stock), not debtors or equipment.
 ACCOUNT_KINDS = {"income": ("income", "other_income"),
                  "cost": ("cost_of_sales", "expense", "other_expense"),
                  "asset": ("asset",)}
@@ -72,8 +73,13 @@ ACCOUNT_KINDS = {"income": ("income", "other_income"),
 def _account_choices(accounts, item, defaults):
     def pick(kind, keep):
         keep = {k for k in keep if k}
-        return [a for a in accounts
-                if a["id"] in keep or (a["type"] in ACCOUNT_KINDS[kind] and not (kind == "asset" and a["is_bank"]))]
+        def fits(a):
+            if a["type"] not in ACCOUNT_KINDS[kind]:
+                return False
+            if kind == "asset":   # stock accounts only: not banks, debtors, vehicles or equipment
+                return not a["is_bank"] and any(w in (a["name"] or "").lower() for w in ("inventor", "stock"))
+            return True
+        return [a for a in accounts if a["id"] in keep or fits(a)]
     it = item or {}
     return dict(income_accounts=pick("income", (it["income_account_id"] if item else None, defaults["income"])),
                 cost_accounts=pick("cost", (it["expense_account_id"] if item else None, defaults["cogs"])),
