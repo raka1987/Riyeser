@@ -426,9 +426,15 @@
       </div>`;
   }
   function requests(model, ctx) {
-    const reqs = model.requests || [];
-    if (!reqs.length) return `<div class="cc-panel">${empty('Nobody is waiting', 'Give people the Company ID or a branch code. They ask to join, and you approve them here.')}</div>`;
-    return reqs.map((r, i) => { const br = (model.branches || []).find((b) => b.id === r.branchId);
+    const reqs = model.requests || []; const code = (model.business || {}).code;
+    // where a request comes from, in plain words, always on top (the owner: "it needs to be very obvious")
+    const where = `<section class="cc-panel cc-where"><h2 class="cc-pt"><span>Where join requests come from</span></h2>
+      <ol class="cc-steps"><li>Someone types your <b>Company ID</b>${code ? ` (<code class="cc-mono">${esc(code)}</code>)` : ''} or a branch code in <b>Riyeser Central → Join an existing company</b>, or at <b>riyeser.com/link</b>.</li>
+        <li>Their request shows here, with their name, email and note. Nothing is given to them yet.</li>
+        <li>You choose their job and branch, then <b>Approve</b> or <b>Decline</b>. After approving, set their programs and access under <b>Everyone → Manage</b>.</li></ol>
+      ${model.invites ? `<p class="cc-p">Quicker: <b>Add a person</b> makes a one-time code with their programs and access already set, so there’s nothing to approve.</p><div class="cc-frow">${btn(`${ic('plus')} Add a person`, 'data-cc-act="person-add"', 's')}${code ? btn('Copy Company ID', 'data-cc-act="invite"', 's') : ''}</div>` : ''}</section>`;
+    if (!reqs.length) return `${where}<div class="cc-panel">${empty('Nobody is waiting', 'When someone asks to join with your Company ID, they show here.')}</div>`;
+    return where + reqs.map((r, i) => { const br = (model.branches || []).find((b) => b.id === r.branchId);
       return `<form class="cc-panel cc-form cc-req" data-cc-form="join" data-id="${esc(r.id)}"><div class="cc-cell">${avatar(r.name, i)}<div class="cc-t"><b>${esc(r.name)}</b><small>${esc([r.email, br ? `asked for ${br.name}` : '', ago(r.at, ctx.now)].filter(Boolean).join(' · '))}</small></div></div>
         ${r.note ? `<p class="cc-quote">“${esc(r.note)}”</p>` : ''}
         <div class="cc-g2 tight"><label class="cc-f"><span>Job role</span><select name="job">${JOBS.map(([k, l]) => `<option value="${k}"${k === 'staff' ? ' selected' : ''}>${l}</option>`).join('')}</select></label>

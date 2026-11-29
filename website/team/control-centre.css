@@ -208,3 +208,4 @@
 .cc-mono { font: 600 13px ui-monospace, Consolas, monospace; letter-spacing: .03em; white-space: nowrap; }
 .cc-ext small { font-weight: 400; color: var(--cc-muted); }
 .cc-form[data-cc-form="add"] { max-width: 860px; } .cc-form[data-cc-form="add"] > * + *, .cc-form[data-cc-form="access"] > * + * { margin-top: 14px; }
+.cc-where { border-left: 4px solid var(--cc-accent); } .cc-where .cc-steps { margin-bottom: 6px; }
