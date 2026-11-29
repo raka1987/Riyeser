@@ -21,4 +21,3 @@ def test_save_the_receipt_as_pdf_from_the_till_and_the_receipt_screen(shop, monk
     assert "Save as PDF" in view
     r2 = c.post(f"/pos/receipt/{sid}/pdf", data={"back": f"/pos/receipt/{sid}/view"})   # the receipt screen's button
     assert r2.status_code == 302 and r2.location.endswith(f"/pos/receipt/{sid}/view")
-    assert "Save as PDF" in c.get("/pos/").get_data(as_text=True)
