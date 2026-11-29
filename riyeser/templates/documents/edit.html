@@ -7,7 +7,7 @@
 <td><input name="line_qty" aria-label="{{ ln }}quantity" value="{{ '%g'|format(l.qty|abs if kind == 'credit' else l.qty) if l else '' }}" class="right" style="width:70px"></td>
 <td><input name="line_price" aria-label="{{ ln }}price" value="{{ l.unit_price|cents if l }}" class="right" style="width:100px"></td>
 <td><input name="line_discount" aria-label="{{ ln }}discount percent" value="{{ '%g'|format(l.discount_pct) if l and l.discount_pct }}" class="right" style="width:60px" placeholder="%"></td>
-<td>{{ account_select('line_account', accounts, l.account_id if l else default_account, label=ln ~ 'account') }}</td>
+<td>{{ account_select('line_account', line_accounts, l.account_id if l else default_account, label=ln ~ 'account') }}</td>
 <td>{{ tax_select('line_tax', tax_codes, l.tax_code_id if l else default_tax, label=ln ~ 'tax code') }}</td>
 <td>{{ job_select('line_job', jobs, l.job_id if l, label=ln ~ 'job') }}</td>
 <td class="n line-total"></td><td><button type="button" class="btn sm del-row" aria-label="Remove {{ ln|lower }}">✕</button></td></tr>

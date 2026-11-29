@@ -28,6 +28,20 @@ def freight_account(db):
                       ).fetchone()
 
 
+def _line_accounts(accounts, side, lines, default_account):
+    """A sale's lines go to Sales and Services accounts only, as on the product form (the owner: the other accounts don't
+    relate to sales; freight has its own box); an account a line already uses, or the default, stays in the list.
+    Purchases keep every account."""
+    if side != "sale":
+        return accounts
+    keep = {l["account_id"] for l in (lines or [])} | {default_account}
+    sales = [a for a in accounts if a["type"] == "income" and any(w in (a["name"] or "").lower() for w in ("sale", "service"))]
+    if not sales:   # accounts renamed: every income account
+        sales = [a for a in accounts if a["type"] == "income"]
+    ids = {a["id"] for a in sales} | keep
+    return [a for a in accounts if a["id"] in ids]
+
+
 def _side(side):
     if side not in LABELS:
         abort(404)
@@ -145,7 +159,7 @@ def edit(side, doc_id=None):
     from ..quote_options import of as options_of
     qoptions = options_of(db, doc_id) if doc_id else []
     return render_template("documents/edit.html", side=side, L=L, doc=doc, lines=lines, contacts=contacts,
-                           qoptions=qoptions, freight=freight,
+                           qoptions=qoptions, freight=freight, line_accounts=_line_accounts(lk["accounts"], side, lines, default_account),
                            items=items, item_json=json.dumps(item_json), contact_json=json.dumps(contact_json),
                            tax_json=json.dumps(tax_json), default_account=default_account, default_tax=default_tax,
                            kind=kind,

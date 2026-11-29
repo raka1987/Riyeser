@@ -59,3 +59,15 @@ def test_no_freight_no_line(client, app):
     with app.app_context():
         assert not get_db().execute("SELECT 1 FROM document_lines WHERE document_id=? AND description='Freight'",
                                     (did,)).fetchone()
+
+
+def test_a_sales_line_lists_sales_and_services_accounts_only(client, app):
+    with app.app_context():
+        types = {str(r["id"]): r["type"] for r in get_db().execute("SELECT id, type FROM accounts")}
+        names = {str(r["id"]): r["name"] for r in get_db().execute("SELECT id, name FROM accounts")}
+    page = client.get("/sale/new").get_data(as_text=True)
+    sel = re.search(r'<select name="line_account".*?</select>', page, re.S).group(0)
+    got = re.findall(r'<option value="(\d+)"', sel)
+    assert got and all(types[i] == "income" and ("Sales" in names[i] or "Service" in names[i]) for i in got)
+    buy = client.get("/purchase/new").get_data(as_text=True)                   # bills keep every account
+    assert len(re.findall(r'<option value="(\d+)"', re.search(r'<select name="line_account".*?</select>', buy, re.S).group(0))) > len(got)
