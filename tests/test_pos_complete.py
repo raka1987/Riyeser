@@ -888,3 +888,42 @@ def test_kitchen_screen_autostart_leaves_a_new_install_alone(tmp_path, monkeypat
     assert not db.exists()
     r = app.test_client().get("/setup")
     assert r.status_code == 200 and b"Riyeser POS" in r.data
+
+
+def test_kds_a_first_setup_still_shows_orders_on_the_paired_screen(shop):
+    """The owner (30 Nov 2026): orders sent to the kitchen didn't show on the kitchen screen, because the first set-up
+    only prints dockets. Pairing a screen now makes the stations print and show; a screen with nothing to show says so,
+    with a one-tap fix for setup."""
+    s, c = shop, shop["c"]
+    restaurant(s)                                  # the first set-up: one station, Kitchen, printing dockets only
+    order(c, "1", [{"item_id": s["tea"], "qty": 1}], kitchen=True)
+    page = c.get("/kds/").get_data(as_text=True)
+    assert "Nothing is set to show on this screen yet" in page and "Show orders on this screen too" in page
+    c.post("/kds/show-here")
+    with s["app"].app_context():
+        assert get_db().execute("SELECT output FROM pos_stations").fetchone()[0] == "both"
+    order(c, "2", [{"item_id": s["tea"], "qty": 1}], kitchen=True)
+    # the order sent before it was switched on shows too (nothing sent is lost), then the new one
+    assert [t["label"] for t in c.get("/kds/tickets.json").get_json()["tickets"]] == ["Table 1", "Table 2"]
+    assert "Nothing is set to show" not in c.get("/kds/").get_data(as_text=True)
+
+
+def test_kds_pairing_a_screen_turns_the_screen_on(shop):
+    s, c = shop, shop["c"]
+    restaurant(s)
+    c.post("/pos/kitchen", data={"what": "pair"})
+    with s["app"].app_context():
+        from riyeser.views.kds import settings
+        code = settings(get_db())["pair_code"]
+    tab = s["app"].test_client()
+    assert tab.post("/kds/pair", data={"code": code, "name": "Kitchen TV"}).status_code == 302
+    order(c, "3", [{"item_id": s["tea"], "qty": 1}], kitchen=True)
+    j = tab.get("/kds/tickets.json").get_json()
+    assert j["ok"] and [t["label"] for t in j["tickets"]] == ["Table 3"]
+    assert tab.post("/kds/show-here").status_code in (302, 401, 403)   # the screen itself can't change set-up
+    with s["app"].app_context():
+        assert get_db().execute("SELECT output FROM pos_stations").fetchone()[0] == "both"
+
+
+def test_till_has_from_bookings(shop):
+    assert "From Bookings" in shop["c"].get("/pos/").get_data(as_text=True)
