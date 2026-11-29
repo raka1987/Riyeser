@@ -31,10 +31,10 @@ test('Central PNG icons: square sizes, and packaging rebuilds the .ico with all 
   assert.match(pack, /build\/central\/icon\.ico'\), path\.join\(root, 'src\/renderer\/icon-central\.ico'\)/);
 });
 
-test('Central 1.9.3 uses build/central/icon.ico for the program, installer and uninstaller; windows use icon-central', () => {
+test('Central 1.9.4 uses build/central/icon.ico for the program, installer and uninstaller; windows use icon-central', () => {
   const cfg = read('scripts/builder.config.js').toString();
   assert.match(cfg, /central: \{ name: 'Riyeser Central', appId: 'com\.riyeser\.central', ico: 'build\/central\/icon\.ico'/);
-  assert.match(cfg, /version: '1\.9\.3', productName: 'Riyeser Central'/);
+  assert.match(cfg, /version: '1\.9\.4', productName: 'Riyeser Central'/);
   assert.match(cfg, /win: \{.*\bicon: a\.ico/); assert.match(cfg, /installerIcon: a\.ico/); assert.match(cfg, /uninstallerIcon: a\.ico/);
   const main = read('src/central-main.js').toString();
   assert.strictEqual((main.match(/'icon-central\.ico' : 'icon-central\.png'/g) || []).length, 3, 'every Central window: the main one, Riyeser Link and the "Updating Riyeser Central" splash (auto-update)');
