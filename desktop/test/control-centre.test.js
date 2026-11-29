@@ -218,11 +218,18 @@ test('honesty: what is not real yet carries a Planned pill and no controls; role
     assert.ok(!/Remind them|Fix all|Approve<\/button>\s*<\/div>\s*<\/div>\s*<div class="cc-li"|Lock a lost PC<\/button>|Export audit log<\/button>|Weekly email/.test(html), `${s.id}: nothing from the pictures that isn't built`);
     assert.ok(!/type="checkbox"[^>]*data-cc-bulk|class="cc-ckc"/.test(html), `${s.id}: no bulk tick boxes`);
   }
-  const p = CC.render(m, owner, { sec: 'people', tab: 'everyone', person: 'u-priya' });
+  // before Riyeser's server has people's programs and access (model.access null), the page says roles are labels
+  const old = { ...m, access: null, invites: null };
+  const p = CC.render(old, owner, { sec: 'people', tab: 'everyone', person: 'u-priya' });
   assert.match(text(p), /Job roles are labels for now\. Choosing “Bookkeeper” or “Sales” doesn’t yet change what the person can open or do inside a program\./);
   assert.match(p, /Privileges inside each program<\/b>[\s\S]*?<span class="cc-pln">Planned<\/span>/);
   assert.deepStrictEqual([...p.matchAll(/<input type="checkbox" name="([a-z]+)"/g)].map((x) => x[1]).filter((n) => n !== 'br'), ['admin'], 'the only ticks are Admin and the branches: both real');
-  assert.match(text(CC.render(m, owner, { sec: 'people', tab: 'everyone' })), /Job roles are labels for now : they say what someone’s job is, and the programs don’t check them yet\./);
+  assert.match(text(CC.render(old, owner, { sec: 'people', tab: 'everyone' })), /Job roles are labels for now : they say what someone’s job is, and the programs don’t check them yet\./);
+  assert.ok(!/person-add/.test(CC.render(old, owner, { sec: 'people', tab: 'everyone' })), 'no Add a person until the server can make codes');
+  assert.match(text(CC.render(old, owner, { sec: 'people', tab: 'codes' })), /Join codes aren’t ready yet/);
+  // once it has them: real programs and access on the person page, and no "labels" note
+  const now = CC.render(m, owner, { sec: 'people', tab: 'everyone', person: 'u-priya' });
+  assert.ok(!/labels for now/.test(now) && /data-cc-form="access"/.test(now) && /name="lv_payroll"/.test(now));
   assert.match(text(CC.render(m, owner, { sec: 'security', tab: 'overview' })), /Who has two-step sign-in on, person by person Riyeser’s server doesn’t tell a business this yet\. Planned/);
   assert.match(text(CC.render(m, owner, { sec: 'communications', tab: 'overview' })), /Read-only for now/);
   assert.ok(!/<button[^>]*>(Manage|Edit|\+ Extension)/.test(CC.render(m, owner, { sec: 'communications', tab: 'extensions' })), 'Communications changes nothing in this phase');
@@ -295,7 +302,7 @@ test('reading: every request is about this PC\'s business, and what comes back i
   const { a, fake } = await unlocked();
   fake.calls.length = 0; await a.business();
   const rest = fake.calls.filter((c) => c[0] === 'call' && /^\/rest\/v1\//.test(c[1]));
-  assert.deepStrictEqual(rest.map((c) => /^\/rest\/v1\/([a-z_]+)/.exec(c[1])[1]).sort(), ['audit_log', 'branches', 'devices', 'join_requests', 'members', 'workspaces']);
+  assert.deepStrictEqual(rest.map((c) => /^\/rest\/v1\/([a-z_]+)/.exec(c[1])[1]).sort(), ['audit_log', 'branches', 'devices', 'join_requests', 'members', 'members', 'person_invites', 'workspaces']);
   for (const c of rest) assert.ok(new RegExp(`(workspace_id|id)=eq\\.${WS}`).test(c[1]) && !c[1].includes(OTHER) && c[2] === 'GET', c[1]);
   const rpcs = fake.calls.filter((c) => c[0] === 'rpc');
   assert.deepStrictEqual(rpcs.map((c) => c[1]).sort(), ['company_licence', 'link_relay_status', 'link_status', 'my_billing', 'my_tickets', 'ring_groups_list']);

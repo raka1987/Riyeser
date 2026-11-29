@@ -11163,6 +11163,8 @@ begin
             (select coalesce(array_agg(b), '{}') from unnest(coalesce(branch_ids, '{}')) b where exists (select 1 from branches where id = b and workspace_id = ws)),
             programs, levels, extension, auth.uid())
     returning * into r;
+  -- History says a code was made and for whom; never the code itself
+  insert into audit_log (workspace_id, action, details) values (ws, 'person_invite.create', jsonb_build_object('display_name', r.display_name));
   return json_build_object('id', r.id, 'code', r.code, 'expires_at', r.expires_at, 'display_name', r.display_name);
 end $$;
 
@@ -11173,6 +11175,10 @@ begin
   select workspace_id into ws from person_invites where id = invite;
   if ws is null or not is_admin(ws) then raise exception 'Only the company''s owner or an admin can cancel codes'; end if;
   update person_invites set cancelled_at = now() where id = invite and used_at is null and cancelled_at is null;
+  if found then
+    insert into audit_log (workspace_id, action, details)
+      select ws, 'person_invite.cancel', jsonb_build_object('display_name', display_name) from person_invites where id = invite;
+  end if;
 end $$;
 
 -- Typing the code: joins straight away, with exactly what the code says (one person, once, within 7 days).

@@ -304,15 +304,22 @@ class Online {
   }
   /**
    * The business's people, saved in %APPDATA%\Riyeser\people.json for every Riyeser program's "Linked to Riyeser" page
-   * (the owner: each program shows who is attached). Names, roles, job and when they joined only: members of a
-   * business can already see these. Never emails, phone passwords or anything else. null when it can't.
+   * (the owner: each program shows who is attached) and for linked programs to follow each person's programs and access.
+   * Id, name, role, job, when they joined, programs and access levels only: members of a business can already see these.
+   * Never emails, phone passwords, codes or anything else. null when it can't.
    */
   async refreshPeople(ws, now = Date.now()) {
-    const rows = await this.call(`/rest/v1/members?select=display_name,role,job_role,joined_at&workspace_id=eq.${encodeURIComponent(ws)}&order=display_name`);
+    const q = (cols) => this.call(`/rest/v1/members?select=${cols}&workspace_id=eq.${encodeURIComponent(ws)}&order=display_name`);
+    // with each person's programs and access (Control centre → People) once Riyeser's server has them; before that, without
+    let rows = await q('user_id,display_name,role,job_role,joined_at,programs,levels').catch(() => null);
+    if (!Array.isArray(rows)) rows = await q('user_id,display_name,role,job_role,joined_at');
     if (!Array.isArray(rows)) return null;
     const clean = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
-    const people = rows.slice(0, 500).map((m) => ({ name: clean(m.display_name, 60), role: ['owner', 'admin'].includes(m.role) ? m.role : 'member',
-      job: clean(m.job_role, 40), joined: clean(m.joined_at, 40) }));
+    const AREAS = ['sales', 'purchases', 'banking', 'stock', 'bookings', 'kitchen', 'payroll', 'expenses', 'accounts', 'setup'];
+    const levels = (l) => { if (!l || typeof l !== 'object') return null; const o = {}; for (const a of AREAS) if (Number.isInteger(l[a]) && l[a] >= 0 && l[a] <= 3) o[a] = l[a]; return o; };
+    const people = rows.slice(0, 500).map((m) => ({ id: clean(m.user_id, 40), name: clean(m.display_name, 60), role: ['owner', 'admin'].includes(m.role) ? m.role : 'member',
+      job: clean(m.job_role, 40), joined: clean(m.joined_at, 40),
+      ...('programs' in m ? { programs: Array.isArray(m.programs) ? m.programs.map((x) => clean(x, 30)).slice(0, 12) : null, levels: levels(m.levels) } : {}) }));
     const f = path.join(this.appData, 'Riyeser', 'people.json');
     fs.mkdirSync(path.dirname(f), { recursive: true });
     fs.writeFileSync(`${f}.tmp`, JSON.stringify({ ws, at: new Date(now).toISOString(), people }, null, 1));
@@ -340,7 +347,11 @@ class Online {
     return out;
   }
   async requestJoin(code, yourName, note) {
-    const r = await this.rpc('request_join', { code: String(code || '').trim().toUpperCase(), your_name: String(yourName || '').trim(), note: String(note || '').trim() });
+    const c = String(code || '').trim().toUpperCase();
+    // a person's own join code (Control centre → People → Add a person) joins straight away, with what it says
+    const r = /^JOIN-/.test(c) ? await this.rpc('join_with_person_code', { code: c, your_name: String(yourName || '').trim() })
+      : await this.rpc('request_join', { code: c, your_name: String(yourName || '').trim(), note: String(note || '').trim() });
+    if (r && r.status === 'invalid') throw new Error(r.message || 'That code isn’t working. Ask for a new one.');
     if (r.status === 'member') return { status: 'approved', company: await this.finishJoin(r.workspace_id, yourName) };
     this.store.update('company-setup', {}, (o) => ({ ...(o || {}), pendingJoin: { workspace_id: r.workspace_id, company_name: r.company_name, code, your_name: yourName, at: Date.now() } }));
     return { status: 'pending', company_name: r.company_name };

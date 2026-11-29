@@ -70,6 +70,14 @@ select (public.person_invite_create(:'ws', 'Lee', 'staff', false, null, null, nu
 select code as leecode from public.person_invites where id = :'leeid' \gset
 select public.person_invite_cancel(:'leeid');
 reset role;
+-- History has the made and cancelled codes, by name, and never the code itself
+do $$ begin
+  assert (select count(*) from public.audit_log where action = 'person_invite.create') >= 2, 'making a code is in History';
+  assert (select count(*) from public.audit_log where action = 'person_invite.cancel' and details->>'display_name' = 'Lee') = 1, 'cancelling is in History';
+  -- only a used code shows (as who joined with it: it can't be used again); a waiting or cancelled one never does
+  assert not exists (select 1 from public.audit_log a join public.person_invites i on a.details::text like '%' || i.code || '%'
+                     where i.used_at is null), 'no working code in History';
+end $$;
 delete from public.join_code_attempts;
 set role authenticated;
 select pg_temp.as_user('33333333-3333-3333-3333-333333333333');

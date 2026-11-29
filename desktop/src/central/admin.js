@@ -26,6 +26,10 @@ const uuid = (v) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 const need = (v, what) => { if (!uuid(v)) throw new Error(`That ${what} doesn’t look right. Close the Control centre and open it again.`); return String(v); };
 const JOB_IDS = CC.JOBS.map((j) => j[0]);
 const MOD_IDS = CC.MODS.map((m) => m[0]);
+const PROG_IDS = CC.PERSON_PROGS.map((p) => p[0]); const AREA_IDS = CC.AREAS.map((a) => a[0]);
+/** A person's programs (null: every program the business has) and levels, only ids Riyeser knows. */
+const progsArg = (x) => (Array.isArray(x) ? [...new Set(x.filter((p) => PROG_IDS.includes(p)))] : null);
+const levelsArg = (x) => { if (!x || typeof x !== 'object') return null; const o = {}; for (const a of AREA_IDS) if (a in x) o[a] = Math.max(0, Math.min(3, parseInt(x[a], 10) || 0)); return o; };
 const PAYPAL_URL = /^https:\/\/(www\.)?(sandbox\.)?paypal\.com\//i;
 
 class AdminLock {
@@ -128,7 +132,7 @@ class AdminLock {
     const ws = encodeURIComponent(a.ws); const o = a.online;
     const get = (p) => o.call(p).catch(() => null); const rpc = (fn, args) => o.rpc(fn, args || { ws: a.ws }).catch(() => null);
     const owner = a.role === 'owner';
-    const [biz, pcs, people, requests, branches, relay, status, groups, lic, audit, tickets, bill, pp] = await Promise.all([
+    const [biz, pcs, people, requests, branches, relay, status, groups, lic, audit, tickets, bill, pp, access, invites] = await Promise.all([
       get(`/rest/v1/workspaces?select=name,company_code,legal_name,tax_number,address,phone,email,country,require_approval&id=eq.${ws}`),
       get(`/rest/v1/devices?select=id,user_id,device_name,platform,app_version,linked_at,last_seen,programs,programs_at,retired_at&workspace_id=eq.${ws}&order=last_seen.desc`),
       get(`/rest/v1/members?select=user_id,display_name,role,job_role,extension,joined_at&workspace_id=eq.${ws}&order=display_name`),
@@ -139,8 +143,11 @@ class AdminLock {
       rpc('my_tickets', {}),
       owner ? rpc('my_billing') : null,
       owner ? o.call('/functions/v1/paypal/status').catch(() => null) : null,
+      // people's programs and access, and their join codes: null until Riyeser's server has them (the pages say so)
+      get(`/rest/v1/members?select=user_id,programs,levels,joined_with&workspace_id=eq.${ws}`),
+      get(`/rest/v1/person_invites?select=id,code,display_name,job_role,make_admin,programs,created_at,expires_at,used_by,used_at,cancelled_at&workspace_id=eq.${ws}&order=created_at.desc&limit=100`),
     ]);
-    return shapeBusiness({ biz, pcs, people, requests, branches, relay, status, groups, lic, audit, tickets, bill, pp, owner },
+    return shapeBusiness({ biz, pcs, people, requests, branches, relay, status, groups, lic, audit, tickets, bill, pp, owner, access, invites },
       { me: { id: a.userId, name: a.name, email: a.email, role: a.role }, ws: a.ws, deviceId: this.deviceId ? this.deviceId() : null, now: this.now() });
   }
 
@@ -163,6 +170,14 @@ class AdminLock {
       case 'setAccess': await o.rpc('set_access', { ws, person: need(args.id, 'person'), job_role: job(args.job), make_admin: !!args.admin, branch_ids: brs(args.branches) }); return true;
       case 'removePerson': await o.call(`/rest/v1/members?workspace_id=eq.${q(ws)}&user_id=eq.${q(need(args.id, 'person'))}`, { method: 'DELETE' }); return true;
       case 'decideJoin': await o.rpc('decide_join', { request: need(args.id, 'request'), approve: !!args.approve, job_role: args.approve ? job(args.job) : null, make_admin: !!(args.approve && args.admin), branch_ids: args.approve ? brs(args.branches) : [] }); return true;
+      case 'personInvite': {
+        const name = String(args.name || '').trim().slice(0, 60); if (!name) throw new Error('Type their name.');
+        const ext = args.ext === '' || args.ext == null ? null : parseInt(args.ext, 10);
+        if (ext != null && !(ext >= 10 && ext <= 9999)) throw new Error('An extension is 2 to 4 numbers, like 105. Or leave it empty.');
+        return o.rpc('person_invite_create', { ws, display_name: name, job_role: job(args.job), make_admin: !!args.admin, branch_ids: brs(args.branches),
+          programs: progsArg(args.programs), levels: levelsArg(args.levels), extension: ext }); }
+      case 'personInviteCancel': await o.rpc('person_invite_cancel', { invite: need(args.id, 'code') }); return true;
+      case 'setPersonAccess': await o.rpc('set_person_access', { ws, person: need(args.id, 'person'), programs: progsArg(args.programs), levels: levelsArg(args.levels) }); return true;
       case 'removePc': await o.call(`/rest/v1/devices?workspace_id=eq.${q(ws)}&id=eq.${q(need(args.id, 'PC'))}`, { method: 'DELETE' }); return true;
       case 'billingQuote': { const p = plan(args); return o.rpc('billing_quote', { ws, mods: p.mods, people: p.people, billing_period: p.period, users: p.users, tills: p.tills, ...(p.buyNow ? { buy_now: true } : {}) }); }
       case 'paypalSubscribe': { const p = plan(args);
@@ -190,6 +205,14 @@ class AdminLock {
       if (args.approve) { const id = `u-${r.name.split(' ')[0].toLowerCase()}`; d.people.push({ id, name: r.name, role: args.admin ? 'admin' : 'member', job: JOB_IDS.includes(args.job) ? args.job : 'staff', ext: '', email: r.email });
         d.branches.forEach((b) => { if ((args.branches || []).includes(b.id)) b.people.push(id); }); }
       log(args.approve ? 'join_request.approved' : 'join_request.declined', { display_name: r.name }); return true; }
+    if (name === 'personInvite') { const name2 = String(args.name || '').trim(); if (!name2) throw new Error('Type their name.');
+      const code = `JOIN-${Math.random().toString(36).slice(2, 6).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+      const at = new Date(this.now()); const expires = new Date(this.now() + 7 * 864e5).toISOString();
+      (d.invites || (d.invites = [])).unshift({ id: `i-${Date.now()}`, code, name: name2, job: JOB_IDS.includes(args.job) ? args.job : 'staff', admin: !!args.admin, programs: progsArg(args.programs), at: at.toISOString(), expires, open: true });
+      log('person_invite.create', { display_name: name2 }); return { id: d.invites[0].id, code, expires_at: expires, display_name: name2 }; }
+    if (name === 'personInviteCancel') { const c = (d.invites || []).find((x) => x.id === args.id); if (c) { c.open = false; c.cancelled = true; log('person_invite.cancel', { display_name: c.name }); } return true; }
+    if (name === 'setPersonAccess') { const p = d.people.find((x) => x.id === args.id); if (!p || p.role === 'owner') throw new Error('The owner can always use everything.');
+      d.access = d.access || {}; d.access[p.id] = { ...(d.access[p.id] || {}), programs: progsArg(args.programs), levels: levelsArg(args.levels) }; log('members.update', { user_id: p.id }); return true; }
     if (name === 'removePc') { const p = d.pcs.find((x) => x.id === args.id); d.pcs = d.pcs.filter((x) => x.id !== args.id); if (p) log('devices.delete', { device_name: p.name }); return true; }
     if (name === 'billingQuote') { const n = (args.mods || []).length; const amount = n * 25 * (args.period === 'yearly' ? 10 : 1);
       return { amount, first_amount: amount, early_bird: false, due_now: amount, charged_today: true, charge_from: new Date(this.now()).toISOString().slice(0, 10), buy_now: !!args.buyNow, demo: true }; }
@@ -199,7 +222,7 @@ class AdminLock {
 }
 
 /** Only what the Control centre shows, in plain shapes (and never more than it needs). Each part null when unread. */
-function shapeBusiness({ biz, pcs, people, requests, branches, relay, status, groups, lic, audit, tickets, bill, pp, owner } = {}, { me = null, deviceId = null, now = Date.now() } = {}) {
+function shapeBusiness({ biz, pcs, people, requests, branches, relay, status, groups, lic, audit, tickets, bill, pp, owner, access, invites } = {}, { me = null, deviceId = null, now = Date.now() } = {}) {
   const arr = (x) => (Array.isArray(x) ? x : null);
   const w = arr(biz) && biz[0];
   const P = arr(people); const D = arr(pcs); const B = arr(branches);
@@ -223,6 +246,10 @@ function shapeBusiness({ biz, pcs, people, requests, branches, relay, status, gr
     audit: arr(audit),
     tickets: arr(tickets) && tickets.map((t) => ({ ref: t.ref || (t.number ? `T-${t.number}` : ''), subject: t.subject || '', status: t.status || 'open', updated: t.updated_at || t.last_at || t.created_at || null })),
     billing, billingOff: !!owner && online && !billing,
+    access: arr(access) && Object.fromEntries(access.map((m) => [m.user_id, { programs: arr(m.programs), levels: m.levels && typeof m.levels === 'object' ? m.levels : null, joinedWith: m.joined_with || '' }])),
+    invites: arr(invites) && invites.map((c) => { const used = !!c.used_at; const cancelled = !!c.cancelled_at; const expired = !c.expires_at || new Date(c.expires_at).getTime() <= now;
+      return { id: c.id, code: c.code || '', name: c.display_name || '', job: c.job_role || 'staff', admin: !!c.make_admin, programs: arr(c.programs), at: c.created_at || null, expires: c.expires_at || null,
+        usedAt: c.used_at || null, usedBy: c.used_by || null, cancelled, open: !used && !cancelled && !expired }; }),
   };
 }
 

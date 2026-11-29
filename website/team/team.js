@@ -111,7 +111,11 @@
         return rows.filter((r) => r.workspaces).map((r) => ({ ...r.workspaces, role: r.role, jobRole: r.job_role, myName: r.display_name }));
       },
       async createTeam(name, you, profile) { return ok(await sb.rpc('create_company', { company_name: name, your_name: you, profile: profile || {} })); },
-      async requestJoin(code, you, note) { return ok(await sb.rpc('request_join', { code, your_name: you, note: note || '' })); },
+      async requestJoin(code, you, note) {
+        // a person's own join code (JOIN-…) joins straight away; a Company ID or branch code asks to join
+        if (/^\s*JOIN-/i.test(code)) { const r = ok(await sb.rpc('join_with_person_code', { code: code.trim().toUpperCase(), your_name: you }));
+          if (r && r.status === 'invalid') throw new Error(r.message || 'That code isn\'t working. Ask for a new one.'); return r; }
+        return ok(await sb.rpc('request_join', { code, your_name: you, note: note || '' })); },
       async myRequests() { return ok(await sb.rpc('my_join_requests')); },
       async inviteInfo(code) { return soft(sb.rpc('invite_info', { code })); },
       async formerMembers(ws) { return soft(sb.rpc('former_members', { ws })); },
@@ -123,6 +127,12 @@
       },
       async decideJoin(id, approve, job, admin, branches) { ok(await sb.rpc('decide_join', { request: id, approve, job_role: job, make_admin: !!admin, branch_ids: branches || [] })); },
       async setAccess(ws, person, job, admin, branches) { ok(await sb.rpc('set_access', { ws, person, job_role: job, make_admin: !!admin, branch_ids: branches || [] })); },
+      // people's programs and access, and their join codes (Control centre → People)
+      async personAccess(ws) { return ok(await sb.from('members').select('user_id, programs, levels, joined_with').eq('workspace_id', ws)); },
+      async personInvites(ws) { return ok(await sb.from('person_invites').select('id, code, display_name, job_role, make_admin, programs, created_at, expires_at, used_by, used_at, cancelled_at').eq('workspace_id', ws).order('created_at', { ascending: false }).limit(100)); },
+      async personInvite(ws, f) { return ok(await sb.rpc('person_invite_create', { ws, display_name: f.name, job_role: f.job, make_admin: !!f.admin, branch_ids: f.branches || [], programs: f.programs, levels: f.levels, extension: f.ext ? parseInt(f.ext, 10) : null })); },
+      async personInviteCancel(id) { ok(await sb.rpc('person_invite_cancel', { invite: id })); },
+      async setPersonAccess(ws, person, programs, levels) { ok(await sb.rpc('set_person_access', { ws, person, programs, levels })); },
       async removePerson(ws, person) { ok(await sb.from('members').delete().eq('workspace_id', ws).eq('user_id', person)); },
       async updateCompany(ws, profile) { ok(await sb.rpc('update_company', { ws, profile })); },
       // Your own name (in this business) and phone (kept with your account, so Riyeser Support sees the current one)
@@ -598,6 +608,7 @@
       function bpGet() { return { page: st.page ? { ...st.page } : null, suggested_slug: st.page ? st.page.slug : 'sample-plumbing', business: { name: 'Sample Plumbing', address: '14 Victoria Parade, Suva', phone: '330 1234' },
         allowed: true, published: { services: 6, open_times: 64, availability_at: ago(9) }, bookings_7d: st.page && st.page.enabled ? 3 : 0 }; }
     })();
+    const demoAcc = {}; const demoInv = [{ id: 'i-1', code: 'JOIN-T8VA-2QHK', display_name: 'Ana Kioa', job_role: 'staff', make_admin: false, programs: ['pos'], created_at: ago(30), expires_at: new Date(Date.now() + 6.9 * 864e5).toISOString() }];
     const reply = (ch, from, body, ms) => setTimeout(() => { const m = msg(ch, from, body, 0); m.created_at = new Date().toISOString(); msgs.push(m); listener && listener(m); }, ms);
     return {
       demo: true,
@@ -622,6 +633,14 @@
         if (AS !== 'u-me' && q[2] !== 'owner' && (q[2] === 'admin') !== !!admin) throw new Error('Only the owner can make someone an admin or take it away.');
         if (q[2] !== 'owner') { q[2] = admin ? 'admin' : 'member'; q[4] = job; }
         brs.forEach((b) => { b.people = b.people.filter((u) => u !== person); if (branches.includes(b.id)) b.people.push(person); }); },
+      // Add a person / programs and access, on the made-up business only
+      async personAccess() { return ppl.map((q) => ({ user_id: q[0], ...(demoAcc[q[0]] || { programs: null, levels: null, joined_with: null }) })); },
+      async personInvites() { return demoInv.slice(); },
+      async personInvite(_w, f) { const p4 = () => Math.random().toString(36).slice(2, 6).toUpperCase().replace(/[01OI]/g, '7');
+        const c = { id: `i-${Date.now()}`, code: `JOIN-${p4()}-${p4()}`, display_name: f.name, job_role: f.job, make_admin: !!f.admin, programs: f.programs, created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 7 * 864e5).toISOString() };
+        demoInv.unshift(c); return { id: c.id, code: c.code, expires_at: c.expires_at, display_name: c.display_name }; },
+      async personInviteCancel(id) { const c = demoInv.find((x) => x.id === id); if (c) c.cancelled_at = new Date().toISOString(); },
+      async setPersonAccess(_w, person, programs, levels) { demoAcc[person] = { ...(demoAcc[person] || {}), programs, levels }; },
       async removePerson(_w, person) { const i = ppl.findIndex((x) => x[0] === person); if (i >= 0) ppl.splice(i, 1); brs.forEach((b) => { b.people = b.people.filter((u) => u !== person); }); },
       async updateCompany(_w, pr) { Object.assign(company, Object.fromEntries(Object.entries(pr).filter(([, v]) => v !== undefined))); },
       async updateMyDetails(_w, uid, name, phone) { const p = ppl.find((x) => x[0] === uid); if (p && name) p[1] = name;
@@ -1090,8 +1109,8 @@
       <div class="or">Joining someone else's business?</div>
       <button type="button" class="btn w" id="tojoin">Join with their code</button>`;
     const myName = md.you || (S.user && S.user.user_metadata && S.user.user_metadata.full_name) || '';
-    const joinForm = `<form id="jf" novalidate><h1 id="jfh">Join someone's business</h1><p>Enter the code they gave you (like RIY-7K3M-Q2). They approve you, then you're in.</p>
-        <label class="f"><span>Their code</span><input name="code" value="${esc(join)}" required autocapitalize="characters" placeholder="RIY-…"></label>
+    const joinForm = `<form id="jf" novalidate><h1 id="jfh">Join someone's business</h1><p>Type the code they gave you. A personal join code (like JOIN-T8VA-2QHK) gets you in straight away. A Company ID (like RIY-7K3M-Q2) asks them to approve you.</p>
+        <label class="f"><span>Their code</span><input name="code" value="${esc(join)}" required autocapitalize="characters" placeholder="JOIN-… or RIY-…"></label>
         <label class="f"><span>Your name, as they'll see it</span><input name="you" required maxlength="60" autocomplete="name" value="${esc(myName)}"></label><div id="jferr"></div>
         <label class="f"><span>A note for them (optional)</span><input name="note" maxlength="300" placeholder="e.g. New at the Lautoka front desk"></label>
         <button class="btn p w">Ask to join</button></form>
@@ -1108,7 +1127,7 @@
     if (jf && join) inviteName(join).then((n) => { const h = $app.querySelector('#jfh'); if (n && h) h.textContent = `Join ${n} on Riyeser`; });
     if (jf) jf.onsubmit = async (e) => {
       e.preventDefault(); const f = new FormData(e.target);
-      const miss = !String(f.get('code') || '').trim() ? ['code', 'Type the code they gave you (like RIY-7K3M-Q2).'] : !String(f.get('you') || '').trim() ? ['you', 'Type your name, as they\'ll see it.'] : null;
+      const miss = !String(f.get('code') || '').trim() ? ['code', 'Type the code they gave you (like JOIN-T8VA-2QHK or RIY-7K3M-Q2).'] : !String(f.get('you') || '').trim() ? ['you', 'Type your name, as they\'ll see it.'] : null;
       if (miss) { jf.querySelector('#jferr').innerHTML = `<div class="err">${esc(miss[1])}</div>`; jf.querySelector(`[name=${miss[0]}]`).focus(); return; }
       try { const r = await api.requestJoin(String(f.get('code')), String(f.get('you')), String(f.get('note') || ''));
         history.replaceState(null, '', location.pathname);
@@ -3009,9 +3028,10 @@
   const ccPref = () => { try { return localStorage.getItem('riyeser.cc.view') || ''; } catch { return ''; } };
   async function loadCc() {
     const ws = S.team.id; const soft = (p) => p.catch(() => null);
-    const [devs, lic, hist, ls, relay, tix] = await Promise.all([soft(api.devicesFull ? api.devicesFull(ws) : api.devices(ws)), soft(api.licence(ws)), soft(api.history(ws)), soft(api.linkStatus(ws)), soft(api.linkRelayStatus(ws)), soft(api.myTickets())]);
+    const [devs, lic, hist, ls, relay, tix, acc, inv] = await Promise.all([soft(api.devicesFull ? api.devicesFull(ws) : api.devices(ws)), soft(api.licence(ws)), soft(api.history(ws)), soft(api.linkStatus(ws)), soft(api.linkRelayStatus(ws)), soft(api.myTickets()),
+      soft(api.personAccess ? api.personAccess(ws) : Promise.resolve(null)), soft(api.personInvites ? api.personInvites(ws) : Promise.resolve(null))]);
     if (isOwner() && S.billing === undefined) await loadBilling().catch(() => {});
-    if (S.team && S.team.id === ws) S.ccData = { ws, devs, lic, hist, ls, relay, tix, at: Date.now() };
+    if (S.team && S.team.id === ws) S.ccData = { ws, devs, lic, hist, ls, relay, tix, acc, inv, at: Date.now() };
   }
   function ccCtx() {
     const d = S.ccData || {};
@@ -3036,6 +3056,9 @@
       tickets: arr(d.tix) && d.tix.map((x) => ({ ref: x.ref || '', subject: x.subject || '', status: x.status || 'new', updated: x.updated_at || x.created_at })),
       billing: b ? { subscription: sub, orders: b.orders || [], payments: b.payments || [], modules: (b.licence || {}).modules || {}, paypalReady: !!(S.paypal && S.paypal.ready) && !sub, manageUrl: manageUrl() } : null,
       billingOff: isOwner() && !b,
+      access: arr(d.acc) && Object.fromEntries(d.acc.map((m) => [m.user_id, { programs: arr(m.programs), levels: m.levels && typeof m.levels === 'object' ? m.levels : null, joinedWith: m.joined_with || '' }])),
+      invites: arr(d.inv) && d.inv.map((c) => { const open = !c.used_at && !c.cancelled_at && !!c.expires_at && new Date(c.expires_at).getTime() > Date.now();
+        return { id: c.id, code: c.code || '', name: c.display_name || '', job: c.job_role || 'staff', admin: !!c.make_admin, programs: arr(c.programs), at: c.created_at, expires: c.expires_at, usedAt: c.used_at || null, usedBy: c.used_by || null, cancelled: !!c.cancelled_at, open }; }),
     };
   }
   // This page's own tools, as tiles on the Control centre's Overview (the same ids as before, so every one is still there).
@@ -3075,12 +3098,13 @@
       confirm: ({ title, body, ok, cancel }) => ask(body, { title, yes: ok, no: cancel || 'Cancel', danger: true }),
       reload: async () => { await refreshCompany().catch(() => {}); await loadCc(); },
       api: { setAccess: (f) => api.setAccess(S.team.id, f.id, f.job, f.admin, f.branches), removePerson: (f) => api.removePerson(S.team.id, f.id),
-        decideJoin: (f) => api.decideJoin(f.id, !!f.approve, f.job, !!f.admin, f.branches || []), removePc: (f) => api.unlinkDevice(f.id) },
+        decideJoin: (f) => api.decideJoin(f.id, !!f.approve, f.job, !!f.admin, f.branches || []), removePc: (f) => api.unlinkDevice(f.id),
+        personInvite: (f) => api.personInvite(S.team.id, f), personInviteCancel: (f) => api.personInviteCancel(f.id), setPersonAccess: (f) => api.setPersonAccess(S.team.id, f.id, f.programs, f.levels) },
       async own(name, data) {
         if (!Mgmt.open()) { renderMain(); return true; }
         if (name === 'lock') { Mgmt.lock(); return true; }
         if (name === 'link') { setNav('chat'); return true; }
-        if (name === 'copy') { try { await navigator.clipboard.writeText(data.text || ''); phMsg('Company ID copied.', 'ok'); } catch { /* select it instead */ } return true; }
+        if (name === 'copy') { try { await navigator.clipboard.writeText(data.text || ''); phMsg(/^JOIN-/.test(data.text || '') ? 'Join code copied.' : 'Company ID copied.', 'ok'); } catch { /* select it instead */ } return true; }
         if (name === 'invite') { invite(); return true; }
         if (name === 'report') { reportIssue(); return true; }
         if (name === 'gethelp') { getHelp(); return true; }

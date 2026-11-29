@@ -20,7 +20,7 @@
   const SECTIONS = [
     { id: 'overview', label: 'Overview', icon: 'home', tabs: [] },
     { id: 'people', label: 'People', icon: 'users', need: 'online', biz: true,
-      tabs: [['everyone', 'Everyone'], ['requests', 'Join requests'], ['groups', 'Groups', true, true], ['access', 'Access requests', true, true]] },
+      tabs: [['everyone', 'Everyone'], ['codes', 'Join codes'], ['requests', 'Join requests'], ['groups', 'Groups', true, true], ['access', 'Access requests', true, true]] },
     { id: 'applications', label: 'Applications', icon: 'grid', tabs: [['plan', 'Your plan'], ['thispc', 'On this PC', false, false, 'pc']] },
     { id: 'communications', label: 'Communications', icon: 'phone', need: 'online', biz: true,
       tabs: [['overview', 'Overview'], ['extensions', 'Extensions'], ['phones', 'Desk phones'], ['groups', 'Ring groups'], ['calls', 'Call history'],
@@ -169,12 +169,36 @@
   const progName = (id) => PROG_NAME[id] || id;
   const chip = (id) => { const p = PROG[id] || [String(id).slice(0, 2), '#5d6a82']; return `<span class="cc-logo" style="background:${p[1]}" title="${esc(progName(id))}" aria-hidden="true">${esc(p[0])}</span>`; };
 
+  // A person's programs and what they can do inside them. The ids are the server's (valid_programs); the areas, levels
+  // and starting points are the programs' own (riyeser/perms.py), so a person set up here looks the same in every program.
+  // [server id, name, the id each PC reports for it]
+  const PERSON_PROGS = [['accounting-basics', 'Accounting Basics', 'accounting-basics'], ['accounting', 'Accounting Plus', 'accounting'], ['pos', 'POS', 'pos'],
+    ['invoices', 'Invoices', 'invoices'], ['bookings', 'Bookings', 'bookings'], ['estimate', 'Riyeser Estimate', 'estimate'], ['payroll', 'Payroll', 'payroll'],
+    ['link', 'Riyeser Link (phones and chat)', 'team'], ['documents', 'Riyeser Documents', 'desk'], ['pdf', 'PDF', 'pdf'], ['asbuilt', 'As Built', 'services']];
+  const AREAS = [['sales', 'Sales', 'Invoices, quotes, customers, payments and the shop counter'], ['purchases', 'Purchases', 'Bills, purchase orders, suppliers and paying bills'],
+    ['banking', 'Banking', 'Bank accounts, money in and out, reconciling'], ['stock', 'Stock', 'Stock items, stocktake and adjustments'],
+    ['bookings', 'Bookings', 'The bookings calendar: jobs and appointments'], ['kitchen', 'Kitchen screen', 'POS order tickets to cook. No prices or customers'],
+    ['payroll', 'Payroll', 'Employees, pay rates, pay runs and payslips'], ['expenses', 'Expense claims', 'Add & edit: claim their own. Full: approve and pay everyone’s'],
+    ['accounts', 'Accounts & reports', 'Chart of accounts, journals, reports and GST'], ['setup', 'Setup', 'Company details, tax codes, budgets and the audit trail']];
+  const AREA_IDS = AREAS.map((a) => a[0]);
+  const LEVELS = [[0, 'Hidden'], [1, 'View'], [2, 'Add & edit'], [3, 'Full']];
+  const lvAll = (n, extra = {}) => ({ ...Object.fromEntries(AREA_IDS.map((a) => [a, n])), ...extra });
+  const PRESETS = [['manager', 'Manager', lvAll(3, { payroll: 0 })], ['bookkeeper', 'Bookkeeper', lvAll(3, { setup: 2 })],
+    ['sales', 'Sales staff', lvAll(0, { sales: 2, bookings: 2, kitchen: 2, stock: 1, expenses: 2 })], ['payroll', 'Payroll officer', lvAll(0, { bookings: 1, banking: 1, payroll: 3, expenses: 2 })],
+    ['cashier', 'Cashier', lvAll(0, { sales: 2 })], ['supervisor', 'Supervisor / shift manager', lvAll(0, { sales: 3, kitchen: 2, stock: 1, bookings: 2 })],
+    ['stock_staff', 'Stock & products', lvAll(0, { stock: 3, purchases: 2 })], ['kitchen', 'Kitchen staff', lvAll(0, { kitchen: 2 })],
+    ['readonly', 'Read-only (no payroll)', lvAll(1, { payroll: 0 })], ['full', 'Everything', lvAll(3)]];
+  const JOB_PRESET = { manager: 'manager', bookkeeper: 'bookkeeper', sales: 'sales', payroll: 'payroll', staff: 'cashier', readonly: 'readonly' };
+  const presetOf = (levels) => (PRESETS.find((p) => AREA_IDS.every((a) => (p[2][a] || 0) === ((levels || {})[a] || 0))) || [''])[0];
+  const progLabel = (id) => (PERSON_PROGS.find((p) => p[0] === id) || [id, id])[1];
+
   // The change history's plain words (audit_log.action), the same as Riyeser Link's History.
   const AUDIT = {
     'workspaces.update': 'changed the company details', 'members.insert': 'added someone to the company', 'members.update': 'changed someone\'s access',
     'members.delete': 'removed someone from the company', 'branches.insert': 'added a branch', 'branches.update': 'changed a branch', 'branches.delete': 'removed a branch',
     'branch_members.insert': 'put someone in a branch', 'branch_members.delete': 'took someone out of a branch', 'devices.insert': 'linked a PC', 'devices.delete': 'unlinked a PC',
     'join_request.approved': 'approved a join request', 'join_request.declined': 'declined a join request',
+    'person_invite.create': 'made a join code', 'person_invite.cancel': 'cancelled a join code',
     'channel.rename': 'renamed a channel', 'channel.archive': 'archived a channel', 'channel.unarchive': 'brought back a channel', 'channel.topic': 'changed a channel\'s topic', 'channel.members': 'changed who\'s in a private channel',
     'ring_group.insert': 'made a ring group', 'ring_group.update': 'changed who answers a ring group', 'ring_group.delete': 'deleted a ring group', 'ring_group.confirm': 'kept who answers the branch numbers',
     'link.assign_phone': 'gave a desk phone to someone', 'link.add_phone': 'added a desk phone', 'link.unassign_phone': 'took a desk phone off someone', 'link.new_password': 'made a new phone password',
@@ -263,7 +287,7 @@
     ].filter(Boolean).join('');
     const quick = [
       ctx.biz && ctx.online ? ['user', 'Join requests', 'data-cc-go="people:requests"'] : null,
-      ctx.biz && (model.business || {}).code ? ['plus', 'Invite staff', 'data-cc-act="invite"'] : null,
+      ctx.biz ? (model.invites ? ['plus', 'Add a person', 'data-cc-act="person-add"'] : (model.business || {}).code ? ['plus', 'Invite staff', 'data-cc-act="invite"'] : null) : null,
       ctx.host === 'central' ? ['refresh', 'Updates', 'data-cc-go="devices:updates"'] : null,
       ctx.host === 'central' ? ['disk', 'Back up this PC', 'data-cc-go="devices:backups"'] : null,
       ctx.biz && ctx.online ? ['pc', 'See every PC', 'data-cc-go="devices:pcs"'] : null,
@@ -297,44 +321,107 @@
   function people(model, ctx, state) {
     const mode = modeOf(model, ctx);
     if (!model.people) return headHtml('People', 'Everyone in the business and what they can open') + offlineCard('People', ctx);
+    if (state.adding) return addPerson(model, ctx, state.adding);
     if (state.person) { const p = model.people.find((x) => x.id === state.person); if (p) return person(p, model, ctx, mode); }
-    const tab = state.tab === 'requests' ? 'requests' : 'everyone'; const reqs = model.requests || [];
-    const head = headHtml('People', mode === 'full' ? 'Everyone in every branch, and what each person’s job is' : 'Everyone in the business, and what each person’s job is',
-      (model.business || {}).code ? btn(`${ic('plus')} Invite staff`, 'data-cc-act="invite"') : '');
-    const tabs = tabsHtml('people', tab, ctx, mode, { everyone: model.people.length, requests: reqs.length, 'requests:warn': reqs.length > 0 });
+    const tab = ['requests', 'codes'].includes(state.tab) ? state.tab : 'everyone'; const reqs = model.requests || [];
+    const open = (model.invites || []).filter((c) => c.open);
+    const head = headHtml('People', mode === 'full' ? 'Everyone in every branch, what they can open and what they can do' : 'Everyone in the business, what they can open and what they can do',
+      (model.invites ? btn(`${ic('plus')} Add a person`, 'data-cc-act="person-add"') : '') + ((model.business || {}).code ? btn(model.invites ? 'Copy Company ID' : `${ic('plus')} Invite staff`, 'data-cc-act="invite"', model.invites ? 's' : '') : ''));
+    const tabs = tabsHtml('people', tab, ctx, mode, { everyone: model.people.length, codes: open.length || null, requests: reqs.length, 'requests:warn': reqs.length > 0 });
     if (tab === 'requests') return `${head}${tabs}${requests(model, ctx)}`;
+    if (tab === 'codes') return `${head}${tabs}${codes(model, ctx)}`;
     const q = String(state.q || '').trim().toLowerCase(); const br = state.branch || ''; const role = state.role || '';
     const list = model.people.filter((p) => (!q || `${p.name} ${p.ext || ''} ${p.email || ''}`.toLowerCase().includes(q))
       && (!br || ((model.branches || []).find((b) => b.id === br) || { people: [] }).people.includes(p.id)) && (!role || (role === 'admin' ? p.role !== 'member' : p.job === role && p.role === 'member')));
-    const full = mode === 'full';
+    const full = mode === 'full'; const acc = model.access;
     return `${head}${tabs}
       <div class="cc-fbar"><label class="cc-find">${ic('search')}<input type="search" data-cc-filter="q" value="${esc(state.q || '')}" placeholder="Search people" aria-label="Search people" autocomplete="off"></label>
         ${full && (model.branches || []).length ? `<select data-cc-filter="branch" aria-label="Branch"><option value="">All branches</option>${model.branches.map((b) => `<option value="${esc(b.id)}"${b.id === br ? ' selected' : ''}>${esc(b.name)}</option>`).join('')}</select>` : ''}
         <select data-cc-filter="role" aria-label="Job role"><option value="">All job roles</option><option value="admin"${role === 'admin' ? ' selected' : ''}>Owner and admins</option>${JOBS.map(([k, l]) => `<option value="${k}"${role === k ? ' selected' : ''}>${l}</option>`).join('')}</select>
         <span class="cc-fcnt" aria-live="polite">Showing ${list.length} of ${model.people.length}</span></div>
-      <div class="cc-panel cc-tblwrap"><table class="cc-tbl cc-ppl"><thead><tr><th>Person</th>${full ? '<th class="cc-hide-s">Branch</th>' : ''}<th class="cc-hide-s">Job role</th><th>Access</th><th class="cc-hide-s">Extension</th><th><span class="cc-sr">Manage</span></th></tr></thead><tbody>
+      <div class="cc-panel cc-tblwrap"><table class="cc-tbl cc-ppl"><thead><tr><th>Person</th>${full ? '<th class="cc-hide-s">Branch</th>' : ''}<th class="cc-hide-s">Job role</th><th>Access</th>${acc ? '<th class="cc-hide-s">Programs</th>' : ''}<th class="cc-hide-s">Extension</th><th><span class="cc-sr">Manage</span></th></tr></thead><tbody>
         ${list.map((p, i) => `<tr><td><span class="cc-cell">${avatar(p.name, i)}<span><b>${esc(p.name)}${p.id === (model.me || {}).id ? ' <i class="cc-you">you</i>' : ''}</b><small class="cc-show-s">${esc([p.role === 'owner' ? 'Owner' : jobName(p.job), full ? branchNames(p, model.branches).join(', ') : ''].filter(Boolean).join(' · '))}</small></span></span></td>
           ${full ? `<td class="cc-hide-s">${esc(branchNames(p, model.branches).join(', ') || '—')}</td>` : ''}<td class="cc-hide-s">${esc(p.role === 'owner' ? 'Owner' : jobName(p.job))}</td>
-          <td>${p.role === 'member' ? pill('Staff') : pill(accessName(p), 'acc')}</td><td class="cc-hide-s">${esc(p.ext || '—')}</td>
-          <td class="cc-r"><button type="button" class="cc-lnk" data-cc-person="${esc(p.id)}" aria-label="Manage ${esc(p.name)}">Manage</button></td></tr>`).join('') || `<tr><td colspan="6">${empty('Nobody matches', 'Clear the search or the filters.')}</td></tr>`}
+          <td>${p.role === 'member' ? pill('Staff') : pill(accessName(p), 'acc')}</td>${acc ? `<td class="cc-hide-s">${progsCell(p, acc[p.id])}</td>` : ''}<td class="cc-hide-s">${esc(p.ext || '—')}</td>
+          <td class="cc-r"><button type="button" class="cc-lnk" data-cc-person="${esc(p.id)}" aria-label="Manage ${esc(p.name)}">Manage</button></td></tr>`).join('') || `<tr><td colspan="7">${empty('Nobody matches', 'Clear the search or the filters.')}</td></tr>`}
       </tbody></table></div>
-      ${note('Job roles are <b>labels for now</b>: they say what someone’s job is, and the programs don’t check them yet. What works today is <b>Owner</b>, <b>Admin</b> and <b>Staff</b>, and which branches a person is in. Who has two-step sign-in on, person by person, is ' + planned() + '.')}`;
+      ${acc ? note('<b>Add a person</b> makes a one-time join code with their programs and access already set. They type it in Riyeser Central or at riyeser.com/link and they’re in, with nothing to approve. <b>Manage</b> changes anything later, in one place.')
+        : note('Job roles are <b>labels for now</b>: they say what someone’s job is, and the programs don’t check them yet. What works today is <b>Owner</b>, <b>Admin</b> and <b>Staff</b>, and which branches a person is in. Who has two-step sign-in on, person by person, is ' + planned() + '.')}`;
+  }
+  const progsCell = (p, a) => (p.role === 'owner' ? 'Everything' : !a || !a.programs ? 'Every program' : a.programs.length ? `<span class="cc-chips-s">${a.programs.slice(0, 5).map((id) => chip((PERSON_PROGS.find((x) => x[0] === id) || [])[2] || id)).join('')}${a.programs.length > 5 ? ` +${a.programs.length - 5}` : ''}</span>` : 'None');
+  /** The programs and the "what they can do" grid: the same on Add a person and on a person's page. */
+  function accessFields(a, job, { lockAdmin = false } = {}) {
+    const some = !!(a && a.programs); const have = (a && a.programs) || [];
+    const lv = (a && a.levels) || (PRESETS.find((p) => p[0] === (JOB_PRESET[job] || 'cashier')) || PRESETS[4])[2]; const pre = presetOf(lv);
+    return `<fieldset class="cc-fs"><legend>Programs they can open</legend>
+        <label class="cc-check sm"><input type="radio" name="progmode" value="all"${some ? '' : ' checked'}><span><b>Every program the business has</b></span></label>
+        <label class="cc-check sm"><input type="radio" name="progmode" value="some"${some ? ' checked' : ''}><span><b>Only the ones I tick</b></span></label>
+        <div class="cc-pprogs" data-cc-progs${some ? '' : ' style="display:none"'}>${PERSON_PROGS.map(([id, name, pc]) => `<label class="cc-check sm"><input type="checkbox" name="prog" value="${id}"${have.includes(id) ? ' checked' : ''}>${chip(pc)}<span>${esc(name)}</span></label>`).join('')}</div></fieldset>
+      <fieldset class="cc-fs"><legend>What they can do inside the programs</legend>
+        <label class="cc-f"><span>Start from</span><select name="preset" data-cc-preset>${PRESETS.map(([k, l]) => `<option value="${k}"${k === pre ? ' selected' : ''}>${esc(l)}</option>`).join('')}<option value=""${pre ? '' : ' selected'}>Custom</option></select></label>
+        <div class="cc-tblwrap"><table class="cc-tbl cc-lv"><thead><tr><th>Area</th><th>They can</th></tr></thead><tbody>
+          ${AREAS.map(([k, l, hint]) => `<tr><td><b>${esc(l)}</b><small>${esc(hint)}</small></td><td><select name="lv_${k}" aria-label="${esc(l)}">${LEVELS.map(([n, t]) => `<option value="${n}"${n === (lv[k] || 0) ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></td></tr>`).join('')}
+        </tbody></table></div>${lockAdmin ? '' : ''}</fieldset>`;
+  }
+  function addPerson(model, ctx, f) {
+    const back = `<button type="button" class="cc-crumb" data-cc-act="add-close">${ic('back')} People</button>`;
+    if (f.done) { const d = f.done;
+      return `${back}${headHtml(`${d.name}’s join code`, `Give this to ${esc(d.name)}. It works once, until ${esc(day(d.expires))}.`)}
+        <div class="cc-g2"><section class="cc-panel"><h2 class="cc-pt"><span>Their code</span></h2>
+          <p class="cc-joincode" data-cc-code>${esc(d.code)}</p>
+          <div class="cc-frow">${btn('Copy', `data-cc-act="copy" data-text="${esc(d.code)}"`)}${btn('Print', `data-cc-act="code-print" data-code="${esc(d.code)}" data-name="${esc(d.name)}" data-expires="${esc(d.expires)}"`, 's')}</div>
+          ${note('Give it to them in person, by text or on paper. Riyeser never asks for a password with a code.', 'shield')}</section>
+        ${panel(`What ${d.name} does with it`, `<ol class="cc-steps"><li><b>Open Riyeser Central</b> on their PC (free from riyeser.com), or go to <b>riyeser.com/link</b> on a phone.</li>
+          <li><b>Sign in</b>, or make a free account with their own email.</li><li>Choose <b>Join</b> (“Join an existing company” in Riyeser Central) and type the code.</li></ol>
+          <p class="cc-p">They’re in straight away, with the programs and access you chose. There’s nothing to approve. You’ll see them under <b>Everyone</b>, and the code under <b>Join codes</b> shows who used it.</p>`)}</div>
+        <div class="cc-frow">${btn(`${ic('plus')} Add another person`, 'data-cc-act="person-add"', 's')}<span class="cc-grow"></span>${btn('Done', 'data-cc-act="add-close"')}</div>`; }
+    const v = f.typed || {};
+    return `${back}${headHtml('Add a person', 'Set up what they can open and do. Riyeser makes a one-time join code for them.')}
+      <form class="cc-panel cc-form" data-cc-form="add">
+        <div class="cc-g2 tight"><label class="cc-f"><span>Their name</span><input name="name" maxlength="60" autocomplete="off" value="${esc(v.name || '')}" placeholder="As everyone will see it"></label>
+          <label class="cc-f"><span>Job role</span><select name="job">${JOBS.map(([k, l]) => `<option value="${k}"${k === (v.job || 'staff') ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div>
+        <label class="cc-check"><input type="checkbox" name="admin"${ctx.owner ? '' : ' disabled'}><span><b>Admin</b><small>Can open the Control centre and change people, branches, PCs and phones. Never billing. ${ctx.owner ? 'For your IT person.' : 'Only the owner can make someone an admin.'}</small></span></label>
+        ${(model.branches || []).length ? `<fieldset class="cc-fs"><legend>Branches</legend>${model.branches.map((b) => `<label class="cc-check sm"><input type="checkbox" name="br" value="${esc(b.id)}"><span>${esc(b.name)}</span></label>`).join('')}</fieldset>` : ''}
+        ${accessFields(null, v.job || 'staff')}
+        <label class="cc-f cc-ext"><span>Phone extension <small>(optional: only if they use the office phones)</small></span><input name="ext" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="For example 105"></label>
+        ${f.error ? `<p class="cc-err" role="alert">${esc(f.error)}</p>` : ''}
+        <div class="cc-frow">${btn('Cancel', 'data-cc-act="add-close"', 's')}<span class="cc-grow"></span><button class="cc-btn"${f.busy ? ' disabled' : ''}>${f.busy ? 'Making the code…' : 'Make their join code'}</button></div></form>`;
+  }
+  function codes(model, ctx) {
+    if (!model.invites) return `<div class="cc-panel">${empty('Join codes aren’t ready yet', 'Riyeser’s server needs its next update first. Until then, give people the Company ID and approve them under Join requests.')}</div>`;
+    const names = Object.fromEntries((model.people || []).map((p) => [p.id, p.name]));
+    const list = model.invites;
+    if (!list.length) return `<div class="cc-panel">${empty('No join codes yet', 'Choose Add a person: Riyeser makes a code with their programs and access already set.')}</div>`;
+    const state = (c) => (c.usedAt ? pill(`Used by ${names[c.usedBy] || c.name}`, 'ok') : c.cancelled ? pill('Cancelled') : c.open ? pill(`Waiting · until ${day(c.expires)}`, 'acc') : pill('Ran out', 'warn'));
+    return `<div class="cc-panel cc-tblwrap"><table class="cc-tbl"><thead><tr><th>For</th><th>Code</th><th class="cc-hide-s">Made</th><th>Status</th><th><span class="cc-sr">Actions</span></th></tr></thead><tbody>
+      ${list.map((c, i) => `<tr><td><span class="cc-cell">${avatar(c.name, i)}<span><b>${esc(c.name)}</b><small>${esc([jobName(c.job), c.admin ? 'Admin' : '', c.programs ? plural(c.programs.length, 'program') : 'Every program'].filter(Boolean).join(' · '))}</small></span></span></td>
+        <td><code class="cc-mono">${esc(c.code)}</code></td><td class="cc-hide-s">${esc(ago(c.at, ctx.now))}</td><td>${state(c)}${c.usedAt ? `<small class="cc-meta"> ${esc(day(c.usedAt))}</small>` : ''}</td>
+        <td class="cc-r">${c.open ? btn('Copy', `data-cc-act="copy" data-text="${esc(c.code)}"`, 's') + btn('Cancel', `data-cc-act="code-cancel" data-id="${esc(c.id)}" data-name="${esc(c.name)}"`, 's danger') : ''}</td></tr>`).join('')}
+      </tbody></table></div>
+      ${note('Each code works once, for 7 days, and only for the person it was made for. Cancel one you gave to the wrong person, and it stops working straight away.')}`;
   }
   function person(p, model, ctx, mode) {
     const owner = p.role === 'owner'; const me = p.id === (model.me || {}).id; const mine = (model.branches || []).filter((b) => (b.people || []).includes(p.id)).map((b) => b.id);
-    const canRemove = !owner && !me && (p.role !== 'admin' || ctx.owner);
+    const canRemove = !owner && !me && (p.role !== 'admin' || ctx.owner); const a = model.access ? model.access[p.id] || { programs: null, levels: null } : null;
+    const canAccess = a && !owner && (p.role !== 'admin' || ctx.owner);
+    const joined = a && a.joinedWith ? ` · joined with code ${esc(a.joinedWith)}` : p.joined ? ` · joined ${esc(day(p.joined))}` : '';
     return `<button type="button" class="cc-crumb" data-cc-person="">${ic('back')} People</button>
-      ${headHtml(p.name, `${esc(owner ? 'Owner' : jobName(p.job))}${p.role === 'admin' ? ' · Admin' : ''}${p.ext ? ` · extension ${esc(p.ext)}` : ''}`)}
+      ${headHtml(p.name, `${esc(owner ? 'Owner' : jobName(p.job))}${p.role === 'admin' ? ' · Admin' : ''}${p.ext ? ` · extension ${esc(p.ext)}` : ''}${joined}`)}
       <div class="cc-g2">
         <form class="cc-panel cc-form" data-cc-form="person" data-id="${esc(p.id)}"><h2 class="cc-pt"><span>Job and access</span></h2>
           ${owner ? '<p class="cc-p">The owner can do everything, and can’t be made an admin or staff here.</p>' : `<label class="cc-f"><span>Job role</span><select name="job">${JOBS.map(([k, l]) => `<option value="${k}"${k === p.job ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
           <label class="cc-check"><input type="checkbox" name="admin"${p.role === 'admin' ? ' checked' : ''}${ctx.owner ? '' : ' disabled'}><span><b>Admin</b><small>Can open the Control centre and change people, branches, PCs and phones. Never billing. ${ctx.owner ? 'For the owner’s IT person.' : 'Only the owner can change this.'}</small></span></label>`}
           ${(model.branches || []).length ? `<fieldset class="cc-fs"><legend>Branches</legend>${model.branches.map((b) => `<label class="cc-check sm"><input type="checkbox" name="br" value="${esc(b.id)}"${mine.includes(b.id) ? ' checked' : ''}><span>${esc(b.name)}</span></label>`).join('')}</fieldset>` : ''}
           <div class="cc-frow">${canRemove ? btn('Remove from the business', `data-cc-act="person-remove" data-id="${esc(p.id)}" data-name="${esc(p.name)}"`, 'danger') : ''}<span class="cc-grow"></span><button class="cc-btn">Save</button></div></form>
-        ${panel('What this person can do', `${note('<b>Job roles are labels for now.</b> Choosing “Bookkeeper” or “Sales” doesn’t yet change what the person can open or do inside a program. Today everyone who can open a program can use all of it.')}
-          <div class="cc-li"><span class="cc-ib">${ic('grid')}</span><div class="cc-t"><b>Privileges inside each program</b><small>Named privileges, limits, end dates and where each one comes from.</small></div>${planned()}</div>
-          <div class="cc-li"><span class="cc-ib">${ic('shield')}</span><div class="cc-t"><b>Sensitive access needs a second approver</b><small>Payroll, bank and billing.</small></div>${planned()}</div>
-          ${mode === 'full' ? `<div class="cc-li"><span class="cc-ib">${ic('users')}</span><div class="cc-t"><b>Groups and departments</b><small>Give access to a group once.</small></div>${planned()}</div>` : ''}`)}
+        ${!a ? panel('What this person can do', `${note('<b>Job roles are labels for now.</b> Choosing “Bookkeeper” or “Sales” doesn’t yet change what the person can open or do inside a program. Today everyone who can open a program can use all of it.')}
+          <div class="cc-li"><span class="cc-ib">${ic('grid')}</span><div class="cc-t"><b>Privileges inside each program</b><small>Comes with Riyeser’s next server update.</small></div>${planned()}</div>`)
+        : owner ? panel('What this person can do', '<p class="cc-p">The owner can open every program and do everything in it. That can’t be changed.</p>')
+        : !canAccess ? panel('What this person can do', `<p class="cc-p">${esc(progsCell(p, a).replace(/<[^>]+>/g, '') || 'Every program')}.</p><p class="cc-p">Only the owner can change an admin’s access.</p>`)
+        : `<form class="cc-panel cc-form" data-cc-form="access" data-id="${esc(p.id)}"><h2 class="cc-pt"><span>Programs and what they can do</span></h2>
+          ${a.levels ? '' : note('Not set here yet: until you save, each program uses what it already had for this person.')}
+          ${accessFields(a, p.job)}
+          ${note('Programs on PCs linked to the business follow this, and say “Set in Riyeser Central → People”. A program used on its own, not linked, keeps its own Users & roles.')}
+          <div class="cc-frow"><span class="cc-grow"></span><button class="cc-btn">Save programs and access</button></div></form>`}
       </div>`;
   }
   function requests(model, ctx) {
@@ -606,7 +693,7 @@
    *         slot(name, el): the host fills its own part, afterRender(state) }.
    */
   function create(root, host) {
-    const state = { sec: 'overview', tab: '', q: '', branch: '', role: '', person: '', pc: '', billForm: null, billWait: null, more: false };
+    const state = { sec: 'overview', tab: '', q: '', branch: '', role: '', person: '', pc: '', billForm: null, billWait: null, more: false, adding: null };
     const $ = (s) => root.querySelector(s);
     function draw({ focus = false, keep = false } = {}) {
       if (host.beforeRender) host.beforeRender(state);
@@ -628,7 +715,7 @@
     }
     function open(target, tab) {
       const [sec, t] = resolve(tab ? `${target}:${tab}` : target);
-      Object.assign(state, { sec, tab: t, q: '', branch: '', role: '', person: '', pc: '', more: false }); if (sec !== 'billing') state.billForm = null;
+      Object.assign(state, { sec, tab: t, q: '', branch: '', role: '', person: '', pc: '', more: false, adding: null }); if (sec !== 'billing') state.billForm = null;
       draw({ focus: true });
     }
     root.addEventListener('click', (e) => {
@@ -637,7 +724,7 @@
       if ((x = el('[data-cc-nav]'))) { open(x.dataset.ccNav); return; }
       if ((x = el('[data-cc-more]'))) { state.more = !state.more; draw({ focus: true }); return; }
       if ((x = el('[data-cc-go]'))) { open(x.dataset.ccGo); return; }
-      if ((x = el('[data-cc-tab]'))) { Object.assign(state, { tab: x.dataset.ccTab, q: '', person: '', pc: '' }); draw(); const again = root.querySelector(`[data-cc-tab="${state.tab}"]`); if (again) again.focus(); return; }
+      if ((x = el('[data-cc-tab]'))) { Object.assign(state, { tab: x.dataset.ccTab, q: '', person: '', pc: '', adding: null }); draw(); const again = root.querySelector(`[data-cc-tab="${state.tab}"]`); if (again) again.focus(); return; }
       if ((x = el('[data-cc-person]'))) { state.person = x.dataset.ccPerson; draw({ focus: true }); return; }
       if ((x = el('[data-cc-pc]'))) { state.pc = x.dataset.ccPc; draw({ keep: true }); const again = root.querySelector('[data-cc-pc][aria-expanded="true"]'); if (again) again.focus(); return; }
       if ((x = el('[data-cc-act]'))) { host.act(x.dataset.ccAct, { ...x.dataset }, x, null); }
@@ -649,6 +736,8 @@
     root.addEventListener('change', (e) => {
       const f = e.target.closest('[data-cc-filter]'); if (f && f.tagName === 'SELECT') { state[f.dataset.ccFilter] = f.value; draw({ keep: true }); return; }
       const v = e.target.closest('[data-cc-view]'); if (v) { host.act('view-mode', { mode: v.dataset.ccView }, v, null); return; }
+      const af = e.target.closest('[data-cc-form="add"], [data-cc-form="access"]');
+      if (af) { accessChange(af, e.target); return; }
       const bf = e.target.closest('[data-cc-form="billing"]');
       if (bf && e.target.type === 'number' && /^u_/.test(e.target.name || '')) {   // a new number of people ticks that program
         const box = bf.querySelector(`input[name="m"][value="${e.target.name.slice(2)}"]`); if (box && !box.checked) box.checked = true;
@@ -678,7 +767,22 @@
       const typed = {}; f.querySelectorAll('input[type=number]').forEach((i) => { typed[i.name.slice(2)] = i.value; });
       return { mods: mods.includes('plus') ? mods.filter((m) => m !== 'basic') : mods, users, typed, tills, people: Math.max(1, ...Object.values(users)), period: d.get('period') === 'yearly' ? 'yearly' : 'monthly', start: d.get('start') === 'now' ? 'now' : 'later' };
     }
+    if (f.dataset.ccForm === 'add' || f.dataset.ccForm === 'access') {
+      const levels = {}; for (const a of AREA_IDS) levels[a] = Math.max(0, Math.min(3, parseInt(d.get(`lv_${a}`), 10) || 0));
+      const out = { id: f.dataset.id, programs: d.get('progmode') === 'some' ? all('prog').filter((x) => PERSON_PROGS.some((p) => p[0] === x)) : null, levels };
+      if (f.dataset.ccForm === 'add') Object.assign(out, { name: String(d.get('name') || '').trim(), job: String(d.get('job') || 'staff'), admin: !!d.get('admin'), branches: all('br'), ext: String(d.get('ext') || '').trim() });
+      return out;
+    }
     return { id: f.dataset.id, job: String(d.get('job') || 'staff'), admin: !!d.get('admin'), branches: all('br') };
+  }
+  /** Add a person / a person's access: the programs box, "Start from" filling the grid, and the grid saying "Custom". */
+  function accessChange(f, t) {
+    const sel = (n) => f.querySelector(`[name="${n}"]`);
+    const fill = (k) => { const p = PRESETS.find((x) => x[0] === k); if (!p) return; for (const a of AREA_IDS) { const s = sel(`lv_${a}`); if (s) s.value = String(p[2][a] || 0); } };
+    if (t.name === 'progmode') { const box = f.querySelector('[data-cc-progs]'); if (box) box.style.display = t.value === 'some' ? '' : 'none'; return; }
+    if (t.name === 'preset') { fill(t.value); return; }
+    if (/^lv_/.test(t.name || '')) { const lv = {}; for (const a of AREA_IDS) lv[a] = parseInt((sel(`lv_${a}`) || {}).value, 10) || 0; const pr = sel('preset'); if (pr) pr.value = presetOf(lv); return; }
+    if (t.name === 'job' && f.dataset.ccForm === 'add') { const pr = sel('preset'); const k = JOB_PRESET[t.value]; if (pr && k) { pr.value = k; fill(k); } }
   }
 
   // ---------------------------------------------------------------- what the buttons do (the same in both hosts)
@@ -688,6 +792,19 @@
    * reload() -> Promise (reads the model again), model(), own(name, data, el, form) -> true when the host did it itself }.
    * Every change is made by Riyeser's server, which checks again who is asking; this only asks and shows the answer.
    */
+  /** A small page with the code and the steps, printed from a hidden frame (no new window, no pop-up). */
+  function printCode({ code = '', name = '', expires = '' } = {}) {
+    if (typeof document === 'undefined') return;
+    const fr = document.createElement('iframe'); fr.setAttribute('aria-hidden', 'true'); fr.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0';
+    document.body.appendChild(fr);
+    const doc = fr.contentDocument; doc.open();
+    doc.write(`<!doctype html><html><head><meta charset="utf-8"><title>Join code</title><style>body{font:15px/1.5 system-ui,Segoe UI,sans-serif;margin:40px;color:#1b2433}h1{font-size:22px;margin:0 0 6px}.c{font:700 30px/1.2 Consolas,monospace;letter-spacing:.06em;border:2px dashed #94a3b8;border-radius:10px;padding:18px;text-align:center;margin:22px 0}li{margin:6px 0}small{color:#5d6a82}</style></head><body>
+      <h1>${esc(name)}, here’s your Riyeser join code</h1><small>It works once${expires ? `, until ${esc(day(expires))}` : ''}.</small><div class="c">${esc(code)}</div>
+      <ol><li>Open <b>Riyeser Central</b> on your PC (free from riyeser.com), or go to <b>riyeser.com/link</b> on your phone.</li><li><b>Sign in</b>, or make a free account with your own email.</li><li>Choose <b>Join</b> (“Join an existing company” in Riyeser Central) and type the code.</li></ol>
+      <small>Riyeser never asks for your password with a code. Keep your password to yourself.</small></body></html>`);
+    doc.close();
+    setTimeout(() => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch { /* printing isn't available here */ } setTimeout(() => fr.remove(), 60000); }, 50);
+  }
   function actions(cc, h) {
     let seq = 0; let poll = null;
     const st = cc.state; const say = (e) => h.toast((e && e.message) || String(e));
@@ -722,6 +839,27 @@
       try {
         if (h.own && (await h.own(name, data, el, form)) === true) return;
         if (name === 'retry') { await h.reload(); cc.draw(); return; }
+        if (name === 'person-add') { Object.assign(st, { sec: 'people', tab: 'everyone', person: '', pc: '', more: false, adding: {} }); cc.draw({ focus: true }); return; }
+        if (name === 'add-close') { st.adding = null; if (st.tab !== 'codes') st.tab = 'everyone'; cc.draw({ focus: true }); return; }
+        if (name === 'add-save') {
+          const f = readForm(form); const a = st.adding || (st.adding = {}); a.typed = { name: f.name, job: f.job }; a.error = '';
+          if (!f.name) a.error = 'Type their name.'; else if (f.programs && !f.programs.length) a.error = 'Tick at least one program, or choose “Every program the business has”.';
+          else if (f.ext && !/^\d{2,4}$/.test(f.ext)) a.error = 'An extension is 2 to 4 numbers, like 105. Or leave it empty.';
+          if (a.error) { cc.draw({ keep: true }); return; }
+          a.busy = true; cc.draw({ keep: true });
+          try { const r = await h.api.personInvite(f); st.adding = { done: { code: r.code, name: r.display_name || f.name, expires: r.expires_at } }; await h.reload().catch(() => null); cc.draw({ focus: true }); }
+          catch (e) { a.busy = false; a.error = (e && e.message) || 'Couldn’t make the code. Try again.'; cc.draw({ keep: true }); }
+          return;
+        }
+        if (name === 'code-cancel') {
+          if (!(await h.confirm({ title: `Cancel ${data.name ? `${data.name}’s` : 'this'} join code?`, body: 'It stops working straight away. You can make a new one any time.', ok: 'Cancel the code', cancel: 'Keep it' }))) return;
+          await h.api.personInviteCancel({ id: data.id }); await done('Cancelled. That code no longer works.'); return;
+        }
+        if (name === 'code-print') { printCode(data); return; }
+        if (name === 'access-save') {
+          const f = readForm(form); if (f.programs && !f.programs.length) { h.toast('Tick at least one program, or choose “Every program the business has”.'); return; }
+          await h.api.setPersonAccess(f); await done('Saved. Linked programs use it the next time they check, within a few minutes.'); return;
+        }
         if (name === 'person-save') { const f = readForm(form); await h.api.setAccess(f); await done('Saved. It applies straight away, on every device.'); return; }
         if (name === 'person-remove') {
           if (!(await h.confirm({ title: `Remove ${data.name || 'this person'} from the business?`, body: 'They lose access on all their devices straight away. Their old messages and records stay.', ok: 'Remove' }))) return;
@@ -814,6 +952,11 @@
       business: { name: 'Sample Trading Co', code: 'RIY-7K3M-Q2', legal_name: 'Sample Trading Co Pty Ltd', tax_number: '12 345 678 901', address: '4 Harbour Street', phone: '(02) 5550 0142', email: 'office@sampletrading.example', country: 'Australia', require_approval: true },
       me: { id: 'u-sam', name: 'Sam Carter', email: 'sam@sampletrading.example', role: 'owner' },
       people, branches, pcs,
+      access: Object.fromEntries(people.map((p) => [p.id, p.role === 'owner' ? { programs: null, levels: null }
+        : { programs: { 'u-priya': ['accounting', 'payroll', 'invoices'], 'u-mele': ['pos'], 'u-ines': ['pos', 'bookings', 'estimate', 'invoices'] }[p.id] || null,
+          levels: (PRESETS.find((x) => x[0] === (JOB_PRESET[p.job] || 'cashier')) || PRESETS[4])[2], joinedWith: { 'u-mele': 'JOIN-M3LE-7TQ2', 'u-ines': 'JOIN-R1VS-4KD8' }[p.id] || '' }])),
+      invites: [{ id: 'i1', code: 'JOIN-T8VA-2QHK', name: 'Ana Kioa', job: 'staff', admin: false, programs: ['pos'], at: t(30), expires: new Date(now + 6.9 * 864e5).toISOString(), open: true },
+        { id: 'i2', code: 'JOIN-M3LE-7TQ2', name: 'Mele Tupou', job: 'staff', admin: false, programs: ['pos'], at: t(60 * 21), expires: t(-60 * 24 * 6), usedAt: t(60 * 20), usedBy: 'u-mele', open: false }],
       requests: [{ id: 'r1', name: 'Tevita Fifita', email: 'tevita@sampletrading.example', branchId: full ? 'b-ng' : 'b-hs', note: 'New on the sales desk', at: t(90) }],
       plan: planFrom(lic, now),
       comms: commsFrom({ status: { offices: [{ office_id: 'lo1', pc_name: 'HQ-SERVER', version: '1.3.1', state: 'running', last_seen: t(1), extensions: exts, phones, counts: {} }] },
@@ -829,6 +972,6 @@
     };
   }
 
-  return { SECTIONS, OLD_ADMIN_MAP, PLANNED, JOBS, MODS, FREE, AUDIT, esc, resolve, viewMode, sections, tabsOf, needConnection, needsYou, badges, perProgram, auditLine,
+  return { SECTIONS, OLD_ADMIN_MAP, PLANNED, JOBS, MODS, FREE, PERSON_PROGS, AREAS, PRESETS, JOB_PRESET, presetOf, AUDIT, esc, resolve, viewMode, sections, tabsOf, needConnection, needsYou, badges, perProgram, auditLine,
     navHtml, barHtml, render, create, actions, readForm, planFrom, commsFrom, sample, progName, jobName, firstTab, ago, day, money };
 });

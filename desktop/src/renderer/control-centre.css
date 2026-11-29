@@ -196,3 +196,15 @@
   .cc-bar .cc-nb { position: absolute; top: 6px; left: calc(50% + 6px); margin: 0; }
 }
 @media (prefers-reduced-motion: no-preference) { .cc-menu button, .cc-qa, .cc-stat { transition: background-color .12s, border-color .12s; } }
+
+/* People, phase 3: Add a person, the join code, programs and what each person can do */
+.cc-joincode { margin: 4px 0 14px; padding: 18px 12px; border: 2px dashed var(--cc-line); border-radius: 12px; text-align: center; font: 700 28px/1.2 ui-monospace, Consolas, monospace; letter-spacing: .06em; overflow-wrap: anywhere; user-select: all; }
+.cc-pprogs { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; flex: 1 1 100%; margin-top: 4px; }
+.cc-pprogs .cc-check { align-items: center; } .cc-pprogs .cc-logo { flex: none; }
+.cc-fs > .cc-f, .cc-fs > .cc-tblwrap { flex: 1 1 100%; }
+.cc-lv td { vertical-align: middle; } .cc-lv td small { display: block; color: var(--cc-muted); font-size: 12px; line-height: 1.35; } .cc-lv td:last-child { width: 150px; } .cc-lv select { width: 100%; }
+.cc-chips-s { display: inline-flex; gap: 3px; align-items: center; } .cc-chips-s .cc-logo { width: 22px; height: 22px; font-size: 10px; }
+.cc-steps { margin: 0 0 10px; padding-left: 20px; line-height: 1.55; } .cc-steps li { margin: 4px 0; }
+.cc-mono { font: 600 13px ui-monospace, Consolas, monospace; letter-spacing: .03em; white-space: nowrap; }
+.cc-ext small { font-weight: 400; color: var(--cc-muted); }
+.cc-form[data-cc-form="add"] { max-width: 860px; } .cc-form[data-cc-form="add"] > * + *, .cc-form[data-cc-form="access"] > * + * { margin-top: 14px; }

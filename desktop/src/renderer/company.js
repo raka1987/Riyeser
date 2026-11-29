@@ -187,11 +187,11 @@ function showCreated(c) {
 
 function showJoinForm() {
   CO.screen = 'joinform';
-  wiz(`<h1>Join your company</h1><p class="wsub">Signed in as <b>${esc(CO.state.signedIn)}</b>. Ask your manager for the Company ID, or your branch code if you work at a branch.</p>
-    <form id="wf-join">${field('code', 'Company ID or branch code', '', 'required maxlength="20" placeholder="e.g. RIY-7K3M-Q2 or LAU-4821" autocapitalize="characters" spellcheck="false"')}
+  wiz(`<h1>Join your company</h1><p class="wsub">Signed in as <b>${esc(CO.state.signedIn)}</b>. Type the code your manager gave you. A personal join code (like JOIN-T8VA-2QHK) gets you in straight away. A Company ID or branch code asks them to approve you.</p>
+    <form id="wf-join">${field('code', 'Join code, Company ID or branch code', '', 'required maxlength="20" placeholder="e.g. JOIN-T8VA-2QHK or RIY-7K3M-Q2" autocapitalize="characters" spellcheck="false"')}
       ${field('your_name', 'Your name, as your team will see it', '', 'required maxlength="60" autocomplete="name"')}
       ${field('note', 'A note for whoever approves you (optional)', '', 'maxlength="200" placeholder="e.g. New sales rep at Lautoka, starting Monday"')}
-      <div class="wrow"><button type="button" class="btn s" data-w="back">Back</button><button class="btn">Send request</button></div></form>`);
+      <div class="wrow"><button type="button" class="btn s" data-w="back">Back</button><button class="btn">Join</button></div></form>`);
   $('#wf-join').onsubmit = (e) => { e.preventDefault(); const f = formData(e.target); run(async () => {
     const r = await bridge.call('company:join', f.code, f.your_name, f.note);
     await coLoad(); if (r.status === 'approved') return CO.first && FRun() ? FRun().afterLinked(r) : showJoined(r.company); showWaiting(r.company_name); }); };

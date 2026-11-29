@@ -9,7 +9,7 @@ const { chromium } = require('playwright');
 const assert = require('assert');
 const BASE = process.env.LINK_BASE || 'http://127.0.0.1:8090';
 const out = process.argv[2] || '';
-const PAGES = [['overview', ''], ['people', 'everyone'], ['people', 'requests'], ['applications', 'plan'], ['communications', 'overview'], ['communications', 'extensions'], ['communications', 'phones'], ['communications', 'groups'], ['communications', 'calls'],
+const PAGES = [['overview', ''], ['people', 'everyone'], ['people', 'codes'], ['people', 'requests'], ['applications', 'plan'], ['communications', 'overview'], ['communications', 'extensions'], ['communications', 'phones'], ['communications', 'groups'], ['communications', 'calls'],
   ['devices', 'pcs'], ['devices', 'updates'], ['devices', 'backups'], ['security', 'overview'], ['security', 'audit'], ['monitoring', ''], ['billing', ''], ['settings', 'organisation'], ['settings', 'branches'], ['settings', 'online'], ['settings', 'view']];
 const layout = () => {
   const bad = []; const root = document.querySelector('#mgopen'); const main = root.querySelector('.cc-main');
@@ -78,11 +78,36 @@ const layout = () => {
 
     // 3. People: Manage one person, with the honest note about roles; saving goes through set_access
     await go(pg, 'people', 'everyone'); await pg.click('#mgopen [data-cc-person="u-jordan"]'); await pg.waitForSelector('[data-cc-form="person"]');
-    assert.match((await pg.textContent('#mgopen')).replace(/\s+/g, ' '), /Job roles are labels for now\. Choosing “Bookkeeper” or “Sales” doesn’t yet change what the person can open/);
-    assert.deepStrictEqual(await pg.$$eval('[data-cc-form="person"] input[type=checkbox]', (x) => [...new Set(x.map((e) => e.name))]), ['admin', 'br'], 'no privilege ticks: only Admin and the branches');
+    assert.match((await pg.textContent('#mgopen')).replace(/\s+/g, ' '), /Programs and what they can do/);
+    assert.deepStrictEqual(await pg.$$eval('[data-cc-form="person"] input[type=checkbox]', (x) => [...new Set(x.map((e) => e.name))]), ['admin', 'br'], 'the job form: Admin and the branches');
+    // programs and access, in the same place: only POS, "Start from" fills the grid, a change makes it Custom, and it saves
+    const AF = '[data-cc-form="access"]';
+    assert.ok(!(await pg.isVisible(`${AF} [data-cc-progs]`)), 'every program: no list to tick');
+    await pg.check(`${AF} [name=progmode][value=some]`); assert.ok(await pg.isVisible(`${AF} [data-cc-progs]`));
+    await pg.check(`${AF} [name=prog][value=pos]`);
+    await pg.selectOption(`${AF} [name=preset]`, 'supervisor'); assert.strictEqual(await pg.inputValue(`${AF} [name=lv_sales]`), '3');
+    await pg.selectOption(`${AF} [name=lv_payroll]`, '3'); assert.strictEqual(await pg.inputValue(`${AF} [name=preset]`), '', 'changed by hand: Custom');
+    await pg.click(`${AF} button.cc-btn`); await pg.waitForTimeout(600);
+    assert.ok(await pg.isChecked(`${AF} [name=prog][value=pos]`) && !(await pg.isChecked(`${AF} [name=prog][value=payroll]`)), 'saved: POS only');
+    assert.strictEqual(await pg.inputValue(`${AF} [name=lv_payroll]`), '3'); assert.ok(!/Not set here yet/.test(await pg.textContent(AF)));
+    console.log('a person\'s programs and access: ok');
     await pg.selectOption('[data-cc-form="person"] [name=job]', 'bookkeeper'); await pg.check('[data-cc-form="person"] [name=br][value="b-head"]'); await pg.click('[data-cc-form="person"] button.cc-btn:not(.danger)'); await pg.waitForTimeout(500);
     const j = await pg.evaluate(() => { const S = window.RiyeserTeam.state; const p = S.people.find((x) => x.user_id === 'u-jordan'); return [p.job_role, S.branches.filter((x) => x.people.includes('u-jordan')).map((x) => x.id).sort().join()]; });
     assert.deepStrictEqual(j, ['bookkeeper', 'b-head,b-lau']);
+    // Add a person: the job picks the starting point, Riyeser makes a one-time code, and Join codes lists it
+    await pg.click('#mgopen .cc-crumb'); await pg.click('#mgopen [data-cc-act="person-add"]'); await pg.waitForSelector('[data-cc-form="add"]');
+    await pg.click('[data-cc-form="add"] button.cc-btn:not(.s)'); await pg.waitForSelector('[data-cc-form="add"] .cc-err');
+    assert.match(await pg.textContent('[data-cc-form="add"] .cc-err'), /Type their name/);
+    await pg.fill('[data-cc-form="add"] [name=name]', 'Ana Test'); await pg.selectOption('[data-cc-form="add"] [name=job]', 'sales');
+    assert.strictEqual(await pg.inputValue('[data-cc-form="add"] [name=preset]'), 'sales'); assert.strictEqual(await pg.inputValue('[data-cc-form="add"] [name=lv_bookings]'), '2');
+    await pg.check('[data-cc-form="add"] [name=progmode][value=some]'); await pg.check('[data-cc-form="add"] [name=prog][value=bookings]');
+    await pg.click('[data-cc-form="add"] button.cc-btn:not(.s)'); await pg.waitForSelector('.cc-joincode');
+    const code = (await pg.textContent('.cc-joincode')).trim(); assert.match(code, /^JOIN-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+    if (out) await pg.screenshot({ path: `${out}/cc-web-people-code-1366.png` });
+    await pg.click('#mgopen [data-cc-act="add-close"]'); await pg.click('#mgopen [data-cc-tab="codes"]');
+    assert.match(await pg.textContent('#mgopen'), new RegExp(`Ana Test[\\s\\S]*${code}`));
+    console.log('Add a person and Join codes: ok');
+    await pg.click('#mgopen [data-cc-tab="everyone"]'); await pg.click('#mgopen [data-cc-person="u-jordan"]'); await pg.waitForSelector('[data-cc-form="person"]');
     // 4. approve a join request
     await pg.click('#mgopen .cc-crumb'); await pg.click('#mgopen [data-cc-tab="requests"]'); await pg.waitForSelector('[data-cc-form="join"]');
     await pg.selectOption('[data-cc-form="join"] [name=job]', 'sales'); await pg.click('[data-cc-form="join"] button.cc-btn:not(.s)'); await pg.waitForTimeout(600);
