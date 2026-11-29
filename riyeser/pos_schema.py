@@ -84,6 +84,9 @@ def ensure_schema(db):
         db.execute("INSERT INTO pos_stations (name, output) VALUES ('Kitchen', 'print')")  # as before: dockets print
     db.execute("""CREATE TABLE IF NOT EXISTS pos_station_categories (
         category TEXT PRIMARY KEY, station_id INTEGER NOT NULL REFERENCES pos_stations(id))""")
+    # the till's "Ready" (the kitchen finished the order): the finish it has already been told about
+    if "pos_orders" in {r["name"] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}:
+        _add(db, "pos_orders", (("ready_ack", "TEXT"),))
     db.execute("""CREATE TABLE IF NOT EXISTS kds_tickets (
         id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL REFERENCES pos_orders(id),
         station_id INTEGER NOT NULL REFERENCES pos_stations(id), send_no INTEGER NOT NULL DEFAULT 1,

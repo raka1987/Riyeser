@@ -927,3 +927,32 @@ def test_kds_pairing_a_screen_turns_the_screen_on(shop):
 
 def test_till_has_from_bookings(shop):
     assert "From Bookings" in shop["c"].get("/pos/").get_data(as_text=True)
+
+
+def test_kitchen_ready_shows_on_the_till_until_collected(shop):
+    """The owner (30 Nov 2026), for a pizza shop: when the kitchen marks an order done on its screen, the till shows
+    "Table 5 is ready" until someone taps Collected. More items sent, or a recall, make it not ready; done again: ready
+    again. Paid or cancelled orders never show."""
+    s, c = shop, shop["c"]
+    kitchen_screen(s)
+    o = order(c, "5", [{"item_id": s["tea"], "qty": 1}], kitchen=True)
+    oid = o["id"]
+    assert c.get("/pos/ready.json").get_json()["ready"] == []
+    t = c.get("/kds/tickets.json").get_json()["tickets"][0]
+    c.post("/kds/bump", json={"ticket_id": t["id"]})
+    r = c.get("/pos/ready.json").get_json()["ready"]
+    assert [x["label"] for x in r] == ["Table 5"]
+    assert "readyBox" in c.get("/pos/").get_data(as_text=True)
+    c.post(f"/pos/order/{oid}/collected")
+    assert c.get("/pos/ready.json").get_json()["ready"] == []
+    # another round: more items sent -> not ready; done -> ready again
+    lines = [dict(l, qty=l["qty"]) for l in o["order"]["lines"]] + [{"item_id": s["tea"], "qty": 2}]
+    order(c, "5", lines, kitchen=True, oid=oid)
+    assert c.get("/pos/ready.json").get_json()["ready"] == []
+    t2 = c.get("/kds/tickets.json").get_json()["tickets"][0]
+    c.post("/kds/bump", json={"ticket_id": t2["id"]})
+    assert [x["label"] for x in c.get("/pos/ready.json").get_json()["ready"]] == ["Table 5"]
+    c.post("/kds/recall", json={})
+    assert c.get("/pos/ready.json").get_json()["ready"] == []
+    c.post(f"/pos/order/{oid}/cancel")
+    assert c.get("/pos/ready.json").get_json()["ready"] == []

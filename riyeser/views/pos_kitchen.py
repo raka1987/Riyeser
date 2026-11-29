@@ -142,6 +142,35 @@ def send_to_kitchen(db, o, lines):
     return lines, send_no, printing
 
 
+# ------------------------------------------------------------ "Ready" on the till
+# An order is ready when everything sent to a kitchen screen has been marked done there (pizza shops, cafes: front of
+# house sees it without walking to the kitchen). Its key is when the last ticket was finished, so a later send (more
+# items) or a recall makes it not ready, and finishing again tells the till again. "Collected" on the till remembers
+# the key (the finish time, how many tickets, and any recall), so a later finish in the same second still counts.
+def ready_orders(db):
+    rows = db.execute("""SELECT o.*, MAX(t.bumped_at) || '#' || COUNT(t.id) || '#' || COALESCE(MAX(t.recalled_at), '') AS ready_key, MAX(t.bumped_at) AS done_at FROM pos_orders o
+        JOIN kds_tickets t ON t.order_id=o.id JOIN pos_stations s ON s.id=t.station_id AND s.output IN ('screen','both')
+        WHERE o.status IN ('open','billing') GROUP BY o.id HAVING SUM(t.bumped_at IS NULL)=0""").fetchall()
+    return [dict(id=r["id"], label=label(r), ready_at=r["done_at"], key=r["ready_key"], collected=r["ready_ack"] == r["ready_key"]) for r in rows]
+
+
+@bp.route("/ready.json")
+def ready_json():
+    db = get_db()
+    return {"ok": True, "ready": [x for x in ready_orders(db) if not x["collected"]]}
+
+
+@bp.route("/order/<int:oid>/collected", methods=["POST"])
+def order_collected(oid):
+    db = get_db()
+    write_txn(db)
+    r = next((x for x in ready_orders(db) if x["id"] == oid), None)
+    if r:
+        db.execute("UPDATE pos_orders SET ready_ack=? WHERE id=?", (r["key"], oid))
+    db.commit()
+    return {"ok": True}
+
+
 # ------------------------------------------------------------ dockets
 def print_dockets(db, o, send_no, printing):
     """Print what this send added, straight to each station's own printer (Hardware page: kitchen and bar printers).

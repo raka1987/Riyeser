@@ -254,6 +254,23 @@ window.requestApproval=(function(){
 </script>
 {% endif %}
 {% block scripts %}{% endblock %}
+{% if can('sales') %}<div id="readyBox" class="readybox" role="status" aria-live="polite" hidden></div>
+<style>.readybox{position:fixed;right:16px;bottom:16px;z-index:80;display:flex;flex-direction:column;gap:8px;max-width:340px}
+.readybox .rd{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;background:#14532d;color:#fff;box-shadow:0 10px 30px rgba(0,0,0,.25);font-size:16px}
+.readybox .rd b{flex:1}.readybox button{min-height:44px;padding:0 14px;border-radius:10px;border:0;background:#fff;color:#14532d;font-weight:700;font-size:15px}</style>
+<script>
+/* "Ready": the kitchen screen marked the whole order done. Checked every few seconds; a short beep for each new one. */
+(function(){const box=document.getElementById('readyBox');if(!box)return;const seen=new Set();let ac=null;
+  const beep=()=>{try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=880;g.gain.value=.15;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+.25);}catch(e){}};
+  const esc=(t)=>String(t).replace(/[&<>"']/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  async function check(){try{const r=await fetch('{{ url_for('pos.ready_json') }}',{cache:'no-store',credentials:'same-origin'});if(!r.ok)return;const d=await r.json();
+    const list=d.ready||[];let fresh=false;list.forEach((x)=>{const k=x.id+'@'+x.key;if(!seen.has(k)){seen.add(k);fresh=true;}});
+    box.hidden=!list.length;box.innerHTML=list.map((x)=>`<div class="rd"><b>${esc(x.label)} is ready</b><button type="button" data-collect="${x.id}">Collected</button></div>`).join('');
+    if(fresh)beep();}catch(e){}}
+  box.addEventListener('click',async(e)=>{const b=e.target.closest('[data-collect]');if(!b)return;b.disabled=true;
+    await fetch('{{ url_for('pos.order_collected', oid=0) }}'.replace('/0/','/'+b.dataset.collect+'/'),{method:'POST',credentials:'same-origin',headers:{'X-CSRFToken':(document.querySelector('meta[name=csrf-token]')||{}).content||''}});check();});
+  check();setInterval(check,8000);})();
+</script>{% endif %}
 <script src="{{ url_for('static', filename='lists.js') }}"></script>
 <script src="{{ url_for('static', filename='inapp.js') }}"></script>
 </body>
