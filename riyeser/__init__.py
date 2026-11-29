@@ -255,6 +255,8 @@ def create_app(test_config=None):
     from .views import kds
     app.register_blueprint(kds.bp)
     app.register_blueprint(bookings.bp)
+    from .views import handoff
+    app.register_blueprint(handoff.bp)   # the Bookings tab: Convert to Sale from Riyeser Bookings
     app.register_blueprint(links.bp)
     app.register_blueprint(help.bp)
     from .views import branding as branding_view
@@ -342,7 +344,7 @@ def write_error_log(app, ref, where, err, text):
 
 # Riyeser POS is the till plus what a shop needs to run it: products and stock, customers, users, help.
 # Everything else is Riyeser Accounting's, so POS sends people back to the till.
-POS_APP_AREAS = ("pos.", "inventory.", "contacts.", "companies.", "help.", "auth.", "backups.", "email.", "kds.")
+POS_APP_AREAS = ("pos.", "inventory.", "contacts.", "companies.", "help.", "auth.", "backups.", "email.", "kds.", "handoff.")
 
 
 def _separate_app_redirect(endpoint):
@@ -389,7 +391,7 @@ def _separate_app_redirect(endpoint):
 PRODUCT_ENDPOINTS = {"inventory.index", "inventory.edit", "inventory.view", "inventory.variants",
                      "inventory.variants_export", "inventory.variants_import", "pos.photo"}
 
-INVOICES_APP_ENDPOINTS = ("companies.", "help.", "auth.", "backups.", "email.", "online.")
+INVOICES_APP_ENDPOINTS = ("companies.", "help.", "auth.", "backups.", "email.", "online.", "handoff.")
 INVOICES_APP_EXACT = {"static", "core.company", "core.invoices_upgrade", "core.bookings_app", "documents.save_pdf", "core.linked",
                       "core.dashboard", "core.today", "core.estimate_app"}   # Today is the home screen
 
