@@ -73,7 +73,9 @@ def test_each_account_box_lists_only_the_accounts_that_fit(tmp_path, monkeypatch
         kind = {str(r["id"]): (r["type"], r["is_bank"]) for r in db.execute("SELECT id, type, is_bank FROM accounts")}
     page = c.get("/inventory/new").get_data(as_text=True)
     inc, cost, asset = (_options(page, n) for n in ("income_account_id", "expense_account_id", "asset_account_id"))
-    assert inc and all(kind[i][0] in ("income", "other_income") for i in inc)
+    with app.app_context():
+        nm = {str(r["id"]): r["name"] for r in get_db().execute("SELECT id, name FROM accounts")}
+    assert inc and all(kind[i][0] == "income" and ("Sales" in nm[i] or "Service" in nm[i]) for i in inc)   # not freight or interest
     assert cost and all(kind[i][0] in ("cost_of_sales", "expense", "other_expense") for i in cost)
     assert asset and all(kind[i][0] == "asset" and not kind[i][1] for i in asset)
     with app.app_context():
