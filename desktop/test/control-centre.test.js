@@ -363,15 +363,16 @@ test('acceptance 10 (phase 1 part): the same jobs on a phone and on a PC: one se
   assert.ok(!/1366|1280/.test(css), 'no layout tied to one screen size');
 });
 
-test('Billing: Add people is its own button; it ticks the programs the business has, and says to change the numbers', async () => {
+test('Billing: Add people is its own button; it ticks the programs the business pays for (not free trials), and says to change the numbers', async () => {
   const b = { modules: { basic: { status: 'active' }, bookings: { status: 'active' }, estimate: { status: 'trial', days_left: 88 }, pos: { status: 'none' } }, payments: [], orders: [] };
   const m = { ...CC.sample(), billing: b };
   const page = text(CC.render(m, owner, { sec: 'billing', tab: '' }));
   assert.match(page, /Add people .*Add programs/);
+  assert.match(page, /Programs marked Paid are paid for\. The others are free for 90 days/); assert.doesNotMatch(page, /aren’t paying for anything/);
   const st = { billForm: null }; const cc = { state: st, draw() {} };
   const act = CC.actions(cc, { model: () => m, toast() {}, reload: async () => {}, api: {} });
   await act('bill-add', { mode: 'people' });
-  assert.deepStrictEqual([st.billForm.mode, st.billForm.mods.sort()], ['people', ['basic', 'bookings', 'estimate']]);
+  assert.deepStrictEqual([st.billForm.mode, st.billForm.mods.sort()], ['people', ['basic', 'bookings']]);
   const form = text(CC.render(m, { ...owner, prices: { users_included: 3 } }, { sec: 'billing', tab: '', billForm: st.billForm }));
   assert.match(form, /Add people .*Change the number next to a program to how many people will use it/);
   await act('bill-add', { mode: 'programs' });

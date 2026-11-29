@@ -508,7 +508,7 @@
       ${state.billWait ? `<div class="cc-panel cc-wait" role="status">${ic('clock')}<div><b>Waiting for PayPal to confirm ${esc(state.billWait.ref || '')}</b><span>Approve the payment in the browser window that opened, then come back here. This checks by itself every few seconds.</span></div>${btn('Check now', 'data-cc-act="bill-check"', 's')}</div>` : ''}
       <div class="cc-g2">
         <section class="cc-panel" id="cc-plan"><h2 class="cc-pt"><span>Your plan</span>${st ? `<span class="cc-ptr">${pill(st[0], st[1])}</span>` : ''}</h2>
-          ${sub ? `<div class="cc-price"><b>${money(sub.amount)}</b><span>a ${sub.billing === 'yearly' ? 'year' : 'month'}</span>${sub.next_charge_at ? `<small>Next payment <b>${esc(day(sub.next_charge_at))}</b> · PayPal</small>` : ''}</div><p class="cc-p cc-meta">${esc(orderWhat(sub))} · ${esc(sub.ref || '')}</p>` : '<p class="cc-p">You aren’t paying for anything yet. Paid programs are free for 90 days from first use.</p>'}
+          ${sub ? `<div class="cc-price"><b>${money(sub.amount)}</b><span>a ${sub.billing === 'yearly' ? 'year' : 'month'}</span>${sub.next_charge_at ? `<small>Next payment <b>${esc(day(sub.next_charge_at))}</b> · PayPal</small>` : ''}</div><p class="cc-p cc-meta">${esc(orderWhat(sub))} · ${esc(sub.ref || '')}</p>` : Object.values(b.modules || {}).some((v) => v && v.status === 'active') ? '<p class="cc-p">Programs marked Paid are paid for. The others are free for 90 days from first use.</p>' : '<p class="cc-p">You aren’t paying for anything yet. Paid programs are free for 90 days from first use.</p>'}
           ${plan ? (plan.rows || []).map((r) => `<div class="cc-li"><div class="cc-t"><b>${esc(r.name)}</b>${r.seats ? `<small>${esc(r.seats)}</small>` : ''}</div>${pill(r.text, r.tone === 'ok' ? 'ok' : r.tone === 'bad' ? 'bad' : r.tone === 'warn' ? 'warn' : '')}</div>`).join('') : ''}
           <div class="cc-frow">${form ? '' : btn(`${ic('plus')} Add people`, 'data-cc-act="bill-add" data-mode="people"') + btn(`${ic('plus')} Add programs`, 'data-cc-act="bill-add" data-mode="programs"', 's')}${sub && b.manageUrl ? btn(`Manage in PayPal ${ic('ext')}`, 'data-cc-act="bill-manage"', 's') : ''}<span class="cc-grow"></span>${sub && ['active', 'payment_failed', 'suspended'].includes(sub.status) ? btn('Cancel plan', 'data-cc-act="bill-cancel"', 'danger') : ''}</div>
         </section>
@@ -525,7 +525,7 @@
     const onTrial = q && q.charge_from && q.charged_today === false;
     const people = form.mode === 'people';
     return `<form class="cc-panel cc-form" data-cc-form="billing" id="cc-billform"><h2 class="cc-pt"><span>${people ? 'Add people' : 'Add programs'}</span></h2>
-      <p class="cc-p" data-cc-howto>${people ? '<b>Change the number next to a program</b> to how many people will use it. Programs you already have are ticked.' : '<b>Tick a program</b> to add it. To add people to it, change the number next to it.'}</p>
+      <p class="cc-p" data-cc-howto>${people ? '<b>Change the number next to a program</b> to how many people will use it. Programs you already pay for are ticked.' : '<b>Tick a program</b> to add it. To add people to it, change the number next to it.'}</p>
       <p class="cc-p cc-meta">Prices are per business, a month, in US dollars${price.users_included ? `, with ${price.users_included} users included in each program` : ''}. Riyeser works the total out for you.</p>
       <div class="cc-mods">${MODS.filter(([k]) => k !== 'as_built' || mods.includes(k)).map(([k, name]) => `<div class="cc-mod${mods.includes(k) ? ' on' : ''}"><label class="cc-check"><input type="checkbox" name="m" value="${k}"${mods.includes(k) ? ' checked' : ''}><span><b>${esc(name)}</b><small>${price[k] ? `US$${price[k]} a month · ` : ''}${esc(state(k))}</small></span></label>
         <label class="cc-n"><span>${esc(unit[k] || 'Users')}</span><input type="number" name="u_${k}" min="1" max="${k === 'pos' ? 100 : 500}" value="${esc((form.typed || {})[k] || (k === 'pos' ? 1 : (k === 'calls' ? Math.max(3, (model.people || []).length) : 3)))}" inputmode="numeric" aria-label="${esc(`${unit[k] || 'Users'} for ${name}`)}"></label></div>`).join('')}</div>
@@ -720,10 +720,10 @@
           await h.api.removePc({ id: data.id }); st.pc = ''; await done(`${data.name || 'The PC'} is unlinked.`); return;
         }
         if (name === 'bill-add') {
-          // "Add people": the programs this business already has are ticked, so only the numbers need changing
+          // "Add people": the programs this business already pays for are ticked (not free trials), so only the numbers need changing
           const mode = (el && el.dataset && el.dataset.mode) || data.mode || 'programs';
           const have = mode === 'people' ? Object.entries((((h.model() || {}).billing || {}).modules) || {})
-            .filter(([k, v]) => v && (v.status === 'active' || v.status === 'trial' || (v.status === 'cancelled' && v.active)) && MODS.some((m) => m[0] === k)).map(([k]) => k) : [];
+            .filter(([k, v]) => v && (v.status === 'active' || (v.status === 'cancelled' && v.active)) && MODS.some((m) => m[0] === k)).map(([k]) => k) : [];
           st.billForm = { mode, mods: have.includes('plus') ? have.filter((m) => m !== 'basic') : have, users: {}, typed: {}, tills: 1, people: 1, period: 'monthly', start: 'later' };
           cc.draw(); const f = typeof document !== 'undefined' ? document.getElementById('cc-billform') : null;
           if (f) { const i = f.querySelector(mode === 'people' && have.length ? 'input[type=number]' : 'input'); if (i) i.focus(); if (have.length) { Object.assign(st.billForm, readForm(f), { mode }); await quote(); } }
