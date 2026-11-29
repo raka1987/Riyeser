@@ -3,6 +3,7 @@
 //   2. loyalty: find the customer by phone or loyalty card, earn points, pay with points, adjust, the report
 //   3. priced options: chosen at the till (a size that must be chosen, extras), on the receipt and the kitchen docket
 //   4. laybys (deposit, a payment, complete, cancel) and charging a sale to an account customer
+//   5. exchanges: items back and new ones in one sale; pay the difference, get it back, or a plain return
 // Each part checks its screens at 1366x768, 1024x768 and 390 wide: no sideways scroll, no script errors, nothing
 // hanging out of its box, and nothing of ours in a new window.
 //   python tests/browser/serve_pos_212.py 8341 retail &
@@ -262,6 +263,55 @@ async function layout(b, base, urls, label, prep) {
       let o = await overflows(p2, '.modal.show .box'); check(await side(p2) <= 0 && !o.length, `${w}x${h} Put on layby fits ${o.join('; ')}`);
       await p2.click('#mLayby .x'); await p2.click('#pay'); await p2.click('#mAccount'); o = await overflows(p2, '#pPay .card');
       check(await side(p2) <= 0 && !o.length && !p2.errs.length, `${w}x${h} the payment screen with On account fits ${o.join('; ')}`);
+      await p2.context().close();
+    }
+  }
+
+  // ================================================================ 5. exchanges in one step
+  if (want('exchange')) {
+    const pg = await login(b, R); await openTill(pg, R);
+    const cash = async () => { await pg.click('#pay'); await pg.click('#methods [data-m="cash"]'); await pg.click('#quick [data-cash]'); await pg.click('#complete'); await pg.waitForSelector('#pDone.show'); };
+    const confirmReturn = async () => { await pg.waitForSelector('#mApprove.show'); await pg.click('#apReasons button'); await pg.click('#apGo'); };
+    await addItem(pg, 'Leg Rope'); await addItem(pg, 'Surf Cap'); await cash(); await pg.click('#noRc');      // 38.50 + 22.00
+    const stockOf = async name => (await pg.textContent(`#grid .pt:has-text("${name}") .bd`)).trim();
+    const capBefore = await stockOf('Surf Cap');
+    // bring the cap back, take two waxes instead (11.00): 11.00 comes back to the customer
+    await more(pg, 'exchange'); await pg.waitForSelector('#exSales [data-exsale]');
+    await shot(pg, '05-exchange-find-receipt');
+    await pg.click('#exSales [data-exsale]'); await pg.waitForSelector('#exPick:not([hidden])');
+    await pg.click('#exLines .mvl:has-text("Surf Cap") [data-exq$="|1"]');
+    check((await pg.textContent('#exAdd')).includes('22.00'), 'the exchange pop-up lists the receipt\'s items and what is coming back (22.00)');
+    await pg.click('#exAdd'); await pg.waitForSelector('#mExch:not(.show)', { state: 'attached' });
+    check((await pg.textContent('#lines')).includes('Return: Surf Cap') && (await pg.textContent('#pay')).includes('Refund') && (await pg.textContent('#total')).includes('22.00'), 'the returned item is on the sale with a minus; so far it is a refund of 22.00');
+    await addItem(pg, 'Board Wax'); await addItem(pg, 'Board Wax');
+    check((await pg.textContent('#pay')).includes('Refund') && (await pg.textContent('#pay')).includes('11.00'), 'with two waxes (11.00) the customer gets 11.00 back');
+    await shot(pg, '05-exchange-on-the-sale');
+    await pg.click('#pay'); await pg.waitForSelector('#mExBack.show');
+    check((await pg.textContent('#xbInfo')).includes('11.00') && await pg.isVisible('#xbMethod'), 'the till asks how the 11.00 goes back');
+    await pg.click('#xbGo'); await confirmReturn(); await pg.waitForSelector('#pDone.show');
+    check((await pg.textContent('#giveCo')).includes('Give back in cash') && (await pg.textContent('#giveCo')).includes('11.00') && (await pg.textContent('#doneCard')).includes('Returned'), 'Sale complete says to give 11.00 back in cash, and what was returned');
+    await pg.click('#noRc');
+    check((await stockOf('Surf Cap')) !== capBefore, `the cap is back in stock (${capBefore} -> ${await stockOf('Surf Cap')})`);
+    // bring the leg rope back and take a hoodie (66.00): the customer pays the 27.50 difference
+    await more(pg, 'exchange'); await pg.fill('#exQ', 'INV'); await pg.click('#exGo'); await pg.waitForTimeout(300);
+    await pg.click('#exSales [data-exsale]:last-of-type').catch(() => {}); await pg.waitForSelector('#exPick:not([hidden])');
+    const hasRope = await pg.$('#exLines .mvl:has-text("Leg Rope")');
+    if (!hasRope) { await pg.click('#exBack'); const all = await pg.$$('#exSales [data-exsale]'); for (const s of all) { await s.click(); await pg.waitForTimeout(200); if (await pg.$('#exLines .mvl:has-text("Leg Rope")')) break; await pg.click('#exBack'); } }
+    await pg.click('#exLines .mvl:has-text("Leg Rope") [data-exq$="|1"]'); await pg.click('#exAdd');
+    await addItem(pg, 'Surf Hoodie'); await pg.click('#opGroups [data-oc]:has-text("Small")'); await pg.click('#opAdd');
+    check((await pg.textContent('#pay')).includes('Pay') && (await pg.textContent('#pay')).includes('27.50'), 'a dearer item: the customer pays the 27.50 difference');
+    await pg.click('#pay'); await pg.click('#methods [data-m="cash"]'); await pg.click('#quick [data-cash]'); await pg.click('#complete'); await confirmReturn(); await pg.waitForSelector('#pDone.show');
+    check((await pg.textContent('#give')).includes('Exchange done') && (await pg.textContent('#doneCard')).includes('Returned items'), 'the exchange completes as one sale');
+    const rc = await pg.evaluate(async u => (await fetch(u + '?view=1')).text(), (await pg.getAttribute('#viewRc', 'href')).split('?')[0].replace('/view', ''));
+    check(rc.includes('Returned (') && rc.includes('Leg Rope') && rc.includes('Surf Hoodie'), 'the receipt shows what came back and what was bought');
+    await pg.click('#noRc');
+    check(!pg.errs.length && !pg.popups.length, `exchanges: no script errors, nothing in a new window ${pg.errs.join(' | ')}`);
+    await pg.context().close();
+    for (const [w, h] of SIZES) {
+      const p2 = await login(b, R, w, h); await openTill(p2, R); await more(p2, 'exchange'); await p2.waitForSelector('#exSales [data-exsale]');
+      let o = await overflows(p2, '.modal.show .box'); check(await side(p2) <= 0 && !o.length, `${w}x${h} Exchange or return (find the receipt) fits ${o.join('; ')}`);
+      await p2.click('#exSales [data-exsale]'); await p2.waitForSelector('#exPick:not([hidden])'); o = await overflows(p2, '.modal.show .box');
+      check(await side(p2) <= 0 && !o.length && !p2.errs.length, `${w}x${h} Exchange or return (choose the items) fits ${o.join('; ')}`);
       await p2.context().close();
     }
   }

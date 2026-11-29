@@ -92,6 +92,7 @@ body{overflow:hidden;user-select:none}
 .tables button.long{font-size:15px}.tables button small.seats{font-weight:600;color:var(--muted)}.tables button.busy small.seats{display:none}
 .tnone{grid-column:1/-1;text-align:center;padding:18px 8px;display:flex;flex-direction:column;align-items:center;gap:12px}
 .tnone b{font-size:20px}.tnone span{color:var(--muted)}
+.cl.ret .nm,.cl.ret .pr{color:var(--err)}.cl.ret .qty{border-color:#f3c3bd;color:var(--err)}
 .cl .md.promo{color:var(--green-d);font-weight:700}.cl .md.opt{color:#334155;font-weight:600}
 .ogrp{margin-bottom:14px}.ogrp .lbl{display:flex;justify-content:space-between;gap:8px;margin-bottom:6px}.ogrp .lbl em{font-style:normal;color:var(--warn);font-weight:700;text-transform:none;letter-spacing:0}
 .ogrp .vchips button{display:flex;gap:8px;align-items:center}.ogrp .vchips button small{font-weight:700;color:var(--muted)}.ogrp .vchips button.on small{color:var(--green-d)}
@@ -355,7 +356,7 @@ const SHIFTS={{ shifts|tojson }}, FLOATS={{ floats|tojson }}, RULES={{ rules|toj
 const PINS={{ (tl_lock.pins_on if tl_lock else False)|tojson }}, SC={{ scanner|tojson }}, CAN_ADD={{ can_add_products|tojson }}, NEW_ITEM='{{ url_for('inventory.edit') }}';
 const PROMOS={{ promos|tojson }}, FLOOR={{ floor|tojson }}, CAN_SETUP={{ can_setup|tojson }}, TABLES_URL='{{ url_for('pos.tables_setup') }}';
 const TILL_LOC={{ till_locs|tojson }}, DRAWERS={{ drawers|tojson }}, LOCS={{ locations|tojson }}, MULTI_LOC={{ multi_loc|tojson }};
-const EX={{ extras|tojson }}, XON=new Set(EX.on), MORE=[];let scanHook=null,afterDraw=()=>{},custHit=(i,q)=>CUSTOMERS[i].toLowerCase().includes(q),custSub=i=>'';
+const EX={{ extras|tojson }}, XON=new Set(EX.on), MORE=[];let scanHook=null,payHook=null,bodyHook=null,afterDraw=()=>{},custHit=(i,q)=>CUSTOMERS[i].toLowerCase().includes(q),custSub=i=>'';
 const BYID={};ITEMS.forEach(i=>BYID[i.id]=i);const TILES=ITEMS.filter(i=>!i.parent);
 const U={open:'{{ url_for('pos.shift_open') }}',sale:'{{ url_for('pos.sale') }}',order:'{{ url_for('pos.save_order') }}',orders:'{{ url_for('pos.orders') }}',base:'{{ url_for('pos.register') }}',photo:'{{ url_for('pos.photo', iid=0) }}'.replace(/0$/,'')};
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
@@ -390,7 +391,7 @@ function reprice(){const now=payAt||new Date(),live=PROMOS.filter(p=>promoOn(p,n
   if(offers.length&&sum>0){const p=offers.reduce((a,b)=>b.value>a.value?b:a),off=Math.min(Math.trunc(p.value),sum);let cum=0,given=0;
     pl.forEach(l=>{cum+=l._t;const sh=Math.floor(off*cum/sum)-given;given+=sh;l._t-=sh;});wholePromo={name:p.name,saved:off};}}
 // what the server needs for one line of the sale
-const lineBody=l=>l.gift?{gift:{code:l.gift.code,amount:l.price}}:{item_id:l.id,qty:l.qty,discount_pct:l.disc,note:l.note,mods:l.mods};
+const lineBody=l=>l.gift?{gift:{code:l.gift.code,amount:l.price}}:l.ret?{ret:{sale_id:l.ret.sale_id,line_id:l.ret.line_id,qty:l.qty}}:{item_id:l.id,qty:l.qty,discount_pct:l.disc,note:l.note,mods:l.mods};
 function priced(){const sig=cart.map(l=>l.id+'|'+l.qty+'|'+l.price+'|'+(l.disc||0)).join(';')+'#'+codes.join(',')+'#'+hhmm(payAt||new Date());
   if(sig!==priceSig){reprice();priceSig=sig;}}
 const lt=l=>{priced();return l._t===undefined?Math.round(l.qty*l.price*(1-(l.disc||0)/100)):l._t;}, cartTotal=()=>cart.reduce((s,l)=>s+lt(l),0);
@@ -445,7 +446,7 @@ function drawVar(){const p=vProd,rank=c=>(c.vals||[]).map((v,k)=>String(((p.opti
     return `<button data-vid="${c.id}" class="${out?'out':''}"><b>${esc((c.vals||[]).join(' / ')||c.name)}</b><span class="n">${fmt(c.price)}</span><small>${st===null?esc(c.sku):out?'Sold out here':+st.toFixed(2)+' in stock'}</small></button>`;}).join('')||'<p style="color:var(--muted)">No variant with those choices.</p>';}
 function label(){if(MODE!=='restaurant')return orderId?'Held sale #'+orderId:'';return otype==='dine_in'?(table?'Table '+table:'Dine-in'):otype==='takeaway'?'Takeaway'+(orderId?' #'+orderId:''):'';}
 function draw(){
-  $('#lines').innerHTML=cart.length?cart.map((l,i)=>`<div class="cl" data-edit="${i}"><span class="qty">${+l.qty.toFixed(3)}<svg class="ic" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span>
+  $('#lines').innerHTML=cart.length?cart.map((l,i)=>`<div class="cl${l.ret?' ret':''}" data-edit="${i}"><span class="qty">${+l.qty.toFixed(3)}<svg class="ic" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span>
     <div><div class="nm">${esc(l.name)}</div>${l.opts?`<div class="md opt">${esc(l.opts)}</div>`:''}${l.note?`<div class="md note">${esc(l.note)}</div>`:''}${l._promo?`<div class="md promo">${esc(l._promo.name)} −${fmt(l._promo.saved)}</div>`:l.disc?`<div class="md">${l.disc}% off</div>`:''}${l.sent?`<div class="md sent">Sent to kitchen ${esc(String(l.sent).slice(11,16))}</div>`:''}${l.moved_from?`<div class="md mv">Moved from ${esc(l.moved_from)}</div>`:''}</div><span class="pr n">${fmt(own(l))}</span></div>`).join('')
    :`<div class="empty">${MODE==='restaurant'?'Tap menu items to start an order.':'Scan or tap items to start a sale.'}</div>`;
   const t=total();$('#total').textContent=fmt(t);$('#gst').textContent=fmt(gstOf());$('#pay').textContent=cart.length?'Pay '+fmt(t):'Pay';
@@ -461,7 +462,7 @@ function draw(){
 function keepCart(){try{const k='riyeser.cart.'+till();if(!cart.length||billPart||paid.length)sessionStorage.removeItem(k);
   else sessionStorage.setItem(k,JSON.stringify({cart:cart.map(({_t,_own,_promo,...l})=>l),orderId,table,cust,otype,codes,at:Date.now()}));}catch(e){}}
 function restoreCart(){try{const v=JSON.parse(sessionStorage.getItem('riyeser.cart.'+till())||'null');
-  if(v&&Date.now()-v.at<12*3600000&&v.cart&&v.cart.length){cart=v.cart.filter(l=>BYID[l.id]||(l.gift&&XON.has('gift_cards')));orderId=v.orderId;table=v.table;cust=v.cust;
+  if(v&&Date.now()-v.at<12*3600000&&v.cart&&v.cart.length){cart=v.cart.filter(l=>BYID[l.id]||(l.gift&&XON.has('gift_cards'))||(l.ret&&XON.has('exchanges')));orderId=v.orderId;table=v.table;cust=v.cust;
     codes=(v.codes||[]).filter(c=>PROMOS.some(p=>p.code===c));
     // a sale kept from before the business type was switched (Retail <-> Restaurant) takes this type's usual order type
     const ok=MODE==='restaurant'?otypes.includes(v.otype):v.otype==='retail';if(v.otype&&ok)otype=v.otype;
@@ -494,6 +495,7 @@ function showTables(){const busy={};openOrders.filter(o=>o.order_type==='dine_in
   show('#mTables',true);}
 async function saveOrder(kitchen){
   if(cart.some(l=>l.gift)){toast('Take payment for the gift card first. It can\'t be put on hold.');return null;}
+  if(cart.some(l=>l.ret)){toast('Finish the exchange first. It can\'t be put on hold.');return null;}
   const body={id:orderId,order_type:otype,table_no:table,customer_id:cust,kitchen:!!kitchen,
     lines:cart.map(l=>({item_id:l.id,qty:l.qty,discount_pct:l.disc,note:l.note,uid:l.uid,mods:l.mods}))};
   let r;try{r=await fetch(U.order,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});}catch(e){toast('Riyeser isn\'t answering. Check this PC is on, then try again.');return null;}
@@ -559,6 +561,7 @@ async function complete(){$('#complete').disabled=true;
     try{const ap=await requestApproval({action:'discount',amount:Math.ceil(top),what:'Discount of '+top+'%',
       detail:'Over the '+RULES.discount_limit+'% limit',amountLabel:'-'+fmt(off),verb:'Approve discount'});body.approval_id=ap.approval_id;}
     catch(e){updPay();return;}}
+  if(bodyHook){try{await bodyHook(body);}catch(e){updPay();return;}}
   let r=await fetch(U.sale,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   let d=await r.json().catch(()=>({ok:false,error:'Something went wrong. The sale was not saved.'}));
   for(let tries=0;!d.ok&&tries<3&&(d.confirm_key||d.reason_key);tries++){  // S25, M28: ask, then send again
@@ -566,9 +569,10 @@ async function complete(){$('#complete').disabled=true;
     else{const why=prompt(d.error);if(!why)break;body[d.reason_key]=why;}
     r=await fetch(U.sale,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     d=await r.json().catch(()=>({ok:false,error:'Something went wrong. The sale was not saved.'}));}
-  if(!d.ok){$('#payErr').textContent=d.error;updPay();
+  if(!d.ok){$('#payErr').textContent=d.error;updPay();if(!$('#pPay').classList.contains('show'))toast(d.error);
     if(d.reprice&&!paid.some(p=>p.txn_id)){keepCart();setTimeout(()=>location.reload(),3500);}  // fetch the prices and promotions as they are now
     return;}
+  if(d.refund_only){document.dispatchEvent(new CustomEvent('riyeser:refund-done',{detail:d}));return;}
   last=d;cart.forEach(l=>takeStock(l.id,l.qty));document.dispatchEvent(new CustomEvent('riyeser:sale-done',{detail:d}));
   const cardTot=(d.cards||[]).reduce((s,c)=>s+c.amount,0)||(d.method==='card'?d.total:0);
   $('#give').innerHTML=d.method==='card'?`<span>Paid by card</span><span class="n">${fmt(d.total)}</span>`:(d.paid_by&&!d.drawer)?`<span>${esc(d.paid_by)}</span><span class="n">${fmt(d.total)}</span>`:`<span>Give change</span><span class="n">${fmt(d.change)}</span>`;
@@ -627,7 +631,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button,[da
   if(b.dataset.cat){cat=b.dataset.cat;$('#q').value='';drawCats();drawGrid();return;}
   if(b.dataset.rec){recAct(b.dataset.rec,+b.dataset.rid);return;}
   if(b.dataset.id){add(b.dataset.id);return;}
-  if(b.dataset.edit!==undefined){if(orderStatus==='billing'){showBill();return;}editIdx=+b.dataset.edit;const l=cart[editIdx];$('#lnTitle').textContent=l.name;$('#mLine').classList.toggle('fixed',!!l.gift);$('#lnQty').textContent=+l.qty.toFixed(3);
+  if(b.dataset.edit!==undefined){if(orderStatus==='billing'){showBill();return;}editIdx=+b.dataset.edit;const l=cart[editIdx];$('#lnTitle').textContent=l.name;$('#mLine').classList.toggle('fixed',!!(l.gift||l.ret));$('#lnQty').textContent=+l.qty.toFixed(3);
     if($('#lnNote')){$('#lnNote').value=l.note||'';$('#lnNote').disabled=!!l.sent;}if($('#lnDisc'))$('#lnDisc').value=l.disc||'';$('#lnSent').hidden=!l.sent;show('#mLine',true);return;}
   if(b.dataset.p!==undefined){$('#lnDisc').value=+b.dataset.p||'';return;}
   if(b.dataset.t){setType(b.dataset.t);return;}
@@ -732,7 +736,7 @@ if(F.has('scan')&&window.RiyeserScanner)RiyeserScanner.attach({prefix:SC.prefix,
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){$$('.modal').forEach(m=>m.classList.remove('show'));return;}
   const t=e.target;if(t.matches('input,select,textarea')||$$('.modal.show,.panel.show').length||e.ctrlKey||e.metaKey||e.altKey)return;
   if(e.key.length===1){$('#q').focus();}});
-$('#pay').onclick=()=>{if(orderStatus==='billing'){showBill();return;}if(otype==='dine_in'&&!table){loadOrders().then(showTables);toast('Choose a table first');return;}openPay();};
+$('#pay').onclick=()=>{if(orderStatus==='billing'){showBill();return;}if(payHook&&payHook())return;if(otype==='dine_in'&&!table){loadOrders().then(showTables);toast('Choose a table first');return;}openPay();};
 $('#complete').onclick=complete;$('#cardGo').onclick=payCard;$('#newSale').onclick=newSale;
 $('#noRc').onclick=()=>{toast('No receipt. The sale is saved.');newSale();};
 // the receipt prints inside the app: straight to the till's receipt printer when it has one, else the Windows print box

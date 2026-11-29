@@ -135,3 +135,61 @@ function acDraw(){const a=ACCT[cust];if(!a)return;const amt=leftToPay(),over=a.l
 $('#acUse').onclick=()=>{const a=ACCT[cust],amt=leftToPay();if(!a||amt<=0)return;paid.push({method:'account',amount:amt,label:'On account',sub:a.name});complete();};
 document.addEventListener('riyeser:sale-done',e=>{const d=e.detail||{},c=d.customer&&ACCT[d.customer.id];if(c)(d.others||[]).forEach(o=>{if(o.label==='On account')c.owing+=o.amount;});});
 {% endif %}
+{% if 'exchanges' in extras.on %}
+// ---- exchanges: items coming back from an earlier sale are lines with a minus; the customer pays or gets the difference
+let exSale=null,exMeth='cash',exAppr=null;
+const rets=()=>cart.filter(l=>l.ret), retTotal=()=>-rets().reduce((s,l)=>s+lt(l),0);
+async function exFind(q){let d;try{d=await (await fetch(EX.urls.exchange_find+'?q='+encodeURIComponent(q||''))).json();}catch(e){d={sales:[]};}
+  $('#exSales').innerHTML=d.sales.length?d.sales.map(s=>`<button type="button" data-exsale="${s.id}"><span><b>${esc(s.number)}</b><br><small>${esc(s.at.slice(5))}${s.customer?' · '+esc(s.customer):''}</small></span><b class="n">${fmt(s.total)}</b></button>`).join(''):`<p style="color:var(--muted)">${q?'No sale has that receipt number.':'No sales yet.'}</p>`;
+  return d.sales;}
+async function exOpen(id){let d;try{d=await (await fetch(EX.urls.sale_lines.replace(/0\/lines$/,id+'/lines'))).json();}catch(e){toast('Riyeser isn\'t answering. Try again.');return;}
+  if(d.voided){toast('That sale was voided: there is nothing to return.');return;}
+  exSale={id,number:d.number,lines:d.lines.filter(l=>l.left>0).map(l=>({...l,q:0}))};
+  $('#exTitle').textContent='Returning from '+d.number;$('#exFind').hidden=true;$('#exPick').hidden=false;$('#exErr').textContent=exSale.lines.length?'':'Everything on this receipt has already been returned.';exDraw();}
+function exDraw(){$('#exLines').innerHTML=exSale.lines.map((l,i)=>`<div class="mvl"><div><b>${esc(l.description)}</b><small>${fmt(l.each)} each · ${+l.left.toFixed(3)} can come back</small></div>
+  <div class="stp"><button type="button" data-exq="${i}|-1" aria-label="Fewer">−</button><b class="n">${+l.q.toFixed(3)}</b><button type="button" data-exq="${i}|1" aria-label="More">+</button></div></div>`).join('');
+  const n=exSale.lines.reduce((a,l)=>a+l.q,0),v=exSale.lines.reduce((a,l)=>a+Math.round(l.q*l.each),0);$('#exAdd').disabled=!n;$('#exAdd').textContent=n?'Add the returns ('+fmt(v)+') to the sale':'Choose what is coming back';}
+MORE.push({key:'exchange',title:'Exchange or return',sub:'Items back, and new ones in one sale',run(){
+  if(billPart||orderStatus==='billing'){toast('Finish this bill first.');return;}
+  $('#exTitle').textContent='Exchange or return';$('#exFind').hidden=false;$('#exPick').hidden=true;$('#exQ').value='';exFind('');show('#mExch',true);setTimeout(()=>$('#exQ').focus(),50);}});
+$('#exGo').onclick=async()=>{const s=await exFind($('#exQ').value.trim());if(s.length===1)exOpen(s[0].id);};
+$('#exQ').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('#exGo').click();}});
+$('#exBack').onclick=()=>{$('#exTitle').textContent='Exchange or return';$('#exFind').hidden=false;$('#exPick').hidden=true;};
+$('#mExch').addEventListener('click',e=>{const s=e.target.closest('[data-exsale]');if(s){exOpen(+s.dataset.exsale);return;}
+  const b=e.target.closest('[data-exq]');if(!b)return;const [i,dl]=b.dataset.exq.split('|').map(Number),l=exSale.lines[i];l.q=Math.min(l.left,Math.max(0,l.q+dl));exDraw();});
+$('#exAdd').onclick=()=>{cart=cart.filter(l=>!l.ret);exAppr=null;   // returns come from one receipt at a time
+  exSale.lines.filter(l=>l.q>0).forEach(l=>cart.unshift({id:null,ret:{sale_id:exSale.id,line_id:l.id,number:exSale.number,item_id:l.item_id},nopromo:true,name:'Return: '+l.description,price:-l.each,rate:l.rate||0,qty:l.q,disc:0,note:'From '+exSale.number,uid:null,sent:null}));
+  show('#mExch',false);draw();toast('Now add what the customer is taking instead, or tap Refund.');};
+{ const prev=afterDraw;afterDraw=()=>{prev();if(!rets().length)return;const t=total();$('#pay').textContent=t<0?'Refund '+fmt(-t):t===0?'Finish the exchange':'Pay '+fmt(t);
+  if($('#hold'))$('#hold').disabled=true;if($('#kitchen'))$('#kitchen').disabled=true;}; }
+// nothing to pay (an even swap, or money going back): no payment screen, just how the difference goes back
+payHook=()=>{if(!rets().length||total()>0)return false;const t=total(),only=cart.every(l=>l.ret);
+  $('#xbInfo').className='xinfo '+(t<0?'bad':'ok');$('#xbInfo').innerHTML=t<0?`<span>${only?'Refund':'The customer gets back'}<small>Returned ${fmt(retTotal())}${only?'':' · new items '+fmt(retTotal()+t)}</small></span><span class="n">${fmt(-t)}</span>`
+    :`<span>An even exchange<small>Returned ${fmt(retTotal())} · new items ${fmt(retTotal())}</small></span><span class="n">${fmt(0)}</span>`;
+  $('#xbHow').hidden=t>=0;$('#xbErr').textContent='';$('#xbGo').textContent=only?'Refund '+fmt(-t):'Finish the exchange';$('#xbGo').disabled=false;
+  if(!checkout)checkout=newRef();if(!payAt)payAt=new Date();show('#mExBack',true);return true;};
+$('#xbMethod').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;exMeth=b.dataset.xm;$$('#xbMethod button').forEach(x=>x.classList.toggle('on',x===b));});
+$('#xbGo').onclick=async()=>{$('#xbGo').disabled=true;method=null;tend=0;paid=[];show('#mExBack',false);await complete();};
+// what the server needs for the returns: how any difference goes back, and a manager's approval (as for a refund)
+bodyHook=async body=>{const r=rets();if(!r.length)return;body.refund_method=exMeth;
+  if(!exAppr){exAppr=await requestApproval({action:'refund',ref:r[0].ret.sale_id,amount:retTotal(),what:'Return from '+r[0].ret.number,detail:cart.every(l=>l.ret)?'Refund':'Exchange for new items',amountLabel:fmt(retTotal()),verb:SELF_OK?'Confirm the return':'Approve the return'});}
+  body.return_approval_id=exAppr.approval_id;body.return_reason=exAppr.reason;};
+const exNote=x=>x.store_credit?'Store credit '+x.store_credit.pretty+' has '+fmt(x.store_credit.balance)+' on it. ':'';
+document.addEventListener('riyeser:sale-done',e=>{const x=(e.detail||{}).exchange;exAppr=null;if(!x)return;cart.forEach(l=>{if(l.ret&&l.ret.item_id)takeStock(l.ret.item_id,-l.qty);});
+  setTimeout(()=>{   // after the till has filled in the Sale complete screen
+    if(x.back){$('#giveCo').hidden=false;$('#giveCo').innerHTML=`<span>${x.method==='cash'?'Give back in cash':x.method==='card'?'Refund to the card':'Store credit given'}</span><span class="n">${fmt(x.back)}</span>`;}
+    const ch=(e.detail.change||0)>0?` · change ${fmt(e.detail.change)}`:'';
+    $('#give').innerHTML=`<span>Exchange done</span><span class="n">${fmt(x.returned)} returned${ch}</span>`;
+    if(x.store_credit)$('#doneNote').textContent=exNote(x)+'Give the customer the code.';},0);});
+// a return with nothing new: a refund, shown on the same Sale complete screen
+document.addEventListener('riyeser:refund-done',e=>{const d=e.detail;exAppr=null;last=null;
+  $('#give').innerHTML=`<span>Refund from ${esc(d.number)}</span><span class="n">${fmt(d.amount)}</span>`;
+  $('#giveCo').hidden=false;$('#giveCo').innerHTML=`<span>${d.method==='cash'?'Give back in cash':d.method==='card'?'Refund to the card':'Store credit given'}</span><span class="n">${fmt(d.paid_back)}</span>`;
+  $('#doneCard').innerHTML=d.store_credit?'Store credit code: <b>'+esc(d.store_credit.pretty)+'</b>':'';$('#viewRc').hidden=true;
+  $('#doneNote').textContent='Stock is back and the sale is reversed in Accounting.';if($('#lowNote'))$('#lowNote').hidden=true;
+  if(d.drawer_error)toast('The cash drawer didn\'t open: '+d.drawer_error);
+  cart.forEach(l=>{if(l.ret&&l.ret.item_id)takeStock(l.ret.item_id,-l.qty);});
+  show('#pPay',false);show('#pDone',true);reset();drawGrid();});
+// a scanned receipt number while the exchange box is open finds that sale
+{ const prev=scanHook;scanHook=code=>{if($('#mExch').classList.contains('show')&&!$('#exFind').hidden){$('#exQ').value=code;$('#exGo').click();return true;}return prev?prev(code):false;};}
+{% endif %}

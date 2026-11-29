@@ -35,3 +35,10 @@
 {% if retail_on('account_sales') %}<li><b>Charge to account:</b> under <b>Account customers</b> in the menu, find the customer, tick “Can charge”, and set their days to pay and a credit limit if you want one. At the till choose that customer and tap <b>On account</b> on the payment screen. The sale becomes an invoice on their account. When they pay, open <b>Account customers</b> and tap <b>Take a payment</b> (cash or card at the till; the oldest invoices are paid first), or use Receive payments in Riyeser Invoices or Accounting.</li>
 <li>A refund of an account sale can go <b>off their account</b> (what they still owe comes down) instead of paying money out.</li>{% endif %}
 <li>Turn these on or off under <b>POS setup</b>, Extras.</li></ul></div>{% endif %}
+{% if retail_on('exchanges') %}<div class="card"><h2 id="exchanges">Exchanges and returns at the till</h2><ul>
+<li><b>Exchange in one step:</b> tap <b>More</b>, then <b>Exchange or return</b>. Scan or type the receipt number (or choose a recent sale) and choose what is coming back. The returned items go on the sale with a minus. Add what the customer is taking instead.</li>
+<li><b>The difference:</b> if the new items cost more, the customer pays the difference in the usual way. If they cost less, choose how the difference goes back: cash, card or store credit. An even swap needs no payment.</li>
+<li><b>Only returning?</b> Add the returns and tap <b>Refund</b>: it is an ordinary refund, without going to the Sales screen.</li>
+<li>Returns need a manager, exactly like a refund (managers confirm their own).</li>
+<li><b>In the books:</b> the returned items are refunded off the old sale (their {{ tl.tax if tl.has_tax else 'tax' }} comes back and the stock returns to the shelf at what it cost), and the new items are a new sale with their own {{ tl.tax if tl.has_tax else 'tax' }}. The receipt shows both.</li>
+<li>A sale that was part of an exchange can't be voided: refund its items instead.</li></ul></div>{% endif %}

@@ -30,3 +30,17 @@
   <div class="xinfo ok" id="ldInfo"></div><p id="ldNote" style="color:var(--muted);margin:12px 0"></p>
   <div style="display:flex;gap:10px"><a class="btn" id="ldSlip" data-print href="#" style="flex:1">Print the layby slip</a><button class="btn go" data-close style="flex:1.2">Done</button></div></div></div>
 {% endif %}
+{% if 'exchanges' in extras.on %}
+<div class="modal" id="mExch"><div class="box" style="width:min(600px,100%)"><h2><span id="exTitle">Exchange or return</span><button class="x" data-close>×</button></h2>
+  <div id="exFind"><div class="xrow" style="margin-bottom:12px"><input id="exQ" placeholder="Scan or type the receipt number" autocomplete="off" aria-label="Receipt number"><button type="button" class="btn" id="exGo">Find</button></div>
+    <div class="lbl">Or choose a recent sale</div><div class="olist" id="exSales"></div></div>
+  <div id="exPick" hidden><p style="margin:-6px 0 8px;color:var(--muted)">Choose what the customer is bringing back. Then add what they are taking instead.</p>
+    <div id="exLines"></div><p class="err" id="exErr" style="margin:8px 0"></p>
+    <div style="display:flex;gap:10px"><button type="button" class="btn" id="exBack" style="flex:1">Another receipt</button><button type="button" class="btn go" id="exAdd" style="flex:1.6;white-space:normal;line-height:1.25" disabled>Add the returns to the sale</button></div></div></div></div>
+<div class="modal" id="mExBack"><div class="box"><h2>Finish the exchange<button class="x" data-close>×</button></h2>
+  <div class="xinfo" id="xbInfo"></div>
+  <div id="xbHow"><div class="lbl" style="margin:14px 0 8px">Give the difference back by</div>
+    <div class="seg sm" id="xbMethod"><button type="button" data-xm="cash" class="on">Cash</button><button type="button" data-xm="card">Card</button>{% if 'gift_cards' in extras.on %}<button type="button" data-xm="credit">Store credit</button>{% endif %}</div></div>
+  <p class="err" id="xbErr" style="margin:10px 0"></p>
+  <div style="display:flex;gap:10px"><button class="btn" data-close style="flex:1">Back</button><button class="btn go" id="xbGo" style="flex:1.6;white-space:normal;line-height:1.25">Finish the exchange</button></div></div></div>
+{% endif %}

@@ -962,3 +962,151 @@ def test_an_account_customer_pays_at_the_till_oldest_invoice_first(shop):
     assert fig["expected"] == 10000 + 500 and fig["account_paid"] == 500 and fig["cash"] == 0
     assert "On account" in dict(map(tuple, fig["other"]))
     books_ok(shop)
+
+
+# ================================================================ 5. exchanges in one step
+def mug(s, price=1364, qty=20, cost=500):
+    """A second stocked product: Mug, 15.00 with tax."""
+    with s["app"].app_context():
+        db = get_db()
+        tea = db.execute("SELECT * FROM items WHERE id=?", (s["tea"],)).fetchone()
+        sup = db.execute("SELECT id FROM contacts WHERE kind='supplier'").fetchone()[0]
+        iid = db.execute("INSERT INTO items (sku, name, is_inventoried, is_sold, is_bought, income_account_id,"
+                         " expense_account_id, asset_account_id, sell_price, buy_price, sale_tax_code_id, category,"
+                         " active) VALUES ('MUG','Mug',1,1,1,?,?,?,?,?,?,'Homewares',1)",
+                         (tea["income_account_id"], tea["expense_account_id"], tea["asset_account_id"], price, cost,
+                          tea["sale_tax_code_id"])).lastrowid
+        L.save_document(db, "purchase", dict(contact_id=sup, date=TODAY),
+                        [dict(item_id=iid, qty=qty, unit_price=cost, tax_code_id=tea["sale_tax_code_id"])], "open")
+        db.commit()
+    return iid
+
+
+def first_line(s, sale_id):
+    return one(s, "SELECT l.id FROM document_lines l JOIN pos_sales p ON p.document_id=l.document_id WHERE p.id=?"
+                  " ORDER BY l.id", sale_id)
+
+
+def stock(s, iid):
+    return one(s, "SELECT qty_on_hand FROM items WHERE id=?", iid)
+
+
+def test_an_exchange_for_something_dearer_takes_the_difference(shop):
+    c = shop["admin"]
+    m = mug(shop)
+    c.post("/pos/shift/open", json={"till_id": 1, "float": "100.00"})
+    old_sale = sell(c, [{"item_id": shop["tea"], "qty": 3}]).get_json()         # 9.96
+    lid = first_line(shop, old_sale["sale_id"])
+    ret = {"ret": {"sale_id": old_sale["sale_id"], "line_id": lid, "qty": 2}}       # 2 teas back: 6.64
+    d = sell(c, [ret, {"item_id": m, "qty": 1}], tenders=[{"method": "cash", "tendered": 1000}],
+             expect_total=1500 - 2 * TEA).get_json()
+    assert d["ok"] and d["total"] == 1500 and d["change"] == 1000 - (1500 - 2 * TEA) and d["method"] == "split"
+    assert d["exchange"] == {"returned": 2 * TEA, "towards": 2 * TEA, "back": 0, "method": "exchange",
+                             "store_credit": None}
+    assert stock(shop, shop["tea"]) == 49 and stock(shop, m) == 19              # 2 teas back on the shelf, a mug gone
+    tenders = q(shop, "SELECT method, amount FROM pos_tenders WHERE sale_id=? ORDER BY id", d["sale_id"])
+    assert [(t["method"], t["amount"]) for t in tenders] == [("exchange", 2 * TEA), ("cash", 1500 - 2 * TEA)]
+    rf = q(shop, "SELECT * FROM pos_refunds")[0]
+    assert rf["amount"] == 2 * TEA and rf["exchange_amount"] == 2 * TEA and rf["method"] == "exchange" \
+        and rf["exchange_sale_id"] == d["sale_id"] and rf["tax"] == 61
+    assert bal(shop, "exchange_clearing") == 0                                   # nothing left in between
+    assert bal(shop, "gst_collected") == 91 - 61 + 136                           # 3 teas, less 2 back, plus the mug
+    assert cash_in_till(shop) == 3 * TEA + 1500 - 2 * TEA
+    rc = c.get(f"/pos/receipt/{d['sale_id']}?view=1").data.decode()
+    assert "Returned (" in rc and "2 x Tea" in rc and "Returned items" in rc
+    with shop["app"].app_context():
+        from riyeser.views import pos as P
+        db = get_db()
+        with shop["app"].test_request_context():
+            fig = P.shift_figures(db, P.open_shift(db, 1))
+    assert fig["refund_cash"] == 0 and fig["expected"] == 10000 + cash_in_till(shop)   # no cash went back
+    # the exchange's new sale can't be voided (the return would be left hanging); its items can be refunded
+    r = c.post(f"/pos/sale/{d['sale_id']}/void", data={"reason": "Wrong item"}, follow_redirects=True)
+    assert b"part of an exchange" in r.data
+    books_ok(shop)
+
+
+def test_an_exchange_for_something_cheaper_gives_the_difference_back(shop):
+    c = shop["admin"]
+    m = mug(shop)
+    c.post("/pos/shift/open", json={"till_id": 1, "float": "100.00"})
+    old_sale = sell(c, [{"item_id": m, "qty": 1}]).get_json()                    # 15.00
+    lid = first_line(shop, old_sale["sale_id"])
+    ret = {"ret": {"sale_id": old_sale["sale_id"], "line_id": lid, "qty": 1}}
+    d = sell(c, [ret, {"item_id": shop["tea"], "qty": 1}], tenders=[], refund_method="cash",
+             expect_total=TEA - 1500).get_json()
+    assert d["ok"] and d["total"] == TEA and d["method"] == "exchange" and d["drawer"] is True
+    assert d["exchange"]["returned"] == 1500 and d["exchange"]["towards"] == TEA and d["exchange"]["back"] == 1500 - TEA
+    assert cash_in_till(shop) == 1500 - (1500 - TEA) and bal(shop, "exchange_clearing") == 0
+    assert stock(shop, m) == 20 and stock(shop, shop["tea"]) == 49
+    with shop["app"].app_context():
+        from riyeser.views import pos as P
+        db = get_db()
+        with shop["app"].test_request_context():
+            fig = P.shift_figures(db, P.open_shift(db, 1))
+    assert fig["refund_cash"] == 1500 - TEA and fig["expected"] == 10000 + TEA
+    # the difference as store credit instead
+    old2 = sell(c, [{"item_id": m, "qty": 1}]).get_json()
+    ret2 = {"ret": {"sale_id": old2["sale_id"], "line_id": first_line(shop, old2["sale_id"]), "qty": 1}}
+    d2 = sell(c, [ret2, {"item_id": shop["tea"], "qty": 1}], tenders=[], refund_method="credit").get_json()
+    assert d2["ok"] and d2["exchange"]["store_credit"]["balance"] == 1500 - TEA == bal(shop, "gift_cards")
+    books_ok(shop)
+
+
+def test_an_even_swap_a_plain_return_and_what_is_refused(shop):
+    c = shop["admin"]
+    old_sale = sell(c, [{"item_id": shop["tea"], "qty": 2}]).get_json()
+    lid = first_line(shop, old_sale["sale_id"])
+    ret = lambda n: {"ret": {"sale_id": old_sale["sale_id"], "line_id": lid, "qty": n}}
+    # even: one tea back, one tea out, nothing to pay
+    d = sell(c, [ret(1), {"item_id": shop["tea"], "qty": 1}], tenders=[], expect_total=0).get_json()
+    assert d["ok"] and d["exchange"]["back"] == 0 and stock(shop, shop["tea"]) == 48
+    # only returning: an ordinary refund, no new sale
+    d = sell(c, [ret(1)], tenders=[], refund_method="cash").get_json()
+    assert d["ok"] and d["refund_only"] and d["amount"] == TEA and d["paid_back"] == TEA
+    assert one(shop, "SELECT COUNT(*) FROM pos_sales") == 2 and stock(shop, shop["tea"]) == 49
+    # nothing left to return on that receipt; two receipts at once; a voided sale
+    r = sell(c, [ret(1), {"item_id": shop["tea"], "qty": 1}], tenders=[])
+    assert r.status_code == 400 and "more than was sold" in r.get_json()["error"]
+    other = sell(c, [{"item_id": shop["tea"], "qty": 1}]).get_json()
+    r = sell(c, [ret(1), {"ret": {"sale_id": other["sale_id"], "line_id": first_line(shop, other["sale_id"]), "qty": 1}},
+                 {"item_id": shop["tea"], "qty": 1}], tenders=[])
+    assert r.status_code == 400 and "one receipt at a time" in r.get_json()["error"]
+    assert one(shop, "SELECT COUNT(*) FROM pos_sales") == 3 and one(shop, "SELECT COUNT(*) FROM pos_refunds") == 2
+    found = c.get("/pos/exchange/find?q=" + one(shop, "SELECT number FROM documents WHERE side='sale' ORDER BY id")).get_json()
+    assert len(found["sales"]) == 1 and len(c.get("/pos/exchange/find").get_json()["sales"]) == 3
+    books_ok(shop)
+
+
+def test_staff_need_a_manager_for_the_return_side_of_an_exchange(shop):
+    add_user(shop, "sam", "supervisor", "9999", "Sam Supervisor")
+    add_user(shop, "casey", "cashier")
+    c = shop["app"].test_client()
+    c.post("/login", data={"username": "casey", "password": "pw-synthetic1"})
+    old_sale = sell(c, [{"item_id": shop["tea"], "qty": 2}]).get_json()
+    ret = {"ret": {"sale_id": old_sale["sale_id"], "line_id": first_line(shop, old_sale["sale_id"]), "qty": 1}}
+    r = sell(c, [ret, {"item_id": shop["tea"], "qty": 2}])
+    assert r.status_code == 400 and "manager" in r.get_json()["error"]
+    assert one(shop, "SELECT COUNT(*) FROM pos_sales") == 1 and stock(shop, shop["tea"]) == 48
+    ap = c.post("/pos/approve", json={"action": "refund", "ref": old_sale["sale_id"], "amount": TEA,
+                                      "reason": "Wrong item", "pin": "9999"}).get_json()
+    d = sell(c, [ret, {"item_id": shop["tea"], "qty": 2}], return_approval_id=ap["approval_id"]).get_json()
+    assert d["ok"] and d["exchange"]["returned"] == TEA and stock(shop, shop["tea"]) == 47
+    books_ok(shop)
+
+
+def test_exchanges_off_and_on_a_2_11_0_file(old):
+    c = old["admin"]
+    c.get("/pos/")
+    sid = one(old, "SELECT MIN(id) FROM pos_sales")                              # the fixture's sale: 2 teas + a mug
+    lid = one(old, "SELECT l.id FROM document_lines l JOIN pos_sales p ON p.document_id=l.document_id WHERE p.id=?"
+                   " AND l.item_id=?", sid, old["mug"])
+    ret = {"ret": {"sale_id": sid, "line_id": lid, "qty": 1}}
+    d = sell(c, [ret, {"item_id": old["tea"], "qty": 5}], tenders=[{"method": "cash", "tendered": 500}]).get_json()
+    assert d["ok"] and d["exchange"]["returned"] == 1500 and d["total"] == 5 * TEA
+    with old["app"].app_context():
+        assert books_consistent(get_db()) == []
+    c.post("/pos/setup", data={"mode": "retail", "features_for": "retail", "extras_shown": "1"})
+    r = sell(c, [{"ret": {"sale_id": sid, "line_id": lid, "qty": 1}}, {"item_id": old["tea"], "qty": 1}])
+    assert r.status_code == 400 and "turned off" in r.get_json()["error"]
+    assert b"mExch" not in c.get("/pos/").data

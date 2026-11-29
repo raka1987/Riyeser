@@ -20,6 +20,8 @@ EXTRAS = [
      None, True),
     ("account_sales", "Charge to account", "An account customer's sale becomes an invoice they pay later", None,
      True),
+    ("exchanges", "Exchanges in one step", "Return items and sell new ones in one sale: the customer pays or gets "
+     "back the difference", None, True),
 ]
 EXTRA_KEYS = {e[0] for e in EXTRAS}
 
@@ -96,6 +98,9 @@ def ensure_schema(db):
         till_id INTEGER REFERENCES pos_tills(id), shift_id INTEGER REFERENCES pos_shifts(id),
         user_id INTEGER REFERENCES users(id), created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')))""")
     _add(db, "contacts", (("account_customer", "INTEGER NOT NULL DEFAULT 0"),))   # may charge sales to their account
+    # ---- exchanges: a return and a new sale in one step
+    _add(db, "pos_refunds", (("exchange_amount", "INTEGER NOT NULL DEFAULT 0"),      # went to a new sale, not paid back
+                             ("exchange_sale_id", "INTEGER REFERENCES pos_sales(id)")))
     # ---- money through a till that isn't a sale: an account customer paying their account, cash paid in or out
     db.execute("""CREATE TABLE IF NOT EXISTS pos_till_moves (
         id INTEGER PRIMARY KEY, till_id INTEGER REFERENCES pos_tills(id), shift_id INTEGER REFERENCES pos_shifts(id),
