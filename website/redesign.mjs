@@ -115,7 +115,8 @@ const filterBar = (id, withAll = true, counts = true) => `<div class="rtabs" rol
 // ---------------- home (brand guide, page 8, word for word; real screenshots) ----------------
 const HOME_APPS = [['pos', 'POS', 'Point of sale for retail and hospitality'], ['bookings', 'Bookings', 'Manage appointments, jobs and services'],
   ['invoices', 'Invoice', 'Create and send professional invoices'], ['payroll', 'Payroll', 'Run payroll, leave and employee records'],
-  ['accounting', 'Accounts', 'Keep your finances in check'], ['link', 'Link', 'Keep your team and customers connected']];
+  ['accounting', 'Accounts', 'Keep your finances in check'], ['link', 'Link', 'Keep your team and customers connected'],
+  ['central', 'Central', 'Your home screen for every program'], ['documents', 'Documents', 'Scan, file and find every document'], ['estimate', 'Estimate', 'Measure jobs and turn them into quotes']];
 const HOME_IND = [['trades', 'Trades & Services', 'Manage jobs, bookings and invoices', 'team-site-plans.webp', 'wrench'], ['retail', 'Retail', 'Manage sales, stock and customers', 'team-warehouse.webp', 'cart'],
   ['hospitality', 'Hospitality', 'Take orders, manage bookings and your team', 'team-cafe.webp', 'cloche'], ['professional', 'Professional Services', 'Invoices, bookings and accounts', 'team-office.webp', 'brief'],
   ['sole-traders', 'Sole Traders', 'Simple, powerful tools for your business', 'hero-florist-900.webp', 'person']];

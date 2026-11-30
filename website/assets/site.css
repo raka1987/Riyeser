@@ -2088,3 +2088,10 @@ h2 i, h1 i { color: var(--r-blue); font-style: normal; }
 .h8-laptop { width: 68%; }
 .rcol-mark { width: 46px; height: 46px; border-radius: 12px; flex: none; display: block; }
 .rcol-mark.big { width: 64px; height: 64px; border-radius: 16px; margin-bottom: 12px; }
+/* nine programs: three rows of three on desktop */
+.h8-app-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.h8-app { grid-template-columns: 52px minmax(0, 1fr); grid-template-rows: auto auto; }
+.h8-app img { width: 52px; height: 52px; }
+.h8-app em { grid-column: 2; margin-top: -6px; }
+@media (max-width: 900px) { .h8-app-grid { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 520px) { .h8-app-grid { grid-template-columns: 1fr; } }
