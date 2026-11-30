@@ -2171,3 +2171,41 @@ h2 i, h1 i { color: var(--r-blue); font-style: normal; }
 @media (max-width: 767px) { .rcard { padding: 12px; column-gap: 10px; grid-template-columns: 44px minmax(0, 1fr); } .rcard .rlogo { width: 44px; height: 44px; } .rcard-t b { font-size: 16px; } }
 
 .rplans.three { grid-template-columns: repeat(3, 1fr); } @media (max-width: 1000px) { .rplans.three { grid-template-columns: 1fr; } }
+
+/* ---------- Price list on a computer: two even columns, nothing squeezed ---------- */
+.incd summary { white-space: nowrap; }
+@media (min-width: 641px) {
+  .ptable { table-layout: fixed; }
+  .ptable thead th:first-child { width: 48%; } .ptable thead th:last-child { width: 52%; }
+  .ptable td { padding: 18px 22px; } .ptable thead th, .ptable tr.grp th { padding: 12px 22px; }
+  .ptable tr.grp th { white-space: normal; line-height: 1.5; }
+  .ptable .pn { gap: 14px; } .ptable .pn > span { min-width: 0; line-height: 1.5; }
+  .ptable .pn > span > b { display: block; font-size: 16px; margin-bottom: 2px; }
+  .ptable td.pr { white-space: normal; padding-top: 18px; }
+  .ptable td.pr small { font-size: 13px; line-height: 1.6; }
+  .ptable td.pr p.muted { margin: 10px 0 0; padding: 10px 12px; font-size: 13px; line-height: 1.5; background: var(--soft); border-radius: 10px; }
+  .ptable td.pr .buybtns { margin-top: 12px; }
+  .ptable tbody.gcards tr:hover td { background: color-mix(in srgb, var(--soft) 55%, transparent); }
+  .ptable .incd[open] .edlist { columns: 1; }
+}
+
+/* ---------- Programs menu: Free Tools | Pro Tools | Business Suite, in price order ---------- */
+.rmenu-pop.wide { width: min(1120px, calc(100vw - 32px)); padding: 16px 18px 10px; }
+.rmenu-three { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; }
+.rmenu-three > .rmenu-col { padding: 0 14px; display: flex; flex-direction: column; min-width: 0; }
+.rmenu-three > .rmenu-col + .rmenu-col { border-left: 1px solid var(--r-line); }
+.rmenu-three .rmenu-items { display: grid; gap: 1px; }
+.rmenu-pop a.rmenu-ch { gap: 10px; padding: 6px 8px 10px; margin-bottom: 6px; border-bottom: 1px solid var(--r-line); border-radius: 10px 10px 0 0; }
+.rmenu-ch .rcol-mark.sm, .rmenu-ch .rcol-ic.sm { width: 34px; height: 34px; border-radius: 9px; flex: none; }
+.rmenu-pop a.rmenu-ch b { font-size: 15.5px; } .rmenu-pop a.rmenu-ch small { font-size: 12.5px; font-weight: 600; color: var(--r-blue); }
+.rmenu-col.c-free .rmenu-ch small { color: #1B7A46; }
+.rmenu-soonh { margin: 10px 8px 4px; font-size: 11.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #9A6B00; }
+.rmenu-soon { display: grid; grid-template-columns: 1fr 1fr; gap: 0 6px; }
+.rmenu-pop .rmenu-soon a { padding: 4px 8px; gap: 8px; font-size: 13px; color: var(--r-muted); }
+.rmenu-pop .rmenu-soon img { width: 20px; height: 20px; border-radius: 6px; opacity: .85; }
+.rmenu-pop a.rmenu-colall { margin-top: auto; padding-top: 10px; font-size: 13.5px; font-weight: 700; color: var(--r-blue); gap: 6px; }
+.rmenu-colall .ri { width: 15px; height: 15px; }
+@media (max-width: 1100px) {
+  .rmenu-three { grid-template-columns: 1fr; gap: 14px; }
+  .rmenu-three > .rmenu-col { padding: 0; } .rmenu-three > .rmenu-col + .rmenu-col { border-left: 0; border-top: 1px solid var(--r-line); padding-top: 10px; }
+}

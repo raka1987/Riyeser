@@ -66,10 +66,20 @@ const menuList = (c, up) => {
     <a class="rmenu-all" href="${up}${c.href}">View all ${esc(c.name)} (${list.length}) ${rIcon('arrow')}</a></div>`;
 };
 export function header(up, active, { industries, resources }) {
-  // Brand guide menu: Programs (Business Suite and Pro Tools), Industries, Pricing, Free Tools, Support.
-  const progList = (c, wide = false) => `<div class="rmenu-col${wide ? ' wide' : ''}"><p class="rmenu-h">${esc(c.name)}</p><div class="rmenu-items">${inCollection(c.id).filter((p) => !p.hidden).map((p) => `<a href="${link(p, up)}"${tgt(p)}><img src="${up}assets/apps/${p.logo}.png" alt="" width="32" height="32" loading="lazy"><span><b>${esc(p.name)}${p.status === 'dev' ? ' <em class="rsoon">In development</em>' : ''}</b><small>${esc(p.summary)}</small></span></a>`).join('')}</div></div>`;
+  // Brand guide menu: Programs (Free Tools, Pro Tools and Business Suite), Industries, Pricing, Free Tools, Support.
+  // Three lists in price order, like the pricing page: Free Tools, Pro Tools, Business Suite. Each column shows what you
+  // can use now (with a line on what it does), then what's coming as small names, then a link to the whole collection.
+  const progList = (c) => {
+    const all = inCollection(c.id).filter((p) => !p.hidden);
+    const live = all.filter((p) => p.status !== 'dev'), soon = all.filter((p) => p.status === 'dev');
+    const price = c.id === 'free' ? 'Free, no account' : `${usd(COLLECTION_PRICE[c.id])} a month for all of them`;
+    return `<div class="rmenu-col c-${c.id}"><a class="rmenu-ch" href="${up}${c.href}">${colMark(c, up, ' sm')}<span><b>${esc(c.name)}</b><small>${esc(price)}</small></span></a>
+      <div class="rmenu-items">${live.map((p) => `<a href="${link(p, up)}"${tgt(p)}><img src="${up}assets/apps/${p.logo}.png" alt="" width="30" height="30" loading="lazy"><span><b>${esc(p.name)}</b><small>${esc(p.summary)}</small></span></a>`).join('')}</div>
+      ${soon.length ? `<p class="rmenu-soonh">Coming soon</p><div class="rmenu-soon">${soon.map((p) => `<a href="${link(p, up)}"${tgt(p)}><img src="${up}assets/apps/${p.logo}.png" alt="" width="20" height="20" loading="lazy"><span>${esc(p.name)}</span></a>`).join('')}</div>` : ''}
+      <a class="rmenu-colall" href="${up}${c.href}">All ${esc(c.name)} (${all.length}) ${rIcon('arrow')}</a></div>`;
+  };
   const menus = `<li class="rdd"><button type="button" class="rnav-btn${['business', 'pro', 'programs'].includes(active) ? ' on' : ''}" aria-expanded="false" aria-controls="rm-prog">Programs ${rIcon('down', 'ri dn')}</button>
-    <div class="rmenu-pop wide" id="rm-prog" hidden><div class="rmenu-three">${progList(COLLECTIONS[2])}${progList(COLLECTIONS[1], true)}</div><a class="rmenu-all" href="${up}products.html">View all programs ${rIcon('arrow')}</a></div></li>`;
+    <div class="rmenu-pop wide" id="rm-prog" hidden><div class="rmenu-three">${['free', 'pro', 'business'].map((id) => progList(colById(id))).join('')}</div><a class="rmenu-all" href="${up}products.html">View all programs ${rIcon('arrow')}</a></div></li>`;
   const ind = `<li class="rdd"><button type="button" class="rnav-btn${active === 'industries' ? ' on' : ''}" aria-expanded="false" aria-controls="rm-ind">Industries ${rIcon('down', 'ri dn')}</button>
     <div class="rmenu-pop narrow" id="rm-ind" hidden><div class="rmenu-list">${industries.map((i) => `<a href="${up}industries/${i.id}.html">${rIcon(i.ricon || 'brief')}<span><b>${esc(i.name)}</b><small>${esc(i.short)}</small></span></a>`).join('')}</div><a class="rmenu-all" href="${up}industries.html">All industries ${rIcon('arrow')}</a></div></li>`;
   const res = `<li class="rdd"><button type="button" class="rnav-btn${active === 'resources' ? ' on' : ''}" aria-expanded="false" aria-controls="rm-res">Support ${rIcon('down', 'ri dn')}</button>
