@@ -1639,7 +1639,7 @@ create or replace function public.riyeser_price(item text) returns numeric
     when 'estimate' then 10          -- Riyeser Estimate (after its 90 days from first use; not in any bundle)
     when 'users_included' then 3     -- users included in each paid program (POS: unlimited cashiers instead)
     when 'extra_user' then 7         -- each user over that, for each paid program
-    when 'tills_included' then 1     -- POS: checkout counters included
+    when 'tills_included' then 2     -- POS: registers (checkout counters) included (from 1 Dec 2026)
     when 'extra_till' then 15        -- each extra till
     when 'extra_company' then 10     -- each extra company in Accounting
     when 'bundle_business' then 99   -- the Shop and Office bundles ended on 30 Nov 2026
@@ -1655,7 +1655,7 @@ create or replace function public.riyeser_bundles() returns table (id text, name
 $$;
 
 -- One plan at list prices (US$), with its lines. Each paid program: its price, then US$7 for each user over 3 (for that
--- program; users: {module: count}, anyone missing counts as people). POS has unlimited cashiers: 1 till included, then
+-- program; users: {module: count}, anyone missing counts as people). POS has unlimited cashiers: 2 registers (tills) included, then
 -- US$15 a till. Accounting Plus includes Basics (never both). When the programs contain a bundle, the bundle's price
 -- replaces those programs' prices (the one that saves most). Extra companies count only with Accounting.
 -- Yearly = 10 months. Early bird = half the program, bundle, user and till amounts (not extra companies).
@@ -1684,18 +1684,18 @@ begin
     foreach x in array best.mods loop
       if x <> 'pos' then ext_users := ext_users + greatest(0, (u ->> x)::int - inc); end if;
     end loop;
-    extras := ext_users * riyeser_price('extra_user') + case when 'pos' = any (best.mods) then (t - 1) * riyeser_price('extra_till') else 0 end;
+    extras := ext_users * riyeser_price('extra_user') + case when 'pos' = any (best.mods) then greatest(0, t - riyeser_price('tills_included')::int) * riyeser_price('extra_till') else 0 end;
     lines := lines || jsonb_build_array(jsonb_build_object('module', 'bundle_' || best.id, 'bundle', best.id, 'name', best.name,
       'modules', to_jsonb(best.mods), 'price', best.price, 'list_price', best.price + best_save, 'extra_users', ext_users,
-      'extra_tills', case when 'pos' = any (best.mods) then t - 1 else 0 end, 'monthly', best.price + extras));
+      'extra_tills', case when 'pos' = any (best.mods) then greatest(0, t - riyeser_price('tills_included')::int) else 0 end, 'monthly', best.price + extras));
     sub := sub + best.price + extras;
     rest := array(select y from unnest(m) y where y <> all (best.mods));
   end if;
   foreach x in array rest loop
     ex := case when x = 'pos' then 0 else greatest(0, (u ->> x)::int - inc) end;
-    v := riyeser_price(x) + ex * riyeser_price('extra_user') + case when x = 'pos' then (t - 1) * riyeser_price('extra_till') else 0 end;
+    v := riyeser_price(x) + ex * riyeser_price('extra_user') + case when x = 'pos' then greatest(0, t - riyeser_price('tills_included')::int) * riyeser_price('extra_till') else 0 end;
     lines := lines || jsonb_build_array(jsonb_build_object('module', x, 'name', public.module_label(x), 'price', riyeser_price(x),
-      'users', case when x <> 'pos' then (u ->> x)::int end, 'extra_users', ex, 'extra_tills', case when x = 'pos' then t - 1 else 0 end, 'monthly', v));
+      'users', case when x <> 'pos' then (u ->> x)::int end, 'extra_users', ex, 'extra_tills', case when x = 'pos' then greatest(0, t - riyeser_price('tills_included')::int) else 0 end, 'monthly', v));
     sub := sub + v;
   end loop;
   total := round((sub * case when coalesce(early_bird, false) then 0.5 else 1 end

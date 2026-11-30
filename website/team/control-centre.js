@@ -1055,7 +1055,7 @@
       const text = v.status === 'active' ? `Paid${v.paid_until ? ` until ${day(v.paid_until)}` : ''}` : v.status === 'trial' && v.starts_on_first_use && !v.trial_ends ? 'Free for 90 days from first use'
         : v.status === 'trial' ? `Free trial · ${plural(v.days_left || 0, 'day')} left` : v.status === 'cancelled' ? (v.active ? `Cancelled · works until ${day(v.paid_until)}` : 'Cancelled') : 'Trial ended';
       return { id: k, name, text, active: !!v.active, used: v.status !== 'trial' || !v.starts_on_first_use, tone: v.status === 'active' ? 'ok' : v.active ? ((v.days_left || 99) <= 14 ? 'warn' : '') : 'bad',
-        seats: k === 'pos' ? plural(seats.tills || 1, 'till') : `${users[k] || seats.included || 3} ${k === 'calls' ? 'people' : 'users'}` }; });
+        seats: k === 'pos' ? plural(Math.max(2, seats.tills || 2), 'register') : `${users[k] || seats.included || 3} ${k === 'calls' ? 'people' : 'users'}` }; });
     return { rows, people: `${plural(seats.used || 0, 'person', 'people')} in the business · ${seats.included || 3} included in each paid program`, billing: lic.billing === 'yearly' ? 'yearly' : 'monthly',
       checked: lic.checked_at ? ago(lic.checked_at, now).toLowerCase() : '' };
   }

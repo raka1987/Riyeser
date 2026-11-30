@@ -514,9 +514,9 @@ do $$ begin
   assert public.riyeser_bill(array['plus', 'payroll', 'pos', 'bookings', 'calls'], 3, 0, 'monthly', true) = 50, 'launch offer halves each program';
   assert public.riyeser_bill(array['plus', 'payroll', 'pos', 'bookings', 'calls'], 3, 0, 'yearly', false) = 1000, 'the five programs yearly = 10 months';
   assert public.riyeser_bill(array['pos'], 9, 0, 'monthly', false) = 20, 'POS: unlimited cashiers';
-  assert (public.riyeser_plan(array['pos'], 3, null, 3, 0, 'monthly', false) ->> 'total')::numeric = 50, 'POS with 3 tills = 20 + 2 x 15';
-  assert (public.riyeser_plan(array['basic', 'pos', 'calls'], 3, '{"basic": 4, "calls": 8}', 2, 0, 'monthly', false) ->> 'total')::numeric = 10 + 7 + 20 + 15 + 20 + 35,
-    'users per program (Basics 4, Link 8) and 2 tills';
+  assert (public.riyeser_plan(array['pos'], 3, null, 3, 0, 'monthly', false) ->> 'total')::numeric = 35, 'POS with 3 tills = 20 + 1 x 15 (2 registers included)';
+  assert (public.riyeser_plan(array['basic', 'pos', 'calls'], 3, '{"basic": 4, "calls": 8}', 2, 0, 'monthly', false) ->> 'total')::numeric = 10 + 7 + 20 + 20 + 35,
+    'users per program (Basics 4, Link 8); 2 tills are included';
   assert public.riyeser_plan(array['plus', 'payroll', 'pos', 'bookings', 'calls'], 3, null, 1, 0, 'monthly', false) ->> 'bundle' is null, 'no bundles';
   assert public.riyeser_plan(array['basic', 'pos', 'calls'], 3, null, 1, 0, 'monthly', false) ->> 'bundle' is null, 'no Shop bundle';
 end $$;
@@ -2836,7 +2836,7 @@ do $$ declare a uuid := current_setting('pay.a')::uuid; q json; begin
   -- pricing v2: users per program, POS tills, bundles; Riyeser Link counts at least everyone in the business
   q := public.billing_quote(a, array['basic', 'pos', 'calls'], 3, 'monthly', '{"basic": 5, "calls": 1}', 3);
   assert (q ->> 'bundle') is null and (q ->> 'tills')::int = 3 and (q -> 'users' ->> 'calls')::int = (select count(*) from public.members where workspace_id = a)
-    and (q ->> 'amount')::numeric = 10 + 14 + 20 + 30 + 20 + 7 * greatest(0, (q -> 'users' ->> 'calls')::int - 3), format('quote: %s', q);
+    and (q ->> 'amount')::numeric = 10 + 14 + 20 + 15 + 20 + 7 * greatest(0, (q -> 'users' ->> 'calls')::int - 3), format('quote: %s', q);
   assert json_array_length(q -> 'lines') = 3, 'a line for each program';
   q := public.billing_quote(a, array['plus', 'payroll', 'pos', 'bookings', 'calls'], 3, 'monthly');
   assert (q ->> 'bundle') is null, format('no bundles: %s', q);

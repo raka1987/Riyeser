@@ -19,7 +19,7 @@
   // Prices are in US dollars a month per business (the full list is on riyeser.com/pricing.html, from website/prices.mjs).
   // PRICE is the same list as PRICE in website/prices.mjs and riyeser_price() in team-chat.sql (pay-test.js checks they agree).
   // Pricing v2: Riyeser Link (module 'calls') is a paid program; POS has tills (1 included) instead of users; bundles.
-  const PRICE = { basic: 10, plus: 20, bookings: 20, calls: 20, payroll: 20, pos: 20, as_built: 10, estimate: 10, users_included: 3, extra_user: 7, tills_included: 1, extra_till: 15, extra_company: 10 };
+  const PRICE = { basic: 10, plus: 20, bookings: 20, calls: 20, payroll: 20, pos: 20, as_built: 10, estimate: 10, users_included: 3, extra_user: 7, tills_included: 2, extra_till: 15, extra_company: 10 };
   const BUNDLES = []; // no bundles for now (1 Dec 2026)
   const PRICE_LINK = PRICE.calls;
   const PRICE_EXTRA_USER = PRICE.extra_user;   // each user after the 3 included, a month, per paid program
@@ -1598,7 +1598,7 @@
   const money = (n) => `US$${Number(n || 0).toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const longDay = (d) => (d ? new Date(String(d).length === 10 ? d + 'T00:00:00' : d).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) : '');
   /** The same sums as riyeser_plan in the database (and planPrice in website/prices.mjs), no extra companies:
-   *  each program + US$7 for each user over 3 (users: {module: n}), POS 1 till included + US$15 a till, and the bundle
+   *  each program + US$7 for each user over 3 (users: {module: n}), POS 2 registers included + US$15 a register, and the bundle
    *  that saves most when the programs contain one; yearly x 10. */
   function billFor(mods, users, period, early = false, tills = 1) {
     const m = PAID_MODS.map((x) => x[0]).filter((k) => mods.includes(k) && !(k === 'basic' && mods.includes('plus')));
@@ -1615,7 +1615,7 @@
     return { mods: m, lines, monthly, total, bundle: best ? best.id : null, saves: save };
   }
   /** "Shop bundle (Accounting Basics, POS, Riyeser Link), 2 extra users × US$7, 1 extra till × US$15" */
-  const lineText = (l, incl = true) => `${l.name}${l.bundle ? ` (${l.mods.map(modLabel).join(', ')})` : ''}${l.extra ? `, ${l.extra} extra ${l.extra === 1 ? 'user' : 'users'} × ${usd(PRICE.extra_user)}` : ''}${l.tills ? `, ${l.tills} extra ${l.tills === 1 ? 'till' : 'tills'} × ${usd(PRICE.extra_till)}` : ''}${!incl || l.extra || l.tills ? '' : l.module === 'pos' ? ', 1 till, unlimited cashiers' : `, ${PRICE.users_included} users included`}`;
+  const lineText = (l, incl = true) => `${l.name}${l.bundle ? ` (${l.mods.map(modLabel).join(', ')})` : ''}${l.extra ? `, ${l.extra} extra ${l.extra === 1 ? 'user' : 'users'} × ${usd(PRICE.extra_user)}` : ''}${l.tills ? `, ${l.tills} extra ${l.tills === 1 ? 'till' : 'tills'} × ${usd(PRICE.extra_till)}` : ''}${!incl || l.extra || l.tills ? '' : l.module === 'pos' ? `, ${PRICE.tills_included} registers, unlimited cashiers` : `, ${PRICE.users_included} users included`}`;
   const payParams = () => {
     const add = (params.get('add') || '').split(',').map((x) => x.trim().toLowerCase()).filter((x) => PAID_MODS.some((p) => p[0] === x));
     // users=5 (every program, from older links) or u=basic:5,calls:8 (users per program); tills=2 (POS)
@@ -1709,10 +1709,10 @@
     // Riyeser Link counts everyone in the business (the database never charges for fewer); the rest start at the 3 included
     const linkPeople = Math.max(PRICE.users_included, (lic.seats && lic.seats.used) || S.people.length || 1);
     const planUsers = (lic.seats && lic.seats.users) || {};
-    const u0 = (m) => (m === 'pos' ? Math.max(1, Number(tills) || (lic.seats && lic.seats.tills) || 1) : Math.max(m === 'calls' ? linkPeople : 1, Number((users || {})[m] || planUsers[m]) || (m === 'calls' ? linkPeople : PRICE.users_included)));
+    const u0 = (m) => (m === 'pos' ? Math.max(PRICE.tills_included, Number(tills) || (lic.seats && lic.seats.tills) || PRICE.tills_included) : Math.max(m === 'calls' ? linkPeople : 1, Number((users || {})[m] || planUsers[m]) || (m === 'calls' ? linkPeople : PRICE.users_included)));
     const state = (m) => { const v = L[m] || {}; return v.status === 'active' && practiceMod(m) ? 'Practice payment (test): not paid for real' : v.status === 'active' ? `Paid to ${shortDay(v.paid_until)}` : v.status === 'trial' ? `Free trial · ${v.days_left} day${v.days_left === 1 ? '' : 's'} left` : v.status === 'cancelled' && v.active ? `Works to ${shortDay(v.paid_until)}` : 'Not active'; };
     modal(`<h3>${buy ? '➕ Add to my plan / Pay' : '➕ Add to my plan'}</h3>
-      <p>${buy ? 'Choose what to pay for.' : 'You\'re on the 90-day free trial: nothing to pay today. When you\'re ready, choose what to pay for here.'} Prices are per business, in US dollars, with ${PRICE.users_included} users included in each program (POS: 1 till and unlimited cashiers). Your accountant is free.</p>
+      <p>${buy ? 'Choose what to pay for.' : 'You\'re on the 90-day free trial: nothing to pay today. When you\'re ready, choose what to pay for here.'} Prices are per business, in US dollars, with ${PRICE.users_included} users included in each program (POS: ${PRICE.tills_included} registers and unlimited cashiers; multi-branch coming soon). Your accountant is free.</p>
       <div class="apbund" id="apbund"${focus || !BUNDLES.length ? ' hidden' : ''}><span class="muted small">Bundles:</span>${BUNDLES.map((b) => `<button type="button" class="apb${b.popular ? ' pop' : ''}" data-bundle="${b.id}"><b>${b.name}</b> ${usd(b.price)}<small>${b.mods.map(modLabel).join(' · ')}</small></button>`).join('')}</div>
       <form id="apf"><div class="apmods">${PAID_MODS.filter(([m]) => m !== 'as_built' || chosen.includes(m)).map(([m, n]) => `<div class="apm" data-row="${m}"${focus && !chosen.includes(m) ? ' hidden data-more="1"' : ''}><label class="apmc"><input type="checkbox" name="m" value="${m}"${chosen.includes(m) ? ' checked' : ''}><span><b>${n}</b><small>${usd(PRICE[m])} a month · ${esc(state(m))}</small></span></label>
         <label class="apn"><span>${esc(UNIT[m] || 'Users')}</span><input name="u_${m}" data-u="${m}" type="number" min="${m === 'calls' ? linkPeople : 1}" max="${m === 'pos' ? 100 : 500}" value="${u0(m)}" inputmode="numeric" aria-label="${esc(`${UNIT[m] || 'Users'} for ${n}`)}"></label></div>`).join('')}</div>
@@ -1751,7 +1751,7 @@
         d.querySelector('#apnote').hidden = !r.mods.includes('plus');
         f.querySelectorAll('.apm').forEach((row) => row.classList.toggle('on', r.mods.includes(row.dataset.row)));
         d.querySelectorAll('[data-bundle]').forEach((b) => b.classList.toggle('on', bill.bundle === b.dataset.bundle));
-        d.querySelector('#apbrk').innerHTML = bill.lines.map((l) => `<li${l.bundle ? ' class="bundle"' : ''}><span>${esc(`${l.name}${l.bundle ? ` (${l.mods.map(modLabel).join(', ')})` : ''} (${usd(l.price)}${l.extra ? ` + ${l.extra} extra ${l.extra === 1 ? 'user' : 'users'} × ${usd(PRICE.extra_user)}` : ''}${l.tills ? ` + ${l.tills} extra ${l.tills === 1 ? 'till' : 'tills'} × ${usd(PRICE.extra_till)}` : ''}${l.extra || l.tills ? '' : l.module === 'pos' ? ', 1 till, unlimited cashiers' : `, ${PRICE.users_included} users included`})`)}</span><b>${usd(l.monthly)}</b></li>`).join('')
+        d.querySelector('#apbrk').innerHTML = bill.lines.map((l) => `<li${l.bundle ? ' class="bundle"' : ''}><span>${esc(`${l.name}${l.bundle ? ` (${l.mods.map(modLabel).join(', ')})` : ''} (${usd(l.price)}${l.extra ? ` + ${l.extra} extra ${l.extra === 1 ? 'user' : 'users'} × ${usd(PRICE.extra_user)}` : ''}${l.tills ? ` + ${l.tills} extra ${l.tills === 1 ? 'till' : 'tills'} × ${usd(PRICE.extra_till)}` : ''}${l.extra || l.tills ? '' : l.module === 'pos' ? `, ${PRICE.tills_included} registers, unlimited cashiers` : `, ${PRICE.users_included} users included`})`)}</span><b>${usd(l.monthly)}</b></li>`).join('')
           + (bill.bundle ? `<li class="save"><span>✓ Bundle price: you save ${usd(bill.saves)} a month</span><b></b></li>` : '')
           || '<li><span>Tick a program</span><b>US$0</b></li>';
         d.querySelector('#aptotal').innerHTML = bill.mods.length ? `${r.period === 'yearly' ? `<b>${money(bill.total)}</b> a year <small>(${usd(bill.monthly)} a month × 10)</small>` : `<b>${money(bill.total)}</b> a month`}` : '';

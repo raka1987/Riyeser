@@ -43,8 +43,8 @@
   const modName = (m) => (MODULES.find((x) => x[0] === m) || [m, m])[1];
   // List prices: US dollars a month per business (the same as riyeser_price() in team-chat.sql and website/prices.mjs).
   // Each paid program includes 3 users, then US$7 a month each for that program; Plus includes Basics (never both).
-  // POS: 1 till included (unlimited cashiers), US$15 a till after. Bundles replace their programs' prices (riyeser_plan).
-  const PRICE = { basic: 10, plus: 20, bookings: 20, calls: 20, payroll: 20, pos: 20, as_built: 10, estimate: 10, users_included: 3, extra_user: 7, tills_included: 1, extra_till: 15, extra_company: 10 };
+  // POS: 2 registers (tills) included (unlimited cashiers), US$15 a till after. Bundles replace their programs' prices (riyeser_plan).
+  const PRICE = { basic: 10, plus: 20, bookings: 20, calls: 20, payroll: 20, pos: 20, as_built: 10, estimate: 10, users_included: 3, extra_user: 7, tills_included: 2, extra_till: 15, extra_company: 10 };
   const BUNDLES = []; // no bundles for now (1 Dec 2026)
   /** The same sums as riyeser_plan in team-chat.sql: each program + US$7 per user over 3 (POS: tills), the best bundle. */
   function planOf(mods, users, tills) {
@@ -52,7 +52,7 @@
     const u = (k) => Math.max(1, Number(typeof users === 'number' ? users : (users || {})[k]) || PRICE.users_included); const t = Math.max(1, Number(tills) || 1);
     let best = null; let save = 0;
     BUNDLES.forEach((b) => { if (!b.mods.every((x) => m.includes(x))) return; const v = b.mods.reduce((a, x) => a + PRICE[x], 0) - b.price; if (v > save) { save = v; best = b; } });
-    const ex = (list) => list.reduce((a, x) => a + (x === 'pos' ? (t - 1) * PRICE.extra_till : Math.max(0, u(x) - PRICE.users_included) * PRICE.extra_user), 0);
+    const ex = (list) => list.reduce((a, x) => a + (x === 'pos' ? Math.max(0, t - PRICE.tills_included) * PRICE.extra_till : Math.max(0, u(x) - PRICE.users_included) * PRICE.extra_user), 0);
     const lines = [];
     if (best) lines.push({ name: `${best.name} bundle (${best.mods.map(modName).join(', ')})`, bundle: best.id, monthly: best.price + ex(best.mods) });
     m.filter((k) => !best || !best.mods.includes(k)).forEach((k) => lines.push({ name: modName(k), module: k, monthly: PRICE[k] + ex([k]) }));

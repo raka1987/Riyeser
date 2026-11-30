@@ -124,7 +124,7 @@ const CARD = {
 for (const p of ALL_PROGRAMS) [p.card, p.tag] = CARD[p.id];
 // Free programs first, then the paid ones, each group A to Z. Every list on the site (menus, finder, grids, downloads,
 // footer, pricing) uses this order. Riyeser Link Office sits right after Riyeser Link (it comes with it).
-const FREE_TOOLS = ['central', 'documents'];
+const FREE_TOOLS = ['central'];
 const ORDER = ['central', 'documents', 'invoices', 'pdf', 'accounting-basics', 'accounting', 'bookings', 'estimate', 'link', 'link-office', 'payroll', 'pos', 'services'];
 ALL_PROGRAMS.sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id));
 for (const p of ALL_PROGRAMS) p.free = FREE_TOOLS.includes(p.id);
@@ -140,25 +140,25 @@ const FREE_INFO = {
 };
 // ---------- prices next to each program (every number from prices.mjs) ----------
 // Each paid program's entry in PRICE (Riyeser Link is the 'calls' module).
-const MOD = { invoices: 'invoices', pdf: 'pdf', 'accounting-basics': 'basic', accounting: 'plus', bookings: 'bookings', link: 'calls', payroll: 'payroll', pos: 'pos', services: 'as_built', estimate: 'estimate' };
+const MOD = { invoices: 'invoices', pdf: 'pdf', documents: 'documents', 'accounting-basics': 'basic', accounting: 'plus', bookings: 'bookings', link: 'calls', payroll: 'payroll', pos: 'pos', services: 'as_built', estimate: 'estimate' };
 const USERS_LINE = `${PRICE.users_included} users included · +${usd(PRICE.extra_user)} a month per extra user`;
 /** What's included in each paid program's price, in plain words (all numbers from PRICE). */
 const INCL = {
-  pos: [`1 till (checkout counter) included · unlimited cashiers`, `+${usd(PRICE.extra_till)} a month per extra till`],
+  pos: [`${PRICE.tills_included} registers (checkout counters) included · unlimited cashiers`, `+${usd(PRICE.extra_till)} a month per extra register · multi-branch coming soon`],
   payroll: [`${PRICE.users_included} office users included · unlimited employees`, `+${usd(PRICE.extra_user)} a month per extra office user`],
   bookings: [`${PRICE.users_included} staff calendars included`, `+${usd(PRICE.extra_user)} a month per extra calendar`],
 };
 const inclOf = (m) => INCL[m] || [`${PRICE.users_included} users included`, `+${usd(PRICE.extra_user)} a month per extra user`];
 const inclLine = (m) => inclOf(m).join(' · ');
 /** Where space is tight (menu rows): "US$39/month · 3 users incl." */
-const priceShort = (m) => `${usd(PRICE[m])}/month · ${m === 'pos' ? '1 till incl.' : `${PRICE.users_included} users incl.`}`;
-const USERS_NOTE = `Every paid program includes ${PRICE.users_included} users (POS: 1 till and unlimited cashiers); extra users ${usd(PRICE.extra_user)} a month each. Your accountant signs in free.`;
+const priceShort = (m) => `${usd(PRICE[m])}/month · ${m === 'pos' ? `${PRICE.tills_included} registers incl.` : `${PRICE.users_included} users incl.`}`;
+const USERS_NOTE = `Every paid program includes ${PRICE.users_included} users (POS: ${PRICE.tills_included} registers and unlimited cashiers); extra users ${usd(PRICE.extra_user)} a month each. Your accountant signs in free.`;
 /** Where the two buttons go: create an account (or sign in), then Riyeser home opens "Add to my plan" for these programs. */
 // buy: true (&buy=1: choose when to start paying) or 'now' (&buy=now: "Buy now: start my paid plan today" ticked)
 const BUY_LINK = (mods, buy, extra = '') => `/link/?signup&add=${mods}${extra}${buy === 'now' ? '&buy=now' : buy ? '&buy=1' : ''}`;
 /** "Start free for 90 days" and "Buy now" for a paid program (m = its PRICE key). */
 // Invoices can't be bought online yet (billing and the Invoices program get it in a later update): no buy buttons.
-const buyBtns = (m, cls = '') => m === 'invoices' || m === 'pdf' ? `<p class="muted small">${m === 'pdf' ? 'PDF' : 'Invoices'} stays free until its paid version is released. Then it's ${usd(PRICE[m])} a month after a 90-day free trial, and businesses already using it keep it free.</p>` : `<div class="buybtns${cls ? ' ' + cls : ''}" data-buy="${m}"><a class="btn s sm" href="${BUY_LINK(m, false)}">Start free for 90 days</a><a class="btn p sm" href="${BUY_LINK(m, 'now')}">Buy now</a></div>`;
+const buyBtns = (m, cls = '') => m === 'invoices' || m === 'pdf' || m === 'documents' ? `<p class="muted small">${m === 'pdf' ? 'PDF' : m === 'documents' ? 'Documents' : 'Invoices'} stays free until its paid version is released. Then it's ${usd(PRICE[m])} a month after a 90-day free trial, and businesses already using it keep it free.</p>` : `<div class="buybtns${cls ? ' ' + cls : ''}" data-buy="${m}"><a class="btn s sm" href="${BUY_LINK(m, false)}">Start free for 90 days</a><a class="btn p sm" href="${BUY_LINK(m, 'now')}">Buy now</a></div>`;
 
 // ---------- what each program includes ----------
 // Checked against the programs themselves (November 2026): Accounting Basics / Plus, Invoices, POS and Bookings on main
@@ -720,7 +720,7 @@ INDUSTRIES.push(
     h: 'Simple tools to get paid', p: 'Send quotes and invoices with Riyeser Invoices, fill in and sign forms with Riyeser PDF, and keep receipts and papers in Riyeser Documents, on your own PC. Documents is free; Invoices and PDF are US$10 a month each after a free trial.',
     shot: 'shots/invoices-list.webp', shotName: 'Riyeser Invoices', shotApp: 'invoices', shotW: 1440, shotH: 675, cta: ['invoices', 'Explore Invoices'],
     progs: [['central', ['Every Riyeser program one click away', 'Money owed to you as soon as you open it (with Accounting)', 'Free forever']],
-      ['documents', ['Scan, file and find receipts and papers', 'Find any document by a word inside it', 'Free forever']],
+      ['documents', ['Scan, file and find receipts and papers', 'Find any document by a word inside it', 'Free for 90 days, no card']],
       ['invoices', ['Unlimited quotes, invoices, customers and payments', 'Turn an accepted quote into an invoice in one click', 'Print or save any invoice as a PDF', 'Free for 90 days, no card']],
       ['pdf', ['Fill in and sign forms', 'Combine, split and reorder pages', 'Free forever']]] },
   { id: 'appointments', name: 'Appointment businesses', icon: 'calendar', photo: 'appointments-salon.webp', photoPos: '60% 35%', short: 'Staff calendars, online bookings and reminder emails.',
@@ -1348,6 +1348,7 @@ ${ctaBlock(up, 'Need a hand getting started?', 'Our step-by-step guides use the 
   const ROWS = [
     ['invoices', 'Invoices', 'invoices', 'Quotes, invoices, customers and getting paid. Included in Accounting Basics and Plus. Businesses that used it free before keep it free.'],
     ['pdf', 'PDF', 'pdf', 'Open, fill in, sign, combine and edit PDFs, and convert to and from Word, Excel and images. Businesses that used it free before keep it free.'],
+    ['documents', 'Documents', 'documents', 'Scan, file and find every office document, with OCR search and folder access. Businesses that used it free before keep it free.'],
     ['basic', 'Accounting Basics', 'accounting-basics', 'Invoices, quotes, customers, stock, money in and out, GST and profit &amp; loss.'],
     ['plus', 'Accounting Plus', 'accounting', 'Everything in Basics, plus bank reconciliation, statement import, BAS, journals, jobs and budgets. You pay for Plus <b>instead of</b> Basics, never both.'],
     ['bookings', 'Bookings', 'bookings', 'Jobs, appointments and table bookings on one calendar.'],
@@ -1358,10 +1359,10 @@ ${ctaBlock(up, 'Need a hand getting started?', 'Our step-by-step guides use the 
     ['pos', 'POS', 'pos', 'Point-of-sale software for shops, cafés and restaurants. Every sale goes into your books.'],
     ...(ASBUILT ? [['as_built', 'As Built', 'services', 'Services on your drawings, for the building industry. Doesn\'t need Accounting.']] : []),
   ];
-  const CALC = ROWS.filter(([m]) => PRICE[m] != null && m !== 'invoices' && m !== 'pdf'); // Invoices and PDF can't be bought online yet
+  const CALC = ROWS.filter(([m]) => PRICE[m] != null && m !== 'invoices' && m !== 'pdf' && m !== 'documents'); // Invoices and PDF can't be bought online yet
   // What the number next to each program in the calculator counts
   const UNIT = { pos: 'Tills', payroll: 'Office users', bookings: 'Staff calendars', calls: 'People' };
-  const FREE = [['central', 'Riyeser Central', 'Your home screen, and it installs and updates the rest'], ['documents', 'Riyeser Documents', 'Scan, file and find every office document']];
+  const FREE = [['central', 'Riyeser Central', 'Your home screen, and it installs and updates the rest']];
   const half = (n) => usd(n / 2);
   const NAME = Object.fromEntries(CALC.map(([m, n]) => [m, n]));
   const APP = Object.fromEntries(CALC.map(([m, , id]) => [m, id]));
@@ -1377,7 +1378,7 @@ ${ctaBlock(up, 'Need a hand getting started?', 'Our step-by-step guides use the 
     ${buyBtns(x.mods.join(','))}</div>`;
   page({
     path: 'pricing.html', title: 'Riyeser pricing — free tools and one price per program', active: 'pricing',
-    description: `All prices in US dollars, per business per month, with 3 users included in each program. Riyeser Central and Riyeser Documents are free forever. Invoices and PDF are ${usd(P.invoices)}, Accounting Basics ${usd(P.basic)}, Accounting Plus ${usd(P.plus)}, Bookings ${usd(P.bookings)}, Riyeser Link ${usd(P.calls)}, Payroll ${usd(P.payroll)}, POS ${usd(P.pos)} and Riyeser Estimate ${usd(P.estimate)}. Bundles from ${usd(Math.min(...BUNDLES.map((x) => x.price)))}. Every paid program is free for 90 days, no card.`,
+    description: `All prices in US dollars, per business per month, with 3 users included in each program. Riyeser Central is free forever. Invoices, PDF and Documents are ${usd(P.invoices)}, Accounting Basics ${usd(P.basic)}, Accounting Plus ${usd(P.plus)}, Bookings ${usd(P.bookings)}, Riyeser Link ${usd(P.calls)}, Payroll ${usd(P.payroll)}, POS ${usd(P.pos)} and Riyeser Estimate ${usd(P.estimate)}. Bundles from ${usd(Math.min(...BUNDLES.map((x) => x.price)))}. Every paid program is free for 90 days, no card.`,
     body: (up) => `
 ${pricingTop(up)}
 <section class="c" style="padding-bottom:10px">
@@ -1399,7 +1400,7 @@ ${pricingTop(up)}
   <div class="addon"><div class="big">➕</div><div><b>Good to know</b><ul class="gk">
     <li><b>Users:</b> each paid program includes ${P.users_included} users, then <b>${usd(P.extra_user)} a month</b> for each extra user of that program. Users are the people who use it: who signs in to the books (Accounting), whose calendar is booked (Bookings), who chats or takes calls (Riyeser Link), and who runs pay or approves timesheets (Payroll).</li>
     <li><b>Payroll:</b> unlimited employees. Staff who only clock in or see their payslips are free.</li>
-    <li><b>POS:</b> unlimited cashiers, with 1 till (checkout counter) included. Each extra till is <b>${usd(P.extra_till)} a month</b>.</li>
+    <li><b>POS:</b> unlimited cashiers, with ${P.tills_included} registers (checkout counters) included. Each extra register is <b>${usd(P.extra_till)} a month</b>. Multi-branch (several shops in one account) is coming soon, priced separately.</li>
     <li><b>Your accountant is free:</b> one login for your accountant or bookkeeper, which doesn't count as a user.</li>
     <li><b>Another company</b>, trust or client's books in Accounting: <b>${usd(P.extra_company)} a month</b> each.</li>
     <li><b>Pay yearly:</b> pay for 10 months and get 12 (2 months free).</li>
@@ -1448,7 +1449,7 @@ ${ASBUILT ? `<section class="c" id="as-built" style="padding-top:0">
 
   <details><summary>Why US dollars?</summary><p>Riyeser is used by businesses in more than one country, so one price in one currency keeps it simple and fair for everyone. Your bank or card changes it into your own currency when you pay. Your bill shows the exact amount in US dollars before you pay.</p></details>
   <details><summary>Basics or Plus?</summary><p>Start with Accounting Basics (${usd(P.basic)} a month) if you need invoices, stock and simple money in and out. Choose Accounting Plus (${usd(P.plus)} a month) for bank reconciliation, BAS, journals, jobs and budgets. Plus includes everything in Basics, so you only ever pay for one: moving up is ${usd(P.plus - P.basic)} a month more, and your books carry straight over.</p></details>
-  <details><summary>Are the free programs really free?</summary><p>Yes. Riyeser Central and Riyeser Documents are free forever, and so are the Free Tools that open in your browser, with no card, no time limit and no user charges. The paid programs are optional: add them only if you need them.</p></details>
+  <details><summary>Are the free programs really free?</summary><p>Yes. Riyeser Central is free forever, and so are the Free Tools that open in your browser, with no card, no time limit and no user charges. The paid programs are optional: add them only if you need them.</p></details>
   <details id="link-compare"><summary>Riyeser Link or Riyeser Link Office?</summary><p>Riyeser Link Office comes with Riyeser Link: one price for both. Neither one calls outside phone numbers or emergency services.</p>${LINK_CMP(up)}</details>
   <details><summary>Is Riyeser Link free?</summary><p>Riyeser Link is now a paid program (${usd(P.calls)} a month, ${P.users_included} users included, free for 90 days). It covers everything in one: chat, calls, desk phones, Riyeser Link Office (your office phone system) and ${STORAGE_GB.link} GB of space for files shared in chat. Businesses that already used Riyeser Link get 90 free days from the change. If it isn't paid after that, your chats stay and can still be read; only sending new messages waits until Riyeser Link is added from your Riyeser home page. Nothing is deleted.</p></details>
   <details><summary>How does the free trial work?</summary><p>Every paid program — Accounting Basics, Accounting Plus, Bookings, Riyeser Link, Payroll, POS and Riyeser Estimate${ASBUILT ? ', and As Built for the building industry' : ''} — is free for 90 days (Riyeser Estimate from the first time you use it). No card. The programs show how many days are left, and when the trial ends nothing is deleted: you keep every record and can still look and print; only adding new work waits for a licence.</p></details>
@@ -1488,7 +1489,7 @@ function draw(e){
   var k=whole(c,200,true),pl=planPrice(P,B,mods,users,tills),per=document.getElementById('per');per.innerHTML='';
   pl.lines.forEach(function(l){var bits=[];if(l.extraUsers)bits.push(plural(l.extraUsers,'extra user','extra users')+' × '+money(P.extra_user));if(l.extraTills)bits.push(plural(l.extraTills,'extra till','extra tills')+' × '+money(P.extra_till));
     var nm=l.bundle?l.name+' ('+l.mods.map(function(m){return NAMES[m]}).join(', ')+')':NAMES[l.module];
-    per.appendChild(li(nm+' ('+money(l.price)+(bits.length?' + '+bits.join(' + '):l.module==='pos'?', 1 till, unlimited cashiers':', '+P.users_included+' users included')+')',money(l.monthly),l.bundle?'bundle':''))});
+    per.appendChild(li(nm+' ('+money(l.price)+(bits.length?' + '+bits.join(' + '):l.module==='pos'?', '+P.tills_included+' registers, unlimited cashiers':', '+P.users_included+' users included')+')',money(l.monthly),l.bundle?'bundle':''))});
   var acc=pl.mods.indexOf('basic')>=0||pl.mods.indexOf('plus')>=0,cos=acc?(k-1)*P.extra_company:0;
   if(cos)per.appendChild(li((k-1)+' extra compan'+(k-1>1?'ies':'y')+' × '+money(P.extra_company),money(cos)));
   var m=pl.total+cos,t=document.getElementById('total'),note=document.getElementById('note'),eb=document.getElementById('eb'),bl=document.getElementById('bline');
@@ -1496,7 +1497,7 @@ function draw(e){
   var q='/link/?signup&add='+pl.mods.join(',')+(u?'&u='+u:'')+(tills>1&&pl.mods.indexOf('pos')>=0?'&tills='+tills:'')+(y.checked?'&period=yearly':''),cb=document.getElementById('calcbuy');
   cb.hidden=!pl.mods.length;document.getElementById('calcfree').href=q;document.getElementById('calcpay').href=q+'&buy=1';
   bl.textContent='';
-  if(!pl.mods.length){per.appendChild(li('Free tools only','US$0'));t.textContent='US$0 a month';note.textContent='Central, Documents and the Free Tools are free forever.';if(eb)eb.textContent='';return}
+  if(!pl.mods.length){per.appendChild(li('Free tools only','US$0'));t.textContent='US$0 a month';note.textContent='Central and the Free Tools are free forever.';if(eb)eb.textContent='';return}
   if(y.checked){t.textContent=money(m*10)+' a year';note.textContent=money(m)+' a month × 10: 2 months free.'}
   else{t.textContent=money(m)+' a month';note.textContent='After the 90-day free trial. Per business, not per person.'}
   var top=B.filter(function(x){return x.popular})[0],big=top?planPrice(P,B,pl.mods.concat(top.mods),users,tills):{},msg=pl.bundle?'✓ Bundle price: you save '+money(pl.saves)+' a month.':'';

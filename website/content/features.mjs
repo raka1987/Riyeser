@@ -94,13 +94,13 @@ export const FEATURES = [
   ['central', 'Control centre › Communications: every office-phone setting in Central (extensions, desk phones, Add phone, Connection check, ring groups, Sites & relay, call history, phone settings), nothing opens another app', 'available', W, 'lan', 'Free (the office phones come with Riyeser Link)', 'desktop/src/renderer/cc-phones.js, control-centre.js; test/cc-phones.test.js, control-centre-phone-tabs.test.js (Central 1.12.0, 1.13.0)'],
   ['central', 'Passes Convert to Sale from the online Riyeser Bookings to POS and Invoices on this PC, and reports back when it is billed or paid', 'available', W, 'online', 'Needs Bookings, and POS or Invoices', 'desktop/src/central (Central 1.11.0); riyeser/booking_handoff.py (main)'],
   ['central', 'Mac and Linux versions', 'no', [], 'offline', '—', 'desktop/package.json (Windows NSIS builds only)'],
-  // Riyeser Documents (free)
-  ['documents', 'Shared document library with department folders', 'available', W, 'lan', 'Free', 'desktop/src/documents/library.js'],
-  ['documents', 'Inbox with a suggested folder for each new document', 'available', W, 'offline', 'Free', 'desktop/src/documents/suggest.js'],
-  ['documents', 'Reads scans and photos (OCR) so search finds the words inside', 'available', W, 'offline', 'Free', 'desktop/src/core/ocr.js'],
-  ['documents', 'People & access for each folder', 'available', W, 'offline', 'Free', 'desktop/src/documents/access.js'],
-  ['documents', 'Recycle bin (30 days) and history of who did what', 'available', W, 'offline', 'Free', 'website/build.mjs INCLUDES; desktop/src/documents/library.js'],
-  ['documents', 'Riyeser cloud sync, offices on different sites and share links', 'planned', [], 'online', 'Free', 'website/help.mjs "Coming later"'],
+  // Riyeser Documents (a Pro Tool: US$10 a month after the free trial)
+  ['documents', 'Shared document library with department folders', 'available', W, 'lan', 'Documents', 'desktop/src/documents/library.js'],
+  ['documents', 'Inbox with a suggested folder for each new document', 'available', W, 'offline', 'Documents', 'desktop/src/documents/suggest.js'],
+  ['documents', 'Reads scans and photos (OCR) so search finds the words inside', 'available', W, 'offline', 'Documents', 'desktop/src/core/ocr.js'],
+  ['documents', 'People & access for each folder', 'available', W, 'offline', 'Documents', 'desktop/src/documents/access.js'],
+  ['documents', 'Recycle bin (30 days) and history of who did what', 'available', W, 'offline', 'Documents', 'website/build.mjs INCLUDES; desktop/src/documents/library.js'],
+  ['documents', 'Riyeser cloud sync, offices on different sites and share links', 'planned', [], 'online', 'Documents', 'website/help.mjs "Coming later"'],
   // Riyeser Invoices (a Pro Tool: US$10 a month after the free trial)
   ['invoices', 'Unlimited quotes, invoices, customers and payments', 'available', W, 'offline', 'Invoices', 'riyeser/views/documents.py'],
   ['invoices', 'Turn an accepted quote into an invoice or a Bookings job', 'available', W, 'offline', 'Invoices', 'riyeser/views/documents.py'],
