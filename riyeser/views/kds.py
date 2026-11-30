@@ -156,12 +156,35 @@ def pair():
                 s.pop(k, None)  # a code pairs one screen
             save_settings(db, s)
             audit(db, "kds_paired", name)
+            _screen_on(db, "a screen was paired")   # pairing a screen means orders should show on it
             db.commit()
             resp = make_response(redirect(url_for("kds.board")))
             resp.set_cookie(COOKIE, f"{g.kds_company}.{token}", max_age=400 * 86400, httponly=True, samesite="Strict")
             return resp
         db.commit()
     return render_template("pos/kds_pair.html", err=err, company=g.get("company"))
+
+
+def _screen_on(db, why):
+    """No station shows on a kitchen screen (the first set-up prints dockets): make them print and show (Both)."""
+    from .pos_kitchen import stations
+    if any(x["output"] in ("screen", "both") for x in stations(db)):
+        return False
+    db.execute("UPDATE pos_stations SET output='both' WHERE active=1 AND output='print'")
+    audit(db, "pos_kitchen_setup", f"kitchen screen on ({why}): stations print and show")
+    return True
+
+
+@bp.route("/show-here", methods=["POST"])
+def show_here():
+    """The owner's fix from the kitchen screen itself (setup only): orders print and show here."""
+    if not g.get("user") or not perms.can("setup", 2):
+        return _deny()
+    db = get_db()
+    write_txn(db)
+    _screen_on(db, "from the kitchen screen")
+    db.commit()
+    return redirect(url_for("kds.board"))
 
 
 @bp.route("/unpair", methods=["POST"])
@@ -185,7 +208,7 @@ def board():
     sts = [dict(id=s["id"], name=s["name"]) for s in stations(db) if s["output"] in ("screen", "both")]
     s = settings(db)
     dev = g.get("kds_device")
-    return render_template("pos/kds.html", stations=sts, amber=s["amber"], red=s["red"],
+    return render_template("pos/kds.html", stations=sts, amber=s["amber"], red=s["red"], can_setup=bool(g.get("user")) and perms.can("setup", 2),
                            device=dict(name=dev["name"], station=dev["station_id"]) if dev else None,
                            can_bump=_allowed(edit=True), company_name=(g.company["name"] if g.get("company") else ""))
 

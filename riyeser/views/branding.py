@@ -39,7 +39,7 @@ def index():
                            central_logo=cl, central_logo_uri=B._uri(cl["mime"], cl["image"]) if cl else None,
                            central_differs=bool(cl and (not stored or stored.get("sha") != cl["sha"])),
                            footers=B.footers(co), footer_kinds=B.FOOTER_KINDS, hints=FOOTER_HINTS,
-                           default_accent=B.DEFAULT_ACCENT, max_mb=B.MAX_UPLOAD // 1048576)
+                           default_accent=B.DEFAULT_ACCENT, max_mb=B.MAX_UPLOAD // 1048576, paid=B.paid_plan())
 
 
 @bp.route("/", methods=["POST"])
@@ -66,9 +66,11 @@ def save():
         new_logo = B.process_logo(upload.read(B.MAX_UPLOAD + 1), upload.filename)
     import json
     notes = {k: (f.get(f"footer_{k}") or "").strip()[:300] for k, _ in B.FOOTER_KINDS}
-    sets = ", ".join(f"{k}=?" for k in vals) + ", accent_colour=?, brand_footers=?"
+    # "Powered by Riyeser": only a paid plan can switch it off (free versions and trials always show it)
+    hide = 1 if (f.get("hide_powered") and B.paid_plan()) else 0
+    sets = ", ".join(f"{k}=?" for k in vals) + ", accent_colour=?, brand_footers=?, hide_powered=?"
     db.execute(f"UPDATE company SET {sets} WHERE id=1",
-               (*vals.values(), colour, json.dumps({k: v for k, v in notes.items() if v})))
+               (*vals.values(), colour, json.dumps({k: v for k, v in notes.items() if v}), hide))
     action = f.get("logo_action") or ""
     msg = "Business details saved."
     if action == "remove":

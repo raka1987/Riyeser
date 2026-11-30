@@ -33,7 +33,8 @@ FOOTER_KINDS = (("invoice", "Invoices"), ("quote", "Quotes and estimates"), ("cr
                 ("purchase", "Purchase orders"), ("booking", "Booking confirmations and reminders"),
                 ("payslip", "Payslips"))
 COLUMNS = (("legal_name", "TEXT"), ("website", "TEXT"), ("accent_colour", "TEXT"), ("brand_footers", "TEXT"),
-           ("logo_removed", "INTEGER NOT NULL DEFAULT 0"))
+           ("logo_removed", "INTEGER NOT NULL DEFAULT 0"),
+           ("hide_powered", "INTEGER NOT NULL DEFAULT 0"))   # a paid plan's choice: no "Powered by Riyeser"
 
 
 class LogoError(ValueError):
@@ -277,6 +278,24 @@ def stored_logo(db):
                 width=r["width"], height=r["height"], source=r["source"], sha=r["sha"]) if r else None
 
 
+def paid_plan(now=None):
+    """True when this business pays for at least one Riyeser program (a licence, not a free version or a trial)."""
+    from . import licence
+    for m in sorted(set(licence.MODULES.values())):
+        try:
+            if licence.status(now=now, product=m).get("mode") == "licensed":
+                return True
+        except Exception:  # noqa: BLE001  an unreadable licence file is "not paid"
+            continue
+    return False
+
+
+def powered_by(company, now=None):
+    """Whether receipts, invoices and other documents end with "Powered by Riyeser" (the owner, 30 Nov 2026: free and
+    trial versions always carry it as marketing; a paying business can switch it off in Business details & branding)."""
+    return not (_get(company, "hide_powered") and paid_plan(now))
+
+
 def business_brand(db, company=None):
     """Everything a document needs to carry the business's branding:
     name, legal_name (only when it differs), logo (bytes, mime, width, height), logo_uri and logo_mono_uri (data URIs
@@ -309,7 +328,7 @@ def business_brand(db, company=None):
         phone=phone, email=email, website=web,
         contact_lines=[x for x in (phone, email, web) if x],
         pay_lines=payment_details(co) if co is not None else [],
-        footers=footers(co), accent=accent, accent_rgb=tuple(int(accent[i:i + 2], 16) for i in (1, 3, 5)))
+        footers=footers(co), powered=powered_by(co) if co is not None else True, accent=accent, accent_rgb=tuple(int(accent[i:i + 2], 16) for i in (1, 3, 5)))
     return b
 
 

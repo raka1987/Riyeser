@@ -226,7 +226,7 @@ def test_every_pdf_carries_the_logo_name_tax_number_and_footer(client, app):
         flat = " ".join(text.split())
         assert _images(reader) >= 1, url
         for want in (title, "Coral Coast Bakehouse", "Coral Coast Holdings Pty Ltd", "ABN 51 824 753 556",
-                     "+679 330 0000", "hello@coral.example", footer, "produced with"):
+                     "+679 330 0000", "hello@coral.example", footer, "Powered by", "riyeser.com"):
             assert want in flat, (url, want)
 
 

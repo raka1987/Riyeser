@@ -888,3 +888,102 @@ def test_kitchen_screen_autostart_leaves_a_new_install_alone(tmp_path, monkeypat
     assert not db.exists()
     r = app.test_client().get("/setup")
     assert r.status_code == 200 and b"Riyeser POS" in r.data
+
+
+def test_kds_a_first_setup_still_shows_orders_on_the_paired_screen(shop):
+    """The owner (30 Nov 2026): orders sent to the kitchen didn't show on the kitchen screen, because the first set-up
+    only prints dockets. Pairing a screen now makes the stations print and show; a screen with nothing to show says so,
+    with a one-tap fix for setup."""
+    s, c = shop, shop["c"]
+    restaurant(s)                                  # the first set-up: one station, Kitchen, printing dockets only
+    order(c, "1", [{"item_id": s["tea"], "qty": 1}], kitchen=True)
+    page = c.get("/kds/").get_data(as_text=True)
+    assert "Nothing is set to show on this screen yet" in page and "Show orders on this screen too" in page
+    c.post("/kds/show-here")
+    with s["app"].app_context():
+        assert get_db().execute("SELECT output FROM pos_stations").fetchone()[0] == "both"
+    order(c, "2", [{"item_id": s["tea"], "qty": 1}], kitchen=True)
+    # the order sent before it was switched on shows too (nothing sent is lost), then the new one
+    assert [t["label"] for t in c.get("/kds/tickets.json").get_json()["tickets"]] == ["Table 1", "Table 2"]
+    assert "Nothing is set to show" not in c.get("/kds/").get_data(as_text=True)
+
+
+def test_kds_pairing_a_screen_turns_the_screen_on(shop):
+    s, c = shop, shop["c"]
+    restaurant(s)
+    c.post("/pos/kitchen", data={"what": "pair"})
+    with s["app"].app_context():
+        from riyeser.views.kds import settings
+        code = settings(get_db())["pair_code"]
+    tab = s["app"].test_client()
+    assert tab.post("/kds/pair", data={"code": code, "name": "Kitchen TV"}).status_code == 302
+    order(c, "3", [{"item_id": s["tea"], "qty": 1}], kitchen=True)
+    j = tab.get("/kds/tickets.json").get_json()
+    assert j["ok"] and [t["label"] for t in j["tickets"]] == ["Table 3"]
+    assert tab.post("/kds/show-here").status_code in (302, 401, 403)   # the screen itself can't change set-up
+    with s["app"].app_context():
+        assert get_db().execute("SELECT output FROM pos_stations").fetchone()[0] == "both"
+
+
+def test_till_has_from_bookings(shop):
+    assert "From Bookings" in shop["c"].get("/pos/").get_data(as_text=True)
+
+
+def test_kitchen_ready_shows_on_the_till_until_collected(shop):
+    """The owner (30 Nov 2026), for a pizza shop: when the kitchen marks an order done on its screen, the till shows
+    "Table 5 is ready" until someone taps Collected. More items sent, or a recall, make it not ready; done again: ready
+    again. Paid or cancelled orders never show."""
+    s, c = shop, shop["c"]
+    kitchen_screen(s)
+    o = order(c, "5", [{"item_id": s["tea"], "qty": 1}], kitchen=True)
+    oid = o["id"]
+    assert c.get("/pos/ready.json").get_json()["ready"] == []
+    t = c.get("/kds/tickets.json").get_json()["tickets"][0]
+    c.post("/kds/bump", json={"ticket_id": t["id"]})
+    r = c.get("/pos/ready.json").get_json()["ready"]
+    assert [x["label"] for x in r] == ["Table 5"]
+    assert "readyBox" in c.get("/pos/").get_data(as_text=True)
+    c.post(f"/pos/order/{oid}/collected")
+    assert c.get("/pos/ready.json").get_json()["ready"] == []
+    # another round: more items sent -> not ready; done -> ready again
+    lines = [dict(l, qty=l["qty"]) for l in o["order"]["lines"]] + [{"item_id": s["tea"], "qty": 2}]
+    order(c, "5", lines, kitchen=True, oid=oid)
+    assert c.get("/pos/ready.json").get_json()["ready"] == []
+    t2 = c.get("/kds/tickets.json").get_json()["tickets"][0]
+    c.post("/kds/bump", json={"ticket_id": t2["id"]})
+    assert [x["label"] for x in c.get("/pos/ready.json").get_json()["ready"]] == ["Table 5"]
+    c.post("/kds/recall", json={})
+    assert c.get("/pos/ready.json").get_json()["ready"] == []
+    c.post(f"/pos/order/{oid}/cancel")
+    assert c.get("/pos/ready.json").get_json()["ready"] == []
+
+
+def test_receipts_say_powered_by_riyeser(shop):
+    """Free versions are marketing (the owner, 30 Nov 2026): every receipt ends with "Powered by Riyeser"."""
+    from riyeser import pos_print as PP
+    assert PP.footer_lines({"footer": "Thank you!\nReturns within 14 days"})[-1] == "Powered by Riyeser · riyeser.com"
+    assert PP.footer_lines({"footer": "a\nb\nc\nd\ne\nf"}) == ["a", "b", "c", "d", "Powered by Riyeser · riyeser.com"]
+
+
+def test_powered_by_can_be_switched_off_only_on_a_paid_plan(shop, monkeypatch):
+    """Free versions and trials always show "Powered by Riyeser"; a paying business can switch it off (the owner)."""
+    from riyeser import branding as B, pos_print as PP
+    s, c = shop, shop["c"]
+    page = c.get("/setup/branding/").get_data(as_text=True)
+    assert "always shown on free versions" in page and 'name="hide_powered"' not in page
+    c.post("/setup/branding/", data={"name": "Synthetic Surf Shop", "hide_powered": "1"})      # not paid: ignored
+    with s["app"].app_context():
+        db = get_db()
+        assert db.execute("SELECT hide_powered FROM company").fetchone()[0] == 0
+        assert PP.receipt_brand(db, db.execute("SELECT * FROM company").fetchone(), PP.receipt_settings(db), {"tax": "GST"})[2][-1] == PP.POWERED
+    monkeypatch.setattr(B, "paid_plan", lambda now=None: True)
+    assert 'name="hide_powered"' in c.get("/setup/branding/").get_data(as_text=True)
+    c.post("/setup/branding/", data={"name": "Synthetic Surf Shop", "hide_powered": "1"})
+    with s["app"].app_context():
+        db = get_db()
+        co = db.execute("SELECT * FROM company").fetchone()
+        assert co["hide_powered"] == 1 and B.business_brand(db)["powered"] is False
+        assert PP.POWERED not in PP.receipt_brand(db, co, PP.receipt_settings(db), {"tax": "GST"})[2]
+    monkeypatch.setattr(B, "paid_plan", lambda now=None: False)        # the plan lapses: it shows again
+    with s["app"].app_context():
+        assert B.business_brand(get_db())["powered"] is True

@@ -51,6 +51,8 @@ button{font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
 <button class="tb" id="fs" title="Full screen">⛶</button>
 <div class="clock" id="clock">--:--</div></header>
 <div class="status" id="status" role="status">Connection lost. Trying again…</div>
+{% if not stations %}<div role="alert" style="margin:12px;padding:14px 16px;border-radius:12px;background:#fff8e6;border:1px solid #f3d99a;color:#5b4300;font-size:16px">
+  <b>Nothing is set to show on this screen yet.</b> Orders sent from the till only print a docket. {% if can_setup %}<form method="post" action="{{ url_for('kds.show_here') }}" style="display:inline"><button style="margin-left:8px;padding:8px 14px;border-radius:8px;border:0;background:#0f766e;color:#fff;font-size:15px">Show orders on this screen too</button></form>{% else %}On the till: POS setup → Kitchen &amp; screens, set the station to <b>Kitchen screen</b> or <b>Both</b>.{% endif %}</div>{% endif %}
 <main class="wrap"><div class="grid" id="grid"></div></main>
 <script>
 (function(){

@@ -259,6 +259,10 @@ def create_app(test_config=None):
     from .views import kds
     app.register_blueprint(kds.bp)
     app.register_blueprint(bookings.bp)
+    from .views import bk2
+    app.register_blueprint(bk2.bp)   # the new Bookings screens on this PC (bk_local.py)
+    from .views import handoff
+    app.register_blueprint(handoff.bp)   # the Bookings tab: Convert to Sale from Riyeser Bookings
     app.register_blueprint(links.bp)
     app.register_blueprint(help.bp)
     from .views import branding as branding_view
@@ -346,13 +350,13 @@ def write_error_log(app, ref, where, err, text):
 
 # Riyeser POS is the till plus what a shop needs to run it: products and stock, customers, users, help.
 # Everything else is Riyeser Accounting's, so POS sends people back to the till.
-POS_APP_AREAS = ("pos.", "inventory.", "contacts.", "companies.", "help.", "auth.", "backups.", "email.", "kds.")
+POS_APP_AREAS = ("pos.", "inventory.", "contacts.", "companies.", "help.", "auth.", "backups.", "email.", "kds.", "handoff.")
 
 
 def _pin_only_redirect(endpoint):
     """Someone who signed in with their Till PIN (auth.login_pin) has the till and nothing else: no back office."""
     from .views.pos_cashier import BACK_OFFICE
-    if endpoint in ("static", "auth.logout", "auth.login", "auth.login_pin") or endpoint.startswith("kds."):
+    if endpoint in ("static", "auth.logout", "auth.login", "auth.login_pin") or endpoint.startswith(("kds.", "handoff.")):
         return None
     if endpoint.startswith("pos.") and endpoint not in BACK_OFFICE:
         return None
@@ -392,20 +396,20 @@ def _separate_app_redirect(endpoint):
     if is_bookings_app():
         return _bookings_app_redirect(endpoint)
     if is_invoices_app():
-        if endpoint.startswith("bookings."):
+        if endpoint.startswith(("bookings.", "bk2.")):
             return redirect(url_for("core.bookings_app"))
         return _invoices_app_redirect(endpoint)
     if is_pos_app():
         if endpoint == "core.dashboard":
             return redirect(url_for(_pos_home()))
-        if endpoint.startswith("bookings."):
+        if endpoint.startswith(("bookings.", "bk2.")):
             return redirect(url_for("core.bookings_app"))
         if endpoint.startswith(POS_APP_AREAS + ("online.",)) or endpoint in ("static", "core.bookings_app", "core.today", "core.estimate_app", "core.linked"):
             return None
         flash("That's part of Riyeser Accounting. Open it in Riyeser Accounting: it uses the same company file.",
               "error")
         return redirect(url_for("pos.register"))
-    if endpoint.startswith("bookings.") and (is_accounting_app() or is_pos_app()):
+    if endpoint.startswith(("bookings.", "bk2.")) and (is_accounting_app() or is_pos_app()):
         return redirect(url_for("core.bookings_app"))
     if is_accounting_app() and endpoint.startswith("pos.") and endpoint != "pos.photo":
         return redirect(url_for("links.pos_app"))
@@ -419,7 +423,7 @@ def _separate_app_redirect(endpoint):
 PRODUCT_ENDPOINTS = {"inventory.index", "inventory.edit", "inventory.view", "inventory.variants",
                      "inventory.variants_export", "inventory.variants_import", "pos.photo"}
 
-INVOICES_APP_ENDPOINTS = ("companies.", "help.", "auth.", "backups.", "email.", "online.")
+INVOICES_APP_ENDPOINTS = ("companies.", "help.", "auth.", "backups.", "email.", "online.", "handoff.")
 INVOICES_APP_EXACT = {"static", "core.company", "core.invoices_upgrade", "core.bookings_app", "documents.save_pdf", "core.linked",
                       "core.dashboard", "core.today", "core.estimate_app"}   # Today is the home screen
 
@@ -444,8 +448,10 @@ def _invoices_app_redirect(endpoint):
 # Riyeser Bookings: the calendar, customers, and the invoices it makes (so they can be checked and sent from here).
 def _bookings_app_redirect(endpoint):
     from . import perms
-    home = url_for("bookings.calendar")
-    if endpoint.startswith(("bookings.", "companies.", "help.", "auth.", "backups.", "email.", "online.")) or \
+    home = url_for("bk2.index")
+    if endpoint in ("bookings.calendar", "core.dashboard", "core.today"):
+        return redirect(home)        # the new Bookings (30 Nov 2026): its own screens, same company file
+    if endpoint.startswith(("bk2.", "bookings.", "companies.", "help.", "auth.", "backups.", "email.", "online.")) or \
             endpoint in ("static", "core.company", "core.dashboard", "core.today", "core.estimate_app", "core.linked") or \
             endpoint in PRODUCT_ENDPOINTS:   # Today is the home screen
         return None
