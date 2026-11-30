@@ -1,0 +1,49 @@
+# Riyeser: shared rules for every chat and every contributor
+
+Read this first. The owner runs several Claude chats on Riyeser at once; this file keeps them on the same page.
+If a decision here changes, update this file **in the same pull request**.
+
+## Before you start
+- Start from the newest `module/desk-assistant` (the branch the website is published from; `main` is older): fetch it
+  fresh, and branch from it. Other chats merge into it during the day.
+- Never change the live site, the live Supabase project or billing without the owner's OK, and try database changes on
+  a copy (or with PayPal in practice mode) first. Work goes in as a pull request for the owner to merge.
+- Check open pull requests before starting on prices, billing or the pricing page, so two chats don't change the same
+  thing.
+
+## Prices (pricing v4, 1 Dec 2026): two plans
+| Plan | Founding price* | After | Programs |
+|---|---|---|---|
+| **Pro Tools** | US$15 a month | US$29 | Invoices, Accounting Basics, PDF, Documents, Estimate, As Built, and the 10 Pro Tools Windows programs (below) |
+| **Business Suite** | US$25 a month | US$49 | Accounting Plus, Bookings, Riyeser Link (+ Link Office), Payroll, POS |
+
+\* The first 500 businesses that pay, for their first 12 months.
+- Any program of a plan brings the whole plan. Each plan includes **5 users**; **US$5 a month** each extra user, per plan.
+- POS: **2 registers** included, **US$15** each extra; unlimited cashiers; multi-branch coming soon.
+- Extra companies in Accounting: US$10 a month each. Yearly = 10 months for 12. Every paid program: free for 90 days,
+  no card. Free forever: Riyeser Central and the Free Tools. **No bundles.**
+- The US$1 **payment test** (`payment_test`) is for Riyeser's HQ Owner only, to try real payments; it switches nothing on.
+- When nothing is charged yet, nothing is deleted when a trial or subscription ends: records stay viewable, new work
+  needs a licence.
+
+### Where prices live (change them all together, then run the tests)
+`website/prices.mjs` (the source for the website) · `riyeser_price()`, `riyeser_plan_of()`, `riyeser_plan_mods()`,
+`riyeser_plan()` in `website/team/team-chat.sql` · `website/team/team.js` · `website/hq/hq.js` ·
+`desktop/src/core/prices.js`. `website/team/test/pay-test.js` checks they agree.
+
+## The 10 Pro Tools Windows programs
+Assets, Desk, Sign, Inspect, Vault, Reports, Fleet, Compliance, Automate, Draw. Separate Windows programs in the
+private repo **raka1987/riyeser-pro-tools** (Python, their own installers), all approved (1 Dec 2026).
+- Part of the Pro Tools plan: licence modules `pro_assets` … `pro_draw` (`pro_tool_modules()` in team-chat.sql).
+  Each links to the business's Riyeser account and reads the signed licence; users come from `seats.users.pro`.
+- They don't need Riyeser Central or any other program, keep data on the customer's PC, update themselves (Settings →
+  Updates, owner asked first; releases are `pro-tools-…` in raka1987/riyeser-downloads, never marked latest), and
+  Inspect, Fleet and Assets can be used on phones over the office Wi-Fi (off until the owner turns it on).
+- Sign's online signing and Vault's share links need the separate hosted service (secure.riyeser.com), not set up yet.
+- On the website they're **Coming soon** pages (`products/<id>.html`, text in `website/content/protools.mjs`) until
+  their installers are published.
+
+## Naming
+Display names have no "Riyeser" or "r." prefix on the website (Assets, not r.Assets). Program windows say
+"Riyeser Assets". Every program uses the Riyeser logo with the blue swoosh and the same look as Bookings, POS and
+Invoices.
