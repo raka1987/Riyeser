@@ -301,9 +301,9 @@ const noScroll = async (pg) => { const r = await pg.evaluate(() => [document.doc
   const root = path.join(__dirname, '..', '..');
   const site = await import(path.join(root, 'prices.mjs'));
   const fromJs = (f) => { const m = fs.readFileSync(path.join(root, f), 'utf8').match(/const PRICE = (\{[^}]+\})/); return Function(`return (${m[1]})`)(); };
-  const sql = fs.readFileSync(path.join(root, 'team', 'team-chat.sql'), 'utf8').match(/function public\.riyeser_price\(item text\)[\s\S]*?\$\$;/)[0];
+  const sql = [...fs.readFileSync(path.join(root, 'team', 'team-chat.sql'), 'utf8').matchAll(/function public\.riyeser_price\(item text\)[\s\S]*?\$\$;/g)].pop()[0];   // the newest definition
   const fromSql = Object.fromEntries([...sql.matchAll(/when '(\w+)' then (\d+)/g)].map((x) => [x[1], Number(x[2])]));
-  const keys = ['basic', 'plus', 'payroll', 'pos', 'bookings', 'calls', 'as_built', 'estimate', 'users_included', 'extra_user', 'tills_included', 'extra_till', 'extra_company'];
+  const keys = ['basic', 'plus', 'payroll', 'pos', 'bookings', 'calls', 'as_built', 'estimate', ...site.PRO_TOOLS.map((x) => x[0]), 'extra_user_pro', 'users_included', 'extra_user', 'tills_included', 'extra_till', 'extra_company'];
   const sqlB = Object.fromEntries(['shop', 'office', 'business'].map((k) => [k, fromSql['bundle_' + k]]));
   check(site.BUNDLES.every((x) => sqlB[x.id] === x.price), `riyeser_price() has the same bundle prices as prices.mjs (${JSON.stringify(sqlB)})`);
   for (const f of ['team/team.js', 'hq/hq.js']) { const src = fs.readFileSync(path.join(root, f), 'utf8');

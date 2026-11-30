@@ -312,3 +312,9 @@
   Idempotency-Key, On my way only at the customer's address, View sees only their own, another business sees nothing).
   Same set-up as `rules-test.sql`. Then `PSQL="psql -d <that database>" sh bookings-race-test.sh`: two people take the
   last slot at once and only one gets it.
+- `pro-tools-test.sql`: billing for the 10 Riyeser Pro Tools programs (Assets, Desk, Sign, Inspect, Vault, Reports, Fleet,
+  Compliance, Automate, Draw; licence modules `pro_*`). Same set-up as `rules-test.sql`; it ends with
+  `ALL PRO TOOLS TESTS PASSED`. US$10 each with 3 users, US$3 each extra user (the rest stay US$7), never in a bundle, the
+  launch offer never halves them, `billing_terms` refuses yearly, paying switches the program on in `licence_json`, and
+  HQ's monthly estimate counts it. `pro-tools-pay-test.js` (Playwright, like `pay-test.js`): Add to my plan lists all ten,
+  US$3 extra users, Yearly can't be chosen while one is ticked, at desktop and phone widths.
