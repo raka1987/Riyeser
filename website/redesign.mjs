@@ -104,7 +104,7 @@ const filterBar = (id, withAll = true, counts = true) => `<div class="rtabs" rol
 // ---------------- home ----------------
 export function homeBody(up, { industries, howSection }) {
   const feat = FEATURED.map(productById);
-  const homeInd = ['trades', 'hotels', 'retail', 'hospitality', 'professional', 'it'].map((id) => industries.find((i) => i.id === id)).filter(Boolean);
+  const homeInd = ['trades', 'retail', 'hospitality', 'professional'].map((id) => industries.find((i) => i.id === id)).filter(Boolean);
   return `
 <section class="rhero"><div class="rhero-ph"><img src="${up}assets/photos/hero-riyeser-team.webp" srcset="${up}assets/photos/hero-riyeser-team-960.webp 960w, ${up}assets/photos/hero-riyeser-team.webp 1880w" sizes="(max-width: 1000px) 94vw, 660px" alt="Three people in Riyeser shirts and hi-vis smiling at Riyeser on a laptop, with a hard hat and plans on the table" width="1880" height="837" fetchpriority="high"></div>
   <div class="rwrap rhero-in"><div class="rhero-t">

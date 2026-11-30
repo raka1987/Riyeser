@@ -1972,3 +1972,4 @@ div.rdev-ph { display: grid; place-items: center; } div.rdev-ph img { border-rad
 @media (min-width: 981px) { .rcol { grid-template-columns: minmax(0, 1fr) 38%; } .rcol-head b { white-space: nowrap; } }
 .rcol-t em { white-space: nowrap; }
 .rcol-head .rcol-ic { flex: none; }
+.rind-tiles { grid-template-columns: repeat(4, 1fr); } @media (max-width: 760px) { .rind-tiles { grid-template-columns: repeat(4, 150px); } }
