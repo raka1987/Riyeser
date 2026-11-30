@@ -1704,6 +1704,8 @@
     const ppReady = !!(S.paypal && S.paypal.ready); const practice = ppReady && !!S.paypal.practice; const ppOn = ppReady && !sub;
     const bankOn = bankReady();
     let chosen = add.length ? add.slice() : [];
+    // From a program's Buy now button: show just that program (and its users); the rest are one tap away.
+    const focus = add.length > 0;
     if (chosen.includes('plus')) chosen = chosen.filter((m) => m !== 'basic');
     // Riyeser Link counts everyone in the business (the database never charges for fewer); the rest start at the 3 included
     const linkPeople = Math.max(PRICE.users_included, (lic.seats && lic.seats.used) || S.people.length || 1);
@@ -1712,9 +1714,10 @@
     const state = (m) => { const v = L[m] || {}; return v.status === 'active' && practiceMod(m) ? 'Practice payment (test): not paid for real' : v.status === 'active' ? `Paid to ${shortDay(v.paid_until)}` : v.status === 'trial' ? `Free trial · ${v.days_left} day${v.days_left === 1 ? '' : 's'} left` : v.status === 'cancelled' && v.active ? `Works to ${shortDay(v.paid_until)}` : 'Not active'; };
     modal(`<h3>${buy ? '➕ Add to my plan / Pay' : '➕ Add to my plan'}</h3>
       <p>${buy ? 'Choose what to pay for.' : 'You\'re on the 90-day free trial: nothing to pay today. When you\'re ready, choose what to pay for here.'} Prices are per business, in US dollars, with ${PRICE.users_included} users included in each program (POS: 1 till and unlimited cashiers). Your accountant is free.</p>
-      <div class="apbund" id="apbund"><span class="muted small">Bundles:</span>${BUNDLES.map((b) => `<button type="button" class="apb${b.popular ? ' pop' : ''}" data-bundle="${b.id}"><b>${b.name}</b> ${usd(b.price)}<small>${b.mods.map(modLabel).join(' · ')}</small></button>`).join('')}</div>
-      <form id="apf"><div class="apmods">${PAID_MODS.filter(([m]) => m !== 'as_built' || chosen.includes(m)).map(([m, n]) => `<div class="apm" data-row="${m}"><label class="apmc"><input type="checkbox" name="m" value="${m}"${chosen.includes(m) ? ' checked' : ''}><span><b>${n}</b><small>${usd(PRICE[m])} a month · ${esc(state(m))}</small></span></label>
+      <div class="apbund" id="apbund"${focus ? ' hidden' : ''}><span class="muted small">Bundles:</span>${BUNDLES.map((b) => `<button type="button" class="apb${b.popular ? ' pop' : ''}" data-bundle="${b.id}"><b>${b.name}</b> ${usd(b.price)}<small>${b.mods.map(modLabel).join(' · ')}</small></button>`).join('')}</div>
+      <form id="apf"><div class="apmods">${PAID_MODS.filter(([m]) => m !== 'as_built' || chosen.includes(m)).map(([m, n]) => `<div class="apm" data-row="${m}"${focus && !chosen.includes(m) ? ' hidden data-more="1"' : ''}><label class="apmc"><input type="checkbox" name="m" value="${m}"${chosen.includes(m) ? ' checked' : ''}><span><b>${n}</b><small>${usd(PRICE[m])} a month · ${esc(state(m))}</small></span></label>
         <label class="apn"><span>${esc(UNIT[m] || 'Users')}</span><input name="u_${m}" data-u="${m}" type="number" min="${m === 'calls' ? linkPeople : 1}" max="${m === 'pos' ? 100 : 500}" value="${u0(m)}" inputmode="numeric" aria-label="${esc(`${UNIT[m] || 'Users'} for ${n}`)}"></label></div>`).join('')}</div>
+      ${focus ? '<button type="button" class="btn sm" id="apmore">➕ Add another program</button>' : ''}
       <p class="muted small" id="apnote" hidden>Accounting Plus includes everything in Basics, so you pay for one or the other.</p>
       <p class="muted small">Riyeser Link counts everyone in your business who chats or takes calls (${linkPeople} now). Payroll counts office staff who run pay or approve timesheets; staff who only clock in are free.</p>
       <div class="f2 apopts"><div class="f"><span>Pay</span><label class="opt sm"><input type="radio" name="period" value="monthly"${period !== 'yearly' ? ' checked' : ''}> Monthly</label><label class="opt sm"><input type="radio" name="period" value="yearly"${period === 'yearly' ? ' checked' : ''}> Yearly (10 months for 12)</label></div></div>
@@ -1732,6 +1735,7 @@
       <div class="ok" id="apsoon" hidden></div>
       <div class="mfoot"><button type="button" class="btn" id="cl">${buy ? 'Cancel' : 'Not now'}</button></div></form>`, (d, close) => {
       d.querySelector('.mcard').classList.add('wide');
+      const more = d.querySelector('#apmore'); if (more) more.onclick = () => { d.querySelectorAll('[data-more]').forEach((x) => { x.hidden = false; }); d.querySelector('#apbund').hidden = false; more.remove(); };
       const f = d.querySelector('#apf'); let quote = null; let qn = 0;
       const read = () => { const mods = [...f.querySelectorAll('input[name=m]:checked')].map((x) => x.value);
         const users = {}; let tl = 1;
