@@ -1910,3 +1910,31 @@ div.rdev-ph { display: grid; place-items: center; } div.rdev-ph img { border-rad
 }
 @media (max-width: 760px) { .rhero-ph { margin: 14px 16px 0; } }
 @media (min-width: 1001px) { .rhero-ph { aspect-ratio: 3 / 2; top: 56px; } .rhero-ph img { object-position: 58% 50%; } }
+/* first-impression polish (30 Nov 2026) */
+.rhero { background: linear-gradient(180deg, #fff 0%, #F4F8FF 100%); }
+.rhero-glow { position: absolute; right: -10%; top: -20%; width: 70%; height: 140%; background: radial-gradient(closest-side, rgba(8,102,217,.16), rgba(8,102,217,0)); pointer-events: none; }
+.rhero-ph { overflow: visible; box-shadow: 0 30px 60px -30px rgba(8,35,77,.45); }
+.rhero-ph img { border-radius: 24px; }
+.rhero-chip, .rhero-chip2 { position: absolute; display: flex; align-items: center; gap: 10px; background: #fff; border-radius: 16px; box-shadow: 0 16px 36px -14px rgba(8,35,77,.35); color: var(--r-navy); font-size: 14px; line-height: 1.2; }
+.rhero-chip { left: -36px; bottom: -26px; padding: 10px 14px 10px 10px; }
+.rhc-logos { display: flex; } .rhc-logos img { width: 34px; height: 34px; border-radius: 9px; border: 2px solid #fff; margin-left: -8px; } .rhc-logos img:first-child { margin-left: 0; }
+.rhero-chip b, .rhero-chip2 b { display: block; font-size: 15px; }
+.rhero-chip2 { right: -18px; top: 22px; padding: 10px 14px; } .rhero-chip2 .ri { width: 28px; height: 28px; color: var(--r-free); }
+.rhero-ticks { list-style: none; display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 22px 0 0; padding: 0; color: var(--r-muted); font-size: 14.5px; font-weight: 600; }
+.rhero-ticks li { display: inline-flex; align-items: center; gap: 6px; } .rhero-ticks .ri { width: 18px; height: 18px; color: var(--r-free); }
+.rhero-in { padding-bottom: 96px; }
+.rcols { margin-top: -40px; }
+.rcol { min-height: 236px; transition: transform .18s, box-shadow .18s; }
+.rcol:hover { box-shadow: 0 24px 44px -20px rgba(8,35,77,.35); }
+.rcol-top { display: flex; align-items: center; gap: 10px; }
+.rcol-n { font-size: 12.5px; font-weight: 800; color: var(--r-muted); background: #F1F5FB; border-radius: 99px; padding: 3px 10px; white-space: nowrap; }
+.rcol-logos { display: flex; gap: 6px; margin-top: 2px; } .rcol-logos img { border-radius: 8px; box-shadow: 0 2px 6px -2px rgba(8,35,77,.3); }
+.rsub { margin: 4px 0 0; color: var(--r-muted); }
+.rfeat { padding-top: 52px; }
+@media (max-width: 1000px) {
+  .rhero-chip { left: 10px; bottom: -22px; } .rhero-chip2 { right: 10px; top: 10px; }
+  .rhero-in { padding-bottom: 8px; } .rcols { margin-top: 44px; }
+}
+@media (max-width: 520px) { .rhero-chip2 { display: none; } .rhero-chip { font-size: 12.5px; } .rhc-logos img { width: 28px; height: 28px; } .rcol-logos img { width: 26px; height: 26px; } }
+.rcol-ic { flex: none; }
+@media (min-width: 1001px) { .rcols { margin-top: -86px; } .rhero-in { padding-bottom: 110px; } }
