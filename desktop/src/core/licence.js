@@ -105,7 +105,8 @@ const HOME_URL = 'https://riyeser.com/link/';   // the Riyeser home page, where 
 /** What's locked, what still works, the price and where to add it, for a paid program that isn't on. */
 function lockedText(id) {
   const name = MODULE_NAMES[id] || 'This program';
-  return `New work in ${name} is paused. You can still open, see and print everything. To carry on, add ${name} from your Riyeser home page (${MODULE_PRICES[id] || 'see riyeser.com'}).`;
+  const plan = prices.PLANS.find((p) => p.mods.includes(id) || p.programs.includes(id));
+  return `New work in ${name} is paused. You can still open, see and print everything. To carry on, add ${name} from your Riyeser home page (${plan ? `${plan.name}, ` : ''}${MODULE_PRICES[id] || 'see riyeser.com'}).`;
 }
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 function fmtDate(ymd) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(ymd || '')); return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}` : ''; }

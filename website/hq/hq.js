@@ -41,23 +41,20 @@
   // Riyeser Estimate ('estimate'): free for 90 days from first use, then US$20 a month (not part of any bundle).
   const MODULES = [['basic', 'Accounting Basics'], ['plus', 'Accounting Plus'], ['bookings', 'Bookings'], ['calls', 'Riyeser Link'], ['payroll', 'Payroll'], ['pos', 'POS'], ['as_built', 'As Built'], ['estimate', 'Riyeser Estimate']];
   const modName = (m) => (MODULES.find((x) => x[0] === m) || [m, m])[1];
-  // List prices: US dollars a month per business (the same as riyeser_price() in team-chat.sql and website/prices.mjs).
-  // Each paid program includes 3 users, then US$7 a month each for that program; Plus includes Basics (never both).
-  // POS: 1 till included (unlimited cashiers), US$15 a till after. Bundles replace their programs' prices (riyeser_plan).
-  const PRICE = { basic: 10, plus: 20, bookings: 20, calls: 20, payroll: 20, pos: 20, as_built: 10, estimate: 10, users_included: 3, extra_user: 7, tills_included: 1, extra_till: 15, extra_company: 10 };
-  const BUNDLES = [
-    { id: 'business', name: 'Business', mods: ['plus', 'bookings', 'calls', 'payroll', 'pos'], price: 99 }];
-  /** The same sums as riyeser_plan in team-chat.sql: each program + US$7 per user over 3 (POS: tills), the best bundle. */
-  function planOf(mods, users, tills) {
-    const m = MODULES.map((x) => x[0]).filter((k) => mods.includes(k) && !(k === 'basic' && mods.includes('plus')));
-    const u = (k) => Math.max(1, Number(typeof users === 'number' ? users : (users || {})[k]) || PRICE.users_included); const t = Math.max(1, Number(tills) || 1);
-    let best = null; let save = 0;
-    BUNDLES.forEach((b) => { if (!b.mods.every((x) => m.includes(x))) return; const v = b.mods.reduce((a, x) => a + PRICE[x], 0) - b.price; if (v > save) { save = v; best = b; } });
-    const ex = (list) => list.reduce((a, x) => a + (x === 'pos' ? (t - 1) * PRICE.extra_till : Math.max(0, u(x) - PRICE.users_included) * PRICE.extra_user), 0);
-    const lines = [];
-    if (best) lines.push({ name: `${best.name} bundle (${best.mods.map(modName).join(', ')})`, bundle: best.id, monthly: best.price + ex(best.mods) });
-    m.filter((k) => !best || !best.mods.includes(k)).forEach((k) => lines.push({ name: modName(k), module: k, monthly: PRICE[k] + ex([k]) }));
-    return { mods: m, bundle: best ? best.id : null, lines, total: lines.reduce((a, l) => a + l.monthly, 0) };
+  // Prices: US dollars a month per business (the same as riyeser_price() in team-chat.sql and website/prices.mjs).
+  // Pricing v4: two plans. Any program of a plan brings the plan: Pro Tools (list 29, founding 15) and Business Suite
+  // (list 49, founding 25); 5 users included in each plan, then US$5 a user; POS 2 registers included, US$15 a register after.
+  const PRICE = { plan_pro: 29, plan_business: 49, plan_pro_founding: 15, plan_business_founding: 25, founding_places: 500, users_included: 5, extra_user: 5, tills_included: 2, extra_till: 15, extra_company: 10 };
+  const PLANS = [{ id: 'pro', name: 'Pro Tools', mods: ['basic', 'estimate', 'as_built'] }, { id: 'business', name: 'Business Suite', mods: ['plus', 'bookings', 'calls', 'payroll', 'pos'] }];
+  /** The same sums as riyeser_plan in team-chat.sql: each plan (founding or list price) + US$5 per user over 5, + registers. */
+  function planOf(mods, users, tills, founding = false) {
+    const plans = PLANS.filter((p) => (mods || []).some((m) => p.mods.includes(m)));
+    const t = Math.max(1, Number(tills) || 1);
+    const uOf = (p) => { if (typeof users === 'number') return Math.max(1, users); const v = [p.id, ...p.mods.filter((m) => m !== 'pos')].map((k) => Number((users || {})[k])).filter((n) => n > 0); return Math.max(1, v.length ? Math.max(...v) : PRICE.users_included); };
+    const lines = plans.map((p) => { const price = PRICE[`plan_${p.id}${founding ? '_founding' : ''}`];
+      const v = price + Math.max(0, uOf(p) - PRICE.users_included) * PRICE.extra_user + (p.id === 'business' ? Math.max(0, t - PRICE.tills_included) * PRICE.extra_till : 0);
+      return { name: `${p.name}${founding ? ' (founding price)' : ''}`, plan: p.id, monthly: v }; });
+    return { mods: plans.flatMap((p) => p.mods), plans: plans.map((p) => p.id), lines, total: lines.reduce((a, l) => a + l.monthly, 0) };
   }
   const GB = 1073741824;
   const gbText = (n) => { const g = Number(n || 0) / GB; return `${g >= 10 || Number.isInteger(g) ? Math.round(g) : g.toFixed(1)} GB`; };
@@ -409,9 +406,9 @@
     const buyerOf = (ws) => { const c = cos.find((x) => x.id === ws) || {};
       return { name: c.name, legal_name: c.name + ' Pty Ltd', address: c.address || 'Suva', tax_number: c.tax_number || '50-12345-0-1', email: c.email || c.owner_email, company_code: c.company_code, contact: { name: c.owner_name, email: c.owner_email } }; };
     const linesOf = (o) => { const k = o.billing === 'yearly' ? 10 : 1;
-      const rows = planOf(o.modules, o.users || o.people, o.tills).lines.map((l) => ({ text: `${l.name}${k === 10 ? ' (a year: 10 months)' : ' (a month)'}`, amount: l.monthly * k }));
+      const rows = planOf(o.modules, o.users || o.people, o.tills, !!o.early_bird).lines.map((l) => ({ text: `${l.name}${k === 10 ? ' (a year: 10 months)' : ' (a month)'}`, amount: l.monthly * k }));
       if (Math.abs(rows.reduce((a, r) => a + r.amount, 0) - o.amount) > 0.005) return [{ text: 'Riyeser: ' + whatOf(o), amount: o.amount }];
-      if (o.first_amount != null && o.first_amount < o.amount) rows.push({ text: 'Launch offer: half price for the first 6 months', amount: o.first_amount - o.amount }); return rows; };
+      if (o.first_amount != null && o.first_amount < o.amount) rows.push({ text: 'Launch offer', amount: o.first_amount - o.amount }); return rows; };
     const docOrder = (o) => (o.method !== 'bank' ? null : bDocs[o.ref] || (bDocs[o.ref] = { kind: 'invoice', ref: o.ref, issued_at: o.created_at, due_date: o.due_date, seller: JSON.parse(JSON.stringify(entity)),
       buyer: buyerOf(o.workspace_id), what: whatOf(o), lines: linesOf(o), total: o.total, currency: 'USD', method: 'bank', reference: o.ref }));
     const orderOf = (p) => bOrders.find((o) => o.ref === p.order_ref) || {};
@@ -441,11 +438,11 @@
           modules[m] = { status: left >= 0 ? 'trial' : 'ended', active: left >= 0, trial_ends: te, paid_until: null, days_left: left >= 0 ? left : null }; }
         else if (r.status === 'active') { const left = dd(r.paid_until); modules[m] = { status: left >= 0 ? 'active' : 'ended', active: left >= 0, trial_ends: null, paid_until: r.paid_until, days_left: left >= 0 ? left : null }; }
         else { const left = r.paid_until ? dd(r.paid_until) : -1; modules[m] = { status: 'cancelled', active: left >= 0, trial_ends: null, paid_until: r.paid_until, days_left: left >= 0 ? left : null }; } });
-      const pl = plans[ws] || {}; return { workspace_id: ws, company_code: c.company_code, modules, seats: { included: 3, extra: pl.extra_users || 0, used: c.people }, extra_companies: pl.extra_companies || 0, billing: pl.billing || 'monthly', early_bird: !!pl.early_bird }; }
+      const pl = plans[ws] || {}; return { workspace_id: ws, company_code: c.company_code, modules, seats: { included: PRICE.users_included, extra: pl.extra_users || 0, used: c.people }, extra_companies: pl.extra_companies || 0, billing: pl.billing || 'monthly', early_bird: !!pl.early_bird }; }
     function demoMonthly(ws) { const l = demoLicence(ws); let mods = Object.keys(l.modules).filter((m) => l.modules[m].status === 'active');
       if (mods.includes('plus')) mods = mods.filter((m) => m !== 'basic');   // Plus includes Basics
       const people = Math.max(l.seats.used || 0, PRICE.users_included + (l.seats.extra || 0));
-      let m = planOf(mods, people, l.seats.tills || 1).total; if (l.early_bird) m *= 0.5;
+      let m = planOf(mods, people, l.seats.tills || 1, !!l.early_bird).total;
       if (mods.some((x) => x === 'basic' || x === 'plus')) m += l.extra_companies * PRICE.extra_company;
       if (l.billing === 'yearly') m *= 10 / 12; return Math.round(m * 100) / 100; }
     // Demo file storage (Riyeser Link files): 20 GB, plus extra granted here (nothing new uploads while Link is off).
@@ -704,7 +701,7 @@
       async licences() { const list = cos.map((c) => ({ c, l: demoLicence(c.id) }));
         const ending = []; list.forEach(({ c, l }) => Object.entries(l.modules).forEach(([m, v]) => { if (v.days_left != null && v.days_left <= 14) ending.push({ id: c.id, name: c.name, company_code: c.company_code, module: m, status: v.status, days_left: v.days_left }); }));
         return { monthly_estimate: list.reduce((a, x) => a + demoMonthly(x.c.id), 0), paying_companies: list.filter((x) => demoMonthly(x.c.id) > 0).length,
-          early_bird_used: Object.values(plans).filter((x) => x.early_bird).length + 37, early_bird_left: 100 - 37 - Object.values(plans).filter((x) => x.early_bird).length,
+          early_bird_used: Object.values(plans).filter((x) => x.early_bird).length + 37, early_bird_left: PRICE.founding_places - 37 - Object.values(plans).filter((x) => x.early_bird).length,
           modules: MODULES.map(([m]) => ({ module: m, active_paid: list.filter((x) => x.l.modules[m].status === 'active').length, on_trial: list.filter((x) => x.l.modules[m].status === 'trial').length,
             ended: list.filter((x) => ['ended', 'cancelled', 'closed'].includes(x.l.modules[m].status)).length,
             installed: list.filter((x) => pcsOf(x.c).some((d) => (d.programs || []).some((p) => p.id === ({ basic: 'accounting-basics', plus: 'accounting', as_built: 'services', calls: 'team' }[m] || m)))).length })),
@@ -1051,7 +1048,7 @@
           trials_ending: ending,
           conversion: MODULES.map(([m]) => { const [p30, e30] = conv(30)(m); const [p90, e90] = conv(90)(m); return { module: m, paid_30: p30, ended_30: e30, paid_90: p90, ended_90: e90 }; }),
           revenue_by_month: months.map((ms) => { const me2 = mEnd(ms); const per = {}; paidRows.filter((r) => r.since <= me2 && r.until >= ms).forEach((r) => { per[r.ws] = (per[r.ws] || 0) + 1; });
-            const est = Object.entries(per).reduce((a, [ws, n]) => { const pl = plans[ws] || {}; let v = n * 20 + (pl.extra_users || 0) * PRICE.extra_user + (pl.extra_companies || 0) * 10; if (pl.billing === 'yearly') v *= 10 / 12; if (pl.early_bird) v *= 0.5; return a + v; }, 0);
+            const est = Object.entries(per).reduce((a, [ws, n]) => { const pl = plans[ws] || {}; let v = planOf(MODULES.map((x) => x[0]).slice(0, Math.max(1, n)), PRICE.users_included + (pl.extra_users || 0), 2, !!pl.early_bird).total + (pl.extra_companies || 0) * PRICE.extra_company; if (pl.billing === 'yearly') v *= 10 / 12; if (pl.early_bird) v *= 0.5; return a + v; }, 0);
             return { month: ms, estimate: Math.round(est * 100) / 100, paying: Object.keys(per).length, new_paid: paidRows.filter((r) => r.since >= ms && r.since <= me2).length,
               lost: paidRows.filter((r) => r.until >= ms && r.until <= me2 && r.until < td).length }; }),
           revenue_by_program: MODULES.map(([m]) => { const n = cos.filter((c) => L[c.id].modules[m].status === 'active').length; return { module: m, paying: n, estimate: n * 20 }; }).sort((a, b) => b.paying - a.paying),
@@ -2150,10 +2147,10 @@
         <table class="tbl"><tr><th>Program</th><th>Installed on</th></tr>${FREE_PROGRAMS.map(([app, name]) => `<tr class="free"><td>${name}</td><td>${pcsCell(app)}</td></tr>${pcsRow(app, 2)}`).join('')}</table></details>
       <p class="muted small progfoot">${!reported ? '"Installed on" fills in once their PCs run Riyeser Central 1.8.1 or later. ' : ''}Changes reach the business's PCs the next time Riyeser Central checks in (at start-up and daily).${grant ? ` Free time up to ${lim} days applies straight away; more goes to Approvals.` : ''}</p></div>
       <div class="card" style="margin-top:14px"><h3>Plan settings</h3><form id="plan" class="grid g3 planf">
-        <label class="f"><span>Extra users <small class="muted">(${L.seats.used} people now; ${L.seats.included} included in each program, then US$${PRICE.extra_user} each per program)</small></span><input type="number" min="0" name="users" value="${L.seats.extra}"${manage ? '' : ' disabled'}></label>
+        <label class="f"><span>Extra users <small class="muted">(${L.seats.used} people now; ${L.seats.included} included in each plan, then US$${PRICE.extra_user} each per plan)</small></span><input type="number" min="0" name="users" value="${L.seats.extra}"${manage ? '' : ' disabled'}></label>
         <label class="f"><span>Extra companies</span><input type="number" min="0" name="cos" value="${L.extra_companies}"${manage ? '' : ' disabled'}></label>
         <label class="f"><span>Billing</span><select name="billing"${manage ? '' : ' disabled'}><option value="monthly"${L.billing === 'monthly' ? ' selected' : ''}>Monthly</option><option value="yearly"${L.billing === 'yearly' ? ' selected' : ''}>Yearly (2 months free)</option></select></label>
-        <label class="opt"><input type="checkbox" name="eb"${L.early_bird ? ' checked' : ''}${manage ? '' : ' disabled'}> Launch offer: half price for the first 6 months</label>
+        <label class="opt"><input type="checkbox" name="eb"${L.early_bird ? ' checked' : ''}${manage ? '' : ' disabled'}> Founding price for life (Pro Tools US$${PRICE.plan_pro_founding}, Business Suite US$${PRICE.plan_business_founding})</label>
         ${manage ? '<div><button class="btn p sm">Save plan</button></div>' : '<p class="muted small">Owners and Finance can change plans.</p>'}</form></div>
       ${storageCard(c.storage, manage)}
       ${X && X.offers && X.offers.length ? `<div class="card scroll" id="offCard" style="margin-top:14px"><h3>Free periods <small>· ${X.offers.length}</small></h3>${offersTable(X.offers)}</div>` : ''}`;
@@ -3053,7 +3050,7 @@
       <div class="tiles">${tile('Received last 30 days', pr ? money(pr.total) : '—', pr ? `${num(pr.count)} payment${Number(pr.count) === 1 ? '' : 's'} · <a href="#/payments">Invoices &amp; payments</a>` : 'payments not connected yet')}
         ${tile('Monthly recurring', real ? money(L.monthly_recurring) : '—', `${real ? `${num(L.recurring_count)} subscription${Number(L.recurring_count) === 1 ? '' : 's'} and paid invoices · ` : ''}<span class="est">list-price estimate ${money(L.monthly_estimate)}</span>`)}
         ${tile('Paying companies', num(L.paying_companies), 'at least one paid program')}
-        ${tile('On the launch offer', num(L.early_bird_used), 'businesses: half price for 6 months')}</div>
+        ${tile('On the founding price', num(L.early_bird_used), `of ${num(PRICE.founding_places)} places · ${num(L.early_bird_left)} left`)}</div>
       <div class="grid g2 licgrid"><div class="card scroll"><h3>By program <small>· click a row or a number to see the businesses</small></h3><table class="tbl lictbl" id="licTbl"><thead><tr><th>Program</th><th class="n">Paid</th><th class="n">On trial</th><th class="n">Ended</th></tr></thead><tbody>
         ${rows.map((x) => `<tr class="click" data-lrow="${x.module}"><td><b>${esc(modName(x.module))}</b></td>${cell(x, 'active_paid', 'paid')}${cell(x, 'on_trial', 'trial')}${cell(x, 'ended', 'ended')}</tr>`).join('')}</tbody></table></div>
       <div class="card" id="endSoon"><h3>Ending soon <small>· next 14 days · follow up before they lapse</small></h3>${ends.length ? `<table class="tbl endtbl"><thead><tr><th>Company</th><th>Programs</th><th class="n">Days</th></tr></thead><tbody>

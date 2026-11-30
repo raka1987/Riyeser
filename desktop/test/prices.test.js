@@ -13,6 +13,8 @@ test('F3: the desktop price list is riyeser.com\'s (website/prices.mjs), every p
   const web = await import(pathToFileURL(path.join(__dirname, '..', '..', 'website', 'prices.mjs')).href);
   assert.deepStrictEqual({ ...prices.PRICE }, { ...web.PRICE });
   assert.deepStrictEqual(prices.PAID, web.PAID);
+  assert.deepStrictEqual(prices.PLANS, web.PLANS);
+  assert.deepStrictEqual({ ...prices.FOUNDING }, { ...web.FOUNDING });
   for (const [id] of prices.PAID) assert.strictEqual(prices.usd(prices.PRICE[id]), web.usd(web.PRICE[id]));
 });
 
@@ -23,7 +25,8 @@ test('F3: Central\'s licence window, cards and messages carry no prices of their
   }
   // every price the window shows comes from the list
   const s = prices.summary();
-  for (const [id, name] of prices.PAID) assert.ok(s.includes(`${name} US$${prices.PRICE[id]}`), `${name} in the summary`);
+  for (const pl of prices.PLANS) assert.ok(s.includes(`${pl.name} US$${pl.founding}`), `${pl.name} in the summary`);
+  for (const [id, name] of prices.PAID) if (id !== 'as_built') assert.ok(s.includes(name), `${name} in the summary`);
   assert.ok(s.includes(`each extra user is US$${prices.PRICE.extra_user}`));
   assert.ok(s.includes(`Extra companies in Accounting: US$${prices.PRICE.extra_company}`));
   assert.strictEqual(licence.MODULE_PRICES.plus, `US$${prices.PRICE.plus}/month`);

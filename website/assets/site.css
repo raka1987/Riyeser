@@ -2169,3 +2169,5 @@ h2 i, h1 i { color: var(--r-blue); font-style: normal; }
 .rpill.dev { background: #EEF0FB; color: #4B3FA8; }
 .rsec-h.full { margin-top: 18px; font-size: 20px; }
 @media (max-width: 767px) { .rcard { padding: 12px; column-gap: 10px; grid-template-columns: 44px minmax(0, 1fr); } .rcard .rlogo { width: 44px; height: 44px; } .rcard-t b { font-size: 16px; } }
+
+.rplans.three { grid-template-columns: repeat(3, 1fr); } @media (max-width: 1000px) { .rplans.three { grid-template-columns: 1fr; } }

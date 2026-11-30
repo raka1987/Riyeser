@@ -23,14 +23,14 @@ const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const user = { id: 'aaaaaaaa-0000-4000-8000-000000000001', email: 'owner@sample.test', factors: [{ id: 'f1', factor_type: 'totp', status: 'verified' }] };
 const token = (aal = 'aal2') => `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: user.id, aal, amr: [{ method: 'totp', timestamp: 1 }], exp: Math.floor(Date.now() / 1000) + 3600, role: 'authenticated' })}.sig`;
 const WS = 'bbbbbbbb-0000-4000-8000-000000000001';
-// Pricing v2 (the same sums as riyeser_plan): users per program ({module: n}, else people), POS tills, bundles.
-const PRICE = { basic: 10, plus: 20, bookings: 20, calls: 20, payroll: 20, pos: 20, as_built: 10, users_included: 3, extra_user: 7, tills_included: 1, extra_till: 15 };
-const BUNDLES = [{ mods: ['plus', 'bookings', 'calls', 'payroll', 'pos'], price: 99 }];
-const bill = (mods, people, period, early, users, tills) => { const m = mods.filter((x) => !(x === 'basic' && mods.includes('plus')));
-  const u = (x) => (users && users[x]) || people; const ex = (x) => (x === 'pos' ? Math.max(0, (tills || 1) - 1) * PRICE.extra_till : PRICE.extra_user * Math.max(0, u(x) - 3));
-  let best = null; let save = 0; BUNDLES.forEach((b) => { if (b.mods.every((x) => m.includes(x))) { const v = b.mods.reduce((a, x) => a + PRICE[x], 0) - b.price; if (v > save) { save = v; best = b; } } });
-  const sum = m.reduce((a, x) => a + PRICE[x] + ex(x), 0) - save;
-  return sum * (period === 'yearly' ? 10 : 1) * (early ? 0.5 : 1); };
+// Pricing v4 (the same sums as riyeser_plan): two plans, any program brings its plan; users per plan (5 included, then
+// US$5), Business Suite 2 registers included (US$15 after); founding price unless list is asked for.
+const PLANS = [{ id: 'pro', mods: ['basic', 'estimate', 'as_built'], founding: 15, list: 29 }, { id: 'business', mods: ['plus', 'bookings', 'calls', 'payroll', 'pos'], founding: 25, list: 49 }];
+const bill = (mods, people, period, list, users, tills) => { let sum = 0;
+  PLANS.forEach((p) => { if (!(mods || []).some((m) => p.mods.includes(m))) return;
+    const v = [p.id, ...p.mods.filter((m) => m !== 'pos')].map((k) => Number((users || {})[k])).filter((n) => n > 0); const n = v.length ? Math.max(...v) : (people || 5);
+    sum += (list ? p.list : p.founding) + Math.max(0, n - 5) * 5 + (p.id === 'business' ? Math.max(0, (tills || 2) - 2) * 15 : 0); });
+  return sum * (period === 'yearly' ? 10 : 1); };
 const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
 const printShot = async (pg, name) => { if (!SHOTS) return; await pg.emulateMedia({ media: 'print' }); await pg.screenshot({ path: path.join(SHOTS, name), fullPage: true }); await pg.emulateMedia({ media: 'screen' }); };
 const shot = async (pg, name, sel) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recursive: true });
@@ -57,17 +57,17 @@ async function fakeServer(page, opts = {}) {
     const lic = { modules: { basic: { status: 'trial', active: true, trial_ends: day(60), days_left: 60 }, plus: { status: 'trial', active: true, trial_ends: day(60), days_left: 60 },
       payroll: { status: 'trial', active: true, trial_ends: day(60), days_left: 60 }, pos: { status: 'ended', active: false }, bookings: { status: 'trial', active: true, trial_ends: day(60), days_left: 60 },
       as_built: { status: 'trial', active: true, trial_ends: day(60), days_left: 60 }, calls: st.orders.some((o) => o.method === 'paypal' && o.status === 'active') ? { status: 'active', active: true, paid_until: day(90), days_left: 90 } : { status: 'trial', active: true, trial_ends: day(60), days_left: 60 } },
-      seats: { included: 3, extra: 0, used: 2 }, billing: 'monthly', early_bird: false };
+      seats: { included: 5, extra: 0, used: 2 }, billing: 'monthly', early_bird: false };
     if (fn === 'company_licence') return json(lic);
     if (opts.oldDatabase && ['my_billing', 'billing_quote', 'billing_start'].includes(fn)) return json({ code: 'PGRST202', message: `Could not find the function public.${fn} in the schema cache` }, 404);
     const owner = !opts.role || opts.role === 'owner';
     if (['my_billing', 'billing_quote', 'billing_start'].includes(fn) && !owner) return json({ code: 'P0001', message: 'Only the business owner can see prices and pay for Riyeser.' }, 400);
-    if (fn === 'billing_quote') { const amount = bill(body.mods, body.people, body.billing_period, false, body.users, body.tills); const early = !opts.noEarly;
-      return json({ modules: body.mods, people: body.people, billing: body.billing_period, amount, early_bird: early, first_amount: early ? amount / 2 : null, early_cycles: early ? (body.billing_period === 'yearly' ? 1 : 12) : 0, due_now: early ? amount / 2 : amount,
+    if (fn === 'billing_quote') { const founding = !opts.noEarly; const amount = bill(body.mods, body.people, body.billing_period, !founding, body.users, body.tills);
+      return json({ modules: body.mods, people: body.people, billing: body.billing_period, amount, founding, early_bird: founding, list_amount: bill(body.mods, body.people, body.billing_period, true, body.users, body.tills), first_amount: null, early_cycles: 0, due_now: amount,
         ...(opts.oldQuote ? {} : { charge_from: body.mods.includes('pos') ? day(0) : day(60), charged_today: body.mods.includes('pos') }) }); }
-    if (fn === 'billing_start') { const amount = bill(body.mods, body.people, body.billing_period, false, body.users, body.tills); const early = !opts.noEarly;
-      const o = { id: 'o' + (st.orders.length + 1), ref: 'RI-' + (10001 + st.orders.length), method: body.pay_method, modules: body.mods, people: body.people, billing: body.billing_period, amount,
-        first_amount: early ? amount / 2 : null, early_bird: early, early_cycles: early ? 12 : 0, total: early ? amount / 2 : amount, status: 'pending', due_date: body.pay_method === 'bank' ? day(14) : null,
+    if (fn === 'billing_start') { const early = !opts.noEarly; const amount = bill(body.mods, body.people, body.billing_period, !early, body.users, body.tills);
+      const o = { id: 'o' + (st.orders.length + 1), ref: 'RI-' + (10001 + st.orders.length), method: body.pay_method, modules: body.mods, people: body.people, billing: body.billing_period, amount, users: body.users, tills: body.tills,
+        first_amount: null, early_bird: early, early_cycles: 0, total: amount, status: 'pending', due_date: body.pay_method === 'bank' ? day(14) : null,
         created_at: new Date().toISOString(), seller };
       st.orders.unshift(o); return json(o); }
     if (fn === 'billing_cancel_invoice') { const o = st.orders.find((x) => x.ref === body.invoice_ref); o.status = 'void'; return json(null); }
@@ -94,8 +94,8 @@ async function fakeServer(page, opts = {}) {
     if (u.pathname === '/functions/v1/paypal/subscribe') {
       st.subscribeBody = body; st.subscribeAuth = r.request().headers().authorization;
       const o = { id: 'o' + (st.orders.length + 1), ref: 'RI-' + (10001 + st.orders.length), method: 'paypal', modules: body.modules, people: body.people, billing: body.billing,
-        amount: bill(body.modules, body.people, body.billing, false, body.users, body.tills), early_bird: true, early_cycles: 12, status: 'pending', created_at: new Date().toISOString(), seller };
-      o.first_amount = o.amount / 2; o.total = o.first_amount; st.orders.unshift(o);
+        amount: bill(body.modules, body.people, body.billing, false, body.users, body.tills), users: body.users, tills: body.tills, early_bird: true, early_cycles: 0, status: 'pending', created_at: new Date().toISOString(), seller };
+      o.first_amount = null; o.total = o.amount; st.orders.unshift(o);
       // instead of PayPal's page, straight back as if approved
       st.approved = true; return json({ approve_url: `${BASE}/link/?paid=${o.ref}&subscription_id=I-SUB0001&ba_token=BA-1&token=EC-1`, ref: o.ref });
     }
@@ -303,15 +303,15 @@ const noScroll = async (pg) => { const r = await pg.evaluate(() => [document.doc
   const fromJs = (f) => { const m = fs.readFileSync(path.join(root, f), 'utf8').match(/const PRICE = (\{[^}]+\})/); return Function(`return (${m[1]})`)(); };
   const sql = fs.readFileSync(path.join(root, 'team', 'team-chat.sql'), 'utf8').match(/function public\.riyeser_price\(item text\)[\s\S]*?\$\$;/)[0];
   const fromSql = Object.fromEntries([...sql.matchAll(/when '(\w+)' then (\d+)/g)].map((x) => [x[1], Number(x[2])]));
-  const keys = ['basic', 'plus', 'payroll', 'pos', 'bookings', 'calls', 'as_built', 'estimate', 'users_included', 'extra_user', 'tills_included', 'extra_till', 'extra_company'];
-  const sqlB = Object.fromEntries(['shop', 'office', 'business'].map((k) => [k, fromSql['bundle_' + k]]));
-  check(site.BUNDLES.every((x) => sqlB[x.id] === x.price), `riyeser_price() has the same bundle prices as prices.mjs (${JSON.stringify(sqlB)})`);
-  for (const f of ['team/team.js', 'hq/hq.js']) { const src = fs.readFileSync(path.join(root, f), 'utf8');
-    check(site.BUNDLES.every((x) => src.includes(`id: '${x.id}', name: '${x.name}', mods: ${JSON.stringify(x.mods).replace(/"/g, "'").replace(/,/g, ', ')}, price: ${x.price}`)), `${f} has the same bundles as prices.mjs`); }
+  // pricing v4: the two plans (list and founding price), founding places, users, registers and companies
+  const want = { ...Object.fromEntries(site.PLANS.flatMap((x) => [[`plan_${x.id}`, x.price], [`plan_${x.id}_founding`, x.founding]])), founding_places: site.FOUNDING.places,
+    ...Object.fromEntries(['users_included', 'extra_user', 'tills_included', 'extra_till', 'extra_company'].map((k) => [k, site.PRICE[k]])) };
   for (const [name, list] of [['team.js', fromJs('team/team.js')], ['hq.js', fromJs('hq/hq.js')], ['riyeser_price()', fromSql]]) {
-    const diff = keys.filter((k) => list[k] !== site.PRICE[k]);
+    const diff = Object.keys(want).filter((k) => list[k] !== want[k]);
     check(!diff.length, `${name} has the same prices as prices.mjs${diff.length ? ': differs on ' + diff.join(', ') : ''}`);
   }
+  for (const f of ['team/team.js', 'hq/hq.js']) { const src = fs.readFileSync(path.join(root, f), 'utf8');
+    check(site.PLANS.every((x) => src.includes(`id: '${x.id}', name: '${x.name}', mods: ${JSON.stringify(x.mods).replace(/"/g, "'").replace(/,/g, ', ')}`)), `${f} has the same plans as prices.mjs`); }
 
   check(!pops.length, `no browser pop-ups (confirm, prompt, alert) ${pops.join(' | ')}`);
   check(!errs.length, `no page errors ${errs.join(' | ')}`);

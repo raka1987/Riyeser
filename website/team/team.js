@@ -18,12 +18,16 @@
   const NAME = 'Riyeser Link';
   // Prices are in US dollars a month per business (the full list is on riyeser.com/pricing.html, from website/prices.mjs).
   // PRICE is the same list as PRICE in website/prices.mjs and riyeser_price() in team-chat.sql (pay-test.js checks they agree).
-  // Pricing v2: Riyeser Link (module 'calls') is a paid program; POS has tills (1 included) instead of users; bundles.
-  const PRICE = { basic: 10, plus: 20, bookings: 20, calls: 20, payroll: 20, pos: 20, as_built: 10, estimate: 10, users_included: 3, extra_user: 7, tills_included: 1, extra_till: 15, extra_company: 10 };
-  const BUNDLES = [
-    { id: 'business', name: 'Business', mods: ['plus', 'bookings', 'calls', 'payroll', 'pos'], price: 99, popular: true }];
-  const PRICE_LINK = PRICE.calls;
-  const PRICE_EXTRA_USER = PRICE.extra_user;   // each user after the 3 included, a month, per paid program
+  // Pricing v4 (1 Dec 2026): two plans. Any program of a plan comes with the whole plan; 5 users included in each, then
+  // US$5 a user; POS 2 registers included. Founding price (the first 500 businesses, for life), else the list price.
+  const PRICE = { plan_pro: 29, plan_business: 49, plan_pro_founding: 15, plan_business_founding: 25, founding_places: 500, users_included: 5, extra_user: 5, tills_included: 2, extra_till: 15, extra_company: 10 };
+  const PLANS = [
+    { id: 'pro', name: 'Pro Tools', mods: ['basic', 'estimate', 'as_built'], has: 'Invoices, Accounting Basics, PDF, Documents and Riyeser Estimate' },
+    { id: 'business', name: 'Business Suite', mods: ['plus', 'bookings', 'calls', 'payroll', 'pos'], has: 'Accounting Plus, Bookings, Riyeser Link, Payroll and POS' }];
+  const planOfMod = (m) => PLANS.find((p) => p.id === m || p.mods.includes(m)) || null;
+  const planPrice = (id, founding = true) => PRICE[`plan_${id}${founding ? '_founding' : ''}`];
+  const PRICE_LINK = PRICE.plan_business_founding;   // Riyeser Link comes with Business Suite
+  const PRICE_EXTRA_USER = PRICE.extra_user;   // each user after the 5 included, a month, per plan
   const STORAGE_GB = { link: 20 };   // Riyeser Link files per business (the database enforces it: link_storage_limit)
   const GB = 1073741824;
   const usd = (n) => `US$${n % 1 ? n.toFixed(2) : n}`;
@@ -1348,14 +1352,14 @@
 
   // The plan: each program's state, and people included (the owner's Company panel).
   // "4 people · 3 included in each program, then US$7 a month each" (PRICE_EXTRA_USER): users are charged per paid program.
-  const peopleText = (lic) => `${lic.seats.used} ${lic.seats.used === 1 ? 'person' : 'people'} · ${lic.seats.included} included per program`;
+  const peopleText = (lic) => `${lic.seats.used} ${lic.seats.used === 1 ? 'person' : 'people'} · ${PRICE.users_included} included per plan`;
   function planHtml(lic) {
     // Riyeser Estimate shows once the database sends it; its trial starts the first time it's used.
     return `<div class="plan">${[['basic', 'Accounting Basics'], ['plus', 'Accounting Plus'], ['bookings', 'Bookings'], ['calls', 'Riyeser Link'], ['payroll', 'Payroll'], ['pos', 'POS'], ['as_built', 'As Built'], ['estimate', 'Riyeser Estimate']].filter(([k]) => k !== 'estimate' || (lic.modules || {})[k]).map(([k, n]) => { const v = (lic.modules || {})[k] || {};
         const d = (x) => (x ? new Date(x).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '');
         const txt = v.status === 'active' ? `Paid${v.paid_until ? ' until ' + d(v.paid_until) : ''}` : v.status === 'trial' && v.starts_on_first_use && !v.trial_ends ? 'Free for 90 days from first use' : v.status === 'trial' ? `Free trial · ${v.days_left} day${v.days_left === 1 ? '' : 's'} left` : v.status === 'cancelled' ? (v.active ? 'Cancelled · works until ' + d(v.paid_until) : 'Cancelled') : 'Trial ended';
         return `<div><span>${n}</span><span class="pl ${v.status === 'active' ? 'ok' : v.active ? (v.days_left <= 14 ? 'warn' : '') : 'bad'}">${txt}</span></div>`; }).join('')}
-        ${lic.seats ? `<div><span>People</span><span class="pl">${peopleText(lic)}${lic.early_bird ? ' · launch offer' : ''}</span></div>` : ''}</div>`;
+        ${lic.seats ? `<div><span>People</span><span class="pl">${peopleText(lic)}${lic.early_bird ? ' · founding price' : ''}</span></div>` : ''}</div>`;
   }
   async function companyInfo(justMade) {
     const admin = isAdmin(); const t = S.team;
@@ -1542,7 +1546,7 @@
           <button class="btn" id="hsec">🔐 Security</button><button class="btn" id="hpw">🔑 Change password</button></div></section>
         ${myDetailsHtml(me, admin)}
         ${helpHtml()}
-        ${owner && lic ? `<h3 class="hsec" id="hplanv">Your plan <small>${lic.seats ? `${peopleText(lic)}${lic.early_bird ? ' · launch offer' : ''} · ` : ''}${S.billing ? 'To add programs or pay, use Billing below.' : 'To change your plan, contact Riyeser.'}</small></h3>
+        ${owner && lic ? `<h3 class="hsec" id="hplanv">Your plan <small>${lic.seats ? `${peopleText(lic)}${lic.early_bird ? ' · founding price' : ''} · ` : ''}${S.billing ? 'To add programs or pay, use Billing below.' : 'To change your plan, contact Riyeser.'}</small></h3>
         <div class="hplan">${[['basic', 'Accounting Basics'], ['plus', 'Accounting Plus'], ['bookings', 'Bookings'], ['calls', 'Riyeser Link'], ['payroll', 'Payroll'], ['pos', 'POS']]
           .filter(([k]) => lic.modules[k]).map(([k, n]) => `<div><span>${n}</span><span class="hpst">${licLine(lic, k)}${S.billing && (lic.modules[k].status === 'trial' || practiceMod(k)) ? ` <button class="btn sm p" data-buynow="${k}">Buy now</button>` : ''}</span></div>`).join('')}</div>` : ''}
         ${owner && S.homeStore ? `${lic ? '' : '<h3 class="hsec" id="hplanv">Your plan</h3>'}${storageHtml(S.homeStore)}` : ''}
@@ -1551,7 +1555,7 @@
         <h3 class="hsec">Riyeser Link</h3>
         ${linkOff() ? `<div class="hnote lk-lock" id="hlinkoff" role="status"><b>Riyeser Link is paused: chat is read-only.</b> Its 90 free days have ended. Everyone can still read every message, and nothing is deleted. ${owner ? `To send messages and make calls again, add Riyeser Link to your plan (${usd(PRICE_LINK)} a month, ${PRICE.users_included} people included). <button class="btn p sm" id="haddlink">Add Riyeser Link</button>` : `To send messages again, ask the owner to add Riyeser Link on the Riyeser home page (Add to my plan).`}</div>` : ''}
         <div class="happs"><div class="happ hteam"><img src="/assets/apps/link.png" alt=""><div><b>Riyeser Link${unread ? ` <span class="badge">${unread}</span>` : ''}</b>
-          <small>Chat and calls with the people you work with, your staff and other locations, and your office desk phones. ${usd(PRICE_LINK)} a month, free for 90 days.</small>
+          <small>Chat and calls with the people you work with, your staff and other locations, and your office desk phones. With Business Suite: ${usd(PRICE_LINK)} a month, free for 90 days.</small>
           ${linkOff() ? `<span class="pl bad">Read-only</span>` : ''} ${!owner ? '' : calls ? licLine(lic, 'calls') : '<span class="pl">Free for 90 days</span>'}</div>
           <div class="hbtns"><button class="btn p sm" id="hchat">Open</button><a class="btn sm" href="${REL}RiyeserTeam-Setup.exe">⬇ Download for Windows</a></div></div>
           ${admin ? `<button class="happ hphones" id="hphones"><span class="hpic" aria-hidden="true">☎</span><div><b>Phones</b><small>Desk phones and Riyeser Link Office: the server address for phones, who has which phone, passwords and Do not disturb.</small>${calls && owner ? licLine(lic, 'calls') : ''}</div><span class="go">Open →</span></button>` : ''}
@@ -1599,31 +1603,32 @@
   const money = (n) => `US$${Number(n || 0).toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const longDay = (d) => (d ? new Date(String(d).length === 10 ? d + 'T00:00:00' : d).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) : '');
   /** The same sums as riyeser_plan in the database (and planPrice in website/prices.mjs), no extra companies:
-   *  each program + US$7 for each user over 3 (users: {module: n}), POS 1 till included + US$15 a till, and the bundle
-   *  that saves most when the programs contain one; yearly x 10. */
-  function billFor(mods, users, period, early = false, tills = 1) {
-    const m = PAID_MODS.map((x) => x[0]).filter((k) => mods.includes(k) && !(k === 'basic' && mods.includes('plus')));
-    const u = (k) => Math.max(1, Math.round(Number(typeof users === 'number' ? users : (users || {})[k]) || PRICE.users_included));
+   *  any program of a plan brings the plan (founding or list price), + US$5 for each user over 5 in that plan
+   *  (users: {pro|business|module: n}, the most of a plan's keys; a number: everyone), Business Suite 2 registers
+   *  included + US$15 a register; yearly x 10. */
+  function billFor(mods, users, period, founding = true, tills = 1) {
+    const plans = PLANS.filter((p) => (mods || []).some((m) => p.id === m || p.mods.includes(m)));
     const t = Math.max(1, Math.round(Number(tills) || 1));
-    let best = null; let save = 0;
-    BUNDLES.forEach((b) => { if (!b.mods.every((x) => m.includes(x))) return; const v = b.mods.reduce((a, x) => a + PRICE[x], 0) - b.price; if (v > save) { save = v; best = b; } });
-    const ex = (list) => { let eu = 0; let et = 0; list.forEach((x) => { if (x === 'pos') et = Math.max(0, t - PRICE.tills_included); else eu += Math.max(0, u(x) - PRICE.users_included); }); return [eu, et]; };
-    const lines = [];
-    if (best) { const [eu, et] = ex(best.mods); lines.push({ bundle: best.id, name: `${best.name} bundle`, mods: best.mods, price: best.price, extra: eu, tills: et, monthly: best.price + eu * PRICE.extra_user + et * PRICE.extra_till }); }
-    m.filter((k) => !best || !best.mods.includes(k)).forEach((k) => { const [eu, et] = ex([k]); lines.push({ module: k, name: modLabel(k), price: PRICE[k], extra: eu, tills: et, monthly: PRICE[k] + eu * PRICE.extra_user + et * PRICE.extra_till }); });
+    const uOf = (p) => { if (typeof users === 'number') return Math.max(1, Math.round(users));
+      const v = [p.id, ...p.mods.filter((m) => m !== 'pos')].map((k) => Number((users || {})[k])).filter((n) => n > 0);
+      return Math.max(1, Math.round(v.length ? Math.max(...v) : PRICE.users_included)); };
+    const lines = plans.map((p) => { const n = uOf(p); const eu = Math.max(0, n - PRICE.users_included); const et = p.id === 'business' ? Math.max(0, t - PRICE.tills_included) : 0;
+      const price = planPrice(p.id, founding !== false);
+      return { plan: p.id, name: p.name, has: p.has, price, list: planPrice(p.id, false), founding: founding !== false, users: n, extra: eu, tills: et, monthly: price + eu * PRICE.extra_user + et * PRICE.extra_till }; });
     const monthly = lines.reduce((a, l) => a + l.monthly, 0);
-    const total = Math.round(monthly * (period === 'yearly' ? 10 : 1) * (early ? 0.5 : 1) * 100) / 100;
-    return { mods: m, lines, monthly, total, bundle: best ? best.id : null, saves: save };
+    const total = Math.round(monthly * (period === 'yearly' ? 10 : 1) * 100) / 100;
+    return { mods: plans.flatMap((p) => p.mods), plans: plans.map((p) => p.id), lines, monthly, total, users: Object.fromEntries(lines.map((l) => [l.plan, l.users])) };
   }
-  /** "Shop bundle (Accounting Basics, POS, Riyeser Link), 2 extra users × US$7, 1 extra till × US$15" */
-  const lineText = (l, incl = true) => `${l.name}${l.bundle ? ` (${l.mods.map(modLabel).join(', ')})` : ''}${l.extra ? `, ${l.extra} extra ${l.extra === 1 ? 'user' : 'users'} × ${usd(PRICE.extra_user)}` : ''}${l.tills ? `, ${l.tills} extra ${l.tills === 1 ? 'till' : 'tills'} × ${usd(PRICE.extra_till)}` : ''}${!incl || l.extra || l.tills ? '' : l.module === 'pos' ? ', 1 till, unlimited cashiers' : `, ${PRICE.users_included} users included`}`;
+  /** "Business Suite (founding price), 5 users included, 2 extra users × US$5, 1 extra register × US$15" */
+  const lineText = (l, incl = true) => `${l.name}${l.founding ? ' (founding price)' : ''}${incl ? `, ${PRICE.users_included} users included` : ''}${l.extra ? `, ${l.extra} extra ${l.extra === 1 ? 'user' : 'users'} × ${usd(PRICE.extra_user)}` : ''}${l.plan === 'business' && incl ? `, POS: ${PRICE.tills_included} registers, unlimited cashiers` : ''}${l.tills ? `, ${l.tills} extra ${l.tills === 1 ? 'register' : 'registers'} × ${usd(PRICE.extra_till)}` : ''}`;
   const payParams = () => {
-    const add = (params.get('add') || '').split(',').map((x) => x.trim().toLowerCase()).filter((x) => PAID_MODS.some((p) => p[0] === x));
+    // add=pos or add=business: any program of a plan brings the plan (as its programs)
+    const add = [...new Set((params.get('add') || '').split(',').map((x) => x.trim().toLowerCase()).flatMap((x) => { const p = planOfMod(x); return p ? p.mods : []; }))];
     // users=5 (every program, from older links) or u=basic:5,calls:8 (users per program); tills=2 (POS)
     const one = Math.max(1, Math.min(500, parseInt(params.get('users') || '', 10) || 0)) || null;
     const users = {}; if (one) add.forEach((m) => { users[m] = one; });
-    (params.get('u') || '').split(',').forEach((x) => { const [m, n] = x.split(':'); const v = parseInt(n, 10); if (PAID_MODS.some((p) => p[0] === m) && v > 0) users[m] = Math.min(500, v); });
-    const tills = Math.max(1, Math.min(100, parseInt(params.get('tills') || '', 10) || 1));
+    (params.get('u') || '').split(',').forEach((x) => { const [m, n] = x.split(':'); const v = parseInt(n, 10); const p = planOfMod(m); if (p && m !== 'pos' && v > 0) users[p.id] = Math.max(users[p.id] || 0, Math.min(500, v)); });
+    const tills = Math.max(1, Math.min(100, parseInt(params.get('tills') || '', 10) || 2));
     // buy=now (riyeser.com's Buy now buttons): "Buy now: start my paid plan today" ticked; buy=1: you choose
     return { add, users: Object.keys(users).length ? users : null, tills, period: params.get('period') === 'yearly' ? 'yearly' : 'monthly', buy: params.has('buy'), buyNow: params.get('buy') === 'now' };
   };
@@ -1647,7 +1652,7 @@
   const practiceMod = (m) => !!(S.billing && (S.billing.practice_modules || []).includes(m));
   // bank transfer only once the Billing entity has bank details (my_billing.bank_ready; an older database: the seller's account number)
   const bankReady = () => !!S.billing && (S.billing.bank_ready !== undefined ? !!S.billing.bank_ready : !!String((((S.billing.seller || {}).bank) || {}).account_number || '').trim());
-  const orderWhat = (o) => `${o.bundle ? `${(BUNDLES.find((b) => b.id === o.bundle) || { name: o.bundle }).name} bundle: ` : ''}${(o.modules || []).map(modLabel).join(', ')} · ${o.people} ${o.people === 1 ? 'person' : 'people'} · ${o.billing === 'yearly' ? 'yearly' : 'monthly'}`;
+  const orderWhat = (o) => `${(PLANS.filter((p) => (o.modules || []).some((m) => p.mods.includes(m))).map((p) => p.name).join(' + ')) || (o.modules || []).map(modLabel).join(', ')} · ${o.people} ${o.people === 1 ? 'person' : 'people'} · ${o.billing === 'yearly' ? 'yearly' : 'monthly'}`;
   function subLine(o) {
     const until = o.works_until || o.paid_through;
     if (o.status === 'pending') return '<span class="pl">Waiting for PayPal to confirm</span>';
@@ -1703,54 +1708,53 @@
     // the Billing entity has bank details
     const ppReady = !!(S.paypal && S.paypal.ready); const practice = ppReady && !!S.paypal.practice; const ppOn = ppReady && !sub;
     const bankOn = bankReady();
-    let chosen = add.length ? add.slice() : [];
-    if (chosen.includes('plus')) chosen = chosen.filter((m) => m !== 'basic');
-    // Riyeser Link counts everyone in the business (the database never charges for fewer); the rest start at the 3 included
-    const linkPeople = Math.max(PRICE.users_included, (lic.seats && lic.seats.used) || S.people.length || 1);
+    // Pricing v4: the two plans; any program of a plan brings the plan
+    const chosen = PLANS.filter((p) => add.some((m) => p.id === m || p.mods.includes(m))).map((p) => p.id);
+    // From a program's Buy now button: show just its plan; the other is one tap away.
+    const focus = chosen.length > 0;
+    // Business Suite counts everyone in the business (Riyeser Link; the database never charges for fewer)
+    const linkPeople = Math.max(1, (lic.seats && lic.seats.used) || S.people.length || 1);
     const planUsers = (lic.seats && lic.seats.users) || {};
-    const u0 = (m) => (m === 'pos' ? Math.max(1, Number(tills) || (lic.seats && lic.seats.tills) || 1) : Math.max(m === 'calls' ? linkPeople : 1, Number((users || {})[m] || planUsers[m]) || (m === 'calls' ? linkPeople : PRICE.users_included)));
-    const state = (m) => { const v = L[m] || {}; return v.status === 'active' && practiceMod(m) ? 'Practice payment (test): not paid for real' : v.status === 'active' ? `Paid to ${shortDay(v.paid_until)}` : v.status === 'trial' ? `Free trial · ${v.days_left} day${v.days_left === 1 ? '' : 's'} left` : v.status === 'cancelled' && v.active ? `Works to ${shortDay(v.paid_until)}` : 'Not active'; };
+    const uFrom = (src, p) => Math.max(0, ...[p.id, ...p.mods.filter((m) => m !== 'pos')].map((k) => Number((src || {})[k]) || 0));
+    const u0 = (p) => Math.max(p.id === 'business' ? linkPeople : 1, uFrom(users, p) || uFrom(planUsers, p) || PRICE.users_included);
+    const t0 = Math.max(PRICE.tills_included, Number(tills) || (lic.seats && lic.seats.tills) || PRICE.tills_included);
+    const state = (p) => { const v = L[p.mods[0]] || {}; const m = p.mods[0]; return v.status === 'active' && practiceMod(m) ? 'Practice payment (test): not paid for real' : v.status === 'active' ? `Paid to ${shortDay(v.paid_until)}` : v.status === 'trial' ? `Free trial · ${v.days_left} day${v.days_left === 1 ? '' : 's'} left` : v.status === 'cancelled' && v.active ? `Works to ${shortDay(v.paid_until)}` : 'Not active'; };
     modal(`<h3>${buy ? '➕ Add to my plan / Pay' : '➕ Add to my plan'}</h3>
-      <p>${buy ? 'Choose what to pay for.' : 'You\'re on the 90-day free trial: nothing to pay today. When you\'re ready, choose what to pay for here.'} Prices are per business, in US dollars, with ${PRICE.users_included} users included in each program (POS: 1 till and unlimited cashiers). Your accountant is free.</p>
-      <div class="apbund" id="apbund"><span class="muted small">Bundles:</span>${BUNDLES.map((b) => `<button type="button" class="apb${b.popular ? ' pop' : ''}" data-bundle="${b.id}"><b>${b.name}</b> ${usd(b.price)}<small>${b.mods.map(modLabel).join(' · ')}</small></button>`).join('')}</div>
-      <form id="apf"><div class="apmods">${PAID_MODS.filter(([m]) => m !== 'as_built' || chosen.includes(m)).map(([m, n]) => `<div class="apm" data-row="${m}"><label class="apmc"><input type="checkbox" name="m" value="${m}"${chosen.includes(m) ? ' checked' : ''}><span><b>${n}</b><small>${usd(PRICE[m])} a month · ${esc(state(m))}</small></span></label>
-        <label class="apn"><span>${esc(UNIT[m] || 'Users')}</span><input name="u_${m}" data-u="${m}" type="number" min="${m === 'calls' ? linkPeople : 1}" max="${m === 'pos' ? 100 : 500}" value="${u0(m)}" inputmode="numeric" aria-label="${esc(`${UNIT[m] || 'Users'} for ${n}`)}"></label></div>`).join('')}</div>
-      <p class="muted small" id="apnote" hidden>Accounting Plus includes everything in Basics, so you pay for one or the other.</p>
-      <p class="muted small">Riyeser Link counts everyone in your business who chats or takes calls (${linkPeople} now). Payroll counts office staff who run pay or approve timesheets; staff who only clock in are free.</p>
+      <p>${buy ? 'Choose what to pay for.' : 'You\'re on the 90-day free trial: nothing to pay today. When you\'re ready, choose what to pay for here.'} Two plans, each one price per business in US dollars with ${PRICE.users_included} users included (POS: ${PRICE.tills_included} registers and unlimited cashiers; multi-branch coming soon). Your accountant is free.</p>
+      <form id="apf"><div class="apmods">${PLANS.map((p) => `<div class="apm" data-row="${p.id}"${focus && !chosen.includes(p.id) ? ' hidden data-more="1"' : ''}><label class="apmc"><input type="checkbox" name="m" value="${p.id}"${chosen.includes(p.id) ? ' checked' : ''}><span><b>${p.name}</b><small>${usd(planPrice(p.id))} a month (founding price) · ${esc(p.has)} · ${esc(state(p))}</small></span></label>
+        <label class="apn"><span>Users</span><input name="u_${p.id}" data-u="${p.id}" type="number" min="${p.id === 'business' ? linkPeople : 1}" max="500" value="${u0(p)}" inputmode="numeric" aria-label="${esc(`Users for ${p.name}`)}"></label>
+        ${p.id === 'business' ? `<label class="apn"><span>POS registers</span><input name="u_tills" data-u="tills" type="number" min="1" max="100" value="${t0}" inputmode="numeric" aria-label="POS registers"></label>` : ''}</div>`).join('')}</div>
+      ${focus && chosen.length < PLANS.length ? `<button type="button" class="btn sm" id="apmore">➕ Add ${esc(PLANS.filter((p) => !chosen.includes(p.id)).map((p) => p.name).join(' or '))}</button>` : ''}
+      <p class="muted small">Business Suite counts everyone in your business who chats or takes calls in Riyeser Link (${linkPeople} now). Payroll staff who only clock in are free, and POS cashiers are unlimited.</p>
       <div class="f2 apopts"><div class="f"><span>Pay</span><label class="opt sm"><input type="radio" name="period" value="monthly"${period !== 'yearly' ? ' checked' : ''}> Monthly</label><label class="opt sm"><input type="radio" name="period" value="yearly"${period === 'yearly' ? ' checked' : ''}> Yearly (10 months for 12)</label></div></div>
       <ul class="brk" id="apbrk"></ul><div class="aptotal" id="aptotal"></div><p class="muted small" id="apeb"></p>
       <div class="apstart" id="apstart" role="radiogroup" aria-label="When to start paying" hidden>
         <label class="opt sm"><input type="radio" name="start" value="later"${buyNow ? '' : ' checked'}> <b>Start paying when my free trial ends</b><small>Nothing is charged today.</small></label>
         <label class="opt sm"><input type="radio" name="start" value="now"${buyNow ? ' checked' : ''}> <b>Buy now: start my paid plan today</b><small>The first payment is today, and your paid time starts today.</small></label></div>
       <p class="small" id="apwhen"></p><p class="muted small" id="aprepl" hidden></p>
-      <p class="muted small" id="apfree">Your free days aren't lost: paid time starts when each program's free trial ends. You can cancel any time.</p>
+      <p class="muted small" id="apfree">Your free days aren't lost: paid time starts when the free trial ends. You can cancel any time.</p>
       <div id="aperr"></div>
-      ${sub ? `<div class="ok" id="apsub">You already pay by PayPal (${esc(sub.ref)}). To change that plan, cancel it under Billing first (it keeps working to the end of what's paid), then pay for the new plan here.${bankOn ? ' Or pay for extra programs by bank transfer.' : ''}</div>` : ''}
+      ${sub ? `<div class="ok" id="apsub">You already pay by PayPal (${esc(sub.ref)}). To change that plan, cancel it under Billing first (it keeps working to the end of what's paid), then pay for the new plan here.${bankOn ? ' Or pay for the other plan by bank transfer.' : ''}</div>` : ''}
       <div class="appay"><button type="button" class="btn p" id="appaypal"${ppOn ? '' : ' hidden'}>${practice ? 'Pay with PayPal (practice: only you see this)' : 'Pay with PayPal'} <small>card or PayPal balance</small></button>
         <button type="button" class="btn" id="apbank"${bankOn ? '' : ' hidden'}>Pay by bank transfer <small>we give you an invoice</small></button></div>
       ${ppReady || !bankOn ? '' : '<p class="muted small" id="apnopp">Paying by PayPal isn\'t switched on yet, so it\'s bank transfer for now.</p>'}
       <div class="ok" id="apsoon" hidden></div>
       <div class="mfoot"><button type="button" class="btn" id="cl">${buy ? 'Cancel' : 'Not now'}</button></div></form>`, (d, close) => {
       d.querySelector('.mcard').classList.add('wide');
+      const more = d.querySelector('#apmore'); if (more) more.onclick = () => { d.querySelectorAll('[data-more]').forEach((x) => { x.hidden = false; }); more.remove(); };
       const f = d.querySelector('#apf'); let quote = null; let qn = 0;
-      const read = () => { const mods = [...f.querySelectorAll('input[name=m]:checked')].map((x) => x.value);
-        const users = {}; let tl = 1;
-        f.querySelectorAll('input[data-u]').forEach((x) => { const m = x.dataset.u; const v = Math.max(Number(x.min) || 1, Math.min(Number(x.max) || 500, parseInt(x.value, 10) || 1)); if (m === 'pos') tl = v; else if (mods.includes(m)) users[m] = v; });
+      const read = () => { const plans = [...f.querySelectorAll('input[name=m]:checked')].map((x) => x.value);
+        const users = {}; let tl = PRICE.tills_included;
+        f.querySelectorAll('input[data-u]').forEach((x) => { const k = x.dataset.u; const v = Math.max(Number(x.min) || 1, Math.min(Number(x.max) || 500, parseInt(x.value, 10) || 1)); if (k === 'tills') tl = v; else if (plans.includes(k)) users[k] = v; });
+        const mods = PLANS.filter((p) => plans.includes(p.id)).flatMap((p) => p.mods);
         const people = Math.max(1, ...Object.values(users));
         const sv = f.querySelector('input[name=start]:checked');
-        return { mods, users, tills: tl, people, period: f.querySelector('input[name=period]:checked').value, start: sv ? sv.value : 'later' }; };
-      d.querySelectorAll('[data-bundle]').forEach((b) => b.onclick = () => { const x = BUNDLES.find((y) => y.id === b.dataset.bundle);
-        f.querySelectorAll('input[name=m]').forEach((c) => { if (x.mods.includes(c.value)) c.checked = true; else if ((c.value === 'basic' && x.mods.includes('plus')) || (c.value === 'plus' && x.mods.includes('basic'))) c.checked = false; }); draw(); });
+        return { plans, mods, users, tills: tl, people, period: f.querySelector('input[name=period]:checked').value, start: sv ? sv.value : 'later' }; };
       const draw = async (e) => {
-        const t = e && e.target; const bx = (m) => f.querySelector(`input[value=${m}]`);
-        if (t === bx('plus') && t.checked) bx('basic').checked = false; if (t === bx('basic') && t.checked) bx('plus').checked = false;
-        const r = read(); const bill = billFor(r.mods, r.users, r.period, false, r.tills);
-        d.querySelector('#apnote').hidden = !r.mods.includes('plus');
-        f.querySelectorAll('.apm').forEach((row) => row.classList.toggle('on', r.mods.includes(row.dataset.row)));
-        d.querySelectorAll('[data-bundle]').forEach((b) => b.classList.toggle('on', bill.bundle === b.dataset.bundle));
-        d.querySelector('#apbrk').innerHTML = bill.lines.map((l) => `<li${l.bundle ? ' class="bundle"' : ''}><span>${esc(`${l.name}${l.bundle ? ` (${l.mods.map(modLabel).join(', ')})` : ''} (${usd(l.price)}${l.extra ? ` + ${l.extra} extra ${l.extra === 1 ? 'user' : 'users'} × ${usd(PRICE.extra_user)}` : ''}${l.tills ? ` + ${l.tills} extra ${l.tills === 1 ? 'till' : 'tills'} × ${usd(PRICE.extra_till)}` : ''}${l.extra || l.tills ? '' : l.module === 'pos' ? ', 1 till, unlimited cashiers' : `, ${PRICE.users_included} users included`})`)}</span><b>${usd(l.monthly)}</b></li>`).join('')
-          + (bill.bundle ? `<li class="save"><span>✓ Bundle price: you save ${usd(bill.saves)} a month</span><b></b></li>` : '')
-          || '<li><span>Tick a program</span><b>US$0</b></li>';
+        const r = read(); const bill = billFor(r.mods, r.users, r.period, true, r.tills);
+        f.querySelectorAll('.apm').forEach((row) => row.classList.toggle('on', r.plans.includes(row.dataset.row)));
+        d.querySelector('#apbrk').innerHTML = bill.lines.map((l) => `<li><span>${esc(`${l.name} (${usd(l.price)}${l.extra ? ` + ${l.extra} extra ${l.extra === 1 ? 'user' : 'users'} × ${usd(PRICE.extra_user)}` : ''}${l.tills ? ` + ${l.tills} extra ${l.tills === 1 ? 'register' : 'registers'} × ${usd(PRICE.extra_till)}` : ''}${l.extra || l.tills ? '' : `, ${PRICE.users_included} users included`})`)}</span><b>${usd(l.monthly)}</b></li>`).join('')
+          || '<li><span>Tick a plan</span><b>US$0</b></li>';
         d.querySelector('#aptotal').innerHTML = bill.mods.length ? `${r.period === 'yearly' ? `<b>${money(bill.total)}</b> a year <small>(${usd(bill.monthly)} a month × 10)</small>` : `<b>${money(bill.total)}</b> a month`}` : '';
         d.querySelector('.appay').hidden = !bill.mods.length || (!ppOn && !bankOn);
         // no way to pay yet: say so, with the free trial's end (the earliest of the ticked programs still on trial)
@@ -1768,7 +1772,8 @@
         if (!bill.mods.length) { d.querySelector('#apeb').textContent = ''; d.querySelector('#apwhen').textContent = ''; d.querySelector('#apstart').hidden = true; return; }
         try { const q = await api.billingQuote(S.team.id, bill.mods, r.people, r.period, r.users, r.tills); if (n !== qn) return; quote = q;
           if (Math.abs(Number(q.amount) - bill.total) > 0.005) d.querySelector('#aptotal').innerHTML = `<b>${money(q.amount)}</b> a ${r.period === 'yearly' ? 'year' : 'month'}`;
-          d.querySelector('#apeb').innerHTML = q.early_bird ? `<b>Launch offer:</b> ${money(q.first_amount)} a ${r.period === 'yearly' ? 'year for your first year' : `month for your first ${q.early_cycles} months`}, then ${money(q.amount)}.` : '';
+          d.querySelector('#apeb').innerHTML = q.founding ? `<b>Founding price:</b> yours for life (the list price is ${money(q.list_amount)} a ${r.period === 'yearly' ? 'year' : 'month'}).`
+            : q.founding === false ? `The founding places have all gone, so this is the list price.` : '';
           // PAYPAL-LIVE: still on the free trial: start when it ends (the default) or Buy now (today)
           const onTrial = q.charge_from && q.charged_today === false; d.querySelector('#apstart').hidden = !onTrial;
           const now = onTrial && r.start === 'now'; let qq = q;
@@ -1791,8 +1796,8 @@
       let busy = false;   // PAYPAL-LIVE: a double click starts one payment (the database also gives the same order)
       const go = (how) => async () => {
         if (busy) return;
-        const r = read(); const bill = billFor(r.mods, r.users, r.period, false, r.tills);
-        if (!bill.mods.length) return fail(new Error('Tick at least one program.'));
+        const r = read(); const bill = billFor(r.mods, r.users, r.period, true, r.tills);
+        if (!bill.mods.length) return fail(new Error('Tick at least one plan.'));
         const now = !d.querySelector('#apstart').hidden && r.start === 'now';
         busy = true; d.querySelectorAll('.appay button').forEach((b) => { b.disabled = true; }); d.querySelector('#aperr').innerHTML = '';
         try {
@@ -1898,11 +1903,11 @@
   }
   const buyerBlock = () => { const t = S.team; return `<div class="pd-to"><small>Bill to</small><b>${esc(t.legal_name || t.name)}</b>${[t.address, t.tax_number ? `Tax number ${t.tax_number}` : '', t.email, t.company_code ? `Riyeser ID ${t.company_code}` : ''].filter(Boolean).map((l) => `<div>${esc(l)}</div>`).join('')}</div>`; };
   function linesFor(o) {
-    const bill = billFor(o.modules || [], o.users || o.people || 3, o.billing, false, o.tills || 1);
+    const bill = billFor(o.modules || [], o.users || o.people || PRICE.users_included, o.billing, !!o.early_bird, o.tills || 1);
     const k = o.billing === 'yearly' ? 10 : 1;
     if (Math.abs(bill.total - Number(o.amount)) > 0.005) return [[`Riyeser: ${orderWhat(o)}`, Number(o.amount)]];
     const rows = bill.lines.map((l) => [`${lineText(l)}${k === 10 ? ' (a year: 10 months)' : ' (a month)'}`, l.monthly * k]);
-    if (o.first_amount != null && Number(o.first_amount) < Number(o.amount)) rows.push(['Launch offer: half price for the first 6 months', Number(o.first_amount) - Number(o.amount)]);
+    if (o.first_amount != null && Number(o.first_amount) < Number(o.amount)) rows.push(['Launch offer', Number(o.first_amount) - Number(o.amount)]);
     return rows;
   }
   const docTable = (rows, total, label) => `<table class="pd-lines"><tr><th>Description</th><th class="num">US$</th></tr>${rows.map(([t, v]) => `<tr><td>${esc(t)}</td><td class="num">${Number(v).toFixed(2)}</td></tr>`).join('')}
@@ -3037,7 +3042,7 @@
   function ccCtx() {
     const d = S.ccData || {};
     return { host: 'web', admin: isAdmin() && Mgmt.open(), owner: isOwner(), biz: true, online: navigator.onLine !== false && [d.devs, d.lic, d.hist].some((x) => x != null), loading: !S.ccData || S.ccData.ws !== S.team.id, locked: true,
-      viewPref: ccPref(), prices: PRICE, now: Date.now(), demo: DEMO, tools: mgToolsHtml(), notice: mgNoticeHtml() };
+      viewPref: ccPref(), prices: { ...PRICE, ...Object.fromEntries(PLANS.flatMap((p) => p.mods.map((m) => [m, planPrice(p.id)]))) }, now: Date.now(), demo: DEMO, tools: mgToolsHtml(), notice: mgNoticeHtml() };
   }
   function ccModel() {
     const d = S.ccData || {}; const t = S.team; const me = personOf(S.user.id) || {}; const arr = (x) => (Array.isArray(x) ? x : null);
@@ -3641,7 +3646,7 @@
   // With Riyeser Link off (its 90 days over, not paid), calls are paused like chat.
   function upsell() {
     modal(`<h3>📞 Riyeser Link is paused</h3><p>Calls, desk phones and sending messages are paused because Riyeser Link's 90 free days have ended. Nothing is deleted: everyone can still read every chat.</p>
-      ${isOwner() ? `<p>To carry on, add <b>Riyeser Link</b> to your plan: <b>${usd(PRICE_LINK)} a month per business</b> (3 users included, then ${usd(PRICE_EXTRA_USER)} a month each), with ${STORAGE_GB.link} GB of ${STORE_WHAT} and no call charges.</p>` : '<p>Ask the owner to add Riyeser Link on the Riyeser home page (<b>Add to my plan</b>).</p>'}
+      ${isOwner() ? `<p>To carry on, add <b>Riyeser Link</b> to your plan: <b>Business Suite</b>: ${usd(PRICE_LINK)} a month per business for Riyeser Link, Accounting Plus, Bookings, Payroll and POS (${PRICE.users_included} users included, then ${usd(PRICE_EXTRA_USER)} a month each), with ${STORAGE_GB.link} GB of ${STORE_WHAT} and no call charges.</p>` : '<p>Ask the owner to add Riyeser Link on the Riyeser home page (<b>Add to my plan</b>).</p>'}
       <div class="mfoot"><button class="btn" id="cl">Not now</button>${isOwner() ? '<button class="btn p" id="upadd">Add Riyeser Link</button>' : ''}</div>`, (d, close) => { d.querySelector('#cl').onclick = close; const a = d.querySelector('#upadd'); if (a) a.onclick = () => { close(); addToPlan({ add: ['calls'], buy: true }); }; });
   }
 
@@ -3900,7 +3905,7 @@
   const PH = {
     TITLE: 'Desk phones',
     UPSELL_TEAM: 'Riyeser Link is paused, so desk phones and calls are paused too. Ask the owner to add Riyeser Link on the Riyeser home page (Add to my plan).',
-    UPSELL: `Riyeser Link is paused, so desk phones and calls are paused too. Riyeser Link (chat, calls, desk phones and Riyeser Link Office) is ${usd(PRICE_LINK)} a month per business (3 users included), with no call charges. Add it on the Riyeser home page: <b>Add to my plan</b>.`,
+    UPSELL: `Riyeser Link is paused, so desk phones and calls are paused too. Riyeser Link (chat, calls, desk phones and Riyeser Link Office) comes with Business Suite: ${usd(PRICE_LINK)} a month per business (${PRICE.users_included} users included), with no call charges. Add it on the Riyeser home page: <b>Add to my plan</b>.`,
     GUIDE: ['Install <b>Riyeser Link Office</b> on a PC at the office that stays on (<b>Riyeser Central → Add a program</b>, or <a href="/downloads.html">riyeser.com → Downloads</a>).', 'Sign in with your Riyeser account.', 'Plug in desk phones.'],
     SENDING: 'Sending to Riyeser Link Office…', DONE: 'Done', SLOW: 'Riyeser Link Office hasn\'t picked this up yet. It checks every 30 seconds while the office PC is on and connected to the internet.',
     HELP: [['🔌 Power', 'Many desk phones don\'t come with a power adapter and expect power over the network cable (PoE). Buy the phone\'s power adapter, or a small PoE switch.'],
