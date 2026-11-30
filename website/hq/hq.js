@@ -2150,7 +2150,7 @@
         <label class="f"><span>Extra users <small class="muted">(${L.seats.used} people now; ${L.seats.included} included in each plan, then US$${PRICE.extra_user} each per plan)</small></span><input type="number" min="0" name="users" value="${L.seats.extra}"${manage ? '' : ' disabled'}></label>
         <label class="f"><span>Extra companies</span><input type="number" min="0" name="cos" value="${L.extra_companies}"${manage ? '' : ' disabled'}></label>
         <label class="f"><span>Billing</span><select name="billing"${manage ? '' : ' disabled'}><option value="monthly"${L.billing === 'monthly' ? ' selected' : ''}>Monthly</option><option value="yearly"${L.billing === 'yearly' ? ' selected' : ''}>Yearly (2 months free)</option></select></label>
-        <label class="opt"><input type="checkbox" name="eb"${L.early_bird ? ' checked' : ''}${manage ? '' : ' disabled'}> Founding price for life (Pro Tools US$${PRICE.plan_pro_founding}, Business Suite US$${PRICE.plan_business_founding})</label>
+        <label class="opt"><input type="checkbox" name="eb"${L.early_bird ? ' checked' : ''}${manage ? '' : ' disabled'}> Founding price, first 12 months (Pro Tools US$${PRICE.plan_pro_founding}, Business Suite US$${PRICE.plan_business_founding})</label>
         ${manage ? '<div><button class="btn p sm">Save plan</button></div>' : '<p class="muted small">Owners and Finance can change plans.</p>'}</form></div>
       ${storageCard(c.storage, manage)}
       ${X && X.offers && X.offers.length ? `<div class="card scroll" id="offCard" style="margin-top:14px"><h3>Free periods <small>· ${X.offers.length}</small></h3>${offersTable(X.offers)}</div>` : ''}`;

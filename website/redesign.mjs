@@ -204,7 +204,7 @@ export function collectionBody(c, up, extra = '') {
   const live = list.filter((p) => p.status === 'live'), dev = list.filter((p) => p.status === 'dev');
   const price = c.id === 'free' ? 'Free forever' : `${usd(COLLECTION_PRICE[c.id])} a month for every ${c.name} program · ${PRICE.users_included} users included · +${usd(PRICE.extra_user)} per extra user`;
   return `<section class="rcoll-hero c-${c.id}"><div class="rwrap rch-in"><div>${colMark(c, up, ' big')}<h1>${esc(c.name)}</h1><p class="rch-tag">${esc(c.tagline)}</p><p>${esc(c.hero)}</p>
-    <p class="rch-price">${esc(price)}</p>${c.id !== 'free' ? `<p class="rch-offer">Free for 90 days. Founding price for the first ${FOUNDING.places} businesses, kept for life (then ${usd(COLLECTION_LIST[c.id])}). <a href="${up}pricing.html">See pricing</a></p>` : ''}</div>
+    <p class="rch-price">${esc(price)}</p>${c.id !== 'free' ? `<p class="rch-offer">Free for 90 days. Founding price for the first ${FOUNDING.places} businesses, for their first ${FOUNDING.months} months (then ${usd(COLLECTION_LIST[c.id])}). <a href="${up}pricing.html">See pricing</a></p>` : ''}</div>
     <div class="rch-logos" aria-hidden="true">${live.slice(0, 6).map((p) => logo(p, up, 64)).join('')}</div></div></section>
 <section class="rwrap rcat"><div class="rcat-bar"><div class="rfield">${rIcon('search')}<label class="sr-only" for="q-${c.id}">Search ${esc(c.name)}</label><input id="q-${c.id}" type="search" placeholder="Search ${esc(c.name)}" autocomplete="off" data-grid="g-${c.id}"></div></div>
   <h2 class="rsec-h">${c.id === 'free' ? 'Open a tool' : 'Available now'} <small>(${live.length})</small></h2>
@@ -234,7 +234,7 @@ export function pricingTop(up) {
     <ul>${lines.map((l) => `<li>${rIcon('check')}${l}</li>`).join('')}</ul><a class="rbtn ${cls === 'c-free' ? 'ghost' : 'primary'}" href="${href}">${btn}</a></div>`;
   return `<section class="rprice-hero"><div class="rwrap"><h1>Simple, flexible pricing<i>.</i></h1><p>Choose the products that work for you. Start free, and upgrade when you need more.</p>
   <div class="rbill" role="group" aria-label="Billing"><button type="button" class="on" data-bill="m" aria-pressed="true">Monthly</button><button type="button" data-bill="y" aria-pressed="false">Yearly (2 months free)</button></div>
-  <div class="roffer">${rIcon('tag')}<span><b>Founding price: the first ${FOUNDING.places} businesses keep it for life.</b> After that, Pro Tools is ${usd(COLLECTION_LIST.pro)} and Business Suite ${usd(COLLECTION_LIST.business)} a month.</span></div>
+  <div class="roffer">${rIcon('tag')}<span><b>Founding price: the first ${FOUNDING.places} businesses get it for their first ${FOUNDING.months} months.</b> After that, Pro Tools is ${usd(COLLECTION_LIST.pro)} and Business Suite ${usd(COLLECTION_LIST.business)} a month.</span></div>
   <div class="rplans three">
     ${plan('c-free', 'Free Tools', 0, 'forever', [`All ${inCollection('free').filter((p) => p.status === 'live').length} free tools`, 'No account or card', 'Use them as often as you like'], 'Use Free Tools', `${up}tools/`)}
     ${plan('c-pro', 'Pro Tools', COLLECTION_PRICE.pro, '/month for all of them', ['Invoices, Accounting Basics, PDF, Documents and Estimate', `${PRICE.users_included} users included, +${usd(PRICE.extra_user)} per extra user`, 'Free for 90 days, no card'], 'Get Pro Tools', `/link/?signup&add=${PLANS[0].mods.join(',')}`, `<span class="rbadge">Founding price</span>`)}
