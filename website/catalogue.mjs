@@ -6,7 +6,7 @@
 // Display names have no "Riyeser" or "r." prefix; ids and addresses stay as they are.
 
 export const COLLECTIONS = [
-  { id: 'free', name: 'Free Tools', short: 'Free', href: 'tools/', color: 'free', icon: 'gift',
+  { id: 'free', name: 'Free Tools', short: 'Free', href: 'tools/', color: 'free', icon: 'gift', mark: 'col-free-tools',
     tagline: 'Everyday essentials. Always free.', blurb: 'Everyday essentials for work, study and personal use.',
     hero: 'Quick tools that open in your browser, on any device. No account and nothing to pay.' },
   { id: 'pro', name: 'Pro Tools', short: 'Pro', href: 'pro/', color: 'pro', icon: 'bolt', mark: 'col-pro-tools',
