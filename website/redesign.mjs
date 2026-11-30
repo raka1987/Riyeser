@@ -95,8 +95,7 @@ export const productCard = (p, up, { photo = false } = {}) => `<a class="rcard${
   <span class="rcard-foot">${colPill(p)}${statusPill(p)}${p.status === 'dev' || priceLabel(p) === 'Free' && p.collection === 'free' ? '' : `<span class="rprice">${esc(priceLabel(p))}</span>`}</span></span></a>`;
 
 const collectionCard = (c, up, photo, pos = 'center') => `<a class="rcol c-${c.id}" href="${up}${c.href}">
-  <span class="rcol-t"><span class="rcol-top"><span class="rcol-ic">${rIcon(c.icon)}</span><small class="rcol-n">${inCollection(c.id).filter((p) => !p.hidden).length} ${c.id === 'free' ? 'tools' : 'products'}${c.id === 'free' ? ' · always free' : c.id === 'pro' ? ' · US$10/month' : ' · US$20/month'}</small></span><b>${esc(c.name)}</b><span>${esc(c.blurb)}</span>
-    <span class="rcol-logos">${inCollection(c.id).filter((p) => p.status === 'live' && !p.hidden).slice(0, 5).map((p) => `<img src="${up}assets/apps/${p.logo}.png" alt="" width="30" height="30" loading="lazy">`).join('')}</span><em>Explore ${esc(c.name)} ${rIcon('arrow')}</em></span>
+  <span class="rcol-t"><span class="rcol-ic">${rIcon(c.icon)}</span><b>${esc(c.name)}</b><span>${esc(c.blurb)}</span><em>Explore ${esc(c.name)} ${rIcon('arrow')}</em></span>
   <img src="${up}assets/photos/${photo}" alt="" width="360" height="300" loading="eager" style="object-position:${pos}"></a>`;
 
 const filterBar = (id, withAll = true, counts = true) => `<div class="rtabs" role="group" aria-label="Show products" data-for="${id}">${withAll ? `<button type="button" class="rtab on" data-f="all" aria-pressed="true">All products${counts ? ` (${PRODUCTS.filter((p) => !p.hidden).length})` : ''}</button>` : ''}${COLLECTIONS.map((c) => `<button type="button" class="rtab" data-f="${c.id}" aria-pressed="false">${esc(c.name)}${counts ? ` (${inCollection(c.id).filter((p) => !p.hidden).length})` : ''}</button>`).join('')}</div>`;
@@ -106,14 +105,11 @@ export function homeBody(up, { industries, howSection }) {
   const feat = FEATURED.map(productById);
   const homeInd = ['trades', 'hotels', 'retail', 'hospitality', 'professional', 'it'].map((id) => industries.find((i) => i.id === id)).filter(Boolean);
   return `
-<section class="rhero"><div class="rhero-glow" aria-hidden="true"></div><div class="rhero-ph"><img src="${up}assets/photos/hero-riyeser-team.webp" srcset="${up}assets/photos/hero-riyeser-team-960.webp 960w, ${up}assets/photos/hero-riyeser-team.webp 1880w" sizes="(max-width: 1000px) 94vw, 660px" alt="Three Pacific workers in Riyeser shirts and hi-vis smiling at Riyeser on a laptop, with a hard hat and plans on the table" width="1880" height="837" fetchpriority="high">
-    <div class="rhero-chip" aria-hidden="true"><span class="rhc-logos">${['tool-qr', 'tool-convert', 'invoices', 'pdf', 'accounting', 'pos', 'payroll'].map((l) => `<img src="${up}assets/apps/${l}.png" alt="" width="34" height="34">`).join('')}</span><span><b>${PRODUCTS.filter((p) => !p.hidden).length} products</b> in one place</span></div>
-    <div class="rhero-chip2" aria-hidden="true">${rIcon('palm')}<span><b>Built in Fiji</b>for the Pacific</span></div></div>
+<section class="rhero"><div class="rhero-ph"><img src="${up}assets/photos/hero-riyeser-team.webp" srcset="${up}assets/photos/hero-riyeser-team-960.webp 960w, ${up}assets/photos/hero-riyeser-team.webp 1880w" sizes="(max-width: 1000px) 94vw, 660px" alt="Three Pacific workers in Riyeser shirts and hi-vis smiling at Riyeser on a laptop, with a hard hat and plans on the table" width="1880" height="837" fetchpriority="high"></div>
   <div class="rwrap rhero-in"><div class="rhero-t">
     <h1>Your work<i>.</i><br>Your business<i>.</i><br>Your Riyeser<i>.</i></h1>
     <p>A complete range of free tools, professional applications and business software, all from one place.</p>
-    <div class="rctas"><a class="rbtn primary lg" href="${up}products.html">Explore products ${rIcon('arrow')}</a><a class="rbtn glass lg" href="#how">See how it works ${rIcon('play')}</a></div>
-    <ul class="rhero-ticks"><li>${rIcon('check')}Free tools, no sign-up</li><li>${rIcon('check')}Paid programs free for 90 days</li><li>${rIcon('check')}Then ${OFFER.percent}% off for ${OFFER.months} months</li></ul></div></div></section>
+    <div class="rctas"><a class="rbtn primary lg" href="${up}products.html">Explore products ${rIcon('arrow')}</a><a class="rbtn glass lg" href="#how">See how it works ${rIcon('play')}</a></div></div></div></section>
 
 <section class="rwrap rcols" aria-label="Product collections">
   ${collectionCard(COLLECTIONS[0], up, 'hero-florist-900.webp', '70% 30%')}
@@ -130,7 +126,7 @@ export function homeBody(up, { industries, howSection }) {
 </ul></section>
 
 <section class="rwrap rfeat" aria-labelledby="feat-h">
-  <div class="rfeat-head"><div><h2 id="feat-h">Featured applications</h2><p class="rsub">Popular tools and programs. Pick a collection to see more.</p></div>${filterBar('feat-grid')}</div>
+  <div class="rfeat-head"><h2 id="feat-h">Featured applications</h2>${filterBar('feat-grid')}</div>
   <div class="rgrid five" id="feat-grid" data-featured="${FEATURED.join(',')}">${PRODUCTS.filter((p) => !p.hidden).map((p) => productCard(p, up, { photo: true }).replace('<a class="rcard', `<a${FEATURED.includes(p.id) ? ' data-feat="1"' : ' hidden'} class="rcard`)).join('')}</div>
   <p class="rmore"><a href="${up}products.html">See all products ${rIcon('arrow')}</a></p>
 </section>
