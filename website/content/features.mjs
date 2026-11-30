@@ -35,32 +35,32 @@ export const WHERE = { win: 'Windows', web: 'Web browser', phone: 'Phone browser
 export const NET = { offline: 'Works offline', lan: 'Office network', online: 'Needs internet' };
 
 // The release the register was checked against (the program versions are in that release's notes on GitHub).
-export const CHECKED = { date: '30 November 2026', release: 'riyeser-2026.11.30-80' };
+export const CHECKED = { date: '30 November 2026', release: 'riyeser-2026.11.30-84' };
 
 // ---------- each program at a glance ----------
 // runs: where it runs · net: internet in one line · account: is a Riyeser account needed · hw: hardware in one line
 // countries: what it is set up for · version: in the release above
 export const FACTS = {
-  central: { version: '1.11.0', runs: 'Windows 10 and 11 PCs', net: 'Works offline. Needs the internet to download and update programs, and for Online connections.',
+  central: { version: '1.13.0', runs: 'Windows 10 and 11 PCs', net: 'Works offline. Needs the internet to download and update programs, and for Online connections.',
     account: 'Not needed. Sign in with a free Riyeser account only to link the PC to your business (Riyeser Link, Online connections, a paid plan).',
     hw: 'Any PC that runs Windows 10 or 11.', countries: 'Any country.' },
   documents: { version: '1.0.0', runs: 'Windows 10 and 11 PCs; the library can sit on a shared network folder',
     net: 'Works offline. A shared library needs the office network.', account: 'Not needed.',
     hw: 'Scanners through Windows\' own scan window; scan-to-folder steps for HP, Canon, Brother, Ricoh, Kyocera and Epson office printers (not yet verified on each model).',
     countries: 'Any country. Reading scans (OCR) is set up for English text.' },
-  invoices: { version: '2.11.9', runs: 'Windows 10 and 11 PCs', net: 'Works offline. Emailing an invoice needs the internet and your email settings.',
+  invoices: { version: '2.12.0', runs: 'Windows 10 and 11 PCs', net: 'Works offline. Emailing an invoice needs the internet and your email settings.',
     account: 'Not needed.', hw: 'Any printer Windows can print to.', countries: 'Any country: pick yours at set-up and it fills in a starting point (tax name, rate and tax number label, currency, financial year, date format, time zone) for you to check and confirm. Rates are a starting point: check them with your accountant or tax office.' },
   pdf: { version: '0.26.0', runs: 'Windows 10 and 11 PCs', net: 'Works offline.', account: 'Not needed.', hw: 'Any PC that runs Windows 10 or 11.', countries: 'Any country.' },
-  'accounting-basics': { version: '2.11.9', runs: 'Windows 10 and 11 PCs', net: 'Works offline. Online orders and bookings from your website need the internet.',
+  'accounting-basics': { version: '2.12.0', runs: 'Windows 10 and 11 PCs', net: 'Works offline. Online orders and bookings from your website need the internet.',
     account: 'Not needed for the 90-day trial. A free Riyeser account is needed to buy.', hw: 'Any printer Windows can print to.',
     countries: 'Any country: pick yours at set-up and it fills in a starting point (tax name, rate and tax number label, currency, financial year, date format, time zone) for you to check and confirm. Australian files get the BAS / GST report; other countries a tax summary under their own tax name. Not confirmed compliance: check with your accountant.' },
-  accounting: { version: '2.11.9', runs: 'Windows 10 and 11 PCs', net: 'Works offline. Online orders and bookings from your website need the internet.',
+  accounting: { version: '2.12.0', runs: 'Windows 10 and 11 PCs', net: 'Works offline. Online orders and bookings from your website need the internet.',
     account: 'Not needed for the 90-day trial. A free Riyeser account is needed to buy.', hw: 'Any printer Windows can print to.',
     countries: 'Any country: pick yours at set-up and it fills in a starting point (tax name, rate and tax number label, currency, financial year, date format, time zone) for you to check and confirm. Australian files get the BAS / GST report; other countries a tax summary under their own tax name. Its own payroll is an Australian estimate only (see below).' },
-  bookings: { version: '2.11.9', runs: 'Windows 10 and 11 PCs; on-site sign-off on a phone or tablet on the same network',
+  bookings: { version: '2.12.0', runs: 'Windows 10 and 11 PCs; on-site sign-off on a phone or tablet on the same network',
     net: 'Works offline. Online bookings from your website or booking page need the internet.', account: 'Not needed for the 90-day trial. Online bookings need a Riyeser account.',
     hw: 'A phone or tablet camera for job photos and signatures.', countries: 'Any country: uses the company file\'s country settings (currency, date format, time zone and tax).' },
-  estimate: { version: '2.11.9', runs: 'Windows 10 and 11 PCs', net: 'Works offline, except measuring on the map (satellite imagery needs the internet).',
+  estimate: { version: '2.12.0', runs: 'Windows 10 and 11 PCs', net: 'Works offline, except measuring on the map (satellite imagery needs the internet).',
     account: 'Not needed for the 90-day trial (counted from the first time you use it).', hw: 'A laser measurer is optional: you type its readings in.',
     countries: 'Any country: metric or imperial, your own currency, tax name and date format.' },
   link: { version: '1.1.2', runs: 'Windows PCs (the Riyeser Link app), any web browser, and phones through the browser',
@@ -73,7 +73,7 @@ export const FACTS = {
   payroll: { version: '2.4.0', runs: 'Windows 10 and 11 PCs (staff use the time clock on a shared PC)', net: 'Works offline. Emailing payslips needs the internet and your email settings.',
     account: 'Not needed for the 90-day trial. A free Riyeser account is needed to buy.', hw: 'A shared PC or tablet for the time clock.',
     countries: 'Built around Fiji\'s PAYE and FNPF: you enter the rates in Payroll rules. Australian (PAYG, super, Single Touch Payroll) and New Zealand (PAYE, KiwiSaver) payroll are not built in.' },
-  pos: { version: '2.11.9', runs: 'Windows 10 and 11 PCs (touch screens work); the kitchen screen in any tablet or PC browser on the same network', net: 'Works offline. Online shop orders need the internet.',
+  pos: { version: '2.12.0', runs: 'Windows 10 and 11 PCs (touch screens work); the kitchen screen in any tablet or PC browser on the same network', net: 'Works offline. Online shop orders need the internet.',
     account: 'Not needed for the 90-day trial. A free Riyeser account is needed to buy.',
     hw: 'Receipts print through Windows (80 mm, 58 mm or your own paper width), or straight to an ESC/POS receipt printer with no print box (beta); kitchen printers (beta); barcode scanners that type like a keyboard (beta); cash drawers that plug into an ESC/POS receipt printer (beta); your own EFTPOS machine, not linked. The beta hardware is not yet tested on real devices. See the hardware page.',
     countries: 'Receipts use the company file\'s country settings: its tax name, tax number label and currency.' },
@@ -91,6 +91,8 @@ export const FEATURES = [
   ['central', 'Money owed, overdue invoices and bills to pay, from Riyeser Accounting', 'available', W, 'offline', 'Free (needs Accounting)', 'desktop/src/renderer/launcher.js'],
   ['central', 'Demo mode with a sample business, kept apart from your real records', 'available', W, 'offline', 'Free', 'desktop/src/central/demo.js; riyeser/demo_mode.py'],
   ['central', 'Online connections: bookings, orders and enquiries from your website collected every minute', 'beta', W, 'online', 'Needs Bookings, POS or Accounting', 'desktop/src/central/online-sync.js; supabase/functions/api (main)'],
+  ['central', 'Control centre › Communications: every office-phone setting in Central (extensions, desk phones, Add phone, Connection check, ring groups, Sites & relay, call history, phone settings), nothing opens another app', 'available', W, 'lan', 'Free (the office phones come with Riyeser Link)', 'desktop/src/renderer/cc-phones.js, control-centre.js; test/cc-phones.test.js, control-centre-phone-tabs.test.js (Central 1.12.0, 1.13.0)'],
+  ['central', 'Passes Convert to Sale from the online Riyeser Bookings to POS and Invoices on this PC, and reports back when it is billed or paid', 'available', W, 'online', 'Needs Bookings, and POS or Invoices', 'desktop/src/central (Central 1.11.0); riyeser/booking_handoff.py (main)'],
   ['central', 'Mac and Linux versions', 'no', [], 'offline', '—', 'desktop/package.json (Windows NSIS builds only)'],
   // Riyeser Documents (free)
   ['documents', 'Shared document library with department folders', 'available', W, 'lan', 'Free', 'desktop/src/documents/library.js'],
@@ -150,6 +152,10 @@ export const FEATURES = [
   ['bookings', 'Day and week calendar for staff or tables, with double-booking warnings', 'available', W, 'offline', 'Bookings', 'riyeser/views/bookings.py, bookings_site.py'],
   ['bookings', 'Trades jobs with visits, checklists, photos and on-screen customer signature', 'available', W, 'lan', 'Bookings', 'riyeser/views/bookings.py, bookings_site.py'],
   ['bookings', 'Uses the company file\'s country and tax settings (currency, date format, time zone, tax code)', 'available', W, 'offline', 'Bookings', 'riyeser/countries.py, countries.json (main, APP-023)'],
+  ['bookings', 'New Bookings screens on the PC: Today at a glance, a team schedule by day, week, month or agenda (drag a booking to move it), bookings, customers and set-up', 'available', W, 'offline', 'Bookings', 'riyeser/static/bookings2/app.js, views/bk2.py, bk_local.py (2.11.7, main)'],
+  ['bookings', 'New booking: tap a day, then a free time for each person; Anyone free gives it to whoever has the fewest bookings that day and says who and why', 'available', W, 'offline', 'Bookings', 'riyeser/bk_local.py pick(); tests (2.11.9, main)'],
+  ['bookings', 'Cancel a booking with a reason; customers who often cancel or don\'t show are flagged', 'available', W, 'offline', 'Bookings', 'riyeser/static/bookings2/app.js; bk_local.py cancel()'],
+  ['bookings', 'Convert to Sale: a finished booking opens as a held sale in POS or a quote in Invoices, with the customer already chosen', 'available', W, 'offline', 'Bookings, and POS or Invoices', 'riyeser/bk_local.py convert(); views/pos.py From Bookings (2.11.5, 2.11.7, main)'],
   ['bookings', 'Invoice a finished job in one click', 'available', W, 'offline', 'Bookings', 'riyeser/views/bookings.py, bookings_site.py'],
   ['bookings', 'Customers book online: a booking form on your website or your own riyeser.com/book page', 'beta', ['win', 'web', 'phone'], 'online', 'Bookings (and a Riyeser account)', 'supabase/functions/api routes /v1/bookings, /v1/pages; website/book; website/widget'],
   ['bookings', 'Reminder emails the day before (your own email settings)', 'available', W, 'online', 'Bookings', 'riyeser/views/bookings.py reminder() (S51)'],
@@ -212,6 +218,13 @@ export const FEATURES = [
   ['pos', 'Receipts print straight to the receipt printer with no print box (ESC/POS printers installed in Windows; not yet tested on real devices)', 'beta', W, 'offline', 'POS', 'main feat/pos-pins: riyeser/pos_print.py (tested with a fake printer)'],
   ['pos', 'Barcode scanner settings: prefix and suffix, scans caught anywhere on the till screen, a beep, and what to do with an unknown barcode (not yet tested on real devices)', 'beta', W, 'offline', 'POS', 'main feat/pos-pins: riyeser/static/pos-scanner.js; tests/test_pos_hardware.py'],
   ['pos', 'Kitchen printers: each kitchen or bar station prints its dockets on its own printer (not yet tested on real devices)', 'beta', W, 'lan', 'POS', 'main feat/pos-pins: riyeser/views/pos_kitchen.py, pos_print.docket_job'],
+  ['pos', 'Sign-in screen: Cashier Login (a Till PIN, straight to the till) or Admin Login (username and password, for the back office); a locked till goes back to it', 'available', W, 'offline', 'POS', 'main: riyeser/templates/auth/login_pos.html, views/auth.py, views/pos_cashier.py (2.12.0)'],
+  ['pos', 'Returns and exchanges: refund from any receipt (scan its barcode), exchange in one sale, faulty items kept off the shelf; returns without a receipt need a manager', 'available', W, 'offline', 'POS', 'main: riyeser/templates/pos/_returns.html, views/pos_credit.py; tests/test_pos_returns.py (2.12.0)'],
+  ['pos', 'Store credit: refund to a voucher with its own code and slip, then pay with it later (part of it can be used)', 'available', W, 'offline', 'POS', 'main: riyeser/views/pos_credit.py; tests/test_pos_credit.py (2.12.0)'],
+  ['pos', 'Sales reports for any dates (administrators, in the back office): GST summary for the BAS, by day, payment, till and cashier, every product and category, and voids, refunds and No sale to check; PDF, CSV and email', 'available', W, 'offline', 'POS', 'main: riyeser/views/pos_reports.py, templates/pos/reports.html; tests/test_pos_reports.py (2.12.0)'],
+  ['pos', 'From Bookings on the till: Convert to Sale from Riyeser Bookings opens a held sale with the customer', 'available', W, 'offline', 'POS (and Bookings)', 'main: riyeser/views/pos.py, booking_handoff.py (2.11.5)'],
+  ['pos', 'Ready on the till when the kitchen screen marks an order done (a beep, then Collected)', 'available', W, 'lan', 'POS', 'main: riyeser/views/kds.py, templates/pos/front.html (2.11.6)'],
+  ['pos', 'A small "Powered by Riyeser" line on receipts, invoices and other documents; a paid plan can switch it off in Business details & branding', 'available', W, 'offline', 'POS', 'main: riyeser/pos_print.py, pdf.py, views/branding.py, templates/core/branding.html'],
   ['pos', 'Receipts carry your business details & branding: logo, name, legal name, tax number and contacts, and your receipt note', 'available', W, 'offline', 'POS', 'main feat/branding, feat/pos-pins: riyeser/pos_print.py receipt_brand(), brand_logo()'],
 ];
 
