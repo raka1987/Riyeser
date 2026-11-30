@@ -24,7 +24,7 @@ const page = (tab, c = ctx(), m = CC.sample(now)) => CC.render(m, c, { sec: 'com
 
 test('the three tabs are in Communications in Riyeser Central, and not on the website', () => {
   const labels = (c) => CC.tabsOf('communications', c, 'simple').filter((t) => !t.planned).map((t) => t.label);
-  assert.deepStrictEqual(labels(owner), ['Overview', 'Extensions', 'Desk phones', 'Add phone', 'Connection check', 'Ring groups', 'Sites & relay', 'Call history', 'Phone settings']);
+  assert.deepStrictEqual(labels(owner), ['Overview', 'Phone system', 'Extensions', 'Desk phones', 'Ring groups', 'Sites & relay', 'Troubleshoot', 'Call history']);
   assert.deepStrictEqual(labels({ ...owner, host: 'web' }), ['Overview', 'Extensions', 'Desk phones', 'Ring groups', 'Call history']);
   const site = fs.readFileSync(path.join(__dirname, '..', '..', 'website', 'team', 'control-centre.js'), 'utf8');
   assert.strictEqual(site, fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'control-centre.js'), 'utf8'), 'the website has the same file');
@@ -37,7 +37,7 @@ test('Add phone: new phones found on the network, each with an extension to choo
   assert.match(html, /<select data-cc-ext[^>]*><option value="101">101 · Ricky Mcculloch<\/option><option value="102">102 · Front desk<\/option><\/select>/);
   assert.match(html, /data-cc-act="phone-assign" data-mac="805ec01a243e" data-vendor="yealink"/);
   assert.match(html, /data-cc-act="phone-ignore" data-mac="805ec01a243e"/);
-  assert.match(html, /data-cc-tab="add">Add phone <i class="cc-cnt w">1<\/i>/, 'one new phone waiting');
+  assert.match(html, /data-cc-tab="phones">Desk phones <i class="cc-cnt w">1 new<\/i>/, 'one new phone waiting: the only kind of number on a tab, in amber');
   assert.match(text(html), /can’t call outside numbers or emergency services/);
   // nothing found: how to plug one in, no Give buttons
   const none = page('add', ctx({ phoneSys: sys({ found: [] }) }));
@@ -63,10 +63,10 @@ test('Connection check: each part of the phone system, a fix where there is one,
   assert.match(t, /Offline since 3 h ago/);
   assert.match(html, /data-cc-act="phone-restart" data-mac="001565000002" data-name="Front desk"/);
   // the problems count on the tab: firewall, address, sleep and the offline phone
-  assert.match(html, /data-cc-tab="check">Connection check <i class="cc-cnt w">4<\/i>/);
+  assert.match(html, /data-cc-tab="check">Troubleshoot <i class="cc-cnt w">4<\/i>/);
   // all good: no count
   const ok = sys(); ok.phones = ok.phones.map((x) => ({ ...x, registered: true }));
-  assert.ok(!/data-cc-tab="check">Connection check <i/.test(page('check', ctx({ phoneSys: ok }))));
+  assert.ok(!/data-cc-tab="check">Troubleshoot <i/.test(page('check', ctx({ phoneSys: ok }))));
 });
 
 test('Sites & relay: the relay, this site and the checklist with its one-click fixes', () => {

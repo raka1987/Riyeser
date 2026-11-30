@@ -222,3 +222,10 @@
 .cc-card { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; padding: 12px 14px; border: 1px solid var(--cc-line); border-radius: 12px; margin-bottom: 10px; } .cc-card:last-child { margin-bottom: 0; }
 .cc-soft { margin: 10px 0; padding: 12px 14px; border-radius: 12px; background: var(--cc-panel-2); border: 1px solid var(--cc-line); }
 .cc-center { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 36px 20px; } .cc-center .cc-p { max-width: 520px; }
+.cc-tabs[aria-label="Communications"] .cc-tab[data-cc-tab="check"] { margin-left: 14px; position: relative; }
+.cc-tabs[aria-label="Communications"] .cc-tab[data-cc-tab="check"]::before { content: ""; position: absolute; left: -9px; top: 25%; bottom: 25%; border-left: 1px solid var(--cc-line); }
+.cc-status { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; } .cc-status > .cc-t { flex: 1 1 260px; min-width: 0; display: grid; gap: 2px; } .cc-status > .cc-t small { color: var(--cc-muted); }
+.cc-status > .cc-dot.is-ok { color: var(--cc-ok); } .cc-status > .cc-dot.is-warn { color: var(--cc-warn); }
+.cc-card > .cc-grow { flex: 1 1 220px; } .cc-card .cc-sub { overflow-wrap: anywhere; }
+.cc-sect { margin: 22px 0 10px; font-size: 15px; font-weight: 650; }
+.cc-more-box { margin-top: 10px; } .cc-more-box > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--cc-accent); padding: 4px 0; } .cc-more-box[open] > summary { margin-bottom: 8px; }

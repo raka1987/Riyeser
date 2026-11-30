@@ -27,16 +27,16 @@ const model = () => { const m = CC.sample(now); m.branches = m.branches.map((b, 
 const page = (tab, ctx = on(), m = model()) => CC.render(m, ctx, { sec: 'communications', tab });
 const reset = () => Object.assign(P.S, { editPhone: '', editGroup: null, manual: null, homeOut: null, bulk: { text: '', rows: [], prev: null, mode: 'wait', start: '101' } });
 
-test('every tab of Communications in Central, phones running here or not, draws without gaps; Phone settings is new', () => {
+test('Communications in Central, in setup order (1.13.1): every tab draws without gaps, phones running here or not', () => {
   reset();
   const tabs = CC.tabsOf('communications', base, 'simple').filter((t) => !t.planned).map((t) => t.id);
-  assert.deepStrictEqual(tabs, ['overview', 'extensions', 'phones', 'add', 'check', 'groups', 'sites', 'calls', 'phonesettings']);
+  assert.deepStrictEqual(tabs, ['overview', 'system', 'extensions', 'phones', 'groups', 'sites', 'check', 'calls']);
   for (const ctx of [on(), off]) for (const t of tabs) assert.ok(!/undefined|NaN|\[object/.test(text(page(t, ctx))), `${t} ${ctx.phones.running ? 'running' : 'not running'}`);
 });
 
 test('nothing opens another window or the website for the phones: no Office phones buttons, no riyeser.com links', () => {
   reset();
-  for (const t of ['overview', 'extensions', 'phones', 'add', 'check', 'groups', 'sites', 'calls', 'phonesettings']) {
+  for (const t of ['overview', 'system', 'extensions', 'phones', 'groups', 'sites', 'check', 'calls']) {
     const h = page(t, on({ relayChecks: { unused: false, steps: [{ k: 'service', s: 'fail', t: 'x', fix: { act: 'relayhost', label: 'Set it up' } }] } }));
     assert.ok(!/phones-open|data-web=|Open Office phones|Open Riyeser Link Office/.test(h), t);
   }
@@ -44,12 +44,13 @@ test('nothing opens another window or the website for the phones: no Office phon
 
 test('not running here: a banner says where the phones ran, with Run the office phones here, and the full screens still show', () => {
   reset();
-  for (const t of ['add', 'check', 'sites', 'phonesettings']) {
+  assert.match(text(page('system', off)), /Run the phones on this PC .*They last ran on HQ-SERVER.*Run the office phones on this PC/);
+  for (const t of ['phones', 'check', 'sites']) {
     const h = page(t, off);
     assert.match(text(h), /The office phones aren’t running on this PC\. They last ran on HQ-SERVER/, t);
     assert.match(h, /data-cc-act="phones-on">Run the office phones here/, t);
   }
-  assert.match(text(page('add', off)), /Add a phone by hand Brand .*MAC address \(on the sticker\).*Rings extension.*Where is it\?/);
+  assert.match(text(page('phones', off)), /Add a phone by hand Brand .*MAC address \(on the sticker\).*Rings extension.*Where is it\?/);
   assert.match(text(page('sites', off)), /Calls between sites \(Riyeser relay\).*Connect a branch.*Phones at home/);
 });
 
@@ -71,24 +72,24 @@ test('Desk phones: Edit opens the phone’s name, place, extension, Take it back
   assert.match(t, /Yealink’s own settings Name on the screen Clock .*Ring volume \(1–15\)/);
   assert.match(h, /<option value="24" selected>24-hour<\/option>/);
   assert.ok(!/Language|Ringtone/.test(t), 'only what this phone supports');
-  reset(); assert.match(text(page('phones', on({ phoneSys: { ...sys(), phones: [] } }))), /No desk phones yet .*Add a desk phone/);
+  reset(); assert.match(text(page('phones', on({ phoneSys: { ...sys(), phones: [] } }))), /No desk phones yet .*Add desk phones .*Add a phone by hand/);
 });
 
 test('Add phone: found phones get an extension and Add; by hand with brand and MAC; several from a CSV with a check first', () => {
   reset();
-  const h = page('add');
+  const h = page('phones');
   assert.match(h, /class="cc-card"[\s\S]*Yealink T31P[\s\S]*<select data-cc-ext>[\s\S]*data-cc-act="phone-assign" data-mac="805ec01a243e"/);
   assert.match(h, /data-ccp-form="byhand"[\s\S]*name="brand"[\s\S]*name="mac"[\s\S]*name="ext"[\s\S]*name="location"[\s\S]*data-cc-act="phone-byhand"/);
   assert.match(h, /data-cc-act="bulk-file"[\s\S]*data-cc-act="bulk-template"[\s\S]*data-cc-act="bulk-check"/);
   P.S.bulk.prev = { rows: [{ macText: '00:15:65:12:34:56', vendorName: 'Yealink', ext: '103', newExt: true, extName: 'Phone 103', state: 'ok', notes: [] }], counts: { add: 1, skip: 0, error: 0, warn: 0 } };
-  assert.match(text(page('add')), /Add 1 phone .*00:15:65:12:34:56 Yealink 103 \(new: Phone 103\) Ready/);
+  assert.match(text(page('phones')), /Add 1 phone .*00:15:65:12:34:56 Yealink 103 \(new: Phone 103\) Ready/);
   reset();
 });
 
 test('Connection check: the service, each desk phone with Ring it, and a test call; the address fix stays on this page', () => {
   reset();
   const h = page('check', on({ phoneSys: { ...sys(), addressStable: false } }));
-  assert.match(h, /data-cc-go="communications:phonesettings"[^>]*>Fix it/);
+  assert.match(h, /data-cc-go="communications:system"[^>]*>Fix it/);
   assert.match(h, /data-ccp-form="test"[\s\S]*name="mac"[\s\S]*data-cc-act="phone-find"/);
 });
 
@@ -120,20 +121,20 @@ test('Sites & relay: turn calls between sites on or off, disconnect a site, bran
   reset();
 });
 
-test('Call history and Phone settings come from this PC', () => {
+test('Call history, Phone system and Troubleshoot come from this PC', () => {
   reset();
   assert.match(text(page('calls')), /101 · Ricky 102 · Front desk 2 min/);
-  const s = page('phonesettings'); const t = text(s);
+  const s = page('system'); const t = text(s);
   assert.match(s, /data-cc-act="set-sww" checked/); assert.match(s, /data-cc-act="set-pub">/);
-  assert.match(t, /This PC’s address Address 192\.168\.1\.20 .*Router 192\.168\.1\.1/); assert.match(s, /data-cc-act="set-adapter"/); assert.match(s, /data-cc-act="fixed-set"/);
-  assert.match(s, /data-cc-act="ph-export"[\s\S]*data-cc-act="ph-import"[\s\S]*data-cc-act="ph-logs"/);
-  assert.match(t, /Change history Gave phone 80:5E:C0:1A:24:3E to extension 101/);
+  assert.match(t, /1\. Run the phones on this PC .*2\. Keep its address steady Address 192\.168\.1\.20 .*Router 192\.168\.1\.1.*3\. Windows and the internet/); assert.match(s, /data-cc-act="set-adapter"/); assert.match(s, /data-cc-act="fixed-set"/);
+  assert.match(s, /data-cc-act="ph-export"[\s\S]*data-cc-act="ph-import"/); assert.match(page('check'), /data-cc-act="ph-logs"/);
+  assert.match(text(page('check')), /Change history Open the logs folder Gave phone 80:5E:C0:1A:24:3E to extension 101/);
   assert.match(t, /Signed in Arknet Fiji/);
 });
 
 test('the buttons: every one drawn is handled, needs the phones here when it changes this PC, and uses channels and actions that exist', async () => {
   reset();
-  const all = ['overview', 'extensions', 'phones', 'add', 'check', 'groups', 'sites', 'calls', 'phonesettings'].map((t) => page(t, on({ relayChecks: { unused: false, steps: [{ k: 'test', s: 'warn', t: '', fix: { act: 'testcall', label: 'Test call' } }] } }))).join('');
+  const all = ['overview', 'system', 'extensions', 'phones', 'groups', 'sites', 'check', 'calls'].map((t) => page(t, on({ relayChecks: { unused: false, steps: [{ k: 'test', s: 'warn', t: '', fix: { act: 'testcall', label: 'Test call' } }] } }))).join('');
   P.S.editPhone = '001565000001'; const m = model(); P.S.editGroup = m.comms.groups[0].id; const more = page('phones') + page('groups', on(), m); reset();
   const central = src('renderer/central.js'); const cc = src('renderer/control-centre.js');
   for (const a of new Set([...(all + more).matchAll(/data-cc-act="([a-z-]+)"/g)].map((x) => x[1]))) assert.ok(P.ACTS.has(a) || central.includes(`name === '${a}'`) || cc.includes(`name === '${a}'`), `handled: ${a}`);
