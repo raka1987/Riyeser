@@ -618,7 +618,7 @@ const WEB_TOOLS = [
   { id: 'image', name: 'Riyeser Image', short: 'Image', tag: 'Resize, crop and compress photos', card: 'Resize, crop, rotate and compress photos, one at a time or in a batch.' },
 ].map((t) => ({ ...t, href: `/tools/${t.id}/`, icon: `tool-${t.id}` }));
 const toolImg = (t, up, cls) => `<img class="appicon${cls ? ` ${cls}` : ''}" src="${up}assets/apps/${t.icon}.png" alt="" width="80" height="80">`;
-const toolsMenu = (up) => `<div class="mtools" aria-label="Free online tools, in your browser">${WEB_TOOLS.map((t) => `<a href="${t.href}" title="${esc(t.tag)}">${toolImg(t, up, 'mi')}<span>${esc(t.short)}</span></a>`).join('')}</div><a class="mtools-all" href="/tools/">All free tools ${ARR}</a>`;
+const toolsMenu = (up) => `<div class="mtools" aria-label="Free online tools, in your browser">${WEB_TOOLS.map((t) => `<a href="${t.href}" title="${esc(t.tag)}">${toolImg(t, up, 'mi')}<span>${esc(t.short)}</span></a>`).join('')}</div>`;
 const toolCard = (t, up) => `<a class="card pcard2" href="${t.href}"><div class="icon"><img src="${up}assets/apps/${t.icon}.png" alt="" width="80" height="80"></div><h3>${esc(t.short)}</h3><p>${esc(t.card)}</p>
 <div class="cfoot"><span class="cp"><b class="free">Free</b></span><span class="more">Open ${ARR}</span>
 <small class="cq">Use online or install · any device</small></div></a>`;
