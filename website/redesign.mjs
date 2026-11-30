@@ -28,6 +28,7 @@ export const RI = {
   person: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   rocket: '<path d="M5 15c-1.5 1.3-2 5-2 5s3.7-.5 5-2c.7-.8.7-2.1 0-2.9a2.1 2.1 0 0 0-3 0z"/><path d="M12 15l-3-3a22 22 0 0 1 2-4A12.9 12.9 0 0 1 22 2c0 2.7-.8 7.5-6 11a22.4 22.4 0 0 1-4 2z"/><path d="M9 12H4s.6-3 2-4c1.6-1.1 5 0 5 0M12 15v5s3-.6 4-2c1.1-1.6 0-5 0-5"/>',
   playc: '<circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l6-3.5z"/>',
+  chev: '<path d="m9 6 6 6-6 6"/>',
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/>',
   palm: '<path d="M12 22c0-6 0-10 1-14"/><path d="M13 8C10 4 5 4 3 7c3 0 6 0 10 1z"/><path d="M13 8c2-4 7-5 9-2-3 0-6 1-9 2z"/><path d="M13 8c-1-3 1-6 4-6-1 2-2 4-4 6z"/><path d="M8 22h9"/>',
   hard: '<path d="M2 18h20M4 18v-3a8 8 0 0 1 16 0v3"/><path d="M10 7v5M14 7v5"/>',
@@ -54,7 +55,7 @@ export const priceLabel = (p) => {
   if (p.with) return 'Comes with Link';
   return `${usd(PRICE[p.mod])}/month`;
 };
-const statusPill = (p) => (p.status === 'dev' ? '<span class="rpill dev">In development</span>' : '');
+const statusPill = (p) => (p.status === 'dev' ? '<span class="rpill dev">Coming soon</span>' : '');
 const colPill = (p) => `<span class="rpill c-${p.collection}">${esc(colById(p.collection).short)}</span>`;
 
 // ---------------- header ----------------
@@ -103,10 +104,11 @@ export function footer(up, { industries }) {
 }
 
 // ---------------- cards ----------------
-export const productCard = (p, up, { photo = false } = {}) => `<a class="rcard${p.status === 'dev' ? ' is-dev' : ''}" href="${link(p, up)}"${tgt(p)} data-col="${p.collection}" data-dev="${p.status === 'dev' ? 1 : 0}" data-text="${esc(`${p.name} ${p.summary} ${p.tasks}`.toLowerCase())}">
-  ${photo ? `<span class="rcard-ph${p.photo ? '' : ` tint c-${p.collection}`}">${p.photo ? `<img src="${up}assets/photos/${p.photo}" alt="" width="400" height="225" loading="lazy">` : `<img class="big" src="${up}assets/apps/${p.logo}.png" alt="" width="96" height="96" loading="lazy">`}</span>` : ''}
-  <span class="rcard-body">${logo(p, up, photo ? 48 : 52, photo ? 'rlogo over' : 'rlogo')}<span class="rcard-t"><b>${esc(p.name)}</b><span>${esc(p.summary)}</span></span>
-  <span class="rcard-foot">${colPill(p)}${statusPill(p)}${p.status === 'dev' || priceLabel(p) === 'Free' && p.collection === 'free' ? '' : `<span class="rprice">${esc(priceLabel(p))}</span>`}</span></span></a>`;
+// Directory card (mobile redesign spec): no photos; icon and name, a one-line description, then the collection, price
+// or status and a chevron. Products in development get a compact card with "Coming soon".
+export const productCard = (p, up) => `<a class="rcard${p.status === 'dev' ? ' is-dev' : ''}" href="${link(p, up)}"${tgt(p)} data-col="${p.collection}" data-dev="${p.status === 'dev' ? 1 : 0}" data-text="${esc(`${p.name} ${p.summary} ${p.tasks}`.toLowerCase())}" aria-label="${esc(`${p.name}: ${p.summary} ${p.status === 'dev' ? 'Coming soon' : priceLabel(p)}`)}">
+  <img class="rlogo" src="${up}assets/apps/${p.logo}.png" alt="" width="48" height="48" loading="lazy"><span class="rcard-t"><b>${esc(p.name)}</b><span>${esc(p.summary)}</span></span>
+  <span class="rcard-foot">${colPill(p)}${statusPill(p)}${p.status === 'dev' || p.collection === 'free' || p.price === 'free' ? '' : `<span class="rprice">${esc(priceLabel(p))}</span>`}${p.status === 'dev' ? '' : rIcon('chev', 'ri chev')}</span></a>`;
 
 const collectionCard = (c, up, photo, pos = 'center') => `<a class="rcol c-${c.id}" href="${up}${c.href}">
   <span class="rcol-t"><span class="rcol-head">${colMark(c, up)}<b>${esc(c.name)}</b></span><span class="rcol-txt">${esc(c.blurb)}</span><em>Explore ${rIcon('arrow')}</em></span>
@@ -180,7 +182,8 @@ export function productsBody(up) {
   <div class="rcat-bar"><div class="rfield">${rIcon('search')}<label class="sr-only" for="cat-q">Search products</label><input id="cat-q" type="search" placeholder="Search by name or task" autocomplete="off" data-grid="cat-grid"></div>
   ${filterBar('cat-grid')}<label class="rcheck"><input type="checkbox" id="cat-live" data-grid="cat-grid"> Available now only</label><button type="button" class="rbtn ghost sm" id="cat-clear" data-grid="cat-grid">Clear filters</button></div>
   <p class="rcount" id="cat-grid-count" aria-live="polite"></p>
-  <div class="rgrid" id="cat-grid">${PRODUCTS.filter((p) => !p.hidden).map((p) => productCard(p, up)).join('')}</div>
+  <div class="rgrid" id="cat-grid">${PRODUCTS.filter((p) => !p.hidden && p.status === 'live').map((p) => productCard(p, up)).join('')}
+    <h2 class="rsec-h full">Coming soon <small>(${PRODUCTS.filter((p) => !p.hidden && p.status === 'dev').length})</small></h2>${PRODUCTS.filter((p) => !p.hidden && p.status === 'dev').map((p) => productCard(p, up)).join('')}</div>
   <p class="rempty" id="cat-grid-empty" hidden>No products match. <button type="button" class="linkbtn" data-clear="cat-grid">Clear filters</button></p></section>`;
 }
 
@@ -194,8 +197,8 @@ export function collectionBody(c, up, extra = '') {
     <div class="rch-logos" aria-hidden="true">${live.slice(0, 6).map((p) => logo(p, up, 64)).join('')}</div></div></section>
 <section class="rwrap rcat"><div class="rcat-bar"><div class="rfield">${rIcon('search')}<label class="sr-only" for="q-${c.id}">Search ${esc(c.name)}</label><input id="q-${c.id}" type="search" placeholder="Search ${esc(c.name)}" autocomplete="off" data-grid="g-${c.id}"></div></div>
   <h2 class="rsec-h">${c.id === 'free' ? 'Open a tool' : 'Available now'} <small>(${live.length})</small></h2>
-  <div class="rgrid" id="g-${c.id}">${live.map((p) => productCard(p, up, { photo: !!p.photo || !!p.shot }).replace(/<span class="rcard-ph tint[^"]*">[\s\S]*?<\/span>/, (m) => p.shot ? `<span class="rcard-ph shot"><img src="${up}assets/shots/${p.shot}-900.webp" alt="" width="400" height="225" loading="lazy"></span>` : m)).join('')}
-  ${dev.length ? `<h2 class="rsec-h full">In development <small>(${dev.length})</small></h2>${dev.map((p) => productCard(p, up)).join('')}` : ''}</div>
+  <div class="rgrid" id="g-${c.id}">${live.map((p) => productCard(p, up)).join('')}
+  ${dev.length ? `<h2 class="rsec-h full">Coming soon <small>(${dev.length})</small></h2>${dev.map((p) => productCard(p, up)).join('')}` : ''}</div>
   <p class="rempty" id="g-${c.id}-empty" hidden>Nothing matches. <a href="${up}products.html">See all products</a></p></section>${extra}`;
 }
 
