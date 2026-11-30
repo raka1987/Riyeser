@@ -9,12 +9,12 @@ const PRICE = Object.freeze({
   estimate: 10,   // Riyeser Estimate: free for 90 days from first use; not part of any bundle
   pdf: 10,        // Riyeser PDF (businesses that used it free before keep it free)
   as_built: 10,
-  // Business Suite: US$20 a month each
-  plus: 20,       // Accounting Plus (includes everything in Basics; never charged with Basics)
-  bookings: 20,   // 3 staff calendars included
-  calls: 20,      // Riyeser Link: chat, calls, desk phones, Riyeser Link Office, 20 GB of chat files
-  payroll: 20,    // 3 office users included; unlimited employees
-  pos: 20,        // 1 till included, unlimited cashiers
+  // Business Suite: US$30 a month each (from 1 Dec 2026)
+  plus: 30,       // Accounting Plus (includes everything in Basics; never charged with Basics)
+  bookings: 30,   // 3 staff calendars included
+  calls: 30,      // Riyeser Link: chat, calls, desk phones, Riyeser Link Office, 20 GB of chat files
+  payroll: 30,    // 3 office users included; unlimited employees
+  pos: 30,        // 1 till included, unlimited cashiers
   users_included: 3,
   extra_user: 7,
   tills_included: 1,

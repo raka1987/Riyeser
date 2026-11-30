@@ -14,7 +14,7 @@ export const COLLECTIONS = [
     hero: 'Focused programs for invoicing, simple books, PDFs, estimating and specialist work. US$10 a month each, 3 users included.' },
   { id: 'business', name: 'Business Suite', short: 'Business', href: 'business/', color: 'business', icon: 'stack', mark: 'col-business-tools',
     tagline: 'Everything your business needs to operate.', blurb: 'Complete business management software for growing organisations.',
-    hero: 'Accounting, payroll, point of sale, bookings and team communications that share one company file. US$20 a month each, 3 users included.' },
+    hero: 'Accounting, payroll, point of sale, bookings and team communications that share one company file. US$30 a month each, 3 users included.' },
 ];
 
 const tool = (id, name, summary, tasks, photo = null) => ({ id, name, collection: 'free', status: 'live', summary, tasks, logo: `tool-${id}`, href: `/tools/${id}/`, newTab: true, photo, price: 'free' });
@@ -50,7 +50,7 @@ export const PRODUCTS = [
   dev('draw', 'Draw', 'pro', 'Draw and mark up plans and layouts for installers.', 'draw plans drawing layout markup installer'),
   dev('automate', 'Automate', 'pro', 'Automate everyday steps between your Riyeser programs.', 'automate automation workflow rules'),
 
-  // ---- Business Suite (US$20 a month each; Central and Documents are free) ----
+  // ---- Business Suite (US$30 a month each; Central and Documents are free) ----
   prog('accounting', 'Accounting', 'business', 'Complete business accounting: bank reconciliation, BAS/GST, jobs and budgets.', 'accounting books bank reconciliation bas gst vat journal budget balance sheet', { mod: 'plus', photo: 'team-office.webp', shot: 'plus-dash' }),
   prog('payroll', 'Payroll', 'business', 'Rosters, time clock, timesheets, pay runs and payslips.', 'payroll pay run payslip roster timesheet time clock staff leave', { mod: 'payroll', shot: 'payroll-run' }),
   prog('pos', 'POS', 'business', 'Point of sale for shops, cafés and restaurants.', 'pos point of sale till checkout retail cafe restaurant kitchen', { mod: 'pos', photo: 'retail.webp', shot: 'pos-till' }),

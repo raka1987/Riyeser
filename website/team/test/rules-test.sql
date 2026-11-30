@@ -478,44 +478,44 @@ do $$ declare l json; m numeric; begin
   assert (l -> 'modules' -> 'payroll' ->> 'status') = 'cancelled' and not (l -> 'modules' -> 'payroll' ->> 'active')::boolean, 'payroll cancelled, ended';
   assert (l ->> 'extra_companies')::int = 1, 'extra companies';
   m := ((public.hq_company_licence(current_setting('test.ws_c')::uuid)) ->> 'monthly')::numeric;
-  assert m = (10 + 2 * 7) + (20 + 2 * 7) + 10, format('monthly estimate (US$): Basics 10 + Riyeser Link 20 (paid earlier), each with 3 + 2 extra users at 7, + 1 company 10 = 68, got %s', m);
-  assert ((public.hq_licences()) ->> 'monthly_estimate')::numeric >= 68, 'total estimate';
+  assert m = (10 + 2 * 7) + (30 + 2 * 7) + 10, format('monthly estimate (US$): Basics 10 + Riyeser Link 30 (paid earlier), each with 3 + 2 extra users at 7, + 1 company 10 = 78, got %s', m);
+  assert ((public.hq_licences()) ->> 'monthly_estimate')::numeric >= 78, 'total estimate';
   assert ((public.hq_licences()) ->> 'early_bird_left')::int = 100, 'early bird places';
 end $$;
 -- Prices are in US$ a month per business: each paid program includes 3 people, then US$7 a person for that program
 do $$ begin
-  assert public.riyeser_bill(array['plus', 'payroll'], 5, 0, 'monthly', false) = 68, '5 people with Plus + Payroll = (20 + 14) + (20 + 14) = 68';
-  assert public.riyeser_bill(array['plus', 'payroll', 'calls'], 5, 0, 'monthly', false) = 102, 'Plus + Payroll + Riyeser Link, 5 people = 68 + 20 + 14 = 102';
+  assert public.riyeser_bill(array['plus', 'payroll'], 5, 0, 'monthly', false) = 88, '5 people with Plus + Payroll = (30 + 14) + (30 + 14) = 88';
+  assert public.riyeser_bill(array['plus', 'payroll', 'calls'], 5, 0, 'monthly', false) = 132, 'Plus + Payroll + Riyeser Link, 5 people = 88 + 30 + 14 = 132';
   assert public.riyeser_bill(array['basic'], 3, 0, 'monthly', false) = 10, '3 people with Basics only = 10';
   assert public.riyeser_bill(array['basic'], 1, 0, 'monthly', false) = 10, 'fewer than 3 people is still 10';
-  assert public.riyeser_bill(array['basic', 'plus'], 3, 0, 'monthly', false) = 20, 'Basics and Plus both on = the Plus price only';
-  assert public.riyeser_bill(array['basic', 'plus'], 5, 0, 'monthly', false) = 34, 'Basics and Plus, 5 people: users counted once';
-  assert public.riyeser_bill(array['calls'], 4, 0, 'monthly', false) = 27, 'Riyeser Link with 4 people = 20 + 7 = 27';
-  assert public.riyeser_bill(array['plus', 'payroll'], 5, 0, 'yearly', false) = 680, 'yearly = 10 months';
-  assert public.riyeser_bill(array['plus', 'payroll'], 5, 0, 'monthly', true) = 34, 'early bird = half';
-  assert public.riyeser_bill(array['plus', 'payroll'], 5, 0, 'yearly', true) = 340, 'yearly early bird';
-  assert public.riyeser_bill(array['calls'], 4, 0, 'yearly', false) = 270, 'Riyeser Link yearly';
+  assert public.riyeser_bill(array['basic', 'plus'], 3, 0, 'monthly', false) = 30, 'Basics and Plus both on = the Plus price only';
+  assert public.riyeser_bill(array['basic', 'plus'], 5, 0, 'monthly', false) = 44, 'Basics and Plus, 5 people: users counted once';
+  assert public.riyeser_bill(array['calls'], 4, 0, 'monthly', false) = 37, 'Riyeser Link with 4 people = 30 + 7 = 37';
+  assert public.riyeser_bill(array['plus', 'payroll'], 5, 0, 'yearly', false) = 880, 'yearly = 10 months';
+  assert public.riyeser_bill(array['plus', 'payroll'], 5, 0, 'monthly', true) = 44, 'early bird = half';
+  assert public.riyeser_bill(array['plus', 'payroll'], 5, 0, 'yearly', true) = 440, 'yearly early bird';
+  assert public.riyeser_bill(array['calls'], 4, 0, 'yearly', false) = 370, 'Riyeser Link yearly';
   assert public.riyeser_bill(array['basic'], 3, 2, 'monthly', false) = 30, 'extra companies 10 each';
   assert public.riyeser_bill(array['basic'], 3, 1, 'monthly', true) = 15, 'early bird halves programs and users, not extra companies';
-  assert public.riyeser_bill(array['payroll'], 3, 2, 'monthly', false) = 20, 'extra companies only count with Accounting';
-  assert public.riyeser_bill(array['as_built', 'pos', 'bookings'], 3, 0, 'monthly', false) = 50, 'As Built 10, POS 20 and Bookings 20';
+  assert public.riyeser_bill(array['payroll'], 3, 2, 'monthly', false) = 30, 'extra companies only count with Accounting';
+  assert public.riyeser_bill(array['as_built', 'pos', 'bookings'], 3, 0, 'monthly', false) = 70, 'As Built 10, POS 30 and Bookings 30';
   assert public.riyeser_bill(array[]::text[], 9, 0, 'monthly', false) = 0, 'free tools only = 0';
   assert public.riyeser_bill(array['basic', 'basic', 'link', 'central', 'pdf'], 3, 0, 'monthly', false) = 10, 'free programs and repeats add nothing';
-  assert public.riyeser_price('plus') = 20 and public.riyeser_price('calls') = 20 and public.riyeser_price('payroll') = 20 and public.riyeser_price('extra_user') = 7
+  assert public.riyeser_price('plus') = 30 and public.riyeser_price('calls') = 30 and public.riyeser_price('payroll') = 30 and public.riyeser_price('extra_user') = 7
     and public.riyeser_price('extra_till') = 15 and public.riyeser_price('bundle_business') = 99, 'price list';
   -- pricing v2 bundles: the bundle price replaces its programs' prices; extra users (US$7) and tills (US$15) still count
-  assert public.riyeser_bill(array['basic', 'pos', 'calls'], 3, 0, 'monthly', false) = 50, 'no Shop bundle any more: 10 + 20 + 20 = 50';
-  assert public.riyeser_bill(array['basic', 'pos', 'calls'], 5, 0, 'monthly', false) = 78, '5 people: 50 + 2 extra in Basics and Link (POS has unlimited cashiers) = 78';
-  assert public.riyeser_bill(array['calls', 'payroll', 'basic'], 3, 0, 'monthly', false) = 50, 'no Office bundle any more: 50';
-  assert public.riyeser_bill(array['plus', 'payroll', 'pos', 'bookings', 'calls'], 3, 0, 'monthly', false) = 100, 'no bundles: the five programs one by one = 100';
-  assert public.riyeser_bill(array['plus', 'payroll', 'pos', 'bookings', 'calls', 'as_built'], 3, 0, 'monthly', false) = 110, 'the five programs + As Built = 110';
-  assert public.riyeser_bill(array['basic', 'pos', 'payroll', 'calls'], 3, 0, 'monthly', false) = 70, 'Basics 10 + POS, Payroll and Link 20 each = 70';
-  assert public.riyeser_bill(array['basic', 'plus', 'pos', 'calls'], 3, 0, 'monthly', false) = 60, 'Plus instead of Basics: 20 + 20 + 20';
-  assert public.riyeser_bill(array['plus', 'payroll', 'pos', 'bookings', 'calls'], 3, 0, 'monthly', true) = 50, 'launch offer halves each program';
-  assert public.riyeser_bill(array['plus', 'payroll', 'pos', 'bookings', 'calls'], 3, 0, 'yearly', false) = 1000, 'the five programs yearly = 10 months';
-  assert public.riyeser_bill(array['pos'], 9, 0, 'monthly', false) = 20, 'POS: unlimited cashiers';
-  assert (public.riyeser_plan(array['pos'], 3, null, 3, 0, 'monthly', false) ->> 'total')::numeric = 50, 'POS with 3 tills = 20 + 2 x 15';
-  assert (public.riyeser_plan(array['basic', 'pos', 'calls'], 3, '{"basic": 4, "calls": 8}', 2, 0, 'monthly', false) ->> 'total')::numeric = 10 + 7 + 20 + 15 + 20 + 35,
+  assert public.riyeser_bill(array['basic', 'pos', 'calls'], 3, 0, 'monthly', false) = 70, 'no Shop bundle any more: 10 + 30 + 30 = 70';
+  assert public.riyeser_bill(array['basic', 'pos', 'calls'], 5, 0, 'monthly', false) = 98, '5 people: 70 + 2 extra in Basics and Link (POS has unlimited cashiers) = 98';
+  assert public.riyeser_bill(array['calls', 'payroll', 'basic'], 3, 0, 'monthly', false) = 70, 'no Office bundle any more: 70';
+  assert public.riyeser_bill(array['plus', 'payroll', 'pos', 'bookings', 'calls'], 3, 0, 'monthly', false) = 150, 'no bundles: the five programs one by one = 150';
+  assert public.riyeser_bill(array['plus', 'payroll', 'pos', 'bookings', 'calls', 'as_built'], 3, 0, 'monthly', false) = 160, 'the five programs + As Built = 160';
+  assert public.riyeser_bill(array['basic', 'pos', 'payroll', 'calls'], 3, 0, 'monthly', false) = 100, 'Basics 10 + POS, Payroll and Link 30 each = 100';
+  assert public.riyeser_bill(array['basic', 'plus', 'pos', 'calls'], 3, 0, 'monthly', false) = 90, 'Plus instead of Basics: 30 + 30 + 30';
+  assert public.riyeser_bill(array['plus', 'payroll', 'pos', 'bookings', 'calls'], 3, 0, 'monthly', true) = 75, 'launch offer halves each program';
+  assert public.riyeser_bill(array['plus', 'payroll', 'pos', 'bookings', 'calls'], 3, 0, 'yearly', false) = 1500, 'the five programs yearly = 10 months';
+  assert public.riyeser_bill(array['pos'], 9, 0, 'monthly', false) = 30, 'POS: unlimited cashiers';
+  assert (public.riyeser_plan(array['pos'], 3, null, 3, 0, 'monthly', false) ->> 'total')::numeric = 60, 'POS with 3 tills = 30 + 2 x 15';
+  assert (public.riyeser_plan(array['basic', 'pos', 'calls'], 3, '{"basic": 4, "calls": 8}', 2, 0, 'monthly', false) ->> 'total')::numeric = 10 + 7 + 30 + 15 + 30 + 35,
     'users per program (Basics 4, Link 8) and 2 tills';
   assert public.riyeser_plan(array['plus', 'payroll', 'pos', 'bookings', 'calls'], 3, null, 1, 0, 'monthly', false) ->> 'bundle' is null, 'no bundles';
   assert public.riyeser_plan(array['basic', 'pos', 'calls'], 3, null, 1, 0, 'monthly', false) ->> 'bundle' is null, 'no Shop bundle';
@@ -528,19 +528,19 @@ do $$ declare ws uuid := current_setting('test.ws_c')::uuid; m numeric; begin
     perform public.hq_set_module(ws, 'calls', 'cancelled', null, null);
     perform public.hq_set_plan(ws, 2, 0, 'monthly', false);
     m := (public.hq_company_licence(ws) ->> 'monthly')::numeric;
-    assert m = 68, format('Plus + Payroll, 5 people = 68 (Basics not counted with Plus), got %s', m);
+    assert m = 88, format('Plus + Payroll, 5 people = 88 (Basics not counted with Plus), got %s', m);
     perform public.hq_set_plan(ws, 2, 0, 'yearly', false);
     m := (public.hq_company_licence(ws) ->> 'monthly')::numeric;
-    assert m = 56.67, format('yearly: 680 a year = 56.67 a month, got %s', m);
+    assert m = 73.33, format('yearly: 880 a year = 73.33 a month, got %s', m);
     perform public.hq_set_plan(ws, 2, 0, 'monthly', true);
     m := (public.hq_company_licence(ws) ->> 'monthly')::numeric;
-    assert m = 34, format('early bird: 34, got %s', m);
+    assert m = 44, format('early bird: 44, got %s', m);
     raise exception 'undo the price check';
   exception when others then if sqlerrm <> 'undo the price check' then raise; end if; end;
 end $$;
--- yearly + early bird: (Basics 24 + Riyeser Link 34) half = 29, + 1 company 10 = 39 a month list -> x 10/12 = 32.50
+-- yearly + early bird: (Basics 24 + Riyeser Link 44) half = 34, + 1 company 10 = 44 a month list -> x 10/12 = 36.67
 select public.hq_set_plan(:'ws_c', 2, 1, 'yearly', true);
-do $$ begin assert ((public.hq_company_licence(current_setting('test.ws_c')::uuid)) ->> 'monthly')::numeric = 32.50,
+do $$ begin assert ((public.hq_company_licence(current_setting('test.ws_c')::uuid)) ->> 'monthly')::numeric = 36.67,
   format('yearly early bird, got %s', (public.hq_company_licence(current_setting('test.ws_c')::uuid)) ->> 'monthly'); end $$;
 -- Riyeser Link Plus (was Team Calls) via the licence: cancelled and unpaid -> no calls; the old button sets it paid again
 select public.hq_set_module(:'ws_c', 'calls', 'cancelled', null, null);
@@ -2822,21 +2822,21 @@ set role authenticated;
 -- 100 businesses already have the launch offer (above): a new one still gets it
 select pg_temp.as_user_password_only('b1b1b1b1-0000-4000-8000-000000000001');
 do $$ declare q json := public.billing_quote(current_setting('pay.a')::uuid, array['plus', 'payroll'], 5, 'monthly'); begin
-  assert (q ->> 'early_bird')::boolean and (q ->> 'due_now')::numeric = 34 and (q ->> 'amount')::numeric = 68, 'launch offer for everyone: half of 68';
+  assert (q ->> 'early_bird')::boolean and (q ->> 'due_now')::numeric = 44 and (q ->> 'amount')::numeric = 88, 'launch offer for everyone: half of 88';
 end $$;
 reset role; update public.company_plans set early_bird = false where workspace_id in (select id from public.workspaces where name like 'Early bird %'); set role authenticated;
 -- the owner (even before two-step sign-in) gets a quote from the same price list as the website, early bird included
 select pg_temp.as_user_password_only('b1b1b1b1-0000-4000-8000-000000000001');
 do $$ declare a uuid := current_setting('pay.a')::uuid; q json; begin
   q := public.billing_quote(a, array['plus', 'payroll'], 5, 'monthly');
-  assert (q ->> 'amount')::numeric = 68 and (q ->> 'amount')::numeric = public.riyeser_bill(array['plus', 'payroll'], 5, 0, 'monthly', false), 'quote = riyeser_bill = 68';
-  assert (q ->> 'early_bird')::boolean and (q ->> 'first_amount')::numeric = 34 and (q ->> 'early_cycles')::int = 6, 'launch offer: half for 6 months';
+  assert (q ->> 'amount')::numeric = 88 and (q ->> 'amount')::numeric = public.riyeser_bill(array['plus', 'payroll'], 5, 0, 'monthly', false), 'quote = riyeser_bill = 88';
+  assert (q ->> 'early_bird')::boolean and (q ->> 'first_amount')::numeric = 44 and (q ->> 'early_cycles')::int = 6, 'launch offer: half for 6 months';
   q := public.billing_quote(a, array['basic', 'plus', 'plus', 'link'], 3, 'yearly');
-  assert (q ->> 'amount')::numeric = 200 and json_array_length(q -> 'modules') = 1, 'Basics and Plus = Plus only; free programs ignored; yearly = 10 months';
+  assert (q ->> 'amount')::numeric = 300 and json_array_length(q -> 'modules') = 1, 'Basics and Plus = Plus only; free programs ignored; yearly = 10 months';
   -- pricing v2: users per program, POS tills, bundles; Riyeser Link counts at least everyone in the business
   q := public.billing_quote(a, array['basic', 'pos', 'calls'], 3, 'monthly', '{"basic": 5, "calls": 1}', 3);
   assert (q ->> 'bundle') is null and (q ->> 'tills')::int = 3 and (q -> 'users' ->> 'calls')::int = (select count(*) from public.members where workspace_id = a)
-    and (q ->> 'amount')::numeric = 10 + 14 + 20 + 30 + 20 + 7 * greatest(0, (q -> 'users' ->> 'calls')::int - 3), format('quote: %s', q);
+    and (q ->> 'amount')::numeric = 10 + 14 + 30 + 30 + 30 + 7 * greatest(0, (q -> 'users' ->> 'calls')::int - 3), format('quote: %s', q);
   assert json_array_length(q -> 'lines') = 3, 'a line for each program';
   q := public.billing_quote(a, array['plus', 'payroll', 'pos', 'bookings', 'calls'], 3, 'monthly');
   assert (q ->> 'bundle') is null, format('no bundles: %s', q);
@@ -2883,7 +2883,7 @@ reset role; set role authenticated;
 select pg_temp.as_user_password_only('b1b1b1b1-0000-4000-8000-000000000001');
 do $$ declare a uuid := current_setting('pay.a')::uuid; o json; b json; begin
   o := public.billing_start(a, array['plus', 'payroll'], 5, 'monthly', 'bank');
-  assert o ->> 'ref' like 'RI-1%' and o ->> 'status' = 'pending' and (o ->> 'amount')::numeric = 68 and (o ->> 'total')::numeric = 34, 'invoice for 34 (early bird of 68)';
+  assert o ->> 'ref' like 'RI-1%' and o ->> 'status' = 'pending' and (o ->> 'amount')::numeric = 88 and (o ->> 'total')::numeric = 44, 'invoice for 44 (early bird of 88)';
   assert (o ->> 'due_date')::date = current_date + 14 and o -> 'seller' ->> 'name' = 'Riyeser' and o -> 'seller' ->> 'tax_label' = 'ABN', 'due in 14 days, seller from the Billing entity';
   assert coalesce(o -> 'seller' -> 'bank' ->> 'account_number', '') = '', 'bank details blank until HQ adds them';
   assert not (public.my_billing(a) ->> 'bank_ready')::boolean, 'OWNER-PAYOFF: no bank details yet, so no bank transfer offered';
@@ -2902,7 +2902,7 @@ do $$ declare h json := public.hq_billing(); q json := public.hq_work_queue(); b
   assert exists (select 1 from json_array_elements(q -> 'queue') x where x ->> 'kind' = 'invoice' and x ->> 'ref' = current_setting('pay.inv1')), 'unpaid invoice in the work queue';
   -- "Assigned to": a person or nobody, never the team's name; the team says whose queue it's in
   assert exists (select 1 from json_array_elements(q -> 'queue') x where x ->> 'kind' = 'invoice' and x ->> 'team' = 'Finance' and x ->> 'owner' <> 'Finance'), 'invoice: Finance team, not "Owner: Finance"';
-  begin perform public.hq_billing_mark_paid(current_setting('pay.inv1'), 'BANK REF 1', 34); raise exception 'sales marked paid';
+  begin perform public.hq_billing_mark_paid(current_setting('pay.inv1'), 'BANK REF 1', 44); raise exception 'sales marked paid';
   exception when others then assert sqlerrm like 'Your HQ role can''t%', sqlerrm; end;
   begin perform public.hq_set_billing_entity('{"name": "Sol Pty Ltd"}'); raise exception 'sales changed the entity';
   exception when others then assert sqlerrm like 'Your HQ role can''t%', sqlerrm; end;
@@ -2915,14 +2915,14 @@ end $$;
 select pg_temp.as_user('b1b1b1b1-0000-4000-8000-000000000005');
 do $$ declare a uuid := current_setting('pay.a')::uuid; r json; te date; begin
   begin perform public.hq_billing_mark_paid(current_setting('pay.inv1'), 'BANK REF 1', 20); raise exception 'short payment';
-  exception when others then assert sqlerrm like 'The invoice is for US$34.00%', sqlerrm; end;
-  begin perform public.hq_billing_mark_paid(current_setting('pay.inv1'), '', 34); raise exception 'no reference';
+  exception when others then assert sqlerrm like 'The invoice is for US$44.00%', sqlerrm; end;
+  begin perform public.hq_billing_mark_paid(current_setting('pay.inv1'), '', 44); raise exception 'no reference';
   exception when others then assert sqlerrm like 'Type the bank''s reference%', sqlerrm; end;
   te := current_setting('pay.te')::date;
-  r := public.hq_billing_mark_paid(lower(current_setting('pay.inv1')), 'WESTPAC 88123', 34);
+  r := public.hq_billing_mark_paid(lower(current_setting('pay.inv1')), 'WESTPAC 88123', 44);
   assert (r ->> 'paid_until')::date = (te + interval '1 month')::date, 'paid time starts when the free trial ends';
   assert r ->> 'receipt' like 'RR-1%', 'a receipt number';
-  begin perform public.hq_billing_mark_paid(current_setting('pay.inv1'), 'AGAIN', 34); raise exception 'paid twice';
+  begin perform public.hq_billing_mark_paid(current_setting('pay.inv1'), 'AGAIN', 44); raise exception 'paid twice';
   exception when others then assert sqlerrm like 'That invoice is already paid%', sqlerrm; end;
 end $$;
 reset role;
@@ -2982,7 +2982,7 @@ do $$ declare a uuid := current_setting('pay.a')::uuid; b json; o json; begin
   assert (b ->> 'bank_ready')::boolean and b -> 'seller' -> 'bank' is null, 'OWNER-PAYOFF: bank transfer offered once the details are in; the numbers only come on an invoice';
   o := public.billing_start(a, array['pos'], 3, 'yearly', 'bank');
   assert o -> 'seller' -> 'bank' ->> 'bsb' = '032-000' and o -> 'seller' ->> 'tax_number' = '12 345 678 901', 'a new invoice has the new details and bank';
-  assert (o ->> 'early_bird')::boolean and (o ->> 'total')::numeric = 150 and (o ->> 'amount')::numeric = 200, 'still on the launch offer: yearly = 6 months at half, 6 at full = 150';
+  assert (o ->> 'early_bird')::boolean and (o ->> 'total')::numeric = 225 and (o ->> 'amount')::numeric = 300, 'still on the launch offer: yearly = 6 months at half, 6 at full = 225';
   perform public.billing_cancel_invoice(a, o ->> 'ref');
   begin perform public.billing_cancel_invoice(a, o ->> 'ref'); raise exception 'cancelled twice';
   exception when others then assert sqlerrm like 'That invoice is already%', sqlerrm; end;
@@ -3000,7 +3000,7 @@ end $$;
 do $$ declare a uuid := current_setting('pay.a')::uuid; o json; begin
   o := public.billing_start(a, array['calls'], 4, 'monthly', 'paypal');
   assert (o ->> 'starts_on')::date = current_setting('pay.te')::date, 'S10 the PayPal order starts when the trial ends: ' || (o ->> 'starts_on');
-  assert (o ->> 'amount')::numeric = 27 and (o ->> 'first_amount')::numeric = 13.5 and (o ->> 'early_cycles')::int = 6, 'Riyeser Link, 4 people: 27, launch offer 13.50';
+  assert (o ->> 'amount')::numeric = 37 and (o ->> 'first_amount')::numeric = 18.5 and (o ->> 'early_cycles')::int = 6, 'Riyeser Link, 4 people: 37, launch offer 18.50';
   perform set_config('pay.o1', o ->> 'id', false);
   o := public.billing_start(a, array['calls'], 4, 'monthly', 'paypal');   -- started again: the first (never approved) is replaced
   perform set_config('pay.o2', o ->> 'id', false);
@@ -3030,25 +3030,25 @@ do $$ declare a uuid := current_setting('pay.a')::uuid; r text; te date := curre
     assert (public.billing_terms(a, array['bookings', 'calls'], 3, 'monthly') ->> 'charge_from')::date = current_date, 'S10 one trial over: today';
     delete from public.company_modules where workspace_id = a and module = 'bookings';
   end if;
-  r := public.billing_paypal_event('WH-2', 'PAYMENT.SALE.COMPLETED', '{"id": "SALE-0001", "billing_agreement_id": "I-PAYCO0SUB123456", "amount": {"total": "13.50", "currency": "USD"}}', 'sandbox');
+  r := public.billing_paypal_event('WH-2', 'PAYMENT.SALE.COMPLETED', '{"id": "SALE-0001", "billing_agreement_id": "I-PAYCO0SUB123456", "amount": {"total": "18.50", "currency": "USD"}}', 'sandbox');
   assert r = 'paid', r;
   -- S10: every PayPal payment's receipt is emailed (queued in email_outbox until email sending is set up)
   assert exists (select 1 from public.email_outbox e join public.billing_payments p on e.body_text like '%Receipt: ' || p.ref || '%'
      where p.provider_ref = 'SALE-0001' and e.template = 'billing_paid' and e.status = 'queued'), 'S10 the PayPal receipt email is queued';
   assert (select paid_until from public.company_modules where workspace_id = a and module = 'calls') = (te + interval '1 month')::date, 'Link Plus paid from the end of its trial';
-  assert public.billing_paypal_event('WH-2', 'PAYMENT.SALE.COMPLETED', '{"id": "SALE-0001", "billing_agreement_id": "I-PAYCO0SUB123456", "amount": {"total": "13.50", "currency": "USD"}}', 'sandbox') = 'duplicate', 'duplicate webhook';
-  assert public.billing_paypal_event('WH-2b', 'PAYMENT.SALE.COMPLETED', '{"id": "SALE-0001", "billing_agreement_id": "I-PAYCO0SUB123456", "amount": {"total": "13.50", "currency": "USD"}}', 'sandbox') = 'duplicate payment', 'same sale, new event id: counted once';
+  assert public.billing_paypal_event('WH-2', 'PAYMENT.SALE.COMPLETED', '{"id": "SALE-0001", "billing_agreement_id": "I-PAYCO0SUB123456", "amount": {"total": "18.50", "currency": "USD"}}', 'sandbox') = 'duplicate', 'duplicate webhook';
+  assert public.billing_paypal_event('WH-2b', 'PAYMENT.SALE.COMPLETED', '{"id": "SALE-0001", "billing_agreement_id": "I-PAYCO0SUB123456", "amount": {"total": "18.50", "currency": "USD"}}', 'sandbox') = 'duplicate payment', 'same sale, new event id: counted once';
   assert public.billing_paypal_event('WH-3', 'PAYMENT.SALE.COMPLETED', '{"id": "SALE-0002", "billing_agreement_id": "I-PAYCO0SUB123456", "amount": {"total": "5.00", "currency": "USD"}}', 'sandbox') = 'amount mismatch', 'too little: recorded, not applied';
-  assert public.billing_paypal_event('WH-3b', 'PAYMENT.SALE.COMPLETED', '{"id": "SALE-0003", "billing_agreement_id": "I-PAYCO0SUB123456", "amount": {"total": "13.50", "currency": "AUD"}}', 'sandbox') = 'amount mismatch', 'wrong currency: not applied';
+  assert public.billing_paypal_event('WH-3b', 'PAYMENT.SALE.COMPLETED', '{"id": "SALE-0003", "billing_agreement_id": "I-PAYCO0SUB123456", "amount": {"total": "18.50", "currency": "AUD"}}', 'sandbox') = 'amount mismatch', 'wrong currency: not applied';
   assert (select paid_until from public.company_modules where workspace_id = a and module = 'calls') = (te + interval '1 month')::date, 'mismatches extended nothing';
   assert (select count(*) from public.billing_payments where workspace_id = a and method = 'paypal' and status = 'completed') = 1, 'one PayPal payment';
   -- a failed payment: a grace period to an exact date (7 days), then a retry that works
-  r := public.billing_paypal_event('WH-4', 'BILLING.SUBSCRIPTION.PAYMENT.FAILED', '{"id": "I-PAYCO0SUB123456", "billing_info": {"last_failed_payment": {"amount": {"value": "13.50"}}}}', 'sandbox');
+  r := public.billing_paypal_event('WH-4', 'BILLING.SUBSCRIPTION.PAYMENT.FAILED', '{"id": "I-PAYCO0SUB123456", "billing_info": {"last_failed_payment": {"amount": {"value": "18.50"}}}}', 'sandbox');
   assert r = 'payment failed', r;
   select grace_until into g from public.billing_orders where id = current_setting('pay.o2')::uuid;
   assert g = current_date + 7 and (select status from public.billing_orders where id = current_setting('pay.o2')::uuid) = 'payment_failed', 'grace until today + 7';
   assert exists (select 1 from public.email_outbox where workspace_id = a and template = 'billing_failed' and body_text like '%' || to_char(g, 'FMDD Month YYYY') || '%'), 'the email gives the date';
-  assert public.billing_paypal_event('WH-5', 'PAYMENT.SALE.COMPLETED', '{"id": "SALE-0004", "billing_agreement_id": "I-PAYCO0SUB123456", "amount": {"total": "13.50", "currency": "USD"}}', 'sandbox') = 'paid', 'retry paid';
+  assert public.billing_paypal_event('WH-5', 'PAYMENT.SALE.COMPLETED', '{"id": "SALE-0004", "billing_agreement_id": "I-PAYCO0SUB123456", "amount": {"total": "18.50", "currency": "USD"}}', 'sandbox') = 'paid', 'retry paid';
   assert (select status from public.billing_orders where id = current_setting('pay.o2')::uuid) = 'active'
      and (select grace_until from public.billing_orders where id = current_setting('pay.o2')::uuid) is null, 'back to active, no grace';
   assert (select paid_until from public.company_modules where workspace_id = a and module = 'calls') = (te + interval '2 months')::date, 'a second month';
@@ -3064,7 +3064,7 @@ do $$ declare a uuid := current_setting('pay.a')::uuid; b json; begin
   begin perform public.billing_cancel_start(a); raise exception 'cancelled without two-step';
   exception when others then assert sqlerrm like 'Turn on two-step sign-in%', sqlerrm; end;
   b := public.my_billing(a);
-  assert b -> 'subscription' ->> 'status' = 'active' and (b -> 'subscription' ->> 'next_amount')::numeric = 13.5, 'next charge: early bird 13.50';
+  assert b -> 'subscription' ->> 'status' = 'active' and (b -> 'subscription' ->> 'next_amount')::numeric = 18.5, 'next charge: early bird 18.50';
   assert b ->> 'paypal_manage_url' like 'https://www.sandbox.paypal.com/%', 'manage link for sandbox';
   assert (select count(*) from json_array_elements(b -> 'payments') x where x ->> 'status' = 'failed') >= 1, 'failed payment in the history';
 end $$;
@@ -3107,14 +3107,14 @@ do $$ declare a uuid := current_setting('pay.a')::uuid; d jsonb; n int; begin
   select doc into d from public.billing_documents where ref = current_setting('pay.inv1');
   assert d ->> 'kind' = 'invoice' and d -> 'buyer' ->> 'name' = 'Pay Co' and d -> 'buyer' -> 'contact' ->> 'name' = 'Lisi'
      and d -> 'buyer' -> 'contact' ->> 'email' = 'lisi@pay.test', 'invoice copy: the business and its contact';
-  assert (d ->> 'total')::numeric = 34 and jsonb_array_length(d -> 'lines') = 3 and d -> 'seller' ->> 'name' = 'Riyeser'
+  assert (d ->> 'total')::numeric = 44 and jsonb_array_length(d -> 'lines') = 3 and d -> 'seller' ->> 'name' = 'Riyeser'
      and d ->> 'what' = 'Accounting Plus, Payroll · 5 people · monthly', 'invoice copy: lines (2 programs + early bird), total, seller';
-  assert (select sum((x ->> 'amount')::numeric) from jsonb_array_elements(d -> 'lines') x) = 34, 'the lines add up';
+  assert (select sum((x ->> 'amount')::numeric) from jsonb_array_elements(d -> 'lines') x) = 44, 'the lines add up';
   select doc into d from public.billing_documents where kind = 'receipt' and workspace_id = a and doc ->> 'method' = 'bank';
-  assert (d ->> 'total')::numeric = 34 and d ->> 'order_ref' = current_setting('pay.inv1') and d ->> 'period_to' is not null
+  assert (d ->> 'total')::numeric = 44 and d ->> 'order_ref' = current_setting('pay.inv1') and d ->> 'period_to' is not null
      and d -> 'lines' -> 0 ->> 'text' like '%(early bird)', 'bank receipt copy: amount, invoice, period';
   assert exists (select 1 from public.email_outbox where workspace_id = a and template = 'billing_paid' and to_address = 'lisi@pay.test'
-     and body_text like '%Receipt: ' || (d ->> 'ref') || '%' and body_text like '%US$34.00%' and body_text like '%Accounting Plus, Payroll%'
+     and body_text like '%Receipt: ' || (d ->> 'ref') || '%' and body_text like '%US$44.00%' and body_text like '%Accounting Plus, Payroll%'
      and body_text like '%riyeser.com/link/?receipt=' || (d ->> 'ref') || '%'), 'receipt email: number, amount, what, link';
   select count(*) into n from public.billing_documents where workspace_id = a and kind = 'receipt' and doc ->> 'method' = 'paypal';
   assert n = 2, 'a copy for each PayPal payment (not for failed or mismatched ones): ' || n;
@@ -3163,7 +3163,7 @@ do $$ declare a uuid := current_setting('pay.a')::uuid; r json; p json; begin
   begin perform public.hq_billing_resend('RR-0', null, false); raise exception 'no such doc';
   exception when others then assert sqlerrm like 'There''s no invoice or receipt%', sqlerrm; end;
   p := public.hq_payments_received(7);
-  assert (p ->> 'count')::int = 3 and (p ->> 'total')::numeric = 61 and (p ->> 'days')::int = 7, format('payments received in 7 days: 3, US$61 (13.50 + 13.50 + 34): %s', p);
+  assert (p ->> 'count')::int = 3 and (p ->> 'total')::numeric = 81 and (p ->> 'days')::int = 7, format('payments received in 7 days: 3, US$61 (18.50 + 18.50 + 44): %s', p);
   assert (select count(*) from json_array_elements(public.hq_company_billing(a) -> 'payments') x where x -> 'doc' ->> 'kind' = 'receipt') = 3, 'HQ sees the copies';
 end $$;
 select pg_temp.as_user('b1b1b1b1-0000-4000-8000-000000000005');
@@ -3185,7 +3185,7 @@ end $$;
 set role authenticated;
 select pg_temp.as_user('b1b1b1b1-0000-4000-8000-000000000006');
 do $$ declare l json := public.hq_licences(); b json; begin
-  assert (l ->> 'monthly_recurring')::numeric >= 34 and (l ->> 'recurring_count')::int >= 1, 'monthly recurring: the paid bank invoice still running (' || (l ->> 'monthly_recurring') || ')';
+  assert (l ->> 'monthly_recurring')::numeric >= 44 and (l ->> 'recurring_count')::int >= 1, 'monthly recurring: the paid bank invoice still running (' || (l ->> 'monthly_recurring') || ')';
   assert (select count(*) from json_array_elements(l -> 'modules') x where x ->> 'installed' is not null) = 8, 'installs counted for each program (with Riyeser Estimate)';
   b := public.hq_licence_businesses('plus', 'paid');
   assert exists (select 1 from json_array_elements(b) x where x ->> 'id' = current_setting('pay.a') and x ->> 'status' = 'active' and x ->> 'until' is not null), 'Pay Co is on Accounting Plus, paid';
@@ -4117,7 +4117,7 @@ do $$ declare w uuid; d uuid; s json; begin
   assert public.riyeser_bill(array['estimate'], 5, 0, 'monthly', false) = 24, 'Estimate with 5 users: 10 + 2 x 7';
   assert public.riyeser_bill(array['estimate'], 3, 0, 'yearly', false) = 100, 'yearly: 10 months';
   assert public.riyeser_bill(array['estimate'], 3, 0, 'monthly', true) = 5, 'early bird: half';
-  assert public.riyeser_bill(array['basic', 'pos', 'calls', 'estimate'], 3, 0, 'monthly', false) = 60, 'Basics, POS, Link (50) + Estimate (10)';
+  assert public.riyeser_bill(array['basic', 'pos', 'calls', 'estimate'], 3, 0, 'monthly', false) = 80, 'Basics, POS, Link (70) + Estimate (10)';
   assert public.riyeser_plan(array['plus', 'payroll', 'pos', 'bookings', 'calls', 'estimate'], 3, null, 1, 0, 'monthly', false) ->> 'bundle' is null, 'the bundle stays Business';
   assert not exists (select 1 from public.riyeser_bundles() b where 'estimate' = any (b.mods)), 'not in any bundle';
   begin insert into public.company_modules (workspace_id, module) values (w, 'nope'); raise exception 'unknown program allowed';

@@ -24,7 +24,7 @@ const user = { id: 'aaaaaaaa-0000-4000-8000-000000000001', email: 'owner@sample.
 const token = (aal = 'aal2') => `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: user.id, aal, amr: [{ method: 'totp', timestamp: 1 }], exp: Math.floor(Date.now() / 1000) + 3600, role: 'authenticated' })}.sig`;
 const WS = 'bbbbbbbb-0000-4000-8000-000000000001';
 // Pricing v2 (the same sums as riyeser_plan): users per program ({module: n}, else people), POS tills, bundles.
-const PRICE = { basic: 10, plus: 20, bookings: 20, calls: 20, payroll: 20, pos: 20, as_built: 10, users_included: 3, extra_user: 7, tills_included: 1, extra_till: 15 };
+const PRICE = { basic: 10, plus: 30, bookings: 30, calls: 30, payroll: 30, pos: 30, as_built: 10, users_included: 3, extra_user: 7, tills_included: 1, extra_till: 15 };
 const BUNDLES = [{ mods: ['plus', 'bookings', 'calls', 'payroll', 'pos'], price: 99 }];
 const bill = (mods, people, period, early, users, tills) => { const m = mods.filter((x) => !(x === 'basic' && mods.includes('plus')));
   const u = (x) => (users && users[x]) || people; const ex = (x) => (x === 'pos' ? Math.max(0, (tills || 1) - 1) * PRICE.extra_till : PRICE.extra_user * Math.max(0, u(x) - 3));

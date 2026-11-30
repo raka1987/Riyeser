@@ -250,5 +250,5 @@ test('the prices in the locked messages are riyeser.com\'s (website/prices.mjs)'
     const m = new RegExp(`\\b${id}:\\s*(\\d+)`).exec(src);
     assert.ok(m, `${id} in prices.mjs`); assert.strictEqual(text, `US$${m[1]}/month`, id);
   }
-  assert.match(licence.lockedText('payroll'), /You can still open, see and print everything\..*\(US\$20\/month\)/);
+  assert.match(licence.lockedText('payroll'), /You can still open, see and print everything\..*\(US\$30\/month\)/);
 });

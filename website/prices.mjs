@@ -10,12 +10,12 @@ export const PRICE = {
   estimate: 10,   // Riyeser Estimate: free for 90 days from first use, then this; not part of any bundle
   pdf: 10,        // Riyeser PDF (businesses that used it free before keep it free)
   as_built: 10,
-  // Business Suite: US$20 a month each
-  plus: 20,       // Accounting Plus (includes everything in Basics; never charged with Basics)
-  bookings: 20,   // 3 staff calendars included
-  calls: 20,      // Riyeser Link: chat, calls, desk phones, Riyeser Link Office, 20 GB of chat files (module id 'calls')
-  payroll: 20,    // 3 office users included (who run pay or approve timesheets); unlimited employees
-  pos: 20,        // 1 till included, unlimited cashiers
+  // Business Suite: US$30 a month each (from 1 Dec 2026)
+  plus: 30,       // Accounting Plus (includes everything in Basics; never charged with Basics)
+  bookings: 30,   // 3 staff calendars included
+  calls: 30,      // Riyeser Link: chat, calls, desk phones, Riyeser Link Office, 20 GB of chat files (module id 'calls')
+  payroll: 30,    // 3 office users included (who run pay or approve timesheets); unlimited employees
+  pos: 30,        // 1 till included, unlimited cashiers
   users_included: 3,
   extra_user: 7,
   tills_included: 1,
@@ -26,7 +26,7 @@ export const PRICE = {
 // for every business (replaced the early bird offer on 30 Nov 2026). Extra companies in Accounting stay full price.
 export const OFFER = { percent: 50, months: 6 };
 // What each collection costs, for the collection pages and the pricing page.
-export const COLLECTION_PRICE = { free: 0, pro: 10, business: 20 };
+export const COLLECTION_PRICE = { free: 0, pro: 10, business: 30 };
 // The paid programs, in the order they're listed: [module id, name].
 export const PAID = [['invoices', 'Invoices'], ['basic', 'Accounting Basics'], ['plus', 'Accounting Plus'], ['bookings', 'Bookings'], ['calls', 'Riyeser Link'], ['payroll', 'Payroll'], ['pos', 'POS'], ['as_built', 'As Built'], ['estimate', 'Riyeser Estimate'], ['pdf', 'PDF']];
 export const LOWEST = Math.min(...PAID.map(([m]) => PRICE[m]));

@@ -1634,8 +1634,8 @@ create or replace function public.riyeser_price(item text) returns numeric
   language sql immutable set search_path = public as $$
   select (case item
     -- Pro Tools US$10 a month each, Business Suite US$20 a month each (pricing v3, 30 Nov 2026)
-    when 'basic' then 10 when 'plus' then 20 when 'bookings' then 20 when 'calls' then 20   -- calls = Riyeser Link
-    when 'payroll' then 20 when 'pos' then 20 when 'as_built' then 10
+    when 'basic' then 10 when 'plus' then 30 when 'bookings' then 30 when 'calls' then 30   -- calls = Riyeser Link
+    when 'payroll' then 30 when 'pos' then 30 when 'as_built' then 10
     when 'estimate' then 10          -- Riyeser Estimate (after its 90 days from first use; not in any bundle)
     when 'users_included' then 3     -- users included in each paid program (POS: unlimited cashiers instead)
     when 'extra_user' then 7         -- each user over that, for each paid program
