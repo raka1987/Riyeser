@@ -29,6 +29,7 @@ export const RI = {
   rocket: '<path d="M5 15c-1.5 1.3-2 5-2 5s3.7-.5 5-2c.7-.8.7-2.1 0-2.9a2.1 2.1 0 0 0-3 0z"/><path d="M12 15l-3-3a22 22 0 0 1 2-4A12.9 12.9 0 0 1 22 2c0 2.7-.8 7.5-6 11a22.4 22.4 0 0 1-4 2z"/><path d="M9 12H4s.6-3 2-4c1.6-1.1 5 0 5 0M12 15v5s3-.6 4-2c1.1-1.6 0-5 0-5"/>',
   playc: '<circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l6-3.5z"/>',
   chev: '<path d="m9 6 6 6-6 6"/>',
+  book: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19a2 2 0 0 0 2 2h13"/>',
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/>',
   palm: '<path d="M12 22c0-6 0-10 1-14"/><path d="M13 8C10 4 5 4 3 7c3 0 6 0 10 1z"/><path d="M13 8c2-4 7-5 9-2-3 0-6 1-9 2z"/><path d="M13 8c-1-3 1-6 4-6-1 2-2 4-4 6z"/><path d="M8 22h9"/>',
   hard: '<path d="M2 18h20M4 18v-3a8 8 0 0 1 16 0v3"/><path d="M10 7v5M14 7v5"/>',
@@ -137,7 +138,7 @@ export function homeBody(up) {
   <div class="h8m-t"><p class="h8-eyebrow">Business software, made simple</p>
     <h2 id="h8m-h" class="h8m-h">Run your business from <span class="h8-u">anywhere.</span></h2>
     <ul class="h8m-list"><li>${rIcon('circlecheck')}Book jobs &amp; customers</li><li>${rIcon('circlecheck')}Create invoices &amp; quotes</li><li>${rIcon('circlecheck')}Manage staff &amp; payroll</li><li>${rIcon('circlecheck')}Use on your PC, chat on mobile</li></ul></div>
-  <div class="h8m-ctas"><a class="rbtn primary lg" href="${up}downloads.html">${rIcon('rocket')}Start Free Trial – 90 Days ${rIcon('arrow')}</a><a class="rbtn ghost lg" href="${up}assets/videos/central.mp4">${rIcon('playc')}Watch Quick Demo</a></div>
+  <div class="h8m-ctas"><a class="rbtn primary lg" href="${up}downloads.html">${rIcon('rocket')}Start Free Trial – 90 Days ${rIcon('arrow')}</a><a class="rbtn ghost lg" href="${up}help/start.html">${rIcon('book')}Quick Start Guide</a></div>
 </div>
 <div class="rwrap h8-hero-in">
   <div class="h8-hero-t">
