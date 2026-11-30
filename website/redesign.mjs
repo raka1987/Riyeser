@@ -79,7 +79,7 @@ export function header(up, active, { industries, resources }) {
 export function footer(up, { industries }) {
   const col = (c) => `<div><h2 class="rfh">${esc(c.name)}</h2>${inCollection(c.id).filter((p) => !p.hidden && p.status === 'live').map((p) => `<a href="${link(p, up)}"${tgt(p)}>${esc(p.name)}</a>`).join('')}<a class="rf-all" href="${up}${c.href}">View all${inCollection(c.id).some((p) => p.status === 'dev') ? ', and what\'s in development' : ''}</a></div>`;
   return `<footer class="rfoot"><div class="rwrap">
-  <div class="rfoot-top"><div class="rfoot-brand"><a href="${up}index.html" aria-label="Riyeser home"><img src="${up}assets/logo-wordmark-light.svg" alt="Riyeser" width="150" height="47"></a><p>Your work. Your business. Your Riyeser.</p><p class="rf-small">Built in Fiji for the Pacific and beyond.</p></div>
+  <div class="rfoot-top"><div class="rfoot-brand"><a href="${up}index.html" aria-label="Riyeser home"><img src="${up}assets/logo-wordmark.svg" alt="Riyeser" width="150" height="47"></a><p>Your work. Your business. Your Riyeser.</p><p class="rf-small">Built in Fiji for the Pacific and beyond.</p></div>
   <div class="rfoot-cols">${COLLECTIONS.map(col).join('')}
     <div><h2 class="rfh">Industries</h2>${industries.map((i) => `<a href="${up}industries/${i.id}.html">${esc(i.name)}</a>`).join('')}</div>
     <div><h2 class="rfh">Help</h2><a href="${up}help.html">Help Centre</a><a href="${up}help/start.html">Getting started</a><a href="${up}downloads.html">Downloads</a><a href="${up}hardware.html">Hardware</a><a href="${up}countries.html">Countries</a><a href="${up}releases.html">Release notes</a><a href="${up}faq.html">FAQ</a><a href="/link/?contact">Contact support</a></div>
