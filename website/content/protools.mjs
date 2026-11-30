@@ -1,6 +1,6 @@
 // The 10 Riyeser Pro Tools Windows programs: what each one's page on riyeser.com says, and its screenshots
 // (assets/shots/pro-<id>-<n>.webp, taken from the real program with a sample business). Kept in step with the
-// programs in the riyeser-pro-tools repository. Prices come from prices.mjs (pro_<id>, extra_user_pro).
+// programs in the riyeser-pro-tools repository. They come with the Pro Tools plan (prices.mjs PLANS, COLLECTION_PRICE).
 export const PRO_INFO = {
  "assets": {
   "h": "Know what you own, where it is and when it's due for service.",
