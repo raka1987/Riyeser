@@ -26,6 +26,8 @@ export const RI = {
   cart: '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.5 12h12L22 7H6.2"/>',
   cloche: '<path d="M3 18h18M5 18a7 7 0 0 1 14 0M12 8V6M10 6h4"/>',
   person: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  rocket: '<path d="M5 15c-1.5 1.3-2 5-2 5s3.7-.5 5-2c.7-.8.7-2.1 0-2.9a2.1 2.1 0 0 0-3 0z"/><path d="M12 15l-3-3a22 22 0 0 1 2-4A12.9 12.9 0 0 1 22 2c0 2.7-.8 7.5-6 11a22.4 22.4 0 0 1-4 2z"/><path d="M9 12H4s.6-3 2-4c1.6-1.1 5 0 5 0M12 15v5s3-.6 4-2c1.1-1.6 0-5 0-5"/>',
+  playc: '<circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l6-3.5z"/>',
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/>',
   palm: '<path d="M12 22c0-6 0-10 1-14"/><path d="M13 8C10 4 5 4 3 7c3 0 6 0 10 1z"/><path d="M13 8c2-4 7-5 9-2-3 0-6 1-9 2z"/><path d="M13 8c-1-3 1-6 4-6-1 2-2 4-4 6z"/><path d="M8 22h9"/>',
   hard: '<path d="M2 18h20M4 18v-3a8 8 0 0 1 16 0v3"/><path d="M10 7v5M14 7v5"/>',
@@ -113,10 +115,10 @@ const collectionCard = (c, up, photo, pos = 'center') => `<a class="rcol c-${c.i
 const filterBar = (id, withAll = true, counts = true) => `<div class="rtabs" role="group" aria-label="Show products" data-for="${id}">${withAll ? `<button type="button" class="rtab on" data-f="all" aria-pressed="true">All products${counts ? ` (${PRODUCTS.filter((p) => !p.hidden).length})` : ''}</button>` : ''}${COLLECTIONS.map((c) => `<button type="button" class="rtab" data-f="${c.id}" aria-pressed="false">${esc(c.name)}${counts ? ` (${inCollection(c.id).filter((p) => !p.hidden).length})` : ''}</button>`).join('')}</div>`;
 
 // ---------------- home (brand guide, page 8, word for word; real screenshots) ----------------
-const HOME_APPS = [['pos', 'POS', 'Point of sale for retail and hospitality'], ['bookings', 'Bookings', 'Manage appointments, jobs and services'],
-  ['invoices', 'Invoice', 'Create and send professional invoices'], ['payroll', 'Payroll', 'Run payroll, leave and employee records'],
-  ['accounting', 'Accounts', 'Keep your finances in check'], ['link', 'Link', 'Keep your team and customers connected'],
-  ['central', 'Central', 'Your home screen for every program'], ['documents', 'Documents', 'Scan, file and find every document'], ['estimate', 'Estimate', 'Measure jobs and turn them into quotes']];
+const HOME_APPS = [['pos', 'POS', 'Point of sale for retail and hospitality', 'Sales & stock'], ['bookings', 'Bookings', 'Manage appointments, jobs and services', 'Jobs & appointments'],
+  ['invoices', 'Invoice', 'Create and send professional invoices', 'Quotes & invoices'], ['payroll', 'Payroll', 'Run payroll, leave and employee records', 'Staff & pay runs'],
+  ['accounting', 'Accounts', 'Keep your finances in check', 'Financials & reports'], ['link', 'Link', 'Keep your team and customers connected', 'Team calls & chat'],
+  ['central', 'Central', 'Your home screen for every program', 'Every program'], ['documents', 'Documents', 'Scan, file and find every document', 'Scan & file'], ['estimate', 'Estimate', 'Measure jobs and turn them into quotes', 'Measure & quote']];
 const HOME_IND = [['trades', 'Trades & Services', 'Manage jobs, bookings and invoices', 'team-site-plans.webp', 'wrench'], ['retail', 'Retail', 'Manage sales, stock and customers', 'team-warehouse.webp', 'cart'],
   ['hospitality', 'Hospitality', 'Take orders, manage bookings and your team', 'team-cafe.webp', 'cloche'], ['professional', 'Professional Services', 'Invoices, bookings and accounts', 'team-office.webp', 'brief'],
   ['sole-traders', 'Sole Traders', 'Simple, powerful tools for your business', 'hero-florist-900.webp', 'person']];
@@ -127,7 +129,15 @@ const ROCKET = `<svg class="h8-rocket" viewBox="0 0 220 170" aria-hidden="true">
 export function homeBody(up) {
   const app = (id) => productById(id);
   return `
-<section class="h8-hero"><div class="rwrap h8-hero-in">
+<section class="h8-hero">
+<div class="h8m" aria-labelledby="h8m-h">
+  <div class="h8m-photo"><img src="${up}assets/photos/hero-riyeser-team-960.webp" alt="" width="960" height="427" loading="eager"></div>
+  <div class="h8m-t"><p class="h8-eyebrow">Business software, made simple</p>
+    <h2 id="h8m-h" class="h8m-h">Run your business from <span class="h8-u">anywhere.</span></h2>
+    <ul class="h8m-list"><li>${rIcon('circlecheck')}Book jobs &amp; customers</li><li>${rIcon('circlecheck')}Create invoices &amp; quotes</li><li>${rIcon('circlecheck')}Manage staff &amp; payroll</li><li>${rIcon('circlecheck')}Use on your PC, chat on mobile</li></ul></div>
+  <div class="h8m-ctas"><a class="rbtn primary lg" href="${up}downloads.html">${rIcon('rocket')}Start Free Trial – 90 Days ${rIcon('arrow')}</a><a class="rbtn ghost lg" href="${up}assets/videos/central.mp4">${rIcon('playc')}Watch Quick Demo</a></div>
+</div>
+<div class="rwrap h8-hero-in">
   <div class="h8-hero-t">
     <p class="h8-eyebrow">Business software, made simple</p>
     <h1>Spend less time on admin and more time growing your <span class="h8-u">business.</span></h1>
@@ -144,7 +154,8 @@ export function homeBody(up) {
 <section class="rwrap h8-apps" aria-labelledby="apps-h">
   <h2 id="apps-h">Everything you need to do business.</h2>
   <p class="rsub">A connected suite of business applications that work together.</p>
-  <div class="h8-app-grid">${HOME_APPS.map(([id, name, text]) => `<a class="h8-app" href="${up}${app(id).href}"><img src="${up}assets/apps/${app(id).logo}.png" alt="" width="52" height="52"><span><small>Riyeser</small><b>${esc(name)}</b></span><em>${esc(text)}</em></a>`).join('')}</div>
+  <div class="h8-app-grid">${HOME_APPS.map(([id, name, text, short]) => `<a class="h8-app" href="${up}${app(id).href}"><img src="${up}assets/apps/${app(id).logo}.png" alt="" width="52" height="52"><span><small>Riyeser</small><b>${esc(name)}</b></span><em>${esc(text)}</em><i class="h8-short">${esc(short)}</i></a>`).join('')}</div>
+  <a class="h8m-free" href="${up}tools/">${rIcon('gift')}<span><b>Free Business Tools</b><small>Everyday tools to save time.</small></span>${rIcon('arrow')}</a>
 </section>
 
 <section class="rwrap h8-ind" aria-labelledby="ind-h">

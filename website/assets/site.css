@@ -2107,3 +2107,42 @@ h2 i, h1 i { color: var(--r-blue); font-style: normal; }
 .rfoot .rf-soon { color: #9A6B00; }
 @media (max-width: 1100px) { .rmenu-three, .rmenu-col.wide .rmenu-items { grid-template-columns: 1fr; } }
 @media (min-width: 1101px) { .rmenu-pop.wide { position: fixed; top: 68px; left: 50%; transform: translateX(-50%); } }
+/* top bar: logo on the left, search / Log in / menu flush to the right edge on phones and tablets */
+.rhead-right { margin-left: auto; }
+@media (max-width: 1100px) { .rhead-in { gap: 8px; } .rhead-right { gap: 6px; } }
+@media (max-width: 420px) { .rlogo-link img { height: 30px; } .rsignin { min-height: 40px; padding: 6px 14px; } .ricon-btn { width: 40px; height: 40px; } }
+/* ===== Phone home page (the "Recommended Mobile Upgrade" design) ===== */
+.h8m, .h8m-free, .h8-short { display: none; }
+@media (max-width: 760px) {
+  .h8-hero { background: #fff; border-radius: 0; }
+  .h8-hero-in { display: none; }
+  .h8m { display: block; position: relative; }
+  .h8m-photo { position: relative; height: 400px; overflow: hidden; border-radius: 0 0 28px 28px; }
+  .h8m-photo img { width: 100%; height: 100%; object-fit: cover; object-position: 72% 30%; }
+  .h8m-photo::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(10,22,52,.92) 0%, rgba(10,22,52,.72) 48%, rgba(10,22,52,.05) 85%), linear-gradient(0deg, rgba(10,22,52,.55), rgba(10,22,52,0) 40%); }
+  .h8m-t { position: absolute; left: 16px; right: 16px; top: 22px; color: #fff; z-index: 1; }
+  .h8m-t .h8-eyebrow { color: #fff; font-size: 12.5px; margin-bottom: 8px; }
+  .h8m-h { color: #fff; font-size: clamp(34px, 10vw, 42px); line-height: 1.02; letter-spacing: -1px; margin: 0 0 16px; max-width: 290px; font-weight: 900; }
+  .h8m-h .h8-u { color: #4DA3FF; } .h8m-h .h8-u::after { background: #4DA3FF; }
+  .h8m-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 15px; font-weight: 600; max-width: 260px; }
+  .h8m-list li { display: flex; align-items: center; gap: 8px; } .h8m-list .ri { width: 20px; height: 20px; color: #fff; }
+  .h8m-ctas { position: relative; z-index: 2; display: grid; gap: 12px; margin: -30px 16px 0; }
+  .h8m-ctas .rbtn { width: 100%; min-height: 54px; border-radius: 14px; font-size: 16px; }
+  .h8m-ctas .rbtn.primary { box-shadow: 0 14px 30px -12px rgba(8,98,239,.6); }
+  .h8m-ctas .rbtn.ghost { border-color: var(--r-navy); border-width: 2px; }
+  .h8m-ctas .ri { width: 20px; height: 20px; }
+  .h8-apps { padding-top: 22px; }
+  .h8-apps h2, .h8-apps .rsub { display: none; }
+  .h8-app-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 0; }
+  .h8-app { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 14px 6px; border-radius: 16px; }
+  .h8-app img { width: 48px; height: 48px; border-radius: 13px; }
+  .h8-app small, .h8-app em { display: none; }
+  .h8-app b { font-size: 16px; }
+  .h8-short { display: block; font-style: normal; font-size: 12px; line-height: 1.25; color: var(--r-muted); }
+  .h8m-free { display: flex; align-items: center; gap: 14px; margin-top: 16px; padding: 16px 18px; border-radius: 16px; background: #EAF2FF; border: 1px solid #D5E3FB; color: var(--r-navy); text-decoration: none; text-align: left; }
+  .h8m-free > .ri:first-child { width: 38px; height: 38px; color: var(--r-blue); }
+  .h8m-free span { flex: 1; } .h8m-free b { display: block; font-size: 18px; } .h8m-free small { color: var(--r-muted); font-size: 14px; }
+  .h8m-free > .ri:last-child { width: 22px; height: 22px; color: var(--r-navy); }
+}
+@media (max-width: 360px) { .h8-short { font-size: 11px; } .h8-app b { font-size: 14.5px; } }
+@media (max-width: 760px) { .h8-hero { padding: 0 !important; } .h8m { padding-bottom: 4px; } .h8m-h { max-width: 300px; } .h8-apps { padding-top: 18px; } }
