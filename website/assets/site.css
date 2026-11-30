@@ -1910,3 +1910,40 @@ div.rdev-ph { display: grid; place-items: center; } div.rdev-ph img { border-rad
 }
 @media (max-width: 760px) { .rhero-ph { margin: 14px 16px 0; } }
 @media (min-width: 1001px) { .rhero-ph { aspect-ratio: 3 / 2; top: 56px; } .rhero-ph img { object-position: 58% 50%; } }
+/* Hero layout A (chosen 30 Nov 2026): the team photo fills the top of the page; the headline sits in a white box on the left */
+@media (min-width: 1001px) {
+  .rhero { background: #fff; }
+  .rhero-ph { position: absolute; inset: 0; top: 0; right: 0; width: auto; aspect-ratio: auto; margin: 0; border-radius: 0; box-shadow: none; }
+  .rhero-ph img { border-radius: 0; object-position: 68% 40%; }
+  .rhero-in { max-width: 1400px; min-height: 640px; align-items: flex-end; padding-top: 56px; padding-bottom: 150px; padding-left: 24px; }
+  .rhero-t { max-width: 540px; background: rgba(255,255,255,.95); padding: 30px 32px; border-radius: 20px; box-shadow: 0 24px 50px -24px rgba(8,35,77,.5); }
+  .rhero h1 { font-size: clamp(40px, 3.8vw, 56px); }
+  .rcols { margin-top: -96px; }
+}
+@media (min-width: 1001px) {
+  .rhero { background: linear-gradient(90deg, #fff 0%, #F1F6FF 40%); }
+  .rhero-ph { left: 30%; }
+  .rhero-ph::before { display: block; content: ""; position: absolute; inset: 0 auto 0 0; width: 18%; background: linear-gradient(90deg, #F1F6FF, rgba(241,246,255,0)); z-index: 1; }
+  .rhero-ph img { object-position: 50% 40%; }
+}
+@media (min-width: 1001px) {
+  .rhero-ph { left: auto; right: 0; top: 0; bottom: 0; height: 100%; width: auto; aspect-ratio: 1880 / 837; }
+  .rhero-ph img { object-fit: cover; object-position: 50% 50%; }
+  .rhero-in { min-height: 600px; padding-left: 16px; }
+  .rhero-t { max-width: 440px; padding: 26px 28px; }
+  .rhero h1 { font-size: clamp(36px, 3.3vw, 48px); }
+  .rhero p { font-size: 17px; }
+}
+@media (min-width: 1001px) and (max-width: 1250px) { .rhero-t { max-width: 400px; } .rhero h1 { font-size: 38px; } }
+@media (min-width: 1001px) {
+  .rhero-in { min-height: 0; padding-top: 52px; padding-bottom: 136px; }
+  .rhero-t { max-width: 500px; }
+  .rhero-t .rbtn.lg { min-height: 48px; padding: 10px 20px; font-size: 15px; }
+  .rhero p { margin-bottom: 20px; }
+}
+@media (min-width: 1001px) and (max-width: 1250px) { .rhero-t { max-width: 480px; } }
+@media (min-width: 1001px) {
+  .rhero-ph { width: 78%; aspect-ratio: auto; }
+  .rhero-ph img { object-position: 30% 45%; }
+}
+@media (min-width: 1001px) { .rhero-in { padding-top: 40px; padding-bottom: 112px; } .rhero-ph img { object-position: 42% 45%; } .rcols { margin-top: -80px; } }
