@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Store credit{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Store credit</h1><p class="sub">Vouchers given instead of a refund. The shop owes their balances: {{ owed|money }} in all (the Store Credit Owed account).</p></div>
+  <div class="actions"><a class="btn{{ ' pri' if show == 'open' }}" href="{{ url_for('pos.credits_list') }}">With a balance</a><a class="btn{{ ' pri' if show == 'all' }}" href="{{ url_for('pos.credits_list', show='all') }}">All</a></div></div>
+<div class="tbl"><table>
+<tr><th>Code</th><th>Issued</th><th>For</th><th>By</th><th class="r">Amount</th><th class="r">Balance</th><th>Last used</th><th></th></tr>
+{% for v in rows %}<tr><td><b class="n">{{ v.code }}</b></td><td>{{ v.created_at[:10]|ddate }}</td><td>{{ v.note or '' }}</td><td>{{ v.full_name or v.username or '' }}</td>
+<td class="r n">{{ v.amount|money }}</td><td class="r n"><b>{{ v.balance|money }}</b></td><td>{{ (v.last_used[:10]|ddate) if v.last_used else '' }}</td>
+<td class="r"><a class="btn sm" href="{{ url_for('pos.credit_slip', vid=v.id, back=url_for('pos.credits_list')) }}">Print again</a></td></tr>
+{% else %}<tr><td colspan="8" style="color:var(--muted);padding:18px">{{ 'No store credit is waiting to be spent.' if show == 'open' else 'No store credit has been given yet.' }}</td></tr>{% endfor %}
+</table></div>
+{% endblock %}

@@ -4,7 +4,7 @@
 @media print{.r{margin:0 0 0 {{ lc.left }};padding-left:0;padding-right:0}}
 h1{font-size:16px;text-align:center;margin:0}.c{text-align:center}hr{border:0;border-top:1px dashed #000;margin:8px 0}
 table{width:100%;border-collapse:collapse}td{padding:2px 0;vertical-align:top}td.n{text-align:right;white-space:nowrap}.t td{font-weight:bold;font-size:15px}
-@media print{.np{display:none}@page{size:{{ lc.page_mm }}mm auto;margin:0}}</style><script src="{{ url_for('static', filename='print_page.js') }}"></script></head>
+@media print{.np{display:none}@page{size:{{ lc.page_mm }}mm auto;margin:0}}.rbc svg{max-width:100%;height:auto}</style><script src="{{ url_for('static', filename='print_page.js') }}"></script></head>
 {#- The business details & branding (business_brand(), via pos_print.receipt_brand and brand_logo) with the till's
     print layout (paper width, offsets, logo size) and the receipt settings (what shows, logo on/off). -#}
 <body data-home="{{ url_for('pos.register') }}"{% if not preview %} onload="setTimeout(()=>window.print(),300)"{% endif %}><div class="r{{ ' p58' if lc.page_mm == 58 }}">
@@ -38,5 +38,6 @@ table{width:100%;border-collapse:collapse}td{padding:2px 0;vertical-align:top}td
 {% if s.method == 'cash' %}<tr><td>Change</td><td class="n">{{ s.change_given|money }}</td></tr>{% endif %}{% endif %}{% endfor %}</table>
 {% for t in tenders if t.receipt %}<hr><div style="white-space:pre-wrap;font-size:12px">{{ t.receipt|join('\n') }}</div>{% endfor %}
 <hr><div class="c">{% if s.cname != 'Walk-in Customer' %}Customer: {{ s.cname }}<br>{% endif %}Served by {{ s.full_name or s.username }}{% for f in footer %}<br>{% if f == 'Powered by Riyeser · riyeser.com' %}<span class="pw">Powered by <img src="{{ url_for('static', filename='logo-wordmark.svg') }}" alt="Riyeser" style="height:11px;vertical-align:-2px"> · riyeser.com</span>{% else %}{{ f }}{% endif %}{% endfor %}</div>
+<div class="c rbc" style="margin-top:8px">{{ receipt_barcode(s.number) }}<div style="font-size:11px;letter-spacing:1px">{{ s.number }}</div></div>
 {% if not preview %}<p class="c np"><button onclick="print()">Print</button>
 {% if request.args.back %}<a href="{{ url_for('pos.register') }}"><button>New sale</button></a>{% else %}<button onclick="riyeserClose()">Close</button>{% endif %}</p>{% endif %}</div></body></html>

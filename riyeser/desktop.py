@@ -459,8 +459,8 @@ def main(argv=None):
                 else BOOKINGS_APP["app"] if is_bookings_app()
                 else ESTIMATE_APP["app"] if is_estimate_app()
                 else EDITIONS[ed]["app"] if ed else "Riyeser Accounting")
-    if is_pos_app() and not any(a.startswith("--page") for a in (argv if argv is not None else sys.argv[1:])):
-        argv = list(argv if argv is not None else sys.argv[1:]) + ["--page=pos"]  # Riyeser POS opens on the till
+    # Riyeser POS opens on its home screen, which is the till for cashiers and the back office for the owner and
+    # managers (riyeser/__init__.py _pos_home). Riyeser Central's quick access can still open the till: --page=pos.
     p = argparse.ArgumentParser(prog=app_name)
     p.add_argument("--data-dir", help="folder for the company file (default ~/.riyeser)")
     p.add_argument("--port", type=int, default=0)

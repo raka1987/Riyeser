@@ -135,6 +135,7 @@ def todays(db, day):
     for q in ("SELECT opened_by FROM pos_shifts WHERE substr(opened_at,1,10)=?",
               "SELECT user_id FROM pos_sales WHERE substr(created_at,1,10)=?",
               "SELECT user_id FROM pos_refunds WHERE substr(created_at,1,10)=?",
+              "SELECT user_id FROM pos_returns WHERE substr(created_at,1,10)=?",
               "SELECT user_id FROM pos_cashier_events WHERE kind='unlock' AND substr(created_at,1,10)=?"):
         ids.update(r[0] for r in db.execute(q, (day,)) if r[0])
     everyone = cashiers(db)

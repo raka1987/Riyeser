@@ -1,0 +1,167 @@
+{# Returns (POS 2.12.0): find a receipt (typed or scanned), choose what's coming back, mark anything faulty (it isn't
+   put back on the shelf), then Refund, or on the Sell screen Exchange it for something else.
+   Needs pos/_terminal.html (card refunds), requestApproval and toast (pos/_pos.html).
+   window.RiyeserReturns.open(saleId, {onExchange}) / .find(code, {onExchange}) / .ask({onExchange}) #}
+<style>
+#mRet .rl{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+#mRet .rl small{display:block;color:var(--muted)}
+#mRet .stp{display:flex;align-items:center;gap:8px}#mRet .stp button{width:44px;height:44px;border-radius:12px;border:1.5px solid var(--line2);background:#fff;font-size:22px;font-weight:700}
+#mRet .stp b{min-width:30px;text-align:center;font-size:18px}
+#mRet .fy{grid-column:1/-1;display:flex;gap:8px;align-items:center;margin-top:-4px;color:#7a3a05;font-size:14.5px}
+#mRet .fy input{width:20px;height:20px}
+#mRet .box{max-width:620px;width:100%;max-height:92vh;overflow:auto}
+#mFind .box{max-width:460px;width:100%}
+#mRet [hidden],#mFind [hidden]{display:none!important}
+#mNoRc .box{max-width:640px;width:100%;max-height:92vh;overflow:auto}
+#mNoRc .nrhits button{display:flex;justify-content:space-between;width:100%;border:0;border-bottom:1px solid var(--line);background:#fff;padding:10px 6px;font-size:15.5px;text-align:left}
+#mNoRc .rl{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+#mNoRc .rl small{display:block;color:var(--muted)}#mNoRc .stp{display:flex;align-items:center;gap:8px}#mNoRc .stp button{width:40px;height:40px;border-radius:10px;border:1.5px solid var(--line2);background:#fff;font-size:20px;font-weight:700}
+#mNoRc .each{width:96px;font-size:16px;padding:8px;border:1.5px solid var(--line2);border-radius:10px;text-align:right}
+#mNoRc .fy{grid-column:1/-1;display:flex;gap:8px;align-items:center;margin-top:-4px;color:#7a3a05;font-size:14.5px}
+#mNoRc [hidden],#mCredit [hidden]{display:none!important}
+#mFind input{width:100%;font-size:22px;padding:12px 14px;border:1.5px solid var(--line2);border-radius:12px;letter-spacing:1px;text-transform:uppercase}
+</style>
+<div class="modal" id="mFind" role="dialog" aria-labelledby="fdTitle"><div class="box"><h2><span id="fdTitle">Return or exchange</span><button class="x" data-fclose aria-label="Close">&times;</button></h2>
+  <p style="margin:-6px 0 12px;color:var(--muted)">Scan the barcode on the customer’s receipt, or type the receipt number.</p>
+  <form id="fdForm"><input id="fdQ" autocomplete="off" placeholder="e.g. INV00012" aria-label="Receipt number"></form>
+  <p class="err" id="fdErr" style="color:var(--err);font-weight:600;min-height:1.2em;margin:10px 0"></p>
+  <div style="display:flex;gap:10px"><button class="btn" data-fclose style="flex:1">Cancel</button><button class="btn go" id="fdGo" style="flex:1.4">Find receipt</button></div>
+  <button type="button" class="btn" id="fdNoRc" style="width:100%;margin-top:12px">No receipt? Return without one</button></div></div>
+<div class="modal" id="mNoRc" role="dialog" aria-labelledby="nrTitle"><div class="box"><h2><span id="nrTitle">Return without a receipt</span><button class="x" data-nrclose aria-label="Close">&times;</button></h2>
+  <p style="margin:-6px 0 10px;color:var(--muted)">Scan or search for each item coming back. A manager checks it and the price paid back. Paid back in cash or as store credit.</p>
+  <input id="nrQ" autocomplete="off" placeholder="Scan, or type a product name or code" aria-label="Find a product" style="width:100%;font-size:17px;padding:10px 12px;border:1.5px solid var(--line2);border-radius:12px">
+  <div id="nrHits" class="nrhits"></div>
+  <div id="nrLines"></div>
+  <div class="lbl" style="margin:14px 0 8px">Pay back by</div>
+  <div class="seg" id="nrMethod"><button type="button" data-nrm="credit" class="on">Store credit</button><button type="button" data-nrm="cash">Cash</button></div>
+  <div class="ttl" style="display:flex;justify-content:space-between;font-size:24px;font-weight:800;margin:16px 0 6px"><span>Coming back</span><span class="n" id="nrTotal"></span></div>
+  <p class="err" id="nrErr" style="color:var(--err);font-weight:600;min-height:1.2em"></p>
+  <div style="display:flex;gap:10px"><button class="btn" data-nrclose style="flex:1">Cancel</button><button class="btn go" id="nrGo" style="flex:1.4" disabled>Refund</button></div></div></div>
+<div class="modal" id="mCredit" role="dialog" aria-labelledby="crTitle"><div class="box" style="max-width:440px;text-align:center"><h2 style="justify-content:center"><span id="crTitle">Store credit</span></h2>
+  <div style="font-size:34px;font-weight:800;margin:6px 0" class="n" id="crAmt"></div>
+  <div style="font-size:20px;letter-spacing:2px;font-weight:700" class="n" id="crCode"></div>
+  <p style="color:var(--muted)">Print the voucher for the customer. They show it (or its code) at the till to spend it.</p>
+  <div style="display:flex;gap:10px"><button class="btn" id="crDone" style="flex:1">Done</button><a class="btn go" id="crPrint" style="flex:1.4" href="#">Print voucher</a></div></div></div>
+<div class="modal" id="mRet" role="dialog" aria-labelledby="rtTitle"><div class="box"><h2><span id="rtTitle">Return</span><button class="x" data-rtclose aria-label="Close">&times;</button></h2>
+  <p style="margin:-6px 0 10px;color:var(--muted)" id="rtSub">Choose what the customer is bringing back.</p>
+  <div id="rtLines"></div>
+  <div id="rtPay"><div class="lbl" style="margin:14px 0 8px">Pay back by</div>
+  <div class="seg" id="rtMethod">{% for k, v in {'cash': 'Cash', 'card': 'Card / EFTPOS', 'credit': 'Store credit'}.items() %}<button type="button" data-rtm="{{ k }}">{{ v }}</button>{% endfor %}</div></div>
+  <div class="ttl" style="display:flex;justify-content:space-between;font-size:24px;font-weight:800;margin:16px 0 6px"><span>Coming back</span><span class="n" id="rtTotal"></span></div>
+  <p class="err" id="rtErr" style="color:var(--err);font-weight:600;min-height:1.2em"></p>
+  <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" data-rtclose style="flex:1">Cancel</button><button class="btn" id="rtEx" style="flex:1.2" hidden disabled>Exchange</button><button class="btn go" id="rtGo" style="flex:1.4" disabled>Refund</button></div></div></div>
+<script>
+window.RiyeserReturns=(function(){
+const $=s=>document.querySelector(s), fmt={{ money_js() }};
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const BASE='{{ url_for('pos.register') }}';
+let rt=null, opts={};
+const tillId=()=>(document.getElementById('till')||{}).value||null;
+const show=(id,on)=>$(id).classList.toggle('show',on);
+const total=()=>rt?rt.lines.reduce((a,l)=>a+Math.round(l.q*l.each),0):0;
+async function open(sid,o){opts=o||{};let d;
+  try{d=await (await fetch(BASE+'sale/'+sid+'/lines')).json();}catch(e){toast('Riyeser isn’t answering. Try again.');return;}
+  if(d.voided){toast('Receipt '+d.number+' was voided, so there’s nothing to refund.');return;}
+  rt={sid,num:d.number,method:d.method,lines:d.lines.map(l=>({...l,q:0,faulty:false}))};
+  if(!rt.lines.some(l=>l.left>0)){toast('Everything on receipt '+d.number+' has already been refunded.');rt=null;return;}
+  draw();show('#mRet',true);}
+async function find(code,o,quiet){opts=o||opts||{};const q=String(code||'').replace(/\s+/g,'').toUpperCase();
+  if(!q){$('#fdErr').textContent='Scan or type the receipt number.';return false;}
+  let d;try{const r=await fetch(BASE+'sale/find?q='+encodeURIComponent(q));d=await r.json();}catch(e){d={ok:false,error:'Riyeser isn’t answering. Try again.'};}
+  if(!d.ok){if($('#mFind').classList.contains('show'))$('#fdErr').textContent=d.error;else if(!quiet)toast(d.error);return false;}
+  show('#mFind',false);await open(d.sale_id,opts);return true;}
+function ask(o){opts=o||{};$('#fdQ').value='';$('#fdErr').textContent='';show('#mFind',true);setTimeout(()=>$('#fdQ').focus(),50);}
+function draw(){$('#rtTitle').textContent='Return from '+rt.num;
+  const ex=!!opts.onExchange;$('#rtEx').hidden=!ex;
+  $('#rtSub').textContent=ex?'Choose what the customer is bringing back, then Refund, or Exchange it for something else.':'Choose what the customer is bringing back.';
+  $('#rtLines').innerHTML=rt.lines.map((l,i)=>`<div class="rl"><div><b>${esc(l.description)}</b><small>${fmt(l.each)} each · ${l.left>0?+l.left.toFixed(3)+' can be returned':'already refunded'}</small></div>
+    <div class="stp"><button type="button" data-rtdec="${i}" ${l.q<=0?'disabled':''} aria-label="One less">&minus;</button><b class="n">${+l.q.toFixed(3)}</b><button type="button" data-rtinc="${i}" ${l.q>=l.left?'disabled':''} aria-label="One more">+</button></div><b class="n">${fmt(Math.round(l.q*l.each))}</b>
+    ${l.q>0&&l.stocked?`<label class="fy"><input type="checkbox" data-rtfaulty="${i}" ${l.faulty?'checked':''}> Faulty or damaged: don’t put back on the shelf</label>`:''}</div>`).join('');
+  document.querySelectorAll('#rtMethod button').forEach(x=>x.classList.toggle('on',x.dataset.rtm===rt.method));
+  const t=total();$('#rtTotal').textContent=fmt(t);$('#rtGo').disabled=t<=0;$('#rtEx').disabled=t<=0;$('#rtGo').textContent=t>0?'Refund '+fmt(t):'Refund';$('#rtErr').textContent='';}
+function picked(){const lines={},restock={};rt.lines.forEach(l=>{if(l.q>0){lines[l.id]=l.q;if(l.faulty)restock[l.id]=false;}});return{lines,restock};}
+function faultyNote(){const n=rt.lines.filter(l=>l.q>0&&l.faulty).length;return n?' · '+n+' faulty, not restocked':'';}
+async function send(body){const r=await fetch(BASE+'sale/'+rt.sid+'/refund',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  return r.json().catch(()=>({ok:false,error:'Something went wrong.'}));}
+async function doRefund(){const amt=total(),till=tillId(),RT=window.RiyeserTerminal,{lines,restock}=picked();
+  let a;try{a=await requestApproval({action:'refund',ref:rt.sid,amount:amt,what:'Refund from '+rt.num,detail:'Paid back by '+(rt.method==='cash'?'cash':'card')+faultyNote(),amountLabel:fmt(amt),verb:'Approve refund'});}catch(e){return;}
+  const body={lines,restock,method:rt.method,approval_id:a.approval_id,reason:a.reason,till_id:till};
+  if(rt.method==='card'&&RT&&RT.linked(till)){  // the money goes back through the card machine first
+    const pv=await send({...body,preview:true});if(!pv.ok){$('#rtErr').textContent=pv.error;return;}
+    show('#mRet',false);
+    let x;try{x=await RT.run({kind:'refund',amount:pv.amount,till_id:till,sale_id:rt.sid,approval_id:a.approval_id,payload:{lines,restock,reason:a.reason,method:'card'},doneLabel:'Record the refund'});}
+    catch(err){toast(err.txn?'The card refund did not go through. Nothing was refunded.':err.message);show('#mRet',true);return;}
+    body.terminal_txn_id=x.id;}
+  const d=await send(body);
+  if(!d.ok){$('#rtErr').textContent=d.error;show('#mRet',true);return;}
+  show('#mRet',false);const was=rt.method;rt=null;
+  if(d.voucher){showCredit(d);return;}
+  toast('Refunded '+fmt(d.amount)+(was==='card'?' to the card.':'. Pay this back to the customer.')+(Object.keys(d.written_off||{}).length?' Faulty items written off.':''));
+  if(opts.onRefund)opts.onRefund(d);else setTimeout(()=>location.reload(),1200);}
+function showCredit(d){$('#crAmt').textContent=fmt(d.voucher.amount);$('#crCode').textContent=d.voucher.code;
+  $('#crPrint').href=d.voucher_url+'?back='+encodeURIComponent(location.pathname+location.search)+(tillId()?'&till='+tillId():'');show('#mCredit',true);}
+// ---- returns without a receipt
+let nr=null,items=null;
+async function noReceipt(){show('#mFind',false);nr={lines:[],method:'credit'};$('#nrQ').value='';$('#nrHits').innerHTML='';drawNr();show('#mNoRc',true);
+  if(!items){try{items=(await (await fetch(BASE+'return/items')).json()).items;}catch(e){items=[];}}setTimeout(()=>$('#nrQ').focus(),50);}
+function nrAdd(it){const l=nr.lines.find(x=>x.id===it.id);if(l)l.q+=1;else nr.lines.push({id:it.id,name:it.name,stocked:it.stocked,full:it.price,each:it.price,q:1,faulty:false});
+  $('#nrQ').value='';$('#nrHits').innerHTML='';drawNr();}
+function nrFind(code){const q=String(code||'').trim().toLowerCase();if(!q||!items)return false;
+  const it=items.find(i=>i.sku.toLowerCase()===q||i.barcodes.includes(q));if(it){nrAdd(it);return true;}return false;}
+function nrSearch(){const q=$('#nrQ').value.trim().toLowerCase();if(!q||!items){$('#nrHits').innerHTML='';return;}
+  const hits=items.filter(i=>i.name.toLowerCase().includes(q)||i.sku.toLowerCase().includes(q)||i.barcodes.includes(q)).slice(0,6);
+  $('#nrHits').innerHTML=hits.length?hits.map(i=>`<button type="button" data-nradd="${i.id}"><span>${esc(i.name)} <small style="color:var(--muted)">${esc(i.sku)}</small></span><b class="n">${fmt(i.price)}</b></button>`).join(''):'<p style="color:var(--muted)">No product matches.</p>';}
+const nrTotal=()=>nr?nr.lines.reduce((a,l)=>a+Math.round(l.q*l.each),0):0;
+function drawNr(){$('#nrLines').innerHTML=nr.lines.map((l,i)=>`<div class="rl"><div><b>${esc(l.name)}</b><small>Sells for ${fmt(l.full)} each</small></div>
+    <div class="stp"><button type="button" data-nrdec="${i}" aria-label="One less">&minus;</button><b class="n">${+l.q.toFixed(3)}</b><button type="button" data-nrinc="${i}" aria-label="One more">+</button></div>
+    <label style="display:flex;align-items:center;gap:6px"><span style="color:var(--muted);font-size:13px">Each</span><input class="each n" data-nreach="${i}" inputmode="decimal" value="${(l.each/100).toFixed(2)}"></label>
+    ${l.stocked?`<label class="fy"><input type="checkbox" data-nrfaulty="${i}" ${l.faulty?'checked':''}> Faulty or damaged: don\u2019t put back on the shelf</label>`:''}</div>`).join('');
+  document.querySelectorAll('#nrMethod button').forEach(x=>x.classList.toggle('on',x.dataset.nrm===nr.method));
+  const t=nrTotal();$('#nrTotal').textContent=fmt(t);$('#nrGo').disabled=t<=0;$('#nrGo').textContent=t>0?(nr.method==='credit'?'Give '+fmt(t)+' store credit':'Refund '+fmt(t)+' cash'):'Refund';$('#nrErr').textContent='';}
+async function nrGo(){const t=nrTotal();
+  const lines=nr.lines.filter(l=>l.q>0).map(l=>({item_id:l.id,qty:l.q,each:l.each,faulty:l.faulty}));
+  const n=nr.lines.filter(l=>l.faulty).length;
+  let a;try{a=await requestApproval({action:'return',ref:'noreceipt',amount:t,what:'Return without a receipt',detail:(nr.method==='credit'?'As store credit':'Paid back in cash')+(n?' \u00b7 '+n+' faulty, not restocked':''),amountLabel:fmt(t),verb:'Approve return',sub:'A manager checks the item and the price.'});}catch(e){return;}
+  let d;try{const r=await fetch(BASE+'return',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({lines,method:nr.method,approval_id:a.approval_id,reason:a.reason,till_id:tillId()})});d=await r.json();}
+  catch(e){d={ok:false,error:'Riyeser isn\u2019t answering. Nothing was refunded.'};}
+  if(!d.ok){$('#nrErr').textContent=d.error;return;}
+  show('#mNoRc',false);const m=nr.method;nr=null;
+  if(d.voucher){showCredit(d);return;}
+  toast('Refunded '+fmt(d.amount)+' cash. Pay this back to the customer.');if(opts.onRefund)opts.onRefund(d);}
+async function doExchange(){const {lines,restock}=picked();
+  const pv=await send({lines,restock,method:'cash',preview:true});if(!pv.ok){$('#rtErr').textContent=pv.error;return;}
+  const amt=pv.amount;  // to the cent, as the refund will work it out
+  let a;try{a=await requestApproval({action:'refund',ref:rt.sid,amount:amt,what:'Exchange from '+rt.num,detail:'Coming back'+faultyNote()+'. It pays towards what they take instead.',amountLabel:fmt(amt),verb:'Approve exchange'});}catch(e){return;}
+  const x={sale_id:+rt.sid,number:rt.num,lines,restock,approval_id:a.approval_id,reason:a.reason||'Exchange',amount:amt,
+    items:rt.lines.filter(l=>l.q>0).map(l=>({name:l.description,qty:l.q,faulty:l.faulty,amount:Math.round(l.q*l.each)}))};
+  show('#mRet',false);rt=null;opts.onExchange(x);}
+document.addEventListener('click',e=>{const b=e.target.closest('button,input[type=checkbox]');if(!b)return;
+  if(b.dataset.fclose!==undefined){show('#mFind',false);return;}
+  if(b.id==='fdNoRc'){noReceipt();return;}
+  if(b.id==='crDone'){show('#mCredit',false);if(opts.onRefund)opts.onRefund({});else location.reload();return;}
+  if(b.dataset.nrclose!==undefined){show('#mNoRc',false);nr=null;return;}
+  if(nr){if(b.dataset.nradd){const it=items.find(i=>i.id==b.dataset.nradd);if(it)nrAdd(it);return;}
+    if(b.dataset.nrm){nr.method=b.dataset.nrm;drawNr();return;}
+    if(b.dataset.nrinc!==undefined||b.dataset.nrdec!==undefined){const i=+(b.dataset.nrinc??b.dataset.nrdec),l=nr.lines[i];
+      l.q+=b.dataset.nrinc!==undefined?1:-1;if(l.q<=0)nr.lines.splice(i,1);drawNr();return;}
+    if(b.dataset.nrfaulty!==undefined){nr.lines[+b.dataset.nrfaulty].faulty=b.checked;return;}
+    if(b.id==='nrGo'&&!b.disabled){nrGo();return;}}
+  if(b.id==='fdGo'){find($('#fdQ').value);return;}
+  if(b.dataset.rtclose!==undefined){show('#mRet',false);rt=null;return;}
+  if(!rt)return;
+  if(b.dataset.rtm){rt.method=b.dataset.rtm;draw();return;}
+  if(b.dataset.rtinc!==undefined||b.dataset.rtdec!==undefined){const l=rt.lines[+(b.dataset.rtinc??b.dataset.rtdec)];
+    l.q=Math.min(l.left,Math.max(0,l.q+(b.dataset.rtinc!==undefined?1:-1)));if(l.q<=0)l.faulty=false;draw();return;}
+  if(b.dataset.rtfaulty!==undefined){rt.lines[+b.dataset.rtfaulty].faulty=b.checked;return;}
+  if(b.id==='rtGo'&&!b.disabled){doRefund();return;}
+  if(b.id==='rtEx'&&!b.disabled){doExchange();return;}});
+$('#fdForm').addEventListener('submit',e=>{e.preventDefault();find($('#fdQ').value);});
+$('#nrQ').addEventListener('input',nrSearch);
+$('#nrQ').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(!nrFind($('#nrQ').value)){const h=document.querySelector('#nrHits [data-nradd]');if(h)h.click();}}});
+document.addEventListener('change',e=>{const i=e.target.dataset&&e.target.dataset.nreach;if(i===undefined||!nr)return;const l=nr.lines[+i];
+  let v=Math.round(parseFloat(String(e.target.value).replace(/[^0-9.]/g,''))*100);if(!(v>0))v=l.full;if(v>l.full){v=l.full;toast('It can\u2019t be more than it sells for.');}l.each=v;drawNr();});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-return]');if(b){e.preventDefault();open(b.dataset.return,{});}});
+return{open,find,ask,noReceipt,isOpen:()=>['#mFind','#mRet','#mNoRc','#mCredit'].some(x=>$(x).classList.contains('show')),
+  finding:()=>$('#mFind').classList.contains('show'),returning:()=>$('#mNoRc').classList.contains('show'),scanItem:c=>{if(!nrFind(c))toast('No product has the barcode '+c+'.');}};
+})();
+</script>

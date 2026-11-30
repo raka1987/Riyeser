@@ -234,5 +234,21 @@ def receipt_bytes(r, kick=False, width=WIDTH):
     b += _enc("-" * width + "\n") + CENTRE
     for line in r.get("footer", ["Thank you!"]):
         b += _enc("\n".join(_wrap(line, width)) + "\n")
-    b += _enc(datetime.now().strftime("%d/%m/%Y %H:%M") + "\n") + LEFT + CUT
+    b += _enc(datetime.now().strftime("%d/%m/%Y %H:%M") + "\n")
+    b += receipt_barcode(r.get("number"))
+    b += LEFT + CUT
     return bytes(b)
+
+
+def receipt_barcode(number):
+    """The receipt number as a Code 128 barcode (POS 2.12.0: scan the receipt to refund or exchange), drawn by the
+    printer itself: GS h height, GS w bar width, GS H 2 the number under it, GS k 73 Code 128 in code set B."""
+    try:
+        data = str(number or "").encode("ascii")
+    except UnicodeEncodeError:
+        return b""   # a number a scanner can't read back exactly gets no barcode, never a wrong one
+    if not data or len(data) > 40 or any(c < 32 or c > 126 for c in data):
+        return b""
+    body = b"{B" + data
+    return (CENTRE + b"\x1dh\x3c" + b"\x1dw\x02" + b"\x1dH\x02" + b"\x1df\x00"
+            + b"\x1dk\x49" + bytes([len(body)]) + body + b"\n")

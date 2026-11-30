@@ -58,7 +58,9 @@ body{overflow:hidden;user-select:none}
 .sl .q{width:38px;height:34px;border:1.5px solid var(--line2);border-radius:9px;display:grid;place-items:center;font-weight:700}
 .sl small{display:block;color:var(--muted)}
 .tend{padding:20px;display:flex;flex-direction:column;gap:12px}
-.methods{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.methods{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.methods.two{grid-template-columns:repeat(2,1fr)}.methods button[hidden]{display:none}
+.scform{display:flex;gap:8px;margin-top:4px}.scform input{flex:1;font-size:19px;padding:12px;border:1.5px solid var(--line2);border-radius:12px;letter-spacing:1px;text-transform:uppercase;min-width:0}
+.paid .unc{border:0;background:none;color:var(--err);font-weight:700;margin-left:6px;cursor:pointer}
 .methods button{border:2px solid var(--line);background:#fff;border-radius:16px;padding:14px 10px;font-weight:700;font-size:18px;display:flex;flex-direction:column;align-items:center;gap:6px;min-height:90px}
 .methods button .ic{width:30px;height:30px}
 .methods button.on{border-color:var(--green);background:var(--green-l);color:var(--green-d)}
@@ -94,6 +96,7 @@ body{overflow:hidden;user-select:none}
 .tnone b{font-size:20px}.tnone span{color:var(--muted)}
 .cl .md.promo{color:var(--green-d);font-weight:700}
 .saved{display:flex;justify-content:space-between;color:var(--green-d);font-weight:700;font-size:14px}
+.exrow{color:#7a3a05;align-items:center}.exrow .exx{border:0;background:#fde7cf;color:#7a3a05;border-radius:8px;width:28px;height:28px;font-size:18px;line-height:1;margin-left:6px}
 .saved[hidden]{display:none}
 .codes{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}.codes button{border:1.5px solid var(--green);background:var(--green-l);color:var(--green-d);border-radius:999px;padding:8px 14px;font-weight:700;min-height:44px}
 @media (max-width:520px){.tables{grid-template-columns:repeat(4,1fr)}}
@@ -185,7 +188,7 @@ body{overflow:hidden;user-select:none}
   <aside class="card cart">
     <div class="ch"><h2 id="cTitle">Current sale</h2>
       <div style="display:flex;gap:6px">{% if mode == 'restaurant' %}<button class="tact" id="tact" hidden aria-label="Move, merge or split this order"><svg class="ic" viewBox="0 0 24 24" style="width:18px;height:18px"><path d="M4 7h11M11 3l4 4-4 4M20 17H9M13 13l-4 4 4 4"/></svg>Table</button>{% endif %}
-      {% if 'hold' in f or mode == 'restaurant' %}<button class="hold" id="hold" disabled><svg class="ic" viewBox="0 0 24 24" style="width:18px;height:18px"><path d="M9 5v14M15 5v14"/></svg>Hold</button>{% endif %}</div></div>
+      {% if 'hold' in f or mode == 'restaurant' %}<button class="hold" id="hold" disabled title="{{ 'Keep this order open (it stays on its table) and start a new sale' if mode == 'restaurant' else 'Put this sale aside and start a new one' }}">{% if mode == 'restaurant' %}<svg class="ic" viewBox="0 0 24 24" style="width:18px;height:18px"><path d="M12 5v14M5 12h14"/></svg>Save &amp; new sale{% else %}<svg class="ic" viewBox="0 0 24 24" style="width:18px;height:18px"><path d="M9 5v14M15 5v14"/></svg>Hold{% endif %}</button>{% endif %}</div></div>
     {% if mode == 'restaurant' and ('tables' in f or 'takeaway' in f) %}
     <div class="seg" id="otype">{% if 'tables' in f %}<button data-t="dine_in" class="on">Dine-in</button>{% endif %}{% if 'takeaway' in f %}<button data-t="takeaway" class="{{ 'on' if 'tables' not in f }}">Takeaway</button>{% endif %}</div>
     {% endif %}
@@ -197,12 +200,14 @@ body{overflow:hidden;user-select:none}
         {% if 'kitchen' in f %}<button class="btn amber" id="kitchen" disabled>Send to kitchen</button>{% endif %}
         <button class="btn" id="nosale" hidden title="Open the cash drawer without a sale">No sale</button>
         {% if promos|selectattr('code')|list %}<button class="btn" id="promoBtn" title="Type a promo code">Promo code</button>{% endif %}
+        {% if lv('sales') >= 2 %}<button class="btn" id="retBtn" title="Scan or type the receipt number">Return / exchange</button>{% endif %}
         <button class="btn danger" id="clear">Clear</button>
       </div>
       <div class="saved" id="wholeRow" hidden><span id="wholeName"></span><span class="n" id="wholeAmt"></span></div>
+      <div class="saved exrow" id="exRow" hidden><span><span id="exName"></span> <button type="button" class="exx" id="exCancel" aria-label="Cancel the exchange">&times;</button></span><span class="n" id="exAmt"></span></div>
       <div class="saved" id="savedRow" hidden><span>Promotions: you save</span><span class="n" id="savedAmt"></span></div>
       <div class="gst"{% if not tl.has_tax %} style="display:none"{% endif %}><span>Includes {{ tl.word }}</span><span class="n" id="gst">{{ 0|money }}</span></div>
-      <div class="ttl"><span>Total</span><span class="n" id="total">{{ 0|money }}</span></div>
+      <div class="ttl"><span id="ttlLbl">Total</span><span class="n" id="total">{{ 0|money }}</span></div>
       <button class="pay n" id="pay" disabled>Pay</button>
     </div>
   </aside>
@@ -236,6 +241,11 @@ body{overflow:hidden;user-select:none}
     <div class="methods" id="methods">
       <button data-m="cash"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 10v4M18 10v4"/></svg>Cash</button>
       <button data-m="card"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg>Card</button>
+      <button data-m="credit" id="mCreditBtn"><svg class="ic" viewBox="0 0 24 24"><path d="M3 8h18v11H3z"/><path d="M3 8l2-4h14l2 4M12 8v11M8 12h-2M18 12h-2"/></svg>Store credit</button>
+    </div>
+    <div id="creditArea" hidden>
+      <form class="scform" id="scForm"><input id="scCode" autocomplete="off" placeholder="SC-…" aria-label="Store credit code"><button class="btn go">Use it</button></form>
+      <div class="cardinfo" id="scInfo">Scan the barcode on the store credit voucher, or type its code. Part of it can be used: the rest stays on the voucher.</div>
     </div>
     <div id="cashArea" hidden>
       <div class="quick" id="quick"></div>
@@ -327,6 +337,7 @@ body{overflow:hidden;user-select:none}
 
 {% block scripts %}
 {% include "pos/_terminal.html" %}
+{% include "pos/_returns.html" %}
 <script src="{{ url_for('static', filename='pos-scanner.js') }}"></script>
 <script>
 (function(){
@@ -347,10 +358,12 @@ const otypes=$$('#otype button').map(b=>b.dataset.t);
 const RT=window.RiyeserTerminal;
 let checkout=null,paid=[],cardAmt=0,cardEdit=false,resumed=null,billPart=null,bill=null,orderStatus='open';
 const newRef=()=>{const a=new Uint8Array(12);(window.crypto||window.msCrypto).getRandomValues(a);return 'co-'+[...a].map(b=>b.toString(16).padStart(2,'0')).join('');};
-const paidSum=()=>paid.reduce((s,p)=>s+p.amount,0), leftToPay=()=>Math.max(0,total()-paidSum());
+let credits=[];   // store credit used on this sale: [{code, amount, balance}]
+const paidSum=()=>paid.reduce((s,p)=>s+p.amount,0)+credits.reduce((s,c)=>s+c.amount,0), leftToPay=()=>Math.max(0,total()-credit()-paidSum());
 let cart=[],cat=ITEMS.some(i=>i.fav)?'★':'All',orderId=null,otype=MODE==='restaurant'?(otypes[0]||'takeaway'):'retail',table=null,cust=null,method=null,tend=0,editIdx=null,openOrders=[],last=null;
 // ---- promotions (the same rules as riyeser/pos_promos.py; the server's answer is the one that counts)
-let codes=[],wholePromo=null,priceSig=null,payAt=null;
+let codes=[],wholePromo=null,priceSig=null,payAt=null,exch=null;  // exch: an exchange's return (pos/_returns.html)
+const credit=()=>exch&&!billPart?exch.amount:0;
 const p2=n=>String(n).padStart(2,'0'), ymd=d=>d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate()), hhmm=d=>p2(d.getHours())+':'+p2(d.getMinutes());
 function promoOn(p,now,cs){const day=ymd(now),hm=hhmm(now);if(p.start&&day<p.start)return false;if(p.end&&day>p.end)return false;
   if(p.days&&p.days.length&&!p.days.includes((now.getDay()+6)%7))return false;
@@ -419,7 +432,10 @@ function draw(){
   $('#lines').innerHTML=cart.length?cart.map((l,i)=>`<div class="cl" data-edit="${i}"><span class="qty">${+l.qty.toFixed(3)}<svg class="ic" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span>
     <div><div class="nm">${esc(l.name)}</div>${l.note?`<div class="md note">${esc(l.note)}</div>`:''}${l._promo?`<div class="md promo">${esc(l._promo.name)} −${fmt(l._promo.saved)}</div>`:l.disc?`<div class="md">${l.disc}% off</div>`:''}${l.sent?`<div class="md sent">Sent to kitchen ${esc(String(l.sent).slice(11,16))}</div>`:''}${l.moved_from?`<div class="md mv">Moved from ${esc(l.moved_from)}</div>`:''}</div><span class="pr n">${fmt(own(l))}</span></div>`).join('')
    :`<div class="empty">${MODE==='restaurant'?'Tap menu items to start an order.':'Scan or tap items to start a sale.'}</div>`;
-  const t=total();$('#total').textContent=fmt(t);$('#gst').textContent=fmt(gstOf());$('#pay').textContent=cart.length?'Pay '+fmt(t):'Pay';
+  const t=total(),due=t-credit();$('#total').textContent=due<0?'\u2212'+fmt(-due):fmt(due);$('#gst').textContent=fmt(gstOf());
+  $('#ttlLbl').textContent=exch?(due<0?'To give back':'To pay'):'Total';
+  $('#pay').textContent=!cart.length?(exch?'Add what they\u2019re taking':'Pay'):due<0?'Give back '+fmt(-due):'Pay '+fmt(due);
+  $('#exRow').hidden=!exch;if(exch){$('#exName').textContent='Returned from '+exch.number;$('#exAmt').textContent='\u2212'+fmt(exch.amount);}
   const sv=billPart?0:savedTotal();$('#savedRow').hidden=!sv;$('#savedAmt').textContent=fmt(sv);
   $('#wholeRow').hidden=!wholePromo||!!billPart;if(wholePromo){$('#wholeName').textContent=wholePromo.name;$('#wholeAmt').textContent='−'+fmt(wholePromo.saved);}
   if($('#promoBtn'))$('#promoBtn').textContent=codes.length?'Promo code ✓':'Promo code';
@@ -428,6 +444,7 @@ function draw(){
   if($('#tableBtn')){$('#tableBtn').style.display=otype==='dine_in'?'':'none';$('#tableLbl').textContent=table?'Table '+table:'Choose a table';}
   if($('#custLbl'))$('#custLbl').textContent=cust?CUSTOMERS[CUST_IDS.indexOf(+cust)]||WALK_IN:WALK_IN;
   if($('#tact'))$('#tact').hidden=!(orderId&&cart.length);
+  $('#clear').textContent=orderId?'Cancel order':'Clear';
   const dr=DRAWERS[till()];$('#nosale').hidden=!(dr&&dr.mode==='printer'&&dr.nosale!==false);keepCart();}
 const cartNow=()=>({cart:cart.map(({_t,_own,_promo,...l})=>l),orderId,table,cust,otype,codes,at:Date.now()});
 function keepCart(){try{const k='riyeser.cart.'+till();if(!cart.length||billPart||paid.length)sessionStorage.removeItem(k);
@@ -442,7 +459,7 @@ function restoreCart(){try{let v=JSON.parse(sessionStorage.getItem('riyeser.cart
     const ok=MODE==='restaurant'?otypes.includes(v.otype):v.otype==='retail';if(v.otype&&ok)otype=v.otype;
     if(otype!=='dine_in')table=null;}}catch(e){}}
 function setType(t){otype=t;$$('#otype button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));draw();}
-function reset(){cart=[];orderId=null;table=null;cust=null;method=null;tend=0;checkout=null;paid=[];resumed=null;billPart=null;bill=null;orderStatus='open';codes=[];payAt=null;if(MODE==='restaurant')setType(otypes[0]||'takeaway');else draw();}
+function reset(){exch=null;credits=[];cart=[];orderId=null;table=null;cust=null;method=null;tend=0;checkout=null;paid=[];resumed=null;billPart=null;bill=null;orderStatus='open';codes=[];payAt=null;if(MODE==='restaurant')setType(otypes[0]||'takeaway');else draw();}
 // held orders / tables
 async function loadOrders(){try{openOrders=await (await fetch(U.orders)).json();}catch(e){openOrders=[];}
   $$('[data-ocount]').forEach(n=>{n.hidden=!openOrders.length;n.textContent=openOrders.length;});}
@@ -480,22 +497,24 @@ async function post(url,body){let r;try{r=await fetch(url,{method:'POST',headers
 function openPay(){method=null;tend=0;cardEdit=false;$$('#methods button').forEach(b=>b.classList.remove('on'));$('#cashArea').hidden=true;$('#cardArea').hidden=true;$('#payErr').textContent='';
   if(!checkout)checkout=newRef();
   if(!payAt)payAt=new Date();
-  const t=total();$('#due').textContent=fmt(t);$('#dueGst').textContent=fmt(gstOf());cardAmt=leftToPay();
+  const t=total();$('#due').textContent=fmt(Math.max(0,t-credit()));$('#dueGst').textContent=fmt(gstOf());cardAmt=leftToPay();
   const lb=billPart?label()+' · '+billPart.label:label();$('#payTag').textContent=lb;$('#payTag').style.display=lb?'':'none';
   if(billPart){const pl=billPart.lines,mine=pl?cart.filter(l=>pl[l.uid]>0):[];
     $('#sumlines').innerHTML=`<div class="sl"><span class="q">${billPart.n}</span><div><b>${esc(billPart.label)}'s part</b><small>${bill.parts.length} parts · whole bill ${fmt(bill.total)}</small></div><span class="n">${fmt(billPart.amount)}</span></div>`
       +mine.map(l=>`<div class="sl"><span class="q">${+(+pl[l.uid]).toFixed(3)}</span><div><b>${esc(l.name)}</b></div><span class="n"></span></div>`).join('');}
   else $('#sumlines').innerHTML=cart.map(l=>`<div class="sl"><span class="q">${+l.qty.toFixed(3)}</span><div><b>${esc(l.name)}</b>${l.note?`<small>${esc(l.note)}</small>`:''}${l._promo?`<small>${esc(l._promo.name)} −${fmt(l._promo.saved)}</small>`:l.disc?`<small>${l.disc}% off</small>`:''}</div><span class="n">${fmt(own(l))}</span></div>`).join('')
-    +(wholePromo?`<div class="sl"><span class="q"></span><div><b>${esc(wholePromo.name)}</b><small>Off the whole sale</small></div><span class="n">−${fmt(wholePromo.saved)}</span></div>`:'');
+    +(wholePromo?`<div class="sl"><span class="q"></span><div><b>${esc(wholePromo.name)}</b><small>Off the whole sale</small></div><span class="n">−${fmt(wholePromo.saved)}</span></div>`:'')
+    +(exch?`<div class="sl"><span class="q"></span><div><b>Returned from ${esc(exch.number)}</b><small>${exch.items.map(i=>esc(+i.qty.toFixed(3)+' x '+i.name)+(i.faulty?' (faulty)':'')).join(', ')}</small></div><span class="n">−${fmt(exch.amount)}</span></div>`:'');
   $('#dueGst').parentNode.style.display=billPart?'none':'';
   const r0=leftToPay(),q=[r0,Math.ceil(r0/500)*500,Math.ceil(r0/1000)*1000,Math.ceil(r0/2000)*2000,Math.ceil(r0/5000)*5000,Math.ceil(r0/10000)*10000].filter((v,i,a)=>v>0&&a.indexOf(v)===i).slice(0,4);
   $('#quick').innerHTML=q.map((v,i)=>`<button data-cash="${v}">${i===0?'Exact':fmt(v).replace('.00','')}</button>`).join('');
   updPay();show('#pPay',true);}
 function till(){return $('#till').value||null;}
 function updPay(){const t=leftToPay();$('#tend').textContent=fmt(tend);$$('#quick button').forEach(b=>b.classList.toggle('on',+b.dataset.cash===tend));
-  const c=tend-t,e=$('#chg');e.className='chg'+(c<0?' short':'');e.innerHTML=c<0?`<span>Still to pay</span><span class="n">${fmt(-c)}</span>`:`<span>Change to give</span><span class="n">${fmt(c)}</span>`;
-  $('#paidList').innerHTML=paid.map(p=>`<div><span>Card ${p.scheme?esc(p.scheme)+' ':''}${p.last4?'••'+esc(p.last4):''}<small>${p.txn_id?'Approved'+(p.auth?' · auth '+esc(p.auth):''):'Card (not linked)'}</small></span><span class="n">${fmt(p.amount)}</span></div>`).join('');
-  $('#leftBox').hidden=!paid.length;$('#leftAmt').textContent=fmt(t);
+  const back=exch?Math.max(0,credit()-total()):0;
+  const c=tend-t+back,e=$('#chg');e.className='chg'+(c<0?' short':'');e.innerHTML=c<0?`<span>Still to pay</span><span class="n">${fmt(-c)}</span>`:`<span>${back&&!tend?'Give back to the customer':'Change to give'}</span><span class="n">${fmt(c)}</span>`;
+  $('#paidList').innerHTML=credits.map((c,i)=>`<div><span>Store credit ${esc(c.code)}<small>${fmt(c.balance-c.amount)} stays on the voucher <button type="button" class="unc" data-uncredit="${i}">Remove</button></small></span><span class="n">${fmt(c.amount)}</span></div>`).join('')+paid.map(p=>`<div><span>Card ${p.scheme?esc(p.scheme)+' ':''}${p.last4?'••'+esc(p.last4):''}<small>${p.txn_id?'Approved'+(p.auth?' · auth '+esc(p.auth):''):'Card (not linked)'}</small></span><span class="n">${fmt(p.amount)}</span></div>`).join('');
+  $('#leftBox').hidden=!paid.length&&!credits.length;$('#leftAmt').textContent=fmt(t);
   const linkedT=RT.linked(till()),info=RT.tillOf(till());
   if(cardAmt>t||(cardAmt<=0&&!cardEdit))cardAmt=t;$('#cardAmt').textContent=fmt(cardAmt);$('#ckeys').hidden=!cardEdit;
   $('#cardLbl').textContent=cardAmt<t?'Charge to card (part)':'Charge to card';
@@ -505,7 +524,8 @@ function updPay(){const t=leftToPay();$('#tend').textContent=fmt(tend);$$('#quic
   $('#cardGo').disabled=cardAmt<=0;
   $('#cardInfo').textContent=linkedT?(info.cashier_confirms?'Then tap Approved or Declined.':'The customer taps, inserts or swipes on the machine.'):'Key this amount into the card machine. When it’s approved, tap the button.';
   $('.back').style.visibility=paid.some(p=>p.txn_id)?'hidden':'';
-  const done=t===0&&paid.length;
+  const done=t===0&&(paid.length||credits.length||!!exch);
+  $('#mCreditBtn').hidden=!!billPart||!!exch;$('#methods').classList.toggle('two',!!billPart||!!exch);
   $('#complete').hidden=method==='card'&&!done;
   $('#complete').disabled=!(done||(method==='cash'&&tend>=t));$('#complete').textContent=done?'Finish sale':'Complete sale';}
 async function payCard(){$('#payErr').textContent='';const amt=cardAmt,t=till();
@@ -521,10 +541,11 @@ async function payCard(){$('#payErr').textContent='';const amt=cardAmt,t=till();
     else $('#payErr').textContent=err.message;updPay();}}
 async function complete(){$('#complete').disabled=true;
   const tl=till(),left=leftToPay();
-  const tenders=paid.map(p=>({method:'card',amount:p.amount,txn_id:p.txn_id}));if(left>0||(method==='cash'&&tend>0&&!paid.length))tenders.push({method:'cash',tendered:tend});
+  const tenders=paid.map(p=>({method:'card',amount:p.amount,txn_id:p.txn_id})).concat(credits.map(c=>({method:'credit',code:c.code,amount:c.amount})));if(left>0||(method==='cash'&&tend>0&&!paid.length))tenders.push({method:'cash',tendered:tend});
   const at=payAt||new Date();
   const body={order_id:orderId,order_type:otype,table_no:table,customer_id:cust,method:paid.length?'card':method,tenders,checkout_ref:checkout,till_id:tl,
     lines:cart.map(l=>({item_id:l.id,qty:l.qty,discount_pct:l.disc,note:l.note})),promo_codes:codes,promo_at:ymd(at)+' '+hhmm(at),expect_total:billPart?null:total()};
+  if(exch&&!billPart){const {sale_id,lines,restock,approval_id,reason}=exch;body.exchange={sale_id,lines,restock,approval_id,reason};if(!tenders.length)body.method='cash';}
   if(billPart)return completePart(tenders);
   const top=Math.max(0,...cart.map(l=>l.disc||0));
   if(RULES.discount&&top>RULES.discount_limit&&!SELF_OK){
@@ -544,13 +565,13 @@ async function complete(){$('#complete').disabled=true;
     return;}
   last=d;cart.forEach(l=>takeStock(l.id,l.qty));
   const cardTot=(d.cards||[]).reduce((s,c)=>s+c.amount,0)||(d.method==='card'?d.total:0);
-  $('#give').innerHTML=d.method==='card'?`<span>Paid by card</span><span class="n">${fmt(d.total)}</span>`:`<span>Give change</span><span class="n">${fmt(d.change)}</span>`;
+  $('#give').innerHTML=d.method==='credit'?`<span>Paid by store credit</span><span class="n">${fmt(d.total)}</span>`:d.method==='card'?`<span>Paid by card</span><span class="n">${fmt(d.total)}</span>`:`<span>Give change</span><span class="n">${fmt(d.change)}</span>`;
   $('#giveCo').hidden=!d.cashout;$('#giveCo').innerHTML=d.cashout?`<span>Give cash out</span><span class="n">${fmt(d.cashout)}</span>`:'';
   $('#doneCard').innerHTML=(d.cards||[]).map(c=>`${esc(c.scheme||'Card')} ${c.last4?'••'+esc(c.last4):''}${c.auth?' · auth '+esc(c.auth):''} · ${fmt(c.amount)}`).join('<br>')
     +(d.method==='split'?`<br>Card ${fmt(cardTot)} + cash ${fmt(d.total-cardTot)}`:'')+(cardTot&&!d.drawer?'<br>No cash: the drawer stays shut.':'');
   if(d.drawer)document.dispatchEvent(new CustomEvent('riyeser:open-drawer',{detail:{cashout:d.cashout||0,change:d.change||0}}));
   drawerNote(d);$('#pdfRc').hidden=!d.pdf_url;$('#pdfRc').dataset.url=d.pdf_url||'';$('#newSale').textContent='New sale';$('#viewRc').href=d.view_url+'&till='+encodeURIComponent(tl||'');$('#viewRc').hidden=false;
-  $('#doneNote').textContent='Saved to Accounting · stock updated';afterSale();
+  $('#doneNote').textContent=(exch?'Exchange for '+exch.number+' · ':'')+'Saved to Accounting · stock updated';afterSale();
   const ln=$('#lowNote');if(ln){ln.hidden=!(d.low_stock&&d.low_stock.length);ln.textContent=ln.hidden?'':'Low on stock: '+d.low_stock.join(', ');}
   show('#pPay',false);show('#pDone',true);reset();loadOrders();drawGrid();}
 function afterSale(){const after=(DRAWERS[till()]||{}).after||'ask';
@@ -608,7 +629,8 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button,[da
     table=t;show('#mTables',false);draw();return;}
   if(b.dataset.open){openOrder(b.dataset.open);return;}
   if(b.dataset.cust!==undefined){cust=b.dataset.cust?+b.dataset.cust:null;show('#mCust',false);draw();return;}
-  if(b.dataset.m){method=b.dataset.m;$$('#methods button').forEach(x=>x.classList.toggle('on',x===b));$('#cashArea').hidden=method!=='cash';$('#cardArea').hidden=method!=='card';cardAmt=leftToPay();cardEdit=false;updPay();return;}
+  if(b.dataset.uncredit!==undefined){credits.splice(+b.dataset.uncredit,1);cardAmt=leftToPay();updPay();return;}
+  if(b.dataset.m){method=b.dataset.m;$$('#methods button').forEach(x=>x.classList.toggle('on',x===b));$('#cashArea').hidden=method!=='cash';$('#cardArea').hidden=method!=='card';$('#creditArea').hidden=method!=='credit';if(method==='credit')setTimeout(()=>$('#scCode').focus(),30);cardAmt=leftToPay();cardEdit=false;updPay();return;}
   if(b.id==='cardPart'){cardEdit=!cardEdit;if(cardEdit)cardAmt=0;else if(!cardAmt)cardAmt=leftToPay();updPay();return;}
   if(b.closest('#ckeys')){let c=padKey(String(cardAmt),b);cardAmt=Math.min(+c,leftToPay());$('#cardAmt').textContent=fmt(cardAmt);$('#cardGo').disabled=cardAmt<=0;
     $('#cardGo').textContent=RT.linked(till())?'Send '+fmt(cardAmt)+' to card machine':'Card approved: '+fmt(cardAmt);return;}
@@ -678,6 +700,9 @@ if($('#tact'))$('#tact').onclick=async()=>{if(!orderId)return;$('#taTitle').text
     const say={move:d=>`Moved ${d.from} → ${d.to}`,merge:d=>`${d.from} merged in`,merged:d=>`Merged into ${d.into}`,move_items:d=>`Items moved to ${d.to}`,items_in:d=>`Items in from ${d.from}`,split:d=>`Bill split (${d.parts.length} parts)`,split_undone:()=>'Split undone',part_paid:d=>`${d.label} paid ${fmt(d.amount)}`,void:d=>`Kitchen items voided (${d.lines.length})`,cancel:()=>'Cancelled'};
     $('#taHist').innerHTML=h.length?h.map(e=>`<div>${esc(e.at.slice(11,16))} · ${esc((say[e.kind]||(()=>e.kind))(e.details))} · ${esc(e.who||'')}</div>`).join(''):'Nothing moved or split yet.';}catch(e){}};
 // ---- "No sale": open the drawer with a reason (staff need a manager)
+if($('#retBtn'))$('#retBtn').onclick=()=>RiyeserReturns.ask(RET_OPTS);
+$('#scForm').addEventListener('submit',e=>{e.preventDefault();const c=$('#scCode').value.trim();if(c)useCredit(c);});
+$('#exCancel').onclick=()=>{exch=null;draw();toast('Exchange cancelled. Nothing was refunded.');};
 $('#nosale').onclick=async()=>{const t=till();let ap;
   try{ap=await requestApproval({action:'nosale',ref:t,what:'Open the cash drawer',detail:'No sale',verb:SELF_OK?'Open the drawer':'Approve'});}catch(e){return;}
   const d=await post(U.base+'drawer/open',{till_id:t,reason:ap.reason,approval_id:ap.approval_id});
@@ -691,10 +716,30 @@ $('#q').addEventListener('keydown',e=>{if(e.key!=='Enter')return;e.preventDefaul
   const hit=exact||(m.length===1?m[0]:null);if(hit){add(hit.id);$('#q').value='';drawGrid();}else toast(m.length?'Several items match. Tap the right one.':'No item with that code or name');});
 // barcode scanners (POS setup › Hardware): a fast burst of characters ending in Enter is a scan, wherever the focus is
 function byCode(q){q=String(q).toLowerCase();return ITEMS.find(i=>i.kind!=='product'&&((i.sku||'').toLowerCase()===q||(i.barcodes||[]).includes(q)));}
+const RET_OPTS={onExchange:x=>{if(billPart||orderId||paid.length){toast('Finish or clear this sale first, then start the exchange.');return;}
+  exch=x;draw();toast('Now add what the customer is taking instead. '+fmt(x.amount)+' comes off.');$('#q').focus();},onRefund:()=>{}};
+const looksLikeCredit=c=>/^SC-?[A-Z0-9]{8}$/i.test(String(c).trim());
+async function lookupCredit(code){try{const r=await fetch('{{ url_for('pos.credit_lookup') }}?code='+encodeURIComponent(code));return await r.json();}
+  catch(e){return{ok:false,error:'Riyeser isn\u2019t answering. Try again.'};}}
+async function useCredit(code){$('#payErr').textContent='';const d=await lookupCredit(code);
+  if(!d.ok){$('#payErr').textContent=d.error;return;}
+  if(credits.some(c=>c.code===d.code)){$('#payErr').textContent='That store credit is already on this sale.';return;}
+  const left=leftToPay();if(left<=0){$('#payErr').textContent='There\u2019s nothing left to pay.';return;}
+  const amt=Math.min(d.balance,left);credits.push({code:d.code,amount:amt,balance:d.balance});$('#scCode').value='';
+  toast('Store credit '+d.code+': '+fmt(amt)+' used'+(d.balance>amt?', '+fmt(d.balance-amt)+' stays on it.':'.'));
+  method=leftToPay()?null:method;$$('#methods button').forEach(x=>x.classList.remove('on'));$('#creditArea').hidden=true;cardAmt=leftToPay();updPay();}
+async function creditBalance(code){const d=await lookupCredit(code);toast(d.ok?'Store credit '+d.code+': '+fmt(d.balance)+' to spend. Use it when they pay.':d.error);}
+const looksLikeReceipt=c=>/^[A-Za-z]{2,5}-?\d{3,}$/.test(String(c));
 function scanned(code){if($('#lockScr')&&$('#lockScr').classList.contains('show'))return;
+  if(window.RiyeserReturns&&RiyeserReturns.finding()){RiyeserReturns.find(code,RET_OPTS);return;}
+  if(window.RiyeserReturns&&RiyeserReturns.returning()){RiyeserReturns.scanItem(code);return;}
+  if(looksLikeCredit(code)){if($('#pPay').classList.contains('show'))useCredit(code);else creditBalance(code);return;}
   if($('#pPay').classList.contains('show')||$('#pDone').classList.contains('show')||$('#pOpen').classList.contains('show')){toast('Finish this first, then scan.');return;}
   const it=byCode(code);if(SC.beep)RiyeserScanner.beep(!!it);
   if(it){if($('#mVar').classList.contains('show'))show('#mVar',false);add(it.id);toast(it.name+' added');return;}
+  if(window.RiyeserReturns&&looksLikeReceipt(code)){RiyeserReturns.find(code,RET_OPTS,true).then(ok=>{if(!ok)unknownCode(code);});return;}
+  unknownCode(code);}
+function unknownCode(code){
   $('#unkCode').textContent=code;const offer=SC.unknown==='offer'&&CAN_ADD;$('#unkAdd').hidden=!offer;$('#unkAsk').hidden=offer;
   $('#unkAdd').href=NEW_ITEM+'?barcode='+encodeURIComponent(code);show('#mUnknown',true);}
 if(F.has('scan')&&window.RiyeserScanner)RiyeserScanner.attach({prefix:SC.prefix,suffix:SC.suffix,capture:SC.capture,owns:el=>el&&el.id==='q',onScan:scanned});
@@ -702,7 +747,7 @@ if(F.has('scan')&&window.RiyeserScanner)RiyeserScanner.attach({prefix:SC.prefix,
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){$$('.modal').forEach(m=>m.classList.remove('show'));return;}
   const t=e.target;if(t.matches('input,select,textarea')||$$('.modal.show,.panel.show').length||e.ctrlKey||e.metaKey||e.altKey)return;
   if(e.key.length===1){$('#q').focus();}});
-$('#pay').onclick=()=>{if(orderStatus==='billing'){showBill();return;}if(otype==='dine_in'&&!table){loadOrders().then(showTables);toast('Choose a table first');return;}openPay();};
+$('#pay').onclick=()=>{if(orderStatus==='billing'){showBill();return;}openPay();};   // a walk-in pays at the counter: no table needed
 $('#complete').onclick=complete;$('#cardGo').onclick=payCard;$('#newSale').onclick=newSale;
 $('#noRc').onclick=()=>{toast('No receipt. The sale is saved.');newSale();};
 // the receipt prints inside the app: straight to the till's receipt printer when it has one, else the Windows print box
@@ -714,10 +759,10 @@ $('#printRc').onclick=async()=>{await printReceipt(false);newSale();};
 // Save as PDF: the receipt as a PDF in Documents\Riyeser, without the printer (no Microsoft Print to PDF)
 $('#pdfRc').onclick=async()=>{const u=$('#pdfRc').dataset.url;if(!u)return;const d=await post(u,{});toast(d.ok?'Saved as PDF: '+d.path:(d.error||'The PDF couldn\'t be saved.'));};
 $('#clear').onclick=async()=>{if(!cart.length&&!orderId)return;if(orderStatus==='billing'){showBill();return;}
-  if(orderId){if(!confirm('Cancel this open order?'))return;await fetch(U.base+'order/'+orderId+'/cancel',{method:'POST'});loadOrders();}reset();};
-if($('#hold'))$('#hold').onclick=async()=>{if(otype==='dine_in'&&!table){await loadOrders();showTables();toast('Choose a table first');return;}
-  const d=await saveOrder(false);if(d){toast((MODE==='restaurant'?'Order saved':'Sale held')+' as #'+d.id);reset();loadOrders();}};
-if($('#kitchen'))$('#kitchen').onclick=async()=>{if(otype==='dine_in'&&!table){await loadOrders();showTables();toast('Choose a table first');return;}
+  if(orderId){if(!confirm('Cancel this whole order'+(table?' for table '+table:'')+'? To keep it and start a new sale, tap Save & new sale instead.'))return;await fetch(U.base+'order/'+orderId+'/cancel',{method:'POST'});loadOrders();}reset();};
+if($('#hold'))$('#hold').onclick=async()=>{if(otype==='dine_in'&&!table){await loadOrders();showTables();toast('Choose a table, or tap Takeaway for a walk-in customer.');return;}
+  const d=await saveOrder(false);if(d){toast(MODE==='restaurant'?(table?'Table '+table+'\u2019s order is kept.':'Order #'+d.id+' is kept.')+' Ready for a new sale.':'Sale held as #'+d.id);reset();loadOrders();}};
+if($('#kitchen'))$('#kitchen').onclick=async()=>{if(otype==='dine_in'&&!table){await loadOrders();showTables();toast('Choose a table, or tap Takeaway for a walk-in customer.');return;}
   const d=await saveOrder(true);if(!d)return;orderId=d.id;
   if(d.nothing_new){toast('Nothing new to send: everything on this order is already in the kitchen.');draw();return;}
   if(d.docket_url)RiyeserInApp.print(d.docket_url);

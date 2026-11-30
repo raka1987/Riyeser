@@ -256,37 +256,37 @@ def test_cashier_no_sale_needs_a_manager(shop):
 
 
 # ------------------------------------------------------------ at the till
-def test_till_locks_and_opening_records_who_counted_the_float(shop):
+def test_the_owner_sells_as_themselves_and_opening_records_who_counted_the_float(shop):
+    """2.12.0: someone signed in with their password goes straight onto the till as themselves (no PIN screen)."""
     s = shop
     p = till_pc(s)
     c = p["c"]
     page = c.get("/pos/").get_data(as_text=True)
-    assert "Who's selling?" in page and 'class="lock show"' in page and "Maria Synthetic" in page
-    assert sale(c, s).status_code == 423                                             # locked: nothing sells
-    assert c.post("/pos/shift/open", json={"till_id": 1, "float": "50"}).status_code == 423
-    d = unlock(c, "2222", purpose="open").get_json()
+    assert 'class="lock show"' not in page and "Administrator" in page
+    d = unlock(c, "2222", purpose="open").get_json()                                # "Who's opening the till?"
     assert d["ok"] and d["cashier"]["name"] == "Jo Example"
     assert c.post("/pos/shift/open", json={"till_id": 1, "float": "150.00"}).get_json()["ok"]
     with s["app"].app_context():
         db = get_db()
         sh = db.execute("SELECT * FROM pos_shifts").fetchone()
         assert sh["opened_by"] == p["jo"] and sh["float_amount"] == 15000
-        assert db.execute("SELECT kind, user_id, signed_in_id FROM pos_cashier_events").fetchone()[:] == ("open_till", p["jo"], 1)
+        assert db.execute("SELECT kind, user_id, signed_in_id FROM pos_cashier_events WHERE kind='open_till'"
+                          ).fetchone()[:] == ("open_till", p["jo"], 1)
 
 
 def test_every_sale_refund_records_the_cashier_and_switching(shop):
+    """Switch cashier signs out to the main sign-in screen; the next cashier signs in there with their PIN."""
     s = shop
     p = till_pc(s)
-    c = p["c"]
-    unlock(c, "1111", uid=p["maria"])
+    c = s["app"].test_client()
+    assert c.post("/login/pin", data={"pin": "1111"}).headers["Location"].endswith("/pos/")
     c.post("/pos/shift/open", json={"till_id": 1, "float": "100"})
     s1 = sale(c, s, 1, ref="co-a").get_json()["sale_id"]
-    assert c.post("/pos/cashier/lock").get_json()["ok"]                              # Switch cashier
-    assert sale(c, s, 1).status_code == 423
-    assert c.get("/pos/sales").status_code == 302                                   # locked pages go to the lock screen
-    tiles = c.get("/pos/cashier/state").get_json()["cashier_tiles"]
-    assert [t["name"] for t in tiles] == ["Maria Synthetic"]                          # today's cashiers only
-    unlock(c, "2222", uid=p["jo"])
+    r = c.post("/pos/cashier/lock").get_json()                                       # Switch cashier
+    assert r["ok"] and r["signed_out"] and r["login"].endswith("/login")
+    assert "/login" in sale(c, s, 1).headers["Location"]                           # signed out: nothing sells
+    assert "/login" in c.get("/pos/sales").headers["Location"]                    # the main sign-in screen
+    c.post("/login/pin", data={"pin": "2222"})
     s2 = sale(c, s, 3, ref="co-b").get_json()["sale_id"]
     with s["app"].app_context():
         db = get_db()
@@ -327,25 +327,29 @@ def test_wrong_pins_lock_the_pad_for_a_minute_and_are_audited(shop, monkeypatch)
 
 
 def test_auto_lock_after_the_idle_time_and_never(shop, monkeypatch):
+    """The till locks itself after no use: back to the main sign-in screen (2.12.0)."""
     s = shop
     p = till_pc(s)
-    c = p["c"]
     t = [2_000_000.0]
     monkeypatch.setattr(pos_pins, "now", lambda: t[0])
-    unlock(c, "1111")
+    c = s["app"].test_client()
+    c.post("/login/pin", data={"pin": "1111"})
     c.post("/pos/shift/open", json={"till_id": 1, "float": "0"})
     t[0] += 4 * 60
     assert sale(c, s).get_json()["ok"]                                               # 4 minutes: still Maria
     t[0] += 5 * 60 + pos_pins.GRACE + 1
-    assert sale(c, s).status_code == 423                                             # default 5 minutes: locked
+    d = sale(c, s)
+    assert d.status_code == 423 and d.get_json()["signed_out"]                      # default 5 minutes: locked
     with s["app"].app_context():
         assert get_db().execute("SELECT COUNT(*) FROM pos_cashier_events WHERE kind='auto_lock'").fetchone()[0] == 1
-    assert c.get("/pos/setup").status_code == 200                                    # back office: the PC's user
-    c.post("/pos/setup", data={"mode": "retail", "feature": ["scan"], "pins": "auto", "lock_minutes": "0",
+    assert "/login" in c.get("/pos/").headers["Location"]
+    # the owner sets "Never"
+    a = p["c"]
+    a.post("/pos/setup", data={"mode": "retail", "feature": ["scan"], "pins": "auto", "lock_minutes": "0",
                                "till_name_1": "Till 1"})
     with s["app"].app_context():
         assert pos_pins.settings(get_db())["lock_minutes"] == 0
-    unlock(c, "1111")
+    c.post("/login/pin", data={"pin": "1111"})
     t[0] += 10 * 3600
     assert sale(c, s).get_json()["ok"]                                               # "Never" never locks
     books_ok(s)
@@ -410,3 +414,73 @@ def test_every_money_keypad_has_clear_and_delete(shop):
     assert 'data-k="clear" aria-label="Clear (C)">C<' in page                       # the PIN pad too
     kds = shop["app"].test_client().get("/kds/pair").get_data(as_text=True)
     assert 'data-k="clear"' in kds and 'data-k="del"' in kds
+
+
+# ------------------------------------------------------------ 2.12.0: cashiers sign in to the till with their PIN
+def test_a_cashier_signs_in_with_their_till_pin_and_gets_the_till_only(shop):
+    s = shop
+    k = s["app"].test_client()
+    page = k.get("/login").get_data(as_text=True)
+    assert 'id="pinForm" hidden' in page and "Add Till PINs under Users" in page    # no cashier PINs yet: admin only
+    p = till_pc(s)
+    page = k.get("/login").get_data(as_text=True)
+    assert 'id="pinForm" hidden' not in page and "Cashier Login" in page and "Admin Login" in page
+    assert 'id="adminForm" hidden' in page and "A Till PIN opens the till only" in page
+    r = k.post("/login/pin", data={"pin": "0000"}, follow_redirects=True)
+    assert "That PIN isn" in r.get_data(as_text=True)
+    r = k.post("/login/pin", data={"pin": "1111"})
+    assert r.headers["Location"].endswith("/pos/")
+    till = k.get("/pos/").get_data(as_text=True)
+    assert 'class="lock show"' not in till and "Maria Synthetic" in till             # open for Maria, no second PIN
+    assert sale(k, s).get_json()["ok"]
+    with s["app"].app_context():
+        assert get_db().execute("SELECT user_id FROM pos_sales").fetchone()[0] == p["maria"]
+    for url in ("/", "/today", "/inventory/", "/pos/setup", "/pos/reports", "/users"):   # never the back office
+        r = k.get(url, follow_redirects=True)
+        assert r.request.path == "/pos/", url
+    k.get("/logout")
+    assert k.get("/pos/").status_code == 302                                         # signed out: sign in again
+    books_ok(s)
+
+
+def test_pin_sign_in_is_only_on_the_till_pc_and_wrong_pins_are_slowed_down(shop):
+    s = shop
+    till_pc(s)
+    far = s["app"].test_client()
+    far.environ_base["REMOTE_ADDR"] = "192.168.1.50"                                 # another PC on the network
+    assert 'id="pinForm" hidden' in far.get("/login").get_data(as_text=True)
+    far.post("/login/pin", data={"pin": "1111"})
+    assert far.get("/pos/").status_code == 302                                       # not signed in
+    k = s["app"].test_client()
+    for _ in range(6):
+        r = k.post("/login/pin", data={"pin": "0000"}, follow_redirects=True)
+    assert "Too many wrong PINs" in r.get_data(as_text=True)
+    k.post("/login/pin", data={"pin": "1111"})                                       # even the right one waits
+    assert k.get("/pos/").status_code == 302
+
+
+def test_open_pos_from_the_back_office_sells_as_you_and_locking_goes_to_sign_in(shop):
+    """The owner's reports: Open POS showed "Who's selling?"; and a locked till should go back to the main sign-in
+    screen, not a PIN screen."""
+    s = shop
+    till_pc(s)
+    c = s["admin"]
+    assert 'href="/pos/?me=1"' in c.get("/today").get_data(as_text=True)              # every Open POS button
+    assert c.get("/pos/?me=1").headers["Location"].endswith("/pos/")
+    till = c.get("/pos/").get_data(as_text=True)
+    assert 'class="lock show"' not in till and "Administrator" in till
+    assert sale(c, s).get_json()["ok"]
+    with s["app"].app_context():
+        assert get_db().execute("SELECT user_id FROM pos_sales").fetchone()[0] == 1   # recorded as the admin
+    assert c.post("/pos/cashier/lock", json={}).get_json()["signed_out"]             # Switch cashier
+    r = c.get("/pos/")
+    assert r.status_code == 302 and "/login" in r.headers["Location"]
+    assert "Cashier Login" in c.get("/login").get_data(as_text=True)
+    # a cashier who signed in with their PIN can't use ?me=1 to become anyone else
+    k = s["app"].test_client()
+    k.post("/login/pin", data={"pin": "1111"})
+    k.get("/pos/?me=1")
+    assert "Maria Synthetic" in k.get("/pos/").get_data(as_text=True)
+    books_ok(s)
+
+

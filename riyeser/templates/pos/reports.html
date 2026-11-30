@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% block title %}Sales reports{% endblock %}
+{% block content %}
+<style>
+.rpt{--green:#0e7c72;--green-l:#e6f4f2;--green-d:#0b5f57;--line2:var(--line-2)}
+.rpt .card{padding:0;margin:0}.rpt .card.pd{padding:20px}.rpt .card.kpi{padding:16px 18px}
+.rpt.today{max-width:1320px;display:flex;flex-direction:column;gap:18px}
+.acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pills{display:flex;gap:6px;flex-wrap:wrap}
+.pills a{padding:8px 14px;border-radius:999px;border:1.5px solid var(--line2);background:#fff;text-decoration:none;color:var(--ink);font-weight:600;font-size:14px;white-space:nowrap}
+.pills a.on{background:var(--green);border-color:var(--green);color:#fff}
+.range{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.range input[type=date]{border:1.5px solid var(--line2);border-radius:12px;padding:10px 12px;min-height:44px;background:#fff}
+.k4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.kpi{padding:18px 20px}.kpi .v{font-size:28px;font-weight:800;letter-spacing:-.6px;margin-top:2px}.kpi .nt{font-size:13px;color:var(--muted)}
+.g2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
+.pd{padding:20px}.pd h3{margin:0;font-size:18px}.pd p.sub{margin:4px 0 0;color:var(--muted);font-size:13.5px}
+.hd{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:20px 20px 8px}
+.hd h3{margin:0;font-size:18px}.hd p{margin:4px 0 0;color:var(--muted);font-size:13.5px}
+.hd a.csv{font-size:13.5px;font-weight:700;color:var(--green-d);white-space:nowrap}
+.tscroll{overflow-x:auto}
+table.t{width:100%;border-collapse:collapse}table.t th,table.t td{padding:11px 14px;border-bottom:1px solid var(--line);text-align:left;font-size:15px}
+table.t th{font-size:11.5px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);background:#f8fafc;font-weight:700;white-space:nowrap}
+table.t td.r,table.t th.r{text-align:right}table.t tr.tot td{font-weight:800;background:var(--green-l)}
+table.t td small{color:var(--muted)}
+#days td:first-child,#exceptions td.n{white-space:nowrap}
+.none{color:var(--muted);padding:16px 20px}
+.taxbox table.t td:first-child{font-weight:600}
+.flag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12.5px;font-weight:700}
+.flag.over{background:#e0f2fe;color:#075985}.flag.short{background:#fee2e2;color:#991b1b}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;padding:0 20px 10px}
+.tabs button{padding:6px 12px;border-radius:999px;border:1.5px solid var(--line2);background:#fff;font-weight:600;font-size:13.5px}
+.tabs button.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.mail{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.mail input[type=email]{border:1.5px solid var(--line2);border-radius:12px;padding:10px 12px;min-height:44px;min-width:260px;background:#fff}
+.mail label{display:flex;gap:8px;align-items:center}
+@media (max-width:1100px){.k4{grid-template-columns:repeat(2,1fr)}.g2{grid-template-columns:1fr}}
+@media (max-width:700px){table.t th,table.t td{padding:9px;font-size:14px}}
+@media print{.side,.top,.noprint{display:none!important}body{background:#fff}.card{box-shadow:none;break-inside:avoid}[data-ex]{display:block!important}}
+</style>
+{% set t = fig.totals %}{% set x = fig.tax %}{% set ex = fig.exceptions %}
+{% set q = {'start': start, 'end': end} %}
+<div class="today rpt">
+  <div class="head"><div><h1>Sales reports</h1><p class="sub">{{ label }} · {{ company.name }} · only administrators see this page</p></div>
+    <div class="actions acts noprint"><a class="btn sm pri" href="{{ url_for('pos.reports_pdf', **q) }}">Download PDF</a><button type="button" class="btn sm" onclick="print()">Print</button><a class="btn sm" href="{{ url_for('pos.reports_csv', kind='summary', **q) }}">Summary (CSV)</a><a class="btn sm" href="{{ url_for('pos.reports_csv', kind='sales', **q) }}">Every sale (CSV)</a><a class="btn sm" href="{{ url_for('help.index') }}#pos">Help</a></div></div>
+
+  <div class="card pd noprint" style="display:flex;flex-direction:column;gap:12px">
+    <nav class="pills" aria-label="Quick dates">{% for k, name in presets %}<a href="{{ url_for('pos.reports', p=k) }}" class="{{ 'on' if preset == k }}">{{ name }}</a>{% endfor %}</nav>
+    <form method="get" class="range"><input type="hidden" name="p" value="custom"><label>From <input type="date" name="start" value="{{ start }}" required></label><label>to <input type="date" name="end" value="{{ end }}" required></label><button class="btn sm">Show</button></form>
+  </div>
+
+  <div class="k4">
+    <div class="card kpi"><div class="lbl">Net sales{{ ' ' ~ tl.inc if tl.has_tax }}</div><div class="v n">{{ t.net|money }}</div><div class="nt">{{ t.count }} sale{{ '' if t.count == 1 else 's' }}{% if t.refunds %}, less {{ t.refund_total|money }} refunded{% endif %}</div></div>
+    {% if tl.has_tax %}<div class="card kpi"><div class="lbl">{{ tl.tax }} on sales</div><div class="v n">{{ x.net|money }}</div><div class="nt">After refunds · for your {{ 'BAS' if tl.bas else tl.word ~ ' return' }}</div></div>{% endif %}
+    <div class="card kpi"><div class="lbl">Average sale</div><div class="v n">{{ t.average|money }}</div><div class="nt">{% if tl.has_tax %}Net {{ tl.ex }}: {{ t.net_ex|money }}{% else %}Voided sales left out{% endif %}</div></div>
+    <div class="card kpi"><div class="lbl">To check</div><div class="v n">{{ t.voids + t.refunds + ex.no_sales|length + ex.out }}</div><div class="nt">Voids, refunds, No sale and drawers out</div></div>
+  </div>
+
+  <div class="g2">
+    {% if tl.has_tax %}<div class="card taxbox" style="overflow:hidden" id="tax">
+      <div class="hd"><div><h3>{{ tl.summary or (tl.tax ~ ' summary') }}</h3><p>The till’s sales for these dates, for your {{ 'BAS' if tl.bas else tl.word ~ ' return' }}. Sales made in Accounting aren’t included.</p></div><a class="csv noprint" href="{{ url_for('pos.reports_csv', kind='tax', **q) }}">CSV</a></div>
+      <div class="tscroll"><table class="t"><tr><th></th><th class="r">Sales</th><th class="r">Refunds</th><th class="r">Net</th></tr>
+        <tr><td>Sales with {{ tl.tax }} <small>({{ tl.inc }})</small></td><td class="r n">{{ x.taxed_sales|money }}</td><td class="r n">{{ ('−' ~ (x.taxed_refunds|money)) if x.taxed_refunds else '–' }}</td><td class="r n">{{ x.taxed_net|money }}</td></tr>
+        <tr><td>Sales without {{ tl.tax }}</td><td class="r n">{{ x.free_sales|money }}</td><td class="r n">{{ ('−' ~ (x.free_refunds|money)) if x.free_refunds else '–' }}</td><td class="r n">{{ x.free_net|money }}</td></tr>
+        <tr><td>Total sales{% if tl.bas %} <small>(G1)</small>{% endif %}</td><td class="r n">{{ (x.taxed_sales + x.free_sales)|money }}</td><td class="r n">{{ ('−' ~ ((x.taxed_refunds + x.free_refunds)|money)) if (x.taxed_refunds + x.free_refunds) else '–' }}</td><td class="r n">{{ x.total_net|money }}</td></tr>
+        <tr class="tot"><td>{{ tl.tax }} collected{% if tl.bas %} <small>(1A)</small>{% endif %}</td><td class="r n">{{ x.collected|money }}</td><td class="r n">{{ ('−' ~ (x.refunded|money)) if x.refunded else '–' }}</td><td class="r n">{{ x.net|money }}</td></tr>
+      </table></div></div>{% endif %}
+    <div class="card" style="overflow:hidden" id="methods">
+      <div class="hd"><div><h3>How people paid</h3><p>Money taken, less refunds paid back the same way.</p></div><a class="csv noprint" href="{{ url_for('pos.reports_csv', kind='methods', **q) }}">CSV</a></div>
+      <div class="tscroll"><table class="t"><tr><th>Paid by</th><th class="r">Taken</th><th class="r">Refunded</th><th class="r">Net</th></tr>
+        {% for m in fig.methods %}<tr><td>{{ m.name }}</td><td class="r n">{{ m.taken|money }}</td><td class="r n">{{ ('−' ~ (m.refunded|money)) if m.refunded else '–' }}</td><td class="r n"><b>{{ m.net|money }}</b></td></tr>{% endfor %}
+      </table></div>
+      {% if fig.by_till|length > 1 %}<div class="hd" style="padding-top:14px"><div><h3>By till</h3></div><a class="csv noprint" href="{{ url_for('pos.reports_csv', kind='tills', **q) }}">CSV</a></div>
+      <div class="tscroll"><table class="t"><tr><th>Till</th><th class="r">Sales</th><th class="r">Net</th><th class="r">Voids</th><th class="r">No sale</th></tr>
+        {% for r in fig.by_till %}<tr><td>{{ r.name }}</td><td class="r n">{{ r.count }}</td><td class="r n">{{ r.net|money }}</td><td class="r n">{{ r.voids or '–' }}</td><td class="r n">{{ r.no_sales or '–' }}</td></tr>{% endfor %}
+      </table></div>{% endif %}
+    </div>
+  </div>
+
+  <div class="card" style="overflow:hidden" id="days">
+    <div class="hd"><div><h3>By day</h3><p>Days with sales or refunds.</p></div><a class="csv noprint" href="{{ url_for('pos.reports_csv', kind='days', **q) }}">CSV</a></div>
+    {% if fig.by_day %}<div class="tscroll"><table class="t"><tr><th>Day</th><th class="r">Sales</th><th class="r">Total</th><th class="r">Refunded</th><th class="r">Net</th>{% if tl.has_tax %}<th class="r">{{ tl.tax }}</th>{% endif %}<th class="r">Cash</th><th class="r">Card</th><th class="r">Voids</th><th class="noprint"></th></tr>
+      {% for d in fig.by_day %}<tr><td class="n">{{ d.label }}</td><td class="r n">{{ d.count }}</td><td class="r n">{{ d.gross|money }}</td><td class="r n">{{ ('−' ~ (d.refund_total|money)) if d.refund_total else '–' }}</td><td class="r n"><b>{{ d.net|money }}</b></td>{% if tl.has_tax %}<td class="r n">{{ d.net_tax|money }}</td>{% endif %}<td class="r n">{{ d.cash|money }}</td><td class="r n">{{ d.card|money }}</td><td class="r n">{{ d.voids or '–' }}</td><td class="noprint"><a href="{{ url_for('pos.sales', date=d.date) }}">That day</a></td></tr>{% endfor %}
+      {% if fig.by_day|length > 1 %}<tr class="tot"><td>Total</td><td class="r n">{{ t.count }}</td><td class="r n">{{ t.gross|money }}</td><td class="r n">{{ ('−' ~ (t.refund_total|money)) if t.refund_total else '–' }}</td><td class="r n">{{ t.net|money }}</td>{% if tl.has_tax %}<td class="r n">{{ t.net_tax|money }}</td>{% endif %}<td class="r n">{{ t.cash|money }}</td><td class="r n">{{ t.card|money }}</td><td class="r n">{{ t.voids or '–' }}</td><td class="noprint"></td></tr>{% endif %}
+    </table></div>{% else %}<p class="none">No sales or refunds on these dates.</p>{% endif %}
+  </div>
+
+  <div class="g2">
+    <div class="card" style="overflow:hidden" id="categories">
+      <div class="hd"><div><h3>Categories</h3><p>What was sold, less what came back.</p></div><a class="csv noprint" href="{{ url_for('pos.reports_csv', kind='categories', **q) }}">CSV</a></div>
+      {% if fig.categories %}<div class="tscroll"><table class="t"><tr><th>Category</th><th class="r">Qty</th><th class="r">Net</th><th class="r">Share</th></tr>
+        {% for c in fig.categories %}<tr><td>{{ c.name }}</td><td class="r n">{{ '%g'|format(c.qty) }}</td><td class="r n">{{ c.net|money }}</td><td class="r n">{{ c.share }}%</td></tr>{% endfor %}
+      </table></div>{% else %}<p class="none">Nothing sold on these dates.</p>{% endif %}
+    </div>
+    <div class="card" style="overflow:hidden" id="cashiers">
+      <div class="hd"><div><h3>By cashier</h3><p>Who sold what, after refunds.</p></div><a class="csv noprint" href="{{ url_for('pos.reports_csv', kind='cashiers', **q) }}">CSV</a></div>
+      {% if fig.by_cashier %}<div class="tscroll"><table class="t"><tr><th>Cashier</th><th class="r">Sales</th><th class="r">Net</th><th class="r">Refunds</th><th class="r">Voids</th><th class="r">No sale</th><th class="r">Discounts</th></tr>
+        {% for c in fig.by_cashier %}<tr><td><b>{{ c.name }}</b></td><td class="r n">{{ c.sales }}</td><td class="r n">{{ c.net|money }}</td><td class="r n">{{ c.refunds or '–' }}</td><td class="r n">{{ c.voids or '–' }}</td><td class="r n">{{ c.no_sales or '–' }}</td><td class="r n">{{ (c.discounts|money) if c.discounts else '–' }}</td></tr>{% endfor %}
+      </table></div>{% else %}<p class="none">No sales yet.</p>{% endif %}
+    </div>
+  </div>
+
+  <div class="card" style="overflow:hidden" id="products">
+    <div class="hd"><div><h3>Products</h3><p>Every product sold, best first.</p></div><a class="csv noprint" href="{{ url_for('pos.reports_csv', kind='products', **q) }}">CSV</a></div>
+    {% if fig.products %}<div class="tscroll"><table class="t"><tr><th>Product</th><th>Category</th><th class="r">Sold</th><th class="r">Returned</th><th class="r">Net qty</th><th class="r">Net</th>{% if tl.has_tax %}<th class="r">{{ tl.tax }}</th>{% endif %}<th class="r">Discounts</th></tr>
+      {% for p in fig.products %}<tr><td><b>{{ p.name }}</b>{% if p.sku %} <small>{{ p.sku }}</small>{% endif %}</td><td>{{ p.category }}</td><td class="r n">{{ '%g'|format(p.qty) }}</td><td class="r n">{{ ('%g'|format(p.refund_qty)) if p.refund_qty else '–' }}</td><td class="r n">{{ '%g'|format(p.net_qty) }}</td><td class="r n"><b>{{ p.net|money }}</b></td>{% if tl.has_tax %}<td class="r n">{{ p.tax|money }}</td>{% endif %}<td class="r n">{{ (p.discounts|money) if p.discounts else '–' }}</td></tr>{% endfor %}
+    </table></div>{% else %}<p class="none">Nothing sold on these dates.</p>{% endif %}
+  </div>
+
+  <div class="card" style="overflow:hidden" id="exceptions">
+    <div class="hd"><div><h3>To check</h3><p>Voids, refunds, discounts, “No sale” and drawers that didn’t balance.</p></div><a class="csv noprint" href="{{ url_for('pos.reports_csv', kind='exceptions', **q) }}">CSV</a></div>
+    <div class="tabs noprint" role="tablist">
+      <button type="button" class="on" data-tab="voids">Voids ({{ ex.voids|length }})</button><button type="button" data-tab="refunds">Refunds ({{ ex.refunds|length }})</button><button type="button" data-tab="discounts">Discounts ({{ ex.discounts|length }})</button><button type="button" data-tab="nosale">No sale ({{ ex.no_sales|length }})</button><button type="button" data-tab="drawers">Drawers ({{ ex.drawers|length }})</button></div>
+    <div data-ex="voids">{% if ex.voids %}<div class="tscroll"><table class="t"><tr><th>When</th><th>Receipt</th><th>Till</th><th>Who</th><th>Reason</th><th class="r">Amount</th></tr>
+      {% for v in ex.voids %}<tr><td class="n">{{ v.when[:16] }}</td><td>{{ v.number }}</td><td>{{ v.till }}</td><td>{{ v.who }}</td><td>{{ v.reason }}</td><td class="r n">{{ v.amount|money }}</td></tr>{% endfor %}</table></div>{% else %}<p class="none">No voided sales.</p>{% endif %}</div>
+    <div data-ex="refunds" hidden>{% if ex.refunds %}<div class="tscroll"><table class="t"><tr><th>When</th><th>From sale</th><th>Who</th><th>Paid back</th><th>Reason</th><th class="r">Amount</th></tr>
+      {% for v in ex.refunds %}<tr><td class="n">{{ v.when[:16] }}</td><td>{{ v.number }}</td><td>{{ v.who }}</td><td>{{ v.method }}</td><td>{{ v.reason }}</td><td class="r n">−{{ v.amount|money }}</td></tr>{% endfor %}</table></div>{% else %}<p class="none">No refunds.</p>{% endif %}</div>
+    <div data-ex="discounts" hidden>{% if ex.discounts %}<div class="tscroll"><table class="t"><tr><th>When</th><th>Receipt</th><th>Who</th><th>Item</th><th class="r">Off</th><th class="r">Amount</th></tr>
+      {% for v in ex.discounts %}<tr><td class="n">{{ v.when[:16] }}</td><td>{{ v.number }}</td><td>{{ v.who }}</td><td>{{ v.item }}</td><td class="r n">{{ '%g'|format(v.pct) }}%</td><td class="r n">{{ v.amount|money }}</td></tr>{% endfor %}
+      <tr class="tot"><td colspan="5">Total discounts</td><td class="r n">{{ t.discounts|money }}</td></tr></table></div>{% else %}<p class="none">No discounts.</p>{% endif %}</div>
+    <div data-ex="nosale" hidden>{% if ex.no_sales %}<div class="tscroll"><table class="t"><tr><th>When</th><th>Till</th><th>Who</th><th>Reason</th></tr>
+      {% for v in ex.no_sales %}<tr><td class="n">{{ v.when[:16] }}</td><td>{{ v.till }}</td><td>{{ v.who }}</td><td>{{ v.reason }}</td></tr>{% endfor %}</table></div>{% else %}<p class="none">The drawer wasn’t opened without a sale.</p>{% endif %}</div>
+    <div data-ex="drawers" hidden>{% if ex.drawers %}<div class="tscroll"><table class="t"><tr><th>Closed</th><th>Till</th><th>Who</th><th class="r">Expected</th><th class="r">Counted</th><th class="r">Over / short</th><th>Reason</th><th class="noprint"></th></tr>
+      {% for v in ex.drawers %}<tr><td class="n">{{ v.when[:16] }}</td><td>{{ v.till }}</td><td>{{ v.who }}</td><td class="r n">{{ v.expected|money }}</td><td class="r n">{{ v.counted|money }}</td><td class="r n">{% if v.variance > 0 %}<span class="flag over">Over {{ v.variance|money }}</span>{% elif v.variance < 0 %}<span class="flag short">Short {{ (-v.variance)|money }}</span>{% else %}–{% endif %}</td><td>{{ v.reason }}</td><td class="noprint"><a href="{{ url_for('pos.shift_report', shid=v.shift_id) }}">Z-report</a></td></tr>{% endfor %}</table></div>{% else %}<p class="none">No tills were closed on these dates.</p>{% endif %}</div>
+  </div>
+
+  <div class="card pd noprint" id="email">
+    <h3>Email</h3>
+    {% if not email_ready %}<p class="sub">Email isn’t set up yet. Add your email server in Setup, Email, then you can email reports from here.</p>{% else %}
+    <form method="post" action="{{ url_for('pos.reports_send') }}" class="mail" style="margin-top:12px"><input type="hidden" name="start" value="{{ start }}"><input type="hidden" name="end" value="{{ end }}"><input type="hidden" name="p" value="{{ preset }}">
+      <input type="email" name="to" value="{{ settings.email_to }}" placeholder="owner@example.com" aria-label="Email address" required><button class="btn sm">Email this report</button><span class="sub" style="color:var(--muted);font-size:13.5px">The summary, with the whole report attached as a PDF.</span></form>{% endif %}
+    {% if can_setup %}<form method="post" action="{{ url_for('pos.reports_email_settings') }}" class="mail" style="margin-top:16px;padding-top:16px;border-top:1px solid var(--line)">
+      <input type="email" name="email_to" value="{{ settings.email_to }}" placeholder="Reports go to…" aria-label="Reports email address">
+      <label><input type="checkbox" name="email_on_close" value="1" {{ 'checked' if settings.email_on_close }}> Email the Z-report here each time a till is closed</label>
+      <button class="btn sm">Save</button></form>{% endif %}
+  </div>
+</div>
+<script>
+document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('[data-tab]').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('[data-ex]').forEach(p => { p.hidden = p.dataset.ex !== b.dataset.tab; });
+}));
+</script>
+{% endblock %}

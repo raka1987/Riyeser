@@ -29,7 +29,7 @@ async function login(b, base, w = 1366, h = 768) {
   const pg = await ctx.newPage(); pg.errs = []; pg.popups = [];
   pg.on('pageerror', e => pg.errs.push(e.message)); pg.on('dialog', d => d.accept());
   ctx.on('page', p => { if (p !== pg) pg.popups.push(p.url() || p.opener() && 'popup'); });
-  await pg.goto(base + '/login'); await pg.fill('input[name=username]', 'admin'); await pg.fill('input[name=password]', 'admin');
+  await pg.goto(base + '/login?admin=1'); await pg.fill('input[name=username]', 'admin'); await pg.fill('input[name=password]', 'admin');
   await Promise.all([pg.waitForNavigation(), pg.press('input[name=password]', 'Enter')]);
   return pg;
 }

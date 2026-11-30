@@ -8,10 +8,11 @@ on the PC. Pages outside the till (the back office) stay with the person signed 
 import secrets
 from datetime import date
 
-from flask import g, request, session, jsonify, redirect, url_for
+from flask import g, request, session, jsonify, redirect, url_for, flash
 
 from ..db import get_db, audit
 from .. import pos_pins as P
+from .. import perms
 from . import opt_int
 from .pos import bp
 
@@ -24,7 +25,10 @@ OPEN_WHEN_LOCKED = {"pos.register", "pos.cashier_state", "pos.cashier_unlock", "
 BACK_OFFICE = {"pos.setup", "pos.set_mode", "pos.approvals", "pos.hardware", "pos.hardware_save", "pos.hardware_start",
                "pos.hardware_test_print", "pos.hardware_test_docket", "pos.hardware_scanner_tested",
                "pos.hardware_preview", "pos.hardware_align", "pos.card_setup", "pos.drawer_setup", "pos.drawer_test",
-               "pos.kitchen_setup", "pos.tables_setup", "pos.promotions"}
+               "pos.kitchen_setup", "pos.tables_setup", "pos.promotions",
+               # 2.12.0: the owner's Sales reports and the list of store credit are back office too
+               "pos.reports", "pos.reports_csv", "pos.reports_pdf", "pos.reports_send", "pos.reports_email_settings",
+               "pos.credits_list"}
 
 
 def _company_key():
@@ -68,9 +72,11 @@ def current(db):
         _event(db, "auto_lock", e.get("uid"))
         db.commit()
         _set(None)
+        session["till_timed_out"] = True   # the till locked itself: back to the sign-in screen (till_user)
         return None
     u = db.execute("SELECT * FROM users WHERE id=? AND active=1", (e.get("uid"),)).fetchone()
-    if not u or not u["pos_pin_hash"] or not P.can_sell(u):
+    # a cashier by PIN, or the person signed in on this PC (who opened the till from the back office: no PIN needed)
+    if not u or not P.can_sell(u) or (not u["pos_pin_hash"] and u["id"] != session.get("uid")):
         _set(None)
         return None
     return u
@@ -85,19 +91,38 @@ def till_user(db):
     if not P.active(db) or not P.can_sell(g.user):
         return None   # no PINs in use (or the PC user has no till access): the till works as before
     g.signed_in = g.user
+    if ep == "pos.register" and request.args.get("me") and request.method == "GET" and not session.get("pin_only"):
+        # Open POS from the back office: the person signed in on this PC (with their password) starts selling as
+        # themselves, without "Who's selling?". Switch cashier hands the till over as usual.
+        _set(g.user["id"])
+        _event(db, "unlock", g.user["id"])
+        audit(db, "pos_cashier", f"{g.user['username']} opened the till from the back office")
+        db.commit()
+        return redirect(url_for("pos.register"))
     c = current(db)
+    if c is None and not session.get("pin_only") and not session.get("till_timed_out"):
+        # 2.12.0: someone signed in with their password (the owner, a manager) sells as themselves: no PIN screen
+        c = g.user
+        _set(c["id"])
+        _event(db, "unlock", c["id"])
+        db.commit()
     if c is not None:
         g.user = g.cashier = c
         e = _entry()
         e["at"] = P.now()
         _set(c["id"])
         return None
-    g.till_locked = True
-    if ep in OPEN_WHEN_LOCKED:
-        return None
+    # 2.12.0, the owner's request: a locked till goes back to the main sign-in screen (Cashier Login / Admin
+    # Login), never a PIN screen over the till. The next person signs in there, with their PIN or password.
+    timed_out = session.pop("till_timed_out", False)
+    session.clear()
+    if timed_out:
+        flash("The till locked after no use. Sign in to carry on.", "ok")
+    login = url_for("auth.login")
     if request.method == "GET" and not request.is_json and "application/json" not in (request.headers.get("Accept") or ""):
-        return redirect(url_for("pos.register"))
-    return jsonify(ok=False, locked=True, error="The till is locked. Tap your name and enter your PIN."), 423
+        return redirect(login)
+    return jsonify(ok=False, locked=True, signed_out=True, login=login,
+                   error="The till locked. Sign in again to carry on."), 423
 
 
 def lock_ctx(db):
@@ -109,7 +134,8 @@ def lock_ctx(db):
     c = g.get("cashier")
     return dict(pins_on=True, lock_minutes=s["lock_minutes"], cashier_tiles=tiles,
                 cashier=dict(id=c["id"], name=P.name_of(c)) if c is not None else None,
-                till_locked=bool(g.get("till_locked")), signed_in_name=P.name_of(g.signed_in))
+                till_locked=bool(g.get("till_locked")), signed_in_name=P.name_of(g.signed_in),
+                signed_in_office=perms.can("setup", user=g.signed_in) or perms.can("stock", perms.EDIT, user=g.signed_in))
 
 
 @bp.app_context_processor
@@ -169,11 +195,15 @@ def cashier_unlock():
 
 @bp.route("/cashier/lock", methods=["POST"])
 def cashier_lock():
-    """"Switch cashier" / lock: the till goes back to the "Who's selling?" screen. Auto-lock calls this too."""
+    """"Switch cashier" / lock (auto-lock calls this too): signs out and goes back to the main sign-in screen, where
+    the next person signs in with their PIN (Cashier Login) or password (Admin Login)."""
     db = get_db()
     e = _entry()
+    auto = bool((request.get_json(silent=True) or {}).get("auto"))
     if e:
-        _event(db, "auto_lock" if (request.get_json(silent=True) or {}).get("auto") else "lock", e.get("uid"))
+        _event(db, "auto_lock" if auto else "lock", e.get("uid"))
         db.commit()
-    _set(None)
-    return jsonify(ok=True)
+    session.clear()
+    if auto:
+        flash("The till locked after no use. Sign in to carry on.", "ok")
+    return jsonify(ok=True, signed_out=True, login=url_for("auth.login"))
