@@ -1606,7 +1606,8 @@ begin
   perform hq_log('licence.module', json_build_object('workspace_id', ws, 'module', mod, 'status', new_status, 'trial_ends', trial_end, 'paid_until', paid_to)::jsonb);
 end $$;
 
--- HQ: extra users, extra companies, monthly or yearly, founding price (the early_bird columns: the founding price for life).
+-- HQ: extra users, extra companies, monthly or yearly, founding price (the early_bird columns: the founding price for the
+-- business's first 12 months, from early_bird_since).
 create or replace function public.hq_set_plan(ws uuid, users_extra int, companies_extra int, billing_period text, is_early_bird boolean) returns void
   language plpgsql security definer set search_path = public as $$
 declare was boolean;
@@ -1636,9 +1637,11 @@ create or replace function public.riyeser_price(item text) returns numeric
     -- the two plans: Pro Tools (Accounting Basics, Estimate, As Built; Invoices, PDF and Documents when they're paid)
     -- and Business Suite (Accounting Plus, Bookings, Riyeser Link, Payroll, POS)
     when 'plan_pro' then 29 when 'plan_business' then 49
-    -- the founding price: the first founding_places businesses that pay keep it for life (company_plans.early_bird)
+    -- the founding price: the first founding_places businesses that pay get it for their first founding_months
+    -- (company_plans.early_bird, from early_bird_since: the start of their first paid period); then the list price
     when 'plan_pro_founding' then 15 when 'plan_business_founding' then 25
     when 'founding_places' then 500
+    when 'founding_months' then 12
     when 'users_included' then 5     -- users included in each plan (POS: unlimited cashiers)
     when 'extra_user' then 5         -- each user over that, for each plan
     when 'tills_included' then 2     -- POS: registers (checkout counters) included in Business Suite
@@ -1649,6 +1652,22 @@ create or replace function public.riyeser_price(item text) returns numeric
     when 'payroll' then 20 when 'pos' then 20 when 'as_built' then 10 when 'estimate' then 10
     else 0 end)::numeric
 $$;
+
+-- The founding price lasts founding_months (12) from early_bird_since, the start of the business's first paid period.
+-- founding_until: the first day at the list price (null: not a founding business). founding_on: founding on that day.
+-- A business whose 12 months are over still holds its founding place (the 500 are counted once, ever).
+create or replace function public.founding_until(ws uuid) returns date
+  language sql stable security definer set search_path = public as $$
+  select case when p.early_bird then (coalesce(p.early_bird_since, current_date)
+      + make_interval(months => public.riyeser_price('founding_months')::int))::date end
+  from public.company_plans p where p.workspace_id = ws
+$$;
+create or replace function public.founding_on(ws uuid, d date default current_date) returns boolean
+  language sql stable security definer set search_path = public as $$
+  select coalesce(d < public.founding_until(ws), false)
+$$;
+revoke all on function public.founding_until(uuid) from public, anon;
+revoke all on function public.founding_on(uuid, date) from public, anon;
 
 -- Which plan a program is in: pro or business (null: free).
 create or replace function public.riyeser_plan_of(m text) returns text
@@ -1737,7 +1756,7 @@ create or replace function public.company_monthly(ws uuid) returns numeric
       array(select m from unnest(array['basic', 'plus', 'bookings', 'calls', 'payroll', 'pos', 'as_built', 'estimate']) m
             where (public.module_state(ws, m) ->> 'status') = 'active'),
       public.riyeser_people(ws), public.riyeser_users(ws), coalesce(p.tills, 1), coalesce(p.extra_companies, 0), 'monthly',
-      coalesce(p.early_bird, false)) ->> 'total')::numeric
+      public.founding_on(ws)) ->> 'total')::numeric
     * case when coalesce(p.billing, 'monthly') = 'yearly' then 10.0 / 12 else 1 end, 2)
   from (select 1) x left join company_plans p on p.workspace_id = ws
 $$;
@@ -4883,7 +4902,7 @@ begin
                     and not exists (select 1 from workspaces w where w.id = p.workspace_id and w.status <> 'active' and w.closed_at < mo.ms)
                   group by 1, 2),
           amt as (select per.ms, public.riyeser_bill(per.mods, public.riyeser_people(per.workspace_id), coalesce(pl.extra_companies, 0), 'monthly',
-                       coalesce(pl.early_bird, false))
+                       public.founding_on(per.workspace_id, per.ms))
                      * case when coalesce(pl.billing, 'monthly') = 'yearly' then 10.0 / 12 else 1 end as a
                   from per left join company_plans pl on pl.workspace_id = per.workspace_id)
       select coalesce(json_agg(json_build_object('month', mo.ms,
@@ -6053,8 +6072,10 @@ begin
   return json_build_object('status', case when te >= current_date then 'trial' else 'ended' end, 'active', te >= current_date, 'trial_ends', te,
     'paid_until', null, 'days_left', case when te >= current_date then te - current_date end, 'practice', true);
 end $$;
--- What this business would pay (pricing v4): the plans, at the founding price if the business has it or a founding
--- place is still free (the first founding_places businesses that pay keep it for life), else the list price.
+-- What this business would pay (pricing v4). amount: the list price, what's charged once the founding price is over.
+-- Founding (the first founding_places businesses that pay, for their first founding_months from the start of their first
+-- paid period): first_amount is the founding price and early_cycles how many payments get it (monthly: the months left of
+-- the 12; yearly: 1, with the months after the 12 at the list price). due_now: what the next payment is.
 -- users: {pro|business|module: users} (anyone missing: people); Business Suite counts at least everyone in the business
 -- (Riyeser Link; the free accountant left out). tills: POS registers (2 included).
 -- PAYPAL-LIVE buy_now: "Buy now: start my paid plan today": the first payment is today, whatever is left of the free trial.
@@ -6065,13 +6086,13 @@ create or replace function public.billing_terms(ws uuid, mods text[], people int
 declare m text[] := billing_mods(mods); p int := least(greatest(coalesce(people, riyeser_price('users_included')::int), 1), 500); regular numeric; half numeric;
   eb boolean := false; fnd boolean; list_amount numeric; cycles int := 0; charge date; u jsonb := '{}'::jsonb; mx text; n int; plan jsonb;
   t int := least(greatest(coalesce(tills, 1), 1), 100); trial_left int; trial_end date;
+  claimed boolean; f_since date; f_until date; f_months int := riyeser_price('founding_months')::int; left_m int := 0; f_amount numeric;
 begin
   if billing_period is null or billing_period not in ('monthly', 'yearly') then raise exception 'Choose monthly or yearly.'; end if;
   u := case when users is not null and jsonb_typeof(users) = 'object' then users else '{}'::jsonb end;
-  select early_bird into fnd from company_plans where workspace_id = ws;
-  if not coalesce(fnd, false) then
-    fnd := (select count(*) from company_plans where early_bird) < riyeser_price('founding_places');
-  end if;
+  select early_bird, early_bird_since into claimed, f_since from company_plans where workspace_id = ws;
+  claimed := coalesce(claimed, false);
+  fnd := claimed or (select count(*) from company_plans where early_bird) < riyeser_price('founding_places');
   plan := riyeser_plan(m, p, u, t, 0, billing_period, false);
   if 'business' = any (array(select jsonb_array_elements_text(plan -> 'plans'))) then
     n := greatest(coalesce((plan -> 'users' ->> 'business')::int, p), link_people(ws));
@@ -6081,8 +6102,9 @@ begin
     u := u || jsonb_build_object('pro', least(coalesce((plan -> 'users' ->> 'pro')::int, p), 500));
   end if;
   list_amount := (riyeser_plan(m, p, u, t, 0, billing_period, false) ->> 'total')::numeric;
-  plan := riyeser_plan(m, p, u, t, 0, billing_period, fnd);
-  regular := (plan ->> 'total')::numeric;
+  f_amount := (riyeser_plan(m, p, u, t, 0, billing_period, true) ->> 'total')::numeric;
+  plan := riyeser_plan(m, p, u, t, 0, billing_period, false);
+  regular := list_amount;
   -- When the first payment is due (S10): never during a free trial. The earliest of each program's trial end (or the end
   -- of what's already paid); today when one of them has nothing left. billing_extend counts paid time from the same dates.
   -- PAYPAL-LIVE: billing_module_state (practice-only paid time doesn't count once PayPal is live). Buy now: today.
@@ -6093,9 +6115,25 @@ begin
     max(case when s ->> 'status' = 'trial' and s ->> 'trial_ends' is not null then (s ->> 'days_left')::int end), max(case when s ->> 'status' = 'trial' then (s ->> 'trial_ends')::date end)
     into charge, trial_left, trial_end from (select billing_module_state(ws, x) s from unnest(m) x) q;
   if coalesce(buy_now, false) then charge := current_date; end if;
-  -- The founding price is the price (no discount months): the order's early_bird says the business claims its place
-  -- when the first payment comes in (billing_extend sets company_plans.early_bird).
-  eb := coalesce(fnd, false) and regular > 0;
+  -- Founding: the 12 months run from the start of the first paid period (a new founding business: this charge). The
+  -- order's early_bird says the business claims its place when the first payment comes in (billing_extend sets
+  -- company_plans.early_bird and early_bird_since). Payments that start inside the 12 months get the founding price.
+  if coalesce(fnd, false) and regular > 0 then
+    f_until := (coalesce(case when claimed then f_since end, charge) + make_interval(months => f_months))::date;
+    left_m := 0;
+    while left_m < f_months and (charge + make_interval(months => left_m))::date < f_until loop left_m := left_m + 1; end loop;
+    if left_m > 0 then
+      eb := true;
+      if billing_period = 'yearly' then
+        cycles := 1;   -- one yearly payment: the months still inside the 12 at the founding price, the rest at the list price
+        half := round((left_m * f_amount + (12 - left_m) * list_amount) / 12, 2);
+      else
+        cycles := left_m; half := f_amount;
+      end if;
+      if half >= regular then eb := false; half := null; cycles := 0; end if;
+    end if;
+  end if;
+  if not eb then f_until := case when claimed then (f_since + make_interval(months => f_months))::date end; end if;
   return json_build_object('modules', to_json(m), 'people', p, 'billing', billing_period, 'currency', 'USD', 'amount', regular,
     'early_bird', eb, 'first_amount', half, 'early_cycles', cycles, 'due_now', coalesce(half, regular),
     'charge_from', charge, 'charged_today', charge <= current_date, 'buy_now', coalesce(buy_now, false),
@@ -6103,8 +6141,9 @@ begin
     'users_included', riyeser_price('users_included'), 'extra_user', riyeser_price('extra_user'),
     'tills_included', riyeser_price('tills_included'), 'extra_till', riyeser_price('extra_till'),
     'users', plan -> 'users', 'tills', plan -> 'tills', 'plans', plan -> 'plans', 'bundle', null, 'bundle_saves', 0,
-    'founding', eb, 'list_amount', list_amount, 'founding_left', greatest(0, riyeser_price('founding_places')::int - (select count(*) from company_plans where early_bird)),
-    'lines', plan -> 'lines');
+    'founding', eb, 'founding_amount', case when eb then f_amount end, 'founding_until', f_until,
+    'founding_payments', cycles, 'list_amount', list_amount, 'founding_left', greatest(0, riyeser_price('founding_places')::int - (select count(*) from company_plans where early_bird)),
+    'lines', case when eb then riyeser_plan(m, p, u, t, 0, billing_period, true) -> 'lines' else plan -> 'lines' end);
 end $$;
 
 -- The owner of the business (signed in; two-step sign-in is only needed to cancel).
@@ -6165,17 +6204,17 @@ create or replace function public.billing_buyer(ws uuid) returns jsonb
                 where m.workspace_id = ws and m.role = 'owner' order by m.joined_at limit 1))
   from workspaces w where w.id = ws
 $$;
--- An invoice's lines: each plan at its price (users included, then extra users and registers), founding noted.
+-- An invoice's lines: each plan at its list price (users included, then extra users and registers), then the founding
+-- price as one line taking off the difference (the first 500 businesses, for their first 12 months).
 -- The same as the website's invoice; if the prices have changed since, one line with the amount on the invoice.
 create or replace function public.billing_lines(o billing_orders) returns jsonb
   language plpgsql stable security definer set search_path = public as $$
 declare k int := case when o.billing = 'yearly' then 10 else 1 end; inc int := riyeser_price('users_included')::int;
   extra int; tills int; rows jsonb := '[]'::jsonb; tot numeric := 0; l jsonb; v numeric;
 begin
-  for l in select * from jsonb_array_elements(riyeser_plan(o.modules, o.people, o.users, o.tills, 0, 'monthly', o.early_bird) -> 'lines') loop
+  for l in select * from jsonb_array_elements(riyeser_plan(o.modules, o.people, o.users, o.tills, 0, 'monthly', false) -> 'lines') loop
     v := (l ->> 'monthly')::numeric * k; tot := tot + v; extra := (l ->> 'extra_users')::int; tills := (l ->> 'extra_tills')::int;
     rows := rows || jsonb_build_array(jsonb_build_object('text', (l ->> 'name')
-      || case when (l ->> 'founding')::boolean then ' (founding price)' else '' end
       || ', ' || inc || ' users included'
       || case when extra > 0 then ' + ' || extra || ' extra ' || case when extra = 1 then 'user' else 'users' end || ' × ' || billing_money(riyeser_price('extra_user')) else '' end
       || case when l ->> 'plan' = 'business' then ', POS: ' || riyeser_price('tills_included')::int || ' registers and unlimited cashiers' else '' end
@@ -6184,7 +6223,9 @@ begin
   end loop;
   if abs(tot - o.amount) > 0.005 then rows := jsonb_build_array(jsonb_build_object('text', 'Riyeser: ' || billing_what(o), 'amount', o.amount)); end if;
   if o.first_amount is not null and o.first_amount < o.amount then
-    rows := rows || jsonb_build_array(jsonb_build_object('text', 'Launch offer', 'amount', o.first_amount - o.amount));
+    rows := rows || jsonb_build_array(jsonb_build_object('text', case when o.early_bird
+      then 'Founding price (the first ' || riyeser_price('founding_places')::int || ' businesses, for their first ' || riyeser_price('founding_months')::int || ' months)'
+      else 'Launch offer' end, 'amount', o.first_amount - o.amount));
   end if;
   return rows;
 end $$;
@@ -6289,7 +6330,8 @@ begin
     status = case when o.method = 'bank' then 'paid' when o.status = 'cancelled' then 'cancelled' else 'active' end,
     paid_at = coalesce(paid_at, now()) where id = oid;
   insert into company_plans (workspace_id, extra_users, billing, early_bird, early_bird_since, users, tills)
-    values (o.workspace_id, greatest(0, o.people - riyeser_price('users_included')::int), o.billing, o.early_bird, case when o.early_bird then current_date end, o.users,
+    values (o.workspace_id, greatest(0, o.people - riyeser_price('users_included')::int), o.billing, o.early_bird,
+            case when o.early_bird then greatest(current_date, coalesce(o.starts_on, current_date)) end, o.users,
             case when 'pos' = any (o.modules) then o.tills else 1 end)
   on conflict (workspace_id) do update set extra_users = greatest(company_plans.extra_users, excluded.extra_users), billing = excluded.billing,
     users = case when jsonb_typeof(excluded.users) = 'object' then coalesce(company_plans.users, '{}'::jsonb) || excluded.users else company_plans.users end,

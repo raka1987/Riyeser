@@ -408,7 +408,7 @@
     const linesOf = (o) => { const k = o.billing === 'yearly' ? 10 : 1;
       const rows = planOf(o.modules, o.users || o.people, o.tills, !!o.early_bird).lines.map((l) => ({ text: `${l.name}${k === 10 ? ' (a year: 10 months)' : ' (a month)'}`, amount: l.monthly * k }));
       if (Math.abs(rows.reduce((a, r) => a + r.amount, 0) - o.amount) > 0.005) return [{ text: 'Riyeser: ' + whatOf(o), amount: o.amount }];
-      if (o.first_amount != null && o.first_amount < o.amount) rows.push({ text: 'Launch offer', amount: o.first_amount - o.amount }); return rows; };
+      if (o.first_amount != null && o.first_amount < o.amount) rows.push({ text: o.early_bird ? 'Founding price (first 12 months)' : 'Launch offer', amount: o.first_amount - o.amount }); return rows; };
     const docOrder = (o) => (o.method !== 'bank' ? null : bDocs[o.ref] || (bDocs[o.ref] = { kind: 'invoice', ref: o.ref, issued_at: o.created_at, due_date: o.due_date, seller: JSON.parse(JSON.stringify(entity)),
       buyer: buyerOf(o.workspace_id), what: whatOf(o), lines: linesOf(o), total: o.total, currency: 'USD', method: 'bank', reference: o.ref }));
     const orderOf = (p) => bOrders.find((o) => o.ref === p.order_ref) || {};
@@ -1610,7 +1610,7 @@
   const perWord = (o) => (o.billing === 'yearly' ? 'a year' : 'a month');
   // "US$52 (early bird) · then US$104 a month"
   const orderAmount = (o) => (o.first_amount != null && Number(o.first_amount) < Number(o.amount)
-    ? `<span class="nowrap">${money(o.first_amount)} (launch offer)</span><small>then ${money(o.amount)} ${perWord(o)}</small>` : `${money(o.total)}<small>${perWord(o)}</small>`);
+    ? `<span class="nowrap">${money(o.first_amount)} (${o.early_bird ? 'founding price' : 'launch offer'})</span><small>then ${money(o.amount)} ${perWord(o)}</small>` : `${money(o.total)}<small>${perWord(o)}</small>`);
   // An invoice or receipt number: it opens the customer's copy (when the database has kept one).
   const docRef = (ref, doc, extra) => { if (!ref) return '<span class="code">—</span>'; if (!doc) return `<span class="code">${esc(ref)}</span>`;
     S.docs = S.docs || {}; S.docs[ref] = { doc, ...extra }; return `<button class="lnk doc" data-doc="${esc(ref)}" title="Open the customer's copy">${esc(ref)}</button>`; };
