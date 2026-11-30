@@ -44,7 +44,15 @@
   // Prices: US dollars a month per business (the same as riyeser_price() in team-chat.sql and website/prices.mjs).
   // Pricing v4: two plans. Any program of a plan brings the plan: Pro Tools (list 29, founding 15) and Business Suite
   // (list 49, founding 25); 5 users included in each plan, then US$5 a user; POS 2 registers included, US$15 a register after.
-  const PRICE = { plan_pro: 29, plan_business: 49, plan_pro_founding: 15, plan_business_founding: 25, founding_places: 500, users_included: 5, extra_user: 5, tills_included: 2, extra_till: 15, extra_company: 10 };
+  const PRICE = { plan_pro: 29, plan_business: 49, plan_pro_founding: 15, plan_business_founding: 25, founding_places: 500, founding_months: 12, users_included: 5, extra_user: 5, tills_included: 2, extra_till: 15, extra_company: 10 };
+  // (the website's own copy, website/prices.mjs: Products & Pricing warns when the published prices differ from it)
+  // The prices HQ can change (the same list as riyeser_price_fields() in the database), in the order shown.
+  const PRICE_FIELDS = [['plan_pro', 'Pro Tools (list price)', 'usd_month'], ['plan_pro_founding', 'Pro Tools (founding price)', 'usd_month'],
+    ['plan_business', 'Business Suite (list price)', 'usd_month'], ['plan_business_founding', 'Business Suite (founding price)', 'usd_month'],
+    ['founding_places', 'Founding places (businesses)', 'count'], ['founding_months', 'Founding price lasts (months)', 'months'],
+    ['users_included', 'Users included in each plan', 'count'], ['extra_user', 'Each extra user, per plan', 'usd_month'],
+    ['tills_included', 'POS registers included', 'count'], ['extra_till', 'Each extra POS register', 'usd_month'],
+    ['extra_company', 'Each extra Accounting company', 'usd_month']].map(([key, label, unit]) => ({ key, label, unit }));
   const PLANS = [{ id: 'pro', name: 'Pro Tools', mods: ['basic', 'estimate', 'as_built'] }, { id: 'business', name: 'Business Suite', mods: ['plus', 'bookings', 'calls', 'payroll', 'pos'] }];
   /** The same sums as riyeser_plan in team-chat.sql: each plan (founding or list price) + US$5 per user over 5, + registers. */
   function planOf(mods, users, tills, founding = false) {
@@ -98,6 +106,7 @@
       ['licences.view', 'See customer licences', 'Licences, plans, Riyeser\'s invoices and payments, and monthly revenue.'],
       ['licences.manage', 'Change licences', 'Change plans and paid-until dates, mark bank transfers paid and give extra storage.'],
       ['invoices.email', 'Email invoices and receipts', 'Send a customer\'s invoice or receipt again. Finance and the Owner have it; only the Owner can give it to anyone else.'],
+      ['prices.manage', 'Change prices', 'Products & Pricing: save and publish new prices, and move a business to another price version. The Owner has it; only the Owner can give it to anyone else.'],
       ['refunds.view', 'See refunds', 'Refund requests and what was decided.'],
       ['refunds.request', 'Enter a refund request', 'Start a refund for a customer. Someone else approves it.'],
       ['refunds.approve', 'Approve refunds', 'Say yes or no to refunds. Big refunds need a second person too.'],
@@ -128,7 +137,7 @@
   const PERM_HINT = Object.fromEntries(PERM_GROUPS.flatMap(([, list]) => list.map(([k, , h]) => [k, h])));
   const permLabel = (k) => (PERMS.find((x) => x[0] === k) || [k, k])[1];
   // Only the Owner can give these (SEC-010), and nobody can ever be given what's on NEVER (the database refuses it too).
-  const OWNER_ONLY = ['invoices.email'];
+  const OWNER_ONLY = ['invoices.email', 'prices.manage'];
   const NEVER = ['See any password, phone (SIP) password or secret', 'Change Riyeser\'s bank details (only the Owner)', 'Make or change an Owner (only an Owner)', 'Get past two-step sign-in'];
   const ROLE_DESC = { owner: 'Everything, always, including Riyeser\'s billing and bank details. Only an Owner makes another Owner.',
     admin: 'Runs the HQ team, settings, the HQ history and operations. No money, licences, refunds or bank details.',
@@ -237,6 +246,10 @@
       },
       downloadsDaily: (days) => rpc('hq_downloads', { days }), realDownloads: (days) => rpc('hq_real_downloads', { days }),
       licences: () => rpc('hq_licences'), companyLicence: (ws) => rpc('hq_company_licence', { ws }),
+      // Products & Pricing: price versions (a draft, then Publish; new buyers only), and moving one business
+      prices: () => rpc('hq_prices'), priceDraft: (prices, note) => rpc('hq_price_draft', { prices, note: note || null }),
+      priceDiscard: () => rpc('hq_price_discard'), pricePublish: (id) => rpc('hq_price_publish', { confirm_version: id }),
+      companyPriceVersion: (ws, ver, reason) => rpc('hq_company_price_version', { ws, ver, reason }),
       licenceBusinesses: (mod, st) => rpc('hq_licence_businesses', { mod, st }),
       setModule: (ws, mod, status, trialEnd, paidTo) => rpc('hq_set_module', { ws, mod, new_status: status, trial_end: trialEnd || null, paid_to: paidTo || null }),
       grantStorage: (ws, gb, why) => rpc('hq_grant_storage', { ws, gb, why }),
@@ -385,7 +398,9 @@
       w1: { basic: { status: 'active', paid_until: t(-20).slice(0, 10) }, payroll: { status: 'cancelled', paid_until: t(5).slice(0, 10) } } };
     for (let i = 6; i <= 118; i += 6) mods['g' + i] = { basic: { status: 'active', paid_until: t(-20 - i).slice(0, 10), paid_since: t(i % 50).slice(0, 10) }, ...(i % 12 ? {} : { pos: { status: 'active', paid_until: t(-40 - i).slice(0, 10), paid_since: t(i % 30).slice(0, 10) } }) };
     mods.w1.basic.paid_since = t(120).slice(0, 10); mods.w2.basic.paid_since = t(200).slice(0, 10); mods.w2.pos.paid_since = t(20).slice(0, 10); mods.w2.calls.paid_since = t(35).slice(0, 10);
-    const plans = { w2: { extra_users: 6, extra_companies: 0, billing: 'yearly', early_bird: true } };
+    const plans = { w2: { extra_users: 6, extra_companies: 0, billing: 'yearly', early_bird: true, price_version: 1 } };
+    // Products & Pricing: version 1 is the prices before HQ could change them
+    const priceVers = [{ id: 1, status: 'published', prices: { ...PRICE }, note: 'The prices before HQ could change them (pricing v4, 1 Dec 2026)', published_at: '2026-12-01T00:00:00Z', by: null }];
     const settings = { 'support.overdue_hours': 24, 'support.escalate_hours': 48, 'refunds.two_person_threshold': 200, 'offers.self_limit_days': 31, 'billing.grace_days': 7, 'sign.free_per_month': 10 };
     // payments in the demo: Harbour Cafe pays by PayPal, Sample Plumbing has a bank transfer invoice waiting, one PayPal payment failed
     let entity = { name: 'Riyeser', address: '', tax_label: 'ABN', tax_number: '', email: 'info@riyeser.com', bank: { account_name: '', bank_name: '', bsb: '', account_number: '', swift: '', note: '' } };
@@ -438,7 +453,7 @@
           modules[m] = { status: left >= 0 ? 'trial' : 'ended', active: left >= 0, trial_ends: te, paid_until: null, days_left: left >= 0 ? left : null }; }
         else if (r.status === 'active') { const left = dd(r.paid_until); modules[m] = { status: left >= 0 ? 'active' : 'ended', active: left >= 0, trial_ends: null, paid_until: r.paid_until, days_left: left >= 0 ? left : null }; }
         else { const left = r.paid_until ? dd(r.paid_until) : -1; modules[m] = { status: 'cancelled', active: left >= 0, trial_ends: null, paid_until: r.paid_until, days_left: left >= 0 ? left : null }; } });
-      const pl = plans[ws] || {}; return { workspace_id: ws, company_code: c.company_code, modules, seats: { included: PRICE.users_included, extra: pl.extra_users || 0, used: c.people }, extra_companies: pl.extra_companies || 0, billing: pl.billing || 'monthly', early_bird: !!pl.early_bird }; }
+      const pl = plans[ws] || {}; return { workspace_id: ws, company_code: c.company_code, modules, price_version: pl.price_version || (pl.extra_users != null ? 1 : null), seats: { included: PRICE.users_included, extra: pl.extra_users || 0, used: c.people }, extra_companies: pl.extra_companies || 0, billing: pl.billing || 'monthly', early_bird: !!pl.early_bird }; }
     function demoMonthly(ws) { const l = demoLicence(ws); let mods = Object.keys(l.modules).filter((m) => l.modules[m].status === 'active');
       if (mods.includes('plus')) mods = mods.filter((m) => m !== 'basic');   // Plus includes Basics
       const people = Math.max(l.seats.used || 0, PRICE.users_included + (l.seats.extra || 0));
@@ -717,6 +732,29 @@
         if (String(why || '').trim().length < 3) throw new Error('Say why, so the team knows later.');
         log('licence.storage', { workspace_id: ws, extra_gb: { was: extraGb[ws] || 0, now: gb }, reason: why }); extraGb[ws] = gb; return demoStorage(ws); },
       async setPlan(ws, users, cosx, billing, eb) { need('licences.manage'); plans[ws] = { extra_users: users, extra_companies: cosx, billing, early_bird: eb }; log('licence.plan', { workspace_id: ws }); },
+      async prices() { const P = permsOf(me()); if (!P.includes('licences.view') && !P.includes('prices.manage')) throw new Error('Your HQ role can\'t do that.');
+        const cur = priceVers.filter((v) => v.status === 'published').sort((a, b) => b.id - a.id)[0];
+        const d = priceVers.find((v) => v.status === 'draft');
+        return { fields: PRICE_FIELDS, current: cur.id, can_manage: P.includes('prices.manage'), founding_used: 37,
+          draft: d ? { id: d.id, prices: { ...d.prices }, note: d.note, created_at: d.created_at, by: nameOf(d.by) } : null,
+          versions: priceVers.filter((v) => v.status === 'published').sort((a, b) => b.id - a.id)
+            .map((v) => ({ id: v.id, prices: { ...v.prices }, note: v.note, published_at: v.published_at, by: nameOf(v.by), current: v.id === cur.id,
+              businesses: Object.values(plans).filter((x) => (x.price_version || 1) === v.id).length + (v.id === 1 ? 41 : 0) })) }; },
+      async priceDraft(pr, note) { need('prices.manage'); const out = {};
+        for (const f of PRICE_FIELDS) { const v = Number(pr[f.key]); if (pr[f.key] === '' || pr[f.key] == null || !Number.isFinite(v)) throw new Error(`Fill in "${f.label}".`);
+          if (v < 0 || v > 100000) throw new Error(`"${f.label}" must be between 0 and 100000.`); if (f.unit !== 'usd_month' && v !== Math.trunc(v)) throw new Error(`"${f.label}" must be a whole number.`); out[f.key] = v; }
+        if (out.plan_pro_founding > out.plan_pro) throw new Error('The Pro Tools founding price can\'t be above its list price.');
+        if (out.plan_business_founding > out.plan_business) throw new Error('The Business Suite founding price can\'t be above its list price.');
+        let d = priceVers.find((v) => v.status === 'draft'); if (!d) { d = { id: Math.max(...priceVers.map((v) => v.id)) + 1, status: 'draft' }; priceVers.push(d); }
+        Object.assign(d, { prices: out, note: String(note || '').trim() || null, by: actor, created_at: now() }); log('prices.draft', { version: d.id, prices: out }); return this.prices(); },
+      async priceDiscard() { need('prices.manage'); const i = priceVers.findIndex((v) => v.status === 'draft'); if (i < 0) throw new Error('There\'s no draft.');
+        log('prices.discard', { version: priceVers[i].id }); priceVers.splice(i, 1); return this.prices(); },
+      async pricePublish(id) { need('prices.manage'); const d = priceVers.find((v) => v.status === 'draft'); if (!d) throw new Error('There\'s no draft to publish.');
+        if (d.id !== id) throw new Error('The draft changed since you looked at it. Check it again, then publish.');
+        Object.assign(d, { status: 'published', published_at: now(), by: actor }); log('prices.publish', { version: d.id, prices: d.prices, note: d.note }); return this.prices(); },
+      async companyPriceVersion(ws, ver, reason) { need('prices.manage'); if (!priceVers.some((v) => v.id === ver && v.status === 'published')) throw new Error('Choose a published price version.');
+        if (!String(reason || '').trim()) throw new Error('Say why.'); const was = (plans[ws] || {}).price_version || 1;
+        plans[ws] = { ...(plans[ws] || {}), price_version: ver }; log('prices.company', { workspace_id: ws, version: ver, was, reason }); return { workspace_id: ws, price_version: ver, was }; },
       async settings() { return { ...settings }; },
       async setSetting(k, v) { need('settings.manage'); settings[k] = Number(v); log('settings.changed', { setting: k, value: v }); },
       async billing() { need('licences.view'); const P = permsOf(me());
@@ -1227,14 +1265,14 @@
   // Every page HQ has (its address is #/<key>), and who can open it.
   const TABS = () => [['overview', 'Overview', can('overview.view')], ['companies', 'Customers', can('customers.view')], ['signups', 'Signups', can('customers.view')],
     ['licences', 'Licences', can('licences.view')], ['approvals', 'Approvals', can('refunds.approve', 'offers.approve')], ['refunds', 'Refunds', can('refunds.view')],
-    ['payments', 'Invoices & payments', can('licences.view')], ['support', 'Support', can('support.view', 'support.diagnostics')], ['inbox', 'Team Inbox', can('overview.view')],
+    ['payments', 'Invoices & payments', can('licences.view')], ['prices', 'Products & Pricing', can('licences.view', 'prices.manage')], ['support', 'Support', can('support.view', 'support.diagnostics')], ['inbox', 'Team Inbox', can('overview.view')],
     ['inactive', 'Inactive accounts', can('customers.view', 'accounts.inactive')], ['health', 'System health', can('overview.view')], ['emails', 'Emails', can('emails.view')],
     ['downloads', 'Downloads', can('downloads.view')], ['reports', 'Business reports', can('reports.view')], ['traffic', 'Website traffic', can('reports.view')], ['team', 'HQ team', true], ['history', 'History', can('audit.view')],
     ['settings', 'Settings', can('settings.manage')], ['test-accounts', 'Test accounts', can('test_accounts.manage')]].filter((x) => x[2]);
-  const VIEWS = () => ({ overview, companies, signups, licences, approvals, refunds, payments, support, inbox, inactive, health, emails, downloads, reports, traffic, team, history, settings, 'test-accounts': testAccounts });
+  const VIEWS = () => ({ overview, companies, signups, licences, approvals, refunds, payments, prices, support, inbox, inactive, health, emails, downloads, reports, traffic, team, history, settings, 'test-accounts': testAccounts });
   // The left-hand menu: the same on every screen, showing only what this person's permissions allow.
   const NAV = [['Overview', '🏠', ['overview']], ['Customers', '👥', ['companies']], ['Signups', '🌱', ['signups']],
-    ['Billing & Licences', '💳', ['licences', 'approvals', 'refunds', 'payments']], ['Support', '🎧', ['support']], ['Team Inbox', '💬', ['inbox']],
+    ['Billing & Licences', '💳', ['licences', 'approvals', 'refunds', 'payments', 'prices']], ['Support', '🎧', ['support']], ['Team Inbox', '💬', ['inbox']],
     ['Retention', '🔁', ['inactive']], ['System Operations', '🛠️', ['health', 'emails', 'downloads']], ['Reports', '📊', ['reports', 'traffic']], ['Admin', '⚙️', ['team', 'history', 'settings', 'test-accounts']]];
   const SOON = { inbox: 'soon' };
   // A group (Billing & Licences, System Operations, Admin) is a heading that folds its pages away (remembered); it isn't a
@@ -2151,7 +2189,8 @@
         <label class="f"><span>Extra companies</span><input type="number" min="0" name="cos" value="${L.extra_companies}"${manage ? '' : ' disabled'}></label>
         <label class="f"><span>Billing</span><select name="billing"${manage ? '' : ' disabled'}><option value="monthly"${L.billing === 'monthly' ? ' selected' : ''}>Monthly</option><option value="yearly"${L.billing === 'yearly' ? ' selected' : ''}>Yearly (2 months free)</option></select></label>
         <label class="opt"><input type="checkbox" name="eb"${L.early_bird ? ' checked' : ''}${manage ? '' : ' disabled'}> Founding price, first 12 months (Pro Tools US$${PRICE.plan_pro_founding}, Business Suite US$${PRICE.plan_business_founding})</label>
-        ${manage ? '<div><button class="btn p sm">Save plan</button></div>' : '<p class="muted small">Owners and Finance can change plans.</p>'}</form></div>
+        ${manage ? '<div><button class="btn p sm">Save plan</button></div>' : '<p class="muted small">Owners and Finance can change plans.</p>'}</form>
+        <div class="pvrow" id="pvRow" data-ver="${L.price_version == null ? '' : L.price_version}"><span class="muted small">Prices: ${L.price_version == null ? 'not fixed yet (a new buyer: today\'s prices)' : `version ${L.price_version}`}</span>${can('prices.manage') ? ' <button type="button" class="btn sm" id="pvMove">Change price version</button>' : ''}</div></div>
       ${storageCard(c.storage, manage)}
       ${X && X.offers && X.offers.length ? `<div class="card scroll" id="offCard" style="margin-top:14px"><h3>Free periods <small>· ${X.offers.length}</small></h3>${offersTable(X.offers)}</div>` : ''}`;
   }
@@ -2368,6 +2407,16 @@
       d.querySelector('#gsf').onsubmit = async (e) => { e.preventDefault(); const f = new FormData(e.target);
         try { await api.grantStorage(id, Number(f.get('gb')), String(f.get('why')).trim()); close(); await reloadCompany(); flash('Extra storage granted.'); }
         catch (err) { d.querySelector('#gserr').innerHTML = `<div class="err">${esc(plain(err))}</div>`; } }; }));
+    // Products & Pricing: move this business to another published price version (prices.manage, with a reason)
+    on('#pvMove', async () => { let r; try { r = await api.prices(); } catch (err) { alert(plain(err)); return; }
+      const curV = el.querySelector('#pvRow').dataset.ver;
+      dlg(`<h3>Change price version</h3><p class="muted small">This business's next quote, payment and invoice use the version you choose. A running PayPal subscription keeps charging what PayPal has until it's started again. It's in the HQ history.</p>
+        <form id="pvf"><label class="f"><span>Price version</span><select name="ver">${(r.versions || []).map((v) => `<option value="${v.id}"${String(v.id) === curV ? ' selected' : ''}>v${v.id}${v.current ? ' (new buyers)' : ''}: Pro Tools ${money(v.prices.plan_pro)}, Business Suite ${money(v.prices.plan_business)}</option>`).join('')}</select></label>
+        <label class="f"><span>Why</span><input name="why" required minlength="3" maxlength="300" placeholder="e.g. Agreed with the owner on the phone"></label><div id="pverr"></div>
+        <div class="mfoot"><button type="button" class="btn" data-close>Cancel</button><button class="btn p">Change</button></div></form>`, (d, close) => {
+        d.querySelector('#pvf').onsubmit = async (e) => { e.preventDefault(); const f = new FormData(e.target);
+          try { await api.companyPriceVersion(id, Number(f.get('ver')), String(f.get('why')).trim()); close(); await reloadCompany(); flash('Price version changed.'); }
+          catch (err) { d.querySelector('#pverr').innerHTML = `<div class="err">${esc(plain(err))}</div>`; } }; }); });
     const pf = el.querySelector('#plan'); if (pf && can('licences.manage')) pf.onsubmit = async (e) => { e.preventDefault(); const f = new FormData(e.target);
       try { await api.setPlan(id, Number(f.get('users') || 0), Number(f.get('cos') || 0), String(f.get('billing')), !!f.get('eb')); await reloadCompany(); flash('Plan saved.'); } catch (err) { alert(plain(err)); } };
     const fb = el.querySelector('#fuBox'); if (fb) api.myFollowUps().then((fu) => { fb.innerHTML = followUpList(fu, id); wireAttention(fb, reloadCompany); }).catch((err) => { fb.innerHTML = missing(err) ? '<p class="muted small">Run the latest team-chat.sql to switch this on.</p>' : `<p class="muted small">${esc(plain(err))}</p>`; });
@@ -3032,6 +3081,52 @@
       <div class="card scroll"><h3>Held or failed</h3>${(r.problems || []).length ? table(r.problems, true) : '<p class="muted small">None.</p>'}</div>
       <div class="card scroll" style="margin-top:14px"><h3>Recent</h3>${(r.recent || []).length ? table(r.recent, false) : '<p class="muted small">Nothing yet.</p>'}</div>`);
     m.querySelectorAll('[data-resend]').forEach((b) => b.onclick = async () => { try { await api.emailResend(Number(b.dataset.resend)); emails(); } catch (err) { alert(plain(err)); } });
+  }
+
+  // ------------------------------------------------------------------ Products & Pricing
+  // Prices change as versions: edit a draft, then Publish. New buyers get the newest published prices; a business keeps
+  // the version it bought at until someone with "Change prices" moves it (on its page, Plan settings).
+  async function prices(flash) {
+    main('<p class="muted">Loading…</p>');
+    let r; try { r = await api.prices(); } catch (e) { main(`<h2>Products &amp; Pricing</h2><p class="bad">${esc(plain(e))}</p>`); return; }
+    const F = r.fields || PRICE_FIELDS; const cur = (r.versions || []).find((v) => v.current) || (r.versions || [])[0] || { prices: {} };
+    const d = r.draft; const manage = !!r.can_manage; const shown = d ? d.prices : cur.prices;
+    const fmt = (f, v) => (v == null || v === '' ? '<span class="muted">—</span>' : f.unit === 'usd_month' ? `${money(v)}<small class="muted"> a month</small>` : f.unit === 'months' ? `${num(v)} months` : num(v));
+    const diffSite = F.filter((f) => PRICE[f.key] != null && Number(PRICE[f.key]) !== Number(cur.prices[f.key]));
+    const rows = F.map((f) => { const ch = d && Number(d.prices[f.key]) !== Number(cur.prices[f.key]);
+      return `<tr${ch ? ' class="chg"' : ''}><td>${esc(f.label)}</td><td class="r">${fmt(f, cur.prices[f.key])}</td>${d ? `<td class="r">${fmt(f, d.prices[f.key])}${ch ? ' <span class="pill warn">changed</span>' : ''}</td>` : ''}</tr>`; }).join('');
+    const form = manage ? `<div class="card" style="margin-top:14px"><h3>${d ? 'Edit the draft' : 'Start a draft'}</h3>
+        <p class="muted small">Saving keeps it as a draft: nothing changes for anyone until you publish it.</p>
+        <form id="prForm" class="grid g3">${F.map((f) => `<label class="f"><span>${esc(f.label)}</span><input type="number" name="${f.key}" min="0" step="${f.unit === 'usd_month' ? '0.01' : '1'}" value="${esc(shown[f.key] ?? '')}" required></label>`).join('')}
+          <label class="f" style="grid-column:1/-1"><span>Note <small class="muted">(why, for the history; optional)</small></span><input name="note" maxlength="500" value="${esc((d && d.note) || '')}"></label>
+          <div style="grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap"><button class="btn p sm">Save draft</button>${d ? '<button type="button" class="btn sm" id="prDiscard">Discard draft</button>' : ''}</div>
+          <p class="bad small" id="prErr" role="alert" hidden></p></form></div>` : '';
+    const publish = manage && d ? `<div class="card warnbox" style="margin-top:14px"><h3>Publish the draft</h3>
+        <p>New buyers pay these prices from the moment you publish. <b>Businesses already paying keep their prices</b> until you move them (on each business's page, Plan settings). A PayPal subscription keeps charging what PayPal has until it's started again.</p>
+        ${diffSite.length || F.some((f) => PRICE[f.key] != null && Number(PRICE[f.key]) !== Number(d.prices[f.key])) ? '<p class="small"><b>riyeser.com</b> shows its own copy of the prices until the website is built from HQ (stage 3). After publishing, ask for the website to be updated so it shows the same prices.</p>' : ''}
+        <label class="opt"><input type="checkbox" id="prSure"> I've checked the draft above</label>
+        <div style="margin-top:8px"><button class="btn p sm" id="prPublish" disabled>Publish: new buyers pay these prices</button></div></div>` : '';
+    const hist = `<div class="card scroll" style="margin-top:14px"><h3>Price versions</h3><table class="tbl"><tr><th>Version</th><th>Published</th><th>By</th><th class="r">Pro Tools</th><th class="r">Business Suite</th><th class="r">Businesses on it</th><th>Note</th></tr>
+        ${(r.versions || []).map((v) => `<tr><td><b>v${v.id}</b>${v.current ? ' <span class="pill ok">new buyers</span>' : ''}</td><td class="nowrap">${day(v.published_at)}</td><td>${esc(v.by || '—')}</td>
+          <td class="r nowrap">${money(v.prices.plan_pro)}<small class="muted">founding ${money(v.prices.plan_pro_founding)}</small></td><td class="r nowrap">${money(v.prices.plan_business)}<small class="muted">founding ${money(v.prices.plan_business_founding)}</small></td>
+          <td class="r">${num(v.businesses)}</td><td>${esc(v.note || '')}</td></tr>`).join('')}</table>
+        <p class="muted small">"Businesses on it": the businesses that bought at that version (or were moved to it). Every change is in History.</p></div>`;
+    const m = main(`<h2>Products &amp; Pricing</h2><p class="sub">The prices Riyeser charges, in US dollars per business. Change them as a draft, check it, then publish it. A price change is for new buyers only.</p>
+      ${flash ? `<p class="ok small" role="status">${esc(flash)}</p>` : ''}
+      ${diffSite.length ? `<p class="warn small">riyeser.com still shows its own copy of the prices, which differs for: ${diffSite.map((f) => esc(f.label)).join(', ')}. Update the website so it shows the same.</p>` : ''}
+      <div class="tiles">${tile('Pro Tools', money(cur.prices.plan_pro), `founding ${money(cur.prices.plan_pro_founding)} · v${cur.id}`)}${tile('Business Suite', money(cur.prices.plan_business), `founding ${money(cur.prices.plan_business_founding)} · v${cur.id}`)}${tile('Founding places', `${num(Math.max(0, Number(cur.prices.founding_places) - Number(r.founding_used || 0)))} left`, `${num(r.founding_used)} of ${num(cur.prices.founding_places)} used · ${num(cur.prices.founding_months)} months each`)}</div>
+      <div class="card scroll"><h3>Prices${d ? ` <small>· draft v${d.id}${d.by ? ` by ${esc(d.by)}` : ''}, ${ago(d.created_at)}</small>` : ''}</h3>
+        <table class="tbl prtbl"><tr><th>Price</th><th class="r">Now (v${cur.id})</th>${d ? '<th class="r">Draft</th>' : ''}</tr>${rows}</table>
+        ${manage ? '' : '<p class="muted small">Only someone with "Change prices" can change these (the Owner gives it).</p>'}</div>
+      ${publish}${form}${hist}`);
+    const f = m.querySelector('#prForm');
+    if (f) f.onsubmit = async (e) => { e.preventDefault(); const err = m.querySelector('#prErr'); err.hidden = true;
+      const pr = {}; F.forEach((x) => { pr[x.key] = f.elements[x.key].value === '' ? '' : Number(f.elements[x.key].value); });
+      try { await api.priceDraft(pr, f.elements.note.value); prices('Draft saved. Nothing has changed for anyone yet.'); } catch (e2) { err.textContent = plain(e2); err.hidden = false; } };
+    const dis = m.querySelector('#prDiscard'); if (dis) dis.onclick = async () => { try { await api.priceDiscard(); prices('Draft discarded.'); } catch (e2) { alert(plain(e2)); } };
+    const sure = m.querySelector('#prSure'), pub = m.querySelector('#prPublish');
+    if (sure && pub) { sure.onchange = () => { pub.disabled = !sure.checked; };
+      pub.onclick = async () => { pub.disabled = true; try { await api.pricePublish(d.id); prices(`Published v${d.id}: new buyers pay these prices from now.`); } catch (e2) { alert(plain(e2)); pub.disabled = !sure.checked; } }; }
   }
 
   // ------------------------------------------------------------------ licences
