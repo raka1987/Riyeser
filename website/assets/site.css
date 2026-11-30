@@ -2171,3 +2171,20 @@ h2 i, h1 i { color: var(--r-blue); font-style: normal; }
 @media (max-width: 767px) { .rcard { padding: 12px; column-gap: 10px; grid-template-columns: 44px minmax(0, 1fr); } .rcard .rlogo { width: 44px; height: 44px; } .rcard-t b { font-size: 16px; } }
 
 .rplans.three { grid-template-columns: repeat(3, 1fr); } @media (max-width: 1000px) { .rplans.three { grid-template-columns: 1fr; } }
+
+/* ---------- Price list on a computer: two even columns, nothing squeezed ---------- */
+.incd summary { white-space: nowrap; }
+@media (min-width: 641px) {
+  .ptable { table-layout: fixed; }
+  .ptable thead th:first-child { width: 48%; } .ptable thead th:last-child { width: 52%; }
+  .ptable td { padding: 18px 22px; } .ptable thead th, .ptable tr.grp th { padding: 12px 22px; }
+  .ptable tr.grp th { white-space: normal; line-height: 1.5; }
+  .ptable .pn { gap: 14px; } .ptable .pn > span { min-width: 0; line-height: 1.5; }
+  .ptable .pn > span > b { display: block; font-size: 16px; margin-bottom: 2px; }
+  .ptable td.pr { white-space: normal; padding-top: 18px; }
+  .ptable td.pr small { font-size: 13px; line-height: 1.6; }
+  .ptable td.pr p.muted { margin: 10px 0 0; padding: 10px 12px; font-size: 13px; line-height: 1.5; background: var(--soft); border-radius: 10px; }
+  .ptable td.pr .buybtns { margin-top: 12px; }
+  .ptable tbody.gcards tr:hover td { background: color-mix(in srgb, var(--soft) 55%, transparent); }
+  .ptable .incd[open] .edlist { columns: 1; }
+}
