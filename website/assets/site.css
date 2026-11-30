@@ -1896,7 +1896,7 @@ div.rdev-ph { display: grid; place-items: center; } div.rdev-ph img { border-rad
 .rfoot-cols .rf-all { color: var(--r-blue); } .rfoot-base { border-top-color: var(--r-line); }
 @media (max-width: 900px) { .rhero-ph { inset: auto; margin: 0 16px; height: 240px; } .rhero-in { padding-bottom: 120px; } }
 /* the hero photo keeps its own shape (wide), beside the headline */
-.rhero-ph { inset: auto; position: absolute; top: 44px; right: max(32px, calc((100vw - 1280px) / 2 + 32px)); width: min(56%, 760px); aspect-ratio: 1074 / 568; }
+.rhero-ph { inset: auto; position: absolute; top: 44px; right: max(32px, calc((100vw - 1280px) / 2 + 32px)); width: min(56%, 760px); aspect-ratio: 1880 / 837; }
 @media (max-width: 900px) { .rhero-ph { position: relative; top: auto; right: auto; width: auto; height: auto; margin: 16px 16px 0; } }
 .rhero-ph { width: min(46vw, 660px); }
 .rhero-t { max-width: min(44vw, 580px); }
@@ -1905,7 +1905,8 @@ div.rdev-ph { display: grid; place-items: center; } div.rdev-ph img { border-rad
   .rhero { display: flex; flex-direction: column; }
   .rhero-in { order: 1; min-height: 0; padding-top: 28px; padding-bottom: 8px; }
   .rhero-t { max-width: 640px; }
-  .rhero-ph { order: 2; position: relative; top: auto; right: auto; width: auto; margin: 16px 32px 0; aspect-ratio: 1074 / 568; }
+  .rhero-ph { order: 2; position: relative; top: auto; right: auto; width: auto; margin: 16px 32px 0; aspect-ratio: 1880 / 837; }
   .rcols { margin-top: 24px; }
 }
 @media (max-width: 760px) { .rhero-ph { margin: 14px 16px 0; } }
+@media (min-width: 1001px) { .rhero-ph { aspect-ratio: 3 / 2; top: 56px; } .rhero-ph img { object-position: 58% 50%; } }
