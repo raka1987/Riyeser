@@ -24,8 +24,9 @@
     { id: 'applications', label: 'Applications', icon: 'grid', tabs: [['plan', 'Your plan'], ['thispc', 'On this PC', false, false, 'pc']] },
     { id: 'communications', label: 'Communications', icon: 'phone', need: 'online', biz: true,
       // Add phone, Connection check and Sites & relay are Central's own (they talk to the phone system on this PC)
-      tabs: [['overview', 'Overview'], ['extensions', 'Extensions'], ['phones', 'Desk phones'], ['add', 'Add phone', false, false, 'pc'], ['check', 'Connection check', false, false, 'pc'],
-        ['groups', 'Ring groups'], ['sites', 'Sites & relay', false, false, 'pc'], ['calls', 'Call history'], ['phonesettings', 'Phone settings', false, false, 'pc'],
+      // 1.13.1, in the order you set the phones up (the PC first), then look after them; Add phone is part of Desk phones
+      tabs: [['overview', 'Overview'], ['system', 'Phone system', false, false, 'pc'], ['extensions', 'Extensions'], ['phones', 'Desk phones'], ['groups', 'Ring groups'],
+        ['sites', 'Sites & relay', false, false, 'pc'], ['check', 'Troubleshoot', false, false, 'pc'], ['calls', 'Call history'],
         ['queues', 'Queues', true, true], ['numbers', 'Numbers', true, true], ['voicemail', 'Voicemail', true, true]] },
     { id: 'devices', label: 'Devices', icon: 'pc', tabs: [['pcs', 'PCs', false, false, 'biz'], ['updates', 'Updates'], ['backups', 'Backups'], ['rules', 'Organisation rules', true, true]] },
     { id: 'security', label: 'Security', icon: 'shield', biz: true, tabs: [['overview', 'Overview'], ['audit', 'Audit log'], ['policies', 'Policies', true, true]] },
@@ -472,7 +473,7 @@
   // ---------------------------------------------------------------- Communications (read-only in this phase)
   const extStatus = (e) => (e.type === 'group' ? pill(`Ring group · ${plural(e.members || 0, 'person', 'people')}`) : e.dnd ? pill('Do not disturb', 'warn') : e.registered ? pill('Online', 'ok') : pill('Not connected'));
   // The office phones on this PC (Central only; the owner's Phase 2): Central runs the phone engine Link Office had
-  const quick = () => [['Add a desk phone', 'add'], ['Check connections', 'check'], ['Set up another site', 'sites']].map(([l, t]) => btn(l, `data-cc-go="communications:${t}"`, 's')).join('');
+  const quick = () => [['Add a desk phone', 'phones'], ['Check connections', 'check'], ['Set up another site', 'sites']].map(([l, t]) => btn(l, `data-cc-go="communications:${t}"`, 's')).join('');
   function phonesHere(ctx) {
     const p = ctx.phones; if (ctx.host !== 'central' || !p) return '';
     if (p.running) {
@@ -494,6 +495,8 @@
     const head = headHtml('Communications', here ? 'Your phone system in one place: Riyeser Link and the office phones' : 'Your phone system in one place: Riyeser Link and Riyeser Link Office', here ? '' : pill('Read-only for now'));
     // Riyeser Central draws the office phones' own screens itself (cc-phones.js): every setting, on this page
     if (ctx.host === 'central' && ctx.phonesUi) {
+      if (state.tab === 'add') state.tab = 'phones';   // Add phone is part of Desk phones now
+      if (state.tab === 'phonesettings') state.tab = 'system';
       const t = state.tab || 'overview'; const own = ctx.phonesUi.render(t, model, ctx, state);
       if (own != null) return head + tabsHtml('communications', t, ctx, mode, commsCounts(c, ctx)) + own;
     }
@@ -550,7 +553,7 @@
   // so what they show and change is real. On a PC that doesn't run the phones they say where to go instead.
   const kvRow = (k, v) => `<div class="cc-kv"><span>${esc(k)}</span><b>${esc(v == null || v === '' ? '—' : v)}</b></div>`;
   const TONE = { ok: 'ok', warn: 'warn', fail: 'bad', bad: 'bad', todo: '' };
-  const checkLine = (title, tone, text, act = '', word = '') => `<div class="cc-li"><i class="cc-dot ${tn(tone)}"></i><div class="cc-t"><b>${esc(title)}</b><small>${esc(text)}</small></div>${act}${pill(word || (tone === 'ok' ? 'OK' : tone === 'bad' ? 'Fix this' : tone === 'warn' ? 'Check' : 'Not checked'), tone)}</div>`;
+  const checkLine = (title, tone, text, act = '', word = '') => `<div class="cc-li"><i class="cc-dot ${tn(tone)}"></i><div class="cc-t"><b>${esc(title)}</b><small>${esc(text)}</small></div>${act}${word === false ? '' : pill(word || (tone === 'ok' ? 'OK' : tone === 'bad' ? 'Fix this' : tone === 'warn' ? 'Check' : 'Not checked'), tone)}</div>`;
   const phoneLabel = (x) => [x.vendorName, x.model].filter(Boolean).join(' ') || 'Desk phone';
   /** The phone system on this PC, step by step: [{ title, tone, text, act }]. */
   function phoneChecks(sys) {
@@ -571,14 +574,15 @@
   }
   /** Tab counts for Communications: the online lists, plus new phones and problems from this PC. */
   function commsCounts(c, ctx) {
+    // only what needs you, in amber: new desk phones waiting, things to fix (plain totals were noise)
     const out = {};
-    if (c) Object.assign(out, { extensions: (c.extensions || []).length, phones: (c.phones || []).filter((p) => p.assigned).length, groups: (c.groups || []).length });
     const sys = ctx.host === 'central' && ctx.phones && ctx.phones.running ? ctx.phoneSys : null;
     if (sys) {
-      const found = (sys.found || []).length; if (found) Object.assign(out, { add: found, 'add:warn': true });
+      const found = (sys.found || []).length; if (found) Object.assign(out, { phones: `${found} new`, 'phones:warn': true });
       const bad = phoneChecks(sys).filter((x) => x.tone !== 'ok').length + (sys.phones || []).filter((p) => p.ext && !p.registered).length;
       if (bad) Object.assign(out, { check: bad, 'check:warn': true });
     }
+    if (c && (c.groups || []).some((g) => g.needs_review)) Object.assign(out, { groups: 'check', 'groups:warn': true });
     return out;
   }
   /** On a PC that doesn't run the office phones: where they do run, and the offer to run them here. */
@@ -1110,5 +1114,5 @@
   return { SECTIONS, OLD_ADMIN_MAP, PLANNED, JOBS, MODS, FREE, PERSON_PROGS, AREAS, PRESETS, JOB_PRESET, presetOf, AUDIT, esc, resolve, viewMode, sections, tabsOf, needConnection, needsYou, badges, perProgram, auditLine,
     navHtml, barHtml, render, create, actions, readForm, planFrom, commsFrom, sample, progName, jobName, firstTab, ago, day, money,
     // for Riyeser Central's own screens (cc-phones.js): the same pieces, so they look the same
-    ui: { esc, plural, pill, btn, empty, panel, note, ic, tn, planned, ago, kvRow, checkLine, phoneChecks, phonesHere, phoneLabel, commsAdd, commsCheck, commsSites, FIXES, TONE } };
+    ui: { esc, plural, pill, btn, empty, panel, note, ic, tn, planned, ago, stat, kvRow, checkLine, phoneChecks, phonesHere, phoneLabel, commsAdd, commsCheck, commsSites, FIXES, TONE } };
 });

@@ -64,8 +64,7 @@
 
   // ---------------------------------------------------------------- Desk phones (this PC)
   function deskEmpty() {
-    return `<div class="cc-panel cc-center"><b>No desk phones yet</b><p class="cc-p">Plug a Yealink, Grandstream, Snom or Polycom phone into the office network. Central finds it, and you choose whose extension it rings.</p>
-      <div class="cc-frow">${go('Add a desk phone', 'add', '')}</div></div>`;
+    return `<div class="cc-panel cc-center"><b>No desk phones yet</b><p class="cc-p">Plug a Yealink, Grandstream, Snom or Polycom phone into the office network. Central finds it below, and you choose whose extension it rings.</p></div>`;
   }
   function phoneEdit(x, model, ctx) {
     const c = x.caps || Bulk.caps(x.vendor); const s = x.settings || {};
@@ -84,20 +83,29 @@
       </div>${own ? panel(`${x.vendorName || 'The phone'}’s own settings`, box('phone-settings', `<div class="cc-fgrid">${own}</div><div class="cc-frow">${btn('Save to the phone', `data-cc-act="phone-settings" data-mac="${esc(x.mac)}"`)}</div>
         <p class="cc-p cc-meta">The phone takes them when it next fetches its settings: Restart it to do it now.</p>`)) : ''}</td></tr>`;
   }
+  /** Desk phones: new phones found first, then your phones, then adding by hand or several at once. */
+  function deskTab(model, ctx) {
+    const sys = sysOf(ctx); const a = addParts(model, ctx);
+    if (!sys) {
+      const ph = ((model.comms || {}).phones || []).filter((p) => p.assigned);
+      return `${banner(model, ctx, 'Run them here to find, add and change desk phones.')}${ph.length ? panel('Your desk phones', ph.map((p) => checkLine(`${p.name || U.phoneLabel(p)} · ${p.extension || '—'}`, p.registered ? 'ok' : 'warn', U.phoneLabel(p), '', p.registered ? 'Online' : 'Offline')).join('')) : ''}${a.addPanels}`;
+    }
+    const list = sys.phones || [];
+    return `${a.found ? a.foundPanel : ''}${list.length ? phones(model, ctx) : deskEmpty()}
+      <h2 class="cc-sect">Add desk phones</h2>${a.found ? '' : a.foundPanel}${a.addPanels}${emergency()}`;
+  }
   function phones(model, ctx) {
     const sys = sysOf(ctx); const list = sys.phones || [];
-    if (!list.length) return deskEmpty();
     return `<div class="cc-panel cc-tblwrap"><table class="cc-tbl"><thead><tr><th>Desk phone</th><th>Extension</th><th class="cc-hide-s">Where</th><th>Status</th><th class="cc-hide-s">Address</th><th><span class="cc-sr">Actions</span></th></tr></thead><tbody>
       ${list.map((x) => `<tr${S.editPhone === x.mac ? ' class="cur"' : ''}><td><b>${esc(x.label || x.name || U.phoneLabel(x))}</b><small class="cc-sub">${esc(U.phoneLabel(x))} · ${esc(x.macText || x.mac)}</small></td>
         <td>${esc(x.ext || '—')}${x.name ? `<small class="cc-sub">${esc(x.name)}</small>` : ''}</td><td class="cc-hide-s">${esc(x.location || '—')}</td>
         <td>${x.registered ? pill('Connected', 'ok') : pill(x.lastRegistered ? `Offline since ${ago(x.lastRegistered, ctx.now).toLowerCase()}` : 'Waiting for the phone', 'warn')}</td><td class="cc-hide-s">${esc(x.ip || '—')}</td>
         <td class="cc-r">${btn(S.editPhone === x.mac ? 'Close' : 'Edit', `data-cc-act="phone-edit" data-mac="${esc(x.mac)}" aria-expanded="${S.editPhone === x.mac}"`, 'sm s')}${x.registered ? ` ${btn('Ring it', `data-cc-act="phone-find" data-mac="${esc(x.mac)}"`, 'sm s')}` : ''} ${btn('Restart', `data-cc-act="phone-restart" data-mac="${esc(x.mac)}" data-name="${esc(x.label || x.name || '')}"`, 'sm s')}</td></tr>
-        ${S.editPhone === x.mac ? phoneEdit(x, model, ctx) : ''}`).join('')}</tbody></table></div>
-      <div class="cc-frow">${go('Add a desk phone', 'add', '')}</div>`;
+        ${S.editPhone === x.mac ? phoneEdit(x, model, ctx) : ''}`).join('')}</tbody></table></div>`;
   }
 
   // ---------------------------------------------------------------- Add phone
-  function add(model, ctx) {
+  function addParts(model, ctx) {
     const sys = sysOf(ctx); const exts = extList(model, ctx); const found = sys ? sys.found || [] : [];
     const foundHtml = !sys ? empty('Phones are found by the PC that runs the office phones', 'Run the office phones on this PC, then plug the phone in: it shows here within a minute.')
       : found.length ? found.map((f) => `<div class="cc-card"><div class="cc-grow"><b>${esc(U.phoneLabel(f))}</b><small class="cc-sub">${esc(f.ip || 'Address not known yet')} · ${esc(f.macText || f.mac)}</small></div>
@@ -109,9 +117,8 @@
       ${pv.rows.map((r) => `<tr><td>${esc(r.macText || '')}</td><td>${esc([r.vendorName, r.name].filter(Boolean).join(' · ') || '—')}</td><td>${esc(r.ext || '—')}${r.person ? ` (${esc(r.person.name)})` : r.newExt ? ` (new: ${esc(r.extName)})` : ''}</td>
         <td>${r.state === 'ok' ? pill('Ready', 'ok') : r.state === 'warn' ? pill('Check', 'warn') : r.state === 'skip' ? pill('Skipped') : pill('Fix this', 'bad')}${(r.notes || []).length ? `<small class="cc-sub">${esc(r.notes.join(' · '))}</small>` : ''}</td></tr>`).join('')}</tbody></table></div>
       <p class="cc-p cc-meta">${plural(pv.counts.add, 'phone')} to add${pv.counts.skip ? ` · ${pv.counts.skip} skipped` : ''}${pv.counts.error ? ` · ${pv.counts.error} to fix` : ''}.</p>` : '';
-    return `${banner(model, ctx, 'Run them here to find, add and check phones from this page.')}
-      ${panel('Found on your network', foundHtml, { right: sys ? btn('Look again', 'data-cc-act="phones-recheck"', 'sm s') : '' })}
-      <div class="cc-g2">
+    const foundPanel = panel(found.length ? `New phones found (${found.length})` : 'New phones found', foundHtml, { right: sys ? btn('Look again', 'data-cc-act="phones-recheck"', 'sm s') : '' });
+    return { foundPanel, found: found.length, addPanels: `<div class="cc-g2">
         ${panel('Add a phone by hand', box('byhand', `<div class="cc-fgrid">${fld('Brand', sel('brand', VENDORS))}${fld('MAC address (on the sticker)', inp('mac', '', 'placeholder="80:5E:C0:__:__:__" autocomplete="off"'))}
           ${fld('Rings extension', exts.length ? sel('ext', exts) : '<span class="cc-meta">Add an extension first</span>')}${fld('Where is it?', inp('location', '', 'maxlength="60" placeholder="e.g. Front counter"'))}</div>
           <div class="cc-frow">${btn('Add phone', 'data-cc-act="phone-byhand"')}${btn('Show the settings to type in', 'data-cc-act="phone-manual"', 's')}</div>
@@ -123,7 +130,7 @@
             <label class="cc-inl"><input type="radio" name="mode" value="wait"${b.mode !== 'auto' ? ' checked' : ''}> wait here to be given out</label>
             <label class="cc-inl"><input type="radio" name="mode" value="auto"${b.mode === 'auto' ? ' checked' : ''}> each gets a new extension from</label> ${inp('start', b.start, 'inputmode="numeric" maxlength="4" class="cc-n4" aria-label="First new extension"')}</fieldset>
           <div class="cc-frow">${btn('Check the list', 'data-cc-act="bulk-check"', 's')}${pv && pv.counts.add ? btn(`Add ${plural(pv.counts.add, 'phone')}`, 'data-cc-act="bulk-add"') : ''}</div>${prevHtml}`))}
-      </div>${emergency()}`;
+      </div>` };
   }
 
   // ---------------------------------------------------------------- Connection check
@@ -134,17 +141,20 @@
       return `${banner(model, ctx, 'The full check runs on the PC that runs the phones.')}${o ? panel('From Riyeser online', `${checkLine(`Phone system on ${o.pc_name || 'the office PC'}`, o.fresh ? 'ok' : 'warn', o.fresh ? 'Seen in the last few minutes.' : `Not seen since ${ago(o.last_seen, ctx.now).toLowerCase()}. Check that PC is on and running the phones.`)}
         ${ph.map((p) => checkLine(p.name || U.phoneLabel(p), p.registered ? 'ok' : 'warn', `Extension ${p.extension || '—'} · ${p.registered ? 'connected' : 'not connected'}`)).join('')}`) : ''}`;
     }
-    const rows = U.phoneChecks(sys).map((r) => ({ ...r, act: /address/.test(r.title) && r.tone !== 'ok' ? go('Fix it', 'phonesettings', 'sm s') : r.act }));
+    const rows = U.phoneChecks(sys).map((r) => ({ ...r, act: /address/.test(r.title) && r.tone !== 'ok' ? go('Fix it', 'system', 'sm s') : r.act }));
     const list = sys.phones || []; const on = list.filter((x) => x.registered);
     return `${panel('Phone service', rows.map((r) => checkLine(r.title, r.tone, r.text, r.act || '')).join(''), { right: btn('Check again', 'data-cc-act="phones-recheck"', 'sm s') })}
       <div class="cc-g2">
         ${panel('Desk phones', list.length ? list.map((x) => checkLine(`${x.label || x.name || U.phoneLabel(x)} · ${x.ext || '—'}`, x.registered ? 'ok' : 'warn',
           x.registered ? `Connected at ${x.ip || 'the office network'}${x.firmware ? ` · ${x.firmware}` : ''}` : x.lastRegistered ? `Offline since ${ago(x.lastRegistered, ctx.now).toLowerCase()}. Check its cable and power, then Restart.` : 'Waiting for the phone to ask for its settings. Check it’s plugged in and turned on.',
           `${x.registered ? btn('Ring it', `data-cc-act="phone-find" data-mac="${esc(x.mac)}"`, 'sm s') : ''} ${btn('Restart', `data-cc-act="phone-restart" data-mac="${esc(x.mac)}" data-name="${esc(x.label || x.name || '')}"`, 'sm s')}`, x.registered ? 'Connected' : 'Offline')).join('')
-          : `${empty('No desk phones yet', 'Add one, then check it here.')}<div class="cc-frow">${go('Add a desk phone', 'add', 'sm')}</div>`)}
+          : `${empty('No desk phones yet', 'Add one, then check it here.')}<div class="cc-frow">${go('Add a desk phone', 'phones', 'sm')}</div>`)}
         ${panel('Test call', on.length ? box('test', `<p class="cc-p">Ring a desk phone for 5 seconds to check it rings and you can hear it.</p><div class="cc-frow">${fld('Phone', sel('mac', on.map((x) => [x.mac, `${x.ext || '—'} · ${x.label || x.name || U.phoneLabel(x)}`])))}${btn('Ring it', 'data-cc-act="phone-find"', 's')}</div>`)
           : empty('No connected phones to ring', 'Once a desk phone is connected, ring it from here.'))}
-      </div>`;
+      </div>
+      ${panel('Change history', (sys.history || []).slice(0, 15).map((h) => `<div class="cc-li"><div class="cc-t"><b>${esc(h.what)}</b><small>${esc(h.by || '')} · ${esc(ago(h.at, ctx.now))}</small></div></div>`).join('') || empty('No changes yet'),
+        { right: btn('Open the logs folder', 'data-cc-act="ph-logs"', 'sm s') })}
+      ${note('Calls between sites have their own checklist under Sites & relay.')}`;
   }
 
   // ---------------------------------------------------------------- Ring groups (Riyeser online)
@@ -207,7 +217,7 @@
       if (!rc) list = '<p class="cc-p cc-meta" role="status">Checking…</p>';
       else if (rc.unused) list = empty('Not used yet', 'Turn on calls between sites above to join other sites and phones at home.');
       else list = (rc.steps || []).filter((x) => !x.muted).map((x) => {
-        const fix = x.fix && x.s !== 'ok' ? (U.FIXES.includes(x.fix.act) ? btn(esc(x.fix.label), `data-cc-act="relay-fix" data-fix="${esc(x.fix.act)}"`, 'sm') : x.fix.act === 'reserve' ? go('Fix it', 'phonesettings', 'sm s') : '') : '';
+        const fix = x.fix && x.s !== 'ok' ? (U.FIXES.includes(x.fix.act) ? btn(esc(x.fix.label), `data-cc-act="relay-fix" data-fix="${esc(x.fix.act)}"`, 'sm') : x.fix.act === 'reserve' ? go('Fix it', 'system', 'sm s') : '') : '';
         return checkLine(x.title || x.k, U.TONE[x.s] != null ? U.TONE[x.s] : '', x.t || '', fix) + (x.how && x.s !== 'ok' ? `<ol class="cc-steps">${x.how.map((h) => `<li>${esc(h)}</li>`).join('')}</ol>` : '');
       }).join('');
     }
@@ -227,44 +237,85 @@
   }
 
   // ---------------------------------------------------------------- Phone settings (this PC)
-  function settings(model, ctx) {
-    const sys = sysOf(ctx);
-    if (!sys) return `${banner(model, ctx, 'These settings are for the PC that runs the phones.')}`;
+  // ---------------------------------------------------------------- Phone system (this PC): the first thing to set up
+  function system(model, ctx) {
+    const sys = sysOf(ctx); const o = ((model.comms || {}).offices || [])[0];
+    const run = panel('1. Run the phones on this PC', sys
+      ? `${checkLine(`Running on ${(ctx.phones && ctx.phones.pc) || 'this PC'}`, sys.state === 'running' ? 'ok' : 'warn', sys.state === 'running' ? `Phones reach it at ${sys.host || 'this PC'}. Keep this PC on: the desk phones only work while it runs.` : sys.state === 'waiting-licence' ? 'Waiting for Riyeser Link: start or renew it under Billing.' : sys.error || 'Starting…', '', sys.state === 'running' ? 'Running' : 'Check')}
+        <label class="cc-inl"><input type="checkbox" data-cc-act="set-sww"${sys.startWithWindows ? ' checked' : ''}> Start with Windows, so the phones come back after a restart</label>
+        <div class="cc-frow">${btn('Stop running the phones here', 'data-cc-act="phones-off"', 's')}</div>`
+      : `<p class="cc-p">One always-on PC in the office runs the desk phones. Choose this one if it stays on and is plugged into the office network.${o ? ` They last ran on <b>${esc(o.pc_name || 'another PC')}</b>${o.fresh ? '' : `, ${esc(ago(o.last_seen, ctx.now).toLowerCase())}`}.` : ''}</p>
+        <div class="cc-frow">${btn('Run the office phones on this PC', 'data-cc-act="phones-on"')}</div>`);
+    if (!sys) return `${run}${note('The address, firewall, account and backup settings show here once the phones run on this PC.')}`;
     const a = (sys.adapters && sys.adapters.current) || {}; const list = (sys.adapters && sys.adapters.list) || []; const n = sys.names || {}; const fx = sys.fixedAddress;
-    return `<div class="cc-g2">
-      ${panel('Running the phones', `<label class="cc-inl"><input type="checkbox" data-cc-act="set-sww"${sys.startWithWindows ? ' checked' : ''}> Start with Windows, so the phones come back after a restart</label>
-        <label class="cc-inl"><input type="checkbox" data-cc-act="set-pub"${sys.allowPublic ? ' checked' : ''}> Let phones outside the office network connect (only if you know you need it)</label>
-        <div class="cc-frow">${btn('Stop running the phones here', 'data-cc-act="phones-off"', 's')}</div>`)}
-      ${panel('Riyeser account', sys.signedIn ? `${checkLine('Signed in', 'ok', `${sys.business ? `${sys.business} · ` : ''}people and ring groups come from Riyeser Link${sys.teamSyncedAt ? `, last brought in ${ago(sys.teamSyncedAt, ctx.now).toLowerCase()}` : ''}.`, '', 'On')}
-          <div class="cc-frow">${btn('Bring in people now', 'data-cc-act="link-sync"', 's')}${btn('Sign out', 'data-cc-act="link-signout"', 's')}</div>`
-        : box('signin', `<p class="cc-p">Sign in with your Riyeser account so people and ring groups come in by themselves.</p><div class="cc-fgrid">${fld('Email', inp('email', '', 'type="email" autocomplete="username"'))}${fld('Password', '<input name="password" type="password" autocomplete="current-password">')}</div>
-          <div class="cc-frow">${btn('Sign in', 'data-cc-act="link-signin"')}</div>`))}
-      </div>
-      ${panel('This PC’s address', `${kvRow('Address', a.address)}${kvRow('Network', [a.description || a.name, a.dhcp === false ? 'fixed' : a.dhcp ? 'given by the router' : ''].filter(Boolean).join(' · '))}${kvRow('Router', a.gateway)}${kvRow('Phones are given', n.server)}
-        ${list.length > 1 ? box('adapter', `<div class="cc-frow">${fld('Network to use', sel('name', [['', 'Choose for me'], ...list.map((x) => [x.name, `${x.name} · ${x.address}${x.virtual ? ' (virtual)' : ''}`])], a.chosen ? a.name : ''))}${btn('Use it', 'data-cc-act="set-adapter"', 's')}</div>`) : ''}
-        <fieldset class="cc-fs"><legend class="cc-f">Give the phones</legend><label class="cc-inl"><input type="radio" name="pmode" value="address" data-cc-act="set-pmode"${n.mode !== 'name' ? ' checked' : ''}> this PC’s address (${esc(a.address || '—')})</label>
-          <label class="cc-inl"><input type="radio" name="pmode" value="name" data-cc-act="set-pmode"${n.mode === 'name' ? ' checked' : ''}> its name on the network${n.router || n.mdns ? ` (${esc(n.router || n.mdns)})` : ''}, which follows it if the address changes</label></fieldset>
+    const win = U.phoneChecks(sys).filter((r) => /Firewall|Sleep|Internet/.test(r.title));
+    return `${run}
+      ${panel('2. Keep its address steady', `${kvRow('Address', a.address)}${kvRow('Network', [a.description || a.name, a.dhcp === false ? 'fixed' : a.dhcp ? 'given by the router' : ''].filter(Boolean).join(' · '))}${kvRow('Router', a.gateway)}${kvRow('Phones are given', n.server)}
         ${fx ? `<div class="cc-frow"><span class="cc-grow">Fixed at <b>${esc(fx.address || fx)}</b>.</span>${btn('Undo', 'data-cc-act="fixed-undo"', 'sm s')}</div>`
           : box('fixed', `<div class="cc-frow">${fld('Keep this PC at the address', inp('address', a.address || '', 'maxlength="15"'))}${btn('Keep it', 'data-cc-act="fixed-set"', 's')}${a.gateway ? btn('Open the router’s page', `data-cc-act="open-router" data-ip="${esc(a.gateway)}"`, 's') : ''}</div>
             <p class="cc-p cc-meta">Windows asks for permission. Reserving the address in the router does the same job.</p>`)}
-        ${(sys.addressChanges || []).length ? `<p class="cc-p cc-meta">Recent changes: ${esc(sys.addressChanges.map((x) => `${ago(x.at, ctx.now)}: ${x.from} → ${x.to}`).join(' · '))}</p>` : ''}`)}
+        <details class="cc-more-box"><summary>More address settings</summary>
+          ${list.length > 1 ? box('adapter', `<div class="cc-frow">${fld('Network to use', sel('name', [['', 'Choose for me'], ...list.map((x) => [x.name, `${x.name} · ${x.address}${x.virtual ? ' (virtual)' : ''}`])], a.chosen ? a.name : ''))}${btn('Use it', 'data-cc-act="set-adapter"', 's')}</div>`) : ''}
+          <fieldset class="cc-fs"><legend class="cc-f">Give the phones</legend><label class="cc-inl"><input type="radio" name="pmode" value="address" data-cc-act="set-pmode"${n.mode !== 'name' ? ' checked' : ''}> this PC’s address (${esc(a.address || '—')})</label>
+            <label class="cc-inl"><input type="radio" name="pmode" value="name" data-cc-act="set-pmode"${n.mode === 'name' ? ' checked' : ''}> its name on the network${n.router || n.mdns ? ` (${esc(n.router || n.mdns)})` : ''}, which follows it if the address changes</label></fieldset>
+          <label class="cc-inl"><input type="checkbox" data-cc-act="set-pub"${sys.allowPublic ? ' checked' : ''}> Let phones outside the office network connect (only if you know you need it)</label>
+          ${(sys.addressChanges || []).length ? `<p class="cc-p cc-meta">Recent changes: ${esc(sys.addressChanges.map((x) => `${ago(x.at, ctx.now)}: ${x.from} → ${x.to}`).join(' · '))}</p>` : ''}</details>`)}
+      ${panel('3. Windows and the internet', win.map((r) => checkLine(r.title, r.tone, r.text, r.act || '')).join(''))}
       <div class="cc-g2">
+        ${panel('Riyeser account', sys.signedIn ? `${checkLine('Signed in', 'ok', `${sys.business ? `${sys.business} · ` : ''}people and ring groups come from Riyeser Link${sys.teamSyncedAt ? `, last brought in ${ago(sys.teamSyncedAt, ctx.now).toLowerCase()}` : ''}.`, '', 'On')}
+            <div class="cc-frow">${btn('Bring in people now', 'data-cc-act="link-sync"', 's')}${btn('Sign out', 'data-cc-act="link-signout"', 's')}</div>`
+          : box('signin', `<p class="cc-p">Sign in with your Riyeser account so people and ring groups come in by themselves.</p><div class="cc-fgrid">${fld('Email', inp('email', '', 'type="email" autocomplete="username"'))}${fld('Password', '<input name="password" type="password" autocomplete="current-password">')}</div>
+            <div class="cc-frow">${btn('Sign in', 'data-cc-act="link-signin"')}</div>`))}
         ${panel('Backup', `<p class="cc-p">The phones’ people, extensions, ring groups and phones, in one file. It holds the phones’ passwords: keep it safe.</p>
-          <div class="cc-frow">${btn('Save to a file', 'data-cc-act="ph-export"', 's')}${btn('Bring back from a file', 'data-cc-act="ph-import"', 's')}${btn('Open the logs folder', 'data-cc-act="ph-logs"', 's')}</div>`)}
-        ${panel('Change history', (sys.history || []).slice(0, 15).map((h) => `<div class="cc-li"><div class="cc-t"><b>${esc(h.what)}</b><small>${esc(h.by || '')} · ${esc(ago(h.at, ctx.now))}</small></div></div>`).join('') || empty('No changes yet'))}
+          <div class="cc-frow">${btn('Save to a file', 'data-cc-act="ph-export"', 's')}${btn('Bring back from a file', 'data-cc-act="ph-import"', 's')}</div>`)}
       </div>`;
+  }
+
+  // ---------------------------------------------------------------- Overview: status, setting up, what needs you
+  function overview(model, ctx) {
+    const sys = sysOf(ctx); const c = model.comms || null; const o = c && (c.offices || [])[0];
+    const exts = sys ? (sys.people || []).length : c ? (c.extensions || []).filter((e) => e.type !== 'group').length : 0;
+    const phs = sys ? sys.phones || [] : c ? (c.phones || []).filter((p) => p.assigned) : [];
+    const online = phs.filter((p) => p.registered).length; const found = sys ? (sys.found || []).length : 0;
+    const groups = c ? c.groups || [] : []; const relay = c && c.relay;
+    const runningSomewhere = !!sys || !!(o && o.fresh);
+    // status
+    const where = sys ? `Running on ${(ctx.phones && ctx.phones.pc) || 'this PC'}` : o ? `Running on ${o.pc_name || 'another PC'}${o.fresh ? '' : ` · last seen ${ago(o.last_seen, ctx.now).toLowerCase()}`}` : 'Not running yet';
+    const status = `<div class="cc-panel cc-status"><i class="cc-dot ${U.tn(runningSomewhere ? 'ok' : 'warn')}"></i><div class="cc-t"><b>Office phones: ${esc(where)}</b>
+      <small>${esc([`${online} of ${plural(phs.length, 'desk phone')} online`, plural(exts, 'extension'), plural(groups.length, 'ring group'), `calls between sites ${relay && relay.enabled ? 'on' : 'off'}`].join(' · '))}</small></div>
+      ${runningSomewhere ? pill(sys ? 'This PC' : 'Running', 'ok') : btn('Run the office phones on this PC', 'data-cc-act="phones-on"', 'sm')}</div>`;
+    // setting up
+    const steps = [
+      ['Run the phones on an always-on PC', runningSomewhere, runningSomewhere ? where : 'One PC in the office runs the desk phones.', 'system'],
+      ['Give everyone an extension', exts > 0, exts ? `${plural(exts, 'extension')}` : 'People from Riyeser Link get one by themselves; add shared phones too.', 'extensions'],
+      ['Add your desk phones', phs.length > 0 && !found, found ? `${plural(found, 'new phone is', 'new phones are')} waiting to be given to someone.` : phs.length ? plural(phs.length, 'desk phone') : 'Plug them in: Central finds them.', 'phones'],
+      ['Make ring groups', groups.length > 0 && !groups.some((g) => g.needs_review), groups.some((g) => g.needs_review) ? 'Some groups need a look.' : groups.length ? plural(groups.length, 'ring group') : 'One number that rings several people.', 'groups'],
+      ['Other sites and phones at home', !!(relay && relay.enabled), relay && relay.enabled ? 'Calls between sites are on.' : 'Only if you have a branch or someone at home.', 'sites', true],
+    ];
+    const done = steps.filter((x) => x[1]).length;
+    const setup = steps.every((x) => x[1] || x[4]) ? '' : panel('Setting up', steps.map(([t, ok, txt, tab, opt], i) => checkLine(`${i + 1}. ${t}${opt && !ok ? ' (optional)' : ''}`, ok ? 'ok' : '', txt,
+      ok ? '' : tab === 'system' && !sys ? btn('Run here', 'data-cc-act="phones-on"', 'sm') : go(opt ? 'Set up' : 'Go', tab, 'sm s'), ok ? 'Done' : false)).join(''), { right: `<span class="cc-meta">${done} of ${steps.length} done</span>` });
+    // what needs you
+    const need = [];
+    if (o && !o.fresh && !sys) need.push(['The phone system hasn’t been seen', `${o.pc_name || 'The office PC'} was last seen ${ago(o.last_seen, ctx.now).toLowerCase()}. Turn it on, or run the phones on this PC.`, btn('Run here', 'data-cc-act="phones-on"', 'sm')]);
+    if (found) need.push([`${plural(found, 'new desk phone')} waiting`, 'Give each one an extension.', go('Give them out', 'phones', 'sm s')]);
+    for (const p of phs.filter((x) => !x.registered).slice(0, 3)) need.push([`${p.label || p.name || U.phoneLabel(p)} is offline`, 'Check its cable and power, or restart it.', sys ? go('Troubleshoot', 'check', 'sm s') : '']);
+    if (groups.some((g) => g.needs_review)) need.push(['A ring group needs a look', 'People joined or left: check who answers.', go('Ring groups', 'groups', 'sm s')]);
+    if (sys) for (const r of U.phoneChecks(sys).filter((x) => x.tone !== 'ok' && !/Phone system/.test(x.title))) need.push([r.title, r.text, go('Fix it', 'system', 'sm s')]);
+    const attention = panel('Needs attention', need.length ? need.map(([t, x, b]) => checkLine(t, 'warn', x, b, false)).join('') : checkLine('Nothing needs you', 'ok', 'Everything is working.', '', 'All good'));
+    return `${status}${setup}${attention}${emergency()}`;
   }
 
   function render(tab, model, ctx) {
     switch (tab) {
+      case 'overview': return overview(model, ctx);
+      case 'system': case 'phonesettings': return system(model, ctx);
       case 'extensions': return sysOf(ctx) ? extensions(model, ctx) : null;
-      case 'phones': return sysOf(ctx) ? phones(model, ctx) : null;
-      case 'add': return add(model, ctx);
+      case 'phones': case 'add': return deskTab(model, ctx);
       case 'check': return check(model, ctx);
       case 'groups': return groups(model, ctx);
       case 'sites': return sites(model, ctx);
       case 'calls': return sysOf(ctx) ? calls(model, ctx) : null;
-      case 'phonesettings': return settings(model, ctx);
       default: return null;
     }
   }
