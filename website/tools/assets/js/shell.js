@@ -1,5 +1,5 @@
 // Shared page shell: header, sidebar, footer, toasts, dialogs, downloads and busy-state helpers.
-import { TOOLS, iconSvg, toolBySlug, HOSTED_TOOLS, appIcon } from './tools-registry.js';
+import { TOOLS, iconSvg, toolBySlug, HOSTED_TOOLS, appIcon, HOW_TO } from './tools-registry.js';
 import { esc } from './lib/sanitize.js';
 
 /** Base URL of the /tools app, derived from this file's location so the app can be mounted anywhere. */
@@ -65,15 +65,14 @@ export function mountShell({ tool = null, title = '' } = {}) {
   if (single) {
     document.documentElement.classList.add('single-tool');
     if (document.title.endsWith('| Riyeser Free Tools')) document.title = document.title.replace('| Riyeser Free Tools', '| Riyeser');
+    header.classList.add('popup-head');
     header.innerHTML = `
-    <a class="logo" href="/" aria-label="Riyeser home"><img src="${asset('img/logo.svg')}" alt="Riyeser" width="96" height="30"></a>
-    <span class="tool-badge">${appIcon(t.slug, BASE, 28)}<b>${esc(t.name)}</b></span>
-    <nav class="site-nav" aria-label="Primary">
-      <a href="/programs.html">Programs</a>
-      <a href="/pricing.html">Pricing</a>
-      <a href="${BASE}${t.slug}/help/">Help</a>
-    </nav>
-    <div class="header-right"><button type="button" class="btn sm primary" id="install-app">${icon('download', 16)} Download app</button></div>`;
+    <span class="tool-badge">${appIcon(t.slug, BASE, 32)}<b>${esc(t.name)}</b><span class="tb-sub">${esc(t.sub)}</span></span>
+    <div class="header-right">
+      <a class="btn sm ghost" href="${BASE}${t.slug}/help/">Help</a>
+      <button type="button" class="btn sm primary" id="install-app">${icon('download', 16)} Download app</button>
+      <button type="button" class="close-x" id="close-tool" aria-label="Close ${esc(t.name)}" title="Close">${icon('close', 22)}</button>
+    </div>`;
     main.classList.add('single');
     const footer = el('footer', { class: 'site-footer powered' });
     footer.innerHTML = `<a class="powered-by" href="https://riyeser.com/" target="${isInstalled() ? '_blank' : '_self'}" rel="noopener">
@@ -83,19 +82,46 @@ export function mountShell({ tool = null, title = '' } = {}) {
     main.after(footer);
     // "You can download this too": a clear panel under the tool's heading (hidden once installed).
     queueMicrotask(() => {
-      const head = document.querySelector('.tool-head'); if (!head || isInstalled()) return;
+      const head = document.querySelector('.tool-head'); if (!head) return;
+      const how = HOW_TO[t.slug];
+      if (how) {
+        const box = el('details', { class: 'how-to', open: '' });
+        box.innerHTML = `<summary><b>What ${esc(t.name)} does and how to use it</b></summary>
+          <p class="how-what">${esc(how.what)}</p>
+          <ol class="how-steps">${how.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>
+          <p class="how-more"><a href="${BASE}${t.slug}/help/">More help and tips</a></p>`;
+        head.after(box);
+      }
+      if (isInstalled()) return;
       const panel = el('section', { class: 'download-panel', 'aria-labelledby': 'dl-h' });
       panel.innerHTML = `${appIcon(t.slug, BASE, 52)}
         <div class="dp-text"><h2 id="dl-h">Download ${esc(t.name)} — free</h2>
           <p>Use it here online, or download it as an app for your computer or phone. It opens with its own icon, just like a program, and works without internet. No account, nothing to pay.</p></div>
         <button type="button" class="btn primary" id="dl-app">${icon('download', 18)} Download free app</button>`;
-      head.after(panel);
+      (document.querySelector('.how-to') || head).after(panel);
       panel.querySelector('#dl-app').addEventListener('click', () => (canPromptInstall() ? installApp() : installHelp(t)));
     });
     document.body.prepend(skip, header);
     document.body.append(el('div', { class: 'toasts', role: 'status', 'aria-live': 'polite' }));
     header.querySelector('#install-app').addEventListener('click', () => (canPromptInstall() ? installApp() : installHelp(t)));
+    wireClose(header.querySelector('#close-tool'));
     onInstallChange(() => { header.querySelector('#install-app').hidden = isInstalled(); document.querySelector('.download-panel')?.toggleAttribute('hidden', isInstalled()); });
+    return { main, tool: t };
+  }
+  if (!HOSTED_TOOLS) {
+    document.documentElement.classList.add('single-tool');
+    header.classList.add('popup-head');
+    header.innerHTML = `
+    <a class="logo" href="/" aria-label="Riyeser home"><img src="${asset('img/logo.svg')}" alt="Riyeser" width="96" height="30"></a>
+    <div class="header-right"><button type="button" class="close-x" id="close-tool" aria-label="Close" title="Close">${icon('close', 22)}</button></div>`;
+    main.classList.add('single');
+    const footer = el('footer', { class: 'site-footer powered' });
+    footer.innerHTML = `<a class="powered-by" href="/"><span class="pb-label">Powered by</span><img src="${asset('img/logo.svg')}" alt="Riyeser" width="112" height="35"><span class="pb-tag">Your Business. Your Software.</span></a>
+      <nav aria-label="Footer"><a href="/programs.html">Riyeser programs</a><a href="${BASE}privacy/">Privacy</a><a href="${BASE}terms/">Terms</a><a href="${BASE}accessibility/">Accessibility</a><span>© ${new Date().getFullYear()} Riyeser</span></nav>`;
+    main.after(footer);
+    document.body.prepend(skip, header);
+    document.body.append(el('div', { class: 'toasts', role: 'status', 'aria-live': 'polite' }));
+    wireClose(header.querySelector('#close-tool'));
     return { main, tool: t };
   }
   header.innerHTML = `
@@ -151,6 +177,21 @@ export function mountShell({ tool = null, title = '' } = {}) {
   onInstallChange(() => { ib.hidden = !canPromptInstall(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sidebar.classList.contains('open')) { setOpen(false); toggle.focus(); } });
   return { main, tool: t };
+}
+
+/** The X in a tool's window: closes the tab the website opened it in, or goes back to the website. */
+function wireClose(btn) {
+  if (!btn) return;
+  if (isInstalled()) { btn.hidden = true; return; } // the installed app has its own window close button
+  btn.addEventListener('click', () => {
+    try { window.close(); } catch {}
+    // Still open (not a tab the website opened): go back to the page they came from on riyeser.com, or the programs page.
+    setTimeout(() => {
+      let back = '/programs.html#free';
+      try { const r = new URL(document.referrer); if (r.origin === location.origin && !r.pathname.startsWith(BASE)) back = r.href; } catch {}
+      location.href = back;
+    }, 150);
+  });
 }
 
 /** Standard tool heading with icon and benefit pills. */

@@ -310,3 +310,24 @@ dialog .dlg-actions { display: flex; gap: 8px; justify-content: flex-end; paddin
 .site-footer.powered nav { justify-content: center; }
 .app-standalone .site-footer.powered nav { display: flex !important; }
 @media (max-width: 520px) { .powered-by .pb-tag { display: none; } .download-panel { padding: 14px; } .download-panel .btn { width: 100%; } }
+
+/* Each tool opens like its own pop-up window: its name on the left, Help, Download and an X on the right. */
+.popup-head { gap: 10px; }
+.popup-head .tool-badge { border-left: 0 !important; padding-left: 0 !important; margin-left: 0 !important; font-size: 1.05rem; }
+.popup-head .tool-badge .tb-sub { color: var(--muted, #5b6478); font-weight: 400; font-size: .9rem; margin-left: 4px; }
+.popup-head .header-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.close-x { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--border); background: var(--white); color: var(--navy); display: inline-grid; place-items: center; cursor: pointer; margin-left: 4px; }
+.close-x:hover { background: #eef2fb; border-color: #c9d3ea; }
+.close-x:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+@media (max-width: 700px) { .popup-head .tool-badge .tb-sub, .popup-head .btn.ghost { display: none; } }
+@media (max-width: 420px) { .popup-head #install-app { padding: 0 10px; font-size: 0; gap: 0; } .popup-head #install-app svg { margin: 0; } }
+
+/* "What it does and how to use it" on each tool page. */
+.how-to { margin: 0 0 16px; background: var(--white); border: 1px solid var(--border); border-radius: 14px; padding: 4px 18px; }
+.how-to summary { cursor: pointer; padding: 12px 0; color: var(--navy); list-style-position: outside; }
+.how-to .how-what { margin: 0 0 10px; color: var(--text, #1d2433); }
+.how-to .how-steps { counter-reset: s; list-style: none; margin: 0 0 10px; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.how-to .how-steps li { counter-increment: s; position: relative; padding: 12px 12px 12px 48px; background: #f3f6fd; border-radius: 10px; font-size: .95rem; }
+.how-to .how-steps li::before { content: counter(s); position: absolute; left: 12px; top: 11px; width: 26px; height: 26px; border-radius: 50%; background: var(--blue); color: #fff; font-weight: 700; display: grid; place-items: center; font-size: .85rem; }
+.how-to .how-more { margin: 0 0 12px; font-size: .9rem; }
+@media (max-width: 760px) { .how-to .how-steps { grid-template-columns: 1fr; } }
