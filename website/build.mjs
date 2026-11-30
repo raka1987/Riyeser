@@ -937,10 +937,11 @@ const phVisual = (p, up) => { const h = PH[p.id]; const k = SHOT_DIM[h.shot];
   const photo = h.photo ? `<img class="ph-photo" src="${up}assets/photos/${h.photo}${PHOTO_900.has(h.photo) ? '-900' : ''}.webp" alt="" width="900" height="506" decoding="async"${h.photoPos ? ` style="object-position:${h.photoPos}"` : ''}>` : '<span class="ph-blob" aria-hidden="true"></span>';
   return `<div class="ph-vis${h.photo ? ' has-photo' : ''}">${photo}
     <div class="ph-lap"><div class="ph-scr${h.fit ? ` ${h.fit}` : ''}"><img src="${up}assets/shots/${h.shot}-900.webp" srcset="${up}assets/shots/${h.shot}-900.webp ${Math.min(900, k.w)}w, ${up}assets/shots/${h.shot}.webp ${k.w}w" sizes="(max-width: 900px) 88vw, 600px" width="${k.w}" height="${k.h}" alt="${esc(k.alt)}" fetchpriority="high"></div><div class="ph-base" aria-hidden="true"></div></div></div>`; };
-/** "See it in action": the program's demo video, or its guided tour on the home page (Central and Estimate). */
-const seeItBtn = (p, up) => { const v = videoOf(p.id);
-  if (v && p.id !== 'central') return videoBtn(v, up, 'btn s big').replace(/Watch the demo <span class="vlen">[^<]*<\/span>/, 'See it in action');
-  const tab = demoTabOf[p.id]; return tab ? `<a class="btn s big" href="${up}index.html#demo-${tab}">${PLAY} See it in action</a>` : ''; };
+/** Instead of demo videos: the program's real screenshots further down the page, and its step-by-step guide. */
+const HELP_IDS = new Set(['accounting-basics', 'accounting', 'bookings', 'central', 'documents', 'estimate', 'invoices', 'link-office', 'link', 'payroll', 'pdf', 'pos']);
+const seeItBtn = (p, up) => `<a class="btn s big" href="#screens">${IMG_IC} See screenshots</a>${HELP_IDS.has(p.id) ? `<a class="btn s big" href="${up}help/${p.id}.html">${BOOK_IC} Read the guide</a>` : ''}`;
+const IMG_IC = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>';
+const BOOK_IC = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19a2 2 0 0 0 2 2h13"/></svg>';
 /** The main button in the hero: the 90-day trial (download), "Download free", or Link's account. */
 const phStart = (p, up) => p.comesWith ? `<a class="btn p big" href="${dl(p, up)}">${WINDL}</a>`
   : p.free ? `<a class="btn p big" href="${dl(p, up)}">${WINLOGO} Download free</a>`
