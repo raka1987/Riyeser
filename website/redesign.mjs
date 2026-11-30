@@ -220,17 +220,17 @@ export function devBody(p, up) {
 
 // ---------------- pricing (top of the pricing page) ----------------
 export function pricingTop(up) {
-  const big = BUNDLES.find((b) => b.popular) || BUNDLES[0];
+  const big = BUNDLES.find((b) => b.popular) || BUNDLES[0] || null;
   const plan = (cls, title, amount, per, lines, btn, href, note = '') => `<div class="rplan ${cls}"><h3>${title}</h3><div class="rplan-p"${amount != null ? ` data-m="${amount}"` : ''}>${amount == null ? '' : `<b>${usd(amount)}</b>`}<span>${per}</span></div>${note}
     <ul>${lines.map((l) => `<li>${rIcon('check')}${l}</li>`).join('')}</ul><a class="rbtn ${cls === 'c-free' ? 'ghost' : 'primary'}" href="${href}">${btn}</a></div>`;
   return `<section class="rprice-hero"><div class="rwrap"><h1>Simple, flexible pricing<i>.</i></h1><p>Choose the products that work for you. Start free, and upgrade when you need more.</p>
   <div class="rbill" role="group" aria-label="Billing"><button type="button" class="on" data-bill="m" aria-pressed="true">Monthly</button><button type="button" data-bill="y" aria-pressed="false">Yearly (2 months free)</button></div>
-  <div class="roffer">${rIcon('tag')}<span><b>Launch offer: ${OFFER.percent}% off your first ${OFFER.months} months</b> on every paid program, bundle and extra user, after the 90-day free trial. For every business.</span></div>
-  <div class="rplans">
+  <div class="roffer">${rIcon('tag')}<span><b>Launch offer: ${OFFER.percent}% off your first ${OFFER.months} months</b> on every paid program and extra user, after the 90-day free trial. For every business.</span></div>
+  <div class="rplans${BUNDLES.length ? '' : ' three'}">
     ${plan('c-free', 'Free Tools', 0, 'forever', [`All ${inCollection('free').filter((p) => p.status === 'live').length} free tools`, 'No account or card', 'Use them as often as you like'], 'Use Free Tools', `${up}tools/`)}
     ${plan('c-pro', 'Pro Tools', COLLECTION_PRICE.pro, '/month per tool', ['Invoices, Accounting Basics, PDF or Estimate', `${PRICE.users_included} users included, +${usd(PRICE.extra_user)} per extra user`, 'Free for 90 days, no card'], 'Choose a Pro Tool', `${up}pro/`)}
     ${plan('c-business', 'Business Suite', COLLECTION_PRICE.business, '/month per program', ['Accounting, Payroll, POS, Bookings or Link', `${PRICE.users_included} users included, +${usd(PRICE.extra_user)} per extra user`, 'Central and Documents free'], 'Choose programs', `${up}business/`)}
-    ${plan('c-business best', `${esc(big.name)} bundle`, big.price, '/month', ['Accounting, Bookings, Link, Payroll and POS', `${PRICE.users_included} users included in each`, 'One price for all five'], 'Get the bundle', `/link/?signup&add=${big.mods.join(',')}`, '<span class="rbadge">Best value</span>')}
+    ${big ? plan('c-business best', `${esc(big.name)} bundle`, big.price, '/month', ['Accounting, Bookings, Link, Payroll and POS', `${PRICE.users_included} users included in each`, 'One price for all five'], 'Get the bundle', `/link/?signup&add=${big.mods.join(',')}`, '<span class="rbadge">Best value</span>') : ''}
   </div>
   <p class="rfine">All prices in US dollars, per business (not per person), before the launch offer. Yearly = pay for 10 months, get 12. POS: 1 till included, +${usd(PRICE.extra_till)} per extra till. Extra companies in Accounting: ${usd(PRICE.extra_company)} a month each.</p></div></section>`;
 }

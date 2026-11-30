@@ -32,9 +32,7 @@ export const PAID = [['invoices', 'Invoices'], ['basic', 'Accounting Basics'], [
 export const LOWEST = Math.min(...PAID.map(([m]) => PRICE[m]));
 // Bundles: one price for the programs together. Each program in a bundle still includes 3 users (extra users US$7,
 // extra tills US$15). Billing picks the bundle by itself when the programs chosen contain one.
-export const BUNDLES = [
-  { id: 'business', name: 'Business', mods: ['plus', 'bookings', 'calls', 'payroll', 'pos'], price: 99, who: 'Books, bookings, pay, the till and Riyeser Link', popular: true },
-];
+export const BUNDLES = []; // no bundles for now (1 Dec 2026): every program is priced on its own
 /** What a bundle's programs cost one by one. */
 export const separately = (b) => b.mods.reduce((n, m) => n + PRICE[m], 0);
 // Riyeser Link file storage per business, in GB (space for files shared in chat; not hosting).

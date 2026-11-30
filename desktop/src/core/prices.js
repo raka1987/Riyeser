@@ -24,7 +24,7 @@ const PRICE = Object.freeze({
 // The paid programs, in the order they're listed (the same as website/prices.mjs PAID).
 const PAID = [['invoices', 'Invoices'], ['basic', 'Accounting Basics'], ['plus', 'Accounting Plus'], ['bookings', 'Bookings'], ['calls', 'Riyeser Link'], ['payroll', 'Payroll'], ['pos', 'POS'], ['as_built', 'As Built'], ['estimate', 'Riyeser Estimate'], ['pdf', 'PDF']];
 // The bundle (the same as website/prices.mjs BUNDLES): one price for the programs together.
-const BUNDLES = [['Business', ['plus', 'bookings', 'calls', 'payroll', 'pos'], 99]];
+const BUNDLES = []; // no bundles for now (1 Dec 2026)
 const usd = (n) => `US$${n % 1 ? n.toFixed(2) : n}`;
 const monthly = (id) => `${usd(PRICE[id])}/month`;
 
@@ -34,7 +34,7 @@ function summary() {
   return 'All prices in US dollars, per business per month. Central and Desk Assistant are free forever. '
     + `Every paid program is free for 90 days, no card, then: ${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}. `
     + `Each includes ${PRICE.users_included} users; each extra user is ${usd(PRICE.extra_user)} a month for that program (POS: 1 till and unlimited cashiers, each extra till ${usd(PRICE.extra_till)}). Your accountant signs in free. `
-    + `Bundle: ${BUNDLES.map(([n, , p]) => `${n} ${usd(p)}`).join(', ')}. Pay yearly and get 2 months free. `
+    + 'Pay yearly and get 2 months free. '
     + 'Launch offer: 50% off your first 6 months after the free trial. '
     + `Extra companies in Accounting: ${usd(PRICE.extra_company)} a month each.`;
 }

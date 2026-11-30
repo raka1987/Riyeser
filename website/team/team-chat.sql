@@ -1649,8 +1649,9 @@ $$;
 -- The bundles: [id, name, programs]. Each program in a bundle still includes 3 users (extra users US$7, tills US$15).
 create or replace function public.riyeser_bundles() returns table (id text, name text, mods text[], price numeric)
   language sql immutable set search_path = public as $$
+  -- No bundles for now (1 Dec 2026): every program is priced on its own. Add rows here to bring bundles back.
   select b.id, b.name, b.mods, public.riyeser_price('bundle_' || b.id) from (values
-    ('business', 'Business bundle', array['plus', 'bookings', 'calls', 'payroll', 'pos'])) b(id, name, mods)
+    ('none', 'none', array['none'])) b(id, name, mods) where false
 $$;
 
 -- One plan at list prices (US$), with its lines. Each paid program: its price, then US$7 for each user over 3 (for that

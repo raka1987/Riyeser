@@ -20,8 +20,7 @@
   // PRICE is the same list as PRICE in website/prices.mjs and riyeser_price() in team-chat.sql (pay-test.js checks they agree).
   // Pricing v2: Riyeser Link (module 'calls') is a paid program; POS has tills (1 included) instead of users; bundles.
   const PRICE = { basic: 10, plus: 20, bookings: 20, calls: 20, payroll: 20, pos: 20, as_built: 10, estimate: 10, users_included: 3, extra_user: 7, tills_included: 1, extra_till: 15, extra_company: 10 };
-  const BUNDLES = [
-    { id: 'business', name: 'Business', mods: ['plus', 'bookings', 'calls', 'payroll', 'pos'], price: 99, popular: true }];
+  const BUNDLES = []; // no bundles for now (1 Dec 2026)
   const PRICE_LINK = PRICE.calls;
   const PRICE_EXTRA_USER = PRICE.extra_user;   // each user after the 3 included, a month, per paid program
   const STORAGE_GB = { link: 20 };   // Riyeser Link files per business (the database enforces it: link_storage_limit)
@@ -1714,7 +1713,7 @@
     const state = (m) => { const v = L[m] || {}; return v.status === 'active' && practiceMod(m) ? 'Practice payment (test): not paid for real' : v.status === 'active' ? `Paid to ${shortDay(v.paid_until)}` : v.status === 'trial' ? `Free trial · ${v.days_left} day${v.days_left === 1 ? '' : 's'} left` : v.status === 'cancelled' && v.active ? `Works to ${shortDay(v.paid_until)}` : 'Not active'; };
     modal(`<h3>${buy ? '➕ Add to my plan / Pay' : '➕ Add to my plan'}</h3>
       <p>${buy ? 'Choose what to pay for.' : 'You\'re on the 90-day free trial: nothing to pay today. When you\'re ready, choose what to pay for here.'} Prices are per business, in US dollars, with ${PRICE.users_included} users included in each program (POS: 1 till and unlimited cashiers). Your accountant is free.</p>
-      <div class="apbund" id="apbund"${focus ? ' hidden' : ''}><span class="muted small">Bundles:</span>${BUNDLES.map((b) => `<button type="button" class="apb${b.popular ? ' pop' : ''}" data-bundle="${b.id}"><b>${b.name}</b> ${usd(b.price)}<small>${b.mods.map(modLabel).join(' · ')}</small></button>`).join('')}</div>
+      <div class="apbund" id="apbund"${focus || !BUNDLES.length ? ' hidden' : ''}><span class="muted small">Bundles:</span>${BUNDLES.map((b) => `<button type="button" class="apb${b.popular ? ' pop' : ''}" data-bundle="${b.id}"><b>${b.name}</b> ${usd(b.price)}<small>${b.mods.map(modLabel).join(' · ')}</small></button>`).join('')}</div>
       <form id="apf"><div class="apmods">${PAID_MODS.filter(([m]) => m !== 'as_built' || chosen.includes(m)).map(([m, n]) => `<div class="apm" data-row="${m}"${focus && !chosen.includes(m) ? ' hidden data-more="1"' : ''}><label class="apmc"><input type="checkbox" name="m" value="${m}"${chosen.includes(m) ? ' checked' : ''}><span><b>${n}</b><small>${usd(PRICE[m])} a month · ${esc(state(m))}</small></span></label>
         <label class="apn"><span>${esc(UNIT[m] || 'Users')}</span><input name="u_${m}" data-u="${m}" type="number" min="${m === 'calls' ? linkPeople : 1}" max="${m === 'pos' ? 100 : 500}" value="${u0(m)}" inputmode="numeric" aria-label="${esc(`${UNIT[m] || 'Users'} for ${n}`)}"></label></div>`).join('')}</div>
       ${focus ? '<button type="button" class="btn sm" id="apmore">➕ Add another program</button>' : ''}
@@ -1735,7 +1734,7 @@
       <div class="ok" id="apsoon" hidden></div>
       <div class="mfoot"><button type="button" class="btn" id="cl">${buy ? 'Cancel' : 'Not now'}</button></div></form>`, (d, close) => {
       d.querySelector('.mcard').classList.add('wide');
-      const more = d.querySelector('#apmore'); if (more) more.onclick = () => { d.querySelectorAll('[data-more]').forEach((x) => { x.hidden = false; }); d.querySelector('#apbund').hidden = false; more.remove(); };
+      const more = d.querySelector('#apmore'); if (more) more.onclick = () => { d.querySelectorAll('[data-more]').forEach((x) => { x.hidden = false; }); d.querySelector('#apbund').hidden = !BUNDLES.length; more.remove(); };
       const f = d.querySelector('#apf'); let quote = null; let qn = 0;
       const read = () => { const mods = [...f.querySelectorAll('input[name=m]:checked')].map((x) => x.value);
         const users = {}; let tl = 1;

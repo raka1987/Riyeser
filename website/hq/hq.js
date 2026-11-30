@@ -45,8 +45,7 @@
   // Each paid program includes 3 users, then US$7 a month each for that program; Plus includes Basics (never both).
   // POS: 1 till included (unlimited cashiers), US$15 a till after. Bundles replace their programs' prices (riyeser_plan).
   const PRICE = { basic: 10, plus: 20, bookings: 20, calls: 20, payroll: 20, pos: 20, as_built: 10, estimate: 10, users_included: 3, extra_user: 7, tills_included: 1, extra_till: 15, extra_company: 10 };
-  const BUNDLES = [
-    { id: 'business', name: 'Business', mods: ['plus', 'bookings', 'calls', 'payroll', 'pos'], price: 99 }];
+  const BUNDLES = []; // no bundles for now (1 Dec 2026)
   /** The same sums as riyeser_plan in team-chat.sql: each program + US$7 per user over 3 (POS: tills), the best bundle. */
   function planOf(mods, users, tills) {
     const m = MODULES.map((x) => x[0]).filter((k) => mods.includes(k) && !(k === 'basic' && mods.includes('plus')));
