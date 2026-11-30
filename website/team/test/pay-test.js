@@ -24,8 +24,8 @@ const user = { id: 'aaaaaaaa-0000-4000-8000-000000000001', email: 'owner@sample.
 const token = (aal = 'aal2') => `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: user.id, aal, amr: [{ method: 'totp', timestamp: 1 }], exp: Math.floor(Date.now() / 1000) + 3600, role: 'authenticated' })}.sig`;
 const WS = 'bbbbbbbb-0000-4000-8000-000000000001';
 // Pricing v2 (the same sums as riyeser_plan): users per program ({module: n}, else people), POS tills, bundles.
-const PRICE = { basic: 25, plus: 39, bookings: 25, calls: 20, payroll: 25, pos: 29, as_built: 29, users_included: 3, extra_user: 7, tills_included: 1, extra_till: 15 };
-const BUNDLES = [{ mods: ['basic', 'pos', 'calls'], price: 59 }, { mods: ['basic', 'payroll', 'calls'], price: 59 }, { mods: ['plus', 'bookings', 'calls', 'payroll', 'pos'], price: 99 }];
+const PRICE = { basic: 10, plus: 20, bookings: 20, calls: 20, payroll: 20, pos: 20, as_built: 10, users_included: 3, extra_user: 7, tills_included: 1, extra_till: 15 };
+const BUNDLES = [{ mods: ['plus', 'bookings', 'calls', 'payroll', 'pos'], price: 99 }];
 const bill = (mods, people, period, early, users, tills) => { const m = mods.filter((x) => !(x === 'basic' && mods.includes('plus')));
   const u = (x) => (users && users[x]) || people; const ex = (x) => (x === 'pos' ? Math.max(0, (tills || 1) - 1) * PRICE.extra_till : PRICE.extra_user * Math.max(0, u(x) - 3));
   let best = null; let save = 0; BUNDLES.forEach((b) => { if (b.mods.every((x) => m.includes(x))) { const v = b.mods.reduce((a, x) => a + PRICE[x], 0) - b.price; if (v > save) { save = v; best = b; } } });

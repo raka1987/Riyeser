@@ -4,28 +4,34 @@
 // The database keeps the same list in riyeser_price() and riyeser_plan() (website/team/team-chat.sql) for billing and
 // HQ's estimates, and team.js / hq.js have the same numbers: change them all.
 export const PRICE = {
-  basic: 25,      // Accounting Basics
-  plus: 39,       // Accounting Plus (includes everything in Basics; never charged with Basics)
-  bookings: 25,   // 3 staff calendars included
+  // Pro Tools: US$10 a month each
+  invoices: 10,   // Invoices (businesses that used it free before keep it free)
+  basic: 10,      // Accounting Basics
+  estimate: 10,   // Riyeser Estimate: free for 90 days from first use, then this; not part of any bundle
+  as_built: 10,
+  // Business Suite: US$20 a month each
+  plus: 20,       // Accounting Plus (includes everything in Basics; never charged with Basics)
+  bookings: 20,   // 3 staff calendars included
   calls: 20,      // Riyeser Link: chat, calls, desk phones, Riyeser Link Office, 20 GB of chat files (module id 'calls')
-  payroll: 25,    // 3 office users included (who run pay or approve timesheets); unlimited employees
-  pos: 29,        // 1 till included, unlimited cashiers
-  as_built: 29,
-  estimate: 20,   // Riyeser Estimate: free for 90 days from first use, then this; not part of any bundle
+  payroll: 20,    // 3 office users included (who run pay or approve timesheets); unlimited employees
+  pos: 20,        // 1 till included, unlimited cashiers
   users_included: 3,
   extra_user: 7,
   tills_included: 1,
   extra_till: 15,
   extra_company: 10,
 };
-// The paid programs, in the order they're listed (A to Z): [module id, name].
-export const PAID = [['basic', 'Accounting Basics'], ['plus', 'Accounting Plus'], ['bookings', 'Bookings'], ['calls', 'Riyeser Link'], ['payroll', 'Payroll'], ['pos', 'POS'], ['as_built', 'As Built'], ['estimate', 'Riyeser Estimate']];
+// Launch offer: 50% off each program, bundle, extra user and till for the first 6 months after the 90-day free trial,
+// for every business (replaced the early bird offer on 30 Nov 2026). Extra companies in Accounting stay full price.
+export const OFFER = { percent: 50, months: 6 };
+// What each collection costs, for the collection pages and the pricing page.
+export const COLLECTION_PRICE = { free: 0, pro: 10, business: 20 };
+// The paid programs, in the order they're listed: [module id, name].
+export const PAID = [['invoices', 'Invoices'], ['basic', 'Accounting Basics'], ['plus', 'Accounting Plus'], ['bookings', 'Bookings'], ['calls', 'Riyeser Link'], ['payroll', 'Payroll'], ['pos', 'POS'], ['as_built', 'As Built'], ['estimate', 'Riyeser Estimate']];
 export const LOWEST = Math.min(...PAID.map(([m]) => PRICE[m]));
 // Bundles: one price for the programs together. Each program in a bundle still includes 3 users (extra users US$7,
 // extra tills US$15). Billing picks the bundle by itself when the programs chosen contain one.
 export const BUNDLES = [
-  { id: 'shop', name: 'Shop', mods: ['basic', 'pos', 'calls'], price: 59, who: 'For shops, cafés and takeaways' },
-  { id: 'office', name: 'Office', mods: ['basic', 'payroll', 'calls'], price: 59, who: 'For offices with staff to pay' },
   { id: 'business', name: 'Business', mods: ['plus', 'bookings', 'calls', 'payroll', 'pos'], price: 99, who: 'Books, bookings, pay, the till and Riyeser Link', popular: true },
 ];
 /** What a bundle's programs cost one by one. */
@@ -35,13 +41,14 @@ export const STORAGE_GB = { link: 20 };
 /** 25 -> "US$25", 12.5 -> "US$12.50" */
 export const usd = (n) => `US$${n % 1 ? n.toFixed(2) : n}`;
 
-/** A plan's monthly price at list prices, the same sums as riyeser_plan() in the database.
+/** Accounting Basics and Plus include everything in Invoices, and Plus includes Basics: only the biggest is charged.
+ *  A plan's monthly price at list prices, the same sums as riyeser_plan() in the database.
  *  P = PRICE, B = BUNDLES, mods = module ids, users = {module: users} (missing: 3), tills = POS tills.
  *  Returns { mods, bundle, lines: [{ name, mods, price, extraUsers, extraTills, monthly }], total }.
  *  Written without anything from outside it, so the website's calculator can carry a copy of it. */
 export function planPrice(P, B, mods, users, tills) {
-  var ORDER = ['basic', 'plus', 'bookings', 'calls', 'payroll', 'pos', 'as_built', 'estimate'];
-  var m = ORDER.filter(function (x) { return mods.indexOf(x) >= 0 && !(x === 'basic' && mods.indexOf('plus') >= 0); });
+  var ORDER = ['invoices', 'basic', 'plus', 'bookings', 'calls', 'payroll', 'pos', 'as_built', 'estimate'];
+  var m = ORDER.filter(function (x) { return mods.indexOf(x) >= 0 && !(x === 'basic' && mods.indexOf('plus') >= 0) && !(x === 'invoices' && (mods.indexOf('basic') >= 0 || mods.indexOf('plus') >= 0)); });
   var u = function (x) { var n = users && users[x] != null ? Math.round(Number(users[x])) : P.users_included; return Math.max(1, isFinite(n) ? n : P.users_included); };
   var t = Math.max(1, Math.round(Number(tills) || 1));
   var best = null, save = 0;

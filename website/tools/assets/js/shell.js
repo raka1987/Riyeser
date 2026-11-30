@@ -187,7 +187,7 @@ function wireClose(btn) {
     try { window.close(); } catch {}
     // Still open (not a tab the website opened): go back to the page they came from on riyeser.com, or the programs page.
     setTimeout(() => {
-      let back = '/programs.html#free';
+      let back = '/tools/';
       try { const r = new URL(document.referrer); if (r.origin === location.origin && !r.pathname.startsWith(BASE)) back = r.href; } catch {}
       location.href = back;
     }, 150);

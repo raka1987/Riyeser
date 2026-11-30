@@ -19,8 +19,8 @@
   // Prices are in US dollars a month per business (the full list is on riyeser.com/pricing.html, from website/prices.mjs).
   // PRICE is the same list as PRICE in website/prices.mjs and riyeser_price() in team-chat.sql (pay-test.js checks they agree).
   // Pricing v2: Riyeser Link (module 'calls') is a paid program; POS has tills (1 included) instead of users; bundles.
-  const PRICE = { basic: 25, plus: 39, bookings: 25, calls: 20, payroll: 25, pos: 29, as_built: 29, estimate: 20, users_included: 3, extra_user: 7, tills_included: 1, extra_till: 15, extra_company: 10 };
-  const BUNDLES = [{ id: 'shop', name: 'Shop', mods: ['basic', 'pos', 'calls'], price: 59 }, { id: 'office', name: 'Office', mods: ['basic', 'payroll', 'calls'], price: 59 },
+  const PRICE = { basic: 10, plus: 20, bookings: 20, calls: 20, payroll: 20, pos: 20, as_built: 10, estimate: 10, users_included: 3, extra_user: 7, tills_included: 1, extra_till: 15, extra_company: 10 };
+  const BUNDLES = [
     { id: 'business', name: 'Business', mods: ['plus', 'bookings', 'calls', 'payroll', 'pos'], price: 99, popular: true }];
   const PRICE_LINK = PRICE.calls;
   const PRICE_EXTRA_USER = PRICE.extra_user;   // each user after the 3 included, a month, per paid program
@@ -1355,7 +1355,7 @@
         const d = (x) => (x ? new Date(x).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '');
         const txt = v.status === 'active' ? `Paid${v.paid_until ? ' until ' + d(v.paid_until) : ''}` : v.status === 'trial' && v.starts_on_first_use && !v.trial_ends ? 'Free for 90 days from first use' : v.status === 'trial' ? `Free trial · ${v.days_left} day${v.days_left === 1 ? '' : 's'} left` : v.status === 'cancelled' ? (v.active ? 'Cancelled · works until ' + d(v.paid_until) : 'Cancelled') : 'Trial ended';
         return `<div><span>${n}</span><span class="pl ${v.status === 'active' ? 'ok' : v.active ? (v.days_left <= 14 ? 'warn' : '') : 'bad'}">${txt}</span></div>`; }).join('')}
-        ${lic.seats ? `<div><span>People</span><span class="pl">${peopleText(lic)}${lic.early_bird ? ' · 🐣 early bird' : ''}</span></div>` : ''}</div>`;
+        ${lic.seats ? `<div><span>People</span><span class="pl">${peopleText(lic)}${lic.early_bird ? ' · launch offer' : ''}</span></div>` : ''}</div>`;
   }
   async function companyInfo(justMade) {
     const admin = isAdmin(); const t = S.team;
@@ -1542,7 +1542,7 @@
           <button class="btn" id="hsec">🔐 Security</button><button class="btn" id="hpw">🔑 Change password</button></div></section>
         ${myDetailsHtml(me, admin)}
         ${helpHtml()}
-        ${owner && lic ? `<h3 class="hsec" id="hplanv">Your plan <small>${lic.seats ? `${peopleText(lic)}${lic.early_bird ? ' · 🐣 early bird' : ''} · ` : ''}${S.billing ? 'To add programs or pay, use Billing below.' : 'To change your plan, contact Riyeser.'}</small></h3>
+        ${owner && lic ? `<h3 class="hsec" id="hplanv">Your plan <small>${lic.seats ? `${peopleText(lic)}${lic.early_bird ? ' · launch offer' : ''} · ` : ''}${S.billing ? 'To add programs or pay, use Billing below.' : 'To change your plan, contact Riyeser.'}</small></h3>
         <div class="hplan">${[['basic', 'Accounting Basics'], ['plus', 'Accounting Plus'], ['bookings', 'Bookings'], ['calls', 'Riyeser Link'], ['payroll', 'Payroll'], ['pos', 'POS']]
           .filter(([k]) => lic.modules[k]).map(([k, n]) => `<div><span>${n}</span><span class="hpst">${licLine(lic, k)}${S.billing && (lic.modules[k].status === 'trial' || practiceMod(k)) ? ` <button class="btn sm p" data-buynow="${k}">Buy now</button>` : ''}</span></div>`).join('')}</div>` : ''}
         ${owner && S.homeStore ? `${lic ? '' : '<h3 class="hsec" id="hplanv">Your plan</h3>'}${storageHtml(S.homeStore)}` : ''}
@@ -1768,7 +1768,7 @@
         if (!bill.mods.length) { d.querySelector('#apeb').textContent = ''; d.querySelector('#apwhen').textContent = ''; d.querySelector('#apstart').hidden = true; return; }
         try { const q = await api.billingQuote(S.team.id, bill.mods, r.people, r.period, r.users, r.tills); if (n !== qn) return; quote = q;
           if (Math.abs(Number(q.amount) - bill.total) > 0.005) d.querySelector('#aptotal').innerHTML = `<b>${money(q.amount)}</b> a ${r.period === 'yearly' ? 'year' : 'month'}`;
-          d.querySelector('#apeb').innerHTML = q.early_bird ? `🐣 <b>Early bird:</b> ${money(q.first_amount)} a ${r.period === 'yearly' ? 'year for your first year' : `month for your first ${q.early_cycles} months`}, then ${money(q.amount)}.` : '';
+          d.querySelector('#apeb').innerHTML = q.early_bird ? `<b>Launch offer:</b> ${money(q.first_amount)} a ${r.period === 'yearly' ? 'year for your first year' : `month for your first ${q.early_cycles} months`}, then ${money(q.amount)}.` : '';
           // PAYPAL-LIVE: still on the free trial: start when it ends (the default) or Buy now (today)
           const onTrial = q.charge_from && q.charged_today === false; d.querySelector('#apstart').hidden = !onTrial;
           const now = onTrial && r.start === 'now'; let qq = q;
@@ -1902,7 +1902,7 @@
     const k = o.billing === 'yearly' ? 10 : 1;
     if (Math.abs(bill.total - Number(o.amount)) > 0.005) return [[`Riyeser: ${orderWhat(o)}`, Number(o.amount)]];
     const rows = bill.lines.map((l) => [`${lineText(l)}${k === 10 ? ' (a year: 10 months)' : ' (a month)'}`, l.monthly * k]);
-    if (o.first_amount != null && Number(o.first_amount) < Number(o.amount)) rows.push(['🐣 Early bird: half price for the first 12 months', Number(o.first_amount) - Number(o.amount)]);
+    if (o.first_amount != null && Number(o.first_amount) < Number(o.amount)) rows.push(['Launch offer: half price for the first 6 months', Number(o.first_amount) - Number(o.amount)]);
     return rows;
   }
   const docTable = (rows, total, label) => `<table class="pd-lines"><tr><th>Description</th><th class="num">US$</th></tr>${rows.map(([t, v]) => `<tr><td>${esc(t)}</td><td class="num">${Number(v).toFixed(2)}</td></tr>`).join('')}

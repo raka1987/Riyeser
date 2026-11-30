@@ -9,7 +9,9 @@ import { helpGuides } from './help.mjs';
 import { developerPages, DEV_PAGES } from './developers.mjs';
 import { connectSection, connectTeaser } from './connect.mjs';
 import { minifyDir, minifyHtml } from './minify.mjs';
-import { PRICE, STORAGE_GB, BUNDLES, separately, planPrice, usd } from './prices.mjs';
+import { PRICE, STORAGE_GB, BUNDLES, OFFER, COLLECTION_PRICE, separately, planPrice, usd } from './prices.mjs';
+import { header, footer, homeBody, productsBody, collectionBody, devBody, pricingTop, RD_JS } from './redesign.mjs';
+import { COLLECTIONS, PRODUCTS } from './catalogue.mjs';
 import { STATUS, WHERE, NET, CHECKED, FACTS, FEATURES, COMPARE_ACCOUNTING, COMPARE_LINK, FAQ as PROG_FAQ, HARDWARE, COUNTRIES } from './content/features.mjs';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
@@ -27,7 +29,7 @@ const GH_API = (repo) => `https://api.github.com/repos/${repo}/releases`;
 // repository is allowed here, so the code repository's name is never written into a shipped page.
 const GH_FILE_RE = `/^https:\\/\\/github\\.com\\/${DOWNLOADS_REPO.replace(/[/.-]/g, '\\$&')}\\/releases\\//i`;
 const EMAIL = 'info@riyeser.com';
-// Early bird: 50% off the first 12 months for the first 100 businesses. Set to false once 100 businesses have it.
+// The launch offer (prices.mjs OFFER) replaced the early bird offer on 30 Nov 2026: the calculator shows it.
 const EARLY_BIRD = true;
 // Turn on once a release with RiyeserServices-Setup.exe is published.
 const SERVICES_WIN = process.env.SERVICES_WIN !== '0';
@@ -48,8 +50,8 @@ const ALL_PROGRAMS = [
     pitch: 'Start your day knowing exactly what needs doing.',
     shot: 'central-home.webp' },
   { id: 'invoices', name: 'Riyeser Invoices', short: 'Invoices', icon: '🧾', file: 'RiyeserInvoices-Setup.exe',
-    one: 'Free invoicing for sole traders and small businesses: quotes, invoices, customers and getting paid. Free forever.',
-    pitch: 'Send invoices and get paid. Free.' },
+    one: 'Invoicing for sole traders and small businesses: quotes, invoices, customers and getting paid. A Pro Tool: US$10 a month after the 90-day free trial.',
+    pitch: 'Send invoices and get paid.' },
   { id: 'accounting-basics', name: 'Riyeser Accounting Basics', short: 'Accounting Basics', icon: '📗', file: 'RiyeserAccountingBasics-Setup.exe',
     one: `Invoicing, quotes, customers, stock reordering and expense claims for shops and sole traders. Free for 90 days, no card.`,
     pitch: 'Invoice, get paid and keep stock.' },
@@ -106,7 +108,7 @@ const ALL_PROGRAMS = [
 // Short words for program cards (one line each) and the Programs menu.
 const CARD = {
   central: ['Your home screen for every program.', 'Home screen and updates'],
-  invoices: ['Quotes customers accept, invoices and getting paid.', 'Free invoicing'],
+  invoices: ['Quotes customers accept, invoices and getting paid.', 'Quotes and invoicing'],
   'accounting-basics': ['Invoices, quotes, stock reordering and expense claims.', 'Invoicing and stock'],
   accounting: ['Complete books, bank reconciliation and BAS.', 'Complete accounting and bank reconciliation'],
   pos: ['Point-of-sale software for retail and hospitality.', 'Point of sale for retail and hospitality'],
@@ -122,11 +124,11 @@ const CARD = {
 for (const p of ALL_PROGRAMS) [p.card, p.tag] = CARD[p.id];
 // Free programs first, then the paid ones, each group A to Z. Every list on the site (menus, finder, grids, downloads,
 // footer, pricing) uses this order. Riyeser Link Office sits right after Riyeser Link (it comes with it).
-const FREE_TOOLS = ['central', 'documents', 'invoices', 'pdf'];
+const FREE_TOOLS = ['central', 'documents', 'pdf'];
 const ORDER = ['central', 'documents', 'invoices', 'pdf', 'accounting-basics', 'accounting', 'bookings', 'estimate', 'link', 'link-office', 'payroll', 'pos', 'services'];
 ALL_PROGRAMS.sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id));
 for (const p of ALL_PROGRAMS) p.free = FREE_TOOLS.includes(p.id);
-const FREE_HEAD = 'Free tools';
+const FREE_HEAD = 'Free programs';
 // What each free program includes, and its real limits. null = no limits. Shown on the pricing page and on each free
 // program's page.
 const FREE_INFO = {
@@ -138,7 +140,7 @@ const FREE_INFO = {
 };
 // ---------- prices next to each program (every number from prices.mjs) ----------
 // Each paid program's entry in PRICE (Riyeser Link is the 'calls' module).
-const MOD = { 'accounting-basics': 'basic', accounting: 'plus', bookings: 'bookings', link: 'calls', payroll: 'payroll', pos: 'pos', services: 'as_built', estimate: 'estimate' };
+const MOD = { invoices: 'invoices', 'accounting-basics': 'basic', accounting: 'plus', bookings: 'bookings', link: 'calls', payroll: 'payroll', pos: 'pos', services: 'as_built', estimate: 'estimate' };
 const USERS_LINE = `${PRICE.users_included} users included · +${usd(PRICE.extra_user)} a month per extra user`;
 /** What's included in each paid program's price, in plain words (all numbers from PRICE). */
 const INCL = {
@@ -155,7 +157,8 @@ const USERS_NOTE = `Every paid program includes ${PRICE.users_included} users (P
 // buy: true (&buy=1: choose when to start paying) or 'now' (&buy=now: "Buy now: start my paid plan today" ticked)
 const BUY_LINK = (mods, buy, extra = '') => `/link/?signup&add=${mods}${extra}${buy === 'now' ? '&buy=now' : buy ? '&buy=1' : ''}`;
 /** "Start free for 90 days" and "Buy now" for a paid program (m = its PRICE key). */
-const buyBtns = (m, cls = '') => `<div class="buybtns${cls ? ' ' + cls : ''}" data-buy="${m}"><a class="btn s sm" href="${BUY_LINK(m, false)}">Start free for 90 days</a><a class="btn p sm" href="${BUY_LINK(m, 'now')}">Buy now</a></div>`;
+// Invoices can't be bought online yet (billing and the Invoices program get it in a later update): no buy buttons.
+const buyBtns = (m, cls = '') => m === 'invoices' ? `<p class="muted small">Invoices stays free until its paid version is released. Then it's ${usd(PRICE.invoices)} a month after a 90-day free trial, and businesses already using it keep it free.</p>` : `<div class="buybtns${cls ? ' ' + cls : ''}" data-buy="${m}"><a class="btn s sm" href="${BUY_LINK(m, false)}">Start free for 90 days</a><a class="btn p sm" href="${BUY_LINK(m, 'now')}">Buy now</a></div>`;
 
 // ---------- what each program includes ----------
 // Checked against the programs themselves (November 2026): Accounting Basics / Plus, Invoices, POS and Bookings on main
@@ -380,7 +383,7 @@ const notYet = (id) => { const rows = FEATURES.filter((f) => f[0] === id && (f[2
 const progFaq = (id) => (PROG_FAQ[id] || []).length ? `<div class="faq">${PROG_FAQ[id].map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}</div>` : '';
 // Search titles (the brief's suggestions, used only where the claim is true: see the register).
 const SEO_TITLE = {
-  central: 'Free Business Dashboard for Windows – Riyeser Central', invoices: 'Free Invoicing Software – Riyeser Invoices',
+  central: 'Free Business Dashboard for Windows – Riyeser Central', invoices: 'Invoicing Software for Small Business – Riyeser Invoices',
   'accounting-basics': 'Accounting & Bookkeeping Software – Riyeser Accounting Basics',
   accounting: 'Offline Accounting & Bank Reconciliation – Riyeser Accounting Plus',
   bookings: 'Job Scheduling & Online Booking Software – Riyeser Bookings', estimate: 'Construction Estimating & Takeoff Software – Riyeser Estimate',
@@ -412,7 +415,7 @@ const appLd = (p) => { const m = MOD[p.id]; const f = FACTS[p.id] || {};
 // must sit inside the first picture's height (checked below; `frame` picks another picture's shape). `prog` is the program page, `m` its PRICE key.
 const DEMO = [
   { id: 'invoices', label: 'Invoices', prog: 'invoices', finder: ['invoices'],
-    head: 'Send invoices and get paid. Free.', ticks: ['Free forever: unlimited quotes, invoices and customers', 'Print or save any invoice as a PDF to attach to your email', 'Works on your PC, even with no internet'],
+    head: 'Send invoices and get paid.', ticks: ['Unlimited quotes, invoices and customers', 'Print or save any invoice as a PDF to attach to your email', 'Works on your PC, even with no internet'],
     steps: [['invoices-list', 28, 24, 'Make a quote or an invoice in a few clicks.'],
       ['invoices-quote', 65, 25, 'Customer said yes? Mark the quote accepted and make the invoice in one click.'],
       ['invoices-list', 76, 70, "See who's paid and who's overdue at a glance."],
@@ -713,18 +716,18 @@ INDUSTRIES.push(
       ['accounting-basics', ['Every till sale lands as a paid invoice, with GST right', 'Stock with average cost and stocktakes', 'Free for 90 days, no card']]] },
   { id: 'sole-traders', name: 'Sole traders', icon: 'person', photo: 'hero-florist-900.webp', short: 'Free invoicing and everyday business tools.',
     title: 'Sole Traders', lead: 'Quote, invoice and get paid for free, and add a paid program only when you need it.',
-    h: 'Free tools to get paid', p: 'Send quotes and invoices with Riyeser Invoices, fill in and sign forms with Riyeser PDF, and keep receipts and papers in Riyeser Documents. All free, on your own PC.',
+    h: 'Simple tools to get paid', p: 'Send quotes and invoices with Riyeser Invoices, fill in and sign forms with Riyeser PDF, and keep receipts and papers in Riyeser Documents, on your own PC. PDF and Documents are free; Invoices is US$10 a month after its free trial.',
     shot: 'shots/invoices-list.webp', shotName: 'Riyeser Invoices', shotApp: 'invoices', shotW: 1440, shotH: 675, cta: ['invoices', 'Explore Invoices'],
     progs: [['central', ['Every Riyeser program one click away', 'Money owed to you as soon as you open it (with Accounting)', 'Free forever']],
       ['documents', ['Scan, file and find receipts and papers', 'Find any document by a word inside it', 'Free forever']],
-      ['invoices', ['Unlimited quotes, invoices, customers and payments', 'Turn an accepted quote into an invoice in one click', 'Print or save any invoice as a PDF', 'Free forever']],
+      ['invoices', ['Unlimited quotes, invoices, customers and payments', 'Turn an accepted quote into an invoice in one click', 'Print or save any invoice as a PDF', 'Free for 90 days, no card']],
       ['pdf', ['Fill in and sign forms', 'Combine, split and reorder pages', 'Free forever']]] },
   { id: 'appointments', name: 'Appointment businesses', icon: 'calendar', photo: 'appointments-salon.webp', photoPos: '60% 35%', short: 'Staff calendars, online bookings and reminder emails.',
     title: 'Appointment Businesses', lead: 'Salons, studios and other businesses that work by appointment: every booking on one calendar, from one Windows PC.',
     h: 'Every appointment on one calendar', p: 'See each person\'s day and week with double-booking warnings, let customers book online from your website or your own riyeser.com booking page (beta), and send reminder emails the day before.',
     shot: 'shots/bookings-week.webp', shotName: 'Riyeser Bookings', shotApp: 'bookings', shotW: 1440, shotH: 900, cta: ['bookings', 'Explore Bookings'],
     progs: [['bookings', ['Day and week calendar with a column for each staff member', 'Warns you before double-booking a person', 'Reminder emails the day before (your own email settings)', 'Customers book online (beta: needs the internet and a Riyeser account)']],
-      ['invoices', ['Invoice a booking in one click', 'Who owes you, and what is overdue', 'Free forever']],
+      ['invoices', ['Invoice a booking in one click', 'Who owes you, and what is overdue', 'Free for 90 days, no card']],
       ['pos', ['Sell products at the counter', 'Every sale lands in your books with stock and GST updated', 'Free for 90 days, no card']]] },
   { id: 'professional', name: 'Professional services', icon: 'briefcase', photo: 'team-office.webp', short: 'Accounting, documents and team communications.',
     title: 'Professional Services', lead: 'Consultancies, agencies and offices: your books, your documents and your team\'s chat and calls, organised.',
@@ -735,8 +738,33 @@ INDUSTRIES.push(
       ['link', ['Channels, private chats and direct messages', 'Calls between your people and branches (no outside numbers)', 'On the PC, in a web browser and on phones']],
       ['pdf', ['Fill in and sign forms', 'Black out details before you send']]] },
 );
+// Added with the 2026 redesign (Hotels & Resorts, IT & Technology): only what the programs do today. No photo yet.
+INDUSTRIES.push(
+  { id: 'hotels', name: 'Hotels & resorts', icon: 'cafe', photo: null, short: 'Restaurant and bar tills, staff rosters, desk phones and the books.',
+    title: 'Hotels & Resorts', lead: 'Run the restaurant and bar tills, roster and pay your staff, and connect the front desk, kitchen and offices by phone and chat.',
+    h: 'Tills, staff and the phones between them', p: 'Riyeser POS runs restaurant and bar tills with kitchen dockets, Payroll rosters and pays your team, and Link Office puts desk phones on every counter. Room reservations are not part of Riyeser: keep your current booking system for rooms.',
+    shot: 'pos-till.webp', shotName: 'Riyeser POS', shotApp: 'pos', cta: ['pos', 'Explore POS'],
+    progs: [['pos', ['Restaurant and bar setup: tables, kitchen dockets and takeaway', 'Named tills with floats and end-of-day totals', 'Manager PIN or card for voids, refunds and big discounts']],
+      ['payroll', ['Rosters published to the time clock or as a WhatsApp text', 'Staff clock in and out with a 4-digit PIN', 'Pay runs, payslips and leave balances']],
+      ['link-office', ['Desk phones with extensions for reception, the kitchen and offices', 'Ring groups so a call reaches whoever is free', 'Keeps working on your own network if the internet drops']],
+      ['bookings', ['Table bookings with party sizes checked', 'Appointments for spa or activity staff', 'Reminder emails the day before']],
+      ['accounting', ['Every till sale lands in your books with GST right', 'Bank reconciliation and budgets', 'Several companies under one sign-in']]] },
+  { id: 'it', name: 'IT & technology', icon: 'monitor', photo: null, short: 'Quotes, jobs, invoicing and team chat for IT businesses.',
+    title: 'IT & Technology', lead: 'Quote and invoice your work, book site visits, keep project paperwork organised and keep your team talking.',
+    h: 'Jobs, invoices and your team', p: 'Book site visits and jobs in Riyeser Bookings, invoice them in one click, file contracts and documents in Riyeser Documents, and chat and call your team in Riyeser Link.',
+    shot: 'shots/link-chat.webp', shotName: 'Riyeser Link', shotApp: 'link', shotW: 1440, shotH: 900, cta: ['link', 'Explore Link'],
+    progs: [['bookings', ['Jobs at the customer\'s address, given to your staff', 'Checklists and photos on site, and the customer signs on screen', 'Invoice the job in one click']],
+      ['link', ['Channels, private chats and direct messages', 'Calls between your people and branches', 'On the PC, in a web browser and on phones']],
+      ['invoices', ['Quotes and invoices', 'Who owes you, and what is overdue']],
+      ['documents', ['Contracts, quotes and project files in shared folders', 'Find any document by a word inside it']],
+      ['accounting', ['Bank reconciliation, BAS/GST and jobs', 'Monthly budgets']]] },
+);
+// The redesign's icon and tile label for each industry.
+{ const RI = { trades: ['hard', 'Construction & Trades'], hotels: ['hotel', 'Hotels & Resorts'], retail: ['store', 'Retail'], hospitality: ['cafe', 'Restaurants & Cafés'],
+    professional: ['brief', 'Professional Services'], it: ['chip', 'IT & Technology'], 'sole-traders': ['users', 'Sole traders'], appointments: ['tag', 'Appointments'], accounting: ['grow', 'Accounting practices'] };
+  for (const i of INDUSTRIES) [i.ricon, i.tile] = RI[i.id] || ['brief', i.name]; }
 // The order on the home page, the menu and the footer.
-{ const IND_ORDER = ['trades', 'hospitality', 'retail', 'sole-traders', 'appointments', 'professional', 'accounting'];
+{ const IND_ORDER = ['trades', 'hotels', 'retail', 'hospitality', 'professional', 'it', 'sole-traders', 'appointments', 'accounting'];
   INDUSTRIES.sort((a, b) => IND_ORDER.indexOf(a.id) - IND_ORDER.indexOf(b.id)); }
 if (!ASBUILT) for (const i of INDUSTRIES) i.progs = i.progs.filter(([id]) => id !== 'services');
 // ---------- home page (layout from the owner's reference, November 2026; Riyeser's own blue, logo and program icons) ----------
@@ -869,7 +897,7 @@ const PH = {
   documents: { h: ['Scan, file and find', 'every office document.'], shot: 'documents-inbox',
     lead: 'Scans from the office printer and uploads land in one Inbox, each with a suggested folder. File them in one click, then search the words inside every scan.',
     ticks: ['Free forever', 'A suggested folder for each document', 'Search inside scans'] },
-  invoices: { h: ['Free invoicing for', 'small businesses.'], shot: 'invoices-list', photo: 'hero-florist',
+  invoices: { h: ['Simple invoicing for', 'small businesses.'], shot: 'invoices-list', photo: 'hero-florist',
     lead: 'Quotes, invoices, customers and getting paid, on your own PC. Unlimited, with no time limit and no card.',
     ticks: ['Free forever', 'Quote to invoice in one click', 'Works offline on your PC'] },
   pdf: { h: ['Fill, sign and edit', 'PDFs on your PC.'], shot: 'pdf-markup',
@@ -995,6 +1023,13 @@ g:a[0]=='Australia'?a[0]:a[0]=='Pacific'?Z[a[1]]||'Pacific':/^(Asia|Europe|Afric
 // Search engine ownership: Google Search Console / Bing Webmaster Tools give a code for a <meta> tag. Put it in these
 // (or set GOOGLE_SITE_VERIFICATION / BING_SITE_VERIFICATION when building) and it goes on the home page only.
 const VERIFY = { google: process.env.GOOGLE_SITE_VERIFICATION || '', bing: process.env.BING_SITE_VERIFICATION || '' };
+// The redesigned header: which top menu is highlighted, and what's under Resources.
+const RD_ACTIVE = { programs: 'business', help: 'resources', downloads: 'resources', developers: 'resources' };
+const RESOURCES = [['help.html', 'Help Centre', 'Step-by-step guides for every program'], ['help/start.html', 'Getting started', 'Install Central and add programs'],
+  ['downloads.html', 'Downloads', 'Installers for Windows 10 and 11'], ['features.html', 'What works today', 'Every feature and its status'],
+  ['hardware.html', 'Hardware', 'Printers, scanners, tills and phones'], ['countries.html', 'Countries', 'Tax and currency setup by country'],
+  ['releases.html', 'Release notes', "What's new in each version"], ['developers/', 'Developers', 'API, webhooks and the booking widget'],
+  ['trust.html', 'Trust & security', 'Where your data lives'], ['/link/?contact', 'Contact support', 'A real person will reply']];
 function page({ path, title, description, active, body, noindex = false, jsonld = [], ogImage = 'assets/central-home.webp' }) {
   const depth = path.split('/').length - 1;
   const up = depth ? '../'.repeat(depth) : '';
@@ -1022,45 +1057,15 @@ location.replace(${JSON.stringify(SERVICES_APP)}+'/'+s+h)})()</script>` : ''}
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="nav" id="nav"><div class="c">
-  ${logoLink(up)}<span class="tagline">Your Business. Your Software.</span>
-  <nav class="links">
-    <div class="dd"><a href="${up}programs.html"${active === 'programs' ? ' class="on"' : ''}>Programs ${svg(LI.down)}</a><div class="menu-pop progs">${grouped(PROGRAMS, (l) => `${l.map((p) => `<a href="${up}programs/${p.id}.html">${appImg(p.id, up, 'mi')}<span>${esc(p.short === 'Central' ? 'Riyeser Central' : p.short)}<small>${esc(p.tag || '')}</small><em class="mprice${p.free ? ' free' : p.comesWith ? ' with' : ''}">${p.comesWith ? esc(withShort(p)) : p.free ? 'Free' : esc(priceShort(MOD[p.id]))}</em></span></a>`).join('').replace(/^/, l[0].free ? '<div class="mfree">' : '')}${l[0].free ? `${toolsMenu(up)}</div>` : `<p class="mnote">${esc(USERS_NOTE)}</p>`}</div>`, (t) => `<div class="mcol"><div class="mgrp">${esc(t)}</div>`)}<a class="all" href="${up}programs.html">All programs ${ARR}</a></div></div>
-    <div class="dd"><a href="${up}industries.html"${active === 'industries' ? ' class="on"' : ''}>Industries ${svg(LI.down)}</a><div class="menu-pop">${INDUSTRIES.map((i) => `<a href="${indLink(i, up)}"><span class="li">${li(i.icon, '')}</span><span>${esc(i.name)}<small>${esc(i.short)}</small></span></a>`).join('')}<a class="all" href="${up}industries.html">All industries ${ARR}</a></div></div>
-    <a href="${up}pricing.html"${active === 'pricing' ? ' class="on"' : ''}>Pricing</a>
-    <div class="dd"><a href="${up}help.html"${active === 'help' ? ' class="on"' : ''}>Help ${svg(LI.down)}</a><div class="menu-pop">${guidesFor({ EMAIL, SERVICES_APP, up }).map((g) => `<a href="${up}help/${g.id}.html"><img class="appicon i-${g.app}" src="${up}assets/apps/${g.app}.png" alt="" style="width:30px;height:30px;border-radius:8px">${esc(g.name)}</a>`).join('')}<a class="all" href="${up}help.html">Help Centre ${ARR}</a></div></div>
-    <a href="${up}downloads.html"${active === 'downloads' ? ' class="on"' : ''}>Downloads</a>
-    <a class="mob-only" href="/link/">Sign in / Create account</a>
-  </nav>
-  <div class="right"><a class="signin" href="/link/">Sign in<span class="sx"> / Create account</span></a><a class="btn s hdl" href="${up}downloads.html" aria-label="Download for Windows">${WINLOGO}<span class="dlt"> Download</span></a><a class="btn p hstart" href="${up}downloads.html">Start free</a></div>
-  <button class="menu" aria-label="Menu" aria-expanded="false">☰</button>
-</div></header>
-<script>/* the phone menu button (no inline onclick: the Content-Security-Policy allows only these listed scripts) */
-document.querySelector('#nav .menu').addEventListener('click',function(){var n=document.getElementById('nav');n.classList.toggle('open');this.setAttribute('aria-expanded',n.classList.contains('open'))});
-/* phone menu: a tap on Programs, Industries or Help opens its list right there (a second tap goes to the page) */
-document.querySelectorAll('.links > .dd > a').forEach(function(a){a.addEventListener('click',function(e){
-  var nav=document.getElementById('nav');if(!nav.classList.contains('open'))return;var d=a.parentNode;
-  if(!d.classList.contains('show')){e.preventDefault();document.querySelectorAll('.links > .dd.show').forEach(function(x){if(x!==d)x.classList.remove('show')});d.classList.add('show')}})});
-</script>
+${header(up, RD_ACTIVE[active] || active, { industries: INDUSTRIES, resources: RESOURCES })}
 <main id="main" tabindex="-1">${body(up)}</main>
-<footer><div class="c">
-  <div class="fcols">
-    <div>${logoLink(up)}<p style="margin:0;max-width:300px">Windows software for small businesses. Work offline and keep your records on your PC.</p></div>
-    <div class="fprogs"><h2 class="fh">Programs</h2><div class="fpcols">
-      <div><h3 class="fsub">Free</h3>${PROGRAMS.filter((p) => p.free).map((p) => `<a href="${up}programs/${p.id}.html">${p.short === 'Central' ? 'Riyeser Central' : p.short}</a>`).join('')}${WEB_TOOLS.map((t) => `<a href="${t.href}" target="_blank" rel="noopener">${esc(t.short)}</a>`).join('')}</div>
-      <div><h3 class="fsub">Paid</h3>${PROGRAMS.filter((p) => !p.free).map((p) => `<a href="${up}programs/${p.id}.html">${p.short === 'Central' ? 'Riyeser Central' : p.short}</a>`).join('')}</div></div></div>
-    <div class="flinks">
-      <div><h2 class="fh">Industries</h2>${INDUSTRIES.map((i) => `<a href="${indLink(i, up)}">${esc(i.name)}</a>`).join('')}</div>
-      <div><h2 class="fh">Help</h2><a href="${up}help.html">Help Centre</a><a href="${up}help/start.html">Getting started</a><a href="${up}downloads.html">Downloads</a><a href="${up}hardware.html">Hardware</a><a href="${up}countries.html">Countries</a><a href="${up}releases.html">Release notes</a><a href="/link/?contact">Contact support</a><a class="fmail" href="mailto:${EMAIL}">${EMAIL}</a></div>
-      <div><h2 class="fh">Riyeser</h2><a href="${up}pricing.html">Pricing</a><a href="${up}programs.html#free">Free online tools</a><a href="${up}features.html">What works today</a><a href="${up}trust.html">Trust &amp; security</a><a href="/link/?signup">Create an account</a><a href="${up}developers/">Developers</a><a href="${up}terms.html">Terms of use</a></div>
-    </div>
-  </div>
-  <div class="fbase"><span>© ${new Date().getFullYear()} Riyeser</span><span class="fwin"><span>For Windows 10 &amp; 11</span><span>Most programs work offline</span><span>Free trials: no account or card</span></span></div></div></footer>
+${footer(up, { industries: INDUSTRIES })}
 <script>/* links inside cards and menus (data-href) */
 document.addEventListener('click',function(e){var x=e.target.closest&&e.target.closest('[data-href]');if(!x)return;e.preventDefault();e.stopPropagation();location.href=x.getAttribute('data-href')},true);
 document.addEventListener('keydown',function(e){var x=e.target.closest&&e.target.closest('[data-href]');if(x&&(e.key==='Enter'||e.key===' ')){e.preventDefault();location.href=x.getAttribute('data-href')}});</script>
 <script>/* the Help Centre search button: open the first result, or go to the box */
 document.querySelectorAll('[data-gosearch]').forEach(function(b){b.addEventListener('click',function(){var a=document.querySelector('#hres a');if(a)location.href=a.href;else document.getElementById('hq').focus()})});</script>
+<script>${RD_JS}</script>
 ${TRAFFIC}
 </body>
 </html>
@@ -1111,88 +1116,26 @@ const ctaBlock = (up, title = 'Try Riyeser free', text = 'Download, install in o
 
 // ---------- home ----------
 page({
-  path: 'index.html', title: 'Riyeser – All-in-One Small Business Software', active: '',
-  description: 'Riyeser: accounting, invoicing, payroll, bookings, point of sale and business communications for small businesses. Free tools, and paid programs free for 90 days.',
-  body: (up) => `
-${homeHero(up)}
-${homeStrip(up)}
-
-<section class="c sol-sec" aria-labelledby="sol-h">
-  <div class="sol-head"><h2 class="h2" id="sol-h">Solutions for every business</h2><a class="more" href="${up}industries.html">Explore all industries ${ARR}</a></div>
-  <div class="sols">${HOME_INDUSTRIES.map((id) => solCard(INDUSTRIES.find((i) => i.id === id), up)).join('')}</div>
-</section>
-
-<section class="c duo-sec"><div class="duo">
-  <div class="duo-free"><div><h2>Start with <span>free software</span></h2><p>Everyday business tools at no cost. Add a paid program when you're ready.</p></div>
-    <ul class="freetiles">${FREE_TOOLS.slice().sort((x, y) => ['invoices', 'documents', 'pdf', 'central'].indexOf(x) - ['invoices', 'documents', 'pdf', 'central'].indexOf(y)).map((id) => { const p = prog(id);
-      return `<li><a href="${up}programs/${id}.html"><img src="${up}assets/apps/${id}.png" alt="" width="44" height="44"><b><small>Riyeser</small>${esc(p.short)}</b><span class="fbadge">Free</span></a></li>`; }).join('')}</ul></div>
-  <div class="duo-sys"><h2>One connected system</h2><div class="duo-row"><div class="duo-t"><p>Your programs share one company file, and every one opens from Riyeser Central.</p>
-    <a class="more" href="${up}features.html">See what works today ${ARR}</a></div>
-    <img src="${up}assets/shots/central-home-900.webp" srcset="${up}assets/shots/central-home-900.webp 900w, ${up}assets/shots/central-home.webp 1280w" sizes="(max-width: 900px) 92vw, 340px" width="1280" height="600" alt="Riyeser Central home screen: a tile for each program with what needs you, and an Add a program tile" loading="lazy"></div></div>
-</div></section>
-
-<section class="c tp-sec" aria-labelledby="tp-h"><h2 class="sr-only" id="tp-h">Why businesses choose Riyeser</h2><ul class="tpoints">
-  <li>${li('clock', '')}<div><h3>Save time</h3><p>Quote to invoice in one click, and till sales go straight into your books.</p></div></li>
-  <li>${li('layers', '')}<div><h3>Work your way</h3><p>On your PC, with online extras when you want them.</p></div></li>
-  <li>${li('shield', '')}<div><h3>Your data stays yours</h3><p>Your records stay on your own PC. <a href="${up}trust.html">Trust &amp; security</a></p></div></li>
-  <li>${li('headset', '')}<div><h3>Help when you need it</h3><p>Step-by-step guides, and real people to ask. <a href="${up}help.html">Help &amp; support</a></p></div></li>
-</ul></section>
-
-${demoSection(up)}
-
-<section class="finder pglance" id="find" aria-labelledby="find-h"><div class="c">
-  <div class="pg-head"><div><span class="eyebrow">Pricing at a glance</span><h2 class="h2" id="find-h">Find the right software for your business</h2></div>
-    <p class="sub">Free tools forever. Every paid program is free for 90 days, then one price per business with ${PRICE.users_included} users included. <a class="more" href="${up}pricing.html">See pricing and bundles ${ARR}</a></p></div>
-  ${grouped(PROGRAMS, (l) => `<div class="frow">${l.map((p) => `<a href="${up}programs/${p.id}.html"><img src="${up}assets/apps/${p.id}.png" alt="" width="40" height="40" loading="lazy"><span class="fname">${esc(p.short === 'Central' ? 'Central' : p.short)}</span><small class="fprice${p.comesWith ? ' with' : p.free ? ' free' : ''}">${p.comesWith ? esc(withShort(p)) : p.free ? 'Free' : `${usd(PRICE[MOD[p.id]])}/month`}</small></a>`).join('')}${l[0].free ? WEB_TOOLS.map((t) => `<a href="${t.href}" target="_blank" rel="noopener"><img src="${up}assets/apps/${t.icon}.png" alt="" width="40" height="40" loading="lazy"><span class="fname">${esc(t.short)}</span><small class="fprice free">Free</small></a>`).join('') : ''}</div>`, (t) => `<p class="ghead">${esc(t)}</p>`)}
-  ${connectTeaser()}
-</div></section>
-
-${connectSection(up)}
-
-<section class="band-hero" id="how" style="border-top:1px solid var(--line)"><div class="c">
-  <span class="eyebrow">How it works</span>
-  <h2 class="h2">Up and running in three minutes</h2>
-  <p class="sub">No account, no card and no admin password.</p>
-  <div class="steps3">
-    <div class="step"><span class="n">1</span>${li('download')}<div><h3>Download</h3><p>Get Riyeser Central for Windows.</p></div></div><span class="to">${ARR}</span>
-    <div class="step"><span class="n">2</span>${li('monitor')}<div><h3>Install</h3><p>It installs itself in a few seconds, just for you.</p></div></div><span class="to">${ARR}</span>
-    <div class="step"><span class="n">3</span>${li('layers')}<div><h3>Add programs</h3><p>Choose the Riyeser programs you need. Central keeps them updated.</p></div></div>
-  </div>
-</div></section>
-
-<section class="c">
-  <div class="safe">
-    <div><span class="k">Your business, your computer</span><h2>Safe by design</h2>
-      <p>Your books, staff records and files stay on your own PC, not on someone else's server. Nothing is deleted without asking, and almost everything can be undone.</p></div>
-    <ul class="ticks" style="margin:0"><li>Works with no internet: on site, in the car, anywhere</li><li>Forgot your password? Reset it on the PC without losing anything</li><li>Payroll keeps a backup every day</li><li>Riyeser Documents keeps deleted documents for 30 days, and a history of who did what</li>${ASBUILT ? '<li>Want online access too? As Built can sync to an online account when you choose</li>' : '<li>Riyeser Link chat and calls work online, on the PC and on phones</li>'}</ul>
-  </div>
-</section>
-
-<section class="c" style="padding-top:0;max-width:920px">
-  <h2 class="h2 center">Frequently asked questions</h2>
-  <div class="faq" style="margin-top:26px">
-  <details><summary>What does it cost?</summary><p>Riyeser Central, Riyeser Documents, Riyeser Invoices and PDF are free forever. Every paid program is free for 90 days with no card. After that, each one is a set price per business — not per person — with 3 users included: Accounting Basics ${usd(PRICE.basic)} a month, Accounting Plus ${usd(PRICE.plus)} (it includes Basics), Bookings ${usd(PRICE.bookings)}, Riyeser Link ${usd(PRICE.calls)} (chat, calls and office phones), Payroll ${usd(PRICE.payroll)} (unlimited employees), POS ${usd(PRICE.pos)} (1 till, unlimited cashiers) and Riyeser Estimate ${usd(PRICE.estimate)} (free for 90 days from the first time you use it).${ASBUILT ? ` As Built, for the building industry, is ${usd(PRICE.as_built)}.` : ''} Extra users are ${usd(PRICE.extra_user)} a month each, for each program, and your accountant signs in free. Bundles save more: ${BUNDLES.map((x) => `${x.name} ${usd(x.price)}`).join(', ')}. All prices are in US dollars, and 2 months are free if you pay yearly. See <a class="more" href="${up}pricing.html">Pricing</a>.</p></details>
-  <details><summary>Does it need the internet?</summary><p>Not for everyday work: Accounting, Invoices, Bookings, POS, Payroll, Estimate, Documents and PDF all work offline on your PC, and desk phones in the office keep calling each other. You need the internet to download and update programs, to buy and to check a paid plan (at least once every 30 days), and for Riyeser Link chat and calls, bookings and orders from your website, measuring on the map in Estimate and sending emails.${ASBUILT ? ' As Built can optionally sync to an online account.' : ''} See <a class="more" href="${up}features.html">what works today</a>.</p></details>
-  <details><summary>What computer do I need?</summary><p>A PC with Windows 10 or 11.${ASBUILT ? ' As Built also works in any web browser, on phones and tablets.' : ' Riyeser Link also works in any web browser, on phones and tablets.'}</p></details>
-  <details><summary>Where do I start?</summary><p>Download Riyeser Central. It's the home screen for every program and shows you what else you can add. The <a class="more" href="${up}help/start.html">Getting started guide</a> walks you through it.</p></details>
-  <details><summary>What if I get stuck?</summary><p>The <a class="more" href="${up}help.html">Help Centre</a> has a step-by-step guide for every program, or email <a class="more" href="mailto:${EMAIL}">${EMAIL}</a> and a real person will reply.</p></details>
-  </div>
-</section>
-<section class="c endband-sec"><div class="endband"><div><h2>Ready to run your business better?</h2><p>Start with the free tools today, and try any paid program free for 90 days.</p></div>
-<div class="ctas"><a class="btn t big" href="${up}downloads.html">${WINDL}</a><a class="btn glass big" href="#demo">${PLAY} See how it works</a></div></div></section>
-${MBAR}`,
+  path: 'index.html', title: 'Riyeser – Free Tools, Pro Tools and Business Software', active: '',
+  description: 'Riyeser: free online tools, professional applications and business software for accounting, payroll, point of sale, bookings and team communications. Built in Fiji.',
+  body: (up) => homeBody(up, { industries: INDUSTRIES, howSection: demoSection(up) }),
 });
 
-// ---------- all programs ----------
-page({
-  path: 'programs.html', title: 'All programs — Riyeser', active: 'programs',
-  description: `All ${PROGRAMS.length} Riyeser programs for small businesses: accounting, invoicing, point of sale, bookings, estimating, payroll, team chat, phones, documents and PDF.`,
-  body: (up) => `${bandHero({ eyebrow: 'Programs', title: 'All programs', lead: 'A complete range of Riyeser programs to run and support your business. Start with Riyeser Central and add what you need.' })}
-<section class="c blk first">${progGrid(PROGRAMS.filter((p) => p.id !== 'services'), up, (t) => `<div class="shead small"${t === FREE_HEAD ? ' id="free"' : ''}><h2>${esc(t)}</h2></div>`)}</section>
-${ASBUILT ? `<section class="c blk">${shead('For the building industry', 'A separate program for trades and construction, priced on its own.')}<div class="grid pgrid">${progCard(prog('services'), up)}</div></section>` : ''}
-<section class="c blk" id="editions">${shead('Accounting Basics or Accounting Plus?', 'Two editions of the same books. Pick the one that fits today, and switch any time.', 'Accounting')}${editionsBlock(up)}<h3 class="cmp-h">Feature by feature</h3>${ACC_CMP(up)}</section>
-${ctaBlock(up, 'Start with Riyeser Central', "It's the home screen for every program, and it keeps them all up to date.")}`,
-});
+// ---------- all products (the catalogue), collections and products in development ----------
+page({ path: 'products.html', title: 'All products — Riyeser', active: '', description: `Every Riyeser product in one place: ${PRODUCTS.length} free tools, Pro Tools and Business Suite programs, with search and filters.`, body: (up) => productsBody(up) });
+for (const c of COLLECTIONS) {
+  if (c.id === 'free') continue; // the Free Tools page is written into tools/ after the tools are copied (below)
+  page({ path: `${c.href}index.html`, title: `${c.name} — Riyeser`, active: c.id, description: `${c.name}: ${c.tagline} ${c.hero}`,
+    jsonld: [crumbs([['Home', ''], [c.name, c.href]])], body: (up) => collectionBody(c, up) });
+}
+page({ path: 'tools/index.html', title: 'Free Tools — Riyeser', active: 'free', description: `Free Tools from Riyeser: ${COLLECTIONS[0].tagline} QR codes, file conversion, business calculators, notes, tasks, scanning, templates and image editing in your browser.`,
+  jsonld: [crumbs([['Home', ''], ['Free Tools', 'tools/']])], body: (up) => collectionBody(COLLECTIONS[0], up) });
+for (const p of PRODUCTS.filter((x) => x.status === 'dev')) {
+  page({ path: `products/${p.id}.html`, title: `${p.name} (in development) — Riyeser`, active: p.collection, description: `${p.name}: ${p.summary} In development: not available yet.`,
+    jsonld: [crumbs([['Home', ''], ['Products', 'products.html'], [p.name, `products/${p.id}.html`]])], body: (up) => devBody(p, up) });
+}
+
+// programs.html (all programs) is now products.html: the old address forwards there (redirects, below).
 
 // ---------- industries ----------
 for (const ind of INDUSTRIES) {
@@ -1401,6 +1344,7 @@ ${ctaBlock(up, 'Need a hand getting started?', 'Our step-by-step guides use the 
 {
   const P = PRICE;
   const ROWS = [
+    ['invoices', 'Invoices', 'invoices', 'Quotes, invoices, customers and getting paid. Included in Accounting Basics and Plus. Businesses that used it free before keep it free.'],
     ['basic', 'Accounting Basics', 'accounting-basics', 'Invoices, quotes, customers, stock, money in and out, GST and profit &amp; loss.'],
     ['plus', 'Accounting Plus', 'accounting', 'Everything in Basics, plus bank reconciliation, statement import, BAS, journals, jobs and budgets. You pay for Plus <b>instead of</b> Basics, never both.'],
     ['bookings', 'Bookings', 'bookings', 'Jobs, appointments and table bookings on one calendar.'],
@@ -1411,11 +1355,11 @@ ${ctaBlock(up, 'Need a hand getting started?', 'Our step-by-step guides use the 
     ['pos', 'POS', 'pos', 'Point-of-sale software for shops, cafés and restaurants. Every sale goes into your books.'],
     ...(ASBUILT ? [['as_built', 'As Built', 'services', 'Services on your drawings, for the building industry. Doesn\'t need Accounting.']] : []),
   ];
-  const CALC = ROWS.filter(([m]) => PRICE[m] != null);
+  const CALC = ROWS.filter(([m]) => PRICE[m] != null && m !== 'invoices'); // Invoices can't be bought online yet
   // What the number next to each program in the calculator counts
   const UNIT = { pos: 'Tills', payroll: 'Office users', bookings: 'Staff calendars', calls: 'People' };
   const FREE = [['central', 'Riyeser Central', 'Your home screen, and it installs and updates the rest'], ['documents', 'Riyeser Documents', 'Scan, file and find every office document'],
-    ['invoices', 'Riyeser Invoices', 'Quotes, invoices and getting paid'], ['pdf', 'Riyeser PDF', 'Fill, sign, combine and edit PDFs']];
+    ['pdf', 'Riyeser PDF', 'Fill, sign, combine and edit PDFs']];
   const half = (n) => usd(n / 2);
   const NAME = Object.fromEntries(CALC.map(([m, n]) => [m, n]));
   const APP = Object.fromEntries(CALC.map(([m, , id]) => [m, id]));
@@ -1431,20 +1375,10 @@ ${ctaBlock(up, 'Need a hand getting started?', 'Our step-by-step guides use the 
     ${buyBtns(x.mods.join(','))}</div>`;
   page({
     path: 'pricing.html', title: 'Riyeser pricing — free tools, one price per program, and bundles', active: 'pricing',
-    description: `All prices in US dollars, per business per month, with 3 users included in each program. Riyeser Central, Riyeser Documents, Invoices and PDF are free forever. Accounting Basics is ${usd(P.basic)}, Accounting Plus ${usd(P.plus)}, Bookings ${usd(P.bookings)}, Riyeser Link ${usd(P.calls)}, Payroll ${usd(P.payroll)}, POS ${usd(P.pos)} and Riyeser Estimate ${usd(P.estimate)}. Bundles from ${usd(Math.min(...BUNDLES.map((x) => x.price)))}. Every paid program is free for 90 days, no card.`,
+    description: `All prices in US dollars, per business per month, with 3 users included in each program. Riyeser Central, Riyeser Documents and PDF are free forever. Invoices is ${usd(P.invoices)}, Accounting Basics ${usd(P.basic)}, Accounting Plus ${usd(P.plus)}, Bookings ${usd(P.bookings)}, Riyeser Link ${usd(P.calls)}, Payroll ${usd(P.payroll)}, POS ${usd(P.pos)} and Riyeser Estimate ${usd(P.estimate)}. Bundles from ${usd(Math.min(...BUNDLES.map((x) => x.price)))}. Every paid program is free for 90 days, no card.`,
     body: (up) => `
-${bandHero({ title: 'Pricing', lead: `Start free. Pay only for the programs you use: one price per business per month, with ${P.users_included} users included in each. Take programs together in a bundle and pay less.` })}
+${pricingTop(up)}
 <section class="c" style="padding-bottom:10px">
-  <p class="usdnote" id="usd"><b>All prices in US dollars (US$)</b>, per business, per month. Your bill shows the exact amount before you pay. Pay yearly and get 2 months free.</p>
-  ${EARLY_BIRD ? `<div class="earlybox" id="early"><div class="big">🐣</div><div><b>Early bird: 50% off for your first 12 months</b><p>For the first 100 businesses to buy. Half price on each program, bundle and extra user for 12 months (extra companies in Accounting stay full price) — for example Accounting Basics is ${half(P.basic)} a month instead of ${usd(P.basic)}, and the ${esc(big.name)} bundle ${half(big.price)} instead of ${usd(big.price)} — then the normal price. The offer ends when 100 businesses have it.</p></div></div>` : ''}
-
-  <div id="bundles">
-  <h2 class="h2" style="margin-top:8px">Bundles</h2>
-  <p class="sub">Programs that work together, for one lower price. You can move up to a bigger bundle any time, and billing always gives you the bundle price when your programs make one. Riyeser Estimate isn't part of any bundle.</p>
-  <p class="bswipe" aria-hidden="true">Swipe for more bundles →</p>
-  <div class="plans bundles">${BUNDLES.map((x) => bundleCard(x, up)).join('')}</div>
-  </div>
-
   <h2 class="h2" style="margin-top:44px">Price list</h2>
   <div class="ptable-wrap"><table class="ptable">
     <thead><tr><th>Program</th><th>Price per business</th></tr></thead>
@@ -1509,10 +1443,10 @@ ${ASBUILT ? `<section class="c" id="as-built" style="padding-top:0">
   <h2 class="h2">Questions</h2>
   <details class="phfold" open><summary>Show the questions ▾</summary>
   <details open><summary>Is it per person?</summary><p>No — per business. Each paid program is one price for the whole business, with ${P.users_included} users included. After that, each extra user is ${usd(P.extra_user)} a month for that program. For example, a business where 5 people use Accounting Plus and Riyeser Link, and 2 office staff run Payroll for 12 employees:</p><ul class="ex"><li>Accounting Plus: ${usd(P.plus)}, plus 2 extra users at ${usd(P.extra_user)} each (${usd(2 * P.extra_user)}) = <b>${usd(P.plus + 2 * P.extra_user)}</b></li><li>Riyeser Link: ${usd(P.calls)}, plus 2 extra users at ${usd(P.extra_user)} each (${usd(2 * P.extra_user)}) = <b>${usd(P.calls + 2 * P.extra_user)}</b></li><li>Payroll: ${usd(P.payroll)}. The 2 office staff are within the ${P.users_included} included, and the 12 employees who clock in are free = <b>${usd(P.payroll)}</b></li><li>Total: <b>${usd(P.plus + P.calls + P.payroll + 4 * P.extra_user)} a month</b></li></ul><p>Their accountant signs in free. The free programs have no user charges.</p></details>
-  <details><summary>How do bundles work?</summary><p>A bundle is a set of programs for one lower price: Shop (Accounting Basics, POS and Riyeser Link) ${usd(BUNDLES[0].price)}, Office (Accounting Basics, Payroll and Riyeser Link) ${usd(BUNDLES[1].price)}, and Business (Accounting Plus, Bookings, Riyeser Link, Payroll and POS) ${usd(big.price)}. Each program in a bundle still includes ${P.users_included} users; extra users are ${usd(P.extra_user)} a month and extra tills ${usd(P.extra_till)}. You don't have to choose a bundle: when the programs you pick make one, you're charged the bundle price by itself. Move up to a bigger bundle any time. The early bird half price applies to bundles too.</p></details>
+  <details><summary>How does the bundle work?</summary><p>The ${esc(big.name)} bundle is Accounting Plus, Bookings, Riyeser Link, Payroll and POS for ${usd(big.price)} a month. Each program in it still includes ${P.users_included} users; extra users are ${usd(P.extra_user)} a month and extra tills ${usd(P.extra_till)}. You don't have to choose it: when the programs you pick make the bundle, you're charged the bundle price by itself. The launch offer applies to the bundle too.</p></details>
   <details><summary>Why US dollars?</summary><p>Riyeser is used by businesses in more than one country, so one price in one currency keeps it simple and fair for everyone. Your bank or card changes it into your own currency when you pay. Your bill shows the exact amount in US dollars before you pay.</p></details>
   <details><summary>Basics or Plus?</summary><p>Start with Accounting Basics (${usd(P.basic)} a month) if you need invoices, stock and simple money in and out. Choose Accounting Plus (${usd(P.plus)} a month) for bank reconciliation, BAS, journals, jobs and budgets. Plus includes everything in Basics, so you only ever pay for one: moving up is ${usd(P.plus - P.basic)} a month more, and your books carry straight over.</p></details>
-  <details><summary>Are the free programs really free?</summary><p>Yes. Riyeser Central, Riyeser Documents, Riyeser Invoices and Riyeser PDF are free forever, with no card, no time limit and no user charges. The paid programs are optional: add them only if you need them.</p></details>
+  <details><summary>Are the free programs really free?</summary><p>Yes. Riyeser Central, Riyeser Documents and Riyeser PDF are free forever, and so are the Free Tools that open in your browser, with no card, no time limit and no user charges. The paid programs are optional: add them only if you need them.</p></details>
   <details id="link-compare"><summary>Riyeser Link or Riyeser Link Office?</summary><p>Riyeser Link Office comes with Riyeser Link: one price for both. Neither one calls outside phone numbers or emergency services.</p>${LINK_CMP(up)}</details>
   <details><summary>Is Riyeser Link free?</summary><p>Riyeser Link is now a paid program (${usd(P.calls)} a month, ${P.users_included} users included, free for 90 days). It covers everything in one: chat, calls, desk phones, Riyeser Link Office (your office phone system) and ${STORAGE_GB.link} GB of space for files shared in chat. Businesses that already used Riyeser Link get 90 free days from the change. If it isn't paid after that, your chats stay and can still be read; only sending new messages waits until Riyeser Link is added from your Riyeser home page. Nothing is deleted.</p></details>
   <details><summary>How does the free trial work?</summary><p>Every paid program — Accounting Basics, Accounting Plus, Bookings, Riyeser Link, Payroll, POS and Riyeser Estimate${ASBUILT ? ', and As Built for the building industry' : ''} — is free for 90 days (Riyeser Estimate from the first time you use it). No card. The programs show how many days are left, and when the trial ends nothing is deleted: you keep every record and can still look and print; only adding new work waits for a licence.</p></details>
@@ -1521,7 +1455,7 @@ ${ASBUILT ? `<section class="c" id="as-built" style="padding-top:0">
   <details><summary>Is hosting included?</summary><p>No. Riyeser programs run on your own PCs, and your company files stay with you. The file space in Riyeser Link is only for files shared in chat. Website hosting and email hosting are not part of any plan. If Riyeser offers them later, they will be separate services with their own prices.</p></details>
   <details><summary>How do extra companies work?</summary><p>Your plan includes one company in Riyeser Accounting. Groups, trusts and bookkeepers can add more for ${usd(P.extra_company)} a month per extra company, with one sign-in. If you stop paying for one, its books stay — they open read-only until you add it back.</p></details>
   <details><summary>How does paying yearly work?</summary><p>Pay for 10 months and get 12: the yearly price is 10 times the monthly price, so 2 months are free. It works the same for bundles.</p></details>
-  ${EARLY_BIRD ? `<details><summary>How does the early bird offer work?</summary><p>The first 100 businesses to buy pay half price for their first 12 months, on each program, bundle and extra user (not on extra companies) — for example ${half(P.basic)} instead of ${usd(P.basic)} a month for Accounting Basics. After 12 months the normal price applies. Once 100 businesses have it, the offer ends; we won't extend it or run a fake countdown.</p></details>` : ''}
+  <details><summary>How does the launch offer work?</summary><p>Every business gets ${OFFER.percent}% off its first ${OFFER.months} months of paid programs, after the 90-day free trial: on each program, the bundle, extra users and extra tills (not extra Accounting companies). For example, Accounting Basics is ${half(P.basic)} a month instead of ${usd(P.basic)}, and a ${usd(COLLECTION_PRICE.business)} Business Suite program is ${half(COLLECTION_PRICE.business)}. After ${OFFER.months} months the normal price applies.</p></details>
   <details><summary>Can I cancel?</summary><p>Yes, any time. Your programs keep working until the end of the time you've paid for. After that nothing is deleted: the records on your PC stay yours (with each program's daily backups), and Riyeser Link chats can still be read. Only new work in that program waits until it's paid again. See <a class="more" href="${up}trust.html">Trust &amp; security</a>.</p></details>
   <details><summary>How do I buy?</summary><p>Press <b>Buy now</b> next to a program or bundle (or <b>Buy this plan</b> in the price calculator). Create your free Riyeser account, or sign in, and choose how many users and monthly or yearly. Then pay by <b>bank transfer</b>, or with <b>PayPal</b> where it is offered (a card or your PayPal balance; it renews by itself until you cancel), as shown when you buy. With bank transfer, we give you an invoice with the bank details and a reference, and the program switches on when the money arrives. Your free days aren't lost: paid time starts when your 90-day trial ends, unless you choose <b>Buy now: start my paid plan today</b>. Questions? Email <a class="more" href="mailto:${EMAIL}?subject=${encodeURIComponent('Buying Riyeser')}">${EMAIL}</a>.</p></details>
   </details>
@@ -1560,13 +1494,13 @@ function draw(e){
   var q='/link/?signup&add='+pl.mods.join(',')+(u?'&u='+u:'')+(tills>1&&pl.mods.indexOf('pos')>=0?'&tills='+tills:'')+(y.checked?'&period=yearly':''),cb=document.getElementById('calcbuy');
   cb.hidden=!pl.mods.length;document.getElementById('calcfree').href=q;document.getElementById('calcpay').href=q+'&buy=1';
   bl.textContent='';
-  if(!pl.mods.length){per.appendChild(li('Free tools only','US$0'));t.textContent='US$0 a month';note.textContent='Central, Documents, Invoices and PDF are free forever.';if(eb)eb.textContent='';return}
+  if(!pl.mods.length){per.appendChild(li('Free tools only','US$0'));t.textContent='US$0 a month';note.textContent='Central, Documents, PDF and the Free Tools are free forever.';if(eb)eb.textContent='';return}
   if(y.checked){t.textContent=money(m*10)+' a year';note.textContent=money(m)+' a month × 10: 2 months free.'}
   else{t.textContent=money(m)+' a month';note.textContent='After the 90-day free trial. Per business, not per person.'}
   var top=B.filter(function(x){return x.popular})[0],big=planPrice(P,B,pl.mods.concat(top.mods),users,tills),msg=pl.bundle?'✓ Bundle price: you save '+money(pl.saves)+' a month.':'';
   if(pl.bundle!==top.id&&big.bundle===top.id&&big.total<=pl.total+0.001)msg+=(msg?' ':'')+'Tip: the '+top.name+' bundle has all of these and more for '+money(big.total)+' a month.';
   bl.textContent=msg;
-  if(EB&&eb){var e1=pl.total/2+cos;eb.textContent='🐣 Early bird: '+(y.checked?money(e1*10)+' for your first year':money(e1)+' a month for your first 12 months')+'.'}
+  if(EB&&eb){var e1=pl.total*(100-${OFFER.percent})/100+cos;eb.textContent='Launch offer: '+money(e1)+' a month for your first ${OFFER.months} months.'}
 }
 document.querySelectorAll('[data-step]').forEach(function(x){x.addEventListener('click',function(){var el=x.parentNode.querySelector('[data-u]'),mx=+el.max;el.value=Math.max(1,Math.min(mx,whole(el,mx)+parseInt(x.dataset.step,10)));var cb=box(el.dataset.u);if(!cb.checked){cb.checked=true;draw({target:cb})}else draw()})});
 document.querySelectorAll('[data-c]').forEach(function(x){x.addEventListener('click',function(){c.value=Math.max(1,Math.min(200,whole(c,200)+parseInt(x.dataset.c,10)));draw()})});
@@ -1870,6 +1804,7 @@ const redirect = (path, to, label) => { const f = join(OUT, path); mkdirSync(dir
   writeFileSync(f, `<!doctype html><meta charset="utf-8"><title>${label} — Riyeser</title><meta http-equiv="refresh" content="0; url=${to}"><link rel="canonical" href="${to}"><p>Moved to <a href="${to}">${label}</a>.</p>`); };
 redirect('faq.html', ASBUILT ? `${BASE}programs/services.html#faq` : `${BASE}help.html`, ASBUILT ? 'As Built questions and answers' : 'Riyeser Help Centre');
 redirect('support.html', `${BASE}help.html`, 'Riyeser Help Centre');
+redirect('programs.html', `${BASE}products.html`, 'All Riyeser products');
 // Renamed programs: their old pages forward to the new ones (keeping any #section).
 const redirectKeep = (path, to, label) => { const f = join(OUT, path); mkdirSync(dirname(f), { recursive: true });
   writeFileSync(f, `<!doctype html><meta charset="utf-8"><title>${label} — Riyeser</title><meta http-equiv="refresh" content="0; url=${to}"><link rel="canonical" href="${SITE}/${to.replace(/^(\.\.\/)+/, '')}"><script>location.replace(${JSON.stringify(to)}+location.search+location.hash)</script><p>Moved to <a href="${to}">${label}</a>.</p>`); };
@@ -1892,7 +1827,7 @@ if (!SUBFOLDER) writeFileSync(join(OUT, 'CNAME'), 'riyeser.com\n');
 // Riyeser HQ (staff only), the old /team/ copy of Riyeser Link and the signing page (/sign/) stay out of search engines. The Link app (/link/), the
 // download hand-off pages and the booking page shell carry a noindex tag instead, so crawlers can still read it.
 if (!SUBFOLDER) writeFileSync(join(OUT, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /hq/\nDisallow: /team/\nDisallow: /sign/\nSitemap: ${SITE}/sitemap.xml\n`);
-const urls = ['', 'programs.html', 'industries.html', 'downloads.html', 'pricing.html', 'features.html', 'trust.html', 'hardware.html', 'countries.html', 'releases.html', 'help.html', 'terms.html', ...INDUSTRIES.map((i) => `industries/${i.id}.html`), ...PROGRAMS.map((p) => `programs/${p.id}.html`), ...guidesFor({ EMAIL, SERVICES_APP, up: '' }).map((g) => `help/${g.id}.html`), ...DEV_PAGES.map(([p]) => (p === 'index' ? 'developers/' : `developers/${p}.html`)), ...(SUBFOLDER ? [] : TOOL_PAGES)];
+const urls = ['', 'products.html', 'pro/', 'business/', ...PRODUCTS.filter((p) => p.status === 'dev').map((p) => `products/${p.id}.html`), 'industries.html', 'downloads.html', 'pricing.html', 'features.html', 'trust.html', 'hardware.html', 'countries.html', 'releases.html', 'help.html', 'terms.html', ...INDUSTRIES.map((i) => `industries/${i.id}.html`), ...PROGRAMS.map((p) => `programs/${p.id}.html`), ...guidesFor({ EMAIL, SERVICES_APP, up: '' }).map((g) => `help/${g.id}.html`), ...DEV_PAGES.map(([p]) => (p === 'index' ? 'developers/' : `developers/${p}.html`)), ...(SUBFOLDER ? [] : TOOL_PAGES)];
 const LASTMOD = new Date().toISOString().slice(0, 10);
 writeFileSync(join(OUT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${SITE}/${u}</loc><lastmod>${LASTMOD}</lastmod></url>`).join('\n')}\n</urlset>\n`);
 // Missing pages: the booking page's shell, which shows a business's booking page for /book/<address> and "That page
@@ -1914,5 +1849,5 @@ writeFileSync(join(OUT, 'versions.json'), JSON.stringify({
 const PAGE_PATHS = new Set();
 for (const [file, html] of PAGES) { writeFileSync(file, withCsp(await minifyHtml(html))); PAGE_PATHS.add(file); }
 await minifyDir(OUT, PAGE_PATHS);
-if (!SUBFOLDER) cpSync(join(ROOT, 'tools'), join(OUT, 'tools'), { recursive: true });
+if (!SUBFOLDER) cpSync(join(ROOT, 'tools'), join(OUT, 'tools'), { recursive: true, filter: (src) => src !== join(ROOT, 'tools', 'index.html') }); // tools/index.html is the Free Tools page
 console.log('Built', urls.length, 'pages into', OUT);
