@@ -1118,7 +1118,7 @@ const ctaBlock = (up, title = 'Try Riyeser free', text = 'Download, install in o
 // ---------- home ----------
 page({
   path: 'index.html', title: 'Riyeser – Free Tools, Pro Tools and Business Software', active: '',
-  description: 'Riyeser: free online tools, professional applications and business software for accounting, payroll, point of sale, bookings and team communications. Built in Fiji.',
+  description: 'Riyeser: free online tools, professional applications and business software for accounting, payroll, point of sale, bookings and team communications.',
   body: (up) => homeBody(up, { industries: INDUSTRIES, howSection: demoSection(up) }),
 });
 

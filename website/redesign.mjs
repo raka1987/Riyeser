@@ -79,7 +79,7 @@ export function header(up, active, { industries, resources }) {
 export function footer(up, { industries }) {
   const col = (c) => `<div><h2 class="rfh">${esc(c.name)}</h2>${inCollection(c.id).filter((p) => !p.hidden && p.status === 'live').map((p) => `<a href="${link(p, up)}"${tgt(p)}>${esc(p.name)}</a>`).join('')}<a class="rf-all" href="${up}${c.href}">View all${inCollection(c.id).some((p) => p.status === 'dev') ? ', and what\'s in development' : ''}</a></div>`;
   return `<footer class="rfoot"><div class="rwrap">
-  <div class="rfoot-top"><div class="rfoot-brand"><a href="${up}index.html" aria-label="Riyeser home"><img src="${up}assets/logo-wordmark.svg" alt="Riyeser" width="150" height="47"></a><p>Your work. Your business. Your Riyeser.</p><p class="rf-small">Built in Fiji for the Pacific and beyond.</p></div>
+  <div class="rfoot-top"><div class="rfoot-brand"><a href="${up}index.html" aria-label="Riyeser home"><img src="${up}assets/logo-wordmark.svg" alt="Riyeser" width="150" height="47"></a><p>Your work. Your business. Your Riyeser.</p><p class="rf-small">Made for the Pacific and beyond.</p></div>
   <div class="rfoot-cols">${COLLECTIONS.map(col).join('')}
     <div><h2 class="rfh">Industries</h2>${industries.map((i) => `<a href="${up}industries/${i.id}.html">${esc(i.name)}</a>`).join('')}</div>
     <div><h2 class="rfh">Help</h2><a href="${up}help.html">Help Centre</a><a href="${up}help/start.html">Getting started</a><a href="${up}downloads.html">Downloads</a><a href="${up}hardware.html">Hardware</a><a href="${up}countries.html">Countries</a><a href="${up}releases.html">Release notes</a><a href="${up}faq.html">FAQ</a><a href="/link/?contact">Contact support</a></div>
@@ -95,8 +95,8 @@ export const productCard = (p, up, { photo = false } = {}) => `<a class="rcard${
   <span class="rcard-foot">${colPill(p)}${statusPill(p)}${p.status === 'dev' || priceLabel(p) === 'Free' && p.collection === 'free' ? '' : `<span class="rprice">${esc(priceLabel(p))}</span>`}</span></span></a>`;
 
 const collectionCard = (c, up, photo, pos = 'center') => `<a class="rcol c-${c.id}" href="${up}${c.href}">
-  <span class="rcol-t"><span class="rcol-ic">${rIcon(c.icon)}</span><b>${esc(c.name)}</b><span>${esc(c.blurb)}</span><em>Explore ${esc(c.name)} ${rIcon('arrow')}</em></span>
-  <img src="${up}assets/photos/${photo}" alt="" width="360" height="300" loading="eager" style="object-position:${pos}"></a>`;
+  <span class="rcol-t"><span class="rcol-head"><span class="rcol-ic">${rIcon(c.icon)}</span><b>${esc(c.name)}</b></span><span class="rcol-txt">${esc(c.blurb)}</span><em>Explore ${rIcon('arrow')}</em></span>
+  <span class="rcol-ph"><img src="${up}assets/photos/${photo}" alt="" width="360" height="300" loading="eager" style="object-position:${pos}"></span></a>`;
 
 const filterBar = (id, withAll = true, counts = true) => `<div class="rtabs" role="group" aria-label="Show products" data-for="${id}">${withAll ? `<button type="button" class="rtab on" data-f="all" aria-pressed="true">All products${counts ? ` (${PRODUCTS.filter((p) => !p.hidden).length})` : ''}</button>` : ''}${COLLECTIONS.map((c) => `<button type="button" class="rtab" data-f="${c.id}" aria-pressed="false">${esc(c.name)}${counts ? ` (${inCollection(c.id).filter((p) => !p.hidden).length})` : ''}</button>`).join('')}</div>`;
 
@@ -122,7 +122,7 @@ export function homeBody(up, { industries, howSection }) {
   <li>${rIcon('cloud')}<div><b>Use it your way</b><span>Free tools on any device. Programs on Windows, Link on phones.</span></div></li>
   <li>${rIcon('shield')}<div><b>Private by design</b><span>Free tools don't upload your files. Programs keep records on your PC.</span></div></li>
   <li>${rIcon('grow')}<div><b>Grows with you</b><span>Add the tools you need, when you need them.</span></div></li>
-  <li>${rIcon('palm')}<div><b>Proudly Pacific</b><span>Developed in Fiji for the Pacific and beyond.</span></div></li>
+  <li>${rIcon('palm')}<div><b>Proudly Pacific</b><span>Made for Pacific businesses, and beyond.</span></div></li>
 </ul></section>
 
 <section class="rwrap rfeat" aria-labelledby="feat-h">
@@ -136,7 +136,7 @@ export function homeBody(up, { industries, howSection }) {
   <ul class="rind-tiles">${homeInd.map((i) => `<li><a href="${up}industries/${i.id}.html">${i.photo ? `<img src="${up}assets/photos/${i.photo}" alt="" width="200" height="150" loading="lazy"${i.photoPos ? ` style="object-position:${i.photoPos}"` : ''}>` : `<span class="rind-ph">${rIcon(i.ricon)}</span>`}<span class="rind-l">${rIcon(i.ricon)}${esc(i.tile || i.name)}</span></a></li>`).join('')}</ul></div></section>
 
 <section class="rwrap"><div class="rcta">
-  <div><h2>Built in Fiji. Designed for the way you work.</h2><p>Start with the free tools today. Every paid program is free for 90 days, then ${OFFER.percent}% off your first ${OFFER.months} months.</p></div>
+  <div><h2>Built for the Pacific. Designed for the way you work.</h2><p>Start with the free tools today. Every paid program is free for 90 days, then ${OFFER.percent}% off your first ${OFFER.months} months.</p></div>
   <div class="rctas"><a class="rbtn white lg" href="${up}products.html">Explore products ${rIcon('arrow')}</a><a class="rbtn glass lg" href="/link/?signup">Create a free account</a></div></div></section>
 
 <div id="how">${howSection}</div>`;
