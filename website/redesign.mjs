@@ -137,7 +137,7 @@ export function homeBody(up) {
   <div class="h8m-photo"><img src="${up}assets/photos/hero-riyeser-team-960.webp" alt="" width="960" height="427" loading="eager"></div>
   <div class="h8m-t"><p class="h8-eyebrow">Business software, made simple</p>
     <h2 id="h8m-h" class="h8m-h">Run your business from <span class="h8-u">anywhere.</span></h2>
-    <ul class="h8m-list"><li>${rIcon('circlecheck')}Book jobs &amp; customers</li><li>${rIcon('circlecheck')}Create invoices &amp; quotes</li><li>${rIcon('circlecheck')}Manage staff &amp; payroll</li><li>${rIcon('circlecheck')}Use on your PC, chat on mobile</li></ul></div>
+    <ul class="h8m-list"><li>${rIcon('circlecheck')}Book jobs &amp; customers</li><li>${rIcon('circlecheck')}Create invoices &amp; quotes</li><li>${rIcon('circlecheck')}Manage staff &amp; payroll</li><li>${rIcon('circlecheck')}Works on your Windows PC</li></ul></div>
   <div class="h8m-ctas"><a class="rbtn primary lg" href="${up}downloads.html">${rIcon('rocket')}Start Free Trial – 90 Days ${rIcon('arrow')}</a><a class="rbtn ghost lg" href="${up}help/start.html">${rIcon('book')}Quick Start Guide</a></div>
 </div>
 <div class="rwrap h8-hero-in">
