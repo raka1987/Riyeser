@@ -105,7 +105,7 @@ export function homeBody(up, { industries, howSection }) {
   const feat = FEATURED.map(productById);
   const homeInd = ['trades', 'hotels', 'retail', 'hospitality', 'professional', 'it'].map((id) => industries.find((i) => i.id === id)).filter(Boolean);
   return `
-<section class="rhero"><div class="rhero-ph"><img src="${up}assets/photos/team-site-laptop.webp" alt="A Pacific trades team in hi-vis looking at a laptop together on site" width="1203" height="518" fetchpriority="high"></div>
+<section class="rhero"><div class="rhero-ph"><img src="${up}assets/photos/hero-riyeser-team.webp" alt="Three Pacific workers in Riyeser shirts and hi-vis smiling at Riyeser on a laptop, with a hard hat and plans on the table" width="1074" height="568" fetchpriority="high"></div>
   <div class="rwrap rhero-in"><div class="rhero-t">
     <h1>Your work<i>.</i><br>Your business<i>.</i><br>Your Riyeser<i>.</i></h1>
     <p>A complete range of free tools, professional applications and business software, all from one place.</p>

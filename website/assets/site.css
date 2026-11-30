@@ -1688,7 +1688,7 @@ section.endband-sec { padding-top: 8px; padding-bottom: 0; }
 /* hero */
 .rhero { position: relative; background: linear-gradient(100deg, #061C40 0%, #0A2E66 38%, #0B4DA8 70%, #0866D9 100%); color: #fff; overflow: hidden; }
 .rhero-ph { position: absolute; inset: 0 0 0 42%; }
-.rhero-ph img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 35%; }
+.rhero-ph img { width: 100%; height: 100%; object-fit: cover; object-position: 55% 40%; }
 .rhero-ph::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, #0A2E66 0%, rgba(10,46,102,.55) 22%, rgba(10,46,102,0) 50%); z-index: 1; }
 .rhero-in { position: relative; z-index: 2; min-height: 540px; display: flex; align-items: center; padding-top: 48px; padding-bottom: 130px; }
 .rhero-t { max-width: 560px; }
@@ -1895,3 +1895,17 @@ div.rdev-ph { display: grid; place-items: center; } div.rdev-ph img { border-rad
 .rfh, .rfoot-brand p { color: var(--r-navy); } .rfoot-cols a, .rfoot-base a, .rfoot-brand .rf-small { color: var(--r-muted); } .rfoot-cols a:hover { color: var(--r-navy); }
 .rfoot-cols .rf-all { color: var(--r-blue); } .rfoot-base { border-top-color: var(--r-line); }
 @media (max-width: 900px) { .rhero-ph { inset: auto; margin: 0 16px; height: 240px; } .rhero-in { padding-bottom: 120px; } }
+/* the hero photo keeps its own shape (wide), beside the headline */
+.rhero-ph { inset: auto; position: absolute; top: 44px; right: max(32px, calc((100vw - 1280px) / 2 + 32px)); width: min(56%, 760px); aspect-ratio: 1074 / 568; }
+@media (max-width: 900px) { .rhero-ph { position: relative; top: auto; right: auto; width: auto; height: auto; margin: 16px 16px 0; } }
+.rhero-ph { width: min(46vw, 660px); }
+.rhero-t { max-width: min(44vw, 580px); }
+.rhero h1 { font-size: clamp(38px, 4.6vw, 68px); }
+@media (max-width: 1000px) {
+  .rhero { display: flex; flex-direction: column; }
+  .rhero-in { order: 1; min-height: 0; padding-top: 28px; padding-bottom: 8px; }
+  .rhero-t { max-width: 640px; }
+  .rhero-ph { order: 2; position: relative; top: auto; right: auto; width: auto; margin: 16px 32px 0; aspect-ratio: 1074 / 568; }
+  .rcols { margin-top: 24px; }
+}
+@media (max-width: 760px) { .rhero-ph { margin: 14px 16px 0; } }
