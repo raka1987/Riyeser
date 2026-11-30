@@ -20,8 +20,7 @@ async function login(b, base, w, h) {
 }
 async function pin(pg, digits) { for (const d of digits) await pg.click(`#lkKeys [data-k="${d}"]`); await pg.click('#lkGo'); }
 async function unlockAs(pg, name, digits) {
-  const tile = await pg.$(`#lkTiles button:has-text("${name}")`);   // not one of today's cashiers yet: PIN only
-  await (tile ? tile.click() : pg.click('#lkTiles button.other')); await pin(pg, digits);
+  await pin(pg, digits);   // 2.12.0: the lock screen is a PIN pad ("Open POS"); PINs are unique
   await pg.waitForLoadState('load'); await pg.waitForTimeout(400);
 }
 const side = pg => pg.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -60,8 +59,7 @@ const side = pg => pg.evaluate(() => document.documentElement.scrollWidth - wind
   // ---- the lock screen, a wrong PIN, Maria signs in
   let pg = await login(b, R, 1366, 768);
   await pg.goto(R + '/pos/');
-  await pg.click('#lkTiles button:has-text("Maria Synthetic")');
-  check(await pg.isVisible('#lkPad') && (await pg.textContent('#lkWho')).includes('Maria Synthetic'), 'tapping a name asks for that person\'s PIN');
+  check(await pg.isVisible('#lkPad') && (await pg.textContent('#lkTitle')) === 'Open POS' && await pg.isHidden('#lkTiles'), 'the locked till says Open POS and shows the PIN pad straight away');
   await pg.keyboard.type('0000'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(400);
   check((await pg.textContent('#lkErr')).includes("isn't right"), 'a wrong PIN is refused');
   await pg.keyboard.type('12'); await pg.keyboard.press('Escape');
@@ -141,7 +139,7 @@ const side = pg => pg.evaluate(() => document.documentElement.scrollWidth - wind
   }
   // ---- Switch cashier, then auto-lock
   await pg.goto(R + '/pos/'); await pg.click('#switchBtn'); await pg.waitForTimeout(400);
-  check(await pg.isVisible('#lockScr.show') && (await pg.textContent('#lkTiles')).includes('Jo Example'), 'Switch cashier locks to today\'s cashiers');
+  check(await pg.isVisible('#lockScr.show') && await pg.isVisible('#lkPad'), 'Switch cashier locks the till: back to the PIN pad');
   await unlockAs(pg, 'Maria Synthetic', '1111');
   await pg.evaluate(() => TillLock._idle(6 * 60000)); await pg.waitForTimeout(6000);
   check(await pg.isVisible('#lockScr.show'), 'the till locks itself after 5 minutes with no use');

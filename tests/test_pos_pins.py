@@ -261,7 +261,7 @@ def test_till_locks_and_opening_records_who_counted_the_float(shop):
     p = till_pc(s)
     c = p["c"]
     page = c.get("/pos/").get_data(as_text=True)
-    assert "Who's selling?" in page and 'class="lock show"' in page and "Maria Synthetic" in page
+    assert "Open POS" in page and "Enter your PIN to start selling" in page and 'class="lock show"' in page
     assert sale(c, s).status_code == 423                                             # locked: nothing sells
     assert c.post("/pos/shift/open", json={"till_id": 1, "float": "50"}).status_code == 423
     d = unlock(c, "2222", purpose="open").get_json()

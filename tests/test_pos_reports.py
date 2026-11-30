@@ -378,7 +378,7 @@ def test_with_cashier_pins_the_admin_signs_in_to_the_back_office_and_reports_nev
     for url in ("/pos/reports", "/pos/reports/summary.csv", "/pos/credits"):
         assert c.get(url).status_code == 200, url                       # back office: no PIN asked for
     till = c.get("/pos/").get_data(as_text=True)
-    assert "Who's selling?" in till and ">Back office</a>" in till      # the locked till has a way back
+    assert "Enter your PIN to start selling" in till and ">Back office</a>" in till      # the locked till has a way back
     # a cashier signed in on their own PC still starts on the till
     k = s["app"].test_client()
     k.post("/login", data={"username": "maria", "password": "pw-synthetic1"})

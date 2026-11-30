@@ -110,7 +110,7 @@ def till_user(db):
         return None
     if request.method == "GET" and not request.is_json and "application/json" not in (request.headers.get("Accept") or ""):
         return redirect(url_for("pos.register"))
-    return jsonify(ok=False, locked=True, error="The till is locked. Tap your name and enter your PIN."), 423
+    return jsonify(ok=False, locked=True, error="The till is locked. Enter your PIN to open POS."), 423
 
 
 def lock_ctx(db):
