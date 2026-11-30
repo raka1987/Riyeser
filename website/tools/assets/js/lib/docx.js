@@ -18,6 +18,7 @@ function blockXml(b) {
     case 'h2': return p(runs(b.text), '<w:pStyle w:val="Heading2"/>');
     case 'small': return p(runs(b.text, { size: 17, color: '5A6B80' }));
     case 'li': return p(runs(b.text), '<w:pStyle w:val="ListParagraph"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>');
+    case 'pagebreak': return '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
     case 'hr': return p('', '<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="D9E2ED"/></w:pBdr>');
     case 'sig': return p('', '<w:spacing w:before="600"/>') + p(runs('_______________________________')) + p(runs(b.text || 'Signature', { size: 18, color: '5A6B80' }));
     case 'table': {

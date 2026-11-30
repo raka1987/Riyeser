@@ -8,7 +8,7 @@ export const HOSTED_TOOLS = false;
 const ALL_TOOLS = [
   { slug: 'qr', name: 'Riyeser QR', sub: 'QR Code Generator', category: 'Create', desc: 'Create QR codes for websites, menus, Wi-Fi, contacts and business cards.',
     icon: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 17h4v4"/>' },
-  { slug: 'convert', name: 'Riyeser Convert', sub: 'File Conversion', category: 'Files', desc: 'Change photos to JPG, PNG or WebP, and Excel spreadsheets to CSV or CSV back to Excel.',
+  { slug: 'convert', name: 'Riyeser Convert', sub: 'File Conversion', category: 'Files', desc: 'PDF to Word, Word to PDF, photos to JPG or PDF, and Excel to CSV — plus more document, photo and spreadsheet conversions.',
     icon: '<path d="M4 7h13l-3-3M20 17H7l3 3"/>' },
   { slug: 'transfer', name: 'Riyeser Transfer', sub: 'Share Large Files', category: 'Files', hosted: true, desc: 'Send large files with a password-protected link and expiry date.',
     icon: '<path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/>' },

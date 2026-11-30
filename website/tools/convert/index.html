@@ -5,7 +5,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Riyeser Convert — Free File Converter | Riyeser Free Tools</title>
-<meta name="description" content="Free converter: photos to JPG, PNG or WebP (including iPhone HEIC in Safari), Excel to CSV, CSV to Excel, and CSV or Excel to JSON. In your browser, no upload.">
+<meta name="description" content="Free converter: PDF to Word, Word to PDF, Word tables to CSV, photos to JPG, PNG or PDF (including iPhone HEIC), Excel to CSV and CSV to Excel. In your browser, no upload.">
 <link rel="stylesheet" href="../assets/css/tools.css">
 <script type="module" src="./app.js"></script>
 </head>
@@ -23,6 +23,9 @@
                 <option value="image">Any photo or image</option><option value="heic">HEIC (iPhone photo)</option><option value="jpeg">JPG</option><option value="png">PNG</option>
                 <option value="webp">WebP</option><option value="gif">GIF</option><option value="bmp">BMP</option><option value="avif">AVIF</option>
               </optgroup>
+              <optgroup label="Documents">
+                <option value="pdf">PDF</option><option value="docx">Word (.docx)</option><option value="text">Text (.txt)</option>
+              </optgroup>
               <optgroup label="Spreadsheets and data">
                 <option value="xlsx">Excel (.xlsx)</option><option value="csv">CSV</option><option value="tsv">TSV (tab-separated)</option><option value="json">JSON</option>
               </optgroup>
@@ -33,8 +36,10 @@
           <span class="small muted">Popular:</span>
           <button type="button" class="btn sm" data-pair="heic:jpeg">HEIC → JPG</button>
           <button type="button" class="btn sm" data-pair="png:jpeg">PNG → JPG</button>
-          <button type="button" class="btn sm" data-pair="jpeg:png">JPG → PNG</button>
-          <button type="button" class="btn sm" data-pair="webp:jpeg">WebP → JPG</button>
+          <button type="button" class="btn sm" data-pair="jpeg:pdf">JPG → PDF</button>
+          <button type="button" class="btn sm" data-pair="pdf:docx">PDF → Word</button>
+          <button type="button" class="btn sm" data-pair="docx:pdf">Word → PDF</button>
+          <button type="button" class="btn sm" data-pair="docx:csv">Word → CSV</button>
           <button type="button" class="btn sm" data-pair="xlsx:csv">Excel → CSV</button>
           <button type="button" class="btn sm" data-pair="csv:xlsx">CSV → Excel</button>
         </div>
@@ -53,6 +58,7 @@
       <section class="panel sticky-side" aria-labelledby="o-h">
         <h2 id="o-h">Settings</h2>
         <div class="field"><label for="q">Photo quality (JPG and WebP): <span id="q-v">90</span>%</label><input type="range" id="q" min="40" max="100" value="90"></div>
+        <label class="check" id="combine-wrap" hidden><input type="checkbox" id="combine" checked> Put all images into one PDF</label>
         <label class="check"><input type="checkbox" id="protect" checked> Make CSV files safe to open in Excel (recommended)</label>
         <p class="small muted">Stops text such as “=SUM(…)” from running as a formula, and keeps accented letters (é, ü) showing correctly in Excel.</p>
         <div class="progress" id="prog" hidden><span></span></div>
@@ -68,12 +74,15 @@
                 <div class="table-wrap" style="margin-bottom:16px"><table class="data">
           <thead><tr><th scope="col">Your file</th><th scope="col">Can become</th><th scope="col">Good for</th></tr></thead>
           <tbody>
-            <tr><th scope="row" style="background:none;position:static">Photos and images<br><span class="small muted" style="font-weight:400">JPG, PNG, WebP, GIF, BMP, AVIF, iPhone HEIC*</span></th><td><b>JPG</b>, <b>PNG</b> or <b>WebP</b></td><td class="small">Photos that won’t open or upload, smaller files for websites and email</td></tr>
+            <tr><th scope="row" style="background:none;position:static">Photos and images<br><span class="small muted" style="font-weight:400">JPG, PNG, WebP, GIF, BMP, AVIF, iPhone HEIC*</span></th><td><b>JPG</b>, <b>PNG</b>, <b>WebP</b> or <b>PDF</b></td><td class="small">Photos that won’t open or upload, smaller files for websites and email</td></tr>
+            <tr><th scope="row" style="background:none;position:static">PDF<br><span class="small muted" style="font-weight:400">.pdf</span></th><td><b>Word</b>, <b>Text</b>, <b>JPG</b> or <b>PNG</b></td><td class="small">Editing the words of a PDF, sharing pages as pictures</td></tr>
+            <tr><th scope="row" style="background:none;position:static">Word document<br><span class="small muted" style="font-weight:400">.docx</span></th><td><b>PDF</b>, <b>Text</b> or <b>CSV</b> (tables)</td><td class="small">Sending a document that can’t be changed, getting tables into a spreadsheet</td></tr>
+            <tr><th scope="row" style="background:none;position:static">Text file<br><span class="small muted" style="font-weight:400">.txt</span></th><td><b>PDF</b> or <b>Word</b></td><td class="small">Printing or sharing notes</td></tr>
             <tr><th scope="row" style="background:none;position:static">Excel spreadsheet<br><span class="small muted" style="font-weight:400">.xlsx</span></th><td><b>CSV</b> or <b>JSON</b></td><td class="small">Importing lists into other programs, bank or accounting uploads</td></tr>
             <tr><th scope="row" style="background:none;position:static">CSV or TSV file<br><span class="small muted" style="font-weight:400">.csv, .tsv</span></th><td><b>Excel (.xlsx)</b> or <b>JSON</b></td><td class="small">Opening exported data neatly in Excel</td></tr>
             <tr><th scope="row" style="background:none;position:static">JSON data<br><span class="small muted" style="font-weight:400">.json</span></th><td><b>CSV</b> or <b>Excel (.xlsx)</b></td><td class="small">Turning app or website data into a spreadsheet</td></tr>
           </tbody></table></div>
-        <p class="small muted" style="margin-top:-8px">*HEIC only where your browser can open it (Safari on iPhone, iPad and Mac). PDF and Word files: use the free Riyeser PDF program.</p>
+        <p class="small muted" style="margin-top:-8px">*HEIC only where your browser can open it (Safari on iPhone, iPad and Mac). Document conversions keep the words, headings, lists and tables, not the exact layout. For exact copies use the free Riyeser PDF program for Windows.</p>
         </details>
         <p class="small muted" style="margin-top:16px">Spreadsheets: formulas are saved as their results, and formatting (colours, merged cells, charts) is not kept in CSV. GIFs: first frame only.</p>
       </section>
