@@ -2107,3 +2107,7 @@ h2 i, h1 i { color: var(--r-blue); font-style: normal; }
 .rfoot .rf-soon { color: #9A6B00; }
 @media (max-width: 1100px) { .rmenu-three, .rmenu-col.wide .rmenu-items { grid-template-columns: 1fr; } }
 @media (min-width: 1101px) { .rmenu-pop.wide { position: fixed; top: 68px; left: 50%; transform: translateX(-50%); } }
+/* top bar: logo on the left, search / Log in / menu flush to the right edge on phones and tablets */
+.rhead-right { margin-left: auto; }
+@media (max-width: 1100px) { .rhead-in { gap: 8px; } .rhead-right { gap: 6px; } }
+@media (max-width: 420px) { .rlogo-link img { height: 30px; } .rsignin { min-height: 40px; padding: 6px 14px; } .ricon-btn { width: 40px; height: 40px; } }
