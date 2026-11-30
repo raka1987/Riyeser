@@ -101,44 +101,48 @@ const collectionCard = (c, up, photo, pos = 'center') => `<a class="rcol c-${c.i
 
 const filterBar = (id, withAll = true, counts = true) => `<div class="rtabs" role="group" aria-label="Show products" data-for="${id}">${withAll ? `<button type="button" class="rtab on" data-f="all" aria-pressed="true">All products${counts ? ` (${PRODUCTS.filter((p) => !p.hidden).length})` : ''}</button>` : ''}${COLLECTIONS.map((c) => `<button type="button" class="rtab" data-f="${c.id}" aria-pressed="false">${esc(c.name)}${counts ? ` (${inCollection(c.id).filter((p) => !p.hidden).length})` : ''}</button>`).join('')}</div>`;
 
-// ---------------- home ----------------
-export function homeBody(up, { industries, howSection }) {
-  const feat = FEATURED.map(productById);
-  const homeInd = ['trades', 'retail', 'hospitality', 'professional'].map((id) => industries.find((i) => i.id === id)).filter(Boolean);
+// ---------------- home (brand guide, page 8) ----------------
+const HOME_APPS = [['pos', 'POS', 'Point of sale for retail and hospitality'], ['bookings', 'Bookings', 'Manage appointments, jobs and services'],
+  ['invoices', 'Invoices', 'Create and send professional invoices'], ['payroll', 'Payroll', 'Run payroll, leave and employee records'],
+  ['accounting', 'Accounting', 'Keep your finances in check'], ['link', 'Link', 'Keep your team connected with chat and calls']];
+const HOME_IND = [['trades', 'Trades & Services', 'Manage jobs, bookings and invoices', 'team-site-plans.webp', 'hard'], ['retail', 'Retail', 'Manage sales, stock and customers', 'team-warehouse.webp', 'store'],
+  ['hospitality', 'Hospitality', 'Take orders, manage bookings and your team', 'team-cafe.webp', 'cafe'], ['professional', 'Professional Services', 'Invoices, bookings and accounts', 'team-office.webp', 'brief'],
+  ['sole-traders', 'Sole Traders', 'Simple, powerful tools for your business', 'hero-florist-900.webp', 'users']];
+export function homeBody(up, { howSection }) {
+  const app = (id) => productById(id);
   return `
-<section class="rhero"><div class="rhero-ph"><img src="${up}assets/photos/hero-riyeser-team.webp" srcset="${up}assets/photos/hero-riyeser-team-960.webp 960w, ${up}assets/photos/hero-riyeser-team.webp 1880w" sizes="(max-width: 1000px) 94vw, 660px" alt="Three people in Riyeser shirts and hi-vis smiling at Riyeser on a laptop, with a hard hat and plans on the table" width="1880" height="837" fetchpriority="high"></div>
-  <div class="rwrap rhero-in"><div class="rhero-t">
-    <h1>Your work<i>.</i><br>Your business<i>.</i><br>Your Riyeser<i>.</i></h1>
-    <p>A complete range of free tools, professional applications and business software, all from one place.</p>
-    <div class="rctas"><a class="rbtn primary lg" href="${up}products.html">Explore products ${rIcon('arrow')}</a><a class="rbtn glass lg" href="#how">See how it works ${rIcon('play')}</a></div></div></div></section>
+<section class="h8-hero"><div class="rwrap h8-hero-in">
+  <div class="h8-hero-t">
+    <p class="h8-eyebrow">Business software, made simple</p>
+    <h1>Spend less time on admin and more time growing your <span class="h8-u">business.</span></h1>
+    <p class="h8-lead">All the essential tools to run, manage and grow your business. Start with one application and add more as you go.</p>
+    <div class="rctas"><a class="rbtn primary lg" href="${up}downloads.html">Free trial – 90 days ${rIcon('arrow')}</a><a class="rbtn ghost lg" href="${up}products.html">Explore programs</a></div>
+    <ul class="h8-ticks"><li>${rIcon('check')}No card required</li><li>${rIcon('check')}One company file</li><li>${rIcon('check')}Easy to set up</li></ul>
+  </div>
+  <div class="h8-visual">
+    <img class="h8-photo" src="${up}assets/photos/hero-cafe-till.webp" srcset="${up}assets/photos/hero-cafe-till-900.webp 900w, ${up}assets/photos/hero-cafe-till.webp 1672w" sizes="(max-width: 1000px) 94vw, 640px" alt="A café owner smiling at her counter, using a tablet till" width="1672" height="941" fetchpriority="high">
+    <div class="h8-laptop"><div class="h8-bar"><i></i><i></i><i></i></div><img src="${up}assets/shots/bookings-week-900.webp" alt="Riyeser Bookings: the team's week, booking by booking (sample business)" width="900" height="562"></div>
+    <div class="h8-phone"><img src="${up}assets/shots/link-phone-900.webp" alt="Riyeser Link on a phone" width="600" height="1298"></div>
+  </div></div></section>
 
-<section class="rwrap rcols" aria-label="Product collections">
-  ${collectionCard(COLLECTIONS[0], up, 'hero-florist-900.webp', '70% 30%')}
-  ${collectionCard(COLLECTIONS[1], up, 'trades-tall.webp', 'center 20%')}
-  ${collectionCard(COLLECTIONS[2], up, 'accounting.webp', '60% 30%')}
+<section class="rwrap h8-apps" aria-labelledby="apps-h">
+  <h2 id="apps-h">Everything you need to do business<i>.</i></h2>
+  <p class="rsub">A connected suite of business applications that work together.</p>
+  <div class="h8-app-grid">${HOME_APPS.map(([id, name, text]) => `<a class="h8-app" href="${up}${app(id).href}"><img src="${up}assets/apps/${app(id).logo}.png" alt="" width="52" height="52"><span><small>Riyeser</small><b>${esc(name)}</b></span><em>${esc(text)}</em></a>`).join('')}</div>
+  <p class="rmore"><a href="${up}business/">See the whole Business Suite ${rIcon('arrow')}</a></p>
 </section>
 
-<section class="rwrap rbenefits" aria-label="Why Riyeser"><ul>
-  <li>${rIcon('users')}<div><b>Built for everyone</b><span>From sole traders to growing businesses.</span></div></li>
-  <li>${rIcon('cloud')}<div><b>Use it your way</b><span>Free tools on any device. Programs on Windows, Link on phones.</span></div></li>
-  <li>${rIcon('shield')}<div><b>Private by design</b><span>Free tools don't upload your files. Programs keep records on your PC.</span></div></li>
-  <li>${rIcon('grow')}<div><b>Grows with you</b><span>Add the tools you need, when you need them.</span></div></li>
-  <li>${rIcon('globe')}<div><b>Works worldwide</b><span>Pick your country: tax, currency and dates set up for you.</span></div></li>
-</ul></section>
-
-<section class="rwrap rfeat" aria-labelledby="feat-h">
-  <div class="rfeat-head"><h2 id="feat-h">Featured applications</h2>${filterBar('feat-grid')}</div>
-  <div class="rgrid five" id="feat-grid" data-featured="${FEATURED.join(',')}">${PRODUCTS.filter((p) => !p.hidden).map((p) => productCard(p, up, { photo: true }).replace('<a class="rcard', `<a${FEATURED.includes(p.id) ? ' data-feat="1"' : ' hidden'} class="rcard`)).join('')}</div>
-  <p class="rmore"><a href="${up}products.html">See all products ${rIcon('arrow')}</a></p>
+<section class="rwrap h8-ind" aria-labelledby="ind-h">
+  <div class="h8-ind-t"><h2 id="ind-h">Built for every type of business<i>.</i></h2><p>Simple, flexible software for businesses everywhere.</p><a class="rbtn navy" href="${up}industries.html">Find my setup ${rIcon('arrow')}</a></div>
+  <ul class="h8-ind-grid">${HOME_IND.map(([id, name, text, photo, icon]) => `<li><a href="${up}industries/${id}.html"><img src="${up}assets/photos/${photo}" alt="" width="300" height="200" loading="lazy"><span class="h8-ind-ic">${rIcon(icon)}</span><b>${esc(name)}</b><span>${esc(text)}</span></a></li>`).join('')}</ul>
 </section>
 
-<section class="rwrap"><div class="rind">
-  <div class="rind-t"><h2>Solutions for your industry<i>.</i></h2><p>Tools and applications built for the way you work.</p><a href="${up}industries.html">All industries ${rIcon('arrow')}</a></div>
-  <ul class="rind-tiles">${homeInd.map((i) => `<li><a href="${up}industries/${i.id}.html">${i.photo ? `<img src="${up}assets/photos/${i.photo}" alt="" width="200" height="150" loading="lazy"${i.photoPos ? ` style="object-position:${i.photoPos}"` : ''}>` : `<span class="rind-ph">${rIcon(i.ricon)}</span>`}<span class="rind-l">${rIcon(i.ricon)}${esc(i.tile || i.name)}</span></a></li>`).join('')}</ul></div></section>
-
-<section class="rwrap"><div class="rcta">
-  <div><h2>Built for business. Designed for the way you work.</h2><p>Start with the free tools today. Every paid program is free for 90 days, then ${OFFER.percent}% off your first ${OFFER.months} months.</p></div>
-  <div class="rctas"><a class="rbtn white lg" href="${up}products.html">Explore products ${rIcon('arrow')}</a><a class="rbtn glass lg" href="/link/?signup">Create a free account</a></div></div></section>
+<section class="rwrap h8-banners">
+  <div class="h8-free"><div><span class="h8-badge free">${rIcon('gift')}Free Tools</span><h2>Useful business tools. Completely free.</h2><p>Everyday tools to save time and get things done. No sign-up.</p><a class="h8-link" href="${up}tools/">See all Free Tools ${rIcon('arrow')}</a></div>
+    <ul class="h8-tools">${['qr', 'convert', 'calc', 'scan'].map((id) => { const t = app(id); return `<li><a href="${t.href}" target="_blank" rel="noopener"><img src="${up}assets/apps/${t.logo}.png" alt="" width="44" height="44" loading="lazy"><span>${esc(t.name)}</span></a></li>`; }).join('')}</ul></div>
+  <div class="h8-pro"><div><span class="h8-badge pro">${rIcon('bolt')}Pro Tools</span><h2>More power for growing businesses.</h2><p>Invoicing, simple books, PDFs and estimating, from ${usd(COLLECTION_PRICE.pro)} a month.</p><a class="rbtn white" href="${up}pro/">Explore Pro Tools ${rIcon('arrow')}</a></div>
+    <div class="h8-pro-logos" aria-hidden="true">${['invoices', 'accounting-basics', 'pdf', 'estimate'].map((id) => `<img src="${up}assets/apps/${app(id).logo}.png" alt="" width="64" height="64" loading="lazy">`).join('')}</div></div>
+</section>
 
 <div id="how">${howSection}</div>`;
 }
