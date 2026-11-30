@@ -12600,8 +12600,9 @@ grant execute on function public.bk_info(uuid) to authenticated;
 -- Assets, Desk, Sign, Inspect, Vault, Reports, Fleet, Compliance, Automate and Draw: separate Windows programs that each
 -- link to the business's Riyeser account (Settings → Licence in the program) and read this licence, signed by the
 -- licence function, exactly as Riyeser Central does. Licence modules pro_assets … pro_draw.
--- Each: US$10 a month with 3 users included, US$3 a month for each extra user (users: {"pro_assets": 5}), monthly only
--- (billing_terms refuses yearly), never in a bundle, and not part of the launch offer (riyeser_plan adds them after the
+-- Each: US$10 a month with 3 users included, US$3 a month for each extra user (users: {"pro_assets": 5}). Monthly, or
+-- yearly like every program (10 months for 12: US$100 a year, extra users US$30 a year each), so they join the business's
+-- one subscription either way. Never in a bundle, and not part of the launch offer (riyeser_plan adds them after the
 -- half-price step). Each program also has its own 90-day trial on the PC, which needs no account.
 -- Safe to run again: only redefines the functions below and widens the allowed modules.
 create or replace function public.pro_tool_modules() returns text[] language sql immutable as $$
@@ -12621,7 +12622,7 @@ create or replace function public.riyeser_price(item text) returns numeric
     when 'estimate' then 10          -- Riyeser Estimate (after its 90 days from first use; not in any bundle)
     when 'pro_assets' then 10 when 'pro_desk' then 10 when 'pro_sign' then 10 when 'pro_inspect' then 10 when 'pro_vault' then 10
     when 'pro_reports' then 10 when 'pro_fleet' then 10 when 'pro_compliance' then 10 when 'pro_automate' then 10 when 'pro_draw' then 10
-    when 'extra_user_pro' then 3     -- each user over 3 in one of the 10 Pro Tools programs (monthly only, no launch offer)
+    when 'extra_user_pro' then 3     -- each user over 3 in one of the 10 Pro Tools programs (no launch offer)
     when 'users_included' then 3     -- users included in each paid program (POS: unlimited cashiers instead)
     when 'extra_user' then 7         -- each user over that, for each paid program
     when 'tills_included' then 1     -- POS: checkout counters included
@@ -12730,9 +12731,6 @@ declare m text[] := billing_mods(mods); p int := least(greatest(coalesce(people,
   t int := least(greatest(coalesce(tills, 1), 1), 100); trial_left int; trial_end date;
 begin
   if billing_period is null or billing_period not in ('monthly', 'yearly') then raise exception 'Choose monthly or yearly.'; end if;
-  -- The 10 Pro Tools programs are billed monthly only (one PayPal subscription carries the whole plan)
-  if billing_period = 'yearly' and m && pro_tool_modules() then
-    raise exception 'Assets, Desk, Sign, Inspect, Vault, Reports, Fleet, Compliance, Automate and Draw are monthly only. Choose monthly, or leave them out of a yearly plan.'; end if;
   foreach mx in array m loop
     n := case when users is not null and jsonb_typeof(users) = 'object' and jsonb_typeof(users -> mx) = 'number' then (users ->> mx)::numeric::int else p end;
     n := least(greatest(n, 1), 500);

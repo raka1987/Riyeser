@@ -1594,7 +1594,7 @@
   // bank transfer makes an invoice with the bank details. Only the owner can pay or see billing (the database checks).
   const PAID_MODS = [['basic', 'Accounting Basics'], ['plus', 'Accounting Plus'], ['bookings', 'Bookings'], ['calls', 'Riyeser Link'], ['payroll', 'Payroll'], ['pos', 'POS'], ['as_built', 'As Built'], ['estimate', 'Riyeser Estimate'],
     ['pro_assets', 'Assets'], ['pro_desk', 'Desk'], ['pro_sign', 'Sign'], ['pro_inspect', 'Inspect'], ['pro_vault', 'Vault'], ['pro_reports', 'Reports'], ['pro_fleet', 'Fleet'], ['pro_compliance', 'Compliance'], ['pro_automate', 'Automate'], ['pro_draw', 'Draw']];
-  // The Pro Tools (pro_*): extra users US$3, monthly only, not in the launch offer (riyeser_plan / billing_terms)
+  // The Pro Tools (pro_*): extra users US$3, monthly or yearly, not in the launch offer (riyeser_plan)
   const isPro = (m) => /^pro_/.test(m);
   const xUser = (m) => (isPro(m) ? PRICE.extra_user_pro : PRICE.extra_user);
   // What the number next to each program counts (POS: tills, with unlimited cashiers)
@@ -1723,7 +1723,6 @@
       <p class="muted small" id="apnote" hidden>Accounting Plus includes everything in Basics, so you pay for one or the other.</p>
       <p class="muted small">Riyeser Link counts everyone in your business who chats or takes calls (${linkPeople} now). Payroll counts office staff who run pay or approve timesheets; staff who only clock in are free.</p>
       <div class="f2 apopts"><div class="f"><span>Pay</span><label class="opt sm"><input type="radio" name="period" value="monthly"${period !== 'yearly' ? ' checked' : ''}> Monthly</label><label class="opt sm"><input type="radio" name="period" value="yearly"${period === 'yearly' ? ' checked' : ''}> Yearly (10 months for 12)</label></div></div>
-      <p class="muted small" id="apmonthly" hidden>Assets, Desk, Sign, Inspect, Vault, Reports, Fleet, Compliance, Automate and Draw are monthly only (US$${PRICE.extra_user_pro} a month for each extra user).</p>
       <ul class="brk" id="apbrk"></ul><div class="aptotal" id="aptotal"></div><p class="muted small" id="apeb"></p>
       <div class="apstart" id="apstart" role="radiogroup" aria-label="When to start paying" hidden>
         <label class="opt sm"><input type="radio" name="start" value="later"${buyNow ? '' : ' checked'}> <b>Start paying when my free trial ends</b><small>Nothing is charged today.</small></label>
@@ -1750,10 +1749,6 @@
       const draw = async (e) => {
         const t = e && e.target; const bx = (m) => f.querySelector(`input[value=${m}]`);
         if (t === bx('plus') && t.checked) bx('basic').checked = false; if (t === bx('basic') && t.checked) bx('plus').checked = false;
-        // the Pro Tools are monthly only
-        const yr = f.querySelector('input[name=period][value=yearly]'); const anyPro = [...f.querySelectorAll('input[name=m]:checked')].some((x) => isPro(x.value));
-        if (anyPro && yr.checked) { yr.checked = false; f.querySelector('input[name=period][value=monthly]').checked = true; }
-        yr.disabled = anyPro; d.querySelector('#apmonthly').hidden = !anyPro;
         const r = read(); const bill = billFor(r.mods, r.users, r.period, false, r.tills);
         d.querySelector('#apnote').hidden = !r.mods.includes('plus');
         f.querySelectorAll('.apm').forEach((row) => row.classList.toggle('on', r.mods.includes(row.dataset.row)));

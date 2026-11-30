@@ -1,8 +1,8 @@
 \set ON_ERROR_STOP on
 -- Riyeser Pro Tools billing (Assets, Desk, Sign, Inspect, Vault, Reports, Fleet, Compliance, Automate, Draw). Run on an
 -- empty PostgreSQL 16 database: supabase-stub.sql, then ../team-chat.sql, then this file. It ends with
--- ALL PRO TOOLS TESTS PASSED. Each program: US$10 a month, 3 users included, US$3 each extra user, monthly only, never in
--- a bundle, not part of the launch offer; paying switches the program on in the signed licence. Synthetic data only.
+-- ALL PRO TOOLS TESTS PASSED. Each program: US$10 a month, 3 users included, US$3 each extra user, monthly or yearly
+-- (10 months for 12), never in a bundle, not part of the launch offer; paying switches the program on in the signed licence. Synthetic data only.
 create function pg_temp.as_user(u text) returns void language plpgsql as $$ begin
   perform set_config('request.jwt.claim.sub', u, false);
   perform set_config('request.jwt.claims', json_build_object('sub', u, 'aal', 'aal2')::text, false); end $$;
@@ -33,17 +33,15 @@ select pg_temp.check(public.riyeser_plan(array['plus', 'bookings', 'calls', 'pay
   and pg_temp.total(array['plus', 'bookings', 'calls', 'payroll', 'pos', 'pro_inspect'], null, 'monthly', false) = 99 + 10, 'bundle + Inspect');
 select pg_temp.check(public.billing_mods(array['pro_reports', 'junk', 'basic']) = array['basic', 'pro_reports'], 'billing_mods keeps them, drops junk');
 
--- monthly only
+-- monthly or yearly (10 months for 12), in the same subscription as the rest
 select pg_temp.check((public.billing_terms(:'ws', array['pro_assets'], 3, 'monthly', '{"pro_assets": 4}') ->> 'amount')::numeric = 13, 'terms: monthly 13');
 select pg_temp.check((public.billing_terms(:'ws', array['pro_assets'], 3, 'monthly') ->> 'extra_user_pro')::numeric = 3, 'terms say US$3');
 select pg_temp.check((public.billing_terms(:'ws', array['pro_assets', 'basic'], 3, 'monthly') ->> 'first_amount')::numeric = 15, 'terms: launch offer only on Basics');
-do $$ begin
-  perform public.billing_terms((select id from public.workspaces limit 1), array['pro_assets'], 3, 'yearly');
-  raise exception 'FAILED: yearly allowed';
-exception when others then
-  if sqlerrm not like '%monthly only%' then raise; end if;
-end $$;
-select pg_temp.check((public.billing_terms(:'ws', array['basic'], 3, 'yearly') ->> 'amount')::numeric = 100, 'yearly still fine without Pro Tools');
+select pg_temp.check((public.billing_terms(:'ws', array['pro_assets'], 3, 'yearly') ->> 'amount')::numeric = 100, 'Assets yearly: US$100 (10 months for 12)');
+select pg_temp.check((public.billing_terms(:'ws', array['pro_assets'], 3, 'yearly', '{"pro_assets": 5}') ->> 'amount')::numeric = 160, 'Assets yearly, 5 users: 100 + 2 x 30');
+select pg_temp.check((public.billing_terms(:'ws', array['plus', 'bookings', 'calls', 'payroll', 'pos', 'pro_assets'], 3, 'yearly') ->> 'amount')::numeric = 990 + 100,
+  'the Business bundle yearly plus Assets yearly, one subscription: 1090');
+select pg_temp.check(pg_temp.total(array['basic', 'pro_assets'], null, 'yearly', true) = 50 + 100, 'yearly with the launch offer: Basics halved, Assets full price');
 
 -- the licence (what each program reads, signed by the licence function)
 select pg_temp.check((public.licence_json(:'ws') -> 'modules') ::jsonb ? 'pro_assets'

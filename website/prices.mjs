@@ -17,7 +17,7 @@ export const PRICE = {
   payroll: 20,    // 3 office users included (who run pay or approve timesheets); unlimited employees
   pos: 20,        // 1 till included, unlimited cashiers
   // Riyeser Pro Tools: 10 separate Windows programs (licence modules pro_*), US$10 a month each with 3 users included,
-  // US$3 a month for each extra user, monthly only, never in a bundle and not part of the launch offer.
+  // US$3 a month for each extra user, monthly or yearly (10 months for 12), never in a bundle and not part of the launch offer.
   pro_assets: 10, pro_desk: 10, pro_sign: 10, pro_inspect: 10, pro_vault: 10,
   pro_reports: 10, pro_fleet: 10, pro_compliance: 10, pro_automate: 10, pro_draw: 10,
   extra_user_pro: 3,
@@ -34,7 +34,7 @@ export const OFFER = { percent: 50, months: 6 };
 export const COLLECTION_PRICE = { free: 0, pro: 10, business: 20 };
 // The paid programs, in the order they're listed: [module id, name].
 export const PAID = [['invoices', 'Invoices'], ['basic', 'Accounting Basics'], ['plus', 'Accounting Plus'], ['bookings', 'Bookings'], ['calls', 'Riyeser Link'], ['payroll', 'Payroll'], ['pos', 'POS'], ['as_built', 'As Built'], ['estimate', 'Riyeser Estimate'], ['pdf', 'PDF']];
-// The 10 Pro Tools programs: [module id, name]. Monthly only; extra users PRICE.extra_user_pro.
+// The 10 Pro Tools programs: [module id, name]. Extra users PRICE.extra_user_pro.
 export const PRO_TOOLS = [['pro_assets', 'Assets'], ['pro_desk', 'Desk'], ['pro_sign', 'Sign'], ['pro_inspect', 'Inspect'], ['pro_vault', 'Vault'], ['pro_reports', 'Reports'], ['pro_fleet', 'Fleet'], ['pro_compliance', 'Compliance'], ['pro_automate', 'Automate'], ['pro_draw', 'Draw']];
 export const isProTool = (m) => /^pro_/.test(m);
 export const extraUserPrice = (P, m) => (/^pro_/.test(m) ? P.extra_user_pro : P.extra_user);

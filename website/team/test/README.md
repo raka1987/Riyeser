@@ -315,6 +315,6 @@
 - `pro-tools-test.sql`: billing for the 10 Riyeser Pro Tools programs (Assets, Desk, Sign, Inspect, Vault, Reports, Fleet,
   Compliance, Automate, Draw; licence modules `pro_*`). Same set-up as `rules-test.sql`; it ends with
   `ALL PRO TOOLS TESTS PASSED`. US$10 each with 3 users, US$3 each extra user (the rest stay US$7), never in a bundle, the
-  launch offer never halves them, `billing_terms` refuses yearly, paying switches the program on in `licence_json`, and
+  launch offer never halves them, monthly or yearly (10 months for 12, in the same subscription as the rest), paying switches the program on in `licence_json`, and
   HQ's monthly estimate counts it. `pro-tools-pay-test.js` (Playwright, like `pay-test.js`): Add to my plan lists all ten,
-  US$3 extra users, Yearly can't be chosen while one is ticked, at desktop and phone widths.
+  US$3 extra users, monthly and yearly totals, at desktop and phone widths.

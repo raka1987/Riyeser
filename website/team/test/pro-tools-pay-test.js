@@ -1,6 +1,6 @@
 // Paying for the Riyeser Pro Tools (Assets, Desk, Sign, Inspect, Vault, Reports, Fleet, Compliance, Automate, Draw) in
-// "Add to my plan": each US$10 a month with 3 users, US$3 for each extra user, monthly only (Yearly can't be chosen while
-// one is ticked), and the launch offer never halves them. Against a pretend Supabase, at desktop and phone widths.
+// "Add to my plan": each US$10 a month with 3 users, US$3 for each extra user, monthly or yearly (10 months for 12, in
+// the same subscription as the rest), and the launch offer never halves them. Against a pretend Supabase, at desktop and phone widths.
 // Run: build the site, serve website/public on 8090, then `node website/team/test/pro-tools-pay-test.js [screenshots folder]`.
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -46,26 +46,25 @@ const signIn = async (pg) => { await pg.waitForSelector('#gf'); if (await pg.$('
     const pg = await b.newPage({ viewport: { width: w, height: 900 }, deviceScaleFactor: 2 }); pg.on('pageerror', (e) => errs.push(e.message));
     const st = { quotes: [], amount: () => 0 };
     // the database's sums for what this test ticks (riyeser_plan): Assets 10 + 2 x 3; Basics 10 (halved by the offer elsewhere)
-    st.amount = (q) => (q.mods.includes('pro_assets') ? 10 + 3 * Math.max(0, (q.users.pro_assets || 3) - 3) : 0) + (q.mods.includes('basic') ? 10 : 0) + (q.mods.includes('pro_vault') ? 10 : 0);
+    st.amount = (q) => (q.billing_period === 'yearly' ? 10 : 1) * (q.mods.includes('pro_assets') ? 10 + 3 * Math.max(0, (q.users.pro_assets || 3) - 3) : 0) + (q.mods.includes('basic') ? 10 : 0) + (q.mods.includes('pro_vault') ? 10 : 0);
     await fakeServer(pg, st);
     await pg.goto(`${BASE}/link/?add=pro_assets&buy=1&period=yearly`); await signIn(pg); await pg.waitForSelector('#apf');
     check(await pg.isChecked('input[name=m][value=pro_assets]'), `${name}: ?add=pro_assets ticks Assets`);
-    check(await pg.isChecked('input[name=period][value=monthly]') && await pg.isDisabled('input[name=period][value=yearly]'), `${name}: monthly only (asked for yearly)`);
-    check(await pg.isVisible('#apmonthly') && /monthly only \(US\$3 a month for each extra user\)/.test(await pg.textContent('#apmonthly')), `${name}: says why`);
+    check(await pg.isChecked('input[name=period][value=yearly]') && !(await pg.isDisabled('input[name=period][value=yearly]')), `${name}: yearly can be chosen with Assets`);
     check(/Assets/.test(await pg.textContent('.apm[data-row=pro_assets]')) && /US\$10 a month/.test(await pg.textContent('.apm[data-row=pro_assets]')), `${name}: Assets US$10 a month`);
     check((await pg.$$('.apm[data-row^=pro_]')).length === 10, `${name}: all ten programs listed`);
     await pg.fill('input[data-u=pro_assets]', '5'); await pg.dispatchEvent('input[data-u=pro_assets]', 'input'); await pg.waitForTimeout(400);
     const brk = await pg.textContent('#apbrk');
     check(/Assets \(US\$10 \+ 2 extra users × US\$3\)/.test(brk) && /US\$16/.test(brk), `${name}: 2 extra users at US$3 (${brk.trim()})`);
-    check(/US\$16\.00/.test(await pg.textContent('#aptotal')) && /a month/.test(await pg.textContent('#aptotal')), `${name}: total US$16.00 a month`);
+    check(/US\$160\.00/.test(await pg.textContent('#aptotal')) && /a year/.test(await pg.textContent('#aptotal')), `${name}: yearly US$160.00 (US$16 a month x 10)`);
+    await pg.click('input[name=period][value=monthly]'); await pg.waitForTimeout(300);
+    check(/US\$16\.00/.test(await pg.textContent('#aptotal')) && /a month/.test(await pg.textContent('#aptotal')), `${name}: monthly US$16.00 a month`);
     await pg.click('input[name=m][value=basic]'); await pg.fill('input[data-u=basic]', '4'); await pg.dispatchEvent('input[data-u=basic]', 'input'); await pg.waitForTimeout(400);
     check(/Accounting Basics \(US\$10 \+ 1 extra user × US\$7\)/.test(await pg.textContent('#apbrk')), `${name}: Basics keeps US$7 extra users`);
-    await pg.click('input[name=m][value=pro_assets]'); await pg.waitForTimeout(300);
-    check(!(await pg.isDisabled('input[name=period][value=yearly]')) && await pg.isHidden('#apmonthly'), `${name}: yearly comes back without a Pro Tool`);
-    await pg.click('input[name=period][value=yearly]'); await pg.click('input[name=m][value=pro_vault]'); await pg.waitForTimeout(300);
-    check(await pg.isChecked('input[name=period][value=monthly]'), `${name}: ticking Vault switches back to monthly`);
+    await pg.click('input[name=period][value=yearly]'); await pg.click('input[name=m][value=pro_vault]'); await pg.waitForTimeout(400);
+    check(await pg.isChecked('input[name=period][value=yearly]'), `${name}: ticking Vault keeps yearly`);
     const last = st.quotes[st.quotes.length - 1];
-    check(last && last.billing_period === 'monthly' && last.mods.includes('pro_vault'), `${name}: the database is asked for monthly`);
+    check(last && last.billing_period === 'yearly' && last.mods.includes('pro_vault'), `${name}: the database is asked for yearly`);
     const wide = await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth); check(wide <= 0, `${name}: fits (${wide})`);
     if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await (await pg.$('.mcard')).screenshot({ path: path.join(SHOTS, `pro-tools-add-to-plan-${name}.png`) }); }
     await pg.close();
