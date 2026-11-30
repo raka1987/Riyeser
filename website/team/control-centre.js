@@ -23,7 +23,9 @@
       tabs: [['everyone', 'Everyone'], ['codes', 'Join codes'], ['requests', 'Join requests'], ['groups', 'Groups', true, true], ['access', 'Access requests', true, true]] },
     { id: 'applications', label: 'Applications', icon: 'grid', tabs: [['plan', 'Your plan'], ['thispc', 'On this PC', false, false, 'pc']] },
     { id: 'communications', label: 'Communications', icon: 'phone', need: 'online', biz: true,
-      tabs: [['overview', 'Overview'], ['extensions', 'Extensions'], ['phones', 'Desk phones'], ['groups', 'Ring groups'], ['calls', 'Call history'],
+      // Add phone, Connection check and Sites & relay are Central's own (they talk to the phone system on this PC)
+      tabs: [['overview', 'Overview'], ['extensions', 'Extensions'], ['phones', 'Desk phones'], ['add', 'Add phone', false, false, 'pc'], ['check', 'Connection check', false, false, 'pc'],
+        ['groups', 'Ring groups'], ['sites', 'Sites & relay', false, false, 'pc'], ['calls', 'Call history'],
         ['queues', 'Queues', true, true], ['numbers', 'Numbers', true, true], ['voicemail', 'Voicemail', true, true]] },
     { id: 'devices', label: 'Devices', icon: 'pc', tabs: [['pcs', 'PCs', false, false, 'biz'], ['updates', 'Updates'], ['backups', 'Backups'], ['rules', 'Organisation rules', true, true]] },
     { id: 'security', label: 'Security', icon: 'shield', biz: true, tabs: [['overview', 'Overview'], ['audit', 'Audit log'], ['policies', 'Policies', true, true]] },
@@ -71,7 +73,7 @@
     { id: 'pc-backup-status', where: 'Devices', label: 'Backup status of every PC', phase: 2 },
     { id: 'bulk', where: 'Devices and People', label: 'Bulk actions on several PCs or people', phase: 2 },
     { id: 'lock-pc', where: 'Devices', label: 'Lock a lost PC', phase: 2 },
-    { id: 'comms-write', where: 'Communications', label: 'Changing extensions, phones and ring groups from here', phase: 4 },
+    { id: 'comms-write', where: 'Communications', label: 'Changing extensions and ring groups from here', phase: 4 },
     { id: 'queues', where: 'Communications', label: 'Queues, phone numbers and voicemail', phase: 5 },
     { id: 'business-checks', where: 'Monitoring', label: 'Checks across every PC, and standing consent for diagnostics', phase: 2 },
     { id: 'weekly', where: 'Overview', label: 'Weekly one-line summary by email', phase: 2 },
@@ -489,10 +491,16 @@
     const mode = modeOf(model, ctx); const c = model.comms;
     const here = ctx.host === 'central' && ctx.phones && ctx.phones.running;
     const head = headHtml('Communications', here ? 'Your phone system in one place: Riyeser Link and the office phones' : 'Your phone system in one place: Riyeser Link and Riyeser Link Office', here ? '' : pill('Read-only for now'));
+    // Central's own tabs work without the internet: they ask the phone system on this PC
+    const local = ctx.host === 'central' && ['add', 'check', 'sites'].includes(state.tab) ? state.tab : '';
+    if (local) {
+      const tabsL = tabsHtml('communications', local, ctx, mode, commsCounts(c, ctx));
+      return head + tabsL + (local === 'add' ? commsAdd(model, ctx) : local === 'check' ? commsCheck(model, ctx) : commsSites(model, ctx));
+    }
     if (!c) return head + phonesHere(ctx) + offlineCard('Communications', ctx);
     const tab = ['extensions', 'phones', 'groups', 'calls'].includes(state.tab) ? state.tab : 'overview';
     const exts = c.extensions || []; const phones = (c.phones || []).filter((p) => p.assigned); const online = phones.filter((p) => p.registered).length;
-    const tabs = tabsHtml('communications', tab, ctx, mode, { extensions: exts.length, phones: phones.length, groups: (c.groups || []).length });
+    const tabs = tabsHtml('communications', tab, ctx, mode, commsCounts(c, ctx));
     const where = `${note(here ? 'Changes are made in <b>Open phone settings</b> above, or in <b>Riyeser Link → Desk phones</b> and <b>Ring groups</b>.' : `Changes are still made in <b>Riyeser Link Office</b> on the office PC, or in <b>Riyeser Link → Desk phones</b> and <b>Ring groups</b>. Making them from here is ${planned()}.`)}
       <div class="cc-frow">${ctx.host === 'central' ? (ctx.hasLinkOffice && !here ? btn('Open Riyeser Link Office', 'data-open="linkoffice"', 's') : '') + btn('Phones in Riyeser Link', 'data-web="phones"', 's') : btn('Desk phones', 'data-cc-act="tool" data-tool="phones"', 's') + btn('Ring groups', 'data-cc-act="tool" data-tool="rings"', 's')}</div>`;
     if (!c.offices || !c.offices.length) {
@@ -528,6 +536,118 @@
     const g = c.groups || []; if (!g.length && !always) return '';
     return `<div class="cc-panel cc-tblwrap"><table class="cc-tbl"><thead><tr><th>Ring group</th><th>Number</th><th class="cc-hide-s">How it rings</th><th>Who answers</th></tr></thead><tbody>
       ${g.map((x) => `<tr><td><b>${esc(x.name)}</b>${x.needs_review ? ` ${pill('Check who answers', 'warn')}` : ''}</td><td>${esc(x.extension || '—')}</td><td class="cc-hide-s">${esc(STRATEGY[x.strategy] || x.strategy || '—')}</td><td>${esc((x.members || []).map((m) => m.name).filter(Boolean).join(', ') || 'Nobody chosen')}</td></tr>`).join('') || `<tr><td colspan="4">${empty('No ring groups yet')}</td></tr>`}</tbody></table></div>`;
+  }
+
+  // ---------------------------------------------------------------- Communications: Central's own tabs
+  // Add phone, Connection check and Sites & relay. They read the phone system Central runs on this PC (ctx.phoneSys is
+  // link:status; ctx.relayChecks is link:relay-checks) and act through the same functions as the Office phones window,
+  // so what they show and change is real. On a PC that doesn't run the phones they say where to go instead.
+  const kvRow = (k, v) => `<div class="cc-kv"><span>${esc(k)}</span><b>${esc(v == null || v === '' ? '—' : v)}</b></div>`;
+  const TONE = { ok: 'ok', warn: 'warn', fail: 'bad', bad: 'bad', todo: '' };
+  const checkLine = (title, tone, text, act = '', word = '') => `<div class="cc-li"><i class="cc-dot ${tn(tone)}"></i><div class="cc-t"><b>${esc(title)}</b><small>${esc(text)}</small></div>${act}${pill(word || (tone === 'ok' ? 'OK' : tone === 'bad' ? 'Fix this' : tone === 'warn' ? 'Check' : 'Not checked'), tone)}</div>`;
+  const phoneLabel = (x) => [x.vendorName, x.model].filter(Boolean).join(' ') || 'Desk phone';
+  /** The phone system on this PC, step by step: [{ title, tone, text, act }]. */
+  function phoneChecks(sys) {
+    const out = [];
+    const lic = sys.state === 'waiting-licence';
+    out.push({ title: 'Phone system on this PC', tone: sys.state === 'running' ? 'ok' : sys.state === 'error' ? 'bad' : 'warn',
+      text: sys.state === 'running' ? `Running. Phones reach it at ${sys.host || 'this PC'}.` : lic ? 'Waiting for Riyeser Link: start or renew it under Billing. Nothing is lost meanwhile.'
+        : sys.state === 'error' ? (sys.error || 'It stopped with a problem.') + ' Open Office phones for the details.' : 'Starting…' });
+    out.push({ title: 'Internet', tone: sys.offline ? 'warn' : 'ok', text: sys.offline ? 'No internet. Phones in this office still call each other; other sites and the phones page on riyeser.com can’t.' : 'Connected.' });
+    out.push({ title: 'This PC’s address', tone: sys.addressStable === false ? 'warn' : 'ok',
+      text: sys.addressStable === false ? `The router keeps changing this PC’s address (now ${sys.host || 'unknown'}). Reserve it in the router so the phones keep finding this PC.` : `Steady at ${sys.host || 'this PC'}.`,
+      act: sys.addressStable === false ? btn('Fix in Office phones', 'data-cc-act="phones-open"', 'sm s') : '' });
+    if (sys.firewall != null) out.push({ title: 'Windows Firewall', tone: sys.firewall === true ? 'ok' : 'warn',
+      text: sys.firewall === true ? 'The phones are allowed in.' : sys.firewall === 'outdated' ? 'The firewall rule is out of date: phones may not find this PC by themselves.' : 'Windows Firewall may block the phones.',
+      act: sys.firewall === true ? '' : btn('Allow the phones', 'data-cc-act="phones-firewall"', 'sm') });
+    if (sys.sleepNote) out.push({ title: 'Sleep', tone: 'warn', text: 'Windows may put this PC to sleep, which stops the phones. Set sleep to “Never” when plugged in (Settings › System › Power).' });
+    return out;
+  }
+  /** Tab counts for Communications: the online lists, plus new phones and problems from this PC. */
+  function commsCounts(c, ctx) {
+    const out = {};
+    if (c) Object.assign(out, { extensions: (c.extensions || []).length, phones: (c.phones || []).filter((p) => p.assigned).length, groups: (c.groups || []).length });
+    const sys = ctx.host === 'central' && ctx.phones && ctx.phones.running ? ctx.phoneSys : null;
+    if (sys) {
+      const found = (sys.found || []).length; if (found) Object.assign(out, { add: found, 'add:warn': true });
+      const bad = phoneChecks(sys).filter((x) => x.tone !== 'ok').length + (sys.phones || []).filter((p) => p.ext && !p.registered).length;
+      if (bad) Object.assign(out, { check: bad, 'check:warn': true });
+    }
+    return out;
+  }
+  /** On a PC that doesn't run the office phones: where they do run, and the offer to run them here. */
+  function notHere(model, ctx, what) {
+    const offices = (model.comms && model.comms.offices) || []; const o = offices[0];
+    const where = o ? `The office phones run on <b>${esc(o.pc_name || 'the office PC')}</b>${o.fresh ? '' : ` (last seen ${esc(ago(o.last_seen, ctx.now).toLowerCase())})`}. ${esc(what)} in Riyeser Central on that PC: Control centre › Communications.`
+      : `${esc(what)} on the PC that runs the office phones. No PC runs them yet.`;
+    return `<div class="cc-panel"><p class="cc-p">${where}</p></div>${phonesHere(ctx)}`;
+  }
+
+  function commsAdd(model, ctx) {
+    const sys = ctx.phones && ctx.phones.running ? ctx.phoneSys : null;
+    if (!sys) return notHere(model, ctx, 'New desk phones are added');
+    const people = (sys.people || []).filter((p) => p.ext);
+    const opts = (sel = '') => people.map((p) => `<option value="${esc(p.ext)}"${String(p.ext) === String(sel) ? ' selected' : ''}>${esc(p.ext)} · ${esc(p.name || 'No name')}</option>`).join('');
+    const found = sys.found || [];
+    const list = found.length ? `<div class="cc-tblwrap"><table class="cc-tbl"><thead><tr><th>New phone</th><th class="cc-hide-s">Address</th><th>Rings extension</th><th><span class="cc-sr">Actions</span></th></tr></thead><tbody>
+      ${found.map((f) => `<tr><td><b>${esc(phoneLabel(f))}</b><small class="cc-sub">${esc(f.macText || f.mac)}</small></td><td class="cc-hide-s">${esc(f.ip || '—')}</td>
+        <td>${people.length ? `<select data-cc-ext aria-label="Extension for the phone ${esc(f.macText || f.mac)}">${opts()}</select>` : '<span class="cc-meta">Add a person first</span>'}</td>
+        <td class="cc-r">${people.length ? btn('Give', `data-cc-act="phone-assign" data-mac="${esc(f.mac)}" data-vendor="${esc(f.vendor || '')}"`, 'sm') : ''} ${btn('Not ours', `data-cc-act="phone-ignore" data-mac="${esc(f.mac)}"`, 'sm s')}</td></tr>`).join('')}</tbody></table></div>`
+      : empty('No new phones right now', 'Plug a Yealink, Grandstream, Snom or Polycom phone into the office network and turn it on. It shows here within a minute.');
+    const m = ctx.phoneManual;
+    return `${panel('Found on your network', `${list}${found.length ? '<p class="cc-p cc-meta">Choose whose extension each phone rings, then Give. The phone sets itself up within a minute.</p>' : ''}
+        ${people.length ? '' : '<p class="cc-p cc-meta">No one has an extension yet. Add people in Office phones, or they come from Riyeser Link.</p>'}`,
+        { right: btn('Look again', 'data-cc-act="phones-recheck"', 'sm s') })}
+      <div class="cc-g2">
+        ${panel('Set up a phone by hand', `<p class="cc-p">If a phone doesn’t set itself up, type these into the phone’s own page (its Account or SIP settings).</p>
+          ${people.length ? `<div class="cc-frow"><label class="cc-f">Extension<select data-cc-ext>${opts(m && m.username)}</select></label>${btn('Show the settings', 'data-cc-act="phone-manual"', 's')}</div>` : ''}
+          ${m ? `${kvRow('Server', m.server || m.address)}${kvRow('Port', m.port)}${kvRow('User name', m.username)}${kvRow('Password', 'Hidden')}
+            <div class="cc-frow">${btn('Copy password', 'data-cc-act="phone-copy"', 'sm s')}</div>` : ''}`)}
+        ${panel('Lots of phones?', `<p class="cc-p">Office phones can add several at once from a list (CSV), name them and say where each one is.</p>
+          <div class="cc-frow">${btn('Open Office phones', 'data-cc-act="phones-open"', 's')}</div>`)}
+      </div>
+      ${note('Office phones call extensions, ring groups and other sites only. They can’t call outside numbers or emergency services: keep a normal or mobile line for those.')}`;
+  }
+
+  function commsCheck(model, ctx) {
+    const sys = ctx.phones && ctx.phones.running ? ctx.phoneSys : null;
+    if (!sys) {
+      const c = model.comms; const o = c && (c.offices || [])[0]; const ph = c ? (c.phones || []).filter((p) => p.assigned) : [];
+      if (!o) return notHere(model, ctx, 'Connections are checked');
+      return `${panel('From Riyeser online', `${checkLine(`Phone system on ${o.pc_name || 'the office PC'}`, o.fresh ? 'ok' : 'warn', o.fresh ? 'Seen in the last few minutes.' : `Not seen since ${ago(o.last_seen, ctx.now).toLowerCase()}. Check that PC is on and Riyeser Central (or Link Office) is running.`)}
+          ${ph.map((p) => checkLine(p.name || phoneLabel(p), p.registered ? 'ok' : 'warn', p.registered ? `Extension ${p.extension || '—'} · connected` : `Extension ${p.extension || '—'} · not connected`)).join('')}`)}
+        ${notHere(model, ctx, 'The full check runs')}`;
+    }
+    const rows = phoneChecks(sys); const phones = (sys.phones || []);
+    return `${panel('Phone system', rows.map((r) => checkLine(r.title, r.tone, r.text, r.act || '')).join(''), { right: btn(`${ic('refresh')} Check again`, 'data-cc-act="phones-recheck"', 'sm s') })}
+      <div class="cc-panel cc-tblwrap"><table class="cc-tbl"><thead><tr><th>Desk phone</th><th>Extension</th><th class="cc-hide-s">Address</th><th>Status</th><th><span class="cc-sr">Actions</span></th></tr></thead><tbody>
+        ${phones.map((x) => `<tr><td><b>${esc(x.label || x.name || phoneLabel(x))}</b><small class="cc-sub">${esc(phoneLabel(x))}${x.firmware ? ` · ${esc(x.firmware)}` : ''}</small></td><td>${esc(x.ext || '—')}</td><td class="cc-hide-s">${esc(x.ip || '—')}</td>
+          <td>${x.registered ? pill('Connected', 'ok') : pill(x.state === 'waiting for the phone to ask for its settings' ? 'Waiting for the phone' : x.lastRegistered ? `Offline since ${ago(x.lastRegistered, ctx.now).toLowerCase()}` : 'Not connected', 'warn')}</td>
+          <td class="cc-r">${x.registered ? btn('Ring it', `data-cc-act="phone-find" data-mac="${esc(x.mac)}"`, 'sm s') : ''} ${btn('Restart', `data-cc-act="phone-restart" data-mac="${esc(x.mac)}" data-name="${esc(x.label || x.name || phoneLabel(x))}"`, 'sm s')}</td></tr>`).join('')
+          || `<tr><td colspan="5">${empty('No desk phones yet', 'Add one under Add phone, then check it here.')}</td></tr>`}</tbody></table></div>
+      ${note('<b>Ring it</b> rings the phone for 5 seconds, so you can find it and hear it works. A phone that won’t connect: check its cable and power, then Restart.')}`;
+  }
+
+  const FIXES = ['testcall', 'retryupnp', 'reregister', 'checkoutside', 'keepawake'];
+  function commsSites(model, ctx) {
+    const c = model.comms; const relay = c && c.relay; const offices = (c && c.offices) || [];
+    const sys = ctx.phones && ctx.phones.running ? ctx.phoneSys : null; const rc = sys ? ctx.relayChecks : null;
+    const sitesTbl = offices.length ? `<div class="cc-tblwrap"><table class="cc-tbl"><thead><tr><th>Site PC</th><th>Version</th><th>Last seen</th></tr></thead><tbody>${offices.map((o) => `<tr><td><b>${esc(o.pc_name || '—')}</b></td><td>${esc(o.version || '—')}</td><td>${esc(ago(o.last_seen, ctx.now))}</td></tr>`).join('')}</tbody></table></div>` : '';
+    const state = panel('Calls between sites (Riyeser relay)', `${checkLine('The relay', relay && relay.enabled ? 'ok' : '', relay ? (relay.enabled ? `On · ${plural(relay.sites || 0, 'site')} joined` : 'Off: calls stay inside each office') : c ? 'Not set up for this business' : 'Needs an internet connection to read', '', relay && relay.enabled ? 'On' : relay ? 'Off' : 'Unknown')}
+      ${sys && sys.relay ? checkLine('This site', sys.relay.connected ? 'ok' : sys.relay.idle || ['local', 'off'].includes(sys.relay.state) ? '' : 'warn', sys.relay.connected ? `Connected${sys.siteName ? ` as ${sys.siteName}` : ''}` : sys.relay.detail || 'Not connected', '', sys.relay.connected ? 'Connected' : sys.relay.idle || ['local', 'off'].includes(sys.relay.state) ? 'Not used' : 'Not connected') : ''}
+      ${sitesTbl}
+      <div class="cc-frow">${btn('Branches and join codes', 'data-web="phones"', 's')}${sys ? btn('Open Office phones', 'data-cc-act="phones-open"', 's') : ''}</div>`);
+    if (!sys) return `${state}${notHere(model, ctx, 'The relay checklist runs')}`;
+    let list;
+    if (!rc) list = `<p class="cc-p cc-meta" role="status">Checking…</p>`;
+    else if (rc.unused) list = empty('Not used yet', 'Each office keeps its own calls. To join a branch or a phone at home, turn the relay on and make a branch join code in Riyeser Link.');
+    else list = (rc.steps || []).filter((x) => !x.muted).map((x) => {
+      const fix = x.fix && x.s !== 'ok' ? (FIXES.includes(x.fix.act) ? btn(esc(x.fix.label), `data-cc-act="relay-fix" data-fix="${esc(x.fix.act)}"`, 'sm') : btn('Open Office phones', 'data-cc-act="phones-open"', 'sm s')) : '';
+      return checkLine(x.title || x.k, TONE[x.s] != null ? TONE[x.s] : '', x.t || '', fix) + (x.how && x.s !== 'ok' ? `<ol class="cc-p cc-meta">${x.how.map((h) => `<li>${esc(h)}</li>`).join('')}</ol>` : '');
+    }).join('');
+    const sum = rc && !rc.unused && rc.summary ? pill(rc.summary.text, rc.summary.cls === 'ok' ? 'ok' : ['info', 'off'].includes(rc.summary.cls) ? '' : 'warn') : '';
+    return `${state}${panel('Connection checklist', list, { right: `${sum} ${btn(`${ic('refresh')} Check again`, 'data-cc-act="relay-recheck"', 'sm s')}` })}
+      ${note(`Branches and branch join codes are made in Riyeser Link. A standby phone server is ${planned()}.`)}`;
   }
 
   // ---------------------------------------------------------------- Devices
