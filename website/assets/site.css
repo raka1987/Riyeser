@@ -1595,8 +1595,11 @@ section.endband-sec { padding-top: 8px; padding-bottom: 0; }
 @media (max-width: 1000px) and (min-width: 761px) { .nav .right .hdl { display: none; } .nav .right .hstart { padding: 10px 16px; min-height: 44px; } }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ph-blob { background: radial-gradient(circle at 70% 20%, rgba(255, 255, 255, .08), transparent 55%), linear-gradient(140deg, #14295a, #1b3a7a); } }
 
-/* Free online tools (riyeser.com/tools/) in the Programs menu: a compact two-column list at the end of Free forever. */
-.menu-pop .mtools { display: grid; grid-template-columns: 1fr 1fr; gap: 0 4px; border-top: 1px solid var(--line); margin-top: 6px; padding-top: 6px; }
-.menu-pop .mtools a { padding: 6px 8px; gap: 10px; font-size: 14.5px; }
-.menu-pop .mtools img.mi { width: 30px; height: 30px; border-radius: 8px; }
-.menu-pop a.mtools-all { color: var(--blue); font-size: 14px; padding: 6px 10px; }
+/* Programs menu: "Free tools" lists every free program and free online tool in full, in two columns, beside the paid
+   programs. The wider menu is centred under the header so it always fits on screen. */
+.menu-pop.progs .mfree { display: grid; grid-template-columns: 1fr 1fr; gap: 0 6px; }
+@media (min-width: 761px) {
+  .dd:hover .menu-pop.progs, .dd:focus-within .menu-pop.progs { position: fixed; top: 70px; left: 50%; transform: translateX(-50%);
+    grid-template-columns: 2fr 1fr; width: min(1000px, calc(100vw - 32px)); min-width: 0; max-height: calc(100vh - 86px); overflow-y: auto; }
+}
+@media (max-width: 760px) { .menu-pop.progs .mfree { grid-template-columns: 1fr; } }
