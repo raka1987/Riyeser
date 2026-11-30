@@ -1,0 +1,275 @@
+{
+  "schema_version": 1,
+  "catalogue_version": "2026.11.1",
+  "legal_review": "pending",
+  "notice": "Templates are general starting points, not legal advice, and come with no guarantee of legal compliance. Check employment and safety documents against the law and any award or agreement that applies to you.",
+  "templates": [
+    {
+      "id": "meeting-minutes", "title": "Meeting minutes", "category": "Office", "version": "1.0.0", "updated": "2026-11-30",
+      "jurisdiction": "General — any country",
+      "description": "Record attendees, decisions and action items with owners and due dates.",
+      "fields": [
+        { "key": "org", "label": "Organisation", "required": true },
+        { "key": "meeting", "label": "Meeting name", "default": "Team meeting", "required": true },
+        { "key": "date", "label": "Date", "type": "date", "required": true },
+        { "key": "time", "label": "Time", "default": "10:00–11:00" },
+        { "key": "location", "label": "Location / link" },
+        { "key": "chair", "label": "Chair" },
+        { "key": "minutes_by", "label": "Minutes taken by" },
+        { "key": "attendees", "label": "Attendees", "type": "lines", "hint": "One name per line" },
+        { "key": "apologies", "label": "Apologies", "type": "lines" },
+        { "key": "items", "label": "Discussion points", "type": "lines", "hint": "One point per line" },
+        { "key": "decisions", "label": "Decisions", "type": "lines" },
+        { "key": "actions", "label": "Action items", "type": "rows", "columns": ["Action", "Owner", "Due"], "hint": "One per line: Action | Owner | Due date" },
+        { "key": "next", "label": "Next meeting" }
+      ],
+      "blocks": [
+        { "type": "h1", "text": "{{meeting}} — minutes" },
+        { "type": "p", "text": "{{org}}" },
+        { "type": "table", "rows": [["Date", "Time", "Location"], ["{{date}}", "{{time}}", "{{location}}"]] },
+        { "type": "p", "text": "Chair: {{chair}}    Minutes: {{minutes_by}}" },
+        { "type": "h2", "text": "Attendees" }, { "type": "list", "field": "attendees" },
+        { "type": "h2", "text": "Apologies" }, { "type": "list", "field": "apologies" },
+        { "type": "h2", "text": "Discussion" }, { "type": "list", "field": "items" },
+        { "type": "h2", "text": "Decisions" }, { "type": "list", "field": "decisions" },
+        { "type": "h2", "text": "Action items" }, { "type": "rows", "field": "actions" },
+        { "type": "h2", "text": "Next meeting" }, { "type": "p", "text": "{{next}}" }
+      ]
+    },
+    {
+      "id": "agenda", "title": "Meeting agenda", "category": "Office", "version": "1.0.0", "updated": "2026-11-30",
+      "jurisdiction": "General — any country",
+      "description": "Share the purpose, timings and topics before a meeting.",
+      "fields": [
+        { "key": "org", "label": "Organisation", "required": true },
+        { "key": "meeting", "label": "Meeting name", "required": true },
+        { "key": "date", "label": "Date", "type": "date", "required": true },
+        { "key": "time", "label": "Time" },
+        { "key": "location", "label": "Location / link" },
+        { "key": "purpose", "label": "Purpose", "type": "text" },
+        { "key": "topics", "label": "Topics", "type": "rows", "columns": ["Time", "Topic", "Lead"], "hint": "One per line: Time | Topic | Lead" },
+        { "key": "prep", "label": "Please prepare", "type": "lines" }
+      ],
+      "blocks": [
+        { "type": "h1", "text": "{{meeting}} — agenda" },
+        { "type": "p", "text": "{{org}}" },
+        { "type": "table", "rows": [["Date", "Time", "Location"], ["{{date}}", "{{time}}", "{{location}}"]] },
+        { "type": "h2", "text": "Purpose" }, { "type": "p", "text": "{{purpose}}" },
+        { "type": "h2", "text": "Topics" }, { "type": "rows", "field": "topics" },
+        { "type": "h2", "text": "Please prepare" }, { "type": "list", "field": "prep" }
+      ]
+    },
+    {
+      "id": "memo", "title": "Internal memo", "category": "Office", "version": "1.0.0", "updated": "2026-11-30",
+      "jurisdiction": "General — any country",
+      "description": "A short, structured notice to staff.",
+      "fields": [
+        { "key": "org", "label": "Organisation", "required": true },
+        { "key": "to", "label": "To", "default": "All staff", "required": true },
+        { "key": "from", "label": "From", "required": true },
+        { "key": "date", "label": "Date", "type": "date", "required": true },
+        { "key": "subject", "label": "Subject", "required": true },
+        { "key": "body", "label": "Message", "type": "text", "required": true },
+        { "key": "contact", "label": "Questions to" }
+      ],
+      "blocks": [
+        { "type": "h1", "text": "Memo" },
+        { "type": "table", "rows": [["To", "{{to}}"], ["From", "{{from}}"], ["Date", "{{date}}"], ["Subject", "{{subject}}"]] },
+        { "type": "p", "text": "{{body}}" },
+        { "type": "p", "text": "Questions: {{contact}}" },
+        { "type": "small", "text": "{{org}}" }
+      ]
+    },
+    {
+      "id": "leave-request", "title": "Leave request form", "category": "Office", "version": "1.0.0", "updated": "2026-11-30",
+      "jurisdiction": "General — leave types and entitlements vary by country and award",
+      "description": "Employee request and manager approval for annual, sick or other leave.",
+      "fields": [
+        { "key": "org", "label": "Organisation", "required": true },
+        { "key": "employee", "label": "Employee name", "required": true },
+        { "key": "position", "label": "Position" },
+        { "key": "leave_type", "label": "Leave type", "default": "Annual leave", "required": true },
+        { "key": "from_date", "label": "First day of leave", "type": "date", "required": true },
+        { "key": "to_date", "label": "Last day of leave", "type": "date", "required": true },
+        { "key": "days", "label": "Working days" },
+        { "key": "reason", "label": "Comments", "type": "text" }
+      ],
+      "blocks": [
+        { "type": "h1", "text": "Leave request" },
+        { "type": "p", "text": "{{org}}" },
+        { "type": "table", "rows": [["Employee", "{{employee}}"], ["Position", "{{position}}"], ["Leave type", "{{leave_type}}"], ["From", "{{from_date}}"], ["To", "{{to_date}}"], ["Working days", "{{days}}"]] },
+        { "type": "h2", "text": "Comments" }, { "type": "p", "text": "{{reason}}" },
+        { "type": "sig", "text": "Employee signature and date" },
+        { "type": "h2", "text": "Manager approval" },
+        { "type": "p", "text": "[ ] Approved    [ ] Not approved    Notes: ____________________________" },
+        { "type": "sig", "text": "Manager signature and date" }
+      ]
+    },
+    {
+      "id": "offer-letter", "title": "Employment offer letter", "category": "Letters", "version": "1.0.0", "updated": "2026-11-30",
+      "jurisdiction": "General — check minimum pay, award or agreement coverage, and required notices in your country before sending",
+      "description": "Offer a role with start date, pay, hours and conditions.",
+      "fields": [
+        { "key": "org", "label": "Business name", "required": true },
+        { "key": "org_address", "label": "Business address" },
+        { "key": "date", "label": "Letter date", "type": "date", "required": true },
+        { "key": "candidate", "label": "Candidate name", "required": true },
+        { "key": "candidate_address", "label": "Candidate address" },
+        { "key": "position", "label": "Position title", "required": true },
+        { "key": "employment_type", "label": "Employment type", "default": "full-time, permanent", "required": true },
+        { "key": "start_date", "label": "Start date", "type": "date", "required": true },
+        { "key": "pay", "label": "Pay (amount and period)", "required": true, "hint": "e.g. 65,000 per year plus any required pension or retirement contributions" },
+        { "key": "hours", "label": "Ordinary hours", "hint": "e.g. 40 hours per week, Monday to Friday" },
+        { "key": "location", "label": "Work location" },
+        { "key": "manager", "label": "Reports to" },
+        { "key": "probation", "label": "Probation period", "default": "3 months" },
+        { "key": "agreement", "label": "Award / agreement that applies (if any)" },
+        { "key": "accept_by", "label": "Accept by", "type": "date", "required": true },
+        { "key": "signatory", "label": "Signed by (name and title)", "required": true }
+      ],
+      "blocks": [
+        { "type": "p", "text": "{{org}}\n{{org_address}}" },
+        { "type": "p", "text": "{{date}}" },
+        { "type": "p", "text": "{{candidate}}\n{{candidate_address}}" },
+        { "type": "h1", "text": "Offer of employment — {{position}}" },
+        { "type": "p", "text": "Dear {{candidate}}," },
+        { "type": "p", "text": "We are pleased to offer you the position of {{position}} with {{org}} on a {{employment_type}} basis, starting on {{start_date}}." },
+        { "type": "table", "rows": [["Term", "Details"], ["Position", "{{position}}"], ["Reports to", "{{manager}}"], ["Location", "{{location}}"], ["Pay", "{{pay}}"], ["Hours", "{{hours}}"], ["Probation", "{{probation}}"], ["Award / agreement", "{{agreement}}"]] },
+        { "type": "p", "text": "Your employment will also be subject to the minimum entitlements under the law that applies to you, which cannot be reduced by this letter. Further terms are set out in the attached employment contract and our workplace policies." },
+        { "type": "p", "text": "To accept this offer, please sign and return a copy of this letter by {{accept_by}}." },
+        { "type": "p", "text": "We look forward to welcoming you to the team." },
+        { "type": "p", "text": "Yours sincerely," },
+        { "type": "sig", "text": "{{signatory}}" },
+        { "type": "h2", "text": "Acceptance" },
+        { "type": "p", "text": "I, {{candidate}}, accept the offer of employment on the terms set out above." },
+        { "type": "sig", "text": "Signature and date" }
+      ]
+    },
+    {
+      "id": "reference-letter", "title": "Employment reference letter", "category": "Letters", "version": "1.0.0", "updated": "2026-11-30",
+      "jurisdiction": "General — any country",
+      "description": "Confirm a former employee's role, dates and strengths.",
+      "fields": [
+        { "key": "org", "label": "Business name", "required": true },
+        { "key": "date", "label": "Date", "type": "date", "required": true },
+        { "key": "employee", "label": "Employee name", "required": true },
+        { "key": "position", "label": "Position held", "required": true },
+        { "key": "from_date", "label": "Employed from", "type": "date" },
+        { "key": "to_date", "label": "Employed to", "type": "date" },
+        { "key": "duties", "label": "Main duties", "type": "lines" },
+        { "key": "strengths", "label": "Strengths", "type": "text" },
+        { "key": "signatory", "label": "Your name and title", "required": true },
+        { "key": "contact", "label": "Contact phone or email" }
+      ],
+      "blocks": [
+        { "type": "p", "text": "{{org}}" }, { "type": "p", "text": "{{date}}" },
+        { "type": "h1", "text": "Reference for {{employee}}" },
+        { "type": "p", "text": "To whom it may concern," },
+        { "type": "p", "text": "{{employee}} was employed by {{org}} as {{position}} from {{from_date}} to {{to_date}}." },
+        { "type": "h2", "text": "Main duties" }, { "type": "list", "field": "duties" },
+        { "type": "p", "text": "{{strengths}}" },
+        { "type": "p", "text": "Please contact me on {{contact}} if you would like further information." },
+        { "type": "p", "text": "Yours faithfully," }, { "type": "sig", "text": "{{signatory}}" }
+      ]
+    },
+    {
+      "id": "payment-reminder", "title": "Payment reminder letter", "category": "Letters", "version": "1.0.0", "updated": "2026-11-30",
+      "jurisdiction": "General — any country",
+      "description": "A polite reminder about an overdue invoice.",
+      "fields": [
+        { "key": "org", "label": "Your business", "required": true },
+        { "key": "date", "label": "Date", "type": "date", "required": true },
+        { "key": "customer", "label": "Customer name", "required": true },
+        { "key": "invoice", "label": "Invoice number", "required": true },
+        { "key": "invoice_date", "label": "Invoice date", "type": "date" },
+        { "key": "amount", "label": "Amount owing", "required": true },
+        { "key": "due_date", "label": "Original due date", "type": "date" },
+        { "key": "pay_by", "label": "Please pay by", "type": "date", "required": true },
+        { "key": "payment_details", "label": "Payment details", "type": "text" },
+        { "key": "signatory", "label": "Your name", "required": true }
+      ],
+      "blocks": [
+        { "type": "p", "text": "{{org}}" }, { "type": "p", "text": "{{date}}" },
+        { "type": "p", "text": "Dear {{customer}}," },
+        { "type": "h1", "text": "Payment reminder — invoice {{invoice}}" },
+        { "type": "p", "text": "Our records show that invoice {{invoice}} dated {{invoice_date}} for {{amount}} was due on {{due_date}} and has not yet been paid." },
+        { "type": "p", "text": "Please arrange payment by {{pay_by}}. If you have already paid, thank you — please ignore this letter." },
+        { "type": "h2", "text": "How to pay" }, { "type": "p", "text": "{{payment_details}}" },
+        { "type": "p", "text": "Kind regards," }, { "type": "sig", "text": "{{signatory}}" }
+      ]
+    },
+    {
+      "id": "incident-report", "title": "Incident report", "category": "Safety", "version": "1.0.0", "updated": "2026-11-30",
+      "jurisdiction": "General — serious incidents may have to be reported to your workplace safety regulator within strict time limits",
+      "description": "Record what happened, who was involved and the immediate actions taken.",
+      "fields": [
+        { "key": "org", "label": "Organisation", "required": true },
+        { "key": "date", "label": "Date of incident", "type": "date", "required": true },
+        { "key": "time", "label": "Time" },
+        { "key": "location", "label": "Exact location", "required": true },
+        { "key": "reported_by", "label": "Reported by", "required": true },
+        { "key": "people", "label": "People involved", "type": "lines" },
+        { "key": "witnesses", "label": "Witnesses", "type": "lines" },
+        { "key": "type", "label": "Type", "default": "Injury / near miss / property damage" },
+        { "key": "description", "label": "What happened", "type": "text", "required": true },
+        { "key": "injuries", "label": "Injuries and first aid given", "type": "text" },
+        { "key": "actions", "label": "Immediate actions taken", "type": "text" },
+        { "key": "notified", "label": "Regulator notified? (who / when)" }
+      ],
+      "blocks": [
+        { "type": "h1", "text": "Incident report" }, { "type": "p", "text": "{{org}}" },
+        { "type": "table", "rows": [["Date", "Time", "Location"], ["{{date}}", "{{time}}", "{{location}}"]] },
+        { "type": "table", "rows": [["Reported by", "{{reported_by}}"], ["Type", "{{type}}"], ["Regulator notified", "{{notified}}"]] },
+        { "type": "h2", "text": "People involved" }, { "type": "list", "field": "people" },
+        { "type": "h2", "text": "Witnesses" }, { "type": "list", "field": "witnesses" },
+        { "type": "h2", "text": "What happened" }, { "type": "p", "text": "{{description}}" },
+        { "type": "h2", "text": "Injuries and first aid" }, { "type": "p", "text": "{{injuries}}" },
+        { "type": "h2", "text": "Immediate actions" }, { "type": "p", "text": "{{actions}}" },
+        { "type": "sig", "text": "Reported by — signature and date" },
+        { "type": "sig", "text": "Supervisor — signature and date" }
+      ]
+    },
+    {
+      "id": "toolbox-talk", "title": "Toolbox talk record", "category": "Safety", "version": "1.0.0", "updated": "2026-11-30",
+      "jurisdiction": "General — any country",
+      "description": "Record a safety briefing, topics covered and attendance.",
+      "fields": [
+        { "key": "org", "label": "Organisation", "required": true },
+        { "key": "site", "label": "Site / job", "required": true },
+        { "key": "date", "label": "Date", "type": "date", "required": true },
+        { "key": "presenter", "label": "Presented by", "required": true },
+        { "key": "topic", "label": "Topic", "required": true },
+        { "key": "points", "label": "Key points covered", "type": "lines" },
+        { "key": "issues", "label": "Issues raised by workers", "type": "lines" },
+        { "key": "attendees", "label": "Attendees", "type": "lines", "hint": "One name per line — each person signs the printed copy" }
+      ],
+      "blocks": [
+        { "type": "h1", "text": "Toolbox talk — {{topic}}" },
+        { "type": "table", "rows": [["Organisation", "{{org}}"], ["Site / job", "{{site}}"], ["Date", "{{date}}"], ["Presented by", "{{presenter}}"]] },
+        { "type": "h2", "text": "Key points" }, { "type": "list", "field": "points" },
+        { "type": "h2", "text": "Issues raised" }, { "type": "list", "field": "issues" },
+        { "type": "h2", "text": "Attendance" }, { "type": "attendance", "field": "attendees" }
+      ]
+    },
+    {
+      "id": "risk-assessment", "title": "Risk assessment", "category": "Safety", "version": "1.0.0", "updated": "2026-11-30",
+      "jurisdiction": "General — follow the risk-management process required by your workplace safety law",
+      "description": "List hazards, their risk level and the controls in place.",
+      "fields": [
+        { "key": "org", "label": "Organisation", "required": true },
+        { "key": "task", "label": "Task or area assessed", "required": true },
+        { "key": "date", "label": "Date", "type": "date", "required": true },
+        { "key": "assessor", "label": "Assessed by", "required": true },
+        { "key": "hazards", "label": "Hazards", "type": "rows", "columns": ["Hazard", "Risk (L/M/H)", "Controls", "Responsible"], "hint": "One per line: Hazard | Risk | Controls | Responsible" },
+        { "key": "review", "label": "Review date", "type": "date" }
+      ],
+      "blocks": [
+        { "type": "h1", "text": "Risk assessment — {{task}}" },
+        { "type": "table", "rows": [["Organisation", "{{org}}"], ["Date", "{{date}}"], ["Assessed by", "{{assessor}}"], ["Review by", "{{review}}"]] },
+        { "type": "h2", "text": "Hazards and controls" }, { "type": "rows", "field": "hazards" },
+        { "type": "small", "text": "Risk: L = low, M = medium, H = high. Use the highest-level control that is reasonably practicable: eliminate, substitute, isolate, engineer, administrative, then PPE." },
+        { "type": "sig", "text": "Assessor — signature and date" }
+      ]
+    }
+  ]
+}

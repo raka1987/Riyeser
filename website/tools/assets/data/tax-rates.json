@@ -1,0 +1,401 @@
+{
+ "schema_version": 2,
+ "reviewed": "2026-11-30",
+ "note": "Suggestions only: standard rates as last reviewed. Reduced, zero, exempt and local rates are not included. Users can always edit the rate or type their own. Edit this file to add countries or update rates.",
+ "rates": [
+  {
+   "code": "AR",
+   "country": "Argentina",
+   "tax": "VAT",
+   "rate": "21"
+  },
+  {
+   "code": "AU",
+   "country": "Australia",
+   "tax": "GST",
+   "rate": "10"
+  },
+  {
+   "code": "AT",
+   "country": "Austria",
+   "tax": "VAT",
+   "rate": "20"
+  },
+  {
+   "code": "BH",
+   "country": "Bahrain",
+   "tax": "VAT",
+   "rate": "10"
+  },
+  {
+   "code": "BD",
+   "country": "Bangladesh",
+   "tax": "VAT",
+   "rate": "15"
+  },
+  {
+   "code": "BE",
+   "country": "Belgium",
+   "tax": "VAT",
+   "rate": "21"
+  },
+  {
+   "code": "BW",
+   "country": "Botswana",
+   "tax": "VAT",
+   "rate": "14"
+  },
+  {
+   "code": "CA",
+   "country": "Canada",
+   "tax": "GST (federal)",
+   "rate": "5",
+   "note": "Provincial sales tax or HST may also apply — enter your combined rate if so."
+  },
+  {
+   "code": "CL",
+   "country": "Chile",
+   "tax": "VAT",
+   "rate": "19"
+  },
+  {
+   "code": "CN",
+   "country": "China",
+   "tax": "VAT",
+   "rate": "13"
+  },
+  {
+   "code": "CO",
+   "country": "Colombia",
+   "tax": "VAT",
+   "rate": "19"
+  },
+  {
+   "code": "CK",
+   "country": "Cook Islands",
+   "tax": "VAT",
+   "rate": "15"
+  },
+  {
+   "code": "HR",
+   "country": "Croatia",
+   "tax": "VAT",
+   "rate": "25"
+  },
+  {
+   "code": "CZ",
+   "country": "Czech Republic",
+   "tax": "VAT",
+   "rate": "21"
+  },
+  {
+   "code": "DK",
+   "country": "Denmark",
+   "tax": "VAT",
+   "rate": "25"
+  },
+  {
+   "code": "EG",
+   "country": "Egypt",
+   "tax": "VAT",
+   "rate": "14"
+  },
+  {
+   "code": "FJ",
+   "country": "Fiji",
+   "tax": "VAT",
+   "rate": "12.5"
+  },
+  {
+   "code": "FI",
+   "country": "Finland",
+   "tax": "VAT",
+   "rate": "25.5"
+  },
+  {
+   "code": "FR",
+   "country": "France",
+   "tax": "VAT",
+   "rate": "20"
+  },
+  {
+   "code": "DE",
+   "country": "Germany",
+   "tax": "VAT",
+   "rate": "19"
+  },
+  {
+   "code": "GR",
+   "country": "Greece",
+   "tax": "VAT",
+   "rate": "24"
+  },
+  {
+   "code": "HU",
+   "country": "Hungary",
+   "tax": "VAT",
+   "rate": "27"
+  },
+  {
+   "code": "IN",
+   "country": "India",
+   "tax": "GST",
+   "rate": "18",
+   "note": "GST has several rates (5%, 18% and others) — choose the rate for your goods or services."
+  },
+  {
+   "code": "IE",
+   "country": "Ireland",
+   "tax": "VAT",
+   "rate": "23"
+  },
+  {
+   "code": "IL",
+   "country": "Israel",
+   "tax": "VAT",
+   "rate": "18"
+  },
+  {
+   "code": "IT",
+   "country": "Italy",
+   "tax": "VAT",
+   "rate": "22"
+  },
+  {
+   "code": "JP",
+   "country": "Japan",
+   "tax": "Consumption tax",
+   "rate": "10"
+  },
+  {
+   "code": "KE",
+   "country": "Kenya",
+   "tax": "VAT",
+   "rate": "16"
+  },
+  {
+   "code": "MU",
+   "country": "Mauritius",
+   "tax": "VAT",
+   "rate": "15"
+  },
+  {
+   "code": "MX",
+   "country": "Mexico",
+   "tax": "VAT",
+   "rate": "16"
+  },
+  {
+   "code": "MA",
+   "country": "Morocco",
+   "tax": "VAT",
+   "rate": "20"
+  },
+  {
+   "code": "NA",
+   "country": "Namibia",
+   "tax": "VAT",
+   "rate": "15"
+  },
+  {
+   "code": "NP",
+   "country": "Nepal",
+   "tax": "VAT",
+   "rate": "13"
+  },
+  {
+   "code": "NL",
+   "country": "Netherlands",
+   "tax": "VAT",
+   "rate": "21"
+  },
+  {
+   "code": "NZ",
+   "country": "New Zealand",
+   "tax": "GST",
+   "rate": "15"
+  },
+  {
+   "code": "NG",
+   "country": "Nigeria",
+   "tax": "VAT",
+   "rate": "7.5"
+  },
+  {
+   "code": "NO",
+   "country": "Norway",
+   "tax": "VAT",
+   "rate": "25"
+  },
+  {
+   "code": "OM",
+   "country": "Oman",
+   "tax": "VAT",
+   "rate": "5"
+  },
+  {
+   "code": "PK",
+   "country": "Pakistan",
+   "tax": "Sales tax",
+   "rate": "18"
+  },
+  {
+   "code": "PG",
+   "country": "Papua New Guinea",
+   "tax": "GST",
+   "rate": "10"
+  },
+  {
+   "code": "PE",
+   "country": "Peru",
+   "tax": "IGV",
+   "rate": "18"
+  },
+  {
+   "code": "PH",
+   "country": "Philippines",
+   "tax": "VAT",
+   "rate": "12"
+  },
+  {
+   "code": "PL",
+   "country": "Poland",
+   "tax": "VAT",
+   "rate": "23"
+  },
+  {
+   "code": "PT",
+   "country": "Portugal",
+   "tax": "VAT",
+   "rate": "23"
+  },
+  {
+   "code": "RO",
+   "country": "Romania",
+   "tax": "VAT",
+   "rate": "21"
+  },
+  {
+   "code": "RW",
+   "country": "Rwanda",
+   "tax": "VAT",
+   "rate": "18"
+  },
+  {
+   "code": "WS",
+   "country": "Samoa",
+   "tax": "VAGST",
+   "rate": "15"
+  },
+  {
+   "code": "SA",
+   "country": "Saudi Arabia",
+   "tax": "VAT",
+   "rate": "15"
+  },
+  {
+   "code": "SG",
+   "country": "Singapore",
+   "tax": "GST",
+   "rate": "9"
+  },
+  {
+   "code": "ZA",
+   "country": "South Africa",
+   "tax": "VAT",
+   "rate": "15"
+  },
+  {
+   "code": "KR",
+   "country": "South Korea",
+   "tax": "VAT",
+   "rate": "10"
+  },
+  {
+   "code": "ES",
+   "country": "Spain",
+   "tax": "VAT",
+   "rate": "21"
+  },
+  {
+   "code": "LK",
+   "country": "Sri Lanka",
+   "tax": "VAT",
+   "rate": "18"
+  },
+  {
+   "code": "SE",
+   "country": "Sweden",
+   "tax": "VAT",
+   "rate": "25"
+  },
+  {
+   "code": "TZ",
+   "country": "Tanzania",
+   "tax": "VAT",
+   "rate": "18"
+  },
+  {
+   "code": "TH",
+   "country": "Thailand",
+   "tax": "VAT",
+   "rate": "7",
+   "note": "Temporary rate; check whether it has changed."
+  },
+  {
+   "code": "TO",
+   "country": "Tonga",
+   "tax": "Consumption tax",
+   "rate": "15"
+  },
+  {
+   "code": "TR",
+   "country": "Türkiye",
+   "tax": "VAT",
+   "rate": "20"
+  },
+  {
+   "code": "UG",
+   "country": "Uganda",
+   "tax": "VAT",
+   "rate": "18"
+  },
+  {
+   "code": "AE",
+   "country": "United Arab Emirates",
+   "tax": "VAT",
+   "rate": "5"
+  },
+  {
+   "code": "GB",
+   "country": "United Kingdom",
+   "tax": "VAT",
+   "rate": "20"
+  },
+  {
+   "code": "US",
+   "country": "United States",
+   "tax": "Sales tax",
+   "rate": null,
+   "note": "No national rate. Sales tax depends on state, county and city — enter your local rate."
+  },
+  {
+   "code": "VU",
+   "country": "Vanuatu",
+   "tax": "VAT",
+   "rate": "15"
+  },
+  {
+   "code": "ZM",
+   "country": "Zambia",
+   "tax": "VAT",
+   "rate": "16"
+  },
+  {
+   "code": "ZW",
+   "country": "Zimbabwe",
+   "tax": "VAT",
+   "rate": "15.5"
+  }
+ ]
+}

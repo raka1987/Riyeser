@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Riyeser Convert — Free File Converter | Riyeser Free Tools</title>
+<meta name="description" content="Convert XLSX to CSV, CSV to Excel, JSON, HEIC/WebP/PNG to JPG and more — in your browser, with no upload.">
+<link rel="stylesheet" href="../assets/css/tools.css">
+<script type="module" src="./app.js"></script>
+</head>
+<body>
+<main>
+  <div class="container">
+    <div id="head"></div>
+    <div class="work">
+      <section class="panel" aria-labelledby="q-h">
+        <div class="drop" id="drop" role="button" tabindex="0" aria-describedby="drop-hint">
+          <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 16V4m0 0-4 4m4-4 4 4M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>
+          <div class="drop-title">Drop files to convert</div>
+          <div class="small muted" id="drop-hint">Images, Excel (.xlsx), CSV, TSV and JSON. Up to 50 files, 200 MB each.</div>
+        </div>
+        <input type="file" id="file" multiple hidden>
+        <div class="panel-head" style="margin-top:16px"><h2 id="q-h">Queue</h2><span class="badge" id="q-count">0 files</span></div>
+        <ul class="list" id="queue" aria-live="polite"></ul>
+        <div class="empty" id="q-empty"><p>No files yet. Choose files to see output options.</p></div>
+      </section>
+      <section class="panel sticky-side" aria-labelledby="o-h">
+        <h2 id="o-h">Quality &amp; encoding</h2>
+        <div class="field"><label for="q">Image quality (JPG/WebP): <span id="q-v">90</span>%</label><input type="range" id="q" min="40" max="100" value="90"></div>
+        <label class="check"><input type="checkbox" id="protect" checked> Protect CSV against formula injection</label>
+        <p class="small muted">CSV output is UTF-8 with a byte-order mark so Excel shows accented characters correctly.</p>
+        <div class="progress" id="prog" hidden><span></span></div>
+        <div class="row" style="margin-top:12px">
+          <button type="button" class="btn primary" id="go" style="flex:1" disabled>Convert all</button>
+          <button type="button" class="btn" id="cancel" hidden>Cancel</button>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <button type="button" class="btn" id="zip" disabled style="flex:1">Download all (ZIP)</button>
+          <button type="button" class="btn ghost" id="clear" disabled>Clear</button>
+        </div>
+        <details style="margin-top:16px">
+          <summary class="small" style="cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center">Supported formats</summary>
+          <table class="data small"><thead><tr><th>From</th><th>To</th></tr></thead><tbody>
+            <tr><td>JPG, PNG, WebP, GIF*, BMP, AVIF†, HEIC†</td><td>JPG, PNG, WebP</td></tr>
+            <tr><td>Excel .xlsx</td><td>CSV (pick sheet), JSON</td></tr>
+            <tr><td>CSV, TSV</td><td>Excel .xlsx, JSON, CSV</td></tr>
+            <tr><td>JSON (array of objects)</td><td>CSV, Excel .xlsx</td></tr>
+          </tbody></table>
+          <p class="small muted" style="margin-top:8px">* First frame only. † Only where your browser can open the format (e.g. HEIC in Safari). Formulas convert as their last calculated values; formatting is not kept. For PDF and Word conversion use the free Riyeser PDF program.</p>
+        </details>
+      </section>
+    </div>
+  </div>
+</main>
+</body>
+</html>

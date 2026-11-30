@@ -1,0 +1,25 @@
+{
+  "name": "Riyeser QR",
+  "short_name": "QR Codes",
+  "description": "Free QR code generator for websites, menus, Wi-Fi and contacts.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0a1a4f",
+  "icons": [
+    {
+      "src": "../assets/img/apps/tool-qr-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "../assets/img/apps/tool-qr-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

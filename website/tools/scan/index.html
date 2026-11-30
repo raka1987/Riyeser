@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Riyeser Scan — Free Document Scanner | Riyeser Free Tools</title>
+<meta name="description" content="Scan paper documents with your phone camera. Straighten pages, improve contrast, reorder and export PDF, JPG or text. No upload.">
+<!-- To enable OCR, deploy a self-hosted engine and uncomment: <meta name="rft-ocr-plugin" content="../assets/js/ocr-plugin.js"> -->
+<link rel="stylesheet" href="../assets/css/tools.css">
+<style>
+  .scan { display: grid; grid-template-columns: 260px minmax(0, 1fr) 320px; gap: 12px; align-items: start; }
+  .thumbs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .thumb { position: relative; border: 2px solid var(--border); border-radius: 8px; overflow: hidden; background: #fff; cursor: pointer; padding: 0; aspect-ratio: 3/4; }
+  .thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .thumb[aria-current="true"] { border-color: var(--blue); }
+  .thumb .n { position: absolute; left: 4px; top: 4px; background: var(--navy); color: #fff; font-size: 11px; border-radius: 4px; padding: 1px 6px; }
+  .cropper { position: relative; touch-action: none; user-select: none; line-height: 0; display: inline-block; max-width: 100%; }
+  .cropper img { max-width: 100%; max-height: 60vh; display: block; }
+  .cropper svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .corner { position: absolute; width: 32px; height: 32px; margin: -16px 0 0 -16px; border-radius: 50%; border: 3px solid var(--blue); background: rgba(255,255,255,.85); cursor: grab; padding: 0; }
+  .corner:focus-visible { outline: 3px solid #fff; box-shadow: 0 0 0 6px var(--blue); }
+  video { width: 100%; border-radius: 10px; background: #000; max-height: 60vh; }
+  @media (max-width: 1100px) { .scan { grid-template-columns: 220px minmax(0, 1fr); } .scan .out { grid-column: 1 / -1; } }
+  @media (max-width: 760px) { .scan { grid-template-columns: 1fr; } .thumbs { grid-template-columns: repeat(4, 1fr); } }
+</style>
+<script type="module" src="./app.js"></script>
+</head>
+<body>
+<main>
+  <div class="container" style="max-width:1400px">
+    <div id="head"></div>
+    <div class="scan">
+      <section class="panel" aria-labelledby="cap-h">
+        <h2 id="cap-h">New scan</h2>
+        <div class="stack">
+          <button type="button" class="btn primary block" id="cam-btn">Use camera</button>
+          <button type="button" class="btn block" id="file-btn">Upload photos</button>
+          <input type="file" id="file" accept="image/*" capture="environment" multiple hidden>
+          <input type="file" id="file-any" accept="image/*" multiple hidden>
+        </div>
+        <div id="cam-msg" aria-live="polite"></div>
+        <div class="panel-head" style="margin-top:16px"><h3 style="margin:0">Pages</h3><span class="badge" id="pcount">0</span></div>
+        <div class="thumbs" id="thumbs" role="list" aria-label="Scanned pages"></div>
+        <div class="row" id="page-actions" hidden style="margin-top:8px;gap:6px">
+          <button type="button" class="btn sm" id="mv-up" aria-label="Move page earlier">↑ Earlier</button>
+          <button type="button" class="btn sm" id="mv-dn" aria-label="Move page later">↓ Later</button>
+          <button type="button" class="btn sm danger" id="pg-del">Delete page</button>
+        </div>
+        <div style="border-top:1px solid var(--border);margin:16px 0 12px"></div>
+        <h3 style="font-size:14px">Recent drafts</h3>
+        <p class="small muted">Drafts are saved only when you choose “Save draft”, and only in this browser.</p>
+        <ul class="list" id="drafts"></ul>
+      </section>
+
+      <section class="panel" aria-labelledby="ed-h">
+        <h2 id="ed-h">Review page</h2>
+        <div id="camera" hidden>
+          <video id="video" playsinline muted autoplay aria-label="Camera preview"></video>
+          <div class="row" style="margin-top:8px"><button type="button" class="btn primary" id="snap" style="flex:1">Capture page</button><button type="button" class="btn" id="cam-close">Done</button></div>
+        </div>
+        <div id="ed-empty" class="empty"><h3>No pages yet</h3><p>Use your camera or upload photos of the document. Place the page on a dark, flat surface in good light.</p></div>
+        <div id="editor" hidden>
+          <p class="small muted">Drag the four blue corners onto the corners of the page. With a corner focused, arrow keys move it.</p>
+          <div style="text-align:center;background:var(--surface);border-radius:10px;padding:12px"><div class="cropper" id="cropper"><img id="orig" alt="Original photo of the page"><svg aria-hidden="true"><polygon id="poly" fill="rgba(11,92,255,.12)" stroke="#0b5cff" stroke-width="2"/></svg></div></div>
+          <div class="row" style="margin-top:10px">
+            <button type="button" class="btn sm" id="c-reset">Full image</button>
+            <button type="button" class="btn sm" id="r-l">⟲ Rotate</button>
+            <button type="button" class="btn sm" id="r-r">⟳ Rotate</button>
+          </div>
+          <div class="field" style="margin-top:12px"><span class="label" id="f-l">Colour</span>
+            <div class="seg" role="group" aria-labelledby="f-l" id="filters">
+              <button type="button" data-f="enhance">Enhanced</button><button type="button" data-f="gray">Greyscale</button><button type="button" data-f="bw">Black &amp; white</button><button type="button" data-f="original">Original</button>
+            </div></div>
+          <div class="grid2">
+            <div class="field"><label for="bri">Brightness</label><input type="range" id="bri" min="-50" max="50" value="0"></div>
+            <div class="field"><label for="con">Contrast</label><input type="range" id="con" min="-50" max="50" value="0"></div>
+          </div>
+          <button type="button" class="btn primary" id="apply">Apply to page</button>
+          <span class="small muted" id="apply-state" aria-live="polite"></span>
+        </div>
+      </section>
+
+      <section class="panel out" aria-labelledby="out-h">
+        <h2 id="out-h">Page preview</h2>
+        <div style="background:var(--surface);border-radius:10px;padding:10px;text-align:center"><img id="processed" alt="Processed page" style="max-width:100%;max-height:340px" hidden><div id="pv-empty" class="small muted" style="padding:40px 0">Processed page appears here.</div></div>
+        <h3 style="font-size:14px;margin-top:16px">Extracted text</h3>
+        <div class="row" style="gap:8px"><label for="lang" class="sr-only">OCR language</label><select id="lang" style="flex:1"></select><button type="button" class="btn sm" id="ocr">Read text</button></div>
+        <div id="ocr-msg" aria-live="polite"></div>
+        <label for="text" class="sr-only">Extracted text (editable)</label>
+        <textarea id="text" rows="6" placeholder="Text from this page appears here. You can edit it." style="margin-top:8px"></textarea>
+        <h3 style="font-size:14px;margin-top:16px">Export scan</h3>
+        <div class="field"><label for="fmt">Format</label><select id="fmt"><option value="pdf">PDF (all pages)</option><option value="jpg">JPG (each page)</option><option value="txt">TXT (extracted text)</option></select></div>
+        <div class="field"><label for="pname">File name</label><input id="pname" value="scan"></div>
+        <button type="button" class="btn primary block" id="export" disabled>Export scan</button>
+        <button type="button" class="btn block" id="save-draft" style="margin-top:8px" disabled>Save draft in this browser</button>
+        <button type="button" class="btn ghost block" id="new-scan" style="margin-top:8px" disabled>Start new scan</button>
+      </section>
+    </div>
+  </div>
+</main>
+</body>
+</html>
