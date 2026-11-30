@@ -31,7 +31,7 @@ const sess = (sub, email) => JSON.stringify({ access_token: tok(sub), refresh_to
   // Sam, on another computer, sees it straight away (after load)
   const sam = await open('22222222-2222-2222-2222-222222222222', 'sam@test.example'); await sam.goto(`http://127.0.0.1:8098/bookings/#calendar?d=${day}`); await sam.waitForSelector('.calgrid', { timeout: 15000 });
   console.log('Sam sees:', (await sam.$$eval('.ev[data-id]', (x) => x.map((e) => e.innerText.replace(/\s+/g, ' ')))).join(' | '));
-  await alex.goto(url); await alex.waitForSelector('#mvt'); await alex.fill('#mvt', '09:00'); await alex.click('button:has-text("Move")'); await alex.waitForTimeout(800); await say(alex, 'move to 9:00:');
+  await alex.goto(url); await alex.waitForSelector('#mvt'); await alex.fill('#mvt', '09:00'); await alex.click('#mvgo'); await alex.waitForTimeout(800); await say(alex, 'move to 9:00:');
   console.log('  now:', (await alex.textContent('.head h1 + p')).trim());
   await alex.click('button.pri:has-text("Acknowledged")'); await alex.waitForTimeout(600); await alex.click('button.pri:has-text("On my way")'); await alex.waitForTimeout(600);
   console.log('  status:', await alex.textContent('.head .row'));

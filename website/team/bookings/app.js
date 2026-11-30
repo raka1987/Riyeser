@@ -58,6 +58,7 @@
   const CUSTOMERS = DB.c; const B = DB.b;
   const svc = (id) => SERVICES.find((s) => s.id === id);
   const cust = (id) => CUSTOMERS.find((c) => c.id === id) || { name: 'Customer', phone: '', email: '', address: '', company: '' };
+  const shown = () => CUSTOMERS.filter((c) => !c.hidden);   // a deleted customer still named on old bookings isn't offered again
   const staff = (id) => RES.find((s) => s.id === id);
   const active = (b) => !['cancelled', 'no_show'].includes(b.status);
   const hold = (b, s = svc(b.svc)) => [b.start - (s.visit ? s.travel : 0), b.start + b.mins + s.buffer];
@@ -96,7 +97,7 @@
       const r = pick(s, f.date, start, mins, f.staff || null, qty, null, false);
       if (!r) { const who = f.staff ? staff(f.staff) : null;
         throw new Error(who ? whyNot(who, s, f.date, start, mins, qty, null, false) + ' Choose another time or person.' : `Nobody who does ${s.name} is free at ${f.at}. Choose another time.`); }
-      let c = f.cust ? cust(f.cust) : CUSTOMERS.find((x) => f.email && x.email.toLowerCase() === String(f.email).trim().toLowerCase());
+      let c = f.cust ? cust(f.cust) : shown().find((x) => f.email && x.email.toLowerCase() === String(f.email).trim().toLowerCase());
       if (!c || !c.id) { c = { id: `c${Date.now()}`, name: String(f.name).trim(), company: String(f.company || '').trim(), email: String(f.email || '').trim(), phone: String(f.phone || '').trim(), address: String(f.where || '').trim() }; CUSTOMERS.push(c); }
       const b = { id: `BK-00${DB.next++}`, date: f.date, start, mins, svc: s.id, cust: c.id, staff: r, status: 'confirmed', src: 'Office', version: 1, qty,
         notes: String(f.notes || ''), where: s.visit ? String(f.where || c.address || '') : '', log: [{ at: Date.now(), t: `Booked in the office with ${staff(r).name}` }] };
@@ -264,7 +265,7 @@
       unassigned: (b) => b.date >= HOME && !b.staff && active(b), requested: (b) => b.status === 'requested' }[f] || ((b) => b.date === HOME);
     const rows = B.filter(keep).sort((a, b) => (a.date + hm(a.start)).localeCompare(b.date + hm(b.start))).slice(0, 300);
     const req = B.filter((b) => b.status === 'requested').length;
-    return frame('bookings', `<div class="head"><div><h1>Bookings</h1><p>${esc(nice(HOME))} · every booking, from the office, staff, your booking page and website</p></div><a class="btn pri" href="#new">+ New booking</a></div>
+    return frame('bookings', `<div class="head"><div><h1>Bookings</h1><p>${esc(nice(HOME))} · every booking, from the office, staff, your booking page and website</p></div><div class="row">${LIVE && LIVE.exportUrl && LIVE.level >= 3 ? `<a class="btn" href="${LIVE.exportUrl('bookings')}" download>Export to Excel (CSV)</a>` : ''}<a class="btn pri" href="#new">+ New booking</a></div></div>
       <div class="tabs">${[['all', 'Today'], ['upcoming', 'Upcoming'], ['active', 'In progress'], ['unassigned', 'Unassigned'], ['requested', `Requests (${req})`]].map(([k, l]) => `<a href="#bookings?f=${k}" class="${k === f ? 'on' : ''}">${l}</a>`).join('')}</div>
       <div class="card" style="padding:6px 12px"><table class="t"><thead><tr><th>Reference</th><th>When</th><th>Customer</th><th>Service</th><th>Assigned to</th><th>Source</th><th>Status</th></tr></thead><tbody>
         ${rows.map((b) => `<tr class="click" onclick="location.hash='booking/${b.id}'"><td><b>${esc(ref(b))}</b></td><td>${esc(nice(b.date, { day: 'numeric', month: 'short' }))} · ${when(b)}</td><td>${esc(cust(b.cust).name)}</td><td>${esc(svc(b.svc).name)}${svc(b.svc).visit ? ' <span class="tag visit">Call-out</span>' : ''}</td><td>${b.staff ? esc(staff(b.staff).name) : '<span class="pill warn">Unassigned</span>'}</td><td class="muted">${esc(b.src)}</td><td>${pill(b.status)}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">No bookings here.</td></tr>'}
@@ -309,7 +310,7 @@
         <div class="stack">
           <p class="muted small" style="margin:0">A person's name, a business name, or both.</p>
           <div class="pair">
-            <label class="f">Name<input class="i" id="bkname" list="bkcust" autocomplete="off" value="${esc(draft.name || '')}" oninput="BK.draft('name',this.value);BK.fillCust(this.value)" placeholder="Start typing to find"><datalist id="bkcust">${CUSTOMERS.map((c) => `<option value="${esc(c.name)}">`).join('')}</datalist><span id="bkcustnote">${custWarn(CUSTOMERS.find((c) => c.name.toLowerCase() === String(draft.name || '').trim().toLowerCase()))}</span></label>
+            <label class="f">Name<input class="i" id="bkname" list="bkcust" autocomplete="off" value="${esc(draft.name || '')}" oninput="BK.draft('name',this.value);BK.fillCust(this.value)" placeholder="Start typing to find"><datalist id="bkcust">${shown().map((c) => `<option value="${esc(c.name)}">`).join('')}</datalist><span id="bkcustnote">${custWarn(shown().find((c) => c.name.toLowerCase() === String(draft.name || '').trim().toLowerCase()))}</span></label>
             <label class="f">Business name<input class="i" id="bkcompany" value="${esc(draft.company || '')}" oninput="BK.draft('company',this.value)" placeholder="If it's a business"></label>
           </div>
           <div class="pair">
@@ -326,7 +327,7 @@
   }
   BK.draft = (k, v) => { draft[k] = v; const e = document.getElementById('bkerr'); if (e && /name or their business/.test(e.textContent)) e.innerHTML = ''; };
   /** Picking an existing customer fills in their business, phone, email and address (only boxes still empty). */
-  BK.fillCust = (n) => { const c = CUSTOMERS.find((x) => x.name.toLowerCase() === String(n).trim().toLowerCase()); const note = document.getElementById('bkcustnote'); if (note) note.innerHTML = c ? BK.custWarn(c) : ''; if (!c) return;
+  BK.fillCust = (n) => { const c = shown().find((x) => x.name.toLowerCase() === String(n).trim().toLowerCase()); const note = document.getElementById('bkcustnote'); if (note) note.innerHTML = c ? BK.custWarn(c) : ''; if (!c) return;
     [['bkcompany', 'company', c.company], ['bkphone', 'phone', c.phone], ['bkemail', 'email', c.email], ['bkwhere', 'where', c.address]].forEach(([id, k, v]) => { const el = document.getElementById(id); if (el && !el.value && v) { el.value = v; draft[k] = v; } }); };
   const hoursOfAny = (s, d) => RES.some((r) => !r.room && canDo(r, s) && hoursOf(r, d));
   const KIND = { room: 'a space (room, chair or bay)', table: 'a table', vehicle: 'a vehicle', equipment: 'equipment', staff: 'a staff member' };
@@ -354,7 +355,7 @@
   BK.confirm = async (sid, ds, pref, mins) => {
     const v = (id) => (document.getElementById(id) || {}).value || '';
     const at0 = v('bkat'); if (/^\d{1,2}:\d{2}$/.test(at0) && /already passed/.test(why(svc(sid), ds, toMin(at0), mins, pref || null))) { document.getElementById('bkerr').innerHTML = '<div class="errbox" role="alert">That time has already passed. Choose a later time.</div>'; window.scrollTo(0, 0); return; }
-    const name = v('bkname').trim() || v('bkcompany').trim(); const existing = CUSTOMERS.find((c) => c.name.toLowerCase() === name.toLowerCase());
+    const name = v('bkname').trim() || v('bkcompany').trim(); const existing = shown().find((c) => c.name.toLowerCase() === name.toLowerCase());
     if (!name) { document.getElementById('bkerr').innerHTML = '<div class="errbox" role="alert">Type the customer\'s name or their business name.</div>'; window.scrollTo(0, 0); return; }
     try {
       const b = await BK.book({ svc: sid, date: ds, staff: pref, mins, at: v('bkat'), cust: existing ? existing.id : null, name, company: v('bkcompany'), phone: v('bkphone'), email: v('bkemail'), where: v('bkwhere'), notes: v('bknotes'), qty: v('bkqty') });
@@ -391,7 +392,7 @@
         ${b.status === 'cancelled' ? `<p class="small" style="margin-top:12px"><b>Cancelled:</b> ${esc(b.reason || 'no reason given')}${b.lateFee ? ' · cancellation fee to bill' : ''}</p>` : ''}</div>
       ${live ? `<section class="card"><h2>Move or reassign</h2><div class="fields"><label class="f">Day<input class="i" id="mvd" type="date" value="${b.date}"></label><label class="f">Time<input class="i" id="mvt" type="time" step="60" value="${hm(b.start)}"></label>
           <label class="f">Who<select class="i" id="mvs"><option value="">Anyone free</option>${eligible.map((x) => `<option value="${x.id}" ${x.id === b.staff ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label></div>
-        <div class="row" style="margin-top:10px"><span class="small muted">Checked before it's saved. If the new time isn't free, nothing changes.</span><span class="grow"></span><button class="btn pri" onclick="BK.moveIt('${b.id}',${b.version})">Move</button></div></section>` : ''}
+        <div class="row" style="margin-top:12px"><button class="btn pri" id="mvgo" type="button" onclick="BK.moveIt('${b.id}',${b.version})">Save change</button><span class="small muted">Change the day, time or person, then press Save change. It's checked first: if that time isn't free, nothing changes.</span></div></section>` : ''}
       <div class="grid2"><section class="card"><h2>Details</h2><div class="kv">
           <span>Customer</span><b>${esc(c.name)}${c.company && c.company !== c.name ? ' · ' + esc(c.company) : ''}${c.id ? ` <a class="small" href="#customers?edit=${c.id}">Edit details</a>` : ''}${custWarn(c, b.id)}</b><span>Contact</span><span>${esc(c.phone || '—')}${c.email ? ` · <a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : ''}</span>
           ${s.visit ? `<span>Address</span><span>${esc(b.where || c.address || '—')}</span>` : '<span>Where</span><span>In-house</span>'}
@@ -409,7 +410,7 @@
   const PAY = { unpaid: 'Unpaid', part_paid: 'Part paid', paid: 'Paid', refunded: 'Refunded' };
   const centsOf = (v) => { const t = String(v || '').replace(/[^0-9.]/g, ''); if (t === '') return null; const n = Math.round(parseFloat(t) * 100); return Number.isFinite(n) ? n : NaN; };
   const cur = () => (LIVE && LIVE.currency) || 'USD';
-  const amt = (c) => (c == null ? 'not priced' : `${cur() === 'USD' ? 'US$' : cur() + ' $'}${(c / 100).toFixed(2)}`);
+  const amt = (c) => (c == null ? 'not priced' : LIVE && LIVE.desktop ? `${cur()} ${LIVE.symbol || '$'}${(c / 100).toFixed(2)}` : `${cur() === 'USD' ? 'US$' : cur() + ' $'}${(c / 100).toFixed(2)}`);
   BK.fillBilling = async (id) => {
     const el = document.getElementById('bkbill'); if (!el) return; const b = B.find((x) => x.id === id); if (!b) return; const s = svc(b.svc);
     const canBill = !LIVE || LIVE.level >= 2;
@@ -483,7 +484,7 @@
     try { await BK.cancel(id, fee, (why + (more ? `: ${more}` : '')).slice(0, 300)); route(); toast(fee ? 'Cancelled. The fee can be billed from this booking.' : 'Cancelled. The time is free again, and billing is locked.'); }
     catch (e) { btn.disabled = false; fail(e); } };
   BK.moveIt = async (id, v) => { const g = (x) => document.getElementById(x).value;
-    try { const b = await BK.move(id, v, { date: g('mvd'), at: g('mvt'), staff: g('mvs') }); route(); toast(`Moved to ${hm(b.start)}${b.staff ? ' with ' + staff(b.staff).name : ''}.`); }
+    try { const b = await BK.move(id, v, { date: g('mvd'), at: g('mvt'), staff: g('mvs') }); route(); toast(`Saved: ${nice(b.date, { day: 'numeric', month: 'short' })} at ${hm(b.start)}${b.staff ? ' with ' + staff(b.staff).name : ''}.`); }
     catch (e) { const b = B.find((x) => x.id === id); fail(e.code === 'conflict' && b ? new Error(why(svc(b.svc), g('mvd'), toMin(g('mvt')), b.mins, g('mvs') || null, b.id) + ' The booking stays where it was.') : e); } };
 
   // drag a booking on the day view to another time or person (snaps to 5 minutes; checked like any move)
@@ -504,8 +505,8 @@
   // ---------------------------------------------------------------- 07 customers
   function customers(q) {
     const edit = q && q.get('edit'); const c = edit === 'new' ? {} : edit ? cust(edit) : null; const look = String((q && q.get('q')) || '').toLowerCase();
-    const list = CUSTOMERS.filter((x) => !look || `${x.name} ${x.company} ${x.email} ${x.phone}`.toLowerCase().includes(look));
-    return frame('customers', `<div class="head"><div><h1>Customers</h1><p>Shared with POS and Invoices: pick them there when you bill</p></div><a class="btn pri" href="#customers?edit=new">+ Add customer</a></div>
+    const list = shown().filter((x) => !look || `${x.name} ${x.company} ${x.email} ${x.phone}`.toLowerCase().includes(look));
+    return frame('customers', `<div class="head"><div><h1>Customers</h1><p>Shared with POS and Invoices: pick them there when you bill</p></div><div class="row">${LIVE && LIVE.exportUrl && LIVE.level >= 3 ? `<a class="btn" href="${LIVE.exportUrl('customers')}" download>Export to Excel (CSV)</a>` : ''}<a class="btn pri" href="#customers?edit=new">+ Add customer</a></div></div>
       <div id="bkerr"></div>${c ? customerForm(c) : ''}
       <div class="row"><label class="search" style="max-width:420px">${ic('search')}<input placeholder="Search by name, business, phone or email" aria-label="Search customers" value="${esc(look)}" onchange="location.hash='customers?q='+encodeURIComponent(this.value)"></label></div>
       <div class="card" style="padding:6px 12px"><table class="t"><thead><tr><th>Name</th><th>Business</th><th>Phone</th><th>Email</th><th>Bookings</th><th>Cancelled</th><th></th></tr></thead><tbody>
@@ -587,13 +588,28 @@
       else { const c = f.id ? cust(f.id) : (() => { const n = { id: `c${Date.now()}` }; CUSTOMERS.push(n); return n; })(); Object.assign(c, { name: f.name.trim(), company: f.company, email: f.email, phone: f.phone, address: f.address }); save(); }
       location.hash = '#customers'; route(); toast('Saved. Every booking for them shows the new details.');
     } catch (err) { fail(err); } };
+  // Delete a customer (desktop): asks first what it would do. Nothing uses them: gone for good. Used on bookings,
+  // sales or invoices: their phone, email and address are cleared and they're hidden; the name stays on those records.
+  BK.delCustOpen = async (id) => { const p = document.getElementById('delpanel'); if (!p) return;
+    try { const r = await LIVE.customerCheck(id);
+      p.innerHTML = r.can_delete ? `<h3>Delete ${esc(r.name)}?</h3><p class="small" style="margin:0">Nothing in this company file uses them, so they're removed for good.</p>
+        <div class="row"><button type="button" class="btn danger" id="delgo" onclick="BK.delCust('${esc(id)}')">Delete for good</button><button type="button" class="btn" onclick="document.getElementById('delpanel').hidden=true">Keep them</button></div>`
+        : `<h3>Clear ${esc(r.name)}?</h3><p class="small" style="margin:0">They're on ${esc(r.uses.join(', '))}. Those stay as they are, with the name, so your records and tax figures still add up.</p>
+        <p class="small" style="margin:0">Their phone, email and address are cleared, and they no longer show in any list. This can't be undone.</p>
+        <div class="row"><button type="button" class="btn danger" id="delgo" onclick="BK.delCust('${esc(id)}')">Clear and hide</button><button type="button" class="btn" onclick="document.getElementById('delpanel').hidden=true">Keep them</button></div>`;
+      p.hidden = false; p.scrollIntoView({ block: 'center' }); } catch (e) { fail(e); } };
+  BK.delCust = async (id) => { const b = document.getElementById('delgo'); if (b) b.disabled = true;
+    try { const r = await LIVE.deleteCustomer(id); await BK.reload(); location.hash = '#customers'; route();
+      toast(r.done === 'deleted' ? 'Customer deleted.' : 'Contact details cleared. Their past records keep the name.'); }
+    catch (e) { if (b) b.disabled = false; fail(e); } };
   function customerForm(c) {
     return `<form class="card" onsubmit="BK.saveCust(event)"><h2>${c.id ? `Change ${esc(c.name)}` : 'Add a customer'}</h2>${c.id ? custWarn(c) : ''}<input type="hidden" name="id" value="${esc(c.id || '')}"><div class="fields">
       <label class="f">Name<input class="i" name="name" value="${esc(c.name || '')}" placeholder="Person or contact name"></label>
       <label class="f">Business name<input class="i" name="company" value="${esc(c.company || '')}" placeholder="If it's a business"></label>
       <label class="f">Phone<input class="i" name="phone" value="${esc(c.phone || '')}"></label><label class="f">Email<input class="i" name="email" type="email" value="${esc(c.email || '')}"></label>
       <label class="f wide">Address<input class="i" name="address" value="${esc(c.address || '')}"></label></div>
-      <div class="row" style="margin-top:12px"><span class="grow"></span><a class="btn" href="#customers">Cancel</a><button class="btn pri">Save</button></div></form>`;
+      <div class="row" style="margin-top:12px">${c.id && LIVE && LIVE.deleteCustomer && LIVE.level >= 3 ? `<button type="button" class="btn danger" onclick="BK.delCustOpen('${esc(c.id)}')">Delete customer</button>` : ''}<span class="grow"></span><a class="btn" href="#customers">Cancel</a><button class="btn pri">Save</button></div>
+      <div class="cancelpanel" id="delpanel" hidden></div></form>`;
   }
 
   // ---------------------------------------------------------------- 08 services & resources
@@ -691,8 +707,7 @@
         ${full ? `<select class="i" style="max-width:320px" aria-label="Time zone" onchange="BK.setTz(this.value)">${zones.map((z) => `<option ${z === LIVE.tz ? 'selected' : ''}>${esc(z)}</option>`).join('')}</select>` : `<b>${esc(LIVE.tz)}</b>`}
         ${LIVE.loc ? '' : `<p class="errbox" style="margin-top:10px">Not saved yet${LIVE.locError ? ` (${esc(LIVE.locError)})` : ''}. Choose it above.</p>`}</section>
       ${full && LIVE.pageGet ? '<section class="card" id="bkpage"><h2>Booking page</h2><p class="small muted">Loading…</p></section>' : ''}
-      ${LIVE.desktop && full ? `<section class="card"><h2>Currency</h2><p class="small muted" style="margin-top:-4px">Shown on prices and when you Convert to Sale.</p>
-        <select class="i" style="max-width:200px" aria-label="Currency" onchange="BK.setCurrency(this.value)">${['USD', 'FJD', 'AUD', 'NZD'].map((c) => `<option ${c === LIVE.currency ? 'selected' : ''}>${c}</option>`).join('')}</select></section>` : ''}
+      ${LIVE.desktop ? `<section class="card"><h2>Currency</h2><p style="margin:0"><b>${esc(LIVE.currency)}</b></p><p class="small muted" style="margin-bottom:0">The same as POS and Invoices: it comes from your business's country${LIVE.settingsUrl && full ? `. Change it in <a href="${esc(LIVE.settingsUrl)}">Business settings → Country</a>` : ''}.</p></section>` : ''}
       <section class="card"><h2>Who can use Bookings</h2><p>Your access: <b>${esc(LEVEL_NAME[LIVE.level] || 'None')}</b></p>
         <p class="small muted">${LIVE.desktop ? 'People and what each can do (Full, Add & edit, or View their own jobs) are set in <b>Users &amp; roles</b> in this program, or in <b>Riyeser Central → Control centre → People</b> when this PC is linked.' : 'People and what each can do (Full, Add & edit, or View their own jobs) are set in one place: <b>Riyeser Central → Control centre → People</b>, or <a href="../">Riyeser Link</a> → People.'}</p></section>`);
   }
@@ -793,6 +808,7 @@
     const a = document.activeElement; const fid = keep && a && a.id && document.getElementById('root').contains(a) ? a.id : null;
     let sel = null; try { sel = fid && a.selectionStart != null ? [a.selectionStart, a.selectionEnd] : null; } catch { sel = null; }
     document.getElementById('root').innerHTML = view(q);
+    state.touched = false;   // a fresh screen: nothing typed on it yet
     if (fid) { const n = document.getElementById(fid); if (n) { n.focus({ preventScroll: true }); if (sel) { try { n.setSelectionRange(sel[0], sel[1]); } catch { /* not a text box */ } } } }
     if (page === 'booking' && arg) BK.fillBilling(arg);
     if (LIVE && page === 'reports') BK.fillPage();
@@ -804,11 +820,15 @@
   // Other PCs' changes arrive while someone is typing: the screen isn't redrawn under them (nothing typed is lost, the
   // cursor and scroll stay); a bar offers "Show changes" instead. Offline, or a refresh that failed: a bar says so,
   // with the time of the last good refresh, and Try again. Saving always asks the server, so nothing is saved twice.
-  const state = { waiting: false, offline: !navigator.onLine, failed: null, at: Date.now() };
-  const editing = () => { const a = document.activeElement; const root = document.getElementById('root');
-    if (a && root.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return true;
-    return [...root.querySelectorAll('input, textarea, select')].filter((x) => !x.closest('[hidden]')).some((x) => (x.type === 'checkbox' || x.type === 'radio' ? x.checked !== x.defaultChecked
-      : x.tagName === 'SELECT' ? x.selectedIndex !== Math.max(0, [...x.options].findIndex((o) => o.defaultSelected)) : x.value !== x.defaultValue)); };
+  // Owner, 30 Nov: the bar kept popping up with nothing changed. Now: a refresh that brings nothing new is silent, and
+  // "editing" means the person typed or picked something on this screen (boxes the screen filled in itself don't count).
+  const state = { waiting: false, offline: !navigator.onLine, failed: null, at: Date.now(), touched: false };
+  const rootEl = document.getElementById('root');
+  ['input', 'change'].forEach((ev) => rootEl.addEventListener(ev, (e) => { if (e.isTrusted) state.touched = true; }));
+  const editing = () => { const a = document.activeElement;
+    if (a && rootEl.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName) && !a.readOnly) return true;
+    return state.touched && [...rootEl.querySelectorAll('input, textarea, select')].some((x) => !x.closest('[hidden]')); };
+  const snapshot = () => { try { return JSON.stringify([B, CUSTOMERS, RES, SERVICES, DB.leave]); } catch { return String(Math.random()); } };
   const clock = (t) => new Date(t).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' });
   function bar() {
     let b = document.getElementById('bkbar'); if (!LIVE) return;
@@ -822,8 +842,10 @@
   }
   async function refresh(force) {
     if (state.offline) return bar();
+    const before = snapshot(); const wasFailed = !!state.failed;
     try { await BK.reload(); state.failed = null; state.at = Date.now(); }
     catch (e) { state.failed = e.message || 'no answer'; return bar(); }
+    if (!force && !state.waiting && !wasFailed && snapshot() === before) return bar();   // nothing new: leave the screen alone
     if (!force && editing()) { state.waiting = true; return bar(); }
     state.waiting = false; route(true);
   }
