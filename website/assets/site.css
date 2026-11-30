@@ -2065,3 +2065,26 @@ h2 i, h1 i { color: var(--r-blue); font-style: normal; }
 .card, .plan, .ptable-wrap, .win, .hc-card { border-radius: 18px; }
 .h8-app { min-width: 0; } .h8-app b { overflow-wrap: anywhere; }
 @media (max-width: 380px) { .h8-app-grid { grid-template-columns: 1fr; } }
+/* guide page 8: hero visual (owner, laptop with a real screen, phone), ticks, rocket; Programs menu */
+.h8-hero { border-radius: 0 0 36px 36px; }
+.h8-visual { aspect-ratio: 1.45; }
+.h8-photo { inset: auto; left: 0; top: 0; width: 40%; height: 100%; object-fit: cover; object-position: 50% 0; border-radius: 26px; }
+.h8-laptop { right: 9%; bottom: 8%; width: 66%; }
+.h8-phone { right: 0; bottom: 0; width: 20%; }
+.h8-ticks .ri { background: none; color: var(--r-blue); padding: 0; width: 22px; height: 22px; }
+.h8-pro { position: relative; overflow: hidden; }
+.h8-rocket { width: 220px; height: 170px; flex: none; margin: -20px -20px -30px 0; }
+.h8-badge .ri { width: 16px; height: 16px; }
+.rmenu-pop.wide { width: min(860px, 94vw); }
+.rmenu-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 18px; max-height: min(64vh, 600px); overflow: auto; }
+.rmenu-h { margin: 4px 10px 6px; font-size: 12.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--r-blue); }
+.rmenu-col a { padding: 7px 10px; }
+@media (max-width: 1100px) { .rmenu-two { grid-template-columns: 1fr; max-height: none; } }
+@media (max-width: 600px) { .h8-rocket { width: 150px; height: 116px; align-self: flex-end; margin: -10px -10px -20px 0; } }
+.h8-app b { overflow-wrap: normal; word-break: normal; font-size: 19px; }
+.h8-app { grid-template-columns: 44px minmax(0, 1fr); padding: 16px; }
+.h8-app img { width: 44px; height: 44px; border-radius: 12px; }
+.h8-photo { width: 34%; object-position: 50% 0; }
+.h8-laptop { width: 68%; }
+.rcol-mark { width: 46px; height: 46px; border-radius: 12px; flex: none; display: block; }
+.rcol-mark.big { width: 64px; height: 64px; border-radius: 16px; margin-bottom: 12px; }
