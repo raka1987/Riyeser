@@ -73,16 +73,29 @@ export function mountShell({ tool = null, title = '' } = {}) {
       <a href="/pricing.html">Pricing</a>
       <a href="${BASE}${t.slug}/help/">Help</a>
     </nav>
-    <div class="header-right"><button type="button" class="btn sm" id="install-app">${icon('download', 16)} Install</button></div>`;
+    <div class="header-right"><button type="button" class="btn sm primary" id="install-app">${icon('download', 16)} Download app</button></div>`;
     main.classList.add('single');
-    const footer = el('footer', { class: 'site-footer' });
-    footer.innerHTML = `<span>© ${new Date().getFullYear()} Riyeser. ${esc(t.name)} is free — no watermarks, no subscription.</span>
-    <nav aria-label="Footer"><a href="/">Riyeser software</a><a href="${BASE}${t.slug}/help/">Help</a><a href="${BASE}privacy/">Privacy</a><a href="${BASE}terms/">Terms</a><a href="${BASE}accessibility/">Accessibility</a></nav>`;
+    const footer = el('footer', { class: 'site-footer powered' });
+    footer.innerHTML = `<a class="powered-by" href="https://riyeser.com/" target="${isInstalled() ? '_blank' : '_self'}" rel="noopener">
+        <span class="pb-label">Powered by</span><img src="${asset('img/logo.svg')}" alt="Riyeser" width="112" height="35"><span class="pb-tag">Your Business. Your Software.</span></a>
+      <p class="pb-text">${esc(t.name)} is free from Riyeser — small-business software for invoicing, accounting, payroll, bookings and point of sale. <a href="/programs.html" target="${isInstalled() ? '_blank' : '_self'}" rel="noopener">See all Riyeser programs</a></p>
+      <nav aria-label="Footer"><a href="${BASE}${t.slug}/help/">Help</a><a href="${BASE}privacy/">Privacy</a><a href="${BASE}terms/">Terms</a><a href="${BASE}accessibility/">Accessibility</a><span>© ${new Date().getFullYear()} Riyeser</span></nav>`;
     main.after(footer);
+    // "You can download this too": a clear panel under the tool's heading (hidden once installed).
+    queueMicrotask(() => {
+      const head = document.querySelector('.tool-head'); if (!head || isInstalled()) return;
+      const panel = el('section', { class: 'download-panel', 'aria-labelledby': 'dl-h' });
+      panel.innerHTML = `${appIcon(t.slug, BASE, 52)}
+        <div class="dp-text"><h2 id="dl-h">Download ${esc(t.name)} — free</h2>
+          <p>Use it here online, or download it as an app for your computer or phone. It opens with its own icon, just like a program, and works without internet. No account, nothing to pay.</p></div>
+        <button type="button" class="btn primary" id="dl-app">${icon('download', 18)} Download free app</button>`;
+      head.after(panel);
+      panel.querySelector('#dl-app').addEventListener('click', () => (canPromptInstall() ? installApp() : installHelp(t)));
+    });
     document.body.prepend(skip, header);
     document.body.append(el('div', { class: 'toasts', role: 'status', 'aria-live': 'polite' }));
     header.querySelector('#install-app').addEventListener('click', () => (canPromptInstall() ? installApp() : installHelp(t)));
-    onInstallChange(() => { header.querySelector('#install-app').hidden = isInstalled(); });
+    onInstallChange(() => { header.querySelector('#install-app').hidden = isInstalled(); document.querySelector('.download-panel')?.toggleAttribute('hidden', isInstalled()); });
     return { main, tool: t };
   }
   header.innerHTML = `
@@ -173,7 +186,11 @@ function setupApp(tool) {
   // Installed tool: show only that tool (no menu of the other tools), so each app stands on its own.
   if (tool && isInstalled()) document.documentElement.classList.add('app-standalone');
   if (tool && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-    navigator.serviceWorker.register(BASE + 'sw.js', { scope: BASE })
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloaded) { reloaded = true; location.reload(); } });
+    navigator.serviceWorker.register(BASE + 'sw.js', { scope: BASE, updateViaCache: 'none' })
+      .then((reg) => { reg.update().catch(() => {}); return reg; })
       .then(() => navigator.serviceWorker.ready)
       .then((reg) => reg.active?.postMessage({ type: 'cache-tool', slug: tool.slug })) // keep an offline copy of this tool only
       .catch((e) => console.warn('[offline] not available', e));
@@ -189,8 +206,8 @@ export function installHelp(t) {
     desktop: `In <b>Chrome</b> or <b>Edge</b>, click the install icon at the right of the address bar. In <b>Safari on Mac</b>, choose File › Add to Dock. Firefox can't install apps — the tool still works here online.`,
   }[platform()];
   const d = el('dialog', { 'aria-labelledby': 'ih' });
-  d.innerHTML = `<div class="dlg-body"><div class="row" style="margin-bottom:8px">${appIcon(t.slug, BASE, 44)}<h2 id="ih" style="margin:0">Install ${esc(t.name)}</h2></div>
-    <p>${how}</p><p class="small muted">Only ${esc(t.name)} is installed — it opens on its own and works without internet.</p></div>
+  d.innerHTML = `<div class="dlg-body"><div class="row" style="margin-bottom:8px">${appIcon(t.slug, BASE, 44)}<h2 id="ih" style="margin:0">Download ${esc(t.name)}</h2></div>
+    <p>${how}</p><p class="small muted">Only ${esc(t.name)} is added — it opens on its own with its own icon and works without internet. Free, no account.</p></div>
     <div class="dlg-actions"><button class="btn primary" type="button">OK</button></div>`;
   document.body.append(d);
   d.querySelector('button').onclick = () => { d.close(); d.remove(); };
