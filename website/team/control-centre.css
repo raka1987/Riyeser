@@ -209,3 +209,16 @@
 .cc-ext small { font-weight: 400; color: var(--cc-muted); }
 .cc-form[data-cc-form="add"] { max-width: 860px; } .cc-form[data-cc-form="add"] > * + *, .cc-form[data-cc-form="access"] > * + * { margin-top: 14px; }
 .cc-where { border-left: 4px solid var(--cc-accent); } .cc-where .cc-steps { margin-bottom: 6px; }
+
+/* Riyeser Central: the office phones' own screens in Communications (cc-phones.js) */
+.cc-banner { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 16px; margin-bottom: 14px; border-radius: 12px; border: 1px solid var(--cc-line); background: var(--cc-panel-2); font-size: 13.5px; }
+.cc-banner > span { flex: 1 1 320px; min-width: 0; } .cc-banner.is-warn { background: var(--cc-warn-soft); border-color: transparent; color: var(--cc-text); } .cc-banner.is-warn > .cc-dot { color: var(--cc-warn); }
+.cc-fgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+[data-ccp-form] input:not([type]), [data-ccp-form] input[type=email], [data-ccp-form] input[type=password], [data-ccp-form] textarea { height: 36px; width: 100%; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--cc-line); border-radius: 9px; background: var(--cc-panel); color: var(--cc-text); font: inherit; font-size: 13px; font-weight: 500; }
+[data-ccp-form] textarea { height: auto; min-height: 84px; padding: 8px 10px; font-family: ui-monospace, Consolas, monospace; resize: vertical; }
+[data-ccp-form] input.cc-n4 { width: 80px; } [data-ccp-form] input:disabled { opacity: .6; }
+.cc-inl { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 4px 0; cursor: pointer; } .cc-inl input { accent-color: var(--cc-accent); width: 16px; height: 16px; margin: 0; flex: none; }
+.cc-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 2px 12px; }
+.cc-card { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; padding: 12px 14px; border: 1px solid var(--cc-line); border-radius: 12px; margin-bottom: 10px; } .cc-card:last-child { margin-bottom: 0; }
+.cc-soft { margin: 10px 0; padding: 12px 14px; border-radius: 12px; background: var(--cc-panel-2); border: 1px solid var(--cc-line); }
+.cc-center { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 36px 20px; } .cc-center .cc-p { max-width: 520px; }

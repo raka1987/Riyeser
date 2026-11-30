@@ -218,7 +218,7 @@ test('Control centre: the business\'s PCs, people, join requests, branches and r
   assert.deepStrictEqual(b.pcs, [{ id: 'd', name: 'OFFICE', userId: null, platform: '', version: '1.9.0', linkedAt: null, lastSeen: 'x', programs: [], programsAt: null, thisPc: true }]);
   assert.deepStrictEqual(b.people.map((p) => [p.name, p.role, p.job]), [['A', 'owner', 'staff'], ['B', 'member', 'staff']]);
   assert.deepStrictEqual(b.requests, [{ id: undefined, name: 'C', email: 'c@x', branchId: null, note: '', at: 't' }]);   // an owner or admin approves by name and email, as on riyeser.com
-  assert.deepStrictEqual(b.branches, [{ id: undefined, name: 'Suva', ext: '', people: [] }]);
+  assert.deepStrictEqual(b.branches, [{ id: undefined, name: 'Suva', code: '', ext: '', people: [] }]);   // the branch code: Sites & relay › Connect a branch
   assert.deepStrictEqual([b.comms.relay.enabled, b.comms.relay.sites], [true, 1]);
   assert.strictEqual(b.online, true);
   const reads = fake.calls.filter((c) => c[0] === 'call' && /^\/rest\/v1\/(devices|members|join_requests|branches|audit_log)/.test(c[1]));

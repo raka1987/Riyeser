@@ -137,7 +137,7 @@ class AdminLock {
       get(`/rest/v1/devices?select=id,user_id,device_name,platform,app_version,linked_at,last_seen,programs,programs_at,retired_at&workspace_id=eq.${ws}&order=last_seen.desc`),
       get(`/rest/v1/members?select=user_id,display_name,role,job_role,extension,joined_at&workspace_id=eq.${ws}&order=display_name`),
       get(`/rest/v1/join_requests?select=id,display_name,email,branch_id,note,created_at&workspace_id=eq.${ws}&status=eq.pending&order=created_at`),
-      get(`/rest/v1/branches?select=id,name,extension,branch_members(user_id)&workspace_id=eq.${ws}&order=name`),
+      get(`/rest/v1/branches?select=id,name,extension,code,branch_members(user_id)&workspace_id=eq.${ws}&order=name`),
       rpc('link_relay_status'), rpc('link_status'), rpc('ring_groups_list'), rpc('company_licence'),
       get(`/rest/v1/audit_log?select=id,at,actor,action,details&workspace_id=eq.${ws}&order=at.desc&limit=200`),
       rpc('my_tickets', {}),
@@ -187,6 +187,25 @@ class AdminLock {
         await this.openExternal(r.approve_url);
         return { opened: true, ref: r.ref || r.order_ref || '' }; }
       case 'paypalCancel': return o.call('/functions/v1/paypal/cancel', { method: 'POST', body: { ws } });
+      // Communications: ring groups, the relay between sites, phones at home and branches (the same as riyeser.com/link)
+      case 'ringGroupSave': {
+        const i = args.info || {}; const secs = (v, lo, hi, d) => { const n = parseInt(v, 10); return Number.isInteger(n) && n >= lo && n <= hi ? n : d; };
+        const info = { name: String(i.name || '').trim().slice(0, 60), extension: String(i.extension || '').replace(/\D/g, '').slice(0, 4), strategy: ['all', 'order', 'rotate'].includes(i.strategy) ? i.strategy : 'all',
+          ring_seconds: secs(i.ring_seconds, 5, 120, 20), timeout_seconds: secs(i.timeout_seconds, 5, 300, 30), fallback: ['missed', 'group', 'person'].includes(i.fallback) ? i.fallback : 'missed',
+          fallback_group: i.fallback === 'group' && uuid(i.fallback_group) ? i.fallback_group : null, fallback_user: i.fallback === 'person' && uuid(i.fallback_user) ? i.fallback_user : null };
+        const people = (Array.isArray(args.people) ? args.people : []).slice(0, 50).map((m) => (m && uuid(m.user_id) ? { user_id: m.user_id }
+          : m && /^\d{2,4}$/.test(String(m.phone_ext || '')) ? { phone_ext: String(m.phone_ext), phone_name: String(m.phone_name || '').slice(0, 60) } : null)).filter(Boolean);
+        return o.rpc('ring_group_save', { ws, grp: uuid(args.id) ? args.id : null, info, people }); }
+      case 'ringGroupDelete': await o.rpc('ring_group_delete', { ws, grp: need(args.id, 'ring group') }); return true;
+      case 'ringGroupsConfirm': return o.rpc('ring_groups_confirm', { ws });
+      case 'relaySet': return o.rpc('link_relay_set', { ws, enabled: !!args.on });
+      case 'relayRevoke': return o.rpc('link_relay_revoke', { ws, office_id: String(args.office || '').slice(0, 80), allow: !!args.allow });
+      case 'relayDeviceAdd': {
+        const ext = String(args.ext || '').replace(/\D/g, ''); if (!/^\d{2,4}$/.test(ext)) throw new Error('Choose whose extension the phone at home rings.');
+        return o.rpc('link_relay_device_add', { ws, extension: ext, label: String(args.label || '').trim().slice(0, 40) }); }
+      case 'relayDeviceRemove': await o.rpc('link_relay_device_remove', { ws, device: need(args.id, 'phone') }); return true;
+      case 'relayEnrollCode': return o.rpc('link_relay_enroll_code', { ws, region: String(args.region || '').trim().slice(0, 60), replaces: args.replaces ? String(args.replaces).slice(0, 80) : null, host: null });
+      case 'branchCreate': { const n = String(args.name || '').trim().slice(0, 60); if (!n) throw new Error('Type the branch’s name, e.g. Nadi.'); return o.rpc('create_branch', { ws, branch_name: n }); }
       case 'openManage': await this.openExternal(args.sandbox === true ? 'https://www.sandbox.paypal.com/myaccount/autopay/' : 'https://www.paypal.com/myaccount/autopay/'); return true;
       default: throw new Error('The Control centre can’t do that from here.');
     }
@@ -216,6 +235,7 @@ class AdminLock {
     if (name === 'removePc') { const p = d.pcs.find((x) => x.id === args.id); d.pcs = d.pcs.filter((x) => x.id !== args.id); if (p) log('devices.delete', { device_name: p.name }); return true; }
     if (name === 'billingQuote') { const n = (args.mods || []).length; const amount = n * 25 * (args.period === 'yearly' ? 10 : 1);
       return { amount, first_amount: amount, early_bird: false, due_now: amount, charged_today: true, charge_from: new Date(this.now()).toISOString().slice(0, 10), buy_now: !!args.buyNow, demo: true }; }
+    if (['ringGroupSave', 'ringGroupDelete', 'ringGroupsConfirm', 'relaySet', 'relayEnrollCode', 'relayRevoke', 'relayDeviceAdd', 'relayDeviceRemove', 'branchCreate'].includes(name)) throw new Error('Demo mode doesn’t change the phones. Leave demo mode to set up your own.');
     if (name === 'paypalSubscribe' || name === 'paypalCancel' || name === 'openManage') throw new Error('Demo mode never takes a payment. Leave demo mode to pay for your own plan.');
     throw new Error('The Control centre can’t do that from here.');
   }
@@ -237,7 +257,7 @@ function shapeBusiness({ biz, pcs, people, requests, branches, relay, status, gr
     me,
     people: P && P.map((m) => ({ id: m.user_id, name: m.display_name || 'Someone', role: m.role || 'member', job: m.job_role || 'staff', ext: m.extension == null ? '' : String(m.extension), joined: m.joined_at || null })),
     requests: arr(requests) && requests.map((r) => ({ id: r.id, name: r.display_name || '', email: r.email || '', branchId: r.branch_id || null, note: r.note || '', at: r.created_at || null })),
-    branches: B && B.map((b) => ({ id: b.id, name: b.name || '', ext: b.extension == null ? '' : String(b.extension), people: (b.branch_members || []).map((x) => x.user_id) })),
+    branches: B && B.map((b) => ({ id: b.id, name: b.name || '', code: b.code || '', ext: b.extension == null ? '' : String(b.extension), people: (b.branch_members || []).map((x) => x.user_id) })),
     // a PC that was replaced by a newer link of the same computer (retired_at) counts once
     pcs: D && D.filter((d) => !d.retired_at).map((d) => ({ id: d.id, name: d.device_name || 'A PC', userId: d.user_id || null, platform: d.platform || '', version: d.app_version || '', linkedAt: d.linked_at || null, lastSeen: d.last_seen || null,
       programs: (arr(d.programs) || []).filter((p) => p && p.id).map((p) => ({ id: String(p.id), version: p.version || '' })), programsAt: d.programs_at || null, thisPc: !!deviceId && d.id === deviceId })),
