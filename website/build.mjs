@@ -10,7 +10,8 @@ import { developerPages, DEV_PAGES } from './developers.mjs';
 import { connectSection, connectTeaser } from './connect.mjs';
 import { minifyDir, minifyHtml } from './minify.mjs';
 import { PRICE, STORAGE_GB, BUNDLES, OFFER, COLLECTION_PRICE, separately, planPrice, usd } from './prices.mjs';
-import { header, footer, homeBody, productsBody, collectionBody, devBody, pricingTop, RD_JS } from './redesign.mjs';
+import { PRO_INFO } from './content/protools.mjs';
+import { header, footer, homeBody, productsBody, collectionBody, devBody, pricingTop, RD_JS, productCard } from './redesign.mjs';
 import { COLLECTIONS, PRODUCTS } from './catalogue.mjs';
 import { STATUS, WHERE, NET, CHECKED, FACTS, FEATURES, COMPARE_ACCOUNTING, COMPARE_LINK, FAQ as PROG_FAQ, HARDWARE, COUNTRIES } from './content/features.mjs';
 
@@ -267,6 +268,8 @@ const inclDetails = (key, name) => `<details class="incd"><summary>What's includ
 // ---------- screenshots: the real programs with a sample business (assets/shots, each also as -900.webp) ----------
 // Taken with sample data only ("Coral Coast Trading (sample)", Riyeser Link's "Sample Plumbing" demo): no real people or customers.
 const SHOTS = {
+  // the 10 Pro Tools Windows programs (content/protools.mjs)
+  ...Object.fromEntries(Object.entries(PRO_INFO).map(([id, x]) => [id, x.shots.map(([f, w, h, cap]) => [f, w, h, `Riyeser ${id[0].toUpperCase()}${id.slice(1)}: ${cap}`, cap, h > w ? 'tall' : ''])])),
   central: [['central-home', 1280, 600, 'Riyeser Central home screen: a tile for each program with one live line (5 to file, 2 overdue, 3 today, Tue pay run), an Add a program tile, and reminders for overdue invoices, the pay run and online bookings', 'Home screen: your programs, each with what needs you'],
     ['central-home-dark', 1280, 600, 'The same Riyeser Central home screen in the dark look', 'The dark look'],
     ['central-comms', 1280, 800, 'Riyeser Central Control centre, Communications: the office phones running on this PC, buttons for Phone settings, Add a desk phone, Check connections and Set up another site, and counts of extensions, desk phones online, ring groups and Do not disturb', 'Communications: the office phones in Central'],
@@ -351,6 +354,34 @@ b.forEach(function(x,n){x.addEventListener('click',function(){show(n);d.showModa
 d.querySelector('.lb-x').addEventListener('click',function(){d.close()});d.querySelector('.lb-prev').addEventListener('click',function(){show(i-1)});d.querySelector('.lb-next').addEventListener('click',function(){show(i+1)});
 d.addEventListener('click',function(e){if(e.target===d)d.close()});d.addEventListener('keydown',function(e){if(e.key==='ArrowLeft')show(i-1);if(e.key==='ArrowRight')show(i+1)});
 d.addEventListener('close',function(){var x=b[i];if(x)x.focus()})})()</script>`; };
+/** A Pro Tools program's page (content/protools.mjs): what it does, the price, how it works on its own, screenshots. */
+function proToolBody(p, x, up) {
+  const m = PRICE['pro_' + p.id], first = SHOTS[p.id][0];
+  const others = PRODUCTS.filter((o) => PRO_INFO[o.id] && o.id !== p.id).slice(0, 4);
+  const own = [
+    ['Runs on your Windows PC', 'Windows 10 or 11. It doesn\'t need Riyeser Central or any other Riyeser program.'],
+    ['Your data stays with you', 'Kept on your PC, with an encrypted backup every day. Riyeser staff can\'t open your files.'],
+    ['Updates itself', 'It checks once a day and asks before installing. A backup is made first.'],
+    ['One Riyeser account', 'Sign in once to license it for your business. Use it free for 90 days first, no card.'],
+    ...(['inspect', 'fleet', 'assets'].includes(p.id) ? [['On your team\'s phones', 'Turn on phone access and staff can use it on their phones over the office Wi-Fi. Only phones you add can get in.']] : []),
+    ...(x.online ? [[p.id === 'sign' ? 'Signing online, kept private' : 'Sharing links, kept private', `${p.id === 'sign' ? 'Documents sent for signing' : 'Files you share'} are encrypted on your PC first. Riyeser's service only ever holds the encrypted copy and can't open it.`]] : []),
+  ];
+  return `<section class="rdev pro-tool"><div class="rwrap">
+  <nav class="rcrumb" aria-label="Breadcrumb"><a href="${up}products.html">Products</a> › <a href="${up}pro/">Pro Tools</a> › <span aria-current="page">${esc(p.name)}</span></nav>
+  <div class="rdev-in"><div><div class="rdev-name"><img src="${up}assets/apps/${p.logo}.png" alt="" width="72" height="72"><h1>${esc(p.name)}</h1><span class="rpill dev">Coming soon</span></div>
+    <p class="rdev-lead">${esc(x.h)}</p><p class="pt-lead">${esc(x.lead)}</p>
+    <div class="pt-price"><b>${usd(m)}</b> a month per business · ${PRICE.users_included} users included<small>Extra users ${usd(PRICE.extra_user_pro)} a month each · or ${usd(m * 10)} a year (2 months free) · Free for 90 days, no card</small></div>
+    <div class="rctas"><a class="rbtn primary" href="/link/?contact">Tell me when it's ready</a><a class="rbtn ghost" href="#screens">See it in use</a></div></div>
+    <div class="pt-hero">${shotImg(up, first)}</div></div>
+</div></section>
+<section class="c blk"><div class="pt-two"><div>${shead('What it does', '', 'Features')}<ul class="ticks">${x.feats.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>
+  <div class="pt-who"><h3>Good for</h3><p>${esc(x.who)}</p></div></div></section>
+<section class="c blk">${shead('Works on its own', 'Each Pro Tool is its own program, with its own licence, data, backups and settings.', 'How it works')}
+  <div class="pt-own">${own.map(([h, t]) => `<div><b>${esc(h)}</b><p>${esc(t)}</p></div>`).join('')}</div></section>
+${gallery(p.id, up)}
+<section class="c blk" style="padding-bottom:var(--s6)">${shead('More Pro Tools', '', '')}<div class="rgrid">${others.map((o) => productCard(o, up)).join('')}</div></section>`;
+}
+
 const freeInfo = (id) => { const f = FREE_INFO[id]; if (!f) return '';
   return `<div class="freeinfo"><div><b>Included free:</b> ${esc(f.inc)}</div>
     <div><b>Limits <span class="ii" title="${esc(f.lim ? 'The only limit on this free program' : 'No limits on this free program: no time limit, no card')}">ⓘ</span>:</b> ${f.lim ? `<span class="lim">${esc(f.lim)}</span>` : '<span class="nolim">No limits</span>'}${f.note ? ` <span class="muted">${esc(f.note)}</span>` : ''}</div>
@@ -1133,8 +1164,10 @@ for (const c of COLLECTIONS) {
 page({ path: 'tools/index.html', title: 'Free Tools — Riyeser', active: 'free', description: `Free Tools from Riyeser: ${COLLECTIONS[0].tagline} QR codes, file conversion, business calculators, notes, tasks, scanning, templates and image editing in your browser.`,
   jsonld: [crumbs([['Home', ''], ['Free Tools', 'tools/']])], body: (up) => collectionBody(COLLECTIONS[0], up) });
 for (const p of PRODUCTS.filter((x) => x.status === 'dev')) {
-  page({ path: `products/${p.id}.html`, title: `${p.name} (in development) — Riyeser`, active: p.collection, description: `${p.name}: ${p.summary} In development: not available yet.`,
-    jsonld: [crumbs([['Home', ''], ['Products', 'products.html'], [p.name, `products/${p.id}.html`]])], body: (up) => devBody(p, up) });
+  const pro = PRO_INFO[p.id];
+  page({ path: `products/${p.id}.html`, title: pro ? `${p.name}: ${pro.h.replace(/\.$/, '')} — Riyeser` : `${p.name} (in development) — Riyeser`, active: p.collection,
+    description: pro ? `${p.name} for Windows: ${pro.lead} US$${PRICE['pro_' + p.id]} a month with ${PRICE.users_included} users. Coming soon.` : `${p.name}: ${p.summary} In development: not available yet.`,
+    jsonld: [crumbs([['Home', ''], ['Products', 'products.html'], [p.name, `products/${p.id}.html`]])], body: (up) => (pro ? proToolBody(p, pro, up) : devBody(p, up)) });
 }
 
 // programs.html (all programs) is now products.html: the old address forwards there (redirects, below).
