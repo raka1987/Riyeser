@@ -168,8 +168,10 @@ def test_pos_demo_has_items_and_a_sale_shows_in_accounting(env, monkeypatch):
     set_demo(env, True)
     app = app_for(env, monkeypatch, "pos")
     c = app.test_client()
-    page = c.get("/", follow_redirects=True).get_data(as_text=True)
-    assert "Flat White" in page and BANNER in page and "Start again with a blank company" not in page
+    page = c.get("/", follow_redirects=True).get_data(as_text=True)    # 2.12.0: the admin starts in the back office
+    assert BANNER in page and "Start again with a blank company" not in page
+    page = c.get("/pos/", follow_redirects=True).get_data(as_text=True)  # Open POS
+    assert "Flat White" in page and BANNER in page
     demo_db = env / "data" / "demo" / "company.db"
     item = q(demo_db, "SELECT id FROM items WHERE sku='CAF-FW'")[0][0]
     assert q(demo_db, "SELECT COUNT(*) FROM items WHERE is_sold=1 AND active=1")[0][0] >= 10

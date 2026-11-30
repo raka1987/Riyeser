@@ -168,7 +168,7 @@ def test_today_shows_only_what_each_user_and_app_has(app, tmp_path, monkeypatch)
     # Riyeser POS keeps the till as the home screen; Today is one tap away, with the till's cards only
     (tmp_path / "pos").mkdir()
     pos_app, pc, _ = make(tmp_path / "pos", monkeypatch, "pos")
-    assert pc.get("/").headers["Location"].endswith("/pos/")
+    assert pc.get("/").headers["Location"].endswith("/today")   # 2.12.0: the admin starts in the POS back office
     t = pc.get("/today").get_data(as_text=True)
     assert "Today's sales" in t and "Bills due" not in t and "Expense claims" not in t
 
