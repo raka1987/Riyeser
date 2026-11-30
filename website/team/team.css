@@ -850,6 +850,7 @@ select.chtime { appearance: auto; cursor: pointer; padding: 4px 8px; font: inher
 .apm.on .apn { opacity: 1; }
 .apm .apn input { width: 72px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; font: inherit; font-size: 14px; text-align: center; color: var(--ink); background: var(--panel, #fff); }
 .apm:has(.apmc input:checked) { border-color: var(--brand); background: var(--brand-l); }
+.apm[hidden] { display: none; }
 #apbrk li.bundle span { font-weight: 700; color: var(--ink); } #apbrk li.save span { color: #157a3c; font-weight: 700; }
 .lk-archbar.lk-lock { border-color: #f4d98b; background: #fff7e0; color: #3d2600; } .lk-archbar.lk-lock b { color: #3d2600; } .lk-archbar.lk-lock > .ic { color: #8a5a00; }
 .hnote.lk-lock { display: block; margin: 0 0 12px; padding: 12px 14px; border: 1px solid #f4d98b; border-radius: 12px; background: #fff7e0; color: #3d2600; font-size: 14.5px; line-height: 1.5; }

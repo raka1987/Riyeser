@@ -22,12 +22,12 @@ test('estimate: Central updates and installs it from the release', () => {
   assert.ok(fs.existsSync(path.join(__dirname, '..', 'src', 'renderer', 'logos', 'estimate.png')), 'its logo');
 });
 
-test('estimate: US$10 a month after the trial, and its plan line before and after first use', () => {
-  assert.equal(prices.PRICE.estimate, 10);
-  assert.equal(prices.monthly('estimate'), 'US$10/month');
-  assert.match(licence.lockedText('estimate'), /Riyeser Estimate.*\(US\$10\/month\)/);
+test('estimate: US$15 a month (Pro Tools) after the trial, and its plan line before and after first use', () => {
+  assert.equal(prices.PRICE.estimate, 15);
+  assert.equal(prices.monthly('estimate'), 'US$15/month');
+  assert.match(licence.lockedText('estimate'), /Riyeser Estimate.*\(Pro Tools, US\$15\/month\)/);
   assert.ok(prices.BUNDLES.every(([, mods]) => !mods.includes('estimate')), 'not in any bundle');
-  assert.match(prices.summary(), /Riyeser Estimate US\$10/);
+  assert.match(prices.summary(), /Pro Tools US\$15 \([^)]*Riyeser Estimate\)/);
   assert.match(fs.readFileSync(path.join(__dirname, '..', 'src', 'central-main.js'), 'utf8'), /turn them into quotes\. Free for 90 days, then \$\{prices\.usd\(prices\.PRICE\.estimate\)\} a month\./);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'est-'));
   licence.saveOnline(dir, plan(NOT_STARTED), NOW);

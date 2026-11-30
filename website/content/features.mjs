@@ -94,14 +94,14 @@ export const FEATURES = [
   ['central', 'Control centre › Communications: every office-phone setting in Central (extensions, desk phones, Add phone, Connection check, ring groups, Sites & relay, call history, phone settings), nothing opens another app', 'available', W, 'lan', 'Free (the office phones come with Riyeser Link)', 'desktop/src/renderer/cc-phones.js, control-centre.js; test/cc-phones.test.js, control-centre-phone-tabs.test.js (Central 1.12.0, 1.13.0)'],
   ['central', 'Passes Convert to Sale from the online Riyeser Bookings to POS and Invoices on this PC, and reports back when it is billed or paid', 'available', W, 'online', 'Needs Bookings, and POS or Invoices', 'desktop/src/central (Central 1.11.0); riyeser/booking_handoff.py (main)'],
   ['central', 'Mac and Linux versions', 'no', [], 'offline', '—', 'desktop/package.json (Windows NSIS builds only)'],
-  // Riyeser Documents (a Pro Tool: US$10 a month after the free trial)
+  // Riyeser Documents (a Pro Tool: comes with Pro Tools after the free trial)
   ['documents', 'Shared document library with department folders', 'available', W, 'lan', 'Documents', 'desktop/src/documents/library.js'],
   ['documents', 'Inbox with a suggested folder for each new document', 'available', W, 'offline', 'Documents', 'desktop/src/documents/suggest.js'],
   ['documents', 'Reads scans and photos (OCR) so search finds the words inside', 'available', W, 'offline', 'Documents', 'desktop/src/core/ocr.js'],
   ['documents', 'People & access for each folder', 'available', W, 'offline', 'Documents', 'desktop/src/documents/access.js'],
   ['documents', 'Recycle bin (30 days) and history of who did what', 'available', W, 'offline', 'Documents', 'website/build.mjs INCLUDES; desktop/src/documents/library.js'],
   ['documents', 'Riyeser cloud sync, offices on different sites and share links', 'planned', [], 'online', 'Documents', 'website/help.mjs "Coming later"'],
-  // Riyeser Invoices (a Pro Tool: US$10 a month after the free trial)
+  // Riyeser Invoices (a Pro Tool: comes with Pro Tools after the free trial)
   ['invoices', 'Unlimited quotes, invoices, customers and payments', 'available', W, 'offline', 'Invoices', 'riyeser/views/documents.py'],
   ['invoices', 'Turn an accepted quote into an invoice or a Bookings job', 'available', W, 'offline', 'Invoices', 'riyeser/views/documents.py'],
   ['invoices', 'Part payments and one payment across several invoices', 'available', W, 'offline', 'Invoices', 'riyeser/views/banking.py, documents.py'],
@@ -115,7 +115,7 @@ export const FEATURES = [
   ['invoices', 'Automatic overdue reminder emails', 'no', [], 'online', '—', 'apps QA register: statements are emailed by hand only'],
   ['invoices', 'Business details & branding: your logo, business and legal name, tax number, contacts and a note for each kind of document, on invoices, quotes, credit notes, statements, receipts, purchase orders and the emails they go in', 'available', W, 'offline', 'Invoices', 'riyeser/branding.py, views/branding.py, pdf.py, mailer.py; tests/test_branding.py (main feat/branding)'],
   ['invoices', 'Screens and documents use your country\'s tax wording (GST, VAT, sales tax or none) and tax number label; bank details ask for the fields your country uses', 'available', W, 'offline', 'Invoices', 'riyeser/countries.py labels(), bank_labels(); tests/test_tax_labels.py (main feat/tax-labels)'],
-  // Riyeser PDF (a Pro Tool: US$10 a month after the free trial)
+  // Riyeser PDF (a Pro Tool: comes with Pro Tools after the free trial)
   ['pdf', 'Edit words, add text, highlight and mark up', 'available', W, 'offline', 'PDF', 'desktop/src/renderer/editor.js'],
   ['pdf', 'Fill in forms, sign, tick and date', 'available', W, 'offline', 'PDF', 'desktop/src/renderer/editor.js'],
   ['pdf', 'Redact: removes what is underneath for good', 'available', W, 'offline', 'PDF', 'desktop/src/renderer/editor.js'],
@@ -231,8 +231,8 @@ export const FEATURES = [
 // ---------- Accounting Basics vs Plus (both columns from the code; nothing guessed) ----------
 // [feature, basics, plus]: true, false or a short text
 export const COMPARE_ACCOUNTING = [
-  ['Price per business', 'US$:basic/month', 'US$:plus/month'],
-  ['Users included', '3 (+US$:extra_user/month each)', '3 (+US$:extra_user/month each)'],
+  ['Price per business', 'US$:basic/month (Pro Tools)', 'US$:plus/month (Business Suite)'],
+  ['Users included', '5 (+US$:extra_user/month each)', '5 (+US$:extra_user/month each)'],
   ['Free trial', '90 days, no card', '90 days, no card'],
   ['Quotes, invoices, credit notes and payments', true, true],
   ['Customers, suppliers and bills', true, true],
@@ -255,7 +255,7 @@ export const COMPARE_ACCOUNTING = [
 // ---------- Riyeser Link vs Riyeser Link Office ----------
 export const COMPARE_LINK = [
   ['What it is', 'Team chat and calls app', 'The office phone system for desk phones'],
-  ['Price', 'US$:calls/month (3 users included)', 'Comes with Riyeser Link: no separate price'],
+  ['Price', 'US$:calls/month with Business Suite (5 users included)', 'Comes with Riyeser Link: no separate price'],
   ['Runs on', 'Windows app, any web browser, phones (browser)', 'One Windows PC at the office that stays on'],
   ['Chat, channels, direct messages and files', true, false],
   ['Calls between your people and branches', 'In the app (internet)', 'On desk phones (office network)'],
@@ -274,10 +274,10 @@ export const FAQ = {
     ['Does it work without the internet?', 'Yes. You need the internet only to download or update programs and for Online connections.']],
   documents: [['Where are my documents kept?', 'In ordinary Windows folders on your PC or on a shared network folder you choose. Nothing is uploaded to Riyeser.'],
     ['Can I share a link to a document?', 'Not yet. Share links and cloud sync are planned. For now, print it or attach it to an email.']],
-  invoices: [['What does it cost?', 'US$10 a month per business after a 90-day free trial, with 3 users included and unlimited quotes, invoices, customers and payments. Businesses that used it free before keep it free.'],
+  invoices: [['What does it cost?', 'Part of Pro Tools: US$15 a month per business for every Pro Tool after a 90-day free trial (founding price), with 5 users included and unlimited quotes, invoices, customers and payments. Businesses that used it free before keep it free.'],
     ['Can it send recurring invoices?', 'No, not yet. Make a copy of last month\'s invoice instead.'],
     ['What tax does it use?', 'Your country\'s: pick it when you set up, and it fills in the tax name, rate and tax number label, currency, financial year, date format and time zone. Check them and confirm; you can change anything and add your own tax codes. Rates are a starting point: check them with your accountant or tax office.']],
-  pdf: [['What does it cost?', 'US$10 a month per business after a 90-day free trial, with 3 users included. Businesses that used it free before keep it free.'],
+  pdf: [['What does it cost?', 'Part of Pro Tools: US$15 a month per business for every Pro Tool after a 90-day free trial (founding price), with 5 users included. Businesses that used it free before keep it free.'],
     ['Does Redact really remove the text?', 'Yes: Redact removes what is underneath, not just covers it. White-out only covers it. Check the saved file before you send it.']],
   'accounting-basics': [['Basics or Plus?', 'Basics covers invoices, bills, stock and simple money in and out. Choose Plus for bank reconciliation, journals, jobs, budgets and the full set of reports. You pay for one, never both.'],
     ['Does it connect to my bank?', 'Not directly. Live bank feeds are not supported. Accounting Plus imports bank statements saved as CSV files.'],
@@ -290,7 +290,7 @@ export const FAQ = {
     ['Can I set up repeating bookings?', 'Not yet: recurring bookings, cancellation fees and calendar sync (Google, Outlook) are not supported.']],
   estimate: [['When does the free trial start?', 'The 90 days start the first time you use Riyeser Estimate, not when you install it.'],
     ['How accurate is measuring on the map?', 'Satellite imagery can be years old and roof pitch can\'t be seen from above: check sizes on site before you order materials.'],
-    ['Is it priced on its own?', 'Yes. Riyeser Estimate is US$10 a month after its free trial, with 3 users included.']],
+    ['Is it priced on its own?', 'No. Riyeser Estimate comes with Pro Tools: US$15 a month (founding price) for every Pro Tool after its free trial, with 5 users included.']],
   link: [['Can I call outside phone numbers?', 'No. Riyeser Link calls are between your own people and branches. Keep a mobile or normal phone line for customers and for emergencies.'],
     ['Does it need the internet?', 'Yes. Chat, files and calls go through Riyeser\'s online service.'],
     ['What is the difference with Riyeser Link Office?', 'Riyeser Link is the chat and calls app. Riyeser Link Office is the office phone system for desk phones, on one PC at the office. It comes with Riyeser Link.']],

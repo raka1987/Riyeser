@@ -768,7 +768,7 @@
     const people = form.mode === 'people';
     return `<form class="cc-panel cc-form" data-cc-form="billing" id="cc-billform"><h2 class="cc-pt"><span>${people ? 'Add people' : 'Add programs'}</span></h2>
       <p class="cc-p" data-cc-howto>${people ? '<b>Change the number next to a program</b> to how many people will use it. Programs you already pay for are ticked.' : '<b>Tick a program</b> to add it. To add people to it, change the number next to it.'}</p>
-      <p class="cc-p cc-meta">Prices are per business, a month, in US dollars${price.users_included ? `, with ${price.users_included} users included in each program` : ''}. Riyeser works the total out for you.</p>
+      <p class="cc-p cc-meta">Prices are per business, a month, in US dollars${price.users_included ? `, with ${price.users_included} users included in each plan` : ''}. Any program brings its whole plan: Pro Tools (Accounting Basics, Estimate and the other Pro Tools) or Business Suite (Accounting Plus, Bookings, Riyeser Link, Payroll and POS). Riyeser works the total out for you.</p>
       <div class="cc-mods">${MODS.filter(([k]) => k !== 'as_built' || mods.includes(k)).map(([k, name]) => `<div class="cc-mod${mods.includes(k) ? ' on' : ''}"><label class="cc-check"><input type="checkbox" name="m" value="${k}"${mods.includes(k) ? ' checked' : ''}><span><b>${esc(name)}</b><small>${price[k] ? `US$${price[k]} a month · ` : ''}${esc(state(k))}</small></span></label>
         <label class="cc-n"><span>${esc(unit[k] || 'Users')}</span><input type="number" name="u_${k}" min="1" max="${k === 'pos' ? 100 : 500}" value="${esc((form.typed || {})[k] || (k === 'pos' ? 1 : (k === 'calls' ? Math.max(3, (model.people || []).length) : 3)))}" inputmode="numeric" aria-label="${esc(`${unit[k] || 'Users'} for ${name}`)}"></label></div>`).join('')}</div>
       <fieldset class="cc-fs cc-inline"><legend>Pay</legend><label class="cc-check sm"><input type="radio" name="period" value="monthly"${form.period !== 'yearly' ? ' checked' : ''}><span>Monthly</span></label><label class="cc-check sm"><input type="radio" name="period" value="yearly"${form.period === 'yearly' ? ' checked' : ''}><span>Yearly (10 months for 12)</span></label></fieldset>
@@ -1055,8 +1055,8 @@
       const text = v.status === 'active' ? `Paid${v.paid_until ? ` until ${day(v.paid_until)}` : ''}` : v.status === 'trial' && v.starts_on_first_use && !v.trial_ends ? 'Free for 90 days from first use'
         : v.status === 'trial' ? `Free trial · ${plural(v.days_left || 0, 'day')} left` : v.status === 'cancelled' ? (v.active ? `Cancelled · works until ${day(v.paid_until)}` : 'Cancelled') : 'Trial ended';
       return { id: k, name, text, active: !!v.active, used: v.status !== 'trial' || !v.starts_on_first_use, tone: v.status === 'active' ? 'ok' : v.active ? ((v.days_left || 99) <= 14 ? 'warn' : '') : 'bad',
-        seats: k === 'pos' ? plural(Math.max(2, seats.tills || 2), 'register') : `${users[k] || seats.included || 3} ${k === 'calls' ? 'people' : 'users'}` }; });
-    return { rows, people: `${plural(seats.used || 0, 'person', 'people')} in the business · ${seats.included || 3} included in each paid program`, billing: lic.billing === 'yearly' ? 'yearly' : 'monthly',
+        seats: k === 'pos' ? plural(Math.max(2, seats.tills || 2), 'register') : `${users[k] || users[['basic', 'estimate', 'as_built'].includes(k) ? 'pro' : 'business'] || seats.included || 5} ${k === 'calls' ? 'people' : 'users'}` }; });
+    return { rows, people: `${plural(seats.used || 0, 'person', 'people')} in the business · ${seats.included || 5} included in each plan`, billing: lic.billing === 'yearly' ? 'yearly' : 'monthly',
       checked: lic.checked_at ? ago(lic.checked_at, now).toLowerCase() : '' };
   }
   /** link_status(), ring_groups_list() and link_relay_status() -> what Communications shows. */
