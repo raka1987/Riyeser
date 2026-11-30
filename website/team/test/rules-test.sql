@@ -3149,6 +3149,80 @@ do $$ declare a uuid := current_setting('pay.a')::uuid; since0 date; q json; ch 
   update public.company_plans set early_bird_since = since0 where workspace_id = a;
 end $$;
 reset role;
+-- ---- HQ Products & Pricing: price versions (a change is for new buyers; a business keeps the version it bought at)
+do $$ declare r json; v1 int; begin
+  assert (select count(*) from public.price_versions where status = 'published') = 1 and public.riyeser_price('plan_pro') = 29
+    and public.riyeser_price_at(1, 'plan_business_founding') = 25 and public.riyeser_price('basic') = 10, 'version 1 = the prices before HQ could change them';
+  assert (select price_version from public.company_plans where workspace_id = current_setting('pay.a')::uuid) = 1, 'a paying business is on version 1';
+  -- Sales (licences.view) can look but not change; Sam (the HQ Owner) can
+  perform pg_temp.as_user('b1b1b1b1-0000-4000-8000-000000000006');
+  r := public.hq_prices(); assert not (r ->> 'can_manage')::boolean and (r ->> 'current')::int = 1 and json_typeof(r -> 'draft') = 'null' and json_array_length(r -> 'fields') = 11, format('sales sees: %s', r);
+  begin perform public.hq_price_draft('{"plan_pro": 35}'::jsonb, null); raise exception 'sales changed prices';
+  exception when others then assert sqlerrm like 'Your HQ role can''t do that%', sqlerrm; end;
+  perform pg_temp.as_user('99999999-9999-9999-9999-999999999999');
+  begin perform public.hq_price_draft('{"plan_pro": 35}'::jsonb, null); raise exception 'half a list';
+  exception when others then assert sqlerrm like 'Fill in%', sqlerrm; end;
+  begin perform public.hq_price_draft((public.hq_prices() -> 'versions' -> 0 -> 'prices')::jsonb - 'basic' || '{"plan_pro_founding": 40}', null); raise exception 'founding above list';
+  exception when others then assert sqlerrm like '%founding price can''t be above%' or sqlerrm like 'Unknown price%', sqlerrm; end;
+  begin perform public.hq_price_draft('{"plan_pro": 35, "plan_pro_founding": 15, "plan_business": 49, "plan_business_founding": 25, "founding_places": 500, "founding_months": 12, "users_included": 5, "extra_user": 5, "tills_included": 2, "extra_till": 15, "extra_company": 10, "basic": 1}'::jsonb, null);
+    raise exception 'an unknown key'; exception when others then assert sqlerrm like 'Unknown price: basic%', sqlerrm; end;
+  -- a draft: Pro Tools 35. Nothing changes until it's published.
+  r := public.hq_price_draft('{"plan_pro": 35, "plan_pro_founding": 15, "plan_business": 55, "plan_business_founding": 25, "founding_places": 500, "founding_months": 12, "users_included": 5, "extra_user": 6, "tills_included": 2, "extra_till": 15, "extra_company": 10}'::jsonb, 'New list prices for 2027');
+  assert r -> 'draft' ->> 'note' = 'New list prices for 2027' and (r -> 'draft' -> 'prices' ->> 'plan_pro')::numeric = 35 and (r -> 'draft' -> 'prices' ->> 'basic')::numeric = 10, 'draft saved (the old per-program figures carried over)';
+  assert public.riyeser_price('plan_pro') = 29, 'a draft changes nothing';
+  begin perform public.hq_price_publish((r -> 'draft' ->> 'id')::int + 1); raise exception 'published a stale draft';
+  exception when others then assert sqlerrm like 'The draft changed%', sqlerrm; end;
+  r := public.hq_price_publish((r -> 'draft' ->> 'id')::int);
+  assert (r ->> 'current')::int > 1 and json_typeof(r -> 'draft') = 'null' and json_array_length(r -> 'versions') = 2 and public.riyeser_price('plan_pro') = 35, format('published: %s', r);
+  assert exists (select 1 from public.hq_audit where action = 'prices.publish' and (details ->> 'was')::int = 1), 'in the HQ history';
+  perform set_config('pay.v2', r ->> 'current', false);
+end $$;
+-- the paying business keeps version 1; a business that hasn't paid yet gets the new prices
+select pg_temp.as_user_password_only('b1b1b1b1-0000-4000-8000-000000000001');
+do $$ declare q json; begin
+  q := public.billing_quote(current_setting('pay.a')::uuid, array['plus', 'payroll'], 5, 'monthly');
+  assert (q ->> 'price_version')::int = 1 and (q ->> 'amount')::numeric = 49 and (q ->> 'list_amount')::numeric = 49, format('existing customer keeps its prices: %s', q);
+  assert public.riyeser_price('plan_pro') = 35 and current_setting('riyeser.price_version', true) is not distinct from '', 'the quote put the version back';
+end $$;
+reset role;
+do $$ declare w uuid; q json; o json; begin
+  insert into public.workspaces (name, company_code) values ('New buyer Co', public.make_company_code()) returning id into w;
+  insert into auth.users (id, email) values ('b1b1b1b1-0000-4000-8000-0000000000a1', 'nb@pay.test');
+  insert into public.members (workspace_id, user_id, display_name, role) values (w, 'b1b1b1b1-0000-4000-8000-0000000000a1', 'Nia', 'owner');
+  perform set_config('pay.nb', w::text, false);
+  perform pg_temp.as_user_password_only('b1b1b1b1-0000-4000-8000-0000000000a1');
+  q := public.billing_quote(w, array['basic'], 6, 'monthly');
+  assert (q ->> 'price_version')::int = current_setting('pay.v2')::int and (q ->> 'amount')::numeric = 35 + 6 and (q ->> 'first_amount')::numeric = 15 + 6,
+    format('a new buyer: the new prices (Pro Tools 35, extra user 6), founding 15 first: %s', q);
+  o := public.billing_start(w, array['basic'], 6, 'monthly', 'bank');
+  assert (o ->> 'price_version')::int = current_setting('pay.v2')::int and (o ->> 'amount')::numeric = 41, format('the order keeps its version: %s', o);
+  assert (select (d.doc -> 'lines' -> 0 ->> 'amount')::numeric from public.billing_documents d where d.order_id = (o ->> 'id')::uuid and d.kind = 'invoice') = 41,
+    'the invoice lines at the new prices';
+end $$;
+reset role;
+-- HQ moves the old customer to the new prices: its next quote follows; Sales can't
+do $$ declare r json; q json; begin
+  perform pg_temp.as_user('b1b1b1b1-0000-4000-8000-000000000006');
+  begin perform public.hq_company_price_version(current_setting('pay.a')::uuid, current_setting('pay.v2')::int, 'move'); raise exception 'sales moved a customer';
+  exception when others then assert sqlerrm like 'Your HQ role can''t do that%', sqlerrm; end;
+  perform pg_temp.as_user('99999999-9999-9999-9999-999999999999');
+  begin perform public.hq_company_price_version(current_setting('pay.a')::uuid, current_setting('pay.v2')::int, ' '); raise exception 'no reason';
+  exception when others then assert sqlerrm like 'Say why%', sqlerrm; end;
+  r := public.hq_company_price_version(current_setting('pay.a')::uuid, current_setting('pay.v2')::int, 'Agreed with the customer on the phone');
+  assert (r ->> 'was')::int = 1 and (r ->> 'price_version')::int = current_setting('pay.v2')::int, 'moved';
+  r := public.hq_prices();
+  assert (select (x ->> 'businesses')::int from json_array_elements(r -> 'versions') x where (x ->> 'id')::int = current_setting('pay.v2')::int) >= 1, 'businesses per version';
+  perform pg_temp.as_user_password_only('b1b1b1b1-0000-4000-8000-000000000001');
+  q := public.billing_quote(current_setting('pay.a')::uuid, array['plus', 'payroll'], 5, 'monthly');
+  assert (q ->> 'amount')::numeric = 55, format('the moved customer: Business Suite 55 now: %s', q);
+  -- put everything back for the tests below: version 1 current again, the customer back on it
+  perform pg_temp.as_user('99999999-9999-9999-9999-999999999999');
+  perform public.hq_company_price_version(current_setting('pay.a')::uuid, 1, 'back for the tests');
+end $$;
+reset role;
+update public.price_versions set published_at = now() - interval '1 day' where id <> 1 and status = 'published';
+update public.price_versions set published_at = now() where id = 1;
+do $$ begin assert public.riyeser_price('plan_pro') = 29, 'version 1 again'; end $$;
 -- the Billing entity can't be changed or removed in place (new versions only)
 do $$ begin
   begin update public.billing_entities set details = '{}'; raise exception 'edited an entity';
@@ -5217,7 +5291,8 @@ create function pg_temp.legacy(r text) returns text[] language sql as $$
     when 'developer' then array['overview.view', 'downloads.view', 'support.diagnostics', 'ops.view'] end $$;
 create function pg_temp.sorted(a text[]) returns text[] language sql as $$ select array(select distinct x from unnest(a) x order by 1) $$;
 create function pg_temp.expect(r text) returns text[] language sql as $$
-  select pg_temp.sorted(pg_temp.legacy(r) || case when 'licences.manage' = any(pg_temp.legacy(r)) then array['invoices.email'] else '{}' end) $$;
+  select pg_temp.sorted(pg_temp.legacy(r) || case when 'licences.manage' = any(pg_temp.legacy(r)) then array['invoices.email'] else '{}' end
+    || case when r = 'owner' then array['prices.manage'] else '{}' end) $$;   -- prices.manage: the Owner has it; only the Owner gives it
 insert into auth.users (id, email) select ('e0e0e0e0-0000-4000-8000-00000000000' || i)::uuid, 'role' || i || '@riyeser.test' from generate_series(1, 9) i;
 insert into public.hq_staff (user_id, display_name, role) values
   ('e0e0e0e0-0000-4000-8000-000000000001', 'R Owner', 'owner'), ('e0e0e0e0-0000-4000-8000-000000000002', 'R Admin', 'admin'),
@@ -5228,7 +5303,7 @@ do $$ declare r text; i int := 0; begin
   -- the seven built-in roles are there once, marked built in, in the usual order
   assert (select array_agg(key order by sort) from public.hq_roles where builtin) = array['owner', 'admin', 'finance', 'support', 'senior', 'sales', 'developer'], 'built-in roles';
   assert (select count(*) from public.hq_roles where builtin) = 7, 'seeded once (team-chat.sql was run twice)';
-  assert pg_temp.sorted(public.hq_all_perms()) = pg_temp.sorted(pg_temp.legacy_all() || array['invoices.email']), 'one new permission: invoices.email';
+  assert pg_temp.sorted(public.hq_all_perms()) = pg_temp.sorted(pg_temp.legacy_all() || array['invoices.email', 'prices.manage']), 'new permissions: invoices.email, prices.manage';
   foreach r in array array['owner', 'admin', 'finance', 'support', 'senior', 'sales', 'developer'] loop
     i := i + 1;
     assert pg_temp.sorted(public.hq_staff_perms(('e0e0e0e0-0000-4000-8000-00000000000' || i)::uuid)) = pg_temp.expect(r),
@@ -5250,7 +5325,7 @@ do $$ declare t json; k text; k2 text; r json; begin
   t := public.hq_team();
   assert json_array_length(t -> 'role_list') >= 7 and (t -> 'role_list' -> 0 ->> 'key') = 'owner' and (t -> 'role_list' -> 0 ->> 'builtin')::boolean, 'role list, built-in first';
   assert (select x ->> 'people' from json_array_elements(t -> 'role_list') x where x ->> 'key' = 'finance')::int >= 2, 'people per role';
-  assert (t -> 'owner_only')::text = '["invoices.email"]', 'owner-only permissions listed';
+  assert (t -> 'owner_only')::text = '["invoices.email","prices.manage"]', 'owner-only permissions listed';
   assert (select count(*) from json_array_elements(t -> 'staff') x where x ->> 'role_name' is null) = 0, 'everyone''s role has a name';
   -- create a role: name, description, ticks
   k := public.hq_role_save(null, 'Billing helper', 'Looks after invoices and payments, no refunds', array['overview.view', 'customers.view', 'licences.view', 'invoices.email']);

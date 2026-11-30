@@ -750,3 +750,9 @@ main.wide { max-width: none; }
 .rl-compare summary { cursor: pointer; } .rl-compare .scroll { margin-top: 10px; }
 @media (max-width: 1250px) { .rl-groups { columns: 1; } }
 @media (max-width: 900px) { .rl-wrap { grid-template-columns: 1fr; } .rl-sum { position: static; max-height: none; } .rl-role { max-width: none; } }
+/* Products & Pricing */
+.prtbl tr.chg td { background: var(--warn-l); }
+.prtbl td small, .tbl td.r small { display: block; }
+.card.warnbox { border-color: var(--warn); }
+.pvrow { margin-top: 10px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+p.warn { color: var(--warn); } p.ok { color: var(--ok); }
