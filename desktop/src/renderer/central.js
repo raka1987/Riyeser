@@ -939,11 +939,11 @@ let ccViewPref = ''; try { ccViewPref = localStorage.getItem('cc-view') || ''; }
 let phonesState = null;
 // While this PC runs the phones: the phone system's own status (link:status), the branches checklist (link:relay-checks,
 // read when Sites & relay is opened) and the by-hand settings last asked for (Add phone). For Communications' own tabs.
-let phoneSys = null; let relayChecks = null; let relayLoading = false; let phoneManual = null;
+let phoneSys = null; let relayChecks = null; let relayLoading = false;
 async function loadPhones(redraw = true) {
   try { phonesState = await bridge.call('phones:state'); } catch { phonesState = null; }
   if (phonesState && phonesState.running) { try { phoneSys = await bridge.call('link:status'); } catch { phoneSys = null; } }
-  else { phoneSys = null; relayChecks = null; phoneManual = null; }
+  else { phoneSys = null; relayChecks = null; }
   if (redraw && typeof cc !== 'undefined' && cc && !$('#ccroot').hidden) cc.draw({ keep: true });
 }
 async function loadRelayChecks(force = false) {
@@ -959,7 +959,7 @@ function ccCtx() {
   const biz = a.who !== 'individual' && !!(a.linked || a.demo);
   return { host: 'central', admin: !!s.open, owner: biz ? s.role === 'owner' : true, biz, online: biz && !!b.online, locked: !!s.needed, offlineLevel: s.level === 'offline',
     viewPref: ccViewPref, hasLinkOffice: has('linkoffice'), prices: ccPrices || {}, now: Date.now(), demo: !!demoState.on, phones: phonesState,
-    phoneSys, relayChecks, phoneManual };
+    phoneSys, relayChecks, phonesUi: window.CCPhones || null };
 }
 /** What control-centre.js draws: the business (from Riyeser online, null parts when it couldn't be read) and this PC. */
 function ccModel() {
@@ -995,6 +995,13 @@ const cc = CCX.create($('#ccroot'), {
   afterRender(st) { const sec = { updates: 'updates', backups: 'backups', online: 'online', thispc: 'thispc' }[st.tab]; fillSlots(st.sec, sec);
     if (st.sec === 'communications' && st.tab === 'sites' && !relayChecks) loadRelayChecks(); },
 });
+// the office phones' own screens: what they need from Central (cc-phones.js)
+if (window.CCPhones) window.CCPhones.init({
+  call: (ch, ...a) => bridge.call(ch, ...a), admin: (n, a) => bridge.call('admin:act', n, a || {}), model: () => ccModel(),
+  draw: () => cc.draw({ keep: true }), toast, confirm: ({ title, body, ok, cancel }) => askConfirm({ title, body, ok, cancel: cancel || 'Cancel' }),
+  reloadPhones: () => loadPhones(), reloadBiz: () => admBiz(true), loadRelay: (force) => { relayChecks = null; cc.draw({ keep: true }); return loadRelayChecks(!!force); },
+  running: () => !!(phonesState && phonesState.running && phoneSys),
+});
 const ccAct = CCX.actions(cc, {
   api: ccApi, model: ccModel, toast,
   confirm: ({ title, body, ok, cancel }) => askConfirm({ title, body, ok, cancel: cancel || 'Cancel' }),
@@ -1014,31 +1021,8 @@ const ccAct = CCX.actions(cc, {
       if (!(await askConfirm({ title: 'Stop running the office phones here?', body: 'The desk phones stop working until another PC runs them. People, phones and ring groups are kept on this PC.', ok: 'Stop the phones here' }))) return true;
       phonesState = await bridge.call('phones:off'); cc.draw({ keep: true }); toast('The office phones have stopped on this PC.'); return true; }
     if (name === 'phones-open') { await bridge.call('phones:open'); return true; }
-    // Communications › Add phone, Connection check, Sites & relay: the same functions as the Office phones window
-    if (name === 'phone-assign') {
-      const row = el && el.closest('tr'); const s = row && row.querySelector('select[data-cc-ext]'); const ext = s && s.value;
-      if (!ext) { toast('Choose an extension first.'); return true; }
-      await bridge.call('link:assign', data.mac, ext, data.vendor || undefined); await loadPhones();
-      toast(`The phone now rings extension ${ext}. It sets itself up within a minute.`); return true; }
-    if (name === 'phone-ignore') {
-      if (!(await askConfirm({ title: 'Not one of your phones?', body: 'It’s hidden from the new phones and doesn’t get any settings. You can bring it back in Office phones.', ok: 'Hide it' }))) return true;
-      await bridge.call('link:ignore', data.mac); await loadPhones(); toast('Hidden.'); return true; }
-    if (name === 'phone-manual') {
-      const s = el && el.closest('.cc-panel') && el.closest('.cc-panel').querySelector('select[data-cc-ext]');
-      if (!s || !s.value) return true;
-      phoneManual = await bridge.call('link:manual', s.value); cc.draw({ keep: true }); return true; }
-    if (name === 'phone-copy') { if (phoneManual && phoneManual.password) { await bridge.call('link:copy', phoneManual.password); toast('Password copied. Paste it into the phone’s page.'); } return true; }
-    if (name === 'phone-find') { await bridge.call('link:findPhone', data.mac); toast('Ringing for 5 seconds.'); return true; }
-    if (name === 'phone-restart') {
-      if (!(await askConfirm({ title: `Restart ${data.name || 'this phone'}?`, body: 'A call on it now is cut off. It takes about a minute to come back.', ok: 'Restart' }))) return true;
-      await bridge.call('link:restartPhone', data.mac, true); toast('Restarting. It’s back in about a minute.'); setTimeout(() => loadPhones(), 60000); return true; }
-    if (name === 'phones-recheck') { toast('Checking…'); await bridge.call('link:recheckAddress').catch(() => null); await loadPhones(); toast('Checked.'); return true; }
-    if (name === 'phones-firewall') { await bridge.call('link:firewall'); await loadPhones(); return true; }
-    if (name === 'relay-recheck') { relayChecks = null; cc.draw({ keep: true }); await loadRelayChecks(true); return true; }
-    if (name === 'relay-fix') {
-      const r = await bridge.call('link:relay-fix', data.fix);
-      toast(r && r.ok === false ? r.error || 'That didn’t work. Open Office phones for the details.' : 'Done.');
-      await loadRelayChecks(true); return true; }
+    // Communications: every office-phone setting is drawn and done inside the Control centre (cc-phones.js)
+    if (window.CCPhones && (await window.CCPhones.act(name, data, el)) === true) return true;
     if (name === 'phones-uninstall-lo') { await tileAction('uninstall', 'linkoffice'); await loadPhones(); return true; }
     if (name === 'gethelp') { await bridge.call('central:getHelp'); return true; }
     if (name === 'ticket-open') { await bridge.call('support:open', data.ref); return true; }

@@ -41,13 +41,14 @@ test('Run the office phones on this PC: Link Office steps aside, Central starts 
   assert.ok(!r.p.keepRunning());
 });
 
-test('Communications shows Office phones on this PC: Run the phones here, then Open phone settings and Uninstall Link Office', () => {
+test('Communications shows Office phones on this PC: Run the phones here, then Phone settings (on this page) and Uninstall Link Office', () => {
   const text = (h) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
   const ctx = { host: 'central', admin: true, owner: true, biz: true, online: true, locked: true, now: Date.UTC(2026, 10, 29) };
   const off = text(CC.render(CC.sample(), { ...ctx, phones: { running: false, linkOffice: true } }, { sec: 'communications', tab: '' }));
   assert.match(off, /Office phones on this PC .*taking over from Riyeser Link Office.*free trial or paid.*Run the office phones on this PC/);
   const on = text(CC.render(CC.sample(), { ...ctx, phones: { running: true, state: 'running', pc: 'OFFICE-PC', phones: 3, onCalls: 0, found: 0, linkOffice: true } }, { sec: 'communications', tab: '' }));
-  assert.match(on, /Riyeser Central runs the office phones on OFFICE-PC .*3 desk phones connected.*Running.*Open phone settings.*Uninstall Riyeser Link Office.*Stop running the phones here/);
+  assert.match(on, /Riyeser Central runs the office phones on OFFICE-PC .*3 desk phones connected.*Running.*Phone settings.*Add a desk phone.*Uninstall Riyeser Link Office.*Stop running the phones here/);
+  assert.doesNotMatch(on, /phones-open/, 'nothing opens another window: the settings are on this page');
   assert.doesNotMatch(on, /Read-only for now/);
   const wait = text(CC.render(CC.sample(), { ...ctx, phones: { running: true, state: 'waiting-licence', pc: 'OFFICE-PC', phones: 0, found: 0 } }, { sec: 'communications', tab: '' }));
   assert.match(wait, /Waiting for Riyeser Link.*free trial or paid/);

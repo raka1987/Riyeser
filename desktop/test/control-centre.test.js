@@ -148,7 +148,7 @@ test('nothing lost: every section of the old Admin pop-up has a place in the Con
   has(js, /function freshBox\(\)[\s\S]*#adm-fresh[\s\S]*Start fresh…[\s\S]*Bring back a fresh start…/, 'Fresh start');
   has(js, /data-advshow[\s\S]*data-view="apps">Add a program<\/button> → Locate…[\s\S]*data-admlock>Lock the Control centre now/, 'Advanced');
   // Branches & relay
-  has(page('settings', 'branches'), /Harbour Street[\s\S]*Calls between sites \(relay\)[\s\S]*HQ-SERVER[\s\S]*data-open="linkoffice"[\s\S]*data-web="phones"/, 'Branches & relay');
+  has(page('settings', 'branches'), /Harbour Street[\s\S]*Calls between sites \(relay\)[\s\S]*HQ-SERVER[\s\S]*data-cc-go="communications:sites"[\s\S]*Communications › Sites &amp; relay/, 'Branches & relay');   // 1.13.0: in Central, not Link Office or the website
   // Get help & diagnostics
   has(page('monitoring', ''), /data-cc-act="report"[\s\S]*Ask me each time[\s\S]*data-cc-act="gethelp"[\s\S]*data-help="central"/, 'Report an issue, Get help, Help pages');
   has(page('monitoring', ''), /T-1042[\s\S]*data-cc-act="ticket-open"/, 'Your help requests (listed here now)');

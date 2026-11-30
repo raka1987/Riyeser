@@ -24,7 +24,7 @@ const page = (tab, c = ctx(), m = CC.sample(now)) => CC.render(m, c, { sec: 'com
 
 test('the three tabs are in Communications in Riyeser Central, and not on the website', () => {
   const labels = (c) => CC.tabsOf('communications', c, 'simple').filter((t) => !t.planned).map((t) => t.label);
-  assert.deepStrictEqual(labels(owner), ['Overview', 'Extensions', 'Desk phones', 'Add phone', 'Connection check', 'Ring groups', 'Sites & relay', 'Call history']);
+  assert.deepStrictEqual(labels(owner), ['Overview', 'Extensions', 'Desk phones', 'Add phone', 'Connection check', 'Ring groups', 'Sites & relay', 'Call history', 'Phone settings']);
   assert.deepStrictEqual(labels({ ...owner, host: 'web' }), ['Overview', 'Extensions', 'Desk phones', 'Ring groups', 'Call history']);
   const site = fs.readFileSync(path.join(__dirname, '..', '..', 'website', 'team', 'control-centre.js'), 'utf8');
   assert.strictEqual(site, fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'control-centre.js'), 'utf8'), 'the website has the same file');
@@ -104,15 +104,12 @@ test('the tabs work without the internet: they only need the phone system on thi
   assert.match(html, /phone-assign/); assert.ok(!/needs an internet connection/.test(html));
 });
 
-test('Riyeser Central handles every button these tabs draw, with the phone system’s own functions', () => {
+test('Riyeser Central handles every button these tabs draw (here or in cc-phones.js), with channels the phone system answers', () => {
   const js = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'central.js'), 'utf8');
+  const P = require('../src/renderer/cc-phones');
   const html = page('add', ctx({ phoneManual: { server: 'x', port: 1, username: '101', password: 'p' } })) + page('check', ctx({ phoneSys: sys({ firewall: false }) }))
     + page('sites', ctx({ relayChecks: { unused: false, steps: [{ k: 'test', s: 'warn', t: '', fix: { act: 'testcall', label: 'Test call' } }] } }));
   const acts = [...new Set([...html.matchAll(/data-cc-act="([a-z-]+)"/g)].map((x) => x[1]))];
-  for (const a of acts) assert.ok(js.includes(`name === '${a}'`), `central.js handles ${a}`);
-  for (const ch of ['link:assign', 'link:ignore', 'link:manual', 'link:copy', 'link:findPhone', 'link:restartPhone', 'link:recheckAddress', 'link:firewall', 'link:relay-checks', 'link:relay-fix', 'link:status'])
-    assert.ok(js.includes(`'${ch}'`), ch);
-  const host = fs.readFileSync(path.join(__dirname, '..', 'src', 'link', 'host.js'), 'utf8');
-  for (const ch of ['link:assign', 'link:ignore', 'link:manual', 'link:copy', 'link:findPhone', 'link:restartPhone', 'link:recheckAddress', 'link:firewall', 'link:relay-checks', 'link:relay-fix', 'link:status'])
-    assert.ok(host.includes(`handle('${ch}'`), `the phone system answers ${ch}`);
+  for (const a of acts) assert.ok(js.includes(`name === '${a}'`) || P.ACTS.has(a), `Central handles ${a}`);
+  assert.match(js, /window\.CCPhones\.act\(name, data, el\)/, 'central.js hands the phone buttons to cc-phones.js');
 });

@@ -25,7 +25,7 @@
     { id: 'communications', label: 'Communications', icon: 'phone', need: 'online', biz: true,
       // Add phone, Connection check and Sites & relay are Central's own (they talk to the phone system on this PC)
       tabs: [['overview', 'Overview'], ['extensions', 'Extensions'], ['phones', 'Desk phones'], ['add', 'Add phone', false, false, 'pc'], ['check', 'Connection check', false, false, 'pc'],
-        ['groups', 'Ring groups'], ['sites', 'Sites & relay', false, false, 'pc'], ['calls', 'Call history'],
+        ['groups', 'Ring groups'], ['sites', 'Sites & relay', false, false, 'pc'], ['calls', 'Call history'], ['phonesettings', 'Phone settings', false, false, 'pc'],
         ['queues', 'Queues', true, true], ['numbers', 'Numbers', true, true], ['voicemail', 'Voicemail', true, true]] },
     { id: 'devices', label: 'Devices', icon: 'pc', tabs: [['pcs', 'PCs', false, false, 'biz'], ['updates', 'Updates'], ['backups', 'Backups'], ['rules', 'Organisation rules', true, true]] },
     { id: 'security', label: 'Security', icon: 'shield', biz: true, tabs: [['overview', 'Overview'], ['audit', 'Audit log'], ['policies', 'Policies', true, true]] },
@@ -44,7 +44,7 @@
     { old: 'people', label: 'People & access', to: ['people', 'everyone'], what: 'Company ID with Copy, people and their roles, join requests waiting' },
     { old: 'updates', label: 'Updates', to: ['devices', 'updates'], what: 'When updates install, work hours, each program\'s version, Check now, Updates channel, Update all' },
     { old: 'online', label: 'Online connections', to: ['settings', 'online'], what: 'Status, Sync now, which PC brings in website orders, Connect your website, Activity' },
-    { old: 'branches', label: 'Branches & relay', to: ['settings', 'branches'], also: [['communications', 'overview']], what: 'Branches, calls between sites (relay), office PCs, Open Riyeser Link Office' },
+    { old: 'branches', label: 'Branches & relay', to: ['settings', 'branches'], also: [['communications', 'overview']], what: 'Branches, calls between sites (relay), office PCs; in Riyeser Central all of it is in Communications › Sites & relay' },
     { old: 'backups', label: 'Backups', to: ['devices', 'backups'], what: 'Back up everything, Restore everything from a backup, Open the backups folder, latest backups' },
     { old: 'help', label: 'Get help & diagnostics', to: ['monitoring', ''], what: 'Report an issue, Get help, Your help requests, Help pages' },
     { old: 'demo', label: 'Demo mode', to: ['settings', 'thispc'], what: 'Try demo mode / Leave demo mode' },
@@ -472,25 +472,31 @@
   // ---------------------------------------------------------------- Communications (read-only in this phase)
   const extStatus = (e) => (e.type === 'group' ? pill(`Ring group · ${plural(e.members || 0, 'person', 'people')}`) : e.dnd ? pill('Do not disturb', 'warn') : e.registered ? pill('Online', 'ok') : pill('Not connected'));
   // The office phones on this PC (Central only; the owner's Phase 2): Central runs the phone engine Link Office had
+  const quick = () => [['Add a desk phone', 'add'], ['Check connections', 'check'], ['Set up another site', 'sites']].map(([l, t]) => btn(l, `data-cc-go="communications:${t}"`, 's')).join('');
   function phonesHere(ctx) {
     const p = ctx.phones; if (ctx.host !== 'central' || !p) return '';
     if (p.running) {
       const tone = p.state === 'running' ? 'ok' : 'warn';
       const st = p.state === 'waiting-licence' ? pill('Waiting for Riyeser Link', 'warn') : p.state === 'running' ? pill('Running', 'ok') : pill(p.state === 'error' ? 'Problem: open phone settings' : 'Starting', 'warn');
       return panel('Office phones on this PC', `<div class="cc-li"><i class="cc-dot is-${tone}"></i><div class="cc-t"><b>Riyeser Central runs the office phones on ${esc(p.pc)}</b>
-          <small>${plural(p.phones, 'desk phone')} connected${p.onCalls ? ` · ${p.onCalls} on calls` : ''}${p.found ? ` · ${plural(p.found, 'new phone')} waiting to be given to someone` : ''}</small></div>${st}</div>
+          <small>${plural(p.phones || 0, 'desk phone')} connected${p.onCalls ? ` · ${p.onCalls} on calls` : ''}${p.found ? ` · ${plural(p.found, 'new phone')} waiting to be given to someone` : ''}</small></div>${st}</div>
         ${p.state === 'waiting-licence' ? '<p class="cc-p">The phones work while Riyeser Link is on, in its free trial or paid. Start or renew it under Billing; nothing is lost meanwhile.</p>' : ''}
-        <div class="cc-frow">${btn('Open phone settings', 'data-cc-act="phones-open"')}${p.linkOffice ? btn('Uninstall Riyeser Link Office', 'data-cc-act="phones-uninstall-lo"', 's') : ''}<span class="cc-grow"></span>${btn('Stop running the phones here', 'data-cc-act="phones-off"', 's')}</div>
+        <div class="cc-frow">${btn('Phone settings', 'data-cc-go="communications:phonesettings"')}${quick()}${p.linkOffice ? btn('Uninstall Riyeser Link Office', 'data-cc-act="phones-uninstall-lo"', 's') : ''}<span class="cc-grow"></span>${btn('Stop running the phones here', 'data-cc-act="phones-off"', 's')}</div>
         ${p.linkOffice ? '<p class="cc-p cc-meta">Riyeser Link Office isn’t needed on this PC any more: everything it had is in Riyeser Central.</p>' : ''}`, { id: 'cc-phones' });
     }
     return panel('Office phones on this PC', `<p class="cc-p">One always-on PC in the office runs the desk phones: people, extensions, desk phones and ring groups. Riyeser Central does it${p.linkOffice ? ', taking over from Riyeser Link Office with everything already set up' : ''}.</p>
       <p class="cc-p cc-meta">Works while Riyeser Link is on: in its free trial or paid. Calls stay inside your business.</p>
-      <div class="cc-frow">${btn('Run the office phones on this PC', 'data-cc-act="phones-on"')}</div>`, { id: 'cc-phones' });
+      <div class="cc-frow">${btn('Run the office phones on this PC', 'data-cc-act="phones-on"')}${quick()}</div>`, { id: 'cc-phones' });
   }
   function communications(model, ctx, state) {
     const mode = modeOf(model, ctx); const c = model.comms;
     const here = ctx.host === 'central' && ctx.phones && ctx.phones.running;
     const head = headHtml('Communications', here ? 'Your phone system in one place: Riyeser Link and the office phones' : 'Your phone system in one place: Riyeser Link and Riyeser Link Office', here ? '' : pill('Read-only for now'));
+    // Riyeser Central draws the office phones' own screens itself (cc-phones.js): every setting, on this page
+    if (ctx.host === 'central' && ctx.phonesUi) {
+      const t = state.tab || 'overview'; const own = ctx.phonesUi.render(t, model, ctx, state);
+      if (own != null) return head + tabsHtml('communications', t, ctx, mode, commsCounts(c, ctx)) + own;
+    }
     // Central's own tabs work without the internet: they ask the phone system on this PC
     const local = ctx.host === 'central' && ['add', 'check', 'sites'].includes(state.tab) ? state.tab : '';
     if (local) {
@@ -501,8 +507,8 @@
     const tab = ['extensions', 'phones', 'groups', 'calls'].includes(state.tab) ? state.tab : 'overview';
     const exts = c.extensions || []; const phones = (c.phones || []).filter((p) => p.assigned); const online = phones.filter((p) => p.registered).length;
     const tabs = tabsHtml('communications', tab, ctx, mode, commsCounts(c, ctx));
-    const where = `${note(here ? 'Changes are made in <b>Open phone settings</b> above, or in <b>Riyeser Link → Desk phones</b> and <b>Ring groups</b>.' : `Changes are still made in <b>Riyeser Link Office</b> on the office PC, or in <b>Riyeser Link → Desk phones</b> and <b>Ring groups</b>. Making them from here is ${planned()}.`)}
-      <div class="cc-frow">${ctx.host === 'central' ? (ctx.hasLinkOffice && !here ? btn('Open Riyeser Link Office', 'data-open="linkoffice"', 's') : '') + btn('Phones in Riyeser Link', 'data-web="phones"', 's') : btn('Desk phones', 'data-cc-act="tool" data-tool="phones"', 's') + btn('Ring groups', 'data-cc-act="tool" data-tool="rings"', 's')}</div>`;
+    const where = `${note(here ? 'Make changes on these tabs: Extensions, Desk phones, Add phone, Ring groups, Sites & relay and Phone settings.' : `${ctx.host === 'central' ? 'Ring groups and Sites &amp; relay change here. Phones and extensions change on the PC that runs the office phones, in this same place, or run them on this PC.' : `Changes are still made in <b>Riyeser Link Office</b> on the office PC, or in <b>Riyeser Link → Desk phones</b> and <b>Ring groups</b>. Making them from here is ${planned()}.`}`)}
+      <div class="cc-frow">${ctx.host === 'central' ? '' : btn('Desk phones', 'data-cc-act="tool" data-tool="phones"', 's') + btn('Ring groups', 'data-cc-act="tool" data-tool="rings"', 's')}</div>`;
     if (!c.offices || !c.offices.length) {
       return `${head}${tabs}${phonesHere(ctx)}<div class="cc-panel">${empty('Riyeser Link Office isn’t set up yet', 'It runs on one always-on PC in your office and looks after the desk phones. Once it is running, its extensions, phones and ring groups show here.')}</div>
         ${(c.groups || []).length && tab !== 'overview' ? '' : ''}${ringGroups(c)}${where}`;
@@ -790,8 +796,8 @@
         { right: ctx.host === 'web' ? btn('Branches and join codes', 'data-cc-act="tool" data-tool="branches"', 'sm s') : '' })}
         ${panel('Calls between sites (relay)', model.comms ? `<p class="cc-p">${relay ? (relay.enabled ? `On · ${plural(relay.sites || 0, 'site')} joined` : 'Off') : 'Riyeser Link Office isn’t set up for this business.'}</p>
           ${(model.comms.offices || []).length ? `<div class="cc-tblwrap"><table class="cc-tbl"><thead><tr><th>Office PC</th><th>Link Office</th><th>Last seen</th></tr></thead><tbody>${model.comms.offices.map((o) => `<tr><td><b>${esc(o.pc_name || '—')}</b></td><td>${esc(o.version || '—')}</td><td>${esc(ago(o.last_seen, ctx.now))}</td></tr>`).join('')}</tbody></table></div>` : ''}
-          <div class="cc-frow">${ctx.host === 'central' ? (ctx.hasLinkOffice ? btn('Open Riyeser Link Office', 'data-open="linkoffice"', 's') : '') + btn('Phones and sites in Riyeser Link', 'data-web="phones"', 's') : btn('Sites and the Riyeser relay', 'data-cc-act="tool" data-tool="phones"', 's')}</div>` : empty('Needs a connection'))}
-      </div>${ctx.host === 'central' ? note('New branches and branch join codes are made in Riyeser Link → Control centre → Settings → Branches & relay.') : ''}`;
+          <div class="cc-frow">${ctx.host === 'central' ? btn('Sites &amp; relay', 'data-cc-go="communications:sites"', 's') : btn('Sites and the Riyeser relay', 'data-cc-act="tool" data-tool="phones"', 's')}</div>` : empty('Needs a connection'))}
+      </div>${ctx.host === 'central' ? note('New branches, their codes, calls between sites and phones at home are in Communications › Sites &amp; relay.') : ''}`;
     }
     if (tab === 'online') return `${head}${tabs}${ctx.host === 'central' ? '<div data-cc-slot="online"></div>' : panel('Website connections', `<p class="cc-p">Bookings, orders and payments from your website: API keys, the booking widget and webhooks.</p><div class="cc-frow">${btn('Open Connections', 'data-cc-act="tool" data-tool="connections"')}</div>`)}`;
     if (tab === 'thispc') return `${head}${tabs}<div data-cc-slot="thispc"></div>`;
@@ -1055,7 +1061,8 @@
     const offices = ((status && status.offices) || []).map((o) => ({ ...o, fresh: !!o.last_seen && now - new Date(o.last_seen).getTime() < 10 * 60000 }));
     const main = offices[0] || {};
     return { offices, extensions: main.extensions || [], phones: main.phones || [], counts: main.counts || {}, groups: Array.isArray(groups) ? groups : [],
-      relay: relay && typeof relay === 'object' ? { enabled: !!relay.enabled, sites: (relay.offices || []).filter((o) => !o.revoked).length } : null, calls: null };
+      relay: relay && typeof relay === 'object' ? { enabled: !!relay.enabled, sites: (relay.offices || []).filter((o) => !o.revoked).length, offices: Array.isArray(relay.offices) ? relay.offices : [],
+        devices: Array.isArray(relay.devices) ? relay.devices : [], admin: !!relay.admin } : null, calls: null };
   }
 
   // ---------------------------------------------------------------- demo mode: Sample Trading Co (made-up people only)
@@ -1101,5 +1108,7 @@
   }
 
   return { SECTIONS, OLD_ADMIN_MAP, PLANNED, JOBS, MODS, FREE, PERSON_PROGS, AREAS, PRESETS, JOB_PRESET, presetOf, AUDIT, esc, resolve, viewMode, sections, tabsOf, needConnection, needsYou, badges, perProgram, auditLine,
-    navHtml, barHtml, render, create, actions, readForm, planFrom, commsFrom, sample, progName, jobName, firstTab, ago, day, money };
+    navHtml, barHtml, render, create, actions, readForm, planFrom, commsFrom, sample, progName, jobName, firstTab, ago, day, money,
+    // for Riyeser Central's own screens (cc-phones.js): the same pieces, so they look the same
+    ui: { esc, plural, pill, btn, empty, panel, note, ic, tn, planned, ago, kvRow, checkLine, phoneChecks, phonesHere, phoneLabel, commsAdd, commsCheck, commsSites, FIXES, TONE } };
 });
