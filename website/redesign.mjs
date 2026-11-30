@@ -63,9 +63,9 @@ const menuList = (c, up) => {
 };
 export function header(up, active, { industries, resources }) {
   // Brand guide menu: Programs (Business Suite and Pro Tools), Industries, Pricing, Free Tools, Support.
-  const progList = (c) => `<div class="rmenu-col"><p class="rmenu-h">${esc(c.name)}</p>${inCollection(c.id).filter((p) => !p.hidden).map((p) => `<a href="${link(p, up)}"${tgt(p)}><img src="${up}assets/apps/${p.logo}.png" alt="" width="32" height="32" loading="lazy"><span><b>${esc(p.name)}${p.status === 'dev' ? ' <em class="rsoon">In development</em>' : ''}</b><small>${esc(p.summary)}</small></span></a>`).join('')}</div>`;
+  const progList = (c, wide = false) => `<div class="rmenu-col${wide ? ' wide' : ''}"><p class="rmenu-h">${esc(c.name)}</p><div class="rmenu-items">${inCollection(c.id).filter((p) => !p.hidden).map((p) => `<a href="${link(p, up)}"${tgt(p)}><img src="${up}assets/apps/${p.logo}.png" alt="" width="32" height="32" loading="lazy"><span><b>${esc(p.name)}${p.status === 'dev' ? ' <em class="rsoon">In development</em>' : ''}</b><small>${esc(p.summary)}</small></span></a>`).join('')}</div></div>`;
   const menus = `<li class="rdd"><button type="button" class="rnav-btn${['business', 'pro', 'programs'].includes(active) ? ' on' : ''}" aria-expanded="false" aria-controls="rm-prog">Programs ${rIcon('down', 'ri dn')}</button>
-    <div class="rmenu-pop wide" id="rm-prog" hidden><div class="rmenu-two">${progList(COLLECTIONS[2])}${progList(COLLECTIONS[1])}</div><a class="rmenu-all" href="${up}products.html">View all programs ${rIcon('arrow')}</a></div></li>`;
+    <div class="rmenu-pop wide" id="rm-prog" hidden><div class="rmenu-three">${progList(COLLECTIONS[2])}${progList(COLLECTIONS[1], true)}</div><a class="rmenu-all" href="${up}products.html">View all programs ${rIcon('arrow')}</a></div></li>`;
   const ind = `<li class="rdd"><button type="button" class="rnav-btn${active === 'industries' ? ' on' : ''}" aria-expanded="false" aria-controls="rm-ind">Industries ${rIcon('down', 'ri dn')}</button>
     <div class="rmenu-pop narrow" id="rm-ind" hidden><div class="rmenu-list">${industries.map((i) => `<a href="${up}industries/${i.id}.html">${rIcon(i.ricon || 'brief')}<span><b>${esc(i.name)}</b><small>${esc(i.short)}</small></span></a>`).join('')}</div><a class="rmenu-all" href="${up}industries.html">All industries ${rIcon('arrow')}</a></div></li>`;
   const res = `<li class="rdd"><button type="button" class="rnav-btn${active === 'resources' ? ' on' : ''}" aria-expanded="false" aria-controls="rm-res">Support ${rIcon('down', 'ri dn')}</button>
@@ -89,7 +89,7 @@ export function header(up, active, { industries, resources }) {
 
 // ---------------- footer ----------------
 export function footer(up, { industries }) {
-  const col = (c) => `<div><h2 class="rfh">${esc(c.name)}</h2>${inCollection(c.id).filter((p) => !p.hidden && p.status === 'live').map((p) => `<a href="${link(p, up)}"${tgt(p)}>${esc(p.name)}</a>`).join('')}<a class="rf-all" href="${up}${c.href}">View all${inCollection(c.id).some((p) => p.status === 'dev') ? ', and what\'s in development' : ''}</a></div>`;
+  const col = (c) => `<div><h2 class="rfh">${esc(c.name)}</h2>${inCollection(c.id).filter((p) => !p.hidden).map((p) => `<a href="${link(p, up)}"${tgt(p)}>${esc(p.name)}${p.status === 'dev' ? ' <small class="rf-soon">Soon</small>' : ''}</a>`).join('')}<a class="rf-all" href="${up}${c.href}">View all</a></div>`;
   return `<footer class="rfoot"><div class="rwrap">
   <div class="rfoot-top"><div class="rfoot-brand"><a href="${up}index.html" aria-label="Riyeser home"><img src="${up}assets/logo-wordmark.svg" alt="Riyeser" width="150" height="47"></a><p>Your work. Your business. Your Riyeser.</p><p class="rf-small">Small-business software for every country.</p></div>
   <div class="rfoot-cols">${COLLECTIONS.map(col).join('')}
