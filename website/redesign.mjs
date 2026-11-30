@@ -20,6 +20,7 @@ export const RI = {
   cloud: '<path d="M7 18a5 5 0 1 1 .9-9.9A7 7 0 0 1 21 11a4 4 0 0 1-3 7z"/>',
   shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
   grow: '<path d="M3 21h18"/><path d="M6 17v-4M11 17V9M16 17V5M20 8l-4-3-4 3"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/>',
   palm: '<path d="M12 22c0-6 0-10 1-14"/><path d="M13 8C10 4 5 4 3 7c3 0 6 0 10 1z"/><path d="M13 8c2-4 7-5 9-2-3 0-6 1-9 2z"/><path d="M13 8c-1-3 1-6 4-6-1 2-2 4-4 6z"/><path d="M8 22h9"/>',
   hard: '<path d="M2 18h20M4 18v-3a8 8 0 0 1 16 0v3"/><path d="M10 7v5M14 7v5"/>',
   hotel: '<path d="M3 21V7l9-4 9 4v14"/><path d="M9 21v-5h6v5M8 10h.01M12 10h.01M16 10h.01"/>',
@@ -79,7 +80,7 @@ export function header(up, active, { industries, resources }) {
 export function footer(up, { industries }) {
   const col = (c) => `<div><h2 class="rfh">${esc(c.name)}</h2>${inCollection(c.id).filter((p) => !p.hidden && p.status === 'live').map((p) => `<a href="${link(p, up)}"${tgt(p)}>${esc(p.name)}</a>`).join('')}<a class="rf-all" href="${up}${c.href}">View all${inCollection(c.id).some((p) => p.status === 'dev') ? ', and what\'s in development' : ''}</a></div>`;
   return `<footer class="rfoot"><div class="rwrap">
-  <div class="rfoot-top"><div class="rfoot-brand"><a href="${up}index.html" aria-label="Riyeser home"><img src="${up}assets/logo-wordmark.svg" alt="Riyeser" width="150" height="47"></a><p>Your work. Your business. Your Riyeser.</p><p class="rf-small">Made for the Pacific and beyond.</p></div>
+  <div class="rfoot-top"><div class="rfoot-brand"><a href="${up}index.html" aria-label="Riyeser home"><img src="${up}assets/logo-wordmark.svg" alt="Riyeser" width="150" height="47"></a><p>Your work. Your business. Your Riyeser.</p><p class="rf-small">Small-business software for every country.</p></div>
   <div class="rfoot-cols">${COLLECTIONS.map(col).join('')}
     <div><h2 class="rfh">Industries</h2>${industries.map((i) => `<a href="${up}industries/${i.id}.html">${esc(i.name)}</a>`).join('')}</div>
     <div><h2 class="rfh">Help</h2><a href="${up}help.html">Help Centre</a><a href="${up}help/start.html">Getting started</a><a href="${up}downloads.html">Downloads</a><a href="${up}hardware.html">Hardware</a><a href="${up}countries.html">Countries</a><a href="${up}releases.html">Release notes</a><a href="${up}faq.html">FAQ</a><a href="/link/?contact">Contact support</a></div>
@@ -105,7 +106,7 @@ export function homeBody(up, { industries, howSection }) {
   const feat = FEATURED.map(productById);
   const homeInd = ['trades', 'hotels', 'retail', 'hospitality', 'professional', 'it'].map((id) => industries.find((i) => i.id === id)).filter(Boolean);
   return `
-<section class="rhero"><div class="rhero-ph"><img src="${up}assets/photos/hero-riyeser-team.webp" srcset="${up}assets/photos/hero-riyeser-team-960.webp 960w, ${up}assets/photos/hero-riyeser-team.webp 1880w" sizes="(max-width: 1000px) 94vw, 660px" alt="Three Pacific workers in Riyeser shirts and hi-vis smiling at Riyeser on a laptop, with a hard hat and plans on the table" width="1880" height="837" fetchpriority="high"></div>
+<section class="rhero"><div class="rhero-ph"><img src="${up}assets/photos/hero-riyeser-team.webp" srcset="${up}assets/photos/hero-riyeser-team-960.webp 960w, ${up}assets/photos/hero-riyeser-team.webp 1880w" sizes="(max-width: 1000px) 94vw, 660px" alt="Three people in Riyeser shirts and hi-vis smiling at Riyeser on a laptop, with a hard hat and plans on the table" width="1880" height="837" fetchpriority="high"></div>
   <div class="rwrap rhero-in"><div class="rhero-t">
     <h1>Your work<i>.</i><br>Your business<i>.</i><br>Your Riyeser<i>.</i></h1>
     <p>A complete range of free tools, professional applications and business software, all from one place.</p>
@@ -122,7 +123,7 @@ export function homeBody(up, { industries, howSection }) {
   <li>${rIcon('cloud')}<div><b>Use it your way</b><span>Free tools on any device. Programs on Windows, Link on phones.</span></div></li>
   <li>${rIcon('shield')}<div><b>Private by design</b><span>Free tools don't upload your files. Programs keep records on your PC.</span></div></li>
   <li>${rIcon('grow')}<div><b>Grows with you</b><span>Add the tools you need, when you need them.</span></div></li>
-  <li>${rIcon('palm')}<div><b>Proudly Pacific</b><span>Made for Pacific businesses, and beyond.</span></div></li>
+  <li>${rIcon('globe')}<div><b>Works worldwide</b><span>Pick your country: tax, currency and dates set up for you.</span></div></li>
 </ul></section>
 
 <section class="rwrap rfeat" aria-labelledby="feat-h">
@@ -136,7 +137,7 @@ export function homeBody(up, { industries, howSection }) {
   <ul class="rind-tiles">${homeInd.map((i) => `<li><a href="${up}industries/${i.id}.html">${i.photo ? `<img src="${up}assets/photos/${i.photo}" alt="" width="200" height="150" loading="lazy"${i.photoPos ? ` style="object-position:${i.photoPos}"` : ''}>` : `<span class="rind-ph">${rIcon(i.ricon)}</span>`}<span class="rind-l">${rIcon(i.ricon)}${esc(i.tile || i.name)}</span></a></li>`).join('')}</ul></div></section>
 
 <section class="rwrap"><div class="rcta">
-  <div><h2>Built for the Pacific. Designed for the way you work.</h2><p>Start with the free tools today. Every paid program is free for 90 days, then ${OFFER.percent}% off your first ${OFFER.months} months.</p></div>
+  <div><h2>Built for business. Designed for the way you work.</h2><p>Start with the free tools today. Every paid program is free for 90 days, then ${OFFER.percent}% off your first ${OFFER.months} months.</p></div>
   <div class="rctas"><a class="rbtn white lg" href="${up}products.html">Explore products ${rIcon('arrow')}</a><a class="rbtn glass lg" href="/link/?signup">Create a free account</a></div></div></section>
 
 <div id="how">${howSection}</div>`;
