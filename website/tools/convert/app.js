@@ -13,6 +13,52 @@ $('#head').innerHTML = toolHeader('convert', [
 
 const MAX_FILES = 50, MAX_SIZE = 200 * 1024 * 1024;
 const items = []; // {id, file, kind, label, error, to, sheet, sheets, status, out, outName, warnings}
+
+// ---- Step 1: Convert from / to ----
+const FROM = {
+  image: { label: 'photo or image', kinds: [...IMAGE_KINDS], accept: 'image/*,.heic,.heif', to: ['jpeg', 'png', 'webp'], noun: 'photos' },
+  heic: { label: 'HEIC photo', kinds: ['heic'], accept: '.heic,.heif,image/heic,image/heif', noun: 'HEIC photos' },
+  jpeg: { label: 'JPG', kinds: ['jpeg'], accept: '.jpg,.jpeg,image/jpeg', noun: 'JPG images' },
+  png: { label: 'PNG', kinds: ['png'], accept: '.png,image/png', noun: 'PNG images' },
+  webp: { label: 'WebP', kinds: ['webp'], accept: '.webp,image/webp', noun: 'WebP images' },
+  gif: { label: 'GIF', kinds: ['gif'], accept: '.gif,image/gif', noun: 'GIF images' },
+  bmp: { label: 'BMP', kinds: ['bmp'], accept: '.bmp,image/bmp', noun: 'BMP images' },
+  avif: { label: 'AVIF', kinds: ['avif'], accept: '.avif,image/avif', noun: 'AVIF images' },
+  xlsx: { label: 'Excel (.xlsx)', kinds: ['xlsx'], accept: '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', noun: 'Excel files (.xlsx)' },
+  csv: { label: 'CSV', kinds: ['csv'], accept: '.csv,text/csv', noun: 'CSV files' },
+  tsv: { label: 'TSV', kinds: ['tsv'], accept: '.tsv,.tab,.txt,text/tab-separated-values', noun: 'TSV files' },
+  json: { label: 'JSON', kinds: ['json'], accept: '.json,application/json', noun: 'JSON files' },
+};
+const toOptions = (from) => (FROM[from].to || MATRIX[from]).filter((k) => k !== from);
+const pair = { from: 'image', to: 'jpeg' };
+try { const p = JSON.parse(localStorage.getItem('rft.convert.pair') || 'null'); if (p && FROM[p.from] && toOptions(p.from).includes(p.to)) Object.assign(pair, p); } catch { /* ignore */ }
+function setPair(from, to) {
+  pair.from = from; const opts = toOptions(from); pair.to = opts.includes(to) ? to : opts[0];
+  $('#from').value = pair.from;
+  $('#to').innerHTML = opts.map((k) => `<option value="${k}" ${k === pair.to ? 'selected' : ''}>${OUT_LABEL[k]}</option>`).join('');
+  $('#file').accept = FROM[from].accept;
+  $('#drop-title').textContent = `Choose ${FROM[from].noun} to convert to ${OUT_LABEL[pair.to].replace(' (UTF-8)', '')}`;
+  $('#pair-note').textContent = from === 'heic' ? 'HEIC opens only in browsers that support it (Safari on iPhone, iPad and Mac).' : from === 'gif' ? 'Only the first frame of an animated GIF is converted.' : '';
+  try { localStorage.setItem('rft.convert.pair', JSON.stringify(pair)); } catch { /* ignore */ }
+  document.querySelectorAll('[data-pair]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.pair === `${pair.from}:${pair.to}`)));
+  for (const it of items) recheck(it); render();
+}
+/** Does a file match the chosen "Convert from"? Mismatches are explained instead of silently converted. */
+function recheck(it) {
+  if (!it.kind || it.status === 'checking' || it.status === 'working' || it.status === 'done') return; // finished files stay downloadable
+  if (it.baseError) { it.status = 'unsupported'; it.error = it.baseError; return; }
+  if (!FROM[pair.from].kinds.includes(it.kind)) {
+    it.status = 'unsupported'; it.mismatch = true;
+    it.error = `This is ${/^[aeiou]/i.test(it.label) ? 'an' : 'a'} ${it.label}, not ${FROM[pair.from].label}. Change “Convert from”, or remove this file.`;
+    return;
+  }
+  it.error = null; it.mismatch = false;
+  if (it.status === 'unsupported') it.status = 'ready';
+  if (it.status !== 'done') it.to = MATRIX[it.kind].includes(pair.to) && pair.to !== it.kind ? pair.to : MATRIX[it.kind].find((k) => k !== it.kind);
+}
+$('#from').addEventListener('change', (e) => setPair(e.target.value, pair.to));
+$('#to').addEventListener('change', (e) => setPair(pair.from, e.target.value));
+document.querySelectorAll('[data-pair]').forEach((b) => b.addEventListener('click', () => { const [f, t] = b.dataset.pair.split(':'); setPair(f, t); $('#drop').focus(); }));
 let seq = 0;
 
 // ---- Worker for data conversions ----
@@ -38,12 +84,12 @@ dropzone($('#drop'), $('#file'), async (files) => {
     const head = new Uint8Array(await file.slice(0, 4096).arrayBuffer());
     const d = await detect(head, file);
     Object.assign(it, d);
-    if (d.error || !MATRIX[d.kind]) { it.status = 'unsupported'; it.error ||= 'This file type is not supported.'; }
+    if (d.error || !MATRIX[d.kind]) { it.status = 'unsupported'; it.error ||= 'This file type is not supported.'; it.baseError = it.error; }
     else {
-      it.status = 'ready'; it.to = MATRIX[d.kind][0];
+      it.status = 'ready'; recheck(it);
       if (d.kind === 'xlsx') {
         try { const r = await call({ op: 'sheets', bytes: new Uint8Array(await file.arrayBuffer()) }); it.sheets = r.sheets; it.sheet = Math.max(0, r.sheets.findIndex((s) => !s.hidden)); }
-        catch (e) { it.status = 'unsupported'; it.error = e.message; }
+        catch (e) { it.status = 'unsupported'; it.error = e.message; it.baseError = e.message; }
       }
     }
     render();
@@ -53,7 +99,7 @@ dropzone($('#drop'), $('#file'), async (files) => {
 // ---- Rendering ----
 const statusBadge = (it) => ({
   checking: '<span class="badge">Checking…</span>', ready: '<span class="badge blue">Ready</span>', working: '<span class="badge blue">Converting…</span>',
-  done: '<span class="badge ok">Done</span>', failed: '<span class="badge danger">Failed</span>', unsupported: '<span class="badge warn">Not supported</span>',
+  done: '<span class="badge ok">Done</span>', failed: '<span class="badge danger">Failed</span>', unsupported: `<span class="badge warn">${it.mismatch ? 'Different file type' : 'Not supported'}</span>`,
 }[it.status]);
 function render() {
   $('#q-empty').hidden = items.length > 0;
@@ -139,4 +185,5 @@ $('#zip').addEventListener('click', (e) => busy(e.currentTarget, async () => {
   const files = await Promise.all(done.map(async (i) => ({ name: i.outName, data: new Uint8Array(await i.out.arrayBuffer()), compress: !IMAGE_KINDS.has(i.kind) })));
   download(new Blob([await zip(files)], { type: 'application/zip' }), `riyeser-converted-${new Date().toISOString().slice(0, 10)}.zip`);
 }));
+setPair(pair.from, pair.to);
 render();

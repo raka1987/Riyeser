@@ -288,3 +288,4 @@ dialog .dlg-actions { display: flex; gap: 8px; justify-content: flex-end; paddin
 .single-tool .site-header .tool-badge img { border-radius: 7px !important; }
 @media (max-width: 900px) { .single-tool .site-nav { display: none; } }
 @media (max-width: 420px) { .single-tool .site-header .tool-badge b { display: none; } }
+.btn[aria-pressed="true"] { background: var(--blue-50); border-color: var(--blue); color: var(--blue); }
