@@ -11,7 +11,7 @@ export const COLLECTIONS = [
     hero: 'Quick tools that open in your browser, on any device. No account and nothing to pay.' },
   { id: 'pro', name: 'Pro Tools', short: 'Pro', href: 'pro/', color: 'pro', icon: 'bolt',
     tagline: 'Professional tools. Powerful results.', blurb: 'Professional applications for specialised work and industries.',
-    hero: 'Focused programs for invoicing, simple books, estimating and specialist work. US$10 a month each, 3 users included.' },
+    hero: 'Focused programs for invoicing, simple books, PDFs, estimating and specialist work. US$10 a month each, 3 users included.' },
   { id: 'business', name: 'Business Suite', short: 'Business', href: 'business/', color: 'business', icon: 'stack',
     tagline: 'Everything your business needs to operate.', blurb: 'Complete business management software for growing organisations.',
     hero: 'Accounting, payroll, point of sale, bookings and team communications that share one company file. US$20 a month each, 3 users included.' },
@@ -37,6 +37,7 @@ export const PRODUCTS = [
   // ---- Pro Tools (US$10 a month each) ----
   prog('invoices', 'Invoices', 'pro', 'Quotes, invoices and getting paid, on your PC.', 'invoice quote bill customer payment statement who owes', { mod: 'invoices', shot: 'invoices-list' }),
   prog('accounting-basics', 'Accounting Basics', 'pro', 'Invoices, stock, bills, expense claims and the main reports.', 'accounting books stock inventory bills expenses gst reports profit', { mod: 'basic', shot: 'basics-dash' }),
+  prog('pdf', 'PDF', 'pro', 'Open, fill in, sign, edit and combine PDFs.', 'pdf edit sign fill form combine split redact convert word excel', { mod: 'pdf', shot: 'pdf-tools' }),
   prog('estimate', 'Estimate', 'pro', 'Measure on a plan, a photo or the map, then quote.', 'estimate measure quote construction plan roofing fencing trades', { mod: 'estimate', photo: 'team-site-plans.webp' }),
   dev('inspect', 'Inspect', 'pro', 'Digital inspections and safety checklists on site.', 'inspection safety checklist site audit', { photo: 'team-site-laptop.webp' }),
   dev('assets', 'Assets', 'pro', 'Manage and track your equipment and its servicing.', 'assets equipment register servicing maintenance tracking', { photo: 'team-warehouse.webp' }),
@@ -49,7 +50,7 @@ export const PRODUCTS = [
   dev('draw', 'Draw', 'pro', 'Draw and mark up plans and layouts for installers.', 'draw plans drawing layout markup installer'),
   dev('automate', 'Automate', 'pro', 'Automate everyday steps between your Riyeser programs.', 'automate automation workflow rules'),
 
-  // ---- Business Suite (US$20 a month each; Central, Documents and PDF are free) ----
+  // ---- Business Suite (US$20 a month each; Central and Documents are free) ----
   prog('accounting', 'Accounting', 'business', 'Complete business accounting: bank reconciliation, BAS/GST, jobs and budgets.', 'accounting books bank reconciliation bas gst vat journal budget balance sheet', { mod: 'plus', photo: 'team-office.webp', shot: 'plus-dash' }),
   prog('payroll', 'Payroll', 'business', 'Rosters, time clock, timesheets, pay runs and payslips.', 'payroll pay run payslip roster timesheet time clock staff leave', { mod: 'payroll', shot: 'payroll-run' }),
   prog('pos', 'POS', 'business', 'Point of sale for shops, cafés and restaurants.', 'pos point of sale till checkout retail cafe restaurant kitchen', { mod: 'pos', photo: 'retail.webp', shot: 'pos-till' }),
@@ -58,7 +59,6 @@ export const PRODUCTS = [
   prog('link-office', 'Link Office', 'business', 'Your office desk-phone system. Comes with Link.', 'phone system desk phones extensions pbx voip', { with: 'link', shot: 'central-comms' }),
   prog('central', 'Central', 'business', 'The home screen that installs and updates every program.', 'central home dashboard install update', { price: 'free', shot: 'central-home' }),
   prog('documents', 'Documents', 'business', 'Scan, file and find every office document.', 'documents files scan folders search ocr', { price: 'free', shot: 'documents-inbox' }),
-  prog('pdf', 'PDF', 'business', 'Open, fill in, sign, edit and combine PDFs.', 'pdf edit sign fill form combine split redact', { price: 'free', shot: 'pdf-tools' }),
 ];
 
 // The home page's "Featured applications" (the brief's five).

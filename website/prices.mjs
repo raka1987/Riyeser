@@ -8,6 +8,7 @@ export const PRICE = {
   invoices: 10,   // Invoices (businesses that used it free before keep it free)
   basic: 10,      // Accounting Basics
   estimate: 10,   // Riyeser Estimate: free for 90 days from first use, then this; not part of any bundle
+  pdf: 10,        // Riyeser PDF (businesses that used it free before keep it free)
   as_built: 10,
   // Business Suite: US$20 a month each
   plus: 20,       // Accounting Plus (includes everything in Basics; never charged with Basics)
@@ -27,7 +28,7 @@ export const OFFER = { percent: 50, months: 6 };
 // What each collection costs, for the collection pages and the pricing page.
 export const COLLECTION_PRICE = { free: 0, pro: 10, business: 20 };
 // The paid programs, in the order they're listed: [module id, name].
-export const PAID = [['invoices', 'Invoices'], ['basic', 'Accounting Basics'], ['plus', 'Accounting Plus'], ['bookings', 'Bookings'], ['calls', 'Riyeser Link'], ['payroll', 'Payroll'], ['pos', 'POS'], ['as_built', 'As Built'], ['estimate', 'Riyeser Estimate']];
+export const PAID = [['invoices', 'Invoices'], ['basic', 'Accounting Basics'], ['plus', 'Accounting Plus'], ['bookings', 'Bookings'], ['calls', 'Riyeser Link'], ['payroll', 'Payroll'], ['pos', 'POS'], ['as_built', 'As Built'], ['estimate', 'Riyeser Estimate'], ['pdf', 'PDF']];
 export const LOWEST = Math.min(...PAID.map(([m]) => PRICE[m]));
 // Bundles: one price for the programs together. Each program in a bundle still includes 3 users (extra users US$7,
 // extra tills US$15). Billing picks the bundle by itself when the programs chosen contain one.
@@ -47,7 +48,7 @@ export const usd = (n) => `US$${n % 1 ? n.toFixed(2) : n}`;
  *  Returns { mods, bundle, lines: [{ name, mods, price, extraUsers, extraTills, monthly }], total }.
  *  Written without anything from outside it, so the website's calculator can carry a copy of it. */
 export function planPrice(P, B, mods, users, tills) {
-  var ORDER = ['invoices', 'basic', 'plus', 'bookings', 'calls', 'payroll', 'pos', 'as_built', 'estimate'];
+  var ORDER = ['invoices', 'basic', 'plus', 'bookings', 'calls', 'payroll', 'pos', 'as_built', 'estimate', 'pdf'];
   var m = ORDER.filter(function (x) { return mods.indexOf(x) >= 0 && !(x === 'basic' && mods.indexOf('plus') >= 0) && !(x === 'invoices' && (mods.indexOf('basic') >= 0 || mods.indexOf('plus') >= 0)); });
   var u = function (x) { var n = users && users[x] != null ? Math.round(Number(users[x])) : P.users_included; return Math.max(1, isFinite(n) ? n : P.users_included); };
   var t = Math.max(1, Math.round(Number(tills) || 1));
