@@ -44,9 +44,7 @@ const side = pg => pg.evaluate(() => document.documentElement.scrollWidth - wind
         if (base === R && u === '/login' && SHOTS && w !== 1024) await shot(pg, `PIN-login-after-${w}`);
       }
       await pg.goto(base + '/pos/');
-      check(await pg.isVisible('#lockScr.show'), `${w} the till opens locked: "Who's selling?"`);
-      if (base === R) await shot(pg, `PIN-locked-whos-selling-after-${w}`);
-      await unlockAs(pg, 'Sam Supervisor', '9999');
+      check(!(await pg.isVisible('#lockScr.show')) && (await pg.textContent('#switchBtn')).includes('Administrator'), `${w} the owner (signed in with a password) goes straight onto the till`);
       for (const u of ['/pos/', '/pos/sales', '/pos/close?till=1']) {
         pg.errs.length = 0; await pg.goto(base + u); await pg.waitForTimeout(250);
         const s = await side(pg);
@@ -56,18 +54,19 @@ const side = pg => pg.evaluate(() => document.documentElement.scrollWidth - wind
       await pg.context().close();
     }
   }
-  // ---- the lock screen, a wrong PIN, Maria signs in
-  let pg = await login(b, R, 1366, 768);
-  await pg.goto(R + '/pos/');
-  check(await pg.isVisible('#lkPad') && (await pg.textContent('#lkTitle')) === 'Open POS' && await pg.isHidden('#lkTiles'), 'the locked till says Open POS and shows the PIN pad straight away');
-  await pg.keyboard.type('0000'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(400);
-  check((await pg.textContent('#lkErr')).includes("isn't right"), 'a wrong PIN is refused');
-  await pg.keyboard.type('12'); await pg.keyboard.press('Escape');
-  check((await pg.$$eval('#lkDots i.f', x => x.length)) === 0, 'Esc clears the PIN pad');
+  // ---- the sign-in screen (2.12.0): Cashier Login with a PIN, a wrong PIN, Maria signs in
+  let pg = await (await b.newContext({ viewport: { width: 1366, height: 768 } })).newPage(); pg.errs = [];
+  pg.on('pageerror', e => pg.errs.push(e.message)); pg.on('dialog', d => d.accept());
+  await pg.goto(R + '/login');
+  check(await pg.isVisible('#pinForm') && (await pg.getAttribute('[data-mode="cashier"]', 'aria-pressed')) === 'true', 'the sign-in screen opens on Cashier Login');
+  await pg.keyboard.type('0000'); await Promise.all([pg.waitForNavigation(), pg.keyboard.press('Enter')]);
+  check((await pg.textContent('body')).includes("That PIN isn"), 'a wrong PIN is refused');
+  await pg.keyboard.type('12'); await pg.keyboard.press('Backspace'); await pg.keyboard.press('Backspace');
+  check((await pg.$$eval('#pinDots i.f', x => x.length)) === 0, 'Backspace takes numbers off the PIN');
   await shot(pg, 'PIN-pin-pad-after-1366');
-  await pg.keyboard.type('1111'); await pg.keyboard.press('Enter');
-  await pg.waitForLoadState('load'); await pg.waitForTimeout(500);
-  check((await pg.textContent('#switchBtn')).includes('Maria Synthetic'), 'Maria is selling: her name is on the Switch cashier button');
+  await pg.keyboard.type('1111'); await Promise.all([pg.waitForNavigation(), pg.keyboard.press('Enter')]);
+  await pg.waitForTimeout(500);
+  check(pg.url().endsWith('/pos/') && (await pg.textContent('#switchBtn')).includes('Maria Synthetic'), 'Maria is selling: straight onto the till, her name on the Switch cashier button');
   // ---- who's opening the till (Kiosk till is closed): PIN first, then the float, with Clear
   await pg.selectOption('#till', '2'); await pg.waitForTimeout(400);
   check(await pg.isVisible('#lockScr.show') && (await pg.textContent('#lkTitle')) === "Who's opening the till?", 'opening a till asks "Who\'s opening the till?"');
@@ -137,12 +136,14 @@ const side = pg => pg.evaluate(() => document.documentElement.scrollWidth - wind
     await pg.click('#apGo'); await pg.waitForTimeout(900);
     check((await pg.textContent('#switchBtn')).includes('Jo Example'), 'after the manager approves, Jo is still the cashier');
   }
-  // ---- Switch cashier, then auto-lock
-  await pg.goto(R + '/pos/'); await pg.click('#switchBtn'); await pg.waitForTimeout(400);
-  check(await pg.isVisible('#lockScr.show') && await pg.isVisible('#lkPad'), 'Switch cashier locks the till: back to the PIN pad');
-  await unlockAs(pg, 'Maria Synthetic', '1111');
-  await pg.evaluate(() => TillLock._idle(6 * 60000)); await pg.waitForTimeout(6000);
-  check(await pg.isVisible('#lockScr.show'), 'the till locks itself after 5 minutes with no use');
+  // ---- Switch cashier, then auto-lock: both go back to the main sign-in screen (2.12.0)
+  await pg.goto(R + '/pos/'); await Promise.all([pg.waitForURL(u => u.pathname === '/login'), pg.click('#switchBtn')]);
+  check(await pg.isVisible('[data-mode="cashier"]') && await pg.isVisible('#pinForm'), 'Switch cashier goes back to the main sign-in screen (Cashier Login)');
+  await pg.keyboard.type('1111'); await Promise.all([pg.waitForNavigation(), pg.keyboard.press('Enter')]); await pg.waitForTimeout(400);
+  check((await pg.textContent('#switchBtn')).includes('Maria Synthetic'), 'the next cashier signs in there with her PIN');
+  await pg.evaluate(() => TillLock._idle(6 * 60000));
+  await pg.waitForURL(u => u.pathname === '/login', { timeout: 12000 }).catch(() => {});
+  check(new URL(pg.url()).pathname === '/login' && (await pg.textContent('body')).includes('The till locked after no use'), 'the till locks itself after 5 minutes with no use: back to the sign-in screen');
   await pg.context().close();
   // ---- Hardware: the scanner test, the adjust panel, the receipt preview at 80 / 58 mm
   pg = await login(b, R, 1366, 900);

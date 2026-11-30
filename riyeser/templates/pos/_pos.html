@@ -119,7 +119,7 @@ details.um{position:relative}details.um>summary{list-style:none;cursor:pointer}d
     <div class="sp"></div>
     <select class="tsel" id="till" aria-label="Till">{% for t in tills %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select>
     <div class="vr" style="margin:0 6px"></div>
-    {% if tlk.pins_on %}<button type="button" class="swb" id="switchBtn" title="Lock the till and switch cashier"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span><small>Selling</small>{{ tlk.cashier.name if tlk.cashier else 'Locked' }}</span></button>{% endif %}
+    {% if tlk.pins_on %}<button type="button" class="swb" id="switchBtn" title="Lock the till: back to the sign-in screen for the next person"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span><small>Selling</small>{{ tlk.cashier.name if tlk.cashier else 'Locked' }}</span></button>{% endif %}
     <details class="um"><summary><span class="av" title="{{ user.full_name or user.username }}">{% set nm = (user.full_name or user.username or '?').split() %}{{ (nm[0][:1] ~ (nm[-1][:1] if nm|length > 1 else ''))|upper }}</span></summary><div class="dd">
       <div class="who"><b>{{ user.full_name or user.username }}</b><small>{% if tlk.pins_on %}Selling at the till · this PC is signed in as {{ tlk.signed_in_name }}{% else %}{{ user.role|title }}{% endif %}</small></div>
       {% if office %}<a href="{{ back }}">{{ 'Products & setup' if pos_app else 'Back office' }}</a>{% endif %}
@@ -186,16 +186,18 @@ window.TillLock=(function(){
   document.addEventListener('keydown',e=>{if(!scr.classList.contains('show')||$('#lkPad').hidden)return;
     if(/^[0-9]$/.test(e.key)){key(e.key);e.preventDefault();}else if(e.key==='Backspace'){key('del');e.preventDefault();}
     else if(e.key==='Escape'||e.key==='Delete'){key('clear');e.preventDefault();}else if(e.key==='Enter'){go();e.preventDefault();}},true);
-  async function lock(auto){try{await fetch(U.lock,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({auto:!!auto})});}catch(e){}show();}
+  // 2.12.0: locking signs out and goes back to the main sign-in screen (Cashier Login / Admin Login)
+  const LOGIN='{{ url_for('auth.login') }}';
+  async function lock(auto){try{await fetch(U.lock,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({auto:!!auto})});}catch(e){}location.href=LOGIN;}
   document.addEventListener('click',e=>{const s=e.target.closest('#switchBtn,[data-switch]');if(!s)return;e.preventDefault();const d=s.closest('details');if(d)d.open=false;lock(false);});
   // any till call refused because the till locked (423): show the lock screen
-  const f0=window.fetch.bind(window);window.fetch=async function(){const r=await f0.apply(null,arguments);if(r.status===423&&!waiter)show();return r;};
+  const f0=window.fetch.bind(window);window.fetch=async function(){const r=await f0.apply(null,arguments);if((r.status===423||(r.redirected&&new URL(r.url).pathname===LOGIN))&&!waiter)location.href=LOGIN;return r;};
   // auto-lock after no use
   let lastAct=Date.now(),lastPing=Date.now();
   ['pointerdown','keydown','touchstart','wheel'].forEach(ev=>document.addEventListener(ev,()=>{if(scr.classList.contains('show'))return;lastAct=Date.now();
     if(Date.now()-lastPing>60000){lastPing=Date.now();f0(U.state,{headers:{Accept:'application/json'}}).catch(()=>{});}},{passive:true,capture:true}));
   if(LOCK_MIN)setInterval(()=>{if(!scr.classList.contains('show')&&ME&&Date.now()-lastAct>LOCK_MIN*60000)lock(true);},5000);
-  if(scr.classList.contains('show'))show();   // locked when the page opened: the PIN pad, ready to type
+  if(scr.classList.contains('show'))location.href=LOGIN;   // locked: the sign-in screen
   return {show,lock,ask(o){return new Promise((resolve,reject)=>{waiter={resolve,reject};show(Object.assign({pinOnly:true,cancel:true},o));});},
     _idle(ms){lastAct=Date.now()-ms;}, me:ME};
 })();
