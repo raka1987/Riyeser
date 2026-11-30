@@ -2,8 +2,8 @@
 // page follows. Two plans: Pro Tools and Business Suite. Any program of a plan comes with the whole plan. Each plan
 // includes 5 users; each extra user is US$5 a month for that plan. POS has unlimited cashiers: 2 registers (tills)
 // included, US$15 a month for each extra one; multi-branch is coming soon. Yearly = 10 months (2 months free).
-// Founding price: the first 500 businesses that pay get Pro Tools for US$15 and Business Suite for US$25, kept for life;
-// after that the list price is US$29 and US$49.
+// Founding price: the first 500 businesses that pay get Pro Tools for US$15 and Business Suite for US$25 for their first
+// 12 months; after those 12 months, and for every business after the first 500, the price is US$29 and US$49.
 // The database keeps the same list in riyeser_price() and riyeser_plan() (website/team/team-chat.sql) for billing and
 // HQ's estimates, and team.js / hq.js / desktop prices.js have the same numbers: change them all.
 export const PLANS = [
@@ -11,7 +11,7 @@ export const PLANS = [
   { id: 'pro', name: 'Pro Tools', price: 29, founding: 15, mods: ['basic', 'estimate', 'as_built'], programs: ['invoices', 'basic', 'pdf', 'documents', 'estimate'] },
   { id: 'business', name: 'Business Suite', price: 49, founding: 25, mods: ['plus', 'bookings', 'calls', 'payroll', 'pos'], programs: ['plus', 'bookings', 'calls', 'payroll', 'pos'] },
 ];
-export const FOUNDING = { places: 500 };
+export const FOUNDING = { places: 500, months: 12 };   // the first 500 businesses, for their first 12 months
 /** Which plan a program (PRICE key) is in. */
 export const PLAN_OF = { invoices: 'pro', basic: 'pro', pdf: 'pro', documents: 'pro', estimate: 'pro', as_built: 'pro',
   plus: 'business', bookings: 'business', calls: 'business', payroll: 'business', pos: 'business' };

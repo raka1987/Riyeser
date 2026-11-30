@@ -19,7 +19,7 @@
   // Prices are in US dollars a month per business (the full list is on riyeser.com/pricing.html, from website/prices.mjs).
   // PRICE is the same list as PRICE in website/prices.mjs and riyeser_price() in team-chat.sql (pay-test.js checks they agree).
   // Pricing v4 (1 Dec 2026): two plans. Any program of a plan comes with the whole plan; 5 users included in each, then
-  // US$5 a user; POS 2 registers included. Founding price (the first 500 businesses, for life), else the list price.
+  // US$5 a user; POS 2 registers included. Founding price (the first 500 businesses, for their first 12 months), else the list price.
   const PRICE = { plan_pro: 29, plan_business: 49, plan_pro_founding: 15, plan_business_founding: 25, founding_places: 500, users_included: 5, extra_user: 5, tills_included: 2, extra_till: 15, extra_company: 10 };
   const PLANS = [
     { id: 'pro', name: 'Pro Tools', mods: ['basic', 'estimate', 'as_built'], has: 'Invoices, Accounting Basics, PDF, Documents and Riyeser Estimate' },
@@ -1772,7 +1772,7 @@
         if (!bill.mods.length) { d.querySelector('#apeb').textContent = ''; d.querySelector('#apwhen').textContent = ''; d.querySelector('#apstart').hidden = true; return; }
         try { const q = await api.billingQuote(S.team.id, bill.mods, r.people, r.period, r.users, r.tills); if (n !== qn) return; quote = q;
           if (Math.abs(Number(q.amount) - bill.total) > 0.005) d.querySelector('#aptotal').innerHTML = `<b>${money(q.amount)}</b> a ${r.period === 'yearly' ? 'year' : 'month'}`;
-          d.querySelector('#apeb').innerHTML = q.founding ? `<b>Founding price:</b> yours for life (the list price is ${money(q.list_amount)} a ${r.period === 'yearly' ? 'year' : 'month'}).`
+          d.querySelector('#apeb').innerHTML = q.founding ? `<b>Founding price:</b> yours for your first 12 months (then the list price, ${money(q.list_amount)} a ${r.period === 'yearly' ? 'year' : 'month'}).`
             : q.founding === false ? `The founding places have all gone, so this is the list price.` : '';
           // PAYPAL-LIVE: still on the free trial: start when it ends (the default) or Buy now (today)
           const onTrial = q.charge_from && q.charged_today === false; d.querySelector('#apstart').hidden = !onTrial;

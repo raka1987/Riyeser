@@ -72,14 +72,14 @@ export function header(up, active, { industries, resources }) {
   const progList = (c) => {
     const all = inCollection(c.id).filter((p) => !p.hidden);
     const live = all.filter((p) => p.status !== 'dev'), soon = all.filter((p) => p.status === 'dev');
-    const price = c.id === 'free' ? 'Free, no account' : `${usd(COLLECTION_PRICE[c.id])} a month for all of them`;
+    const price = c.id === 'free' ? 'Free, no account' : `${usd(COLLECTION_PRICE[c.id])} a month for all of them*`;
     return `<div class="rmenu-col c-${c.id}"><a class="rmenu-ch" href="${up}${c.href}">${colMark(c, up, ' sm')}<span><b>${esc(c.name)}</b><small>${esc(price)}</small></span></a>
       <div class="rmenu-items">${live.map((p) => `<a href="${link(p, up)}"${tgt(p)}><img src="${up}assets/apps/${p.logo}.png" alt="" width="30" height="30" loading="lazy"><span><b>${esc(p.name)}</b><small>${esc(p.summary)}</small></span></a>`).join('')}</div>
       ${soon.length ? `<p class="rmenu-soonh">Coming soon</p><div class="rmenu-soon">${soon.map((p) => `<a href="${link(p, up)}"${tgt(p)}><img src="${up}assets/apps/${p.logo}.png" alt="" width="20" height="20" loading="lazy"><span>${esc(p.name)}</span></a>`).join('')}</div>` : ''}
       <a class="rmenu-colall" href="${up}${c.href}">All ${esc(c.name)} (${all.length}) ${rIcon('arrow')}</a></div>`;
   };
   const menus = `<li class="rdd"><button type="button" class="rnav-btn${['business', 'pro', 'programs'].includes(active) ? ' on' : ''}" aria-expanded="false" aria-controls="rm-prog">Programs ${rIcon('down', 'ri dn')}</button>
-    <div class="rmenu-pop wide" id="rm-prog" hidden><div class="rmenu-three">${['free', 'pro', 'business'].map((id) => progList(colById(id))).join('')}</div><a class="rmenu-all" href="${up}products.html">View all programs ${rIcon('arrow')}</a></div></li>`;
+    <div class="rmenu-pop wide" id="rm-prog" hidden><div class="rmenu-three">${['free', 'pro', 'business'].map((id) => progList(colById(id))).join('')}</div><p class="rmenu-note">* Founding price for the first ${FOUNDING.places} businesses, for their first ${FOUNDING.months} months. Then ${usd(COLLECTION_LIST.pro)} (Pro Tools) and ${usd(COLLECTION_LIST.business)} (Business Suite) a month. <a href="${up}pricing.html#founding">How the founding price works</a></p><a class="rmenu-all" href="${up}products.html">View all programs ${rIcon('arrow')}</a></div></li>`;
   const ind = `<li class="rdd"><button type="button" class="rnav-btn${active === 'industries' ? ' on' : ''}" aria-expanded="false" aria-controls="rm-ind">Industries ${rIcon('down', 'ri dn')}</button>
     <div class="rmenu-pop narrow" id="rm-ind" hidden><div class="rmenu-list">${industries.map((i) => `<a href="${up}industries/${i.id}.html">${rIcon(i.ricon || 'brief')}<span><b>${esc(i.name)}</b><small>${esc(i.short)}</small></span></a>`).join('')}</div><a class="rmenu-all" href="${up}industries.html">All industries ${rIcon('arrow')}</a></div></li>`;
   const res = `<li class="rdd"><button type="button" class="rnav-btn${active === 'resources' ? ' on' : ''}" aria-expanded="false" aria-controls="rm-res">Support ${rIcon('down', 'ri dn')}</button>
@@ -204,7 +204,7 @@ export function collectionBody(c, up, extra = '') {
   const live = list.filter((p) => p.status === 'live'), dev = list.filter((p) => p.status === 'dev');
   const price = c.id === 'free' ? 'Free forever' : `${usd(COLLECTION_PRICE[c.id])} a month for every ${c.name} program · ${PRICE.users_included} users included · +${usd(PRICE.extra_user)} per extra user`;
   return `<section class="rcoll-hero c-${c.id}"><div class="rwrap rch-in"><div>${colMark(c, up, ' big')}<h1>${esc(c.name)}</h1><p class="rch-tag">${esc(c.tagline)}</p><p>${esc(c.hero)}</p>
-    <p class="rch-price">${esc(price)}</p>${c.id !== 'free' ? `<p class="rch-offer">Free for 90 days. Founding price for the first ${FOUNDING.places} businesses, kept for life (then ${usd(COLLECTION_LIST[c.id])}). <a href="${up}pricing.html">See pricing</a></p>` : ''}</div>
+    <p class="rch-price">${esc(price)}</p>${c.id !== 'free' ? `<p class="rch-offer">Free for 90 days. Founding price for the first ${FOUNDING.places} businesses, for their first ${FOUNDING.months} months (then ${usd(COLLECTION_LIST[c.id])}). <a href="${up}pricing.html">See pricing</a></p>` : ''}</div>
     <div class="rch-logos" aria-hidden="true">${live.slice(0, 6).map((p) => logo(p, up, 64)).join('')}</div></div></section>
 <section class="rwrap rcat"><div class="rcat-bar"><div class="rfield">${rIcon('search')}<label class="sr-only" for="q-${c.id}">Search ${esc(c.name)}</label><input id="q-${c.id}" type="search" placeholder="Search ${esc(c.name)}" autocomplete="off" data-grid="g-${c.id}"></div></div>
   <h2 class="rsec-h">${c.id === 'free' ? 'Open a tool' : 'Available now'} <small>(${live.length})</small></h2>
@@ -230,22 +230,23 @@ export function devBody(p, up) {
 
 // ---------------- pricing (top of the pricing page) ----------------
 export function pricingTop(up) {
-  const plan = (cls, title, amount, per, lines, btn, href, note = '') => `<div class="rplan ${cls}"><h3>${title}</h3><div class="rplan-p"${amount != null ? ` data-m="${amount}"` : ''}>${amount == null ? '' : `<b>${usd(amount)}</b>`}<span>${per}</span></div>${note}
+  const plan = (cls, title, amount, per, lines, btn, href, note = '') => `<div class="rplan ${cls}"><h3>${title}</h3><div class="rplan-p"${amount != null ? ` data-m="${amount}"` : ''}>${amount == null ? '' : `<b>${usd(amount)}</b>`}<span>${per}</span>${amount ? '<a class="rstar" href="#founding" aria-label="How the founding price works">*</a>' : ''}</div>${note}
     <ul>${lines.map((l) => `<li>${rIcon('check')}${l}</li>`).join('')}</ul><a class="rbtn ${cls === 'c-free' ? 'ghost' : 'primary'}" href="${href}">${btn}</a></div>`;
   return `<section class="rprice-hero"><div class="rwrap"><h1>Simple, flexible pricing<i>.</i></h1><p>Choose the products that work for you. Start free, and upgrade when you need more.</p>
   <div class="rbill" role="group" aria-label="Billing"><button type="button" class="on" data-bill="m" aria-pressed="true">Monthly</button><button type="button" data-bill="y" aria-pressed="false">Yearly (2 months free)</button></div>
-  <div class="roffer">${rIcon('tag')}<span><b>Founding price: the first ${FOUNDING.places} businesses keep it for life.</b> After that, Pro Tools is ${usd(COLLECTION_LIST.pro)} and Business Suite ${usd(COLLECTION_LIST.business)} a month.</span></div>
+  <div class="roffer">${rIcon('tag')}<span><b>Founding price: the first ${FOUNDING.places} businesses get it for their first ${FOUNDING.months} months.</b> After that, Pro Tools is ${usd(COLLECTION_LIST.pro)} and Business Suite ${usd(COLLECTION_LIST.business)} a month.</span></div>
   <div class="rplans three">
     ${plan('c-free', 'Free Tools', 0, 'forever', [`All ${inCollection('free').filter((p) => p.status === 'live').length} free tools`, 'No account or card', 'Use them as often as you like'], 'Use Free Tools', `${up}tools/`)}
     ${plan('c-pro', 'Pro Tools', COLLECTION_PRICE.pro, '/month for all of them', ['Invoices, Accounting Basics, PDF, Documents and Estimate', `${PRICE.users_included} users included, +${usd(PRICE.extra_user)} per extra user`, 'Free for 90 days, no card'], 'Get Pro Tools', `/link/?signup&add=${PLANS[0].mods.join(',')}`, `<span class="rbadge">Founding price</span>`)}
     ${plan('c-business best', 'Business Suite', COLLECTION_PRICE.business, '/month for all of them', ['Accounting Plus, Bookings, Link, Payroll and POS', `${PRICE.users_included} users included, +${usd(PRICE.extra_user)} per extra user`, `POS: ${PRICE.tills_included} registers, unlimited cashiers`], 'Get Business Suite', `/link/?signup&add=${PLANS[1].mods.join(',')}`, `<span class="rbadge">Founding price</span>`)}
   </div>
-  <p class="rfine">All prices in US dollars, per business (not per person). Founding price for the first ${FOUNDING.places} businesses that pay, then ${usd(COLLECTION_LIST.pro)} and ${usd(COLLECTION_LIST.business)}. Yearly = pay for 10 months, get 12. POS: ${PRICE.tills_included} registers included, +${usd(PRICE.extra_till)} per extra register; multi-branch coming soon. Extra companies in Accounting: ${usd(PRICE.extra_company)} a month each.</p></div></section>`;
+  <p class="rfine">All prices in US dollars, per business (not per person). <a href="#founding">*</a> Founding price for the first ${FOUNDING.places} businesses that pay, for their first ${FOUNDING.months} months, then ${usd(COLLECTION_LIST.pro)} and ${usd(COLLECTION_LIST.business)}. Yearly = pay for 10 months, get 12. POS: ${PRICE.tills_included} registers included, +${usd(PRICE.extra_till)} per extra register; multi-branch coming soon. Extra companies in Accounting: ${usd(PRICE.extra_company)} a month each.</p></div></section>`;
 }
 
 // ---------------- shared script ----------------
 // Menus (click, hover on desktop, Escape returns focus), the phone menu, search, and catalogue filters.
 export const RD_JS = `(function(){
+function openHash(){var h=location.hash.slice(1),d=h&&document.getElementById(h);if(d&&d.tagName==='DETAILS'){d.open=true;setTimeout(function(){d.scrollIntoView({block:'center'})},0)}}openHash();addEventListener('hashchange',openHash);
 var head=document.getElementById('rhead');if(!head)return;
 var btns=[].slice.call(head.querySelectorAll('.rnav-btn'));
 function closeAll(except){btns.forEach(function(b){if(b!==except){b.setAttribute('aria-expanded','false');var p=document.getElementById(b.getAttribute('aria-controls'));if(p)p.hidden=true}})}

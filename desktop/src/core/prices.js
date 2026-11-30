@@ -17,7 +17,7 @@ const PLANS = Object.freeze([
   { id: 'pro', name: 'Pro Tools', price: 29, founding: 15, mods: ['basic', 'estimate', 'as_built'], programs: ['invoices', 'basic', 'pdf', 'documents', 'estimate'] },
   { id: 'business', name: 'Business Suite', price: 49, founding: 25, mods: ['plus', 'bookings', 'calls', 'payroll', 'pos'], programs: ['plus', 'bookings', 'calls', 'payroll', 'pos'] },
 ]);
-const FOUNDING = Object.freeze({ places: 500 });
+const FOUNDING = Object.freeze({ places: 500, months: 12 });
 // The paid programs, in the order they're listed (the same as website/prices.mjs PAID).
 const PAID = [['invoices', 'Invoices'], ['basic', 'Accounting Basics'], ['plus', 'Accounting Plus'], ['bookings', 'Bookings'], ['calls', 'Riyeser Link'], ['payroll', 'Payroll'], ['pos', 'POS'], ['as_built', 'As Built'], ['estimate', 'Riyeser Estimate'], ['pdf', 'PDF'], ['documents', 'Documents']];
 const BUNDLES = []; // no bundles: the two plans replaced them
@@ -32,7 +32,7 @@ function summary() {
   return 'All prices in US dollars, per business per month. Central is free forever. '
     + `Every paid program is free for 90 days, no card, then it comes with its plan: ${pro.name} ${usd(pro.founding)} (${list(pro.programs)}) `
     + `or ${biz.name} ${usd(biz.founding)} (${list(biz.programs)}). `
-    + `That's the founding price for the first ${FOUNDING.places} businesses, kept for life; then ${usd(pro.price)} and ${usd(biz.price)}. `
+    + `That's the founding price for the first ${FOUNDING.places} businesses, for their first ${FOUNDING.months} months; then ${usd(pro.price)} and ${usd(biz.price)}. `
     + `Each plan includes ${PRICE.users_included} users; each extra user is ${usd(PRICE.extra_user)} a month for that plan (POS: ${PRICE.tills_included} registers and unlimited cashiers, each extra register ${usd(PRICE.extra_till)}). Your accountant signs in free. `
     + 'Pay yearly and get 2 months free. '
     + `Extra companies in Accounting: ${usd(PRICE.extra_company)} a month each.`;

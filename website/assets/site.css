@@ -2175,9 +2175,9 @@ h2 i, h1 i { color: var(--r-blue); font-style: normal; }
 /* ---------- Price list on a computer: two even columns, nothing squeezed ---------- */
 .incd summary { white-space: nowrap; }
 @media (min-width: 641px) {
-  .ptable { table-layout: fixed; }
-  .ptable thead th:first-child { width: 48%; } .ptable thead th:last-child { width: 52%; }
-  .ptable td { padding: 18px 22px; } .ptable thead th, .ptable tr.grp th { padding: 12px 22px; }
+  .ptable.plist { table-layout: fixed; }   /* the price list only; other tables size their own columns */
+  .ptable.plist thead th:first-child { width: 48%; } .ptable.plist thead th:last-child { width: 52%; }
+  .ptable.plist td { padding: 18px 22px; } .ptable.plist thead th, .ptable tr.grp th { padding: 12px 22px; }
   .ptable tr.grp th { white-space: normal; line-height: 1.5; }
   .ptable .pn { gap: 14px; } .ptable .pn > span { min-width: 0; line-height: 1.5; }
   .ptable .pn > span > b { display: block; font-size: 16px; margin-bottom: 2px; }
@@ -2209,3 +2209,9 @@ h2 i, h1 i { color: var(--r-blue); font-style: normal; }
   .rmenu-three { grid-template-columns: 1fr; gap: 14px; }
   .rmenu-three > .rmenu-col { padding: 0; } .rmenu-three > .rmenu-col + .rmenu-col { border-left: 0; border-top: 1px solid var(--r-line); padding-top: 10px; }
 }
+/* the founding price asterisk: menu note and pricing cards */
+.rmenu-note { margin: 10px 14px 0; padding-top: 10px; border-top: 1px solid var(--r-line); font-size: 12.5px; color: var(--r-muted); line-height: 1.5; }
+.rmenu-pop .rmenu-note a { display: inline; padding: 0; font-weight: 700; color: var(--r-blue); text-decoration: underline; }
+.rmenu-pop .rmenu-note a:hover { background: none; }
+.rstar { font-weight: 800; color: var(--r-blue); text-decoration: none; margin-left: 2px; align-self: flex-start; font-size: 18px; }
+#founding { scroll-margin-top: 90px; }
