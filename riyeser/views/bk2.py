@@ -1,9 +1,13 @@
 """Riyeser Bookings on this PC: the new Bookings screens (static/bookings2: app.js, the same file as the online
 Riyeser Bookings, and local.js) and their data (riyeser/bk_local.py), kept in this company file. See bk_local.py."""
+import csv
 import hashlib
+import io
 import os
+import re
+from datetime import date
 
-from flask import Blueprint, render_template, request, jsonify, g, url_for, current_app
+from flask import Blueprint, Response, render_template, request, jsonify, g, url_for, current_app
 
 from .. import bk_local as K
 from .. import perms
@@ -51,8 +55,18 @@ def index():
     cfg = dict(api=url_for("bk2.index").rstrip("/") + "/api", app=url_for("static", filename="bookings2/app.js") + "?v=" + v,
                level=level(), user_id=u["id"] if u else None, user_name=(u["full_name"] or u["username"]) if u else "",
                role="admin" if u and u["role"] == "admin" else "", business=(co.get("name") if hasattr(co, "get") else None) or "Your business",
-               currency=K.setting(db, "currency") or K.company_currency(db), timezone=K.setting(db, "timezone"), links=links)
+               currency=K.company_currency(db), symbol=_symbol(db),
+               settings_url=url_for("core.country") if perms.can("setup") else "", timezone=K.setting(db, "timezone"), links=links)
     return render_template("bk2/index.html", cfg=cfg, v=v, plan=plan_notice(db))
+
+
+def _symbol(db):
+    try:
+        from ..countries import money_format
+        co = db.execute("SELECT * FROM company WHERE id=1").fetchone()
+        return money_format(dict(co) if co else {}).get("symbol") or "$"
+    except Exception:  # noqa: BLE001
+        return "$"
 
 
 def _err(e, status=400):
@@ -171,6 +185,51 @@ def api_customer():
     return _write(go)
 
 
+@bp.route("/api/customer-check")
+def api_customer_check():
+    return _read(lambda db: K.customer_check(db, request.args.get("id"), level()))
+
+
+@bp.route("/api/customer-delete", methods=["POST"])
+def api_customer_delete():
+    def go(db, d):
+        out = K.customer_delete(db, d.get("id"), level())
+        from ..db import audit
+        who = (g.user["username"] if g.get("user") else "?")
+        audit(db, "customer_deleted" if out["done"] == "deleted" else "customer_cleared",
+              f"Bookings: customer #{out['id']} {'deleted' if out['done'] == 'deleted' else 'contact details cleared and hidden'} by {who}")
+        return out
+    return _write(go)
+
+
+PHONE = re.compile(r"^\+?[0-9 ()\-]{3,40}$")
+
+
+def _csv(rows, name):
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    for r in rows:   # a cell starting with = + - @ would run as a formula in Excel: written as text
+        w.writerow([("'" + v) if isinstance(v, str) and v[:1] in ("=", "+", "-", "@") and not PHONE.match(v) else v for v in r])
+    return Response("\ufeff" + buf.getvalue(), mimetype="text/csv",
+                    headers={"Content-Disposition": f'attachment; filename="{name}-{date.today().isoformat()}.csv"',
+                             "Cache-Control": "no-store"})
+
+
+@bp.route("/api/export/<what>.csv")
+def api_export(what):
+    if level() < 3:
+        return _err(K.BookingError("forbidden", "Only Full access can export."), 403)
+    if what not in ("customers", "bookings"):
+        return _err(K.BookingError("not_found", "Nothing to export."), 404)
+    db = get_db()
+    K.ensure_schema(db)
+    rows = K.customers_csv_rows(db) if what == "customers" else K.bookings_csv_rows(db)
+    from ..db import audit
+    audit(db, "export", f"Bookings: {what} exported ({len(rows) - 1} rows) by {g.user['username'] if g.get('user') else '?'}")
+    db.commit()
+    return _csv(rows, what)
+
+
 @bp.route("/api/leave", methods=["POST"])
 def api_leave():
     return _write(lambda db, d: K.leave_add(db, d.get("resource"), d.get("starts"), d.get("ends"), d.get("note"), level(), uid()))
@@ -183,8 +242,6 @@ def api_settings():
             raise K.BookingError("forbidden", "Only Full access can change Bookings settings.")
         if "timezone" in d:
             K.set_setting(db, "timezone", str(d["timezone"] or "")[:60])
-        if d.get("currency") in ("USD", "FJD", "AUD", "NZD"):
-            K.set_setting(db, "currency", d["currency"])
     return _write(go)
 
 

@@ -50,7 +50,7 @@ const sql = (q) => execSync(`python3 /tmp/bkpc/sq.py "${q.replace(/"/g, "\\\"")}
   // move then cancel with a reason; billing locked
   await pg.goto(`${U}/bk2/#new?d=${d4}`); await pg.waitForSelector('#bkat'); await pg.waitForTimeout(600); await pg.fill('#bkat', '14:00'); await pg.fill('#bkname', 'Grf'); await pg.fill('#bkcompany', 'Arknet Fiji'); await pg.fill('#bkwhere', '1 Main St'); await pg.click('text=Confirm booking'); await pg.waitForTimeout(1500);
   const b2 = pg.url().split('booking/')[1];
-  await pg.fill('#mvt', '15:00'); await pg.click('button:has-text("Move")'); await pg.waitForTimeout(1200);
+  await pg.fill('#mvt', '15:00'); await pg.click('#mvgo'); await pg.waitForTimeout(1200);
   check(sql(`select starts from bk2_bookings where id='${b2}'`) === `${d4} 15:00`, 'moved');
   await pg.click('button:has-text("Cancel booking")'); await pg.selectOption('#cxwhy', 'Customer cancelled'); await pg.click('#cxgo'); await pg.waitForTimeout(1200);
   check(/Locked/.test(await pg.innerText('#bkbill')) && !(await pg.$('#cvgo')), 'cancelled: billing locked');

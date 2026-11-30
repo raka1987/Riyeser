@@ -9,7 +9,7 @@
   const initials = (n) => String(n || '?').split(/\s+/).map((x) => x[0]).join('').slice(0, 2).toUpperCase();
   const fromServer = (s) => ({ pending: 'requested', booked: 'confirmed', done: 'completed' }[s] || s);
   const toServer = (s) => ({ completed: 'done' }[s] || s);
-  const money = (c, cur) => (c ? `${(cur || L.currency || 'USD') === 'USD' ? 'US$' : (cur || L.currency) + ' $'}${(c / 100).toFixed(c % 100 ? 2 : 0)}` : '');
+  const money = (c) => (c ? `${L.currency || ''} ${L.symbol}${(c / 100).toFixed(c % 100 ? 2 : 0)}`.trim() : '');
   async function call(path, body) {
     let r;
     try { r = await fetch(API + path, body === undefined ? { cache: 'no-store', credentials: 'same-origin' }
@@ -30,7 +30,7 @@
   const L = window.BK_LIVE = {
     desktop: true, ws: 'pc', level: C.level || 0, me: { id: C.user_id, name: C.user_name || 'You', role: C.role || '' }, biz: C.business || 'Your business',
     businesses: [], tz: C.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'This PC', loc: { id: 'pc' }, members: [], loaded: false, avail: {},
-    links: C.links || [], currency: C.currency || 'USD', local, toUtc: at, fromServer, toServer, money, initials,
+    links: C.links || [], currency: C.currency || 'AUD', settingsUrl: C.settings_url || '', symbol: C.symbol || '$', local, toUtc: at, fromServer, toServer, money, initials,
   };
   L.load = async function load(ctx) {
     const s = await call('/state');
@@ -42,7 +42,7 @@
       who: x.kinds.map((k) => ({ staff: 'staff', room: 'a space', table: 'a table', vehicle: 'a vehicle', equipment: 'equipment' }[k] || k)).join(' and ').replace(/^./, (c) => c.toUpperCase()),
       kinds: x.kinds, capacity: x.capacity, online: x.online, product_ref: x.product_ref }));
     const B = (s.bookings || []).map((b) => { const lo = split(b.starts);
-      return { id: b.id, ref: b.ref, date: lo.date, start: lo.min, mins: b.minutes, svc: b.svc, cust: b.cust, staff: b.staff || null, status: fromServer(b.status),
+      return { id: b.id, ref: b.ref, date: lo.date, start: lo.min, mins: b.minutes, svc: b.svc, cust: b.cust == null ? null : String(b.cust), staff: b.staff || null, status: fromServer(b.status),
         src: { desk: 'Office', phone: 'Phone', web: 'Booking page', api: 'Website', import: 'Moved from the old Bookings' }[b.source] || b.source,
         version: b.version, qty: b.qty, notes: b.notes, where: b.where, bill: b.bill, billedRef: b.billed_ref, lateFee: b.late_fee, reason: b.reason,
         log: [{ at: new Date(b.created_at.replace(' ', 'T')).getTime(), t: 'Booked' }, ...(b.updated_at !== b.created_at ? [{ at: new Date(b.updated_at.replace(' ', 'T')).getTime(), t: `Last changed (${fromServer(b.status).replace('_', ' ')})` }] : [])] }; });
@@ -50,7 +50,7 @@
       for (let d = a.date; d <= z.date; d = addDays(d, 1)) out.push({ res: x.res, date: d, from: d === a.date ? a.min : 0, to: d === z.date ? z.min : 1440, why: x.why });
       return out; });
     const put = (arr, items) => { arr.length = 0; items.forEach((x) => arr.push(x)); };
-    put(ctx.RES, R); put(ctx.STAFF, R.filter((r) => !r.room)); put(ctx.SERVICES, S); put(ctx.B, B); put(ctx.CUSTOMERS, s.customers || []); put(ctx.DB.leave, leave);
+    put(ctx.RES, R); put(ctx.STAFF, R.filter((r) => !r.room)); put(ctx.SERVICES, S); put(ctx.B, B); put(ctx.CUSTOMERS, (s.customers || []).map((c) => ({ ...c, id: String(c.id) })));   // ids as text, like the address bar's put(ctx.DB.leave, leave);
     L.avail = {}; L.loaded = true;
   };
   L.book = (f) => call('/book', { service_id: f.svc, start_at: at(f.date, f.start), quantity: f.qty || 1, source: 'desk', notes: f.notes || '', site_address: f.where || '',
@@ -67,6 +67,9 @@
   L.saveSettings = (o) => call('/settings', o);
   L.addLeave = (res, ds, fromMin, toMin, note) => call('/leave', { resource: res, starts: at(ds, fromMin), ends: at(ds, toMin), note });
   L.convert = (id, dest, desc, cents) => call('/convert', { id, destination: dest, description: desc, amount_cents: cents });
+  L.customerCheck = (id) => call('/customer-check?' + q({ id }));
+  L.deleteCustomer = (id) => call('/customer-delete', { id });
+  L.exportUrl = (what) => `${API}/export/${what}.csv`;
   L.conversions = (id) => call('/conversions?' + q({ id }));
   L.conversionCancel = (cid) => call('/conversion-close', { id: cid });
   /** Other tills and programs on this company file: look again every 20 seconds. */

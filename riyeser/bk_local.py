@@ -558,6 +558,11 @@ def state(db, level, user_id=None):
             o = off.get(c["id"]) or {}
             j.update(cancelled=o.get("cancelled", 0), noshow=o.get("noshow", 0), lastOff=o.get("last"))
             custs.append(j)
+        have = {c["id"] for c in custs}
+        gone = sorted({b["cust"] for b in books if b["cust"] and b["cust"] not in have})
+        if gone:   # deleted (cleared) customers still named on bookings: the name only, not offered in lists
+            custs += [dict(customer_json(c), hidden=True) for c in db.execute(
+                f"SELECT * FROM contacts WHERE id IN ({','.join('?' * len(gone))})", gone)]
     leave = [dict(res=x["resource_id"], starts=x["starts"], ends=x["ends"], why=x["note"] or ("Leave" if x["kind"] == "leave" else "Closed"))
              for x in db.execute("SELECT * FROM bk2_exceptions WHERE resource_id IS NOT NULL AND ends >= ?", (lo,))]
     users = [dict(user_id=u["id"], display_name=u["full_name"] or u["username"])
@@ -565,15 +570,107 @@ def state(db, level, user_id=None):
         if "active" in {r["name"] for r in db.execute("PRAGMA table_info(users)")} else \
         [dict(user_id=u["id"], display_name=u["full_name"] or u["username"]) for u in db.execute("SELECT id, username, full_name FROM users ORDER BY 2")]
     return dict(resources=res, services=svcs, bookings=books, customers=custs, leave=leave, members=users,
-                timezone=setting(db, "timezone"), currency=setting(db, "currency") or company_currency(db))
+                timezone=setting(db, "timezone"), currency=company_currency(db))
 
 
 def company_currency(db):
+    """The company's own currency (Business settings: chosen with the country), the same one POS and Invoices use."""
     try:
         r = db.execute("SELECT currency FROM company WHERE id=1").fetchone()
-        return (r["currency"] if r and r["currency"] in ("USD", "FJD", "AUD", "NZD") else None) or "USD"
+        c = (r["currency"] or "").strip().upper() if r else ""
+        return c if len(c) == 3 and c.isalpha() else "AUD"
     except Exception:  # noqa: BLE001
-        return "USD"
+        return "AUD"
+
+
+def money_text(db, cents):
+    """An amount the way the company file writes money (its own symbol), with the currency code: 'AUD $80.00'."""
+    if cents is None:
+        return "not priced"
+    cur = company_currency(db)
+    try:
+        from .countries import format_money, money_format
+        co = db.execute("SELECT * FROM company WHERE id=1").fetchone()
+        return f"{cur} {format_money(cents, money_format(dict(co) if co else {}))}"
+    except Exception:  # noqa: BLE001
+        return f"{cur} {cents / 100:,.2f}"
+
+
+# ------------------------------------------------------------------ customers: delete or clear, and export
+def _contact_uses(db, cid):
+    """{table: rows} that point at this contact anywhere in the company file (sales, invoices, bookings, notes ...)."""
+    out = {}
+    for (t,) in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").fetchall():
+        for fk in db.execute(f'PRAGMA foreign_key_list("{t}")').fetchall():
+            if fk["table"] == "contacts":
+                n = db.execute(f'SELECT COUNT(*) FROM "{t}" WHERE "{fk["from"]}"=?', (cid,)).fetchone()[0]
+                if n:
+                    out[t] = out.get(t, 0) + n
+    return out
+
+
+USE_LABELS = {"bk2_bookings": "booking", "bookings": "booking (old Bookings)", "documents": "invoice or quote",
+              "pos_orders": "held sale", "pos_sales": "sale", "contact_notes": "note"}
+
+
+def customer_check(db, cid, level):
+    """What deleting would do: removed for good (nothing uses them) or cleared (records keep the name)."""
+    if level < 3:
+        fail("forbidden", "Only Full access can delete customers.")
+    c = db.execute("SELECT * FROM contacts WHERE id=? AND kind='customer'", (cid,)).fetchone()
+    if not c:
+        fail("not_found", "That customer isn't in this company file.")
+    uses = _contact_uses(db, c["id"])
+    words = []
+    for t, n in sorted(uses.items()):
+        w = USE_LABELS.get(t, "record")
+        words.append(f"{n} {w}{'' if n == 1 else 's'}")
+    return dict(id=c["id"], name=customer_json(c)["name"], can_delete=not uses, uses=words)
+
+
+def customer_delete(db, cid, level):
+    """Nothing uses them: deleted. Otherwise their phone, email and address are cleared and they're hidden from
+    every list; the name stays on their past invoices, sales and bookings so your records still add up."""
+    chk = customer_check(db, cid, level)
+    if chk["can_delete"]:
+        db.execute("DELETE FROM contacts WHERE id=?", (chk["id"],))
+        return dict(chk, done="deleted")
+    db.execute("UPDATE contacts SET email=NULL, phone=NULL, address=NULL, active=0 WHERE id=?", (chk["id"],))
+    return dict(chk, done="cleared")
+
+
+def customers_csv_rows(db):
+    head = ["Name", "Business", "Phone", "Email", "Address", "Bookings", "Completed", "Cancelled", "No-shows",
+            "First booking", "Last booking"]
+    stats = {}
+    for r in db.execute("SELECT contact_id, status, starts FROM bk2_bookings WHERE contact_id IS NOT NULL ORDER BY starts"):
+        o = stats.setdefault(r["contact_id"], dict(n=0, done=0, cx=0, ns=0, first=r["starts"], last=None))
+        o["n"] += 1
+        o["done"] += r["status"] == "done"
+        o["cx"] += r["status"] == "cancelled"
+        o["ns"] += r["status"] == "no_show"
+        o["last"] = r["starts"]
+    rows = [head]
+    for c in db.execute("SELECT * FROM contacts WHERE kind='customer' AND active=1 ORDER BY lower(COALESCE(contact_person, name))"):
+        j, o = customer_json(c), stats.get(c["id"]) or {}
+        rows.append([j["name"], j["company"], j["phone"], j["email"], j["address"], o.get("n", 0), o.get("done", 0),
+                     o.get("cx", 0), o.get("ns", 0), (o.get("first") or "")[:16], (o.get("last") or "")[:16]])
+    return rows
+
+
+def bookings_csv_rows(db):
+    rows = [["Reference", "Day", "Start", "Finish", "Service", "Customer", "Business", "Phone", "Assigned to", "Status",
+             "Cancel reason", "Address", "Notes", "Billed as"]]
+    staff = {a["booking_id"]: a["name"] for a in db.execute(
+        "SELECT a.booking_id, r.name FROM bk2_allocations a JOIN bk2_resources r ON r.id=a.resource_id WHERE r.kind='staff'")}
+    for b in db.execute("SELECT b.*, s.name AS sname FROM bk2_bookings b LEFT JOIN bk2_services s ON s.id=b.service_id ORDER BY b.starts"):
+        c = db.execute("SELECT * FROM contacts WHERE id=?", (b["contact_id"],)).fetchone() if b["contact_id"] else None
+        j = customer_json(c) if c else dict(name="", company="", phone="")
+        rows.append([b["ref"], b["starts"][:10], b["starts"][11:16], b["ends"][11:16], b["sname"] or "", j["name"], j["company"],
+                     j["phone"], staff.get(b["id"], ""), {"booked": "Confirmed", "pending": "Requested", "done": "Completed",
+                     "no_show": "No-show"}.get(b["status"], b["status"].replace("_", " ").capitalize()),
+                     b["cancel_reason"] or "", b["site_address"] or "", b["notes"] or "", b["billed_ref"] or ""])
+    return rows
 
 
 # ------------------------------------------------------------------ Convert to Sale (same company file: straight away)
@@ -600,8 +697,7 @@ def convert(db, bid, dest, desc, cents, level, user_id=None):
         fail("invalid", "The amount can't be below zero.")
     svc = service(db, b["service_id"])
     c = db.execute("SELECT * FROM contacts WHERE id=?", (b["contact_id"],)).fetchone() if b["contact_id"] else None
-    cur = setting(db, "currency") or company_currency(db)
-    money = "not priced" if cents is None else f"{'US$' if cur == 'USD' else cur + ' $'}{cents / 100:,.2f}"
+    money = money_text(db, cents)
     note = f"{b['ref']}: {desc} · agreed {money}"
     cid = str(uuid.uuid4())
     if dest == "pos":

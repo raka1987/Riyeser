@@ -152,3 +152,62 @@ def test_a_closed_draft_isnt_billed_and_can_go_to_invoices(bk):
         q = get_db().execute("SELECT d.status, l.unit_price, d.reference FROM documents d JOIN document_lines l ON l.document_id=d.id WHERE d.id=?",
                              (c2["document_id"],)).fetchone()
     assert (q["status"], q["unit_price"]) == ("quote", 15000) and "BK-" in q["reference"]
+
+
+def test_currency_is_the_company_files_own(bk):
+    """Owner, 30 Nov: Bookings had its own currency. Now it's the one the business's country set, like POS and Invoices."""
+    with bk["app"].app_context():
+        db = get_db()
+        db.execute("UPDATE company SET currency='FJD' WHERE id=1")
+        db.commit()
+    assert bk["c"].get("/bk2/api/state").get_json()["currency"] == "FJD"
+    bk["post"]("settings", {"currency": "USD"})            # the old Bookings-only setting is ignored
+    assert bk["c"].get("/bk2/api/state").get_json()["currency"] == "FJD"
+    page = bk["c"].get("/bk2/").get_data(as_text=True)
+    assert '"currency": "FJD"' in page and "settings_url" in page
+    b = book(bk, "10:00", bk["henry"]).get_json()
+    bk["post"]("convert", {"id": b["id"], "destination": "pos", "description": "Call-out", "amount_cents": 8000})
+    with bk["app"].app_context():
+        note = get_db().execute("SELECT note FROM pos_orders ORDER BY id DESC LIMIT 1").fetchone()[0]
+    assert "FJD $80.00" in note
+
+
+def test_delete_a_customer_or_clear_one_with_records(bk):
+    c = bk["post"]("customer", {"name": "Spare Person", "phone": "+679 555 0101"}).get_json()
+    chk = bk["c"].get(f"/bk2/api/customer-check?id={c}").get_json()
+    assert chk["can_delete"] is True
+    assert bk["post"]("customer-delete", {"id": c}).get_json()["done"] == "deleted"
+    with bk["app"].app_context():
+        assert get_db().execute("SELECT 1 FROM contacts WHERE id=?", (c,)).fetchone() is None
+    # someone with a booking: cleared and hidden, the booking keeps the name
+    b = book(bk, "10:00", bk["henry"], customer={"name": "Mere Waqa", "phone": "+679 555 0102", "email": "mere@example.com"}).get_json()
+    cid = next(x["id"] for x in bk["c"].get("/bk2/api/state").get_json()["customers"] if x["name"] == "Mere Waqa")
+    chk = bk["c"].get(f"/bk2/api/customer-check?id={cid}").get_json()
+    assert chk["can_delete"] is False and chk["uses"] == ["1 booking"]
+    assert bk["post"]("customer-delete", {"id": cid}).get_json()["done"] == "cleared"
+    st = bk["c"].get("/bk2/api/state").get_json()
+    assert all(x.get("hidden") for x in st["customers"] if x["id"] == cid)   # the name only, for the booking; not in lists
+    assert next(x for x in st["bookings"] if x["id"] == b["id"])["cust"] == cid
+    with bk["app"].app_context():
+        r = get_db().execute("SELECT name, phone, email, active FROM contacts WHERE id=?", (cid,)).fetchone()
+        assert (r["name"], r["phone"], r["email"], r["active"]) == ("Mere Waqa", None, None, 0)
+        assert get_db().execute("SELECT COUNT(*) FROM audit_log WHERE action='customer_cleared'").fetchone()[0] == 1
+
+
+def test_export_customers_and_bookings(bk):
+    book(bk, "10:00", bk["henry"], customer={"name": "=cmd", "phone": "+679 555 0103"})
+    r = bk["c"].get("/bk2/api/export/customers.csv")
+    assert r.status_code == 200 and "attachment" in r.headers["Content-Disposition"]
+    text = r.get_data(as_text=True)
+    assert text.startswith("﻿Name,Business,Phone") and "'=cmd" in text and "+679 555 0103" in text
+    t = bk["c"].get("/bk2/api/export/bookings.csv").get_data(as_text=True)
+    assert "Reference,Day,Start" in t and "Henry T" in t and "Confirmed" in t
+
+
+def test_delete_and_export_need_full_access(bk):
+    c = bk["c"]
+    c.get("/logout")
+    c.post("/login", data={"username": "henry", "password": "staff-pass1"})
+    assert c.get("/bk2/api/export/customers.csv").status_code == 403
+    assert c.get("/bk2/api/customer-check?id=1").status_code == 403
+    assert c.post("/bk2/api/customer-delete", json={"id": 1}).status_code == 403
