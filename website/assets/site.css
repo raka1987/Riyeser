@@ -1973,3 +1973,9 @@ div.rdev-ph { display: grid; place-items: center; } div.rdev-ph img { border-rad
 .rcol-t em { white-space: nowrap; }
 .rcol-head .rcol-ic { flex: none; }
 .rind-tiles { grid-template-columns: repeat(4, 1fr); } @media (max-width: 760px) { .rind-tiles { grid-template-columns: repeat(4, 150px); } }
+/* the card titles never run into their photos */
+.rcol-head b { white-space: normal !important; font-size: clamp(19px, 1.55vw, 23px); overflow-wrap: anywhere; }
+@media (min-width: 981px) { .rcol { grid-template-columns: minmax(0, 1fr) 36%; } .rcol-t { padding-right: 14px; } }
+/* "See Riyeser in action": the heading centred over the demo */
+.demo .shead { margin-left: auto; margin-right: auto; text-align: center; }
+.demo .shead .sub { margin-left: auto; margin-right: auto; }
