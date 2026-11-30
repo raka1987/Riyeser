@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Riyeser Notes — Free Private Notebook | Riyeser Free Tools</title>
+<meta name="description" content="Write notes, meeting minutes and checklists. Saved privately in your browser with autosave, notebooks and backup.">
+<link rel="stylesheet" href="../assets/css/tools.css">
+<style>
+  .notes { display: grid; grid-template-columns: 200px 280px minmax(0, 1fr) 240px; gap: 12px; align-items: start; }
+  .nav-btn { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; padding: 6px 10px; border: 0; border-radius: 8px; background: transparent; font: 500 14px var(--font); color: var(--navy); cursor: pointer; text-align: left; }
+  .nav-btn:hover { background: var(--surface); } .nav-btn[aria-current="true"] { background: var(--blue-50); color: var(--blue); }
+  .note-item { display: block; width: 100%; text-align: left; border: 1px solid var(--border); background: #fff; border-radius: 10px; padding: 10px 12px; cursor: pointer; font: inherit; color: inherit; }
+  .note-item + .note-item { margin-top: 6px; } .note-item[aria-current="true"] { border-color: var(--blue); background: var(--blue-50); }
+  .note-item .t { font-weight: 600; font-size: 14px; } .note-item .s { font-size: 12.5px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px; border: 1px solid var(--border); border-radius: 10px 10px 0 0; background: var(--surface); }
+  .toolbar button { min-width: 40px; min-height: 40px; border: 1px solid transparent; border-radius: 8px; background: transparent; cursor: pointer; font: 600 14px var(--font); color: var(--navy); }
+  .toolbar button:hover { background: #fff; border-color: var(--border); }
+  .editor { min-height: 360px; border: 1px solid var(--border); border-top: 0; border-radius: 0 0 10px 10px; padding: 16px; background: #fff; outline: none; overflow-wrap: anywhere; }
+  .editor:focus { box-shadow: inset 0 0 0 2px rgba(7,90,203,.25); }
+  .editor:empty::before { content: attr(data-placeholder); color: #8A99AD; }
+  .editor li[data-checked] { list-style: none; position: relative; padding-left: 4px; margin-left: -20px; }
+  .editor li[data-checked]::before { content: ""; position: absolute; left: -26px; top: 3px; width: 18px; height: 18px; border: 2px solid var(--blue); border-radius: 4px; background: #fff; cursor: pointer; }
+  .editor li[data-checked="true"]::before { background: var(--blue) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3'%3E%3Cpath d='m5 12 5 5L20 7'/%3E%3C/svg%3E") center/14px no-repeat; }
+  .editor li[data-checked="true"] { text-decoration: line-through; color: var(--muted); }
+  .editor ul:has(> li[data-checked]) { padding-left: 46px; }
+  .title-input { font-size: 22px; font-weight: 700; border: 0 !important; padding: 4px 0 !important; outline: none !important; box-shadow: none !important; }
+  .save-state { font-size: 12.5px; color: var(--muted); }
+  .back-btn { display: none; }
+  @media (max-width: 1150px) { .notes { grid-template-columns: 200px 260px minmax(0, 1fr); } .notes .details { grid-column: 3; } }
+  @media (max-width: 900px) {
+    .notes { grid-template-columns: 1fr; }
+    .notes .details { grid-column: auto; }
+    .notes[data-view="list"] .ed, .notes[data-view="list"] .details { display: none; }
+    .notes[data-view="editor"] .nav, .notes[data-view="editor"] .lst { display: none; }
+    .back-btn { display: inline-flex; }
+  }
+</style>
+<script type="module" src="./app.js"></script>
+</head>
+<body>
+<main>
+  <div class="container" style="max-width:1400px">
+    <div id="head"></div>
+    <div class="alert warn" id="local-warn" role="note">
+      <div><b>Your notes are stored only in this browser.</b> Clearing browsing data, or using private browsing, deletes them. <a href="#" id="backup-link">Download a backup</a> regularly.</div>
+    </div>
+    <div class="alert error" id="store-err" hidden role="alert"></div>
+    <div class="notes" id="notes" data-view="list">
+      <nav class="panel nav" aria-label="Notebooks" style="padding:12px">
+        <button class="nav-btn" data-filter="all" aria-current="true">All notes <span class="badge" id="c-all">0</span></button>
+        <button class="nav-btn" data-filter="fav">Favourites <span class="badge" id="c-fav">0</span></button>
+        <h3 class="small muted" style="margin:14px 10px 6px;text-transform:uppercase;letter-spacing:.04em">Notebooks</h3>
+        <div id="books"></div>
+        <button class="nav-btn" id="new-book" style="color:var(--blue)">+ New notebook</button>
+        <div class="side-sep" style="border-top:1px solid var(--border);margin:10px 4px"></div>
+        <button class="nav-btn" data-filter="trash">Trash <span class="badge" id="c-trash">0</span></button>
+      </nav>
+      <section class="panel lst" aria-labelledby="list-h" style="padding:12px">
+        <h2 id="list-h" class="sr-only">Notes</h2>
+        <div class="row" style="gap:8px;margin-bottom:8px">
+          <label class="sr-only" for="search">Search notes</label>
+          <input id="search" type="search" placeholder="Search notes" style="flex:1;min-width:0">
+          <button class="btn primary" id="new-note" aria-label="New note">+ New</button>
+        </div>
+        <div class="row" style="gap:8px;margin-bottom:8px">
+          <label for="sort" class="small" style="margin:0">Sort</label>
+          <select id="sort" style="flex:1;min-height:36px;padding:4px 8px"><option value="updated">Last edited</option><option value="created">Date created</option><option value="title">Title A–Z</option></select>
+        </div>
+        <div id="trash-actions" hidden style="margin-bottom:8px"><button class="btn sm danger" id="empty-trash">Empty trash</button></div>
+        <div id="list" role="list"></div>
+      </section>
+      <section class="panel ed" aria-labelledby="ed-h" style="padding:16px">
+        <h2 id="ed-h" class="sr-only">Editor</h2>
+        <button class="btn ghost sm back-btn" id="back">← Notes</button>
+        <div id="ed-empty" class="empty"><h3>No note selected</h3><p>Create a note or choose one from the list.</p></div>
+        <div id="ed-wrap" hidden>
+          <div class="row" style="justify-content:space-between">
+            <span class="save-state" id="save-state" role="status" aria-live="polite">Saved</span>
+            <div id="trash-note-actions" hidden class="row"><button class="btn sm" id="restore">Restore</button><button class="btn sm danger" id="purge">Delete forever</button></div>
+          </div>
+          <label class="sr-only" for="title">Note title</label>
+          <input id="title" class="title-input" type="text" placeholder="Note title" maxlength="200">
+          <div class="toolbar" role="toolbar" aria-label="Formatting" aria-controls="editor">
+            <button type="button" data-cmd="bold" aria-label="Bold (Ctrl+B)"><b>B</b></button>
+            <button type="button" data-cmd="italic" aria-label="Italic (Ctrl+I)"><i>I</i></button>
+            <button type="button" data-cmd="underline" aria-label="Underline (Ctrl+U)"><u>U</u></button>
+            <button type="button" data-cmd="h2" aria-label="Heading">H</button>
+            <button type="button" data-cmd="ul" aria-label="Bulleted list">•</button>
+            <button type="button" data-cmd="ol" aria-label="Numbered list">1.</button>
+            <button type="button" data-cmd="check" aria-label="Checklist (Ctrl+Enter toggles an item)">☑</button>
+            <button type="button" data-cmd="link" aria-label="Insert link">🔗</button>
+            <button type="button" data-cmd="clear" aria-label="Clear formatting">⨯</button>
+          </div>
+          <div id="editor" class="editor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Note text" data-placeholder="Start writing…" spellcheck="true"></div>
+        </div>
+      </section>
+      <aside class="panel details" aria-labelledby="det-h" style="padding:16px">
+        <h2 id="det-h">Details</h2>
+        <div id="det" class="small"></div>
+        <div id="det-actions" hidden>
+          <div class="field" style="margin-top:12px"><label for="note-book">Notebook</label><select id="note-book"></select></div>
+          <label class="check"><input type="checkbox" id="fav"> Favourite</label>
+          <h3 style="margin-top:12px;font-size:14px">Export note</h3>
+          <div class="row" style="gap:8px"><button class="btn sm" id="ex-txt">TXT</button><button class="btn sm" id="ex-md">Markdown</button><button class="btn sm" id="ex-print">Print</button></div>
+          <button class="btn sm danger" id="del" style="margin-top:12px">Move to trash</button>
+        </div>
+        <div style="border-top:1px solid var(--border);margin:16px 0 12px"></div>
+        <h3 style="font-size:14px">Backup</h3>
+        <p class="small muted">A backup file contains all notes and notebooks. Import it on another browser or device.</p>
+        <div class="row" style="gap:8px"><button class="btn sm" id="backup">Download backup</button><button class="btn sm" id="import">Import backup</button></div>
+        <input type="file" id="import-file" accept="application/json,.json" hidden>
+        <p class="small muted" id="usage" style="margin-top:8px"></p>
+      </aside>
+    </div>
+  </div>
+</main>
+</body>
+</html>

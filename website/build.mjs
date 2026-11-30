@@ -126,7 +126,7 @@ const FREE_TOOLS = ['central', 'documents', 'invoices', 'pdf'];
 const ORDER = ['central', 'documents', 'invoices', 'pdf', 'accounting-basics', 'accounting', 'bookings', 'estimate', 'link', 'link-office', 'payroll', 'pos', 'services'];
 ALL_PROGRAMS.sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id));
 for (const p of ALL_PROGRAMS) p.free = FREE_TOOLS.includes(p.id);
-const FREE_HEAD = 'Free forever';
+const FREE_HEAD = 'Free tools';
 // What each free program includes, and its real limits. null = no limits. Shown on the pricing page and on each free
 // program's page.
 const FREE_INFO = {
@@ -604,6 +604,24 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const dl = (p, up = '') => (p.file ? `${up}download/${p.id}.html` : p.link ? p.link : `mailto:${EMAIL}?subject=${encodeURIComponent(`Early access: ${p.name}`)}`);
 const appImg = (id, up, cls = '') => `<img class="appicon i-${id}${cls ? ` ${cls}` : ''}" src="${up}assets/apps/${id}.png" alt="" width="80" height="80">`;
 const iconBox = (p, up = '') => `<div class="icon i-${p.id}"><img src="${up}assets/apps/${p.id}.png" alt="" width="80" height="80"></div>`;
+// Riyeser Free Tools (/tools/): eight tools that run in the web browser on any device. Not Windows programs, but each
+// is listed on its own next to the free programs (Programs menu, All programs page, home page row and footer).
+// Nothing to install, no account, nothing uploaded. Icons: assets/apps/tool-<id>.png.
+const WEB_TOOLS = [
+  { id: 'qr', name: 'Riyeser QR', short: 'QR Codes', tag: 'Menus, Wi-Fi, websites and contacts', card: 'QR codes for websites, menus, Wi-Fi and contacts. PNG, SVG or JPG, never expire.' },
+  { id: 'convert', name: 'Riyeser Convert', short: 'Convert', tag: 'Excel to CSV, HEIC and PNG to JPG', card: 'Convert spreadsheets, data files and images, such as Excel to CSV or PNG to JPG.' },
+  { id: 'calc', name: 'Riyeser Calc', short: 'Calc', tag: 'Tax, margin, markup and loans', card: 'Sales tax, VAT and GST, margin, markup, discount and loan calculators for any country.' },
+  { id: 'notes', name: 'Riyeser Notes', short: 'Notes', tag: 'Notes, minutes and checklists', card: 'Notes, meeting minutes and checklists that save automatically, with backup and export.' },
+  { id: 'tasks', name: 'Riyeser Tasks', short: 'Tasks', tag: 'To-dos, due dates and repeats', card: 'Plan the day with due dates, priorities, checklists and repeating tasks.' },
+  { id: 'scan', name: 'Riyeser Scan', short: 'Scan', tag: 'Phone camera to PDF', card: 'Scan paper with your phone camera, straighten pages and save a PDF.' },
+  { id: 'templates', name: 'Riyeser Templates', short: 'Templates', tag: 'Letters, minutes and safety forms', card: 'Letters, meeting minutes and safety forms. Fill in and download Word or PDF.' },
+  { id: 'image', name: 'Riyeser Image', short: 'Image', tag: 'Resize, crop and compress photos', card: 'Resize, crop, rotate and compress photos, one at a time or in a batch.' },
+].map((t) => ({ ...t, href: `/tools/${t.id}/`, icon: `tool-${t.id}` }));
+const toolImg = (t, up, cls) => `<img class="appicon${cls ? ` ${cls}` : ''}" src="${up}assets/apps/${t.icon}.png" alt="" width="80" height="80">`;
+const toolsMenu = (up) => `<div class="mtools" aria-label="Free online tools, in your browser">${WEB_TOOLS.map((t) => `<a href="${t.href}" title="${esc(t.tag)}">${toolImg(t, up, 'mi')}<span>${esc(t.short)}</span></a>`).join('')}</div><a class="mtools-all" href="/tools/">All free tools ${ARR}</a>`;
+const toolCard = (t, up) => `<a class="card pcard2" href="${t.href}"><div class="icon"><img src="${up}assets/apps/${t.icon}.png" alt="" width="80" height="80"></div><h3>${esc(t.short)}</h3><p>${esc(t.card)}</p>
+<div class="cfoot"><span class="cp"><b class="free">Free</b></span><span class="more">Open ${ARR}</span>
+<small class="cq">Use online or install · any device</small></div></a>`;
 // Small inline icons for buttons (no emoji, so they look the same on every PC).
 const svg = (d, cls = '') => `<svg${cls ? ` class="${cls}"` : ''} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const DL = svg('<path d="M12 4v11"/><path d="M7 10.5l5 5 5-5"/><path d="M5 20h14"/>');
@@ -942,7 +960,8 @@ const groupTile = (free, up) => free
   ? `<a class="card ptile" href="${up}pricing.html"><b>Free, for good</b><p>No time limit, no card and no user charges.</p><span class="more">See every price ${ARR}</span></a>`
   : `<a class="card ptile" href="${up}pricing.html#calc"><b>Free for 90 days, no card</b><p>Then one price per business, with ${PRICE.users_included} users included. Pay yearly and get 2 months free.</p><span class="more">Work out your price ${ARR}</span></a>`;
 /** Free programs, then paid ones, each in a 3-column grid (2 on tablets, 1 on phones). */
-const progGrid = (list, up, head = (t) => `<h3 class="ghead">${esc(t)}</h3>`) => grouped(list, (l) => `<div class="grid pgrid">${l.map((p) => progCard(p, up)).join('')}${l.length % 3 ? groupTile(l[0].free, up) : ''}</div>`, head);
+const progGrid = (list, up, head = (t) => `<h3 class="ghead">${esc(t)}</h3>`) => grouped(list, (l) => { const tools = l[0].free ? WEB_TOOLS : [];
+  return `<div class="grid pgrid">${l.map((p) => progCard(p, up)).join('')}${tools.map((t) => toolCard(t, up)).join('')}${(l.length + tools.length) % 3 ? groupTile(l[0].free, up) : ''}</div>`; }, head);
 
 const more = (t) => `<span class="more">${t} ${ARR}</span>`;
 const badgeOf = (p) => p.comesWith ? `<span class="badge with">${esc(withShort(p))}</span>` : p.free ? '<span class="badge free">Free forever</span>' : '<span class="badge">Free trial</span>';
@@ -1005,7 +1024,7 @@ location.replace(${JSON.stringify(SERVICES_APP)}+'/'+s+h)})()</script>` : ''}
 <header class="nav" id="nav"><div class="c">
   ${logoLink(up)}<span class="tagline">Your Business. Your Software.</span>
   <nav class="links">
-    <div class="dd"><a href="${up}programs.html"${active === 'programs' ? ' class="on"' : ''}>Programs ${svg(LI.down)}</a><div class="menu-pop progs">${grouped(PROGRAMS, (l) => `${l.map((p) => `<a href="${up}programs/${p.id}.html">${appImg(p.id, up, 'mi')}<span>${esc(p.short === 'Central' ? 'Riyeser Central' : p.short)}<small>${esc(p.tag || '')}</small><em class="mprice${p.free ? ' free' : p.comesWith ? ' with' : ''}">${p.comesWith ? esc(withShort(p)) : p.free ? 'Free' : esc(priceShort(MOD[p.id]))}</em></span></a>`).join('')}${l[0].free ? '' : `<p class="mnote">${esc(USERS_NOTE)}</p>`}</div>`, (t) => `<div class="mcol"><div class="mgrp">${esc(t)}</div>`)}<a class="all" href="${up}programs.html">All programs ${ARR}</a></div></div>
+    <div class="dd"><a href="${up}programs.html"${active === 'programs' ? ' class="on"' : ''}>Programs ${svg(LI.down)}</a><div class="menu-pop progs">${grouped(PROGRAMS, (l) => `${l.map((p) => `<a href="${up}programs/${p.id}.html">${appImg(p.id, up, 'mi')}<span>${esc(p.short === 'Central' ? 'Riyeser Central' : p.short)}<small>${esc(p.tag || '')}</small><em class="mprice${p.free ? ' free' : p.comesWith ? ' with' : ''}">${p.comesWith ? esc(withShort(p)) : p.free ? 'Free' : esc(priceShort(MOD[p.id]))}</em></span></a>`).join('')}${l[0].free ? toolsMenu(up) : `<p class="mnote">${esc(USERS_NOTE)}</p>`}</div>`, (t) => `<div class="mcol"><div class="mgrp">${esc(t)}</div>`)}<a class="all" href="${up}programs.html">All programs ${ARR}</a></div></div>
     <div class="dd"><a href="${up}industries.html"${active === 'industries' ? ' class="on"' : ''}>Industries ${svg(LI.down)}</a><div class="menu-pop">${INDUSTRIES.map((i) => `<a href="${indLink(i, up)}"><span class="li">${li(i.icon, '')}</span><span>${esc(i.name)}<small>${esc(i.short)}</small></span></a>`).join('')}<a class="all" href="${up}industries.html">All industries ${ARR}</a></div></div>
     <a href="${up}pricing.html"${active === 'pricing' ? ' class="on"' : ''}>Pricing</a>
     <div class="dd"><a href="${up}help.html"${active === 'help' ? ' class="on"' : ''}>Help ${svg(LI.down)}</a><div class="menu-pop">${guidesFor({ EMAIL, SERVICES_APP, up }).map((g) => `<a href="${up}help/${g.id}.html"><img class="appicon i-${g.app}" src="${up}assets/apps/${g.app}.png" alt="" style="width:30px;height:30px;border-radius:8px">${esc(g.name)}</a>`).join('')}<a class="all" href="${up}help.html">Help Centre ${ARR}</a></div></div>
@@ -1027,12 +1046,12 @@ document.querySelectorAll('.links > .dd > a').forEach(function(a){a.addEventList
   <div class="fcols">
     <div>${logoLink(up)}<p style="margin:0;max-width:300px">Windows software for small businesses. Work offline and keep your records on your PC.</p></div>
     <div class="fprogs"><h2 class="fh">Programs</h2><div class="fpcols">
-      <div><h3 class="fsub">Free</h3>${PROGRAMS.filter((p) => p.free).map((p) => `<a href="${up}programs/${p.id}.html">${p.short === 'Central' ? 'Riyeser Central' : p.short}</a>`).join('')}</div>
+      <div><h3 class="fsub">Free</h3>${PROGRAMS.filter((p) => p.free).map((p) => `<a href="${up}programs/${p.id}.html">${p.short === 'Central' ? 'Riyeser Central' : p.short}</a>`).join('')}${WEB_TOOLS.map((t) => `<a href="${t.href}">${esc(t.short)}</a>`).join('')}</div>
       <div><h3 class="fsub">Paid</h3>${PROGRAMS.filter((p) => !p.free).map((p) => `<a href="${up}programs/${p.id}.html">${p.short === 'Central' ? 'Riyeser Central' : p.short}</a>`).join('')}</div></div></div>
     <div class="flinks">
       <div><h2 class="fh">Industries</h2>${INDUSTRIES.map((i) => `<a href="${indLink(i, up)}">${esc(i.name)}</a>`).join('')}</div>
       <div><h2 class="fh">Help</h2><a href="${up}help.html">Help Centre</a><a href="${up}help/start.html">Getting started</a><a href="${up}downloads.html">Downloads</a><a href="${up}hardware.html">Hardware</a><a href="${up}countries.html">Countries</a><a href="${up}releases.html">Release notes</a><a href="/link/?contact">Contact support</a><a class="fmail" href="mailto:${EMAIL}">${EMAIL}</a></div>
-      <div><h2 class="fh">Riyeser</h2><a href="${up}pricing.html">Pricing</a><a href="${up}features.html">What works today</a><a href="${up}trust.html">Trust &amp; security</a><a href="/link/?signup">Create an account</a><a href="${up}developers/">Developers</a><a href="${up}terms.html">Terms of use</a></div>
+      <div><h2 class="fh">Riyeser</h2><a href="${up}pricing.html">Pricing</a><a href="/tools/">Free online tools</a><a href="${up}features.html">What works today</a><a href="${up}trust.html">Trust &amp; security</a><a href="/link/?signup">Create an account</a><a href="${up}developers/">Developers</a><a href="${up}terms.html">Terms of use</a></div>
     </div>
   </div>
   <div class="fbase"><span>© ${new Date().getFullYear()} Riyeser</span><span class="fwin"><span>For Windows 10 &amp; 11</span><span>Most programs work offline</span><span>Free trials: no account or card</span></span></div></div></footer>
@@ -1123,7 +1142,7 @@ ${demoSection(up)}
 <section class="finder pglance" id="find" aria-labelledby="find-h"><div class="c">
   <div class="pg-head"><div><span class="eyebrow">Pricing at a glance</span><h2 class="h2" id="find-h">Find the right software for your business</h2></div>
     <p class="sub">Free tools forever. Every paid program is free for 90 days, then one price per business with ${PRICE.users_included} users included. <a class="more" href="${up}pricing.html">See pricing and bundles ${ARR}</a></p></div>
-  ${grouped(PROGRAMS, (l) => `<div class="frow">${l.map((p) => `<a href="${up}programs/${p.id}.html"><img src="${up}assets/apps/${p.id}.png" alt="" width="40" height="40" loading="lazy"><span class="fname">${esc(p.short === 'Central' ? 'Central' : p.short)}</span><small class="fprice${p.comesWith ? ' with' : p.free ? ' free' : ''}">${p.comesWith ? esc(withShort(p)) : p.free ? 'Free' : `${usd(PRICE[MOD[p.id]])}/month`}</small></a>`).join('')}</div>`, (t) => `<p class="ghead">${esc(t)}</p>`)}
+  ${grouped(PROGRAMS, (l) => `<div class="frow">${l.map((p) => `<a href="${up}programs/${p.id}.html"><img src="${up}assets/apps/${p.id}.png" alt="" width="40" height="40" loading="lazy"><span class="fname">${esc(p.short === 'Central' ? 'Central' : p.short)}</span><small class="fprice${p.comesWith ? ' with' : p.free ? ' free' : ''}">${p.comesWith ? esc(withShort(p)) : p.free ? 'Free' : `${usd(PRICE[MOD[p.id]])}/month`}</small></a>`).join('')}${l[0].free ? WEB_TOOLS.map((t) => `<a href="${t.href}"><img src="${up}assets/apps/${t.icon}.png" alt="" width="40" height="40" loading="lazy"><span class="fname">${esc(t.short)}</span><small class="fprice free">Free</small></a>`).join('') : ''}</div>`, (t) => `<p class="ghead">${esc(t)}</p>`)}
   ${connectTeaser()}
 </div></section>
 
@@ -1860,6 +1879,10 @@ redirectKeep('programs/desk-assistant.html', '../programs/documents.html', 'Riye
 redirectKeep('help/desk-assistant.html', '../help/documents.html', 'Riyeser Documents help');
 
 // ---------- extras ----------
+// Riyeser Free Tools (website/tools): ten-tool directory at /tools/, browser-only (no server, nothing uploaded).
+// It is a finished static folder exported from the Free Tools project (scripts/export-static.mjs) and is copied as is
+// after the minify step below, because it uses ES modules and Web Workers and already carries its own CSP per page.
+const TOOL_PAGES = ['tools/', ...['qr', 'convert', 'calc', 'notes', 'tasks', 'scan', 'templates', 'image'].flatMap((t) => [`tools/${t}/`, `tools/${t}/help/`]), 'tools/help/', 'tools/privacy/', 'tools/terms/', 'tools/accessibility/'];
 cpSync(join(ROOT, 'assets'), join(OUT, 'assets'), { recursive: true });
 const SUBFOLDER = BASE !== '/';
 // Browsers and Google also ask for /favicon.ico at the top of the site.
@@ -1868,7 +1891,7 @@ if (!SUBFOLDER) writeFileSync(join(OUT, 'CNAME'), 'riyeser.com\n');
 // Riyeser HQ (staff only), the old /team/ copy of Riyeser Link and the signing page (/sign/) stay out of search engines. The Link app (/link/), the
 // download hand-off pages and the booking page shell carry a noindex tag instead, so crawlers can still read it.
 if (!SUBFOLDER) writeFileSync(join(OUT, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /hq/\nDisallow: /team/\nDisallow: /sign/\nSitemap: ${SITE}/sitemap.xml\n`);
-const urls = ['', 'programs.html', 'industries.html', 'downloads.html', 'pricing.html', 'features.html', 'trust.html', 'hardware.html', 'countries.html', 'releases.html', 'help.html', 'terms.html', ...INDUSTRIES.map((i) => `industries/${i.id}.html`), ...PROGRAMS.map((p) => `programs/${p.id}.html`), ...guidesFor({ EMAIL, SERVICES_APP, up: '' }).map((g) => `help/${g.id}.html`), ...DEV_PAGES.map(([p]) => (p === 'index' ? 'developers/' : `developers/${p}.html`))];
+const urls = ['', 'programs.html', 'industries.html', 'downloads.html', 'pricing.html', 'features.html', 'trust.html', 'hardware.html', 'countries.html', 'releases.html', 'help.html', 'terms.html', ...INDUSTRIES.map((i) => `industries/${i.id}.html`), ...PROGRAMS.map((p) => `programs/${p.id}.html`), ...guidesFor({ EMAIL, SERVICES_APP, up: '' }).map((g) => `help/${g.id}.html`), ...DEV_PAGES.map(([p]) => (p === 'index' ? 'developers/' : `developers/${p}.html`)), ...(SUBFOLDER ? [] : TOOL_PAGES)];
 const LASTMOD = new Date().toISOString().slice(0, 10);
 writeFileSync(join(OUT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${SITE}/${u}</loc><lastmod>${LASTMOD}</lastmod></url>`).join('\n')}\n</urlset>\n`);
 // Missing pages: the booking page's shell, which shows a business's booking page for /book/<address> and "That page
@@ -1890,4 +1913,5 @@ writeFileSync(join(OUT, 'versions.json'), JSON.stringify({
 const PAGE_PATHS = new Set();
 for (const [file, html] of PAGES) { writeFileSync(file, withCsp(await minifyHtml(html))); PAGE_PATHS.add(file); }
 await minifyDir(OUT, PAGE_PATHS);
+if (!SUBFOLDER) cpSync(join(ROOT, 'tools'), join(OUT, 'tools'), { recursive: true });
 console.log('Built', urls.length, 'pages into', OUT);

@@ -1,0 +1,25 @@
+{
+  "name": "Riyeser Templates",
+  "short_name": "Templates",
+  "description": "Business letters, office and safety templates in Word or PDF.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0a1a4f",
+  "icons": [
+    {
+      "src": "../assets/img/apps/tool-templates-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "../assets/img/apps/tool-templates-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

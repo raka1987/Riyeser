@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Riyeser QR — Free QR Code Generator | Riyeser Free Tools</title>
+<meta name="description" content="Create permanent QR codes for websites, menus, Wi-Fi and contacts. Free, no expiry, no watermark. PNG, SVG or JPG.">
+<link rel="stylesheet" href="../assets/css/tools.css">
+<script type="module" src="./app.js"></script>
+</head>
+<body>
+<main>
+  <div class="container">
+    <div id="head"></div>
+    <div class="work">
+      <section class="panel" aria-labelledby="s1">
+        <div class="step">
+          <h2 id="s1">1. Choose QR code type</h2>
+          <div class="choice-grid" role="radiogroup" aria-labelledby="s1" id="types"></div>
+        </div>
+        <div class="step">
+          <h2 id="s2">2. Enter details</h2>
+          <form id="payload" novalidate autocomplete="off"></form>
+        </div>
+        <div class="step">
+          <h2>3. Customise <span class="opt">(optional)</span></h2>
+          <div class="grid2">
+            <div>
+              <span class="label" id="fg-l">QR code colour</span>
+              <div class="swatches" id="fg" role="group" aria-labelledby="fg-l"></div>
+            </div>
+            <div>
+              <span class="label" id="bg-l">Background colour</span>
+              <div class="swatches" id="bg" role="group" aria-labelledby="bg-l"></div>
+            </div>
+          </div>
+          <div class="field" style="margin-top:16px">
+            <span class="label" id="logo-l">Add a logo <span class="opt muted">(optional)</span></span>
+            <div class="drop" id="logo-drop" role="button" tabindex="0" aria-labelledby="logo-l" aria-describedby="logo-hint">
+              <div class="drop-title" id="logo-title">Upload logo</div>
+              <div class="small muted" id="logo-hint">PNG, JPG or SVG (max 2 MB). Adding a logo switches to high error correction.</div>
+            </div>
+            <input type="file" id="logo-file" accept="image/png,image/jpeg,image/svg+xml" hidden>
+            <div class="row" id="logo-controls" hidden style="margin-top:8px">
+              <label for="logo-size" style="margin:0">Logo size</label>
+              <input type="range" id="logo-size" min="10" max="30" value="20" style="flex:1" aria-describedby="logo-size-v">
+              <span id="logo-size-v" class="small muted">20%</span>
+              <button class="btn sm danger" type="button" id="logo-remove">Remove logo</button>
+            </div>
+          </div>
+          <details>
+            <summary class="small" style="cursor:pointer;min-height:44px;display:flex;align-items:center">Advanced: error correction</summary>
+            <div class="field">
+              <label for="ecl">Error correction level</label>
+              <select id="ecl">
+                <option value="L">Low (7%) — smallest code</option>
+                <option value="M" selected>Medium (15%) — recommended</option>
+                <option value="Q">Quartile (25%)</option>
+                <option value="H">High (30%) — best with a logo or for print wear</option>
+              </select>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section class="panel sticky-side" aria-labelledby="pv">
+        <h2 id="pv">QR code preview</h2>
+        <div id="preview-box" style="background:var(--surface);border-radius:12px;padding:20px;display:grid;place-items:center;min-height:280px">
+          <div class="empty" id="preview-empty"><p>Enter details to see your QR code.</p></div>
+          <img id="preview" alt="" hidden style="width:100%;max-width:300px;aspect-ratio:1;background:#fff;border-radius:8px;box-shadow:var(--shadow)">
+        </div>
+        <div id="qr-meta" class="small muted" style="margin:8px 0" aria-live="polite"></div>
+        <div id="warnings" aria-live="polite"></div>
+        <div class="grid2" style="margin-top:12px">
+          <div class="field">
+            <label for="size">Size</label>
+            <select id="size">
+              <option value="512">512 × 512 px</option>
+              <option value="1000" selected>1000 × 1000 px</option>
+              <option value="2000">2000 × 2000 px</option>
+              <option value="4000">4000 × 4000 px (print)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="format">Format</label>
+            <select id="format">
+              <option value="png" selected>PNG (recommended)</option>
+              <option value="svg">SVG (vector, for print)</option>
+              <option value="jpg">JPG</option>
+            </select>
+          </div>
+        </div>
+        <button class="btn primary block" type="button" id="download" disabled></button>
+        <p class="small muted" style="margin-top:10px">Static code: the content is stored in the pattern itself. It never expires and does not redirect through Riyeser. Nothing you type is sent to a server.</p>
+      </section>
+    </div>
+  </div>
+  <div class="mobile-action"><button class="btn primary block" type="button" id="download-m" disabled></button></div>
+</main>
+</body>
+</html>

@@ -1,0 +1,302 @@
+// Shared page shell: header, sidebar, footer, toasts, dialogs, downloads and busy-state helpers.
+import { TOOLS, iconSvg, toolBySlug, HOSTED_TOOLS, appIcon } from './tools-registry.js';
+import { esc } from './lib/sanitize.js';
+
+/** Base URL of the /tools app, derived from this file's location so the app can be mounted anywhere. */
+export const BASE = new URL('../../', import.meta.url).pathname; // e.g. "/tools/"
+export const asset = (p) => BASE + 'assets/' + p;
+export const ICONS = {
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
+  infinity: '<path d="M7 8a4 4 0 1 0 0 8c3 0 7-8 10-8a4 4 0 1 1 0 8c-3 0-7-8-10-8z"/>',
+  download: '<path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v3h16v-3"/>',
+  lock: '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
+  device: '<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
+  upload: '<path d="M12 21V9m0 0-4 4m4-4 4 4M4 7V4h16v3"/>',
+  file: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
+  check: '<path d="m5 12 5 5L20 7"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  star: '<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.6l6.2-.9z"/>',
+  arrow: '<path d="M5 12h14m-5-5 5 5-5 5"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17h.01"/>',
+  up: '<path d="m6 15 6-6 6 6"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
+  rotate: '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
+  camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  shield: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/>',
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+};
+export const icon = (name, size = 20) => iconSvg(ICONS[name] || '', size);
+
+// ---------- Recent tools (stored locally) ----------
+const RECENT_KEY = 'rft.recent';
+export function recentTools() {
+  try { return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]').filter((s) => toolBySlug(s)); } catch { return []; }
+}
+function recordRecent(slug) {
+  try {
+    const list = [slug, ...recentTools().filter((s) => s !== slug)].slice(0, 5);
+    localStorage.setItem(RECENT_KEY, JSON.stringify(list));
+  } catch { /* storage may be blocked */ }
+}
+
+// ---------- Shell ----------
+export function mountShell({ tool = null, title = '' } = {}) {
+  const main = document.querySelector('main');
+  if (!main) throw new Error('Page needs a <main> element');
+  main.id = main.id || 'main';
+  main.classList.add('main');
+  main.tabIndex = -1;
+  if (tool) recordRecent(tool);
+  const t = tool && toolBySlug(tool);
+  setupApp(t && !t.hosted ? t : null);
+  if (t && !document.title) document.title = `${t.name} — ${t.sub} | Riyeser Free Tools`;
+  else if (title && !document.title) document.title = `${title} | Riyeser Free Tools`;
+
+  const skip = el('a', { class: 'skip-link', href: '#' + main.id }, 'Skip to content');
+  const header = el('header', { class: 'site-header' });
+  header.innerHTML = `
+    <button class="icon-btn menu-toggle" type="button" aria-label="Open tools menu" aria-expanded="false" aria-controls="tools-sidebar">${icon('menu', 22)}</button>
+    <a class="logo" href="/" aria-label="Riyeser home"><img src="${asset('img/logo.svg')}" alt="Riyeser" width="96" height="30"></a>
+    <nav class="site-nav" aria-label="Primary">
+      <a href="/programs.html">Programs</a>
+      <a href="/pricing.html">Pricing</a>
+      <a href="${BASE}" ${!tool ? 'aria-current="page"' : 'class="active"'}>Free Tools</a>
+      <a href="${BASE}help/">Help</a>
+    </nav>
+    <div class="header-right">
+      <form class="header-search" role="search" action="${BASE}" method="get">
+        <label class="sr-only" for="hdr-q">Search tools</label>
+        ${icon('search', 18)}
+        <input id="hdr-q" name="q" type="search" placeholder="Search tools" autocomplete="off">
+      </form>
+      <button type="button" class="btn sm" id="install-app" hidden>${icon('download', 16)} Install ${t && !t.hosted ? esc(t.name) : 'app'}</button>
+      ${HOSTED_TOOLS ? `<a class="icon-btn" href="${BASE}account/" aria-label="Free account">${icon('user', 20)}</a>` : ''}
+    </div>`;
+  const sidebar = el('aside', { class: 'sidebar', id: 'tools-sidebar', 'aria-label': 'Free tools' });
+  sidebar.innerHTML = `<h2>Free Tools</h2><nav aria-label="Tools">` + TOOLS.map((x) => `
+      <a class="side-link" href="${BASE}${x.slug}/" ${x.slug === tool ? 'aria-current="page"' : ''}>
+        <span class="ico">${iconSvg(x.icon, 22)}</span>
+        <span><b>${esc(x.name)}</b><span>${esc(x.sub)}</span></span>
+      </a>`).join('') + `</nav><div class="side-sep"></div>
+      <a class="side-link" href="${BASE}help/"><span class="ico">${icon('help', 22)}</span><span><b>Help &amp; guides</b></span></a>
+      <a class="side-link" href="${BASE}privacy/"><span class="ico">${icon('shield', 22)}</span><span><b>Privacy</b></span></a>`;
+  const layout = el('div', { class: 'layout' });
+  main.replaceWith(layout);
+  layout.append(sidebar, main);
+  const footer = el('footer', { class: 'site-footer' });
+  footer.innerHTML = `<span>© ${new Date().getFullYear()} Riyeser. Free tools — no watermarks, no subscription.</span>
+    <nav aria-label="Footer"><a href="/">Riyeser software</a><a href="${BASE}privacy/">Privacy</a><a href="${BASE}terms/">Terms</a><a href="${BASE}accessibility/">Accessibility</a><a href="${BASE}help/">Support</a></nav>`;
+  layout.after(footer);
+  document.body.prepend(skip, header);
+  document.body.append(el('div', { class: 'toasts', role: 'status', 'aria-live': 'polite' }));
+
+  // Mobile menu
+  const toggle = header.querySelector('.menu-toggle');
+  let scrim = null;
+  const setOpen = (open) => {
+    sidebar.classList.toggle('open', open);
+    toggle.setAttribute('aria-expanded', String(open));
+    toggle.setAttribute('aria-label', open ? 'Close tools menu' : 'Open tools menu');
+    toggle.innerHTML = icon(open ? 'close' : 'menu', 22);
+    if (open) { scrim = el('div', { class: 'scrim' }); scrim.onclick = () => setOpen(false); document.body.append(scrim); sidebar.querySelector('a')?.focus(); }
+    else { scrim?.remove(); scrim = null; }
+  };
+  toggle.addEventListener('click', () => setOpen(!sidebar.classList.contains('open')));
+  const ib = header.querySelector('#install-app');
+  ib.addEventListener('click', () => installApp());
+  onInstallChange(() => { ib.hidden = !canPromptInstall(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sidebar.classList.contains('open')) { setOpen(false); toggle.focus(); } });
+  return { main, tool: t };
+}
+
+/** Standard tool heading with icon and benefit pills. */
+export function toolHeader(slug, pills = []) {
+  const t = toolBySlug(slug);
+  const defaults = [
+    { i: 'bolt', b: 'Free to use', s: 'No paid account' },
+    { i: 'device', b: 'Private', s: 'Runs on your device' },
+  ];
+  const ps = pills.length ? pills : defaults;
+  return `<div class="tool-head">
+    ${t.hosted ? `<div class="tool-icon">${iconSvg(t.icon, 30)}</div>` : `<div style="flex:none">${appIcon(slug, BASE, 56)}</div>`}
+    <div class="tool-title"><h1>${esc(t.name)}</h1><p class="sub">Free ${esc(t.sub)}</p><p class="desc">${esc(t.desc)}</p></div>
+    <div class="pills">${ps.map((p) => `<div class="pill">${icon(p.i, 20)}<b>${esc(p.b)}</b><span>${esc(p.s)}</span></div>`).join('')}
+      <a class="pill" href="${BASE}${slug}/help/" style="text-decoration:none;color:inherit">${icon('help', 20)}<b>Help</b><span>Guide &amp; tips</span></a></div>
+  </div>`;
+}
+
+// ---------- Installable app + offline use (manifest.webmanifest + sw.js) ----------
+let deferredPrompt = null; const installListeners = new Set();
+const notify = () => installListeners.forEach((f) => f());
+export const onInstallChange = (f) => { installListeners.add(f); f(); };
+export const canPromptInstall = () => !!deferredPrompt;
+export const isInstalled = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+export const platform = () => (/iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'ios' : /android/i.test(navigator.userAgent) ? 'android' : 'desktop');
+/** Each tool is its own installable app: own manifest, icon and offline copy (built by scripts/build-sw.mjs). */
+function setupApp(tool) {
+  if (tool && !document.querySelector('link[rel=manifest]')) {
+    document.head.append(el('link', { rel: 'manifest', href: `${BASE}${tool.slug}/manifest.webmanifest` }), el('meta', { name: 'theme-color', content: '#0a1a4f' }),
+      el('link', { rel: 'apple-touch-icon', href: asset(`img/apps/tool-${tool.slug}-192.png`) }), el('meta', { name: 'apple-mobile-web-app-title', content: tool.name.replace('Riyeser ', 'Riyeser ') }),
+      el('meta', { name: 'apple-mobile-web-app-capable', content: 'yes' }));
+  }
+  // Installed tool: show only that tool (no menu of the other tools), so each app stands on its own.
+  if (tool && isInstalled()) document.documentElement.classList.add('app-standalone');
+  if (tool && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+    navigator.serviceWorker.register(BASE + 'sw.js', { scope: BASE })
+      .then(() => navigator.serviceWorker.ready)
+      .then((reg) => reg.active?.postMessage({ type: 'cache-tool', slug: tool.slug })) // keep an offline copy of this tool only
+      .catch((e) => console.warn('[offline] not available', e));
+  }
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredPrompt = e; notify(); });
+  window.addEventListener('appinstalled', () => { deferredPrompt = null; notify(); toast(`${tool ? tool.name : 'The app'} is installed. Open it from your apps — it works without internet.`); });
+}
+export async function installApp() {
+  if (!deferredPrompt) { location.href = BASE + 'help/#install'; return; }
+  deferredPrompt.prompt();
+  await deferredPrompt.userChoice.catch(() => null);
+  deferredPrompt = null; notify();
+}
+
+// ---------- DOM helpers ----------
+export function el(tag, attrs = {}, ...children) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on') && typeof v === 'function') n.addEventListener(k.slice(2), v);
+    else n.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of children.flat()) if (c != null) n.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  return n;
+}
+export const $ = (sel, root = document) => root.querySelector(sel);
+export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+
+export function toast(message, { type = 'info', action = null, timeout = 4500 } = {}) {
+  const host = $('.toasts') || document.body;
+  const t = el('div', { class: `toast ${type === 'error' ? 'error' : ''}`, role: type === 'error' ? 'alert' : 'status' }, message);
+  if (action) {
+    const b = el('button', { type: 'button' }, action.label);
+    b.onclick = () => { action.onClick(); t.remove(); };
+    t.append(b);
+  }
+  host.append(t);
+  setTimeout(() => t.remove(), action ? Math.max(timeout, 7000) : timeout);
+  return t;
+}
+
+/** Accessible confirm dialog. Resolves true/false. */
+export function confirmDialog({ title, body = '', confirm = 'Confirm', cancel = 'Cancel', danger = false }) {
+  return new Promise((resolve) => {
+    const d = el('dialog', { 'aria-labelledby': 'dlg-t' });
+    d.innerHTML = `<div class="dlg-body"><h2 id="dlg-t">${esc(title)}</h2><p class="muted">${esc(body)}</p></div>
+      <div class="dlg-actions"><button class="btn" value="cancel" type="button">${esc(cancel)}</button><button class="btn ${danger ? 'danger' : 'primary'}" value="ok" type="button">${esc(confirm)}</button></div>`;
+    document.body.append(d);
+    const done = (v) => { d.close(); d.remove(); resolve(v); };
+    d.querySelector('[value=cancel]').onclick = () => done(false);
+    d.querySelector('[value=ok]').onclick = () => done(true);
+    d.addEventListener('cancel', (e) => { e.preventDefault(); done(false); });
+    d.showModal();
+    d.querySelector('[value=cancel]').focus();
+  });
+}
+
+/** Prompt dialog with a text input. Resolves string or null. */
+export function promptDialog({ title, label, value = '', confirm = 'Save', type = 'text' }) {
+  return new Promise((resolve) => {
+    const d = el('dialog', { 'aria-labelledby': 'dlg-t' });
+    d.innerHTML = `<form method="dialog"><div class="dlg-body"><h2 id="dlg-t">${esc(title)}</h2>
+      <label for="dlg-in">${esc(label)}</label><input id="dlg-in" type="${type}" value="${esc(value)}" required maxlength="200"></div>
+      <div class="dlg-actions"><button class="btn" type="button" data-x>Cancel</button><button class="btn primary" type="submit">${esc(confirm)}</button></div></form>`;
+    document.body.append(d);
+    const inp = d.querySelector('input');
+    const done = (v) => { d.close(); d.remove(); resolve(v); };
+    d.querySelector('[data-x]').onclick = () => done(null);
+    d.querySelector('form').onsubmit = (e) => { e.preventDefault(); const v = inp.value.trim(); if (v) done(v); };
+    d.addEventListener('cancel', (e) => { e.preventDefault(); done(null); });
+    d.showModal(); inp.select();
+  });
+}
+
+/** Trigger a download; revokes the object URL afterwards. */
+export function download(data, filename, mime = 'application/octet-stream') {
+  const blob = data instanceof Blob ? data : new Blob([data], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = el('a', { href: url, download: filename });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
+export async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); toast('Copied to clipboard'); return true; }
+  catch {
+    const ta = el('textarea', { style: 'position:fixed;opacity:0' }); ta.value = text; document.body.append(ta); ta.select();
+    const ok = document.execCommand('copy'); ta.remove();
+    toast(ok ? 'Copied to clipboard' : 'Copy failed — select and copy manually', { type: ok ? 'info' : 'error' });
+    return ok;
+  }
+}
+
+/**
+ * Run an async action with the button disabled (prevents duplicate submissions) and a spinner.
+ * Errors are shown as a toast with a Retry action; input is left untouched.
+ */
+export async function busy(button, fn, { label = 'Working…', retry = true } = {}) {
+  if (button?.dataset.busy === '1') return undefined;
+  const original = button?.innerHTML;
+  if (button) { button.dataset.busy = '1'; button.disabled = true; button.setAttribute('aria-busy', 'true'); button.innerHTML = `<span class="spinner" aria-hidden="true"></span>${esc(label)}`; }
+  try { return await fn(); }
+  catch (e) {
+    if (e?.name === 'AbortError') { toast('Cancelled'); return undefined; }
+    console.error(e);
+    toast(e?.message || 'Something went wrong.', { type: 'error', action: retry ? { label: 'Retry', onClick: () => busy(button, fn, { label, retry }) } : null });
+    return undefined;
+  } finally {
+    if (button) { button.dataset.busy = '0'; button.disabled = false; button.removeAttribute('aria-busy'); button.innerHTML = original; }
+  }
+}
+
+export function fieldError(input, message) {
+  const wrap = input.closest('.field') || input.parentElement;
+  let err = wrap.querySelector('.err');
+  if (!message) { input.removeAttribute('aria-invalid'); err?.remove(); return; }
+  if (!err) { err = el('div', { class: 'err', id: (input.id || 'f') + '-err' }); wrap.append(err); }
+  err.textContent = message;
+  input.setAttribute('aria-invalid', 'true');
+  input.setAttribute('aria-describedby', err.id);
+}
+
+/** Paper size for the visitor's region: Letter in North America and a few others, A4 elsewhere. */
+export function localPaper() {
+  const region = (new Intl.Locale(navigator.language || 'en').maximize().region || '').toUpperCase();
+  return ['US', 'CA', 'MX', 'PH', 'CL', 'CO', 'VE', 'GT', 'PR'].includes(region) ? 'Letter' : 'A4';
+}
+export const userLocale = () => navigator.language || 'en';
+
+export function fmtBytes(n) {
+  if (n == null) return '';
+  const u = ['B', 'KB', 'MB', 'GB']; let i = 0;
+  while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+  return `${n.toFixed(i && n < 10 ? 1 : 0)} ${u[i]}`;
+}
+export function fmtDate(iso, opts = { dateStyle: 'medium', timeStyle: 'short' }) {
+  try { return new Intl.DateTimeFormat(undefined, opts).format(new Date(iso)); } catch { return iso; }
+}
+/** Safe-ish filename from user text. */
+export const slugName = (s, fallback = 'file') => (String(s || '').replace(/[^\w\- .()]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 80) || fallback);
+
+/** Wire a drop zone + hidden file input. */
+export function dropzone(zone, input, onFiles) {
+  // NOTE: keep `input` outside `zone` so the synthetic click does not bubble back into the zone.
+  zone.addEventListener('click', () => input.click());
+  zone.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
+  zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('over'); });
+  zone.addEventListener('dragleave', () => zone.classList.remove('over'));
+  zone.addEventListener('drop', (e) => { e.preventDefault(); zone.classList.remove('over'); if (e.dataTransfer.files.length) onFiles([...e.dataTransfer.files]); });
+  input.addEventListener('change', () => { if (input.files.length) onFiles([...input.files]); input.value = ''; });
+}
