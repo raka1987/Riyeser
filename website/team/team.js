@@ -19,9 +19,10 @@
   // Prices are in US dollars a month per business (the full list is on riyeser.com/pricing.html, from website/prices.mjs).
   // PRICE is the same list as PRICE in website/prices.mjs and riyeser_price() in team-chat.sql (pay-test.js checks they agree).
   // Pricing v2: Riyeser Link (module 'calls') is a paid program; POS has tills (1 included) instead of users; bundles.
-  const PRICE = { basic: 10, plus: 20, bookings: 20, calls: 20, payroll: 20, pos: 20, as_built: 10, estimate: 10, pro_assets: 10, pro_desk: 10, pro_sign: 10, pro_inspect: 10, pro_vault: 10, pro_reports: 10, pro_fleet: 10, pro_compliance: 10, pro_automate: 10, pro_draw: 10, extra_user_pro: 3, users_included: 3, extra_user: 7, tills_included: 1, extra_till: 15, extra_company: 10 };
-  const BUNDLES = [
-    { id: 'business', name: 'Business', mods: ['plus', 'bookings', 'calls', 'payroll', 'pos'], price: 99, popular: true }];
+  const PRICE = { basic: 10, plus: 20, bookings: 20, calls: 20, payroll: 20, pos: 20, as_built: 10, estimate: 10, pro_assets: 10, pro_desk: 10, pro_sign: 10, pro_inspect: 10, pro_vault: 10, pro_reports: 10, pro_fleet: 10, pro_compliance: 10, pro_automate: 10, pro_draw: 10, extra_user_pro: 3, users_included: 5, extra_user: 7, tills_included: 1, extra_till: 15, extra_company: 10 };
+  const BUNDLES = [];   // none on sale since 1 Dec 2026 (website/prices.mjs)
+  // names of bundles in orders made before (so old invoices still say what was bought)
+  const OLD_BUNDLES = { business: 'Business', shop: 'Shop', office: 'Office' };
   const PRICE_LINK = PRICE.calls;
   const PRICE_EXTRA_USER = PRICE.extra_user;   // each user after the 3 included, a month, per paid program
   const STORAGE_GB = { link: 20 };   // Riyeser Link files per business (the database enforces it: link_storage_limit)
@@ -1652,7 +1653,7 @@
   const practiceMod = (m) => !!(S.billing && (S.billing.practice_modules || []).includes(m));
   // bank transfer only once the Billing entity has bank details (my_billing.bank_ready; an older database: the seller's account number)
   const bankReady = () => !!S.billing && (S.billing.bank_ready !== undefined ? !!S.billing.bank_ready : !!String((((S.billing.seller || {}).bank) || {}).account_number || '').trim());
-  const orderWhat = (o) => `${o.bundle ? `${(BUNDLES.find((b) => b.id === o.bundle) || { name: o.bundle }).name} bundle: ` : ''}${(o.modules || []).map(modLabel).join(', ')} · ${o.people} ${o.people === 1 ? 'person' : 'people'} · ${o.billing === 'yearly' ? 'yearly' : 'monthly'}`;
+  const orderWhat = (o) => `${o.bundle ? `${OLD_BUNDLES[o.bundle] || o.bundle} bundle: ` : ''}${(o.modules || []).map(modLabel).join(', ')} · ${o.people} ${o.people === 1 ? 'person' : 'people'} · ${o.billing === 'yearly' ? 'yearly' : 'monthly'}`;
   function subLine(o) {
     const until = o.works_until || o.paid_through;
     if (o.status === 'pending') return '<span class="pl">Waiting for PayPal to confirm</span>';
@@ -1717,7 +1718,7 @@
     const state = (m) => { const v = L[m] || {}; return v.status === 'active' && practiceMod(m) ? 'Practice payment (test): not paid for real' : v.status === 'active' ? `Paid to ${shortDay(v.paid_until)}` : v.status === 'trial' ? `Free trial · ${v.days_left} day${v.days_left === 1 ? '' : 's'} left` : v.status === 'cancelled' && v.active ? `Works to ${shortDay(v.paid_until)}` : 'Not active'; };
     modal(`<h3>${buy ? '➕ Add to my plan / Pay' : '➕ Add to my plan'}</h3>
       <p>${buy ? 'Choose what to pay for.' : 'You\'re on the 90-day free trial: nothing to pay today. When you\'re ready, choose what to pay for here.'} Prices are per business, in US dollars, with ${PRICE.users_included} users included in each program (POS: 1 till and unlimited cashiers). Your accountant is free.</p>
-      <div class="apbund" id="apbund"><span class="muted small">Bundles:</span>${BUNDLES.map((b) => `<button type="button" class="apb${b.popular ? ' pop' : ''}" data-bundle="${b.id}"><b>${b.name}</b> ${usd(b.price)}<small>${b.mods.map(modLabel).join(' · ')}</small></button>`).join('')}</div>
+      <div class="apbund" id="apbund"${BUNDLES.length ? '' : ' hidden'}><span class="muted small">Bundles:</span>${BUNDLES.map((b) => `<button type="button" class="apb${b.popular ? ' pop' : ''}" data-bundle="${b.id}"><b>${b.name}</b> ${usd(b.price)}<small>${b.mods.map(modLabel).join(' · ')}</small></button>`).join('')}</div>
       <form id="apf"><div class="apmods">${PAID_MODS.filter(([m]) => m !== 'as_built' || chosen.includes(m)).map(([m, n]) => `<div class="apm" data-row="${m}"><label class="apmc"><input type="checkbox" name="m" value="${m}"${chosen.includes(m) ? ' checked' : ''}><span><b>${n}</b><small>${usd(PRICE[m])} a month · ${esc(state(m))}</small></span></label>
         <label class="apn"><span>${esc(UNIT[m] || 'Users')}</span><input name="u_${m}" data-u="${m}" type="number" min="${m === 'calls' ? linkPeople : 1}" max="${m === 'pos' ? 100 : 500}" value="${u0(m)}" inputmode="numeric" aria-label="${esc(`${UNIT[m] || 'Users'} for ${n}`)}"></label></div>`).join('')}</div>
       <p class="muted small" id="apnote" hidden>Accounting Plus includes everything in Basics, so you pay for one or the other.</p>
@@ -3646,7 +3647,7 @@
   // With Riyeser Link off (its 90 days over, not paid), calls are paused like chat.
   function upsell() {
     modal(`<h3>📞 Riyeser Link is paused</h3><p>Calls, desk phones and sending messages are paused because Riyeser Link's 90 free days have ended. Nothing is deleted: everyone can still read every chat.</p>
-      ${isOwner() ? `<p>To carry on, add <b>Riyeser Link</b> to your plan: <b>${usd(PRICE_LINK)} a month per business</b> (3 users included, then ${usd(PRICE_EXTRA_USER)} a month each), with ${STORAGE_GB.link} GB of ${STORE_WHAT} and no call charges.</p>` : '<p>Ask the owner to add Riyeser Link on the Riyeser home page (<b>Add to my plan</b>).</p>'}
+      ${isOwner() ? `<p>To carry on, add <b>Riyeser Link</b> to your plan: <b>${usd(PRICE_LINK)} a month per business</b> (5 users included, then ${usd(PRICE_EXTRA_USER)} a month each), with ${STORAGE_GB.link} GB of ${STORE_WHAT} and no call charges.</p>` : '<p>Ask the owner to add Riyeser Link on the Riyeser home page (<b>Add to my plan</b>).</p>'}
       <div class="mfoot"><button class="btn" id="cl">Not now</button>${isOwner() ? '<button class="btn p" id="upadd">Add Riyeser Link</button>' : ''}</div>`, (d, close) => { d.querySelector('#cl').onclick = close; const a = d.querySelector('#upadd'); if (a) a.onclick = () => { close(); addToPlan({ add: ['calls'], buy: true }); }; });
   }
 
@@ -3905,7 +3906,7 @@
   const PH = {
     TITLE: 'Desk phones',
     UPSELL_TEAM: 'Riyeser Link is paused, so desk phones and calls are paused too. Ask the owner to add Riyeser Link on the Riyeser home page (Add to my plan).',
-    UPSELL: `Riyeser Link is paused, so desk phones and calls are paused too. Riyeser Link (chat, calls, desk phones and Riyeser Link Office) is ${usd(PRICE_LINK)} a month per business (3 users included), with no call charges. Add it on the Riyeser home page: <b>Add to my plan</b>.`,
+    UPSELL: `Riyeser Link is paused, so desk phones and calls are paused too. Riyeser Link (chat, calls, desk phones and Riyeser Link Office) is ${usd(PRICE_LINK)} a month per business (5 users included), with no call charges. Add it on the Riyeser home page: <b>Add to my plan</b>.`,
     GUIDE: ['Install <b>Riyeser Link Office</b> on a PC at the office that stays on (<b>Riyeser Central → Add a program</b>, or <a href="/downloads.html">riyeser.com → Downloads</a>).', 'Sign in with your Riyeser account.', 'Plug in desk phones.'],
     SENDING: 'Sending to Riyeser Link Office…', DONE: 'Done', SLOW: 'Riyeser Link Office hasn\'t picked this up yet. It checks every 30 seconds while the office PC is on and connected to the internet.',
     HELP: [['🔌 Power', 'Many desk phones don\'t come with a power adapter and expect power over the network cable (PoE). Buy the phone\'s power adapter, or a small PoE switch.'],

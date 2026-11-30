@@ -11,11 +11,15 @@ const PRICE = Object.freeze({
   as_built: 10,
   // Business Suite: US$20 a month each
   plus: 20,       // Accounting Plus (includes everything in Basics; never charged with Basics)
-  bookings: 20,   // 3 staff calendars included
+  bookings: 20,   // 5 staff calendars included
   calls: 20,      // Riyeser Link: chat, calls, desk phones, Riyeser Link Office, 20 GB of chat files
-  payroll: 20,    // 3 office users included; unlimited employees
+  payroll: 20,    // 5 office users included; unlimited employees
   pos: 20,        // 1 till included, unlimited cashiers
-  users_included: 3,
+  // Riyeser Pro Tools (10 separate Windows programs, licence modules pro_*): each US$10 a month, extra users US$3
+  pro_assets: 10, pro_desk: 10, pro_sign: 10, pro_inspect: 10, pro_vault: 10,
+  pro_reports: 10, pro_fleet: 10, pro_compliance: 10, pro_automate: 10, pro_draw: 10,
+  extra_user_pro: 3,
+  users_included: 5,
   extra_user: 7,
   tills_included: 1,
   extra_till: 15,
@@ -23,8 +27,8 @@ const PRICE = Object.freeze({
 });
 // The paid programs, in the order they're listed (the same as website/prices.mjs PAID).
 const PAID = [['invoices', 'Invoices'], ['basic', 'Accounting Basics'], ['plus', 'Accounting Plus'], ['bookings', 'Bookings'], ['calls', 'Riyeser Link'], ['payroll', 'Payroll'], ['pos', 'POS'], ['as_built', 'As Built'], ['estimate', 'Riyeser Estimate'], ['pdf', 'PDF']];
-// The bundle (the same as website/prices.mjs BUNDLES): one price for the programs together.
-const BUNDLES = [['Business', ['plus', 'bookings', 'calls', 'payroll', 'pos'], 99]];
+// Bundles: none since 1 Dec 2026 (the same as website/prices.mjs BUNDLES).
+const BUNDLES = [];
 const usd = (n) => `US$${n % 1 ? n.toFixed(2) : n}`;
 const monthly = (id) => `${usd(PRICE[id])}/month`;
 
@@ -34,7 +38,7 @@ function summary() {
   return 'All prices in US dollars, per business per month. Central and Desk Assistant are free forever. '
     + `Every paid program is free for 90 days, no card, then: ${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}. `
     + `Each includes ${PRICE.users_included} users; each extra user is ${usd(PRICE.extra_user)} a month for that program (POS: 1 till and unlimited cashiers, each extra till ${usd(PRICE.extra_till)}). Your accountant signs in free. `
-    + `Bundle: ${BUNDLES.map(([n, , p]) => `${n} ${usd(p)}`).join(', ')}. Pay yearly and get 2 months free. `
+    + 'Pay yearly and get 2 months free. '
     + 'Launch offer: 50% off your first 6 months after the free trial. '
     + `Extra companies in Accounting: ${usd(PRICE.extra_company)} a month each.`;
 }

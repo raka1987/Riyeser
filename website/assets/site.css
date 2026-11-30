@@ -1839,7 +1839,7 @@ div.rdev-ph { display: grid; place-items: center; } div.rdev-ph img { border-rad
 .rbill button.on { background: var(--r-blue); color: #fff; }
 .roffer { display: flex; gap: 10px; align-items: center; justify-content: center; max-width: 820px; margin: 16px auto 0; background: #FFF6DB; border: 1px solid #F3D27A; border-radius: 12px; padding: 12px 16px; text-align: left; color: #4A3500; }
 .roffer .ri { color: #B7791F; }
-.rplans { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin: 24px 0 12px; text-align: left; }
+.rplans { display: grid; grid-template-columns: repeat(3, 1fr); max-width: 960px; margin-left: auto; margin-right: auto; gap: 16px; margin-top: 24px; margin-bottom: 12px; text-align: left; }
 .rplan { position: relative; display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--r-line); border-radius: 16px; padding: 20px; background: #fff; }
 .rplan.c-free { background: var(--r-free-soft); } .rplan.c-pro { background: var(--r-pro-soft); } .rplan.c-business { background: var(--r-biz-soft); }
 .rplan.best { border: 2px solid var(--r-biz); }

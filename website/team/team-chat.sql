@@ -12596,11 +12596,67 @@ end $$;
 revoke all on function public.bk_info(uuid) from public, anon;
 grant execute on function public.bk_info(uuid) to authenticated;
 
+-- ================================================================ 5 users included in each program (1 Dec 2026)
+-- Each paid program now includes 5 users (was 3): riyeser_price('users_included') below, and the licence's seats.
+-- A PayPal subscription keeps the amount it was made with until the owner changes it (see the PR notes).
+-- a payment's extra users count from the users included now
+create or replace function public.billing_extend(oid uuid) returns date
+  language plpgsql security definer set search_path = public as $$
+declare o billing_orders; m text; st json; base date; upto date; latest date; step interval; cur date; tb jsonb := '{}'::jsonb;
+begin
+  select * into o from billing_orders where id = oid for update;
+  step := case when o.billing = 'yearly' then interval '1 year' else interval '1 month' end;
+  foreach m in array o.modules loop
+    -- PAYPAL-LIVE: practice-only paid time doesn't count once PayPal is live; the trial end is kept (trial_ends_before)
+    st := billing_module_state(o.workspace_id, m);
+    if o.paid_through is null and st ->> 'status' = 'trial' and st ->> 'trial_ends' is not null then tb := tb || jsonb_build_object(m, st ->> 'trial_ends'); end if;
+    if o.paid_through is not null then base := greatest(current_date, o.paid_through);
+    elsif o.buy_now then base := current_date;   -- Buy now: paid from today, the rest of the free trial ends today
+    else base := greatest(current_date,
+        case when st ->> 'status' = 'trial' then (st ->> 'trial_ends')::date end,
+        case when st ->> 'status' in ('active', 'cancelled') then (st ->> 'paid_until')::date end);
+    end if;
+    upto := (base + step)::date;
+    if coalesce((st ->> 'practice')::boolean, false) then cur := null;
+    else select paid_until into cur from company_modules where workspace_id = o.workspace_id and module = m and status in ('active', 'cancelled'); end if;
+    perform licence_set_module(o.workspace_id, m, 'active', null, greatest(upto, cur));
+    latest := greatest(latest, upto);
+  end loop;
+  update billing_orders set paid_through = latest, grace_until = null, updated_at = now(),
+    trial_ends_before = coalesce(trial_ends_before, nullif(tb, '{}'::jsonb)),
+    status = case when o.method = 'bank' then 'paid' when o.status = 'cancelled' then 'cancelled' else 'active' end,
+    paid_at = coalesce(paid_at, now()) where id = oid;
+  insert into company_plans (workspace_id, extra_users, billing, early_bird, early_bird_since, users, tills)
+    values (o.workspace_id, greatest(0, o.people - riyeser_price('users_included')::int), o.billing, o.early_bird, case when o.early_bird then current_date end, o.users,
+            case when 'pos' = any (o.modules) then o.tills else 1 end)
+  on conflict (workspace_id) do update set extra_users = greatest(company_plans.extra_users, excluded.extra_users), billing = excluded.billing,
+    users = case when jsonb_typeof(excluded.users) = 'object' then coalesce(company_plans.users, '{}'::jsonb) || excluded.users else company_plans.users end,
+    tills = case when 'pos' = any (o.modules) then excluded.tills else company_plans.tills end,
+    early_bird = company_plans.early_bird or excluded.early_bird,
+    early_bird_since = coalesce(company_plans.early_bird_since, excluded.early_bird_since), updated_at = now();
+  return latest;
+end $$;
+
+create or replace function public.riyeser_people(ws uuid) returns int
+  language sql stable security definer set search_path = public as $$
+  select greatest(public.link_people(ws), public.riyeser_price('users_included')::int + coalesce((select extra_users from company_plans where workspace_id = ws), 0))
+$$;
+
+-- ================================================================ No bundles from 1 Dec 2026
+-- The Business bundle (US$99, US$1 less than its five programs) is no longer sold: every plan is priced program by
+-- program. riyeser_bundles() still lists it so orders made before keep their name ("Business bundle: …"); new prices
+-- come from riyeser_bundles_on_sale(), which is empty. A PayPal subscription made with the bundle keeps its amount
+-- (PayPal charges what was agreed) until the owner changes or cancels it; any new payment is priced without it.
+create or replace function public.riyeser_bundles_on_sale() returns table (id text, name text, mods text[], price numeric)
+  language sql immutable set search_path = public as $$
+  select b.id, b.name, b.mods, b.price from public.riyeser_bundles() b where false
+$$;
+
 -- ================================================================ Riyeser Pro Tools (10 Windows programs, 1 Dec 2026)
 -- Assets, Desk, Sign, Inspect, Vault, Reports, Fleet, Compliance, Automate and Draw: separate Windows programs that each
 -- link to the business's Riyeser account (Settings → Licence in the program) and read this licence, signed by the
 -- licence function, exactly as Riyeser Central does. Licence modules pro_assets … pro_draw.
--- Each: US$10 a month with 3 users included, US$3 a month for each extra user (users: {"pro_assets": 5}). Monthly, or
+-- Each: US$10 a month with 5 users included (riyeser_price('users_included')), US$3 a month for each extra user (users: {"pro_assets": 5}). Monthly, or
 -- yearly like every program (10 months for 12: US$100 a year, extra users US$30 a year each), so they join the business's
 -- one subscription either way. Never in a bundle, and not part of the launch offer (riyeser_plan adds them after the
 -- half-price step). Each program also has its own 90-day trial on the PC, which needs no account.
@@ -12622,13 +12678,13 @@ create or replace function public.riyeser_price(item text) returns numeric
     when 'estimate' then 10          -- Riyeser Estimate (after its 90 days from first use; not in any bundle)
     when 'pro_assets' then 10 when 'pro_desk' then 10 when 'pro_sign' then 10 when 'pro_inspect' then 10 when 'pro_vault' then 10
     when 'pro_reports' then 10 when 'pro_fleet' then 10 when 'pro_compliance' then 10 when 'pro_automate' then 10 when 'pro_draw' then 10
-    when 'extra_user_pro' then 3     -- each user over 3 in one of the 10 Pro Tools programs (no launch offer)
-    when 'users_included' then 3     -- users included in each paid program (POS: unlimited cashiers instead)
+    when 'extra_user_pro' then 3     -- each user over 5 in one of the 10 Pro Tools programs (no launch offer)
+    when 'users_included' then 5     -- users included in each paid program (POS: unlimited cashiers instead); 3 until 1 Dec 2026
     when 'extra_user' then 7         -- each user over that, for each paid program
     when 'tills_included' then 1     -- POS: checkout counters included
     when 'extra_till' then 15        -- each extra till
     when 'extra_company' then 10     -- each extra company in Accounting
-    when 'bundle_business' then 99   -- the Shop and Office bundles ended on 30 Nov 2026
+    when 'bundle_business' then 99   -- ended on 1 Dec 2026 (Shop and Office on 30 Nov): kept only for orders made before
     else 0 end)::numeric
 $$;
 
@@ -12684,7 +12740,7 @@ begin
     n := case when users is not null and jsonb_typeof(users -> x) = 'number' then (users ->> x)::numeric::int else coalesce(people, inc) end;
     u := u || jsonb_build_object(x, least(greatest(n, 1), 10000));
   end loop;
-  for b in select * from riyeser_bundles() loop
+  for b in select * from riyeser_bundles_on_sale() loop
     if b.mods <@ m then
       save := (select sum(riyeser_price(y)) from unnest(b.mods) y) - b.price;
       if save > best_save then best_save := save; best := b; best_id := b.id; end if;
@@ -12726,7 +12782,7 @@ $$;
 
 create or replace function public.billing_terms(ws uuid, mods text[], people int, billing_period text, users jsonb default null, tills int default 1, buy_now boolean default false) returns json
   language plpgsql stable security definer set search_path = public as $$
-declare m text[] := billing_mods(mods); p int := least(greatest(coalesce(people, 3), 1), 500); regular numeric; half numeric;
+declare m text[] := billing_mods(mods); p int := least(greatest(coalesce(people, riyeser_price('users_included')::int), 1), 500); regular numeric; half numeric;
   eb boolean := false; since date; months int; cycles int := 0; charge date; u jsonb := '{}'::jsonb; mx text; n int; plan jsonb;
   t int := least(greatest(coalesce(tills, 1), 1), 100); trial_left int; trial_end date;
 begin
@@ -12778,7 +12834,7 @@ create or replace function public.licence_json(ws uuid) returns json
   select json_build_object(
     'workspace_id', w.id, 'company_code', w.company_code, 'checked_at', now(), 'business_status', w.status,
     'modules', (select json_object_agg(m, public.module_state(w.id, m)) from unnest((array['basic', 'plus', 'bookings', 'calls', 'payroll', 'pos', 'as_built', 'estimate'] || public.pro_tool_modules())) m),
-    'seats', json_build_object('included', 3, 'extra', coalesce(p.extra_users, 0), 'used', public.link_people(w.id),
+    'seats', json_build_object('included', riyeser_price('users_included')::int, 'extra', coalesce(p.extra_users, 0), 'used', public.link_people(w.id),
       'users', p.users, 'tills', coalesce(p.tills, 1), 'accountant_free', true),
     'extra_companies', coalesce(p.extra_companies, 0), 'billing', coalesce(p.billing, 'monthly'), 'early_bird', coalesce(p.early_bird, false))
   from workspaces w left join company_plans p on p.workspace_id = w.id where w.id = ws
@@ -12795,3 +12851,25 @@ create or replace function public.company_monthly(ws uuid) returns numeric
   from (select 1) x left join company_plans p on p.workspace_id = ws
 $$;
 
+-- invoice lines: the Pro Tools' extra users at their own price
+create or replace function public.billing_lines(o billing_orders) returns jsonb
+  language plpgsql stable security definer set search_path = public as $$
+declare k int := case when o.billing = 'yearly' then 10 else 1 end; inc int := riyeser_price('users_included')::int;
+  extra int; tills int; rows jsonb := '[]'::jsonb; tot numeric := 0; l jsonb; v numeric;
+begin
+  for l in select * from jsonb_array_elements(riyeser_plan(o.modules, o.people, o.users, o.tills, 0, 'monthly', false) -> 'lines') loop
+    v := (l ->> 'monthly')::numeric * k; tot := tot + v; extra := (l ->> 'extra_users')::int; tills := (l ->> 'extra_tills')::int;
+    rows := rows || jsonb_build_array(jsonb_build_object('text', (l ->> 'name')
+      || case when l ? 'bundle' then ' (' || array_to_string(array(select module_label(y) from jsonb_array_elements_text(l -> 'modules') y), ', ') || ')' else '' end
+      || case when extra > 0 then ', with ' || extra || ' extra ' || case when extra = 1 then 'user' else 'users' end || ' × ' || billing_money(riyeser_price(case when l ->> 'module' = any (pro_tool_modules()) then 'extra_user_pro' else 'extra_user' end))
+              when l ->> 'module' = 'pos' then ', unlimited cashiers'
+              else ', ' || inc || ' users included' || case when l ? 'bundle' then ' in each program' else '' end end
+      || case when tills > 0 then ', ' || tills || ' extra ' || case when tills = 1 then 'till' else 'tills' end || ' × ' || billing_money(riyeser_price('extra_till')) else '' end
+      || case when k = 10 then ' (a year: 10 months)' else ' (a month)' end, 'amount', v));
+  end loop;
+  if abs(tot - o.amount) > 0.005 then rows := jsonb_build_array(jsonb_build_object('text', 'Riyeser: ' || billing_what(o), 'amount', o.amount)); end if;
+  if o.first_amount is not null and o.first_amount < o.amount then
+    rows := rows || jsonb_build_array(jsonb_build_object('text', '🐣 Early bird: half price for the first 12 months', 'amount', o.first_amount - o.amount));
+  end if;
+  return rows;
+end $$;

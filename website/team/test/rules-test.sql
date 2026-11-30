@@ -453,7 +453,7 @@ do $$ declare l json; begin
   l := public.company_licence((select id from public.workspaces where name = 'Island Traders'));
   assert (l -> 'modules' -> 'basic' ->> 'status') = 'trial', 'new company: basic on trial';
   assert (l -> 'modules' -> 'basic' ->> 'days_left')::int between 85 and 90, 'about 90 days';
-  assert (l -> 'seats' ->> 'included')::int = 3, 'three users included';
+  assert (l -> 'seats' ->> 'included')::int = 5, 'five users included (1 Dec 2026)';
   assert (l ->> 'company_code') like 'RIY-%', 'company code';
   begin perform public.company_licence((select id from public.workspaces where name = 'Island Traders' limit 0)); exception when others then null; end;
 end $$;
@@ -478,46 +478,48 @@ do $$ declare l json; m numeric; begin
   assert (l -> 'modules' -> 'payroll' ->> 'status') = 'cancelled' and not (l -> 'modules' -> 'payroll' ->> 'active')::boolean, 'payroll cancelled, ended';
   assert (l ->> 'extra_companies')::int = 1, 'extra companies';
   m := ((public.hq_company_licence(current_setting('test.ws_c')::uuid)) ->> 'monthly')::numeric;
-  assert m = (10 + 2 * 7) + (20 + 2 * 7) + 10, format('monthly estimate (US$): Basics 10 + Riyeser Link 20 (paid earlier), each with 3 + 2 extra users at 7, + 1 company 10 = 68, got %s', m);
+  assert m = (10 + 2 * 7) + (20 + 2 * 7) + 10, format('monthly estimate (US$): Basics 10 + Riyeser Link 20 (paid earlier), each with 5 + 2 extra users at 7, + 1 company 10 = 68, got %s', m);
   assert ((public.hq_licences()) ->> 'monthly_estimate')::numeric >= 68, 'total estimate';
   assert ((public.hq_licences()) ->> 'early_bird_left')::int = 100, 'early bird places';
 end $$;
--- Prices are in US$ a month per business: each paid program includes 3 people, then US$7 a person for that program
+-- Prices are in US$ a month per business: each paid program includes 5 people (3 until 1 Dec 2026), then US$7 a person for that program
 do $$ begin
-  assert public.riyeser_bill(array['plus', 'payroll'], 5, 0, 'monthly', false) = 68, '5 people with Plus + Payroll = (20 + 14) + (20 + 14) = 68';
-  assert public.riyeser_bill(array['plus', 'payroll', 'calls'], 5, 0, 'monthly', false) = 102, 'Plus + Payroll + Riyeser Link, 5 people = 68 + 20 + 14 = 102';
-  assert public.riyeser_bill(array['basic'], 3, 0, 'monthly', false) = 10, '3 people with Basics only = 10';
-  assert public.riyeser_bill(array['basic'], 1, 0, 'monthly', false) = 10, 'fewer than 3 people is still 10';
-  assert public.riyeser_bill(array['basic', 'plus'], 3, 0, 'monthly', false) = 20, 'Basics and Plus both on = the Plus price only';
-  assert public.riyeser_bill(array['basic', 'plus'], 5, 0, 'monthly', false) = 34, 'Basics and Plus, 5 people: users counted once';
-  assert public.riyeser_bill(array['calls'], 4, 0, 'monthly', false) = 27, 'Riyeser Link with 4 people = 20 + 7 = 27';
-  assert public.riyeser_bill(array['plus', 'payroll'], 5, 0, 'yearly', false) = 680, 'yearly = 10 months';
-  assert public.riyeser_bill(array['plus', 'payroll'], 5, 0, 'monthly', true) = 34, 'early bird = half';
-  assert public.riyeser_bill(array['plus', 'payroll'], 5, 0, 'yearly', true) = 340, 'yearly early bird';
-  assert public.riyeser_bill(array['calls'], 4, 0, 'yearly', false) = 270, 'Riyeser Link yearly';
-  assert public.riyeser_bill(array['basic'], 3, 2, 'monthly', false) = 30, 'extra companies 10 each';
-  assert public.riyeser_bill(array['basic'], 3, 1, 'monthly', true) = 15, 'early bird halves programs and users, not extra companies';
+  assert public.riyeser_bill(array['plus', 'payroll'], 7, 0, 'monthly', false) = 68, '7 people with Plus + Payroll = (20 + 14) + (20 + 14) = 68';
+  assert public.riyeser_bill(array['plus', 'payroll', 'calls'], 7, 0, 'monthly', false) = 102, 'Plus + Payroll + Riyeser Link, 7 people = 68 + 20 + 14 = 102';
+  assert public.riyeser_bill(array['basic'], 5, 0, 'monthly', false) = 10, '5 people with Basics only = 10';
+  assert public.riyeser_bill(array['basic'], 3, 0, 'monthly', false) = 10, 'fewer than 5 people is still 10';
+  assert public.riyeser_bill(array['basic', 'plus'], 5, 0, 'monthly', false) = 20, 'Basics and Plus both on = the Plus price only';
+  assert public.riyeser_bill(array['basic', 'plus'], 7, 0, 'monthly', false) = 34, 'Basics and Plus, 7 people: users counted once';
+  assert public.riyeser_bill(array['calls'], 6, 0, 'monthly', false) = 27, 'Riyeser Link with 6 people = 20 + 7 = 27';
+  assert public.riyeser_bill(array['plus', 'payroll'], 7, 0, 'yearly', false) = 680, 'yearly = 10 months';
+  assert public.riyeser_bill(array['plus', 'payroll'], 7, 0, 'monthly', true) = 34, 'early bird = half';
+  assert public.riyeser_bill(array['plus', 'payroll'], 7, 0, 'yearly', true) = 340, 'yearly early bird';
+  assert public.riyeser_bill(array['calls'], 6, 0, 'yearly', false) = 270, 'Riyeser Link yearly';
+  assert public.riyeser_bill(array['basic'], 5, 2, 'monthly', false) = 30, 'extra companies 10 each';
+  assert public.riyeser_bill(array['basic'], 5, 1, 'monthly', true) = 15, 'early bird halves programs and users, not extra companies';
   assert public.riyeser_bill(array['payroll'], 3, 2, 'monthly', false) = 20, 'extra companies only count with Accounting';
   assert public.riyeser_bill(array['as_built', 'pos', 'bookings'], 3, 0, 'monthly', false) = 50, 'As Built 10, POS 20 and Bookings 20';
   assert public.riyeser_bill(array[]::text[], 9, 0, 'monthly', false) = 0, 'free tools only = 0';
   assert public.riyeser_bill(array['basic', 'basic', 'link', 'central', 'pdf'], 3, 0, 'monthly', false) = 10, 'free programs and repeats add nothing';
-  assert public.riyeser_price('plus') = 20 and public.riyeser_price('calls') = 20 and public.riyeser_price('payroll') = 20 and public.riyeser_price('extra_user') = 7
+  assert public.riyeser_price('plus') = 20 and public.riyeser_price('calls') = 20 and public.riyeser_price('payroll') = 20 and public.riyeser_price('extra_user') = 7 and public.riyeser_price('users_included') = 5
     and public.riyeser_price('extra_till') = 15 and public.riyeser_price('bundle_business') = 99, 'price list';
   -- pricing v2 bundles: the bundle price replaces its programs' prices; extra users (US$7) and tills (US$15) still count
   assert public.riyeser_bill(array['basic', 'pos', 'calls'], 3, 0, 'monthly', false) = 50, 'no Shop bundle any more: 10 + 20 + 20 = 50';
-  assert public.riyeser_bill(array['basic', 'pos', 'calls'], 5, 0, 'monthly', false) = 78, '5 people: 50 + 2 extra in Basics and Link (POS has unlimited cashiers) = 78';
+  assert public.riyeser_bill(array['basic', 'pos', 'calls'], 5, 0, 'monthly', false) = 50, '5 people: all included (5 users each since 1 Dec 2026) = 50';
+  assert public.riyeser_bill(array['basic', 'pos', 'calls'], 7, 0, 'monthly', false) = 78, '7 people: 50 + 2 extra in Basics and Link (POS has unlimited cashiers) = 78';
   assert public.riyeser_bill(array['calls', 'payroll', 'basic'], 3, 0, 'monthly', false) = 50, 'no Office bundle any more: 50';
-  assert public.riyeser_bill(array['plus', 'payroll', 'pos', 'bookings', 'calls'], 3, 0, 'monthly', false) = 99, 'Business bundle = 99 (100 separately)';
-  assert public.riyeser_bill(array['plus', 'payroll', 'pos', 'bookings', 'calls', 'as_built'], 3, 0, 'monthly', false) = 109, 'Business + As Built = 109';
+  assert public.riyeser_bill(array['plus', 'payroll', 'pos', 'bookings', 'calls'], 3, 0, 'monthly', false) = 100, 'no Business bundle any more (1 Dec 2026): 100';
+  assert public.riyeser_bill(array['plus', 'payroll', 'pos', 'bookings', 'calls', 'as_built'], 3, 0, 'monthly', false) = 110, 'the five + As Built = 110';
   assert public.riyeser_bill(array['basic', 'pos', 'payroll', 'calls'], 3, 0, 'monthly', false) = 70, 'Basics 10 + POS, Payroll and Link 20 each = 70';
   assert public.riyeser_bill(array['basic', 'plus', 'pos', 'calls'], 3, 0, 'monthly', false) = 60, 'Plus instead of Basics: 20 + 20 + 20';
-  assert public.riyeser_bill(array['plus', 'payroll', 'pos', 'bookings', 'calls'], 3, 0, 'monthly', true) = 49.5, 'early bird halves bundles too';
-  assert public.riyeser_bill(array['plus', 'payroll', 'pos', 'bookings', 'calls'], 3, 0, 'yearly', false) = 990, 'Business yearly = 10 months';
+  assert public.riyeser_bill(array['plus', 'payroll', 'pos', 'bookings', 'calls'], 3, 0, 'monthly', true) = 50, 'the launch offer halves them';
+  assert public.riyeser_bill(array['plus', 'payroll', 'pos', 'bookings', 'calls'], 3, 0, 'yearly', false) = 1000, 'the five yearly = 10 months';
   assert public.riyeser_bill(array['pos'], 9, 0, 'monthly', false) = 20, 'POS: unlimited cashiers';
   assert (public.riyeser_plan(array['pos'], 3, null, 3, 0, 'monthly', false) ->> 'total')::numeric = 50, 'POS with 3 tills = 20 + 2 x 15';
-  assert (public.riyeser_plan(array['basic', 'pos', 'calls'], 3, '{"basic": 4, "calls": 8}', 2, 0, 'monthly', false) ->> 'total')::numeric = 10 + 7 + 20 + 15 + 20 + 35,
-    'users per program (Basics 4, Link 8) and 2 tills';
-  assert public.riyeser_plan(array['plus', 'payroll', 'pos', 'bookings', 'calls'], 3, null, 1, 0, 'monthly', false) ->> 'bundle' = 'business', 'says which bundle';
+  assert (public.riyeser_plan(array['basic', 'pos', 'calls'], 3, '{"basic": 6, "calls": 10}', 2, 0, 'monthly', false) ->> 'total')::numeric = 10 + 7 + 20 + 15 + 20 + 35,
+    'users per program (Basics 6, Link 10; 5 included) and 2 tills';
+  assert public.riyeser_plan(array['plus', 'payroll', 'pos', 'bookings', 'calls'], 3, null, 1, 0, 'monthly', false) ->> 'bundle' is null, 'no Business bundle';
+  assert exists (select 1 from public.riyeser_bundles() where id = 'business') and not exists (select 1 from public.riyeser_bundles_on_sale()), 'its name kept for old orders, none on sale';
   assert public.riyeser_plan(array['basic', 'pos', 'calls'], 3, null, 1, 0, 'monthly', false) ->> 'bundle' is null, 'no Shop bundle';
 end $$;
 -- The same on a real company (undone after): 5 people with Plus + Payroll paid, Basics paid as well, Link Plus off -> 84
@@ -2821,25 +2823,25 @@ end $$;
 set role authenticated;
 -- 100 businesses already have the launch offer (above): a new one still gets it
 select pg_temp.as_user_password_only('b1b1b1b1-0000-4000-8000-000000000001');
-do $$ declare q json := public.billing_quote(current_setting('pay.a')::uuid, array['plus', 'payroll'], 5, 'monthly'); begin
+do $$ declare q json := public.billing_quote(current_setting('pay.a')::uuid, array['plus', 'payroll'], 7, 'monthly'); begin
   assert (q ->> 'early_bird')::boolean and (q ->> 'due_now')::numeric = 34 and (q ->> 'amount')::numeric = 68, 'launch offer for everyone: half of 68';
 end $$;
 reset role; update public.company_plans set early_bird = false where workspace_id in (select id from public.workspaces where name like 'Early bird %'); set role authenticated;
 -- the owner (even before two-step sign-in) gets a quote from the same price list as the website, early bird included
 select pg_temp.as_user_password_only('b1b1b1b1-0000-4000-8000-000000000001');
 do $$ declare a uuid := current_setting('pay.a')::uuid; q json; begin
-  q := public.billing_quote(a, array['plus', 'payroll'], 5, 'monthly');
-  assert (q ->> 'amount')::numeric = 68 and (q ->> 'amount')::numeric = public.riyeser_bill(array['plus', 'payroll'], 5, 0, 'monthly', false), 'quote = riyeser_bill = 68';
+  q := public.billing_quote(a, array['plus', 'payroll'], 7, 'monthly');
+  assert (q ->> 'amount')::numeric = 68 and (q ->> 'amount')::numeric = public.riyeser_bill(array['plus', 'payroll'], 7, 0, 'monthly', false), 'quote = riyeser_bill = 68';
   assert (q ->> 'early_bird')::boolean and (q ->> 'first_amount')::numeric = 34 and (q ->> 'early_cycles')::int = 6, 'launch offer: half for 6 months';
   q := public.billing_quote(a, array['basic', 'plus', 'plus', 'link'], 3, 'yearly');
   assert (q ->> 'amount')::numeric = 200 and json_array_length(q -> 'modules') = 1, 'Basics and Plus = Plus only; free programs ignored; yearly = 10 months';
   -- pricing v2: users per program, POS tills, bundles; Riyeser Link counts at least everyone in the business
-  q := public.billing_quote(a, array['basic', 'pos', 'calls'], 3, 'monthly', '{"basic": 5, "calls": 1}', 3);
+  q := public.billing_quote(a, array['basic', 'pos', 'calls'], 3, 'monthly', '{"basic": 7, "calls": 1}', 3);
   assert (q ->> 'bundle') is null and (q ->> 'tills')::int = 3 and (q -> 'users' ->> 'calls')::int = (select count(*) from public.members where workspace_id = a)
-    and (q ->> 'amount')::numeric = 10 + 14 + 20 + 30 + 20 + 7 * greatest(0, (q -> 'users' ->> 'calls')::int - 3), format('quote: %s', q);
+    and (q ->> 'amount')::numeric = 10 + 14 + 20 + 30 + 20 + 7 * greatest(0, (q -> 'users' ->> 'calls')::int - 5), format('quote: %s', q);
   assert json_array_length(q -> 'lines') = 3, 'a line for each program';
   q := public.billing_quote(a, array['plus', 'payroll', 'pos', 'bookings', 'calls'], 3, 'monthly');
-  assert (q ->> 'bundle') = 'business' and (q ->> 'bundle_saves')::numeric = 1, format('Business bundle saves 1: %s', q);
+  assert (q ->> 'bundle') is null and (q ->> 'amount')::numeric = 100, format('no bundle: the five programs one by one: %s', q);
   begin perform public.billing_quote(a, array['plus'], 3, 'weekly'); raise exception 'weekly';
   exception when others then assert sqlerrm like 'Choose monthly or yearly%', sqlerrm; end;
   begin perform public.billing_start(a, array['link', 'pdf'], 3, 'monthly', 'bank'); raise exception 'free only';
@@ -2882,7 +2884,7 @@ reset role; set role authenticated;
 -- ---- bank transfer: an invoice; the licence is NOT on until HQ marks it paid (the free trial carries on)
 select pg_temp.as_user_password_only('b1b1b1b1-0000-4000-8000-000000000001');
 do $$ declare a uuid := current_setting('pay.a')::uuid; o json; b json; begin
-  o := public.billing_start(a, array['plus', 'payroll'], 5, 'monthly', 'bank');
+  o := public.billing_start(a, array['plus', 'payroll'], 7, 'monthly', 'bank');
   assert o ->> 'ref' like 'RI-1%' and o ->> 'status' = 'pending' and (o ->> 'amount')::numeric = 68 and (o ->> 'total')::numeric = 34, 'invoice for 34 (early bird of 68)';
   assert (o ->> 'due_date')::date = current_date + 14 and o -> 'seller' ->> 'name' = 'Riyeser' and o -> 'seller' ->> 'tax_label' = 'ABN', 'due in 14 days, seller from the Billing entity';
   assert coalesce(o -> 'seller' -> 'bank' ->> 'account_number', '') = '', 'bank details blank until HQ adds them';
@@ -2991,18 +2993,18 @@ end $$;
 -- ---- PayPal: the function starts it; webhooks (each applied once) do the rest
 -- S10: the first charge is when the free trial ends (PayPal's start_time), never today while it's free
 do $$ declare a uuid := current_setting('pay.a')::uuid; q json; te date := current_setting('pay.te')::date; o json; begin
-  q := public.billing_quote(a, array['calls'], 4, 'monthly');
+  q := public.billing_quote(a, array['calls'], 6, 'monthly');
   assert (q ->> 'charge_from')::date = te and not (q ->> 'charged_today')::boolean, 'S10 on a free trial: first charge when it ends ' || (q ->> 'charge_from');
   -- S10: open bank transfer invoices before PayPal: one for the same program, one for another
-  o := public.billing_start(a, array['calls'], 4, 'monthly', 'bank'); perform set_config('pay.s10same', o ->> 'ref', false);
+  o := public.billing_start(a, array['calls'], 6, 'monthly', 'bank'); perform set_config('pay.s10same', o ->> 'ref', false);
   o := public.billing_start(a, array['bookings'], 3, 'monthly', 'bank'); perform set_config('pay.s10other', o ->> 'ref', false);
 end $$;
 do $$ declare a uuid := current_setting('pay.a')::uuid; o json; begin
-  o := public.billing_start(a, array['calls'], 4, 'monthly', 'paypal');
+  o := public.billing_start(a, array['calls'], 6, 'monthly', 'paypal');
   assert (o ->> 'starts_on')::date = current_setting('pay.te')::date, 'S10 the PayPal order starts when the trial ends: ' || (o ->> 'starts_on');
   assert (o ->> 'amount')::numeric = 27 and (o ->> 'first_amount')::numeric = 13.5 and (o ->> 'early_cycles')::int = 6, 'Riyeser Link, 4 people: 27, launch offer 13.50';
   perform set_config('pay.o1', o ->> 'id', false);
-  o := public.billing_start(a, array['calls'], 4, 'monthly', 'paypal');   -- started again: the first (never approved) is replaced
+  o := public.billing_start(a, array['calls'], 6, 'monthly', 'paypal');   -- started again: the first (never approved) is replaced
   perform set_config('pay.o2', o ->> 'id', false);
   assert (select count(*) from json_array_elements(public.my_billing(a) -> 'orders') x where x ->> 'method' = 'paypal') = 1, 'one PayPal start shows';
 end $$;
@@ -3108,7 +3110,7 @@ do $$ declare a uuid := current_setting('pay.a')::uuid; d jsonb; n int; begin
   assert d ->> 'kind' = 'invoice' and d -> 'buyer' ->> 'name' = 'Pay Co' and d -> 'buyer' -> 'contact' ->> 'name' = 'Lisi'
      and d -> 'buyer' -> 'contact' ->> 'email' = 'lisi@pay.test', 'invoice copy: the business and its contact';
   assert (d ->> 'total')::numeric = 34 and jsonb_array_length(d -> 'lines') = 3 and d -> 'seller' ->> 'name' = 'Riyeser'
-     and d ->> 'what' = 'Accounting Plus, Payroll · 5 people · monthly', 'invoice copy: lines (2 programs + early bird), total, seller';
+     and d ->> 'what' = 'Accounting Plus, Payroll · 7 people · monthly', 'invoice copy: lines (2 programs + early bird), total, seller';
   assert (select sum((x ->> 'amount')::numeric) from jsonb_array_elements(d -> 'lines') x) = 34, 'the lines add up';
   select doc into d from public.billing_documents where kind = 'receipt' and workspace_id = a and doc ->> 'method' = 'bank';
   assert (d ->> 'total')::numeric = 34 and d ->> 'order_ref' = current_setting('pay.inv1') and d ->> 'period_to' is not null
@@ -4114,11 +4116,11 @@ do $$ declare w uuid; d uuid; s json; begin
   perform set_config('test.est_ws', w::text, false);
   assert public.billing_mods(array['estimate', 'basic']) = array['basic', 'estimate'], 'billable, in the usual order';
   assert public.riyeser_bill(array['estimate'], 3, 0, 'monthly', false) = 10, 'Estimate alone, 3 users: US$10';
-  assert public.riyeser_bill(array['estimate'], 5, 0, 'monthly', false) = 24, 'Estimate with 5 users: 10 + 2 x 7';
+  assert public.riyeser_bill(array['estimate'], 7, 0, 'monthly', false) = 24, 'Estimate with 5 users: 10 + 2 x 7';
   assert public.riyeser_bill(array['estimate'], 3, 0, 'yearly', false) = 100, 'yearly: 10 months';
   assert public.riyeser_bill(array['estimate'], 3, 0, 'monthly', true) = 5, 'early bird: half';
   assert public.riyeser_bill(array['basic', 'pos', 'calls', 'estimate'], 3, 0, 'monthly', false) = 60, 'Basics, POS, Link (50) + Estimate (10)';
-  assert public.riyeser_plan(array['plus', 'payroll', 'pos', 'bookings', 'calls', 'estimate'], 3, null, 1, 0, 'monthly', false) ->> 'bundle' = 'business', 'the bundle stays Business';
+  assert public.riyeser_plan(array['plus', 'payroll', 'pos', 'bookings', 'calls', 'estimate'], 3, null, 1, 0, 'monthly', false) ->> 'bundle' is null, 'no bundle';
   assert not exists (select 1 from public.riyeser_bundles() b where 'estimate' = any (b.mods)), 'not in any bundle';
   begin insert into public.company_modules (workspace_id, module) values (w, 'nope'); raise exception 'unknown program allowed';
   exception when check_violation then null; end;

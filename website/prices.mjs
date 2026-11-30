@@ -1,5 +1,5 @@
 // Riyeser prices (pricing v2): US dollars a month, per business (not per person). Change them here and every page follows.
-// Each paid program includes 3 users; each extra user is US$7 a month for that program. POS has unlimited cashiers
+// Each paid program includes 5 users (3 until 1 Dec 2026); each extra user is US$7 a month for that program. POS has unlimited cashiers
 // instead: 1 till included, US$15 a month for each extra till. Yearly = 10 months (2 months free).
 // The database keeps the same list in riyeser_price() and riyeser_plan() (website/team/team-chat.sql) for billing and
 // HQ's estimates, and team.js / hq.js have the same numbers: change them all.
@@ -12,22 +12,22 @@ export const PRICE = {
   as_built: 10,
   // Business Suite: US$20 a month each
   plus: 20,       // Accounting Plus (includes everything in Basics; never charged with Basics)
-  bookings: 20,   // 3 staff calendars included
+  bookings: 20,   // 5 staff calendars included
   calls: 20,      // Riyeser Link: chat, calls, desk phones, Riyeser Link Office, 20 GB of chat files (module id 'calls')
-  payroll: 20,    // 3 office users included (who run pay or approve timesheets); unlimited employees
+  payroll: 20,    // 5 office users included (who run pay or approve timesheets); unlimited employees
   pos: 20,        // 1 till included, unlimited cashiers
-  // Riyeser Pro Tools: 10 separate Windows programs (licence modules pro_*), US$10 a month each with 3 users included,
+  // Riyeser Pro Tools: 10 separate Windows programs (licence modules pro_*), US$10 a month each with 5 users included,
   // US$3 a month for each extra user, monthly or yearly (10 months for 12), never in a bundle and not part of the launch offer.
   pro_assets: 10, pro_desk: 10, pro_sign: 10, pro_inspect: 10, pro_vault: 10,
   pro_reports: 10, pro_fleet: 10, pro_compliance: 10, pro_automate: 10, pro_draw: 10,
   extra_user_pro: 3,
-  users_included: 3,
+  users_included: 5,
   extra_user: 7,
   tills_included: 1,
   extra_till: 15,
   extra_company: 10,
 };
-// Launch offer: 50% off each program, bundle, extra user and till for the first 6 months after the 90-day free trial,
+// Launch offer: 50% off each program, extra user and till for the first 6 months after the 90-day free trial,
 // for every business (replaced the early bird offer on 30 Nov 2026). Extra companies in Accounting stay full price.
 export const OFFER = { percent: 50, months: 6 };
 // What each collection costs, for the collection pages and the pricing page.
@@ -39,11 +39,9 @@ export const PRO_TOOLS = [['pro_assets', 'Assets'], ['pro_desk', 'Desk'], ['pro_
 export const isProTool = (m) => /^pro_/.test(m);
 export const extraUserPrice = (P, m) => (/^pro_/.test(m) ? P.extra_user_pro : P.extra_user);
 export const LOWEST = Math.min(...PAID.map(([m]) => PRICE[m]));
-// Bundles: one price for the programs together. Each program in a bundle still includes 3 users (extra users US$7,
-// extra tills US$15). Billing picks the bundle by itself when the programs chosen contain one.
-export const BUNDLES = [
-  { id: 'business', name: 'Business', mods: ['plus', 'bookings', 'calls', 'payroll', 'pos'], price: 99, who: 'Books, bookings, pay, the till and Riyeser Link', popular: true },
-];
+// Bundles: none since 1 Dec 2026 (the Business bundle ended; Shop and Office on 30 Nov). Every plan is priced program
+// by program. planPrice and riyeser_plan still apply a bundle if one is ever listed here and in riyeser_bundles_on_sale().
+export const BUNDLES = [];
 /** What a bundle's programs cost one by one. */
 export const separately = (b) => b.mods.reduce((n, m) => n + PRICE[m], 0);
 // Riyeser Link file storage per business, in GB (space for files shared in chat; not hosting).
