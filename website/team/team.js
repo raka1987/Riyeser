@@ -19,7 +19,7 @@
   // Prices are in US dollars a month per business (the full list is on riyeser.com/pricing.html, from website/prices.mjs).
   // PRICE is the same list as PRICE in website/prices.mjs and riyeser_price() in team-chat.sql (pay-test.js checks they agree).
   // Pricing v2: Riyeser Link (module 'calls') is a paid program; POS has tills (1 included) instead of users; bundles.
-  const PRICE = { basic: 10, plus: 30, bookings: 30, calls: 30, payroll: 30, pos: 30, as_built: 10, estimate: 10, users_included: 3, extra_user: 7, tills_included: 1, extra_till: 15, extra_company: 10 };
+  const PRICE = { basic: 10, plus: 20, bookings: 20, calls: 20, payroll: 20, pos: 20, as_built: 10, estimate: 10, users_included: 3, extra_user: 7, tills_included: 1, extra_till: 15, extra_company: 10 };
   const BUNDLES = []; // no bundles for now (1 Dec 2026)
   const PRICE_LINK = PRICE.calls;
   const PRICE_EXTRA_USER = PRICE.extra_user;   // each user after the 3 included, a month, per paid program
