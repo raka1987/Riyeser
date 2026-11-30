@@ -391,7 +391,7 @@
           <p class="small muted">The time becomes free straight away. The reason is kept on the customer's record.</p></div>` : ''}
         ${b.status === 'cancelled' ? `<p class="small" style="margin-top:12px"><b>Cancelled:</b> ${esc(b.reason || 'no reason given')}${b.lateFee ? ' · cancellation fee to bill' : ''}</p>` : ''}</div>
       ${live ? `<section class="card"><h2>Move or reassign</h2><div class="fields"><label class="f">Day<input class="i" id="mvd" type="date" value="${b.date}"></label><label class="f">Time<input class="i" id="mvt" type="time" step="60" value="${hm(b.start)}"></label>
-          <label class="f">Who<select class="i" id="mvs"><option value="">Anyone free</option>${eligible.map((x) => `<option value="${x.id}" ${x.id === b.staff ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label></div>
+          <label class="f">Who<select class="i" id="mvs"><option value="">Anyone free (Riyeser picks who's free)</option>${eligible.map((x) => `<option value="${x.id}" ${x.id === b.staff ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label></div>
         <div class="row" style="margin-top:12px"><button class="btn pri" id="mvgo" type="button" onclick="BK.moveIt('${b.id}',${b.version})">Save change</button><span class="small muted">Change the day, time or person, then press Save change. It's checked first: if that time isn't free, nothing changes.</span></div></section>` : ''}
       <div class="grid2"><section class="card"><h2>Details</h2><div class="kv">
           <span>Customer</span><b>${esc(c.name)}${c.company && c.company !== c.name ? ' · ' + esc(c.company) : ''}${c.id ? ` <a class="small" href="#customers?edit=${c.id}">Edit details</a>` : ''}${custWarn(c, b.id)}</b><span>Contact</span><span>${esc(c.phone || '—')}${c.email ? ` · <a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : ''}</span>
@@ -484,7 +484,9 @@
     try { await BK.cancel(id, fee, (why + (more ? `: ${more}` : '')).slice(0, 300)); route(); toast(fee ? 'Cancelled. The fee can be billed from this booking.' : 'Cancelled. The time is free again, and billing is locked.'); }
     catch (e) { btn.disabled = false; fail(e); } };
   BK.moveIt = async (id, v) => { const g = (x) => document.getElementById(x).value;
-    try { const b = await BK.move(id, v, { date: g('mvd'), at: g('mvt'), staff: g('mvs') }); route(); toast(`Saved: ${nice(b.date, { day: 'numeric', month: 'short' })} at ${hm(b.start)}${b.staff ? ' with ' + staff(b.staff).name : ''}.`); }
+    try { const anyone = !g('mvs'); const b = await BK.move(id, v, { date: g('mvd'), at: g('mvt'), staff: g('mvs') }); route();
+      const who = b.staff ? staff(b.staff).name : ''; const only = STAFF.length <= 1;
+      toast(`Saved: ${nice(b.date, { day: 'numeric', month: 'short' })} at ${hm(b.start)}${who ? ' with ' + who : ''}.${anyone && who && LIVE && LIVE.desktop ? (only ? ` ${who} is the only staff member set up.` : ` Anyone free: ${who} had the fewest jobs that day.`) : ''}`); }
     catch (e) { const b = B.find((x) => x.id === id); fail(e.code === 'conflict' && b ? new Error(why(svc(b.svc), g('mvd'), toMin(g('mvt')), b.mins, g('mvs') || null, b.id) + ' The booking stays where it was.') : e); } };
 
   // drag a booking on the day view to another time or person (snaps to 5 minutes; checked like any move)
@@ -788,7 +790,7 @@
   }
 
   // ---------------------------------------------------------------- router
-  window.toast = (t) => { const d = document.createElement('div'); d.className = 'toast'; d.setAttribute('role', 'status'); d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2600); };
+  window.toast = (t) => { const d = document.createElement('div'); d.className = 'toast'; d.setAttribute('role', 'status'); d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), Math.max(2600, String(t).length * 70)); };
   // BK-11: anything taken from the address bar is checked against what it should look like before it's used anywhere
   // (so a crafted link can't put script into the page or into a button).
   const ID = /^[A-Za-z0-9_-]{1,64}$/;

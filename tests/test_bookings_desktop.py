@@ -211,3 +211,19 @@ def test_delete_and_export_need_full_access(bk):
     assert c.get("/bk2/api/export/customers.csv").status_code == 403
     assert c.get("/bk2/api/customer-check?id=1").status_code == 403
     assert c.post("/bk2/api/customer-delete", json={"id": 1}).status_code == 403
+
+
+def test_anyone_free_spreads_the_work(bk):
+    """Owner, 30 Nov: 'Anyone free' always went back to Henry (first by name). Now the one with fewest jobs that day."""
+    a = book(bk, "09:00", bk["henry"]).get_json()
+    assert a["resources"] == [bk["henry"]]
+    b = book(bk, "13:00").get_json()                       # Henry has one that day, Ricky none: Ricky
+    assert b["resources"] == [bk["ricky"]]
+    c = book(bk, "11:00").get_json()                       # one each: by name, Henry
+    assert c["resources"] == [bk["henry"]]
+    # move Henry's 09:00 with Anyone free: Henry has 2 others? no: Henry 1 other (11:00), Ricky 1 (13:00): by name
+    m = bk["post"]("move", {"id": a["id"], "version": a["version"], "start_at": f"{MON} 09:00", "resource_id": None}).get_json()
+    assert m["resources"] == [bk["henry"]]
+    d = book(bk, "15:00", bk["henry"]).get_json()          # now Henry 3 that day, Ricky 1
+    m = bk["post"]("move", {"id": a["id"], "version": m["version"], "start_at": f"{MON} 09:00", "resource_id": None}).get_json()
+    assert m["resources"] == [bk["ricky"]] and d

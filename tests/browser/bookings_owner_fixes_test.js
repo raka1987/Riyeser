@@ -36,6 +36,13 @@ const SHOTS = process.env.SHOTS || '/tmp/bkpc';
   await pg.click('#mvgo'); await pg.waitForTimeout(1200);
   check(sql(`select r.name from bk2_allocations a join bk2_resources r on r.id=a.resource_id where a.booking_id='${b1}'`) === 'Ricky Mcculloch', 'Save change reassigned it to Ricky');
   check(/Assigned to\s*Ricky/.test(await pg.innerText('#root')), 'the booking shows Ricky');
+  // Anyone free with Henry booked elsewhere that day: Ricky keeps it (fewest jobs), and the message says why
+  sql(`INSERT INTO bk2_bookings (id, ref, service_id, contact_id, starts, ends, status, source) SELECT 'x1','BK-XTRA01', service_id, contact_id, '${d3} 14:00', '${d3} 15:00', 'booked', 'desk' FROM bk2_bookings WHERE id='${b1}';
+       INSERT INTO bk2_allocations (booking_id, resource_id, hold_from, hold_to, qty) SELECT 'x1', id, '${d3} 14:00', '${d3} 15:00', 1 FROM bk2_resources WHERE name LIKE 'Henry%'`);
+  await pg.reload(); await pg.waitForSelector('#mvs'); await pg.selectOption('#mvs', ''); await pg.click('#mvgo'); await pg.waitForTimeout(900);
+  const t = await pg.innerText('.toast').catch(() => '');
+  check(/with Ricky Mcculloch\. Anyone free: Ricky Mcculloch had the fewest jobs that day/.test(t), 'Anyone free picks the person with fewest jobs, and says so: ' + t);
+  sql("DELETE FROM bk2_allocations WHERE booking_id='x1'; DELETE FROM bk2_bookings WHERE id='x1'");
   // a real change from another screen while typing: the bar comes (and only then)
   await pg.goto(U + '/bk2/#customers?edit=new'); await pg.waitForSelector('input[name=name]'); await pg.fill('input[name=name]', 'Half typed');
   sql(`UPDATE bk2_bookings SET notes='changed elsewhere', version=version+1 WHERE id='${b1}'`);

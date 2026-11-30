@@ -193,7 +193,17 @@ def pick(db, svc, start, end, quant=1, pref=None, override=False, skip=None):
     for kind, need in needs_of(db, svc["id"]):
         found = 0
         pref_kind = db.execute("SELECT kind FROM bk2_resources WHERE id=?", (pref,)).fetchone() if pref else None
-        for r in db.execute("SELECT * FROM bk2_resources WHERE active=1 AND kind=? ORDER BY lower(name), id", (kind,)):
+        rows = db.execute("SELECT * FROM bk2_resources WHERE active=1 AND kind=? ORDER BY lower(name), id", (kind,)).fetchall()
+        if not pref and kind == "staff" and len(rows) > 1:
+            # "Anyone free" (owner, 30 Nov: it always went back to Henry, first by name): the person with the fewest
+            # jobs that day gets it; the same number: by name
+            day = start.strftime("%Y-%m-%d")
+            load = {x["resource_id"]: x["n"] for x in db.execute(
+                "SELECT a.resource_id, COUNT(*) AS n FROM bk2_allocations a JOIN bk2_bookings b ON b.id=a.booking_id"
+                " WHERE substr(b.starts,1,10)=? AND b.id IS NOT ? AND b.status NOT IN ('cancelled','no_show')"
+                " GROUP BY a.resource_id", (day, skip))}
+            rows = sorted(rows, key=lambda x: load.get(x["id"], 0))     # stable: by name within the same count
+        for r in rows:
             if found >= need:
                 break
             if r["id"] in got or (pref and pref_kind and pref_kind["kind"] == kind and r["id"] != pref):
