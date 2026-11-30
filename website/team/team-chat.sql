@@ -1606,16 +1606,13 @@ begin
   perform hq_log('licence.module', json_build_object('workspace_id', ws, 'module', mod, 'status', new_status, 'trial_ends', trial_end, 'paid_until', paid_to)::jsonb);
 end $$;
 
--- HQ: extra users, extra companies, monthly or yearly, early bird (first 100 businesses only).
+-- HQ: extra users, extra companies, monthly or yearly, launch offer (the early_bird columns: half price for 6 months).
 create or replace function public.hq_set_plan(ws uuid, users_extra int, companies_extra int, billing_period text, is_early_bird boolean) returns void
   language plpgsql security definer set search_path = public as $$
 declare was boolean;
 begin
   perform hq_need(array['licences.manage']);
   select early_bird into was from company_plans where workspace_id = ws;
-  if is_early_bird and not coalesce(was, false) and (select count(*) from company_plans where early_bird) >= 100 then
-    raise exception 'The early bird offer is full: 100 businesses already have it.';
-  end if;
   insert into company_plans (workspace_id, extra_users, extra_companies, billing, early_bird, early_bird_since)
     values (ws, users_extra, companies_extra, billing_period, is_early_bird, case when is_early_bird then current_date end)
   on conflict (workspace_id) do update set extra_users = excluded.extra_users, extra_companies = excluded.extra_companies,
@@ -1636,15 +1633,16 @@ begin perform hq_set_module(ws, 'calls', 'active', null, until); end $$;
 create or replace function public.riyeser_price(item text) returns numeric
   language sql immutable set search_path = public as $$
   select (case item
-    when 'basic' then 25 when 'plus' then 39 when 'bookings' then 25 when 'calls' then 20   -- calls = Riyeser Link
-    when 'payroll' then 25 when 'pos' then 29 when 'as_built' then 29
-    when 'estimate' then 20          -- Riyeser Estimate (after its 90 days from first use; not in any bundle)
+    -- Pro Tools US$10 a month each, Business Suite US$20 a month each (pricing v3, 30 Nov 2026)
+    when 'basic' then 10 when 'plus' then 20 when 'bookings' then 20 when 'calls' then 20   -- calls = Riyeser Link
+    when 'payroll' then 20 when 'pos' then 20 when 'as_built' then 10
+    when 'estimate' then 10          -- Riyeser Estimate (after its 90 days from first use; not in any bundle)
     when 'users_included' then 3     -- users included in each paid program (POS: unlimited cashiers instead)
     when 'extra_user' then 7         -- each user over that, for each paid program
     when 'tills_included' then 1     -- POS: checkout counters included
     when 'extra_till' then 15        -- each extra till
     when 'extra_company' then 10     -- each extra company in Accounting
-    when 'bundle_shop' then 59 when 'bundle_office' then 59 when 'bundle_business' then 99
+    when 'bundle_business' then 99   -- the Shop and Office bundles ended on 30 Nov 2026
     else 0 end)::numeric
 $$;
 
@@ -1652,8 +1650,6 @@ $$;
 create or replace function public.riyeser_bundles() returns table (id text, name text, mods text[], price numeric)
   language sql immutable set search_path = public as $$
   select b.id, b.name, b.mods, public.riyeser_price('bundle_' || b.id) from (values
-    ('shop', 'Shop bundle', array['basic', 'pos', 'calls']),
-    ('office', 'Office bundle', array['basic', 'payroll', 'calls']),
     ('business', 'Business bundle', array['plus', 'bookings', 'calls', 'payroll', 'pos'])) b(id, name, mods)
 $$;
 
@@ -5829,7 +5825,7 @@ grant execute on function public.channel_can_manage(uuid), public.channel_rename
 -- ================================================================ Payments: PayPal subscriptions and bank transfer invoices
 -- The business's owner pays on their Riyeser home ("Add to my plan / Pay"). The amount always comes from riyeser_bill
 -- (the same price list as website/prices.mjs): each program's price, 3 users included, then the extra-user price each,
--- per program; yearly = 10 months; early bird = half for the first 12 months (the first 100 businesses to buy).
+-- per program; yearly = 10 months; launch offer (early_bird) = half for the first 6 months, for every business.
 --  * PayPal (card or PayPal balance): the "paypal" Edge Function (supabase/functions/paypal on main) creates ONE PayPal
 --    subscription for the whole plan, priced for this business (the plan's price is set per subscription), and PayPal's
 --    webhooks come back through it to billing_paypal_event (service role only). Each event is applied once.
@@ -6055,7 +6051,7 @@ begin
     'paid_until', null, 'days_left', case when te >= current_date then te - current_date end, 'practice', true);
 end $$;
 -- What this business would pay: the regular amount, and the early bird price for its first 12 months if it has it
--- (or can still get it: fewer than 100 businesses have it and this one hasn't paid before).
+-- (or can still get it: this business hasn't paid before).
 -- users: {module: users} (anyone missing: people); Riyeser Link counts at least everyone in the business (the free
 -- accountant left out). tills: POS checkout counters (1 included). Bundles are applied by riyeser_plan.
 -- PAYPAL-LIVE buy_now: "Buy now: start my paid plan today": the first payment is today, whatever is left of the free trial.
@@ -6084,18 +6080,21 @@ begin
     max(case when s ->> 'status' = 'trial' then (s ->> 'days_left')::int end), max(case when s ->> 'status' = 'trial' then (s ->> 'trial_ends')::date end)
     into charge, trial_left, trial_end from (select billing_module_state(ws, x) s from unnest(m) x) q;
   if coalesce(buy_now, false) then charge := current_date; end if;
+  -- Launch offer (replaced the early bird on 30 Nov 2026): every business gets half price for its first 6 months of paid
+  -- programs. The early_bird columns keep their names; early_bird_since is when the offer started for the business.
   select early_bird_since into since from company_plans where workspace_id = ws and early_bird;
-  if since is not null then eb := since > current_date - 365;
+  if since is not null then eb := since > (current_date - interval '6 months')::date;
   else
-    eb := (select count(*) from company_plans where early_bird) < 100
-      and not exists (select 1 from billing_payments bp join billing_orders bo on bo.id = bp.order_id
+    eb := not exists (select 1 from billing_payments bp join billing_orders bo on bo.id = bp.order_id
                       where bp.workspace_id = ws and bp.status = 'completed' and not billing_practice_live(bo));
     since := current_date;
   end if;
   if eb and regular > 0 then
     half := (riyeser_plan(m, p, u, t, 0, billing_period, true) ->> 'total')::numeric;
     months := (extract(year from age(current_date, since)) * 12 + extract(month from age(current_date, since)))::int;
-    cycles := case when billing_period = 'yearly' then 1 else greatest(1, 12 - months) end;
+    -- monthly: half price for the months left of the 6; yearly: the first year is 6 months at half and 6 at full price
+    if billing_period = 'yearly' then half := round((half + regular) / 2, 2); cycles := 1;
+    else cycles := greatest(1, 6 - months); end if;
   else eb := false; end if;
   return json_build_object('modules', to_json(m), 'people', p, 'billing', billing_period, 'currency', 'USD', 'amount', regular,
     'early_bird', eb, 'first_amount', half, 'early_cycles', cycles, 'due_now', coalesce(half, regular),

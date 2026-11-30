@@ -28,6 +28,26 @@ const ALL_TOOLS = [
     icon: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/>' },
 ];
 
+// A short run-down shown on each tool's page: what it does, then how to use it in three steps.
+export const HOW_TO = {
+  qr: { what: 'Makes a QR code that people scan with their phone camera to open your website, menu, Wi-Fi, contact details and more.',
+    steps: ['Choose what the QR code is for, such as a website, Wi-Fi or a contact', 'Type the details, and pick colours or add your logo if you like', 'Download it as PNG, SVG or JPG and put it on signs, menus, cards or flyers'] },
+  convert: { what: 'Changes a file from one type to another — PDF to Word, Word to PDF, photos to JPG or PDF, Excel to CSV and more. Files stay on your device.',
+    steps: ['Pick “Convert from” and “Convert to”, or tap one of the popular choices', 'Add your files — drag them in or choose them', 'Press Convert, then download the new files'] },
+  calc: { what: 'Quick business sums: add or remove sales tax, VAT or GST, work out margin and markup, discounts, percentage change and loan repayments.',
+    steps: ['Choose a calculator from the list', 'Enter your amounts — for tax, type your rate or pick your country for a suggested rate', 'Press Calculate, then copy or print the result'] },
+  notes: { what: 'A private notebook for notes, meeting minutes and checklists. Notes save by themselves on this device — nothing is uploaded.',
+    steps: ['Press New note and start typing — it saves as you go', 'Find notes again with search, or pin the ones you use most', 'Download a backup now and then to keep a copy or move to another device'] },
+  tasks: { what: 'A simple to-do list for work: due dates, priorities, checklists and tasks that repeat daily, weekly or monthly.',
+    steps: ['Type a task and press Add — set a due date, priority or repeat if needed', 'Tick tasks off when done; repeating tasks come back by themselves', 'Use Today and Upcoming to see what’s next, and Export to keep a copy'] },
+  scan: { what: 'Turns paper into a neat PDF using your phone or computer camera — straightens and crops each page for you.',
+    steps: ['Take a photo of each page, or upload photos you already have', 'Drag the corners to fit the page, and reorder or rotate pages', 'Press Export scan to download a PDF'] },
+  templates: { what: 'Ready-made business letters, office forms and safety templates you can fill in and download.',
+    steps: ['Search or browse for the template you need', 'Fill in the boxes — the preview updates as you type', 'Download it as Word or PDF, or get a blank copy to fill in later'] },
+  image: { what: 'Resize, crop, rotate, compress and change the format of photos for websites, social media and print.',
+    steps: ['Upload an image or drag it in', 'Choose what to do — resize, crop, rotate or compress — and check the preview', 'Download the finished image'] },
+};
+
 export const TOOLS = ALL_TOOLS.filter((t) => HOSTED_TOOLS || !t.hosted);
 export const CATEGORIES = ['All', 'Create', 'Files', 'Business', 'Organise'];
 export const toolBySlug = (slug) => TOOLS.find((t) => t.slug === slug);

@@ -1,0 +1,77 @@
+// The Riyeser product catalogue: every product on the website, in three collections. The header menus, search,
+// filters, home page, collection pages, product pages and the sitemap all read this list, so counts are never typed.
+//   status: 'live' | 'dev' (in development: an information page only, no trial, no price)
+//   href:   where the card goes (a live tool opens on its own page; a program its details page)
+//   logo:   assets/apps/<logo>.png    photo: assets/photos/<photo> (optional)
+// Display names have no "Riyeser" or "r." prefix; ids and addresses stay as they are.
+
+export const COLLECTIONS = [
+  { id: 'free', name: 'Free Tools', short: 'Free', href: 'tools/', color: 'free', icon: 'gift', mark: 'col-free-tools',
+    tagline: 'Everyday essentials. Always free.', blurb: 'Everyday essentials for work, study and personal use.',
+    hero: 'Quick tools that open in your browser, on any device. No account and nothing to pay.' },
+  { id: 'pro', name: 'Pro Tools', short: 'Pro', href: 'pro/', color: 'pro', icon: 'bolt', mark: 'col-pro-tools',
+    tagline: 'Professional tools. Powerful results.', blurb: 'Professional applications for specialised work and industries.',
+    hero: 'Focused programs for invoicing, simple books, PDFs, estimating and specialist work. US$10 a month each, 3 users included.' },
+  { id: 'business', name: 'Business Suite', short: 'Business', href: 'business/', color: 'business', icon: 'stack', mark: 'col-business-tools',
+    tagline: 'Everything your business needs to operate.', blurb: 'Complete business management software for growing organisations.',
+    hero: 'Accounting, payroll, point of sale, bookings and team communications that share one company file. US$20 a month each, 3 users included.' },
+];
+
+const tool = (id, name, summary, tasks, photo = null) => ({ id, name, collection: 'free', status: 'live', summary, tasks, logo: `tool-${id}`, href: `/tools/${id}/`, newTab: true, photo, price: 'free' });
+const prog = (id, name, collection, summary, tasks, extra = {}) => ({ id, name, collection, status: 'live', summary, tasks, logo: id, href: `programs/${id}.html`, ...extra });
+const dev = (id, name, collection, summary, tasks, extra = {}) => ({ id, name, collection, status: 'dev', summary, tasks, logo: id, href: `products/${id}.html`, ...extra });
+
+export const PRODUCTS = [
+  // ---- Free Tools (browser tools at riyeser.com/tools/<id>/) ----
+  tool('qr', 'QR', 'Create QR codes for menus, Wi-Fi, websites and contacts.', 'qr code menu wifi website business card contact', 'hero-cafe-till-900.webp'),
+  tool('convert', 'Convert', 'Convert files: PDF to Word, Word to PDF, photos and spreadsheets.', 'convert pdf word docx csv excel xlsx jpg heic png image file', 'team-workshop.webp'),
+  tool('calc', 'Calc', 'Sales tax, margin, markup, discount and loan calculators.', 'calculator gst vat sales tax margin markup discount loan percentage'),
+  tool('notes', 'Notes', 'Notes, meeting minutes and checklists that save as you type.', 'notes notebook minutes checklist'),
+  tool('tasks', 'Tasks', 'To-dos with due dates, priorities and repeating tasks.', 'tasks to-do todo list due dates reminders repeat'),
+  tool('scan', 'Scan', 'Scan paper with your camera and save a PDF.', 'scan scanner camera document pdf receipt'),
+  tool('templates', 'Templates', 'Business letters, office forms and safety templates.', 'templates letter form safety minutes word pdf'),
+  tool('image', 'Image', 'Resize, crop, rotate and compress photos.', 'image photo resize crop compress rotate jpg png webp'),
+  { ...tool('transfer', 'Transfer', 'Send large files with a password-protected link.', 'share send large files transfer link'), status: 'dev', href: 'products/transfer.html', newTab: false },
+  { ...tool('forms', 'Forms', 'Build surveys, feedback and registration forms.', 'forms survey feedback registration questionnaire'), status: 'dev', href: 'products/forms.html', newTab: false },
+
+  // ---- Pro Tools (US$10 a month each) ----
+  prog('invoices', 'Invoices', 'pro', 'Quotes, invoices and getting paid, on your PC.', 'invoice quote bill customer payment statement who owes', { mod: 'invoices', shot: 'invoices-list' }),
+  prog('accounting-basics', 'Accounting Basics', 'pro', 'Invoices, stock, bills, expense claims and the main reports.', 'accounting books stock inventory bills expenses gst reports profit', { mod: 'basic', shot: 'basics-dash' }),
+  prog('pdf', 'PDF', 'pro', 'Open, fill in, sign, edit and combine PDFs.', 'pdf edit sign fill form combine split redact convert word excel', { mod: 'pdf', shot: 'pdf-tools' }),
+  prog('estimate', 'Estimate', 'pro', 'Measure on a plan, a photo or the map, then quote.', 'estimate measure quote construction plan roofing fencing trades', { mod: 'estimate', photo: 'team-site-plans.webp' }),
+  dev('inspect', 'Inspect', 'pro', 'Digital inspections and safety checklists on site.', 'inspection safety checklist site audit', { photo: 'team-site-laptop.webp' }),
+  dev('assets', 'Assets', 'pro', 'Manage and track your equipment and its servicing.', 'assets equipment register servicing maintenance tracking', { photo: 'team-warehouse.webp' }),
+  dev('sign', 'Sign', 'pro', 'Send documents for signature and track who has signed.', 'sign signature esign document agreement'),
+  dev('vault', 'Vault', 'pro', 'Keep important business records in one organised place.', 'vault records documents storage certificates'),
+  dev('reports', 'Reports', 'pro', 'Business reports and dashboards from your Riyeser data.', 'reports dashboard analytics kpi'),
+  dev('fleet', 'Fleet', 'pro', 'Vehicles, servicing, registrations and drivers.', 'fleet vehicles cars trucks servicing registration drivers'),
+  dev('compliance', 'Compliance', 'pro', 'Licences, certificates and renewal dates in one list.', 'compliance licence certificate renewal expiry'),
+  dev('desk', 'Desk', 'pro', 'Customer requests and support in one shared inbox.', 'desk helpdesk support requests tickets'),
+  dev('draw', 'Draw', 'pro', 'Draw and mark up plans and layouts for installers.', 'draw plans drawing layout markup installer'),
+  dev('automate', 'Automate', 'pro', 'Automate everyday steps between your Riyeser programs.', 'automate automation workflow rules'),
+
+  // ---- Business Suite (US$20 a month each; Central and Documents are free) ----
+  prog('accounting', 'Accounting', 'business', 'Complete business accounting: bank reconciliation, BAS/GST, jobs and budgets.', 'accounting books bank reconciliation bas gst vat journal budget balance sheet', { mod: 'plus', photo: 'team-office.webp', shot: 'plus-dash' }),
+  prog('payroll', 'Payroll', 'business', 'Rosters, time clock, timesheets, pay runs and payslips.', 'payroll pay run payslip roster timesheet time clock staff leave', { mod: 'payroll', shot: 'payroll-run' }),
+  prog('pos', 'POS', 'business', 'Point of sale for shops, cafés and restaurants.', 'pos point of sale till checkout retail cafe restaurant kitchen', { mod: 'pos', photo: 'retail.webp', shot: 'pos-till' }),
+  prog('bookings', 'Bookings', 'business', 'Appointments, tables and jobs, with on-site sign-off.', 'bookings appointments calendar tables jobs schedule reminders', { mod: 'bookings', photo: 'appointments-salon.webp', shot: 'bookings-week' }),
+  prog('link', 'Link', 'business', 'Team chat, calls and desk phones.', 'link chat messages calls phones team communication', { mod: 'calls', shot: 'link-chat' }),
+  prog('link-office', 'Link Office', 'business', 'Your office desk-phone system. Comes with Link.', 'phone system desk phones extensions pbx voip', { with: 'link', shot: 'central-comms' }),
+  prog('central', 'Central', 'business', 'The home screen that installs and updates every program.', 'central home dashboard install update', { price: 'free', shot: 'central-home' }),
+  prog('documents', 'Documents', 'business', 'Scan, file and find every office document.', 'documents files scan folders search ocr', { price: 'free', shot: 'documents-inbox' }),
+];
+
+// The home page's "Featured applications" (the brief's five).
+export const FEATURED = ['qr', 'convert', 'inspect', 'assets', 'accounting'];
+
+/** Products in a collection, in catalogue order. */
+export const inCollection = (c) => PRODUCTS.filter((p) => p.collection === c);
+export const productById = (id) => PRODUCTS.find((p) => p.id === id);
+
+// Checks: unique ids, every collection known.
+{ const seen = new Set();
+  for (const p of PRODUCTS) {
+    if (seen.has(p.id)) throw new Error(`catalogue: duplicate id ${p.id}`);
+    seen.add(p.id);
+    if (!COLLECTIONS.some((c) => c.id === p.collection)) throw new Error(`catalogue: unknown collection for ${p.id}`);
+  } }

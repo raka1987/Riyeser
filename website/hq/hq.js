@@ -44,8 +44,8 @@
   // List prices: US dollars a month per business (the same as riyeser_price() in team-chat.sql and website/prices.mjs).
   // Each paid program includes 3 users, then US$7 a month each for that program; Plus includes Basics (never both).
   // POS: 1 till included (unlimited cashiers), US$15 a till after. Bundles replace their programs' prices (riyeser_plan).
-  const PRICE = { basic: 25, plus: 39, bookings: 25, calls: 20, payroll: 25, pos: 29, as_built: 29, estimate: 20, users_included: 3, extra_user: 7, tills_included: 1, extra_till: 15, extra_company: 10 };
-  const BUNDLES = [{ id: 'shop', name: 'Shop', mods: ['basic', 'pos', 'calls'], price: 59 }, { id: 'office', name: 'Office', mods: ['basic', 'payroll', 'calls'], price: 59 },
+  const PRICE = { basic: 10, plus: 20, bookings: 20, calls: 20, payroll: 20, pos: 20, as_built: 10, estimate: 10, users_included: 3, extra_user: 7, tills_included: 1, extra_till: 15, extra_company: 10 };
+  const BUNDLES = [
     { id: 'business', name: 'Business', mods: ['plus', 'bookings', 'calls', 'payroll', 'pos'], price: 99 }];
   /** The same sums as riyeser_plan in team-chat.sql: each program + US$7 per user over 3 (POS: tills), the best bundle. */
   function planOf(mods, users, tills) {
@@ -411,14 +411,14 @@
     const linesOf = (o) => { const k = o.billing === 'yearly' ? 10 : 1;
       const rows = planOf(o.modules, o.users || o.people, o.tills).lines.map((l) => ({ text: `${l.name}${k === 10 ? ' (a year: 10 months)' : ' (a month)'}`, amount: l.monthly * k }));
       if (Math.abs(rows.reduce((a, r) => a + r.amount, 0) - o.amount) > 0.005) return [{ text: 'Riyeser: ' + whatOf(o), amount: o.amount }];
-      if (o.first_amount != null && o.first_amount < o.amount) rows.push({ text: '🐣 Early bird: half price for the first 12 months', amount: o.first_amount - o.amount }); return rows; };
+      if (o.first_amount != null && o.first_amount < o.amount) rows.push({ text: 'Launch offer: half price for the first 6 months', amount: o.first_amount - o.amount }); return rows; };
     const docOrder = (o) => (o.method !== 'bank' ? null : bDocs[o.ref] || (bDocs[o.ref] = { kind: 'invoice', ref: o.ref, issued_at: o.created_at, due_date: o.due_date, seller: JSON.parse(JSON.stringify(entity)),
       buyer: buyerOf(o.workspace_id), what: whatOf(o), lines: linesOf(o), total: o.total, currency: 'USD', method: 'bank', reference: o.ref }));
     const orderOf = (p) => bOrders.find((o) => o.ref === p.order_ref) || {};
     const periodFrom = (p, o) => (p.period_to ? addMonths(p.period_to, o.billing === 'yearly' ? -12 : -1) : null);
     const docPay = (p) => { if (p.status !== 'completed' || !p.ref) return null; if (bDocs[p.ref]) return bDocs[p.ref]; const o = orderOf(p); const pf = periodFrom(p, o);
       return (bDocs[p.ref] = { kind: 'receipt', ref: p.ref, issued_at: p.at, order_ref: o.ref, seller: JSON.parse(JSON.stringify(entity)), buyer: buyerOf(p.workspace_id), what: whatOf(o),
-        period_from: pf, period_to: p.period_to, lines: [{ text: `Riyeser: ${whatOf(o)}${pf ? `, ${dmy(pf)} – ${dmy(p.period_to)}` : ''}${p.amount < o.amount - 0.005 ? ' (early bird)' : ''}`, amount: p.amount }],
+        period_from: pf, period_to: p.period_to, lines: [{ text: `Riyeser: ${whatOf(o)}${pf ? `, ${dmy(pf)} – ${dmy(p.period_to)}` : ''}${p.amount < o.amount - 0.005 ? ' (launch offer)' : ''}`, amount: p.amount }],
         total: p.amount, currency: 'USD', method: p.method, method_ref: p.method === 'paypal' ? p.provider_ref : null }); };
     const orderOut = (o) => ({ ...o, next_amount: o.method === 'paypal' && o.first_amount != null ? o.first_amount : o.amount, doc: docOrder(o) });
     const payOut = (p) => { const o = orderOf(p); return { ...p, modules: o.modules, module_names: o.module_names || p.module_names, people: o.people, billing: o.billing, period_from: periodFrom(p, o), doc: docPay(p) }; };
@@ -1613,7 +1613,7 @@
   const perWord = (o) => (o.billing === 'yearly' ? 'a year' : 'a month');
   // "US$52 (early bird) · then US$104 a month"
   const orderAmount = (o) => (o.first_amount != null && Number(o.first_amount) < Number(o.amount)
-    ? `<span class="nowrap">${money(o.first_amount)} (early bird)</span><small>then ${money(o.amount)} ${perWord(o)}</small>` : `${money(o.total)}<small>${perWord(o)}</small>`);
+    ? `<span class="nowrap">${money(o.first_amount)} (launch offer)</span><small>then ${money(o.amount)} ${perWord(o)}</small>` : `${money(o.total)}<small>${perWord(o)}</small>`);
   // An invoice or receipt number: it opens the customer's copy (when the database has kept one).
   const docRef = (ref, doc, extra) => { if (!ref) return '<span class="code">—</span>'; if (!doc) return `<span class="code">${esc(ref)}</span>`;
     S.docs = S.docs || {}; S.docs[ref] = { doc, ...extra }; return `<button class="lnk doc" data-doc="${esc(ref)}" title="Open the customer's copy">${esc(ref)}</button>`; };
@@ -2153,7 +2153,7 @@
         <label class="f"><span>Extra users <small class="muted">(${L.seats.used} people now; ${L.seats.included} included in each program, then US$${PRICE.extra_user} each per program)</small></span><input type="number" min="0" name="users" value="${L.seats.extra}"${manage ? '' : ' disabled'}></label>
         <label class="f"><span>Extra companies</span><input type="number" min="0" name="cos" value="${L.extra_companies}"${manage ? '' : ' disabled'}></label>
         <label class="f"><span>Billing</span><select name="billing"${manage ? '' : ' disabled'}><option value="monthly"${L.billing === 'monthly' ? ' selected' : ''}>Monthly</option><option value="yearly"${L.billing === 'yearly' ? ' selected' : ''}>Yearly (2 months free)</option></select></label>
-        <label class="opt"><input type="checkbox" name="eb"${L.early_bird ? ' checked' : ''}${manage ? '' : ' disabled'}> Early bird: half price for the first 12 months</label>
+        <label class="opt"><input type="checkbox" name="eb"${L.early_bird ? ' checked' : ''}${manage ? '' : ' disabled'}> Launch offer: half price for the first 6 months</label>
         ${manage ? '<div><button class="btn p sm">Save plan</button></div>' : '<p class="muted small">Owners and Finance can change plans.</p>'}</form></div>
       ${storageCard(c.storage, manage)}
       ${X && X.offers && X.offers.length ? `<div class="card scroll" id="offCard" style="margin-top:14px"><h3>Free periods <small>· ${X.offers.length}</small></h3>${offersTable(X.offers)}</div>` : ''}`;
@@ -3053,7 +3053,7 @@
       <div class="tiles">${tile('Received last 30 days', pr ? money(pr.total) : '—', pr ? `${num(pr.count)} payment${Number(pr.count) === 1 ? '' : 's'} · <a href="#/payments">Invoices &amp; payments</a>` : 'payments not connected yet')}
         ${tile('Monthly recurring', real ? money(L.monthly_recurring) : '—', `${real ? `${num(L.recurring_count)} subscription${Number(L.recurring_count) === 1 ? '' : 's'} and paid invoices · ` : ''}<span class="est">list-price estimate ${money(L.monthly_estimate)}</span>`)}
         ${tile('Paying companies', num(L.paying_companies), 'at least one paid program')}
-        ${tile('Early bird places left', num(L.early_bird_left), `of 100 · ${num(L.early_bird_used)} taken`)}</div>
+        ${tile('On the launch offer', num(L.early_bird_used), 'businesses: half price for 6 months')}</div>
       <div class="grid g2 licgrid"><div class="card scroll"><h3>By program <small>· click a row or a number to see the businesses</small></h3><table class="tbl lictbl" id="licTbl"><thead><tr><th>Program</th><th class="n">Paid</th><th class="n">On trial</th><th class="n">Ended</th></tr></thead><tbody>
         ${rows.map((x) => `<tr class="click" data-lrow="${x.module}"><td><b>${esc(modName(x.module))}</b></td>${cell(x, 'active_paid', 'paid')}${cell(x, 'on_trial', 'trial')}${cell(x, 'ended', 'ended')}</tr>`).join('')}</tbody></table></div>
       <div class="card" id="endSoon"><h3>Ending soon <small>· next 14 days · follow up before they lapse</small></h3>${ends.length ? `<table class="tbl endtbl"><thead><tr><th>Company</th><th>Programs</th><th class="n">Days</th></tr></thead><tbody>
