@@ -2824,8 +2824,11 @@ set role authenticated;
 -- 100 businesses already have the founding price (above): a new one still gets it (500 places)
 select pg_temp.as_user_password_only('b1b1b1b1-0000-4000-8000-000000000001');
 do $$ declare q json := public.billing_quote(current_setting('pay.a')::uuid, array['plus', 'payroll'], 5, 'monthly'); begin
-  assert (q ->> 'founding')::boolean and (q ->> 'early_bird')::boolean and (q ->> 'due_now')::numeric = 25 and (q ->> 'amount')::numeric = 25
-    and (q ->> 'list_amount')::numeric = 49 and (q ->> 'first_amount') is null and (q ->> 'early_cycles')::int = 0, format('founding price: 25 (list 49): %s', q);
+  -- founding for the first 12 months: 12 monthly payments of 25, then the list price 49
+  assert (q ->> 'founding')::boolean and (q ->> 'early_bird')::boolean and (q ->> 'due_now')::numeric = 25 and (q ->> 'amount')::numeric = 49
+    and (q ->> 'list_amount')::numeric = 49 and (q ->> 'first_amount')::numeric = 25 and (q ->> 'early_cycles')::int = 12
+    and (q ->> 'founding_amount')::numeric = 25 and (q ->> 'founding_payments')::int = 12
+    and (q ->> 'founding_until')::date = ((q ->> 'charge_from')::date + interval '12 months')::date, format('founding price: 25 for 12 months, then 49: %s', q);
 end $$;
 -- once 500 businesses have it, a new business pays the list price
 reset role;
@@ -2844,14 +2847,17 @@ reset role; update public.company_plans set early_bird = false where workspace_i
 select pg_temp.as_user_password_only('b1b1b1b1-0000-4000-8000-000000000001');
 do $$ declare a uuid := current_setting('pay.a')::uuid; q json; begin
   q := public.billing_quote(a, array['plus', 'payroll'], 5, 'monthly');
-  assert (q ->> 'amount')::numeric = 25 and (q ->> 'amount')::numeric = public.riyeser_bill(array['plus', 'payroll'], 5, 0, 'monthly', true), 'quote = riyeser_bill = 25';
-  assert (q ->> 'founding')::boolean and (q ->> 'first_amount') is null and (q ->> 'early_cycles')::int = 0, 'founding price, no discount months';
+  assert (q ->> 'first_amount')::numeric = 25 and (q ->> 'first_amount')::numeric = public.riyeser_bill(array['plus', 'payroll'], 5, 0, 'monthly', true)
+    and (q ->> 'amount')::numeric = public.riyeser_bill(array['plus', 'payroll'], 5, 0, 'monthly', false), 'quote = riyeser_bill: 25 founding, 49 list';
+  assert (q ->> 'founding')::boolean and (q ->> 'early_cycles')::int = 12, 'founding price for 12 monthly payments';
   q := public.billing_quote(a, array['basic', 'plus', 'plus', 'link'], 3, 'yearly');
-  assert (q ->> 'amount')::numeric = 400 and json_array_length(q -> 'modules') = 8, format('Basics and Plus = both plans; free programs ignored; yearly = 10 months: %s', q);
+  assert (q ->> 'first_amount')::numeric = 400 and (q ->> 'amount')::numeric = 780 and (q ->> 'early_cycles')::int = 1 and json_array_length(q -> 'modules') = 8,
+    format('Basics and Plus = both plans; free programs ignored; yearly = 10 months: the first year 400 (founding), then 780: %s', q);
   -- pricing v4: users per plan, POS registers; Business Suite counts at least everyone in the business (Riyeser Link)
   q := public.billing_quote(a, array['basic', 'pos', 'calls'], 3, 'monthly', '{"basic": 6, "calls": 1}', 3);
   assert (q ->> 'tills')::int = 3 and (q -> 'users' ->> 'pro')::int = 6 and (q -> 'users' ->> 'business')::int = (select count(*) from public.members where workspace_id = a)
-    and (q ->> 'amount')::numeric = 15 + 5 + 25 + 15 + 5 * greatest(0, (q -> 'users' ->> 'business')::int - 5), format('quote: %s', q);
+    and (q ->> 'first_amount')::numeric = 15 + 5 + 25 + 15 + 5 * greatest(0, (q -> 'users' ->> 'business')::int - 5)
+    and (q ->> 'amount')::numeric = 29 + 5 + 49 + 15 + 5 * greatest(0, (q -> 'users' ->> 'business')::int - 5), format('quote: %s', q);
   assert json_array_length(q -> 'lines') = 2, 'a line for each plan';
   q := public.billing_quote(a, array['plus', 'payroll', 'pos', 'bookings', 'calls'], 3, 'monthly');
   assert (q ->> 'bundle') is null, format('no bundles: %s', q);
@@ -2898,7 +2904,7 @@ reset role; set role authenticated;
 select pg_temp.as_user_password_only('b1b1b1b1-0000-4000-8000-000000000001');
 do $$ declare a uuid := current_setting('pay.a')::uuid; o json; b json; begin
   o := public.billing_start(a, array['plus', 'payroll'], 5, 'monthly', 'bank');
-  assert o ->> 'ref' like 'RI-1%' and o ->> 'status' = 'pending' and (o ->> 'amount')::numeric = 25 and (o ->> 'total')::numeric = 25, 'invoice for 25 (Business Suite, founding price)';
+  assert o ->> 'ref' like 'RI-1%' and o ->> 'status' = 'pending' and (o ->> 'amount')::numeric = 49 and (o ->> 'total')::numeric = 25, 'invoice for 25 (Business Suite, founding price; list 49)';
   assert (o ->> 'due_date')::date = current_date + 14 and o -> 'seller' ->> 'name' = 'Riyeser' and o -> 'seller' ->> 'tax_label' = 'ABN', 'due in 14 days, seller from the Billing entity';
   assert coalesce(o -> 'seller' -> 'bank' ->> 'account_number', '') = '', 'bank details blank until HQ adds them';
   assert not (public.my_billing(a) ->> 'bank_ready')::boolean, 'OWNER-PAYOFF: no bank details yet, so no bank transfer offered';
@@ -2997,7 +3003,10 @@ do $$ declare a uuid := current_setting('pay.a')::uuid; b json; o json; begin
   assert (b ->> 'bank_ready')::boolean and b -> 'seller' -> 'bank' is null, 'OWNER-PAYOFF: bank transfer offered once the details are in; the numbers only come on an invoice';
   o := public.billing_start(a, array['pos'], 3, 'yearly', 'bank');
   assert o -> 'seller' -> 'bank' ->> 'bsb' = '032-000' and o -> 'seller' ->> 'tax_number' = '12 345 678 901', 'a new invoice has the new details and bank';
-  assert (o ->> 'early_bird')::boolean and (o ->> 'total')::numeric = 250 and (o ->> 'amount')::numeric = 250, 'founding for life: yearly = 10 months of 25 = 250';
+  -- founding yearly, a month into the business's 12 founding months (they started 1 month before this year does):
+  -- 11 months at the founding price (250 a year) and 1 at the list price (490 a year) = 270; then 490 a year
+  assert (o ->> 'early_bird')::boolean and (o ->> 'amount')::numeric = 490 and (o ->> 'early_cycles')::int = 1
+    and (o ->> 'total')::numeric = 270, format('founding yearly, 11 of the 12 months left: 270, then 490: %s', o);
   perform public.billing_cancel_invoice(a, o ->> 'ref');
   begin perform public.billing_cancel_invoice(a, o ->> 'ref'); raise exception 'cancelled twice';
   exception when others then assert sqlerrm like 'That invoice is already%', sqlerrm; end;
@@ -3015,7 +3024,7 @@ end $$;
 do $$ declare a uuid := current_setting('pay.a')::uuid; o json; begin
   o := public.billing_start(a, array['basic'], 4, 'monthly', 'paypal');
   assert (o ->> 'starts_on')::date = current_setting('pay.te')::date, 'S10 the PayPal order starts when the trial ends: ' || (o ->> 'starts_on');
-  assert (o ->> 'amount')::numeric = 15 and (o ->> 'first_amount') is null and (o ->> 'early_cycles')::int = 0, 'Accounting Basics = Pro Tools, founding: 15';
+  assert (o ->> 'amount')::numeric = 29 and (o ->> 'first_amount')::numeric = 15 and (o ->> 'early_cycles')::int = 12, 'Accounting Basics = Pro Tools, founding: 15 for 12 payments, then 29';
   perform set_config('pay.o1', o ->> 'id', false);
   o := public.billing_start(a, array['basic'], 4, 'monthly', 'paypal');   -- started again: the first (never approved) is replaced
   perform set_config('pay.o2', o ->> 'id', false);
@@ -3110,6 +3119,36 @@ do $$ declare a uuid := current_setting('pay.a')::uuid; pu date; begin
   assert (select count(*) from public.billing_events) = 11, 'every event kept, once each';
 end $$;
 reset role;
+-- ---- the founding price lasts 12 months from the start of the business's first paid period (pricing v4, 1 Dec 2026)
+do $$ declare a uuid := current_setting('pay.a')::uuid; since0 date; q json; ch date; begin
+  perform pg_temp.as_user_password_only('b1b1b1b1-0000-4000-8000-000000000001');
+  select early_bird_since into since0 from public.company_plans where workspace_id = a;
+  assert public.founding_until(a) = (since0 + interval '12 months')::date, 'founding_until: 12 months after early_bird_since';
+  q := public.billing_quote(a, array['plus', 'payroll'], 5, 'monthly'); ch := (q ->> 'charge_from')::date;
+  -- 9 months into the 12 at the next charge: 3 payments left at the founding price
+  update public.company_plans set early_bird_since = (ch - interval '9 months')::date where workspace_id = a;
+  q := public.billing_quote(a, array['plus', 'payroll'], 5, 'monthly');
+  assert (q ->> 'founding')::boolean and (q ->> 'first_amount')::numeric = 25 and (q ->> 'amount')::numeric = 49 and (q ->> 'early_cycles')::int = 3
+    and (q ->> 'due_now')::numeric = 25 and (q ->> 'founding_until')::date = (ch + interval '3 months')::date, format('3 founding months left: 3 x 25, then 49: %s', q);
+  q := public.billing_quote(a, array['plus', 'payroll'], 5, 'yearly');
+  assert (q ->> 'first_amount')::numeric = round((3 * 250 + 9 * 490) / 12.0, 2) and (q ->> 'amount')::numeric = 490 and (q ->> 'early_cycles')::int = 1,
+    format('yearly with 3 founding months left: 3 months of the founding year, 9 of the list year: %s', q);
+  -- the 12 months are over: the list price, and the business keeps its founding place (still counted in the 500)
+  update public.company_plans set early_bird_since = (ch - interval '12 months')::date where workspace_id = a;
+  q := public.billing_quote(a, array['plus', 'payroll'], 5, 'monthly');
+  assert not (q ->> 'founding')::boolean and not (q ->> 'early_bird')::boolean and (q ->> 'amount')::numeric = 49 and (q ->> 'first_amount') is null
+    and (q ->> 'early_cycles')::int = 0 and (q ->> 'due_now')::numeric = 49 and (q ->> 'founding_until')::date = ch, format('founding over: 49: %s', q);
+  assert (select early_bird from public.company_plans where workspace_id = a), 'still holds its founding place';
+  assert not public.founding_on(a, ch) and public.founding_on(a, (ch - interval '1 day')::date), 'founding_on: the day before the end, not on it';
+  -- HQ's monthly figure follows: the list price once the 12 months are over
+  update public.company_plans set early_bird_since = (current_date - interval '13 months')::date where workspace_id = a;
+  assert not public.founding_on(a) and public.company_monthly(a) = (public.riyeser_plan(
+      array(select m from unnest(array['basic', 'plus', 'bookings', 'calls', 'payroll', 'pos', 'as_built', 'estimate']) m where (public.module_state(a, m) ->> 'status') = 'active'),
+      public.riyeser_people(a), public.riyeser_users(a), coalesce((select tills from public.company_plans where workspace_id = a), 1), 0, 'monthly', false) ->> 'total')::numeric
+      * case when (select billing from public.company_plans where workspace_id = a) = 'yearly' then 10.0 / 12 else 1 end, 'HQ estimate: the list price after 12 months';
+  update public.company_plans set early_bird_since = since0 where workspace_id = a;
+end $$;
+reset role;
 -- the Billing entity can't be changed or removed in place (new versions only)
 do $$ begin
   begin update public.billing_entities set details = '{}'; raise exception 'edited an entity';
@@ -3122,8 +3161,10 @@ do $$ declare a uuid := current_setting('pay.a')::uuid; d jsonb; n int; begin
   select doc into d from public.billing_documents where ref = current_setting('pay.inv1');
   assert d ->> 'kind' = 'invoice' and d -> 'buyer' ->> 'name' = 'Pay Co' and d -> 'buyer' -> 'contact' ->> 'name' = 'Lisi'
      and d -> 'buyer' -> 'contact' ->> 'email' = 'lisi@pay.test', 'invoice copy: the business and its contact';
-  assert (d ->> 'total')::numeric = 25 and jsonb_array_length(d -> 'lines') = 1 and d -> 'seller' ->> 'name' = 'Riyeser'
-     and d ->> 'what' = 'Business Suite · 5 people · monthly' and d -> 'lines' -> 0 ->> 'text' like 'Business Suite (founding price), 5 users included%', format('invoice copy: one plan line, total, seller: %s', d);
+  assert (d ->> 'total')::numeric = 25 and jsonb_array_length(d -> 'lines') = 2 and d -> 'seller' ->> 'name' = 'Riyeser'
+     and d ->> 'what' = 'Business Suite · 5 people · monthly' and d -> 'lines' -> 0 ->> 'text' like 'Business Suite, 5 users included%'
+     and (d -> 'lines' -> 0 ->> 'amount')::numeric = 49 and d -> 'lines' -> 1 ->> 'text' like 'Founding price (the first 500 businesses, for their first 12 months)%'
+     and (d -> 'lines' -> 1 ->> 'amount')::numeric = -24, format('invoice copy: the plan at 49, the founding price -24, total, seller: %s', d);
   assert (select sum((x ->> 'amount')::numeric) from jsonb_array_elements(d -> 'lines') x) = 25, 'the lines add up';
   select doc into d from public.billing_documents where kind = 'receipt' and workspace_id = a and doc ->> 'method' = 'bank';
   assert (d ->> 'total')::numeric = 25 and d ->> 'order_ref' = current_setting('pay.inv1') and d ->> 'period_to' is not null, 'bank receipt copy: amount, invoice, period';

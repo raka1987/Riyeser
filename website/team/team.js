@@ -1771,8 +1771,13 @@
         d.querySelector('#aprepl').textContent = repl.length ? `If you pay with PayPal, your open bank transfer invoice ${repl.map((o) => o.ref).join(', ')} for these programs is cancelled once PayPal confirms, so you never pay twice.` : '';
         if (!bill.mods.length) { d.querySelector('#apeb').textContent = ''; d.querySelector('#apwhen').textContent = ''; d.querySelector('#apstart').hidden = true; return; }
         try { const q = await api.billingQuote(S.team.id, bill.mods, r.people, r.period, r.users, r.tills); if (n !== qn) return; quote = q;
-          if (Math.abs(Number(q.amount) - bill.total) > 0.005) d.querySelector('#aptotal').innerHTML = `<b>${money(q.amount)}</b> a ${r.period === 'yearly' ? 'year' : 'month'}`;
-          d.querySelector('#apeb').innerHTML = q.founding ? `<b>Founding price:</b> yours for your first 12 months (then the list price, ${money(q.list_amount)} a ${r.period === 'yearly' ? 'year' : 'month'}).`
+          // the founding price is the first price (first_amount) for the payments inside the business's first 12 months;
+          // amount is the list price, charged after that
+          const per = r.period === 'yearly' ? 'year' : 'month', now1 = q.early_bird && q.first_amount != null ? q.first_amount : q.amount;
+          if (Math.abs(Number(now1) - bill.total) > 0.005) d.querySelector('#aptotal').innerHTML = `<b>${money(now1)}</b> a ${per}`;
+          d.querySelector('#apeb').innerHTML = q.founding
+            ? `<b>Founding price</b> for your first 12 months${q.founding_until ? `, until ${esc(longDay(q.founding_until))}` : ''}${r.period === 'yearly' && Number(q.first_amount) > Number(q.founding_amount) ? ' (the months after that at the list price)' : ''}. Then the list price, ${money(q.amount)} a ${per}.`
+            : q.founding === false && q.founding_until ? `Your founding price ended on ${esc(longDay(q.founding_until))}, so this is the list price.`
             : q.founding === false ? `The founding places have all gone, so this is the list price.` : '';
           // PAYPAL-LIVE: still on the free trial: start when it ends (the default) or Buy now (today)
           const onTrial = q.charge_from && q.charged_today === false; d.querySelector('#apstart').hidden = !onTrial;
@@ -1903,11 +1908,11 @@
   }
   const buyerBlock = () => { const t = S.team; return `<div class="pd-to"><small>Bill to</small><b>${esc(t.legal_name || t.name)}</b>${[t.address, t.tax_number ? `Tax number ${t.tax_number}` : '', t.email, t.company_code ? `Riyeser ID ${t.company_code}` : ''].filter(Boolean).map((l) => `<div>${esc(l)}</div>`).join('')}</div>`; };
   function linesFor(o) {
-    const bill = billFor(o.modules || [], o.users || o.people || PRICE.users_included, o.billing, !!o.early_bird, o.tills || 1);
+    const bill = billFor(o.modules || [], o.users || o.people || PRICE.users_included, o.billing, false, o.tills || 1);   // list price; founding below
     const k = o.billing === 'yearly' ? 10 : 1;
     if (Math.abs(bill.total - Number(o.amount)) > 0.005) return [[`Riyeser: ${orderWhat(o)}`, Number(o.amount)]];
     const rows = bill.lines.map((l) => [`${lineText(l)}${k === 10 ? ' (a year: 10 months)' : ' (a month)'}`, l.monthly * k]);
-    if (o.first_amount != null && Number(o.first_amount) < Number(o.amount)) rows.push(['Launch offer', Number(o.first_amount) - Number(o.amount)]);
+    if (o.first_amount != null && Number(o.first_amount) < Number(o.amount)) rows.push([o.early_bird ? 'Founding price (the first 500 businesses, for their first 12 months)' : 'Launch offer', Number(o.first_amount) - Number(o.amount)]);
     return rows;
   }
   const docTable = (rows, total, label) => `<table class="pd-lines"><tr><th>Description</th><th class="num">US$</th></tr>${rows.map(([t, v]) => `<tr><td>${esc(t)}</td><td class="num">${Number(v).toFixed(2)}</td></tr>`).join('')}
