@@ -14,7 +14,7 @@ const PRICE = Object.freeze({
 });
 // The two plans (the same as website/prices.mjs PLANS): founding price for the first 500 businesses, then the list price.
 const PLANS = Object.freeze([
-  { id: 'pro', name: 'Pro Tools', price: 29, founding: 15, mods: ['basic', 'estimate', 'as_built'], programs: ['invoices', 'basic', 'pdf', 'documents', 'estimate'] },
+  { id: 'pro', name: 'Pro Tools', price: 29, founding: 15, mods: ['basic', 'estimate', 'as_built', 'pro_assets', 'pro_desk', 'pro_sign', 'pro_inspect', 'pro_vault', 'pro_reports', 'pro_fleet', 'pro_compliance', 'pro_automate', 'pro_draw'], programs: ['invoices', 'basic', 'pdf', 'documents', 'estimate'] },
   { id: 'business', name: 'Business Suite', price: 49, founding: 25, mods: ['plus', 'bookings', 'calls', 'payroll', 'pos'], programs: ['plus', 'bookings', 'calls', 'payroll', 'pos'] },
 ]);
 const FOUNDING = Object.freeze({ places: 500, months: 12 });

@@ -8,12 +8,15 @@
 // HQ's estimates, and team.js / hq.js / desktop prices.js have the same numbers: change them all.
 export const PLANS = [
   // mods: what billing switches on; programs: what the website lists (Invoices, PDF and Documents come with Pro Tools)
-  { id: 'pro', name: 'Pro Tools', price: 29, founding: 15, mods: ['basic', 'estimate', 'as_built'], programs: ['invoices', 'basic', 'pdf', 'documents', 'estimate'] },
+  { id: 'pro', name: 'Pro Tools', price: 29, founding: 15, mods: ['basic', 'estimate', 'as_built', 'pro_assets', 'pro_desk', 'pro_sign', 'pro_inspect', 'pro_vault', 'pro_reports', 'pro_fleet', 'pro_compliance', 'pro_automate', 'pro_draw'], programs: ['invoices', 'basic', 'pdf', 'documents', 'estimate'] },
   { id: 'business', name: 'Business Suite', price: 49, founding: 25, mods: ['plus', 'bookings', 'calls', 'payroll', 'pos'], programs: ['plus', 'bookings', 'calls', 'payroll', 'pos'] },
 ];
 export const FOUNDING = { places: 500, months: 12 };   // the first 500 businesses, for their first 12 months
 /** Which plan a program (PRICE key) is in. */
-export const PLAN_OF = { invoices: 'pro', basic: 'pro', pdf: 'pro', documents: 'pro', estimate: 'pro', as_built: 'pro',
+// The 10 Pro Tools Windows programs (riyeser-pro-tools; licence modules pro_*): part of Pro Tools, no extra charge.
+export const PRO_TOOLS = [['pro_assets', 'Assets'], ['pro_desk', 'Desk'], ['pro_sign', 'Sign'], ['pro_inspect', 'Inspect'], ['pro_vault', 'Vault'],
+  ['pro_reports', 'Reports'], ['pro_fleet', 'Fleet'], ['pro_compliance', 'Compliance'], ['pro_automate', 'Automate'], ['pro_draw', 'Draw']];
+export const PLAN_OF = { ...Object.fromEntries(PRO_TOOLS.map(([m]) => [m, 'pro'])), invoices: 'pro', basic: 'pro', pdf: 'pro', documents: 'pro', estimate: 'pro', as_built: 'pro',
   plus: 'business', bookings: 'business', calls: 'business', payroll: 'business', pos: 'business' };
 export const planOf = (m) => PLANS.find((p) => p.id === PLAN_OF[m]) || null;
 // Each program's entry is its plan's founding price (what a business pays today for the plan it's in).

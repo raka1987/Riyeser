@@ -25,7 +25,7 @@ const token = (aal = 'aal2') => `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ su
 const WS = 'bbbbbbbb-0000-4000-8000-000000000001';
 // Pricing v4 (the same sums as riyeser_plan): two plans, any program brings its plan; users per plan (5 included, then
 // US$5), Business Suite 2 registers included (US$15 after); founding price unless list is asked for.
-const PLANS = [{ id: 'pro', mods: ['basic', 'estimate', 'as_built'], founding: 15, list: 29 }, { id: 'business', mods: ['plus', 'bookings', 'calls', 'payroll', 'pos'], founding: 25, list: 49 }];
+const PLANS = [{ id: 'pro', mods: ['basic', 'estimate', 'as_built', 'pro_assets', 'pro_desk', 'pro_sign', 'pro_inspect', 'pro_vault', 'pro_reports', 'pro_fleet', 'pro_compliance', 'pro_automate', 'pro_draw'], founding: 15, list: 29 }, { id: 'business', mods: ['plus', 'bookings', 'calls', 'payroll', 'pos'], founding: 25, list: 49 }];
 const bill = (mods, people, period, list, users, tills) => { let sum = 0;
   PLANS.forEach((p) => { if (!(mods || []).some((m) => p.mods.includes(m))) return;
     const v = [p.id, ...p.mods.filter((m) => m !== 'pos')].map((k) => Number((users || {})[k])).filter((n) => n > 0); const n = v.length ? Math.max(...v) : (people || 5);

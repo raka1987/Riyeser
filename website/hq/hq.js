@@ -45,7 +45,7 @@
   // Pricing v4: two plans. Any program of a plan brings the plan: Pro Tools (list 29, founding 15) and Business Suite
   // (list 49, founding 25); 5 users included in each plan, then US$5 a user; POS 2 registers included, US$15 a register after.
   const PRICE = { plan_pro: 29, plan_business: 49, plan_pro_founding: 15, plan_business_founding: 25, founding_places: 500, users_included: 5, extra_user: 5, tills_included: 2, extra_till: 15, extra_company: 10 };
-  const PLANS = [{ id: 'pro', name: 'Pro Tools', mods: ['basic', 'estimate', 'as_built'] }, { id: 'business', name: 'Business Suite', mods: ['plus', 'bookings', 'calls', 'payroll', 'pos'] }];
+  const PLANS = [{ id: 'pro', name: 'Pro Tools', mods: ['basic', 'estimate', 'as_built', 'pro_assets', 'pro_desk', 'pro_sign', 'pro_inspect', 'pro_vault', 'pro_reports', 'pro_fleet', 'pro_compliance', 'pro_automate', 'pro_draw'] }, { id: 'business', name: 'Business Suite', mods: ['plus', 'bookings', 'calls', 'payroll', 'pos'] }];
   /** The same sums as riyeser_plan in team-chat.sql: each plan (founding or list price) + US$5 per user over 5, + registers. */
   function planOf(mods, users, tills, founding = false) {
     const plans = PLANS.filter((p) => (mods || []).some((m) => p.mods.includes(m)));

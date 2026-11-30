@@ -518,7 +518,7 @@ do $$ begin
     'users per plan (Pro 4, Business 8 from Link); 2 registers are included';
   assert (public.riyeser_plan(array['pos'], 3, '{"business": 6, "calls": 9}', 1, 0, 'monthly', false) -> 'users' ->> 'business')::int = 9, 'a plan counts the most of its keys';
   assert jsonb_array_length(public.riyeser_plan(array['pos'], 3, null, 1, 0, 'monthly', false) -> 'modules') = 5, 'POS brings all five Business programs';
-  assert jsonb_array_length(public.riyeser_plan(array['estimate'], 3, null, 1, 0, 'monthly', false) -> 'modules') = 3, 'Estimate brings the Pro Tools';
+  assert jsonb_array_length(public.riyeser_plan(array['estimate'], 3, null, 1, 0, 'monthly', false) -> 'modules') = 13, 'Estimate brings the Pro Tools (Basics, Estimate, As Built and the 10 Windows programs)';
   assert jsonb_array_length(public.riyeser_plan(array['basic', 'pos'], 3, null, 1, 0, 'monthly', false) -> 'lines') = 2, 'a line for each plan';
 end $$;
 -- The same on a real company (undone after): Plus + Payroll paid, Basics paid as well, Link off, 7 people (5 + 2 extra)
@@ -2847,7 +2847,7 @@ do $$ declare a uuid := current_setting('pay.a')::uuid; q json; begin
   assert (q ->> 'amount')::numeric = 25 and (q ->> 'amount')::numeric = public.riyeser_bill(array['plus', 'payroll'], 5, 0, 'monthly', true), 'quote = riyeser_bill = 25';
   assert (q ->> 'founding')::boolean and (q ->> 'first_amount') is null and (q ->> 'early_cycles')::int = 0, 'founding price, no discount months';
   q := public.billing_quote(a, array['basic', 'plus', 'plus', 'link'], 3, 'yearly');
-  assert (q ->> 'amount')::numeric = 400 and json_array_length(q -> 'modules') = 8, format('Basics and Plus = both plans; free programs ignored; yearly = 10 months: %s', q);
+  assert (q ->> 'amount')::numeric = 400 and json_array_length(q -> 'modules') = 18, format('Basics and Plus = both plans; free programs ignored; yearly = 10 months: %s', q);
   -- pricing v4: users per plan, POS registers; Business Suite counts at least everyone in the business (Riyeser Link)
   q := public.billing_quote(a, array['basic', 'pos', 'calls'], 3, 'monthly', '{"basic": 6, "calls": 1}', 3);
   assert (q ->> 'tills')::int = 3 and (q -> 'users' ->> 'pro')::int = 6 and (q -> 'users' ->> 'business')::int = (select count(*) from public.members where workspace_id = a)
@@ -4126,7 +4126,7 @@ do $$ declare w uuid; d uuid; s json; begin
   assert public.riyeser_price('estimate') = 10, 'Riyeser Estimate: US$10 a month';
   delete from public.company_modules where workspace_id = w and module = 'estimate';
   perform set_config('test.est_ws', w::text, false);
-  assert public.billing_mods(array['estimate']) = array['basic', 'as_built', 'estimate'], 'Estimate brings the whole Pro Tools plan, in the usual order';
+  assert public.billing_mods(array['estimate']) = array['basic', 'as_built', 'estimate'] || public.pro_tool_modules(), 'Estimate brings the whole Pro Tools plan, in the usual order';
   assert public.riyeser_bill(array['estimate'], 3, 0, 'monthly', false) = 29, 'Estimate = Pro Tools: US$29';
   assert public.riyeser_bill(array['estimate'], 7, 0, 'monthly', false) = 39, 'Pro Tools with 7 users: 29 + 2 x 5';
   assert public.riyeser_bill(array['estimate'], 3, 0, 'yearly', false) = 290, 'yearly: 10 months';

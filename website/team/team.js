@@ -22,7 +22,7 @@
   // US$5 a user; POS 2 registers included. Founding price (the first 500 businesses, for their first 12 months), else the list price.
   const PRICE = { plan_pro: 29, plan_business: 49, plan_pro_founding: 15, plan_business_founding: 25, founding_places: 500, users_included: 5, extra_user: 5, tills_included: 2, extra_till: 15, extra_company: 10 };
   const PLANS = [
-    { id: 'pro', name: 'Pro Tools', mods: ['basic', 'estimate', 'as_built'], has: 'Invoices, Accounting Basics, PDF, Documents and Riyeser Estimate' },
+    { id: 'pro', name: 'Pro Tools', mods: ['basic', 'estimate', 'as_built', 'pro_assets', 'pro_desk', 'pro_sign', 'pro_inspect', 'pro_vault', 'pro_reports', 'pro_fleet', 'pro_compliance', 'pro_automate', 'pro_draw'], has: 'Invoices, Accounting Basics, PDF, Documents and Riyeser Estimate, plus Assets, Inspect, Sign, Vault and 6 more Windows programs (coming soon)' },
     { id: 'business', name: 'Business Suite', mods: ['plus', 'bookings', 'calls', 'payroll', 'pos'], has: 'Accounting Plus, Bookings, Riyeser Link, Payroll and POS' }];
   const planOfMod = (m) => PLANS.find((p) => p.id === m || p.mods.includes(m)) || null;
   const planPrice = (id, founding = true) => PRICE[`plan_${id}${founding ? '_founding' : ''}`];
@@ -318,6 +318,7 @@
       async myRefunds(ws) { return ok(await sb.rpc('my_refunds', { ws })) || []; },
       // Paying (the owner): null = this database hasn't had the payments part of team-chat.sql yet (Billing then hides).
       async myBilling(ws) { return soft(sb.rpc('my_billing', { ws })); },
+      async billingTestOk() { return !!(await soft(sb.rpc('billing_test_ok'))); },
       // users: {module: users}; tills: POS tills. A database before pricing v2 doesn't take them: asked again without.
       // PAYPAL-LIVE buyNow: "Buy now: start my paid plan today" (only sent when chosen, so an older database still answers)
       async billingQuote(ws, mods, people, period, users, tills, buyNow) { return billingRpc('billing_quote', { ws, mods, people, billing_period: period, ...(buyNow ? { buy_now: true } : {}) }, users, tills); },
@@ -1599,7 +1600,9 @@
   const PAID_MODS = [['basic', 'Accounting Basics'], ['plus', 'Accounting Plus'], ['bookings', 'Bookings'], ['calls', 'Riyeser Link'], ['payroll', 'Payroll'], ['pos', 'POS'], ['as_built', 'As Built'], ['estimate', 'Riyeser Estimate']];
   // What the number next to each program counts (POS: tills, with unlimited cashiers)
   const UNIT = { calls: 'People', payroll: 'Office users', bookings: 'Staff calendars', pos: 'Tills' };
-  const modLabel = (m) => (PAID_MODS.find((x) => x[0] === m) || [m, m])[1];
+  // The US$1 payment test: only Riyeser's HQ owner is offered it (billing_test_ok), to try real payments end to end.
+  const TEST_MOD = ['payment_test', 'Payment test (US$1)'];
+  const modLabel = (m) => ([...PAID_MODS, TEST_MOD].find((x) => x[0] === m) || [m, m])[1];
   const money = (n) => `US$${Number(n || 0).toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const longDay = (d) => (d ? new Date(String(d).length === 10 ? d + 'T00:00:00' : d).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) : '');
   /** The same sums as riyeser_plan in the database (and planPrice in website/prices.mjs), no extra companies:
@@ -1615,12 +1618,14 @@
     const lines = plans.map((p) => { const n = uOf(p); const eu = Math.max(0, n - PRICE.users_included); const et = p.id === 'business' ? Math.max(0, t - PRICE.tills_included) : 0;
       const price = planPrice(p.id, founding !== false);
       return { plan: p.id, name: p.name, has: p.has, price, list: planPrice(p.id, false), founding: founding !== false, users: n, extra: eu, tills: et, monthly: price + eu * PRICE.extra_user + et * PRICE.extra_till }; });
+    const test = (mods || []).includes('payment_test');
+    if (test) lines.push({ plan: 'payment_test', name: 'Payment test (US$1)', test: true, price: 1, list: 1, founding: false, users: 0, extra: 0, tills: 0, monthly: 1 });
     const monthly = lines.reduce((a, l) => a + l.monthly, 0);
     const total = Math.round(monthly * (period === 'yearly' ? 10 : 1) * 100) / 100;
-    return { mods: plans.flatMap((p) => p.mods), plans: plans.map((p) => p.id), lines, monthly, total, users: Object.fromEntries(lines.map((l) => [l.plan, l.users])) };
+    return { mods: [...plans.flatMap((p) => p.mods), ...(test ? ['payment_test'] : [])], plans: plans.map((p) => p.id), lines, monthly, total, users: Object.fromEntries(lines.map((l) => [l.plan, l.users])) };
   }
   /** "Business Suite (founding price), 5 users included, 2 extra users × US$5, 1 extra register × US$15" */
-  const lineText = (l, incl = true) => `${l.name}${l.founding ? ' (founding price)' : ''}${incl ? `, ${PRICE.users_included} users included` : ''}${l.extra ? `, ${l.extra} extra ${l.extra === 1 ? 'user' : 'users'} × ${usd(PRICE.extra_user)}` : ''}${l.plan === 'business' && incl ? `, POS: ${PRICE.tills_included} registers, unlimited cashiers` : ''}${l.tills ? `, ${l.tills} extra ${l.tills === 1 ? 'register' : 'registers'} × ${usd(PRICE.extra_till)}` : ''}`;
+  const lineText = (l, incl = true) => l.test ? `${l.name}: a test, switches nothing on` : `${l.name}${l.founding ? ' (founding price)' : ''}${incl ? `, ${PRICE.users_included} users included` : ''}${l.extra ? `, ${l.extra} extra ${l.extra === 1 ? 'user' : 'users'} × ${usd(PRICE.extra_user)}` : ''}${l.plan === 'business' && incl ? `, POS: ${PRICE.tills_included} registers, unlimited cashiers` : ''}${l.tills ? `, ${l.tills} extra ${l.tills === 1 ? 'register' : 'registers'} × ${usd(PRICE.extra_till)}` : ''}`;
   const payParams = () => {
     // add=pos or add=business: any program of a plan brings the plan (as its programs)
     const add = [...new Set((params.get('add') || '').split(',').map((x) => x.trim().toLowerCase()).flatMap((x) => { const p = planOfMod(x); return p ? p.mods : []; }))];
@@ -1637,7 +1642,8 @@
   // What the home shows under Billing (null: this database hasn't had the payments part of team-chat.sql yet).
   async function loadBilling() {
     if (!isOwner()) { S.billing = null; return; }
-    [S.billing, S.paypal] = await Promise.all([api.myBilling(S.team.id).catch(() => null), S.paypal ? S.paypal : api.paypalStatus().catch(() => ({ ready: false }))]);
+    [S.billing, S.paypal, S.testOk] = await Promise.all([api.myBilling(S.team.id).catch(() => null), S.paypal ? S.paypal : api.paypalStatus().catch(() => ({ ready: false })),
+      api.billingTestOk ? api.billingTestOk().catch(() => false) : false]);
   }
   // PAYPAL-LIVE: once PayPal is live (the paypal function's status, or the database), a practice (PayPal sandbox)
   // subscription is never "the subscription": it shows as "Practice payment (test)", with no link to PayPal's practice site.
@@ -1723,7 +1729,7 @@
       <p>${buy ? 'Choose what to pay for.' : 'You\'re on the 90-day free trial: nothing to pay today. When you\'re ready, choose what to pay for here.'} Two plans, each one price per business in US dollars with ${PRICE.users_included} users included (POS: ${PRICE.tills_included} registers and unlimited cashiers; multi-branch coming soon). Your accountant is free.</p>
       <form id="apf"><div class="apmods">${PLANS.map((p) => `<div class="apm" data-row="${p.id}"${focus && !chosen.includes(p.id) ? ' hidden data-more="1"' : ''}><label class="apmc"><input type="checkbox" name="m" value="${p.id}"${chosen.includes(p.id) ? ' checked' : ''}><span><b>${p.name}</b><small>${usd(planPrice(p.id))} a month (founding price) · ${esc(p.has)} · ${esc(state(p))}</small></span></label>
         <label class="apn"><span>Users</span><input name="u_${p.id}" data-u="${p.id}" type="number" min="${p.id === 'business' ? linkPeople : 1}" max="500" value="${u0(p)}" inputmode="numeric" aria-label="${esc(`Users for ${p.name}`)}"></label>
-        ${p.id === 'business' ? `<label class="apn"><span>POS registers</span><input name="u_tills" data-u="tills" type="number" min="1" max="100" value="${t0}" inputmode="numeric" aria-label="POS registers"></label>` : ''}</div>`).join('')}</div>
+        ${p.id === 'business' ? `<label class="apn"><span>POS registers</span><input name="u_tills" data-u="tills" type="number" min="1" max="100" value="${t0}" inputmode="numeric" aria-label="POS registers"></label>` : ''}</div>`).join('')}${S.testOk ? `<div class="apm aptest" data-row="payment_test"><label class="apmc"><input type="checkbox" name="m" value="payment_test"${chosen.includes('payment_test') ? ' checked' : ''}><span><b>Payment test (US$1)</b><small>Only you see this. Pays US$1 today to test real payments; switches nothing on. Cancel it in Billing afterwards.</small></span></label></div>` : ''}</div>
       ${focus && chosen.length < PLANS.length ? `<button type="button" class="btn sm" id="apmore">➕ Add ${esc(PLANS.filter((p) => !chosen.includes(p.id)).map((p) => p.name).join(' or '))}</button>` : ''}
       <p class="muted small">Business Suite counts everyone in your business who chats or takes calls in Riyeser Link (${linkPeople} now). Payroll staff who only clock in are free, and POS cashiers are unlimited.</p>
       <div class="f2 apopts"><div class="f"><span>Pay</span><label class="opt sm"><input type="radio" name="period" value="monthly"${period !== 'yearly' ? ' checked' : ''}> Monthly</label><label class="opt sm"><input type="radio" name="period" value="yearly"${period === 'yearly' ? ' checked' : ''}> Yearly (10 months for 12)</label></div></div>
@@ -1746,14 +1752,14 @@
       const read = () => { const plans = [...f.querySelectorAll('input[name=m]:checked')].map((x) => x.value);
         const users = {}; let tl = PRICE.tills_included;
         f.querySelectorAll('input[data-u]').forEach((x) => { const k = x.dataset.u; const v = Math.max(Number(x.min) || 1, Math.min(Number(x.max) || 500, parseInt(x.value, 10) || 1)); if (k === 'tills') tl = v; else if (plans.includes(k)) users[k] = v; });
-        const mods = PLANS.filter((p) => plans.includes(p.id)).flatMap((p) => p.mods);
+        const mods = [...PLANS.filter((p) => plans.includes(p.id)).flatMap((p) => p.mods), ...(plans.includes('payment_test') ? ['payment_test'] : [])];
         const people = Math.max(1, ...Object.values(users));
         const sv = f.querySelector('input[name=start]:checked');
         return { plans, mods, users, tills: tl, people, period: f.querySelector('input[name=period]:checked').value, start: sv ? sv.value : 'later' }; };
       const draw = async (e) => {
         const r = read(); const bill = billFor(r.mods, r.users, r.period, true, r.tills);
         f.querySelectorAll('.apm').forEach((row) => row.classList.toggle('on', r.plans.includes(row.dataset.row)));
-        d.querySelector('#apbrk').innerHTML = bill.lines.map((l) => `<li><span>${esc(`${l.name} (${usd(l.price)}${l.extra ? ` + ${l.extra} extra ${l.extra === 1 ? 'user' : 'users'} × ${usd(PRICE.extra_user)}` : ''}${l.tills ? ` + ${l.tills} extra ${l.tills === 1 ? 'register' : 'registers'} × ${usd(PRICE.extra_till)}` : ''}${l.extra || l.tills ? '' : `, ${PRICE.users_included} users included`})`)}</span><b>${usd(l.monthly)}</b></li>`).join('')
+        d.querySelector('#apbrk').innerHTML = bill.lines.map((l) => `<li><span>${esc(`${l.name} (${usd(l.price)}${l.extra ? ` + ${l.extra} extra ${l.extra === 1 ? 'user' : 'users'} × ${usd(PRICE.extra_user)}` : ''}${l.tills ? ` + ${l.tills} extra ${l.tills === 1 ? 'register' : 'registers'} × ${usd(PRICE.extra_till)}` : ''}${l.extra || l.tills ? '' : l.test ? ', a test: switches nothing on' : `, ${PRICE.users_included} users included`})`)}</span><b>${usd(l.monthly)}</b></li>`).join('')
           || '<li><span>Tick a plan</span><b>US$0</b></li>';
         d.querySelector('#aptotal').innerHTML = bill.mods.length ? `${r.period === 'yearly' ? `<b>${money(bill.total)}</b> a year <small>(${usd(bill.monthly)} a month × 10)</small>` : `<b>${money(bill.total)}</b> a month`}` : '';
         d.querySelector('.appay').hidden = !bill.mods.length || (!ppOn && !bankOn);
