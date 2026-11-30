@@ -312,3 +312,11 @@
   Idempotency-Key, On my way only at the customer's address, View sees only their own, another business sees nothing).
   Same set-up as `rules-test.sql`. Then `PSQL="psql -d <that database>" sh bookings-race-test.sh`: two people take the
   last slot at once and only one gets it.
+- `pro-tools-test.sql`: pricing v4 with the 10 Pro Tools Windows programs (Assets, Desk, Sign, Inspect, Vault, Reports,
+  Fleet, Compliance, Automate, Draw; licence modules `pro_*`) in the Pro Tools plan, Business Suite's prices, and the
+  US$1 payment test. Same set-up as `rules-test.sql`; it ends with `ALL PRO TOOLS TESTS PASSED`. Buying any Pro Tools
+  program brings the whole plan and switches all ten on. Pro Tools is US$15 founding (then US$29), Business Suite US$25
+  (then US$49), 5 users included, US$5 each extra, 2 registers, US$15 each extra, yearly 10 months. The licence shows
+  each program, and the payment test is for the HQ owner only, on its own, charged today, switching nothing on.
+  `pro-tools-pay-test.js` (Playwright): Add to my plan says Pro Tools includes the Windows programs and switches them
+  on; extra users; the payment test for the HQ owner only.

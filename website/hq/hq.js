@@ -53,7 +53,7 @@
     ['users_included', 'Users included in each plan', 'count'], ['extra_user', 'Each extra user, per plan', 'usd_month'],
     ['tills_included', 'POS registers included', 'count'], ['extra_till', 'Each extra POS register', 'usd_month'],
     ['extra_company', 'Each extra Accounting company', 'usd_month']].map(([key, label, unit]) => ({ key, label, unit }));
-  const PLANS = [{ id: 'pro', name: 'Pro Tools', mods: ['basic', 'estimate', 'as_built'] }, { id: 'business', name: 'Business Suite', mods: ['plus', 'bookings', 'calls', 'payroll', 'pos'] }];
+  const PLANS = [{ id: 'pro', name: 'Pro Tools', mods: ['basic', 'estimate', 'as_built', 'pro_assets', 'pro_desk', 'pro_sign', 'pro_inspect', 'pro_vault', 'pro_reports', 'pro_fleet', 'pro_compliance', 'pro_automate', 'pro_draw'] }, { id: 'business', name: 'Business Suite', mods: ['plus', 'bookings', 'calls', 'payroll', 'pos'] }];
   /** The same sums as riyeser_plan in team-chat.sql: each plan (founding or list price) + US$5 per user over 5, + registers. */
   function planOf(mods, users, tills, founding = false) {
     const plans = PLANS.filter((p) => (mods || []).some((m) => p.mods.includes(m)));

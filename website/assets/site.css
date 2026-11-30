@@ -2215,3 +2215,15 @@ h2 i, h1 i { color: var(--r-blue); font-style: normal; }
 .rmenu-pop .rmenu-note a:hover { background: none; }
 .rstar { font-weight: 800; color: var(--r-blue); text-decoration: none; margin-left: 2px; align-self: flex-start; font-size: 18px; }
 #founding { scroll-margin-top: 90px; }
+/* ---- the 10 Pro Tools programs' pages (build.mjs proToolBody) ---- */
+.pro-tool .rdev-in { align-items: start; }
+.pt-lead { font-size: 17px; color: var(--text); margin: 0 0 18px; max-width: 620px; }
+.pt-price { background: var(--r-soft, #f3f6fb); border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; margin: 0 0 18px; color: var(--r-navy); }
+.pt-price b { font-size: 26px; } .pt-price small { display: block; color: var(--muted); font-size: 14px; margin-top: 4px; }
+.pt-hero { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; box-shadow: var(--shadow); background: #fff; }
+.pt-hero img { width: 100%; height: auto; display: block; }
+.pt-two { display: grid; grid-template-columns: 1.6fr 1fr; gap: 36px; align-items: start; }
+.pt-who { background: var(--r-soft, #f3f6fb); border-radius: 14px; padding: 20px 22px; margin-top: 56px; } .pt-who h3 { margin: 0 0 6px; } .pt-who p { margin: 0; }
+.pt-own { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 16px; }
+.pt-own > div { border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; background: #fff; } .pt-own b { color: var(--r-navy); } .pt-own p { margin: 6px 0 0; color: var(--muted); font-size: 15px; }
+@media (max-width: 860px) { .pt-two { grid-template-columns: 1fr; } .pt-who { margin-top: 0; } }

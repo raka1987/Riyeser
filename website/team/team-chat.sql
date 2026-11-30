@@ -8548,8 +8548,9 @@ end $$;
 -- included (riyeser_price('estimate'); extra users US$7), billed like the other paid programs; not in any bundle.
 -- Safe to run again: only adds 'estimate' to the allowed programs and starts trials that haven't started.
 alter table public.company_modules drop constraint if exists company_modules_module_check;
-alter table public.company_modules add constraint company_modules_module_check
-  check (module in ('basic', 'plus', 'payroll', 'pos', 'bookings', 'as_built', 'calls', 'estimate'));
+alter table public.company_modules add constraint company_modules_module_check   -- + the Pro Tools programs and the payment test (see the end), so a re-run keeps their rows
+  check (module in ('basic', 'plus', 'payroll', 'pos', 'bookings', 'as_built', 'calls', 'estimate', 'pro_assets', 'pro_desk', 'pro_sign',
+                    'pro_inspect', 'pro_vault', 'pro_reports', 'pro_fleet', 'pro_compliance', 'pro_automate', 'pro_draw', 'payment_test'));
 
 create or replace function public.company_modules_first_use() returns trigger
   language plpgsql security definer set search_path = public as $$
@@ -12822,3 +12823,223 @@ begin
 end $$;
 revoke all on function public.bk_info(uuid) from public, anon;
 grant execute on function public.bk_info(uuid) to authenticated;
+
+-- ================================================================ The 10 Pro Tools Windows programs, in Pro Tools (1 Dec 2026)
+-- Assets, Desk, Sign, Inspect, Vault, Reports, Fleet, Compliance, Automate and Draw: separate Windows programs that are
+-- part of the Pro Tools plan (pricing v4): paying for Pro Tools switches them on with the rest of the plan, at no extra
+-- charge. Each links to the business's Riyeser account (Settings → Licence in the program) and reads licence_json,
+-- signed by the licence function, as Riyeser Central does; its users come from the plan (seats.users.pro). Licence
+-- modules pro_assets … pro_draw. Each program also has its own 90-day trial on the PC, which needs no account.
+-- Also here: the US$1 payment test, so Riyeser's owner can check real payments end to end (PayPal or bank transfer,
+-- receipts, Billing, HQ). Only the HQ Owner (two-step sign-in) can see or buy it; it's charged today, monthly, on its
+-- own, never claims a founding place, and switches nothing on (it isn't in licence_json or HQ's estimates).
+-- Safe to run again.
+create or replace function public.pro_tool_modules() returns text[] language sql immutable as $$
+  select array['pro_assets', 'pro_desk', 'pro_sign', 'pro_inspect', 'pro_vault', 'pro_reports', 'pro_fleet', 'pro_compliance', 'pro_automate', 'pro_draw']
+$$;
+alter table public.company_modules drop constraint if exists company_modules_module_check;
+alter table public.company_modules add constraint company_modules_module_check
+  check (module in ('basic', 'plus', 'payroll', 'pos', 'bookings', 'as_built', 'calls', 'estimate', 'pro_assets', 'pro_desk', 'pro_sign',
+                    'pro_inspect', 'pro_vault', 'pro_reports', 'pro_fleet', 'pro_compliance', 'pro_automate', 'pro_draw', 'payment_test'));
+
+create or replace function public.riyeser_plan_of(m text) returns text
+  language sql immutable set search_path = public as $$
+  select case when m in ('basic', 'estimate', 'as_built') or m = any (public.pro_tool_modules()) then 'pro' when m in ('plus', 'bookings', 'calls', 'payroll', 'pos') then 'business' end
+$$;
+
+create or replace function public.riyeser_plan_mods(pl text) returns text[]
+  language sql immutable set search_path = public as $$
+  select case pl when 'pro' then array['basic', 'estimate', 'as_built'] || public.pro_tool_modules() when 'business' then array['plus', 'bookings', 'calls', 'payroll', 'pos'] else '{}'::text[] end
+$$;
+
+create or replace function public.module_label(m text) returns text language sql immutable as $$
+  select case m when 'basic' then 'Accounting Basics' when 'plus' then 'Accounting Plus' when 'payroll' then 'Payroll' when 'pos' then 'POS'
+    when 'bookings' then 'Bookings' when 'as_built' then 'As Built' when 'calls' then 'Riyeser Link' when 'estimate' then 'Riyeser Estimate'
+    when 'pro_assets' then 'Assets' when 'pro_desk' then 'Desk' when 'pro_sign' then 'Sign' when 'pro_inspect' then 'Inspect' when 'pro_vault' then 'Vault'
+    when 'pro_reports' then 'Reports' when 'pro_fleet' then 'Fleet' when 'pro_compliance' then 'Compliance' when 'pro_automate' then 'Automate' when 'pro_draw' then 'Draw'
+    when 'payment_test' then 'Payment test (US$1)' else m end
+$$;
+
+-- Apply a free period now (uses the licence functions). Returns {module: {was, now}}.
+create or replace function public.offer_apply(o offers) returns jsonb
+  language plpgsql security definer set search_path = public as $$
+declare m text; st json; base date; newd date; res jsonb := '{}'; last_end date;
+begin
+  foreach m in array o.modules loop
+    st := module_state(o.workspace_id, m);
+    if o.kind = 'trial' then
+      if st ->> 'status' not in ('trial', 'ended') or exists (select 1 from company_modules c where c.workspace_id = o.workspace_id and c.module = m and c.status <> 'trial') then
+        raise exception '% isn''t on a free trial. Add free time to its paid period instead.', module_label(m); end if;
+      base := greatest(coalesce((st ->> 'trial_ends')::date,
+                                case when (st ->> 'starts_on_first_use')::boolean then current_date + 90 end, current_date), current_date);
+      newd := case when o.length_unit = 'months' then (base + make_interval(months => o.length_amount))::date else base + o.length_amount end;
+      perform licence_set_module(o.workspace_id, m, 'trial', newd, null);
+    else
+      if st ->> 'status' <> 'active' then raise exception '% isn''t paid right now, so there''s no paid period to extend.', module_label(m); end if;
+      base := greatest(coalesce((st ->> 'paid_until')::date, current_date), current_date);
+      newd := case when o.length_unit = 'months' then (base + make_interval(months => o.length_amount))::date else base + o.length_amount end;
+      perform licence_set_module(o.workspace_id, m, 'active', null, newd);
+    end if;
+    res := res || jsonb_build_object(m, jsonb_build_object('was', base, 'now', newd));
+    last_end := greatest(last_end, newd);
+  end loop;
+  update offers set applied_at = now(), ends_at = last_end, applied = res where id = o.id;
+  perform queue_email_owners(o.workspace_id, 'free_period',
+    'Good news: ' || o.days || ' free days added',
+    'Hi,' || E'\n\n' || 'Good news: we''ve added ' || o.days || ' free days to '
+    || case when o.kind = 'account' then 'your paid programs' else (select string_agg(module_label(x), ', ') from unnest(o.modules) x) end
+    || ' — now free until ' || to_char(last_end, 'FMDD Mon YYYY') || '.' || E'\n\n' || 'There''s nothing you need to do: your programs pick it up by themselves.');
+  return res;
+end $$;
+
+create or replace function public.riyeser_plan(mods text[], people int, users jsonb, tills int, extra_companies int, billing text, early_bird boolean)
+  returns jsonb language plpgsql stable set search_path = public as $$
+declare m text[]; plans text[] := '{}'; pl text; n int; ex int; et int; pr numeric; v numeric; lines jsonb := '[]'::jsonb; sub numeric := 0;
+  inc int := riyeser_price('users_included')::int; t int := greatest(coalesce(tills, 1), 1); u jsonb := '{}'::jsonb; total numeric;
+  fnd boolean := coalesce(early_bird, false);
+begin
+  if exists (select 1 from unnest(coalesce(mods, '{}'::text[])) x where riyeser_plan_of(x) = 'pro') then plans := plans || 'pro'::text; end if;
+  if exists (select 1 from unnest(coalesce(mods, '{}'::text[])) x where riyeser_plan_of(x) = 'business') then plans := plans || 'business'::text; end if;
+  select coalesce(array_agg(o.m order by o.ord), '{}'::text[]) into m
+    from unnest((array['basic', 'plus', 'bookings', 'calls', 'payroll', 'pos', 'as_built', 'estimate'] || public.pro_tool_modules())) with ordinality o(m, ord)
+    where riyeser_plan_of(o.m) = any (plans);
+  foreach pl in array plans loop
+    select max((users ->> k)::numeric::int) into n from unnest(array[pl] || array_remove(riyeser_plan_mods(pl), 'pos')) k
+      where users is not null and jsonb_typeof(users) = 'object' and jsonb_typeof(users -> k) = 'number';
+    n := least(greatest(coalesce(n, people, inc), 1), 10000);
+    u := u || jsonb_build_object(pl, n);
+    ex := greatest(0, n - inc);
+    et := case when pl = 'business' then greatest(0, t - riyeser_price('tills_included')::int) else 0 end;
+    pr := riyeser_price('plan_' || pl || case when fnd then '_founding' else '' end);
+    v := pr + ex * riyeser_price('extra_user') + et * riyeser_price('extra_till');
+    lines := lines || jsonb_build_array(jsonb_build_object('module', 'plan_' || pl, 'plan', pl,
+      'name', case pl when 'pro' then 'Pro Tools' else 'Business Suite' end, 'modules', to_jsonb(riyeser_plan_mods(pl)),
+      'price', pr, 'list_price', riyeser_price('plan_' || pl), 'founding', fnd, 'users', n, 'extra_users', ex, 'extra_tills', et, 'monthly', v));
+    sub := sub + v;
+  end loop;
+  -- the US$1 payment test (Riyeser's HQ owner only, checked in billing_terms): a line of its own, switches nothing on
+  if 'payment_test' = any (coalesce(mods, '{}'::text[])) then
+    lines := lines || jsonb_build_array(jsonb_build_object('module', 'payment_test', 'name', 'Payment test (US$1)', 'price', 1,
+      'list_price', 1, 'founding', false, 'users', null, 'extra_users', 0, 'extra_tills', 0, 'monthly', 1));
+    sub := sub + 1; m := m || 'payment_test'::text;
+  end if;
+  total := round((sub + case when m && array['basic', 'plus'] then riyeser_price('extra_company') * greatest(0, coalesce(extra_companies, 0)) else 0 end)
+    * case when billing = 'yearly' then 10 else 1 end, 2);
+  return jsonb_build_object('modules', to_jsonb(m), 'plans', to_jsonb(plans), 'users', u, 'tills', case when 'business' = any (plans) then t else 0 end,
+    'founding', fnd, 'bundle', null, 'bundle_saves', 0, 'lines', lines, 'total', total);
+end $$;
+
+create or replace function public.billing_mods(mods text[]) returns text[]
+  language sql immutable set search_path = public as $$
+  -- pricing v4: any program of a plan brings the whole plan (Pro Tools or Business Suite)
+  select coalesce(array_agg(u.m order by u.ord), '{}'::text[])
+  from unnest((array['basic', 'plus', 'bookings', 'calls', 'payroll', 'pos', 'as_built', 'estimate'] || public.pro_tool_modules()) || array['payment_test']) with ordinality u(m, ord)
+  where public.riyeser_plan_of(u.m) in (select public.riyeser_plan_of(x) from unnest(coalesce(mods, '{}'::text[])) x)
+     or (u.m = 'payment_test' and 'payment_test' = any (coalesce(mods, '{}'::text[])))
+$$;
+
+create or replace function public.billing_terms(ws uuid, mods text[], people int, billing_period text, users jsonb default null, tills int default 1, buy_now boolean default false) returns json
+  language plpgsql volatile security definer set search_path = public as $$
+declare m text[] := billing_mods(mods); p int := least(greatest(coalesce(people, riyeser_price('users_included')::int), 1), 500); regular numeric; half numeric;
+  eb boolean := false; fnd boolean; list_amount numeric; cycles int := 0; charge date; u jsonb := '{}'::jsonb; mx text; n int; plan jsonb;
+  t int := least(greatest(coalesce(tills, 1), 1), 100); trial_left int; trial_end date;
+  claimed boolean; f_since date; f_until date; f_months int; left_m int := 0; f_amount numeric;
+  ver int := price_version_of(ws); prev text := current_setting('riyeser.price_version', true); res json;
+begin
+  if billing_period is null or billing_period not in ('monthly', 'yearly') then raise exception 'Choose monthly or yearly.'; end if;
+  -- the US$1 payment test: Riyeser's HQ owner only, on its own, monthly, charged today, never claims a founding place
+  if 'payment_test' = any (m) then
+    if not hq_is_owner() then raise exception 'Choose a program.'; end if;
+    if cardinality(m) > 1 or billing_period <> 'monthly' then raise exception 'The payment test is paid on its own, monthly. Untick the other programs.'; end if;
+    buy_now := true;
+  end if;
+  -- every price below is the business's own version (a new buyer: today's); put back at the end
+  perform set_config('riyeser.price_version', ver::text, true);
+  f_months := riyeser_price('founding_months')::int;
+  u := case when users is not null and jsonb_typeof(users) = 'object' then users else '{}'::jsonb end;
+  select early_bird, early_bird_since into claimed, f_since from company_plans where workspace_id = ws;
+  claimed := coalesce(claimed, false);
+  fnd := claimed or (select count(*) from company_plans where early_bird) < riyeser_price_at(price_version_of(null), 'founding_places');
+  plan := riyeser_plan(m, p, u, t, 0, billing_period, false);
+  if 'business' = any (array(select jsonb_array_elements_text(plan -> 'plans'))) then
+    n := greatest(coalesce((plan -> 'users' ->> 'business')::int, p), link_people(ws));
+    u := u || jsonb_build_object('business', least(n, 500));
+  end if;
+  if 'pro' = any (array(select jsonb_array_elements_text(plan -> 'plans'))) then
+    u := u || jsonb_build_object('pro', least(coalesce((plan -> 'users' ->> 'pro')::int, p), 500));
+  end if;
+  list_amount := (riyeser_plan(m, p, u, t, 0, billing_period, false) ->> 'total')::numeric;
+  f_amount := (riyeser_plan(m, p, u, t, 0, billing_period, true) ->> 'total')::numeric;
+  plan := riyeser_plan(m, p, u, t, 0, billing_period, false);
+  regular := list_amount;
+  -- When the first payment is due (S10): never during a free trial. The earliest of each program's trial end (or the end
+  -- of what's already paid); today when one of them has nothing left. billing_extend counts paid time from the same dates.
+  -- PAYPAL-LIVE: billing_module_state (practice-only paid time doesn't count once PayPal is live). Buy now: today.
+  -- (pricing v4: a plan's program whose trial hasn't started, like Estimate before its first use, doesn't count)
+  select coalesce(min(case when s ->> 'status' = 'trial' and s ->> 'trial_ends' is null then null
+      else greatest(current_date, case when s ->> 'status' = 'trial' then (s ->> 'trial_ends')::date
+      when s ->> 'status' in ('active', 'cancelled') and (s ->> 'active')::boolean then (s ->> 'paid_until')::date end) end), current_date),
+    max(case when s ->> 'status' = 'trial' and s ->> 'trial_ends' is not null then (s ->> 'days_left')::int end), max(case when s ->> 'status' = 'trial' then (s ->> 'trial_ends')::date end)
+    into charge, trial_left, trial_end from (select billing_module_state(ws, x) s from unnest(m) x) q;
+  if coalesce(buy_now, false) then charge := current_date; end if;
+  -- Founding: the 12 months run from the start of the first paid period (a new founding business: this charge). The
+  -- order's early_bird says the business claims its place when the first payment comes in (billing_extend sets
+  -- company_plans.early_bird and early_bird_since). Payments that start inside the 12 months get the founding price.
+  if coalesce(fnd, false) and regular > 0 then
+    f_until := (coalesce(case when claimed then f_since end, charge) + make_interval(months => f_months))::date;
+    left_m := 0;
+    while left_m < f_months and (charge + make_interval(months => left_m))::date < f_until loop left_m := left_m + 1; end loop;
+    if left_m > 0 then
+      eb := true;
+      if billing_period = 'yearly' then
+        cycles := 1;   -- one yearly payment: the months still inside the 12 at the founding price, the rest at the list price
+        half := round((left_m * f_amount + (12 - left_m) * list_amount) / 12, 2);
+      else
+        cycles := left_m; half := f_amount;
+      end if;
+      if half >= regular then eb := false; half := null; cycles := 0; end if;
+    end if;
+  end if;
+  if 'payment_test' = any (m) then eb := false; half := null; cycles := 0; end if;   -- the payment test never takes a founding place
+  if not eb then f_until := case when claimed then (f_since + make_interval(months => f_months))::date end; end if;
+  res := json_build_object('modules', to_json(m), 'people', p, 'billing', billing_period, 'currency', 'USD', 'amount', regular, 'price_version', ver,
+    'early_bird', eb, 'first_amount', half, 'early_cycles', cycles, 'due_now', coalesce(half, regular),
+    'charge_from', charge, 'charged_today', charge <= current_date, 'buy_now', coalesce(buy_now, false),
+    'trial_days_left', trial_left, 'trial_ends', trial_end,
+    'users_included', riyeser_price('users_included'), 'extra_user', riyeser_price('extra_user'),
+    'tills_included', riyeser_price('tills_included'), 'extra_till', riyeser_price('extra_till'),
+    'users', plan -> 'users', 'tills', plan -> 'tills', 'plans', plan -> 'plans', 'bundle', null, 'bundle_saves', 0,
+    'founding', eb, 'founding_amount', case when eb then f_amount end, 'founding_until', f_until,
+    'founding_payments', cycles, 'list_amount', list_amount, 'founding_left', greatest(0, riyeser_price_at(price_version_of(null), 'founding_places')::int - (select count(*) from company_plans where early_bird)),
+    'lines', case when eb then riyeser_plan(m, p, u, t, 0, billing_period, true) -> 'lines' else plan -> 'lines' end);
+  perform set_config('riyeser.price_version', coalesce(prev, ''), true);
+  return res;
+end $$;
+
+create or replace function public.licence_json(ws uuid) returns json
+  language sql stable security definer set search_path = public as $$
+  select json_build_object(
+    'workspace_id', w.id, 'company_code', w.company_code, 'checked_at', now(), 'business_status', w.status,
+    'modules', (select json_object_agg(m, public.module_state(w.id, m)) from unnest((array['basic', 'plus', 'bookings', 'calls', 'payroll', 'pos', 'as_built', 'estimate'] || public.pro_tool_modules())) m),
+    'seats', json_build_object('included', 5, 'extra', coalesce(p.extra_users, 0), 'used', public.link_people(w.id),
+      'users', p.users, 'tills', coalesce(p.tills, 1), 'accountant_free', true),
+    'extra_companies', coalesce(p.extra_companies, 0), 'billing', coalesce(p.billing, 'monthly'), 'early_bird', coalesce(p.early_bird, false),
+    'price_version', p.price_version)
+  from workspaces w left join company_plans p on p.workspace_id = w.id where w.id = ws
+$$;
+
+create or replace function public.company_monthly(ws uuid) returns numeric
+  language sql volatile security definer set search_path = public as $$
+  select round((public.riyeser_plan_at(public.price_version_of(ws),
+      array(select m from unnest((array['basic', 'plus', 'bookings', 'calls', 'payroll', 'pos', 'as_built', 'estimate'] || public.pro_tool_modules())) m
+            where (public.module_state(ws, m) ->> 'status') = 'active'),
+      public.riyeser_people(ws), public.riyeser_users(ws), coalesce(p.tills, 1), coalesce(p.extra_companies, 0), 'monthly',
+      public.founding_on(ws)) ->> 'total')::numeric
+    * case when coalesce(p.billing, 'monthly') = 'yearly' then 10.0 / 12 else 1 end, 2)
+  from (select 1) x left join company_plans p on p.workspace_id = ws
+$$;
+
+create or replace function public.billing_test_ok() returns boolean
+  language sql stable security definer set search_path = public as $$ select public.hq_is_owner() $$;
+revoke all on function public.billing_test_ok() from public, anon;
+grant execute on function public.billing_test_ok() to authenticated;
