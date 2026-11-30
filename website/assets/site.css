@@ -2056,3 +2056,12 @@ h2 i, h1 i { color: var(--r-blue); font-style: normal; }
 .h8-free > div, .h8-pro > div { min-width: 0; }
 @media (max-width: 600px) { .h8-tools { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .h8-photo { object-position: 72% 35%; }
+/* every page's top banner in the home page's style (brand guide) */
+.band-hero, .rpage-hero, .phero, .ph2 { background: radial-gradient(ellipse at 80% 20%, #DCE9FF 0%, rgba(220,233,255,0) 55%), linear-gradient(180deg, #F3F7FF 0%, #fff 100%) !important; }
+.band-hero .swoosh, .band-hero .bgimg { display: none; }
+.band-hero h1, .rpage-hero h1, .rcoll-hero h1, .rdev h1 { color: var(--r-navy); letter-spacing: -1px; }
+.band-hero .eyebrow, .phero .eyebrow, .shead .eyebrow { color: var(--r-blue); letter-spacing: .06em; font-weight: 800; }
+.rcoll-hero h1::after, .rpage-hero h1::after { content: "."; color: var(--r-blue); }
+.card, .plan, .ptable-wrap, .win, .hc-card { border-radius: 18px; }
+.h8-app { min-width: 0; } .h8-app b { overflow-wrap: anywhere; }
+@media (max-width: 380px) { .h8-app-grid { grid-template-columns: 1fr; } }
