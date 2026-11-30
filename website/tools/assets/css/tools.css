@@ -281,3 +281,11 @@ dialog .dlg-actions { display: flex; gap: 8px; justify-content: flex-end; paddin
 .app-standalone .sidebar, .app-standalone .menu-toggle, .app-standalone .site-nav, .app-standalone .header-search, .app-standalone #install-app, .app-standalone .site-footer nav { display: none !important; }
 .app-standalone .layout { grid-template-columns: 1fr !important; background: none !important; }
 .app-standalone .site-header .logo { pointer-events: none; }
+
+/* A tool on its own (online or installed): full width, no list of other tools. */
+.single-tool .main.single { max-width: 1240px; margin: 0 auto; width: 100%; }
+.single-tool .site-header .tool-badge { display: flex; align-items: center; gap: 8px; padding-left: 14px; margin-left: 4px; border-left: 1px solid var(--border); color: var(--navy); white-space: nowrap; }
+.single-tool .site-header .tool-badge img { border-radius: 7px !important; }
+@media (max-width: 900px) { .single-tool .site-nav { display: none; } }
+@media (max-width: 420px) { .single-tool .site-header .tool-badge b { display: none; } }
+.btn[aria-pressed="true"] { background: var(--blue-50); border-color: var(--blue); color: var(--blue); }

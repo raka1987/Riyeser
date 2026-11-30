@@ -21,13 +21,13 @@ export async function detect(head, file) {
     if (/^(avif|avis)$/.test(brand)) return { kind: 'avif', label: 'AVIF image' };
     return { kind: 'unsupported', label: 'Video/media file', error: 'Video and audio files are not supported.' };
   }
-  if (ascii(head, 0, 5) === '%PDF-') return { kind: 'pdf', label: 'PDF', error: 'PDF conversion is not offered here. Use the free Riyeser PDF program, which converts PDFs to and from Word, Excel and images.' };
+  if (ascii(head, 0, 5) === '%PDF-') return { kind: 'pdf', label: 'PDF document' };
   if (startsWith(head, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])) return { kind: 'ole', label: 'Legacy Office file', error: 'Old .xls/.doc files are not supported. Open in Excel and save as .xlsx first.' };
   if (startsWith(head, [0x50, 0x4b, 0x03, 0x04])) {
     try {
       const entries = unzip(new Uint8Array(await file.arrayBuffer()));
       if (entries.has('xl/workbook.xml')) return { kind: 'xlsx', label: 'Excel workbook' };
-      if (entries.has('word/document.xml')) return { kind: 'docx', label: 'Word document', error: 'Word conversion is not offered here. Use the free Riyeser PDF program.' };
+      if (entries.has('word/document.xml')) return { kind: 'docx', label: 'Word document' };
       return { kind: 'zip', label: 'ZIP archive', error: 'ZIP archives are not converted. Extract the files first.' };
     } catch (e) { return { kind: 'corrupt', label: 'Damaged file', error: e.message }; }
   }
@@ -39,16 +39,19 @@ export async function detect(head, file) {
   const t = text.replace(/^﻿/, '').trimStart();
   if (t.startsWith('[') || t.startsWith('{')) return { kind: 'json', label: 'JSON data' };
   const name = (file.name || '').toLowerCase();
+  if (name.endsWith('.txt') || name.endsWith('.md')) return { kind: 'text', label: 'Text file' };
   if (name.endsWith('.tsv') || (/\t/.test(t.split('\n')[0]) && !/,/.test(t.split('\n')[0]))) return { kind: 'tsv', label: 'TSV data' };
   if (name.endsWith('.csv') || /,|;/.test(t.split('\n')[0])) return { kind: 'csv', label: 'CSV data' };
-  return { kind: 'text', label: 'Plain text', error: 'Plain text files are not converted here.' };
+  return { kind: 'text', label: 'Text file' };
 }
 
 /** Supported output formats per detected input kind. */
 export const MATRIX = {
-  jpeg: ['png', 'webp', 'jpeg'], png: ['jpeg', 'webp', 'png'], webp: ['jpeg', 'png'], gif: ['png', 'jpeg', 'webp'],
-  bmp: ['png', 'jpeg', 'webp'], avif: ['jpeg', 'png', 'webp'], heic: ['jpeg', 'png', 'webp'],
+  jpeg: ['png', 'webp', 'pdf', 'jpeg'], png: ['jpeg', 'webp', 'pdf', 'png'], webp: ['jpeg', 'png', 'pdf'], gif: ['png', 'jpeg', 'webp', 'pdf'],
+  bmp: ['png', 'jpeg', 'webp', 'pdf'], avif: ['jpeg', 'png', 'webp', 'pdf'], heic: ['jpeg', 'png', 'webp', 'pdf'],
   xlsx: ['csv', 'json'], csv: ['xlsx', 'json'], tsv: ['csv', 'xlsx'], json: ['csv', 'xlsx'],
+  pdf: ['docx', 'txt', 'jpeg', 'png'], docx: ['pdf', 'txt', 'csv'], text: ['pdf', 'docx'],
 };
-export const OUT_LABEL = { jpeg: 'JPG', png: 'PNG', webp: 'WebP', csv: 'CSV (UTF-8)', xlsx: 'Excel (.xlsx)', json: 'JSON' };
+export const OUT_LABEL = { jpeg: 'JPG', png: 'PNG', webp: 'WebP', csv: 'CSV (UTF-8)', xlsx: 'Excel (.xlsx)', json: 'JSON', pdf: 'PDF', docx: 'Word (.docx)', txt: 'Text (.txt)' };
+export const DOC_KINDS = new Set(['pdf', 'docx', 'text']);
 export const IMAGE_KINDS = new Set(['jpeg', 'png', 'webp', 'gif', 'bmp', 'avif', 'heic']);

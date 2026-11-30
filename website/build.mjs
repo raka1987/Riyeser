@@ -609,7 +609,7 @@ const iconBox = (p, up = '') => `<div class="icon i-${p.id}"><img src="${up}asse
 // Nothing to install, no account, nothing uploaded. Icons: assets/apps/tool-<id>.png.
 const WEB_TOOLS = [
   { id: 'qr', name: 'Riyeser QR', short: 'QR Codes', tag: 'Menus, Wi-Fi, websites and contacts', card: 'QR codes for websites, menus, Wi-Fi and contacts. PNG, SVG or JPG, never expire.' },
-  { id: 'convert', name: 'Riyeser Convert', short: 'Convert', tag: 'Excel to CSV, HEIC and PNG to JPG', card: 'Convert spreadsheets, data files and images, such as Excel to CSV or PNG to JPG.' },
+  { id: 'convert', name: 'Riyeser Convert', short: 'Convert', tag: 'PDF to Word, photos to JPG', card: 'PDF to Word, Word to PDF, Word tables to CSV, photos to JPG or PDF, and Excel to CSV.' },
   { id: 'calc', name: 'Riyeser Calc', short: 'Calc', tag: 'Tax, margin, markup and loans', card: 'Sales tax, VAT and GST, margin, markup, discount and loan calculators for any country.' },
   { id: 'notes', name: 'Riyeser Notes', short: 'Notes', tag: 'Notes, minutes and checklists', card: 'Notes, meeting minutes and checklists that save automatically, with backup and export.' },
   { id: 'tasks', name: 'Riyeser Tasks', short: 'Tasks', tag: 'To-dos, due dates and repeats', card: 'Plan the day with due dates, priorities, checklists and repeating tasks.' },
@@ -618,7 +618,7 @@ const WEB_TOOLS = [
   { id: 'image', name: 'Riyeser Image', short: 'Image', tag: 'Resize, crop and compress photos', card: 'Resize, crop, rotate and compress photos, one at a time or in a batch.' },
 ].map((t) => ({ ...t, href: `/tools/${t.id}/`, icon: `tool-${t.id}` }));
 const toolImg = (t, up, cls) => `<img class="appicon${cls ? ` ${cls}` : ''}" src="${up}assets/apps/${t.icon}.png" alt="" width="80" height="80">`;
-const toolsMenu = (up) => `<div class="mtools" aria-label="Free online tools, in your browser">${WEB_TOOLS.map((t) => `<a href="${t.href}" title="${esc(t.tag)}">${toolImg(t, up, 'mi')}<span>${esc(t.short)}</span></a>`).join('')}</div><a class="mtools-all" href="/tools/">All free tools ${ARR}</a>`;
+const toolsMenu = (up) => `<div class="mtools" aria-label="Free online tools, in your browser">${WEB_TOOLS.map((t) => `<a href="${t.href}" title="${esc(t.tag)}">${toolImg(t, up, 'mi')}<span>${esc(t.short)}</span></a>`).join('')}</div>`;
 const toolCard = (t, up) => `<a class="card pcard2" href="${t.href}"><div class="icon"><img src="${up}assets/apps/${t.icon}.png" alt="" width="80" height="80"></div><h3>${esc(t.short)}</h3><p>${esc(t.card)}</p>
 <div class="cfoot"><span class="cp"><b class="free">Free</b></span><span class="more">Open ${ARR}</span>
 <small class="cq">Use online or install · any device</small></div></a>`;

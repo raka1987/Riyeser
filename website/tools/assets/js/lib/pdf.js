@@ -162,6 +162,7 @@ export function documentToPdf(blocks, { title = 'Document', page = 'A4', margin 
         text('•', margin + 6, y - size * 1.4 + size * 0.3, size, false);
         para(b.text, size, false, 18, 2); break;
       }
+      case 'pagebreak': if (ops.length) newPage(); break;
       case 'hr': ensure(12); y -= 6; ops.push(`0.85 0.89 0.93 RG 0.75 w ${margin} ${y.toFixed(2)} m ${(pw - margin).toFixed(2)} ${y.toFixed(2)} l S`); y -= 6; break;
       case 'sig': {
         ensure(48); y -= 34;

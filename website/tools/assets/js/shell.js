@@ -60,6 +60,31 @@ export function mountShell({ tool = null, title = '' } = {}) {
 
   const skip = el('a', { class: 'skip-link', href: '#' + main.id }, 'Skip to content');
   const header = el('header', { class: 'site-header' });
+  // Each browser tool stands on its own, online or installed: no list of the other tools, no shared tools search.
+  const single = !!(t && !t.hosted);
+  if (single) {
+    document.documentElement.classList.add('single-tool');
+    if (document.title.endsWith('| Riyeser Free Tools')) document.title = document.title.replace('| Riyeser Free Tools', '| Riyeser');
+    header.innerHTML = `
+    <a class="logo" href="/" aria-label="Riyeser home"><img src="${asset('img/logo.svg')}" alt="Riyeser" width="96" height="30"></a>
+    <span class="tool-badge">${appIcon(t.slug, BASE, 28)}<b>${esc(t.name)}</b></span>
+    <nav class="site-nav" aria-label="Primary">
+      <a href="/programs.html">Programs</a>
+      <a href="/pricing.html">Pricing</a>
+      <a href="${BASE}${t.slug}/help/">Help</a>
+    </nav>
+    <div class="header-right"><button type="button" class="btn sm" id="install-app">${icon('download', 16)} Install</button></div>`;
+    main.classList.add('single');
+    const footer = el('footer', { class: 'site-footer' });
+    footer.innerHTML = `<span>© ${new Date().getFullYear()} Riyeser. ${esc(t.name)} is free — no watermarks, no subscription.</span>
+    <nav aria-label="Footer"><a href="/">Riyeser software</a><a href="${BASE}${t.slug}/help/">Help</a><a href="${BASE}privacy/">Privacy</a><a href="${BASE}terms/">Terms</a><a href="${BASE}accessibility/">Accessibility</a></nav>`;
+    main.after(footer);
+    document.body.prepend(skip, header);
+    document.body.append(el('div', { class: 'toasts', role: 'status', 'aria-live': 'polite' }));
+    header.querySelector('#install-app').addEventListener('click', () => (canPromptInstall() ? installApp() : installHelp(t)));
+    onInstallChange(() => { header.querySelector('#install-app').hidden = isInstalled(); });
+    return { main, tool: t };
+  }
   header.innerHTML = `
     <button class="icon-btn menu-toggle" type="button" aria-label="Open tools menu" aria-expanded="false" aria-controls="tools-sidebar">${icon('menu', 22)}</button>
     <a class="logo" href="/" aria-label="Riyeser home"><img src="${asset('img/logo.svg')}" alt="Riyeser" width="96" height="30"></a>
@@ -155,6 +180,22 @@ function setupApp(tool) {
   }
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredPrompt = e; notify(); });
   window.addEventListener('appinstalled', () => { deferredPrompt = null; notify(); toast(`${tool ? tool.name : 'The app'} is installed. Open it from your apps — it works without internet.`); });
+}
+/** Install instructions for one tool on browsers without an install prompt (iPhone/iPad, Safari, Firefox). */
+export function installHelp(t) {
+  const how = {
+    ios: `In Safari, tap the <b>Share</b> button, then <b>Add to Home Screen</b>, then <b>Add</b>.`,
+    android: `In Chrome, open the <b>⋮</b> menu and choose <b>Install app</b> (or <b>Add to Home screen</b>).`,
+    desktop: `In <b>Chrome</b> or <b>Edge</b>, click the install icon at the right of the address bar. In <b>Safari on Mac</b>, choose File › Add to Dock. Firefox can't install apps — the tool still works here online.`,
+  }[platform()];
+  const d = el('dialog', { 'aria-labelledby': 'ih' });
+  d.innerHTML = `<div class="dlg-body"><div class="row" style="margin-bottom:8px">${appIcon(t.slug, BASE, 44)}<h2 id="ih" style="margin:0">Install ${esc(t.name)}</h2></div>
+    <p>${how}</p><p class="small muted">Only ${esc(t.name)} is installed — it opens on its own and works without internet.</p></div>
+    <div class="dlg-actions"><button class="btn primary" type="button">OK</button></div>`;
+  document.body.append(d);
+  d.querySelector('button').onclick = () => { d.close(); d.remove(); };
+  d.addEventListener('cancel', () => d.remove());
+  d.showModal();
 }
 export async function installApp() {
   if (!deferredPrompt) { location.href = BASE + 'help/#install'; return; }
