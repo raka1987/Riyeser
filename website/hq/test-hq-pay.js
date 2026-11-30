@@ -81,7 +81,7 @@ const BASE = (process.env.HQ_URL || 'http://127.0.0.1:8090').replace(/\/$/, '');
   check((await text('#main')).includes('sent an invoice or receipt again') && (await text('#main')).includes('ac…@harbour.test'), 'resends are in the HQ history, address shortened');
   await pg.goto(`${BASE}/hq/?demo#/company/w1/money`); await pg.waitForSelector('#coBilling');
   const inv = await text('#coOrders');
-  check(inv.includes('5 people') && /US\$46 \(early bird\)\s*then US\$92 a month/.test(inv), `invoice row: people, early bird wording (${inv.slice(0, 160)})`);
+  check(inv.includes('5 people') && /US\$46 \(founding price\)\s*then US\$92 a month/.test(inv), `invoice row: people, founding price wording (${inv.slice(0, 160)})`);
   await pg.click('#coOrders [data-doc="RI-10003"]'); await pg.waitForSelector('#printdoc');
   check((await text('#printdoc')).includes('Invoice') && (await text('#printdoc')).includes('Early bird'), 'the invoice copy opens too'); await pg.click('.modal [data-close]');
   // SEC-010: Support (no licences.manage) can look at a receipt but not email it

@@ -41,9 +41,12 @@ select pg_temp.check(pg_temp.total(array['pro_vault', 'calls'], null, 1, 'monthl
 select pg_temp.check(pg_temp.total(array['pro_vault', 'calls'], null, 1, 'monthly', false) = 78, 'both plans after: 29 + 49');
 
 -- billing_terms (what PayPal and bank invoices charge): the founding price while places are left
-select pg_temp.check((public.billing_terms(:'ws', array['pro_sign'], 5, 'monthly') ->> 'amount')::numeric = 15
-  and (public.billing_terms(:'ws', array['pro_sign'], 5, 'monthly') ->> 'list_amount')::numeric = 29, 'terms: 15 founding, 29 list');
-select pg_temp.check((public.billing_terms(:'ws', array['pro_sign'], 5, 'yearly') ->> 'amount')::numeric = 150, 'terms: yearly 150');
+-- (#34: the regular amount is the list price; the founding price is first_amount for the founding months)
+select public.billing_terms(:'ws', array['pro_sign'], 5, 'monthly') as t \gset
+select pg_temp.check((:'t'::json ->> 'amount')::numeric = 29 and (:'t'::json ->> 'first_amount')::numeric = 15
+  and (:'t'::json ->> 'early_cycles')::int = 12, 'terms: US$15 for 12 months, then 29: ' || :'t');
+select public.billing_terms(:'ws', array['pro_sign'], 5, 'yearly') as ty \gset
+select pg_temp.check((:'ty'::json ->> 'amount')::numeric = 290 and (:'ty'::json ->> 'first_amount')::numeric = 150, 'terms: yearly 150 the first year, then 290: ' || :'ty');
 
 -- paying switches the programs on in the licence they read
 select pg_temp.check((public.licence_json(:'ws') -> 'modules')::jsonb ? 'pro_assets'
