@@ -8322,7 +8322,7 @@ end $$;
 alter table public.company_modules drop constraint if exists company_modules_module_check;
 alter table public.company_modules add constraint company_modules_module_check   -- + the Pro Tools (see the end), so a re-run keeps their rows
   check (module in ('basic', 'plus', 'payroll', 'pos', 'bookings', 'as_built', 'calls', 'estimate', 'pro_assets', 'pro_desk', 'pro_sign',
-                    'pro_inspect', 'pro_vault', 'pro_reports', 'pro_fleet', 'pro_compliance', 'pro_automate', 'pro_draw'));
+                    'pro_inspect', 'pro_vault', 'pro_reports', 'pro_fleet', 'pro_compliance', 'pro_automate', 'pro_draw', 'payment_test'));
 
 create or replace function public.company_modules_first_use() returns trigger
   language plpgsql security definer set search_path = public as $$
@@ -12667,7 +12667,7 @@ $$;
 alter table public.company_modules drop constraint if exists company_modules_module_check;
 alter table public.company_modules add constraint company_modules_module_check
   check (module in ('basic', 'plus', 'payroll', 'pos', 'bookings', 'as_built', 'calls', 'estimate', 'pro_assets', 'pro_desk', 'pro_sign',
-                    'pro_inspect', 'pro_vault', 'pro_reports', 'pro_fleet', 'pro_compliance', 'pro_automate', 'pro_draw'));
+                    'pro_inspect', 'pro_vault', 'pro_reports', 'pro_fleet', 'pro_compliance', 'pro_automate', 'pro_draw', 'payment_test'));
 
 create or replace function public.riyeser_price(item text) returns numeric
   language sql immutable set search_path = public as $$
@@ -12678,6 +12678,7 @@ create or replace function public.riyeser_price(item text) returns numeric
     when 'estimate' then 10          -- Riyeser Estimate (after its 90 days from first use; not in any bundle)
     when 'pro_assets' then 10 when 'pro_desk' then 10 when 'pro_sign' then 10 when 'pro_inspect' then 10 when 'pro_vault' then 10
     when 'pro_reports' then 10 when 'pro_fleet' then 10 when 'pro_compliance' then 10 when 'pro_automate' then 10 when 'pro_draw' then 10
+    when 'payment_test' then 1       -- Riyeser's own US$1 payment test (HQ owner only; switches nothing on)
     when 'extra_user_pro' then 3     -- each user over 5 in one of the 10 Pro Tools programs (no launch offer)
     when 'users_included' then 5     -- users included in each paid program (POS: unlimited cashiers instead); 3 until 1 Dec 2026
     when 'extra_user' then 7         -- each user over that, for each paid program
@@ -12692,7 +12693,8 @@ create or replace function public.module_label(m text) returns text language sql
   select case m when 'basic' then 'Accounting Basics' when 'plus' then 'Accounting Plus' when 'payroll' then 'Payroll' when 'pos' then 'POS'
     when 'bookings' then 'Bookings' when 'as_built' then 'As Built' when 'calls' then 'Riyeser Link' when 'estimate' then 'Riyeser Estimate'
     when 'pro_assets' then 'Assets' when 'pro_desk' then 'Desk' when 'pro_sign' then 'Sign' when 'pro_inspect' then 'Inspect' when 'pro_vault' then 'Vault'
-    when 'pro_reports' then 'Reports' when 'pro_fleet' then 'Fleet' when 'pro_compliance' then 'Compliance' when 'pro_automate' then 'Automate' when 'pro_draw' then 'Draw' else m end
+    when 'pro_reports' then 'Reports' when 'pro_fleet' then 'Fleet' when 'pro_compliance' then 'Compliance' when 'pro_automate' then 'Automate' when 'pro_draw' then 'Draw'
+    when 'payment_test' then 'Payment test (US$1)' else m end
 $$;
 
 -- Apply a free period now (uses the licence functions). Returns {module: {was, now}}.
@@ -12734,7 +12736,7 @@ declare m text[]; b record; best record; save numeric; best_save numeric := 0; x
   rest text[]; v numeric; extras numeric; ext_users int; total numeric; best_id text; pro_sub numeric := 0;
 begin
   select coalesce(array_agg(o.m order by o.ord), '{}'::text[]) into m
-    from unnest((array['basic', 'plus', 'bookings', 'calls', 'payroll', 'pos', 'as_built', 'estimate'] || public.pro_tool_modules())) with ordinality o(m, ord)
+    from unnest((array['basic', 'plus', 'bookings', 'calls', 'payroll', 'pos', 'as_built', 'estimate'] || public.pro_tool_modules() || array['payment_test'])) with ordinality o(m, ord)
     where o.m = any (coalesce(mods, '{}'::text[])) and not (o.m = 'basic' and 'plus' = any (mods));
   foreach x in array m loop
     n := case when users is not null and jsonb_typeof(users -> x) = 'number' then (users ->> x)::numeric::int else coalesce(people, inc) end;
@@ -12760,11 +12762,11 @@ begin
     rest := array(select y from unnest(m) y where y <> all (best.mods));
   end if;
   foreach x in array rest loop
-    ex := case when x = 'pos' then 0 else greatest(0, (u ->> x)::int - inc) end;
+    ex := case when x in ('pos', 'payment_test') then 0 else greatest(0, (u ->> x)::int - inc) end;
     v := riyeser_price(x) + ex * riyeser_price(case when x = any (pro_tool_modules()) then 'extra_user_pro' else 'extra_user' end) + case when x = 'pos' then (t - 1) * riyeser_price('extra_till') else 0 end;
     lines := lines || jsonb_build_array(jsonb_build_object('module', x, 'name', public.module_label(x), 'price', riyeser_price(x),
       'users', case when x <> 'pos' then (u ->> x)::int end, 'extra_users', ex, 'extra_tills', case when x = 'pos' then t - 1 else 0 end, 'monthly', v));
-    if x = any (pro_tool_modules()) then pro_sub := pro_sub + v; else sub := sub + v; end if;
+    if x = any (pro_tool_modules()) or x = 'payment_test' then pro_sub := pro_sub + v; else sub := sub + v; end if;
   end loop;
   total := round((sub * case when coalesce(early_bird, false) then 0.5 else 1 end + pro_sub
       + case when m && array['basic', 'plus'] then riyeser_price('extra_company') * greatest(0, coalesce(extra_companies, 0)) else 0 end)
@@ -12776,7 +12778,7 @@ end $$;
 create or replace function public.billing_mods(mods text[]) returns text[]
   language sql immutable set search_path = public as $$
   select coalesce(array_agg(u.m order by u.ord), '{}'::text[])
-  from unnest((array['basic', 'plus', 'bookings', 'calls', 'payroll', 'pos', 'as_built', 'estimate'] || public.pro_tool_modules())) with ordinality u(m, ord)
+  from unnest((array['basic', 'plus', 'bookings', 'calls', 'payroll', 'pos', 'as_built', 'estimate'] || public.pro_tool_modules() || array['payment_test'])) with ordinality u(m, ord)
   where u.m = any (coalesce(mods, '{}'::text[])) and not (u.m = 'basic' and 'plus' = any (mods))
 $$;
 
@@ -12787,6 +12789,12 @@ declare m text[] := billing_mods(mods); p int := least(greatest(coalesce(people,
   t int := least(greatest(coalesce(tills, 1), 1), 100); trial_left int; trial_end date;
 begin
   if billing_period is null or billing_period not in ('monthly', 'yearly') then raise exception 'Choose monthly or yearly.'; end if;
+  -- The US$1 payment test: Riyeser's HQ owner only, on its own, monthly, charged today, never the launch offer
+  if 'payment_test' = any (m) then
+    if not hq_is_owner() then raise exception 'Choose a program.'; end if;
+    if cardinality(m) > 1 or billing_period <> 'monthly' then raise exception 'The payment test is paid on its own, monthly. Untick the other programs.'; end if;
+    buy_now := true;
+  end if;
   foreach mx in array m loop
     n := case when users is not null and jsonb_typeof(users) = 'object' and jsonb_typeof(users -> mx) = 'number' then (users ->> mx)::numeric::int else p end;
     n := least(greatest(n, 1), 500);
@@ -12819,6 +12827,7 @@ begin
     if billing_period = 'yearly' then half := round((half + regular) / 2, 2); cycles := 1;
     else cycles := greatest(1, 6 - months); end if;
   else eb := false; end if;
+  if 'payment_test' = any (m) then eb := false; half := null; cycles := 0; end if;
   return json_build_object('modules', to_json(m), 'people', p, 'billing', billing_period, 'currency', 'USD', 'amount', regular,
     'early_bird', eb, 'first_amount', half, 'early_cycles', cycles, 'due_now', coalesce(half, regular),
     'charge_from', charge, 'charged_today', charge <= current_date, 'buy_now', coalesce(buy_now, false),
@@ -12873,3 +12882,13 @@ begin
   end if;
   return rows;
 end $$;
+
+-- ================================================================ The US$1 payment test (1 Dec 2026)
+-- So Riyeser's owner can check real payments end to end (PayPal or bank transfer, receipts, Billing, HQ) for US$1.
+-- Only the HQ Owner (signed in with two-step) can see or buy it; it's charged today, monthly, on its own, never the
+-- launch offer, and it switches nothing on (it isn't in licence_json, the programs' licence, or HQ's estimates).
+-- Cancel it in Billing straight after; refund the US$1 in PayPal if wanted.
+create or replace function public.billing_test_ok() returns boolean
+  language sql stable security definer set search_path = public as $$ select public.hq_is_owner() $$;
+revoke all on function public.billing_test_ok() from public, anon;
+grant execute on function public.billing_test_ok() to authenticated;

@@ -34,12 +34,13 @@ const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (
   // what the pages do still works
   { const pg = await open('/pricing.html');
     await pg.check('[data-m=plus]'); await pg.fill('[data-u=plus]', '5'); await pg.dispatchEvent('[data-u=plus]', 'input');
-    check((await pg.textContent('#total')) === 'US$53 a month' && /add=plus&u=plus:5/.test(await pg.getAttribute('#calcpay', 'href')), 'pricing: the calculator works (Plus, 5 users = US$53)');
+    await pg.fill('[data-u=plus]', '7'); await pg.dispatchEvent('[data-u=plus]', 'input');
+    check((await pg.textContent('#total')) === 'US$34 a month' && /add=plus&u=plus:7/.test(await pg.getAttribute('#calcpay', 'href')), `pricing: the calculator works (Plus, 7 users = 20 + 2 x 7 = US$34: ${await pg.textContent('#total')})`);
     const bad = await pg.evaluate(() => { const s = document.createElement('script'); s.textContent = 'window.__ran = 1'; document.body.appendChild(s); return window.__ran === 1; });
     check(!bad, 'an injected inline script is refused');
     await pg.close(); }
   { const pg = await open('/index.html', 390);
-    await pg.click('#nav .menu'); check(await pg.evaluate(() => document.getElementById('nav').classList.contains('open')) && await pg.getAttribute('#nav .menu', 'aria-expanded') === 'true', 'phone menu opens (no inline onclick)');
+    await pg.click('#rmenu-toggle'); check(await pg.getAttribute('#rmenu-toggle', 'aria-expanded') === 'true', 'phone menu opens (no inline onclick)');
     check(!(await pg.refused()).length, 'phone menu: nothing refused'); await pg.close(); }
   { const pg = await open('/book/?b=demo');   // the hosted booking page: the flow works, it may reach the API, nothing refused
     const meta = await pg.$eval('meta[http-equiv="Content-Security-Policy"]', (m) => m.content);

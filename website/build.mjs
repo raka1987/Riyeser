@@ -1417,10 +1417,14 @@ ${pricingTop(up)}
       ${ROWS.map(([m, n, id, d]) => m === 'link-office'
         ? `<tr id="link-office" data-row="link-office"><td><span class="pn">${appImg(id, up, 'ti')}<span><b>${n}</b><small>${d}</small>${inclDetails(id, n)}</span></span></td><td class="pr"><b class="with">With Riyeser Link</b><small>No separate price: it comes with <a href="#link">Riyeser Link</a></small></td></tr>`
         : `<tr${m === 'calls' ? ' id="link"' : ''} data-row="${m}"><td><span class="pn">${appImg(id, up, 'ti')}<span><b>${n}</b><small>${d}</small>${inclDetails(id, n)}</span></span></td><td class="pr"><b>${usd(P[m])}</b> a month<small>${m === 'estimate' ? `Free for 90 days from the first time you use it, then ${usd(P[m])} a month<br>` : ''}${inclOf(m).join('<br>')}<br>Or ${usd(P[m] * 10)} a year (2 months free)</small>${buyBtns(m, 'row')}</td></tr>`).join('')}
+    </tbody><tbody class="gh">
+      <tr class="grp"><th colspan="2">Coming soon: Pro Tools for Windows <span class="gnote">${P.users_included} users included in each · extra users ${usd(P.extra_user_pro)} a month</span></th></tr></tbody>
+    <tbody class="gcards">
+      ${PRODUCTS.filter((x) => PRO_INFO[x.id]).map((x) => `<tr data-row="pro_${x.id}"><td><span class="pn">${appImg(x.id, up, 'ti')}<span><b><a href="${up}products/${x.id}.html">${esc(x.name)}</a></b><small>${esc(x.summary)}</small></span></span></td><td class="pr"><b>${usd(P['pro_' + x.id])}</b> a month<small>or ${usd(P['pro_' + x.id] * 10)} a year · Coming soon</small></td></tr>`).join('')}
     </tbody></table></div>
   <details class="phfold addfold" open><summary>Good to know: users, tills, your accountant, companies and paying yearly</summary>
   <div class="addon"><div class="big">➕</div><div><b>Good to know</b><ul class="gk">
-    <li><b>Users:</b> each paid program includes ${P.users_included} users, then <b>${usd(P.extra_user)} a month</b> for each extra user of that program. Users are the people who use it: who signs in to the books (Accounting), whose calendar is booked (Bookings), who chats or takes calls (Riyeser Link), and who runs pay or approves timesheets (Payroll).</li>
+    <li><b>Users:</b> each paid program includes ${P.users_included} users, then <b>${usd(P.extra_user)} a month</b> for each extra user of that program (${usd(P.extra_user_pro)} for the new Pro Tools for Windows: Assets, Inspect, Sign and the others). Users are the people who use it: who signs in to the books (Accounting), whose calendar is booked (Bookings), who chats or takes calls (Riyeser Link), and who runs pay or approves timesheets (Payroll).</li>
     <li><b>Payroll:</b> unlimited employees. Staff who only clock in or see their payslips are free.</li>
     <li><b>POS:</b> unlimited cashiers, with 1 till (checkout counter) included. Each extra till is <b>${usd(P.extra_till)} a month</b>.</li>
     <li><b>Your accountant is free:</b> one login for your accountant or bookkeeper, which doesn't count as a user.</li>

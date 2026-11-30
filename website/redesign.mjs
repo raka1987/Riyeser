@@ -227,7 +227,7 @@ export function pricingTop(up) {
   <div class="roffer">${rIcon('tag')}<span><b>Launch offer: ${OFFER.percent}% off your first ${OFFER.months} months</b> on every paid program and extra user, after the 90-day free trial. For every business.</span></div>
   <div class="rplans">
     ${plan('c-free', 'Free Tools', 0, 'forever', [`All ${inCollection('free').filter((p) => p.status === 'live').length} free tools`, 'No account or card', 'Use them as often as you like'], 'Use Free Tools', `${up}tools/`)}
-    ${plan('c-pro', 'Pro Tools', COLLECTION_PRICE.pro, '/month per tool', ['Invoices, Accounting Basics, PDF or Estimate', `${PRICE.users_included} users included, +${usd(PRICE.extra_user)} per extra user`, 'Free for 90 days, no card'], 'Choose a Pro Tool', `${up}pro/`)}
+    ${plan('c-pro', 'Pro Tools', COLLECTION_PRICE.pro, '/month per tool', ['Invoices, Accounting Basics, PDF, Estimate, and soon Assets, Inspect, Sign, Vault and more', `${PRICE.users_included} users included, +${usd(PRICE.extra_user)} per extra user (new Pro Tools: +${usd(PRICE.extra_user_pro)})`, 'Free for 90 days, no card'], 'Choose a Pro Tool', `${up}pro/`)}
     ${plan('c-business', 'Business Suite', COLLECTION_PRICE.business, '/month per program', ['Accounting, Payroll, POS, Bookings or Link', `${PRICE.users_included} users included, +${usd(PRICE.extra_user)} per extra user`, 'Central and Documents free'], 'Choose programs', `${up}business/`)}
   </div>
   <p class="rfine">All prices in US dollars, per business (not per person), before the launch offer. Yearly = pay for 10 months, get 12. POS: 1 till included, +${usd(PRICE.extra_till)} per extra till. Extra companies in Accounting: ${usd(PRICE.extra_company)} a month each.</p></div></section>`;

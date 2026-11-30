@@ -24,10 +24,10 @@ const user = { id: 'aaaaaaaa-0000-4000-8000-000000000001', email: 'owner@sample.
 const token = (aal = 'aal2') => `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: user.id, aal, amr: [{ method: 'totp', timestamp: 1 }], exp: Math.floor(Date.now() / 1000) + 3600, role: 'authenticated' })}.sig`;
 const WS = 'bbbbbbbb-0000-4000-8000-000000000001';
 // Pricing v2 (the same sums as riyeser_plan): users per program ({module: n}, else people), POS tills, bundles.
-const PRICE = { basic: 10, plus: 20, bookings: 20, calls: 20, payroll: 20, pos: 20, as_built: 10, users_included: 3, extra_user: 7, tills_included: 1, extra_till: 15 };
-const BUNDLES = [{ mods: ['plus', 'bookings', 'calls', 'payroll', 'pos'], price: 99 }];
+const PRICE = { basic: 10, plus: 20, bookings: 20, calls: 20, payroll: 20, pos: 20, as_built: 10, users_included: 5, extra_user: 7, tills_included: 1, extra_till: 15 };
+const BUNDLES = [];   // no bundles since 1 Dec 2026
 const bill = (mods, people, period, early, users, tills) => { const m = mods.filter((x) => !(x === 'basic' && mods.includes('plus')));
-  const u = (x) => (users && users[x]) || people; const ex = (x) => (x === 'pos' ? Math.max(0, (tills || 1) - 1) * PRICE.extra_till : PRICE.extra_user * Math.max(0, u(x) - 3));
+  const u = (x) => (users && users[x]) || people; const ex = (x) => (x === 'pos' ? Math.max(0, (tills || 1) - 1) * PRICE.extra_till : PRICE.extra_user * Math.max(0, u(x) - PRICE.users_included));
   let best = null; let save = 0; BUNDLES.forEach((b) => { if (b.mods.every((x) => m.includes(x))) { const v = b.mods.reduce((a, x) => a + PRICE[x], 0) - b.price; if (v > save) { save = v; best = b; } } });
   const sum = m.reduce((a, x) => a + PRICE[x] + ex(x), 0) - save;
   return sum * (period === 'yearly' ? 10 : 1) * (early ? 0.5 : 1); };
@@ -122,15 +122,15 @@ const noScroll = async (pg) => { const r = await pg.evaluate(() => [document.doc
   const rows = await web.$$eval('tr[data-row]', (rs) => rs.map((r) => [r.dataset.row, [...r.querySelectorAll('.buybtns a')].map((a) => [a.textContent, a.getAttribute('href')])]));
   // Riyeser Estimate (US$20 a month after its 90 days) has Start free + Buy now like every other paid program
   check(rows.some(([m, l]) => m === 'estimate' && l.length === 2), 'Riyeser Estimate: Start free + Buy now');
-  check(rows.length >= 6 && rows.filter(([m]) => m !== 'link-office').every(([m, l]) => l.length === 2 && l[0][0] === 'Start free for 90 days' && l[0][1] === `/link/?signup&add=${m}` && l[1][0] === 'Buy now' && l[1][1] === `/link/?signup&add=${m}&buy=now`),
+  check(rows.length >= 6 && rows.filter(([m]) => m !== 'link-office' && m !== 'invoices' && m !== 'pdf' && !/^pro_/.test(m)).every(([m, l]) => l.length === 2 && l[0][0] === 'Start free for 90 days' && l[0][1] === `/link/?signup&add=${m}` && l[1][0] === 'Buy now' && l[1][1] === `/link/?signup&add=${m}&buy=now`),
     `pricing rows: Start free + Buy now on every paid program (${rows.map((r) => r[0]).join(', ')})`);
   const eds = await web.$$eval('#accounting .plan .buybtns', (x) => x.map((d) => d.dataset.buy));
   check(eds.join() === 'basic,plus', `pricing checklists: Basics and Plus cards have the buttons (${eds})`);
   await web.uncheck('[data-m=basic]'); await web.check('[data-m=plus]'); await web.check('[data-m=payroll]');
   for (const m of ['plus', 'payroll']) { await web.fill(`[data-u=${m}]`, '5'); await web.dispatchEvent(`[data-u=${m}]`, 'input'); } await web.check('#yearly');
-  check((await web.textContent('#total')) === 'US$920 a year', 'calculator: 920 a year');
-  check(await web.getAttribute('#calcpay', 'href') === '/link/?signup&add=plus,payroll&u=plus:5,payroll:5&period=yearly&buy=1' && (await web.textContent('#calcpay')) === 'Buy this plan', `calculator: Buy this plan carries the plan (${await web.getAttribute('#calcpay', 'href')})`);
-  check(await web.getAttribute('#calcfree', 'href') === '/link/?signup&add=plus,payroll&u=plus:5,payroll:5&period=yearly', 'calculator: Start free carries it too');
+  check((await web.textContent('#total')) === 'US$400 a year', `calculator: Plus + Payroll, 5 users each (included), yearly = 400 (${await web.textContent('#total')})`);
+  check(await web.getAttribute('#calcpay', 'href') === '/link/?signup&add=plus,payroll&period=yearly&buy=1' && (await web.textContent('#calcpay')) === 'Buy this plan', `calculator: Buy this plan carries the plan (${await web.getAttribute('#calcpay', 'href')})`);
+  check(await web.getAttribute('#calcfree', 'href') === '/link/?signup&add=plus,payroll&period=yearly', `calculator: Start free carries it too (${await web.getAttribute('#calcfree', 'href')})`);
   await web.uncheck('#yearly'); await web.uncheck('[data-m=plus]'); await web.uncheck('[data-m=payroll]');
   check(await web.isHidden('#calcbuy'), 'calculator: no buy buttons with nothing ticked');
   await web.check('[data-m=plus]');
@@ -163,24 +163,24 @@ const noScroll = async (pg) => { const r = await pg.evaluate(() => [document.doc
   // ---- 3. the total
   const total = () => pg.textContent('#aptotal');
   const users = async (m, n) => { await pg.fill(`#apf input[data-u=${m}]`, String(n)); await pg.dispatchEvent(`#apf input[data-u=${m}]`, 'input'); };
-  await users('calls', 4); await pg.waitForTimeout(150);
-  check((await total()).includes('US$27.00') && (await pg.textContent('#apbrk')).includes('1 extra user × US$7'), `Riyeser Link, 4 people = US$27 (${await total()})`);
-  // a bundle: Shop ticks Accounting Basics, POS and Riyeser Link, and the bundle price shows
-  await pg.click('[data-bundle=shop]'); await pg.waitForTimeout(200);
-  check(await pg.isChecked('#apf input[value=basic]') && await pg.isChecked('#apf input[value=pos]') && (await pg.textContent('#apbrk')).includes('Shop bundle') && (await total()).includes('US$66.00'),
-    `Shop bundle: 59 + 1 extra Link user = US$66 (${await total()})`);
+  await users('calls', 6); await pg.waitForTimeout(150);
+  check((await total()).includes('US$27.00') && (await pg.textContent('#apbrk')).includes('1 extra user × US$7'), `Riyeser Link, 6 people (5 included) = US$27 (${await total()})`);
+  // no bundles since 1 Dec 2026: no bundle buttons, each program priced on its own
+  check(await pg.isHidden('#apbund'), 'no bundle buttons');
+  await pg.check('#apf input[value=basic]'); await pg.check('#apf input[value=pos]'); await pg.waitForTimeout(200);
+  check((await total()).includes('US$57.00') && !(await pg.textContent('#apbrk')).includes('bundle'), `Basics + POS + Link (6 people) = US$57, no bundle (${await total()})`);
   await users('pos', 2); await pg.waitForTimeout(200);
-  check((await total()).includes('US$81.00') && (await pg.textContent('#apbrk')).includes('1 extra till × US$15'), `a second till: US$81 (${await total()})`);
+  check((await total()).includes('US$72.00') && (await pg.textContent('#apbrk')).includes('1 extra till × US$15'), `a second till: US$72 (${await total()})`);
   await shot(pg, 'add-to-plan-bundle.png', '.mcard');
   await users('pos', 1); await pg.uncheck('#apf input[value=basic]'); await pg.uncheck('#apf input[value=pos]');
   await pg.check('#apf input[value=plus]'); await pg.check('#apf input[value=basic]');
   check(!(await pg.isChecked('#apf input[value=plus]')) && await pg.isChecked('#apf input[value=basic]'), 'Basics and Plus: one or the other');
   await pg.check('#apf input[value=plus]'); await users('plus', 5); await users('payroll', 5); await pg.uncheck('#apf input[value=calls]'); await pg.check('#apf input[value=payroll]');
   await pg.waitForTimeout(200);
-  check((await total()).includes('US$92.00'), `Plus + Payroll, 5 people = US$92 (${await total()})`);
-  check((await pg.textContent('#apeb')).includes('US$46.00 a month for your first 12 months'), `early bird from the database (${await pg.textContent('#apeb')})`);
+  check((await total()).includes('US$40.00'), `Plus + Payroll, 5 people (included) = US$40 (${await total()})`);
+  check((await pg.textContent('#apeb')).includes('US$20.00'), `launch offer from the database (${await pg.textContent('#apeb')})`);
   await pg.check('#apf input[value=yearly]'); await pg.waitForTimeout(200);
-  check((await total()).includes('US$920.00') && (await total()).includes('× 10'), `yearly = 10 months (${await total()})`);
+  check((await total()).includes('US$400.00') && (await total()).includes('× 10'), `yearly = 10 months (${await total()})`);
   check(await pg.isVisible('#appaypal') && await pg.isVisible('#apbank'), 'both ways to pay');
   // S10: on a free trial nothing is charged today (PayPal starts at the trial's end); with a trial over, it says "Charged today"
   check(/Nothing is charged today.*first payment is on .*when your free trial ends/.test(await pg.textContent('#apwhen')), `S10 says when the first charge is: ${await pg.textContent('#apwhen')}`);
@@ -189,12 +189,12 @@ const noScroll = async (pg) => { const r = await pg.evaluate(() => [document.doc
   await pg.uncheck('#apf input[value=pos]'); await pg.waitForTimeout(150);
   await shot(pg, 'add-to-plan.png', '.mcard');
   await pg.check('#apf input[value=monthly]'); await pg.uncheck('#apf input[value=plus]'); await pg.uncheck('#apf input[value=payroll]'); await pg.check('#apf input[value=calls]');
-  await users('calls', 4); await pg.waitForTimeout(200);
+  await users('calls', 4); await pg.waitForTimeout(200);   // never fewer than the 5 included
   await shot(pg, 'paypal-choice.png', '.mcard');
   // ---- 4. PayPal: away and back
   await pg.click('#appaypal'); await pg.waitForURL(/\?paid=RI-/); await pg.waitForSelector('#pdmsg');
   check((await pg.textContent('.mcard h3')).includes('Thanks, we\'re confirming your payment'), 'back from PayPal: "Thanks, we\'re confirming your payment"');
-  check(JSON.stringify(st.subscribeBody) === JSON.stringify({ ws: WS, modules: ['calls'], people: 4, billing: 'monthly', users: { calls: 4 }, tills: 1 }) && /^Bearer /.test(st.subscribeAuth || ''), 'the paypal function gets the plan, with the owner\'s sign-in');
+  check(JSON.stringify(st.subscribeBody) === JSON.stringify({ ws: WS, modules: ['calls'], people: 5, billing: 'monthly', users: { calls: 5 }, tills: 1 }) && /^Bearer /.test(st.subscribeAuth || ''), `the paypal function gets the plan, with the owner's sign-in (${JSON.stringify(st.subscribeBody)})`);
   await shot(pg, 'paypal-confirming.png', '.mcard');
   await pg.waitForFunction(() => /Payment confirmed/.test((document.querySelector('.mcard h3') || {}).textContent || ''), null, { timeout: 15000 });
   check((await pg.textContent('#pdmsg')).includes('paid until'), `confirmed: ${(await pg.textContent('#pdmsg')).trim()}`);
@@ -205,12 +205,12 @@ const noScroll = async (pg) => { const r = await pg.evaluate(() => [document.doc
   check(await pg.isHidden('#appaypal') && (await pg.textContent('#apf')).includes('You already pay by PayPal'), 'already on PayPal: only bank transfer for more');
   await pg.check('#apf input[value=pos]'); await pg.waitForTimeout(150); await pg.click('#apbank'); await pg.waitForSelector('#invref');
   const inv = (await pg.textContent('.mcard')).replace(/\s+/g, ' ');
-  check(inv.includes('Invoice RI-10002') && inv.includes('US$14.50') && inv.includes('BSB032-000') && inv.includes('ReferenceRI-10002'), `the invoice: number, US$ amount (early bird half of US$29), bank details, reference`);
+  check(inv.includes('Invoice RI-10002') && inv.includes('US$10.00') && inv.includes('BSB032-000') && inv.includes('ReferenceRI-10002'), `the invoice: number, US$ amount (launch offer: half of US$20), bank details, reference (${inv.slice(0, 300)})`);
   check(inv.includes('Due') && inv.includes('free trial carries on'), 'due date, and the trial carries on until paid');
   await shot(pg, 'bank-transfer-invoice.png', '.mcard');
   await pg.click('#invprint'); await pg.waitForSelector('#printdoc');
   const doc = (await pg.textContent('#printdoc')).replace(/\s+/g, ' ');
-  check(doc.includes('Riyeser Pty Ltd') && doc.includes('ABN 12 345 678 901') && doc.includes('Bill to') && doc.includes('Sample Plumbing') && doc.includes('US$14.50') && doc.includes('Early bird'), 'printable invoice: seller (ABN), buyer, lines, total');
+  check(doc.includes('Riyeser Pty Ltd') && doc.includes('ABN 12 345 678 901') && doc.includes('Bill to') && doc.includes('Sample Plumbing') && doc.includes('US$10.00') && /Early bird|Launch offer/.test(doc), 'printable invoice: seller (ABN), buyer, lines, total');
   await printShot(pg, 'invoice-print.png');
   await pg.emulateMedia({ media: 'print' });
   check(await pg.evaluate(() => getComputedStyle(document.getElementById('app')).display === 'none' && getComputedStyle(document.getElementById('printdoc')).display !== 'none'), 'printing shows only the invoice');
@@ -219,7 +219,7 @@ const noScroll = async (pg) => { const r = await pg.evaluate(() => [document.doc
   // ---- 6. Billing
   await pg.waitForSelector('#hbsub');
   const billing = (await pg.textContent('.hbill')).replace(/\s+/g, ' ');
-  check(billing.includes('PayPal subscription') && billing.includes('Next charge US$13.50') && billing.includes('RI-10002') && billing.includes('Payment history') && billing.includes('RR-10001'), 'Billing: subscription, next charge, invoices, payment history');
+  check(billing.includes('PayPal subscription') && billing.includes('Next charge US$10.00') && billing.includes('RI-10002') && billing.includes('Payment history') && billing.includes('RR-10001'), `Billing: subscription, next charge, invoices, payment history (${billing.slice(0, 300)})`);
   check(await pg.getAttribute('.hbill a:has-text("Manage in PayPal")', 'href') === 'https://www.sandbox.paypal.com/myaccount/autopay/', 'Manage in PayPal');
   await (await pg.$('#hbill')).scrollIntoViewIfNeeded(); await shot(pg, 'owner-billing.png', '.hbill');
   await pg.click('[data-rcpt="RR-10001"]'); await pg.waitForSelector('#printdoc');
@@ -239,8 +239,8 @@ const noScroll = async (pg) => { const r = await pg.evaluate(() => [document.doc
   await fp.goto(`${BASE}/link/?add=calls&buy=1`); await signIn(fp); await fp.waitForSelector('#apf'); await fp.click('#appaypal'); await fp.waitForURL(/\?paid=/);
   await fp.waitForFunction(() => /Payment confirmed|didn't/.test((document.querySelector('.mcard') || {}).textContent || ''), null, { timeout: 15000 });
   await fp.reload(); await fp.waitForSelector('#hbsub');
-  const grace = new Date(Date.now() + 90 * 864e5).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
-  check((await fp.textContent('#hbsub')).includes('Payment didn\'t go through') && (await fp.textContent('#hbsub')).includes(grace), `failed payment: works until the exact date (${grace})`);
+  const grace = new Date(`${day(90)}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+  check((await fp.textContent('#hbsub')).includes('Payment didn\'t go through') && (await fp.textContent('#hbsub')).includes(grace), `failed payment: works until the exact date (${grace}; ${await fp.textContent('#hbsub')})`);
   check((await fp.textContent('#hbpay')).includes('Didn\'t go through'), 'the failed payment is in the history');
   void fst;
 
@@ -259,7 +259,7 @@ const noScroll = async (pg) => { const r = await pg.evaluate(() => [document.doc
   check(await np.isHidden('#appaypal') && await np.isVisible('#apbank') && (await np.textContent('#apnopp')).includes('isn\'t switched on yet'), 'PayPal not set up: only bank transfer');
   check((await np.textContent('.mcard p')).includes('free trial: nothing to pay today'), 'Start free (no buy=1): the trial words');
   await np.click('#apbank'); await np.waitForSelector('#invref');
-  check((await np.textContent('.mcard')).includes('US$25.00'), 'Basics by bank: US$25.00');
+  check((await np.textContent('.mcard')).includes('US$10.00'), 'Basics by bank: US$10.00');
   await np.click('.mcard #cl');
 
   // an unpaid invoice can be cancelled (in-page question)
@@ -304,7 +304,7 @@ const noScroll = async (pg) => { const r = await pg.evaluate(() => [document.doc
   const sql = [...fs.readFileSync(path.join(root, 'team', 'team-chat.sql'), 'utf8').matchAll(/function public\.riyeser_price\(item text\)[\s\S]*?\$\$;/g)].pop()[0];   // the newest definition
   const fromSql = Object.fromEntries([...sql.matchAll(/when '(\w+)' then (\d+)/g)].map((x) => [x[1], Number(x[2])]));
   const keys = ['basic', 'plus', 'payroll', 'pos', 'bookings', 'calls', 'as_built', 'estimate', ...site.PRO_TOOLS.map((x) => x[0]), 'extra_user_pro', 'users_included', 'extra_user', 'tills_included', 'extra_till', 'extra_company'];
-  const sqlB = Object.fromEntries(['shop', 'office', 'business'].map((k) => [k, fromSql['bundle_' + k]]));
+  const sqlB = {};   // no bundles on sale: prices.mjs BUNDLES is empty
   check(site.BUNDLES.every((x) => sqlB[x.id] === x.price), `riyeser_price() has the same bundle prices as prices.mjs (${JSON.stringify(sqlB)})`);
   for (const f of ['team/team.js', 'hq/hq.js']) { const src = fs.readFileSync(path.join(root, f), 'utf8');
     check(site.BUNDLES.every((x) => src.includes(`id: '${x.id}', name: '${x.name}', mods: ${JSON.stringify(x.mods).replace(/"/g, "'").replace(/,/g, ', ')}, price: ${x.price}`)), `${f} has the same bundles as prices.mjs`); }

@@ -31,6 +31,7 @@ async function fakeServer(page, st) {
     const lic = { modules: { basic: { status: 'trial', active: true, trial_ends: day(60), days_left: 60 }, pro_assets: { status: 'trial', active: true, trial_ends: day(60), days_left: 60 } },
       seats: { included: 3, extra: 0, used: 1 }, billing: 'monthly', early_bird: false };
     if (fn === 'company_licence') return json(lic);
+    if (fn === 'billing_test_ok') return json(!!st.testOk);
     if (fn === 'billing_quote') { st.quotes.push(body); return json({ modules: body.mods, people: body.people, billing: body.billing_period, amount: st.amount(body), early_bird: false, charge_from: day(60), charged_today: false }); }
     if (fn === 'my_billing') return json({ licence: lic, subscription: null, orders: [], payments: [], seller: { name: 'Riyeser' }, grace_days: 7, bank_ready: true });
     if (u.pathname === '/functions/v1/paypal/status') return json({ ready: true, env: 'sandbox', credentials: true, webhooks: true });
@@ -44,9 +45,9 @@ const signIn = async (pg) => { await pg.waitForSelector('#gf'); if (await pg.$('
   const b = await chromium.launch(); const errs = [];
   for (const [w, name] of [[1300, 'desktop'], [390, 'phone']]) {
     const pg = await b.newPage({ viewport: { width: w, height: 900 }, deviceScaleFactor: 2 }); pg.on('pageerror', (e) => errs.push(e.message));
-    const st = { quotes: [], amount: () => 0 };
+    const st = { quotes: [], amount: () => 0, testOk: name === 'desktop' };
     // the database's sums for what this test ticks (riyeser_plan): Assets with 7 users 10 + 2 x 3 (5 included); Basics 10 (halved by the offer elsewhere)
-    st.amount = (q) => (q.billing_period === 'yearly' ? 10 : 1) * (q.mods.includes('pro_assets') ? 10 + 3 * Math.max(0, (q.users.pro_assets || 5) - 5) : 0) + (q.mods.includes('basic') ? 10 : 0) + (q.mods.includes('pro_vault') ? 10 : 0);
+    st.amount = (q) => (q.billing_period === 'yearly' ? 10 : 1) * (q.mods.includes('pro_assets') ? 10 + 3 * Math.max(0, (q.users.pro_assets || 5) - 5) : 0) + (q.mods.includes('basic') ? 10 : 0) + (q.mods.includes('pro_vault') ? 10 : 0) + (q.mods.includes('payment_test') ? 1 : 0);
     await fakeServer(pg, st);
     await pg.goto(`${BASE}/link/?add=pro_assets&buy=1&period=yearly`); await signIn(pg); await pg.waitForSelector('#apf');
     check(await pg.isChecked('input[name=m][value=pro_assets]'), `${name}: ?add=pro_assets ticks Assets`);
@@ -65,6 +66,12 @@ const signIn = async (pg) => { await pg.waitForSelector('#gf'); if (await pg.$('
     check(await pg.isChecked('input[name=period][value=yearly]'), `${name}: ticking Vault keeps yearly`);
     const last = st.quotes[st.quotes.length - 1];
     check(last && last.billing_period === 'yearly' && last.mods.includes('pro_vault'), `${name}: the database is asked for yearly`);
+    // the US$1 payment test: only for Riyeser's HQ owner (desktop run here), never for anyone else (phone run)
+    if (st.testOk) {
+      check(/Only you see this/.test(await pg.textContent('.apm[data-row=payment_test]')), `${name}: the HQ owner gets the US$1 payment test`);
+      for (const m of await pg.$$eval('input[name=m]:checked', (xs) => xs.map((x) => x.value))) await pg.click(`input[name=m][value=${m}]`); await pg.click('input[name=period][value=monthly]'); await pg.click('input[name=m][value=payment_test]'); await pg.waitForTimeout(400);
+      check(/Payment test \(US\$1\)/.test(await pg.textContent('#apbrk')) && /US\$1\.00/.test(await pg.textContent('#aptotal')), `${name}: US$1 on its own`);
+    } else check(!(await pg.$('.apm[data-row=payment_test]')), `${name}: customers never see the payment test`);
     const wide = await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth); check(wide <= 0, `${name}: fits (${wide})`);
     if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await (await pg.$('.mcard')).screenshot({ path: path.join(SHOTS, `pro-tools-add-to-plan-${name}.png`) }); }
     await pg.close();

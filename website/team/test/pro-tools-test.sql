@@ -61,4 +61,33 @@ select pg_temp.check((select string_agg(x ->> 'text', ' | ') from jsonb_array_el
 -- 5 users included in every program (3 until 1 Dec 2026), in the licence each program reads
 select pg_temp.check((public.licence_json(:'ws') -> 'seats' ->> 'included')::int = 5, 'licence: 5 included');
 
+-- the US$1 payment test: Riyeser's HQ owner only, on its own, monthly, charged today, never halved, switches nothing on
+insert into public.hq_staff (user_id, display_name, role) values ('11111111-1111-1111-1111-111111111111', 'Alex', 'owner');
+set role authenticated;
+select pg_temp.as_user('11111111-1111-1111-1111-111111111111');
+select pg_temp.check(public.billing_test_ok(), 'the HQ owner sees the payment test');
+select public.billing_quote(:'ws', array['payment_test'], 1, 'monthly') as q \gset
+select pg_temp.check((:'q'::json ->> 'amount')::numeric = 1 and (:'q'::json ->> 'charged_today')::boolean
+  and not (:'q'::json ->> 'early_bird')::boolean and :'q'::json ->> 'first_amount' is null, 'US$1, today, no launch offer: ' || :'q');
+do $$ begin
+  perform public.billing_quote((select id from public.workspaces where name = 'Sample Plumbing'), array['payment_test', 'basic'], 1, 'monthly');
+  raise exception 'FAILED: with other programs';
+exception when others then if sqlerrm not like '%on its own%' then raise; end if; end $$;
+do $$ begin
+  perform public.billing_quote((select id from public.workspaces where name = 'Sample Plumbing'), array['payment_test'], 1, 'yearly');
+  raise exception 'FAILED: yearly';
+exception when others then if sqlerrm not like '%on its own, monthly%' then raise; end if; end $$;
+select pg_temp.as_user('22222222-2222-2222-2222-222222222222');
+select public.create_team('Corner Cafe', 'Kim') as ws2 \gset
+select pg_temp.check(not public.billing_test_ok(), 'a customer doesn''t see it');
+do $$ begin
+  perform public.billing_quote((select id from public.workspaces where name = 'Corner Cafe'), array['payment_test'], 1, 'monthly');
+  raise exception 'FAILED: a customer bought the payment test';
+exception when others then if sqlerrm not like 'Choose a program%' then raise; end if; end $$;
+reset role;
+insert into public.company_modules (workspace_id, module, status, paid_until) values (:'ws', 'payment_test', 'active', current_date + 30);
+select pg_temp.check(not ((public.licence_json(:'ws') -> 'modules')::jsonb ? 'payment_test') and public.company_monthly(:'ws') = 10,
+  'paid, it switches nothing on and isn''t in HQ''s estimate');
+select pg_temp.check(public.module_label('payment_test') = 'Payment test (US$1)', 'its name');
+
 select 'ALL PRO TOOLS TESTS PASSED';

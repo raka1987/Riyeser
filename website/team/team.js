@@ -19,7 +19,7 @@
   // Prices are in US dollars a month per business (the full list is on riyeser.com/pricing.html, from website/prices.mjs).
   // PRICE is the same list as PRICE in website/prices.mjs and riyeser_price() in team-chat.sql (pay-test.js checks they agree).
   // Pricing v2: Riyeser Link (module 'calls') is a paid program; POS has tills (1 included) instead of users; bundles.
-  const PRICE = { basic: 10, plus: 20, bookings: 20, calls: 20, payroll: 20, pos: 20, as_built: 10, estimate: 10, pro_assets: 10, pro_desk: 10, pro_sign: 10, pro_inspect: 10, pro_vault: 10, pro_reports: 10, pro_fleet: 10, pro_compliance: 10, pro_automate: 10, pro_draw: 10, extra_user_pro: 3, users_included: 5, extra_user: 7, tills_included: 1, extra_till: 15, extra_company: 10 };
+  const PRICE = { basic: 10, plus: 20, bookings: 20, calls: 20, payroll: 20, pos: 20, as_built: 10, estimate: 10, pro_assets: 10, pro_desk: 10, pro_sign: 10, pro_inspect: 10, pro_vault: 10, pro_reports: 10, pro_fleet: 10, pro_compliance: 10, pro_automate: 10, pro_draw: 10, extra_user_pro: 3, payment_test: 1, users_included: 5, extra_user: 7, tills_included: 1, extra_till: 15, extra_company: 10 };
   const BUNDLES = [];   // none on sale since 1 Dec 2026 (website/prices.mjs)
   // names of bundles in orders made before (so old invoices still say what was bought)
   const OLD_BUNDLES = { business: 'Business', shop: 'Shop', office: 'Office' };
@@ -315,6 +315,7 @@
       async myRefunds(ws) { return ok(await sb.rpc('my_refunds', { ws })) || []; },
       // Paying (the owner): null = this database hasn't had the payments part of team-chat.sql yet (Billing then hides).
       async myBilling(ws) { return soft(sb.rpc('my_billing', { ws })); },
+      async billingTestOk() { return !!(await soft(sb.rpc('billing_test_ok'))); },
       // users: {module: users}; tills: POS tills. A database before pricing v2 doesn't take them: asked again without.
       // PAYPAL-LIVE buyNow: "Buy now: start my paid plan today" (only sent when chosen, so an older database still answers)
       async billingQuote(ws, mods, people, period, users, tills, buyNow) { return billingRpc('billing_quote', { ws, mods, people, billing_period: period, ...(buyNow ? { buy_now: true } : {}) }, users, tills); },
@@ -1596,18 +1597,20 @@
   const PAID_MODS = [['basic', 'Accounting Basics'], ['plus', 'Accounting Plus'], ['bookings', 'Bookings'], ['calls', 'Riyeser Link'], ['payroll', 'Payroll'], ['pos', 'POS'], ['as_built', 'As Built'], ['estimate', 'Riyeser Estimate'],
     ['pro_assets', 'Assets'], ['pro_desk', 'Desk'], ['pro_sign', 'Sign'], ['pro_inspect', 'Inspect'], ['pro_vault', 'Vault'], ['pro_reports', 'Reports'], ['pro_fleet', 'Fleet'], ['pro_compliance', 'Compliance'], ['pro_automate', 'Automate'], ['pro_draw', 'Draw']];
   // The Pro Tools (pro_*): extra users US$3, monthly or yearly, not in the launch offer (riyeser_plan)
-  const isPro = (m) => /^pro_/.test(m);
+  const isPro = (m) => /^pro_/.test(m) || m === 'payment_test';   // never halved by the launch offer
   const xUser = (m) => (isPro(m) ? PRICE.extra_user_pro : PRICE.extra_user);
   // What the number next to each program counts (POS: tills, with unlimited cashiers)
   const UNIT = { calls: 'People', payroll: 'Office users', bookings: 'Staff calendars', pos: 'Tills' };
-  const modLabel = (m) => (PAID_MODS.find((x) => x[0] === m) || [m, m])[1];
+  // The US$1 payment test: only Riyeser's HQ owner is offered it (billing_test_ok), to try real payments end to end.
+  const TEST_MOD = ['payment_test', 'Payment test (US$1)'];
+  const modLabel = (m) => ([...PAID_MODS, TEST_MOD].find((x) => x[0] === m) || [m, m])[1];
   const money = (n) => `US$${Number(n || 0).toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const longDay = (d) => (d ? new Date(String(d).length === 10 ? d + 'T00:00:00' : d).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) : '');
   /** The same sums as riyeser_plan in the database (and planPrice in website/prices.mjs), no extra companies:
    *  each program + US$7 for each user over 3 (users: {module: n}), POS 1 till included + US$15 a till, and the bundle
    *  that saves most when the programs contain one; yearly x 10. */
   function billFor(mods, users, period, early = false, tills = 1) {
-    const m = PAID_MODS.map((x) => x[0]).filter((k) => mods.includes(k) && !(k === 'basic' && mods.includes('plus')));
+    const m = [...PAID_MODS, TEST_MOD].map((x) => x[0]).filter((k) => mods.includes(k) && !(k === 'basic' && mods.includes('plus')));
     const u = (k) => Math.max(1, Math.round(Number(typeof users === 'number' ? users : (users || {})[k]) || PRICE.users_included));
     const t = Math.max(1, Math.round(Number(tills) || 1));
     let best = null; let save = 0;
@@ -1638,7 +1641,8 @@
   // What the home shows under Billing (null: this database hasn't had the payments part of team-chat.sql yet).
   async function loadBilling() {
     if (!isOwner()) { S.billing = null; return; }
-    [S.billing, S.paypal] = await Promise.all([api.myBilling(S.team.id).catch(() => null), S.paypal ? S.paypal : api.paypalStatus().catch(() => ({ ready: false }))]);
+    [S.billing, S.paypal, S.testOk] = await Promise.all([api.myBilling(S.team.id).catch(() => null), S.paypal ? S.paypal : api.paypalStatus().catch(() => ({ ready: false })),
+      api.billingTestOk ? api.billingTestOk().catch(() => false) : false]);
   }
   // PAYPAL-LIVE: once PayPal is live (the paypal function's status, or the database), a practice (PayPal sandbox)
   // subscription is never "the subscription": it shows as "Practice payment (test)", with no link to PayPal's practice site.
@@ -1719,7 +1723,7 @@
     modal(`<h3>${buy ? '➕ Add to my plan / Pay' : '➕ Add to my plan'}</h3>
       <p>${buy ? 'Choose what to pay for.' : 'You\'re on the 90-day free trial: nothing to pay today. When you\'re ready, choose what to pay for here.'} Prices are per business, in US dollars, with ${PRICE.users_included} users included in each program (POS: 1 till and unlimited cashiers). Your accountant is free.</p>
       <div class="apbund" id="apbund"${BUNDLES.length ? '' : ' hidden'}><span class="muted small">Bundles:</span>${BUNDLES.map((b) => `<button type="button" class="apb${b.popular ? ' pop' : ''}" data-bundle="${b.id}"><b>${b.name}</b> ${usd(b.price)}<small>${b.mods.map(modLabel).join(' · ')}</small></button>`).join('')}</div>
-      <form id="apf"><div class="apmods">${PAID_MODS.filter(([m]) => m !== 'as_built' || chosen.includes(m)).map(([m, n]) => `<div class="apm" data-row="${m}"><label class="apmc"><input type="checkbox" name="m" value="${m}"${chosen.includes(m) ? ' checked' : ''}><span><b>${n}</b><small>${usd(PRICE[m])} a month · ${esc(state(m))}</small></span></label>
+      <form id="apf"><div class="apmods">${[...PAID_MODS.filter(([m]) => m !== 'as_built' || chosen.includes(m)), ...(S.testOk ? [TEST_MOD] : [])].map(([m, n]) => m === 'payment_test' ? `<div class="apm aptest" data-row="${m}"><label class="apmc"><input type="checkbox" name="m" value="${m}"${chosen.includes(m) ? ' checked' : ''}><span><b>${n}</b><small>Only you see this. Pays US$1 today to test real payments; switches nothing on. Cancel it in Billing afterwards.</small></span></label></div>` : `<div class="apm" data-row="${m}"><label class="apmc"><input type="checkbox" name="m" value="${m}"${chosen.includes(m) ? ' checked' : ''}><span><b>${n}</b><small>${usd(PRICE[m])} a month · ${esc(state(m))}</small></span></label>
         <label class="apn"><span>${esc(UNIT[m] || 'Users')}</span><input name="u_${m}" data-u="${m}" type="number" min="${m === 'calls' ? linkPeople : 1}" max="${m === 'pos' ? 100 : 500}" value="${u0(m)}" inputmode="numeric" aria-label="${esc(`${UNIT[m] || 'Users'} for ${n}`)}"></label></div>`).join('')}</div>
       <p class="muted small" id="apnote" hidden>Accounting Plus includes everything in Basics, so you pay for one or the other.</p>
       <p class="muted small">Riyeser Link counts everyone in your business who chats or takes calls (${linkPeople} now). Payroll counts office staff who run pay or approve timesheets; staff who only clock in are free.</p>
@@ -1754,7 +1758,7 @@
         d.querySelector('#apnote').hidden = !r.mods.includes('plus');
         f.querySelectorAll('.apm').forEach((row) => row.classList.toggle('on', r.mods.includes(row.dataset.row)));
         d.querySelectorAll('[data-bundle]').forEach((b) => b.classList.toggle('on', bill.bundle === b.dataset.bundle));
-        d.querySelector('#apbrk').innerHTML = bill.lines.map((l) => `<li${l.bundle ? ' class="bundle"' : ''}><span>${esc(`${l.name}${l.bundle ? ` (${l.mods.map(modLabel).join(', ')})` : ''} (${usd(l.price)}${l.extra ? ` + ${l.extra} extra ${l.extra === 1 ? 'user' : 'users'} × ${usd(l.xuser || PRICE.extra_user)}` : ''}${l.tills ? ` + ${l.tills} extra ${l.tills === 1 ? 'till' : 'tills'} × ${usd(PRICE.extra_till)}` : ''}${l.extra || l.tills ? '' : l.module === 'pos' ? ', 1 till, unlimited cashiers' : `, ${PRICE.users_included} users included`})`)}</span><b>${usd(l.monthly)}</b></li>`).join('')
+        d.querySelector('#apbrk').innerHTML = bill.lines.map((l) => `<li${l.bundle ? ' class="bundle"' : ''}><span>${esc(`${l.name}${l.bundle ? ` (${l.mods.map(modLabel).join(', ')})` : ''} (${usd(l.price)}${l.extra ? ` + ${l.extra} extra ${l.extra === 1 ? 'user' : 'users'} × ${usd(l.xuser || PRICE.extra_user)}` : ''}${l.tills ? ` + ${l.tills} extra ${l.tills === 1 ? 'till' : 'tills'} × ${usd(PRICE.extra_till)}` : ''}${l.extra || l.tills ? '' : l.module === 'pos' ? ', 1 till, unlimited cashiers' : l.module === 'payment_test' ? ', a test: switches nothing on' : `, ${PRICE.users_included} users included`})`)}</span><b>${usd(l.monthly)}</b></li>`).join('')
           + (bill.bundle ? `<li class="save"><span>✓ Bundle price: you save ${usd(bill.saves)} a month</span><b></b></li>` : '')
           || '<li><span>Tick a program</span><b>US$0</b></li>';
         d.querySelector('#aptotal').innerHTML = bill.mods.length ? `${r.period === 'yearly' ? `<b>${money(bill.total)}</b> a year <small>(${usd(bill.monthly)} a month × 10)</small>` : `<b>${money(bill.total)}</b> a month`}` : '';
