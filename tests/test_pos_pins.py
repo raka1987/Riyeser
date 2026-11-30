@@ -453,3 +453,28 @@ def test_pin_sign_in_is_only_on_the_till_pc_and_wrong_pins_are_slowed_down(shop)
     assert "Too many wrong PINs" in r.get_data(as_text=True)
     k.post("/login/pin", data={"pin": "1111"})                                       # even the right one waits
     assert k.get("/pos/").status_code == 302
+
+
+def test_open_pos_from_the_back_office_sells_as_you_without_whos_selling(shop):
+    """The owner's report: Open POS in the back office showed "Who's selling?" (with cashier PINs in use)."""
+    s = shop
+    p = till_pc(s)
+    c = p["c"]
+    assert 'class="lock show"' in c.get("/pos/").get_data(as_text=True)              # straight to /pos/: locked
+    assert "pos.register', me=1" not in c.get("/today").get_data(as_text=True)
+    assert 'href="/pos/?me=1"' in c.get("/today").get_data(as_text=True)              # every Open POS button
+    r = c.get("/pos/?me=1")
+    assert r.status_code == 302 and r.headers["Location"].endswith("/pos/")
+    till = c.get("/pos/").get_data(as_text=True)
+    assert 'class="lock show"' not in till and "Administrator" in till
+    assert sale(c, s).get_json()["ok"]
+    with s["app"].app_context():
+        assert get_db().execute("SELECT user_id FROM pos_sales").fetchone()[0] == 1   # recorded as the admin
+    c.post("/pos/cashier/lock", json={})                                             # Switch cashier: hands over
+    assert 'class="lock show"' in c.get("/pos/").get_data(as_text=True)
+    # a cashier who signed in with their PIN can't use it to become anyone else
+    k = s["app"].test_client()
+    k.post("/login/pin", data={"pin": "1111"})
+    k.get("/pos/?me=1")
+    assert "Maria Synthetic" in k.get("/pos/").get_data(as_text=True)
+    books_ok(s)

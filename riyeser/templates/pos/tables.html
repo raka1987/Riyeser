@@ -24,7 +24,7 @@
 @media (max-width:640px){.tb-add,.tb-add.new{grid-template-columns:1fr}.tb-rows{grid-template-columns:1fr}}
 </style>
 <div class="head"><div><h1>Tables</h1><p class="sub">Add your tables and the areas they are in, such as Inside and Outside. The till's Tables screen shows them the same way, so staff can open a table, add items, and move or split it.</p></div>
-  <div class="actions"><a class="btn" href="{{ url_for('pos.setup') }}">POS setup</a><a class="btn" href="{{ url_for('pos.register') }}#tables">Open POS</a></div></div>
+  <div class="actions"><a class="btn" href="{{ url_for('pos.setup') }}">POS setup</a><a class="btn" href="{{ url_for('pos.register', me=1) }}#tables">Open POS</a></div></div>
 {% if mode != 'restaurant' or not tables_on %}<div class="flash warn" role="status">{% if mode != 'restaurant' %}The till is set up for Retail, so it doesn't show tables. Switch to Restaurant in <a href="{{ url_for('pos.setup') }}">POS setup</a> to use them.{% else %}“Tables (dine-in)” is turned off in <a href="{{ url_for('pos.setup') }}">POS setup</a>, so the till doesn't show tables. Turn it on to use them.{% endif %}</div>{% endif %}
 <form method="post" id="tablesForm">
 <fieldset {{ 'disabled' if not can_change }} style="border:0;padding:0;margin:0;min-width:0">

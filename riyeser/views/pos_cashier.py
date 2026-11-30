@@ -74,7 +74,8 @@ def current(db):
         _set(None)
         return None
     u = db.execute("SELECT * FROM users WHERE id=? AND active=1", (e.get("uid"),)).fetchone()
-    if not u or not u["pos_pin_hash"] or not P.can_sell(u):
+    # a cashier by PIN, or the person signed in on this PC (who opened the till from the back office: no PIN needed)
+    if not u or not P.can_sell(u) or (not u["pos_pin_hash"] and u["id"] != session.get("uid")):
         _set(None)
         return None
     return u
@@ -89,6 +90,14 @@ def till_user(db):
     if not P.active(db) or not P.can_sell(g.user):
         return None   # no PINs in use (or the PC user has no till access): the till works as before
     g.signed_in = g.user
+    if ep == "pos.register" and request.args.get("me") and request.method == "GET" and not session.get("pin_only"):
+        # Open POS from the back office: the person signed in on this PC (with their password) starts selling as
+        # themselves, without "Who's selling?". Switch cashier hands the till over as usual.
+        _set(g.user["id"])
+        _event(db, "unlock", g.user["id"])
+        audit(db, "pos_cashier", f"{g.user['username']} opened the till from the back office")
+        db.commit()
+        return redirect(url_for("pos.register"))
     c = current(db)
     if c is not None:
         g.user = g.cashier = c
