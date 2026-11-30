@@ -1,7 +1,7 @@
 {
   "name": "Riyeser Convert",
   "short_name": "Convert",
-  "description": "Convert spreadsheets, data files and images. Files stay on your device.",
+  "description": "Change photos to JPG, PNG or WebP, and Excel to CSV or CSV to Excel. Files stay on your device.",
   "id": "./",
   "start_url": "./",
   "scope": "./",

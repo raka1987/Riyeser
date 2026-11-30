@@ -609,7 +609,7 @@ const iconBox = (p, up = '') => `<div class="icon i-${p.id}"><img src="${up}asse
 // Nothing to install, no account, nothing uploaded. Icons: assets/apps/tool-<id>.png.
 const WEB_TOOLS = [
   { id: 'qr', name: 'Riyeser QR', short: 'QR Codes', tag: 'Menus, Wi-Fi, websites and contacts', card: 'QR codes for websites, menus, Wi-Fi and contacts. PNG, SVG or JPG, never expire.' },
-  { id: 'convert', name: 'Riyeser Convert', short: 'Convert', tag: 'Excel to CSV, HEIC and PNG to JPG', card: 'Convert spreadsheets, data files and images, such as Excel to CSV or PNG to JPG.' },
+  { id: 'convert', name: 'Riyeser Convert', short: 'Convert', tag: 'Photos to JPG, Excel to CSV', card: 'Change photos to JPG, PNG or WebP (including iPhone HEIC in Safari), and Excel to CSV or CSV to Excel.' },
   { id: 'calc', name: 'Riyeser Calc', short: 'Calc', tag: 'Tax, margin, markup and loans', card: 'Sales tax, VAT and GST, margin, markup, discount and loan calculators for any country.' },
   { id: 'notes', name: 'Riyeser Notes', short: 'Notes', tag: 'Notes, minutes and checklists', card: 'Notes, meeting minutes and checklists that save automatically, with backup and export.' },
   { id: 'tasks', name: 'Riyeser Tasks', short: 'Tasks', tag: 'To-dos, due dates and repeats', card: 'Plan the day with due dates, priorities, checklists and repeating tasks.' },
