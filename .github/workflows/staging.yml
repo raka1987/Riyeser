@@ -1,0 +1,123 @@
+name: Staging (test copy of Riyeser)
+
+# A separate test copy of Riyeser at staging.riyeser.com, on its OWN Supabase project with made-up data, for trying a
+# change before it goes to riyeser.com. Started by hand only: Actions → "Staging (test copy of Riyeser)" → Run workflow.
+#   database  runs website/team/team-chat.sql (from the chosen branch) on the staging database, then ops/staging/seed.sql
+#             (three made-up "demo" businesses). Safe to run again.
+#   website   builds the combined site (/, /hq/, /link/, /team/) from the chosen branch with Riyeser Link pointing at the
+#             staging project, runs the same release check as riyeser.com, marks every page STAGING (noindex), and
+#             publishes it to the gh-pages branch of the staging repository (STAGING_REPO below) with CNAME
+#             staging.riyeser.com.
+#   both      the database, then the website.
+# It never touches riyeser.com or the live database: it stops if any staging setting points at the live project.
+# Set-up (once, by the owner): ops/RUNBOOK.md, "The staging copy". GitHub secrets, with these exact names:
+#   STAGING_DB_URL          the staging project's database connection string (Supabase → Connect → Session pooler)
+#   STAGING_SUPABASE_URL    https://<staging project ref>.supabase.co
+#   STAGING_SUPABASE_KEY    the staging project's publishable (anon) key
+#   STAGING_PAGES_TOKEN     a fine-grained token with Contents: read and write on the staging repository only
+on:
+  workflow_dispatch:
+    inputs:
+      what:
+        description: "database, website, or both"
+        type: choice
+        options: [both, database, website]
+        default: both
+      ref:
+        description: "Branch to try (usually module/desk-assistant, or a pull request's branch)"
+        default: module/desk-assistant
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  STAGING_REPO: raka1987/riyeser-staging   # public; only the built site goes there, never source code
+  STAGING_HOST: staging.riyeser.com
+  LIVE_REF: goaugynxeatzqzifpoes           # the live project (public: it's in riyeser.com/link/config.js)
+
+concurrency: { group: staging, cancel-in-progress: false }
+
+jobs:
+  staging:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      STAGING_DB_URL: ${{ secrets.STAGING_DB_URL }}
+      STAGING_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+      STAGING_SUPABASE_KEY: ${{ secrets.STAGING_SUPABASE_KEY }}
+      STAGING_PAGES_TOKEN: ${{ secrets.STAGING_PAGES_TOKEN }}
+      TEAM_DB_URL: ${{ secrets.TEAM_DB_URL }}
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}   # only to turn a direct database address into the pooler's
+    steps:
+      - name: Set up yet, and never the live project?
+        run: |
+          miss=""
+          [ -n "$STAGING_DB_URL" ] || miss="$miss STAGING_DB_URL"
+          if [ "${{ inputs.what }}" != database ]; then
+            for s in STAGING_SUPABASE_URL STAGING_SUPABASE_KEY STAGING_PAGES_TOKEN; do [ -n "${!s}" ] || miss="$miss $s"; done
+          fi
+          if [ -n "$miss" ]; then echo "::error::Staging isn't set up yet. Missing GitHub secret(s):$miss. See ops/RUNBOOK.md, The staging copy."; exit 1; fi
+          if [ -n "$TEAM_DB_URL" ] && [ "$STAGING_DB_URL" = "$TEAM_DB_URL" ]; then echo "::error::STAGING_DB_URL is the live database. Staging must be its own Supabase project."; exit 1; fi
+          for v in "$STAGING_DB_URL" "$STAGING_SUPABASE_URL"; do
+            case "$v" in *"$LIVE_REF"*) echo "::error::A staging setting points at the live Supabase project ($LIVE_REF). Staging must be its own project."; exit 1;; esac
+          done
+          echo "::add-mask::$STAGING_DB_URL"
+
+      - uses: actions/checkout@v5
+        with: { ref: "${{ inputs.ref }}", path: site }
+      - uses: actions/checkout@v5
+        with:
+          path: tools
+          sparse-checkout: |
+            ops/staging
+            .github/scripts/pooler-url.py
+          sparse-checkout-cone-mode: false
+
+      # ---- the database
+      - if: inputs.what != 'website'
+        name: PostgreSQL client
+        run: command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client >/dev/null; }
+      - if: inputs.what != 'website'
+        name: Update the staging database, then the made-up businesses
+        run: |
+          cd site
+          echo "team-chat.sql from ${{ inputs.ref }} at $(git rev-parse --short HEAD)"
+          CANDIDATES="$(DB_URL="$STAGING_DB_URL" python3 ../tools/.github/scripts/pooler-url.py)"
+          DB=""
+          while IFS= read -r c; do
+            [ -z "$c" ] && continue; echo "::add-mask::$c"
+            case "$c" in *"$LIVE_REF"*) continue;; esac
+            if [ -z "$DB" ] && PGCONNECT_TIMEOUT=8 psql "$c" -X -q -t -c "select 1" >/dev/null 2>&1; then DB="$c"; fi
+          done <<< "$CANDIDATES"
+          [ -n "$DB" ] || { echo "::error::Couldn't connect with STAGING_DB_URL. Check the password, or use the Session pooler line from Supabase → Connect."; exit 1; }
+          psql "$DB" -X -q -v ON_ERROR_STOP=1 --single-transaction -f website/team/team-chat.sql > /dev/null
+          psql "$DB" -X -q -v ON_ERROR_STOP=1 -f ../tools/ops/staging/seed.sql
+          echo "### Staging database updated" >> "$GITHUB_STEP_SUMMARY"
+          echo "team-chat.sql from \`${{ inputs.ref }}\` at \`$(git rev-parse --short HEAD)\`, and the made-up businesses." >> "$GITHUB_STEP_SUMMARY"
+
+      # ---- the website
+      - if: inputs.what != 'database'
+        uses: actions/setup-node@v5
+        with: { node-version: "22" }
+      - if: inputs.what != 'database'
+        name: Build the staging site
+        run: |
+          cd site
+          # Riyeser Link, HQ and the price list read the staging project, never the live one
+          printf '// Staging: the staging Supabase project (made by .github/workflows/staging.yml)\nwindow.RIYESER_TEAM = {\n  supabaseUrl: "%s",\n  supabaseKey: "%s"\n};\n' "$STAGING_SUPABASE_URL" "$STAGING_SUPABASE_KEY" > website/team/config.js
+          npm ci --prefix website
+          node website/fetch-prices.mjs
+          SITE_BASE=/ node website/build-combined.mjs
+          REQUIRE_MINIFY=1 node website/check-release.mjs website/public | tee ../release-check.txt
+          node ../tools/ops/staging/mark-staging.mjs website/public "$STAGING_HOST"
+      - if: inputs.what != 'database'
+        name: Publish to staging.riyeser.com
+        run: |
+          cd site/website/public
+          git init -q -b gh-pages && git config user.name "Riyeser staging" && git config user.email "staging@riyeser.com"
+          touch .nojekyll && git add -A && git commit -q -m "Staging: ${{ inputs.ref }} at $(git -C ../.. rev-parse --short HEAD)"
+          git push -q --force "https://x-access-token:${STAGING_PAGES_TOKEN}@github.com/${STAGING_REPO}.git" gh-pages
+          echo "### Staging website published" >> "$GITHUB_STEP_SUMMARY"
+          echo "https://$STAGING_HOST from \`${{ inputs.ref }}\`. Release check:" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"; cat ../../../release-check.txt >> "$GITHUB_STEP_SUMMARY"; echo '```' >> "$GITHUB_STEP_SUMMARY"
