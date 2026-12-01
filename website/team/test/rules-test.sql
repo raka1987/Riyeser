@@ -3226,6 +3226,40 @@ do $$ declare r json; q json; begin
   perform public.hq_company_price_version(current_setting('pay.a')::uuid, 1, 'back for the tests');
 end $$;
 reset role;
+-- ---- FIX-04: the last founding place can't be quoted to two businesses (unpaid founding orders reserve a place)
+do $$ declare nb uuid := current_setting('pay.nb')::uuid; late uuid; cur int; q json; begin
+  -- New buyer Co has an unpaid bank invoice at the founding price (above): it holds a place until the invoice is due
+  assert exists (select 1 from public.billing_orders where workspace_id = nb and status = 'pending' and early_bird and method = 'bank'), 'nb holds a reservation';
+  assert public.founding_taken() = (select count(*) from public.company_plans where early_bird) + 1, 'a reserved place counts as taken';
+  assert public.founding_taken(nb) = (select count(*) from public.company_plans where early_bird), 'not against the business holding it';
+  -- only that one place left
+  cur := public.price_version_now();
+  update public.price_versions set prices = prices || jsonb_build_object('founding_places', public.founding_taken()) where id = cur;
+  insert into public.workspaces (name, company_code) values ('Late Co', public.make_company_code()) returning id into late;
+  insert into auth.users (id, email) values ('b1b1b1b1-0000-4000-8000-0000000000a2', 'late@pay.test');
+  insert into public.members (workspace_id, user_id, display_name, role) values (late, 'b1b1b1b1-0000-4000-8000-0000000000a2', 'Lu', 'owner');
+  perform set_config('pay.late', late::text, false);
+end $$;
+select pg_temp.as_user_password_only('b1b1b1b1-0000-4000-8000-0000000000a2');
+do $$ declare q json; o json; begin
+  q := public.billing_quote(current_setting('pay.late')::uuid, array['basic'], 5, 'monthly');
+  assert not (q ->> 'founding')::boolean and (q ->> 'founding_left')::int = 0 and (q ->> 'first_amount') is null, format('the last place is reserved: no founding for Late Co: %s', q);
+  o := public.billing_start(current_setting('pay.late')::uuid, array['basic'], 5, 'monthly', 'bank');
+  assert not (o ->> 'early_bird')::boolean and (o ->> 'total')::numeric = (o ->> 'amount')::numeric, format('Late Co''s order: the list price: %s', o);
+end $$;
+reset role;
+-- New buyer Co's invoice lapses (past its due date): the place is free again
+update public.billing_orders set due_date = current_date - 1 where workspace_id = current_setting('pay.nb')::uuid and status = 'pending';
+update public.billing_orders set status = 'void' where workspace_id = current_setting('pay.late')::uuid and status = 'pending';
+select pg_temp.as_user_password_only('b1b1b1b1-0000-4000-8000-0000000000a2');
+do $$ declare q json; begin
+  q := public.billing_quote(current_setting('pay.late')::uuid, array['basic'], 5, 'monthly');
+  assert (q ->> 'founding')::boolean and (q ->> 'founding_left')::int = 1, format('a lapsed reservation frees the place: %s', q);
+end $$;
+reset role;
+-- put back: 500 places, New buyer Co's invoice due again
+update public.price_versions set prices = prices || '{"founding_places": 500}'::jsonb where status = 'published';
+update public.billing_orders set due_date = current_date + 14 where workspace_id = current_setting('pay.nb')::uuid and status = 'pending';
 update public.price_versions set published_at = now() - interval '1 day' where id <> 1 and status = 'published';
 update public.price_versions set published_at = now() where id = 1;
 do $$ begin assert public.riyeser_price('plan_pro') = 29, 'version 1 again'; end $$;
