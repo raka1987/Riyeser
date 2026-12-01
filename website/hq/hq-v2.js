@@ -21,57 +21,59 @@
   // kind: 'old' = the current HQ page, shown in the new frame; 'v2' = a new view over existing data; 'plan' = not built yet.
   // perm: permissions that open it (one of). For 'old' pages the current HQ's own rule (hq.js TABS) decides.
   const plan = (phase, pri, what, needs, today = []) => ({ phase, pri, what, needs, today });
+  // The nine sections of the HQ design (Riyeser_HQ_Prototype.html, 1 Dec 2026). Every page of the current HQ is in one.
   const GROUPS = [
-    ['workspace', 'Workspace', '🏠', [
+    ['overview', 'Overview', '🏠', [
       { k: 'overview', t: 'Overview', kind: 'v2', perm: ['overview.view'] },
       { k: 'queue', t: 'My work queue', kind: 'v2', perm: ['overview.view'] },
       { k: 'notifications', t: 'Notifications', kind: 'plan', perm: ['overview.view'], plan: plan(2, 'P1', 'One quiet list of what is waiting for you: tickets assigned to you, approvals, failed payments and service alerts. No pop-ups; you choose what reaches you.', ['A notifications list and per-person delivery choices (neither exists yet)'], [['queue', 'My work queue']]) },
-      { k: 'insights', t: 'AI insights', kind: 'plan', perm: ['reports.view'], plan: plan(3, 'P2', 'Suggestions built only from allowed account information, each showing its evidence and how sure it is. Anything that changes an account needs a person to approve it.', ['The account-information contract and data-quality checks (Phase 1–2)', 'Owner decision: whether to use an AI provider, and its cost'], [['reports', 'Reports & analytics']]) },
-      { k: 'reports', t: 'Reports & analytics', kind: 'old' }]],
-    ['customers', 'Customers', '👥', [
+      { k: 'insights', t: 'AI insights', kind: 'plan', perm: ['reports.view'], plan: plan(3, 'P2', 'Suggestions built only from allowed account information, each showing its evidence and how sure it is. Anything that changes an account needs a person to approve it.', ['The account-information contract and data-quality checks (Phase 1–2)', 'Owner decision: whether to use an AI provider, and its cost'], [['reports', 'Reports & analytics']]) }]],
+    ['customers', 'Customers & CRM', '👥', [
       { k: 'companies', t: 'Customers', kind: 'old' },
       { k: 'signups', t: 'Signups & onboarding', kind: 'old' },
-      { k: 'health-scores', t: 'Customer health', kind: 'plan', perm: ['customers.view'], plan: plan(2, 'P1', 'A health score for each business that explains itself: activity, unfinished setup, failed renewals and open tickets. Missing information counts as neutral, never as bad, and a score never suspends anyone.', ['Activity reports from each program (not reported yet; only "last seen" and linked PCs today)', 'Test and demo accounts can now be marked, so they are left out (Administration → Test accounts)'], [['signups', 'Signups & onboarding'], ['inactive', 'Retention']]) },
       { k: 'inactive', t: 'Retention', kind: 'old' },
+      { k: 'health-scores', t: 'Customer health', kind: 'plan', perm: ['customers.view'], plan: plan(2, 'P1', 'A health score for each business that explains itself: activity, unfinished setup, failed renewals and open tickets. Missing information counts as neutral, never as bad, and a score never suspends anyone.', ['Activity reports from each program (not reported yet; only "last seen" and linked PCs today)', 'Test and demo accounts can now be marked, so they are left out (Administration → Test accounts)'], [['signups', 'Signups & onboarding'], ['inactive', 'Retention']]) },
       { k: 'feedback', t: 'Feedback & requests', kind: 'plan', perm: ['customers.view'], plan: plan(3, 'P2', 'Feature requests and feedback, merged when they repeat, with votes and an owner. Customer names stay private.', ['A requests list linked to tickets (none today); support ratings 1–5 already exist'], [['support', 'Support desk']]) }]],
-    ['sales', 'Sales & marketing', '📣', [
-      { k: 'campaigns', t: 'Marketing & acquisition', kind: 'plan', perm: ['reports.view'], plan: plan(3, 'P2', 'Which campaigns bring sign-ups and paying customers, and what each customer cost to win (spend ÷ new paying accounts). Unknown sources stay "unknown".', ['Link a website visit to the sign-up it led to, with consent (visits and UTM tags are already counted anonymously, but not linked)', 'Ad spend imports (none today)', 'Owner decision: first-touch or last-touch, and the attribution window'], [['traffic', 'Website traffic']]) },
+    ['growth', 'Growth & website', '📈', [
       { k: 'traffic', t: 'Website traffic', kind: 'old' },
+      { k: 'reports', t: 'Reports & analytics', kind: 'old' },
+      { k: 'campaigns', t: 'Marketing & acquisition', kind: 'plan', perm: ['reports.view'], plan: plan(3, 'P2', 'Which campaigns bring sign-ups and paying customers, and what each customer cost to win (spend ÷ new paying accounts). Unknown sources stay "unknown".', ['Link a website visit to the sign-up it led to, with consent (visits and UTM tags are already counted anonymously, but not linked)', 'Ad spend imports (none today)', 'Owner decision: first-touch or last-touch, and the attribution window'], [['traffic', 'Website traffic']]) },
       { k: 'announcements', t: 'Announcements', kind: 'plan', perm: ['customers.view'], plan: plan(3, 'P2', 'Messages to chosen customers (by product, country, plan or stage) by email or inside the programs, with a preview, a test send and approval. Service notices are kept separate from marketing.', ['Email sending set up (the outbox exists; no provider is connected yet)', 'Marketing consent, unsubscribe and bounce handling (none today)'], [['emails', 'Email delivery']]) },
       { k: 'partners', t: 'Partners & referrals', kind: 'plan', perm: ['licences.view'], plan: plan(3, 'P2', 'Resellers and referral codes, commission rules, payouts and reversals for refunds. Partners only ever see their own records.', ['Owner decision: partner terms and commission rates', 'Referral codes at sign-up (none today)'], []) }]],
-    ['finance', 'Finance', '💳', [
+    ['downloads', 'Downloads & adoption', '⬇️', [
+      { k: 'downloads', t: 'Downloads', kind: 'old' }]],
+    ['finance', 'Finance & subscriptions', '💳', [
       { k: 'licences', t: 'Subscriptions & licences', kind: 'old' },
       { k: 'payments', t: 'Invoices & payments', kind: 'old' },
       { k: 'refunds', t: 'Refunds', kind: 'old' },
       { k: 'prices', t: 'Products & pricing', kind: 'old' },   // FIX-08: the versioned price list (HQ Products & Pricing)
       { k: 'profitability', t: 'Profitability', kind: 'plan', perm: ['reports.view'], plan: plan(3, 'P2', 'Revenue against what it costs to run: hosting, storage, AI, phone lines and payment fees, per product. Estimates and unallocated costs are labelled.', ['Cost imports from each provider (none today)', 'Owner to provide: the provider accounts and bills to import', 'Owner decision: how shared costs are split'], [['reports', 'Reports & analytics']]) }]],
-    ['products', 'Products', '🧩', [
-      { k: 'catalogue', t: 'Product catalogue', kind: 'plan', perm: ['overview.view'], plan: plan(2, 'P1', 'Every Riyeser program with its versions in use, licences, open bugs and incidents in one place.', ['One product list in the database (today it is a list in the code)', 'Versions in use come from linked PCs (already on Overview in the current HQ)'], [['downloads', 'Downloads']]) },
-      { k: 'downloads', t: 'Downloads', kind: 'old' },
-      { k: 'flags', t: 'Feature controls', kind: 'plan', perm: ['settings.manage'], plan: plan(2, 'P1', 'Turn features on for a test group first, then more customers, and switch them off fast if something goes wrong. A switch can never unlock something a customer hasn’t paid for.', ['A server-side feature switch service (none exists)', 'The programs need to read it (they don’t today)'], []) },
-      { k: 'releases', t: 'Releases & bugs', kind: 'plan', perm: ['support.diagnostics', 'support.view'], plan: plan(2, 'P1', 'Bugs linked to the tickets they caused, the version with the fix, and who has updated.', ['Tickets already hold "planned release" and "linked bug" as free text, and a fixed-in version field is ready', 'A bugs and releases list (none today)'], [['support', 'Support desk'], ['downloads', 'Downloads']]) },
-      { k: 'devboard', t: 'Developer & incident board', kind: 'plan', perm: ['support.diagnostics'], plan: plan(2, 'P1', 'Triage, reproduce in the sandbox, test, approve the fix, release and tell affected customers. Never raw customer records or secrets.', ['A sandbox with made-up data (Phase 1)', 'Bugs and releases list (above)'], []) }]],
-    ['service', 'Customer service', '🎧', [
+    ['support', 'Support centre', '🎧', [
       { k: 'support', t: 'Support desk', kind: 'old' },
       { k: 'inbox', t: 'Team inbox', kind: 'plan', perm: ['overview.view'], plan: plan(2, 'P1', 'Shared support email and chat with an owner, unread state, templates and handovers. Internal talk linked to a customer or ticket.', ['Incoming support email (none today: customers write from inside the programs)', 'Team handover notes already exist (Overview)'], [['support', 'Support desk']]) },
       { k: 'knowledge', t: 'Knowledge base', kind: 'plan', perm: ['support.view'], plan: plan(3, 'P2', 'Help articles and internal procedures with versions, linked to the tickets they answer. Public and internal kept apart.', ['Public help articles live in the website (help.mjs); there is no internal procedures list'], []) },
       { k: 'incidents', t: 'Incidents', kind: 'plan', perm: ['overview.view'], plan: plan(1, 'P0', 'When a service goes wrong: a timeline, who is on it, which customers are affected and the update on the public status page. Fixing the incident is separate from closing tickets.', ['An incidents list (none today)', 'A public status page (none today)'], [['integrations', 'Integrations'], ['health', 'System health']]) }]],
-    ['operations', 'Operations', '🛠️', [
+    ['products', 'Products & engineering', '🧩', [
+      { k: 'catalogue', t: 'Product catalogue', kind: 'plan', perm: ['overview.view'], plan: plan(2, 'P1', 'Every Riyeser program with its versions in use, licences, open bugs and incidents in one place.', ['One product list in the database (today it is a list in the code)', 'Versions in use come from linked PCs (already on Overview in the current HQ)'], [['downloads', 'Downloads']]) },
+      { k: 'releases', t: 'Releases & bugs', kind: 'plan', perm: ['support.diagnostics', 'support.view'], plan: plan(2, 'P1', 'Bugs linked to the tickets they caused, the version with the fix, and who has updated.', ['Tickets already hold "planned release" and "linked bug" as free text, and a fixed-in version field is ready', 'A bugs and releases list (none today)'], [['support', 'Support desk'], ['downloads', 'Downloads']]) },
+      { k: 'flags', t: 'Feature controls', kind: 'plan', perm: ['settings.manage'], plan: plan(2, 'P1', 'Turn features on for a test group first, then more customers, and switch them off fast if something goes wrong. A switch can never unlock something a customer hasn’t paid for.', ['A server-side feature switch service (none exists)', 'The programs need to read it (they don’t today)'], []) },
+      { k: 'devboard', t: 'Developer & incident board', kind: 'plan', perm: ['support.diagnostics'], plan: plan(2, 'P1', 'Triage, reproduce in the sandbox, test, approve the fix, release and tell affected customers. Never raw customer records or secrets.', ['A sandbox with made-up data (Phase 1)', 'Bugs and releases list (above)'], []) }]],
+    ['infra', 'Infrastructure & phones', '🛠️', [
       { k: 'health', t: 'System health', kind: 'old' },
       { k: 'integrations', t: 'Integrations', kind: 'v2', perm: ['ops.view'] },
       { k: 'backups', t: 'Backups & recovery', kind: 'plan', perm: ['settings.manage', 'audit.view'], plan: plan(1, 'P0', 'Each service’s last backup, its last restore test, and how much data and time a recovery could cost. Restores are asked for, approved and practised in a separate place. HQ never browses or downloads the database.', ['Nightly encrypted backups and a monthly restore test already run, and record their results in the database (shown on Integrations)', 'Written recovery targets for each service (not written yet)', 'As Built photos and files aren’t backed up yet', 'Restore requests with approval (none today: a runbook only)'], [['health', 'System health'], ['integrations', 'Integrations']]) },
       { k: 'emails', t: 'Email delivery', kind: 'old' },
-      { k: 'automation', t: 'Automation', kind: 'plan', perm: ['settings.manage'], plan: plan(2, 'P1', 'Rules such as "when a trial ends, remind the customer" that are drafted, tested on sample customers, approved and paused. Never twice for the same event.', ['Fixed rules already run hourly or daily (support sweep, inactivity warnings, website traffic)', 'A rule builder with run history (none today)'], []) },
       { k: 'usage', t: 'Usage limits & settings', kind: 'plan', perm: ['settings.manage'], plan: plan(2, 'P1', 'Storage, AI and phone allowances, product defaults and regional settings, each change previewed, approved and reversible. Limits are enforced by the server, with a warning first.', ['HQ settings and storage grants already exist', 'Usage counts per business for AI and phone lines (none today)'], [['settings', 'Settings']]) },
       { k: 'sandbox', t: 'Sandbox & status', kind: 'plan', perm: ['overview.view'], plan: plan(1, 'P0', 'A separate test copy of Riyeser online with made-up businesses for trying releases, and a public status page with approved updates. Test accounts are left out of every business number.', ['A separate staging database (none: there is one live project)', 'Test accounts can be marked already (Administration → Test accounts)', 'Owner to provide: a second Supabase project (cost) and a status page address'], [['integrations', 'Integrations']]) }]],
-    ['admin', 'Administration', '⚙️', [
+    ['governance', 'Staff & governance', '⚙️', [
       { k: 'team', t: 'HQ team', kind: 'old' },
       { k: 'security', t: 'Security & access', kind: 'v2', perm: ['overview.view'] },
-      { k: 'compliance', t: 'Privacy & compliance', kind: 'plan', perm: ['staff.manage', 'audit.view'], plan: plan(1, 'P0', 'Privacy requests (see, correct, delete) with the requester checked, legal deadlines and a record of every step. Retention dates for each kind of record.', ['A privacy requests list (none today)', 'Owner to arrange: legal advice on each country’s rules'], [['history', 'Audit history']]) },
-      { k: 'history', t: 'Audit history', kind: 'old' },
       { k: 'approvals', t: 'Approvals', kind: 'old' },
+      { k: 'history', t: 'Audit history', kind: 'old' },
       { k: 'settings', t: 'Settings', kind: 'old' },
       { k: 'test-accounts', t: 'Test accounts', kind: 'v2', perm: ['test_accounts.manage'] },
+      { k: 'compliance', t: 'Privacy & compliance', kind: 'plan', perm: ['staff.manage', 'audit.view'], plan: plan(1, 'P0', 'Privacy requests (see, correct, delete) with the requester checked, legal deadlines and a record of every step. Retention dates for each kind of record.', ['A privacy requests list (none today)', 'Owner to arrange: legal advice on each country’s rules'], [['history', 'Audit history']]) },
+      { k: 'automation', t: 'Automation', kind: 'plan', perm: ['settings.manage'], plan: plan(2, 'P1', 'Rules such as "when a trial ends, remind the customer" that are drafted, tested on sample customers, approved and paused. Never twice for the same event.', ['Fixed rules already run hourly or daily (support sweep, inactivity warnings, website traffic)', 'A rule builder with run history (none today)'], []) },
       { k: 'states', t: 'Page states', kind: 'v2', perm: ['overview.view'], demoOnly: true }]],
   ];
   const PAGES = GROUPS.flatMap(([gk, gt, gi, items]) => items.map((p) => ({ ...p, group: gk, groupT: gt, icon: gi })));
@@ -356,7 +358,7 @@
       const state = v.state === 'ok' ? (age != null && age > maxH ? 'stale' : 'ok') : v.state === 'failed' ? 'failed' : v.state === 'running' ? 'ok' : v.state === 'none' ? 'none' : 'unknown';
       return { name, state, note: v.at ? `${state === 'stale' ? 'Last good run is old: ' : okWord + ': '}${X.ago(v.at)}` : (v.note || 'No runs yet'), last: v.at, source: `GitHub (${file}): nothing recorded in the database yet`, url: v.url }; };
     out.push({ name: 'HQ database and sign-in', state: X.DEMO ? 'unknown' : 'ok', note: X.DEMO ? 'Demo: not checked' : 'Answered when this page loaded', last: X.DEMO ? null : new Date().toISOString(), source: 'Supabase (this page’s own requests)' });
-    out.push(...await Promise.all([job('backup', 'backup.yml', 'Nightly backups', 'Last backup', 26), job('restore_drill', 'restore-drill.yml', 'Restore test', 'Last restore test', 24 * 35),
+    out.push(...await Promise.all([job('backup', 'backup.yml', 'Backups (every 6 hours)', 'Last backup', 8), job('restore_drill', 'restore-drill.yml', 'Restore test', 'Last restore test', 24 * 35),
       job('hq_jobs', 'hq-jobs.yml', 'HQ jobs (sweeps, email sending)', 'Last run', 2)]));
     if (X.can('emails.view')) {
       const e = await soft(X.api.emails()); const c = e.ok ? e.v.counts || {} : {};

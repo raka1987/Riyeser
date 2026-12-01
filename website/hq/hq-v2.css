@@ -183,3 +183,20 @@ a.k2:hover { border-color: #9db8f5; box-shadow: 0 10px 26px -20px rgba(11,92,255
 /* FIX-08: show or hide the pages that aren't built yet */
 .plans2 { display: block; margin-top: 8px; padding: 0; background: none; border: 0; color: #c9d6f5; font-size: 13px; font-weight: 600; text-decoration: underline; cursor: pointer; min-height: 24px; text-align: left; }
 .plans2:hover { color: #fff; }
+
+/* The HQ design (Riyeser_HQ_Prototype.html, 1 Dec 2026): a light menu like Riyeser's other programs: a white side panel
+   with a thin line, dark text, the current page in light blue. Comes last, so it wins over the navy menu above. */
+.v2 { background: linear-gradient(to right, #fff 268px, transparent 268px); }
+.v2.rail { background: linear-gradient(to right, #fff 68px, transparent 68px); }
+.side2 { background: #fff; color: var(--v2-ink); border-right: 1px solid var(--v2-line); }
+.bl2 { color: var(--v2-ink); }
+.side2 .wm2-sw { fill: #0b5cff; }
+.hq2 { background: var(--v2-primary-l); color: var(--v2-primary-d); }
+.side2 .ib2 { color: var(--v2-muted); } .side2 .ib2:hover { background: #eef3fb; color: var(--v2-ink); }
+.ngh2 { color: var(--v2-muted); } .ngh2:hover { color: var(--v2-ink); background: #f3f6fa; } .ngh2.cur { color: var(--v2-primary-d); }
+.ni2 { color: var(--v2-text); } .ni2:hover { background: #f3f6fa; color: var(--v2-ink); }
+.ni2.on { background: var(--v2-primary-l); color: var(--v2-primary-d); }
+.tag2 { color: var(--v2-muted); border-color: var(--v2-line); } .ni2.on .tag2 { color: var(--v2-primary-d); border-color: #b9cdf5; }
+.sfoot2 { color: var(--v2-muted); border-top-color: var(--v2-line); }
+.sout2, .plans2 { color: var(--v2-primary-d); } .sout2:hover, .plans2:hover { color: var(--v2-ink); }
+.mlogo2 .hq2 { background: var(--v2-primary-l); }

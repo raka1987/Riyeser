@@ -49,7 +49,7 @@ const BASE = (process.env.HQ_URL || 'http://127.0.0.1:8090').replace(/\/$/, '');
   const states = await pg.evaluate(() => [...document.querySelectorAll('#il tr')].slice(1).map((r) => r.cells[0].innerText + ': ' + r.cells[1].innerText + ' | ' + r.cells[4].innerText));
   console.log('integrations:', states);
   // backups and restore tests come from what the jobs recorded in the database (not GitHub); anything not checked is never Healthy
-  check(states.filter((s) => /Nightly backups|Restore test|HQ jobs/.test(s)).every((s) => /Recorded by the job/.test(s)), 'backup, restore and job rows come from the database record');
+  check(states.filter((s) => /Backups \(every 6 hours\)|Restore test|HQ jobs/.test(s)).every((s) => /Recorded by the job/.test(s)), 'backup, restore and job rows come from the database record');
   check(states.filter((s) => /Not monitored yet|Unknown/.test(s.split(' | ')[0])).every((s) => !/Healthy/.test(s.split(': ')[1])), 'unknown is never Healthy');
   // test accounts: left out of the Overview figures by default, counted with the switch on
   await pg.evaluate(() => { location.hash = '#/overview'; }); await pg.waitForSelector('#ovk .k2:not(.s-loading)');
