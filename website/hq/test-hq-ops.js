@@ -14,7 +14,7 @@ const fs = require('fs');
   const fill = async (sel, v) => pg.fill(sel, v);
   const open = async (name, id) => { await tab('companies'); await fill('#sf input', name); await pg.click('#sf button'); await pg.waitForSelector(`tr[data-co="${id}"]`); await pg.click(`tr[data-co="${id}"]`); await pg.waitForSelector('.cpage'); };
   const cptab = async (k) => { await pg.click(`[data-cptab=${k}]`); await pg.waitForSelector(`#cpBody[data-tab=${k}]`); };
-  await pg.goto(BASE + '/hq/?demo'); await pg.waitForSelector('.tiles');
+  await pg.goto(BASE + '/hq/?v2=0&demo'); await pg.waitForSelector('.tiles');
   console.log('tabs:', await pg.evaluate(() => [...document.querySelectorAll('.snav .nv')].map((x) => x.textContent)));
 
   // --- Support: inbox, filters, timer, reply, internal note, assign, escalate
@@ -129,7 +129,7 @@ const fs = require('fs');
 
   // --- phone widths: no sideways scrolling on the new screens
   const ph = await (await b.newContext({ ...devices['iPhone 13'] })).newPage(); ph.on('pageerror', (e) => errs.push('phone: ' + e.message)); ph.on('dialog', (d) => d.accept());
-  await ph.goto(BASE + '/hq/?demo'); await ph.waitForSelector('.tiles'); const over = {};
+  await ph.goto(BASE + '/hq/?v2=0&demo'); await ph.waitForSelector('.tiles'); const over = {};
   // on a phone the pages are in the Menu
   const pick = async (k) => { await ph.click('#mnav'); await ph.click(`#mmenu [data-tab=${k}]`); await ph.waitForTimeout(350); };
   for (const k of ['support', 'refunds', 'approvals', 'inactive', 'emails', 'team', 'history']) { await pick(k); over[k] = await ph.evaluate(() => document.documentElement.scrollWidth - innerWidth); }
@@ -155,7 +155,7 @@ const fs = require('fs');
     if (fn === 'hq_staff_list') return json([{ user_id: 'u1', display_name: 'Sam', role: 'owner', active: true, email: 'sam@riyeser.test', added_at: new Date().toISOString() }]);
     if (u.pathname.startsWith('/rest/v1/rpc/') && !OLD.includes(fn)) return json({ code: 'PGRST202', message: `Could not find the function public.${fn}` }, 404);
     return json([]); });
-  await p3.goto(BASE + '/hq/'); await p3.waitForSelector('.tiles', { timeout: 15000 });
+  await p3.goto(BASE + '/hq/?v2=0'); await p3.waitForSelector('.tiles', { timeout: 15000 });
   console.log('old database tabs:', await p3.evaluate(() => [...document.querySelectorAll('.snav .nv')].map((x) => x.textContent.replace(/\d+$/, '')).join(', ')));
   await p3.click('[data-tab=support]'); await p3.waitForTimeout(500); console.log('old database Support:', (await p3.textContent('#main')).trim());
   await p3.click('[data-tab=team]'); await p3.waitForTimeout(500); console.log('old database HQ team still works:', await p3.evaluate(() => [...document.querySelectorAll('#staff b')].map((x) => x.textContent)));

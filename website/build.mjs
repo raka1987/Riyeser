@@ -1779,6 +1779,33 @@ ${iconLinks(BASE)}
 `);
 writeFileSync(join(OUT, 'book', 'index.html'), bookShell('Book online · Riyeser'));
 
+// ---------- the public status page: riyeser.com/status/ (website/status; P3-011) ----------
+// Reads public_status() with the public key: only incidents Riyeser HQ marked public, their public title and updates.
+mkdirSync(join(OUT, 'status'), { recursive: true });
+const statusJs = readFileSync(join(ROOT, 'status', 'status.js'), 'utf8')
+  .replace("'__RIYESER_REST__'", JSON.stringify(SUPABASE_ORIGIN ? `${SUPABASE_ORIGIN}/rest/v1` : '__RIYESER_REST__')).replace("'__RIYESER_ANON__'", JSON.stringify(PUB_KEY || '__RIYESER_ANON__'));
+const statusCss = readFileSync(join(ROOT, 'status', 'status.css'), 'utf8');
+writeFileSync(join(OUT, 'status', 'status.js'), statusJs);
+writeFileSync(join(OUT, 'status', 'status.css'), statusCss);
+writeFileSync(join(OUT, 'status', 'index.html'), withCsp(`<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>Service status · Riyeser</title>
+<meta name="description" content="Whether Riyeser's online services are working, and updates when something goes wrong.">
+${iconLinks(BASE)}
+<link rel="stylesheet" href="${BASE}status/status.css?v=${stamp8(statusCss)}">
+</head>
+<body>
+<main class="wrap" id="app"><p class="muted">Checking…</p></main>
+<script src="${BASE}status/status.js?v=${stamp8(statusJs)}" defer></script>
+</body>
+</html>
+`));
+
 // ---------- the signing page: riyeser.com/sign/?t=<link> (website/sign) ----------
 // For people asked to sign a PDF from Riyeser PDF ("Ask someone to sign"). Their emailed link is the key; the page talks
 // only to Riyeser's "sign" Edge Function (connect-src), draws the PDF with pdf.js (the same copy As Built uses) and

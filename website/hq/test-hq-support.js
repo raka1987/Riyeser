@@ -24,7 +24,7 @@ const BASE = (process.env.HQ_URL || 'http://127.0.0.1:8090').replace(/\/$/, '');
   const lastFlash = () => pg.evaluate(() => { const f = [...document.querySelectorAll('.flash')].pop(); return f ? f.textContent : ''; });
 
   // --- Needs attention on the Operations overview: the overdue promised update
-  await pg.goto(`${BASE}/hq/?demo`); await pg.waitForSelector('#queueCard');
+  await pg.goto(`${BASE}/hq/?v2=0&demo`); await pg.waitForSelector('#queueCard');
   const q = await pg.$$eval('#queue tr[data-kind=update]', (r) => r.map((x) => x.innerText.replace(/\s+/g, ' ')));
   console.log('Needs attention:', q[0]); check(q.length === 1 && q[0].includes('Update overdue') && q[0].includes('Payroll export fails after update'), 'the overdue update is in Needs attention');
   check((await text('#attn')).includes('Overdue updates to customers'), 'and in Queue at a glance');
@@ -189,7 +189,7 @@ const BASE = (process.env.HQ_URL || 'http://127.0.0.1:8090').replace(/\/$/, '');
 
   // phone: stacked, no sideways scrolling
   const ph = await (await b.newContext({ ...devices['iPhone 13'] })).newPage(); ph.on('pageerror', (e) => errs.push('phone: ' + e.message));
-  await ph.goto(`${BASE}/hq/?demo#/support`); await ph.waitForSelector('#tl .tk'); const o1 = await ph.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  await ph.goto(`${BASE}/hq/?v2=0&demo#/support`); await ph.waitForSelector('#tl .tk'); const o1 = await ph.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   check(await ph.isVisible('#folderSel') && await ph.isHidden('.sw-rail') && await ph.isHidden('.tview'), 'phone: a folder drop-down and the list (no ticket until you pick one)');
   await ph.screenshot({ path: out + '/support-phone-inbox.png', fullPage: true });
   await ph.click('#tl .tk:has-text("Payroll export fails")'); await ph.waitForSelector('#rf'); const o2 = await ph.evaluate(() => document.documentElement.scrollWidth - innerWidth);

@@ -13,7 +13,7 @@ const BASE = (process.env.HQ_URL || 'http://127.0.0.1:8090').replace(/\/$/, '');
   const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) bad.push(what); };
   async function session(opts) {
     const ctx = await b.newContext(opts); const pg = await ctx.newPage(); pg.on('pageerror', (e) => errs.push(e.message));
-    await pg.goto(`${BASE}/hq/?demo`); await pg.waitForSelector('.tiles'); return pg;
+    await pg.goto(`${BASE}/hq/?v2=0&demo`); await pg.waitForSelector('.tiles'); return pg;
   }
   const openCo = async (pg, ws) => { await pg.evaluate((w) => { location.hash = '#/company/' + w; }, ws); await pg.waitForSelector(`.cpage[data-ws="${ws}"]`); await pg.waitForTimeout(250); };
   const txt = async (pg, sel) => (await pg.$eval(sel, (x) => x.innerText || x.textContent || '')).replace(/\s+/g, ' ').trim();

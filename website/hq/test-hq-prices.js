@@ -13,9 +13,9 @@ const BASE = (process.env.HQ_URL || 'http://127.0.0.1:8090').replace(/\/$/, '');
   const pg = await b.newPage({ viewport: { width: 1366, height: 900 } });
   pg.on('pageerror', (e) => errs.push(e.message)); pg.on('dialog', (d) => { pops.push(d.message()); d.dismiss(); });
   const text = async (sel) => (await pg.textContent(sel)).replace(/\s+/g, ' ').trim();
-  await pg.goto(`${BASE}/hq/?demo`); await pg.waitForSelector('.tiles');
+  await pg.goto(`${BASE}/hq/?v2=0&demo`); await pg.waitForSelector('.tiles');
   check(!!(await pg.$('.nv[data-tab=prices], [data-tab=prices]')), 'Products & Pricing is in the menu (Billing & Licences)');
-  await pg.goto(`${BASE}/hq/?demo#/prices`); await pg.waitForSelector('.prtbl');
+  await pg.goto(`${BASE}/hq/?v2=0&demo#/prices`); await pg.waitForSelector('.prtbl');
   let m = await text('#main');
   check(m.includes('Products & Pricing') && /Pro Tools\s*US\$29\s*founding US\$15 · v1/.test(m) && /Business Suite\s*US\$49/.test(m), `the prices now: ${m.slice(0, 160)}`);
   check(m.includes('463 left') || /\d+ left/.test(m), 'founding places left');
@@ -44,10 +44,10 @@ const BASE = (process.env.HQ_URL || 'http://127.0.0.1:8090').replace(/\/$/, '');
   check(m.includes('riyeser.com still shows its own copy'), 'warns that the website shows its own copy of the prices');
   await shot(pg, 'prices-published.png');
   // the History has it
-  await pg.goto(`${BASE}/hq/?demo#/history`); await pg.waitForTimeout(600);
+  await pg.goto(`${BASE}/hq/?v2=0&demo#/history`); await pg.waitForTimeout(600);
   check(/prices\.publish|Prices|price/i.test(await text('#main')), 'in History');
   // a business's page: its price version, and Change price version with a reason
-  await pg.goto(`${BASE}/hq/?demo#/company/w2`); await pg.waitForSelector('#main .card'); await pg.waitForTimeout(400);
+  await pg.goto(`${BASE}/hq/?v2=0&demo#/company/w2`); await pg.waitForSelector('#main .card'); await pg.waitForTimeout(400);
   const tabs = await pg.$$('[data-cptab], .cptabs button'); for (const t of tabs) { if (/Programs/.test(await t.textContent())) { await t.click(); break; } }
   await pg.waitForSelector('#pvRow');
   check((await text('#pvRow')).includes('Prices: version 1'), `business: ${await text('#pvRow')}`);
@@ -56,15 +56,15 @@ const BASE = (process.env.HQ_URL || 'http://127.0.0.1:8090').replace(/\/$/, '');
   await pg.waitForFunction(() => (document.querySelector('#pvRow') || {}).textContent && document.querySelector('#pvRow').textContent.includes('version 2'));
   check(true, 'moved to version 2');
   // Support (licences.view): can look, can't change
-  await pg.goto(`${BASE}/hq/?demo#/prices`); await pg.waitForSelector('.prtbl');
+  await pg.goto(`${BASE}/hq/?v2=0&demo#/prices`); await pg.waitForSelector('.prtbl');
   const who = await pg.$$eval('#demoAs option', (o) => o.map((x) => [x.value, x.textContent]));
   const sales = who.find(([, t]) => /\(Support\)/.test(t));
-  if (sales) { await pg.selectOption('#demoAs', sales[0]); await pg.waitForTimeout(400); await pg.goto(`${BASE}/hq/?demo#/prices`); await pg.waitForSelector('.prtbl');
+  if (sales) { await pg.selectOption('#demoAs', sales[0]); await pg.waitForTimeout(400); await pg.goto(`${BASE}/hq/?v2=0&demo#/prices`); await pg.waitForSelector('.prtbl');
     check(!(await pg.$('#prForm')) && (await text('#main')).includes('Only someone with "Change prices"'), 'Support: sees the prices, no form'); }
   else check(false, `a Support demo user (${who.map((x) => x[1]).join(', ')})`);
   // phone
   const ph = await b.newPage({ viewport: { width: 390, height: 844 } }); ph.on('pageerror', (e) => errs.push(e.message));
-  await ph.goto(`${BASE}/hq/?demo#/prices`); await ph.waitForSelector('.prtbl');
+  await ph.goto(`${BASE}/hq/?v2=0&demo#/prices`); await ph.waitForSelector('.prtbl');
   check(await ph.evaluate(() => document.documentElement.scrollWidth <= 392), 'phone: nothing wider than the screen');
   if (out) await ph.screenshot({ path: `${out}/prices-phone.png`, fullPage: true });
   check(!errs.length, `no page errors ${errs.join(' | ')}`); check(!pops.length, `no browser pop-ups ${pops.join(' | ')}`);

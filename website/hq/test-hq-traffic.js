@@ -12,7 +12,7 @@ const points = (pg) => pg.evaluate(() => document.querySelector('.lc .ln').getAt
   const b = await chromium.launch(); const errs = [];
   const pg = await (await b.newContext({ viewport: { width: 1440, height: 1000 }, acceptDownloads: true })).newPage();
   pg.on('pageerror', (e) => errs.push(e.message)); pg.on('dialog', (d) => d.accept());
-  await pg.goto(BASE + '/hq/?demo#/traffic'); await pg.waitForSelector('#trFunnel');
+  await pg.goto(BASE + '/hq/?v2=0&demo#/traffic'); await pg.waitForSelector('#trFunnel');
   const nav = await pg.evaluate(() => [...document.querySelectorAll('.nkids [data-tab]')].map((x) => x.textContent.trim()));
   check(nav.includes('Business reports') && nav.includes('Website traffic'), 'Reports has Business reports and Website traffic');
   const tiles = await pg.evaluate(() => [...document.querySelectorAll('.trtiles .tile')].map((t) => t.innerText));
@@ -40,12 +40,12 @@ const points = (pg) => pg.evaluate(() => document.querySelector('.lc .ln').getAt
   const [dl] = await Promise.all([pg.waitForEvent('download'), pg.click('#trcsv')]); const csv = fs.readFileSync(await dl.path(), 'utf8');
   check(/website-traffic-2026-10-01-to-2026-10-31/.test(dl.suggestedFilename()) && /"Section","Item","Visits","Page views"/.test(csv)
     && /"Funnel","Paid"/.test(csv) && /"Day","2026-10-31"/.test(csv), 'Export CSV');
-  await pg.goto(BASE + '/hq/?demo'); await pg.waitForSelector('#demoAs');
+  await pg.goto(BASE + '/hq/?v2=0&demo'); await pg.waitForSelector('#demoAs');
   const sup = (await pg.evaluate(() => [...document.querySelectorAll('#demoAs option')].map((o) => [o.value, o.textContent]))).find((o) => /\(Support\)/.test(o[1]));
   await pg.selectOption('#demoAs', sup[0]); await pg.waitForTimeout(300);
   check(!(await pg.$('[data-tab=traffic]')), 'hidden from staff without reports.view');
   const ph = await (await b.newContext({ ...devices['iPhone 13'] })).newPage(); ph.on('pageerror', (e) => errs.push('phone: ' + e.message));
-  await ph.goto(BASE + '/hq/?demo#/traffic'); await ph.waitForSelector('#trFunnel');
+  await ph.goto(BASE + '/hq/?v2=0&demo#/traffic'); await ph.waitForSelector('#trFunnel');
   check(await ph.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 0, 'phone: no sideways scrolling');
   // the website's script, in the built pages
   const pub = path.join(__dirname, '..', 'public'); const read = (f) => fs.readFileSync(path.join(pub, f), 'utf8');
