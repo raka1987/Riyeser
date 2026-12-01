@@ -5804,7 +5804,8 @@ end $$;
 -- The business's limit in bytes: 20 GB with Riyeser Link, plus extra granted by HQ.
 create or replace function public.link_storage_limit(ws uuid) returns bigint
   language sql stable security definer set search_path = public as $$
-  select (20 + coalesce((select extra_storage_gb from workspaces where id = ws), 0))::bigint * 1073741824
+  select case when public.is_member(ws) or public.hq_can('customers.view') or public.hq_can('licences.view')   -- FIX-07: not for other businesses
+    then (20 + coalesce((select extra_storage_gb from workspaces where id = ws), 0))::bigint * 1073741824 end
 $$;
 -- Is there room for a file of this many bytes? (anyone in the business; the app asks before it uploads)
 create or replace function public.link_storage_fits(ws uuid, size bigint) returns boolean
@@ -7383,7 +7384,7 @@ end $$;
 -- On a call on a desk phone: Riyeser Link Office reported this person's extension in a call in the last 10 minutes.
 create or replace function public.link_desk_call(ws uuid, person uuid) returns boolean
   language sql stable security definer set search_path = public as $$
-  select exists (select 1 from members m join link_offices o on o.workspace_id = m.workspace_id
+  select public.is_member(ws) and exists (select 1 from members m join link_offices o on o.workspace_id = m.workspace_id   -- FIX-07: own business only
                    cross join lateral jsonb_array_elements(case when jsonb_typeof(o.extensions) = 'array' then o.extensions else '[]' end) e
                  where m.workspace_id = ws and m.user_id = person and m.extension is not null
                    and o.last_seen > now() - interval '10 minutes'
@@ -7393,7 +7394,7 @@ $$;
 -- Does a call ring this person? Not while they've chosen Busy / Do not disturb, At lunch or Unavailable (until its time is up).
 create or replace function public.link_rings(ws uuid, person uuid) returns boolean
   language sql stable security definer set search_path = public as $$
-  select not exists (select 1 from presence p where p.workspace_id = ws and p.user_id = person
+  select public.is_member(ws) and not exists (select 1 from presence p where p.workspace_id = ws and p.user_id = person   -- FIX-07
                      and p.manual in ('dnd', 'busy', 'lunch', 'unavailable') and (p.until_at is null or p.until_at > now()))
 $$;
 
@@ -9200,6 +9201,7 @@ end $$;
 create or replace function public.link_skip_reason(ws uuid, person uuid) returns text
   language sql stable security definer set search_path = public as $$
   select case
+    when not public.is_member(ws) then null   -- FIX-07: says nothing about another business's people
     when not public.link_rings(ws, person) then (select p.manual from presence p where p.workspace_id = ws and p.user_id = person)
     when exists (select 1 from presence p where p.workspace_id = ws and p.user_id = person and p.on_call and p.updated_at > now() - interval '3 minutes')
       or public.link_desk_call(ws, person) then 'on_call'
@@ -9240,7 +9242,8 @@ end $$;
 -- A group call only rings someone chosen for that group (or the person it falls back to).
 create or replace function public.link_group_rings(ws uuid, grp text, person uuid) returns boolean
   language sql stable security definer set search_path = public as $$
-  select case when grp is null then true
+  select case when not public.is_member(ws) then false   -- FIX-07
+    when grp is null then true
     when grp !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then false
     else exists (select 1 from ring_groups g where g.id = grp::uuid and g.workspace_id = ws
                  and (exists (select 1 from ring_group_members rm where rm.group_id = g.id and rm.user_id = person)

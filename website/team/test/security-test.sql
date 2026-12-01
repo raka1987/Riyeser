@@ -151,12 +151,11 @@ do $$ declare bad text; n int; begin
   select count(*) into n from pg_temp.out;
   assert n > 300, 'the calls ran (' || n || ')';
   -- only these may answer at all, and they say nothing private: whether a business's Riyeser Link is on (calls_allowed),
-  -- whether a person can be rung (link_rings: true/false), the size of a plan's file space (link_storage_limit), and
-  -- "ignored" for an install count with a made-up id
+  -- and "ignored" for an install count with a made-up id. (FIX-07: link_rings, link_desk_call and link_storage_limit
+  -- used to answer here too; they now say false / nothing for a business you're not in.)
   select string_agg(who || ' ' || fn || ' -> ' || coalesce(result, ''), '; ') into bad from pg_temp.out
    where outcome = 'ran' and coalesce(result, '') not in ('', '[]', '{}', 'false', '0', 'null', 'ignored')
-     and not (fn in ('calls_allowed', 'link_rings') and result in ('true', 'false'))
-     and not (fn = 'link_storage_limit' and result ~ '^[0-9]+$');
+     and not (fn = 'calls_allowed' and result in ('true', 'false'));
   assert bad is null, 'another business got something back from A: ' || bad;
   assert (select count(*) from pg_temp.out where fn ~ '^sign_request_' and outcome = 'refused' and result like 'That signing request isn''t yours%') >= 14
      and (select count(*) from pg_temp.out where fn in ('sign_quota', 'sign_requests_mine', 'sign_request_create') and outcome = 'refused') = 6,

@@ -3608,6 +3608,13 @@ set role authenticated; select pg_temp.as_user('a7a7a7a1-0000-4000-8000-00000000
 do $$ begin assert not public.link_desk_call(current_setting('lk.a')::uuid, 'a7a7a7a3-0000-4000-8000-000000000003'), 'an office not heard from for 20 minutes doesn''t count'; end $$;
 select pg_temp.as_user('a7a7a7a4-0000-4000-8000-000000000004');
 do $$ begin assert (select count(*) from public.link_presence(current_setting('lk.a')::uuid)) = 0, 'another business sees no status'; end $$;
+-- FIX-07: nor can it ask the helpers about A's people (Quinn chose At lunch; Rua is on the desk phone)
+do $$ declare a uuid := current_setting('lk.a')::uuid; begin
+  assert not public.link_rings(a, 'a7a7a7a2-0000-4000-8000-000000000002'), 'another business can''t ask whether A''s people ring';
+  assert public.link_skip_reason(a, 'a7a7a7a2-0000-4000-8000-000000000002') is null, 'nor why they aren''t rung';
+  assert not public.link_desk_call(a, 'a7a7a7a3-0000-4000-8000-000000000003'), 'nor whether they''re on the desk phone';
+  assert public.link_storage_limit(a) is null, 'nor A''s file space';
+end $$;
 -- Admins: only the owner makes or takes away an admin; an admin can't, and can't remove another admin
 select pg_temp.as_user('a7a7a7a1-0000-4000-8000-000000000001');
 select public.set_access(current_setting('lk.a')::uuid, 'a7a7a7a2-0000-4000-8000-000000000002', 'manager', true, '{}');
