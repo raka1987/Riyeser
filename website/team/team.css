@@ -1,7 +1,7 @@
 :root {
   --ink: #0f1d3d; --text: #2c3a5a; --muted: #5b6782; --line: #e3e8f1; --bg: #f4f6fa; --card: #fff;
   --side: #1a1240; --side-2: #2a1d5e; --side-ink: #ece8ff; --side-muted: #b3a9e0;
-  --brand: #a21caf; --brand-2: #86198f; --brand-l: #fae8ff; --blue: #1f62f0; --ok: #15803d;
+  --brand: #a21caf; --brand-2: #86198f; --brand-l: #fae8ff; --blue: #0b5cff; --ok: #15803d;
   --panel: #fff; --panel-2: #f3f5fa; --hover: #f1f4f9; --field: #fff; --field-line: #cfd6e4; --bubble: #f1f4f9; --top: #fff;
   --nav: #1a1240; --nav-ink: #ece8ff; --nav-muted: #b3a9e0; --nav-hover: rgba(255, 255, 255, .08);
   --acc: #6d28d9; --acc-2: #5b21b6; --acc-soft: #ede9fe; --acc-text: #6d28d9; --on-acc: #fff; --shadow: 0 18px 40px -28px rgba(20, 30, 80, .45);
@@ -27,7 +27,7 @@
 :root[data-theme="dark"][data-accent="orange"] { --acc: #c2410c; --acc-2: #9a3412; --acc-soft: rgba(249, 115, 22, .2); --acc-text: #fdba74; }
 :root[data-theme="dark"][data-accent="pink"] { --acc: #be185d; --acc-2: #9d174d; --acc-soft: rgba(236, 72, 153, .2); --acc-text: #f9a8d4; }
 :root[data-scope="link"] { --brand: var(--acc); --brand-2: var(--acc-2); --brand-l: var(--acc-soft); }
-:root[data-scope="acct"] { --brand: #1f62f0; --brand-2: #1a4fc4; --brand-l: #e6efff; }
+:root[data-scope="acct"] { --brand: #0b5cff; --brand-2: #0650c8; --brand-l: #e6efff; }   /* Phase 4: the one Riyeser blue */
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); }
 #app { height: 100%; height: 100dvh; }
@@ -136,7 +136,7 @@ a { color: var(--blue); }
 .gtabs button.on { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(20, 30, 60, .15); }
 
 /* account screens (sign in, create account, company set-up, two-step): Riyeser's own look, not Team's */
-.acct { --brand: #1f62f0; --brand-2: #1a4fc4; --brand-l: #e6efff; }
+.acct { --brand: #0b5cff; --brand-2: #0650c8; --brand-l: #e6efff; }
 .acct .gate { background: linear-gradient(160deg, #f4f7ff, #e3ecff); }
 .acct .glogo img { border-radius: 0; object-fit: contain; }
 .acct .f input:focus { outline-color: rgba(31, 98, 240, .2); }
@@ -286,7 +286,7 @@ table.lo .btn { white-space: nowrap; } .lo-help-us p, .lo-card p { font-size: 14
 /* Riyeser home: your details; messages Riyeser started */
 .hmine > div span { color: var(--muted, #64708a); } .hmine > div b { font-weight: 600; overflow-wrap: anywhere; text-align: right; margin-left: 12px; }
 .hmine .hmbtns { justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
-.pl.riy, .hplan .pl.riy { display: inline-block; font-size: 11.5px; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: #e6efff; color: #1f62f0; vertical-align: 1px; }
+.pl.riy, .hplan .pl.riy { display: inline-block; font-size: 11.5px; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: #e6efff; color: #0b5cff; vertical-align: 1px; }
 /* Riyeser Link: My phone, Set up your office phones, the Desk phones list and Add desk phone */
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .lo-h3s { display: block; font-size: 13px; font-weight: 600; color: var(--muted); }
@@ -337,7 +337,7 @@ table.lo .btn { white-space: nowrap; } .lo-help-us p, .lo-card p { font-size: 14
 .my-dnd .sw { flex: none; }
 @media (max-width: 560px) { .my-steps .lo-sip { grid-template-columns: 1fr; gap: 2px 0; } .my-steps .lo-sip dd { margin-bottom: 8px; } .my-steps { margin-left: -4px; } }
 /* help requests: what's happening, Still having an issue / Confirm fixed, the rating, Report an issue */
-.hnu { color: #1f62f0 !important; font-weight: 600 !important; }
+.hnu { color: #0b5cff !important; font-weight: 600 !important; }
 .tsays { margin: 0 0 10px; padding: 9px 12px; border-radius: 10px; background: #eef3ff; color: #1e3a8a; font-size: 14px; } .tsays.ok { background: #dcfce7; color: #166534; }
 .okmsg { margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; background: #dcfce7; color: #166534; font-size: 14px; }
 .mcard .btn.ok { background: #15803d; border-color: #15803d; color: #fff; }
@@ -346,7 +346,7 @@ table.lo .btn { white-space: nowrap; } .lo-help-us p, .lo-card p { font-size: 14
 .starpick { display: flex; gap: 2px; margin: 6px 0 8px; } .starpick input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .starpick label span { font-size: 30px; line-height: 1; color: #cbd5e1; cursor: pointer; padding: 0 2px; display: inline-block; }
 .starpick:has(input:checked) label span { color: #f59e0b; } .starpick label:has(input:checked) ~ label span { color: #cbd5e1; }
-.starpick label:has(input:focus-visible) span { outline: 2px solid #1f62f0; border-radius: 4px; }
+.starpick label:has(input:focus-visible) span { outline: 2px solid #0b5cff; border-radius: 4px; }
 .stars { color: #f59e0b; letter-spacing: 1px; }
 fieldset.yn { border: 0; padding: 0; display: flex; gap: 18px; flex-wrap: wrap; } fieldset.yn legend { font-size: 13px; font-weight: 600; margin-bottom: 6px; padding: 0; }
 fieldset.yn label { display: inline-flex; gap: 6px; align-items: center; font-size: 14.5px; }
@@ -1228,7 +1228,7 @@ a.lk-tb { text-decoration: none; }
 .hsetup { background: #fff; border: 1px solid #dbe4f3; border-radius: 14px; padding: 14px 16px; margin: 0 0 16px; }
 .hsetup-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .hsetup-top h2 { font-size: 17px; margin: 0; } .hsetup-top small { color: #5b6b82; font-weight: 500; margin-left: 6px; }
-.hsetup-bar { height: 6px; background: #e8eef8; border-radius: 99px; margin: 10px 0 6px; overflow: hidden; } .hsetup-bar i { display: block; height: 100%; background: #0862ef; border-radius: 99px; }
+.hsetup-bar { height: 6px; background: #e8eef8; border-radius: 99px; margin: 10px 0 6px; overflow: hidden; } .hsetup-bar i { display: block; height: 100%; background: var(--blue); border-radius: 99px; }
 .hsetup-list { list-style: none; margin: 0; padding: 0; } .hsetup-list li { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid #eef2f8; }
 .hsetup-list li:first-child { border-top: 0; } .hsetup-list li > div { flex: 1; min-width: 0; } .hsetup-list b { display: block; } .hsetup-list small { color: #5b6b82; display: block; }
 .hsetup-list .tk { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #c5d3ea; display: grid; place-items: center; font-size: 13px; color: #fff; }

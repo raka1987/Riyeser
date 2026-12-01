@@ -2229,3 +2229,11 @@ h2 i, h1 i { color: var(--r-blue); font-style: normal; }
 .pt-own { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 16px; }
 .pt-own > div { border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; background: #fff; } .pt-own b { color: var(--r-navy); } .pt-own p { margin: 6px 0 0; color: var(--muted); font-size: 15px; }
 @media (max-width: 860px) { .pt-two { grid-template-columns: 1fr; } .pt-who { margin-top: 0; } }
+
+/* Phase 4: every link and button is at least 24 x 24 px to tap (WCAG 2.2), without changing how things look */
+.rfoot-base a, .rcrumb a, .dlist a, main ol > li > a { display: inline-block; padding: 3px 0; min-height: 24px; line-height: 18px; }
+.rstar { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; }
+label.check { min-height: 28px; align-items: center; }   /* the calculator's plan ticks: a 24 px+ tap area */
+
+/* Phase 4: one Riyeser blue everywhere (the logo's swoosh, HQ, Riyeser Link's account screens): #0b5cff */
+:root { --r-blue: #0b5cff; --r-pro: #0b5cff; --blue: #0b5cff; }

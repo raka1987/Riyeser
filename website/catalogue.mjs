@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 // The Riyeser product catalogue: every product on the website, in three collections. The header menus, search,
 // filters, home page, collection pages, product pages and the sitemap all read this list, so counts are never typed.
 //   status: 'live' | 'dev' (in development: an information page only, no trial, no price)
@@ -66,6 +67,15 @@ export const PRODUCTS = [
   prog('link-office', 'Link Office', 'business', 'Your office desk-phone system. Comes with Link.', 'phone system desk phones extensions pbx voip', { with: 'link', shot: 'central-comms' }),
   prog('central', 'Central', 'business', 'The home screen that installs and updates every program.', 'central home dashboard install update', { price: 'free', shot: 'central-home' }),
 ];
+
+// Phase 4: HQ decides which products the website lists (HQ → Products & Pricing → Website listing). fetch-prices.mjs
+// saves HQ's published list as catalogue-manifest.json; a product HQ marked 'hidden' leaves the directory, menus and
+// footer (its own page and download keep working for anyone with the link). No file, or an unreadable one: all listed.
+export const LISTINGS = (() => { try {
+  const m = JSON.parse(readFileSync(new URL('./catalogue-manifest.json', import.meta.url), 'utf8'));
+  return m && m.schema === 1 && Array.isArray(m.products) ? m : { schema: 1, products: [] };
+} catch { return { schema: 1, products: [] }; } })();
+for (const l of LISTINGS.products) { const p = PRODUCTS.find((x) => x.id === l.id); if (p && l.listing === 'hidden') p.hidden = true; }
 
 // The home page's "Featured applications" (the brief's five).
 export const FEATURED = ['qr', 'convert', 'inspect', 'assets', 'accounting'];

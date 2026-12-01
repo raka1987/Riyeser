@@ -220,3 +220,9 @@ a.k2:hover { border-color: #9db8f5; box-shadow: 0 10px 26px -20px rgba(11,92,255
 .nl2 li.un2 a b::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--v2-primary); margin-right: 8px; vertical-align: middle; }
 .bell2 { position: relative; text-decoration: none; color: var(--v2-ink); } .bn2 { position: absolute; top: -2px; right: -4px; background: #ef4444; color: #fff; border-radius: 999px; font-size: 10.5px; font-weight: 700; padding: 0 5px; line-height: 16px; min-width: 16px; text-align: center; }
 @media (max-width: 640px) { .rkv2 { grid-template-columns: 1fr; } .rkv2 dt { margin-top: 6px; } .rdh2 { flex-direction: column; } .rbar2 .f2 { flex: 1 1 100%; } .rbar2 .btn2 { width: 100%; justify-content: center; } }
+
+/* Phase 4: the website funnel */
+.wf2 { list-style: none; padding: 0; margin: 8px 0 12px; } .wf2 li { display: grid; grid-template-columns: minmax(170px, 260px) 1fr 90px; gap: 12px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--v2-line); }
+.wf2l small { display: block; color: var(--v2-muted); font-size: 12px; } .wf2 b { text-align: right; } .wf2b { height: 10px; background: #eef3fb; border-radius: 99px; overflow: hidden; } .wf2b i { display: block; height: 100%; background: var(--v2-primary); border-radius: 99px; }
+.btn2.sm2 { min-height: 32px; padding: 4px 10px; }
+@media (max-width: 640px) { .wf2 li { grid-template-columns: 1fr 70px; } .wf2b { grid-column: 1 / -1; grid-row: 2; } }

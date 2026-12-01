@@ -44,7 +44,7 @@ do $$ declare extra text; begin
       'bk_public_book', 'bk_public_cancel', 'bk_public_manage', 'bk_public_page', 'bk_public_slots',
       -- the public price list (FIX-02): the newest published price version's public fields only; no drafts, no
       -- business's own price version, no counts (rules-test.sql checks what it holds)
-      'published_prices', 'public_status');   -- public_status: only incidents HQ marked public, their public title and public updates
+      'published_prices', 'public_status', 'track_event', 'published_catalogue');   -- track_event: allowlisted kinds, rate-limited, write-only; published_catalogue: product ids and listed/hidden only   -- public_status: only incidents HQ marked public, their public title and public updates
   assert extra is null, 'unreviewed functions signed-out visitors can run: ' || extra;
 end $$;
 

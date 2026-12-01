@@ -154,3 +154,6 @@ textarea { min-height: 88px; resize: vertical; }
 .mdl dt { color: var(--muted); } .mdl dd { margin: 0; } .mdl small { color: var(--muted); }
 .btn.danger { color: #b42318; border-color: #f1c4c0; }
 .note { padding: 10px 14px; border-radius: 10px; background: var(--a-soft-l, #eef6f7); }
+
+/* Phase 4: footer links at least 24 px to tap (WCAG 2.2) */
+.foot a { display: inline-block; min-height: 24px; line-height: 24px; }
