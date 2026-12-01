@@ -15,7 +15,7 @@ const BASE = (process.env.HQ_URL || 'http://127.0.0.1:8090').replace(/\/$/, '');
   pg.on('pageerror', (e) => errs.push(e.message)); pg.on('dialog', (d) => { pops.push(d.message()); d.dismiss(); });
   const text = async (sel) => (await pg.textContent(sel)).replace(/\s+/g, ' ').trim();
   const flash = () => pg.evaluate(() => { const f = [...document.querySelectorAll('.flash')].pop(); return f ? f.textContent : ''; });
-  await pg.goto(`${BASE}/hq/?demo`); await pg.waitForSelector('.tiles');
+  await pg.goto(`${BASE}/hq/?v2=0&demo`); await pg.waitForSelector('.tiles');
   // the overview: the failed payment belongs to a test account (Demo Joinery 12), so it's left out until "Include test accounts"
   check(/Failed payments\s*0/.test(await text('.ccards')) && !(await pg.$('#queue tr[data-kind=payment]')), 'Overview: a test account\'s failed payment is left out by default');
   await pg.check('#inclTest'); await pg.waitForSelector('#inclTest:checked'); await pg.waitForSelector('#queue tr[data-kind=payment]');
@@ -24,7 +24,7 @@ const BASE = (process.env.HQ_URL || 'http://127.0.0.1:8090').replace(/\/$/, '');
   const kinds = await pg.$$eval('#queue tr[data-kind]', (rs) => rs.map((r) => r.dataset.kind + ': ' + r.querySelector('.pill').textContent));
   check(kinds.some((k) => k === 'payment: Payment failed') && kinds.some((k) => /^invoice: Invoice (unpaid|overdue)$/.test(k)), `work queue: ${kinds.filter((k) => /payment|invoice/.test(k)).join(', ')}`);
   // Invoices & payments
-  await pg.goto(`${BASE}/hq/?demo#/payments`); await pg.waitForSelector('#ppcard');
+  await pg.goto(`${BASE}/hq/?v2=0&demo#/payments`); await pg.waitForSelector('#ppcard');
   const pp = await text('#ppcard');
   check(pp.includes('Webhooks not verified yet') && pp.includes('PAYPAL_WEBHOOK_ID') && pp.includes('sandbox') && pp.includes('Last webhook'), `PayPal card: ${pp.slice(0, 140)}`);
   check((await text('#failedCard')).includes('Payment failed') && (await text('#failedCard')).includes('works until'), 'failed payments: with the date they work until');
@@ -50,14 +50,14 @@ const BASE = (process.env.HQ_URL || 'http://127.0.0.1:8090').replace(/\/$/, '');
   // SEC-011 (the owner's decision): only the HQ Owner (Sam) enters or changes it; it's in force straight away
   check((await flash()).includes('Billing entity saved') && !(await pg.$('#addbank')) && !(await pg.$('#entPending')), 'the Owner saved the bank details: in force, the reminder goes');
   await shot(pg, 'hq-entity-owner.png', '#entity');
-  await pg.selectOption('#demoAs', 's3'); await pg.waitForTimeout(400); await pg.goto(`${BASE}/hq/?demo#/payments`); await pg.waitForSelector('#entity');
+  await pg.selectOption('#demoAs', 's3'); await pg.waitForTimeout(400); await pg.goto(`${BASE}/hq/?v2=0&demo#/payments`); await pg.waitForSelector('#entity');
   check(!!(await pg.$('#entf [name="bank.account_number"][readonly]')) && !(await pg.$('#entf .btn.p')) && (await text('#entOwnerOnly')) === 'Only the Owner can change these.'
     && (await pg.inputValue('#entf [name="bank.bsb"]')) === '032-000', 'Finance: the details read-only, "Only the Owner can change these."');
   await pg.selectOption('#demoAs', 's1'); await pg.waitForTimeout(400);
-  await pg.goto(`${BASE}/hq/?demo#/history`); await pg.waitForTimeout(500);
+  await pg.goto(`${BASE}/hq/?v2=0&demo#/history`); await pg.waitForTimeout(500);
   const hist = await text('#main'); check(hist.includes('marked a bank transfer paid') && hist.includes('changed the billing entity'), 'both are in the HQ history');
   // the customer page: Money tab
-  await pg.goto(`${BASE}/hq/?demo#/company/w2/money`); await pg.waitForSelector('#coBilling');
+  await pg.goto(`${BASE}/hq/?v2=0&demo#/company/w2/money`); await pg.waitForSelector('#coBilling');
   check((await text('#coBilling')).includes('RI-10002') && (await text('#coBilling')).includes('…7Q2X9K') && (await text('#coPays')).includes('…4T7Y2A'), 'Money tab: invoices and payments, ids masked');
   await shot(pg, 'hq-customer-money.png', '#cpBody');
   // what each payment was for; "1 person"; the early bird amount; the receipt number opens the customer's copy
@@ -76,10 +76,10 @@ const BASE = (process.env.HQ_URL || 'http://127.0.0.1:8090').replace(/\/$/, '');
   check((await text('#rsCheck')).includes('Accounts@Harbour.test') && (await text('#rsCheck')).includes('billing email'), 'asks to check the address first');
   await pg.click('#rsGo'); await pg.waitForTimeout(400);
   check((await flash()).includes('sent to accounts@harbour.test') && (await flash()).includes('billing email is updated') && !(await pg.$('#printdoc')), `sent to another address: ${await flash()}`);
-  await pg.goto(`${BASE}/hq/?demo#/company/w2/money`); await pg.waitForSelector('#coBilling');
-  await pg.goto(`${BASE}/hq/?demo#/history`); await pg.waitForTimeout(500);
+  await pg.goto(`${BASE}/hq/?v2=0&demo#/company/w2/money`); await pg.waitForSelector('#coBilling');
+  await pg.goto(`${BASE}/hq/?v2=0&demo#/history`); await pg.waitForTimeout(500);
   check((await text('#main')).includes('sent an invoice or receipt again') && (await text('#main')).includes('ac…@harbour.test'), 'resends are in the HQ history, address shortened');
-  await pg.goto(`${BASE}/hq/?demo#/company/w1/money`); await pg.waitForSelector('#coBilling');
+  await pg.goto(`${BASE}/hq/?v2=0&demo#/company/w1/money`); await pg.waitForSelector('#coBilling');
   const inv = await text('#coOrders');
   check(inv.includes('5 people') && /US\$46 \(founding price\)\s*then US\$92 a month/.test(inv), `invoice row: people, founding price wording (${inv.slice(0, 160)})`);
   await pg.click('#coOrders [data-doc="RI-10003"]'); await pg.waitForSelector('#printdoc');
@@ -89,24 +89,24 @@ const BASE = (process.env.HQ_URL || 'http://127.0.0.1:8090').replace(/\/$/, '');
   check(invCopy.includes('Invoice') && invCopy.includes('Founding price') && sums.total != null && Math.abs(sums.lines - sums.total) < 0.005,
     `the invoice copy opens too: the founding price is its own line and the lines add up to the total (${JSON.stringify(sums)})`); await pg.click('.modal [data-close]');
   // SEC-010: Support (no licences.manage) can look at a receipt but not email it
-  await pg.selectOption('#demoAs', 's2'); await pg.waitForTimeout(400); await pg.goto(`${BASE}/hq/?demo#/company/w2/money`); await pg.waitForSelector('#coBilling');
+  await pg.selectOption('#demoAs', 's2'); await pg.waitForTimeout(400); await pg.goto(`${BASE}/hq/?v2=0&demo#/company/w2/money`); await pg.waitForSelector('#coBilling');
   await pg.click('#coPayTbl [data-doc="RR-10002"]'); await pg.waitForSelector('#printdoc');
   check(!(await pg.$('#docResend')) && !(await pg.$('#docOther')) && (await text('#docNoSend')).includes('Only Finance and the Owner') && await pg.isVisible('#docPrint'), 'Support: Print only, no Resend');
   await pg.click('.modal [data-close]');
   await pg.selectOption('#demoAs', (await pg.$$eval('#demoAs option', (o) => o[0].value))); await pg.waitForTimeout(400);
   // Programs as Support (no licences.manage): the list, no Manage buttons
-  await pg.selectOption('#demoAs', 's2'); await pg.waitForTimeout(400); await pg.goto(`${BASE}/hq/?demo#/company/w2/programs`); await pg.waitForSelector('#licCard');
+  await pg.selectOption('#demoAs', 's2'); await pg.waitForTimeout(400); await pg.goto(`${BASE}/hq/?v2=0&demo#/company/w2/programs`); await pg.waitForSelector('#licCard');
   check((await pg.$$('#licCard tr[data-mod]')).length > 0 && !(await pg.$('#licCard [data-manage]')), 'Support: sees the programs, no Manage buttons');
   await pg.selectOption('#demoAs', (await pg.$$eval('#demoAs option', (o) => o[0].value))); await pg.waitForTimeout(400);
   // Support can look but not mark paid
-  await pg.goto(`${BASE}/hq/?demo#/payments`); await pg.waitForSelector('#ppcard');
-  await pg.selectOption('#demoAs', 's2'); await pg.waitForTimeout(400); await pg.goto(`${BASE}/hq/?demo#/payments`);
+  await pg.goto(`${BASE}/hq/?v2=0&demo#/payments`); await pg.waitForSelector('#ppcard');
+  await pg.selectOption('#demoAs', 's2'); await pg.waitForTimeout(400); await pg.goto(`${BASE}/hq/?v2=0&demo#/payments`);
   await pg.waitForTimeout(500);
   const asSupport = await text('#main');
   check(asSupport.includes('Invoices & payments') && !(await pg.$('[data-markpaid]')) && !!(await pg.$('#entf [name=name][readonly]')), 'Support: sees it, no Mark paid, entity read-only');
   // the left menu: a group heading folds its pages away and is never itself highlighted
   await pg.selectOption('#demoAs', (await pg.$$eval('#demoAs option', (o) => o[0].value))); await pg.waitForTimeout(400);
-  await pg.goto(`${BASE}/hq/?demo#/licences`); await pg.waitForSelector('#licTbl');
+  await pg.goto(`${BASE}/hq/?v2=0&demo#/licences`); await pg.waitForSelector('#licTbl');
   check(!(await pg.$('.ngrp[data-tab]')) && (await pg.$$eval('.snav .on', (l) => l.map((x) => x.textContent.trim()))).join() === 'Licences', 'only the page is highlighted, not its group');
   await pg.click('.ngrp[data-grp="Billing & Licences"]'); check(await pg.isHidden('[data-tab=licences]') && (await pg.getAttribute('.ngrp[data-grp="Billing & Licences"]', 'aria-expanded')) === 'false' && (await pg.evaluate(() => location.hash)) === '#/licences', 'the group heading folds its pages (it isn\'t a page)');
   await pg.reload(); await pg.waitForSelector('#licTbl'); check(await pg.isHidden('[data-tab=licences]'), 'and stays folded');
@@ -120,11 +120,11 @@ const BASE = (process.env.HQ_URL || 'http://127.0.0.1:8090').replace(/\/$/, '');
   check((await text('.mcard h3')) === 'POS' && (await pg.$$('#llTbl tbody tr')).length === 10 && (await text('#llst .chip.on')) === 'Paid', 'a number opens the businesses on that program and status');
   await pg.click('#llst [data-st=trial]'); await pg.waitForTimeout(300); check((await pg.$$('#llTbl tbody tr')).length === 112, 'switch to On trial');
   await pg.click('#llTbl tbody tr'); await pg.waitForSelector('#licCard'); check(/#\/company\/.+\/programs$/.test(await pg.evaluate(() => location.hash)), 'a business opens its Programs tab');
-  await pg.goto(`${BASE}/hq/?demo#/licences`); await pg.waitForSelector('#licTbl');
+  await pg.goto(`${BASE}/hq/?v2=0&demo#/licences`); await pg.waitForSelector('#licTbl');
   check(await pg.$eval('#endSoon', (x) => x.scrollWidth <= x.clientWidth + 1) && (await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, 'Ending soon fits, no sideways scroll');
   // phone
   const ph = await b.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 }); ph.on('pageerror', (e) => errs.push(e.message)); ph.on('dialog', (d) => { pops.push(d.message()); d.dismiss(); });
-  await ph.goto(`${BASE}/hq/?demo#/payments`); await ph.waitForSelector('#ppcard');
+  await ph.goto(`${BASE}/hq/?v2=0&demo#/payments`); await ph.waitForSelector('#ppcard');
   check((await ph.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, 'phone: no sideways scrolling');
   await shot(ph, 'hq-payments-phone.png');
   check(!pops.length, `no browser pop-ups ${pops.join(' | ')}`);

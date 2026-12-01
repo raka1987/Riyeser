@@ -17,7 +17,7 @@ const BASE = (process.env.HQ_URL || 'http://127.0.0.1:8090').replace(/\/$/, '');
     const openT = async (title) => { await pg.click(`#tl .tk:has-text("${title}")`); await pg.waitForFunction((t) => (document.querySelector('.tview h2') || {}).textContent === t, title); };
     const details = async () => { if (await pg.isHidden('#trialCard')) await pg.click('#detBtn'); await pg.waitForSelector('#trialCard', { state: 'visible' }); };
     const openTrial = async () => { await details(); await pg.click('#trialCard > summary'); await pg.waitForSelector('#trialBody .trow, #trialBody .err'); };
-    await pg.goto(`${BASE}/hq/?demo#/support`); await pg.waitForSelector('#tl .tk');
+    await pg.goto(`${BASE}/hq/?v2=0&demo#/support`); await pg.waitForSelector('#tl .tk');
     await openT('Payroll export fails after update'); await details();
     check(!!(await pg.$('#trialCard')) && !(await pg.$eval('#trialCard', (x) => x.open)), `${w}: the ticket has a closed "Trial history" section`);
     const before = (await pg.evaluate(() => document.querySelectorAll('.flash').length));
@@ -38,18 +38,18 @@ const BASE = (process.env.HQ_URL || 'http://127.0.0.1:8090').replace(/\/$/, '');
     await pg.screenshot({ path: `${out}/TRIAL-hq-ticket-${tag}-${w}.png` });
     if (w === 1366) {
       // the look is in the HQ history
-      await pg.goto(`${BASE}/hq/?demo#/history`); await pg.waitForTimeout(500);
+      await pg.goto(`${BASE}/hq/?v2=0&demo#/history`); await pg.waitForTimeout(500);
       check((await text('main')).includes('trial.viewed'), 'each look is in the HQ history');
       // a goodwill extension (Owner): reason needed, then +14 days, in the history
-      await pg.goto(`${BASE}/hq/?demo#/support`); await pg.waitForSelector('#tl .tk'); await openT('Payroll export fails after update'); await openTrial();
+      await pg.goto(`${BASE}/hq/?v2=0&demo#/support`); await pg.waitForSelector('#tl .tk'); await openT('Payroll export fails after update'); await openTrial();
       await pg.click('#trx .btn'); check(await pg.isVisible('#trx'), 'a reason is needed');
       await pg.fill('#trx [name=reason]', 'Goodwill: trial ended while they were away'); await pg.click('#trx .btn');
       await pg.waitForSelector('#trialBody .pill.violet');
       check((await text('#trialBody')).includes('+14 goodwill') && /^Check: |^Consistent: /.test(await text('#trialBody .tverdict')), 'extended: +14 goodwill days shown');
-      await pg.goto(`${BASE}/hq/?demo#/history`); await pg.waitForTimeout(500);
+      await pg.goto(`${BASE}/hq/?v2=0&demo#/history`); await pg.waitForTimeout(500);
       check((await text('main')).includes('trial.extended'), 'the extension is in the HQ history');
       // Support: sees it, can't extend. Senior: needs trials.view.
-      await pg.goto(`${BASE}/hq/?demo#/support`); await pg.waitForSelector('#demoAs');
+      await pg.goto(`${BASE}/hq/?v2=0&demo#/support`); await pg.waitForSelector('#demoAs');
       await pg.selectOption('#demoAs', { label: 'Help Desk (Support)' }); await pg.waitForSelector('#tl .tk');
       await openT('Payroll export fails after update'); await openTrial();
       check((await text('#trialBody')).includes('Trial started') && !(await pg.$('#trx')), 'Support: sees the trial history, no extension');
@@ -57,7 +57,7 @@ const BASE = (process.env.HQ_URL || 'http://127.0.0.1:8090').replace(/\/$/, '');
       await openT('Payroll export fails after update');
       check((await text('#trialCard')).includes('needs the trials.view permission') && !(await pg.$('#trialBody')), 'Senior: needs trials.view');
       // Licences: counts of trial PCs, never a PC code
-      await pg.selectOption('#demoAs', 's1'); await pg.goto(`${BASE}/hq/?demo#/licences`); await pg.waitForSelector('#trialPcs table');
+      await pg.selectOption('#demoAs', 's1'); await pg.goto(`${BASE}/hq/?v2=0&demo#/licences`); await pg.waitForSelector('#trialPcs table');
       const c = await text('#trialPcs'); console.log('trial PCs:', c);
       check(c.includes('Riyeser programs (shared trial)') && c.includes('Riyeser Estimate') && !/[0-9a-f]{16}/.test(c), 'Licences: trial PCs per program, counts only');
     }

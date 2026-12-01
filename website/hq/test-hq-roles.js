@@ -27,7 +27,7 @@ const BASE = (process.env.HQ_URL || 'http://127.0.0.1:8090').replace(/\/$/, '');
       check(c === 0, `${w} ${what}: ${c} boxes cut off`); };
     const shot = (name) => pg.screenshot({ path: `${out}/HQROLES-${name}-after-${w}.png`, fullPage: true });
     const text = (sel) => pg.$eval(sel, (e) => e.innerText.replace(/\s+/g, ' ').trim());
-    await pg.goto(BASE + '/hq/?demo'); await pg.waitForSelector('.tiles');
+    await pg.goto(BASE + '/hq/?v2=0&demo'); await pg.waitForSelector('.tiles');
 
     // ---- People: Help Desk's page (Support): the standard role's ticks, then tick / untick for them
     await tab('team'); await pg.waitForSelector('#staff');

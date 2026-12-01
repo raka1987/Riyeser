@@ -21,57 +21,71 @@
   // kind: 'old' = the current HQ page, shown in the new frame; 'v2' = a new view over existing data; 'plan' = not built yet.
   // perm: permissions that open it (one of). For 'old' pages the current HQ's own rule (hq.js TABS) decides.
   const plan = (phase, pri, what, needs, today = []) => ({ phase, pri, what, needs, today });
+  // The eleven workspaces of the HQ design (Riyeser Phase 3, owner's choice 1 Dec 2026). Every page of the current HQ is in one;
+  // route keys never change, so old links keep working.
   const GROUPS = [
-    ['workspace', 'Workspace', '🏠', [
+    ['overview', 'Overview', '🏠', [
       { k: 'overview', t: 'Overview', kind: 'v2', perm: ['overview.view'] },
       { k: 'queue', t: 'My work queue', kind: 'v2', perm: ['overview.view'] },
-      { k: 'notifications', t: 'Notifications', kind: 'plan', perm: ['overview.view'], plan: plan(2, 'P1', 'One quiet list of what is waiting for you: tickets assigned to you, approvals, failed payments and service alerts. No pop-ups; you choose what reaches you.', ['A notifications list and per-person delivery choices (neither exists yet)'], [['queue', 'My work queue']]) },
-      { k: 'insights', t: 'AI insights', kind: 'plan', perm: ['reports.view'], plan: plan(3, 'P2', 'Suggestions built only from allowed account information, each showing its evidence and how sure it is. Anything that changes an account needs a person to approve it.', ['The account-information contract and data-quality checks (Phase 1–2)', 'Owner decision: whether to use an AI provider, and its cost'], [['reports', 'Reports & analytics']]) },
-      { k: 'reports', t: 'Reports & analytics', kind: 'old' }]],
+      { k: 'notifications', t: 'Notifications', kind: 'v2', perm: ['overview.view'] },
+      { k: 'insights', t: 'AI insights', kind: 'plan', perm: ['reports.view'], plan: plan(3, 'P2', 'Suggestions built only from allowed account information, each showing its evidence and how sure it is. Anything that changes an account needs a person to approve it.', ['The account-information contract and data-quality checks (Phase 1–2)', 'Owner decision: whether to use an AI provider, and its cost'], [['reports', 'Reports & analytics']]) }]],
     ['customers', 'Customers', '👥', [
       { k: 'companies', t: 'Customers', kind: 'old' },
       { k: 'signups', t: 'Signups & onboarding', kind: 'old' },
-      { k: 'health-scores', t: 'Customer health', kind: 'plan', perm: ['customers.view'], plan: plan(2, 'P1', 'A health score for each business that explains itself: activity, unfinished setup, failed renewals and open tickets. Missing information counts as neutral, never as bad, and a score never suspends anyone.', ['Activity reports from each program (not reported yet; only "last seen" and linked PCs today)', 'Test and demo accounts can now be marked, so they are left out (Administration → Test accounts)'], [['signups', 'Signups & onboarding'], ['inactive', 'Retention']]) },
       { k: 'inactive', t: 'Retention', kind: 'old' },
-      { k: 'feedback', t: 'Feedback & requests', kind: 'plan', perm: ['customers.view'], plan: plan(3, 'P2', 'Feature requests and feedback, merged when they repeat, with votes and an owner. Customer names stay private.', ['A requests list linked to tickets (none today); support ratings 1–5 already exist'], [['support', 'Support desk']]) }]],
-    ['sales', 'Sales & marketing', '📣', [
-      { k: 'campaigns', t: 'Marketing & acquisition', kind: 'plan', perm: ['reports.view'], plan: plan(3, 'P2', 'Which campaigns bring sign-ups and paying customers, and what each customer cost to win (spend ÷ new paying accounts). Unknown sources stay "unknown".', ['Link a website visit to the sign-up it led to, with consent (visits and UTM tags are already counted anonymously, but not linked)', 'Ad spend imports (none today)', 'Owner decision: first-touch or last-touch, and the attribution window'], [['traffic', 'Website traffic']]) },
+      { k: 'health-scores', t: 'Customer health', kind: 'plan', perm: ['customers.view'], plan: plan(2, 'P1', 'A health score for each business that explains itself: activity, unfinished setup, failed renewals and open tickets. Missing information counts as neutral, never as bad, and a score never suspends anyone.', ['Activity reports from each program (not reported yet; only "last seen" and linked PCs today)', 'Test and demo accounts can now be marked, so they are left out (Administration → Test accounts)'], [['signups', 'Signups & onboarding'], ['inactive', 'Retention']]) },
+      { k: 'feedback', t: 'Feedback & requests', kind: 'v2', perm: ['customers.view', 'support.view'] }]],
+    ['growth', 'Growth', '📈', [
       { k: 'traffic', t: 'Website traffic', kind: 'old' },
-      { k: 'announcements', t: 'Announcements', kind: 'plan', perm: ['customers.view'], plan: plan(3, 'P2', 'Messages to chosen customers (by product, country, plan or stage) by email or inside the programs, with a preview, a test send and approval. Service notices are kept separate from marketing.', ['Email sending set up (the outbox exists; no provider is connected yet)', 'Marketing consent, unsubscribe and bounce handling (none today)'], [['emails', 'Email delivery']]) },
+      { k: 'downloads', t: 'Downloads', kind: 'old' },
+      { k: 'reports', t: 'Reports & analytics', kind: 'old' },
+      { k: 'campaigns', t: 'Marketing & acquisition', kind: 'plan', perm: ['reports.view'], plan: plan(3, 'P2', 'Which campaigns bring sign-ups and paying customers, and what each customer cost to win (spend ÷ new paying accounts). Unknown sources stay "unknown".', ['Link a website visit to the sign-up it led to, with consent (visits and UTM tags are already counted anonymously, but not linked)', 'Ad spend imports (none today)', 'Owner decision: first-touch or last-touch, and the attribution window'], [['traffic', 'Website traffic']]) },
       { k: 'partners', t: 'Partners & referrals', kind: 'plan', perm: ['licences.view'], plan: plan(3, 'P2', 'Resellers and referral codes, commission rules, payouts and reversals for refunds. Partners only ever see their own records.', ['Owner decision: partner terms and commission rates', 'Referral codes at sign-up (none today)'], []) }]],
     ['finance', 'Finance', '💳', [
       { k: 'licences', t: 'Subscriptions & licences', kind: 'old' },
       { k: 'payments', t: 'Invoices & payments', kind: 'old' },
       { k: 'refunds', t: 'Refunds', kind: 'old' },
       { k: 'prices', t: 'Products & pricing', kind: 'old' },   // FIX-08: the versioned price list (HQ Products & Pricing)
-      { k: 'profitability', t: 'Profitability', kind: 'plan', perm: ['reports.view'], plan: plan(3, 'P2', 'Revenue against what it costs to run: hosting, storage, AI, phone lines and payment fees, per product. Estimates and unallocated costs are labelled.', ['Cost imports from each provider (none today)', 'Owner to provide: the provider accounts and bills to import', 'Owner decision: how shared costs are split'], [['reports', 'Reports & analytics']]) }]],
+      { k: 'profitability', t: 'Profitability', kind: 'plan', perm: ['reports.view'], plan: plan(3, 'P2', 'Revenue against what it costs to run: hosting, storage, AI, phone lines and payment fees, per product. Estimates and unallocated costs are labelled.', ['Cost imports from each provider (none today)', 'Owner to provide: the provider accounts and bills to import', 'Owner decision: how shared costs are split'], [['reports', 'Reports & analytics']]) },
+      { k: 'expenses', t: 'Expenses & forecast', kind: 'plan', perm: ['reports.view'], plan: plan(3, 'P1', 'Riyeser’s own costs, supplier bills, a cash forecast and budget against actual, from Riyeser Accounting (no second ledger).', ['Riyeser’s own company in Riyeser Accounting, read through a small summary connection', 'Owner decision: which accounts are shown'], [['suppliers', 'Suppliers & policies']]) }]],
+    ['support', 'Support', '🎧', [
+      { k: 'support', t: 'Support desk', kind: 'old' },
+      { k: 'known-issues', t: 'Known issues', kind: 'v2', perm: ['support.view'] },
+      { k: 'knowledge', t: 'Knowledge base', kind: 'plan', perm: ['support.view'], plan: plan(3, 'P2', 'Help articles and internal procedures with versions, linked to the tickets they answer. Public and internal kept apart.', ['Public help articles live in the website (help.mjs); there is no internal procedures list'], []) }]],
+    ['comms', 'Communications', '💬', [
+      { k: 'inbox', t: 'Team inbox', kind: 'plan', perm: ['overview.view'], plan: plan(2, 'P1', 'Shared support email and chat with an owner, unread state, templates and handovers. Internal talk linked to a customer or ticket.', ['Incoming support email (none today: customers write from inside the programs)', 'Team handover notes already exist (Overview)'], [['support', 'Support desk']]) },
+      { k: 'livechat', t: 'Live chat', kind: 'plan', perm: ['support.view'], plan: plan(3, 'P1', 'Customers chat with support from riyeser.com and the programs; offline messages become tickets, and internal notes never reach the customer.', ['Owner decision: built into Riyeser Link (free) or a chat provider (Administration → Outside services)'], [['support', 'Support desk']]) },
+      { k: 'announcements', t: 'Announcements', kind: 'plan', perm: ['customers.view'], plan: plan(3, 'P2', 'Messages to chosen customers (by product, country, plan or stage) by email or inside the programs, with a preview, a test send and approval. Service notices are kept separate from marketing.', ['Email sending set up (the outbox exists; no provider is connected yet)', 'Marketing consent, unsubscribe and bounce handling (none today)'], [['emails', 'Email delivery']]) },
+      { k: 'emails', t: 'Email delivery', kind: 'old' },
+      { k: 'internal-chat', t: 'Internal chat', kind: 'plan', perm: ['overview.view'], plan: plan(3, 'P2', 'HQ staff talk in Riyeser Link, linked to a customer or ticket.', ['An HQ workspace in Riyeser Link for the HQ team'], [['tasks', 'Tasks & handover']]) }]],
     ['products', 'Products', '🧩', [
       { k: 'catalogue', t: 'Product catalogue', kind: 'plan', perm: ['overview.view'], plan: plan(2, 'P1', 'Every Riyeser program with its versions in use, licences, open bugs and incidents in one place.', ['One product list in the database (today it is a list in the code)', 'Versions in use come from linked PCs (already on Overview in the current HQ)'], [['downloads', 'Downloads']]) },
-      { k: 'downloads', t: 'Downloads', kind: 'old' },
       { k: 'flags', t: 'Feature controls', kind: 'plan', perm: ['settings.manage'], plan: plan(2, 'P1', 'Turn features on for a test group first, then more customers, and switch them off fast if something goes wrong. A switch can never unlock something a customer hasn’t paid for.', ['A server-side feature switch service (none exists)', 'The programs need to read it (they don’t today)'], []) },
-      { k: 'releases', t: 'Releases & bugs', kind: 'plan', perm: ['support.diagnostics', 'support.view'], plan: plan(2, 'P1', 'Bugs linked to the tickets they caused, the version with the fix, and who has updated.', ['Tickets already hold "planned release" and "linked bug" as free text, and a fixed-in version field is ready', 'A bugs and releases list (none today)'], [['support', 'Support desk'], ['downloads', 'Downloads']]) },
+      { k: 'usage', t: 'Usage limits & settings', kind: 'plan', perm: ['settings.manage'], plan: plan(2, 'P1', 'Storage, AI and phone allowances, product defaults and regional settings, each change previewed, approved and reversible. Limits are enforced by the server, with a warning first.', ['HQ settings and storage grants already exist', 'Usage counts per business for AI and phone lines (none today)'], [['settings', 'Settings']]) }]],
+    ['engineering', 'Engineering', '🔧', [
+      { k: 'releases', t: 'Releases & bugs', kind: 'v2', perm: ['overview.view'] },
       { k: 'devboard', t: 'Developer & incident board', kind: 'plan', perm: ['support.diagnostics'], plan: plan(2, 'P1', 'Triage, reproduce in the sandbox, test, approve the fix, release and tell affected customers. Never raw customer records or secrets.', ['A sandbox with made-up data (Phase 1)', 'Bugs and releases list (above)'], []) }]],
-    ['service', 'Customer service', '🎧', [
-      { k: 'support', t: 'Support desk', kind: 'old' },
-      { k: 'inbox', t: 'Team inbox', kind: 'plan', perm: ['overview.view'], plan: plan(2, 'P1', 'Shared support email and chat with an owner, unread state, templates and handovers. Internal talk linked to a customer or ticket.', ['Incoming support email (none today: customers write from inside the programs)', 'Team handover notes already exist (Overview)'], [['support', 'Support desk']]) },
-      { k: 'knowledge', t: 'Knowledge base', kind: 'plan', perm: ['support.view'], plan: plan(3, 'P2', 'Help articles and internal procedures with versions, linked to the tickets they answer. Public and internal kept apart.', ['Public help articles live in the website (help.mjs); there is no internal procedures list'], []) },
-      { k: 'incidents', t: 'Incidents', kind: 'plan', perm: ['overview.view'], plan: plan(1, 'P0', 'When a service goes wrong: a timeline, who is on it, which customers are affected and the update on the public status page. Fixing the incident is separate from closing tickets.', ['An incidents list (none today)', 'A public status page (none today)'], [['integrations', 'Integrations'], ['health', 'System health']]) }]],
-    ['operations', 'Operations', '🛠️', [
+    ['infra', 'Infrastructure', '🛠️', [
       { k: 'health', t: 'System health', kind: 'old' },
       { k: 'integrations', t: 'Integrations', kind: 'v2', perm: ['ops.view'] },
-      { k: 'backups', t: 'Backups & recovery', kind: 'plan', perm: ['settings.manage', 'audit.view'], plan: plan(1, 'P0', 'Each service’s last backup, its last restore test, and how much data and time a recovery could cost. Restores are asked for, approved and practised in a separate place. HQ never browses or downloads the database.', ['Nightly encrypted backups and a monthly restore test already run, and record their results in the database (shown on Integrations)', 'Written recovery targets for each service (not written yet)', 'As Built photos and files aren’t backed up yet', 'Restore requests with approval (none today: a runbook only)'], [['health', 'System health'], ['integrations', 'Integrations']]) },
-      { k: 'emails', t: 'Email delivery', kind: 'old' },
-      { k: 'automation', t: 'Automation', kind: 'plan', perm: ['settings.manage'], plan: plan(2, 'P1', 'Rules such as "when a trial ends, remind the customer" that are drafted, tested on sample customers, approved and paused. Never twice for the same event.', ['Fixed rules already run hourly or daily (support sweep, inactivity warnings, website traffic)', 'A rule builder with run history (none today)'], []) },
-      { k: 'usage', t: 'Usage limits & settings', kind: 'plan', perm: ['settings.manage'], plan: plan(2, 'P1', 'Storage, AI and phone allowances, product defaults and regional settings, each change previewed, approved and reversible. Limits are enforced by the server, with a warning first.', ['HQ settings and storage grants already exist', 'Usage counts per business for AI and phone lines (none today)'], [['settings', 'Settings']]) },
-      { k: 'sandbox', t: 'Sandbox & status', kind: 'plan', perm: ['overview.view'], plan: plan(1, 'P0', 'A separate test copy of Riyeser online with made-up businesses for trying releases, and a public status page with approved updates. Test accounts are left out of every business number.', ['A separate staging database (none: there is one live project)', 'Test accounts can be marked already (Administration → Test accounts)', 'Owner to provide: a second Supabase project (cost) and a status page address'], [['integrations', 'Integrations']]) }]],
-    ['admin', 'Administration', '⚙️', [
+      { k: 'backups', t: 'Backups & recovery', kind: 'v2', perm: ['ops.view', 'settings.manage'] },
+      { k: 'sandbox', t: 'Sandbox & status', kind: 'v2', perm: ['overview.view'] },
+      { k: 'incidents', t: 'Incidents', kind: 'v2', perm: ['overview.view'] },
+      { k: 'pbx', t: 'PBX fleet', kind: 'plan', perm: ['ops.view', 'link.support'], plan: plan(3, 'P1', 'Every business’s Riyeser Link Office in one list: last seen, version, phones registered, offline or unknown. Customer controls stay in their Phones page.', ['A summary of every Link Office check-in (each business’s is on its customer page today)'], [['integrations', 'Integrations'], ['companies', 'Customers']]) }]],
+    ['operations', 'Operations', '🗂️', [
       { k: 'team', t: 'HQ team', kind: 'old' },
+      { k: 'tasks', t: 'Tasks & handover', kind: 'v2', perm: ['overview.view'] },
+      { k: 'targets', t: 'Targets & calendar', kind: 'plan', perm: ['overview.view'], plan: plan(3, 'P2', 'Monthly targets and the business calendar: renewals, releases and reviews.', ['Owner decision: which targets to track'], [['tasks', 'Tasks & handover']]) },
+      { k: 'suppliers', t: 'Suppliers & policies', kind: 'v2', perm: ['overview.view'] }]],
+    ['admin', 'Administration', '⚙️', [
       { k: 'security', t: 'Security & access', kind: 'v2', perm: ['overview.view'] },
-      { k: 'compliance', t: 'Privacy & compliance', kind: 'plan', perm: ['staff.manage', 'audit.view'], plan: plan(1, 'P0', 'Privacy requests (see, correct, delete) with the requester checked, legal deadlines and a record of every step. Retention dates for each kind of record.', ['A privacy requests list (none today)', 'Owner to arrange: legal advice on each country’s rules'], [['history', 'Audit history']]) },
-      { k: 'history', t: 'Audit history', kind: 'old' },
       { k: 'approvals', t: 'Approvals', kind: 'old' },
+      { k: 'history', t: 'Audit history', kind: 'old' },
       { k: 'settings', t: 'Settings', kind: 'old' },
       { k: 'test-accounts', t: 'Test accounts', kind: 'v2', perm: ['test_accounts.manage'] },
+      { k: 'compliance', t: 'Privacy & compliance', kind: 'v2', perm: ['staff.manage', 'audit.view'] },
+      { k: 'automation', t: 'Automation', kind: 'plan', perm: ['settings.manage'], plan: plan(2, 'P1', 'Rules such as "when a trial ends, remind the customer" that are drafted, tested on sample customers, approved and paused. Never twice for the same event.', ['Fixed rules already run hourly or daily (support sweep, inactivity warnings, website traffic)', 'A rule builder with run history (none today)'], []) },
+      { k: 'services', t: 'Outside services', kind: 'v2', perm: ['settings.manage', 'ops.view'] },
       { k: 'states', t: 'Page states', kind: 'v2', perm: ['overview.view'], demoOnly: true }]],
   ];
   const PAGES = GROUPS.flatMap(([gk, gt, gi, items]) => items.map((p) => ({ ...p, group: gk, groupT: gt, icon: gi })));
@@ -82,7 +96,11 @@
   const listed = (p) => visible(p) && allowed(p) && (p.kind !== 'plan' || showPlans());
   // Can this person open it? Old pages: exactly the current HQ's rule. Others: the permissions listed.
   const allowed = (p) => (p.kind === 'old' ? X.tabs().some((x) => x[0] === p.k) : X.can(...(p.perm || [])));
-  const VIEWS2 = { overview, queue, integrations, security, states, 'test-accounts': testAccounts };
+  const VIEWS2 = { overview, queue, integrations, security, states, 'test-accounts': testAccounts,
+    // HQ Phase 3 (hq_records): defined further down
+    get incidents() { return incidents; }, get 'known-issues'() { return knownIssues; }, get releases() { return releases; }, get tasks() { return tasks; },
+    get compliance() { return compliance; }, get suppliers() { return suppliers; }, get feedback() { return feedback; }, get services() { return outsideServices; },
+    get backups() { return backupsPage; }, get sandbox() { return sandbox; }, get notifications() { return notifications; } };
 
   // ------------------------------------------------------------------ small parts: KPI cards, states, page header
   // A KPI card always says where its number came from and how fresh it is. state: ok | loading | denied | error | unknown | stale | empty
@@ -133,9 +151,10 @@
           <a href="#/overview" class="mlogo2" aria-label="Riyeser HQ, Overview">${wordmark()}<span class="hq2">HQ</span></a>
           <form class="search2" id="search2" role="search"><input id="q2" name="q" type="search" autocomplete="off" placeholder="Search customers, Company ID, email… or a page" aria-label="Search customers or pages" aria-controls="sr2" aria-expanded="false"><div class="sr2" id="sr2" role="listbox" hidden></div></form>
           ${X.DEMO ? `<label class="demo2" title="Demo with made-up data. Nothing here is real.">Demo data · acting as <select id="demoAs2" aria-label="Demo staff member">${X.api.staffList().map((s) => `<option value="${esc(s.user_id)}"${s.display_name === me.name ? ' selected' : ''}>${esc(s.display_name)} (${esc(X.roleName(s.role))})</option>`).join('')}</select></label>` : ''}
+          <a class="ib2 bell2" id="bell2" href="#/notifications" aria-label="Notifications"><span aria-hidden="true">🔔</span><span class="bn2" hidden></span></a>
           <details class="me2"><summary aria-label="${esc(me.name)}: your menu"><span class="av2">${esc(ini)}</span><span class="mn2">${esc(me.name)} · ${esc(X.roleName(me.role))}</span><span class="mcar2" aria-hidden="true">▾</span></summary>
-            <div class="mem2"><div class="mwho2"><b>${esc(me.name)}</b><small>${esc(X.roleName(me.role))} · Riyeser HQ</small></div><a href="?v2=0${X.DEMO ? '&demo' : ''}" id="oldHq">Switch back to the current HQ</a><button type="button" id="so2v" data-signout2>Sign out</button><button type="button" data-signout2="global">Sign out of all devices</button></div></details></header>
-        <div class="proto2" role="note">Prototype of the new HQ layout. Pages marked “Phase” aren’t built yet. <a href="?v2=0${X.DEMO ? '&demo' : ''}">Back to the current HQ</a></div>
+            <div class="mem2"><div class="mwho2"><b>${esc(me.name)}</b><small>${esc(X.roleName(me.role))} · Riyeser HQ</small></div><a href="?v2=0${X.DEMO ? '&demo' : ''}" id="oldHq">Switch to the classic HQ</a><button type="button" id="so2v" data-signout2>Sign out</button><button type="button" data-signout2="global">Sign out of all devices</button></div></details></header>
+        <div class="proto2" role="note">The new HQ layout. Pages not built yet are hidden (Show planned pages, at the bottom of the menu). <a href="?v2=0${X.DEMO ? '&demo' : ''}">Switch to the classic HQ</a></div>
         <main id="main" tabindex="-1"></main></div></div>`;
     wire(app);
     route();
@@ -160,6 +179,7 @@
     const das = app.querySelector('#demoAs2'); if (das) das.onchange = async () => { X.api.asStaff(das.value); await X.loadMe(); X.closePanel(); X.remount(); };
     if (matchMedia('(max-width: 640px)').matches) app.querySelector('#q2').placeholder = 'Search customers or pages';   // nothing cut off on a phone
     searchBox(app);
+    refreshBell();   // the unread count on the bell
   }
   // Top search: pages by name as you type; Enter searches customers (name, Company ID, ABN, phone or email) like the current HQ.
   function searchBox(app) {
@@ -200,7 +220,7 @@
       X.companyPage(cm[1], cm[2]).catch(showErr); return; }
     let k = h.split('/')[0] || 'overview'; if (k === 'pricing') k = 'prices';   // FIX-08: old V2 link
     if (!page(k) || !visible(page(k))) k = 'overview';
-    const p = page(k); mark(k); X.closePanel(); window.scrollTo(0, 0);
+    const p = page(k); mark(k); X.closePanel(); window.scrollTo(0, 0); if (k !== 'notifications') refreshBell();
     if (!allowed(p)) return denied(p);
     if (p.kind === 'old') { X.S.tab = k; return X.views[k]().catch(showErr); }
     if (p.kind === 'plan') return notBuilt(p);
@@ -356,7 +376,7 @@
       const state = v.state === 'ok' ? (age != null && age > maxH ? 'stale' : 'ok') : v.state === 'failed' ? 'failed' : v.state === 'running' ? 'ok' : v.state === 'none' ? 'none' : 'unknown';
       return { name, state, note: v.at ? `${state === 'stale' ? 'Last good run is old: ' : okWord + ': '}${X.ago(v.at)}` : (v.note || 'No runs yet'), last: v.at, source: `GitHub (${file}): nothing recorded in the database yet`, url: v.url }; };
     out.push({ name: 'HQ database and sign-in', state: X.DEMO ? 'unknown' : 'ok', note: X.DEMO ? 'Demo: not checked' : 'Answered when this page loaded', last: X.DEMO ? null : new Date().toISOString(), source: 'Supabase (this page’s own requests)' });
-    out.push(...await Promise.all([job('backup', 'backup.yml', 'Nightly backups', 'Last backup', 26), job('restore_drill', 'restore-drill.yml', 'Restore test', 'Last restore test', 24 * 35),
+    out.push(...await Promise.all([job('backup', 'backup.yml', 'Backups (every 6 hours)', 'Last backup', 8), job('restore_drill', 'restore-drill.yml', 'Restore test', 'Last restore test', 24 * 35),
       job('hq_jobs', 'hq-jobs.yml', 'HQ jobs (sweeps, email sending)', 'Last run', 2)]));
     if (X.can('emails.view')) {
       const e = await soft(X.api.emails()); const c = e.ok ? e.v.counts || {} : {};
@@ -463,6 +483,147 @@
         ${stateBox('error', 'Error', 'Couldn’t load this page: the server didn’t answer.', '<button class="btn2">Try again</button>')}${stateBox('stale', 'Stale', 'These figures are from 3 days ago. The nightly job hasn’t run since.', '<button class="btn2">Check again</button>')}
         ${stateBox('denied', 'No access', 'Your HQ role doesn’t include this page. An HQ owner can change permissions.')}${stateBox('plan', 'Not built yet — planned in Phase 2', 'What it will do, and what it needs first.')}</div>`);
   }
+
+  // ------------------------------------------------------------------ HQ Phase 3: HQ's own records (hq_records in team-chat.sql)
+  // One page shape for every kind: tabs (when a page holds more than one kind), open / closed / all, search, New, and a
+  // record opened below the list with its fields, its timeline and an update box. Only real records: nothing made up.
+  const FIELD_LABEL = { service: 'Service', impact: 'Impact', customers_affected: 'Who is affected', public: 'Show on the status page', public_title: 'Title on the status page',
+    cause: 'Cause (internal)', tickets: 'Tickets (e.g. T-10234, T-10240)', product: 'Program', versions: 'Versions affected', workaround: 'Workaround',
+    customer_update: 'What customers are told', bug: 'Bug', steps: 'How to make it happen', fixed_in: 'Fixed in version', known_issue: 'Known issue',
+    version: 'Version', bugs: 'Bugs fixed (e.g. BUG-1004)', test_evidence: 'Test evidence', rollback: 'How to roll back', approved_by: 'Approved by',
+    area: 'Area', notes: 'Notes', link: 'Link', request: 'Request', country: 'Country', identity_checked: 'Identity checked', legal_deadline: 'Legal deadline',
+    outcome: 'Outcome', database: 'Database', copy: 'Which copy (e.g. 6h/team/2026-12-01T09)', reason: 'Why', scope: 'What is restored, and where',
+    duration_minutes: 'How long it took (minutes)', renews_on: 'Renews on', monthly_cost_usd: 'Monthly cost (US$)', contact: 'Contact', summary: 'Summary',
+    review_on: 'Review on', votes: 'Votes', merged_into: 'Merged into', purpose: 'What it is for', provider: 'Provider', estimated_cost: 'Estimated cost',
+    requirements: 'What it needs', settings_note: 'Settings note' };
+  const nice = (st) => String(st || '').replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+  const stPill = (r, closed) => pill2(closed.includes(r.status) ? 'ok' : r.priority === 'urgent' || r.overdue ? 'bad' : r.priority === 'high' ? 'warn' : 'blue', nice(r.status));
+  let staffCache = null;
+  const staffList = async () => { if (staffCache) return staffCache; const r = await soft(X.api.team()); staffCache = r.ok ? (r.v.staff || []).filter((s) => s.active) : []; return staffCache; };
+  function fieldInput(key, ty, val) {
+    const id = `rf-${key}`; const lab = esc(FIELD_LABEL[key] || nice(key));
+    if (ty === 'bool') return `<label class="f2 ck2"><span><input type="checkbox" name="d.${key}" id="${id}"${val ? ' checked' : ''}> ${lab}</span></label>`;
+    if (ty.startsWith('choice:')) return `<label class="f2"><span>${lab}</span><select name="d.${key}" id="${id}"><option value="">—</option>${ty.slice(7).split(',').map((c) => `<option value="${c}"${val === c ? ' selected' : ''}>${esc(nice(c))}</option>`).join('')}</select></label>`;
+    if (ty === 'date') return `<label class="f2"><span>${lab}</span><input type="date" name="d.${key}" id="${id}" value="${esc(val || '')}"></label>`;
+    if (ty === 'number') return `<label class="f2"><span>${lab}</span><input type="number" step="any" name="d.${key}" id="${id}" value="${esc(val ?? '')}"></label>`;
+    const v = Array.isArray(val) ? val.join(', ') : val || '';
+    return ['workaround', 'steps', 'notes', 'summary', 'requirements', 'customer_update', 'cause', 'scope', 'test_evidence', 'rollback', 'outcome'].includes(key)
+      ? `<label class="f2 wide2"><span>${lab}</span><textarea name="d.${key}" id="${id}" rows="3" maxlength="2000">${esc(v)}</textarea></label>`
+      : `<label class="f2"><span>${lab}</span><input name="d.${key}" id="${id}" value="${esc(v)}" maxlength="2000"></label>`;
+  }
+  async function recordForm(meta, r) {
+    const staff = await staffList();
+    return `<form class="rform2" id="rform"><div class="rgrid2">
+      <label class="f2 wide2"><span>Title</span><input name="title" required minlength="2" maxlength="160" value="${esc(r ? r.title : '')}"></label>
+      <label class="f2"><span>Status</span><select name="status">${meta.statuses.map((x) => `<option value="${x}"${(r ? r.status : meta.statuses[0]) === x ? ' selected' : ''}>${esc(nice(x))}</option>`).join('')}</select></label>
+      <label class="f2"><span>Priority</span><select name="priority">${['low', 'normal', 'high', 'urgent'].map((x) => `<option value="${x}"${(r ? r.priority : 'normal') === x ? ' selected' : ''}>${nice(x)}</option>`).join('')}</select></label>
+      <label class="f2"><span>With</span><select name="owner"><option value="">Nobody yet</option>${staff.map((s) => `<option value="${esc(s.user_id)}"${r && r.owner === s.user_id ? ' selected' : ''}>${esc(s.display_name)}</option>`).join('')}</select></label>
+      <label class="f2"><span>Due</span><input type="date" name="due_at" value="${esc(r && r.due_at ? String(r.due_at).slice(0, 10) : '')}"></label>
+      ${Object.entries(meta.fields).map(([k, ty]) => fieldInput(k, ty, r ? (r.data || {})[k] : null)).join('')}
+      ${r ? '' : '<label class="f2 wide2"><span>First note (optional)</span><textarea name="note" rows="2" maxlength="4000"></textarea></label>'}</div>
+      <div class="row2 end2"><button type="button" class="btn2" id="rcancel">Cancel</button><button class="btn2 p">${r ? 'Save changes' : 'Save'}</button></div><div id="rmsg"></div></form>`;
+  }
+  const readForm = (f, meta) => { const d = {}; const fd = new FormData(f);
+    Object.entries(meta.fields).forEach(([k, ty]) => { if (ty === 'bool') d[k] = !!f.querySelector(`[name="d.${k}"]`).checked; else if (fd.has('d.' + k)) d[k] = String(fd.get('d.' + k)); });
+    return { title: String(fd.get('title') || '').trim(), status: fd.get('status'), priority: fd.get('priority'), owner: fd.get('owner') || null, due_at: fd.get('due_at') || null, data: d, note: String(fd.get('note') || '') }; };
+  function recordsPage(cfg) {
+    return async function view(state = {}) {
+      const kinds = cfg.kinds; const kind = state.kind || kinds[0][0]; const st = state.st || 'open'; const q = state.q || ''; const lim = state.lim || 50; const t0 = Date.now();
+      const m = main(`${head(cfg.title, cfg.sub, '<span id="rnew"></span>')}${cfg.top ? `<div id="rtop">${skeletonRows(2)}</div>` : ''}
+        ${kinds.length > 1 ? `<div class="tabs2" role="tablist">${kinds.map(([k, l]) => `<button type="button" role="tab" class="tab2${k === kind ? ' on' : ''}" aria-selected="${k === kind}" data-kind="${k}">${esc(l)}</button>`).join('')}</div>` : ''}
+        <section class="card2"><form class="rbar2" id="rbar"><label class="f2"><span>Show</span><select name="st"><option value="open"${st === 'open' ? ' selected' : ''}>Open</option><option value="closed"${st === 'closed' ? ' selected' : ''}>Closed</option><option value="all"${st === 'all' ? ' selected' : ''}>All</option>${cfg.mine ? `<option value="mine"${st === 'mine' ? ' selected' : ''}>Mine</option>` : ''}</select></label>
+          <label class="f2 grow2"><span>Search</span><input name="q" type="search" value="${esc(q)}" placeholder="Title, reference, program or ticket"></label><button class="btn2">Search</button></form>
+          <div id="rform-slot"></div><div id="rlist">${skeletonRows(5)}</div></section><div id="rdetail"></div>`);
+      const again = (o = {}) => view({ kind, st, q, lim, ...o });
+      m.querySelectorAll('[data-kind]').forEach((b) => b.onclick = () => again({ kind: b.dataset.kind, st: 'open', q: '' }));
+      m.querySelector('#rbar').onsubmit = (e) => { e.preventDefault(); const f = new FormData(e.target); again({ st: String(f.get('st')), q: String(f.get('q') || '') }); };
+      if (cfg.top) cfg.top(m.querySelector('#rtop')).catch((e) => { m.querySelector('#rtop').innerHTML = stateBox('error', 'Couldn’t load', esc(X.plain(e))); });
+      const r = await soft(X.api.records(kind, st === 'mine' ? 'open' : st, q, st === 'mine', lim, 0)); const el = m.querySelector('#rlist'); if (!el || !document.body.contains(el)) return;
+      if (!r.ok) { el.innerHTML = r.missing ? stateBox('unknown', 'This page needs a database update', 'Run <b>Update the Riyeser Link database</b> (team-chat.sql) to switch it on.')
+        : stateBox(/role can/.test(X.plain(r.e)) ? 'denied' : 'error', /role can/.test(X.plain(r.e)) ? 'You don’t have access to this list' : 'Couldn’t load', esc(X.plain(r.e)), '<button class="btn2" id="ragain">Try again</button>');
+        const a = el.querySelector('#ragain'); if (a) a.onclick = () => again(); return; }
+      const meta = r.v; const rows = meta.rows || [];
+      if (meta.can_manage) { m.querySelector('#rnew').innerHTML = `<button class="btn2 p" id="rnewb">＋ New ${esc(meta.label.toLowerCase())}</button>`;
+        m.querySelector('#rnewb').onclick = async () => { const slot = m.querySelector('#rform-slot'); slot.innerHTML = await recordForm(meta, null); const f = slot.querySelector('#rform'); f.title.focus();
+          slot.querySelector('#rcancel').onclick = () => { slot.innerHTML = ''; };
+          f.onsubmit = async (e) => { e.preventDefault(); const v = readForm(f, meta); try { const saved = await X.api.recordSave(kind, null, v, v.note); X.flash(`${saved.ref} saved.`); await again(); openRecord(saved.id, meta, again); }
+            catch (err) { slot.querySelector('#rmsg').innerHTML = stateBox('error', 'Couldn’t save', esc(X.plain(err))); } }; }; }
+      const cnt = Object.entries(meta.counts || {}).map(([k, n]) => `${nice(k)} ${X.num(n)}`).join(' · ');
+      el.innerHTML = `<h2 class="rh2">${esc(meta.label)}s <small>${X.num(meta.total)} found${cnt ? ` · ${esc(cnt)}` : ''} · Live · ${esc(loadedAt(t0))}</small></h2>${rows.length ? `<div class="tw2"><table class="tbl t2 rt2"><tr><th>Ref</th><th>Title</th><th>Status</th><th>With</th><th>Due</th><th>Updated</th></tr>
+        ${rows.map((x) => `<tr data-rec="${esc(x.id)}" tabindex="0"><td class="nowrap">${esc(x.ref)}</td><td><button class="lnk" data-open="${esc(x.id)}">${esc(x.title)}</button>${x.business ? `<small>${esc(x.business)}</small>` : ''}</td>
+          <td>${stPill(x, meta.closed)}</td><td>${esc(x.owner_name || '—')}</td><td class="nowrap">${x.due_at ? `${esc(X.day(x.due_at))}${x.overdue ? ' ' + pill2('bad', 'Overdue') : ''}` : '—'}</td><td class="nowrap">${esc(X.day(x.updated_at))}</td></tr>`).join('')}</table></div>
+        ${meta.total > rows.length ? `<div class="row2"><button class="btn2" id="rmore">Show ${X.num(Math.min(50, meta.total - rows.length))} more (${X.num(rows.length)} of ${X.num(meta.total)})</button></div>` : ''}`
+        : stateBox('empty', st === 'open' ? `No open ${meta.label.toLowerCase()}s` : 'Nothing here', cfg.empty || 'New items appear here as they’re added.')}`;
+      el.querySelectorAll('[data-open]').forEach((b) => b.onclick = () => openRecord(b.dataset.open, meta, again));
+      const more = el.querySelector('#rmore'); if (more) more.onclick = () => again({ lim: lim + 50 });
+      if (state.open) openRecord(state.open, meta, again);
+    };
+  }
+  async function openRecord(id, meta, again) {
+    const box = document.getElementById('rdetail'); if (!box) return; box.innerHTML = `<section class="card2">${skeletonRows(4)}</section>`;
+    const r = await soft(X.api.record(id)); if (!r.ok) { box.innerHTML = stateBox('error', 'Couldn’t open it', esc(X.plain(r.e))); return; }
+    const x = r.v; const pubOk = x.kind === 'incident';
+    box.innerHTML = `<section class="card2 rdet2" id="rec-${esc(x.id)}" aria-label="${esc(x.ref)}"><div class="rdh2"><div><h2>${esc(x.ref)} · ${esc(x.title)}</h2><p class="mut2">${stPill(x, meta.closed)} ${pill2('unk', nice(x.priority))}
+        ${x.owner_name ? ` · with ${esc(x.owner_name)}` : ''}${x.due_at ? ` · due ${esc(X.day(x.due_at))}` : ''}${x.business ? ` · ${esc(x.business)}` : ''} · made by ${esc(x.created_by_name || 'Riyeser')} ${esc(X.day(x.created_at))}</p></div>
+        <div class="row2">${x.can_manage ? '<button class="btn2" id="redit">Edit</button>' : ''}<button class="btn2" id="rclose" aria-label="Close this record">✕</button></div></div>
+      <dl class="rkv2">${Object.keys(meta.fields).filter((k) => x.data && x.data[k] != null && x.data[k] !== '').map((k) => `<dt>${esc(FIELD_LABEL[k] || nice(k))}</dt><dd>${esc(Array.isArray(x.data[k]) ? x.data[k].join(', ') : typeof x.data[k] === 'boolean' ? (x.data[k] ? 'Yes' : 'No') : x.data[k])}</dd>`).join('') || '<dt>Details</dt><dd class="mut2">None yet</dd>'}</dl>
+      <div id="redit-slot"></div>
+      <h3>Timeline</h3><ol class="tl2">${(x.timeline || []).map((e) => `<li><time>${esc(X.day(e.at))} ${esc(time(e.at))}</time> <b>${esc(e.by || 'Riyeser')}</b>${e.public ? ' ' + pill2('blue', 'On the status page') : ''}<p>${esc(e.body)}</p></li>`).join('')}</ol>
+      ${x.can_manage ? `<form class="rnote2" id="rnote"><label class="f2"><span>Add an update</span><textarea name="body" rows="2" maxlength="4000" required></textarea></label>
+        ${pubOk ? '<label class="f2 ck2"><span><input type="checkbox" name="pub"> Show this update on the public status page</span></label>' : ''}<div class="row2 end2"><button class="btn2 p">Add update</button></div><div id="rnmsg"></div></form>` : ''}</section>`;
+    box.scrollIntoView({ block: 'nearest' });
+    box.querySelector('#rclose').onclick = () => { box.innerHTML = ''; };
+    const ed = box.querySelector('#redit'); if (ed) ed.onclick = async () => { const slot = box.querySelector('#redit-slot'); slot.innerHTML = await recordForm(meta, x); const f = slot.querySelector('#rform');
+      slot.querySelector('#rcancel').onclick = () => { slot.innerHTML = ''; };
+      f.onsubmit = async (e) => { e.preventDefault(); const v = readForm(f, meta); try { await X.api.recordSave(x.kind, x.id, v); X.flash(`${x.ref} saved.`); await again({ open: x.id }); }
+        catch (err) { slot.querySelector('#rmsg').innerHTML = stateBox('error', 'Couldn’t save', esc(X.plain(err))); } }; };
+    const nf = box.querySelector('#rnote'); if (nf) nf.onsubmit = async (e) => { e.preventDefault(); const fd = new FormData(nf);
+      try { await X.api.recordNote(x.id, String(fd.get('body') || ''), !!fd.get('pub')); await openRecord(x.id, meta, again); }
+      catch (err) { nf.querySelector('#rnmsg').innerHTML = stateBox('error', 'Couldn’t add it', esc(X.plain(err))); } };
+  }
+  const incidents = recordsPage({ title: 'Incidents', sub: 'When a service goes wrong: what happened, who is on it, who is affected, and what the public status page says. Fixing an incident doesn’t close anyone’s tickets.',
+    kinds: [['incident', 'Incidents']], empty: 'No open incidents. When something goes wrong, start one here.',
+    top: async (el) => { const p = await soft(X.api.publicStatus()); el.innerHTML = p.ok ? `<section class="card2"><h2>Public status page <small>riyeser.com/status/</small></h2><p>${p.v.open.length ? `${pill2('bad', `${p.v.open.length} shown now`)} ${p.v.open.map((o) => esc(o.title)).join(' · ')}` : pill2('ok', 'All services working')}</p><p class="mut2 sm2">Only incidents marked “Show on the status page”, their public title and the updates you mark public. Never names, notes or causes.</p></section>` : ''; } });
+  const knownIssues = recordsPage({ title: 'Known issues', sub: 'One problem many customers hit: the versions affected, the workaround, what customers are told, and the tickets and bug it links to. Fixing it doesn’t close tickets by itself.', kinds: [['known_issue', 'Known issues']] });
+  const releases = recordsPage({ title: 'Releases & bugs', sub: 'Bugs with the tickets they caused and the version that fixes them; releases with test evidence, approval and how to roll back.', kinds: [['bug', 'Bugs'], ['release', 'Releases']] });
+  const tasks = recordsPage({ title: 'Tasks & handover', sub: 'Who is doing what, by when. Only the person a task is for, whoever made it, or a manager can change it.', kinds: [['task', 'Tasks']], mine: true });
+  const compliance = recordsPage({ title: 'Privacy & compliance', sub: 'Requests to see, correct, delete or export someone’s information: identity checked, the legal deadline, and every step. Policies are under Operations → Suppliers & policies.', kinds: [['privacy_request', 'Privacy requests']], empty: 'No open privacy requests.' });
+  const suppliers = recordsPage({ title: 'Suppliers & policies', sub: 'The services Riyeser pays for, when they renew and what they cost; and Riyeser’s own policies with their versions.', kinds: [['supplier', 'Suppliers'], ['policy', 'Policies']] });
+  const feedback = recordsPage({ title: 'Feedback & requests', sub: 'Feature requests and feedback, with votes and the tickets they came from. Customer names stay private.', kinds: [['feedback', 'Feedback & requests']] });
+  const outsideServices = recordsPage({ title: 'Outside services', sub: 'Services that cost money or need an account are never switched on from here. Each one lists what it needs and roughly what it costs, for the Owner to approve. Details: docs/HQ-INTEGRATIONS.md.', kinds: [['integration', 'Outside services']], empty: 'Nothing listed.' });
+  const backupsPage = recordsPage({ title: 'Backups & recovery', sub: 'The last backup and restore test of each database, the recovery targets, and restore requests. A restore is approved by an Owner other than the person who asked, and practised on a throwaway copy first. HQ never browses or downloads the database.',
+    kinds: [['restore_request', 'Restore requests']], empty: 'No restore requests.',
+    top: async (el) => { const r = await soft(X.api.recovery()); if (!r.ok) { el.innerHTML = stateBox('error', 'Couldn’t load the recovery figures', esc(X.plain(r.e))); return; } const v = r.v; const t0 = Date.now();
+      const job = (j, label, maxH) => { const x = (v.jobs || []).filter((y) => y.job === j); if (!x.length) return kpi({ label, state: 'unknown', source: 'No run recorded yet' });
+        const last = x.map((y) => y.last_ok_at).filter(Boolean).sort().pop(); const age = last ? (Date.now() - new Date(last)) / 36e5 : null; const bad = x.some((y) => !y.ok);
+        return kpi({ label, value: last ? X.day(last) + ' ' + time(last) : 'Never', state: age == null ? 'unknown' : age > maxH ? 'stale' : 'ok', detail: bad ? pill2('bad', 'Last run failed') : pill2('ok', 'Last run passed'), source: 'Source: the job’s own record', fresh: `Live · ${loadedAt(t0)}` }); };
+      el.innerHTML = `<div class="kg2">${kpi({ label: 'Recovery point (RPO)', value: `${v.rpo_hours} hours`, detail: 'at most this much data could be lost', source: 'Source: owner’s target (ops/RUNBOOK.md)', fresh: v.schedule || '' })}
+        ${kpi({ label: 'Recovery time (RTO)', value: `${v.rto_hours} hours`, detail: 'back working within this', source: 'Source: owner’s target (ops/RUNBOOK.md)', fresh: 'target' })}
+        ${job('backup', 'Last backup', 8)}${job('restore_drill', 'Last restore test', 24 * 35)}${job('files_backup', 'As Built files: last copy', 30)}${job('files_restore_drill', 'As Built files: last restore test', 24 * 35)}</div>${(v.not_covered || []).length ? stateBox('unknown', 'Not covered yet', v.not_covered.map(esc).join('<br>')) : ''}`; } });
+  async function sandbox() {
+    const p = await soft(X.api.publicStatus());
+    main(`${head('Sandbox & status', 'A separate test copy of Riyeser with made-up businesses, and the public status page.')}
+      <div class="g2c"><section class="card2"><h2>Staging (the test copy)</h2><p><a href="https://staging.riyeser.com/" target="_blank" rel="noopener">staging.riyeser.com</a> · its own Supabase project and made-up businesses, never live data. Every page has a yellow STAGING bar.</p>
+        <p class="mut2">To try a change: GitHub → Actions → <b>Staging (test copy of Riyeser)</b> → Run workflow, with the change’s branch. Steps: ops/RUNBOOK.md, “The staging copy”.</p></section>
+        <section class="card2"><h2>Public status page</h2><p><a href="/status/" target="_blank" rel="noopener">riyeser.com/status/</a> · ${p.ok ? (p.v.open.length ? pill2('bad', `${p.v.open.length} incident(s) shown`) : pill2('ok', 'All services working')) : pill2('unk', 'Unknown')}</p>
+        <p class="mut2">It shows only what Infrastructure → <a href="#/incidents">Incidents</a> marks public.</p></section></div>`);
+  }
+  // Notifications: one quiet list (no pop-ups). Read and muted are remembered in the database, per person.
+  const NKIND = { ticket: 'Tickets with me', approval: 'Approvals', payment: 'Failed payments', incident: 'Incidents', task: 'My tasks', restore: 'Restore requests', known_issue: 'Known issues I own' };
+  async function notifications() {
+    const t0 = Date.now(); const m = main(`${head('Notifications', 'What is waiting for you. Nothing pops up; choose below what reaches you.', '<button class="btn2" id="nall">Mark all read</button>')}<section class="card2" id="nl">${skeletonRows(5)}</section><section class="card2" id="nprefs"></section>`);
+    const draw = (v) => { const el = m.querySelector('#nl'); if (!el) return; bell(v.unread);
+      el.innerHTML = `<h2>${X.num(v.unread)} unread <small>Live · ${esc(loadedAt(t0))}</small></h2>${v.items.length ? `<ul class="nl2">${v.items.map((n) => `<li class="${n.read ? '' : 'un2'}"><a href="#/${esc(n.go)}" data-nkey="${esc(n.key)}"><b>${esc(n.title)}</b><span>${esc(n.detail || '')}</span><time>${n.at ? esc(X.day(n.at)) : ''}</time></a></li>`).join('')}</ul>`
+        : stateBox('empty', 'Nothing waiting for you', 'New things that need you appear here.')}`;
+      el.querySelectorAll('[data-nkey]').forEach((a) => a.addEventListener('click', () => { X.api.notificationsRead([a.dataset.nkey]).catch(() => {}); }));
+      m.querySelector('#nprefs').innerHTML = `<h2>What reaches me</h2><div class="row2">${(v.kinds || []).map((k) => `<label class="sw2l"><input type="checkbox" data-nk="${k}"${(v.muted || []).includes(k) ? '' : ' checked'}> ${esc(NKIND[k] || nice(k))}</label>`).join('')}</div>`;
+      m.querySelectorAll('[data-nk]').forEach((c) => c.onchange = async () => { const muted = [...m.querySelectorAll('[data-nk]')].filter((x) => !x.checked).map((x) => x.dataset.nk); draw(await X.api.notificationsMute(muted)); });
+      m.querySelector('#nall').onclick = async () => draw(await X.api.notificationsRead(v.items.map((n) => n.key))); };
+    const r = await soft(X.api.notifications()); if (!r.ok) { m.querySelector('#nl').innerHTML = r.missing ? stateBox('unknown', 'This page needs a database update', 'Run <b>Update the Riyeser Link database</b> to switch it on.') : stateBox('error', 'Couldn’t load', esc(X.plain(r.e))); return; }
+    draw(r.v);
+  }
+  function bell(n) { const b = document.getElementById('bell2'); if (!b) return; const c = b.querySelector('.bn2'); c.textContent = n > 99 ? '99+' : String(n || ''); c.hidden = !n; b.setAttribute('aria-label', n ? `Notifications: ${n} unread` : 'Notifications'); }
+  async function refreshBell() { if (!X.api.notifications) return; const r = await soft(X.api.notifications()); if (r.ok) bell(r.v.unread); }
 
   V.mount = mount;
   window.RiyeserHQv2 = V;

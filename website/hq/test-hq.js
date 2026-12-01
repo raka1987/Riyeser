@@ -6,7 +6,7 @@ const BASE = (process.env.HQ_URL || 'http://127.0.0.1:8090').replace(/\/$/, '');
   const b = await chromium.launch(); const errs = []; const out = process.argv[2] || '.';
   const pg = await b.newPage({ viewport: { width: 1366, height: 900 } });
   pg.on('pageerror', (e) => errs.push(e.message)); pg.on('dialog', (d) => d.accept());
-  await pg.goto(BASE + '/hq/?demo'); await pg.waitForSelector('.tiles');
+  await pg.goto(BASE + '/hq/?v2=0&demo'); await pg.waitForSelector('.tiles');
   console.log('tabs:', await pg.evaluate(() => [...document.querySelectorAll('.snav .nv')].map((x) => x.textContent)));
   console.log('tiles:', await pg.evaluate(() => [...document.querySelectorAll('.tile')].map((t) => t.innerText.replace(/\n/g, ' | '))));
   console.log('noindex:', await pg.getAttribute('meta[name=robots]', 'content'));
@@ -42,14 +42,14 @@ const BASE = (process.env.HQ_URL || 'http://127.0.0.1:8090').replace(/\/$/, '');
   await pg.click('[data-tab=history]'); await pg.waitForSelector('.tbl');
   console.log('history:', await pg.evaluate(() => [...document.querySelectorAll('.tbl tr')].slice(1, 4).map((r) => r.innerText.replace(/\s+/g, ' '))));
   const ph = await (await b.newContext({ ...devices['iPhone 13'] })).newPage(); ph.on('pageerror', (e) => errs.push('phone: ' + e.message));
-  await ph.goto(BASE + '/hq/?demo'); await ph.waitForSelector('.tiles');
+  await ph.goto(BASE + '/hq/?v2=0&demo'); await ph.waitForSelector('.tiles');
   console.log('phone overflow:', await ph.evaluate(() => document.documentElement.scrollWidth - innerWidth));
   // phone widths (360 and 390): a compact bar with a Menu (every page, the current one marked; closes on a choice, Escape or a tap outside),
   // every page and a customer page without sideways scrolling, and tables shown as cards (one column, "Label: value").
   const bad = [];
   for (const [w, h] of [[390, 844], [360, 780]]) {
     const pp = await (await b.newContext({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true })).newPage(); pp.on('pageerror', (e) => errs.push(`${w}: ${e.message}`));
-    await pp.goto(BASE + '/hq/?demo'); await pp.waitForSelector('.tiles');
+    await pp.goto(BASE + '/hq/?v2=0&demo'); await pp.waitForSelector('.tiles');
     if (!(await pp.isVisible('.mbar #mnav')) || await pp.isVisible('.side')) bad.push(`${w}: no compact bar`);
     await pp.click('#mnav'); if (!(await pp.isVisible('#mmenu'))) bad.push(`${w}: Menu does not open`);
     if ((await pp.textContent('#mmenu .mmi.on .nl')).trim() !== 'Overview') bad.push(`${w}: current page not marked`);

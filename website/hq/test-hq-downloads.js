@@ -26,7 +26,7 @@ const DL = 'https://github.com/raka1987/riyeser-downloads/releases';
   await ctx.route('https://api.github.com/**', (r) => { gh++; const u = r.request().url(); ghAsked.push(u);
     r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(/\/repos\/raka1987\/riyeser-downloads\//.test(u) ? RELEASES : OLD_RELEASES) }); });
   const pg = await ctx.newPage(); pg.on('pageerror', (e) => errs.push(e.message));
-  await pg.goto(BASE + '/hq/?demo#/downloads'); await pg.waitForSelector('#dlChart');
+  await pg.goto(BASE + '/hq/?v2=0&demo#/downloads'); await pg.waitForSelector('#dlChart');
   const tiles = await pg.evaluate(() => [...document.querySelectorAll('.dltiles .tile')].map((t) => t.innerText));
   check(tiles.length === 4 && /Real downloads/.test(tiles[0]) && /New installs/.test(tiles[1]) && /Updates/.test(tiles[2]) && /once a day/.test(tiles[0]), 'tiles: real downloads, new installs, updates');
   check(/^Hidden: tests \d[\d,]*, staff \d[\d,]*, bots \d[\d,]*/.test(await pg.textContent('#dlhidden')), 'hidden tests, staff and bots in small print');
@@ -69,7 +69,7 @@ const DL = 'https://github.com/raka1987/riyeser-downloads/releases';
   await old.close();
   // a phone
   const ph = await (await b.newContext({ ...devices['iPhone 13'] })).newPage(); ph.on('pageerror', (e) => errs.push('phone: ' + e.message));
-  await ph.goto(BASE + '/hq/?demo#/downloads'); await ph.waitForSelector('#dlChart');
+  await ph.goto(BASE + '/hq/?v2=0&demo#/downloads'); await ph.waitForSelector('#dlChart');
   check(await ph.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 0, 'phone: no sideways scrolling');
   if (out) await ph.screenshot({ path: path.join(out, 'hq-downloads-phone.png'), fullPage: true });
 

@@ -183,3 +183,40 @@ a.k2:hover { border-color: #9db8f5; box-shadow: 0 10px 26px -20px rgba(11,92,255
 /* FIX-08: show or hide the pages that aren't built yet */
 .plans2 { display: block; margin-top: 8px; padding: 0; background: none; border: 0; color: #c9d6f5; font-size: 13px; font-weight: 600; text-decoration: underline; cursor: pointer; min-height: 24px; text-align: left; }
 .plans2:hover { color: #fff; }
+
+/* The HQ design (Riyeser_HQ_Prototype.html, 1 Dec 2026): a light menu like Riyeser's other programs: a white side panel
+   with a thin line, dark text, the current page in light blue. Comes last, so it wins over the navy menu above. */
+.v2 { background: linear-gradient(to right, #fff 268px, transparent 268px); }
+.v2.rail { background: linear-gradient(to right, #fff 68px, transparent 68px); }
+.side2 { background: #fff; color: var(--v2-ink); border-right: 1px solid var(--v2-line); }
+.bl2 { color: var(--v2-ink); }
+.side2 .wm2-sw { fill: #0b5cff; }
+.hq2 { background: var(--v2-primary-l); color: var(--v2-primary-d); }
+.side2 .ib2 { color: var(--v2-muted); } .side2 .ib2:hover { background: #eef3fb; color: var(--v2-ink); }
+.ngh2 { color: var(--v2-muted); } .ngh2:hover { color: var(--v2-ink); background: #f3f6fa; } .ngh2.cur { color: var(--v2-primary-d); }
+.ni2 { color: var(--v2-text); } .ni2:hover { background: #f3f6fa; color: var(--v2-ink); }
+.ni2.on { background: var(--v2-primary-l); color: var(--v2-primary-d); }
+.tag2 { color: var(--v2-muted); border-color: var(--v2-line); } .ni2.on .tag2 { color: var(--v2-primary-d); border-color: #b9cdf5; }
+.sfoot2 { color: var(--v2-muted); border-top-color: var(--v2-line); }
+.sout2, .plans2 { color: var(--v2-primary-d); } .sout2:hover, .plans2:hover { color: var(--v2-ink); }
+.mlogo2 .hq2 { background: var(--v2-primary-l); }
+
+/* HQ Phase 3: record pages (tabs, filter bar, form, detail with timeline), notifications and the bell */
+.tabs2 { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.tab2 { border: 1px solid var(--v2-line); background: #fff; color: var(--v2-text); border-radius: 999px; padding: 7px 14px; min-height: 36px; font-weight: 700; cursor: pointer; }
+.tab2.on { background: var(--v2-primary-l); color: var(--v2-primary-d); border-color: #b9cdf5; }
+.rbar2 { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-bottom: 12px; }
+.rbar2 input, .rbar2 select, .rform2 input, .rform2 select, .rform2 textarea, .rnote2 textarea { border: 1px solid #cfd8e6; border-radius: 10px; padding: 8px 10px; font: inherit; min-height: 38px; background: #fff; color: var(--v2-ink); width: 100%; }
+.rform2 { border: 1px solid var(--v2-line); border-radius: var(--v2-radius); padding: 14px; margin: 0 0 14px; background: #fbfcfe; }
+.rgrid2 { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; } .wide2 { grid-column: 1 / -1; }
+.ck2 span { display: flex; align-items: center; gap: 8px; } .ck2 input { width: auto !important; min-height: 0 !important; }
+.rh2 { font-size: 16px; margin: 4px 0 10px; } .rh2 small { color: var(--v2-muted); font-weight: 500; }
+.rt2 td small { display: block; color: var(--v2-muted); }
+.rdh2 { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; } .rdh2 h2 { margin: 0 0 4px; font-size: 18px; }
+.rkv2 { display: grid; grid-template-columns: minmax(140px, max-content) 1fr; gap: 6px 14px; margin: 12px 0; } .rkv2 dt { color: var(--v2-muted); font-weight: 600; } .rkv2 dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tl2 { list-style: none; padding: 0; margin: 6px 0 14px; border-left: 2px solid var(--v2-line); } .tl2 li { padding: 6px 0 8px 14px; } .tl2 time { color: var(--v2-muted); font-size: 12.5px; } .tl2 p { margin: 3px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.nl2 { list-style: none; padding: 0; margin: 0; } .nl2 li a { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 10px 8px; border-bottom: 1px solid var(--v2-line); color: var(--v2-text); text-decoration: none; border-radius: 8px; }
+.nl2 li a:hover { background: #f3f6fa; } .nl2 li a span { grid-column: 1; color: var(--v2-muted); font-size: 13.5px; } .nl2 li a time { grid-row: 1 / span 2; grid-column: 2; color: var(--v2-muted); font-size: 12.5px; }
+.nl2 li.un2 a b::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--v2-primary); margin-right: 8px; vertical-align: middle; }
+.bell2 { position: relative; text-decoration: none; color: var(--v2-ink); } .bn2 { position: absolute; top: -2px; right: -4px; background: #ef4444; color: #fff; border-radius: 999px; font-size: 10.5px; font-weight: 700; padding: 0 5px; line-height: 16px; min-width: 16px; text-align: center; }
+@media (max-width: 640px) { .rkv2 { grid-template-columns: 1fr; } .rkv2 dt { margin-top: 6px; } .rdh2 { flex-direction: column; } .rbar2 .f2 { flex: 1 1 100%; } .rbar2 .btn2 { width: 100%; justify-content: center; } }

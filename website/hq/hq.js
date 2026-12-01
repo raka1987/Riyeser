@@ -9,10 +9,10 @@
   const CFG = window.RIYESER_TEAM || {};
   const CONFIGURED = !!(CFG.supabaseUrl && CFG.supabaseKey);
   const DEMO = new URLSearchParams(location.search).has('demo') || !CONFIGURED;
-  // HQ V2 (a prototype of the new layout, Phase 0): only with ?v2=1 (remembered on this browser; ?v2=0 switches it off).
-  // Without it nothing below changes: hq-v2.js and hq-v2.css aren't even loaded.
+  // P3-022 (owner, 1 Dec 2026): the new layout is the normal HQ. ?v2=0 switches to the classic HQ (remembered on this
+  // browser) and ?v2=1 switches back. If hq-v2.js can't load, the classic HQ is used.
   const V2 = (() => { const q = new URLSearchParams(location.search).get('v2');
-    try { if (q === '1') localStorage.setItem('hq.v2', '1'); else if (q === '0') localStorage.removeItem('hq.v2'); return localStorage.getItem('hq.v2') === '1'; } catch { return q === '1'; } })();
+    try { if (q === '1') localStorage.removeItem('hq.classic'); else if (q === '0') localStorage.setItem('hq.classic', '1'); return localStorage.getItem('hq.classic') !== '1'; } catch { return q !== '0'; } })();
   const SELF = (document.currentScript && document.currentScript.src) || '';
   // The code repository (GitHub jobs: backups, restore tests). Once it's private, GitHub only shows its jobs to
   // signed-in members, so "System health" says they're not shown here and the GitHub jobs button still opens them.
@@ -162,6 +162,39 @@
     sales: [...BASE, 'customers.view', 'customers.notes', 'licences.view', 'support.view', 'offers.grant'],
     developer: [...BASE, 'support.diagnostics', 'ops.view'],
   };
+  // HQ Phase 3: what each record kind needs (the same as hq_record_kind() in team-chat.sql)
+  const RK = {
+    incident: { label: 'Incident', prefix: 'INC', view: ['overview.view'], manage: ['ops.view', 'support.diagnostics', 'settings.manage'], statuses: ['investigating', 'identified', 'monitoring', 'resolved'], closed: ['resolved'],
+      fields: { service: 'text', impact: 'choice:none,minor,major,outage', customers_affected: 'text', public: 'bool', public_title: 'text', cause: 'text', tickets: 'list' } },
+    known_issue: { label: 'Known issue', prefix: 'KI', view: ['support.view'], manage: ['support.level2', 'support.diagnostics'], statuses: ['open', 'workaround', 'fixed', 'closed'], closed: ['fixed', 'closed'],
+      fields: { product: 'text', versions: 'text', workaround: 'text', customer_update: 'text', bug: 'text', tickets: 'list' } },
+    bug: { label: 'Bug', prefix: 'BUG', view: ['support.view', 'support.diagnostics'], manage: ['support.diagnostics', 'support.level2'], statuses: ['triage', 'reproduced', 'fixing', 'testing', 'fixed', 'wont_fix'], closed: ['fixed', 'wont_fix'],
+      fields: { product: 'text', versions: 'text', steps: 'text', fixed_in: 'text', known_issue: 'text', tickets: 'list' } },
+    release: { label: 'Release', prefix: 'REL', view: ['overview.view'], manage: ['support.diagnostics', 'settings.manage'], statuses: ['planned', 'testing', 'approved', 'released', 'rolled_back'], closed: ['released', 'rolled_back'],
+      fields: { product: 'text', version: 'text', bugs: 'list', test_evidence: 'text', rollback: 'text', approved_by: 'text' } },
+    task: { label: 'Task', prefix: 'TSK', view: ['overview.view'], manage: ['overview.view'], statuses: ['todo', 'doing', 'waiting', 'done'], closed: ['done'], fields: { area: 'text', notes: 'text', link: 'text' } },
+    privacy_request: { label: 'Privacy request', prefix: 'PRV', view: ['staff.manage', 'audit.view'], manage: ['staff.manage'], statuses: ['received', 'identity_checked', 'in_progress', 'done', 'refused'], closed: ['done', 'refused'],
+      fields: { request: 'choice:see,correct,delete,export', country: 'text', identity_checked: 'bool', legal_deadline: 'date', outcome: 'text' } },
+    restore_request: { label: 'Restore request', prefix: 'RST', view: ['ops.view', 'settings.manage'], manage: ['settings.manage'], statuses: ['requested', 'approved', 'practised', 'done', 'refused'], closed: ['done', 'refused'],
+      fields: { database: 'choice:team,asbuilt', copy: 'text', reason: 'text', scope: 'text', approved_by: 'text', duration_minutes: 'number' } },
+    supplier: { label: 'Supplier', prefix: 'SUP', view: ['settings.manage', 'reports.view'], manage: ['settings.manage'], statuses: ['active', 'renewal_due', 'ended'], closed: ['ended'],
+      fields: { service: 'text', renews_on: 'date', monthly_cost_usd: 'number', contact: 'text', notes: 'text' } },
+    policy: { label: 'Policy', prefix: 'POL', view: ['overview.view'], manage: ['staff.manage', 'settings.manage'], statuses: ['draft', 'approved', 'retired'], closed: ['retired'], fields: { version: 'text', summary: 'text', review_on: 'date' } },
+    feedback: { label: 'Feedback or request', prefix: 'FB', view: ['customers.view', 'support.view'], manage: ['customers.notes', 'support.reply'], statuses: ['new', 'planned', 'in_progress', 'done', 'declined'], closed: ['done', 'declined'],
+      fields: { product: 'text', votes: 'number', tickets: 'list', merged_into: 'text' } },
+    integration: { label: 'Outside service', prefix: 'INT', view: ['settings.manage', 'ops.view'], manage: ['settings.manage'], statuses: ['not_connected', 'waiting_for_approval', 'approved', 'connected', 'turned_off'], closed: ['turned_off'],
+      fields: { service: 'text', purpose: 'text', provider: 'text', estimated_cost: 'text', requirements: 'text', settings_note: 'text' } },
+  };
+  // Outside services that need the owner's OK (and money) before they're connected. Nothing here is connected by HQ; see
+  // docs/HQ-INTEGRATIONS.md for what each needs and costs. [title, service, provider options, estimated cost, requirements]
+  const INTEGRATIONS = [
+    ['Support email (in and out)', 'Inbound and outbound email for the Team inbox and announcements', 'Postmark, Resend or Amazon SES', 'About US$0–15 a month at Riyeser\'s size', 'A sending domain (mail.riyeser.com), SPF/DKIM/DMARC records in Cloudflare, an inbound webhook secret'],
+    ['AI insights', 'Suggestions from account figures, each with its evidence', 'Anthropic API (Claude)', 'Usage-based; set a monthly cap first (for example US$20)', 'An API key kept in Supabase secrets, a monthly spending cap, the owner\'s rules on what it may read'],
+    ['Website search performance', 'Search Console data for Website management', 'Google Search Console', 'Free', 'Verify riyeser.com in Search Console (a DNS record), a service account with read access'],
+    ['Ad spend import', 'Campaign costs for Marketing & acquisition', 'Google Ads / Meta Ads exports', 'Free to import; the ads themselves cost what you spend', 'A CSV export each month, or API access to the ad accounts'],
+    ['Provider costs import', 'Costs per product for Profitability', 'Supabase, Cloudflare, GitHub, PayPal invoices', 'Free', 'Monthly invoices or CSV exports from each provider'],
+    ['Live chat on riyeser.com', 'Customers chat with support from the website', 'Built in (Riyeser Link) or a provider such as Crisp', 'Built in: free; a provider from about US$25 a month', 'The owner chooses built in or a provider'],
+  ];
   const permsOf = (s) => (s.role === 'owner' ? ROLE_PERMS.owner : [...new Set([...(ROLE_PERMS[s.role] || []), ...(s.perms_add || [])])].filter((p) => !(s.perms_remove || []).includes(p)));
   const LEVELS = { 1: 'Support', 2: 'Senior', 3: 'Management' };
   const LEVEL_PERM = { 1: 'support.reply', 2: 'support.level2', 3: 'support.level3' };
@@ -339,6 +372,14 @@
       // HQ V2 first slice (each answers "missing" on a database without the latest team-chat.sql)
       touch: () => rpc('hq_touch'), kpis: (includeTest) => rpc('hq_kpis', { include_test: !!includeTest }), opsRuns: () => rpc('hq_ops_runs'),
       testAccounts: () => rpc('hq_test_accounts'), setAccountKind: (ws, kind, reason) => rpc('hq_set_account_kind', { ws, new_kind: kind, reason }),
+      // HQ Phase 3: HQ's own records (incidents, known issues, bugs, releases, tasks, privacy and restore requests, suppliers,
+      // policies, feedback, outside-service settings), notifications and the recovery page (team-chat.sql, hq_records)
+      records: (kind, st, q, mine, lim, off) => rpc('hq_records_list', { k: kind, st: st || 'open', q: q || null, mine: !!mine, lim: lim || 50, off: off || 0 }),
+      record: (id) => rpc('hq_record_get', { rec: id }),
+      recordSave: (kind, id, f, note) => rpc('hq_record_save', { k: kind, rec: id || null, f, note: note || null }),
+      recordNote: (id, body, pub) => rpc('hq_record_note', { rec: id, body, is_public: !!pub }),
+      notifications: () => rpc('hq_notifications'), notificationsRead: (keys) => rpc('hq_notifications_read', { keys }),
+      notificationsMute: (kinds) => rpc('hq_notifications_mute', { kinds }), recovery: () => rpc('hq_recovery'), publicStatus: () => rpc('public_status'),
       setOwner: (ws, staff) => rpc('hq_set_owner', { ws, staff: staff || null }), workQueue: () => rpc('hq_work_queue'), signups: (days) => rpc('hq_signups', { days }),
       handover: () => rpc('hq_handover'), handoverAdd: (note, shiftDay) => rpc('hq_handover_add', { note, shift_day: shiftDay || null }), handoverDone: (id) => rpc('hq_handover_done', { note_id: id }),
       // Riyeser Link Office (added separately): only used when the database has these functions
@@ -394,6 +435,36 @@
     let actor = 's1';
     const me = () => staff.find((s) => s.user_id === actor); const nameOf = (id) => (staff.find((s) => s.user_id === id) || {}).display_name || null;
     const need = (p) => { if (!permsOf(me()).includes(p)) throw new Error('Your HQ role can\'t do that.'); };
+    // HQ Phase 3 records (made-up), with the same kinds as hq_record_kind() in team-chat.sql
+    const rkCan = (kind, manage) => { const k = RK[kind]; return !!k && (manage ? k.manage : k.view).some((p) => permsOf(me()).includes(p)); };
+    const rkNeed = (kind, manage) => { if (!rkCan(kind, manage)) throw new Error('Your HQ role can\'t do that.'); };
+    const recClean = (kind, d) => { const out = {}; Object.entries(RK[kind].fields).forEach(([key, ty]) => { let v = d[key]; if (v == null || v === '') return;
+      if (ty === 'bool') out[key] = v === true || v === 'true'; else if (ty === 'number') { if (!isNaN(Number(v))) out[key] = Number(v); }
+      else if (ty === 'list') out[key] = [...new Set((Array.isArray(v) ? v : String(v).split(',')).map((x) => String(x).trim()).filter(Boolean))].slice(0, 50);
+      else if (ty.startsWith('choice:')) { if (ty.slice(7).split(',').includes(v)) out[key] = v; } else out[key] = String(v).trim().slice(0, 2000); }); return out; };
+    const recOut = (r, full) => ({ ...r, timeline: full ? r.timeline : undefined, owner_name: nameOf(r.owner), created_by_name: nameOf(r.created_by),
+      business: (cos.find((c) => c.id === r.workspace_id) || {}).name || null, overdue: !r.closed_at && !!r.due_at && r.due_at < now(), can_manage: rkCan(r.kind, true) });
+    let recNo = 1001; const nreads = {}; const nprefs = {};
+    const mkRec = (kind, title, status, extra = {}) => { const k = RK[kind]; const at = extra.at || t(2);
+      return { id: 'r' + recNo, kind, ref: `${k.prefix}-${recNo++}`, title, status, priority: extra.priority || 'normal', owner: extra.owner || null, due_at: extra.due_at || null, workspace_id: extra.ws || null,
+        data: extra.data || {}, created_by: extra.by || 's1', created_at: at, updated_at: at, closed_at: k.closed.includes(status) ? at : null, timeline: [{ at, by: 'Sam', body: 'Made: ' + title, public: false }, ...(extra.timeline || [])] }; };
+    const recs = [
+      mkRec('incident', 'Riyeser Link calls dropping between branches', 'identified', { priority: 'urgent', owner: 's4', at: t(0.1), data: { service: 'Riyeser Link calls', impact: 'major', public: true, public_title: 'Some calls between branches are dropping', customers_affected: 'Businesses with two or more branches', tickets: ['T-10239'] },
+        timeline: [{ at: t(0.08), by: 'Senior Sione', body: 'We know some calls between branches are dropping and are fixing it.', public: true }, { at: t(0.07), by: 'Senior Sione', body: 'Backup relay restarted; watching the error rate.', public: false }] }),
+      mkRec('incident', 'Email sending delayed', 'resolved', { at: t(3), data: { service: 'Email delivery', impact: 'minor', public: true, public_title: 'Emails were slow to arrive' } }),
+      mkRec('known_issue', 'POS receipt prints twice after update', 'workaround', { owner: 's2', data: { product: 'POS', versions: '2.11.8', workaround: 'Turn off "Print on save" until 2.11.9', tickets: ['T-10236', 'T-10240'], bug: 'BUG-1004' } }),
+      mkRec('bug', 'Receipt is sent to the printer twice', 'fixing', { owner: 's4', data: { product: 'POS', versions: '2.11.8', steps: 'Save a sale with Print on save on', tickets: ['T-10236'] } }),
+      mkRec('release', 'POS 2.11.9', 'testing', { data: { product: 'POS', version: '2.11.9', bugs: ['BUG-1004'], rollback: 'Reinstall 2.11.8 from Downloads' } }),
+      mkRec('task', 'Call Harbour Cafe about their setup', 'todo', { owner: 's1', due_at: t(1), ws: 'g12' }),
+      mkRec('task', 'Check the support email costs for the Owner', 'doing', { owner: 's2', due_at: t(-3) }),
+      mkRec('privacy_request', 'Export my data', 'identity_checked', { due_at: t(-25), data: { request: 'export', identity_checked: true, legal_deadline: t(-25).slice(0, 10) } }),
+      mkRec('restore_request', 'Practise restoring last night\'s copy', 'requested', { by: 's5', data: { database: 'team', reason: 'Monthly practice', scope: 'A throwaway database only' } }),
+      mkRec('supplier', 'Supabase (database and sign-in)', 'active', { data: { service: 'Database', renews_on: t(-20).slice(0, 10), monthly_cost_usd: 25 } }),
+      mkRec('supplier', 'Cloudflare (DNS and backups storage)', 'active', { data: { service: 'DNS, R2 storage', monthly_cost_usd: 0 } }),
+      mkRec('policy', 'Customer data and privacy', 'approved', { data: { version: '1.0', summary: 'HQ sees account information only, never customers\' books, payroll, files or messages.', review_on: t(-180).slice(0, 10) } }),
+      mkRec('feedback', 'Recurring invoices', 'planned', { data: { product: 'Invoices', votes: 14, tickets: ['T-10101'] } }),
+      ...INTEGRATIONS.map(([title, service, provider, cost, req]) => mkRec('integration', title, 'not_connected', { data: { service, provider, estimated_cost: cost, requirements: req } })),
+    ];
     const mods = { g20: { bookings: { status: 'active', paid_until: t(-26).slice(0, 10) } }, w2: { basic: { status: 'active', paid_until: t(-300).slice(0, 10) }, pos: { status: 'active', paid_until: t(-300).slice(0, 10) }, calls: { status: 'active', paid_until: t(-200).slice(0, 10) } },
       w1: { basic: { status: 'active', paid_until: t(-20).slice(0, 10) }, payroll: { status: 'cancelled', paid_until: t(5).slice(0, 10) } } };
     for (let i = 6; i <= 118; i += 6) mods['g' + i] = { basic: { status: 'active', paid_until: t(-20 - i).slice(0, 10), paid_since: t(i % 50).slice(0, 10) }, ...(i % 12 ? {} : { pos: { status: 'active', paid_until: t(-40 - i).slice(0, 10), paid_since: t(i % 30).slice(0, 10) } }) };
@@ -629,6 +700,48 @@
         staff: staffOut() }; },
       // HQ V2 first slice: sessions aren't timed in the demo; test accounts; the overview figures; backup and restore-test records
       async touch() { return { ok: true, timed: false, idle_minutes: 30, max_hours: 12 }; },
+      // HQ Phase 3 records, the same rules as hq_records in team-chat.sql (made-up data)
+      async records(kind, st = 'open', q = '', mine = false, lim = 50, off = 0) { const k = RK[kind]; if (!k) throw new Error('There\'s no such list in HQ.'); rkNeed(kind, false);
+        const s = String(q || '').toLowerCase(); const f = recs.filter((r) => r.kind === kind && (st === 'all' || (st === 'open' ? !r.closed_at : st === 'closed' ? !!r.closed_at : r.status === st))
+          && (!mine || r.owner === actor) && (!s || (r.title + ' ' + r.ref + ' ' + JSON.stringify(r.data)).toLowerCase().includes(s)));
+        const counts = {}; recs.filter((r) => r.kind === kind).forEach((r) => { counts[r.status] = (counts[r.status] || 0) + 1; });
+        return { kind, label: k.label, statuses: k.statuses, closed: k.closed, fields: k.fields, can_manage: rkCan(kind, true), total: f.length, counts,
+          rows: f.sort((a, b) => (!!a.closed_at - !!b.closed_at) || b.updated_at.localeCompare(a.updated_at)).slice(off, off + Math.min(Math.max(lim, 1), 200)).map((r) => recOut(r)) }; },
+      async record(id) { const r = recs.find((x) => x.id === id); if (!r || !rkCan(r.kind, false)) throw new Error('That record isn\'t there, or your HQ role can\'t see it.'); return recOut(r, true); },
+      async recordSave(kind, id, f = {}, note) { const k = RK[kind]; if (!k) throw new Error('There\'s no such list in HQ.'); rkNeed(kind, true);
+        let r = id ? recs.find((x) => x.id === id && x.kind === kind) : null; if (id && !r) throw new Error('That record isn\'t there any more.');
+        if (r && kind === 'task' && !(r.owner === actor || r.created_by === actor || permsOf(me()).includes('staff.manage'))) throw new Error('Only the person this task is for, whoever made it, or a manager can change it.');
+        const title = String(f.title || (r && r.title) || '').trim(); if (title.length < 2) throw new Error('Give it a short title.');
+        const st = f.status || (r && r.status) || k.statuses[0]; if (!k.statuses.includes(st)) throw new Error(`Choose one of: ${k.statuses.join(', ')}.`);
+        if (kind === 'restore_request' && st === 'approved' && (!r || r.status !== 'approved')) { if (me().role !== 'owner') throw new Error('Only the Riyeser HQ Owner can approve a restore.'); if (r && r.created_by === actor) throw new Error('Someone other than the person who asked must approve a restore.'); }
+        const was = r ? { ...r } : null;
+        if (!r) { r = { id: 'rec' + (recs.length + 1) + '-' + Date.now(), kind, ref: `${k.prefix}-${recNo++}`, created_by: actor, created_at: now(), timeline: [{ at: now(), by: me().display_name, body: 'Made: ' + title, public: false }] }; recs.unshift(r); }
+        Object.assign(r, { title, status: st, priority: f.priority || r.priority || 'normal', owner: 'owner' in f ? f.owner || null : (r.owner || (kind === 'task' ? actor : null)),
+          due_at: 'due_at' in f ? f.due_at || null : r.due_at || null, workspace_id: 'workspace_id' in f ? f.workspace_id || null : r.workspace_id || null,
+          data: f.data ? recClean(kind, { ...(r.data || {}), ...f.data }) : r.data || {}, updated_at: now(), closed_at: k.closed.includes(st) ? (r.closed_at || now()) : null });
+        if (was && was.status !== r.status) r.timeline.push({ at: now(), by: me().display_name, body: `Status: ${was.status.replace('_', ' ')} → ${r.status.replace('_', ' ')}`, public: false });
+        if (note && String(note).trim()) r.timeline.push({ at: now(), by: me().display_name, body: String(note).trim(), public: false });
+        log(id ? 'record.changed' : 'record.made', { kind, ref: r.ref, status: r.status, workspace_id: r.workspace_id }); return recOut(r, true); },
+      async recordNote(id, body, pub) { const r = recs.find((x) => x.id === id); if (!r || !rkCan(r.kind, true)) throw new Error('That record isn\'t there, or your HQ role can\'t change it.');
+        if (String(body || '').trim().length < 2) throw new Error('Write the update first.'); if (pub && r.kind !== 'incident') throw new Error('Only incident updates go on the status page.');
+        r.timeline.push({ at: now(), by: me().display_name, body: String(body).trim(), public: !!pub }); r.updated_at = now(); log('record.note', { kind: r.kind, ref: r.ref, public: !!pub }); return recOut(r, true); },
+      async notifications() { const P = permsOf(me()); const items = [];
+        tickets.filter((x) => x.assignee === actor && x.status !== 'done').forEach((x) => items.push({ kind: 'ticket', key: `ticket:${x.id}:${x.status}`, title: `Ticket ${x.ref} is with you`, detail: x.subject, go: 'support', at: x.updated_at || x.created_at }));
+        if (P.includes('licences.view')) bOrders.filter((o) => ['payment_failed', 'suspended'].includes(o.status)).forEach((o) => items.push({ kind: 'payment', key: `pay:${o.ref}:${o.status}`, title: o.status === 'suspended' ? 'Payments stopped' : 'Payment failed', detail: o.ref, go: 'payments', at: o.updated_at || o.created_at }));
+        recs.filter((r) => r.kind === 'incident' && !r.closed_at).forEach((r) => items.push({ kind: 'incident', key: `inc:${r.id}:${r.status}`, title: `Incident ${r.ref}: ${r.status}`, detail: r.title, go: 'incidents', at: r.updated_at }));
+        recs.filter((r) => r.kind === 'task' && !r.closed_at && r.owner === actor).forEach((r) => items.push({ kind: 'task', key: `task:${r.id}:${r.due_at || ''}`, title: r.due_at && r.due_at < now() ? 'Task overdue' : 'Task for you', detail: r.title, go: 'tasks', at: r.due_at || r.updated_at }));
+        if (me().role === 'owner') recs.filter((r) => r.kind === 'restore_request' && r.status === 'requested' && r.created_by !== actor).forEach((r) => items.push({ kind: 'restore', key: `rst:${r.id}:${r.status}`, title: 'Restore request to decide', detail: r.title, go: 'backups', at: r.updated_at }));
+        const muted = nprefs[actor] || []; const rd = nreads[actor] || new Set(); const shown = items.filter((x) => !muted.includes(x.kind)).map((x) => ({ ...x, read: rd.has(x.key) })).sort((a, b) => String(b.at).localeCompare(String(a.at)));
+        return { muted, kinds: ['ticket', 'approval', 'payment', 'incident', 'task', 'restore', 'known_issue'], unread: shown.filter((x) => !x.read).length, items: shown }; },
+      async notificationsRead(keys) { nreads[actor] = nreads[actor] || new Set(); (keys || []).forEach((k) => nreads[actor].add(k)); return this.notifications(); },
+      async notificationsMute(kinds) { nprefs[actor] = (kinds || []).slice(); return this.notifications(); },
+      async recovery() { if (!['ops.view', 'settings.manage'].some((x) => permsOf(me()).includes(x))) throw new Error('Your HQ role can\'t do that.');
+        return { rpo_hours: 6, rto_hours: 4, schedule: 'Every 6 hours (03:40, 09:40, 15:40, 21:40 UTC); one copy a day for 30 days; one a month for 12 months', not_covered: ['As Built photos and files: the daily files copy isn\'t set up yet (an S3 key from the As Built project; ops/RUNBOOK.md)'],
+          jobs: [{ job: 'backup', target: 'team', ok: true, finished_at: t(0.2), last_ok_at: t(0.2) }, { job: 'backup', target: 'asbuilt', ok: true, finished_at: t(0.2), last_ok_at: t(0.2) }, { job: 'restore_drill', target: 'team', ok: true, finished_at: t(26), last_ok_at: t(26) }],
+          requests: recs.filter((r) => r.kind === 'restore_request').map((r) => recOut(r)), can_approve: me().role === 'owner' }; },
+      async publicStatus() { const pub = recs.filter((r) => r.kind === 'incident' && r.data.public);
+        return { generated_at: now(), open: pub.filter((r) => !r.closed_at).map((r) => ({ ref: r.ref, title: r.data.public_title || 'Service problem', service: r.data.service, impact: r.data.impact || 'minor', status: r.status, started_at: r.created_at, updates: r.timeline.filter((e) => e.public).map((e) => ({ at: e.at, body: e.body })).reverse() })),
+          recent: pub.filter((r) => r.closed_at).map((r) => ({ ref: r.ref, title: r.data.public_title || 'Service problem', service: r.data.service, impact: r.data.impact, started_at: r.created_at, resolved_at: r.closed_at })) }; },
       async testAccounts() { if (!['customers.view', 'test_accounts.manage'].some((x) => permsOf(me()).includes(x))) throw new Error('Your HQ role can\'t do that.');
         return cos.filter((c) => c.account_kind && c.account_kind !== 'customer').map((c) => ({ id: c.id, name: c.name, company_code: c.company_code, country: c.country, account_kind: c.account_kind, created_at: c.created_at, status: c.status })); },
       async setAccountKind(ws, kind, reason) { need('test_accounts.manage'); if (!['customer', 'test', 'demo', 'internal'].includes(kind)) throw new Error('Choose customer, test, demo or internal.');
@@ -1308,7 +1421,7 @@
     const ini = initials(S.me.name);
     $app.innerHTML = `${DEMO ? `<div class="demo">Demo with sample data. Nothing here is real. <label>Acting as <select id="demoAs" aria-label="Demo staff member">${api.staffList().map((s) => `<option value="${s.user_id}"${s.display_name === S.me.name ? ' selected' : ''}>${esc(s.display_name)} (${esc(roleName(s.role))})</option>`).join('')}</select></label></div>` : ''}
       <div class="frame"><aside class="side"><div class="brand" role="img" aria-label="Riyeser HQ">${wordmark(false)}<span class="glbl">HQ</span></div><nav class="snav" aria-label="HQ">${navHtml()}</nav>
-        <p class="sfoot">Staff only · account information, never customers' messages or books</p><button type="button" class="sout" data-signout>Sign out</button></aside>
+        <p class="sfoot">Staff only · account information, never customers' messages or books</p><a class="sout" id="toNewHq" href="?v2=1${DEMO ? '&demo' : ''}">Switch to the new HQ</a> <button type="button" class="sout" data-signout>Sign out</button></aside>
       <header class="mbar"><span class="mlogo" role="img" aria-label="Riyeser HQ">${wordmark(false)}</span><span class="mbt" id="mbarT"></span>
         <button type="button" id="mnav" class="mnav" aria-expanded="false" aria-controls="mmenu">Menu <span class="tb" data-mbadge></span></button>
         <button type="button" class="av mav2" id="mme" aria-label="${esc(S.me.name)}, open the menu">${esc(ini)}</button></header>
@@ -3713,7 +3826,7 @@
   // What the V2 layout may use: the same api, permissions and pages as the current HQ (nothing extra on the server).
   const v2ctx = () => ({ api, S, can, DEMO, esc, num, money, day, ago, plain, missing, main, go, closePanel, badges, loadMe, roleName, initials, ROLES, PERMS, ROLE_PERMS,
     MODULES, PRODUCTS, ghRun, whenFull, tabs: TABS, views: VIEWS(), companyPage, openCompany, permsOf, assignedTo, assignedHtml, canAssign, assignToMe,
-    signOut: (scope) => signOutNow(scope),
+    flash, signOut: (scope) => signOutNow(scope),
     remount: () => { S.v2 = null; shell(); } });
 
   window.RiyeserHQ = { state: S, demo: DEMO, openCompany };

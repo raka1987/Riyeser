@@ -17,7 +17,7 @@ const BASE = (process.env.HQ_URL || 'http://127.0.0.1:8090').replace(/\/$/, '');
   const find = async (name) => { await tab('companies'); await pg.fill('#sf input', name); await pg.click('#sf button'); await pg.waitForTimeout(300); };
   const lastFlash = () => pg.evaluate(() => { const f = [...document.querySelectorAll('.flash')].pop(); return f ? f.textContent : ''; });
   const confirmQuick = async (reason, extra) => { await pg.waitForSelector('#qa'); if (extra) await extra(); await pg.fill('#qa [name=reason]', reason); await pg.click('#qa .btn.p'); await pg.waitForSelector('#qa', { state: 'detached' }); await pg.waitForTimeout(200); };
-  await pg.goto(`${BASE}/hq/?demo`); await pg.waitForSelector('.tiles');
+  await pg.goto(`${BASE}/hq/?v2=0&demo`); await pg.waitForSelector('.tiles');
 
   // --- open a business from the list: a full page with its own address and every tab
   await find('Sample Plumbing'); await pg.click('tr[data-co="w1"]'); await pg.waitForSelector('.cpage');
@@ -177,7 +177,7 @@ const BASE = (process.env.HQ_URL || 'http://127.0.0.1:8090').replace(/\/$/, '');
   await tab('refunds'); await pg.click('.rcard [data-goco]'); await pg.waitForSelector('.cpage'); check(/#\/company\/w\d\/money/.test(await pg.evaluate(() => location.hash)), 'from Refunds');
   await tab('inactive'); await pg.click('tr[data-co]'); await pg.waitForSelector('.cpage'); check(true, 'from Inactive accounts');
   await tab('licences'); await pg.click('tr[data-co]'); await pg.waitForSelector('.cpage'); check(true, 'from Licences');
-  await pg.goto(`${BASE}/hq/?demo#/company/w2/conversations`); await pg.waitForSelector('#timeline'); check(true, 'a link straight to a tab works');
+  await pg.goto(`${BASE}/hq/?v2=0&demo#/company/w2/conversations`); await pg.waitForSelector('#timeline'); check(true, 'a link straight to a tab works');
 
   // --- the layout: one left-hand menu everywhere; the Operations overview; Signups; System Operations; Admin
   await tab('overview'); await pg.waitForSelector('#queue');
@@ -201,7 +201,7 @@ const BASE = (process.env.HQ_URL || 'http://127.0.0.1:8090').replace(/\/$/, '');
   await tab('payments'); check((await text('#main')).includes('Unpaid invoices') && (await text('#main')).includes('Billing entity'), 'Invoices & payments: the page (hq-pay-test.js covers it)');
   await tab('health'); await pg.waitForSelector('#syshealth'); check(true, 'System Operations: System health');
   await tab('settings'); await pg.waitForSelector('#setf'); check(true, 'Admin: Settings');
-  await pg.goto(`${BASE}/hq/?demo#/company/w3`); await pg.waitForSelector('.cpage'); console.log('header line:', await text('.cpline'));
+  await pg.goto(`${BASE}/hq/?v2=0&demo#/company/w3`); await pg.waitForSelector('.cpage'); console.log('header line:', await text('.cpline'));
   check((await text('.cpline')).includes('Assigned to: You') && (await text('.cpline')).includes('Next renewal') && (await text('.cpline')).includes('Next follow-up'), 'header: Assigned to (You), Next renewal, Next follow-up');
   check((await text('#cptl')).includes('Add internal note') && (await text('#cptl')).includes('Send customer reply'), 'Customer timeline with Add internal note and Send customer reply');
   check((await pg.$$('#modsCard .mod')).length === 7 && !(await text('#modsCard')).includes('As Built') && (await text('#modsCard')).includes('Riyeser Estimate'), 'Enabled modules cards (Riyeser Estimate shown; As Built hidden: not paid or installed)');
@@ -216,8 +216,8 @@ const BASE = (process.env.HQ_URL || 'http://127.0.0.1:8090').replace(/\/$/, '');
   // --- phone width: no sideways scrolling
   const ph = await (await b.newContext({ ...devices['iPhone 13'] })).newPage(); ph.on('pageerror', (e) => errs.push('phone: ' + e.message)); const over = {};
   for (const h of ['#/overview', '#/companies', '#/reports', '#/signups', '#/health', '#/company/w1', '#/company/w1/programs', '#/company/w1/pcs', '#/company/w1/people', '#/company/w1/conversations', '#/company/w2/money']) {
-    await ph.goto(`${BASE}/hq/?demo${h}`); await ph.waitForSelector('#main > *:not(.muted)'); await ph.waitForTimeout(400); over[h] = await ph.evaluate(() => document.documentElement.scrollWidth - innerWidth); }
-  await ph.goto(`${BASE}/hq/?demo#/company/w3/programs`); await ph.waitForSelector('#licCard'); await ph.screenshot({ path: out + '/hq-customer-phone.png', fullPage: true });
+    await ph.goto(`${BASE}/hq/?v2=0&demo${h}`); await ph.waitForSelector('#main > *:not(.muted)'); await ph.waitForTimeout(400); over[h] = await ph.evaluate(() => document.documentElement.scrollWidth - innerWidth); }
+  await ph.goto(`${BASE}/hq/?v2=0&demo#/company/w3/programs`); await ph.waitForSelector('#licCard'); await ph.screenshot({ path: out + '/hq-customer-phone.png', fullPage: true });
   console.log('phone overflow:', JSON.stringify(over)); check(Object.values(over).every((x) => x <= 0), 'phone width: no sideways scroll');
 
   console.log('errors:', errs); check(!errs.length, 'no page errors');
