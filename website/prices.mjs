@@ -4,14 +4,40 @@
 // included, US$15 a month for each extra one; multi-branch is coming soon. Yearly = 10 months (2 months free).
 // Founding price: the first 500 businesses that pay get Pro Tools for US$15 and Business Suite for US$25 for their first
 // 12 months; after those 12 months, and for every business after the first 500, the price is US$29 and US$49.
-// The database keeps the same list in riyeser_price() and riyeser_plan() (website/team/team-chat.sql) for billing and
-// HQ's estimates, and team.js / hq.js / desktop prices.js have the same numbers: change them all.
+// The numbers come from price-manifest.json: the newest prices published in HQ (Products & Pricing), fetched by
+// fetch-prices.mjs from the database's published_prices() (FIX-02). Change prices in HQ, not here; the build fails if the
+// file is missing or wrong. Billing (billing_quote) is what's charged; these are what the website shows.
+import { readFileSync } from 'node:fs';
+/** What's wrong with a public price list (published_prices() / price-manifest.json); [] when it's usable. */
+export function checkManifest(m) {
+  const p = [];
+  const num = (v, what, min = 0) => { if (typeof v !== 'number' || !Number.isFinite(v) || v < min) p.push(`${what} must be a number of at least ${min}`); };
+  if (!m || typeof m !== 'object') return ['not a price list'];
+  if (m.schema !== 1) p.push(`schema ${m.schema} (this website reads schema 1)`);
+  if (!Number.isInteger(m.version) || m.version < 1) p.push('no price version');
+  if (m.currency !== 'USD') p.push(`currency ${m.currency} (the website shows US dollars)`);
+  for (const id of ['pro', 'business']) {
+    const pl = m.plans && m.plans[id];
+    if (!pl) { p.push(`no ${id} plan`); continue; }
+    num(pl.list, `${id} list price`, 1); num(pl.founding, `${id} founding price`);
+    if (pl.founding > pl.list) p.push(`${id} founding price is above its list price`);
+  }
+  num(m.users_included, 'users_included', 1); num(m.extra_user, 'extra_user'); num(m.tills_included, 'tills_included', 1);
+  num(m.extra_till, 'extra_till'); num(m.extra_company, 'extra_company'); num(m.trial_days, 'trial_days');
+  num(m.yearly_months_charged, 'yearly_months_charged', 1);
+  num(m.founding && m.founding.places, 'founding places'); num(m.founding && m.founding.months, 'founding months', 1);
+  return p;
+}
+export const MANIFEST = JSON.parse(readFileSync(new URL('./price-manifest.json', import.meta.url), 'utf8'));
+{ const bad = checkManifest(MANIFEST); if (bad.length) throw new Error(`website/price-manifest.json: ${bad.join('; ')}. Run node website/fetch-prices.mjs.`); }
+export const PRICE_VERSION = MANIFEST.version;
+const M = MANIFEST;
 export const PLANS = [
   // mods: what billing switches on; programs: what the website lists (Invoices, PDF and Documents come with Pro Tools)
-  { id: 'pro', name: 'Pro Tools', price: 29, founding: 15, mods: ['basic', 'estimate', 'as_built', 'pro_assets', 'pro_desk', 'pro_sign', 'pro_inspect', 'pro_vault', 'pro_reports', 'pro_fleet', 'pro_compliance', 'pro_automate', 'pro_draw'], programs: ['invoices', 'basic', 'pdf', 'documents', 'estimate'] },
-  { id: 'business', name: 'Business Suite', price: 49, founding: 25, mods: ['plus', 'bookings', 'calls', 'payroll', 'pos'], programs: ['plus', 'bookings', 'calls', 'payroll', 'pos'] },
+  { id: 'pro', name: 'Pro Tools', price: M.plans.pro.list, founding: M.plans.pro.founding, mods: ['basic', 'estimate', 'as_built', 'pro_assets', 'pro_desk', 'pro_sign', 'pro_inspect', 'pro_vault', 'pro_reports', 'pro_fleet', 'pro_compliance', 'pro_automate', 'pro_draw'], programs: ['invoices', 'basic', 'pdf', 'documents', 'estimate'] },
+  { id: 'business', name: 'Business Suite', price: M.plans.business.list, founding: M.plans.business.founding, mods: ['plus', 'bookings', 'calls', 'payroll', 'pos'], programs: ['plus', 'bookings', 'calls', 'payroll', 'pos'] },
 ];
-export const FOUNDING = { places: 500, months: 12 };   // the first 500 businesses, for their first 12 months
+export const FOUNDING = { places: M.founding.places, months: M.founding.months };   // the first 500 businesses, for their first 12 months
 /** Which plan a program (PRICE key) is in. */
 // The 10 Pro Tools Windows programs (riyeser-pro-tools; licence modules pro_*): part of Pro Tools, no extra charge.
 export const PRO_TOOLS = [['pro_assets', 'Assets'], ['pro_desk', 'Desk'], ['pro_sign', 'Sign'], ['pro_inspect', 'Inspect'], ['pro_vault', 'Vault'],
@@ -21,17 +47,17 @@ export const PLAN_OF = { ...Object.fromEntries(PRO_TOOLS.map(([m]) => [m, 'pro']
 export const planOf = (m) => PLANS.find((p) => p.id === PLAN_OF[m]) || null;
 // Each program's entry is its plan's founding price (what a business pays today for the plan it's in).
 export const PRICE = {
-  invoices: 15, basic: 15, pdf: 15, documents: 15, estimate: 15, as_built: 15,   // Pro Tools
-  plus: 25, bookings: 25, calls: 25, payroll: 25, pos: 25,                       // Business Suite (calls = Riyeser Link)
-  users_included: 5,
-  extra_user: 5,
-  tills_included: 2,
-  extra_till: 15,
-  extra_company: 10,
+  ...Object.fromEntries(['invoices', 'basic', 'pdf', 'documents', 'estimate', 'as_built'].map((k) => [k, M.plans.pro.founding])),   // Pro Tools
+  ...Object.fromEntries(['plus', 'bookings', 'calls', 'payroll', 'pos'].map((k) => [k, M.plans.business.founding])),   // Business Suite (calls = Riyeser Link)
+  users_included: M.users_included,
+  extra_user: M.extra_user,
+  tills_included: M.tills_included,
+  extra_till: M.extra_till,
+  extra_company: M.extra_company,
 };
 // What each collection costs (founding price) and its list price, for the collection pages and the pricing page.
-export const COLLECTION_PRICE = { free: 0, pro: 15, business: 25 };
-export const COLLECTION_LIST = { pro: 29, business: 49 };
+export const COLLECTION_PRICE = { free: 0, pro: M.plans.pro.founding, business: M.plans.business.founding };
+export const COLLECTION_LIST = { pro: M.plans.pro.list, business: M.plans.business.list };
 // The paid programs, in the order they're listed: [module id, name].
 export const PAID = [['invoices', 'Invoices'], ['basic', 'Accounting Basics'], ['plus', 'Accounting Plus'], ['bookings', 'Bookings'], ['calls', 'Riyeser Link'], ['payroll', 'Payroll'], ['pos', 'POS'], ['as_built', 'As Built'], ['estimate', 'Riyeser Estimate'], ['pdf', 'PDF'], ['documents', 'Documents']];
 export const LOWEST = Math.min(...PLANS.map((p) => p.founding));

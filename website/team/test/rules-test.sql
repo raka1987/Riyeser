@@ -3170,11 +3170,17 @@ do $$ declare r json; v1 int; begin
   r := public.hq_price_draft('{"plan_pro": 35, "plan_pro_founding": 15, "plan_business": 55, "plan_business_founding": 25, "founding_places": 500, "founding_months": 12, "users_included": 5, "extra_user": 6, "tills_included": 2, "extra_till": 15, "extra_company": 10}'::jsonb, 'New list prices for 2027');
   assert r -> 'draft' ->> 'note' = 'New list prices for 2027' and (r -> 'draft' -> 'prices' ->> 'plan_pro')::numeric = 35 and (r -> 'draft' -> 'prices' ->> 'basic')::numeric = 10, 'draft saved (the old per-program figures carried over)';
   assert public.riyeser_price('plan_pro') = 29, 'a draft changes nothing';
+  assert (public.published_prices() ->> 'version')::int = 1 and (public.published_prices() -> 'plans' -> 'pro' ->> 'list')::numeric = 29,
+    'the public price list never shows a draft (FIX-02)';
   begin perform public.hq_price_publish((r -> 'draft' ->> 'id')::int + 1); raise exception 'published a stale draft';
   exception when others then assert sqlerrm like 'The draft changed%', sqlerrm; end;
   r := public.hq_price_publish((r -> 'draft' ->> 'id')::int);
   assert (r ->> 'current')::int > 1 and json_typeof(r -> 'draft') = 'null' and json_array_length(r -> 'versions') = 2 and public.riyeser_price('plan_pro') = 35, format('published: %s', r);
   assert exists (select 1 from public.hq_audit where action = 'prices.publish' and (details ->> 'was')::int = 1), 'in the HQ history';
+  -- the public price list follows the published version, public fields only (FIX-02)
+  assert (public.published_prices() ->> 'version')::int = (r ->> 'current')::int and (public.published_prices() -> 'plans' -> 'pro' ->> 'list')::numeric = 35
+    and (public.published_prices() ->> 'extra_user')::numeric = 6 and public.published_prices()::jsonb ?& array['plans', 'founding', 'trial_days', 'yearly_months_charged']
+    and not public.published_prices()::jsonb ? 'prices' and not public.published_prices()::text like '%basic%', format('public price list: %s', public.published_prices());
   perform set_config('pay.v2', r ->> 'current', false);
 end $$;
 -- the paying business keeps version 1; a business that hasn't paid yet gets the new prices

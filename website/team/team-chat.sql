@@ -1866,6 +1866,28 @@ begin
   return r;
 end $$;
 
+-- ---------------------------------------------------------------- Public price list (FIX-02)
+-- What new buyers pay today: the newest published price version, public fields only (no drafts, no business's own
+-- prices, no counts). The website's build (website/fetch-prices.mjs -> website/price-manifest.json) and, later,
+-- Riyeser Central read it for what they show. Quotes stay server-side: billing_quote is what's charged.
+create or replace function public.published_prices() returns json
+  language sql stable security definer set search_path = public as $$
+  select json_build_object(
+    'schema', 1, 'version', v.id, 'published_at', v.published_at, 'currency', 'USD', 'per', 'business per month',
+    'plans', json_build_object(
+      'pro', json_build_object('list', (v.prices ->> 'plan_pro')::numeric, 'founding', (v.prices ->> 'plan_pro_founding')::numeric),
+      'business', json_build_object('list', (v.prices ->> 'plan_business')::numeric, 'founding', (v.prices ->> 'plan_business_founding')::numeric)),
+    'users_included', (v.prices ->> 'users_included')::int, 'extra_user', (v.prices ->> 'extra_user')::numeric,
+    'tills_included', (v.prices ->> 'tills_included')::int, 'extra_till', (v.prices ->> 'extra_till')::numeric,
+    'extra_company', (v.prices ->> 'extra_company')::numeric,
+    'founding', json_build_object('places', (v.prices ->> 'founding_places')::int, 'months', (v.prices ->> 'founding_months')::int),
+    'trial_days', 90, 'yearly_months_charged', 10)
+  from (select id, published_at, public.riyeser_price_defaults() || prices as prices from price_versions
+        where status = 'published' order by published_at desc, id desc limit 1) v
+$$;
+revoke all on function public.published_prices() from public;
+grant execute on function public.published_prices() to anon, authenticated;
+
 -- ---------------------------------------------------------------- HQ Products & Pricing: price versions
 -- Prices change as versions: one draft at a time, then Publish. New buyers get the newest published version; a business
 -- keeps the version it bought at (company_plans.price_version) until HQ moves it. Seeing it: licences.view; changing it:

@@ -24,6 +24,7 @@
 //            online = needs the internet
 // No row may say a feature is encrypted, compliant, certified, tested on a device or tax-correct unless the code or a
 // test shows it. When in doubt, say "not yet verified".
+import { COLLECTION_PRICE, usd } from '../prices.mjs';   // prices from HQ's published list (FIX-02)
 
 export const STATUS = {
   available: { label: 'Available', cls: 'st-ok', note: 'In the current release.' },
@@ -274,10 +275,10 @@ export const FAQ = {
     ['Does it work without the internet?', 'Yes. You need the internet only to download or update programs and for Online connections.']],
   documents: [['Where are my documents kept?', 'In ordinary Windows folders on your PC or on a shared network folder you choose. Nothing is uploaded to Riyeser.'],
     ['Can I share a link to a document?', 'Not yet. Share links and cloud sync are planned. For now, print it or attach it to an email.']],
-  invoices: [['What does it cost?', 'Part of Pro Tools: US$15 a month per business for every Pro Tool after a 90-day free trial (founding price), with 5 users included and unlimited quotes, invoices, customers and payments. Businesses that used it free before keep it free.'],
+  invoices: [['What does it cost?', 'Part of Pro Tools: ' + usd(COLLECTION_PRICE.pro) + ' a month per business for every Pro Tool after a 90-day free trial (founding price), with 5 users included and unlimited quotes, invoices, customers and payments. Businesses that used it free before keep it free.'],
     ['Can it send recurring invoices?', 'No, not yet. Make a copy of last month\'s invoice instead.'],
     ['What tax does it use?', 'Your country\'s: pick it when you set up, and it fills in the tax name, rate and tax number label, currency, financial year, date format and time zone. Check them and confirm; you can change anything and add your own tax codes. Rates are a starting point: check them with your accountant or tax office.']],
-  pdf: [['What does it cost?', 'Part of Pro Tools: US$15 a month per business for every Pro Tool after a 90-day free trial (founding price), with 5 users included. Businesses that used it free before keep it free.'],
+  pdf: [['What does it cost?', 'Part of Pro Tools: ' + usd(COLLECTION_PRICE.pro) + ' a month per business for every Pro Tool after a 90-day free trial (founding price), with 5 users included. Businesses that used it free before keep it free.'],
     ['Does Redact really remove the text?', 'Yes: Redact removes what is underneath, not just covers it. White-out only covers it. Check the saved file before you send it.']],
   'accounting-basics': [['Basics or Plus?', 'Basics covers invoices, bills, stock and simple money in and out. Choose Plus for bank reconciliation, journals, jobs, budgets and the full set of reports. You pay for one, never both.'],
     ['Does it connect to my bank?', 'Not directly. Live bank feeds are not supported. Accounting Plus imports bank statements saved as CSV files.'],
@@ -290,7 +291,7 @@ export const FAQ = {
     ['Can I set up repeating bookings?', 'Not yet: recurring bookings, cancellation fees and calendar sync (Google, Outlook) are not supported.']],
   estimate: [['When does the free trial start?', 'The 90 days start the first time you use Riyeser Estimate, not when you install it.'],
     ['How accurate is measuring on the map?', 'Satellite imagery can be years old and roof pitch can\'t be seen from above: check sizes on site before you order materials.'],
-    ['Is it priced on its own?', 'No. Riyeser Estimate comes with Pro Tools: US$15 a month (founding price) for every Pro Tool after its free trial, with 5 users included.']],
+    ['Is it priced on its own?', 'No. Riyeser Estimate comes with Pro Tools: ' + usd(COLLECTION_PRICE.pro) + ' a month (founding price) for every Pro Tool after its free trial, with 5 users included.']],
   link: [['Can I call outside phone numbers?', 'No. Riyeser Link calls are between your own people and branches. Keep a mobile or normal phone line for customers and for emergencies.'],
     ['Does it need the internet?', 'Yes. Chat, files and calls go through Riyeser\'s online service.'],
     ['What is the difference with Riyeser Link Office?', 'Riyeser Link is the chat and calls app. Riyeser Link Office is the office phone system for desk phones, on one PC at the office. It comes with Riyeser Link.']],

@@ -41,7 +41,10 @@ do $$ declare extra text; begin
       -- the public booking page (Bookings release, 30 Nov 2026): only a published page's own services and free times,
       -- first names only; booking checked like the office and rate-limited per address and contact; the customer's
       -- link (a 48-hex code, stored hashed, expires) shows and cancels only that booking (bookings-release-test.sql)
-      'bk_public_book', 'bk_public_cancel', 'bk_public_manage', 'bk_public_page', 'bk_public_slots');
+      'bk_public_book', 'bk_public_cancel', 'bk_public_manage', 'bk_public_page', 'bk_public_slots',
+      -- the public price list (FIX-02): the newest published price version's public fields only; no drafts, no
+      -- business's own price version, no counts (rules-test.sql checks what it holds)
+      'published_prices');
   assert extra is null, 'unreviewed functions signed-out visitors can run: ' || extra;
 end $$;
 
