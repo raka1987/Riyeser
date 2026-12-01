@@ -151,7 +151,7 @@ const layout = () => {
   // 12. dark: the same pages, nothing cut off
   { const pg = await start(1366, 768, { theme: 'dark' }); await unlock(pg);
     for (const [s, t] of [['overview', ''], ['people', 'everyone'], ['security', 'overview']]) { await go(pg, s, t); assert.deepStrictEqual(await pg.evaluate(layout), [], `dark ${s}`); }
-    assert.strictEqual(await pg.evaluate(() => getComputedStyle(document.querySelector('#mgopen')).getPropertyValue('--cc-bg').trim()), '#0d1628', 'Central\'s dark colours');
+    assert.strictEqual(await pg.evaluate(() => getComputedStyle(document.querySelector('#mgopen')).getPropertyValue('--cc-bg').trim()), '#0b1220', 'the shared dark colours (tokens.json)');
     if (out) await pg.screenshot({ path: `${out}/cc-web-overview-dark-1366.png` }); await pg.close(); }
   console.log('Simple and Full, light and dark: ok');
   assert.deepStrictEqual(errs, [], 'no script errors');

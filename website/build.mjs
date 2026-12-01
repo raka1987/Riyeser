@@ -1095,7 +1095,7 @@ function page({ path, title, description, active, body, noindex = false, jsonld 
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${esc(title)}"><meta name="twitter:description" content="${esc(metaDesc(description))}"><meta name="twitter:image" content="${SITE}/${ogImage}">
 <link rel="canonical" href="${url}">
 ${iconLinks(up, icon)}${path === 'index.html' && VERIFY.google ? `\n<meta name="google-site-verification" content="${esc(VERIFY.google)}">` : ''}${path === 'index.html' && VERIFY.bing ? `\n<meta name="msvalidate.01" content="${esc(VERIFY.bing)}">` : ''}${ld.length && !noindex ? `\n<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@graph': ld }).replace(/</g, '\\u003c')}</script>` : ''}
-<link rel="stylesheet" href="${up}assets/site.css">
+<link rel="stylesheet" href="${up}assets/tokens.css"><link rel="stylesheet" href="${up}assets/site.css">
 ${path === 'index.html' && SERVICES_MOVED && ASBUILT ? `<script>/* As Built now lives at ${SERVICES_APP}/ - forward its old links: demo and sign-in links,
    project and QR links (#/p/...), sign-in emails (#access_token, ?code=) and the installed app (start screen icon). */
 (function(){var s=location.search,h=location.hash,app=false;try{app=matchMedia('(display-mode: standalone)').matches}catch(e){}
@@ -1781,7 +1781,7 @@ const bookShell = (title) => withCsp(`<!doctype html>
 <meta property="og:title" content="Book online">
 <meta property="og:description" content="Choose a service and an available appointment time. No account needed.">
 ${iconLinks(BASE)}
-<link rel="stylesheet" href="${BASE}book/book.css?v=${stamp8(bookCss)}">
+<link rel="stylesheet" href="${BASE}assets/tokens.css"><link rel="stylesheet" href="${BASE}book/book.css?v=${stamp8(bookCss)}">
 </head>
 <body data-base="${BASE}">
 <div class="wrap" id="app"><p class="foot">Loading…</p></div>
@@ -1841,7 +1841,7 @@ writeFileSync(join(OUT, 'sign', 'index.html'), withCsp(`<!doctype html>
 <title>Sign a document · Riyeser</title>
 <meta name="description" content="Read and sign a document someone sent you with Riyeser PDF: an electronic signature with an audit trail.">
 ${iconLinks(BASE)}
-<link rel="stylesheet" href="${BASE}sign/sign.css?v=${stamp8(signCss)}">
+<link rel="stylesheet" href="${BASE}assets/tokens.css"><link rel="stylesheet" href="${BASE}sign/sign.css?v=${stamp8(signCss)}">
 </head>
 <body>
 <a class="skip" href="#main">Skip to the document</a>

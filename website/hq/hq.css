@@ -1,7 +1,7 @@
 :root {
-  --ink: #0f1d3d; --text: #2c3a5a; --muted: #64708a; --line: #e3e8f1; --bg: #f4f6fa; --card: #fff;
-  --nav: #0f2150; --blue: #0b5cff; --blue-l: #e6efff; --bar: #3b6fe0; --bar-hover: #1f4fc4;
-  --ok: #15803d; --ok-l: #dcfce7; --warn: #b45309; --warn-l: #fef3c7; --bad: #b91c1c; --bad-l: #fee2e2;
+  --ink: var(--r-ink, #0f1d3d); --text: var(--r-text, #2c3a5a); --muted: var(--r-muted, #64708a); --line: var(--r-border, #e3e8f1); --bg: var(--r-bg, #f4f6fa); --card: var(--r-surface, #fff);
+  --nav: #0f2150; --blue: var(--r-brand, #0b5cff); --blue-l: var(--r-brand-soft, #e6efff); --bar: #3b6fe0; --bar-hover: #1f4fc4;
+  --ok: var(--r-ok, #15803d); --ok-l: var(--r-ok-soft, #dcfce7); --warn: var(--r-warn, #b45309); --warn-l: var(--r-warn-soft, #fef3c7); --bad: var(--r-bad, #b91c1c); --bad-l: var(--r-bad-soft, #fee2e2);
   font-family: "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, -apple-system, Roboto, Arial, sans-serif;
 }
 * { box-sizing: border-box; }

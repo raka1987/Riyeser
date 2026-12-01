@@ -1,8 +1,8 @@
 :root {
-  --ink: #0f1d3d; --text: #2c3a5a; --muted: #5b6782; --line: #e3e8f1; --bg: #f4f6fa; --card: #fff;
+  --ink: var(--r-ink, #0f1d3d); --text: var(--r-text, #2c3a5a); --muted: var(--r-muted, #5b6782); --line: var(--r-border, #e3e8f1); --bg: var(--r-bg, #f4f6fa); --card: var(--r-surface, #fff);
   --side: #1a1240; --side-2: #2a1d5e; --side-ink: #ece8ff; --side-muted: #b3a9e0;
-  --brand: #a21caf; --brand-2: #86198f; --brand-l: #fae8ff; --blue: #0b5cff; --ok: #15803d;
-  --panel: #fff; --panel-2: #f3f5fa; --hover: #f1f4f9; --field: #fff; --field-line: #cfd6e4; --bubble: #f1f4f9; --top: #fff;
+  --brand: #a21caf; --brand-2: #86198f; --brand-l: #fae8ff; --blue: var(--r-brand, #0b5cff); --ok: #15803d;
+  --panel: var(--r-surface, #fff); --panel-2: var(--r-surface-2, #f3f5fa); --hover: #f1f4f9; --field: #fff; --field-line: var(--r-field-border, #cfd6e4); --bubble: #f1f4f9; --top: #fff;
   --nav: #1a1240; --nav-ink: #ece8ff; --nav-muted: #b3a9e0; --nav-hover: rgba(255, 255, 255, .08);
   --acc: #6d28d9; --acc-2: #5b21b6; --acc-soft: #ede9fe; --acc-text: #6d28d9; --on-acc: #fff; --shadow: 0 18px 40px -28px rgba(20, 30, 80, .45);
   font-family: "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, -apple-system, Roboto, Arial, sans-serif;
@@ -10,8 +10,8 @@
 /* Riyeser Link themes: Dark (navy/purple, the default) and Light, with an accent colour. The account screens stay light and Riyeser blue. */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --ink: #f1f3fb; --text: #d5dbef; --muted: #a2acca; --line: #263158; --bg: #0b1024; --card: #141c3a;
-  --panel: #10172f; --panel-2: #1a2347; --hover: #1b2550; --field: #0e1530; --field-line: #34406e; --bubble: #1c2650; --top: #0d1330;
+  --ink: var(--r-dark-ink, #f1f3fb); --text: var(--r-dark-text, #d5dbef); --muted: var(--r-dark-muted, #a2acca); --line: var(--r-dark-border, #263158); --bg: var(--r-dark-bg, #0b1024); --card: var(--r-dark-surface, #141c3a);
+  --panel: var(--r-dark-surface, #10172f); --panel-2: var(--r-dark-surface-2, #1a2347); --hover: #1b2550; --field: #0e1530; --field-line: var(--r-dark-field-border, #34406e); --bubble: #1c2650; --top: #0d1330;
   --nav: #0a0f22; --nav-ink: #e2e6f6; --nav-muted: #9aa4c6; --nav-hover: rgba(255, 255, 255, .06);
   --side: #0a0f22; --side-ink: #e2e6f6; --side-muted: #9aa4c6; --shadow: 0 18px 40px -24px rgba(0, 0, 0, .7);
   --acc: #7c3aed; --acc-2: #6d28d9; --acc-soft: rgba(124, 58, 237, .24); --acc-text: #c4b5fd;

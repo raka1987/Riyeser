@@ -2,20 +2,20 @@
 :root {
   /* Riyeser brand (matches riyeser.com assets/site.css) */
   --navy: #0a1a4f;
-  --blue: #0b5cff;
-  --blue-600: #0846d8;
-  --blue-50: #e6f0ff;
+  --blue: var(--r-brand, #0b5cff);
+  --blue-600: var(--r-brand-hover, #0846d8);
+  --blue-50: var(--r-brand-soft, #e6f0ff);
   --surface: #f3f7fe;
   --border: #d9e3f3;
   --white: #FFFFFF;
   --text: #0a1a4f;
   --muted: #56627e;
-  --danger: #B42318;
-  --danger-50: #FEF3F2;
+  --danger: var(--r-bad, #B42318);
+  --danger-50: var(--r-bad-soft, #FEF3F2);
   --warn: #8A5300;
   --warn-50: #FFF7E6;
-  --ok: #0B7A3E;
-  --ok-50: #ECFDF3;
+  --ok: var(--r-ok, #0B7A3E);
+  --ok-50: var(--r-ok-soft, #ECFDF3);
   --radius: 10px;
   --radius-sm: 8px;
   --radius-lg: 12px;
