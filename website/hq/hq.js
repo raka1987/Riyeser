@@ -764,6 +764,11 @@
           entity: JSON.parse(JSON.stringify(entity)), bank_ready: !!entity.bank.account_number, grace_days: settings['billing.grace_days'],
           practice_businesses: paypalSeen.env === 'live' ? [...new Set(bOrders.filter((o) => o.method === 'paypal' && o.paypal_env === 'sandbox' && !o.practice_cleared_at).map((o) => o.workspace_id))]
             .map((w) => ({ workspace_id: w, business: (cos.find((c) => c.id === w) || {}).name, orders: practiceOf(w).map((o) => o.ref) })) : [], can_clear_practice: me().role === 'owner',
+          // FIX-03: every PayPal subscription that could still charge
+          paypal_subscriptions: bOrders.filter((o) => o.method === 'paypal' && ['pending', 'active', 'payment_failed', 'suspended'].includes(o.status) && !o.practice_cleared_at)
+            .map((o) => { const c = cos.find((x) => x.id === o.workspace_id) || {}; return { workspace_id: o.workspace_id, business: c.name, ref: o.ref, env: o.paypal_env || 'live', status: o.status, billing: o.billing,
+              amount: o.amount, first_amount: o.first_amount ?? null, next_charge_at: o.next_charge_at || null, price_version: o.price_version ?? 1, modules: o.modules, created_at: o.created_at, account_kind: c.account_kind || 'customer',
+              payment_test: (o.modules || []).includes('payment_test'), older_prices: false }; }),
           can_mark_paid: P.includes('licences.manage'), can_edit_entity: me().role === 'owner', entity_pending: null,
           can_send_docs: P.includes('licences.manage') }; },
       async markPaid(ref, bankRef, amount) { need('licences.manage'); const o = bOrders.find((x) => x.ref === String(ref).trim().toUpperCase() && x.method === 'bank');
@@ -1762,12 +1767,25 @@
       <p class="small">They don't stop anyone paying for real. Clear them so the programs they paid for go back to their free trial.${b.can_clear_practice ? '' : ' Only the Owner can clear them.'}</p>
       <div class="alrow">${list.map((x) => `<button class="lnk" data-goco="${esc(x.workspace_id)}" data-cptab="money">${esc(x.business || 'A business')} <small>${esc((x.orders || []).join(', '))}</small></button>`).join('')}</div></div>`;
   }
+  // FIX-03: every PayPal subscription that could still charge someone, so none is a surprise (live or practice; the prices
+  // it was sold at). The owner (1 Dec 2026): there are no real PayPal subscribers yet; all of these were tests.
+  function paypalSubsCard(b) {
+    const list = b.paypal_subscriptions; if (!Array.isArray(list)) return '';
+    const kind = (x) => x.env === 'sandbox' ? '<span class="pill">Practice</span>' : x.payment_test ? '<span class="pill">US$1 payment test</span>' : x.account_kind && x.account_kind !== 'customer' ? '<span class="pill">Test account</span>' : '<span class="pill warn">Live</span>';
+    return `<div class="card scroll" id="ppSubsCard"><h3>PayPal subscriptions <small>· ${num(list.length)} that could still charge · nothing older is charged by surprise</small></h3>
+      ${list.length ? `<table class="tbl" id="ppSubsTbl"><thead><tr><th>Business</th><th>Subscription</th><th>Kind</th><th>Status</th><th class="r">Amount</th><th>Next charge</th><th>Prices</th></tr></thead><tbody>
+        ${list.map((x) => `<tr><td><button class="lnk" data-goco="${esc(x.workspace_id)}" data-cptab="money">${esc(x.business || 'A business')}</button></td><td class="nowrap">${esc(x.ref)}<small>${esc(x.billing || '')}</small></td>
+          <td>${kind(x)}</td><td>${esc(String(x.status).replace('_', ' '))}</td><td class="r nowrap">${money(x.first_amount != null && x.first_amount < x.amount ? x.first_amount : x.amount)}${x.first_amount != null && x.first_amount < x.amount ? `<small>then ${money(x.amount)}</small>` : ''}</td>
+          <td class="nowrap">${x.next_charge_at ? esc(day(x.next_charge_at)) : '—'}</td><td>${x.older_prices ? '<span class="pill warn">Older price list</span>' : `Version ${esc(String(x.price_version || 1))}`}</td></tr>`).join('')}</tbody></table>
+        <p class="muted small">Practice ones: <b>Clear practice payments</b> above (Owner). A live test subscription: the business's owner cancels it in Riyeser Link → Billing, which also cancels it at PayPal.</p>`
+        : '<p class="muted small" id="ppSubsNone">None. No PayPal subscription can charge anyone.</p>'}</div>`;
+  }
   async function payments() {
     main('<p class="muted">Loading…</p>');
     const [b, st] = await Promise.all([api.billing(), api.paypalStatus()]);
     const m = main(`<h2>Invoices &amp; payments</h2><p class="sub">PayPal subscriptions and bank transfers. All amounts in US dollars. PayPal ids show only their last 6 characters.</p>
       <div class="grid g2">${paypalCard(st, b.paypal)}<div class="card"><h3>At a glance</h3><div class="tiles mtiles">${tile('Failed payments', num(b.failed.length), `grace ${num(b.grace_days)} days`)}${tile('Unpaid invoices', num(b.unpaid.length), 'bank transfer')}${tile('Payments', num(b.payments.filter((p) => p.status === 'completed').length), 'latest 100')}</div></div></div>
-      ${practiceCard(b)}
+      ${practiceCard(b)}${paypalSubsCard(b)}
       <div class="card scroll" id="failedCard"><h3>Failed payments <small>· PayPal couldn't take the money; the programs work until the date shown</small></h3>${b.failed.length ? ordersTable(b.failed, 'failedTbl', true, false) : '<p class="muted small">None. 🎉</p>'}</div>
       <div class="card scroll" id="unpaidCard"><h3>Unpaid invoices <small>· bank transfer; mark paid when the money is in the bank</small></h3>${b.unpaid.length ? ordersTable(b.unpaid, 'unpaidTbl', true, b.can_mark_paid) : '<p class="muted small">None.</p>'}</div>
       <div class="card scroll" id="paysCard"><h3>Payments</h3>${b.payments.length ? paysTable(b.payments, 'paysTbl', true) : '<p class="muted small">No payments yet.</p>'}</div>

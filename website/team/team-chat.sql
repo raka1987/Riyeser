@@ -6864,6 +6864,17 @@ begin
        from (select o.workspace_id, array_agg(o.ref order by o.created_at) refs from billing_orders o where o.method = 'paypal' and o.paypal_env = 'sandbox' and o.practice_cleared_at is null
              group by o.workspace_id) q join workspaces w on w.id = q.workspace_id) else '[]'::json end,
     'can_clear_practice', hq_is_owner(),
+    -- FIX-03: every PayPal subscription that could still charge (or is waiting to start), live or practice, with the
+    -- prices it was sold at, so nothing older is charged by surprise. Owner, 1 Dec 2026: there are no real PayPal
+    -- subscribers; every one so far was a test (practice ones are cleared above; live test ones are cancelled by the
+    -- business owner under Billing, which also cancels at PayPal).
+    'paypal_subscriptions', (select coalesce(json_agg(json_build_object('workspace_id', w.id, 'business', w.name, 'ref', o.ref,
+         'env', o.paypal_env, 'status', o.status, 'billing', o.billing, 'amount', o.amount, 'first_amount', o.first_amount,
+         'next_charge_at', o.next_charge_at, 'price_version', o.price_version, 'modules', to_json(o.modules), 'created_at', o.created_at,
+         'account_kind', w.account_kind, 'payment_test', 'payment_test' = any (o.modules),
+         'older_prices', coalesce(o.price_version, 0) < coalesce(price_version_now(), 1)) order by o.created_at), '[]')
+       from billing_orders o join workspaces w on w.id = o.workspace_id
+       where o.method = 'paypal' and o.status in ('pending', 'active', 'payment_failed', 'suspended') and o.practice_cleared_at is null),
     'entity', (billing_entity_now()).details,
     'bank_ready', coalesce(nullif(trim((billing_entity_now()).details #>> '{bank,account_number}'), ''), '') <> '',
     'grace_days', hq_setting_num('billing.grace_days', 7),

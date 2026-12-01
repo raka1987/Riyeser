@@ -24,6 +24,10 @@ const BASE = (process.env.HQ_URL || 'http://127.0.0.1:8090').replace(/\/$/, '');
   check(/Practice payments to clear/.test(await text('#practiceCard')) && /RI-10001/.test(await text('#practiceCard')), `practice card: ${await text('#practiceCard')}`);
   check(/Practice payment \(test\)/.test(await text('#failedCard')), 'the left-over practice subscription is labelled "Practice payment (test)"');
   if (out) { fs.mkdirSync(out, { recursive: true }); await (await pg.$('#practiceCard')).screenshot({ path: `${out}/hq-practice-card-1366.png` }); }
+  // FIX-03: every PayPal subscription that could still charge, with what it is and the prices it was sold at
+  const subs = await text('#ppSubsCard');
+  check(/PayPal subscriptions/.test(subs) && /RI-10001/.test(subs) && /Practice/.test(subs) && /Version \d|Older price list/.test(subs), `PayPal subscriptions card: ${subs.slice(0, 200)}`);
+  const rowsBefore = await pg.$$eval('#ppSubsTbl tbody tr', (r) => r.length);
   // Bought now
   await pg.goto(`${BASE}/hq/?demo&pplive#/company/w1/money`); await pg.waitForSelector('#coBilling');
   check(/Bought now \(ended trial early\)/.test(await text('#coOrders')), 'Buy now order: "Bought now (ended trial early)"');
@@ -42,6 +46,9 @@ const BASE = (process.env.HQ_URL || 'http://127.0.0.1:8090').replace(/\/$/, '');
   await pg.click('#pxGo'); await pg.waitForSelector('#restorePractice');
   check(/Practice payments cleared \(RI-10001\)/.test(await flash()), `flash: ${await flash()}`);
   check(/Cleared \(test\)/.test(await text('#coOrders')), 'the order shows "Cleared (test)"');
+  await pg.goto(`${BASE}/hq/?demo&pplive#/payments`); await pg.waitForSelector('#ppSubsCard');
+  check(!/RI-10001/.test(await text('#ppSubsCard')) && (await pg.$$eval('#ppSubsTbl tbody tr', (r) => r.length).catch(() => 0)) === rowsBefore - 1, 'cleared practice: off the PayPal subscriptions list');
+  await pg.goto(`${BASE}/hq/?demo&pplive#/company/g12/money`); await pg.waitForSelector('#restorePractice');
   check(liveBefore.length > 0, 'orders listed before');
   await pg.goto(`${BASE}/hq/?demo&pplive#/company/w2/money`); await pg.waitForSelector('#coBilling');
   check(/Active/.test(await text('#coOrders')) && !/Cleared/.test(await text('#coOrders')), 'another business\'s live PayPal subscription untouched');
