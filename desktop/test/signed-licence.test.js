@@ -245,10 +245,12 @@ test('Central: before the licence function is switched on, it saves the unsigned
 });
 
 test('the prices in the locked messages are riyeser.com\'s (website/prices.mjs)', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', '..', 'website', 'prices.mjs'), 'utf8');
+  // pricing v4: two plans; each program's message shows its plan's founding price (website/price-manifest.json)
+  const man = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'website', 'price-manifest.json'), 'utf8'));
+  const business = ['plus', 'bookings', 'calls', 'payroll', 'pos'];
   for (const [id, text] of Object.entries(licence.MODULE_PRICES)) {
-    const m = new RegExp(`\\b${id}:\\s*(\\d+)`).exec(src);
-    assert.ok(m, `${id} in prices.mjs`); assert.strictEqual(text, `US$${m[1]}/month`, id);
+    const plan = man.plans[business.includes(id) ? 'business' : 'pro'];
+    assert.ok(plan && plan.founding, `${id}: its plan in price-manifest.json`); assert.strictEqual(text, `US$${plan.founding}/month`, id);
   }
   assert.match(licence.lockedText('payroll'), /You can still open, see and print everything\..*\(Business Suite, US\$25\/month\)/);
 });
