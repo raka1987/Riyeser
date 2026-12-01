@@ -45,10 +45,12 @@ export const rIcon = (k, cls) => ic(RI[k] || RI.stack, cls);
 
 const colById = (id) => COLLECTIONS.find((c) => c.id === id);
 /** A collection's mark: the brand guide's icon where there is one (Pro Tools crown, Business briefcase). */
-const colMark = (c, up, cls = '') => c.mark ? `<img class="rcol-mark${cls}" src="${up}assets/apps/${c.mark}.png" alt="" width="64" height="64">` : `<span class="rcol-ic${cls}">${rIcon(c.icon)}</span>`;
+// Option 1 icons (Phase 5): SVG on the web. Product ids map to icon keys (As Built's id is services).
+const iconKey = (k) => (k === 'services' ? 'as-built' : k);
+const colMark = (c, up, cls = '') => c.mark ? `<img class="rcol-mark${cls}" src="${up}assets/icons/${iconKey(c.mark)}.svg" alt="" width="64" height="64">` : `<span class="rcol-ic${cls}">${rIcon(c.icon)}</span>`;
 const link = (p, up) => (p.href.startsWith('/') ? p.href : up + p.href);
 const tgt = (p) => (p.newTab ? ' target="_blank" rel="noopener"' : '');
-const logo = (p, up, size = 44, cls = 'rlogo') => `<img class="${cls}" src="${up}assets/apps/${p.logo}.png" alt="" width="${size}" height="${size}" loading="lazy">`;
+const logo = (p, up, size = 44, cls = 'rlogo') => `<img class="${cls}" src="${up}assets/icons/${iconKey(p.logo)}.svg" alt="" width="${size}" height="${size}" loading="lazy">`;
 /** What a product costs, in a few words (from prices.mjs). */
 export const priceLabel = (p) => {
   if (p.status === 'dev') return 'In development';
@@ -75,8 +77,8 @@ export function header(up, active, { industries, resources }) {
     const live = all.filter((p) => p.status !== 'dev'), soon = all.filter((p) => p.status === 'dev');
     const price = c.id === 'free' ? 'Free, no account' : `${usd(COLLECTION_PRICE[c.id])} a month for all ${c.name} programs*`;
     return `<div class="rmenu-col c-${c.id}"><a class="rmenu-ch" href="${up}${c.href}">${colMark(c, up, ' sm')}<span><b>${esc(c.name)}</b><small>${esc(price)}</small></span></a>
-      <div class="rmenu-items">${live.map((p) => `<a href="${link(p, up)}"${tgt(p)}><img src="${up}assets/apps/${p.logo}.png" alt="" width="30" height="30" loading="lazy"><span><b>${esc(p.name)}</b><small>${esc(p.summary)}</small></span></a>`).join('')}</div>
-      ${soon.length ? `<p class="rmenu-soonh">Coming soon</p><div class="rmenu-soon">${soon.map((p) => `<a href="${link(p, up)}"${tgt(p)}><img src="${up}assets/apps/${p.logo}.png" alt="" width="20" height="20" loading="lazy"><span>${esc(p.name)}</span></a>`).join('')}</div>` : ''}
+      <div class="rmenu-items">${live.map((p) => `<a href="${link(p, up)}"${tgt(p)}><img src="${up}assets/icons/${iconKey(p.logo)}.svg" alt="" width="30" height="30" loading="lazy"><span><b>${esc(p.name)}</b><small>${esc(p.summary)}</small></span></a>`).join('')}</div>
+      ${soon.length ? `<p class="rmenu-soonh">Coming soon</p><div class="rmenu-soon">${soon.map((p) => `<a href="${link(p, up)}"${tgt(p)}><img src="${up}assets/icons/${iconKey(p.logo)}.svg" alt="" width="20" height="20" loading="lazy"><span>${esc(p.name)}</span></a>`).join('')}</div>` : ''}
       <a class="rmenu-colall" href="${up}${c.href}">All ${esc(c.name)} (${all.length}) ${rIcon('arrow')}</a></div>`;
   };
   const menus = `<li class="rdd"><button type="button" class="rnav-btn${['business', 'pro', 'programs'].includes(active) ? ' on' : ''}" aria-expanded="false" aria-controls="rm-prog">Programs ${rIcon('down', 'ri dn')}</button>
@@ -99,7 +101,7 @@ export function header(up, active, { industries, resources }) {
   <div class="rsearch-row">${rIcon('search')}<label class="sr-only" for="rsearch-q">Search products</label><input id="rsearch-q" type="search" placeholder="Search products and tasks, e.g. payroll, QR, PDF to Word" autocomplete="off"><button type="button" class="ricon-btn" id="rsearch-close" aria-label="Close search">${rIcon('close')}</button></div>
   <ul class="rsearch-res" id="rsearch-res" aria-live="polite"></ul>
   <p class="rsearch-none" id="rsearch-none" hidden>No products match. <a href="${up}products.html">See all products</a></p></div></div>
-<script type="application/json" id="rcat">${JSON.stringify(PRODUCTS.filter((p) => !p.hidden).map((p) => ({ n: p.name, s: p.summary, t: p.tasks, c: colById(p.collection).name, d: p.status === 'dev' ? 1 : 0, h: p.href.startsWith('/') ? p.href : up + p.href, l: `${up}assets/apps/${p.logo}.png`, x: p.newTab ? 1 : 0 }))).replace(/</g, '\\u003c')}</script>`;
+<script type="application/json" id="rcat">${JSON.stringify(PRODUCTS.filter((p) => !p.hidden).map((p) => ({ n: p.name, s: p.summary, t: p.tasks, c: colById(p.collection).name, d: p.status === 'dev' ? 1 : 0, h: p.href.startsWith('/') ? p.href : up + p.href, l: `${up}assets/icons/${iconKey(p.logo)}.svg`, x: p.newTab ? 1 : 0 }))).replace(/</g, '\\u003c')}</script>`;
 }
 
 // ---------------- footer ----------------
@@ -119,7 +121,7 @@ export function footer(up, { industries }) {
 // Directory card (mobile redesign spec): no photos; icon and name, a one-line description, then the collection, price
 // or status and a chevron. Products in development get a compact card with "Coming soon".
 export const productCard = (p, up) => `<a class="rcard${p.status === 'dev' ? ' is-dev' : ''}" href="${link(p, up)}"${tgt(p)} data-col="${p.collection}" data-dev="${p.status === 'dev' ? 1 : 0}" data-text="${esc(`${p.name} ${p.summary} ${p.tasks}`.toLowerCase())}" aria-label="${esc(`${p.name}: ${p.summary} ${p.status === 'dev' ? 'Coming soon' : priceLabel(p)}`)}">
-  <img class="rlogo" src="${up}assets/apps/${p.logo}.png" alt="" width="48" height="48" loading="lazy"><span class="rcard-t"><b>${esc(p.name)}</b><span>${esc(p.summary)}</span></span>
+  <img class="rlogo" src="${up}assets/icons/${iconKey(p.logo)}.svg" alt="" width="48" height="48" loading="lazy"><span class="rcard-t"><b>${esc(p.name)}</b><span>${esc(p.summary)}</span></span>
   <span class="rcard-foot">${colPill(p)}${statusPill(p)}${p.status === 'dev' || p.collection === 'free' || p.price === 'free' ? '' : `<span class="rprice">${esc(priceLabel(p))}</span>`}${p.status === 'dev' ? '' : rIcon('chev', 'ri chev')}</span></a>`;
 
 const collectionCard = (c, up, photo, pos = 'center') => `<a class="rcol c-${c.id}" href="${up}${c.href}">
@@ -168,7 +170,7 @@ export function homeBody(up) {
 <section class="rwrap h8-apps" aria-labelledby="apps-h">
   <h2 id="apps-h">Everything you need to do business.</h2>
   <p class="rsub">A connected suite of business applications that work together.</p>
-  <div class="h8-app-grid">${HOME_APPS.map(([id, name, text, short]) => `<a class="h8-app" href="${up}${app(id).href}"><img src="${up}assets/apps/${app(id).logo}.png" alt="" width="52" height="52"><span><small>Riyeser</small><b>${esc(name)}</b></span><em>${esc(text)}</em><i class="h8-short">${esc(short)}</i></a>`).join('')}</div>
+  <div class="h8-app-grid">${HOME_APPS.map(([id, name, text, short]) => `<a class="h8-app" href="${up}${app(id).href}"><img src="${up}assets/icons/${iconKey(app(id).logo)}.svg" alt="" width="52" height="52"><span><small>Riyeser</small><b>${esc(name)}</b></span><em>${esc(text)}</em><i class="h8-short">${esc(short)}</i></a>`).join('')}</div>
   <a class="h8m-free" href="${up}tools/">${rIcon('gift')}<span><b>Free Business Tools</b><small>Everyday tools to save time.</small></span>${rIcon('arrow')}</a>
 </section>
 
@@ -179,7 +181,7 @@ export function homeBody(up) {
 
 <section class="rwrap h8-banners">
   <div class="h8-free"><div><span class="h8-badge free">${rIcon('crown')}Free Tools</span><h2>Useful business tools. Completely free.</h2><p>Everyday tools to save time and get things done.</p></div>
-    <ul class="h8-tools">${HOME_FREE.map(([id, label, logo]) => `<li><a href="${app(id).href}" target="_blank" rel="noopener"><img src="${up}assets/apps/${logo}.png" alt="" width="44" height="44" loading="lazy"><span>${esc(label)}</span></a></li>`).join('')}</ul></div>
+    <ul class="h8-tools">${HOME_FREE.map(([id, label, logo]) => `<li><a href="${app(id).href}" target="_blank" rel="noopener"><img src="${up}assets/icons/${iconKey(logo)}.svg" alt="" width="44" height="44" loading="lazy"><span>${esc(label)}</span></a></li>`).join('')}</ul></div>
   <div class="h8-pro"><div><span class="h8-badge pro">${rIcon('crown')}Pro Tools</span><h2>More power for growing businesses.</h2><p>Advanced tools, extra features and greater control.</p><a class="rbtn white" href="${up}pro/">Explore Pro Tools ${rIcon('arrow')}</a></div>${ROCKET}</div>
 </section>`;
 }
@@ -224,7 +226,7 @@ export function devBody(p, up) {
     <p class="rdev-lead">${esc(p.summary)}</p>
     <div class="rnote"><b>In development.</b> ${esc(p.name)} isn't available yet, so there's no trial or price for it. This page shows what's planned; details may change before it's released.</div>
     <div class="rctas"><a class="rbtn primary" href="/link/?contact">Tell me when it's ready</a><a class="rbtn ghost" href="${up}${c.href}">See ${esc(c.name)} available now</a></div></div>
-    ${p.photo ? `<img class="rdev-ph" src="${up}assets/photos/${p.photo}" alt="" width="560" height="380">` : `<div class="rdev-ph tint c-${p.collection}"><img src="${up}assets/apps/${p.logo}.png" alt="" width="140" height="140"></div>`}</div>
+    ${p.photo ? `<img class="rdev-ph" src="${up}assets/photos/${p.photo}" alt="" width="560" height="380">` : `<div class="rdev-ph tint c-${p.collection}"><img src="${up}assets/icons/${iconKey(p.logo)}.svg" alt="" width="140" height="140"></div>`}</div>
   ${others.length ? `<h2 class="rsec-h">Available now in ${esc(c.name)}</h2><div class="rgrid">${others.map((x) => productCard(x, up)).join('')}</div>` : ''}
 </div></section>`;
 }

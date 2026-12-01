@@ -2,8 +2,8 @@
    No web fonts and nothing from anywhere but riyeser.com and Riyeser's own "sign" function. */
 :root {
   --bg: #f3f7fe; --panel: #fff; --ink: #0a1a4f; --text: #2c3a5a; --muted: #56627e; --line: #d9e3f3; --soft: #f3f7fe;
-  --a: #0b5cff; --a-ink: #0b4ad1; --a-soft: #dfeaff; --on-a: #fff; --navy: #0a1a4f;
-  --ok: #15803d; --ok-soft: #e3f6e9; --err: #b42318; --err-soft: #fdecea; --field: #fff7d6; --field-line: #a37a00; --tag: #6f5300;
+  --a: var(--r-brand, #0b5cff); --a-ink: var(--r-brand-ink, #0b4ad1); --a-soft: var(--r-brand-soft, #dfeaff); --on-a: #fff; --navy: #0a1a4f;
+  --ok: var(--r-ok, #15803d); --ok-soft: var(--r-ok-soft, #e3f6e9); --err: var(--r-bad, #b42318); --err-soft: var(--r-bad-soft, #fdecea); --field: #fff7d6; --field-line: #a37a00; --tag: #6f5300;
   --shadow: 0 1px 2px rgba(15, 29, 61, .05), 0 8px 28px -12px rgba(15, 29, 61, .18);
   --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
   --display: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;

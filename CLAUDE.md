@@ -29,6 +29,15 @@ If a decision here changes, update this file **in the same pull request**.
 - When nothing is charged yet, nothing is deleted when a trial or subscription ends: records stay viewable, new work
   needs a licence.
 
+### Users (seats), owner's rules 2 Dec 2026 (Phase 5)
+- 5 users included **per plan**; the **owner counts**; **one accountant** (job role Bookkeeper, not the owner) is free;
+  someone using programs from both plans takes one user in each. A plan that's off (no program on trial or paid) isn't counted.
+- Enforced in the database (`check_seats`, trigger `members_seat_check`) for every way in, with the business row locked.
+  Waiting invitations and join codes hold a user for 7 days. Extra users only count once a payment is confirmed
+  (`company_plans`). Nobody already in a business is removed or blocked by the count.
+- Email invitations (`person_invite_email`, `accept_invite`): only the invited, confirmed email; the link works once;
+  its secret is stored only as a SHA-256 and wiped from sent emails. Tests: `seats-invites-test.sql`, `seats-race-test.sh`.
+
 ### Where prices live (change them all together, then run the tests)
 `website/prices.mjs` (the source for the website) · `riyeser_price()`, `riyeser_plan_of()`, `riyeser_plan_mods()`,
 `riyeser_plan()` in `website/team/team-chat.sql` · `website/team/team.js` · `website/hq/hq.js` ·

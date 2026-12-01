@@ -2,17 +2,17 @@
    The colours are Riyeser Central's own (central.css :root, light and dark; a test checks they still match), kept
    here under --cc-* names so the page looks the same wherever it is shown. Every class starts with cc-. */
 .cc-root {
-  --cc-bg: #f4f7fc; --cc-panel: #ffffff; --cc-panel-2: #f6f8fc; --cc-line: #e3e8f1; --cc-head: #eef2f8;
-  --cc-text: #13213d; --cc-muted: #5d6a82; --cc-accent: #1d4ed8; --cc-accent-soft: #e8f0fd; --cc-accent-text: #fff;
-  --cc-bad: #c62f2f; --cc-bad-soft: #fdecec; --cc-ok: #15885f; --cc-ok-soft: #e6f5ee; --cc-warn: #b26a00; --cc-warn-soft: #fff4e2;
-  --cc-pln: #6b3fc4; --cc-pln-soft: #f1eafd; --cc-field: #b9c3d6;
+  --cc-bg: var(--r-bg, #f4f7fc); --cc-panel: var(--r-surface, #ffffff); --cc-panel-2: var(--r-surface-2, #f6f8fc); --cc-line: var(--r-border, #e3e8f1); --cc-head: #eef2f8;
+  --cc-text: var(--r-ink, #13213d); --cc-muted: var(--r-muted, #5d6a82); --cc-accent: var(--r-brand, #1d4ed8); --cc-accent-soft: var(--r-brand-soft, #e8f0fd); --cc-accent-text: var(--r-on-brand, #fff);
+  --cc-bad: var(--r-bad, #c62f2f); --cc-bad-soft: var(--r-bad-soft, #fdecec); --cc-ok: var(--r-ok, #15885f); --cc-ok-soft: var(--r-ok-soft, #e6f5ee); --cc-warn: var(--r-warn, #b26a00); --cc-warn-soft: var(--r-warn-soft, #fff4e2);
+  --cc-pln: #6b3fc4; --cc-pln-soft: #f1eafd; --cc-field: var(--r-field-border, #b9c3d6);
   --cc-font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 :root[data-theme="dark"] .cc-root {
-  --cc-bg: #0d1628; --cc-panel: #15213a; --cc-panel-2: #1a2845; --cc-line: #24345a; --cc-head: #1c2a49;
-  --cc-text: #e8eef9; --cc-muted: #9aa9c4; --cc-accent: #4c8dff; --cc-accent-soft: #1d3260; --cc-accent-text: #fff;
-  --cc-bad: #ff8080; --cc-bad-soft: #3a1d26; --cc-ok: #4fd39e; --cc-ok-soft: #14352b; --cc-warn: #ffc163; --cc-warn-soft: #3a2c14;
-  --cc-pln: #c9b3ff; --cc-pln-soft: #2c2350; --cc-field: #3b4d78;
+  --cc-bg: var(--r-dark-bg, #0d1628); --cc-panel: var(--r-dark-surface, #15213a); --cc-panel-2: var(--r-dark-surface-2, #1a2845); --cc-line: var(--r-dark-border, #24345a); --cc-head: #1c2a49;
+  --cc-text: var(--r-dark-ink, #e8eef9); --cc-muted: var(--r-dark-muted, #9aa9c4); --cc-accent: var(--r-dark-brand-hover, #4c8dff); --cc-accent-soft: var(--r-dark-brand-soft, #1d3260); --cc-accent-text: var(--r-dark-on-brand, #fff);
+  --cc-bad: var(--r-dark-bad, #ff8080); --cc-bad-soft: var(--r-dark-bad-soft, #3a1d26); --cc-ok: var(--r-dark-ok, #4fd39e); --cc-ok-soft: var(--r-dark-ok-soft, #14352b); --cc-warn: var(--r-dark-warn, #ffc163); --cc-warn-soft: var(--r-dark-warn-soft, #3a2c14);
+  --cc-pln: #c9b3ff; --cc-pln-soft: #2c2350; --cc-field: var(--r-dark-field-border, #3b4d78);
 }
 .cc-root { display: grid; grid-template-columns: 228px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); height: 100%; min-height: 0; min-width: 0;
   background: var(--cc-bg); color: var(--cc-text); font-family: var(--cc-font); font-size: 14px; line-height: 1.4; text-align: left; -webkit-font-smoothing: antialiased; }
@@ -229,3 +229,22 @@
 .cc-card > .cc-grow { flex: 1 1 220px; } .cc-card .cc-sub { overflow-wrap: anywhere; }
 .cc-sect { margin: 22px 0 10px; font-size: 15px; font-weight: 650; }
 .cc-more-box { margin-top: 10px; } .cc-more-box > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--cc-accent); padding: 4px 0; } .cc-more-box[open] > summary { margin-bottom: 8px; }
+
+/* Phase 5: Users & licences */
+.cc-seat .cc-seatn { margin: 2px 0 8px; display: flex; align-items: baseline; gap: 6px; }
+.cc-seat .cc-seatn b { font-size: 28px; line-height: 1; letter-spacing: -.02em; }
+.cc-seat .cc-seatn span { color: var(--cc-muted); font-size: 13px; }
+.cc-seatbar { display: flex; height: 10px; border-radius: 6px; background: var(--cc-panel-2); border: 1px solid var(--cc-line); overflow: hidden; }
+.cc-seatbar i { display: block; height: 100%; }
+.cc-seatbar i.u, .cc-sw.u { background: var(--cc-accent); }
+.cc-seatbar i.r, .cc-sw.r { background: var(--cc-warn); }
+.cc-sw.f { background: var(--cc-panel-2); border: 1px solid var(--cc-field); }
+.cc-sw { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 6px; vertical-align: 0; box-sizing: border-box; }
+.cc-seatkv { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 12px 0 0; }
+.cc-seatkv div { background: var(--cc-panel-2); border-radius: 8px; padding: 8px 10px; min-width: 0; }
+.cc-seatkv dt { font-size: 11.5px; color: var(--cc-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cc-seatkv dd { margin: 2px 0 0; font-weight: 700; font-size: 16px; } .cc-seatkv dd small { font-weight: 400; font-size: 11.5px; color: var(--cc-muted); }
+.cc-ul { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.55; } .cc-ul li { margin: 3px 0; }
+.cc-seatwarn { margin: 4px 0 8px; }
+@media (max-width: 560px) { .cc-seatkv { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.cc-logo-i { background: none; padding: 0; object-fit: contain; }

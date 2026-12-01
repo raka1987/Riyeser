@@ -2197,8 +2197,8 @@ declare a text;
 begin
   perform hq_need(array['emails.manage']);
   select coalesce(o.to_address, (select email::text from auth.users where id = o.to_user)) into a from email_outbox o
-    where o.id = email_id and o.status in ('held', 'failed');
-  if not found then raise exception 'Only held or failed emails can be sent again.'; end if;
+    where o.id = email_id and o.status in ('held', 'failed') and o.invite_id is null;
+  if not found then raise exception 'Only held or failed emails can be sent again (invitations are resent by the business, with a new link).'; end if;
   if a is null then raise exception 'That email has no address to send to.'; end if;
   update email_outbox set status = 'queued', attempts = 0, last_error = null, to_address = a where id = email_id;
   perform hq_log('email.resend', jsonb_build_object('email_id', email_id));
@@ -13530,3 +13530,377 @@ $$;
 revoke all on function public.hq_product_listings(), public.hq_set_product_listing(text, text, text), public.published_catalogue() from public, anon;
 grant execute on function public.hq_product_listings(), public.hq_set_product_listing(text, text, text) to authenticated;
 grant execute on function public.published_catalogue() to anon, authenticated;
+
+-- ============================================================================================ Phase 5: users (seats) and email invitations
+-- Owner's rules (2 Dec 2026): each plan (Pro Tools, Business Suite) includes 5 users; a person who uses both plans takes one
+-- user in each. The owner counts. One accountant (job role Bookkeeper, not the owner) is free. Extra users are bought
+-- (US$5 a month each, per plan) and only count once the payment is confirmed (company_plans is only changed by a paid
+-- order or by HQ). A plan that is off (no program active or on trial) has no limit to check.
+-- Every way into a business (Business ID, approved request, join code, email invitation) goes through one check, inside a
+-- lock on the business, so two people joining at the same moment can't both take the last user. Waiting invitations and
+-- join codes hold ("reserve") a user until they're used, cancelled or 7 days old. Nobody already in a business is ever
+-- removed or blocked by this: it only stops new people (or more programs) once the plan is full.
+
+create or replace function public.program_plan(p text) returns text language sql immutable as $$
+  select case when p in ('accounting-basics', 'estimate', 'asbuilt') then 'pro'
+              when p in ('accounting', 'pos', 'bookings', 'payroll', 'link') then 'business' end
+$$;
+-- Does a person with these programs need a user in this plan? (owner, or "every program", always does)
+create or replace function public.needs_plan(progs text[], rl text, pl text) returns boolean language sql immutable as $$
+  select rl = 'owner' or progs is null or exists (select 1 from unnest(progs) x where public.program_plan(x) = pl)
+$$;
+create or replace function public.plan_on(ws uuid, pl text) returns boolean
+  language sql stable security definer set search_path = public as $$
+  select exists (select 1 from unnest(riyeser_plan_mods(pl)) m where coalesce((module_state(ws, m) ->> 'active')::boolean, false))
+$$;
+-- Users a business has in a plan: 5 included, or more once paid for (plan users, or HQ's extra users)
+create or replace function public.plan_seats(ws uuid, pl text) returns int
+  language sql stable security definer set search_path = public as $$
+  select greatest(riyeser_price('users_included')::int + coalesce(p.extra_users, 0),
+    coalesce((select max((p.users ->> k)::numeric::int) from unnest(array[pl] || array_remove(riyeser_plan_mods(pl), 'pos')) k
+              where jsonb_typeof(p.users) = 'object' and jsonb_typeof(p.users -> k) = 'number'), 0))
+  from (select 1) x left join company_plans p on p.workspace_id = ws
+$$;
+-- Everyone holding a user: the people in the business, and invitations/codes still waiting. "free" marks the one free accountant.
+create or replace function public.seat_holders(ws uuid, skip_user uuid default null, skip_invite uuid default null)
+  returns table (kind text, id uuid, role text, job_role text, programs text[], free boolean)
+  language sql stable security definer set search_path = public as $$
+  with h as (
+    select 'member'::text kind, m.user_id id, m.role, m.job_role, m.programs, 0 ord, m.joined_at at
+      from members m where m.workspace_id = ws and m.user_id is distinct from skip_user
+    union all
+    select 'invite', i.id, case when i.make_admin then 'admin' else 'member' end, i.job_role, i.programs, 1, i.created_at
+      from person_invites i where i.workspace_id = ws and i.used_at is null and i.cancelled_at is null and i.expires_at > now()
+       and i.id is distinct from skip_invite),
+  f as (select h.kind fk, h.id fid from h where h.job_role = 'bookkeeper' and h.role <> 'owner' order by h.ord, h.at, h.id limit 1)
+  select h.kind, h.id, h.role, h.job_role, h.programs, coalesce(exists (select 1 from f where f.fk = h.kind and f.fid = h.id), false) from h
+$$;
+create or replace function public.seat_used(ws uuid, pl text, skip_user uuid default null, skip_invite uuid default null) returns int
+  language sql stable security definer set search_path = public as $$
+  select count(*)::int from seat_holders(ws, skip_user, skip_invite) h where not h.free and needs_plan(h.programs, h.role, pl)
+$$;
+-- Raises "full" if adding this person (or giving them these programs) needs a user the business doesn't have.
+-- already: plans the person already holds a user in (changing someone's programs only checks the new plans).
+create or replace function public.check_seats(ws uuid, rl text, job text, progs text[], skip_user uuid, skip_invite uuid, already text[] default '{}')
+  returns void language plpgsql stable security definer set search_path = public as $$
+declare pl text; free_acc boolean; n int; cap int;
+begin
+  free_acc := job = 'bookkeeper' and coalesce(rl, 'member') <> 'owner'
+    and not exists (select 1 from seat_holders(ws, skip_user, skip_invite) h where h.free);
+  if free_acc then return; end if;
+  foreach pl in array array['business', 'pro'] loop
+    continue when pl = any (coalesce(already, '{}')) or not needs_plan(progs, coalesce(rl, 'member'), pl) or not plan_on(ws, pl);
+    n := seat_used(ws, pl, skip_user, skip_invite); cap := plan_seats(ws, pl);
+    if n >= cap then
+      raise exception 'All % users on your % plan are taken. Buy another user under People → Users & licences, cancel a waiting invitation, or remove someone first.',
+        cap, case pl when 'pro' then 'Pro Tools' else 'Business Suite' end using errcode = 'RSF01';
+    end if;
+  end loop;
+end $$;
+
+-- One check for every way into a business, with the business locked (parallel joins wait their turn).
+create or replace function public.members_seat_check() returns trigger
+  language plpgsql security definer set search_path = public as $$
+declare had text[];
+begin
+  perform 1 from workspaces where id = new.workspace_id for update;
+  if tg_op = 'INSERT' then
+    perform check_seats(new.workspace_id, new.role, new.job_role, new.programs, new.user_id, null);
+  elsif old.programs is distinct from new.programs or old.job_role is distinct from new.job_role or old.role is distinct from new.role then
+    select coalesce(array_agg(pl), '{}') into had from unnest(array['pro', 'business']) pl
+      where exists (select 1 from seat_holders(new.workspace_id) h where h.kind = 'member' and h.id = old.user_id and not h.free
+                    and needs_plan(h.programs, h.role, pl));
+    perform check_seats(new.workspace_id, new.role, new.job_role, new.programs, new.user_id, null, had);
+  end if;
+  return new;
+end $$;
+drop trigger if exists members_seat_check on public.members;
+create trigger members_seat_check before insert or update of programs, job_role, role on public.members
+  for each row execute function public.members_seat_check();
+
+-- Email invitations: the same person_invites row, bound to one email address. The link's secret is never stored (only
+-- its SHA-256), never logged, and is wiped once used or cancelled; HQ never sees it.
+alter table public.person_invites add column if not exists email text check (email is null or (length(email) <= 254 and email = lower(email)));
+alter table public.person_invites add column if not exists token_hash bytea;
+alter table public.person_invites add column if not exists sent_count int not null default 0;
+alter table public.person_invites add column if not exists last_sent_at timestamptz;
+create unique index if not exists person_invites_token on public.person_invites (token_hash) where token_hash is not null;
+create index if not exists person_invites_email on public.person_invites (workspace_id, email) where email is not null;
+alter table public.email_outbox add column if not exists invite_id uuid;
+revoke select on public.person_invites from authenticated;
+grant select (id, workspace_id, code, display_name, job_role, make_admin, branch_ids, programs, levels, extension, created_by, created_at,
+  expires_at, used_by, used_at, cancelled_at, email, sent_count, last_sent_at) on public.person_invites to authenticated;   -- not token_hash
+
+-- An email invitation's own email, once sent, keeps no working link (so nobody reading the outbox later can use it).
+create or replace function public.email_outbox_scrub_invite() returns trigger language plpgsql as $$
+begin
+  if new.invite_id is not null and new.status = 'sent' and old.status is distinct from 'sent' then
+    new.body_text := 'Invitation to join a business on Riyeser (link removed after sending).';
+    new.body_html := null;
+  end if;
+  return new;
+end $$;
+drop trigger if exists email_outbox_scrub_invite on public.email_outbox;
+create trigger email_outbox_scrub_invite before update of status on public.email_outbox for each row execute function public.email_outbox_scrub_invite();
+
+create or replace function public.mask_email(e text) returns text language sql immutable as $$
+  select case when e is null or position('@' in e) < 2 then e
+    else left(e, 1) || repeat('•', greatest(least(position('@' in e) - 2, 6), 1)) || substr(e, position('@' in e)) end
+$$;
+
+-- Unsent emails for an invitation's old link: never sent, and their link wiped (outbox rows are never deleted).
+create or replace function public.invite_drop_emails(inv uuid, why text) returns void
+  language sql security definer set search_path = public as $$
+  update email_outbox set status = 'failed', last_error = why, body_text = 'Invitation to join a business on Riyeser (link removed: ' || why || ')', body_html = null
+    where invite_id = inv and status in ('queued', 'held', 'failed')
+$$;
+revoke all on function public.invite_drop_emails(uuid, text) from public, anon, authenticated;
+
+-- A new secret for an invitation, its email queued (unsent emails for the old link are dropped). Returns the link.
+create or replace function public.invite_new_link(r person_invites, send boolean) returns text
+  language plpgsql security definer set search_path = public, extensions as $$
+declare t text := translate(encode(gen_random_bytes(32), 'base64'), '+/=', '-_'); link text; co text; who text;
+begin
+  link := 'https://riyeser.com/link/?invite=' || t;
+  update person_invites set token_hash = digest(t, 'sha256'), expires_at = now() + interval '7 days',
+      sent_count = sent_count + case when send then 1 else 0 end, last_sent_at = case when send then now() else last_sent_at end
+    where id = r.id;
+  perform invite_drop_emails(r.id, 'Replaced by a newer invitation email.');
+  if send then
+    select name into co from workspaces where id = r.workspace_id;
+    select coalesce((select display_name from members where workspace_id = r.workspace_id and user_id = auth.uid()), 'Your manager') into who;
+    perform queue_email(null, r.email, 'person_invite', left(who || ' invited you to ' || co || ' on Riyeser', 200),
+      'Hi ' || r.display_name || E',\n\n' || who || ' has added you to ' || co || E' on Riyeser.\n\nTo accept, open this link and sign in (or make a free account) with this email address, '
+      || r.email || E':\n\n' || link || E'\n\nThe link works once and stops working in 7 days. If you weren''t expecting this, you can ignore this email.',
+      r.workspace_id, null, null);
+    update email_outbox set invite_id = r.id where id = (select max(id) from email_outbox where template = 'person_invite' and to_address = r.email);
+  end if;
+  return link;
+end $$;
+revoke all on function public.invite_new_link(person_invites, boolean) from public, anon, authenticated;
+
+-- Invite someone by email: holds one user in each plan they'll use, and emails them a link. Owners and admins.
+create or replace function public.person_invite_email(ws uuid, email text, display_name text, job_role text, make_admin boolean,
+    branch_ids uuid[], programs text[], levels jsonb, extension int, send boolean default true) returns json
+  language plpgsql security definer set search_path = public, extensions as $$
+declare e text := lower(trim(coalesce(email, ''))); r person_invites; link text; c text;
+begin
+  if not is_admin(ws) then raise exception 'Only the company''s owner or an admin can add people'; end if;
+  if coalesce(make_admin, false) and not is_owner(ws) then raise exception 'Only the owner can make someone an admin.'; end if;
+  if e !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' or length(e) > 254 then raise exception 'Type their email address, like ana@example.com.'; end if;
+  if coalesce(trim(display_name), '') = '' then raise exception 'Type the person''s name.'; end if;
+  if coalesce(job_role, 'staff') not in ('manager', 'bookkeeper', 'sales', 'payroll', 'staff', 'readonly') then raise exception 'Choose a job role'; end if;
+  if not valid_programs(programs) then raise exception 'Choose the programs from the list.'; end if;
+  if not valid_levels(levels) then raise exception 'Those permissions aren''t ones Riyeser knows.'; end if;
+  if extension is not null and not number_free(ws, extension) then raise exception 'Extension % is already used. Choose another.', extension; end if;
+  perform 1 from workspaces where id = ws and status = 'active' for update;
+  if not found then raise exception 'This business is closed. Contact Riyeser support.'; end if;
+  if exists (select 1 from members m join auth.users u on u.id = m.user_id where m.workspace_id = ws and lower(u.email) = e) then
+    raise exception 'Someone with that email is already in the business.';
+  end if;
+  if exists (select 1 from person_invites i where i.workspace_id = ws and i.email = e and i.used_at is null and i.cancelled_at is null and i.expires_at > now()) then
+    raise exception 'That email already has an invitation waiting. Use Resend on it instead.';
+  end if;
+  if (select count(*) from person_invites i where i.workspace_id = ws and i.used_at is null and i.cancelled_at is null and i.expires_at > now()) >= 200 then
+    raise exception 'There are already 200 invitations waiting. Cancel some first.';
+  end if;
+  perform check_seats(ws, case when make_admin then 'admin' else 'member' end, coalesce(job_role, 'staff'), programs, null, null);
+  c := 'MAIL-' || encode(gen_random_bytes(12), 'hex');   -- never shown or typed: an email invitation is only used through its link
+  insert into person_invites (workspace_id, code, display_name, job_role, make_admin, branch_ids, programs, levels, extension, created_by, email)
+    values (ws, c, left(trim(display_name), 60), coalesce(job_role, 'staff'), coalesce(make_admin, false),
+            (select coalesce(array_agg(b), '{}') from unnest(coalesce(branch_ids, '{}')) b where exists (select 1 from branches where id = b and workspace_id = ws)),
+            programs, levels, extension, auth.uid(), e)
+    returning * into r;
+  link := invite_new_link(r, coalesce(send, true));
+  insert into audit_log (workspace_id, action, details) values (ws, 'person_invite.email', jsonb_build_object('display_name', r.display_name, 'email', mask_email(e)));
+  return json_build_object('id', r.id, 'email', e, 'link', link, 'expires_at', now() + interval '7 days', 'display_name', r.display_name, 'emailed', coalesce(send, true));
+end $$;
+
+-- Resend (a new link, emailed; the old link stops working) or just a new link to copy (send = false).
+create or replace function public.person_invite_resend(invite uuid, send boolean default true) returns json
+  language plpgsql security definer set search_path = public, extensions as $$
+declare r person_invites; link text;
+begin
+  select * into r from person_invites where id = invite;
+  if r.id is null or not is_admin(r.workspace_id) then raise exception 'Only the company''s owner or an admin can resend invitations'; end if;
+  perform 1 from workspaces where id = r.workspace_id for update;
+  select * into r from person_invites where id = invite for update;
+  if r.email is null then raise exception 'That''s a join code, not an email invitation.'; end if;
+  if r.used_at is not null or r.cancelled_at is not null then raise exception 'That invitation was already used or cancelled.'; end if;
+  if coalesce(send, true) and r.last_sent_at > now() - interval '2 minutes' then raise exception 'It was sent a moment ago. Wait a couple of minutes before sending it again.'; end if;
+  if coalesce(send, true) and r.sent_count >= 10 then raise exception 'This invitation has been sent 10 times. Cancel it and make a new one.'; end if;
+  if r.expires_at <= now() then   -- an ran-out invitation held no user: it needs a free one again
+    perform check_seats(r.workspace_id, case when r.make_admin then 'admin' else 'member' end, r.job_role, r.programs, null, r.id);
+  end if;
+  link := invite_new_link(r, coalesce(send, true));
+  insert into audit_log (workspace_id, action, details) values (r.workspace_id, case when coalesce(send, true) then 'person_invite.resend' else 'person_invite.link' end,
+    jsonb_build_object('display_name', r.display_name, 'email', mask_email(r.email)));
+  return json_build_object('id', r.id, 'link', link, 'expires_at', now() + interval '7 days', 'emailed', coalesce(send, true));
+end $$;
+
+-- Cancelling a code or invitation: stops it straight away, frees its user, and drops any unsent email with the link.
+create or replace function public.person_invite_cancel(invite uuid) returns void
+  language plpgsql security definer set search_path = public as $$
+declare ws uuid;
+begin
+  select workspace_id into ws from person_invites where id = invite;
+  if ws is null or not is_admin(ws) then raise exception 'Only the company''s owner or an admin can cancel codes'; end if;
+  update person_invites set cancelled_at = now(), token_hash = null where id = invite and used_at is null and cancelled_at is null;
+  if found then
+    perform invite_drop_emails(invite, 'The invitation was cancelled.');
+    insert into audit_log (workspace_id, action, details)
+      select ws, 'person_invite.cancel', jsonb_build_object('display_name', display_name) from person_invites where id = invite;
+  end if;
+end $$;
+
+-- Before signing in: who invited them (business name, masked email). Nothing else, and only for a link that works.
+create or replace function public.invite_preview(token text) returns json
+  language plpgsql stable security definer set search_path = public, extensions as $$
+declare r person_invites;
+begin
+  if coalesce(length(token), 0) not between 30 and 60 then return json_build_object('status', 'invalid'); end if;
+  select * into r from person_invites where token_hash = digest(token, 'sha256');
+  if r.id is null or r.used_at is not null or r.cancelled_at is not null or r.expires_at <= now() then return json_build_object('status', 'invalid'); end if;
+  return json_build_object('status', 'ok', 'company_name', (select name from workspaces where id = r.workspace_id),
+    'display_name', r.display_name, 'email', mask_email(r.email), 'expires_at', r.expires_at);
+end $$;
+
+-- Accepting: signed in, with the invited email, confirmed. Works once; the user it held becomes theirs.
+create or replace function public.accept_invite(token text, your_name text default null) returns json
+  language plpgsql security definer set search_path = public, extensions as $$
+declare r person_invites; me record; nm text;
+begin
+  if auth.uid() is null then raise exception 'Sign in first'; end if;
+  if (select count(*) from join_code_attempts where user_id = auth.uid() and at > now() - interval '1 hour') >= 10 then
+    raise exception 'Too many tries. Wait an hour, or ask for a new invitation.';
+  end if;
+  select * into r from person_invites where token_hash = digest(coalesce(token, ''), 'sha256');
+  if r.id is not null then
+    perform 1 from workspaces where id = r.workspace_id for update;
+    select * into r from person_invites where id = r.id for update;
+  end if;
+  if r.id is null or r.token_hash is null or r.used_at is not null or r.cancelled_at is not null or r.expires_at <= now() then
+    insert into join_code_attempts (user_id) values (auth.uid());
+    return json_build_object('status', 'invalid', 'message', 'This invitation isn''t working: it may have been used, cancelled, replaced by a newer email, or be more than 7 days old. Ask for a new one.');
+  end if;
+  select lower(email) email, email_confirmed_at into me from auth.users where id = auth.uid();
+  if me.email is distinct from r.email then
+    insert into join_code_attempts (user_id) values (auth.uid());
+    return json_build_object('status', 'wrong_email', 'email', mask_email(r.email),
+      'message', 'This invitation is for ' || mask_email(r.email) || '. Sign out, then sign in or make an account with that email.');
+  end if;
+  if me.email_confirmed_at is null then
+    return json_build_object('status', 'verify', 'message', 'Confirm your email first: open the link Riyeser emailed you, then come back to this invitation.');
+  end if;
+  if (select status from workspaces where id = r.workspace_id) <> 'active' then raise exception 'This business is closed. Contact Riyeser support.'; end if;
+  select name into nm from workspaces where id = r.workspace_id;
+  update person_invites set used_by = auth.uid(), used_at = now(), token_hash = null where id = r.id;   -- first: its held user moves to the person
+  if not exists (select 1 from members where workspace_id = r.workspace_id and user_id = auth.uid()) then
+    insert into members (workspace_id, user_id, display_name, role, job_role, programs, levels, joined_with)
+      values (r.workspace_id, auth.uid(), coalesce(nullif(left(trim(your_name), 60), ''), r.display_name),
+              case when r.make_admin then 'admin' else 'member' end, r.job_role, r.programs, r.levels, 'email invitation');
+    perform set_person_branches(r.workspace_id, auth.uid(), r.branch_ids);
+    if r.extension is not null and number_free(r.workspace_id, r.extension) then
+      update members set extension = r.extension where workspace_id = r.workspace_id and user_id = auth.uid();
+    end if;
+    perform give_extension(r.workspace_id, auth.uid());
+    insert into audit_log (workspace_id, action, details) values (r.workspace_id, 'person_invite.accept', jsonb_build_object('display_name', r.display_name));
+  end if;
+  return json_build_object('status', 'member', 'company_name', nm, 'workspace_id', r.workspace_id);
+end $$;
+
+-- Join codes now hold a user too, and their user moves to the person before they're added (so a full plan's last code still works).
+create or replace function public.person_invite_create(ws uuid, display_name text, job_role text, make_admin boolean,
+    branch_ids uuid[], programs text[], levels jsonb, extension int) returns json
+  language plpgsql security definer set search_path = public as $$
+declare c text; r person_invites;
+begin
+  if not is_admin(ws) then raise exception 'Only the company''s owner or an admin can add people'; end if;
+  if coalesce(make_admin, false) and not is_owner(ws) then raise exception 'Only the owner can make someone an admin.'; end if;
+  if coalesce(trim(display_name), '') = '' then raise exception 'Type the person''s name.'; end if;
+  if coalesce(job_role, 'staff') not in ('manager', 'bookkeeper', 'sales', 'payroll', 'staff', 'readonly') then raise exception 'Choose a job role'; end if;
+  if not valid_programs(programs) then raise exception 'Choose the programs from the list.'; end if;
+  if not valid_levels(levels) then raise exception 'Those permissions aren''t ones Riyeser knows.'; end if;
+  if extension is not null and not number_free(ws, extension) then raise exception 'Extension % is already used. Choose another.', extension; end if;
+  perform 1 from workspaces where id = ws for update;
+  if (select count(*) from person_invites where workspace_id = ws and used_at is null and cancelled_at is null and expires_at > now()) >= 200 then
+    raise exception 'There are already 200 codes waiting. Cancel some first.';
+  end if;
+  perform check_seats(ws, case when make_admin then 'admin' else 'member' end, coalesce(job_role, 'staff'), programs, null, null);
+  c := new_person_code();
+  insert into person_invites (workspace_id, code, display_name, job_role, make_admin, branch_ids, programs, levels, extension, created_by)
+    values (ws, c, left(trim(display_name), 60), coalesce(job_role, 'staff'), coalesce(make_admin, false),
+            (select coalesce(array_agg(b), '{}') from unnest(coalesce(branch_ids, '{}')) b where exists (select 1 from branches where id = b and workspace_id = ws)),
+            programs, levels, extension, auth.uid())
+    returning * into r;
+  insert into audit_log (workspace_id, action, details) values (ws, 'person_invite.create', jsonb_build_object('display_name', r.display_name));
+  return json_build_object('id', r.id, 'code', r.code, 'expires_at', r.expires_at, 'display_name', r.display_name);
+end $$;
+
+create or replace function public.join_with_person_code(code text, your_name text) returns json
+  language plpgsql security definer set search_path = public as $$
+declare r person_invites; c text := upper(trim(code)); nm text;
+begin
+  if auth.uid() is null then raise exception 'Sign in first'; end if;
+  if (select count(*) from join_code_attempts where user_id = auth.uid() and at > now() - interval '1 hour') >= 10 then
+    raise exception 'Too many codes tried. Wait an hour, or ask for a new code.';
+  end if;
+  select * into r from person_invites where person_invites.code = c and c like 'JOIN-%';
+  if r.id is not null then
+    perform 1 from workspaces where id = r.workspace_id for update;
+    select * into r from person_invites where id = r.id for update;
+  end if;
+  if r.id is null or r.email is not null or r.cancelled_at is not null or r.expires_at <= now() or (r.used_at is not null and r.used_by <> auth.uid()) then
+    insert into join_code_attempts (user_id) values (auth.uid());
+    return json_build_object('status', 'invalid', 'message', 'That code isn''t working: it may be mistyped, used already, cancelled or more than 7 days old. Ask for a new one.');
+  end if;
+  if (select status from workspaces where id = r.workspace_id) <> 'active' then raise exception 'This business is closed. Contact Riyeser support.'; end if;
+  select name into nm from workspaces where id = r.workspace_id;
+  if exists (select 1 from members where workspace_id = r.workspace_id and user_id = auth.uid()) then
+    return json_build_object('status', 'member', 'company_name', nm, 'workspace_id', r.workspace_id);
+  end if;
+  update person_invites set used_by = auth.uid(), used_at = now() where id = r.id;
+  insert into members (workspace_id, user_id, display_name, role, job_role, programs, levels, joined_with)
+    values (r.workspace_id, auth.uid(), coalesce(nullif(left(trim(your_name), 60), ''), r.display_name),
+            case when r.make_admin then 'admin' else 'member' end, r.job_role, r.programs, r.levels, r.code);
+  perform set_person_branches(r.workspace_id, auth.uid(), r.branch_ids);
+  if r.extension is not null and number_free(r.workspace_id, r.extension) then
+    update members set extension = r.extension where workspace_id = r.workspace_id and user_id = auth.uid();
+  end if;
+  perform give_extension(r.workspace_id, auth.uid());
+  return json_build_object('status', 'member', 'company_name', nm, 'workspace_id', r.workspace_id);
+end $$;
+
+-- Users & licences: what the business has, per plan, for its owner and admins. Counts and names only.
+create or replace function public.users_licences(ws uuid) returns json
+  language plpgsql stable security definer set search_path = public as $$
+declare plans json; p company_plans;
+begin
+  if not is_admin(ws) then raise exception 'Only the company''s owner or an admin can see users and licences'; end if;
+  select * into p from company_plans where workspace_id = ws;
+  select json_agg(json_build_object('plan', pl, 'name', case pl when 'pro' then 'Pro Tools' else 'Business Suite' end,
+      'on', plan_on(ws, pl), 'included', riyeser_price('users_included')::int, 'seats', plan_seats(ws, pl),
+      'assigned', (select count(*) from seat_holders(ws) h where h.kind = 'member' and not h.free and needs_plan(h.programs, h.role, pl)),
+      'reserved', (select count(*) from seat_holders(ws) h where h.kind = 'invite' and not h.free and needs_plan(h.programs, h.role, pl)),
+      'paid', exists (select 1 from unnest(riyeser_plan_mods(pl)) m where module_state(ws, m) ->> 'status' = 'active'))
+    order by o) into plans from unnest(array['business', 'pro']) with ordinality u(pl, o);
+  return json_build_object('plans', plans,
+    'free_accountant', (select json_build_object('kind', h.kind, 'id', h.id) from seat_holders(ws) h where h.free),
+    'people', (select coalesce(json_agg(json_build_object('id', h.id, 'plans',
+        (select coalesce(json_agg(pl), '[]') from unnest(array['business', 'pro']) pl where not h.free and needs_plan(h.programs, h.role, pl)), 'free', h.free)), '[]')
+      from seat_holders(ws) h where h.kind = 'member'),
+    'tills', json_build_object('included', riyeser_price('tills_included')::int, 'total', greatest(coalesce(p.tills, 1), riyeser_price('tills_included')::int)),
+    'devices', (select count(*) from devices where workspace_id = ws),
+    'extra_user_price', riyeser_price('extra_user'), 'billing', coalesce(p.billing, 'monthly'));
+end $$;
+
+revoke all on function public.program_plan(text), public.needs_plan(text[], text, text), public.plan_on(uuid, text), public.plan_seats(uuid, text),
+  public.seat_holders(uuid, uuid, uuid), public.seat_used(uuid, text, uuid, uuid), public.check_seats(uuid, text, text, text[], uuid, uuid, text[]),
+  public.members_seat_check(), public.mask_email(text) from public, anon, authenticated;
+revoke all on function public.person_invite_email(uuid, text, text, text, boolean, uuid[], text[], jsonb, int, boolean), public.person_invite_resend(uuid, boolean),
+  public.person_invite_cancel(uuid), public.person_invite_create(uuid, text, text, boolean, uuid[], text[], jsonb, int), public.join_with_person_code(text, text),
+  public.accept_invite(text, text), public.users_licences(uuid), public.invite_preview(text) from public, anon;
+grant execute on function public.person_invite_email(uuid, text, text, text, boolean, uuid[], text[], jsonb, int, boolean), public.person_invite_resend(uuid, boolean),
+  public.person_invite_cancel(uuid), public.person_invite_create(uuid, text, text, boolean, uuid[], text[], jsonb, int), public.join_with_person_code(text, text),
+  public.accept_invite(text, text), public.users_licences(uuid), public.invite_preview(text) to authenticated;
+grant execute on function public.invite_preview(text) to anon;

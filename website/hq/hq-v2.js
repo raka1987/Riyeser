@@ -24,62 +24,62 @@
   // The eleven workspaces of the HQ design (Riyeser Phase 3, owner's choice 1 Dec 2026). Every page of the current HQ is in one;
   // route keys never change, so old links keep working.
   const GROUPS = [
-    ['overview', 'Overview', '🏠', [
+    ['overview', 'Overview', '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7v8.5a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/></svg>', [
       { k: 'overview', t: 'Overview', kind: 'v2', perm: ['overview.view'] },
       { k: 'queue', t: 'My work queue', kind: 'v2', perm: ['overview.view'] },
       { k: 'notifications', t: 'Notifications', kind: 'v2', perm: ['overview.view'] },
       { k: 'insights', t: 'AI insights', kind: 'plan', perm: ['reports.view'], plan: plan(3, 'P2', 'Suggestions built only from allowed account information, each showing its evidence and how sure it is. Anything that changes an account needs a person to approve it.', ['The account-information contract and data-quality checks (Phase 1–2)', 'Owner decision: whether to use an AI provider, and its cost'], [['reports', 'Reports & analytics']]) }]],
-    ['customers', 'Customers', '👥', [
+    ['customers', 'Customers', '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8.5" cy="8.3" r="3.2"/><circle cx="16" cy="8.3" r="3.2"/><path d="M2.8 20c.4-3.3 2.8-5.4 5.7-5.4s5.3 2.1 5.7 5.4zM14.6 14.7c.4-.1.9-.1 1.4-.1 2.9 0 5.3 2.1 5.7 5.4h-5.1"/></svg>', [
       { k: 'companies', t: 'Customers', kind: 'old' },
       { k: 'signups', t: 'Signups & onboarding', kind: 'old' },
       { k: 'inactive', t: 'Retention', kind: 'old' },
       { k: 'health-scores', t: 'Customer health', kind: 'plan', perm: ['customers.view'], plan: plan(2, 'P1', 'A health score for each business that explains itself: activity, unfinished setup, failed renewals and open tickets. Missing information counts as neutral, never as bad, and a score never suspends anyone.', ['Activity reports from each program (not reported yet; only "last seen" and linked PCs today)', 'Test and demo accounts can now be marked, so they are left out (Administration → Test accounts)'], [['signups', 'Signups & onboarding'], ['inactive', 'Retention']]) },
       { k: 'feedback', t: 'Feedback & requests', kind: 'v2', perm: ['customers.view', 'support.view'] }]],
-    ['growth', 'Growth', '📈', [
+    ['growth', 'Growth', '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3.5v17h16.5"/><rect x="7.5" y="13" width="2.6" height="4.5" rx=".4"/><rect x="12" y="9.5" width="2.6" height="8" rx=".4"/><rect x="16.5" y="6.5" width="2.6" height="11" rx=".4"/></svg>', [
       { k: 'website', t: 'Website funnel', kind: 'v2', perm: ['reports.view', 'downloads.view'] },
       { k: 'traffic', t: 'Website traffic', kind: 'old' },
       { k: 'downloads', t: 'Downloads', kind: 'old' },
       { k: 'reports', t: 'Reports & analytics', kind: 'old' },
       { k: 'campaigns', t: 'Marketing & acquisition', kind: 'plan', perm: ['reports.view'], plan: plan(3, 'P2', 'Which campaigns bring sign-ups and paying customers, and what each customer cost to win (spend ÷ new paying accounts). Unknown sources stay "unknown".', ['Link a website visit to the sign-up it led to, with consent (visits and UTM tags are already counted anonymously, but not linked)', 'Ad spend imports (none today)', 'Owner decision: first-touch or last-touch, and the attribution window'], [['traffic', 'Website traffic']]) },
       { k: 'partners', t: 'Partners & referrals', kind: 'plan', perm: ['licences.view'], plan: plan(3, 'P2', 'Resellers and referral codes, commission rules, payouts and reversals for refunds. Partners only ever see their own records.', ['Owner decision: partner terms and commission rates', 'Referral codes at sign-up (none today)'], []) }]],
-    ['finance', 'Finance', '💳', [
+    ['finance', 'Finance', '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5.5" width="18" height="13" rx="1.8"/><path d="M3 10h18M6.5 15h4"/></svg>', [
       { k: 'licences', t: 'Subscriptions & licences', kind: 'old' },
       { k: 'payments', t: 'Invoices & payments', kind: 'old' },
       { k: 'refunds', t: 'Refunds', kind: 'old' },
       { k: 'prices', t: 'Products & pricing', kind: 'old' },   // FIX-08: the versioned price list (HQ Products & Pricing)
       { k: 'profitability', t: 'Profitability', kind: 'plan', perm: ['reports.view'], plan: plan(3, 'P2', 'Revenue against what it costs to run: hosting, storage, AI, phone lines and payment fees, per product. Estimates and unallocated costs are labelled.', ['Cost imports from each provider (none today)', 'Owner to provide: the provider accounts and bills to import', 'Owner decision: how shared costs are split'], [['reports', 'Reports & analytics']]) },
       { k: 'expenses', t: 'Expenses & forecast', kind: 'plan', perm: ['reports.view'], plan: plan(3, 'P1', 'Riyeser’s own costs, supplier bills, a cash forecast and budget against actual, from Riyeser Accounting (no second ledger).', ['Riyeser’s own company in Riyeser Accounting, read through a small summary connection', 'Owner decision: which accounts are shown'], [['suppliers', 'Suppliers & policies']]) }]],
-    ['support', 'Support', '🎧', [
+    ['support', 'Support', '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 14v-2a7.5 7.5 0 0 1 15 0v2"/><rect x="4" y="13.5" width="3.2" height="5.3" rx="1"/><rect x="16.8" y="13.5" width="3.2" height="5.3" rx="1"/><path d="M19.4 18.8v.4a2.3 2.3 0 0 1-2.3 2.3h-3.3"/></svg>', [
       { k: 'support', t: 'Support desk', kind: 'old' },
       { k: 'known-issues', t: 'Known issues', kind: 'v2', perm: ['support.view'] },
       { k: 'knowledge', t: 'Knowledge base', kind: 'plan', perm: ['support.view'], plan: plan(3, 'P2', 'Help articles and internal procedures with versions, linked to the tickets they answer. Public and internal kept apart.', ['Public help articles live in the website (help.mjs); there is no internal procedures list'], []) }]],
-    ['comms', 'Communications', '💬', [
+    ['comms', 'Communications', '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16v10.5H9.5L5 20v-4H4z"/><path d="M8 9.5h8M8 12.5h5"/></svg>', [
       { k: 'inbox', t: 'Team inbox', kind: 'plan', perm: ['overview.view'], plan: plan(2, 'P1', 'Shared support email and chat with an owner, unread state, templates and handovers. Internal talk linked to a customer or ticket.', ['Incoming support email (none today: customers write from inside the programs)', 'Team handover notes already exist (Overview)'], [['support', 'Support desk']]) },
       { k: 'livechat', t: 'Live chat', kind: 'plan', perm: ['support.view'], plan: plan(3, 'P1', 'Customers chat with support from riyeser.com and the programs; offline messages become tickets, and internal notes never reach the customer.', ['Owner decision: built into Riyeser Link (free) or a chat provider (Administration → Outside services)'], [['support', 'Support desk']]) },
       { k: 'announcements', t: 'Announcements', kind: 'plan', perm: ['customers.view'], plan: plan(3, 'P2', 'Messages to chosen customers (by product, country, plan or stage) by email or inside the programs, with a preview, a test send and approval. Service notices are kept separate from marketing.', ['Email sending set up (the outbox exists; no provider is connected yet)', 'Marketing consent, unsubscribe and bounce handling (none today)'], [['emails', 'Email delivery']]) },
       { k: 'emails', t: 'Email delivery', kind: 'old' },
       { k: 'internal-chat', t: 'Internal chat', kind: 'plan', perm: ['overview.view'], plan: plan(3, 'P2', 'HQ staff talk in Riyeser Link, linked to a customer or ticket.', ['An HQ workspace in Riyeser Link for the HQ team'], [['tasks', 'Tasks & handover']]) }]],
-    ['products', 'Products', '🧩', [
+    ['products', 'Products', '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="1.2"/><rect x="13" y="4" width="7" height="7" rx="1.2"/><rect x="4" y="13" width="7" height="7" rx="1.2"/><rect x="13" y="13" width="7" height="7" rx="1.2"/></svg>', [
       { k: 'listings', t: 'Website listing', kind: 'v2', perm: ['licences.view', 'prices.manage', 'reports.view'] },
       { k: 'catalogue', t: 'Product catalogue', kind: 'plan', perm: ['overview.view'], plan: plan(2, 'P1', 'Every Riyeser program with its versions in use, licences, open bugs and incidents in one place.', ['One product list in the database (today it is a list in the code)', 'Versions in use come from linked PCs (already on Overview in the current HQ)'], [['downloads', 'Downloads']]) },
       { k: 'flags', t: 'Feature controls', kind: 'plan', perm: ['settings.manage'], plan: plan(2, 'P1', 'Turn features on for a test group first, then more customers, and switch them off fast if something goes wrong. A switch can never unlock something a customer hasn’t paid for.', ['A server-side feature switch service (none exists)', 'The programs need to read it (they don’t today)'], []) },
       { k: 'usage', t: 'Usage limits & settings', kind: 'plan', perm: ['settings.manage'], plan: plan(2, 'P1', 'Storage, AI and phone allowances, product defaults and regional settings, each change previewed, approved and reversible. Limits are enforced by the server, with a warning first.', ['HQ settings and storage grants already exist', 'Usage counts per business for AI and phone lines (none today)'], [['settings', 'Settings']]) }]],
-    ['engineering', 'Engineering', '🔧', [
+    ['engineering', 'Engineering', '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5M13.5 5l-3 14"/></svg>', [
       { k: 'releases', t: 'Releases & bugs', kind: 'v2', perm: ['overview.view'] },
       { k: 'devboard', t: 'Developer & incident board', kind: 'plan', perm: ['support.diagnostics'], plan: plan(2, 'P1', 'Triage, reproduce in the sandbox, test, approve the fix, release and tell affected customers. Never raw customer records or secrets.', ['A sandbox with made-up data (Phase 1)', 'Bugs and releases list (above)'], []) }]],
-    ['infra', 'Infrastructure', '🛠️', [
+    ['infra', 'Infrastructure', '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4" width="17" height="6.5" rx="1.2"/><rect x="3.5" y="13.5" width="17" height="6.5" rx="1.2"/><path d="M7 7.3h.01M7 16.8h.01M11 7.3h6M11 16.8h6"/></svg>', [
       { k: 'health', t: 'System health', kind: 'old' },
       { k: 'integrations', t: 'Integrations', kind: 'v2', perm: ['ops.view'] },
       { k: 'backups', t: 'Backups & recovery', kind: 'v2', perm: ['ops.view', 'settings.manage'] },
       { k: 'sandbox', t: 'Sandbox & status', kind: 'v2', perm: ['overview.view'] },
       { k: 'incidents', t: 'Incidents', kind: 'v2', perm: ['overview.view'] },
       { k: 'pbx', t: 'PBX fleet', kind: 'plan', perm: ['ops.view', 'link.support'], plan: plan(3, 'P1', 'Every business’s Riyeser Link Office in one list: last seen, version, phones registered, offline or unknown. Customer controls stay in their Phones page.', ['A summary of every Link Office check-in (each business’s is on its customer page today)'], [['integrations', 'Integrations'], ['companies', 'Customers']]) }]],
-    ['operations', 'Operations', '🗂️', [
+    ['operations', 'Operations', '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6.5A1.5 1.5 0 0 1 5 5h4.5l2 2.2H19a1.5 1.5 0 0 1 1.5 1.5v9.8A1.5 1.5 0 0 1 19 20H5a1.5 1.5 0 0 1-1.5-1.5z"/></svg>', [
       { k: 'team', t: 'HQ team', kind: 'old' },
       { k: 'tasks', t: 'Tasks & handover', kind: 'v2', perm: ['overview.view'] },
       { k: 'targets', t: 'Targets & calendar', kind: 'plan', perm: ['overview.view'], plan: plan(3, 'P2', 'Monthly targets and the business calendar: renewals, releases and reviews.', ['Owner decision: which targets to track'], [['tasks', 'Tasks & handover']]) },
       { k: 'suppliers', t: 'Suppliers & policies', kind: 'v2', perm: ['overview.view'] }]],
-    ['admin', 'Administration', '⚙️', [
+    ['admin', 'Administration', '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h16M9 5v4M15 10v4M8 15v4"/></svg>', [
       { k: 'security', t: 'Security & access', kind: 'v2', perm: ['overview.view'] },
       { k: 'approvals', t: 'Approvals', kind: 'old' },
       { k: 'history', t: 'Audit history', kind: 'old' },

@@ -133,9 +133,15 @@
       async setAccess(ws, person, job, admin, branches) { ok(await sb.rpc('set_access', { ws, person, job_role: job, make_admin: !!admin, branch_ids: branches || [] })); },
       // people's programs and access, and their join codes (Control centre → People)
       async personAccess(ws) { return ok(await sb.from('members').select('user_id, programs, levels, joined_with').eq('workspace_id', ws)); },
-      async personInvites(ws) { return ok(await sb.from('person_invites').select('id, code, display_name, job_role, make_admin, programs, created_at, expires_at, used_by, used_at, cancelled_at').eq('workspace_id', ws).order('created_at', { ascending: false }).limit(100)); },
+      async personInvites(ws) { return ok(await sb.from('person_invites').select('id, code, display_name, job_role, make_admin, programs, created_at, expires_at, used_by, used_at, cancelled_at, email, sent_count').eq('workspace_id', ws).order('created_at', { ascending: false }).limit(100)); },
       async personInvite(ws, f) { return ok(await sb.rpc('person_invite_create', { ws, display_name: f.name, job_role: f.job, make_admin: !!f.admin, branch_ids: f.branches || [], programs: f.programs, levels: f.levels, extension: f.ext ? parseInt(f.ext, 10) : null })); },
       async personInviteCancel(id) { ok(await sb.rpc('person_invite_cancel', { invite: id })); },
+      // Phase 5: email invitations and users per plan
+      async personInviteEmail(ws, f) { return ok(await sb.rpc('person_invite_email', { ws, email: f.email, display_name: f.name, job_role: f.job, make_admin: !!f.admin, branch_ids: f.branches || [], programs: f.programs, levels: f.levels, extension: f.ext ? parseInt(f.ext, 10) : null, send: true })); },
+      async personInviteResend(id, send) { return ok(await sb.rpc('person_invite_resend', { invite: id, send: send !== false })); },
+      async usersLicences(ws) { return ok(await sb.rpc('users_licences', { ws })); },
+      async invitePreview(token) { return ok(await sb.rpc('invite_preview', { token })); },
+      async acceptInvite(token, name) { return ok(await sb.rpc('accept_invite', { token, your_name: name || null })); },
       async setPersonAccess(ws, person, programs, levels) { ok(await sb.rpc('set_person_access', { ws, person, programs, levels })); },
       async removePerson(ws, person) { ok(await sb.from('members').delete().eq('workspace_id', ws).eq('user_id', person)); },
       async updateCompany(ws, profile) { ok(await sb.rpc('update_company', { ws, profile })); },
@@ -614,6 +620,20 @@
         allowed: true, published: { services: 6, open_times: 64, availability_at: ago(9) }, bookings_7d: st.page && st.page.enabled ? 3 : 0 }; }
     })();
     const demoAcc = {}; const demoInv = [{ id: 'i-1', code: 'JOIN-T8VA-2QHK', display_name: 'Ana Kioa', job_role: 'staff', make_admin: false, programs: ['pos'], created_at: ago(30), expires_at: new Date(Date.now() + 6.9 * 864e5).toISOString() }];
+    // Users per plan, counted the way Riyeser's server does (5 each; the owner counts; one Bookkeeper free; waiting invitations held)
+    const planOfProg = (x) => (['accounting-basics', 'estimate', 'asbuilt'].includes(x) ? 'pro' : ['accounting', 'pos', 'bookings', 'payroll', 'link'].includes(x) ? 'business' : '');
+    const demoSeats = () => {
+      const open = demoInv.filter((c) => !c.used_at && !c.cancelled_at && new Date(c.expires_at).getTime() > Date.now());
+      const holders = ppl.map((q) => ({ kind: 'member', id: q[0], role: q[2], job: q[4], programs: q[2] === 'owner' ? null : (demoAcc[q[0]] || {}).programs || null }))
+        .concat(open.map((c) => ({ kind: 'invite', id: c.id, role: c.make_admin ? 'admin' : 'member', job: c.job_role, programs: c.programs || null })));
+      const fa = holders.find((h) => h.job === 'bookkeeper' && h.role !== 'owner'); holders.forEach((h) => { h.free = h === fa; });
+      const needs = (h, pl) => !h.free && (h.role === 'owner' || !h.programs || h.programs.some((x) => planOfProg(x) === pl));
+      return { plans: [['business', 'Business Suite', true], ['pro', 'Pro Tools', false]].map(([pl, name, paid]) => ({ plan: pl, name, on: true, paid, included: 5, seats: 5,
+          assigned: holders.filter((h) => h.kind === 'member' && needs(h, pl)).length, reserved: holders.filter((h) => h.kind === 'invite' && needs(h, pl)).length })),
+        free_accountant: fa ? { kind: fa.kind, id: fa.id } : null,
+        people: holders.filter((h) => h.kind === 'member').map((h) => ({ id: h.id, free: h.free, plans: ['business', 'pro'].filter((pl) => needs(h, pl)) })),
+        tills: { included: 2, total: 2 }, devices: 3, extra_user_price: 5, billing: 'monthly' };
+    };
     const reply = (ch, from, body, ms) => setTimeout(() => { const m = msg(ch, from, body, 0); m.created_at = new Date().toISOString(); msgs.push(m); listener && listener(m); }, ms);
     return {
       demo: true,
@@ -645,6 +665,16 @@
         const c = { id: `i-${Date.now()}`, code: `JOIN-${p4()}-${p4()}`, display_name: f.name, job_role: f.job, make_admin: !!f.admin, programs: f.programs, created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 7 * 864e5).toISOString() };
         demoInv.unshift(c); return { id: c.id, code: c.code, expires_at: c.expires_at, display_name: c.display_name }; },
       async personInviteCancel(id) { const c = demoInv.find((x) => x.id === id); if (c) c.cancelled_at = new Date().toISOString(); },
+      async personInviteEmail(_w, f) { const e = String(f.email || '').toLowerCase(); if (demoInv.some((x) => x.email === e && !x.used_at && !x.cancelled_at)) throw new Error('That email already has an invitation waiting. Use Resend on it instead.');
+        const sl = demoSeats(); const full = sl.plans.find((p) => p.on && p.assigned + p.reserved >= p.seats && (!f.programs || f.programs.some((x) => planOfProg(x) === p.plan)));
+        if (full && f.job !== 'bookkeeper') throw new Error(`All ${full.seats} users on your ${full.name} plan are taken. Buy another user under People → Users & licences, cancel a waiting invitation, or remove someone first.`);
+        const c = { id: `i-${Date.now()}`, code: 'MAIL', email: e, sent_count: 1, display_name: f.name, job_role: f.job, make_admin: !!f.admin, programs: f.programs, created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 7 * 864e5).toISOString() };
+        demoInv.unshift(c); return { id: c.id, email: e, link: 'https://riyeser.com/link/?invite=demo-link-not-real', emailed: true, expires_at: c.expires_at, display_name: c.display_name }; },
+      async personInviteResend(id, send) { const c = demoInv.find((x) => x.id === id); if (c && send !== false) c.sent_count = (c.sent_count || 0) + 1; if (c) c.expires_at = new Date(Date.now() + 7 * 864e5).toISOString();
+        return { id, link: 'https://riyeser.com/link/?invite=demo-link-not-real', emailed: send !== false, expires_at: c && c.expires_at }; },
+      async usersLicences() { return demoSeats(); },
+      async invitePreview() { return { status: 'ok', company_name: 'Sample Plumbing', display_name: 'You', email: 'y•••@example.com' }; },
+      async acceptInvite() { return { status: 'member', company_name: 'Sample Plumbing' }; },
       async setPersonAccess(_w, person, programs, levels) { demoAcc[person] = { ...(demoAcc[person] || {}), programs, levels }; },
       async removePerson(_w, person) { const i = ppl.findIndex((x) => x[0] === person); if (i >= 0) ppl.splice(i, 1); brs.forEach((b) => { b.people = b.people.filter((u) => u !== person); }); },
       async updateCompany(_w, pr) { Object.assign(company, Object.fromEntries(Object.entries(pr).filter(([, v]) => v !== undefined))); },
@@ -930,7 +960,7 @@
       <div class="glogo">${wordmark()}</div>
       ${mode !== 'reset' ? `<div class="gtabs" role="tablist"><button type="button" role="tab" data-go="in" class="${mode === 'in' ? 'on' : ''}" aria-selected="${mode === 'in'}">Sign in</button><button type="button" role="tab" data-go="up" class="${mode === 'up' ? 'on' : ''}" aria-selected="${mode === 'up'}">Create account</button></div>` : ''}
       <h1>${mode === 'up' ? 'Create your Riyeser account' : mode === 'reset' ? 'Reset your password' : 'Sign in to Riyeser'}</h1>
-      ${join ? '<div class="ok ginv" id="ginv" hidden></div>' : ''}
+      ${join || params.get('invite') ? '<div class="ok ginv" id="ginv" hidden></div>' : ''}
       <p>${join ? 'You\'ve been invited to a business on Riyeser. ' : ''}${mode === 'up' ? 'Free. One account for you, your business and every Riyeser program.' : mode === 'reset' ? 'We\'ll email you a link to choose a new password.' : 'One account for you, your business and all your Riyeser programs.'}</p>
       ${note}
       ${mode === 'in' && params.has('help') ? '<div class="ok ghelp"><b>Need help?</b> You don\'t have to sign in. <button type="button" class="linkbtn" id="gcontact1">Send us a message</button> and we\'ll reply by email.</div>' : ''}
@@ -949,6 +979,10 @@
     wirePw($app);
     $app.querySelectorAll('#gcontact, #gcontact1').forEach((b) => { b.onclick = () => contactForm(); });
     // S8: "Join {business} on Riyeser" on the invite link (the name only; nothing else before you sign in)
+    if (params.get('invite') && !DEMO) api.invitePreview(params.get('invite')).then((r) => { const el = $app.querySelector('#ginv'); if (!el || !r) return;
+      el.innerHTML = r.status === 'ok' ? `<b>${esc(r.company_name)} invited you to Riyeser</b><br>Sign in, or create a free account, with <b>${esc(r.email)}</b>. Then choose Accept.`
+        : '<b>This invitation isn’t working</b><br>It may have been used, cancelled, replaced by a newer email, or be more than 7 days old. Ask for a new one.';
+      el.className = r.status === 'ok' ? 'ok ginv' : 'warn ginv'; el.hidden = false; }).catch(() => {});
     if (join) inviteName(join).then((n) => { const el = $app.querySelector('#ginv'); if (n && el) { el.innerHTML = `<b>Join ${esc(n)} on Riyeser</b><br>Create a free account (or sign in), then ask to join. They'll approve you.`; el.hidden = false; } });
     // Cancel: back to riyeser.com (in the Windows app, back to Sign in)
     const cx = $app.querySelector('#gcancel'); if (cx) cx.onclick = () => (/Electron/.test(navigator.userAgent) ? gate('in') : location.assign('/'));
@@ -1152,6 +1186,32 @@
 
   // Asked to join: wait for the company to approve (checks every 15 seconds).
   let waitTimer = null;
+  /** Phase 5: accepting an email invitation, signed in. Only the invited, confirmed email can accept; the link works once. */
+  async function inviteScreen(token, note = '') {
+    $app.className = 'acct'; document.title = 'Accept your invitation · Riyeser'; tabIcon(false);
+    const r = await api.invitePreview(token).catch(() => null);
+    const ok = r && r.status === 'ok';
+    $app.innerHTML = `<div class="gate"><div class="gcard" id="invcard">
+      <div class="glogo">${wordmark()}</div>
+      ${ok ? `<h1>Join ${esc(r.company_name)}?</h1><p>${esc(r.company_name)} added you to their business on Riyeser. You’re signed in as <b>${esc(S.user.email || '')}</b>.</p>
+        ${note}<label class="f"><span>Your name, as your team will see it</span><input id="invname" maxlength="60" autocomplete="name" value="${esc(r.display_name || '')}"></label>
+        <button class="btn p w" id="invok">Accept and join</button>`
+        : `<h1>This invitation isn’t working</h1><p>It may have been used already, cancelled, replaced by a newer email, or be more than 7 days old. Ask the person who invited you for a new one.</p>${note}<button class="btn w" id="invskip">Continue to Riyeser</button>`}
+      <div class="alt"><button class="linkbtn" id="so">Sign out</button></div></div></div>`;
+    const leave = () => { dropParams('invite'); start(); };
+    $app.querySelector('#so').onclick = () => signOut();
+    const sk = $app.querySelector('#invskip'); if (sk) sk.onclick = leave;
+    const b = $app.querySelector('#invok'); if (!b) return;
+    b.onclick = async () => {
+      b.disabled = true; b.textContent = 'Joining…';
+      try {
+        const a = await api.acceptInvite(token, ($app.querySelector('#invname') || {}).value || '');
+        if (a.status === 'member') { dropParams('invite'); S.teams = await api.teams(S.user.id); try { localStorage.setItem('riyeser.team.last', a.workspace_id); } catch { /* private mode */ }
+          await start(); phMsg(`You’re in ${esc(a.company_name || 'the business')}. Sign in to Riyeser Central on your PC to open your programs.`, 'ok'); return; }
+        return inviteScreen(token, `<div class="${a.status === 'verify' ? 'warn' : 'err'}" role="alert">${esc(a.message || 'That didn’t work.')}</div>`);
+      } catch (e) { return inviteScreen(token, `<div class="err" role="alert">${esc(plainError(e))}</div>`); }
+    };
+  }
   function waiting(company, declined) {
     clearInterval(waitTimer);
     $app.className = 'acct'; document.title = 'Riyeser'; tabIcon(false);
@@ -3075,13 +3135,15 @@
   // are the tiles on its Overview and the buttons in its sections. Nothing new on the server: every change still goes
   // through the same functions, which check the business, the role and two-step sign-in again.
   const CCX = window.RiyeserCC;
+  if (CCX && CCX.setIcons) CCX.setIcons((k) => `/assets/icons/${k}.svg`);
   const ccPref = () => { try { return localStorage.getItem('riyeser.cc.view') || ''; } catch { return ''; } };
   async function loadCc() {
     const ws = S.team.id; const soft = (p) => p.catch(() => null);
-    const [devs, lic, hist, ls, relay, tix, acc, inv] = await Promise.all([soft(api.devicesFull ? api.devicesFull(ws) : api.devices(ws)), soft(api.licence(ws)), soft(api.history(ws)), soft(api.linkStatus(ws)), soft(api.linkRelayStatus(ws)), soft(api.myTickets()),
-      soft(api.personAccess ? api.personAccess(ws) : Promise.resolve(null)), soft(api.personInvites ? api.personInvites(ws) : Promise.resolve(null))]);
+    const [devs, lic, hist, ls, relay, tix, acc, inv, seats] = await Promise.all([soft(api.devicesFull ? api.devicesFull(ws) : api.devices(ws)), soft(api.licence(ws)), soft(api.history(ws)), soft(api.linkStatus(ws)), soft(api.linkRelayStatus(ws)), soft(api.myTickets()),
+      soft(api.personAccess ? api.personAccess(ws) : Promise.resolve(null)), soft(api.personInvites ? api.personInvites(ws) : Promise.resolve(null)),
+      soft(api.usersLicences && isAdmin() ? api.usersLicences(ws) : Promise.resolve(null))]);
     if (isOwner() && S.billing === undefined) await loadBilling().catch(() => {});
-    if (S.team && S.team.id === ws) S.ccData = { ws, devs, lic, hist, ls, relay, tix, acc, inv, at: Date.now() };
+    if (S.team && S.team.id === ws) S.ccData = { ws, devs, lic, hist, ls, relay, tix, acc, inv, seats, at: Date.now() };
   }
   function ccCtx() {
     const d = S.ccData || {};
@@ -3108,7 +3170,8 @@
       billingOff: isOwner() && !b,
       access: arr(d.acc) && Object.fromEntries(d.acc.map((m) => [m.user_id, { programs: arr(m.programs), levels: m.levels && typeof m.levels === 'object' ? m.levels : null, joinedWith: m.joined_with || '' }])),
       invites: arr(d.inv) && d.inv.map((c) => { const open = !c.used_at && !c.cancelled_at && !!c.expires_at && new Date(c.expires_at).getTime() > Date.now();
-        return { id: c.id, code: c.code || '', name: c.display_name || '', job: c.job_role || 'staff', admin: !!c.make_admin, programs: arr(c.programs), at: c.created_at, expires: c.expires_at, usedAt: c.used_at || null, usedBy: c.used_by || null, cancelled: !!c.cancelled_at, open }; }),
+        return { id: c.id, code: c.code || '', email: c.email || '', sent: c.sent_count || 0, name: c.display_name || '', job: c.job_role || 'staff', admin: !!c.make_admin, programs: arr(c.programs), at: c.created_at, expires: c.expires_at, usedAt: c.used_at || null, usedBy: c.used_by || null, cancelled: !!c.cancelled_at, open }; }),
+      seats: d.seats && Array.isArray(d.seats.plans) ? d.seats : null,
     };
   }
   // This page's own tools, as tiles on the Control centre's Overview (the same ids as before, so every one is still there).
@@ -3149,12 +3212,12 @@
       reload: async () => { await refreshCompany().catch(() => {}); await loadCc(); },
       api: { setAccess: (f) => api.setAccess(S.team.id, f.id, f.job, f.admin, f.branches), removePerson: (f) => api.removePerson(S.team.id, f.id),
         decideJoin: (f) => api.decideJoin(f.id, !!f.approve, f.job, !!f.admin, f.branches || []), removePc: (f) => api.unlinkDevice(f.id),
-        personInvite: (f) => api.personInvite(S.team.id, f), personInviteCancel: (f) => api.personInviteCancel(f.id), setPersonAccess: (f) => api.setPersonAccess(S.team.id, f.id, f.programs, f.levels) },
+        personInvite: (f) => api.personInvite(S.team.id, f), personInviteCancel: (f) => api.personInviteCancel(f.id), personInviteEmail: api.personInviteEmail ? (f) => api.personInviteEmail(S.team.id, f) : null, personInviteResend: (f) => api.personInviteResend(f.id, f.send), setPersonAccess: (f) => api.setPersonAccess(S.team.id, f.id, f.programs, f.levels) },
       async own(name, data) {
         if (!Mgmt.open()) { renderMain(); return true; }
         if (name === 'lock') { Mgmt.lock(); return true; }
         if (name === 'link') { setNav('chat'); return true; }
-        if (name === 'copy') { try { await navigator.clipboard.writeText(data.text || ''); phMsg(/^JOIN-/.test(data.text || '') ? 'Join code copied.' : 'Company ID copied.', 'ok'); } catch { /* select it instead */ } return true; }
+        if (name === 'copy') { try { await navigator.clipboard.writeText(data.text || ''); phMsg(/^https:/.test(data.text || '') ? 'Invitation link copied.' : /^JOIN-/.test(data.text || '') ? 'Join code copied.' : 'Company ID copied.', 'ok'); } catch { /* select it instead */ } return true; }
         if (name === 'invite') { invite(); return true; }
         if (name === 'open-bookings') { location.href = 'bookings/'; return true; }
         if (name === 'report') { reportIssue(); return true; }
@@ -5905,6 +5968,7 @@
       if (lv.nextLevel === 'aal2' && lv.currentLevel !== 'aal2') return codeScreen();
       if (params.get('next') === 'bookings' && !DEMO) { location.replace('bookings/'); return; }   // signed in from Riyeser Bookings: back there
       if (AUTH.recovery) return newPasswordScreen();   // the reset link: choose a new password first
+      if (params.get('invite') && !DEMO) { AUTH.confirmed = false; return inviteScreen(params.get('invite')); }   // Phase 5: an email invitation
       if (AUTH.confirmed) { AUTH.confirmed = false; return confirmedScreen(); }
       if (teams instanceof Error) throw teams;
       S.teams = teams;

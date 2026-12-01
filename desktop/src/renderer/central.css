@@ -1,19 +1,19 @@
 /* Riyeser Central 1.9, "App launcher": one top bar, a greeting, a grid of big program icons and a few status chips,
    matching the Riyeser website. Light, dark or the same as Windows. */
 :root {
-  --bg: #f4f7fc; --panel: #ffffff; --panel-2: #f6f8fc; --line: #e3e8f1; --head: #eef2f8;
-  --text: #13213d; --muted: #5d6a82; --accent: #1d4ed8; --accent-soft: #e8f0fd; --accent-text: #fff;
+  --bg: var(--r-bg, #f4f7fc); --panel: var(--r-surface, #ffffff); --panel-2: var(--r-surface-2, #f6f8fc); --line: var(--r-border, #e3e8f1); --head: #eef2f8;
+  --text: var(--r-ink, #13213d); --muted: var(--r-muted, #5d6a82); --accent: var(--r-brand, #1d4ed8); --accent-soft: var(--r-brand-soft, #e8f0fd); --accent-text: var(--r-on-brand, #fff);
   --side: #0f2147; --side-2: #1a3263; --side-text: #e6edf9; --side-muted: #8fa3c4;
-  --bad: #c62f2f; --bad-soft: #fdecec; --ok: #15885f; --ok-soft: #e6f5ee; --warn: #b26a00; --warn-soft: #fff4e2;
+  --bad: var(--r-bad, #c62f2f); --bad-soft: var(--r-bad-soft, #fdecec); --ok: var(--r-ok, #15885f); --ok-soft: var(--r-ok-soft, #e6f5ee); --warn: var(--r-warn, #b26a00); --warn-soft: var(--r-warn-soft, #fff4e2);
   --shadow: 0 1px 2px rgba(15,33,71,.05), 0 8px 24px rgba(15,33,71,.07);
   --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
   color-scheme: light;
 }
 :root[data-theme="dark"] {
-  --bg: #0d1628; --panel: #15213a; --panel-2: #1a2845; --line: #24345a; --head: #1c2a49;
-  --text: #e8eef9; --muted: #9aa9c4; --accent: #4c8dff; --accent-soft: #1d3260; --accent-text: #fff;
+  --bg: var(--r-dark-bg, #0d1628); --panel: var(--r-dark-surface, #15213a); --panel-2: var(--r-dark-surface-2, #1a2845); --line: var(--r-dark-border, #24345a); --head: #1c2a49;
+  --text: var(--r-dark-ink, #e8eef9); --muted: var(--r-dark-muted, #9aa9c4); --accent: var(--r-dark-brand-hover, #4c8dff); --accent-soft: var(--r-dark-brand-soft, #1d3260); --accent-text: var(--r-dark-on-brand, #fff);
   --side: #0a1222; --side-2: #172745; --side-text: #dbe5f5; --side-muted: #7e91b3;
-  --bad: #ff8080; --bad-soft: #3a1d26; --ok: #4fd39e; --ok-soft: #14352b; --warn: #ffc163; --warn-soft: #3a2c14;
+  --bad: var(--r-dark-bad, #ff8080); --bad-soft: var(--r-dark-bad-soft, #3a1d26); --ok: var(--r-dark-ok, #4fd39e); --ok-soft: var(--r-dark-ok-soft, #14352b); --warn: var(--r-dark-warn, #ffc163); --warn-soft: var(--r-dark-warn-soft, #3a2c14);
   --shadow: 0 1px 2px rgba(0,0,0,.25), 0 8px 24px rgba(0,0,0,.25);
   color-scheme: dark;
 }

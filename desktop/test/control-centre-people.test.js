@@ -35,7 +35,7 @@ test('People: Add a person, Copy Company ID, a Programs column and the Join code
   assert.match(html, /data-cc-act="person-add"[^>]*>[\s\S]*?Add a person/);
   assert.match(html, /Copy Company ID/);
   assert.match(html, /<th class="cc-hide-s">Programs<\/th>/);
-  assert.match(html, /data-cc-tab="codes">Join codes <i class="cc-cnt">1<\/i>/, 'one code waiting');
+  assert.match(html, /data-cc-tab="codes">Invitations &amp; codes <i class="cc-cnt">1<\/i>/, 'one code waiting');
   assert.match(text(CC.render(m, owner, { sec: 'overview' })), /Add a person/, 'Overview has it too');
 });
 
@@ -65,7 +65,7 @@ test('Join codes: who each is for, waiting ones can be copied or cancelled, used
   const rows = html.split('<tr>').slice(2);
   assert.match(rows[0], /Ana Kioa/); assert.match(rows[0], /data-cc-act="code-cancel"/); assert.match(rows[0], /Waiting/);
   assert.match(rows[1], /Used by Mele Tupou/); assert.ok(!/code-cancel|data-cc-act="copy"/.test(rows[1]), 'a used code has nothing to press');
-  assert.match(text(CC.render({ ...m, invites: [] }, owner, { sec: 'people', tab: 'codes' })), /No join codes yet/);
+  assert.match(text(CC.render({ ...m, invites: [] }, owner, { sec: 'people', tab: 'codes' })), /No invitations or codes yet/);
 });
 
 test('a person\'s page: programs and what they can do, joined with which code; the owner and (for admins) other admins can\'t be changed', () => {
