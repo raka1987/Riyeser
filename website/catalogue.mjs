@@ -19,6 +19,11 @@ export const COLLECTIONS = [
 
 const tool = (id, name, summary, tasks, photo = null) => ({ id, name, collection: 'free', status: 'live', summary, tasks, logo: `tool-${id}`, href: `/tools/${id}/`, newTab: true, photo, price: 'free' });
 const prog = (id, name, collection, summary, tasks, extra = {}) => ({ id, name, collection, status: 'live', summary, tasks, logo: id, href: `programs/${id}.html`, ...extra });
+// The 10 Pro Tools Windows programs: released (live), with their own page at products/<id>.html and an installer in the
+// riyeser-downloads release PRO_TOOLS_RELEASE (a "pro-tools-…" release, never marked latest).
+export const PRO_TOOLS_RELEASE = { tag: 'pro-tools-2026.12.01-1', version: '1.0.0' };
+const ptool = (id, name, summary, tasks, extra = {}) => ({ id, name, collection: 'pro', status: 'live', pt: true, summary, tasks, logo: id, href: `products/${id}.html`,
+  file: `Riyeser${name}-Setup-${PRO_TOOLS_RELEASE.version}.exe`, ...extra });
 const dev = (id, name, collection, summary, tasks, extra = {}) => ({ id, name, collection, status: 'dev', summary, tasks, logo: id, href: `products/${id}.html`, ...extra });
 
 export const PRODUCTS = [
@@ -40,16 +45,16 @@ export const PRODUCTS = [
   prog('pdf', 'PDF', 'pro', 'Open, fill in, sign, edit and combine PDFs.', 'pdf edit sign fill form combine split redact convert word excel', { mod: 'pdf', shot: 'pdf-tools' }),
   prog('documents', 'Documents', 'pro', 'Scan, file and find every office document.', 'documents files scan folders search ocr', { mod: 'documents', shot: 'documents-inbox' }),
   prog('estimate', 'Estimate', 'pro', 'Measure on a plan, a photo or the map, then quote.', 'estimate measure quote construction plan roofing fencing trades', { mod: 'estimate', photo: 'team-site-plans.webp' }),
-  dev('inspect', 'Inspect', 'pro', 'Inspections and safety checklists, on site or on a phone.', 'inspection safety checklist site audit', { photo: 'team-site-laptop.webp' }),
-  dev('assets', 'Assets', 'pro', 'Asset register, QR labels and service schedules.', 'assets equipment register servicing maintenance tracking', { photo: 'team-warehouse.webp' }),
-  dev('sign', 'Sign', 'pro', 'Send documents for signature and know who has signed.', 'sign signature esign document agreement'),
-  dev('vault', 'Vault', 'pro', 'Business files with versions, access by role and secure links.', 'vault files documents versions share link records certificates'),
-  dev('reports', 'Reports', 'pro', 'Photographic PDF reports from templates, data and photos.', 'reports pdf photo report template inspection client report'),
-  dev('fleet', 'Fleet', 'pro', 'Vehicles, drivers, trips, fuel, servicing and renewals.', 'fleet vehicles cars trucks servicing registration drivers'),
-  dev('compliance', 'Compliance', 'pro', 'Licences, certificates and evidence, with renewal reminders.', 'compliance licence certificate renewal expiry'),
-  dev('desk', 'Desk', 'pro', 'Customer emails as tickets in one shared inbox.', 'desk helpdesk support requests tickets'),
-  dev('draw', 'Draw', 'pro', 'Mark up plans to scale with routes, symbols and layers.', 'draw plans drawing layout markup installer'),
-  dev('automate', 'Automate', 'pro', 'Workflows that run office jobs by themselves.', 'automate automation workflow rules schedule folder email'),
+  ptool('inspect', 'Inspect', 'Inspections and safety checklists, on site or on a phone.', 'inspection safety checklist site audit', { photo: 'team-site-laptop.webp' }),
+  ptool('assets', 'Assets', 'Asset register, QR labels and service schedules.', 'assets equipment register servicing maintenance tracking', { photo: 'team-warehouse.webp' }),
+  ptool('sign', 'Sign', 'Send documents for signature and know who has signed.', 'sign signature esign document agreement'),
+  ptool('vault', 'Vault', 'Business files with versions, access by role and secure links.', 'vault files documents versions share link records certificates'),
+  ptool('reports', 'Reports', 'Photographic PDF reports from templates, data and photos.', 'reports pdf photo report template inspection client report'),
+  ptool('fleet', 'Fleet', 'Vehicles, drivers, trips, fuel, servicing and renewals.', 'fleet vehicles cars trucks servicing registration drivers'),
+  ptool('compliance', 'Compliance', 'Licences, certificates and evidence, with renewal reminders.', 'compliance licence certificate renewal expiry'),
+  ptool('desk', 'Desk', 'Customer emails as tickets in one shared inbox.', 'desk helpdesk support requests tickets'),
+  ptool('draw', 'Draw', 'Mark up plans to scale with routes, symbols and layers.', 'draw plans drawing layout markup installer'),
+  ptool('automate', 'Automate', 'Workflows that run office jobs by themselves.', 'automate automation workflow rules schedule folder email'),
 
   // ---- Business Suite (US$20 a month each; Central is free) ----
   prog('accounting', 'Accounting', 'business', 'Complete business accounting: bank reconciliation, BAS/GST, jobs and budgets.', 'accounting books bank reconciliation bas gst vat journal budget balance sheet', { mod: 'plus', photo: 'team-office.webp', shot: 'plus-dash' }),

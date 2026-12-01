@@ -2218,6 +2218,8 @@ h2 i, h1 i { color: var(--r-blue); font-style: normal; }
 /* ---- the 10 Pro Tools programs' pages (build.mjs proToolBody) ---- */
 .pro-tool .rdev-in { align-items: start; }
 .pt-lead { font-size: 17px; color: var(--text); margin: 0 0 18px; max-width: 620px; }
+.pt-dlnote { margin: 10px 0 0; font-size: 13px; color: var(--muted, #5b6478); max-width: 46ch; }
+.pt-dlnote svg { width: 14px; height: 14px; vertical-align: -2px; }
 .pt-price { background: var(--r-soft, #f3f6fb); border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; margin: 0 0 18px; color: var(--r-navy); }
 .pt-price b { font-size: 26px; } .pt-price small { display: block; color: var(--muted); font-size: 14px; margin-top: 4px; }
 .pt-hero { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; box-shadow: var(--shadow); background: #fff; }

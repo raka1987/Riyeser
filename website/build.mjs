@@ -12,7 +12,7 @@ import { minifyDir, minifyHtml } from './minify.mjs';
 import { PRICE, STORAGE_GB, PLANS, FOUNDING, COLLECTION_PRICE, COLLECTION_LIST, planOf, planPrice, usd } from './prices.mjs';
 import { PRO_INFO } from './content/protools.mjs';
 import { header, footer, homeBody, productsBody, collectionBody, devBody, pricingTop, RD_JS, productCard } from './redesign.mjs';
-import { COLLECTIONS, PRODUCTS } from './catalogue.mjs';
+import { COLLECTIONS, PRODUCTS, PRO_TOOLS_RELEASE } from './catalogue.mjs';
 import { STATUS, WHERE, NET, CHECKED, FACTS, FEATURES, COMPARE_ACCOUNTING, COMPARE_LINK, FAQ as PROG_FAQ, HARDWARE, COUNTRIES } from './content/features.mjs';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
@@ -368,10 +368,11 @@ function proToolBody(p, x, up) {
   ];
   return `<section class="rdev pro-tool"><div class="rwrap">
   <nav class="rcrumb" aria-label="Breadcrumb"><a href="${up}products.html">Products</a> › <a href="${up}pro/">Pro Tools</a> › <span aria-current="page">${esc(p.name)}</span></nav>
-  <div class="rdev-in"><div><div class="rdev-name"><img src="${up}assets/apps/${p.logo}.png" alt="" width="72" height="72"><h1>${esc(p.name)}</h1><span class="rpill dev">Coming soon</span></div>
+  <div class="rdev-in"><div><div class="rdev-name"><img src="${up}assets/apps/${p.logo}.png" alt="" width="72" height="72"><h1>${esc(p.name)}</h1></div>
     <p class="rdev-lead">${esc(x.h)}</p><p class="pt-lead">${esc(x.lead)}</p>
     <div class="pt-price">Included in <b>Pro Tools</b>: <b>${usd(m)}</b> a month for every Pro Tools program<a class="rstar" href="${up}pricing.html#founding" aria-label="Founding price">*</a> · ${PRICE.users_included} users included<small>With Invoices, Accounting Basics, PDF, Documents, Estimate and the other Windows programs. Extra users ${usd(PRICE.extra_user)} a month each · yearly: 10 months for 12 · Free for 90 days, no card. *Founding price for the first ${FOUNDING.places} businesses, for their first ${FOUNDING.months} months; then ${usd(list)} a month.</small></div>
-    <div class="rctas"><a class="rbtn primary" href="/link/?contact">Tell me when it's ready</a><a class="rbtn ghost" href="#screens">See it in use</a></div></div>
+    <div class="rctas"><a class="rbtn primary" href="https://github.com/${DOWNLOADS_REPO}/releases/download/${PRO_TOOLS_RELEASE.tag}/${p.file}">${WINDL}</a><a class="rbtn ghost" href="#screens">See it in use</a></div>
+    <p class="pt-dlnote">${WINLOGO} Windows 10 and 11 · version ${esc(PRO_TOOLS_RELEASE.version)} · free for 90 days, no card or account. Windows may show "Windows protected your PC": choose <b>More info</b>, then <b>Run anyway</b>.</p></div>
     <div class="pt-hero">${shotImg(up, first)}</div></div>
 </div></section>
 <section class="c blk"><div class="pt-two"><div>${shead('What it does', '', 'Features')}<ul class="ticks">${x.feats.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>
@@ -1163,10 +1164,10 @@ for (const c of COLLECTIONS) {
 }
 page({ path: 'tools/index.html', title: 'Free Tools — Riyeser', active: 'free', description: `Free Tools from Riyeser: ${COLLECTIONS[0].tagline} QR codes, file conversion, business calculators, notes, tasks, scanning, templates and image editing in your browser.`,
   jsonld: [crumbs([['Home', ''], ['Free Tools', 'tools/']])], body: (up) => collectionBody(COLLECTIONS[0], up) });
-for (const p of PRODUCTS.filter((x) => x.status === 'dev')) {
+for (const p of PRODUCTS.filter((x) => x.status === 'dev' || x.pt)) {
   const pro = PRO_INFO[p.id];
   page({ path: `products/${p.id}.html`, title: pro ? `${p.name}: ${pro.h.replace(/\.$/, '')} — Riyeser` : `${p.name} (in development) — Riyeser`, active: p.collection,
-    description: pro ? `${p.name} for Windows: ${pro.lead} Part of Pro Tools: ${usd(COLLECTION_PRICE.pro)} a month (founding price) for every Pro Tools program, ${PRICE.users_included} users included. Coming soon.` : `${p.name}: ${p.summary} In development: not available yet.`,
+    description: pro ? `${p.name} for Windows: ${pro.lead} Part of Pro Tools: ${usd(COLLECTION_PRICE.pro)} a month (founding price) for every Pro Tools program, ${PRICE.users_included} users included. Download it free for 90 days, no card.` : `${p.name}: ${p.summary} In development: not available yet.`,
     jsonld: [crumbs([['Home', ''], ['Products', 'products.html'], [p.name, `products/${p.id}.html`]])], body: (up) => (pro ? proToolBody(p, pro, up) : devBody(p, up)) });
 }
 
@@ -1840,7 +1841,7 @@ if (!SUBFOLDER) writeFileSync(join(OUT, 'CNAME'), 'riyeser.com\n');
 // Riyeser HQ (staff only), the old /team/ copy of Riyeser Link and the signing page (/sign/) stay out of search engines. The Link app (/link/), the
 // download hand-off pages and the booking page shell carry a noindex tag instead, so crawlers can still read it.
 if (!SUBFOLDER) writeFileSync(join(OUT, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /hq/\nDisallow: /team/\nDisallow: /sign/\nSitemap: ${SITE}/sitemap.xml\n`);
-const urls = ['', 'products.html', 'pro/', 'business/', ...PRODUCTS.filter((p) => p.status === 'dev').map((p) => `products/${p.id}.html`), 'industries.html', 'downloads.html', 'pricing.html', 'features.html', 'trust.html', 'hardware.html', 'countries.html', 'releases.html', 'help.html', 'terms.html', ...INDUSTRIES.map((i) => `industries/${i.id}.html`), ...PROGRAMS.map((p) => `programs/${p.id}.html`), ...guidesFor({ EMAIL, SERVICES_APP, up: '' }).map((g) => `help/${g.id}.html`), ...DEV_PAGES.map(([p]) => (p === 'index' ? 'developers/' : `developers/${p}.html`)), ...(SUBFOLDER ? [] : TOOL_PAGES)];
+const urls = ['', 'products.html', 'pro/', 'business/', ...PRODUCTS.filter((p) => p.status === 'dev' || p.pt).map((p) => `products/${p.id}.html`), 'industries.html', 'downloads.html', 'pricing.html', 'features.html', 'trust.html', 'hardware.html', 'countries.html', 'releases.html', 'help.html', 'terms.html', ...INDUSTRIES.map((i) => `industries/${i.id}.html`), ...PROGRAMS.map((p) => `programs/${p.id}.html`), ...guidesFor({ EMAIL, SERVICES_APP, up: '' }).map((g) => `help/${g.id}.html`), ...DEV_PAGES.map(([p]) => (p === 'index' ? 'developers/' : `developers/${p}.html`)), ...(SUBFOLDER ? [] : TOOL_PAGES)];
 const LASTMOD = new Date().toISOString().slice(0, 10);
 writeFileSync(join(OUT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${SITE}/${u}</loc><lastmod>${LASTMOD}</lastmod></url>`).join('\n')}\n</urlset>\n`);
 // Missing pages: the booking page's shell, which shows a business's booking page for /book/<address> and "That page

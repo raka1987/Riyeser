@@ -52,6 +52,7 @@ const logo = (p, up, size = 44, cls = 'rlogo') => `<img class="${cls}" src="${up
 /** What a product costs, in a few words (from prices.mjs). */
 export const priceLabel = (p) => {
   if (p.status === 'dev') return 'In development';
+  if (p.pt) return `${usd(COLLECTION_PRICE.pro)}/month`;   // a Pro Tools Windows program: the Pro Tools plan
   if (p.collection === 'free' || p.price === 'free') return 'Free';
   if (p.with) return 'Comes with Link';
   return `${usd(PRICE[p.mod])}/month`;
