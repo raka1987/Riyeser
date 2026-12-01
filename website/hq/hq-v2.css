@@ -180,3 +180,6 @@ a.k2:hover { border-color: #9db8f5; box-shadow: 0 10px 26px -20px rgba(11,92,255
 .mwho2 { padding: 8px 10px 10px; border-bottom: 1px solid var(--v2-line); margin-bottom: 4px; } .mwho2 b { display: block; color: var(--v2-ink); } .mwho2 small { color: var(--v2-muted); }
 .sout2 { display: block; margin-top: 8px; padding: 0; background: none; border: 0; color: #c9d6f5; font-size: 13px; font-weight: 600; text-decoration: underline; cursor: pointer; }
 .sout2:hover { color: #fff; }
+/* FIX-08: show or hide the pages that aren't built yet */
+.plans2 { display: block; margin-top: 8px; padding: 0; background: none; border: 0; color: #c9d6f5; font-size: 13px; font-weight: 600; text-decoration: underline; cursor: pointer; min-height: 24px; text-align: left; }
+.plans2:hover { color: #fff; }

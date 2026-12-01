@@ -43,7 +43,7 @@
       { k: 'licences', t: 'Subscriptions & licences', kind: 'old' },
       { k: 'payments', t: 'Invoices & payments', kind: 'old' },
       { k: 'refunds', t: 'Refunds', kind: 'old' },
-      { k: 'pricing', t: 'Plans & pricing', kind: 'plan', perm: ['licences.view'], plan: plan(2, 'P1', 'The price list as a versioned record: preview the effect, approve, choose a start date. Existing subscriptions keep the price they agreed to.', ['Today prices are in code (website/prices.mjs and riyeser_price()), all in US dollars; billing only accepts USD', 'Owner decision: whether to add FJD, AUD or NZD price lists (the spec mentions them; not decided)'], [['licences', 'Subscriptions & licences']]) },
+      { k: 'prices', t: 'Products & pricing', kind: 'old' },   // FIX-08: the versioned price list (HQ Products & Pricing)
       { k: 'profitability', t: 'Profitability', kind: 'plan', perm: ['reports.view'], plan: plan(3, 'P2', 'Revenue against what it costs to run: hosting, storage, AI, phone lines and payment fees, per product. Estimates and unallocated costs are labelled.', ['Cost imports from each provider (none today)', 'Owner to provide: the provider accounts and bills to import', 'Owner decision: how shared costs are split'], [['reports', 'Reports & analytics']]) }]],
     ['products', 'Products', '🧩', [
       { k: 'catalogue', t: 'Product catalogue', kind: 'plan', perm: ['overview.view'], plan: plan(2, 'P1', 'Every Riyeser program with its versions in use, licences, open bugs and incidents in one place.', ['One product list in the database (today it is a list in the code)', 'Versions in use come from linked PCs (already on Overview in the current HQ)'], [['downloads', 'Downloads']]) },
@@ -77,6 +77,9 @@
   const PAGES = GROUPS.flatMap(([gk, gt, gi, items]) => items.map((p) => ({ ...p, group: gk, groupT: gt, icon: gi })));
   const page = (k) => PAGES.find((p) => p.k === k);
   const visible = (p) => !(p.demoOnly && !X.DEMO);
+  // FIX-08: pages that aren't built yet stay out of the menu and search unless someone asks to see the plan.
+  const showPlans = () => store.get('hq.v2.plans') === '1';
+  const listed = (p) => visible(p) && allowed(p) && (p.kind !== 'plan' || showPlans());
   // Can this person open it? Old pages: exactly the current HQ's rule. Others: the permissions listed.
   const allowed = (p) => (p.kind === 'old' ? X.tabs().some((x) => x[0] === p.k) : X.can(...(p.perm || [])));
   const VIEWS2 = { overview, queue, integrations, security, states, 'test-accounts': testAccounts };
@@ -120,11 +123,11 @@
       <aside class="side2" id="side2" aria-label="HQ menu"><div class="brand2"><a href="#/overview" class="bl2" aria-label="Riyeser HQ, Overview">${wordmark()}<span class="hq2">HQ</span></a>
           <button type="button" class="ib2 railbtn" id="railBtn" aria-label="${rail ? 'Expand the menu' : 'Collapse the menu'}" title="${rail ? 'Expand the menu' : 'Collapse the menu'}">${rail ? '»' : '«'}</button>
           <button type="button" class="ib2 closebtn" id="closeNav" aria-label="Close the menu">✕</button></div>
-        <nav class="nav2" id="nav2">${GROUPS.map(([gk, gt, gi, items]) => { const its = items.map((x) => page(x.k)).filter((p) => visible(p) && allowed(p));   // only what this role can open (like the current HQ)
+        <nav class="nav2" id="nav2">${GROUPS.map(([gk, gt, gi, items]) => { const its = items.map((x) => page(x.k)).filter(listed);   // only what this role can open (like the current HQ)
           const open = !closed.includes(gk); if (!its.length) return '';
           return `<div class="ng2"><button type="button" class="ngh2" data-g="${gk}" aria-expanded="${open}" aria-controls="ng2-${gk}" title="${esc(gt)}"><span class="gi2" aria-hidden="true">${gi}</span><span class="gt2">${esc(gt)}</span><span class="car2" aria-hidden="true">▾</span></button>
             <div class="ngk2" id="ng2-${gk}"${open ? '' : ' hidden'}>${its.map((p) => `<a href="#/${p.k}" class="ni2" data-k="${p.k}"><span class="nt2">${esc(p.t)}</span>${p.kind === 'plan' ? `<span class="tag2" title="Not built yet — planned in Phase ${p.plan.phase}">Phase ${p.plan.phase}</span>` : ''}<span class="tb" data-badge="${p.k}"></span></a>`).join('')}</div></div>`; }).join('')}</nav>
-        <div class="sfoot2">Staff only · account information, never customers’ books, payroll, documents, sales, messages or call recordings.<button type="button" class="sout2" data-signout2>Sign out</button></div></aside>
+        <div class="sfoot2">Staff only · account information, never customers’ books, payroll, documents, sales, messages or call recordings.<button type="button" class="plans2" id="plans2" aria-pressed="${showPlans()}">${showPlans() ? 'Hide planned pages' : `Show planned pages (${PAGES.filter((p) => p.kind === 'plan' && visible(p) && allowed(p)).length})`}</button><button type="button" class="sout2" data-signout2>Sign out</button></div></aside>
       <div class="scrim2" id="scrim2" hidden></div>
       <div class="col2"><header class="top2"><button type="button" class="ib2 menubtn" id="menuBtn" aria-controls="side2" aria-expanded="false" aria-label="Open the menu">☰</button>
           <a href="#/overview" class="mlogo2" aria-label="Riyeser HQ, Overview">${wordmark()}<span class="hq2">HQ</span></a>
@@ -152,6 +155,7 @@
       const c = JSON.parse(store.get('hq.v2.closed') || '[]').filter((x) => x !== g.dataset.g); if (!open) c.push(g.dataset.g); store.set('hq.v2.closed', JSON.stringify(c)); });
     app.querySelectorAll('.ni2').forEach((a) => a.addEventListener('click', () => drawer(false)));
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && v2.classList.contains('open')) { drawer(false); mb.focus(); } });
+    app.querySelector('#plans2').onclick = () => { store.set('hq.v2.plans', showPlans() ? null : '1'); X.remount(); };
     app.querySelectorAll('[data-signout2]').forEach((x) => x.onclick = () => X.signOut(x.dataset.signout2 || 'local'));
     const das = app.querySelector('#demoAs2'); if (das) das.onchange = async () => { X.api.asStaff(das.value); await X.loadMe(); X.closePanel(); X.remount(); };
     if (matchMedia('(max-width: 640px)').matches) app.querySelector('#q2').placeholder = 'Search customers or pages';   // nothing cut off on a phone
@@ -163,7 +167,7 @@
     const items = () => [...box.querySelectorAll('[role=option]')];
     const close = () => { box.hidden = true; q.setAttribute('aria-expanded', 'false'); sel = -1; };
     const show = () => { const t = q.value.trim().toLowerCase(); if (!t) return close();
-      const pages = PAGES.filter(visible).filter((p) => allowed(p) && (p.t.toLowerCase().includes(t) || p.groupT.toLowerCase().includes(t))).slice(0, 6);
+      const pages = PAGES.filter(listed).filter((p) => (p.t.toLowerCase().includes(t) || p.groupT.toLowerCase().includes(t))).slice(0, 6);
       box.innerHTML = (X.can('customers.view') ? `<button type="button" role="option" class="sro2" data-cust="1">🔎 Search customers for “${esc(q.value.trim())}”</button>` : '')
         + (pages.length ? `<div class="srh2">Pages</div>${pages.map((p) => `<button type="button" role="option" class="sro2" data-go="${p.k}">${esc(p.t)} <small>${esc(p.groupT)}${p.kind === 'plan' ? ` · Phase ${p.plan.phase}` : ''}</small></button>`).join('')}` : '');
       box.hidden = !box.innerHTML; q.setAttribute('aria-expanded', String(!box.hidden)); sel = -1;
@@ -194,7 +198,8 @@
     if (cm) { mark('companies'); X.closePanel();
       if (!X.can('customers.view')) return denied(page('companies'));
       X.companyPage(cm[1], cm[2]).catch(showErr); return; }
-    let k = h.split('/')[0] || 'overview'; if (!page(k) || !visible(page(k))) k = 'overview';
+    let k = h.split('/')[0] || 'overview'; if (k === 'pricing') k = 'prices';   // FIX-08: old V2 link
+    if (!page(k) || !visible(page(k))) k = 'overview';
     const p = page(k); mark(k); X.closePanel(); window.scrollTo(0, 0);
     if (!allowed(p)) return denied(p);
     if (p.kind === 'old') { X.S.tab = k; return X.views[k]().catch(showErr); }
