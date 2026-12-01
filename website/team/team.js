@@ -1511,6 +1511,7 @@
     const lic = S.homeLic !== undefined && S.homeLicFor === t.id ? null
       : (admin ? api.licence(t.id).catch(() => null) : Promise.resolve(null)).then((v) => { S.homeLic = v; S.homeLicFor = t.id; });
     S.homeData = Promise.all([lic, (owner ? api.storage(t.id).catch(() => null) : Promise.resolve(null)).then((v) => { S.homeStore = v; }),
+      (admin ? api.devices(t.id).catch(() => null) : Promise.resolve(null)).then((v) => { S.homePcs = v; }),   // FIX-09: the Link a PC step
       owner ? loadBilling() : null, loadHelp()]).then(() => { if (S.homeFor === t.id) S.homeReady = true; });
     return S.homeData;
   }
@@ -1521,6 +1522,30 @@
     if (S.view === 'phones' || S.view === 'myphone' || S.view === 'connections') return;   // the Phones, My phone or Connections page opened meanwhile (?phones, ?myphone, ?connections)
     drawHome(true);
     if (fresh) { await ready; if (S.home && S.team === t && !S.view && $app.querySelector('.hmain')) drawHome(false); }
+  }
+  // FIX-09: one place that shows how far setting up has got (owners and admins): business details, two-step sign-in,
+  // people, a PC linked to the business, and the plan. Each step opens what finishes it; ticked from real data only.
+  // Hidden once everything is done, or when "Hide this" is pressed (remembered per business on this browser).
+  function homeSetupSteps(t, lic, solo) {
+    const owner = isOwner(); const pcs = Array.isArray(S.homePcs) ? S.homePcs : null;
+    const paidOrOrdered = !!(S.billing && ((S.billing.orders || []).some((o) => o.status !== 'void') || S.billing.subscription));
+    const anyMod = lic && lic.modules ? Object.values(lic.modules) : [];
+    const trialLeft = anyMod.filter((v) => v.status === 'trial').map((v) => v.days_left).filter((n) => n != null).sort((a, b) => a - b)[0];
+    return [
+      ['details', 'Add your business details', 'Tax ID, address, phone and email: they go on your invoices.', !!(t.country && (t.tax_number || t.address) && (t.phone || t.email)), 'Add details'],
+      ['mfa', 'Turn on two-step sign-in', 'Keeps your business safe. It takes 2 minutes with an authenticator app.', S.aal === 'aal2', 'Turn on'],
+      ...(solo ? [] : [['people', 'Invite your people', `They join with your Business ID${t.company_code ? ` (${t.company_code})` : ''}, and you approve them.`, S.people.length > 1, 'People']]),
+      ...(pcs ? [['pc', 'Link a PC', 'Install Riyeser Central on a Windows PC and sign in: it links to this business and installs your programs.', pcs.length > 0, 'Download Central']] : []),
+      ...(owner && S.billing ? [['plan', 'Choose your plan', trialLeft != null ? `Your free trial has ${trialLeft} day${trialLeft === 1 ? '' : 's'} left. Nothing to pay until you choose.` : 'Pick Pro Tools, Business Suite or both.', paidOrOrdered, 'See plans']] : [])];
+  }
+  function homeSetupHtml(t, lic, solo) {
+    if (!isAdmin() || !S.homeReady) return '';
+    try { if (localStorage.getItem('riyeser.setup.hidden.' + t.id) === '1') return ''; } catch { /* not remembered */ }
+    const st = homeSetupSteps(t, lic, solo); const done = st.filter((x) => x[3]).length;
+    if (done === st.length) return '';
+    return `<section class="hsetup" id="hsetup" aria-labelledby="hsetuph"><div class="hsetup-top"><h2 id="hsetuph">Getting set up <small>${done} of ${st.length} done</small></h2>
+      <button class="btn sm" id="hsetupx">Hide this</button></div><div class="hsetup-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${st.length}" aria-valuenow="${done}" aria-label="Setup progress"><i style="width:${Math.round(done * 100 / st.length)}%"></i></div>
+      <ol class="hsetup-list">${st.map(([k, h, d, ok, b]) => `<li class="${ok ? 'on' : ''}" data-hstep="${k}"><span class="tk" aria-hidden="true">${ok ? '✓' : ''}</span><div><b>${esc(h)}</b><small>${esc(d)}</small></div>${ok ? '<span class="pl ok">Done</span>' : `<button class="btn sm p" data-setup="${k}">${esc(b)}</button>`}</li>`).join('')}</ol></section>`;
   }
   function drawHome(top) {
     tabIcon(false); document.title = 'Riyeser';
@@ -1537,6 +1562,7 @@
       <main class="hmain">
         <h1>Welcome${me.display_name ? ', ' + esc(me.display_name.split(' ')[0]) : ''}</h1>
         ${needs2step() ? '<button class="hnag" id="hmfa">🔐 Turn on <b>two-step sign-in</b> to approve people and change access. It takes 2 minutes.</button>' : ''}
+        ${homeSetupHtml(t, lic, solo)}
         <section class="hco"><div><small>${solo ? 'Your account' : 'Your business'}</small><h2>${esc(t.name)}</h2>
           <div class="cid"><small>${solo ? 'Your Riyeser ID' : 'Business ID'}</small><span class="code">${esc(t.company_code || '')}</span><button class="btn sm" id="hcp">Copy</button></div>
           <p class="muted small">${solo ? 'Your Riyeser programs link to your account with this ID. If someone helps you later, they can use it to join you.' : 'The people who help you use this ID to join. Every Riyeser program on your PCs links with it.'}</p>
@@ -1572,6 +1598,9 @@
     $app.querySelectorAll('[data-buynow]').forEach((b) => b.onclick = () => addToPlan({ add: [b.dataset.buynow], buy: true, buyNow: true }));
     on('#hout', async () => { await api.signOut(); S.team = null; gate(); });
     on('#hco', () => companyInfo(false));
+    on('#hsetupx', () => { try { localStorage.setItem('riyeser.setup.hidden.' + t.id, '1'); } catch { /* not remembered */ } const el = $app.querySelector('#hsetup'); if (el) el.remove(); });
+    $app.querySelectorAll('[data-setup]').forEach((b) => b.onclick = { details: () => companyInfo(false), mfa: security, people: mg(peopleAccess),
+      pc: () => { location.href = '/download/central.html'; }, plan: () => addToPlan({ buy: false }) }[b.dataset.setup]);
     on('#hppl', mg(peopleAccess)); on('#hreq', mg(joinRequests)); on('#hhist', mg(showHistory)); on('#hsec', security); on('#hpw', changePassword); on('#hmfa', security);
     on('#hcp', async () => { try { await navigator.clipboard.writeText(t.company_code); $app.querySelector('#hcp').textContent = 'Copied'; } catch { /* nothing */ } });
     const sw = $app.querySelector('#hsw'); if (sw) sw.onchange = () => loadTeam(sw.value);

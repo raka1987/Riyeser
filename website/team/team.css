@@ -1224,3 +1224,14 @@ table.lo-am td.lo-chk { white-space: normal; min-width: 190px; max-width: 290px;
 .cc-root .lk-mgnote { margin: 12px 0 0; } .cc-root .rg-notice { margin: 0; }
 @media (max-width: 760px) { .shell.incc .lk-ptitle { visibility: hidden; } }
 a.lk-tb { text-decoration: none; }
+/* FIX-09: Getting set up (owners and admins, on the home page) */
+.hsetup { background: #fff; border: 1px solid #dbe4f3; border-radius: 14px; padding: 14px 16px; margin: 0 0 16px; }
+.hsetup-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.hsetup-top h2 { font-size: 17px; margin: 0; } .hsetup-top small { color: #5b6b82; font-weight: 500; margin-left: 6px; }
+.hsetup-bar { height: 6px; background: #e8eef8; border-radius: 99px; margin: 10px 0 6px; overflow: hidden; } .hsetup-bar i { display: block; height: 100%; background: #0862ef; border-radius: 99px; }
+.hsetup-list { list-style: none; margin: 0; padding: 0; } .hsetup-list li { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid #eef2f8; }
+.hsetup-list li:first-child { border-top: 0; } .hsetup-list li > div { flex: 1; min-width: 0; } .hsetup-list b { display: block; } .hsetup-list small { color: #5b6b82; display: block; }
+.hsetup-list .tk { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #c5d3ea; display: grid; place-items: center; font-size: 13px; color: #fff; }
+.hsetup-list li.on .tk { background: #12a150; border-color: #12a150; } .hsetup-list li.on b { color: #5b6b82; }
+.hsetup-list .btn { flex: none; min-height: 36px; }
+@media (max-width: 480px) { .hsetup-list li { flex-wrap: wrap; } .hsetup-list li .btn { margin-left: 32px; } }

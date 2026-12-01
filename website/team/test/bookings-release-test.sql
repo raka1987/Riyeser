@@ -43,6 +43,7 @@ select public.bk_resource_save(:'ws', '{"name": "Sam Tech", "user_id": "22222222
 select public.bk_service_save(:'ws', '{"name": "Plumbing call-out", "minutes": 60, "at_customer": true, "price_cents": 15000}') as callout \gset
 select public.bk_service_save(:'ws', '{"name": "Consult", "minutes": 30, "price_cents": 0}') as consult \gset
 -- a day 3 days ahead (Fiji), 10:00 and 10:30 local
+-- times are matched on local_start (the business's own clock), so the test gives the same answer in any time zone
 select ((now() at time zone 'Pacific/Fiji')::date + 3)::text as d3 \gset
 select (:'d3' || ' 10:00')::timestamp at time zone 'Pacific/Fiji' as t10 \gset
 select (:'d3' || ' 10:30')::timestamp at time zone 'Pacific/Fiji' as t1030 \gset
@@ -88,7 +89,7 @@ select pg_temp.ok(:'pp'::json -> 'staff' -> 0 ->> 'name' = 'Sam' and :'pp'::text
 select pg_temp.pub_err(public.bk_public_page('no-such-page'), 'page_not_found', 'an address nobody has');
 select pg_temp.pub_err(public.bk_public_page('<script>'), 'page_not_found', 'a crafted address');
 select public.bk_public_slots('test-plumbing-suva', :'callout', :'d3', 1) as sl \gset
-select pg_temp.ok(:'sl'::text ~ (:'d3' || 'T10:00') and :'sl'::text ~ (:'d3' || 'T08:00') and :'sl'::text !~ (:'d3' || 'T16:15'), 'free times inside working hours: ' || left(:'sl', 200));
+select pg_temp.ok(:'sl'::text ~ ('"local_start": "' || :'d3' || 'T10:00"') and :'sl'::text ~ ('"local_start": "' || :'d3' || 'T08:00"') and :'sl'::text !~ ('"local_start": "' || :'d3' || 'T16:15"'), 'free times inside working hours: ' || left(:'sl', 200));
 select pg_temp.refused('select count(*) from public.bk_bookings', 'the public reading bookings');
 select pg_temp.refused(format('select public.bk_book(%L, %L)', :'ws', format('{"service_id": "%s", "start_at": "%s"}', :'callout', :'t10')), 'the public using the office booking');
 -- checks: name or business, phone or email, a good email, an address for a call-out
@@ -104,7 +105,7 @@ select pg_temp.ok(public.bk_public_book('test-plumbing-suva', format('{"service"
 -- the time is gone for the next customer; the times list no longer offers it
 select public.bk_public_book('test-plumbing-suva', format('{"service": "%s", "start": "%s", "customer": {"name": "Second", "phone": "+679 111 1111"}, "address": "1 Rd"}', :'callout', :'t10')::jsonb, 'pub-key-0002') as b2 \gset
 select pg_temp.pub_err(:'b2'::json, 'slot_not_available', 'the same time twice');
-select pg_temp.ok(public.bk_public_slots('test-plumbing-suva', :'callout', :'d3', 1)::text !~ (:'d3' || 'T10:00'), 'a booked time leaves the list');
+select pg_temp.ok(public.bk_public_slots('test-plumbing-suva', :'callout', :'d3', 1)::text !~ ('"local_start": "' || :'d3' || 'T10:00"'), 'a booked time leaves the list');
 -- too soon (inside the hour's notice) can't be booked online
 select pg_temp.pub_err(public.bk_public_book('test-plumbing-suva', format('{"service": "%s", "start": "%s", "customer": {"name": "Soon", "phone": "+679 222 2222"}, "address": "1 Rd"}', :'callout', now() + interval '10 minutes')::jsonb, 'pub-key-0003'), 'slot_not_available', 'inside the notice time');
 
@@ -114,7 +115,7 @@ select pg_temp.ok(:'m1'::json ->> 'state' = 'confirmed' and (:'m1'::json ->> 'ca
 select pg_temp.pub_err(public.bk_public_manage(repeat('a', 48)), 'not_found', 'a made-up link');
 select pg_temp.pub_err(public.bk_public_manage('x'' or 1=1 --'), 'not_found', 'a crafted link');
 select pg_temp.ok((public.bk_public_cancel(:'tok1') ->> 'state') = 'cancelled', 'cancelled online before the cut-off');
-select pg_temp.ok(public.bk_public_slots('test-plumbing-suva', :'callout', :'d3', 1)::text ~ (:'d3' || 'T10:00'), 'cancelling frees the time');
+select pg_temp.ok(public.bk_public_slots('test-plumbing-suva', :'callout', :'d3', 1)::text ~ ('"local_start": "' || :'d3' || 'T10:00"'), 'cancelling frees the time');
 -- after the cut-off: refused online
 reset role;
 update public.booking_pages set cancel_hours = 240 where workspace_id = :'ws';
@@ -128,11 +129,11 @@ update public.booking_pages set confirm_mode = 'request', cancel_hours = 24 wher
 set role anon;
 select public.bk_public_book('test-plumbing-suva', format('{"service": "%s", "start": "%s", "customer": {"name": "Rita Request", "email": "rita@example.test"}}', :'consult', (:'d3' || ' 14:00')::timestamp at time zone 'Pacific/Fiji')::jsonb, 'pub-key-0005') as r1 \gset
 select pg_temp.ok(:'r1'::json -> 'result' ->> 'state' = 'pending', 'request mode: pending');
-select pg_temp.ok(public.bk_public_slots('test-plumbing-suva', :'consult', :'d3', 1)::text !~ (:'d3' || 'T14:00'), 'a request holds its time');
+select pg_temp.ok(public.bk_public_slots('test-plumbing-suva', :'consult', :'d3', 1)::text !~ ('"local_start": "' || :'d3' || 'T14:00"'), 'a request holds its time');
 reset role;
 update public.bk_bookings set request_expires = now() - interval '1 minute' where id = (:'r1'::json ->> 'id')::uuid;
 set role anon;
-select pg_temp.ok(public.bk_public_slots('test-plumbing-suva', :'consult', :'d3', 1)::text ~ (:'d3' || 'T14:00'), 'an expired request frees its time');
+select pg_temp.ok(public.bk_public_slots('test-plumbing-suva', :'consult', :'d3', 1)::text ~ ('"local_start": "' || :'d3' || 'T14:00"'), 'an expired request frees its time');
 select pg_temp.ok(public.bk_public_manage(:'r1'::json -> 'result' ->> 'manage') ->> 'state' = 'cancelled', 'the customer sees it was let go');
 -- a request confirmed by the office doesn't run out
 select public.bk_public_book('test-plumbing-suva', format('{"service": "%s", "start": "%s", "customer": {"name": "Cara Confirm", "email": "cara@example.test"}}', :'consult', (:'d3' || ' 15:00')::timestamp at time zone 'Pacific/Fiji')::jsonb, 'pub-key-0006') ->> 'id' as r2 \gset
@@ -214,7 +215,7 @@ select public.bk_availability(:'other', :'coffee', '2027-10-03 00:00 Australia/A
 select pg_temp.ok(:'apr'::json -> 'slots' -> 0 ->> 'local_start' = '2027-04-04T09:00' and (:'apr'::json -> 'slots' -> 0 ->> 'start')::timestamptz = '2027-04-03 23:30:00+00', 'April changeover Sunday: 09:00 local is 23:30 UTC (+9:30): ' || left(:'apr', 160));
 select pg_temp.ok(:'oct'::json -> 'slots' -> 0 ->> 'local_start' = '2027-10-03T09:00' and (:'oct'::json -> 'slots' -> 0 ->> 'start')::timestamptz = '2027-10-02 22:30:00+00', 'October changeover Sunday: 09:00 local is 22:30 UTC (+10:30)');
 select public.bk_availability(:'other', :'coffee', '2027-04-10 00:00 Australia/Adelaide', '2027-04-11 02:00 Australia/Adelaide') as sat \gset
-select pg_temp.ok(:'sat'::text ~ '2027-04-10T23:45' and :'sat'::text !~ '2027-04-11T00:00', 'a shift to midnight: the last start is 23:45');
+select pg_temp.ok(:'sat'::text ~ '"local_start" ?: ?"2027-04-10T23:45"' and :'sat'::text !~ '"local_start" ?: ?"2027-04-11T00:00"', 'a shift to midnight: the last start is 23:45');
 -- a booking keeps its time when the business's time zone is changed later
 select public.bk_book(:'other', format('{"service_id": "%s", "start_at": "2027-04-04T09:00:00+09:30", "customer": {"name": "Early Bird"}}', :'coffee')::jsonb) ->> 'id' as early \gset
 select public.bk_location_save(:'other', format('{"id": "%s", "timezone": "Pacific/Fiji"}', (select id from public.bk_locations where workspace_id = :'other'))::jsonb);

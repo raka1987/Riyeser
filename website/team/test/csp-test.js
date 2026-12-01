@@ -33,13 +33,16 @@ const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (
   }
   // what the pages do still works
   { const pg = await open('/pricing.html');
-    await pg.check('[data-m=plus]'); await pg.fill('[data-u=plus]', '5'); await pg.dispatchEvent('[data-u=plus]', 'input');
-    check((await pg.textContent('#total')) === 'US$53 a month' && /add=plus&u=plus:5/.test(await pg.getAttribute('#calcpay', 'href')), 'pricing: the calculator works (Plus, 5 users = US$53)');
+    // pricing v4 (numbers from HQ's published list): Pro Tools + Business Suite with 7 Business Suite users
+    const M = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'price-manifest.json'), 'utf8'));
+    const want = M.plans.pro.founding + M.plans.business.founding + 2 * M.extra_user;
+    await pg.check('[data-m=business]'); await pg.fill('[data-u=business]', '7'); await pg.dispatchEvent('[data-u=business]', 'input');
+    check((await pg.textContent('#total')) === `US$${want} a month` && /u=business:7/.test(await pg.getAttribute('#calcpay', 'href')), `pricing: the calculator works (both plans, 7 users = US$${want})`);
     const bad = await pg.evaluate(() => { const s = document.createElement('script'); s.textContent = 'window.__ran = 1'; document.body.appendChild(s); return window.__ran === 1; });
     check(!bad, 'an injected inline script is refused');
     await pg.close(); }
   { const pg = await open('/index.html', 390);
-    await pg.click('#nav .menu'); check(await pg.evaluate(() => document.getElementById('nav').classList.contains('open')) && await pg.getAttribute('#nav .menu', 'aria-expanded') === 'true', 'phone menu opens (no inline onclick)');
+    await pg.click('#rmenu-toggle'); check(await pg.getAttribute('#rmenu-toggle', 'aria-expanded') === 'true' && await pg.evaluate(() => !!document.querySelector('.open #rnav, #rnav')?.closest('.open')), 'phone menu opens (no inline onclick)');
     check(!(await pg.refused()).length, 'phone menu: nothing refused'); await pg.close(); }
   { const pg = await open('/book/?b=demo');   // the hosted booking page: the flow works, it may reach the API, nothing refused
     const meta = await pg.$eval('meta[http-equiv="Content-Security-Policy"]', (m) => m.content);
@@ -54,7 +57,7 @@ const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (
     check(!!first && pg.url() === first, `Help Centre search: the search button opens the first result (${first})`);
     await pg.close(); }
   { const pg = await open('/index.html');
-    await pg.click('.right .signin'); await pg.waitForSelector('#gf', { timeout: 8000 });
+    await pg.click('a.rsignin'); await pg.waitForSelector('#gf', { timeout: 8000 });
     check(pg.url().includes('/link/'), 'Sign in goes to Riyeser Link (its page has no meta policy: Supabase, PayPal and calls are set by config)');
     await pg.close(); }
   // the download hand-off page: its inline script runs (by hash) and may ask the download counter (Supabase)

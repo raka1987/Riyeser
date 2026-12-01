@@ -46,13 +46,15 @@ do $$ declare b record; now_ text[]; was text[]; begin
   for b in select * from public.mig_before loop
     now_ := (select array_agg(p order by p) from unnest(public.hq_staff_perms(b.user_id)) p);
     was := b.perms;
-    -- the same, apart from invoices.email, which comes exactly with the licences.manage it used to be part of
-    assert coalesce(array_remove(now_, 'invoices.email'), '{}') = coalesce(was, '{}'),
+    -- the same, apart from invoices.email, which comes exactly with the licences.manage it used to be part of, and
+    -- prices.manage (HQ Products & Pricing, 1 Dec 2026), which only the Owner role has
+    assert coalesce(array_remove(array_remove(now_, 'invoices.email'), case when b.role = 'owner' then 'prices.manage' end), '{}') = coalesce(was, '{}'),
       format('%s (%s): was %s, now %s', b.user_id, b.role, was, now_);
     assert coalesce('invoices.email' = any(now_), false) = coalesce('licences.manage' = any(was), false), format('%s: invoices.email follows licences.manage', b.user_id);
+    assert coalesce('prices.manage' = any(now_), false) = (b.role = 'owner'), format('%s (%s): prices.manage is the Owner''s only', b.user_id, b.role);
   end loop;
   for b in select * from public.mig_roles_before loop
-    assert array_remove((select array_agg(p order by p) from unnest(public.hq_role_perms(b.r)) p), 'invoices.email') = b.perms, 'role ' || b.r;
+    assert array_remove(array_remove((select array_agg(p order by p) from unnest(public.hq_role_perms(b.r)) p), 'invoices.email'), case when b.r = 'owner' then 'prices.manage' end) = b.perms, 'role ' || b.r;
   end loop;
   assert (select count(*) from public.mig_before) = 12 and (select count(*) from public.hq_roles where builtin) = 7, 'everyone checked; seven built-in roles';
   -- the Owner changes a built-in role...

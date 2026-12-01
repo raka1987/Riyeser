@@ -2920,6 +2920,10 @@ end $$;
 select pg_temp.as_user('b1b1b1b1-0000-4000-8000-000000000006');
 do $$ declare h json := public.hq_billing(); q json := public.hq_work_queue(); begin
   assert json_array_length(h -> 'unpaid') >= 1 and not (h ->> 'bank_ready')::boolean and not (h ->> 'can_mark_paid')::boolean, 'sales sees unpaid invoices';
+  -- FIX-03: the PayPal subscriptions list only has PayPal orders that could still charge (no bank invoices, none cancelled)
+  assert json_typeof(h -> 'paypal_subscriptions') = 'array', 'the PayPal subscriptions list is there';
+  assert not exists (select 1 from json_array_elements(h -> 'paypal_subscriptions') x where x ->> 'ref' = current_setting('pay.inv1')
+                     or x ->> 'status' not in ('pending', 'active', 'payment_failed', 'suspended')), 'only PayPal orders that could still charge';
   assert exists (select 1 from json_array_elements(q -> 'queue') x where x ->> 'kind' = 'invoice' and x ->> 'ref' = current_setting('pay.inv1')), 'unpaid invoice in the work queue';
   -- "Assigned to": a person or nobody, never the team's name; the team says whose queue it's in
   assert exists (select 1 from json_array_elements(q -> 'queue') x where x ->> 'kind' = 'invoice' and x ->> 'team' = 'Finance' and x ->> 'owner' <> 'Finance'), 'invoice: Finance team, not "Owner: Finance"';

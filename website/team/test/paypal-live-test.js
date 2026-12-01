@@ -2,6 +2,7 @@
 // against a pretend Supabase and a pretend paypal function (status: ready, live). Desktop 1366 and phone 390.
 //  1. A practice (sandbox) subscription doesn't block live: "Pay with PayPal" shows; no "You already pay by PayPal";
 //     no "Online payments are opening soon"; no bank transfer button or bank wording while Riyeser's bank details aren't in.
+//  (pricing v4: the dialog shows plans; Basics is in Pro Tools, Payroll and Bookings in Business Suite)
 //  2. Every ticked program still on its free trial: "Start paying when my free trial ends" (ticked) with "Nothing is charged
 //     today. With PayPal, your first payment is on <trial end>"; or "Buy now: start my paid plan today": charged today,
 //     "Your remaining free days (N) end today". The choice goes to the paypal function (buy_now), once on a double click.
@@ -89,13 +90,13 @@ const shot = async (pg, name) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { rec
     check(await vis(pg, '#apstart') && await pg.isChecked('#apstart input[value=later]'), `${tag} on the free trial: "Start paying when my free trial ends" is ticked`);
     const when = await txt(pg, '#apwhen');
     check(/Nothing is charged today\. With PayPal, your first payment is on .+, when your free trial ends\./.test(when), `${tag} trial-only: "${when}"`);
-    check(/Practice payment \(test\)/.test(await txt(pg, '[data-row=basic]')), `${tag} Basics (practice-paid) says "Practice payment (test)": "${await txt(pg, '[data-row=basic]')}"`);
+    check(/Practice payment \(test\)/.test(await txt(pg, '[data-row=pro]')), `${tag} Pro Tools (Basics, practice-paid) says "Practice payment (test)": "${await txt(pg, '[data-row=pro]')}"`);
     const wide = await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth); check(wide <= 0, `${tag} nothing wider than the screen (${wide})`);
     await shot(pg, `paypal-live-dialog-after-${width}.png`);
     // Buy now: charged today, the free days left end today
     await pg.check('#apstart input[value=now]'); await pg.waitForFunction(() => /Charged today/.test(document.querySelector('#apwhen').textContent), null, { timeout: 4000 }).catch(() => {});
     const now = await txt(pg, '#apwhen');
-    check(/Charged today when you pay: US\$25\.00\. Your remaining free days \(60\) end today, for Payroll only\./.test(now), `${tag} Buy now: "${now}"`);
+    check(/Charged today when you pay: US\$25\.00\. Your remaining free days \(60\) end today, for Bookings, Payroll only\./.test(now), `${tag} Buy now: "${now}"`);
     check(st.quotes.some((q) => q.buy_now === true), `${tag} the database quotes Buy now`);
     check(await pg.isHidden('#apfree'), `${tag} "your free days aren't lost" hidden for Buy now`);
     await shot(pg, `paypal-live-buynow-after-${width}.png`);
@@ -121,7 +122,7 @@ const shot = async (pg, name) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { rec
     if (SHOTS) { await pg.evaluate(() => { const el = document.querySelector('#hplanv'); if (el) el.scrollIntoView({ block: 'start' }); }); await pg.waitForTimeout(100); await pg.screenshot({ path: path.join(SHOTS, `paypal-live-billing-after-${width}.png`) }); }
     if (width === 1366) {
       await pg.click('[data-buynow=payroll]'); await pg.waitForSelector('#apf'); await pg.waitForTimeout(300);
-      check(await pg.isChecked('#apstart input[value=now]') && await pg.isChecked('#apf input[value=payroll]'), 'Buy now on a plan row: the dialog with Payroll and Buy now ticked');
+      check(await pg.isChecked('#apstart input[value=now]') && await pg.isChecked('#apf input[value=business]'), 'Buy now on a plan row: the dialog with Business Suite (Payroll\'s plan) and Buy now ticked');
       await pg.click('#cl'); await pg.waitForTimeout(150);
       await pg.click('#hbpracx'); await pg.waitForSelector('.mcard'); const q = await txt(pg, '.mcard');
       check(/no real money was ever charged/.test(q) && /nothing to cancel at PayPal/.test(q), 'Remove asks first, in plain words');

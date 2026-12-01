@@ -23,6 +23,9 @@ If a decision here changes, update this file **in the same pull request**.
 - Extra companies in Accounting: US$10 a month each. Yearly = 10 months for 12. Every paid program: free for 90 days,
   no card. Free forever: Riyeser Central and the Free Tools. **No bundles.**
 - The US$1 **payment test** (`payment_test`) is for Riyeser's HQ Owner only, to try real payments; it switches nothing on.
+- **No legacy PayPal subscribers** (owner, 1 Dec 2026): every PayPal subscription so far was a test, so there is nothing to
+  migrate. HQ → Invoices & payments → *PayPal subscriptions* lists any that could still charge; practice ones are cleared
+  there (Owner), live test ones are cancelled by the business owner under Billing (which cancels at PayPal too).
 - When nothing is charged yet, nothing is deleted when a trial or subscription ends: records stay viewable, new work
   needs a licence.
 
