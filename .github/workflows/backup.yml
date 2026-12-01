@@ -78,3 +78,50 @@ jobs:
         run: |
           echo "### ⚠️ The $NAME backup failed" >> "$GITHUB_STEP_SUMMARY"
           echo "GitHub emails the owner about failed scheduled runs. See ops/RUNBOOK.md (When a backup fails)." >> "$GITHUB_STEP_SUMMARY"
+
+  # P3-036: As Built's photos and files (Supabase Storage), once a day, encrypted, with a checksum for every file.
+  # Needs an S3 access key from the As Built project (Supabase → Project Settings → Storage → S3 access keys; free):
+  # secrets ASBUILT_S3_ENDPOINT, ASBUILT_S3_REGION, ASBUILT_S3_KEY_ID, ASBUILT_S3_SECRET. Without them it says
+  # "not set up" and HQ shows the files backup as not set up (never as passed).
+  files:
+    runs-on: ubuntu-latest
+    env:
+      NAME: asbuilt
+      AWS_DEFAULT_REGION: auto
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      R2_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}       # the store (R2)
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      S3_ENDPOINT: ${{ secrets.ASBUILT_S3_ENDPOINT }}
+      S3_REGION: ${{ secrets.ASBUILT_S3_REGION }}
+      S3_KEY_ID: ${{ secrets.ASBUILT_S3_KEY_ID }}
+      S3_SECRET: ${{ secrets.ASBUILT_S3_SECRET }}
+    steps:
+      - name: The day's run only, and set up yet?
+        id: ready
+        run: |
+          echo "STARTED=$(date -u +%FT%TZ)" >> "$GITHUB_ENV"
+          h=$((10#$(date -u +%H)))
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && { [ $h -lt 15 ] || [ $h -ge 21 ]; }; then echo "go=no" >> "$GITHUB_OUTPUT"; echo "Files are copied once a day (the 15:40 UTC run)."; exit 0; fi
+          if [ -z "$BACKUP_PASSPHRASE" ] || [ -z "$R2_BUCKET" ] || [ -z "$AWS_ACCESS_KEY_ID" ]; then echo "::notice::Backups aren't set up yet."; echo "go=no" >> "$GITHUB_OUTPUT"; else echo "go=yes" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.ready.outputs.go == 'yes'
+        uses: actions/checkout@v5
+      - if: steps.ready.outputs.go == 'yes'
+        name: Copy As Built's files
+        id: copy
+        env: { RUN_DETAIL_FILE: "${{ runner.temp }}/files-detail.json" }
+        run: |
+          set +e
+          bash ops/backup/files-backup.sh; rc=$?   # reads Supabase Storage with its own key; stores to R2 with AWS_*
+          if [ $rc = 3 ]; then echo "state=not_set_up" >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "state=$([ $rc = 0 ] && echo ok || echo failed)" >> "$GITHUB_OUTPUT"; exit $rc
+      - if: always() && steps.ready.outputs.go == 'yes' && steps.copy.outputs.state != 'not_set_up'
+        name: Record the result in HQ (Integrations)
+        env:
+          RECORD_DB_URL: ${{ secrets.TEAM_DB_URL }}
+          JOB: files_backup
+          TARGET: asbuilt
+          OK: ${{ job.status }}
+          DETAIL_FILE: ${{ runner.temp }}/files-detail.json
+        run: bash ops/hq-jobs/record-run.sh

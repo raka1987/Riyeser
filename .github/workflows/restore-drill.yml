@@ -78,3 +78,39 @@ jobs:
         run: |
           echo "### ⚠️ The $NAME restore drill failed" >> "$GITHUB_STEP_SUMMARY"
           echo "Don't wait for a bad day: see ops/RUNBOOK.md (When a restore drill fails)." >> "$GITHUB_STEP_SUMMARY"
+
+  # P3-036: practise restoring As Built's files into a throwaway folder; every file checked against its checksum.
+  files:
+    runs-on: ubuntu-latest
+    env:
+      NAME: asbuilt
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      R2_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      HAS_FILES: ${{ secrets.ASBUILT_S3_KEY_ID != '' }}
+    steps:
+      - name: Set up yet?
+        id: ready
+        run: |
+          echo "STARTED=$(date -u +%FT%TZ)" >> "$GITHUB_ENV"
+          if [ "$HAS_FILES" != "true" ] || [ -z "$BACKUP_PASSPHRASE" ] || [ -z "$R2_BUCKET" ]; then
+            echo "::notice::The As Built files backup isn't set up yet, so there's nothing to drill."; echo "ok=no" >> "$GITHUB_OUTPUT"
+          else echo "ok=yes" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.ready.outputs.ok == 'yes'
+        uses: actions/checkout@v5
+      - if: steps.ready.outputs.ok == 'yes'
+        name: Restore As Built's files and check every checksum
+        env: { RUN_DETAIL_FILE: "${{ runner.temp }}/files-drill.json" }
+        run: bash ops/backup/files-restore-drill.sh
+      - if: always() && steps.ready.outputs.ok == 'yes'
+        name: Record the result in HQ (Integrations)
+        env:
+          RECORD_DB_URL: ${{ secrets.TEAM_DB_URL }}
+          JOB: files_restore_drill
+          TARGET: asbuilt
+          OK: ${{ job.status }}
+          DETAIL_FILE: ${{ runner.temp }}/files-drill.json
+        run: bash ops/hq-jobs/record-run.sh

@@ -18,6 +18,25 @@ Everything else (Accounting, Payroll, POS, Bookings, Invoices) still keeps its d
 | Restore drill | `.github/workflows/restore-drill.yml` runs on the 2nd of each month. It restores last night's copy into an empty database and checks every row came back. Run it by hand with **6h** to drill the newest 6-hourly copy. |
 | Supabase's own backups | Daily on the paid plan. Add "point in time recovery" once paying customers rely on it. |
 
+## Backing up As Built files (P3-036)
+
+The database backups have As Built's file records but not the photos and files themselves. The **files** job in
+`.github/workflows/backup.yml` copies them once a day: encrypted, with a SHA-256 checksum for every file, kept 30 days
+(`files/asbuilt/` in R2). The **files** job in `restore-drill.yml` restores them into a throwaway folder each month and
+checks every checksum. Both record their results for HQ (Infrastructure → Backups & recovery). Until this is set up,
+HQ says "not set up" there, never "passed".
+
+**Set it up (once, free):**
+1. In the **As Built** Supabase project, open **Project Settings → Storage → S3 Connection**.
+   - Copy the **Endpoint** (`https://<ref>.supabase.co/storage/v1/s3`) and the **Region**.
+   - Under **S3 Access Keys**, choose **New access key** and copy its **Access key ID** and **Secret access key**.
+2. Add these GitHub secrets: `ASBUILT_S3_ENDPOINT`, `ASBUILT_S3_REGION`, `ASBUILT_S3_KEY_ID` and `ASBUILT_S3_SECRET`.
+3. Run **Nightly backups** by hand, then **Restore drill** by hand. Both **files** jobs should be green.
+
+**Restoring files for real:** run `ops/backup/files-restore-drill.sh` with `DATE=` set to the copy you want. Check that
+the checksums match, then upload only the files you need back into the bucket. Do this with the Owner's approval
+(HQ → Backups & recovery → restore request). Never overwrite a whole bucket.
+
 ## Recovery targets (owner, 1 Dec 2026)
 
 | Target | What it means | How it's met |
@@ -576,9 +595,12 @@ you create it. GitHub Pages and the staging repository are free.
 **Using it:** Before merging a pull request, run the workflow with the pull request's branch as **ref**. Try the change
 on staging.riyeser.com. If it's right, merge, then update the live database and publish riyeser.com as usual.
 
-**Not on staging yet:** The Edge Functions (PayPal, downloads count, signing, the API) aren't deployed to the staging
-project. Paying shows "still being switched on". To try payments there, deploy the PayPal function to the staging
-project with PayPal **sandbox** keys. Never use live keys on staging.
+**Edge Functions on staging (P3-021):** run the Staging workflow with **functions** (or **everything**). It
+deploys paypal, licence, download, sign and api to the **staging** project only. PayPal is always forced to sandbox,
+and licences use a signing key made only for staging. To try payments, add these GitHub secrets from a PayPal
+**sandbox** app (free at developer.paypal.com): `STAGING_PAYPAL_CLIENT_ID`, `STAGING_PAYPAL_CLIENT_SECRET` and
+`STAGING_PAYPAL_WEBHOOK_ID`. Never use live keys on staging. Every staging run also saves a release record showing
+which commits went where; it's in the job summary and available to download as `staging-release-manifest`.
 
 ## A security incident (someone got in, or might have)
 
