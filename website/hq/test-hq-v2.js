@@ -132,10 +132,19 @@ const BASE = (process.env.HQ_URL || 'http://127.0.0.1:8090').replace(/\/$/, '');
   check(/approved/i.test(await pg.innerText('.rdet2')), 'an Owner who didn’t ask approves the restore');
   // outside services: listed with costs, nothing connected
   await go('services', '#rlist table'); const sv = await pg.innerText('#rlist'); check(/Support email/.test(sv) && /AI insights/.test(sv) && /Not connected/.test(sv), 'Outside services: listed, not connected');
+  // Phase 4: the website funnel (each step labelled with its source) and website listings (the Owner hides a product, with a reason)
+  await go('website', '#wf .wf2'); const wf = await pg.innerText('#wf');
+  check(/Download button presses/.test(wf) && /Download requests/.test(wf) && /Installs \(first start\)/.test(wf) && /New businesses/.test(wf) && /Not measured yet/.test(wf), 'Website funnel: separate steps, an unmeasured step says so');
+  await pg.selectOption('#wfd', '7'); await pg.waitForSelector('#wf .wf2'); check(/Last 7 days/.test(await pg.innerText('#wf')), 'the period can be changed');
+  await go('listings', '#plt'); check((await pg.$$('#plt tr[data-p]')).length >= 30, 'Website listing: every product from the website');
+  check(/Hidden/.test(await pg.innerText('#plt tr[data-p=forms]')), 'a product HQ hid shows as hidden');
+  await pg.click('#plt [data-toggle=fleet]'); await pg.fill('#plf [name=why]', 'Not sold in Fiji yet'); await pg.click('#plf button.p'); await pg.waitForTimeout(500);
+  check(/Hidden/.test(await pg.innerText('#plt tr[data-p=fleet]')) && /Not sold in Fiji yet/.test(await pg.innerText('#plt tr[data-p=fleet]')), 'the Owner hides Fleet, with the reason');
   // a role that can't manage: Sales sees incidents but has no New button; can't open privacy requests
   const fin = await pg.$$eval('#demoAs2 option', (o) => (o.find((x) => /Finance/.test(x.textContent)) || {}).value); await pg.selectOption('#demoAs2', fin); await pg.waitForTimeout(500);
   await pg.waitForSelector('#v2'); await go('incidents', '#rlist'); check(!(await pg.$('#rnewb')), 'Finance: sees incidents, no New button');
   await pg.evaluate(() => { location.hash = '#/compliance'; }); await pg.waitForTimeout(600); check(/don’t have access/i.test(await pg.innerText('#main')), 'Finance: no privacy requests');
+  await go('listings', '#plt'); check(!(await pg.$('#plt [data-toggle]')), 'Finance: sees the website listing, can\u2019t change it');
   check(!pg.errs.length, 'Phase 3 pages: no page errors ' + pg.errs.join(' | '));
   // the public status page: only public titles and public updates, never internal notes or causes
   const sp = await page(390);

@@ -36,6 +36,7 @@
       { k: 'health-scores', t: 'Customer health', kind: 'plan', perm: ['customers.view'], plan: plan(2, 'P1', 'A health score for each business that explains itself: activity, unfinished setup, failed renewals and open tickets. Missing information counts as neutral, never as bad, and a score never suspends anyone.', ['Activity reports from each program (not reported yet; only "last seen" and linked PCs today)', 'Test and demo accounts can now be marked, so they are left out (Administration → Test accounts)'], [['signups', 'Signups & onboarding'], ['inactive', 'Retention']]) },
       { k: 'feedback', t: 'Feedback & requests', kind: 'v2', perm: ['customers.view', 'support.view'] }]],
     ['growth', 'Growth', '📈', [
+      { k: 'website', t: 'Website funnel', kind: 'v2', perm: ['reports.view', 'downloads.view'] },
       { k: 'traffic', t: 'Website traffic', kind: 'old' },
       { k: 'downloads', t: 'Downloads', kind: 'old' },
       { k: 'reports', t: 'Reports & analytics', kind: 'old' },
@@ -59,6 +60,7 @@
       { k: 'emails', t: 'Email delivery', kind: 'old' },
       { k: 'internal-chat', t: 'Internal chat', kind: 'plan', perm: ['overview.view'], plan: plan(3, 'P2', 'HQ staff talk in Riyeser Link, linked to a customer or ticket.', ['An HQ workspace in Riyeser Link for the HQ team'], [['tasks', 'Tasks & handover']]) }]],
     ['products', 'Products', '🧩', [
+      { k: 'listings', t: 'Website listing', kind: 'v2', perm: ['licences.view', 'prices.manage', 'reports.view'] },
       { k: 'catalogue', t: 'Product catalogue', kind: 'plan', perm: ['overview.view'], plan: plan(2, 'P1', 'Every Riyeser program with its versions in use, licences, open bugs and incidents in one place.', ['One product list in the database (today it is a list in the code)', 'Versions in use come from linked PCs (already on Overview in the current HQ)'], [['downloads', 'Downloads']]) },
       { k: 'flags', t: 'Feature controls', kind: 'plan', perm: ['settings.manage'], plan: plan(2, 'P1', 'Turn features on for a test group first, then more customers, and switch them off fast if something goes wrong. A switch can never unlock something a customer hasn’t paid for.', ['A server-side feature switch service (none exists)', 'The programs need to read it (they don’t today)'], []) },
       { k: 'usage', t: 'Usage limits & settings', kind: 'plan', perm: ['settings.manage'], plan: plan(2, 'P1', 'Storage, AI and phone allowances, product defaults and regional settings, each change previewed, approved and reversible. Limits are enforced by the server, with a warning first.', ['HQ settings and storage grants already exist', 'Usage counts per business for AI and phone lines (none today)'], [['settings', 'Settings']]) }]],
@@ -100,7 +102,8 @@
     // HQ Phase 3 (hq_records): defined further down
     get incidents() { return incidents; }, get 'known-issues'() { return knownIssues; }, get releases() { return releases; }, get tasks() { return tasks; },
     get compliance() { return compliance; }, get suppliers() { return suppliers; }, get feedback() { return feedback; }, get services() { return outsideServices; },
-    get backups() { return backupsPage; }, get sandbox() { return sandbox; }, get notifications() { return notifications; } };
+    get backups() { return backupsPage; }, get sandbox() { return sandbox; }, get notifications() { return notifications; },
+    get website() { return websiteFunnel; }, get listings() { return productListings; } };
 
   // ------------------------------------------------------------------ small parts: KPI cards, states, page header
   // A KPI card always says where its number came from and how fresh it is. state: ok | loading | denied | error | unknown | stale | empty
@@ -624,6 +627,54 @@
   }
   function bell(n) { const b = document.getElementById('bell2'); if (!b) return; const c = b.querySelector('.bn2'); c.textContent = n > 99 ? '99+' : String(n || ''); c.hidden = !n; b.setAttribute('aria-label', n ? `Notifications: ${n} unread` : 'Notifications'); }
   async function refreshBell() { if (!X.api.notifications) return; const r = await soft(X.api.notifications()); if (r.ok) bell(r.v.unread); }
+
+  // ------------------------------------------------------------------ Phase 4: the website funnel and product listings
+  // Each step comes from its own source and is labelled with it: a click is not a download, a download request is not an
+  // install, an install is not a sign-up. A step with no source yet says "Not measured yet", never 0.
+  async function websiteFunnel(state = {}) {
+    const days = state.days || 30; const t0 = Date.now();
+    const m = main(`${head('Website funnel', 'From a visit on riyeser.com to a paying business. Test accounts, staff, robots and test downloads are left out. No cookies; nothing personal.',
+      `<label class="f2"><span>Period</span><select id="wfd">${[7, 30, 90, 365].map((d) => `<option value="${d}"${d === days ? ' selected' : ''}>Last ${d} days</option>`).join('')}</select></label>`)}
+      <section class="card2" id="wf">${skeletonRows(6)}</section><section class="card2" id="wfp">${skeletonRows(4)}</section>`);
+    m.querySelector('#wfd').onchange = (e) => websiteFunnel({ days: Number(e.target.value) });
+    const r = await soft(X.api.websiteFunnel(days)); const el = m.querySelector('#wf'); if (!el || !document.body.contains(el)) return;
+    if (!r.ok) { const msg = r.missing ? stateBox('unknown', 'This page needs a database update', 'Run <b>Update the Riyeser Link database</b> to switch it on.') : stateBox(/role can/.test(X.plain(r.e)) ? 'denied' : 'error', /role can/.test(X.plain(r.e)) ? 'You don’t have access to this report' : 'Couldn’t load', esc(X.plain(r.e)));
+      el.innerHTML = msg; m.querySelector('#wfp').innerHTML = ''; return; }
+    const v = r.v; const S = v.sources || {};
+    const steps = [['Visits', v.visits, S.visits], ['Product page views', v.product_views, S.visits], ['Download button presses', v.download_clicks, S.clicks],
+      ['Download requests', v.download_requests, S.download_requests], ['Installs (first start)', v.installs, S.installs], ['Installs linked to a business', v.linked_installs, S.installs],
+      ['Start free presses', v.trial_clicks, S.clicks], ['Sign-up screen opened', v.signup_views, 'Riyeser Link sign-up'], ['New businesses', v.registrations, S.registrations], ['Buy presses', v.buy_clicks, S.clicks], ['Paying businesses', v.paying, S.paying],
+      ['Contact presses', v.contact_clicks, S.clicks], ['Support requests', v.support_requests, 'support tickets']];
+    const top = Math.max(1, ...steps.map((x) => Number(x[1]) || 0));
+    el.innerHTML = `<h2>Last ${X.num(v.days)} days <small>Live · ${esc(loadedAt(t0))}</small></h2><ol class="wf2">${steps.map(([l, n, src]) => `<li><span class="wf2l">${esc(l)}<small>${esc(src || '')}</small></span>
+      <span class="wf2b"><i style="width:${n == null ? 0 : Math.max(2, Math.round((Number(n) / top) * 100))}%"></i></span><b>${n == null ? '<span class="mut2">Not measured yet</span>' : X.num(n)}</b></li>`).join('')}</ol>
+      <p class="mut2 sm2">Page views and presses are counted on riyeser.com without cookies; visitors with Do Not Track or Global Privacy Control on aren’t counted. Downloads: Growth → <a href="#/downloads">Downloads</a>. Visits by page and source: <a href="#/traffic">Website traffic</a>.</p>`;
+    const bp = v.by_product || [];
+    m.querySelector('#wfp').innerHTML = `<h2>By product</h2>${bp.length ? `<div class="tw2"><table class="tbl t2"><tr><th>Product</th><th class="r">Page views</th><th class="r">Download presses</th><th class="r">Download requests</th></tr>
+      ${bp.map((x) => `<tr><td>${esc(x.product)}</td><td class="r">${X.num(x.views)}</td><td class="r">${X.num(x.download_clicks)}</td><td class="r">${X.num(x.download_requests)}</td></tr>`).join('')}</table></div>` : stateBox('empty', 'Nothing yet', 'Products appear here once someone views or downloads them.')}`;
+  }
+  async function productListings() {
+    const t0 = Date.now(); const m = main(`${head('Website listing', 'Which products riyeser.com lists. Hidden products leave the directory, menus and footer; their own page and download keep working for anyone with the link. Changes reach the website at the next Publish website.')}
+      <section class="card2" id="pl">${skeletonRows(8)}</section>`);
+    const [cat, r] = await Promise.all([fetch((X.DEMO ? '' : '') + '/assets/catalogue.json').then((x) => (x.ok ? x.json() : null)).catch(() => null), soft(X.api.productListings())]);
+    const el = m.querySelector('#pl'); if (!el || !document.body.contains(el)) return;
+    if (!r.ok) { el.innerHTML = r.missing ? stateBox('unknown', 'This page needs a database update', 'Run <b>Update the Riyeser Link database</b> to switch it on.') : stateBox(/role can/.test(X.plain(r.e)) ? 'denied' : 'error', /role can/.test(X.plain(r.e)) ? 'You don’t have access to this list' : 'Couldn’t load', esc(X.plain(r.e))); return; }
+    if (!cat || !Array.isArray(cat.products)) { el.innerHTML = stateBox('unknown', 'The product list isn’t available', 'It comes from the website build (assets/catalogue.json).'); return; }
+    const L = Object.fromEntries((r.v.items || []).map((x) => [x.product, x])); const can = r.v.can_manage;
+    const COL = { free: 'Free Tools', pro: 'Pro Tools', business: 'Business Suite' };
+    el.innerHTML = `<h2>${X.num(cat.products.length)} products <small>Live · ${esc(loadedAt(t0))}${can ? '' : ' · only the Owner can change these'}</small></h2><div class="tw2"><table class="tbl t2" id="plt"><tr><th>Product</th><th>Collection</th><th>Status</th><th>On the website</th><th>Last change</th>${can ? '<th></th>' : ''}</tr>
+      ${cat.products.map((p) => { const l = L[p.id]; const hid = l ? l.listing === 'hidden' : false; return `<tr data-p="${esc(p.id)}"><td class="nowrap"><img src="/${esc(p.logo)}" alt="" width="24" height="24" style="vertical-align:middle;border-radius:6px;margin-right:8px">${esc(p.name)}</td>
+        <td>${esc(COL[p.collection] || p.collection)}</td><td>${p.status === 'live' ? pill2('ok', 'Available') : pill2('unk', 'Coming soon')}</td>
+        <td>${hid ? pill2('warn', 'Hidden') : pill2('ok', 'Listed')}${hid !== !!p.hidden ? ` <small class="mut2">(website shows ${p.hidden ? 'hidden' : 'listed'} until the next publish)</small>` : ''}</td>
+        <td>${l ? `${esc(l.by || 'HQ')} · ${esc(X.day(l.at))}<small>${esc(l.reason)}</small>` : '—'}</td>
+        ${can ? `<td><button class="btn2 sm2" data-toggle="${esc(p.id)}" data-to="${hid ? 'listed' : 'hidden'}">${hid ? 'List it' : 'Hide it'}</button></td>` : ''}</tr>`; }).join('')}</table></div><div id="plmsg"></div>`;
+    el.querySelectorAll('[data-toggle]').forEach((b) => b.onclick = () => {
+      const row = b.closest('tr'); const slot = document.createElement('tr'); slot.innerHTML = `<td colspan="6"><form class="row2" id="plf"><label class="f2 grow2"><span>Why ${b.dataset.to === 'hidden' ? 'hide' : 'list'} it? (kept in the HQ history)</span><input name="why" required minlength="2" maxlength="300"></label><button class="btn2 p">${b.dataset.to === 'hidden' ? 'Hide it' : 'List it'}</button><button type="button" class="btn2" id="plc">Cancel</button></form></td>`;
+      el.querySelectorAll('#plf').forEach((f) => f.closest('tr').remove()); row.after(slot); slot.querySelector('input').focus();
+      slot.querySelector('#plc').onclick = () => slot.remove();
+      slot.querySelector('form').onsubmit = async (e) => { e.preventDefault(); try { await X.api.setProductListing(b.dataset.toggle, b.dataset.to, new FormData(e.target).get('why')); X.flash('Saved. The website changes at the next Publish website.'); productListings(); }
+        catch (err) { el.querySelector('#plmsg').innerHTML = stateBox('error', 'Couldn’t save', esc(X.plain(err))); } }; });
+  }
 
   V.mount = mount;
   window.RiyeserHQv2 = V;

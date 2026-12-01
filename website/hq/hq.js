@@ -380,6 +380,9 @@
       recordNote: (id, body, pub) => rpc('hq_record_note', { rec: id, body, is_public: !!pub }),
       notifications: () => rpc('hq_notifications'), notificationsRead: (keys) => rpc('hq_notifications_read', { keys }),
       notificationsMute: (kinds) => rpc('hq_notifications_mute', { kinds }), recovery: () => rpc('hq_recovery'), publicStatus: () => rpc('public_status'),
+      // Phase 4: the website funnel and which products the website lists
+      websiteFunnel: (days) => rpc('hq_website_funnel', { days }), productListings: () => rpc('hq_product_listings'),
+      setProductListing: (pr, lst, why) => rpc('hq_set_product_listing', { pr, lst, why }),
       setOwner: (ws, staff) => rpc('hq_set_owner', { ws, staff: staff || null }), workQueue: () => rpc('hq_work_queue'), signups: (days) => rpc('hq_signups', { days }),
       handover: () => rpc('hq_handover'), handoverAdd: (note, shiftDay) => rpc('hq_handover_add', { note, shift_day: shiftDay || null }), handoverDone: (id) => rpc('hq_handover_done', { note_id: id }),
       // Riyeser Link Office (added separately): only used when the database has these functions
@@ -445,6 +448,7 @@
     const recOut = (r, full) => ({ ...r, timeline: full ? r.timeline : undefined, owner_name: nameOf(r.owner), created_by_name: nameOf(r.created_by),
       business: (cos.find((c) => c.id === r.workspace_id) || {}).name || null, overdue: !r.closed_at && !!r.due_at && r.due_at < now(), can_manage: rkCan(r.kind, true) });
     let recNo = 1001; const nreads = {}; const nprefs = {};
+    const listings = { forms: { listing: 'hidden', reason: 'Not ready yet', by: 'Sam', at: t(5) } };
     const mkRec = (kind, title, status, extra = {}) => { const k = RK[kind]; const at = extra.at || t(2);
       return { id: 'r' + recNo, kind, ref: `${k.prefix}-${recNo++}`, title, status, priority: extra.priority || 'normal', owner: extra.owner || null, due_at: extra.due_at || null, workspace_id: extra.ws || null,
         data: extra.data || {}, created_by: extra.by || 's1', created_at: at, updated_at: at, closed_at: k.closed.includes(status) ? at : null, timeline: [{ at, by: 'Sam', body: 'Made: ' + title, public: false }, ...(extra.timeline || [])] }; };
@@ -739,6 +743,19 @@
         return { rpo_hours: 6, rto_hours: 4, schedule: 'Every 6 hours (03:40, 09:40, 15:40, 21:40 UTC); one copy a day for 30 days; one a month for 12 months', not_covered: ['As Built photos and files: the daily files copy isn\'t set up yet (an S3 key from the As Built project; ops/RUNBOOK.md)'],
           jobs: [{ job: 'backup', target: 'team', ok: true, finished_at: t(0.2), last_ok_at: t(0.2) }, { job: 'backup', target: 'asbuilt', ok: true, finished_at: t(0.2), last_ok_at: t(0.2) }, { job: 'restore_drill', target: 'team', ok: true, finished_at: t(26), last_ok_at: t(26) }],
           requests: recs.filter((r) => r.kind === 'restore_request').map((r) => recOut(r)), can_approve: me().role === 'owner' }; },
+      async websiteFunnel(days = 30) { if (!['reports.view', 'downloads.view'].some((x) => permsOf(me()).includes(x))) throw new Error('Your HQ role can\'t do that.');
+        const k = Math.max(1, Math.min(365, days)) / 30;
+        const n = (v) => Math.round(v * k);
+        return { days, from: t(days), to: now(), visits: n(1840), page_views: n(5120), product_views: n(1260), download_clicks: n(212), download_requests: n(188), installs: n(96), linked_installs: n(71),
+          trial_clicks: n(140), signup_views: null, registrations: n(38), buy_clicks: n(22), paying: n(6), contact_clicks: n(31), support_requests: n(19),
+          by_product: [['pos', 410, 61, 55], ['accounting', 302, 44, 40], ['invoices', 260, 39, 33], ['bookings', 180, 25, 22], ['qr', 120, 0, 0]].map(([product, views, dc, dr]) => ({ product, views: n(views), download_clicks: n(dc), download_requests: n(dr) })),
+          sources: { visits: 'riyeser.com page views (no cookies)', clicks: 'riyeser.com button presses', download_requests: 'the download link (robots, tests and staff left out)', installs: 'Riyeser Central first start (consented)', registrations: 'new businesses (test accounts left out)', paying: 'paid orders (payment tests left out)' } }; },
+      async productListings() { if (!['licences.view', 'prices.manage', 'reports.view'].some((x) => permsOf(me()).includes(x))) throw new Error('Your HQ role can\'t do that.');
+        return { can_manage: permsOf(me()).includes('prices.manage'), items: Object.entries(listings).map(([product, l]) => ({ product, ...l })) }; },
+      async setProductListing(pr, lst, why) { need('prices.manage'); if (!/^[a-z0-9-]{1,40}$/.test(pr || '')) throw new Error('That isn\'t a product.');
+        if (!['listed', 'hidden'].includes(lst)) throw new Error('Choose listed or hidden.'); if (String(why || '').trim().length < 2) throw new Error('Say why, for the history.');
+        const was = (listings[pr] || {}).listing || 'listed'; listings[pr] = { listing: lst, reason: String(why).trim(), by: me().display_name, at: now() };
+        log('product.listing', { product: pr, listing: lst, was }); return { ok: true, product: pr, listing: lst }; },
       async publicStatus() { const pub = recs.filter((r) => r.kind === 'incident' && r.data.public);
         return { generated_at: now(), open: pub.filter((r) => !r.closed_at).map((r) => ({ ref: r.ref, title: r.data.public_title || 'Service problem', service: r.data.service, impact: r.data.impact || 'minor', status: r.status, started_at: r.created_at, updates: r.timeline.filter((e) => e.public).map((e) => ({ at: e.at, body: e.body })).reverse() })),
           recent: pub.filter((r) => r.closed_at).map((r) => ({ ref: r.ref, title: r.data.public_title || 'Service problem', service: r.data.service, impact: r.data.impact, started_at: r.created_at, resolved_at: r.closed_at })) }; },

@@ -13415,3 +13415,118 @@ grant execute on function public.hq_records_list(text, text, text, boolean, int,
   public.hq_record_save(text, uuid, jsonb, text), public.hq_record_note(uuid, text, boolean), public.hq_notifications(),
   public.hq_notifications_read(text[]), public.hq_notifications_mute(text[]), public.hq_recovery() to authenticated;
 grant execute on function public.public_status() to anon, authenticated;
+
+-- ============================================================================ Phase 4: website events and the funnel
+-- What visitors DO on riyeser.com, kept apart from page views (site_visits) and from real downloads (download_events):
+-- pressing a download button, Start free, Buy, or Contact. Same privacy rules as the page views: no cookies, no IP
+-- address, a random id that only lasts while the tab is open, nothing sent with Do Not Track / Global Privacy Control,
+-- or by robots. Only these kinds and a product id are kept. Kept 13 months.
+create table if not exists public.site_events (
+  id bigint generated always as identity primary key,
+  at timestamptz not null default now(),
+  session_id text not null check (session_id ~ '^[a-z0-9]{8,40}$'),
+  kind text not null check (kind in ('download_click', 'trial_click', 'buy_click', 'contact_click', 'signup_view')),
+  product text check (product ~ '^[a-z0-9-]{1,40}$'),
+  path text check (length(path) <= 80)
+);
+create index if not exists site_events_at on public.site_events (at);
+create unique index if not exists site_events_once on public.site_events (session_id, kind, coalesce(product, ''), (date_trunc('hour', at at time zone 'UTC')));
+alter table public.site_events enable row level security;
+revoke all on public.site_events from public, anon, authenticated;
+-- One event. Repeats in the same hour by the same tab count once; at most 60 events a tab a day. Never fails the page.
+create or replace function public.track_event(s text, k text, pr text default null, p text default null) returns void
+  language plpgsql security definer set search_path = public as $$
+declare sid text := lower(left(coalesce(s, ''), 40)); prod text := lower(left(trim(coalesce(pr, '')), 40));
+begin
+  if sid !~ '^[a-z0-9]{8,40}$' or k not in ('download_click', 'trial_click', 'buy_click', 'contact_click', 'signup_view') then return; end if;
+  if prod !~ '^[a-z0-9-]{1,40}$' then prod := null; end if;
+  if (select count(*) from (select 1 from site_events e where e.session_id = sid and e.at > now() - interval '1 day' limit 60) c) >= 60 then return; end if;
+  insert into site_events (session_id, kind, product, path) values (sid, k, prod, site_visit_path(p))
+    on conflict do nothing;
+  delete from site_events where at < now() - interval '13 months' and id in (select id from site_events where at < now() - interval '13 months' limit 200);
+end $$;
+revoke all on function public.track_event(text, text, text, text) from public;
+grant execute on function public.track_event(text, text, text, text) to anon, authenticated;
+
+-- HQ → Growth → Website funnel: each step counted from its own source, never mixed. Clicks are not downloads, a download
+-- request is not an install, an install is not a sign-up. Test accounts, staff, robots and test downloads are left out.
+-- Steps with no source yet say so (null), never 0.
+create or replace function public.hq_website_funnel(days int default 30) returns json
+  language plpgsql stable security definer set search_path = public as $$
+declare n int := least(greatest(coalesce(days, 30), 1), 365); f timestamptz := now() - make_interval(days => least(greatest(coalesce(days, 30), 1), 365));
+begin
+  perform hq_need(array['reports.view', 'downloads.view']);
+  return json_build_object('days', n, 'from', f, 'to', now(),
+    'visits', (select count(distinct session_id) from site_visits where at >= f),
+    'page_views', (select count(*) from site_visits where at >= f),
+    'product_views', (select count(*) from site_visits where at >= f and path ~ '^/(programs|products|tools)/[a-z0-9-]+'),
+    'download_clicks', (select count(*) from site_events where at >= f and kind = 'download_click'),
+    'download_requests', (select count(*) from download_events where at >= f and not bot and not test and not staff),
+    'installs', (select count(distinct install_id) from install_events where at >= f and kind = 'new' and not test),
+    'linked_installs', (select count(distinct install_id) from install_events where at >= f and kind = 'new' and not test and workspace_id is not null),
+    'trial_clicks', (select count(*) from site_events where at >= f and kind = 'trial_click'),
+    'signup_views', null,   -- not measured yet: Riyeser Link's sign-up screen doesn't report opening (needs consent wording first)
+    'registrations', (select count(*) from workspaces w where w.created_at >= f and w.account_kind = 'customer'),
+    'buy_clicks', (select count(*) from site_events where at >= f and kind = 'buy_click'),
+    'paying', (select count(distinct o.workspace_id) from billing_orders o join workspaces w on w.id = o.workspace_id
+               where o.created_at >= f and o.status in ('paid', 'active') and w.account_kind = 'customer' and not ('payment_test' = any (o.modules))),
+    'contact_clicks', (select count(*) from site_events where at >= f and kind = 'contact_click'),
+    'support_requests', (select count(*) from support_tickets t where t.created_at >= f),
+    'by_product', (select coalesce(json_agg(x order by x.views desc nulls last), '[]') from (
+        select pr as product,
+          (select count(*) from site_visits v where v.at >= f and v.path ~ ('^/(programs|products|tools)/' || pr || '(\.html|/|$)')) as views,
+          (select count(*) from site_events e where e.at >= f and e.kind = 'download_click' and e.product = pr) as download_clicks,
+          (select count(*) from download_events d where d.at >= f and d.program = pr and not d.bot and not d.test and not d.staff) as download_requests
+        from (select distinct product as pr from site_events where at >= f and product is not null
+              union select distinct program from download_events where at >= f and not bot and not test) ps) x),
+    'sources', json_build_object('visits', 'riyeser.com page views (no cookies)', 'clicks', 'riyeser.com button presses',
+       'download_requests', 'the download link (robots, tests and staff left out)', 'installs', 'Riyeser Central first start (consented)',
+       'registrations', 'new businesses (test accounts left out)', 'paying', 'paid orders (payment tests left out)'));
+end $$;
+revoke all on function public.hq_website_funnel(int) from public, anon;
+grant execute on function public.hq_website_funnel(int) to authenticated;
+
+-- Phase 4: which products the website lists (HQ → Products & Pricing → Website listing). The product names, text and
+-- screenshots stay in the website's own catalogue (website/catalogue.mjs); HQ decides only whether each is listed.
+-- 'hidden' takes it out of the directory, menus and home page; its page and downloads keep working for anyone with the
+-- link. The website reads published_catalogue() when it is built (website/fetch-prices.mjs), like the prices.
+create table if not exists public.product_listings (
+  product text primary key check (product ~ '^[a-z0-9-]{1,40}$'),
+  listing text not null check (listing in ('listed', 'hidden')),
+  reason text not null check (length(trim(reason)) between 2 and 300),
+  updated_by uuid references auth.users(id) on delete set null,
+  updated_at timestamptz not null default now()
+);
+alter table public.product_listings enable row level security;
+revoke all on public.product_listings from public, anon, authenticated;
+create or replace function public.hq_product_listings() returns json
+  language plpgsql stable security definer set search_path = public as $$
+begin
+  perform hq_need(array['licences.view', 'prices.manage', 'reports.view']);
+  return json_build_object('can_manage', hq_can('prices.manage'),
+    'items', (select coalesce(json_agg(json_build_object('product', l.product, 'listing', l.listing, 'reason', l.reason,
+      'by', public.staff_name(l.updated_by), 'at', l.updated_at) order by l.product), '[]') from product_listings l));
+end $$;
+create or replace function public.hq_set_product_listing(pr text, lst text, why text) returns json
+  language plpgsql security definer set search_path = public as $$
+declare was text;
+begin
+  perform hq_need(array['prices.manage']);
+  if coalesce(pr, '') !~ '^[a-z0-9-]{1,40}$' then raise exception 'That isn''t a product.'; end if;
+  if lst not in ('listed', 'hidden') then raise exception 'Choose listed or hidden.'; end if;
+  if length(trim(coalesce(why, ''))) < 2 then raise exception 'Say why, for the history.'; end if;
+  select listing into was from product_listings where product = pr;
+  insert into product_listings (product, listing, reason, updated_by) values (pr, lst, left(trim(why), 300), auth.uid())
+    on conflict (product) do update set listing = excluded.listing, reason = excluded.reason, updated_by = excluded.updated_by, updated_at = now();
+  perform hq_log('product.listing', jsonb_build_object('product', pr, 'listing', lst, 'was', coalesce(was, 'listed')));
+  return json_build_object('ok', true, 'product', pr, 'listing', lst);
+end $$;
+-- What the website build reads: only product ids and listed/hidden (never reasons or names of staff).
+create or replace function public.published_catalogue() returns json
+  language sql stable security definer set search_path = public as $$
+  select json_build_object('schema', 1, 'generated_at', now(),
+    'products', (select coalesce(json_agg(json_build_object('id', product, 'listing', listing) order by product), '[]') from product_listings))
+$$;
+revoke all on function public.hq_product_listings(), public.hq_set_product_listing(text, text, text), public.published_catalogue() from public, anon;
+grant execute on function public.hq_product_listings(), public.hq_set_product_listing(text, text, text) to authenticated;
+grant execute on function public.published_catalogue() to anon, authenticated;

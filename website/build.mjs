@@ -1,7 +1,7 @@
 // Builds the Riyeser website into website/public (plain HTML, no server needed - GitHub Pages or any host).
 //   node website/build.mjs
 // Edit the text here; every page shares the same header, footer and download buttons.
-import { mkdirSync, writeFileSync, cpSync, rmSync, readFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, cpSync, rmSync, readFileSync, readdirSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
@@ -429,9 +429,16 @@ const metaDesc = (t) => { t = String(t).replace(/\s+/g, ' ').trim(); if (t.lengt
 // Structured data (JSON-LD). Offers come from PRICE; no ratings or reviews (we have none to show).
 // The site icon ("R." with the swoosh, from the wordmark): an SVG that turns white in dark browsers, PNG/ICO copies on a
 // white rounded square (so they show on dark tabs too), sizes in multiples of 48 for Google, and a square one for iPhones.
-const iconLinks = (up) => `<link rel="icon" href="${up}assets/favicon.ico" sizes="16x16 32x32 48x48"><link rel="icon" href="${up}assets/favicon.svg" type="image/svg+xml">` +
-  [48, 96, 144, 192].map((n) => `<link rel="icon" href="${up}assets/favicon-${n}.png" type="image/png" sizes="${n}x${n}">`).join('') +
+// Browser tab icons (Phase 4). Generic pages: the Riyeser icon. A product's own pages (its page, help, download) and the
+// Free Tools: that product's app icon from assets/tabs (16/32/48 .ico + 160px .png, made from the app logos). The
+// home-screen icon (apple-touch-icon) always stays Riyeser's, so nothing installed changes identity.
+const TAB_ICONS = new Set(readdirSync(join(ROOT, 'assets', 'tabs')).filter((f) => f.endsWith('.ico')).map((f) => f.slice(0, -4)));
+const iconLinks = (up, mark = null) => (mark && TAB_ICONS.has(mark)
+  ? `<link rel="icon" href="${up}assets/tabs/${mark}.ico" sizes="16x16 32x32 48x48"><link rel="icon" href="${up}assets/tabs/${mark}.png" type="image/png" sizes="160x160">`
+  : `<link rel="icon" href="${up}assets/favicon.ico" sizes="16x16 32x32 48x48"><link rel="icon" href="${up}assets/favicon.svg" type="image/svg+xml">` +
+    [48, 96, 144, 192].map((n) => `<link rel="icon" href="${up}assets/favicon-${n}.png" type="image/png" sizes="${n}x${n}">`).join('')) +
   `<link rel="apple-touch-icon" href="${up}assets/apple-touch-icon.png">`;
+const markOf = (id) => { const p = PRODUCTS.find((x) => x.id === id); return p ? p.logo : null; };
 const ORG = { '@type': 'Organization', '@id': 'https://riyeser.com/#org', name: 'Riyeser', url: 'https://riyeser.com/', logo: 'https://riyeser.com/assets/icon-512.png', email: 'info@riyeser.com' };
 const crumbs = (list) => ({ '@type': 'BreadcrumbList', itemListElement: list.map(([name, path], i) => ({ '@type': 'ListItem', position: i + 1, name, item: `https://riyeser.com/${path}` })) });
 const appLd = (p) => { const m = MOD[p.id]; const f = FACTS[p.id] || {};
@@ -1040,7 +1047,7 @@ function withVersions(html) {
   });
 }
 
-/** Website traffic (track_visit in team/team-chat.sql; HQ → Reports → Website traffic): one note per page view to Riyeser's
+/** Website traffic (track_visit in team/team-chat.sql; HQ → Reports → Website traffic) and, Phase 4, button presses (track_event: download, start free, buy, contact; HQ → Growth → Website funnel): one note per page view to Riyeser's
     own database, on riyeser.com only. No cookies and nothing that outlives the browser tab (a random id in sessionStorage
     counts visits); no IP address or full browser details are kept. Nothing is sent with Do Not Track or Global Privacy
     Control on, or for robots, and a failed call never affects the page. */
@@ -1052,7 +1059,13 @@ var q=new URLSearchParams(L.search),G=function(k){return q.get('utm_'+k)},r='',w
 try{r=new URL(document.referrer).hostname}catch(e){}try{z=Intl.DateTimeFormat().resolvedOptions().timeZone||''}catch(e){}var a=z.split('/');
 fetch('${url}/rest/v1/rpc/track_visit',{method:'POST',keepalive:true,headers:{apikey:'${key}','Content-Type':'application/json'},body:JSON.stringify({s:s,p:L.pathname,r:r==h?'':r,us:G('source'),um:G('medium'),uc:G('campaign'),d:w<640?'phone':w<1025?'tablet':'desktop',
 b:/Edg\//.test(u)?'Edge':/SamsungBrowser/.test(u)?'Samsung':/Firefox|FxiOS/.test(u)?'Firefox':/Chrome|CriOS/.test(u)?'Chrome':/Safari/.test(u)?'Safari':'Other',l:n.language,
-g:a[0]=='Australia'?a[0]:a[0]=='Pacific'?Z[a[1]]||'Pacific':/^(Asia|Europe|Africa)$/.test(a[0])?a[0]:a[0]=='America'?'Americas':'Other'})}).catch(function(){})}catch(e){}})()</script>`; })();
+g:a[0]=='Australia'?a[0]:a[0]=='Pacific'?Z[a[1]]||'Pacific':/^(Asia|Europe|Africa)$/.test(a[0])?a[0]:a[0]=='America'?'Americas':'Other'})}).catch(function(){});
+var E=function(k,pr){fetch('${url}/rest/v1/rpc/track_event',{method:'POST',keepalive:true,headers:{apikey:'${key}','Content-Type':'application/json'},body:JSON.stringify({s:s,k:k,pr:pr||null,p:L.pathname})}).catch(function(){})};
+document.addEventListener('click',function(ev){try{var t=ev.target.closest&&ev.target.closest('a[href]');if(!t)return;var x=new URL(t.href,L.href),m,ad=x.searchParams.get('add');
+if(m=/\/download\/([a-z0-9-]+)\.html$/.exec(x.pathname)||/\/functions\/v1\/download\/([a-z0-9-]+)/.exec(x.pathname))E('download_click',m[1]);
+else if(/\/link\/$/.test(x.pathname)&&x.searchParams.has('buy'))E('buy_click',(ad||'').split(',')[0]);
+else if(/\/link\/$/.test(x.pathname)&&x.searchParams.has('signup'))E('trial_click',(ad||'').split(',')[0]);
+else if(/\/link\/$/.test(x.pathname)&&x.searchParams.has('contact')||x.protocol=='mailto:')E('contact_click')}catch(e){}},true)}catch(e){}})()</script>`; })();
 
 // Search engine ownership: Google Search Console / Bing Webmaster Tools give a code for a <meta> tag. Put it in these
 // (or set GOOGLE_SITE_VERIFICATION / BING_SITE_VERIFICATION when building) and it goes on the home page only.
@@ -1064,7 +1077,7 @@ const RESOURCES = [['help.html', 'Help Centre', 'Step-by-step guides for every p
   ['hardware.html', 'Hardware', 'Printers, scanners, tills and phones'], ['countries.html', 'Countries', 'Tax and currency setup by country'],
   ['releases.html', 'Release notes', "What's new in each version"], ['developers/', 'Developers', 'API, webhooks and the booking widget'],
   ['trust.html', 'Trust & security', 'Where your data lives'], ['/link/?contact', 'Contact support', 'A real person will reply']];
-function page({ path, title, description, active, body, noindex = false, jsonld = [], ogImage = 'assets/central-home.webp' }) {
+function page({ path, title, description, active, body, noindex = false, jsonld = [], ogImage = 'assets/central-home.webp', icon = null }) {
   const depth = path.split('/').length - 1;
   const up = depth ? '../'.repeat(depth) : '';
   const url = `${SITE}/${path === 'index.html' ? '' : path}`;
@@ -1081,7 +1094,7 @@ function page({ path, title, description, active, body, noindex = false, jsonld 
 <meta property="og:image" content="${SITE}/${ogImage}"><meta property="og:url" content="${url}">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${esc(title)}"><meta name="twitter:description" content="${esc(metaDesc(description))}"><meta name="twitter:image" content="${SITE}/${ogImage}">
 <link rel="canonical" href="${url}">
-${iconLinks(up)}${path === 'index.html' && VERIFY.google ? `\n<meta name="google-site-verification" content="${esc(VERIFY.google)}">` : ''}${path === 'index.html' && VERIFY.bing ? `\n<meta name="msvalidate.01" content="${esc(VERIFY.bing)}">` : ''}${ld.length && !noindex ? `\n<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@graph': ld }).replace(/</g, '\\u003c')}</script>` : ''}
+${iconLinks(up, icon)}${path === 'index.html' && VERIFY.google ? `\n<meta name="google-site-verification" content="${esc(VERIFY.google)}">` : ''}${path === 'index.html' && VERIFY.bing ? `\n<meta name="msvalidate.01" content="${esc(VERIFY.bing)}">` : ''}${ld.length && !noindex ? `\n<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@graph': ld }).replace(/</g, '\\u003c')}</script>` : ''}
 <link rel="stylesheet" href="${up}assets/site.css">
 ${path === 'index.html' && SERVICES_MOVED && ASBUILT ? `<script>/* As Built now lives at ${SERVICES_APP}/ - forward its old links: demo and sign-in links,
    project and QR links (#/p/...), sign-in emails (#access_token, ?code=) and the installed app (start screen icon). */
@@ -1159,14 +1172,14 @@ page({
 page({ path: 'products.html', title: 'All products — Riyeser', active: '', description: `Every Riyeser product in one place: ${PRODUCTS.length} free tools, Pro Tools and Business Suite programs, with search and filters.`, body: (up) => productsBody(up) });
 for (const c of COLLECTIONS) {
   if (c.id === 'free') continue; // the Free Tools page is written into tools/ after the tools are copied (below)
-  page({ path: `${c.href}index.html`, title: `${c.name} — Riyeser`, active: c.id, description: `${c.name}: ${c.tagline} ${c.hero}`,
+  page({ path: `${c.href}index.html`, icon: c.mark, title: `${c.name} — Riyeser`, active: c.id, description: `${c.name}: ${c.tagline} ${c.hero}`,
     jsonld: [crumbs([['Home', ''], [c.name, c.href]])], body: (up) => collectionBody(c, up) });
 }
-page({ path: 'tools/index.html', title: 'Free Tools — Riyeser', active: 'free', description: `Free Tools from Riyeser: ${COLLECTIONS[0].tagline} QR codes, file conversion, business calculators, notes, tasks, scanning, templates and image editing in your browser.`,
+page({ path: 'tools/index.html', icon: 'col-free-tools', title: 'Free Tools — Riyeser', active: 'free', description: `Free Tools from Riyeser: ${COLLECTIONS[0].tagline} QR codes, file conversion, business calculators, notes, tasks, scanning, templates and image editing in your browser.`,
   jsonld: [crumbs([['Home', ''], ['Free Tools', 'tools/']])], body: (up) => collectionBody(COLLECTIONS[0], up) });
 for (const p of PRODUCTS.filter((x) => x.status === 'dev' || x.pt)) {
   const pro = PRO_INFO[p.id];
-  page({ path: `products/${p.id}.html`, title: pro ? `${p.name}: ${pro.h.replace(/\.$/, '')} — Riyeser` : `${p.name} (in development) — Riyeser`, active: p.collection,
+  page({ path: `products/${p.id}.html`, icon: p.logo, title: pro ? `${p.name}: ${pro.h.replace(/\.$/, '')} — Riyeser` : `${p.name} (in development) — Riyeser`, active: p.collection,
     description: pro ? `${p.name} for Windows: ${pro.lead} Part of Pro Tools: ${usd(COLLECTION_PRICE.pro)} a month (founding price) for every Pro Tools program, ${PRICE.users_included} users included. Download it free for 90 days, no card.` : `${p.name}: ${p.summary} In development: not available yet.`,
     jsonld: [crumbs([['Home', ''], ['Products', 'products.html'], [p.name, `products/${p.id}.html`]])], body: (up) => (pro ? proToolBody(p, pro, up) : devBody(p, up)) });
 }
@@ -1210,7 +1223,7 @@ for (const p of PROGRAMS.filter((x) => !x.custom)) {
   const m = MOD[p.id];
   const rel = (RELATED[p.id] || []).map(([id, why]) => [prog(id), why]).filter(([o]) => o && PROGRAMS.includes(o));
   page({
-    path: `programs/${p.id}.html`, title: SEO_TITLE[p.id] || `${p.name} — ${p.pitch}`, active: 'programs',
+    path: `programs/${p.id}.html`, title: SEO_TITLE[p.id] || `${p.name} — ${p.pitch}`, active: 'programs', icon: p.logo || p.id,
     description: `${p.name}: ${p.one}`,
     ogImage: SHOTS[p.id] ? `assets/shots/${SHOTS[p.id][0][0]}.webp` : p.shot ? `assets/${p.shot}` : undefined,
     jsonld: [ORG, appLd(p), crumbs([['Home', ''], ['Programs', 'programs.html'], [p.name, `programs/${p.id}.html`]])],
@@ -1327,7 +1340,7 @@ for (const p of PROGRAMS.filter((x) => x.file)) {
   const fn = DOWNLOAD_FN ? `${DOWNLOAD_FN}${p.id}?file=${p.file}` : '';
   const nm = p.id === 'central' ? 'Riyeser Central' : p.name;
   page({
-    path: `download/${p.id}.html`, title: `Downloading ${nm}`, active: 'downloads', noindex: true,
+    path: `download/${p.id}.html`, title: `Downloading ${nm}`, active: 'downloads', noindex: true, icon: markOf(p.id) || p.id,
     description: `${nm} for Windows 10 and 11: your download starts by itself.`,
     body: (up) => `<section class="dlgo"><div class="c">
   <div class="dlgo-card">
@@ -1705,7 +1718,7 @@ ${searchScript(up)}
 
   G0.forEach((g0, gi) => {
     page({
-      path: `help/${g0.id}.html`, title: `${gName(g0)} help — Riyeser Help Centre`, active: 'help', jsonld: [crumbs([['Home', ''], ['Help Centre', 'help.html'], [`${gName(g0)} help`, `help/${g0.id}.html`]])],
+      path: `help/${g0.id}.html`, icon: markOf(g0.id) || (g0.id === 'start' || g0.id === 'online' ? 'help-centre' : g0.id), title: `${gName(g0)} help — Riyeser Help Centre`, active: 'help', jsonld: [crumbs([['Home', ''], ['Help Centre', 'help.html'], [`${gName(g0)} help`, `help/${g0.id}.html`]])],
       description: `${gName(g0)} help: ${g0.intro}`,
       body: (up) => {
         const G = guides(up); const g = G[gi]; const prev = G[gi - 1]; const next = G[gi + 1];
@@ -1885,10 +1898,26 @@ writeFileSync(join(OUT, 'versions.json'), JSON.stringify({
   programs: Object.fromEntries(PROGRAMS.filter((p) => FACTS[p.id]).map((p) => [p.id, FACTS[p.id].version])),
 }, null, 2) + '\n');
 
+// Phase 4: the public product list HQ reads (Products → Website listing): ids, names, collections, status and the logo.
+// The same facts are on every page already (the search box's list); nothing private.
+writeFileSync(join(OUT, 'assets', 'catalogue.json'), JSON.stringify({ schema: 1, built_at: new Date().toISOString(),
+  products: PRODUCTS.map((p) => ({ id: p.id, name: p.name, collection: p.collection, status: p.status, logo: `assets/apps/${p.logo}.png`, hidden: !!p.hidden })) }));
+
 // Finalize: write each page minified, with its CSP computed from the minified inline scripts, then minify the
 // served scripts, styles and the directly-written pages (book, widget, assets). BUILT output only; source stays as is.
 const PAGE_PATHS = new Set();
 for (const [file, html] of PAGES) { writeFileSync(file, withCsp(await minifyHtml(html))); PAGE_PATHS.add(file); }
 await minifyDir(OUT, PAGE_PATHS);
 if (!SUBFOLDER) cpSync(join(ROOT, 'tools'), join(OUT, 'tools'), { recursive: true, filter: (src) => src !== join(ROOT, 'tools', 'index.html') }); // tools/index.html is the Free Tools page
+// Phase 4: each Free Tool's pages get that tool's tab icon; the Free Tools help and policy pages get the Free Tools icon.
+// (The tools are written by hand, so the icon links are added here rather than in every source file.)
+if (!SUBFOLDER) {
+  const toolHtml = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? toolHtml(join(dir, e.name)) : e.name.endsWith('.html') ? [join(dir, e.name)] : []);
+  for (const f of toolHtml(join(OUT, 'tools'))) {
+    const rel = f.slice(join(OUT, 'tools').length + 1).split(/[\\/]/); if (rel.length === 1) continue;   // tools/index.html: done by page()
+    const html = readFileSync(f, 'utf8'); if (/<link rel="icon"/.test(html)) continue;
+    const mark = TAB_ICONS.has(`tool-${rel[0]}`) ? `tool-${rel[0]}` : 'col-free-tools';
+    writeFileSync(f, html.replace(/<\/title>/i, `</title>\n${iconLinks('/', mark)}`));
+  }
+}
 console.log('Built', urls.length, 'pages into', OUT);

@@ -136,3 +136,6 @@ button, input, textarea { font: inherit; color: inherit; }
   .docbar span { font-size: .85rem; }
 }
 .foot { max-width: 1180px; margin: 22px auto 0; color: var(--muted); font-size: .85rem; text-align: center; }
+
+/* Phase 4: footer links at least 24 px to tap (WCAG 2.2) */
+.foot a { display: inline-block; min-height: 24px; line-height: 24px; }

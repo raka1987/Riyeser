@@ -1,6 +1,6 @@
 :root {
   --ink: #0f1d3d; --text: #2c3a5a; --muted: #64708a; --line: #e3e8f1; --bg: #f4f6fa; --card: #fff;
-  --nav: #0f2150; --blue: #1f62f0; --blue-l: #e6efff; --bar: #3b6fe0; --bar-hover: #1f4fc4;
+  --nav: #0f2150; --blue: #0b5cff; --blue-l: #e6efff; --bar: #3b6fe0; --bar-hover: #1f4fc4;
   --ok: #15803d; --ok-l: #dcfce7; --warn: #b45309; --warn-l: #fef3c7; --bad: #b91c1c; --bad-l: #fee2e2;
   font-family: "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, -apple-system, Roboto, Arial, sans-serif;
 }
