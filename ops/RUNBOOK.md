@@ -538,6 +538,48 @@ One failed night is not an emergency: the previous 30 copies are still there. Tw
 
 Practise steps 1–4 with a copy at least once before you need them.
 
+## The staging copy (staging.riyeser.com)
+
+A separate test copy of Riyeser, with its **own** Supabase project and made-up businesses, to try a change before it
+reaches riyeser.com. Every page has a yellow **STAGING** bar and is hidden from search engines. It never touches the live
+site or the live database: `.github/workflows/staging.yml` stops if a staging setting points at the live project.
+
+**Cost:** Supabase's Free plan allows 2 active projects and pauses a project after a week without use. If your
+organization is on Pro, one more small project is about US$10 a month. Check the figure on supabase.com/pricing before
+you create it. GitHub Pages and the staging repository are free.
+
+**Set it up (once, about 30 minutes):**
+1. **Supabase:** New project, named `riyeser-staging`, in the same region as the live one. Save its database password.
+   - From **Connect**, copy the **Session pooler** connection string.
+   - From **Project Settings → API**, copy the **Project URL** and the **publishable key**.
+   - In **Authentication → URL Configuration**, set the Site URL to `https://staging.riyeser.com/link/`. Add these
+     Redirect URLs: `https://staging.riyeser.com/link/`, `https://staging.riyeser.com/team/` and
+     `https://staging.riyeser.com/hq/`.
+2. **GitHub, staging repository:** Create an empty **public** repository called `raka1987/riyeser-staging`. Only the
+   built site goes there, never code.
+   - In its **Settings → Pages**, choose **Deploy from a branch: gh-pages / (root)** (after the first run, step 6), and
+     set the custom domain to `staging.riyeser.com`.
+3. **GitHub, access token:** Make a fine-grained token with **Contents: Read and write** on `riyeser-staging` only.
+4. **GitHub, secrets:** In the code repository, open **Settings → Secrets and variables → Actions** and add:
+   - `STAGING_DB_URL`: the pooler string.
+   - `STAGING_SUPABASE_URL`: the Project URL.
+   - `STAGING_SUPABASE_KEY`: the publishable key.
+   - `STAGING_PAGES_TOKEN`: the token.
+5. **Cloudflare DNS:** Add a CNAME record `staging` pointing to `raka1987.github.io`, the same way as riyeser.com.
+6. **First run:** Open **Actions → Staging (test copy of Riyeser) → Run workflow** and choose **both**. The workflow
+   sets up the database, adds three made-up "demo" businesses, then builds and publishes the site.
+7. **Your HQ login on staging:**
+   - Create your account at `https://staging.riyeser.com/link` and turn on two-step sign-in.
+   - In the staging project's SQL Editor, run `select public.hq_make_owner('your@email', 'Your name');`
+   - Then sign in at `https://staging.riyeser.com/hq`.
+
+**Using it:** Before merging a pull request, run the workflow with the pull request's branch as **ref**. Try the change
+on staging.riyeser.com. If it's right, merge, then update the live database and publish riyeser.com as usual.
+
+**Not on staging yet:** The Edge Functions (PayPal, downloads count, signing, the API) aren't deployed to the staging
+project. Paying shows "still being switched on". To try payments there, deploy the PayPal function to the staging
+project with PayPal **sandbox** keys. Never use live keys on staging.
+
 ## A security incident (someone got in, or might have)
 
 1. **Contain** (within the hour):
