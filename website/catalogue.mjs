@@ -4,6 +4,7 @@
 //   href:   where the card goes (a live tool opens on its own page; a program its details page)
 //   logo:   assets/apps/<logo>.png    photo: assets/photos/<photo> (optional)
 // Display names have no "Riyeser" or "r." prefix; ids and addresses stay as they are.
+import { COLLECTION_PRICE, COLLECTION_LIST, PRICE, usd } from './prices.mjs';   // prices from HQ's published list (FIX-02, FIX-11)
 
 export const COLLECTIONS = [
   { id: 'free', name: 'Free Tools', short: 'Free', href: 'tools/', color: 'free', icon: 'gift', mark: 'col-free-tools',
@@ -11,10 +12,10 @@ export const COLLECTIONS = [
     hero: 'Quick tools that open in your browser, on any device. No account and nothing to pay.' },
   { id: 'pro', name: 'Pro Tools', short: 'Pro', href: 'pro/', color: 'pro', icon: 'bolt', mark: 'col-pro-tools',
     tagline: 'Professional tools. Powerful results.', blurb: 'Professional applications for specialised work and industries.',
-    hero: 'Focused programs for invoicing, simple books, PDFs, documents, estimating and specialist work. US$15 a month for all Pro Tools programs (founding price), 5 users included.' },
+    hero: 'Focused programs for invoicing, simple books, PDFs, documents, estimating and specialist work. ' + usd(COLLECTION_PRICE.pro) + ' a month for all Pro Tools programs (founding price, then ' + usd(COLLECTION_LIST.pro) + '), ' + PRICE.users_included + ' users included.' },
   { id: 'business', name: 'Business Suite', short: 'Business', href: 'business/', color: 'business', icon: 'stack', mark: 'col-business-tools',
     tagline: 'Everything your business needs to operate.', blurb: 'Complete business management software for growing organisations.',
-    hero: 'Accounting, payroll, point of sale, bookings and team communications that share one company file. US$25 a month for all Business Suite programs (founding price), 5 users included.' },
+    hero: 'Accounting, payroll, point of sale, bookings and team communications that share one company file. ' + usd(COLLECTION_PRICE.business) + ' a month for all Business Suite programs (founding price, then ' + usd(COLLECTION_LIST.business) + '), ' + PRICE.users_included + ' users included.' },
 ];
 
 const tool = (id, name, summary, tasks, photo = null) => ({ id, name, collection: 'free', status: 'live', summary, tasks, logo: `tool-${id}`, href: `/tools/${id}/`, newTab: true, photo, price: 'free' });

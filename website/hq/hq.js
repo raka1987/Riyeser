@@ -421,8 +421,9 @@
     const buyerOf = (ws) => { const c = cos.find((x) => x.id === ws) || {};
       return { name: c.name, legal_name: c.name + ' Pty Ltd', address: c.address || 'Suva', tax_number: c.tax_number || '50-12345-0-1', email: c.email || c.owner_email, company_code: c.company_code, contact: { name: c.owner_name, email: c.owner_email } }; };
     const linesOf = (o) => { const k = o.billing === 'yearly' ? 10 : 1;
-      const rows = planOf(o.modules, o.users || o.people, o.tills, !!o.early_bird).lines.map((l) => ({ text: `${l.name}${k === 10 ? ' (a year: 10 months)' : ' (a month)'}`, amount: l.monthly * k }));
-      if (Math.abs(rows.reduce((a, r) => a + r.amount, 0) - o.amount) > 0.005) return [{ text: 'Riyeser: ' + whatOf(o), amount: o.amount }];
+      // each plan at the list price (o.amount); the founding price is its own line, so the lines add up to the total (FIX-05)
+      let rows = planOf(o.modules, o.users || o.people, o.tills, false).lines.map((l) => ({ text: `${l.name}${k === 10 ? ' (a year: 10 months)' : ' (a month)'}`, amount: l.monthly * k }));
+      if (Math.abs(rows.reduce((a, r) => a + r.amount, 0) - o.amount) > 0.005) rows = [{ text: 'Riyeser: ' + whatOf(o), amount: o.amount }];
       if (o.first_amount != null && o.first_amount < o.amount) rows.push({ text: o.early_bird ? 'Founding price (first 12 months)' : 'Launch offer', amount: o.first_amount - o.amount }); return rows; };
     const docOrder = (o) => (o.method !== 'bank' ? null : bDocs[o.ref] || (bDocs[o.ref] = { kind: 'invoice', ref: o.ref, issued_at: o.created_at, due_date: o.due_date, seller: JSON.parse(JSON.stringify(entity)),
       buyer: buyerOf(o.workspace_id), what: whatOf(o), lines: linesOf(o), total: o.total, currency: 'USD', method: 'bank', reference: o.ref }));

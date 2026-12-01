@@ -1,0 +1,28 @@
+{
+  "per": "business per month",
+  "plans": {
+    "pro": {
+      "list": 29,
+      "founding": 15
+    },
+    "business": {
+      "list": 49,
+      "founding": 25
+    }
+  },
+  "schema": 1,
+  "version": 1,
+  "currency": "USD",
+  "founding": {
+    "months": 12,
+    "places": 500
+  },
+  "extra_till": 15,
+  "extra_user": 5,
+  "trial_days": 90,
+  "published_at": "2026-12-01T00:00:00+00:00",
+  "extra_company": 10,
+  "tills_included": 2,
+  "users_included": 5,
+  "yearly_months_charged": 10
+}

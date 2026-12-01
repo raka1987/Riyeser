@@ -120,20 +120,31 @@ const noScroll = async (pg) => { const r = await pg.evaluate(() => [document.doc
   const web = await newPage(1300);
   await web.goto(`${BASE}/pricing.html`);
   const rows = await web.$$eval('tr[data-row]', (rs) => rs.map((r) => [r.dataset.row, [...r.querySelectorAll('.buybtns a')].map((a) => [a.textContent, a.getAttribute('href')])]));
-  // Riyeser Estimate (US$20 a month after its 90 days) has Start free + Buy now like every other paid program
-  check(rows.some(([m, l]) => m === 'estimate' && l.length === 2), 'Riyeser Estimate: Start free + Buy now');
-  check(rows.length >= 6 && rows.filter(([m]) => m !== 'link-office').every(([m, l]) => l.length === 2 && l[0][0] === 'Start free for 90 days' && l[0][1] === `/link/?signup&add=${m}` && l[1][0] === 'Buy now' && l[1][1] === `/link/?signup&add=${m}&buy=now`),
-    `pricing rows: Start free + Buy now on every paid program (${rows.map((r) => r[0]).join(', ')})`);
-  const eds = await web.$$eval('#accounting .plan .buybtns', (x) => x.map((d) => d.dataset.buy));
-  check(eds.join() === 'basic,plus', `pricing checklists: Basics and Plus cards have the buttons (${eds})`);
-  await web.uncheck('[data-m=basic]'); await web.check('[data-m=plus]'); await web.check('[data-m=payroll]');
-  for (const m of ['plus', 'payroll']) { await web.fill(`[data-u=${m}]`, '5'); await web.dispatchEvent(`[data-u=${m}]`, 'input'); } await web.check('#yearly');
-  check((await web.textContent('#total')) === 'US$920 a year', 'calculator: 920 a year');
-  check(await web.getAttribute('#calcpay', 'href') === '/link/?signup&add=plus,payroll&u=plus:5,payroll:5&period=yearly&buy=1' && (await web.textContent('#calcpay')) === 'Buy this plan', `calculator: Buy this plan carries the plan (${await web.getAttribute('#calcpay', 'href')})`);
-  check(await web.getAttribute('#calcfree', 'href') === '/link/?signup&add=plus,payroll&u=plus:5,payroll:5&period=yearly', 'calculator: Start free carries it too');
-  await web.uncheck('#yearly'); await web.uncheck('[data-m=plus]'); await web.uncheck('[data-m=payroll]');
+  // pricing v4: every program on sale has Start free + Buy now; Invoices, PDF and Documents stay free until their paid
+  // versions are released (no buttons on their rows); Link Office comes with Riyeser Link
+  const NOT_SOLD = ['invoices', 'pdf', 'documents', 'link-office'];
+  const sold = rows.filter(([m]) => !NOT_SOLD.includes(m));
+  check(rows.some(([m, l]) => m === 'estimate' && l.length === 2), 'Estimate: Start free + Buy now');
+  check(sold.length >= 6 && sold.every(([m, l]) => l.length === 2 && l[0][0] === 'Start free for 90 days' && l[0][1] === `/link/?signup&add=${m}` && l[1][0] === 'Buy now' && l[1][1] === `/link/?signup&add=${m}&buy=now`),
+    `pricing rows: Start free + Buy now on every program on sale (${sold.map((r) => r[0]).join(', ')})`);
+  check(rows.filter(([m]) => ['invoices', 'pdf', 'documents'].includes(m)).every(([, l]) => l.length === 0), 'Invoices, PDF, Documents: no buy buttons (free until their paid versions are released)');
+  // the calculator: the two plans (founding prices from price-manifest.json), users per plan, yearly = 10 months
+  const PM = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'price-manifest.json'), 'utf8'));
+  const proF = PM.plans.pro.founding, bizF = PM.plans.business.founding, xu = PM.extra_user, inc = PM.users_included, yr = PM.yearly_months_charged;
+  const usd = (n) => `US$${n % 1 ? n.toFixed(2) : n}`;
+  await web.check('[data-m=pro]'); await web.check('[data-m=business]');
+  check((await web.textContent('#total')) === `${usd(proF + bizF)} a month`, `calculator: both plans = ${usd(proF + bizF)} a month (${await web.textContent('#total')})`);
+  await web.fill('[data-u=business]', String(inc + 2)); await web.dispatchEvent('[data-u=business]', 'input');
+  check((await web.textContent('#total')) === `${usd(proF + bizF + 2 * xu)} a month`, `calculator: 2 extra Business Suite users (${await web.textContent('#total')})`);
+  await web.check('#yearly');
+  check((await web.textContent('#total')) === `${usd((proF + bizF + 2 * xu) * yr)} a year`, `calculator: yearly = ${yr} months (${await web.textContent('#total')})`);
+  const pay = await web.getAttribute('#calcpay', 'href'), free = await web.getAttribute('#calcfree', 'href');
+  check(pay.includes('add=basic') && pay.includes(',plus,') && pay.includes(`u=business:${inc + 2}`) && pay.includes('period=yearly') && pay.endsWith('&buy=1') && (await web.textContent('#calcpay')) === 'Buy this plan',
+    `calculator: Buy this plan carries the plans, users and yearly (${pay})`);
+  check(free === pay.replace(/&buy=1$/, ''), 'calculator: Start free carries it too');
+  await web.uncheck('#yearly'); await web.uncheck('[data-m=pro]'); await web.uncheck('[data-m=business]');
   check(await web.isHidden('#calcbuy'), 'calculator: no buy buttons with nothing ticked');
-  await web.check('[data-m=plus]');
+  await web.check('[data-m=business]');
   await (await web.$('#link')).scrollIntoViewIfNeeded();
   if (SHOTS) { const box = await web.evaluate(() => { const t = document.querySelector('.ptable-wrap').getBoundingClientRect(); const g = [...document.querySelectorAll('.ptable tr.grp')].pop().getBoundingClientRect();
     return { x: t.left, y: g.top + scrollY, width: t.width, height: t.bottom - g.top }; });

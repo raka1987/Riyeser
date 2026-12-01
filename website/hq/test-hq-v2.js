@@ -15,7 +15,9 @@ const BASE = (process.env.HQ_URL || 'http://127.0.0.1:8090').replace(/\/$/, '');
   await pg.close();
   // 2. with ?v2=1, at each width: every page in the menu
   for (const w of [1366, 390, 768, 1920]) {
-    pg = await page(w); await pg.goto(BASE + '/hq/?demo&v2=1#/overview'); await pg.waitForSelector('#v2'); await pg.waitForSelector('#ovk .k2:not(.s-loading)');
+    pg = await page(w); await pg.goto(BASE + '/hq/?demo&v2=1#/overview'); await pg.waitForSelector('#v2');
+    await pg.evaluate(() => localStorage.setItem('hq.v2.plans', '1')); await pg.reload();   // planned pages listed too, so every page is checked
+    await pg.waitForSelector('#v2'); await pg.waitForSelector('#ovk .k2:not(.s-loading)');
     const keys = await pg.evaluate(() => [...document.querySelectorAll('#nav2 .ni2')].map((a) => a.dataset.k));
     check(keys.length >= 40, `${w}: menu has ${keys.length} pages`);
     for (const k of keys.concat(['company/w1'])) {
@@ -31,8 +33,18 @@ const BASE = (process.env.HQ_URL || 'http://127.0.0.1:8090').replace(/\/$/, '');
   const srcs = await pg.evaluate(() => [...document.querySelectorAll('#ovk .k2')].map((k) => k.querySelector('.k2s').innerText));
   console.log('overview KPI sources:', srcs);
   check(srcs.length === 6 && srcs.every((s) => /Source:/.test(s) && /loaded/.test(s)), 'overview KPIs say their source and freshness');
-  await pg.evaluate(() => { location.hash = '#/pricing'; }); await pg.waitForTimeout(300);
-  check(/Not built yet — planned in Phase 2/.test(await pg.innerText('#main')), 'Plans & pricing says not built yet, Phase 2');
+  // FIX-08: unfinished pages stay out of the menu until asked for; pricing is the real Products & Pricing page
+  check(await pg.evaluate(() => !document.querySelector('#nav2 .tag2') && !document.querySelector('#nav2 [data-k=notifications]')), 'menu hides pages that aren\u2019t built');
+  check(await pg.evaluate(() => !!document.querySelector('#nav2 [data-k=prices]')), 'Products & pricing is in the menu');
+  await pg.evaluate(() => { location.hash = '#/pricing'; }); await pg.waitForTimeout(600);
+  check(await pg.evaluate(() => /prices/.test(document.querySelector('.ni2.on, [aria-current=page]')?.dataset.k || '') || /Products|price/i.test(document.getElementById('main').innerText)), 'an old #/pricing link opens Products & Pricing');
+  check(!/Not built yet/.test(await pg.innerText('#main')), 'pricing is no longer a placeholder');
+  await pg.evaluate(() => { location.hash = '#/notifications'; }); await pg.waitForTimeout(300);
+  check(/Not built yet — planned in Phase 2/.test(await pg.innerText('#main')), 'a planned page still explains itself by its link');
+  await pg.click('#plans2'); await pg.waitForTimeout(300);
+  check(await pg.evaluate(() => !!document.querySelector('#nav2 [data-k=notifications]')), 'Show planned pages lists them');
+  await pg.click('#plans2'); await pg.waitForTimeout(300);
+  check(await pg.evaluate(() => !document.querySelector('#nav2 [data-k=notifications]')), 'and Hide puts them away');
   await pg.evaluate(() => { location.hash = '#/integrations'; }); await pg.waitForSelector('#il table');
   const states = await pg.evaluate(() => [...document.querySelectorAll('#il tr')].slice(1).map((r) => r.cells[0].innerText + ': ' + r.cells[1].innerText + ' | ' + r.cells[4].innerText));
   console.log('integrations:', states);

@@ -1866,6 +1866,28 @@ begin
   return r;
 end $$;
 
+-- ---------------------------------------------------------------- Public price list (FIX-02)
+-- What new buyers pay today: the newest published price version, public fields only (no drafts, no business's own
+-- prices, no counts). The website's build (website/fetch-prices.mjs -> website/price-manifest.json) and, later,
+-- Riyeser Central read it for what they show. Quotes stay server-side: billing_quote is what's charged.
+create or replace function public.published_prices() returns json
+  language sql stable security definer set search_path = public as $$
+  select json_build_object(
+    'schema', 1, 'version', v.id, 'published_at', v.published_at, 'currency', 'USD', 'per', 'business per month',
+    'plans', json_build_object(
+      'pro', json_build_object('list', (v.prices ->> 'plan_pro')::numeric, 'founding', (v.prices ->> 'plan_pro_founding')::numeric),
+      'business', json_build_object('list', (v.prices ->> 'plan_business')::numeric, 'founding', (v.prices ->> 'plan_business_founding')::numeric)),
+    'users_included', (v.prices ->> 'users_included')::int, 'extra_user', (v.prices ->> 'extra_user')::numeric,
+    'tills_included', (v.prices ->> 'tills_included')::int, 'extra_till', (v.prices ->> 'extra_till')::numeric,
+    'extra_company', (v.prices ->> 'extra_company')::numeric,
+    'founding', json_build_object('places', (v.prices ->> 'founding_places')::int, 'months', (v.prices ->> 'founding_months')::int),
+    'trial_days', 90, 'yearly_months_charged', 10)
+  from (select id, published_at, public.riyeser_price_defaults() || prices as prices from price_versions
+        where status = 'published' order by published_at desc, id desc limit 1) v
+$$;
+revoke all on function public.published_prices() from public;
+grant execute on function public.published_prices() to anon, authenticated;
+
 -- ---------------------------------------------------------------- HQ Products & Pricing: price versions
 -- Prices change as versions: one draft at a time, then Publish. New buyers get the newest published version; a business
 -- keeps the version it bought at (company_plans.price_version) until HQ moves it. Seeing it: licences.view; changing it:
@@ -5782,7 +5804,8 @@ end $$;
 -- The business's limit in bytes: 20 GB with Riyeser Link, plus extra granted by HQ.
 create or replace function public.link_storage_limit(ws uuid) returns bigint
   language sql stable security definer set search_path = public as $$
-  select (20 + coalesce((select extra_storage_gb from workspaces where id = ws), 0))::bigint * 1073741824
+  select case when public.is_member(ws) or public.hq_can('customers.view') or public.hq_can('licences.view')   -- FIX-07: not for other businesses
+    then (20 + coalesce((select extra_storage_gb from workspaces where id = ws), 0))::bigint * 1073741824 end
 $$;
 -- Is there room for a file of this many bytes? (anyone in the business; the app asks before it uploads)
 create or replace function public.link_storage_fits(ws uuid, size bigint) returns boolean
@@ -6257,6 +6280,21 @@ end $$;
 -- PAYPAL-LIVE buy_now: "Buy now: start my paid plan today": the first payment is today, whatever is left of the free trial.
 drop function if exists public.billing_terms(uuid, text[], int, text);
 drop function if exists public.billing_terms(uuid, text[], int, text, jsonb, int);
+-- Founding places taken (FIX-04): businesses that have claimed one (company_plans.early_bird, counted once, ever) plus
+-- places reserved by other businesses' unpaid orders quoted at the founding price: a bank invoice until its due date, a
+-- PayPal checkout for a day. billing_start takes the founding_places lock before quoting, so two checkouts can't both get
+-- the last place. A payment for a reservation that has lapsed is still honoured at the price the customer accepted.
+create or replace function public.founding_taken(except_ws uuid default null) returns int
+  language sql stable security definer set search_path = public as $$
+  select ((select count(*) from company_plans where early_bird)
+    + (select count(distinct o.workspace_id) from billing_orders o
+        where o.early_bird and o.status = 'pending' and o.workspace_id is distinct from except_ws
+          and not exists (select 1 from company_plans c where c.workspace_id = o.workspace_id and c.early_bird)
+          and case when o.method = 'bank' then coalesce(o.due_date, (o.created_at + interval '14 days')::date) >= current_date
+                   else o.created_at > now() - interval '1 day' end))::int
+$$;
+revoke all on function public.founding_taken(uuid) from public, anon;
+
 create or replace function public.billing_terms(ws uuid, mods text[], people int, billing_period text, users jsonb default null, tills int default 1, buy_now boolean default false) returns json
   language plpgsql volatile security definer set search_path = public as $$
 declare m text[] := billing_mods(mods); p int := least(greatest(coalesce(people, riyeser_price('users_included')::int), 1), 500); regular numeric; half numeric;
@@ -6272,7 +6310,7 @@ begin
   u := case when users is not null and jsonb_typeof(users) = 'object' then users else '{}'::jsonb end;
   select early_bird, early_bird_since into claimed, f_since from company_plans where workspace_id = ws;
   claimed := coalesce(claimed, false);
-  fnd := claimed or (select count(*) from company_plans where early_bird) < riyeser_price_at(price_version_of(null), 'founding_places');
+  fnd := claimed or founding_taken(ws) < riyeser_price_at(price_version_of(null), 'founding_places');   -- FIX-04: reserved places count
   plan := riyeser_plan(m, p, u, t, 0, billing_period, false);
   if 'business' = any (array(select jsonb_array_elements_text(plan -> 'plans'))) then
     n := greatest(coalesce((plan -> 'users' ->> 'business')::int, p), link_people(ws));
@@ -6322,7 +6360,7 @@ begin
     'tills_included', riyeser_price('tills_included'), 'extra_till', riyeser_price('extra_till'),
     'users', plan -> 'users', 'tills', plan -> 'tills', 'plans', plan -> 'plans', 'bundle', null, 'bundle_saves', 0,
     'founding', eb, 'founding_amount', case when eb then f_amount end, 'founding_until', f_until,
-    'founding_payments', cycles, 'list_amount', list_amount, 'founding_left', greatest(0, riyeser_price_at(price_version_of(null), 'founding_places')::int - (select count(*) from company_plans where early_bird)),
+    'founding_payments', cycles, 'list_amount', list_amount, 'founding_left', greatest(0, riyeser_price_at(price_version_of(null), 'founding_places')::int - founding_taken(ws)),
     'lines', case when eb then riyeser_plan(m, p, u, t, 0, billing_period, true) -> 'lines' else plan -> 'lines' end);
   perform set_config('riyeser.price_version', coalesce(prev, ''), true);
   return res;
@@ -6565,6 +6603,8 @@ declare t json; o billing_orders;
 begin
   if not billing_is_owner(ws) then raise exception 'Only the business owner can pay for Riyeser.'; end if;
   if pay_method is null or pay_method not in ('paypal', 'bank') then raise exception 'Choose PayPal or bank transfer.'; end if;
+  -- FIX-04: one checkout at a time decides on a founding place (the quote below counts places reserved by other orders)
+  perform pg_advisory_xact_lock(hashtext('founding_places'));
   t := billing_terms(ws, mods, people, billing_period, users, tills, buy_now);
   if (t ->> 'amount')::numeric <= 0 then raise exception 'Choose at least one paid program.'; end if;
   perform pg_advisory_xact_lock(hashtext('billing_start:' || ws::text));
@@ -7344,7 +7384,7 @@ end $$;
 -- On a call on a desk phone: Riyeser Link Office reported this person's extension in a call in the last 10 minutes.
 create or replace function public.link_desk_call(ws uuid, person uuid) returns boolean
   language sql stable security definer set search_path = public as $$
-  select exists (select 1 from members m join link_offices o on o.workspace_id = m.workspace_id
+  select public.is_member(ws) and exists (select 1 from members m join link_offices o on o.workspace_id = m.workspace_id   -- FIX-07: own business only
                    cross join lateral jsonb_array_elements(case when jsonb_typeof(o.extensions) = 'array' then o.extensions else '[]' end) e
                  where m.workspace_id = ws and m.user_id = person and m.extension is not null
                    and o.last_seen > now() - interval '10 minutes'
@@ -7354,7 +7394,7 @@ $$;
 -- Does a call ring this person? Not while they've chosen Busy / Do not disturb, At lunch or Unavailable (until its time is up).
 create or replace function public.link_rings(ws uuid, person uuid) returns boolean
   language sql stable security definer set search_path = public as $$
-  select not exists (select 1 from presence p where p.workspace_id = ws and p.user_id = person
+  select public.is_member(ws) and not exists (select 1 from presence p where p.workspace_id = ws and p.user_id = person   -- FIX-07
                      and p.manual in ('dnd', 'busy', 'lunch', 'unavailable') and (p.until_at is null or p.until_at > now()))
 $$;
 
@@ -9161,6 +9201,7 @@ end $$;
 create or replace function public.link_skip_reason(ws uuid, person uuid) returns text
   language sql stable security definer set search_path = public as $$
   select case
+    when not public.is_member(ws) then null   -- FIX-07: says nothing about another business's people
     when not public.link_rings(ws, person) then (select p.manual from presence p where p.workspace_id = ws and p.user_id = person)
     when exists (select 1 from presence p where p.workspace_id = ws and p.user_id = person and p.on_call and p.updated_at > now() - interval '3 minutes')
       or public.link_desk_call(ws, person) then 'on_call'
@@ -9201,7 +9242,8 @@ end $$;
 -- A group call only rings someone chosen for that group (or the person it falls back to).
 create or replace function public.link_group_rings(ws uuid, grp text, person uuid) returns boolean
   language sql stable security definer set search_path = public as $$
-  select case when grp is null then true
+  select case when not public.is_member(ws) then false   -- FIX-07
+    when grp is null then true
     when grp !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then false
     else exists (select 1 from ring_groups g where g.id = grp::uuid and g.workspace_id = ws
                  and (exists (select 1 from ring_group_members rm where rm.group_id = g.id and rm.user_id = person)
@@ -12959,7 +13001,7 @@ begin
   u := case when users is not null and jsonb_typeof(users) = 'object' then users else '{}'::jsonb end;
   select early_bird, early_bird_since into claimed, f_since from company_plans where workspace_id = ws;
   claimed := coalesce(claimed, false);
-  fnd := claimed or (select count(*) from company_plans where early_bird) < riyeser_price_at(price_version_of(null), 'founding_places');
+  fnd := claimed or founding_taken(ws) < riyeser_price_at(price_version_of(null), 'founding_places');   -- FIX-04: reserved places count
   plan := riyeser_plan(m, p, u, t, 0, billing_period, false);
   if 'business' = any (array(select jsonb_array_elements_text(plan -> 'plans'))) then
     n := greatest(coalesce((plan -> 'users' ->> 'business')::int, p), link_people(ws));
@@ -13010,7 +13052,7 @@ begin
     'tills_included', riyeser_price('tills_included'), 'extra_till', riyeser_price('extra_till'),
     'users', plan -> 'users', 'tills', plan -> 'tills', 'plans', plan -> 'plans', 'bundle', null, 'bundle_saves', 0,
     'founding', eb, 'founding_amount', case when eb then f_amount end, 'founding_until', f_until,
-    'founding_payments', cycles, 'list_amount', list_amount, 'founding_left', greatest(0, riyeser_price_at(price_version_of(null), 'founding_places')::int - (select count(*) from company_plans where early_bird)),
+    'founding_payments', cycles, 'list_amount', list_amount, 'founding_left', greatest(0, riyeser_price_at(price_version_of(null), 'founding_places')::int - founding_taken(ws)),
     'lines', case when eb then riyeser_plan(m, p, u, t, 0, billing_period, true) -> 'lines' else plan -> 'lines' end);
   perform set_config('riyeser.price_version', coalesce(prev, ''), true);
   return res;

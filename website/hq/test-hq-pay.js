@@ -83,7 +83,11 @@ const BASE = (process.env.HQ_URL || 'http://127.0.0.1:8090').replace(/\/$/, '');
   const inv = await text('#coOrders');
   check(inv.includes('5 people') && /US\$46 \(founding price\)\s*then US\$92 a month/.test(inv), `invoice row: people, founding price wording (${inv.slice(0, 160)})`);
   await pg.click('#coOrders [data-doc="RI-10003"]'); await pg.waitForSelector('#printdoc');
-  check((await text('#printdoc')).includes('Invoice') && (await text('#printdoc')).includes('Early bird'), 'the invoice copy opens too'); await pg.click('.modal [data-close]');
+  const sums = await pg.$$eval('#printdoc table tr', (trs) => { let lines = 0, total = null; for (const tr of trs) { const c = [...tr.querySelectorAll('td')].map((x) => x.textContent.trim());
+    if (c.length < 2) continue; const v = Number(c[c.length - 1].replace(/[^0-9.-]/g, '')); if (/total/i.test(c[0])) total = v; else if (Number.isFinite(v)) lines += v; } return { lines, total }; });
+  const invCopy = await text('#printdoc');
+  check(invCopy.includes('Invoice') && invCopy.includes('Founding price') && sums.total != null && Math.abs(sums.lines - sums.total) < 0.005,
+    `the invoice copy opens too: the founding price is its own line and the lines add up to the total (${JSON.stringify(sums)})`); await pg.click('.modal [data-close]');
   // SEC-010: Support (no licences.manage) can look at a receipt but not email it
   await pg.selectOption('#demoAs', 's2'); await pg.waitForTimeout(400); await pg.goto(`${BASE}/hq/?demo#/company/w2/money`); await pg.waitForSelector('#coBilling');
   await pg.click('#coPayTbl [data-doc="RR-10002"]'); await pg.waitForSelector('#printdoc');

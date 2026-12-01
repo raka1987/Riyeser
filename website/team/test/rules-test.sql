@@ -3170,11 +3170,17 @@ do $$ declare r json; v1 int; begin
   r := public.hq_price_draft('{"plan_pro": 35, "plan_pro_founding": 15, "plan_business": 55, "plan_business_founding": 25, "founding_places": 500, "founding_months": 12, "users_included": 5, "extra_user": 6, "tills_included": 2, "extra_till": 15, "extra_company": 10}'::jsonb, 'New list prices for 2027');
   assert r -> 'draft' ->> 'note' = 'New list prices for 2027' and (r -> 'draft' -> 'prices' ->> 'plan_pro')::numeric = 35 and (r -> 'draft' -> 'prices' ->> 'basic')::numeric = 10, 'draft saved (the old per-program figures carried over)';
   assert public.riyeser_price('plan_pro') = 29, 'a draft changes nothing';
+  assert (public.published_prices() ->> 'version')::int = 1 and (public.published_prices() -> 'plans' -> 'pro' ->> 'list')::numeric = 29,
+    'the public price list never shows a draft (FIX-02)';
   begin perform public.hq_price_publish((r -> 'draft' ->> 'id')::int + 1); raise exception 'published a stale draft';
   exception when others then assert sqlerrm like 'The draft changed%', sqlerrm; end;
   r := public.hq_price_publish((r -> 'draft' ->> 'id')::int);
   assert (r ->> 'current')::int > 1 and json_typeof(r -> 'draft') = 'null' and json_array_length(r -> 'versions') = 2 and public.riyeser_price('plan_pro') = 35, format('published: %s', r);
   assert exists (select 1 from public.hq_audit where action = 'prices.publish' and (details ->> 'was')::int = 1), 'in the HQ history';
+  -- the public price list follows the published version, public fields only (FIX-02)
+  assert (public.published_prices() ->> 'version')::int = (r ->> 'current')::int and (public.published_prices() -> 'plans' -> 'pro' ->> 'list')::numeric = 35
+    and (public.published_prices() ->> 'extra_user')::numeric = 6 and public.published_prices()::jsonb ?& array['plans', 'founding', 'trial_days', 'yearly_months_charged']
+    and not public.published_prices()::jsonb ? 'prices' and not public.published_prices()::text like '%basic%', format('public price list: %s', public.published_prices());
   perform set_config('pay.v2', r ->> 'current', false);
 end $$;
 -- the paying business keeps version 1; a business that hasn't paid yet gets the new prices
@@ -3220,6 +3226,40 @@ do $$ declare r json; q json; begin
   perform public.hq_company_price_version(current_setting('pay.a')::uuid, 1, 'back for the tests');
 end $$;
 reset role;
+-- ---- FIX-04: the last founding place can't be quoted to two businesses (unpaid founding orders reserve a place)
+do $$ declare nb uuid := current_setting('pay.nb')::uuid; late uuid; cur int; q json; begin
+  -- New buyer Co has an unpaid bank invoice at the founding price (above): it holds a place until the invoice is due
+  assert exists (select 1 from public.billing_orders where workspace_id = nb and status = 'pending' and early_bird and method = 'bank'), 'nb holds a reservation';
+  assert public.founding_taken() = (select count(*) from public.company_plans where early_bird) + 1, 'a reserved place counts as taken';
+  assert public.founding_taken(nb) = (select count(*) from public.company_plans where early_bird), 'not against the business holding it';
+  -- only that one place left
+  cur := public.price_version_now();
+  update public.price_versions set prices = prices || jsonb_build_object('founding_places', public.founding_taken()) where id = cur;
+  insert into public.workspaces (name, company_code) values ('Late Co', public.make_company_code()) returning id into late;
+  insert into auth.users (id, email) values ('b1b1b1b1-0000-4000-8000-0000000000a2', 'late@pay.test');
+  insert into public.members (workspace_id, user_id, display_name, role) values (late, 'b1b1b1b1-0000-4000-8000-0000000000a2', 'Lu', 'owner');
+  perform set_config('pay.late', late::text, false);
+end $$;
+select pg_temp.as_user_password_only('b1b1b1b1-0000-4000-8000-0000000000a2');
+do $$ declare q json; o json; begin
+  q := public.billing_quote(current_setting('pay.late')::uuid, array['basic'], 5, 'monthly');
+  assert not (q ->> 'founding')::boolean and (q ->> 'founding_left')::int = 0 and (q ->> 'first_amount') is null, format('the last place is reserved: no founding for Late Co: %s', q);
+  o := public.billing_start(current_setting('pay.late')::uuid, array['basic'], 5, 'monthly', 'bank');
+  assert not (o ->> 'early_bird')::boolean and (o ->> 'total')::numeric = (o ->> 'amount')::numeric, format('Late Co''s order: the list price: %s', o);
+end $$;
+reset role;
+-- New buyer Co's invoice lapses (past its due date): the place is free again
+update public.billing_orders set due_date = current_date - 1 where workspace_id = current_setting('pay.nb')::uuid and status = 'pending';
+update public.billing_orders set status = 'void' where workspace_id = current_setting('pay.late')::uuid and status = 'pending';
+select pg_temp.as_user_password_only('b1b1b1b1-0000-4000-8000-0000000000a2');
+do $$ declare q json; begin
+  q := public.billing_quote(current_setting('pay.late')::uuid, array['basic'], 5, 'monthly');
+  assert (q ->> 'founding')::boolean and (q ->> 'founding_left')::int = 1, format('a lapsed reservation frees the place: %s', q);
+end $$;
+reset role;
+-- put back: 500 places, New buyer Co's invoice due again
+update public.price_versions set prices = prices || '{"founding_places": 500}'::jsonb where status = 'published';
+update public.billing_orders set due_date = current_date + 14 where workspace_id = current_setting('pay.nb')::uuid and status = 'pending';
 update public.price_versions set published_at = now() - interval '1 day' where id <> 1 and status = 'published';
 update public.price_versions set published_at = now() where id = 1;
 do $$ begin assert public.riyeser_price('plan_pro') = 29, 'version 1 again'; end $$;
@@ -3568,6 +3608,13 @@ set role authenticated; select pg_temp.as_user('a7a7a7a1-0000-4000-8000-00000000
 do $$ begin assert not public.link_desk_call(current_setting('lk.a')::uuid, 'a7a7a7a3-0000-4000-8000-000000000003'), 'an office not heard from for 20 minutes doesn''t count'; end $$;
 select pg_temp.as_user('a7a7a7a4-0000-4000-8000-000000000004');
 do $$ begin assert (select count(*) from public.link_presence(current_setting('lk.a')::uuid)) = 0, 'another business sees no status'; end $$;
+-- FIX-07: nor can it ask the helpers about A's people (Quinn chose At lunch; Rua is on the desk phone)
+do $$ declare a uuid := current_setting('lk.a')::uuid; begin
+  assert not public.link_rings(a, 'a7a7a7a2-0000-4000-8000-000000000002'), 'another business can''t ask whether A''s people ring';
+  assert public.link_skip_reason(a, 'a7a7a7a2-0000-4000-8000-000000000002') is null, 'nor why they aren''t rung';
+  assert not public.link_desk_call(a, 'a7a7a7a3-0000-4000-8000-000000000003'), 'nor whether they''re on the desk phone';
+  assert public.link_storage_limit(a) is null, 'nor A''s file space';
+end $$;
 -- Admins: only the owner makes or takes away an admin; an admin can't, and can't remove another admin
 select pg_temp.as_user('a7a7a7a1-0000-4000-8000-000000000001');
 select public.set_access(current_setting('lk.a')::uuid, 'a7a7a7a2-0000-4000-8000-000000000002', 'manager', true, '{}');

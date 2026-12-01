@@ -41,7 +41,10 @@ do $$ declare extra text; begin
       -- the public booking page (Bookings release, 30 Nov 2026): only a published page's own services and free times,
       -- first names only; booking checked like the office and rate-limited per address and contact; the customer's
       -- link (a 48-hex code, stored hashed, expires) shows and cancels only that booking (bookings-release-test.sql)
-      'bk_public_book', 'bk_public_cancel', 'bk_public_manage', 'bk_public_page', 'bk_public_slots');
+      'bk_public_book', 'bk_public_cancel', 'bk_public_manage', 'bk_public_page', 'bk_public_slots',
+      -- the public price list (FIX-02): the newest published price version's public fields only; no drafts, no
+      -- business's own price version, no counts (rules-test.sql checks what it holds)
+      'published_prices');
   assert extra is null, 'unreviewed functions signed-out visitors can run: ' || extra;
 end $$;
 
@@ -148,12 +151,11 @@ do $$ declare bad text; n int; begin
   select count(*) into n from pg_temp.out;
   assert n > 300, 'the calls ran (' || n || ')';
   -- only these may answer at all, and they say nothing private: whether a business's Riyeser Link is on (calls_allowed),
-  -- whether a person can be rung (link_rings: true/false), the size of a plan's file space (link_storage_limit), and
-  -- "ignored" for an install count with a made-up id
+  -- and "ignored" for an install count with a made-up id. (FIX-07: link_rings, link_desk_call and link_storage_limit
+  -- used to answer here too; they now say false / nothing for a business you're not in.)
   select string_agg(who || ' ' || fn || ' -> ' || coalesce(result, ''), '; ') into bad from pg_temp.out
    where outcome = 'ran' and coalesce(result, '') not in ('', '[]', '{}', 'false', '0', 'null', 'ignored')
-     and not (fn in ('calls_allowed', 'link_rings') and result in ('true', 'false'))
-     and not (fn = 'link_storage_limit' and result ~ '^[0-9]+$');
+     and not (fn = 'calls_allowed' and result in ('true', 'false'));
   assert bad is null, 'another business got something back from A: ' || bad;
   assert (select count(*) from pg_temp.out where fn ~ '^sign_request_' and outcome = 'refused' and result like 'That signing request isn''t yours%') >= 14
      and (select count(*) from pg_temp.out where fn in ('sign_quota', 'sign_requests_mine', 'sign_request_create') and outcome = 'refused') = 6,

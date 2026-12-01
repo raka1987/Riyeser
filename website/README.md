@@ -17,6 +17,11 @@ The Riyeser website: home, a page per program, Downloads, Pricing (free programs
 
 - `website/services/` is Riyeser Services exactly as it was on riyeser.com (copied from the live site, plus a *Software* link in its menus).
   Its data stays in Supabase (`config.js`), so projects and logins carry on.
-- `node website/build-combined.mjs` puts Services at `/` and this website at `/software/` (the Services app must be at the top of the domain).
+- `node website/build-combined.mjs` builds riyeser.com: this website at `/`, Riyeser HQ at `/hq/`, Riyeser Link at `/link/`
+  and again at its old address `/team/` (As Built is optional). It's the only build that can be published.
+- `node website/check-release.mjs` (or `npm run check` in website/) checks the combined build before it's published: the
+  `/`, `/hq/`, `/link/` and `/team/` routes, every local link and file in every page, size budgets, and (with
+  `REQUIRE_MINIFY=1`, as Publish website runs it) that scripts and styles are minified. Run `npm ci` in website/ first
+  so terser and csso are installed.
 - Publish: Actions → *Publish website* → Run workflow → layout **combined** (only once riyeser.com points at GitHub Pages).
 - Changes to Riyeser Services now go into `website/services/` and are published the same way.

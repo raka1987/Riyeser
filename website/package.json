@@ -6,7 +6,8 @@
   "license": "UNLICENSED",
   "scripts": {
     "build": "node build.mjs",
-    "build:combined": "node build-combined.mjs"
+    "build:combined": "node build-combined.mjs",
+    "check": "node check-release.mjs"
   },
   "devDependencies": {
     "csso": "5.0.5",
