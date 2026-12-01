@@ -14,9 +14,21 @@ Everything else (Accounting, Payroll, POS, Bookings, Invoices) still keeps its d
 | Row rules | Each business only ever sees its own data. Tested in `website/team/test/rules-test.sql`. |
 | Two-step sign-in | Owners and admins need an authenticator code for admin powers. The database checks it (`is_admin`). |
 | Change history | `audit_log` records who changed people, access, branches, PCs and company details. Nobody can edit it. |
-| Nightly backups | `.github/workflows/backup.yml` makes an encrypted copy of each database every night and stores it in Cloudflare R2. It keeps 30 daily and 12 monthly copies. |
-| Restore drill | `.github/workflows/restore-drill.yml` runs on the 2nd of each month. It restores last night's copy into an empty database and checks every row came back. |
+| Backups every 6 hours | `.github/workflows/backup.yml` (still called "Nightly backups") makes an encrypted copy of each database at 03:40, 09:40, 15:40 and 21:40 UTC and stores it in Cloudflare R2. It keeps every 6-hourly copy for 7 days (`6h/`), one a day for 30 days (`daily/`, the 15:40 UTC run) and one a month for 12 months (`monthly/`). |
+| Restore drill | `.github/workflows/restore-drill.yml` runs on the 2nd of each month. It restores last night's copy into an empty database and checks every row came back. Run it by hand with **6h** to drill the newest 6-hourly copy. |
 | Supabase's own backups | Daily on the paid plan. Add "point in time recovery" once paying customers rely on it. |
+
+## Recovery targets (owner, 1 Dec 2026)
+
+| Target | What it means | How it's met |
+|---|---|---|
+| **RPO: 6 hours** | At most the last 6 hours of changes could be lost if the database were lost. | A backup every 6 hours (above). Supabase's own daily backup is a second copy. |
+| **RTO: 4 hours** | Riyeser Link and HQ back working within 4 hours of deciding to restore. | "The whole database is lost" below; a restore of today's size takes minutes, most of the 4 hours is setting up a new project and checking. |
+| Restore tested | A backup that's never been restored isn't a backup. | The monthly drill, plus a drill by hand after any big change. |
+
+This is the usual level for a small business software service: many run a daily backup, so 6 hours is better than
+that. When many paying customers rely on Riyeser, consider Supabase's point-in-time recovery (an add-on to the paid plan),
+which brings the RPO down to minutes.
 
 ## Setting up backups (once)
 
@@ -512,7 +524,7 @@ One failed night is not an emergency: the previous 30 copies are still there. Tw
 
 **One business made a mistake** (deleted messages, removed people):
 - First check the change history. Most changes can simply be undone in the app: add the person back, re-approve them.
-- If data is really gone, restore last night's copy into a **throwaway** database. Use the same steps as the drill: `ops/backup/restore-drill.sh` with `RESTORE_DB_URL` pointing at it. Then copy just that company's rows back with SQL.
+- If data is really gone, restore the newest copy from before the mistake (`WHICH=6h` and `DATE=YYYY-MM-DDTHH` for a 6-hourly one, or last night's) into a **throwaway** database. Use the same steps as the drill: `ops/backup/restore-drill.sh` with `RESTORE_DB_URL` pointing at it. Then copy just that company's rows back with SQL.
 - Never restore over the live database to fix one company.
 
 **The whole database is lost or damaged:**

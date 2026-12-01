@@ -2,7 +2,7 @@
 # Restore drill: take the newest backup of one database, check it wasn't tampered with, decrypt it, restore it
 # into an EMPTY test database, and check every table came back with the same number of rows.
 #   NAME, BACKUP_PASSPHRASE, storage settings (as backup.sh), RESTORE_DB_URL (an empty, throwaway database)
-#   WHICH=daily (default) or monthly; DATE=YYYY-MM-DD (or YYYY-MM) to drill a particular copy.
+#   WHICH=daily (default), 6h (the newest 6-hourly copy) or monthly; DATE=YYYY-MM-DD (YYYY-MM-DDTHH, YYYY-MM) to drill a particular copy.
 # The same steps restore for real: see ops/RUNBOOK.md.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; . "$here/store.sh"

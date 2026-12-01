@@ -9,9 +9,9 @@ on:
   workflow_dispatch:
     inputs:
       which:
-        description: "daily (last night) or monthly (this month's copy)"
+        description: "daily (last night), 6h (the newest 6-hourly copy) or monthly (this month's copy)"
         type: choice
-        options: [daily, monthly]
+        options: [daily, 6h, monthly]
         default: daily
 
 permissions:
