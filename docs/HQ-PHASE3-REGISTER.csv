@@ -1,0 +1,45 @@
+ID,Priority,Module,Status (2 Dec 2026),What is built,Test evidence,Result,Blocker / owner action,PR
+P3-011,P0,Incidents,"Done, needs staging check",hq_records incidents + public_status(); riyeser.com/status/,"hq-records-test.sql (public parts only, roles, audit); test-hq-v2 (make, public update, resolve, status page at 390px)",Pass,,#44
+P3-016,P0,Backups & recovery,Done in code,hq_recovery(); Backups & recovery page; restore requests (Owner other than requester approves),hq-records-test.sql; test-hq-v2,Pass,As Built files part needs the owner to add a free S3 key (P3-036),#44
+P3-018,P0,Sandbox & status,Done,"staging.riyeser.com (own project, demo businesses, STAGING bar); Sandbox & status page; test accounts excluded already",Staging runs green 1 Dec; test-hq-v2,Pass,,#44
+P3-019,P0,Privacy & compliance,Partial,"Privacy requests (see/correct/delete/export, identity checked, legal deadline, timeline)",hq-records-test.sql (Owner/staff.manage only; Finance denied),Pass,Retention dates per record kind need the owner and legal advice,#44
+P3-021,P0,Release baseline,"Done in code, owner to run",staging.yml: functions/everything; live-project guard; PayPal forced sandbox; staging-only licence key; smoke test; release record artifact,Dry run with stand-in tools (guard rejects live ref; only secret names printed),Pass (dry run),Owner runs Staging → functions; optional PayPal sandbox keys,#45
+P3-022,P0,HQ rollout,Done,"New layout is default (owner approved 1 Dec 2026); ?v2=0 classic, remembered; classic links back; all route keys kept","test-hq-v2, test-hq-session, test-hq-signout (both layouts), all 17 HQ suites",Pass,,#44
+P3-025,P0,Inbound/outbound email,Blocked,Settings record + requirements and cost (docs/HQ-INTEGRATIONS.md),—,Not run,Owner choice of email provider (cost),
+P3-026,P0,Support diagnostics,Not verified,Existing diagnostics unchanged,test-hq-support passes (existing),Not run for new acceptance,Needs a dedicated redaction/expiry review,
+P3-031,P0,Finance reconciliation,Not started,Existing payment flows unchanged,"test-hq-pay, pay-test, paypal-live-test pass (existing)",Existing pass,Reconciliation of fees/payouts/disputes not built,
+P3-036,P0,Backup coverage,"Done in code, owner to set up",files-backup.sh / files-restore-drill.sh; backup.yml + restore-drill.yml files jobs; recorded for HQ,"Local: two buckets via stand-in S3, 30-day tidy, drill checks every checksum, tampered file caught; hq-records-test (not set up → said so; passed → shown)",Pass (local),Owner adds ASBUILT_S3_* secrets (free S3 key),#44 + #45
+P3-037,P0,Privacy and security,Partial,All new functions refuse non-staff/no two-step first; tables revoked; public_status reviewed,"security-test, rules-test, hq-records-test",Pass,Full line-by-line review of older functions not repeated,#44
+P3-001,P1,Notifications,Done,"hq_notifications(), read and mute kept per person; bell",hq-records-test; test-hq-v2,Pass,,#44
+P3-003,P1,Customer health,Blocked,"Planned page, hidden",—,Not run,Usage data from the programs needs an owner consent decision,
+P3-009,P1,Team inbox,Blocked,"Planned page, hidden",—,Not run,Needs the email provider (P3-025),
+P3-012,P1,Product catalogue,Not started,"Planned page, hidden",—,Not run,Versions in use need usage data,
+P3-013,P1,Releases & bugs,Done,"Bugs and releases records, linked tickets, fixed-in, rollback",hq-records-test; test-hq-v2,Pass,Link to GitHub builds is P3-042,#44
+P3-014,P1,Feature controls,Not started,"Planned page, hidden",—,Not run,Programs must read a server switch,
+P3-015,P1,Developer & incident board,Not started,"Planned page, hidden",—,Not run,,
+P3-017,P1,Usage limits & settings,Not started,"Planned page, hidden",—,Not run,Usage counts per business needed,
+P3-020,P1,Automation,Not started,"Planned page, hidden",—,Not run,,
+P3-023,P1,Support known issues,Done,"Known issues with two tickets, workaround, customer update, bug link; fixing does not close tickets",hq-records-test; test-hq-v2,Pass,,#44
+P3-024,P1,Support live chat,Blocked,"Planned page, hidden; settings record",—,Not run,Owner choice: built into Riyeser Link (free) or a provider,
+P3-027,P1,Download and adoption,Not started,Existing downloads page unchanged,test-hq-downloads passes (existing),Existing pass,Installs/activations need usage data,
+P3-028,P1,Website management,Partial,Existing traffic page; release check finds broken links,test-hq-traffic; check-release.mjs,Pass,Search Console needs owner set-up (free),#44
+P3-029,P1,Onboarding and retention,Not started,Existing signups/retention unchanged,"test-hq-trial, test-hq-customer pass (existing)",Existing pass,,
+P3-030,P1,Licence operations,Not started,Existing licences unchanged,—,Not run,,
+P3-032,P1,Business finance,Blocked,"Planned page, hidden",—,Not run,Owner decision on Riyeser’s own accounts,
+P3-033,P1,Operations workspace,Partial,"Tasks & handover, suppliers, policies done; targets planned",hq-records-test; test-hq-v2,Pass,Targets need owner decisions,#44
+P3-034,P1,PBX fleet,Not started,"Planned page, hidden",—,Not run,,
+P3-035,P1,Provider integrations,Partial,Outside services settings records; Integrations page existing,test-hq-v2,Pass,Adapters not connected (owner approval),#44
+P3-038,P1,Shared design and navigation,Done,"11 workspaces (owner choice), light menu, route keys kept",test-hq-v2 at 390/768/1366/1920; test-mobile 196 pages,Pass,,#44
+P3-039,P1,Customer portal alignment,Not verified,No portal changes in this work,—,Not run,,
+P3-040,P1,Reporting contracts,Not started,—,—,Not run,,
+P3-041,P1,Import and export,Not started,—,—,Not run,,
+P3-042,P1,Engineering integration,Partial,Bugs/releases records,—,Not run,GitHub webhook link not built,#44
+P3-043,P1,Accessibility and states,Partial,New pages use loading/empty/error/denied/needs-update states; paging,"test-hq-v2 (every page at 4 widths), a11y-test, test-mobile",Pass,Older pages not re-audited,#44
+P3-002,P2,AI insights,Blocked,Settings record,—,Not run,Owner decision: AI provider and monthly cap,
+P3-004,P2,Feedback & requests,Done,Feedback & requests records with votes and tickets,test-hq-v2,Pass,Merge-duplicates action is manual (merged_into),#44
+P3-005,P2,Marketing & acquisition,Blocked,"Planned page, hidden",—,Not run,"Owner: attribution model, ad spend export",
+P3-006,P2,Announcements,Blocked,"Planned page, hidden",—,Not run,Needs email provider,
+P3-007,P2,Partners & referrals,Blocked,"Planned page, hidden",—,Not run,Owner: partner terms,
+P3-008,P2,Profitability,Blocked,"Planned page, hidden",—,Not run,Owner: cost imports and allocation rule,
+P3-010,P2,Knowledge base,Not started,"Planned page, hidden",—,Not run,,
+ADD-01,P2,Internal chat (proposed),Not started,"Planned page, hidden",—,Not run,,

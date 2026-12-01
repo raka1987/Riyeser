@@ -106,4 +106,14 @@ do $$ begin
   assert (select count(*) from public.hq_audit where action like 'record.%') >= 10, 'every change is in the HQ history';
   assert not exists (select 1 from public.hq_audit where action like 'record.%' and details::text ~* 'delete my account|Mere|Cara'), 'no personal details in the history';
 end $$;
+-- 8. P3-036: As Built files: "not set up" until a files copy passes, then on the recovery page
+set role authenticated; select pg_temp.as_user('c0000000-0000-4000-8000-000000000001');
+do $$ begin assert json_array_length(public.hq_recovery() -> 'not_covered') = 1, 'files copy not set up: said so'; end $$;
+reset role; select public.ops_record_run('files_backup', 'asbuilt', true, null, '{"files": 3}', null);
+set role authenticated; select pg_temp.as_user('c0000000-0000-4000-8000-000000000001');
+do $$ declare r json := public.hq_recovery(); begin
+  assert json_array_length(r -> 'not_covered') = 0, 'files copy passed: nothing left uncovered';
+  assert exists (select 1 from json_array_elements(r -> 'jobs') j where j ->> 'job' = 'files_backup' and (j ->> 'ok')::boolean), 'the files copy is on the recovery page';
+end $$;
+reset role;
 select 'ALL HQ RECORDS TESTS PASSED';

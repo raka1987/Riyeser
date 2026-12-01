@@ -701,12 +701,12 @@
       // HQ V2 first slice: sessions aren't timed in the demo; test accounts; the overview figures; backup and restore-test records
       async touch() { return { ok: true, timed: false, idle_minutes: 30, max_hours: 12 }; },
       // HQ Phase 3 records, the same rules as hq_records in team-chat.sql (made-up data)
-      async records(kind, st = 'open', q = '', mine = false) { const k = RK[kind]; if (!k) throw new Error('There\'s no such list in HQ.'); rkNeed(kind, false);
+      async records(kind, st = 'open', q = '', mine = false, lim = 50, off = 0) { const k = RK[kind]; if (!k) throw new Error('There\'s no such list in HQ.'); rkNeed(kind, false);
         const s = String(q || '').toLowerCase(); const f = recs.filter((r) => r.kind === kind && (st === 'all' || (st === 'open' ? !r.closed_at : st === 'closed' ? !!r.closed_at : r.status === st))
           && (!mine || r.owner === actor) && (!s || (r.title + ' ' + r.ref + ' ' + JSON.stringify(r.data)).toLowerCase().includes(s)));
         const counts = {}; recs.filter((r) => r.kind === kind).forEach((r) => { counts[r.status] = (counts[r.status] || 0) + 1; });
         return { kind, label: k.label, statuses: k.statuses, closed: k.closed, fields: k.fields, can_manage: rkCan(kind, true), total: f.length, counts,
-          rows: f.sort((a, b) => (!!a.closed_at - !!b.closed_at) || b.updated_at.localeCompare(a.updated_at)).map((r) => recOut(r)) }; },
+          rows: f.sort((a, b) => (!!a.closed_at - !!b.closed_at) || b.updated_at.localeCompare(a.updated_at)).slice(off, off + Math.min(Math.max(lim, 1), 200)).map((r) => recOut(r)) }; },
       async record(id) { const r = recs.find((x) => x.id === id); if (!r || !rkCan(r.kind, false)) throw new Error('That record isn\'t there, or your HQ role can\'t see it.'); return recOut(r, true); },
       async recordSave(kind, id, f = {}, note) { const k = RK[kind]; if (!k) throw new Error('There\'s no such list in HQ.'); rkNeed(kind, true);
         let r = id ? recs.find((x) => x.id === id && x.kind === kind) : null; if (id && !r) throw new Error('That record isn\'t there any more.');
@@ -736,7 +736,7 @@
       async notificationsRead(keys) { nreads[actor] = nreads[actor] || new Set(); (keys || []).forEach((k) => nreads[actor].add(k)); return this.notifications(); },
       async notificationsMute(kinds) { nprefs[actor] = (kinds || []).slice(); return this.notifications(); },
       async recovery() { if (!['ops.view', 'settings.manage'].some((x) => permsOf(me()).includes(x))) throw new Error('Your HQ role can\'t do that.');
-        return { rpo_hours: 6, rto_hours: 4, schedule: 'Every 6 hours (03:40, 09:40, 15:40, 21:40 UTC); one copy a day for 30 days; one a month for 12 months', not_covered: ['As Built photos and files (storage objects) are not in the backups yet'],
+        return { rpo_hours: 6, rto_hours: 4, schedule: 'Every 6 hours (03:40, 09:40, 15:40, 21:40 UTC); one copy a day for 30 days; one a month for 12 months', not_covered: ['As Built photos and files: the daily files copy isn\'t set up yet (an S3 key from the As Built project; ops/RUNBOOK.md)'],
           jobs: [{ job: 'backup', target: 'team', ok: true, finished_at: t(0.2), last_ok_at: t(0.2) }, { job: 'backup', target: 'asbuilt', ok: true, finished_at: t(0.2), last_ok_at: t(0.2) }, { job: 'restore_drill', target: 'team', ok: true, finished_at: t(26), last_ok_at: t(26) }],
           requests: recs.filter((r) => r.kind === 'restore_request').map((r) => recOut(r)), can_approve: me().role === 'owner' }; },
       async publicStatus() { const pub = recs.filter((r) => r.kind === 'incident' && r.data.public);

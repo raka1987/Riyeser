@@ -11238,7 +11238,7 @@ end $$;
 -- so HQ shows them without reading GitHub (which stops answering once the code repository is private). Never data or secrets.
 create table if not exists public.ops_job_runs (
   id bigint generated always as identity primary key,
-  job text not null check (job in ('backup', 'restore_drill', 'hq_jobs', 'email_send')),
+  job text not null check (job in ('backup', 'restore_drill', 'hq_jobs', 'email_send', 'files_backup', 'files_restore_drill')),
   target text not null default 'team' check (length(target) <= 40),
   started_at timestamptz not null default now(),
   finished_at timestamptz,
@@ -11247,6 +11247,12 @@ create table if not exists public.ops_job_runs (
   run_url text check (run_url is null or run_url ~ '^https://github\.com/')
 );
 create index if not exists ops_job_runs_job on public.ops_job_runs (job, started_at desc);
+-- P3-036: As Built's files backup and its restore drill are recorded too (the list is widened on older databases)
+do $$ begin
+  alter table public.ops_job_runs drop constraint if exists ops_job_runs_job_check;
+  alter table public.ops_job_runs add constraint ops_job_runs_job_check
+    check (job in ('backup', 'restore_drill', 'hq_jobs', 'email_send', 'files_backup', 'files_restore_drill'));
+end $$;
 alter table public.ops_job_runs enable row level security;
 revoke all on public.ops_job_runs from anon, authenticated;
 -- Only the jobs (the database owner) can record a run: no one signed in to the website can.
@@ -13391,10 +13397,11 @@ create or replace function public.hq_recovery() returns json
 begin
   perform hq_need(array['ops.view', 'settings.manage']);
   return json_build_object('rpo_hours', 6, 'rto_hours', 4, 'schedule', 'Every 6 hours (03:40, 09:40, 15:40, 21:40 UTC); one copy a day for 30 days; one a month for 12 months',
-    'not_covered', json_build_array('As Built photos and files (storage objects) are not in the backups yet'),
+    'not_covered', case when exists (select 1 from ops_job_runs where job = 'files_backup' and ok) then '[]'::json
+      else json_build_array('As Built photos and files: the daily files copy isn''t set up yet (an S3 key from the As Built project; ops/RUNBOOK.md)') end,
     'jobs', (select coalesce(json_agg(j), '[]') from (select r.job, r.target, r.ok, r.finished_at,
         (select max(x.finished_at) from ops_job_runs x where x.job = r.job and x.target = r.target and x.ok) as last_ok_at from (
-        select distinct on (job, target) job, target, ok, finished_at from ops_job_runs where job in ('backup', 'restore_drill') order by job, target, started_at desc) r) j),
+        select distinct on (job, target) job, target, ok, finished_at from ops_job_runs where job in ('backup', 'restore_drill', 'files_backup', 'files_restore_drill') order by job, target, started_at desc) r) j),
     'requests', (select coalesce(json_agg(hq_record_json(r) order by r.created_at desc), '[]') from hq_records r where r.kind = 'restore_request' and r.created_at > now() - interval '1 year'),
     'can_approve', hq_is_owner());
 end $$;

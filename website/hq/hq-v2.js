@@ -528,17 +528,17 @@
     return { title: String(fd.get('title') || '').trim(), status: fd.get('status'), priority: fd.get('priority'), owner: fd.get('owner') || null, due_at: fd.get('due_at') || null, data: d, note: String(fd.get('note') || '') }; };
   function recordsPage(cfg) {
     return async function view(state = {}) {
-      const kinds = cfg.kinds; const kind = state.kind || kinds[0][0]; const st = state.st || 'open'; const q = state.q || ''; const t0 = Date.now();
+      const kinds = cfg.kinds; const kind = state.kind || kinds[0][0]; const st = state.st || 'open'; const q = state.q || ''; const lim = state.lim || 50; const t0 = Date.now();
       const m = main(`${head(cfg.title, cfg.sub, '<span id="rnew"></span>')}${cfg.top ? `<div id="rtop">${skeletonRows(2)}</div>` : ''}
         ${kinds.length > 1 ? `<div class="tabs2" role="tablist">${kinds.map(([k, l]) => `<button type="button" role="tab" class="tab2${k === kind ? ' on' : ''}" aria-selected="${k === kind}" data-kind="${k}">${esc(l)}</button>`).join('')}</div>` : ''}
         <section class="card2"><form class="rbar2" id="rbar"><label class="f2"><span>Show</span><select name="st"><option value="open"${st === 'open' ? ' selected' : ''}>Open</option><option value="closed"${st === 'closed' ? ' selected' : ''}>Closed</option><option value="all"${st === 'all' ? ' selected' : ''}>All</option>${cfg.mine ? `<option value="mine"${st === 'mine' ? ' selected' : ''}>Mine</option>` : ''}</select></label>
           <label class="f2 grow2"><span>Search</span><input name="q" type="search" value="${esc(q)}" placeholder="Title, reference, program or ticket"></label><button class="btn2">Search</button></form>
           <div id="rform-slot"></div><div id="rlist">${skeletonRows(5)}</div></section><div id="rdetail"></div>`);
-      const again = (o = {}) => view({ kind, st, q, ...o });
+      const again = (o = {}) => view({ kind, st, q, lim, ...o });
       m.querySelectorAll('[data-kind]').forEach((b) => b.onclick = () => again({ kind: b.dataset.kind, st: 'open', q: '' }));
       m.querySelector('#rbar').onsubmit = (e) => { e.preventDefault(); const f = new FormData(e.target); again({ st: String(f.get('st')), q: String(f.get('q') || '') }); };
       if (cfg.top) cfg.top(m.querySelector('#rtop')).catch((e) => { m.querySelector('#rtop').innerHTML = stateBox('error', 'Couldn’t load', esc(X.plain(e))); });
-      const r = await soft(X.api.records(kind, st === 'mine' ? 'open' : st, q, st === 'mine')); const el = m.querySelector('#rlist'); if (!el || !document.body.contains(el)) return;
+      const r = await soft(X.api.records(kind, st === 'mine' ? 'open' : st, q, st === 'mine', lim, 0)); const el = m.querySelector('#rlist'); if (!el || !document.body.contains(el)) return;
       if (!r.ok) { el.innerHTML = r.missing ? stateBox('unknown', 'This page needs a database update', 'Run <b>Update the Riyeser Link database</b> (team-chat.sql) to switch it on.')
         : stateBox(/role can/.test(X.plain(r.e)) ? 'denied' : 'error', /role can/.test(X.plain(r.e)) ? 'You don’t have access to this list' : 'Couldn’t load', esc(X.plain(r.e)), '<button class="btn2" id="ragain">Try again</button>');
         const a = el.querySelector('#ragain'); if (a) a.onclick = () => again(); return; }
@@ -549,11 +549,13 @@
           f.onsubmit = async (e) => { e.preventDefault(); const v = readForm(f, meta); try { const saved = await X.api.recordSave(kind, null, v, v.note); X.flash(`${saved.ref} saved.`); await again(); openRecord(saved.id, meta, again); }
             catch (err) { slot.querySelector('#rmsg').innerHTML = stateBox('error', 'Couldn’t save', esc(X.plain(err))); } }; }; }
       const cnt = Object.entries(meta.counts || {}).map(([k, n]) => `${nice(k)} ${X.num(n)}`).join(' · ');
-      el.innerHTML = `<h2 class="rh2">${esc(meta.label)}s <small>${X.num(meta.total)} shown${cnt ? ` · ${esc(cnt)}` : ''} · Live · ${esc(loadedAt(t0))}</small></h2>${rows.length ? `<div class="tw2"><table class="tbl t2 rt2"><tr><th>Ref</th><th>Title</th><th>Status</th><th>With</th><th>Due</th><th>Updated</th></tr>
+      el.innerHTML = `<h2 class="rh2">${esc(meta.label)}s <small>${X.num(meta.total)} found${cnt ? ` · ${esc(cnt)}` : ''} · Live · ${esc(loadedAt(t0))}</small></h2>${rows.length ? `<div class="tw2"><table class="tbl t2 rt2"><tr><th>Ref</th><th>Title</th><th>Status</th><th>With</th><th>Due</th><th>Updated</th></tr>
         ${rows.map((x) => `<tr data-rec="${esc(x.id)}" tabindex="0"><td class="nowrap">${esc(x.ref)}</td><td><button class="lnk" data-open="${esc(x.id)}">${esc(x.title)}</button>${x.business ? `<small>${esc(x.business)}</small>` : ''}</td>
-          <td>${stPill(x, meta.closed)}</td><td>${esc(x.owner_name || '—')}</td><td class="nowrap">${x.due_at ? `${esc(X.day(x.due_at))}${x.overdue ? ' ' + pill2('bad', 'Overdue') : ''}` : '—'}</td><td class="nowrap">${esc(X.day(x.updated_at))}</td></tr>`).join('')}</table></div>`
+          <td>${stPill(x, meta.closed)}</td><td>${esc(x.owner_name || '—')}</td><td class="nowrap">${x.due_at ? `${esc(X.day(x.due_at))}${x.overdue ? ' ' + pill2('bad', 'Overdue') : ''}` : '—'}</td><td class="nowrap">${esc(X.day(x.updated_at))}</td></tr>`).join('')}</table></div>
+        ${meta.total > rows.length ? `<div class="row2"><button class="btn2" id="rmore">Show ${X.num(Math.min(50, meta.total - rows.length))} more (${X.num(rows.length)} of ${X.num(meta.total)})</button></div>` : ''}`
         : stateBox('empty', st === 'open' ? `No open ${meta.label.toLowerCase()}s` : 'Nothing here', cfg.empty || 'New items appear here as they’re added.')}`;
       el.querySelectorAll('[data-open]').forEach((b) => b.onclick = () => openRecord(b.dataset.open, meta, again));
+      const more = el.querySelector('#rmore'); if (more) more.onclick = () => again({ lim: lim + 50 });
       if (state.open) openRecord(state.open, meta, again);
     };
   }
@@ -597,7 +599,7 @@
         return kpi({ label, value: last ? X.day(last) + ' ' + time(last) : 'Never', state: age == null ? 'unknown' : age > maxH ? 'stale' : 'ok', detail: bad ? pill2('bad', 'Last run failed') : pill2('ok', 'Last run passed'), source: 'Source: the job’s own record', fresh: `Live · ${loadedAt(t0)}` }); };
       el.innerHTML = `<div class="kg2">${kpi({ label: 'Recovery point (RPO)', value: `${v.rpo_hours} hours`, detail: 'at most this much data could be lost', source: 'Source: owner’s target (ops/RUNBOOK.md)', fresh: v.schedule || '' })}
         ${kpi({ label: 'Recovery time (RTO)', value: `${v.rto_hours} hours`, detail: 'back working within this', source: 'Source: owner’s target (ops/RUNBOOK.md)', fresh: 'target' })}
-        ${job('backup', 'Last backup', 8)}${job('restore_drill', 'Last restore test', 24 * 35)}</div>${(v.not_covered || []).length ? stateBox('unknown', 'Not covered yet', v.not_covered.map(esc).join('<br>')) : ''}`; } });
+        ${job('backup', 'Last backup', 8)}${job('restore_drill', 'Last restore test', 24 * 35)}${job('files_backup', 'As Built files: last copy', 30)}${job('files_restore_drill', 'As Built files: last restore test', 24 * 35)}</div>${(v.not_covered || []).length ? stateBox('unknown', 'Not covered yet', v.not_covered.map(esc).join('<br>')) : ''}`; } });
   async function sandbox() {
     const p = await soft(X.api.publicStatus());
     main(`${head('Sandbox & status', 'A separate test copy of Riyeser with made-up businesses, and the public status page.')}
