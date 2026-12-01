@@ -229,3 +229,21 @@
 .cc-card > .cc-grow { flex: 1 1 220px; } .cc-card .cc-sub { overflow-wrap: anywhere; }
 .cc-sect { margin: 22px 0 10px; font-size: 15px; font-weight: 650; }
 .cc-more-box { margin-top: 10px; } .cc-more-box > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--cc-accent); padding: 4px 0; } .cc-more-box[open] > summary { margin-bottom: 8px; }
+
+/* Phase 5: Users & licences */
+.cc-seat .cc-seatn { margin: 2px 0 8px; display: flex; align-items: baseline; gap: 6px; }
+.cc-seat .cc-seatn b { font-size: 28px; line-height: 1; letter-spacing: -.02em; }
+.cc-seat .cc-seatn span { color: var(--cc-muted); font-size: 13px; }
+.cc-seatbar { display: flex; height: 10px; border-radius: 6px; background: var(--cc-panel-2); border: 1px solid var(--cc-line); overflow: hidden; }
+.cc-seatbar i { display: block; height: 100%; }
+.cc-seatbar i.u, .cc-sw.u { background: var(--cc-accent); }
+.cc-seatbar i.r, .cc-sw.r { background: var(--cc-warn); }
+.cc-sw.f { background: var(--cc-panel-2); border: 1px solid var(--cc-field); }
+.cc-sw { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 6px; vertical-align: 0; box-sizing: border-box; }
+.cc-seatkv { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 12px 0 0; }
+.cc-seatkv div { background: var(--cc-panel-2); border-radius: 8px; padding: 8px 10px; min-width: 0; }
+.cc-seatkv dt { font-size: 11.5px; color: var(--cc-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cc-seatkv dd { margin: 2px 0 0; font-weight: 700; font-size: 16px; } .cc-seatkv dd small { font-weight: 400; font-size: 11.5px; color: var(--cc-muted); }
+.cc-ul { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.55; } .cc-ul li { margin: 3px 0; }
+.cc-seatwarn { margin: 4px 0 8px; }
+@media (max-width: 560px) { .cc-seatkv { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

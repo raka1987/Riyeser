@@ -9,7 +9,7 @@ const { chromium } = require('playwright');
 const assert = require('assert');
 const BASE = process.env.LINK_BASE || 'http://127.0.0.1:8090';
 const out = process.argv[2] || '';
-const PAGES = [['overview', ''], ['people', 'everyone'], ['people', 'codes'], ['people', 'requests'], ['applications', 'plan'], ['communications', 'overview'], ['communications', 'extensions'], ['communications', 'phones'], ['communications', 'groups'], ['communications', 'calls'],
+const PAGES = [['overview', ''], ['people', 'everyone'], ['people', 'licences'], ['people', 'codes'], ['people', 'requests'], ['applications', 'plan'], ['communications', 'overview'], ['communications', 'extensions'], ['communications', 'phones'], ['communications', 'groups'], ['communications', 'calls'],
   ['devices', 'pcs'], ['devices', 'updates'], ['devices', 'backups'], ['security', 'overview'], ['security', 'audit'], ['monitoring', ''], ['billing', ''], ['settings', 'organisation'], ['settings', 'branches'], ['settings', 'online'], ['settings', 'view']];
 const layout = () => {
   const bad = []; const root = document.querySelector('#mgopen'); const main = root.querySelector('.cc-main');
@@ -101,6 +101,7 @@ const layout = () => {
     await pg.fill('[data-cc-form="add"] [name=name]', 'Ana Test'); await pg.selectOption('[data-cc-form="add"] [name=job]', 'sales');
     assert.strictEqual(await pg.inputValue('[data-cc-form="add"] [name=preset]'), 'sales'); assert.strictEqual(await pg.inputValue('[data-cc-form="add"] [name=lv_bookings]'), '2');
     await pg.check('[data-cc-form="add"] [name=progmode][value=some]'); await pg.check('[data-cc-form="add"] [name=prog][value=bookings]');
+    await pg.check('[data-cc-form="add"] [name=how][value=code]');   // Phase 5: email is the default; a code is still there
     await pg.click('[data-cc-form="add"] button.cc-btn:not(.s)'); await pg.waitForSelector('.cc-joincode');
     const code = (await pg.textContent('.cc-joincode')).trim(); assert.match(code, /^JOIN-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
     if (out) await pg.screenshot({ path: `${out}/cc-web-people-code-1366.png` });

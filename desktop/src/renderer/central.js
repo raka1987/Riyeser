@@ -985,7 +985,7 @@ function ccModel() {
   return { ...b, business: b.business || (a.who === 'individual' ? null : local || (a.business ? { name: a.business } : null)), me, thisPc,
     plan: b.plan || null };
 }
-const ccApi = Object.fromEntries(['setAccess', 'removePerson', 'decideJoin', 'removePc', 'billingQuote', 'paypalSubscribe', 'paypalCancel', 'personInvite', 'personInviteCancel', 'setPersonAccess'].map((n) => [n, (args) => bridge.call('admin:act', n, args || {})]));
+const ccApi = Object.fromEntries(['setAccess', 'removePerson', 'decideJoin', 'removePc', 'billingQuote', 'paypalSubscribe', 'paypalCancel', 'personInvite', 'personInviteCancel', 'setPersonAccess', 'personInviteEmail', 'personInviteResend'].map((n) => [n, (args) => bridge.call('admin:act', n, args || {})]));
 ccApi.openManage = () => bridge.call('admin:act', 'openManage', { sandbox: !!(adm.biz && adm.biz.billing && adm.biz.billing.manageUrl === 'sandbox') });
 const cc = CCX.create($('#ccroot'), {
   model: ccModel, ctx: ccCtx,
@@ -1011,7 +1011,7 @@ const ccAct = CCX.actions(cc, {
     if (name === 'lock') { await admLock(); return true; }
     if (name === 'retry' && adm.state && adm.state.level === 'offline') { await admLock('Sign in with your two-step code to see everything again.'); return true; }   // back online: a full sign-in
     if (name === 'copy' || name === 'invite') { const t = name === 'copy' ? data.text : (ccModel().business || {}).code; if (!t) return true;
-      await bridge.call('company:copy', t); toast(name === 'invite' ? 'Company ID copied. Give it to your staff: they ask to join, and you approve them here.' : /^JOIN-/.test(t) ? 'Join code copied' : 'Company ID copied'); return true; }
+      await bridge.call('company:copy', t); toast(name === 'invite' ? 'Company ID copied. Give it to your staff: they ask to join, and you approve them here.' : /^https:/.test(t) ? 'Invitation link copied' : /^JOIN-/.test(t) ? 'Join code copied' : 'Company ID copied'); return true; }
     if (name === 'report') { await reportIssue(); return true; }
     // the office phones on this PC (an owner or admin, in the unlocked Control centre)
     if (name === 'phones-on') {
