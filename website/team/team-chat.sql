@@ -13096,3 +13096,315 @@ create or replace function public.billing_test_ok() returns boolean
   language sql stable security definer set search_path = public as $$ select public.hq_is_owner() $$;
 revoke all on function public.billing_test_ok() from public, anon;
 grant execute on function public.billing_test_ok() to authenticated;
+
+-- ============================================================================================ HQ Phase 3: HQ's own records
+-- One engine for the HQ pages that keep their own records (P3, 1 Dec 2026): incidents (with the public status page), known
+-- issues, bugs, releases, tasks, privacy requests, restore requests, suppliers & policies, feedback & requests, and the
+-- settings for outside services that need the owner's OK and money first (they're saved, never switched on here).
+-- HQ-only: nothing here is a customer's books, payroll, sales, files, messages or recordings. Every change is in the HQ
+-- history (hq_log) and the record's own timeline. Only the fields listed for each kind are kept (no free-form payload).
+create table if not exists public.hq_records (
+  id uuid primary key default gen_random_uuid(),
+  kind text not null check (kind in ('incident', 'known_issue', 'bug', 'release', 'task', 'privacy_request', 'restore_request',
+    'supplier', 'policy', 'feedback', 'integration')),
+  ref text not null unique,
+  title text not null check (length(trim(title)) between 2 and 160),
+  status text not null,
+  priority text not null default 'normal' check (priority in ('low', 'normal', 'high', 'urgent')),
+  owner uuid references auth.users(id) on delete set null,
+  due_at timestamptz,
+  workspace_id uuid references public.workspaces(id) on delete set null,   -- only where a record is about one business
+  data jsonb not null default '{}' check (jsonb_typeof(data) = 'object'),
+  created_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  closed_at timestamptz
+);
+create index if not exists hq_records_kind on public.hq_records (kind, status, updated_at desc);
+create index if not exists hq_records_owner on public.hq_records (owner) where closed_at is null;
+create table if not exists public.hq_record_events (
+  id bigint generated always as identity primary key,
+  record_id uuid not null references public.hq_records(id) on delete cascade,
+  at timestamptz not null default now(),
+  actor uuid references auth.users(id) on delete set null,
+  body text not null check (length(body) between 1 and 4000),
+  public boolean not null default false                -- an incident update shown on the public status page
+);
+create index if not exists hq_record_events_rec on public.hq_record_events (record_id, at);
+create sequence if not exists public.hq_record_no start 1001;
+alter table public.hq_records enable row level security;
+alter table public.hq_record_events enable row level security;
+revoke all on public.hq_records, public.hq_record_events from anon, authenticated;   -- only through the functions below
+
+-- What each kind needs: who can see it, who can change it, its statuses (first = new, last ones = closed), and its fields.
+create or replace function public.hq_record_kind(k text) returns jsonb language sql immutable as $$
+  select case k
+    when 'incident' then '{"label": "Incident", "prefix": "INC", "view": ["overview.view"], "manage": ["ops.view", "support.diagnostics", "settings.manage"],
+      "statuses": ["investigating", "identified", "monitoring", "resolved"], "closed": ["resolved"],
+      "fields": {"service": "text", "impact": "choice:none,minor,major,outage", "customers_affected": "text", "public": "bool", "public_title": "text", "cause": "text", "tickets": "list"}}'
+    when 'known_issue' then '{"label": "Known issue", "prefix": "KI", "view": ["support.view"], "manage": ["support.level2", "support.diagnostics"],
+      "statuses": ["open", "workaround", "fixed", "closed"], "closed": ["fixed", "closed"],
+      "fields": {"product": "text", "versions": "text", "workaround": "text", "customer_update": "text", "bug": "text", "tickets": "list"}}'
+    when 'bug' then '{"label": "Bug", "prefix": "BUG", "view": ["support.view", "support.diagnostics"], "manage": ["support.diagnostics", "support.level2"],
+      "statuses": ["triage", "reproduced", "fixing", "testing", "fixed", "wont_fix"], "closed": ["fixed", "wont_fix"],
+      "fields": {"product": "text", "versions": "text", "steps": "text", "fixed_in": "text", "known_issue": "text", "tickets": "list"}}'
+    when 'release' then '{"label": "Release", "prefix": "REL", "view": ["overview.view"], "manage": ["support.diagnostics", "settings.manage"],
+      "statuses": ["planned", "testing", "approved", "released", "rolled_back"], "closed": ["released", "rolled_back"],
+      "fields": {"product": "text", "version": "text", "bugs": "list", "test_evidence": "text", "rollback": "text", "approved_by": "text"}}'
+    when 'task' then '{"label": "Task", "prefix": "TSK", "view": ["overview.view"], "manage": ["overview.view"],
+      "statuses": ["todo", "doing", "waiting", "done"], "closed": ["done"],
+      "fields": {"area": "text", "notes": "text", "link": "text"}}'
+    when 'privacy_request' then '{"label": "Privacy request", "prefix": "PRV", "view": ["staff.manage", "audit.view"], "manage": ["staff.manage"],
+      "statuses": ["received", "identity_checked", "in_progress", "done", "refused"], "closed": ["done", "refused"],
+      "fields": {"request": "choice:see,correct,delete,export", "country": "text", "identity_checked": "bool", "legal_deadline": "date", "outcome": "text"}}'
+    when 'restore_request' then '{"label": "Restore request", "prefix": "RST", "view": ["ops.view", "settings.manage"], "manage": ["settings.manage"],
+      "statuses": ["requested", "approved", "practised", "done", "refused"], "closed": ["done", "refused"],
+      "fields": {"database": "choice:team,asbuilt", "copy": "text", "reason": "text", "scope": "text", "approved_by": "text", "duration_minutes": "number"}}'
+    when 'supplier' then '{"label": "Supplier", "prefix": "SUP", "view": ["settings.manage", "reports.view"], "manage": ["settings.manage"],
+      "statuses": ["active", "renewal_due", "ended"], "closed": ["ended"],
+      "fields": {"service": "text", "renews_on": "date", "monthly_cost_usd": "number", "contact": "text", "notes": "text"}}'
+    when 'policy' then '{"label": "Policy", "prefix": "POL", "view": ["overview.view"], "manage": ["staff.manage", "settings.manage"],
+      "statuses": ["draft", "approved", "retired"], "closed": ["retired"],
+      "fields": {"version": "text", "summary": "text", "review_on": "date"}}'
+    when 'feedback' then '{"label": "Feedback or request", "prefix": "FB", "view": ["customers.view", "support.view"], "manage": ["customers.notes", "support.reply"],
+      "statuses": ["new", "planned", "in_progress", "done", "declined"], "closed": ["done", "declined"],
+      "fields": {"product": "text", "votes": "number", "tickets": "list", "merged_into": "text"}}'
+    when 'integration' then '{"label": "Outside service", "prefix": "INT", "view": ["settings.manage", "ops.view"], "manage": ["settings.manage"],
+      "statuses": ["not_connected", "waiting_for_approval", "approved", "connected", "turned_off"], "closed": ["turned_off"],
+      "fields": {"service": "text", "purpose": "text", "provider": "text", "estimated_cost": "text", "requirements": "text", "settings_note": "text"}}'
+  end::jsonb
+$$;
+-- Keep only the listed fields, each the right type; anything else is dropped. Text is trimmed and capped.
+create or replace function public.hq_record_clean(k text, d jsonb) returns jsonb
+  language plpgsql immutable set search_path = public as $$
+declare f jsonb := hq_record_kind(k) -> 'fields'; key text; t text; v jsonb; out jsonb := '{}';
+begin
+  for key, t in select * from jsonb_each_text(f) loop
+    v := coalesce(d, '{}') -> key;
+    continue when v is null or v = 'null'::jsonb;
+    if t = 'bool' then out := out || jsonb_build_object(key, coalesce((v #>> '{}')::boolean, false));
+    elsif t = 'number' then if (v #>> '{}') ~ '^-?[0-9]{1,9}(\.[0-9]{1,2})?$' then out := out || jsonb_build_object(key, (v #>> '{}')::numeric); end if;
+    elsif t = 'date' then if (v #>> '{}') ~ '^\d{4}-\d{2}-\d{2}$' then out := out || jsonb_build_object(key, v #>> '{}'); end if;
+    elsif t = 'list' then out := out || jsonb_build_object(key, (select coalesce(jsonb_agg(left(trim(x), 40)), '[]') from (
+        select distinct x from jsonb_array_elements_text(case when jsonb_typeof(v) = 'array' then v else to_jsonb(regexp_split_to_array(v #>> '{}', '\s*,\s*')) end) x
+        where length(trim(x)) > 0 limit 50) y));
+    elsif t like 'choice:%' then if (v #>> '{}') = any (string_to_array(substr(t, 8), ',')) then out := out || jsonb_build_object(key, v #>> '{}'); end if;
+    else out := out || jsonb_build_object(key, left(trim(v #>> '{}'), 2000)); end if;
+  end loop;
+  return out;
+end $$;
+create or replace function public.hq_record_can(k text, manage boolean) returns boolean
+  language sql stable security definer set search_path = public as $$
+  select hq_record_kind(k) is not null and coalesce(hq_perms() && array(select jsonb_array_elements_text(hq_record_kind(k) -> case when manage then 'manage' else 'view' end)), false)
+$$;
+create or replace function public.hq_record_json(r hq_records, full_detail boolean default false) returns jsonb
+  language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('id', r.id, 'kind', r.kind, 'ref', r.ref, 'title', r.title, 'status', r.status, 'priority', r.priority,
+    'owner', r.owner, 'owner_name', public.staff_name(r.owner), 'due_at', r.due_at, 'workspace_id', r.workspace_id,
+    'business', (select w.name from workspaces w where w.id = r.workspace_id), 'data', r.data, 'created_by_name', public.staff_name(r.created_by),
+    'created_at', r.created_at, 'updated_at', r.updated_at, 'closed_at', r.closed_at,
+    'overdue', r.closed_at is null and r.due_at is not null and r.due_at < now(), 'can_manage', hq_record_can(r.kind, true))
+  || case when full_detail then jsonb_build_object('timeline', (select coalesce(jsonb_agg(jsonb_build_object('at', e.at, 'by', public.staff_name(e.actor),
+       'body', e.body, 'public', e.public) order by e.at), '[]') from hq_record_events e where e.record_id = r.id)) else '{}' end
+$$;
+-- The list for one kind: filters for status (open / closed / one status / all), mine, search; newest change first.
+create or replace function public.hq_records_list(k text, st text default 'open', q text default null, mine boolean default false,
+  lim int default 50, off int default 0) returns json
+  language plpgsql stable security definer set search_path = public as $$
+declare kd jsonb := hq_record_kind(k); total int; rows json; s text := nullif(trim(coalesce(q, '')), '');
+begin
+  if hq_role() is null then perform hq_need(array['overview.view']); end if;   -- not HQ staff, or no two-step sign-in: refused first
+  if kd is null then raise exception 'There''s no such list in HQ.'; end if;
+  if not hq_record_can(k, false) then raise exception 'Your HQ role can''t do that.'; end if;
+  lim := least(greatest(coalesce(lim, 50), 1), 200); off := greatest(coalesce(off, 0), 0);
+  with f as (select r.* from hq_records r where r.kind = k
+      and case coalesce(st, 'open') when 'open' then r.closed_at is null when 'closed' then r.closed_at is not null when 'all' then true else r.status = st end
+      and (not coalesce(mine, false) or r.owner = auth.uid())
+      and (s is null or r.title ilike '%' || s || '%' or r.ref ilike '%' || s || '%' or r.data::text ilike '%' || s || '%'))
+  select (select count(*) from f), (select coalesce(json_agg(hq_record_json(x) order by x.closed_at is not null, x.updated_at desc), '[]')
+    from (select * from f order by closed_at is not null, updated_at desc limit lim offset off) x) into total, rows;
+  return json_build_object('kind', k, 'label', kd ->> 'label', 'statuses', kd -> 'statuses', 'closed', kd -> 'closed', 'fields', kd -> 'fields',
+    'can_manage', hq_record_can(k, true), 'total', total, 'rows', rows,
+    'counts', (select coalesce(json_object_agg(status, n), '{}') from (select status, count(*) n from hq_records where kind = k group by 1) c));
+end $$;
+create or replace function public.hq_record_get(rec uuid) returns json
+  language plpgsql stable security definer set search_path = public as $$
+declare r hq_records;
+begin
+  if hq_role() is null then perform hq_need(array['overview.view']); end if;
+  select * into r from hq_records where id = rec;
+  if r.id is null or not hq_record_can(r.kind, false) then raise exception 'That record isn''t there, or your HQ role can''t see it.'; end if;
+  return hq_record_json(r, true);
+end $$;
+-- Make or change a record. f: {title, status, priority, owner, due_at, workspace_id, data: {…}}; note goes on the timeline.
+-- A restore request is only approved by the Owner, and never by the person who asked for it.
+create or replace function public.hq_record_save(k text, rec uuid, f jsonb, note text default null) returns json
+  language plpgsql security definer set search_path = public as $$
+declare kd jsonb := hq_record_kind(k); r hq_records; was hq_records; st text; closed text[]; ow uuid; ws uuid; ttl text; pr text; due timestamptz;
+begin
+  if hq_role() is null then perform hq_need(array['overview.view']); end if;   -- not HQ staff, or no two-step sign-in: refused first
+  if kd is null then raise exception 'There''s no such list in HQ.'; end if;
+  if not hq_record_can(k, true) then raise exception 'Your HQ role can''t do that.'; end if;
+  f := coalesce(f, '{}');
+  closed := array(select jsonb_array_elements_text(kd -> 'closed'));
+  if rec is not null then
+    select * into was from hq_records where id = rec and kind = k for update;
+    if was.id is null then raise exception 'That record isn''t there any more.'; end if;
+    -- tasks: the person it's for, whoever made it, or HQ staff managers
+    if k = 'task' and not (was.owner = auth.uid() or was.created_by = auth.uid() or hq_can('staff.manage')) then
+      raise exception 'Only the person this task is for, whoever made it, or a manager can change it.'; end if;
+  end if;
+  ttl := coalesce(nullif(trim(f ->> 'title'), ''), was.title);
+  if ttl is null or length(ttl) < 2 then raise exception 'Give it a short title.'; end if;
+  st := coalesce(nullif(f ->> 'status', ''), was.status, kd -> 'statuses' ->> 0);
+  if not (kd -> 'statuses') ? st then raise exception 'Choose one of: %.', array_to_string(array(select jsonb_array_elements_text(kd -> 'statuses')), ', '); end if;
+  pr := coalesce(nullif(f ->> 'priority', ''), was.priority, 'normal');
+  if pr not in ('low', 'normal', 'high', 'urgent') then raise exception 'Choose a priority: low, normal, high or urgent.'; end if;
+  if f ? 'owner' then
+    ow := case when coalesce(f ->> 'owner', '') ~ '^[0-9a-f-]{36}$' then (f ->> 'owner')::uuid end;
+    if ow is not null and not exists (select 1 from hq_staff where user_id = ow and active) then raise exception 'Choose someone on the HQ team.'; end if;
+  else ow := was.owner; end if;
+  if f ? 'workspace_id' then ws := case when coalesce(f ->> 'workspace_id', '') ~ '^[0-9a-f-]{36}$' then (f ->> 'workspace_id')::uuid end;
+    if ws is not null and not exists (select 1 from workspaces where id = ws) then raise exception 'That business isn''t there.'; end if;
+  else ws := was.workspace_id; end if;
+  if f ? 'due_at' then due := case when coalesce(f ->> 'due_at', '') ~ '^\d{4}-\d{2}-\d{2}' then (f ->> 'due_at')::timestamptz end; else due := was.due_at; end if;
+  if k = 'restore_request' and st = 'approved' and coalesce(was.status, '') <> 'approved' then
+    if not hq_is_owner() then raise exception 'Only the Riyeser HQ Owner can approve a restore.'; end if;
+    if was.created_by = auth.uid() then raise exception 'Someone other than the person who asked must approve a restore.'; end if;
+  end if;
+  if rec is null then
+    insert into hq_records (kind, ref, title, status, priority, owner, due_at, workspace_id, data, created_by, closed_at)
+      values (k, (kd ->> 'prefix') || '-' || nextval('hq_record_no'), left(trim(ttl), 160), st, pr, coalesce(ow, case when k = 'task' then auth.uid() end), due, ws,
+              hq_record_clean(k, f -> 'data'), auth.uid(), case when st = any (closed) then now() end) returning * into r;
+    insert into hq_record_events (record_id, actor, body) values (r.id, auth.uid(), 'Made: ' || r.title);
+  else
+    update hq_records set title = left(trim(ttl), 160), status = st, priority = pr, owner = ow, due_at = due, workspace_id = ws,
+      data = case when f ? 'data' then hq_record_clean(k, was.data || coalesce(f -> 'data', '{}')) else data end, updated_at = now(),
+      closed_at = case when st = any (closed) then coalesce(was.closed_at, now()) end
+      where id = rec returning * into r;
+    if r.status is distinct from was.status then insert into hq_record_events (record_id, actor, body) values (r.id, auth.uid(), 'Status: ' || replace(was.status, '_', ' ') || ' → ' || replace(r.status, '_', ' ')); end if;
+    if r.owner is distinct from was.owner then insert into hq_record_events (record_id, actor, body) values (r.id, auth.uid(), 'Now with ' || coalesce(public.staff_name(r.owner), 'nobody')); end if;
+  end if;
+  if length(trim(coalesce(note, ''))) > 0 then
+    insert into hq_record_events (record_id, actor, body, public) values (r.id, auth.uid(), left(trim(note), 4000), false);
+  end if;
+  perform hq_log('record.' || case when rec is null then 'made' else 'changed' end, jsonb_build_object('kind', k, 'ref', r.ref, 'status', r.status,
+    'was', case when rec is not null then was.status end, 'workspace_id', r.workspace_id));
+  return hq_record_get(r.id);
+end $$;
+-- Add to a record's timeline. An incident update can be marked public: it shows on the status page once it's public.
+create or replace function public.hq_record_note(rec uuid, body text, is_public boolean default false) returns json
+  language plpgsql security definer set search_path = public as $$
+declare r hq_records;
+begin
+  if hq_role() is null then perform hq_need(array['overview.view']); end if;
+  select * into r from hq_records where id = rec;
+  if r.id is null or not hq_record_can(r.kind, true) then raise exception 'That record isn''t there, or your HQ role can''t change it.'; end if;
+  if length(trim(coalesce(body, ''))) < 2 then raise exception 'Write the update first.'; end if;
+  if coalesce(is_public, false) and r.kind <> 'incident' then raise exception 'Only incident updates go on the status page.'; end if;
+  insert into hq_record_events (record_id, actor, body, public) values (r.id, auth.uid(), left(trim(body), 4000), coalesce(is_public, false));
+  update hq_records set updated_at = now() where id = r.id;
+  perform hq_log('record.note', jsonb_build_object('kind', r.kind, 'ref', r.ref, 'public', coalesce(is_public, false), 'workspace_id', r.workspace_id));
+  return hq_record_get(r.id);
+end $$;
+-- The public status page (riyeser.com/status/): only incidents marked public, their public title and public updates.
+-- Never who worked on it, internal notes, causes or which businesses were affected.
+create or replace function public.public_status() returns json
+  language sql stable security definer set search_path = public as $$
+  select json_build_object('generated_at', now(),
+    'open', (select coalesce(json_agg(x order by x ->> 'started_at' desc), '[]') from (
+      select jsonb_build_object('ref', r.ref, 'title', coalesce(nullif(r.data ->> 'public_title', ''), 'Service problem'), 'service', r.data ->> 'service',
+        'impact', coalesce(r.data ->> 'impact', 'minor'), 'status', r.status, 'started_at', r.created_at,
+        'updates', (select coalesce(jsonb_agg(jsonb_build_object('at', e.at, 'body', e.body) order by e.at desc), '[]') from hq_record_events e where e.record_id = r.id and e.public)) x
+      from hq_records r where r.kind = 'incident' and coalesce((r.data ->> 'public')::boolean, false) and r.closed_at is null) o),
+    'recent', (select coalesce(json_agg(x order by x ->> 'resolved_at' desc), '[]') from (
+      select jsonb_build_object('ref', r.ref, 'title', coalesce(nullif(r.data ->> 'public_title', ''), 'Service problem'), 'service', r.data ->> 'service',
+        'impact', coalesce(r.data ->> 'impact', 'minor'), 'started_at', r.created_at, 'resolved_at', r.closed_at) x
+      from hq_records r where r.kind = 'incident' and coalesce((r.data ->> 'public')::boolean, false) and r.closed_at > now() - interval '14 days') c))
+$$;
+
+-- Notifications (P3-001): one quiet list per person, worked out from what's already in HQ (nothing is copied): tickets
+-- with me, approvals, failed payments, open incidents, my tasks, restore requests to approve. Read and muted are kept.
+create table if not exists public.hq_notification_reads (user_id uuid not null references auth.users(id) on delete cascade, key text not null,
+  read_at timestamptz not null default now(), primary key (user_id, key));
+create table if not exists public.hq_notification_prefs (user_id uuid primary key references auth.users(id) on delete cascade,
+  muted text[] not null default '{}', updated_at timestamptz not null default now());
+alter table public.hq_notification_reads enable row level security;
+alter table public.hq_notification_prefs enable row level security;
+revoke all on public.hq_notification_reads, public.hq_notification_prefs from anon, authenticated;
+create or replace function public.hq_notification_kinds() returns text[] language sql immutable as $$
+  select array['ticket', 'approval', 'payment', 'incident', 'task', 'restore', 'known_issue'] $$;
+create or replace function public.hq_notifications() returns json
+  language plpgsql stable security definer set search_path = public as $$
+declare me uuid := auth.uid(); muted text[];
+begin
+  perform hq_need(array['overview.view']);
+  select p.muted into muted from hq_notification_prefs p where p.user_id = me; muted := coalesce(muted, '{}');
+  return (with n as (
+      select 'ticket' kind, 'ticket:' || t.id || ':' || t.status key, 'Ticket ' || t.ref || ' is with you' title, t.subject detail, 'support' go, t.updated_at at
+        from support_tickets t where hq_can('support.view') and t.assignee = me and t.status <> 'done'
+      union all
+      select 'approval', 'offer:' || o.id, 'Approval needed', o.days || ' free days', 'approvals', o.created_at from offers o where o.status = 'waiting' and hq_can('offers.approve')
+      union all
+      select 'payment', 'pay:' || o.ref || ':' || o.status, case when o.status = 'suspended' then 'Payments stopped' else 'Payment failed' end, o.ref, 'payments', o.updated_at
+        from billing_orders o where o.status in ('payment_failed', 'suspended') and hq_can('licences.view')
+      union all
+      select 'incident', 'inc:' || r.id || ':' || r.status, 'Incident ' || r.ref || ': ' || replace(r.status, '_', ' '), r.title, 'incidents', r.updated_at
+        from hq_records r where r.kind = 'incident' and r.closed_at is null and hq_record_can('incident', false)
+      union all
+      select 'task', 'task:' || r.id || ':' || coalesce(r.due_at::date::text, ''), case when r.due_at < now() then 'Task overdue' else 'Task for you' end, r.title, 'tasks', coalesce(r.due_at, r.updated_at)
+        from hq_records r where r.kind = 'task' and r.closed_at is null and r.owner = me
+      union all
+      select 'restore', 'rst:' || r.id || ':' || r.status, 'Restore request to decide', r.title, 'backups', r.updated_at
+        from hq_records r where r.kind = 'restore_request' and r.status = 'requested' and hq_is_owner() and r.created_by is distinct from me
+      union all
+      select 'known_issue', 'ki:' || r.id, 'Known issue: ' || r.ref, r.title, 'known-issues', r.updated_at
+        from hq_records r where r.kind = 'known_issue' and r.owner = me and r.closed_at is null)
+    select json_build_object('muted', to_json(muted), 'kinds', to_json(hq_notification_kinds()),
+      'unread', (select count(*) from n where not (n.kind = any (muted)) and not exists (select 1 from hq_notification_reads x where x.user_id = me and x.key = n.key)),
+      'items', (select coalesce(json_agg(json_build_object('kind', n.kind, 'key', n.key, 'title', n.title, 'detail', left(n.detail, 160), 'go', n.go, 'at', n.at,
+         'read', exists (select 1 from hq_notification_reads x where x.user_id = me and x.key = n.key)) order by n.at desc), '[]')
+       from n where not (n.kind = any (muted)))));
+end $$;
+create or replace function public.hq_notifications_read(keys text[]) returns json
+  language plpgsql security definer set search_path = public as $$
+begin
+  perform hq_need(array['overview.view']);
+  insert into hq_notification_reads (user_id, key) select auth.uid(), left(k, 200) from unnest(coalesce(keys, '{}')) k where length(k) > 0
+    on conflict (user_id, key) do nothing;
+  delete from hq_notification_reads where user_id = auth.uid() and read_at < now() - interval '90 days';
+  return hq_notifications();
+end $$;
+create or replace function public.hq_notifications_mute(kinds text[]) returns json
+  language plpgsql security definer set search_path = public as $$
+begin
+  perform hq_need(array['overview.view']);
+  insert into hq_notification_prefs (user_id, muted) values (auth.uid(), array(select k from unnest(coalesce(kinds, '{}')) k where k = any (hq_notification_kinds())))
+    on conflict (user_id) do update set muted = excluded.muted, updated_at = now();
+  return hq_notifications();
+end $$;
+
+-- Backups & recovery (P3-016): the last backup and restore test (from the job records), the recovery targets, and the
+-- restore requests. HQ never browses or downloads the database.
+create or replace function public.hq_recovery() returns json
+  language plpgsql stable security definer set search_path = public as $$
+begin
+  perform hq_need(array['ops.view', 'settings.manage']);
+  return json_build_object('rpo_hours', 6, 'rto_hours', 4, 'schedule', 'Every 6 hours (03:40, 09:40, 15:40, 21:40 UTC); one copy a day for 30 days; one a month for 12 months',
+    'not_covered', json_build_array('As Built photos and files (storage objects) are not in the backups yet'),
+    'jobs', (select coalesce(json_agg(j), '[]') from (select r.job, r.target, r.ok, r.finished_at,
+        (select max(x.finished_at) from ops_job_runs x where x.job = r.job and x.target = r.target and x.ok) as last_ok_at from (
+        select distinct on (job, target) job, target, ok, finished_at from ops_job_runs where job in ('backup', 'restore_drill') order by job, target, started_at desc) r) j),
+    'requests', (select coalesce(json_agg(hq_record_json(r) order by r.created_at desc), '[]') from hq_records r where r.kind = 'restore_request' and r.created_at > now() - interval '1 year'),
+    'can_approve', hq_is_owner());
+end $$;
+
+revoke all on function public.hq_record_kind(text), public.hq_record_clean(text, jsonb), public.hq_record_can(text, boolean),
+  public.hq_record_json(hq_records, boolean), public.hq_records_list(text, text, text, boolean, int, int), public.hq_record_get(uuid),
+  public.hq_record_save(text, uuid, jsonb, text), public.hq_record_note(uuid, text, boolean), public.public_status(),
+  public.hq_notification_kinds(), public.hq_notifications(), public.hq_notifications_read(text[]), public.hq_notifications_mute(text[]),
+  public.hq_recovery() from public, anon;
+grant execute on function public.hq_records_list(text, text, text, boolean, int, int), public.hq_record_get(uuid),
+  public.hq_record_save(text, uuid, jsonb, text), public.hq_record_note(uuid, text, boolean), public.hq_notifications(),
+  public.hq_notifications_read(text[]), public.hq_notifications_mute(text[]), public.hq_recovery() to authenticated;
+grant execute on function public.public_status() to anon, authenticated;
