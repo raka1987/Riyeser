@@ -6,10 +6,10 @@
   --fs-xs:11.5px; --fs-sm:12.5px; --fs-base:14px; --fs-md:15px; --fs-lg:18px; --fs-h1:26px;
   --r-sm:6px; --r-md:10px; --pill-r:999px;
   --cell-py:9px; --cell-px:12px; --cell-max:clamp(160px,17vw,360px);
-  --ink-2:#475467; --line-2:#cbd5e1; --surface-2:#f8fafc; --hover:#f1f5f9; --row-hover:#f5f8fd;
-  --brand:#1f4e86; --brand-d:#173c69; --brand-l:#e8f0fa; --accent:#14b8a6; --accent-l:#e6f7f4;
-  --ink:#0f172a; --muted:#64748b; --line:#e2e8f0; --bg:#f4f6fa; --card:#fff;
-  --ok:#137a3d; --ok-bg:#e7f6ec; --err:#b42318; --err-bg:#fdecea; --warn:#b54708;
+  --ink-2:#475467; --line-2:#cbd5e1; --surface-2:var(--r-surface-2, #f8fafc); --hover:#f1f5f9; --row-hover:#f5f8fd;
+  --brand:var(--r-brand, #1f4e86); --brand-d:var(--r-brand-hover, #173c69); --brand-l:var(--r-brand-soft, #e8f0fa); --accent:#14b8a6; --accent-l:#e6f7f4;
+  --ink:var(--r-ink, #0f172a); --muted:var(--r-muted, #64748b); --line:var(--r-border, #e2e8f0); --bg:var(--r-bg, #f4f6fa); --card:var(--r-surface, #fff);
+  --ok:var(--r-ok, #137a3d); --ok-bg:var(--r-ok-soft, #e7f6ec); --err:var(--r-bad, #b42318); --err-bg:var(--r-bad-soft, #fdecea); --warn:var(--r-warn, #b54708);
   --side:#ffffff; --side-ink:#334155; --radius:14px; --shadow:0 1px 2px rgba(15,23,42,.05),0 6px 20px rgba(15,23,42,.05);
 }
 *{box-sizing:border-box}
@@ -213,8 +213,8 @@ tr.co-current td{background:#f5f9ff}
 .plan-note{font-size:13.5px;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
 
 /* ---- Two products, two looks: Accounting Basics is green, Accounting Plus is blue ---- */
-body.ed-basic { --brand:#15803d; --brand-d:#166534; --brand-l:#e7f6ec; --accent:#facc15; --accent-l:#fef9c3; }
-body.ed-basic .side { border-top: 4px solid #16a34a; }
+body.ed-basic { --brand:#2563eb; --brand-d:#1d4ed8; --brand-l:#e6efff; --accent:#facc15; --accent-l:#fef9c3; }
+body.ed-basic .side { border-top: 4px solid var(--brand); }
 body.ed-plus .side { border-top: 4px solid var(--brand); }
 body.ed-basic .login .logo, body.ed-basic .brand .logo { background: linear-gradient(135deg,#16a34a,#065f46); }
 /* Basics or Plus page */
@@ -230,19 +230,19 @@ body.ed-basic .login .logo, body.ed-basic .brand .logo { background: linear-grad
 @media (max-width: 800px) { .eds { grid-template-columns: 1fr; } }
 
 /* Riyeser POS (the till as its own app): teal "Po." */
-body.ed-pos { --brand:#0f766e; --brand-d:#0f5f58; --brand-l:#e0f5f2; --accent:#facc15; --accent-l:#fef9c3; }
-body.ed-pos .side { border-top: 4px solid #14b8a6; }
+body.ed-pos { --brand:#047857; --brand-d:#065f46; --brand-l:#e3f6ee; --accent:#facc15; --accent-l:#fef9c3; }
+body.ed-pos .side { border-top: 4px solid var(--brand); }
 body.ed-pos .login .logo, body.ed-pos .brand .logo { background: linear-gradient(135deg,#14b8a6,#0f6e66); font-size: 15px; letter-spacing: -.5px; }
 body.ed-pos .brand .logo::after { background: #facc15; right: 3px; bottom: 8px; }
 /* Riyeser Invoices (free): sky blue */
-body.ed-inv { --brand:#0369a1; --brand-d:#075985; --brand-l:#e0f2fe; --accent:#f59e0b; --accent-l:#fef3c7; }
-body.ed-inv .side { border-top: 4px solid #0ea5e9; }
+body.ed-inv { --brand:#2563eb; --brand-d:#1d4ed8; --brand-l:#e6efff; --accent:#f59e0b; --accent-l:#fef3c7; }
+body.ed-inv .side { border-top: 4px solid var(--brand); }
 body.ed-inv .login .logo, body.ed-inv .brand .logo { background: linear-gradient(135deg,#0ea5e9,#075985); font-size: 15px; letter-spacing: -.5px; }
 body.ed-inv .brand .logo::after { background: #f59e0b; right: 3px; bottom: 8px; }
 
 /* Riyeser Bookings: rose */
-body.ed-book { --brand:#be123c; --brand-d:#9f1239; --brand-l:#ffe4e6; --accent:#facc15; --accent-l:#fef9c3; }
-body.ed-book .side { border-top: 4px solid #f43f5e; }
+body.ed-book { --brand:#6d28d9; --brand-d:#5b21b6; --brand-l:#f1eafd; --accent:#facc15; --accent-l:#fef9c3; }
+body.ed-book .side { border-top: 4px solid var(--brand); }
 body.ed-book .login .logo, body.ed-book .brand .logo { background: linear-gradient(135deg,#f43f5e,#9f1239); font-size: 15px; letter-spacing: -.5px; }
 body.ed-book .brand .logo::after { background: #facc15; right: 3px; bottom: 8px; }
 .bk-tabs{display:inline-flex;border:1px solid var(--line,#e2e8f0);border-radius:10px;overflow:hidden;margin-right:6px}
@@ -362,3 +362,7 @@ h3.qopts-on{margin-top:var(--sp-4)}
 
 /* "+ New product" from an item list: the same product form, in the in-app panel, without the menus */
 body.picker .side,body.picker .top,body.picker .scrim{display:none!important}body.picker .content{padding:16px}
+
+/* Phase 5: Option 1 program icons in the header and on sign-in (the tile is the icon itself: no gradient, no letters) */
+.brand img.logo-i, .login img.logo-i, img.logo.logo-i { background: none !important; box-shadow: none; padding: 0; object-fit: contain; border-radius: 10px; }
+.brand img.logo-i::after { display: none; }

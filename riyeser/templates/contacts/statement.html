@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Statement · {{ c.name }}</title><link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Statement · {{ c.name }}</title><link rel="stylesheet" href="{{ url_for('static', filename='tokens.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}"></head>
 <body><div class="doc-print">
 {% import "_brand.html" as brand %}{{ brand.letterhead('Statement', st.start ~ ' to ' ~ st.end) }}
 <p><span class="muted">{{ st.label }}</span><br><b>{{ c.name }}</b><br>{{ c.address or '' }}</p>

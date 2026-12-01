@@ -1,4 +1,4 @@
-<!doctype html><html><head><meta charset="utf-8"><title>Payslip</title><link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}"></head>
+<!doctype html><html><head><meta charset="utf-8"><title>Payslip</title><link rel="stylesheet" href="{{ url_for('static', filename='tokens.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}"></head>
 <body><div class="doc-print">
 <p class="muted" style="border:1px solid #f8d9a8;background:#fff4e5;padding:6px 10px;border-radius:6px">{{ payroll_warning }}</p>
 {% import "_brand.html" as brand %}{{ brand.letterhead('Payslip', None, [('Period', s.period_start ~ ' – ' ~ s.period_end), ('Paid', s.pay_date)]) }}

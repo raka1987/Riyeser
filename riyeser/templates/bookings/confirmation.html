@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Booking confirmation · {{ b.cname or c.what }}</title><link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Booking confirmation · {{ b.cname or c.what }}</title><link rel="stylesheet" href="{{ url_for('static', filename='tokens.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}"></head>
 <body><div class="doc-print">
 {% import "_brand.html" as brand %}{{ brand.letterhead('Booking confirmation', 'B-%04d'|format(b.id), [('Booked', b.created_at[:10]|ddate if b.created_at else '')]) }}
 <p><span class="muted">For</span><br><b>{{ b.cname or b.title or '' }}</b></p>
