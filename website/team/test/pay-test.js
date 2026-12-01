@@ -3,8 +3,8 @@
 //  1. Every paid program has "Start free for 90 days" and "Buy now" (pricing rows and checklists, program pages); the
 //     calculator's "Buy this plan" carries the programs, people and yearly. All go to /link/?signup&add=…
 //  2. Sign-up keeps ?add=… in the confirmation email's link; signing in instead opens "Add to my plan" for that program.
-//  3. Add to my plan: the programs, people (3 included, then US$7 each per program), monthly or yearly (10 months for 12);
-//     the total matches riyeser_bill; the database's early bird shows.
+//  3. Add to my plan (pricing v4): the two plans, users per plan (5 included, then US$5), POS registers (2 included, then
+//     US$15), monthly or yearly (10 months for 12); the total matches riyeser_plan; the database's founding price shows.
 //  4. Pay with PayPal: to PayPal and back (?paid=RI-…): "Thanks, we're confirming your payment", then confirmed.
 //  5. Bank transfer: an invoice with the number, US$ amount, due date, reference and bank details; the printable invoice.
 //  6. Billing: the subscription, next charge, a failed payment's grace date, invoices, payment history, receipts, Manage in
@@ -62,12 +62,15 @@ async function fakeServer(page, opts = {}) {
     if (opts.oldDatabase && ['my_billing', 'billing_quote', 'billing_start'].includes(fn)) return json({ code: 'PGRST202', message: `Could not find the function public.${fn} in the schema cache` }, 404);
     const owner = !opts.role || opts.role === 'owner';
     if (['my_billing', 'billing_quote', 'billing_start'].includes(fn) && !owner) return json({ code: 'P0001', message: 'Only the business owner can see prices and pay for Riyeser.' }, 400);
-    if (fn === 'billing_quote') { const founding = !opts.noEarly; const amount = bill(body.mods, body.people, body.billing_period, !founding, body.users, body.tills);
-      return json({ modules: body.mods, people: body.people, billing: body.billing_period, amount, founding, early_bird: founding, list_amount: bill(body.mods, body.people, body.billing_period, true, body.users, body.tills), first_amount: null, early_cycles: 0, due_now: amount,
-        ...(opts.oldQuote ? {} : { charge_from: body.mods.includes('pos') ? day(0) : day(60), charged_today: body.mods.includes('pos') }) }); }
-    if (fn === 'billing_start') { const early = !opts.noEarly; const amount = bill(body.mods, body.people, body.billing_period, !early, body.users, body.tills);
+    // pricing v4 as the database answers: amount = the list price, first_amount = the founding price (first 12 months)
+    if (fn === 'billing_quote') { const founding = !opts.noEarly; const amount = bill(body.mods, body.people, body.billing_period, true, body.users, body.tills);
+      const first = founding ? bill(body.mods, body.people, body.billing_period, false, body.users, body.tills) : null; const today = body.mods.includes('estimate');   // (pretend: Pro Tools' trial is over)
+      return json({ modules: body.mods, people: body.people, billing: body.billing_period, amount, founding, early_bird: founding, list_amount: amount, first_amount: first, founding_amount: first, early_cycles: founding ? 12 : 0, due_now: first ?? amount,
+        ...(opts.oldQuote ? {} : { charge_from: today ? day(0) : day(60), charged_today: today }) }); }
+    if (fn === 'billing_start') { const early = !opts.noEarly; const amount = bill(body.mods, body.people, body.billing_period, true, body.users, body.tills);
+      const first = early ? bill(body.mods, body.people, body.billing_period, false, body.users, body.tills) : null;
       const o = { id: 'o' + (st.orders.length + 1), ref: 'RI-' + (10001 + st.orders.length), method: body.pay_method, modules: body.mods, people: body.people, billing: body.billing_period, amount, users: body.users, tills: body.tills,
-        first_amount: null, early_bird: early, early_cycles: 0, total: amount, status: 'pending', due_date: body.pay_method === 'bank' ? day(14) : null,
+        first_amount: first, early_bird: early, early_cycles: early ? 12 : 0, total: first ?? amount, status: 'pending', due_date: body.pay_method === 'bank' ? day(14) : null,
         created_at: new Date().toISOString(), seller };
       st.orders.unshift(o); return json(o); }
     if (fn === 'billing_cancel_invoice') { const o = st.orders.find((x) => x.ref === body.invoice_ref); o.status = 'void'; return json(null); }
@@ -84,9 +87,9 @@ async function fakeServer(page, opts = {}) {
       // back from PayPal: the webhook lands after a couple of looks
       const pp = st.orders.find((o) => o.method === 'paypal' && o.status !== 'void');
       if (pp && pp.status === 'pending' && st.approved && ++st.polls >= 2) { Object.assign(pp, { status: 'active', paid_through: day(90), works_until: day(90), next_charge_at: day(30), next_amount: pp.first_amount || pp.amount });
-        st.payments.unshift({ id: 1, ref: 'RR-10001', order_ref: pp.ref, method: 'paypal', status: 'completed', amount: pp.first_amount || pp.amount, currency: 'USD', at: new Date().toISOString(), period_to: day(90), modules: pp.modules, module_names: ['Riyeser Link Plus'], people: pp.people, billing: pp.billing, seller }); }
+        st.payments.unshift({ id: 1, ref: 'RR-10001', order_ref: pp.ref, method: 'paypal', status: 'completed', amount: pp.first_amount || pp.amount, currency: 'USD', at: new Date().toISOString(), period_to: day(90), modules: pp.modules, module_names: ['Business Suite'], people: pp.people, billing: pp.billing, seller }); }
       if (pp && opts.failAfterPaid && pp.status === 'active' && !st.failed) { st.failed = true; Object.assign(pp, { status: 'payment_failed', grace_until: day(7), works_until: day(90) });
-        st.payments.unshift({ id: 2, ref: null, order_ref: pp.ref, method: 'paypal', status: 'failed', amount: pp.first_amount, currency: 'USD', at: new Date().toISOString(), note: 'PayPal couldn\'t take the payment.', modules: pp.modules, module_names: ['Riyeser Link Plus'] }); }
+        st.payments.unshift({ id: 2, ref: null, order_ref: pp.ref, method: 'paypal', status: 'failed', amount: pp.first_amount, currency: 'USD', at: new Date().toISOString(), note: 'PayPal couldn\'t take the payment.', modules: pp.modules, module_names: ['Business Suite'] }); }
       if (pp && st.cancelled) pp.status = 'cancelled';
       return json({ licence: lic, subscription: pp && pp.status !== 'cancelled' ? pp : null, orders: st.orders.filter((o) => o.status !== 'void'), payments: st.payments, seller, grace_days: 7, paypal_manage_url: 'https://www.sandbox.paypal.com/myaccount/autopay/' }); }
     // the paypal function
@@ -94,8 +97,8 @@ async function fakeServer(page, opts = {}) {
     if (u.pathname === '/functions/v1/paypal/subscribe') {
       st.subscribeBody = body; st.subscribeAuth = r.request().headers().authorization;
       const o = { id: 'o' + (st.orders.length + 1), ref: 'RI-' + (10001 + st.orders.length), method: 'paypal', modules: body.modules, people: body.people, billing: body.billing,
-        amount: bill(body.modules, body.people, body.billing, false, body.users, body.tills), users: body.users, tills: body.tills, early_bird: true, early_cycles: 0, status: 'pending', created_at: new Date().toISOString(), seller };
-      o.first_amount = null; o.total = o.amount; st.orders.unshift(o);
+        amount: bill(body.modules, body.people, body.billing, true, body.users, body.tills), users: body.users, tills: body.tills, early_bird: true, early_cycles: 12, status: 'pending', created_at: new Date().toISOString(), seller };
+      o.first_amount = bill(body.modules, body.people, body.billing, false, body.users, body.tills); o.total = o.first_amount; st.orders.unshift(o);
       // instead of PayPal's page, straight back as if approved
       st.approved = true; return json({ approve_url: `${BASE}/link/?paid=${o.ref}&subscription_id=I-SUB0001&ba_token=BA-1&token=EC-1`, ref: o.ref });
     }
@@ -165,47 +168,40 @@ const noScroll = async (pg) => { const r = await pg.evaluate(() => [document.doc
   await pg.click('button[type=submit]'); await pg.waitForSelector('#gf .ok');
   check(st.signup && st.signup.redirectTo === `${BASE}/link/?signup&add=calls&buy=now`, `the confirmation email comes back with the program (${st.signup && st.signup.redirectTo})`);
   await signIn(pg); await pg.waitForSelector('#apf');
-  check(await pg.isChecked('#apf input[value=calls]') && !(await pg.isChecked('#apf input[value=plus]')), 'after sign-in: Add to my plan, Riyeser Link ticked');
+  check(await pg.isChecked('#apf input[value=business]') && !(await pg.isChecked('#apf input[value=pro]')) && await pg.isHidden('#apf [data-row=pro]'), 'after sign-in: Add to my plan, Business Suite (Riyeser Link\'s plan) ticked, Pro Tools one tap away');
   // PAYPAL-LIVE: riyeser.com's Buy now ticks "Buy now: start my paid plan today"; this walk-through then chooses the trial-end start
   await pg.waitForSelector('#apstart:not([hidden])');
   check(await pg.isChecked('#apstart input[value=now]'), 'Buy now from riyeser.com: "Buy now: start my paid plan today" ticked');
   await pg.check('#apstart input[value=later]'); await pg.waitForTimeout(150);
   check(!(await pg.evaluate(() => location.search)).includes('add='), 'the address is tidied');
-  // ---- 3. the total
+  // ---- 3. the total (pricing v4, the same sums as riyeser_plan)
   const total = () => pg.textContent('#aptotal');
-  const users = async (m, n) => { await pg.fill(`#apf input[data-u=${m}]`, String(n)); await pg.dispatchEvent(`#apf input[data-u=${m}]`, 'input'); };
-  await users('calls', 4); await pg.waitForTimeout(150);
-  check((await total()).includes('US$27.00') && (await pg.textContent('#apbrk')).includes('1 extra user × US$7'), `Riyeser Link, 4 people = US$27 (${await total()})`);
-  // a bundle: Shop ticks Accounting Basics, POS and Riyeser Link, and the bundle price shows
-  await pg.click('[data-bundle=shop]'); await pg.waitForTimeout(200);
-  check(await pg.isChecked('#apf input[value=basic]') && await pg.isChecked('#apf input[value=pos]') && (await pg.textContent('#apbrk')).includes('Shop bundle') && (await total()).includes('US$66.00'),
-    `Shop bundle: 59 + 1 extra Link user = US$66 (${await total()})`);
-  await users('pos', 2); await pg.waitForTimeout(200);
-  check((await total()).includes('US$81.00') && (await pg.textContent('#apbrk')).includes('1 extra till × US$15'), `a second till: US$81 (${await total()})`);
-  await shot(pg, 'add-to-plan-bundle.png', '.mcard');
-  await users('pos', 1); await pg.uncheck('#apf input[value=basic]'); await pg.uncheck('#apf input[value=pos]');
-  await pg.check('#apf input[value=plus]'); await pg.check('#apf input[value=basic]');
-  check(!(await pg.isChecked('#apf input[value=plus]')) && await pg.isChecked('#apf input[value=basic]'), 'Basics and Plus: one or the other');
-  await pg.check('#apf input[value=plus]'); await users('plus', 5); await users('payroll', 5); await pg.uncheck('#apf input[value=calls]'); await pg.check('#apf input[value=payroll]');
-  await pg.waitForTimeout(200);
-  check((await total()).includes('US$92.00'), `Plus + Payroll, 5 people = US$92 (${await total()})`);
-  check((await pg.textContent('#apeb')).includes('US$46.00 a month for your first 12 months'), `early bird from the database (${await pg.textContent('#apeb')})`);
-  await pg.check('#apf input[value=yearly]'); await pg.waitForTimeout(200);
-  check((await total()).includes('US$920.00') && (await total()).includes('× 10'), `yearly = 10 months (${await total()})`);
+  const BIZ = PLANS.find((p) => p.id === 'business').mods, PRO = PLANS.find((p) => p.id === 'pro').mods;
+  const due = (mods, users, tills, period = 'monthly') => `US$${bill(mods, 5, period, false, users, tills).toFixed(2)}`;
+  const users = async (m, n) => { await pg.fill(`#apf input[data-u=${m}]`, String(n)); await pg.dispatchEvent(`#apf input[data-u=${m}]`, 'input'); await pg.waitForTimeout(150); };
+  check((await total()).includes(due(BIZ, { business: 5 }, 2)), `Business Suite, 5 users, 2 registers = ${due(BIZ, { business: 5 }, 2)} (${await total()})`);
+  await users('business', 8);
+  check((await total()).includes(due(BIZ, { business: 8 }, 2)) && (await pg.textContent('#apbrk')).includes('3 extra users × US$5'), `8 users: + 3 × US$5 (${await total()})`);
+  await users('tills', 4);
+  check((await total()).includes(due(BIZ, { business: 8 }, 4)) && (await pg.textContent('#apbrk')).includes('2 extra registers × US$15'), `4 registers: + 2 × US$15 (${await total()})`);
+  await shot(pg, 'add-to-plan-business.png', '.mcard');
+  check((await pg.textContent('#apeb')).includes('Founding price') && (await pg.textContent('#apeb')).includes(`Then the list price, US$${bill(BIZ, 5, 'monthly', true, { business: 8 }, 4).toFixed(2)} a month`), `the founding price from the database, then the list price (${await pg.textContent('#apeb')})`);
+  check(/Nothing is charged today.*first payment is on .*when your free trial ends/.test(await pg.textContent('#apwhen')), `S10 on a free trial: nothing charged today (${await pg.textContent('#apwhen')})`);
+  await pg.click('#apmore'); await pg.check('#apf input[value=pro]'); await pg.waitForTimeout(250);
+  check((await total()).includes(due([...BIZ, ...PRO], { business: 8, pro: 5 }, 4)), `both plans (${await total()})`);
+  check(/Charged today/.test(await pg.textContent('#apwhen')), `S10 a plan with no trial left: ${await pg.textContent('#apwhen')}`);
+  await pg.check('#apf input[value=yearly]'); await pg.waitForTimeout(250);
+  check((await total()).includes(due([...BIZ, ...PRO], { business: 8, pro: 5 }, 4, 'yearly')) && (await total()).includes('× 10'), `yearly = 10 months (${await total()})`);
   check(await pg.isVisible('#appaypal') && await pg.isVisible('#apbank'), 'both ways to pay');
-  // S10: on a free trial nothing is charged today (PayPal starts at the trial's end); with a trial over, it says "Charged today"
-  check(/Nothing is charged today.*first payment is on .*when your free trial ends/.test(await pg.textContent('#apwhen')), `S10 says when the first charge is: ${await pg.textContent('#apwhen')}`);
-  await pg.check('#apf input[value=pos]'); await pg.waitForTimeout(250);
-  check(/Charged today/.test(await pg.textContent('#apwhen')), `S10 a program with no trial left: ${await pg.textContent('#apwhen')}`);
-  await pg.uncheck('#apf input[value=pos]'); await pg.waitForTimeout(150);
   await shot(pg, 'add-to-plan.png', '.mcard');
-  await pg.check('#apf input[value=monthly]'); await pg.uncheck('#apf input[value=plus]'); await pg.uncheck('#apf input[value=payroll]'); await pg.check('#apf input[value=calls]');
-  await users('calls', 4); await pg.waitForTimeout(200);
+  await pg.check('#apf input[value=monthly]'); await pg.uncheck('#apf input[value=pro]'); await users('business', 5); await users('tills', 2);
   await shot(pg, 'paypal-choice.png', '.mcard');
   // ---- 4. PayPal: away and back
   await pg.click('#appaypal'); await pg.waitForURL(/\?paid=RI-/); await pg.waitForSelector('#pdmsg');
   check((await pg.textContent('.mcard h3')).includes('Thanks, we\'re confirming your payment'), 'back from PayPal: "Thanks, we\'re confirming your payment"');
-  check(JSON.stringify(st.subscribeBody) === JSON.stringify({ ws: WS, modules: ['calls'], people: 4, billing: 'monthly', users: { calls: 4 }, tills: 1 }) && /^Bearer /.test(st.subscribeAuth || ''), 'the paypal function gets the plan, with the owner\'s sign-in');
+  const sb = st.subscribeBody || {};
+  check(JSON.stringify(sb.modules) === JSON.stringify(PLANS.find((p) => p.id === 'business').mods) && sb.billing === 'monthly' && JSON.stringify(sb.users) === JSON.stringify({ business: 5 }) && sb.tills === 2 && /^Bearer /.test(st.subscribeAuth || ''),
+    `the paypal function gets the plan, users and registers, with the owner's sign-in (${JSON.stringify(sb).slice(0, 160)})`);
   await shot(pg, 'paypal-confirming.png', '.mcard');
   await pg.waitForFunction(() => /Payment confirmed/.test((document.querySelector('.mcard h3') || {}).textContent || ''), null, { timeout: 15000 });
   check((await pg.textContent('#pdmsg')).includes('paid until'), `confirmed: ${(await pg.textContent('#pdmsg')).trim()}`);
@@ -214,14 +210,14 @@ const noScroll = async (pg) => { const r = await pg.evaluate(() => [document.doc
   // ---- 5. bank transfer for another program
   await pg.click('#haddplan'); await pg.waitForSelector('#apf');
   check(await pg.isHidden('#appaypal') && (await pg.textContent('#apf')).includes('You already pay by PayPal'), 'already on PayPal: only bank transfer for more');
-  await pg.check('#apf input[value=pos]'); await pg.waitForTimeout(150); await pg.click('#apbank'); await pg.waitForSelector('#invref');
+  await pg.check('#apf input[value=pro]'); await pg.waitForTimeout(150); await pg.click('#apbank'); await pg.waitForSelector('#invref');
   const inv = (await pg.textContent('.mcard')).replace(/\s+/g, ' ');
-  check(inv.includes('Invoice RI-10002') && inv.includes('US$14.50') && inv.includes('BSB032-000') && inv.includes('ReferenceRI-10002'), `the invoice: number, US$ amount (early bird half of US$29), bank details, reference`);
+  check(inv.includes('Invoice RI-10002') && inv.includes('US$15.00') && inv.includes('BSB032-000') && inv.includes('ReferenceRI-10002'), `the invoice: number, US$ amount (Pro Tools founding price), bank details, reference`);
   check(inv.includes('Due') && inv.includes('free trial carries on'), 'due date, and the trial carries on until paid');
   await shot(pg, 'bank-transfer-invoice.png', '.mcard');
   await pg.click('#invprint'); await pg.waitForSelector('#printdoc');
   const doc = (await pg.textContent('#printdoc')).replace(/\s+/g, ' ');
-  check(doc.includes('Riyeser Pty Ltd') && doc.includes('ABN 12 345 678 901') && doc.includes('Bill to') && doc.includes('Sample Plumbing') && doc.includes('US$14.50') && doc.includes('Early bird'), 'printable invoice: seller (ABN), buyer, lines, total');
+  check(doc.includes('Riyeser Pty Ltd') && doc.includes('ABN 12 345 678 901') && doc.includes('Bill to') && doc.includes('Sample Plumbing') && doc.includes('15.00') && doc.includes('Founding price'), 'printable invoice: seller (ABN), buyer, lines, total');
   await printShot(pg, 'invoice-print.png');
   await pg.emulateMedia({ media: 'print' });
   check(await pg.evaluate(() => getComputedStyle(document.getElementById('app')).display === 'none' && getComputedStyle(document.getElementById('printdoc')).display !== 'none'), 'printing shows only the invoice');
@@ -230,7 +226,7 @@ const noScroll = async (pg) => { const r = await pg.evaluate(() => [document.doc
   // ---- 6. Billing
   await pg.waitForSelector('#hbsub');
   const billing = (await pg.textContent('.hbill')).replace(/\s+/g, ' ');
-  check(billing.includes('PayPal subscription') && billing.includes('Next charge US$13.50') && billing.includes('RI-10002') && billing.includes('Payment history') && billing.includes('RR-10001'), 'Billing: subscription, next charge, invoices, payment history');
+  check(billing.includes('PayPal subscription') && billing.includes('Next charge US$25.00') && billing.includes('RI-10002') && billing.includes('Payment history') && billing.includes('RR-10001'), 'Billing: subscription, next charge, invoices, payment history');
   check(await pg.getAttribute('.hbill a:has-text("Manage in PayPal")', 'href') === 'https://www.sandbox.paypal.com/myaccount/autopay/', 'Manage in PayPal');
   await (await pg.$('#hbill')).scrollIntoViewIfNeeded(); await shot(pg, 'owner-billing.png', '.hbill');
   await pg.click('[data-rcpt="RR-10001"]'); await pg.waitForSelector('#printdoc');
@@ -238,7 +234,7 @@ const noScroll = async (pg) => { const r = await pg.evaluate(() => [document.doc
   await printShot(pg, 'receipt-print.png'); await pg.click('.modal.printing #cl');
   await pg.click('#hbcancel'); await pg.waitForSelector('#askyes');
   const q = (await pg.textContent('.mcard')).replace(/\s+/g, ' ');
-  check(q.includes('Cancel your PayPal subscription?') && q.includes('won\'t charge you again') && q.includes('keeps working until') && q.includes('Nothing is deleted'), 'Cancel: says what happens, in the page');
+  check(q.includes('Cancel your PayPal subscription?') && q.includes('won\'t charge you again') && /keeps? working until/.test(q) && q.includes('Nothing is deleted'), 'Cancel: says what happens, in the page');
   await shot(pg, 'cancel-question.png', '.mcard');
   await pg.click('#askno'); check(!st.cancelled, 'Keep it: nothing cancelled');
   await pg.click('#hbcancel'); await pg.click('#askyes'); await pg.waitForTimeout(500);
@@ -270,7 +266,7 @@ const noScroll = async (pg) => { const r = await pg.evaluate(() => [document.doc
   check(await np.isHidden('#appaypal') && await np.isVisible('#apbank') && (await np.textContent('#apnopp')).includes('isn\'t switched on yet'), 'PayPal not set up: only bank transfer');
   check((await np.textContent('.mcard p')).includes('free trial: nothing to pay today'), 'Start free (no buy=1): the trial words');
   await np.click('#apbank'); await np.waitForSelector('#invref');
-  check((await np.textContent('.mcard')).includes('US$25.00'), 'Basics by bank: US$25.00');
+  check((await np.textContent('.mcard')).includes('US$29.00'), 'Pro Tools by bank, no founding places left: the list price US$29.00');
   await np.click('.mcard #cl');
 
   // an unpaid invoice can be cancelled (in-page question)
@@ -300,7 +296,7 @@ const noScroll = async (pg) => { const r = await pg.evaluate(() => [document.doc
   await (await ph.$('tr[data-row=plus]')).scrollIntoViewIfNeeded(); await shot(ph, 'pricing-buttons-phone.png', 'tr[data-row=plus]');
   await ph.goto(`${BASE}/programs/payroll.html`); check((await noScroll(ph)) <= 0, 'phone: program page fits');
   await ph.goto(`${BASE}/link/?signup&add=plus,payroll&users=5&buy=1`); await signIn(ph); await ph.waitForSelector('#apf');
-  check(await ph.isChecked('#apf input[value=plus]') && await ph.isChecked('#apf input[value=payroll]') && (await ph.inputValue('#apf input[data-u=plus]')) === '5' && (await ph.inputValue('#apf input[data-u=payroll]')) === '5', 'phone: the calculator\'s plan arrives (users=5 from an older link)');
+  check(await ph.isChecked('#apf input[value=business]') && (await ph.inputValue('#apf input[data-u=business]')) === '5', 'phone: the calculator\'s plan arrives (users=5 from an older link)');
   check((await noScroll(ph)) <= 0, 'phone: Add to my plan fits');
   await shot(ph, 'add-to-plan-phone.png');
   await ph.click('#apbank'); await ph.waitForSelector('#invref'); await shot(ph, 'bank-transfer-invoice-phone.png');
@@ -312,12 +308,14 @@ const noScroll = async (pg) => { const r = await pg.evaluate(() => [document.doc
   const root = path.join(__dirname, '..', '..');
   const site = await import(path.join(root, 'prices.mjs'));
   const fromJs = (f) => { const m = fs.readFileSync(path.join(root, f), 'utf8').match(/const PRICE = (\{[^}]+\})/); return Function(`return (${m[1]})`)(); };
-  const sql = fs.readFileSync(path.join(root, 'team', 'team-chat.sql'), 'utf8').match(/function public\.riyeser_price\(item text\)[\s\S]*?\$\$;/)[0];
-  const fromSql = Object.fromEntries([...sql.matchAll(/when '(\w+)' then (\d+)/g)].map((x) => [x[1], Number(x[2])]));
+  // the database's version 1 prices (riyeser_price_defaults, what riyeser_price() reads until HQ publishes another version);
+  // website/prices.mjs reads price-manifest.json, HQ's published list (FIX-02)
+  const sql = fs.readFileSync(path.join(root, 'team', 'team-chat.sql'), 'utf8').match(/function public\.riyeser_price_defaults\(\)[\s\S]*?\$\$;/)[0];
+  const fromSql = Object.fromEntries([...sql.matchAll(/'(\w+)', (\d+(?:\.\d+)?)/g)].map((x) => [x[1], Number(x[2])]));
   // pricing v4: the two plans (list and founding price), founding places, users, registers and companies
   const want = { ...Object.fromEntries(site.PLANS.flatMap((x) => [[`plan_${x.id}`, x.price], [`plan_${x.id}_founding`, x.founding]])), founding_places: site.FOUNDING.places,
     ...Object.fromEntries(['users_included', 'extra_user', 'tills_included', 'extra_till', 'extra_company'].map((k) => [k, site.PRICE[k]])) };
-  for (const [name, list] of [['team.js', fromJs('team/team.js')], ['hq.js', fromJs('hq/hq.js')], ['riyeser_price()', fromSql]]) {
+  for (const [name, list] of [['team.js', fromJs('team/team.js')], ['hq.js', fromJs('hq/hq.js')], ['riyeser_price_defaults()', fromSql]]) {
     const diff = Object.keys(want).filter((k) => list[k] !== want[k]);
     check(!diff.length, `${name} has the same prices as prices.mjs${diff.length ? ': differs on ' + diff.join(', ') : ''}`);
   }
