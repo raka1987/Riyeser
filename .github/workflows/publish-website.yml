@@ -1,7 +1,12 @@
 name: Publish website
 
-# Builds the Riyeser website (website/ on branch module/desk-assistant) and publishes it with GitHub Pages.
+# Builds riyeser.com (website/ on branch module/desk-assistant) and publishes it with GitHub Pages.
 # Actions → "Publish website" → Run workflow.
+#
+# Always the combined build (website/build-combined.mjs): the software website at /, Riyeser HQ at /hq/, Riyeser Link at
+# /link/ and its old address /team/ (As Built is optional). A website-only build can't be published: it leaves out
+# signing in (/link/) and HQ. Before anything is uploaded, website/check-release.mjs checks those routes, every local
+# link in every page, that the scripts and styles are minified, and the size budgets; any problem stops the publish.
 #
 # Two places it can go (input "target"):
 #   code-repo       (the default for now) GitHub Pages of this code repository, as before. Pages must use
@@ -17,10 +22,10 @@ on:
   workflow_dispatch:
     inputs:
       layout:
-        description: "combined = Riyeser Services at riyeser.com/ and the website at /software/ (use once riyeser.com points here); website = website only"
+        description: "combined = the software website at /, Riyeser HQ at /hq/, Riyeser Link at /link/ and /team/ (the only layout that can be published)"
         type: choice
-        options: [combined, website]
-        default: combined   # riyeser.com needs combined: "website" leaves out riyeser.com/link (sign in) and /hq
+        options: [combined]
+        default: combined   # FIX-01: "website" (website only) was removed: it left out riyeser.com/link (sign in) and /hq
       target:
         description: "code-repo = this repository's GitHub Pages (as before); downloads-repo = the public riyeser-downloads repository's gh-pages branch (docs/GOING-PRIVATE.md, step 6)"
         type: choice
@@ -51,15 +56,22 @@ jobs:
         with: { node-version: "22" }
       - name: Install website build tools (terser and csso, to minify the built output)
         run: |
-          # The build minifies its output only when terser/csso are present (website/minify.mjs); without them it still
-          # builds (comments stripped only). The devDependencies arrived with the going-private change.
-          if [ -f website/package-lock.json ]; then npm ci --prefix website; else echo "No website/package-lock.json yet; building without minify tools"; fi
+          # Production is always minified (FIX-15): the lock file must be there and npm ci must succeed.
+          if [ ! -f website/package-lock.json ]; then echo "::error::website/package-lock.json is missing: production needs npm ci (terser and csso)."; exit 1; fi
+          npm ci --prefix website
       - id: pages
         if: inputs.target != 'downloads-repo'
         uses: actions/configure-pages@v5
+      - name: Prices from HQ (the newest published price version)
+        run: |
+          # FIX-02: the website shows what new buyers are charged: the prices published in HQ (Products & Pricing), read
+          # from the database's published_prices(). If they can't be read, nothing is published (no stale prices).
+          if [ ! -f website/fetch-prices.mjs ]; then echo "::error::website/fetch-prices.mjs is missing on module/desk-assistant: merge the pricing pull request there first."; exit 1; fi
+          node website/fetch-prices.mjs
       - name: Build
         run: |
-          if [ "${{ inputs.layout }}" = "combined" ]; then node website/build-combined.mjs; else node website/build.mjs; fi
+          if [ "${{ inputs.layout }}" != "combined" ]; then echo "::error::Only the combined build can be published to riyeser.com."; exit 1; fi
+          node website/build-combined.mjs
         env:
           # downloads-repo: the Pages step above is skipped, so this is "/" (riyeser.com, its custom domain, at the top)
           SITE_BASE: "${{ steps.pages.outputs.base_path }}/"
@@ -69,6 +81,27 @@ jobs:
           # the live copy into this rebuild so a site rebuild doesn't drop the recent-releases list (the page falls back
           # to api.github.com if it's absent, so a failure here is harmless).
           curl -fsS https://riyeser.com/releases.json -o website/public/releases.json || echo "No live releases.json to carry over (the page falls back to api.github.com)"
+      - name: Release check (routes, links, minified, size budgets)
+        run: |
+          # FIX-01 / FIX-15: stop here, before anything is uploaded, if the build isn't fit for riyeser.com.
+          if [ ! -f website/check-release.mjs ]; then echo "::error::website/check-release.mjs is missing on module/desk-assistant: merge the release-gate pull request there first."; exit 1; fi
+          REQUIRE_MINIFY=1 node website/check-release.mjs website/public | tee release-check.txt
+      - name: Release record (which commits went out)
+        run: |
+          # FIX-06: what this publish was built from, for the run summary (pin these when promoting or rolling back).
+          {
+            echo "### riyeser.com release record"
+            echo
+            echo "| Part | Branch | Commit |"
+            echo "|---|---|---|"
+            echo "| Website, HQ, Link (this build) | module/desk-assistant | \`$(git rev-parse --short HEAD)\` |"
+            echo "| Database it expects (website/team/team-chat.sql) | module/desk-assistant | \`$(git log -1 --format=%h -- website/team/team-chat.sql)\` |"
+            echo "| Prices shown (published in HQ) | price version $(node -p "require('./website/price-manifest.json').version") | $(node -p "require('./website/price-manifest.json').published_at") |"
+            echo
+            echo '```'
+            cat release-check.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - if: inputs.target != 'downloads-repo'
         uses: actions/upload-pages-artifact@v4
         with: { path: website/public }
