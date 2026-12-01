@@ -247,3 +247,4 @@
 .cc-ul { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.55; } .cc-ul li { margin: 3px 0; }
 .cc-seatwarn { margin: 4px 0 8px; }
 @media (max-width: 560px) { .cc-seatkv { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.cc-logo-i { background: none; padding: 0; object-fit: contain; }

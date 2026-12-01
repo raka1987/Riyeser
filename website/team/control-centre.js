@@ -170,7 +170,13 @@
   const PROG_NAME = { central: 'Riyeser Central', 'accounting-basics': 'Accounting Basics', accounting: 'Accounting Plus', bookings: 'Bookings', team: 'Riyeser Link', linkoffice: 'Riyeser Link Office',
     payroll: 'Payroll', pos: 'POS', services: 'As Built', estimate: 'Riyeser Estimate', invoices: 'Invoices', desk: 'Riyeser Documents', pdf: 'PDF' };
   const progName = (id) => PROG_NAME[id] || id;
-  const chip = (id) => { const p = PROG[id] || [String(id).slice(0, 2), '#5d6a82']; return `<span class="cc-logo" style="background:${p[1]}" title="${esc(progName(id))}" aria-hidden="true">${esc(p[0])}</span>`; };
+  // Option 1 icons (Phase 5): each program's own icon when the host says where they are (setIcons); letters otherwise.
+  const ICON_KEY = { central: 'central', 'accounting-basics': 'accounting-basics', accounting: 'accounting', bookings: 'bookings', team: 'link', linkoffice: 'link-office',
+    payroll: 'payroll', pos: 'pos', services: 'as-built', estimate: 'estimate', invoices: 'invoices', desk: 'documents', pdf: 'pdf' };
+  let iconUrl = null;
+  function setIcons(fn) { iconUrl = typeof fn === 'function' ? fn : null; }
+  const chip = (id) => { const k = ICON_KEY[id]; if (iconUrl && k) return `<img class="cc-logo cc-logo-i" src="${esc(iconUrl(k))}" alt="" title="${esc(progName(id))}" aria-hidden="true">`;
+    const p = PROG[id] || [String(id).slice(0, 2), '#5d6a82']; return `<span class="cc-logo" style="background:${p[1]}" title="${esc(progName(id))}" aria-hidden="true">${esc(p[0])}</span>`; };
 
   // A person's programs and what they can do inside them. The ids are the server's (valid_programs); the areas, levels
   // and starting points are the programs' own (riyeser/perms.py), so a person set up here looks the same in every program.

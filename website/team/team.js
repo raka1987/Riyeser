@@ -3135,6 +3135,7 @@
   // are the tiles on its Overview and the buttons in its sections. Nothing new on the server: every change still goes
   // through the same functions, which check the business, the role and two-step sign-in again.
   const CCX = window.RiyeserCC;
+  if (CCX && CCX.setIcons) CCX.setIcons((k) => `/assets/icons/${k}.svg`);
   const ccPref = () => { try { return localStorage.getItem('riyeser.cc.view') || ''; } catch { return ''; } };
   async function loadCc() {
     const ws = S.team.id; const soft = (p) => p.catch(() => null);

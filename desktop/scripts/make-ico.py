@@ -18,8 +18,10 @@ def main(src, out, sizes=None):
     sizes = [int(x) for x in sizes.split(',')] if sizes else SIZES
     big = Image.open(src).convert('RGBA')
     images = []
+    import os
     for s in sizes:
-        im = big.resize((s, s), Image.LANCZOS)
+        own = os.path.join(os.path.dirname(src), f'icon-{s}.png')   # hand-tuned small art (heavier line), if there is one
+        im = Image.open(own).convert('RGBA').resize((s, s), Image.LANCZOS) if s <= 48 and os.path.exists(own) else big.resize((s, s), Image.LANCZOS)
         if s == 256:
             buf = io.BytesIO(); im.save(buf, 'PNG', optimize=True); data = buf.getvalue()
         else:

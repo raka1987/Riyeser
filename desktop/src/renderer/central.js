@@ -985,6 +985,7 @@ function ccModel() {
   return { ...b, business: b.business || (a.who === 'individual' ? null : local || (a.business ? { name: a.business } : null)), me, thisPc,
     plan: b.plan || null };
 }
+if (CCX.setIcons) CCX.setIcons((k) => `icons/${k}.svg`);   // Option 1 icons, shipped with Central (renderer/icons)
 const ccApi = Object.fromEntries(['setAccess', 'removePerson', 'decideJoin', 'removePc', 'billingQuote', 'paypalSubscribe', 'paypalCancel', 'personInvite', 'personInviteCancel', 'setPersonAccess', 'personInviteEmail', 'personInviteResend'].map((n) => [n, (args) => bridge.call('admin:act', n, args || {})]));
 ccApi.openManage = () => bridge.call('admin:act', 'openManage', { sandbox: !!(adm.biz && adm.biz.billing && adm.biz.billing.manageUrl === 'sandbox') });
 const cc = CCX.create($('#ccroot'), {
