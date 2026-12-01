@@ -9,19 +9,25 @@ name: Staging (test copy of Riyeser)
 #             publishes it to the gh-pages branch of the staging repository (STAGING_REPO below) with CNAME
 #             staging.riyeser.com.
 #   both      the database, then the website.
+#   functions the Edge Functions (paypal, licence, download, sign, api) from main, deployed to the STAGING project only,
+#             with PayPal forced to sandbox and the staging project's own licence signing key (P3-021).
+#   everything the database, the functions, then the website.
+# Every run writes a release record (which commits went where) to the job summary and as a downloadable file.
 # It never touches riyeser.com or the live database: it stops if any staging setting points at the live project.
 # Set-up (once, by the owner): ops/RUNBOOK.md, "The staging copy". GitHub secrets, with these exact names:
 #   STAGING_DB_URL          the staging project's database connection string (Supabase → Connect → Session pooler)
 #   STAGING_SUPABASE_URL    https://<staging project ref>.supabase.co
 #   STAGING_SUPABASE_KEY    the staging project's publishable (anon) key
 #   STAGING_PAGES_TOKEN     a fine-grained token with Contents: read and write on the staging repository only
+# Optional, for the functions: STAGING_PAYPAL_CLIENT_ID, STAGING_PAYPAL_CLIENT_SECRET, STAGING_PAYPAL_WEBHOOK_ID (PayPal
+# SANDBOX app keys only; free at developer.paypal.com). SUPABASE_ACCESS_TOKEN (already set for the live deploys) deploys.
 on:
   workflow_dispatch:
     inputs:
       what:
-        description: "database, website, or both"
+        description: "database, website, both, functions (Edge Functions), or everything"
         type: choice
-        options: [both, database, website]
+        options: [both, database, website, functions, everything]
         default: both
       ref:
         description: "Branch to try (usually module/desk-assistant, or a pull request's branch)"
@@ -53,9 +59,12 @@ jobs:
       - name: Set up yet, and never the live project?
         run: |
           miss=""
-          [ -n "$STAGING_DB_URL" ] || miss="$miss STAGING_DB_URL"
-          if [ "${{ inputs.what }}" != database ]; then
+          case "${{ inputs.what }}" in database|both|everything) [ -n "$STAGING_DB_URL" ] || miss="$miss STAGING_DB_URL";; esac
+          if [ "${{ inputs.what }}" != database ] && [ "${{ inputs.what }}" != functions ]; then
             for s in STAGING_SUPABASE_URL STAGING_SUPABASE_KEY STAGING_PAGES_TOKEN; do [ -n "${!s}" ] || miss="$miss $s"; done
+          fi
+          if [ "${{ inputs.what }}" = functions ] || [ "${{ inputs.what }}" = everything ]; then
+            for s in STAGING_SUPABASE_URL SUPABASE_ACCESS_TOKEN; do [ -n "${!s}" ] || miss="$miss $s"; done
           fi
           if [ -n "$miss" ]; then echo "::error::Staging isn't set up yet. Missing GitHub secret(s):$miss. See ops/RUNBOOK.md, The staging copy."; exit 1; fi
           if [ -n "$TEAM_DB_URL" ] && [ "$STAGING_DB_URL" = "$TEAM_DB_URL" ]; then echo "::error::STAGING_DB_URL is the live database. Staging must be its own Supabase project."; exit 1; fi
@@ -72,13 +81,14 @@ jobs:
           sparse-checkout: |
             ops/staging
             .github/scripts/pooler-url.py
+            supabase/functions
           sparse-checkout-cone-mode: false
 
       # ---- the database
-      - if: inputs.what != 'website'
+      - if: inputs.what == 'database' || inputs.what == 'both' || inputs.what == 'everything'
         name: PostgreSQL client
         run: command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client >/dev/null; }
-      - if: inputs.what != 'website'
+      - if: inputs.what == 'database' || inputs.what == 'both' || inputs.what == 'everything'
         name: Update the staging database, then the made-up businesses
         run: |
           cd site
@@ -96,11 +106,55 @@ jobs:
           echo "### Staging database updated" >> "$GITHUB_STEP_SUMMARY"
           echo "team-chat.sql from \`${{ inputs.ref }}\` at \`$(git rev-parse --short HEAD)\`, and the made-up businesses." >> "$GITHUB_STEP_SUMMARY"
 
+      # ---- the Edge Functions (P3-021): staging project only, PayPal sandbox only
+      - if: inputs.what == 'functions' || inputs.what == 'everything'
+        uses: denoland/setup-deno@v2
+        with: { deno-version: v2.x }
+      - if: inputs.what == 'functions' || inputs.what == 'everything'
+        uses: supabase/setup-cli@v1
+        with: { version: latest }
+      - if: inputs.what == 'functions' || inputs.what == 'everything'
+        name: Deploy the Edge Functions to the staging project
+        env:
+          STAGING_PAYPAL_CLIENT_ID: ${{ secrets.STAGING_PAYPAL_CLIENT_ID }}
+          STAGING_PAYPAL_CLIENT_SECRET: ${{ secrets.STAGING_PAYPAL_CLIENT_SECRET }}
+          STAGING_PAYPAL_WEBHOOK_ID: ${{ secrets.STAGING_PAYPAL_WEBHOOK_ID }}
+        run: |
+          set -euo pipefail
+          REF="$(printf '%s' "$STAGING_SUPABASE_URL" | sed -E 's#^https://([a-z0-9]+)\.supabase\.co/?$#\1#')"
+          [[ "$REF" =~ ^[a-z0-9]{20}$ ]] || { echo "::error::STAGING_SUPABASE_URL should look like https://<project ref>.supabase.co"; exit 1; }
+          [ "$REF" != "$LIVE_REF" ] || { echo "::error::That's the live project. Staging functions only go to the staging project."; exit 1; }
+          cd tools
+          for f in paypal licence download sign api; do deno test --allow-read "supabase/functions/$f" > /dev/null || { echo "::error::The $f function's own tests failed."; exit 1; }; done
+          # PayPal: always sandbox on staging. Values go straight into the pipe; only names are printed.
+          { echo "PAYPAL_ENV=sandbox"
+            for n in STAGING_PAYPAL_CLIENT_ID STAGING_PAYPAL_CLIENT_SECRET STAGING_PAYPAL_WEBHOOK_ID; do
+              [ -n "${!n:-}" ] && printf '%s=%s\n' "${n#STAGING_}" "$(printf '%s' "${!n}" | tr -d '\r\n')"; done; true; } \
+            | supabase secrets set --yes --env-file /dev/stdin --project-ref "$REF" > /dev/null
+          [ -n "${STAGING_PAYPAL_CLIENT_ID:-}" ] && echo "PayPal: sandbox keys saved." || echo "PayPal: no sandbox keys yet, so paying on staging says it isn't set up."
+          # Licence: the staging project's own signing key (never the live one), made once
+          if ! supabase secrets list --project-ref "$REF" | grep -qw LICENCE_SIGNING_KEY; then
+            node -e "const c=require('crypto');const j=c.generateKeyPairSync('ed25519').privateKey.export({format:'jwk'});process.stdout.write('LICENCE_SIGNING_KEY='+Buffer.from(JSON.stringify({kty:'OKP',crv:'Ed25519',d:j.d,x:j.x})).toString('base64url')+'\n')" \
+              | supabase secrets set --yes --env-file /dev/stdin --project-ref "$REF" > /dev/null
+            echo "Licence: a staging-only signing key was made."
+          fi
+          for f in paypal licence download sign api; do supabase functions deploy "$f" --yes --project-ref "$REF" --no-verify-jwt > /dev/null; echo "Deployed $f"; done
+          # Smoke test: each answers, and PayPal says sandbox
+          ok=1
+          st="$(curl -s -m 20 "https://$REF.supabase.co/functions/v1/paypal/status" || true)"
+          case "$st" in *sandbox*|*'"ready":false'*) echo "paypal: answers (sandbox or not set up)";; *live*) echo "::error::PayPal on staging says live."; ok=0;; *) echo "::warning::paypal didn't answer as expected: ${st:0:120}";; esac
+          for f in licence download sign api; do
+            code="$(curl -s -o /dev/null -w '%{http_code}' -m 20 -X OPTIONS "https://$REF.supabase.co/functions/v1/$f" || echo 000)"
+            [ "$code" -lt 500 ] && [ "$code" != 000 ] && echo "$f: answers ($code)" || { echo "::error::$f didn't answer ($code)"; ok=0; }
+          done
+          [ $ok = 1 ]
+          { echo "### Staging Edge Functions"; echo "paypal (sandbox), licence (staging key), download, sign, api from \`main\` at \`$(git rev-parse --short HEAD)\`"; } >> "$GITHUB_STEP_SUMMARY"
+
       # ---- the website
-      - if: inputs.what != 'database'
+      - if: inputs.what == 'website' || inputs.what == 'both' || inputs.what == 'everything'
         uses: actions/setup-node@v5
         with: { node-version: "22" }
-      - if: inputs.what != 'database'
+      - if: inputs.what == 'website' || inputs.what == 'both' || inputs.what == 'everything'
         name: Build the staging site
         run: |
           cd site
@@ -111,7 +165,7 @@ jobs:
           SITE_BASE=/ node website/build-combined.mjs
           REQUIRE_MINIFY=1 node website/check-release.mjs website/public | tee ../release-check.txt
           node ../tools/ops/staging/mark-staging.mjs website/public "$STAGING_HOST"
-      - if: inputs.what != 'database'
+      - if: inputs.what == 'website' || inputs.what == 'both' || inputs.what == 'everything'
         name: Publish to staging.riyeser.com
         run: |
           cd site/website/public
@@ -121,3 +175,15 @@ jobs:
           echo "### Staging website published" >> "$GITHUB_STEP_SUMMARY"
           echo "https://$STAGING_HOST from \`${{ inputs.ref }}\`. Release check:" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"; cat ../../../release-check.txt >> "$GITHUB_STEP_SUMMARY"; echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      # ---- the release record (P3-021): which commits went where, kept with the run for 90 days
+      - name: Release record
+        if: always()
+        run: |
+          site="$( [ -d site/.git ] && git -C site rev-parse HEAD || echo none )"; tools="$(git -C tools rev-parse HEAD)"
+          printf '{"environment":"staging","what":"%s","ref":"%s","site_commit":"%s","functions_commit":"%s","workflow_commit":"%s","run":"%s","at":"%s"}\n' \
+            "${{ inputs.what }}" "${{ inputs.ref }}" "$site" "$tools" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$(date -u +%FT%TZ)" > release-manifest.json
+          { echo "### Release record"; echo '```json'; cat release-manifest.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: staging-release-manifest, path: release-manifest.json, retention-days: 90 }
