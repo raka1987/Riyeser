@@ -1916,7 +1916,11 @@
   function linesFor(o) {
     const bill = billFor(o.modules || [], o.users || o.people || PRICE.users_included, o.billing, false, o.tills || 1);   // list price; founding below
     const k = o.billing === 'yearly' ? 10 : 1;
-    if (Math.abs(bill.total - Number(o.amount)) > 0.005) return [[`Riyeser: ${orderWhat(o)}`, Number(o.amount)]];
+    // lines priced another way (an older price version): one line for the plan; the founding line below still applies,
+    // so the lines always add up to the total (FIX-05)
+    if (Math.abs(bill.total - Number(o.amount)) > 0.005) { const one = [[`Riyeser: ${orderWhat(o)}`, Number(o.amount)]];
+      if (o.first_amount != null && Number(o.first_amount) < Number(o.amount)) one.push([o.early_bird ? 'Founding price (the first 500 businesses, for their first 12 months)' : 'Launch offer', Number(o.first_amount) - Number(o.amount)]);
+      return one; }
     const rows = bill.lines.map((l) => [`${lineText(l)}${k === 10 ? ' (a year: 10 months)' : ' (a month)'}`, l.monthly * k]);
     if (o.first_amount != null && Number(o.first_amount) < Number(o.amount)) rows.push([o.early_bird ? 'Founding price (the first 500 businesses, for their first 12 months)' : 'Launch offer', Number(o.first_amount) - Number(o.amount)]);
     return rows;
