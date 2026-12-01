@@ -218,6 +218,9 @@ def create_app(test_config=None):
                        "title": dbmod.EDITIONS[ed]["title"] if ed else "Riyeser Accounting",
                        "letter": {"basic": "B", "enterprise": "P"}.get(ed, "R"),
                        "cls": {"basic": "ed-basic", "enterprise": "ed-plus"}.get(ed, ""), "separate": bool(app_edition())}
+        # Option 1 icons (Phase 5): each program's own icon (riyeser/static/icons), by its key
+        product["icon"] = {"estimate": "estimate", "bookings": "bookings", "pos": "pos", "invoices": "invoices",
+                           "basic": "accounting-basics", "enterprise": "accounting"}.get(product["key"], "accounting")
         # Products (the same screens everywhere); stocktakes, adjustments and stock reports only where stock is kept
         product["stock_here"] = not (is_invoices_app() or is_bookings_app() or is_estimate_app())
         product["pos_separate"] = is_accounting_app() or is_invoices_app() or is_bookings_app() or is_estimate_app()
