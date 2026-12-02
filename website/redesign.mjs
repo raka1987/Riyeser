@@ -90,11 +90,11 @@ export function header(up, active, { industries, resources }) {
   return `<header class="rhead" id="rhead"><div class="rwrap rhead-in">
   <a class="rlogo-link" href="${up}index.html" aria-label="Riyeser home"><img src="${up}assets/logo-wordmark.svg" alt="Riyeser" width="150" height="47"></a>
   <nav class="rnav" id="rnav" aria-label="Main"><ul>${menus}${ind}<li><a class="rnav-link${active === 'pricing' ? ' on' : ''}" href="${up}pricing.html">Pricing</a></li><li><a class="rnav-link${active === 'free' ? ' on' : ''}" href="${up}tools/">Free Tools</a></li>${res}</ul>
-    <div class="rnav-mob"><a class="rbtn ghost" href="/link/">Log in</a><a class="rbtn primary" href="${up}downloads.html">Get Started Free</a></div></nav>
+    <div class="rnav-mob"><a class="rbtn ghost" href="/link/">Log in</a><a class="rbtn primary" href="/link/?signup">Start free trial</a></div></nav>
   <div class="rhead-right">
     <button type="button" class="ricon-btn" id="rsearch-open" aria-label="Search products" aria-haspopup="dialog">${rIcon('search')}</button>
     <a class="rbtn ghost sm rsignin" href="/link/">Log in</a>
-    <a class="rbtn primary sm rstart" href="${up}downloads.html">Get Started Free</a>
+    <a class="rbtn primary sm rstart" href="/link/?signup">Start free trial</a>
     <button type="button" class="ricon-btn rmenu-toggle" id="rmenu-toggle" aria-expanded="false" aria-controls="rnav" aria-label="Open menu">${rIcon('menu')}</button>
   </div></div></header>
 <div class="rsearch" id="rsearch" role="dialog" aria-modal="true" aria-label="Search Riyeser products" hidden><div class="rsearch-box">
@@ -151,7 +151,7 @@ export function homeBody(up) {
     <p class="h8-eyebrow">Business software, made simple</p>
     <h1>Spend less time on admin and more time growing your <span class="h8-u">business.</span></h1>
     <p class="h8-lead">All the essential tools to run, manage and grow your business. Start with one application and add more as you go.</p>
-    <div class="rctas"><a class="rbtn primary lg" href="${up}downloads.html">Free Trial – 90 Days ${rIcon('arrow')}</a><a class="rbtn ghost lg" href="${up}products.html">Explore Programs</a></div>
+    <div class="rctas"><a class="rbtn primary lg" href="/link/?signup">Start your free trial ${rIcon('arrow')}</a><a class="rbtn ghost lg" href="${up}products.html">Explore Programs</a></div>
     <ul class="h8-ticks"><li>${rIcon('circlecheck')}No card required</li><li>${rIcon('circlecheck')}One account</li><li>${rIcon('circlecheck')}Easy to use</li></ul>
   </div>
   <div class="h8-visual">

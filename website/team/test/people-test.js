@@ -121,8 +121,8 @@ async function signIn(pg, path = '/link/') {
     const ctx = await b.newContext({ timezoneId: tz, locale: loc, viewport: { width: 1000, height: 900 } }); const pg = await ctx.newPage(); pg.on('pageerror', (e) => errs.push(e.message));
     await pg.route('**/link/config.js*', (r) => r.fulfill({ contentType: 'text/javascript', body: 'window.RIYESER_TEAM={supabaseUrl:"https://fake.supabase.test",supabaseKey:"sb_publishable_test"};' }));
     await pg.goto(BASE + '/link/?signup'); await pg.waitForSelector('#gf select[name=country]');
-    const v = await pg.inputValue('#gf select[name=country]'); const ph = await pg.getAttribute('#gf input[name=phone]', 'placeholder');
-    check(v === want && (dial ? ph.includes(dial) : !/\+679/.test(ph)), `M4 ${tz} / ${loc}: country "${v || '(choose)'}", phone hint "${ph}"`);
+    const v = await pg.inputValue('#gf select[name=country]');   // the sign-up no longer asks for a phone (customer experience brief)
+    check(v === want, `M4 ${tz} / ${loc}: country "${v || '(choose)'}"`);
     await ctx.close();
   }
 

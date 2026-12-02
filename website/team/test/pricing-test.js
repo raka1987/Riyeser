@@ -48,22 +48,22 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   const year = async (on) => { if (on !== await pg.isChecked('#yearly')) await pg.click('#yearly'); };
   const read = () => pg.evaluate(() => ({ t: document.getElementById('total').textContent.trim(), eb: document.getElementById('eb').innerText.replace(/\s+/g, ' '), pay: document.getElementById('calcpay').getAttribute('href') }));
   let r = await read();
-  check(r.t === `${usd(PRO.founding)} a month` && r.eb.includes(`${usd(PRO.list)} a month`), `default: Pro Tools ${usd(PRO.founding)}, then ${usd(PRO.list)} (${r.t})`);
+  check(r.t === `${usd(PRO.founding)} per business/month` && r.eb.includes(`${usd(PRO.list)} a month`), `default: Pro Tools ${usd(PRO.founding)}, then ${usd(PRO.list)} (${r.t})`);
   await plans(true, true); r = await read();
-  check(r.t === `${usd(PRO.founding + BIZ.founding)} a month` && r.eb.includes(`${usd(PRO.list + BIZ.list)} a month`), `both plans: ${usd(PRO.founding + BIZ.founding)}, then ${usd(PRO.list + BIZ.list)} (${r.t}; ${r.eb})`);
+  check(r.t === `${usd(PRO.founding + BIZ.founding)} per business/month` && r.eb.includes(`${usd(PRO.list + BIZ.list)} a month`), `both plans: ${usd(PRO.founding + BIZ.founding)}, then ${usd(PRO.list + BIZ.list)} (${r.t}; ${r.eb})`);
   await set('[data-u=business]', 8); await set('[data-u=tills]', 4);
   const extras = 3 * M.extra_user + (4 - M.tills_included) * M.extra_till;
   r = await read();
-  check(r.t === `${usd(PRO.founding + BIZ.founding + extras)} a month` && r.eb.includes(`${usd(PRO.list + BIZ.list + extras)} a month`), `8 users and 4 registers: + 3 × ${usd(M.extra_user)} + 2 × ${usd(M.extra_till)} (${r.t}; ${r.eb})`);
+  check(r.t === `${usd(PRO.founding + BIZ.founding + extras)} per business/month` && r.eb.includes(`${usd(PRO.list + BIZ.list + extras)} a month`), `8 users and 4 registers: + 3 × ${usd(M.extra_user)} + 2 × ${usd(M.extra_till)} (${r.t}; ${r.eb})`);
   check(r.pay.includes('u=business:8') && r.pay.includes('tills=4') && /add=[^&]*plus[^&]*pos/.test(r.pay), `Buy carries users and registers (${r.pay.slice(0, 80)}…)`);
   await set('#cos', 2); r = await read();
   const month = PRO.founding + BIZ.founding + extras + M.extra_company; const after = PRO.list + BIZ.list + extras + M.extra_company;
-  check(r.t === `${usd(month)} a month` && r.eb.includes(`${usd(after)} a month`), `a second company: + ${usd(M.extra_company)} (${r.t})`);
+  check(r.t === `${usd(month)} per business/month` && r.eb.includes(`${usd(after)} a month`), `a second company: + ${usd(M.extra_company)} (${r.t})`);
   await year(true); r = await read();
   check(r.t === `${usd(month * M.yearly_months_charged)} a year` && r.eb.includes(`${usd(after * M.yearly_months_charged)} a year`) && r.pay.includes('period=yearly'), `yearly = ${M.yearly_months_charged} months (${r.t}; ${r.eb})`);
   await year(false); await set('#cos', 1); await set('[data-u=business]', M.users_included); await set('[data-u=tills]', M.tills_included);
   await plans(false, true); r = await read();
-  check(r.t === `${usd(BIZ.founding)} a month` && !/pro_assets|estimate/.test(r.pay) && /plus/.test(r.pay), `Business Suite alone: ${usd(BIZ.founding)}, Buy adds only its programs (${r.t})`);
+  check(r.t === `${usd(BIZ.founding)} per business/month` && !/pro_assets|estimate/.test(r.pay) && /plus/.test(r.pay), `Business Suite alone: ${usd(BIZ.founding)}, Buy adds only its programs (${r.t})`);
   await plans(false, false); r = await read();
   check(r.t === 'US$0 a month', `free tools only: US$0 (${r.t})`);
 
@@ -93,7 +93,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   check((await ph.evaluate(() => document.documentElement.scrollWidth)) <= 390, 'phone: no sideways scrolling on Pricing');
   if (await ph.$('#calc summary') && await ph.isVisible('#calc summary')) await ph.click('#calc summary');
   await ph.click('[data-m=business]');
-  check((await ph.textContent('#total')).trim() === `${usd(PRO.founding + BIZ.founding)} a month`, 'phone: the calculator works');
+  check((await ph.textContent('#total')).trim() === `${usd(PRO.founding + BIZ.founding)} per business/month`, 'phone: the calculator works');
   check(!errs.length, `no page errors ${errs.join(' | ')}`);
   await b.close();
   console.log(failed ? `${failed} PRICING CHECK(S) FAILED` : 'ALL PRICING CHECKS PASSED');

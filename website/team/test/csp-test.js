@@ -37,7 +37,7 @@ const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (
     const M = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'price-manifest.json'), 'utf8'));
     const want = M.plans.pro.founding + M.plans.business.founding + 2 * M.extra_user;
     await pg.check('[data-m=business]'); await pg.fill('[data-u=business]', '7'); await pg.dispatchEvent('[data-u=business]', 'input');
-    check((await pg.textContent('#total')) === `US$${want} a month` && /u=business:7/.test(await pg.getAttribute('#calcpay', 'href')), `pricing: the calculator works (both plans, 7 users = US$${want})`);
+    check((await pg.textContent('#total')) === `US$${want} per business/month` && /u=business:7/.test(await pg.getAttribute('#calcpay', 'href')), `pricing: the calculator works (both plans, 7 users = US$${want})`);
     const bad = await pg.evaluate(() => { const s = document.createElement('script'); s.textContent = 'window.__ran = 1'; document.body.appendChild(s); return window.__ran === 1; });
     check(!bad, 'an injected inline script is refused');
     await pg.close(); }

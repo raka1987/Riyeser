@@ -13904,3 +13904,204 @@ grant execute on function public.person_invite_email(uuid, text, text, text, boo
   public.person_invite_cancel(uuid), public.person_invite_create(uuid, text, text, boolean, uuid[], text[], jsonb, int), public.join_with_person_code(text, text),
   public.accept_invite(text, text), public.users_licences(uuid), public.invite_preview(text) to authenticated;
 grant execute on function public.invite_preview(text) to anon;
+
+-- ============================================================================================ Customer experience: sign up first
+-- Owner's choices (2 Dec 2026): sign-up asks only for name, email, password, country and the plan(s): Pro Tools,
+-- Business Suite or both. The 90-day trial of each chosen plan starts when the email is confirmed (the account is set up
+-- then, by provision_signup). A plan not chosen is "available": not on trial and not counted, until the owner starts its
+-- trial from their account (start_plan_trial) or buys it. Businesses made before this keep their trials as they were.
+alter table public.company_modules drop constraint if exists company_modules_status_check;
+alter table public.company_modules add constraint company_modules_status_check check (status in ('trial', 'active', 'cancelled', 'available'));
+
+-- What was asked for at sign-up (the plan names, terms version and the price version shown) and how setting up went.
+-- One row per person: setting up twice (refresh, two tabs, a retry) finds this row and the business it made.
+create table if not exists public.signup_intents (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  plans text[] not null check (plans <@ array['pro', 'business']::text[] and cardinality(plans) between 1 and 2),
+  country text check (length(country) <= 60),
+  terms_version text not null check (length(terms_version) <= 20),
+  price_version int,                     -- the published price version the sign-up page showed
+  price_version_current int,             -- the one published when the account was set up (different = shown again in the account)
+  state text not null default 'provisioned' check (state in ('provisioned', 'failed')),
+  workspace_id uuid references public.workspaces(id) on delete set null,
+  verified_at timestamptz, provisioned_at timestamptz not null default now(), attempts int not null default 1, last_error text
+);
+alter table public.signup_intents enable row level security;
+revoke all on public.signup_intents from anon, authenticated;
+
+-- Module state: a plan not chosen at sign-up is "available" (not on, nothing counted, nothing charged).
+create or replace function public.module_state(ws uuid, mod text) returns json
+  language plpgsql stable security definer set search_path = public as $$
+declare m company_modules; joined date; te date; st text; act boolean; left_days int; wst text;
+begin
+  select created_at::date, status into joined, wst from workspaces where id = ws;
+  if wst is distinct from 'active' then
+    return json_build_object('status', 'closed', 'active', false, 'trial_ends', null, 'paid_until', null, 'days_left', null);
+  end if;
+  select * into m from company_modules where workspace_id = ws and module = mod;
+  if m.status = 'available' then
+    return json_build_object('status', 'available', 'active', false, 'trial_ends', null, 'paid_until', null, 'days_left', null, 'trial_days', 90);
+  end if;
+  if m.module is null and mod = 'estimate' then
+    return json_build_object('status', 'trial', 'active', true, 'trial_ends', null, 'paid_until', null, 'days_left', 90,
+                             'starts_on_first_use', true);
+  end if;
+  if m.module is null or m.status = 'trial' then
+    te := coalesce(m.trial_ends, joined + 90);
+    act := te >= current_date; st := case when act then 'trial' else 'ended' end;
+    left_days := case when act then te - current_date end;
+  elsif m.status = 'active' then
+    act := m.paid_until is null or m.paid_until >= current_date; st := case when act then 'active' else 'ended' end;
+    left_days := case when act and m.paid_until is not null then m.paid_until - current_date end;
+  else
+    act := m.paid_until is not null and m.paid_until >= current_date; st := 'cancelled';
+    left_days := case when act then m.paid_until - current_date end;
+  end if;
+  return json_build_object('status', st, 'active', act, 'trial_ends', case when m.module is null or m.status = 'trial' then te end,
+                           'paid_until', m.paid_until, 'days_left', left_days);
+end $$;
+revoke all on function public.module_state(uuid, text) from public, anon, authenticated;
+
+-- The plans a business has, for its account home: each plan's state, trial end and days left (owner and admins see it all;
+-- everyone in the business sees which plans are on).
+create or replace function public.my_subscription(ws uuid) returns json
+  language plpgsql stable security definer set search_path = public as $$
+declare out json;
+begin
+  if not is_member(ws) then raise exception 'Not a member of this business'; end if;
+  select json_agg(json_build_object('plan', pl, 'name', case pl when 'pro' then 'Pro Tools' else 'Business Suite' end,
+      'status', s.st, 'trial_ends', s.te, 'paid_until', s.pu, 'days_left', s.dl) order by o) into out
+  from unnest(array['business', 'pro']) with ordinality u(pl, o),
+  lateral (select
+      case when bool_or(x ->> 'status' = 'active') then 'active' when bool_or(x ->> 'status' = 'trial') then 'trial'
+           when bool_or(x ->> 'status' = 'cancelled' and (x ->> 'active')::boolean) then 'cancelled'
+           when bool_and(x ->> 'status' = 'available') then 'available' else 'ended' end st,
+      max((x ->> 'trial_ends')::date) filter (where x ->> 'status' = 'trial') te,
+      max((x ->> 'paid_until')::date) pu,
+      max((x ->> 'days_left')::int) filter (where x ->> 'status' in ('trial', 'active', 'cancelled')) dl
+    from (select module_state(ws, m) x from unnest(array_remove(riyeser_plan_mods(pl), 'estimate')) m) q) s;
+  return json_build_object('plans', coalesce(out, '[]'), 'price_version', (select price_version from company_plans where workspace_id = ws),
+    'price_version_current', (select id from price_versions where status = 'published' order by published_at desc, id desc limit 1));
+end $$;
+
+-- After the email is confirmed: the account's business, with the owner and the chosen plans' trials, made exactly once.
+-- Reads the sign-up's choices from the account (only the plan names, country and versions; never a price, role or
+-- entitlement: those are worked out here). Safe to call again: it returns the same business.
+create or replace function public.provision_signup() returns json
+  language plpgsql security definer set search_path = public as $$
+declare u record; md jsonb; pls text[]; you text; ctry text; tv text; pv int; cur int; si signup_intents; r json; ws uuid; ends date; pl text; mo text;
+begin
+  if auth.uid() is null then raise exception 'Sign in first'; end if;
+  perform pg_advisory_xact_lock(hashtext('provision_signup:' || auth.uid()::text));   -- two tabs at once: one sets up, the other waits and finds it
+  select id, email, email_confirmed_at, coalesce(raw_user_meta_data, '{}'::jsonb) meta into u from auth.users where id = auth.uid();
+  if u.email_confirmed_at is null then return json_build_object('status', 'verify'); end if;
+  select * into si from signup_intents where user_id = auth.uid();
+  if si.workspace_id is not null and exists (select 1 from members where workspace_id = si.workspace_id and user_id = auth.uid()) then
+    return json_build_object('status', 'ready', 'workspace_id', si.workspace_id, 'plans', si.plans, 'again', true);
+  end if;
+  -- already in a business (made before, or joined): never a second one from sign-up
+  if exists (select 1 from members where user_id = auth.uid()) then
+    return json_build_object('status', 'member', 'workspace_id', (select workspace_id from members where user_id = auth.uid() order by joined_at limit 1));
+  end if;
+  md := case when jsonb_typeof(u.meta -> 'riyeser_signup') = 'object' then u.meta -> 'riyeser_signup' else '{}'::jsonb end;
+  if jsonb_typeof(md -> 'plans') is distinct from 'array' then return json_build_object('status', 'no_signup'); end if;   -- an older sign-up: the old set-up form
+  select coalesce(array_agg(distinct p order by p), '{}') into pls from jsonb_array_elements_text(md -> 'plans') p where p in ('pro', 'business');
+  if cardinality(pls) = 0 then return json_build_object('status', 'no_signup'); end if;
+  you := left(coalesce(nullif(trim(md ->> 'you'), ''), split_part(u.email, '@', 1)), 60);
+  ctry := left(nullif(trim(md ->> 'country'), ''), 60);
+  tv := left(coalesce(nullif(md ->> 'terms', ''), 'unknown'), 20);
+  pv := case when (md ->> 'price_version') ~ '^\d{1,9}$' then (md ->> 'price_version')::int end;
+  cur := (select id from price_versions where status = 'published' order by published_at desc, id desc limit 1);
+  -- a name to start with; the owner renames it under Account (no business details needed to start)
+  r := create_company(left(you || '''s business', 60), you, jsonb_build_object('country', ctry, 'email', u.email, 'kind', 'business'));
+  ws := (r ->> 'workspace_id')::uuid;
+  ends := u.email_confirmed_at::date + 90;
+  foreach pl in array array['pro', 'business'] loop
+    foreach mo in array riyeser_plan_mods(pl) loop
+      insert into company_modules (workspace_id, module, status, trial_ends)
+        values (ws, mo, case when pl = any (pls) then 'trial' else 'available' end, case when pl = any (pls) then ends end)
+        on conflict (workspace_id, module) do nothing;
+    end loop;
+  end loop;
+  insert into signup_intents (user_id, plans, country, terms_version, price_version, price_version_current, workspace_id, verified_at)
+    values (auth.uid(), pls, ctry, tv, pv, cur, ws, u.email_confirmed_at)
+    on conflict (user_id) do update set plans = excluded.plans, workspace_id = excluded.workspace_id, state = 'provisioned',
+      provisioned_at = now(), attempts = signup_intents.attempts + 1, last_error = null, price_version_current = excluded.price_version_current;
+  insert into audit_log (workspace_id, action, details) values (ws, 'signup.provisioned', jsonb_build_object('plans', pls, 'trial_ends', ends));
+  -- the welcome email (once: this part only runs when the business is first made)
+  perform queue_email(auth.uid(), null, 'welcome', 'Your Riyeser account is ready',
+    'Hi ' || split_part(you, ' ', 1) || E',\n\nYour Riyeser account is ready. Your free trial of ' ||
+    array_to_string(array(select case x when 'pro' then 'Pro Tools' else 'Business Suite' end from unnest(pls) x), ' and ') ||
+    ' runs until ' || to_char(ends, 'FMDD FMMonth YYYY') || E'. No payment is required during your free trial.\n\n' ||
+    E'Next: install Riyeser Central on your Windows computer and sign in with this email. It installs your applications.\n\nhttps://riyeser.com/download/central.html\n\n' ||
+    E'Your account: https://riyeser.com/link/\n\nRiyeser never asks for your password by email.', ws, null, null);
+  return json_build_object('status', 'ready', 'workspace_id', ws, 'plans', pls, 'trial_ends', ends,
+    'price_changed', pv is not null and cur is not null and pv <> cur);
+end $$;
+
+-- Start the 90-day trial of a plan that wasn't chosen at sign-up. Owner only; a plan that's had its trial (or is paid) can't
+-- start another.
+create or replace function public.start_plan_trial(ws uuid, pl text) returns json
+  language plpgsql security definer set search_path = public as $$
+declare n int; ends date := current_date + 90;
+begin
+  -- the owner, signed in (two-step sign-in isn't needed: a free trial charges nothing and changes nobody's access)
+  if not exists (select 1 from members m join workspaces w on w.id = m.workspace_id where m.workspace_id = ws and m.user_id = auth.uid()
+                 and m.role = 'owner' and w.status = 'active') then raise exception 'Only the business owner can start a free trial.'; end if;
+  if pl not in ('pro', 'business') then raise exception 'Choose Pro Tools or Business Suite.'; end if;
+  update company_modules set status = 'trial', trial_ends = ends, updated_at = now()
+    where workspace_id = ws and module = any (riyeser_plan_mods(pl)) and status = 'available';
+  get diagnostics n = row_count;
+  if n = 0 then raise exception 'This plan has already had its free trial, or is paid. To use it, choose Add to my plan under Billing.'; end if;
+  insert into audit_log (workspace_id, action, details) values (ws, 'trial.start', jsonb_build_object('plan', pl, 'trial_ends', ends));
+  return json_build_object('plan', pl, 'trial_ends', ends);
+end $$;
+
+-- "Email me the download link" (from a phone): to the person's own account email only, at most 3 an hour.
+create or replace function public.email_me_download() returns json
+  language plpgsql security definer set search_path = public as $$
+declare e text; n text;
+begin
+  if auth.uid() is null then raise exception 'Sign in first'; end if;
+  select email into e from auth.users where id = auth.uid();
+  if (select count(*) from email_outbox where template = 'download_link' and to_address = lower(e) and created_at > now() - interval '1 hour') >= 3 then
+    raise exception 'We''ve sent it 3 times in the last hour. Check your inbox (and junk folder), or wait a little.';
+  end if;
+  n := coalesce((select display_name from members where user_id = auth.uid() order by joined_at limit 1), 'there');
+  perform queue_email(null, lower(e), 'download_link', 'Your Riyeser Central download link',
+    'Hi ' || n || E',\n\nOpen this on your Windows computer to download Riyeser Central, your home screen for every Riyeser program:\n\nhttps://riyeser.com/download/central.html\n\nThen sign in with ' || lower(e) || E' and your programs appear.\n\nNo password is needed to download. Riyeser never puts passwords in emails.',
+    (select workspace_id from members where user_id = auth.uid() order by joined_at limit 1), null, null);
+  return json_build_object('sent_to', lower(e));
+end $$;
+
+revoke all on function public.provision_signup(), public.start_plan_trial(uuid, text), public.my_subscription(uuid), public.email_me_download() from public, anon;
+grant execute on function public.provision_signup(), public.start_plan_trial(uuid, text), public.my_subscription(uuid), public.email_me_download() to authenticated;
+
+-- Trial reminders (customer experience brief): 14 days and 3 days before a plan's free trial ends, one email to the owner
+-- for each, never twice. Called by the hourly HQ jobs (hq-jobs.yml). Returns how many were queued.
+create or replace function public.trial_reminder_sweep() returns int
+  language plpgsql security definer set search_path = public as $$
+declare r record; n int := 0; nm text; left_days int;
+begin
+  for r in
+    select w.id ws, pl, max((module_state(w.id, m) ->> 'trial_ends')::date) te
+    from workspaces w cross join unnest(array['business', 'pro']) pl cross join lateral unnest(array_remove(riyeser_plan_mods(pl), 'estimate')) m
+    where w.status = 'active' and (w.created_at > now() - interval '100 days' or exists (select 1 from company_modules c where c.workspace_id = w.id and c.status = 'trial'))
+      and module_state(w.id, m) ->> 'status' = 'trial'
+    group by w.id, pl
+  loop
+    continue when r.te is null;
+    left_days := r.te - current_date;
+    continue when left_days not in (14, 3);
+    nm := case r.pl when 'pro' then 'Pro Tools' else 'Business Suite' end;
+    continue when exists (select 1 from email_outbox o where o.workspace_id = r.ws and o.template = 'trial_' || left_days and o.subject like '%' || nm || '%');
+    perform queue_email(m.user_id, null, 'trial_' || left_days, 'Your ' || nm || ' free trial ends in ' || left_days || ' days',
+      'Hi ' || split_part(coalesce(m.display_name, 'there'), ' ', 1) || E',\n\nYour free trial of Riyeser ' || nm || ' ends on ' || to_char(r.te, 'FMDD FMMonth YYYY') ||
+      E'.\n\nTo keep adding new work after that, choose how to pay in your account: https://riyeser.com/link/\n\n' ||
+      E'If you don''t, nothing is deleted: your records stay, and you can still open and print them. Nothing is charged unless you choose to pay.', r.ws, null, null)
+    from members m where m.workspace_id = r.ws and m.role = 'owner';
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+revoke all on function public.trial_reminder_sweep() from public, anon, authenticated;

@@ -43,6 +43,10 @@ const BASE = (process.env.HQ_URL || 'http://127.0.0.1:8090').replace(/\/$/, '');
   check(vers >= 3 && m.includes('New list prices for 2027') && /v2\s*new buyers/.test(m), 'both versions listed, v2 for new buyers');
   check(m.includes('riyeser.com still shows its own copy'), 'warns that the website shows its own copy of the prices');
   await shot(pg, 'prices-published.png');
+  // going back (customer experience brief, A09): v1's prices as a draft, then the same check and publish
+  await pg.click('[data-prback="1"]'); await pg.waitForFunction(() => document.querySelector('#main').textContent.includes('Draft made from v1'));
+  check(!!(await pg.$('#prPublish')) && /Back to v1/.test(await pg.inputValue('#prForm [name=note]')), 'Use these prices again: a draft from v1, published the usual way');
+  await pg.click('#prDiscard'); await pg.waitForFunction(() => document.querySelector('#main').textContent.includes('Draft discarded'));
   // the History has it
   await pg.goto(`${BASE}/hq/?v2=0&demo#/history`); await pg.waitForTimeout(600);
   check(/prices\.publish|Prices|price/i.test(await text('#main')), 'in History');

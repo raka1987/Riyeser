@@ -108,7 +108,7 @@ async function fakeServer(page, opts = {}) {
   });
   return st;
 }
-const signIn = async (pg) => { await pg.waitForSelector('#gf'); if (await pg.$('[data-go=in].on') === null) await pg.click('.gtabs [data-go=in]');
+const signIn = async (pg) => { if (await pg.$('#cmin')) await pg.click('#cmin'); await pg.waitForSelector('#gf'); if (await pg.$('[data-go=in].on') === null) await pg.click('.gtabs [data-go=in]');
   await pg.fill('input[name=email]', user.email); await pg.fill('input[name=password]', 'a-good-password'); await pg.click('button[type=submit]'); };
 const noScroll = async (pg) => { const r = await pg.evaluate(() => [document.documentElement.scrollWidth - innerWidth,
   [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1 && getComputedStyle(e).position !== 'fixed').slice(0, 5).map((e) => `${e.tagName}#${e.id}.${String(e.className).slice(0, 30)}[${e.textContent.trim().slice(0, 30)}] in ${e.parentElement.className}:${Math.round(e.getBoundingClientRect().right)}`)]);
@@ -128,7 +128,7 @@ const noScroll = async (pg) => { const r = await pg.evaluate(() => [document.doc
   const NOT_SOLD = ['invoices', 'pdf', 'documents', 'link-office'];
   const sold = rows.filter(([m]) => !NOT_SOLD.includes(m));
   check(rows.some(([m, l]) => m === 'estimate' && l.length === 2), 'Estimate: Start free + Buy now');
-  check(sold.length >= 6 && sold.every(([m, l]) => l.length === 2 && l[0][0] === 'Start free for 90 days' && l[0][1] === `/link/?signup&add=${m}` && l[1][0] === 'Buy now' && l[1][1] === `/link/?signup&add=${m}&buy=now`),
+  check(sold.length >= 6 && sold.every(([m, l]) => l.length === 2 && l[0][0] === 'Start your free trial' && l[0][1] === `/link/?signup&add=${m}` && l[1][0] === 'Buy now' && l[1][1] === `/link/?signup&add=${m}&buy=now`),
     `pricing rows: Start free + Buy now on every program on sale (${sold.map((r) => r[0]).join(', ')})`);
   check(rows.filter(([m]) => ['invoices', 'pdf', 'documents'].includes(m)).every(([, l]) => l.length === 0), 'Invoices, PDF, Documents: no buy buttons (free until their paid versions are released)');
   // the calculator: the two plans (founding prices from price-manifest.json), users per plan, yearly = 10 months
@@ -136,9 +136,9 @@ const noScroll = async (pg) => { const r = await pg.evaluate(() => [document.doc
   const proF = PM.plans.pro.founding, bizF = PM.plans.business.founding, xu = PM.extra_user, inc = PM.users_included, yr = PM.yearly_months_charged;
   const usd = (n) => `US$${n % 1 ? n.toFixed(2) : n}`;
   await web.check('[data-m=pro]'); await web.check('[data-m=business]');
-  check((await web.textContent('#total')) === `${usd(proF + bizF)} a month`, `calculator: both plans = ${usd(proF + bizF)} a month (${await web.textContent('#total')})`);
+  check((await web.textContent('#total')) === `${usd(proF + bizF)} per business/month`, `calculator: both plans = ${usd(proF + bizF)} a month (${await web.textContent('#total')})`);
   await web.fill('[data-u=business]', String(inc + 2)); await web.dispatchEvent('[data-u=business]', 'input');
-  check((await web.textContent('#total')) === `${usd(proF + bizF + 2 * xu)} a month`, `calculator: 2 extra Business Suite users (${await web.textContent('#total')})`);
+  check((await web.textContent('#total')) === `${usd(proF + bizF + 2 * xu)} per business/month`, `calculator: 2 extra Business Suite users (${await web.textContent('#total')})`);
   await web.check('#yearly');
   check((await web.textContent('#total')) === `${usd((proF + bizF + 2 * xu) * yr)} a year`, `calculator: yearly = ${yr} months (${await web.textContent('#total')})`);
   const pay = await web.getAttribute('#calcpay', 'href'), free = await web.getAttribute('#calcfree', 'href');
@@ -163,9 +163,9 @@ const noScroll = async (pg) => { const r = await pg.evaluate(() => [document.doc
   // ---- 2. sign up keeps the program; sign in opens Add to my plan
   const pg = await newPage(1280); const st = await fakeServer(pg);
   await pg.goto(`${BASE}/pricing.html`); await pg.click('tr[data-row=calls] .buybtns a:has-text("Buy now")');
-  await pg.waitForSelector('#gf'); check((await pg.textContent('#gf h1')).includes('Create your Riyeser account'), 'Buy now -> Create your Riyeser account');
-  await pg.fill('input[name=you]', 'Alex Sample'); await pg.fill('input[name=email]', user.email); await pg.fill('input[name=password]', 'a-good-password'); await pg.fill('input[name=password2]', 'a-good-password');
-  await pg.click('button[type=submit]'); await pg.waitForSelector('#gf .ok');
+  await pg.waitForSelector('#gf'); check((await pg.textContent('#gf h1')).includes('Start your free trial') && await pg.isChecked('[name=plan][value=business]'), 'Buy now -> Start your free trial, with its plan chosen');
+  await pg.fill('input[name=you]', 'Alex Sample'); await pg.fill('input[name=email]', user.email); await pg.fill('input[name=password]', 'a-good-password'); await pg.selectOption('[name=country]', 'Fiji'); await pg.check('[name=terms]');
+  await pg.click('button[type=submit]'); await pg.waitForSelector('#checkmail');
   check(st.signup && st.signup.redirectTo === `${BASE}/link/?signup&add=calls&buy=now`, `the confirmation email comes back with the program (${st.signup && st.signup.redirectTo})`);
   await signIn(pg); await pg.waitForSelector('#apf');
   check(await pg.isChecked('#apf input[value=business]') && !(await pg.isChecked('#apf input[value=pro]')) && await pg.isHidden('#apf [data-row=pro]'), 'after sign-in: Add to my plan, Business Suite (Riyeser Link\'s plan) ticked, Pro Tools one tap away');

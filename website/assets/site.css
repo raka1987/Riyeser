@@ -2236,3 +2236,5 @@ label.check { min-height: 28px; align-items: center; }   /* the calculator's pla
 
 /* Phase 4: one Riyeser blue everywhere (the logo's swoosh, HQ, Riyeser Link's account screens): #0b5cff */
 :root { --r-blue: #0b5cff; --r-pro: #0b5cff; --blue: #0b5cff; }
+/* Customer experience brief: the plan sentence on every paid program's price card */
+.hprice .hp-plan { font-size: 14px; color: var(--text, #2c3a5a); background: var(--r-brand-soft, #e6efff); border-radius: 10px; padding: 8px 10px; margin: 0 0 12px; line-height: 1.45; }
