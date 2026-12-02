@@ -12,7 +12,8 @@ const S = {
   pos: ['green', '<path d="M3 4.5h2.6l2.2 10.5h10.4l2.3-7.8H6.7"/><circle cx="9.3" cy="19.3" r=".9"/><circle cx="16.8" cy="19.3" r=".9"/>'],
   bookings: ['purple', '<rect x="4" y="5.5" width="16" height="15" rx="1.6"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4M7.5 13.8h2.8M13.7 13.8h2.8M7.5 17h2.8M13.7 17h2.8"/>'],
   payroll: ['orange', '<rect x="3.5" y="7" width="17" height="13" rx="1.6"/><path d="M6.5 4.2h11M20.5 11.5H16a1.2 1.2 0 0 0-1.2 1.2v1.6a1.2 1.2 0 0 0 1.2 1.2h4.5"/>'],
-  link: ['sky', '<path d="M8.6 3.8H6a1.7 1.7 0 0 0-1.7 1.9 15.5 15.5 0 0 0 14 14 1.7 1.7 0 0 0 1.9-1.7v-2.6a1.2 1.2 0 0 0-.9-1.2l-3-.8a1.2 1.2 0 0 0-1.2.4l-1.2 1.4a11 11 0 0 1-5-5l1.4-1.2a1.2 1.2 0 0 0 .4-1.2l-.8-3a1.2 1.2 0 0 0-1.2-.9z"/><path d="M14.5 3.5a6.5 6.5 0 0 1 6 6M14.5 7a3 3 0 0 1 2.5 2.5"/>'],
+  // Riyeser Link Chat (3 Dec 2026): a chat bubble (it was a phone handset while Link also made calls)
+  link: ['sky', '<path d="M20 11.5c0 4.1-3.6 7.5-8 7.5a8.6 8.6 0 0 1-3.7-.8L4 19.5l1.2-3.6A7 7 0 0 1 4 11.5C4 7.4 7.6 4 12 4s8 3.4 8 7.5z"/><path d="M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01"/>'],
   'link-office': ['sky', '<rect x="3.5" y="4.5" width="17" height="13.5" rx="1.6"/><rect x="7" y="7.5" width="10" height="3.6" rx=".6"/><path d="M7 14.5h2M11 14.5h2M15 14.5h2M6.5 18v2.5M17.5 18v2.5"/>'],
   central: ['blue', '<rect x="4" y="4" width="7" height="7" rx="1.2"/><rect x="13" y="4" width="7" height="7" rx="1.2"/><rect x="4" y="13" width="7" height="7" rx="1.2"/><rect x="13" y="13" width="7" height="7" rx="1.2"/>'],
   'as-built': ['slate', '<rect x="3.5" y="3.5" width="17" height="17" rx="1.2"/><path d="M10 3.5v17M3.5 12H10M10 14h10.5M15 3.5V8h5.5"/>'],
@@ -58,7 +59,7 @@ const PRODUCT_ICON = { qr: 'tool-qr', convert: 'tool-convert', calc: 'tool-calc'
   image: 'tool-image', transfer: 'tool-transfer', forms: 'tool-forms', invoices: 'invoices', 'accounting-basics': 'accounting-basics', basic: 'accounting-basics', pdf: 'pdf',
   documents: 'documents', 'desk-assistant': 'documents', estimate: 'estimate', inspect: 'inspect', assets: 'assets', sign: 'sign', vault: 'vault', reports: 'reports', fleet: 'fleet',
   compliance: 'compliance', desk: 'desk', draw: 'draw', automate: 'automate', accounting: 'accounting', plus: 'accounting', payroll: 'payroll', pos: 'pos', bookings: 'bookings',
-  link: 'link', calls: 'link', team: 'team', 'link-office': 'link-office', central: 'central', services: 'as-built', as_built: 'as-built', asbuilt: 'as-built',
+  link: 'link', calls: 'link', team: 'link', 'link-office': 'link-office', central: 'central', services: 'as-built', as_built: 'as-built', asbuilt: 'as-built',
   'control-centre': 'control-centre', hq: 'hq', 'my-riyeser': 'my-riyeser', help: 'help-centre', free: 'col-free-tools', pro: 'col-pro-tools', business: 'col-business-tools' };
 for (const m of ['assets', 'desk', 'sign', 'inspect', 'vault', 'reports', 'fleet', 'compliance', 'automate', 'draw']) PRODUCT_ICON[`pro_${m}`] = m;
 const tile = (color, body, { tileFill = '#F1F3F6', border = '#E2E6EC', sw = 1.7, at = 14, k = 1.5 } = {}) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">`

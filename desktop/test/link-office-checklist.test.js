@@ -1,3 +1,5 @@
+// Calls and Riyeser Link Office are off for customers (owner, 3 Dec 2026); these tests switch them back on.
+globalThis.__RIYESER_CALLS_ON = true;
 // The Riyeser Link Office capability checklist (link-office-checklist.js): every line names a test that exists, and
 // the few admin actions that had no test of their own get one here. Phase 0 of the Control centre: nothing in Link
 // Office changes; this is what has to keep passing while phone administration moves into Communications.

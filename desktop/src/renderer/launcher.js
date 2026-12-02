@@ -145,12 +145,12 @@
       return { kind: p.id === 'team' ? 'team' : 'open', id: p.id, name: names[p.id] || p.name, full: p.full, line: l.text, tone: l.tone,
         update: upFor.has(p.id) ? upFor.get(p.id).to : null, jobs: jobsFor(p.id, has) };
     });
-    // A business PC always has Riyeser Link (its own app when installed, else Central's Link window), as before.
+    // A business PC always has Riyeser Link Chat (its own app when installed, else Central's Link window), as before.
     const who = ctx.audience && ctx.audience.who;
     if (who && who !== 'individual' && !has('team')) {
       const l = liveLine('team', c);
       const at = out.findIndex((t) => ORDER.indexOf(t.id) > ORDER.indexOf('team'));
-      const t = { kind: 'team', id: 'team', name: names.team || 'Link', full: 'Riyeser Link', line: l.text, tone: l.tone, update: null, jobs: [], window: true };
+      const t = { kind: 'team', id: 'team', name: names.team || 'Link', full: 'Riyeser Link Chat', line: l.text, tone: l.tone, update: null, jobs: [], window: true };
       if (at < 0) out.push(t); else out.splice(at, 0, t);
     }
     // On the plan, not on this PC yet: a quiet tile that installs it.

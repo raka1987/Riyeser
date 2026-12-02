@@ -20,7 +20,7 @@ select public.join_team(:'bizcode', 'Sam');
 -- staff can't make codes; nor can an admin make an admin code
 select pg_temp.refused(format('select public.person_invite_create(%L, %L, %L, false, null, null, null, null)', :'ws', 'Kim', 'staff'), 'staff making a code');
 
--- the owner makes a code for Kim: POS and Riyeser Link, cashier permissions, extension 150
+-- the owner makes a code for Kim: POS and Riyeser Link Chat, cashier permissions, extension 150
 select pg_temp.as_user('11111111-1111-1111-1111-111111111111');
 select (public.person_invite_create(:'ws', 'Kim Cashier', 'sales', false, null, array['pos', 'link'],
         '{"sales": 2, "stock": 1, "setup": 0}'::jsonb, 150))->>'code' as kimcode \gset

@@ -44,6 +44,7 @@ async function contrast(pg, sel) {
   const over = (p) => p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   try {
     const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, permissions: ['microphone', 'camera'] });
+    await ctx.addInitScript(() => { window.__RIYESER_CALLS_ON = true; });   // calls are off for customers (3 Dec 2026); these tests keep them working
     const pg = await ctx.newPage(); watch(pg, 'me');
     await pg.goto(DEMO); await pg.waitForSelector('#lkshell .item');
 
@@ -206,7 +207,7 @@ async function contrast(pg, sel) {
     await sam.click('[data-dm="u-me"]'); await sam.click('#callbtn'); await sam.click('#calldm'); assert.ok(await until(pg, 'incoming'));
     assert.match(await pg.title(), /^📞 Incoming call from Sam Taylor \(ext\. 102\)/);
     await pg.click('#c-dec'); assert.ok(await until(sam, 'ended')); assert.match(await sam.evaluate(() => window.RiyeserTeam.calls.current.note), /declined the call/);
-    await pg.waitForTimeout(2700); assert.match(await pg.title(), /Riyeser Link$/);
+    await pg.waitForTimeout(2700); assert.match(await pg.title(), /Riyeser Link Chat$/);
     await pg.click('#tbcalls'); assert.match(await itext(pg, '.lk-callrow'), /Sam Taylor .* Declined/); await pg.click('#vclose');
     // Busy / Do not disturb, At lunch, Unavailable: calls don't ring you; Sam is told before it rings, and nothing rings here
     for (const st of ['dnd', 'lunch', 'unavailable']) {
@@ -296,7 +297,7 @@ async function contrast(pg, sel) {
 
     // 12. phone width: one panel at a time, with back buttons, no sideways scroll
     for (const theme of ['dark', 'light']) {
-      const mc = await b.newContext({ ...devices['iPhone 13'], permissions: ['microphone'] });
+      const mc = await b.newContext({ ...devices['iPhone 13'], permissions: ['microphone'] }); await mc.addInitScript(() => { window.__RIYESER_CALLS_ON = true; });
       await mc.addInitScript((t) => { try { localStorage.setItem('riyeser.link.look', JSON.stringify({ theme: t, accent: 'purple' })); } catch { /* */ } }, theme);
       const ph = await mc.newPage(); watch(ph, 'phone-' + theme); await ph.goto(DEMO); await ph.waitForSelector('#side .item');
       assert.strictEqual(await ph.viewportSize().width, 390);
@@ -360,7 +361,7 @@ async function contrast(pg, sel) {
       });
       return st;
     };
-    const fp = await b.newPage({ viewport: { width: 1366, height: 860 } }); watch(fp, 'server');
+    const fp = await b.newPage({ viewport: { width: 1366, height: 860 } }); await fp.addInitScript(() => { window.__RIYESER_CALLS_ON = true; }); watch(fp, 'server');
     const fs = await fake(fp, false);
     await fp.goto(BASE + '/link/'); await fp.waitForSelector('#gf');
     assert.deepStrictEqual(await fp.evaluate(() => [document.documentElement.dataset.theme, document.documentElement.dataset.scope]), ['light', 'acct'], 'sign-in stays light');
@@ -408,7 +409,7 @@ async function contrast(pg, sel) {
     await fp.screenshot({ path: out + '/link-server.png' });
     console.log('pretend server: presence, reactions, pins, files, look: ok');
 
-    const op = await b.newPage({ viewport: { width: 1280, height: 860 } }); watch(op, 'old db');
+    const op = await b.newPage({ viewport: { width: 1280, height: 860 } }); await op.addInitScript(() => { window.__RIYESER_CALLS_ON = true; }); watch(op, 'old db');
     const os = await fake(op, true); user.user_metadata = {};
     await op.goto(BASE + '/link/?chat'); await op.waitForSelector('#gf'); await op.fill('input[name=email]', user.email); await op.fill('input[name=password]', 'a-good-password'); await op.click('button[type=submit]');
     await op.waitForSelector('#txt');

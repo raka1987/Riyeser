@@ -5,7 +5,7 @@
 // Suite; any program of a plan comes with the whole plan. Each program's entry is its plan's founding price.
 const PRICE = Object.freeze({
   invoices: 15, basic: 15, pdf: 15, documents: 15, estimate: 15, as_built: 15,   // Pro Tools
-  plus: 25, bookings: 25, calls: 25, payroll: 25, pos: 25,                       // Business Suite (calls = Riyeser Link)
+  plus: 25, bookings: 25, calls: 25, payroll: 25, pos: 25,                       // Business Suite (calls = Riyeser Link Chat)
   users_included: 5,
   extra_user: 5,
   tills_included: 2,
@@ -19,7 +19,7 @@ const PLANS = Object.freeze([
 ]);
 const FOUNDING = Object.freeze({ places: 500, months: 12 });
 // The paid programs, in the order they're listed (the same as website/prices.mjs PAID).
-const PAID = [['invoices', 'Invoices'], ['basic', 'Accounting Basics'], ['plus', 'Accounting Plus'], ['bookings', 'Bookings'], ['calls', 'Riyeser Link'], ['payroll', 'Payroll'], ['pos', 'POS'], ['as_built', 'As Built'], ['estimate', 'Riyeser Estimate'], ['pdf', 'PDF'], ['documents', 'Documents']];
+const PAID = [['invoices', 'Invoices'], ['basic', 'Accounting Basics'], ['plus', 'Accounting Plus'], ['bookings', 'Bookings'], ['calls', 'Riyeser Link Chat'], ['payroll', 'Payroll'], ['pos', 'POS'], ['as_built', 'As Built'], ['estimate', 'Riyeser Estimate'], ['pdf', 'PDF'], ['documents', 'Documents']];
 const BUNDLES = []; // no bundles: the two plans replaced them
 const usd = (n) => `US$${n % 1 ? n.toFixed(2) : n}`;
 const monthly = (id) => `${usd(PRICE[id])}/month`;

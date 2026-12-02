@@ -1,4 +1,4 @@
-// Riyeser Link for Windows (formerly Riyeser Team): the chat and calls (riyeser.com/link) as its own desktop app.
+// Riyeser Link Chat for Windows (formerly Riyeser Team): the chat and calls (riyeser.com/link) as its own desktop app.
 // It sits by the clock and starts with Windows, so messages and calls reach people even when no other Riyeser
 // program is open. Closing the window keeps it running (Quit from the tray icon closes it). The unread count shows
 // on the taskbar icon, and an incoming call brings the window forward.
@@ -7,11 +7,11 @@ const path = require('path');
 
 const SITE = 'https://riyeser.com';
 const TEAM = `${SITE}/link/`;
-const NAME = 'Riyeser Link';
+const NAME = 'Riyeser Link Chat';
 const ours = (url) => { try { return new URL(url).origin === SITE; } catch { return false; } };
 // riyeser.com/link/ is the app; riyeser.com/team/ (its old address) still is too, so both stay in this window.
 const inApp = (url) => { try { const u = new URL(url); return u.origin === SITE && (u.pathname.startsWith('/link/') || u.pathname.startsWith('/team/')); } catch { return false; } };
-// The unread count from the page title: "(3) Riyeser Link", or "(3) Riyeser Team" from the page before the rename.
+// The unread count from the page title: "(3) Riyeser Link Chat", or "(3) Riyeser Team" from the page before the rename.
 const unreadFrom = (title) => Number((/^\((\d+)\)\s*Riyeser (?:Link|Team)\b/.exec(title || '') || [])[1] || 0);
 
 app.setName(NAME);
@@ -59,7 +59,7 @@ function createWindow() {
   win.webContents.on('page-title-updated', (_e, title) => {
     const n = unreadFrom(title);
     if (n !== lastUnread) { lastUnread = n; if (process.platform === 'win32') win.setOverlayIcon(badge(n), n ? `${n} unread` : ''); if (tray) tray.setToolTip(n ? `${NAME} · ${n} unread` : NAME); }
-    if (/^📞/.test(title)) {   // an incoming call: bring Riyeser Link forward
+    if (/^📞/.test(title)) {   // an incoming call: bring Riyeser Link Chat forward
       if (win.isMinimized()) win.restore();
       win.show(); win.focus(); win.flashFrame(true);
     }

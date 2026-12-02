@@ -478,7 +478,7 @@ do $$ declare l json; m numeric; begin
   assert (l -> 'modules' -> 'payroll' ->> 'status') = 'cancelled' and not (l -> 'modules' -> 'payroll' ->> 'active')::boolean, 'payroll cancelled, ended';
   assert (l ->> 'extra_companies')::int = 1, 'extra companies';
   m := ((public.hq_company_licence(current_setting('test.ws_c')::uuid)) ->> 'monthly')::numeric;
-  assert m = (29 + 2 * 5) + (49 + 2 * 5) + 10, format('monthly estimate (US$): Pro Tools 29 (Basics) + Business Suite 49 (Riyeser Link, paid earlier), each with 5 + 2 extra users at 5, + 1 company 10 = 108, got %s', m);
+  assert m = (29 + 2 * 5) + (49 + 2 * 5) + 10, format('monthly estimate (US$): Pro Tools 29 (Basics) + Business Suite 49 (Riyeser Link Chat, paid earlier), each with 5 + 2 extra users at 5, + 1 company 10 = 108, got %s', m);
   assert ((public.hq_licences()) ->> 'monthly_estimate')::numeric >= 108, 'total estimate';
   assert ((public.hq_licences()) ->> 'early_bird_left')::int = 500, 'founding places';
 end $$;
@@ -490,7 +490,7 @@ do $$ begin
   assert public.riyeser_bill(array['basic'], 3, 0, 'monthly', false) = 29, 'Basics = Pro Tools 29';
   assert public.riyeser_bill(array['basic'], 1, 0, 'monthly', false) = 29, 'fewer than 5 people is still 29';
   assert public.riyeser_bill(array['basic', 'plus'], 3, 0, 'monthly', false) = 78, 'Basics and Plus = both plans: 29 + 49';
-  assert public.riyeser_bill(array['calls'], 4, 0, 'monthly', false) = 49, 'Riyeser Link alone = Business Suite';
+  assert public.riyeser_bill(array['calls'], 4, 0, 'monthly', false) = 49, 'Riyeser Link Chat alone = Business Suite';
   assert public.riyeser_bill(array['plus'], 7, 0, 'monthly', false) = 59, '7 people: 49 + 2 x 5';
   assert public.riyeser_bill(array['plus'], 7, 0, 'monthly', true) = 35, 'founding, 7 people: 25 + 2 x 5';
   assert public.riyeser_bill(array['pos'], 12, 0, 'monthly', true) = 60, 'founding, 12 people: 25 + 7 x 5';
@@ -543,7 +543,7 @@ end $$;
 select public.hq_set_plan(:'ws_c', 2, 1, 'yearly', true);
 do $$ begin assert ((public.hq_company_licence(current_setting('test.ws_c')::uuid)) ->> 'monthly')::numeric = 58.33,
   format('yearly founding, got %s', (public.hq_company_licence(current_setting('test.ws_c')::uuid)) ->> 'monthly'); end $$;
--- Riyeser Link Plus (was Team Calls) via the licence: cancelled and unpaid -> no calls; the old button sets it paid again
+-- Riyeser Link Chat Plus (was Team Calls) via the licence: cancelled and unpaid -> no calls; the old button sets it paid again
 select public.hq_set_module(:'ws_c', 'calls', 'cancelled', null, null);
 select pg_temp.as_user('66666666-6666-6666-6666-666666666666');
 do $$ begin assert not public.calls_allowed(current_setting('test.ws_c')::uuid), 'calls off when cancelled'; end $$;
@@ -969,7 +969,7 @@ insert into public.members (workspace_id, user_id, display_name, role) values
 update public.workspaces set warned_7_at = now() - interval '8 days' where id = 'f0000000-0000-4000-8000-000000000003';
 insert into public.channels (id, workspace_id, kind, name) values ('f1000000-0000-4000-8000-000000000003', 'f0000000-0000-4000-8000-000000000003', 'channel', 'general');
 insert into public.messages (channel_id, workspace_id, user_id, body) values ('f1000000-0000-4000-8000-000000000003', 'f0000000-0000-4000-8000-000000000003', 'e1e1e1e1-0000-4000-8000-000000000003', 'Pat''s private note');
--- Sample Plumbing pays for Riyeser Link Plus: never closed, however long it's quiet
+-- Sample Plumbing pays for Riyeser Link Chat Plus: never closed, however long it's quiet
 update public.workspaces set last_active_at = now() - interval '2 years' where id = :'ws_a';
 set role authenticated;
 do $$ begin begin perform public.hq_inactivity_sweep(); raise exception 'a signed-in user ran the sweep';
@@ -1868,7 +1868,7 @@ do $$ begin
 end $$;
 reset role;
 
--- ===== Riyeser Link: My phone (everyone sees their own extension, phones and password; Do not disturb for themselves)
+-- ===== Riyeser Link Chat: My phone (everyone sees their own extension, phones and password; Do not disturb for themselves)
 reset role;
 insert into auth.users values ('c0c0c0c0-0000-4000-8000-000000000008', 'kai@link.test'), ('c0c0c0c0-0000-4000-8000-000000000009', 'noext@link.test');
 insert into public.members (workspace_id, user_id, display_name, role, extension) values (:'ws_l', 'c0c0c0c0-0000-4000-8000-000000000008', 'Kai Member', 'member', 102),
@@ -2305,7 +2305,7 @@ select pg_temp.as_user('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'); set role authent
 do $$ begin assert (select count(*) from public.messages) = 0, 'HQ staff see no chat messages'; end $$;
 reset role;
 
--- ===== Riyeser Link: workspace (presence, reactions, pins, files)
+-- ===== Riyeser Link Chat: workspace (presence, reactions, pins, files)
 -- A fresh business (Pip owner, Quinn member, Rua member) and another business (Sol). Made directly, as the database owner.
 reset role;
 insert into auth.users (id, email) values ('a7a7a7a1-0000-4000-8000-000000000001', 'pip@lk.test'), ('a7a7a7a2-0000-4000-8000-000000000002', 'quinn@lk.test'),
@@ -2453,7 +2453,7 @@ end $$;
 select pg_temp.as_user('a7a7a7a4-0000-4000-8000-000000000004');
 do $$ begin assert (select count(*) from storage.objects) = 0, 'another business sees no files'; end $$;
 
--- file storage: 20 GB a business with Riyeser Link, plus extra from HQ. Going over is refused; with Link off nothing new can
+-- file storage: 20 GB a business with Riyeser Link Chat, plus extra from HQ. Going over is refused; with Link off nothing new can
 -- be uploaded (read-only); nothing is deleted.
 reset role;
 insert into public.company_modules (workspace_id, module, status) values (current_setting('lk.a')::uuid, 'calls', 'cancelled')
@@ -2461,13 +2461,13 @@ insert into public.company_modules (workspace_id, module, status) values (curren
 update public.workspaces set calls_paid_until = null where id = current_setting('lk.a')::uuid;
 select pg_temp.as_user('a7a7a7a3-0000-4000-8000-000000000003'); set role authenticated;   -- Rua (member)
 do $$ declare a text := current_setting('lk.a'); g text := current_setting('lk.g'); gb bigint := 1073741824; begin
-  assert public.link_storage_limit(a::uuid) = 20 * gb, 'Riyeser Link: 20 GB';
+  assert public.link_storage_limit(a::uuid) = 20 * gb, 'Riyeser Link Chat: 20 GB';
   assert not public.link_storage_fits(a::uuid, 1), 'Link off: no room for anything new';
   begin insert into storage.objects (bucket_id, name, metadata) values ('link-files', a || '/' || g || '/aaaaaaaa00000000/off.zip', jsonb_build_object('size', 10));
     raise exception 'uploaded with Link off';
   exception when insufficient_privilege then null; end;
 end $$;
--- Riyeser Link on (trial): uploads up to 20 GB
+-- Riyeser Link Chat on (trial): uploads up to 20 GB
 reset role;
 update public.company_modules set status = 'trial', trial_ends = current_date + 10 where workspace_id = current_setting('lk.a')::uuid and module = 'calls';
 select pg_temp.as_user('a7a7a7a3-0000-4000-8000-000000000003'); set role authenticated;
@@ -2512,12 +2512,12 @@ do $$ declare j json; gb bigint := 1073741824; a uuid := current_setting('lk.a')
   begin perform public.hq_grant_storage(a, 5, ''); raise exception 'no reason';
   exception when others then assert sqlerrm like 'Say why%', sqlerrm; end;
   j := public.hq_grant_storage(a, 5, 'Lots of site drawings');
-  assert (j ->> 'limit')::bigint = 25 * gb and (j ->> 'extra_gb')::int = 5, format('Riyeser Link 20 + 5 extra: %s', j);
+  assert (j ->> 'limit')::bigint = 25 * gb and (j ->> 'extra_gb')::int = 5, format('Riyeser Link Chat 20 + 5 extra: %s', j);
   assert exists (select 1 from pg_temp.audit('licence.storage') x where x.details ->> 'reason' = 'Lots of site drawings'), 'in the HQ history';
   j := public.hq_company_page(a) -> 'storage';
   assert (j ->> 'used')::bigint = gb * 11 / 4, format('HQ storage card: %s', j);
 end $$;
--- Riyeser Link ends: still 20 + extra GB, nothing is deleted, and "over 80%" finds it in HQ's Companies list
+-- Riyeser Link Chat ends: still 20 + extra GB, nothing is deleted, and "over 80%" finds it in HQ's Companies list
 reset role;
 insert into storage.objects (bucket_id, name, metadata) select 'link-files', current_setting('lk.a') || '/' || current_setting('lk.g') || '/aaaaaaaa44444444/site.zip',
   jsonb_build_object('size', 17::bigint * 1073741824);
@@ -2578,7 +2578,7 @@ do $$ begin
 end $$;
 reset role;
 
--- ===== Riyeser Link: the channel menu (rename, topic, archive / bring back, mute, leave; #general protected)
+-- ===== Riyeser Link Chat: the channel menu (rename, topic, archive / bring back, mute, leave; #general protected)
 -- Channel Menu Co: Ola (owner), Pita (admin), Mele (member, made #jobs), Tui (member). Vai owns another business.
 reset role;
 insert into auth.users (id, email) values ('c4c4c4c1-0000-4000-8000-000000000001', 'ola@cm.test'), ('c4c4c4c2-0000-4000-8000-000000000002', 'pita@cm.test'),
@@ -2732,7 +2732,7 @@ do $$ declare j uuid := current_setting('cm.j')::uuid; begin
   -- nobody can write a line themselves, or change one
   begin insert into public.messages (channel_id, workspace_id, body, system) values (j, current_setting('cm.a')::uuid, 'renamed #x to #y', '{"kind": "rename"}');
     raise exception 'wrote a system line';
-  exception when others then assert sqlerrm like 'Only Riyeser Link adds%', sqlerrm; end;
+  exception when others then assert sqlerrm like 'Only Riyeser Link Chat adds%', sqlerrm; end;
   begin update public.messages set body = 'renamed it to #fun' where channel_id = j and system ->> 'kind' = 'rename'; raise exception 'edited a system line';
   exception when others then assert sqlerrm like 'This line can''t be changed%', sqlerrm; end;
   begin perform public.channel_note(j, current_setting('cm.a')::uuid, 'rename', '{}', 'x'); raise exception 'called channel_note';
@@ -2853,7 +2853,7 @@ do $$ declare a uuid := current_setting('pay.a')::uuid; q json; begin
   q := public.billing_quote(a, array['basic', 'plus', 'plus', 'link'], 3, 'yearly');
   assert (q ->> 'first_amount')::numeric = 400 and (q ->> 'amount')::numeric = 780 and (q ->> 'early_cycles')::int = 1 and json_array_length(q -> 'modules') = 18,
     format('Basics and Plus = both plans; free programs ignored; yearly = 10 months: the first year 400 (founding), then 780: %s', q);
-  -- pricing v4: users per plan, POS registers; Business Suite counts at least everyone in the business (Riyeser Link)
+  -- pricing v4: users per plan, POS registers; Business Suite counts at least everyone in the business (Riyeser Link Chat)
   q := public.billing_quote(a, array['basic', 'pos', 'calls'], 3, 'monthly', '{"basic": 6, "calls": 1}', 3);
   assert (q ->> 'tills')::int = 3 and (q -> 'users' ->> 'pro')::int = 6 and (q -> 'users' ->> 'business')::int = (select count(*) from public.members where workspace_id = a)
     and (q ->> 'first_amount')::numeric = 15 + 5 + 25 + 15 + 5 * greatest(0, (q -> 'users' ->> 'business')::int - 5)
@@ -3496,7 +3496,7 @@ do $$ begin
   assert exists (select 1 from public.email_outbox where template = 'ticket_reply' and to_address = 'mere@guest.test' and body_text like '%receipts on%'), 'S3 the reply is emailed';
 end $$;
 reset role;
--- Pricing v2: Riyeser Link is a paid program (module 'calls'). Off: chat is read-only (reading works, sending, editing
+-- Pricing v2: Riyeser Link Chat is a paid program (module 'calls'). Off: chat is read-only (reading works, sending, editing
 -- and reactions don't); nothing is deleted.
 select set_config('v2.ws', :'ws_a', false), set_config('v2.gen', :'gen_a', false);
 insert into public.company_modules (workspace_id, module, status) values (:'ws_a', 'calls', 'cancelled')
@@ -3517,7 +3517,7 @@ update public.company_modules set status = 'trial', trial_ends = current_date + 
 select pg_temp.as_user('11111111-1111-1111-1111-111111111111'); set role authenticated;
 do $$ declare ws uuid := current_setting('v2.ws')::uuid; ch uuid := current_setting('v2.gen')::uuid; begin
   assert (public.team_features(ws) ->> 'link')::boolean, 'Link on (trial)';
-  insert into public.messages (channel_id, workspace_id, body) values (ch, ws, 'Back on Riyeser Link');
+  insert into public.messages (channel_id, workspace_id, body) values (ch, ws, 'Back on Riyeser Link Chat');
 end $$;
 reset role;
 -- the accountant or bookkeeper is free: one of them doesn't count as a Link user
@@ -3526,7 +3526,7 @@ do $$ declare ws uuid := current_setting('v2.ws')::uuid; n int := (select count(
   update public.members set job_role = 'bookkeeper' where workspace_id = ws and role <> 'owner'
     and user_id = (select user_id from public.members where workspace_id = ws and role <> 'owner' order by joined_at limit 1);
   assert public.link_people(ws) = n - 1, 'the bookkeeper is free';
-  assert public.module_label('calls') = 'Riyeser Link', 'calls is shown as Riyeser Link';
+  assert public.module_label('calls') = 'Riyeser Link Chat', 'calls is shown as Riyeser Link Chat';
   update public.members set job_role = 'staff' where workspace_id = ws and job_role = 'bookkeeper';
 end $$;
 -- Existing businesses that used Link chat for free get 90 days from when the new file is first run, once.
@@ -3546,7 +3546,7 @@ do $$ declare old uuid; paid uuid; long uuid; begin
   perform public.pricing_v2_link_trial();   -- re-running the file: nothing is reset
   assert (public.module_state(old, 'calls') ->> 'trial_ends')::date = current_date + 5, 'only once';
 end $$;
--- ===== Riyeser Link: your status (At lunch until 1pm, Busy / Do not disturb doesn't ring, On a call from a desk phone)
+-- ===== Riyeser Link Chat: your status (At lunch until 1pm, Busy / Do not disturb doesn't ring, On a call from a desk phone)
 -- and admins: only the owner can make or take away an admin. Uses Sample Link Co (Pip owner, Quinn and Rua members).
 reset role; set role authenticated;
 select pg_temp.as_user('a7a7a7a2-0000-4000-8000-000000000002');

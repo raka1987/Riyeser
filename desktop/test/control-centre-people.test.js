@@ -1,3 +1,5 @@
+// Calls and Riyeser Link Office are off for customers (owner, 3 Dec 2026); these tests switch them back on.
+globalThis.__RIYESER_CALLS_ON = true;
 // Control centre → People, phase 3: Add a person (a one-time join code with their programs and access already set),
 // Join codes, and each person's programs and what they can do, in one place. The database side (who may make, cancel
 // and use codes; the 10-a-hour limit; History) is tested in website/team/test/person-codes-test.sql.

@@ -65,13 +65,13 @@ const localPrograms = () => path.join(process.env.LOCALAPPDATA || path.join(os.h
 // ---------- the programs ----------
 const PROGRAMS = [
   // Free invoicing on its own (free forever). Opens the same company files as Accounting and installs next to it.
-  // Riyeser Link (formerly Riyeser Team) as its own desktop app (chat and calls, a paid program). When it's installed,
+  // Riyeser Link Chat (formerly Riyeser Team) as its own desktop app (chat and calls, a paid program). When it's installed,
   // the Link button opens it. Its folder and program file kept the old names (riyeser-team, Riyeser Team.exe) so it
-  // updates in place; the Start menu and desktop shortcuts are called Riyeser Link now (Riyeser Team before 1.1).
-  { id: 'team', name: 'Link', full: 'Riyeser Link', icon: '💬', desc: 'Chat, calls and desk phones for your business. Free for 90 days.',
-    dirs: ['riyeser-team', 'Riyeser Team'], exes: ['Riyeser Team.exe'], links: ['Riyeser Link', 'Riyeser Team'], quitArg: true },   // quitArg: --quit closes it (Fresh start)
-  // Riyeser Link Office: the office phone system, with Riyeser Link. Installs for the whole PC (Program Files).
-  { id: 'linkoffice', name: 'Link Office', full: 'Riyeser Link Office', icon: '☎', desc: 'Your business\'s phone lines: the office phone system, with desk phones, extensions and ring groups. Comes with Riyeser Link.',
+  // updates in place; the Start menu and desktop shortcuts are called Riyeser Link Chat now (Riyeser Team before 1.1).
+  { id: 'team', name: 'Link Chat', full: 'Riyeser Link Chat', icon: '💬', desc: 'Business chat for your team. Free for 90 days.',
+    dirs: ['riyeser-team', 'Riyeser Team'], exes: ['Riyeser Team.exe'], links: ['Riyeser Link Chat', 'Riyeser Link', 'Riyeser Team'], quitArg: true },   // quitArg: --quit closes it (Fresh start)
+  // Riyeser Link Office: the office phone system, with Riyeser Link Chat. Installs for the whole PC (Program Files).
+  { id: 'linkoffice', name: 'Link Office', full: 'Riyeser Link Office', icon: '☎', desc: 'Your business\'s phone lines: the office phone system, with desk phones, extensions and ring groups. Comes with Riyeser Link Chat.',
     dirs: ['Riyeser Link Office', 'riyeser-linkoffice'], exes: ['Riyeser Link Office.exe'], links: ['Riyeser Link Office'], machine: true, quitArg: true },
   { id: 'invoices', name: 'Invoices', full: 'Riyeser Invoices', icon: '🧾', desc: 'Quotes, invoices, customers and getting paid. Free forever.',
     dirs: ['Riyeser Invoices'], exes: ['Riyeser Invoices.exe'], links: ['Riyeser Invoices'], pages: ['invoice'] },
@@ -146,7 +146,11 @@ function locate(p) {
   }
   return null;
 }
-const programList = () => PROGRAMS.map((p) => {
+// Owner, 3 Dec 2026: Riyeser Link Office is off while it's redesigned. Central doesn't offer it (only a PC that already has
+// it still sees it, so it can be removed). Set LINK_OFFICE_ON back to true when the new version ships.
+const LINK_OFFICE_ON = false;
+const offered = (p) => LINK_OFFICE_ON || p.id !== 'linkoffice' || !!locate(p);
+const programList = () => PROGRAMS.filter(offered).map((p) => {
   const exe = locate(p);
   // Not installed: listed under "More Riyeser apps" (As Built can still be opened online from there).
   if (p.url && !exe) return { id: p.id, name: p.name, full: p.full, icon: p.icon, desc: p.desc, status: 'missing', online: p.url, where: p.url.replace(/^https?:\/\//, '') };
@@ -889,7 +893,7 @@ function registerIpc() {
       planKnown: !!(lic.online && lic.online.modules), plan, role: role || 'everything', roleChosen: !!role, secondPc: pc.origin === 'joined',
       roles: firstRun.ROLES.map(({ id, title, sub }) => ({ id, title, sub, programs: firstRun.forRole(plan, id) })),
       individual: firstRun.INDIVIDUAL.filter((id) => programIds.includes(id)), individualDefault: firstRun.INDIVIDUAL_DEFAULT,
-      programs: PROGRAMS.filter((p) => programIds.includes(p.id)).map((p) => ({ id: p.id, name: p.name, full: p.full, desc: p.desc, elevate: !!(updates.PRODUCTS.find((x) => x.id === p.id) || {}).elevate })),
+      programs: PROGRAMS.filter((p) => programIds.includes(p.id) && offered(p)).map((p) => ({ id: p.id, name: p.name, full: p.full, desc: p.desc, elevate: !!(updates.PRODUCTS.find((x) => x.id === p.id) || {}).elevate })),
       installed: installedNow(), run, summary: run ? firstRun.summary(run) : null, online: firstRunDriver.isOnline(),
       currencies: firstRun.CURRENCIES, countryCurrency: firstRun.COUNTRY_CURRENCY };
   };
@@ -1054,7 +1058,7 @@ function registerIpc() {
     if (!/^T-\d{1,12}$/.test(String(ref || ''))) throw new Error('That request number doesn\'t look right.');
     return shell.openExternal(`https://riyeser.com/link/?help#${ref}`).then(() => true);
   });
-  // Riyeser Link: its own app when it's installed (it rings by itself), otherwise Central's own Link window.
+  // Riyeser Link Chat: its own app when it's installed (it rings by itself), otherwise Central's own Link window.
   handle('central:team', async () => { const exe = teamApp(); if (exe) { const err = await shell.openPath(exe); if (err) throw new Error(err); return true; } return openTeam(); });
   handle('search:find', (opts) => {
     // Search uses Desk Assistant's file list: nothing (not an old list) when it isn't installed.
@@ -1164,7 +1168,7 @@ function registerIpc() {
     if (!ok) return [];
     return sources.findCustomers(demoOn() ? demo.demoAccountingDb() : sources.accountingDbPath(), String(q || '').slice(0, 80));
   });
-  // The Admin panel's links to Riyeser Link (people, join requests, phones and branches): only these places.
+  // The Admin panel's links to Riyeser Link Chat (people, join requests, phones and branches): only these places.
   handle('central:openWeb', (what) => {
     const url = { signup: 'https://riyeser.com/link/?signup', people: 'https://riyeser.com/link/', requests: 'https://riyeser.com/link/?requests', phones: 'https://riyeser.com/link/?phones', requestsHelp: 'https://riyeser.com/link/?help', bookings: 'https://riyeser.com/link/bookings/' }[String(what)];
     if (!url) throw new Error('Unknown page.');
@@ -1174,11 +1178,11 @@ function registerIpc() {
   handle('file:reveal', (p) => { shell.showItemInFolder(p); return true; });
 }
 
-// Riyeser Link (chat, formerly Riyeser Team) in its own window. It's the online chat at riyeser.com/link, with its
+// Riyeser Link Chat (chat, formerly Riyeser Team) in its own window. It's the online chat at riyeser.com/link, with its
 // sign-in kept in its own storage (still called riyeser-team) so it stays signed in. Links open in the web browser.
 const TEAM_URL = 'https://riyeser.com/link/';
 let teamWin = null; let quitting = false;
-// Microphone and camera (for Riyeser Link calls) and notifications, only for riyeser.com, only in the Link window.
+// Microphone and camera (for Riyeser Link Chat calls) and notifications, only for riyeser.com, only in the Link window.
 function teamSession() {
   const ses = session.fromPartition('persist:riyeser-team');
   if (!ses.__riyeserPerms) {
@@ -1197,7 +1201,7 @@ function openTeam(opts = {}) {
     return true;
   }
   teamWin = new BrowserWindow({
-    width: 1100, height: 760, minWidth: 380, minHeight: 500, title: 'Riyeser Link', show: !opts.background,
+    width: 1100, height: 760, minWidth: 380, minHeight: 500, title: 'Riyeser Link Chat', show: !opts.background,
     icon: path.join(__dirname, 'renderer', process.platform === 'win32' ? 'icon-central.ico' : 'icon-central.png'),
     webPreferences: { session: teamSession(), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false },
   });
@@ -1240,7 +1244,7 @@ function createWindow() {
   win.on('closed', () => { win = null; quitting = true; if (teamWin && !teamWin.isDestroyed()) teamWin.destroy(); });
   // Link was used before: start it quietly in the background so calls can ring.
   let t = null; try { t = store.get('team', null); } catch { /* none yet */ }
-  // (not when the Riyeser Link app is installed: it rings by itself, and two windows would ring twice)
+  // (not when the Riyeser Link Chat app is installed: it rings by itself, and two windows would ring twice)
   if (t && t.background && !teamApp()) setTimeout(() => openTeam({ background: true }), 4000);
 }
 
