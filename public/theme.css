@@ -1,0 +1,86 @@
+/* Riyeser Payroll: the shared Riyeser look (the same colours, fonts, buttons and fields as Accounting, POS and Central).
+   Loaded after style.css and staff.css. The colours come from tokens.css (made from website/tokens.json: don't copy
+   hex values here, use the --r-* tokens). Payroll's own variable names are kept and pointed at the shared tokens, so
+   the older rules in style.css / staff.css pick up the new colours without being rewritten. */
+:root, body.staff {
+  --line-soft: #edf0f4; --line-ctl: var(--r-field-border); --hover: #f5f8fd; --none: #a7b0c0;
+  --green-900: var(--r-nav); --green-800: var(--r-ink); --green-700: var(--r-brand-ink); --green-600: var(--r-brand); --green-100: var(--r-brand-soft);
+  --sand: var(--r-bg); --sand-2: var(--r-surface-2); --ink: var(--r-ink); --muted: var(--r-muted); --line: var(--r-border);
+  --coral: var(--r-brand); --red: var(--r-bad); --focus-ring: 0 0 0 3px color-mix(in srgb, var(--r-focus) 22%, transparent);
+  --font: var(--r-font-text); --display: var(--r-font-display);
+  --radius: var(--r-radius); --shadow: var(--r-shadow-sm);
+  --ctl-r: 9px;
+}
+body, body.staff { background: var(--r-bg); color: var(--r-text); font-family: var(--r-font-text); }
+h1, h2, h3 { font-family: var(--r-font-display); color: var(--r-ink); letter-spacing: -.01em; }
+a { color: var(--r-brand-ink); }
+
+/* side menu: the shared navy */
+.app { background: linear-gradient(to right, var(--r-nav) 240px, transparent 240px); }
+.side { background: var(--r-nav); color: var(--r-nav-ink); }
+.side nav a, .side-brand span { color: var(--r-nav-ink); }
+.side nav .grp { color: #8fa3c8; }
+.side nav a.on { background: rgba(255, 255, 255, .14); color: #fff; box-shadow: inset 3px 0 0 var(--r-dark-brand-ink); }
+.topbar { background: var(--r-surface); border-bottom-color: var(--r-border); }
+.topbar h1 { font-size: 1.4rem; font-weight: 650; }
+
+/* buttons: the same shape everywhere (rounded rectangle, not a pill); one blue primary, white secondary.
+   Sizes stay as staff.css sets them (--btn-h, --ctl-h); only the shape and colours change here. */
+body.staff .btn { border-radius: var(--ctl-r); border: 0; background: var(--r-ink); color: #fff; font-weight: 600; }
+body.staff .btn:hover { background: #1b2c55; }
+body.staff .btn.sm { border-radius: 8px; }
+body.staff .btn.primary, body.staff .btn.coral { background: var(--r-brand); color: var(--r-on-brand); }
+body.staff .btn.primary:hover, body.staff .btn.coral:hover { background: var(--r-brand-hover); }
+body.staff .btn.ghost { background: var(--r-surface); color: var(--r-ink); box-shadow: inset 0 0 0 1px var(--r-border-strong); }
+body.staff .btn.ghost:hover { background: var(--r-surface-2); box-shadow: inset 0 0 0 1px var(--r-field-border); }
+body.staff .btn.ghost:disabled:hover { background: var(--r-surface); box-shadow: inset 0 0 0 1px var(--r-border-strong); }
+body.staff .btn.light { background: var(--r-surface); color: var(--r-ink); }
+body.staff .btn:focus-visible { outline: 2px solid var(--r-focus); outline-offset: 2px; }
+
+/* fields */
+input, select, textarea { border: 1px solid var(--r-field-border); border-radius: var(--ctl-r); background: var(--r-field); }
+input:focus, select:focus, textarea:focus { border-color: var(--r-focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--r-focus) 18%, transparent); }
+input[type=checkbox], input[type=radio] { accent-color: var(--r-brand); }
+
+/* cards, tiles, tables, chips, notes */
+.panel, .tile { background: var(--r-surface); border: 1px solid var(--r-border); box-shadow: var(--r-shadow-sm); }
+.tile .v { font-family: var(--r-font-display); font-weight: 600; color: var(--r-ink); }
+table.t th { color: var(--r-muted); border-bottom-color: var(--r-border); background: var(--r-surface-2); }
+table.t td { border-bottom-color: var(--r-border); }
+table.t tr.click:hover td { background: #f5f8fd; }
+.chip { background: var(--r-brand-soft); color: var(--r-brand-ink); border-radius: 999px; }
+.chip.coral { background: var(--r-brand-soft); color: var(--r-brand-ink); }
+.chip.gray { background: var(--r-surface-2); color: var(--r-muted); }
+.note { background: var(--r-warn-soft); border-color: #f2d7a6; color: #6b4206; }
+.modal { border-radius: var(--r-radius-lg); box-shadow: var(--r-shadow-md), 0 20px 60px rgba(15, 29, 61, .2); }
+.modal .x { background: var(--r-surface-2); }
+.login { background: linear-gradient(160deg, var(--r-nav), #1d3f8a 60%, var(--r-brand)); }
+
+/* Bulk Entry: saved, changed and locked rows, and the reason under each row */
+.ms-table tr.ms-row.edited > td:first-child { box-shadow: inset 3px 0 0 var(--r-brand); }
+.ms-table tr.ms-row.locked td { opacity: .7; }
+body.staff .ms-table tr.ms-row > td { border-bottom: 0; padding-top: 8px; padding-bottom: 2px; }
+body.staff .ms-table tr.ms-err > td { height: auto; padding: 0 12px 8px; line-height: 1.3; border-bottom: 1px solid var(--r-border); font-size: .78rem; white-space: normal; }
+.ms-table td.ms-btns { white-space: nowrap; }
+.ms-why { color: var(--r-muted); }
+.ms-why.warn { color: var(--r-warn); font-weight: 600; }
+.ms-why.bad { color: var(--r-bad); font-weight: 600; }
+
+@media (max-width: 600px) {   /* on a phone each shift is a card: the reason line sits inside the bottom of its card */
+  .modal-bg .ms-table tr.ms-row { margin-bottom: 0; border-bottom: 0; border-radius: 12px 12px 0 0; }
+  body.staff .modal-bg .ms-table tr.ms-err { margin-top: 0; border-top: 0; border-radius: 0 0 12px 12px; padding-top: 0; }
+  body.staff .modal-bg .ms-table tr.ms-err > td { border: 0; justify-content: flex-start; text-align: left; padding: 0 0 4px; }
+  .modal-bg .ms-table tr.ms-row.edited > td:first-child { box-shadow: none; }
+  .modal-bg .ms-table tr.ms-row.edited { border-left: 3px solid var(--r-brand); }
+  .modal-bg .ms-table td input, .modal-bg .ms-table td select { max-width: 64%; }
+  .modal-bg .bar-tools > label { min-width: 0; } .modal-bg .bar-tools > label select, .modal-bg .bar-tools > label input { min-width: 0; max-width: 100%; }
+}
+
+/* Enter timesheets: "Finalise payroll →" */
+.ts-final { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; background: var(--r-surface); border: 1px solid var(--r-border); border-left: 4px solid var(--r-ok); border-radius: var(--r-radius); box-shadow: var(--r-shadow-sm); padding: 14px 18px; margin: 0 0 16px; }
+.ts-final.todo { border-left-color: var(--r-warn); }
+.ts-final.paid { border-left-color: var(--r-border-strong); }
+.ts-final .grow { flex: 1; min-width: 220px; }
+.ts-final.flash { animation: tsflash 1.6s ease-out 2; }
+@keyframes tsflash { 0% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--r-brand) 45%, transparent); } 100% { box-shadow: var(--r-shadow-sm); } }
+@media (max-width: 600px) { .ts-final .btn { width: 100%; } }

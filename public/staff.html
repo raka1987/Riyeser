@@ -8,13 +8,15 @@
   <link rel="icon" type="image/svg+xml" href="/images/payroll-small.svg">
   <link rel="manifest" href="/staff.webmanifest">
   <link rel="apple-touch-icon" href="/images/payroll.svg">
-  <meta name="theme-color" content="#0e2a47">
+  <meta name="theme-color" content="#102344">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Riyeser Payroll">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/tokens.css">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/staff.css">
+  <link rel="stylesheet" href="/theme.css">
 </head>
 <body class="staff">
   <div id="login" class="login hidden">
@@ -61,7 +63,7 @@
       <div class="side-foot">
         <div id="me" class="small"></div>
         <button class="btn sm light" id="clock-btn" style="width:100%;margin-top:8px"></button>
-        <button class="btn sm ghost" id="logout" style="width:100%;margin-top:6px;color:#d7e7de;box-shadow:inset 0 0 0 1.5px #3a6b59">Log out</button>
+        <button class="btn sm ghost" id="logout" style="width:100%;margin-top:6px;color:var(--r-nav-ink);background:transparent;box-shadow:inset 0 0 0 1px rgba(255,255,255,.25)">Log out</button>
       </div>
     </aside>
     <main class="main">

@@ -20,7 +20,7 @@ const view = () => $('#view');
 const VIEWS = {
   dashboard: { title: 'Dashboard', group: 'Today', render: renderDashboard },
   timeclock: { title: 'Time clock', group: 'Today', render: renderTimeclock, show: () => CAN.has('timeclock.use') },
-  timesheets: { title: 'Timesheets', group: 'People', render: renderTimesheets },
+  timesheets: { title: 'Enter timesheets', group: 'People', render: renderTimesheets },
   roster: { title: 'Roster', group: 'People', render: () => renderRoster() },   // OWNER-ROSTER (roster.js)
   employees: { title: 'Staff', group: 'People', render: renderEmployees, show: () => L('employees') >= 1 },
   payroll: { title: 'Payroll', group: 'Pay', render: renderPayroll, show: () => L('payroll') >= 1 },
@@ -219,62 +219,123 @@ const colorFor = id => `hsl(${(id * 67) % 360} 45% 38%)`;
 })();
 
 // ------------------------------------------------------------------ timesheets
-// Multi-shift entry (like a schedule grid): a row per shift — date, staff member, start, finish, paid hours, note
+// Bulk Entry (like a schedule grid): a row per shift — date, staff member, start, finish, paid hours, note.
+// Opening it (or changing the date at the top) loads the shifts already saved for that day, so a mistake can be fixed
+// here: change a row and Save changes. ✕ on a saved shift deletes it (Full access). Shifts in a finalised pay run are locked.
 function multiShiftModal(emps, day, after) {
   let br = []; try { br = JSON.parse(S.payroll_breaks || '[]'); } catch { }
-  const paid = (a, b) => { if (!a || !b) return ''; const [h1, m1] = a.split(':').map(Number), [h2, m2] = b.split(':').map(Number); const h = (h2 * 60 + m2 - h1 * 60 - m1) / 60; if (!(h > 0)) return '';
-    const r = br.filter(x => h > +x.after_hours).sort((x, y) => y.minutes - x.minutes)[0]; return (h - (r ? Math.min(h, r.minutes / 60) : 0)).toFixed(2); };
-  const empSel = id => `<select data-c="user"><option value="">Staff member…</option>${emps.map(e => `<option value="${e.id}" ${e.id == id ? 'selected' : ''}>${esc(e.name)}${e.employee_no ? ' · ' + esc(e.employee_no) : ''}</option>`).join('')}</select>`;
-  const row = (r = {}) => `<tr class="ms-row"><td><input type="date" data-c="date" value="${r.date || day}"></td><td>${empSel(r.user)}</td>
-    <td><input type="time" data-c="in" value="${r.in || ''}"></td><td><input type="time" data-c="out" value="${r.out || ''}"></td>
-    <td class="r"><b data-c="paid">${paid(r.in, r.out)}</b></td><td><input data-c="note" placeholder="Note" value="${esc(r.note || '')}"></td>
-    <td><button type="button" class="btn sm ghost" data-copy title="Copy this row">⧉</button> <button type="button" class="btn sm ghost" data-rm title="Remove">✕</button></td></tr>
-    <tr class="ms-err"><td colspan="7" class="small" style="color:var(--red)"></td></tr>`;
-  const m = openModal(`<h2 style="font-size:1.4rem">🗓 Multi-shift entry</h2>
-    <p class="small muted">Pick the date, times and staff (or All staff) at the top and press <b>Add</b>; change any row below. Paid hours take off the unpaid break. Rows that save disappear; any with a problem stay with the reason.</p>
+  const canDel = L('timesheets') >= 3;
+  // paid hours for a start and finish, and why there are none. A finish earlier than the start is the next morning (overnight).
+  const calc = (a, b) => {
+    if (!a || !b) return { h: null, why: !a && !b ? '' : 'Enter the start and finish' };
+    const [h1, m1] = a.split(':').map(Number), [h2, m2] = b.split(':').map(Number);
+    if (h1 * 60 + m1 === h2 * 60 + m2) return { h: null, why: 'Finish is the same as start' };
+    const over = h2 * 60 + m2 < h1 * 60 + m1, h = (h2 * 60 + m2 - h1 * 60 - m1 + (over ? 1440 : 0)) / 60;
+    const r = br.filter(x => h > +x.after_hours).sort((x, y) => y.minutes - x.minutes)[0], paid = h - (r ? Math.min(h, r.minutes / 60) : 0);
+    const why = over ? `Overnight: finishes ${fmtTime(b)} the next day${h > 12 ? ` (${h.toFixed(1)} h). If it should be ${h2 === 0 ? '12 noon' : fmtTime(b).replace('am', 'pm')}, change AM to PM` : ''}`
+      : h > 12 ? `Over 12 hours: check the finish time` : '';
+    return { h: paid, why, warn: over || h > 12 };
+  };
+  const empSel = (id, off) => `<select data-c="user" ${off ? 'disabled' : ''}><option value="">Staff member…</option>${emps.map(e => `<option value="${e.id}" ${e.id == id ? 'selected' : ''}>${esc(e.name)}${e.employee_no ? ' · ' + esc(e.employee_no) : ''}</option>`).join('')}</select>`;
+  // r.id: a saved shift (r.orig = how it was saved, to see what changed); r.locked: in a finalised pay run
+  const row = (r = {}) => { const off = r.locked ? 'disabled' : '', c = calc(r.in, r.out);
+    return `<tr class="ms-row${r.id ? ' saved' : ''}${r.locked ? ' locked' : ''}" ${r.id ? `data-id="${r.id}" data-orig="${esc(JSON.stringify(r.orig || {}))}"` : ''}>
+    <td data-l="Date"><input type="date" data-c="date" value="${r.date || day}" ${off}></td><td data-l="Staff">${empSel(r.user, r.locked || r.id)}</td>
+    <td data-l="Start"><input type="time" data-c="in" value="${r.in || ''}" ${off}></td><td data-l="Finish"><input type="time" data-c="out" value="${r.out || ''}" ${off}></td>
+    <td class="r" data-l="Paid hrs"><b data-c="paid">${c.h == null ? '' : c.h.toFixed(2)}</b></td><td data-l="Note"><input data-c="note" placeholder="Note" value="${esc(r.note || '')}" ${off}></td>
+    <td class="ms-btns" data-l="">${r.locked ? '<span class="chip gray" title="In a finalised pay run, so it can\'t be changed">🔒 Paid</span>'
+      : `<button type="button" class="btn sm ghost" data-copy title="Copy this row">⧉</button> <button type="button" class="btn sm ghost" data-rm title="${r.id ? (canDel ? 'Delete this saved shift' : 'Deleting a saved shift needs Full access') : 'Remove'}" ${r.id && !canDel ? 'disabled' : ''}>✕</button>`}</td></tr>
+    <tr class="ms-err"><td colspan="7" class="small" data-l=""><span class="ms-why${c.warn ? ' warn' : ''}">${r.id ? (r.locked ? 'Saved · in a finalised pay run' : 'Saved') : 'New · not saved yet'}${c.why ? ' · ' + esc(c.why) : ''}</span></td></tr>`; };
+  const m = openModal(`<h2 style="font-size:1.4rem">🗓 Bulk Entry</h2>
+    <p class="small muted">Pick the date, times and staff (or All staff) at the top and press <b>Add</b>. Shifts already saved for that date show below, so you can change them too. Paid hours take off the unpaid break. A finish earlier than the start counts as the next morning.</p>
     <div class="bar-tools" style="margin:6px 0"><label class="small">Date <input type="date" id="ms-day" value="${day}"></label>
       <label class="small">Start <input type="time" id="ms-in" value="${S.normal_start || '09:00'}"></label><label class="small">Finish <input type="time" id="ms-out" value="${S.normal_finish || '17:00'}"></label>
       <label class="small">Staff <select id="ms-who"><option value="all">All staff</option>${emps.map(e => `<option value="${e.id}">${esc(e.name)}${e.employee_no ? ' · ' + esc(e.employee_no) : ''}</option>`).join('')}</select></label>
-      <button type="button" class="btn sm" id="ms-all">Add</button><button type="button" class="btn sm ghost" id="ms-add">+ Blank row</button></div>
-    <div class="scroll"><table class="t ms-table"><thead><tr><th>Date</th><th>Staff</th><th>Start</th><th>Finish</th><th class="r">Paid hrs</th><th>Note</th><th></th></tr></thead><tbody id="ms-body"></tbody></table></div>
-    <div class="actions"><button type="button" class="btn coral" id="ms-save">Save changes</button><span class="small muted" id="ms-count" style="align-self:center"></span></div>`, { wide: true });
-  m.el.style.maxWidth = '1050px';
-  const body = $('#ms-body', m.el);
-  const count = () => { const rs = $$('.ms-row', m.el); const tot = rs.reduce((a, r) => a + (+$('[data-c=paid]', r).textContent || 0), 0); $('#ms-count', m.el).textContent = `${rs.length} shift${rs.length === 1 ? '' : 's'} · ${tot.toFixed(2)} paid hours`; };
+      <button type="button" class="btn sm primary" id="ms-all">Add</button><button type="button" class="btn sm ghost" id="ms-add">+ Blank row</button></div>
+    <div class="scroll"><table class="t ms-table"><thead><tr><th>Date</th><th>Staff</th><th>Start</th><th>Finish</th><th class="r">Paid hrs</th><th>Note</th><th></th></tr></thead><tbody id="ms-body"><tr><td colspan="7" class="muted small">Loading saved shifts…</td></tr></tbody></table></div>
+    <div class="actions"><button type="button" class="btn primary" id="ms-save">Save changes</button><span class="small muted" id="ms-count" style="align-self:center"></span></div>`, { wide: true });
+  m.el.style.maxWidth = '1100px';
+  const body = $('#ms-body', m.el), removed = [];
+  const val = r => ({ date: $('[data-c=date]', r).value, user: $('[data-c=user]', r).value, in: $('[data-c=in]', r).value, out: $('[data-c=out]', r).value, note: $('[data-c=note]', r).value });
+  const changed = r => { if (!r.dataset.id) return true; const o = JSON.parse(r.dataset.orig || '{}'), v = val(r); return ['date', 'in', 'out', 'note'].some(k => (o[k] || '') !== (v[k] || '')); };
+  const dirty = () => removed.length > 0 || $$('.ms-row', m.el).some(r => !r.classList.contains('locked') && (r.dataset.id ? changed(r) : !!val(r).user));
+  const count = () => {
+    const rs = $$('.ms-row', m.el), tot = rs.reduce((a, r) => a + (+$('[data-c=paid]', r).textContent || 0), 0);
+    const nNew = rs.filter(r => !r.dataset.id && val(r).user).length, nEd = rs.filter(r => r.dataset.id && !r.classList.contains('locked') && changed(r)).length;
+    const todo = [nNew && `${nNew} new`, nEd && `${nEd} changed`, removed.length && `${removed.length} to delete`].filter(Boolean).join(', ');
+    $('#ms-count', m.el).textContent = `${rs.length} shift${rs.length === 1 ? '' : 's'} · ${tot.toFixed(2)} paid hours${todo ? ` · not saved yet: ${todo}` : ''}`;
+  };
   const bind = () => {
     $$('.ms-row', m.el).forEach(r => {
-      const upd = () => { $('[data-c=paid]', r).textContent = paid($('[data-c=in]', r).value, $('[data-c=out]', r).value); count(); };
-      ['in', 'out'].forEach(k => $(`[data-c=${k}]`, r).oninput = upd);
-      $('[data-rm]', r).onclick = () => { r.nextElementSibling.remove(); r.remove(); count(); };
-      $('[data-copy]', r).onclick = () => { r.nextElementSibling.insertAdjacentHTML('afterend', row({ date: $('[data-c=date]', r).value, in: $('[data-c=in]', r).value, out: $('[data-c=out]', r).value, note: $('[data-c=note]', r).value })); bind(); };
+      const upd = () => { const v = val(r), c = calc(v.in, v.out), w = $('.ms-why', r.nextElementSibling);
+        $('[data-c=paid]', r).textContent = c.h == null ? '' : c.h.toFixed(2);
+        w.textContent = [r.dataset.id ? (changed(r) ? 'Saved · changed, not saved yet' : 'Saved') : 'New · not saved yet', c.why].filter(Boolean).join(' · ');
+        w.classList.toggle('warn', !!c.warn); r.classList.toggle('edited', !!r.dataset.id && changed(r)); count(); };
+      ['in', 'out', 'date', 'note'].forEach(k => { const x = $(`[data-c=${k}]`, r); x.oninput = x.onchange = upd; });
+      if ($('[data-rm]', r)) $('[data-rm]', r).onclick = () => {
+        if (r.dataset.id) { if (!confirm('Delete this saved shift when you press Save changes?')) return; removed.push(+r.dataset.id); }
+        r.nextElementSibling.remove(); r.remove(); count(); };
+      if ($('[data-copy]', r)) $('[data-copy]', r).onclick = () => { const v = val(r); r.nextElementSibling.insertAdjacentHTML('afterend', row({ date: v.date, in: v.in, out: v.out, note: v.note })); bind(); };
     });
     count();
   };
-  bind();
+  // the shifts already saved for a date
+  const load = async d => {
+    body.innerHTML = '<tr><td colspan="7" class="muted small">Loading saved shifts…</td></tr>'; removed.length = 0;
+    let list = []; try { list = await api(`/api/staff/timesheets?${new URLSearchParams({ from: d, to: d })}`); } catch (e) { toast(e.message, 6000); }
+    list.sort((x, y) => x.name.localeCompare(y.name) || x.clock_in.localeCompare(y.clock_in));
+    body.innerHTML = list.map(t => { const v = { date: t.clock_in.slice(0, 10), user: t.user_id, in: t.clock_in.slice(11, 16), out: t.clock_out ? t.clock_out.slice(11, 16) : '', note: t.notes || '' };
+      return row({ ...v, id: t.id, orig: v, locked: !!t.paid_run_id }); }).join('');
+    bind();
+  };
   const defaults = () => ({ date: $('#ms-day', m.el).value, in: $('#ms-in', m.el).value, out: $('#ms-out', m.el).value });
+  let shown = day;
+  $('#ms-day', m.el).onchange = () => { const d = $('#ms-day', m.el).value; if (!d || d === shown) return;
+    if (dirty() && !confirm('You have changes that aren\'t saved. Show the other date anyway (they will be lost)?')) { $('#ms-day', m.el).value = shown; return; }
+    shown = d; load(d); };
   $('#ms-add', m.el).onclick = () => { body.insertAdjacentHTML('beforeend', row(defaults())); bind(); };
   $('#ms-all', m.el).onclick = () => {
-    // drop empty rows, then a row for everyone not already listed for that date
-    $$('.ms-row', m.el).forEach(r => { if (!$('[data-c=user]', r).value) { r.nextElementSibling.remove(); r.remove(); } });
-    const d = defaults(), who = $('#ms-who', m.el).value, have = $$('.ms-row', m.el).filter(r => $('[data-c=date]', r).value === d.date).map(r => $('[data-c=user]', r).value);
-    const pick = who === 'all' ? emps.filter(e => !have.includes(String(e.id))) : emps.filter(e => String(e.id) === who);
-    if (!pick.length) return toast(who === 'all' ? 'Everyone already has a row for that date' : 'Choose a staff member');
+    // drop empty rows, then a row for each person picked who has no shift (saved or new) on that date
+    $$('.ms-row', m.el).forEach(r => { if (!r.dataset.id && !val(r).user) { r.nextElementSibling.remove(); r.remove(); } });
+    const d = defaults(), who = $('#ms-who', m.el).value, have = $$('.ms-row', m.el).filter(r => val(r).date === d.date).map(r => val(r).user);
+    let pick = who === 'all' ? emps.filter(e => !have.includes(String(e.id))) : emps.filter(e => String(e.id) === who);
+    if (!pick.length) return toast(who === 'all' ? 'Everyone already has a shift on that date: change their rows below' : 'Choose a staff member', 5000);
+    if (who !== 'all' && have.includes(who) && !confirm(`${pick[0].name} already has a shift on that date. Add a second shift (e.g. a split shift)? To fix the first one, change its row instead.`)) return;
     body.insertAdjacentHTML('beforeend', pick.map(e => row({ ...d, user: e.id })).join('')); bind();
   };
+  const stamps = v => ({ clock_in: v.date && v.in ? `${v.date}T${v.in}` : '', clock_out: v.date && v.out ? `${v.out < v.in ? addDays(v.date, 1) : v.date}T${v.out}` : '' });
+  const setWhy = (r, msg) => { const w = $('.ms-why', r.nextElementSibling); w.textContent = '⚠ ' + msg; w.classList.add('bad'); };
   $('#ms-save', m.el).onclick = async () => {
-    const rs = $$('.ms-row', m.el);
-    const entries = rs.map(r => { const d = $('[data-c=date]', r).value, a = $('[data-c=in]', r).value, b = $('[data-c=out]', r).value;
-      return { user_id: $('[data-c=user]', r).value, clock_in: d && a ? `${d}T${a}` : '', clock_out: d && b ? `${b < a ? addDays(d, 1) : d}T${b}` : '', notes: $('[data-c=note]', r).value }; });
-    if (!entries.length) return toast('Add a shift first');
+    const rs = $$('.ms-row', m.el).filter(r => !r.classList.contains('locked'));
+    const fresh = rs.filter(r => !r.dataset.id && val(r).user), edits = rs.filter(r => r.dataset.id && changed(r));
+    $$('.ms-row', m.el).filter(r => !r.dataset.id && !val(r).user).forEach(r => setWhy(r, 'Choose the staff member (or remove the row)'));
+    if (!fresh.length && !edits.length && !removed.length) return toast('Nothing to save: add a shift or change a row first');
     const btn = $('#ms-save', m.el); btn.disabled = true; btn.textContent = 'Saving…';
+    let saved = 0, failed = 0;
     try {
-      const r = await api('/api/staff/timesheets/bulk', { body: { entries } });
-      r.results.forEach(x => { const tr = rs[x.i]; if (x.ok) { tr.nextElementSibling.remove(); tr.remove(); } else tr.nextElementSibling.firstElementChild.textContent = '⚠ ' + x.error; });
-      toast(`✅ ${r.saved} shift${r.saved === 1 ? '' : 's'} saved${r.failed ? ` · ${r.failed} need fixing` : ''}`, 5000); after(); count();
-      if (!r.failed) m.close();
-    } catch (e) { toast(e.message); }
+      if (fresh.length) {
+        const r = await api('/api/staff/timesheets/bulk', { body: { entries: fresh.map(x => { const v = val(x); return { user_id: v.user, ...stamps(v), notes: v.note }; }) } });
+        r.results.forEach(x => { if (x.ok) saved++; else { failed++; setWhy(fresh[x.i], x.error); } });
+      }
+      for (const x of edits) {
+        const v = val(x);
+        try { await api(`/api/staff/timesheets/${x.dataset.id}`, { method: 'PUT', body: { ...stamps(v), notes: v.note } }); saved++; } catch (e) { failed++; setWhy(x, e.message); }
+      }
+      for (const id of removed.splice(0)) { try { await api(`/api/staff/timesheets/${id}`, { method: 'DELETE' }); saved++; } catch (e) { failed++; toast(`A shift couldn't be deleted: ${e.message}`, 6000); } }
+    } catch (e) { toast(e.message, 6000); }
     btn.disabled = false; btn.textContent = 'Save changes';
+    toast(`✅ ${saved} change${saved === 1 ? '' : 's'} saved${failed ? ` · ${failed} need fixing` : ''}`, 5000);
+    if (!failed) { window.__tsSaved = true; m.close(); after(); return; }
+    // keep the rows with a problem; the rest show as saved
+    const bad = new Set($$('.ms-why.bad', m.el).map(w => w.closest('tr').previousElementSibling));
+    const keep = $$('.ms-row', m.el).filter(r => bad.has(r) && !r.dataset.id).map(r => ({ ...val(r), why: $('.ms-why', r.nextElementSibling).textContent }));
+    const keepEd = new Map($$('.ms-row', m.el).filter(r => bad.has(r) && r.dataset.id).map(r => [r.dataset.id, { v: val(r), why: $('.ms-why', r.nextElementSibling).textContent }]));
+    await load(shown); after();
+    $$('.ms-row', m.el).forEach(r => { const k = keepEd.get(r.dataset.id); if (!k) return;
+      ['date', 'in', 'out', 'note'].forEach(f => { $(`[data-c=${f}]`, r).value = k.v[f]; }); $('[data-c=in]', r).dispatchEvent(new Event('input')); setWhy(r, k.why.replace(/^⚠ /, '')); });
+    keep.forEach(k => { body.insertAdjacentHTML('beforeend', row(k)); bind(); setWhy($$('.ms-row', m.el).pop(), k.why.replace(/^⚠ /, '')); });
   };
+  load(day);
 }
 // Timesheets by person: a card each — days worked, paid hours, each shift on one line (tap to edit), warnings, quick add
 function tsPersonCards(rows, emps, f, { order = null, addEmpty = true, empty = '' } = {}) {
@@ -449,6 +510,17 @@ async function tsDefaultRange() {
     return o && o[1] >= addDays(today(), -35) && o[0] <= addDays(today(), 31) ? o : pp.current;   // a long-unpaid period: this one instead
   } catch { return [addDays(today(), -13), today()]; }
 }
+// "Done entering? Finalise payroll": on a pay period's timesheets, what still needs a look and a button to that pay run
+function finaliseBar(all, f, isPeriod) {
+  if (!isPeriod || L('payroll') < 1 || !all.length) return '';
+  const done = all.filter(r => r.clock_out), people = new Set(all.map(r => r.user_id)).size, hrs = done.reduce((a, r) => a + (r.paid_hours ?? r.hours), 0);
+  if (all.every(r => r.paid_run_id)) return `<div class="ts-final paid" id="ts-final"><div class="grow"><b>✓ This pay period is paid</b><div class="small muted">${people} staff · ${hrs.toFixed(2)} paid hours</div></div><a class="btn sm ghost" href="#/history">Pay history →</a></div>`;
+  const open = all.filter(r => !r.clock_out).length, unap = done.filter(r => !r.approved_by && !r.paid_run_id).length, long = done.filter(r => r.hours > 12).length;
+  const todo = [open && `${open} still clocked in`, long && `${long} over 12 hours`, unap && `${unap} not approved`].filter(Boolean);
+  return `<div class="ts-final${todo.length ? ' todo' : ''}" id="ts-final"><div class="grow"><b>${todo.length ? 'Before you finalise' : 'Timesheets look ready'}</b>
+      <div class="small muted">${people} staff · ${hrs.toFixed(2)} paid hours${todo.length ? ` · <span class="ts-flag">⚠ ${esc(todo.join(' · '))}</span>` : ''}</div></div>
+    <button type="button" class="btn primary" id="t-final" title="Open the pay run for ${esc(QE.period(f.from, f.to, false))}">Finalise payroll →</button></div>`;
+}
 async function renderTimesheets(f) {
   await listMeta();
   // OWNER-LISTS: a Year or Period chosen before (e.g. "Last financial year") opens again; otherwise the pay run's pay period
@@ -500,10 +572,13 @@ async function renderTimesheets(f) {
       <button class="btn sm ghost" id="t-print">🧾 Reports</button>
       <button class="btn sm ghost" id="t-email" title="Send this timesheet to the people set up for timesheets, and a copy to you">📧 Email timesheet</button>
       ${L('reports') >= 1 && wide() ? `<button class="btn sm ghost" id="t-admin" title="Every staff member's hours and pay for these dates, to the admin">📧 All hours to admin</button>` : ''}
-      ${canTS() ? '<button class="btn sm coral" id="t-multi">🗓 Multi-shift</button>' : ''}${L('leave') >= 1 ? '<button class="btn sm ghost" id="t-leave">🌴 Accruals</button>' : ''}<button class="btn sm ghost" id="t-add">+ ${canTS() ? 'One shift' : 'Enter my shift'}</button></div>
+      ${canTS() ? '<button class="btn sm primary" id="t-multi" title="Enter or fix start and finish times for many staff on a day">🗓 Bulk Entry</button>' : ''}${L('leave') >= 1 ? '<button class="btn sm ghost" id="t-leave">🌴 Accruals</button>' : ''}<button class="btn sm ghost" id="t-add">+ ${canTS() ? 'One shift' : 'Enter my shift'}</button></div>
     <p class="small muted no-print" style="margin:-6px 0 10px">${L('timesheets') >= 3 ? 'Full access: view, enter, change and delete shifts' : L('timesheets') >= 2 ? 'Add & edit: view, enter and change shifts (deleting needs Full access)' : L('timesheets') >= 1 ? 'View: see shifts; enter your own' : 'Your own shifts: view and enter them. To change one, ask your supervisor'}${ME.team_only && L('timesheets') ? ' · your team only' : ''}.</p>
     ${(() => { let br = []; try { br = JSON.parse(S.payroll_breaks || '[]'); } catch { } return `<p class="small muted" style="margin:0 0 8px">${br.length ? `Payroll rule: ${br.map(b => `shifts over ${b.after_hours}h have a ${b.minutes}-minute unpaid break`).join('; ')}. Paid hours = hours − unpaid break.` : 'No unpaid break rule set (Payroll → Payroll rules).'}</p>`; })()}
+    ${finaliseBar(all, f, isPeriod)}
     <div id="ts-list"></div>`;
+  if ($('#t-final')) $('#t-final').onclick = () => { window.__prPeriod = [f.from, f.to]; location.hash = '#/payroll'; };
+  if (window.__tsSaved) { window.__tsSaved = false; const b = $('#ts-final'); if (b) { b.classList.add('flash'); b.scrollIntoView({ behavior: 'smooth', block: 'center' }); } }
   const listHTML = () => `${lv.bar({ shown: rows.length, total: all.length })}
     <div class="tiles">${Object.entries(rows.reduce((o, r) => { o[r.name] = (o[r.name] || 0) + (r.paid_hours ?? r.hours); return o; }, {})).map(([n, h]) => `<div class="tile"><div class="k">${esc(n)}</div><div class="v">${h.toFixed(2)}</div><div class="s">paid hours</div></div>`).join('') || ''}</div>
     ${(() => { // week by week (from the pay day): each person's paid hours per day, days worked, week total, running total
@@ -880,6 +955,7 @@ async function renderAudit() {
 // "When starting a new pay run"), then shows the pay run table for it. Finalising shows the same button straight away.
 // state: { period: [from, to], flash: 'message', finalised: { id, start, end, pay_date, people, net } }
 async function renderPayroll(state = {}) {
+  if (!state.period && window.__prPeriod) { state = { ...state, period: window.__prPeriod }; window.__prPeriod = null; }   // from "Finalise payroll →" on Enter timesheets
   const runs = await api('/api/staff/payroll/runs');
   let voided = []; try { voided = await api('/api/staff/payroll/runs/voided'); } catch { }
   await listMeta();
@@ -969,7 +1045,7 @@ async function renderPayroll(state = {}) {
           <div class="small muted">${paidRun ? `<b>paid</b> in pay run #${paidRun.id}` : `${N && N.frequency ? esc(N.frequency) + ' · ' : ''}not paid yet`}${onNext && N.last_run ? ` · straight after pay run #${N.last_run.id}` : ''}</div></div>
           <div class="pr-hero-btns">${canCopy && !paidRun ? `<button type="button" class="btn sm ghost" id="pr-copy-go">⧉ Copy last ${word}'s hours</button><button type="button" class="btn sm ghost" id="pr-roster-go" title="Hours from the published roster, for people who don't clock in">📅 Fill from roster</button>` : ''}
             ${ap && ap.shifts ? `<button type="button" class="btn sm ghost" id="pr-approve">✓ Approve all (${ap.shifts})</button>` : ''}
-            <button type="button" class="btn sm ghost" id="pr-ts">Timesheets for these dates →</button></div></div>
+            <button type="button" class="btn sm ghost" id="pr-ts">Enter timesheets for these dates →</button></div></div>
         ${onNext && N.copied_unapproved ? `<div class="note pr-copied">${state.flash ? `<b>✓ ${esc(state.flash)}</b><br>The ${N.copied_unapproved} copied shift${N.copied_unapproved === 1 ? " isn't" : "s aren't"} approved yet.` : `<b>${N.copied_unapproved} shift${N.copied_unapproved === 1 ? ' was' : 's were'} copied from last ${word} and ${N.copied_unapproved === 1 ? "isn't" : "aren't"} approved yet.</b>`} Click a name below to see and change that person's days.${ap && ap.shifts ? ' When they look right, <b>Approve all</b>.' : ''}</div>`
           : state.flash ? `<div class="note pr-flash">✓ ${esc(state.flash)}</div>` : ''}
         <div id="pr-approve-box"></div></div>`}`;
@@ -1158,7 +1234,7 @@ async function drawPayRules() {
   const dedTxt = R.deductions.filter(u => u.deductions.length).map(u => `${u.name}: ${u.deductions.map(d => `${d.name} ${money(d.amount, cur())}`).join(', ')}`);
   host.innerHTML = `<h3>Payroll rules ${ro ? '<span class="chip gray">View only</span>' : ''}</h3>
     <div class="note in-effect"><b>✓ In effect now:</b> ${esc(breakTxt)} · pay period ${fmtDate(R.period_now[0])} – ${fmtDate(R.period_now[1])} · FNPF ${R.fnpf_employee_rate}% employee / ${R.fnpf_employer_rate}% employer · ${({ 52: 'weekly', 26: 'fortnightly', 24: 'twice a month', 12: 'monthly' })[R.pay_periods_per_year] || R.pay_periods_per_year + ' pays a year'}${dedTxt.length ? `<br>Regular deductions: ${dedTxt.map(esc).join(' · ')}` : ''}
-      <div class="small muted" style="margin-top:4px">You'll see them on <a href="#/timesheets">Timesheets</a> (Unpaid break, Paid hours) and in the pay run <b>Preview</b> below (hours shown as worked − break, deductions under Other ded.), then on the payslips.</div></div>
+      <div class="small muted" style="margin-top:4px">You'll see them on <a href="#/timesheets">Enter timesheets</a> (Unpaid break, Paid hours) and in the pay run <b>Preview</b> below (hours shown as worked − break, deductions under Other ded.), then on the payslips.</div></div>
     <div class="grid2">
       <div><b class="small">Unpaid breaks</b><p class="small muted" style="margin:2px 0 6px">Taken off each shift's hours before pay (the biggest rule that applies).</p>
         <div id="br-list">${(R.breaks.length ? R.breaks : [{}]).map(brRow).join('')}</div>${ro ? '' : '<button type="button" class="btn sm ghost" id="br-add">+ Add a break rule</button>'}</div>
@@ -1357,7 +1433,7 @@ async function renderDashboard() {
       ${clock ? `<div class="tile"><div class="k">Staff</div><div class="v">${clock.staff.length}</div><div class="s">on the time clock</div></div>` : ''}
       <div class="tile"><div class="k">Normal week</div><div class="v">${wk}h</div><div class="s">${fmtTime(S.normal_start || '09:00')} – ${fmtTime(S.normal_finish || '17:00')}, ${Math.round(wk / 8)} days</div></div>
     </div>
-    <div class="bar-tools">${CAN.has('timeclock.use') ? '<a class="btn sm" href="#/timeclock">⏱ Time clock</a>' : ''}<a class="btn sm ghost" href="#/timesheets">🗓 Timesheets</a>${L('payroll') >= 1 ? '<a class="btn sm ghost" href="#/payroll">💵 Payroll</a><a class="btn sm ghost" href="#/import">⬆ Import wage reports</a>' : ''}</div>
+    <div class="bar-tools">${CAN.has('timeclock.use') ? '<a class="btn sm" href="#/timeclock">⏱ Time clock</a>' : ''}<a class="btn sm ghost" href="#/timesheets">🗓 Enter timesheets</a>${L('payroll') >= 1 ? '<a class="btn sm ghost" href="#/payroll">💵 Payroll</a><a class="btn sm ghost" href="#/import">⬆ Import wage reports</a>' : ''}</div>
     <div class="panel"><h3>Hours this pay period</h3><p class="small muted" style="margin-top:-4px">${fmtDate(ps)} – ${fmtDate(pe)} · ${target}h is a normal ${periodLen === 7 ? 'week' : 'pay period'}</p>
       ${people.length ? `<div class="hours-list">${people.map(p => { const pct = Math.min(100, p.h / target * 100), over = p.h > target + 0.01;
         return `<div class="hours-row"><div class="hr-name"><b>${esc(p.name)}</b><span class="small muted">${p.days.size} day${p.days.size === 1 ? '' : 's'}</span></div>
@@ -1496,7 +1572,7 @@ async function renderSettings() {
   view().innerHTML = `${ro ? '<div class="note">You can view these settings. Changing them needs Add & edit access to Setup.</div>' : ''}
     ${sect('s-co', 'Business details &amp; branding', `Your logo and details on payslips, timesheets and emails.${BR && BR.from_central ? ' <b>Riyeser Central</b> has your business details: they are used where Central has them (change them in Central), and these fill any gaps.' : ''}`,
       `<div class="lh-logo" id="s-logo"></div>` + fieldsHTML(dis([{ n: 'company_name', l: 'Business name (trading name)' }, { n: 'company_legal_name', l: 'Legal name (optional)' }, { n: 'company_tax_number', l: `${(BR && BR.tax_label) || 'Tax number'}` }, { n: 'company_tax_label', l: 'Tax number label', ph: (BR && BR.tax_label) || 'Tax number', help: 'e.g. TIN, ABN, IRD number, VAT no. Leave empty for your country\'s usual label.' }, { n: 'phone', l: 'Phone' }, { n: 'company_website', l: 'Website' }, { n: 'address', l: 'Address', full: 1 }, { n: 'email', l: 'Email (replies to payslip emails go here)', full: 1 }]), S))}
-    ${sect('s-week', 'Normal working week', 'Everyone works a normal week of these hours. Hours over it are shown as extra on the Dashboard; the multi-shift grid starts with the normal day\'s times.',
+    ${sect('s-week', 'Normal working week', 'Everyone works a normal week of these hours. Hours over it are shown as extra on the Dashboard; Bulk Entry starts with the normal day\'s times.',
       fieldsHTML(dis([{ n: 'normal_week_hours', l: 'Normal week (hours)', t: 'number', step: '0.5', min: 1 }, { n: 'normal_start', l: 'Normal day starts', t: 'time' }, { n: 'normal_finish', l: 'Normal day finishes', t: 'time' }]), S))}
     ${(() => { const [fm, fd] = (S.financial_year_start || '01-01').split('-').map(Number), MO = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
       return sect('s-fy', 'Financial year', "The day the company's financial year starts. The lists' <b>Year</b> filter offers financial years (e.g. FY 2025–26) and calendar years. Fiji's tax year (PAYE, FNPF) is the calendar year: leave this at 1 January unless your accounts use another year.",

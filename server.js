@@ -528,12 +528,12 @@ app.post('/api/staff/timesheets', requireStaff, wrap((req, res) => {
   db.prepare('INSERT INTO timesheets(user_id, clock_in, clock_out, notes) VALUES(?,?,?,?)').run(+user_id, clock_in, clock_out || null, note.slice(0, 250));
   res.json({ ok: true });
 }));
-// Multi-shift entry: many shifts at once (each row: staff member, start, finish, note). Rows that are fine are saved;
+// Bulk Entry: many shifts at once (each row: staff member, start, finish, note). Rows that are fine are saved;
 // rows with a problem (overlap, bad times) come back with the reason.
 app.post('/api/staff/timesheets/bulk', requireStaff, wrap((req, res) => {
   const list = Array.isArray(req.body.entries) ? req.body.entries.slice(0, 300) : [];
   if (!list.length) bad('Add at least one shift.');
-  if (list.some(x => !tsScope(req, x.user_id))) throw new HttpError(403, 'Multi-shift entry for other staff needs the timesheet tick (or Admin).');
+  if (list.some(x => !tsScope(req, x.user_id))) throw new HttpError(403, 'Bulk Entry for other staff needs the timesheet tick (or Admin).');
   const by = tsUnlockOf(req), results = [];
   list.forEach((x, i) => {
     try {
