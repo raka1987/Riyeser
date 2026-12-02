@@ -1304,3 +1304,4 @@ label.check.terms input { width: 20px; height: 20px; flex: none; margin: 0; acce
   .cxsec { scroll-margin-top: 64px; }
 }
 @media (max-width: 420px) { .cxplan { grid-template-columns: 40px 1fr; } .cxplan .btn { grid-column: 1 / -1; } #cxcentral { grid-template-columns: 1fr; } #cxcentral > img { width: 40px; height: 40px; } .cxbtns .btn { flex: 1 1 100%; justify-content: center; } }
+.gsum .sumfree { margin: 0; font-size: 14px; color: var(--text); line-height: 1.5; text-align: center; } .gsum .sumfree b { color: var(--ink); }

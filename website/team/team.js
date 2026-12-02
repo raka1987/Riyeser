@@ -971,11 +971,7 @@
   let LIVE_PRICES = null;   // the published price version (published_prices), so what's shown is what's on file
   const pp = (id, founding) => { const L = LIVE_PRICES && LIVE_PRICES.plans && LIVE_PRICES.plans[id]; return L ? Number(founding ? L.founding : L.list) : planPrice(id, founding); };
   function signupPrice() {
-    const months = (LIVE_PRICES && LIVE_PRICES.founding && LIVE_PRICES.founding.months) || 12; const places = (LIVE_PRICES && LIVE_PRICES.founding && LIVE_PRICES.founding.places) || PRICE.founding_places;
-    const rows = ['business', 'pro'].map((id) => { const pl = PLANS.find((x) => x.id === id);
-      return `<li><b>${esc(pl.name)}</b>: ${usd(pp(id, true))} per business/month for your first ${months} months (founding price, the first ${places} businesses), then ${usd(pp(id, false))} per business/month.</li>`; }).join('');
-    return `<div class="sumdue"><span>Due today</span><b>US$0.00</b></div><p class="sumhint">Once you're signed in, choose what to try. Business Suite and Pro Tools are each free for 90 days from when you start them. No card needed, and nothing is charged unless you choose to pay.</p>
-      <p class="sumhint">After a trial, if you choose to pay:</p><ul class="sumlist">${rows}</ul><p class="sumhint">Prices are in US dollars, before any local tax. Each plan includes ${PRICE.users_included} users.</p>`;
+    return '<p class="sumfree"><b>Try Riyeser free for 90 days.</b> No card needed. Choose what to try once you\'re signed in.</p>';
   }
   const pwScore = (pw) => { let n = 0; if (pw.length >= 8) n++; if (pw.length >= 12) n++; if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) n++; if (/\d/.test(pw)) n++; if (/[^A-Za-z0-9]/.test(pw)) n++; return pw.length < 8 ? 0 : Math.min(4, Math.max(1, n - 1)); };
   function gate(mode = 'in', note = '', email = '', keep = {}) {
@@ -989,7 +985,7 @@
       ${mode !== 'reset' ? `<div class="gtabs" role="tablist"><button type="button" role="tab" data-go="in" class="${mode === 'in' ? 'on' : ''}" aria-selected="${mode === 'in'}">Sign in</button><button type="button" role="tab" data-go="up" class="${up ? 'on' : ''}" aria-selected="${up}">${joining ? 'Create account' : 'Start free trial'}</button></div>` : ''}
       <h1>${up ? (joining ? 'Create your Riyeser account' : 'Start your free trial') : mode === 'reset' ? 'Reset your password' : 'Sign in to Riyeser'}</h1>
       ${join || params.get('invite') ? '<div class="ok ginv" id="ginv" hidden></div>' : ''}
-      <p>${join ? 'You\'ve been invited to a business on Riyeser. ' : ''}${up ? (joining ? 'Free. One account for every Riyeser program.' : 'Create your free account, then choose what to try. No card needed.') : mode === 'reset' ? 'We\'ll email you a link to choose a new password.' : 'One account for you, your business and all your Riyeser programs.'}</p>
+      <p>${join ? 'You\'ve been invited to a business on Riyeser. ' : ''}${up ? (joining ? 'Free. One account for every Riyeser program.' : 'One account for you, your business and every Riyeser program.') : mode === 'reset' ? 'We\'ll email you a link to choose a new password.' : 'One account for you, your business and all your Riyeser programs.'}</p>
       ${note}
       ${mode === 'in' && params.has('help') ? '<div class="ok ghelp"><b>Need help?</b> You don\'t have to sign in. <button type="button" class="linkbtn" id="gcontact1">Send us a message</button> and we\'ll reply by email.</div>' : ''}
       ${up ? `<label class="f"><span>Full name</span><input name="you" required maxlength="60" autocomplete="name" value="${esc(keep.you || '')}"></label>` : ''}
@@ -1009,7 +1005,7 @@
     $app.querySelectorAll('[data-go]').forEach((b) => b.onclick = () => gate(b.dataset.go));
     wirePw($app);
     $app.querySelectorAll('#gcontact, #gcontact1').forEach((b) => { b.onclick = () => contactForm(); });
-    if (up && !joining && !DEMO && api.publishedPrices) api.publishedPrices().then((p) => { if (p && p.plans) { LIVE_PRICES = p; const g = $app.querySelector('#gsum'); if (g) g.innerHTML = signupPrice(); } }).catch(() => {});
+    if (up && !joining && !DEMO && api.publishedPrices) api.publishedPrices().then((p) => { if (p && p.plans) LIVE_PRICES = p; }).catch(() => {});   // the version shown, kept with the account
     const pw = $app.querySelector('[name=password]'); const meter = $app.querySelector('#pwmeter');
     if (pw && meter) pw.addEventListener('input', () => { const n = pwScore(pw.value); meter.dataset.n = String(n);
       meter.querySelector('span').textContent = !pw.value ? '' : ['Too short', 'Weak', 'OK', 'Good', 'Strong'][n]; });

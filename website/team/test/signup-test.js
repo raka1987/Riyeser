@@ -47,9 +47,8 @@ const BASE = process.env.LINK_BASE || 'http://127.0.0.1:8090';
     && !labels.some((l) => /mobile|phone|tax|abn|business name|card number|confirm/i.test(l)), 'A01: no phone, tax, address, business name, card or second password');
   check(['Full name', 'Email address', 'Password', 'Country'].every((l) => labels.includes(l)), 'A01: name, email, password, country');
   check(!(await pg.$('#gf [name=plan]')), 'no plan to choose at sign-up');
-  await pg.waitForFunction(() => /US\$0\.00/.test(document.querySelector('#gsum').textContent));
   const sum = await pg.textContent('#gsum');
-  check(/US\$0\.00/.test(sum) && /choose what to try/.test(sum) && /US\$15 per business\/month/.test(sum) && /then US\$49 per business\/month/.test(sum) && /No card/.test(sum), 'Due today US$0.00, choose what to try after, both plans\' prices per business/month');
+  check(/Try Riyeser free for 90 days/.test(sum) && /No card/.test(sum) && !/US\$/.test(sum), 'says: try Riyeser free for 90 days, no card (no prices or "due today")');
   // missing fields: one plain message each, the field focused
   await pg.click('button[type=submit]'); await pg.waitForSelector('#gerr .err');
   check(/full name/.test(await pg.textContent('#gerr')), 'a missing name says so');
