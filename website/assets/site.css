@@ -2115,8 +2115,7 @@ h2 i, h1 i { color: var(--r-blue); font-style: normal; }
 .h8m, .h8m-free, .h8-short { display: none; }
 @media (max-width: 760px) {
   .h8-hero { background: #fff; border-radius: 0; }
-  .h8-hero-in { display: none; }
-  .h8m { display: block; position: relative; }
+  .h8-hero .rctas { display: grid; gap: 12px; } .h8-hero .rctas .rbtn { width: 100%; justify-content: center; }   /* one hero for every screen (owner, 2 Dec 2026): full-width buttons on phones */
   .h8m-photo { position: relative; height: 400px; overflow: hidden; border-radius: 0 0 28px 28px; }
   .h8m-photo img { width: 100%; height: 100%; object-fit: cover; object-position: 72% 30%; }
   .h8m-photo::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(10,22,52,.92) 0%, rgba(10,22,52,.72) 48%, rgba(10,22,52,.05) 85%), linear-gradient(0deg, rgba(10,22,52,.55), rgba(10,22,52,0) 40%); }
