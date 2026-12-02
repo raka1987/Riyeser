@@ -3,10 +3,12 @@
    hex values here, use the --r-* tokens). Payroll's own variable names are kept and pointed at the shared tokens, so
    the older rules in style.css / staff.css pick up the new colours without being rewritten. */
 :root, body.staff {
+  /* Payroll's own colour (like Bookings' crimson): amber, from the Payroll icon. Neutrals come from the shared tokens. */
+  --p: #b45309; --p-dark: #92400e; --p-soft: #fdf1e3; --p-ink: #8a3c06;
   --line-soft: #edf0f4; --line-ctl: var(--r-field-border); --hover: #f5f8fd; --none: #a7b0c0;
   --green-900: var(--r-nav); --green-800: var(--r-ink); --green-700: var(--r-brand-ink); --green-600: var(--r-brand); --green-100: var(--r-brand-soft);
   --sand: var(--r-bg); --sand-2: var(--r-surface-2); --ink: var(--r-ink); --muted: var(--r-muted); --line: var(--r-border);
-  --coral: var(--r-brand); --red: var(--r-bad); --focus-ring: 0 0 0 3px color-mix(in srgb, var(--r-focus) 22%, transparent);
+  --coral: var(--p); --red: var(--r-bad); --focus-ring: 0 0 0 3px color-mix(in srgb, var(--r-focus) 22%, transparent);
   --font: var(--r-font-text); --display: var(--r-font-display);
   --radius: var(--r-radius); --shadow: var(--r-shadow-sm);
   --ctl-r: 9px;
@@ -15,22 +17,65 @@ body, body.staff { background: var(--r-bg); color: var(--r-text); font-family: v
 h1, h2, h3 { font-family: var(--r-font-display); color: var(--r-ink); letter-spacing: -.01em; }
 a { color: var(--r-brand-ink); }
 
-/* side menu: the shared navy */
-.app { background: linear-gradient(to right, var(--r-nav) 240px, transparent 240px); }
-.side { background: var(--r-nav); color: var(--r-nav-ink); }
-.side nav a, .side-brand span { color: var(--r-nav-ink); }
-.side nav .grp { color: #8fa3c8; }
-.side nav a.on { background: rgba(255, 255, 255, .14); color: #fff; box-shadow: inset 3px 0 0 var(--r-dark-brand-ink); }
-.topbar { background: var(--r-surface); border-bottom-color: var(--r-border); }
-.topbar h1 { font-size: 1.4rem; font-weight: 650; }
+/* ---------- the frame: the same as Riyeser Bookings ---------- */
+body.staff .app { grid-template-columns: 248px minmax(0, 1fr); background: none; }
+body.staff .side { background: var(--r-surface); color: var(--r-ink); border-right: 1px solid var(--r-border); padding: 18px 14px; gap: 2px; }
+body.staff .side, body.staff .side * { scrollbar-color: var(--r-border-strong) transparent; }
+.side-head { display: flex; align-items: flex-start; justify-content: space-between; }
+body.staff .side .brand.side-brand { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 4px 8px 14px; margin: 0; text-decoration: none; color: var(--r-ink); }
+body.staff .side-brand .wm { height: auto; width: 118px; } body.staff .side-brand .wm-sw { fill: var(--r-brand); }
+body.staff .side-brand small { font-size: 11.5px; letter-spacing: .14em; color: var(--r-muted); font-weight: 700; padding-left: 2px; }
+body.staff .side .newbtn { margin: 0 4px 12px; min-height: 44px; font-size: 1rem; text-decoration: none; }
+body.staff .side nav { gap: 2px; }
+body.staff .side nav .grp { color: var(--r-faint); font-size: .68rem; font-weight: 700; letter-spacing: .1em; margin: 12px 12px 2px; }
+body.staff .side nav a { color: var(--r-ink); gap: 10px; justify-content: flex-start; padding: 8px 12px; min-height: 40px; border-radius: 10px; font-weight: 500; font-size: .93rem; }
+body.staff .side nav a .ic { color: var(--r-muted); flex: none; }
+body.staff .side nav a:hover { background: var(--r-surface-2); }
+body.staff .side nav a.on { background: var(--p-soft); color: var(--p-ink); font-weight: 650; box-shadow: none; }
+body.staff .side nav a.on .ic { color: var(--p); }
+body.staff .side nav a .badge { margin-left: auto; background: var(--p); }
+body.staff .side-foot { margin-top: auto; padding: 12px 8px 0; border-top: 1px solid var(--r-border); font-size: .8rem; color: var(--r-muted); display: flex; flex-direction: column; gap: 8px; }
+body.staff .side-foot b { color: var(--r-ink); }
+body.staff .side-foot #clock-btn { width: 100%; }
+body.staff .side-foot #logout { color: var(--r-muted); }
+body.staff .side .side-close { background: var(--r-surface-2); color: var(--r-ink); }
+body.staff .topbar { background: rgba(255, 255, 255, .92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--r-border); padding: 12px 28px; min-height: 64px; gap: 14px; }
+.topbar .crumb { font-weight: 650; color: var(--r-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.topbar .crumb b { color: var(--r-ink); }
+.topbar .grow { flex: 1; }
+.iconbtn { width: 44px; height: 44px; border-radius: 10px; border: 1px solid var(--r-border); background: var(--r-surface); color: var(--r-ink); place-items: center; cursor: pointer; }
+.topbar .live { color: var(--r-ok); font-size: .72rem; } .topbar .live i { background: #22a565; }
+.topbar .avatar { width: 40px; height: 40px; border-radius: 50%; background: var(--p-soft); color: var(--p-ink); display: grid; place-items: center; font-weight: 700; font-size: .9rem; text-decoration: none; flex: none; }
+body.staff .content { padding: 24px 28px 48px; min-width: 0; }
+body.staff .content > .view { padding: 0; }
+.page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: 0 0 18px; }
+.page-head h1 { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -.01em; color: var(--r-ink); font-family: var(--r-font-display); }
+.page-head p { margin: 4px 0 0; color: var(--r-muted); }
+.page-head p:empty { display: none; }
+@media (min-width: 901px) and (max-width: 1099px) {
+  body.staff .app { grid-template-columns: 220px minmax(0, 1fr); background: none; }
+  body.staff .content { padding: 18px 20px 48px; } body.staff .topbar { padding: 10px 20px; }
+}
+@media (max-width: 900px) {
+  body.staff .app { grid-template-columns: 1fr; }
+  body.staff .side { position: fixed; left: -300px; width: min(300px, 86vw); top: 0; bottom: 0; height: 100%; z-index: 60; transition: left .2s; }
+  body.staff .side.open { left: 0; box-shadow: 0 12px 40px rgba(15, 23, 42, .3); }
+  body.staff .menu-btn { display: inline-grid; font-size: inherit; }
+  .side-backdrop.on { background: rgba(15, 23, 42, .35); }
+  body.staff .topbar { padding: 10px 16px; } body.staff .content { padding: 16px; }
+  .topbar .live { display: none; }
+  .page-head h1 { font-size: 22px; }
+}
+@media print { .page-head, .topbar { display: none !important; } body.staff .content { padding: 0; } }
 
 /* buttons: the same shape everywhere (rounded rectangle, not a pill); one blue primary, white secondary.
    Sizes stay as staff.css sets them (--btn-h, --ctl-h); only the shape and colours change here. */
-body.staff .btn { border-radius: var(--ctl-r); border: 0; background: var(--r-ink); color: #fff; font-weight: 600; }
-body.staff .btn:hover { background: #1b2c55; }
+/* a plain .btn was a filled (main) button in Payroll, so it stays filled, in Payroll's amber; .ghost is the white one */
+body.staff .btn { border-radius: var(--ctl-r); border: 0; background: var(--p); color: #fff; box-shadow: none; font-weight: 600; }
+body.staff .btn:hover { background: var(--p-dark); }
 body.staff .btn.sm { border-radius: 8px; }
-body.staff .btn.primary, body.staff .btn.coral { background: var(--r-brand); color: var(--r-on-brand); }
-body.staff .btn.primary:hover, body.staff .btn.coral:hover { background: var(--r-brand-hover); }
+body.staff .btn.primary, body.staff .btn.coral { background: var(--p); color: #fff; box-shadow: none; }
+body.staff .btn.primary:hover, body.staff .btn.coral:hover { background: var(--p-dark); }
 body.staff .btn.ghost { background: var(--r-surface); color: var(--r-ink); box-shadow: inset 0 0 0 1px var(--r-border-strong); }
 body.staff .btn.ghost:hover { background: var(--r-surface-2); box-shadow: inset 0 0 0 1px var(--r-field-border); }
 body.staff .btn.ghost:disabled:hover { background: var(--r-surface); box-shadow: inset 0 0 0 1px var(--r-border-strong); }
@@ -49,12 +94,14 @@ table.t th { color: var(--r-muted); border-bottom-color: var(--r-border); backgr
 table.t td { border-bottom-color: var(--r-border); }
 table.t tr.click:hover td { background: #f5f8fd; }
 .chip { background: var(--r-brand-soft); color: var(--r-brand-ink); border-radius: 999px; }
-.chip.coral { background: var(--r-brand-soft); color: var(--r-brand-ink); }
+.chip.coral { background: var(--p-soft); color: var(--p-ink); }
 .chip.gray { background: var(--r-surface-2); color: var(--r-muted); }
 .note { background: var(--r-warn-soft); border-color: #f2d7a6; color: #6b4206; }
 .modal { border-radius: var(--r-radius-lg); box-shadow: var(--r-shadow-md), 0 20px 60px rgba(15, 29, 61, .2); }
 .modal .x { background: var(--r-surface-2); }
-.login { background: linear-gradient(160deg, var(--r-nav), #1d3f8a 60%, var(--r-brand)); }
+.login { background: var(--r-bg); }
+.login .card { border: 1px solid var(--r-border); box-shadow: var(--r-shadow-md); }
+.login .btn { background: var(--p); color: #fff; box-shadow: none; }
 
 /* Bulk Entry: saved, changed and locked rows, and the reason under each row */
 .ms-table tr.ms-row.edited > td:first-child { box-shadow: inset 3px 0 0 var(--r-brand); }
