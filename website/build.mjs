@@ -1178,9 +1178,18 @@ for (const c of COLLECTIONS) {
 }
 page({ path: 'tools/index.html', icon: 'col-free-tools', title: 'Free Tools — Riyeser', active: 'free', description: `Free Tools from Riyeser: ${COLLECTIONS[0].tagline} QR codes, file conversion, business calculators, notes, tasks, scanning, templates and image editing in your browser.`,
   jsonld: [crumbs([['Home', ''], ['Free Tools', 'tools/']])], body: (up) => collectionBody(COLLECTIONS[0], up) });
+// SEO titles for the Pro Tools pages: the words people search for, under 60 characters so Google shows them whole.
+// (The page's own heading still uses PRO_INFO[id].h.)
+const PRO_SEO_TITLE = {
+  assets: 'Assets: Asset Register & Maintenance Software', automate: 'Automate: Office Workflow Automation Software',
+  compliance: 'Compliance: Licence & Certificate Tracking', desk: 'Desk: Shared Inbox & Help Desk Software',
+  draw: 'Draw: Plan Markup Software for Installers', fleet: 'Fleet: Fleet Management Software for Windows',
+  inspect: 'Inspect: Inspection & Safety Checklist Software', reports: 'Reports: Photographic Report Software',
+  sign: 'Sign: Electronic Signature Software', vault: 'Vault: Business File Storage with Versions',
+};
 for (const p of PRODUCTS.filter((x) => x.status === 'dev' || x.pt)) {
   const pro = PRO_INFO[p.id];
-  page({ path: `products/${p.id}.html`, icon: p.logo, title: pro ? `${p.name}: ${pro.h.replace(/\.$/, '')} — Riyeser` : `${p.name} (in development) — Riyeser`, active: p.collection,
+  page({ path: `products/${p.id}.html`, icon: p.logo, title: pro ? `${PRO_SEO_TITLE[p.id] || `${p.name}: ${pro.h.replace(/\.$/, '')}`} — Riyeser` : `${p.name} (in development) — Riyeser`, active: p.collection,
     description: pro ? `${p.name} for Windows: ${pro.lead} Part of Pro Tools: ${usd(COLLECTION_PRICE.pro)} a month (founding price) for every Pro Tools program, ${PRICE.users_included} users included. Download it free for 90 days, no card.` : `${p.name}: ${p.summary} In development: not available yet.`,
     jsonld: [crumbs([['Home', ''], ['Products', 'products.html'], [p.name, `products/${p.id}.html`]])], body: (up) => (pro ? proToolBody(p, pro, up) : devBody(p, up)) });
 }
@@ -1188,9 +1197,10 @@ for (const p of PRODUCTS.filter((x) => x.status === 'dev' || x.pt)) {
 // programs.html (all programs) is now products.html: the old address forwards there (redirects, below).
 
 // ---------- industries ----------
+// Titles say what people search for ('business software for retail'), not just the industry's name.
 for (const ind of INDUSTRIES) {
   page({
-    path: `industries/${ind.id}.html`, title: `${ind.name} — Riyeser`, active: 'industries', jsonld: [crumbs([['Home', ''], [ind.name, `industries/${ind.id}.html`]])],
+    path: `industries/${ind.id}.html`, title: `Business Software for ${ind.title} — Riyeser`, active: 'industries', jsonld: [crumbs([['Home', ''], [ind.name, `industries/${ind.id}.html`]])],
     description: `${ind.title}: ${ind.lead}`,
     body: (up) => `${bandHero({ eyebrow: 'Industries', title: esc(ind.title), lead: esc(ind.lead) })}
 <div class="c">
@@ -1920,6 +1930,23 @@ if (!SUBFOLDER) {
     const html = readFileSync(f, 'utf8'); if (/<link rel="icon"/.test(html)) continue;
     const mark = TAB_ICONS.has(`tool-${rel[0]}`) ? `tool-${rel[0]}` : 'col-free-tools';
     writeFileSync(f, html.replace(/<\/title>/i, `</title>\n${iconLinks('/', mark)}`));
+  }
+  // SEO: the hand-written Free Tools pages get a canonical address, social-share tags and, on each tool's main page,
+  // WebApplication structured data. JSON-LD is data, not script, so the pages' CSP (script-src 'self') is unaffected.
+  for (const f of toolHtml(join(OUT, 'tools'))) {
+    const rel = f.slice(join(OUT, 'tools').length + 1).split(/[\\/]/); if (rel.length === 1) continue;
+    const html = readFileSync(f, 'utf8'); if (/<link rel="canonical"/.test(html)) continue;
+    const url = `${SITE}/tools/${rel.join('/').replace(/index\.html$/, '')}`;
+    const title = (html.match(/<title>([^<]*)<\/title>/i) || [])[1] || 'Riyeser Free Tools';
+    const desc = (html.match(/<meta name="description" content="([^"]*)"/i) || [])[1] || '';
+    const app = rel.length === 2 && rel[1] === 'index.html' && !['privacy', 'terms', 'accessibility', 'help'].includes(rel[0]);
+    const ld = app ? `\n<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@type': 'WebApplication',
+      name: title.split(/ [—|] /)[0], url, description: desc.replace(/&quot;/g, '"').replace(/&amp;/g, '&'), applicationCategory: 'BusinessApplication', operatingSystem: 'Any (web browser)',
+      offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' }, publisher: { '@type': 'Organization', name: 'Riyeser', url: 'https://riyeser.com/' } }).replace(/</g, '\\u003c')}</script>` : '';
+    const tags = `<link rel="canonical" href="${url}">\n<meta property="og:type" content="website"><meta property="og:site_name" content="Riyeser"><meta property="og:title" content="${title}">`
+      + `<meta property="og:description" content="${desc}"><meta property="og:url" content="${url}"><meta property="og:image" content="${SITE}/assets/central-home.webp">`
+      + `<meta name="twitter:card" content="summary_large_image">${ld}`;
+    writeFileSync(f, html.replace(/<\/head>/i, `${tags}\n</head>`));
   }
 }
 console.log('Built', urls.length, 'pages into', OUT);
