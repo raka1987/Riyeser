@@ -96,6 +96,47 @@ test('payroll calculates FNPF and net pay', async () => {
   assert.equal(line.net, 48 - 3.84 - line.paye);
 });
 
+test('2.6.0 payroll country: Australian super and New Zealand KiwiSaver, with their names; back to Fiji as before', async () => {
+  const sera = (await call('GET', '/api/staff/employees', null, admin)).data.find(u => u.username === 'sera');
+  const prev = async () => (await call('POST', '/api/staff/payroll/preview', { period_start: DAY, period_end: DAY }, admin)).data.lines.find(l => l.user_id === sera.id);
+  // Fiji by default: no notes from the country
+  let R = (await call('GET', '/api/staff/payroll/rules', null, admin)).data;
+  assert.equal(R.payroll_country, 'FJ'); assert.deepEqual(R.countries.map(c => c.country), ['FJ', 'AU', 'NZ']);
+  assert.equal((await prev()).pay_notes.filter(n => /official tables|aren't checked/.test(n)).length, 0);
+  // only someone who can change set-up changes the country; a made-up country is refused
+  assert.equal((await call('PUT', '/api/staff/payroll/rules', { payroll_country: 'AU' }, staff)).status, 403);
+  assert.equal((await call('PUT', '/api/staff/payroll/rules', { payroll_country: 'XX' }, admin)).status, 400);
+  // Australia: starting rates 0% employee / 12% employer, super on top of gross (net is gross less tax only)
+  assert.equal((await call('PUT', '/api/staff/payroll/rules', { payroll_country: 'AU' }, admin)).status, 200);
+  R = (await call('GET', '/api/staff/payroll/rules', null, admin)).data;
+  assert.equal(R.payroll_country, 'AU'); assert.equal(R.fnpf_employee_rate, 0); assert.equal(R.fnpf_employer_rate, 12); assert.equal(R.fund_rates_checked, null);
+  let l = await prev();
+  assert.equal(l.gross, 48); assert.equal(l.fnpf_employee, 0); assert.equal(l.fnpf_employer, 5.76); assert.equal(l.net, round(48 - l.paye - l.other_deductions));
+  assert.equal(l.pay_notes.filter(n => /PAYG withholding/.test(n) || /Superannuation rates aren't checked/.test(n)).length, 2);
+  const brand = (await call('GET', '/api/staff/brand', null, admin)).data;
+  assert.equal(brand.payroll.fund, 'Super'); assert.equal(brand.payroll.tax_long, 'PAYG withholding'); assert.equal(brand.payroll.tax_no, 'TFN');
+  // ticking "I've checked these rates" records who; the unchecked note goes, the tax note stays
+  assert.equal((await call('PUT', '/api/staff/payroll/rules', { fund_rates_checked: true }, admin)).status, 200);
+  R = (await call('GET', '/api/staff/payroll/rules', null, admin)).data; assert.ok(R.fund_rates_checked && R.fund_rates_checked.by);
+  l = await prev(); assert.ok(!l.pay_notes.some(n => /aren't checked/.test(n))); assert.ok(l.pay_notes.some(n => /PAYG withholding/.test(n)));
+  // changing a rate needs checking again
+  assert.equal((await call('PUT', '/api/staff/payroll/rules', { fnpf_employer_rate: 11.5 }, admin)).status, 200);
+  assert.equal((await call('GET', '/api/staff/payroll/rules', null, admin)).data.fund_rates_checked, null);
+  // New Zealand: KiwiSaver 3.5% / 3.5% to start; a person's own rate, or not in KiwiSaver
+  assert.equal((await call('PUT', '/api/staff/payroll/rules', { payroll_country: 'NZ' }, admin)).status, 200);
+  l = await prev(); assert.equal(l.fnpf_employee, 1.68); assert.equal(l.fnpf_employer, 1.68);
+  assert.equal((await call('PUT', `/api/staff/employees/${sera.id}`, { fund_ee_rate: 6 }, admin)).status, 200);
+  l = await prev(); assert.equal(l.fnpf_employee, 2.88); assert.equal(l.fnpf_employer, 1.68);
+  assert.equal((await call('PUT', `/api/staff/employees/${sera.id}`, { fund_ee_rate: -1 }, admin)).status, 200);
+  l = await prev(); assert.equal(l.fnpf_employee, 0); assert.equal(l.fnpf_employer, 0);
+  assert.equal((await call('PUT', `/api/staff/employees/${sera.id}`, { fund_ee_rate: 99 }, admin)).status, 400);
+  assert.equal((await call('PUT', `/api/staff/employees/${sera.id}`, { fund_ee_rate: '' }, admin)).status, 200);
+  // back to Fiji: FNPF 8% / 10% again and the same pay as before
+  assert.equal((await call('PUT', '/api/staff/payroll/rules', { payroll_country: 'FJ' }, admin)).status, 200);
+  l = await prev(); assert.equal(l.fnpf_employee, 3.84); assert.equal(l.fnpf_employer, 4.8);
+  assert.equal((await call('GET', '/api/staff/brand', null, admin)).data.payroll.fund, 'FNPF');
+});
+
 test('time clock: any staff member clocks in/out on the office login with their own PIN', async () => {
   // the "office" login is an ordinary staff-level account
   const r = await call('POST', '/api/staff/employees', { name: 'Office PC', username: 'office', password: 'officepass1', role: 'staff' }, admin);

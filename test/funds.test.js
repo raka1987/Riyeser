@@ -1,0 +1,57 @@
+// 2.6.0 Payroll country (funds.js): FNPF, Australian superannuation and New Zealand KiwiSaver contributions and labels
+const test = require('node:test'), assert = require('node:assert');
+const F = require('../funds');
+
+const pay = (gross, o = {}) => ({ gross, pay_lines: [], leave_lines: [], ...o });
+
+test('unknown or empty country is Fiji (how Payroll worked before)', () => {
+  assert.equal(F.countryOf('').id, 'FJ'); assert.equal(F.countryOf(undefined).id, 'FJ'); assert.equal(F.countryOf('xx').id, 'FJ'); assert.equal(F.countryOf('au').id, 'AU');
+});
+
+test('Fiji: FNPF employee and employer % of gross, unchanged', () => {
+  const r = F.contributions('FJ', pay(1000), { ee: 8, er: 10 }, {});
+  assert.deepEqual(r, { base: 1000, employee: 80, employer: 100, member: true });
+});
+
+test('Fiji: a person\'s own rate is ignored (no employee choice in FNPF)', () => {
+  const r = F.contributions('FJ', pay(1000), { ee: 8, er: 10 }, { fund_ee_rate: 3 });
+  assert.equal(r.employee, 80);
+});
+
+test('Australia: super is employer-only on ordinary time earnings (no overtime)', () => {
+  const r = F.contributions('AU', pay(1300, { pay_lines: [{ key: 'ot:1.5', amount: 150 }, { key: 'wot:1.5', amount: 50 }, { key: 'day:6:1.5', amount: 100 }] }), { ee: 0, er: 12 }, {});
+  assert.equal(r.base, 1100);         // 1300 less 200 overtime; the Saturday rate is ordinary time
+  assert.equal(r.employer, 132);
+  assert.equal(r.employee, 0);
+});
+
+test('Australia: a final payout of unused annual leave is not ordinary time earnings', () => {
+  const r = F.contributions('AU', pay(2000, { leave_lines: [{ kind: 'annual', amount: 400 }, { kind: 'payout', amount: 600 }] }), { ee: 0, er: 12 }, {});
+  assert.equal(r.base, 1400); assert.equal(r.employer, 168);
+});
+
+test('New Zealand: KiwiSaver on gross; the company rate, a person\'s own rate, or not a member', () => {
+  assert.deepEqual(F.contributions('NZ', pay(1000), { ee: 3.5, er: 3.5 }, { fund_ee_rate: null }), { base: 1000, employee: 35, employer: 35, member: true });
+  assert.deepEqual(F.contributions('NZ', pay(1000), { ee: 3.5, er: 3.5 }, { fund_ee_rate: 6 }), { base: 1000, employee: 60, employer: 35, member: true });
+  assert.deepEqual(F.contributions('NZ', pay(1000), { ee: 3.5, er: 3.5 }, { fund_ee_rate: -1 }), { base: 1000, employee: 0, employer: 0, member: false });
+  assert.equal(F.contributions('NZ', pay(1000, { pay_lines: [{ key: 'ot:1.5', amount: 100 }] }), { ee: 4, er: 3 }, {}).base, 1000);   // overtime counts in New Zealand
+});
+
+test('rounding to cents', () => {
+  assert.equal(F.contributions('AU', pay(333.33), { ee: 0, er: 12 }, {}).employer, 40);
+  assert.equal(F.contributions('FJ', pay(123.45), { ee: 8, er: 10 }, {}).employee, 9.88);
+});
+
+test('labels: Fiji keeps FNPF / PAYE / TIN; Australia and New Zealand get their own', () => {
+  const fj = F.labels('FJ'), au = F.labels('AU'), nz = F.labels('NZ');
+  assert.equal(fj.fund, 'FNPF'); assert.equal(fj.tax_long, 'PAYE tax'); assert.equal(fj.tax_no_short, 'TIN');
+  assert.equal(au.fund, 'Super'); assert.equal(au.tax_long, 'PAYG withholding'); assert.equal(au.tax_no_short, 'TFN'); assert.equal(au.base, 'ordinary');
+  assert.equal(nz.fund, 'KiwiSaver'); assert.equal(nz.tax_no_short, 'IRD no.'); assert.ok(nz.employee_choice); assert.ok(nz.employee_rates.includes(3.5));
+});
+
+test('pay notes: none for Fiji; tax and unchecked-rate notes for Australia and New Zealand', () => {
+  assert.deepEqual(F.payNotes('FJ', false), []);
+  assert.equal(F.payNotes('AU', false).length, 2);
+  assert.equal(F.payNotes('AU', true).length, 1);
+  assert.match(F.payNotes('NZ', true)[0], /not Inland Revenue's official tables/);
+});

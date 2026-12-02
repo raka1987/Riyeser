@@ -56,6 +56,7 @@ const bad = msg => { throw new HttpError(400, msg); };
 // app.locals.payrollLicence can be swapped in tests.
 const payLicence = require('./licence');
 const PR = require('./payrules');   // 2.5.0 overtime, weekend / night rates, public holidays
+const FUNDS = require('./funds');   // 2.6.0 payroll country: FNPF, superannuation or KiwiSaver, and their labels
 app.locals.payrollLicence = payLicence.checker({ enforce: process.env.DESKTOP === '1' && !DEMO, ownDir: process.env.DATA_DIR || DATA_DIR });
 const licenceNow = () => app.locals.payrollLicence();
 // the free trial's stamp in the records file (trial-guard.js): once at start, then daily; never in demo mode
@@ -237,9 +238,9 @@ app.get('/api/public/info', (req, res) => { const s = getSettings(); res.json({ 
 // ---------------------------------------------------------------- staff: employees
 // on_timeclock left empty counts as "on the time clock": send it as 1 so the Staff form shows the box ticked
 // (an empty value showed unticked, and saving the form then took the person off the timesheets)
-const EMP_FIELDS = "id, name, username, role, position, phone, email, pay_type, pay_rate, COALESCE(ot_after_day, 0) AS ot_after_day, COALESCE(ot_exempt, 0) AS ot_exempt, tin, fnpf_no, bank_name, bank_account_name, bank_account, aliases, start_date, COALESCE(end_date, '') AS end_date, active, created_at, clock_pin, COALESCE(timesheet_admin, 0) AS timesheet_admin, COALESCE(on_timeclock, 1) AS on_timeclock, employee_no, perms, COALESCE(preset, '') AS preset, supervisor_id, COALESCE(team_only, 0) AS team_only";
+const EMP_FIELDS = "id, name, username, role, position, phone, email, pay_type, pay_rate, COALESCE(ot_after_day, 0) AS ot_after_day, COALESCE(ot_exempt, 0) AS ot_exempt, fund_ee_rate, tin, fnpf_no, bank_name, bank_account_name, bank_account, aliases, start_date, COALESCE(end_date, '') AS end_date, active, created_at, clock_pin, COALESCE(timesheet_admin, 0) AS timesheet_admin, COALESCE(on_timeclock, 1) AS on_timeclock, employee_no, perms, COALESCE(preset, '') AS preset, supervisor_id, COALESCE(team_only, 0) AS team_only";
 // pay rates and bank details: only for people with access to them
-const SENSITIVE = ['ot_after_day', 'ot_exempt', 'pay_type', 'pay_rate', 'tin', 'fnpf_no', 'bank_name', 'bank_account_name', 'bank_account', 'deductions'];
+const SENSITIVE = ['ot_after_day', 'ot_exempt', 'fund_ee_rate', 'pay_type', 'pay_rate', 'tin', 'fnpf_no', 'bank_name', 'bank_account_name', 'bank_account', 'deductions'];
 const shapeEmp = (req, e) => { if (!e) return e; const o = { ...e, access: P.permsOf(e) }; delete o.perms; if (!canArea(req, 'pay_rates')) for (const k of SENSITIVE) delete o[k]; return o; };
 // names for pickers: the people in this person's scope (contact details only with Employees access).
 // 2.4.0: current staff only (not people who have left, or whose last day has passed); ?former=1 adds former staff,
@@ -282,6 +283,9 @@ function saveEmployee(req, id) {
   if (b.pay_rate !== undefined) o.pay_rate = Number(b.pay_rate) || 0;
   if (b.ot_after_day !== undefined) { const v = +b.ot_after_day || 0; if (!(v >= 0 && v <= 24)) bad('Overtime starts after: 0 to 24 hours a day (0 = the Payroll rules).'); o.ot_after_day = round2(v); }
   if (b.ot_exempt !== undefined) o.ot_exempt = b.ot_exempt ? 1 : 0;
+  // 2.6.0 KiwiSaver: the person's own rate ('' = the company's, -1 = not in KiwiSaver)
+  if (b.fund_ee_rate !== undefined) { const v = b.fund_ee_rate === '' || b.fund_ee_rate === null ? null : +b.fund_ee_rate;
+    if (v !== null && !(v === -1 || (v >= 0 && v <= 50))) bad('KiwiSaver rate: the company\'s, a % from 0 to 50, or not in KiwiSaver.'); o.fund_ee_rate = v; }
   // a new or changed pay rate needs Payroll's licence (the rest of the staff record can still be kept up to date)
   if ((o.pay_type !== undefined && o.pay_type !== (before ? before.pay_type : 'hourly')) || (o.pay_rate !== undefined && o.pay_rate !== (before ? Number(before.pay_rate) || 0 : 0))) needLicence();
   if (b.clock_pin !== undefined) {
@@ -662,6 +666,7 @@ function computePayroll(start, end, adjustments = {}, fraction = 1, extra = fals
   if (!isDate(start) || !isDate(end) || end < start) bad('Choose a valid pay period.');
   const s = getSettings();
   const periods = +s.pay_periods_per_year || 26, eeRate = +s.fnpf_employee_rate || 0, erRate = +s.fnpf_employer_rate || 0;
+  const COUNTRY = FUNDS.countryOf(s.payroll_country).id, fundNotes = FUNDS.payNotes(COUNTRY, !!s.fund_rates_checked);
   let brackets; try { brackets = JSON.parse(s.paye_brackets); } catch { brackets = []; }
   const emps = db.prepare(`SELECT * FROM users WHERE active = 1 AND pay_rate > 0 ORDER BY name`).all().filter(e => !onlyUser || e.id === onlyUser);
   const tsStmt = db.prepare(`SELECT * FROM timesheets WHERE user_id=? AND clock_out IS NOT NULL AND substr(clock_in,1,10) BETWEEN ? AND ?`);
@@ -722,7 +727,11 @@ function computePayroll(start, end, adjustments = {}, fraction = 1, extra = fals
     if (round2(adj.other_deductions)) lines.push({ name: str(adj.deduction_note, 60) || 'Other (this pay)', amount: round2(adj.other_deductions) });
     const allowances = round2(adj.allowances), other = round2(lines.reduce((a, d) => a + d.amount, 0));
     const gross = round2(base + extra_pay + allowances + leave_pay);
-    const fnpf_employee = round2(gross * eeRate / 100), fnpf_employer = round2(gross * erRate / 100);
+    // 2.6.0 the fund (FNPF, super or KiwiSaver) from the payroll country: Fiji and New Zealand on gross pay, Australian super on
+    // ordinary time earnings (no overtime or final leave payout). The columns keep the names fnpf_employee / fnpf_employer.
+    const fund = FUNDS.contributions(COUNTRY, { gross, pay_lines, leave_lines }, { ee: eeRate, er: erRate }, e);
+    const fnpf_employee = fund.employee, fnpf_employer = fund.employer;
+    if (!extra) pay_notes.push(...fundNotes);
     const paye = round2(annualTax(gross * periods / fraction, brackets) / periods * fraction); // a part period is taxed in proportion
     return { user_id: e.id, employee_name: e.name, employee_no: e.employee_no || '', position: e.position, pay_type: e.pay_type, pay_rate: e.pay_rate, tin: e.tin, fnpf_no: e.fnpf_no,
       bank_account: e.bank_account, hours, worked_hours: worked, break_hours: breaks, base_pay: base, pay_lines, extra_pay, ordinary_hours, pay_notes, allowances, gross, fnpf_employee, fnpf_employer, paye, other_deductions: other,
@@ -735,7 +744,9 @@ function computePayroll(start, end, adjustments = {}, fraction = 1, extra = fals
 app.get('/api/staff/payroll/rules', requireArea('payroll'), (req, res) => {
   const s = getSettings();
   const t = todayIn(s.timezone), cur = payPeriodOf(t, s);
+  let checked = null; try { checked = s.fund_rates_checked ? JSON.parse(s.fund_rates_checked) : null; } catch { checked = null; }
   res.json({ breaks: breakRules(), fnpf_employee_rate: +s.fnpf_employee_rate || 0, fnpf_employer_rate: +s.fnpf_employer_rate || 0, pay_periods_per_year: +s.pay_periods_per_year || 26,
+    payroll_country: FUNDS.countryOf(s.payroll_country).id, countries: FUNDS.IDS.map(id => FUNDS.labels(id)), fund_rates_checked: checked, central_country: String((BRAND.readCentral() || {}).country || '').toUpperCase(),
     pay_rules: PR.normalize(s.pay_rules), public_holidays: PR.holidaysOf(s.public_holidays), pay_rules_defaults: PR.normalize(PR.DEFAULT_RULES),
     pay_cycle_start: s.pay_cycle_start || '', new_payrun_hours: NEW_PAYRUN_HOURS.includes(s.new_payrun_hours) ? s.new_payrun_hours : 'ask', period_now: cur, period_last: payPeriodOf(addDays(cur[0], -1), s), period_next: payPeriodOf(addDays(cur[1], 1), s),
     deductions: canArea(req, 'pay_rates') ? db.prepare('SELECT id, name, deductions FROM users WHERE active = 1 AND pay_rate > 0 ORDER BY name').all().map(u => ({ id: u.id, name: u.name, deductions: deductionsOf(u) })) : [] });
@@ -829,7 +840,22 @@ app.put('/api/staff/payroll/rules', requireArea('setup', 2), wrap((req, res) => 
     if (list.some(r => r.minutes > 180 || r.after_hours > 24)) bad('Check the break rules (minutes up to 180, hours up to 24).');
     setSetting('payroll_breaks', JSON.stringify(list));
   }
-  for (const k of ['fnpf_employee_rate', 'fnpf_employer_rate']) if (b[k] !== undefined) { const v = +b[k]; if (!(v >= 0 && v <= 50)) bad('FNPF % must be between 0 and 50.'); setSetting(k, String(v)); }
+  // 2.6.0 payroll country: changing it sets that country's starting fund rates (unless rates are sent too) and the
+  // rates need checking again. Saving the rates with "I've checked these rates" ticked records who and when.
+  const s0 = getSettings(), fundName = FUNDS.countryOf(b.payroll_country !== undefined ? b.payroll_country : s0.payroll_country).fund;
+  let fundChanged = false;
+  if (b.payroll_country !== undefined) {
+    const c = FUNDS.COUNTRIES[String(b.payroll_country).toUpperCase()] || bad('Choose Fiji, Australia or New Zealand.');
+    if (c.id !== FUNDS.countryOf(s0.payroll_country).id) {
+      setSetting('payroll_country', c.id); fundChanged = true;
+      if (b.fnpf_employee_rate === undefined) setSetting('fnpf_employee_rate', String(c.ee));
+      if (b.fnpf_employer_rate === undefined) setSetting('fnpf_employer_rate', String(c.er));
+      audit(req, 'Changed payroll country', `${FUNDS.countryOf(s0.payroll_country).name} → ${c.name}`);
+    }
+  }
+  for (const k of ['fnpf_employee_rate', 'fnpf_employer_rate']) if (b[k] !== undefined) { const v = +b[k]; if (!(v >= 0 && v <= 50)) bad(`${fundName} % must be between 0 and 50.`); if (String(v) !== String(s0[k])) fundChanged = true; setSetting(k, String(v)); }
+  if (b.fund_rates_checked === true) { if (fundChanged || !s0.fund_rates_checked) { setSetting('fund_rates_checked', JSON.stringify({ by: req.user.name, at: new Date().toISOString() })); audit(req, 'Checked fund rates', `${fundName} ${+getSettings().fnpf_employee_rate}% employee / ${+getSettings().fnpf_employer_rate}% employer`); } }
+  else if (b.fund_rates_checked === false || fundChanged) setSetting('fund_rates_checked', '');
   if (b.pay_periods_per_year !== undefined) { const v = +b.pay_periods_per_year; if (![12, 24, 26, 52].includes(v)) bad('Pay periods per year: 12, 24, 26 or 52.'); setSetting('pay_periods_per_year', String(v)); }
   if (b.new_payrun_hours !== undefined) { if (!NEW_PAYRUN_HOURS.includes(b.new_payrun_hours)) bad('Choose: ask me each time, always copy last week, always fill from the roster, or always start empty.'); setSetting('new_payrun_hours', b.new_payrun_hours); }
   if (b.pay_cycle_start !== undefined) { if (b.pay_cycle_start && !isDate(b.pay_cycle_start)) bad('Pay period start must be a date.'); setSetting('pay_cycle_start', b.pay_cycle_start || ''); }
@@ -1124,7 +1150,7 @@ app.get('/api/staff/payslips/mine', requireStaff, wrap((req, res) => {
 const BRAND = require('./brand');
 const brandNow = () => BRAND.brand(getSettings(), BRAND.ownLogo(db));
 app.locals.brandNow = brandNow;
-app.get('/api/staff/brand', requireStaff, (req, res) => res.json({ ...BRAND.forBrowser(brandNow()), own_logo: !!BRAND.ownLogo(db) }));
+app.get('/api/staff/brand', requireStaff, (req, res) => res.json({ ...BRAND.forBrowser(brandNow()), own_logo: !!BRAND.ownLogo(db), payroll: FUNDS.labels(getSettings().payroll_country) }));
 app.put('/api/staff/brand/logo', requireArea('setup', 2), wrap((req, res) => {
   const m = /^(?:data:[^;,]*;base64,)?([A-Za-z0-9+/=\s]+)$/.exec(String((req.body || {}).data || ''));
   if (!m) bad('Choose a picture of your logo first.');
