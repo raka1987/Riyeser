@@ -72,7 +72,7 @@ const signIn = async (pg, url) => { await pg.goto(url); await pg.waitForSelector
 const text = (pg, sel) => pg.textContent(sel).then((t) => t.replace(/\s+/g, ' ').trim());
 
 (async () => {
-  const b = await chromium.launch(); const errs = []; const out = process.argv[2] || '.';
+  const b = await chromium.launch(); require('./calls-on')(b); /* calls are off for customers (3 Dec 2026); tested here as before */ const errs = []; const out = process.argv[2] || '.';
   let failed = false;
   const page = async (opts, url = BASE + '/link/?myphone', vp = { width: 1180, height: 900 }) => {
     const pg = await b.newPage({ viewport: vp }); pg.on('pageerror', (e) => errs.push(e.message));

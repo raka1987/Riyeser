@@ -1,11 +1,11 @@
 // The Riyeser feature register: ONE list of what each program really does today, where it runs, whether it needs the
 // internet and which plan it needs. The website builds from it: the "What works today" page (features.html), the
-// Accounting Basics vs Plus and Riyeser Link vs Link Office comparisons, and the "At a glance", "Not yet" and
+// Accounting Basics vs Plus and Riyeser Link Chat vs Link Office comparisons, and the "At a glance", "Not yet" and
 // questions boxes on every program page. Change a feature here and every page follows.
 //
 // Checked against the code (28 November 2026): main (riyeser/ Accounting, Invoices, Bookings, POS, Estimate 2.10.1;
 // supabase/functions api, licence, paypal, download), module/desk-assistant (desktop/ Central, Documents, PDF, Link Office;
-// website/team Riyeser Link; team-chat.sql billing and HQ) and module/payroll (Riyeser Payroll 2.4.0), and the latest
+// website/team Riyeser Link Chat; team-chat.sql billing and HQ) and module/payroll (Riyeser Payroll 2.4.0), and the latest
 // release riyeser-2026.11.27-60 on GitHub. `ev` is where that was checked: keep it when you change a row.
 // The POS 2.11.0 rows (variants, locations and transfers, tables, cash drawer, kitchen screen) are from main's branch
 // feat/pos-complete: publish them only together with that release.
@@ -43,7 +43,7 @@ export const CHECKED = { date: '30 November 2026', release: 'riyeser-2026.11.30-
 // countries: what it is set up for · version: in the release above
 export const FACTS = {
   central: { version: '1.13.0', runs: 'Windows 10 and 11 PCs', net: 'Works offline. Needs the internet to download and update programs, and for Online connections.',
-    account: 'Not needed. Sign in with a free Riyeser account only to link the PC to your business (Riyeser Link, Online connections, a paid plan).',
+    account: 'Not needed. Sign in with a free Riyeser account only to link the PC to your business (Riyeser Link Chat, Online connections, a paid plan).',
     hw: 'Any PC that runs Windows 10 or 11.', countries: 'Any country.' },
   documents: { version: '1.0.0', runs: 'Windows 10 and 11 PCs; the library can sit on a shared network folder',
     net: 'Works offline. A shared library needs the office network.', account: 'Not needed.',
@@ -64,7 +64,7 @@ export const FACTS = {
   estimate: { version: '2.12.0', runs: 'Windows 10 and 11 PCs', net: 'Works offline, except measuring on the map (satellite imagery needs the internet).',
     account: 'Not needed for the 90-day trial (counted from the first time you use it).', hw: 'A laser measurer is optional: you type its readings in.',
     countries: 'Any country: metric or imperial, your own currency, tax name and date format.' },
-  link: { version: '1.1.2', runs: 'Windows PCs (the Riyeser Link app), any web browser, and phones through the browser',
+  link: { version: '1.1.2', runs: 'Windows PCs (the Riyeser Link Chat app), any web browser, and phones through the browser',
     net: 'Needs the internet: chat and files go through Riyeser\'s online service.', account: 'Yes: everyone signs in with a Riyeser account.',
     hw: 'Nothing extra.', countries: 'Any country.' },
   payroll: { version: '2.4.0', runs: 'Windows 10 and 11 PCs (staff use the time clock on a shared PC)', net: 'Works offline. Emailing payslips needs the internet and your email settings.',
@@ -167,11 +167,11 @@ export const FEATURES = [
   ['estimate', 'Trade templates with waste, pack sizes and your rates', 'available', W, 'offline', 'Estimate', 'riyeser/measure/seeds.py'],
   ['estimate', 'Markup on costs, with your margin shown (no target-margin box)', 'available', W, 'offline', 'Estimate', 'riyeser/measure/engine.py; apps QA register'],
   ['estimate', 'Quote PDF with a measurements page; it opens in Invoices, Bookings and Accounting', 'available', W, 'offline', 'Estimate', 'riyeser/measure/quote.py'],
-  // Riyeser Link
-  ['link', 'Channels, private chats and direct messages', 'available', ['win', 'web', 'phone'], 'online', 'Riyeser Link', 'website/team/team.js; team-chat.sql'],
-  ['link', 'Files shared in chat (20 GB per business, up to 25 MB a file)', 'available', ['win', 'web', 'phone'], 'online', 'Riyeser Link', 'website/prices.mjs STORAGE_GB'],
+  // Riyeser Link Chat
+  ['link', 'Channels, private chats and direct messages', 'available', ['win', 'web', 'phone'], 'online', 'Riyeser Link Chat', 'website/team/team.js; team-chat.sql'],
+  ['link', 'Files shared in chat (20 GB per business, up to 25 MB a file)', 'available', ['win', 'web', 'phone'], 'online', 'Riyeser Link Chat', 'website/prices.mjs STORAGE_GB'],
   ['link', 'Voice and video calls, desk phones and phone numbers', 'no', [], 'online', '—', 'switched off for now (owner, 3 Dec 2026)'],
-  ['link', 'Website connections: API keys, booking page and webhooks (Management → Connections)', 'beta', ['web'], 'online', 'Riyeser Link admins', 'website/team/team.js; supabase/functions/api'],
+  ['link', 'Website connections: API keys, booking page and webhooks (Management → Connections)', 'beta', ['web'], 'online', 'Riyeser Link Chat admins', 'website/team/team.js; supabase/functions/api'],
   // Payroll
   ['payroll', 'Weekly roster, published to staff (screen, print, WhatsApp / SMS text to copy)', 'available', W, 'offline', 'Payroll', 'module/payroll roster.js'],
   ['payroll', 'Time clock with a 4-digit PIN, timesheets and approval', 'available', W, 'offline', 'Payroll', 'module/payroll server.js, payweek.js'],
@@ -237,10 +237,10 @@ export const COMPARE_ACCOUNTING = [
   ['Works offline', true, true],
 ];
 
-// ---------- Riyeser Link vs Riyeser Link Office ----------
+// ---------- Riyeser Link Chat vs Riyeser Link Office ----------
 export const COMPARE_LINK = [
   ['What it is', 'Team chat and calls app', 'The office phone system for desk phones'],
-  ['Price', 'US$:calls/month with Business Suite (5 users included)', 'Comes with Riyeser Link: no separate price'],
+  ['Price', 'US$:calls/month with Business Suite (5 users included)', 'Comes with Riyeser Link Chat: no separate price'],
   ['Runs on', 'Windows app, any web browser, phones (browser)', 'One Windows PC at the office that stays on'],
   ['Chat, channels, direct messages and files', true, false],
   ['Calls between your people and branches', 'In the app (internet)', 'On desk phones (office network)'],
@@ -276,7 +276,7 @@ export const FAQ = {
   estimate: [['When does the free trial start?', 'The 90 days start the first time you use Riyeser Estimate, not when you install it.'],
     ['How accurate is measuring on the map?', 'Satellite imagery can be years old and roof pitch can\'t be seen from above: check sizes on site before you order materials.'],
     ['Is it priced on its own?', 'No. Riyeser Estimate comes with Pro Tools: ' + usd(COLLECTION_PRICE.pro) + ' a month (founding price) for every Pro Tool after its free trial, with 5 users included.']],
-  link: [['Can I make calls with it?', 'Not for now. Riyeser Link is team chat: channels, direct messages and shared files. Keep a mobile or normal phone line for calls and for emergencies.'],
+  link: [['Can I make calls with it?', 'Not for now. Riyeser Link Chat is team chat: channels, direct messages and shared files. Keep a mobile or normal phone line for calls and for emergencies.'],
     ['Does it need the internet?', 'Yes. Chat and files go through Riyeser\'s online service.']],
   payroll: [['Which countries is it for?', 'It is built around Fiji\'s PAYE and FNPF, with the rates you enter in Payroll rules. Australian and New Zealand payroll (PAYG, super, STP, KiwiSaver) are not built in. Check every rate against the current rules before you pay staff.'],
     ['Is it the same as payroll in Accounting Plus?', 'No. Riyeser Payroll is its own program and its own price. Pay runs can be brought into Riyeser Accounting.']],

@@ -1,12 +1,12 @@
 /* The hosted booking page: riyeser.com/book/<address> (also riyeser.com/book/?b=<address>).
-   Every Riyeser Bookings business can switch one on in Riyeser Link → Management → Connections → Booking page.
+   Every Riyeser Bookings business can switch one on in Riyeser Link Chat → Management → Connections → Booking page.
    It reads the business's public profile from the Riyeser API (GET /v1/pages/<address>: name, logo, colour, address,
    opening hours, services, staff, time zone), then the same flow as the booking widget (widget/book.js):
    service → (who) → day → time → details → POST /v1/pages/<address>/bookings, and follows the request
    (GET …/events/<id>) for a minute. No key is needed: the address finds the business's own page key on the server.
    No cookies, no tracking, nothing loaded from anywhere but riyeser.com and the API. What a customer types is sent
    only when they press "Request booking", and only to that business.
-   /book/demo is a sample (nothing is sent); ?preview shows the owner's unsaved look (from Riyeser Link, this browser). */
+   /book/demo is a sample (nothing is sent); ?preview shows the owner's unsaved look (from Riyeser Link Chat, this browser). */
 (function () {
   'use strict';
   var API = '__RIYESER_API__';

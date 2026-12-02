@@ -1,5 +1,5 @@
 // Riyeser Central: "This needs a free Riyeser account". Trying Riyeser never needs an account; it is asked for only at
-// the few points that really work online (buying a plan, Riyeser Link chat and calls, online bookings and orders,
+// the few points that really work online (buying a plan, Riyeser Link Chat, online bookings and orders,
 // adding the people who help you, and asking someone to sign). Every one of them shows this same friendly question,
 // with Create account / Sign in / Not now. Not now just closes it: the person is back where they were, nothing lost.
 // Nothing here is ever shown when Central starts.
@@ -10,7 +10,7 @@
   /** What works online, for each point that needs an account (the words after "so"). */
   const WHY = {
     buy: 'your plan works online',
-    link: 'Riyeser Link chat and calls work online',
+    link: 'Riyeser Link Chat works online',
     online: 'bookings and orders from your website come in online',
     people: 'the people who help you can join you online',
     sign: 'your signing requests work online',

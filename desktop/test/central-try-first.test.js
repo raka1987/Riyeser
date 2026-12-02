@@ -115,7 +115,7 @@ test('Getting started: no account steps for someone just trying it; a business s
 
 test('the account question: one friendly sentence, Create account / Sign in / Not now', () => {
   assert.equal(need.body('buy'), 'This needs a free Riyeser account so your plan works online. Create one in a minute, or sign in.');
-  assert.equal(need.body('link'), 'This needs a free Riyeser account so Riyeser Link chat and calls work online. Create one in a minute, or sign in.');
+  assert.equal(need.body('link'), 'This needs a free Riyeser account so Riyeser Link Chat works online. Create one in a minute, or sign in.');
   assert.equal(need.body('online'), 'This needs a free Riyeser account so bookings and orders from your website come in online. Create one in a minute, or sign in.');
   assert.equal(need.body('people'), 'This needs a free Riyeser account so the people who help you can join you online. Create one in a minute, or sign in.');
   assert.equal(need.body('sign'), 'This needs a free Riyeser account so your signing requests work online. Create one in a minute, or sign in.');

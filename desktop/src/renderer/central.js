@@ -11,7 +11,7 @@
 const $ = (s, el = document) => el.querySelector(s);
 const bridge = window.api;
 const L9 = window.RiyeserLauncher;
-let unread = 0;   // Riyeser Link's unread count, from its window's title: "(3) Riyeser Link" ("(3) Riyeser Team" before the rename)
+let unread = 0;   // Riyeser Link Chat's unread count, from its window's title: "(3) Riyeser Link Chat" ("(3) Riyeser Team" before the rename)
 if (bridge && bridge.on) bridge.on('team:title', (t) => { unread = Number((/^\((\d+)\)\s*Riyeser (?:Link|Team)\b/.exec(t || '') || [])[1]) || 0; if (programs.length) renderHome(); });
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const money = (n) => `$${Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -71,8 +71,8 @@ document.addEventListener('change', (e) => { if (e.target.name === 'settheme') {
 const byOrder = L9.byOrder;
 const LUI = window.RiyeserLicenceUi;
 const LOOK = {
-  team: { nav: 'Link', col: '#a21caf', blurb: 'Chat, calls and desk phones' },   // Riyeser Link (program id still "team")
-  linkoffice: { nav: 'Link Office', col: '#0e7490', blurb: 'Your office phone system. Comes with Riyeser Link' },
+  team: { nav: 'Link', col: '#a21caf', blurb: 'Chat, calls and desk phones' },   // Riyeser Link Chat (program id still "team")
+  linkoffice: { nav: 'Link Office', col: '#0e7490', blurb: 'Your office phone system. Comes with Riyeser Link Chat' },
   invoices: { nav: 'Invoices', col: '#0284c7', blurb: 'Send invoices and get paid' },
   bookings: { nav: 'Bookings', col: '#e11d48', blurb: 'Jobs, appointments and tables' },
   estimate: { nav: 'Estimate', col: '#ea580c', blurb: 'Measure jobs and quote them' },
@@ -398,7 +398,7 @@ async function installPlan() {
 // ---------- "Getting started with Riyeser": a checklist that ticks itself from your real records ----------
 // On the home screen it's one small chip ("Getting started · 2 of 6"); the list opens from it.
 let cl = null;
-const CL_BTN = { wizard: 'Sign in', company: 'Check details', apps: 'Install them', team: 'Open Riyeser Link' };
+const CL_BTN = { wizard: 'Sign in', company: 'Check details', apps: 'Install them', team: 'Open Riyeser Link Chat' };
 function clAction(it) {
   const a = it.action || {}; const p = programs.find((x) => x.id === a.id); const name = p ? p.name : '';
   if (a.kind === 'wizard') return `<button class="btn sm" data-w="link">${CL_BTN.wizard}</button>`;
@@ -487,15 +487,15 @@ function freshBox() {
   body.appendChild(box);
 }
 function freshReset() { const st = $('#freshstep'); if (!st) return; $('#freshbox').remove(); freshBox(); }
-// Riyeser Link stays by the clock when its window is closed, so say how to quit it (or Central can close it).
-const FRESH_LINK_HINT = '<b>Riyeser Link</b> keeps running by the clock so calls reach you: right-click its icon near the clock and choose Quit, or press <b>Close them for me</b>.';
+// Riyeser Link Chat stays by the clock when its window is closed, so say how to quit it (or Central can close it).
+const FRESH_LINK_HINT = '<b>Riyeser Link Chat</b> keeps running by the clock so calls reach you: right-click its icon near the clock and choose Quit, or press <b>Close them for me</b>.';
 async function freshStart(note = '') {
   const st = $('#freshstep');
   st.innerHTML = '<span style="font-size:13px">Checking what’s open…</span>';
   const c = await bridge.call('fresh:check');
   if (c.open.length) {
     st.innerHTML = `<p class="bad" style="font-size:13px;margin:0 0 8px"><b>Close these first: ${c.open.map(esc).join(', ')}.</b></p>
-      ${c.open.includes('Riyeser Link') ? `<p style="font-size:12.5px;margin:0 0 8px">${FRESH_LINK_HINT}</p>` : ''}
+      ${c.open.includes('Riyeser Link Chat') ? `<p style="font-size:12.5px;margin:0 0 8px">${FRESH_LINK_HINT}</p>` : ''}
       ${note ? `<p class="bad" style="font-size:12.5px;margin:0 0 8px">${esc(note)}</p>` : ''}
       <button data-fresh="go">Check again</button> <button data-fresh="close">Close them for me</button> <button data-fresh="cancel">Cancel</button>`;
     return;

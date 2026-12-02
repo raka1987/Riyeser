@@ -66,7 +66,7 @@ const BASE = process.env.LINK_BASE || 'http://127.0.0.1:8090';   // LINK_BASE=ht
   if (await pg.$('#hchat')) await pg.click('#hchat');
   await pg.waitForSelector('#txt'); await pg.waitForTimeout(300);
   const title = await pg.title(); console.log('5. tab title in chat:', title);
-  if (!/^\(3\) Riyeser Link$/.test(title)) fail('the chat tab should read "(3) Riyeser Link", got ' + title);
+  if (!/^\(3\) Riyeser Link Chat$/.test(title)) fail('the chat tab should read "(3) Riyeser Link Chat", got ' + title);
   await pg.close();
 
   // 4. the files the old apps load, and the demo

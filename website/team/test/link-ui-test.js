@@ -207,7 +207,7 @@ async function contrast(pg, sel) {
     await sam.click('[data-dm="u-me"]'); await sam.click('#callbtn'); await sam.click('#calldm'); assert.ok(await until(pg, 'incoming'));
     assert.match(await pg.title(), /^📞 Incoming call from Sam Taylor \(ext\. 102\)/);
     await pg.click('#c-dec'); assert.ok(await until(sam, 'ended')); assert.match(await sam.evaluate(() => window.RiyeserTeam.calls.current.note), /declined the call/);
-    await pg.waitForTimeout(2700); assert.match(await pg.title(), /Riyeser Link$/);
+    await pg.waitForTimeout(2700); assert.match(await pg.title(), /Riyeser Link Chat$/);
     await pg.click('#tbcalls'); assert.match(await itext(pg, '.lk-callrow'), /Sam Taylor .* Declined/); await pg.click('#vclose');
     // Busy / Do not disturb, At lunch, Unavailable: calls don't ring you; Sam is told before it rings, and nothing rings here
     for (const st of ['dnd', 'lunch', 'unavailable']) {
