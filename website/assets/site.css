@@ -2244,3 +2244,13 @@ label.check { min-height: 28px; align-items: center; }   /* the calculator's pla
 @media (max-width: 1100px) { .rhead-right .rstart { display: inline-flex; } .rstart-l { display: none; } .rstart-s { display: inline; } }
 @media (max-width: 400px) { .rhead-right { gap: 6px; } .rhead-right .rbtn.sm { padding-left: 10px; padding-right: 10px; } }
 @media (max-width: 360px) { #rsearch-open { display: none; } }   /* the smallest phones: search stays in the menu's pages; room for Log in and Sign up */
+
+/* Guides (/guides/): readable article width and spacing */
+.guide { max-width: 860px; padding-top: 34px; }
+.guide > p, .guide > ol, .guide > ul { font-size: 17px; line-height: 1.65; color: var(--text); }
+.guide > h2 { font-size: 26px; margin: 38px 0 10px; color: var(--ink); }
+.guide > ol { padding-left: 22px; } .guide > ol li { margin: 6px 0; }
+.guide .win { margin: 0 0 26px; }
+.guide .faq, .guide .tcards { margin: 14px 0 8px; }
+.guide .note { margin-top: 26px; }
+.guide > p a:not(.btn), .guide > ul a, .guide > ol a { color: var(--blue-ink); text-decoration: underline; text-underline-offset: 2px; }
