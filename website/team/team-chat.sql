@@ -13906,10 +13906,10 @@ grant execute on function public.person_invite_email(uuid, text, text, text, boo
 grant execute on function public.invite_preview(text) to anon;
 
 -- ============================================================================================ Customer experience: sign up first
--- Owner's choices (2 Dec 2026): sign-up asks only for name, email, password, country and the plan(s): Pro Tools,
--- Business Suite or both. The 90-day trial of each chosen plan starts when the email is confirmed (the account is set up
--- then, by provision_signup). A plan not chosen is "available": not on trial and not counted, until the owner starts its
--- trial from their account (start_plan_trial) or buys it. Businesses made before this keep their trials as they were.
+-- Owner's choices (2 Dec 2026, revised the same evening): sign-up is generic: name, email, password and country, no plan.
+-- When the email is confirmed the account's business is set up (provision_signup) with both plans "available": not on
+-- trial and not counted. The owner then chooses what to try in their account: each plan's 90-day trial starts when they
+-- press Start free trial (start_plan_trial, once per plan). Businesses made before this keep their trials as they were.
 alter table public.company_modules drop constraint if exists company_modules_status_check;
 alter table public.company_modules add constraint company_modules_status_check check (status in ('trial', 'active', 'cancelled', 'available'));
 
@@ -13917,7 +13917,7 @@ alter table public.company_modules add constraint company_modules_status_check c
 -- One row per person: setting up twice (refresh, two tabs, a retry) finds this row and the business it made.
 create table if not exists public.signup_intents (
   user_id uuid primary key references auth.users(id) on delete cascade,
-  plans text[] not null check (plans <@ array['pro', 'business']::text[] and cardinality(plans) between 1 and 2),
+  plans text[] not null check (plans <@ array['pro', 'business']::text[] and cardinality(plans) between 0 and 2),
   country text check (length(country) <= 60),
   terms_version text not null check (length(terms_version) <= 20),
   price_version int,                     -- the published price version the sign-up page showed
@@ -13926,6 +13926,8 @@ create table if not exists public.signup_intents (
   workspace_id uuid references public.workspaces(id) on delete set null,
   verified_at timestamptz, provisioned_at timestamptz not null default now(), attempts int not null default 1, last_error text
 );
+alter table public.signup_intents drop constraint if exists signup_intents_plans_check;
+alter table public.signup_intents add constraint signup_intents_plans_check check (plans <@ array['pro', 'business']::text[] and cardinality(plans) between 0 and 2);
 alter table public.signup_intents enable row level security;
 revoke all on public.signup_intents from anon, authenticated;
 
@@ -14004,9 +14006,9 @@ begin
     return json_build_object('status', 'member', 'workspace_id', (select workspace_id from members where user_id = auth.uid() order by joined_at limit 1));
   end if;
   md := case when jsonb_typeof(u.meta -> 'riyeser_signup') = 'object' then u.meta -> 'riyeser_signup' else '{}'::jsonb end;
-  if jsonb_typeof(md -> 'plans') is distinct from 'array' then return json_build_object('status', 'no_signup'); end if;   -- an older sign-up: the old set-up form
-  select coalesce(array_agg(distinct p order by p), '{}') into pls from jsonb_array_elements_text(md -> 'plans') p where p in ('pro', 'business');
-  if cardinality(pls) = 0 then return json_build_object('status', 'no_signup'); end if;
+  -- the sign-up page marks its accounts (v = 2; plans, if any, from the first version of the page). An older sign-up: the old set-up form.
+  if md ->> 'v' is distinct from '2' and jsonb_typeof(md -> 'plans') is distinct from 'array' then return json_build_object('status', 'no_signup'); end if;
+  select coalesce(array_agg(distinct p order by p), '{}') into pls from jsonb_array_elements_text(case when jsonb_typeof(md -> 'plans') = 'array' then md -> 'plans' else '[]'::jsonb end) p where p in ('pro', 'business');
   you := left(coalesce(nullif(trim(md ->> 'you'), ''), split_part(u.email, '@', 1)), 60);
   ctry := left(nullif(trim(md ->> 'country'), ''), 60);
   tv := left(coalesce(nullif(md ->> 'terms', ''), 'unknown'), 20);
@@ -14030,11 +14032,13 @@ begin
   insert into audit_log (workspace_id, action, details) values (ws, 'signup.provisioned', jsonb_build_object('plans', pls, 'trial_ends', ends));
   -- the welcome email (once: this part only runs when the business is first made)
   perform queue_email(auth.uid(), null, 'welcome', 'Your Riyeser account is ready',
-    'Hi ' || split_part(you, ' ', 1) || E',\n\nYour Riyeser account is ready. Your free trial of ' ||
-    array_to_string(array(select case x when 'pro' then 'Pro Tools' else 'Business Suite' end from unnest(pls) x), ' and ') ||
-    ' runs until ' || to_char(ends, 'FMDD FMMonth YYYY') || E'. No payment is required during your free trial.\n\n' ||
-    E'Next: install Riyeser Central on your Windows computer and sign in with this email. It installs your applications.\n\nhttps://riyeser.com/download/central.html\n\n' ||
-    E'Your account: https://riyeser.com/link/\n\nRiyeser never asks for your password by email.', ws, null, null);
+    'Hi ' || split_part(you, ' ', 1) || E',\n\nYour Riyeser account is ready. ' ||
+    case when cardinality(pls) > 0 then 'Your free trial of ' || array_to_string(array(select case x when 'pro' then 'Pro Tools' else 'Business Suite' end from unnest(pls) x), ' and ') ||
+      ' runs until ' || to_char(ends, 'FMDD FMMonth YYYY') || '.'
+    else 'Choose what to try in your account: Business Suite and Pro Tools are each free for 90 days from when you start them.' end ||
+    E' No payment is required during your free trial.\n\nYour account: https://riyeser.com/link/\n\n' ||
+    E'Then install Riyeser Central on your Windows computer and sign in with this email. It installs your applications.\n\nhttps://riyeser.com/download/central.html\n\n' ||
+    E'Riyeser never asks for your password by email.', ws, null, null);
   return json_build_object('status', 'ready', 'workspace_id', ws, 'plans', pls, 'trial_ends', ends,
     'price_changed', pv is not null and cur is not null and pv <> cur);
 end $$;

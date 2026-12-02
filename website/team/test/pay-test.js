@@ -163,7 +163,7 @@ const noScroll = async (pg) => { const r = await pg.evaluate(() => [document.doc
   // ---- 2. sign up keeps the program; sign in opens Add to my plan
   const pg = await newPage(1280); const st = await fakeServer(pg);
   await pg.goto(`${BASE}/pricing.html`); await pg.click('tr[data-row=calls] .buybtns a:has-text("Buy now")');
-  await pg.waitForSelector('#gf'); check((await pg.textContent('#gf h1')).includes('Start your free trial') && await pg.isChecked('[name=plan][value=business]'), 'Buy now -> Start your free trial, with its plan chosen');
+  await pg.waitForSelector('#gf'); check((await pg.textContent('#gf h1')).includes('Start your free trial'), 'Buy now -> Start your free trial');
   await pg.fill('input[name=you]', 'Alex Sample'); await pg.fill('input[name=email]', user.email); await pg.fill('input[name=password]', 'a-good-password'); await pg.selectOption('[name=country]', 'Fiji'); await pg.check('[name=terms]');
   await pg.click('button[type=submit]'); await pg.waitForSelector('#checkmail');
   check(st.signup && st.signup.redirectTo === `${BASE}/link/?signup&add=calls&buy=now`, `the confirmation email comes back with the program (${st.signup && st.signup.redirectTo})`);

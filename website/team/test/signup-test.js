@@ -1,6 +1,6 @@
 // Start your free trial (customer experience brief, 2 Dec 2026), against a pretend server:
-//   A01: the page asks only for plan(s), full name, email, password, country and the terms; nothing about a business, tax,
-//        phone, address, card or computer. riyeser.com's buttons pick the plan (?plan=pro, ?plan=both, ?add=pos).
+//   A01: the page asks only for full name, email, password, country and the terms (owner: no plan at sign-up; they choose
+//        what to try once signed in); nothing about a plan, business, tax, phone, address, card or computer.
 //   "Due today US$0.00" with the price after the trial, per business/month; the eye and strength meter; plain messages
 //   for each missing field; an email that already has an account goes to Sign in; "Confirm your email" with Resend.
 //   After confirming and signing in: provision_signup (the server sets up one business, once) -> the account home.
@@ -46,12 +46,10 @@ const BASE = process.env.LINK_BASE || 'http://127.0.0.1:8090';
   check(!(await pg.$('#gf [name=phone], #gf [name=tax_number], #gf [name=address], #gf [name=team], #gf [name=password2], #gf [name=legal_name]'))
     && !labels.some((l) => /mobile|phone|tax|abn|business name|card number|confirm/i.test(l)), 'A01: no phone, tax, address, business name, card or second password');
   check(['Full name', 'Email address', 'Password', 'Country'].every((l) => labels.includes(l)), 'A01: name, email, password, country');
-  check(await pg.isChecked('[name=plan][value=pro]') && !(await pg.isChecked('[name=plan][value=business]')), '?plan=pro picks Pro Tools');
+  check(!(await pg.$('#gf [name=plan]')), 'no plan to choose at sign-up');
   await pg.waitForFunction(() => /US\$0\.00/.test(document.querySelector('#gsum').textContent));
   const sum = await pg.textContent('#gsum');
-  check(/US\$0\.00/.test(sum) && /US\$15 per business\/month/.test(sum) && /then US\$29 per business\/month/.test(sum) && /No card/.test(sum), 'Due today US$0.00, the founding and standard price per business/month');
-  await pg.check('[name=plan][value=business]'); check(/Business Suite/.test(await pg.textContent('#gsum')), 'both plans: both prices shown');
-  await pg.uncheck('[name=plan][value=business]');
+  check(/US\$0\.00/.test(sum) && /choose what to try/.test(sum) && /US\$15 per business\/month/.test(sum) && /then US\$49 per business\/month/.test(sum) && /No card/.test(sum), 'Due today US$0.00, choose what to try after, both plans\' prices per business/month');
   // missing fields: one plain message each, the field focused
   await pg.click('button[type=submit]'); await pg.waitForSelector('#gerr .err');
   check(/full name/.test(await pg.textContent('#gerr')), 'a missing name says so');
@@ -71,9 +69,9 @@ const BASE = process.env.LINK_BASE || 'http://127.0.0.1:8090';
   await pg.waitForSelector('#checkmail');
   const sent = seen.signup && seen.signup.data && seen.signup.data.riyeser_signup;
   console.log('kept with the account:', JSON.stringify(sent));
-  check(sent && sent.plans.join() === 'pro' && sent.country === 'Samoa' && sent.you === 'Sione Example' && sent.terms === '2026-12' && sent.price_version === 7, 'plans, country, name, terms and the price version shown are kept');
+  check(sent && sent.v === 2 && !('plans' in sent) && sent.country === 'Samoa' && sent.you === 'Sione Example' && sent.terms === '2026-12' && sent.price_version === 7, 'country, name, terms and the price version shown are kept (no plan)');
   check(!('phone' in sent) && !('tax_number' in sent), 'nothing else');
-  check(/new\.owner@sample\.test/.test(await pg.textContent('#checkmail')) && /trial starts then/.test(await pg.textContent('#checkmail')), 'Confirm your email: says where, and that the trial starts then');
+  check(/new\.owner@sample\.test/.test(await pg.textContent('#checkmail')) && /choose what to try/.test(await pg.textContent('#checkmail')), 'Confirm your email: says where, and what comes next');
   await pg.click('#cmresend'); await pg.waitForSelector('#checkmail .ok'); check(seen.resend === 1, 'Send the email again');
   await pg.click('#cmresend'); await pg.waitForSelector('#checkmail .warn'); check(seen.resend === 1, 'not twice in a minute');
   // ---- after confirming: sign in -> the server sets up one business -> the account home
@@ -89,7 +87,7 @@ const BASE = process.env.LINK_BASE || 'http://127.0.0.1:8090';
   // ---- the home on a phone (390 px): one column, the menu at the bottom, Email me the link (not Windows)
   pg = await b.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148' });
   pg.on('pageerror', (e) => errs.push(e.message)); const s2 = await fake(pg); s2.made = true;
-  user.user_metadata = { riyeser_signup: { you: 'Sione Example', plans: ['pro'], country: 'Samoa' } };
+  user.user_metadata = { riyeser_signup: { you: 'Sione Example', v: 2, country: 'Samoa' } };
   await pg.goto(BASE + '/link/'); await pg.waitForSelector('#gf'); await pg.fill('[name=email]', user.email); await pg.fill('[name=password]', 'A-much-better-pass-2026');
   await pg.click('button[type=submit]'); await pg.waitForSelector('#cxhome .cxplan', { timeout: 10000 });
   check(!(await pg.$('#cxdl')) && !!(await pg.$('#cxmail')) && !!(await pg.$('#cxcopy')), 'A07: on a phone, Email me the link and Copy link (no Windows download)');
@@ -101,18 +99,17 @@ const BASE = process.env.LINK_BASE || 'http://127.0.0.1:8090';
   // ---- an email that already has an account
   pg = await b.newPage({ viewport: { width: 1200, height: 900 } }); pg.on('pageerror', (e) => errs.push(e.message));
   seen = await fake(pg, { taken: true });
-  await pg.goto(BASE + '/link/?signup&plan=both'); await pg.waitForSelector('#gf');
-  check(await pg.isChecked('[name=plan][value=pro]') && await pg.isChecked('[name=plan][value=business]'), '?plan=both picks both');
+  await pg.goto(BASE + '/link/?signup'); await pg.waitForSelector('#gf');
   await pg.fill('[name=you]', 'Ana'); await pg.fill('[name=email]', 'taken@sample.test'); await pg.fill('[name=password]', 'A-much-better-pass-2026');
   await pg.selectOption('[name=country]', 'Fiji'); await pg.check('[name=terms]'); await pg.click('button[type=submit]');
   await pg.waitForSelector('.warn'); check(/already has a Riyeser account/.test(await pg.textContent('.warn')) && (await pg.inputValue('[name=email]')) === 'taken@sample.test', 'a taken email: sign in, or reset the password');
   await pg.close();
 
-  // ---- 320 px phone: fits, every control labelled, and ?add=pos (a product button) picks Business Suite
+  // ---- 320 px phone: fits, every control labelled (a program's button, ?add=pos, still opens the same generic sign-up)
   pg = await b.newPage({ viewport: { width: 320, height: 640 }, isMobile: true, hasTouch: true }); pg.on('pageerror', (e) => errs.push(e.message));
   await fake(pg);
   await pg.goto(BASE + '/link/?signup&add=pos'); await pg.waitForSelector('#gf');
-  check(await pg.isChecked('[name=plan][value=business]') && !(await pg.isChecked('[name=plan][value=pro]')), '?add=pos picks Business Suite');
+  check(!(await pg.$('#gf [name=plan]')), '?add=pos: the same sign-up, no plan to choose');
   check(await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'A06: no sideways scroll at 320 px');
   check(await pg.evaluate(() => [...document.querySelectorAll('#gf input:not([type=hidden]), #gf select')].every((i) => i.closest('label') || i.getAttribute('aria-label'))), 'A06: every field has a label');
   if (process.argv[2]) await pg.screenshot({ path: `${process.argv[2]}/signup-320.png`, fullPage: true });

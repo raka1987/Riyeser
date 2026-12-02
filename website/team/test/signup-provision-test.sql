@@ -1,14 +1,15 @@
 -- Customer experience brief (2 Dec 2026): sign up first, set up later. Run on an empty PostgreSQL 16 database after
 -- test/supabase-stub.sql and ../team-chat.sql. Ends with ALL SIGN-UP PROVISIONING TESTS PASSED.
---   A01: name, email, password, country and plan only; confirming the email makes exactly one business with the chosen
---        plans' 90-day trials (from the day the email was confirmed); the plan not chosen is "available", not counted.
+--   A01: name, email, password and country only (no plan); confirming the email makes exactly one business with both
+--        plans "available" (not on, not counted). The owner starts each plan's 90-day trial from their account, once.
+--        (Accounts from the first version of the page, which asked for plans, still get those plans' trials.)
 --   A02: setting up again (refresh, two tabs, retry) finds the same business; no second business or trial reset.
 --   A05: nothing works before the email is confirmed; the sign-up's choices can't grant prices, roles or paid plans; a
 --        plan's trial can only start once; another business can't read the subscription.
 \set ON_ERROR_STOP on
 insert into auth.users (id, email, email_confirmed_at, raw_user_meta_data) values
   ('c0000000-0000-4000-8000-000000000001', 'ana@cx.test', '2026-12-02 09:00+00',
-   '{"riyeser_signup": {"you": "Ana Kioa", "country": "Fiji", "plans": ["business"], "terms": "2026-12", "price_version": 1}}'),
+   '{"riyeser_signup": {"you": "Ana Kioa", "country": "Fiji", "v": 2, "terms": "2026-12", "price_version": 1}}'),
   ('c0000000-0000-4000-8000-000000000002', 'ben@cx.test', null,
    '{"riyeser_signup": {"you": "Ben", "country": "Australia", "plans": ["pro", "business"], "terms": "2026-12"}}'),
   ('c0000000-0000-4000-8000-000000000003', 'cat@cx.test', now(),
@@ -22,28 +23,34 @@ create function pg_temp.refused(sql text, why text) returns void language plpgsq
   raise exception 'should have been refused: %', why; end $$;
 set role authenticated;
 
--- A01: Ana chose Business Suite. Confirming her email set up one business, Business Suite on trial from that day.
+-- A01: Ana signed up (no plan). Confirming her email set up one business, both plans available; she starts Business Suite.
 select pg_temp.as_user('c0000000-0000-4000-8000-000000000001');
 select public.provision_signup() as r1 \gset
 select set_config('test.r1', :'r1', false);
 do $$ declare r json := current_setting('test.r1')::json; ws uuid := (r ->> 'workspace_id')::uuid; s json; begin
   assert r ->> 'status' = 'ready', 'ready: ' || r;
-  assert (r ->> 'trial_ends')::date = date '2026-12-02' + 90, 'trial from the day the email was confirmed: ' || (r ->> 'trial_ends');
   assert (select count(*) from public.workspaces w join public.members m on m.workspace_id = w.id where m.user_id = auth.uid()) = 1, 'one business';
   assert (select role from public.members where workspace_id = ws and user_id = auth.uid()) = 'owner', 'Ana owns it';
   assert (select name from public.workspaces where id = ws) = 'Ana Kioa''s business', 'a name to start with';
   s := public.my_subscription(ws);
-  assert s -> 'plans' -> 0 ->> 'plan' = 'business' and s -> 'plans' -> 0 ->> 'status' = 'trial', 'Business Suite on trial: ' || s;
-  assert (s -> 'plans' -> 0 ->> 'trial_ends')::date = date '2026-12-02' + 90, 'its end date';
-  assert s -> 'plans' -> 1 ->> 'status' = 'available', 'Pro Tools not chosen: available, not on trial: ' || s;
+  assert s -> 'plans' -> 0 ->> 'status' = 'available' and s -> 'plans' -> 1 ->> 'status' = 'available', 'nothing on yet: ' || s;
 end $$;
--- …and Pro Tools, not chosen, isn't on (so its users aren't counted, and the Pro programs are locked)
 reset role;
 do $$ declare ws uuid := (current_setting('test.r1')::json ->> 'workspace_id')::uuid; begin
-  assert not public.plan_on(ws, 'pro') and public.plan_on(ws, 'business'), 'only the chosen plan is on';
-  assert (public.module_state(ws, 'pro_assets') ->> 'active')::boolean = false, 'a Pro Tools program is locked';
-  assert (public.module_state(ws, 'estimate') ->> 'status') = 'available', 'Estimate too';
-  assert (select count(*) from public.signup_intents) = 1 and (select plans from public.signup_intents) = array['business'], 'what was asked is recorded';
+  assert not public.plan_on(ws, 'pro') and not public.plan_on(ws, 'business'), 'no plan on, no users counted';
+  assert (public.module_state(ws, 'pos') ->> 'active')::boolean = false and (public.module_state(ws, 'pro_assets') ->> 'active')::boolean = false, 'programs locked until a trial starts';
+  assert (select plans from public.signup_intents) = '{}'::text[], 'no plan asked for';
+end $$;
+set role authenticated;
+select pg_temp.as_user('c0000000-0000-4000-8000-000000000001');
+do $$ declare ws uuid := (current_setting('test.r1')::json ->> 'workspace_id')::uuid; r json; begin
+  r := public.start_plan_trial(ws, 'business');
+  assert (r ->> 'trial_ends')::date = current_date + 90, 'Business Suite: 90 days from when she starts it';
+  assert public.my_subscription(ws) -> 'plans' -> 0 ->> 'status' = 'trial' and public.my_subscription(ws) -> 'plans' -> 1 ->> 'status' = 'available', 'only Business Suite on';
+end $$;
+reset role;
+do $$ declare ws uuid := (current_setting('test.r1')::json ->> 'workspace_id')::uuid; begin
+  assert public.plan_on(ws, 'business') and not public.plan_on(ws, 'pro'), 'now Business Suite is on';
 end $$;
 set role authenticated;
 

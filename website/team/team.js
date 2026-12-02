@@ -964,21 +964,18 @@
       i.addEventListener('keydown', check); i.addEventListener('keyup', check); i.addEventListener('blur', () => { caps.hidden = true; });
     });
   }
-  // Sign-up (customer experience brief, 2 Dec 2026): name, email, password, country and the plan(s). Nothing else: the
-  // business is set up when the email is confirmed (provision_signup), and its details are added later under Account.
+  // Sign-up (customer experience brief, 2 Dec 2026; owner: no plan choice at sign-up): name, email, password and country.
+  // The business is set up when the email is confirmed (provision_signup); the owner then chooses what to try (each plan
+  // free for 90 days from when they start it) and adds business details later under Account.
   const TERMS_VERSION = '2026-12';
-  const planParam = () => { const p = (params.get('plan') || '').toLowerCase(); const add = (params.get('add') || '').split(',').filter(Boolean);
-    if (p === 'both') return ['business', 'pro']; if (p === 'pro' || p === 'business') return [p];
-    const fromAdd = [...new Set(add.map((m) => (planOfMod(m) || {}).id).filter(Boolean))]; return fromAdd.length ? fromAdd : ['business']; };
   let LIVE_PRICES = null;   // the published price version (published_prices), so what's shown is what's on file
   const pp = (id, founding) => { const L = LIVE_PRICES && LIVE_PRICES.plans && LIVE_PRICES.plans[id]; return L ? Number(founding ? L.founding : L.list) : planPrice(id, founding); };
-  function signupPrice(chosen) {
-    if (!chosen.length) return '<p class="sumhint">Choose a plan to see its price.</p>';
+  function signupPrice() {
     const months = (LIVE_PRICES && LIVE_PRICES.founding && LIVE_PRICES.founding.months) || 12; const places = (LIVE_PRICES && LIVE_PRICES.founding && LIVE_PRICES.founding.places) || PRICE.founding_places;
-    const rows = chosen.map((id) => { const pl = PLANS.find((x) => x.id === id);
+    const rows = ['business', 'pro'].map((id) => { const pl = PLANS.find((x) => x.id === id);
       return `<li><b>${esc(pl.name)}</b>: ${usd(pp(id, true))} per business/month for your first ${months} months (founding price, the first ${places} businesses), then ${usd(pp(id, false))} per business/month.</li>`; }).join('');
-    return `<div class="sumdue"><span>Due today</span><b>US$0.00</b></div><p class="sumhint">Free for 90 days from when you confirm your email. No card needed, and nothing is charged unless you choose to pay.</p>
-      <p class="sumhint">After the trial, if you choose to pay:</p><ul class="sumlist">${rows}</ul><p class="sumhint">Prices are in US dollars, before any local tax. Each plan includes ${PRICE.users_included} users.</p>`;
+    return `<div class="sumdue"><span>Due today</span><b>US$0.00</b></div><p class="sumhint">Once you're signed in, choose what to try. Business Suite and Pro Tools are each free for 90 days from when you start them. No card needed, and nothing is charged unless you choose to pay.</p>
+      <p class="sumhint">After a trial, if you choose to pay:</p><ul class="sumlist">${rows}</ul><p class="sumhint">Prices are in US dollars, before any local tax. Each plan includes ${PRICE.users_included} users.</p>`;
   }
   const pwScore = (pw) => { let n = 0; if (pw.length >= 8) n++; if (pw.length >= 12) n++; if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) n++; if (/\d/.test(pw)) n++; if (/[^A-Za-z0-9]/.test(pw)) n++; return pw.length < 8 ? 0 : Math.min(4, Math.max(1, n - 1)); };
   function gate(mode = 'in', note = '', email = '', keep = {}) {
@@ -986,21 +983,15 @@
     const join = params.get('join');
     const joining = !!(join || params.get('invite'));
     const up = mode === 'up';
-    const chosen = keep.plans || planParam();
     $app.className = 'acct'; document.title = up ? 'Start your free trial · Riyeser' : 'Riyeser'; tabIcon(false);
-    const planCard = (id) => { const pl = PLANS.find((x) => x.id === id); const on = chosen.includes(id);
-      return `<label class="plancard${on ? ' on' : ''}"><input type="checkbox" name="plan" value="${id}"${on ? ' checked' : ''}>
-        <img src="/assets/icons/${id === 'pro' ? 'col-pro-tools' : 'col-business-tools'}.svg" alt="" width="40" height="40">
-        <span><b>${esc(pl.name)}</b><small>${esc(pl.has)}</small></span></label>`; };
     $app.innerHTML = `<div class="gate"><form class="gcard${up && !joining ? ' gwide' : ''}" id="gf" novalidate>${/Electron/.test(navigator.userAgent) ? '' : '<a class="gback" href="/">← Back to riyeser.com</a>'}
       <div class="glogo">${wordmark()}</div>
       ${mode !== 'reset' ? `<div class="gtabs" role="tablist"><button type="button" role="tab" data-go="in" class="${mode === 'in' ? 'on' : ''}" aria-selected="${mode === 'in'}">Sign in</button><button type="button" role="tab" data-go="up" class="${up ? 'on' : ''}" aria-selected="${up}">${joining ? 'Create account' : 'Start free trial'}</button></div>` : ''}
       <h1>${up ? (joining ? 'Create your Riyeser account' : 'Start your free trial') : mode === 'reset' ? 'Reset your password' : 'Sign in to Riyeser'}</h1>
       ${join || params.get('invite') ? '<div class="ok ginv" id="ginv" hidden></div>' : ''}
-      <p>${join ? 'You\'ve been invited to a business on Riyeser. ' : ''}${up ? (joining ? 'Free. One account for every Riyeser program.' : '90 days free. No card needed. Set up your business details later.') : mode === 'reset' ? 'We\'ll email you a link to choose a new password.' : 'One account for you, your business and all your Riyeser programs.'}</p>
+      <p>${join ? 'You\'ve been invited to a business on Riyeser. ' : ''}${up ? (joining ? 'Free. One account for every Riyeser program.' : 'Create your free account, then choose what to try. No card needed.') : mode === 'reset' ? 'We\'ll email you a link to choose a new password.' : 'One account for you, your business and all your Riyeser programs.'}</p>
       ${note}
       ${mode === 'in' && params.has('help') ? '<div class="ok ghelp"><b>Need help?</b> You don\'t have to sign in. <button type="button" class="linkbtn" id="gcontact1">Send us a message</button> and we\'ll reply by email.</div>' : ''}
-      ${up && !joining ? `<fieldset class="plans"><legend>Choose your plan <small>(one or both)</small></legend>${['business', 'pro'].map(planCard).join('')}</fieldset>` : ''}
       ${up ? `<label class="f"><span>Full name</span><input name="you" required maxlength="60" autocomplete="name" value="${esc(keep.you || '')}"></label>` : ''}
       <label class="f"><span>Email address</span><input type="email" name="email" autocomplete="username" required value="${esc(email)}"></label>
       ${mode !== 'reset' ? pwField('password', 'Password', up ? 'new-password' : 'current-password', up ? 'At least 8 characters. A longer one is stronger.' : '') : ''}
@@ -1008,7 +999,7 @@
       ${up ? `<label class="f"><span>Country</span><select name="country" required autocomplete="country-name">${countryOptions(keep.country || guessCountry())}</select></label>` : ''}
       ${up ? `<label class="check terms"><input type="checkbox" name="terms" required${keep.terms ? ' checked' : ''}><span>I agree to the <a href="/terms.html" target="_blank" rel="noopener">terms of use</a> and <a href="/trust.html" target="_blank" rel="noopener">privacy policy</a>.</span></label>` : ''}
       <div id="gerr"></div>
-      ${up && !joining ? `<div class="gsum" id="gsum" aria-live="polite">${signupPrice(chosen)}</div>` : ''}
+      ${up && !joining ? `<div class="gsum" id="gsum">${signupPrice()}</div>` : ''}
       <button class="btn p w" type="submit">${up ? (joining ? 'Create my account' : 'Create my free account') : mode === 'reset' ? 'Send the link' : 'Sign in'}</button>
       ${up ? `<button type="button" class="btn w gcancel" id="gcancel">Cancel</button>` : ''}
       <div class="alt">${mode === 'in' ? `<button type="button" class="linkbtn" data-go="reset">Forgot password?</button></div>
@@ -1018,9 +1009,7 @@
     $app.querySelectorAll('[data-go]').forEach((b) => b.onclick = () => gate(b.dataset.go));
     wirePw($app);
     $app.querySelectorAll('#gcontact, #gcontact1').forEach((b) => { b.onclick = () => contactForm(); });
-    const picked = () => [...$app.querySelectorAll('[name=plan]:checked')].map((x) => x.value);
-    $app.querySelectorAll('[name=plan]').forEach((c) => c.addEventListener('change', () => { c.closest('.plancard').classList.toggle('on', c.checked); const g = $app.querySelector('#gsum'); if (g) g.innerHTML = signupPrice(picked()); }));
-    if (up && !joining && !DEMO && api.publishedPrices) api.publishedPrices().then((p) => { if (p && p.plans) { LIVE_PRICES = p; const g = $app.querySelector('#gsum'); if (g) g.innerHTML = signupPrice(picked()); } }).catch(() => {});
+    if (up && !joining && !DEMO && api.publishedPrices) api.publishedPrices().then((p) => { if (p && p.plans) { LIVE_PRICES = p; const g = $app.querySelector('#gsum'); if (g) g.innerHTML = signupPrice(); } }).catch(() => {});
     const pw = $app.querySelector('[name=password]'); const meter = $app.querySelector('#pwmeter');
     if (pw && meter) pw.addEventListener('input', () => { const n = pwScore(pw.value); meter.dataset.n = String(n);
       meter.querySelector('span').textContent = !pw.value ? '' : ['Too short', 'Weak', 'OK', 'Good', 'Strong'][n]; });
@@ -1037,8 +1026,6 @@
       const g = (k) => String(f.get(k) || '').trim();
       const bad = (msg, field) => { $app.querySelector('#gerr').innerHTML = `<div class="err" role="alert">${esc(msg)}</div>`; const el = field && $app.querySelector(`[name=${field}]`); if (el) el.focus(); };
       if (up) {
-        const plans = joining ? [] : picked();
-        if (!joining && !plans.length) return bad('Choose Business Suite, Pro Tools or both.', 'plan');
         if (!g('you')) return bad('Type your full name.', 'you');
         if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(g('email'))) return bad('Type your email address, like ana@example.com.', 'email');
         if (String(f.get('password') || '').length < 8) return bad('Choose a password of at least 8 characters.', 'password');
@@ -1049,9 +1036,8 @@
       try {
         if (mode === 'reset') { await api.resetPassword(f.get('email')); return gate('in', '<div class="ok">Check your email for the link.</div>'); }
         if (up) {
-          const plans = joining ? [] : picked();
           const details = { you: g('you'), country: g('country'), email: g('email'), terms: TERMS_VERSION, joining };
-          if (!joining) Object.assign(details, { plans, price_version: (LIVE_PRICES && LIVE_PRICES.version) || null });
+          if (!joining) Object.assign(details, { v: 2, price_version: (LIVE_PRICES && LIVE_PRICES.version) || null });
           const r = await api.signUp(g('email'), f.get('password'), details);
           // an email that already has an account: Supabase answers without an error, but with no identities
           if (r && r.user && Array.isArray(r.user.identities) && r.user.identities.length === 0) {
@@ -1060,7 +1046,7 @@
           if (!r.session) return checkEmail(g('email'));
         } else await api.signIn(f.get('email'), f.get('password'));
         await start();
-      } catch (err) { btn.disabled = false; gate(mode, `<div class="err">${esc(plainError(err))}</div>`, String(f.get('email') || ''), { plans: up && !joining ? picked() : null, you: g('you'), country: g('country'), terms: !!f.get('terms') }); }
+      } catch (err) { btn.disabled = false; gate(mode, `<div class="err">${esc(plainError(err))}</div>`, String(f.get('email') || ''), { you: g('you'), country: g('country'), terms: !!f.get('terms') }); }
     };
   }
   // After signing up: "Check your email", with Resend (once a minute; Supabase limits it too) and the way back to sign in.
@@ -1068,7 +1054,7 @@
     $app.className = 'acct'; document.title = 'Confirm your email · Riyeser'; tabIcon(false);
     $app.innerHTML = `<div class="gate"><div class="gcard" id="checkmail">
       <div class="glogo">${wordmark()}</div>
-      <h1>Confirm your email</h1><p>We've sent a link to <b>${esc(email)}</b>. Open it to confirm your email. Your free trial starts then, and your account is ready straight away.</p>${note}
+      <h1>Confirm your email</h1><p>We've sent a link to <b>${esc(email)}</b>. Open it to confirm your email, and your account is ready straight away. Then choose what to try.</p>${note}
       <p class="fhint">Nothing there after a few minutes? Check your junk or spam folder.</p>
       <button class="btn w" id="cmresend">Send the email again</button>
       <div class="alt">Wrong email? <button type="button" class="linkbtn" id="cmback">Start again</button> · <button type="button" class="linkbtn" id="cmin">Sign in</button></div></div></div>`;
@@ -1706,6 +1692,7 @@
   }
   function cxHomeHtml(owner) {
     const sub = subPlans(); const on = sub ? sub.filter((p) => ['trial', 'active', 'cancelled'].includes(p.status)) : [];
+    const none = sub && !on.length && sub.some((p) => p.status === 'available');
     const plansHtml = !sub ? `<p class="muted small" role="status">${S.homeReady ? 'Your plan isn’t available right now.' : 'Loading your plan…'}</p>`
       : `<div class="cxplans">${sub.map((p) => `<div class="cxplan" data-plan="${p.plan}"><img src="/assets/icons/${p.plan === 'pro' ? 'col-pro-tools' : 'col-business-tools'}.svg" alt="" width="40" height="40"><div><b>${esc(p.name)}</b><span class="cxst">${planStateLine(p)}</span></div>${subAction(p, owner)}</div>`).join('')}</div>
         ${on.some((p) => p.status === 'trial') ? '<p class="muted small">No payment is required during your free trial.</p>' : ''}`;
@@ -1718,12 +1705,12 @@
     const tiles = on.flatMap((p) => (PLAN_APPS[p.plan] || []).map(([icon, name, key]) => ({ icon, name, plan: p.name, key, status: p.status })));
     const appsHtml = `<section class="cxapps" aria-labelledby="cxappsh"><h2 id="cxappsh">Your applications</h2>
       ${tiles.length ? `<div class="cxtiles">${tiles.map((x) => `<a class="cxtile" href="${x.key === 'link' ? '#' : x.key === 'pro' ? '/pro/' : `/download/${x.key === 'accounting' ? 'accounting-plus' : x.key}.html`}"${x.key === 'link' ? ' data-cxopen="link"' : ''}><img src="/assets/icons/${x.icon}.svg" alt="" width="40" height="40"><span><b>${esc(x.name)}</b><small>${esc(x.plan)}</small></span></a>`).join('')}</div>`
-        : `<p class="muted">${sub ? 'Start a free trial above to use Riyeser’s applications.' : ''}</p>`}
+        : `<p class="muted">${sub ? 'Choose what to try: press Start free trial on Business Suite or Pro Tools above. Each is free for 90 days.' : ''}</p>`}
       <p class="muted small">Always free: <a href="/download/central.html">Riyeser Central</a> and the <a href="/tools/">Free Tools</a>.</p></section>`;
     return `<section class="cxsec" id="cx-home" aria-labelledby="cxhomeh">
       <h1 id="cxhomeh">Welcome${(S.people.find((x) => x.user_id === S.user.id) || {}).display_name ? ', ' + esc((S.people.find((x) => x.user_id === S.user.id) || {}).display_name.split(' ')[0]) : ''}</h1>
       ${S.welcome ? '<p class="cxready" role="status">Your account is ready.</p>' : ''}
-      <div class="cxgrid"><section class="cxcard cxsub" id="cxsub" aria-labelledby="cxsubh"><div><h2 id="cxsubh">Your subscription</h2>${plansHtml}</div></section>${central}</div>
+      <div class="cxgrid"><section class="cxcard cxsub" id="cxsub" aria-labelledby="cxsubh"><div><h2 id="cxsubh">${none ? 'Choose what to try' : 'Your subscription'}</h2>${none ? `<p class="muted small">${owner ? 'Each plan is free for 90 days from when you start it. No card needed.' : 'The owner chooses which plans to try.'}</p>` : ''}${plansHtml}</div></section>${central}</div>
       ${appsHtml}</section>`;
   }
   function drawHome(top) {
@@ -6120,13 +6107,13 @@
         if (r && r.status === 'pending') return waiting(r.company_name);
         const d = (S.user.user_metadata || {}).riyeser_signup;
         if (goneNote) return setupTeam(goneNote, 'join');
-        if (d && Array.isArray(d.plans) && !jc && !d.joining) {   // signed up with a plan: the server sets up one business, once
+        if (d && (d.v === 2 || Array.isArray(d.plans)) && !jc && !d.joining) {   // the sign-up page: the server sets up one business, once
           try { const r = await api.provisionSignup();
             if (r.status === 'verify') return checkEmail(S.user.email || '');
             if (r.status === 'ready' || r.status === 'member') { S.teams = await api.teams(S.user.id); if (S.teams.length) { S.welcome = r.status === 'ready' && !r.again; return loadTeam(S.teams[0].id); } }
           } catch (err) { return provisionFailed(err); }
         }
-        if (d && d.you && !jc && !d.joining && !Array.isArray(d.plans)) {   // an older sign-up (details given when the account was made): set it up now
+        if (d && d.you && !jc && !d.joining && d.v !== 2 && !Array.isArray(d.plans)) {   // an older sign-up (details given when the account was made): set it up now
           try { await api.createTeam(d.biz || d.you, d.you, { kind: d.biz ? 'business' : 'personal', country: d.country || '', phone: d.phone || '', email: d.email || S.user.email || '',
             legal_name: d.legal_name || '', tax_number: d.tax_number || '', address: d.address || '' });
             S.teams = await api.teams(S.user.id); if (S.teams.length) return loadTeam(S.teams[0].id);

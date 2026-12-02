@@ -70,6 +70,12 @@ const WIN = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML
     await pg.click('[data-cxnav=cx-account]'); await pg.waitForTimeout(600);
     check(await pg.evaluate(() => Math.abs(document.getElementById('cx-account').getBoundingClientRect().top) < 140), 'the menu goes to Account');
     check(!errs.length, `no page errors ${errs.join(' | ')}`); await pg.close(); }
+  // just signed up: nothing on yet -> "Choose what to try", both plans with Start free trial
+  { const { pg } = await open(b, { sub: [{ plan: 'business', name: 'Business Suite', status: 'available' }, { plan: 'pro', name: 'Pro Tools', status: 'available' }] });
+    await pg.waitForSelector('.cxplan');
+    check(/Choose what to try/.test(await pg.textContent('#cxsubh')) && (await pg.$$('[data-cxtrial]')).length === 2, 'new account: Choose what to try, Start free trial on both plans');
+    check(/press Start free trial/.test(await pg.textContent('.cxapps')), 'your applications: says how to get them');
+    await pg.close(); }
   // trial ended: records kept, Activate subscription
   { const { pg } = await open(b, { sub: [{ plan: 'business', name: 'Business Suite', status: 'ended' }, { plan: 'pro', name: 'Pro Tools', status: 'active', paid_until: day(200), days_left: 200 }] });
     await pg.waitForSelector('.cxplan');
