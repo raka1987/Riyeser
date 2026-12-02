@@ -3,8 +3,8 @@
    hex values here, use the --r-* tokens). Payroll's own variable names are kept and pointed at the shared tokens, so
    the older rules in style.css / staff.css pick up the new colours without being rewritten. */
 :root, body.staff {
-  /* Payroll's own colour (like Bookings' crimson): amber, from the Payroll icon. Neutrals come from the shared tokens. */
-  --p: #b45309; --p-dark: #92400e; --p-soft: #fdf1e3; --p-ink: #8a3c06;
+  /* Payroll's own colour (like Bookings' crimson): navy blue, the same as the Payroll icon. Neutrals come from the shared tokens. */
+  --p: #1e3a8a; --p-dark: #172e6e; --p-soft: #e8edf8; --p-ink: #1e3a8a;
   --line-soft: #edf0f4; --line-ctl: var(--r-field-border); --hover: #f5f8fd; --none: #a7b0c0;
   --green-900: var(--r-nav); --green-800: var(--r-ink); --green-700: var(--r-brand-ink); --green-600: var(--r-brand); --green-100: var(--r-brand-soft);
   --sand: var(--r-bg); --sand-2: var(--r-surface-2); --ink: var(--r-ink); --muted: var(--r-muted); --line: var(--r-border);
@@ -70,7 +70,7 @@ body.staff .content > .view { padding: 0; }
 
 /* buttons: the same shape everywhere (rounded rectangle, not a pill); one blue primary, white secondary.
    Sizes stay as staff.css sets them (--btn-h, --ctl-h); only the shape and colours change here. */
-/* a plain .btn was a filled (main) button in Payroll, so it stays filled, in Payroll's amber; .ghost is the white one */
+/* a plain .btn was a filled (main) button in Payroll, so it stays filled, in Payroll's navy; .ghost is the white one */
 body.staff .btn { border-radius: var(--ctl-r); border: 0; background: var(--p); color: #fff; box-shadow: none; font-weight: 600; }
 body.staff .btn:hover { background: var(--p-dark); }
 body.staff .btn.sm { border-radius: 8px; }
@@ -93,7 +93,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--r-brand); }
 table.t th { color: var(--r-muted); border-bottom-color: var(--r-border); background: var(--r-surface-2); }
 table.t td { border-bottom-color: var(--r-border); }
 table.t tr.click:hover td { background: #f5f8fd; }
-.chip { background: var(--r-brand-soft); color: var(--r-brand-ink); border-radius: 999px; }
+.chip { background: var(--p-soft); color: var(--p-ink); border-radius: 999px; }
 .chip.coral { background: var(--p-soft); color: var(--p-ink); }
 .chip.gray { background: var(--r-surface-2); color: var(--r-muted); }
 .note { background: var(--r-warn-soft); border-color: #f2d7a6; color: #6b4206; }
