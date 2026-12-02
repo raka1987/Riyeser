@@ -440,6 +440,19 @@ const iconLinks = (up, mark = null) => (mark && TAB_ICONS.has(mark)
   `<link rel="apple-touch-icon" href="${up}assets/apple-touch-icon.png">`;
 const markOf = (id) => { const p = PRODUCTS.find((x) => x.id === id); return p ? p.logo : null; };
 const ORG = { '@type': 'Organization', '@id': 'https://riyeser.com/#org', name: 'Riyeser', url: 'https://riyeser.com/', logo: 'https://riyeser.com/assets/icon-512.png', email: 'info@riyeser.com' };
+// Pricing page structured data: one Product per plan, so Google can show the price in search results. The owner chose
+// to show the founding price, with the offer's limits (first 500 businesses, first 12 months, then the list price)
+// written into the description. Comes from prices.mjs, so it follows every price change.
+const pricingLd = () => PLANS.map((pl) => {
+  const progs = pl.programs.map((m) => ({ basic: 'Accounting Basics', plus: 'Accounting Plus', calls: 'Riyeser Link', as_built: 'As Built', pro_tools: 'the 10 Pro Tools programs' }[m]
+    || ({ invoices: 'Invoices', pdf: 'PDF', documents: 'Documents', estimate: 'Estimate', bookings: 'Bookings', payroll: 'Payroll', pos: 'POS' }[m]) || null)).filter(Boolean);
+  const special = `Founding price: ${usd(pl.founding)} a month for the first ${FOUNDING.places} businesses, for their first ${FOUNDING.months} months, then ${usd(pl.price)} a month.`;
+  return { '@type': 'Product', name: `Riyeser ${pl.name}`, brand: { '@type': 'Brand', name: 'Riyeser' }, url: 'https://riyeser.com/pricing.html',
+    description: `${pl.name}: Windows business software${progs.length ? ` (${progs.join(', ')}${pl.id === 'pro' ? ', plus the 10 Pro Tools programs, coming soon' : ''})` : ''}, per business, 5 users included. ${special} Free for 90 days, no card needed.`,
+    offers: { '@type': 'Offer', price: String(pl.founding), priceCurrency: 'USD', availability: 'https://schema.org/InStock', url: 'https://riyeser.com/pricing.html',
+      description: special, seller: { '@id': 'https://riyeser.com/#org' },
+      priceSpecification: { '@type': 'UnitPriceSpecification', price: String(pl.founding), priceCurrency: 'USD', unitText: 'month', referenceQuantity: { '@type': 'QuantitativeValue', value: 1, unitCode: 'MON' } } } };
+});
 const crumbs = (list) => ({ '@type': 'BreadcrumbList', itemListElement: list.map(([name, path], i) => ({ '@type': 'ListItem', position: i + 1, name, item: `https://riyeser.com/${path}` })) });
 const appLd = (p) => { const m = MOD[p.id]; const f = FACTS[p.id] || {};
   const offer = p.comesWith ? null : { '@type': 'Offer', price: m ? String(PRICE[m]) : '0', priceCurrency: 'USD', url: `https://riyeser.com/${m ? 'pricing.html' : `programs/${p.id}.html`}`,
@@ -1420,7 +1433,7 @@ ${ctaBlock(up, 'Need a hand getting started?', 'Our step-by-step guides use the 
   const FREE = [['central', 'Riyeser Central', 'Your home screen, and it installs and updates the rest']];
   const NAMES = Object.fromEntries(ROWS.map(([m, n]) => [m, n]));
   page({
-    path: 'pricing.html', title: 'Riyeser pricing — free tools, Pro Tools and Business Suite', active: 'pricing',
+    path: 'pricing.html', title: 'Riyeser pricing — free tools, Pro Tools and Business Suite', active: 'pricing', jsonld: [crumbs([['Home', ''], ['Pricing', 'pricing.html']]), ...pricingLd()],
     description: `All prices in US dollars, per business per month. Riyeser Central is free forever. Pro Tools (Invoices, Accounting Basics, PDF, Documents and Riyeser Estimate) is ${usd(COLLECTION_PRICE.pro)} a month and Business Suite (Accounting Plus, Bookings, Riyeser Link, Payroll and POS) ${usd(COLLECTION_PRICE.business)}: the founding price for the first ${FOUNDING.places} businesses. ${P.users_included} users included in each plan. Every paid program is free for 90 days, no card.`,
     body: (up) => `
 ${pricingTop(up)}
