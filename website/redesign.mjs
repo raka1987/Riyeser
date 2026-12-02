@@ -254,6 +254,10 @@ btns.forEach(function(b){var p=document.getElementById(b.getAttribute('aria-cont
 document.addEventListener('keydown',function(e){if(e.key!=='Escape')return;var open=btns.filter(function(b){return b.getAttribute('aria-expanded')==='true'})[0];if(open){closeAll();open.focus()}if(!sd.hidden)closeSearch()});
 document.addEventListener('click',function(e){if(!head.contains(e.target))closeAll()});
 var mt=document.getElementById('rmenu-toggle');mt.addEventListener('click',function(){var o=head.classList.toggle('open');mt.setAttribute('aria-expanded',String(o));mt.setAttribute('aria-label',o?'Close menu':'Open menu')});
+function closeMenu(){head.classList.remove('open');mt.setAttribute('aria-expanded','false');mt.setAttribute('aria-label','Open menu')}
+// Back to this page (the phone keeps it as it was): the menu and any open list start closed, not stuck open over the page
+window.addEventListener('pageshow',function(e){if(e.persisted){closeMenu();closeAll()}});
+document.getElementById('rnav').addEventListener('click',function(e){if(e.target.closest('a[href]'))closeMenu()});
 var sd=document.getElementById('rsearch'),sq=document.getElementById('rsearch-q'),sr=document.getElementById('rsearch-res'),sn=document.getElementById('rsearch-none'),so=document.getElementById('rsearch-open'),cat=[];
 try{cat=JSON.parse(document.getElementById('rcat').textContent)}catch(e){}
 function openSearch(){sd.hidden=false;sq.value='';run();sq.focus()}function closeSearch(){sd.hidden=true;so.focus()}
