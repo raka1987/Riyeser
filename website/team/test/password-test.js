@@ -78,7 +78,7 @@ async function signIn(pg, email, pw) {
     check(/couldn't send the email just now/.test(t) && /info@riyeser\.com/.test(t) && !/rate limit/i.test(t), 'F2 rate limit on reset -> ' + t);
     check(await pg.inputValue('#gf input[name=email]') === 'owner@sample.test', 'F2 the typed email stays in the box');
     await pg.click('[data-go=in]'); await pg.click('[data-go=up]'); await pg.fill('#gf input[name=you]', 'Alex'); await pg.fill('#gf input[name=email]', 'new@sample.test');
-    await pg.fill('#gf input[name=password]', 'abcdefgh1'); await pg.fill('#gf input[name=password2]', 'abcdefgh1'); await pg.click('#gf button[type=submit]');
+    await pg.fill('#gf input[name=password]', 'abcdefgh1'); await pg.selectOption('#gf [name=country]', 'Fiji'); await pg.check('#gf [name=terms]'); await pg.click('#gf button[type=submit]');
     await pg.waitForSelector('#gf .err'); const t2 = await pg.textContent('#gf .err');
     check(/couldn't send the email just now/.test(t2) && !/rate limit/i.test(t2), 'F2 rate limit on sign-up -> ' + t2);
     await pg.close(); }

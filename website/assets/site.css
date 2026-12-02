@@ -2236,3 +2236,11 @@ label.check { min-height: 28px; align-items: center; }   /* the calculator's pla
 
 /* Phase 4: one Riyeser blue everywhere (the logo's swoosh, HQ, Riyeser Link's account screens): #0b5cff */
 :root { --r-blue: #0b5cff; --r-pro: #0b5cff; --blue: #0b5cff; }
+/* Customer experience brief: the plan sentence on every paid program's price card */
+.hprice .hp-plan { font-size: 14px; color: var(--text, #2c3a5a); background: var(--r-brand-soft, #e6efff); border-radius: 10px; padding: 8px 10px; margin: 0 0 12px; line-height: 1.45; }
+
+/* Sign up next to Log in on every screen (owner, 2 Dec 2026): "Start free trial" on wide screens, "Sign up" on phones */
+.rstart-s { display: none; }
+@media (max-width: 1100px) { .rhead-right .rstart { display: inline-flex; } .rstart-l { display: none; } .rstart-s { display: inline; } }
+@media (max-width: 400px) { .rhead-right { gap: 6px; } .rhead-right .rbtn.sm { padding-left: 10px; padding-right: 10px; } }
+@media (max-width: 360px) { #rsearch-open { display: none; } }   /* the smallest phones: search stays in the menu's pages; room for Log in and Sign up */

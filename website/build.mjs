@@ -159,7 +159,7 @@ const USERS_NOTE = `Two plans, one price each per business: Pro Tools ${usd(COLL
 const BUY_LINK = (mods, buy, extra = '') => `/link/?signup&add=${mods}${extra}${buy === 'now' ? '&buy=now' : buy ? '&buy=1' : ''}`;
 /** "Start free for 90 days" and "Buy now" for a paid program (m = its PRICE key). */
 // Invoices can't be bought online yet (billing and the Invoices program get it in a later update): no buy buttons.
-const buyBtns = (m, cls = '') => m === 'invoices' || m === 'pdf' || m === 'documents' ? `<p class="muted small">${m === 'pdf' ? 'PDF' : m === 'documents' ? 'Documents' : 'Invoices'} stays free until its paid version is released. Then it comes with Pro Tools (${usd(PRICE[m])} a month after a 90-day free trial), and businesses already using it keep it free.</p>` : `<div class="buybtns${cls ? ' ' + cls : ''}" data-buy="${m}"><a class="btn s sm" href="${BUY_LINK(m, false)}">Start free for 90 days</a><a class="btn p sm" href="${BUY_LINK(m, 'now')}">Buy now</a></div>`;
+const buyBtns = (m, cls = '') => m === 'invoices' || m === 'pdf' || m === 'documents' ? `<p class="muted small">${m === 'pdf' ? 'PDF' : m === 'documents' ? 'Documents' : 'Invoices'} stays free until its paid version is released. Then it comes with Pro Tools (${usd(PRICE[m])} a month after a 90-day free trial), and businesses already using it keep it free.</p>` : `<div class="buybtns${cls ? ' ' + cls : ''}" data-buy="${m}"><a class="btn s sm" href="${BUY_LINK(m, false)}">Start your free trial</a><a class="btn p sm" href="${BUY_LINK(m, 'now')}">Buy now</a></div>`;
 
 // ---------- what each program includes ----------
 // Checked against the programs themselves (November 2026): Accounting Basics / Plus, Invoices, POS and Bookings on main
@@ -370,7 +370,7 @@ function proToolBody(p, x, up) {
   <nav class="rcrumb" aria-label="Breadcrumb"><a href="${up}products.html">Products</a> › <a href="${up}pro/">Pro Tools</a> › <span aria-current="page">${esc(p.name)}</span></nav>
   <div class="rdev-in"><div><div class="rdev-name"><img src="${up}assets/apps/${p.logo}.png" alt="" width="72" height="72"><h1>${esc(p.name)}</h1></div>
     <p class="rdev-lead">${esc(x.h)}</p><p class="pt-lead">${esc(x.lead)}</p>
-    <div class="pt-price">Included in <b>Pro Tools</b>: <b>${usd(m)}</b> a month for every Pro Tools program<a class="rstar" href="${up}pricing.html#founding" aria-label="Founding price">*</a> · ${PRICE.users_included} users included<small>With Invoices, Accounting Basics, PDF, Documents, Estimate and the other Windows programs. Extra users ${usd(PRICE.extra_user)} a month each · yearly: 10 months for 12 · Free for 90 days, no card. *Founding price for the first ${FOUNDING.places} businesses, for their first ${FOUNDING.months} months; then ${usd(list)} a month.</small></div>
+    <div class="pt-price">Included in <b>Pro Tools</b>: <b>${usd(m)}</b> per business/month, one subscription covering every Pro Tools application<a class="rstar" href="${up}pricing.html#founding" aria-label="Founding price">*</a> · ${PRICE.users_included} users included<small>With Invoices, Accounting Basics, PDF, Documents, Estimate and the other Windows programs. Extra users ${usd(PRICE.extra_user)} a month each · yearly: 10 months for 12 · Free for 90 days, no card. *Founding price for the first ${FOUNDING.places} businesses, for their first ${FOUNDING.months} months; then ${usd(list)} a month.</small></div>
     <div class="rctas"><a class="rbtn primary" href="https://github.com/${DOWNLOADS_REPO}/releases/download/${PRO_TOOLS_RELEASE.tag}/${p.file}">${WINDL}</a><a class="rbtn ghost" href="#screens">See it in use</a></div>
     <p class="pt-dlnote">${WINLOGO} Windows 10 and 11 · version ${esc(PRO_TOOLS_RELEASE.version)} · free for 90 days, no card or account. Windows may show "Windows protected your PC": choose <b>More info</b>, then <b>Run anyway</b>.</p></div>
     <div class="pt-hero">${shotImg(up, first)}</div></div>
@@ -537,10 +537,10 @@ const demoTabOf = Object.fromEntries(DEMO.flatMap((d) => d.finder.map((f) => [f,
 /** The price line under a demo's name (every number from PRICE). */
 const demoPrice = (d) => {
   const p = prog(d.prog);
-  if (p.comesWith) return `<b>Comes with Riyeser Link</b> · free for 90 days, then <b>${usd(PRICE[d.m])}</b> a month`;
+  if (p.comesWith) return `<b>Comes with Riyeser Link</b> · free for 90 days, then <b>${usd(PRICE[d.m])}</b> per business/month`;
   if (!d.m && MOD[d.prog]) d = { ...d, m: MOD[d.prog] };   // Invoices and PDF: Pro Tools now
   if (!d.m) return '<b class="free">Free</b> forever · no card, no time limit';
-  return `<b class="ok">Free for 90 days${p.firstUse ? ' from first use' : ''}</b>, then <b>${usd(PRICE[d.m])}</b> a month · ${esc(inclOf(d.m)[0])}`;
+  return `<b class="ok">Free for 90 days${p.firstUse ? ' from first use' : ''}</b>, then <b>${usd(PRICE[d.m])}</b> per business/month · ${esc(inclOf(d.m)[0])}`;
 };
 // ---------- "Watch the demo": a short screen recording of each program (assets/videos/<id>.mp4 and a .webp poster) ----------
 // Recorded from the real program filled in with the sample business, with captions and no sound. [seconds, title]
@@ -575,7 +575,7 @@ function demoSection(up) {
   <div class="shead"><span class="eyebrow">Real screens</span><h2 class="h2" id="demo-h">See Riyeser in action</h2><p class="sub">Real screens with a sample business. Pick a program.</p></div>
   <div class="dm-tabs" role="tablist" aria-label="Programs">${DEMO.map((d, i) => `<button type="button" role="tab" id="dm-t-${d.id}" aria-controls="dm-p-${d.id}" aria-selected="${i === 0}" tabindex="${i ? -1 : 0}" data-id="${d.id}"><img src="${up}assets/apps/${d.prog}.png" alt="" width="28" height="28">${esc(d.label)}</button>`).join('')}</div>
   ${DEMO.map((d, i) => { const p = prog(d.prog); const shots = [...new Set(d.steps.map((s) => s[0]))]; const k0 = SHOT_DIM[d.frame || shots[0]];
-    const start = d.m ? `<a class="btn p" href="${BUY_LINK(d.m, false)}">Start free</a>` : `<a class="btn p" href="${dl(p, up)}">${WINLOGO} ${MOD[d.prog] ? 'Try free for 90 days' : 'Download free'}</a>`;
+    const start = d.m ? `<a class="btn p" href="${BUY_LINK(d.m, false)}">Start your free trial</a>` : `<a class="btn p" href="${dl(p, up)}">${WINLOGO} ${MOD[d.prog] ? 'Try free for 90 days' : 'Download free'}</a>`;
     return `<div class="dm-panel" role="tabpanel" id="dm-p-${d.id}" aria-labelledby="dm-t-${d.id}" data-id="${d.id}">
     <div class="dm-stage">
       <div class="dm-shots${d.phone ? ' has-phone' : ''}">
@@ -627,7 +627,7 @@ sel(0);fromHash();addEventListener('hashchange',fromHash);state();})();</script>
 ${videoBox()}`;
 }
 /** Phones: a small "Start free" bar once the hero has scrolled away (closed with ×, for this visit). */
-const MBAR = `<div class="mbar" id="mbar" hidden><span><b>Riyeser</b><small>Free tools forever · paid programs free for 90 days</small></span><a class="btn p sm" href="/downloads.html">Start free</a><button type="button" class="mbar-x" aria-label="Close">×</button></div>
+const MBAR = `<div class="mbar" id="mbar" hidden><span><b>Riyeser</b><small>Free tools forever · paid programs free for 90 days</small></span><a class="btn p sm" href="/link/?signup">Start free trial</a><button type="button" class="mbar-x" aria-label="Close">×</button></div>
 <script>(function(){var b=document.getElementById('mbar'),h=document.querySelector('.hero4');if(!b||!h||!('IntersectionObserver' in window))return;var x=false;try{x=sessionStorage.getItem('mbar-x')==='1'}catch(e){}if(x)return;
 var past=false,foot=false,f=document.querySelector('footer');function show(){var on=past&&!foot&&!x&&matchMedia('(max-width: 760px)').matches;b.hidden=!on;document.body.classList.toggle('has-mbar',on)}
 new IntersectionObserver(function(es){past=!es[0].isIntersecting&&es[0].boundingClientRect.top<0;show()}).observe(h);
@@ -893,7 +893,7 @@ const withName = (p) => prog(p.comesWith).name;
 const withHref = (p, up) => `${up}pricing.html#${p.comesWith}`;
 const withShort = (p) => `With ${withName(p)}`;
 /** A paid program's price, users included and extra-user price (all from PRICE). */
-const priceTag = (p) => `<b>${usd(PRICE[MOD[p.id]])}</b> a month · ${esc(inclLine(MOD[p.id]))}`;
+const priceTag = (p) => `<b>${usd(PRICE[MOD[p.id]])}</b> per business/month · ${esc(inclLine(MOD[p.id]))}`;
 /** A section heading: optional eyebrow, the title and an optional one-line summary (the same on every section). */
 const shead = (title, sub = '', eyebrow = '') => `<div class="shead">${eyebrow ? `<span class="eyebrow">${esc(eyebrow)}</span>` : ''}<h2 class="h2">${esc(title)}</h2>${sub ? `<p class="sub">${esc(sub)}</p>` : ''}</div>`;
 const firstSentence = (t) => t.split(/(?<=\.)\s+/)[0];
@@ -905,8 +905,9 @@ const heroPrice = (p, up) => { const m = MOD[p.id];
   if (p.comesWith) { const w = MOD[p.comesWith]; return `<div class="hprice with"><div class="hp-main"><b>Comes with ${esc(withName(p))}</b></div>
     <div class="hp-sub">No separate price. The Windows program is free to download, and it switches on when your business has ${esc(withName(p))} (${usd(PRICE[w])} a month, free for 90 days).</div>
     <a class="hp-plus" href="${withHref(p, up)}"><b>${esc(withName(p))}</b>: chat, calls, desk phones and this office phone system, ${usd(PRICE[w])}/month ${ARR}</a>${buyBtns(w)}</div>`; }
-  if (m) return `<div class="hprice"><div class="hp-main"><b>${usd(PRICE[m])}</b><span>/month per business</span></div>
-    <div class="hp-sub"><b>${esc(planName(m))}</b>: ${esc(foundingNote(m))}</div><div class="hp-sub">${esc(inclLine(m))}</div><div class="hp-sub">Or ${usd(PRICE[m] * 10)} a year: 2 months free</div><div class="hp-sub ok">${p.firstUse ? `90-day free trial from the first time you use it, then ${usd(PRICE[m])} a month. No card` : '90-day free trial, no card'}</div>${buyBtns(m)}</div>`;
+  if (m) return `<div class="hprice"><div class="hp-plan">Included in <b>Riyeser ${esc(planName(m))}</b>. One subscription per business, covering the applications in this plan.</div>
+    <div class="hp-main"><b>${usd(PRICE[m])}</b><span>per business/month</span></div>
+    <div class="hp-sub">${esc(foundingNote(m))}</div><div class="hp-sub">${esc(inclLine(m))}</div><div class="hp-sub">Paying yearly: ${usd(PRICE[m] * 10)} a year (saves ${usd(PRICE[m] * 2)} on 12 monthly payments)</div><div class="hp-sub">Prices in US dollars, before any local tax.</div><div class="hp-sub ok">${p.firstUse ? `90-day free trial from the first time you use it, then ${usd(PRICE[m])} per business/month. No card` : '90-day free trial. No payment is required during your free trial'}</div>${buyBtns(m)}</div>`;
   const f = FREE_INFO[p.id] || {};
   return `<div class="hprice free"><div class="hp-main"><b>Free</b><span>forever</span></div>
     <div class="hp-sub">No time limit, no card, no user charges</div>${f.lim ? `<div class="hp-sub">Only limit: ${esc(f.lim)}</div>` : ''}${f.up ? `<div class="hp-sub">${esc(f.up)}</div>` : ''}${p.file ? `<div class="buybtns"><a class="btn p sm" href="${dl(p, up)}">${WINLOGO} Download free</a></div>` : ''}</div>`; };
@@ -1453,9 +1454,9 @@ ${pricingTop(up)}
       <p class="muted small" id="usersmax" hidden>More than 500 users? <a class="more" href="/link/?contact">Contact us</a> for a price.</p>
       <p class="muted" style="margin:10px 0 4px">Companies in Accounting</p>
       <div class="users"><button type="button" data-c="-1" aria-label="Fewer companies">−</button><input id="cos" type="number" min="1" max="200" value="1" aria-label="Number of companies"><button type="button" data-c="1" aria-label="More companies">+</button></div>
-      <label class="yr" style="margin-top:12px"><input id="yearly" type="checkbox"> Pay yearly (10 months for 12)</label></div>
+      <label class="yr" style="margin-top:12px"><input id="yearly" type="checkbox"> Pay yearly <span id="yrsave">(2 months free)</span></label></div>
     <div class="out"><ul class="brk" id="per"></ul><div class="total" id="total"></div><div class="muted" id="note"></div><div class="ebline" id="eb"></div>
-      <div class="buybtns calcbtns" id="calcbuy"><a class="btn s" id="calcfree" href="${BUY_LINK(PLANS[0].mods.join(','), false)}">Start free for 90 days</a><a class="btn p" id="calcpay" href="${BUY_LINK(PLANS[0].mods.join(','), true)}">Buy this plan</a></div>
+      <div class="buybtns calcbtns" id="calcbuy"><a class="btn s" id="calcfree" href="${BUY_LINK(PLANS[0].mods.join(','), false)}">Start your free trial</a><a class="btn p" id="calcpay" href="${BUY_LINK(PLANS[0].mods.join(','), true)}">Buy this plan</a></div>
       <p class="muted small" style="margin:10px 0 0">All prices in US dollars. Pay by bank transfer, or by PayPal (card or PayPal balance) where it is offered when you buy.</p></div>
   </div>
   </details>
@@ -1525,8 +1526,9 @@ function draw(){
   var q='/link/?signup&add='+pl.mods.join(',')+(u?'&u='+u:'')+(tills!==P.tills_included&&pl.plans.indexOf('business')>=0?'&tills='+tills:'')+(y.checked?'&period=yearly':''),cb=document.getElementById('calcbuy');
   cb.hidden=!pl.mods.length;document.getElementById('calcfree').href=q;document.getElementById('calcpay').href=q+'&buy=1';
   if(!pl.mods.length){per.appendChild(li('Free tools only','US$0'));t.textContent='US$0 a month';note.textContent='Central and the Free Tools are free forever.';eb.textContent='';return}
-  if(y.checked){t.textContent=money(m*10)+' a year';note.textContent=money(m)+' a month × 10: 2 months free.'}
-  else{t.textContent=money(m)+' a month';note.textContent='After the 90-day free trial. Per business, not per person.'}
+  var ys=document.getElementById('yrsave');if(ys)ys.textContent='('+money(m*10)+' a year, saving '+money(m*2)+')';
+  if(y.checked){t.textContent=money(m*10)+' a year';note.textContent='Instead of 12 × '+money(m)+' = '+money(m*12)+': you save '+money(m*2)+'. Per business, before any local tax.'}
+  else{t.textContent=money(m)+' per business/month';note.textContent='After the 90-day free trial. Per business, not per person, before any local tax.'}
   eb.textContent='Founding price for the first ${FOUNDING.places} businesses, for ${FOUNDING.months} months. After that: '+money((list.total+cos)*(y.checked?10:1))+(y.checked?' a year.':' a month.');
 }
 document.querySelectorAll('[data-step]').forEach(function(x){x.addEventListener('click',function(){var el=x.parentNode.querySelector('[data-u]'),mx=+el.max;el.value=Math.max(1,Math.min(mx,whole(el,mx)+parseInt(x.dataset.step,10)));var cb=box(el.dataset.u==='tills'?'business':el.dataset.u);if(!cb.checked)cb.checked=true;draw()})});

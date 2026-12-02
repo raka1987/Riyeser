@@ -1358,7 +1358,7 @@
       const lv = await api.aal();
       if (lv.currentLevel !== 'aal2') {
         if (lv.nextLevel === 'aal2') return gate('', 'code');
-        return blocked('<h1>Turn on two-step sign-in first</h1><p>Riyeser HQ needs two-step sign-in. Open <a href="/link/">Riyeser Link</a>, click <b>🔐 Security</b> and turn it on, then come back and sign in again.</p>');
+        return blocked('<h1>Enable two-factor authentication first</h1><p>Riyeser HQ needs two-step sign-in. Open <a href="/link/">Riyeser Link</a>, click <b>🔐 Security</b> and turn it on, then come back and sign in again.</p>');
       }
       await loadMe();
       if (!S.me || !S.me.active) return blocked('<h1>Not Riyeser HQ staff</h1><p>This account isn\'t on the Riyeser HQ team. Ask a Riyeser HQ owner to add you.</p>');
@@ -3258,8 +3258,8 @@
     const hist = `<div class="card scroll" style="margin-top:14px"><h3>Price versions</h3><table class="tbl"><tr><th>Version</th><th>Published</th><th>By</th><th class="r">Pro Tools</th><th class="r">Business Suite</th><th class="r">Businesses on it</th><th>Note</th></tr>
         ${(r.versions || []).map((v) => `<tr><td><b>v${v.id}</b>${v.current ? ' <span class="pill ok">new buyers</span>' : ''}</td><td class="nowrap">${day(v.published_at)}</td><td>${esc(v.by || '—')}</td>
           <td class="r nowrap">${money(v.prices.plan_pro)}<small class="muted">founding ${money(v.prices.plan_pro_founding)}</small></td><td class="r nowrap">${money(v.prices.plan_business)}<small class="muted">founding ${money(v.prices.plan_business_founding)}</small></td>
-          <td class="r">${num(v.businesses)}</td><td>${esc(v.note || '')}</td></tr>`).join('')}</table>
-        <p class="muted small">"Businesses on it": the businesses that bought at that version (or were moved to it). Every change is in History.</p></div>`;
+          <td class="r">${num(v.businesses)}</td><td>${esc(v.note || '')}${manage && !v.current ? ` <button class="btn sm" data-prback="${v.id}">Use these prices again</button>` : ''}</td></tr>`).join('')}</table>
+        <p class="muted small">"Businesses on it": the businesses that bought at that version (or were moved to it). Every change is in History. <b>Use these prices again</b> makes a draft from an older version: going back is the same check-and-publish as any change, and it's in History too.</p></div>`;
     const m = main(`<h2>Products &amp; Pricing</h2><p class="sub">The prices Riyeser charges, in US dollars per business. Change them as a draft, check it, then publish it. A price change is for new buyers only.</p>
       ${flash ? `<p class="ok small" role="status">${esc(flash)}</p>` : ''}
       ${diffSite.length ? `<p class="warn small">riyeser.com still shows its own copy of the prices, which differs for: ${diffSite.map((f) => esc(f.label)).join(', ')}. Update the website so it shows the same.</p>` : ''}
@@ -3273,6 +3273,9 @@
       const pr = {}; F.forEach((x) => { pr[x.key] = f.elements[x.key].value === '' ? '' : Number(f.elements[x.key].value); });
       try { await api.priceDraft(pr, f.elements.note.value); prices('Draft saved. Nothing has changed for anyone yet.'); } catch (e2) { err.textContent = plain(e2); err.hidden = false; } };
     const dis = m.querySelector('#prDiscard'); if (dis) dis.onclick = async () => { try { await api.priceDiscard(); prices('Draft discarded.'); } catch (e2) { alert(plain(e2)); } };
+    m.querySelectorAll('[data-prback]').forEach((b) => b.onclick = async () => { const v = (r.versions || []).find((x) => String(x.id) === b.dataset.prback); if (!v) return;
+      if (d) { alert('Discard or publish the draft first: there can only be one draft.'); return; }
+      try { await api.priceDraft(v.prices, `Back to v${v.id}`); prices(`Draft made from v${v.id}. Check it, then publish it to go back.`); } catch (e2) { alert(plain(e2)); } });
     const sure = m.querySelector('#prSure'), pub = m.querySelector('#prPublish');
     if (sure && pub) { sure.onchange = () => { pub.disabled = !sure.checked; };
       pub.onclick = async () => { pub.disabled = true; try { await api.pricePublish(d.id); prices(`Published v${d.id}: new buyers pay these prices from now.`); } catch (e2) { alert(plain(e2)); pub.disabled = !sure.checked; } }; }

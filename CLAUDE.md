@@ -38,6 +38,15 @@ If a decision here changes, update this file **in the same pull request**.
 - Email invitations (`person_invite_email`, `accept_invite`): only the invited, confirmed email; the link works once;
   its secret is stored only as a SHA-256 and wiped from sent emails. Tests: `seats-invites-test.sql`, `seats-race-test.sh`.
 
+### Sign-up and trials (customer experience brief, owner's choices 2 Dec 2026)
+- **Start your free trial** (`/link/?signup`) is generic: full name, email, password, country and the terms. **No plan at
+  sign-up**: once signed in, the owner chooses what to try. Business details, people and two-factor authentication come later.
+- The account's business is made by `provision_signup()` once the email is confirmed: exactly once (refresh, two tabs or a
+  retry find the same one), with a provisional name the owner renames, and both plans `available` (not on, nothing
+  counted). Each plan's 90-day trial starts when the owner presses **Start free trial** (`start_plan_trial`, once per plan).
+- Businesses from before keep their trials as they were. Welcome email at set-up; reminders 14 and 3 days before a trial
+  ends (`trial_reminder_sweep`, daily HQ job). Tests: `signup-provision-test.sql`, `signup-test.js`, `setup-test.js`.
+
 ### Where prices live (change them all together, then run the tests)
 `website/prices.mjs` (the source for the website) · `riyeser_price()`, `riyeser_plan_of()`, `riyeser_plan_mods()`,
 `riyeser_plan()` in `website/team/team-chat.sql` · `website/team/team.js` · `website/hq/hq.js` ·

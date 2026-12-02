@@ -94,3 +94,13 @@ test('online: a PC set up on its own (offline) never asks', async () => {
   assert.equal(await o.refreshLicence(NOW), null);
   assert.equal(srv.calls.length, 0); assert.equal(licence.read(dir).online, undefined);
 });
+
+test('licence: a plan not chosen at sign-up is "not started", locked, with how to start it (customer experience brief)', () => {
+  const dir = tmp();
+  licence.saveOnline(dir, { ...PLAN, modules: { plus: { status: 'available', active: false, trial_ends: null, paid_until: null, days_left: null },
+    basic: { status: 'trial', active: true, trial_ends: '2027-01-03', paid_until: null, days_left: 40 } } }, NOW - 3600 * 1000);
+  const p = licence.onlinePlan(dir, NOW);
+  const plus = p.rows.find((r) => r.id === 'plus');
+  assert.match(plus.line, /not started/); assert.match(plus.line, /free trial/); assert.equal(plus.tone, 'bad'); assert.ok(plus.locked);
+  assert.equal(p.rows.find((r) => r.id === 'basic').tone, 'trial');
+});

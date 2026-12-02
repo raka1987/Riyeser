@@ -368,7 +368,7 @@ async function contrast(pg, sel) {
     await fp.waitForSelector('.hco');
     // Riyeser home keeps Riyeser blue even when the workspace is dark
     await fp.evaluate(() => window.RiyeserTeam.theme.set({ theme: 'dark', accent: 'pink' }, false));
-    assert.deepStrictEqual(await fp.evaluate(() => [document.documentElement.dataset.theme, getComputedStyle(document.querySelector('.btn.p, .hco .cid') || document.body).getPropertyValue('--brand').trim()]), ['light', '#1f62f0']);
+    assert.deepStrictEqual(await fp.evaluate(() => [document.documentElement.dataset.theme, getComputedStyle(document.querySelector('.btn.p, .hco .cid') || document.body).getPropertyValue('--brand').trim()]), ['light', '#0b5cff']);
     await fp.click('#hchat'); await fp.waitForSelector('#txt');
     assert.deepStrictEqual(await fp.evaluate(() => [document.documentElement.dataset.theme, document.documentElement.dataset.accent]), ['dark', 'pink'], 'the workspace takes your look');
     await fp.evaluate(() => window.RiyeserTeam.theme.set({ theme: 'light', accent: 'teal' }, false));

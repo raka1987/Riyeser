@@ -151,7 +151,7 @@ function onlinePlan(appData, now = Date.now(), d = read(appData)) {
   const mods = o.modules || {};
   const rows = Object.keys(MODULE_NAMES).filter((id) => mods[id]).map((id) => {
     const live = signed.moduleState(o, id, now);
-    const m = { ...mods[id], active: live.active, status: live.active ? mods[id].status : (mods[id].active ? 'ended' : mods[id].status), days_left: live.daysLeft };
+    const m = { ...mods[id], active: live.active, status: live.active ? mods[id].status : (mods[id].active ? 'ended' : mods[id].status), days_left: live.daysLeft };   // 'available': not on (not chosen at sign-up)
     const name = MODULE_NAMES[id];
     let text; let tone;
     if (m.active && m.status === 'trial' && mods[id].starts_on_first_use && !mods[id].trial_ends) {
@@ -162,6 +162,7 @@ function onlinePlan(appData, now = Date.now(), d = read(appData)) {
     } else if (m.active) { text = m.paid_until ? `paid until ${fmtDate(m.paid_until)}` : 'active'; tone = 'ok'; }
     else if (m.status === 'cancelled') { text = 'cancelled — contact Riyeser'; tone = 'bad'; }
     else if (m.status === 'closed') { text = 'business closed — contact Riyeser support'; tone = 'bad'; }   // HQ closed or suspended it
+    else if (mods[id].status === 'available') { text = 'not started — start its 90-day free trial from your Riyeser account (riyeser.com/link)'; tone = 'bad'; }   // a plan not chosen at sign-up
     else { text = 'trial ended — contact Riyeser'; tone = 'bad'; }
     return { id, name, text, tone, line: `${name}: ${text}`, ...(tone === 'bad' ? { locked: lockedText(id), price: MODULE_PRICES[id] } : {}) };
   });
