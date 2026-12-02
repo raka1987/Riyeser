@@ -79,6 +79,13 @@ jobs:
           if [ "$have" != "t" ]; then echo "::notice::Website traffic isn't in the database yet: re-run website/team/team-chat.sql."; exit 0; fi
           r=$(psql "$DB_URL" -X -q -At -v ON_ERROR_STOP=1 -c 'select public.hq_traffic_sweep()')
           echo "Website traffic: $r"
+      - if: steps.db.outputs.ok == 'yes' && env.DAILY == 'true'
+        name: Trial reminders (14 and 3 days before a plan's free trial ends; each once)
+        run: |
+          have=$(psql "$DB_URL" -X -q -At -c "select to_regprocedure('public.trial_reminder_sweep()') is not null")
+          if [ "$have" != "t" ]; then echo "::notice::Trial reminders aren't in the database yet: re-run website/team/team-chat.sql."; exit 0; fi
+          r=$(psql "$DB_URL" -X -q -At -v ON_ERROR_STOP=1 -c 'select public.trial_reminder_sweep()')
+          echo "Trial reminders queued: $r"
       - if: steps.db.outputs.ok == 'yes'
         name: PDF signing requests (expire overdue requests, take links out of old emails)
         run: |
