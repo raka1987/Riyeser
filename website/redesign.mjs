@@ -94,7 +94,7 @@ export function header(up, active, { industries, resources }) {
   <div class="rhead-right">
     <button type="button" class="ricon-btn" id="rsearch-open" aria-label="Search products" aria-haspopup="dialog">${rIcon('search')}</button>
     <a class="rbtn ghost sm rsignin" href="/link/">Log in</a>
-    <a class="rbtn primary sm rstart" href="/link/?signup">Start free trial</a>
+    <a class="rbtn primary sm rstart" href="/link/?signup"><span class="rstart-l">Start free trial</span><span class="rstart-s">Sign up</span></a>
     <button type="button" class="ricon-btn rmenu-toggle" id="rmenu-toggle" aria-expanded="false" aria-controls="rnav" aria-label="Open menu">${rIcon('menu')}</button>
   </div></div></header>
 <div class="rsearch" id="rsearch" role="dialog" aria-modal="true" aria-label="Search Riyeser products" hidden><div class="rsearch-box">
