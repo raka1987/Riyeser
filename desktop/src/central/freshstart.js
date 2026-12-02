@@ -43,7 +43,7 @@ function folders({ appData, env = process.env, home = os.homedir(), centralDir =
     { id: 'payroll-old', name: 'Riyser (Payroll’s earlier name)', dir: path.join(appData, 'Riyser') },
     { id: 'desk', name: 'Riyeser Desk Assistant', dir: path.join(appData, 'Desk Assistant') },
     { id: 'pdf', name: 'Riyeser PDF', dir: path.join(appData, 'Desk PDF') },
-    { id: 'team', name: 'Riyeser Link', dir: path.join(appData, 'Riyeser Team') },
+    { id: 'team', name: 'Riyeser Link Chat', dir: path.join(appData, 'Riyeser Team') },
     { id: 'linkoffice', name: 'Riyeser Link Office', dir: path.join(appData, 'Riyeser Link Office') },
     { id: 'services', name: 'As Built', dir: path.join(appData, 'Riyeser Services') },
     { id: 'shared', name: 'Shared Riyeser files (company, licence, demo)', dir: path.join(appData, 'Riyeser') },

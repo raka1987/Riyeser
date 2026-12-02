@@ -54,7 +54,7 @@ const points = (pg) => pg.evaluate(() => document.querySelector('.lc .ln').getAt
   const tag = (read('pricing.html').match(/<script>!?\(?function\(\)\{try\{var \w+=navigator[\s\S]*?<\/script>/) || [''])[0];
   check(tag && Buffer.byteLength(tag) < 1536 && /rpc\/track_visit/.test(tag) && !/cookie|localStorage/.test(tag) && /doNotTrack/.test(tag) && /globalPrivacyControl/.test(tag),
     `website traffic script: ${Buffer.byteLength(tag)} bytes, no cookies, respects Do Not Track and GPC`);
-  check(!/track_visit/.test(read('hq/index.html')) && !/track_visit/.test(read('link/index.html')), 'not on HQ or the Riyeser Link app');
+  check(!/track_visit/.test(read('hq/index.html')) && !/track_visit/.test(read('link/index.html')), 'not on HQ or the Riyeser Link Chat app');
   check(!errs.length, 'no page errors ' + errs.join(' | '));
   await b.close();
   console.log(bad ? `${bad} HQ TRAFFIC CHECK(S) FAILED` : 'ALL HQ TRAFFIC CHECKS PASSED'); process.exit(bad ? 1 : 0);

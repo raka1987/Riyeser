@@ -47,9 +47,9 @@ const APPS = {
   // data folder (%APPDATA%\Riyeser Team, set in team-main.js, with the sign-in and chats) stay the same, so installed
   // copies update in place. M3: the installer is RiyeserLink-Setup; package-win.js also leaves a RiyeserTeam-Setup copy
   // so the old download link and older Centrals (which look for RiyeserTeam-Setup.exe) keep working.
-  team: { name: 'Riyeser Link', appId: 'com.riyeser.team', ico: 'build/team/icon.ico', out: 'dist-team', artifact: 'RiyeserLink',
+  team: { name: 'Riyeser Link Chat', appId: 'com.riyeser.team', ico: 'build/team/icon.ico', out: 'dist-team', artifact: 'RiyeserLink',
     executableName: 'Riyeser Team',
-    extraMetadata: { main: 'src/team-main.js', name: 'riyeser-team', version: '1.1.2', productName: 'Riyeser Link' } },
+    extraMetadata: { main: 'src/team-main.js', name: 'riyeser-team', version: '1.1.2', productName: 'Riyeser Link Chat' } },
   // Riyeser Link Office installs for the whole PC (one Windows permission prompt) so its installer can add the Windows
   // Firewall rule that lets the office's desk phones reach it (build/link/installer.nsh; removed on uninstall).
   linkoffice: { name: 'Riyeser Link Office', appId: 'com.riyeser.linkoffice', ico: 'build/link/icon.ico', out: 'dist-linkoffice', artifact: 'RiyeserLinkOffice',

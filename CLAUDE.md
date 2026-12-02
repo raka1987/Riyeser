@@ -65,9 +65,12 @@ private repo **raka1987/riyeser-pro-tools** (Python, their own installers), all 
   their installers are published.
 
 ## Riyeser Link Chat: chat only for now (owner, 3 Dec 2026)
-- Riyeser Link is now called **Riyeser Link Chat** ("Link Chat" on the website) everywhere customers see it. Internal ids,
-  module `calls`, the `/link/` address, installer files (RiyeserTeam-Setup.exe), folders and shortcuts keep their old names.
-  Still to rename (needs the owner's OK): the database's program names on invoices and emails (team-chat.sql) and HQ.
+- Riyeser Link is now called **Riyeser Link Chat** ("Link Chat" on the website) everywhere: website, the app, Central,
+  HQ, the database's names on invoices and emails (team-chat.sql), and the Windows app's name, shortcuts and Installed
+  apps entry. Its icon is a chat bubble (`link` in website/icons.mjs, also used for the Windows app). Internal ids, module
+  `calls`, the `/link/` address, installer files (RiyeserLink-Setup.exe, RiyeserTeam-Setup.exe), the install folder
+  (riyeser-team), program file (Riyeser Team.exe) and data folder (%APPDATA%\Riyeser Team) keep their old names, so
+  installed copies update in place. Central still recognises the old names (updates.js `also`).
 - **Riyeser Link Office is off while it's redesigned**: not on the website (its old pages forward to Link Chat), not offered
   in Riyeser Central (`LINK_OFFICE_ON` in central-main.js), and Communications is hidden in the Control centre (`COMMS_ON`).
 - **Calls are off too**: no Calls, Call button, My phone, extensions, ring groups or desk phones in Link Chat (`CALLS_ON` in

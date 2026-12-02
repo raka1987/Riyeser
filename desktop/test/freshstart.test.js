@@ -84,13 +84,13 @@ test('fresh start: a folder in use stops it and the ones already moved are put b
   const rename = (a, b) => { if (path.basename(a) === 'Riyeser Team') { const e = new Error('busy'); e.code = 'EBUSY'; throw e; } fs.renameSync(a, b); };
   const r = fresh.putAway(opts(p, { rename }));
   assert.equal(r.ok, false);
-  assert.deepEqual(r.failed, { id: 'team', name: 'Riyeser Link', dir: path.join(p.appData, 'Riyeser Team'), error: 'EBUSY' });
+  assert.deepEqual(r.failed, { id: 'team', name: 'Riyeser Link Chat', dir: path.join(p.appData, 'Riyeser Team'), error: 'EBUSY' });
   assert.deepEqual(r.notRolledBack, []);
   assert.deepEqual(r.rolledBack, ['Riyeser PDF', 'Riyeser Desk Assistant', 'Riyser (Payroll’s earlier name)', 'Riyeser Payroll', 'Riyeser Accounting, Invoices, POS, Bookings and Estimate']);
   for (const f of Object.keys(p.files)) assert.ok(fs.existsSync(f), f);   // everything back where it was
   assert.equal(fs.readdirSync(p.appData).some((n) => n.includes('before fresh start')), false);
   assert.equal(fs.existsSync(path.join(p.centralDir, fresh.MARKER)), false);   // no restart is set up
-  assert.match(fresh.failMessage(r), /Nothing was put away: Riyeser Link is still in use/);
+  assert.match(fresh.failMessage(r), /Nothing was put away: Riyeser Link Chat is still in use/);
 });
 
 test('fresh start: names stay unique when a folder of the same name is already there', () => {

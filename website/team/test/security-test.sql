@@ -150,7 +150,7 @@ reset statement_timeout;
 do $$ declare bad text; n int; begin
   select count(*) into n from pg_temp.out;
   assert n > 300, 'the calls ran (' || n || ')';
-  -- only these may answer at all, and they say nothing private: whether a business's Riyeser Link is on (calls_allowed),
+  -- only these may answer at all, and they say nothing private: whether a business's Riyeser Link Chat is on (calls_allowed),
   -- and "ignored" for an install count with a made-up id. (FIX-07: link_rings, link_desk_call and link_storage_limit
   -- used to answer here too; they now say false / nothing for a business you're not in.)
   select string_agg(who || ' ' || fn || ' -> ' || coalesce(result, ''), '; ') into bad from pg_temp.out
