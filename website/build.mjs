@@ -403,9 +403,9 @@ const progFaq = (id) => (PROG_FAQ[id] || []).length ? `<div class="faq">${PROG_F
 // Search titles (the brief's suggestions, used only where the claim is true: see the register).
 const SEO_TITLE = {
   central: 'Free Business Dashboard for Windows – Riyeser Central', invoices: 'Invoicing Software for Small Business – Riyeser Invoices',
-  'accounting-basics': 'Accounting & Bookkeeping Software – Riyeser Accounting Basics',
-  accounting: 'Offline Accounting & Bank Reconciliation – Riyeser Accounting Plus',
-  bookings: 'Job Scheduling & Online Booking Software – Riyeser Bookings', estimate: 'Construction Estimating & Takeoff Software – Riyeser Estimate',
+  'accounting-basics': 'Accounting Basics: Bookkeeping Software — Riyeser',
+  accounting: 'Accounting Plus: Offline Accounting Software — Riyeser',
+  bookings: 'Job Scheduling & Online Booking Software – Riyeser Bookings', estimate: 'Estimate: Construction Estimating & Takeoff — Riyeser',
   payroll: 'Payroll, Rostering & Timesheet Software – Riyeser Payroll', pos: 'Retail & Restaurant Point-of-Sale Software – Riyeser POS',
   link: 'Team Chat & Business Messaging – Riyeser Link Chat',
   documents: 'Document Management & OCR Software – Riyeser Documents', pdf: 'PDF Editor & Converter for Windows – Riyeser PDF',
@@ -1158,13 +1158,15 @@ page({
 });
 
 // ---------- all products (the catalogue), collections and products in development ----------
-page({ path: 'products.html', title: 'All products — Riyeser', active: '', description: `Every Riyeser product in one place: ${PRODUCTS.length} free tools, Pro Tools and Business Suite programs, with search and filters.`, body: (up) => productsBody(up) });
+page({ path: 'products.html', title: 'All Products: Business Software & Free Tools — Riyeser', active: '', jsonld: [crumbs([['Home', ''], ['Products', 'products.html']])], description: `Every Riyeser product in one place: ${PRODUCTS.length} free tools, Pro Tools and Business Suite programs, with search and filters.`, body: (up) => productsBody(up) });
+// SEO titles for the collection pages: the words people search for, 30-60 characters.
+const COLLECTION_TITLE = { pro: 'Pro Tools: Invoicing, PDF & Estimating Software — Riyeser', business: 'Business Suite: Accounting, Payroll & POS Software — Riyeser' };
 for (const c of COLLECTIONS) {
   if (c.id === 'free') continue; // the Free Tools page is written into tools/ after the tools are copied (below)
-  page({ path: `${c.href}index.html`, icon: c.mark, title: `${c.name} — Riyeser`, active: c.id, description: `${c.name}: ${c.tagline} ${c.hero}`,
+  page({ path: `${c.href}index.html`, icon: c.mark, title: COLLECTION_TITLE[c.id] || `${c.name} — Riyeser`, active: c.id, description: `${c.name}: ${c.tagline} ${c.hero}`,
     jsonld: [crumbs([['Home', ''], [c.name, c.href]])], body: (up) => collectionBody(c, up) });
 }
-page({ path: 'tools/index.html', icon: 'col-free-tools', title: 'Free Tools — Riyeser', active: 'free', description: `Free Tools from Riyeser: ${COLLECTIONS[0].tagline} QR codes, file conversion, business calculators, notes, tasks, scanning, templates and image editing in your browser.`,
+page({ path: 'tools/index.html', icon: 'col-free-tools', title: 'Free Online Business Tools — Riyeser', active: 'free', description: `Free Tools from Riyeser: ${COLLECTIONS[0].tagline} QR codes, file conversion, business calculators, notes, tasks, scanning, templates and image editing in your browser.`,
   jsonld: [crumbs([['Home', ''], ['Free Tools', 'tools/']])], body: (up) => collectionBody(COLLECTIONS[0], up) });
 // SEO titles for the Pro Tools pages: the words people search for, under 60 characters so Google shows them whole.
 // (The page's own heading still uses PRO_INFO[id].h.)
@@ -1209,7 +1211,7 @@ ${ctaBlock(up, `Try Riyeser for ${esc(ind.name.toLowerCase())}`, 'Download Riyes
 
 // ---------- all industries (the home page's "Explore all industries" and the Industries menu) ----------
 page({
-  path: 'industries.html', title: 'Industries — Riyeser', active: 'industries', jsonld: [crumbs([['Home', ''], ['Industries', 'industries.html']])],
+  path: 'industries.html', title: 'Business Software by Industry — Riyeser', active: 'industries', jsonld: [crumbs([['Home', ''], ['Industries', 'industries.html']])],
   description: 'Riyeser for trades and construction, restaurants and hospitality, retail and shops, sole traders, appointment businesses, professional services and accounting practices.',
   body: (up) => `${bandHero({ eyebrow: 'Industries', title: 'Solutions for every business', lead: 'Pick what sounds like you. Install only the programs you need; they all share one home screen.' })}
 <section class="c blk first" aria-labelledby="all-ind"><h2 class="sr-only" id="all-ind">All industries</h2><div class="sols all">${INDUSTRIES.map((i) => solCard(i, up)).join('')}</div></section>
@@ -1308,8 +1310,8 @@ if (ASBUILT) {
 
 // ---------- terms of use (as published on riyeser.com, 8 November 2026) ----------
 page({
-  path: 'terms.html', title: 'Terms of use — Riyeser', active: '',
-  description: 'Terms of use for Riyeser and As Built.',
+  path: 'terms.html', title: 'Terms of Use: Website, App and Demo — Riyeser', active: '', jsonld: [crumbs([['Home', ''], ['Terms of use', 'terms.html']])],
+  description: 'Terms of use for Riyeser and As Built: your right to use Riyeser, your project information, confidentiality, the demo, liability and governing law.',
   body: () => `<div class="c legal" style="max-width:820px;padding:56px 24px 64px">${TERMS}</div>`,
 });
 
@@ -1362,7 +1364,7 @@ ${handoff(fn)}`,
 
 // ---------- downloads ----------
 page({
-  path: 'downloads.html', title: 'Download Riyeser for Windows', active: 'downloads',
+  path: 'downloads.html', title: 'Download Riyeser for Windows', active: 'downloads', jsonld: [crumbs([['Home', ''], ['Downloads', 'downloads.html']])],
   description: 'Download Riyeser Central for Windows 10 and 11, then add the programs you need. No account, no card.',
   body: (up) => `${bandHero({ title: 'Download Riyeser for Windows', lead: 'Get Riyeser Central, then add the programs you need.' })}
 <section class="c" style="padding-top:44px">
@@ -1628,7 +1630,7 @@ infoPage({
 
 // ---------- countries: what the programs set up, not confirmed compliance ----------
 infoPage({
-  path: 'countries.html', title: 'Countries: Fiji, Australia, New Zealand and worldwide — Riyeser', h1: 'Countries', eyebrow: 'Worldwide',
+  path: 'countries.html', title: 'Countries: Fiji, Australia, New Zealand & More — Riyeser', h1: 'Countries', eyebrow: 'Worldwide',
   lead: 'Riyeser is for small businesses anywhere, priced in US dollars. Pick your country when you set up, and Riyeser fills in a starting point for your tax, currency and dates.',
   description: 'Choose your country in Riyeser: tax name, rate and tax number label, currency, financial year, date format and time zone filled in for you to check. Not confirmed compliance.',
   body: (up) => `<section class="c blk first">
@@ -1654,7 +1656,7 @@ infoPage({
 // /releases.json (written by the release workflow); if that isn't there yet it falls back to the releases API. Only
 // the tag and date are shown - no outside link - so the page never points people off riyeser.com.
 infoPage({
-  path: 'releases.html', title: 'Release notes — Riyeser', h1: 'Release notes', eyebrow: 'Updates',
+  path: 'releases.html', title: 'Release Notes: Program Versions & Updates — Riyeser', h1: 'Release notes', eyebrow: 'Updates',
   lead: 'Which version of each Riyeser program is in the newest release. Riyeser Central installs updates for you.',
   description: 'The newest Riyeser release and the version of each Windows program in it: Central, Accounting, Invoices, Bookings, POS, Estimate, Payroll, Documents, PDF and Link.',
   body: (up) => `<section class="c blk first">
@@ -1690,7 +1692,7 @@ box.addEventListener('keydown',function(e){if(e.key==='Enter'){var a=out.querySe
   const contact = (up) => `<div class="contactbox"><div class="big">${MAIL}</div><div><h3>Still stuck? Ask a real person</h3><p>Email <a class="more" href="mailto:${EMAIL}?subject=${encodeURIComponent('Help with Riyeser')}">${EMAIL}</a>. Tell us which program, what you clicked and what you saw (a screenshot helps). Please don't send passwords, bank details or staff pay information.</p></div><a class="btn p" href="/link/?contact">${MAIL} Send us a message</a><a class="btn" href="mailto:${EMAIL}?subject=${encodeURIComponent('Help with Riyeser')}">Email us</a></div>`;
 
   page({
-    path: 'help.html', title: 'Help Centre — Riyeser', active: 'help',
+    path: 'help.html', title: 'Help Centre: Step-by-Step Program Guides — Riyeser', active: 'help', jsonld: [crumbs([['Home', ''], ['Help Centre', 'help.html']])],
     description: 'Step-by-step help for every Riyeser program, from accounting and point of sale to payroll, Riyeser Link Chat and connecting your website.',
     body: (up) => {
       const G = guides(up);
@@ -1744,7 +1746,8 @@ document.getElementById('hnone').style.display=any?'none':'block'})})()</script>
 
 // ---------- developers: online connections (the API, webhooks and the booking widget), from developers.mjs ----------
 const API_BASE = `${SUPABASE_ORIGIN || 'https://goaugynxeatzqzifpoes.supabase.co'}/functions/v1/api`;
-for (const d of developerPages({ API: API_BASE, EMAIL, WIDGET_JS: `${SITE}/widget/book.js` })) page({ ...d, active: 'developers', body: () => d.body });
+for (const d of developerPages({ API: API_BASE, EMAIL, WIDGET_JS: `${SITE}/widget/book.js` })) page({ ...d, active: 'developers', body: () => d.body,
+  jsonld: [crumbs([['Home', ''], ['Developers', 'developers/index.html'], ...(d.path === 'developers/index.html' ? [] : [[d.title.split(' — ')[0], d.path]])])] });
 // The booking widget (riyeser.com/widget/book.js): websites load it from here; it calls the API above.
 mkdirSync(join(OUT, 'widget'), { recursive: true });
 writeFileSync(join(OUT, 'widget', 'book.js'), readFileSync(join(ROOT, 'widget', 'book.js'), 'utf8').replace("'__RIYESER_API__'", JSON.stringify(API_BASE)));
@@ -1919,6 +1922,10 @@ if (!SUBFOLDER) {
   }
   // SEO: the hand-written Free Tools pages get a canonical address, social-share tags and, on each tool's main page,
   // WebApplication structured data. JSON-LD is data, not script, so the pages' CSP (script-src 'self') is unaffected.
+  // Each tool's own name ("Riyeser QR") from the tools registry, for structured data and breadcrumbs (page titles are SEO titles).
+  const TOOL_NAME = Object.fromEntries([...readFileSync(join(ROOT, 'tools', 'assets', 'js', 'tools-registry.js'), 'utf8')
+    .matchAll(/slug: '([a-z-]+)', name: '([^']+)'/g)].map((m) => [m[1], m[2]]));
+  const POLICY_NAME = { privacy: 'Privacy notice', terms: 'Terms of use', accessibility: 'Accessibility', help: 'Help' };
   for (const f of toolHtml(join(OUT, 'tools'))) {
     const rel = f.slice(join(OUT, 'tools').length + 1).split(/[\\/]/); if (rel.length === 1) continue;
     const html = readFileSync(f, 'utf8'); if (/<link rel="canonical"/.test(html)) continue;
@@ -1926,9 +1933,13 @@ if (!SUBFOLDER) {
     const title = (html.match(/<title>([^<]*)<\/title>/i) || [])[1] || 'Riyeser Free Tools';
     const desc = (html.match(/<meta name="description" content="([^"]*)"/i) || [])[1] || '';
     const app = rel.length === 2 && rel[1] === 'index.html' && !['privacy', 'terms', 'accessibility', 'help'].includes(rel[0]);
-    const ld = app ? `\n<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@type': 'WebApplication',
-      name: title.split(/ [—|] /)[0], url, description: desc.replace(/&quot;/g, '"').replace(/&amp;/g, '&'), applicationCategory: 'BusinessApplication', operatingSystem: 'Any (web browser)',
-      offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' }, publisher: { '@type': 'Organization', name: 'Riyeser', url: 'https://riyeser.com/' } }).replace(/</g, '\\u003c')}</script>` : '';
+    const toolName = TOOL_NAME[rel[0]] || POLICY_NAME[rel[0]] || title.split(/ [—|] /)[0];
+    // Breadcrumbs on every Free Tools page (Home › Free Tools › tool › Help) so search results show where the page sits.
+    const trail = [['Home', ''], ['Free Tools', 'tools/'], [toolName, `tools/${rel[0]}/`], ...(rel.length === 3 && rel[1] === 'help' ? [['Help', `tools/${rel[0]}/help/`]] : [])];
+    const crumbLd = `\n<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', ...crumbs(trail) }).replace(/</g, '\\u003c')}</script>`;
+    const ld = (app ? `\n<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@type': 'WebApplication',
+      name: toolName, url, description: desc.replace(/&quot;/g, '"').replace(/&amp;/g, '&'), applicationCategory: 'BusinessApplication', operatingSystem: 'Any (web browser)',
+      offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' }, publisher: { '@type': 'Organization', name: 'Riyeser', url: 'https://riyeser.com/' } }).replace(/</g, '\\u003c')}</script>` : '') + crumbLd;
     const tags = `<link rel="canonical" href="${url}">\n<meta property="og:type" content="website"><meta property="og:site_name" content="Riyeser"><meta property="og:title" content="${title}">`
       + `<meta property="og:description" content="${desc}"><meta property="og:url" content="${url}"><meta property="og:image" content="${SITE}/assets/central-home.webp">`
       + `<meta name="twitter:card" content="summary_large_image">${ld}`;
