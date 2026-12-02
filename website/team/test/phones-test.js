@@ -108,7 +108,7 @@ const rows = (pg) => pg.evaluate(() => [...document.querySelectorAll('table.lo-d
 const kinds = (st) => st.commands.map((c) => c.kind);
 
 (async () => {
-  const b = await chromium.launch(); const errs = []; const out = process.argv[2] || '.';
+  const b = await chromium.launch(); require('./calls-on')(b); /* calls are off for customers (3 Dec 2026); tested here as before */ const errs = []; const out = process.argv[2] || '.';
   let failed = false;
   try {
     // 1. no Link Office yet: the 5 steps, from the Riyeser home tile
@@ -409,7 +409,7 @@ const kinds = (st) => st.commands.map((c) => c.kind);
     // 12. Riyeser Link paused: how to add it
     const p8 = await b.newPage({ viewport: { width: 1100, height: 800 } }); p8.on('pageerror', (e) => errs.push(e.message));
     await fakeServer(p8, { noPlus: true, offices: [office()] }); await signIn(p8, BASE + '/link/?phones'); await unlock(p8); await p8.waitForSelector('.lo-up');
-    assert.match(await text(p8, '.lo-up p'), /^Riyeser Link is paused, so desk phones and calls are paused too\./);
+    assert.match(await text(p8, '.lo-up p'), /^Riyeser Link Chat is paused, so desk phones and calls are paused too\./);
 
     // 13. an older database: the steps, nothing breaks
     const p9 = await b.newPage({ viewport: { width: 1100, height: 800 } }); p9.on('pageerror', (e) => errs.push('old db: ' + e.message));

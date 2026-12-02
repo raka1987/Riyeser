@@ -17,6 +17,7 @@
 
   // ---------------------------------------------------------------- the menu
   // tabs: [id, label, planned?, fullOnly?]. need: 'online' = read from Riyeser online; 'pc' = this PC (Central only).
+  const COMMS_ON = globalThis.__RIYESER_CALLS_ON === true;   // tests only (team/test)
   const SECTIONS = [
     { id: 'overview', label: 'Overview', icon: 'home', tabs: [] },
     { id: 'people', label: 'People', icon: 'users', need: 'online', biz: true,
@@ -95,7 +96,8 @@
   /** The menu for this person: staff get nothing; only the owner gets Billing; a PC on its own has no business sections. */
   function sections(ctx = {}) {
     if (!ctx.admin) return [];
-    return SECTIONS.filter((s) => (!s.ownerOnly || ctx.owner) && (!s.biz || ctx.biz));
+    // Communications (the office phones) is hidden while Riyeser Link Office is redesigned (owner, 3 Dec 2026).
+    return SECTIONS.filter((s) => (!s.ownerOnly || ctx.owner) && (!s.biz || ctx.biz) && (COMMS_ON || s.id !== 'communications'));
   }
   function tabsOf(sec, ctx = {}, mode = 'full') {
     return sectionOf(sec).tabs.map(([id, label, isPlanned, fullOnly, need]) => ({ id, label, planned: !!isPlanned, fullOnly: !!fullOnly, need: need || '' }))
@@ -156,18 +158,18 @@
   const initials = (n) => (String(n || '').trim().split(/\s+/).map((w) => (w.match(/[\p{L}\p{N}]/u) || [''])[0]).join('').slice(0, 2) || '?').toUpperCase();
   const avatar = (name, i = 0) => `<span class="cc-pav c${(Math.abs(i) % 6) + 1}" aria-hidden="true">${esc(initials(name))}</span>`;
 
-  // Job roles are labels today (nothing inside the programs reads them yet). The same six as Riyeser Link.
+  // Job roles are labels today (nothing inside the programs reads them yet). The same six as Riyeser Link Chat.
   const JOBS = [['manager', 'Manager'], ['bookkeeper', 'Bookkeeper'], ['sales', 'Sales'], ['payroll', 'Payroll'], ['staff', 'Staff'], ['readonly', 'Read-only']];
   const jobName = (k) => (JOBS.find((j) => j[0] === k) || [k, k ? String(k)[0].toUpperCase() + String(k).slice(1) : 'Staff'])[1];
   const accessName = (p) => (p.role === 'owner' ? 'Owner' : p.role === 'admin' ? 'Admin' : 'Staff');
 
   // The programs: paid ones by their plan name (company_licence), and the id each PC reports for it.
-  const MODS = [['basic', 'Accounting Basics', 'accounting-basics'], ['plus', 'Accounting Plus', 'accounting'], ['bookings', 'Bookings', 'bookings'], ['calls', 'Riyeser Link', 'team'],
+  const MODS = [['basic', 'Accounting Basics', 'accounting-basics'], ['plus', 'Accounting Plus', 'accounting'], ['bookings', 'Bookings', 'bookings'], ['calls', 'Riyeser Link Chat', 'team'],
     ['payroll', 'Payroll', 'payroll'], ['pos', 'POS', 'pos'], ['as_built', 'As Built', 'services'], ['estimate', 'Riyeser Estimate', 'estimate']];
   const FREE = [['central', 'Riyeser Central'], ['invoices', 'Invoices'], ['desk', 'Riyeser Documents'], ['pdf', 'PDF']];
   const PROG = { central: ['Ce', '#1d4ed8'], 'accounting-basics': ['Ab', '#16a05a'], accounting: ['P.', '#1a5fd6'], bookings: ['Bk', '#e11d48'], team: ['Li', '#a21caf'], linkoffice: ['Lo', '#0e7490'],
     payroll: ['Py', '#5b54d6'], pos: ['Po', '#0f8f82'], services: ['As', '#d98a0b'], estimate: ['Es', '#ea580c'], invoices: ['In', '#0284c7'], desk: ['Do', '#0e7c86'], pdf: ['Pd', '#d6423a'] };
-  const PROG_NAME = { central: 'Riyeser Central', 'accounting-basics': 'Accounting Basics', accounting: 'Accounting Plus', bookings: 'Bookings', team: 'Riyeser Link', linkoffice: 'Riyeser Link Office',
+  const PROG_NAME = { central: 'Riyeser Central', 'accounting-basics': 'Accounting Basics', accounting: 'Accounting Plus', bookings: 'Bookings', team: 'Riyeser Link Chat', linkoffice: 'Riyeser Link Office',
     payroll: 'Payroll', pos: 'POS', services: 'As Built', estimate: 'Riyeser Estimate', invoices: 'Invoices', desk: 'Riyeser Documents', pdf: 'PDF' };
   const progName = (id) => PROG_NAME[id] || id;
   // Option 1 icons (Phase 5): each program's own icon when the host says where they are (setIcons); letters otherwise.
@@ -183,7 +185,7 @@
   // [server id, name, the id each PC reports for it]
   const PERSON_PROGS = [['accounting-basics', 'Accounting Basics', 'accounting-basics'], ['accounting', 'Accounting Plus', 'accounting'], ['pos', 'POS', 'pos'],
     ['invoices', 'Invoices', 'invoices'], ['bookings', 'Bookings', 'bookings'], ['estimate', 'Riyeser Estimate', 'estimate'], ['payroll', 'Payroll', 'payroll'],
-    ['link', 'Riyeser Link (phones and chat)', 'team'], ['documents', 'Riyeser Documents', 'desk'], ['pdf', 'PDF', 'pdf'], ['asbuilt', 'As Built', 'services']];
+    ['link', 'Riyeser Link Chat (phones and chat)', 'team'], ['documents', 'Riyeser Documents', 'desk'], ['pdf', 'PDF', 'pdf'], ['asbuilt', 'As Built', 'services']];
   const AREAS = [['sales', 'Sales', 'Invoices, quotes, customers, payments and the shop counter'], ['purchases', 'Purchases', 'Bills, purchase orders, suppliers and paying bills'],
     ['banking', 'Banking', 'Bank accounts, money in and out, reconciling'], ['stock', 'Stock', 'Stock items, stocktake and adjustments'],
     ['bookings', 'Bookings', 'The bookings calendar: jobs and appointments'], ['kitchen', 'Kitchen screen', 'POS order tickets to cook. No prices or customers'],
@@ -201,7 +203,7 @@
   const presetOf = (levels) => (PRESETS.find((p) => AREA_IDS.every((a) => (p[2][a] || 0) === ((levels || {})[a] || 0))) || [''])[0];
   const progLabel = (id) => (PERSON_PROGS.find((p) => p[0] === id) || [id, id])[1];
 
-  // The change history's plain words (audit_log.action), the same as Riyeser Link's History.
+  // The change history's plain words (audit_log.action), the same as Riyeser Link Chat's History.
   const AUDIT = {
     'workspaces.update': 'changed the company details', 'members.insert': 'added someone to the company', 'members.update': 'changed someone\'s access',
     'members.delete': 'removed someone from the company', 'branches.insert': 'added a branch', 'branches.update': 'changed a branch', 'branches.delete': 'removed a branch',
@@ -253,7 +255,7 @@
     const biz = model.business || {}; const br = (model.branches || []).length; const ppl = (model.people || []).length;
     const sub = !ctx.biz ? 'This PC' : [mode === 'full' && br ? plural(br, 'branch', 'branches') : '', ppl ? plural(ppl, 'person', 'people') : ''].filter(Boolean).join(' · ') || 'Your business';
     const me = model.me || {};
-    return `${ctx.host === 'web' ? `<button type="button" class="cc-backlink" data-cc-act="link">${ic('back')}<span>Riyeser Link</span></button>` : ''}<div class="cc-hd"><b>${esc(biz.name || (ctx.biz ? 'Your business' : 'This PC'))}</b><span>${esc(sub)}</span></div>
+    return `${ctx.host === 'web' ? `<button type="button" class="cc-backlink" data-cc-act="link">${ic('back')}<span>Riyeser Link Chat</span></button>` : ''}<div class="cc-hd"><b>${esc(biz.name || (ctx.biz ? 'Your business' : 'This PC'))}</b><span>${esc(sub)}</span></div>
       <ul class="cc-menu" role="list">${secs.map((s) => `<li><button type="button" data-cc-nav="${s.id}"${state.sec === s.id ? ' class="on" aria-current="page"' : ''}>${ic(s.icon)}<span>${esc(s.label)}</span>${s.need === 'online' && !ctx.online && !ctx.loading ? `<i class="cc-noff" title="Needs a connection">${ic('cloudoff')}</i>` : b[s.id] ? `<i class="cc-nb">${b[s.id]}</i>` : ''}</button></li>`).join('')}</ul>
       <div class="cc-foot"><div class="cc-who"><b title="${esc(me.email || '')}">${ctx.locked === false ? 'Not locked' : esc(me.name || me.email || 'Unlocked')}</b><small>${ctx.locked === false ? 'This PC isn’t linked to an online business' : `${esc(ctx.owner ? 'Owner' : 'Admin')} · ${ctx.offlineLevel ? 'this PC only until you’re online' : 'unlocked · locks after 15 min'}`}</small></div>
         ${ctx.locked === false ? '' : `<button type="button" class="cc-iconbtn" data-cc-act="lock" aria-label="Lock the Control centre now" title="Lock now">${ic('lock')}</button>`}</div>`;
@@ -533,21 +535,21 @@
     const p = ctx.phones; if (ctx.host !== 'central' || !p) return '';
     if (p.running) {
       const tone = p.state === 'running' ? 'ok' : 'warn';
-      const st = p.state === 'waiting-licence' ? pill('Waiting for Riyeser Link', 'warn') : p.state === 'running' ? pill('Running', 'ok') : pill(p.state === 'error' ? 'Problem: open phone settings' : 'Starting', 'warn');
+      const st = p.state === 'waiting-licence' ? pill('Waiting for Riyeser Link Chat', 'warn') : p.state === 'running' ? pill('Running', 'ok') : pill(p.state === 'error' ? 'Problem: open phone settings' : 'Starting', 'warn');
       return panel('Office phones on this PC', `<div class="cc-li"><i class="cc-dot is-${tone}"></i><div class="cc-t"><b>Riyeser Central runs the office phones on ${esc(p.pc)}</b>
           <small>${plural(p.phones || 0, 'desk phone')} connected${p.onCalls ? ` · ${p.onCalls} on calls` : ''}${p.found ? ` · ${plural(p.found, 'new phone')} waiting to be given to someone` : ''}</small></div>${st}</div>
-        ${p.state === 'waiting-licence' ? '<p class="cc-p">The phones work while Riyeser Link is on, in its free trial or paid. Start or renew it under Billing; nothing is lost meanwhile.</p>' : ''}
+        ${p.state === 'waiting-licence' ? '<p class="cc-p">The phones work while Riyeser Link Chat is on, in its free trial or paid. Start or renew it under Billing; nothing is lost meanwhile.</p>' : ''}
         <div class="cc-frow">${btn('Phone settings', 'data-cc-go="communications:phonesettings"')}${quick()}${p.linkOffice ? btn('Uninstall Riyeser Link Office', 'data-cc-act="phones-uninstall-lo"', 's') : ''}<span class="cc-grow"></span>${btn('Stop running the phones here', 'data-cc-act="phones-off"', 's')}</div>
         ${p.linkOffice ? '<p class="cc-p cc-meta">Riyeser Link Office isn’t needed on this PC any more: everything it had is in Riyeser Central.</p>' : ''}`, { id: 'cc-phones' });
     }
     return panel('Office phones on this PC', `<p class="cc-p">One always-on PC in the office runs the desk phones: people, extensions, desk phones and ring groups. Riyeser Central does it${p.linkOffice ? ', taking over from Riyeser Link Office with everything already set up' : ''}.</p>
-      <p class="cc-p cc-meta">Works while Riyeser Link is on: in its free trial or paid. Calls stay inside your business.</p>
+      <p class="cc-p cc-meta">Works while Riyeser Link Chat is on: in its free trial or paid. Calls stay inside your business.</p>
       <div class="cc-frow">${btn('Run the office phones on this PC', 'data-cc-act="phones-on"')}${quick()}</div>`, { id: 'cc-phones' });
   }
   function communications(model, ctx, state) {
     const mode = modeOf(model, ctx); const c = model.comms;
     const here = ctx.host === 'central' && ctx.phones && ctx.phones.running;
-    const head = headHtml('Communications', here ? 'Your phone system in one place: Riyeser Link and the office phones' : 'Your phone system in one place: Riyeser Link and Riyeser Link Office', here ? '' : pill('Read-only for now'));
+    const head = headHtml('Communications', here ? 'Your phone system in one place: Riyeser Link Chat and the office phones' : 'Your phone system in one place: Riyeser Link Chat and Riyeser Link Office', here ? '' : pill('Read-only for now'));
     // Riyeser Central draws the office phones' own screens itself (cc-phones.js): every setting, on this page
     if (ctx.host === 'central' && ctx.phonesUi) {
       if (state.tab === 'add') state.tab = 'phones';   // Add phone is part of Desk phones now
@@ -565,14 +567,14 @@
     const tab = ['extensions', 'phones', 'groups', 'calls'].includes(state.tab) ? state.tab : 'overview';
     const exts = c.extensions || []; const phones = (c.phones || []).filter((p) => p.assigned); const online = phones.filter((p) => p.registered).length;
     const tabs = tabsHtml('communications', tab, ctx, mode, commsCounts(c, ctx));
-    const where = `${note(here ? 'Make changes on these tabs: Extensions, Desk phones, Add phone, Ring groups, Sites & relay and Phone settings.' : `${ctx.host === 'central' ? 'Ring groups and Sites &amp; relay change here. Phones and extensions change on the PC that runs the office phones, in this same place, or run them on this PC.' : `Changes are still made in <b>Riyeser Link Office</b> on the office PC, or in <b>Riyeser Link → Desk phones</b> and <b>Ring groups</b>. Making them from here is ${planned()}.`}`)}
+    const where = `${note(here ? 'Make changes on these tabs: Extensions, Desk phones, Add phone, Ring groups, Sites & relay and Phone settings.' : `${ctx.host === 'central' ? 'Ring groups and Sites &amp; relay change here. Phones and extensions change on the PC that runs the office phones, in this same place, or run them on this PC.' : `Changes are still made in <b>Riyeser Link Office</b> on the office PC, or in <b>Riyeser Link Chat → Desk phones</b> and <b>Ring groups</b>. Making them from here is ${planned()}.`}`)}
       <div class="cc-frow">${ctx.host === 'central' ? '' : btn('Desk phones', 'data-cc-act="tool" data-tool="phones"', 's') + btn('Ring groups', 'data-cc-act="tool" data-tool="rings"', 's')}</div>`;
     if (!c.offices || !c.offices.length) {
       return `${head}${tabs}${phonesHere(ctx)}<div class="cc-panel">${empty('Riyeser Link Office isn’t set up yet', 'It runs on one always-on PC in your office and looks after the desk phones. Once it is running, its extensions, phones and ring groups show here.')}</div>
         ${(c.groups || []).length && tab !== 'overview' ? '' : ''}${ringGroups(c)}${where}`;
     }
     const extTable = (list) => `<div class="cc-panel cc-tblwrap"><table class="cc-tbl"><thead><tr><th>Extension</th><th>Number</th><th class="cc-hide-s">Phones</th><th>Status</th></tr></thead><tbody>
-      ${list.map((e) => `<tr><td><b>${esc(e.name || '—')}</b></td><td>${esc(e.extension)}</td><td class="cc-hide-s">${e.type === 'group' ? '—' : esc([e.desk_phones ? plural(e.desk_phones, 'desk phone') : '', e.app_users ? 'Riyeser Link app' : ''].filter(Boolean).join(' · ') || 'None yet')}</td><td>${extStatus(e)}</td></tr>`).join('') || `<tr><td colspan="4">${empty('No extensions yet')}</td></tr>`}</tbody></table></div>`;
+      ${list.map((e) => `<tr><td><b>${esc(e.name || '—')}</b></td><td>${esc(e.extension)}</td><td class="cc-hide-s">${e.type === 'group' ? '—' : esc([e.desk_phones ? plural(e.desk_phones, 'desk phone') : '', e.app_users ? 'Riyeser Link Chat app' : ''].filter(Boolean).join(' · ') || 'None yet')}</td><td>${extStatus(e)}</td></tr>`).join('') || `<tr><td colspan="4">${empty('No extensions yet')}</td></tr>`}</tbody></table></div>`;
     if (tab === 'extensions') return `${head}${tabs}${extTable(exts)}${where}`;
     if (tab === 'phones') return `${head}${tabs}<div class="cc-panel cc-tblwrap"><table class="cc-tbl"><thead><tr><th>Desk phone</th><th>Extension</th><th class="cc-hide-s">Where</th><th>Status</th></tr></thead><tbody>
       ${phones.map((p) => `<tr><td><b>${esc(p.name || [p.vendor, p.model].filter(Boolean).join(' ') || 'Desk phone')}</b><small class="cc-sub">${esc([p.vendor, p.model].filter(Boolean).join(' '))}</small></td><td>${esc(p.extension || '—')}</td><td class="cc-hide-s">${esc(p.location || '—')}</td><td>${p.registered ? pill('Online', 'ok') : pill(p.last_registered ? `Offline since ${ago(p.last_registered, ctx.now).toLowerCase()}` : 'Not connected yet', 'warn')}</td></tr>`).join('') || `<tr><td colspan="4">${empty('No desk phones yet')}</td></tr>`}</tbody></table></div>
@@ -615,7 +617,7 @@
     const out = [];
     const lic = sys.state === 'waiting-licence';
     out.push({ title: 'Phone system on this PC', tone: sys.state === 'running' ? 'ok' : sys.state === 'error' ? 'bad' : 'warn',
-      text: sys.state === 'running' ? `Running. Phones reach it at ${sys.host || 'this PC'}.` : lic ? 'Waiting for Riyeser Link: start or renew it under Billing. Nothing is lost meanwhile.'
+      text: sys.state === 'running' ? `Running. Phones reach it at ${sys.host || 'this PC'}.` : lic ? 'Waiting for Riyeser Link Chat: start or renew it under Billing. Nothing is lost meanwhile.'
         : sys.state === 'error' ? (sys.error || 'It stopped with a problem.') + ' Open Office phones for the details.' : 'Starting…' });
     out.push({ title: 'Internet', tone: sys.offline ? 'warn' : 'ok', text: sys.offline ? 'No internet. Phones in this office still call each other; other sites and the phones page on riyeser.com can’t.' : 'Connected.' });
     out.push({ title: 'This PC’s address', tone: sys.addressStable === false ? 'warn' : 'ok',
@@ -661,7 +663,7 @@
       : empty('No new phones right now', 'Plug a Yealink, Grandstream, Snom or Polycom phone into the office network and turn it on. It shows here within a minute.');
     const m = ctx.phoneManual;
     return `${panel('Found on your network', `${list}${found.length ? '<p class="cc-p cc-meta">Choose whose extension each phone rings, then Give. The phone sets itself up within a minute.</p>' : ''}
-        ${people.length ? '' : '<p class="cc-p cc-meta">No one has an extension yet. Add people in Office phones, or they come from Riyeser Link.</p>'}`,
+        ${people.length ? '' : '<p class="cc-p cc-meta">No one has an extension yet. Add people in Office phones, or they come from Riyeser Link Chat.</p>'}`,
         { right: btn('Look again', 'data-cc-act="phones-recheck"', 'sm s') })}
       <div class="cc-g2">
         ${panel('Set up a phone by hand', `<p class="cc-p">If a phone doesn’t set itself up, type these into the phone’s own page (its Account or SIP settings).</p>
@@ -705,14 +707,14 @@
     if (!sys) return `${state}${notHere(model, ctx, 'The relay checklist runs')}`;
     let list;
     if (!rc) list = `<p class="cc-p cc-meta" role="status">Checking…</p>`;
-    else if (rc.unused) list = empty('Not used yet', 'Each office keeps its own calls. To join a branch or a phone at home, turn the relay on and make a branch join code in Riyeser Link.');
+    else if (rc.unused) list = empty('Not used yet', 'Each office keeps its own calls. To join a branch or a phone at home, turn the relay on and make a branch join code in Riyeser Link Chat.');
     else list = (rc.steps || []).filter((x) => !x.muted).map((x) => {
       const fix = x.fix && x.s !== 'ok' ? (FIXES.includes(x.fix.act) ? btn(esc(x.fix.label), `data-cc-act="relay-fix" data-fix="${esc(x.fix.act)}"`, 'sm') : btn('Open Office phones', 'data-cc-act="phones-open"', 'sm s')) : '';
       return checkLine(x.title || x.k, TONE[x.s] != null ? TONE[x.s] : '', x.t || '', fix) + (x.how && x.s !== 'ok' ? `<ol class="cc-p cc-meta">${x.how.map((h) => `<li>${esc(h)}</li>`).join('')}</ol>` : '');
     }).join('');
     const sum = rc && !rc.unused && rc.summary ? pill(rc.summary.text, rc.summary.cls === 'ok' ? 'ok' : ['info', 'off'].includes(rc.summary.cls) ? '' : 'warn') : '';
     return `${state}${panel('Connection checklist', list, { right: `${sum} ${btn(`${ic('refresh')} Check again`, 'data-cc-act="relay-recheck"', 'sm s')}` })}
-      ${note(`Branches and branch join codes are made in Riyeser Link. A standby phone server is ${planned()}.`)}`;
+      ${note(`Branches and branch join codes are made in Riyeser Link Chat. A standby phone server is ${planned()}.`)}`;
   }
 
   // ---------------------------------------------------------------- Devices
@@ -823,7 +825,7 @@
     const people = form.mode === 'people';
     return `<form class="cc-panel cc-form" data-cc-form="billing" id="cc-billform"><h2 class="cc-pt"><span>${people ? 'Add people' : 'Add programs'}</span></h2>
       <p class="cc-p" data-cc-howto>${people ? '<b>Change the number next to a program</b> to how many people will use it. Programs you already pay for are ticked.' : '<b>Tick a program</b> to add it. To add people to it, change the number next to it.'}</p>
-      <p class="cc-p cc-meta">Prices are per business, a month, in US dollars${price.users_included ? `, with ${price.users_included} users included in each plan` : ''}. Any program brings its whole plan: Pro Tools (Accounting Basics, Estimate and the other Pro Tools) or Business Suite (Accounting Plus, Bookings, Riyeser Link, Payroll and POS). Riyeser works the total out for you.</p>
+      <p class="cc-p cc-meta">Prices are per business, a month, in US dollars${price.users_included ? `, with ${price.users_included} users included in each plan` : ''}. Any program brings its whole plan: Pro Tools (Accounting Basics, Estimate and the other Pro Tools) or Business Suite (Accounting Plus, Bookings, Riyeser Link Chat, Payroll and POS). Riyeser works the total out for you.</p>
       <div class="cc-mods">${MODS.filter(([k]) => k !== 'as_built' || mods.includes(k)).map(([k, name]) => `<div class="cc-mod${mods.includes(k) ? ' on' : ''}"><label class="cc-check"><input type="checkbox" name="m" value="${k}"${mods.includes(k) ? ' checked' : ''}><span><b>${esc(name)}</b><small>${price[k] ? `US$${price[k]} a month · ` : ''}${esc(state(k))}</small></span></label>
         <label class="cc-n"><span>${esc(unit[k] || 'Users')}</span><input type="number" name="u_${k}" min="1" max="${k === 'pos' ? 100 : 500}" value="${esc((form.typed || {})[k] || (k === 'pos' ? 1 : (k === 'calls' ? Math.max(3, (model.people || []).length) : 3)))}" inputmode="numeric" aria-label="${esc(`${unit[k] || 'Users'} for ${name}`)}"></label></div>`).join('')}</div>
       <fieldset class="cc-fs cc-inline"><legend>Pay</legend><label class="cc-check sm"><input type="radio" name="period" value="monthly"${form.period !== 'yearly' ? ' checked' : ''}><span>Monthly</span></label><label class="cc-check sm"><input type="radio" name="period" value="yearly"${form.period === 'yearly' ? ' checked' : ''}><span>Yearly (2 months free)</span></label></fieldset>

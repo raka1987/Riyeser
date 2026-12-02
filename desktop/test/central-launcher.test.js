@@ -1,3 +1,5 @@
+// Calls and Riyeser Link Office are off for customers (owner, 3 Dec 2026); these tests switch them back on.
+globalThis.__RIYESER_CALLS_ON = true;
 // Riyeser Central 1.9 home screen, "App launcher": the tiles come from the programs installed on this PC, each with
 // one short live line; "+ Add a program"; status chips only when there's something to say; "Needs attention" only for
 // what's really broken; the 🔒 Admin panel's lock (owner or admin + two-step code, locks again after 15 minutes);

@@ -1,3 +1,5 @@
+// Calls and Riyeser Link Office are off for customers (owner, 3 Dec 2026); these tests switch them back on.
+globalThis.__RIYESER_CALLS_ON = true;
 // The owner's Phase 2: Riyeser Central runs the office phones (the same engine Link Office had, on the same data), so
 // Riyeser Link Office can be uninstalled. Works during Riyeser Link's free trial or paid (the engine checks).
 const { test } = require('node:test');

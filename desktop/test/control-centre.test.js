@@ -1,3 +1,5 @@
+// Calls and Riyeser Link Office are off for customers (owner, 3 Dec 2026); these tests switch them back on.
+globalThis.__RIYESER_CALLS_ON = true;
 // The Control centre (phase 1): the 🔒 Admin pop-up became a full page with a left menu, in Riyeser Central and on
 // riyeser.com/link. These tests cover the parts that can be checked without a window:
 //   the lock (owner or admin, two-step, 15 minutes), staff see none of it, billing for the owner only, every old

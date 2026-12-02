@@ -96,7 +96,7 @@ async function account(after) {
 function signInScreen(st, after) {
   const o = overlay('sr-flow', frame('Ask someone to sign', `<form class="sr-signin" id="sr-si">
     <h2>Sign in to your Riyeser account</h2>
-    <p class="muted">Sending a document for signing uses your Riyeser account, the same one you use in Riyeser Central and Riyeser Link.</p>
+    <p class="muted">Sending a document for signing uses your Riyeser account, the same one you use in Riyeser Central and Riyeser Link Chat.</p>
     <label class="sr-f"><span>Email</span><input id="sr-email" type="email" autocomplete="username" value="${esc(st.email || '')}" required></label>
     <label class="sr-f"><span>Password</span><input id="sr-pass" type="password" autocomplete="current-password" required></label>
     <label class="sr-f" id="sr-codewrap" hidden><span>6-digit code from your authenticator app</span><input id="sr-code" inputmode="numeric" maxlength="7" autocomplete="one-time-code"></label>

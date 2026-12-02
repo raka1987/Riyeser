@@ -1,3 +1,5 @@
+// Calls and Riyeser Link Office are off for customers (owner, 3 Dec 2026); these tests switch them back on.
+globalThis.__RIYESER_CALLS_ON = true;
 // Riyeser Central 1.13.0: every office-phone setting inside the Control centre (cc-phones.js), nothing opening another
 // window or the website. What each tab shows with the phones running here and not, and that each button does its
 // work through a channel the phone system answers (link/host.js) or an action Central's admin knows (central/admin.js).

@@ -15,7 +15,7 @@ If a decision here changes, update this file **in the same pull request**.
 | Plan | Founding price* | After | Programs |
 |---|---|---|---|
 | **Pro Tools** | US$15 a month | US$29 | Invoices, Accounting Basics, PDF, Documents, Estimate, As Built, and the 10 Pro Tools Windows programs (below) |
-| **Business Suite** | US$25 a month | US$49 | Accounting Plus, Bookings, Riyeser Link (+ Link Office), Payroll, POS |
+| **Business Suite** | US$25 a month | US$49 | Accounting Plus, Bookings, Riyeser Link Chat, Payroll, POS |
 
 \* The first 500 businesses that pay, for their first 12 months.
 - Any program of a plan brings the whole plan. Each plan includes **5 users**; **US$5 a month** each extra user, per plan.
@@ -63,6 +63,16 @@ private repo **raka1987/riyeser-pro-tools** (Python, their own installers), all 
 - Sign's online signing and Vault's share links need the separate hosted service (secure.riyeser.com), not set up yet.
 - On the website they're **Coming soon** pages (`products/<id>.html`, text in `website/content/protools.mjs`) until
   their installers are published.
+
+## Riyeser Link Chat: chat only for now (owner, 3 Dec 2026)
+- Riyeser Link is now called **Riyeser Link Chat** ("Link Chat" on the website) everywhere customers see it. Internal ids,
+  module `calls`, the `/link/` address, installer files (RiyeserTeam-Setup.exe), folders and shortcuts keep their old names.
+  Still to rename (needs the owner's OK): the database's program names on invoices and emails (team-chat.sql) and HQ.
+- **Riyeser Link Office is off while it's redesigned**: not on the website (its old pages forward to Link Chat), not offered
+  in Riyeser Central (`LINK_OFFICE_ON` in central-main.js), and Communications is hidden in the Control centre (`COMMS_ON`).
+- **Calls are off too**: no Calls, Call button, My phone, extensions, ring groups or desk phones in Link Chat (`CALLS_ON` in
+  website/team/team.js). The code stays: set those switches to true when the redesign ships. Tests of the calls code set
+  `globalThis.__RIYESER_CALLS_ON = true` (team/test/calls-on.js); `team/test/chat-only-test.js` checks what customers see.
 
 ## Naming
 Display names have no "Riyeser" or "r." prefix on the website (Assets, not r.Assets). Program windows say

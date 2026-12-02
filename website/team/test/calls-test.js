@@ -6,7 +6,7 @@ const { chromium, devices } = require('playwright');
 const BASE = process.env.LINK_BASE || 'http://127.0.0.1:8090';   // LINK_BASE=http://127.0.0.1:8091 to use another port
 const URL = BASE + '/link/?demo';
 (async () => {
-  const b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
+  const b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] }); require('./calls-on')(b); /* calls are off for customers (3 Dec 2026); tested here as before */
   const ctx = await b.newContext({ viewport: { width: 1280, height: 800 }, permissions: ['microphone', 'camera'] });
   const errs = []; const out = process.argv[2] || '.';
   const open = async (as) => { const p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(as + ': ' + e.message)); p.on('dialog', (d) => d.accept());

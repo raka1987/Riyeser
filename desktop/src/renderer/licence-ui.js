@@ -7,7 +7,7 @@
 // F3: prices come from the one price list (core/prices.js, sent with the licence status), never from text here.
 (function (root) {
   // Central's program ids -> the plan's module ids. Programs not listed here are free.
-  // Riyeser Link (team) and Riyeser Link Office are both the 'calls' module (Riyeser Link, a paid program).
+  // Riyeser Link Chat (team) and Riyeser Link Office are both the 'calls' module (Riyeser Link Chat, a paid program).
   const MODULE = { 'accounting-basics': 'basic', accounting: 'plus', bookings: 'bookings', team: 'calls', linkoffice: 'calls', payroll: 'payroll', pos: 'pos', services: 'as_built',
     estimate: 'estimate' };   // Riyeser Estimate: 90 days free from first use, then its monthly price (core/prices.js)
   const SIGN_IN_TITLE = 'Sign in to your Riyeser account to unlock your plan';
@@ -36,10 +36,10 @@
     return { module: mod, text: 'Free for 90 days', alert: false, tone: 'trial' };
   }
 
-  /** What Riyeser Link includes, with the price from the price list (Riyeser Link Office comes with it). */
+  /** What Riyeser Link Chat includes, with the price from the price list (Riyeser Link Office comes with it). */
   function linkText(prices) {
     const p = prices && prices.monthly && prices.monthly.calls;
-    return `Riyeser Link: chat, calls, desk phones and Riyeser Link Office${p ? `, ${p}` : ''}`;
+    return `Riyeser Link Chat: chat, calls, desk phones and Riyeser Link Office${p ? `, ${p}` : ''}`;
   }
 
   /** The licence window's sign-in part (in place of the old licence key box). esc: the page's HTML escaper. */

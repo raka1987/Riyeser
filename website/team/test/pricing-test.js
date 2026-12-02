@@ -67,9 +67,8 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   await plans(false, false); r = await read();
   check(r.t === 'US$0 a month', `free tools only: US$0 (${r.t})`);
 
-  // 3. Link Office has no price of its own; no other currencies anywhere
-  const lo = (await pg.textContent('#link-office')).replace(/\s+/g, ' ');
-  check(/With Riyeser Link|Comes with Riyeser Link|with every Business Suite/i.test(lo) && !/US\$\d+ a month for Link Office/.test(lo), 'Link Office: comes with Riyeser Link, no separate price');
+  // 3. Riyeser Link Office is off the pricing page while it's redesigned (owner, 3 Dec 2026); no other currencies anywhere
+  check(!(await pg.$('#link-office')) && !/Link Office/.test(await pg.textContent('body')), 'Link Office: not on the pricing page');
   const pub = path.join(__dirname, '..', '..', 'public'); const bad = [];
   (function walk(d) { for (const f of fs.readdirSync(d)) { const p = path.join(d, f); const st = fs.statSync(p);
     if (st.isDirectory()) { if (!['link', 'team', 'hq', 'app', 'vendor', 'assets'].includes(f)) walk(p); }

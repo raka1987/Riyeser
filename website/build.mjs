@@ -85,17 +85,12 @@ const ALL_PROGRAMS = [
     one: 'Scan, file and find every office document. Scans from the office printer and uploads land in one Inbox, each with a suggested folder: file them in one click. Search the text inside every scan, with folder access for each person.',
     pitch: 'Every paper in its place.',
     shot: 'documents-inbox.webp' },
-  // Riyeser Link (formerly Riyeser Team). Its Windows installer keeps the old file name, so installed copies update in place.
-  // A paid program (module 'calls'): chat, calls, desk phones and Riyeser Link Office in one (it took in Link Plus).
-  { id: 'link', name: 'Riyeser Link', short: 'Riyeser Link', icon: '💬', file: 'RiyeserTeam-Setup.exe', shot: 'team-chat.webp',
-    one: `Chat and calls for your business: channels for jobs and the office, direct messages, calls between people and branches, office desk phones, and ${STORAGE_GB.link} GB for files shared in chat. Free for 90 days, no card.`,
+  // Riyeser Link Chat (formerly Riyeser Team). Its Windows installer keeps the old file name, so installed copies update in place.
+  // A paid program (module 'calls'). Chat only for now (owner, 3 Dec 2026): calls and Riyeser Link Office are switched
+  // off while Link Office is redesigned. They come back here when the redesign ships.
+  { id: 'link', name: 'Riyeser Link Chat', short: 'Riyeser Link Chat', icon: '💬', file: 'RiyeserTeam-Setup.exe', shot: 'team-chat.webp',
+    one: `Team chat for your business: channels for jobs and the office, direct messages, and ${STORAGE_GB.link} GB for files shared in chat. Free for 90 days, no card.`,
     pitch: 'Your whole team, in one conversation.' },
-  // Riyeser Link Office: the business's phone lines / office phone system (one PC at the office; internal calling between
-  // extensions on desk phones). It comes with Riyeser Link, so it never shows a price of its own (comesWith).
-  { id: 'link-office', name: 'Riyeser Link Office', short: 'Link Office', icon: '☎', file: 'RiyeserLinkOffice-Setup.exe', comesWith: 'link',
-    one: 'Your internal office phone system for desk phones (no outside lines). Install it on one PC at the office, plug in desk phones, and everyone gets an extension, with ring groups, and calls can be answered in the Riyeser Link app too. Staff call each other free inside the office. Comes with Riyeser Link.',
-    pitch: 'Your internal business phone system.',
-    note: 'Not yet: calls to and from outside phone numbers (there are no phone lines or SIP trunks). Branches at other sites and phones at home can join through the Riyeser relay (beta, needs the internet). These phones can\'t call emergency services: keep a mobile or normal phone line for that.' },
   { id: 'pdf', name: 'Riyeser PDF', short: 'PDF', icon: '📕', file: 'RiyeserPDF-Setup.exe',
     one: 'Open, fill in, sign, combine and edit PDFs — even scanned ones.',
     pitch: 'Drawings and forms, done on the PC.',
@@ -115,16 +110,15 @@ const CARD = {
   estimate: ['Measure on a plan, a photo or the map, then quote.', 'Measure and quote'],
   payroll: ['Rosters, timesheets, pay runs and payslips.', 'Rosters and pay runs'],
   documents: ['Scan, file and find every office document.', 'Scan, file and find documents'],
-  link: ['Chat, calls and desk phones for your team.', 'Chat, calls and phones'],
-  'link-office': ['Your internal business phone system: desk phones and extensions.', 'Internal business phone system'],
+  link: ['Team chat for your business.', 'Team chat'],
   pdf: ['Open, fill in, sign and combine PDFs.', 'Fill, sign and edit PDFs'],
   services: ['Cables, pipes and ducts on your plans.', 'Services on your drawings'],
 };
 for (const p of ALL_PROGRAMS) [p.card, p.tag] = CARD[p.id];
 // Free programs first, then the paid ones, each group A to Z. Every list on the site (menus, finder, grids, downloads,
-// footer, pricing) uses this order. Riyeser Link Office sits right after Riyeser Link (it comes with it).
+// footer, pricing) uses this order. Riyeser Link Office sits right after Riyeser Link Chat (it comes with it).
 const FREE_TOOLS = ['central'];
-const ORDER = ['central', 'documents', 'invoices', 'pdf', 'accounting-basics', 'accounting', 'bookings', 'estimate', 'link', 'link-office', 'payroll', 'pos', 'services'];
+const ORDER = ['central', 'documents', 'invoices', 'pdf', 'accounting-basics', 'accounting', 'bookings', 'estimate', 'link', 'payroll', 'pos', 'services'];
 ALL_PROGRAMS.sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id));
 for (const p of ALL_PROGRAMS) p.free = FREE_TOOLS.includes(p.id);
 const FREE_HEAD = 'Free programs';
@@ -138,7 +132,7 @@ const FREE_INFO = {
   documents: { inc: 'The office document library: department folders, the Inbox with suggested folders, search inside scans, scanning from the office printer, People & access, the Recycle bin and history.', lim: null },
 };
 // ---------- prices next to each program (every number from prices.mjs) ----------
-// Each paid program's entry in PRICE (Riyeser Link is the 'calls' module).
+// Each paid program's entry in PRICE (Riyeser Link Chat is the 'calls' module).
 const MOD = { invoices: 'invoices', pdf: 'pdf', documents: 'documents', 'accounting-basics': 'basic', accounting: 'plus', bookings: 'bookings', link: 'calls', payroll: 'payroll', pos: 'pos', services: 'as_built', estimate: 'estimate' };
 /** The plan a program is in: "Pro Tools" or "Business Suite". */
 const planName = (m) => (planOf(m) || {}).name || '';
@@ -163,7 +157,7 @@ const buyBtns = (m, cls = '') => m === 'invoices' || m === 'pdf' || m === 'docum
 
 // ---------- what each program includes ----------
 // Checked against the programs themselves (November 2026): Accounting Basics / Plus, Invoices, POS and Bookings on main
-// (riyeser/), Payroll on module/payroll, Central, PDF, Riyeser Documents and Link Office in desktop/, Riyeser Link in
+// (riyeser/), Payroll on module/payroll, Central, PDF, Riyeser Documents and Link Office in desktop/, Riyeser Link Chat in
 // website/team/. Only what the program does today; "coming soon" only where the site already says so.
 const INCLUDES = {
   estimate: ['Six easy steps: customer, how to measure, measure, trade template, price, send', 'Type in sizes: rooms (walls less doors and windows), areas, lengths, counts, volumes and hours, from a tape or a laser measurer',
@@ -242,18 +236,15 @@ const INCLUDES = {
     'Coming: Riyeser cloud sync, connecting offices on different sites, and share links'],
   link: ['Channels for each topic, job or site', 'Private chats: only the people you choose can see them', 'Direct messages between two people',
     'Reactions, pinned chats and files shared in chat', 'INV-1047 or Booking 12 stands out in a message', 'Unread counts on every chat',
-    'Call a person, dial an extension, or call a whole branch', 'Turn the camera on for video in any call',
-    'Branches with their own number and join code; extensions given automatically',
-    'Office desk phones with Riyeser Link Office, your office phone system (Yealink, Grandstream, Snom and Polycom)',
-    "Answer on any PC or phone you're signed in on, with no call charges", 'A list of recent calls',
-    'Invite your team with one link', 'On your PC (the Riyeser Link app starts with Windows), in any web browser and on phones', 'Each business only ever sees its own team',
+    'Branches with their own join code',
+    'Invite your team with one link', 'On your PC (the Riyeser Link Chat app starts with Windows), in any web browser and on phones', 'Each business only ever sees its own team',
     `${STORAGE_GB.link} GB of space per business for files shared in chat, up to 25 MB a file (not hosting)`],
   'link-office': ['Install it on one Windows PC at the office that stays on, and sign in with your Riyeser account',
-    'It brings in your people, extensions and branches from Riyeser Link', 'Plug in Yealink, Grandstream, Snom and Polycom desk phones: they show up by themselves and set themselves up',
+    'It brings in your people, extensions and branches from Riyeser Link Chat', 'Plug in Yealink, Grandstream, Snom and Polycom desk phones: they show up by themselves and set themselves up',
     'Each person gets an extension number, like 101', 'Internal calling between extensions, free inside the office',
-    'Ring groups: "Front desk" rings several phones, and the first to answer gets the call', 'Staff can also answer office calls in the Riyeser Link app (My phone)',
-    'Other desk phones and phone apps can be set up by hand', 'Owners and admins see and manage every phone from the Phones page in Riyeser Link',
-    'Comes with Riyeser Link: no separate price'],
+    'Ring groups: "Front desk" rings several phones, and the first to answer gets the call', 'Staff can also answer office calls in the Riyeser Link Chat app (My phone)',
+    'Other desk phones and phone apps can be set up by hand', 'Owners and admins see and manage every phone from the Phones page in Riyeser Link Chat',
+    'Comes with Riyeser Link Chat: no separate price'],
   pdf: ['Open and view any PDF, and make Riyeser PDF your PDF app', 'Change the words in a PDF, add text, highlight, underline and strike through',
     'Fill in forms', 'Sign, tick, cross, add the date or a stamp (Approved, Paid, Received…)', 'Draw, boxes, circles, lines and arrows for marking up drawings',
     "White-out, and Redact that removes what's underneath for good", 'Combine PDFs, reorder, rotate, delete, extract and split pages',
@@ -266,14 +257,12 @@ const inclList = (key) => `<ul class="edlist incl">${(INCLUDES[key] || []).map((
 const inclDetails = (key, name) => `<details class="incd"><summary>What's included</summary><div class="incd-in" aria-label="What ${esc(name)} includes">${inclList(key)}</div></details>`;
 
 // ---------- screenshots: the real programs with a sample business (assets/shots, each also as -900.webp) ----------
-// Taken with sample data only ("Coral Coast Trading (sample)", Riyeser Link's "Sample Plumbing" demo): no real people or customers.
+// Taken with sample data only ("Coral Coast Trading (sample)", Riyeser Link Chat's "Sample Plumbing" demo): no real people or customers.
 const SHOTS = {
   // the 10 Pro Tools Windows programs (content/protools.mjs)
   ...Object.fromEntries(Object.entries(PRO_INFO).map(([id, x]) => [id, x.shots.map(([f, w, h, cap]) => [f, w, h, `Riyeser ${id[0].toUpperCase()}${id.slice(1)}: ${cap}`, cap, h > w ? 'tall' : ''])])),
   central: [['central-home', 1280, 600, 'Riyeser Central home screen: a tile for each program with one live line (5 to file, 2 overdue, 3 today, Tue pay run), an Add a program tile, and reminders for overdue invoices, the pay run and online bookings', 'Home screen: your programs, each with what needs you'],
     ['central-home-dark', 1280, 600, 'The same Riyeser Central home screen in the dark look', 'The dark look'],
-    ['central-comms', 1280, 800, 'Riyeser Central Control centre, Communications: the office phones running on this PC, buttons for Phone settings, Add a desk phone, Check connections and Set up another site, and counts of extensions, desk phones online, ring groups and Do not disturb', 'Communications: the office phones in Central'],
-    ['central-comms-check', 1280, 800, 'Communications, Connection check: the phone system, internet, this PC\'s address and Windows Firewall each marked OK, and every desk phone with Ring it and Restart', 'Connection check for the office phones'],
     ['central-welcome', 1280, 800, 'The Riyeser Central welcome screen: Just try it, no account needed, as the big choice, with Look around with a sample business and I already use Riyeser, sign in', 'Just try it: no account needed']],
   invoices: [['invoices-list', 1440, 675, 'Riyeser Invoices sales register listing open and overdue invoices for sample customers', 'Your invoices, with what is open and overdue'],
     ['invoices-invoice', 1440, 495, 'An overdue invoice in Riyeser Invoices with a part payment applied and buttons to download a PDF or receive a payment', 'An invoice with a part payment'],
@@ -324,10 +313,8 @@ const SHOTS = {
     ['documents-scan-folders', 1440, 900, 'Settings, Scan folders: the network path for each department to type into the office printer, with Copy buttons', 'Scan folders for the office printer'],
     ['documents-access', 1440, 900, 'Settings, People & access: a level for each folder for everyone, managers, the accounts team and the payroll and HR team, with Payroll & HR locked', 'People & access for each folder'],
     ['documents-phone', 390, 844, 'Riyeser Documents in a narrow window like a phone: the Inbox with a fuel receipt, a contract and a signed job sheet', 'In a small window', 'tall']],
-  link: [['link-chat', 1440, 900, 'Riyeser Link demo in its dark look: pinned chats, channels and direct messages on the left, the jobs channel with messages, reactions and a shared job sheet, and your status at the top', 'Team chat'],
-    ['link-calls', 1440, 900, 'Riyeser Link calls: recent calls, ring a group such as a branch, and a keypad to dial an extension', 'Calls'],
-    ['link-desk-phones', 1440, 900, 'Riyeser Link Management, Desk phones: set-up steps for Riyeser Link Office, the server address to type into phones, and that it is running', 'Desk phones'],
-    ['link-phone', 600, 1298, 'Riyeser Link on a phone in its dark look: pinned chats, channels and direct messages', 'On a phone', 'tall']],
+  link: [['link-chat', 1440, 900, 'Riyeser Link Chat demo in its dark look: pinned chats, channels and direct messages on the left, the jobs channel with messages, reactions and a shared job sheet, and your status at the top', 'Team chat'],
+    ['link-phone', 600, 1298, 'Riyeser Link Chat on a phone in its dark look: pinned chats, channels and direct messages', 'On a phone', 'tall']],
   // Riyeser Central 1.13: every office-phone setting is in Control centre › Communications (no other app opens).
   'link-office': [['central-comms', 1280, 800, 'Riyeser Central Control centre, Communications: the office phones running on this PC, buttons for Phone settings, Add a desk phone, Check connections and Set up another site, and counts of extensions, desk phones online, ring groups and Do not disturb', 'The office phones, in Riyeser Central'],
     ['central-comms-add', 1280, 800, 'Communications, Add phone: a Yealink phone found on the network with the extension it will ring and Add, a phone added by hand by brand and MAC address, and several phones from a list or CSV', 'Add a phone: found, by hand or from a list'],
@@ -400,7 +387,7 @@ const compareTable = (rows, a, b, caption) => `<div class="ptable-wrap cmp-wrap"
 <p class="cmp-note">From the <a class="more" href="BASE_UP_features.html">feature register</a>, checked against the programs on ${esc(CHECKED.date)}.</p>`;
 const cmp = (up, ...args) => compareTable(...args).replace('BASE_UP_', up);
 const ACC_CMP = (up) => cmp(up, COMPARE_ACCOUNTING, 'Accounting Basics', 'Accounting Plus', 'Accounting Basics compared with Accounting Plus');
-const LINK_CMP = (up) => cmp(up, COMPARE_LINK, 'Riyeser Link', 'Riyeser Link Office', 'Riyeser Link compared with Riyeser Link Office');
+const LINK_CMP = (up) => cmp(up, COMPARE_LINK, 'Riyeser Link Chat', 'Riyeser Link Office', 'Riyeser Link Chat compared with Riyeser Link Office');
 /** A program's register rows as a table: feature, status, where, internet. */
 const regRows = (rows) => `<div class="ptable-wrap reg-wrap" tabindex="0" role="region" aria-label="Features and their status"><table class="ptable reg stack"><thead><tr><th scope="col">Feature</th><th scope="col">Status</th><th scope="col">Runs on</th><th scope="col">Internet</th><th scope="col">Plan</th></tr></thead>
   <tbody>${rows.map(([, f, s, w, n, plan]) => `<tr><th scope="row">${esc(f)}</th><td data-label="Status">${stBadge(s)}</td><td data-label="Runs on">${w.length ? esc(w.map((x) => WHERE[x]).join(', ')) : '—'}</td><td data-label="Internet">${s === 'no' || s === 'planned' ? '—' : esc(NET[n])}</td><td data-label="Plan">${esc(plan)}</td></tr>`).join('')}</tbody></table></div>`;
@@ -420,7 +407,7 @@ const SEO_TITLE = {
   accounting: 'Offline Accounting & Bank Reconciliation – Riyeser Accounting Plus',
   bookings: 'Job Scheduling & Online Booking Software – Riyeser Bookings', estimate: 'Construction Estimating & Takeoff Software – Riyeser Estimate',
   payroll: 'Payroll, Rostering & Timesheet Software – Riyeser Payroll', pos: 'Retail & Restaurant Point-of-Sale Software – Riyeser POS',
-  link: 'Business Messaging & Team Communication – Riyeser Link', 'link-office': 'SIP & Internal Business Phone System – Riyeser Link Office',
+  link: 'Team Chat & Business Messaging – Riyeser Link Chat',
   documents: 'Document Management & OCR Software – Riyeser Documents', pdf: 'PDF Editor & Converter for Windows – Riyeser PDF',
 };
 /** A meta description of at most ~158 characters, cut at a sentence or word. */
@@ -444,7 +431,7 @@ const ORG = { '@type': 'Organization', '@id': 'https://riyeser.com/#org', name: 
 // to show the founding price, with the offer's limits (first 500 businesses, first 12 months, then the list price)
 // written into the description. Comes from prices.mjs, so it follows every price change.
 const pricingLd = () => PLANS.map((pl) => {
-  const progs = pl.programs.map((m) => ({ basic: 'Accounting Basics', plus: 'Accounting Plus', calls: 'Riyeser Link', as_built: 'As Built', pro_tools: 'the 10 Pro Tools programs' }[m]
+  const progs = pl.programs.map((m) => ({ basic: 'Accounting Basics', plus: 'Accounting Plus', calls: 'Riyeser Link Chat', as_built: 'As Built', pro_tools: 'the 10 Pro Tools programs' }[m]
     || ({ invoices: 'Invoices', pdf: 'PDF', documents: 'Documents', estimate: 'Estimate', bookings: 'Bookings', payroll: 'Payroll', pos: 'POS' }[m]) || null)).filter(Boolean);
   const special = `Founding price: ${usd(pl.founding)} a month for the first ${FOUNDING.places} businesses, for their first ${FOUNDING.months} months, then ${usd(pl.price)} a month.`;
   return { '@type': 'Product', name: `Riyeser ${pl.name}`, brand: { '@type': 'Brand', name: 'Riyeser' }, url: 'https://riyeser.com/pricing.html',
@@ -503,19 +490,11 @@ const DEMO = [
       ['estimate-plan', 43, 80, 'Open a plan, set the scale, then draw: areas are worked out.'],
       ['estimate-plan', 86, 20, 'The totals update as you draw.'],
       ['estimate-price', 55, 51, 'Labour and materials priced from your measurements.']] },
-  { id: 'link', label: 'Riyeser Link', prog: 'link', m: 'calls', finder: ['link'], phone: 'link-phone', live: '/link/?demo',
-    head: 'Your whole team, in one conversation.', ticks: ['Team chat and calls on the PC, in the browser and on phones', 'Office desk phones with Riyeser Link Office, included', 'Invite your team with one link'],
+  { id: 'link', label: 'Riyeser Link Chat', prog: 'link', m: 'calls', finder: ['link'], phone: 'link-phone', live: '/link/?demo',
+    head: 'Your whole team, in one conversation.', ticks: ['Team chat on the PC, in the browser and on phones', `${STORAGE_GB.link} GB for files shared in chat`, 'Invite your team with one link'],
     steps: [['link-chat', 9, 32, 'A channel for each job, site or topic, plus direct messages.'],
       ['link-chat', 42, 32, 'Type Booking 12 or INV-1047 and it stands out.'],
-      ['link-chat', 39, 71, `Share job sheets, photos and files (${STORAGE_GB.link} GB included).`],
-      ['link-calls', 36, 70, 'Call a person or a whole branch, with no call charges.']] },
-  { id: 'link-office', label: 'Link Office', prog: 'link-office', m: 'calls', finder: ['link-office'], win: 'central',   // the phones are set up in Riyeser Central (1.13)
-    head: 'Your internal business phone system.', ticks: ['Each person gets an extension, like 101', 'Ring groups: "Front desk" rings several phones at once', 'Answer office calls in the Riyeser Link app too'],
-    note: 'Not yet: calls to and from outside phone numbers, or emergency calls.',
-    steps: [['central-comms', 52, 25, 'The office phones run on one PC, set up from Riyeser Central.'],
-      ['central-comms-add', 50, 30, 'Plug in desk phones: they show up by themselves.'],
-      ['central-comms-add', 82, 30, 'Give each phone to a person: internal calling between extensions, free.'],
-      ['central-comms-check', 50, 36, 'Check connections, and ring a phone to find it.']] },
+      ['link-chat', 39, 71, `Share job sheets, photos and files (${STORAGE_GB.link} GB included).`]] },
   { id: 'documents', label: 'Documents', prog: 'documents', finder: ['documents'],
     head: 'Scan, file and find every office document.', ticks: ['Free forever', 'Scans from the office printer land in one Inbox', 'Search finds the words inside every scan'],
     steps: [['documents-inbox', 23, 38, 'Scans from the office printer land in the Inbox.'],
@@ -550,7 +529,7 @@ const demoTabOf = Object.fromEntries(DEMO.flatMap((d) => d.finder.map((f) => [f,
 /** The price line under a demo's name (every number from PRICE). */
 const demoPrice = (d) => {
   const p = prog(d.prog);
-  if (p.comesWith) return `<b>Comes with Riyeser Link</b> · free for 90 days, then <b>${usd(PRICE[d.m])}</b> per business/month`;
+  if (p.comesWith) return `<b>Comes with Riyeser Link Chat</b> · free for 90 days, then <b>${usd(PRICE[d.m])}</b> per business/month`;
   if (!d.m && MOD[d.prog]) d = { ...d, m: MOD[d.prog] };   // Invoices and PDF: Pro Tools now
   if (!d.m) return '<b class="free">Free</b> forever · no card, no time limit';
   return `<b class="ok">Free for 90 days${p.firstUse ? ' from first use' : ''}</b>, then <b>${usd(PRICE[d.m])}</b> per business/month · ${esc(inclOf(d.m)[0])}`;
@@ -783,31 +762,31 @@ INDUSTRIES.push(
       ['invoices', ['Invoice a booking in one click', 'Who owes you, and what is overdue', 'Free for 90 days, no card']],
       ['pos', ['Sell products at the counter', 'Every sale lands in your books with stock and GST updated', 'Free for 90 days, no card']]] },
   { id: 'professional', name: 'Professional services', icon: 'briefcase', photo: 'team-office.webp', short: 'Accounting, documents and team communications.',
-    title: 'Professional Services', lead: 'Consultancies, agencies and offices: your books, your documents and your team\'s chat and calls, organised.',
-    h: 'Books, paperwork and your team', p: 'Keep full books with Accounting Plus, file and find every document in Riyeser Documents, and keep the team talking with Riyeser Link chat and calls.',
+    title: 'Professional Services', lead: 'Consultancies, agencies and offices: your books, your documents and your team\'s chat, organised.',
+    h: 'Books, paperwork and your team', p: 'Keep full books with Accounting Plus, file and find every document in Riyeser Documents, and keep the team talking with Riyeser Link Chat.',
     shot: 'documents-inbox.webp', shotName: 'Riyeser Documents', shotApp: 'documents', cta: ['documents', 'Explore Documents'],
     progs: [['accounting', ['Bank reconciliation and bank statement import', 'Jobs (job costing) and monthly budgets', 'Every report: Balance Sheet, Trial Balance and more']],
       ['documents', ['Scans from the office printer land in one Inbox, with a suggested folder', 'Find any document by a word inside the scan', 'Lock folders to the people who need them']],
-      ['link', ['Channels, private chats and direct messages', 'Calls between your people and branches (no outside numbers)', 'On the PC, in a web browser and on phones']],
+      ['link', ['Channels, private chats and direct messages', 'Files shared in chat', 'On the PC, in a web browser and on phones']],
       ['pdf', ['Fill in and sign forms', 'Black out details before you send']]] },
 );
 // Added with the 2026 redesign (Hotels & Resorts, IT & Technology): only what the programs do today. No photo yet.
 INDUSTRIES.push(
-  { id: 'hotels', name: 'Hotels & resorts', icon: 'cafe', photo: null, short: 'Restaurant and bar tills, staff rosters, desk phones and the books.',
-    title: 'Hotels & Resorts', lead: 'Run the restaurant and bar tills, roster and pay your staff, and connect the front desk, kitchen and offices by phone and chat.',
-    h: 'Tills, staff and the phones between them', p: 'Riyeser POS runs restaurant and bar tills with kitchen dockets, Payroll rosters and pays your team, and Link Office puts desk phones on every counter. Room reservations are not part of Riyeser: keep your current booking system for rooms.',
+  { id: 'hotels', name: 'Hotels & resorts', icon: 'cafe', photo: null, short: 'Restaurant and bar tills, staff rosters, team chat and the books.',
+    title: 'Hotels & Resorts', lead: 'Run the restaurant and bar tills, roster and pay your staff, and keep the front desk, kitchen and offices in one team chat.',
+    h: 'Tills, staff and the chat between them', p: 'Riyeser POS runs restaurant and bar tills with kitchen dockets, Payroll rosters and pays your team, and Riyeser Link Chat keeps every counter in the same conversation. Room reservations are not part of Riyeser: keep your current booking system for rooms.',
     shot: 'pos-till.webp', shotName: 'Riyeser POS', shotApp: 'pos', cta: ['pos', 'Explore POS'],
     progs: [['pos', ['Restaurant and bar setup: tables, kitchen dockets and takeaway', 'Named tills with floats and end-of-day totals', 'Manager PIN or card for voids, refunds and big discounts']],
       ['payroll', ['Rosters published to the time clock or as a WhatsApp text', 'Staff clock in and out with a 4-digit PIN', 'Pay runs, payslips and leave balances']],
-      ['link-office', ['Desk phones with extensions for reception, the kitchen and offices', 'Ring groups so a call reaches whoever is free', 'Keeps working on your own network if the internet drops']],
+      ['link', ['A channel each for reception, the kitchen and the bar', 'Direct messages between two people', 'On the PC, in a browser and on phones']],
       ['bookings', ['Table bookings with party sizes checked', 'Appointments for spa or activity staff', 'Reminder emails the day before']],
       ['accounting', ['Every till sale lands in your books with GST right', 'Bank reconciliation and budgets', 'Several companies under one sign-in']]] },
   { id: 'it', name: 'IT & technology', icon: 'monitor', photo: null, short: 'Quotes, jobs, invoicing and team chat for IT businesses.',
     title: 'IT & Technology', lead: 'Quote and invoice your work, book site visits, keep project paperwork organised and keep your team talking.',
-    h: 'Jobs, invoices and your team', p: 'Book site visits and jobs in Riyeser Bookings, invoice them in one click, file contracts and documents in Riyeser Documents, and chat and call your team in Riyeser Link.',
-    shot: 'shots/link-chat.webp', shotName: 'Riyeser Link', shotApp: 'link', shotW: 1440, shotH: 900, cta: ['link', 'Explore Link'],
+    h: 'Jobs, invoices and your team', p: 'Book site visits and jobs in Riyeser Bookings, invoice them in one click, file contracts and documents in Riyeser Documents, and chat and call your team in Riyeser Link Chat.',
+    shot: 'shots/link-chat.webp', shotName: 'Riyeser Link Chat', shotApp: 'link', shotW: 1440, shotH: 900, cta: ['link', 'Explore Link'],
     progs: [['bookings', ['Jobs at the customer\'s address, given to your staff', 'Checklists and photos on site, and the customer signs on screen', 'Invoice the job in one click']],
-      ['link', ['Channels, private chats and direct messages', 'Calls between your people and branches', 'On the PC, in a web browser and on phones']],
+      ['link', ['Channels, private chats and direct messages', 'Files shared in chat', 'On the PC, in a web browser and on phones']],
       ['invoices', ['Quotes and invoices', 'Who owes you, and what is overdue']],
       ['documents', ['Contracts, quotes and project files in shared folders', 'Find any document by a word inside it']],
       ['accounting', ['Bank reconciliation, BAS/GST and jobs', 'Monthly budgets']]] },
@@ -827,7 +806,7 @@ const HERO_POINTS = [
   ['nodes', 'Connected programs', 'Accounting, Invoices, Bookings, POS and Estimate share one company file.'],
   ['pc', 'Works on your PC without internet', 'The desktop programs run offline. <a href="UP_features.html">What needs internet</a>'],
   ['shield', 'Your data stays on your PC', 'Unless you choose to use online features.'],
-  ['devices', 'Windows PC, phone and web', 'Riyeser Link and online bookings work on phones and in a web browser too.'],
+  ['devices', 'Windows PC, phone and web', 'Riyeser Link Chat and online bookings work on phones and in a web browser too.'],
 ];
 function homeHero(up) {
   return `<section class="hero4" aria-labelledby="hero-h"><div class="c">
@@ -846,7 +825,7 @@ function homeHero(up) {
 }
 // The program strip under the hero: the program icons, each to its page (Accounting to the Basics / Plus comparison).
 const STRIP = [['accounting', 'Accounting', 'programs.html#editions'], ['payroll', 'Payroll'], ['invoices', 'Invoices'], ['bookings', 'Bookings'], ['pos', 'POS'],
-  ['estimate', 'Estimate'], ['link', 'Link'], ['link-office', 'Link Office'], ['documents', 'Documents'], ['pdf', 'PDF'], ['central', 'Central']];
+  ['estimate', 'Estimate'], ['link', 'Link Chat'], ['documents', 'Documents'], ['pdf', 'PDF'], ['central', 'Central']];
 const homeStrip = (up) => `<nav class="pstrip" aria-label="Riyeser programs"><div class="c"><div class="pstrip-in" tabindex="0" role="region" aria-label="Programs (scrolls sideways)"><ul>${STRIP.map(([id, label, href]) =>
   `<li><a href="${up}${href || `programs/${id}.html`}"><img src="${up}assets/apps/${id}.png" alt="" width="48" height="48">${esc(label)}</a></li>`).join('')}</ul></div></div></nav>`;
 // An industry card: a real photo (or an icon panel where there's no photo yet), two lines and an arrow.
@@ -897,10 +876,10 @@ const heroShot = (up) => `<div class="hshot">
 </div>`;
 const winFrame = (up, app, name, img, alt, w = 1400, h = 900) => `<div class="win"><div class="bar"><img src="${up}assets/${app === 'logo' ? 'logo-r.png' : `apps/${app}.png`}" alt="">${esc(name)}<span class="ctl">${svg('<path d="M5 12h14"/>')}${svg('<rect x="5" y="5" width="14" height="14" rx="1"/>')}${svg('<path d="M6 6l12 12M18 6L6 18"/>')}</span></div><img src="${up}assets/${img}" alt="${esc(alt)}" width="${w}" height="${h}"></div>`;
 /** Free programs, a heading, then the paid ones: grp(list, (items) => html, (title) => heading html).
-    Riyeser Link Office (comesWith) is in the paid group right after Riyeser Link, with "With Riyeser Link" where a price would be. */
+    Riyeser Link Office (comesWith) is in the paid group right after Riyeser Link Chat, with "With Riyeser Link Chat" where a price would be. */
 const grouped = (list, wrap, head) => [[FREE_HEAD, list.filter((p) => p.free)], [PAID_HEAD, list.filter((p) => !p.free)]]
   .filter(([, l]) => l.length).map(([t, l]) => head(t) + wrap(l)).join('');
-// A program that comes with another (Riyeser Link Office with Riyeser Link) has no price of its own: these say so and
+// A program that comes with another (Riyeser Link Office with Riyeser Link Chat) has no price of its own: these say so and
 // link to that program's row on the pricing page.
 const withName = (p) => prog(p.comesWith).name;
 const withHref = (p, up) => `${up}pricing.html#${p.comesWith}`;
@@ -935,8 +914,7 @@ const RELATED = {
   estimate: [['invoices', 'Its quotes become invoices in one click'], ['bookings', 'An accepted quote becomes a job'], ['central', 'Installs it and keeps it up to date']],
   payroll: [['accounting-basics', 'Pay runs brought into your books'], ['central', 'Your last pay run on your home screen']],
   documents: [['central', 'Search the office\'s documents from your home screen'], ['pdf', 'Open in Riyeser PDF: fill in, sign and edit a document']],
-  link: [['link-office', 'Your internal business phone system for desk phones'], ['central', 'Unread counts on your home screen'], ['invoices', 'Type INV-1047 and it stands out']],
-  'link-office': [['link', 'See the desk phones, and answer office calls in the app (My phone)'], ['central', 'Installs it and keeps it up to date']],
+  link: [['central', 'Unread counts on your home screen'], ['invoices', 'Type INV-1047 and it stands out']],
   pdf: [['documents', 'Files and finds the office\'s PDFs, even scanned ones'], ['central', 'Your home screen for every program']],
 };
 // ---------- program pages: the owner's product layout (November 2026), in Riyeser's own blue ----------
@@ -975,12 +953,9 @@ const PH = {
   payroll: { h: ['Rosters and pay runs,', 'without the paperwork.'], shot: 'payroll-timesheets', photo: 'team-workshop',
     lead: 'Publish the roster, let staff clock in with a PIN, then run pay with payslips for everyone. Built around Fiji\'s PAYE and FNPF, with the rates you enter.',
     ticks: ['Rosters and a PIN time clock', 'Payslips as PDFs or by email', 'Unlimited employees'] },
-  link: { h: ['Team chat and calls', 'for your whole business.'], shot: 'link-chat', photo: 'team-site-laptop',
-    lead: 'Channels for jobs and the office, direct messages, and calls between your people and branches, on the PC, in the browser and on phones.',
-    ticks: ['Chat, calls and video', 'PC, web browser and phones', `${STORAGE_GB.link} GB for shared files`] },
-  'link-office': { h: ['Your internal', 'business phone system.'], shot: 'central-comms', photo: 'hero-cafe-call',
-    lead: 'Install it on one PC at the office and plug in desk phones: everyone gets an extension, with internal calling between extensions and ring groups. No outside lines yet.',
-    ticks: ['An extension for each person', 'Ring groups', 'Comes with Riyeser Link'] },
+  link: { h: ['Team chat', 'for your whole business.'], shot: 'link-chat', photo: 'team-site-laptop',
+    lead: 'Channels for jobs and the office, and direct messages between your people and branches, on the PC, in the browser and on phones.',
+    ticks: ['Channels and direct messages', 'PC, web browser and phones', `${STORAGE_GB.link} GB for shared files`] },
 };
 for (const [id, h] of Object.entries(PH)) if (!SHOT_DIM[h.shot]) throw new Error(`PH ${id}: no screenshot ${h.shot} in SHOTS`);
 // Photos that have a 900-wide copy next to them.
@@ -991,7 +966,7 @@ const phVisual = (p, up) => { const h = PH[p.id]; const k = SHOT_DIM[h.shot];
   return `<div class="ph-vis${h.photo ? ' has-photo' : ''}">${photo}
     <div class="ph-lap"><div class="ph-scr${h.fit ? ` ${h.fit}` : ''}"><img src="${up}assets/shots/${h.shot}-900.webp" srcset="${up}assets/shots/${h.shot}-900.webp ${Math.min(900, k.w)}w, ${up}assets/shots/${h.shot}.webp ${k.w}w" sizes="(max-width: 900px) 88vw, 600px" width="${k.w}" height="${k.h}" alt="${esc(k.alt)}" fetchpriority="high"></div><div class="ph-base" aria-hidden="true"></div></div></div>`; };
 /** Instead of demo videos: the program's real screenshots further down the page, and its step-by-step guide. */
-const HELP_IDS = new Set(['accounting-basics', 'accounting', 'bookings', 'central', 'documents', 'estimate', 'invoices', 'link-office', 'link', 'payroll', 'pdf', 'pos']);
+const HELP_IDS = new Set(['accounting-basics', 'accounting', 'bookings', 'central', 'documents', 'estimate', 'invoices', 'link', 'payroll', 'pdf', 'pos']);
 const seeItBtn = (p, up) => `<a class="btn s big" href="#screens">${IMG_IC} See screenshots</a>${HELP_IDS.has(p.id) ? `<a class="btn s big" href="${up}help/${p.id}.html">${BOOK_IC} Read the guide</a>` : ''}`;
 const IMG_IC = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>';
 const BOOK_IC = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19a2 2 0 0 0 2 2h13"/></svg>';
@@ -1257,7 +1232,6 @@ ${progBand(p, up)}
 ${FACTS[p.id] ? `<section class="c blk" id="glance">${shead('At a glance', 'Where it runs, what it needs and what it doesn\'t do yet.', 'Good to know')}
   <div class="glance-grid">${glance(p, up)}<div class="glance-side"><h3>Not yet, and new</h3>${notYet(p.id) || '<p class="muted">Nothing to flag: everything listed above is in the current release.</p>'}<p class="muted small">See every feature and its status on <a class="more" href="${up}features.html#${p.id}">What works today</a>.</p></div></div>
 </section>` : ''}
-${p.id === 'link' || p.id === 'link-office' ? `<section class="c blk" id="compare">${shead('Riyeser Link or Riyeser Link Office?', 'Riyeser Link is the chat and calls app. Riyeser Link Office is the office phone system for desk phones, and comes with it.', 'Compare')}${LINK_CMP(up)}</section>` : ''}
 ${gallery(p.id, up)}
 ${rel.length ? `<section class="c blk">${shead('Works with', 'Every Riyeser program shows up in Riyeser Central, your home screen for the whole business.')}
   <div class="wrow">${rel.map(([o, why]) => `<a href="${up}programs/${o.id}.html">${appImg(o.id, up)}<span><b>${esc(o.short === 'Central' ? 'Riyeser Central' : o.short)}</b><small>${esc(why)}</small></span>${ARR}</a>`).join('')}</div>
@@ -1406,7 +1380,7 @@ page({
 <section class="c" style="padding-top:0">
   <h2 class="h2">Every program</h2><p class="sub">Or download a program on its own. Each one installs in one click and updates over the old version, so your information is kept.</p>
   ${grouped(PROGRAMS.filter((p) => p.id !== 'central'), (l) => l.map((p) => `<div class="dl">${iconBox(p, up)}<div><h3>${esc(p.name)} ${badgeOf(p)}</h3><p>${esc(p.one)} <a class="more" href="${up}programs/${p.id}.html">More</a></p>${p.comesWith ? `<p class="cprice">Comes with <a class="more" href="${withHref(p, up)}">${esc(withName(p))}</a>. No separate price: it switches on when your business has ${esc(withName(p))}.</p>` : p.free ? '' : `<p class="cprice">${priceTag(p)}</p>`}</div>${p.file ? `<a class="btn p" href="${dl(p, up)}">${WINLOGO} Download</a>` : `<a class="btn s" href="${dl(p, up)}">${p.link ? esc(p.linkLabel) : 'Early access'}</a>`}</div>`).join(''), (t) => `<h3 class="ghead">${esc(t)}</h3>`)}
-  <div class="note" style="margin-top:26px"><b>Windows says “Windows protected your PC”?</b> Click <b>More info</b>, then <b>Run anyway</b>. Our installers aren't code-signed yet, which is why Windows asks. Each program installs just for you with no admin rights, except Riyeser Link Office, which installs for the whole PC and asks for permission once (it adds a firewall rule for the desk phones). The <a class="more" href="${up}help/start.html">Getting started guide</a> covers installing, updates and your licence.</div>
+  <div class="note" style="margin-top:26px"><b>Windows says “Windows protected your PC”?</b> Click <b>More info</b>, then <b>Run anyway</b>. Our installers aren't code-signed yet, which is why Windows asks. Each program installs just for you with no admin rights. The <a class="more" href="${up}help/start.html">Getting started guide</a> covers installing, updates and your licence.</div>
 </section>
 ${ctaBlock(up, 'Need a hand getting started?', 'Our step-by-step guides use the same button names you see on screen.')}`,
 });
@@ -1424,8 +1398,7 @@ ${ctaBlock(up, 'Need a hand getting started?', 'Our step-by-step guides use the 
     ['plus', 'Accounting Plus', 'accounting', 'Everything in Basics, plus bank reconciliation, statement import, BAS, journals, jobs and budgets. You pay for Plus <b>instead of</b> Basics, never both.'],
     ['bookings', 'Bookings', 'bookings', 'Jobs, appointments and table bookings on one calendar.'],
     ['estimate', 'Riyeser Estimate', 'estimate', 'Measure jobs on a plan, a photo or the map, and turn them into quotes.'],
-    ['calls', 'Riyeser Link', 'link', `Chat, calls between your people and branches, office desk phones with <a class="more" href="programs/link-office.html">Riyeser Link Office</a>, and ${STORAGE_GB.link} GB of space for files shared in chat (not hosting).`],
-    ['link-office', 'Riyeser Link Office', 'link-office', 'Your internal office phone system (no outside lines): desk phones, extensions and ring groups, answered on desk phones or in the Riyeser Link app.'],
+    ['calls', 'Riyeser Link Chat', 'link', `Team chat: channels, direct messages and ${STORAGE_GB.link} GB of space for files shared in chat (not hosting).`],
     ['payroll', 'Payroll', 'payroll', 'Time clock, timesheets, pay runs, payslips and leave. Staff who only clock in or see their payslips are free.'],
     ['pos', 'POS', 'pos', 'Point-of-sale software for shops, cafés and restaurants. Every sale goes into your books.'],
     ...(ASBUILT ? [['as_built', 'As Built', 'services', 'Services on your drawings, for the building industry. Doesn\'t need Accounting.']] : []),
@@ -1434,7 +1407,7 @@ ${ctaBlock(up, 'Need a hand getting started?', 'Our step-by-step guides use the 
   const NAMES = Object.fromEntries(ROWS.map(([m, n]) => [m, n]));
   page({
     path: 'pricing.html', title: 'Riyeser pricing — free tools, Pro Tools and Business Suite', active: 'pricing', jsonld: [crumbs([['Home', ''], ['Pricing', 'pricing.html']]), ...pricingLd()],
-    description: `All prices in US dollars, per business per month. Riyeser Central is free forever. Pro Tools (Invoices, Accounting Basics, PDF, Documents and Riyeser Estimate) is ${usd(COLLECTION_PRICE.pro)} a month and Business Suite (Accounting Plus, Bookings, Riyeser Link, Payroll and POS) ${usd(COLLECTION_PRICE.business)}: the founding price for the first ${FOUNDING.places} businesses. ${P.users_included} users included in each plan. Every paid program is free for 90 days, no card.`,
+    description: `All prices in US dollars, per business per month. Riyeser Central is free forever. Pro Tools (Invoices, Accounting Basics, PDF, Documents and Riyeser Estimate) is ${usd(COLLECTION_PRICE.pro)} a month and Business Suite (Accounting Plus, Bookings, Riyeser Link Chat, Payroll and POS) ${usd(COLLECTION_PRICE.business)}: the founding price for the first ${FOUNDING.places} businesses. ${P.users_included} users included in each plan. Every paid program is free for 90 days, no card.`,
     body: (up) => `
 ${pricingTop(up)}
 <section class="c" style="padding-bottom:10px">
@@ -1449,14 +1422,14 @@ ${pricingTop(up)}
       <tr class="grp"><th colspan="2">${esc(PAID_HEAD)} <span class="gnote">${esc(USERS_NOTE)}</span> <span class="swipe" aria-hidden="true">Swipe for more →</span></th></tr></tbody>
     <tbody class="gcards">
       ${ROWS.map(([m, n, id, d]) => m === 'link-office'
-        ? `<tr id="link-office" data-row="link-office"><td><span class="pn">${appImg(id, up, 'ti')}<span><b>${n}</b><small>${d}</small>${inclDetails(id, n)}</span></span></td><td class="pr"><b class="with">With Riyeser Link</b><small>No separate price: it comes with <a href="#link">Riyeser Link</a></small></td></tr>`
+        ? `<tr id="link-office" data-row="link-office"><td><span class="pn">${appImg(id, up, 'ti')}<span><b>${n}</b><small>${d}</small>${inclDetails(id, n)}</span></span></td><td class="pr"><b class="with">With Riyeser Link Chat</b><small>No separate price: it comes with <a href="#link">Riyeser Link Chat</a></small></td></tr>`
         : `<tr${m === 'calls' ? ' id="link"' : ''} data-row="${m}"><td><span class="pn">${appImg(id, up, 'ti')}<span><b>${n}</b><small>${d}</small>${inclDetails(id, n)}</span></span></td><td class="pr"><b>${esc(planName(m))}</b> ${usd(P[m])} a month<small>${m === 'estimate' ? 'Free for 90 days from the first time you use it<br>' : ''}${inclOf(m).join('<br>')}<br>${esc(foundingNote(m))}</small>${buyBtns(m, 'row')}</td></tr>`).join('')}
     </tbody></table></div>
   <details class="phfold addfold" open><summary>Good to know: users, tills, your accountant, companies and paying yearly</summary>
   <div class="addon"><div class="big">➕</div><div><b>Good to know</b><ul class="gk">
     <li><b>Two plans:</b> <b>Pro Tools</b> (${PLANS[0].programs.map((m) => NAMES[m]).join(', ')}) is ${usd(COLLECTION_PRICE.pro)} a month, and <b>Business Suite</b> (${PLANS[1].programs.map((m) => NAMES[m]).join(', ')}) is ${usd(COLLECTION_PRICE.business)} a month. Choose any program and you get every program in its plan.</li>
     <li><b>Founding price:</b> the first ${FOUNDING.places} businesses that pay get ${usd(COLLECTION_PRICE.pro)} and ${usd(COLLECTION_PRICE.business)} for their first ${FOUNDING.months} months. After that, Pro Tools is ${usd(COLLECTION_LIST.pro)} and Business Suite ${usd(COLLECTION_LIST.business)} a month.</li>
-    <li><b>Users:</b> each plan includes ${P.users_included} users, then <b>${usd(P.extra_user)} a month</b> for each extra user of that plan. Users are the people who use it: who signs in to the books, whose calendar is booked, who chats or takes calls in Riyeser Link, and who runs pay or approves timesheets.</li>
+    <li><b>Users:</b> each plan includes ${P.users_included} users, then <b>${usd(P.extra_user)} a month</b> for each extra user of that plan. Users are the people who use it: who signs in to the books, whose calendar is booked, who chats in Riyeser Link Chat, and who runs pay or approves timesheets.</li>
     <li><b>Payroll:</b> unlimited employees. Staff who only clock in or see their payslips are free.</li>
     <li><b>POS:</b> unlimited cashiers, with ${P.tills_included} registers (checkout counters) included. Each extra register is <b>${usd(P.extra_till)} a month</b>. Multi-branch (several shops in one account) is coming soon, priced separately.</li>
     <li><b>Your accountant is free:</b> one login for your accountant or bookkeeper, which doesn't count as a user.</li>
@@ -1504,21 +1477,20 @@ ${ASBUILT ? `<section class="c" id="as-built" style="padding-top:0">
 <section class="c faq" style="max-width:860px">
   <h2 class="h2">Questions</h2>
   <details class="phfold" open><summary>Show the questions ▾</summary>
-  <details open><summary>Is it per person?</summary><p>No — per business. Each plan is one price for the whole business, with ${P.users_included} users included. After that, each extra user is ${usd(P.extra_user)} a month for that plan. For example, a business with 7 people on Business Suite (Accounting Plus, Bookings, Riyeser Link, Payroll and POS):</p><ul class="ex"><li>Business Suite: ${usd(COLLECTION_PRICE.business)}, with ${P.users_included} users included</li><li>2 extra users at ${usd(P.extra_user)} each = ${usd(2 * P.extra_user)}</li><li>Total: <b>${usd(COLLECTION_PRICE.business + 2 * P.extra_user)} a month</b></li></ul><p>Payroll employees who only clock in or see their payslips are free, POS cashiers are unlimited, and your accountant signs in free.</p></details>
+  <details open><summary>Is it per person?</summary><p>No — per business. Each plan is one price for the whole business, with ${P.users_included} users included. After that, each extra user is ${usd(P.extra_user)} a month for that plan. For example, a business with 7 people on Business Suite (Accounting Plus, Bookings, Riyeser Link Chat, Payroll and POS):</p><ul class="ex"><li>Business Suite: ${usd(COLLECTION_PRICE.business)}, with ${P.users_included} users included</li><li>2 extra users at ${usd(P.extra_user)} each = ${usd(2 * P.extra_user)}</li><li>Total: <b>${usd(COLLECTION_PRICE.business + 2 * P.extra_user)} a month</b></li></ul><p>Payroll employees who only clock in or see their payslips are free, POS cashiers are unlimited, and your accountant signs in free.</p></details>
 
   <details><summary>Why US dollars?</summary><p>Riyeser is used by businesses in more than one country, so one price in one currency keeps it simple and fair for everyone. Your bank or card changes it into your own currency when you pay. Your bill shows the exact amount in US dollars before you pay.</p></details>
-  <details><summary>Basics or Plus?</summary><p>Accounting Basics comes with Pro Tools (${usd(COLLECTION_PRICE.pro)} a month): invoices, stock and simple money in and out. Accounting Plus comes with Business Suite (${usd(COLLECTION_PRICE.business)} a month): bank reconciliation, BAS, journals, jobs and budgets, plus Bookings, Riyeser Link, Payroll and POS. Plus includes everything in Basics, and your books carry straight over when you move up.</p></details>
+  <details><summary>Basics or Plus?</summary><p>Accounting Basics comes with Pro Tools (${usd(COLLECTION_PRICE.pro)} a month): invoices, stock and simple money in and out. Accounting Plus comes with Business Suite (${usd(COLLECTION_PRICE.business)} a month): bank reconciliation, BAS, journals, jobs and budgets, plus Bookings, Riyeser Link Chat, Payroll and POS. Plus includes everything in Basics, and your books carry straight over when you move up.</p></details>
   <details><summary>Are the free programs really free?</summary><p>Yes. Riyeser Central is free forever, and so are the Free Tools that open in your browser, with no card, no time limit and no user charges. The paid programs are optional: add them only if you need them.</p></details>
-  <details id="link-compare"><summary>Riyeser Link or Riyeser Link Office?</summary><p>Riyeser Link Office comes with Riyeser Link: one price for both. Neither one calls outside phone numbers or emergency services.</p>${LINK_CMP(up)}</details>
-  <details><summary>Is Riyeser Link free?</summary><p>Riyeser Link comes with Business Suite (${usd(COLLECTION_PRICE.business)} a month, ${P.users_included} users included, free for 90 days). It covers everything in one: chat, calls, desk phones, Riyeser Link Office (your office phone system) and ${STORAGE_GB.link} GB of space for files shared in chat. Businesses that already used Riyeser Link get 90 free days from the change. If it isn't paid after that, your chats stay and can still be read; only sending new messages waits until Riyeser Link is added from your Riyeser home page. Nothing is deleted.</p></details>
-  <details><summary>How does the free trial work?</summary><p>Every paid program — Accounting Basics, Accounting Plus, Bookings, Riyeser Link, Payroll, POS and Riyeser Estimate${ASBUILT ? ', and As Built for the building industry' : ''} — is free for 90 days (Riyeser Estimate from the first time you use it). No card. The programs show how many days are left, and when the trial ends nothing is deleted: you keep every record and can still look and print; only adding new work waits for a licence.</p></details>
-  <details><summary>What happens when the free part runs out?</summary><p>Nothing is deleted and nothing is charged. Everything you made stays and can still be opened, and quotes, payments and reports keep working. Only new invoices (Basics), new till sales (POS), new messages and calls (Riyeser Link) or that program's screens (the others) wait until you buy it. They unlock straight away.</p></details>
-  <details><summary>How much file storage do I get in Riyeser Link?</summary><p>${STORAGE_GB.link} GB of chat files per business. Owners and admins can see how much is used in Billing &amp; Subscription. This is only space for the files people send in Link chats (photos, PDFs, documents). It is not website hosting, email hosting or cloud backup. Nothing is ever deleted for you: when you're full, new uploads wait until you make room or contact Riyeser support.</p></details>
-  <details><summary>Is hosting included?</summary><p>No. Riyeser programs run on your own PCs, and your company files stay with you. The file space in Riyeser Link is only for files shared in chat. Website hosting and email hosting are not part of any plan. If Riyeser offers them later, they will be separate services with their own prices.</p></details>
+  <details><summary>Is Riyeser Link Chat free?</summary><p>Riyeser Link Chat comes with Business Suite (${usd(COLLECTION_PRICE.business)} a month, ${P.users_included} users included, free for 90 days). It covers team chat (channels and direct messages) and ${STORAGE_GB.link} GB of space for files shared in chat. Businesses that already used Riyeser Link Chat get 90 free days from the change. If it isn't paid after that, your chats stay and can still be read; only sending new messages waits until Riyeser Link Chat is added from your Riyeser home page. Nothing is deleted.</p></details>
+  <details><summary>How does the free trial work?</summary><p>Every paid program — Accounting Basics, Accounting Plus, Bookings, Riyeser Link Chat, Payroll, POS and Riyeser Estimate${ASBUILT ? ', and As Built for the building industry' : ''} — is free for 90 days (Riyeser Estimate from the first time you use it). No card. The programs show how many days are left, and when the trial ends nothing is deleted: you keep every record and can still look and print; only adding new work waits for a licence.</p></details>
+  <details><summary>What happens when the free part runs out?</summary><p>Nothing is deleted and nothing is charged. Everything you made stays and can still be opened, and quotes, payments and reports keep working. Only new invoices (Basics), new till sales (POS), new messages (Riyeser Link Chat) or that program's screens (the others) wait until you buy it. They unlock straight away.</p></details>
+  <details><summary>How much file storage do I get in Riyeser Link Chat?</summary><p>${STORAGE_GB.link} GB of chat files per business. Owners and admins can see how much is used in Billing &amp; Subscription. This is only space for the files people send in Link chats (photos, PDFs, documents). It is not website hosting, email hosting or cloud backup. Nothing is ever deleted for you: when you're full, new uploads wait until you make room or contact Riyeser support.</p></details>
+  <details><summary>Is hosting included?</summary><p>No. Riyeser programs run on your own PCs, and your company files stay with you. The file space in Riyeser Link Chat is only for files shared in chat. Website hosting and email hosting are not part of any plan. If Riyeser offers them later, they will be separate services with their own prices.</p></details>
   <details><summary>How do extra companies work?</summary><p>Your plan includes one company in Riyeser Accounting. Groups, trusts and bookkeepers can add more for ${usd(P.extra_company)} a month per extra company, with one sign-in. If you stop paying for one, its books stay — they open read-only until you add it back.</p></details>
   <details><summary>How does paying yearly work?</summary><p>Pay for 10 months and get 12: the yearly price is 10 times the monthly price, so 2 months are free.</p></details>
   <details id="founding"><summary>What is the founding price?</summary><p>The first ${FOUNDING.places} businesses that pay for Riyeser get Pro Tools for ${usd(COLLECTION_PRICE.pro)} a month and Business Suite for ${usd(COLLECTION_PRICE.business)} a month for their first ${FOUNDING.months} months. After those ${FOUNDING.months} months, and for every business after the first ${FOUNDING.places}, the price is ${usd(COLLECTION_LIST.pro)} a month for Pro Tools and ${usd(COLLECTION_LIST.business)} a month for Business Suite (or 10 months' worth a year: ${usd(COLLECTION_LIST.pro * 10)} and ${usd(COLLECTION_LIST.business * 10)}). Extra users (${usd(P.extra_user)}), extra POS registers (${usd(P.extra_till)}) and extra Accounting companies (${usd(P.extra_company)}) are the same for everyone.</p></details>
-  <details><summary>Can I cancel?</summary><p>Yes, any time. Your programs keep working until the end of the time you've paid for. After that nothing is deleted: the records on your PC stay yours (with each program's daily backups), and Riyeser Link chats can still be read. Only new work in that program waits until it's paid again. See <a class="more" href="${up}trust.html">Trust &amp; security</a>.</p></details>
+  <details><summary>Can I cancel?</summary><p>Yes, any time. Your programs keep working until the end of the time you've paid for. After that nothing is deleted: the records on your PC stay yours (with each program's daily backups), and Riyeser Link Chat messages can still be read. Only new work in that program waits until it's paid again. See <a class="more" href="${up}trust.html">Trust &amp; security</a>.</p></details>
   <details><summary>How do I buy?</summary><p>Press <b>Buy now</b> next to a program (or <b>Buy this plan</b> in the price calculator): you get its whole plan. Create your free Riyeser account, or sign in, and choose how many users and monthly or yearly. Then pay by <b>bank transfer</b>, or with <b>PayPal</b> where it is offered (a card or your PayPal balance; it renews by itself until you cancel), as shown when you buy. With bank transfer, we give you an invoice with the bank details and a reference, and the program switches on when the money arrives. Your free days aren't lost: paid time starts when your 90-day trial ends, unless you choose <b>Buy now: start my paid plan today</b>. Questions? Email <a class="more" href="mailto:${EMAIL}?subject=${encodeURIComponent('Buying Riyeser')}">${EMAIL}</a>.</p></details>
   </details>
 </section>
@@ -1578,7 +1550,6 @@ infoPage({
 ${PROGRAMS.filter((p) => FACTS[p.id]).map((p) => `<section class="c blk reg-sec" id="${p.id}"><div class="reg-head">${appImg(p.id, up, 'ri')}<div><h2>${esc(p.name)}</h2><p class="muted">${esc(FACTS[p.id].runs)} · ${esc(FACTS[p.id].net)}</p></div><a class="more" href="${up}programs/${p.id}.html">About ${esc(p.short === 'Central' ? 'Central' : p.short)} ${ARR}</a></div>
   ${regRows(FEATURES.filter((f) => f[0] === p.id))}</section>`).join('')}
 <section class="c blk" id="compare-accounting"><h2 class="h2">Accounting Basics or Accounting Plus?</h2>${ACC_CMP(up)}</section>
-<section class="c blk" id="compare-link"><h2 class="h2">Riyeser Link or Riyeser Link Office?</h2>${LINK_CMP(up)}</section>
 <section class="c blk"><p class="note">See something here that doesn't match the program? Email <a class="more" href="mailto:${EMAIL}?subject=${encodeURIComponent('Feature register')}">${EMAIL}</a> and we'll fix it.</p></section>`,
 });
 
@@ -1586,10 +1557,9 @@ ${PROGRAMS.filter((p) => FACTS[p.id]).map((p) => `<section class="c blk reg-sec"
 {
   const ONLINE = [
     ['Your Riyeser account', 'Your name, email address and business details, when you create an account', 'Riyeser\'s online database (Supabase)'],
-    ['Riyeser Link', 'Chat messages, files shared in chat (up to 20 GB per business) and who is in your team, so everyone sees them on every device', 'Riyeser\'s online database'],
+    ['Riyeser Link Chat', 'Chat messages, files shared in chat (up to 20 GB per business) and who is in your team, so everyone sees them on every device', 'Riyeser\'s online database'],
     ['Online connections', 'Bookings, orders and enquiries from your website wait in your online post box until your PC collects them; the prices, stock and available times you choose to publish', 'Riyeser\'s online database'],
     ['Your plan and linked PCs', 'Which programs your business has, and for each linked PC its name and the Riyeser programs and versions on it', 'Riyeser\'s online database'],
-    ['Riyeser Link Office status', 'Every 5 minutes: the office PC\'s name and version, the desk phones and extensions, and how many calls are in progress. Never call audio, numbers dialled or recordings. Desk phone passwords stay on the office PC', 'Riyeser\'s online database'],
     ['Downloads', 'Which program and release, the country, and the page the button was on. No IP address or browser details', 'Riyeser\'s online database'],
     ['Website visits', 'The page, the site you came from, phone/tablet/desktop, browser, language and region. No cookies, and nothing is sent when your browser asks not to be tracked', 'Riyeser\'s online database'],
     ['Support requests', 'What you write to us, and any screenshot or details you choose to send', 'Riyeser\'s online database'],
@@ -1597,15 +1567,15 @@ ${PROGRAMS.filter((p) => FACTS[p.id]).map((p) => `<section class="c blk reg-sec"
   ];
   const LOCAL = ['Accounting Basics and Plus, Invoices, Bookings, POS and Estimate: your company file, on your PC',
     'Riyeser Payroll: staff, pay rates, bank details, timesheets and payslips, on the PC that runs it', 'Riyeser Documents: your documents, in ordinary Windows folders on your PC or a shared network folder you choose',
-    'Riyeser PDF: your PDFs stay where they are', 'Riyeser Link Office: extensions, desk phone passwords and call history, on the office PC'];
+    'Riyeser PDF: your PDFs stay where they are'];
   infoPage({
     path: 'trust.html', title: 'Trust & security — Riyeser', h1: 'Trust & security', eyebrow: 'Your data',
     lead: 'Where your records are kept, what goes online and why, backups, leaving, and what Riyeser support can and can\'t see.',
-    description: 'Where Riyeser keeps your records: on your own PC for books, payroll and documents; online only for your account, Riyeser Link and Online connections. Backups, export and support access.',
+    description: 'Where Riyeser keeps your records: on your own PC for books, payroll and documents; online only for your account, Riyeser Link Chat and Online connections. Backups, export and support access.',
     body: (up) => `<section class="c blk first trust">
   <div class="tcards">
     <a class="tcard" href="#local"><b class="tc-h">On your PC</b><p>Your books, payroll and documents</p></a>
-    <a class="tcard" href="#online"><b class="tc-h">Online</b><p>Your account, Riyeser Link and website connections</p></a>
+    <a class="tcard" href="#online"><b class="tc-h">Online</b><p>Your account, Riyeser Link Chat and website connections</p></a>
     <a class="tcard" href="#backups"><b class="tc-h">Backups</b><p>A copy every day, on your PC</p></a>
     <a class="tcard" href="#leaving"><b class="tc-h">Export and leaving</b><p>Your records stay yours</p></a>
     <a class="tcard" href="#support"><b class="tc-h">Support access</b><p>What Riyeser staff can and can't see</p></a>
@@ -1628,31 +1598,31 @@ ${PROGRAMS.filter((p) => FACTS[p.id]).map((p) => `<section class="c blk reg-sec"
   <li>The records on your PC are yours to keep, with their backups, whatever happens to your plan.</li>
   <li>To close your Riyeser account, or to ask what we hold about you, email <a class="more" href="mailto:${EMAIL}?subject=${encodeURIComponent('My Riyeser account')}">${EMAIL}</a>.</li></ul></section>
 <section class="c blk" id="support">${shead('What Riyeser support can and can\'t see')}
-  <div class="two-col"><div><h3>Support can see</h3><ul class="ticks"><li>Your account, business details and plan</li><li>Which Riyeser programs and versions are on your linked PCs</li><li>Your support requests and our replies</li><li>Riyeser Link Office's status summary (no calls or audio)</li></ul></div>
-  <div><h3>Support tools don't show</h3><ul class="ticks no"><li>Your books, invoices and customers (they're on your PC)</li><li>Payroll, pay rates and bank details (on your PC)</li><li>Your documents (on your PC)</li><li>Your Riyeser Link chat messages</li><li>Desk phone passwords</li></ul></div></div>
-  <p class="muted">Support can change desk phone settings only for one hour after an owner or admin presses <b>Let Riyeser help</b> on the Phones page, and every change is recorded in your business's history. Riyeser staff sign in with two-step sign-in, and what they do in Riyeser's support tools is recorded.</p></section>
+  <div class="two-col"><div><h3>Support can see</h3><ul class="ticks"><li>Your account, business details and plan</li><li>Which Riyeser programs and versions are on your linked PCs</li><li>Your support requests and our replies</li></ul></div>
+  <div><h3>Support tools don't show</h3><ul class="ticks no"><li>Your books, invoices and customers (they're on your PC)</li><li>Payroll, pay rates and bank details (on your PC)</li><li>Your documents (on your PC)</li><li>Your Riyeser Link Chat messages</li></ul></div></div>
+  <p class="muted">Riyeser staff sign in with two-step sign-in, and what they do in Riyeser's support tools is recorded.</p></section>
 <section class="c blk" id="security">${shead('Security')}
-  <ul class="ticks"><li>Owners and admins of a business use two-step sign-in (a code from an app) for admin screens in Riyeser Link.</li>
+  <ul class="ticks"><li>Owners and admins of a business use two-step sign-in (a code from an app) for admin screens in Riyeser Link Chat.</li>
   <li>Each business only sees its own team, chats and connections.</li>
   <li>Website keys for Online connections only work on the web addresses you list, and secret keys are refused in a browser.</li>
   <li>Company files on your PC are ordinary files: Riyeser doesn't encrypt them. Protect the PC with a Windows password and, where you can, Windows device encryption (BitLocker).</li>
   <li>Riyeser doesn't hold security or privacy certifications yet, and doesn't claim any.</li>
   <li>Our Windows installers aren't code-signed yet, so Windows may warn you when you install. Download them only from riyeser.com.</li>
   <li>Found a security problem? Email <a class="more" href="mailto:${EMAIL}?subject=${encodeURIComponent('Security')}">${EMAIL}</a>.</li></ul>
-  <p class="muted small">There is no public service status page yet. If Riyeser Link or Online connections seem down, check the <a class="more" href="${up}help.html">Help Centre</a> or email us. Read the <a class="more" href="${up}terms.html">terms of use</a>.</p></section>`,
+  <p class="muted small">There is no public service status page yet. If Riyeser Link Chat or Online connections seem down, check the <a class="more" href="${up}help.html">Help Centre</a> or email us. Read the <a class="more" href="${up}terms.html">terms of use</a>.</p></section>`,
   });
 }
 
 // ---------- hardware: what's supported, and honestly what hasn't been tested ----------
 infoPage({
   path: 'hardware.html', title: 'Hardware that works with Riyeser', h1: 'Hardware', eyebrow: 'Compatibility',
-  lead: 'Desk phones, receipt printers, scanners and card machines: how each one connects today, and what has been tested.',
-  description: 'Which desk phones, receipt printers, barcode scanners, card machines and scanners work with Riyeser programs, how they connect, and what has been tested.',
+  lead: 'Receipt printers, scanners and card machines: how each one connects today, and what has been tested.',
+  description: 'Which receipt printers, barcode scanners, card machines and scanners work with Riyeser programs, how they connect, and what has been tested.',
   body: (up) => `<section class="c blk first">
   <p class="note"><b>No device has been formally tested and listed yet.</b> The table says how each kind of device connects today. Before you buy hardware for Riyeser, ask us at <a class="more" href="mailto:${EMAIL}?subject=${encodeURIComponent('Hardware question')}">${EMAIL}</a>, and tell us what works for you so we can add it.</p>
   <div class="ptable-wrap" tabindex="0" role="region" aria-label="Hardware" style="margin-top:22px"><table class="ptable stack"><thead><tr><th scope="col">Device</th><th scope="col">How it works today</th><th scope="col">Program</th><th scope="col">Tested models</th></tr></thead>
   <tbody>${HARDWARE.map(([a, b, c, d]) => `<tr><th scope="row">${esc(a)}</th><td data-label="How it works today">${esc(b)}</td><td data-label="Program">${esc(c)}</td><td data-label="Tested models">${esc(d)}</td></tr>`).join('')}</tbody></table></div>
-  <p class="muted small" style="margin-top:14px">Every program needs a PC with Windows 10 or 11. Riyeser Link also works in a web browser and on phones. Mac and Linux aren't supported.</p>
+  <p class="muted small" style="margin-top:14px">Every program needs a PC with Windows 10 or 11. Riyeser Link Chat also works in a web browser and on phones. Mac and Linux aren't supported.</p>
 </section>`,
 });
 
@@ -1675,7 +1645,7 @@ infoPage({
   <div class="ptable-wrap" tabindex="0" role="region" aria-label="Countries" style="margin-top:22px"><table class="ptable ctable stack"><thead><tr><th scope="col">Area</th><th scope="col">Fiji</th><th scope="col">Australia</th><th scope="col">New Zealand</th><th scope="col">Other countries</th></tr></thead>
   <tbody>${COUNTRIES.map(([a, ...v]) => `<tr><th scope="row">${esc(a)}</th>${v.map((x, i) => `<td data-label="${['Fiji', 'Australia', 'New Zealand', 'Other countries'][i]}">${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
   <h2 class="h2" style="margin-top:40px">Everywhere else</h2>
-  <p>Every program works in any country, and the free programs have no limits. The programs and help are in English (Australian spelling). Riyeser Link and Link Office never call outside phone numbers, so they don't depend on your country's phone network. See <a class="more" href="${up}features.html">what works today</a> for each program.</p>
+  <p>Every program works in any country, and the free programs have no limits. The programs and help are in English (Australian spelling). See <a class="more" href="${up}features.html">what works today</a> for each program.</p>
 </section>`,
 });
 
@@ -1686,7 +1656,7 @@ infoPage({
 infoPage({
   path: 'releases.html', title: 'Release notes — Riyeser', h1: 'Release notes', eyebrow: 'Updates',
   lead: 'Which version of each Riyeser program is in the newest release. Riyeser Central installs updates for you.',
-  description: 'The newest Riyeser release and the version of each Windows program in it: Central, Accounting, Invoices, Bookings, POS, Estimate, Payroll, Documents, PDF, Link and Link Office.',
+  description: 'The newest Riyeser release and the version of each Windows program in it: Central, Accounting, Invoices, Bookings, POS, Estimate, Payroll, Documents, PDF and Link.',
   body: (up) => `<section class="c blk first">
   <h2 class="h2">Release ${esc(CHECKED.release)}</h2>
   <div class="ptable-wrap" tabindex="0" role="region" aria-label="Program versions" style="margin-top:16px"><table class="ptable stack"><thead><tr><th scope="col">Program</th><th scope="col">Version</th></tr></thead>
@@ -1721,7 +1691,7 @@ box.addEventListener('keydown',function(e){if(e.key==='Enter'){var a=out.querySe
 
   page({
     path: 'help.html', title: 'Help Centre — Riyeser', active: 'help',
-    description: 'Step-by-step help for every Riyeser program, from accounting and point of sale to payroll, Riyeser Link and connecting your website.',
+    description: 'Step-by-step help for every Riyeser program, from accounting and point of sale to payroll, Riyeser Link Chat and connecting your website.',
     body: (up) => {
       const G = guides(up);
       const popular = G.flatMap((g) => g.groups.flatMap((grp) => grp.items.filter((it) => it[3]).map((it) => [g, it]))).filter((_, i) => i % 2 === 0).slice(0, 8);
@@ -1755,7 +1725,7 @@ ${searchScript(up)}
   <div>
     <div class="crumbs"><a href="${up}help.html">Help Centre</a> › ${esc(gName(g))}</div>
     <div class="hhead"><div class="icon i-${g.app}">${gIcon(g, up)}</div><div><h1>${esc(gName(g))}</h1><p>${esc(g.intro)}</p>
-      <div class="row">${p && p.file ? `<a class="btn p sm" href="${dl(p, up)}">${DL} Download</a><a class="btn s sm" href="${up}programs/${p.id}.html">About ${esc(p.short === 'Central' ? 'Central' : p.short)}</a>` : g.id === 'link' ? `<a class="btn p sm" href="/link/">Open Riyeser Link</a>`: g.id === 'services' ? `<a class="btn s sm" href="${SERVICES_APP}/help.html">${BOOK} Full As Built guide</a>` : `<a class="btn p sm" href="${up}downloads.html">${DL} Downloads</a>`}</div></div></div>
+      <div class="row">${p && p.file ? `<a class="btn p sm" href="${dl(p, up)}">${DL} Download</a><a class="btn s sm" href="${up}programs/${p.id}.html">About ${esc(p.short === 'Central' ? 'Central' : p.short)}</a>` : g.id === 'link' ? `<a class="btn p sm" href="/link/">Open Riyeser Link Chat</a>`: g.id === 'services' ? `<a class="btn s sm" href="${SERVICES_APP}/help.html">${BOOK} Full As Built guide</a>` : `<a class="btn p sm" href="${up}downloads.html">${DL} Downloads</a>`}</div></div></div>
     ${searchBox(`Search the ${gName(g)} guide`)}
     ${g.groups.map((grp, i) => `<div class="hgroup" id="s${i + 1}"><h2><span class="num">${i + 1}</span>${esc(grp.title)}</h2><div class="faq">${grp.items.map(([id, q, a], j) => `<details id="${id}"${i === 0 && j === 0 ? ' open' : ''}><summary>${q}</summary>${a}</details>`).join('')}</div></div>`).join('')}
     <p class="hnone" id="hnone">Nothing in this guide matches that. Try the <a class="more" href="${up}help.html">Help Centre</a> search, or email <a class="more" href="mailto:${EMAIL}">${EMAIL}</a>.</p>
@@ -1884,11 +1854,14 @@ const redirect = (path, to, label) => { const f = join(OUT, path); mkdirSync(dir
 redirect('faq.html', ASBUILT ? `${BASE}programs/services.html#faq` : `${BASE}help.html`, ASBUILT ? 'As Built questions and answers' : 'Riyeser Help Centre');
 redirect('support.html', `${BASE}help.html`, 'Riyeser Help Centre');
 redirect('programs.html', `${BASE}products.html`, 'All Riyeser products');
+// Riyeser Link Office is off the website while it's redesigned (owner, 3 Dec 2026): its old pages go to Riyeser Link Chat.
+redirect('programs/link-office.html', `${BASE}programs/link.html`, 'Riyeser Link Chat');
+redirect('help/link-office.html', `${BASE}help/link.html`, 'Riyeser Link Chat help');
 // Renamed programs: their old pages forward to the new ones (keeping any #section).
 const redirectKeep = (path, to, label) => { const f = join(OUT, path); mkdirSync(dirname(f), { recursive: true });
   writeFileSync(f, `<!doctype html><meta charset="utf-8"><title>${label} — Riyeser</title><meta http-equiv="refresh" content="0; url=${to}"><link rel="canonical" href="${SITE}/${to.replace(/^(\.\.\/)+/, '')}"><script>location.replace(${JSON.stringify(to)}+location.search+location.hash)</script><p>Moved to <a href="${to}">${label}</a>.</p>`); };
-redirectKeep('programs/team.html', '../programs/link.html', 'Riyeser Link');
-redirectKeep('help/team.html', '../help/link.html', 'Riyeser Link help');
+redirectKeep('programs/team.html', '../programs/link.html', 'Riyeser Link Chat');
+redirectKeep('help/team.html', '../help/link.html', 'Riyeser Link Chat help');
 // Riyeser Desk Assistant is called Riyeser Documents now (older Centrals still open programs/desk-assistant.html).
 redirectKeep('programs/desk-assistant.html', '../programs/documents.html', 'Riyeser Documents');
 redirectKeep('help/desk-assistant.html', '../help/documents.html', 'Riyeser Documents help');
@@ -1903,7 +1876,7 @@ const SUBFOLDER = BASE !== '/';
 // Browsers and Google also ask for /favicon.ico at the top of the site.
 if (!SUBFOLDER) cpSync(join(ROOT, 'assets', 'favicon.ico'), join(OUT, 'favicon.ico'));
 if (!SUBFOLDER) writeFileSync(join(OUT, 'CNAME'), 'riyeser.com\n');
-// Riyeser HQ (staff only), the old /team/ copy of Riyeser Link and the signing page (/sign/) stay out of search engines. The Link app (/link/), the
+// Riyeser HQ (staff only), the old /team/ copy of Riyeser Link Chat and the signing page (/sign/) stay out of search engines. The Link app (/link/), the
 // download hand-off pages and the booking page shell carry a noindex tag instead, so crawlers can still read it.
 if (!SUBFOLDER) writeFileSync(join(OUT, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /hq/\nDisallow: /team/\nDisallow: /sign/\nSitemap: ${SITE}/sitemap.xml\n`);
 const urls = ['', 'products.html', 'pro/', 'business/', ...PRODUCTS.filter((p) => p.status === 'dev' || p.pt).map((p) => `products/${p.id}.html`), 'industries.html', 'downloads.html', 'pricing.html', 'features.html', 'trust.html', 'hardware.html', 'countries.html', 'releases.html', 'help.html', 'terms.html', ...INDUSTRIES.map((i) => `industries/${i.id}.html`), ...PROGRAMS.map((p) => `programs/${p.id}.html`), ...guidesFor({ EMAIL, SERVICES_APP, up: '' }).map((g) => `help/${g.id}.html`), ...DEV_PAGES.map(([p]) => (p === 'index' ? 'developers/' : `developers/${p}.html`)), ...(SUBFOLDER ? [] : TOOL_PAGES)];

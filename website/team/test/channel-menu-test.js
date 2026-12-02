@@ -18,7 +18,7 @@ const BASE = process.env.LINK_BASE || 'http://127.0.0.1:8090';
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 
 (async () => {
-  const b = await chromium.launch(); const errs = []; const out = process.argv[2] || '.'; let failed = false;
+  const b = await chromium.launch(); require('./calls-on')(b); /* calls are off for customers (3 Dec 2026); tested here as before */ const errs = []; const out = process.argv[2] || '.'; let failed = false;
   const watch = (p, as) => { p.on('pageerror', (e) => errs.push(`${as}: ${e.message}`)); p.on('dialog', (d) => { errs.push(`${as}: a browser pop-up: ${d.message()}`); d.dismiss(); });
     p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|WebSocket|realtime/i.test(m.text())) errs.push(`${as}: ${m.text()}`); }); };
   const text = (p, sel) => p.textContent(sel).then((t) => t.replace(/\s+/g, ' ').trim());

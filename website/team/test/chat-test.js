@@ -13,7 +13,7 @@ let failed = 0;
 const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (!ok) failed++; };
 
 (async () => {
-  const b = await chromium.launch(); const errs = [];
+  const b = await chromium.launch(); require('./calls-on')(b); /* calls are off for customers (3 Dec 2026); tested here as before */ const errs = [];
   const open = async (w, q = '') => { const pg = await b.newPage({ viewport: { width: w, height: 860 } }); pg.on('pageerror', (e) => errs.push(e.message));
     await pg.goto(`${BASE}/link/?demo${q}`); await pg.waitForSelector('#lkshell'); return pg; };
 

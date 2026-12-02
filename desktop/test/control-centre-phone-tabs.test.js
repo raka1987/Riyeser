@@ -1,3 +1,5 @@
+// Calls and Riyeser Link Office are off for customers (owner, 3 Dec 2026); these tests switch them back on.
+globalThis.__RIYESER_CALLS_ON = true;
 // Communications › Add phone, Connection check and Sites & relay (Riyeser Central only). They read the phone system
 // Central runs on this PC (link:status, link:relay-checks) and act through the same functions as the Office phones
 // window. On a PC that doesn't run the phones they say where to go, and they never show made-up phones.

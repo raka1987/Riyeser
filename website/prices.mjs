@@ -48,7 +48,7 @@ export const planOf = (m) => PLANS.find((p) => p.id === PLAN_OF[m]) || null;
 // Each program's entry is its plan's founding price (what a business pays today for the plan it's in).
 export const PRICE = {
   ...Object.fromEntries(['invoices', 'basic', 'pdf', 'documents', 'estimate', 'as_built'].map((k) => [k, M.plans.pro.founding])),   // Pro Tools
-  ...Object.fromEntries(['plus', 'bookings', 'calls', 'payroll', 'pos'].map((k) => [k, M.plans.business.founding])),   // Business Suite (calls = Riyeser Link)
+  ...Object.fromEntries(['plus', 'bookings', 'calls', 'payroll', 'pos'].map((k) => [k, M.plans.business.founding])),   // Business Suite (calls = Riyeser Link Chat)
   users_included: M.users_included,
   extra_user: M.extra_user,
   tills_included: M.tills_included,
@@ -59,11 +59,11 @@ export const PRICE = {
 export const COLLECTION_PRICE = { free: 0, pro: M.plans.pro.founding, business: M.plans.business.founding };
 export const COLLECTION_LIST = { pro: M.plans.pro.list, business: M.plans.business.list };
 // The paid programs, in the order they're listed: [module id, name].
-export const PAID = [['invoices', 'Invoices'], ['basic', 'Accounting Basics'], ['plus', 'Accounting Plus'], ['bookings', 'Bookings'], ['calls', 'Riyeser Link'], ['payroll', 'Payroll'], ['pos', 'POS'], ['as_built', 'As Built'], ['estimate', 'Riyeser Estimate'], ['pdf', 'PDF'], ['documents', 'Documents']];
+export const PAID = [['invoices', 'Invoices'], ['basic', 'Accounting Basics'], ['plus', 'Accounting Plus'], ['bookings', 'Bookings'], ['calls', 'Riyeser Link Chat'], ['payroll', 'Payroll'], ['pos', 'POS'], ['as_built', 'As Built'], ['estimate', 'Riyeser Estimate'], ['pdf', 'PDF'], ['documents', 'Documents']];
 export const LOWEST = Math.min(...PLANS.map((p) => p.founding));
 // No bundles: the two plans replaced them (1 Dec 2026).
 export const BUNDLES = [];
-// Riyeser Link file storage per business, in GB (space for files shared in chat; not hosting).
+// Riyeser Link Chat file storage per business, in GB (space for files shared in chat; not hosting).
 export const STORAGE_GB = { link: 20 };
 /** 25 -> "US$25", 12.5 -> "US$12.50" */
 export const usd = (n) => `US$${n % 1 ? n.toFixed(2) : n}`;
