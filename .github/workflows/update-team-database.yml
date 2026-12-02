@@ -4,6 +4,8 @@ name: Update the Riyeser Link database
 # the same as pasting it into Supabase's SQL Editor and pressing Run. The file is safe to re-run.
 # It all runs as one transaction: if any part fails, nothing is changed.
 # Connects with the TEAM_DB_URL secret, like the nightly backups and HQ jobs. Started by hand only.
+# Before that, the test job runs every database test (website/team/test/*.sql) on a throwaway PostgreSQL: if any fails,
+# the live database isn't touched.
 on:
   workflow_dispatch:
     inputs:
@@ -18,7 +20,47 @@ permissions:
 concurrency: { group: team-database, cancel-in-progress: false }
 
 jobs:
+  # First, on a throwaway PostgreSQL (never the live database): load a stand-in for Supabase and team-chat.sql, then
+  # run every database test in website/team/test. The live database is only touched if they all pass.
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGOPTIONS: "-c client_min_messages=warning"
+    steps:
+      - uses: actions/checkout@v5
+        with: { ref: "${{ inputs.ref }}", sparse-checkout: website/team, sparse-checkout-cone-mode: true }
+      - name: PostgreSQL client
+        run: command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client >/dev/null; }
+      - name: Test team-chat.sql on a throwaway database
+        run: |
+          cd website/team
+          fails=0
+          for t in test/*.sql; do
+            n=$(basename "$t" .sql); [ "$n" = supabase-stub ] && continue
+            db="t_$(echo "$n" | tr -c 'a-z0-9\n' '_')"
+            dropdb --if-exists "$db"; createdb "$db"
+            psql -d "$db" -X -q -v ON_ERROR_STOP=1 -f test/supabase-stub.sql > /dev/null
+            psql -d "$db" -X -q -v ON_ERROR_STOP=1 -f team-chat.sql > /dev/null
+            out=$(psql -d "$db" -X -q -v ON_ERROR_STOP=1 -f "$t" 2>&1); code=$?
+            if [ $code -eq 0 ] && echo "$out" | grep -q "PASSED"; then echo "ok    $n: $(echo "$out" | grep PASSED | tail -1)";
+            else echo "::error::$n failed"; echo "$out" | tail -15; fails=$((fails+1)); fi
+          done
+          [ $fails -eq 0 ] || { echo "::error::$fails database test(s) failed: the live database was not touched."; exit 1; }
+          echo "All database tests passed on a throwaway copy."
+
   run:
+    needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
