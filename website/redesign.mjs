@@ -253,7 +253,11 @@ btns.forEach(function(b){var p=document.getElementById(b.getAttribute('aria-cont
   if(matchMedia('(hover:hover) and (min-width:1101px)').matches){li.addEventListener('mouseenter',function(){clearTimeout(t);if(b.getAttribute('aria-expanded')!=='true')h0=Date.now();closeAll(b);b.setAttribute('aria-expanded','true');p.hidden=false});li.addEventListener('mouseleave',function(){t=setTimeout(function(){b.setAttribute('aria-expanded','false');p.hidden=true},180)})}});
 document.addEventListener('keydown',function(e){if(e.key!=='Escape')return;var open=btns.filter(function(b){return b.getAttribute('aria-expanded')==='true'})[0];if(open){closeAll();open.focus()}if(!sd.hidden)closeSearch()});
 document.addEventListener('click',function(e){if(!head.contains(e.target))closeAll()});
-var mt=document.getElementById('rmenu-toggle');mt.addEventListener('click',function(){var o=head.classList.toggle('open');mt.setAttribute('aria-expanded',String(o));mt.setAttribute('aria-label',o?'Close menu':'Open menu')});
+var mt=document.getElementById('rmenu-toggle');
+// the phone menu starts right under the header, wherever the header is (a banner above it, or the page scrolled)
+function placeNav(){var n=document.getElementById('rnav');if(n)n.style.top=Math.max(0,Math.round(head.getBoundingClientRect().bottom))+'px'}
+window.addEventListener('resize',function(){if(head.classList.contains('open'))placeNav()});window.addEventListener('scroll',function(){if(head.classList.contains('open'))placeNav()},{passive:true});
+mt.addEventListener('click',function(){placeNav();var o=head.classList.toggle('open');mt.setAttribute('aria-expanded',String(o));mt.setAttribute('aria-label',o?'Close menu':'Open menu')});
 var sd=document.getElementById('rsearch'),sq=document.getElementById('rsearch-q'),sr=document.getElementById('rsearch-res'),sn=document.getElementById('rsearch-none'),so=document.getElementById('rsearch-open'),cat=[];
 try{cat=JSON.parse(document.getElementById('rcat').textContent)}catch(e){}
 function openSearch(){sd.hidden=false;sq.value='';run();sq.focus()}function closeSearch(){sd.hidden=true;so.focus()}
