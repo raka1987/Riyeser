@@ -63,8 +63,7 @@ export const PRODUCTS = [
   prog('payroll', 'Payroll', 'business', 'Rosters, time clock, timesheets, pay runs and payslips.', 'payroll pay run payslip roster timesheet time clock staff leave', { mod: 'payroll', shot: 'payroll-run' }),
   prog('pos', 'POS', 'business', 'Point of sale for shops, cafés and restaurants.', 'pos point of sale till checkout retail cafe restaurant kitchen', { mod: 'pos', photo: 'retail.webp', shot: 'pos-till' }),
   prog('bookings', 'Bookings', 'business', 'Appointments, tables and jobs, with on-site sign-off.', 'bookings appointments calendar tables jobs schedule reminders', { mod: 'bookings', photo: 'appointments-salon.webp', shot: 'bookings-week' }),
-  prog('link', 'Link', 'business', 'Team chat, calls and desk phones.', 'link chat messages calls phones team communication', { mod: 'calls', shot: 'link-chat' }),
-  prog('link-office', 'Link Office', 'business', 'Your office desk-phone system. Comes with Link.', 'phone system desk phones extensions pbx voip', { with: 'link', shot: 'central-comms' }),
+  prog('link', 'Link', 'business', 'Team chat for your business.', 'link chat messages channels team communication', { mod: 'calls', shot: 'link-chat' }),
   prog('central', 'Central', 'business', 'The home screen that installs and updates every program.', 'central home dashboard install update', { price: 'free', shot: 'central-home' }),
 ];
 

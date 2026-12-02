@@ -133,7 +133,7 @@ const filterBar = (id, withAll = true, counts = true) => `<div class="rtabs" rol
 // ---------------- home (brand guide, page 8, word for word; real screenshots) ----------------
 const HOME_APPS = [['pos', 'POS', 'Point of sale for retail and hospitality', 'Sales & stock'], ['bookings', 'Bookings', 'Manage appointments, jobs and services', 'Jobs & appointments'],
   ['invoices', 'Invoice', 'Create and send professional invoices', 'Quotes & invoices'], ['payroll', 'Payroll', 'Run payroll, leave and employee records', 'Staff & pay runs'],
-  ['accounting', 'Accounts', 'Keep your finances in check', 'Financials & reports'], ['link', 'Link', 'Keep your team and customers connected', 'Team calls & chat'],
+  ['accounting', 'Accounts', 'Keep your finances in check', 'Financials & reports'], ['link', 'Link', 'Business chat for your whole team', 'Team chat'],
   ['central', 'Central', 'Your home screen for every program', 'Every program'], ['documents', 'Documents', 'Scan, file and find every document', 'Scan & file'], ['estimate', 'Estimate', 'Measure jobs and turn them into quotes', 'Measure & quote']];
 const HOME_IND = [['trades', 'Trades & Services', 'Manage jobs, bookings and invoices', 'team-site-plans.webp', 'wrench'], ['retail', 'Retail', 'Manage sales, stock and customers', 'team-warehouse.webp', 'cart'],
   ['hospitality', 'Hospitality', 'Take orders, manage bookings and your team', 'team-cafe.webp', 'cloche'], ['professional', 'Professional Services', 'Invoices, bookings and accounts', 'team-office.webp', 'brief'],

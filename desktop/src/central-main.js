@@ -146,7 +146,11 @@ function locate(p) {
   }
   return null;
 }
-const programList = () => PROGRAMS.map((p) => {
+// Owner, 3 Dec 2026: Riyeser Link Office is off while it's redesigned. Central doesn't offer it (only a PC that already has
+// it still sees it, so it can be removed). Set LINK_OFFICE_ON back to true when the new version ships.
+const LINK_OFFICE_ON = false;
+const offered = (p) => LINK_OFFICE_ON || p.id !== 'linkoffice' || !!locate(p);
+const programList = () => PROGRAMS.filter(offered).map((p) => {
   const exe = locate(p);
   // Not installed: listed under "More Riyeser apps" (As Built can still be opened online from there).
   if (p.url && !exe) return { id: p.id, name: p.name, full: p.full, icon: p.icon, desc: p.desc, status: 'missing', online: p.url, where: p.url.replace(/^https?:\/\//, '') };
@@ -889,7 +893,7 @@ function registerIpc() {
       planKnown: !!(lic.online && lic.online.modules), plan, role: role || 'everything', roleChosen: !!role, secondPc: pc.origin === 'joined',
       roles: firstRun.ROLES.map(({ id, title, sub }) => ({ id, title, sub, programs: firstRun.forRole(plan, id) })),
       individual: firstRun.INDIVIDUAL.filter((id) => programIds.includes(id)), individualDefault: firstRun.INDIVIDUAL_DEFAULT,
-      programs: PROGRAMS.filter((p) => programIds.includes(p.id)).map((p) => ({ id: p.id, name: p.name, full: p.full, desc: p.desc, elevate: !!(updates.PRODUCTS.find((x) => x.id === p.id) || {}).elevate })),
+      programs: PROGRAMS.filter((p) => programIds.includes(p.id) && offered(p)).map((p) => ({ id: p.id, name: p.name, full: p.full, desc: p.desc, elevate: !!(updates.PRODUCTS.find((x) => x.id === p.id) || {}).elevate })),
       installed: installedNow(), run, summary: run ? firstRun.summary(run) : null, online: firstRunDriver.isOnline(),
       currencies: firstRun.CURRENCIES, countryCurrency: firstRun.COUNTRY_CURRENCY };
   };

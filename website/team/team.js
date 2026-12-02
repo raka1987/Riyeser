@@ -4,6 +4,10 @@
    set up, it runs on sample data in this browser only, so anyone can try it. */
 (() => {
   'use strict';
+  // Owner, 3 Dec 2026: Riyeser Link Chat is chat only while Riyeser Link Office is redesigned. Calls, desk phones,
+  // extensions and ring groups are hidden; their code stays, so setting CALLS_ON back to true brings them back.
+  // window.__RIYESER_CALLS_ON is a switch for the calls tests only (team/test), set before the page loads.
+  const CALLS_ON = window.__RIYESER_CALLS_ON === true; const NOCALL = CALLS_ON ? '' : ' style="display:none"';
   const CFG = window.RIYESER_TEAM || {};
   const CONFIGURED = !!(CFG.supabaseUrl && CFG.supabaseKey);
   const params = new URLSearchParams(location.search);
@@ -948,7 +952,7 @@
   // Who may rename, change the topic and archive: whoever made the channel, or an owner or admin (the database checks too).
   const canManage = (c) => !!c && c.kind !== 'dm' && (c.created_by === S.user.id || isAdmin());
   const chanLabel = (c) => (c.kind === 'dm' ? nameOf(c.people.find((p) => p !== S.user.id) || S.user.id) : c.name);
-  const demoBar = () => (DEMO ? `<div class="demo-bar"><span class="dbl">This is a demo with sample messages and calls</span><span class="dbs">Demo</span>${CONFIGURED ? ` · <a href="${HERE}">Sign in for real</a>` : ''} · <a href="/programs/link.html">About Riyeser Link</a></div>` : '');
+  const demoBar = () => (DEMO ? `<div class="demo-bar"><span class="dbl">This is a demo with sample messages</span><span class="dbs">Demo</span>${CONFIGURED ? ` · <a href="${HERE}">Sign in for real</a>` : ''} · <a href="/programs/link.html">About Riyeser Link</a></div>` : '');
 
   // ------------------------------------------------------------------ sign in / create account
   // A password box with an eye to show what was typed, and a Caps Lock warning.
@@ -1727,13 +1731,13 @@
         ${cxHomeHtml(owner)}
         <section class="cxsec" id="cx-apps" aria-labelledby="cxappsh2"><h2 class="cxh" id="cxappsh2">Apps</h2>
         <h3 class="hsec">Riyeser Link</h3>
-        ${linkOff() ? `<div class="hnote lk-lock" id="hlinkoff" role="status"><b>Riyeser Link is paused: chat is read-only.</b> Its 90 free days have ended. Everyone can still read every message, and nothing is deleted. ${owner ? `To send messages and make calls again, add Riyeser Link to your plan (${usd(PRICE_LINK)} per business/month, ${PRICE.users_included} people included). <button class="btn p sm" id="haddlink">Add Riyeser Link</button>` : `To send messages again, ask the owner to add Riyeser Link on the Riyeser home page (Add to my plan).`}</div>` : ''}
+        ${linkOff() ? `<div class="hnote lk-lock" id="hlinkoff" role="status"><b>Riyeser Link is paused: chat is read-only.</b> Its 90 free days have ended. Everyone can still read every message, and nothing is deleted. ${owner ? `To send messages again, add Riyeser Link to your plan (${usd(PRICE_LINK)} per business/month, ${PRICE.users_included} people included). <button class="btn p sm" id="haddlink">Add Riyeser Link</button>` : `To send messages again, ask the owner to add Riyeser Link on the Riyeser home page (Add to my plan).`}</div>` : ''}
         <div class="happs"><div class="happ hteam"><img src="/assets/icons/link.svg" alt=""><div><b>Riyeser Link${unread ? ` <span class="badge">${unread}</span>` : ''}</b>
-          <small>Chat and calls with the people you work with, your staff and other locations, and your office desk phones. Included in Riyeser Business Suite.</small>
+          <small>Business chat features for the people you work with, your staff and other locations: channels, direct messages and shared files. Included in Riyeser Business Suite.</small>
           ${linkOff() ? `<span class="pl bad">Read-only</span>` : ''} ${!owner ? '' : calls ? licLine(lic, 'calls') : '<span class="pl">Free for 90 days</span>'}</div>
           <div class="hbtns"><button class="btn p sm" id="hchat">Open</button><a class="btn sm" href="${REL}RiyeserTeam-Setup.exe">Download for Windows</a></div></div>
-          ${admin ? `<button class="happ hphones" id="hphones"><img src="/assets/icons/link-office.svg" alt=""><div><b>Phones</b><small>Desk phones and Riyeser Link Office: the server address for phones, who has which phone, passwords and Do not disturb.</small>${calls && owner ? licLine(lic, 'calls') : ''}</div><span class="go">Open →</span></button>` : ''}
-          <button class="happ hphones" id="hmyphone"><img src="/assets/icons/link-office.svg" alt=""><div><b>My phone</b><small>Your extension, your desk phone, and how to set it up. Do not disturb.</small></div><span class="go">Open →</span></button></div>
+          ${CALLS_ON && admin ? `<button class="happ hphones" id="hphones"><img src="/assets/icons/link-office.svg" alt=""><div><b>Phones</b><small>Desk phones and Riyeser Link Office: the server address for phones, who has which phone, passwords and Do not disturb.</small>${calls && owner ? licLine(lic, 'calls') : ''}</div><span class="go">Open →</span></button>` : ''}
+          ${CALLS_ON ? '' : '<!--'}<button class="happ hphones" id="hmyphone"><img src="/assets/icons/link-office.svg" alt=""><div><b>My phone</b><small>Your extension, your desk phone, and how to set it up. Do not disturb.</small></div><span class="go">Open →</span></button>${CALLS_ON ? '' : '-->'}</div>
         <h3 class="hsec">Applications for your computer <small>Start with Riyeser Central: it installs and updates the rest.</small></h3>
         <div class="happs">${APPS.map(([id, n, d, file, key]) => `<a class="happ" href="${REL}${file}"><img src="/assets/icons/${id}.svg" alt=""><div><b>${n}</b><small>${d}</small>${owner || key === 'free' ? licLine(lic, key) : ''}</div><span class="go">Download</span></a>`).join('')}</div>
         <p class="muted small hfoot">Windows 10 and 11. <a href="/help.html">Help Centre</a> · <a href="/pricing.html">Pricing</a></p></section>
@@ -2384,8 +2388,10 @@
   };
   // Your status: what you can choose (Available, Busy / Do not disturb, At lunch, Away, Unavailable), and what shows by itself.
   const STATUS = { available: 'Available', dnd: 'Busy · Do not disturb', busy: 'Busy · Do not disturb', lunch: 'At lunch 🍽', away: 'Away', unavailable: 'Unavailable', call: 'On a call', offline: 'Offline' };
-  const CHOICES = [['available', 'Available', 'Calls and messages come through'], ['dnd', 'Busy · Do not disturb', 'Calls don\'t ring you; messages arrive quietly'],
-    ['lunch', 'At lunch 🍽', 'Calls don\'t ring you'], ['away', 'Away', 'Calls still ring you'], ['unavailable', 'Unavailable', 'Calls don\'t ring you']];
+  const CHOICES = CALLS_ON ? [['available', 'Available', 'Calls and messages come through'], ['dnd', 'Busy · Do not disturb', 'Calls don\'t ring you; messages arrive quietly'],
+    ['lunch', 'At lunch 🍽', 'Calls don\'t ring you'], ['away', 'Away', 'Calls still ring you'], ['unavailable', 'Unavailable', 'Calls don\'t ring you']]
+    : [['available', 'Available', 'Messages come through'], ['dnd', 'Busy · Do not disturb', 'Messages arrive quietly'],
+      ['lunch', 'At lunch 🍽', 'Out for lunch'], ['away', 'Away', 'Not at your desk'], ['unavailable', 'Unavailable', 'Not working right now']];
   const NO_RING = ['dnd', 'lunch', 'unavailable'];   // these don't ring (the database refuses to ring them too)
   // older choices: Busy is Busy / Do not disturb now, and "Appear offline" is Unavailable
   const normManual = (m) => (m === 'busy' ? 'dnd' : m === 'offline' ? 'unavailable' : CHOICES.some((c) => c[0] === m) && m !== 'available' ? m : null);
@@ -2885,7 +2891,7 @@
   // Refresh everything round the conversation (the list, the top bar, the tab bar, details).
   function renderSide() { if (!document.getElementById('lkshell')) return; renderTop(); renderTabs(); renderList(); renderRight(); chatTitle(); }
 
-  const TITLES = { chat: 'Chats', calls: 'Calls', people: 'People', devices: 'My phone and devices', settings: 'Settings', manage: 'Management', channels: 'Channels', rings: 'Ring groups' };
+  const TITLES = { chat: 'Chats', calls: 'Calls', people: 'People', devices: CALLS_ON ? 'My phone and devices' : 'My devices', settings: 'Settings', manage: 'Management', channels: 'Channels', rings: 'Ring groups' };
   // ---- the top bar: logo, business, search, Calls and People, your status, you
   function renderTop() {
     const el = document.getElementById('lktop'); if (!el) return;
@@ -2898,7 +2904,7 @@
         <div class="lk-search" id="srch" role="search">${ic('search')}<input id="q" type="search" autocomplete="off" placeholder="Search chats and people" aria-label="Search chats and people"><div class="lk-pop lk-sres" id="sres" hidden></div></div>
         <span class="lk-sp"></span>
         <button class="lk-ib lk-sbtn" id="srchbtn" aria-label="Search">${ic('search')}</button>
-        <button class="lk-tb" id="tbcalls" aria-label="Calls">${ic('phone')}<span>Calls</span><b class="badge" id="tbmiss" hidden></b></button>
+        <button class="lk-tb" id="tbcalls" aria-label="Calls"${NOCALL}>${ic('phone')}<span>Calls</span><b class="badge" id="tbmiss" hidden></b></button>
         <button class="lk-tb" id="tbpeople" aria-label="People">${ic('users')}<span>People</span></button>
         <a class="lk-tb" id="tbbook" href="bookings/" aria-label="Bookings">${ic('clock')}<span>Bookings</span></a>
         <button class="lk-status" id="stbtn" aria-haspopup="true" aria-label="Your status"></button>
@@ -2926,7 +2932,7 @@
     const el = document.getElementById('lknav'); if (!el) return;
     const un = unreadTotal(); const missed = missedNew(); const cur = S.nav === 'manage' || S.nav === 'devices' ? 'settings' : S.nav === 'channels' ? 'chat' : S.nav;
     const tab = (k, icon, label, n = 0) => `<button data-nav="${k}"${cur === k ? ' class="on" aria-current="page"' : ''}>${ic(icon)}<span>${label}</span>${n ? `<b class="badge">${n}</b>` : ''}</button>`;
-    el.innerHTML = tab('chat', 'chat', 'Chats', un) + tab('calls', 'phone', 'Calls', missed) + tab('people', 'users', 'People') + tab('settings', 'cog', 'Settings');
+    el.innerHTML = tab('chat', 'chat', 'Chats', un) + (CALLS_ON ? tab('calls', 'phone', 'Calls', missed) : '') + tab('people', 'users', 'People') + tab('settings', 'cog', 'Settings');
     el.querySelectorAll('[data-nav]').forEach((b) => b.onclick = () => setNav(b.dataset.nav));
   }
   // Unread in your list: muted chats, archived ones and channels you left don't count (nor in the tab title the desktop apps read).
@@ -2990,7 +2996,7 @@
     const me = personOf(S.user.id) || {}; const desk = /Electron/.test(navigator.userAgent) || DEMO; const waiting = isAdmin() ? S.requests.length : 0;
     const html = () => `<div class="mh mhu">${av(S.user.id, me.display_name || 'You')}<span><b>${esc(me.display_name || 'You')}</b><small>${esc(S.user.email || '')}</small></span></div>
       ${statusHtml(false)}<div class="msep"></div>
-      <button class="mi" id="um-phone">${ic('desk')}<span>My phone and devices</span></button>
+      ${CALLS_ON ? `<button class="mi" id="um-phone">${ic('desk')}<span>My phone and devices</span></button>` : ''}
       <button class="mi" id="coset">${ic('cog')}<span>Settings</span></button>
       ${isAdmin() ? `<button class="mi" id="um-mgmt">${ic(Mgmt.open() ? 'shield' : 'lock')}<span>Management<small>${Mgmt.open() ? 'Unlocked' : 'Locked: needs your code'}</small></span>${waiting ? `<span class="badge" title="${waiting} asking to join">${waiting}</span>` : ''}</button>` : ''}
       <button class="mi" id="um-help">${ic('help')}<span>Help</span></button>
@@ -3006,7 +3012,7 @@
   }
   async function signOut() { Mgmt.lock(); await api.signOut(); S.team = null; gate(); }
   function helpMenu(anchor) {
-    popMenu(anchor, `<div class="mh">Help</div><a class="mi" href="/help/link.html" target="_blank" rel="noopener">${ic('help')}<span>Riyeser Link Help Centre<small>Chat, calls and desk phones</small></span></a>
+    popMenu(anchor, `<div class="mh">Help</div><a class="mi" href="/help/link.html" target="_blank" rel="noopener">${ic('help')}<span>Riyeser Link Help Centre<small>${CALLS_ON ? 'Chat, calls and desk phones' : 'Chat, step by step'}</small></span></a>
       <button class="mi" id="hgh">${ic('chat')}<span>Ask Riyeser for help<small>We usually reply within one business day</small></span></button>
       <button class="mi" id="hks">${ic('grid')}<span>Keyboard tips</span></button>`, (d, close) => {
       d.querySelector('#hgh').onclick = () => { close(); getHelp(); };
@@ -3033,7 +3039,7 @@
         if (my !== seq) return;
         box.innerHTML = `${ppl.length ? `<div class="mh">People</div>${ppl.map((p) => `<button class="mi" data-sp="${p.user_id}"><span class="lk-av">${av(p.user_id, p.display_name)}${Presence.dot(p.user_id)}</span><span>${esc(p.display_name)}<small>${esc(Presence.text(p.user_id))}${p.extension ? ` · Ext. ${p.extension}` : ''}</small></span></button>`).join('')}` : ''}
           ${chs.length ? `<div class="mh">Chats</div>${chs.map((c) => `<button class="mi" data-sc="${c.id}"><span class="hash">${c.kind === 'private' ? ic('lock') : '#'}</span><span>${esc(c.name)}<small>${esc(c.topic || '')}</small></span></button>`).join('')}` : ''}
-          ${cls.length ? `<div class="mh">Calls</div>${cls.map((c) => `<button class="mi" data-scl="1"><span class="hash">${ic('phone')}</span><span>${esc(callWho(c))}<small>${esc(callLine(c))} · ${esc(whenShort(c.at))}</small></span></button>`).join('')}` : ''}
+          ${CALLS_ON && cls.length ? `<div class="mh">Calls</div>${cls.map((c) => `<button class="mi" data-scl="1"><span class="hash">${ic('phone')}</span><span>${esc(callWho(c))}<small>${esc(callLine(c))} · ${esc(whenShort(c.at))}</small></span></button>`).join('')}` : ''}
           ${msgs && msgs.length ? `<div class="mh">Messages</div>${msgs.slice(0, 6).map((m) => { const c = S.chans.find((x) => x.id === m.channel_id) || S.archived.find((x) => x.id === m.channel_id); return c ? `<button class="mi" data-sm="${m.channel_id}"><span class="hash">${ic('chat')}</span><span>${esc(m.body.slice(0, 80))}<small>${esc(nameOf(m.user_id))} in ${esc(c.kind === 'dm' ? chanLabel(c) : '#' + c.name)} · ${esc(whenShort(m.created_at))}</small></span></button>` : ''; }).join('')}` : ''}
           ${!ppl.length && !chs.length && !cls.length && msgs && !msgs.length ? `<p class="mnote">Nothing found for “${esc(q)}”.</p>` : ''}`;
         box.hidden = false;
@@ -3048,6 +3054,7 @@
 
   // Chat, Calls, People, My phone and devices, Settings, Management, Channels
   function setNav(k) {
+    if (!CALLS_ON && (k === 'calls' || k === 'rings')) k = 'chat';
     if ((k === 'manage' || k === 'rings') && !isAdmin()) k = 'settings';
     S.nav = k; closePops(); if (k !== 'chat') S.details = false;
     if (k === 'calls') seeCalls();
@@ -3199,8 +3206,8 @@
         ${S.archived.length ? `<h2 class="lk-h2">Archived</h2><p class="lk-sub">Hidden for everyone and read-only. The messages are kept${S.archived.some(canManage) ? '; open one to bring it back' : ''}.</p><div class="lk-cards">${S.archived.map((c) => chCard(c, ' · archived')).join('')}</div>` : ''}`;
     }
     if (k === 'devices') {
-      return `<p class="lk-sub">Your extension, your desk phone, and the PCs and apps you're signed in on.</p><div class="lk-cards two">
-        ${card(`${ic('desk')} My desk phone`, '<div id="vdesk"><p class="muted">Loading…</p></div>')}${card(`${ic('monitor')} My PCs`, '<div id="vpcs"><p class="muted">Loading…</p></div>')}</div>`;
+      return `<p class="lk-sub">${CALLS_ON ? 'Your extension, your desk phone, and the PCs and apps you\'re signed in on.' : 'The PCs and apps you\'re signed in on.'}</p><div class="lk-cards two">
+        ${CALLS_ON ? card(`${ic('desk')} My desk phone`, '<div id="vdesk"><p class="muted">Loading…</p></div>') : '<div id="vdesk" hidden></div>'}${card(`${ic('monitor')} My PCs`, '<div id="vpcs"><p class="muted">Loading…</p></div>')}</div>`;
     }
     if (k === 'settings') return settingsHtml(me);
     if (k === 'manage') return manageHtml();
@@ -3217,7 +3224,7 @@
       ${card('', `<div class="lk-me"><span class="lk-av">${av(S.user.id, me.display_name || 'You', 'big')}${Presence.dot(S.user.id).replace('class="pd', 'class="pd pd-me')}</span>
         <span><b>${esc(me.display_name || 'You')}</b><small>${esc(S.user.email || '')} · ${esc(role)}${me.extension ? ` · Ext. ${me.extension}` : ''}</small></span>
         <button class="btn sm" id="set-prof">${ic('edit')} Edit</button></div>`, '', 'setme')}
-      ${card('Your status', setRow('user', esc(Presence.text(S.user.id)), 'Calls don\'t ring you while you\'re Busy, At lunch or Unavailable.', '<button class="btn sm" id="set-status">Change</button>'))}
+      ${card('Your status', setRow('user', esc(Presence.text(S.user.id)), CALLS_ON ? 'Calls don\'t ring you while you\'re Busy, At lunch or Unavailable.' : 'Shows your team whether you\'re free to chat.', '<button class="btn sm" id="set-status">Change</button>'))}
       ${card('Notifications', `${setRow('bell', 'Incoming calls', np === 'granted' ? 'Shown on this device, even when Riyeser Link is behind other windows.' : np === 'denied' ? 'Blocked in this browser. Allow them in the site settings.' : np === 'unsupported' ? 'This browser can\'t show them.' : 'Allow them so you see who\'s calling.',
           np === 'default' ? '<button class="btn sm" id="set-notif">Allow</button>' : '')}
         ${setRow('mute', 'Quiet chats', 'Mute a chat from its ⋯ menu: its messages won\'t add to your unread count.')}`)}
@@ -3225,11 +3232,11 @@
       ${card('Sign-in and security', `${needs2step() ? '<button class="mfa-nag" id="mfanag">🔐 Owners and admins need <b>two-step sign-in</b> to use Management. <u>Turn it on (2 minutes)</u></button>' : ''}
         ${setRow('shield', 'Two-step sign-in', twoOn ? 'On: signing in needs a code from your authenticator app.' : 'Off. Turn it on so a stolen password isn\'t enough.', `<button class="btn sm" id="set-2fa">${twoOn ? 'Manage' : 'Turn on'}</button>`)}
         ${setRow('lock', 'Password', '', '<button class="btn sm" id="set-pw">Change</button>')}`)}
-      ${card('My phone and devices', setRow('desk', me.extension ? `Extension ${me.extension}` : 'No extension yet', 'Your desk phone, Do not disturb, and the PCs you\'re signed in on.', '<button class="btn sm" id="comyphone">My phone</button><button class="btn sm" id="set-dev">Devices</button>'))}
-      ${isAdmin() && Array.isArray(S.groups) ? card('Phones &amp; calls', setRow('phone', 'Ring groups', `Who answers each branch number and group number (like Sales or Reception).${groupsToCheck().length ? ` <b>${groupsToCheck().length} to check.</b>` : ''}`, '<button class="btn sm" id="set-rg">Open</button>'), '', 'setcalls') : ''}
+      ${!CALLS_ON ? card('My devices', setRow('monitor', 'My PCs', 'The PCs and apps you\'re signed in on.', '<button class="btn sm" id="set-dev">Devices</button>')) : card('My phone and devices', setRow('desk', me.extension ? `Extension ${me.extension}` : 'No extension yet', 'Your desk phone, Do not disturb, and the PCs you\'re signed in on.', '<button class="btn sm" id="comyphone">My phone</button><button class="btn sm" id="set-dev">Devices</button>'))}
+      ${CALLS_ON && isAdmin() && Array.isArray(S.groups) ? card('Phones &amp; calls', setRow('phone', 'Ring groups', `Who answers each branch number and group number (like Sales or Reception).${groupsToCheck().length ? ` <b>${groupsToCheck().length} to check.</b>` : ''}`, '<button class="btn sm" id="set-rg">Open</button>'), '', 'setcalls') : ''}
       ${card('Company', `${setRow('building', esc(S.team.name), `Company ID <b class="mono">${esc(S.team.company_code || '')}</b>`, `<button class="btn sm" id="inv">${ic('plus')} Invite people</button>${isAdmin() ? '' : '<button class="btn sm" id="set-co">Details</button>'}`)}
         ${isAdmin() ? setRow(Mgmt.open() ? 'shield' : 'lock', 'Management', `People, join requests, branches, desk phones, security, history${isOwner() ? ', billing' : ''}.${S.requests.length ? ` <b>${S.requests.length} waiting to join.</b>` : ''}`, '<button class="btn sm" id="set-mgmt">Open</button>') : ''}`)}
-      ${card('Help', setRow('help', 'Riyeser Link Help Centre', 'Chat, calls and desk phones, step by step.', `<a class="btn sm" href="/help/link.html" target="_blank" rel="noopener">Open</a><button class="btn sm" id="set-help">Ask us</button>`))}
+      ${card('Help', setRow('help', 'Riyeser Link Help Centre', CALLS_ON ? 'Chat, calls and desk phones, step by step.' : 'Chat, step by step.', `<a class="btn sm" href="/help/link.html" target="_blank" rel="noopener">Open</a><button class="btn sm" id="set-help">Ask us</button>`))}
       <div class="lk-setfoot">${desk ? '' : `<button class="btn" id="tohome">${ic('back')} Riyeser home</button>`}<button class="btn" id="out">${ic('out')} Sign out</button></div></div>`;
   }
   // Management: locked until a fresh code; then every tool for the business. Owners and admins only.
@@ -3300,9 +3307,9 @@
       ${tile('coppl', 'users', 'People &amp; access', 'Job roles, admins and branches')}
       ${tile('coreq', 'user', 'Join requests', n ? `${n} waiting for you` : 'No one waiting', n ? `<span class="badge">${n}</span>` : '')}
       ${tile('coinfo', 'building', 'Company', 'Business details, Company ID, linked PCs')}
-      ${tile('mgbr', 'branch', 'Branches &amp; extensions', 'Branch join codes and who\'s in each')}
-      ${Array.isArray(S.groups) ? tile('mgrg', 'phone', 'Phones &amp; calls: Ring groups', chk ? `${chk} branch number${chk === 1 ? '' : 's'} to check` : 'Who answers each branch and group number', chk ? `<span class="badge">${chk}</span>` : '') : ''}
-      ${tile('cophones', 'desk', 'Desk phones', 'Riyeser Link Office and every desk phone')}
+      ${tile('mgbr', 'branch', CALLS_ON ? 'Branches &amp; extensions' : 'Branches', 'Branch join codes and who\'s in each')}
+      ${CALLS_ON && Array.isArray(S.groups) ? tile('mgrg', 'phone', 'Phones &amp; calls: Ring groups', chk ? `${chk} branch number${chk === 1 ? '' : 's'} to check` : 'Who answers each branch and group number', chk ? `<span class="badge">${chk}</span>` : '') : ''}
+      ${CALLS_ON ? tile('cophones', 'desk', 'Desk phones', 'Riyeser Link Office and every desk phone') : ''}
       ${tile('coconn', 'grid', 'Connections', 'Your website: API keys, booking widget, webhooks')}
       ${tile('cosec', 'shield', 'Security', 'Two-step sign-in and your password')}
       ${tile('cohist', 'clock', 'History', 'Who changed what, and when')}
@@ -3410,7 +3417,7 @@
       <div class="lk-ht">${c.kind === 'dm' ? `<h2>${esc(chanLabel(c))}</h2><small>${esc(Presence.text(o))}${Presence.note(o) ? ` · ${esc(Presence.note(o))}` : ''}${extOf(o) ? ` · Ext. ${extOf(o)}` : ''}</small>`
         : `<h2>${c.kind === 'private' ? '🔒' : '#'} ${esc(c.name)}${c.archived ? ' <span class="lk-pill arch">Archived</span>' : ''}${muted(c.id) ? ` <span class="mutei" title="Muted">${ic('mute')}</span>` : ''}</h2><small>${count} ${count === 1 ? 'person' : 'people'}${c.topic ? ` · ${esc(c.topic)}` : ''}</small>`}</div>
       <div class="lk-hacts">
-        ${c.archived ? '' : `<button class="lk-callb" id="callbtn" aria-haspopup="menu" aria-label="Call">${ic('phone')}<span>Call</span></button>`}
+        ${c.archived || !CALLS_ON ? '' : `<button class="lk-callb" id="callbtn" aria-haspopup="menu" aria-label="Call">${ic('phone')}<span>Call</span></button>`}
         <button class="lk-ib${S.details ? ' on' : ''}" id="infobtn" aria-label="Details" aria-expanded="${!!S.details}" title="Details (Ctrl + ])">${ic('info')}</button>
         <button class="lk-ib" id="morebtn" aria-haspopup="menu" aria-label="More: pin, mute, rename, members, archive" title="More">${ic('more')}</button></div>`;
     el.querySelector('.back').onclick = () => go('list');

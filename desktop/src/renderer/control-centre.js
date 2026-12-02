@@ -17,6 +17,7 @@
 
   // ---------------------------------------------------------------- the menu
   // tabs: [id, label, planned?, fullOnly?]. need: 'online' = read from Riyeser online; 'pc' = this PC (Central only).
+  const COMMS_ON = typeof window !== 'undefined' && window.__RIYESER_CALLS_ON === true;   // tests only (team/test)
   const SECTIONS = [
     { id: 'overview', label: 'Overview', icon: 'home', tabs: [] },
     { id: 'people', label: 'People', icon: 'users', need: 'online', biz: true,
@@ -95,7 +96,8 @@
   /** The menu for this person: staff get nothing; only the owner gets Billing; a PC on its own has no business sections. */
   function sections(ctx = {}) {
     if (!ctx.admin) return [];
-    return SECTIONS.filter((s) => (!s.ownerOnly || ctx.owner) && (!s.biz || ctx.biz));
+    // Communications (the office phones) is hidden while Riyeser Link Office is redesigned (owner, 3 Dec 2026).
+    return SECTIONS.filter((s) => (!s.ownerOnly || ctx.owner) && (!s.biz || ctx.biz) && (COMMS_ON || s.id !== 'communications'));
   }
   function tabsOf(sec, ctx = {}, mode = 'full') {
     return sectionOf(sec).tabs.map(([id, label, isPlanned, fullOnly, need]) => ({ id, label, planned: !!isPlanned, fullOnly: !!fullOnly, need: need || '' }))

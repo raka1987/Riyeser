@@ -65,12 +65,8 @@ export const FACTS = {
     account: 'Not needed for the 90-day trial (counted from the first time you use it).', hw: 'A laser measurer is optional: you type its readings in.',
     countries: 'Any country: metric or imperial, your own currency, tax name and date format.' },
   link: { version: '1.1.2', runs: 'Windows PCs (the Riyeser Link app), any web browser, and phones through the browser',
-    net: 'Needs the internet: chat, files and calls go through Riyeser\'s online service.', account: 'Yes: everyone signs in with a Riyeser account.',
-    hw: 'A headset or the PC\'s microphone and speakers; a camera for video.', countries: 'Any country. Calls are between your own people only (no phone numbers).' },
-  'link-office': { version: '1.3.1', runs: 'One Windows 10 or 11 PC at the office that stays on', net: 'Desk phones inside the office call each other over the office network, even when the internet is down (the plan is checked at least every 30 days). Branches, phones at home and answering in the Riyeser Link app need the internet.',
-    account: 'Yes: the office PC signs in with your Riyeser account, and your business needs Riyeser Link.',
-    hw: 'Desk phones that use SIP. Automatic set-up for Yealink, Grandstream, Snom and Polycom; others by hand. Not yet verified model by model.',
-    countries: 'Any country. No outside lines and no emergency calls.' },
+    net: 'Needs the internet: chat and files go through Riyeser\'s online service.', account: 'Yes: everyone signs in with a Riyeser account.',
+    hw: 'Nothing extra.', countries: 'Any country.' },
   payroll: { version: '2.4.0', runs: 'Windows 10 and 11 PCs (staff use the time clock on a shared PC)', net: 'Works offline. Emailing payslips needs the internet and your email settings.',
     account: 'Not needed for the 90-day trial. A free Riyeser account is needed to buy.', hw: 'A shared PC or tablet for the time clock.',
     countries: 'Built around Fiji\'s PAYE and FNPF: you enter the rates in Payroll rules. Australian (PAYG, super, Single Touch Payroll) and New Zealand (PAYE, KiwiSaver) payroll are not built in.' },
@@ -92,7 +88,6 @@ export const FEATURES = [
   ['central', 'Money owed, overdue invoices and bills to pay, from Riyeser Accounting', 'available', W, 'offline', 'Free (needs Accounting)', 'desktop/src/renderer/launcher.js'],
   ['central', 'Demo mode with a sample business, kept apart from your real records', 'available', W, 'offline', 'Free', 'desktop/src/central/demo.js; riyeser/demo_mode.py'],
   ['central', 'Online connections: bookings, orders and enquiries from your website collected every minute', 'beta', W, 'online', 'Needs Bookings, POS or Accounting', 'desktop/src/central/online-sync.js; supabase/functions/api (main)'],
-  ['central', 'Control centre › Communications: every office-phone setting in Central (extensions, desk phones, Add phone, Connection check, ring groups, Sites & relay, call history, phone settings), nothing opens another app', 'available', W, 'lan', 'Free (the office phones come with Riyeser Link)', 'desktop/src/renderer/cc-phones.js, control-centre.js; test/cc-phones.test.js, control-centre-phone-tabs.test.js (Central 1.12.0, 1.13.0)'],
   ['central', 'Passes Convert to Sale from the online Riyeser Bookings to POS and Invoices on this PC, and reports back when it is billed or paid', 'available', W, 'online', 'Needs Bookings, and POS or Invoices', 'desktop/src/central (Central 1.11.0); riyeser/booking_handoff.py (main)'],
   ['central', 'Mac and Linux versions', 'no', [], 'offline', '—', 'desktop/package.json (Windows NSIS builds only)'],
   // Riyeser Documents (a Pro Tool: comes with Pro Tools after the free trial)
@@ -175,19 +170,8 @@ export const FEATURES = [
   // Riyeser Link
   ['link', 'Channels, private chats and direct messages', 'available', ['win', 'web', 'phone'], 'online', 'Riyeser Link', 'website/team/team.js; team-chat.sql'],
   ['link', 'Files shared in chat (20 GB per business, up to 25 MB a file)', 'available', ['win', 'web', 'phone'], 'online', 'Riyeser Link', 'website/prices.mjs STORAGE_GB'],
-  ['link', 'Voice and video calls between your people and branches', 'available', ['win', 'web', 'phone'], 'online', 'Riyeser Link', 'website/team/team.js'],
-  ['link', 'Calls to and from outside phone numbers', 'no', [], 'online', '—', 'desktop/src/link/dialplan.js ("Internal calls only")'],
-  ['link', 'Emergency calls', 'no', [], 'online', '—', 'desktop/src/link/dialplan.js EMERGENCY'],
+  ['link', 'Voice and video calls, desk phones and phone numbers', 'no', [], 'online', '—', 'switched off for now (owner, 3 Dec 2026)'],
   ['link', 'Website connections: API keys, booking page and webhooks (Management → Connections)', 'beta', ['web'], 'online', 'Riyeser Link admins', 'website/team/team.js; supabase/functions/api'],
-  // Riyeser Link Office
-  ['link-office', 'Office phone system on one PC: an extension for each person', 'available', W, 'lan', 'Comes with Riyeser Link', 'desktop/src/link/pbx.js, directory.js'],
-  ['link-office', 'Desk phones set themselves up (Yealink, Grandstream, Snom, Polycom)', 'available', W, 'lan', 'Comes with Riyeser Link', 'desktop/src/link/provision.js'],
-  ['link-office', 'Ring groups: ring all, in order, or rotate', 'available', W, 'lan', 'Comes with Riyeser Link', 'desktop/src/link/ringgroups.js'],
-  ['link-office', 'Answer office calls in the Riyeser Link app (My phone)', 'available', ['win', 'web', 'phone'], 'online', 'Comes with Riyeser Link', 'website/help.mjs my-phone'],
-  ['link-office', 'Branches at other sites and phones at home, through the Riyeser relay', 'beta', W, 'online', 'Comes with Riyeser Link', 'desktop/src/link/relay.js, trunks.js (Link Office 1.3.0)'],
-  ['link-office', 'Calls to and from outside phone numbers (phone lines, SIP trunks)', 'no', [], 'online', '—', 'desktop/src/link/dialplan.js ("Internal calls only")'],
-  ['link-office', 'Emergency calls (000, 111, 112, 911, 999…)', 'no', [], 'lan', '—', 'desktop/src/link/dialplan.js EMERGENCY'],
-  ['link-office', 'Voicemail and call recording', 'no', [], 'lan', '—', 'no voicemail or recording in desktop/src/link'],
   // Payroll
   ['payroll', 'Weekly roster, published to staff (screen, print, WhatsApp / SMS text to copy)', 'available', W, 'offline', 'Payroll', 'module/payroll roster.js'],
   ['payroll', 'Time clock with a 4-digit PIN, timesheets and approval', 'available', W, 'offline', 'Payroll', 'module/payroll server.js, payweek.js'],
@@ -292,12 +276,8 @@ export const FAQ = {
   estimate: [['When does the free trial start?', 'The 90 days start the first time you use Riyeser Estimate, not when you install it.'],
     ['How accurate is measuring on the map?', 'Satellite imagery can be years old and roof pitch can\'t be seen from above: check sizes on site before you order materials.'],
     ['Is it priced on its own?', 'No. Riyeser Estimate comes with Pro Tools: ' + usd(COLLECTION_PRICE.pro) + ' a month (founding price) for every Pro Tool after its free trial, with 5 users included.']],
-  link: [['Can I call outside phone numbers?', 'No. Riyeser Link calls are between your own people and branches. Keep a mobile or normal phone line for customers and for emergencies.'],
-    ['Does it need the internet?', 'Yes. Chat, files and calls go through Riyeser\'s online service.'],
-    ['What is the difference with Riyeser Link Office?', 'Riyeser Link is the chat and calls app. Riyeser Link Office is the office phone system for desk phones, on one PC at the office. It comes with Riyeser Link.']],
-  'link-office': [['Can it make outside calls?', 'No. It has no phone lines (SIP trunks): desk phones call each other, and people in the Riyeser Link app. It cannot call emergency services: keep a mobile or normal phone line for that.'],
-    ['What happens if the internet goes down?', 'Desk phones in the office keep calling each other over the office network. Calls to branches, phones at home and the Riyeser Link app wait for the internet.'],
-    ['Which desk phones work?', 'Yealink, Grandstream, Snom and Polycom SIP phones set themselves up. Other SIP phones can be set up by hand. We have not yet published a list of tested models.']],
+  link: [['Can I make calls with it?', 'Not for now. Riyeser Link is team chat: channels, direct messages and shared files. Keep a mobile or normal phone line for calls and for emergencies.'],
+    ['Does it need the internet?', 'Yes. Chat and files go through Riyeser\'s online service.']],
   payroll: [['Which countries is it for?', 'It is built around Fiji\'s PAYE and FNPF, with the rates you enter in Payroll rules. Australian and New Zealand payroll (PAYG, super, STP, KiwiSaver) are not built in. Check every rate against the current rules before you pay staff.'],
     ['Is it the same as payroll in Accounting Plus?', 'No. Riyeser Payroll is its own program and its own price. Pay runs can be brought into Riyeser Accounting.']],
   pos: [['Does it connect to my EFTPOS machine?', 'Not yet. Today you key the amount into your own card machine and tap Approved or Declined on the till. A practice terminal is built in for training. Linked terminals (Windcave, Stripe) are planned.'],
@@ -308,8 +288,6 @@ export const FAQ = {
 // ---------- hardware: what the code supports, and what has been tested on real devices ----------
 // [kind, how it connects today, programs, tested models]
 export const HARDWARE = [
-  ['Desk phones (SIP)', 'Automatic set-up for Yealink, Grandstream, Snom and Polycom on the office network; other SIP phones by hand', 'Riyeser Link Office', 'Not yet verified: no tested model list yet'],
-  ['Phone apps (softphones)', 'Linphone and other SIP apps through the Riyeser relay (TLS)', 'Riyeser Link Office', 'Not yet verified'],
   ['Receipt printers', 'Printed through Windows on 80 mm, 58 mm or your own paper width, with margins you can adjust. Beta: sent straight to an ESC/POS printer installed in Windows, with no print box', 'Riyeser POS', 'Not yet verified: no tested model list yet'],
   ['Kitchen printers', 'Kitchen dockets print through Windows. Beta: each kitchen or bar station can print on its own ESC/POS printer', 'Riyeser POS (restaurant)', 'Not yet verified'],
   ['Barcode scanners', 'Scanners that type like a keyboard. Beta: scanner settings (prefix and suffix, scans caught anywhere on the till, a beep, unknown barcodes)', 'Riyeser POS', 'Not yet verified'],
@@ -332,5 +310,4 @@ export const COUNTRIES = [
   ['Riyeser Payroll', 'PAYE and FNPF from the rates you enter', 'Not built in (no PAYG tables, super or STP)', 'Not built in (no KiwiSaver)', 'Not built in'],
   ['Payroll inside Accounting Plus', 'Not built in', 'An estimate only: not for real pay runs yet', 'Not built in', 'Not built in'],
   ['Estimate', 'Metric, your currency', 'Metric, your currency', 'Metric, your currency', 'Metric or imperial, your currency'],
-  ['Riyeser Link and Link Office', 'Internal calls only; no emergency calls', 'Internal calls only; no emergency calls', 'Internal calls only; no emergency calls', 'Internal calls only; no emergency calls'],
 ];

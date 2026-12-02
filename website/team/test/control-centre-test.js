@@ -26,6 +26,7 @@ const layout = () => {
   const b = await chromium.launch(); const errs = [];
   const start = async (w, h, { as = '', theme = 'light' } = {}) => {
     const pg = await b.newPage({ viewport: { width: w, height: h }, isMobile: w < 500, hasTouch: w < 500 });
+    await pg.addInitScript(() => { window.__RIYESER_CALLS_ON = true; });   // Communications is hidden for customers (3 Dec 2026); tested here as before
     pg.on('pageerror', (e) => errs.push(e.message));
     await pg.addInitScript((t) => { try { localStorage.setItem('riyeser.link.look', JSON.stringify({ theme: t, accent: 'blue' })); } catch { /* private window */ } }, theme);
     await pg.goto(`${BASE}/link/?demo${as ? `&as=${as}` : ''}`); await pg.waitForSelector('#lkshell');
