@@ -133,7 +133,7 @@ jobs:
               @{ setup = "dist-pdf\RiyeserPDF-Setup-*.exe"; exe = "Riyeser PDF.exe"; name = "Riyeser PDF*" },
               @{ setup = "dist-central\RiyeserCentral-Setup-*.exe"; exe = "Riyeser Central.exe"; name = "Riyeser Central*" },
               @{ setup = "dist-services\RiyeserServices-Setup-*.exe"; exe = "Riyeser Services.exe"; name = "As Built*" },
-              @{ setup = "dist-team\RiyeserLink-Setup-*.exe"; exe = "Riyeser Team.exe"; name = "Riyeser Link [0-9]*" })) {
+              @{ setup = "dist-team\RiyeserLink-Setup-*.exe"; exe = "Riyeser Team.exe"; name = "Riyeser Link Chat [0-9]*" })) {
             $setup = Get-ChildItem $app.setup | Select-Object -First 1
             Start-Process -FilePath $setup.FullName -ArgumentList "/S" -Wait
             $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter $app.exe | Select-Object -First 1
@@ -145,14 +145,15 @@ jobs:
             # The publisher was "Riyeser Group" before it became "Riyeser" (the released copies above still say so)
             if (@($entry.Publisher) -notcontains "Riyeser") { throw "$($app.name) should be listed by Riyeser, is: $($entry.Publisher)" }
           }
-          # The update over the released Riyeser Team: one entry (now Riyeser Link), same program file, data kept
-          $teamEntries = @(Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object { $_.DisplayName -like "Riyeser Team*" -or $_.DisplayName -like "Riyeser Link [0-9]*" })
-          if ($teamEntries.Count -ne 1 -or $teamEntries[0].DisplayName -notlike "Riyeser Link 1.1*") { throw "Expected one Installed apps entry, Riyeser Link 1.1, found: $($teamEntries.DisplayName)" }
+          # The update over the released Riyeser Team: one entry (now Riyeser Link Chat), same program file, data kept
+          $teamEntries = @(Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object { $_.DisplayName -like "Riyeser Team*" -or $_.DisplayName -like "Riyeser Link [0-9]*" -or $_.DisplayName -like "Riyeser Link Chat [0-9]*" })
+          if ($teamEntries.Count -ne 1 -or $teamEntries[0].DisplayName -notlike "Riyeser Link Chat 1.1*") { throw "Expected one Installed apps entry, Riyeser Link Chat 1.1, found: $($teamEntries.DisplayName)" }
           $newExe = (Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter "Riyeser Team.exe" | Select-Object -First 1).FullName
           if ($newExe -ne $oldExe) { throw "Riyeser Link moved: was $oldExe, now $newExe" }
           if ((Get-Content "$env:APPDATA\Riyeser Team\update-check.txt" -Raw).Trim() -ne "kept") { throw "The Riyeser Team data folder wasn't kept" }
           $desk = [Environment]::GetFolderPath("Desktop")
-          if (-not (Test-Path "$desk\Riyeser Link.lnk")) { throw "No Riyeser Link desktop shortcut after the update" }
+          if (-not (Test-Path "$desk\Riyeser Link Chat.lnk")) { throw "No Riyeser Link Chat desktop shortcut after the update" }
+          if (Test-Path "$desk\Riyeser Link.lnk") { Write-Warning "The old Riyeser Link desktop shortcut is still there" }
           if (Test-Path "$desk\Riyeser Team.lnk") { Write-Warning "The old Riyeser Team desktop shortcut is still there" }
           Write-Host "Updated in place:" $teamEntries[0].DisplayName "at" $newExe
           # The update over the released Desk Assistant: one entry (now Riyeser Documents 1.x), same program file, data kept

@@ -55,10 +55,10 @@
       { k: 'knowledge', t: 'Knowledge base', kind: 'plan', perm: ['support.view'], plan: plan(3, 'P2', 'Help articles and internal procedures with versions, linked to the tickets they answer. Public and internal kept apart.', ['Public help articles live in the website (help.mjs); there is no internal procedures list'], []) }]],
     ['comms', 'Communications', '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16v10.5H9.5L5 20v-4H4z"/><path d="M8 9.5h8M8 12.5h5"/></svg>', [
       { k: 'inbox', t: 'Team inbox', kind: 'plan', perm: ['overview.view'], plan: plan(2, 'P1', 'Shared support email and chat with an owner, unread state, templates and handovers. Internal talk linked to a customer or ticket.', ['Incoming support email (none today: customers write from inside the programs)', 'Team handover notes already exist (Overview)'], [['support', 'Support desk']]) },
-      { k: 'livechat', t: 'Live chat', kind: 'plan', perm: ['support.view'], plan: plan(3, 'P1', 'Customers chat with support from riyeser.com and the programs; offline messages become tickets, and internal notes never reach the customer.', ['Owner decision: built into Riyeser Link (free) or a chat provider (Administration → Outside services)'], [['support', 'Support desk']]) },
+      { k: 'livechat', t: 'Live chat', kind: 'plan', perm: ['support.view'], plan: plan(3, 'P1', 'Customers chat with support from riyeser.com and the programs; offline messages become tickets, and internal notes never reach the customer.', ['Owner decision: built into Riyeser Link Chat (free) or a chat provider (Administration → Outside services)'], [['support', 'Support desk']]) },
       { k: 'announcements', t: 'Announcements', kind: 'plan', perm: ['customers.view'], plan: plan(3, 'P2', 'Messages to chosen customers (by product, country, plan or stage) by email or inside the programs, with a preview, a test send and approval. Service notices are kept separate from marketing.', ['Email sending set up (the outbox exists; no provider is connected yet)', 'Marketing consent, unsubscribe and bounce handling (none today)'], [['emails', 'Email delivery']]) },
       { k: 'emails', t: 'Email delivery', kind: 'old' },
-      { k: 'internal-chat', t: 'Internal chat', kind: 'plan', perm: ['overview.view'], plan: plan(3, 'P2', 'HQ staff talk in Riyeser Link, linked to a customer or ticket.', ['An HQ workspace in Riyeser Link for the HQ team'], [['tasks', 'Tasks & handover']]) }]],
+      { k: 'internal-chat', t: 'Internal chat', kind: 'plan', perm: ['overview.view'], plan: plan(3, 'P2', 'HQ staff talk in Riyeser Link Chat, linked to a customer or ticket.', ['An HQ workspace in Riyeser Link Chat for the HQ team'], [['tasks', 'Tasks & handover']]) }]],
     ['products', 'Products', '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="1.2"/><rect x="13" y="4" width="7" height="7" rx="1.2"/><rect x="4" y="13" width="7" height="7" rx="1.2"/><rect x="13" y="13" width="7" height="7" rx="1.2"/></svg>', [
       { k: 'listings', t: 'Website listing', kind: 'v2', perm: ['licences.view', 'prices.manage', 'reports.view'] },
       { k: 'catalogue', t: 'Product catalogue', kind: 'plan', perm: ['overview.view'], plan: plan(2, 'P1', 'Every Riyeser program with its versions in use, licences, open bugs and incidents in one place.', ['One product list in the database (today it is a list in the code)', 'Versions in use come from linked PCs (already on Overview in the current HQ)'], [['downloads', 'Downloads']]) },
@@ -542,7 +542,7 @@
       m.querySelector('#rbar').onsubmit = (e) => { e.preventDefault(); const f = new FormData(e.target); again({ st: String(f.get('st')), q: String(f.get('q') || '') }); };
       if (cfg.top) cfg.top(m.querySelector('#rtop')).catch((e) => { m.querySelector('#rtop').innerHTML = stateBox('error', 'Couldn’t load', esc(X.plain(e))); });
       const r = await soft(X.api.records(kind, st === 'mine' ? 'open' : st, q, st === 'mine', lim, 0)); const el = m.querySelector('#rlist'); if (!el || !document.body.contains(el)) return;
-      if (!r.ok) { el.innerHTML = r.missing ? stateBox('unknown', 'This page needs a database update', 'Run <b>Update the Riyeser Link database</b> (team-chat.sql) to switch it on.')
+      if (!r.ok) { el.innerHTML = r.missing ? stateBox('unknown', 'This page needs a database update', 'Run <b>Update the Riyeser Link Chat database</b> (team-chat.sql) to switch it on.')
         : stateBox(/role can/.test(X.plain(r.e)) ? 'denied' : 'error', /role can/.test(X.plain(r.e)) ? 'You don’t have access to this list' : 'Couldn’t load', esc(X.plain(r.e)), '<button class="btn2" id="ragain">Try again</button>');
         const a = el.querySelector('#ragain'); if (a) a.onclick = () => again(); return; }
       const meta = r.v; const rows = meta.rows || [];
@@ -622,7 +622,7 @@
       m.querySelector('#nprefs').innerHTML = `<h2>What reaches me</h2><div class="row2">${(v.kinds || []).map((k) => `<label class="sw2l"><input type="checkbox" data-nk="${k}"${(v.muted || []).includes(k) ? '' : ' checked'}> ${esc(NKIND[k] || nice(k))}</label>`).join('')}</div>`;
       m.querySelectorAll('[data-nk]').forEach((c) => c.onchange = async () => { const muted = [...m.querySelectorAll('[data-nk]')].filter((x) => !x.checked).map((x) => x.dataset.nk); draw(await X.api.notificationsMute(muted)); });
       m.querySelector('#nall').onclick = async () => draw(await X.api.notificationsRead(v.items.map((n) => n.key))); };
-    const r = await soft(X.api.notifications()); if (!r.ok) { m.querySelector('#nl').innerHTML = r.missing ? stateBox('unknown', 'This page needs a database update', 'Run <b>Update the Riyeser Link database</b> to switch it on.') : stateBox('error', 'Couldn’t load', esc(X.plain(r.e))); return; }
+    const r = await soft(X.api.notifications()); if (!r.ok) { m.querySelector('#nl').innerHTML = r.missing ? stateBox('unknown', 'This page needs a database update', 'Run <b>Update the Riyeser Link Chat database</b> to switch it on.') : stateBox('error', 'Couldn’t load', esc(X.plain(r.e))); return; }
     draw(r.v);
   }
   function bell(n) { const b = document.getElementById('bell2'); if (!b) return; const c = b.querySelector('.bn2'); c.textContent = n > 99 ? '99+' : String(n || ''); c.hidden = !n; b.setAttribute('aria-label', n ? `Notifications: ${n} unread` : 'Notifications'); }
@@ -638,12 +638,12 @@
       <section class="card2" id="wf">${skeletonRows(6)}</section><section class="card2" id="wfp">${skeletonRows(4)}</section>`);
     m.querySelector('#wfd').onchange = (e) => websiteFunnel({ days: Number(e.target.value) });
     const r = await soft(X.api.websiteFunnel(days)); const el = m.querySelector('#wf'); if (!el || !document.body.contains(el)) return;
-    if (!r.ok) { const msg = r.missing ? stateBox('unknown', 'This page needs a database update', 'Run <b>Update the Riyeser Link database</b> to switch it on.') : stateBox(/role can/.test(X.plain(r.e)) ? 'denied' : 'error', /role can/.test(X.plain(r.e)) ? 'You don’t have access to this report' : 'Couldn’t load', esc(X.plain(r.e)));
+    if (!r.ok) { const msg = r.missing ? stateBox('unknown', 'This page needs a database update', 'Run <b>Update the Riyeser Link Chat database</b> to switch it on.') : stateBox(/role can/.test(X.plain(r.e)) ? 'denied' : 'error', /role can/.test(X.plain(r.e)) ? 'You don’t have access to this report' : 'Couldn’t load', esc(X.plain(r.e)));
       el.innerHTML = msg; m.querySelector('#wfp').innerHTML = ''; return; }
     const v = r.v; const S = v.sources || {};
     const steps = [['Visits', v.visits, S.visits], ['Product page views', v.product_views, S.visits], ['Download button presses', v.download_clicks, S.clicks],
       ['Download requests', v.download_requests, S.download_requests], ['Installs (first start)', v.installs, S.installs], ['Installs linked to a business', v.linked_installs, S.installs],
-      ['Start free presses', v.trial_clicks, S.clicks], ['Sign-up screen opened', v.signup_views, 'Riyeser Link sign-up'], ['New businesses', v.registrations, S.registrations], ['Buy presses', v.buy_clicks, S.clicks], ['Paying businesses', v.paying, S.paying],
+      ['Start free presses', v.trial_clicks, S.clicks], ['Sign-up screen opened', v.signup_views, 'Riyeser Link Chat sign-up'], ['New businesses', v.registrations, S.registrations], ['Buy presses', v.buy_clicks, S.clicks], ['Paying businesses', v.paying, S.paying],
       ['Contact presses', v.contact_clicks, S.clicks], ['Support requests', v.support_requests, 'support tickets']];
     const top = Math.max(1, ...steps.map((x) => Number(x[1]) || 0));
     el.innerHTML = `<h2>Last ${X.num(v.days)} days <small>Live · ${esc(loadedAt(t0))}</small></h2><ol class="wf2">${steps.map(([l, n, src]) => `<li><span class="wf2l">${esc(l)}<small>${esc(src || '')}</small></span>
@@ -658,7 +658,7 @@
       <section class="card2" id="pl">${skeletonRows(8)}</section>`);
     const [cat, r] = await Promise.all([fetch((X.DEMO ? '' : '') + '/assets/catalogue.json').then((x) => (x.ok ? x.json() : null)).catch(() => null), soft(X.api.productListings())]);
     const el = m.querySelector('#pl'); if (!el || !document.body.contains(el)) return;
-    if (!r.ok) { el.innerHTML = r.missing ? stateBox('unknown', 'This page needs a database update', 'Run <b>Update the Riyeser Link database</b> to switch it on.') : stateBox(/role can/.test(X.plain(r.e)) ? 'denied' : 'error', /role can/.test(X.plain(r.e)) ? 'You don’t have access to this list' : 'Couldn’t load', esc(X.plain(r.e))); return; }
+    if (!r.ok) { el.innerHTML = r.missing ? stateBox('unknown', 'This page needs a database update', 'Run <b>Update the Riyeser Link Chat database</b> to switch it on.') : stateBox(/role can/.test(X.plain(r.e)) ? 'denied' : 'error', /role can/.test(X.plain(r.e)) ? 'You don’t have access to this list' : 'Couldn’t load', esc(X.plain(r.e))); return; }
     if (!cat || !Array.isArray(cat.products)) { el.innerHTML = stateBox('unknown', 'The product list isn’t available', 'It comes from the website build (assets/catalogue.json).'); return; }
     const L = Object.fromEntries((r.v.items || []).map((x) => [x.product, x])); const can = r.v.can_manage;
     const COL = { free: 'Free Tools', pro: 'Pro Tools', business: 'Business Suite' };

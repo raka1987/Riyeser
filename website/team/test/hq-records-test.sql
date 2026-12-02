@@ -21,8 +21,8 @@ select public.create_team('Customer Shop', 'Cara') as ws \gset
 
 -- 1. an incident: made by the Owner, an internal note and a public update; only the public parts reach the status page
 select pg_temp.as_user('c0000000-0000-4000-8000-000000000001');
-select public.hq_record_save('incident', null, jsonb_build_object('title', 'Riyeser Link calls dropping', 'priority', 'urgent',
-  'workspace_id', :'ws', 'data', jsonb_build_object('service', 'Riyeser Link calls', 'impact', 'major', 'public', true,
+select public.hq_record_save('incident', null, jsonb_build_object('title', 'Riyeser Link Chat calls dropping', 'priority', 'urgent',
+  'workspace_id', :'ws', 'data', jsonb_build_object('service', 'Riyeser Link Chat calls', 'impact', 'major', 'public', true,
   'public_title', 'Some calls are dropping', 'cause', 'TURN server restarted (internal)', 'secret_field', 'dropped', 'tickets', 'T-1, T-2, T-1')), 'Started 9:10am') ->> 'id' as inc \gset
 select set_config('x.inc', :'inc', false);
 do $$ declare r json; begin

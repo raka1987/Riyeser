@@ -55,7 +55,7 @@ const PRODUCTS = [
   { id: 'pos', display: 'Riyeser POS', asset: 'RiyeserPOS-Setup.exe', args: ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CLOSEAPPLICATIONS'] },
   // Riyeser Link was called Riyeser Team (same app): Windows lists it under either name. M3: its release file is
   // RiyeserLink-Setup.exe; releases also keep RiyeserTeam-Setup.exe (the old download links and older Centrals).
-  { id: 'team', display: 'Riyeser Link', also: ['Riyeser Team'], asset: 'RiyeserLink-Setup.exe', oldAsset: 'RiyeserTeam-Setup.exe', args: ['/S'] },
+  { id: 'team', display: 'Riyeser Link Chat', also: ['Riyeser Link', 'Riyeser Team'], asset: 'RiyeserLink-Setup.exe', oldAsset: 'RiyeserTeam-Setup.exe', args: ['/S'] },
   // Installs for the whole PC (perMachine), so Windows asks for permission when it installs or updates (for its firewall
   // rule). elevate: Central starts its installer through the Windows permission prompt (install-run.js); started like
   // the others, Windows refuses it ("spawn EACCES", error 740) without ever showing the prompt.

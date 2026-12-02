@@ -1,9 +1,9 @@
 /* Riyeser HQ: the back office for running Riyeser. Riyeser staff only, with two-step sign-in.
-   Shows account information (companies, people counts, branches, linked PCs and versions, trials, Riyeser Link,
+   Shows account information (companies, people counts, branches, linked PCs and versions, trials, Riyeser Link Chat,
    downloads, notes), support tickets, refunds, free periods and the staff history. It never sees customers' chat
    messages, calls or books: the database only offers hq_ summaries. Support tickets are written to Riyeser, so HQ sees those.
    Every button is checked again by the database (hq_need); the website only hides what you can't do.
-   Runs on the Riyeser Link (formerly Riyeser Team) Supabase project (../link/config.js). With ?demo, or before it's set up, sample data. */
+   Runs on the Riyeser Link Chat (formerly Riyeser Team) Supabase project (../link/config.js). With ?demo, or before it's set up, sample data. */
 (() => {
   'use strict';
   const CFG = window.RIYESER_TEAM || {};
@@ -37,9 +37,9 @@
   // Role names by key: the built-in ones, plus custom roles from the database once HQ team or hq_me has loaded them.
   const ROLE_NAMES = Object.fromEntries(ROLES);
   const roleName = (r) => ROLE_NAMES[r] || (r && String(r).startsWith('c_') ? 'Custom role' : r);
-  // The paid programs A to Z (as everywhere else). 'calls' is Riyeser Link (chat, calls, desk phones, Link Office).
+  // The paid programs A to Z (as everywhere else). 'calls' is Riyeser Link Chat (chat only for now; calls and Link Office are off, 3 Dec 2026).
   // Riyeser Estimate ('estimate'): free for 90 days from first use, then US$20 a month (not part of any bundle).
-  const MODULES = [['basic', 'Accounting Basics'], ['plus', 'Accounting Plus'], ['bookings', 'Bookings'], ['calls', 'Riyeser Link'], ['payroll', 'Payroll'], ['pos', 'POS'], ['as_built', 'As Built'], ['estimate', 'Riyeser Estimate']];
+  const MODULES = [['basic', 'Accounting Basics'], ['plus', 'Accounting Plus'], ['bookings', 'Bookings'], ['calls', 'Riyeser Link Chat'], ['payroll', 'Payroll'], ['pos', 'POS'], ['as_built', 'As Built'], ['estimate', 'Riyeser Estimate']];
   const modName = (m) => (MODULES.find((x) => x[0] === m) || [m, m])[1];
   // Prices: US dollars a month per business (the same as riyeser_price() in team-chat.sql and website/prices.mjs).
   // Pricing v4: two plans. Any program of a plan brings the plan: Pro Tools (list 29, founding 15) and Business Suite
@@ -122,7 +122,7 @@
       ['support.escalate', 'Escalate tickets', 'Pass a ticket up a level, or send it back down.'],
       ['support.saved_replies', 'Manage saved replies', 'Add, change and retire the team\'s saved replies.'],
       ['support.diagnostics', 'Look up diagnostic reports', 'Read the report a PC sends with a ticket. Passwords and keys are already removed from it.'],
-      ['link.support', 'Riyeser Link phone help', 'Help with a customer\'s phones while they allow it (1 hour). Never shows a phone password.'],
+      ['link.support', 'Riyeser Link Chat phone help', 'Help with a customer\'s phones while they allow it (1 hour). Never shows a phone password.'],
       ['trials.view', 'See trial history', 'A PC\'s free-trial dates, from a ticket\'s report.']]],
     ['Emails and reports', [
       ['emails.view', 'See the email outbox', 'Which emails HQ has sent, and any that are held or failed.'],
@@ -193,7 +193,7 @@
     ['Website search performance', 'Search Console data for Website management', 'Google Search Console', 'Free', 'Verify riyeser.com in Search Console (a DNS record), a service account with read access'],
     ['Ad spend import', 'Campaign costs for Marketing & acquisition', 'Google Ads / Meta Ads exports', 'Free to import; the ads themselves cost what you spend', 'A CSV export each month, or API access to the ad accounts'],
     ['Provider costs import', 'Costs per product for Profitability', 'Supabase, Cloudflare, GitHub, PayPal invoices', 'Free', 'Monthly invoices or CSV exports from each provider'],
-    ['Live chat on riyeser.com', 'Customers chat with support from the website', 'Built in (Riyeser Link) or a provider such as Crisp', 'Built in: free; a provider from about US$25 a month', 'The owner chooses built in or a provider'],
+    ['Live chat on riyeser.com', 'Customers chat with support from the website', 'Built in (Riyeser Link Chat) or a provider such as Crisp', 'Built in: free; a provider from about US$25 a month', 'The owner chooses built in or a provider'],
   ];
   const permsOf = (s) => (s.role === 'owner' ? ROLE_PERMS.owner : [...new Set([...(ROLE_PERMS[s.role] || []), ...(s.perms_add || [])])].filter((p) => !(s.perms_remove || []).includes(p)));
   const LEVELS = { 1: 'Support', 2: 'Senior', 3: 'Management' };
@@ -204,7 +204,7 @@
   const TSTAT_ORDER = ['new', 'investigating', 'waiting_us', 'waiting_customer', 'done'];
   // The products a ticket can be about (support_products() in team-chat.sql), with an icon for the inbox.
   const PRODUCTS = [['central', 'Riyeser Central', '🏠'], ['accounting', 'Accounting', '📒'], ['invoices', 'Invoices', '🧾'], ['pos', 'POS', '🛒'], ['bookings', 'Bookings', '📅'],
-    ['payroll', 'Payroll', '🕒'], ['link', 'Riyeser Link', '💬'], ['linkoffice', 'Link Office', '☎️'], ['pdf', 'Riyeser PDF', '📕'], ['desk', 'Riyeser Documents', '🗂'],
+    ['payroll', 'Payroll', '🕒'], ['link', 'Riyeser Link Chat', '💬'], ['linkoffice', 'Link Office', '☎️'], ['pdf', 'Riyeser PDF', '📕'], ['desk', 'Riyeser Documents', '🗂'],
     ['website', 'riyeser.com', '🌐'], ['other', 'Something else', '❔']];
   const prodName = (p) => (PRODUCTS.find((x) => x[0] === p) || [p, p ? 'Something else' : 'Not set'])[1];
   const prodIcon = (p) => (PRODUCTS.find((x) => x[0] === p) || [0, 0, '🎧'])[2];
@@ -212,7 +212,7 @@
   const PRODUCT_APPS = { central: ['central'], accounting: ['accounting', 'accounting-basics'], invoices: ['invoices'], pos: ['pos'], bookings: ['bookings'], payroll: ['payroll'],
     link: ['team'], linkoffice: ['linkoffice'], pdf: ['pdf'], desk: ['desk'] };
   const APP_NAMES = { central: 'Central', accounting: 'Accounting Plus', 'accounting-basics': 'Accounting Basics', invoices: 'Invoices', pos: 'POS', bookings: 'Bookings', payroll: 'Payroll',
-    team: 'Riyeser Link', linkoffice: 'Link Office', pdf: 'PDF', desk: 'Documents', services: 'As Built', estimate: 'Estimate' };
+    team: 'Riyeser Link Chat', linkoffice: 'Link Office', pdf: 'PDF', desk: 'Documents', services: 'As Built', estimate: 'Estimate' };
   // "3:00 pm Fri" (this week) or "3:00 pm Fri 5 Dec"
   const dueText = (t) => { const d = new Date(t); const tm = d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }).replace(/\s?([ap])\.?m\.?/i, ' $1m').toLowerCase();
     const wd = d.toLocaleDateString('en-AU', { weekday: 'short' }); const soon = Math.abs(d - Date.now()) < 6 * 864e5;
@@ -453,7 +453,7 @@
       return { id: 'r' + recNo, kind, ref: `${k.prefix}-${recNo++}`, title, status, priority: extra.priority || 'normal', owner: extra.owner || null, due_at: extra.due_at || null, workspace_id: extra.ws || null,
         data: extra.data || {}, created_by: extra.by || 's1', created_at: at, updated_at: at, closed_at: k.closed.includes(status) ? at : null, timeline: [{ at, by: 'Sam', body: 'Made: ' + title, public: false }, ...(extra.timeline || [])] }; };
     const recs = [
-      mkRec('incident', 'Riyeser Link calls dropping between branches', 'identified', { priority: 'urgent', owner: 's4', at: t(0.1), data: { service: 'Riyeser Link calls', impact: 'major', public: true, public_title: 'Some calls between branches are dropping', customers_affected: 'Businesses with two or more branches', tickets: ['T-10239'] },
+      mkRec('incident', 'Riyeser Link Chat calls dropping between branches', 'identified', { priority: 'urgent', owner: 's4', at: t(0.1), data: { service: 'Riyeser Link Chat calls', impact: 'major', public: true, public_title: 'Some calls between branches are dropping', customers_affected: 'Businesses with two or more branches', tickets: ['T-10239'] },
         timeline: [{ at: t(0.08), by: 'Senior Sione', body: 'We know some calls between branches are dropping and are fixing it.', public: true }, { at: t(0.07), by: 'Senior Sione', body: 'Backup relay restarted; watching the error rate.', public: false }] }),
       mkRec('incident', 'Email sending delayed', 'resolved', { at: t(3), data: { service: 'Email delivery', impact: 'minor', public: true, public_title: 'Emails were slow to arrive' } }),
       mkRec('known_issue', 'POS receipt prints twice after update', 'workaround', { owner: 's2', data: { product: 'POS', versions: '2.11.8', workaround: 'Turn off "Print on save" until 2.11.9', tickets: ['T-10236', 'T-10240'], bug: 'BUG-1004' } }),
@@ -480,10 +480,10 @@
     // payments in the demo: Harbour Cafe pays by PayPal, Sample Plumbing has a bank transfer invoice waiting, one PayPal payment failed
     let entity = { name: 'Riyeser', address: '', tax_label: 'ABN', tax_number: '', email: 'info@riyeser.com', bank: { account_name: '', bank_name: '', bsb: '', account_number: '', swift: '', note: '' } };
     const bOrders = [
-      { id: 'o1', workspace_id: 'w2', ref: 'RI-10002', method: 'paypal', modules: ['basic', 'pos', 'calls'], module_names: ['Accounting Basics', 'POS', 'Riyeser Link'], bundle: 'shop', people: 9, billing: 'monthly', amount: 143, first_amount: null, total: 143, status: 'active', paypal_id: '…7Q2X9K', paypal_env: 'sandbox', next_charge_at: t(-12), paid_through: t(-12).slice(0, 10), created_at: t(18) },
+      { id: 'o1', workspace_id: 'w2', ref: 'RI-10002', method: 'paypal', modules: ['basic', 'pos', 'calls'], module_names: ['Accounting Basics', 'POS', 'Riyeser Link Chat'], bundle: 'shop', people: 9, billing: 'monthly', amount: 143, first_amount: null, total: 143, status: 'active', paypal_id: '…7Q2X9K', paypal_env: 'sandbox', next_charge_at: t(-12), paid_through: t(-12).slice(0, 10), created_at: t(18) },
       { id: 'o2', workspace_id: 'w1', ref: 'RI-10003', method: 'bank', modules: ['plus', 'payroll'], module_names: ['Accounting Plus', 'Payroll'], people: 5, billing: 'monthly', amount: 92, first_amount: 46, early_bird: true, total: 46, status: 'pending', due_date: t(-9).slice(0, 10), created_at: t(5) },
       { id: 'o3', workspace_id: 'g12', ref: 'RI-10001', method: 'paypal', modules: ['basic'], module_names: ['Accounting Basics'], people: 3, billing: 'monthly', amount: 25, total: 25, status: 'payment_failed', paypal_id: '…H8LM3P', paypal_env: 'sandbox', grace_until: t(-5).slice(0, 10), paid_through: t(1).slice(0, 10), next_charge_at: t(-2), created_at: t(40), updated_at: t(2) }];
-    const bPays = [{ id: 1, workspace_id: 'w2', order_ref: 'RI-10002', ref: 'RR-10002', method: 'paypal', status: 'completed', amount: 143, currency: 'USD', at: t(18), period_to: t(-12).slice(0, 10), provider_ref: '…4T7Y2A', module_names: ['Accounting Basics', 'POS', 'Riyeser Link'] },
+    const bPays = [{ id: 1, workspace_id: 'w2', order_ref: 'RI-10002', ref: 'RR-10002', method: 'paypal', status: 'completed', amount: 143, currency: 'USD', at: t(18), period_to: t(-12).slice(0, 10), provider_ref: '…4T7Y2A', module_names: ['Accounting Basics', 'POS', 'Riyeser Link Chat'] },
       { id: 2, workspace_id: 'g12', order_ref: 'RI-10001', ref: 'RR-10001', method: 'paypal', status: 'completed', amount: 25, currency: 'USD', at: t(31), period_to: t(1).slice(0, 10), provider_ref: '…9K2W1D', module_names: ['Accounting Basics'] },
       { id: 3, workspace_id: 'g12', order_ref: 'RI-10001', ref: null, method: 'paypal', status: 'failed', amount: 25, currency: 'USD', at: t(2), note: 'PayPal couldn\'t take the payment.', module_names: ['Accounting Basics'] },
       { id: 4, workspace_id: 'g20', order_ref: 'RI-10004', ref: 'RR-10003', method: 'bank', status: 'completed', amount: 25, currency: 'USD', at: t(4), period_to: t(-26).slice(0, 10), provider_ref: 'ANZ 55120', module_names: ['Bookings'] }];
@@ -536,7 +536,7 @@
       let m = planOf(mods, people, l.seats.tills || 1, !!l.early_bird).total;
       if (mods.some((x) => x === 'basic' || x === 'plus')) m += l.extra_companies * PRICE.extra_company;
       if (l.billing === 'yearly') m *= 10 / 12; return Math.round(m * 100) / 100; }
-    // Demo file storage (Riyeser Link files): 20 GB, plus extra granted here (nothing new uploads while Link is off).
+    // Demo file storage (Riyeser Link Chat files): 20 GB, plus extra granted here (nothing new uploads while Link is off).
     const extraGb = {};
     function demoStorage(ws) { const c = cos.find((x) => x.id === ws); const l = demoLicence(ws); const plus = !!(l.modules.calls && l.modules.calls.active);
       const used = ws === 'w2' ? Math.round(20 * 0.875 * GB)   // Harbour Cafe: nearly full, for "Storage over 80%"
@@ -1358,7 +1358,7 @@
       const lv = await api.aal();
       if (lv.currentLevel !== 'aal2') {
         if (lv.nextLevel === 'aal2') return gate('', 'code');
-        return blocked('<h1>Enable two-factor authentication first</h1><p>Riyeser HQ needs two-step sign-in. Open <a href="/link/">Riyeser Link</a>, click <b>🔐 Security</b> and turn it on, then come back and sign in again.</p>');
+        return blocked('<h1>Enable two-factor authentication first</h1><p>Riyeser HQ needs two-step sign-in. Open <a href="/link/">Riyeser Link Chat</a>, click <b>🔐 Security</b> and turn it on, then come back and sign in again.</p>');
       }
       await loadMe();
       if (!S.me || !S.me.active) return blocked('<h1>Not Riyeser HQ staff</h1><p>This account isn\'t on the Riyeser HQ team. Ask a Riyeser HQ owner to add you.</p>');
@@ -1660,7 +1660,7 @@
       </div><div class="opsr">${systemHealthCard(off, a)}${handoverCard(ho)}</div></div>
       ${o ? `<h3 class="h3 sect">Riyeser at a glance${o.include_test === false ? ' <small class="muted">· test accounts left out</small>' : ''}</h3><div class="tiles">${tile('Companies', num(o.companies), `+${num(o.companies_7d)} this week · +${num(o.companies_30d)} in 30 days`)}
           ${tile('People', num(o.people), 'in all companies')}${tile('Linked PCs', num(o.pcs), `${num(o.pcs_active_7d)} active this week`)}
-          ${tile('Riyeser Link', num(o.calls_paid) + ' paid', `${num(o.calls_trial)} on the free trial`)}</div>
+          ${tile('Riyeser Link Chat', num(o.calls_paid) + ' paid', `${num(o.calls_trial)} on the free trial`)}</div>
         <div class="grid g3 ovcharts"><div class="card"><h3>New companies per week</h3>${columnChart(wk, (r) => r.label, (r) => Number(r.companies), 'companies')}</div>
           <div class="card"><h3>Riyeser Central versions in use <small>· PCs seen in 30 days</small></h3>${barList(o.versions || [], (r) => r.version, (r) => Number(r.pcs))}</div>
           <div class="card"><h3>Companies by country</h3>${barList(o.countries || [], (r) => r.country, (r) => Number(r.companies))}
@@ -1751,8 +1751,8 @@
     const check = (v) => (v === true ? '<span class="ck ok">✓</span>' : v === false ? '<span class="ck no">✗</span>' : '<span class="ck un">?</span>');
     const has = (x, ids) => ids.some((id) => (x.installed || []).includes(id));
     const lists = (x) => [['POS', ['pos'], [['Outlet set up', null], ['Products added', null], ['Test sale', null]]],
-      ['Riyeser Link', ['team'], [['Extensions registered', null], ['Test call', null]]], ['Accounting', ['accounting-basics', 'accounting'], [['First invoice', null]]]]
-      .map(([n, ids, items]) => `<div class="chk"><b>${n}</b><div>${check(has(x, ids))} Installed on a PC</div>${items.map(([l]) => `<div>${check(null)} ${l} <small class="muted">${n === 'Riyeser Link' ? 'unknown until Link Office reports it' : 'not reported yet'}</small></div>`).join('')}</div>`).join('');
+      ['Riyeser Link Chat', ['team'], [['Extensions registered', null], ['Test call', null]]], ['Accounting', ['accounting-basics', 'accounting'], [['First invoice', null]]]]
+      .map(([n, ids, items]) => `<div class="chk"><b>${n}</b><div>${check(has(x, ids))} Installed on a PC</div>${items.map(([l]) => `<div>${check(null)} ${l} <small class="muted">${n === 'Riyeser Link Chat' ? 'unknown until Link Office reports it' : 'not reported yet'}</small></div>`).join('')}</div>`).join('');
     m.querySelector('#sl').innerHTML = `<div class="tiles">${STAGES.slice(1).map(([k, l]) => tile(l, num(done(k)), `of ${num(all.length)} sign-ups (${all.length ? Math.round((done(k) / all.length) * 100) : 0}%)`)).join('')}</div>
       <div class="card scroll"><table class="tbl sutbl" id="sutbl"><tr><th>Business</th>${STAGES.map(([, l]) => `<th class="c">${l}</th>`).join('')}<th>Blocking go-live</th><th>Assigned to</th><th></th></tr>
       ${rows.map((x) => { const st = stagesOf(x); const blk = STAGES.find(([k]) => !st[k]);
@@ -1907,7 +1907,7 @@
         ${list.map((x) => `<tr><td><button class="lnk" data-goco="${esc(x.workspace_id)}" data-cptab="money">${esc(x.business || 'A business')}</button></td><td class="nowrap">${esc(x.ref)}<small>${esc(x.billing || '')}</small></td>
           <td>${kind(x)}</td><td>${esc(String(x.status).replace('_', ' '))}</td><td class="r nowrap">${money(x.first_amount != null && x.first_amount < x.amount ? x.first_amount : x.amount)}${x.first_amount != null && x.first_amount < x.amount ? `<small>then ${money(x.amount)}</small>` : ''}</td>
           <td class="nowrap">${x.next_charge_at ? esc(day(x.next_charge_at)) : '—'}</td><td>${x.older_prices ? '<span class="pill warn">Older price list</span>' : `Version ${esc(String(x.price_version || 1))}`}</td></tr>`).join('')}</tbody></table>
-        <p class="muted small">Practice ones: <b>Clear practice payments</b> above (Owner). A live test subscription: the business's owner cancels it in Riyeser Link → Billing, which also cancels it at PayPal.</p>`
+        <p class="muted small">Practice ones: <b>Clear practice payments</b> above (Owner). A live test subscription: the business's owner cancels it in Riyeser Link Chat → Billing, which also cancels it at PayPal.</p>`
         : '<p class="muted small" id="ppSubsNone">None. No PayPal subscription can charge anyone.</p>'}</div>`;
   }
   async function payments() {
@@ -1994,7 +1994,7 @@
   const CCOLS = [['name', 'Business'], ['owner', 'Business owner'], ['phone', 'Phone'], ['plan', 'Plan'], ['trial', 'Trial ends'], ['last_active', 'Last active'], ['tickets', 'Tickets'], ['status', 'Status']];
   const SORT_DESC_FIRST = { plan: true, last_active: false, tickets: true, created: true };
   const PER_PAGE = 50;
-  const planCell = (c) => (c.paid_n == null ? (c.calls_paid_until && new Date(c.calls_paid_until) > new Date() ? '<span class="pill ok">Riyeser Link paid</span>' : '<span class="pill">—</span>')
+  const planCell = (c) => (c.paid_n == null ? (c.calls_paid_until && new Date(c.calls_paid_until) > new Date() ? '<span class="pill ok">Riyeser Link Chat paid</span>' : '<span class="pill">—</span>')
     : c.paid_n > 0 ? `<span class="pill ok">${c.paid_n} paid</span><small>${esc((c.paid || []).map(modName).join(', '))}</small>`
     : c.trial_n > 0 ? '<span class="pill">Trial</span>' : '<span class="pill">Free</span>');
   async function companies() {
@@ -2074,7 +2074,7 @@
   function closePanel() { document.querySelectorAll('.modal').forEach((x) => x.remove()); }
   const HIST_ACTS = { 'account.kind': 'marked an account as test, demo, internal or customer', 'billing.bank_paid': 'marked a bank transfer paid', 'billing.practice_cleared': 'cleared practice (test) payments', 'billing.practice_restored': 'put practice (test) payments back', 'billing.doc_resent': 'sent an invoice or receipt again', 'billing.entity_changed': 'changed the billing entity (bank details)',
     'billing.entity_proposed': 'proposed a billing entity change (old two-person rule)', 'billing.entity_rejected': 'turned down a billing entity change (old two-person rule)',
-    'billing.entity_replaced': 'replaced a waiting billing entity change (old two-person rule)', 'link.new_password': 'asked Link Office for a new phone password (nobody sees it)', 'customer.viewed': 'opened the company', 'company.viewed': 'opened the company', 'note.added': 'added a note', 'calls.paid_until': 'changed Riyeser Link paid-until',
+    'billing.entity_replaced': 'replaced a waiting billing entity change (old two-person rule)', 'link.new_password': 'asked Link Office for a new phone password (nobody sees it)', 'customer.viewed': 'opened the company', 'company.viewed': 'opened the company', 'note.added': 'added a note', 'calls.paid_until': 'changed Riyeser Link Chat paid-until',
     'licence.module': 'changed a licence', 'licence.plan': 'changed a plan', 'licence.storage': 'granted extra file storage', 'staff.added': 'added HQ staff', 'staff.changed': 'changed HQ staff', 'staff.permissions': 'changed HQ permissions',
     'staff.owner_made': 'made an HQ owner (SQL Editor)', 'ticket.viewed': 'opened a ticket', 'ticket.replied': 'replied to a ticket', 'ticket.note': 'added an internal note',
     'ticket.status': 'changed a ticket\'s status', 'ticket.priority': 'changed a ticket\'s priority', 'ticket.assigned': 'assigned a ticket', 'ticket.escalated': 'escalated a ticket',
@@ -2094,12 +2094,12 @@
   // ------------------------------------------------------------------ the customer page (#/company/<id>/<tab>)
   const CPTABS = [['overview', 'Overview'], ['programs', 'Programs'], ['pcs', 'PCs & programs'], ['people', 'People'], ['conversations', 'Conversations'],
     ['money', 'Money'], ['history', 'History'], ['link', 'Link']];
-  // Free programs (Riyeser Link is a paid program since pricing v2: it's the 'calls' row in the paid list)
+  // Free programs (Riyeser Link Chat is a paid program since pricing v2: it's the 'calls' row in the paid list)
   const FREE_PROGRAMS = [['central', 'Riyeser Central'], ['invoices', 'Invoices'], ['pdf', 'PDF'], ['desk', 'Documents']];
   // Riyeser Central's name for each program (desktop/src/central/updates.js)
   const MOD_APP = { basic: 'accounting-basics', plus: 'accounting', payroll: 'payroll', pos: 'pos', bookings: 'bookings', as_built: 'services', calls: 'team', estimate: 'estimate' };
   const APP_NAME = { central: 'Central', 'accounting-basics': 'Accounting Basics', accounting: 'Accounting Plus', payroll: 'Payroll', pos: 'POS', bookings: 'Bookings',
-    services: 'As Built', team: 'Riyeser Link', linkoffice: 'Link Office', invoices: 'Invoices', pdf: 'PDF', desk: 'Documents', estimate: 'Estimate' };
+    services: 'As Built', team: 'Riyeser Link Chat', linkoffice: 'Link Office', invoices: 'Invoices', pdf: 'PDF', desk: 'Documents', estimate: 'Estimate' };
   const QWHY_PAID = [['payment', 'Payment received'], ['customer_asked', 'The customer asked'], ['non_payment', 'Not paid'], ['correction', 'Fixing a mistake'], ['other', 'Other']];
   const daysPill = (n) => (n == null ? '' : `<span class="pill ${n <= 7 ? 'bad' : n <= 30 ? 'warn' : 'ok'}">${n <= 0 ? 'today' : `${num(n)} day${n === 1 ? '' : 's'}`}</span>`);
   const daysSince = (t) => (t ? Math.floor((Date.now() - new Date(t)) / 864e5) : null);
@@ -2343,11 +2343,11 @@
       ${storageCard(c.storage, manage)}
       ${X && X.offers && X.offers.length ? `<div class="card scroll" id="offCard" style="margin-top:14px"><h3>Free periods <small>· ${X.offers.length}</small></h3>${offersTable(X.offers)}</div>` : ''}`;
   }
-  // Riyeser Link file storage: used out of the limit, and Grant extra storage (licences.manage, with a reason).
+  // Riyeser Link Chat file storage: used out of the limit, and Grant extra storage (licences.manage, with a reason).
   function storageCard(st, manage) {
     if (!st) return '';
     const pct = Math.max(0, Math.min(100, Number(st.pct) || 0));
-    return `<div class="card" id="storCard" style="margin-top:14px"><h3>File storage <small>· Riyeser Link chat files · ${st.plus ? '20 GB with Riyeser Link' : '20 GB, read-only while Riyeser Link is off'}${st.extra_gb ? ` + ${num(st.extra_gb)} GB extra` : ''}</small></h3>
+    return `<div class="card" id="storCard" style="margin-top:14px"><h3>File storage <small>· Link Chat files · ${st.plus ? '20 GB with Riyeser Link Chat' : '20 GB, read-only while Riyeser Link Chat is off'}${st.extra_gb ? ` + ${num(st.extra_gb)} GB extra` : ''}</small></h3>
       <div class="storrow"><b>${gbText(st.used)} of ${gbText(st.limit)} used</b><span class="pill${pct >= 80 ? ' warn' : ' ok'}">${Math.round(pct)}%</span></div>
       <div class="sbar${pct >= 80 ? ' warn' : ''}"><i style="width:${pct}%"></i></div>
       <p class="muted small">Over the limit, new uploads are refused with a plain message. Nothing is ever deleted automatically.</p>
@@ -2549,7 +2549,7 @@
     on('#cvMsg', () => messageCustomer()); on('#cvCall', logCall); on('#cvNote', () => addNote()); on('#addFree', addFreeTime);
     const nf = el.querySelector('#nf'); if (nf) nf.onsubmit = async (e) => { e.preventDefault(); const f = new FormData(nf);
       try { await api.noteAdd(id, { kind: 'note', body: String(f.get('body')).trim(), pinned: !!f.get('pin'), follow_up: String(f.get('fu') || '') || null }); await reloadCompany(); } catch (err) { alert(plain(err)); } };
-    on('#grantStor', () => dlg(`<h3>Grant extra storage</h3><p class="muted small">The total extra GB on top of the 20 GB that comes with Riyeser Link. It's in the HQ history.</p>
+    on('#grantStor', () => dlg(`<h3>Grant extra storage</h3><p class="muted small">The total extra GB on top of the 20 GB that comes with Riyeser Link Chat. It's in the HQ history.</p>
       <form id="gsf"><label class="f"><span>Extra storage (GB)</span><input name="gb" type="number" min="0" max="10000" step="1" required value="${(S.cp.storage && S.cp.storage.extra_gb) || 5}"></label>
       <label class="f"><span>Why</span><input name="why" required minlength="3" maxlength="300" placeholder="e.g. Lots of site drawings"></label><div id="gserr"></div>
       <div class="mfoot"><button type="button" class="btn" data-close>Cancel</button><button class="btn p">Grant</button></div></form>`, (d, close) => {
@@ -3340,7 +3340,7 @@
   const DL_STAFF_KEY = 'riyeser-hq-nocount';   // the website's download page reads it (build.mjs, STAFF_KEY)
   const DL_PROG = { central: 'Riyeser Central', documents: 'Riyeser Documents', desk: 'Riyeser Documents', pdf: 'PDF', payroll: 'Payroll', services: 'As Built',
     'accounting-basics': 'Accounting Basics', accounting: 'Accounting Plus', pos: 'POS', invoices: 'Invoices', bookings: 'Bookings', estimate: 'Estimate',
-    link: 'Riyeser Link', team: 'Riyeser Link', 'link-office': 'Link Office', linkoffice: 'Link Office' };
+    link: 'Riyeser Link Chat', team: 'Riyeser Link Chat', 'link-office': 'Link Office', linkoffice: 'Link Office' };
   const dlProg = (id) => DL_PROG[id] || id;
   const dlCountry = (() => { let dn = null; try { dn = new Intl.DisplayNames([navigator.language || 'en'], { type: 'region' }); } catch { /* old browser */ }
     return (c) => (!c ? 'Not known' : (dn && /^[A-Z]{2}$/.test(c) ? dn.of(c) : c)); })();
@@ -3363,7 +3363,7 @@
     let r = null;
     try { r = await api.realDownloads(st.r); } catch (e) {
       if (!missing(e)) throw e;
-      m.querySelector('#dl').innerHTML = '<div class="banner est">Real download counts need the latest team-chat.sql: run “Update the Riyeser Link database”, then “Deploy download counter” and “Publish website” (ops/RUNBOOK.md). GitHub’s raw counts are below.</div>';
+      m.querySelector('#dl').innerHTML = '<div class="banner est">Real download counts need the latest team-chat.sql: run “Update the Riyeser Link Chat database”, then “Deploy download counter” and “Publish website” (ops/RUNBOOK.md). GitHub’s raw counts are below.</div>';
       return;
     }
     m.querySelector('#dldates').textContent = `${day(r.from)} to ${day(r.to)}`;

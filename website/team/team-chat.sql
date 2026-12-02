@@ -1,4 +1,4 @@
--- Riyeser Link (formerly Riyeser Team): chat for each business, in its OWN Supabase project (not the As Built one).
+-- Riyeser Link Chat (formerly Riyeser Team): chat for each business, in its OWN Supabase project (not the As Built one).
 -- Only what people see was renamed: tables, functions and the 'calls' module keep their names, so this stays safe to re-run.
 -- Paste all of this into Supabase → SQL Editor → New query → Run. Safe to run again: it only adds what's missing.
 --
@@ -290,10 +290,10 @@ grant update (name) on public.workspaces to authenticated;
 grant update (display_name) on public.members to authenticated;
 grant update (name, topic) on public.channels to authenticated;   -- archiving goes through channel_archive (below)
 
--- ================================================================ Riyeser Link calls (was Team Calls, then Link Plus)
+-- ================================================================ Riyeser Link Chat calls (was Team Calls, then Link Plus)
 -- Calls between people in a team, and to a branch (rings everyone there; the first to answer takes it).
 -- The call itself goes directly between the two devices (WebRTC); these rows only carry the ringing and set-up.
--- Part of the paid Riyeser Link program (module 'calls'): free for the first 90 days, then while it's paid.
+-- Part of the paid Riyeser Link Chat program (module 'calls'): free for the first 90 days, then while it's paid.
 -- Riyeser sets that when a business pays:  update public.workspaces set calls_paid_until = '2027-12-31' where id = '…';
 alter table public.workspaces add column if not exists calls_paid_until timestamptz;
 
@@ -906,7 +906,7 @@ grant execute on function public.former_members(uuid) to authenticated;
 
 
 -- ================================================================ Riyeser HQ (for Riyeser's own staff)
--- The back office for running Riyeser: companies, linked PCs and versions, trials, Riyeser Link, downloads, notes.
+-- The back office for running Riyeser: companies, linked PCs and versions, trials, Riyeser Link Chat, downloads, notes.
 -- PRIVACY: HQ only sees account information. Nothing here reads customers' messages, chats, calls or books.
 -- Staff need two-step sign-in. Make yourself the first owner in Supabase's SQL Editor (not from the website):
 --   select public.hq_make_owner('you@example.com', 'Your name');
@@ -1443,7 +1443,7 @@ grant execute on function public.hq_me(), public.hq_overview(), public.hq_compan
 grant execute on function public.hq_record_downloads(text, jsonb) to anon, authenticated;
 
 -- ================================================================ Licences online (per company, per program)
--- Paid programs: basic (Accounting Basics), plus (Accounting Plus), bookings, calls (Riyeser Link: chat, calls, desk phones
+-- Paid programs: basic (Accounting Basics), plus (Accounting Plus), bookings, calls (Riyeser Link Chat: chat, calls, desk phones
 -- and Riyeser Link Office; the id 'calls' is kept from when it was Link Plus), payroll, pos, as_built.
 -- Free programs (Central, Riyeser Documents, Invoices, PDF) aren't listed: they're always free.
 -- With no row, a program is on its free trial: 90 days from when the company joined Riyeser online.
@@ -1476,7 +1476,7 @@ alter table public.company_modules enable row level security;
 alter table public.company_plans enable row level security;
 revoke all on public.company_modules, public.company_plans from anon, authenticated;   -- read through company_licence()
 
--- Riyeser Link's users: everyone in the business who chats or takes calls, except one accountant or bookkeeper (job
+-- Riyeser Link Chat's users: everyone in the business who chats or takes calls, except one accountant or bookkeeper (job
 -- role 'bookkeeper', not the owner), who is free and never counts as a user.
 create or replace function public.link_people(ws uuid) returns int
   language sql stable security definer set search_path = public as $$
@@ -1547,13 +1547,13 @@ create or replace function public.team_features(ws uuid) returns json
     'calls_paid', (public.module_state(ws, 'calls') ->> 'status') = 'active' or coalesce(w.calls_paid_until > now(), false),
     'calls_paid_until', coalesce((public.module_state(ws, 'calls') ->> 'paid_until'), w.calls_paid_until::date::text),
     'trial_days_left', coalesce((public.module_state(ws, 'calls') ->> 'days_left')::int, 0),
-    -- Riyeser Link (pricing v2): chat, calls and phones are one paid program. Off: chat is read-only (nothing deleted).
+    -- Riyeser Link Chat (pricing v2): chat, calls and phones are one paid program. Off: chat is read-only (nothing deleted).
     'link', public.calls_allowed(ws), 'link_status', public.module_state(ws, 'calls') ->> 'status',
     'link_trial_ends', public.module_state(ws, 'calls') ->> 'trial_ends')
   from workspaces w where w.id = ws and public.is_member(ws)
 $$;
 
--- Riyeser Link off (its 90 days are over and it isn't paid): chat is read-only. Everything stays readable; nobody can
+-- Riyeser Link Chat off (its 90 days are over and it isn't paid): chat is read-only. Everything stays readable; nobody can
 -- send, edit or react until Link is added on the Riyeser home page. (Messages Riyeser itself adds are not affected.)
 drop policy if exists msg_send on public.messages;
 create policy msg_send on public.messages for insert to authenticated
@@ -1564,7 +1564,7 @@ drop policy if exists msg_edit on public.messages;
 create policy msg_edit on public.messages for update to authenticated
   using (user_id = auth.uid()) with check (user_id = auth.uid() and public.can_see_channel(channel_id) and public.calls_allowed(workspace_id));
 
--- Pricing v2, once: businesses that were using Riyeser Link chat for free get 90 days of Riyeser Link from the day this
+-- Pricing v2, once: businesses that were using Riyeser Link chat for free get 90 days of Riyeser Link Chat from the day this
 -- file is first run with it (so nobody is locked out straight away). Re-running never resets it (riyeser_once marker).
 -- Businesses already paying for it (Link Plus) keep what they have; a longer trial is never shortened.
 create table if not exists public.riyeser_once (key text primary key, at timestamptz not null default now());
@@ -1641,7 +1641,7 @@ begin perform hq_set_module(ws, 'calls', 'active', null, until); end $$;
 -- Free programs (Central) cost 0. Invoices, PDF and Riyeser Documents come with Pro Tools.
 create or replace function public.riyeser_price_defaults() returns jsonb language sql immutable as $$
   -- the two plans: Pro Tools (Accounting Basics, Estimate, As Built; Invoices, PDF and Documents when they're paid) and
-  -- Business Suite (Accounting Plus, Bookings, Riyeser Link, Payroll, POS); the founding price: the first founding_places
+  -- Business Suite (Accounting Plus, Bookings, Riyeser Link Chat, Payroll, POS); the founding price: the first founding_places
   -- businesses that pay get it for their first founding_months; users and POS registers included in each plan, then the
   -- extras; each program's old list price (pricing v3), kept for HQ's per-program figures (plans are what's charged)
   select jsonb_build_object('plan_pro', 29, 'plan_business', 49, 'plan_pro_founding', 15, 'plan_business_founding', 25, 'founding_places', 500, 'founding_months', 12, 'users_included', 5, 'extra_user', 5, 'tills_included', 2, 'extra_till', 15, 'extra_company', 10, 'basic', 10, 'plus', 20, 'bookings', 20, 'calls', 20, 'payroll', 20, 'pos', 20, 'as_built', 10, 'estimate', 10)
@@ -1744,7 +1744,7 @@ $$;
 -- One plan at list prices (US$), with its lines (pricing v4). Any Pro Tools program means the whole Pro Tools plan,
 -- any Business Suite program the whole Business Suite: one line each, at the plan's price (the founding price when
 -- founding), then US$5 for each user over 5 in that plan. users: {pro|business|module: count}; a plan counts the most
--- of its own key and its programs' keys (so Riyeser Link's people count in Business Suite), else people. POS has
+-- of its own key and its programs' keys (so Riyeser Link Chat's people count in Business Suite), else people. POS has
 -- unlimited cashiers: 2 registers (tills) included, then US$15 a register. Extra companies count only with Accounting.
 -- Yearly = 10 months. modules: every program the plans switch on. (The last argument was the early bird; now founding.)
 create or replace function public.riyeser_plan(mods text[], people int, users jsonb, tills int, extra_companies int, billing text, early_bird boolean)
@@ -1806,7 +1806,7 @@ create or replace function public.riyeser_people(ws uuid) returns int
   select greatest(public.link_people(ws), riyeser_price('users_included')::int + coalesce((select extra_users from company_plans where workspace_id = ws), 0))
 $$;
 -- The users per program for a business's estimate: what its plan says (from its last payment or HQ), else
--- riyeser_people; Riyeser Link never fewer than the people in it (the free accountant left out).
+-- riyeser_people; Riyeser Link Chat never fewer than the people in it (the free accountant left out).
 create or replace function public.riyeser_users(ws uuid) returns jsonb
   language sql stable security definer set search_path = public as $$
   select coalesce((select users from company_plans where workspace_id = ws and jsonb_typeof(users) = 'object'), '{}'::jsonb)
@@ -2305,7 +2305,7 @@ create or replace function public.support_products() returns text[] language sql
 $$;
 create or replace function public.product_label(p text) returns text language sql immutable as $$
   select case p when 'central' then 'Riyeser Central' when 'accounting' then 'Accounting' when 'invoices' then 'Invoices' when 'pos' then 'POS'
-    when 'bookings' then 'Bookings' when 'payroll' then 'Payroll' when 'link' then 'Riyeser Link' when 'linkoffice' then 'Link Office'
+    when 'bookings' then 'Bookings' when 'payroll' then 'Payroll' when 'link' then 'Riyeser Link Chat' when 'linkoffice' then 'Link Office'
     when 'pdf' then 'Riyeser PDF' when 'desk' then 'Riyeser Documents' when 'website' then 'riyeser.com' else 'Something else' end
 $$;
 create sequence if not exists public.support_diag_no start 4821;
@@ -3520,7 +3520,7 @@ create trigger no_delete before delete on public.offers for each row execute fun
 
 create or replace function public.module_label(m text) returns text language sql immutable as $$
   select case m when 'basic' then 'Accounting Basics' when 'plus' then 'Accounting Plus' when 'payroll' then 'Payroll' when 'pos' then 'POS'
-    when 'bookings' then 'Bookings' when 'as_built' then 'As Built' when 'calls' then 'Riyeser Link' when 'estimate' then 'Riyeser Estimate' else m end
+    when 'bookings' then 'Bookings' when 'as_built' then 'As Built' when 'calls' then 'Riyeser Link Chat' when 'estimate' then 'Riyeser Estimate' else m end
 $$;
 
 -- Apply a free period now (uses the licence functions). Returns {module: {was, now}}.
@@ -3886,7 +3886,7 @@ end $$;
 -- ===== Riyeser Link Office: status and phones =====
 -- Riyeser Link Office (the office phone system on one PC) reports how it's going every 5 minutes, and when a phone
 -- connects or is given to someone: the PC's name and version, the address to type into phones, the licence, counts,
--- the desk phones and the extensions. Owners and admins see it on the Phones page of Riyeser Link, and can send it
+-- the desk phones and the extensions. Owners and admins see it on the Phones page of Riyeser Link Chat, and can send it
 -- changes (give a phone to someone, add one by MAC address, Do not disturb, a new password). It checks for them
 -- every 30 seconds and says whether each worked. Riyeser support sees the same summary in HQ, and can make the same
 -- changes only for the hour after the customer presses "Let Riyeser help".
@@ -4134,7 +4134,7 @@ begin
         'type', case when e ->> 'type' = 'group' then 'group' else 'person' end,
         'registered', coalesce(link_int(e -> 'registered'), 0), 'desk_phones', coalesce(link_int(e -> 'desk_phones'), 0),
         'app_users', coalesce(link_int(e -> 'app_users'), 0), 'dnd', coalesce(link_bool(e -> 'dnd'), false),
-        'in_call', coalesce(link_bool(e -> 'in_call'), false),   -- "On a call" in Riyeser Link (yes or no only: no numbers or call details)
+        'in_call', coalesce(link_bool(e -> 'in_call'), false),   -- "On a call" in Riyeser Link Chat (yes or no only: no numbers or call details)
         'members', link_int(e -> 'members')) order by e ->> 'extension')
       from (select e from jsonb_array_elements(case when jsonb_typeof(p -> 'extensions') = 'array' then p -> 'extensions' else '[]' end) e
             where jsonb_typeof(e) = 'object' and e ->> 'extension' ~ '^[0-9]{2,4}$' limit 1000) x), '[]'::jsonb),
@@ -4452,8 +4452,8 @@ grant execute on function public.link_office_report(uuid, text, jsonb), public.l
   public.link_office_done(uuid, boolean, text, text, jsonb),
   public.link_command(uuid, text, text, jsonb), public.link_command_state(uuid), public.link_reveal_take(uuid), public.link_status(uuid),
   public.link_support_allow(uuid), public.link_support_end(uuid), public.hq_company_link(uuid) to authenticated;
--- ===== Riyeser Link: My phone =====
--- Everyone in a business gets "☎ My phone" in Riyeser Link: their extension, their own desk phone(s) from the latest
+-- ===== Riyeser Link Chat: My phone =====
+-- Everyone in a business gets "☎ My phone" in Riyeser Link Chat: their extension, their own desk phone(s) from the latest
 -- Riyeser Link Office heartbeat, the details to type into a phone, and Do not disturb for themselves.
 -- They can see their OWN extension's SIP password, the same safe way admins can: a one-off key in the browser tab,
 -- the office PC encrypts the password to it, and the scrambled copy is taken once, within 5 minutes, by the person who
@@ -4955,7 +4955,7 @@ declare q text := nullif(trim(coalesce(search, '')), ''); fl jsonb := coalesce(f
   f_plan text := nullif(fl ->> 'plan', ''); f_trial int; f_inactive int;
   f_tickets boolean := coalesce((fl ->> 'open_tickets')::boolean, false); f_follow boolean := coalesce((fl ->> 'follow_up')::boolean, false);
   f_mine boolean := coalesce((fl ->> 'mine')::boolean, false);
-  f_storage boolean := coalesce((fl ->> 'storage_80')::boolean, false);   -- Riyeser Link files over 80% of the limit
+  f_storage boolean := coalesce((fl ->> 'storage_80')::boolean, false);   -- Riyeser Link Chat files over 80% of the limit
 begin
   perform hq_need(array['customers.view']);
   f_trial := case when (fl ->> 'trial_days') ~ '^[0-9]{1,4}$' then (fl ->> 'trial_days')::int end;
@@ -5629,15 +5629,15 @@ grant execute on function public.support_report(uuid, jsonb), public.ticket_stil
 grant execute on function public.hq_support_inbox(text, text, jsonb), public.hq_ticket_set(uuid, jsonb), public.hq_ticket_next_update(uuid, timestamptz, uuid),
   public.hq_ticket_log_call(uuid, text, text, text), public.hq_diagnostic(text), public.hq_note_edit(bigint, text) to authenticated;
 
--- ===== Riyeser Link: workspace (presence, reactions, themes) =====
--- The Riyeser Link workspace (phase 1): who's available, emoji reactions, pinned chats, and files in chats.
+-- ===== Riyeser Link Chat: workspace (presence, reactions, themes) =====
+-- The Riyeser Link Chat workspace (phase 1): who's available, emoji reactions, pinned chats, and files in chats.
 -- Themes and accent colours are kept with each person's account (riyeser_prefs in their sign-in details), not here.
 -- Everything here only ever shows to people in the same business; files and reactions only to the people in that chat.
 -- Riyeser HQ has no way in to any of it. Nothing is ever deleted by this section. Safe to re-run.
 
 -- ---------------------------------------------------------------- presence: Available, Busy, Away, Do not disturb, Offline
 -- One row per person per business. The app writes it through link_presence_set (at most about once a minute, and when
--- something changes); "fresh" means a Riyeser Link window wrote it in the last 3 minutes, otherwise the person shows Offline.
+-- something changes); "fresh" means a Riyeser Link Chat window wrote it in the last 3 minutes, otherwise the person shows Offline.
 create table if not exists public.presence (
   workspace_id uuid not null references public.workspaces(id) on delete cascade,
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -5672,7 +5672,7 @@ begin
     away_since = case when excluded.status <> 'away' then null else coalesce(presence.away_since, now()) end;
 end $$;
 
--- Everyone's status in a business I'm in: link_presence, in "Riyeser Link: your status" below.
+-- Everyone's status in a business I'm in: link_presence, in "Riyeser Link Chat: your status" below.
 revoke all on function public.link_presence_set(uuid, text, text, text, boolean) from public, anon;
 grant execute on function public.link_presence_set(uuid, text, text, text, boolean) to authenticated;
 
@@ -5778,8 +5778,8 @@ end $$;
 drop trigger if exists messages_files_guard on public.messages;
 create trigger messages_files_guard before insert or update on public.messages for each row execute function public.messages_files_guard();
 
--- ---------------------------------------------------------------- file storage for each business (Riyeser Link files)
--- 20 GB per business with Riyeser Link (trial or paid), plus any extra HQ grants (extra_storage_gb). While Link is off,
+-- ---------------------------------------------------------------- file storage for each business (Riyeser Link Chat files)
+-- 20 GB per business with Riyeser Link Chat (trial or paid), plus any extra HQ grants (extra_storage_gb). While Link is off,
 -- nothing new can be uploaded (files already there stay, and can still be opened).
 -- An upload that would take the business over is refused (link_files_add below). Nothing is ever deleted automatically.
 alter table public.workspaces add column if not exists extra_storage_gb int not null default 0;
@@ -5787,7 +5787,7 @@ do $$ begin
   alter table public.workspaces add constraint workspaces_extra_storage_gb check (extra_storage_gb between 0 and 10000);
 exception when duplicate_object then null; end $$;
 
--- Bytes of Riyeser Link files the business has stored (people in it, and HQ staff).
+-- Bytes of Riyeser Link Chat files the business has stored (people in it, and HQ staff).
 create or replace function public.link_storage_used(ws uuid) returns bigint
   language plpgsql stable security definer set search_path = public as $$
 declare n bigint := 0;
@@ -5801,7 +5801,7 @@ begin
   end if;
   return n;
 end $$;
--- The business's limit in bytes: 20 GB with Riyeser Link, plus extra granted by HQ.
+-- The business's limit in bytes: 20 GB with Riyeser Link Chat, plus extra granted by HQ.
 create or replace function public.link_storage_limit(ws uuid) returns bigint
   language sql stable security definer set search_path = public as $$
   select case when public.is_member(ws) or public.hq_can('customers.view') or public.hq_can('licences.view')   -- FIX-07: not for other businesses
@@ -5896,7 +5896,7 @@ $$;
 revoke all on function public.licence_device_linked(uuid, uuid) from public, anon;
 grant execute on function public.licence_device_linked(uuid, uuid) to authenticated;
 
--- ===== Riyeser Link: the channel menu (rename, topic, members, mute, pin, leave, archive) =====
+-- ===== Riyeser Link Chat: the channel menu (rename, topic, members, mute, pin, leave, archive) =====
 -- Whoever made a channel, or the business's owner or an admin, can rename it, change its topic and archive it.
 -- Archiving hides a channel for everyone and makes it read-only; nothing is deleted and it can be brought back.
 -- #general is for the whole team: it can't be archived, renamed or left. Mute and Leave are for each person.
@@ -6276,7 +6276,7 @@ end $$;
 -- paid period): first_amount is the founding price and early_cycles how many payments get it (monthly: the months left of
 -- the 12; yearly: 1, with the months after the 12 at the list price). due_now: what the next payment is.
 -- users: {pro|business|module: users} (anyone missing: people); Business Suite counts at least everyone in the business
--- (Riyeser Link; the free accountant left out). tills: POS registers (2 included).
+-- (Riyeser Link Chat; the free accountant left out). tills: POS registers (2 included).
 -- PAYPAL-LIVE buy_now: "Buy now: start my paid plan today": the first payment is today, whatever is left of the free trial.
 drop function if exists public.billing_terms(uuid, text[], int, text);
 drop function if exists public.billing_terms(uuid, text[], int, text, jsonb, int);
@@ -7207,7 +7207,7 @@ revoke all on public.site_visits from public, anon, authenticated;
 -- (no policies: writing goes through track_visit, reading through hq_traffic)
 
 -- A website page's address, tidied ('/pricing.html' -> '/pricing', '/index.html' -> '/'), or null if it isn't one of
--- the website's pages (HQ, Riyeser Link, made-up addresses). Add new kinds of page here when the website gets them.
+-- the website's pages (HQ, Riyeser Link Chat, made-up addresses). Add new kinds of page here when the website gets them.
 create or replace function public.site_visit_path(p text) returns text language sql immutable as $$
   select case when x ~ '^/((downloads|help|pricing|programs|terms)|(help|industries|programs)/[a-z0-9][a-z0-9-]{0,40})?$' then x end
   from (select regexp_replace(regexp_replace(lower(split_part(split_part(left(coalesce(p, ''), 200), '?', 1), '#', 1)),
@@ -7357,10 +7357,10 @@ revoke all on function public.site_visit_path(text), public.site_visit_text(text
 grant execute on function public.track_visit(text, text, text, text, text, text, text, text, text, text) to anon, authenticated;
 grant execute on function public.hq_traffic(date, date) to authenticated;
 
--- ===== Riyeser Link: your status (Available, Busy / Do not disturb, At lunch, Away, Unavailable) =====
+-- ===== Riyeser Link Chat: your status (Available, Busy / Do not disturb, At lunch, Away, Unavailable) =====
 -- What people choose with one tap on their picture, optionally "until" a time (then it goes back to Available by itself).
--- "On a call" and "Offline" are never chosen: On a call shows while a call is going on, in the Riyeser Link app or on a
--- desk phone (Riyeser Link Office says yes or no for each extension, nothing more); Offline when Riyeser Link isn't open.
+-- "On a call" and "Offline" are never chosen: On a call shows while a call is going on, in the Riyeser Link Chat app or on a
+-- desk phone (Riyeser Link Office says yes or no for each extension, nothing more); Offline when Riyeser Link Chat isn't open.
 -- Busy / Do not disturb, At lunch and Unavailable don't ring: the database refuses to ring them, and the caller is told.
 -- Safe to re-run.
 alter table public.presence add column if not exists until_at timestamptz;
@@ -7410,7 +7410,7 @@ create or replace function public.link_rings(ws uuid, person uuid) returns boole
 $$;
 
 -- Everyone's status in a business I'm in. A chosen status whose "until" has passed reads as Available; desk_call says a
--- desk phone call is going on (shown as On a call even when their Riyeser Link isn't open).
+-- desk phone call is going on (shown as On a call even when their Riyeser Link Chat isn't open).
 do $$ begin
   if exists (select 1 from pg_proc where proname = 'link_presence' and pronamespace = 'public'::regnamespace
              and pg_get_function_result(oid) not like '%desk_call%') then
@@ -8736,12 +8736,12 @@ revoke all on function public.api_status(uuid, uuid), public.api_send_test(uuid,
 grant execute on function public.api_status(uuid, uuid), public.api_send_test(uuid, uuid, text), public.api_event_status(uuid, uuid, uuid)
   to authenticated;
 
--- ===== Riyeser Link: the channel menu, part 2 (mute for a while, a line in the chat for each change, members in the history) =====
+-- ===== Riyeser Link Chat: the channel menu, part 2 (mute for a while, a line in the chat for each change, members in the history) =====
 -- Safe to re-run. Members see a line in the chat when a channel changes ("Ana renamed #jobs to #site-jobs"); the change
 -- history (owners and admins) has each one too. Mute can be for 1 hour, 8 hours, until tomorrow, a week, or until turned back on.
 alter table public.channel_prefs add column if not exists muted_until timestamptz;   -- null: muted until turned back on
 
--- A line Riyeser Link adds to a chat (not a message anyone typed): kind + details; body is the same words for older apps.
+-- A line Riyeser Link Chat adds to a chat (not a message anyone typed): kind + details; body is the same words for older apps.
 alter table public.messages add column if not exists system jsonb;
 do $$ begin
   alter table public.messages add constraint messages_system_shape check (system is null or (jsonb_typeof(system) = 'object'
@@ -8753,7 +8753,7 @@ create or replace function public.messages_system_guard() returns trigger langua
 begin
   if tg_op = 'INSERT' then
     if new.system is not null and coalesce(current_setting('riyeser.system_line', true), '') <> 'on' then
-      raise exception 'Only Riyeser Link adds these lines to a chat.'; end if;
+      raise exception 'Only Riyeser Link Chat adds these lines to a chat.'; end if;
     return new;
   end if;
   if current_setting('riyeser.removing', true) = 'on' then
@@ -8931,7 +8931,7 @@ grant execute on function public.channel_mute_until(uuid, timestamptz), public.s
   public.channel_rename(uuid, text, text), public.channel_archive(uuid, boolean), public.channel_mute(uuid, boolean),
   public.channel_leave(uuid) to authenticated;
 
--- The lines Riyeser Link adds ("Ana renamed #jobs") don't count as unread messages.
+-- The lines Riyeser Link Chat adds ("Ana renamed #jobs") don't count as unread messages.
 create or replace function public.unread_counts(ws uuid) returns table (channel_id uuid, unread bigint)
   language sql stable security definer set search_path = public as $$
   select c.id, count(m.id)
@@ -8943,16 +8943,16 @@ create or replace function public.unread_counts(ws uuid) returns table (channel_
   group by c.id
 $$;
 
--- ================================================================ Riyeser Link: ring groups with chosen members
+-- ================================================================ Riyeser Link Chat: ring groups with chosen members
 -- Calling a branch's number (or a group's own number, e.g. Sales 300) rings only the people and shared desk phones
 -- the owner or an admin chose for it, never everyone in the branch by itself. Each group has:
---   * its members, in order: people (their Riyeser Link apps and desk phones ring together) and shared desk phones
---     (an extension on Riyeser Link Office that isn't a person in Riyeser Link, such as Reception 150)
+--   * its members, in order: people (their Riyeser Link Chat apps and desk phones ring together) and shared desk phones
+--     (an extension on Riyeser Link Office that isn't a person in Riyeser Link Chat, such as Reception 150)
 --   * how it rings: everyone chosen at once ('all'), one after another ('order', ring_seconds each), or one after
 --     another starting with the next person each time ('rotate')
 --   * if nobody answers within timeout_seconds: end as a missed call, try another group, or ring one person
 --     (voicemail is coming with Riyeser Link Office voicemail)
--- People on Busy / Do not disturb, At lunch, Unavailable or On a call are skipped (not rung). Riyeser Link has no
+-- People on Busy / Do not disturb, At lunch, Unavailable or On a call are skipped (not rung). Riyeser Link Chat has no
 -- business hours yet, so groups ring at any time.
 -- Upgrading: every branch that was there before gets a group with the people who were in the branch (so nothing
 -- changes on the day), marked needs_review so Management asks "Choose who answers each branch number" once.
@@ -9228,7 +9228,7 @@ create or replace function public.ring_group_plan(ws uuid, grp uuid) returns jso
 declare g ring_groups; ids uuid[]; ring uuid[] := '{}'; skipped jsonb := '[]'; u uuid; why text; n int; start int := 0;
 begin
   if not is_member(ws) then raise exception 'You''re not in that company.'; end if;
-  if not calls_allowed(ws) then raise exception 'Riyeser Link is paused, so calls are paused too.'; end if;
+  if not calls_allowed(ws) then raise exception 'Riyeser Link Chat is paused, so calls are paused too.'; end if;
   select * into g from ring_groups where id = grp and workspace_id = ws;
   if g.id is null then raise exception 'That ring group isn''t there any more.'; end if;
   select array_agg(rm.user_id order by rm.position, rm.id) into ids from ring_group_members rm
@@ -9577,7 +9577,7 @@ end $$;
 revoke all on function public.relay_sync(text, bigint, text, jsonb) from public;
 grant execute on function public.relay_sync(text, bigint, text, jsonb) to anon, authenticated;
 
--- ---------------------------------------------------------------- Link Office and Riyeser Link call these
+-- ---------------------------------------------------------------- Link Office and Riyeser Link Chat call these
 -- Everyone in the business: is the relay on, and which relays (in order) with their addresses and certificates.
 create or replace function public.link_relay_config(ws uuid) returns jsonb
   language plpgsql stable security definer set search_path = public as $$
@@ -9610,16 +9610,16 @@ declare o link_offices; exp bigint := floor(extract(epoch from now()))::bigint +
 begin
   if not public.link_office_acts_for(ws, link_relay_token.office_id) then raise exception 'Sign in as the business''s owner or an admin, or link this PC to the business, to connect to the relay.'; end if;
   select * into o from link_offices x where x.workspace_id = ws and x.office_id = link_relay_token.office_id;
-  if o.office_id is null then raise exception 'This Riyeser Link Office hasn''t been in touch with Riyeser Link yet. It will be within a few minutes.'; end if;
-  if not relay_enabled(ws) then raise exception 'The Riyeser relay is switched off for this business. Switch it on in Riyeser Link: Phones → Sites and the relay.'; end if;
-  if o.relay_revoked_at is not null then raise exception 'This office has been disconnected from the relay. An owner or admin can allow it again in Riyeser Link: Phones → Sites and the relay.'; end if;
+  if o.office_id is null then raise exception 'This Riyeser Link Office hasn''t been in touch with Riyeser Link Chat yet. It will be within a few minutes.'; end if;
+  if not relay_enabled(ws) then raise exception 'The Riyeser relay is switched off for this business. Switch it on in Riyeser Link Chat: Phones → Sites and the relay.'; end if;
+  if o.relay_revoked_at is not null then raise exception 'This office has been disconnected from the relay. An owner or admin can allow it again in Riyeser Link Chat: Phones → Sites and the relay.'; end if;
   k := relay_key('office-token');
   if k is null then raise exception 'The Riyeser relay isn''t set up yet.'; end if;
   return jsonb_build_object('office', o.office_id, 'gen', o.relay_gen, 'exp', exp, 'relays', relay_list(ws),
     'tokens', (select coalesce(jsonb_object_agg(x ->> 'id', relay_sign(k, jsonb_build_object('v', 1, 'r', x ->> 'id', 'ws', ws, 'o', o.office_id, 'g', o.relay_gen, 'exp', exp))), '{}')
                from jsonb_array_elements(relay_list(ws)) x));
 end $$;
--- Link Office tells Riyeser Link how its relay connection is (for the Phones page): every heartbeat and on change.
+-- Link Office tells Riyeser Link Chat how its relay connection is (for the Phones page): every heartbeat and on change.
 create or replace function public.link_relay_report(ws uuid, office_id text, state jsonb) returns void
   language plpgsql security definer set search_path = public as $$
 begin
@@ -12913,7 +12913,7 @@ $$;
 
 create or replace function public.module_label(m text) returns text language sql immutable as $$
   select case m when 'basic' then 'Accounting Basics' when 'plus' then 'Accounting Plus' when 'payroll' then 'Payroll' when 'pos' then 'POS'
-    when 'bookings' then 'Bookings' when 'as_built' then 'As Built' when 'calls' then 'Riyeser Link' when 'estimate' then 'Riyeser Estimate'
+    when 'bookings' then 'Bookings' when 'as_built' then 'As Built' when 'calls' then 'Riyeser Link Chat' when 'estimate' then 'Riyeser Estimate'
     when 'pro_assets' then 'Assets' when 'pro_desk' then 'Desk' when 'pro_sign' then 'Sign' when 'pro_inspect' then 'Inspect' when 'pro_vault' then 'Vault'
     when 'pro_reports' then 'Reports' when 'pro_fleet' then 'Fleet' when 'pro_compliance' then 'Compliance' when 'pro_automate' then 'Automate' when 'pro_draw' then 'Draw'
     when 'payment_test' then 'Payment test (US$1)' else m end
@@ -13465,7 +13465,7 @@ begin
     'installs', (select count(distinct install_id) from install_events where at >= f and kind = 'new' and not test),
     'linked_installs', (select count(distinct install_id) from install_events where at >= f and kind = 'new' and not test and workspace_id is not null),
     'trial_clicks', (select count(*) from site_events where at >= f and kind = 'trial_click'),
-    'signup_views', null,   -- not measured yet: Riyeser Link's sign-up screen doesn't report opening (needs consent wording first)
+    'signup_views', null,   -- not measured yet: Riyeser Link Chat's sign-up screen doesn't report opening (needs consent wording first)
     'registrations', (select count(*) from workspaces w where w.created_at >= f and w.account_kind = 'customer'),
     'buy_clicks', (select count(*) from site_events where at >= f and kind = 'buy_click'),
     'paying', (select count(distinct o.workspace_id) from billing_orders o join workspaces w on w.id = o.workspace_id
