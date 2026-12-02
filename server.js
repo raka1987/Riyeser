@@ -55,6 +55,7 @@ const bad = msg => { throw new HttpError(400, msg); };
 // always work, and nothing is deleted. The hosted site and demo mode (practice records) aren't checked.
 // app.locals.payrollLicence can be swapped in tests.
 const payLicence = require('./licence');
+const PR = require('./payrules');   // 2.5.0 overtime, weekend / night rates, public holidays
 app.locals.payrollLicence = payLicence.checker({ enforce: process.env.DESKTOP === '1' && !DEMO, ownDir: process.env.DATA_DIR || DATA_DIR });
 const licenceNow = () => app.locals.payrollLicence();
 // the free trial's stamp in the records file (trial-guard.js): once at start, then daily; never in demo mode
@@ -236,9 +237,9 @@ app.get('/api/public/info', (req, res) => { const s = getSettings(); res.json({ 
 // ---------------------------------------------------------------- staff: employees
 // on_timeclock left empty counts as "on the time clock": send it as 1 so the Staff form shows the box ticked
 // (an empty value showed unticked, and saving the form then took the person off the timesheets)
-const EMP_FIELDS = "id, name, username, role, position, phone, email, pay_type, pay_rate, tin, fnpf_no, bank_name, bank_account_name, bank_account, aliases, start_date, COALESCE(end_date, '') AS end_date, active, created_at, clock_pin, COALESCE(timesheet_admin, 0) AS timesheet_admin, COALESCE(on_timeclock, 1) AS on_timeclock, employee_no, perms, COALESCE(preset, '') AS preset, supervisor_id, COALESCE(team_only, 0) AS team_only";
+const EMP_FIELDS = "id, name, username, role, position, phone, email, pay_type, pay_rate, COALESCE(ot_after_day, 0) AS ot_after_day, COALESCE(ot_exempt, 0) AS ot_exempt, tin, fnpf_no, bank_name, bank_account_name, bank_account, aliases, start_date, COALESCE(end_date, '') AS end_date, active, created_at, clock_pin, COALESCE(timesheet_admin, 0) AS timesheet_admin, COALESCE(on_timeclock, 1) AS on_timeclock, employee_no, perms, COALESCE(preset, '') AS preset, supervisor_id, COALESCE(team_only, 0) AS team_only";
 // pay rates and bank details: only for people with access to them
-const SENSITIVE = ['pay_type', 'pay_rate', 'tin', 'fnpf_no', 'bank_name', 'bank_account_name', 'bank_account', 'deductions'];
+const SENSITIVE = ['ot_after_day', 'ot_exempt', 'pay_type', 'pay_rate', 'tin', 'fnpf_no', 'bank_name', 'bank_account_name', 'bank_account', 'deductions'];
 const shapeEmp = (req, e) => { if (!e) return e; const o = { ...e, access: P.permsOf(e) }; delete o.perms; if (!canArea(req, 'pay_rates')) for (const k of SENSITIVE) delete o[k]; return o; };
 // names for pickers: the people in this person's scope (contact details only with Employees access).
 // 2.4.0: current staff only (not people who have left, or whose last day has passed); ?former=1 adds former staff,
@@ -279,6 +280,8 @@ function saveEmployee(req, id) {
   }
   if (b.pay_type !== undefined) o.pay_type = b.pay_type === 'salary' ? 'salary' : 'hourly';
   if (b.pay_rate !== undefined) o.pay_rate = Number(b.pay_rate) || 0;
+  if (b.ot_after_day !== undefined) { const v = +b.ot_after_day || 0; if (!(v >= 0 && v <= 24)) bad('Overtime starts after: 0 to 24 hours a day (0 = the Payroll rules).'); o.ot_after_day = round2(v); }
+  if (b.ot_exempt !== undefined) o.ot_exempt = b.ot_exempt ? 1 : 0;
   // a new or changed pay rate needs Payroll's licence (the rest of the staff record can still be kept up to date)
   if ((o.pay_type !== undefined && o.pay_type !== (before ? before.pay_type : 'hourly')) || (o.pay_rate !== undefined && o.pay_rate !== (before ? Number(before.pay_rate) || 0 : 0))) needLicence();
   if (b.clock_pin !== undefined) {
@@ -642,14 +645,15 @@ function payForRange(from, to) {
     const ce = pe < to ? pe : to;
     const days = Math.round((Date.parse(ce) - Date.parse(cs)) / 864e5) + 1;
     for (const l of computePayroll(cs, ce, {}, Math.min(1, days / plen))) {
-      const t = sum[l.user_id] || (sum[l.user_id] = { ...l, hours: 0, worked_hours: 0, break_hours: 0, base_pay: 0, allowances: 0, gross: 0, fnpf_employee: 0, fnpf_employer: 0, paye: 0, other_deductions: 0, net: 0, deduction_lines: [], periods: 0 });
-      for (const k of ['hours', 'worked_hours', 'break_hours', 'base_pay', 'allowances', 'gross', 'fnpf_employee', 'fnpf_employer', 'paye', 'other_deductions', 'net']) t[k] = round2(t[k] + (+l[k] || 0));
+      const t = sum[l.user_id] || (sum[l.user_id] = { ...l, pay_lines: [], extra_pay: 0, hours: 0, worked_hours: 0, break_hours: 0, base_pay: 0, allowances: 0, gross: 0, fnpf_employee: 0, fnpf_employer: 0, paye: 0, other_deductions: 0, net: 0, deduction_lines: [], periods: 0 });
+      for (const p of l.pay_lines || []) { const e = (t.pay_lines = t.pay_lines || []).find(y => y.key === p.key); if (e) { e.hours = round2(e.hours + p.hours); e.amount = round2(e.amount + p.amount); } else t.pay_lines.push({ ...p }); }
+      for (const k of ['extra_pay', 'hours', 'worked_hours', 'break_hours', 'base_pay', 'allowances', 'gross', 'fnpf_employee', 'fnpf_employer', 'paye', 'other_deductions', 'net']) t[k] = round2(t[k] + (+l[k] || 0));
       for (const d of l.deduction_lines || []) { const e = t.deduction_lines.find(y => y.name === d.name); if (e) e.amount = round2(e.amount + d.amount); else t.deduction_lines.push({ ...d }); }
       t.periods++;
     }
     const n = new Date(ce + 'T00:00:00Z'); n.setUTCDate(n.getUTCDate() + 1); cs = n.toISOString().slice(0, 10);
   }
-  return Object.values(sum).filter(l => l.hours > 0 || l.pay_type === 'salary');
+  return Object.values(sum).filter(l => l.hours > 0 || l.extra_pay > 0 || l.pay_type === 'salary');
 }
 app.locals.computePayroll = (from, to) => payForRange(from, to);
 app.locals.payPeriodOf = d => payPeriodOf(d); // timesheet emails / print show pay to those allowed
@@ -667,6 +671,11 @@ function computePayroll(start, end, adjustments = {}, fraction = 1, extra = fals
       AND COALESCE(r.extra_reason, '') = '' AND r.period_start <= l.date_from AND r.period_end >= l.date_from AND r.created_at <= replace(substr(l.created_at, 1, 19), 'T', ' '))))`);
   const openStmt = db.prepare(`SELECT * FROM timesheets WHERE user_id=? AND clock_out IS NULL AND substr(clock_in,1,10) BETWEEN ? AND ?`);
   const rules = breakRules();
+  // 2.5.0 Pay rules (payrules.js): worked out for hourly staff; only paid once an admin has ticked "I've checked these rules"
+  const PRULES = PR.normalize(s.pay_rules), HOLS = PR.holidaysOf(s.public_holidays);
+  const weekStart = isDate(s.pay_cycle_start) && ['26', '52'].includes(String(s.pay_periods_per_year)) ? new Date(s.pay_cycle_start + 'T00:00:00Z').getUTCDay() : 1;
+  const histStmt = db.prepare(`SELECT * FROM timesheets WHERE user_id=? AND clock_out IS NOT NULL AND (substr(clock_in,1,10) BETWEEN ? AND ? OR substr(clock_in,1,10) BETWEEN ? AND ?)`);
+  const paidOf = t => round2(hoursOf(t) - breakOf(t, rules));
   return emps.map(e => {
     const shifts = tsStmt.all(e.id, start, end);
     const worked = round2(shifts.reduce((a, t) => a + hoursOf(t), 0)), breaks = round2(shifts.reduce((a, t) => a + breakOf(t, rules), 0));
@@ -683,7 +692,20 @@ function computePayroll(start, end, adjustments = {}, fraction = 1, extra = fals
       // QA (APP-PAY-11): salary is paid per pay period, so dates that aren't one whole pay period are checked first
       ...(e.pay_type === 'salary' && fraction === 1 && !onlyUser && (() => { const [a, b] = payPeriodOf(start, s); return a !== start || b !== end; })()
         ? [`Salary is paid for one whole pay period (${payPeriodOf(start, s).join(' to ')}), but these dates are ${Math.round((Date.parse(end) - Date.parse(start)) / 864e5) + 1} days. Choose one pay period, or check the salary before finalising.`] : [])];
-    const base = extra ? 0 : round2(e.pay_type === 'salary' ? e.pay_rate / periods * fraction : hours * e.pay_rate);
+    let base = extra ? 0 : round2(e.pay_type === 'salary' ? e.pay_rate / periods * fraction : hours * e.pay_rate);
+    // overtime, weekend / night rates, public holidays: hours at 1× go in base pay, the rest are pay lines (hours × rate × pay rate)
+    let pay_lines = [], extra_pay = 0, ordinary_hours = null; const pay_notes = [];   // pay_notes: how the rules were applied (information; they don't stop a pay run)
+    if (!extra && e.pay_type !== 'salary' && !e.ot_exempt && PRULES.enabled) {
+      if (adjusted) pay_notes.push('Hours set by hand for this pay run, so overtime and public holiday rates were not worked out: include them in the hours or allowances.');
+      else {
+        const hist = histStmt.all(e.id, addDays(start, -35), addDays(start, -1), addDays(end, 1), addDays(end, 7)).map(t => ({ date: t.clock_in.slice(0, 10), paid_hours: paidOf(t) }));
+        const r = PR.compute(shifts.map(t => ({ clock_in: t.clock_in, clock_out: t.clock_out, paid_hours: paidOf(t) })),
+          { rules: PRULES, holidays: HOLS, from: start, to: end, week_start: weekStart, day_hours: +s.leave_day_hours || 8, ot_after_day: +e.ot_after_day || 0, history: hist });
+        const lines2 = r.lines.map(l => ({ ...l, amount: round2(l.hours * l.rate * e.pay_rate) })), add = round2(lines2.reduce((a, l) => a + l.amount, 0) + r.ordinary_hours * e.pay_rate - base);
+        if (PRULES.confirmed) { pay_lines = lines2; extra_pay = round2(lines2.reduce((a, l) => a + l.amount, 0)); ordinary_hours = r.ordinary_hours; base = round2(r.ordinary_hours * e.pay_rate); pay_notes.push(...r.warnings); }
+        else if (Math.abs(add) >= 0.01 || r.holidays_in_period.length) pay_notes.push(`Overtime & public holiday rules aren't checked yet, so their rates are NOT in this pay (they would ${add >= 0 ? 'add' : 'take off'} ${Math.abs(add).toFixed(2)}). Check them under Overtime & public holidays on this page.`);
+      }
+    }
     // paid leave in these dates (annual, sick, other paid): hourly staff are paid leave days × hours a day; salary carries on as normal
     // S56: also leave on earlier dates that was entered after those dates were paid (it was never paid), once
     const leaveRows = extra ? [] : leaveStmt.all(e.id, start, end, start);
@@ -699,11 +721,11 @@ function computePayroll(start, end, adjustments = {}, fraction = 1, extra = fals
     const lines = (extra ? [] : deductionsOf(e)).map(d => ({ ...d, amount: round2(d.amount * fraction) })).filter(d => d.amount > 0);
     if (round2(adj.other_deductions)) lines.push({ name: str(adj.deduction_note, 60) || 'Other (this pay)', amount: round2(adj.other_deductions) });
     const allowances = round2(adj.allowances), other = round2(lines.reduce((a, d) => a + d.amount, 0));
-    const gross = round2(base + allowances + leave_pay);
+    const gross = round2(base + extra_pay + allowances + leave_pay);
     const fnpf_employee = round2(gross * eeRate / 100), fnpf_employer = round2(gross * erRate / 100);
     const paye = round2(annualTax(gross * periods / fraction, brackets) / periods * fraction); // a part period is taxed in proportion
     return { user_id: e.id, employee_name: e.name, employee_no: e.employee_no || '', position: e.position, pay_type: e.pay_type, pay_rate: e.pay_rate, tin: e.tin, fnpf_no: e.fnpf_no,
-      bank_account: e.bank_account, hours, worked_hours: worked, break_hours: breaks, base_pay: base, allowances, gross, fnpf_employee, fnpf_employer, paye, other_deductions: other,
+      bank_account: e.bank_account, hours, worked_hours: worked, break_hours: breaks, base_pay: base, pay_lines, extra_pay, ordinary_hours, pay_notes, allowances, gross, fnpf_employee, fnpf_employer, paye, other_deductions: other,
       deduction_lines: lines, leave_lines, leave_ids: leaveRows.map(l => l.id), leave_hours, leave_pay, regular_deductions: round2(other - round2(adj.other_deductions)),
       timesheet_hours: fromSheets, hours_adjusted: adjusted, warnings, hours_note: adjusted ? str(adj.hours_note, 200).trim() : '',
       net: round2(gross - fnpf_employee - paye - other),
@@ -714,6 +736,7 @@ app.get('/api/staff/payroll/rules', requireArea('payroll'), (req, res) => {
   const s = getSettings();
   const t = todayIn(s.timezone), cur = payPeriodOf(t, s);
   res.json({ breaks: breakRules(), fnpf_employee_rate: +s.fnpf_employee_rate || 0, fnpf_employer_rate: +s.fnpf_employer_rate || 0, pay_periods_per_year: +s.pay_periods_per_year || 26,
+    pay_rules: PR.normalize(s.pay_rules), public_holidays: PR.holidaysOf(s.public_holidays), pay_rules_defaults: PR.normalize(PR.DEFAULT_RULES),
     pay_cycle_start: s.pay_cycle_start || '', new_payrun_hours: NEW_PAYRUN_HOURS.includes(s.new_payrun_hours) ? s.new_payrun_hours : 'ask', period_now: cur, period_last: payPeriodOf(addDays(cur[0], -1), s), period_next: payPeriodOf(addDays(cur[1], 1), s),
     deductions: canArea(req, 'pay_rates') ? db.prepare('SELECT id, name, deductions FROM users WHERE active = 1 AND pay_rate > 0 ORDER BY name').all().map(u => ({ id: u.id, name: u.name, deductions: deductionsOf(u) })) : [] });
 });
@@ -810,6 +833,20 @@ app.put('/api/staff/payroll/rules', requireArea('setup', 2), wrap((req, res) => 
   if (b.pay_periods_per_year !== undefined) { const v = +b.pay_periods_per_year; if (![12, 24, 26, 52].includes(v)) bad('Pay periods per year: 12, 24, 26 or 52.'); setSetting('pay_periods_per_year', String(v)); }
   if (b.new_payrun_hours !== undefined) { if (!NEW_PAYRUN_HOURS.includes(b.new_payrun_hours)) bad('Choose: ask me each time, always copy last week, always fill from the roster, or always start empty.'); setSetting('new_payrun_hours', b.new_payrun_hours); }
   if (b.pay_cycle_start !== undefined) { if (b.pay_cycle_start && !isDate(b.pay_cycle_start)) bad('Pay period start must be a date.'); setSetting('pay_cycle_start', b.pay_cycle_start || ''); }
+  // 2.5.0 Pay rules: saving them with "I've checked these rules" ticked records who checked them and when
+  if (b.pay_rules !== undefined) {
+    const before = PR.normalize(getSettings().pay_rules), r = PR.normalize(b.pay_rules);
+    if (r.confirmed) { const same = before.confirmed && JSON.stringify({ ...before, confirmed_by: '', confirmed_at: '' }) === JSON.stringify({ ...r, confirmed_by: '', confirmed_at: '' });
+      r.confirmed_by = same ? before.confirmed_by : req.user.name; r.confirmed_at = same ? before.confirmed_at : new Date().toISOString(); }
+    else { r.confirmed_by = ''; r.confirmed_at = ''; }
+    setSetting('pay_rules', JSON.stringify(r));
+    if (JSON.stringify(before) !== JSON.stringify(r)) audit(req, 'Changed the pay rules', `${r.enabled ? 'on' : 'off'}, ${r.confirmed ? 'checked' : 'NOT checked (not paid)'}; daily after ${r.daily.on ? r.daily.after_hours + ' h' : 'off'}, weekly after ${r.weekly.on ? r.weekly.after_hours + ' h' : 'off'}, public holiday worked ${r.holiday_worked.on ? '×' + r.holiday_worked.rate : 'off'}`);
+  }
+  if (b.public_holidays !== undefined) {
+    if (!Array.isArray(b.public_holidays) || b.public_holidays.length > 200) bad('Public holidays: up to 200 dates.');
+    if (b.public_holidays.some(h => !isDate(h && h.date))) bad('Each public holiday needs a date.');
+    setSetting('public_holidays', JSON.stringify(PR.holidaysOf(b.public_holidays)));
+  }
   if (Array.isArray(b.deductions)) for (const d of b.deductions) {
     const list = (Array.isArray(d.deductions) ? d.deductions : []).map(x => ({ name: str(x.name, 60).trim(), amount: round2(x.amount) })).filter(x => x.name && x.amount > 0);
     db.prepare('UPDATE users SET deductions = ? WHERE id = ?').run(JSON.stringify(list), +d.id);
@@ -885,6 +922,7 @@ function alreadyPaid(start, end, userIds) {
     WHERE COALESCE(r.extra_reason, '') = '' AND r.period_start <= ? AND r.period_end >= ? AND p.user_id IN (${userIds.map(() => '?').join(',')}) ORDER BY r.id LIMIT 1`).get(end, start, ...userIds);
   return r ? { run_id: r.id, pay_date: r.pay_date, message: `These dates were already paid on ${r.pay_date} (pay run #${r.id}). Void that run first.` } : null;
 }
+const payNotes = lines => lines.flatMap(l => (l.pay_notes || []).map(text => ({ user_id: l.user_id, name: l.employee_name, text })));
 const payWarnings = lines => lines.flatMap(l => (l.warnings || []).map(text => ({ user_id: l.user_id, name: l.employee_name, text })));
 function extraReason(b) {
   if (!extraRun(b)) return '';
@@ -895,7 +933,7 @@ function extraReason(b) {
 app.post('/api/staff/payroll/preview', requireArea('payroll', 2), requireLicence, wrap((req, res) => {
   const b = req.body || {}, extra = extraRun(b), lines = computePayroll(b.period_start, b.period_end, adminOnlyHours(req, b.adjustments), 1, extra);
   const roster = rosterVsPaid(b.period_start, b.period_end, lines.map(l => ({ user_id: l.user_id, name: l.employee_name, pay_type: l.pay_type, hours: l.hours, adjusted: l.hours_adjusted })), extra);
-  res.json({ lines, settings: getSettings(), extra_run: extra, already_paid: extra ? null : alreadyPaid(b.period_start, b.period_end, lines.map(l => l.user_id)), warnings: payWarnings(lines), roster });
+  res.json({ lines, settings: getSettings(), extra_run: extra, already_paid: extra ? null : alreadyPaid(b.period_start, b.period_end, lines.map(l => l.user_id)), warnings: payWarnings(lines), pay_notes: payNotes(lines), roster });
 }));
 app.post('/api/staff/payroll/runs', requireArea('payroll', 2), requireLicence, wrap((req, res) => {
   const { period_start, period_end, pay_date } = req.body, adjustments = adminOnlyHours(req, req.body.adjustments);
@@ -920,9 +958,9 @@ function saveRun(req, { period_start, period_end, pay_date, lines, extra = '', n
     if (clash) throw new HttpError(409, clash.message, { already_paid: clash });
     const runId = db.prepare(`INSERT INTO payroll_runs(period_start, period_end, pay_date, created_by, total_gross, total_net, total_fnpf_employer, extra_reason, note) VALUES(?,?,?,?,?,?,?,?,?)`)
       .run(period_start, period_end, pay_date, req.user.id, sum('gross'), sum('net'), sum('fnpf_employer'), extra, note).lastInsertRowid;
-    const ins = db.prepare(`INSERT INTO payslips(run_id, user_id, employee_name, position, pay_type, pay_rate, hours, base_pay, allowances, gross, fnpf_employee, fnpf_employer, paye, other_deductions, net, notes, worked_hours, break_hours, deduction_lines, leave_hours, leave_pay, leave_lines)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
-    for (const l of lines) ins.run(runId, l.user_id, l.employee_name, l.position, l.pay_type, l.pay_rate, l.hours, l.base_pay, l.allowances, l.gross, l.fnpf_employee, l.fnpf_employer, l.paye, l.other_deductions, l.net, l.notes, l.worked_hours, l.break_hours, JSON.stringify(l.deduction_lines), l.leave_hours || 0, l.leave_pay || 0, JSON.stringify(l.leave_lines || []));
+    const ins = db.prepare(`INSERT INTO payslips(run_id, user_id, employee_name, position, pay_type, pay_rate, hours, base_pay, allowances, gross, fnpf_employee, fnpf_employer, paye, other_deductions, net, notes, worked_hours, break_hours, deduction_lines, leave_hours, leave_pay, leave_lines, pay_lines, extra_pay, ordinary_hours)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    for (const l of lines) ins.run(runId, l.user_id, l.employee_name, l.position, l.pay_type, l.pay_rate, l.hours, l.base_pay, l.allowances, l.gross, l.fnpf_employee, l.fnpf_employer, l.paye, l.other_deductions, l.net, l.notes, l.worked_hours, l.break_hours, JSON.stringify(l.deduction_lines), l.leave_hours || 0, l.leave_pay || 0, JSON.stringify(l.leave_lines || []), JSON.stringify(l.pay_lines || []), l.extra_pay || 0, l.ordinary_hours ?? null);
     const paidLeave = db.prepare('UPDATE staff_leave SET paid_in_run = ? WHERE id = ?');
     for (const l of lines) for (const id of l.leave_ids || []) paidLeave.run(runId, id); // S56: paid once
     if (after) after(runId);
@@ -1040,7 +1078,7 @@ function payslipsFor(from, to, userId, drafts = true) {
     const have = new Set();
     for (const p of finals) { if (have.has(p.user_id)) continue; have.add(p.user_id); if (!seen.has('f' + p.id)) { seen.add('f' + p.id); out.push({ ...p, status: 'final', ytd: ytdOf(p.user_id, p.period_end, null, p.run_id) }); } }
     for (const l of drafts ? computePayroll(a, b, {}, Math.min(1, dayCount(a, b) / dayCount(ps, pe))) : []) {
-      if ((userId && l.user_id !== userId) || have.has(l.user_id) || !(l.hours > 0 || l.pay_type === 'salary')) continue;
+      if ((userId && l.user_id !== userId) || have.has(l.user_id) || !(l.hours > 0 || l.extra_pay > 0 || l.pay_type === 'salary')) continue;
       const u = db.prepare('SELECT tin, fnpf_no, bank_account FROM users WHERE id = ?').get(l.user_id) || {};
       const d = { ...l, ...u, period_start: a, period_end: b, pay_date: '', status: 'draft', part: a !== ps || b !== pe, full_period: [ps, pe] };
       out.push({ ...d, ytd: ytdOf(l.user_id, b, d) });

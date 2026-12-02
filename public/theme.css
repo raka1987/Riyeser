@@ -84,3 +84,21 @@ body.staff .ms-table tr.ms-err > td { height: auto; padding: 0 12px 8px; line-he
 .ts-final.flash { animation: tsflash 1.6s ease-out 2; }
 @keyframes tsflash { 0% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--r-brand) 45%, transparent); } 100% { box-shadow: var(--r-shadow-sm); } }
 @media (max-width: 600px) { .ts-final .btn { width: 100%; } }
+
+/* Pay rules (Payroll → Overtime, penalty rates & public holidays) and public holiday notices */
+.ot-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin: 12px 0; }
+.ot-grid section { border: 1px solid var(--r-border); border-radius: var(--r-radius); padding: 12px 14px; background: var(--r-surface-2); }
+.ot-grid section p { margin: 6px 0 0; }
+.ot-step { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 6px 0; font-size: .9rem; }
+.ot-step input { width: 80px; } .ot-step input[type=time] { width: 120px; }
+.ot-cb { display: flex; align-items: flex-start; gap: 6px; font-size: .9rem; margin: 4px 0; } .ot-cb input { width: auto; margin-top: 3px; flex: none; }
+.ot-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-top: 6px; }
+.ot-days label { display: flex; flex-direction: column; gap: 2px; font-size: .75rem; color: var(--r-muted); font-weight: 600; text-transform: uppercase; } .ot-days input { padding: 6px 2px; min-width: 0; text-align: center; -moz-appearance: textfield; } .ot-days input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.ot-confirm { display: flex; gap: 8px; align-items: center; margin: 6px 0 10px; padding: 10px 12px; border: 1px solid var(--r-border-strong); border-radius: var(--r-radius); background: var(--r-surface); } .ot-confirm input { width: auto; }
+.note.ot-warn { background: var(--r-warn-soft); }
+.note.hol-note { background: var(--r-brand-soft); border-color: #c7d8ff; color: var(--r-brand-ink); margin: 6px 0; }
+.hol-line { margin-top: 4px; color: var(--r-text); }
+.hol-t td { vertical-align: middle; } .hol-t input[type=date] { width: 170px; }
+th.hol-th { color: var(--r-brand-ink); background: var(--r-brand-soft); }
+.pr-paylines { color: var(--r-brand-ink); margin-top: 2px; white-space: normal; max-width: 280px; }
+@media (max-width: 600px) { .ot-days { grid-template-columns: repeat(4, minmax(0, 1fr)); } }

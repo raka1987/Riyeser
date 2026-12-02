@@ -15,6 +15,11 @@ const canTS = () => L('timesheets') >= 2 || tsUnlocked(); // can enter/edit othe
 const cur = () => S.currency || 'FJD';
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: S.timezone || 'Pacific/Fiji' }).format(new Date());
 const view = () => $('#view');
+// 2.5.0 public holidays (Payroll → Pay rules): the holiday on a date, and those between two dates
+const holidaysList = () => { try { return JSON.parse(S.public_holidays || '[]') || []; } catch { return []; } };
+const holidayOn = d => holidaysList().find(h => h.date === d);
+const holidaysIn = (a, b) => holidaysList().filter(h => h.date >= a && h.date <= b);
+const payRulesOn = () => { try { const r = JSON.parse(S.pay_rules || '{}'); return r.enabled !== false && !!r.confirmed; } catch { return false; } };
 
 // ------------------------------------------------------------------ views registry
 const VIEWS = {
@@ -252,6 +257,7 @@ function multiShiftModal(emps, day, after) {
       <label class="small">Start <input type="time" id="ms-in" value="${S.normal_start || '09:00'}"></label><label class="small">Finish <input type="time" id="ms-out" value="${S.normal_finish || '17:00'}"></label>
       <label class="small">Staff <select id="ms-who"><option value="all">All staff</option>${emps.map(e => `<option value="${e.id}">${esc(e.name)}${e.employee_no ? ' · ' + esc(e.employee_no) : ''}</option>`).join('')}</select></label>
       <button type="button" class="btn sm primary" id="ms-all">Add</button><button type="button" class="btn sm ghost" id="ms-add">+ Blank row</button></div>
+    <div id="ms-hol"></div>
     <div class="scroll"><table class="t ms-table"><thead><tr><th>Date</th><th>Staff</th><th>Start</th><th>Finish</th><th class="r">Paid hrs</th><th>Note</th><th></th></tr></thead><tbody id="ms-body"><tr><td colspan="7" class="muted small">Loading saved shifts…</td></tr></tbody></table></div>
     <div class="actions"><button type="button" class="btn primary" id="ms-save">Save changes</button><span class="small muted" id="ms-count" style="align-self:center"></span></div>`, { wide: true });
   m.el.style.maxWidth = '1100px';
@@ -280,7 +286,9 @@ function multiShiftModal(emps, day, after) {
     count();
   };
   // the shifts already saved for a date
+  const showHol = d => { const h = holidayOn(d); $('#ms-hol', m.el).innerHTML = h ? `<div class="note hol-note">🎉 <b>${esc(fmtDate(d, { weekday: 'long', day: 'numeric', month: 'short' }))} is a public holiday: ${esc(h.name)}.</b> ${payRulesOn() ? 'Hours worked today are paid at the public holiday rate (Payroll → Overtime & public holidays).' : 'The overtime & public holiday rules aren\'t checked yet, so holiday rates are not being paid. Check them in Payroll → Overtime & public holidays.'}</div>` : ''; };
   const load = async d => {
+    showHol(d);
     body.innerHTML = '<tr><td colspan="7" class="muted small">Loading saved shifts…</td></tr>'; removed.length = 0;
     let list = []; try { list = await api(`/api/staff/timesheets?${new URLSearchParams({ from: d, to: d })}`); } catch (e) { toast(e.message, 6000); }
     list.sort((x, y) => x.name.localeCompare(y.name) || x.clock_in.localeCompare(y.clock_in));
@@ -516,9 +524,11 @@ function finaliseBar(all, f, isPeriod) {
   const done = all.filter(r => r.clock_out), people = new Set(all.map(r => r.user_id)).size, hrs = done.reduce((a, r) => a + (r.paid_hours ?? r.hours), 0);
   if (all.every(r => r.paid_run_id)) return `<div class="ts-final paid" id="ts-final"><div class="grow"><b>✓ This pay period is paid</b><div class="small muted">${people} staff · ${hrs.toFixed(2)} paid hours</div></div><a class="btn sm ghost" href="#/history">Pay history →</a></div>`;
   const open = all.filter(r => !r.clock_out).length, unap = done.filter(r => !r.approved_by && !r.paid_run_id).length, long = done.filter(r => r.hours > 12).length;
+  const hols = holidaysIn(f.from, f.to);
   const todo = [open && `${open} still clocked in`, long && `${long} over 12 hours`, unap && `${unap} not approved`].filter(Boolean);
+  const holTxt = hols.length ? `<div class="small hol-line">🎉 Public holiday${hols.length === 1 ? '' : 's'} in this pay period: ${hols.map(h => `<b>${esc(h.name)}</b> ${esc(fmtDate(h.date, { weekday: 'short', day: 'numeric', month: 'short' }))} (${all.filter(r => r.clock_in.slice(0, 10) === h.date).length ? `worked by ${new Set(all.filter(r => r.clock_in.slice(0, 10) === h.date).map(r => r.user_id)).size}` : 'nobody worked'})`).join(' · ')}. ${payRulesOn() ? 'Holiday rates are worked out in the pay run.' : '<b>The overtime & public holiday rules aren\'t checked yet, so holiday rates won\'t be paid.</b>'}</div>` : '';
   return `<div class="ts-final${todo.length ? ' todo' : ''}" id="ts-final"><div class="grow"><b>${todo.length ? 'Before you finalise' : 'Timesheets look ready'}</b>
-      <div class="small muted">${people} staff · ${hrs.toFixed(2)} paid hours${todo.length ? ` · <span class="ts-flag">⚠ ${esc(todo.join(' · '))}</span>` : ''}</div></div>
+      <div class="small muted">${people} staff · ${hrs.toFixed(2)} paid hours${todo.length ? ` · <span class="ts-flag">⚠ ${esc(todo.join(' · '))}</span>` : ''}</div>${holTxt}</div>
     <button type="button" class="btn primary" id="t-final" title="Open the pay run for ${esc(QE.period(f.from, f.to, false))}">Finalise payroll →</button></div>`;
 }
 async function renderTimesheets(f) {
@@ -590,7 +600,7 @@ async function renderTimesheets(f) {
       return `<div class="panel" style="padding:0"><h3 style="padding:14px 16px 0;font-size:1rem">Days and hours worked <span class="small muted">(paid hours per day)</span></h3>` + ks.map(w => {
         const days = Array.from({ length: 7 }, (_, i) => addDays(w, i)), people = Object.keys(W[w]).sort();
         const wt = people.reduce((a, n) => a + Object.values(W[w][n]).reduce((x, y) => x + y, 0), 0); run += wt;
-        return `<div class="scroll"><table class="t days-t"><thead><tr><th>Week of ${fmtDate(w)}</th>${days.map(d => `<th class="r">${fmtDate(d, { weekday: 'short' })}<div class="small muted">${+d.slice(8)}</div></th>`).join('')}<th class="r">Days</th><th class="r">Hours</th></tr></thead><tbody>
+        return `<div class="scroll"><table class="t days-t"><thead><tr><th>Week of ${fmtDate(w)}</th>${days.map(d => { const h = holidayOn(d); return `<th class="r${h ? ' hol-th' : ''}"${h ? ` title="Public holiday: ${esc(h.name)}"` : ''}>${h ? '🎉 ' : ''}${fmtDate(d, { weekday: 'short' })}<div class="small muted">${+d.slice(8)}</div></th>`; }).join('')}<th class="r">Days</th><th class="r">Hours</th></tr></thead><tbody>
           ${people.map(n => { const p = W[w][n], tot = Object.values(p).reduce((x, y) => x + y, 0); return `<tr><td><b>${esc(n)}</b></td>${days.map(d => `<td class="r">${p[d] ? p[d].toFixed(2) : NONE}</td>`).join('')}<td class="r">${Object.keys(p).length}</td><td class="r"><b>${tot.toFixed(2)}</b></td></tr>`; }).join('')}
           <tr class="cu-sum"><td colspan="8">Week total <span class="muted">· running total</span></td><td></td><td class="r"><b>${wt.toFixed(2)}</b> <span class="muted">·</span> <b>${run.toFixed(2)}</b></td></tr></tbody></table></div>`;
       }).join('') + '</div>'; })()}
@@ -819,10 +829,12 @@ async function renderLogins(f = LG) {
 }
 async function renderEmployees() {
   const rows = await api('/api/staff/employees');
-  const PAYF = ['pay_type', 'pay_rate', 'tin', 'fnpf_no', 'bank_name', 'bank_account', 'bank_account_name'], canEdit = L('employees') >= 2;
+  const PAYF = ['pay_type', 'pay_rate', 'ot_after_day', 'ot_exempt', 'tin', 'fnpf_no', 'bank_name', 'bank_account', 'bank_account_name'], canEdit = L('employees') >= 2;
   const defs = isNew => [{ n: 'name', l: 'Full name', req: 1 }, { n: 'username', l: 'Login username', req: 1 }, { n: 'position', l: 'Position', ph: 'e.g. Technician, Office, Manager' },
     { n: 'phone', l: 'Phone' }, { n: 'email', l: 'Email', t: 'email' },
     { n: 'pay_type', l: 'Pay type', t: 'select', o: [['hourly', 'Hourly wage'], ['salary', 'Annual salary']] }, { n: 'pay_rate', l: `Rate (${cur()}/hour or /year)`, t: 'number', step: '0.01' },
+    { n: 'ot_after_day', l: 'Daily overtime starts after (hours)', t: 'number', step: '0.1', min: 0, ph: 'Blank = Payroll rules', help: 'Only if this person is different, e.g. 7.6 or 9. Leave blank to use Payroll → Overtime & public holidays.' },
+    { n: 'ot_exempt', l: 'No overtime or penalty rates (e.g. a manager on a set wage)', t: 'checkbox' },
     { n: 'employee_no', l: 'Employee no.', ph: 'e.g. E001' }, { n: 'tin', l: 'FRCS TIN' }, { n: 'fnpf_no', l: 'FNPF number' }, { n: 'bank_name', l: 'Bank', ph: 'e.g. BSP, ANZ, BRED' }, { n: 'bank_account', l: 'Bank account number' }, { n: 'bank_account_name', l: 'Bank account name' }, { n: 'start_date', l: 'Start date', t: 'date' }, { n: 'aliases', l: 'Other names (wage sheets, bank statement)', ph: 'e.g. Ben, Sam', help: 'Comma separated. Used to match imported wage reports to this person.' },
     { n: 'clock_pin', l: 'Time-clock PIN (4 digits)', ph: isNew ? 'Leave blank to create one' : '', help: 'Used to clock in/out on the shared office PC.' },
     { n: 'password', l: isNew ? 'Initial password (min 8)' : 'Reset password (leave blank to keep)', t: 'password', req: isNew }, { n: 'active', l: 'Active (can log in, included in payroll)', t: 'checkbox' },
@@ -865,7 +877,7 @@ async function renderEmployees() {
     $$('[data-former]', host).forEach(b => b.onclick = () => lv.set({ sel: { ...lv.state.sel, status: b.dataset.former } }));
     $$('[data-acc]', host).forEach(b => b.onclick = () => accessModal(rows.find(e => e.id == b.dataset.acc), rows));
     $$('[data-fin]', host).forEach(b => b.onclick = ev => { ev.stopPropagation(); finishModal(rows.find(e => e.id == b.dataset.fin)); });
-    const edit = e => editModal(e.name, defs(false), { ...e, password: '' }, v => { if (!v.password) delete v.password; if (!v.clock_pin) delete v.clock_pin; return api(`/api/staff/employees/${e.id}`, { method: 'PUT', body: v }).then(renderEmployees); }, { wide: true, readOnly: !canEdit });
+    const edit = e => editModal(e.name, defs(false), { ...e, password: '', ot_after_day: +e.ot_after_day ? e.ot_after_day : '' }, v => { if (!v.password) delete v.password; if (!v.clock_pin) delete v.clock_pin; return api(`/api/staff/employees/${e.id}`, { method: 'PUT', body: v }).then(renderEmployees); }, { wide: true, readOnly: !canEdit });
     bindRows(host, shown, edit);
     $$('[data-edit]', host).forEach(b => b.onclick = ev => { ev.stopPropagation(); edit(rows.find(e => e.id == b.dataset.edit)); });
   };
@@ -984,7 +996,8 @@ async function renderPayroll(state = {}) {
     <div class="panel" id="pr-export"></div>
     <div class="panel"><h3>Past pay runs <a class="btn sm ghost" href="/api/staff/export/payslips.csv">Export all payslips CSV</a></h3>
       <div id="pr-past"></div></div>
-    <div class="panel" id="pr-rules"></div>`;
+    <div class="panel" id="pr-rules"></div>
+    <div class="panel" id="pr-ot"></div>`;
   // OWNER-LISTS: Past pay runs sort by any column; Year (financial / calendar, by pay date), Period, Status (finalised / voided), Kind
   const kindOf = r => (r.extra_reason ? 'extra' : /^Final pay/i.test(r.note || '') ? 'final' : 'normal');
   const pastAll = [...runs.map(r => ({ ...r, status: 'finalised' })), ...voided];
@@ -1013,6 +1026,7 @@ async function renderPayroll(state = {}) {
     $('#pr-preview').innerHTML = `<p class="small" style="margin:8px 0 0"><b>🔒 ${esc(LIC.message)}</b></p>`;
   }
   drawPayRules();
+  drawOtRules();
   drawExport(runs);
   const adj = {};
   let LINES = [];
@@ -1099,7 +1113,7 @@ async function renderPayroll(state = {}) {
 
   const preview = async () => {
     const body = { ...formData($('#pr-form')), adjustments: adj };
-    const { lines, already_paid: paid, warnings = [], roster: RV = null } = await api('/api/staff/payroll/preview', { body });
+    const { lines, already_paid: paid, warnings = [], pay_notes: notes = [], roster: RV = null } = await api('/api/staff/payroll/preview', { body });
     const rvOf = id => RV && RV.rows.find(x => x.user_id === id);
     LINES = lines;
     const ord = (window.__prSort = $('#pr-sort') ? $('#pr-sort').value : (window.__prSort || 'name'));
@@ -1111,11 +1125,11 @@ async function renderPayroll(state = {}) {
       : `<button type="button" class="pr-hrs" data-pp="${l.user_id}" title="See and change ${esc(l.employee_name)}'s days">${l.hours.toFixed(2)}</button>`;
     $('#pr-preview').innerHTML = lines.length ? `<div class="bar-tools" style="margin:12px 0 0"><select id="pr-sort">${[['name', 'Person A–Z'], ['empno', 'Employee no.'], ['hours', 'Most hours'], ['net', 'Highest pay']].map(([k, l]) => `<option value="${k}" ${ord === k ? 'selected' : ''}>Order: ${l}</option>`).join('')}</select><span class="small muted" style="align-self:center">Click a name to see and change that person's days.</span></div><div class="scroll" style="margin-top:8px"><table class="t pr-table"><thead><tr><th>Employee</th><th class="r">Hours</th><th class="r">Base</th><th class="r">Allowances</th><th class="r">Gross</th><th class="r">FNPF (ee)</th><th class="r">PAYE</th><th class="r">Other ded.</th><th class="r">Net</th><th class="r">FNPF (er)</th></tr></thead><tbody>
       ${lines.map(l => `<tr data-row="${l.user_id}"><td><button type="button" class="pr-name" data-pp="${l.user_id}">${esc(l.employee_name)}</button>${l.employee_no ? ` <span class="small muted">${esc(l.employee_no)}</span>` : ''}<div class="small muted">${l.pay_type === 'hourly' ? `${money(l.pay_rate, cur())}/hr` : 'Salary'}</div></td><td class="r">${hrsCell(l)}
-          ${l.hours_adjusted ? `<div class="small" style="color:var(--gold)">adjusted from ${l.timesheet_hours.toFixed(2)}: ${esc(l.hours_note)}</div>` : l.break_hours ? `<div class="small muted">${l.worked_hours.toFixed(2)} − ${l.break_hours.toFixed(2)} break</div>` : ''}${rvOf(l.user_id) ? `<div class="small muted pr-rv">${rosterVsText(rvOf(l.user_id), true, true)}</div>` : ''}</td><td class="r">${money(l.base_pay, cur())}</td>
+          ${l.hours_adjusted ? `<div class="small" style="color:var(--gold)">adjusted from ${l.timesheet_hours.toFixed(2)}: ${esc(l.hours_note)}</div>` : l.break_hours ? `<div class="small muted">${l.worked_hours.toFixed(2)} − ${l.break_hours.toFixed(2)} break</div>` : ''}${payLinesNote(l)}${rvOf(l.user_id) ? `<div class="small muted pr-rv">${rosterVsText(rvOf(l.user_id), true, true)}</div>` : ''}</td><td class="r">${money(l.base_pay, cur())}</td>
         <td class="r"><input class="inline" type="number" step="0.01" data-a="${l.user_id}" value="${l.allowances || ''}"></td><td class="r">${money(l.gross, cur())}</td><td class="r">${money(l.fnpf_employee, cur())}</td><td class="r">${money(l.paye, cur())}</td>
         <td class="r">${l.regular_deductions ? `<div class="small muted" title="${esc(l.deduction_lines.map(d => d.name + ' ' + d.amount).join(', '))}">${money(l.regular_deductions, cur())} regular</div>` : ''}<input class="inline" type="number" step="0.01" data-o="${l.user_id}" value="${(adj[l.user_id] && adj[l.user_id].other_deductions) || ''}" placeholder="+ this pay"></td><td class="r"><b>${money(l.net, cur())}</b></td><td class="r">${money(l.fnpf_employer, cur())}</td></tr>`).join('')}
       <tr><td><b>Totals</b></td><td class="r">${sum('hours').toFixed(2)}</td><td></td><td></td><td class="r"><b>${money(sum('gross'), cur())}</b></td><td class="r">${money(sum('fnpf_employee'), cur())}</td><td class="r">${money(sum('paye'), cur())}</td><td></td><td class="r"><b>${money(sum('net'), cur())}</b></td><td class="r">${money(sum('fnpf_employer'), cur())}</td></tr>
-      </tbody></table></div>${RV ? `<p class="small pr-rv-total" style="margin:8px 0 0"><b>Rostered / Paid / Difference</b> (hourly staff, published roster): ${rosterVsText(RV.total)}${RV.total.from_roster ? ` · ${RV.total.from_roster} ${RV.total.from_roster === 1 ? "person's" : "people's"} hours from the roster` : ''}</p>` : ''}${warnings.length ? `<div class="note" style="margin-top:10px;border-color:var(--gold)"><b>⚠ Check these shifts before paying</b> (click the name to fix them, or change the hours here):<ul style="margin:4px 0 0">${warnings.map(w => `<li><b>${esc(w.name)}</b>: ${esc(w.text)}</li>`).join('')}</ul></div>` : ''}${paid ? `<div class="note" style="margin-top:10px"><b>${esc(paid.message)}</b> To pay a bonus on these dates instead, tick <b>Extra pay run (bonus)</b> above.</div>` : ''}<div class="actions">${paid ? '' : `<button class="btn coral" id="pr-final">${body.extra_run ? 'Finalise extra pay run' : 'Finalise pay run'}</button>`}<span class="small muted" style="align-self:center">Edit allowances/deductions and the totals recalculate.</span></div>`
+      </tbody></table></div>${RV ? `<p class="small pr-rv-total" style="margin:8px 0 0"><b>Rostered / Paid / Difference</b> (hourly staff, published roster): ${rosterVsText(RV.total)}${RV.total.from_roster ? ` · ${RV.total.from_roster} ${RV.total.from_roster === 1 ? "person's" : "people's"} hours from the roster` : ''}</p>` : ''}${warnings.length ? `<div class="note" style="margin-top:10px;border-color:var(--gold)"><b>⚠ Check these shifts before paying</b> (click the name to fix them, or change the hours here):<ul style="margin:4px 0 0">${warnings.map(w => `<li><b>${esc(w.name)}</b>: ${esc(w.text)}</li>`).join('')}</ul></div>` : ''}${notes.length ? `<details class="note pr-notes" style="margin-top:10px" ${notes.some(n => /aren't checked/.test(n.text)) ? 'open' : ''}><summary><b>Overtime &amp; public holidays in this pay run</b> (${notes.length} note${notes.length === 1 ? '' : 's'})</summary><ul style="margin:4px 0 0">${notes.map(w => `<li><b>${esc(w.name)}</b>: ${esc(w.text)}</li>`).join('')}</ul></details>` : ''}${paid ? `<div class="note" style="margin-top:10px"><b>${esc(paid.message)}</b> To pay a bonus on these dates instead, tick <b>Extra pay run (bonus)</b> above.</div>` : ''}<div class="actions">${paid ? '' : `<button class="btn coral" id="pr-final">${body.extra_run ? 'Finalise extra pay run' : 'Finalise pay run'}</button>`}<span class="small muted" style="align-self:center">Edit allowances/deductions and the totals recalculate.</span></div>`
       : `<div class="empty" style="margin-top:14px">No active staff with a pay rate. Set rates under <a href="#/employees">Staff</a>.</div>`;
     if ($('#pr-sort')) $('#pr-sort').onchange = () => preview();
     $$('[data-h]', $('#pr-preview')).forEach(i => i.onchange = () => {
@@ -1262,6 +1276,109 @@ async function drawPayRules() {
     catch (e) { toast(e.message); }
   };
 }
+// 2.5.0 Pay rules: overtime, weekend / night rates and public holidays, for any country. Payroll fills in generic
+// starting values; the business sets them to its own award, agreement, wage order or contracts, then ticks
+// "I've checked these rules". Until then they are worked out and shown in the pay run, but not paid.
+async function drawOtRules(yearShown) {
+  const host = $('#pr-ot'); if (!host) return;
+  const R = await api('/api/staff/payroll/rules'), P = R.pay_rules, ro = L('setup') < 2, dis = ro ? 'disabled' : '';
+  let HOL = R.public_holidays.slice();
+  const y0 = +today().slice(0, 4), years = [...new Set([y0, y0 + 1, ...HOL.map(h => +h.date.slice(0, 4))])].sort();
+  let Y = yearShown || y0;
+  const n = (id, v, step = '0.25', w = 80) => `<input type="number" step="${step}" min="0" id="${id}" value="${v ?? ''}" style="width:${w}px" ${dis}>`;
+  const cb = (id, on, label) => `<label class="ot-cb"><input type="checkbox" id="${id}" ${on ? 'checked' : ''} ${dis}> ${label}</label>`;
+  const stepRow = (st, last) => `<div class="ot-step">${last ? '<span>then the rest of the day at</span>' : `<span>next</span><input type="number" step="0.25" min="0.25" data-sh value="${st.hours ?? ''}" style="width:70px" ${dis}><span>h at</span>`}<span>×</span><input type="number" step="0.05" min="1" data-sr value="${st.rate}" style="width:70px" ${dis}>${!last && !ro ? '<button type="button" class="btn sm ghost" data-sx title="Remove this step">✕</button>' : ''}</div>`;
+  const dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], dayIdx = [1, 2, 3, 4, 5, 6, 0];
+  const nextYearMissing = +today().slice(5, 7) >= 10 && !HOL.some(h => +h.date.slice(0, 4) === y0 + 1);
+  host.innerHTML = `<h3>Overtime &amp; public holidays <span class="small muted" style="font-weight:400">(overtime, weekend, night and holiday rates)</span> ${ro ? '<span class="chip gray">View only</span>' : ''}</h3>
+    ${P.confirmed ? `<div class="note in-effect"><b>✓ In pay:</b> checked by ${esc(P.confirmed_by || 'an admin')}${P.confirmed_at ? ' on ' + esc(fmtDate(P.confirmed_at.slice(0, 10), { day: 'numeric', month: 'short', year: 'numeric' })) : ''}. Overtime and public holiday lines are added to pay runs and payslips.</div>`
+      : `<div class="note ot-warn"><b>⚠ Not in pay yet.</b> These are <b>generic starting values</b>, not the law of any country. Set them to your award, enterprise agreement, wage order or employment contracts (and check with your accountant or the labour department), then tick <b>I've checked these rules</b> and save. Until then pay runs show what they would add, but don't pay it.</div>`}
+    ${nextYearMissing ? `<div class="note ot-warn"><b>📅 ${y0 + 1} public holidays aren't entered yet.</b> Add them below from your government's official list before the new year.</div>` : ''}
+    <div class="ot-grid">
+      <section><b>${cb('ot-on', P.enabled, 'Use these rules')}</b><p class="small muted">Off: everyone is paid hours × their rate, as before. Salaried staff, and anyone ticked <i>No overtime or penalty rates</i> on their Staff record, are never affected.</p>
+        <p class="small muted">Each hour is paid at the <b>highest</b> rate that applies to it (rates don't add up): public holiday › overtime › night › the day's rate.</p></section>
+      <section><b>${cb('ot-d-on', P.daily.on, 'Daily overtime')}</b>
+        <div class="ot-step"><span>after</span>${n('ot-d-after', P.daily.after_hours)}<span>hours in a day</span></div>
+        <div id="ot-steps">${P.daily.steps.map((st, i) => stepRow(st, i === P.daily.steps.length - 1)).join('')}</div>
+        ${ro ? '' : '<button type="button" class="btn sm ghost" id="ot-step-add">+ Add a step</button>'}
+        <p class="small muted">All shifts starting on the same day count together, so a double (split) shift is one day. A person's own start (e.g. 7.6 h) can be set on their Staff record.</p></section>
+      <section><b>${cb('ot-w-on', P.weekly.on, 'Weekly overtime')}</b>
+        <div class="ot-step"><span>after</span>${n('ot-w-after', P.weekly.after_hours)}<span>ordinary hours in a week at ×</span>${n('ot-w-rate', P.weekly.rate, '0.05', 70)}</div>
+        <p class="small muted">Hours already paid as daily overtime don't count twice.</p>
+        <div class="ot-step"><span>Minimum overtime</span>${n('ot-min', P.min_overtime_hours, '0.25', 70)}<span>hours on a day with any overtime (0 = off)</span></div></section>
+      <section><b>${cb('ot-days-on', P.days.on, 'Day rates')}</b> <span class="small muted">(e.g. Saturday or Sunday rates; 1 = normal)</span>
+        <div class="ot-days">${dayIdx.map((d, i) => `<label><span>${dayNames[i]}</span><input type="number" step="0.05" min="0" data-day="${d}" value="${P.days.rates[d]}" ${dis}></label>`).join('')}</div></section>
+      <section><b>${cb('ot-n-on', P.night.on, 'Night hours')}</b>
+        <div class="ot-step"><span>from</span><input type="time" id="ot-n-from" value="${P.night.from}" ${dis}><span>to</span><input type="time" id="ot-n-to" value="${P.night.to}" ${dis}><span>at ×</span>${n('ot-n-rate', P.night.rate, '0.05', 70)}</div></section>
+      <section><b>${cb('ot-hw-on', P.holiday_worked.on, 'Working on a public holiday')}</b>
+        <div class="ot-step"><span>every hour at ×</span>${n('ot-hw-rate', P.holiday_worked.rate, '0.05', 70)}</div>
+        ${cb('ot-hw-plus', P.holiday_worked.plus_normal_day, 'plus their normal day\'s pay on top')}</section>
+      <section><b>${cb('ot-ho-on', P.holiday_off.on, 'Public holiday not worked: pay their normal day')}</b>
+        ${cb('ot-ho-usual', P.holiday_off.usual_day_only, 'only if it\'s a day they usually work (2 of the last 4 weeks)')}
+        ${cb('ot-ho-ba', P.holiday_off.need_day_before_after, 'only if they worked their working day before and after')}
+        <p class="small muted">Normal day = their average hours on that weekday over the last 4 weeks (or ${esc(S.leave_day_hours || 8)} h).</p></section>
+    </div>
+    ${ro ? '' : `<label class="ot-confirm"><input type="checkbox" id="ot-ok" ${P.confirmed ? 'checked' : ''}> <b>I've checked these rules</b> against our award, agreement, wage order or contracts, and they can be paid.</label>
+    <div class="actions"><button type="button" class="btn sm primary" id="ot-save">Save pay rules</button><button type="button" class="btn sm ghost" id="ot-reset">Reset to starting values</button></div>`}
+    <h4 style="margin:18px 0 4px">Public holidays</h4>
+    <p class="small muted" style="margin:0 0 8px">Enter them from your government's official list each year (they move, and new ones are announced). Holidays show on Enter timesheets and Bulk Entry, and in pay runs.</p>
+    <div class="bar-tools" style="margin:0 0 8px"><label class="small">Year <select id="hol-y">${years.map(y => `<option ${y === Y ? 'selected' : ''}>${y}</option>`).join('')}</select></label>
+      ${ro ? '' : '<button type="button" class="btn sm ghost" id="hol-add">+ Add a holiday</button><button type="button" class="btn sm ghost" id="hol-paste">Paste a list</button>'}</div>
+    <div id="hol-list"></div>
+    ${ro ? '' : '<div class="actions"><button type="button" class="btn sm primary" id="hol-save">Save public holidays</button></div>'}`;
+  const drawHol = () => {
+    const list = HOL.map((h, i) => ({ ...h, i })).filter(h => +h.date.slice(0, 4) === +Y);
+    $('#hol-list', host).innerHTML = list.length ? `<table class="t hol-t"><tbody>${list.map(h => `<tr><td><input type="date" data-hd="${h.i}" value="${h.date}" ${dis}></td><td><input data-hn="${h.i}" value="${esc(h.name)}" placeholder="Name" ${dis}></td><td class="small muted">${fmtDate(h.date, { weekday: 'long' })}</td><td>${ro ? '' : `<button type="button" class="btn sm ghost" data-hx="${h.i}" title="Remove">✕</button>`}</td></tr>`).join('')}</tbody></table>`
+      : `<div class="empty">No public holidays entered for ${Y}.</div>`;
+    $$('[data-hd]', host).forEach(x => x.onchange = () => { HOL[x.dataset.hd].date = x.value; });
+    $$('[data-hn]', host).forEach(x => x.oninput = () => { HOL[x.dataset.hn].name = x.value; });
+    $$('[data-hx]', host).forEach(x => x.onclick = () => { HOL.splice(+x.dataset.hx, 1); drawHol(); });
+  };
+  drawHol();
+  $('#hol-y', host).onchange = () => { Y = +$('#hol-y', host).value; drawHol(); };
+  if (ro) return;
+  const bindSteps = () => $$('[data-sx]', host).forEach(b => b.onclick = () => b.closest('.ot-step').remove()); bindSteps();
+  $('#ot-step-add', host).onclick = () => { const all = $$('#ot-steps .ot-step', host); all[all.length - 1].insertAdjacentHTML('beforebegin', stepRow({ hours: 2, rate: 1.5 }, false)); bindSteps(); };
+  const v = id => $('#' + id, host), on = id => v(id).checked;
+  const rules = () => ({ enabled: on('ot-on'), confirmed: on('ot-ok'),
+    daily: { on: on('ot-d-on'), after_hours: v('ot-d-after').value, steps: $$('#ot-steps .ot-step', host).map(r => ({ hours: $('[data-sh]', r) ? $('[data-sh]', r).value : null, rate: $('[data-sr]', r).value })) },
+    weekly: { on: on('ot-w-on'), after_hours: v('ot-w-after').value, rate: v('ot-w-rate').value }, min_overtime_hours: v('ot-min').value,
+    days: { on: on('ot-days-on'), rates: Object.fromEntries($$('[data-day]', host).map(x => [x.dataset.day, x.value])) },
+    night: { on: on('ot-n-on'), from: v('ot-n-from').value, to: v('ot-n-to').value, rate: v('ot-n-rate').value },
+    holiday_worked: { on: on('ot-hw-on'), rate: v('ot-hw-rate').value, plus_normal_day: on('ot-hw-plus') },
+    holiday_off: { on: on('ot-ho-on'), usual_day_only: on('ot-ho-usual'), need_day_before_after: on('ot-ho-ba') } });
+  $('#ot-save', host).onclick = async () => {
+    const r = rules();
+    if (r.confirmed && r.enabled && !confirm('Pay these rules from the next pay run? Make sure the rates match your award, agreement, wage order or contracts.')) return;
+    try { await api('/api/staff/payroll/rules', { method: 'PUT', body: { pay_rules: r } }); toast(r.confirmed ? 'Overtime & public holiday rules saved and checked: they will be paid' : 'Rules saved (not paid until checked)', 5000); drawOtRules(Y); }
+    catch (e) { toast(e.message, 6000); }
+  };
+  $('#ot-reset', host).onclick = async () => {
+    if (!confirm('Put back the generic starting values? They will need checking again before they are paid.')) return;
+    try { await api('/api/staff/payroll/rules', { method: 'PUT', body: { pay_rules: { ...R.pay_rules_defaults, confirmed: false } } }); toast('Starting values put back'); drawOtRules(Y); } catch (e) { toast(e.message, 6000); }
+  };
+  $('#hol-add', host).onclick = () => { HOL.push({ date: `${Y}-01-01`, name: '' }); drawHol(); const ins = $$('[data-hn]', host); if (ins.length) ins[ins.length - 1].focus(); };
+  $('#hol-paste', host).onclick = () => {
+    const m = openModal(`<h2 style="font-size:1.3rem">Paste public holidays</h2><p class="small muted">One per line: a date (YYYY-MM-DD or DD/MM/YYYY) then the name, e.g. <code>2027-01-01 New Year's Day</code>. Copy them from your government's official list.</p>
+      <textarea id="hp" rows="10" style="width:100%"></textarea><div class="actions"><button type="button" class="btn primary" id="hp-ok">Add these</button></div>`);
+    $('#hp-ok', m.el).onclick = () => {
+      let added = 0, skipped = 0;
+      for (const line of $('#hp', m.el).value.split('\n')) {
+        const t = line.trim(); if (!t) continue;
+        let mm = t.match(/^(\d{4}-\d{2}-\d{2})[\s,;\t:-]+(.*)$/), date = mm && mm[1], name = mm && mm[2];
+        if (!mm) { mm = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})[\s,;\t:-]+(.*)$/); if (mm) { date = `${mm[3]}-${mm[2].padStart(2, '0')}-${mm[1].padStart(2, '0')}`; name = mm[4]; } }
+        if (!date || isNaN(Date.parse(date))) { skipped++; continue; }
+        HOL = HOL.filter(h => h.date !== date); HOL.push({ date, name: (name || '').trim() || 'Public holiday' }); added++;
+      }
+      HOL.sort((a, b) => a.date.localeCompare(b.date)); m.close(); toast(`${added} added${skipped ? ` · ${skipped} line${skipped === 1 ? '' : 's'} not understood` : ''}. Press Save public holidays.`, 6000);
+      if (added) { Y = +HOL.find(h => h).date.slice(0, 4); } drawHol();
+    };
+  };
+  $('#hol-save', host).onclick = async () => {
+    if (HOL.some(h => !/^\d{4}-\d{2}-\d{2}$/.test(h.date))) return toast('Each holiday needs a date');
+    try { await api('/api/staff/payroll/rules', { method: 'PUT', body: { public_holidays: HOL } }); S.public_holidays = JSON.stringify(HOL); toast('Public holidays saved'); drawOtRules(Y); } catch (e) { toast(e.message, 6000); }
+  };
+}
 // the business's letterhead on a payslip: logo (never stretched), name, legal name, tax number, address, contacts
 const LH_CSS = '<style>.lh{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;border-bottom:2px solid #102344;padding-bottom:10px;margin-bottom:12px}.lh-b{min-width:0;flex:1;overflow-wrap:anywhere}.lh img{display:block;max-width:200px;max-height:64px;width:auto;height:auto;object-fit:contain;margin-bottom:8px}.lh-n{font-weight:700;font-size:1.05rem}.lh-s{font-size:.8rem;color:#666;line-height:1.45}.lh h3{margin:0;color:#102344;font-size:1.4rem;white-space:nowrap}</style>';
 function letterheadHTML(title) {
@@ -1269,6 +1386,9 @@ function letterheadHTML(title) {
   const small = [b.legal_name, b.tax_line, ...(b.address_lines || []), (b.contact_lines || []).join(' · ')].filter(Boolean);
   return `<div class="lh"><div class="lh-b">${b.logo ? `<img src="${b.logo.uri}" alt="${esc(b.name)}">` : ''}<div class="lh-n">${esc(b.name)}</div><div class="lh-s">${small.map(esc).join('<br>')}</div></div><h3>${esc(title)}</h3></div>`;
 }
+// 2.5.0 Pay rules: the overtime / weekend / night / public holiday lines of a payslip or pay run line
+const payLinesOf = p => { try { return typeof p.pay_lines === 'string' ? JSON.parse(p.pay_lines || '[]') : (p.pay_lines || []); } catch { return []; } };
+const payLinesNote = l => { const pl = payLinesOf(l); return pl.length ? `<div class="small pr-paylines" title="${esc(pl.map(x => `${x.label}: ${x.hours} h = ${x.amount}`).join('\n'))}">${pl.map(x => `${esc(x.label.replace(/ \(\d{4}-\d{2}-\d{2}\)/, ''))} <b>${x.hours.toFixed(2)} h</b>`).join(' · ')} <span class="muted">(+${money(l.extra_pay, cur())})</span></div>` : ''; };
 function payslipHTML(p, run) {
   let ded = []; try { ded = typeof p.deduction_lines === 'string' ? JSON.parse(p.deduction_lines || '[]') : (p.deduction_lines || []); } catch { }
   return `<div class="payslip">${LH_CSS}${letterheadHTML('Payslip')}
@@ -1276,7 +1396,11 @@ function payslipHTML(p, run) {
     <table style="margin-top:10px">
       ${p.pay_type === 'hourly' && p.break_hours ? `<tr><td class="small muted">Hours worked ${p.worked_hours} − unpaid breaks ${p.break_hours}</td><td></td></tr>` : ''}
       ${/Hours adjusted /.test(p.notes || '') ? `<tr><td class="small" style="color:#8a5a00">${esc((p.notes.match(/Hours adjusted [^·]*/) || [''])[0].trim())}</td><td></td></tr>` : ''}
-      <tr><td>${p.pay_type === 'hourly' ? `Paid hours ${p.hours} × ${money(p.pay_rate, cur())}` : 'Salary'}</td><td class="r">${money(p.base_pay, cur())}</td></tr>
+      ${(() => { const pl = payLinesOf(p);
+        if (!pl.length || p.pay_type !== 'hourly') return `<tr><td>${p.pay_type === 'hourly' ? `Paid hours ${p.hours} × ${money(p.pay_rate, cur())}` : 'Salary'}</td><td class="r">${money(p.base_pay, cur())}</td></tr>`;
+        const ord = p.ordinary_hours ?? Math.round(p.base_pay / (p.pay_rate || 1) * 100) / 100;
+        return `<tr><td>Ordinary hours ${ord} × ${money(p.pay_rate, cur())}</td><td class="r">${money(p.base_pay, cur())}</td></tr>`
+          + pl.map(x => `<tr><td>${esc(x.label)}<br><span class="small muted">${x.hours} h × ${x.rate} × ${money(p.pay_rate, cur())}</span></td><td class="r">${money(x.amount, cur())}</td></tr>`).join(''); })()}
       ${p.allowances ? `<tr><td>Allowances</td><td class="r">${money(p.allowances, cur())}</td></tr>` : ''}
       ${(() => { let lv = []; try { lv = typeof p.leave_lines === 'string' ? JSON.parse(p.leave_lines || '[]') : (p.leave_lines || []); } catch { } return lv.map(x => `<tr><td>${({ annual: 'Annual leave', sick: 'Sick leave', other: 'Other paid leave', payout: 'Unused annual leave paid out' })[x.kind] || 'Leave'} ${x.days} day${x.days === 1 ? '' : 's'}${x.late ? ` <span class="small muted">(earlier dates: ${esc((x.dates || []).join(', '))})</span>` : ''}${x.amount ? ` (${x.hours} h)` : ''}</td><td class="r">${x.amount ? money(x.amount, cur()) : '<span class="small muted">in salary</span>'}</td></tr>`).join(''); })()}
       <tr><td><b>Gross pay</b></td><td class="r"><b>${money(p.gross, cur())}</b></td></tr>

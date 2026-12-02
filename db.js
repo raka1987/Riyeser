@@ -157,6 +157,10 @@ const DEFAULT_SETTINGS = {
   fnpf_employee_rate: '8',        // %
   fnpf_employer_rate: '10',       // %
   // Annual PAYE brackets — VERIFY against current FRCS tables before using for real payroll.
+  // 2.5.0 Pay rules (payrules.js): overtime, weekend / night rates and public holidays. Generic starting values for any
+  // country, NOT any country's law: they change nobody's pay until an admin checks them and ticks "I've checked these rules".
+  pay_rules: JSON.stringify(require('./payrules').DEFAULT_RULES),
+  public_holidays: '[]',          // [{date, name}] entered by the business from its government's official list each year
   paye_brackets: JSON.stringify([
     { from: 0, to: 30000, rate: 0 },
     { from: 30000, to: 50000, rate: 18 },
@@ -170,6 +174,11 @@ try { db.exec('ALTER TABLE staff_leave ADD COLUMN paid_in_run INTEGER'); } catch
 try { db.exec("ALTER TABLE timesheets ADD COLUMN source TEXT DEFAULT ''"); } catch { /* already there */ }
 // S57: a final pay (Finish employment) is labelled on its run; the person's last day is kept
 for (const [t, c] of [['payroll_runs', "note TEXT DEFAULT ''"], ['users', "end_date TEXT DEFAULT ''"]]) { try { db.exec(`ALTER TABLE ${t} ADD COLUMN ${c}`); } catch { /* already there */ } }
+// 2.5.0 Pay rules: a person's own daily overtime start (0 = the company's) and "no overtime / penalty rates" (e.g. managers);
+// payslips keep the overtime / holiday lines and their pay
+for (const [t, c] of [['users', 'ot_after_day REAL DEFAULT 0'], ['users', 'ot_exempt INTEGER DEFAULT 0'], ['payslips', "pay_lines TEXT DEFAULT '[]'"], ['payslips', 'extra_pay REAL DEFAULT 0'], ['payslips', 'ordinary_hours REAL']]) {
+  try { db.exec(`ALTER TABLE ${t} ADD COLUMN ${c}`); } catch { /* already there */ }
+}
 // F11: an extra pay run (bonus) on top of dates already paid carries its reason; '' = a normal pay run
 try { db.exec("ALTER TABLE payroll_runs ADD COLUMN extra_reason TEXT DEFAULT ''"); } catch { /* already there */ }
 const getSettingStmt = db.prepare('SELECT value FROM settings WHERE key = ?');
