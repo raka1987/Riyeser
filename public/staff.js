@@ -4,7 +4,10 @@ let BR = null;   // Business details & branding (/api/staff/brand): logo, name, 
 // 2.6.0 the payroll country's names (funds.js labels, sent with the brand): FNPF / Super / KiwiSaver, PAYE / PAYG withholding
 const PL = () => (BR && BR.payroll) || { country: 'FJ', country_name: 'Fiji', fund: 'FNPF', fund_long: 'FNPF', tax: 'PAYE', tax_long: 'PAYE tax', tax_no: 'FRCS TIN', tax_no_short: 'TIN', fund_no: 'FNPF number',
   authority: 'FRCS and FNPF', tax_authority: 'FRCS', employee_choice: false, employee_rates: [], bank_ph: 'e.g. BSP, ANZ, BRED' };
-const showEe = amt => PL().country === 'FJ' || +amt !== 0;   // Australian super is employer-only: no "employee contribution 0.00" lines
+const showEe = amt => PL().country === 'FJ' || +amt !== 0;
+// 2.7.0 Australian and New Zealand payroll are in beta: how to check a pay, and where to tell us about a problem
+const CALC = { AU: ['the ATO\'s Tax withheld calculator', 'https://www.ato.gov.au/calculators-and-tools/tax-withheld-calculator'], NZ: ['Inland Revenue\'s PAYE calculator', 'https://www.ird.govt.nz/employing-staff/deductions-from-income/deductions-from-salary-and-wages/work-out-paye-deductions-from-salary-or-wages'] };
+const betaNote = (c = PL().country) => !CALC[c] ? '' : `<div class="note small" id="pr-beta"><span class="chip">Beta</span> <b>Check your first pay runs.</b> Compare a few people's tax with <a href="${CALC[c][1]}" target="_blank" rel="noopener">${CALC[c][0]}</a> before you pay them. Something different, or a question? Tell us at <a href="mailto:info@riyeser.com?subject=${encodeURIComponent('Riyeser Payroll: ' + (c === 'AU' ? 'Australian' : 'New Zealand') + ' payroll')}">info@riyeser.com</a> or <a href="https://riyeser.com/link/?contact" target="_blank" rel="noopener">contact support</a>, with the pay date and the amounts (not payslips or bank details), and we'll fix it.</div>`;   // Australian super is employer-only: no "employee contribution 0.00" lines
 let VIEW = 'dashboard';
 const rank = r => ({ staff: 1, manager: 2, admin: 3 })[r] || 0;
 // access by area: 0 Hidden · 1 View · 2 Add & edit · 3 Full (the server checks every request; this only tidies the screens)
@@ -992,7 +995,7 @@ async function renderPayroll(state = {}) {
   const canCopy = L('timesheets') >= 2 && L('payroll') >= 2;
   const waiting = !!(N && !N.started && N.last_run && !state.period);   // last run finalised, next one not started yet
   view().innerHTML = `
-    <div class="note">${PL().country === 'FJ' ? `${PL().tax} and ${PL().fund} are calculated from the rates in <a href="#/payroll">Payroll rules</a> and the tax brackets in <a href="#/settings">Settings</a>.` : `${PL().fund} is calculated from the rates in <a href="#/payroll">Payroll rules</a>.`} <b>Check these with ${esc(PL().authority)} before paying staff.</b>${PL().country !== 'FJ' ? ` ${esc(PL().tax_long)} follows ${esc(PL().tax_authority)}'s ${PL().country === 'AU' ? 'Schedule 1 and 8 (payments from 1 July 2026)' : '2026–27 rules'}, from each person's Staff record. ${PL().country === 'AU' ? 'Single Touch Payroll' : 'Payday filing'} isn't made here.` : ''}</div>
+    <div class="note">${PL().country === 'FJ' ? `${PL().tax} and ${PL().fund} are calculated from the rates in <a href="#/payroll">Payroll rules</a> and the tax brackets in <a href="#/settings">Settings</a>.` : `${PL().fund} is calculated from the rates in <a href="#/payroll">Payroll rules</a>.`} <b>Check these with ${esc(PL().authority)} before paying staff.</b>${PL().country !== 'FJ' ? ` ${esc(PL().tax_long)} follows ${esc(PL().tax_authority)}'s ${PL().country === 'AU' ? 'Schedule 1 and 8 (payments from 1 July 2026)' : '2026–27 rules'}, from each person's Staff record. ${PL().country === 'AU' ? 'Single Touch Payroll' : 'Payday filing'} isn't made here.` : ''}</div>${betaNote()}
     <div id="pr-hero"></div>
     <div class="panel"><h3>Pay run</h3>
       <form id="pr-form" class="bar-tools" style="margin:0">
@@ -1260,7 +1263,7 @@ async function drawPayRules() {
   const countryHint = c => c.country === 'AU' ? 'Super is paid by the business on top of wages, on ordinary time earnings (not overtime or a final payout of unused leave). Leave the employee % at 0 unless staff add their own.'
     : c.country === 'NZ' ? `Each person's own KiwiSaver rate (or <i>Not in KiwiSaver</i>) is on their Staff record; the employee % here is for everyone else. ESCT on the employer's contribution isn't taken off yet.`
     : 'FNPF employee and employer % of gross pay.';
-  const step1 = c => c.country === 'FJ' ? '' : `<div class="note ot-warn small" id="pr-step1"><b>⚠ ${esc(c.country_name)} payroll is new.</b> ${c.country === 'AU'
+  const step1 = c => c.country === 'FJ' ? '' : betaNote(c.country) + `<div class="note ot-warn small" id="pr-step1"><b>⚠ ${esc(c.country_name)} payroll is new.</b> ${c.country === 'AU'
     ? 'PAYG withholding follows the ATO\'s Schedule 1 and Schedule 8 (payments from 1 July 2026), from each person\'s TFN declaration on their Staff record. Bonuses (Schedule 5), unused leave on finishing (Schedule 7) and tax offsets aren\'t worked out the ATO\'s way yet. Single Touch Payroll isn\'t made here: keep reporting the way you do now.'
     : 'PAYE follows Inland Revenue\'s 2026–27 rules (with the ACC levy and student loans), from each person\'s tax code on their Staff record. Extra pays (bonuses), special tax codes and ESCT aren\'t worked out yet. Payday filing isn\'t made here: keep filing the way you do now.'}</div>`;
   // 2.7.0 the country brings its currency, time zone, financial year and starting leave

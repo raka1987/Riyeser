@@ -123,3 +123,27 @@ test('incomeTax reads the staff record: TFN from the tax number, tax-free thresh
   assert.equal(nz.tax, 75.25); assert.equal(nz.study_loan_deduction, 4.32);
   assert.equal(T.incomeTax('FJ', 500, 52, {}), null);
 });
+
+// ---------- the official printed tables, row by row
+test('ATO weekly tax table (NAT 1005, payments from 1 July 2026): every band, both columns', () => {
+  const rows = [[100, 0, 15], [250, 0, 41], [361, 0, 64], [362, 0, 65], [450, 13, 81], [537, 26, 99], [538, 27, 100], [600, 42, 120], [672, 60, 143], [673, 60, 143], [720, 68, 158], [721, 68, 159],
+    [800, 83, 184], [864, 94, 205], [865, 94, 205], [1000, 138, 249], [1281, 229, 339], [1282, 229, 339], [1500, 299, 409], [2000, 459, 569], [2595, 649, 784], [2596, 649, 784], [3000, 807, 942]];
+  for (const [e, withTft, noTft] of rows) {
+    assert.equal(AU(e, 52).tax, withTft, `$${e} with the tax-free threshold`);
+    assert.equal(AU(e, 52, { tft: false }).tax, noTft, `$${e} without`);
+  }
+});
+
+test('IR340 (1 April 2026): weekly and fortnightly M / ME / student loan rows, and the secondary-code student loan', () => {
+  const weekly = [[3110, 884.35, 317.52], [3170, 904.15, 324.72], [3230, 923.95, 331.92], [3290, 943.75, 339.12], [3350, 963.55, 346.32], [3410, 983.35, 353.52],
+    [3470, 1003.66, 360.72], [3530, 1027.06, 367.92], [3590, 1050.46, 375.12], [3650, 1073.86, 382.32], [3710, 1097.26, 389.52], [3770, 1120.66, 396.72]];
+  const fortnightly = [[3202, 723.36, 272.88], [3280, 750.46, 282.24], [3360, 778.26, 291.84], [3440, 806.06, 301.44], [3520, 833.86, 311.04], [3600, 861.66, 320.64],
+    [3680, 889.46, 330.24], [3760, 917.26, 339.84], [3840, 945.06, 349.44], [3920, 972.86, 359.04], [4000, 1000.66, 368.64], [4080, 1028.46, 378.24],
+    [7510, 2229.62, 789.84], [7540, 2241.32, 793.44], [7600, 2264.72, 800.64], [7692, 2300.6, 811.68]];
+  for (const [per, rows] of [[52, weekly], [26, fortnightly]]) for (const [e, paye, sl] of rows) {
+    const m = T.nzPaye(e, per, { code: 'M', student_loan: true });
+    assert.equal(m.tax, paye, `M $${e} (${per})`); assert.equal(m.student_loan, sl, `SL $${e} (${per})`);
+    assert.equal(T.nzPaye(e, per, { code: 'ME' }).tax, paye, `ME $${e} (${per}): over $70,000 a year, no IETC`);
+  }
+  for (const [e, sl] of [[3287, 394.44], [3519, 422.28], [3796, 455.52]]) assert.equal(T.nzPaye(e, 52, { code: 'S', student_loan: true }).student_loan, sl);
+});
