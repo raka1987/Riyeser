@@ -161,7 +161,11 @@ def contact_page(db, c, show="all"):
         db.commit()   # what sync worked out from the quotes is kept
         if c["owner_id"]:
             owner = db.execute("SELECT full_name, username FROM users WHERE id=?", (c["owner_id"],)).fetchone()
-    return dict(deals=deals, owner=owner, people=crm.users(db), log_kinds=crm.LOG_KINDS, stage_names=dict(crm.STAGES),
+    from .. import assist
+    ai, summary = assist.status(db), None
+    if sale and f["product"] != "pos":
+        summary = db.execute("SELECT * FROM ai_summaries WHERE contact_id=?", (c["id"],)).fetchone()
+    return dict(ai=ai, ai_summary=summary, deals=deals, owner=owner, people=crm.users(db), log_kinds=crm.LOG_KINDS, stage_names=dict(crm.STAGES),
                 items=shown, counts=counts, show=show, shows=[s for s in SHOW if (s[0] != "bk" or bks) and (s[0] not in ("em", "files") or counts[s[0]])],
                 balance=owed, overdue=overdue, paid_year=paid_year, year_from=year_from, last=last,
                 last_ago=last_ago, follow=follow, today=today, doc_link=doc_link,

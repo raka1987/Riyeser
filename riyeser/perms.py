@@ -306,7 +306,7 @@ def area_of(endpoint, view_args, args, db):
     if bp == "crm":   # leads and deals are sales work
         return "sales"
     if bp == "follow_ups":   # chasing quotes and invoices is sales work; changing the rules is setup
-        return "setup" if endpoint in ("follow_ups.rules", "follow_ups.templates") and request.method == "POST" \
+        return "setup" if endpoint in ("follow_ups.rules", "follow_ups.templates", "follow_ups.ai") and request.method == "POST" \
             else "sales"
     if bp == "backups":
         return None  # anyone signed in can back up; restoring checks for an administrator itself
