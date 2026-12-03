@@ -22,7 +22,7 @@ export const GUIDES = [
     h1: 'Payroll software for Fiji',
     eyebrow: 'Guide · Payroll',
     description: 'Run Fiji pay runs on a Windows PC: rosters, a PIN time clock, PAYE and FNPF from the rates you enter, and payslips as PDFs. Free for 90 days.',
-    lead: 'Riyeser Payroll is Windows payroll software built around Fiji\'s PAYE and FNPF. Plan the roster, let staff clock in with a PIN, then run pay weekly, fortnightly, twice a month or monthly, with PAYE and FNPF worked out from the rates you enter and payslips for everyone.',
+    lead: 'Riyeser Payroll is Windows payroll software for Australia, New Zealand and Fiji, and for Fiji it works out PAYE and FNPF. Plan the roster, let staff clock in with a PIN, then run pay weekly, fortnightly, twice a month or monthly, with PAYE and FNPF worked out from the rates you enter and payslips for everyone.',
     progs: ['payroll', 'accounting', 'pos'],
     shot: ['payroll', 'Riyeser Payroll', 'shots/payroll-run.webp', 'A finished pay run in Riyeser Payroll: hours, gross pay, FNPF, PAYE and net pay for each person, with payslip buttons', 1440, 630],
     updated: '2026-12-03',
@@ -82,8 +82,8 @@ hours side by side. Your last pay run also shows on your Riyeser Central home sc
 <ul class="ticks no">
   <li><b>You enter and check the rates.</b> FNPF percentages are in <b>Payroll → Payroll rules</b> and the PAYE brackets in <b>Settings &amp; access → Payroll</b>: you enter them. Check them against the current FRCS and FNPF rules, or with your accountant, before you pay staff. Riyeser's tax and payroll settings have not been independently checked.</li>
   <li><b>Windows only.</b> Payroll runs on Windows 10 and 11 PCs. There is no Mac version.</li>
-  <li><b>Fiji only.</b> Australian payroll (PAYG tables, super, Single Touch Payroll) and New Zealand payroll (PAYE, KiwiSaver) are not built in.</li>
-  <li><b>Not the payroll inside Accounting Plus.</b> That one is an Australian estimate only and not for real pay runs yet. For Fiji, use Riyeser Payroll.</li>
+  <li><b>Also for Australia and New Zealand,</b> but without Single Touch Payroll reporting to the ATO or payday filing to Inland Revenue.</li>
+  <li><b>Not the payroll inside Accounting Plus.</b> That one is an Australian estimate only and not for real pay runs yet. For real pay runs, use Riyeser Payroll.</li>
   <li><b>Emailing payslips needs the internet</b> and your own email settings. Everything else works offline.</li>
 </ul>
 
@@ -99,7 +99,7 @@ what is filled in for Fiji.</p>`,
       ['Does Riyeser Payroll work out PAYE and FNPF for Fiji?', 'Yes. Each pay run shows gross pay, FNPF, PAYE, other deductions and net pay for each person, worked out from the PAYE brackets and FNPF percentages you enter in your pay rules. Check those rates against the current FRCS and FNPF rules, or with your accountant, before you pay staff.'],
       ['Can I print or email payslips?', 'Yes. Payslips show year-to-date totals. Print them, save them as PDFs (one per person or all in one), or email them once your email settings are filled in. Staff can also see and print their own payslips.'],
       ['Does it work without the internet?', 'Yes. Payroll works offline and keeps your records on your own PC. Only emailing payslips needs the internet.'],
-      ['Is it for Australia or New Zealand too?', 'No. It is built around Fiji\'s PAYE and FNPF. Australian payroll (PAYG tables, super, Single Touch Payroll) and New Zealand payroll (PAYE, KiwiSaver) are not built in.'],
+      ['Is it for Australia or New Zealand too?', 'Yes. Payroll 2.8 works out PAYG and super for Australia, and PAYE and KiwiSaver for New Zealand. It doesn\'t do Single Touch Payroll reporting to the ATO or payday filing to Inland Revenue yet. Rates are pre-filled starting points: check them with your accountant or the tax office.'],
       ['How many employees can I pay?', `Unlimited employees. Business Suite includes ${USERS} users, then ${EXTRA} a month per extra user, and staff who only clock in or see their payslips are free.`],
       ['Can I bring in my old Excel wage sheets?', 'Yes. Import wage reports takes Excel workbooks with one sheet per person and a row per week, several months at once, and nothing is saved until you click Import.'],
       ['Can I try it before paying?', 'Yes. Payroll is free for 90 days, with no card. Download Riyeser Central from the Downloads page and add Payroll.'],
