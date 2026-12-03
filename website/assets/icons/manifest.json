@@ -33,7 +33,7 @@
    "ico": "assets/tabs/bookings.ico"
   },
   "payroll": {
-   "color": "#b45309",
+   "color": "#1e3a8a",
    "svg": "assets/icons/payroll.svg",
    "glyph": "assets/icons/glyph/payroll.svg",
    "png": "assets/apps/payroll.png",
