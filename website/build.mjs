@@ -12,6 +12,7 @@ import { connectSection, connectTeaser } from './connect.mjs';
 import { minifyDir, minifyHtml } from './minify.mjs';
 import { PRICE, STORAGE_GB, PLANS, FOUNDING, COLLECTION_PRICE, COLLECTION_LIST, planOf, planPrice, usd } from './prices.mjs';
 import { PRO_INFO } from './content/protools.mjs';
+import { GUIDES } from './content/guides.mjs';
 import { header, footer, homeBody, productsBody, collectionBody, devBody, pricingTop, RD_JS, productCard } from './redesign.mjs';
 import { COLLECTIONS, PRODUCTS, PRO_TOOLS_RELEASE } from './catalogue.mjs';
 import { STATUS, WHERE, NET, CHECKED, FACTS, FEATURES, COMPARE_ACCOUNTING, COMPARE_LINK, FAQ as PROG_FAQ, HARDWARE, COUNTRIES } from './content/features.mjs';
@@ -1070,7 +1071,7 @@ else if(/\/link\/$/.test(x.pathname)&&x.searchParams.has('contact')||x.protocol=
 const VERIFY = { google: process.env.GOOGLE_SITE_VERIFICATION || '', bing: process.env.BING_SITE_VERIFICATION || '' };
 // The redesigned header: which top menu is highlighted, and what's under Resources.
 const RD_ACTIVE = { programs: 'business', help: 'resources', downloads: 'resources', developers: 'resources' };
-const RESOURCES = [['help.html', 'Help Centre', 'Step-by-step guides for every program'], ['help/start.html', 'Getting started', 'Install Central and add programs'],
+const RESOURCES = [['help.html', 'Help Centre', 'Step-by-step guides for every program'], ['guides/', 'Guides', 'Plain-English answers for small businesses'], ['help/start.html', 'Getting started', 'Install Central and add programs'],
   ['downloads.html', 'Downloads', 'Installers for Windows 10 and 11'], ['features.html', 'What works today', 'Every feature and its status'],
   ['hardware.html', 'Hardware', 'Printers, scanners, tills and phones'], ['countries.html', 'Countries', 'Tax and currency setup by country'],
   ['releases.html', 'Release notes', "What's new in each version"], ['developers/', 'Developers', 'API, webhooks and the booking widget'],
@@ -1227,6 +1228,52 @@ page({
 ${ctaBlock(up, 'Start with the free tools', 'Download Riyeser Central, add the programs you need, and keep everything on your own computer.')}`,
 });
 
+// ---------- guides (content/guides.mjs): plain-English answers to what small businesses search for ----------
+// Each guide answers its question in the first paragraph, says what Riyeser doesn't do, links to the programs and
+// pricing, and carries FAQ structured data from its real questions and answers. Listed on /guides/ and in the sitemap.
+const guideLink = (g, up) => `${up}guides/${g.id}.html`;
+const guideCards = (list, up) => `<div class="tcards">${list.map((g) => `<a class="tcard" href="${guideLink(g, up)}"><b class="tc-h">${esc(g.h1)}</b><p>${esc(g.description)}</p>${more('Read the guide')}</a>`).join('')}</div>`;
+for (const g of GUIDES) {
+  const others = GUIDES.filter((o) => o !== g);
+  page({
+    path: `guides/${g.id}.html`, title: g.title, active: 'resources', description: g.description,
+    ogImage: g.shot ? `assets/${g.shot[2]}` : undefined,
+    jsonld: [crumbs([['Home', ''], ['Guides', 'guides/'], [g.h1, `guides/${g.id}.html`]]),
+      { '@type': 'Article', headline: g.title, description: g.description, dateModified: g.updated, inLanguage: 'en', mainEntityOfPage: `${SITE}/guides/${g.id}.html`,
+        author: { '@type': 'Organization', name: 'Riyeser', url: 'https://riyeser.com/' }, publisher: { '@id': 'https://riyeser.com/#org' } },
+      ...(g.faq?.length ? [{ '@type': 'FAQPage', mainEntity: g.faq.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) }] : [])],
+    body: (up) => `${bandHero({ eyebrow: esc(g.eyebrow || 'Guide'), title: esc(g.h1), lead: esc(g.lead) })}
+<article class="c guide">
+${g.shot ? winFrame(up, g.shot[0], g.shot[1], g.shot[2], g.shot[3], g.shot[4], g.shot[5]) : ''}
+${g.body(up)}
+${g.faq?.length ? `<h2 id="faq">Questions and answers</h2><div class="faq">${g.faq.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}</div>` : ''}
+<p class="note">Programs in this guide: ${g.progs.map((id) => prog(id)).filter(Boolean).map((p) => `<a class="more" href="${up}programs/${p.id}.html">${esc(p.name)}</a>`).join(' · ')} · <a class="more" href="${up}pricing.html">Pricing</a> · <a class="more" href="${up}features.html">What works today</a>. Checked against the site on ${esc(g.updated)}.</p>
+${others.length ? `<h2>More guides</h2>${guideCards(others, up)}` : ''}
+</article>
+<section class="c" style="padding-bottom:0"><div class="cta"><h2>Try it free for 90 days</h2><p>Create your free Riyeser account, or download Riyeser Central and add the programs you need. No card.</p>
+<div class="ctas"><a class="btn t big" href="/link/?signup">Start your free trial</a><a class="btn glass big" href="${up}downloads.html">${WINDL}</a></div>
+<p class="fine">Windows 10 &amp; 11 · Free tools forever · paid programs free for 90 days · no card</p></div></section>`,
+  });
+}
+page({
+  path: 'guides/index.html', title: 'Guides for Small Business Software — Riyeser', active: 'resources',
+  description: 'Plain-English guides for small businesses in Fiji, Australia, New Zealand and the Pacific: payroll, point of sale, quoting, jobs and the books.',
+  jsonld: [crumbs([['Home', ''], ['Guides', 'guides/']]), { '@type': 'CollectionPage', name: 'Riyeser guides', url: `${SITE}/guides/`, hasPart: GUIDES.map((g) => ({ '@type': 'Article', headline: g.title, url: `${SITE}/guides/${g.id}.html` })) }],
+  body: (up) => `${bandHero({ eyebrow: 'Guides', title: 'Guides for small businesses', lead: 'Straight answers to the questions owners ask before choosing software: what it does, what it costs, and what it doesn\'t do yet.' })}
+<section class="c blk first guide">
+<p>These guides are written for small businesses in Fiji, Australia, New Zealand and the Pacific: trades and construction, shops,
+restaurants and cafes, hotels and resorts, appointment businesses and sole traders. Each one starts with the answer, says plainly where
+Riyeser fits and where it doesn't, and links to the program pages and <a href="${up}pricing.html">pricing</a> so you can check the details
+yourself. Riyeser's programs run on Windows 10 and 11 PCs and keep your records on your own computer.</p>
+${guideCards(GUIDES, up)}
+<p>Looking for step-by-step help with a program you already use? The <a href="${up}help.html">Help Centre</a> has a guide for every
+program, using the same button names you see on screen. To see every feature and whether it is available today, in beta or coming soon,
+open <a href="${up}features.html">What works today</a>. Every paid program is free for 90 days, with no card, and Riyeser Central and the
+Free Tools are free forever.</p>
+</section>
+${ctaBlock(up, 'Try Riyeser free', 'Download Riyeser Central, add the programs you need, and keep everything on your own computer.')}`,
+});
+
 // ---------- As Built sign in (hands over to the real sign-in in the Services app) ----------
 // ---------- program pages ----------
 for (const p of PROGRAMS.filter((x) => !x.custom)) {
@@ -1249,6 +1296,7 @@ ${rel.length ? `<section class="c blk">${shead('Works with', 'Every Riyeser prog
 </section>` : ''}
 ${PROG_FAQ[p.id] ? `<section class="c blk" id="faq">${shead('Questions', '', 'FAQ')}<div style="max-width:920px">${progFaq(p.id)}
   <p class="note" style="margin-top:18px">More help: the <a class="more" href="${up}help/${p.id}.html">${esc(p.short === 'Central' ? 'Riyeser Central' : p.short)} guide</a> · <a class="more" href="/link/?contact">Contact support</a> · <a class="more" href="mailto:${EMAIL}">${EMAIL}</a></p></div></section>` : ''}
+${GUIDES.some((g) => g.progs[0] === p.id) ? `<section class="c blk">${shead('Guides', 'Plain-English answers before you choose.')}${guideCards(GUIDES.filter((g) => g.progs[0] === p.id), up)}</section>` : ''}
 ${ctaBlock(up, p.file ? `Get ${p.name}` : 'Start with Riyeser Central')}
 ${videoOf(p.id) ? videoBox() : ''}`,
   });
@@ -1969,7 +2017,7 @@ if (!SUBFOLDER) writeFileSync(join(OUT, 'CNAME'), 'riyeser.com\n');
 // Riyeser HQ (staff only), the old /team/ copy of Riyeser Link Chat and the signing page (/sign/) stay out of search engines. The Link app (/link/), the
 // download hand-off pages and the booking page shell carry a noindex tag instead, so crawlers can still read it.
 if (!SUBFOLDER) writeFileSync(join(OUT, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /hq/\nDisallow: /team/\nDisallow: /sign/\nSitemap: ${SITE}/sitemap.xml\n`);
-const urls = ['', 'products.html', 'pro/', 'business/', ...PRODUCTS.filter((p) => p.status === 'dev' || p.pt).map((p) => `products/${p.id}.html`), 'industries.html', 'downloads.html', 'pricing.html', 'features.html', 'trust.html', 'hardware.html', 'countries.html', 'releases.html', 'help.html', 'terms.html', ...INDUSTRIES.map((i) => `industries/${i.id}.html`), ...PROGRAMS.map((p) => `programs/${p.id}.html`), 'help/fix.html', ...guidesFor({ EMAIL, SERVICES_APP, up: '' }).map((g) => `help/${g.id}.html`), ...DEV_PAGES.map(([p]) => (p === 'index' ? 'developers/' : `developers/${p}.html`)), ...(SUBFOLDER ? [] : TOOL_PAGES)];
+const urls = ['', 'products.html', 'pro/', 'business/', ...PRODUCTS.filter((p) => p.status === 'dev' || p.pt).map((p) => `products/${p.id}.html`), 'industries.html', 'guides/', ...GUIDES.map((g) => `guides/${g.id}.html`), 'downloads.html', 'pricing.html', 'features.html', 'trust.html', 'hardware.html', 'countries.html', 'releases.html', 'help.html', 'terms.html', ...INDUSTRIES.map((i) => `industries/${i.id}.html`), ...PROGRAMS.map((p) => `programs/${p.id}.html`), 'help/fix.html', ...guidesFor({ EMAIL, SERVICES_APP, up: '' }).map((g) => `help/${g.id}.html`), ...DEV_PAGES.map(([p]) => (p === 'index' ? 'developers/' : `developers/${p}.html`)), ...(SUBFOLDER ? [] : TOOL_PAGES)];
 const LASTMOD = new Date().toISOString().slice(0, 10);
 writeFileSync(join(OUT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${SITE}/${u}</loc><lastmod>${LASTMOD}</lastmod></url>`).join('\n')}\n</urlset>\n`);
 // Missing pages: the booking page's shell, which shows a business's booking page for /book/<address> and "That page
