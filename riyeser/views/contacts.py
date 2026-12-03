@@ -97,10 +97,21 @@ def note_add(cid):
     db = get_db()
     c = db.execute("SELECT * FROM contacts WHERE id=?", (cid,)).fetchone() or abort(404)
     f = request.form
+    from .. import crm
     text = (f.get("note") or "").strip()
     follow = (f.get("follow_up_on") or "").strip() or None
+    kind = f.get("kind") if f.get("kind") in dict(crm.LOG_KINDS) else None   # one-tap: Called, Visited…
+    if kind:
+        text = dict(crm.LOG_KINDS)[kind] + (f": {text}" if text else ".")
     if not text:
         raise ValueError("Write the note first (for example: Rang about the overdue invoice, will pay Friday).")
+    me = g.user["id"] if g.get("user") else None
+    assigned = opt_int(f.get("assigned_to")) or me if follow else None
+    if assigned and not db.execute("SELECT 1 FROM users WHERE id=? AND active=1", (assigned,)).fetchone():
+        assigned = me
+    deal = opt_int(f.get("deal_id"))
+    if deal and not db.execute("SELECT 1 FROM deals WHERE id=? AND contact_id=?", (deal, cid)).fetchone():
+        deal = None
     when = (f.get("date") or "").strip() or date.today().isoformat()
     for v in (when, follow):
         if v:
@@ -108,10 +119,13 @@ def note_add(cid):
                 date.fromisoformat(v)
             except ValueError:
                 raise ValueError("Enter dates like 2026-11-30.")
-    db.execute("INSERT INTO contact_notes (contact_id, date, note, follow_up_on, user_id) VALUES (?,?,?,?,?)",
-               (cid, when, text, follow, g.user["id"] if g.get("user") else None))
+    db.execute("INSERT INTO contact_notes (contact_id, date, note, follow_up_on, user_id, assigned_to, kind, deal_id)"
+               " VALUES (?,?,?,?,?,?,?,?)", (cid, when, text, follow, me, assigned, kind, deal))
     audit(db, "contact_note", f"{c['name']}" + (f" follow up {follow}" if follow else ""))
     flash("Note added." + (f" It will show on the Today screen on {follow}." if follow else ""), "ok")
+    back = f.get("back") or ""
+    if back.startswith("/") and not back.startswith("//") and "\\" not in back:
+        return redirect(back)
     return redirect(url_for("contacts.view", cid=cid) + "#notes")
 
 
@@ -134,8 +148,11 @@ def note_done(cid, nid):
         db.execute("UPDATE contact_notes SET done_at=datetime('now','localtime'), done_by=? WHERE id=?",
                    (g.user["id"] if g.get("user") else None, nid))
         flash("Follow-up done.", "ok")
-    if request.form.get("back") == "today":
+    back = request.form.get("back") or ""
+    if back == "today":
         return redirect(url_for("core.dashboard"))
+    if back.startswith("/") and not back.startswith("//") and "\\" not in back:
+        return redirect(back)
     return redirect(url_for("contacts.view", cid=cid) + "#notes")
 
 

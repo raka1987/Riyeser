@@ -28,6 +28,7 @@
 <div class="m"><a href="{{ url_for('contacts.view', cid=d.contact_id) }}">{{ d.cname }}</a>{% if d.cphone %} · {{ d.cphone }}{% endif %}</div>
 <div class="m"><span class="v">{{ d.worth|money }}</span>{% if d.qnumber %} · <a href="{{ url_for('documents.view', doc_id=d.quote_id) }}">{{ d.qnumber }}</a>{% endif %}{% if d.source %} · {{ d.source }}{% endif %}</div>
 <div class="m">{{ d.ufull or d.uname or 'No owner' }} · {{ 'today' if d.stage_days == 0 else d.stage_days ~ ' day' ~ ('' if d.stage_days == 1 else 's') }} in this stage</div>
+{% if d.next_step %}<div class="m">Next: {{ d.next_step }}</div>{% endif %}
 {% if d.stalled %}<div><span class="pl-flag">Stalled: nothing logged for {{ d.quiet_days }} days</span></div>{% endif %}
 {% if d.late %}<div><span class="pl-flag">Decision date {{ d.expected_on }} has passed</span></div>{% endif %}
 {% if d.stage == 'lost' and d.lost_reason %}<div class="m">Why: {{ d.lost_reason }}</div>{% endif %}

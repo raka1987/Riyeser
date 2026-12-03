@@ -47,16 +47,18 @@
 {% if c.source or owner or c.tags %}<p class="muted small" style="margin:0 0 8px">{% if c.source %}Found you through {{ c.source }}{% endif %}{% if owner %}{{ ' · ' if c.source }}Looked after by {{ owner.full_name or owner.username }}{% endif %}{% if c.tags %}{{ ' · ' if c.source or owner }}Tags: {{ c.tags }}{% endif %}</p>{% endif %}
 {% if deals %}<ul class="td-list">{% for d in deals %}<li><a class="row" href="{{ url_for('crm.edit', did=d.id) }}"><div class="main"><b>{{ d.title }}</b><span>{{ stage_names[d.stage] }}{% if d.stalled %} · <span class="neg" style="display:inline">stalled</span>{% endif %}{% if d.qnumber %} · {{ d.qnumber }}{% endif %}</span></div><span class="amt">{{ d.worth|money }}</span></a></li>{% endfor %}</ul>
 {% else %}<p class="td-empty">No deals yet. Add one when they ask about a job.</p>{% endif %}</div>{% endif %}
-{% if can_note %}<div class="card" style="margin:0"><h3>Add a note</h3>
+{% if can_note %}<div class="card" style="margin:0"><h3>Log it</h3>
 <form method="post" action="{{ url_for('contacts.note_add', cid=c.id) }}" class="stack">
-  <div><label for="n-note">What happened?</label><textarea id="n-note" name="note" rows="3" required placeholder="Rang about the overdue invoice. Will pay on Friday."></textarea></div>
+  <div><label for="n-note">What happened? <span class="muted">(optional for the quick buttons)</span></label><textarea id="n-note" name="note" rows="3" placeholder="Rang about the overdue invoice. Will pay on Friday."></textarea></div>
   <div class="fields" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr))"><div><label for="n-date">Date</label><input id="n-date" type="date" name="date" value="{{ today }}"></div>
-  <div><label for="n-fu">Call back on <span class="muted">(optional)</span></label><input id="n-fu" type="date" name="follow_up_on"></div></div>
-  <p class="muted small" style="margin:0">A call-back date puts a reminder on the Today screen from that day until you mark it done.</p>
-  <div><button class="btn pri">Add note</button></div>
+  <div><label for="n-fu">Next step on <span class="muted">(optional)</span></label><input id="n-fu" type="date" name="follow_up_on"></div>
+  <div><label for="n-who">For</label><select id="n-who" name="assigned_to">{% for p in people %}<option value="{{ p.id }}"{{ ' selected' if user and p.id == user.id }}>{{ p.full_name or p.username }}</option>{% endfor %}</select></div>
+  {% set open_deals = deals|selectattr('stage', 'in', ['new', 'contacted', 'visit', 'quoted'])|list %}{% if open_deals %}<div><label for="n-deal">About</label><select id="n-deal" name="deal_id"><option value="">No deal in particular</option>{% for d in open_deals %}<option value="{{ d.id }}">{{ d.title }}</option>{% endfor %}</select></div>{% endif %}</div>
+  <p class="muted small" style="margin:0">A next-step date puts it on that person's task list and the Today screen from that day until it's marked done.</p>
+  <div class="fu-acts" style="justify-content:flex-start">{% for k, label in log_kinds %}<button class="btn" name="kind" value="{{ k }}">{{ label }}</button>{% endfor %}<button class="btn pri">Add note</button></div>
 </form></div>{% endif %}
 <div class="card" style="margin:0"><h3>Follow-ups</h3>
-{% if follow %}<ul class="td-list">{% for n in follow %}<li><div class="main"><b class="{{ 'neg' if n.follow_up_on < today }}">{{ n.follow_up_on }}{% if n.follow_up_on < today %} (overdue){% elif n.follow_up_on == today %} (today){% endif %}</b><span>{{ n.note }}</span></div>
+{% if follow %}<ul class="td-list">{% for n in follow %}<li><div class="main"><b class="{{ 'neg' if n.follow_up_on < today }}">{{ n.follow_up_on }}{% if n.follow_up_on < today %} (overdue){% elif n.follow_up_on == today %} (today){% endif %}</b><span>{{ n.note }}{% if n.afull or n.aname %} · for {{ n.afull or n.aname }}{% endif %}</span></div>
 {% if can_note %}<form method="post" action="{{ url_for('contacts.note_done', cid=c.id, nid=n.id) }}"><button class="btn sm">Done</button></form>{% endif %}</li>{% endfor %}</ul>
 {% else %}<p class="td-empty">No follow-ups waiting.</p>{% endif %}</div>
 {% if c.notes %}<div class="card" style="margin:0"><h3>About {{ c.name }}</h3><div class="tl"><div class="text">{{ c.notes }}</div></div></div>{% endif %}
