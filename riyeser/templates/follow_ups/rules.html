@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block title %}Follow-up rules{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Follow-up rules</h1><p class="sub">What shows under Suggested follow-ups on the Today screen. Each number is a stage: 3, 7 shows it at 3 days and again at 7 if nobody has followed it up since.</p></div>
+<div class="actions"><a class="btn" href="{{ url_for('core.dashboard') }}">Back to Today</a></div></div>
+<form method="post" class="card"><div class="tbl"><table><tr><th>On</th><th>Rule</th><th>Days</th><th></th></tr>
+{% for r in rules %}<tr><td><input type="checkbox" name="{{ r.key }}_on" value="1" aria-label="{{ r.label }} on" {{ 'checked' if r.active }}{{ ' disabled' if not can('setup', 2) }}></td>
+<td><b>{{ r.label }}</b><br><span class="muted">{{ r.help }}</span></td>
+<td><input name="{{ r.key }}_days" value="{{ r.days|join(', ') }}" aria-label="{{ r.label }} days" style="width:110px"{{ ' disabled' if not can('setup', 2) }}></td>
+<td class="muted">{{ r.unit }}</td></tr>{% endfor %}</table></div>
+{% if can('setup', 2) %}<p><button class="btn pri">Save</button></p>{% else %}<p class="muted">Only someone with Setup access can change these.</p>{% endif %}</form>
+{% endblock %}

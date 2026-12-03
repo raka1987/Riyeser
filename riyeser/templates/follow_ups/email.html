@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% block title %}Email {{ s.cname }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Email {{ s.cname }}</h1><p class="sub">{{ s.detail }}</p></div>
+<div class="actions"><a class="btn" href="{{ url_for('core.dashboard') }}">Back to Today</a></div></div>
+<form method="post" class="card"><input type="hidden" name="key" value="{{ s.key }}"><div class="fields">
+<div class="wide"><label for="fu-to">To</label><input id="fu-to" type="email" name="to" value="{{ to }}" required></div>
+<div class="wide"><label for="fu-subject">Subject</label><input id="fu-subject" name="subject" value="{{ subject }}" maxlength="200" required></div>
+<div class="wide"><label for="fu-message">Message</label><textarea id="fu-message" name="message" rows="10" required>{{ message }}</textarea></div>
+</div>
+<p class="muted">{% if s.doc_id %}{{ s.number }} goes with it as a PDF. {% endif %}Change anything you like before you send. Sending notes it on {{ s.cname }}'s page, so it stops showing on Today.</p>
+<p><button class="btn pri">Send</button></p></form>
+{% endblock %}

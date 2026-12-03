@@ -92,6 +92,10 @@ def today_data(db):
         out["bookings"] = [b for b in day_bookings(db, d) if b["status"] not in ("cancelled",)]
     if visible_kinds():
         out["follow_ups"] = follow_ups_due(db, day)
+    if perms.can("sales") and f["product"] != "pos":   # the till has no quotes or invoices of its own to chase
+        from .. import follow_rules
+        from .follow_ups import with_words
+        out["suggested"] = with_words(follow_rules.suggestions(db, day))[:12]
     if perms.can("sales") or perms.can("bookings"):
         from .. import online
         try:

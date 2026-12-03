@@ -381,6 +381,8 @@ def migrate(db):
     _job_parts_inc_gst(db)
     _unique_document_numbers(db)
     _crm_and_expense_tables(db)
+    from .follow_rules import ensure_tables as _follow_up_tables
+    _follow_up_tables(db)  # suggested follow-ups: each company's rules, and the ones someone skipped
     _payrun_roster(db)
     from .terminals.store import ensure_schema as _card_terminal_schema
     _card_terminal_schema(db)  # POS card payments: terminal attempts, their history, split tenders
