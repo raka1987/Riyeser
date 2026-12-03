@@ -937,4 +937,83 @@ do $$ declare a uuid := current_setting('test.ws_a')::uuid; begin
   update public.hq_settings set value = 'sandbox' where key = 'paypal.env';
 end $$;
 
+
+-- S12 (Dec 2026 review): nobody gets into a business without its owner's say, and free trials can't be repeated.
+reset role;
+insert into auth.users (id, email) select ('e1200000-0000-4000-8000-0000000000' || lpad(i::text, 2, '0'))::uuid, 's12-' || i || '@sec.test'
+  from generate_series(1, 13) i;
+set role authenticated;
+select pg_temp.as_user('e1200000-0000-4000-8000-000000000001');
+select (public.create_company('Locked Bakery', 'Olive', '{}'::jsonb) ->> 'workspace_id') as s12_ws \gset
+select set_config('test.s12_ws', :'s12_ws', false);
+select set_config('test.s12_head', (select code from public.branches where workspace_id = :'s12_ws' and name = 'Head office'), false);
+select set_config('test.s12_cid', (select company_code from public.workspaces where id = :'s12_ws'), false);
+select set_config('test.s12_inv', (select invite_code from public.workspaces where id = :'s12_ws'), false);
+select pg_temp.as_user('e1200000-0000-4000-8000-000000000002');
+do $$ declare ws uuid := current_setting('test.s12_ws')::uuid; c text; begin
+  -- the guessable Head office code, the Company ID and the invite code: none lets a stranger straight in
+  foreach c in array array[current_setting('test.s12_head'), lower(current_setting('test.s12_head')), current_setting('test.s12_cid'), current_setting('test.s12_inv')] loop
+    begin perform public.join_team(c, 'Stranger'); raise exception 'S12 joined with %', c;
+    exception when others then assert sqlerrm like 'Ask to join%' or sqlerrm like 'This business approves new people%', sqlerrm; end;
+  end loop;
+  assert not exists (select 1 from public.members where workspace_id = ws and user_id = auth.uid()), 'S12 not a member';
+  -- asking is a request the owner sees; it lets them in to nothing
+  assert public.request_join(current_setting('test.s12_head'), 'Stranger', null) ->> 'status' = 'pending', 'S12 asking is pending';
+  assert not exists (select 1 from public.members where workspace_id = ws and user_id = auth.uid()), 'S12 still not a member';
+  assert (select count(*) from public.workspaces where id = ws) = 0, 'S12 sees nothing of the business';
+  assert (select count(*) from public.branches where workspace_id = ws) = 0, 'S12 sees no branches';
+end $$;
+-- signed out: the invite page names a business only for its Company ID or invite code, never a branch code
+set role anon; select pg_temp.as_user('');
+do $$ begin
+  assert public.invite_info(current_setting('test.s12_head')) is null, 'S12 a branch code names nobody';
+  assert public.invite_info(current_setting('test.s12_cid')) ->> 'name' = 'Locked Bakery', 'S12 the Company ID still does';
+end $$;
+set role authenticated;
+-- a business that has turned approval off still lets people in only with its own invite code, not a branch code
+reset role; update public.workspaces set require_approval = false where id = :'s12_ws'; set role authenticated;
+select pg_temp.as_user('e1200000-0000-4000-8000-000000000003');
+do $$ declare ws uuid := current_setting('test.s12_ws')::uuid; begin
+  begin perform public.join_team(current_setting('test.s12_head'), 'Guesser'); raise exception 'S12 joined with a branch code';
+  exception when others then assert sqlerrm like 'Ask to join%', sqlerrm; end;
+  assert public.request_join(current_setting('test.s12_head'), 'Guesser', null) ->> 'status' = 'pending', 'S12 a branch code only asks';
+  assert public.join_team(current_setting('test.s12_inv'), 'Invited') = ws, 'S12 the invite code works when approval is off';
+end $$;
+reset role; update public.workspaces set require_approval = true where id = :'s12_ws'; set role authenticated;
+-- at most 10 businesses asked a day: ten owners' businesses, an 11th ask refused
+do $$ declare i int; w uuid; begin
+  for i in 4..13 loop
+    perform set_config('request.jwt.claims', json_build_object('sub', 'e1200000-0000-4000-8000-0000000000' || lpad(i::text, 2, '0'), 'aal', 'aal2')::text, false);
+    perform set_config('request.jwt.claim.sub', 'e1200000-0000-4000-8000-0000000000' || lpad(i::text, 2, '0'), false);
+    w := (public.create_company('Shop ' || i, 'Owner ' || i, '{}'::jsonb) ->> 'workspace_id')::uuid;
+    perform set_config('test.s12_shop' || i, (select company_code from public.workspaces where id = w), false);
+  end loop;
+end $$;
+select pg_temp.as_user('e1200000-0000-4000-8000-000000000002');
+do $$ declare i int; begin
+  for i in 4..12 loop perform public.request_join(current_setting('test.s12_shop' || i), 'Stranger', null); end loop;   -- 1 + 9 = 10
+  begin perform public.request_join(current_setting('test.s12_shop13'), 'Stranger', null); raise exception 'S12 an 11th ask today';
+  exception when others then assert sqlerrm like 'You''ve asked to join 10 businesses today%', sqlerrm; end;
+  -- asking the same business again is still fine
+  assert public.request_join(current_setting('test.s12_head'), 'Stranger', 'again') ->> 'status' = 'pending', 'S12 asking again is fine';
+end $$;
+-- free trials: Olive's first business has them; a second business she makes has none and can't start them
+select pg_temp.as_user('e1200000-0000-4000-8000-000000000001');
+select (public.create_company('Locked Bakery Two', 'Olive', '{}'::jsonb) ->> 'workspace_id') as s12_ws2 \gset
+select set_config('test.s12_ws2', :'s12_ws2', false);
+do $$ declare w2 uuid := current_setting('test.s12_ws2')::uuid; pl text; begin
+  foreach pl in array array['pro', 'business'] loop
+    begin perform public.start_plan_trial(w2, pl); raise exception 'S12 a second % trial', pl;
+    exception when others then assert sqlerrm like 'You''ve already had a free trial%', sqlerrm; end;
+  end loop;
+  begin perform * from public.trial_claims; raise exception 'S12 read trial_claims';
+  exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+do $$ declare w1 uuid := current_setting('test.s12_ws')::uuid; w2 uuid := current_setting('test.s12_ws2')::uuid; begin
+  assert public.module_state(w1, 'plus') ->> 'status' = 'trial' and public.module_state(w1, 'basic') ->> 'status' = 'trial', 'S12 the first business is on trial';
+  assert public.module_state(w2, 'plus') ->> 'status' = 'available' and public.module_state(w2, 'basic') ->> 'status' = 'available'
+     and public.module_state(w2, 'calls') ->> 'status' = 'available', 'S12 the second business gets no trial';
+end $$;
+
 select 'ALL SECURITY TESTS PASSED' as result;

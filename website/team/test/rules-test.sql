@@ -165,6 +165,7 @@ do $$ begin
   assert (select code from public.branches where name = 'Lautoka branch') ~ '^LAU-[0-9]{4}$', 'branch code like LAU-1234';
 end $$;
 select code as lau_code from public.branches where name = 'Lautoka branch' \gset
+select set_config('test.lau_code', :'lau_code', false);
 -- an admin can't put someone from another business in a branch
 do $$ begin
   begin insert into public.branch_members (branch_id, user_id) select id, '33333333-3333-3333-3333-333333333333' from public.branches limit 1; raise exception 'added outsider';
@@ -203,11 +204,20 @@ insert into public.call_signals (workspace_id, call_id, to_user, kind) values (:
 do $$ begin assert (public.team_features((select id from public.workspaces limit 1)) ->> 'calls_paid')::boolean, 'paid'; end $$;
 reset role;
 
--- A new person joins with the Lautoka code: in the team, in the branch, on 201
+-- A new person asks to join with the Lautoka code (S12: a branch code never lets anyone straight in, it can be guessed);
+-- the owner approves: in the team, in the branch, on 201
 reset role;
 insert into auth.users values ('55555555-5555-5555-5555-555555555555', 'lautoka@a.test');
 select pg_temp.as_user('55555555-5555-5555-5555-555555555555'); set role authenticated;
-select public.join_team(lower(:'lau_code'), 'Lautoka front desk');
+do $$ begin
+  begin perform public.join_team(lower(current_setting('test.lau_code')), 'Lautoka front desk'); raise exception 'joined with a branch code';
+  exception when others then assert sqlerrm like 'Ask to join%', sqlerrm; end;
+  assert not exists (select 1 from public.members where user_id = auth.uid()), 'not in by the branch code';
+  assert (public.request_join(current_setting('test.lau_code'), 'Lautoka front desk', null) ->> 'status') = 'pending', 'a branch code asks';
+end $$;
+select pg_temp.as_user('11111111-1111-1111-1111-111111111111');
+select public.decide_join((select id from public.join_requests where user_id = '55555555-5555-5555-5555-555555555555'), true, 'staff', false, null);
+select pg_temp.as_user('55555555-5555-5555-5555-555555555555');
 do $$ begin
   assert (select extension from public.members where user_id = auth.uid()) = 201, 'branch joiner gets 201';
   assert exists (select 1 from public.branch_members bm join public.branches b on b.id = bm.branch_id where b.name = 'Lautoka branch' and bm.user_id = auth.uid()), 'placed in Lautoka';
@@ -320,7 +330,8 @@ insert into auth.users values ('5a5a5a5a-0000-4000-8000-000000000059', 'helper@c
 set role anon; select pg_temp.as_user('');
 do $$ begin
   assert public.invite_info(current_setting('test.code_c')) ->> 'name' = 'Island Traders', 'S8 the invite page gets the business name';
-  assert public.invite_info(lower(current_setting('test.nadi_code'))) ->> 'name' = 'Island Traders', 'S8 ...with a branch code too';
+  -- S12: a branch code (HEA-0000 … 9999 can be tried one by one) names nobody, so business names can't be listed
+  assert public.invite_info(lower(current_setting('test.nadi_code'))) is null, 'S12 a branch code names no business';
   assert public.invite_info('RIY-NOPE-00') is null and public.invite_info('') is null, 'S8 nothing for a wrong code';
 end $$;
 reset role; set role authenticated;
@@ -4357,10 +4368,15 @@ select public.create_team('Ring Test Co', 'Ana') as rg_ws \gset
 select set_config('test.rg_ws', :'rg_ws', false);
 select invite_code as rg_code from public.workspaces where id = :'rg_ws' \gset
 select code as rg_hcode from public.branches where workspace_id = :'rg_ws' and name = 'Head office' \gset
-select pg_temp.as_user('a3a3a3a3-1111-4000-8000-000000000002'); select public.join_team(:'rg_hcode', 'Sam');
-select pg_temp.as_user('a3a3a3a3-1111-4000-8000-000000000003'); select public.join_team(:'rg_hcode', 'Tom');
-select pg_temp.as_user('a3a3a3a3-1111-4000-8000-000000000004'); select public.join_team(:'rg_hcode', 'Una');
+-- (S12: in by the invite code, then into Head office: a branch code alone never lets anyone in)
+select pg_temp.as_user('a3a3a3a3-1111-4000-8000-000000000002'); select public.join_team(:'rg_code', 'Sam');
+select pg_temp.as_user('a3a3a3a3-1111-4000-8000-000000000003'); select public.join_team(:'rg_code', 'Tom');
+select pg_temp.as_user('a3a3a3a3-1111-4000-8000-000000000004'); select public.join_team(:'rg_code', 'Una');
 select pg_temp.as_user('a3a3a3a3-1111-4000-8000-000000000005'); select public.join_team(:'rg_code', 'Vic');
+reset role;
+select public.place_in_branch((select id from public.branches where code = :'rg_hcode'), u::uuid)
+  from unnest(array['a3a3a3a3-1111-4000-8000-000000000002', 'a3a3a3a3-1111-4000-8000-000000000003', 'a3a3a3a3-1111-4000-8000-000000000004']) u;
+set role authenticated;
 select pg_temp.as_user('a3a3a3a3-1111-4000-8000-000000000001');
 do $$ declare ws uuid := current_setting('test.rg_ws')::uuid; h uuid; g json; begin
   select id into h from public.ring_groups where workspace_id = ws and branch_id is not null;

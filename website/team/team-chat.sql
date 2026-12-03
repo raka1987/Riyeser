@@ -14027,6 +14027,8 @@ begin
   tv := left(coalesce(nullif(md ->> 'terms', ''), 'unknown'), 20);
   pv := case when (md ->> 'price_version') ~ '^\d{1,9}$' then (md ->> 'price_version')::int end;
   cur := (select id from price_versions where status = 'published' order by published_at desc, id desc limit 1);
+  -- S12: one free trial of each plan per person (someone who left their business and signs up again doesn't get another)
+  pls := array(select p from unnest(pls) p where not exists (select 1 from trial_claims t where t.user_id = auth.uid() and t.plan = p));
   -- a name to start with; the owner renames it under Account (no business details needed to start)
   r := create_company(left(you || '''s business', 60), you, jsonb_build_object('country', ctry, 'email', u.email, 'kind', 'business'));
   ws := (r ->> 'workspace_id')::uuid;
@@ -14035,9 +14037,11 @@ begin
     foreach mo in array riyeser_plan_mods(pl) loop
       insert into company_modules (workspace_id, module, status, trial_ends)
         values (ws, mo, case when pl = any (pls) then 'trial' else 'available' end, case when pl = any (pls) then ends end)
-        on conflict (workspace_id, module) do nothing;
+        on conflict (workspace_id, module) do update set status = excluded.status, trial_ends = excluded.trial_ends, updated_at = now();
     end loop;
   end loop;
+  -- the new business's own claims (create_team) only for the plans actually being tried: the others can start later
+  delete from trial_claims where user_id = auth.uid() and workspace_id = ws and not (plan = any (pls));
   insert into signup_intents (user_id, plans, country, terms_version, price_version, price_version_current, workspace_id, verified_at)
     values (auth.uid(), pls, ctry, tv, pv, cur, ws, u.email_confirmed_at)
     on conflict (user_id) do update set plans = excluded.plans, workspace_id = excluded.workspace_id, state = 'provisioned',
@@ -14122,3 +14126,155 @@ begin
   return n;
 end $$;
 revoke all on function public.trial_reminder_sweep() from public, anon, authenticated;
+
+-- ================================================================ S12 joining and free trials (security review, Dec 2026)
+-- 1. Nobody joins a business without the owner's say. A branch code (e.g. HEA-0427) has only 10,000 possibilities, so it
+--    can be guessed: it never lets anyone straight in. join_team admits directly only with the business's own invite code
+--    or Company ID, and only when the business has turned "approve new people" off. Everything else is a join request
+--    that an owner or admin approves (request_join). Each account can ask to join at most 10 businesses a day.
+-- 2. invite_info (seen before signing in) names a business only for its Company ID or invite code, never a branch code,
+--    so business names can't be listed by trying HEA-0000 … HEA-9999.
+-- 3. One free trial of each plan per person. A person's first business gets the trials (as before); a second business
+--    they make, or signing up again after leaving, starts with those plans "available" (add them in Billing).
+create or replace function public.join_team(code text, your_name text) returns uuid
+  language plpgsql security definer set search_path = public as $$
+declare ws uuid; c text := upper(trim(code)); w workspaces;
+begin
+  if auth.uid() is null then raise exception 'Sign in first'; end if;
+  select * into w from workspaces where invite_code = c or company_code = c limit 1;
+  if w.id is null then
+    if exists (select 1 from branches where branches.code = c) then
+      raise exception 'Ask to join this business with its code: the owner approves new people.';
+    end if;
+    raise exception 'That invite code isn''t right. Ask the person who invited you for the link again.';
+  end if;
+  ws := w.id;
+  if w.status <> 'active' then raise exception 'This business is closed. Contact Riyeser support.'; end if;
+  if w.require_approval and not exists (select 1 from members where workspace_id = ws and user_id = auth.uid()) then
+    raise exception 'This business approves new people. Ask to join, and the owner or an admin will let you in.';
+  end if;
+  insert into members (workspace_id, user_id, display_name) values (ws, auth.uid(), trim(your_name))
+    on conflict (workspace_id, user_id) do nothing;
+  perform give_extension(ws, auth.uid());
+  return ws;
+end $$;
+
+create or replace function public.request_join(code text, your_name text, note text) returns json
+  language plpgsql security definer set search_path = public as $$
+declare ws uuid; b uuid; c text := upper(trim(code)); approval boolean; nm text; fresh boolean; who text; o uuid;
+begin
+  if auth.uid() is null then raise exception 'Sign in first'; end if;
+  if coalesce(trim(your_name), '') = '' then raise exception 'Type your name, as they''ll see it.'; end if;
+  select id, workspace_id into b, ws from branches where branches.code = c;
+  if ws is null then select id into ws from workspaces where company_code = c or invite_code = c; end if;
+  if ws is null then raise exception 'We couldn''t find a company with that ID. Check it with the person who gave it to you.'; end if;
+  select name, require_approval into nm, approval from workspaces where id = ws;
+  if (select status from workspaces where id = ws) <> 'active' then raise exception 'This business is closed. Contact Riyeser support.'; end if;
+  if exists (select 1 from members where workspace_id = ws and user_id = auth.uid()) then
+    return json_build_object('status', 'member', 'company_name', nm, 'workspace_id', ws);
+  end if;
+  -- straight in only with the business's own invite code or Company ID, when it doesn't approve people (never a branch code)
+  if not approval and b is null then
+    perform join_team(c, your_name);
+    return json_build_object('status', 'member', 'company_name', nm, 'workspace_id', ws);
+  end if;
+  if not exists (select 1 from join_requests where workspace_id = ws and user_id = auth.uid() and status = 'pending')
+     and (select count(*) from join_requests where user_id = auth.uid() and created_at > now() - interval '1 day') >= 10 then
+    raise exception 'You''ve asked to join 10 businesses today. Try again tomorrow, or contact Riyeser support.';
+  end if;
+  insert into join_requests (workspace_id, user_id, display_name, email, branch_id, note)
+    values (ws, auth.uid(), trim(your_name), (select email from auth.users where id = auth.uid()), b, nullif(trim(coalesce(note, '')), ''))
+    on conflict (workspace_id, user_id) where status = 'pending'
+    do update set display_name = excluded.display_name, branch_id = excluded.branch_id, note = excluded.note, created_at = now()
+    returning (xmax = 0) into fresh;
+  -- S7: tell the owners and admins (once per request, not again when the same person asks again)
+  if fresh then
+    who := trim(your_name) || coalesce(' (' || (select email from auth.users where id = auth.uid()) || ')', '');
+    for o in select user_id from members where workspace_id = ws and role in ('owner', 'admin') loop
+      perform queue_email(o, null, 'join_request', left(trim(your_name), 80) || ' asked to join ' || nm || ' on Riyeser',
+        who || ' asked to join ' || nm || ' on Riyeser.' || coalesce(E'\nTheir note: ' || nullif(trim(coalesce(note, '')), ''), '')
+        || E'\n\nApprove or decline them (sign in as an owner or admin):\nhttps://riyeser.com/link/?requests', ws, null, null);
+    end loop;
+  end if;
+  return json_build_object('status', 'pending', 'company_name', nm, 'workspace_id', ws);
+end $$;
+
+create or replace function public.invite_info(code text) returns json
+  language sql stable security definer set search_path = public as $$
+  select json_build_object('name', w.name) from workspaces w
+  where w.status = 'active' and length(trim(coalesce($1, ''))) between 6 and 20
+    and (w.company_code = upper(trim($1)) or w.invite_code = upper(trim($1)))
+  limit 1
+$$;
+revoke all on function public.join_team(text, text), public.request_join(text, text, text), public.invite_info(text) from public, anon;
+grant execute on function public.join_team(text, text), public.request_join(text, text, text) to authenticated;
+grant execute on function public.invite_info(text) to anon, authenticated;
+
+-- Who has had each plan's free trial: one per person per plan, kept even if that business is later closed or left.
+create table if not exists public.trial_claims (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  plan text not null check (plan in ('pro', 'business')),
+  workspace_id uuid references public.workspaces(id) on delete set null,
+  claimed_at timestamptz not null default now(),
+  primary key (user_id, plan)
+);
+alter table public.trial_claims enable row level security;
+revoke all on public.trial_claims from anon, authenticated;
+-- the businesses there already are: their owner has had each plan that isn't still "available" there
+insert into public.trial_claims (user_id, plan, workspace_id, claimed_at)
+  select w.created_by, pl, w.id, w.created_at from public.workspaces w cross join unnest(array['pro', 'business']) pl
+  where w.created_by is not null and exists (select 1 from auth.users u where u.id = w.created_by)
+    and exists (select 1 from unnest(public.riyeser_plan_mods(pl)) m
+                where not exists (select 1 from public.company_modules c where c.workspace_id = w.id and c.module = m and c.status = 'available'))
+  order by w.created_at
+  on conflict (user_id, plan) do nothing;
+
+-- A new business, however it's made: the plans' trials for a person who hasn't had them, "available" for one who has.
+create or replace function public.create_team(team_name text, your_name text) returns uuid
+  language plpgsql security definer set search_path = public as $$
+declare ws uuid; b uuid;
+begin
+  if auth.uid() is null then raise exception 'Sign in first'; end if;
+  insert into workspaces (name, created_by, company_code) values (trim(team_name), auth.uid(), make_company_code()) returning id into ws;
+  insert into members (workspace_id, user_id, display_name, role) values (ws, auth.uid(), trim(your_name), 'owner');
+  insert into channels (workspace_id, kind, name, topic, created_by)
+    values (ws, 'channel', 'general', 'Everyone in the team', auth.uid()),
+           (ws, 'channel', 'jobs', 'Jobs, bookings and what''s on today', auth.uid());
+  insert into branches (workspace_id, name, code, extension) values (ws, 'Head office', make_branch_code('Head office'), 100)
+    returning id into b;
+  perform place_in_branch(b, auth.uid());
+  -- each plan's 90-day trial (no row: the trial runs from when the business was made), unless this person has had that
+  -- plan's trial before: then it's "available" (add it in Billing)
+  insert into company_modules (workspace_id, module, status)
+    select ws, m, 'available' from unnest(array['pro', 'business']) pl, lateral unnest(riyeser_plan_mods(pl)) m
+    where exists (select 1 from trial_claims t where t.user_id = auth.uid() and t.plan = pl)
+    on conflict (workspace_id, module) do nothing;
+  insert into trial_claims (user_id, plan, workspace_id) select auth.uid(), pl, ws from unnest(array['pro', 'business']) pl
+    on conflict (user_id, plan) do nothing;
+  return ws;
+end $$;
+revoke all on function public.create_team(text, text) from public, anon;
+grant execute on function public.create_team(text, text) to authenticated;
+
+-- Start a plan's 90-day trial: the owner, once per plan for that business and once per plan for the person.
+create or replace function public.start_plan_trial(ws uuid, pl text) returns json
+  language plpgsql security definer set search_path = public as $$
+declare n int; ends date := current_date + 90;
+begin
+  if not exists (select 1 from members m join workspaces w on w.id = m.workspace_id where m.workspace_id = ws and m.user_id = auth.uid()
+                 and m.role = 'owner' and w.status = 'active') then raise exception 'Only the business owner can start a free trial.'; end if;
+  if pl not in ('pro', 'business') then raise exception 'Choose Pro Tools or Business Suite.'; end if;
+  perform pg_advisory_xact_lock(hashtext('trial:' || auth.uid()::text || ':' || pl));
+  if exists (select 1 from trial_claims where user_id = auth.uid() and plan = pl and workspace_id is distinct from ws) then
+    raise exception 'You''ve already had a free trial of this plan. To use it, choose Add to my plan under Billing.';
+  end if;
+  update company_modules set status = 'trial', trial_ends = ends, updated_at = now()
+    where workspace_id = ws and module = any (riyeser_plan_mods(pl)) and status = 'available';
+  get diagnostics n = row_count;
+  if n = 0 then raise exception 'This plan has already had its free trial, or is paid. To use it, choose Add to my plan under Billing.'; end if;
+  insert into trial_claims (user_id, plan, workspace_id) values (auth.uid(), pl, ws) on conflict (user_id, plan) do nothing;
+  insert into audit_log (workspace_id, action, details) values (ws, 'trial.start', jsonb_build_object('plan', pl, 'trial_ends', ends));
+  return json_build_object('plan', pl, 'trial_ends', ends);
+end $$;
+revoke all on function public.start_plan_trial(uuid, text) from public, anon;
+grant execute on function public.start_plan_trial(uuid, text) to authenticated;
