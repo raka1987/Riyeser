@@ -1608,13 +1608,12 @@
   }
 
   // Message text: safe HTML, links, @names, and Riyeser references (INV-1047, Q-0042, Booking 12, Job #12).
+  // Links are kept whole: references and @names are only marked in the text between them (a link holding INV-1047 broke).
   function fmt(body) {
-    let h = esc(body);
-    h = h.replace(/\bhttps?:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
-    h = h.replace(/\b(INV-\d+|Q-\d+|PO-\d+)\b/g, '<span class="chip inv">$1</span>');
-    h = h.replace(/\b((?:Booking|Job) #?\d+)\b/gi, '<span class="chip bk">$1</span>');
-    h = h.replace(/(^|\s)@([A-Za-z][\w'-]*)/g, '$1<span class="at">@$2</span>');
-    return h;
+    return esc(body).split(/(\bhttps?:\/\/[^\s<]+)/g).map((h, i) => i % 2 ? `<a href="${h}" target="_blank" rel="noopener">${h}</a>`
+      : h.replace(/\b(INV-\d+|Q-\d+|PO-\d+)\b/g, '<span class="chip inv">$1</span>')
+        .replace(/\b((?:Booking|Job) #?\d+)\b/gi, '<span class="chip bk">$1</span>')
+        .replace(/(^|\s)@([A-Za-z][\w'-]*)/g, '$1<span class="at">@$2</span>')).join('');
   }
   const dayName = (d) => { const t = new Date(); const y = new Date(Date.now() - 864e5); const s = (x) => x.toDateString();
     return s(d) === s(t) ? 'Today' : s(d) === s(y) ? 'Yesterday' : d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }); };
