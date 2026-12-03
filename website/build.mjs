@@ -1638,7 +1638,7 @@ infoPage({
 
 // ---------- countries: what the programs set up, not confirmed compliance ----------
 infoPage({
-  path: 'countries.html', title: 'Countries: Fiji, Australia, New Zealand & More — Riyeser', h1: 'Countries', eyebrow: 'Worldwide',
+  path: 'countries.html', title: 'Countries: Australia, New Zealand, Fiji & More — Riyeser', h1: 'Countries', eyebrow: 'Worldwide',
   lead: 'Riyeser is for small businesses anywhere, priced in US dollars. Pick your country when you set up, and Riyeser fills in a starting point for your tax, currency and dates.',
   description: 'Choose your country in Riyeser: tax name, rate and tax number label, currency, financial year, date format and time zone filled in for you to check. Not confirmed compliance.',
   body: (up) => `<section class="c blk first">
@@ -1652,8 +1652,8 @@ infoPage({
     <li><b>Fiji:</b> VAT is filled in at 12.5% (the rate from 1 August 2025). If a rate changes, you can move your tax code to the new rate for new transactions, and an older quote asks how to invoice it: today's rate with the extra tax, today's rate with the same total, or the rate it was quoted at.</li>
     <li><b>Payroll:</b> from version 2.8, Riyeser Payroll asks your country when it's set up: Australia (PAYG and super), New Zealand (PAYE and KiwiSaver), Fiji (PAYE and FNPF), or another country where you enter the tax brackets. Single Touch Payroll and payday filing are not made here.</li></ul>
   <p class="muted">New in the November 2026 release: update through Riyeser Central. A company file made before it keeps its Australian set-up until you choose a country.</p></div>
-  <div class="ptable-wrap" tabindex="0" role="region" aria-label="Countries" style="margin-top:22px"><table class="ptable ctable stack"><thead><tr><th scope="col">Area</th><th scope="col">Fiji</th><th scope="col">Australia</th><th scope="col">New Zealand</th><th scope="col">Other countries</th></tr></thead>
-  <tbody>${COUNTRIES.map(([a, ...v]) => `<tr><th scope="row">${esc(a)}</th>${v.map((x, i) => `<td data-label="${['Fiji', 'Australia', 'New Zealand', 'Other countries'][i]}">${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+  <div class="ptable-wrap" tabindex="0" role="region" aria-label="Countries" style="margin-top:22px"><table class="ptable ctable stack"><thead><tr><th scope="col">Area</th><th scope="col">Australia</th><th scope="col">New Zealand</th><th scope="col">Fiji</th><th scope="col">Other countries</th></tr></thead>
+  <tbody>${COUNTRIES.map(([a, ...v]) => `<tr><th scope="row">${esc(a)}</th>${v.map((x, i) => `<td data-label="${['Australia', 'New Zealand', 'Fiji', 'Other countries'][i]}">${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
   <h2 class="h2" style="margin-top:40px">Everywhere else</h2>
   <p>Every program works in any country, and the free programs have no limits. The programs and help are in English (Australian spelling). See <a class="more" href="${up}features.html">what works today</a> for each program.</p>
 </section>`,
