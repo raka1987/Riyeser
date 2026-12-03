@@ -10,7 +10,15 @@ test('11h day: 8 ord, 2 @1.5, 1 @2', () => { const r = P.compute([sh('2026-11-24
 test('double shift same day counts together', () => { const r = P.compute([sh('2026-11-24', '06:00', '11:00', 5), sh('2026-11-24', '16:00', '22:00', 6)], ctx()); assert.equal(r.ordinary_hours, 8); assert.equal(L(r, 'ot:1.5'), 2); assert.equal(L(r, 'ot:2'), 1); assert.match(r.warnings[0], /2 shifts/); });
 test('weekly over 40', () => { const s = ['23','24','25','26','27'].map(d => sh(`2026-11-${d}`, '08:00', '17:00', 9)); const r = P.compute(s, ctx({ rules: R({ daily: { on: false } }) })); assert.equal(r.ordinary_hours, 40); assert.equal(L(r, 'wot:1.5'), 5); });
 test('Sunday x2, Saturday x1.5', () => { const r = P.compute([sh('2026-11-28', '09:00', '13:00', 4), sh('2026-11-29', '09:00', '13:00', 4)], ctx()); assert.equal(L(r, 'day:6:1.5'), 4); assert.equal(L(r, 'day:0:2'), 4); assert.equal(r.ordinary_hours, 0); });
-test('Sunday overtime: day rate 2 beats step 1.5', () => { const r = P.compute([sh('2026-11-29', '07:00', '17:00', 10)], ctx()); assert.equal(L(r, 'day:0:2'), 10); });
+test('Sunday overtime: day rate 2 beats step 1.5, and the overtime hours stay overtime (not ordinary Sunday hours)', () => {
+  const r = P.compute([sh('2026-11-29', '07:00', '17:00', 10)], ctx()); assert.equal(L(r, 'day:0:2'), 8); assert.equal(L(r, 'ot:0:2'), 2);
+  const F = require('../funds'); assert.ok(F.isOvertime('ot:0:2')); assert.ok(F.isOvertime('wot:6:1.5')); assert.ok(!F.isOvertime('day:0:2'));
+});
+test('weekly overtime on a Saturday keeps an overtime key', () => {
+  const s = ['23', '24', '25', '26', '27'].map(d => sh(`2026-11-${d}`, '08:00', '16:00', 8)).concat([sh('2026-11-28', '08:00', '12:00', 4)]);
+  const r = P.compute(s, ctx({ rules: R({ daily: { on: false }, days: { on: true, rates: { 0: 2, 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1.75 } } }) }));
+  assert.equal(r.ordinary_hours, 40); assert.equal(L(r, 'wot:6:1.75'), 4);
+});
 test('overnight shift belongs to start day', () => { const r = P.compute([sh('2026-11-24', '21:00', '06:00', 9, '2026-11-25')], ctx({ rules: R({ night: { on: true, from: '22:00', to: '06:00', rate: 1.25 } }) })); assert.equal(L(r, 'ot:1.5'), 1); assert.equal(L(r, 'night:1.25'), 7.11); assert.equal(r.ordinary_hours, 0.89); });
 test('night minutes window', () => { assert.equal(P.nightMinutes('2026-11-24T21:00', '2026-11-25T06:00', '22:00', '06:00'), 480); assert.equal(P.nightMinutes('2026-11-24T09:00', '2026-11-24T17:00', '22:00', '06:00'), 0); });
 test('holiday worked x2', () => { const r = P.compute([sh('2026-11-25', '09:00', '19:00', 10)], ctx({ holidays: [{ date: '2026-11-25', name: 'Test Day' }] })); assert.equal(L(r, 'holw:2026-11-25'), 10); assert.equal(r.ordinary_hours, 0); });

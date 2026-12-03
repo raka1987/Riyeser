@@ -424,7 +424,7 @@ async function leaveModal(emps, year, editing = false) {
       <label class="small"><b>Staff</b><select name="user_id">${(emps.length ? emps : L.people).map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join('')}</select></label>
       <label class="small"><b>Type</b><select name="kind">${Object.entries(L.kinds).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select></label>
       <div class="rp-dates"><label class="ts-date"><span>From</span><input type="date" name="date_from" value="${today()}"></label><label class="ts-date"><span>To</span><input type="date" name="date_to" value="${today()}"></label></div>
-      <label class="small"><b>Days</b> <span class="muted">(working days off — e.g. 1, 0.5, 3)</span><input type="number" name="days" step="0.5" min="0.5" value="1"></label>
+      <label class="small"><b>Days</b> <span class="muted">(working days off — e.g. 1, 0.5, 3)</span><input type="number" name="days" step="0.5" min="0.5" value="1"></label><p class="small" id="lv-hol" style="margin:-4px 0 0;color:var(--p-ink)"></p>
       <label class="small"><b>Note</b><input name="notes" placeholder="e.g. medical certificate seen"></label>
       <button class="btn coral">Save leave</button>
     </form>
@@ -444,7 +444,11 @@ async function leaveModal(emps, year, editing = false) {
   };
   if (editing) return;
   const F = $('#lv', m.el);
-  const days = () => { const a = F.date_from.value, b = F.date_to.value; if (!a || !b || b < a) return; let n = 0; for (let d = a; d <= b; d = addDays(d, 1)) { const w = new Date(d + 'T00:00:00Z').getUTCDay(); if (w !== 0 && w !== 6) n++; } F.days.value = n || 1; };
+  // working days off: weekdays, not counting public holidays (they're paid as public holidays, not taken from leave)
+  const days = () => { const a = F.date_from.value, b = F.date_to.value; if (!a || !b || b < a) return; let n = 0; const skip = [];
+    for (let d = a; d <= b; d = addDays(d, 1)) { const w = new Date(d + 'T00:00:00Z').getUTCDay(); if (w === 0 || w === 6) continue; const h = holidayOn(d); if (h) { skip.push(h); continue; } n++; }
+    F.days.value = n || (skip.length ? 0 : 1);
+    const note = $('#lv-hol', m.el); if (note) note.innerHTML = skip.length ? `🎉 Not counted: ${skip.map(h => `<b>${esc(h.name)}</b> (${esc(fmtDate(h.date, { weekday: 'short', day: 'numeric', month: 'short' }))})`).join(', ')}, a public holiday${skip.length === 1 ? '' : 's'}. It's paid as a public holiday, not taken from leave.` : ''; };
   F.date_from.onchange = () => { if (F.date_to.value < F.date_from.value) F.date_to.value = F.date_from.value; days(); }; F.date_to.onchange = days;
   // S56: more than the balance asks first (the server refuses it otherwise)
   const overOk = (fn, body) => fn(body).catch(err => { if (err.data && err.data.over_balance && confirm(err.message)) return fn({ ...body, allow_over: true }); throw err; });

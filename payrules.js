@@ -120,14 +120,16 @@ function compute(shifts, ctx) {
       if (!(left > 0)) break;
       const h = st.hours === null ? left : Math.min(left, st.hours); left = round2(left - h);
       const rate = Math.max(st.rate, dr);
-      add(rate === st.rate ? `ot:${st.rate}` : `day:${dow(d)}:${rate}`, rate === st.rate ? `Overtime ×${st.rate}` : `${dn} ×${rate}`, h, rate);
+      // overtime keys start with "ot:" even when the day's rate is higher (e.g. Sunday ×2): super and other "ordinary
+      // earnings" rules (funds.js isOvertime) must still see these hours as overtime
+      add(rate === st.rate ? `ot:${st.rate}` : `ot:${dow(d)}:${rate}`, rate === st.rate ? `Overtime ×${st.rate}` : `${dn} overtime ×${rate}`, h, rate);
     }
     // weekly overtime: ordinary hours past the week's limit (counted in date order)
     const wk = weekOf(d), before = weekOrd[wk] || 0;
     let wkOt = R.weekly.on ? Math.max(0, Math.min(ord, before + ord - R.weekly.after_hours)) : 0;
     weekOrd[wk] = round2(before + ord - wkOt);
     ord = round2(ord - wkOt);
-    if (wkOt > 0) { const rate = Math.max(R.weekly.rate, dr); add(rate === R.weekly.rate ? `wot:${rate}` : `day:${dow(d)}:${rate}`, rate === R.weekly.rate ? `Overtime (over ${R.weekly.after_hours} h a week) ×${rate}` : `${dn} ×${rate}`, wkOt, rate); }
+    if (wkOt > 0) { const rate = Math.max(R.weekly.rate, dr); add(rate === R.weekly.rate ? `wot:${rate}` : `wot:${dow(d)}:${rate}`, rate === R.weekly.rate ? `Overtime (over ${R.weekly.after_hours} h a week) ×${rate}` : `${dn} overtime (over ${R.weekly.after_hours} h a week) ×${rate}`, wkOt, rate); }
     // the day's ordinary hours: night hours at the night rate (or the day's rate, if that's higher), the rest at the day's rate
     const night = Math.min(ord, round2(x.night * (paid > 0 ? ord / paid : 0)));
     if (night > 0 && R.night.rate > dr) { add(`night:${R.night.rate}`, `Night hours (${R.night.from}–${R.night.to}) ×${R.night.rate}`, night, R.night.rate); ord = round2(ord - night); }

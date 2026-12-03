@@ -312,5 +312,5 @@ test('Staff list: former staff hidden by default ("Current staff"), a remembered
 test('the desktop build packs rosterbulk.js and the page loads rosterbulk.js', () => {
   assert.match(fs.readFileSync(path.join(__dirname, '..', 'desktop', 'prepare.js'), 'utf8'), /'rosterbulk\.js'/);
   assert.match(fs.readFileSync(path.join(__dirname, '..', 'public', 'staff.html'), 'utf8'), /<script src="\/rosterbulk\.js"><\/script>/);
-  assert.equal(require('../package.json').version, '2.7.1');
+  assert.equal(require('../package.json').version, '2.7.2');
 });

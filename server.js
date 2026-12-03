@@ -676,7 +676,7 @@ function computePayroll(start, end, adjustments = {}, fraction = 1, extra = fals
   let brackets; try { brackets = JSON.parse(s.paye_brackets); } catch { brackets = []; }
   const emps = db.prepare(`SELECT * FROM users WHERE active = 1 AND pay_rate > 0 ORDER BY name`).all().filter(e => !onlyUser || e.id === onlyUser);
   const tsStmt = db.prepare(`SELECT * FROM timesheets WHERE user_id=? AND clock_out IS NOT NULL AND substr(clock_in,1,10) BETWEEN ? AND ?`);
-  const leaveStmt = db.prepare(`SELECT l.id, l.kind, l.days, l.date_from FROM staff_leave l WHERE l.user_id = ? AND l.paid = 1
+  const leaveStmt = db.prepare(`SELECT l.id, l.kind, l.days, l.date_from, l.date_to FROM staff_leave l WHERE l.user_id = ? AND l.paid = 1
     AND (l.paid_in_run IS NULL OR l.paid_in_run NOT IN (SELECT id FROM payroll_runs))
     AND (l.date_from BETWEEN ? AND ? OR (l.date_from < ? AND EXISTS (SELECT 1 FROM payroll_runs r JOIN payslips p ON p.run_id = r.id WHERE p.user_id = l.user_id
       AND COALESCE(r.extra_reason, '') = '' AND r.period_start <= l.date_from AND r.period_end >= l.date_from AND r.created_at <= replace(substr(l.created_at, 1, 19), 'T', ' '))))`);
@@ -722,6 +722,9 @@ function computePayroll(start, end, adjustments = {}, fraction = 1, extra = fals
     // paid leave in these dates (annual, sick, other paid): hourly staff are paid leave days × hours a day; salary carries on as normal
     // S56: also leave on earlier dates that was entered after those dates were paid (it was never paid), once
     const leaveRows = extra ? [] : leaveStmt.all(e.id, start, end, start);
+    // a public holiday inside paid leave is paid as a public holiday, not as a leave day: say so, so it isn't counted twice
+    for (const l of leaveRows) for (const h of HOLS) if (h.date >= l.date_from && h.date <= (l.date_to || l.date_from) && ![0, 6].includes(new Date(h.date + 'T00:00:00Z').getUTCDay()))
+      pay_notes.push(`${LEAVE_KINDS[l.kind] || 'Leave'} ${l.date_from}${l.date_to && l.date_to !== l.date_from ? ' to ' + l.date_to : ''} includes ${h.name} (${h.date}), a public holiday: check the leave days (${l.days}) don't count it.`);
     const leave_lines = Object.values(leaveRows.reduce((a, l) => { const late = l.date_from < start, k = l.kind + (late ? ':late' : '');
       const x = a[k] = a[k] || { kind: l.kind, days: 0, hours: 0, amount: 0, ...(late && { late: true, dates: [] }) }; x.days = round2(x.days + l.days); if (late) x.dates.push(l.date_from); return a; }, {}))
       .map(l => ({ ...l, hours: round2(l.days * (+s.leave_day_hours || 8)), amount: e.pay_type === 'salary' ? 0 : round2(l.days * (+s.leave_day_hours || 8) * e.pay_rate) }));
