@@ -80,6 +80,11 @@ body.staff .btn.ghost { background: var(--r-surface); color: var(--r-ink); box-s
 body.staff .btn.ghost:hover { background: var(--r-surface-2); box-shadow: inset 0 0 0 1px var(--r-field-border); }
 body.staff .btn.ghost:disabled:hover { background: var(--r-surface); box-shadow: inset 0 0 0 1px var(--r-border-strong); }
 body.staff .btn.light { background: var(--r-surface); color: var(--r-ink); }
+/* dangerous buttons stay red, whatever the program's colour: Void (delete) run, Delete, Remove … */
+body.staff .btn.danger { background: var(--r-bad); color: #fff; box-shadow: none; }
+body.staff .btn.danger:hover { background: #912018; }
+body.staff .btn.ghost.danger, body.staff .btn.danger-ghost { background: var(--r-surface); color: var(--r-bad); box-shadow: inset 0 0 0 1px #f0c9c0; }
+body.staff .btn.ghost.danger:hover, body.staff .btn.danger-ghost:hover { background: var(--r-bad-soft); }
 body.staff .btn:focus-visible { outline: 2px solid var(--r-focus); outline-offset: 2px; }
 
 /* fields */
