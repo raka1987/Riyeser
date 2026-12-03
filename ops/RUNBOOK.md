@@ -484,24 +484,33 @@ are never closed for this. The books on customers' PCs are never touched.
 - **Login accounts are not deleted** by this. Deleting them is a later, separate step with the Supabase service key
   (Authentication → Users, or the admin API). Do it only after the removal above, and keep a note of when and how many.
 
-## Email sending (not set up yet)
+## Email sending
 
 HQ queues emails to customers in the database (`email_outbox`). They're branded Riyeser and come from "Riyeser Support".
 Emails go out when a help request is received or answered, after a two-step reset, for inactivity warnings, when a
-business is closed or reopened, for refund steps, and when a free period is added.
-**Nothing is sent until you set it up.** Until then the hourly HQ job says "email sending isn't set up yet" and leaves
-them queued. Nothing is lost. HQ → **Emails** shows the counts, recent emails, and held or failed ones with **Send again**.
+business is closed or reopened, for refund steps, when a free period is added, for invitations, trial reminders,
+receipts and bookings. The **HQ jobs** workflow sends them **every 10 minutes** (`ops/hq-jobs/send-emails.sh`). Until a
+way of sending is set up it says "email sending isn't set up yet" and leaves them queued; nothing is lost.
+HQ → **Emails** shows the counts, recent emails, and held or failed ones with **Send again**.
 
-What the owner must decide and do:
-1. **Choose a provider.** Resend (resend.com) is suggested and the job already works with it.
-2. **Choose the sending address** on riyeser.com, for example `support@riyeser.com`.
-3. **DNS:** the provider gives you a few DNS records (SPF, DKIM and usually DMARC) for riyeser.com. **The owner or their
-   IT person must add these at riyeser.com's DNS host.** Riyeser's automation never changes DNS.
-4. Add two GitHub secrets (Settings → Secrets and variables → Actions): `RESEND_API_KEY` (from the provider) and
-   `EMAIL_FROM` (the address from step 2).
-5. Run **Actions → HQ jobs** once and check HQ → Emails shows them as sent.
+**Sending through info@riyeser.com (Namecheap Private Email), set up 3 Dec 2026:**
+1. Namecheap → Private Email → info@riyeser.com → **Settings → Connect third-party apps**: turn on SMTP and create an
+   **application password**. Also turn on **DKIM** there (Namecheap adds the DNS record because riyeser.com's DNS is
+   with Namecheap); SPF (`include:spf.privateemail.com`) is already in place.
+2. GitHub → this repository → **Settings → Secrets and variables → Actions → New repository secret**:
+   `SMTP_USER` = `info@riyeser.com`, `SMTP_PASSWORD` = the application password. (Optional variables `SMTP_HOST` and
+   `SMTP_PORT` default to `mail.privateemail.com` and `465`.)
+3. Actions → **HQ jobs** → **Run workflow**. The log says "Sending through SMTP" and how many were sent; HQ → Emails
+   shows them as sent. A wrong password shows "The mailbox refused the login" there and they're tried again.
+Namecheap allows 500 emails an hour per mailbox; the job sends up to 60 every 10 minutes.
 
-The job never prints email addresses or message text in its logs. After 3 failed tries an email shows as failed in HQ.
+**Or Resend** (resend.com), built for automated email: add `RESEND_API_KEY` and `EMAIL_FROM` (e.g.
+`info@riyeser.com`) as secrets after verifying riyeser.com in Resend (its DNS records go in at Namecheap). When both
+are set, Resend is used instead of SMTP.
+
+**Account emails** (sign-up confirmation, password reset, magic links) are sent by Supabase itself, not this job:
+Supabase → the **Team** project (goaugynxeatzqzifpoes) → Authentication → SMTP Settings → custom SMTP with the same
+mailbox (`mail.privateemail.com`, port 465, `info@riyeser.com`, the application password). Done 3 Dec 2026.
 
 ## HQ jobs (`.github/workflows/hq-jobs.yml`)
 
