@@ -1116,13 +1116,17 @@ app.delete('/api/staff/payroll/runs/:id', requireArea('payroll', 3), wrap((req, 
 // and leave taken this year against the yearly entitlement
 function ytdOf(userId, periodEnd, draft = null, runId = null) {
   const y = String(periodEnd).slice(0, 4), s = getSettings();
-  const rows = db.prepare(`SELECT p.* FROM payslips p JOIN payroll_runs r ON r.id = p.run_id WHERE p.user_id = ? AND substr(r.period_end, 1, 4) = ? AND (r.period_end < ? OR r.id = ?)`).all(userId, y, periodEnd, runId || 0);
+  // 2.8.0 year to date follows the country's tax year: Australia from 1 July, New Zealand from 1 April, Fiji the calendar
+  // year (leave balances below keep their own leave year)
+  const ty = FUNDS.countryOf(s.payroll_country).tax_year || '01-01', tyFrom = `${String(periodEnd).slice(5) >= ty ? y : +y - 1}-${ty}`;
+  const tyLabel = ty === '01-01' ? y : `${tyFrom.slice(0, 4)}–${String(+tyFrom.slice(0, 4) + 1).slice(2)}`;
+  const rows = db.prepare(`SELECT p.* FROM payslips p JOIN payroll_runs r ON r.id = p.run_id WHERE p.user_id = ? AND r.period_end >= ? AND (r.period_end < ? OR r.id = ?)`).all(userId, tyFrom, periodEnd, runId || 0);
   // pay made before this system (imported wage reports) in that year, up to the month of this pay
-  const hist = db.prepare(`SELECT hours, gross, paye, fnpf_employee, fnpf_employer, other_deductions, net FROM pay_history WHERE user_id = ? AND substr(month, 1, 4) = ? AND month <= ?`).all(userId, y, String(periodEnd).slice(0, 7));
+  const hist = db.prepare(`SELECT hours, gross, paye, fnpf_employee, fnpf_employer, other_deductions, net FROM pay_history WHERE user_id = ? AND month >= ? AND month <= ?`).all(userId, tyFrom.slice(0, 7), String(periodEnd).slice(0, 7));
   const all = [...hist, ...rows, ...(draft ? [draft] : [])], sum = k => round2(all.reduce((a, p) => a + (+p[k] || 0), 0));
   const lv = db.prepare(`SELECT kind, SUM(days) AS days FROM staff_leave WHERE user_id = ? AND substr(date_from, 1, 4) = ? AND date_from <= ? GROUP BY kind`).all(userId, y, periodEnd);
   const taken = k => round2((lv.find(l => l.kind === k) || {}).days || 0), adj = k => leaveAdj(userId, y, k);
-  return { year: y, pays: rows.length + (draft ? 1 : 0), history_weeks: hist.length, hours: sum('hours'), gross: sum('gross'), paye: sum('paye'), fnpf_employee: sum('fnpf_employee'), fnpf_employer: sum('fnpf_employer'),
+  return { year: tyLabel, tax_year_from: tyFrom, leave_year: y, pays: rows.length + (draft ? 1 : 0), history_weeks: hist.length, hours: sum('hours'), gross: sum('gross'), paye: sum('paye'), fnpf_employee: sum('fnpf_employee'), fnpf_employer: sum('fnpf_employer'),
     fnpf_total: round2(sum('fnpf_employee') + sum('fnpf_employer')), deductions: sum('other_deductions'), net: sum('net'), leave_pay: sum('leave_pay'),
     annual_taken: taken('annual'), annual_left: round2((+s.leave_annual_days || 0) + annualCarry(userId, y, s) + adj('annual') - taken('annual')), sick_taken: taken('sick'), sick_left: round2((+s.leave_sick_days || 0) + adj('sick') - taken('sick')),
     other_taken: taken('other'), unpaid_taken: taken('unpaid') };
@@ -1193,7 +1197,9 @@ const brandNow = () => BRAND.brand(getSettings(), BRAND.ownLogo(db));
 function startInCentralCountry() {
   if (DEMO) return;
   const code = (BRAND.readCentral() || {}).country;
-  if (!['AU', 'NZ'].includes(code) || FUNDS.countryOf(getSettings().payroll_country).id === code) return;
+  if (!['AU', 'NZ', 'FJ'].includes(code)) return;   // otherwise the first-run screen suggests Australia (desktop.js)
+  setSetting('country_from_central', '1');
+  if (FUNDS.countryOf(getSettings().payroll_country).id === code) return;
   for (const [k, v] of Object.entries(FUNDS.presetFor(code, getSettings(), 'FJ'))) setSetting(k, v);
 }
 if (NEW_DB) startInCentralCountry();

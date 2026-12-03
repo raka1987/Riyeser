@@ -40,6 +40,8 @@
       <p class="muted small" style="text-align:center">First time on this computer: create your Super admin login. You'll use it to log in, add staff and run payroll.</p>
       <div id="setup-err"></div>
       <div class="field"><label>Company name</label><input name="company_name" placeholder="Your business name" required></div>
+      <div class="field"><label>Country where you pay staff</label><select name="country" id="setup-country"><option value="AU">Australia</option><option value="NZ">New Zealand</option><option value="FJ">Fiji, or another country (you enter the tax brackets)</option></select>
+        <div class="small muted">Sets the currency, tax, super / KiwiSaver / FNPF, financial year and leave. You can change it later under Payroll rules.</div></div>
       <div class="field"><label>Your name</label><input name="name" autocomplete="name" required></div>
       <div class="field"><label>Username</label><input name="username" autocomplete="username" autocapitalize="none" required placeholder="e.g. admin"></div>
       <div class="field"><label>Password (at least 8 characters)</label><input name="password" type="password" autocomplete="new-password" required minlength="8"></div>
@@ -91,6 +93,7 @@
   <script src="/quickedit.js"></script>
   <script src="/roster.js"></script>
   <script src="/rosterbulk.js"></script>
+  <script src="/payslip.js"></script>
   <script src="/staff.js"></script>
 </body>
 </html>

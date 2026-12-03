@@ -2,7 +2,9 @@
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const money = (n, cur = 'FJD') => n == null || n === '' ? '—' : `${cur === 'FJD' ? 'FJ$' : cur + ' '}${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+// 2.8.0 dollars as people write them where they're paid: $ in Australia and New Zealand, FJ$ in Fiji, else the code
+const CUR_SIGN = { AUD: '$', NZD: '$', FJD: 'FJ$', USD: 'US$' };
+const money = (n, cur = 'AUD') => n == null || n === '' ? '—' : `${Number(n) < 0 ? '−' : ''}${CUR_SIGN[cur] || cur + ' '}${Math.abs(Number(n)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const fmtTime = t => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')}${h < 12 ? 'am' : 'pm'}`; };
 const fmtDate = (d, opts = { weekday: 'short', day: 'numeric', month: 'short' }) => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-FJ', opts) : '';
 const addDays = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
