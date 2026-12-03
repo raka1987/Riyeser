@@ -15,6 +15,7 @@ const BASE = (process.env.HQ_URL || 'http://127.0.0.1:8090').replace(/\/$/, '');
   pg = await page(1366); await pg.goto(BASE + '/hq/?v2=0&demo'); await pg.waitForSelector('.snav');
   check(pg.v2req === 0 && !(await pg.$('#v2')), '?v2=0: the classic HQ, new files never requested');
   check(/v2=1/.test(await pg.getAttribute('#toNewHq', 'href')), 'the classic HQ links back to the new one');
+  check(/v2=1/.test(await pg.getAttribute('#toNewHqM', 'href')), 'the classic HQ\'s phone menu links back to the new one too');
   await pg.close();
   // 2. with ?v2=1, at each width: every page in the menu
   for (const w of [1366, 390, 768, 1920]) {
