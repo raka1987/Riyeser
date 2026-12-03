@@ -76,7 +76,7 @@ const ALL_PROGRAMS = [
   { id: 'payroll', name: 'Riyeser Payroll', short: 'Payroll', icon: '🕒', file: PAYROLL_WIN ? 'RiyeserPayroll-Setup.exe' : null,
     one: `Rosters, time clock, timesheets, overtime and public holiday rates, pay runs, payslips and leave — and export every payslip as a PDF in one click. Free for 90 days, no card.`,
     pitch: 'Pay day without the paperwork.',
-    note: 'Built around Fiji\'s PAYE and FNPF, using the rates you enter in Payroll rules: check them against the current rules before you pay staff. Australian and New Zealand payroll (PAYG, super, Single Touch Payroll, KiwiSaver) are not built in.' },
+    note: 'For Australia (PAYG from the ATO\'s Schedule 1 and 8, and super), New Zealand (PAYE and KiwiSaver from Inland Revenue\'s 2026–27 rules), Fiji (PAYE and FNPF from the rates you enter) or another country (you enter the tax brackets). Single Touch Payroll and payday filing are not made here, so keep reporting the way you do now. Rates are filled in as a starting point: check them before you pay staff.' },
   // Riyeser Documents (formerly Riyeser Desk Assistant; its old pages programs/desk-assistant.html and
   // help/desk-assistant.html forward here, see "old riyeser.com addresses"). Releases carry its installer
   // as RiyeserDocuments-Setup.exe and, for old links and older Centrals, RiyeserDeskAssistant-Setup.exe: the old name
@@ -225,7 +225,7 @@ const INCLUDES = {
     'A public holiday list for each year (paste it from your government\'s list): worked holidays at the holiday rate, and a normal day\'s pay for a holiday off',
     'Timesheets show early and late starts and finishes against the published roster', 'Fill a pay run\'s hours from the roster for staff who don\'t clock in',
     'Rostered and paid hours side by side on each pay run, and in the pay run sent to Riyeser Accounting',
-    'Pay runs weekly, fortnightly, twice a month or monthly: preview, then finalise', 'PAYE and FNPF from the rates in your pay rules, unpaid break rules and regular deductions',
+    'Pay runs weekly, fortnightly, twice a month or monthly: preview, then finalise', 'Tax and super worked out for Australia, New Zealand or Fiji, unpaid break rules and regular deductions',
     'Payslips with year-to-date totals: print, save as PDFs or email', 'Staff can see their own payslips and timesheets',
     'Annual and sick leave: entitlement, taken and left', 'Bring in monthly Excel wage reports', 'Bank statement check: wage payments matched to staff (PDF, CSV or Excel)',
     'Access by area: Owner, Payroll officer, Supervisor, Employee and Read-only', 'Audit trail and login history', 'A backup every day (the last 30 kept)'],
@@ -305,7 +305,7 @@ const SHOTS = {
     ['bookings-onsite', 940, 1055, 'The On site page for a visit: time on site with a Finish work button, and the job type\'s checklist being ticked off', 'On site: start, finish and the checklist'],
     ['bookings-signoff', 920, 620, "A customer's signature on the finished job: the job sheet is locked, with the job sheet PDF and an Invoice this job button", 'Signed off, with the job sheet'],
     ['bookings-sign-phone', 716, 1224, 'The customer signing the job sheet on a phone with a finger, then Sign and lock the job sheet', 'The customer signs on the phone', 'tall']],
-  payroll: [['payroll-run', 1440, 630, 'A finished pay run in Riyeser Payroll: hours, gross pay, FNPF, PAYE and net pay for each person, with payslip buttons', 'A pay run with payslips'],
+  payroll: [['payroll-run', 1440, 630, 'A finished pay run in Riyeser Payroll: hours, gross pay, tax, super and net pay for each person, with payslip buttons', 'A pay run with payslips'],
     ['payroll-timesheets', 1440, 900, 'Riyeser Payroll, Enter timesheets: paid hours for each person, the pay period, Bulk Entry and a week grid of days and hours', 'Enter timesheets'],
     ['payroll-bulk', 1440, 900, 'Bulk Entry: a day of shifts for everyone, with a second shift for one person and a warning that a finish of 12:00 AM is the next morning', 'Bulk Entry: a day of shifts at once'],
     ['payroll-overtime', 1440, 900, 'Overtime and public holidays: daily and weekly overtime steps, day rates, night hours and public holiday rates, with a note that they are not paid until checked', 'Overtime and public holiday rules'],
@@ -487,7 +487,7 @@ const DEMO = [
     head: 'Pay day without the paperwork.', ticks: ['A weekly roster, published to staff, and a time clock with a 4-digit PIN', 'Weekly, fortnightly or monthly pay runs, with overtime and public holiday rates you set', 'Payslips with year-to-date totals, printed, emailed or saved as PDFs'],
     steps: [['payroll-roster', 27, 27, "Plan the week's roster, then publish it to staff."],
       ['payroll-timesheets', 55, 34, 'Hours land in timesheets: from the time clock, or Bulk Entry for everyone at once.'],
-      ['payroll-run', 60, 40, 'Run pay with PAYE and FNPF worked out for you.'],
+      ['payroll-run', 60, 40, 'Run pay with tax and super worked out for you.'],
       ['payroll-run', 73, 46, 'Payslips for everyone: print, email or save as PDFs.']] },
   { id: 'estimate', label: 'Estimate', prog: 'estimate', m: 'estimate', finder: ['estimate'], frame: 'estimate-list',
     head: 'Measure the job, send the quote.', ticks: ['Type in sizes, or measure on a plan, a photo or the map', 'Trade templates work out materials, waste and labour', 'One click makes the quote, ready for Riyeser Invoices'],
@@ -958,7 +958,7 @@ const PH = {
     lead: 'A touch-friendly till for shops, cafés and restaurants: cash, or card on your own EFTPOS machine. Every sale goes straight into your books.',
     ticks: ['Retail or restaurant setup', 'Works offline at the counter', 'Every sale in your books'] },
   payroll: { h: ['Rosters and pay runs,', 'without the paperwork.'], shot: 'payroll-timesheets', photo: 'team-workshop',
-    lead: 'Publish the roster, let staff clock in with a PIN, then run pay with payslips for everyone. Built around Fiji\'s PAYE and FNPF, with the rates you enter.',
+    lead: 'Publish the roster, let staff clock in with a PIN, then run pay with payslips for everyone. Tax and super for Australia, New Zealand and Fiji, or enter your own country\'s brackets.',
     ticks: ['Rosters and a PIN time clock', 'Payslips as PDFs or by email', 'Unlimited employees'] },
   link: { h: ['Team chat', 'for your whole business.'], shot: 'link-chat', photo: 'team-site-laptop',
     lead: 'Channels for jobs and the office, and direct messages between your people and branches, on the PC, in the browser and on phones.',
@@ -1649,7 +1649,7 @@ infoPage({
   <p>Nothing is saved until you have reviewed it and pressed <b>Confirm these settings</b>. You can change anything later under <b>Setup → Country &amp; tax</b>, and add your own tax codes. <b>Rates are a starting point only: check them with your accountant or tax office.</b> Invoices you have already made keep the tax they were saved with.</p>
   <ul class="ticks"><li><b>United States:</b> there is no national sales tax rate, so you add your state and local sales tax rates yourself.</li>
     <li><b>Fiji:</b> VAT is filled in at 12.5% (the rate from 1 August 2025). If a rate changes, you can move your tax code to the new rate for new transactions, and an older quote asks how to invoice it: today's rate with the extra tax, today's rate with the same total, or the rate it was quoted at.</li>
-    <li><b>Payroll hasn't changed:</b> Riyeser Payroll is built for Fiji's PAYE and FNPF only.</li></ul>
+    <li><b>Payroll:</b> from version 2.8, Riyeser Payroll asks your country when it's set up: Australia (PAYG and super), New Zealand (PAYE and KiwiSaver), Fiji (PAYE and FNPF), or another country where you enter the tax brackets. Single Touch Payroll and payday filing are not made here.</li></ul>
   <p class="muted">New in the November 2026 release: update through Riyeser Central. A company file made before it keeps its Australian set-up until you choose a country.</p></div>
   <div class="ptable-wrap" tabindex="0" role="region" aria-label="Countries" style="margin-top:22px"><table class="ptable ctable stack"><thead><tr><th scope="col">Area</th><th scope="col">Fiji</th><th scope="col">Australia</th><th scope="col">New Zealand</th><th scope="col">Other countries</th></tr></thead>
   <tbody>${COUNTRIES.map(([a, ...v]) => `<tr><th scope="row">${esc(a)}</th>${v.map((x, i) => `<td data-label="${['Fiji', 'Australia', 'New Zealand', 'Other countries'][i]}">${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
