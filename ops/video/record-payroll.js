@@ -82,8 +82,8 @@ const OVERLAY = () => {
     await cap('A finish of 12:00 AM? Payroll says it is the next morning, so mistakes are easy to spot.');
     await fin.scrollIntoViewIfNeeded(); await point(fin); await fin.fill('00:00'); await fin.dispatchEvent('change'); await wait(4500);
     await fin.fill('17:00'); await fin.dispatchEvent('change'); await wait(500);   // put it back, then save the day's shifts
-    await click(pg.locator('#ms-save')); await wait(1500);
-    await pg.locator('.modal-bg .x').first().click().catch(() => {}); await wait(600);
+    await cap(''); await click(pg.locator('#ms-save')); await wait(1200);
+    const x = pg.locator('.modal-bg .x').first(); if (await x.isVisible().catch(() => false)) await x.click({ timeout: 2000 }).catch(() => {});
   });
   await scene('finalise', async () => {
     await go('#/timesheets'); await cap('Finalise payroll shows what still needs a look, then opens the pay run.');
