@@ -154,6 +154,10 @@ const DEFAULT_SETTINGS = {
   leave_annual_days: '10',        // annual leave a year (days) — Fiji minimum is 10 working days after 12 months
   leave_sick_days: '10',          // paid sick leave a year (days)
   leave_day_hours: '8',           // hours paid for one day of leave (hourly staff)
+  // 2.6.0 Payroll country (funds.js): FJ (FNPF and PAYE, how Payroll always worked), AU (superannuation) or NZ (KiwiSaver).
+  // The fund rates below are its employee / employer % (the setting names stay fnpf_… so nothing is migrated).
+  payroll_country: 'FJ',
+  fund_rates_checked: '',         // who ticked "I've checked these rates" and when ({"by","at"}); '' = not yet (Fiji: not needed)
   fnpf_employee_rate: '8',        // %
   fnpf_employer_rate: '10',       // %
   // Annual PAYE brackets — VERIFY against current FRCS tables before using for real payroll.
@@ -176,6 +180,8 @@ try { db.exec("ALTER TABLE timesheets ADD COLUMN source TEXT DEFAULT ''"); } cat
 for (const [t, c] of [['payroll_runs', "note TEXT DEFAULT ''"], ['users', "end_date TEXT DEFAULT ''"]]) { try { db.exec(`ALTER TABLE ${t} ADD COLUMN ${c}`); } catch { /* already there */ } }
 // 2.5.0 Pay rules: a person's own daily overtime start (0 = the company's) and "no overtime / penalty rates" (e.g. managers);
 // payslips keep the overtime / holiday lines and their pay
+// 2.6.0 a person's own KiwiSaver rate (NULL = the company's; -1 = not in KiwiSaver)
+try { db.exec('ALTER TABLE users ADD COLUMN fund_ee_rate REAL'); } catch { /* already there */ }
 for (const [t, c] of [['users', 'ot_after_day REAL DEFAULT 0'], ['users', 'ot_exempt INTEGER DEFAULT 0'], ['payslips', "pay_lines TEXT DEFAULT '[]'"], ['payslips', 'extra_pay REAL DEFAULT 0'], ['payslips', 'ordinary_hours REAL']]) {
   try { db.exec(`ALTER TABLE ${t} ADD COLUMN ${c}`); } catch { /* already there */ }
 }

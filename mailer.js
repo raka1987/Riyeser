@@ -17,6 +17,10 @@ module.exports = function mailer(app, h) {
   const isEmail = e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(e || '').trim());
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
+  // 2.6.0 the fund and tax names for the payroll country (FNPF / Super / KiwiSaver, PAYE / PAYG withholding)
+  const PLab = () => require('./funds').labels(getSettings().payroll_country);
+  // an employee contribution line: always in Fiji (as before); elsewhere only when there is one (Australian super is employer-only)
+  const showEe = (L, amt) => L.country === 'FJ' || +amt !== 0;
   function transport(s = getSettings()) {
     const port = +s.smtp_port || 587;
     return nodemailer.createTransport({ host: s.smtp_host, port, secure: s.smtp_secure === 'ssl' || (port === 465 && s.smtp_secure !== 'none'), ignoreTLS: s.smtp_secure === 'none',
@@ -195,7 +199,7 @@ module.exports = function mailer(app, h) {
         <tr><td colspan="8" style="padding:6px 0;border-top:2px solid #333;color:#666">Week total · running total</td><td style="text-align:right;padding:6px 5px;border-top:2px solid #333"></td><td style="text-align:right;padding:6px 5px;border-top:2px solid #333"><b>${wt.toFixed(2)}</b> · <b>${run.toFixed(2)}</b></td></tr></table>`;
     }).join('');
   }
-  // pay for the period: paid hours × rate (or salary) = gross, less FNPF, PAYE and deductions = amount to pay
+  // pay for the period: paid hours × rate (or salary) = gross, less the fund (FNPF / KiwiSaver), income tax and deductions = amount to pay
   // one section per pay period (week / fortnight) the dates fall in, headed with that pay period's dates
   function payHtml(from, to, userId) {
     const per = +getSettings().pay_periods_per_year || 26;
@@ -211,7 +215,7 @@ module.exports = function mailer(app, h) {
         ${a !== ps || b !== pe ? `<p style="margin:0 0 6px;color:#b3261e;font-size:12px">Part of this ${name.toLowerCase().replace('pay ', '')} only: ${nice(a)} – ${nice(b)} is in the dates chosen. Choose “This pay period” or “Last pay period” for the full amount.</p>` : '<p style="margin:0 0 6px;color:#666;font-size:12px">Full pay period.</p>'}${sec}`);
       if (!app.locals.payPeriodOf) break; cs = next(pe);
     }
-    return out.length ? out.join('') + '<p style="color:#888;font-size:11px">FNPF, PAYE and regular deductions are worked out per pay period from Payroll rules (a part period in proportion); the pay run is the final figure.</p>'
+    return out.length ? out.join('') + `<p style="color:#888;font-size:11px">${PLab().fund}, ${PLab().tax} and regular deductions are worked out per pay period from Payroll rules (a part period in proportion); the pay run is the final figure.</p>`
       : '<p style="color:#666">No pay for these dates (no paid hours, or no pay rate set under Staff).</p>';
   }
   function payTable(from, to, userId) {
@@ -219,7 +223,7 @@ module.exports = function mailer(app, h) {
     if (!lines.length) return '';
     const th = 'style="text-align:right;padding:4px 6px"', tdr = 'style="text-align:right;padding:6px;border-top:1px solid #eee"', tdl = 'style="padding:6px 6px 6px 0;border-top:1px solid #eee"';
     const sum = k => lines.reduce((a, l) => a + (+l[k] || 0), 0);
-    return `<table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="color:#666"><th style="text-align:left">Staff</th><th ${th}>Worked</th><th ${th}>Breaks</th><th ${th}>Paid hrs</th><th ${th}>Rate</th><th ${th}>Gross</th><th ${th}>FNPF</th><th ${th}>PAYE</th><th ${th}>Deductions</th><th ${th}>To pay</th></tr>
+    return `<table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="color:#666"><th style="text-align:left">Staff</th><th ${th}>Worked</th><th ${th}>Breaks</th><th ${th}>Paid hrs</th><th ${th}>Rate</th><th ${th}>Gross</th><th ${th}>${PLab().fund}</th><th ${th}>${PLab().tax}</th><th ${th}>Deductions</th><th ${th}>To pay</th></tr>
       ${lines.map(l => `<tr><td ${tdl}><b>${esc(l.employee_name)}</b>${(l.deduction_lines || []).length ? `<div style="color:#888;font-size:11px">${l.deduction_lines.map(d => `${esc(d.name)} ${money(d.amount)}`).join(', ')}</div>` : ''}</td>
         <td ${tdr}>${(+l.worked_hours || 0).toFixed(2)}</td><td ${tdr}>${l.break_hours ? '−' + (+l.break_hours).toFixed(2) : '—'}</td><td ${tdr}>${(+l.hours).toFixed(2)}</td>
         <td ${tdr}>${l.pay_type === 'salary' ? 'Salary' : money(l.pay_rate) + '/hr'}</td><td ${tdr}>${money(l.gross)}</td><td ${tdr}>−${money(l.fnpf_employee)}</td><td ${tdr}>−${money(l.paye)}</td>
@@ -243,7 +247,7 @@ module.exports = function mailer(app, h) {
   // payslips by email: one email per person with each pay period's payslip (DRAFT ones clearly marked)
   function payslipHtml(p) {
     let ded = []; try { ded = typeof p.deduction_lines === 'string' ? JSON.parse(p.deduction_lines || '[]') : (p.deduction_lines || []); } catch { }
-    const s = getSettings(), r = 'style="text-align:right;padding:5px 0"', l = 'style="padding:5px 0"';
+    const s = getSettings(), L = PLab(), r = 'style="text-align:right;padding:5px 0"', l = 'style="padding:5px 0"';
     return `<div style="border:1px solid #ddd;border-radius:8px;padding:16px;margin:0 0 16px">
       <h3 style="margin:0 0 2px">${esc((brandNow() || {}).name || s.company_name)} — Payslip${p.status === 'draft' ? ' <span style="color:#b3261e">(DRAFT — not finalised)</span>' : ''}</h3>
       ${(brandNow() || {}).tax_line ? `<p style="color:#666;margin:0 0 6px;font-size:12px">${esc(brandNow().tax_line)}</p>` : ''}
@@ -254,14 +258,14 @@ module.exports = function mailer(app, h) {
         ${+p.allowances ? `<tr><td ${l}>Allowances</td><td ${r}>${money(p.allowances)}</td></tr>` : ''}
         ${(typeof p.leave_lines === 'string' ? JSON.parse(p.leave_lines || '[]') : (p.leave_lines || [])).map(x => `<tr><td ${l}>${({ annual: 'Annual leave', sick: 'Sick leave', other: 'Other paid leave', payout: 'Unused annual leave paid out' })[x.kind] || 'Leave'} ${x.days} day${x.days === 1 ? '' : 's'}${x.late ? ` (earlier dates: ${esc((x.dates || []).join(', '))})` : ''}</td><td ${r}>${x.amount ? money(x.amount) : 'paid in salary'}</td></tr>`).join('')}
         <tr><td ${l}><b>Gross pay</b></td><td ${r}><b>${money(p.gross)}</b></td></tr>
-        <tr><td ${l}>FNPF employee contribution</td><td ${r}>−${money(p.fnpf_employee)}</td></tr>
-        <tr><td ${l}>PAYE tax</td><td ${r}>−${money(p.paye)}</td></tr>
+        ${showEe(L, p.fnpf_employee) ? `<tr><td ${l}>${L.fund} employee contribution</td><td ${r}>−${money(p.fnpf_employee)}</td></tr>` : ''}
+        <tr><td ${l}>${L.tax_long}</td><td ${r}>−${money(p.paye)}</td></tr>
         ${ded.length ? ded.map(d => `<tr><td ${l}>${esc(d.name)}</td><td ${r}>−${money(d.amount)}</td></tr>`).join('') : +p.other_deductions ? `<tr><td ${l}>Other deductions</td><td ${r}>−${money(p.other_deductions)}</td></tr>` : ''}
         <tr><td style="padding:8px 0;border-top:2px solid #333"><b>Net pay</b></td><td style="text-align:right;padding:8px 0;border-top:2px solid #333;font-size:18px"><b>${money(p.net)}</b></td></tr>
-        <tr><td style="color:#666;font-size:12px">Employer FNPF contribution</td><td style="text-align:right;color:#666;font-size:12px">${money(p.fnpf_employer)}</td></tr>
+        <tr><td style="color:#666;font-size:12px">Employer ${L.fund} contribution</td><td style="text-align:right;color:#666;font-size:12px">${money(p.fnpf_employer)}</td></tr>
       </table>
       ${p.ytd ? `<h4 style="margin:12px 0 4px">Year to date (${p.ytd.year})</h4><table style="width:100%;border-collapse:collapse;font-size:13px">
-        ${[['Gross pay', money(p.ytd.gross)], ['PAYE tax', money(p.ytd.paye)], ['FNPF — employee', money(p.ytd.fnpf_employee)], ['FNPF — employer', money(p.ytd.fnpf_employer)], ['FNPF total', money(p.ytd.fnpf_total)],
+        ${[['Gross pay', money(p.ytd.gross)], [L.tax_long, money(p.ytd.paye)], ...(showEe(L, p.ytd.fnpf_employee) ? [[`${L.fund} — employee`, money(p.ytd.fnpf_employee)]] : []), [`${L.fund} — employer`, money(p.ytd.fnpf_employer)], [`${L.fund} total`, money(p.ytd.fnpf_total)],
           ['Deductions', money(p.ytd.deductions)], ['Net pay', money(p.ytd.net)], ['Paid hours', (+p.ytd.hours).toFixed(2)],
           ['Annual leave', `${p.ytd.annual_taken} taken · ${p.ytd.annual_left} left`], ['Sick leave', `${p.ytd.sick_taken} taken · ${p.ytd.sick_left} left`],
           ...(p.ytd.other_taken ? [['Other paid leave', `${p.ytd.other_taken} days`]] : []), ...(p.ytd.unpaid_taken ? [['Unpaid leave', `${p.ytd.unpaid_taken} days`]] : [])]
@@ -271,7 +275,7 @@ module.exports = function mailer(app, h) {
   // M7: the same payslip as a PDF page (attached to the email)
   const { pdf, payslipPage } = require('./pdf');
   function payslipPdfPage(p) {
-    const s = getSettings(), J = v => { try { return typeof v === 'string' ? JSON.parse(v || '[]') : (v || []); } catch { return []; } };
+    const s = getSettings(), L = PLab(), J = v => { try { return typeof v === 'string' ? JSON.parse(v || '[]') : (v || []); } catch { return []; } };
     const ded = J(p.deduction_lines), lv = J(p.leave_lines), LV = { annual: 'Annual leave', sick: 'Sick leave', other: 'Other paid leave', payout: 'Unused annual leave paid out' };
     const rows = [
       ...(p.pay_type === 'hourly' && +p.break_hours ? [[`Hours worked ${(+p.worked_hours).toFixed(2)} - unpaid breaks ${(+p.break_hours).toFixed(2)}`, '']] : []),
@@ -279,19 +283,19 @@ module.exports = function mailer(app, h) {
       ...(+p.allowances ? [['Allowances', money(p.allowances)]] : []),
       ...lv.map(x => [`${LV[x.kind] || 'Leave'} ${x.days} day${x.days === 1 ? '' : 's'}${x.late ? ` (earlier dates: ${(x.dates || []).join(', ')})` : ''}`, x.amount ? money(x.amount) : 'paid in salary']),
       Object.assign(['Gross pay', money(p.gross)], { bold: true }),
-      ['FNPF employee contribution', '-' + money(p.fnpf_employee)], ['PAYE tax', '-' + money(p.paye)],
+      ...(showEe(L, p.fnpf_employee) ? [[`${L.fund} employee contribution`, '-' + money(p.fnpf_employee)]] : []), [L.tax_long, '-' + money(p.paye)],
       ...(ded.length ? ded.map(d => [d.name, '-' + money(d.amount)]) : +p.other_deductions ? [['Other deductions', '-' + money(p.other_deductions)]] : []),
       Object.assign(['Net pay', money(p.net)], { bold: true, big: true, rule: true }),
-      Object.assign(['Employer FNPF contribution', money(p.fnpf_employer)], { gray: true }),
-      ...(p.ytd ? [{ heading: `Year to date (${p.ytd.year})` }, ['Gross pay', money(p.ytd.gross)], ['PAYE tax', money(p.ytd.paye)], ['FNPF total', money(p.ytd.fnpf_total)], ['Net pay', money(p.ytd.net)],
+      Object.assign([`Employer ${L.fund} contribution`, money(p.fnpf_employer)], { gray: true }),
+      ...(p.ytd ? [{ heading: `Year to date (${p.ytd.year})` }, ['Gross pay', money(p.ytd.gross)], [L.tax_long, money(p.ytd.paye)], [`${L.fund} total`, money(p.ytd.fnpf_total)], ['Net pay', money(p.ytd.net)],
         ['Annual leave', `${p.ytd.annual_taken} taken, ${p.ytd.annual_left} left`], ['Sick leave', `${p.ytd.sick_taken} taken, ${p.ytd.sick_left} left`]] : [])];
     const b = brandNow();
     if (b) return payslipPage({ brand: b, draft: p.status === 'draft' ? 'DRAFT - not finalised' : '', rows,
       lines: [`${p.employee_name}${p.position ? ' - ' + p.position : ''}`, `Period: ${dLong(p.period_start)} - ${dLong(p.period_end)}`, p.pay_date ? `Pay date: ${dLong(p.pay_date)}` : 'Not paid yet (draft)',
-        `Employee TIN: ${p.tin || '-'}   FNPF: ${p.fnpf_no || '-'}`] });
+        `Employee ${L.tax_no_short}: ${p.tin || '-'}   ${L.fund}: ${p.fnpf_no || '-'}`] });
     return payslipPage({ title: `${s.company_name} - Payslip${p.status === 'draft' ? ' (DRAFT - not finalised)' : ''}`, rows,
       lines: [s.address || '', `${p.employee_name}${p.position ? ' - ' + p.position : ''}`, `Period: ${dLong(p.period_start)} - ${dLong(p.period_end)}`, p.pay_date ? `Pay date: ${dLong(p.pay_date)}` : 'Not paid yet (draft)',
-        `TIN: ${p.tin || '-'}   FNPF: ${p.fnpf_no || '-'}`].filter(Boolean) });
+        `${L.tax_no_short}: ${p.tin || '-'}   ${L.fund}: ${p.fnpf_no || '-'}`].filter(Boolean) });
   }
   const payslipPdf = list => pdf(list.map(payslipPdfPage));
   async function emailPayslips(u, list) {

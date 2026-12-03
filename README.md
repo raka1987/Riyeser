@@ -79,6 +79,17 @@ The Accounting inbox follows `RIYESER_DOCS` when that is set. A backup file can 
 ## Before paying staff from it
 Check the PAYE brackets and FNPF rates against the current FRCS and FNPF rules (Settings and Payroll → Payroll rules).
 
+**Payroll country (2.6.0, `funds.js`).** Payroll → Payroll rules → *Payroll country*: **Fiji** (FNPF and PAYE, as before),
+**Australia** (superannuation: employer-only, on ordinary time earnings, so not on overtime or a final payout of unused
+leave; starting rate 12%) or **New Zealand** (KiwiSaver: employee and employer %, starting at 3.5% each; each person can have
+their own rate or *Not in KiwiSaver* on their Staff record). Screens, payslips and emails use that country's names (Super,
+KiwiSaver, PAYG withholding, TFN, IRD number). The rates are starting values: tick *I've checked these rates* once they're
+checked; until then each pay run carries a note. Not done yet (step 2 and later): tax is still from the annual brackets in
+Settings, not the ATO's PAYG withholding schedules or Inland Revenue's tax codes; no Single Touch Payroll or payday filing;
+no ESCT on KiwiSaver employer contributions; no salary sacrifice, super maximum contribution base, or study / student loans.
+The database columns keep their names (`fnpf_employee`, `fnpf_employer`, `fnpf_no`, `paye`, `tin`): they hold the fund
+and tax for whichever country is chosen.
+
 ## Tests
 ```bash
 npm test

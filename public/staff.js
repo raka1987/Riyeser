@@ -1,6 +1,10 @@
 // Staff portal
 let ME = null, CAN = new Set(), S = {}, ON_SHIFT = null, LABELS = {}, AREAS = {}, LEVELS = [], PRESETS = {};
 let BR = null;   // Business details & branding (/api/staff/brand): logo, name, tax number, contacts for payslips
+// 2.6.0 the payroll country's names (funds.js labels, sent with the brand): FNPF / Super / KiwiSaver, PAYE / PAYG withholding
+const PL = () => (BR && BR.payroll) || { country: 'FJ', country_name: 'Fiji', fund: 'FNPF', fund_long: 'FNPF', tax: 'PAYE', tax_long: 'PAYE tax', tax_no: 'FRCS TIN', tax_no_short: 'TIN', fund_no: 'FNPF number',
+  authority: 'FRCS and FNPF', tax_authority: 'FRCS', employee_choice: false, employee_rates: [], bank_ph: 'e.g. BSP, ANZ, BRED' };
+const showEe = amt => PL().country === 'FJ' || +amt !== 0;   // Australian super is employer-only: no "employee contribution 0.00" lines
 let VIEW = 'dashboard';
 const rank = r => ({ staff: 1, manager: 2, admin: 3 })[r] || 0;
 // access by area: 0 Hidden · 1 View · 2 Add & edit · 3 Full (the server checks every request; this only tidies the screens)
@@ -843,13 +847,13 @@ async function renderLogins(f = LG) {
 }
 async function renderEmployees() {
   const rows = await api('/api/staff/employees');
-  const PAYF = ['pay_type', 'pay_rate', 'ot_after_day', 'ot_exempt', 'tin', 'fnpf_no', 'bank_name', 'bank_account', 'bank_account_name'], canEdit = L('employees') >= 2;
+  const PAYF = ['pay_type', 'pay_rate', 'ot_after_day', 'ot_exempt', 'fund_ee_rate', 'tin', 'fnpf_no', 'bank_name', 'bank_account', 'bank_account_name'], canEdit = L('employees') >= 2;
   const defs = isNew => [{ n: 'name', l: 'Full name', req: 1 }, { n: 'username', l: 'Login username', req: 1 }, { n: 'position', l: 'Position', ph: 'e.g. Technician, Office, Manager' },
     { n: 'phone', l: 'Phone' }, { n: 'email', l: 'Email', t: 'email' },
     { n: 'pay_type', l: 'Pay type', t: 'select', o: [['hourly', 'Hourly wage'], ['salary', 'Annual salary']] }, { n: 'pay_rate', l: `Rate (${cur()}/hour or /year)`, t: 'number', step: '0.01' },
     { n: 'ot_after_day', l: 'Daily overtime starts after (hours)', t: 'number', step: '0.1', min: 0, ph: 'Blank = Payroll rules', help: 'Only if this person is different, e.g. 7.6 or 9. Leave blank to use Payroll → Overtime & public holidays.' },
     { n: 'ot_exempt', l: 'No overtime or penalty rates (e.g. a manager on a set wage)', t: 'checkbox' },
-    { n: 'employee_no', l: 'Employee no.', ph: 'e.g. E001' }, { n: 'tin', l: 'FRCS TIN' }, { n: 'fnpf_no', l: 'FNPF number' }, { n: 'bank_name', l: 'Bank', ph: 'e.g. BSP, ANZ, BRED' }, { n: 'bank_account', l: 'Bank account number' }, { n: 'bank_account_name', l: 'Bank account name' }, { n: 'start_date', l: 'Start date', t: 'date' }, { n: 'aliases', l: 'Other names (wage sheets, bank statement)', ph: 'e.g. Ben, Sam', help: 'Comma separated. Used to match imported wage reports to this person.' },
+    { n: 'employee_no', l: 'Employee no.', ph: 'e.g. E001' }, { n: 'tin', l: PL().tax_no }, { n: 'fnpf_no', l: PL().fund_no }, ...(PL().employee_choice ? [{ n: 'fund_ee_rate', l: `${PL().fund} rate`, t: 'select', o: [['', `The company's (Payroll rules)`], ...PL().employee_rates.map(r => [String(r), `${r}%`]), ['-1', `Not in ${PL().fund}`]] }] : []), { n: 'bank_name', l: 'Bank', ph: PL().bank_ph }, { n: 'bank_account', l: 'Bank account number' }, { n: 'bank_account_name', l: 'Bank account name' }, { n: 'start_date', l: 'Start date', t: 'date' }, { n: 'aliases', l: 'Other names (wage sheets, bank statement)', ph: 'e.g. Ben, Sam', help: 'Comma separated. Used to match imported wage reports to this person.' },
     { n: 'clock_pin', l: 'Time-clock PIN (4 digits)', ph: isNew ? 'Leave blank to create one' : '', help: 'Used to clock in/out on the shared office PC.' },
     { n: 'password', l: isNew ? 'Initial password (min 8)' : 'Reset password (leave blank to keep)', t: 'password', req: isNew }, { n: 'active', l: 'Active (can log in, included in payroll)', t: 'checkbox' },
     { n: 'on_timeclock', l: 'Shows on the time clock and timesheets. Untick for office logins that don\'t clock in.', t: 'checkbox', full: 1 }]
@@ -903,7 +907,7 @@ function finishModal(e) {
     <form id="fin" class="bar-tools" style="margin:0"><label class="small">Last day <input type="date" name="end_date" value="${today()}" required></label>
       <label class="small">Pay date <input type="date" name="pay_date" value="${today()}" required></label><button class="btn sm">Work out final pay</button></form>
     <div id="fin-out"></div>
-    <p class="small muted">The final pay is saved as a pay run (labelled "Final pay"). ${esc(e.name)} is then marked as finished: they can't log in and aren't in later pay runs. FNPF and FRCS returns aren't made here.</p>`, { wide: true });
+    <p class="small muted">The final pay is saved as a pay run (labelled "Final pay"). ${esc(e.name)} is then marked as finished: they can't log in and aren't in later pay runs. ${esc(PL().authority)} returns aren't made here.</p>`, { wide: true });
   const F = $('#fin', m.el);
   F.onsubmit = async ev => {
     ev.preventDefault();
@@ -915,7 +919,7 @@ function finishModal(e) {
         <tr><td>Final period</td><td class="r">${fmtDate(p.period_start)} – ${fmtDate(p.period_end)}</td></tr>
         <tr><td>Pay for the period</td><td class="r">${money(l.base_pay || 0, cur())}</td></tr>
         <tr><td>Unused annual leave paid out</td><td class="r">${p.unused_annual_days} days${lv ? ` · ${money(lv.amount, cur())}` : ''}</td></tr>
-        <tr><td><b>Gross</b></td><td class="r"><b>${money(l.gross || 0, cur())}</b></td></tr><tr><td>FNPF (employee) / PAYE</td><td class="r">−${money(l.fnpf_employee || 0, cur())} / −${money(l.paye || 0, cur())}</td></tr>
+        <tr><td><b>Gross</b></td><td class="r"><b>${money(l.gross || 0, cur())}</b></td></tr><tr><td>${PL().fund} (employee) / ${PL().tax}</td><td class="r">−${money(l.fnpf_employee || 0, cur())} / −${money(l.paye || 0, cur())}</td></tr>
         <tr><td><b>Net</b></td><td class="r"><b>${money(l.net || 0, cur())}</b></td></tr></tbody></table>
         ${p.warnings.length ? `<div class="note"><b>⚠ Check these shifts:</b> ${p.warnings.map(w => esc(w.text)).join(' ')}</div>` : ''}
         ${p.already_paid ? `<div class="note"><b>${esc(p.already_paid.message)}</b></div>` : `<div class="actions"><button class="btn coral" id="fin-go">Finalise final pay and finish employment</button></div>`}`;
@@ -994,7 +998,7 @@ async function renderPayroll(state = {}) {
   const canCopy = L('timesheets') >= 2 && L('payroll') >= 2;
   const waiting = !!(N && !N.started && N.last_run && !state.period);   // last run finalised, next one not started yet
   view().innerHTML = `
-    <div class="note">PAYE and FNPF are calculated from the rates in <a href="#/settings">Settings</a> (defaults: FNPF 8% employee / 10% employer, PAYE resident brackets). <b>Check these against current FRCS & FNPF rules before paying staff.</b></div>
+    <div class="note">${PL().tax} and ${PL().fund} are calculated from the rates in <a href="#/payroll">Payroll rules</a> and the tax brackets in <a href="#/settings">Settings</a>. <b>Check these with ${esc(PL().authority)} before paying staff.</b>${PL().country !== 'FJ' ? ` ${esc(PL().tax_long)} isn't from ${esc(PL().tax_authority)}'s official tables yet, and ${PL().country === 'AU' ? 'Single Touch Payroll' : 'payday filing'} isn't made here.` : ''}</div>
     <div id="pr-hero"></div>
     <div class="panel"><h3>Pay run</h3>
       <form id="pr-form" class="bar-tools" style="margin:0">
@@ -1005,7 +1009,7 @@ async function renderPayroll(state = {}) {
         <label class="small" title="Only for a deliberate extra payment (e.g. a bonus) on dates already paid"><input type="checkbox" name="extra_run" id="pr-extra"> Extra pay run (bonus) on dates already paid</label>
         <label class="small" id="pr-extra-why" hidden>What for <input name="extra_reason" maxlength="200" placeholder="e.g. Christmas bonus"></label>
       </form>
-      <p class="small muted" id="pr-extra-note" hidden style="margin:6px 0 0"><b>Extra pay run:</b> no wages, leave or regular deductions are paid again. Enter the bonus in Allowances for each person (PAYE and FNPF are worked out on it). It's labelled "Extra" in Past pay runs.</p>
+      <p class="small muted" id="pr-extra-note" hidden style="margin:6px 0 0"><b>Extra pay run:</b> no wages, leave or regular deductions are paid again. Enter the bonus in Allowances for each person (${PL().tax} and ${PL().fund} are worked out on it). It's labelled "Extra" in Past pay runs.</p>
       <div id="pr-next"></div><div id="pr-preview"></div></div>
     <div class="panel" id="pr-export"></div>
     <div class="panel"><h3>Past pay runs <a class="btn sm ghost" href="/api/staff/export/payslips.csv">Export all payslips CSV</a></h3>
@@ -1017,7 +1021,7 @@ async function renderPayroll(state = {}) {
   const pastAll = [...runs.map(r => ({ ...r, status: 'finalised' })), ...voided];
   const plv = listOf('payruns', {
     fields: { pay_date: { label: 'Pay date', type: 'date', first: 'desc' }, period_start: { label: 'Period', type: 'date', first: 'desc' }, employees: { label: 'Staff', type: 'num', first: 'desc', then: 'pay_date' },
-      total_gross: { label: 'Gross', type: 'num', first: 'desc' }, total_net: { label: 'Net', type: 'num', first: 'desc' }, total_fnpf_employer: { label: 'Employer FNPF', type: 'num', first: 'desc' }, status: { label: 'Status', type: 'text', then: 'pay_date' } },
+      total_gross: { label: 'Gross', type: 'num', first: 'desc' }, total_net: { label: 'Net', type: 'num', first: 'desc' }, total_fnpf_employer: { label: `Employer ${PL().fund}`, type: 'num', first: 'desc' }, status: { label: 'Status', type: 'text', then: 'pay_date' } },
     search: r => [r.created_by_name, r.note, r.extra_reason, r.voided_by_name], placeholder: 'Bonus, final pay, who…',
     date: r => r.pay_date, dateLabel: 'Pay date',
     selects: [{ key: 'status', label: 'Status', options: [['finalised', 'Finalised'], ['voided', 'Voided']], test: (r, v) => r.status === v },
@@ -1028,7 +1032,7 @@ async function renderPayroll(state = {}) {
     const shown = plv.apply(pastAll);
     host.innerHTML = `${pastAll.length ? plv.bar({ shown: shown.length, total: pastAll.length }) : ''}${table([{ h: 'Pay date', s: 'pay_date', f: r => fmtDate(r.pay_date, { day: 'numeric', month: 'short', year: 'numeric' }) + (r.extra_reason ? ` <span class="chip" title="${esc(r.extra_reason)}">Extra: ${esc(r.extra_reason)}</span>` : '') + (r.note ? ` <span class="chip gray" title="${esc(r.note)}">${esc(r.note.split(' (')[0])}</span>` : '') },
       { h: 'Period', s: 'period_start', f: r => `${fmtDate(r.period_start)} – ${fmtDate(r.period_end)}` },
-      { h: 'Staff', s: 'employees', k: 'employees', r: 1 }, { h: 'Gross', s: 'total_gross', f: r => money(r.total_gross, cur()), r: 1 }, { h: 'Net', s: 'total_net', f: r => money(r.total_net, cur()), r: 1 }, { h: 'Employer FNPF', s: 'total_fnpf_employer', hide: 'md', f: r => money(r.total_fnpf_employer, cur()), r: 1 },
+      { h: 'Staff', s: 'employees', k: 'employees', r: 1 }, { h: 'Gross', s: 'total_gross', f: r => money(r.total_gross, cur()), r: 1 }, { h: 'Net', s: 'total_net', f: r => money(r.total_net, cur()), r: 1 }, { h: `Employer ${PL().fund}`, s: 'total_fnpf_employer', hide: 'md', f: r => money(r.total_fnpf_employer, cur()), r: 1 },
       { h: 'Status', s: 'status', f: r => r.status === 'voided' ? `<span class="status cancelled">voided</span><div class="small muted">${esc(fmtDate((r.voided_at || '').slice(0, 10), { day: 'numeric', month: 'short', year: 'numeric' }))}${r.voided_by_name ? ' · ' + esc(r.voided_by_name) : ''}</div>` : '<span class="status confirmed">finalised</span>' },
       { h: 'By', k: 'created_by_name', hide: 'lg', long: 1 }], shown, { onRow: 1, lv: plv, empty: lvEmpty(plv, pastAll, 'pay runs') || 'No pay runs yet.' })}`;
     plv.bind(host); bindClear2(host, plv);
@@ -1251,42 +1255,61 @@ async function renderPayroll(state = {}) {
   // the pay run table for the period, ready to edit (not while waiting for "Start next pay run", or straight after finalising)
   if (LIC.licensed && !waiting && !state.finalised && L('payroll') >= 2) await preview().catch(err => { $('#pr-preview').innerHTML = `<div class="error" style="margin-top:12px">${esc(err.message)}</div>`; });
 }
-// Payroll rules: unpaid breaks, FNPF %, regular deductions per person (admin edits, managers see)
+// Payroll rules: payroll country, unpaid breaks, fund (FNPF / super / KiwiSaver) %, regular deductions per person (admin edits, managers see)
 async function drawPayRules() {
   const host = $('#pr-rules'); if (!host) return;
   const R = await api('/api/staff/payroll/rules');
   const ro = L('setup') < 2;
+  // 2.6.0 payroll country: Fiji (FNPF), Australia (super) or New Zealand (KiwiSaver)
+  const CL = id => R.countries.find(c => c.country === id) || R.countries[0];
+  const C0 = CL(R.payroll_country), CN = { ...C0, id: C0.country, ee_rate_hidden: C0.country === 'AU' && !+R.fnpf_employee_rate };
+  const countryHint = c => c.country === 'AU' ? 'Super is paid by the business on top of wages, on ordinary time earnings (not overtime or a final payout of unused leave). Leave the employee % at 0 unless staff add their own.'
+    : c.country === 'NZ' ? `Each person's own KiwiSaver rate (or <i>Not in KiwiSaver</i>) is on their Staff record; the employee % here is for everyone else. ESCT on the employer's contribution isn't taken off yet.`
+    : 'FNPF employee and employer % of gross pay.';
+  const step1 = c => c.country === 'FJ' ? '' : `<div class="note ot-warn small" id="pr-step1"><b>⚠ ${esc(c.country_name)} payroll is new.</b> ${esc(c.tax_long)} is still worked out from the annual brackets in <a href="#/settings">Settings → Payroll</a>, not ${esc(c.tax_authority)}'s official tables, so check every amount. ${c.country === 'AU' ? 'Single Touch Payroll' : 'Payday filing'} isn't made here: keep reporting the way you do now.</div>`;
+  const checkedTxt = R.fund_rates_checked ? `Checked by ${esc(R.fund_rates_checked.by)} on ${esc(fmtDate(String(R.fund_rates_checked.at).slice(0, 10), { day: 'numeric', month: 'short', year: 'numeric' }))}.` : '';
   const brRow = (r = {}) => `<div class="br-row"><label class="ts-box"><span>Shift longer than (hours)</span><input type="number" step="0.25" min="0" data-bh value="${r.after_hours ?? ''}" placeholder="e.g. 4" ${ro ? 'disabled' : ''}></label><label class="ts-box"><span>Unpaid break (minutes)</span><input type="number" step="5" min="0" data-bm value="${r.minutes ?? ''}" placeholder="e.g. 45" ${ro ? 'disabled' : ''}></label>${ro ? '' : '<button type="button" class="btn sm ghost" data-brx aria-label="Remove rule">✕</button>'}</div>`;
   const dedText = list => list.map(d => `${d.name}: ${d.amount}`).join('\n');
   const breakTxt = R.breaks.length ? R.breaks.map(b => `shifts over ${b.after_hours}h: ${b.minutes} min unpaid break`).join('; ') : 'no unpaid breaks';
   const dedTxt = R.deductions.filter(u => u.deductions.length).map(u => `${u.name}: ${u.deductions.map(d => `${d.name} ${money(d.amount, cur())}`).join(', ')}`);
   host.innerHTML = `<h3>Payroll rules ${ro ? '<span class="chip gray">View only</span>' : ''}</h3>
-    <div class="note in-effect"><b>✓ In effect now:</b> ${esc(breakTxt)} · pay period ${fmtDate(R.period_now[0])} – ${fmtDate(R.period_now[1])} · FNPF ${R.fnpf_employee_rate}% employee / ${R.fnpf_employer_rate}% employer · ${({ 52: 'weekly', 26: 'fortnightly', 24: 'twice a month', 12: 'monthly' })[R.pay_periods_per_year] || R.pay_periods_per_year + ' pays a year'}${dedTxt.length ? `<br>Regular deductions: ${dedTxt.map(esc).join(' · ')}` : ''}
+    <div class="note in-effect"><b>✓ In effect now:</b> ${esc(breakTxt)} · pay period ${fmtDate(R.period_now[0])} – ${fmtDate(R.period_now[1])} · ${esc(CN.fund)} ${CN.ee_rate_hidden ? '' : R.fnpf_employee_rate + '% employee / '}${R.fnpf_employer_rate}% employer${CN.id !== 'FJ' && !R.fund_rates_checked ? ' <span class="chip gray">not checked</span>' : ''} · ${({ 52: 'weekly', 26: 'fortnightly', 24: 'twice a month', 12: 'monthly' })[R.pay_periods_per_year] || R.pay_periods_per_year + ' pays a year'}${dedTxt.length ? `<br>Regular deductions: ${dedTxt.map(esc).join(' · ')}` : ''}
       <div class="small muted" style="margin-top:4px">You'll see them on <a href="#/timesheets">Enter timesheets</a> (Unpaid break, Paid hours) and in the pay run <b>Preview</b> below (hours shown as worked − break, deductions under Other ded.), then on the payslips.</div></div>
     <div class="grid2">
       <div><b class="small">Unpaid breaks</b><p class="small muted" style="margin:2px 0 6px">Taken off each shift's hours before pay (the biggest rule that applies).</p>
         <div id="br-list">${(R.breaks.length ? R.breaks : [{}]).map(brRow).join('')}</div>${ro ? '' : '<button type="button" class="btn sm ghost" id="br-add">+ Add a break rule</button>'}</div>
-      <div><b class="small">FNPF and pay periods</b>
-        <div class="grid2" style="margin-top:6px"><div class="field"><label>FNPF employee %</label><input type="number" step="0.1" id="pr-ee" value="${R.fnpf_employee_rate}" ${ro ? 'disabled' : ''}></div>
-          <div class="field"><label>FNPF employer %</label><input type="number" step="0.1" id="pr-er" value="${R.fnpf_employer_rate}" ${ro ? 'disabled' : ''}></div>
+      <div><b class="small" id="pr-fund-h">Country, ${esc(CN.fund)} and pay periods</b>
+        <div class="field" style="margin-top:6px"><label>Payroll country</label><select id="pr-country" ${ro ? 'disabled' : ''}>${R.countries.map(c => `<option value="${c.country}" ${c.country === CN.id ? 'selected' : ''}>${esc(c.country_name)} (${esc(c.fund)}, ${esc(c.tax)})</option>`).join('')}</select>
+          ${R.central_country && R.central_country !== CN.id && R.countries.some(c => c.country === R.central_country) ? `<div class="small muted">Riyeser Central says your business is in ${esc(CL(R.central_country).country_name)}.</div>` : ''}</div>
+        <div id="pr-step1-host">${step1(C0)}</div>
+        <div class="grid2" style="margin-top:6px"><div class="field"><label id="pr-ee-l">${esc(CN.fund)} employee %</label><input type="number" step="0.1" id="pr-ee" value="${R.fnpf_employee_rate}" ${ro ? 'disabled' : ''}></div>
+          <div class="field"><label id="pr-er-l">${esc(CN.fund)} employer %</label><input type="number" step="0.1" id="pr-er" value="${R.fnpf_employer_rate}" ${ro ? 'disabled' : ''}></div>
           <div class="field"><label>Pay period starts on <span class="muted">(any date a period began)</span></label><input type="date" id="pr-cycle" value="${esc(R.pay_cycle_start || '')}" ${ro ? 'disabled' : ''}></div>
           <div class="field"><label>How often (pay periods a year)</label><select id="pr-pp" ${ro ? 'disabled' : ''}>${[[52, 'Weekly (52)'], [26, 'Fortnightly (26)'], [24, 'Twice a month (24)'], [12, 'Monthly (12)']].map(([v, l]) => `<option value="${v}" ${R.pay_periods_per_year === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>
         <p class="small" style="margin:4px 0">📅 This pay period: <b>${fmtDate(R.period_now[0])} – ${fmtDate(R.period_now[1])}</b> · last: ${fmtDate(R.period_last[0])} – ${fmtDate(R.period_last[1])} · next: ${fmtDate(R.period_next[0])} – ${fmtDate(R.period_next[1])}</p>
         <div class="field" style="margin-top:8px"><label>When starting a new pay run</label><select id="pr-newrun" ${ro ? 'disabled' : ''}>${[['ask', 'Ask me each time'], ['copy', "Always copy last week's hours"], ['roster', "Always fill from the roster (people who don't clock in)"], ['empty', 'Always start empty']].map(([v, l]) => `<option value="${v}" ${(R.new_payrun_hours || 'ask') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
           <div class="small muted">"Start next pay run" on this page. Copied or filled hours are unapproved timesheet entries you can change. With "start empty", you can still copy them later.</div></div>
-        <p class="small muted">PAYE tax brackets are in <a href="#/settings">Settings → Payroll</a>.</p></div></div>
+        <p class="small muted" id="pr-fund-hint">${countryHint(C0)}</p>
+        <div id="pr-chk-host" ${CN.id === 'FJ' ? 'hidden' : ''}><label class="ot-cb"><input type="checkbox" id="pr-chk" ${R.fund_rates_checked ? 'checked' : ''} ${ro ? 'disabled' : ''}> <span id="pr-chk-l">I've checked these rates with ${esc(CN.authority)}</span></label> <span class="small muted">${checkedTxt}</span></div>
+        <p class="small muted"><span id="pr-tax-l">${esc(CN.tax_long)}</span> brackets are in <a href="#/settings">Settings → Payroll</a>.</p></div></div>
     <b class="small">Regular deductions each pay</b><p class="small muted" style="margin:2px 0 6px">One per line, e.g. <code>Staff loan: 20</code>. Taken automatically every pay run and shown on the payslip.</p>
     <div class="ded-grid">${R.deductions.map(u => `<div class="field"><label>${esc(u.name)}</label><textarea rows="2" data-ded="${u.id}" placeholder="None" ${ro ? 'disabled' : ''}>${esc(dedText(u.deductions))}</textarea></div>`).join('') || '<p class="small muted">Staff with a pay rate show here.</p>'}</div>
     ${ro ? '' : '<div class="actions"><button type="button" class="btn sm coral" id="pr-save">Save payroll rules</button></div>'}`;
   if (ro) return;
   const bindX = () => $$('[data-brx]', host).forEach(b => b.onclick = () => b.closest('.br-row').remove()); bindX();
   $('#br-add', host).onclick = () => { $('#br-list', host).insertAdjacentHTML('beforeend', brRow()); bindX(); };
+  // changing the country fills in its starting rates (only starting values: they need checking) and its names
+  $('#pr-country', host).onchange = e => { const c = CL(e.target.value);
+    if (c.country !== CN.id) { $('#pr-ee', host).value = c.start_ee; $('#pr-er', host).value = c.start_er; $('#pr-chk', host).checked = false; }
+    $('#pr-ee-l', host).textContent = `${c.fund} employee %`; $('#pr-er-l', host).textContent = `${c.fund} employer %`; $('#pr-fund-h', host).textContent = `Country, ${c.fund} and pay periods`;
+    $('#pr-fund-hint', host).innerHTML = countryHint(c); $('#pr-step1-host', host).innerHTML = step1(c); $('#pr-tax-l', host).textContent = c.tax_long;
+    $('#pr-chk-host', host).hidden = c.country === 'FJ'; $('#pr-chk-l', host).textContent = `I've checked these rates with ${c.authority}`; };
   $('#pr-save', host).onclick = async () => {
     const breaks = $$('.br-row', host).map(r => ({ after_hours: $('[data-bh]', r).value, minutes: $('[data-bm]', r).value })).filter(r => r.after_hours && r.minutes);
     const deductions = $$('[data-ded]', host).map(t => ({ id: +t.dataset.ded, deductions: t.value.split('\n').map(l => { const m = l.match(/^(.+?)[:=\-–]\s*\$?\s*([\d.]+)\s*$/); return m ? { name: m[1].trim(), amount: +m[2] } : null; }).filter(Boolean) }));
     const bad = $$('[data-ded]', host).some(t => t.value.split('\n').some(l => l.trim() && !/^(.+?)[:=\-–]\s*\$?\s*([\d.]+)\s*$/.test(l)));
     if (bad) return toast('Write each deduction as "Name: amount", e.g. Staff loan: 20');
-    try { await api('/api/staff/payroll/rules', { method: 'PUT', body: { breaks, deductions, fnpf_employee_rate: $('#pr-ee', host).value, fnpf_employer_rate: $('#pr-er', host).value, pay_periods_per_year: $('#pr-pp', host).value, pay_cycle_start: $('#pr-cycle', host).value, new_payrun_hours: $('#pr-newrun', host).value } }); toast('Payroll rules saved: now in effect'); await drawPayRules(); try { await refreshMe(); } catch { } if ($('#pr-preview') && $('#pr-preview').innerHTML.trim()) $('#pr-form button').click(); }
+    try { await api('/api/staff/payroll/rules', { method: 'PUT', body: { breaks, deductions, payroll_country: $('#pr-country', host).value, fund_rates_checked: $('#pr-country', host).value === 'FJ' ? undefined : $('#pr-chk', host).checked, fnpf_employee_rate: $('#pr-ee', host).value, fnpf_employer_rate: $('#pr-er', host).value, pay_periods_per_year: $('#pr-pp', host).value, pay_cycle_start: $('#pr-cycle', host).value, new_payrun_hours: $('#pr-newrun', host).value } }); toast('Payroll rules saved: now in effect'); BR = await api('/api/staff/brand').catch(() => BR); await drawPayRules(); try { await refreshMe(); } catch { } if ($('#pr-preview') && $('#pr-preview').innerHTML.trim()) $('#pr-form button').click(); }
     catch (e) { toast(e.message); }
   };
 }
@@ -1406,7 +1429,7 @@ const payLinesNote = l => { const pl = payLinesOf(l); return pl.length ? `<div c
 function payslipHTML(p, run) {
   let ded = []; try { ded = typeof p.deduction_lines === 'string' ? JSON.parse(p.deduction_lines || '[]') : (p.deduction_lines || []); } catch { }
   return `<div class="payslip">${LH_CSS}${letterheadHTML('Payslip')}
-    <table><tr><td><b>${esc(p.employee_name)}</b><br><span class="small muted">${esc(p.position || '')}</span></td><td class="r small">${run.extra_reason ? `<b>Extra pay: ${esc(run.extra_reason)}</b><br>` : ''}Pay date: ${esc(run.pay_date || "not paid yet (draft)")}<br>Period: ${esc(run.period_start)} to ${esc(run.period_end)}<br>TIN: ${esc(p.tin || '—')} · FNPF: ${esc(p.fnpf_no || '—')}</td></tr></table>
+    <table><tr><td><b>${esc(p.employee_name)}</b><br><span class="small muted">${esc(p.position || '')}</span></td><td class="r small">${run.extra_reason ? `<b>Extra pay: ${esc(run.extra_reason)}</b><br>` : ''}Pay date: ${esc(run.pay_date || "not paid yet (draft)")}<br>Period: ${esc(run.period_start)} to ${esc(run.period_end)}<br>${PL().tax_no_short}: ${esc(p.tin || '—')} · ${PL().fund}: ${esc(p.fnpf_no || '—')}</td></tr></table>
     <table style="margin-top:10px">
       ${p.pay_type === 'hourly' && p.break_hours ? `<tr><td class="small muted">Hours worked ${p.worked_hours} − unpaid breaks ${p.break_hours}</td><td></td></tr>` : ''}
       ${/Hours adjusted /.test(p.notes || '') ? `<tr><td class="small" style="color:#8a5a00">${esc((p.notes.match(/Hours adjusted [^·]*/) || [''])[0].trim())}</td><td></td></tr>` : ''}
@@ -1418,14 +1441,14 @@ function payslipHTML(p, run) {
       ${p.allowances ? `<tr><td>Allowances</td><td class="r">${money(p.allowances, cur())}</td></tr>` : ''}
       ${(() => { let lv = []; try { lv = typeof p.leave_lines === 'string' ? JSON.parse(p.leave_lines || '[]') : (p.leave_lines || []); } catch { } return lv.map(x => `<tr><td>${({ annual: 'Annual leave', sick: 'Sick leave', other: 'Other paid leave', payout: 'Unused annual leave paid out' })[x.kind] || 'Leave'} ${x.days} day${x.days === 1 ? '' : 's'}${x.late ? ` <span class="small muted">(earlier dates: ${esc((x.dates || []).join(', '))})</span>` : ''}${x.amount ? ` (${x.hours} h)` : ''}</td><td class="r">${x.amount ? money(x.amount, cur()) : '<span class="small muted">in salary</span>'}</td></tr>`).join(''); })()}
       <tr><td><b>Gross pay</b></td><td class="r"><b>${money(p.gross, cur())}</b></td></tr>
-      <tr><td>FNPF employee contribution</td><td class="r">−${money(p.fnpf_employee, cur())}</td></tr>
-      <tr><td>PAYE tax</td><td class="r">−${money(p.paye, cur())}</td></tr>
+      ${showEe(p.fnpf_employee) ? `<tr><td>${PL().fund} employee contribution</td><td class="r">−${money(p.fnpf_employee, cur())}</td></tr>` : ''}
+      <tr><td>${PL().tax_long}</td><td class="r">−${money(p.paye, cur())}</td></tr>
       ${ded.length ? ded.map(d => `<tr><td>${esc(d.name)}</td><td class="r">−${money(d.amount, cur())}</td></tr>`).join('') : p.other_deductions ? `<tr><td>Other deductions</td><td class="r">−${money(p.other_deductions, cur())}</td></tr>` : ''}
       <tr><td><b>Net pay</b>${p.bank_account ? `<br><span class="small muted">To account ${esc(p.bank_account)}</span>` : ''}</td><td class="r" style="font-size:1.2rem"><b>${money(p.net, cur())}</b></td></tr>
-      <tr><td class="small muted">Employer FNPF contribution</td><td class="r small muted">${money(p.fnpf_employer, cur())}</td></tr>
+      <tr><td class="small muted">Employer ${PL().fund} contribution</td><td class="r small muted">${money(p.fnpf_employer, cur())}</td></tr>
     </table>
     ${p.ytd ? `<h4 style="margin:14px 0 4px;font-size:.95rem">Year to date (${esc(p.ytd.year)})</h4><table class="ytd">
-      ${[['Gross pay', money(p.ytd.gross, cur())], ['PAYE tax', money(p.ytd.paye, cur())], ['FNPF — employee', money(p.ytd.fnpf_employee, cur())], ['FNPF — employer', money(p.ytd.fnpf_employer, cur())], ['FNPF total', money(p.ytd.fnpf_total, cur())],
+      ${[['Gross pay', money(p.ytd.gross, cur())], [PL().tax_long, money(p.ytd.paye, cur())], ...(showEe(p.ytd.fnpf_employee) ? [[`${PL().fund} — employee`, money(p.ytd.fnpf_employee, cur())]] : []), [`${PL().fund} — employer`, money(p.ytd.fnpf_employer, cur())], [`${PL().fund} total`, money(p.ytd.fnpf_total, cur())],
         ['Deductions', money(p.ytd.deductions, cur())], ['Net pay', money(p.ytd.net, cur())], ['Paid hours', (+p.ytd.hours).toFixed(2)],
         ['Annual leave (days)', `${p.ytd.annual_taken} taken · <b>${p.ytd.annual_left} left</b>`], ['Sick leave (days)', `${p.ytd.sick_taken} taken · <b>${p.ytd.sick_left} left</b>`],
         ...(p.ytd.other_taken ? [['Other paid leave (days)', p.ytd.other_taken]] : []), ...(p.ytd.unpaid_taken ? [['Unpaid leave (days)', p.ytd.unpaid_taken]] : [])]
@@ -1452,18 +1475,18 @@ async function runModal(id) {
   await listMeta();
   const rvOf = p => RV && RV.rows.find(x => x.user_id === p.user_id);
   const m = openModal(`<h2 style="font-size:1.5rem">Pay run — ${fmtDate(run.pay_date, { day: 'numeric', month: 'long', year: 'numeric' })}</h2>
-    <p class="muted">${run.extra_reason ? `<span class="chip">Extra pay run: ${esc(run.extra_reason)}</span> ` : ''}${run.note ? `<span class="chip gray">${esc(run.note)}</span> ` : ''}${run.period_start} to ${run.period_end} · Gross ${money(run.total_gross, cur())} · Net ${money(run.total_net, cur())} · Employer FNPF ${money(run.total_fnpf_employer, cur())}</p>
+    <p class="muted">${run.extra_reason ? `<span class="chip">Extra pay run: ${esc(run.extra_reason)}</span> ` : ''}${run.note ? `<span class="chip gray">${esc(run.note)}</span> ` : ''}${run.period_start} to ${run.period_end} · Gross ${money(run.total_gross, cur())} · Net ${money(run.total_net, cur())} · Employer ${PL().fund} ${money(run.total_fnpf_employer, cur())}</p>
     ${RV ? `<p class="small pr-rv-total"><b>Rostered / Paid / Difference</b> (hourly staff, published roster): ${rosterVsText(RV.total)}${RV.total.from_roster ? ` · ${RV.total.from_roster} ${RV.total.from_roster === 1 ? "person's" : "people's"} hours from the roster` : ''}</p>` : ''}
     <div id="rm-list"></div>
     <div class="actions"><button class="btn sm" id="print-all">Print all payslips</button>${window.riyser ? '<button class="btn sm ghost" id="pdf-all">Save all as PDF</button>' : ''}<button class="btn sm ghost" id="mail-run">Email payslips</button>${L('payroll') >= 3 ? '<button class="btn sm danger" id="del-run">Void (delete) run</button>' : ''}</div>`, { wide: true });
   $('#mail-run', m.el).onclick = async () => { if (!confirm('Email each person in this pay run their payslip (with a PDF)?')) return; try { toast(emailResult(await emailPayslips({ run_id: id })), 12000); } catch (e) { toast(e.message, 8000); } };
   // OWNER-LISTS: the payslips in the run sort by name (first or last), hours, gross, PAYE or net, and can be searched
-  const lv = listOf('runslips', { fields: { ...NAME_FIELDS(p => p.employee_name), hours: { label: 'Hours', type: 'num', first: 'desc' }, gross: { label: 'Gross', type: 'num', first: 'desc' }, paye: { label: 'PAYE', type: 'num', first: 'desc' }, net: { label: 'Net', type: 'num', first: 'desc' } },
+  const lv = listOf('runslips', { fields: { ...NAME_FIELDS(p => p.employee_name), hours: { label: 'Hours', type: 'num', first: 'desc' }, gross: { label: 'Gross', type: 'num', first: 'desc' }, paye: { label: PL().tax, type: 'num', first: 'desc' }, net: { label: 'Net', type: 'num', first: 'desc' } },
     search: p => [p.employee_name, p.position], placeholder: 'Name…' }, { sort: 'name', dir: 'asc' }, () => drawSlips());
   const drawSlips = () => {
     const host = $('#rm-list', m.el); if (!host) return;
     const shown = lv.apply(payslips);
-    host.innerHTML = `${payslips.length > 1 ? lv.bar({ shown: shown.length, total: payslips.length }) : ''}${table([{ h: 'Employee', s: 'name', k: 'employee_name' }, { h: 'Hours', s: 'hours', k: 'hours', r: 1 }, ...(RV ? [{ h: 'Rostered / Paid / Difference', f: p => rvOf(p) ? rosterVsText(rvOf(p), true) : NONE, r: 1 }] : []), { h: 'Gross', s: 'gross', f: p => money(p.gross, cur()), r: 1 }, { h: 'FNPF', f: p => money(p.fnpf_employee, cur()), r: 1 }, { h: 'PAYE', s: 'paye', f: p => money(p.paye, cur()), r: 1 }, { h: 'Net', s: 'net', f: p => `<b>${money(p.net, cur())}</b>`, r: 1 }, { h: '', f: p => `<button class="btn sm ghost" data-ps="${p.id}">Payslip</button>` }], shown, { lv, empty: lvEmpty(lv, payslips, 'payslips') || 'No payslips.' })}`;
+    host.innerHTML = `${payslips.length > 1 ? lv.bar({ shown: shown.length, total: payslips.length }) : ''}${table([{ h: 'Employee', s: 'name', k: 'employee_name' }, { h: 'Hours', s: 'hours', k: 'hours', r: 1 }, ...(RV ? [{ h: 'Rostered / Paid / Difference', f: p => rvOf(p) ? rosterVsText(rvOf(p), true) : NONE, r: 1 }] : []), { h: 'Gross', s: 'gross', f: p => money(p.gross, cur()), r: 1 }, { h: PL().country === 'AU' ? `${PL().fund} (employer)` : PL().fund, f: p => money(PL().country === 'AU' ? p.fnpf_employer : p.fnpf_employee, cur()), r: 1 }, { h: PL().tax, s: 'paye', f: p => money(p.paye, cur()), r: 1 }, { h: 'Net', s: 'net', f: p => `<b>${money(p.net, cur())}</b>`, r: 1 }, { h: '', f: p => `<button class="btn sm ghost" data-ps="${p.id}">Payslip</button>` }], shown, { lv, empty: lvEmpty(lv, payslips, 'payslips') || 'No payslips.' })}`;
     lv.bind(host); bindClear2(host, lv);
     $$('[data-ps]', host).forEach(b => b.onclick = () => printHTML(payslipHTML(payslips.find(p => p.id == b.dataset.ps), run)));
   };
@@ -1713,11 +1736,11 @@ async function renderSettings() {
     ${sect('s-week', 'Normal working week', 'Everyone works a normal week of these hours. Hours over it are shown as extra on the Dashboard; Bulk Entry starts with the normal day\'s times.',
       fieldsHTML(dis([{ n: 'normal_week_hours', l: 'Normal week (hours)', t: 'number', step: '0.5', min: 1 }, { n: 'normal_start', l: 'Normal day starts', t: 'time' }, { n: 'normal_finish', l: 'Normal day finishes', t: 'time' }]), S))}
     ${(() => { const [fm, fd] = (S.financial_year_start || '01-01').split('-').map(Number), MO = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-      return sect('s-fy', 'Financial year', "The day the company's financial year starts. The lists' <b>Year</b> filter offers financial years (e.g. FY 2025–26) and calendar years. Fiji's tax year (PAYE, FNPF) is the calendar year: leave this at 1 January unless your accounts use another year.",
+      return sect('s-fy', 'Financial year', "The day the company's financial year starts. The lists' <b>Year</b> filter offers financial years (e.g. FY 2025–26) and calendar years. " + ({ FJ: "Fiji's tax year (PAYE, FNPF) is the calendar year: leave this at 1 January unless your accounts use another year.", AU: "Australia's tax year starts on 1 July.", NZ: "New Zealand's tax year starts on 1 April." })[PL().country],
         `<div class="grid2"><div class="field"><label>Starts on (day)</label><select name="fy_day" ${ro ? 'disabled' : ''}>${Array.from({ length: 31 }, (_, i) => `<option ${i + 1 === fd ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></div>
           <div class="field"><label>Month</label><select name="fy_month" ${ro ? 'disabled' : ''}>${MO.map((m, i) => `<option value="${i + 1}" ${i + 1 === fm ? 'selected' : ''}>${m}</option>`).join('')}</select></div></div>`); })()}
-    ${sect('s-pay', 'PAYE tax', 'Annual brackets (from, to, rate %). <b>Check against the current FRCS tables.</b> FNPF %, unpaid breaks and pay periods are under <a href="#/payroll">Payroll → Payroll rules</a>.',
-      fieldsHTML(dis([{ n: 'paye_brackets', l: 'PAYE annual brackets', t: 'textarea', full: 1, rows: 6 }]), { paye_brackets: JSON.stringify(JSON.parse(S.paye_brackets || '[]'), null, 1) }))}
+    ${sect('s-pay', esc(PL().tax_long), `Annual brackets (from, to, rate %). <b>Check against ${esc(PL().tax_authority)}'s current tables.</b>${PL().country !== 'FJ' ? ` These brackets are an estimate: they are not ${esc(PL().tax_authority)}'s official withholding tables yet.` : ''} The payroll country, ${esc(PL().fund)} %, unpaid breaks and pay periods are under <a href="#/payroll">Payroll → Payroll rules</a>.`,
+      fieldsHTML(dis([{ n: 'paye_brackets', l: `${PL().tax_long} annual brackets`, t: 'textarea', full: 1, rows: 6 }]), { paye_brackets: JSON.stringify(JSON.parse(S.paye_brackets || '[]'), null, 1) }))}
     <div class="panel"><h3>Access by area</h3><p class="small muted" style="margin-top:-4px">Each person has a level for each area: <b>Hidden</b>, <b>View</b>, <b>Add & edit</b> (no deleting) or <b>Full</b>. Administrators always have Full. ${isAdmin() ? 'Set it under <a href="#/employees">Staff</a> → ⋯ → Access….' : 'Only an administrator can change it.'} The server checks every request.</p>
       <div class="scroll"><table class="t"><thead><tr><th>Preset</th>${Object.values(AREAS).map(a => `<th>${esc(a)}</th>`).join('')}</tr></thead><tbody>
       ${Object.values(PRESETS).map(p => `<tr><td data-l="Preset"><b>${esc(p.label)}</b>${p.team ? '<div class="small muted">own team only</div>' : ''}</td>${Object.keys(AREAS).map(a => `<td data-l="${esc(AREAS[a])}">${esc(LEVELS[p.perms[a] || 0])}</td>`).join('')}</tr>`).join('')}

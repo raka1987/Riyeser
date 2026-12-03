@@ -209,7 +209,7 @@ const QE = (() => {
       const ln = line, rate = ln && ln.pay_type === 'hourly' && !ln.hours_adjusted ? ln.pay_rate : 0, drafting = draft && draft.p != null;
       $('.qp-sum', P).innerHTML = `<div><span>Days</span><b>${dayN}</b></div><div class="${drafting ? 'qp-draft' : ''}"><span>Paid hours</span><b>${paid.toFixed(2)}</b></div>
         ${ln ? `<div class="${drafting && rate ? 'qp-draft' : ''}"><span>Base pay</span><b>${money(drafting && rate ? Math.round(paid * rate * 100) / 100 : ln.base_pay, cur())}</b></div><div><span>Net pay</span><b>${money(ln.net, cur())}</b></div>` : ''}
-        ${drafting ? `<div class="qp-wide qp-note small">If you save this: <b>${paid.toFixed(2)} h</b>${rate ? `, base pay <b>${money(Math.round(paid * rate * 100) / 100, cur())}</b>` : ''}. Tax, FNPF and net pay are worked out again when you save.</div>` : ''}
+        ${drafting ? `<div class="qp-wide qp-note small">If you save this: <b>${paid.toFixed(2)} h</b>${rate ? `, base pay <b>${money(Math.round(paid * rate * 100) / 100, cur())}</b>` : ''}. Tax, ${typeof PL === 'function' ? PL().fund : 'FNPF'} and net pay are worked out again when you save.</div>` : ''}
         ${ln && ln.hours_adjusted ? `<div class="qp-wide small" style="color:var(--gold)">The pay run's hours were changed to ${ln.hours.toFixed(2)} by hand (${esc(ln.hours_note)}), so timesheet changes don't change this pay until that is cleared.</div>` : ''}`;
     };
     const draw = () => {
