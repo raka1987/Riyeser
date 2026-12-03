@@ -31,6 +31,12 @@
 {% elif i.booking %}{% set b = i.booking %}
   <div class="top1"><a class="lnk" href="{{ i.link }}"><b>{{ i.title }}</b></a> <span class="bk-st st-{{ b.status }}">{{ b.status|replace('_', ' ')|capitalize }}</span></div>
   <div class="meta">Booking {{ b.starts_at[:10] }} {{ b.starts_at[11:16] }}{% if b.resource %} · with {{ b.resource }}{% endif %}{% if b.title and b.service %} · {{ b.title }}{% endif %}</div>
+{% elif i.email %}{% set e = i.email %}
+  <div class="top1"><b>Email: {{ e.subject }}</b>{% if e.status == 'failed' %} <span class="neg">not sent</span>{% elif e.status == 'queued' %} <span class="muted">waiting to send</span>{% endif %}</div>
+  <div class="meta">{{ (e.sent_at or e.created_at)[:16] }} · to {{ e.to_addr }}{% if e.attachment_name %} · {{ e.attachment_name }}{% endif %}</div>
+{% elif i.file %}
+  <div class="top1"><a class="lnk" href="{{ i.link }}"><b>{{ i.title }}</b></a><span class="amt muted" style="font-weight:400">{{ (i.file.size / 1024)|round|int }} KB</span></div>
+  <div class="meta">File in Documents\Riyeser\{{ i.file.rel|replace('/', '\\') }}</div>
 {% elif i.note %}{% set n = i.note %}
   <div class="top1"><b>Note</b><span class="meta">{{ n.date }} · {{ by(n.ufull, n.uname) }}</span></div>
   <div class="text">{{ n.note }}</div>

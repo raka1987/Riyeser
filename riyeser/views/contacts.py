@@ -318,3 +318,22 @@ def merge(kind):
     audit(db, f"merge_{kind}s", f"{names[drop]} into {names[keep]} ({moved} records)")
     flash(f"Merged {names[drop]} into {names[keep]}: {moved} records moved.", "ok")
     return redirect(url_for("contacts.duplicates", kind=kind))
+
+
+@bp.route("/view/<int:cid>/file")
+def file(cid):
+    """A file from Documents\\Riyeser shown on the customer's page: only one under that folder whose name has the
+    customer's name in it."""
+    import os
+    from flask import send_file
+    from ..pdf import docs_root
+    db = get_db()
+    c = db.execute("SELECT * FROM contacts WHERE id=?", (cid,)).fetchone() or abort(404)
+    root = os.path.realpath(docs_root())
+    path = os.path.realpath(os.path.join(root, request.args.get("rel") or ""))
+    if not path.startswith(root + os.sep) or not os.path.isfile(path):
+        abort(404)
+    from .timeline import owns_file
+    if not owns_file(db, c, os.path.basename(path)):
+        abort(404)
+    return send_file(path, as_attachment=not path.lower().endswith(".pdf"), download_name=os.path.basename(path))
