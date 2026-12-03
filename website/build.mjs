@@ -1736,7 +1736,7 @@ ${searchScript(up)}
     <div class="crumbs"><a href="${up}help.html">Help Centre</a> › ${esc(gName(g))}</div>
     <div class="hhead"><div class="icon i-${g.app}">${gIcon(g, up)}</div><div><h1>${esc(gName(g))}</h1><p>${esc(g.intro)}</p>
       <div class="row">${p && p.file ? `<a class="btn p sm" href="${dl(p, up)}">${DL} Download</a><a class="btn s sm" href="${up}programs/${p.id}.html">About ${esc(p.short === 'Central' ? 'Central' : p.short)}</a>` : g.id === 'link' ? `<a class="btn p sm" href="/link/">Open Riyeser Link Chat</a>`: g.id === 'services' ? `<a class="btn s sm" href="${SERVICES_APP}/help.html">${BOOK} Full As Built guide</a>` : `<a class="btn p sm" href="${up}downloads.html">${DL} Downloads</a>`}</div></div></div>
-    <p style="margin:-6px 0 18px"><a class="more" href="${up}manuals/${g.id}.html">📘 ${esc(gName(g))} user manual (print or PDF)</a> · <a class="more" href="${up}help/fix.html">🛠 Help me fix a problem</a></p>
+    <p style="margin:-6px 0 18px">${FACTS[g.id] && FACTS[g.id].version ? `<span class="muted">Written for version ${esc(FACTS[g.id].version)}</span> · ` : ''}<a class="more" href="${up}manuals/${g.id}.html">📘 ${esc(gName(g))} user manual (print or PDF)</a> · <a class="more" href="${up}help/fix.html">🛠 Help me fix a problem</a></p>
     ${searchBox(`Search the ${gName(g)} guide`)}
     ${g.groups.map((grp, i) => `<div class="hgroup" id="s${i + 1}"><h2><span class="num">${i + 1}</span>${esc(grp.title)}</h2><div class="faq">${grp.items.map(([id, q, a], j) => `<details id="${id}"${i === 0 && j === 0 ? ' open' : ''}><summary>${q}</summary>${a}</details>`).join('')}</div></div>`).join('')}
     <p class="hnone" id="hnone">Nothing in this guide matches that. Try the <a class="more" href="${up}help.html">Help Centre</a> search, or email <a class="more" href="mailto:${EMAIL}">${EMAIL}</a>.</p>
@@ -1820,7 +1820,7 @@ h2{page-break-before:always;border-top:0}h3{page-break-after:avoid}a{color:var(-
 <div class="bar"><a href="${up}help/${g.id}.html">← ${esc(name)} help</a><span><span id="pdfslot"></span> <button class="p" type="button" id="printme">Print</button></span></div>
 <div class="cover"><img class="logo" src="${up}assets/logo-wordmark.svg" alt="Riyeser">
 <div class="app">${g.app ? `<img src="${up}assets/apps/${g.app}.png" alt="">` : ''}<div><h1>${esc(name)}</h1><p>User manual</p></div></div>
-<p style="margin-top:28px">${esc(g.intro)}</p><p>Updated ${updated} · The latest version is always at riyeser.com/help/${g.id}.html</p></div>
+<p style="margin-top:28px">${esc(g.intro)}</p><p>${FACTS[g.id] && FACTS[g.id].version ? `Written for ${esc(name.startsWith('Riyeser') ? name : `Riyeser ${name}`)} ${esc(FACTS[g.id].version)} · ` : ''}Updated ${updated} · The latest version is always at riyeser.com/help/${g.id}.html</p></div>
 <div class="toc"><h2 style="border:0;margin-top:0">Contents</h2><ol>${g.groups.map((grp, i) => `<li><a href="#s${i + 1}">${esc(grp.title)}</a></li>`).join('')}</ol></div>
 ${g.groups.map((grp, i) => `<h2 id="s${i + 1}">${i + 1}. ${esc(grp.title)}</h2>${grp.items.map(([id, q, a]) => `<h3 id="${id}">${q}</h3>${a}`).join('')}`).join('\n')}
 <div class="foot">Need help? Email ${EMAIL} · riyeser.com/help · Riyeser: Your Business. Your Software.</div>
