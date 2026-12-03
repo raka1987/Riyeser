@@ -176,6 +176,12 @@ def suggestions(db, day=None):
     last_note = {r["contact_id"]: r["d"] for r in db.execute(
         f"SELECT contact_id, MAX(date) d FROM contact_notes WHERE contact_id IN ({marks}) GROUP BY contact_id",
         tuple(contacts))}
+    try:   # an email from them (riyeser/inbox.py) counts as being in touch too
+        for r in db.execute(f"SELECT contact_id, MAX(substr(sent_at,1,10)) d FROM inbox_emails WHERE contact_id IN"
+                            f" ({marks}) GROUP BY contact_id", tuple(contacts)):
+            last_note[r["contact_id"]] = max(last_note.get(r["contact_id"]) or "", r["d"] or "")
+    except Exception:
+        pass
     call_back = {r["contact_id"] for r in db.execute(
         f"SELECT DISTINCT contact_id FROM contact_notes WHERE contact_id IN ({marks})"
         " AND follow_up_on IS NOT NULL AND done_at IS NULL", tuple(contacts))}

@@ -74,3 +74,40 @@ def send_or_queue(db, to, subject, body, attachment=None, kind=None, ref_id=None
     db.commit()
     sent, _failed = mailer.send_pending(db)
     return f"Emailed to {to}." if sent else f"Queued for {to}; it couldn't be sent yet (see Setup, Email outbox)."
+
+
+@bp.route("/incoming", methods=["POST"])
+@admin_only
+@guarded
+def incoming():
+    """The mailbox Riyeser reads new emails from (riyeser/inbox.py): read-only."""
+    from .. import inbox
+    db = get_db()
+    f = request.form
+    if f.get("off") == "1":
+        db.execute("UPDATE company SET imap_host=NULL, imap_password=NULL, imap_last_uid=NULL, imap_uidvalidity=NULL,"
+                   " imap_error=NULL WHERE id=1")
+        audit(db, "incoming_email", "off")
+        flash("Riyeser no longer reads that mailbox. Emails already read stay on customers' pages.", "ok")
+        return redirect(url_for("email.index") + "#incoming")
+    vals = {k: (f.get(k) or "").strip() or None for k in inbox.FIELDS}
+    if not vals["imap_host"]:
+        raise ValueError("Type the mail server, like outlook.office365.com or imap.gmail.com.")
+    if vals["imap_port"] and not vals["imap_port"].isdigit():
+        raise ValueError("The port is a number, like 993.")
+    if vals["imap_security"] not in ("ssl", "starttls", "none"):
+        vals["imap_security"] = "ssl"
+    if not vals["imap_password"]:
+        vals["imap_password"] = db.execute("SELECT imap_password FROM company WHERE id=1").fetchone()[0]
+    old = db.execute("SELECT imap_host, imap_user, imap_folder FROM company WHERE id=1").fetchone()
+    db.execute(f"UPDATE company SET {', '.join(k + '=?' for k in vals)} WHERE id=1", tuple(vals.values()))
+    if (old["imap_host"], old["imap_user"], old["imap_folder"]) != (vals["imap_host"], vals["imap_user"], vals["imap_folder"]):
+        db.execute("UPDATE company SET imap_last_uid=NULL, imap_uidvalidity=NULL, imap_checked_at=NULL WHERE id=1")
+    audit(db, "incoming_email", vals["imap_host"])
+    if f.get("check") == "1":
+        db.commit()
+        kept, known = inbox.check(db)
+        flash(f"Connected. {kept} email{'' if kept == 1 else 's'} read, {known} from customers or suppliers.", "ok")
+    else:
+        flash("Incoming email saved.", "ok")
+    return redirect(url_for("email.index") + "#incoming")

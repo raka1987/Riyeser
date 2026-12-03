@@ -125,7 +125,8 @@ def worth(d):
 
 DEAL_SQL = ("SELECT d.*, c.name cname, c.phone cphone, c.email cemail, q.number qnumber, q.total qtotal,"
             " u.full_name ufull, u.username uname,"
-            " (SELECT MAX(n.created_at) FROM contact_notes n WHERE n.contact_id=d.contact_id) last_note,"
+            " NULLIF(MAX(COALESCE((SELECT MAX(n.created_at) FROM contact_notes n WHERE n.contact_id=d.contact_id),''),"
+            " COALESCE((SELECT MAX(e.sent_at) FROM inbox_emails e WHERE e.contact_id=d.contact_id),'')),'') last_note,"
             " (SELECT n.follow_up_on || ' · ' || n.note FROM contact_notes n WHERE n.deal_id=d.id"
             "  AND n.follow_up_on IS NOT NULL AND n.done_at IS NULL ORDER BY n.follow_up_on LIMIT 1) next_step"
             " FROM deals d JOIN contacts c ON c.id=d.contact_id LEFT JOIN documents q ON q.id=d.quote_id"
