@@ -30,28 +30,38 @@ const payRulesOn = () => { try { const r = JSON.parse(S.pay_rules || '{}'); retu
 
 // ------------------------------------------------------------------ views registry
 const VIEWS = {
-  dashboard: { title: 'Dashboard', group: 'Today', render: renderDashboard },
-  timeclock: { title: 'Time clock', group: 'Today', render: renderTimeclock, show: () => CAN.has('timeclock.use') },
-  timesheets: { title: 'Enter timesheets', group: 'People', render: renderTimesheets },
-  roster: { title: 'Roster', group: 'People', render: () => renderRoster() },   // OWNER-ROSTER (roster.js)
-  employees: { title: 'Staff', group: 'People', render: renderEmployees, show: () => L('employees') >= 1 },
-  payroll: { title: 'Payroll', group: 'Pay', render: renderPayroll, show: () => L('payroll') >= 1 },
-  history: { title: 'Pay history', group: 'Pay', render: renderHistory, show: () => L('payroll') >= 1 },
-  import: { title: 'Import wage reports', group: 'Pay', render: renderImport, show: () => L('payroll') >= 2 && L('employees') >= 2 && L('pay_rates') >= 2 },
-  bank: { title: 'Bank statements', group: 'Pay', render: renderBank, show: () => L('payroll') >= 1 },
-  mypay: { title: 'My payslips', group: 'Pay', render: renderMyPayslips },
-  logins: { title: 'Login history', group: 'Admin', render: renderLogins, show: () => isAdmin() },
-  audit: { title: 'Audit trail', group: 'Admin', render: renderAudit, show: () => isAdmin() },
-  settings: { title: 'Settings & access', group: 'Admin', render: renderSettings, show: () => L('setup') >= 1 },
-  account: { title: 'My account', group: 'Admin', render: renderAccount },
+  dashboard: { title: 'Dashboard', icon: 'home', sub: 'Today at a glance: who\'s on, hours this week and what needs doing', group: 'Today', render: renderDashboard },
+  timeclock: { title: 'Time clock', icon: 'clock', sub: 'Staff clock in and out with their PIN', group: 'Today', render: renderTimeclock, show: () => CAN.has('timeclock.use') },
+  timesheets: { title: 'Enter timesheets', icon: 'sheet', sub: 'Hours worked for the pay period: enter, fix and approve them, then finalise payroll', group: 'People', render: renderTimesheets },
+  roster: { title: 'Roster', icon: 'cal', sub: 'Plan shifts and publish them to staff', group: 'People', render: () => renderRoster() },   // OWNER-ROSTER (roster.js)
+  employees: { title: 'Staff', icon: 'users', sub: 'Staff details, pay rates and access', group: 'People', render: renderEmployees, show: () => L('employees') >= 1 },
+  payroll: { title: 'Payroll', icon: 'pay', sub: 'Pay runs, overtime & public holidays, and payroll rules', group: 'Pay', render: renderPayroll, show: () => L('payroll') >= 1 },
+  history: { title: 'Pay history', icon: 'history', sub: 'Finalised pay runs and payslips', group: 'Pay', render: renderHistory, show: () => L('payroll') >= 1 },
+  import: { title: 'Import wage reports', icon: 'upload', sub: 'Bring in wage reports from Excel', group: 'Pay', render: renderImport, show: () => L('payroll') >= 2 && L('employees') >= 2 && L('pay_rates') >= 2 },
+  bank: { title: 'Bank statements', icon: 'bank', sub: 'Check wages against the bank statement', group: 'Pay', render: renderBank, show: () => L('payroll') >= 1 },
+  mypay: { title: 'My payslips', icon: 'doc', sub: 'Your payslips', group: 'Pay', render: renderMyPayslips },
+  logins: { title: 'Login history', icon: 'key', sub: 'Who logged in, and when', group: 'Admin', render: renderLogins, show: () => isAdmin() },
+  audit: { title: 'Audit trail', icon: 'shield', sub: 'Every change, by whom and when', group: 'Admin', render: renderAudit, show: () => isAdmin() },
+  settings: { title: 'Settings & access', icon: 'gear', sub: 'Business details, email, backups and access', group: 'Admin', render: renderSettings, show: () => L('setup') >= 1 },
+  account: { title: 'My account', icon: 'user', sub: 'Your login and password', group: 'Admin', render: renderAccount },
 };
 
+// 2.5.0: menu icons, the same line style as Riyeser Bookings
+const IC = {
+  home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>', clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  sheet: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>', cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  users: '<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M16 4a4 4 0 0 1 0 8M22 21c0-3-2-5-4-5.5"/>', pay: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9v.01M18 15v.01"/>',
+  history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2"/>', upload: '<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>', bank: '<path d="M3 10 12 4l9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>',
+  doc: '<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 17h6"/>', key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3M14 9l2 2"/>', shield: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>' };
+const ic = (k, sz = 18) => `<svg class="ic" viewBox="0 0 24 24" width="${sz}" height="${sz}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k] || ''}</svg>`;
 function renderMenu() {
   let html = '', g = '';
   for (const [k, v] of Object.entries(VIEWS)) {
     if (v.show && !v.show()) continue;
     if (v.group !== g) { g = v.group; html += `<div class="grp">${g}</div>`; }
-    html += `<a href="#/${k}" class="${k === VIEW ? 'on' : ''}">${v.title}</a>`;
+    html += `<a href="#/${k}" class="${k === VIEW ? 'on' : ''}">${ic(v.icon)}<span>${v.title}</span></a>`;
   }
 
   $('#menu').innerHTML = html;
@@ -76,7 +86,8 @@ async function go() {
   if (!ME) return;
   const k = location.hash.replace(/^#\/?/, '') || 'dashboard';
   VIEW = VIEWS[k] && (!VIEWS[k].show || VIEWS[k].show()) ? k : 'dashboard';
-  $('#view-title').textContent = VIEWS[VIEW].title;
+  $('#view-title').textContent = VIEWS[VIEW].title; $('#crumb-page').textContent = VIEWS[VIEW].title; $('#view-sub').textContent = VIEWS[VIEW].sub || '';
+  document.title = `${VIEWS[VIEW].title} · Riyeser Payroll`;
   if (window.closeSideMenu) window.closeSideMenu(); else $('#side').classList.remove('open');
   $$('.modal-bg .x').forEach(x => x.click()); // close any open dialog when changing page
   window.scrollTo(0, 0);
@@ -279,6 +290,7 @@ function multiShiftModal(emps, day, after) {
     $('#ms-count', m.el).textContent = `${rs.length} shift${rs.length === 1 ? '' : 's'} · ${tot.toFixed(2)} paid hours${todo ? ` · not saved yet: ${todo}` : ''}`;
   };
   const bind = () => {
+    if ($('.ms-row', m.el)) $$('.ms-empty', m.el).forEach(x => x.remove());
     $$('.ms-row', m.el).forEach(r => {
       const upd = () => { const v = val(r), c = calc(v.in, v.out), w = $('.ms-why', r.nextElementSibling);
         $('[data-c=paid]', r).textContent = c.h == null ? '' : c.h.toFixed(2);
@@ -300,7 +312,8 @@ function multiShiftModal(emps, day, after) {
     let list = []; try { list = await api(`/api/staff/timesheets?${new URLSearchParams({ from: d, to: d })}`); } catch (e) { toast(e.message, 6000); }
     list.sort((x, y) => x.name.localeCompare(y.name) || x.clock_in.localeCompare(y.clock_in));
     body.innerHTML = list.map(t => { const v = { date: t.clock_in.slice(0, 10), user: t.user_id, in: t.clock_in.slice(11, 16), out: t.clock_out ? t.clock_out.slice(11, 16) : '', note: t.notes || '' };
-      return row({ ...v, id: t.id, orig: v, locked: !!t.paid_run_id }); }).join('');
+      return row({ ...v, id: t.id, orig: v, locked: !!t.paid_run_id }); }).join('')
+      || `<tr class="ms-empty"><td colspan="7" class="muted small">No shifts saved for ${esc(fmtDate(d, { weekday: 'long', day: 'numeric', month: 'short' }))} yet. Choose the times and staff above and press <b>Add</b>.</td></tr>`;
     bind();
   };
   const defaults = () => ({ date: $('#ms-day', m.el).value, in: $('#ms-in', m.el).value, out: $('#ms-out', m.el).value });
@@ -653,6 +666,7 @@ async function renderTimesheets(f) {
   const refilter = () => { lv.state.pick = null; lv.save(); renderTimesheets({ from: $('#t-from').value, to: $('#t-to').value, view: f.view, ...($('#t-emp') && $('#t-emp').value && { user_id: $('#t-emp').value }) }); };
   ['#t-from', '#t-to', '#t-emp'].forEach(s => $(s) && ($(s).onchange = refilter));
   const defs = [{ n: 'clock_in', l: 'Start', t: 'datetime-local', req: 1 }, { n: 'clock_out', l: 'Finish', t: 'datetime-local' }, { n: 'notes', l: 'Notes', full: 1 }];
+  if (window.__openBulk && $('#t-multi')) { window.__openBulk = false; setTimeout(() => $('#t-multi').click(), 50); }
   if ($('#t-multi')) $('#t-multi').onclick = () => multiShiftModal(emps, $('#t-to').value > today() ? today() : $('#t-to').value, () => renderTimesheets(f));
   // One shift: Date across, then Start | Finish, then notes (same boxes as the quick add on each card).
   // A finish earlier than the start is the next morning (night shift). Finish blank = still clocked in.
@@ -1798,7 +1812,11 @@ async function refreshMe() {
   const me = await api('/api/auth/me');
   ME = me.user; S = me.settings;
   if (ME) BR = await api('/api/staff/brand').catch(() => null); ON_SHIFT = me.on_shift; CAN = new Set(me.can); LABELS = me.permission_labels; AREAS = me.areas || {}; LEVELS = me.levels || []; PRESETS = me.presets || {}; window.__loggedIn = !!ME;
-  $('#me').innerHTML = `<b>${esc(ME.name)}</b><br><span style="opacity:.7">${esc(ME.position || '')} · ${esc(accessName({ ...ME, access: ME.perms }))}</span>`;
+  $('#me').innerHTML = `Signed in as <b>${esc(ME.name)}</b><br>${esc([ME.position, accessName({ ...ME, access: ME.perms })].filter(Boolean).join(' · '))}`;
+  $('#crumb-biz').textContent = (BR && BR.name) || S.company_name || 'Riyeser';
+  $('#avatar').textContent = initials(ME.name || '?');
+  // the big button: enter hours (Bulk Entry for people who enter everyone's hours; otherwise their own shift)
+  $('#new-btn').onclick = e => { e.preventDefault(); window.__openBulk = canTS(); if (location.hash === '#/timesheets') go(); else location.hash = '#/timesheets'; };
   $('#clock-btn').textContent = ON_SHIFT ? `Clock out (since ${fmtTime(ON_SHIFT.clock_in.slice(11))})` : 'Clock in';
   renderMenu();
 }
@@ -1932,7 +1950,7 @@ $('#setup-form').onsubmit = async e => {
   try { const r = await api('/api/public/setup', { body: v }); await api('/api/auth/login', { body: { username: r.username, password: v.password } }); location.hash = '#/dashboard'; location.reload(); }
   catch (err) { $('#setup-err').innerHTML = `<div class="error">${esc(err.message)}</div>`; }
 };
-$('#logout').onclick = async () => { await api('/api/auth/logout', { body: {} }); location.reload(); };
+$('#logout').onclick = async e => { e.preventDefault(); await api('/api/auth/logout', { body: {} }); location.reload(); };
 $('#clock-btn').onclick = async () => { let r; try { r = await api('/api/staff/clock', { body: {} }).catch(e => { if (e.data && e.data.long_shift && confirm(e.message)) return api('/api/staff/clock', { body: { confirm_long: true } }); throw e; }); } catch (e) { return toast(e.message, 5000); } toast(r.cancelled ? 'Clock-in cancelled (tapped twice). You are not on shift.' : r.on_shift ? 'Clocked in — have a good shift!' : 'Clocked out. Vinaka!'); await refreshMe(); if (VIEW === 'dashboard' || VIEW === 'timesheets') go(); };
 boot();
 
