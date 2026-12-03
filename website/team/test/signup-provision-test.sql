@@ -140,4 +140,27 @@ do $$ begin
   assert public.trial_reminder_sweep() = 0, 'not twice';
   assert exists (select 1 from public.email_outbox where template = 'trial_14' and to_address = 'ana@cx.test' and subject like '%Business Suite%'), 'to the owner, for Business Suite';
 end $$;
+
+-- S12: one free trial of each plan per person. Cat (trials of both plans) leaves her business and sets up again: the new
+-- business has both plans "available", not a fresh 90 days; a second business she makes gets none either.
+reset role;
+delete from public.members where user_id = 'c0000000-0000-4000-8000-000000000003';
+set role authenticated;
+select pg_temp.as_user('c0000000-0000-4000-8000-000000000003');
+select public.provision_signup() as r3b \gset
+select set_config('test.r3b', :'r3b', false);
+select (public.create_company('Cat Two', 'Cat', '{}'::jsonb) ->> 'workspace_id') as ws3c \gset
+select set_config('test.ws3c', :'ws3c', false);
+do $$ begin
+  begin perform public.start_plan_trial(current_setting('test.ws3c')::uuid, 'business'); raise exception 'second trial started';
+  exception when others then assert sqlerrm like 'You''ve already had a free trial%', sqlerrm; end;
+end $$;
+reset role;
+do $$ declare ws uuid := (current_setting('test.r3b')::json ->> 'workspace_id')::uuid; w2 uuid := current_setting('test.ws3c')::uuid; begin
+  assert ws <> (current_setting('test.r3')::json ->> 'workspace_id')::uuid, 'a new business';
+  assert public.module_state(ws, 'plus') ->> 'status' = 'available' and public.module_state(ws, 'basic') ->> 'status' = 'available', 'S12 no second trial from signing up again';
+  assert public.module_state(w2, 'plus') ->> 'status' = 'available' and public.module_state(w2, 'basic') ->> 'status' = 'available', 'S12 no trial in a second business';
+  -- her first business keeps its trials
+  assert public.module_state((current_setting('test.r3')::json ->> 'workspace_id')::uuid, 'plus') ->> 'status' = 'trial', 'the first business keeps its trial';
+end $$;
 select 'ALL SIGN-UP PROVISIONING TESTS PASSED';
