@@ -6,13 +6,14 @@
 // The profile is saved in %APPDATA%\Riyeser\company.json, so every Riyeser program fills in the company details itself.
 /* global $, esc, bridge, toast, safe, setView, renderNav */
 const CO = { first: false, fromCompany: false, email: '', list: null, details: null, state: null, mode: null, screen: 'choice', create: false, poll: null, busy: false, err: '', note: '', last: null, after: null, tryName: null };
-const COUNTRIES = ['Fiji', 'Australia', 'New Zealand', 'Samoa', 'Tonga', 'Vanuatu', 'Papua New Guinea', 'Solomon Islands', 'Other'];
+// Australia first and the default (owner, 3 Dec 2026); every other country can still be chosen
+const COUNTRIES = ['Australia', 'New Zealand', 'Fiji', 'Samoa', 'Tonga', 'Vanuatu', 'Papua New Guinea', 'Solomon Islands', 'Other'];
 const field = (n, label, v = '', extra = '') => `<label class="wf"><span>${label}</span><input name="${n}" value="${esc(v)}" ${extra}></label>`;
 const profileFields = (p = {}) => `<div class="wgrid">
   ${field('name', 'Company or trading name', p.name, 'required maxlength="120" autocomplete="organization"')}
   ${field('legal_name', 'Legal name (if different)', p.legal_name, 'maxlength="160"')}
   ${field('tax_number', 'ABN / TIN / tax number', p.tax_number, 'maxlength="40"')}
-  <label class="wf"><span>Country</span><select name="country">${COUNTRIES.map((c) => `<option${(p.country || 'Fiji') === c ? ' selected' : ''}>${c}</option>`).join('')}</select></label>
+  <label class="wf"><span>Country</span><select name="country">${COUNTRIES.map((c) => `<option${(p.country || 'Australia') === c ? ' selected' : ''}>${c}</option>`).join('')}</select></label>
   <label class="wf wide"><span>Address</span><input name="address" value="${esc(p.address || '')}" maxlength="240" autocomplete="street-address"></label>
   ${field('phone', 'Phone', p.phone, 'maxlength="40" autocomplete="tel"')}
   ${field('email', 'Business email', p.email, 'type="email" maxlength="120" autocomplete="email"')}
@@ -169,7 +170,7 @@ function showNewForm() {
       ${field('tax_number', 'ABN / TIN / Tax ID (optional)', d.tax_number, 'maxlength="40"')}
       <label class="wf wide"><span>Business address (optional)</span><input name="address" value="${esc(d.address || '')}" maxlength="240" autocomplete="street-address"></label>
       ${opt('email', 'Business email', d.email, 'type="email" maxlength="120" autocomplete="email"')}
-      <label class="wf"><span>Country</span><select name="country">${COUNTRIES.map((c) => `<option${(d.country || 'Fiji') === c ? ' selected' : ''}>${c}</option>`).join('')}</select></label>
+      <label class="wf"><span>Country</span><select name="country">${COUNTRIES.map((c) => `<option${(d.country || 'Australia') === c ? ' selected' : ''}>${c}</option>`).join('')}</select></label>
     </div>
       <div class="wrow"><button type="button" class="btn s" data-w="back">Back</button><button class="btn">Finish setting up</button></div></form>`);
   $('#wf-new').onsubmit = (e) => { e.preventDefault(); const f = formData(e.target); CO.last = f; run(async () => {

@@ -213,7 +213,7 @@ function mainProgram(ids, role) {
 }
 
 /** "Your business": the currencies offered (the business's country picks the first one). */
-const CURRENCIES = [['FJD', 'Fiji dollar'], ['AUD', 'Australian dollar'], ['NZD', 'New Zealand dollar'], ['WST', 'Samoan tālā'], ['TOP', 'Tongan paʻanga'],
+const CURRENCIES = [['AUD', 'Australian dollar'], ['NZD', 'New Zealand dollar'], ['FJD', 'Fiji dollar'], ['WST', 'Samoan tālā'], ['TOP', 'Tongan paʻanga'],
   ['VUV', 'Vanuatu vatu'], ['PGK', 'Papua New Guinean kina'], ['SBD', 'Solomon Islands dollar'], ['USD', 'US dollar']];
 const COUNTRY_CURRENCY = { Fiji: 'FJD', Australia: 'AUD', 'New Zealand': 'NZD', Samoa: 'WST', Tonga: 'TOP', Vanuatu: 'VUV', 'Papua New Guinea': 'PGK', 'Solomon Islands': 'SBD' };
 const currencyFor = (country) => COUNTRY_CURRENCY[country] || 'USD';
