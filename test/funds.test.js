@@ -72,3 +72,18 @@ test('Riyeser Central saves the country by name: Payroll turns it into its code'
   assert.equal(countryCode('Australia'), 'AU'); assert.equal(countryCode('New Zealand'), 'NZ'); assert.equal(countryCode('fiji'), 'FJ');
   assert.equal(countryCode('AU'), 'AU'); assert.equal(countryCode('Other'), ''); assert.equal(countryCode(''), '');
 });
+
+test('Australian super stops at the maximum contributions base (ATO example: Michael, 2026–27)', () => {
+  assert.equal(F.maxBaseFor('AU', '2027-05-17'), 270830); assert.equal(F.maxBaseFor('AU', '2026-06-30'), null); assert.equal(F.maxBaseFor('NZ', '2027-05-17'), null);
+  assert.equal(F.auYearStart('2027-05-17'), '2026-07-01'); assert.equal(F.auYearStart('2026-07-01'), '2026-07-01'); assert.equal(F.auYearStart('2026-06-30'), '2025-07-01');
+  const rates = { ee: 0, er: 12 };
+  // 3 May 2027: $18,750 base pay, $187,500 earned so far → $2,250
+  assert.equal(F.contributions('AU', pay(18750), rates, {}, { date: '2027-05-03', base: 187500 }).employer, 2250);
+  // 17 May 2027: a $100,000 bonus with $206,250 earned so far → only $64,580 counts → $7,749.60
+  const r = F.contributions('AU', pay(100000), rates, {}, { date: '2027-05-17', base: 206250 });
+  assert.equal(r.employer, 7749.6); assert.ok(r.capped); assert.equal(r.base, 100000);
+  // after that, none for the rest of the year
+  assert.equal(F.contributions('AU', pay(18750), rates, {}, { date: '2027-06-03', base: 306250 }).employer, 0);
+  // Fiji and New Zealand have no cap here
+  assert.equal(F.contributions('NZ', pay(100000), { ee: 3.5, er: 3.5 }, {}, { date: '2027-05-17', base: 500000 }).employer, 3500);
+});

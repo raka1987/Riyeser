@@ -191,7 +191,7 @@ try { db.exec('ALTER TABLE users ADD COLUMN fund_ee_rate REAL'); } catch { /* al
 for (const c of ['tax_tft INTEGER', "tax_resident TEXT DEFAULT 'resident'", "tax_medicare TEXT DEFAULT 'none'", 'tax_stsl INTEGER DEFAULT 0', 'tax_tfn_applied INTEGER DEFAULT 0', 'tax_code TEXT', 'tax_sl INTEGER DEFAULT 0']) {
   try { db.exec(`ALTER TABLE users ADD COLUMN ${c}`); } catch { /* already there */ }
 }
-for (const [t, c] of [['users', 'ot_after_day REAL DEFAULT 0'], ['users', 'ot_exempt INTEGER DEFAULT 0'], ['payslips', "pay_lines TEXT DEFAULT '[]'"], ['payslips', 'extra_pay REAL DEFAULT 0'], ['payslips', 'ordinary_hours REAL']]) {
+for (const [t, c] of [['users', 'ot_after_day REAL DEFAULT 0'], ['users', 'ot_exempt INTEGER DEFAULT 0'], ['payslips', "pay_lines TEXT DEFAULT '[]'"], ['payslips', 'extra_pay REAL DEFAULT 0'], ['payslips', 'ordinary_hours REAL'], ['payslips', 'fund_base REAL']]) {   // 2.7.1 fund_base: the earnings super / KiwiSaver / FNPF was worked out on
   try { db.exec(`ALTER TABLE ${t} ADD COLUMN ${c}`); } catch { /* already there */ }
 }
 // F11: an extra pay run (bonus) on top of dates already paid carries its reason; '' = a normal pay run
