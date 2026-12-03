@@ -6,7 +6,7 @@
     python packaging/build_desktop.py --edition pos      # Riyeser POS (90 days free, then a licence)
     python packaging/build_desktop.py --edition invoices # Riyeser Invoices (free forever)
     python packaging/build_desktop.py --edition bookings # Riyeser Bookings (90 days free, then a licence)
-    python packaging/build_desktop.py --edition estimate # Riyeser Estimate (90 days free from first use)
+    python packaging/build_desktop.py --edition estimate # Riyeser Estimate (shares the Pro Tools 90-day trial)
 
 Six separate apps from one code base: the edition is baked into the build (riyeser/_built_edition.py), with its own
 name, icon and colours. Output: dist/Riyeser Accounting Basics.exe / dist/Riyeser Accounting Plus.exe (Windows),
