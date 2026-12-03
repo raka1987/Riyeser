@@ -64,7 +64,7 @@ function createSender(deps) {
       const added = [];
       for (const f of files) {
         if (!fs.existsSync(f)) throw new Error(`${path.basename(f)} isn't there any more.`);
-        const doc = o.lib.addFile(f, { source: 'program', sourceLabel: 'Riyeser PDF', deptHint: dept || null }, o.me);
+        const doc = o.lib.addFile(f, { source: 'program', sourceLabel: 'Riyeser PDF Plus', deptHint: dept || null }, o.me);
         added.push({ id: doc.id, name: doc.name });
       }
       return { added, root: o.root };

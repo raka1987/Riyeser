@@ -2306,7 +2306,7 @@ $$;
 create or replace function public.product_label(p text) returns text language sql immutable as $$
   select case p when 'central' then 'Riyeser Central' when 'accounting' then 'Accounting' when 'invoices' then 'Invoices' when 'pos' then 'POS'
     when 'bookings' then 'Bookings' when 'payroll' then 'Payroll' when 'link' then 'Riyeser Link Chat' when 'linkoffice' then 'Link Office'
-    when 'pdf' then 'Riyeser PDF' when 'desk' then 'Riyeser Documents' when 'website' then 'riyeser.com' else 'Something else' end
+    when 'pdf' then 'Riyeser PDF Plus' when 'desk' then 'Riyeser Documents' when 'website' then 'riyeser.com' else 'Something else' end
 $$;
 create sequence if not exists public.support_diag_no start 4821;
 create table if not exists public.support_diagnostics (
@@ -8593,9 +8593,11 @@ do $$ begin
 end $$;
 
 -- ---------------------------------------------------------------- Riyeser Estimate (licence module 'estimate')
--- Measure jobs on a plan, a photo or the map, and turn them into quotes. Free for 90 days from FIRST USE: the trial
--- starts the first time Riyeser Central reports the program on one of the business's PCs (report_programs), and the
--- program itself keeps its own first-use date on the PC until then. After the trial it's US$20 a month with 3 users
+-- Measure jobs on a plan, a photo or the map, and turn them into quotes. One trial per plan (owner, 3 Dec 2026): Estimate
+-- shares its plan's 90 days (Pro Tools), like every other program, so a business can try everything in a plan at once.
+-- Businesses that already existed when this changed (estimate_first_use_business) keep the old rule: 90 days from FIRST
+-- USE, starting the first time Riyeser Central reports the program on one of the business's PCs (report_programs), the
+-- program itself keeping its own first-use date on the PC until then. After the trial it's US$20 a month with 3 users
 -- included (riyeser_price('estimate'); extra users US$7), billed like the other paid programs; not in any bundle.
 -- Safe to run again: only adds 'estimate' to the allowed programs and starts trials that haven't started.
 alter table public.company_modules drop constraint if exists company_modules_module_check;
@@ -8603,10 +8605,19 @@ alter table public.company_modules add constraint company_modules_module_check  
   check (module in ('basic', 'plus', 'payroll', 'pos', 'bookings', 'as_built', 'calls', 'estimate', 'pro_assets', 'pro_desk', 'pro_sign',
                     'pro_inspect', 'pro_vault', 'pro_reports', 'pro_fleet', 'pro_compliance', 'pro_automate', 'pro_draw', 'payment_test'));
 
+-- When "one trial per plan" went live (the first time this file ran with it). Businesses made before then keep Estimate's
+-- first-use trial; businesses made from then on share their plan's trial. Never moved by a re-run.
+insert into public.riyeser_once (key) values ('estimate_trial_with_plan') on conflict (key) do nothing;
+create or replace function public.estimate_first_use_business(ws uuid) returns boolean
+  language sql stable security definer set search_path = public as $$
+  select coalesce((select w.created_at < o.at from workspaces w, riyeser_once o
+                   where w.id = ws and o.key = 'estimate_trial_with_plan'), true) $$;
+revoke all on function public.estimate_first_use_business(uuid) from public, anon, authenticated;
+
 create or replace function public.company_modules_first_use() returns trigger
   language plpgsql security definer set search_path = public as $$
 begin
-  if coalesce(new.programs, '[]'::jsonb) @> '[{"id": "estimate"}]'::jsonb then
+  if coalesce(new.programs, '[]'::jsonb) @> '[{"id": "estimate"}]'::jsonb and public.estimate_first_use_business(new.workspace_id) then
     insert into company_modules (workspace_id, module, status, trial_ends)
       values (new.workspace_id, 'estimate', 'trial', current_date + 90)
       on conflict (workspace_id, module) do nothing;
@@ -8620,7 +8631,7 @@ create trigger company_modules_first_use after insert or update of programs on p
 -- PCs that already have Riyeser Estimate: start their business's trial today (never shortens one already running)
 insert into public.company_modules (workspace_id, module, status, trial_ends)
   select distinct d.workspace_id, 'estimate', 'trial', current_date + 90 from public.devices d
-  where coalesce(d.programs, '[]'::jsonb) @> '[{"id": "estimate"}]'::jsonb
+  where coalesce(d.programs, '[]'::jsonb) @> '[{"id": "estimate"}]'::jsonb and public.estimate_first_use_business(d.workspace_id)
   on conflict (workspace_id, module) do nothing;
 
 -- ================================================================ Online connections: where it stands, and "Send a test"
@@ -10318,11 +10329,11 @@ revoke all on function public.link_relay_manage(uuid, text, text, boolean), publ
 grant execute on function public.link_relay_manage(uuid, text, text, boolean), public.link_relay_enroll_code(uuid, text, text, text, int) to authenticated;
 grant execute on function public.relay_enroll_claim(text) to anon, authenticated;
 
--- ===== PDF signing requests: Riyeser PDF "Ask someone to sign" =====
+-- ===== PDF signing requests: Riyeser PDF Plus "Ask someone to sign" =====
 -- An electronic signature with an audit trail (no claim of meeting any particular country's e-signature law).
--- 1. In Riyeser PDF the sender (signed in to their Riyeser account, in an online business) places the fields and
+-- 1. In Riyeser PDF Plus the sender (signed in to their Riyeser account, in an online business) places the fields and
 --    names the signers: sign_request_create makes a draft and the place to upload the PDF.
--- 2. Riyeser PDF uploads the PDF to the private "sign-docs" bucket at <business>/<request>/original.pdf (only that
+-- 2. Riyeser PDF Plus uploads the PDF to the private "sign-docs" bucket at <business>/<request>/original.pdf (only that
 --    draft's sender can, once: no overwriting), then sign_request_send records its SHA-256 and emails each signer
 --    (through the email outbox) their own link riyeser.com/sign/?t=<token>. Only a SHA-256 of each token is kept.
 -- 3. The signing page talks only to the "sign" Edge Function (supabase/functions/sign, branch main). It calls the
@@ -10533,7 +10544,7 @@ begin
   perform sign_log(req, r.workspace_id, null, 'expired', null, null, null);
   perform sign_email(req, (select email::text from auth.users where id = r.created_by), 'sign.expired', 'A signing request expired',
     'Hello ' || r.sender_name || E',\n\nYour request to sign "' || r.title || '" expired on ' || sign_day(r.expires_at)
-      || E' before everyone had signed. Open Riyeser PDF → Sent for signing to see who signed, or send it again.');
+      || E' before everyone had signed. Open Riyeser PDF Plus → Sent for signing to see who signed, or send it again.');
 end $$;
 
 -- ---- what the sender does (signed in, in the business)
@@ -10866,7 +10877,7 @@ begin
   perform sign_log(r.id, r.workspace_id, s.id, 'declined', ip, ua, null);
   perform sign_email(r.id, (select email::text from auth.users where id = r.created_by), 'sign.declined', 'A signing request was declined',
     'Hello ' || r.sender_name || E',\n\n' || s.name || ' (' || s.email || ') declined to sign "' || r.title || E'".\n\nTheir reason: ' || reason
-      || E'\n\nThe request is closed. Open Riyeser PDF → Sent for signing to see the details.');
+      || E'\n\nThe request is closed. Open Riyeser PDF Plus → Sent for signing to see the details.');
   return jsonb_build_object('state', 'you_declined');
 end $$;
 -- The page's two actions. The counters are kept even when the action is refused (the refusal comes back as {error}).
@@ -10934,9 +10945,9 @@ begin
         || E'\n\nThis is an electronic signature with an audit trail, sent through Riyeser for ' || r.sender_name || '.');
   end loop;
   perform sign_email(req, (select email::text from auth.users where id = r.created_by), 'sign.completed', 'Everyone has signed your document',
-    'Hello ' || r.sender_name || E',\n\nEveryone has signed "' || r.title || E'". Open Riyeser PDF → Sent for signing to download the signed copy with its certificate of completion.'
+    'Hello ' || r.sender_name || E',\n\nEveryone has signed "' || r.title || E'". Open Riyeser PDF Plus → Sent for signing to download the signed copy with its certificate of completion.'
       || E'\n\nThe signed file''s SHA-256 fingerprint: ' || sign_pub_complete.sha256
-      || E'\n\nThe files are kept until ' || sign_day(now() + make_interval(days => r.keep_days)) || ', then deleted. You can change that in Riyeser PDF.');
+      || E'\n\nThe files are kept until ' || sign_day(now() + make_interval(days => r.keep_days)) || ', then deleted. You can change that in Riyeser PDF Plus.');
   return jsonb_build_object('state', 'completed');
 end $$;
 -- Clean-up for the function: files whose time is up (finished requests after keep_days, unsent drafts after 2 days).
@@ -13944,7 +13955,9 @@ begin
   if m.status = 'available' then
     return json_build_object('status', 'available', 'active', false, 'trial_ends', null, 'paid_until', null, 'days_left', null, 'trial_days', 90);
   end if;
-  if m.module is null and mod = 'estimate' then
+  -- Riyeser Estimate shares its plan's trial; only businesses from before that (estimate_first_use_business) count it
+  -- from first use, until Central reports it on one of their PCs.
+  if m.module is null and mod = 'estimate' and public.estimate_first_use_business(ws) then
     return json_build_object('status', 'trial', 'active', true, 'trial_ends', null, 'paid_until', null, 'days_left', 90,
                              'starts_on_first_use', true);
   end if;

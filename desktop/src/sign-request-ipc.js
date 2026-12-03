@@ -74,7 +74,7 @@ function registerSignRequest({ handle, store, electron, openEditor, fetchFn }) {
     let list; try { list = await client.list(ws); } catch { return; }
     for (const n of changes(seen.list, list)) {
       if (Notification.isSupported()) {
-        const note = new Notification({ title: `Riyeser PDF · ${n.title}`, body: n.text, silent: false });
+        const note = new Notification({ title: `Riyeser PDF Plus · ${n.title}`, body: n.text, silent: false });
         note.on('click', () => { const w = win(); if (w) { w.show(); w.webContents.executeJavaScript('window.RiyeserSignRequest && window.RiyeserSignRequest.openStatus()').catch(() => {}); } });
         note.show();
       }

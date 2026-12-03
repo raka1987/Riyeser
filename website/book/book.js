@@ -105,7 +105,7 @@
     var t0 = today(tz); var hours = [];
     for (var i = 0; i < 7; i++) { var d = addDays(t0, i); var wd = utcOf(parts(d)).getUTCDay(); if (wd !== 0) hours.push({ day: d, open: '09:00', close: wd === 6 ? '13:00' : '17:00' }); }
     var p = Object.assign({ slug: 'demo', name: 'Harbour Hair Studio', intro: 'Cuts, colour and styling by the water. Book a time that suits you: we confirm by text.', colour: '#0e7c86', logo: null,
-      address: '12 Marine Drive, Suva', phone: '+679 330 1234', timezone: tz, accepting: true,
+      address: '12 Jetty Road, Glenelg SA 5045', phone: '+61 8 7000 1234', timezone: tz, accepting: true,
       services: [{ sku: 'CUT', name: 'Cut & style', duration_minutes: 45, price: 45, currency: 'USD', category: 'Hair' },
         { sku: 'COLOUR', name: 'Colour', duration_minutes: 90, price: 95, currency: 'USD', category: 'Hair', description: 'Includes a wash and blow wave.' },
         { sku: 'KIDS', name: 'Kids cut', duration_minutes: 30, price: 25, currency: 'USD', category: 'Hair' },

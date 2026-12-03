@@ -5,13 +5,13 @@
 // Then ./make-icons.sh renders the PNGs (launchers, app tiles) and .ico files (Windows, favicons). Old art: assets/legacy/.
 import { writeFileSync, mkdirSync } from 'node:fs';
 const out = process.argv[2] || new URL('./assets/icons', import.meta.url).pathname; mkdirSync(out, { recursive: true });
-const C = { blue: '#2563eb', green: '#059669', purple: '#7c3aed', orange: '#b45309', sky: '#0284c7', slate: '#475569', red: '#dc2626', teal: '#0f766e', indigo: '#4f46e5', cyan: '#0891b2' };
+const C = { navy: '#1e3a8a', blue: '#2563eb', green: '#059669', purple: '#7c3aed', orange: '#b45309', sky: '#0284c7', slate: '#475569', red: '#dc2626', teal: '#0f766e', indigo: '#4f46e5', cyan: '#0891b2' };
 const S = {
   accounting: ['blue', '<rect x="5" y="3" width="14" height="18" rx="1.6"/><path d="M8.5 7h7M8.5 11h1.5M14 11h1.5M8.5 14.5h1.5M14 14.5h1.5M8.5 18h1.5M14 18h1.5"/>'],
   'accounting-basics': ['blue', '<path d="M19 12.5V5.5A1.5 1.5 0 0 0 17.5 4h-12A1.5 1.5 0 0 0 4 5.5v12A1.5 1.5 0 0 0 5.5 19h7"/><path d="M7.5 8.5h8M7.5 11.5h5M7.5 14.5h3M17.5 14.5v6M14.5 17.5h6"/>'],
   pos: ['green', '<path d="M3 4.5h2.6l2.2 10.5h10.4l2.3-7.8H6.7"/><circle cx="9.3" cy="19.3" r=".9"/><circle cx="16.8" cy="19.3" r=".9"/>'],
   bookings: ['purple', '<rect x="4" y="5.5" width="16" height="15" rx="1.6"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4M7.5 13.8h2.8M13.7 13.8h2.8M7.5 17h2.8M13.7 17h2.8"/>'],
-  payroll: ['orange', '<rect x="3.5" y="7" width="17" height="13" rx="1.6"/><path d="M6.5 4.2h11M20.5 11.5H16a1.2 1.2 0 0 0-1.2 1.2v1.6a1.2 1.2 0 0 0 1.2 1.2h4.5"/>'],
+  payroll: ['navy', '<rect x="3.5" y="7" width="17" height="13" rx="1.6"/><path d="M6.5 4.2h11M20.5 11.5H16a1.2 1.2 0 0 0-1.2 1.2v1.6a1.2 1.2 0 0 0 1.2 1.2h4.5"/>'],
   // Riyeser Link Chat (3 Dec 2026): a chat bubble (it was a phone handset while Link also made calls)
   link: ['sky', '<path d="M20 11.5c0 4.1-3.6 7.5-8 7.5a8.6 8.6 0 0 1-3.7-.8L4 19.5l1.2-3.6A7 7 0 0 1 4 11.5C4 7.4 7.6 4 12 4s8 3.4 8 7.5z"/><path d="M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01"/>'],
   'link-office': ['sky', '<rect x="3.5" y="4.5" width="17" height="13.5" rx="1.6"/><rect x="7" y="7.5" width="10" height="3.6" rx=".6"/><path d="M7 14.5h2M11 14.5h2M15 14.5h2M6.5 18v2.5M17.5 18v2.5"/>'],
@@ -43,6 +43,8 @@ const S = {
   'tool-qr': ['slate', '<rect x="4" y="4" width="6.2" height="6.2" rx=".9"/><rect x="13.8" y="4" width="6.2" height="6.2" rx=".9"/><rect x="4" y="13.8" width="6.2" height="6.2" rx=".9"/><path d="M13.8 13.8h2.6v2.6h-2.6zM20 13.8v2.6M18.8 20H20v-1.2M13.8 20h2.6"/>'],
   'tool-scan': ['cyan', '<path d="M4 8.5V5.5A1.5 1.5 0 0 1 5.5 4h3M15.5 4h3A1.5 1.5 0 0 1 20 5.5v3M20 15.5v3a1.5 1.5 0 0 1-1.5 1.5h-3M8.5 20h-3A1.5 1.5 0 0 1 4 18.5v-3M7.5 12h9M8 8.8h8M8 15.2h5.5"/>'],
   'tool-tasks': ['green', '<rect x="4" y="4" width="16" height="16" rx="1.6"/><path d="M7.2 9.2l1.5 1.5 2.6-2.8M7.2 15.2l1.5 1.5 2.6-2.8M13.8 9.6h3.6M13.8 15.6h3.6"/>'],
+  // Free PDF viewer (browser tool): a page with an eye, so it isn't mistaken for PDF Plus (sign and edit).
+  'tool-pdf': ['red', '<path d="M6 4.5A1.5 1.5 0 0 1 7.5 3h6.8l4.7 4.7v4.3"/><path d="M14 3v5h5M6 4.5v16A1.5 1.5 0 0 0 7.5 22H10"/><path d="M11.5 18c1.2-2.2 3-3.4 5-3.4s3.8 1.2 5 3.4c-1.2 2.2-3 3.4-5 3.4s-3.8-1.2-5-3.4z"/><circle cx="16.5" cy="18" r="1.2"/>'],
   'tool-templates': ['purple', '<rect x="3.5" y="4" width="17" height="16" rx="1.2"/><path d="M3.5 8.5h17M10 8.5V20M13 12h4.5M13 15h4.5M13 18h3"/>'],
   'tool-transfer': ['cyan', '<rect x="3.5" y="3.8" width="6" height="5.2" rx=".6"/><rect x="14.5" y="15" width="6" height="5.2" rx=".6"/><path d="M11.5 6.4h7v4M16.5 8.4l2 2 2-2M12.5 17.6h-7v-4M7.5 15.6l-2-2-2 2"/>'],
   'col-business-tools': ['blue', '<rect x="3.5" y="7.5" width="17" height="12.5" rx="1.6"/><path d="M9 7.5V5h6v2.5M3.5 12.5h17"/>'],
@@ -55,7 +57,7 @@ const S = {
 // Product ids (catalogue.mjs, build.mjs, licence modules) to icon keys. Confirmed: As Built's id is "services" (its icon is
 // as-built; "services" is the briefcase for Services pages); Riyeser Link and Team are the same app (link; team is the
 // people/team chat mark); Desk is the Pro Tools program, Desk Assistant is the old name of Documents (documents).
-const PRODUCT_ICON = { qr: 'tool-qr', convert: 'tool-convert', calc: 'tool-calc', notes: 'tool-notes', tasks: 'tool-tasks', scan: 'tool-scan', templates: 'tool-templates',
+const PRODUCT_ICON = { 'pdf-viewer': 'tool-pdf', qr: 'tool-qr', convert: 'tool-convert', calc: 'tool-calc', notes: 'tool-notes', tasks: 'tool-tasks', scan: 'tool-scan', templates: 'tool-templates',
   image: 'tool-image', transfer: 'tool-transfer', forms: 'tool-forms', invoices: 'invoices', 'accounting-basics': 'accounting-basics', basic: 'accounting-basics', pdf: 'pdf',
   documents: 'documents', 'desk-assistant': 'documents', estimate: 'estimate', inspect: 'inspect', assets: 'assets', sign: 'sign', vault: 'vault', reports: 'reports', fleet: 'fleet',
   compliance: 'compliance', desk: 'desk', draw: 'draw', automate: 'automate', accounting: 'accounting', plus: 'accounting', payroll: 'payroll', pos: 'pos', bookings: 'bookings',

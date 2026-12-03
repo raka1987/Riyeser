@@ -14,12 +14,16 @@ If a decision here changes, update this file **in the same pull request**.
 ## Prices (pricing v4, 1 Dec 2026): two plans
 | Plan | Founding price* | After | Programs |
 |---|---|---|---|
-| **Pro Tools** | US$15 a month | US$29 | Invoices, Accounting Basics, PDF, Documents, Estimate, As Built, and the 10 Pro Tools Windows programs (below) |
+| **Pro Tools** | US$15 a month | US$29 | Invoices, Accounting Basics, PDF Plus, Documents, Estimate, As Built, and the 10 Pro Tools Windows programs (below) |
 | **Business Suite** | US$25 a month | US$49 | Accounting Plus, Bookings, Riyeser Link Chat, Payroll, POS |
 
 \* The first 500 businesses that pay, for their first 12 months.
 - Any program of a plan brings the whole plan. Each plan includes **5 users**; **US$5 a month** each extra user, per plan.
 - POS: **2 registers** included, **US$15** each extra; unlimited cashiers; multi-branch coming soon.
+- **One free trial per plan** (owner, 3 Dec 2026): every program in a plan shares the plan's 90 days, from when the business
+  starts that plan's trial (or joined, for businesses made from Riyeser Central), so a business can try them all at once.
+  Riyeser Estimate is no exception any more: only businesses that existed before the change keep its old "90 days from first
+  use" (`estimate_first_use_business` in team-chat.sql). Don't add a trial that starts on its own for one program.
 - Extra companies in Accounting: US$10 a month each. Yearly = 10 months for 12. Every paid program: free for 90 days,
   no card. Free forever: Riyeser Central and the Free Tools. **No bundles.**
 - The US$1 **payment test** (`payment_test`) is for Riyeser's HQ Owner only, to try real payments; it switches nothing on.
@@ -76,6 +80,48 @@ private repo **raka1987/riyeser-pro-tools** (Python, their own installers), all 
 - **Calls are off too**: no Calls, Call button, My phone, extensions, ring groups or desk phones in Link Chat (`CALLS_ON` in
   website/team/team.js). The code stays: set those switches to true when the redesign ships. Tests of the calls code set
   `globalThis.__RIYESER_CALLS_ON = true` (team/test/calls-on.js); `team/test/chat-only-test.js` checks what customers see.
+
+## Countries: Australia first, not Fiji-first (owner, 3 Dec 2026)
+- Riyeser is for **Australia, New Zealand, Fiji and other countries**. **Australia is the main country.** Don't write
+  Fiji-only wording, defaults or examples (PAYE/FNPF, FJD, Suva) unless the text is specifically about Fiji.
+- Payroll (2.8.0+): new installs ask the country, with Australia pre-selected. The demo business is in Adelaide and pays in
+  AUD. Labels (PAYG/super, PAYE/KiwiSaver, PAYE/FNPF), presets and the tax year come from `funds.js`; tax comes from
+  `taxcalc.js` (ATO and IRD formulas). Other countries enter their own brackets. Rates are pre-filled starting points that
+  the business must check.
+- Examples, demos and screenshots use Australian dollars and Australian places by default.
+- Payslips and printed/emailed reports have one clean design: `public/payslip.js` (screen, print, email, PDF) and
+  `reportHead` in mailer.js. Change them there, not per screen.
+- When Payroll 2.7+/2.8 is released, update the website's Fiji-only Payroll copy (build.mjs, content/features.mjs, the
+  hero) and the riyeser-programs skill ("Built for Fiji").
+
+## Help Centre, user manuals and "Help me fix a problem" (3 Dec 2026)
+- One source: `website/help.mjs` (one guide per program). The Help Centre pages, the printable manuals (`manuals/<id>.html`)
+  and the PDF manuals (`manuals/riyeser-<id>-manual.pdf`, made by build-combined.mjs with Chrome or Edge) all come from it,
+  so when a program changes, update its guide in help.mjs in the same pull request.
+- `website/content/troubleshoot.mjs` is the guided troubleshooter at `/help/fix.html`: common problems with steps. Keep its
+  steps in line with help.mjs; when you change a button name or a screen it mentions, change it there too.
+- Plans come with the Riyeser account (sign in, Control centre → Applications → Plan details); licence keys are the older way.
+
+## PDF and PDF Plus (owner, 3 Dec 2026)
+- The paid Windows PDF program (fill in, sign, edit, combine, redact, convert) is now **Riyeser PDF Plus** ("PDF Plus" on
+  the website) on the website, in HQ, Link Chat, the database's names on emails (team-chat.sql), Central, the Control
+  centre and the PDF window itself. Internal ids, the module `pdf`, `programs/pdf.html`, RiyeserPDF-Setup.exe, the install
+  folder, `Riyeser PDF.exe`, `app.setName`, the File Explorer right-click menu ("Riyeser PDF ▸"), "Open with" and the
+  "Riyeser PDF inbox" folder keep their old names, so installed copies update in place. Renaming those needs an installer change.
+- **Riyeser PDF** ("PDF" on the website) is a free browser tool: a PDF viewer at `/tools/pdf/` (open, zoom, rotate, find,
+  copy text, print, save a copy; nothing uploaded). Its catalogue id is `pdf-viewer` because `pdf` is PDF Plus.
+
+## Free Tools
+- Each Free Tool is installable on its own. **Installed ("downloaded"), it opens in the same program window as the paid
+  programs**: white menu with the wordmark, the tool's icon over "Free · Riyeser Free Tools", a coloured top edge
+  (`color` in tools/assets/js/tools-registry.js), the top bar with "Free forever" and Help (`mountAppFrame` in shell.js,
+  `.app-frame` in tools.css). In a browser tab it keeps the website look; add `?app` to a tool's address to preview the window.
+- Documents they make (Templates' PDF and Word, Notes' print) use the programs' document layout: the business top left,
+  the title in the accent colour top right with the date, a rule under both, grey-capital table headings, a ruled footer
+  with "Page X of Y" (pdf.js `head`, docx.js `head`, template-engine.js `brandHeader`).
+- After changing a tool, run `node website/tools/build-sw.mjs` (its offline file list and version), then
+  `website/test-free-tools.js` and `website/test-free-tools-use.js` (uses every tool and checks every download).
+- Forms and Transfer stay "In development": they need a hosted server (responses and files), which needs the owner's OK.
 
 ## Naming
 Display names have no "Riyeser" or "r." prefix on the website (Assets, not r.Assets). Program windows say

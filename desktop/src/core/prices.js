@@ -19,7 +19,7 @@ const PLANS = Object.freeze([
 ]);
 const FOUNDING = Object.freeze({ places: 500, months: 12 });
 // The paid programs, in the order they're listed (the same as website/prices.mjs PAID).
-const PAID = [['invoices', 'Invoices'], ['basic', 'Accounting Basics'], ['plus', 'Accounting Plus'], ['bookings', 'Bookings'], ['calls', 'Riyeser Link Chat'], ['payroll', 'Payroll'], ['pos', 'POS'], ['as_built', 'As Built'], ['estimate', 'Riyeser Estimate'], ['pdf', 'PDF'], ['documents', 'Documents']];
+const PAID = [['invoices', 'Invoices'], ['basic', 'Accounting Basics'], ['plus', 'Accounting Plus'], ['bookings', 'Bookings'], ['calls', 'Riyeser Link Chat'], ['payroll', 'Payroll'], ['pos', 'POS'], ['as_built', 'As Built'], ['estimate', 'Riyeser Estimate'], ['pdf', 'PDF Plus'], ['documents', 'Documents']];
 const BUNDLES = []; // no bundles: the two plans replaced them
 const usd = (n) => `US$${n % 1 ? n.toFixed(2) : n}`;
 const monthly = (id) => `${usd(PRICE[id])}/month`;

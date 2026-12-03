@@ -80,7 +80,7 @@ export function initHome(E) {
     if (E.tabs.view === 'doc') page.from = 'doc'; else if (E.tabs.view === 'home') page.from = 'home';
     page.name = name; page.opts = opts;
     E.setView('task');
-    document.title = `${PAGES[name] || 'Riyeser PDF'} — Riyeser PDF`;
+    document.title = `${PAGES[name] || 'Riyeser PDF Plus'} — Riyeser PDF Plus`;
     RENDER[name](opts);
     taskEl.scrollTop = 0;
     setTimeout(() => { const h = $('.tphead h1', taskEl); if (h && !opts.section) { h.tabIndex = -1; h.focus({ preventScroll: true }); } }, 0);
@@ -383,7 +383,7 @@ export function initHome(E) {
         <h3>Your stamps</h3>${prefs.stamps.length ? `<ul class="stamplist">${prefs.stamps.map((s, i) => `<li><span class="stampprev" style="color:${esc(s.color)};border-color:${esc(s.color)}">${esc(s.text)}</span><span class="small muted">${s.date ? 'with the date' : 'no date'}</span><span class="spacer"></span><button data-hcmd="stampdel" data-i="${i}" aria-label="Remove the stamp ${esc(s.text)}">Remove</button></li>`).join('')}</ul>` : '<p class="small muted">None yet. Add one from <b>Stamp ▾ › New stamp…</b> in a PDF.</p>'}</section>
 
       <section class="card" id="set-windows" aria-labelledby="sw-h"><h2 id="sw-h">Windows</h2>
-        ${win ? `<div class="setrow"><div><b>Default PDF program</b><p class="small muted">Windows doesn't let programs make themselves the default. This opens Windows' Default apps page: choose <b>Riyeser PDF</b> for .pdf there. Nothing changes until you do.</p></div><button data-hcmd="makedefault">Make Riyeser PDF my default…</button></div>
+        ${win ? `<div class="setrow"><div><b>Default PDF program</b><p class="small muted">Windows doesn't let programs make themselves the default. This opens Windows' Default apps page: choose <b>Riyeser PDF</b> for .pdf there. Nothing changes until you do.</p></div><button data-hcmd="makedefault">Make Riyeser PDF Plus my default…</button></div>
         <div class="setrow"><div><b>Right-click menu</b><p class="small muted">${ctx && ctx.installed ? '✓ On: right-click PDFs and pictures in File Explorer for <b>Riyeser PDF ▸</b> Open, Sign, Compress, Combine selected, Convert to images (pictures: Convert to PDF). On Windows 11 it\'s under <i>Show more options</i>. Select up to 15 files at a time; for more, use Batch.' : 'Added by the Riyeser PDF installer, for this Windows user. Install the latest Riyeser PDF to get it.'}</p></div></div>`
           : '<p class="small muted">The default PDF program and the right-click menu are set up on Windows.</p>'}</section>
 
@@ -398,7 +398,7 @@ export function initHome(E) {
       <section class="card" id="set-backups" aria-labelledby="sb-h"><h2 id="sb-h">Backups</h2>
         <p class="small muted">Your signatures, stamps, details and recent files are backed up every day. (Signatures locked to your Windows sign-in can only be used again by the same Windows user on this PC.)</p>
         <div class="row"><button data-cmd="backupnow">Back up now</button><button data-cmd="backuprestore">Restore from a backup…</button><button data-cmd="backupfolder">Open the backups folder</button><button data-cmd="pdfbackups">Copies kept when saving over a file</button></div>
-        <p class="small muted aboutline">Riyeser PDF ${esc(prefs.version || '')} · <button class="link" data-cmd="help">Help with Riyeser PDF</button></p></section>
+        <p class="small muted aboutline">Riyeser PDF Plus ${esc(prefs.version || '')} · <button class="link" data-cmd="help">Help with Riyeser PDF Plus</button></p></section>
       </div></div></div>`;
     if (opts.section) setTimeout(() => { const s = $(`#set-${opts.section}`); if (s) { s.scrollIntoView({ block: 'start' }); const f = $('input, select, button', s); if (f) f.focus({ preventScroll: true }); } }, 0);
   }

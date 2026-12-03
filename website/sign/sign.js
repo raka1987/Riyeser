@@ -1,4 +1,4 @@
-// riyeser.com/sign/?t=… : sign a PDF someone sent from Riyeser PDF ("Ask someone to sign").
+// riyeser.com/sign/?t=… : sign a PDF someone sent from Riyeser PDF Plus ("Ask someone to sign").
 // The link in the email is the only key: this page sends it to Riyeser's "sign" function (never anywhere else), which
 // keeps only its SHA-256. The PDF is drawn here with pdf.js; nothing is stored in the browser (no cookies, no storage).
 // Electronic signature with an audit trail: no claim about any particular country's e-signature law.

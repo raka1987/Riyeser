@@ -36,13 +36,13 @@ export const WHERE = { win: 'Windows', web: 'Web browser', phone: 'Phone browser
 export const NET = { offline: 'Works offline', lan: 'Office network', online: 'Needs internet' };
 
 // The release the register was checked against (the program versions are in that release's notes on GitHub).
-export const CHECKED = { date: '30 November 2026', release: 'riyeser-2026.11.30-84' };
+export const CHECKED = { date: '3 December 2026', release: 'riyeser-2026.12.03-90' };
 
 // ---------- each program at a glance ----------
 // runs: where it runs · net: internet in one line · account: is a Riyeser account needed · hw: hardware in one line
 // countries: what it is set up for · version: in the release above
 export const FACTS = {
-  central: { version: '1.13.0', runs: 'Windows 10 and 11 PCs', net: 'Works offline. Needs the internet to download and update programs, and for Online connections.',
+  central: { version: '1.13.1', runs: 'Windows 10 and 11 PCs', net: 'Works offline. Needs the internet to download and update programs, and for Online connections.',
     account: 'Not needed. Sign in with a free Riyeser account only to link the PC to your business (Riyeser Link Chat, Online connections, a paid plan).',
     hw: 'Any PC that runs Windows 10 or 11.', countries: 'Any country.' },
   documents: { version: '1.0.0', runs: 'Windows 10 and 11 PCs; the library can sit on a shared network folder',
@@ -62,14 +62,14 @@ export const FACTS = {
     net: 'Works offline. Online bookings from your website or booking page need the internet.', account: 'Not needed for the 90-day trial. Online bookings need a Riyeser account.',
     hw: 'A phone or tablet camera for job photos and signatures.', countries: 'Any country: uses the company file\'s country settings (currency, date format, time zone and tax).' },
   estimate: { version: '2.12.0', runs: 'Windows 10 and 11 PCs', net: 'Works offline, except measuring on the map (satellite imagery needs the internet).',
-    account: 'Not needed for the 90-day trial (counted from the first time you use it).', hw: 'A laser measurer is optional: you type its readings in.',
+    account: 'Not needed for the 90-day trial (shared with the rest of Pro Tools).', hw: 'A laser measurer is optional: you type its readings in.',
     countries: 'Any country: metric or imperial, your own currency, tax name and date format.' },
   link: { version: '1.1.2', runs: 'Windows PCs (the Riyeser Link Chat app), any web browser, and phones through the browser',
     net: 'Needs the internet: chat and files go through Riyeser\'s online service.', account: 'Yes: everyone signs in with a Riyeser account.',
     hw: 'Nothing extra.', countries: 'Any country.' },
-  payroll: { version: '2.4.0', runs: 'Windows 10 and 11 PCs (staff use the time clock on a shared PC)', net: 'Works offline. Emailing payslips needs the internet and your email settings.',
+  payroll: { version: '2.8.0', runs: 'Windows 10 and 11 PCs (staff use the time clock on a shared PC)', net: 'Works offline. Emailing payslips needs the internet and your email settings.',
     account: 'Not needed for the 90-day trial. A free Riyeser account is needed to buy.', hw: 'A shared PC or tablet for the time clock.',
-    countries: 'Built around Fiji\'s PAYE and FNPF: you enter the rates in Payroll rules. Australian (PAYG, super, Single Touch Payroll) and New Zealand (PAYE, KiwiSaver) payroll are not built in.' },
+    countries: 'Australia (PAYG and super), New Zealand (PAYE and KiwiSaver), Fiji (PAYE and FNPF, from the rates you enter) or another country (you enter the brackets). Single Touch Payroll and payday filing are not made here.' },
   pos: { version: '2.12.0', runs: 'Windows 10 and 11 PCs (touch screens work); the kitchen screen in any tablet or PC browser on the same network', net: 'Works offline. Online shop orders need the internet.',
     account: 'Not needed for the 90-day trial. A free Riyeser account is needed to buy.',
     hw: 'Receipts print through Windows (80 mm, 58 mm or your own paper width), or straight to an ESC/POS receipt printer with no print box (beta); kitchen printers (beta); barcode scanners that type like a keyboard (beta); cash drawers that plug into an ESC/POS receipt printer (beta); your own EFTPOS machine, not linked. The beta hardware is not yet tested on real devices. See the hardware page.',
@@ -111,15 +111,15 @@ export const FEATURES = [
   ['invoices', 'Automatic overdue reminder emails', 'no', [], 'online', '—', 'apps QA register: statements are emailed by hand only'],
   ['invoices', 'Business details & branding: your logo, business and legal name, tax number, contacts and a note for each kind of document, on invoices, quotes, credit notes, statements, receipts, purchase orders and the emails they go in', 'available', W, 'offline', 'Invoices', 'riyeser/branding.py, views/branding.py, pdf.py, mailer.py; tests/test_branding.py (main feat/branding)'],
   ['invoices', 'Screens and documents use your country\'s tax wording (GST, VAT, sales tax or none) and tax number label; bank details ask for the fields your country uses', 'available', W, 'offline', 'Invoices', 'riyeser/countries.py labels(), bank_labels(); tests/test_tax_labels.py (main feat/tax-labels)'],
-  // Riyeser PDF (a Pro Tool: comes with Pro Tools after the free trial)
-  ['pdf', 'Edit words, add text, highlight and mark up', 'available', W, 'offline', 'PDF', 'desktop/src/renderer/editor.js'],
-  ['pdf', 'Fill in forms, sign, tick and date', 'available', W, 'offline', 'PDF', 'desktop/src/renderer/editor.js'],
-  ['pdf', 'Redact: removes what is underneath for good', 'available', W, 'offline', 'PDF', 'desktop/src/renderer/editor.js'],
-  ['pdf', 'Combine, split, reorder and rotate pages', 'available', W, 'offline', 'PDF', 'desktop/src/renderer/pdf-tools.mjs'],
-  ['pdf', 'Compress PDF files (make them smaller)', 'available', W, 'offline', 'PDF', 'desktop/src/renderer/editor.js compress()'],
-  ['pdf', 'Recognise the text in scanned pages', 'available', W, 'offline', 'PDF', 'desktop/src/renderer/ocr-render.js'],
-  ['pdf', 'Password-protect a PDF', 'available', W, 'offline', 'PDF', 'desktop/src/renderer/editor.js (doc.encrypt)'],
-  ['pdf', 'Save your signature and initials once and place them with one click; stamps (PAID, RECEIVED, APPROVED and your own) with today\'s date', 'available', W, 'offline', 'PDF', 'desktop/src/renderer/pdf-handy.mjs, pdf/handy-ipc.js'],
+  // Riyeser PDF Plus (a Pro Tool: comes with Pro Tools after the free trial). The free browser PDF viewer is a Free Tool.
+  ['pdf', 'Edit words, add text, highlight and mark up', 'available', W, 'offline', 'PDF Plus', 'desktop/src/renderer/editor.js'],
+  ['pdf', 'Fill in forms, sign, tick and date', 'available', W, 'offline', 'PDF Plus', 'desktop/src/renderer/editor.js'],
+  ['pdf', 'Redact: removes what is underneath for good', 'available', W, 'offline', 'PDF Plus', 'desktop/src/renderer/editor.js'],
+  ['pdf', 'Combine, split, reorder and rotate pages', 'available', W, 'offline', 'PDF Plus', 'desktop/src/renderer/pdf-tools.mjs'],
+  ['pdf', 'Compress PDF files (make them smaller)', 'available', W, 'offline', 'PDF Plus', 'desktop/src/renderer/editor.js compress()'],
+  ['pdf', 'Recognise the text in scanned pages', 'available', W, 'offline', 'PDF Plus', 'desktop/src/renderer/ocr-render.js'],
+  ['pdf', 'Password-protect a PDF', 'available', W, 'offline', 'PDF Plus', 'desktop/src/renderer/editor.js (doc.encrypt)'],
+  ['pdf', 'Save your signature and initials once and place them with one click; stamps (PAID, RECEIVED, APPROVED and your own) with today\'s date', 'available', W, 'offline', 'PDF Plus', 'desktop/src/renderer/pdf-handy.mjs, pdf/handy-ipc.js'],
   ['pdf', 'Ask someone to sign: place the fields, add the signers, and each gets their own signing link; you get the signed copy with a certificate of completion (needs a free Riyeser account; beta until the email service is set up)', 'beta', W, 'online', 'Free (free Riyeser account)', 'desktop/src/renderer/sign-request.js, core/sign-client.js; website/sign; team-chat.sql sign_request_*'],
   // Accounting Basics
   ['accounting-basics', 'Country and tax settings for any country, checked and confirmed by you; change any value or add your own tax codes', 'available', W, 'offline', 'Basics or Plus', 'riyeser/countries.py, countries.json (main, APP-023)'],
@@ -175,12 +175,12 @@ export const FEATURES = [
   // Payroll
   ['payroll', 'Weekly roster, published to staff (screen, print, WhatsApp / SMS text to copy)', 'available', W, 'offline', 'Payroll', 'module/payroll roster.js'],
   ['payroll', 'Time clock with a 4-digit PIN, timesheets and approval', 'available', W, 'offline', 'Payroll', 'module/payroll server.js, payweek.js'],
-  ['payroll', 'Pay runs with PAYE and FNPF from the rates you enter', 'available', W, 'offline', 'Payroll', 'module/payroll wages.js, server.js'],
+  ['payroll', 'Pay runs with tax and super for Australia, New Zealand and Fiji', 'available', W, 'offline', 'Payroll', 'module/payroll wages.js, server.js'],
   ['payroll', 'Payslips with year-to-date totals: print, PDF or email', 'available', W, 'offline', 'Payroll', 'module/payroll pdf.js, mailer.js'],
   ['payroll', 'Annual and sick leave balances', 'available', W, 'offline', 'Payroll', 'module/payroll README'],
   ['payroll', 'A backup every day (the last 30 kept)', 'available', W, 'offline', 'Payroll', 'module/payroll README'],
-  ['payroll', 'Australian payroll (PAYG tables, superannuation, Single Touch Payroll)', 'no', [], 'online', '—', 'module/payroll (no PAYG/super/STP)'],
-  ['payroll', 'New Zealand payroll (PAYE, KiwiSaver, payday filing)', 'no', [], 'online', '—', 'module/payroll (no KiwiSaver)'],
+  ['payroll', 'Single Touch Payroll (STP) reporting to the ATO', 'no', [], 'online', '—', 'module/payroll 2.8 (PAYG and super yes, no STP)'],
+  ['payroll', 'New Zealand payday filing to Inland Revenue', 'no', [], 'online', '—', 'module/payroll 2.8 (PAYE and KiwiSaver yes, no payday filing)'],
   // POS
   ['pos', 'Retail setup: product tiles, barcode search, held sales', 'available', W, 'offline', 'POS', 'riyeser/templates/pos/front.html'],
   ['pos', 'Restaurant setup: tables, kitchen dockets (printed or on screen) and takeaway', 'available', W, 'offline', 'POS', 'riyeser/templates/pos/front.html, docket.html'],
@@ -267,18 +267,18 @@ export const FAQ = {
   'accounting-basics': [['Basics or Plus?', 'Basics covers invoices, bills, stock and simple money in and out. Choose Plus for bank reconciliation, journals, jobs, budgets and the full set of reports. You pay for one, never both.'],
     ['Does it connect to my bank?', 'Not directly. Live bank feeds are not supported. Accounting Plus imports bank statements saved as CSV files.'],
     ['Which countries is it for?', 'Any country. Pick yours when you set up and it fills in a starting point (tax, currency, financial year, date format and time zone) for you to check and confirm. In the US, add your state and local sales tax rates yourself. It is not certified for any country\'s tax rules: have your accountant check your setup.']],
-  accounting: [['Can I run payroll in Accounting Plus?', 'Its built-in payroll is an Australian estimate only (not the ATO tax tables, and no Single Touch Payroll), so it is not for real pay runs yet. Riyeser Payroll is the separate payroll program (set up for Fiji\'s PAYE and FNPF).'],
+  accounting: [['Can I run payroll in Accounting Plus?', 'Its built-in payroll is an Australian estimate only (not the ATO tax tables, and no Single Touch Payroll), so it is not for real pay runs yet. Riyeser Payroll is the separate payroll program: Australia (PAYG and super), New Zealand, Fiji or your own tax brackets.'],
     ['Does it connect to my bank?', 'Not directly. Import your bank statement as a CSV file, then reconcile it.'],
     ['Can I keep books for more than one company?', `Yes: one company is included and each extra company is a set monthly price, with one sign-in.`]],
   bookings: [['Can customers book online?', 'Yes, with a Riyeser account: a booking form on your website, or your own booking page on riyeser.com. Bookings arrive on your PC for you to confirm. This needs the internet and Riyeser Central running on one PC. It is new (beta).'],
     ['Does it send reminders?', 'Yes, by email the day before (through your own email settings). Not by text message.'],
     ['Can I set up repeating bookings?', 'Not yet: recurring bookings, cancellation fees and calendar sync (Google, Outlook) are not supported.']],
-  estimate: [['When does the free trial start?', 'The 90 days start the first time you use Riyeser Estimate, not when you install it.'],
+  estimate: [['When does the free trial start?', 'With the rest of Pro Tools: Riyeser Estimate shares the plan\'s 90-day free trial, so you can try every Pro Tool at the same time. (Businesses that had a Riyeser account before this changed in December 2026 keep Riyeser Estimate\'s 90 days from the first time they use it.)'],
     ['How accurate is measuring on the map?', 'Satellite imagery can be years old and roof pitch can\'t be seen from above: check sizes on site before you order materials.'],
     ['Is it priced on its own?', 'No. Riyeser Estimate comes with Pro Tools: ' + usd(COLLECTION_PRICE.pro) + ' a month (founding price) for every Pro Tool after its free trial, with 5 users included.']],
   link: [['Can I make calls with it?', 'Not for now. Riyeser Link Chat is team chat: channels, direct messages and shared files. Keep a mobile or normal phone line for calls and for emergencies.'],
     ['Does it need the internet?', 'Yes. Chat and files go through Riyeser\'s online service.']],
-  payroll: [['Which countries is it for?', 'It is built around Fiji\'s PAYE and FNPF, with the rates you enter in Payroll rules. Australian and New Zealand payroll (PAYG, super, STP, KiwiSaver) are not built in. Check every rate against the current rules before you pay staff.'],
+  payroll: [['Which countries is it for?', 'Australia (PAYG from the ATO\'s Schedule 1 and 8, and super), New Zealand (PAYE and KiwiSaver from Inland Revenue\'s 2026–27 rules), Fiji (PAYE and FNPF from the rates you enter) or another country (you enter the tax brackets). It asks when you set it up, with Australia selected first. Single Touch Payroll (ATO) and payday filing (Inland Revenue) are not made here, so keep reporting the way you do now. Check every rate against the current rules before you pay staff.'],
     ['Is it the same as payroll in Accounting Plus?', 'No. Riyeser Payroll is its own program and its own price. Pay runs can be brought into Riyeser Accounting.']],
   pos: [['Does it connect to my EFTPOS machine?', 'Not yet. Today you key the amount into your own card machine and tap Approved or Declined on the till. A practice terminal is built in for training. Linked terminals (Windcave, Stripe) are planned.'],
     ['Retail or restaurant?', 'Both, chosen in setup: retail has product tiles, barcodes, product variants and held sales; restaurant adds tables (move, merge and split the bill), kitchen dockets, a kitchen screen and takeaway.'],
@@ -299,15 +299,15 @@ export const HARDWARE = [
 ];
 
 // ---------- countries: what the programs actually set up (configuration, not confirmed compliance) ----------
-// [area, Fiji, Australia, New Zealand, other countries]
+// [area, Australia, New Zealand, Fiji, other countries] (Australia first: owner, 3 Dec 2026)
 export const COUNTRIES = [
   ['Prices and billing', 'US dollars', 'US dollars', 'US dollars', 'US dollars'],
-  ['Currency of your books', 'Fiji\'s currency, filled in', 'Australia\'s currency, filled in', 'New Zealand\'s currency, filled in', 'Your country\'s currency, filled in'],
-  ['Sales tax in Accounting, Invoices, POS and Bookings', 'VAT 12.5% (from 1 August 2025), with zero-rated and exempt codes', 'GST 10%, with the usual GST codes', 'GST 15%, with zero-rated and exempt codes', 'Your country\'s VAT or GST where known. United States: no national rate; you add your state and local sales tax'],
-  ['Business number on invoices and receipts', 'TIN', 'ABN', 'IRD / GST number', 'Your country\'s label (VAT number, EIN…)'],
-  ['Financial year, dates and time zone', 'Dates day/month/year, Fiji time; you choose the financial year', 'Year from 1 July, dates day/month/year, your state\'s time zone', 'Year from 1 April, dates day/month/year, New Zealand time', 'Filled in where known; you choose the rest'],
-  ['Tax reports in Accounting', 'VAT return summary', 'BAS / GST report', 'GST return summary', 'A tax summary under your tax name'],
-  ['Riyeser Payroll', 'PAYE and FNPF from the rates you enter', 'Not built in (no PAYG tables, super or STP)', 'Not built in (no KiwiSaver)', 'Not built in'],
-  ['Payroll inside Accounting Plus', 'Not built in', 'An estimate only: not for real pay runs yet', 'Not built in', 'Not built in'],
+  ['Currency of your books', 'Australia\'s currency, filled in', 'New Zealand\'s currency, filled in', 'Fiji\'s currency, filled in', 'Your country\'s currency, filled in'],
+  ['Sales tax in Accounting, Invoices, POS and Bookings', 'GST 10%, with the usual GST codes', 'GST 15%, with zero-rated and exempt codes', 'VAT 12.5% (from 1 August 2025), with zero-rated and exempt codes', 'Your country\'s VAT or GST where known. United States: no national rate; you add your state and local sales tax'],
+  ['Business number on invoices and receipts', 'ABN', 'IRD / GST number', 'TIN', 'Your country\'s label (VAT number, EIN…)'],
+  ['Financial year, dates and time zone', 'Year from 1 July, dates day/month/year, your state\'s time zone', 'Year from 1 April, dates day/month/year, New Zealand time', 'Dates day/month/year, Fiji time; you choose the financial year', 'Filled in where known; you choose the rest'],
+  ['Tax reports in Accounting', 'BAS / GST report', 'GST return summary', 'VAT return summary', 'A tax summary under your tax name'],
+  ['Riyeser Payroll', 'PAYG (ATO Schedule 1 and 8) and super; no Single Touch Payroll', 'PAYE and KiwiSaver (Inland Revenue 2026–27); no payday filing', 'PAYE and FNPF from the rates you enter', 'You enter the tax brackets'],
+  ['Payroll inside Accounting Plus', 'An estimate only: not for real pay runs yet', 'Not built in', 'Not built in', 'Not built in'],
   ['Estimate', 'Metric, your currency', 'Metric, your currency', 'Metric, your currency', 'Metric or imperial, your currency'],
 ];

@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { helpGuides } from './help.mjs';
+import { troubleshoot } from './content/troubleshoot.mjs';
 import { developerPages, DEV_PAGES } from './developers.mjs';
 import { connectSection, connectTeaser } from './connect.mjs';
 import { minifyDir, minifyHtml } from './minify.mjs';
@@ -68,16 +69,16 @@ const ALL_PROGRAMS = [
   { id: 'bookings', name: 'Riyeser Bookings', short: 'Bookings', icon: '📅', file: 'RiyeserBookings-Setup.exe',
     one: `Book and schedule trades jobs, appointments or restaurant tables, sign jobs off on site, then invoice them in one click. Free for 90 days, no card.`,
     pitch: 'Every job and appointment, on one calendar.' },
-  // Riyeser Estimate (licence module 'estimate'): free for 90 days from FIRST USE (firstUse), then PRICE.estimate a
-  // month with 3 users included, like the other paid programs. It isn't part of any bundle.
-  { id: 'estimate', name: 'Riyeser Estimate', short: 'Estimate', icon: '📐', file: 'RiyeserEstimate-Setup.exe', firstUse: true,
+  // Riyeser Estimate (licence module 'estimate'): part of Pro Tools, sharing the plan's 90-day free trial like every other
+  // program (one trial per plan, owner 3 Dec 2026; businesses from before keep its first-use trial: team-chat.sql).
+  { id: 'estimate', name: 'Riyeser Estimate', short: 'Estimate', icon: '📐', file: 'RiyeserEstimate-Setup.exe',
     one: `Measure jobs on a plan, a photo or the map, and turn them into quotes. Free for 90 days, then ${usd(PRICE.estimate)} a month.`,
     pitch: 'Measure the job, send the quote.',
     note: 'Sizes measured on satellite imagery are estimates: check them on site. The imagery can be years old and roof pitch can\'t be seen from above.' },
   { id: 'payroll', name: 'Riyeser Payroll', short: 'Payroll', icon: '🕒', file: PAYROLL_WIN ? 'RiyeserPayroll-Setup.exe' : null,
-    one: `Rosters, time clock, timesheets, pay runs, payslips and leave — and export every payslip as a PDF in one click. Free for 90 days, no card.`,
+    one: `Rosters, time clock, timesheets, overtime and public holiday rates, pay runs, payslips and leave — and export every payslip as a PDF in one click. Free for 90 days, no card.`,
     pitch: 'Pay day without the paperwork.',
-    note: 'Built around Fiji\'s PAYE and FNPF, using the rates you enter in Payroll rules: check them against the current rules before you pay staff. Australian and New Zealand payroll (PAYG, super, Single Touch Payroll, KiwiSaver) are not built in.' },
+    note: 'For Australia (PAYG from the ATO\'s Schedule 1 and 8, and super), New Zealand (PAYE and KiwiSaver from Inland Revenue\'s 2026–27 rules), Fiji (PAYE and FNPF from the rates you enter) or another country (you enter the tax brackets). Single Touch Payroll and payday filing are not made here, so keep reporting the way you do now. Rates are filled in as a starting point: check them before you pay staff.' },
   // Riyeser Documents (formerly Riyeser Desk Assistant; its old pages programs/desk-assistant.html and
   // help/desk-assistant.html forward here, see "old riyeser.com addresses"). Releases carry its installer
   // as RiyeserDocuments-Setup.exe and, for old links and older Centrals, RiyeserDeskAssistant-Setup.exe: the old name
@@ -92,7 +93,7 @@ const ALL_PROGRAMS = [
   { id: 'link', name: 'Riyeser Link Chat', short: 'Riyeser Link Chat', icon: '💬', file: 'RiyeserTeam-Setup.exe', shot: 'team-chat.webp',
     one: `Team chat for your business: channels for jobs and the office, direct messages, and ${STORAGE_GB.link} GB for files shared in chat. Free for 90 days, no card.`,
     pitch: 'Your whole team, in one conversation.' },
-  { id: 'pdf', name: 'Riyeser PDF', short: 'PDF', icon: '📕', file: 'RiyeserPDF-Setup.exe',
+  { id: 'pdf', name: 'Riyeser PDF Plus', short: 'PDF Plus', icon: '📕', file: 'RiyeserPDF-Setup.exe',
     one: 'Open, fill in, sign, combine and edit PDFs — even scanned ones.',
     pitch: 'Drawings and forms, done on the PC.',
     shot: 'pdf.webp' },
@@ -147,14 +148,14 @@ const INCL = {
 const inclOf = (m) => INCL[m] || [`With every ${planName(m)} program · ${PRICE.users_included} users included`, `+${usd(PRICE.extra_user)} a month per extra user`];
 const inclLine = (m) => inclOf(m).join(' · ');
 /** Where space is tight (menu rows): "US$15/month · Pro Tools" */
-const priceShort = (m) => `${usd(PRICE[m])}/month · ${planName(m)}`;
+const priceShort = (m) => `${usd(PRICE[m])}/month for all of ${planName(m)}`;
 const USERS_NOTE = `Two plans, one price each per business: Pro Tools ${usd(COLLECTION_PRICE.pro)} and Business Suite ${usd(COLLECTION_PRICE.business)} a month (founding price), ${PRICE.users_included} users included in each; extra users ${usd(PRICE.extra_user)} a month. POS: ${PRICE.tills_included} registers and unlimited cashiers. Your accountant signs in free.`;
 /** Where the two buttons go: create an account (or sign in), then Riyeser home opens "Add to my plan" for these programs. */
 // buy: true (&buy=1: choose when to start paying) or 'now' (&buy=now: "Buy now: start my paid plan today" ticked)
 const BUY_LINK = (mods, buy, extra = '') => `/link/?signup&add=${mods}${extra}${buy === 'now' ? '&buy=now' : buy ? '&buy=1' : ''}`;
 /** "Start free for 90 days" and "Buy now" for a paid program (m = its PRICE key). */
 // Invoices can't be bought online yet (billing and the Invoices program get it in a later update): no buy buttons.
-const buyBtns = (m, cls = '') => m === 'invoices' || m === 'pdf' || m === 'documents' ? `<p class="muted small">${m === 'pdf' ? 'PDF' : m === 'documents' ? 'Documents' : 'Invoices'} stays free until its paid version is released. Then it comes with Pro Tools (${usd(PRICE[m])} a month after a 90-day free trial), and businesses already using it keep it free.</p>` : `<div class="buybtns${cls ? ' ' + cls : ''}" data-buy="${m}"><a class="btn s sm" href="${BUY_LINK(m, false)}">Start your free trial</a><a class="btn p sm" href="${BUY_LINK(m, 'now')}">Buy now</a></div>`;
+const buyBtns = (m, cls = '') => m === 'invoices' || m === 'pdf' || m === 'documents' ? `<p class="muted small">${m === 'pdf' ? 'PDF Plus' : m === 'documents' ? 'Documents' : 'Invoices'} stays free until its paid version is released. Then it comes with Pro Tools (${usd(PRICE[m])} a month after a 90-day free trial), and businesses already using it keep it free.</p>` : `<div class="buybtns${cls ? ' ' + cls : ''}" data-buy="${m}"><a class="btn s sm" href="${BUY_LINK(m, false)}">Start your free trial</a><a class="btn p sm" href="${BUY_LINK(m, 'now')}">Buy now</a></div>`;
 
 // ---------- what each program includes ----------
 // Checked against the programs themselves (November 2026): Accounting Basics / Plus, Invoices, POS and Bookings on main
@@ -220,9 +221,13 @@ const INCLUDES = {
     'Roster warnings for overlapping shifts, leave already booked, shifts over 12 hours and long weeks', 'Hours and estimated wages for each person and the week',
     'Publish the roster: staff see their shifts on the time clock and the Roster page, printed, or as a WhatsApp / SMS text',
     'Time clock on a shared PC: staff tap their name and a 4-digit PIN', 'Timesheets by person or as a list, with several shifts a day and supervisor approval',
+    'Bulk Entry: enter or fix start and finish times for everyone on a day at once, including double shifts and overnight shifts',
+    'Finalise payroll from the timesheets: what still needs a look (not approved, still clocked in, public holidays), then straight to the pay run',
+    'Overtime, weekend, night and public holiday rates: generic starting rules you set to your award, agreement or wage order, only paid once you have checked them',
+    'A public holiday list for each year (paste it from your government\'s list): worked holidays at the holiday rate, and a normal day\'s pay for a holiday off',
     'Timesheets show early and late starts and finishes against the published roster', 'Fill a pay run\'s hours from the roster for staff who don\'t clock in',
     'Rostered and paid hours side by side on each pay run, and in the pay run sent to Riyeser Accounting',
-    'Pay runs weekly, fortnightly, twice a month or monthly: preview, then finalise', 'PAYE and FNPF from the rates in your pay rules, unpaid break rules and regular deductions',
+    'Pay runs weekly, fortnightly, twice a month or monthly: preview, then finalise', 'Tax and super worked out for Australia, New Zealand or Fiji, unpaid break rules and regular deductions',
     'Payslips with year-to-date totals: print, save as PDFs or email', 'Staff can see their own payslips and timesheets',
     'Annual and sick leave: entitlement, taken and left', 'Bring in monthly Excel wage reports', 'Bank statement check: wage payments matched to staff (PDF, CSV or Excel)',
     'Access by area: Owner, Payroll officer, Supervisor, Employee and Read-only', 'Audit trail and login history', 'A backup every day (the last 30 kept)'],
@@ -246,7 +251,7 @@ const INCLUDES = {
     'Ring groups: "Front desk" rings several phones, and the first to answer gets the call', 'Staff can also answer office calls in the Riyeser Link Chat app (My phone)',
     'Other desk phones and phone apps can be set up by hand', 'Owners and admins see and manage every phone from the Phones page in Riyeser Link Chat',
     'Comes with Riyeser Link Chat: no separate price'],
-  pdf: ['Open and view any PDF, and make Riyeser PDF your PDF app', 'Change the words in a PDF, add text, highlight, underline and strike through',
+  pdf: ['Open and view any PDF, and make Riyeser PDF Plus your PDF app', 'Change the words in a PDF, add text, highlight, underline and strike through',
     'Fill in forms', 'Sign, tick, cross, add the date or a stamp (Approved, Paid, Received…)', 'Draw, boxes, circles, lines and arrows for marking up drawings',
     "White-out, and Redact that removes what's underneath for good", 'Combine PDFs, reorder, rotate, delete, extract and split pages',
     'Page numbers and watermarks', 'Recognise the text in scanned pages', 'Make PDFs from pictures, Word and Excel, turn a PDF into Word, or save pages as pictures',
@@ -302,8 +307,10 @@ const SHOTS = {
     ['bookings-onsite', 940, 1055, 'The On site page for a visit: time on site with a Finish work button, and the job type\'s checklist being ticked off', 'On site: start, finish and the checklist'],
     ['bookings-signoff', 920, 620, "A customer's signature on the finished job: the job sheet is locked, with the job sheet PDF and an Invoice this job button", 'Signed off, with the job sheet'],
     ['bookings-sign-phone', 716, 1224, 'The customer signing the job sheet on a phone with a finger, then Sign and lock the job sheet', 'The customer signs on the phone', 'tall']],
-  payroll: [['payroll-run', 1440, 630, 'A finished pay run in Riyeser Payroll: hours, gross pay, FNPF, PAYE and net pay for each person, with payslip buttons', 'A pay run with payslips'],
-    ['payroll-timesheets', 1440, 900, 'Riyeser Payroll timesheets: paid hours for each person and a week grid of days and hours', 'Timesheets'],
+  payroll: [['payroll-run', 1440, 630, 'A finished pay run in Riyeser Payroll: hours, gross pay, tax, super and net pay for each person, with payslip buttons', 'A pay run with payslips'],
+    ['payroll-timesheets', 1440, 900, 'Riyeser Payroll, Enter timesheets: paid hours for each person, the pay period, Bulk Entry and a week grid of days and hours', 'Enter timesheets'],
+    ['payroll-bulk', 1440, 900, 'Bulk Entry: a day of shifts for everyone, with a second shift for one person and a warning that a finish of 12:00 AM is the next morning', 'Bulk Entry: a day of shifts at once'],
+    ['payroll-overtime', 1440, 900, 'Overtime and public holidays: daily and weekly overtime steps, day rates, night hours and public holiday rates, with a note that they are not paid until checked', 'Overtime and public holiday rules'],
     ['payroll-timeclock', 1440, 472, 'Riyeser Payroll time clock: staff tap their name to clock in or out', 'The time clock'],
     ['payroll-roster', 1280, 1143, "Riyeser Payroll roster: the week's shifts for each person, an open shift, hours and estimated wages, a button to publish it, and More for printing it or sending it as a WhatsApp or SMS text", 'The weekly roster'],
     ['payroll-roster-staff', 780, 1388, 'The published roster on a phone: the shifts for each day, with Print or PDF and WhatsApp / SMS text buttons', 'What staff see on a phone', 'tall'],
@@ -323,11 +330,11 @@ const SHOTS = {
   estimate: [['estimate-list', 1440, 900, 'Riyeser Estimate in demo mode: a list of sample estimates for a roof, a fence, a bedroom, a bathroom and a living room, each with its status and quote', 'Your estimates, with their quotes'],
     ['estimate-plan', 1440, 900, 'Measuring a sample bathroom plan in Riyeser Estimate: the floor drawn over the plan after setting the scale, with the floor and wall areas worked out', 'Measure on a plan'],
     ['estimate-price', 1440, 900, 'Review the price in Riyeser Estimate: labour and materials worked out from the measurements, with rates, waste and amounts for a painting job', 'The price, from your measurements']],
-  pdf: [['pdf-markup', 1280, 800, 'Riyeser PDF with a site plan marked up: a red circle, an arrow, a note and a tick', 'Marking up a drawing'],
-    ['pdf-tools', 1280, 800, 'The Riyeser PDF Tools menu: convert, split, page numbers, watermark and compress PDF', 'More tools'],
-    ['pdf-start', 1280, 800, 'The Riyeser PDF start screen: Edit and sign, Fill a form, Combine, Split, Compress, Convert, Protect, Scan, Batch and Compare, with recent files', 'The start screen'],
-    ['pdf-sign', 1280, 800, 'Riyeser PDF with an APPROVED stamp dated today and a saved signature placed on a site plan, and the Sign menu: my signature, my initials and Ask someone to sign', 'Signatures and stamps'],
-    ['pdf-ask-sign', 1280, 800, 'Ask someone to sign in Riyeser PDF: placing a signature box and a date-signed box for Signer 1, before choosing who signs and sending it', 'Ask someone to sign']],
+  pdf: [['pdf-markup', 1280, 800, 'Riyeser PDF Plus with a site plan marked up: a red circle, an arrow, a note and a tick', 'Marking up a drawing'],
+    ['pdf-tools', 1280, 800, 'The Riyeser PDF Plus Tools menu: convert, split, page numbers, watermark and compress PDF', 'More tools'],
+    ['pdf-start', 1280, 800, 'The Riyeser PDF Plus start screen: Edit and sign, Fill a form, Combine, Split, Compress, Convert, Protect, Scan, Batch and Compare, with recent files', 'The start screen'],
+    ['pdf-sign', 1280, 800, 'Riyeser PDF Plus with an APPROVED stamp dated today and a saved signature placed on a site plan, and the Sign menu: my signature, my initials and Ask someone to sign', 'Signatures and stamps'],
+    ['pdf-ask-sign', 1280, 800, 'Ask someone to sign in Riyeser PDF Plus: placing a signature box and a date-signed box for Signer 1, before choosing who signs and sending it', 'Ask someone to sign']],
 };
 // Not lazy: there are only two to four small pictures, and lazy ones showed blank in full-page captures.
 const shotImg = (up, [f, w, h, alt]) => `<img src="${up}assets/shots/${f}-900.webp" srcset="${up}assets/shots/${f}-900.webp ${w > 900 ? 900 : w}w, ${up}assets/shots/${f}.webp ${w}w" sizes="(max-width: 640px) 92vw, (max-width: 1000px) 46vw, 560px" width="${w}" height="${h}" alt="${esc(alt)}" decoding="async">`;
@@ -409,7 +416,7 @@ const SEO_TITLE = {
   bookings: 'Job Scheduling & Online Booking Software – Riyeser Bookings', estimate: 'Estimate: Construction Estimating & Takeoff — Riyeser',
   payroll: 'Payroll, Rostering & Timesheet Software – Riyeser Payroll', pos: 'Retail & Restaurant Point-of-Sale Software – Riyeser POS',
   link: 'Team Chat & Business Messaging – Riyeser Link Chat',
-  documents: 'Document Management & OCR Software – Riyeser Documents', pdf: 'PDF Editor & Converter for Windows – Riyeser PDF',
+  documents: 'Document Management & OCR Software – Riyeser Documents', pdf: 'PDF Editor & Converter for Windows – Riyeser PDF Plus',
 };
 /** A meta description of at most ~158 characters, cut at a sentence or word. */
 const metaDesc = (t) => { t = String(t).replace(/\s+/g, ' ').trim(); if (t.length <= 158) return t;
@@ -433,7 +440,7 @@ const ORG = { '@type': 'Organization', '@id': 'https://riyeser.com/#org', name: 
 // written into the description. Comes from prices.mjs, so it follows every price change.
 const pricingLd = () => PLANS.map((pl) => {
   const progs = pl.programs.map((m) => ({ basic: 'Accounting Basics', plus: 'Accounting Plus', calls: 'Riyeser Link Chat', as_built: 'As Built', pro_tools: 'the 10 Pro Tools programs' }[m]
-    || ({ invoices: 'Invoices', pdf: 'PDF', documents: 'Documents', estimate: 'Estimate', bookings: 'Bookings', payroll: 'Payroll', pos: 'POS' }[m]) || null)).filter(Boolean);
+    || ({ invoices: 'Invoices', pdf: 'PDF Plus', documents: 'Documents', estimate: 'Estimate', bookings: 'Bookings', payroll: 'Payroll', pos: 'POS' }[m]) || null)).filter(Boolean);
   const special = `Founding price: ${usd(pl.founding)} a month for the first ${FOUNDING.places} businesses, for their first ${FOUNDING.months} months, then ${usd(pl.price)} a month.`;
   return { '@type': 'Product', name: `Riyeser ${pl.name}`, brand: { '@type': 'Brand', name: 'Riyeser' }, url: 'https://riyeser.com/pricing.html',
     description: `${pl.name}: Windows business software${progs.length ? ` (${progs.join(', ')}${pl.id === 'pro' ? ', plus the 10 Pro Tools programs, coming soon' : ''})` : ''}, per business, 5 users included. ${special} Free for 90 days, no card needed.`,
@@ -479,11 +486,11 @@ const DEMO = [
       ['pos-return', 50, 53, 'Returns and exchanges: refund by cash or card, or give store credit.'],
       ['pos-reports', 45, 53, 'Sales reports for any dates, with the GST summary for your BAS.']] },
   { id: 'payroll', label: 'Payroll', prog: 'payroll', m: 'payroll', finder: ['payroll'], frame: 'payroll-run',
-    head: 'Pay day without the paperwork.', ticks: ['A weekly roster, published to staff, and a time clock with a 4-digit PIN', 'Weekly, fortnightly or monthly pay runs, for unlimited employees', 'Payslips with year-to-date totals, printed, emailed or saved as PDFs'],
-    steps: [['payroll-roster', 27, 20, "Plan the week's roster, then publish it to staff."],
-      ['payroll-timesheets', 44, 60, 'Staff clock in with a 4-digit PIN; hours land in timesheets.'],
-      ['payroll-run', 60, 40, 'Run pay with PAYE and FNPF worked out for you.'],
-      ['payroll-run', 77, 47, 'Payslips for everyone: print, email or save as PDFs.']] },
+    head: 'Pay day without the paperwork.', ticks: ['A weekly roster, published to staff, and a time clock with a 4-digit PIN', 'Weekly, fortnightly or monthly pay runs, with overtime and public holiday rates you set', 'Payslips with year-to-date totals, printed, emailed or saved as PDFs'],
+    steps: [['payroll-roster', 27, 27, "Plan the week's roster, then publish it to staff."],
+      ['payroll-timesheets', 55, 34, 'Hours land in timesheets: from the time clock, or Bulk Entry for everyone at once.'],
+      ['payroll-run', 60, 40, 'Run pay with tax and super worked out for you.'],
+      ['payroll-run', 73, 46, 'Payslips for everyone: print, email or save as PDFs.']] },
   { id: 'estimate', label: 'Estimate', prog: 'estimate', m: 'estimate', finder: ['estimate'], frame: 'estimate-list',
     head: 'Measure the job, send the quote.', ticks: ['Type in sizes, or measure on a plan, a photo or the map', 'Trade templates work out materials, waste and labour', 'One click makes the quote, ready for Riyeser Invoices'],
     note: 'Riyeser Estimate is priced on its own: it isn\'t part of any bundle.',
@@ -502,7 +509,7 @@ const DEMO = [
       ['documents-inbox', 84, 86, 'Each one gets a suggested folder: File it in one click.'],
       ['documents-search', 28, 58, 'Search finds the words inside every scan.'],
       ['documents-access', 29, 87, 'Choose who can see each folder, like Payroll & HR.']] },
-  { id: 'pdf', label: 'PDF', prog: 'pdf', finder: ['pdf'],
+  { id: 'pdf', label: 'PDF Plus', prog: 'pdf', finder: ['pdf'],
     head: 'Drawings and forms, done on the PC.', ticks: ['Convert to and from Word, Excel and images', 'Fill in forms, and Redact removes what is underneath for good', 'Reads the text in scanned pages'],
     steps: [['pdf-markup', 44, 70, 'Mark up drawings with circles, arrows and notes.'],
       ['pdf-markup', 58, 12, 'Sign, tick and date forms without printing.'],
@@ -530,20 +537,21 @@ const demoTabOf = Object.fromEntries(DEMO.flatMap((d) => d.finder.map((f) => [f,
 /** The price line under a demo's name (every number from PRICE). */
 const demoPrice = (d) => {
   const p = prog(d.prog);
-  if (p.comesWith) return `<b>Comes with Riyeser Link Chat</b> · free for 90 days, then <b>${usd(PRICE[d.m])}</b> per business/month`;
+  if (p.comesWith) return `<b>Comes with Riyeser Link Chat</b> · free for 90 days, then <b>${usd(PRICE[d.m])}</b> a month for all of ${esc(planName(d.m))}`;
   if (!d.m && MOD[d.prog]) d = { ...d, m: MOD[d.prog] };   // Invoices and PDF: Pro Tools now
   if (!d.m) return '<b class="free">Free</b> forever · no card, no time limit';
-  return `<b class="ok">Free for 90 days${p.firstUse ? ' from first use' : ''}</b>, then <b>${usd(PRICE[d.m])}</b> per business/month · ${esc(inclOf(d.m)[0])}`;
+  return `<b class="ok">Free for 90 days${p.firstUse ? ' from first use' : ''}</b>, then <b>${usd(PRICE[d.m])}</b> a month for all of ${esc(planName(d.m))} · ${esc(inclOf(d.m)[0])}`;
 };
 // ---------- "Watch the demo": a short screen recording of each program (assets/videos/<id>.mp4 and a .webp poster) ----------
 // Recorded from the real program filled in with the sample business, with captions and no sound. [seconds, title]
 // The video and its poster only load when someone opens the player.
 // Only recordings that still match the programs are listed. Taken off the pages after the November 2026 release (the
 // programs' screens changed: the new "Riyeser" name and wordmark, PDF 0.26, POS 2.11, Link's new look), until they are
-// recorded again: invoices, accounting, bookings, pos, payroll, link, link-office, pdf (their files are kept in
-// assets/videos). Riyeser Documents' screens didn't change.
+// recorded again: invoices, accounting, bookings, pos, link, link-office, pdf (their files are kept in
+// assets/videos). Riyeser Documents' screens didn't change. Payroll was recorded again for 2.8, in AUD (3 Dec 2026; ops/video/record-payroll.js).
 const VIDEOS = {
   documents: [54, 'Riyeser Documents: file a scan from the office printer, search inside scans, and People & access'],
+  payroll: [60, 'Riyeser Payroll: the roster, the time clock, Bulk Entry for a whole day of shifts, Finalise payroll, overtime and public holiday rules, and a pay run with payslips'],
 };
 // Which video each program page shows (both Accounting editions share one).
 const videoOf = (id) => { const v = id === 'accounting-basics' ? 'accounting' : id; return VIDEOS[v] ? v : null; };
@@ -640,11 +648,12 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const dl = (p, up = '') => (p.file ? `${up}download/${p.id}.html` : p.link ? p.link : `mailto:${EMAIL}?subject=${encodeURIComponent(`Early access: ${p.name}`)}`);
 const appImg = (id, up, cls = '') => `<img class="appicon i-${id}${cls ? ` ${cls}` : ''}" src="${up}assets/apps/${id}.png" alt="" width="80" height="80">`;
 const iconBox = (p, up = '') => `<div class="icon i-${p.id}"><img src="${up}assets/apps/${p.id}.png" alt="" width="80" height="80"></div>`;
-// Riyeser Free Tools (/tools/): eight tools that run in the web browser on any device. Not Windows programs, but each
+// Riyeser Free Tools (/tools/): nine tools that run in the web browser on any device. Not Windows programs, but each
 // is listed on its own next to the free programs (Programs menu, All programs page, home page row and footer).
 // Nothing to install, no account, nothing uploaded. Icons: assets/apps/tool-<id>.png.
 const WEB_TOOLS = [
   { id: 'qr', name: 'Riyeser QR', short: 'QR Codes', tag: 'Menus, Wi-Fi, websites and contacts', card: 'QR codes for websites, menus, Wi-Fi and contacts. PNG, SVG or JPG, never expire.' },
+  { id: 'pdf', name: 'Riyeser PDF', short: 'PDF', tag: 'Free PDF viewer', card: 'Open and read PDFs: zoom, find text, copy words, print and save. Nothing is uploaded.' },
   { id: 'convert', name: 'Riyeser Convert', short: 'Convert', tag: 'PDF to Word, photos to JPG', card: 'PDF to Word, Word to PDF, Word tables to CSV, photos to JPG or PDF, and Excel to CSV.' },
   { id: 'calc', name: 'Riyeser Calc', short: 'Calc', tag: 'Tax, margin, markup and loans', card: 'Sales tax, VAT and GST, margin, markup, discount and loan calculators for any country.' },
   { id: 'notes', name: 'Riyeser Notes', short: 'Notes', tag: 'Notes, minutes and checklists', card: 'Notes, meeting minutes and checklists that save automatically, with backup and export.' },
@@ -729,9 +738,9 @@ const INDUSTRIES = [
     shot: 'services-trace.webp', shotName: 'As Built', shotApp: 'services', cta: ['services', 'Explore As Built'], photoTall: 'team-site-plans.webp',
     ...(ASBUILT ? {} : { lead: 'Book jobs, mark up drawings and keep every site file in order, from one Windows PC.', h: 'Jobs, drawings and paperwork',
       p: 'Book jobs at the customer\'s address, give them to your team, invoice in one click, and mark up and sign site drawings and forms.',
-      shot: 'pdf.webp', shotName: 'Riyeser PDF', shotApp: 'pdf', cta: ['bookings', 'Explore Bookings'] }),
+      shot: 'pdf.webp', shotName: 'Riyeser PDF Plus', shotApp: 'pdf', cta: ['bookings', 'Explore Bookings'] }),
     progs: [['bookings', ['Jobs at the customer\'s address, given to your staff', 'A day view for every tradie, with no double-booking', 'On site: checklists, before and after photos, and the customer signs on screen', 'Invoice the job in one click when it\'s done']],
-      ['estimate', ['Measure on a plan, a photo or the map', 'Trade templates with waste, pack sizes and your rates', 'One click makes the quote', 'Free for 90 days from the first time you use it']],
+      ['estimate', ['Measure on a plan, a photo or the map', 'Trade templates with waste, pack sizes and your rates', 'One click makes the quote', 'Free for 90 days with the rest of Pro Tools']],
       ['services', ['Cables, pipes and ducts drawn on your PDF plans, end to end', 'Inspections, test results and photos on every item', 'Works with no signal on site; as-builts ready at handover']],
       ['pdf', ['Mark up drawings with clouds, arrows, boxes and stamps', 'Fill in and sign site forms', 'Read scanned drawings so they can be searched']],
       ['documents', ['A folder for every job, with quotes, job sheets and photos', 'Scan site paperwork at the office printer and file it in one click', 'Find any document by a word inside it']]] },
@@ -749,7 +758,7 @@ INDUSTRIES.push(
       ['accounting-basics', ['Every till sale lands as a paid invoice, with GST right', 'Stock with average cost and stocktakes', 'Free for 90 days, no card']]] },
   { id: 'sole-traders', name: 'Sole traders', icon: 'person', photo: 'hero-florist-900.webp', short: 'Free invoicing and everyday business tools.',
     title: 'Sole Traders', lead: 'Quote, invoice and get paid for free, and add a paid program only when you need it.',
-    h: 'Simple tools to get paid', p: 'Send quotes and invoices with Riyeser Invoices, fill in and sign forms with Riyeser PDF, and keep receipts and papers in Riyeser Documents, on your own PC. All three come with Pro Tools: ' + usd(COLLECTION_PRICE.pro) + ' a month (founding price, then ' + usd(COLLECTION_LIST.pro) + ') after a 90-day free trial.',
+    h: 'Simple tools to get paid', p: 'Send quotes and invoices with Riyeser Invoices, fill in and sign forms with Riyeser PDF Plus, and keep receipts and papers in Riyeser Documents, on your own PC. All three come with Pro Tools: ' + usd(COLLECTION_PRICE.pro) + ' a month (founding price, then ' + usd(COLLECTION_LIST.pro) + ') after a 90-day free trial.',
     shot: 'shots/invoices-list.webp', shotName: 'Riyeser Invoices', shotApp: 'invoices', shotW: 1440, shotH: 675, cta: ['invoices', 'Explore Invoices'],
     progs: [['central', ['Every Riyeser program one click away', 'Money owed to you as soon as you open it (with Accounting)', 'Free forever']],
       ['documents', ['Scan, file and find receipts and papers', 'Find any document by a word inside it', 'Free for 90 days, no card']],
@@ -826,7 +835,7 @@ function homeHero(up) {
 }
 // The program strip under the hero: the program icons, each to its page (Accounting to the Basics / Plus comparison).
 const STRIP = [['accounting', 'Accounting', 'programs.html#editions'], ['payroll', 'Payroll'], ['invoices', 'Invoices'], ['bookings', 'Bookings'], ['pos', 'POS'],
-  ['estimate', 'Estimate'], ['link', 'Link Chat'], ['documents', 'Documents'], ['pdf', 'PDF'], ['central', 'Central']];
+  ['estimate', 'Estimate'], ['link', 'Link Chat'], ['documents', 'Documents'], ['pdf', 'PDF Plus'], ['central', 'Central']];
 const homeStrip = (up) => `<nav class="pstrip" aria-label="Riyeser programs"><div class="c"><div class="pstrip-in" tabindex="0" role="region" aria-label="Programs (scrolls sideways)"><ul>${STRIP.map(([id, label, href]) =>
   `<li><a href="${up}${href || `programs/${id}.html`}"><img src="${up}assets/apps/${id}.png" alt="" width="48" height="48">${esc(label)}</a></li>`).join('')}</ul></div></div></nav>`;
 // An industry card: a real photo (or an icon panel where there's no photo yet), two lines and an arrow.
@@ -861,7 +870,7 @@ const centralMock = (up) => `<div class="cmock-wrap" aria-label="Riyeser Central
     <div class="cm-cards">
       <div><em class="k1">${ci('book')}</em><b>Books</b><small>$2,450 owed to you</small></div>
       <div><em class="k2">${ci('people')}</em><b>Payroll</b><small>Run payroll and manage staff</small></div>
-      <div><em class="k3">${ci('pdf')}</em><b>PDF</b><small>Fill in, sign and combine</small></div>
+      <div><em class="k3">${ci('pdf')}</em><b>PDF Plus</b><small>Fill in, sign and combine</small></div>
     </div>
     <div class="cm-act"><div class="cm-h"><b>Recent activity</b><span>View all ›</span></div>
       <div class="cm-row">${ci('invoice')}<span>Invoice INV-1047 created</span><small>Today, 10:24 AM</small></div>
@@ -886,12 +895,12 @@ const withName = (p) => prog(p.comesWith).name;
 const withHref = (p, up) => `${up}pricing.html#${p.comesWith}`;
 const withShort = (p) => `With ${withName(p)}`;
 /** A paid program's price, users included and extra-user price (all from PRICE). */
-const priceTag = (p) => `<b>${usd(PRICE[MOD[p.id]])}</b> per business/month · ${esc(inclLine(MOD[p.id]))}`;
+const priceTag = (p) => `<b>${usd(PRICE[MOD[p.id]])}</b> a month for all of ${esc(planName(MOD[p.id]))} · ${esc(inclLine(MOD[p.id]))}`;
 /** A section heading: optional eyebrow, the title and an optional one-line summary (the same on every section). */
 const shead = (title, sub = '', eyebrow = '') => `<div class="shead">${eyebrow ? `<span class="eyebrow">${esc(eyebrow)}</span>` : ''}<h2 class="h2">${esc(title)}</h2>${sub ? `<p class="sub">${esc(sub)}</p>` : ''}</div>`;
 const firstSentence = (t) => t.split(/(?<=\.)\s+/)[0];
 /** A checklist card (program pages). With m (a PRICE key) it shows that price and the buy buttons. */
-const includedCard = (key, name, m, up, cls = '') => `<div class="inclcard${cls ? ` ${cls}` : ''}"${m ? ` id="${key}"` : ''}><div class="ih"><b>${esc(name)}</b><span class="ihp">${m ? `<b>${usd(PRICE[m])}</b>/month` : '<b class="free">Free</b> forever'}</span></div>
+const includedCard = (key, name, m, up, cls = '') => `<div class="inclcard${cls ? ` ${cls}` : ''}"${m ? ` id="${key}"` : ''}><div class="ih"><b>${esc(name)}</b><span class="ihp">${m ? `<b>${usd(PRICE[m])}</b>/month for all of ${esc(planName(m))}` : '<b class="free">Free</b> forever'}</span></div>
   <small class="ihq">${m ? `${esc(inclLine(m))} · free for 90 days` : 'No time limit, no card, no user charges'}</small>${inclList(key)}${m ? buyBtns(m) : ''}</div>`;
 /** The price card at the top of a program page. */
 const heroPrice = (p, up) => { const m = MOD[p.id];
@@ -899,8 +908,8 @@ const heroPrice = (p, up) => { const m = MOD[p.id];
     <div class="hp-sub">No separate price. The Windows program is free to download, and it switches on when your business has ${esc(withName(p))} (${usd(PRICE[w])} a month, free for 90 days).</div>
     <a class="hp-plus" href="${withHref(p, up)}"><b>${esc(withName(p))}</b>: chat, calls, desk phones and this office phone system, ${usd(PRICE[w])}/month ${ARR}</a>${buyBtns(w)}</div>`; }
   if (m) return `<div class="hprice"><div class="hp-plan">Included in <b>Riyeser ${esc(planName(m))}</b>. One subscription per business, covering the applications in this plan.</div>
-    <div class="hp-main"><b>${usd(PRICE[m])}</b><span>per business/month</span></div>
-    <div class="hp-sub">${esc(foundingNote(m))}</div><div class="hp-sub">${esc(inclLine(m))}</div><div class="hp-sub">Paying yearly: ${usd(PRICE[m] * 10)} a year (saves ${usd(PRICE[m] * 2)} on 12 monthly payments)</div><div class="hp-sub">Prices in US dollars, before any local tax.</div><div class="hp-sub ok">${p.firstUse ? `90-day free trial from the first time you use it, then ${usd(PRICE[m])} per business/month. No card` : '90-day free trial. No payment is required during your free trial'}</div>${buyBtns(m)}</div>`;
+    <div class="hp-main"><b>${usd(PRICE[m])}</b><span>a month for all ${esc(planName(m))} programs, per business</span></div>
+    <div class="hp-sub">${esc(foundingNote(m))}</div><div class="hp-sub">${esc(inclLine(m))}</div><div class="hp-sub">Paying yearly: ${usd(PRICE[m] * 10)} a year (saves ${usd(PRICE[m] * 2)} on 12 monthly payments)</div><div class="hp-sub">Prices in US dollars, before any local tax.</div><div class="hp-sub ok">${p.firstUse ? `90-day free trial from the first time you use it, then ${usd(PRICE[m])} a month for all ${esc(planName(m))} programs. No card` : '90-day free trial. No payment is required during your free trial'}</div>${buyBtns(m)}</div>`;
   const f = FREE_INFO[p.id] || {};
   return `<div class="hprice free"><div class="hp-main"><b>Free</b><span>forever</span></div>
     <div class="hp-sub">No time limit, no card, no user charges</div>${f.lim ? `<div class="hp-sub">Only limit: ${esc(f.lim)}</div>` : ''}${f.up ? `<div class="hp-sub">${esc(f.up)}</div>` : ''}${p.file ? `<div class="buybtns"><a class="btn p sm" href="${dl(p, up)}">${WINLOGO} Download free</a></div>` : ''}</div>`; };
@@ -914,7 +923,7 @@ const RELATED = {
   bookings: [['invoices', 'Invoice a finished job in one click'], ['accounting-basics', 'Job invoices land in your books'], ['pos', 'Customers shared with the till']],
   estimate: [['invoices', 'Its quotes become invoices in one click'], ['bookings', 'An accepted quote becomes a job'], ['central', 'Installs it and keeps it up to date']],
   payroll: [['accounting-basics', 'Pay runs brought into your books'], ['central', 'Your last pay run on your home screen']],
-  documents: [['central', 'Search the office\'s documents from your home screen'], ['pdf', 'Open in Riyeser PDF: fill in, sign and edit a document']],
+  documents: [['central', 'Search the office\'s documents from your home screen'], ['pdf', 'Open in Riyeser PDF Plus: fill in, sign and edit a document']],
   link: [['central', 'Unread counts on your home screen'], ['invoices', 'Type INV-1047 and it stands out']],
   pdf: [['documents', 'Files and finds the office\'s PDFs, even scanned ones'], ['central', 'Your home screen for every program']],
 };
@@ -952,7 +961,7 @@ const PH = {
     lead: 'A touch-friendly till for shops, cafés and restaurants: cash, or card on your own EFTPOS machine. Every sale goes straight into your books.',
     ticks: ['Retail or restaurant setup', 'Works offline at the counter', 'Every sale in your books'] },
   payroll: { h: ['Rosters and pay runs,', 'without the paperwork.'], shot: 'payroll-timesheets', photo: 'team-workshop',
-    lead: 'Publish the roster, let staff clock in with a PIN, then run pay with payslips for everyone. Built around Fiji\'s PAYE and FNPF, with the rates you enter.',
+    lead: 'Publish the roster, let staff clock in with a PIN, then run pay with payslips for everyone. Tax and super for Australia, New Zealand and Fiji, or enter your own country\'s brackets.',
     ticks: ['Rosters and a PIN time clock', 'Payslips as PDFs or by email', 'Unlimited employees'] },
   link: { h: ['Team chat', 'for your whole business.'], shot: 'link-chat', photo: 'team-site-laptop',
     lead: 'Channels for jobs and the office, and direct messages between your people and branches, on the PC, in the browser and on phones.',
@@ -968,7 +977,7 @@ const phVisual = (p, up) => { const h = PH[p.id]; const k = SHOT_DIM[h.shot];
     <div class="ph-lap"><div class="ph-scr${h.fit ? ` ${h.fit}` : ''}"><img src="${up}assets/shots/${h.shot}-900.webp" srcset="${up}assets/shots/${h.shot}-900.webp ${Math.min(900, k.w)}w, ${up}assets/shots/${h.shot}.webp ${k.w}w" sizes="(max-width: 900px) 88vw, 600px" width="${k.w}" height="${k.h}" alt="${esc(k.alt)}" fetchpriority="high"></div><div class="ph-base" aria-hidden="true"></div></div></div>`; };
 /** Instead of demo videos: the program's real screenshots further down the page, and its step-by-step guide. */
 const HELP_IDS = new Set(['accounting-basics', 'accounting', 'bookings', 'central', 'documents', 'estimate', 'invoices', 'link', 'payroll', 'pdf', 'pos']);
-const seeItBtn = (p, up) => `<a class="btn s big" href="#screens">${IMG_IC} See screenshots</a>${HELP_IDS.has(p.id) ? `<a class="btn s big" href="${up}help/${p.id}.html">${BOOK_IC} Read the guide</a>` : ''}`;
+const seeItBtn = (p, up) => `<a class="btn s big" href="#screens">${IMG_IC} See screenshots</a>${videoOf(p.id) ? videoBtn(videoOf(p.id), up, 'btn s big') : ''}${HELP_IDS.has(p.id) ? `<a class="btn s big" href="${up}help/${p.id}.html">${BOOK_IC} Read the guide</a>` : ''}`;
 const IMG_IC = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>';
 const BOOK_IC = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19a2 2 0 0 0 2 2h13"/></svg>';
 /** The main button in the hero: the 90-day trial (download), "Download free", or Link's account. */
@@ -1013,7 +1022,7 @@ const progBand = (p, up) => {
 </section>`; };
 /** A program card: icon, name, one line, then the price and "Learn more" pinned to the bottom (every card the same height). */
 const progCard = (p, up) => `<a class="card pcard2" href="${up}programs/${p.id}.html">${iconBox(p, up)}<h3>${esc(p.short === 'Central' ? 'Riyeser Central' : p.short)}</h3><p>${esc(p.card || p.one)}</p>
-<div class="cfoot"><span class="cp">${p.comesWith ? `<b class="with">${esc(withShort(p))}</b>` : p.free ? '<b class="free">Free</b>' : `<b>${usd(PRICE[MOD[p.id]])}</b>/month`}</span><span class="more">Learn more ${ARR}</span>
+<div class="cfoot"><span class="cp">${p.comesWith ? `<b class="with">${esc(withShort(p))}</b>` : p.free ? '<b class="free">Free</b>' : `<b>${usd(PRICE[MOD[p.id]])}</b>/mo for all ${esc(planName(MOD[p.id]))}`}</span><span class="more">Learn more ${ARR}</span>
 <small class="cq">${p.comesWith ? 'No separate price' : p.free ? 'No time limit, no card' : esc(inclOf(MOD[p.id])[0])}</small></div></a>`;
 /** The last tile in each group, so the 3-column grid has no gaps: a quiet summary with a link to the prices. */
 const groupTile = (free, up) => free
@@ -1143,7 +1152,7 @@ const EDITIONS = [
 /** The Accounting Basics / Plus comparison: two equal cards, each price on its own line, and a short note. */
 const editionsBlock = (up) => `
 <div class="plans eds">${EDITIONS.map((e, i) => `<div class="plan${i ? ' best' : ''}"><div class="k">${appImg(e.app, up)}<b>${esc(e.name)}</b><span class="badge${i ? '' : ' free'}">90-day free trial</span></div>
-  <div class="price">${usd(PRICE[e.m])}<small>/month</small></div><div class="psub">with ${esc(planName(e.m))} · per business · ${PRICE.users_included} users incl. · +${usd(PRICE.extra_user)} per extra user</div><p>${esc(e.blurb)}</p>
+  <div class="price">${usd(PRICE[e.m])}<small>/month</small></div><div class="psub">for all ${esc(planName(e.m))} programs, per business · ${PRICE.users_included} users incl. · +${usd(PRICE.extra_user)} per extra user</div><p>${esc(e.blurb)}</p>
   <ul class="edlist">${e.has.map((h) => `<li>${esc(h)}</li>`).join('')}</ul>${buyBtns(e.m)}</div>`).join('')}</div>
 <p class="ednote">Accounting Basics comes with Pro Tools and Accounting Plus with Business Suite. Plus includes everything in Basics, so a business with Business Suite doesn't need Basics as well. Switch either way any time; your books carry over, and Plus-only records wait safely in Basics.</p>`;
 const ctaBlock = (up, title = 'Try Riyeser free', text = 'Download, install in one click, and keep everything on your own computer.') => `
@@ -1167,7 +1176,7 @@ for (const c of COLLECTIONS) {
   page({ path: `${c.href}index.html`, icon: c.mark, title: COLLECTION_TITLE[c.id] || `${c.name} — Riyeser`, active: c.id, description: `${c.name}: ${c.tagline} ${c.hero}`,
     jsonld: [crumbs([['Home', ''], [c.name, c.href]])], body: (up) => collectionBody(c, up) });
 }
-page({ path: 'tools/index.html', icon: 'col-free-tools', title: 'Free Online Business Tools — Riyeser', active: 'free', description: `Free Tools from Riyeser: ${COLLECTIONS[0].tagline} QR codes, file conversion, business calculators, notes, tasks, scanning, templates and image editing in your browser.`,
+page({ path: 'tools/index.html', icon: 'col-free-tools', title: 'Free Online Business Tools — Riyeser', active: 'free', description: `Free Tools from Riyeser: ${COLLECTIONS[0].tagline} QR codes, a PDF viewer, file conversion, business calculators, notes, tasks, scanning, templates and image editing in your browser.`,
   jsonld: [crumbs([['Home', ''], ['Free Tools', 'tools/']])], body: (up) => collectionBody(COLLECTIONS[0], up) });
 // SEO titles for the Pro Tools pages: the words people search for, under 60 characters so Google shows them whole.
 // (The page's own heading still uses PRO_INFO[id].h.)
@@ -1181,7 +1190,7 @@ const PRO_SEO_TITLE = {
 for (const p of PRODUCTS.filter((x) => x.status === 'dev' || x.pt)) {
   const pro = PRO_INFO[p.id];
   page({ path: `products/${p.id}.html`, icon: p.logo, title: pro ? `${PRO_SEO_TITLE[p.id] || `${p.name}: ${pro.h.replace(/\.$/, '')}`} — Riyeser` : `${p.name} (in development) — Riyeser`, active: p.collection,
-    description: pro ? `${p.name} for Windows: ${pro.lead} Part of Pro Tools: ${usd(COLLECTION_PRICE.pro)} a month (founding price) for every Pro Tools program, ${PRICE.users_included} users included. Download it free for 90 days, no card.` : `${p.name}: ${p.summary} In development: not available yet.`,
+    description: pro ? `${p.name} for Windows: ${pro.lead} Part of Pro Tools: ${usd(COLLECTION_PRICE.pro)} a month (founding price) for all Pro Tools programs together, ${PRICE.users_included} users included. Download it free for 90 days, no card.` : `${p.name}: ${p.summary} In development: not available yet.`,
     jsonld: [crumbs([['Home', ''], ['Products', 'products.html'], [p.name, `products/${p.id}.html`]])], body: (up) => (pro ? proToolBody(p, pro, up) : devBody(p, up)) });
 }
 
@@ -1442,7 +1451,7 @@ ${ctaBlock(up, 'Need a hand getting started?', 'Our step-by-step guides use the 
   const P = PRICE;
   const ROWS = [
     ['invoices', 'Invoices', 'invoices', 'Quotes, invoices, customers and getting paid. Included in Accounting Basics and Plus. Businesses that used it free before keep it free.'],
-    ['pdf', 'PDF', 'pdf', 'Open, fill in, sign, combine and edit PDFs, and convert to and from Word, Excel and images. Businesses that used it free before keep it free.'],
+    ['pdf', 'PDF Plus', 'pdf', 'Open, fill in, sign, combine and edit PDFs, and convert to and from Word, Excel and images. Businesses that used it free before keep it free.'],
     ['documents', 'Documents', 'documents', 'Scan, file and find every office document, with OCR search and folder access. Businesses that used it free before keep it free.'],
     ['basic', 'Accounting Basics', 'accounting-basics', 'Invoices, quotes, customers, stock, money in and out, GST and profit &amp; loss.'],
     ['plus', 'Accounting Plus', 'accounting', 'Everything in Basics, plus bank reconciliation, statement import, BAS, journals, jobs and budgets. You pay for Plus <b>instead of</b> Basics, never both.'],
@@ -1473,7 +1482,7 @@ ${pricingTop(up)}
     <tbody class="gcards">
       ${ROWS.map(([m, n, id, d]) => m === 'link-office'
         ? `<tr id="link-office" data-row="link-office"><td><span class="pn">${appImg(id, up, 'ti')}<span><b>${n}</b><small>${d}</small>${inclDetails(id, n)}</span></span></td><td class="pr"><b class="with">With Riyeser Link Chat</b><small>No separate price: it comes with <a href="#link">Riyeser Link Chat</a></small></td></tr>`
-        : `<tr${m === 'calls' ? ' id="link"' : ''} data-row="${m}"><td><span class="pn">${appImg(id, up, 'ti')}<span><b>${n}</b><small>${d}</small>${inclDetails(id, n)}</span></span></td><td class="pr"><b>${esc(planName(m))}</b> ${usd(P[m])} a month<small>${m === 'estimate' ? 'Free for 90 days from the first time you use it<br>' : ''}${inclOf(m).join('<br>')}<br>${esc(foundingNote(m))}</small>${buyBtns(m, 'row')}</td></tr>`).join('')}
+        : `<tr${m === 'calls' ? ' id="link"' : ''} data-row="${m}"><td><span class="pn">${appImg(id, up, 'ti')}<span><b>${n}</b><small>${d}</small>${inclDetails(id, n)}</span></span></td><td class="pr"><b>${esc(planName(m))}</b> ${usd(P[m])} a month<small>${m === 'estimate' ? 'Shares the Pro Tools free trial<br>' : ''}${inclOf(m).join('<br>')}<br>${esc(foundingNote(m))}</small>${buyBtns(m, 'row')}</td></tr>`).join('')}
     </tbody></table></div>
   <details class="phfold addfold" open><summary>Good to know: users, tills, your accountant, companies and paying yearly</summary>
   <div class="addon"><div class="big">➕</div><div><b>Good to know</b><ul class="gk">
@@ -1533,7 +1542,7 @@ ${ASBUILT ? `<section class="c" id="as-built" style="padding-top:0">
   <details><summary>Basics or Plus?</summary><p>Accounting Basics comes with Pro Tools (${usd(COLLECTION_PRICE.pro)} a month): invoices, stock and simple money in and out. Accounting Plus comes with Business Suite (${usd(COLLECTION_PRICE.business)} a month): bank reconciliation, BAS, journals, jobs and budgets, plus Bookings, Riyeser Link Chat, Payroll and POS. Plus includes everything in Basics, and your books carry straight over when you move up.</p></details>
   <details><summary>Are the free programs really free?</summary><p>Yes. Riyeser Central is free forever, and so are the Free Tools that open in your browser, with no card, no time limit and no user charges. The paid programs are optional: add them only if you need them.</p></details>
   <details><summary>Is Riyeser Link Chat free?</summary><p>Riyeser Link Chat comes with Business Suite (${usd(COLLECTION_PRICE.business)} a month, ${P.users_included} users included, free for 90 days). It covers team chat (channels and direct messages) and ${STORAGE_GB.link} GB of space for files shared in chat. Businesses that already used Riyeser Link Chat get 90 free days from the change. If it isn't paid after that, your chats stay and can still be read; only sending new messages waits until Riyeser Link Chat is added from your Riyeser home page. Nothing is deleted.</p></details>
-  <details><summary>How does the free trial work?</summary><p>Every paid program — Accounting Basics, Accounting Plus, Bookings, Riyeser Link Chat, Payroll, POS and Riyeser Estimate${ASBUILT ? ', and As Built for the building industry' : ''} — is free for 90 days (Riyeser Estimate from the first time you use it). No card. The programs show how many days are left, and when the trial ends nothing is deleted: you keep every record and can still look and print; only adding new work waits for a licence.</p></details>
+  <details><summary>How does the free trial work?</summary><p>Every paid program — Accounting Basics, Accounting Plus, Bookings, Riyeser Link Chat, Payroll, POS and Riyeser Estimate${ASBUILT ? ', and As Built for the building industry' : ''} — is free for 90 days. Each plan has one free trial: every program in it shares the same 90 days, so you can try them all together. No card. The programs show how many days are left, and when the trial ends nothing is deleted: you keep every record and can still look and print; only adding new work waits for a licence.</p></details>
   <details><summary>What happens when the free part runs out?</summary><p>Nothing is deleted and nothing is charged. Everything you made stays and can still be opened, and quotes, payments and reports keep working. Only new invoices (Basics), new till sales (POS), new messages (Riyeser Link Chat) or that program's screens (the others) wait until you buy it. They unlock straight away.</p></details>
   <details><summary>How much file storage do I get in Riyeser Link Chat?</summary><p>${STORAGE_GB.link} GB of chat files per business. Owners and admins can see how much is used in Billing &amp; Subscription. This is only space for the files people send in Link chats (photos, PDFs, documents). It is not website hosting, email hosting or cloud backup. Nothing is ever deleted for you: when you're full, new uploads wait until you make room or contact Riyeser support.</p></details>
   <details><summary>Is hosting included?</summary><p>No. Riyeser programs run on your own PCs, and your company files stay with you. The file space in Riyeser Link Chat is only for files shared in chat. Website hosting and email hosting are not part of any plan. If Riyeser offers them later, they will be separate services with their own prices.</p></details>
@@ -1617,7 +1626,7 @@ ${PROGRAMS.filter((p) => FACTS[p.id]).map((p) => `<section class="c blk reg-sec"
   ];
   const LOCAL = ['Accounting Basics and Plus, Invoices, Bookings, POS and Estimate: your company file, on your PC',
     'Riyeser Payroll: staff, pay rates, bank details, timesheets and payslips, on the PC that runs it', 'Riyeser Documents: your documents, in ordinary Windows folders on your PC or a shared network folder you choose',
-    'Riyeser PDF: your PDFs stay where they are'];
+    'Riyeser PDF Plus: your PDFs stay where they are'];
   infoPage({
     path: 'trust.html', title: 'Trust & security — Riyeser', h1: 'Trust & security', eyebrow: 'Your data',
     lead: 'Where your records are kept, what goes online and why, backups, leaving, and what Riyeser support can and can\'t see.',
@@ -1678,7 +1687,7 @@ infoPage({
 
 // ---------- countries: what the programs set up, not confirmed compliance ----------
 infoPage({
-  path: 'countries.html', title: 'Countries: Fiji, Australia, New Zealand & More — Riyeser', h1: 'Countries', eyebrow: 'Worldwide',
+  path: 'countries.html', title: 'Countries: Australia, New Zealand, Fiji & More — Riyeser', h1: 'Countries', eyebrow: 'Worldwide',
   lead: 'Riyeser is for small businesses anywhere, priced in US dollars. Pick your country when you set up, and Riyeser fills in a starting point for your tax, currency and dates.',
   description: 'Choose your country in Riyeser: tax name, rate and tax number label, currency, financial year, date format and time zone filled in for you to check. Not confirmed compliance.',
   body: (up) => `<section class="c blk first">
@@ -1690,10 +1699,10 @@ infoPage({
   <p>Nothing is saved until you have reviewed it and pressed <b>Confirm these settings</b>. You can change anything later under <b>Setup → Country &amp; tax</b>, and add your own tax codes. <b>Rates are a starting point only: check them with your accountant or tax office.</b> Invoices you have already made keep the tax they were saved with.</p>
   <ul class="ticks"><li><b>United States:</b> there is no national sales tax rate, so you add your state and local sales tax rates yourself.</li>
     <li><b>Fiji:</b> VAT is filled in at 12.5% (the rate from 1 August 2025). If a rate changes, you can move your tax code to the new rate for new transactions, and an older quote asks how to invoice it: today's rate with the extra tax, today's rate with the same total, or the rate it was quoted at.</li>
-    <li><b>Payroll hasn't changed:</b> Riyeser Payroll is built for Fiji's PAYE and FNPF only.</li></ul>
+    <li><b>Payroll:</b> from version 2.8, Riyeser Payroll asks your country when it's set up: Australia (PAYG and super), New Zealand (PAYE and KiwiSaver), Fiji (PAYE and FNPF), or another country where you enter the tax brackets. Single Touch Payroll and payday filing are not made here.</li></ul>
   <p class="muted">New in the November 2026 release: update through Riyeser Central. A company file made before it keeps its Australian set-up until you choose a country.</p></div>
-  <div class="ptable-wrap" tabindex="0" role="region" aria-label="Countries" style="margin-top:22px"><table class="ptable ctable stack"><thead><tr><th scope="col">Area</th><th scope="col">Fiji</th><th scope="col">Australia</th><th scope="col">New Zealand</th><th scope="col">Other countries</th></tr></thead>
-  <tbody>${COUNTRIES.map(([a, ...v]) => `<tr><th scope="row">${esc(a)}</th>${v.map((x, i) => `<td data-label="${['Fiji', 'Australia', 'New Zealand', 'Other countries'][i]}">${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+  <div class="ptable-wrap" tabindex="0" role="region" aria-label="Countries" style="margin-top:22px"><table class="ptable ctable stack"><thead><tr><th scope="col">Area</th><th scope="col">Australia</th><th scope="col">New Zealand</th><th scope="col">Fiji</th><th scope="col">Other countries</th></tr></thead>
+  <tbody>${COUNTRIES.map(([a, ...v]) => `<tr><th scope="row">${esc(a)}</th>${v.map((x, i) => `<td data-label="${['Australia', 'New Zealand', 'Fiji', 'Other countries'][i]}">${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
   <h2 class="h2" style="margin-top:40px">Everywhere else</h2>
   <p>Every program works in any country, and the free programs have no limits. The programs and help are in English (Australian spelling). See <a class="more" href="${up}features.html">what works today</a> for each program.</p>
 </section>`,
@@ -1746,7 +1755,7 @@ box.addEventListener('keydown',function(e){if(e.key==='Enter'){var a=out.querySe
       const G = guides(up);
       const popular = G.flatMap((g) => g.groups.flatMap((grp) => grp.items.filter((it) => it[3]).map((it) => [g, it]))).filter((_, i) => i % 2 === 0).slice(0, 8);
       return `
-${bandHero({ eyebrow: 'Help Centre', title: 'How can we help?', img: 'blueprint.webp', up, extra: `<div class="hres-wrap" style="margin-top:22px">${searchBox('Search help — e.g. password, payslip, update, sign a PDF')}<div class="hresults" id="hres"></div></div>` })}
+${bandHero({ eyebrow: 'Help Centre', title: 'How can we help?', img: 'blueprint.webp', up, extra: `<div class="hres-wrap" style="margin-top:22px">${searchBox('Search help — e.g. password, payslip, update, sign a PDF')}<p style="margin-top:14px"><a class="btn p" href="${up}help/fix.html">🛠 Help me fix a problem</a></p><div class="hresults" id="hres"></div></div>` })}
 <section class="c" style="padding-top:40px;padding-bottom:20px">
   <h2 class="sr-only">Guides by program</h2>
   <div class="hcats">${G.map((g) => `<a class="hcat" href="${up}help/${g.id}.html"><div>${g.id === 'start' ? li('rocket') : `<div class="icon" style="width:48px;height:48px;margin-bottom:12px">${gIcon(g, up)}</div>`}<h3>${esc(gName(g))}</h3><p>${esc(g.blurb || g.intro)}</p></div>${svg(LI.chev, 'chev')}</a>`).join('')}</div>
@@ -1776,6 +1785,7 @@ ${searchScript(up)}
     <div class="crumbs"><a href="${up}help.html">Help Centre</a> › ${esc(gName(g))}</div>
     <div class="hhead"><div class="icon i-${g.app}">${gIcon(g, up)}</div><div><h1>${esc(gName(g))}</h1><p>${esc(g.intro)}</p>
       <div class="row">${p && p.file ? `<a class="btn p sm" href="${dl(p, up)}">${DL} Download</a><a class="btn s sm" href="${up}programs/${p.id}.html">About ${esc(p.short === 'Central' ? 'Central' : p.short)}</a>` : g.id === 'link' ? `<a class="btn p sm" href="/link/">Open Riyeser Link Chat</a>`: g.id === 'services' ? `<a class="btn s sm" href="${SERVICES_APP}/help.html">${BOOK} Full As Built guide</a>` : `<a class="btn p sm" href="${up}downloads.html">${DL} Downloads</a>`}</div></div></div>
+    <p style="margin:-6px 0 18px">${FACTS[g.id] && FACTS[g.id].version ? `<span class="muted">Written for version ${esc(FACTS[g.id].version)}</span> · ` : ''}<a class="more" href="${up}manuals/${g.id}.html">📘 ${esc(gName(g))} user manual (print or PDF)</a> · <a class="more" href="${up}help/fix.html">🛠 Help me fix a problem</a></p>
     ${searchBox(`Search the ${gName(g)} guide`)}
     ${g.groups.map((grp, i) => `<div class="hgroup" id="s${i + 1}"><h2><span class="num">${i + 1}</span>${esc(grp.title)}</h2><div class="faq">${grp.items.map(([id, q, a], j) => `<details id="${id}"${i === 0 && j === 0 ? ' open' : ''}><summary>${q}</summary>${a}</details>`).join('')}</div></div>`).join('')}
     <p class="hnone" id="hnone">Nothing in this guide matches that. Try the <a class="more" href="${up}help.html">Help Centre</a> search, or email <a class="more" href="mailto:${EMAIL}">${EMAIL}</a>.</p>
@@ -1790,6 +1800,83 @@ document.getElementById('hnone').style.display=any?'none':'block'})})()</script>
       },
     });
   });
+
+  // Help me fix a problem: the guided troubleshooter (steps in content/troubleshoot.mjs).
+  {
+    const T0 = troubleshoot({ up: '', EMAIL });
+    page({
+      path: 'help/fix.html', icon: 'help-centre', title: 'Help Me Fix a Problem: Step-by-Step Fixes — Riyeser', active: 'help',
+      jsonld: [crumbs([['Home', ''], ['Help Centre', 'help.html'], ['Help me fix a problem', 'help/fix.html']]),
+        { '@type': 'FAQPage', mainEntity: T0.flatMap((a) => a.problems.map((p) => ({ '@type': 'Question', name: p.q, acceptedAnswer: { '@type': 'Answer', text: plain(p.steps) } }))) }],
+      description: 'Something not working in Riyeser? Pick what it is (installing, passwords, printers, the till, payroll, scanning, Link Chat) and follow the steps.',
+      body: (up) => {
+        const T = troubleshoot({ up, EMAIL });
+        const mail = (a, p) => `mailto:${EMAIL}?subject=${encodeURIComponent(`Help me: ${p.q}`)}&body=${encodeURIComponent(`Hi Riyeser,\n\nI tried the steps for "${p.q}" (${a.title}) but I'm still stuck.\n\nWhat I see:\n\nProgram and version (Riyeser Central shows them):\n\nThanks`)}`;
+        return `
+<div class="c" style="max-width:1000px;padding-top:34px">
+  <div class="crumbs"><a href="${up}help.html">Help Centre</a> › Help me fix a problem</div>
+  <h1 class="h2" style="font-size:40px;margin-top:8px">Help me fix a problem</h1>
+  <p class="lead" style="margin-top:10px">Pick what it's about, then the problem. Follow the steps, and tell us if it's still not right: we'll take it from there.</p>
+  <h2 class="sr-only">What is it about?</h2>
+  <div class="hcats" id="fxareas" style="margin-top:22px">${T.map((a) => `<a class="hcat" href="#${a.id}" data-area="${a.id}"><div><div class="icon" style="width:48px;height:48px;margin-bottom:12px">${appImg(a.app, up)}</div><h3>${esc(a.title)}</h3><p>${a.problems.length} common problems</p></div></a>`).join('')}</div>
+  ${T.map((a, ai) => `<div class="hgroup fxarea" id="${a.id}"><h2><span class="num">${ai + 1}</span>${esc(a.title)}</h2><div class="faq">${a.problems.map((p) => `<details id="${a.id}-${p.id}"><summary>${esc(p.q)}</summary>${p.steps}
+    <p class="muted" style="margin-top:10px">More: ${p.more.map(([l, href]) => `<a class="more" href="${href}">${esc(l)}</a>`).join(' · ')}</p>
+    <div class="fxask" hidden><b>Did this fix it?</b> <button class="btn s sm" type="button" data-fx="yes">Yes, it's working</button> <button class="btn s sm" type="button" data-fx="no">No, still stuck</button></div>
+    <p class="fxyes" hidden>🎉 Great, glad it's sorted.</p>
+    <p class="fxno"><a class="more" href="${mail(a, p)}">Still stuck? Email us about this problem ${ARR}</a> Tell us what you see (a screenshot helps). Please don't send passwords, bank details or staff pay information.</p>
+  </details>`).join('')}</div></div>`).join('')}
+  <div style="margin-top:36px">${contact(up)}</div>
+</div>
+<script>(function(){document.querySelectorAll('.fxask').forEach(function(x){x.hidden=false});document.querySelectorAll('.fxno').forEach(function(x){x.hidden=true});
+document.addEventListener('click',function(e){var b=e.target.closest('[data-fx]');if(!b)return;var d=b.closest('details');d.querySelector('.fxask').hidden=true;
+if(b.getAttribute('data-fx')==='yes'){d.querySelector('.fxyes').hidden=false}else{d.querySelector('.fxno').hidden=false}});
+function openHash(){var h=location.hash.slice(1),el=h&&document.getElementById(h);if(el&&el.tagName==='DETAILS')el.open=true}openHash();addEventListener('hashchange',openHash)})()</script>`;
+      },
+    });
+  }
+
+  // User manuals: every guide as one printable page (manuals/<id>.html) with a cover and contents. build-combined.mjs
+  // turns each into manuals/riyeser-<id>-manual.pdf when a Chrome or Edge browser is available (it is on GitHub's
+  // publish runner) and then shows the PDF button. Same text as the Help Centre, so they never disagree.
+  {
+    const updated = new Date().toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric' });
+    mkdirSync(join(OUT, 'manuals'), { recursive: true });
+    for (const g of guides('../')) {
+      const up = '../';
+      const name = gName(g);
+      const html = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(name)} user manual — Riyeser</title><meta name="robots" content="noindex"><link rel="canonical" href="${SITE}/help/${g.id}.html">
+<link rel="icon" href="${up}assets/favicon.svg">
+<style>
+:root{--blue:#1d4ed8;--ink:#0f172a;--muted:#475569;--line:#e2e8f0}
+*{box-sizing:border-box}body{margin:0;font:15px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:var(--ink);background:#f8fafc}
+.wrap{max-width:820px;margin:0 auto;padding:28px 22px 60px;background:#fff}
+.bar{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:18px}
+.bar a,.bar button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px 14px;color:var(--ink);text-decoration:none;cursor:pointer}
+.bar .p{background:var(--blue);border-color:var(--blue);color:#fff}
+.cover{padding:60px 0 40px;border-bottom:3px solid var(--blue);margin-bottom:28px}
+.cover img.logo{height:44px}.cover .app{display:flex;gap:16px;align-items:center;margin-top:46px}.cover .app img{width:72px;height:72px;border-radius:16px}
+.cover h1{font-size:38px;line-height:1.15;margin:0}.cover p{color:var(--muted);margin:6px 0 0}
+.toc ol{padding-left:20px}.toc a{color:var(--ink)}
+h2{font-size:24px;margin:34px 0 8px;padding-top:6px;border-top:1px solid var(--line)}h3{font-size:17px;margin:22px 0 4px}
+.tip,.warn{background:#eff6ff;border-left:4px solid var(--blue);padding:8px 12px;border-radius:6px}.warn{background:#fff7ed;border-color:#ea580c}
+code{background:#f1f5f9;padding:1px 5px;border-radius:4px}a{color:var(--blue)}img{max-width:100%}
+.foot{margin-top:40px;color:var(--muted);font-size:13px;border-top:1px solid var(--line);padding-top:14px}
+@media print{body{background:#fff}.wrap{padding:0;max-width:none}.bar{display:none}.cover{page-break-after:always;min-height:85vh}.toc{page-break-after:always}
+h2{page-break-before:always;border-top:0}h3{page-break-after:avoid}a{color:var(--ink);text-decoration:none}@page{margin:18mm 16mm}}
+</style></head><body><div class="wrap">
+<div class="bar"><a href="${up}help/${g.id}.html">← ${esc(name)} help</a><span><span id="pdfslot"></span> <button class="p" type="button" id="printme">Print</button></span></div>
+<div class="cover"><img class="logo" src="${up}assets/logo-wordmark.svg" alt="Riyeser">
+<div class="app">${g.app ? `<img src="${up}assets/apps/${g.app}.png" alt="">` : ''}<div><h1>${esc(name)}</h1><p>User manual</p></div></div>
+<p style="margin-top:28px">${esc(g.intro)}</p><p>${FACTS[g.id] && FACTS[g.id].version ? `Written for ${esc(name.startsWith('Riyeser') ? name : `Riyeser ${name}`)} ${esc(FACTS[g.id].version)} · ` : ''}Updated ${updated} · The latest version is always at riyeser.com/help/${g.id}.html</p></div>
+<div class="toc"><h2 style="border:0;margin-top:0">Contents</h2><ol>${g.groups.map((grp, i) => `<li><a href="#s${i + 1}">${esc(grp.title)}</a></li>`).join('')}</ol></div>
+${g.groups.map((grp, i) => `<h2 id="s${i + 1}">${i + 1}. ${esc(grp.title)}</h2>${grp.items.map(([id, q, a]) => `<h3 id="${id}">${q}</h3>${a}`).join('')}`).join('\n')}
+<div class="foot">Need help? Email ${EMAIL} · riyeser.com/help · Riyeser: Your Business. Your Software.</div>
+</div><script>document.getElementById('printme').onclick=function(){print()}</script></body></html>`;
+      writeFileSync(join(OUT, 'manuals', `${g.id}.html`), withCsp(html));
+    }
+  }
 }
 
 // ---------- developers: online connections (the API, webhooks and the booking widget), from developers.mjs ----------
@@ -1866,7 +1953,7 @@ ${iconLinks(BASE)}
 `));
 
 // ---------- the signing page: riyeser.com/sign/?t=<link> (website/sign) ----------
-// For people asked to sign a PDF from Riyeser PDF ("Ask someone to sign"). Their emailed link is the key; the page talks
+// For people asked to sign a PDF from Riyeser PDF Plus ("Ask someone to sign"). Their emailed link is the key; the page talks
 // only to Riyeser's "sign" Edge Function (connect-src), draws the PDF with pdf.js (the same copy As Built uses) and
 // keeps nothing in the browser. Not for search engines: noindex here and Disallow: /sign/ in robots.txt.
 mkdirSync(join(OUT, 'sign', 'vendor'), { recursive: true });
@@ -1885,7 +1972,7 @@ writeFileSync(join(OUT, 'sign', 'index.html'), withCsp(`<!doctype html>
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <title>Sign a document · Riyeser</title>
-<meta name="description" content="Read and sign a document someone sent you with Riyeser PDF: an electronic signature with an audit trail.">
+<meta name="description" content="Read and sign a document someone sent you with Riyeser PDF Plus: an electronic signature with an audit trail.">
 ${iconLinks(BASE)}
 <link rel="stylesheet" href="${BASE}assets/tokens.css"><link rel="stylesheet" href="${BASE}sign/sign.css?v=${stamp8(signCss)}">
 </head>
@@ -1893,7 +1980,7 @@ ${iconLinks(BASE)}
 <a class="skip" href="#main">Skip to the document</a>
 <header class="top"><a class="brand" href="${BASE}"><picture><source srcset="${BASE}assets/logo-wordmark-light.svg" media="(prefers-color-scheme: dark)"><img src="${BASE}assets/logo-wordmark.svg" alt="Riyeser" width="96" height="30"></picture></a><span class="tagline">Electronic signature with an audit trail</span></header>
 <div class="wrap" id="app"><main id="main" class="loading" tabindex="-1">Loading…</main></div>
-<footer class="foot">Powered by <a href="${BASE}">Riyeser</a> · sent with Riyeser PDF<span id="live" class="sr" aria-live="polite"></span></footer>
+<footer class="foot">Powered by <a href="${BASE}">Riyeser</a> · sent with Riyeser PDF Plus<span id="live" class="sr" aria-live="polite"></span></footer>
 <script type="module" src="${BASE}sign/sign.js?v=${stamp8(signJs)}"></script>
 </body>
 </html>
@@ -1921,7 +2008,7 @@ redirectKeep('help/desk-assistant.html', '../help/documents.html', 'Riyeser Docu
 // Riyeser Free Tools (website/tools): ten-tool directory at /tools/, browser-only (no server, nothing uploaded).
 // It is a finished static folder exported from the Free Tools project (scripts/export-static.mjs) and is copied as is
 // after the minify step below, because it uses ES modules and Web Workers and already carries its own CSP per page.
-const TOOL_PAGES = ['tools/', ...['qr', 'convert', 'calc', 'notes', 'tasks', 'scan', 'templates', 'image'].flatMap((t) => [`tools/${t}/`, `tools/${t}/help/`]), 'tools/help/', 'tools/privacy/', 'tools/terms/', 'tools/accessibility/'];
+const TOOL_PAGES = ['tools/', ...['qr', 'pdf', 'convert', 'calc', 'notes', 'tasks', 'scan', 'templates', 'image'].flatMap((t) => [`tools/${t}/`, `tools/${t}/help/`]), 'tools/help/', 'tools/privacy/', 'tools/terms/', 'tools/accessibility/'];
 cpSync(join(ROOT, 'assets'), join(OUT, 'assets'), { recursive: true });
 const SUBFOLDER = BASE !== '/';
 // Browsers and Google also ask for /favicon.ico at the top of the site.
@@ -1930,7 +2017,7 @@ if (!SUBFOLDER) writeFileSync(join(OUT, 'CNAME'), 'riyeser.com\n');
 // Riyeser HQ (staff only), the old /team/ copy of Riyeser Link Chat and the signing page (/sign/) stay out of search engines. The Link app (/link/), the
 // download hand-off pages and the booking page shell carry a noindex tag instead, so crawlers can still read it.
 if (!SUBFOLDER) writeFileSync(join(OUT, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /hq/\nDisallow: /team/\nDisallow: /sign/\nSitemap: ${SITE}/sitemap.xml\n`);
-const urls = ['', 'products.html', 'pro/', 'business/', ...PRODUCTS.filter((p) => p.status === 'dev' || p.pt).map((p) => `products/${p.id}.html`), 'industries.html', 'guides/', ...GUIDES.map((g) => `guides/${g.id}.html`), 'downloads.html', 'pricing.html', 'features.html', 'trust.html', 'hardware.html', 'countries.html', 'releases.html', 'help.html', 'terms.html', ...INDUSTRIES.map((i) => `industries/${i.id}.html`), ...PROGRAMS.map((p) => `programs/${p.id}.html`), ...guidesFor({ EMAIL, SERVICES_APP, up: '' }).map((g) => `help/${g.id}.html`), ...DEV_PAGES.map(([p]) => (p === 'index' ? 'developers/' : `developers/${p}.html`)), ...(SUBFOLDER ? [] : TOOL_PAGES)];
+const urls = ['', 'products.html', 'pro/', 'business/', ...PRODUCTS.filter((p) => p.status === 'dev' || p.pt).map((p) => `products/${p.id}.html`), 'industries.html', 'guides/', ...GUIDES.map((g) => `guides/${g.id}.html`), 'downloads.html', 'pricing.html', 'features.html', 'trust.html', 'hardware.html', 'countries.html', 'releases.html', 'help.html', 'terms.html', ...INDUSTRIES.map((i) => `industries/${i.id}.html`), ...PROGRAMS.map((p) => `programs/${p.id}.html`), 'help/fix.html', ...guidesFor({ EMAIL, SERVICES_APP, up: '' }).map((g) => `help/${g.id}.html`), ...DEV_PAGES.map(([p]) => (p === 'index' ? 'developers/' : `developers/${p}.html`)), ...(SUBFOLDER ? [] : TOOL_PAGES)];
 const LASTMOD = new Date().toISOString().slice(0, 10);
 writeFileSync(join(OUT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${SITE}/${u}</loc><lastmod>${LASTMOD}</lastmod></url>`).join('\n')}\n</urlset>\n`);
 // Missing pages: the booking page's shell, which shows a business's booking page for /book/<address> and "That page

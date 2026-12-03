@@ -51,13 +51,16 @@ const colMark = (c, up, cls = '') => c.mark ? `<img class="rcol-mark${cls}" src=
 const link = (p, up) => (p.href.startsWith('/') ? p.href : up + p.href);
 const tgt = (p) => (p.newTab ? ' target="_blank" rel="noopener"' : '');
 const logo = (p, up, size = 44, cls = 'rlogo') => `<img class="${cls}" src="${up}assets/icons/${iconKey(p.logo)}.svg" alt="" width="${size}" height="${size}" loading="lazy">`;
-/** What a product costs, in a few words (from prices.mjs). */
+/** What a product costs, in a few words (from prices.mjs). The price is the plan's: one price covers every program in
+ *  it, so a tile never reads as a price per program (owner, 3 Dec 2026). */
+const PLAN_OF_COL = { pro: 'Pro Tools', business: 'Business Suite' };
 export const priceLabel = (p) => {
   if (p.status === 'dev') return 'In development';
-  if (p.pt) return `${usd(COLLECTION_PRICE.pro)}/month`;   // a Pro Tools Windows program: the Pro Tools plan
   if (p.collection === 'free' || p.price === 'free') return 'Free';
-  if (p.with) return 'Comes with Link';
-  return `${usd(PRICE[p.mod])}/month`;
+  if (p.with) return 'Comes with Link Chat';
+  const plan = PLAN_OF_COL[p.collection];
+  const price = p.pt ? COLLECTION_PRICE.pro : PRICE[p.mod];   // a Pro Tools Windows program: the Pro Tools plan
+  return plan ? `${usd(price)}/mo for all ${plan}` : `${usd(price)}/month`;
 };
 const statusPill = (p) => (p.status === 'dev' ? '<span class="rpill dev">Coming soon</span>' : '');
 const colPill = (p) => `<span class="rpill c-${p.collection}">${esc(colById(p.collection).short)}</span>`;
@@ -198,7 +201,7 @@ export function productsBody(up) {
 export function collectionBody(c, up, extra = '') {
   const list = inCollection(c.id).filter((p) => !p.hidden);
   const live = list.filter((p) => p.status === 'live'), dev = list.filter((p) => p.status === 'dev');
-  const price = c.id === 'free' ? 'Free forever' : `${usd(COLLECTION_PRICE[c.id])} a month for every ${c.name} program · ${PRICE.users_included} users included · +${usd(PRICE.extra_user)} per extra user`;
+  const price = c.id === 'free' ? 'Free forever' : `${usd(COLLECTION_PRICE[c.id])} a month for all ${c.name} programs together · ${PRICE.users_included} users included · +${usd(PRICE.extra_user)} per extra user`;
   return `<section class="rcoll-hero c-${c.id}"><div class="rwrap rch-in"><div>${colMark(c, up, ' big')}<h1>${esc(c.name)}</h1><p class="rch-tag">${esc(c.tagline)}</p><p>${esc(c.hero)}</p>
     <p class="rch-price">${esc(price)}</p>${c.id !== 'free' ? `<p class="rch-offer">Free for 90 days. Founding price for the first ${FOUNDING.places} businesses, for their first ${FOUNDING.months} months (then ${usd(COLLECTION_LIST[c.id])} a month). <a href="${up}pricing.html">See pricing</a></p>` : ''}</div>
     <div class="rch-logos" aria-hidden="true">${live.slice(0, 6).map((p) => logo(p, up, 64)).join('')}</div></div></section>
@@ -234,8 +237,8 @@ export function pricingTop(up) {
   <h2 class="sr-only">Plans</h2>
   <div class="rplans three">
     ${plan('c-free', 'Free Tools', 0, 'forever', [`All ${inCollection('free').filter((p) => p.status === 'live').length} free tools`, 'No account or card', 'Use them as often as you like'], 'Use Free Tools', `${up}tools/`)}
-    ${plan('c-pro', 'Pro Tools', COLLECTION_PRICE.pro, '/month for all Pro Tools programs', ['Invoices, Accounting Basics, PDF, Documents and Estimate, plus 10 Windows programs coming soon: Assets, Inspect, Sign, Vault and more', `Then ${usd(COLLECTION_LIST.pro)} a month (or ${usd(COLLECTION_LIST.pro * 10)} a year) after your first ${FOUNDING.months} months`, `${PRICE.users_included} users included, +${usd(PRICE.extra_user)} per extra user`, 'Free for 90 days, no card'], 'Get Pro Tools', `/link/?signup&add=${PLANS[0].mods.join(',')}`, `<span class="rbadge">Founding price</span>`)}
-    ${plan('c-business best', 'Business Suite', COLLECTION_PRICE.business, '/month for all Business Suite programs', ['Accounting Plus, Bookings, Link, Payroll and POS', `Then ${usd(COLLECTION_LIST.business)} a month (or ${usd(COLLECTION_LIST.business * 10)} a year) after your first ${FOUNDING.months} months`, `${PRICE.users_included} users included, +${usd(PRICE.extra_user)} per extra user`, `POS: ${PRICE.tills_included} registers, unlimited cashiers`], 'Get Business Suite', `/link/?signup&add=${PLANS[1].mods.join(',')}`, `<span class="rbadge">Founding price</span>`)}
+    ${plan('c-pro', 'Pro Tools', COLLECTION_PRICE.pro, '/month for all Pro Tools programs', ['Invoices, Accounting Basics, PDF Plus, Documents and Estimate, plus 10 Windows programs coming soon: Assets, Inspect, Sign, Vault and more', `Then ${usd(COLLECTION_LIST.pro)} a month (or ${usd(COLLECTION_LIST.pro * 10)} a year) after your first ${FOUNDING.months} months`, `${PRICE.users_included} users included, +${usd(PRICE.extra_user)} per extra user`, 'Free for 90 days, no card'], 'Get Pro Tools', `/link/?signup&add=${PLANS[0].mods.join(',')}`, `<span class="rbadge">Founding price</span>`)}
+    ${plan('c-business best', 'Business Suite', COLLECTION_PRICE.business, '/month for all Business Suite programs', ['Accounting Plus, Bookings, Link Chat, Payroll and POS', `Then ${usd(COLLECTION_LIST.business)} a month (or ${usd(COLLECTION_LIST.business * 10)} a year) after your first ${FOUNDING.months} months`, `${PRICE.users_included} users included, +${usd(PRICE.extra_user)} per extra user`, `POS: ${PRICE.tills_included} registers, unlimited cashiers`], 'Get Business Suite', `/link/?signup&add=${PLANS[1].mods.join(',')}`, `<span class="rbadge">Founding price</span>`)}
   </div>
   <p class="rfine">All prices in US dollars, per business (not per person). <a href="#founding">*</a> Founding price for the first ${FOUNDING.places} businesses that pay, for their first ${FOUNDING.months} months, then ${usd(COLLECTION_LIST.pro)} a month (Pro Tools) and ${usd(COLLECTION_LIST.business)} a month (Business Suite). Yearly = pay for 10 months, get 12. POS: ${PRICE.tills_included} registers included, +${usd(PRICE.extra_till)} per extra register; multi-branch coming soon. Extra companies in Accounting: ${usd(PRICE.extra_company)} a month each.</p></div></section>`;
 }

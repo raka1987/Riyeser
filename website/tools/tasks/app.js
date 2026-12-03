@@ -193,7 +193,15 @@ $('#d-delete').addEventListener('click', async () => {
   await db.delete(t.id).catch((e) => showErr(e.message));
   S.tasks = S.tasks.filter((x) => x.id !== t.id); S.sel = null; S.draft = null; render();
 });
-$('#d-complete').addEventListener('click', () => toggleComplete(sel()));
+// Complete keeps what was just typed (due date, repeat, checklist) instead of quietly dropping it: save first.
+$('#d-complete').addEventListener('click', async () => {
+  const t = sel(); if (!t) return;
+  if (!isDone(t)) {
+    if (!readDraft()) return $('#det [aria-invalid=true]')?.focus();
+    Object.assign(t, structuredClone(S.draft)); t.notifiedAt = null;
+  }
+  toggleComplete(t);
+});
 
 // ---------- Complete / undo (recurring generated once) ----------
 async function toggleComplete(t) {

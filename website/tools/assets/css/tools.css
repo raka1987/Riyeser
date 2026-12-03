@@ -335,3 +335,57 @@ dialog .dlg-actions { display: flex; gap: 8px; justify-content: flex-end; paddin
 /* Phase 4: footer links at least 24 px to tap (WCAG 2.2) */
 .site-footer nav a { display: inline-block; padding: 2px 0; min-height: 24px; line-height: 20px; }
 details > summary { min-height: 24px; padding: 3px 0; }
+
+/* Downloaded (installed) tool = a Riyeser program window. Same frame as Bookings, POS, Invoices and the Pro Tools
+   (riyeser-pro-tools rpro/static/app.css + pro.css): white menu with the wordmark, the program's icon and name,
+   a coloured top edge, a top bar with the status pill and Help, and the page on the grey program background. */
+.app-frame body { background: var(--r-bg, #f1f3f6); color: var(--r-ink, #0f1d3d); font-size: 14px; }
+.app-frame .app-layout { display: flex; min-height: 100vh; }
+.app-frame .side { width: 248px; flex-shrink: 0; position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: 0 10px 24px;
+  background: #fff; border-right: 1px solid var(--r-border, #e2e6ec); border-top: 4px solid var(--edge, var(--blue)); display: flex; flex-direction: column; }
+.app-frame .side .wm { display: block; padding: 18px 8px 4px; }
+.app-frame .side .wm img { display: block; height: 30px; width: auto; }
+.app-frame .side .brand { display: flex; align-items: center; gap: 11px; padding: 10px 8px 16px; color: var(--r-ink, #0f1d3d); font-weight: 700; font-size: 15.5px; text-decoration: none; }
+.app-frame .side .brand img { border-radius: 10px !important; flex: none; }
+.app-frame .side .brand small { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; font-weight: 500; font-size: 11.5px; color: var(--r-muted, #5b6780); }
+.app-frame .side .ed-pill { display: inline-block; padding: 0 6px; border-radius: 999px; background: var(--r-ok-soft, #e3f6e9); color: var(--r-ok, #137333); font-weight: 700; font-size: 10.5px; line-height: 16px; }
+.app-frame .side nav { display: flex; flex-direction: column; gap: 2px; }
+.app-frame .side .home { display: flex; align-items: center; gap: 10px; padding: 8px 10px; min-height: 40px; border-radius: 10px; color: #334155; font-weight: 600; font-size: 14px; text-decoration: none; }
+.app-frame .side .home svg { color: #64748b; flex: none; }
+.app-frame .side .home:hover { background: #f1f5f9; color: #334155; }
+.app-frame .side .home.on { background: var(--r-brand-soft, #e6efff); color: var(--r-brand, #0b5cff); }
+.app-frame .side .home.on svg { color: var(--r-brand, #0b5cff); }
+.app-frame .side .side-sep { height: 1px; background: var(--r-border, #e2e6ec); margin: 10px 6px; border: 0; }
+.app-frame .side .side-foot { margin-top: auto; padding: 16px 10px 0; font-size: 12px; color: var(--r-muted, #5b6780); line-height: 1.5; }
+.app-frame .app-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.app-frame .top { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px; min-height: 57px; padding: 10px 28px;
+  background: rgba(255, 255, 255, .92); backdrop-filter: blur(10px); border-bottom: 1px solid var(--r-border, #e2e6ec); }
+.app-frame .top .co { font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-right: auto; }
+.app-frame .top .tlink { color: var(--r-muted, #5b6780); font-weight: 600; font-size: 13.5px; text-decoration: none; }
+.app-frame .top .tlink:hover { color: var(--r-ink, #0f1d3d); }
+.app-frame .lic-pill { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+.app-frame .lic-pill.ok { background: var(--r-ok-soft, #e3f6e9); color: var(--r-ok, #137333); }
+.app-frame .menu-btn { display: none; width: 40px; height: 40px; place-items: center; border: 1px solid var(--r-border, #e2e6ec); background: #fff; border-radius: 10px; color: var(--r-ink, #0f1d3d); cursor: pointer; }
+.app-frame .scrim { display: none; }
+.app-frame .content { padding: 24px 32px 64px; min-width: 0; }
+.app-frame .main.single { padding: 0; max-width: 1440px; margin: 0; }
+/* Program page heading: eyebrow, title, one line. No website extras inside the program. */
+.app-frame .tool-head { margin-bottom: 18px; }
+.app-frame .tool-head > div:first-child:not(.tool-title), .app-frame .tool-head .pills, .app-frame .tool-title .sub { display: none; }
+.app-frame .tool-title .eyebrow { margin: 0 0 4px; font-size: 12.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--edge, var(--blue)); }
+.app-frame .tool-title h1 { font-size: 26px; letter-spacing: -.4px; color: var(--r-ink, #0f1d3d); }
+.app-frame .tool-title .desc { font-size: 14px; color: var(--r-muted, #5b6780); margin-top: 6px; }
+.app-frame .download-panel, .app-frame .site-footer, .app-frame .close-x { display: none !important; }
+.app-frame .how-to { border-radius: 14px; }
+.app-frame .panel { border-color: var(--r-border, #e2e6ec); border-radius: 14px; box-shadow: 0 1px 2px rgba(15, 23, 42, .05), 0 6px 20px rgba(15, 23, 42, .05); }
+.app-frame h1, .app-frame h2, .app-frame h3 { color: var(--r-ink, #0f1d3d); }
+@media (max-width: 900px) {
+  .app-frame .side { position: fixed; left: 0; top: 0; z-index: 40; transform: translateX(-100%); visibility: hidden; transition: transform .2s, visibility .2s; }
+  .app-frame.side-open .side { transform: none; visibility: visible; box-shadow: 0 0 40px rgba(15, 23, 42, .2); }
+  .app-frame.side-open .scrim { display: block; position: fixed; inset: 0; background: rgba(15, 23, 42, .35); z-index: 35; }
+  .app-frame .menu-btn { display: inline-grid; }
+  .app-frame .top { padding: 10px 14px; border-top: 4px solid var(--edge, var(--blue)); }
+  .app-frame .content { padding: 16px; }
+}
+@media (max-width: 420px) { .app-frame .top .co { font-size: 14px; } .app-frame .lic-pill { display: none; } }
+@media print { .app-frame .side, .app-frame .top, .app-frame .scrim { display: none !important; } .app-frame .content { padding: 0; } }
