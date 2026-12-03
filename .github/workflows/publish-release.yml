@@ -125,8 +125,9 @@ jobs:
             @{ id = "desk"; src = "dist\RiyeserDeskAssistant-Setup-*.exe";        out = "RiyeserDeskAssistant-Setup.exe"; name = "Riyeser D*" },
             @{ id = "pdf"; src = "dist-pdf\RiyeserPDF-Setup-*.exe";              out = "RiyeserPDF-Setup.exe";            name = "Riyeser PDF*" },
             @{ id = "services"; src = "dist-services\RiyeserServices-Setup-*.exe";    out = "RiyeserServices-Setup.exe";       name = "As Built*" },
-            # Riyeser Link (formerly Riyeser Team): the same app and release file, so installed copies update in place.
-            @{ id = "team"; src = "dist-team\RiyeserTeam-Setup-*.exe";            out = "RiyeserTeam-Setup.exe";           name = "Riyeser Link [0-9]*" },
+            # Riyeser Link Chat (formerly Riyeser Link, and before that Riyeser Team): the same app and release file, so installed
+            # copies update in place. Windows lists it as "Riyeser Link Chat <version>" since #59 ("Riyeser Link Office" is separate).
+            @{ id = "team"; src = "dist-team\RiyeserTeam-Setup-*.exe";            out = "RiyeserTeam-Setup.exe";           name = "Riyeser Link Chat*" },
             # Riyeser Link Office installs for the whole PC (HKLM), so its installer can add its Windows Firewall rule.
             @{ id = "linkoffice"; src = "dist-linkoffice\RiyeserLinkOffice-Setup-*.exe"; out = "RiyeserLinkOffice-Setup.exe"; name = "Riyeser Link Office*"; machine = $true })
           New-Item -ItemType Directory -Force -Path release | Out-Null
