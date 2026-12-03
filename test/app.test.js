@@ -188,6 +188,38 @@ test('2.7.0 Australian PAYG withholding and New Zealand PAYE from the staff reco
   assert.equal((await call('PUT', `/api/staff/employees/${id}`, { active: false }, admin)).status, 200);
 });
 
+test('2.9.0 New Zealand payday filing: checks, then the myIR file for a pay date, with the IR340 amounts', async () => {
+  // not for Fiji (or Australia)
+  assert.equal((await call('GET', '/api/staff/payroll/payday-filing?pay_date=2031-05-12', null, admin)).status, 400);
+  await call('PUT', '/api/staff/payroll/rules', { payroll_country: 'NZ' }, admin);
+  const k = (await call('POST', '/api/staff/employees', { name: 'Kiri Tāne', username: 'kiri', password: 'staffpass1', role: 'staff', pay_type: 'hourly', pay_rate: 50,
+    tin: '136-410-132', tax_code: 'M', tax_sl: true, start_date: '2031-05-06' }, admin)).data;
+  await call('POST', '/api/staff/timesheets', { user_id: k.id, clock_in: '2031-05-06T09:00', clock_out: '2031-05-06T17:00' }, admin);   // 8 h × $50 = $400
+  const run = (await call('POST', '/api/staff/payroll/runs', { period_start: '2031-05-05', period_end: '2031-05-11', pay_date: '2031-05-12' }, admin)).data;
+  const runId = run.id || (run.run && run.run.id);
+  // no business IRD number or contact details yet: problems, and no file
+  let r = (await call('GET', '/api/staff/payroll/payday-filing?pay_date=2031-05-12', null, admin)).data;
+  assert.ok(r.problems.some(p => /Your business/.test(p.who)), JSON.stringify(r.problems));
+  assert.equal((await call('GET', '/api/staff/payroll/payday-filing?pay_date=2031-05-12&download=1', null, admin)).status, 400);
+  assert.equal((await call('GET', '/api/staff/payroll/payday-filing?pay_date=2031-05-12', null, staff)).status, 403);
+  await call('PUT', '/api/staff/settings', { company_tax_number: '49-091-850', phone: '09 555 0100', email: 'payroll@example.co.nz' }, admin);
+  r = (await call('GET', '/api/staff/payroll/payday-filing?pay_date=2031-05-12', null, admin)).data;
+  assert.deepEqual(r.problems, []); assert.equal(r.lines, 1);
+  // IR340 weekly $400, code M: PAYE 56.00, no student loan under $464; KiwiSaver 3.5% = 14.00; ESCT at 17.5% ((400 + 14) × 52 = $21,528): 2.45, net 11.55
+  assert.deepEqual(r.totals, { lines: 1, gross: 40000, paye: 5600, student_loan: 0, kiwisaver: 1400, employer_net: 1155, esct: 245, deducted: 5600 + 1400 + 1155 + 245 });
+  const res = await fetch(B + '/api/staff/payroll/payday-filing?pay_date=2031-05-12&download=1', { headers: { Cookie: admin } });
+  assert.equal(res.status, 200); assert.match(res.headers.get('content-disposition'), /EI-20310512\.csv/);
+  const [h, d] = (await res.text()).trim().split('\r\n').map(l => l.split(','));
+  assert.equal(h.length, 28); assert.equal(d.length, 27);
+  assert.deepEqual(h.slice(0, 10), ['HEI2', '049091850', '20310512', 'N', 'N', '', 'Administrator', '095550100', 'payroll@example.co.nz', '1']);
+  assert.deepEqual(d, ['DEI', '136410132', 'Kiri Tane', 'M SL', '20310506', '', '20310505', '20310511', 'WK', '800', '40000', '0', '0', '0', '5600', '0', '0', '', '0', '0', '0', '1400', '1155', '245', '0', '0', '0']);
+  // tidy up: void the pay run, the person and the settings
+  assert.equal((await call('DELETE', `/api/staff/payroll/runs/${runId}`, null, admin)).status, 200);
+  await call('PUT', `/api/staff/employees/${k.id}`, { active: false }, admin);
+  await call('PUT', '/api/staff/settings', { company_tax_number: '', phone: '', email: '' }, admin);
+  await call('PUT', '/api/staff/payroll/rules', { payroll_country: 'FJ' }, admin);
+});
+
 test('time clock: any staff member clocks in/out on the office login with their own PIN', async () => {
   // the "office" login is an ordinary staff-level account
   const r = await call('POST', '/api/staff/employees', { name: 'Office PC', username: 'office', password: 'officepass1', role: 'staff' }, admin);
