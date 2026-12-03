@@ -702,7 +702,7 @@
 
   // ---------------------------------------------------------------- 14 reports & settings
   function settings() {
-    const full = LIVE.level >= 3; const zones = [...new Set([LIVE.tz, Intl.DateTimeFormat().resolvedOptions().timeZone, 'Pacific/Fiji', 'Pacific/Auckland', 'Pacific/Tongatapu', 'Pacific/Apia', 'Pacific/Port_Moresby', 'Australia/Adelaide', 'Australia/Darwin', 'Australia/Sydney', 'Australia/Brisbane', 'Australia/Perth', 'UTC'])];
+    const full = LIVE.level >= 3; const zones = [...new Set([LIVE.tz, Intl.DateTimeFormat().resolvedOptions().timeZone, 'Australia/Adelaide', 'Australia/Darwin', 'Australia/Sydney', 'Australia/Brisbane', 'Australia/Perth', 'Pacific/Fiji', 'Pacific/Auckland', 'Pacific/Tongatapu', 'Pacific/Apia', 'Pacific/Port_Moresby', 'UTC'])];
     return frame('reports', `<div class="head"><div><h1>Settings</h1><p>${esc(BIZ)}</p></div></div>
       ${LIVE.desktop ? `<section class="card"><h2>Date and time</h2><p class="small muted" style="margin:0">Bookings use this PC's own date and clock (Windows settings).</p></section>` : ''}
       <section class="card" ${LIVE.desktop ? 'hidden' : ''}><h2>Time zone</h2><p class="small muted" style="margin-top:-4px">Every booking time is in this time zone, on every PC and phone.</p>
@@ -733,7 +733,7 @@
         <div class="pair"><label class="f">Customers can cancel online up to (hours before)<input class="i" id="pg_cancel_hours" type="number" min="0" max="720" value="${p.cancel_hours}"></label>
           <label class="f">Earliest booking (minutes from now)<input class="i" id="pg_notice_minutes" type="number" min="0" max="10080" value="${p.notice_minutes}"></label></div>
         <div class="pair"><label class="f">How far ahead (days)<input class="i" id="pg_days_ahead" type="number" min="1" max="365" value="${p.days_ahead}"></label>
-          <label class="f">Currency<select class="i" id="pg_currency">${['USD', 'FJD', 'AUD', 'NZD'].map((c) => `<option ${c === p.currency ? 'selected' : ''}>${c}</option>`).join('')}</select></label></div>
+          <label class="f">Currency<select class="i" id="pg_currency">${['AUD', 'NZD', 'FJD', 'USD'].map((c) => `<option ${c === p.currency ? 'selected' : ''}>${c}</option>`).join('')}</select></label></div>
         ${chk('show_prices', 'Show prices')}${chk('show_staff', 'Let customers choose who')}${chk('show_contact', 'Show our address and phone')}
         <p class="small muted">Which services are on the page: Set up → Services → "Show on the booking page". ${p.online_services} shown now.</p>
         <div class="actions" style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" onclick="BK.savePage(null)">Save</button>
@@ -758,7 +758,7 @@
       <div class="grid2e"><section class="card"><h2>Most booked</h2><div class="list">${[['Plumbing call-out', 54], ['Haircut', 38], ['Consultation', 21]].map(([n, c]) => `<div class="li"><span class="w"><b>${n}</b></span><span>${c}</span></div>`).join('')}</div></section>
         <section class="card"><h2>How busy each person is</h2><div class="list">${STAFF.map((s, i) => `<div class="li"><span class="w"><b>${esc(s.name)}</b></span><span>${[78, 64, 71][i]}% booked</span></div>`).join('')}</div></section></div>
       <section class="card"><h2>Settings</h2><div class="list"><div class="li"><span class="w"><b>Time zone</b><small>${LIVE ? `${esc(LIVE.tz)}${LIVE.loc ? '' : ' (not saved yet' + (LIVE.locError ? ': ' + esc(LIVE.locError) : '') + ')'}` : 'Pacific/Fiji'}</small></span>
-          ${LIVE && LIVE.level >= 3 ? `<select class="i" style="width:auto" aria-label="Time zone" onchange="BK.setTz(this.value)">${[...new Set([LIVE.tz, Intl.DateTimeFormat().resolvedOptions().timeZone, 'Pacific/Fiji', 'Pacific/Auckland', 'Pacific/Tongatapu', 'Pacific/Apia', 'Pacific/Port_Moresby', 'Australia/Adelaide', 'Australia/Sydney', 'Australia/Brisbane', 'Australia/Perth', 'UTC'])].map((z) => `<option ${z === LIVE.tz ? 'selected' : ''}>${esc(z)}</option>`).join('')}</select>` : '<button class="btn sm">Change</button>'}</div>
+          ${LIVE && LIVE.level >= 3 ? `<select class="i" style="width:auto" aria-label="Time zone" onchange="BK.setTz(this.value)">${[...new Set([LIVE.tz, Intl.DateTimeFormat().resolvedOptions().timeZone, 'Australia/Adelaide', 'Australia/Sydney', 'Australia/Brisbane', 'Australia/Perth', 'Pacific/Fiji', 'Pacific/Auckland', 'Pacific/Tongatapu', 'Pacific/Apia', 'Pacific/Port_Moresby', 'UTC'])].map((z) => `<option ${z === LIVE.tz ? 'selected' : ''}>${esc(z)}</option>`).join('')}</select>` : '<button class="btn sm">Change</button>'}</div>
         <div class="li"><span class="w"><b>Cancellation and no-show wording</b><small>Shown on your booking page</small></span><button class="btn sm">Edit</button></div>
         <div class="li"><span class="w"><b>Notifications to staff</b><small>New assignment, changes and cancellations: on their phone and by email</small></span><button class="btn sm">Edit</button></div></div>
         <details style="margin-top:8px"><summary class="small" style="cursor:pointer;min-height:44px;display:flex;align-items:center">Advanced</summary><p class="small muted">Booking reference format, how long cancelled bookings are kept, export.</p></details></section>`);

@@ -155,11 +155,11 @@ function frShowBusiness() {
   FR.screen = 'business';
   bridge.call('firstrun:step', 'business').catch(() => {});
   const c = FR.info.company || {};
-  const cur = c.currency || FR.info.countryCurrency[c.country] || 'FJD';
+  const cur = c.currency || FR.info.countryCurrency[c.country || 'Australia'] || 'AUD';
   wiz(`${frSteps(3)}<h1>Your business</h1><p class="wsub">Every Riyeser program on this PC uses these on invoices, receipts and payslips. Change them any time under <b>Company</b>.</p>
     <form id="frbiz"><div class="frbiz"><div class="wgrid">
       ${field('name', 'Business name', c.name, 'required maxlength="120" autocomplete="organization"')}
-      <label class="wf"><span>Country</span><select name="country">${COUNTRIES.map((x) => `<option${(c.country || 'Fiji') === x ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
+      <label class="wf"><span>Country</span><select name="country">${COUNTRIES.map((x) => `<option${(c.country || 'Australia') === x ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
       <label class="wf"><span>Currency</span><select name="currency">${FR.info.currencies.map(([k, n]) => `<option value="${esc(k)}"${k === cur ? ' selected' : ''}>${esc(k)} · ${esc(n)}</option>`).join('')}</select></label>
       ${field('tax_number', 'Tax number (ABN / TIN), if any', c.tax_number, 'maxlength="40"')}
     </div>
