@@ -457,7 +457,7 @@ test('daily timesheets report: sent to the people ticked for it', async () => {
     const r = await call('POST', '/api/staff/email/report', { kind: 'timesheets_daily' }, admin);
     assert.equal(r.status, 200, JSON.stringify(r.data)); assert.deepEqual(r.data.sent_to, ['office@club.test']);
     const t0 = Date.now(); while (!got.length && Date.now() - t0 < 4000) await new Promise(x => setTimeout(x, 50));
-    assert.match(got[0].body, /Daily timesheets/);
+    assert.match(got[0].body.replace(/=\n/g, ''), /Daily timesheets/);   // quoted-printable soft line breaks
   } finally { smtp.close(); }
 });
 

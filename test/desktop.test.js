@@ -27,7 +27,9 @@ after(async () => {
 
 test('desktop: first run asks the owner to create the Super admin login, once', async () => {
   assert.ok(!fs.existsSync(path.join(DATA_DIR, 'FIRST_RUN_ADMIN_PASSWORD.txt')));     // no password left lying in a file
-  assert.deepEqual((await call('GET', '/api/public/setup')).data, { setup_needed: true, desktop: true });
+  const su = (await call('GET', '/api/public/setup')).data;   // 2.8.0 asks the country too, Australia first
+  assert.equal(su.setup_needed, true); assert.equal(su.desktop, true); assert.equal(su.country, 'AU');
+  assert.deepEqual(su.countries.map(c => c.id).sort(), ['AU', 'FJ', 'NZ']);
   assert.equal((await call('POST', '/api/public/setup', { name: 'Owner', username: 'owner', password: 'short', password2: 'short' })).status, 400);
   assert.equal((await call('POST', '/api/public/setup', { name: 'Owner', username: 'owner', password: 'ownerpass1', password2: 'different1' })).status, 400);
   const r = await call('POST', '/api/public/setup', { name: 'Owner', username: 'Owner', password: 'ownerpass1', password2: 'ownerpass1', company_name: 'Example Co Ltd' });
