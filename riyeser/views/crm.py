@@ -72,6 +72,37 @@ def _contact_for(db, f):
     return cid, True
 
 
+@bp.route("/tasks")
+def tasks():
+    """Next steps (call-backs) still to do: mine by default, overdue first."""
+    from datetime import date, timedelta
+    from .today import visible_kinds
+    db = get_db()
+    who = request.args.get("who", "me")
+    today = g.get("today") or date.today().isoformat()
+    kinds = visible_kinds() or ["none"]
+    where = [f"c.kind IN ({','.join('?' * len(kinds))})", "n.follow_up_on IS NOT NULL", "n.done_at IS NULL"]
+    args = list(kinds)
+    if who == "me":
+        where.append("(n.assigned_to=? OR (n.assigned_to IS NULL AND n.user_id=?))")
+        args += [_uid(), _uid()]
+    elif who != "all" and opt_int(who):
+        where.append("n.assigned_to=?")
+        args.append(opt_int(who))
+    rows = db.execute(
+        "SELECT n.*, c.name cname, c.phone cphone, c.kind ckind, a.full_name afull, a.username aname, d.title dtitle"
+        " FROM contact_notes n JOIN contacts c ON c.id=n.contact_id LEFT JOIN users a ON a.id=n.assigned_to"
+        " LEFT JOIN deals d ON d.id=n.deal_id WHERE " + " AND ".join(where) + " ORDER BY n.follow_up_on, n.id",
+        args).fetchall()
+    soon = (date.fromisoformat(today) + timedelta(days=14)).isoformat()
+    groups = [("Overdue", [r for r in rows if r["follow_up_on"] < today]),
+              ("Today", [r for r in rows if r["follow_up_on"] == today]),
+              ("Next two weeks", [r for r in rows if today < r["follow_up_on"] <= soon]),
+              ("Later", [r for r in rows if r["follow_up_on"] > soon])]
+    return render_template("crm/tasks.html", groups=groups, who=who, people=crm.users(db), today=today,
+                           total=len(rows))
+
+
 @bp.route("/deal/new", methods=["GET", "POST"])
 @guarded
 def new():
@@ -117,7 +148,7 @@ def edit(did):
         flash("Deal saved.", "ok")
         return redirect(url_for("crm.pipeline"))
     return render_template("crm/deal.html", d=d, c=None, customers=[], people=crm.users(db), stages=crm.STAGES,
-                           sources=crm.SOURCES, back=None)
+                           sources=crm.SOURCES, back=None, log_kinds=crm.LOG_KINDS)
 
 
 @bp.route("/deal/<int:did>/move", methods=["POST"])

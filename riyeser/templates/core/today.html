@@ -40,8 +40,8 @@
 {% endif %}
 
 {% if follow_ups is defined %}
-<div class="card td-card"><h3>Follow-ups due{% if follow_ups %} <span class="cnt">{{ follow_ups|length }}</span>{% endif %}</h3>
-{% if follow_ups %}<ul class="td-list">{% for n in follow_ups %}<li><a class="row" href="{{ url_for('contacts.view', cid=n.contact_id) }}#notes"><div class="main"><b>{{ n.cname }}</b><span>{% if n.follow_up_on < today %}<span class="neg" style="display:inline">was due {{ n.follow_up_on }}</span>{% else %}today{% endif %} · {{ n.note }}</span></div></a>
+<div class="card td-card"><h3>Follow-ups due{% if follow_ups %} <span class="cnt">{{ follow_ups|length }}</span>{% endif %}{% if can('sales') %}<a href="{{ url_for('crm.tasks') }}">My tasks →</a>{% endif %}</h3>
+{% if follow_ups %}<ul class="td-list">{% for n in follow_ups %}<li><a class="row" href="{{ url_for('contacts.view', cid=n.contact_id) }}#notes"><div class="main"><b>{{ n.cname }}</b><span>{% if n.follow_up_on < today %}<span class="neg" style="display:inline">was due {{ n.follow_up_on }}</span>{% else %}today{% endif %} · {{ n.note }}{% if n.assigned_to and user and n.assigned_to != user.id %} · for {{ n.afull or n.aname }}{% endif %}</span></div></a>
 {% if can('sales' if n.ckind == 'customer' else 'purchases', 2) %}<form method="post" action="{{ url_for('contacts.note_done', cid=n.contact_id, nid=n.id) }}"><input type="hidden" name="back" value="today"><button class="btn sm" title="Mark this follow-up done">Done</button></form>{% endif %}</li>{% endfor %}</ul>
 {% else %}<p class="td-empty">No calls or follow-ups due. Add one from a customer's page ("Call back on…").</p>{% endif %}</div>
 {% endif %}

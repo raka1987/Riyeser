@@ -58,8 +58,10 @@ def contact_page(db, c, show="all"):
                               short="BK", title=b["service"] or b["title"] or "Booking", booking=b, amount=None,
                               link=url_for("core.bookings_app") if not f["bookings_here"] else
                               url_for("bookings.edit", bid=b["id"])))
-    notes = db.execute("SELECT n.*, u.full_name ufull, u.username uname, d.full_name dfull, d.username dname"
+    notes = db.execute("SELECT n.*, u.full_name ufull, u.username uname, d.full_name dfull, d.username dname,"
+                       " a.full_name afull, a.username aname"
                        " FROM contact_notes n LEFT JOIN users u ON u.id=n.user_id LEFT JOIN users d ON d.id=n.done_by"
+                       " LEFT JOIN users a ON a.id=n.assigned_to"
                        " WHERE n.contact_id=? ORDER BY n.date DESC, n.id DESC", (c["id"],)).fetchall()
     for n in notes:
         items.append(dict(date=n["date"], sort=f"{n['date']} {n['created_at']}", group="notes", dot="note", short="N",
@@ -92,7 +94,7 @@ def contact_page(db, c, show="all"):
         db.commit()   # what sync worked out from the quotes is kept
         if c["owner_id"]:
             owner = db.execute("SELECT full_name, username FROM users WHERE id=?", (c["owner_id"],)).fetchone()
-    return dict(deals=deals, owner=owner, stage_names=dict(crm.STAGES),
+    return dict(deals=deals, owner=owner, people=crm.users(db), log_kinds=crm.LOG_KINDS, stage_names=dict(crm.STAGES),
                 items=shown, counts=counts, show=show, shows=[s for s in SHOW if s[0] != "bk" or bks],
                 balance=owed, overdue=overdue, paid_year=paid_year, year_from=year_from, last=last,
                 last_ago=last_ago, follow=follow, today=today, doc_link=doc_link,

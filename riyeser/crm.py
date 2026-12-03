@@ -10,6 +10,7 @@ STAGES = [("new", "New lead"), ("contacted", "Contacted"), ("visit", "Site visit
           ("won", "Won"), ("lost", "Lost")]
 STAGE_NAMES = dict(STAGES)
 OPEN = ("new", "contacted", "visit", "quoted")
+LOG_KINDS = [("call", "Called"), ("message", "Left a message"), ("visit", "Visited"), ("email", "Emailed")]
 SOURCES = ("Website", "Phone call", "Walk-in", "Referral", "Repeat customer", "Facebook", "Google", "Other")
 STALLED_DAYS = 7   # an open deal with nothing logged for this long shows as stalled
 
@@ -26,6 +27,12 @@ def ensure_tables(db):
         created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')))""")
     db.execute("CREATE INDEX IF NOT EXISTS deals_contact ON deals(contact_id)")
     db.execute("CREATE INDEX IF NOT EXISTS deals_stage ON deals(stage)")
+    notes = {r["name"] for r in db.execute("PRAGMA table_info(contact_notes)")}
+    for col, ddl in (("assigned_to", "INTEGER REFERENCES users(id)"),   # whose task the call-back is
+                     ("kind", "TEXT"),                                  # NULL/note, call, message, visit, email
+                     ("deal_id", "INTEGER REFERENCES deals(id)")):      # the deal it's about, if any
+        if col not in notes:
+            db.execute(f"ALTER TABLE contact_notes ADD COLUMN {col} {ddl}")
     have = {r["name"] for r in db.execute("PRAGMA table_info(contacts)")}
     for col, ddl in (("owner_id", "INTEGER REFERENCES users(id)"),   # who looks after this customer
                      ("source", "TEXT"),                              # how they found you
@@ -118,7 +125,9 @@ def worth(d):
 
 DEAL_SQL = ("SELECT d.*, c.name cname, c.phone cphone, c.email cemail, q.number qnumber, q.total qtotal,"
             " u.full_name ufull, u.username uname,"
-            " (SELECT MAX(n.created_at) FROM contact_notes n WHERE n.contact_id=d.contact_id) last_note"
+            " (SELECT MAX(n.created_at) FROM contact_notes n WHERE n.contact_id=d.contact_id) last_note,"
+            " (SELECT n.follow_up_on || ' · ' || n.note FROM contact_notes n WHERE n.deal_id=d.id"
+            "  AND n.follow_up_on IS NOT NULL AND n.done_at IS NULL ORDER BY n.follow_up_on LIMIT 1) next_step"
             " FROM deals d JOIN contacts c ON c.id=d.contact_id LEFT JOIN documents q ON q.id=d.quote_id"
             " LEFT JOIN users u ON u.id=d.owner_id")
 
