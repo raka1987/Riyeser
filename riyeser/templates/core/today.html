@@ -46,6 +46,15 @@
 {% else %}<p class="td-empty">No calls or follow-ups due. Add one from a customer's page ("Call back on…").</p>{% endif %}</div>
 {% endif %}
 
+{% if suggested is defined %}
+<div class="card td-card"><h3>Suggested follow-ups{% if suggested %} <span class="cnt">{{ suggested|length }}</span>{% endif %}<a href="{{ url_for('follow_ups.rules') }}">Rules →</a></h3>
+{% if suggested %}<ul class="td-list">{% for s in suggested %}<li><a class="row" href="{{ url_for('documents.view', doc_id=s.doc_id) if s.doc_id else url_for('contacts.view', cid=s.contact_id) }}"><div class="main"><b>{{ s.cname }}</b><span class="wrap">{% if s.rule == 'overdue' %}<span class="neg" style="display:inline">{{ s.detail }}</span>{% else %}{{ s.detail }}{% endif %}{% if s.cphone %} · {{ s.cphone }}{% endif %}</span></div></a>
+{% if can('sales', 2) %}<div class="fu-acts">{% if s.cemail %}<a class="btn sm" href="{{ url_for('follow_ups.email', key=s.key) }}" title="Check the email, then send it">Email</a>{% endif %}
+<form method="post" action="{{ url_for('follow_ups.done') }}"><input type="hidden" name="key" value="{{ s.key }}"><button class="btn sm" title="You've followed this up (rang, texted, saw them): note it on their page">Done</button></form>
+<form method="post" action="{{ url_for('follow_ups.skip') }}"><input type="hidden" name="key" value="{{ s.key }}"><button class="btn sm" title="Not this one. It comes back only at its next stage">Skip</button></form></div>{% endif %}</li>{% endfor %}</ul>
+{% else %}<p class="td-empty">Nothing to chase: no quotes waiting too long, and no invoices due soon or overdue.</p>{% endif %}</div>
+{% endif %}
+
 {% if bookings is defined %}
 <div class="card td-card"><h3>Today's bookings{% if bookings %} <span class="cnt">{{ bookings|length }}</span>{% endif %}<a href="{{ url_for('core.bookings_app') if product.bookings_separate else url_for('bookings.calendar') }}">Calendar →</a></h3>
 {% if bookings %}<ul class="td-list">{% for b in bookings %}<li><a class="row" href="{{ url_for('core.bookings_app') if product.bookings_separate else url_for('bookings.edit', bid=b.id) }}"><span class="when">{{ b.starts_at[11:16] }}</span><div class="main"><b>{{ b.customer or b.title or 'Booking' }}</b><span>{{ b.service or b.title or '' }}{% if b.resource %} · {{ b.resource }}{% endif %}</span></div>
