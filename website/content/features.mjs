@@ -179,8 +179,8 @@ export const FEATURES = [
   ['payroll', 'Payslips with year-to-date totals: print, PDF or email', 'available', W, 'offline', 'Payroll', 'module/payroll pdf.js, mailer.js'],
   ['payroll', 'Annual and sick leave balances', 'available', W, 'offline', 'Payroll', 'module/payroll README'],
   ['payroll', 'A backup every day (the last 30 kept)', 'available', W, 'offline', 'Payroll', 'module/payroll README'],
-  ['payroll', 'Australian payroll (PAYG tables, superannuation, Single Touch Payroll)', 'no', [], 'online', '—', 'module/payroll (no PAYG/super/STP)'],
-  ['payroll', 'New Zealand payroll (PAYE, KiwiSaver, payday filing)', 'no', [], 'online', '—', 'module/payroll (no KiwiSaver)'],
+  ['payroll', 'Single Touch Payroll (STP) reporting to the ATO', 'no', [], 'online', '—', 'module/payroll 2.8 (PAYG and super yes, no STP)'],
+  ['payroll', 'New Zealand payday filing to Inland Revenue', 'no', [], 'online', '—', 'module/payroll 2.8 (PAYE and KiwiSaver yes, no payday filing)'],
   // POS
   ['pos', 'Retail setup: product tiles, barcode search, held sales', 'available', W, 'offline', 'POS', 'riyeser/templates/pos/front.html'],
   ['pos', 'Restaurant setup: tables, kitchen dockets (printed or on screen) and takeaway', 'available', W, 'offline', 'POS', 'riyeser/templates/pos/front.html, docket.html'],
