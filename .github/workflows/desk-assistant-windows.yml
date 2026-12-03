@@ -227,7 +227,7 @@ jobs:
           Start-Process -FilePath $central.FullName -ArgumentList "--self-test-ui=$ui" -Wait
           $u = Get-Content $ui -Raw | ConvertFrom-Json
           $u.tiles | Format-Table name, line -AutoSize | Out-String | Write-Host
-          foreach ($n in @("Documents", "PDF Plus", "As Built", "Link Chat", "Link Office", "Add a program")) { if (-not ($u.tiles | Where-Object name -eq $n)) { throw "Riyeser Central's home screen has no $n tile" } }
+          foreach ($n in @("Documents", "PDF Plus", "As Built", "Link", "Link Office", "Add a program")) { if (-not ($u.tiles | Where-Object name -eq $n)) { throw "Riyeser Central's home screen has no $n tile" } }
           if ($u.errors.Count) { throw "Riyeser Central's home screen had errors: $($u.errors -join ' | ')" }
           if ($u.hscroll) { throw "Riyeser Central's home screen scrolls sideways" }
           Copy-Item "$env:RUNNER_TEMP\central-ui.png" dist-central\ -ErrorAction SilentlyContinue
