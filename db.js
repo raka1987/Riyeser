@@ -161,7 +161,7 @@ const DEFAULT_SETTINGS = {
   payroll_country: 'FJ',
   fund_rates_checked: '',         // who ticked "I've checked these rates" and when ({"by","at"}); '' = not yet (Fiji: not needed)
   fnpf_employee_rate: '8',        // %
-  fnpf_employer_rate: '10',       // %
+  fnpf_employer_rate: '8',        // % (FNPF: 8% employer is compulsory from 1 Aug 2026 to 31 Jul 2027; was 10%)
   // Annual PAYE brackets — VERIFY against current FRCS tables before using for real payroll.
   // 2.5.0 Pay rules (payrules.js): overtime, weekend / night rates and public holidays. Generic starting values for any
   // country, NOT any country's law: they change nobody's pay until an admin checks them and ticks "I've checked these rules".
@@ -171,7 +171,13 @@ const DEFAULT_SETTINGS = {
     { from: 0, to: 30000, rate: 0 },
     { from: 30000, to: 50000, rate: 18 },
     { from: 50000, to: 270000, rate: 20 },
-    { from: 270000, to: null, rate: 33 },
+    { from: 270000, to: 300000, rate: 33 },   // 2.8.1 FRCS's full resident table (frcs.org.fj Tax rates, from 2024)
+    { from: 300000, to: 350000, rate: 34 },
+    { from: 350000, to: 400000, rate: 35 },
+    { from: 400000, to: 450000, rate: 36 },
+    { from: 450000, to: 500000, rate: 37 },
+    { from: 500000, to: 1000000, rate: 38 },
+    { from: 1000000, to: null, rate: 39 },
   ]),
 };
 // S56: the pay run that paid a leave record (leave entered after its dates were paid goes in the next pay run)
@@ -184,6 +190,10 @@ for (const [t, c] of [['payroll_runs', "note TEXT DEFAULT ''"], ['users', "end_d
 // payslips keep the overtime / holiday lines and their pay
 // 2.6.0 a person's own KiwiSaver rate (NULL = the company's; -1 = not in KiwiSaver)
 try { db.exec('ALTER TABLE users ADD COLUMN fund_ee_rate REAL'); } catch { /* already there */ }
+// 2.8.1 New Zealand ESCT: a person's own ESCT rate (NULL = worked out by Payroll), the rate fixed for each tax year once a
+// pay run is finalised, and the ESCT on each payslip
+for (const [t, c] of [['users', 'esct_rate REAL'], ['payslips', 'esct REAL DEFAULT 0']]) { try { db.exec(`ALTER TABLE ${t} ADD COLUMN ${c}`); } catch { /* already there */ } }
+db.exec('CREATE TABLE IF NOT EXISTS esct_rates (user_id INTEGER NOT NULL, tax_year TEXT NOT NULL, rate REAL NOT NULL, threshold REAL, basis TEXT, PRIMARY KEY (user_id, tax_year))');
 // 2.7.0 each person's tax details (taxcalc.js), used when the payroll country is Australia or New Zealand.
 // Australia, from their TFN declaration: tax-free threshold claimed (NULL = yes), resident or foreign, Medicare levy
 // exemption (none / half / full), a study or training support loan, and "applied for a TFN". New Zealand, from their

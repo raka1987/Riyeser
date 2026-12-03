@@ -87,3 +87,17 @@ test('Australian super stops at the maximum contributions base (ATO example: Mic
   // Fiji and New Zealand have no cap here
   assert.equal(F.contributions('NZ', pay(100000), { ee: 3.5, er: 3.5 }, {}, { date: '2027-05-17', base: 500000 }).employer, 3500);
 });
+
+test('ESCT (Inland Revenue 2026-27): the bands, and the IR340 weekly $500 row (3.5% = $17.50 → $17 × rate, truncated to cents)', () => {
+  for (const [rate, esct] of [[10.5, 1.78], [17.5, 2.97], [30, 5.1], [33, 5.61], [39, 6.63]]) assert.equal(F.esctOf(17.5, rate), esct, `${rate}%`);
+  // the specification's worked examples
+  assert.equal(F.esctOf(79.04, 17.5), 13.82); assert.equal(F.esctOf(39.52, 17.5), 6.82);
+  assert.equal(F.esctRateFor(54216), 17.5); assert.equal(F.esctRateFor(14425.88), 10.5); assert.equal(F.esctRateFor(23577.43), 17.5); assert.equal(F.esctRateFor(38625), 17.5);
+  assert.equal(F.esctRateFor(18720), 10.5); assert.equal(F.esctRateFor(18721), 17.5); assert.equal(F.esctRateFor(64200), 17.5); assert.equal(F.esctRateFor(93720), 30);
+  assert.equal(F.esctRateFor(216000), 33); assert.equal(F.esctRateFor(216001), 39);
+  assert.equal(F.nzYearStart('2026-12-03'), '2026-04-01'); assert.equal(F.nzYearStart('2027-03-31'), '2026-04-01'); assert.equal(F.nzYearStart('2027-04-01'), '2027-04-01');
+});
+
+test('Fiji starts at FNPF 8% employer (compulsory rate from 1 Aug 2026)', () => {
+  assert.equal(F.presetFor('FJ', {}, 'AU').fnpf_employer_rate, '8'); assert.equal(F.presetFor('FJ', {}, 'AU').fnpf_employee_rate, '8');
+});

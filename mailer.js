@@ -295,6 +295,8 @@ module.exports = function mailer(app, h) {
       ...(ded.length ? ded.map(d => [d.name, '-' + money(d.amount)]) : +p.other_deductions ? [['Other deductions', '-' + money(p.other_deductions)]] : []),
       Object.assign(['Net pay', money(p.net)], { bold: true, big: true, rule: true }),
       Object.assign([`Paid by your employer on top: ${L.fund}`, money(p.fnpf_employer)], { gray: true }),
+      // 2.8.1 New Zealand: ESCT comes off the employer's KiwiSaver contribution (paid to Inland Revenue)
+      ...(+p.esct ? [Object.assign(['ESCT taken from it (paid to Inland Revenue)', '-' + money(p.esct)], { gray: true })] : []),
       ...(p.ytd ? [{ heading: `Year to date (${p.ytd.year})` }, ['Gross pay', money(p.ytd.gross)], [L.tax_long, money(p.ytd.paye)], [`${L.fund} total`, money(p.ytd.fnpf_total)], ['Net pay', money(p.ytd.net)],
         ['Annual leave', `${p.ytd.annual_taken} taken, ${p.ytd.annual_left} left`], ['Sick leave', `${p.ytd.sick_taken} taken, ${p.ytd.sick_left} left`]] : [])];
     const b = brandNow();
