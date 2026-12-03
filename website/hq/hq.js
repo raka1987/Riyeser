@@ -38,7 +38,7 @@
   const ROLE_NAMES = Object.fromEntries(ROLES);
   const roleName = (r) => ROLE_NAMES[r] || (r && String(r).startsWith('c_') ? 'Custom role' : r);
   // The paid programs A to Z (as everywhere else). 'calls' is Riyeser Link Chat (chat only for now; calls and Link Office are off, 3 Dec 2026).
-  // Riyeser Estimate ('estimate'): free for 90 days from first use, then US$20 a month (not part of any bundle).
+  // Riyeser Estimate ('estimate'): shares the Pro Tools plan's 90-day trial (businesses from before 3 Dec 2026 keep its first-use trial).
   const MODULES = [['basic', 'Accounting Basics'], ['plus', 'Accounting Plus'], ['bookings', 'Bookings'], ['calls', 'Riyeser Link Chat'], ['payroll', 'Payroll'], ['pos', 'POS'], ['as_built', 'As Built'], ['estimate', 'Riyeser Estimate']];
   const modName = (m) => (MODULES.find((x) => x[0] === m) || [m, m])[1];
   // Prices: US dollars a month per business (the same as riyeser_price() in team-chat.sql and website/prices.mjs).

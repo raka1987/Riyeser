@@ -20,6 +20,10 @@ If a decision here changes, update this file **in the same pull request**.
 \* The first 500 businesses that pay, for their first 12 months.
 - Any program of a plan brings the whole plan. Each plan includes **5 users**; **US$5 a month** each extra user, per plan.
 - POS: **2 registers** included, **US$15** each extra; unlimited cashiers; multi-branch coming soon.
+- **One free trial per plan** (owner, 3 Dec 2026): every program in a plan shares the plan's 90 days, from when the business
+  starts that plan's trial (or joined, for businesses made from Riyeser Central), so a business can try them all at once.
+  Riyeser Estimate is no exception any more: only businesses that existed before the change keep its old "90 days from first
+  use" (`estimate_first_use_business` in team-chat.sql). Don't add a trial that starts on its own for one program.
 - Extra companies in Accounting: US$10 a month each. Yearly = 10 months for 12. Every paid program: free for 90 days,
   no card. Free forever: Riyeser Central and the Free Tools. **No bundles.**
 - The US$1 **payment test** (`payment_test`) is for Riyeser's HQ Owner only, to try real payments; it switches nothing on.

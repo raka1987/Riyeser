@@ -8593,9 +8593,11 @@ do $$ begin
 end $$;
 
 -- ---------------------------------------------------------------- Riyeser Estimate (licence module 'estimate')
--- Measure jobs on a plan, a photo or the map, and turn them into quotes. Free for 90 days from FIRST USE: the trial
--- starts the first time Riyeser Central reports the program on one of the business's PCs (report_programs), and the
--- program itself keeps its own first-use date on the PC until then. After the trial it's US$20 a month with 3 users
+-- Measure jobs on a plan, a photo or the map, and turn them into quotes. One trial per plan (owner, 3 Dec 2026): Estimate
+-- shares its plan's 90 days (Pro Tools), like every other program, so a business can try everything in a plan at once.
+-- Businesses that already existed when this changed (estimate_first_use_business) keep the old rule: 90 days from FIRST
+-- USE, starting the first time Riyeser Central reports the program on one of the business's PCs (report_programs), the
+-- program itself keeping its own first-use date on the PC until then. After the trial it's US$20 a month with 3 users
 -- included (riyeser_price('estimate'); extra users US$7), billed like the other paid programs; not in any bundle.
 -- Safe to run again: only adds 'estimate' to the allowed programs and starts trials that haven't started.
 alter table public.company_modules drop constraint if exists company_modules_module_check;
@@ -8603,10 +8605,19 @@ alter table public.company_modules add constraint company_modules_module_check  
   check (module in ('basic', 'plus', 'payroll', 'pos', 'bookings', 'as_built', 'calls', 'estimate', 'pro_assets', 'pro_desk', 'pro_sign',
                     'pro_inspect', 'pro_vault', 'pro_reports', 'pro_fleet', 'pro_compliance', 'pro_automate', 'pro_draw', 'payment_test'));
 
+-- When "one trial per plan" went live (the first time this file ran with it). Businesses made before then keep Estimate's
+-- first-use trial; businesses made from then on share their plan's trial. Never moved by a re-run.
+insert into public.riyeser_once (key) values ('estimate_trial_with_plan') on conflict (key) do nothing;
+create or replace function public.estimate_first_use_business(ws uuid) returns boolean
+  language sql stable security definer set search_path = public as $$
+  select coalesce((select w.created_at < o.at from workspaces w, riyeser_once o
+                   where w.id = ws and o.key = 'estimate_trial_with_plan'), true) $$;
+revoke all on function public.estimate_first_use_business(uuid) from public, anon, authenticated;
+
 create or replace function public.company_modules_first_use() returns trigger
   language plpgsql security definer set search_path = public as $$
 begin
-  if coalesce(new.programs, '[]'::jsonb) @> '[{"id": "estimate"}]'::jsonb then
+  if coalesce(new.programs, '[]'::jsonb) @> '[{"id": "estimate"}]'::jsonb and public.estimate_first_use_business(new.workspace_id) then
     insert into company_modules (workspace_id, module, status, trial_ends)
       values (new.workspace_id, 'estimate', 'trial', current_date + 90)
       on conflict (workspace_id, module) do nothing;
@@ -8620,7 +8631,7 @@ create trigger company_modules_first_use after insert or update of programs on p
 -- PCs that already have Riyeser Estimate: start their business's trial today (never shortens one already running)
 insert into public.company_modules (workspace_id, module, status, trial_ends)
   select distinct d.workspace_id, 'estimate', 'trial', current_date + 90 from public.devices d
-  where coalesce(d.programs, '[]'::jsonb) @> '[{"id": "estimate"}]'::jsonb
+  where coalesce(d.programs, '[]'::jsonb) @> '[{"id": "estimate"}]'::jsonb and public.estimate_first_use_business(d.workspace_id)
   on conflict (workspace_id, module) do nothing;
 
 -- ================================================================ Online connections: where it stands, and "Send a test"
@@ -13944,7 +13955,9 @@ begin
   if m.status = 'available' then
     return json_build_object('status', 'available', 'active', false, 'trial_ends', null, 'paid_until', null, 'days_left', null, 'trial_days', 90);
   end if;
-  if m.module is null and mod = 'estimate' then
+  -- Riyeser Estimate shares its plan's trial; only businesses from before that (estimate_first_use_business) count it
+  -- from first use, until Central reports it on one of their PCs.
+  if m.module is null and mod = 'estimate' and public.estimate_first_use_business(ws) then
     return json_build_object('status', 'trial', 'active', true, 'trial_ends', null, 'paid_until', null, 'days_left', 90,
                              'starts_on_first_use', true);
   end if;

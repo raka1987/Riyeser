@@ -4310,6 +4310,41 @@ do $$ begin
                      where x ->> 'id' = current_setting('test.est_ws')), 'not started: not listed on trial';
   assert exists (select 1 from json_array_elements(public.hq_licences() -> 'modules') x where x ->> 'module' = 'estimate'), 'Estimate has a row';
 end $$;
+-- ===== One trial per plan (owner, 3 Dec 2026): a business made after the change tries Estimate with the rest of Pro Tools,
+-- over the same 90 days, whenever it first uses it. Businesses from before (like the one above, made 100 days ago) keep
+-- the first-use trial.
+reset role;
+do $$ declare w uuid := gen_random_uuid(); w2 uuid := gen_random_uuid(); s json; b json; begin
+  assert public.estimate_first_use_business(current_setting('test.est_ws')::uuid), 'a business from before keeps the first-use trial';
+  insert into public.workspaces (id, name, status) values (w, 'New Co (one trial per plan)', 'active');
+  assert not public.estimate_first_use_business(w), 'a business made after the change shares its plan''s trial';
+  -- no plan rows (made from Riyeser Central): every program, Estimate too, counts from when the business joined
+  s := public.module_state(w, 'estimate'); b := public.module_state(w, 'basic');
+  assert (s ->> 'starts_on_first_use') is null and (s ->> 'trial_ends')::date = (b ->> 'trial_ends')::date
+    and (s ->> 'trial_ends')::date = current_date + 90, format('Estimate = the rest of Pro Tools: %s / %s', s, b);
+  -- first used 80 days in: no fresh 90 days, it still ends with the plan
+  update public.riyeser_once set at = now() - interval '81 days' where key = 'estimate_trial_with_plan';  -- as if it changed 81 days ago
+  update public.workspaces set created_at = now() - interval '80 days' where id = w;
+  insert into public.devices (id, workspace_id, user_id, programs)
+    values (gen_random_uuid(), w, '11111111-1111-1111-1111-111111111111', '[{"id": "central", "version": "2.0.0"}, {"id": "estimate", "version": "2.12.0"}]');
+  assert not exists (select 1 from public.company_modules where workspace_id = w and module = 'estimate'), 'using Estimate starts no trial of its own';
+  s := public.module_state(w, 'estimate');
+  assert (s ->> 'days_left')::int = 10 and (s ->> 'trial_ends')::date = (public.module_state(w, 'basic') ->> 'trial_ends')::date,
+    format('ends with the plan, 10 days left: %s', s);
+  -- signed up on the website: plans "available" until the owner presses Start free trial; then all of Pro Tools starts together
+  insert into public.workspaces (id, name, status) values (w2, 'Signed up Co (one trial per plan)', 'active');
+  insert into public.company_modules (workspace_id, module, status) select w2, m, 'available' from unnest(public.riyeser_plan_mods('pro')) m;
+  assert (public.module_state(w2, 'estimate') ->> 'status') = 'available', 'not started until the owner starts Pro Tools';
+  update public.company_modules set status = 'trial', trial_ends = current_date + 90 where workspace_id = w2 and status = 'available';  -- what start_plan_trial does
+  assert (public.module_state(w2, 'estimate') ->> 'trial_ends')::date = (public.module_state(w2, 'basic') ->> 'trial_ends')::date, 'Estimate starts with Pro Tools';
+  insert into public.devices (id, workspace_id, user_id, programs)
+    values (gen_random_uuid(), w2, '11111111-1111-1111-1111-111111111111', '[{"id": "estimate", "version": "2.12.0"}]');
+  assert (public.module_state(w2, 'estimate') ->> 'trial_ends')::date = current_date + 90, 'first use doesn''t move it';
+  delete from public.devices where workspace_id in (w, w2); delete from public.company_modules where workspace_id in (w, w2);
+  update public.workspaces set status = 'closed' where id in (w, w2);   -- kept (the audit trail points at them), closed
+  update public.riyeser_once set at = now() where key = 'estimate_trial_with_plan';
+end $$;
+set role authenticated;
 -- ===== Ring groups with chosen members: only the chosen ring; skipped statuses; order and rotate; what happens if
 -- nobody answers; numbers don't clash; the upgrade keeps the branch's people and asks once; other businesses can't see.
 reset role;
