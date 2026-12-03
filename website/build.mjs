@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { helpGuides } from './help.mjs';
+import { troubleshoot } from './content/troubleshoot.mjs';
 import { developerPages, DEV_PAGES } from './developers.mjs';
 import { connectSection, connectTeaser } from './connect.mjs';
 import { minifyDir, minifyHtml } from './minify.mjs';
@@ -1705,7 +1706,7 @@ box.addEventListener('keydown',function(e){if(e.key==='Enter'){var a=out.querySe
       const G = guides(up);
       const popular = G.flatMap((g) => g.groups.flatMap((grp) => grp.items.filter((it) => it[3]).map((it) => [g, it]))).filter((_, i) => i % 2 === 0).slice(0, 8);
       return `
-${bandHero({ eyebrow: 'Help Centre', title: 'How can we help?', img: 'blueprint.webp', up, extra: `<div class="hres-wrap" style="margin-top:22px">${searchBox('Search help — e.g. password, payslip, update, sign a PDF')}<div class="hresults" id="hres"></div></div>` })}
+${bandHero({ eyebrow: 'Help Centre', title: 'How can we help?', img: 'blueprint.webp', up, extra: `<div class="hres-wrap" style="margin-top:22px">${searchBox('Search help — e.g. password, payslip, update, sign a PDF')}<p style="margin-top:14px"><a class="btn p" href="${up}help/fix.html">🛠 Help me fix a problem</a></p><div class="hresults" id="hres"></div></div>` })}
 <section class="c" style="padding-top:40px;padding-bottom:20px">
   <h2 class="sr-only">Guides by program</h2>
   <div class="hcats">${G.map((g) => `<a class="hcat" href="${up}help/${g.id}.html"><div>${g.id === 'start' ? li('rocket') : `<div class="icon" style="width:48px;height:48px;margin-bottom:12px">${gIcon(g, up)}</div>`}<h3>${esc(gName(g))}</h3><p>${esc(g.blurb || g.intro)}</p></div>${svg(LI.chev, 'chev')}</a>`).join('')}</div>
@@ -1735,6 +1736,7 @@ ${searchScript(up)}
     <div class="crumbs"><a href="${up}help.html">Help Centre</a> › ${esc(gName(g))}</div>
     <div class="hhead"><div class="icon i-${g.app}">${gIcon(g, up)}</div><div><h1>${esc(gName(g))}</h1><p>${esc(g.intro)}</p>
       <div class="row">${p && p.file ? `<a class="btn p sm" href="${dl(p, up)}">${DL} Download</a><a class="btn s sm" href="${up}programs/${p.id}.html">About ${esc(p.short === 'Central' ? 'Central' : p.short)}</a>` : g.id === 'link' ? `<a class="btn p sm" href="/link/">Open Riyeser Link Chat</a>`: g.id === 'services' ? `<a class="btn s sm" href="${SERVICES_APP}/help.html">${BOOK} Full As Built guide</a>` : `<a class="btn p sm" href="${up}downloads.html">${DL} Downloads</a>`}</div></div></div>
+    <p style="margin:-6px 0 18px"><a class="more" href="${up}manuals/${g.id}.html">📘 ${esc(gName(g))} user manual (print or PDF)</a> · <a class="more" href="${up}help/fix.html">🛠 Help me fix a problem</a></p>
     ${searchBox(`Search the ${gName(g)} guide`)}
     ${g.groups.map((grp, i) => `<div class="hgroup" id="s${i + 1}"><h2><span class="num">${i + 1}</span>${esc(grp.title)}</h2><div class="faq">${grp.items.map(([id, q, a], j) => `<details id="${id}"${i === 0 && j === 0 ? ' open' : ''}><summary>${q}</summary>${a}</details>`).join('')}</div></div>`).join('')}
     <p class="hnone" id="hnone">Nothing in this guide matches that. Try the <a class="more" href="${up}help.html">Help Centre</a> search, or email <a class="more" href="mailto:${EMAIL}">${EMAIL}</a>.</p>
@@ -1749,6 +1751,83 @@ document.getElementById('hnone').style.display=any?'none':'block'})})()</script>
       },
     });
   });
+
+  // Help me fix a problem: the guided troubleshooter (steps in content/troubleshoot.mjs).
+  {
+    const T0 = troubleshoot({ up: '', EMAIL });
+    page({
+      path: 'help/fix.html', icon: 'help-centre', title: 'Help Me Fix a Problem: Step-by-Step Fixes — Riyeser', active: 'help',
+      jsonld: [crumbs([['Home', ''], ['Help Centre', 'help.html'], ['Help me fix a problem', 'help/fix.html']]),
+        { '@type': 'FAQPage', mainEntity: T0.flatMap((a) => a.problems.map((p) => ({ '@type': 'Question', name: p.q, acceptedAnswer: { '@type': 'Answer', text: plain(p.steps) } }))) }],
+      description: 'Something not working in Riyeser? Pick what it is (installing, passwords, printers, the till, payroll, scanning, Link Chat) and follow the steps.',
+      body: (up) => {
+        const T = troubleshoot({ up, EMAIL });
+        const mail = (a, p) => `mailto:${EMAIL}?subject=${encodeURIComponent(`Help me: ${p.q}`)}&body=${encodeURIComponent(`Hi Riyeser,\n\nI tried the steps for "${p.q}" (${a.title}) but I'm still stuck.\n\nWhat I see:\n\nProgram and version (Riyeser Central shows them):\n\nThanks`)}`;
+        return `
+<div class="c" style="max-width:1000px;padding-top:34px">
+  <div class="crumbs"><a href="${up}help.html">Help Centre</a> › Help me fix a problem</div>
+  <h1 class="h2" style="font-size:40px;margin-top:8px">Help me fix a problem</h1>
+  <p class="lead" style="margin-top:10px">Pick what it's about, then the problem. Follow the steps, and tell us if it's still not right: we'll take it from there.</p>
+  <h2 class="sr-only">What is it about?</h2>
+  <div class="hcats" id="fxareas" style="margin-top:22px">${T.map((a) => `<a class="hcat" href="#${a.id}" data-area="${a.id}"><div><div class="icon" style="width:48px;height:48px;margin-bottom:12px">${appImg(a.app, up)}</div><h3>${esc(a.title)}</h3><p>${a.problems.length} common problems</p></div></a>`).join('')}</div>
+  ${T.map((a, ai) => `<div class="hgroup fxarea" id="${a.id}"><h2><span class="num">${ai + 1}</span>${esc(a.title)}</h2><div class="faq">${a.problems.map((p) => `<details id="${a.id}-${p.id}"><summary>${esc(p.q)}</summary>${p.steps}
+    <p class="muted" style="margin-top:10px">More: ${p.more.map(([l, href]) => `<a class="more" href="${href}">${esc(l)}</a>`).join(' · ')}</p>
+    <div class="fxask" hidden><b>Did this fix it?</b> <button class="btn s sm" type="button" data-fx="yes">Yes, it's working</button> <button class="btn s sm" type="button" data-fx="no">No, still stuck</button></div>
+    <p class="fxyes" hidden>🎉 Great, glad it's sorted.</p>
+    <p class="fxno"><a class="more" href="${mail(a, p)}">Still stuck? Email us about this problem ${ARR}</a> Tell us what you see (a screenshot helps). Please don't send passwords, bank details or staff pay information.</p>
+  </details>`).join('')}</div></div>`).join('')}
+  <div style="margin-top:36px">${contact(up)}</div>
+</div>
+<script>(function(){document.querySelectorAll('.fxask').forEach(function(x){x.hidden=false});document.querySelectorAll('.fxno').forEach(function(x){x.hidden=true});
+document.addEventListener('click',function(e){var b=e.target.closest('[data-fx]');if(!b)return;var d=b.closest('details');d.querySelector('.fxask').hidden=true;
+if(b.getAttribute('data-fx')==='yes'){d.querySelector('.fxyes').hidden=false}else{d.querySelector('.fxno').hidden=false}});
+function openHash(){var h=location.hash.slice(1),el=h&&document.getElementById(h);if(el&&el.tagName==='DETAILS')el.open=true}openHash();addEventListener('hashchange',openHash)})()</script>`;
+      },
+    });
+  }
+
+  // User manuals: every guide as one printable page (manuals/<id>.html) with a cover and contents. build-combined.mjs
+  // turns each into manuals/riyeser-<id>-manual.pdf when a Chrome or Edge browser is available (it is on GitHub's
+  // publish runner) and then shows the PDF button. Same text as the Help Centre, so they never disagree.
+  {
+    const updated = new Date().toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric' });
+    mkdirSync(join(OUT, 'manuals'), { recursive: true });
+    for (const g of guides('../')) {
+      const up = '../';
+      const name = gName(g);
+      const html = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(name)} user manual — Riyeser</title><meta name="robots" content="noindex"><link rel="canonical" href="${SITE}/help/${g.id}.html">
+<link rel="icon" href="${up}assets/favicon.svg">
+<style>
+:root{--blue:#1d4ed8;--ink:#0f172a;--muted:#475569;--line:#e2e8f0}
+*{box-sizing:border-box}body{margin:0;font:15px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:var(--ink);background:#f8fafc}
+.wrap{max-width:820px;margin:0 auto;padding:28px 22px 60px;background:#fff}
+.bar{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:18px}
+.bar a,.bar button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px 14px;color:var(--ink);text-decoration:none;cursor:pointer}
+.bar .p{background:var(--blue);border-color:var(--blue);color:#fff}
+.cover{padding:60px 0 40px;border-bottom:3px solid var(--blue);margin-bottom:28px}
+.cover img.logo{height:44px}.cover .app{display:flex;gap:16px;align-items:center;margin-top:46px}.cover .app img{width:72px;height:72px;border-radius:16px}
+.cover h1{font-size:38px;line-height:1.15;margin:0}.cover p{color:var(--muted);margin:6px 0 0}
+.toc ol{padding-left:20px}.toc a{color:var(--ink)}
+h2{font-size:24px;margin:34px 0 8px;padding-top:6px;border-top:1px solid var(--line)}h3{font-size:17px;margin:22px 0 4px}
+.tip,.warn{background:#eff6ff;border-left:4px solid var(--blue);padding:8px 12px;border-radius:6px}.warn{background:#fff7ed;border-color:#ea580c}
+code{background:#f1f5f9;padding:1px 5px;border-radius:4px}a{color:var(--blue)}img{max-width:100%}
+.foot{margin-top:40px;color:var(--muted);font-size:13px;border-top:1px solid var(--line);padding-top:14px}
+@media print{body{background:#fff}.wrap{padding:0;max-width:none}.bar{display:none}.cover{page-break-after:always;min-height:85vh}.toc{page-break-after:always}
+h2{page-break-before:always;border-top:0}h3{page-break-after:avoid}a{color:var(--ink);text-decoration:none}@page{margin:18mm 16mm}}
+</style></head><body><div class="wrap">
+<div class="bar"><a href="${up}help/${g.id}.html">← ${esc(name)} help</a><span><span id="pdfslot"></span> <button class="p" type="button" id="printme">Print</button></span></div>
+<div class="cover"><img class="logo" src="${up}assets/logo-wordmark.svg" alt="Riyeser">
+<div class="app">${g.app ? `<img src="${up}assets/apps/${g.app}.png" alt="">` : ''}<div><h1>${esc(name)}</h1><p>User manual</p></div></div>
+<p style="margin-top:28px">${esc(g.intro)}</p><p>Updated ${updated} · The latest version is always at riyeser.com/help/${g.id}.html</p></div>
+<div class="toc"><h2 style="border:0;margin-top:0">Contents</h2><ol>${g.groups.map((grp, i) => `<li><a href="#s${i + 1}">${esc(grp.title)}</a></li>`).join('')}</ol></div>
+${g.groups.map((grp, i) => `<h2 id="s${i + 1}">${i + 1}. ${esc(grp.title)}</h2>${grp.items.map(([id, q, a]) => `<h3 id="${id}">${q}</h3>${a}`).join('')}`).join('\n')}
+<div class="foot">Need help? Email ${EMAIL} · riyeser.com/help · Riyeser: Your Business. Your Software.</div>
+</div><script>document.getElementById('printme').onclick=function(){print()}</script></body></html>`;
+      writeFileSync(join(OUT, 'manuals', `${g.id}.html`), withCsp(html));
+    }
+  }
 }
 
 // ---------- developers: online connections (the API, webhooks and the booking widget), from developers.mjs ----------
