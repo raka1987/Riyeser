@@ -545,10 +545,11 @@ const demoPrice = (d) => {
 // The video and its poster only load when someone opens the player.
 // Only recordings that still match the programs are listed. Taken off the pages after the November 2026 release (the
 // programs' screens changed: the new "Riyeser" name and wordmark, PDF 0.26, POS 2.11, Link's new look), until they are
-// recorded again: invoices, accounting, bookings, pos, payroll, link, link-office, pdf (their files are kept in
-// assets/videos). Riyeser Documents' screens didn't change.
+// recorded again: invoices, accounting, bookings, pos, link, link-office, pdf (their files are kept in
+// assets/videos). Riyeser Documents' screens didn't change. Payroll was recorded again for 2.5 (3 Dec 2026).
 const VIDEOS = {
   documents: [54, 'Riyeser Documents: file a scan from the office printer, search inside scans, and People & access'],
+  payroll: [54, 'Riyeser Payroll: the roster, the time clock, Bulk Entry for a whole day of shifts, Finalise payroll, overtime and public holiday rules, and a pay run with payslips'],
 };
 // Which video each program page shows (both Accounting editions share one).
 const videoOf = (id) => { const v = id === 'accounting-basics' ? 'accounting' : id; return VIDEOS[v] ? v : null; };
@@ -973,7 +974,7 @@ const phVisual = (p, up) => { const h = PH[p.id]; const k = SHOT_DIM[h.shot];
     <div class="ph-lap"><div class="ph-scr${h.fit ? ` ${h.fit}` : ''}"><img src="${up}assets/shots/${h.shot}-900.webp" srcset="${up}assets/shots/${h.shot}-900.webp ${Math.min(900, k.w)}w, ${up}assets/shots/${h.shot}.webp ${k.w}w" sizes="(max-width: 900px) 88vw, 600px" width="${k.w}" height="${k.h}" alt="${esc(k.alt)}" fetchpriority="high"></div><div class="ph-base" aria-hidden="true"></div></div></div>`; };
 /** Instead of demo videos: the program's real screenshots further down the page, and its step-by-step guide. */
 const HELP_IDS = new Set(['accounting-basics', 'accounting', 'bookings', 'central', 'documents', 'estimate', 'invoices', 'link', 'payroll', 'pdf', 'pos']);
-const seeItBtn = (p, up) => `<a class="btn s big" href="#screens">${IMG_IC} See screenshots</a>${HELP_IDS.has(p.id) ? `<a class="btn s big" href="${up}help/${p.id}.html">${BOOK_IC} Read the guide</a>` : ''}`;
+const seeItBtn = (p, up) => `<a class="btn s big" href="#screens">${IMG_IC} See screenshots</a>${videoOf(p.id) ? videoBtn(videoOf(p.id), up, 'btn s big') : ''}${HELP_IDS.has(p.id) ? `<a class="btn s big" href="${up}help/${p.id}.html">${BOOK_IC} Read the guide</a>` : ''}`;
 const IMG_IC = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>';
 const BOOK_IC = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19a2 2 0 0 0 2 2h13"/></svg>';
 /** The main button in the hero: the 90-day trial (download), "Download free", or Link's account. */
