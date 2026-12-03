@@ -158,7 +158,8 @@ def collapse_pay(rows, show=None):
 
 # Actions that remove or cancel something: they need Full.
 DESTRUCTIVE = {"documents.void", "documents.delete", "documents.payment_void", "banking.feed_delete", "core.reverse",
-               "payroll.void_run", "pos.cancel_order", "estimate.delete", "estimate.template_delete"}
+               "payroll.void_run", "pos.cancel_order", "estimate.delete", "estimate.template_delete",
+               "contacts.merge"}
 # pos.void and pos.refund check for themselves: staff may do them with a manager's PIN or card.
 REPORT_AREA = {
     "aged_receivables": "sales", "sales_customer": "sales", "sales_item": "sales",

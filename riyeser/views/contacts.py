@@ -256,3 +256,65 @@ def statements_all():
     from .. import mailer
     return render_template("contacts/statements.html", people=people, start=start, end=end,
                            can_email=bool(mailer.settings(db)))
+
+
+# ---------------------------------------------------------------- import, duplicates, merge (riyeser/contact_tools.py)
+@bp.route("/<kind>/import", methods=["GET", "POST"])
+@guarded
+def import_csv(kind):
+    """Step 1: pick a CSV, see what will happen to each row. Step 2: import (the checked file is sent again)."""
+    from .. import contact_tools as T
+    if kind not in ("customer", "supplier"):
+        abort(404)
+    db = get_db()
+    if request.method == "GET":
+        return render_template("contacts/import.html", kind=kind, rows=None, fields=T.FIELDS)
+    f = request.files.get("file")
+    text = request.form.get("csv_text") or ""
+    if f and f.filename:
+        raw = f.read(T.MAX_BYTES + 1)
+        for enc in ("utf-8-sig", "cp1252", "latin-1"):
+            try:
+                text = raw.decode(enc)
+                break
+            except UnicodeDecodeError:
+                continue
+    if not text.strip():
+        raise ValueError("Pick a CSV file first (in Excel: File, Save As, CSV).")
+    rows, found = T.parse(text, kind, db)
+    if request.form.get("confirm") == "1":
+        added, updated = T.import_rows(db, rows, kind)
+        skipped = sum(1 for r in rows if r["action"] == "skip")
+        audit(db, f"import_{kind}s", f"{added} added, {updated} updated, {skipped} skipped")
+        flash(f"Imported: {added} added, {updated} filled in on existing {kind}s"
+              + (f", {skipped} skipped." if skipped else "."), "ok")
+        return redirect(url_for("contacts.index", kind=kind))
+    return render_template("contacts/import.html", kind=kind, rows=rows, found=found, fields=T.FIELDS, csv_text=text,
+                           counts={a: sum(1 for r in rows if r["action"] == a) for a in ("new", "update", "skip")})
+
+
+@bp.route("/<kind>/duplicates")
+def duplicates(kind):
+    from .. import contact_tools as T
+    if kind not in ("customer", "supplier"):
+        abort(404)
+    return render_template("contacts/duplicates.html", kind=kind, pairs=T.duplicates(get_db(), kind))
+
+
+@bp.route("/<kind>/merge", methods=["POST"])
+@guarded
+def merge(kind):
+    from .. import contact_tools as T
+    db = get_db()
+    keep, drop = opt_int(request.form.get("keep")), opt_int(request.form.get("drop"))
+    if request.form.get("swap") == "1":
+        keep, drop = drop, keep
+    for x in (keep, drop):
+        r = db.execute("SELECT kind FROM contacts WHERE id=?", (x,)).fetchone()
+        if not r or r["kind"] != kind:
+            raise ValueError("Pick the two again.")
+    names = {r["id"]: r["name"] for r in db.execute("SELECT id, name FROM contacts WHERE id IN (?,?)", (keep, drop))}
+    moved = T.merge(db, keep, drop, g.user["id"] if g.get("user") else None)
+    audit(db, f"merge_{kind}s", f"{names[drop]} into {names[keep]} ({moved} records)")
+    flash(f"Merged {names[drop]} into {names[keep]}: {moved} records moved.", "ok")
+    return redirect(url_for("contacts.duplicates", kind=kind))
