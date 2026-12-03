@@ -39,7 +39,7 @@ your first few pay runs with the ATO's calculator before you rely on it.</p>
   <li><b>No TFN:</b> 47% is withheld, as the ATO requires, until you add it. Tick "Applied for a TFN" for up to 28 days while they wait.</li>
   <li><b>Super</b> at 12% on qualifying earnings: ordinary hours, leave taken, allowances and bonuses, but not overtime or unused leave paid out when someone finishes. It stops at the ATO's maximum contributions base for the year ($270,830 in 2026–27).</li>
   <li><b>Weekly, fortnightly or monthly pay</b>, using the ATO's rules for each. Paying twice a month works too, with a note to check it, because the ATO has no method for it.</li>
-  <li><b>Set up for Australia</b>: Australian dollars, your state's time zone, a financial year from 1 July, and starting leave of 4 weeks' annual and 10 days' personal leave for you to check against your award.</li>
+  <li><b>Set up for Australia</b>: your currency, your state's time zone, a financial year from 1 July, and starting leave of 4 weeks' annual and 10 days' personal leave for you to check against your award.</li>
 </ul>
 
 <h2>How a pay run works</h2>
