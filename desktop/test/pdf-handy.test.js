@@ -320,7 +320,7 @@ test('Send to Riyeser Documents: a copy lands in the library\'s Inbox, with Docu
   assert.strictEqual(r.added.length, 1);
   const docs = owner.docs();
   assert.strictEqual(docs.length, 1);
-  assert.deepStrictEqual([docs[0].status, docs[0].sourceLabel, docs[0].addedBy, docs[0].deptHint], ['inbox', 'Riyeser PDF', 'u:jo@sample.example', 'Accounts']);
+  assert.deepStrictEqual([docs[0].status, docs[0].sourceLabel, docs[0].addedBy, docs[0].deptHint], ['inbox', 'Riyeser PDF Plus', 'u:jo@sample.example', 'Accounts']);
   assert.ok(fs.existsSync(path.join(root, '_Inbox', 'Invoice INV-1001.pdf')) && fs.existsSync(file), 'a copy: the original stays');
   assert.throws(() => sender.send([file], { dept: 'Payroll & HR' }), /don't have access to add documents to Payroll & HR/);
   // the owner makes the library view-only for everyone: sending is refused

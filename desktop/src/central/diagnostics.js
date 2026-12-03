@@ -35,7 +35,7 @@ const PRODUCTS = [
   { id: 'payroll', name: 'Payroll', apps: ['payroll'] },
   { id: 'link', name: 'Riyeser Link', apps: ['team'] },
   { id: 'linkoffice', name: 'Riyeser Link Office', apps: ['linkoffice'] },
-  { id: 'pdf', name: 'Riyeser PDF', apps: ['pdf'] },
+  { id: 'pdf', name: 'Riyeser PDF Plus', apps: ['pdf'] },
   { id: 'desk', name: 'Desk Assistant', apps: ['desk'] },
   { id: 'website', name: 'riyeser.com', apps: [] },
   { id: 'other', name: 'Something else', apps: [] },

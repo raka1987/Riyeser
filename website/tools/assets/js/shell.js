@@ -53,7 +53,10 @@ export function mountShell({ tool = null, title = '' } = {}) {
   main.classList.add('main');
   main.tabIndex = -1;
   if (tool) recordRecent(tool);
-  const t = tool && toolBySlug(tool);
+  let t = tool && toolBySlug(tool);
+  // Privacy and Terms opened from an installed tool's menu (?for=<tool>) stay in that tool's program window.
+  const forTool = !t && appFrame() && toolBySlug(new URLSearchParams(location.search).get('for') || '');
+  if (forTool && !forTool.hosted) t = forTool;
   setupApp(t && !t.hosted ? t : null);
   if (t && !document.title) document.title = `${t.name} — ${t.sub} | Riyeser Free Tools`;
   else if (title && !document.title) document.title = `${title} | Riyeser Free Tools`;
@@ -62,6 +65,8 @@ export function mountShell({ tool = null, title = '' } = {}) {
   const header = el('header', { class: 'site-header' });
   // Each browser tool stands on its own, online or installed: no list of the other tools, no shared tools search.
   const single = !!(t && !t.hosted);
+  // Downloaded (installed) tool: the same program window as Bookings, POS, Invoices and the Pro Tools.
+  if (single && appFrame()) return mountAppFrame(t, main, skip);
   if (single) {
     document.documentElement.classList.add('single-tool');
     if (document.title.endsWith('| Riyeser Free Tools')) document.title = document.title.replace('| Riyeser Free Tools', '| Riyeser');
@@ -176,6 +181,83 @@ export function mountShell({ tool = null, title = '' } = {}) {
   ib.addEventListener('click', () => installApp());
   onInstallChange(() => { ib.hidden = !canPromptInstall(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sidebar.classList.contains('open')) { setOpen(false); toggle.focus(); } });
+  return { main, tool: t };
+}
+
+/** Program window (installed app, or ?app to preview it in a browser tab). */
+export const appFrame = () => isInstalled() || /[?&]app(=|&|$)/.test(location.search);
+
+/**
+ * The installed tool's window, laid out like every Riyeser program (house design: rpro/static/app.css + pro.css in
+ * riyeser-pro-tools, the same as Bookings, POS and Invoices): a white menu on the left with the Riyeser wordmark, the
+ * program's icon and name over "Riyeser Free Tools", a coloured edge at the top, and a top bar with the status pill and Help.
+ */
+function mountAppFrame(t, main, skip) {
+  const root = document.documentElement;
+  root.classList.add('single-tool', 'app-frame');
+  root.style.setProperty('--edge', t.color || '#0b5cff');
+  if (document.title.includes('| Riyeser')) document.title = `Riyeser ${t.name.replace(/^Riyeser /, '')}`;
+  const page = (location.pathname.match(/\/(help|privacy|terms|accessibility)\//) || [])[1] || 'home';
+  const short = t.name.replace(/^Riyeser /, '');
+  const preview = !isInstalled(); // ?app in a browser tab: keep the program window as you click around
+  const q = (own) => { const p = [preview ? 'app' : '', own ? '' : `for=${t.slug}`].filter(Boolean).join('&'); return p ? '?' + p : ''; };
+  const keep = q(true);
+  const link = (href, label, ic, on, ext, own = true) => `<a class="home${on ? ' on' : ''}" href="${href}${ext ? '' : q(own)}"${on ? ' aria-current="page"' : ''}${ext ? ' target="_blank" rel="noopener"' : ''}>${ic}<span>${esc(label)}</span></a>`;
+  const side = el('aside', { class: 'side', id: 'side', 'aria-label': 'Main menu' });
+  side.innerHTML = `
+    <a class="wm" href="${BASE}${t.slug}/${keep}" aria-label="${esc(t.name)} home"><img src="${asset('img/logo.svg')}" width="110" height="34" alt="Riyeser"></a>
+    <a class="brand" href="${BASE}${t.slug}/${keep}">${appIcon(t.slug, BASE, 34)}<div>${esc(short)}<small><span class="ed-pill">Free</span>Riyeser Free Tools</small></div></a>
+    <nav aria-label="${esc(short)}">
+      ${link(`${BASE}${t.slug}/`, short, iconSvg(t.icon, 18), page === 'home')}
+      ${link(`${BASE}${t.slug}/help/`, 'Help', icon('help', 18), page === 'help')}
+      <div class="side-sep"></div>
+      ${link(`${BASE}privacy/`, 'Privacy', icon('shield', 18), page === 'privacy', false, false)}
+      ${link(`${BASE}terms/`, 'Terms', icon('file', 18), page === 'terms', false, false)}
+      ${link('https://riyeser.com/programs.html', 'Riyeser programs', icon('grid', 18), false, true)}
+    </nav>
+    <div class="side-foot"><b>Free forever</b> · no account, nothing uploaded.<br>Works without internet.</div>`;
+  const top = el('header', { class: 'top' });
+  top.innerHTML = `<button class="menu-btn" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="side">${icon('menu', 20)}</button>
+    <div class="co">Free ${esc(t.sub)}</div>
+    <span class="lic-pill ok">Free forever</span>
+    <a class="tlink" href="${BASE}${t.slug}/help/${keep}">Help</a>
+    <button type="button" class="btn sm" id="install-app" hidden>${icon('download', 16)} Install</button>`;
+  const appMain = el('div', { class: 'app-main' });
+  const content = el('div', { class: 'content' });
+  const layout = el('div', { class: 'app-layout' });
+  main.replaceWith(layout);
+  main.classList.add('single');
+  content.append(main);
+  appMain.append(top, content);
+  const scrim = el('div', { class: 'scrim' });
+  layout.append(side, appMain, scrim);
+  document.body.prepend(skip);
+  document.body.append(el('div', { class: 'toasts', role: 'status', 'aria-live': 'polite' }));
+  // Menu on small windows and phones
+  const btn = top.querySelector('.menu-btn');
+  const setOpen = (open) => { root.classList.toggle('side-open', open); btn.setAttribute('aria-expanded', String(open)); btn.setAttribute('aria-label', open ? 'Close menu' : 'Open menu'); if (open) side.querySelector('a')?.focus(); };
+  btn.addEventListener('click', () => setOpen(!root.classList.contains('side-open')));
+  scrim.addEventListener('click', () => setOpen(false));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && root.classList.contains('side-open')) { setOpen(false); btn.focus(); } });
+  // Previewed in a browser tab (?app): it can still be installed from here.
+  const ib = top.querySelector('#install-app');
+  ib.addEventListener('click', () => installApp());
+  onInstallChange(() => { ib.hidden = isInstalled() || !canPromptInstall(); });
+  // The tool's own heading becomes a program page heading: eyebrow, title and one line, no website extras.
+  queueMicrotask(() => {
+    const head = document.querySelector('.tool-head');
+    if (head && !head.querySelector('.eyebrow')) {
+      head.querySelector('.tool-title')?.insertAdjacentHTML('afterbegin', '<p class="eyebrow">Riyeser Free Tools</p>');
+      const h1 = head.querySelector('h1'); if (h1) h1.textContent = short;
+    }
+    const how = HOW_TO[t.slug];
+    if (head && how && !document.querySelector('.how-to')) {
+      const box = el('details', { class: 'how-to' });
+      box.innerHTML = `<summary><b>How to use ${esc(short)}</b></summary><p class="how-what">${esc(how.what)}</p>
+        <ol class="how-steps">${how.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>`;
+      head.after(box);
+    }
+  });
   return { main, tool: t };
 }
 

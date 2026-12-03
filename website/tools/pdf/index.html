@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' blob: data:; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Free PDF Viewer — Open and Read PDFs Privately | Riyeser</title>
+<meta name="description" content="Open and read PDF files for free: page through, zoom, rotate, search the text, copy words, print and save a copy. Nothing is uploaded — the PDF stays on your device.">
+<link rel="stylesheet" href="../assets/css/tokens.css"><link rel="stylesheet" href="../assets/css/tools.css">
+<style>
+  .pv { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; align-items: start; }
+  .pv-bar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px; background: #fff; border: 1px solid var(--border); border-radius: 12px 12px 0 0; }
+  .app-frame .pv-bar { top: 57px; }
+  .pv-bar .grp { display: flex; align-items: center; gap: 4px; }
+  .pv-bar .sep { width: 1px; height: 28px; background: var(--border); margin: 0 4px; }
+  .pv-bar .ib { min-width: 38px; min-height: 38px; padding: 0 8px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--navy); display: inline-grid; place-items: center; cursor: pointer; font: 600 13.5px var(--font); }
+  .pv-bar .ib:hover:not(:disabled) { background: var(--surface); border-color: var(--border); }
+  .pv-bar .ib:disabled { opacity: .4; cursor: default; }
+  .pv-bar input#page { width: 56px; min-height: 36px; padding: 4px 6px; text-align: center; }
+  .pv-bar select#zoom { width: auto; min-height: 36px; padding: 4px 8px; }
+  .pv-bar .find { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+  .pv-bar .find input { width: 190px; min-height: 36px; padding: 4px 10px; }
+  .pv-bar .find-status { font-size: 12.5px; color: var(--muted); min-width: 0; white-space: nowrap; }
+  @media (max-width: 520px) { .pv-bar .find input { min-width: 0; } .pv-bar .find { min-width: 0; } .pv-bar .ib { min-width: 34px; padding: 0 4px; } .pv-bar .sep { display: none; } .pv-bar .find-status:empty { display: none; } .pv-stage { padding: 12px 6px 24px; } }
+  .pv-stage { background: #e6e9ef; border: 1px solid var(--border); border-top: 0; border-radius: 0 0 12px 12px; padding: 20px 12px 28px; min-height: 520px; overflow: auto; max-height: calc(100vh - 150px); }
+  .pv-pages { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+  .pdf-page { position: relative; background: #fff; box-shadow: 0 1px 3px rgba(15, 29, 61, .18), 0 8px 24px -12px rgba(15, 29, 61, .25); flex: none; }
+  .pdf-page canvas { display: block; width: 100%; height: 100%; }
+  .pdf-page .pno { position: absolute; left: 50%; bottom: -20px; transform: translateX(-50%); font-size: 11.5px; color: var(--muted); }
+  .pv-empty { text-align: center; padding: 48px 16px; }
+  .pv-empty .drop { max-width: 520px; margin: 0 auto; padding: 40px 24px; background: #fff; }
+  .pv-side .dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; font-size: 13px; margin: 0; }
+  .pv-side .dl dt { color: var(--muted); } .pv-side .dl dd { margin: 0; overflow-wrap: anywhere; }
+  .plus { margin-top: 16px; padding: 16px; border-radius: 14px; background: linear-gradient(135deg, #fff5f5, #fff); border: 1px solid #f6d3d1; }
+  .plus h3 { margin: 0 0 4px; font-size: 15px; } .plus p { font-size: 13px; color: var(--muted); margin: 0 0 10px; }
+  .plus ul { margin: 0 0 12px; padding-left: 18px; font-size: 13px; }
+  /* pdf.js text layer (same version as assets/vendor/pdfjs): invisible words over the page, so text can be selected and found */
+  .textLayer { position: absolute; text-align: initial; inset: 0; overflow: clip; opacity: 1; line-height: 1; transform-origin: 0 0; z-index: 0; forced-color-adjust: none; caret-color: CanvasText;
+    --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv: calc(1 / var(--min-font-size)); }
+  .textLayer :is(span, br) { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0% 0%; user-select: text; }
+  .textLayer > :not(.markedContent), .textLayer .markedContent span:not(.markedContent) { z-index: 1; --font-height: 0; font-size: calc(var(--text-scale-factor) * var(--font-height)); --scale-x: 1; --rotate: 0deg; transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
+  .textLayer .markedContent { display: contents; }
+  .textLayer ::selection { background: rgba(11, 92, 255, .28); }
+  .textLayer .hit { background: rgba(255, 200, 0, .45); border-radius: 2px; }
+  .textLayer .hit.cur { background: rgba(255, 120, 0, .6); }
+  .textLayer .endOfContent { display: block; position: absolute; inset: 100% 0 0; z-index: 0; cursor: default; user-select: none; }
+  #print-pages { display: none; }
+  @media (max-width: 1000px) { .pv { grid-template-columns: minmax(0, 1fr); } .pv-bar .find { margin-left: 0; width: 100%; } .pv-bar .find input { flex: 1; width: auto; } }
+  @media print {
+    body > *:not(#print-pages) { display: none !important; }
+    #print-pages { display: block !important; }
+    #print-pages img { display: block; width: 100%; page-break-after: always; break-after: page; }
+    @page { margin: 0; }
+  }
+</style>
+<script type="module" src="./app.js"></script>
+</head>
+<body>
+<main>
+  <div class="container">
+    <div id="head"></div>
+    <div class="pv">
+      <section aria-labelledby="pv-h">
+        <h2 id="pv-h" class="sr-only">PDF</h2>
+        <div class="pv-bar" role="toolbar" aria-label="PDF viewer">
+          <div class="grp">
+            <button class="btn sm primary" type="button" id="open-btn">Open PDF</button>
+            <input type="file" id="file" accept=".pdf,application/pdf" hidden>
+          </div>
+          <span class="sep" aria-hidden="true"></span>
+          <div class="grp">
+            <button class="ib" type="button" id="prev" aria-label="Previous page" disabled>‹</button>
+            <label class="sr-only" for="page">Page</label><input id="page" type="number" min="1" value="1" inputmode="numeric" disabled>
+            <span class="small muted">of <span id="page-count">0</span></span>
+            <button class="ib" type="button" id="next" aria-label="Next page" disabled>›</button>
+          </div>
+          <span class="sep" aria-hidden="true"></span>
+          <div class="grp">
+            <button class="ib" type="button" id="zoom-out" aria-label="Zoom out" disabled>−</button>
+            <label class="sr-only" for="zoom">Zoom</label>
+            <select id="zoom" disabled><option value="width" selected>Fit width</option><option value="page">Whole page</option><option value="0.5">50%</option><option value="0.75">75%</option><option value="1">100%</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="2">200%</option><option value="3">300%</option></select>
+            <button class="ib" type="button" id="zoom-in" aria-label="Zoom in" disabled>+</button>
+            <button class="ib" type="button" id="rotate" aria-label="Rotate pages" title="Rotate" disabled>⟳</button>
+          </div>
+          <form class="find" role="search" id="find-form">
+            <label class="sr-only" for="find">Find in PDF</label>
+            <input id="find" type="search" placeholder="Find in PDF" autocomplete="off" disabled>
+            <button class="ib" type="button" id="find-prev" aria-label="Previous match" disabled>↑</button>
+            <button class="ib" type="submit" id="find-next" aria-label="Next match" disabled>↓</button>
+            <span class="find-status" id="find-status" aria-live="polite"></span>
+          </form>
+        </div>
+        <div class="pv-stage" id="stage" tabindex="0" aria-label="PDF pages">
+          <div class="pv-empty" id="empty">
+            <div class="drop" id="drop" role="button" tabindex="0" aria-describedby="drop-hint">
+              <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M12 11v6m0 0-3-3m3 3 3-3"/></svg>
+              <p class="drop-title">Drop a PDF here, or choose one</p>
+              <p class="small muted" id="drop-hint">It opens on this device. Nothing is uploaded.</p>
+            </div>
+          </div>
+          <div class="pv-pages" id="pages" hidden></div>
+        </div>
+      </section>
+      <aside class="pv-side">
+        <section class="panel" aria-labelledby="doc-h">
+          <h2 id="doc-h">This PDF</h2>
+          <p class="small muted" id="doc-none">Open a PDF to see its details.</p>
+          <dl class="dl" id="doc-info" hidden></dl>
+          <div class="stack" style="margin-top:14px">
+            <button class="btn block" type="button" id="print" disabled>Print</button>
+            <button class="btn block" type="button" id="save-copy" disabled>Save a copy</button>
+            <button class="btn block ghost" type="button" id="close-doc" disabled>Close PDF</button>
+          </div>
+        </section>
+        <section class="plus" aria-labelledby="plus-h">
+          <h3 id="plus-h">Need to sign or change a PDF?</h3>
+          <p>This free viewer opens, reads, searches and prints PDFs. <b>Riyeser PDF Plus</b> for Windows does the rest:</p>
+          <ul><li>Fill in forms and sign</li><li>Edit words, highlight and mark up</li><li>Combine, split and redact</li><li>Convert to and from Word and Excel</li></ul>
+          <a class="btn sm primary" href="/programs/pdf.html" target="_blank" rel="noopener">See PDF Plus</a>
+          <p class="small" style="margin:8px 0 0">Part of Pro Tools. Free for 90 days, no card.</p>
+        </section>
+      </aside>
+    </div>
+    <section class="panel" style="margin-top:16px" aria-labelledby="howto">
+      <h2 id="howto">How to use the free PDF viewer</h2>
+      <ol><li>Press <b>Open PDF</b>, or drop a PDF onto the page.</li><li>Scroll or use the arrows to change page; zoom with + and −, or pick <b>Fit width</b>.</li><li>Type in <b>Find in PDF</b> and press Enter to jump to each match. Select words on the page to copy them.</li><li>Press <b>Print</b>, or <b>Save a copy</b> to keep the file.</li></ol>
+      <p class="small muted">Scanned PDFs are pictures of pages, so there are no words to find or copy. Password-protected PDFs ask for the password, which stays on this device.</p>
+    </section>
+  </div>
+</main>
+<div id="print-pages" aria-hidden="true"></div>
+</body>
+</html>

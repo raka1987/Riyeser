@@ -31,6 +31,8 @@ const dev = (id, name, collection, summary, tasks, extra = {}) => ({ id, name, c
 export const PRODUCTS = [
   // ---- Free Tools (browser tools at riyeser.com/tools/<id>/) ----
   tool('qr', 'QR', 'Create QR codes for menus, Wi-Fi, websites and contacts.', 'qr code menu wifi website business card contact', 'hero-cafe-till-900.webp'),
+  // The free PDF viewer (/tools/pdf/). Its id isn't "pdf": that is PDF Plus, the Windows program (programs/pdf.html).
+  { ...tool('pdf-viewer', 'PDF', 'Open, read, search and print PDFs. Free, nothing uploaded.', 'pdf viewer reader open read view print search free'), href: '/tools/pdf/', logo: 'tool-pdf' },
   tool('convert', 'Convert', 'Convert files: PDF to Word, Word to PDF, photos and spreadsheets.', 'convert pdf word docx csv excel xlsx jpg heic png image file', 'team-workshop.webp'),
   tool('calc', 'Calc', 'Sales tax, margin, markup, discount and loan calculators.', 'calculator gst vat sales tax margin markup discount loan percentage'),
   tool('notes', 'Notes', 'Notes, meeting minutes and checklists that save as you type.', 'notes notebook minutes checklist'),
@@ -44,7 +46,7 @@ export const PRODUCTS = [
   // ---- Pro Tools (US$10 a month each) ----
   prog('invoices', 'Invoices', 'pro', 'Quotes, invoices and getting paid, on your PC.', 'invoice quote bill customer payment statement who owes', { mod: 'invoices', shot: 'invoices-list' }),
   prog('accounting-basics', 'Accounting Basics', 'pro', 'Invoices, stock, bills, expense claims and the main reports.', 'accounting books stock inventory bills expenses gst reports profit', { mod: 'basic', shot: 'basics-dash' }),
-  prog('pdf', 'PDF', 'pro', 'Open, fill in, sign, edit and combine PDFs.', 'pdf edit sign fill form combine split redact convert word excel', { mod: 'pdf', shot: 'pdf-tools' }),
+  prog('pdf', 'PDF Plus', 'pro', 'Open, fill in, sign, edit and combine PDFs.', 'pdf edit sign fill form combine split redact convert word excel', { mod: 'pdf', shot: 'pdf-tools' }),
   prog('documents', 'Documents', 'pro', 'Scan, file and find every office document.', 'documents files scan folders search ocr', { mod: 'documents', shot: 'documents-inbox' }),
   prog('estimate', 'Estimate', 'pro', 'Measure on a plan, a photo or the map, then quote.', 'estimate measure quote construction plan roofing fencing trades', { mod: 'estimate', photo: 'team-site-plans.webp' }),
   ptool('inspect', 'Inspect', 'Inspections and safety checklists, on site or on a phone.', 'inspection safety checklist site audit', { photo: 'team-site-laptop.webp' }),

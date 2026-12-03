@@ -59,7 +59,7 @@ export const PRICE = {
 export const COLLECTION_PRICE = { free: 0, pro: M.plans.pro.founding, business: M.plans.business.founding };
 export const COLLECTION_LIST = { pro: M.plans.pro.list, business: M.plans.business.list };
 // The paid programs, in the order they're listed: [module id, name].
-export const PAID = [['invoices', 'Invoices'], ['basic', 'Accounting Basics'], ['plus', 'Accounting Plus'], ['bookings', 'Bookings'], ['calls', 'Riyeser Link Chat'], ['payroll', 'Payroll'], ['pos', 'POS'], ['as_built', 'As Built'], ['estimate', 'Riyeser Estimate'], ['pdf', 'PDF'], ['documents', 'Documents']];
+export const PAID = [['invoices', 'Invoices'], ['basic', 'Accounting Basics'], ['plus', 'Accounting Plus'], ['bookings', 'Bookings'], ['calls', 'Riyeser Link Chat'], ['payroll', 'Payroll'], ['pos', 'POS'], ['as_built', 'As Built'], ['estimate', 'Riyeser Estimate'], ['pdf', 'PDF Plus'], ['documents', 'Documents']];
 export const LOWEST = Math.min(...PLANS.map((p) => p.founding));
 // No bundles: the two plans replaced them (1 Dec 2026).
 export const BUNDLES = [];

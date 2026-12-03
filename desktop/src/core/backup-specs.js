@@ -34,7 +34,7 @@ function parts({ appData, env = process.env, home = os.homedir() }) {
       skip: /^(?!(Local Storage|IndexedDB)(\/|$)|window\.json$)/ }],
   };
 }
-const NAMES = { central: 'Central', accounting: 'Accounting', payroll: 'Payroll', desk: 'Desk Assistant', pdf: 'PDF', linkoffice: 'Link Office', services: 'As Built' };
+const NAMES = { central: 'Central', accounting: 'Accounting', payroll: 'Payroll', desk: 'Desk Assistant', pdf: 'PDF Plus', linkoffice: 'Link Office', services: 'As Built' };
 
 /** One program's own backup spec (Desk Assistant, Link Office, As Built, PDF). It also takes Central's all-in-one. */
 function programSpec(id, opts) {

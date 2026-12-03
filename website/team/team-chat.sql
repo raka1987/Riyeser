@@ -2306,7 +2306,7 @@ $$;
 create or replace function public.product_label(p text) returns text language sql immutable as $$
   select case p when 'central' then 'Riyeser Central' when 'accounting' then 'Accounting' when 'invoices' then 'Invoices' when 'pos' then 'POS'
     when 'bookings' then 'Bookings' when 'payroll' then 'Payroll' when 'link' then 'Riyeser Link Chat' when 'linkoffice' then 'Link Office'
-    when 'pdf' then 'Riyeser PDF' when 'desk' then 'Riyeser Documents' when 'website' then 'riyeser.com' else 'Something else' end
+    when 'pdf' then 'Riyeser PDF Plus' when 'desk' then 'Riyeser Documents' when 'website' then 'riyeser.com' else 'Something else' end
 $$;
 create sequence if not exists public.support_diag_no start 4821;
 create table if not exists public.support_diagnostics (
@@ -10318,11 +10318,11 @@ revoke all on function public.link_relay_manage(uuid, text, text, boolean), publ
 grant execute on function public.link_relay_manage(uuid, text, text, boolean), public.link_relay_enroll_code(uuid, text, text, text, int) to authenticated;
 grant execute on function public.relay_enroll_claim(text) to anon, authenticated;
 
--- ===== PDF signing requests: Riyeser PDF "Ask someone to sign" =====
+-- ===== PDF signing requests: Riyeser PDF Plus "Ask someone to sign" =====
 -- An electronic signature with an audit trail (no claim of meeting any particular country's e-signature law).
--- 1. In Riyeser PDF the sender (signed in to their Riyeser account, in an online business) places the fields and
+-- 1. In Riyeser PDF Plus the sender (signed in to their Riyeser account, in an online business) places the fields and
 --    names the signers: sign_request_create makes a draft and the place to upload the PDF.
--- 2. Riyeser PDF uploads the PDF to the private "sign-docs" bucket at <business>/<request>/original.pdf (only that
+-- 2. Riyeser PDF Plus uploads the PDF to the private "sign-docs" bucket at <business>/<request>/original.pdf (only that
 --    draft's sender can, once: no overwriting), then sign_request_send records its SHA-256 and emails each signer
 --    (through the email outbox) their own link riyeser.com/sign/?t=<token>. Only a SHA-256 of each token is kept.
 -- 3. The signing page talks only to the "sign" Edge Function (supabase/functions/sign, branch main). It calls the
@@ -10533,7 +10533,7 @@ begin
   perform sign_log(req, r.workspace_id, null, 'expired', null, null, null);
   perform sign_email(req, (select email::text from auth.users where id = r.created_by), 'sign.expired', 'A signing request expired',
     'Hello ' || r.sender_name || E',\n\nYour request to sign "' || r.title || '" expired on ' || sign_day(r.expires_at)
-      || E' before everyone had signed. Open Riyeser PDF → Sent for signing to see who signed, or send it again.');
+      || E' before everyone had signed. Open Riyeser PDF Plus → Sent for signing to see who signed, or send it again.');
 end $$;
 
 -- ---- what the sender does (signed in, in the business)
@@ -10866,7 +10866,7 @@ begin
   perform sign_log(r.id, r.workspace_id, s.id, 'declined', ip, ua, null);
   perform sign_email(r.id, (select email::text from auth.users where id = r.created_by), 'sign.declined', 'A signing request was declined',
     'Hello ' || r.sender_name || E',\n\n' || s.name || ' (' || s.email || ') declined to sign "' || r.title || E'".\n\nTheir reason: ' || reason
-      || E'\n\nThe request is closed. Open Riyeser PDF → Sent for signing to see the details.');
+      || E'\n\nThe request is closed. Open Riyeser PDF Plus → Sent for signing to see the details.');
   return jsonb_build_object('state', 'you_declined');
 end $$;
 -- The page's two actions. The counters are kept even when the action is refused (the refusal comes back as {error}).
@@ -10934,9 +10934,9 @@ begin
         || E'\n\nThis is an electronic signature with an audit trail, sent through Riyeser for ' || r.sender_name || '.');
   end loop;
   perform sign_email(req, (select email::text from auth.users where id = r.created_by), 'sign.completed', 'Everyone has signed your document',
-    'Hello ' || r.sender_name || E',\n\nEveryone has signed "' || r.title || E'". Open Riyeser PDF → Sent for signing to download the signed copy with its certificate of completion.'
+    'Hello ' || r.sender_name || E',\n\nEveryone has signed "' || r.title || E'". Open Riyeser PDF Plus → Sent for signing to download the signed copy with its certificate of completion.'
       || E'\n\nThe signed file''s SHA-256 fingerprint: ' || sign_pub_complete.sha256
-      || E'\n\nThe files are kept until ' || sign_day(now() + make_interval(days => r.keep_days)) || ', then deleted. You can change that in Riyeser PDF.');
+      || E'\n\nThe files are kept until ' || sign_day(now() + make_interval(days => r.keep_days)) || ', then deleted. You can change that in Riyeser PDF Plus.');
   return jsonb_build_object('state', 'completed');
 end $$;
 -- Clean-up for the function: files whose time is up (finished requests after keep_days, unsent drafts after 2 days).

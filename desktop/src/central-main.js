@@ -96,7 +96,7 @@ const PROGRAMS = [
   // Riyeser Documents was Riyeser Desk Assistant (same app id, install folder and program file): found under either name.
   { id: 'desk', name: 'Documents', full: 'Riyeser Documents', icon: '🗂', desc: 'Scan, file and find the office\'s documents.',
     dirs: ['desk-assistant'], exes: ['Riyeser Documents.exe', 'Riyeser Desk Assistant.exe', 'Desk Assistant.exe'], links: ['Riyeser Documents', 'Riyeser Desk Assistant', 'Desk Assistant'] },
-  { id: 'pdf', name: 'PDF', full: 'Riyeser PDF', icon: '📕', desc: 'Open, fill in, sign, combine and edit PDFs.',
+  { id: 'pdf', name: 'PDF Plus', full: 'Riyeser PDF Plus', icon: '📕', desc: 'Open, fill in, sign, combine and edit PDFs.',
     dirs: ['desk-pdf'], exes: ['Riyeser PDF.exe', 'Desk PDF.exe'], links: ['Riyeser PDF', 'Desk PDF'] },
   { id: 'services', name: 'As Built', full: 'As Built', icon: '🏗', desc: 'Building services on your drawings, with photos, tests and QA.',
     dirs: ['riyeser-services'], exes: ['Riyeser Services.exe', 'As Built.exe'], links: ['As Built', 'Riyeser Services'], // was Riyeser Services
@@ -601,7 +601,7 @@ function registerIpc() {
   // Quick access "Open a PDF": choose one and open it in Riyeser PDF.
   handle('central:openPdf', async () => {
     const exe = locate(PROGRAMS.find((x) => x.id === 'pdf'));
-    if (!exe) throw new Error("Riyeser PDF isn't installed on this computer yet.");
+    if (!exe) throw new Error("Riyeser PDF Plus isn't installed on this computer yet.");
     const r = await dialog.showOpenDialog(win, { title: 'Open a PDF', properties: ['openFile'], filters: [{ name: 'PDF files', extensions: ['pdf'] }] });
     if (r.canceled || !r.filePaths[0]) return false;
     launch(exe, [r.filePaths[0]]);

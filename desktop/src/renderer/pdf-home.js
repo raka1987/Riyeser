@@ -80,7 +80,7 @@ export function initHome(E) {
     if (E.tabs.view === 'doc') page.from = 'doc'; else if (E.tabs.view === 'home') page.from = 'home';
     page.name = name; page.opts = opts;
     E.setView('task');
-    document.title = `${PAGES[name] || 'Riyeser PDF'} — Riyeser PDF`;
+    document.title = `${PAGES[name] || 'Riyeser PDF Plus'} — Riyeser PDF Plus`;
     RENDER[name](opts);
     taskEl.scrollTop = 0;
     setTimeout(() => { const h = $('.tphead h1', taskEl); if (h && !opts.section) { h.tabIndex = -1; h.focus({ preventScroll: true }); } }, 0);
@@ -398,7 +398,7 @@ export function initHome(E) {
       <section class="card" id="set-backups" aria-labelledby="sb-h"><h2 id="sb-h">Backups</h2>
         <p class="small muted">Your signatures, stamps, details and recent files are backed up every day. (Signatures locked to your Windows sign-in can only be used again by the same Windows user on this PC.)</p>
         <div class="row"><button data-cmd="backupnow">Back up now</button><button data-cmd="backuprestore">Restore from a backup…</button><button data-cmd="backupfolder">Open the backups folder</button><button data-cmd="pdfbackups">Copies kept when saving over a file</button></div>
-        <p class="small muted aboutline">Riyeser PDF ${esc(prefs.version || '')} · <button class="link" data-cmd="help">Help with Riyeser PDF</button></p></section>
+        <p class="small muted aboutline">Riyeser PDF Plus ${esc(prefs.version || '')} · <button class="link" data-cmd="help">Help with Riyeser PDF Plus</button></p></section>
       </div></div></div>`;
     if (opts.section) setTimeout(() => { const s = $(`#set-${opts.section}`); if (s) { s.scrollIntoView({ block: 'start' }); const f = $('input, select, button', s); if (f) f.focus({ preventScroll: true }); } }, 0);
   }
