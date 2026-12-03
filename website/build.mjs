@@ -547,10 +547,10 @@ const demoPrice = (d) => {
 // Only recordings that still match the programs are listed. Taken off the pages after the November 2026 release (the
 // programs' screens changed: the new "Riyeser" name and wordmark, PDF 0.26, POS 2.11, Link's new look), until they are
 // recorded again: invoices, accounting, bookings, pos, link, link-office, pdf (their files are kept in
-// assets/videos). Riyeser Documents' screens didn't change. Payroll was recorded again for 2.5 (3 Dec 2026).
+// assets/videos). Riyeser Documents' screens didn't change. Payroll was recorded again for 2.8, in AUD (3 Dec 2026; ops/video/record-payroll.js).
 const VIDEOS = {
   documents: [54, 'Riyeser Documents: file a scan from the office printer, search inside scans, and People & access'],
-  payroll: [54, 'Riyeser Payroll: the roster, the time clock, Bulk Entry for a whole day of shifts, Finalise payroll, overtime and public holiday rules, and a pay run with payslips'],
+  payroll: [60, 'Riyeser Payroll: the roster, the time clock, Bulk Entry for a whole day of shifts, Finalise payroll, overtime and public holiday rules, and a pay run with payslips'],
 };
 // Which video each program page shows (both Accounting editions share one).
 const videoOf = (id) => { const v = id === 'accounting-basics' ? 'accounting' : id; return VIDEOS[v] ? v : null; };
