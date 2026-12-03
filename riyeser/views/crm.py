@@ -72,6 +72,24 @@ def _contact_for(db, f):
     return cid, True
 
 
+@bp.route("/reports")
+def reports():
+    """Win rate, lead source to cash, response time, sales cycle, the forecast and activity, for a date range."""
+    from datetime import date, timedelta
+    db = get_db()
+    today = date.today()
+    start = request.args.get("start") or (today - timedelta(days=90)).isoformat()
+    end = request.args.get("end") or today.isoformat()
+    try:
+        date.fromisoformat(start), date.fromisoformat(end)
+    except ValueError:
+        flash("Enter dates like 2026-12-31.", "error")
+        start, end = (today - timedelta(days=90)).isoformat(), today.isoformat()
+    data = crm.reports(db, start, end, today)
+    db.commit()   # what sync worked out from the quotes is kept
+    return render_template("crm/reports.html", start=start, end=end, stage_names=crm.STAGE_NAMES, **data)
+
+
 @bp.route("/tasks")
 def tasks():
     """Next steps (call-backs) still to do: mine by default, overdue first."""
