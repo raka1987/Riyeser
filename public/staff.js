@@ -852,7 +852,7 @@ async function renderLogins(f = LG) {
 }
 async function renderEmployees() {
   const rows = await api('/api/staff/employees');
-  const PAYF = ['pay_type', 'pay_rate', 'ot_after_day', 'ot_exempt', 'fund_ee_rate', 'tax_tft', 'tax_tfn_applied', 'tax_resident', 'tax_medicare', 'tax_stsl', 'tax_code', 'tax_sl', 'tin', 'fnpf_no', 'bank_name', 'bank_account', 'bank_account_name'], canEdit = L('employees') >= 2;
+  const PAYF = ['pay_type', 'pay_rate', 'ot_after_day', 'ot_exempt', 'fund_ee_rate', 'esct_rate', 'tax_tft', 'tax_tfn_applied', 'tax_resident', 'tax_medicare', 'tax_stsl', 'tax_code', 'tax_sl', 'tin', 'fnpf_no', 'bank_name', 'bank_account', 'bank_account_name'], canEdit = L('employees') >= 2;
   const defs = isNew => [{ n: 'name', l: 'Full name', req: 1 }, { n: 'username', l: 'Login username', req: 1 }, { n: 'position', l: 'Position', ph: 'e.g. Technician, Office, Manager' },
     { n: 'phone', l: 'Phone' }, { n: 'email', l: 'Email', t: 'email' },
     { n: 'pay_type', l: 'Pay type', t: 'select', o: [['hourly', 'Hourly wage'], ['salary', 'Annual salary']] }, { n: 'pay_rate', l: `Rate (${cur()}/hour or /year)`, t: 'number', step: '0.01' },
@@ -864,7 +864,7 @@ async function renderEmployees() {
       { n: 'tax_resident', l: 'Residency for tax', t: 'select', def: 'resident', o: [['resident', 'Australian resident'], ['foreign', 'Foreign resident']] },
       { n: 'tax_medicare', l: 'Medicare levy exemption', t: 'select', def: 'none', o: [['none', 'None'], ['half', 'Half exemption'], ['full', 'Full exemption']] },
       { n: 'tax_stsl', l: 'Has a study or training loan (HELP, VSL, SSL, AASL)', t: 'checkbox' }] : []),
-    ...(PL().country === 'NZ' ? [{ n: 'tax_code', l: 'Tax code (from their IR330)', t: 'select', o: [['', 'Not given yet (ND is used)'], ['M', 'M (main job)'], ['ME', 'ME (main job, independent earner credit)'], ['SB', 'SB (secondary)'], ['S', 'S (secondary)'], ['SH', 'SH (secondary)'], ['ST', 'ST (secondary)'], ['SA', 'SA (secondary)'], ['ND', 'ND (non-declaration)']] },
+    ...(PL().country === 'NZ' ? [{ n: 'esct_rate', l: 'ESCT rate (on the employer\'s KiwiSaver)', t: 'select', o: [['', 'Worked out by Payroll'], ['10.5', '10.5%'], ['17.5', '17.5%'], ['30', '30%'], ['33', '33%'], ['39', '39%']] }, { n: 'tax_code', l: 'Tax code (from their IR330)', t: 'select', o: [['', 'Not given yet (ND is used)'], ['M', 'M (main job)'], ['ME', 'ME (main job, independent earner credit)'], ['SB', 'SB (secondary)'], ['S', 'S (secondary)'], ['SH', 'SH (secondary)'], ['ST', 'ST (secondary)'], ['SA', 'SA (secondary)'], ['ND', 'ND (non-declaration)']] },
       { n: 'tax_sl', l: 'Has a student loan', t: 'checkbox' }] : []),
     { n: 'bank_name', l: 'Bank', ph: PL().bank_ph }, { n: 'bank_account', l: 'Bank account number' }, { n: 'bank_account_name', l: 'Bank account name' }, { n: 'start_date', l: 'Start date', t: 'date' }, { n: 'aliases', l: 'Other names (wage sheets, bank statement)', ph: 'e.g. Ben, Sam', help: 'Comma separated. Used to match imported wage reports to this person.' },
     { n: 'clock_pin', l: 'Time-clock PIN (4 digits)', ph: isNew ? 'Leave blank to create one' : '', help: 'Used to clock in/out on the shared office PC.' },
@@ -1277,8 +1277,8 @@ async function drawPayRules() {
   const CL = id => R.countries.find(c => c.country === id) || R.countries[0];
   const C0 = CL(R.payroll_country), CN = { ...C0, id: C0.country, ee_rate_hidden: C0.country === 'AU' && !+R.fnpf_employee_rate };
   const countryHint = c => c.country === 'AU' ? 'Super is paid by the business on top of wages, on qualifying earnings: ordinary hours, leave taken, allowances and bonuses, not overtime or unused leave paid out on finishing. It stops at the ATO\'s maximum contributions base for the year. Since 1 July 2026 (Payday Super) pay it to each person\'s fund with every pay. Leave the employee % at 0 unless staff add their own.'
-    : c.country === 'NZ' ? `Each person's own KiwiSaver rate (or <i>Not in KiwiSaver</i>) is on their Staff record; the employee % here is for everyone else. ESCT on the employer's contribution isn't taken off yet.`
-    : 'FNPF employee and employer % of gross pay.';
+    : c.country === 'NZ' ? `Each person's own KiwiSaver rate (or <i>Not in KiwiSaver</i>) is on their Staff record; the employee % here is for everyone else. ESCT is taken off the employer's contribution: Payroll works out each person's rate from last tax year's pay (or an estimate) and fixes it for the tax year, or set it on their Staff record.`
+    : 'FNPF employee and employer % of gross pay. From 1 August 2026 to 31 July 2027 FNPF\'s compulsory employer rate is 8% (it was 10%). Paying more is allowed as a voluntary top-up, which FNPF asks you to show separately on the contribution schedule.';
   const step1 = c => c.country === 'FJ' ? '' : betaNote(c.country) + `<div class="note ot-warn small" id="pr-step1"><b>⚠ ${esc(c.country_name)} payroll is new.</b> ${c.country === 'AU'
     ? 'PAYG withholding follows the ATO\'s Schedule 1 and Schedule 8 (payments from 1 July 2026), from each person\'s TFN declaration on their Staff record. Bonuses (Schedule 5), unused leave on finishing (Schedule 7) and tax offsets aren\'t worked out the ATO\'s way yet. Single Touch Payroll isn\'t made here: keep reporting the way you do now.'
     : 'PAYE follows Inland Revenue\'s 2026–27 rules (with the ACC levy and student loans), from each person\'s tax code on their Staff record. Extra pays (bonuses), special tax codes and ESCT aren\'t worked out yet. Payday filing isn\'t made here: keep filing the way you do now.'}</div>`;
@@ -1304,6 +1304,7 @@ async function drawPayRules() {
         <div class="field"><label>Time zone</label><select id="pr-tz" ${ro ? 'disabled' : ''}>${tzOpts(C0, R.timezone)}</select></div>
         <p class="small muted" id="pr-cc" style="margin:2px 0 8px">${ccText(C0, R)}</p>
         <div id="pr-step1-host">${step1(C0)}</div>
+        ${CN.id === 'FJ' && +R.fnpf_employer_rate > 8 ? `<div class="note ot-warn small"><b>FNPF employer rate:</b> from 1 August 2026 to 31 July 2027 the compulsory employer rate is <b>8%</b> (it was 10%). You have ${R.fnpf_employer_rate}%: that's allowed, but the part above 8% is a voluntary contribution that FNPF asks you to show separately on the contribution schedule. Change it to 8% unless you mean to pay the extra.</div>` : ''}
         <div class="grid2" style="margin-top:6px"><div class="field"><label id="pr-ee-l">${esc(CN.fund)} employee %</label><input type="number" step="0.1" id="pr-ee" value="${R.fnpf_employee_rate}" ${ro ? 'disabled' : ''}></div>
           <div class="field"><label id="pr-er-l">${esc(CN.fund)} employer %</label><input type="number" step="0.1" id="pr-er" value="${R.fnpf_employer_rate}" ${ro ? 'disabled' : ''}></div>
           <div class="field"><label>Pay period starts on <span class="muted">(any date a period began)</span></label><input type="date" id="pr-cycle" value="${esc(R.pay_cycle_start || '')}" ${ro ? 'disabled' : ''}></div>

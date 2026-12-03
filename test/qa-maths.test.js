@@ -33,7 +33,7 @@ before(async () => {
     env: { ...process.env, PORT, DATA_DIR, ADMIN_PASSWORD: 'AdminPass123', TRUST_PROXY: '1', RIYESER_DEMO_FILE: path.join(DATA_DIR, 'no-demo.json'), RIYESER_DEMO: '', RIYESER_DOCS: path.join(DATA_DIR, 'docs') }, stdio: 'ignore' });
   for (let i = 0; i < 80; i++) { try { await fetch(B + '/api/public/info'); break; } catch { await new Promise(r => setTimeout(r, 100)); } }
   admin = await login('admin', 'AdminPass123');
-  // weekly pay, periods start on Mondays (1 Jan 2024 anchor), FNPF 8% / 10% (the defaults)
+  // weekly pay, periods start on Mondays (1 Jan 2024 anchor), FNPF 8% / 8% (the defaults: FNPF's employer rate from 1 Aug 2026)
   assert.equal((await call('PUT', '/api/staff/payroll/rules', { pay_periods_per_year: 52, pay_cycle_start: '' }, admin)).status, 200);
 });
 after(async () => {
@@ -42,7 +42,7 @@ after(async () => {
   try { fs.rmSync(DATA_DIR, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch { }
 });
 
-test('QA-PAY-01 hourly pay: hours x rate, FNPF 8%/10%, PAYE from the annualised gross, net = gross - FNPF - PAYE - deductions', async () => {
+test('QA-PAY-01 hourly pay: hours x rate, FNPF 8%/8%, PAYE from the annualised gross, net = gross - FNPF - PAYE - deductions', async () => {
   const e = await addStaff({ name: 'Qa Hourly', username: 'qahourly', pay_type: 'hourly', pay_rate: 12.5 });
   // Mon 2040-01-02 .. Sun 2040-01-08 is one weekly period (anchor 2024-01-01 is a Monday)
   for (const d of ['2040-01-02', '2040-01-03', '2040-01-04', '2040-01-05', '2040-01-06']) await shift(e.id, d, '08:00', '16:30'); // 8.5 h x 5 = 42.5 h
@@ -51,7 +51,7 @@ test('QA-PAY-01 hourly pay: hours x rate, FNPF 8%/10%, PAYE from the annualised 
   assert.equal(l.hours, 42.5);
   assert.equal(l.gross, 531.25);                      // 42.5 x 12.50 (no overtime loading: hours over 40 are paid at the normal rate)
   assert.equal(l.fnpf_employee, r2(531.25 * 0.08));   // 42.50
-  assert.equal(l.fnpf_employer, r2(531.25 * 0.10));   // 53.13 (53.125 rounds half up)
+  assert.equal(l.fnpf_employer, r2(531.25 * 0.08));   // 42.50 (FNPF employer 8% from 1 Aug 2026)
   assert.equal(l.paye, r2(annualTax(531.25 * 52) / 52));
   assert.equal(l.net, r2(l.gross - l.fnpf_employee - l.paye - l.other_deductions));
 });
@@ -64,7 +64,7 @@ test('QA-PAY-02 salary: annual salary / 52 a week whatever the hours; tax bands 
   assert.equal(l.gross, 1500);
   // 78000 a year: 0 on 30000, 18% of 20000 = 3600, 20% of 28000 = 5600 -> 9200 / 52 = 176.92
   assert.equal(l.paye, 176.92);
-  assert.equal(l.fnpf_employee, 120); assert.equal(l.fnpf_employer, 150);
+  assert.equal(l.fnpf_employee, 120); assert.equal(l.fnpf_employer, 120);
   assert.equal(l.net, r2(1500 - 120 - 176.92));
 });
 

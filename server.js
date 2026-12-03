@@ -239,9 +239,9 @@ app.get('/api/public/info', (req, res) => { const s = getSettings(); res.json({ 
 // ---------------------------------------------------------------- staff: employees
 // on_timeclock left empty counts as "on the time clock": send it as 1 so the Staff form shows the box ticked
 // (an empty value showed unticked, and saving the form then took the person off the timesheets)
-const EMP_FIELDS = "id, name, username, role, position, phone, email, pay_type, pay_rate, COALESCE(ot_after_day, 0) AS ot_after_day, COALESCE(ot_exempt, 0) AS ot_exempt, fund_ee_rate, tax_tft, tax_resident, tax_medicare, tax_stsl, tax_tfn_applied, tax_code, tax_sl, tin, fnpf_no, bank_name, bank_account_name, bank_account, aliases, start_date, COALESCE(end_date, '') AS end_date, active, created_at, clock_pin, COALESCE(timesheet_admin, 0) AS timesheet_admin, COALESCE(on_timeclock, 1) AS on_timeclock, employee_no, perms, COALESCE(preset, '') AS preset, supervisor_id, COALESCE(team_only, 0) AS team_only";
+const EMP_FIELDS = "id, name, username, role, position, phone, email, pay_type, pay_rate, COALESCE(ot_after_day, 0) AS ot_after_day, COALESCE(ot_exempt, 0) AS ot_exempt, fund_ee_rate, esct_rate, tax_tft, tax_resident, tax_medicare, tax_stsl, tax_tfn_applied, tax_code, tax_sl, tin, fnpf_no, bank_name, bank_account_name, bank_account, aliases, start_date, COALESCE(end_date, '') AS end_date, active, created_at, clock_pin, COALESCE(timesheet_admin, 0) AS timesheet_admin, COALESCE(on_timeclock, 1) AS on_timeclock, employee_no, perms, COALESCE(preset, '') AS preset, supervisor_id, COALESCE(team_only, 0) AS team_only";
 // pay rates and bank details: only for people with access to them
-const SENSITIVE = ['ot_after_day', 'ot_exempt', 'fund_ee_rate', 'tax_tft', 'tax_resident', 'tax_medicare', 'tax_stsl', 'tax_tfn_applied', 'tax_code', 'tax_sl', 'pay_type', 'pay_rate', 'tin', 'fnpf_no', 'bank_name', 'bank_account_name', 'bank_account', 'deductions'];
+const SENSITIVE = ['ot_after_day', 'ot_exempt', 'fund_ee_rate', 'esct_rate', 'tax_tft', 'tax_resident', 'tax_medicare', 'tax_stsl', 'tax_tfn_applied', 'tax_code', 'tax_sl', 'pay_type', 'pay_rate', 'tin', 'fnpf_no', 'bank_name', 'bank_account_name', 'bank_account', 'deductions'];
 const shapeEmp = (req, e) => { if (!e) return e; const o = { ...e, access: P.permsOf(e) }; delete o.perms; if (!canArea(req, 'pay_rates')) for (const k of SENSITIVE) delete o[k]; return o; };
 // names for pickers: the people in this person's scope (contact details only with Employees access).
 // 2.4.0: current staff only (not people who have left, or whose last day has passed); ?former=1 adds former staff,
@@ -287,6 +287,8 @@ function saveEmployee(req, id) {
   // 2.6.0 KiwiSaver: the person's own rate ('' = the company's, -1 = not in KiwiSaver)
   if (b.fund_ee_rate !== undefined) { const v = b.fund_ee_rate === '' || b.fund_ee_rate === null ? null : +b.fund_ee_rate;
     if (v !== null && !(v === -1 || (v >= 0 && v <= 50))) bad('KiwiSaver rate: the company\'s, a % from 0 to 50, or not in KiwiSaver.'); o.fund_ee_rate = v; }
+  // 2.8.1 New Zealand ESCT: the person's own rate ('' = worked out by Payroll)
+  if (b.esct_rate !== undefined) { const v = b.esct_rate === '' || b.esct_rate === null ? null : +b.esct_rate; if (v !== null && !FUNDS.ESCT_RATES.includes(v)) bad(`ESCT rate: ${FUNDS.ESCT_RATES.join('%, ')}% or worked out by Payroll.`); o.esct_rate = v; }
   // 2.7.0 tax details (Australia: TFN declaration; New Zealand: IR330)
   for (const k of ['tax_tft', 'tax_stsl', 'tax_tfn_applied', 'tax_sl']) if (b[k] !== undefined) o[k] = b[k] === true || b[k] === 1 || b[k] === '1' || b[k] === 'true' || b[k] === 'on' ? 1 : 0;
   if (b.tax_resident !== undefined) o.tax_resident = ['resident', 'foreign'].includes(b.tax_resident) ? b.tax_resident : bad('Tax residency: Australian resident or foreign resident.');
@@ -682,6 +684,10 @@ function computePayroll(start, end, adjustments = {}, fraction = 1, extra = fals
       AND COALESCE(r.extra_reason, '') = '' AND r.period_start <= l.date_from AND r.period_end >= l.date_from AND r.created_at <= replace(substr(l.created_at, 1, 19), 'T', ' '))))`);
   const openStmt = db.prepare(`SELECT * FROM timesheets WHERE user_id=? AND clock_out IS NULL AND substr(clock_in,1,10) BETWEEN ? AND ?`);
   const rules = breakRules();
+  // 2.8.1 New Zealand ESCT: the rate fixed for this tax year, and last tax year's salary or wages plus employer contributions
+  const esctFixedStmt = db.prepare('SELECT rate, basis FROM esct_rates WHERE user_id = ? AND tax_year = ?');
+  const esctPrevStmt = db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(p.gross + p.fnpf_employer), 0) AS t FROM payslips p JOIN payroll_runs r ON r.id = p.run_id
+    WHERE p.user_id = ? AND r.period_end >= ? AND r.period_end < ?`);
   const ytdBaseStmt = db.prepare(`SELECT COALESCE(SUM(COALESCE(p.fund_base, p.gross)), 0) AS b FROM payslips p JOIN payroll_runs r ON r.id = p.run_id
     WHERE p.user_id = ? AND r.period_end >= ? AND r.period_end < ?`);
   // 2.5.0 Pay rules (payrules.js): worked out for hourly staff; only paid once an admin has ticked "I've checked these rules"
@@ -746,6 +752,24 @@ function computePayroll(start, end, adjustments = {}, fraction = 1, extra = fals
     const fund = FUNDS.contributions(COUNTRY, { gross, pay_lines, leave_lines }, { ee: eeRate, er: erRate }, e, ytd);
     if (fund.capped) pay_notes.push(`Super reached the maximum contributions base for this financial year ($${FUNDS.maxBaseFor('AU', end).toLocaleString('en-AU')} of qualifying earnings): no super guarantee on the rest.`);
     const fnpf_employee = fund.employee, fnpf_employer = fund.employer;
+    // New Zealand: ESCT comes off the employer's KiwiSaver contribution (the person's own rate, else the rate fixed for this
+    // tax year, else worked out: last tax year's wages + employer contributions if they worked all of it, otherwise an
+    // estimate for this year from this pay). It doesn't change their pay.
+    let esct = 0, esct_rate = null, esct_basis = '', esct_threshold = null;
+    if (COUNTRY === 'NZ' && fnpf_employer > 0) {
+      const ty = FUNDS.nzYearStart(end), prevTy = `${+ty.slice(0, 4) - 1}-04-01`;
+      const fixed = esctFixedStmt.get(e.id, ty);
+      if (e.esct_rate != null && FUNDS.ESCT_RATES.includes(+e.esct_rate)) { esct_rate = +e.esct_rate; esct_basis = 'own'; }
+      else if (fixed) { esct_rate = fixed.rate; esct_basis = 'fixed'; }
+      else {
+        const prev = esctPrevStmt.get(e.id, prevTy, ty);
+        if (e.start_date && e.start_date <= prevTy && prev.n > 0) { esct_threshold = round2(prev.t); esct_basis = 'last tax year'; }
+        else { esct_threshold = round2((gross + fnpf_employer) / fraction * periods); esct_basis = 'estimate'; }
+        esct_rate = FUNDS.esctRateFor(esct_threshold);
+        if (!extra) pay_notes.push(`ESCT ${esct_rate}% from ${esct_basis === 'estimate' ? `an estimate of this year's pay ($${Math.round(esct_threshold).toLocaleString('en-NZ')} with KiwiSaver)` : `last tax year's pay ($${Math.round(esct_threshold).toLocaleString('en-NZ')} with KiwiSaver)`}. It is fixed for the tax year when this pay run is finalised; set their own rate on their Staff record if you know better.`);
+      }
+      esct = FUNDS.esctOf(fnpf_employer, esct_rate);
+    }
     if (!extra) pay_notes.push(...fundNotes);
     // income tax: Fiji from the annual brackets in Settings; Australia and New Zealand from the official formulas
     // (taxcalc.js) on the whole pay period's pay. A part period is taxed in proportion, as before.
@@ -763,7 +787,7 @@ function computePayroll(start, end, adjustments = {}, fraction = 1, extra = fals
     }
     return { user_id: e.id, employee_name: e.name, employee_no: e.employee_no || '', position: e.position, pay_type: e.pay_type, pay_rate: e.pay_rate, tin: e.tin, fnpf_no: e.fnpf_no,
       bank_account: e.bank_account, hours, worked_hours: worked, break_hours: breaks, base_pay: base, pay_lines, extra_pay, ordinary_hours, pay_notes, allowances, gross, fnpf_employee, fnpf_employer, paye, other_deductions: other,
-      deduction_lines: lines, leave_lines, leave_ids: leaveRows.map(l => l.id), leave_hours, leave_pay, regular_deductions: round2(other - round2(adj.other_deductions) - studyLoan), tax_detail: T ? T.detail : null, fund_base: fund.base,
+      deduction_lines: lines, leave_lines, leave_ids: leaveRows.map(l => l.id), leave_hours, leave_pay, regular_deductions: round2(other - round2(adj.other_deductions) - studyLoan), tax_detail: T ? T.detail : null, fund_base: fund.base, esct, esct_rate, esct_basis, esct_threshold,
       timesheet_hours: fromSheets, hours_adjusted: adjusted, warnings, hours_note: adjusted ? str(adj.hours_note, 200).trim() : '',
       net: round2(gross - fnpf_employee - paye - other),
       notes: [adjusted ? `Hours adjusted ${fromSheets} → ${round2(+adj.hours)}: ${str(adj.hours_note, 200).trim()}` : '', str(adj.notes, 200)].filter(Boolean).join(' · ') };
@@ -1022,9 +1046,12 @@ function saveRun(req, { period_start, period_end, pay_date, lines, extra = '', n
     if (clash) throw new HttpError(409, clash.message, { already_paid: clash });
     const runId = db.prepare(`INSERT INTO payroll_runs(period_start, period_end, pay_date, created_by, total_gross, total_net, total_fnpf_employer, extra_reason, note) VALUES(?,?,?,?,?,?,?,?,?)`)
       .run(period_start, period_end, pay_date, req.user.id, sum('gross'), sum('net'), sum('fnpf_employer'), extra, note).lastInsertRowid;
-    const ins = db.prepare(`INSERT INTO payslips(run_id, user_id, employee_name, position, pay_type, pay_rate, hours, base_pay, allowances, gross, fnpf_employee, fnpf_employer, paye, other_deductions, net, notes, worked_hours, break_hours, deduction_lines, leave_hours, leave_pay, leave_lines, pay_lines, extra_pay, ordinary_hours, fund_base)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
-    for (const l of lines) ins.run(runId, l.user_id, l.employee_name, l.position, l.pay_type, l.pay_rate, l.hours, l.base_pay, l.allowances, l.gross, l.fnpf_employee, l.fnpf_employer, l.paye, l.other_deductions, l.net, l.notes, l.worked_hours, l.break_hours, JSON.stringify(l.deduction_lines), l.leave_hours || 0, l.leave_pay || 0, JSON.stringify(l.leave_lines || []), JSON.stringify(l.pay_lines || []), l.extra_pay || 0, l.ordinary_hours ?? null, l.fund_base ?? null);
+    const ins = db.prepare(`INSERT INTO payslips(run_id, user_id, employee_name, position, pay_type, pay_rate, hours, base_pay, allowances, gross, fnpf_employee, fnpf_employer, paye, other_deductions, net, notes, worked_hours, break_hours, deduction_lines, leave_hours, leave_pay, leave_lines, pay_lines, extra_pay, ordinary_hours, fund_base, esct)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    for (const l of lines) ins.run(runId, l.user_id, l.employee_name, l.position, l.pay_type, l.pay_rate, l.hours, l.base_pay, l.allowances, l.gross, l.fnpf_employee, l.fnpf_employer, l.paye, l.other_deductions, l.net, l.notes, l.worked_hours, l.break_hours, JSON.stringify(l.deduction_lines), l.leave_hours || 0, l.leave_pay || 0, JSON.stringify(l.leave_lines || []), JSON.stringify(l.pay_lines || []), l.extra_pay || 0, l.ordinary_hours ?? null, l.fund_base ?? null, l.esct || 0);
+    // 2.8.1 New Zealand ESCT: the rate worked out for a person is fixed for the rest of the tax year
+    const fixEsct = db.prepare('INSERT OR IGNORE INTO esct_rates(user_id, tax_year, rate, threshold, basis) VALUES(?,?,?,?,?)');
+    for (const l of lines) if (l.esct_rate != null && l.esct_basis !== 'own' && l.esct_basis !== 'fixed') fixEsct.run(l.user_id, FUNDS.nzYearStart(period_end), l.esct_rate, l.esct_threshold, l.esct_basis);
     const paidLeave = db.prepare('UPDATE staff_leave SET paid_in_run = ? WHERE id = ?');
     for (const l of lines) for (const id of l.leave_ids || []) paidLeave.run(runId, id); // S56: paid once
     if (after) after(runId);

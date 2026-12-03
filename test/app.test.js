@@ -72,7 +72,7 @@ test('Defaults: 40-hour week, 9 to 5, weekly pay, no unpaid break, FNPF 8% / 10%
   assert.equal(s.company_name, 'My Company');
   assert.equal(s.normal_week_hours, '40'); assert.equal(s.normal_start, '09:00'); assert.equal(s.normal_finish, '17:00');
   assert.equal(s.pay_periods_per_year, '52'); assert.equal(s.payroll_breaks, '[]');
-  assert.equal(s.fnpf_employee_rate, '8'); assert.equal(s.fnpf_employer_rate, '10');
+  assert.equal(s.fnpf_employee_rate, '8'); assert.equal(s.fnpf_employer_rate, '8');   // FNPF: 8% employer from 1 Aug 2026
   // a 9am–5pm day is 8 paid hours
   const sera = (await call('GET', '/api/staff/employees', null, admin)).data.find(u => u.username === 'sera');
   const d = futureWeekday(200);
@@ -131,6 +131,12 @@ test('2.6.0 payroll country: Australian super and New Zealand KiwiSaver, with th
   // New Zealand: KiwiSaver 3.5% / 3.5% to start; a person's own rate, or not in KiwiSaver
   assert.equal((await call('PUT', '/api/staff/payroll/rules', { payroll_country: 'NZ' }, admin)).status, 200);
   l = await prev(); assert.equal(l.fnpf_employee, 1.68); assert.equal(l.fnpf_employer, 1.68);
+  // 2.8.1 ESCT on the employer's KiwiSaver: an estimate of this year ((48 + 1.68) × 52 = $2,583) → 10.5% of $1 = $0.10
+  assert.equal(l.esct_rate, 10.5); assert.equal(l.esct_basis, 'estimate'); assert.equal(l.esct, 0.1); assert.ok(l.pay_notes.some(n => /ESCT 10.5%/.test(n)));
+  assert.equal((await call('PUT', `/api/staff/employees/${sera.id}`, { esct_rate: 39 }, admin)).status, 200);
+  l = await prev(); assert.equal(l.esct_rate, 39); assert.equal(l.esct, 0.39); assert.equal(l.net, round(48 - l.fnpf_employee - l.paye - l.other_deductions));   // ESCT doesn't change their pay
+  assert.equal((await call('PUT', `/api/staff/employees/${sera.id}`, { esct_rate: 25 }, admin)).status, 400);
+  assert.equal((await call('PUT', `/api/staff/employees/${sera.id}`, { esct_rate: '' }, admin)).status, 200);
   assert.equal((await call('PUT', `/api/staff/employees/${sera.id}`, { fund_ee_rate: 6 }, admin)).status, 200);
   l = await prev(); assert.equal(l.fnpf_employee, 2.88); assert.equal(l.fnpf_employer, 1.68);
   assert.equal((await call('PUT', `/api/staff/employees/${sera.id}`, { fund_ee_rate: -1 }, admin)).status, 200);
@@ -139,7 +145,7 @@ test('2.6.0 payroll country: Australian super and New Zealand KiwiSaver, with th
   assert.equal((await call('PUT', `/api/staff/employees/${sera.id}`, { fund_ee_rate: '' }, admin)).status, 200);
   // back to Fiji: FNPF 8% / 10% again and the same pay as before
   assert.equal((await call('PUT', '/api/staff/payroll/rules', { payroll_country: 'FJ' }, admin)).status, 200);
-  l = await prev(); assert.equal(l.fnpf_employee, 3.84); assert.equal(l.fnpf_employer, 4.8);
+  l = await prev(); assert.equal(l.fnpf_employee, 3.84); assert.equal(l.fnpf_employer, 3.84); assert.equal(l.esct, 0);
   const s = (await call('GET', '/api/staff/settings', null, admin)).data;
   assert.equal(s.currency, 'FJD'); assert.equal(s.timezone, 'Pacific/Fiji'); assert.equal(s.financial_year_start, '01-01'); assert.equal(s.leave_annual_days, '10');
   assert.equal((await call('GET', '/api/staff/brand', null, admin)).data.payroll.fund, 'FNPF');
@@ -863,7 +869,7 @@ test('wage reports: check the files, see the problems, import as pay history, ye
   assert.equal(h.rows.length, 14);
   const ah = h.rows.filter(x => x.user_id === a.id);
   assert.equal(round(ah.reduce((s, x) => s + x.gross, 0)), round((190.9 + 70) * 7));
-  assert.equal(ah.find(x => x.month === '2026-10' && x.week === 1).fnpf_employer, 28);   // company FNPF 10% worked out
+  assert.equal(ah.find(x => x.month === '2026-10' && x.week === 1).fnpf_employer, 22.4);   // company FNPF 8% worked out (FNPF's rate from 1 Aug 2026)
   // payslips for later dates count the imported pay in the year to date
   const d = '2026-12-01';
   await call('POST', '/api/staff/timesheets', { user_id: a.id, clock_in: `${d}T09:00`, clock_out: `${d}T17:00` }, admin);

@@ -2,7 +2,7 @@
 // KiwiSaver), what it and the income tax are called on screens and payslips, and the starting rates.
 //
 // Income tax for Australia and New Zealand is in taxcalc.js (2.7.0: the official formulas). Not done yet:
-//  - No Single Touch Payroll (ATO) or payday filing (Inland Revenue), no ESCT on KiwiSaver employer contributions,
+//  - No Single Touch Payroll (ATO) or payday filing (Inland Revenue) (ESCT: 2.8.1, below),
 //    no salary sacrifice, no super guarantee maximum contribution base, no study / student loan deductions.
 //
 // The starting rates are only starting values: the business checks them against the ATO / Inland Revenue / FNPF and
@@ -12,7 +12,8 @@
 
 const COUNTRIES = {
   FJ: { id: 'FJ', name: 'Fiji', fund: 'FNPF', fund_long: 'FNPF', tax: 'PAYE', tax_long: 'PAYE tax', tax_no: 'FRCS TIN', tax_no_short: 'TIN', fund_no: 'FNPF number',
-    authority: 'FRCS and FNPF', tax_authority: 'FRCS', ee: 8, er: 10, base: 'gross', employee_choice: false, tax_year: '01-01',
+    authority: 'FRCS and FNPF', tax_authority: 'FRCS', ee: 8, er: 8,   // FNPF: 8% employer is compulsory from 1 Aug 2026 to 31 Jul 2027 (was 10%)
+    base: 'gross', employee_choice: false, tax_year: '01-01',
     currency: 'FJD', fy_start: '01-01', timezones: [['Pacific/Fiji', 'Fiji']], leave: { annual: 10, sick: 10 },
     bank_ph: 'e.g. BSP, ANZ, BRED' },
   // Superannuation guarantee: paid by the employer on top of wages, on qualifying earnings (from 1 July 2026, Payday
@@ -113,4 +114,17 @@ function presetFor(id, s = {}, prevId = 'FJ', timezone = '') {
   return out;
 }
 
-module.exports = { COUNTRIES, IDS, countryOf, contributions, labels, payNotes, isOvertime, presetFor, maxBaseFor, auYearStart };
+// 2.8.1 New Zealand ESCT (employer superannuation contribution tax), Inland Revenue's Payroll calculations and business
+// rules specification 2026-27 §5.20-5.21: the rate comes from the ESCT rate threshold amount (the person's salary or wages
+// plus the employer's gross super contributions for the last tax year, 1 April - 31 March; for someone not employed all of
+// that year, an estimate for the current year), is set at the start of the tax year and doesn't change until the next.
+// ESCT = the employer contribution with the cents dropped × the rate, truncated to whole cents (IR340: $17.50 → $17 ×
+// 10.5% = 1.785 → $1.78). The employer pays the net contribution to KiwiSaver and the ESCT to Inland Revenue.
+const ESCT_BANDS = [[18720, 10.5], [64200, 17.5], [93720, 30], [216000, 33], [Infinity, 39]];
+const ESCT_RATES = ESCT_BANDS.map(b => b[1]);
+const esctRateFor = threshold => ESCT_BANDS.find(b => (+threshold || 0) <= b[0])[1];
+const esctOf = (contribution, rate) => Math.floor(Math.round(Math.floor(Math.round((+contribution || 0) * 1e6) / 1e6) * (+rate || 0) / 100 * 1e6) / 1e4 + 1e-6) / 100;
+/** The New Zealand tax year (1 April) a date is in. */
+const nzYearStart = date => { const y = +String(date).slice(0, 4), md = String(date).slice(5); return `${md >= '04-01' ? y : y - 1}-04-01`; };
+
+module.exports = { COUNTRIES, IDS, countryOf, contributions, labels, payNotes, isOvertime, presetFor, maxBaseFor, auYearStart, ESCT_BANDS, ESCT_RATES, esctRateFor, esctOf, nzYearStart };
