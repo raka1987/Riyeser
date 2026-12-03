@@ -45,7 +45,13 @@
 </form>
 
 {% else %}
-<p class="muted" style="margin-top:0">To keep the books safe, you need to prove who you are. Choose one:</p>
+{% if fresh_ok %}<div class="way" style="border-top:0;margin-top:0;padding-top:0">
+  <h2>Nothing has been recorded yet</h2>
+  <p class="muted">This company file has no sales, invoices, customers or items in it yet, so you can simply set it up again and choose a new admin password. The old file is kept on this PC (renamed), not deleted.</p>
+  <form method="post" action="{{ url_for('auth.forgot_start_fresh') }}"><input type="hidden" name="confirm" value="yes">
+    <button class="btn pri" style="width:100%;justify-content:center">Set up again with a new password</button></form>
+</div>{% endif %}
+<p class="muted" style="margin-top:{{ '16px' if fresh_ok else '0' }}">{% if fresh_ok %}Or, to keep{% else %}To keep{% endif %} the books safe, you need to prove who you are. Choose one:</p>
 <div class="way">
   <h2>Email me a code</h2>
   {% if email_ready %}

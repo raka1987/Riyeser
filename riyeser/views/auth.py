@@ -4,7 +4,7 @@ import os
 from flask import Blueprint, render_template, request, redirect, url_for, session, flash, current_app, g
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from ..db import get_db, init_db, audit
+from ..db import close_db, get_db, init_db, audit
 from . import admin_only, guarded, once
 from .. import perms
 
@@ -234,7 +234,7 @@ def pw_mark(password_hash):
 
 
 # Limits per address on every "Forgot password?" step: (requests, seconds).
-FORGOT_LIMITS = {"email": (10, 3600), "email_reset": (20, 900), "owner": (10, 900), "owner_code": (20, 900),
+FORGOT_LIMITS = {"fresh": (5, 3600), "email": (10, 3600), "email_reset": (20, 900), "owner": (10, 900), "owner_code": (20, 900),
                  "owner_reset": (20, 900)}
 
 
@@ -286,6 +286,7 @@ def _forgot_page(step, status=200, **kw):
     from .. import password_reset as pr
     kw.setdefault("business", pr.linked_business())
     return render_template("auth/forgot.html", step=step, allowed=_local_reset_allowed(), choices=co.all_companies(),
+                           fresh_ok=_fresh_start_allowed(),
                            email_ready=_email_ready_anywhere() if step == "start" else None,
                            not_linked=pr.NOT_LINKED, **kw), status
 
@@ -329,6 +330,40 @@ def _refused_page(step, e, **kw):
 @bp.route("/forgot")
 def forgot():
     return _forgot_page("start")
+
+
+def _fresh_start_allowed():
+    """A new install whose admin password was forgotten: only the main company file exists and it holds no records."""
+    from .. import companies as co
+    from .. import password_reset as pr
+    if not _local_reset_allowed():
+        return False
+    cs = co.all_companies(include_archived=True)
+    return len(cs) == 1 and cs[0]["id"] == co.MAIN and pr.unused_company_file(cs[0]["path"])
+
+
+@bp.route("/forgot/start-fresh", methods=["POST"])
+def forgot_start_fresh():
+    """Put the unused company file aside (renamed, never deleted) and go to the set-up screen to make a new one."""
+    from datetime import datetime
+    from .. import companies as co
+    stop = _forgot_guard("fresh")
+    if stop:
+        return stop
+    if not _fresh_start_allowed() or request.form.get("confirm") != "yes":
+        flash("This company file already has records in it, so it can't be set up again from here. "
+              "Use one of the ways below.", "error")
+        return redirect(url_for("auth.forgot"))
+    path = co.path_of(co.MAIN)
+    close_db()
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    base, ext = os.path.splitext(path)
+    for extra in ("", "-wal", "-shm"):
+        if os.path.exists(path + extra):
+            os.replace(path + extra, f"{base}-unused-{stamp}{ext}{extra}")
+    session.clear()
+    flash("The unused company file was put aside. Set up your company and choose a new admin password.", "ok")
+    return redirect(url_for("auth.setup_company"))
 
 
 def _deliver(settings, to_addr, subject, body):

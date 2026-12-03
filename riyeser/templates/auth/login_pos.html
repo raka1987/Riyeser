@@ -83,7 +83,8 @@ body.pl{margin:0;min-height:100vh;display:flex;flex-direction:column;background:
     <form method="post" action="{{ url_for('auth.login') }}" class="pl-form" id="adminForm"{% if pin_login %} hidden{% endif %}>
       <h1>Admin sign in</h1><p class="sub">Products, setup and reports.</p>
       {% if choices and choices|length > 1 %}<label for="login-company">Company</label><select id="login-company" name="company">{% for c in choices %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select>{% endif %}
-      <label for="login-username">Username</label><input id="login-username" name="username" autocomplete="username" required>
+      <label for="login-username">Username</label><input id="login-username" name="username" autocomplete="username" required aria-describedby="login-username-hint">
+      <p class="pl-note" id="login-username-hint" style="margin:4px 0 0">The username from setting up this program (usually <b>admin</b>), not your email.</p>
       <label for="login-password">Password</label><input id="login-password" name="password" type="password" autocomplete="current-password" required>
       <button class="btn-go">Sign in</button>
       <a class="forgot" href="{{ url_for('auth.forgot') }}">Forgot password?</a>

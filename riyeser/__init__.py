@@ -142,11 +142,11 @@ def create_app(test_config=None):
                 from .views.auth import pw_mark
                 session["pwv"] = {co.MAIN: pw_mark(u["password_hash"])}
                 g.user = u
-        public = ("auth.login", "auth.login_pin", "auth.setup_company", "static", "auth.forgot", "auth.forgot_email", "auth.forgot_email_reset", "auth.forgot_owner", "auth.forgot_owner_code", "auth.forgot_owner_reset")
+        public = ("auth.login", "auth.login_pin", "auth.setup_company", "static", "auth.forgot", "auth.forgot_email", "auth.forgot_email_reset", "auth.forgot_owner", "auth.forgot_start_fresh", "auth.forgot_owner_code", "auth.forgot_owner_reset")
         if g.user is None and request.endpoint not in public:
             return redirect(url_for("auth.login", next=request.path))
         if g.user is not None and request.method == "POST" and g.user["role"] == "viewer" \
-                and request.endpoint not in ("auth.logout", "auth.login", "auth.login_pin", "auth.forgot", "auth.forgot_email", "auth.forgot_email_reset", "auth.forgot_owner", "auth.forgot_owner_code", "auth.forgot_owner_reset"):
+                and request.endpoint not in ("auth.logout", "auth.login", "auth.login_pin", "auth.forgot", "auth.forgot_email", "auth.forgot_email_reset", "auth.forgot_owner", "auth.forgot_start_fresh", "auth.forgot_owner_code", "auth.forgot_owner_reset"):
             abort(403)
         if g.user is not None:
             from .views.backups import auto_backup, send_due_email

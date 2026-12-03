@@ -10,6 +10,8 @@
    then can they choose a user and set its new password.
 
 There is deliberately no "local only" reset (no email, no Riyeser account): on a shared till PC anyone could use it.
+The one exception holds nothing to protect: a company file with no records yet (a new install whose admin password
+was forgotten) can be put aside and set up again (start_fresh in views/auth.py). The old file is kept, renamed.
 Both ways are only offered in the desktop app, on this computer; over the network it's "ask your administrator".
 """
 import base64
@@ -32,8 +34,34 @@ CODE_MINUTES, CODES_PER_HOUR, CODE_TRIES, TICKET_MINUTES = 15, 3, 5, 10
 SENT = ("If that matches a person with an email address, we've sent them a 6-digit code. It works once, for "
         "15 minutes. Check the inbox (and the junk folder).")
 WRONG_CODE = "That code isn't right, or it has expired. Check the newest email, or ask for a new code."
-NOT_LINKED = ("This PC isn't linked to your business on Riyeser yet. Sign in to Riyeser Central on this PC first, "
-              "then try again.")
+NOT_LINKED = ("This PC isn't linked to your business on Riyeser yet. Install Riyeser Central (riyeser.com/downloads), "
+              "sign in to it with your Riyeser account on this PC, then try again.")
+
+# The tables that hold a business's records. A company file with none of them is still unused (a new install whose
+# admin password was forgotten): starting again with a new file can't expose anyone's books.
+RECORD_TABLES = ("documents", "journal_entries", "payments", "contacts", "items", "employees", "payruns",
+                 "stock_movements")
+
+
+def unused_company_file(path):
+    """True when this company file holds no records at all (read-only check; False when it can't be read)."""
+    import sqlite3
+    try:
+        con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    except sqlite3.Error:
+        return False
+    try:
+        have = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if "documents" not in have or "journal_entries" not in have:
+            return False
+        for t in RECORD_TABLES:
+            if t in have and con.execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone():
+                return False
+        return True
+    except sqlite3.Error:
+        return False
+    finally:
+        con.close()
 
 
 class ResetError(Exception):
