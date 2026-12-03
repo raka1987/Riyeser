@@ -1444,7 +1444,7 @@
         <button type="button" class="av mav2" id="mme" aria-label="${esc(S.me.name)}, open the menu">${esc(ini)}</button></header>
       <div class="mmenu" id="mmenu" hidden><nav class="mml" aria-label="HQ sections">${phoneMenuHtml()}</nav>
         <div class="mmfoot"><span class="av">${esc(ini)}</span><span class="mmwho">${esc(S.me.name)} <small>${esc(roleName(S.me.role))}</small></span><button type="button" id="so2" class="btn sm" data-signout>Sign out</button>
-          <button type="button" class="btn sm" data-signout="global">Sign out of all devices</button></div></div>
+          <button type="button" class="btn sm" data-signout="global">Sign out of all devices</button><a class="btn sm" id="toNewHqM" href="?v2=1${DEMO ? '&demo' : ''}">Switch to the new HQ</a></div></div>
       <div class="mcol"><header class="mtop"><form id="gsearch" class="gsearch" role="search"><input name="q" placeholder="Search customers by name, Company ID, ABN, phone or email…" aria-label="Search customers"></form>
         ${acctMenu()}</header>
       <main id="main"></main></div></div>`;
