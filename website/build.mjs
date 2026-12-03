@@ -78,7 +78,7 @@ const ALL_PROGRAMS = [
   { id: 'payroll', name: 'Riyeser Payroll', short: 'Payroll', icon: '🕒', file: PAYROLL_WIN ? 'RiyeserPayroll-Setup.exe' : null,
     one: `Rosters, time clock, timesheets, overtime and public holiday rates, pay runs, payslips and leave — and export every payslip as a PDF in one click. Free for 90 days, no card.`,
     pitch: 'Pay day without the paperwork.',
-    note: 'For Australia (PAYG from the ATO\'s Schedule 1 and 8, and super), New Zealand (PAYE and KiwiSaver from Inland Revenue\'s 2026–27 rules), Fiji (PAYE and FNPF from the rates you enter) or another country (you enter the tax brackets). Single Touch Payroll and payday filing are not made here, so keep reporting the way you do now. Rates are filled in as a starting point: check them before you pay staff.' },
+    note: 'For Australia (PAYG from the ATO\'s Schedule 1 and 8, and super) and New Zealand (PAYE and KiwiSaver from Inland Revenue\'s 2026–27 rules), both in beta, Fiji (PAYE and FNPF from the rates you enter) or another country (you enter the tax brackets). Single Touch Payroll and payday filing are not made here, so keep reporting the way you do now. Rates are filled in as a starting point: check them before you pay staff.' },
   // Riyeser Documents (formerly Riyeser Desk Assistant; its old pages programs/desk-assistant.html and
   // help/desk-assistant.html forward here, see "old riyeser.com addresses"). Releases carry its installer
   // as RiyeserDocuments-Setup.exe and, for old links and older Centrals, RiyeserDeskAssistant-Setup.exe: the old name
@@ -1257,11 +1257,11 @@ ${others.length ? `<h2>More guides</h2>${guideCards(others, up)}` : ''}
 }
 page({
   path: 'guides/index.html', title: 'Guides for Small Business Software — Riyeser', active: 'resources',
-  description: 'Plain-English guides for small businesses in Fiji, Australia, New Zealand and the Pacific: payroll, point of sale, quoting, jobs and the books.',
+  description: 'Plain-English guides for small businesses in Australia, New Zealand, Fiji and the Pacific: payroll, point of sale, quoting, jobs and the books.',
   jsonld: [crumbs([['Home', ''], ['Guides', 'guides/']]), { '@type': 'CollectionPage', name: 'Riyeser guides', url: `${SITE}/guides/`, hasPart: GUIDES.map((g) => ({ '@type': 'Article', headline: g.title, url: `${SITE}/guides/${g.id}.html` })) }],
   body: (up) => `${bandHero({ eyebrow: 'Guides', title: 'Guides for small businesses', lead: 'Straight answers to the questions owners ask before choosing software: what it does, what it costs, and what it doesn\'t do yet.' })}
 <section class="c blk first guide">
-<p>These guides are written for small businesses in Fiji, Australia, New Zealand and the Pacific: trades and construction, shops,
+<p>These guides are written for small businesses in Australia, New Zealand, Fiji and the Pacific: trades and construction, shops,
 restaurants and cafes, hotels and resorts, appointment businesses and sole traders. Each one starts with the answer, says plainly where
 Riyeser fits and where it doesn't, and links to the program pages and <a href="${up}pricing.html">pricing</a> so you can check the details
 yourself. Riyeser's programs run on Windows 10 and 11 PCs and keep your records on your own computer.</p>
@@ -1699,7 +1699,7 @@ infoPage({
   <p>Nothing is saved until you have reviewed it and pressed <b>Confirm these settings</b>. You can change anything later under <b>Setup → Country &amp; tax</b>, and add your own tax codes. <b>Rates are a starting point only: check them with your accountant or tax office.</b> Invoices you have already made keep the tax they were saved with.</p>
   <ul class="ticks"><li><b>United States:</b> there is no national sales tax rate, so you add your state and local sales tax rates yourself.</li>
     <li><b>Fiji:</b> VAT is filled in at 12.5% (the rate from 1 August 2025). If a rate changes, you can move your tax code to the new rate for new transactions, and an older quote asks how to invoice it: today's rate with the extra tax, today's rate with the same total, or the rate it was quoted at.</li>
-    <li><b>Payroll:</b> from version 2.8, Riyeser Payroll asks your country when it's set up: Australia (PAYG and super), New Zealand (PAYE and KiwiSaver), Fiji (PAYE and FNPF), or another country where you enter the tax brackets. Single Touch Payroll and payday filing are not made here.</li></ul>
+    <li><b>Payroll:</b> from version 2.8, Riyeser Payroll asks your country when it's set up: Australia (PAYG and super, beta), New Zealand (PAYE and KiwiSaver, beta), Fiji (PAYE and FNPF), or another country where you enter the tax brackets. Single Touch Payroll and payday filing are not made here.</li></ul>
   <p class="muted">New in the November 2026 release: update through Riyeser Central. A company file made before it keeps its Australian set-up until you choose a country.</p></div>
   <div class="ptable-wrap" tabindex="0" role="region" aria-label="Countries" style="margin-top:22px"><table class="ptable ctable stack"><thead><tr><th scope="col">Area</th><th scope="col">Australia</th><th scope="col">New Zealand</th><th scope="col">Fiji</th><th scope="col">Other countries</th></tr></thead>
   <tbody>${COUNTRIES.map(([a, ...v]) => `<tr><th scope="row">${esc(a)}</th>${v.map((x, i) => `<td data-label="${['Australia', 'New Zealand', 'Fiji', 'Other countries'][i]}">${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
