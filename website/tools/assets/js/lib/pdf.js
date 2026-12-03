@@ -132,19 +132,26 @@ export function imagesToPdf(images, { page = 'A4', margin = 0, fit = 'page', tit
   return w.build(catalog, info);
 }
 
+// Riyeser document colours (the programs' printed documents: rpro/static/app.css .brand-head, .tbl th, .brand-foot).
+const INK = '0.059 0.114 0.239', MUTED = '0.357 0.404 0.502', LINE = '0.886 0.902 0.925', BAND = '0.969 0.973 0.98';
+const rgb = (hex) => { const h = String(hex || '#102344').replace('#', ''); return [0, 2, 4].map((i) => (parseInt(h.slice(i, i + 2), 16) / 255).toFixed(3)).join(' '); };
+
 /**
- * Lay out a document model into a text PDF.
- * blocks: {type:'h1'|'h2'|'p'|'li'|'hr'|'table'|'sig'|'small', text?, rows?}
+ * Lay out a document model into a text PDF, in the same layout as documents printed from Riyeser programs.
+ * blocks: {type:'h1'|'h2'|'p'|'li'|'hr'|'table'|'sig'|'small', text?, rows?, kv?}  (kv: label | value rows, no header)
+ * head: {business?, lines?: string[], title?, ref?, meta?: [label, value][], accent?}  the programs' document header:
+ *   business on the left, the document's title in the accent colour on the right, and a rule under both.
  * @returns {{bytes:Uint8Array, unsupported:string[]}}
  */
-export function documentToPdf(blocks, { title = 'Document', page = 'A4', margin = 56, lang = 'en', footer = '' } = {}) {
+export function documentToPdf(blocks, { title = 'Document', page = 'A4', margin = 56, lang = 'en', footer = '', head = null } = {}) {
   const [pw, ph] = PAGE[page] || PAGE.A4;
   const maxW = pw - margin * 2;
   const unsupported = new Set();
   const pages = []; let ops = []; let y = ph - margin;
   const newPage = () => { if (ops.length) pages.push(ops); ops = []; y = ph - margin; };
   const ensure = (h) => { if (y - h < margin + 20) newPage(); };
-  const text = (str, x, yy, size, bold, color = '0.04 0.1 0.31') => {
+  const accent = rgb(head?.accent);
+  const text = (str, x, yy, size, bold, color = INK) => {
     ops.push(`BT /${bold ? 'F2' : 'F1'} ${size} Tf ${color} rg ${x.toFixed(2)} ${yy.toFixed(2)} Td ${pdfString(toWinAnsi(str, unsupported))} Tj ET`);
   };
   const para = (str, size, bold, indent = 0, after = 6, color) => {
@@ -152,38 +159,60 @@ export function documentToPdf(blocks, { title = 'Document', page = 'A4', margin 
     for (const line of wrap(str, size, maxW - indent, bold)) { ensure(lh); y -= lh; text(line, margin + indent, y + size * 0.3, size, bold, color); }
     y -= after;
   };
+  const right = (str, yy, size, bold, color) => { const w = textWidth(str, size, bold); text(str, pw - margin - w, yy, size, bold, color); };
+  if (head && (head.business || head.title || head.meta?.length)) {
+    // Left: business and its lines. Right: title, reference and dates. Then the accent rule.
+    let yl = y, yr = y; const half = maxW * 0.55;
+    if (head.business) for (const ln of wrap(head.business, 13, half, true)) { yl -= 16; text(ln, margin, yl + 3, 13, true); }
+    for (const l of head.lines || []) for (const ln of wrap(l, 9, half, false)) { yl -= 12.5; text(ln, margin, yl + 3, 9, false, MUTED); }
+    if (head.title) for (const ln of wrap(head.title, 20, maxW * 0.45, true)) { yr -= 22; right(ln, yr + 4, 20, true, accent); }
+    if (head.ref) { yr -= 15; right(head.ref, yr + 3, 11, true); }
+    for (const [label, value] of head.meta || []) {
+      yr -= 13; const v = String(value ?? ''); const lw = textWidth(label + '  ', 9, false);
+      right(v, yr + 3, 9, false); text(label, pw - margin - textWidth(v, 9, false) - lw, yr + 3, 9, false, MUTED);
+    }
+    y = Math.min(yl, yr) - 12;
+    ops.push(`${accent} RG 1.5 w ${margin} ${y.toFixed(2)} m ${(pw - margin).toFixed(2)} ${y.toFixed(2)} l S`);
+    y -= 22;
+  }
   for (const b of blocks) {
     switch (b.type) {
       case 'h1': ensure(40); para(b.text, 18, true, 0, 10); break;
-      case 'h2': ensure(36); y -= 6; para(b.text, 13, true, 0, 4); break;
-      case 'small': para(b.text, 8.5, false, 0, 6, '0.35 0.42 0.5'); break;
+      case 'h2': ensure(36); y -= 6; para(b.text, 13, true, 0, 4, head ? accent : undefined); break;
+      case 'small': para(b.text, 8.5, false, 0, 6, MUTED); break;
       case 'li': {
         const size = 10.5; ensure(size * 1.4);
         text('•', margin + 6, y - size * 1.4 + size * 0.3, size, false);
         para(b.text, size, false, 18, 2); break;
       }
       case 'pagebreak': if (ops.length) newPage(); break;
-      case 'hr': ensure(12); y -= 6; ops.push(`0.85 0.89 0.93 RG 0.75 w ${margin} ${y.toFixed(2)} m ${(pw - margin).toFixed(2)} ${y.toFixed(2)} l S`); y -= 6; break;
+      case 'hr': ensure(12); y -= 6; ops.push(`${LINE} RG 0.75 w ${margin} ${y.toFixed(2)} m ${(pw - margin).toFixed(2)} ${y.toFixed(2)} l S`); y -= 6; break;
       case 'sig': {
         ensure(48); y -= 34;
-        ops.push(`0.04 0.1 0.31 RG 0.6 w ${margin} ${y.toFixed(2)} m ${(margin + 220).toFixed(2)} ${y.toFixed(2)} l S`);
-        y -= 12; text(b.text || 'Signature', margin, y, 9, false, '0.35 0.42 0.5'); y -= 8; break;
+        ops.push(`${INK} RG 0.6 w ${margin} ${y.toFixed(2)} m ${(margin + 220).toFixed(2)} ${y.toFixed(2)} l S`);
+        y -= 12; text(b.text || 'Signature', margin, y, 9, false, MUTED); y -= 8; break;
       }
       case 'table': {
         const rows = b.rows || []; if (!rows.length) break;
         const cols = Math.max(...rows.map((r) => r.length));
-        const cw = maxW / cols; const size = 9.5; const pad = 4;
+        const size = 9.5; const pad = 5;
+        // Label | value rows (kv): a narrow muted label column, like the programs' detail lists. Otherwise the first
+        // row is the heading: small grey capitals on a light band, like the programs' tables.
+        const cw = Array.from({ length: cols }, (_, ci) => (b.kv && cols === 2 ? (ci ? maxW * 0.7 : maxW * 0.3) : maxW / cols));
+        const cx = cw.map((_, ci) => margin + cw.slice(0, ci).reduce((a, w) => a + w, 0));
         rows.forEach((r, ri) => {
-          const cellLines = Array.from({ length: cols }, (_, ci) => wrap(r[ci] ?? '', size, cw - pad * 2, ri === 0));
-          const h = Math.max(...cellLines.map((l) => l.length)) * size * 1.35 + pad * 2;
+          const th = ri === 0 && !b.kv;
+          const cellLines = Array.from({ length: cols }, (_, ci) => wrap(th ? String(r[ci] ?? '').toUpperCase() : r[ci] ?? '', th ? 8 : size, cw[ci] - pad * 2, th));
+          const lh = (th ? 8 : size) * 1.35;
+          const h = Math.max(...cellLines.map((l) => l.length)) * lh + pad * 2;
           ensure(h);
-          if (ri === 0) ops.push(`0.95 0.96 0.98 rg ${margin} ${(y - h).toFixed(2)} ${maxW.toFixed(2)} ${h.toFixed(2)} re f`);
-          ops.push(`0.85 0.89 0.93 RG 0.5 w ${margin} ${(y - h).toFixed(2)} ${maxW.toFixed(2)} ${h.toFixed(2)} re S`);
-          for (let ci = 1; ci < cols; ci++) ops.push(`${(margin + cw * ci).toFixed(2)} ${y.toFixed(2)} m ${(margin + cw * ci).toFixed(2)} ${(y - h).toFixed(2)} l S`);
-          cellLines.forEach((lines, ci) => lines.forEach((ln, li) => text(ln, margin + cw * ci + pad, y - pad - size * (li + 1) * 1.35 + size * 0.3, size, ri === 0)));
+          if (th) ops.push(`${BAND} rg ${margin} ${(y - h).toFixed(2)} ${maxW.toFixed(2)} ${h.toFixed(2)} re f`);
+          ops.push(`${LINE} RG 0.6 w ${margin} ${(y - h).toFixed(2)} m ${(margin + maxW).toFixed(2)} ${(y - h).toFixed(2)} l S`);
+          if (ri === 0) ops.push(`${LINE} RG 0.6 w ${margin} ${y.toFixed(2)} m ${(margin + maxW).toFixed(2)} ${y.toFixed(2)} l S`);
+          cellLines.forEach((lines, ci) => lines.forEach((ln, li) => text(ln, cx[ci] + pad, y - pad - lh * (li + 1) + (th ? 8 : size) * 0.3, th ? 8 : size, th, th || (b.kv && ci === 0) ? MUTED : INK)));
           y -= h;
         });
-        y -= 8; break;
+        y -= 10; break;
       }
       default: para(b.text || '', 10.5, false, 0, 6);
     }
@@ -197,7 +226,11 @@ export function documentToPdf(blocks, { title = 'Document', page = 'A4', margin 
   const f2 = w.add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
   const enc = new TextEncoder();
   const kidIds = pages.map((p, i) => {
-    const f = footer ? [`BT /F1 8 Tf 0.45 0.5 0.58 rg ${margin} ${margin - 24} Td ${pdfString(toWinAnsi(`${footer}    Page ${i + 1} of ${pages.length}`, unsupported))} Tj ET`] : [];
+    // Footer like the programs' documents: a thin rule, the footer text on the left, the page on the right.
+    const pageNo = `Page ${i + 1} of ${pages.length}`; const fy = margin - 24;
+    const f = footer ? [`${LINE} RG 0.6 w ${margin} ${fy + 12} m ${(pw - margin).toFixed(2)} ${fy + 12} l S`,
+      `BT /F1 8 Tf ${MUTED} rg ${margin} ${fy} Td ${pdfString(toWinAnsi(footer, unsupported))} Tj ET`,
+      `BT /F1 8 Tf ${MUTED} rg ${(pw - margin - textWidth(pageNo, 8)).toFixed(2)} ${fy} Td ${pdfString(toWinAnsi(pageNo))} Tj ET`] : [];
     const c = w.add({ dict: '', stream: enc.encode(p.concat(f).join('\n')) });
     return w.add(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R >> >> /Contents ${c} 0 R >>`);
   });

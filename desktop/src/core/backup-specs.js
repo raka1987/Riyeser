@@ -34,6 +34,7 @@ function parts({ appData, env = process.env, home = os.homedir() }) {
       skip: /^(?!(Local Storage|IndexedDB)(\/|$)|window\.json$)/ }],
   };
 }
+// These names are written inside backup files and checked on restore: keep them as they are (PDF is shown as PDF Plus elsewhere).
 const NAMES = { central: 'Central', accounting: 'Accounting', payroll: 'Payroll', desk: 'Desk Assistant', pdf: 'PDF', linkoffice: 'Link Office', services: 'As Built' };
 
 /** One program's own backup spec (Desk Assistant, Link Office, As Built, PDF). It also takes Central's all-in-one. */

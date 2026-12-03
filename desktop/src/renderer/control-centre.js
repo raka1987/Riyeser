@@ -166,11 +166,11 @@
   // The programs: paid ones by their plan name (company_licence), and the id each PC reports for it.
   const MODS = [['basic', 'Accounting Basics', 'accounting-basics'], ['plus', 'Accounting Plus', 'accounting'], ['bookings', 'Bookings', 'bookings'], ['calls', 'Riyeser Link Chat', 'team'],
     ['payroll', 'Payroll', 'payroll'], ['pos', 'POS', 'pos'], ['as_built', 'As Built', 'services'], ['estimate', 'Riyeser Estimate', 'estimate']];
-  const FREE = [['central', 'Riyeser Central'], ['invoices', 'Invoices'], ['desk', 'Riyeser Documents'], ['pdf', 'PDF']];
+  const FREE = [['central', 'Riyeser Central'], ['invoices', 'Invoices'], ['desk', 'Riyeser Documents'], ['pdf', 'PDF Plus']];
   const PROG = { central: ['Ce', '#1d4ed8'], 'accounting-basics': ['Ab', '#16a05a'], accounting: ['P.', '#1a5fd6'], bookings: ['Bk', '#e11d48'], team: ['Li', '#a21caf'], linkoffice: ['Lo', '#0e7490'],
     payroll: ['Py', '#5b54d6'], pos: ['Po', '#0f8f82'], services: ['As', '#d98a0b'], estimate: ['Es', '#ea580c'], invoices: ['In', '#0284c7'], desk: ['Do', '#0e7c86'], pdf: ['Pd', '#d6423a'] };
   const PROG_NAME = { central: 'Riyeser Central', 'accounting-basics': 'Accounting Basics', accounting: 'Accounting Plus', bookings: 'Bookings', team: 'Riyeser Link Chat', linkoffice: 'Riyeser Link Office',
-    payroll: 'Payroll', pos: 'POS', services: 'As Built', estimate: 'Riyeser Estimate', invoices: 'Invoices', desk: 'Riyeser Documents', pdf: 'PDF' };
+    payroll: 'Payroll', pos: 'POS', services: 'As Built', estimate: 'Riyeser Estimate', invoices: 'Invoices', desk: 'Riyeser Documents', pdf: 'PDF Plus' };
   const progName = (id) => PROG_NAME[id] || id;
   // Option 1 icons (Phase 5): each program's own icon when the host says where they are (setIcons); letters otherwise.
   const ICON_KEY = { central: 'central', 'accounting-basics': 'accounting-basics', accounting: 'accounting', bookings: 'bookings', team: 'link', linkoffice: 'link-office',
@@ -185,7 +185,7 @@
   // [server id, name, the id each PC reports for it]
   const PERSON_PROGS = [['accounting-basics', 'Accounting Basics', 'accounting-basics'], ['accounting', 'Accounting Plus', 'accounting'], ['pos', 'POS', 'pos'],
     ['invoices', 'Invoices', 'invoices'], ['bookings', 'Bookings', 'bookings'], ['estimate', 'Riyeser Estimate', 'estimate'], ['payroll', 'Payroll', 'payroll'],
-    ['link', 'Riyeser Link Chat (phones and chat)', 'team'], ['documents', 'Riyeser Documents', 'desk'], ['pdf', 'PDF', 'pdf'], ['asbuilt', 'As Built', 'services']];
+    ['link', 'Riyeser Link Chat (phones and chat)', 'team'], ['documents', 'Riyeser Documents', 'desk'], ['pdf', 'PDF Plus', 'pdf'], ['asbuilt', 'As Built', 'services']];
   const AREAS = [['sales', 'Sales', 'Invoices, quotes, customers, payments and the shop counter'], ['purchases', 'Purchases', 'Bills, purchase orders, suppliers and paying bills'],
     ['banking', 'Banking', 'Bank accounts, money in and out, reconciling'], ['stock', 'Stock', 'Stock items, stocktake and adjustments'],
     ['bookings', 'Bookings', 'The bookings calendar: jobs and appointments'], ['kitchen', 'Kitchen screen', 'POS order tickets to cook. No prices or customers'],

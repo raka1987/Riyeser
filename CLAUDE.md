@@ -14,7 +14,7 @@ If a decision here changes, update this file **in the same pull request**.
 ## Prices (pricing v4, 1 Dec 2026): two plans
 | Plan | Founding price* | After | Programs |
 |---|---|---|---|
-| **Pro Tools** | US$15 a month | US$29 | Invoices, Accounting Basics, PDF, Documents, Estimate, As Built, and the 10 Pro Tools Windows programs (below) |
+| **Pro Tools** | US$15 a month | US$29 | Invoices, Accounting Basics, PDF Plus, Documents, Estimate, As Built, and the 10 Pro Tools Windows programs (below) |
 | **Business Suite** | US$25 a month | US$49 | Accounting Plus, Bookings, Riyeser Link Chat, Payroll, POS |
 
 \* The first 500 businesses that pay, for their first 12 months.
@@ -101,6 +101,27 @@ private repo **raka1987/riyeser-pro-tools** (Python, their own installers), all 
 - `website/content/troubleshoot.mjs` is the guided troubleshooter at `/help/fix.html`: common problems with steps. Keep its
   steps in line with help.mjs; when you change a button name or a screen it mentions, change it there too.
 - Plans come with the Riyeser account (sign in, Control centre → Applications → Plan details); licence keys are the older way.
+
+## PDF and PDF Plus (owner, 3 Dec 2026)
+- The paid Windows PDF program (fill in, sign, edit, combine, redact, convert) is now **Riyeser PDF Plus** ("PDF Plus" on
+  the website) on the website, in HQ, Link Chat, the database's names on emails (team-chat.sql), Central, the Control
+  centre and the PDF window itself. Internal ids, the module `pdf`, `programs/pdf.html`, RiyeserPDF-Setup.exe, the install
+  folder, `Riyeser PDF.exe`, `app.setName`, the File Explorer right-click menu ("Riyeser PDF ▸"), "Open with" and the
+  "Riyeser PDF inbox" folder keep their old names, so installed copies update in place. Renaming those needs an installer change.
+- **Riyeser PDF** ("PDF" on the website) is a free browser tool: a PDF viewer at `/tools/pdf/` (open, zoom, rotate, find,
+  copy text, print, save a copy; nothing uploaded). Its catalogue id is `pdf-viewer` because `pdf` is PDF Plus.
+
+## Free Tools
+- Each Free Tool is installable on its own. **Installed ("downloaded"), it opens in the same program window as the paid
+  programs**: white menu with the wordmark, the tool's icon over "Free · Riyeser Free Tools", a coloured top edge
+  (`color` in tools/assets/js/tools-registry.js), the top bar with "Free forever" and Help (`mountAppFrame` in shell.js,
+  `.app-frame` in tools.css). In a browser tab it keeps the website look; add `?app` to a tool's address to preview the window.
+- Documents they make (Templates' PDF and Word, Notes' print) use the programs' document layout: the business top left,
+  the title in the accent colour top right with the date, a rule under both, grey-capital table headings, a ruled footer
+  with "Page X of Y" (pdf.js `head`, docx.js `head`, template-engine.js `brandHeader`).
+- After changing a tool, run `node website/tools/build-sw.mjs` (its offline file list and version), then
+  `website/test-free-tools.js` and `website/test-free-tools-use.js` (uses every tool and checks every download).
+- Forms and Transfer stay "In development": they need a hosted server (responses and files), which needs the owner's OK.
 
 ## Naming
 Display names have no "Riyeser" or "r." prefix on the website (Assets, not r.Assets). Program windows say

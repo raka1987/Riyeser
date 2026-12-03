@@ -9,9 +9,17 @@
 <link rel="stylesheet" href="../assets/css/tokens.css"><link rel="stylesheet" href="../assets/css/tools.css">
 <style>
   .doc-preview { background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 32px; font-size: 13px; color: var(--navy); max-height: 640px; overflow: auto; box-shadow: var(--shadow); }
-  .doc-preview h1 { font-size: 20px; } .doc-preview h2 { font-size: 15px; color: var(--blue); margin-top: 16px; }
+  .doc-preview h1 { font-size: 20px; } .doc-preview h2 { font-size: 15px; color: #102344; margin-top: 16px; }
+  /* The programs' document header and footer (riyeser-pro-tools rpro/static/app.css .brand-head / .brand-foot) */
+  .doc-preview .brand-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; padding-bottom: 14px; margin-bottom: 20px; border-bottom: 2px solid #102344; }
+  .doc-preview .bh-biz { min-width: 0; flex: 1 1 55%; overflow-wrap: anywhere; } .doc-preview .bh-name { font-size: 16px; font-weight: 700; color: #0f1d3d; }
+  .doc-preview .bh-lines { font-size: 12px; color: #5b6780; } .doc-preview .bh-doc { flex: 0 1 45%; text-align: right; overflow-wrap: anywhere; }
+  .doc-preview .bh-doc h1 { font-size: 24px; color: #102344; margin: 0 0 4px; line-height: 1.15; } .doc-preview .bh-meta { font-size: 12.5px; } .doc-preview .bh-meta span { color: #5b6780; }
+  .doc-preview .brand-foot { margin-top: 24px; padding-top: 8px; border-top: 1px solid #e2e6ec; color: #5b6780; font-size: 11px; }
+  .doc-preview table.kv th { width: 30%; background: none; color: #5b6780; font-weight: 400; text-transform: none; font-size: 13px; letter-spacing: 0; }
   .doc-preview table { border-collapse: collapse; width: 100%; margin: 8px 0 12px; } .doc-preview td, .doc-preview th { border: 1px solid var(--border); padding: 6px 8px; text-align: left; vertical-align: top; }
-  .doc-preview th { background: var(--surface); }
+  .doc-preview td, .doc-preview th { border-width: 0 0 1px; border-color: #e2e6ec; } .doc-preview tr:first-child > * { border-top: 1px solid #e2e6ec; }
+  .doc-preview th { background: #f7f8fa; color: #5b6780; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
   .doc-preview .ph { background: #FFF3C4; border-radius: 3px; padding: 0 2px; }
   .doc-preview .sig { margin-top: 28px; border-top: 1px solid var(--navy); width: 240px; padding-top: 4px; font-size: 12px; color: var(--muted); }
   .doc-preview .small { font-size: 11px; color: var(--muted); }

@@ -205,7 +205,7 @@ function createService(deps) {
     'docs:upload': async (files) => { const list2 = files && files.length ? files : await deps.pickFiles(); return list2 && list2.length ? addFiles(list2) : { added: 0, failed: [] }; },
     'docs:open': async (id) => { const L = lib(); const d = check(L.doc(id)); L.log({ action: 'opened', doc: d, detail: 'Opened' }, me()); return deps.openPath(L.docPath(d)); },
     'docs:reveal': (id) => { const L = lib(); return deps.reveal(L.docPath(check(L.doc(id)))); },
-    'docs:openPdf': (id) => { const L = lib(); const d = check(L.doc(id)); if (d.ext !== '.pdf') throw new Error('Riyeser PDF opens PDFs. Use Open for this file.'); return deps.openPdf(L.docPath(d)); },
+    'docs:openPdf': (id) => { const L = lib(); const d = check(L.doc(id)); if (d.ext !== '.pdf') throw new Error('Riyeser PDF Plus opens PDFs. Use Open for this file.'); return deps.openPdf(L.docPath(d)); },
     'docs:printers': () => deps.printers(),
     'docs:print': async (ids, opts = {}) => {
       const L = lib(); const docs = [].concat(ids).map((id) => check(L.doc(id)));

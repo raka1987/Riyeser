@@ -81,7 +81,7 @@ const LOOK = {
   pos: { nav: 'POS', col: '#0f8f82', blurb: 'Open the till and ring up sales' },
   payroll: { nav: 'Payroll', col: '#5b54d6', blurb: 'Run payroll and manage staff' },
   desk: { nav: 'Documents', col: '#0e7c86', blurb: 'Scan, file and find documents' },   // Riyeser Documents (was Desk Assistant)
-  pdf: { nav: 'PDF', col: '#d6423a', blurb: 'Fill in, sign and combine PDFs' },
+  pdf: { nav: 'PDF Plus', col: '#d6423a', blurb: 'Fill in, sign and combine PDFs' },
   services: { col: '#d98a0b', blurb: 'Keep job records up to date' }, // services: shown by its own name (As Built)
 };
 const NAMES = () => Object.fromEntries(programs.map((p) => [p.id, (LOOK[p.id] && LOOK[p.id].nav) || p.name]));

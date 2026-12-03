@@ -246,7 +246,19 @@ $('#ex-md').addEventListener('click', async () => { await save(); const n = curr
 $('#ex-print').addEventListener('click', async () => {
   await save(); const n = current();
   const w = window.open('', '_blank', 'noopener=no'); if (!w) return toast('Allow pop-ups to print.', { type: 'error' });
-  w.document.write(`<!doctype html><title>${esc(n.title || 'Note')}</title><style>body{font:15px/1.5 system-ui;margin:32px;color:#0a1a4f}li[data-checked]{list-style:none}li[data-checked=true]::before{content:"☑ "}li[data-checked=false]::before{content:"☐ "}</style><h1>${esc(n.title || '')}</h1>${sanitizeHtml(n.html)}`);
+  // Printed like the programs' documents: title and date over a rule, the note, a muted footer line.
+  const book = S.books.find((b) => b.id === n.notebookId)?.name || '';
+  w.document.write(`<!doctype html><title>${esc(n.title || 'Note')}</title><style>
+    body{font:14px/1.55 "Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;margin:40px;color:#0f1d3d}
+    .brand-head{display:flex;justify-content:space-between;align-items:flex-start;gap:24px;padding-bottom:14px;margin-bottom:22px;border-bottom:2px solid #102344}
+    .bh-name{font-size:16px;font-weight:700}.bh-lines,.bh-meta span{color:#5b6780;font-size:12.5px}.bh-doc{text-align:right}
+    .bh-doc h1{font-size:26px;color:#102344;margin:0 0 4px;line-height:1.15}.bh-meta{font-size:12.5px}
+    .brand-foot{margin-top:28px;padding-top:8px;border-top:1px solid #e2e6ec;color:#5b6780;font-size:11px}
+    li[data-checked]{list-style:none}li[data-checked=true]::before{content:"☑ "}li[data-checked=false]::before{content:"☐ "}
+    @page{margin:16mm}@media print{body{margin:0}}</style>
+    <div class="brand-head"><div><div class="bh-name">Notes</div>${book ? `<div class="bh-lines">${esc(book)}</div>` : ''}</div>
+    <div class="bh-doc"><h1>${esc(n.title || 'Untitled note')}</h1><div class="bh-meta"><span>Last edited</span> ${esc(fmtDate(n.updatedAt))}</div></div></div>
+    ${sanitizeHtml(n.html)}<div class="brand-foot">Made with Riyeser Notes (free) · riyeser.com</div>`);
   w.document.close(); w.focus(); w.print();
 });
 async function backup() {

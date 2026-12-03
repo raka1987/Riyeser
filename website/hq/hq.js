@@ -75,7 +75,7 @@
   // Which program each installer is (older file names included).
   const PRODUCT = [[/Central/i, 'Riyeser Central'], [/AccountingBasics/i, 'Accounting Basics'], [/Accounting(Plus)?-Setup|AccountingPlus/i, 'Accounting Plus'],
     [/POS/i, 'POS'], [/Invoices/i, 'Invoices'], [/Bookings/i, 'Bookings'], [/Payroll/i, 'Payroll'], [/DeskAssistant|Documents-Setup/i, 'Riyeser Documents'],
-    [/PDF/i, 'PDF'], [/Services|AsBuilt/i, 'As Built']];
+    [/PDF/i, 'PDF Plus'], [/Services|AsBuilt/i, 'As Built']];
   const productOf = (asset) => (PRODUCT.find(([re]) => re.test(asset)) || [null, 'Other'])[1];
   const plain = (e) => { const m = (e && (e.message || e.msg || e.error_description)) || String(e);
     if (/Invalid login/i.test(m)) return 'That email or password isn\'t right.';
@@ -204,7 +204,7 @@
   const TSTAT_ORDER = ['new', 'investigating', 'waiting_us', 'waiting_customer', 'done'];
   // The products a ticket can be about (support_products() in team-chat.sql), with an icon for the inbox.
   const PRODUCTS = [['central', 'Riyeser Central', '🏠'], ['accounting', 'Accounting', '📒'], ['invoices', 'Invoices', '🧾'], ['pos', 'POS', '🛒'], ['bookings', 'Bookings', '📅'],
-    ['payroll', 'Payroll', '🕒'], ['link', 'Riyeser Link Chat', '💬'], ['linkoffice', 'Link Office', '☎️'], ['pdf', 'Riyeser PDF', '📕'], ['desk', 'Riyeser Documents', '🗂'],
+    ['payroll', 'Payroll', '🕒'], ['link', 'Riyeser Link Chat', '💬'], ['linkoffice', 'Link Office', '☎️'], ['pdf', 'Riyeser PDF Plus', '📕'], ['desk', 'Riyeser Documents', '🗂'],
     ['website', 'riyeser.com', '🌐'], ['other', 'Something else', '❔']];
   const prodName = (p) => (PRODUCTS.find((x) => x[0] === p) || [p, p ? 'Something else' : 'Not set'])[1];
   const prodIcon = (p) => (PRODUCTS.find((x) => x[0] === p) || [0, 0, '🎧'])[2];
@@ -212,7 +212,7 @@
   const PRODUCT_APPS = { central: ['central'], accounting: ['accounting', 'accounting-basics'], invoices: ['invoices'], pos: ['pos'], bookings: ['bookings'], payroll: ['payroll'],
     link: ['team'], linkoffice: ['linkoffice'], pdf: ['pdf'], desk: ['desk'] };
   const APP_NAMES = { central: 'Central', accounting: 'Accounting Plus', 'accounting-basics': 'Accounting Basics', invoices: 'Invoices', pos: 'POS', bookings: 'Bookings', payroll: 'Payroll',
-    team: 'Riyeser Link Chat', linkoffice: 'Link Office', pdf: 'PDF', desk: 'Documents', services: 'As Built', estimate: 'Estimate' };
+    team: 'Riyeser Link Chat', linkoffice: 'Link Office', pdf: 'PDF Plus', desk: 'Documents', services: 'As Built', estimate: 'Estimate' };
   // "3:00 pm Fri" (this week) or "3:00 pm Fri 5 Dec"
   const dueText = (t) => { const d = new Date(t); const tm = d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }).replace(/\s?([ap])\.?m\.?/i, ' $1m').toLowerCase();
     const wd = d.toLocaleDateString('en-AU', { weekday: 'short' }); const soon = Math.abs(d - Date.now()) < 6 * 864e5;
@@ -2095,11 +2095,11 @@
   const CPTABS = [['overview', 'Overview'], ['programs', 'Programs'], ['pcs', 'PCs & programs'], ['people', 'People'], ['conversations', 'Conversations'],
     ['money', 'Money'], ['history', 'History'], ['link', 'Link']];
   // Free programs (Riyeser Link Chat is a paid program since pricing v2: it's the 'calls' row in the paid list)
-  const FREE_PROGRAMS = [['central', 'Riyeser Central'], ['invoices', 'Invoices'], ['pdf', 'PDF'], ['desk', 'Documents']];
+  const FREE_PROGRAMS = [['central', 'Riyeser Central'], ['invoices', 'Invoices'], ['pdf', 'PDF Plus'], ['desk', 'Documents']];
   // Riyeser Central's name for each program (desktop/src/central/updates.js)
   const MOD_APP = { basic: 'accounting-basics', plus: 'accounting', payroll: 'payroll', pos: 'pos', bookings: 'bookings', as_built: 'services', calls: 'team', estimate: 'estimate' };
   const APP_NAME = { central: 'Central', 'accounting-basics': 'Accounting Basics', accounting: 'Accounting Plus', payroll: 'Payroll', pos: 'POS', bookings: 'Bookings',
-    services: 'As Built', team: 'Riyeser Link Chat', linkoffice: 'Link Office', invoices: 'Invoices', pdf: 'PDF', desk: 'Documents', estimate: 'Estimate' };
+    services: 'As Built', team: 'Riyeser Link Chat', linkoffice: 'Link Office', invoices: 'Invoices', pdf: 'PDF Plus', desk: 'Documents', estimate: 'Estimate' };
   const QWHY_PAID = [['payment', 'Payment received'], ['customer_asked', 'The customer asked'], ['non_payment', 'Not paid'], ['correction', 'Fixing a mistake'], ['other', 'Other']];
   const daysPill = (n) => (n == null ? '' : `<span class="pill ${n <= 7 ? 'bad' : n <= 30 ? 'warn' : 'ok'}">${n <= 0 ? 'today' : `${num(n)} day${n === 1 ? '' : 's'}`}</span>`);
   const daysSince = (t) => (t ? Math.floor((Date.now() - new Date(t)) / 864e5) : null);
@@ -3338,7 +3338,7 @@
   // one person counted once a day per program); installs from Riyeser Central's anonymous counts. GitHub's own totals
   // (which include our CI, update checks and robots) are kept in the collapsed "Raw GitHub counts" section.
   const DL_STAFF_KEY = 'riyeser-hq-nocount';   // the website's download page reads it (build.mjs, STAFF_KEY)
-  const DL_PROG = { central: 'Riyeser Central', documents: 'Riyeser Documents', desk: 'Riyeser Documents', pdf: 'PDF', payroll: 'Payroll', services: 'As Built',
+  const DL_PROG = { central: 'Riyeser Central', documents: 'Riyeser Documents', desk: 'Riyeser Documents', pdf: 'PDF Plus', payroll: 'Payroll', services: 'As Built',
     'accounting-basics': 'Accounting Basics', accounting: 'Accounting Plus', pos: 'POS', invoices: 'Invoices', bookings: 'Bookings', estimate: 'Estimate',
     link: 'Riyeser Link Chat', team: 'Riyeser Link Chat', 'link-office': 'Link Office', linkoffice: 'Link Office' };
   const dlProg = (id) => DL_PROG[id] || id;
@@ -3517,7 +3517,7 @@
         <label class="f"><span>Refunds over this need two approvals (any currency)</span><input type="number" min="1" name="refunds.two_person_threshold" value="${esc(settings['refunds.two_person_threshold'])}"></label>
         <label class="f"><span>Free periods up to this many days apply straight away</span><input type="number" min="1" name="offers.self_limit_days" value="${esc(settings['offers.self_limit_days'])}"></label>
         ${settings['billing.grace_days'] != null ? `<label class="f"><span>After a failed PayPal payment, programs keep working this many days</span><input type="number" min="1" name="billing.grace_days" value="${esc(settings['billing.grace_days'])}"></label>` : ''}
-        ${settings['sign.free_per_month'] != null ? `<label class="f"><span>Riyeser PDF: free signing requests a business can send each month</span><input type="number" min="1" name="sign.free_per_month" value="${esc(settings['sign.free_per_month'])}"></label>` : ''}
+        ${settings['sign.free_per_month'] != null ? `<label class="f"><span>Riyeser PDF Plus: free signing requests a business can send each month</span><input type="number" min="1" name="sign.free_per_month" value="${esc(settings['sign.free_per_month'])}"></label>` : ''}
         <div><button class="btn p">Save settings</button></div></form></div>` : ''}`;
     el.querySelectorAll('[data-access]').forEach((b) => b.onclick = () => { TT.person = b.dataset.access; team(true); });
     el.querySelectorAll('[data-toggle]').forEach((b) => b.onclick = () => { const s = D.staff.find((x) => x.user_id === b.dataset.toggle);

@@ -11,7 +11,7 @@ const bridge = window.api;
 let appTitle = 'PDF Editor';
 bridge.call('app:version').then(async (v) => {
   const info = await bridge.call('app:info').catch(() => null);
-  appTitle = `${info?.standalone ? 'Riyeser PDF' : 'PDF Editor'} ${v}`;
+  appTitle = `${info?.standalone ? 'Riyeser PDF Plus' : 'PDF Editor'} ${v}`;
   updateTitle();
 }).catch(() => {});
 const $ = (s, el = document) => el.querySelector(s);
@@ -1849,7 +1849,7 @@ async function runJob(job, files = null) {
     case 'scan': home.openPage('scan', { files: files || [] }); return;
     case 'batch': home.openPage('batch', { files: files || [] }); return;
     case 'compare': home.openPage('compare', { files: files || [] }); return;
-    default: toast('That isn\'t something Riyeser PDF can do yet.');
+    default: toast('That isn\'t something Riyeser PDF Plus can do yet.');
   }
 }
 /** A task handed over by Windows (right-click menu, "Open with") or the Print to PDF inbox. */

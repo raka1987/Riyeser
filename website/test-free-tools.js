@@ -19,11 +19,11 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     const pg = await ctx.newPage(); let errs = []; pg.on('pageerror', (e) => errs.push(e.message));
     for (const p of live) {
       errs = [];
-      await pg.goto(`${BASE}/tools/${p.id}/`, { waitUntil: 'load' }); await pg.waitForTimeout(400);
+      await pg.goto(`${BASE}${p.href}`, { waitUntil: 'load' }); await pg.waitForTimeout(400);
       const r = await pg.evaluate(() => ({ url: location.pathname, pw: !!document.querySelector('input[type=password]'),
         signin: /sign in to (use|continue)|create (an|your) account to/i.test(document.body.innerText),
         controls: document.querySelectorAll('main button, main input, main textarea, main select, button, input, textarea, select').length, over: document.documentElement.scrollWidth - innerWidth }));
-      check(r.url.startsWith(`/tools/${p.id}`) && !r.pw && !r.signin && r.controls > 0 && !errs.length,
+      check(r.url.startsWith(p.href) && !r.pw && !r.signin && r.controls > 0 && !errs.length,
         `${w}px ${p.name}: opens without signing in (${r.controls} controls${errs.length ? '; ' + errs[0] : ''})`);
       check(r.over <= 0, `${w}px ${p.name}: no sideways scroll (${r.over}px)`);
     }
@@ -38,7 +38,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
       const t = tiles.filter(([h]) => h.includes(`products/${p.id}.html`));
       check(t.length > 0 && t.every(([, d, txt]) => d || /Coming soon|In development|Soon/i.test(txt)), `${w}px Free Tools page: ${p.name} labelled in development`);
     }
-    for (const p of live) check(tiles.some(([h]) => h === `/tools/${p.id}/` || h.endsWith(`tools/${p.id}/`)), `${w}px Free Tools page: ${p.name} links to the tool`);
+    for (const p of live) check(tiles.some(([h]) => h === p.href || h.endsWith(p.href.replace(/^\//, ''))), `${w}px Free Tools page: ${p.name} links to the tool`);
     await ctx.close();
   }
   await b.close();

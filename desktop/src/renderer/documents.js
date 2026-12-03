@@ -190,7 +190,7 @@ async function showDoc(id) {
       <button class="btn" type="button" data-act="open">${icon('open')}Open</button><button class="btn" type="button" data-act="print">${icon('print')}Print</button>
       <button class="btn" type="button" data-act="share" title="Share links are coming soon">${icon('share')}Share</button><button class="btn" type="button" data-act="move" ${inbox ? 'hidden' : ''}>${icon('move')}Move</button>
       <button class="btn" type="button" data-act="rename">${icon('edit')}Rename</button><button class="btn danger" type="button" data-act="delete">${icon('bin')}Delete</button>
-      ${pdf ? `<button class="btn wide" type="button" data-act="openpdf">${icon('file')}Open in Riyeser PDF</button>` : ''}
+      ${pdf ? `<button class="btn wide" type="button" data-act="openpdf">${icon('file')}Open in Riyeser PDF Plus</button>` : ''}
       ${d.link ? `<button class="btn wide" type="button" data-act="program" data-program="${esc(d.link.program)}">${icon('link')}${esc(d.link.label)}</button>` : ''}
     </div>
     <label class="check"><input type="checkbox" data-act="private" ${d.private ? 'checked' : ''}> <span>Private: only me, the owner and people with Full access can see it</span></label>`}

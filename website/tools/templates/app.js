@@ -1,5 +1,5 @@
 import { mountShell, toolHeader, $, $$, download, busy, toast, slugName, fieldError, icon, localPaper, userLocale } from '../assets/js/shell.js';
-import { fill, search } from '../assets/js/lib/template-engine.js';
+import { fill, search, brandHeader } from '../assets/js/lib/template-engine.js';
 import { documentToDocx } from '../assets/js/lib/docx.js';
 import { documentToPdf } from '../assets/js/lib/pdf.js';
 import { esc } from '../assets/js/lib/sanitize.js';
@@ -55,8 +55,8 @@ function openTemplate(t) {
 $('#fields').addEventListener('input', (e) => { const k = e.target.dataset.k; if (!k) return; state.values[state.current.id][k] = e.target.value; fieldError(e.target, null); schedule(); });
 let timer; const schedule = () => { clearTimeout(timer); timer = setTimeout(renderPreview, 150); };
 
+const hi = (s) => esc(s).replace(/\[([^\]]+)\]/g, '<span class="ph">[$1]</span>');
 function blocksToHtml(blocks) {
-  const hi = (s) => esc(s).replace(/\[([^\]]+)\]/g, '<span class="ph">[$1]</span>');
   let html = ''; let inList = false;
   for (const b of blocks) {
     if (b.type === 'li') { if (!inList) { html += '<ul>'; inList = true; } html += `<li>${hi(b.text) || '&nbsp;'}</li>`; continue; }
@@ -65,15 +65,24 @@ function blocksToHtml(blocks) {
     else if (b.type === 'h2') html += `<h2>${hi(b.text)}</h2>`;
     else if (b.type === 'small') html += `<p class="small">${hi(b.text)}</p>`;
     else if (b.type === 'sig') html += `<div class="sig">${hi(b.text)}</div>`;
+    else if (b.type === 'table' && b.kv) html += `<table class="kv">${b.rows.map((r) => `<tr><th scope="row">${hi(r[0])}</th><td>${hi(r[1]) || '&nbsp;'}</td></tr>`).join('')}</table>`;
     else if (b.type === 'table') html += `<table>${b.rows.map((r, i) => `<tr>${r.map((c) => (i === 0 ? `<th>${hi(c)}</th>` : `<td>${hi(c) || '&nbsp;'}</td>`)).join('')}</tr>`).join('')}</table>`;
     else html += `<p>${hi(b.text)}</p>`;
   }
   return html + (inList ? '</ul>' : '');
 }
+/** A filled template laid out like the programs' documents: the same header in the preview, the PDF and Word. */
+function doc(t, blank = false) {
+  const opts = { blank, locale: userLocale() };
+  const { blocks, missing } = fill(t, blank ? {} : state.values[t.id], opts);
+  return { ...brandHeader(t, blank ? {} : state.values[t.id], blocks, opts), missing };
+}
+const headHtml = (h) => `<div class="brand-head"><div class="bh-biz">${h.business ? `<div class="bh-name">${hi(h.business)}</div>` : ''}${(h.lines || []).map((l) => `<div class="bh-lines">${hi(l)}</div>`).join('')}</div>
+  <div class="bh-doc">${h.title ? `<h1>${hi(h.title)}</h1>` : ''}${(h.meta || []).map(([k, v]) => `<div class="bh-meta"><span>${esc(k)}</span> ${hi(v)}</div>`).join('')}</div></div>`;
 function renderPreview() {
   const t = state.current; if (!t) return;
-  const { blocks, missing } = fill(t, state.values[t.id], { locale: userLocale() });
-  $('#preview').innerHTML = blocksToHtml(blocks);
+  const { head, blocks, missing } = doc(t);
+  $('#preview').innerHTML = headHtml(head) + blocksToHtml(blocks) + `<div class="brand-foot">${esc(meta(t).footer)}</div>`;
   $('#missing').innerHTML = missing.length ? `<div class="alert info small">Still to fill in: ${esc(missing.join(', '))}</div>` : '';
 }
 
@@ -88,21 +97,21 @@ function validate() {
   if (first) { first.focus(); toast('Fill in the required fields, or download the blank template.', { type: 'error' }); return false; }
   return true;
 }
-const meta = (t) => ({ title: t.title, footer: `${t.title} — Riyeser template v${t.version}`, lang: userLocale(), page: localPaper() });
+const meta = (t, head = null) => ({ title: t.title, footer: `${t.title} · made with Riyeser Templates (free) · riyeser.com`, lang: userLocale(), page: localPaper(), head });
 const fname = (t, ext, blank) => `${slugName(t.title, 'template').replace(/\s+/g, '-').toLowerCase()}${blank ? '-blank' : ''}.${ext}`;
 $('#dl-docx').addEventListener('click', (e) => { if (!validate()) return; busy(e.currentTarget, async () => {
-  const t = state.current; const { blocks } = fill(t, state.values[t.id], { locale: userLocale() });
-  download(new Blob([await documentToDocx(blocks, meta(t))], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }), fname(t, 'docx'));
+  const t = state.current; const { head, blocks } = doc(t);
+  download(new Blob([await documentToDocx(blocks, meta(t, head))], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }), fname(t, 'docx'));
 }); });
 $('#dl-pdf').addEventListener('click', (e) => { if (!validate()) return; busy(e.currentTarget, async () => {
-  const t = state.current; const { blocks } = fill(t, state.values[t.id], { locale: userLocale() });
-  const { bytes, unsupported } = documentToPdf(blocks, meta(t));
+  const t = state.current; const { head, blocks } = doc(t);
+  const { bytes, unsupported } = documentToPdf(blocks, meta(t, head));
   download(new Blob([bytes], { type: 'application/pdf' }), fname(t, 'pdf'));
   if (unsupported.length) toast(`Some characters (${unsupported.slice(0, 5).join(' ')}) cannot be shown in the PDF and were replaced with "?". Use the Word download for full language support.`, { type: 'error', timeout: 9000 });
 }); });
 $('#dl-blank').addEventListener('click', (e) => busy(e.currentTarget, async () => {
-  const t = state.current; const { blocks } = fill(t, {}, { blank: true, locale: userLocale() });
-  download(new Blob([await documentToDocx(blocks, meta(t))], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }), fname(t, 'docx', true));
+  const t = state.current; const { head, blocks } = doc(t, true);
+  download(new Blob([await documentToDocx(blocks, meta(t, head))], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }), fname(t, 'docx', true));
 }));
 
 function route() {
