@@ -152,9 +152,12 @@ def test_paid_accepted_and_expired_drop_off(app, books):
         db = get_db()
         db.execute("UPDATE documents SET amount_paid=total, status='paid' WHERE id=?", (books["late40"],))
         db.execute("UPDATE documents SET quote_status='accepted' WHERE id=?", (books["quote"],))
+        made = doc(db, books["a"], "quote", 70, date=day(-5))
+        db.execute("UPDATE documents SET converted_to=? WHERE id=?", (books["late8"], made))
         db.commit()
     k = keys(app)
     assert not any(f":{books['late40']}:" in x or f":{books['quote']}:" in x for x in k)
+    assert not any(f":{made}:" in x for x in k)    # already made into an invoice: nothing to chase
     # after its valid-until date the quote isn't chased at all
     assert not any(f":{books['expiring']}:" in x for x in keys(app, day(3)))
 

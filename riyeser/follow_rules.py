@@ -109,7 +109,7 @@ def suggestions(db, day=None):
 
     docs = db.execute(
         "SELECT d.*, c.name cname, c.email cemail, c.phone cphone FROM documents d JOIN contacts c ON c.id=d.contact_id"
-        " WHERE d.side='sale' AND c.active=1 AND ((d.status='quote' AND d.quote_status IS NULL)"
+        " WHERE d.side='sale' AND c.active=1 AND ((d.status='quote' AND d.quote_status IS NULL AND d.converted_to IS NULL)"
         " OR (d.status='open' AND d.kind='invoice' AND d.total > d.amount_paid AND d.due_date IS NOT NULL))").fetchall()
     for d in docs:
         base = dict(contact_id=d["contact_id"], cname=d["cname"], cemail=d["cemail"], cphone=d["cphone"],
