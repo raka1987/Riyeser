@@ -36,13 +36,13 @@ export const WHERE = { win: 'Windows', web: 'Web browser', phone: 'Phone browser
 export const NET = { offline: 'Works offline', lan: 'Office network', online: 'Needs internet' };
 
 // The release the register was checked against (the program versions are in that release's notes on GitHub).
-export const CHECKED = { date: '30 November 2026', release: 'riyeser-2026.11.30-84' };
+export const CHECKED = { date: '3 December 2026', release: 'riyeser-2026.12.03-90' };
 
 // ---------- each program at a glance ----------
 // runs: where it runs · net: internet in one line · account: is a Riyeser account needed · hw: hardware in one line
 // countries: what it is set up for · version: in the release above
 export const FACTS = {
-  central: { version: '1.13.0', runs: 'Windows 10 and 11 PCs', net: 'Works offline. Needs the internet to download and update programs, and for Online connections.',
+  central: { version: '1.13.1', runs: 'Windows 10 and 11 PCs', net: 'Works offline. Needs the internet to download and update programs, and for Online connections.',
     account: 'Not needed. Sign in with a free Riyeser account only to link the PC to your business (Riyeser Link Chat, Online connections, a paid plan).',
     hw: 'Any PC that runs Windows 10 or 11.', countries: 'Any country.' },
   documents: { version: '1.0.0', runs: 'Windows 10 and 11 PCs; the library can sit on a shared network folder',
@@ -67,7 +67,7 @@ export const FACTS = {
   link: { version: '1.1.2', runs: 'Windows PCs (the Riyeser Link Chat app), any web browser, and phones through the browser',
     net: 'Needs the internet: chat and files go through Riyeser\'s online service.', account: 'Yes: everyone signs in with a Riyeser account.',
     hw: 'Nothing extra.', countries: 'Any country.' },
-  payroll: { version: '2.4.0', runs: 'Windows 10 and 11 PCs (staff use the time clock on a shared PC)', net: 'Works offline. Emailing payslips needs the internet and your email settings.',
+  payroll: { version: '2.8.0', runs: 'Windows 10 and 11 PCs (staff use the time clock on a shared PC)', net: 'Works offline. Emailing payslips needs the internet and your email settings.',
     account: 'Not needed for the 90-day trial. A free Riyeser account is needed to buy.', hw: 'A shared PC or tablet for the time clock.',
     countries: 'Australia (PAYG and super), New Zealand (PAYE and KiwiSaver), Fiji (PAYE and FNPF, from the rates you enter) or another country (you enter the brackets). Single Touch Payroll and payday filing are not made here.' },
   pos: { version: '2.12.0', runs: 'Windows 10 and 11 PCs (touch screens work); the kitchen screen in any tablet or PC browser on the same network', net: 'Works offline. Online shop orders need the internet.',
