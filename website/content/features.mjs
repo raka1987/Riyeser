@@ -36,7 +36,7 @@ export const WHERE = { win: 'Windows', web: 'Web browser', phone: 'Phone browser
 export const NET = { offline: 'Works offline', lan: 'Office network', online: 'Needs internet' };
 
 // The release the register was checked against (the program versions are in that release's notes on GitHub).
-export const CHECKED = { date: '3 December 2026', release: 'riyeser-2026.12.03-90' };
+export const CHECKED = { date: '4 December 2026', release: 'riyeser-2026.12.03-92' };
 
 // ---------- each program at a glance ----------
 // runs: where it runs · net: internet in one line · account: is a Riyeser account needed · hw: hardware in one line
@@ -67,7 +67,7 @@ export const FACTS = {
   link: { version: '1.1.2', runs: 'Windows PCs (the Riyeser Link Chat app), any web browser, and phones through the browser',
     net: 'Needs the internet: chat and files go through Riyeser\'s online service.', account: 'Yes: everyone signs in with a Riyeser account.',
     hw: 'Nothing extra.', countries: 'Any country.' },
-  payroll: { version: '2.8.0', runs: 'Windows 10 and 11 PCs (staff use the time clock on a shared PC)', net: 'Works offline. Emailing payslips needs the internet and your email settings.',
+  payroll: { version: '2.9.0', runs: 'Windows 10 and 11 PCs (staff use the time clock on a shared PC)', net: 'Works offline. Emailing payslips needs the internet and your email settings.',
     account: 'Not needed for the 90-day trial. A free Riyeser account is needed to buy.', hw: 'A shared PC or tablet for the time clock.',
     countries: 'Australia (PAYG and super, beta), New Zealand (PAYE and KiwiSaver, beta), Fiji (PAYE and FNPF, from the rates you enter) or another country (you enter the brackets). Single Touch Payroll and payday filing are not made here.' },
   pos: { version: '2.12.0', runs: 'Windows 10 and 11 PCs (touch screens work); the kitchen screen in any tablet or PC browser on the same network', net: 'Works offline. Online shop orders need the internet.',
