@@ -283,6 +283,7 @@ function multiShiftModal(emps, day, after) {
     $('#ms-count', m.el).textContent = `${rs.length} shift${rs.length === 1 ? '' : 's'} · ${tot.toFixed(2)} paid hours${todo ? ` · not saved yet: ${todo}` : ''}`;
   };
   const bind = () => {
+    if ($('.ms-row', m.el)) $$('.ms-empty', m.el).forEach(x => x.remove());
     $$('.ms-row', m.el).forEach(r => {
       const upd = () => { const v = val(r), c = calc(v.in, v.out), w = $('.ms-why', r.nextElementSibling);
         $('[data-c=paid]', r).textContent = c.h == null ? '' : c.h.toFixed(2);
@@ -304,7 +305,8 @@ function multiShiftModal(emps, day, after) {
     let list = []; try { list = await api(`/api/staff/timesheets?${new URLSearchParams({ from: d, to: d })}`); } catch (e) { toast(e.message, 6000); }
     list.sort((x, y) => x.name.localeCompare(y.name) || x.clock_in.localeCompare(y.clock_in));
     body.innerHTML = list.map(t => { const v = { date: t.clock_in.slice(0, 10), user: t.user_id, in: t.clock_in.slice(11, 16), out: t.clock_out ? t.clock_out.slice(11, 16) : '', note: t.notes || '' };
-      return row({ ...v, id: t.id, orig: v, locked: !!t.paid_run_id }); }).join('');
+      return row({ ...v, id: t.id, orig: v, locked: !!t.paid_run_id }); }).join('')
+      || `<tr class="ms-empty"><td colspan="7" class="muted small">No shifts saved for ${esc(fmtDate(d, { weekday: 'long', day: 'numeric', month: 'short' }))} yet. Choose the times and staff above and press <b>Add</b>.</td></tr>`;
     bind();
   };
   const defaults = () => ({ date: $('#ms-day', m.el).value, in: $('#ms-in', m.el).value, out: $('#ms-out', m.el).value });
