@@ -85,7 +85,15 @@ def contact_page(db, c, show="all"):
     follow = [n for n in notes if n["follow_up_on"] and not n["done_at"]]
     follow.sort(key=lambda n: n["follow_up_on"])
     area = "sales" if sale else "purchases"
-    return dict(items=shown, counts=counts, show=show, shows=[s for s in SHOW if s[0] != "bk" or bks],
+    from .. import crm   # leads and deals
+    deals, owner = [], None
+    if sale and f["product"] != "pos":
+        deals = crm.for_contact(db, c["id"])
+        db.commit()   # what sync worked out from the quotes is kept
+        if c["owner_id"]:
+            owner = db.execute("SELECT full_name, username FROM users WHERE id=?", (c["owner_id"],)).fetchone()
+    return dict(deals=deals, owner=owner, stage_names=dict(crm.STAGES),
+                items=shown, counts=counts, show=show, shows=[s for s in SHOW if s[0] != "bk" or bks],
                 balance=owed, overdue=overdue, paid_year=paid_year, year_from=year_from, last=last,
                 last_ago=last_ago, follow=follow, today=today, doc_link=doc_link,
                 can_note=perms.can(area, perms.EDIT), can_full=perms.can(area, perms.FULL),

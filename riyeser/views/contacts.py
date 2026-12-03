@@ -12,8 +12,8 @@ def contacts_spec(kind):
     return ListSpec(f"contacts:{kind}", [
         Col("name", "Name"), Col("contact_person", "Contact"), Col("email", "Email"), Col("phone", "Phone"),
         Col("terms_days", "Terms", "num"), Col("balance", "Balance owing", "num")],
-        sort="name", search=("name", "contact_person", "email", "phone", "abn", "address"),
-        search_hint="Name, email, phone or address", noun=f"{kind}s", lead="active DESC", tiebreak="name, id", choices=[
+        sort="name", search=("name", "contact_person", "email", "phone", "abn", "address", "tags"),
+        search_hint="Name, email, phone, address or tag", noun=f"{kind}s", lead="active DESC", tiebreak="name, id", choices=[
             Choice("st", "Status", [("active", "Active"), ("inactive", "Inactive")],
                    where={"active": (" AND active=1", []), "inactive": (" AND active=0", [])}),
             Choice("owing", "Balance", [("owing", "Owes money" if kind == "customer" else "We owe them"),
@@ -44,7 +44,9 @@ def edit(kind, cid=None):
     if request.method == "POST":
         return _save(kind, cid)
     c = db.execute("SELECT * FROM contacts WHERE id=?", (cid,)).fetchone() if cid else None
-    return render_template("contacts/edit.html", c=c, kind=kind, **lookups(db))
+    from .. import crm
+    return render_template("contacts/edit.html", c=c, kind=kind, people=crm.users(db), sources=crm.SOURCES,
+                           **lookups(db))
 
 
 @guarded
@@ -65,6 +67,13 @@ def _save(kind, cid):
         cid = db.execute("INSERT INTO contacts (name, abn, contact_person, email, phone, address, terms_days,"
                          " credit_limit, default_account_id, tax_code_id, notes, active, kind)"
                          " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", vals + (kind,)).lastrowid
+    if kind == "customer":   # how they found you, who looks after them, and tags (riyeser/crm.py)
+        from .. import crm
+        owner = opt_int(f.get("owner_id"))
+        if owner and not db.execute("SELECT 1 FROM users WHERE id=?", (owner,)).fetchone():
+            owner = None
+        db.execute("UPDATE contacts SET source=?, owner_id=?, tags=? WHERE id=?",
+                   (" ".join((f.get("source") or "").split())[:60] or None, owner, crm.clean_tags(f.get("tags")), cid))
     audit(db, f"save_{kind}", vals[0])
     flash(f"{vals[0]} saved.", "ok")
     return redirect(url_for("contacts.view", cid=cid))
