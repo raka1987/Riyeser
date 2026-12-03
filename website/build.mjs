@@ -147,7 +147,7 @@ const INCL = {
 const inclOf = (m) => INCL[m] || [`With every ${planName(m)} program · ${PRICE.users_included} users included`, `+${usd(PRICE.extra_user)} a month per extra user`];
 const inclLine = (m) => inclOf(m).join(' · ');
 /** Where space is tight (menu rows): "US$15/month · Pro Tools" */
-const priceShort = (m) => `${usd(PRICE[m])}/month · ${planName(m)}`;
+const priceShort = (m) => `${usd(PRICE[m])}/month for all of ${planName(m)}`;
 const USERS_NOTE = `Two plans, one price each per business: Pro Tools ${usd(COLLECTION_PRICE.pro)} and Business Suite ${usd(COLLECTION_PRICE.business)} a month (founding price), ${PRICE.users_included} users included in each; extra users ${usd(PRICE.extra_user)} a month. POS: ${PRICE.tills_included} registers and unlimited cashiers. Your accountant signs in free.`;
 /** Where the two buttons go: create an account (or sign in), then Riyeser home opens "Add to my plan" for these programs. */
 // buy: true (&buy=1: choose when to start paying) or 'now' (&buy=now: "Buy now: start my paid plan today" ticked)
@@ -536,10 +536,10 @@ const demoTabOf = Object.fromEntries(DEMO.flatMap((d) => d.finder.map((f) => [f,
 /** The price line under a demo's name (every number from PRICE). */
 const demoPrice = (d) => {
   const p = prog(d.prog);
-  if (p.comesWith) return `<b>Comes with Riyeser Link Chat</b> · free for 90 days, then <b>${usd(PRICE[d.m])}</b> per business/month`;
+  if (p.comesWith) return `<b>Comes with Riyeser Link Chat</b> · free for 90 days, then <b>${usd(PRICE[d.m])}</b> a month for all of ${esc(planName(d.m))}`;
   if (!d.m && MOD[d.prog]) d = { ...d, m: MOD[d.prog] };   // Invoices and PDF: Pro Tools now
   if (!d.m) return '<b class="free">Free</b> forever · no card, no time limit';
-  return `<b class="ok">Free for 90 days${p.firstUse ? ' from first use' : ''}</b>, then <b>${usd(PRICE[d.m])}</b> per business/month · ${esc(inclOf(d.m)[0])}`;
+  return `<b class="ok">Free for 90 days${p.firstUse ? ' from first use' : ''}</b>, then <b>${usd(PRICE[d.m])}</b> a month for all of ${esc(planName(d.m))} · ${esc(inclOf(d.m)[0])}`;
 };
 // ---------- "Watch the demo": a short screen recording of each program (assets/videos/<id>.mp4 and a .webp poster) ----------
 // Recorded from the real program filled in with the sample business, with captions and no sound. [seconds, title]
@@ -893,12 +893,12 @@ const withName = (p) => prog(p.comesWith).name;
 const withHref = (p, up) => `${up}pricing.html#${p.comesWith}`;
 const withShort = (p) => `With ${withName(p)}`;
 /** A paid program's price, users included and extra-user price (all from PRICE). */
-const priceTag = (p) => `<b>${usd(PRICE[MOD[p.id]])}</b> per business/month · ${esc(inclLine(MOD[p.id]))}`;
+const priceTag = (p) => `<b>${usd(PRICE[MOD[p.id]])}</b> a month for all of ${esc(planName(MOD[p.id]))} · ${esc(inclLine(MOD[p.id]))}`;
 /** A section heading: optional eyebrow, the title and an optional one-line summary (the same on every section). */
 const shead = (title, sub = '', eyebrow = '') => `<div class="shead">${eyebrow ? `<span class="eyebrow">${esc(eyebrow)}</span>` : ''}<h2 class="h2">${esc(title)}</h2>${sub ? `<p class="sub">${esc(sub)}</p>` : ''}</div>`;
 const firstSentence = (t) => t.split(/(?<=\.)\s+/)[0];
 /** A checklist card (program pages). With m (a PRICE key) it shows that price and the buy buttons. */
-const includedCard = (key, name, m, up, cls = '') => `<div class="inclcard${cls ? ` ${cls}` : ''}"${m ? ` id="${key}"` : ''}><div class="ih"><b>${esc(name)}</b><span class="ihp">${m ? `<b>${usd(PRICE[m])}</b>/month` : '<b class="free">Free</b> forever'}</span></div>
+const includedCard = (key, name, m, up, cls = '') => `<div class="inclcard${cls ? ` ${cls}` : ''}"${m ? ` id="${key}"` : ''}><div class="ih"><b>${esc(name)}</b><span class="ihp">${m ? `<b>${usd(PRICE[m])}</b>/month for all of ${esc(planName(m))}` : '<b class="free">Free</b> forever'}</span></div>
   <small class="ihq">${m ? `${esc(inclLine(m))} · free for 90 days` : 'No time limit, no card, no user charges'}</small>${inclList(key)}${m ? buyBtns(m) : ''}</div>`;
 /** The price card at the top of a program page. */
 const heroPrice = (p, up) => { const m = MOD[p.id];
@@ -906,8 +906,8 @@ const heroPrice = (p, up) => { const m = MOD[p.id];
     <div class="hp-sub">No separate price. The Windows program is free to download, and it switches on when your business has ${esc(withName(p))} (${usd(PRICE[w])} a month, free for 90 days).</div>
     <a class="hp-plus" href="${withHref(p, up)}"><b>${esc(withName(p))}</b>: chat, calls, desk phones and this office phone system, ${usd(PRICE[w])}/month ${ARR}</a>${buyBtns(w)}</div>`; }
   if (m) return `<div class="hprice"><div class="hp-plan">Included in <b>Riyeser ${esc(planName(m))}</b>. One subscription per business, covering the applications in this plan.</div>
-    <div class="hp-main"><b>${usd(PRICE[m])}</b><span>per business/month</span></div>
-    <div class="hp-sub">${esc(foundingNote(m))}</div><div class="hp-sub">${esc(inclLine(m))}</div><div class="hp-sub">Paying yearly: ${usd(PRICE[m] * 10)} a year (saves ${usd(PRICE[m] * 2)} on 12 monthly payments)</div><div class="hp-sub">Prices in US dollars, before any local tax.</div><div class="hp-sub ok">${p.firstUse ? `90-day free trial from the first time you use it, then ${usd(PRICE[m])} per business/month. No card` : '90-day free trial. No payment is required during your free trial'}</div>${buyBtns(m)}</div>`;
+    <div class="hp-main"><b>${usd(PRICE[m])}</b><span>a month for all ${esc(planName(m))} programs, per business</span></div>
+    <div class="hp-sub">${esc(foundingNote(m))}</div><div class="hp-sub">${esc(inclLine(m))}</div><div class="hp-sub">Paying yearly: ${usd(PRICE[m] * 10)} a year (saves ${usd(PRICE[m] * 2)} on 12 monthly payments)</div><div class="hp-sub">Prices in US dollars, before any local tax.</div><div class="hp-sub ok">${p.firstUse ? `90-day free trial from the first time you use it, then ${usd(PRICE[m])} a month for all ${esc(planName(m))} programs. No card` : '90-day free trial. No payment is required during your free trial'}</div>${buyBtns(m)}</div>`;
   const f = FREE_INFO[p.id] || {};
   return `<div class="hprice free"><div class="hp-main"><b>Free</b><span>forever</span></div>
     <div class="hp-sub">No time limit, no card, no user charges</div>${f.lim ? `<div class="hp-sub">Only limit: ${esc(f.lim)}</div>` : ''}${f.up ? `<div class="hp-sub">${esc(f.up)}</div>` : ''}${p.file ? `<div class="buybtns"><a class="btn p sm" href="${dl(p, up)}">${WINLOGO} Download free</a></div>` : ''}</div>`; };
@@ -1020,7 +1020,7 @@ const progBand = (p, up) => {
 </section>`; };
 /** A program card: icon, name, one line, then the price and "Learn more" pinned to the bottom (every card the same height). */
 const progCard = (p, up) => `<a class="card pcard2" href="${up}programs/${p.id}.html">${iconBox(p, up)}<h3>${esc(p.short === 'Central' ? 'Riyeser Central' : p.short)}</h3><p>${esc(p.card || p.one)}</p>
-<div class="cfoot"><span class="cp">${p.comesWith ? `<b class="with">${esc(withShort(p))}</b>` : p.free ? '<b class="free">Free</b>' : `<b>${usd(PRICE[MOD[p.id]])}</b>/month`}</span><span class="more">Learn more ${ARR}</span>
+<div class="cfoot"><span class="cp">${p.comesWith ? `<b class="with">${esc(withShort(p))}</b>` : p.free ? '<b class="free">Free</b>' : `<b>${usd(PRICE[MOD[p.id]])}</b>/mo for all ${esc(planName(MOD[p.id]))}`}</span><span class="more">Learn more ${ARR}</span>
 <small class="cq">${p.comesWith ? 'No separate price' : p.free ? 'No time limit, no card' : esc(inclOf(MOD[p.id])[0])}</small></div></a>`;
 /** The last tile in each group, so the 3-column grid has no gaps: a quiet summary with a link to the prices. */
 const groupTile = (free, up) => free
@@ -1150,7 +1150,7 @@ const EDITIONS = [
 /** The Accounting Basics / Plus comparison: two equal cards, each price on its own line, and a short note. */
 const editionsBlock = (up) => `
 <div class="plans eds">${EDITIONS.map((e, i) => `<div class="plan${i ? ' best' : ''}"><div class="k">${appImg(e.app, up)}<b>${esc(e.name)}</b><span class="badge${i ? '' : ' free'}">90-day free trial</span></div>
-  <div class="price">${usd(PRICE[e.m])}<small>/month</small></div><div class="psub">with ${esc(planName(e.m))} · per business · ${PRICE.users_included} users incl. · +${usd(PRICE.extra_user)} per extra user</div><p>${esc(e.blurb)}</p>
+  <div class="price">${usd(PRICE[e.m])}<small>/month</small></div><div class="psub">for all ${esc(planName(e.m))} programs, per business · ${PRICE.users_included} users incl. · +${usd(PRICE.extra_user)} per extra user</div><p>${esc(e.blurb)}</p>
   <ul class="edlist">${e.has.map((h) => `<li>${esc(h)}</li>`).join('')}</ul>${buyBtns(e.m)}</div>`).join('')}</div>
 <p class="ednote">Accounting Basics comes with Pro Tools and Accounting Plus with Business Suite. Plus includes everything in Basics, so a business with Business Suite doesn't need Basics as well. Switch either way any time; your books carry over, and Plus-only records wait safely in Basics.</p>`;
 const ctaBlock = (up, title = 'Try Riyeser free', text = 'Download, install in one click, and keep everything on your own computer.') => `
@@ -1188,7 +1188,7 @@ const PRO_SEO_TITLE = {
 for (const p of PRODUCTS.filter((x) => x.status === 'dev' || x.pt)) {
   const pro = PRO_INFO[p.id];
   page({ path: `products/${p.id}.html`, icon: p.logo, title: pro ? `${PRO_SEO_TITLE[p.id] || `${p.name}: ${pro.h.replace(/\.$/, '')}`} — Riyeser` : `${p.name} (in development) — Riyeser`, active: p.collection,
-    description: pro ? `${p.name} for Windows: ${pro.lead} Part of Pro Tools: ${usd(COLLECTION_PRICE.pro)} a month (founding price) for every Pro Tools program, ${PRICE.users_included} users included. Download it free for 90 days, no card.` : `${p.name}: ${p.summary} In development: not available yet.`,
+    description: pro ? `${p.name} for Windows: ${pro.lead} Part of Pro Tools: ${usd(COLLECTION_PRICE.pro)} a month (founding price) for all Pro Tools programs together, ${PRICE.users_included} users included. Download it free for 90 days, no card.` : `${p.name}: ${p.summary} In development: not available yet.`,
     jsonld: [crumbs([['Home', ''], ['Products', 'products.html'], [p.name, `products/${p.id}.html`]])], body: (up) => (pro ? proToolBody(p, pro, up) : devBody(p, up)) });
 }
 
