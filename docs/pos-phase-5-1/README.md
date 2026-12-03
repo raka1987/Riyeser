@@ -1,0 +1,106 @@
+# Riyeser POS Phase 5.1: where things stand
+
+Written for the owner, 4 December 2026. Branch `feat/pos-phase-5-1` (from POS 2.12.0, main `5a42fc48`).
+Nothing here has been released or deployed. All testing used made-up (synthetic) data.
+
+The detailed, line-by-line map is in `register.csv` (one row per requirement: files, what the program does today,
+the gap and the result). The maths checks are in `fixtures-before.md` and `fixtures-after.md`.
+
+## What already exists (2.12.0)
+
+* **Selling.** Every till sale is an ordinary tax invoice in the shared Accounting company file, paid at once, so
+  stock, GST, cost of sales and the bank/cash accounts move together. Split payments, store credit, refunds,
+  exchanges, voids, the Z-report and the cash drawer all exist.
+* **Manager approvals.** One discount limit for the whole business (10% unless changed). A cashier going over it
+  needs a manager's PIN or card and a reason. Wrong PINs are limited (3 tries in 5 minutes) and PINs are stored
+  scrambled (hashed), never shown or logged.
+* **Stock locations and transfers.** "Main" plus any other locations (shops, a warehouse, a van) inside the one
+  company file, and an "In transit" place for stock on the way. Transfers go Draft, Sent, Part received, Received,
+  with a printable docket.
+* **Stocktake.** A count per location that posts the differences.
+* **Retail / Restaurant.** A switch in POS setup that hides tables and the kitchen in Retail.
+* **Promotions.** Percentage or amount off a product, a category or the whole sale, with dates, days, times and codes.
+
+## Answers to the handoff's open questions (checked in the code and by running it)
+
+1. **Do remote branches synchronise?** No. Each PC runs its own copy of the program on 127.0.0.1 and opens its own
+   company file. Locations are places *inside* one company file, not separate branches with their own computers.
+   The only network service is the kitchen screen on the local network. A second shop on another PC would have its
+   own separate books today. So in this release "branch" means "stock location".
+2. **Is negative stock warning-only today?** Yes, mostly: the till asks "Sell anyway?" and goes below zero if the
+   cashier says yes, unless the product has "Never sell more than is in stock" ticked. *Owner decision (4 Dec 2026):
+   block by default* — see "Decisions" below.
+3. **How are discounts and approvals checked?** One % per line (no whole-sale discount), compared with the business
+   limit using the single biggest line %. Not cumulative. The approval is a one-time ticket for "a discount of at
+   least N%" for that cashier, valid 10 minutes, but it is **not tied to the cart**: in a test, an approval given
+   for one cart was used on a different, bigger cart.
+4. **Money type and rounding?** Amounts are stored as whole cents (integers). Line maths is done in decimals and
+   rounded half-up to the cent. Tax uses the company's own tax codes (the country settings).
+5. **Is there a business timezone?** The company file has one (Setup > Country and tax), but the till and the
+   reports used the computer's clock. Phase 5.1 makes them use the business's timezone.
+6. **Do transfers have dispatch/receipt states and an in-transit quantity?** Yes: Sent moves stock into "In transit";
+   receiving moves it to the destination, in parts if needed. Missing: the real quantity sent, damaged/missing/extra
+   items, reconciling and closing, an approval step, and a separate permission.
+
+## What P0 changes (this branch)
+
+* **(a) Sums.** Sales use the business's own date (its timezone). Each sale line now keeps its unit cost, tax rate and
+  the cashier's own discount, as well as its price and promotion. Reports use exact "from midnight to midnight"
+  ranges. A split payment stays one sale.
+* **(b) Discount approval.** Limits can be set for everyone, for a role (Cashier, Supervisor...), for one person and
+  for one location; each a % and, if you like, a dollar amount. The strictest one that applies wins. A whole-sale
+  discount is added at the till, and the program adds discounts up properly (6% then 6% = 11.64%, which needs approval
+  at a 10% limit). Approval needs a reason and a manager's PIN (or card), is checked by the program when the sale is
+  finished (not only on screen), is good for that one cart only (any change to the cart, the till or the cashier and
+  it must be approved again), and is recorded: who asked, who approved, the rule, the price before and after, the
+  reason and the time. Promotions keep their own rules. Refunds and voids are unchanged.
+* **Negative stock (owner decision).** A sale that would take an item below zero at that location is refused, with a
+  clear message ("Only 2 in stock at Main — ask an admin to override"), unless the product (or the business default)
+  allows selling below zero, or an administrator approves that one sale with their PIN and a reason (recorded).
+* **(c) Transfers.** Draft → Approved (only if you switch approval on) → Dispatched → Part received / Received →
+  Reconciled → Closed. The sender enters what was really sent; the receiver enters what arrived, plus anything
+  damaged, missing or extra, with a reason. Short items stay "in transit" until reconciled (sent back or written off);
+  extra items need an explicit approved adjustment. Pressing a button twice never moves stock twice. Every step is
+  in the transfer's history. The docket still prints. **Only administrators can work with transfers** (owner decision);
+  it is a permission on the Users screen, so you can give it to a manager later without any programming.
+* **(d) Stocktake.** A count remembers what was expected when counting started. Sales during the count are allowed
+  for: expected 120, counted 118, 3 sold meanwhile → stock becomes 115 and the difference is −2. Each difference can
+  have a reason. Someone with full Stock access approves it before the stock changes, and the posted count can't be
+  edited afterwards.
+* **(e) Mode lock (owner decision).** The till runs only in the mode it was set to. Changing Retail ↔ Restaurant is
+  for administrators in Setup, needs a reason, shows what will change, needs open tables to be closed first, and is
+  recorded. In Retail, the table, kitchen and kitchen-screen pages are refused by the program, not just hidden. Old
+  restaurant sales and history stay.
+* **(f) Upgrading.** Opening a 2.12.0 company file in 2.13.0 first takes a backup copy, then upgrades everything in one
+  go (all or nothing). "Main" is never duplicated. Restoring that backup puts the file back as it was (tested).
+
+Version: Accounting family 2.13.0.
+
+## Decisions you need to make
+
+1. **Upgraded company files and negative stock.** As you asked, files upgraded from 2.12.0 keep "warn, then sell
+   anyway" until an administrator chooses in POS setup (a one-time notice there, not a pop-up at the till). New
+   company files block by default. Please confirm.
+2. **Back-office invoices below zero.** On the Accounting invoice screen an administrator ticking "Sell anyway" counts
+   as the administrator override (recorded). Staff can't. Is that right?
+3. **Online orders** (already paid on the website) are still recorded even if they take stock below zero, so a paid
+   order is never lost. Is that right?
+4. **Transfers approval step.** Off by default (Draft goes straight to Dispatched). Switch it on in POS setup if you
+   want a second person to approve first.
+5. **Who approves stocktakes.** Anyone with Stock: Full (administrators always). Someone with Full access approves
+   their own count in the same step. Should a different person have to approve?
+6. **Managers' discount limit.** People who can approve (Sales: Full) have no limit unless you set one for their role
+   or for them. Should managers have a limit too?
+7. **Product admin-only fields.** The register lists this as P0, but this run left it for P1 as instructed. The
+   till's product data contains no cost or supplier today, so nothing sensitive reaches cashiers.
+
+## Next steps (not built in this run)
+
+| Step | What | Rough size |
+|------|------|------------|
+| P1 | Dashboard tiles that click through to the exact rows; totals equal the report | 3–4 days |
+| P1 | New reports and filters (SKU, category, item type, supplier, promotion, staff, till; manual vs promotion discounts; voids; stock valuation and movement; low/dead stock; stocktake variance; transfers; branch and cashier performance; gross profit) with CSV/PDF/print using the same filters | 6–8 days |
+| P1 | Admin sidebar (Overview, Sales, Products, Inventory, Stocktake, Transfers, Suppliers, Promotions, Reports, Branches, Staff, Settings) | 2–3 days |
+| P1 | Product admin-only fields (supplier category, item type, accounting category, branch reorder/minimum) with field-level permissions in the data; barcode generation and label printing | 3–4 days |
+| P1 | Low-stock emails (recipients, immediate or daily, no repeats until recovered, retries, delivery log) through the existing email outbox | 2–3 days |
+| P2 | Purchasing extras, reservations (available vs on hand), multi-PC branch sync (needs a design decision first) | to be scoped after your approval |
