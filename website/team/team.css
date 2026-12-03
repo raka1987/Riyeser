@@ -1215,14 +1215,14 @@ table.lo-am td.lo-chk { white-space: normal; min-width: 190px; max-width: 290px;
 .lk-view.cc-host { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
 .lk-view.cc-host > * { max-width: none; } .lk-view.cc-host > .lk-vtop { display: none; } .lk-view.cc-host > .cc-root { flex: 1; }
 .lk-ccwm { display: none; } .lk-ccwm .wm { height: 26px; color: var(--ink); }
-.shell.incc .lk-li { display: none; } .shell.incc .lk-ccwm { display: block; }
+/* Management keeps Riyeser Link Chat's own Li. header, like every other page of the chat (3 Dec 2026) */
 @media (min-width: 761px) { .shell.incc { grid-template-columns: 0 minmax(0, 1fr); } .shell.incc .lk-list { display: none; } }
 @media (max-width: 760px) { .shell.incc { grid-template-rows: var(--toph) minmax(0, 1fr) 0; } .shell.incc .lk-tabbar { display: none; } }
 .cc-root .cc-tools { grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 10px; }
 .cc-root .lk-tile { padding: 12px; background: var(--cc-panel); border-color: var(--cc-line); color: var(--cc-text); border-radius: 12px; } .cc-root .lk-tile:hover { border-color: var(--cc-accent); }
 .cc-root .lk-tile > .ic { color: var(--cc-accent); } .cc-root .lk-tile b { color: var(--cc-text); } .cc-root .lk-tile small { color: var(--cc-muted); }
 .cc-root .lk-mgnote { margin: 12px 0 0; } .cc-root .rg-notice { margin: 0; }
-@media (max-width: 760px) { .shell.incc .lk-ptitle { visibility: hidden; } }
+/* the phone header says Management, like Chats / People / Settings on the other pages */
 a.lk-tb { text-decoration: none; }
 /* FIX-09: Getting set up (owners and admins, on the home page) */
 .hsetup { background: #fff; border: 1px solid #dbe4f3; border-radius: 14px; padding: 14px 16px; margin: 0 0 16px; }
@@ -1305,3 +1305,9 @@ label.check.terms input { width: 20px; height: 20px; flex: none; margin: 0; acce
 }
 @media (max-width: 420px) { .cxplan { grid-template-columns: 40px 1fr; } .cxplan .btn { grid-column: 1 / -1; } #cxcentral { grid-template-columns: 1fr; } #cxcentral > img { width: 40px; height: 40px; } .cxbtns .btn { flex: 1 1 100%; justify-content: center; } }
 .gsum .sumfree { margin: 0; font-size: 14px; color: var(--text); line-height: 1.5; text-align: center; } .gsum .sumfree b { color: var(--ink); }
+
+/* Riyeser home on a phone (3 Dec 2026): the account buttons are one even grid (same height, centred labels, the
+   last one full width when it's on its own), and a trial pill that wraps reads left to right */
+.hacts .btn { justify-content: center; text-align: center; min-height: 44px; }
+.hacts > .btn:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.happ .pl, .hplan .pl, .mcard .pl { text-align: left; line-height: 1.35; }

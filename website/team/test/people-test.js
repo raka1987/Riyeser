@@ -59,7 +59,7 @@ async function signIn(pg, path = '/link/') {
   // ---- S7: owner without two-step sign-in
   { const st = { user, member: true, role: 'owner', calls: [] }; const pg = await page(b, st, errs);
     await signIn(pg, '/link/?requests'); await pg.waitForSelector('.hco');
-    check(/Requests\s*2/.test(await pg.textContent('#hreq')), 'S7 home: Requests shows 2 waiting before two-step sign-in');
+    check(/Join requests\s*2/.test(await pg.textContent('#hreq')), 'S7 home: Join requests shows 2 waiting before two-step sign-in');
     await pg.waitForSelector('.mcard #vf', { timeout: 5000 }); check(true, 'S7 the ?requests link from the email opens two-step set-up first (names need it)');
     check(!(await pg.evaluate(() => location.search)).includes('requests'), 'S7 the address is tidied');
     await pg.click('.mcard #cl'); await pg.click('#hchat'); await pg.waitForSelector('#lkshell');
@@ -117,7 +117,7 @@ async function signIn(pg, path = '/link/') {
     await pg.close(); }
 
   // ---- M4: the sign-up country
-  for (const [tz, loc, want, dial] of [['Australia/Sydney', 'en-AU', 'Australia', '+61'], ['Pacific/Fiji', 'en-US', 'Fiji', '+679'], ['Europe/Berlin', 'de-DE', 'Germany', '+49'], ['UTC', 'en', '', '']]) {
+  for (const [tz, loc, want, dial] of [['Australia/Sydney', 'en-AU', 'Australia', '+61'], ['Pacific/Fiji', 'en-US', 'Fiji', '+679'], ['Europe/Berlin', 'de-DE', 'Germany', '+49'], ['UTC', 'en', 'Australia', '']]) {   // unknown: Australia, the default for every program (owner)
     const ctx = await b.newContext({ timezoneId: tz, locale: loc, viewport: { width: 1000, height: 900 } }); const pg = await ctx.newPage(); pg.on('pageerror', (e) => errs.push(e.message));
     await pg.route('**/link/config.js*', (r) => r.fulfill({ contentType: 'text/javascript', body: 'window.RIYESER_TEAM={supabaseUrl:"https://fake.supabase.test",supabaseKey:"sb_publishable_test"};' }));
     await pg.goto(BASE + '/link/?signup'); await pg.waitForSelector('#gf select[name=country]');

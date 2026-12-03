@@ -1755,7 +1755,7 @@
           <dl class="hkv">${[['ABN / TIN / Tax ID', t.tax_number], ['Address', t.address], ['Phone', t.phone], ['Email', t.email], ['Country', t.country]]
             .map(([k, v]) => `<dt>${k}</dt><dd>${v ? esc(v) : `<span class="muted">${admin ? 'Not added yet' : '—'}</span>`}</dd>`).join('')}</dl></div>
           <div class="hacts"><button class="btn" id="hco">${admin ? (solo ? 'Edit my details' : 'Edit business details') : 'Business details'}</button>${admin && team ? `<button class="btn" id="hppl">People · ${S.people.length}</button>
-          <button class="btn" id="hreq">Requests${S.requests.length ? ` <span class="badge">${S.requests.length}</span>` : ''}</button><button class="btn" id="hhist">History</button>` : ''}
+          <button class="btn" id="hreq">Join requests${S.requests.length ? ` <span class="badge">${S.requests.length}</span>` : ''}</button><button class="btn" id="hhist">History</button><button class="btn" id="hconn">Website connections</button>` : ''}
           <button class="btn" id="hsec">Security</button><button class="btn" id="hpw">Change password</button></div></section>
         ${myDetailsHtml(me, admin)}
         ${helpHtml()}</section>
@@ -1770,7 +1770,7 @@
     on('#hsetupx', () => { try { localStorage.setItem('riyeser.setup.hidden.' + t.id, '1'); } catch { /* not remembered */ } const el = $app.querySelector('#hsetup'); if (el) el.remove(); });
     $app.querySelectorAll('[data-setup]').forEach((b) => b.onclick = { details: () => companyInfo(false), mfa: security, people: mg(peopleAccess),
       pc: () => { location.href = '/download/central.html'; }, plan: () => addToPlan({ buy: false }) }[b.dataset.setup]);
-    on('#hppl', mg(peopleAccess)); on('#hreq', mg(joinRequests)); on('#hhist', mg(showHistory)); on('#hsec', security); on('#hpw', changePassword); on('#hmfa', security);
+    on('#hppl', mg(peopleAccess)); on('#hreq', mg(joinRequests)); on('#hhist', mg(showHistory)); on('#hconn', mg(() => connectionsPage('home'))); on('#hsec', security); on('#hpw', changePassword); on('#hmfa', security);
     on('#hcp', async () => { try { await navigator.clipboard.writeText(t.company_code); $app.querySelector('#hcp').textContent = 'Copied'; } catch { /* nothing */ } });
     const sw = $app.querySelector('#hsw'); if (sw) sw.onchange = () => loadTeam(sw.value);
     on('#hhelp', () => getHelp()); on('#hreport', () => reportIssue()); on('#hrefund', () => (needs2step() ? security() : requestRefund()));
@@ -3234,7 +3234,7 @@
       ${!CALLS_ON ? card('My devices', setRow('monitor', 'My PCs', 'The PCs and apps you\'re signed in on.', '<button class="btn sm" id="set-dev">Devices</button>')) : card('My phone and devices', setRow('desk', me.extension ? `Extension ${me.extension}` : 'No extension yet', 'Your desk phone, Do not disturb, and the PCs you\'re signed in on.', '<button class="btn sm" id="comyphone">My phone</button><button class="btn sm" id="set-dev">Devices</button>'))}
       ${CALLS_ON && isAdmin() && Array.isArray(S.groups) ? card('Phones &amp; calls', setRow('phone', 'Ring groups', `Who answers each branch number and group number (like Sales or Reception).${groupsToCheck().length ? ` <b>${groupsToCheck().length} to check.</b>` : ''}`, '<button class="btn sm" id="set-rg">Open</button>'), '', 'setcalls') : ''}
       ${card('Company', `${setRow('building', esc(S.team.name), `Company ID <b class="mono">${esc(S.team.company_code || '')}</b>`, `<button class="btn sm" id="inv">${ic('plus')} Invite people</button>${isAdmin() ? '' : '<button class="btn sm" id="set-co">Details</button>'}`)}
-        ${isAdmin() ? setRow(Mgmt.open() ? 'shield' : 'lock', 'Management', `People, join requests, branches, desk phones, security, history${isOwner() ? ', billing' : ''}.${S.requests.length ? ` <b>${S.requests.length} waiting to join.</b>` : ''}`, '<button class="btn sm" id="set-mgmt">Open</button>') : ''}`)}
+        ${isAdmin() ? setRow(Mgmt.open() ? 'shield' : 'lock', 'Management', `People, invitations, join requests, branches, security and history.${S.requests.length ? ` <b>${S.requests.length} waiting to join.</b>` : ''}`, '<button class="btn sm" id="set-mgmt">Open</button>') : ''}`)}
       ${card('Help', setRow('help', 'Riyeser Link Chat Help Centre', CALLS_ON ? 'Chat, calls and desk phones, step by step.' : 'Chat, step by step.', `<a class="btn sm" href="/help/link.html" target="_blank" rel="noopener">Open</a><button class="btn sm" id="set-help">Ask us</button>`))}
       <div class="lk-setfoot">${desk ? '' : `<button class="btn" id="tohome">${ic('back')} Riyeser home</button>`}<button class="btn" id="out">${ic('out')} Sign out</button></div></div>`;
   }
@@ -3271,7 +3271,7 @@
   }
   function ccCtx() {
     const d = S.ccData || {};
-    return { host: 'web', admin: isAdmin() && Mgmt.open(), owner: isOwner(), biz: true, online: navigator.onLine !== false && [d.devs, d.lic, d.hist].some((x) => x != null), loading: !S.ccData || S.ccData.ws !== S.team.id, locked: true,
+    return { host: 'web', chat: true, admin: isAdmin() && Mgmt.open(), owner: isOwner(), biz: true, online: navigator.onLine !== false && [d.devs, d.lic, d.hist].some((x) => x != null), loading: !S.ccData || S.ccData.ws !== S.team.id, locked: true,
       viewPref: ccPref(), prices: { ...PRICE, ...Object.fromEntries(PLANS.flatMap((p) => p.mods.map((m) => [m, planPrice(p.id)]))) }, now: Date.now(), demo: DEMO, tools: mgToolsHtml(), notice: mgNoticeHtml() };
   }
   function ccModel() {
@@ -3305,18 +3305,16 @@
     return `<div class="lk-tiles cc-tools">
       ${tile('coppl', 'users', 'People &amp; access', 'Job roles, admins and branches')}
       ${tile('coreq', 'user', 'Join requests', n ? `${n} waiting for you` : 'No one waiting', n ? `<span class="badge">${n}</span>` : '')}
-      ${tile('coinfo', 'building', 'Company', 'Business details, Company ID, linked PCs')}
+      ${tile('coinfo', 'building', 'Company', 'Business details and Company ID')}
       ${tile('mgbr', 'branch', CALLS_ON ? 'Branches &amp; extensions' : 'Branches', 'Branch join codes and who\'s in each')}
       ${CALLS_ON && Array.isArray(S.groups) ? tile('mgrg', 'phone', 'Phones &amp; calls: Ring groups', chk ? `${chk} branch number${chk === 1 ? '' : 's'} to check` : 'Who answers each branch and group number', chk ? `<span class="badge">${chk}</span>` : '') : ''}
       ${CALLS_ON ? tile('cophones', 'desk', 'Desk phones', 'Riyeser Link Office and every desk phone') : ''}
-      ${tile('coconn', 'grid', 'Connections', 'Your website: API keys, booking widget, webhooks')}
       ${tile('cosec', 'shield', 'Security', 'Two-step sign-in and your password')}
       ${tile('cohist', 'clock', 'History', 'Who changed what, and when')}
-      ${isOwner() ? tile('coplan', 'card', 'Billing &amp; plan', 'Your plan, payments and file storage') : ''}
       </div><p class="cc-p cc-meta lk-mgnote">Admins are for the owner and IT staff. Only the owner can make someone an admin.</p>`;
   }
   function mgNoticeHtml() {
-    const chk = groupsToCheck(); if (!chk.length) return '';
+    const chk = CALLS_ON ? groupsToCheck() : []; if (!chk.length) return '';   // ring groups are part of the phones, hidden for now
     return `<div class="rg-notice" id="mgrgnote" role="status">${ic('info')}<span><b>Choose who answers each branch number</b>Calling a branch now rings only the people you choose, not everyone in it. Until you check, ${chk.length === 1 ? `${esc(chk[0].name)} rings` : 'each branch rings'} the people who were in it.</span><span class="rg-nbtns"><button class="btn sm p" id="rgnotego">Choose now</button></span></div>`;
   }
   const MG_TOOLS = { people: () => peopleAccess(), requests: () => joinRequests(), company: () => companyInfo(false), branches: () => manageBranches(), rings: () => openRingGroups('manage'), phones: () => phonesPage('manage'),
@@ -3341,6 +3339,8 @@
         if (!Mgmt.open()) { renderMain(); return true; }
         if (name === 'lock') { Mgmt.lock(); return true; }
         if (name === 'link') { setNav('chat'); return true; }
+        // plans, billing, programs and PCs live in Riyeser home (the Riyeser Link Chat program opens it in the browser)
+        if (name === 'home') { if (/Electron/.test(navigator.userAgent)) window.open('https://riyeser.com/link/#cx-billing', '_blank', 'noopener'); else { S.home = true; renderHome(); Hist.move('home'); } return true; }
         if (name === 'copy') { try { await navigator.clipboard.writeText(data.text || ''); phMsg(/^https:/.test(data.text || '') ? 'Invitation link copied.' : /^JOIN-/.test(data.text || '') ? 'Join code copied.' : 'Company ID copied.', 'ok'); } catch { /* select it instead */ } return true; }
         if (name === 'invite') { invite(); return true; }
         if (name === 'open-bookings') { location.href = 'bookings/'; return true; }
