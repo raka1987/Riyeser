@@ -110,15 +110,21 @@ test('2.6.0 payroll country: Australian super and New Zealand KiwiSaver, with th
   assert.equal((await call('PUT', '/api/staff/payroll/rules', { payroll_country: 'AU' }, admin)).status, 200);
   R = (await call('GET', '/api/staff/payroll/rules', null, admin)).data;
   assert.equal(R.payroll_country, 'AU'); assert.equal(R.fnpf_employee_rate, 0); assert.equal(R.fnpf_employer_rate, 12); assert.equal(R.fund_rates_checked, null);
+  // 2.7.0 the country brings its currency, time zone, financial year and starting leave
+  assert.equal(R.currency, 'AUD'); assert.equal(R.timezone, 'Australia/Sydney'); assert.equal(R.financial_year_start, '07-01'); assert.equal(R.leave_annual_days, 20); assert.equal(R.leave_sick_days, 10);
+  assert.equal((await call('PUT', '/api/staff/payroll/rules', { timezone: 'Pacific/Auckland' }, admin)).status, 400);   // not an Australian time zone
+  assert.equal((await call('PUT', '/api/staff/payroll/rules', { timezone: 'Australia/Perth' }, admin)).status, 200);
+  assert.equal((await call('GET', '/api/staff/settings', null, admin)).data.timezone, 'Australia/Perth');
   let l = await prev();
   assert.equal(l.gross, 48); assert.equal(l.fnpf_employee, 0); assert.equal(l.fnpf_employer, 5.76); assert.equal(l.net, round(48 - l.paye - l.other_deductions));
-  assert.equal(l.pay_notes.filter(n => /PAYG withholding/.test(n) || /Superannuation rates aren't checked/.test(n)).length, 2);
+  assert.equal(l.pay_notes.filter(n => /No TFN/.test(n) || /Superannuation rates aren't checked/.test(n)).length, 2);   // Sera has no TFN: ATO scale 4
+  assert.equal(l.paye, 22);   // 47% of $48, cents ignored
   const brand = (await call('GET', '/api/staff/brand', null, admin)).data;
   assert.equal(brand.payroll.fund, 'Super'); assert.equal(brand.payroll.tax_long, 'PAYG withholding'); assert.equal(brand.payroll.tax_no, 'TFN');
   // ticking "I've checked these rates" records who; the unchecked note goes, the tax note stays
   assert.equal((await call('PUT', '/api/staff/payroll/rules', { fund_rates_checked: true }, admin)).status, 200);
   R = (await call('GET', '/api/staff/payroll/rules', null, admin)).data; assert.ok(R.fund_rates_checked && R.fund_rates_checked.by);
-  l = await prev(); assert.ok(!l.pay_notes.some(n => /aren't checked/.test(n))); assert.ok(l.pay_notes.some(n => /PAYG withholding/.test(n)));
+  l = await prev(); assert.ok(!l.pay_notes.some(n => /aren't checked/.test(n))); assert.ok(l.pay_notes.some(n => /No TFN/.test(n)));
   // changing a rate needs checking again
   assert.equal((await call('PUT', '/api/staff/payroll/rules', { fnpf_employer_rate: 11.5 }, admin)).status, 200);
   assert.equal((await call('GET', '/api/staff/payroll/rules', null, admin)).data.fund_rates_checked, null);
@@ -134,7 +140,46 @@ test('2.6.0 payroll country: Australian super and New Zealand KiwiSaver, with th
   // back to Fiji: FNPF 8% / 10% again and the same pay as before
   assert.equal((await call('PUT', '/api/staff/payroll/rules', { payroll_country: 'FJ' }, admin)).status, 200);
   l = await prev(); assert.equal(l.fnpf_employee, 3.84); assert.equal(l.fnpf_employer, 4.8);
+  const s = (await call('GET', '/api/staff/settings', null, admin)).data;
+  assert.equal(s.currency, 'FJD'); assert.equal(s.timezone, 'Pacific/Fiji'); assert.equal(s.financial_year_start, '01-01'); assert.equal(s.leave_annual_days, '10');
   assert.equal((await call('GET', '/api/staff/brand', null, admin)).data.payroll.fund, 'FNPF');
+});
+
+test('2.7.0 Australian PAYG withholding and New Zealand PAYE from the staff record; Fiji unchanged', async () => {
+  const day = futureWeekday(320);
+  const created = await call('POST', '/api/staff/employees', { name: 'Aroha Test', username: 'aroha', password: 'staffpass1', role: 'staff', pay_type: 'hourly', pay_rate: 70, tin: '123 456 782' }, admin);
+  assert.equal(created.status, 200, JSON.stringify(created.data));
+  const id = created.data.id;
+  await call('POST', '/api/staff/timesheets', { user_id: id, clock_in: `${day}T09:00`, clock_out: `${day}T17:00` }, admin);   // 8 h × $70 = $560
+  const prev = async () => (await call('POST', '/api/staff/payroll/preview', { period_start: day, period_end: day }, admin)).data.lines.find(l => l.user_id === id);
+  const fjTax = (await prev()).paye;
+  // Australia: TFN given, tax-free threshold claimed (the default): scale 2, $560.99 × 0.25 − 108.2135 = $32
+  await call('PUT', '/api/staff/payroll/rules', { payroll_country: 'AU' }, admin);
+  let l = await prev();
+  assert.equal(l.gross, 560); assert.equal(l.paye, 32); assert.equal(l.tax_detail.scale, 2); assert.equal(l.net, round(560 - 32 - l.other_deductions));
+  // tax-free threshold not claimed: scale 1; study loan under the threshold adds nothing; foreign resident: scale 3
+  assert.equal((await call('PUT', `/api/staff/employees/${id}`, { tax_tft: false, tax_stsl: true }, admin)).status, 200);
+  l = await prev(); assert.equal(l.tax_detail.scale, 1); assert.equal(l.paye, 107); assert.equal(l.tax_detail.stsl, 0);   // 0.3227 × 560.99 − 74.1674 = 106.86
+  assert.equal((await call('PUT', `/api/staff/employees/${id}`, { tax_tft: true, tax_stsl: false, tax_resident: 'foreign' }, admin)).status, 200);
+  l = await prev(); assert.equal(l.tax_detail.scale, 3); assert.equal(l.paye, 168);   // 0.30 × 560.99 − 0.30
+  assert.equal((await call('PUT', `/api/staff/employees/${id}`, { tax_resident: 'nowhere' }, admin)).status, 400);
+  assert.equal((await call('PUT', `/api/staff/employees/${id}`, { tax_resident: 'resident' }, admin)).status, 200);
+  // New Zealand: no tax code yet → ND with a note; code M with a student loan → PAYE 86.80 and a Student loan deduction of 11.52
+  await call('PUT', '/api/staff/payroll/rules', { payroll_country: 'NZ' }, admin);
+  l = await prev(); assert.equal(l.paye, 261.8); assert.ok(l.pay_notes.some(n => /ND/.test(n)));   // 560 × 46.75%
+  assert.equal((await call('PUT', `/api/staff/employees/${id}`, { tax_code: 'XX' }, admin)).status, 400);
+  assert.equal((await call('PUT', `/api/staff/employees/${id}`, { tax_code: 'm', tax_sl: true }, admin)).status, 200);
+  l = await prev();
+  assert.equal(l.paye, 86.8); assert.equal(l.tax_detail.code, 'M');
+  assert.deepEqual(l.deduction_lines.find(d => d.name === 'Student loan'), { name: 'Student loan', amount: 11.52 });
+  assert.equal(l.net, round(560 - l.fnpf_employee - 86.8 - l.other_deductions)); assert.ok(l.other_deductions >= 11.52);
+  // staff without pay-rate access don't see tax details
+  const emp = (await call('GET', '/api/staff/employees', null, admin)).data.find(u => u.id === id); assert.equal(emp.tax_code, 'M');
+  // back to Fiji: the same tax as before from the brackets, no student loan line
+  await call('PUT', '/api/staff/payroll/rules', { payroll_country: 'FJ' }, admin);
+  l = await prev(); assert.equal(l.paye, fjTax); assert.ok(!l.deduction_lines.some(d => d.name === 'Student loan'));
+  await call('DELETE', `/api/staff/timesheets?user_id=${id}&from=${day}&to=${day}`, null, admin);
+  assert.equal((await call('PUT', `/api/staff/employees/${id}`, { active: false }, admin)).status, 200);
 });
 
 test('time clock: any staff member clocks in/out on the office login with their own PIN', async () => {

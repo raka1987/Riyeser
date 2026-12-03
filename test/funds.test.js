@@ -49,9 +49,26 @@ test('labels: Fiji keeps FNPF / PAYE / TIN; Australia and New Zealand get their 
   assert.equal(nz.fund, 'KiwiSaver'); assert.equal(nz.tax_no_short, 'IRD no.'); assert.ok(nz.employee_choice); assert.ok(nz.employee_rates.includes(3.5));
 });
 
-test('pay notes: none for Fiji; tax and unchecked-rate notes for Australia and New Zealand', () => {
+test('pay notes: none for Fiji; an unchecked-rate note for Australia and New Zealand until the rates are checked', () => {
   assert.deepEqual(F.payNotes('FJ', false), []);
-  assert.equal(F.payNotes('AU', false).length, 2);
-  assert.equal(F.payNotes('AU', true).length, 1);
-  assert.match(F.payNotes('NZ', true)[0], /not Inland Revenue's official tables/);
+  assert.equal(F.payNotes('AU', false).length, 1); assert.match(F.payNotes('AU', false)[0], /Superannuation rates aren't checked/);
+  assert.deepEqual(F.payNotes('AU', true), []);
+  assert.deepEqual(F.payNotes('NZ', true), []);
+});
+
+test('presetFor: the country brings currency, time zone, financial year and leave; a business\'s own choices are kept', () => {
+  const fresh = { timezone: 'Pacific/Fiji', financial_year_start: '01-01', leave_annual_days: '10', leave_sick_days: '10' };
+  assert.deepEqual(F.presetFor('AU', fresh, 'FJ'), { payroll_country: 'AU', currency: 'AUD', fnpf_employee_rate: '0', fnpf_employer_rate: '12', timezone: 'Australia/Sydney', financial_year_start: '07-01', leave_annual_days: '20', leave_sick_days: '10' });
+  const own = F.presetFor('AU', { ...fresh, financial_year_start: '08-01', leave_annual_days: '12' }, 'FJ', 'Australia/Perth');
+  assert.equal(own.timezone, 'Australia/Perth'); assert.equal(own.financial_year_start, undefined); assert.equal(own.leave_annual_days, undefined);
+  assert.equal(F.presetFor('AU', { ...fresh, timezone: 'Australia/Darwin' }, 'FJ').timezone, 'Australia/Darwin');   // already in Australia: kept
+  const nz = F.presetFor('NZ', { timezone: 'Australia/Sydney', financial_year_start: '07-01', leave_annual_days: '20', leave_sick_days: '10' }, 'AU');
+  assert.equal(nz.currency, 'NZD'); assert.equal(nz.timezone, 'Pacific/Auckland'); assert.equal(nz.financial_year_start, '04-01');
+  assert.equal(F.presetFor('FJ', { timezone: 'Pacific/Auckland', financial_year_start: '04-01', leave_annual_days: '20' }, 'NZ').leave_annual_days, '10');
+});
+
+test('Riyeser Central saves the country by name: Payroll turns it into its code', () => {
+  const { countryCode } = require('../brand');
+  assert.equal(countryCode('Australia'), 'AU'); assert.equal(countryCode('New Zealand'), 'NZ'); assert.equal(countryCode('fiji'), 'FJ');
+  assert.equal(countryCode('AU'), 'AU'); assert.equal(countryCode('Other'), ''); assert.equal(countryCode(''), '');
 });
