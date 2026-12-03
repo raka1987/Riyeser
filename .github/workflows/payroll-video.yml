@@ -1,6 +1,8 @@
 # Records the Payroll demo video for the website from Payroll's demo business, and commits it to the branch it ran on
 # (website/assets/videos/payroll.mp4 and .webp). It runs on a push to a video/* branch that changes ops/video/.
-# PAYROLL_REF: the Payroll branch to film (2.8.0, Australia first, is on payroll/countries until it's merged).
+# On a branch whose name has "shots" in it, it takes the Payroll screenshots instead (ops/video/shoot-payroll.js ->
+# website/assets/shots/payroll-run and payroll-roster, and their -900 copies).
+# PAYROLL_REF: the Payroll branch to film (2.8.0 and later, Australia first).
 name: Payroll demo video
 on:
   push:
@@ -9,7 +11,8 @@ on:
 permissions:
   contents: write
 env:
-  PAYROLL_REF: payroll/countries
+  PAYROLL_REF: module/payroll
+  SHOTS: ${{ contains(github.ref_name, 'shots') }}
 jobs:
   record:
     runs-on: ubuntu-latest
@@ -37,9 +40,18 @@ jobs:
           mkdir -p "$APPDATA"
           (cd payroll-app && node --no-warnings server.js > "$RUNNER_TEMP/server.log" 2>&1 &)
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:3000/ >/dev/null && break; sleep 1; done
-          node ops/video/record-payroll.js video-out
+          if [ "$SHOTS" = true ]; then node ops/video/shoot-payroll.js shots-out; else node ops/video/record-payroll.js video-out; fi
           cat "$RUNNER_TEMP/server.log" | tail -20
+      - name: Make the screenshots (webp, and 900 wide)
+        if: env.SHOTS == 'true'
+        run: |
+          for n in payroll-run payroll-roster; do
+            ffmpeg -v error -y -i shots-out/$n.png -c:v libwebp -quality 82 website/assets/shots/$n.webp
+            ffmpeg -v error -y -i shots-out/$n.png -vf scale=900:-2 -c:v libwebp -quality 82 website/assets/shots/$n-900.webp
+          done
+          ls -la website/assets/shots/payroll-run* website/assets/shots/payroll-roster.webp website/assets/shots/payroll-roster-900.webp
       - name: Make the mp4 and poster
+        if: env.SHOTS != 'true'
         run: |
           raw=$(ls video-out/raw/*.webm | head -1); ss=$(cat video-out/start.txt)
           ffmpeg -v error -y -ss "$ss" -i "$raw" -an -c:v libx264 -preset veryfast -crf 26 -pix_fmt yuv420p -r 25 -movflags +faststart website/assets/videos/payroll.mp4
@@ -47,6 +59,7 @@ jobs:
           ffprobe -v error -show_entries format=duration -of csv=p=0 website/assets/videos/payroll.mp4
           cat video-out/log.txt
       - uses: actions/upload-artifact@v4
+        if: env.SHOTS != 'true'
         with:
           name: payroll-video
           path: |
@@ -54,9 +67,10 @@ jobs:
             video-out/log.txt
             website/assets/videos/payroll.mp4
             website/assets/videos/payroll.webp
-      - name: Commit the video to this branch
+      - name: Commit the video or screenshots to this branch
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898+github-actions[bot]@users.noreply.github.com"
-          git add website/assets/videos/payroll.mp4 website/assets/videos/payroll.webp
-          git diff --cached --quiet || (git commit -m "Payroll demo video: recorded from ${PAYROLL_REF} (AUD)" && git push)
+          if [ "$SHOTS" = true ]; then git add website/assets/shots/payroll-run*.webp website/assets/shots/payroll-roster.webp website/assets/shots/payroll-roster-900.webp; what="screenshots"
+          else git add website/assets/videos/payroll.mp4 website/assets/videos/payroll.webp; what="demo video"; fi
+          git diff --cached --quiet || (git commit -m "Payroll ${what}: taken from ${PAYROLL_REF} (AUD)" && git push)

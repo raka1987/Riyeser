@@ -267,7 +267,7 @@ export const FAQ = {
   'accounting-basics': [['Basics or Plus?', 'Basics covers invoices, bills, stock and simple money in and out. Choose Plus for bank reconciliation, journals, jobs, budgets and the full set of reports. You pay for one, never both.'],
     ['Does it connect to my bank?', 'Not directly. Live bank feeds are not supported. Accounting Plus imports bank statements saved as CSV files.'],
     ['Which countries is it for?', 'Any country. Pick yours when you set up and it fills in a starting point (tax, currency, financial year, date format and time zone) for you to check and confirm. In the US, add your state and local sales tax rates yourself. It is not certified for any country\'s tax rules: have your accountant check your setup.']],
-  accounting: [['Can I run payroll in Accounting Plus?', 'Its built-in payroll is an Australian estimate only (not the ATO tax tables, and no Single Touch Payroll), so it is not for real pay runs yet. Riyeser Payroll is the separate payroll program (set up for Fiji\'s PAYE and FNPF).'],
+  accounting: [['Can I run payroll in Accounting Plus?', 'Its built-in payroll is an Australian estimate only (not the ATO tax tables, and no Single Touch Payroll), so it is not for real pay runs yet. Riyeser Payroll is the separate payroll program: Australia (PAYG and super), New Zealand, Fiji or your own tax brackets.'],
     ['Does it connect to my bank?', 'Not directly. Import your bank statement as a CSV file, then reconcile it.'],
     ['Can I keep books for more than one company?', `Yes: one company is included and each extra company is a set monthly price, with one sign-in.`]],
   bookings: [['Can customers book online?', 'Yes, with a Riyeser account: a booking form on your website, or your own booking page on riyeser.com. Bookings arrive on your PC for you to confirm. This needs the internet and Riyeser Central running on one PC. It is new (beta).'],
@@ -299,15 +299,15 @@ export const HARDWARE = [
 ];
 
 // ---------- countries: what the programs actually set up (configuration, not confirmed compliance) ----------
-// [area, Fiji, Australia, New Zealand, other countries]
+// [area, Australia, New Zealand, Fiji, other countries] (Australia first: owner, 3 Dec 2026)
 export const COUNTRIES = [
   ['Prices and billing', 'US dollars', 'US dollars', 'US dollars', 'US dollars'],
-  ['Currency of your books', 'Fiji\'s currency, filled in', 'Australia\'s currency, filled in', 'New Zealand\'s currency, filled in', 'Your country\'s currency, filled in'],
-  ['Sales tax in Accounting, Invoices, POS and Bookings', 'VAT 12.5% (from 1 August 2025), with zero-rated and exempt codes', 'GST 10%, with the usual GST codes', 'GST 15%, with zero-rated and exempt codes', 'Your country\'s VAT or GST where known. United States: no national rate; you add your state and local sales tax'],
-  ['Business number on invoices and receipts', 'TIN', 'ABN', 'IRD / GST number', 'Your country\'s label (VAT number, EIN…)'],
-  ['Financial year, dates and time zone', 'Dates day/month/year, Fiji time; you choose the financial year', 'Year from 1 July, dates day/month/year, your state\'s time zone', 'Year from 1 April, dates day/month/year, New Zealand time', 'Filled in where known; you choose the rest'],
-  ['Tax reports in Accounting', 'VAT return summary', 'BAS / GST report', 'GST return summary', 'A tax summary under your tax name'],
-  ['Riyeser Payroll', 'PAYE and FNPF from the rates you enter', 'PAYG (ATO Schedule 1 and 8) and super; no Single Touch Payroll', 'PAYE and KiwiSaver (Inland Revenue 2026–27); no payday filing', 'You enter the tax brackets'],
-  ['Payroll inside Accounting Plus', 'Not built in', 'An estimate only: not for real pay runs yet', 'Not built in', 'Not built in'],
+  ['Currency of your books', 'Australia\'s currency, filled in', 'New Zealand\'s currency, filled in', 'Fiji\'s currency, filled in', 'Your country\'s currency, filled in'],
+  ['Sales tax in Accounting, Invoices, POS and Bookings', 'GST 10%, with the usual GST codes', 'GST 15%, with zero-rated and exempt codes', 'VAT 12.5% (from 1 August 2025), with zero-rated and exempt codes', 'Your country\'s VAT or GST where known. United States: no national rate; you add your state and local sales tax'],
+  ['Business number on invoices and receipts', 'ABN', 'IRD / GST number', 'TIN', 'Your country\'s label (VAT number, EIN…)'],
+  ['Financial year, dates and time zone', 'Year from 1 July, dates day/month/year, your state\'s time zone', 'Year from 1 April, dates day/month/year, New Zealand time', 'Dates day/month/year, Fiji time; you choose the financial year', 'Filled in where known; you choose the rest'],
+  ['Tax reports in Accounting', 'BAS / GST report', 'GST return summary', 'VAT return summary', 'A tax summary under your tax name'],
+  ['Riyeser Payroll', 'PAYG (ATO Schedule 1 and 8) and super; no Single Touch Payroll', 'PAYE and KiwiSaver (Inland Revenue 2026–27); no payday filing', 'PAYE and FNPF from the rates you enter', 'You enter the tax brackets'],
+  ['Payroll inside Accounting Plus', 'An estimate only: not for real pay runs yet', 'Not built in', 'Not built in', 'Not built in'],
   ['Estimate', 'Metric, your currency', 'Metric, your currency', 'Metric, your currency', 'Metric or imperial, your currency'],
 ];
