@@ -27,7 +27,9 @@ check(/logo-wordmark\.png" width="115" height="36" alt="Riyeser"/.test(read('web
   const b = read('website/build.mjs');
   check((b.match(/\$\{iconLinks\((up|BASE)\)\}/g) || []).length === 3 && /favicon\.svg/.test(b) && !/rel="(icon|apple-touch-icon)" href="[^"]*(favicon\.png|logo-r\.png)/.test(b), 'website, booking and signing pages use the new site icon');
   check(/assets\/icon-512\.png/.test(b.match(/const ORG = .*/)[0]), 'Google\'s logo (Organization) is the square icon on white');
-  for (const f of ['website/team/index.html', 'website/hq/index.html']) check(/rel="icon"[^>]*favicon\.svg/.test(read(f)) && !/rel="icon"[^>]*logo-r\.png/.test(read(f)), `${f}: the new site icon`);
+  check(/rel="icon"[^>]*favicon\.svg/.test(read('website/team/index.html')) && !/rel="icon"[^>]*logo-r\.png/.test(read('website/team/index.html')), 'website/team/index.html: the new site icon');
+  // HQ has its own tab icon since the Option 1 icons (2 Dec 2026), never the old logo-r.png
+  check(/rel="icon"[^>]*icons\/small\/hq\.svg/.test(read('website/hq/index.html')) && !/rel="icon"[^>]*logo-r\.png/.test(read('website/hq/index.html')), 'website/hq/index.html: HQ\'s own icon');
   check(!/logo-r\.png/.test(read('website/team/team.js')) && /'icon\.svg' : '\/assets\/favicon\.svg'/.test(read('website/team/team.js')), 'Riyeser Link: the site icon on account screens, Link\'s own icon in chat');
 }
 process.exit(failed ? 1 : 0);

@@ -15,7 +15,8 @@ const updates = require('../src/central/updates');
 
 const src = (f) => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
 const NOW = new Date('2026-11-25T10:00:00');   // a Wednesday
-const ymd = (d) => new Date(d).toISOString().slice(0, 10);
+// the PC's own date, like the launcher (toISOString is UTC: a day early in Adelaide or Fiji in the morning)
+const ymd = (d) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
 const days = (n) => new Date(NOW.getTime() + n * 86400000);
 const P = (id, status = 'installed', o = {}) => ({ id, name: { accounting: 'Accounting Plus', 'accounting-basics': 'Accounting Basics', team: 'Link', desk: 'Documents', pdf: 'PDF', pos: 'POS', payroll: 'Payroll', bookings: 'Bookings', invoices: 'Invoices', estimate: 'Estimate', linkoffice: 'Link Office', services: 'As Built' }[id] || id, full: `Riyeser ${id}`, status, ...o });
 const all = (installed) => ['team', 'linkoffice', 'invoices', 'bookings', 'estimate', 'accounting-basics', 'accounting', 'pos', 'payroll', 'desk', 'pdf', 'services'].map((id) => P(id, installed.includes(id) ? 'installed' : 'missing'));
