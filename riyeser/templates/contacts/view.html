@@ -31,6 +31,10 @@
 {% elif i.booking %}{% set b = i.booking %}
   <div class="top1"><a class="lnk" href="{{ i.link }}"><b>{{ i.title }}</b></a> <span class="bk-st st-{{ b.status }}">{{ b.status|replace('_', ' ')|capitalize }}</span></div>
   <div class="meta">Booking {{ b.starts_at[:10] }} {{ b.starts_at[11:16] }}{% if b.resource %} · with {{ b.resource }}{% endif %}{% if b.title and b.service %} · {{ b.title }}{% endif %}</div>
+{% elif i.inbound %}{% set e = i.inbound %}
+  <div class="top1"><b>Email from {{ e.from_name or e.from_addr }}: {{ i.title }}</b></div>
+  <div class="meta">{{ e.sent_at[:16] }} · {{ e.from_addr }}{% if e.attachments %} · attached: {{ e.attachments }}{% endif %}</div>
+  {% if e.body %}<details><summary class="muted small">{{ e.body[:160] }}{{ '…' if e.body|length > 160 }}</summary><div class="text">{{ e.body }}</div></details>{% endif %}
 {% elif i.email %}{% set e = i.email %}
   <div class="top1"><b>Email: {{ e.subject }}</b>{% if e.status == 'failed' %} <span class="neg">not sent</span>{% elif e.status == 'queued' %} <span class="muted">waiting to send</span>{% endif %}</div>
   <div class="meta">{{ (e.sent_at or e.created_at)[:16] }} · to {{ e.to_addr }}{% if e.attachment_name %} · {{ e.attachment_name }}{% endif %}</div>

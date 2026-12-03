@@ -74,6 +74,8 @@ def _save(kind, cid):
             owner = None
         db.execute("UPDATE contacts SET source=?, owner_id=?, tags=? WHERE id=?",
                    (" ".join((f.get("source") or "").split())[:60] or None, owner, crm.clean_tags(f.get("tags")), cid))
+    from .. import inbox
+    inbox.match_new_contact(db, cid)
     audit(db, f"save_{kind}", vals[0])
     flash(f"{vals[0]} saved.", "ok")
     return redirect(url_for("contacts.view", cid=cid))
