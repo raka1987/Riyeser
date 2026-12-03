@@ -142,6 +142,10 @@
 .cc-find { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border: 1px solid var(--cc-line); border-radius: 9px; background: var(--cc-panel); color: var(--cc-muted); flex: 0 1 240px; min-width: 150px; }
 .cc-find input { border: 0; background: none; outline: none; min-width: 0; width: 100%; font-size: 13px; color: var(--cc-text); }
 .cc-find:focus-within { border-color: var(--cc-accent); }
+/* every text box looks like the dropdowns next to it (the Add a person form's name and email were plain browser boxes) */
+.cc-root :where(input:not([type]), input[type=text], input[type=email], input[type=tel], input[type=number], input[type=password], input[type=url]) { height: 36px; width: 100%; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--cc-line); border-radius: 9px; background: var(--cc-panel); color: var(--cc-text); font-size: 13px; font-weight: 500; }
+.cc-root :where(textarea) { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--cc-line); border-radius: 9px; background: var(--cc-panel); color: var(--cc-text); font-size: 13px; font-weight: 500; }
+.cc-root :where(input, select, textarea):focus-visible { outline: 2px solid var(--cc-accent); outline-offset: 1px; }
 .cc-root select { height: 36px; padding: 0 28px 0 10px; border: 1px solid var(--cc-line); border-radius: 9px; background-color: var(--cc-panel); font-size: 13px; max-width: 100%; }
 .cc-fcnt { margin-left: auto; color: var(--cc-muted); font-size: 12.5px; }
 
@@ -248,3 +252,12 @@
 .cc-seatwarn { margin: 4px 0 8px; }
 @media (max-width: 560px) { .cc-seatkv { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .cc-logo-i { background: none; padding: 0; object-fit: contain; }
+
+/* Riyeser Link Chat's Management (3 Dec 2026): the note under Quick actions has room; on a phone the page's buttons sit
+   in an even grid (the main one full width) instead of wrapping unevenly */
+.cc-root .cc-qnote { margin-top: 12px; }
+@media (max-width: 600px) {
+  .cc-ph .cc-acts:has(> button + button) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; width: 100%; }
+  .cc-ph .cc-acts:has(> button + button) > :first-child { grid-column: 1 / -1; }
+  .cc-ph .cc-acts:has(> button + button) > * { justify-content: center; text-align: center; }
+}

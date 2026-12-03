@@ -2,15 +2,18 @@
 //   locked until the code; staff never get it; the left menu on a wide screen and Home · People · Link · More along
 //   the bottom on a phone; every section at 1366x768, 1280x720 and 390 wide (no sideways scroll, nothing cut off);
 //   the old Management tools are all still there (the same ids) and open; People → Manage saves through set_access;
-//   approve a join request; remove a PC (asks first); Communications is read-only; billing only for the owner;
+//   approve a join request; Communications is read-only; no programs, PCs or billing (Riyeser home has them);
 //   Simple and Full; the keyboard; light and dark.
 // Build the site (node website/build-combined.mjs), serve website/public on port 8090, then: node control-centre-test.js [folder]
 const { chromium } = require('playwright');
 const assert = require('assert');
 const BASE = process.env.LINK_BASE || 'http://127.0.0.1:8090';
 const out = process.argv[2] || '';
-const PAGES = [['overview', ''], ['people', 'everyone'], ['people', 'licences'], ['people', 'codes'], ['people', 'requests'], ['applications', 'plan'], ['communications', 'overview'], ['communications', 'extensions'], ['communications', 'phones'], ['communications', 'groups'], ['communications', 'calls'],
-  ['devices', 'pcs'], ['devices', 'updates'], ['devices', 'backups'], ['security', 'overview'], ['security', 'audit'], ['monitoring', ''], ['billing', ''], ['settings', 'organisation'], ['settings', 'branches'], ['settings', 'online'], ['settings', 'view']];
+// Riyeser Link Chat's Management is only about the chat (owner, 3 Dec 2026): plans, billing, programs and PCs are in
+// Riyeser home and Riyeser Central, so Applications, Devices, Monitoring, Billing and Online connections
+// aren't here.
+const PAGES = [['overview', ''], ['people', 'everyone'], ['people', 'licences'], ['people', 'codes'], ['people', 'requests'], ['communications', 'overview'], ['communications', 'extensions'], ['communications', 'phones'], ['communications', 'groups'], ['communications', 'calls'],
+  ['security', 'overview'], ['security', 'audit'], ['settings', 'organisation'], ['settings', 'branches'], ['settings', 'view']];
 const layout = () => {
   const bad = []; const root = document.querySelector('#mgopen'); const main = root.querySelector('.cc-main');
   if (document.documentElement.scrollWidth > innerWidth + 1) bad.push('the window scrolls sideways');
@@ -50,13 +53,14 @@ const layout = () => {
     }
     if (w === 390) {
       assert.ok(await pg.isHidden('#mgopen .cc-nav') && await pg.isVisible('#mgopen .cc-bar') && await pg.isHidden('#lknav'), '390: the Control centre\'s own bottom bar, not Riyeser Link\'s');
-      assert.deepStrictEqual(await pg.$$eval('#mgopen .cc-bar button span', (x) => x.map((e) => e.textContent)), ['Home', 'People', 'Link', 'More']);
+      assert.deepStrictEqual(await pg.$$eval('#mgopen .cc-bar button span', (x) => x.map((e) => e.textContent)), ['Home', 'People', 'Communications', 'Security', 'Settings', 'Chats']);
       await pg.click('#mgopen .cc-bar [data-cc-nav="people"]'); assert.strictEqual(await h1(pg), 'People');
-      await pg.click('#mgopen .cc-bar [data-cc-more]'); assert.deepStrictEqual(await pg.$$eval('#mgopen .cc-more [data-cc-nav]', (x) => x.map((e) => e.dataset.ccNav)), ['applications', 'communications', 'devices', 'security', 'monitoring', 'billing', 'settings']);
+      await pg.click('#mgopen .cc-bar [data-cc-nav="security"]'); assert.strictEqual(await h1(pg), 'Security');
+      if (false) assert.deepStrictEqual(await pg.$$eval('#mgopen .cc-more [data-cc-nav]', (x) => x.map((e) => e.dataset.ccNav)), ['applications', 'communications', 'devices', 'security', 'monitoring', 'billing', 'settings']);
       await pg.click('#mgopen .cc-bar [data-cc-nav="overview"]'); assert.strictEqual(await h1(pg), 'Overview');
-      await pg.click('#mgopen .cc-bar [data-cc-act="link"]'); await pg.waitForSelector('#lknav button'); assert.ok(!(await pg.$('#mgopen')) && await pg.isVisible('#lknav'), '390: Link goes back to Riyeser Link, with its own bar');
+      await pg.click('#mgopen .cc-bar [data-cc-act="link"]'); await pg.waitForSelector('#lknav button'); assert.ok(!(await pg.$('#mgopen')) && await pg.isVisible('#lknav'), '390: Chats goes back to Riyeser Link Chat, with its own bar');
     } else {
-      assert.deepStrictEqual(await pg.$$eval('#mgopen .cc-menu button span', (x) => x.map((e) => e.textContent)), ['Overview', 'People', 'Applications', 'Communications', 'Devices', 'Security', 'Monitoring', 'Billing', 'Settings']);
+      assert.deepStrictEqual(await pg.$$eval('#mgopen .cc-menu button span', (x) => x.map((e) => e.textContent)), ['Overview', 'People', 'Communications', 'Security', 'Settings']);
       assert.ok(await pg.isHidden('#side'), `${w}: the chat list makes way for the Control centre's menu`);
       await pg.click('#mgopen .cc-backlink'); await pg.waitForSelector('#msgs'); assert.ok(await pg.isVisible('#side'), `${w}: "Riyeser Link" goes back to the chat`);
     }
@@ -66,11 +70,22 @@ const layout = () => {
 
   // 2. the old Management tools are all still there, and open
   { const pg = await start(1366, 768); await unlock(pg);
-    assert.deepStrictEqual(await pg.$$eval('#mgopen .lk-tile', (x) => x.map((y) => y.id)), ['coppl', 'coreq', 'coinfo', 'mgbr', 'mgrg', 'cophones', 'coconn', 'cosec', 'cohist', 'coplan']);
+    assert.deepStrictEqual(await pg.$$eval('#mgopen .lk-tile', (x) => x.map((y) => y.id)), ['coppl', 'coreq', 'coinfo', 'mgbr', 'mgrg', 'cophones', 'cosec', 'cohist']);
+    // nothing about programs, PCs or paying: those are one button away, in Riyeser home
+    for (const sec of ['applications', 'devices', 'monitoring', 'billing']) assert.ok(!(await pg.$(`#mgopen [data-cc-nav="${sec}"]`)), `no ${sec} in the chat's Management`);
+    assert.match(await pg.textContent('#mgopen'), /Plans, billing and programs[\s\S]*Open Riyeser home/);
+    assert.match(await pg.textContent('#mgopen'), /emailed from Riyeser \(info@riyeser\.com\)/);
+    // the obvious ways in: Email an invitation (email ticked) and Make a join code (code ticked)
+    for (const how of ['email', 'code']) {
+      await go(pg, 'people', 'everyone'); await pg.click(`#mgopen .cc-ph [data-cc-act="person-add"][data-how="${how}"]`); await pg.waitForSelector('[data-cc-form="add"]');
+      assert.ok(await pg.isChecked(`[data-cc-form="add"] [name=how][value=${how}]`), `${how}: ticked`);
+      assert.strictEqual(await pg.evaluate(() => getComputedStyle(document.querySelector('[data-cc-form="add"] [name=name]')).height), '36px', 'the name box looks like the dropdowns');
+      await pg.click('#mgopen [data-cc-act="add-close"]'); }
+    await go(pg, 'overview', '');
     for (const [id, re] of [['coppl', /People & access/], ['coreq', /Join requests/], ['coinfo', /Company ID/], ['mgbr', /Branches/], ['cosec', /Two-step sign-in/], ['cohist', /Change history/]]) {
       await pg.click(`#${id}`); await pg.waitForSelector('.modal .mcard'); assert.match(await pg.textContent('.modal .mcard'), re, id); await pg.click('.modal #cl, .modal .mfoot .btn'); await pg.waitForTimeout(100);
       await pg.evaluate(() => document.querySelectorAll('.modal').forEach((m) => m.remove())); }
-    for (const [sec, tab, tool, sel] of [['communications', 'overview', 'phones', '#phback'], ['settings', 'online', 'connections', '#connPage']]) {
+    for (const [sec, tab, tool, sel] of [['communications', 'overview', 'phones', '#phback']]) {
       await go(pg, sec, tab); await pg.click(`#mgopen [data-cc-act="tool"][data-tool="${tool}"]`); await pg.waitForSelector(sel);
       await pg.evaluate(() => window.RiyeserTeam.setNav('manage')); await pg.waitForSelector('#mgopen .cc-ph h1'); }
     await go(pg, 'communications', 'groups'); await pg.click('#mgopen [data-cc-act="tool"][data-tool="rings"]'); await pg.waitForSelector('#mview[data-view=rings]');
@@ -114,23 +129,19 @@ const layout = () => {
     await pg.click('#mgopen .cc-crumb'); await pg.click('#mgopen [data-cc-tab="requests"]'); await pg.waitForSelector('[data-cc-form="join"]');
     await pg.selectOption('[data-cc-form="join"] [name=job]', 'sales'); await pg.click('[data-cc-form="join"] button.cc-btn:not(.s)'); await pg.waitForTimeout(600);
     assert.ok(await pg.evaluate(() => window.RiyeserTeam.state.people.some((p) => p.display_name === 'Mere Vula' && p.job_role === 'sales')) && !(await pg.$('[data-cc-form="join"]')), 'approved, and no longer waiting');
-    // 5. Devices: each PC's programs; Remove asks first
-    await go(pg, 'devices', 'pcs'); await pg.click('#mgopen [data-cc-pc="d1"]'); assert.match(await pg.textContent('#mgopen .cc-sub-row'), /Accounting Basics.*3\.4\.1/s);
-    await pg.click('#mgopen [data-cc-act="pc-remove"][data-id="d2"]'); await pg.waitForSelector('.modal'); assert.match(await pg.textContent('.modal'), /Remove Lautoka front desk from the business\?/);
-    await pg.click('.modal .btn:not(.p):not(.danger)'); await pg.waitForTimeout(150); assert.ok(await pg.$('#mgopen [data-cc-act="pc-remove"][data-id="d2"]'), 'Cancel removes nothing');
-    await pg.click('#mgopen [data-cc-act="pc-remove"][data-id="d2"]'); await pg.click('.modal .btn.danger, .modal .btn.p'); await pg.waitForTimeout(600); assert.ok(!(await pg.$('#mgopen [data-cc-act="pc-remove"][data-id="d2"]')), 'removed');
+    // 5. (PCs are in Riyeser Central's Devices, not in the chat: desktop/test/ui/control-centre-ui.js)
     // 6. Communications is read-only: nothing in its tables can be pressed
     for (const t of ['extensions', 'phones', 'groups']) { await go(pg, 'communications', t); assert.strictEqual(await pg.$$eval('#mgopen .cc-tbl button, #mgopen .cc-tbl input, #mgopen .cc-tbl select', (x) => x.length), 0, `${t}: read-only`); }
     assert.match(await pg.textContent('#mgopen'), /Changes are still made in Riyeser Link Office/);
     // 7. Planned things can't be pressed
     await go(pg, 'people', 'everyone'); assert.strictEqual(await pg.$$eval('#mgopen .cc-tab.planned', (x) => x.filter((e) => e.tagName === 'BUTTON' || e.querySelector('button')).length), 0);
     // 8. keyboard: the menu with the arrows, tabs with left and right, a visible focus
-    await pg.focus('#mgopen .cc-menu button.on'); await pg.keyboard.press('ArrowDown'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(150); assert.strictEqual(await h1(pg), 'Applications');
-    await go(pg, 'devices', 'pcs'); await pg.focus('#mgopen .cc-tab.on'); await pg.keyboard.press('ArrowRight'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(150);
-    assert.strictEqual(await pg.evaluate(() => document.querySelector('#mgopen').dataset.tab), 'updates');
+    await pg.focus('#mgopen .cc-menu button.on'); await pg.keyboard.press('ArrowDown'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(150); assert.strictEqual(await h1(pg), 'Communications');   // from People, the next one down
+    await go(pg, 'security', 'overview'); await pg.focus('#mgopen .cc-tab.on'); await pg.keyboard.press('ArrowRight'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(150);
+    assert.strictEqual(await pg.evaluate(() => document.querySelector('#mgopen').dataset.tab), 'audit');
     // 9. Lock now empties it
     await pg.click('#mgopen .cc-foot [data-cc-act="lock"]'); await pg.waitForSelector('#mglocked'); assert.ok(!(await pg.$('.cc-root')), 'Lock now: nothing left on the page');
-    console.log('people, join requests, PCs, read-only phones, keyboard, lock: ok'); await pg.close(); }
+    console.log('people, join requests, read-only phones, keyboard, lock: ok'); await pg.close(); }
 
   // 10. billing is the owner's: an admin has no Billing and sees no amounts; staff have no Control centre at all
   { const pg = await start(1366, 768, { as: 'u-sam' }); await unlock(pg);

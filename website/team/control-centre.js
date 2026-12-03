@@ -93,15 +93,19 @@
   }
   const modeOf = (model, ctx) => viewMode({ branches: (model.branches || []).length, pcs: (model.pcs || []).length, pref: ctx.viewPref });
 
+  // Riyeser Link Chat's Management (ctx.chat, owner 3 Dec 2026) is only about the chat: people, joining, branches,
+  // security and the business's details. Plans, billing, programs and PCs are in Riyeser home and Riyeser Central.
+  const CHAT_SECTIONS = ['overview', 'people', 'communications', 'security', 'settings'];
+  const CHAT_HIDDEN_TABS = ['settings:online'];   // Users & licences stays: who may use what, and the users each plan has
   /** The menu for this person: staff get nothing; only the owner gets Billing; a PC on its own has no business sections. */
   function sections(ctx = {}) {
     if (!ctx.admin) return [];
     // Communications (the office phones) is hidden while Riyeser Link Office is redesigned (owner, 3 Dec 2026).
-    return SECTIONS.filter((s) => (!s.ownerOnly || ctx.owner) && (!s.biz || ctx.biz) && (COMMS_ON || s.id !== 'communications'));
+    return SECTIONS.filter((s) => (!s.ownerOnly || ctx.owner) && (!s.biz || ctx.biz) && (COMMS_ON || s.id !== 'communications') && (!ctx.chat || CHAT_SECTIONS.includes(s.id)));
   }
   function tabsOf(sec, ctx = {}, mode = 'full') {
     return sectionOf(sec).tabs.map(([id, label, isPlanned, fullOnly, need]) => ({ id, label, planned: !!isPlanned, fullOnly: !!fullOnly, need: need || '' }))
-      .filter((t) => (!t.fullOnly || mode === 'full') && (t.need !== 'pc' || ctx.host === 'central') && (t.need !== 'biz' || ctx.biz));
+      .filter((t) => (!t.fullOnly || mode === 'full') && (t.need !== 'pc' || ctx.host === 'central') && (t.need !== 'biz' || ctx.biz) && !(ctx.chat && CHAT_HIDDEN_TABS.includes(`${sec}:${t.id}`)));
   }
   /** Sections that can't be shown right now because they need Riyeser online. */
   function needConnection(ctx = {}) { return ctx.online || ctx.loading ? [] : sections(ctx).filter((s) => s.need === 'online').map((s) => s.label); }
@@ -128,6 +132,7 @@
     info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/>',
     clock: '<circle cx="12" cy="12" r="8.500"/><path d="M12 7.500V12l3 2"/>',
     send: '<path d="M4 12l16-8-6 16-3-7z"/>',
+    chat: '<path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8l-4 3.5V16H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/>',
     refresh: '<path d="M20 12a8 8 0 1 1-2.300-5.600"/><path d="M20 4v5h-5"/>',
     disk: '<ellipse cx="12" cy="6.500" rx="7" ry="2.500"/><path d="M5 6.500v11c0 1.400 3.100 2.500 7 2.500s7-1.100 7-2.500v-11M5 12c0 1.400 3.100 2.500 7 2.500s7-1.100 7-2.500"/>',
     building: '<rect x="5" y="3" width="14" height="18" rx="1.500"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2"/>',
@@ -264,6 +269,12 @@
   function barHtml(model, ctx, state) {
     const b = badges(model, ctx); const cur = state.more ? 'more' : state.sec === 'overview' ? 'home' : state.sec === 'people' ? 'people' : 'more';
     const item = (k, icon, label, attrs, n = 0) => `<button type="button" ${attrs}${cur === k ? ' class="on" aria-current="page"' : ''}>${ic(icon)}<span>${label}</span>${n ? `<i class="cc-nb">${n}</i>` : ''}</button>`;
+    // Riyeser Link Chat: its few sections along the bottom, and Chats to go back (no "More" page)
+    if (ctx.chat) {
+      const on = (k) => (state.sec === k && !state.more ? ' class="on" aria-current="page"' : '');
+      return sections(ctx).map((s) => `<button type="button" data-cc-nav="${s.id}"${on(s.id)}>${ic(s.icon)}<span>${esc(s.id === 'overview' ? 'Home' : s.label)}</span>${b[s.id] ? `<i class="cc-nb">${b[s.id]}</i>` : ''}</button>`).join('')
+        + `<button type="button" data-cc-act="link">${ic('chat')}<span>Chats</span></button>`;
+    }
     return item('home', 'home', 'Home', 'data-cc-nav="overview"') + (ctx.biz ? item('people', 'users', 'People', 'data-cc-nav="people"', b.people) : '')
       + item('link', 'phone', 'Link', 'data-cc-act="link"') + item('more', 'more', 'More', 'data-cc-more');
   }
@@ -289,6 +300,7 @@
     const today = new Date(ctx.now || Date.now()).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     const pcs = model.pcs; const people = model.people; const plan = model.plan; const pc = model.thisPc;
     const paid = plan ? (plan.rows || []).filter((r) => r.active).length : null;
+    if (ctx.chat) return chatOverview(model, ctx, needs, today);
     const tiles = [
       ctx.biz ? stat('users', people ? people.length : '—', 'People', people ? ((model.requests || []).length ? `${model.requests.length} waiting to join` : 'in the business') : nc, '', 'people') : '',
       stat('grid', plan ? paid + FREE.length : pc ? pc.programs.length : '—', 'Applications', plan ? `${paid} paid, ${FREE.length} free` : pc ? 'on this PC' : '', '', 'applications'),
@@ -321,6 +333,36 @@
       </div>
       ${ctx.tools ? panel('Tools', ctx.tools, { sub: 'Everything you could do here before, in one place' }) : ''}`;
   }
+  // Riyeser Link Chat's Overview: who's in, who's waiting, how to invite, and what changed. Nothing about programs or PCs.
+  function chatOverview(model, ctx, needs, today) {
+    const nc = ctx.loading ? 'reading…' : 'needs a connection'; const names = Object.fromEntries((model.people || []).map((p) => [p.id, p.name]));
+    const people = model.people; const reqs = model.requests || []; const open = (model.invites || []).filter((c) => c.open);
+    const tiles = [
+      stat('users', people ? people.length : '—', 'People', people ? 'in the business' : nc, '', 'people'),
+      stat('user', people ? reqs.length : '—', 'Waiting to join', people ? (reqs.length ? 'to approve' : 'nobody waiting') : nc, reqs.length ? 'warn' : '', 'people:requests'),
+      stat('send', model.invites ? open.length : '—', open.length === 1 ? 'Invitation out' : 'Invitations out', model.invites ? 'not used yet' : nc, '', 'people:codes'),
+      stat('shield', model.audit ? model.audit.length : '—', 'Changes recorded', model.audit ? 'audit log' : nc, '', 'security:audit'),
+    ].join('');
+    const quick = [
+      model.invites ? ['send', 'Email an invitation', 'data-cc-act="person-add" data-how="email"'] : (model.business || {}).code ? ['plus', 'Invite staff', 'data-cc-act="invite"'] : null,
+      model.invites ? ['plus', 'Make a join code', 'data-cc-act="person-add" data-how="code"'] : null,
+      ['user', 'Join requests', 'data-cc-go="people:requests"'],
+      ['send', 'Report an issue', 'data-cc-act="report"'],
+    ].filter(Boolean);
+    const acts = (model.audit || []).slice(0, 5).map((h) => { const l = auditLine(h, names); return `<div class="cc-actrow"><time>${esc(ago(h.at, ctx.now))}</time><span><b>${esc(l.who)}</b> ${esc(l.what)}${l.about ? ` · ${esc(l.about)}` : ''}</span></div>`; }).join('');
+    return `${headHtml('Overview', esc(today), needs.length ? pill(`${needs.length} ${needs.length === 1 ? 'thing needs' : 'things need'} you`, 'warn') : pill('Nothing needs you', 'ok'))}
+      ${ctx.notice || ''}
+      ${panel('Needs you', needs.length ? needs.map((n) => `<div class="cc-li"><span class="cc-ib ${tn(n.tone)}">${ic(n.icon)}</span><div class="cc-t"><b>${esc(n.title)}</b>${n.detail ? `<small>${esc(n.detail)}</small>` : ''}</div>${btn(esc(n.label), `data-cc-go="${n.go}"`, 'sm')}</div>`).join('')
+        : `<div class="cc-okline">${ic('check')}<span>Nothing needs you. Nobody is waiting to join.</span></div>`, { id: 'cc-needs' })}
+      <div class="cc-stats">${tiles}</div>
+      <div class="cc-g2">
+        ${panel('Quick actions', `<div class="cc-quick">${quick.map(([i, l, a]) => `<button type="button" class="cc-qa" ${a}>${ic(i)}<span>${esc(l)}</span></button>`).join('')}</div>
+          <p class="cc-p cc-meta cc-qnote">Invitations and join requests are emailed from Riyeser (info@riyeser.com). People who only have your Company ID ask to join, and you approve them here.</p>`)}
+        ${panel('Recent activity', acts || (model.audit ? empty('Nothing yet', 'Changes to people, access and branches show here.') : empty('Needs a connection')), { right: model.audit ? go('Audit log', 'security', 'audit') : '' })}
+      </div>
+      ${panel('Plans, billing and programs', `<p class="cc-p">Your plan, paying, your Riyeser programs and your PCs are in Riyeser home, not in the chat.</p>${btn('Open Riyeser home', 'data-cc-act="home"', 's')}`)}
+      ${ctx.tools ? panel('Tools', ctx.tools) : ''}`;
+  }
   /** From the PCs' own reports: program -> how many PCs have it, and which versions. */
   function perProgram(pcs) {
     const m = new Map();
@@ -338,7 +380,7 @@
     const tab = ['requests', 'codes', 'licences'].includes(state.tab) ? state.tab : 'everyone'; const reqs = model.requests || [];
     const open = (model.invites || []).filter((c) => c.open);
     const head = headHtml('People', mode === 'full' ? 'Everyone in every branch, what they can open and what they can do' : 'Everyone in the business, what they can open and what they can do',
-      (model.invites ? btn(`${ic('plus')} Add a person`, 'data-cc-act="person-add"') : '') + ((model.business || {}).code ? btn(model.invites ? 'Copy Company ID' : `${ic('plus')} Invite staff`, 'data-cc-act="invite"', model.invites ? 's' : '') : ''));
+      (model.invites ? btn(`${ic('send')} Email an invitation`, 'data-cc-act="person-add" data-how="email"') + btn('Make a join code', 'data-cc-act="person-add" data-how="code"', 's') : '') + ((model.business || {}).code ? btn(model.invites ? 'Copy Company ID' : `${ic('plus')} Invite staff`, 'data-cc-act="invite"', model.invites ? 's' : '') : ''));
     const tabs = tabsHtml('people', tab, ctx, mode, { everyone: model.people.length, codes: open.length || null, requests: reqs.length, 'requests:warn': reqs.length > 0 });
     if (tab === 'requests') return `${head}${tabs}${requests(model, ctx)}`;
     if (tab === 'codes') return `${head}${tabs}${codes(model, ctx)}`;
@@ -1036,7 +1078,7 @@
       try {
         if (h.own && (await h.own(name, data, el, form)) === true) return;
         if (name === 'retry') { await h.reload(); cc.draw(); return; }
-        if (name === 'person-add') { Object.assign(st, { sec: 'people', tab: 'everyone', person: '', pc: '', more: false, adding: {} }); cc.draw({ focus: true }); return; }
+        if (name === 'person-add') { Object.assign(st, { sec: 'people', tab: 'everyone', person: '', pc: '', more: false, adding: data.how === 'code' || data.how === 'email' ? { typed: { how: data.how } } : {} }); cc.draw({ focus: true }); return; }
         if (name === 'add-close') { st.adding = null; if (st.tab !== 'codes') st.tab = 'everyone'; cc.draw({ focus: true }); return; }
         if (name === 'add-save') {
           const f = readForm(form); const a = st.adding || (st.adding = {}); a.typed = { name: f.name, job: f.job, how: f.how, email: f.email }; a.error = '';

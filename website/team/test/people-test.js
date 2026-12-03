@@ -59,7 +59,7 @@ async function signIn(pg, path = '/link/') {
   // ---- S7: owner without two-step sign-in
   { const st = { user, member: true, role: 'owner', calls: [] }; const pg = await page(b, st, errs);
     await signIn(pg, '/link/?requests'); await pg.waitForSelector('.hco');
-    check(/Requests\s*2/.test(await pg.textContent('#hreq')), 'S7 home: Requests shows 2 waiting before two-step sign-in');
+    check(/Join requests\s*2/.test(await pg.textContent('#hreq')), 'S7 home: Join requests shows 2 waiting before two-step sign-in');
     await pg.waitForSelector('.mcard #vf', { timeout: 5000 }); check(true, 'S7 the ?requests link from the email opens two-step set-up first (names need it)');
     check(!(await pg.evaluate(() => location.search)).includes('requests'), 'S7 the address is tidied');
     await pg.click('.mcard #cl'); await pg.click('#hchat'); await pg.waitForSelector('#lkshell');

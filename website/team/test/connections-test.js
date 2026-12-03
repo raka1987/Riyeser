@@ -1,7 +1,7 @@
 // Management › Connections (online connections: API keys, post box, request log, webhooks, Add to your website) against a
 // pretend Supabase that answers the api_* functions of team-chat.sql like the real ones:
 //  1. ?connections asks for Management's fresh code first (a wrong code is refused; no api_* call before it), then the
-//     Overview (counts, what's published, the turned-off webhook notice). Back to Management shows the Connections tile.
+//     Overview (counts, what's published, the turned-off webhook notice). Back on Riyeser home, Account has Website connections.
 //  2. + New key, Website booking widget: needs a website; the key is shown ONCE (copy, the warning), then only its prefix;
 //     never in the page, browser storage or the change history afterwards (a secret "Online shop orders" key too; the
 //     presets send the right permissions; widget keys can't tick orders).
@@ -256,10 +256,10 @@ const noSideways = (pg) => pg.evaluate(() => document.documentElement.scrollWidt
     await pg.waitForFunction(() => { const h = document.querySelector('#cnprev .riyeser-widget'); return h && h.dataset.type === 'order' && /Order/.test(h.shadowRoot.textContent); }, null, { timeout: 8000 });
     await pg.screenshot({ path: out + '/conn-website.png', fullPage: true }); console.log('add to your website: ok');
 
-    // back, then Management (still unlocked): the Connections tile
+    // back: Riyeser home's Account has Website connections (3 Dec 2026: no longer in the chat's Management)
     await pg.click('#cnback'); await pg.waitForSelector('.hco');   // it was opened from the Riyeser home
-    await pg.evaluate(() => window.RiyeserTeam.setNav('manage')); await pg.waitForSelector('#coconn'); assert.match(await text(pg, '#coconn'), /Connections/);
-    await pg.click('#coconn'); await pg.waitForSelector('#connPage'); console.log('Management tile: ok');
+    assert.match(await text(pg, '#hconn'), /Website connections/);
+    await pg.click('#hconn'); await pg.waitForSelector('#connPage'); console.log('Riyeser home button: ok');
 
     // 11. phone width: no sideways scrolling on any tab
     const [pp] = await newPage({}, { width: 390, height: 844 });
