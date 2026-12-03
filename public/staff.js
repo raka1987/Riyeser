@@ -1473,6 +1473,25 @@ function rosterVsText(x, src = false, short = false) {   // short: in the Hours 
   const diff = d > 0 ? `<b style="color:var(--gold)">+${h(d)}</b>` : d < 0 ? `<b>−${h(-d)}</b>` : '±0 h';
   return `Rostered ${h(x.rostered_hours)} · ${short ? '' : `paid ${h(x.paid_hours)} · `}${diff}${src && x.hours_source ? ` <span class="muted">(${esc(HOURS_FROM[x.hours_source] || x.hours_source)})</span>` : ''}`;
 }
+// 2.9.0 New Zealand payday filing (Inland Revenue's Employment Information file for one pay date, uploaded in myIR)
+async function paydayFiling(payDate) {
+  let r; try { r = await api(`/api/staff/payroll/payday-filing?pay_date=${encodeURIComponent(payDate)}`); } catch (e) { return toast(e.message, 8000); }
+  const d$ = c => money(c / 100, cur()), T = r.totals, nice = fmtDate(payDate, { day: 'numeric', month: 'long', year: 'numeric' });
+  const due = (() => { let d = new Date(payDate + 'T00:00:00Z'), n = 0; while (n < 2) { d.setUTCDate(d.getUTCDate() + 1); if (![0, 6].includes(d.getUTCDay())) n++; } return d.toISOString().slice(0, 10); })();
+  const list = (xs, cls) => xs.length ? `<ul class="small ${cls}">${xs.map(x => `<li><b>${esc(x.who)}</b> ${esc(x.what)}${x.fix ? ` <span class="muted">${esc(x.fix)}</span>` : ''}</li>`).join('')}</ul>` : '';
+  const m = openModal(`<h2>Payday filing: ${esc(nice)}</h2>
+    <p class="small">Inland Revenue's <b>Employment information</b> file for everyone paid on ${esc(nice)} (${r.lines} ${r.lines === 1 ? 'line' : 'lines'}). Upload it in <b>myIR → Employment information → File upload</b> by <b>${esc(fmtDate(due, { day: 'numeric', month: 'long' }))}</b> (2 working days after payday; public holidays give you longer).</p>
+    ${r.problems.length ? `<div class="note ot-warn small"><b>Fix these before the file can be made:</b>${list(r.problems, '')}</div>` : ''}
+    ${r.warnings.length ? `<div class="note small"><b>Check:</b>${list(r.warnings, '')}</div>` : ''}
+    <table class="small"><tr><td>Gross earnings</td><td class="r">${d$(T.gross)}</td></tr><tr><td>PAYE (incl. ACC levy)</td><td class="r">${d$(T.paye)}</td></tr>
+      <tr><td>Student loan</td><td class="r">${d$(T.student_loan)}</td></tr><tr><td>KiwiSaver (employees)</td><td class="r">${d$(T.kiwisaver)}</td></tr>
+      <tr><td>KiwiSaver (employer, after ESCT)</td><td class="r">${d$(T.employer_net)}</td></tr><tr><td>ESCT</td><td class="r">${d$(T.esct)}</td></tr>
+      <tr><td><b>Total to pay Inland Revenue</b></td><td class="r"><b>${d$(T.deducted)}</b></td></tr></table>
+    <p class="small muted">New or departing staff: add their details in myIR too (start dates and finish dates are in this file). To correct a pay already filed, amend it in myIR. Child support, payroll giving and schedular payments aren't included.${r.extra ? ' This pay date includes an extra pay run (a bonus), taxed as an ordinary pay.' : ''} Payday filing is new in Riyeser Payroll: tell us at info@riyeser.com if myIR doesn't accept a file.</p>
+    <div class="actions"><button class="btn ghost" data-close>Close</button>${r.problems.length ? '' : `<a class="btn p" id="ei-dl" href="/api/staff/payroll/payday-filing?pay_date=${encodeURIComponent(payDate)}&download=1" download>Download the file</a>`}</div>`);
+  $('[data-close]', m.el).onclick = m.close;
+  if ($('#ei-dl', m.el)) $('#ei-dl', m.el).onclick = () => toast('Saved. Now upload it in myIR → Employment information → File upload.', 9000);
+}
 async function runModal(id) {
   const { run, payslips, roster: RV = null } = await api(`/api/staff/payroll/runs/${id}`);
   await listMeta();
@@ -1481,7 +1500,9 @@ async function runModal(id) {
     <p class="muted">${run.extra_reason ? `<span class="chip">Extra pay run: ${esc(run.extra_reason)}</span> ` : ''}${run.note ? `<span class="chip gray">${esc(run.note)}</span> ` : ''}${run.period_start} to ${run.period_end} · Gross ${money(run.total_gross, cur())} · Net ${money(run.total_net, cur())} · Employer ${PL().fund} ${money(run.total_fnpf_employer, cur())}</p>
     ${RV ? `<p class="small pr-rv-total"><b>Rostered / Paid / Difference</b> (hourly staff, published roster): ${rosterVsText(RV.total)}${RV.total.from_roster ? ` · ${RV.total.from_roster} ${RV.total.from_roster === 1 ? "person's" : "people's"} hours from the roster` : ''}</p>` : ''}
     <div id="rm-list"></div>
-    <div class="actions"><button class="btn sm" id="print-all">Print all payslips</button>${window.riyser ? '<button class="btn sm ghost" id="pdf-all">Save all as PDF</button>' : ''}<button class="btn sm ghost" id="mail-run">Email payslips</button>${L('payroll') >= 3 ? '<button class="btn sm danger" id="del-run">Void (delete) run</button>' : ''}</div>`, { wide: true });
+    <div class="actions">${PL().country === 'NZ' && run.pay_date ? '<button class="btn sm" id="ei-file">Payday filing file (myIR)</button>' : ''}<button class="btn sm" id="print-all">Print all payslips</button>${window.riyser ? '<button class="btn sm ghost" id="pdf-all">Save all as PDF</button>' : ''}<button class="btn sm ghost" id="mail-run">Email payslips</button>${L('payroll') >= 3 ? '<button class="btn sm danger" id="del-run">Void (delete) run</button>' : ''}</div>`, { wide: true });
+  // 2.9.0 New Zealand payday filing: check, then download the Employment Information file to upload in myIR
+  if ($('#ei-file', m.el)) $('#ei-file', m.el).onclick = () => paydayFiling(run.pay_date);
   $('#mail-run', m.el).onclick = async () => { if (!confirm('Email each person in this pay run their payslip (with a PDF)?')) return; try { toast(emailResult(await emailPayslips({ run_id: id })), 12000); } catch (e) { toast(e.message, 8000); } };
   // OWNER-LISTS: the payslips in the run sort by name (first or last), hours, gross, PAYE or net, and can be searched
   const lv = listOf('runslips', { fields: { ...NAME_FIELDS(p => p.employee_name), hours: { label: 'Hours', type: 'num', first: 'desc' }, gross: { label: 'Gross', type: 'num', first: 'desc' }, paye: { label: PL().tax, type: 'num', first: 'desc' }, net: { label: 'Net', type: 'num', first: 'desc' } },

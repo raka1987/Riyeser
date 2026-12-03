@@ -57,7 +57,8 @@ const bad = msg => { throw new HttpError(400, msg); };
 const payLicence = require('./licence');
 const PR = require('./payrules');   // 2.5.0 overtime, weekend / night rates, public holidays
 const TAX = require('./taxcalc'); // 2.7.0 Australian PAYG withholding and New Zealand PAYE from the official formulas
-const FUNDS = require('./funds');   // 2.6.0 payroll country: FNPF, superannuation or KiwiSaver, and their labels
+const FUNDS = require('./funds');
+const PAYDAY = require('./payday');   // 2.9.0 New Zealand payday filing file (myIR upload)   // 2.6.0 payroll country: FNPF, superannuation or KiwiSaver, and their labels
 app.locals.payrollLicence = payLicence.checker({ enforce: process.env.DESKTOP === '1' && !DEMO, ownDir: process.env.DATA_DIR || DATA_DIR });
 const licenceNow = () => app.locals.payrollLicence();
 // the free trial's stamp in the records file (trial-guard.js): once at start, then daily; never in demo mode
@@ -1261,6 +1262,35 @@ app.put('/api/staff/settings', requireArea('setup', 2), wrap((req, res) => {
     setSetting(k, str(v, 5000));
   }
   res.json(getSettings());
+}));
+// 2.9.0 New Zealand payday filing: the Employment Information file for one paydate (payday.js), for the business to
+// upload in myIR. GET ?pay_date=YYYY-MM-DD gives the checks and totals; &download=1 gives the file (only without problems).
+app.get('/api/staff/payroll/payday-filing', requireArea('payroll'), wrap((req, res) => {
+  const s = getSettings();
+  if (FUNDS.countryOf(s.payroll_country).id !== 'NZ') bad('Payday filing files are for New Zealand payroll: the payroll country is set under Payroll rules.');
+  const payDate = String(req.query.pay_date || '');
+  if (!isDate(payDate)) bad('Choose the pay date.');
+  const rows = db.prepare(`SELECT p.*, r.period_start, r.period_end, r.pay_date, r.extra_reason, u.tin, u.tax_code, COALESCE(u.tax_sl, 0) AS tax_sl, u.start_date, COALESCE(u.end_date, '') AS end_date
+    FROM payslips p JOIN payroll_runs r ON r.id = p.run_id LEFT JOIN users u ON u.id = p.user_id WHERE r.pay_date = ? ORDER BY p.employee_name, r.id`).all(payDate)
+    .filter(p => +p.gross || +p.paye || +p.fnpf_employee || +p.fnpf_employer || +p.other_deductions);   // only people paid something (a pay run lists everyone hourly, even on $0)
+  const J = v => { try { return JSON.parse(v || '[]'); } catch { return []; } };
+  const c = BRAND.readCentral() || {}, b = brandNow() || {};
+  const out = PAYDAY.build({
+    payDate, periods: +s.pay_periods_per_year || 26, packageId: `Riyeser_Payroll_v${require('./package.json').version}`,
+    employer: { ird: b.tax_number || s.company_tax_number, contact_name: req.user.name, phone: c.phone || s.phone, email: c.email || s.email },
+    slips: rows.map(p => ({ name: p.employee_name, ird: p.tin, tax_code: p.tax_code, student_loan_flag: !!p.tax_sl, start_date: p.start_date, end_date: p.end_date,
+      period_start: p.period_start, period_end: p.period_end, hours: p.hours, gross: p.gross, paye: p.paye,
+      student_loan: J(p.deduction_lines).filter(d => d.name === 'Student loan').reduce((a, d) => a + (+d.amount || 0), 0),
+      ks_employee: p.fnpf_employee, ks_employer: p.fnpf_employer, esct: p.esct })),
+  });
+  if (req.query.download === '1') {
+    if (out.problems.length) bad(`Fix these first: ${out.problems.map(x => `${x.who} ${x.what}`).join('; ')}.`);
+    audit(req, 'Made a payday filing file', `${payDate}: ${out.lines} ${out.lines === 1 ? 'line' : 'lines'}`);
+    res.setHeader('Content-Type', 'text/csv; charset=us-ascii');
+    res.setHeader('Content-Disposition', `attachment; filename="EI-${payDate.replace(/-/g, '')}.csv"`);
+    return res.send(out.csv);
+  }
+  res.json({ pay_date: payDate, problems: out.problems, warnings: out.warnings, totals: out.totals, lines: out.lines, extra: rows.some(r => r.extra_reason) });
 }));
 function csv(res, filename, rows) {
   const cols = rows.length ? Object.keys(rows[0]) : [];

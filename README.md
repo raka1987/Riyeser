@@ -86,6 +86,14 @@ their own rate or *Not in KiwiSaver* on their Staff record). Screens, payslips a
 KiwiSaver, PAYG withholding, TFN, IRD number). The rates are starting values: tick *I've checked these rates* once they're
 checked; until then each pay run carries a note.
 
+**New Zealand payday filing (2.9.0, `payday.js`).** On a finalised New Zealand pay run, **Payday filing file (myIR)** checks
+the pay date (the business's IRD number, contact phone and email, each person's IRD number and tax code, KiwiSaver rates)
+and then downloads Inland Revenue's Employment Information file (HEI2 header + one DEI line per person paid, per the
+Payday Filing File Upload Specification 2026–27) for the business to upload in myIR → Employment information → File
+upload, within 2 working days of payday. People paid nothing are left out. Not included yet: the employee details
+file (new and departing staff are added in myIR), amendments, child support, payroll giving, schedular payments (WT),
+ESS and SLCIR / SLBOR. Direct filing (gateway services) would need Inland Revenue's software onboarding.
+
 **Australian and New Zealand income tax (2.7.0, `taxcalc.js`).** In Australia, PAYG withholding follows the ATO's
 Schedule 1 (scales 1–6: tax-free threshold, foreign residents, no TFN at 47% / 45%, half and full Medicare levy exemption)
 and Schedule 8 (study and training support loans), for payments from 1 July 2026: weekly, fortnightly and monthly (twice a
