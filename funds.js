@@ -13,16 +13,23 @@
 const COUNTRIES = {
   FJ: { id: 'FJ', name: 'Fiji', fund: 'FNPF', fund_long: 'FNPF', tax: 'PAYE', tax_long: 'PAYE tax', tax_no: 'FRCS TIN', tax_no_short: 'TIN', fund_no: 'FNPF number',
     authority: 'FRCS and FNPF', tax_authority: 'FRCS', ee: 8, er: 10, base: 'gross', employee_choice: false, tax_year: '01-01',
+    currency: 'FJD', fy_start: '01-01', timezones: [['Pacific/Fiji', 'Fiji']], leave: { annual: 10, sick: 10 },
     bank_ph: 'e.g. BSP, ANZ, BRED' },
   // Superannuation guarantee: paid by the employer on top of wages, on ordinary time earnings (so not on overtime or a
   // final payout of unused leave). Employee contributions (salary sacrifice) are left at 0.
   AU: { id: 'AU', name: 'Australia', fund: 'Super', fund_long: 'Superannuation', tax: 'PAYG', tax_long: 'PAYG withholding', tax_no: 'TFN', tax_no_short: 'TFN', fund_no: 'Super fund & member no.',
     authority: 'the ATO', tax_authority: 'the ATO', ee: 0, er: 12, base: 'ordinary', employee_choice: false, tax_year: '07-01',
+    // the National Employment Standards: 4 weeks' annual leave and 10 days' personal / carer's leave (full-time, 5-day week)
+    currency: 'AUD', fy_start: '07-01', leave: { annual: 20, sick: 10 },
+    timezones: [['Australia/Sydney', 'New South Wales / ACT'], ['Australia/Melbourne', 'Victoria'], ['Australia/Brisbane', 'Queensland'], ['Australia/Adelaide', 'South Australia'],
+      ['Australia/Perth', 'Western Australia'], ['Australia/Hobart', 'Tasmania'], ['Australia/Darwin', 'Northern Territory']],
     bank_ph: 'e.g. CBA, Westpac, ANZ, NAB', bsb: true },
   // KiwiSaver: the employee chooses their rate; the employer contributes on top. A person who has opted out is set to
   // "Not in KiwiSaver" (no employee or employer contribution).
   NZ: { id: 'NZ', name: 'New Zealand', fund: 'KiwiSaver', fund_long: 'KiwiSaver', tax: 'PAYE', tax_long: 'PAYE (incl. ACC levy)', tax_no: 'IRD number', tax_no_short: 'IRD no.', fund_no: 'KiwiSaver (IRD number)',
     authority: 'Inland Revenue', tax_authority: 'Inland Revenue', ee: 3.5, er: 3.5, base: 'gross', employee_choice: true, employee_rates: [3, 3.5, 4, 6, 8, 10], tax_year: '04-01',
+    // the Holidays Act: 4 weeks' annual holidays; 10 days' sick leave a year (after 6 months)
+    currency: 'NZD', fy_start: '04-01', timezones: [['Pacific/Auckland', 'New Zealand'], ['Pacific/Chatham', 'Chatham Islands']], leave: { annual: 20, sick: 10 },
     bank_ph: 'e.g. ANZ, ASB, BNZ, Westpac, Kiwibank' },
 };
 const IDS = Object.keys(COUNTRIES);
@@ -62,6 +69,7 @@ function contributions(countryId, pay, rates, person = {}) {
 function labels(countryId) {
   const c = countryOf(countryId);
   return { country: c.id, country_name: c.name, fund: c.fund, fund_long: c.fund_long, tax: c.tax, tax_long: c.tax_long, tax_no: c.tax_no, tax_no_short: c.tax_no_short, fund_no: c.fund_no,
+    currency: c.currency, fy_start: c.fy_start, timezones: c.timezones, leave: c.leave,
     authority: c.authority, tax_authority: c.tax_authority, base: c.base, employee_choice: c.employee_choice, employee_rates: c.employee_rates || [], start_ee: c.ee, start_er: c.er, bank_ph: c.bank_ph,
     employer_on_top: true };
 }
@@ -73,4 +81,21 @@ function payNotes(countryId, checked) {
   return out;
 }
 
-module.exports = { COUNTRIES, IDS, countryOf, contributions, labels, payNotes, isOvertime };
+/**
+ * 2.7.0 the settings a country brings: currency, time zone, financial year start, fund rates and starting leave.
+ * Currency and fund rates always follow the country. The time zone stays if it is already one of the new country's
+ * (e.g. Perth), else it is the timezone asked for, else the country's first. The financial year and leave days only
+ * change while they are still the previous country's starting values, so a business's own choices are kept.
+ * s: the current settings; prevId: the country before; timezone: one the person chose (optional).
+ */
+function presetFor(id, s = {}, prevId = 'FJ', timezone = '') {
+  const c = countryOf(id), p = countryOf(prevId), zones = c.timezones.map(z => z[0]);
+  const out = { payroll_country: c.id, currency: c.currency, fnpf_employee_rate: String(c.ee), fnpf_employer_rate: String(c.er) };
+  out.timezone = zones.includes(timezone) ? timezone : zones.includes(s.timezone) ? s.timezone : zones[0];
+  if (!s.financial_year_start || s.financial_year_start === p.fy_start) out.financial_year_start = c.fy_start;
+  if (!s.leave_annual_days || +s.leave_annual_days === p.leave.annual) out.leave_annual_days = String(c.leave.annual);
+  if (!s.leave_sick_days || +s.leave_sick_days === p.leave.sick) out.leave_sick_days = String(c.leave.sick);
+  return out;
+}
+
+module.exports = { COUNTRIES, IDS, countryOf, contributions, labels, payNotes, isOvertime, presetFor };

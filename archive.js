@@ -54,6 +54,7 @@ module.exports = function archive(app, h) {
         deductions = '[]', employee_no = '', supervisor_id = NULL, active = 1 WHERE id = ?`).run(userId);
       db.exec('DELETE FROM settings');
       for (const [k, v] of Object.entries({ ...DEFAULT_SETTINGS, ...keep })) setSetting(k, v);
+      if (h.startInCentralCountry) h.startInCentralCountry();   // 2.7.0 back to the country Riyeser Central knows
       if (db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'sqlite_sequence'").get()) db.exec("DELETE FROM sqlite_sequence WHERE name != 'users'");
       db.exec('COMMIT');
     } catch (e) { try { db.exec('ROLLBACK'); } catch { } throw e; }

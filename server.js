@@ -4,7 +4,7 @@ const path = require('path');
 const crypto = require('crypto');
 const express = require('express');
 const { WebSocketServer } = require('ws');
-const { db, DATA_DIR, DEMO, DEFAULT_SETTINGS, hashPassword, verifyPassword, getSettings, setSetting, todayIn, addDays } = require('./db');
+const { db, DATA_DIR, DEMO, NEW_DB, DEFAULT_SETTINGS, hashPassword, verifyPassword, getSettings, setSetting, todayIn, addDays } = require('./db');
 
 const PORT = process.env.PORT || 3000;
 const app = express();
@@ -765,7 +765,8 @@ app.get('/api/staff/payroll/rules', requireArea('payroll'), (req, res) => {
   const t = todayIn(s.timezone), cur = payPeriodOf(t, s);
   let checked = null; try { checked = s.fund_rates_checked ? JSON.parse(s.fund_rates_checked) : null; } catch { checked = null; }
   res.json({ breaks: breakRules(), fnpf_employee_rate: +s.fnpf_employee_rate || 0, fnpf_employer_rate: +s.fnpf_employer_rate || 0, pay_periods_per_year: +s.pay_periods_per_year || 26,
-    payroll_country: FUNDS.countryOf(s.payroll_country).id, countries: FUNDS.IDS.map(id => FUNDS.labels(id)), fund_rates_checked: checked, central_country: String((BRAND.readCentral() || {}).country || '').toUpperCase(),
+    payroll_country: FUNDS.countryOf(s.payroll_country).id, countries: FUNDS.IDS.map(id => FUNDS.labels(id)), timezone: s.timezone, currency: s.currency, financial_year_start: s.financial_year_start,
+    leave_annual_days: +s.leave_annual_days || 0, leave_sick_days: +s.leave_sick_days || 0, fund_rates_checked: checked, central_country: (BRAND.readCentral() || {}).country || '',
     pay_rules: PR.normalize(s.pay_rules), public_holidays: PR.holidaysOf(s.public_holidays), pay_rules_defaults: PR.normalize(PR.DEFAULT_RULES),
     pay_cycle_start: s.pay_cycle_start || '', new_payrun_hours: NEW_PAYRUN_HOURS.includes(s.new_payrun_hours) ? s.new_payrun_hours : 'ask', period_now: cur, period_last: payPeriodOf(addDays(cur[0], -1), s), period_next: payPeriodOf(addDays(cur[1], 1), s),
     deductions: canArea(req, 'pay_rates') ? db.prepare('SELECT id, name, deductions FROM users WHERE active = 1 AND pay_rate > 0 ORDER BY name').all().map(u => ({ id: u.id, name: u.name, deductions: deductionsOf(u) })) : [] });
@@ -866,11 +867,20 @@ app.put('/api/staff/payroll/rules', requireArea('setup', 2), wrap((req, res) => 
   if (b.payroll_country !== undefined) {
     const c = FUNDS.COUNTRIES[String(b.payroll_country).toUpperCase()] || bad('Choose Fiji, Australia or New Zealand.');
     if (c.id !== FUNDS.countryOf(s0.payroll_country).id) {
-      setSetting('payroll_country', c.id); fundChanged = true;
-      if (b.fnpf_employee_rate === undefined) setSetting('fnpf_employee_rate', String(c.ee));
-      if (b.fnpf_employer_rate === undefined) setSetting('fnpf_employer_rate', String(c.er));
-      audit(req, 'Changed payroll country', `${FUNDS.countryOf(s0.payroll_country).name} → ${c.name}`);
+      // 2.7.0 the country brings its currency, time zone, financial year and starting leave (funds.presetFor)
+      const pre = FUNDS.presetFor(c.id, s0, s0.payroll_country, b.timezone);
+      if (b.fnpf_employee_rate !== undefined) delete pre.fnpf_employee_rate;
+      if (b.fnpf_employer_rate !== undefined) delete pre.fnpf_employer_rate;
+      for (const [k, v] of Object.entries(pre)) setSetting(k, v);
+      fundChanged = true;
+      audit(req, 'Changed payroll country', `${FUNDS.countryOf(s0.payroll_country).name} → ${c.name}: ${Object.entries(pre).filter(([k]) => !k.startsWith('fnpf') && k !== 'payroll_country').map(([k, v]) => `${k} ${v}`).join(', ')}`);
     }
+  }
+  // the time zone, from the country's list (e.g. an Australian state)
+  if (b.timezone !== undefined && b.timezone !== getSettings().timezone) {
+    const c = FUNDS.countryOf(getSettings().payroll_country);
+    if (!c.timezones.some(z => z[0] === b.timezone)) bad(`Choose a time zone in ${c.name}.`);
+    setSetting('timezone', b.timezone); audit(req, 'Changed time zone', b.timezone);
   }
   for (const k of ['fnpf_employee_rate', 'fnpf_employer_rate']) if (b[k] !== undefined) { const v = +b[k]; if (!(v >= 0 && v <= 50)) bad(`${fundName} % must be between 0 and 50.`); if (String(v) !== String(s0[k])) fundChanged = true; setSetting(k, String(v)); }
   if (b.fund_rates_checked === true) { if (fundChanged || !s0.fund_rates_checked) { setSetting('fund_rates_checked', JSON.stringify({ by: req.user.name, at: new Date().toISOString() })); audit(req, 'Checked fund rates', `${fundName} ${+getSettings().fnpf_employee_rate}% employee / ${+getSettings().fnpf_employer_rate}% employer`); } }
@@ -1168,6 +1178,16 @@ app.get('/api/staff/payslips/mine', requireStaff, wrap((req, res) => {
 // ---------------------------------------------------------------- staff: business details & branding (brand.js)
 const BRAND = require('./brand');
 const brandNow = () => BRAND.brand(getSettings(), BRAND.ownLogo(db));
+// 2.7.0 a new Payroll (or one started again) begins in the country Riyeser Central knows, if it is Australia or New
+// Zealand: currency, time zone, financial year, fund rates and starting leave (funds.presetFor). Payroll that is already
+// in use keeps its country (Fiji, as before 2.6.0) until someone changes it under Payroll rules.
+function startInCentralCountry() {
+  if (DEMO) return;
+  const code = (BRAND.readCentral() || {}).country;
+  if (!['AU', 'NZ'].includes(code) || FUNDS.countryOf(getSettings().payroll_country).id === code) return;
+  for (const [k, v] of Object.entries(FUNDS.presetFor(code, getSettings(), 'FJ'))) setSetting(k, v);
+}
+if (NEW_DB) startInCentralCountry();
 app.locals.brandNow = brandNow;
 app.get('/api/staff/brand', requireStaff, (req, res) => res.json({ ...BRAND.forBrowser(brandNow()), own_logo: !!BRAND.ownLogo(db), payroll: FUNDS.labels(getSettings().payroll_country) }));
 app.put('/api/staff/brand/logo', requireArea('setup', 2), wrap((req, res) => {
@@ -1220,7 +1240,7 @@ require('./forgot')(app, { db, hashPassword, audit, rateLimit, wrap, bad, HttpEr
   clearLockouts: (uid, req) => { for (const k of ['u', 'm', 'r']) clockFails.delete(k + uid); hits.delete(req.ip + '/api/auth/login'); } });
 require('./desktop')(app, { db, requireRole, requireArea, wrap, bad, str, getSettings, setSetting, hashPassword });
 require('./bank')(app, { db, requireRole, requireArea, audit, wrap, bad, str, isDate });
-require('./archive')(app, { db, DATA_DIR, DEFAULT_SETTINGS, requireRole, rateLimit, audit, wrap, bad, str, verifyPassword, getSettings, setSetting });
+require('./archive')(app, { startInCentralCountry, db, DATA_DIR, DEFAULT_SETTINGS, requireRole, rateLimit, audit, wrap, bad, str, verifyPassword, getSettings, setSetting });
 require('./wages')(app, { db, requireRole, requireArea, must, audit, wrap, bad, HttpError, str, round2, isDate, getSettings, ROLE_RANK, newClockPin, hashPassword, requireLicence });
 // demo mode: the first time, fill the demo records with the made-up business (Sample Trading Co)
 if (DEMO) require('./demo').seed({ db, hashPassword, getSettings, setSetting, computePayroll, payPeriodOf, todayIn, addDays });

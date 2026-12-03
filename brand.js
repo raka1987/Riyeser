@@ -16,6 +16,10 @@ const MAX_LOGO = 2 * 1024 * 1024;
 // the label the tax number is printed with, by Central's country (ISO code); anything else: "Tax number"
 const TAX_LABELS = { AU: 'ABN', NZ: 'IRD number', FJ: 'TIN', PG: 'TIN', WS: 'TIN', TO: 'TIN', VU: 'TIN', SB: 'TIN', GB: 'VAT no.', IE: 'VAT no.', ZA: 'VAT no.', SG: 'GST reg. no.', IN: 'GSTIN', CA: 'Business number', US: 'EIN' };
 
+// Riyeser Central saves the country by name ("Australia"); older files or other programs may use the ISO code
+const COUNTRY_CODES = { FIJI: 'FJ', AUSTRALIA: 'AU', 'NEW ZEALAND': 'NZ', SAMOA: 'WS', TONGA: 'TO', VANUATU: 'VU', 'PAPUA NEW GUINEA': 'PG', 'SOLOMON ISLANDS': 'SB',
+  'UNITED KINGDOM': 'GB', IRELAND: 'IE', 'SOUTH AFRICA': 'ZA', SINGAPORE: 'SG', INDIA: 'IN', CANADA: 'CA', 'UNITED STATES': 'US' };
+const countryCode = name => { const n = String(name || '').trim().toUpperCase(); return COUNTRY_CODES[n] || (/^[A-Z]{2}$/.test(n) ? n : ''); };
 const appDataDir = (env = process.env) => env.APPDATA || path.join(os.homedir(), '.config');   // as Accounting and licence.js
 function readCentral(env = process.env) {
   const f = path.join(appDataDir(env), 'Riyeser', 'company.json');
@@ -27,7 +31,7 @@ function readCentral(env = process.env) {
     try { const buf = fs.readFileSync(p); if (buf.length <= MAX_LOGO) logo = processLogo(buf); } catch { logo = null; }
   }
   const s = k => String(c[k] || '').trim();
-  return { name: s('name'), legal_name: s('legal_name'), tax_number: s('tax_number'), address: s('address'), phone: s('phone'), email: s('email'), website: s('website'), country: s('country').toUpperCase(), logo };
+  return { name: s('name'), legal_name: s('legal_name'), tax_number: s('tax_number'), address: s('address'), phone: s('phone'), email: s('email'), website: s('website'), country: countryCode(s('country')), logo };
 }
 
 // ---------------------------------------------------------------- PNG and JPG
@@ -161,4 +165,4 @@ function ownLogo(db) {
 function saveLogo(db, logo) { ownLogo(db); db.prepare('INSERT INTO brand_logo(id, mime, data, w, h) VALUES(1,?,?,?,?) ON CONFLICT(id) DO UPDATE SET mime=excluded.mime, data=excluded.data, w=excluded.w, h=excluded.h').run(logo.mime, logo.data, logo.w, logo.h); }
 function removeLogo(db) { ownLogo(db); db.prepare('DELETE FROM brand_logo').run(); }
 
-module.exports = { ownLogo, saveLogo, removeLogo, brand, forBrowser, processLogo, decodePng, encodePng, trim, jpegInfo, readCentral, fit, LogoError, MAX_LOGO, TAX_LABELS };
+module.exports = { countryCode, ownLogo, saveLogo, removeLogo, brand, forBrowser, processLogo, decodePng, encodePng, trim, jpegInfo, readCentral, fit, LogoError, MAX_LOGO, TAX_LABELS };

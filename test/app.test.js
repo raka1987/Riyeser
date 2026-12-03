@@ -110,6 +110,11 @@ test('2.6.0 payroll country: Australian super and New Zealand KiwiSaver, with th
   assert.equal((await call('PUT', '/api/staff/payroll/rules', { payroll_country: 'AU' }, admin)).status, 200);
   R = (await call('GET', '/api/staff/payroll/rules', null, admin)).data;
   assert.equal(R.payroll_country, 'AU'); assert.equal(R.fnpf_employee_rate, 0); assert.equal(R.fnpf_employer_rate, 12); assert.equal(R.fund_rates_checked, null);
+  // 2.7.0 the country brings its currency, time zone, financial year and starting leave
+  assert.equal(R.currency, 'AUD'); assert.equal(R.timezone, 'Australia/Sydney'); assert.equal(R.financial_year_start, '07-01'); assert.equal(R.leave_annual_days, 20); assert.equal(R.leave_sick_days, 10);
+  assert.equal((await call('PUT', '/api/staff/payroll/rules', { timezone: 'Pacific/Auckland' }, admin)).status, 400);   // not an Australian time zone
+  assert.equal((await call('PUT', '/api/staff/payroll/rules', { timezone: 'Australia/Perth' }, admin)).status, 200);
+  assert.equal((await call('GET', '/api/staff/settings', null, admin)).data.timezone, 'Australia/Perth');
   let l = await prev();
   assert.equal(l.gross, 48); assert.equal(l.fnpf_employee, 0); assert.equal(l.fnpf_employer, 5.76); assert.equal(l.net, round(48 - l.paye - l.other_deductions));
   assert.equal(l.pay_notes.filter(n => /No TFN/.test(n) || /Superannuation rates aren't checked/.test(n)).length, 2);   // Sera has no TFN: ATO scale 4
@@ -135,6 +140,8 @@ test('2.6.0 payroll country: Australian super and New Zealand KiwiSaver, with th
   // back to Fiji: FNPF 8% / 10% again and the same pay as before
   assert.equal((await call('PUT', '/api/staff/payroll/rules', { payroll_country: 'FJ' }, admin)).status, 200);
   l = await prev(); assert.equal(l.fnpf_employee, 3.84); assert.equal(l.fnpf_employer, 4.8);
+  const s = (await call('GET', '/api/staff/settings', null, admin)).data;
+  assert.equal(s.currency, 'FJD'); assert.equal(s.timezone, 'Pacific/Fiji'); assert.equal(s.financial_year_start, '01-01'); assert.equal(s.leave_annual_days, '10');
   assert.equal((await call('GET', '/api/staff/brand', null, admin)).data.payroll.fund, 'FNPF');
 });
 

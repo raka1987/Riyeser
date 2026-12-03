@@ -18,6 +18,8 @@ if (!fs.existsSync(DB_FILE) && fs.existsSync(OLD)) {
 }
 const db = new DatabaseSync(DB_FILE);
 db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+// 2.7.0 a brand-new database (no settings yet): it starts in the country Riyeser Central knows (server.js)
+const NEW_DB = !db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'settings'").get();
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
@@ -223,4 +225,4 @@ function addDays(dateStr, n) {
   return d.toISOString().slice(0, 10);
 }
 seed();
-module.exports = { DATA_DIR, REAL_DATA_DIR, DEMO, DEFAULT_SETTINGS, db, hashPassword, verifyPassword, getSettings, setSetting, todayIn, addDays };
+module.exports = { DATA_DIR, REAL_DATA_DIR, DEMO, NEW_DB, DEFAULT_SETTINGS, db, hashPassword, verifyPassword, getSettings, setSetting, todayIn, addDays };
