@@ -5,13 +5,13 @@
 // Then ./make-icons.sh renders the PNGs (launchers, app tiles) and .ico files (Windows, favicons). Old art: assets/legacy/.
 import { writeFileSync, mkdirSync } from 'node:fs';
 const out = process.argv[2] || new URL('./assets/icons', import.meta.url).pathname; mkdirSync(out, { recursive: true });
-const C = { blue: '#2563eb', green: '#059669', purple: '#7c3aed', orange: '#b45309', sky: '#0284c7', slate: '#475569', red: '#dc2626', teal: '#0f766e', indigo: '#4f46e5', cyan: '#0891b2' };
+const C = { navy: '#1e3a8a', blue: '#2563eb', green: '#059669', purple: '#7c3aed', orange: '#b45309', sky: '#0284c7', slate: '#475569', red: '#dc2626', teal: '#0f766e', indigo: '#4f46e5', cyan: '#0891b2' };
 const S = {
   accounting: ['blue', '<rect x="5" y="3" width="14" height="18" rx="1.6"/><path d="M8.5 7h7M8.5 11h1.5M14 11h1.5M8.5 14.5h1.5M14 14.5h1.5M8.5 18h1.5M14 18h1.5"/>'],
   'accounting-basics': ['blue', '<path d="M19 12.5V5.5A1.5 1.5 0 0 0 17.5 4h-12A1.5 1.5 0 0 0 4 5.5v12A1.5 1.5 0 0 0 5.5 19h7"/><path d="M7.5 8.5h8M7.5 11.5h5M7.5 14.5h3M17.5 14.5v6M14.5 17.5h6"/>'],
   pos: ['green', '<path d="M3 4.5h2.6l2.2 10.5h10.4l2.3-7.8H6.7"/><circle cx="9.3" cy="19.3" r=".9"/><circle cx="16.8" cy="19.3" r=".9"/>'],
   bookings: ['purple', '<rect x="4" y="5.5" width="16" height="15" rx="1.6"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4M7.5 13.8h2.8M13.7 13.8h2.8M7.5 17h2.8M13.7 17h2.8"/>'],
-  payroll: ['orange', '<rect x="3.5" y="7" width="17" height="13" rx="1.6"/><path d="M6.5 4.2h11M20.5 11.5H16a1.2 1.2 0 0 0-1.2 1.2v1.6a1.2 1.2 0 0 0 1.2 1.2h4.5"/>'],
+  payroll: ['navy', '<rect x="3.5" y="7" width="17" height="13" rx="1.6"/><path d="M6.5 4.2h11M20.5 11.5H16a1.2 1.2 0 0 0-1.2 1.2v1.6a1.2 1.2 0 0 0 1.2 1.2h4.5"/>'],
   // Riyeser Link Chat (3 Dec 2026): a chat bubble (it was a phone handset while Link also made calls)
   link: ['sky', '<path d="M20 11.5c0 4.1-3.6 7.5-8 7.5a8.6 8.6 0 0 1-3.7-.8L4 19.5l1.2-3.6A7 7 0 0 1 4 11.5C4 7.4 7.6 4 12 4s8 3.4 8 7.5z"/><path d="M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01"/>'],
   'link-office': ['sky', '<rect x="3.5" y="4.5" width="17" height="13.5" rx="1.6"/><rect x="7" y="7.5" width="10" height="3.6" rx=".6"/><path d="M7 14.5h2M11 14.5h2M15 14.5h2M6.5 18v2.5M17.5 18v2.5"/>'],
