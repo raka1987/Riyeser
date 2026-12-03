@@ -1,0 +1,130 @@
+"""The pipeline board and deals (riyeser/crm.py)."""
+from flask import Blueprint, render_template, request, redirect, url_for, flash, abort, g
+
+from .. import crm
+from ..db import get_db, audit, to_cents
+from . import guarded, opt_int
+
+bp = Blueprint("crm", __name__, url_prefix="/crm")
+
+
+def _safe(back):
+    """Back to a page of this app only."""
+    back = back or ""
+    return back if back.startswith("/") and not back.startswith("//") and "\\" not in back else url_for("crm.pipeline")
+
+
+def _uid():
+    return g.user["id"] if g.get("user") else None
+
+
+@bp.route("/pipeline")
+def pipeline():
+    db = get_db()
+    who = request.args.get("owner", "all")
+    owner = _uid() if who == "me" else opt_int(who) if who != "all" else None
+    cols = crm.board(db, owner)
+    db.commit()   # what sync worked out from the quotes is kept
+    open_cols = [c for c in cols if c["key"] in crm.OPEN]
+    return render_template("crm/pipeline.html", cols=cols, who=who, people=crm.users(db),
+                           stages_open=[s for s in crm.STAGES if s[0] in crm.OPEN],
+                           open_total=sum(c["total"] for c in open_cols),
+                           open_n=sum(len(c["deals"]) for c in open_cols),
+                           stalled=sum(c["stalled"] for c in open_cols))
+
+
+def _form_values(db, f):
+    value = f.get("value", "").strip()
+    expected = (f.get("expected_on") or "").strip() or None
+    if expected:
+        from datetime import date
+        try:
+            date.fromisoformat(expected)
+        except ValueError:
+            raise ValueError("Enter the decision date like 2026-12-31.")
+    owner = opt_int(f.get("owner_id"))
+    if owner and not db.execute("SELECT 1 FROM users WHERE id=? AND active=1", (owner,)).fetchone():
+        owner = None
+    source = " ".join((f.get("source") or "").split())[:60] or None
+    return dict(value=to_cents(value) if value else None, expected_on=expected, owner_id=owner, source=source)
+
+
+def _contact_for(db, f):
+    """The deal's customer: one picked, or a new one from the name, phone and email typed in."""
+    cid = opt_int(f.get("contact_id"))
+    if cid:
+        c = db.execute("SELECT id FROM contacts WHERE id=? AND kind='customer'", (cid,)).fetchone()
+        if not c:
+            raise ValueError("Pick the customer again.")
+        return cid, False
+    name = " ".join((f.get("new_name") or "").split())[:200]
+    if not name:
+        raise ValueError("Pick a customer, or type the new customer's name.")
+    email = (f.get("new_email") or "").strip()[:200] or None
+    phone = (f.get("new_phone") or "").strip()[:60] or None
+    same = db.execute("SELECT id FROM contacts WHERE kind='customer' AND active=1 AND (lower(name)=lower(?)"
+                      " OR (? IS NOT NULL AND lower(email)=lower(?)) OR (? IS NOT NULL AND phone=?)) LIMIT 1",
+                      (name, email, email, phone, phone)).fetchone()
+    if same:
+        return same["id"], False   # already a customer: no duplicate
+    cid = db.execute("INSERT INTO contacts (kind, name, email, phone, owner_id) VALUES ('customer',?,?,?,?)",
+                     (name, email, phone, opt_int(f.get("owner_id")))).lastrowid
+    return cid, True
+
+
+@bp.route("/deal/new", methods=["GET", "POST"])
+@guarded
+def new():
+    db = get_db()
+    if request.method == "POST":
+        f = request.form
+        cid, made = _contact_for(db, f)
+        v = _form_values(db, f)
+        did = crm.create(db, cid, f.get("title"), f.get("stage") or "new", user_id=_uid(), **v)
+        first = (f.get("note") or "").strip()[:2000]
+        if first:
+            db.execute("INSERT INTO contact_notes (contact_id, date, note, user_id) VALUES (?, date('now','localtime'),"
+                       " ?, ?)", (cid, first, _uid()))
+        audit(db, "deal_new", f"{f.get('title')} ({'new customer' if made else 'customer ' + str(cid)})")
+        flash("Deal added." + (" The customer is new, so they've been added to Customers too." if made else ""), "ok")
+        return redirect(_safe(request.form.get("back")))
+    c = None
+    if request.args.get("contact"):
+        c = db.execute("SELECT * FROM contacts WHERE id=? AND kind='customer'", (opt_int(request.args["contact"]),)
+                       ).fetchone()
+    customers = db.execute("SELECT id, name FROM contacts WHERE kind='customer' AND active=1 ORDER BY name").fetchall()
+    return render_template("crm/deal.html", d=None, c=c, customers=customers, people=crm.users(db),
+                           stages=crm.STAGES, sources=crm.SOURCES, back=request.args.get("back"))
+
+
+@bp.route("/deal/<int:did>", methods=["GET", "POST"])
+@guarded
+def edit(did):
+    db = get_db()
+    d = crm.get(db, did) or abort(404)
+    if request.method == "POST":
+        f = request.form
+        v = _form_values(db, f)
+        title = " ".join((f.get("title") or "").split())[:200]
+        if not title:
+            raise ValueError("Give the deal a short name.")
+        db.execute("UPDATE deals SET title=?, value=?, source=?, owner_id=?, expected_on=? WHERE id=?",
+                   (title, v["value"], v["source"], v["owner_id"], v["expected_on"], did))
+        stage = f.get("stage") or d["stage"]
+        if stage != d["stage"]:
+            crm.move(db, did, stage, f.get("lost_reason"), _uid())
+        audit(db, "deal_edit", title)
+        flash("Deal saved.", "ok")
+        return redirect(url_for("crm.pipeline"))
+    return render_template("crm/deal.html", d=d, c=None, customers=[], people=crm.users(db), stages=crm.STAGES,
+                           sources=crm.SOURCES, back=None)
+
+
+@bp.route("/deal/<int:did>/move", methods=["POST"])
+@guarded
+def move(did):
+    db = get_db()
+    d = crm.move(db, did, request.form.get("stage") or "", request.form.get("lost_reason"), _uid())
+    audit(db, "deal_move", f"{d['title']} to {crm.STAGE_NAMES[d['stage']]}")
+    flash(f"\"{d['title']}\" is now {crm.STAGE_NAMES[d['stage']]}.", "ok")
+    return redirect(_safe(request.form.get("back")))

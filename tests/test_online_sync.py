@@ -626,3 +626,13 @@ def test_order_request_as_sales_order_or_till_order_and_test_ones(app, client):
     assert not plain["order_request"]
     assert "Only an order request" in client.post(f"/online/item/{plain['id']}/convert", data={"how": "invoice"},
                                                   follow_redirects=True).get_data(as_text=True)
+
+
+def test_enquiry_is_a_new_lead_on_the_pipeline(app, client):
+    payload = {"customer": {"name": "Jo", "email": "jo@example.com"}, "service": "Roof repair", "message": "Leak"}
+    file(app, item("enquiry", payload))
+    d = one(app, "SELECT * FROM deals")
+    assert d["title"] == "Roof repair" and d["stage"] == "new" and d["source"] == "Website"
+    assert d["contact_id"] == one(app, "SELECT id FROM contacts WHERE email='jo@example.com'")
+    file(app, item("enquiry", payload))          # the same job again: no second lead
+    assert one(app, "SELECT COUNT(*) FROM deals") == 1

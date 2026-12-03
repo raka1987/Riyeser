@@ -43,6 +43,10 @@
 </div>
 
 <div class="stack" id="notes">
+{% if c.kind == 'customer' and not pos_here %}<div class="card" style="margin:0" id="deals"><h3>Deals{% if deals %} <span class="cnt">{{ deals|length }}</span>{% endif %}{% if can_note %}<a href="{{ url_for('crm.new', contact=c.id, back=url_for('contacts.view', cid=c.id)) }}">+ New deal</a>{% endif %}</h3>
+{% if c.source or owner or c.tags %}<p class="muted small" style="margin:0 0 8px">{% if c.source %}Found you through {{ c.source }}{% endif %}{% if owner %}{{ ' · ' if c.source }}Looked after by {{ owner.full_name or owner.username }}{% endif %}{% if c.tags %}{{ ' · ' if c.source or owner }}Tags: {{ c.tags }}{% endif %}</p>{% endif %}
+{% if deals %}<ul class="td-list">{% for d in deals %}<li><a class="row" href="{{ url_for('crm.edit', did=d.id) }}"><div class="main"><b>{{ d.title }}</b><span>{{ stage_names[d.stage] }}{% if d.stalled %} · <span class="neg" style="display:inline">stalled</span>{% endif %}{% if d.qnumber %} · {{ d.qnumber }}{% endif %}</span></div><span class="amt">{{ d.worth|money }}</span></a></li>{% endfor %}</ul>
+{% else %}<p class="td-empty">No deals yet. Add one when they ask about a job.</p>{% endif %}</div>{% endif %}
 {% if can_note %}<div class="card" style="margin:0"><h3>Add a note</h3>
 <form method="post" action="{{ url_for('contacts.note_add', cid=c.id) }}" class="stack">
   <div><label for="n-note">What happened?</label><textarea id="n-note" name="note" rows="3" required placeholder="Rang about the overdue invoice. Will pay on Friday."></textarea></div>
