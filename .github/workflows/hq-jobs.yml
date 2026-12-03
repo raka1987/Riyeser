@@ -10,12 +10,15 @@ name: HQ jobs
 #                Also website traffic: yesterday's daily totals are added and page views older than 13 months deleted.
 #   every hour   PDF signing requests (Riyeser PDF "Ask someone to sign"): requests past their end date expire (the
 #                sender is emailed) and links are taken out of sent emails of finished requests (sign_sweep).
-#   after each   queued emails are sent through Resend, once RESEND_API_KEY and EMAIL_FROM are added. Until then they
-#                stay queued and this says "email sending isn't set up yet" without failing.
+#   every 10 min queued emails are sent (and after each hourly run): through a mailbox over SMTP once SMTP_USER and
+#                SMTP_PASSWORD are added (info@riyeser.com on Namecheap Private Email), or through Resend once
+#                RESEND_API_KEY and EMAIL_FROM are. Until then they stay queued and this says "email sending isn't set
+#                up yet" without failing. The 10-minute runs only send emails; the sweeps stay hourly and daily.
 # Connects with the TEAM_DB_URL secret, like the nightly backups. Never prints email addresses or message text.
 on:
   schedule:
     - cron: "17 * * * *"       # every hour at :17
+    - cron: "*/10 * * * *"     # every 10 minutes: queued emails only (invitations, sign-in resets shouldn't wait an hour)
     - cron: "41 14 * * *"      # 14:41 UTC every day (after midnight in Fiji): the inactive-accounts sweep too
   workflow_dispatch:
     inputs:
@@ -37,6 +40,11 @@ jobs:
       DB_URL: ${{ secrets.TEAM_DB_URL }}
       RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
       EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
+      SMTP_USER: ${{ secrets.SMTP_USER }}
+      SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+      SMTP_HOST: ${{ vars.SMTP_HOST }}
+      SMTP_PORT: ${{ vars.SMTP_PORT }}
+      EMAIL_ONLY: ${{ github.event_name == 'schedule' && github.event.schedule == '*/10 * * * *' }}
       DAILY: ${{ (github.event_name == 'schedule' && github.event.schedule == '41 14 * * *') || (github.event_name == 'workflow_dispatch' && inputs.inactivity) }}
     steps:
       - name: Set up yet?
@@ -62,7 +70,7 @@ jobs:
             echo "::notice::The database doesn't have the HQ jobs yet: re-run website/team/team-chat.sql in Supabase's SQL Editor (ops/RUNBOOK.md)."
             echo "ok=no" >> "$GITHUB_OUTPUT"
           else echo "ok=yes" >> "$GITHUB_OUTPUT"; fi
-      - if: steps.db.outputs.ok == 'yes'
+      - if: steps.db.outputs.ok == 'yes' && env.EMAIL_ONLY != 'true'
         name: Support sweep (overdue, escalations and missed promised updates)
         run: |
           r=$(psql "$DB_URL" -X -q -At -v ON_ERROR_STOP=1 -c 'select public.hq_support_sweep()')
@@ -86,7 +94,7 @@ jobs:
           if [ "$have" != "t" ]; then echo "::notice::Trial reminders aren't in the database yet: re-run website/team/team-chat.sql."; exit 0; fi
           r=$(psql "$DB_URL" -X -q -At -v ON_ERROR_STOP=1 -c 'select public.trial_reminder_sweep()')
           echo "Trial reminders queued: $r"
-      - if: steps.db.outputs.ok == 'yes'
+      - if: steps.db.outputs.ok == 'yes' && env.EMAIL_ONLY != 'true'
         name: PDF signing requests (expire overdue requests, take links out of old emails)
         run: |
           have=$(psql "$DB_URL" -X -q -At -c "select to_regprocedure('public.sign_sweep()') is not null")
