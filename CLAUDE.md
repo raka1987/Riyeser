@@ -77,6 +77,19 @@ private repo **raka1987/riyeser-pro-tools** (Python, their own installers), all 
   website/team/team.js). The code stays: set those switches to true when the redesign ships. Tests of the calls code set
   `globalThis.__RIYESER_CALLS_ON = true` (team/test/calls-on.js); `team/test/chat-only-test.js` checks what customers see.
 
+## Countries: Australia first, not Fiji-first (owner, 3 Dec 2026)
+- Riyeser is for **Australia, New Zealand, Fiji and other countries**. **Australia is the main country.** Don't write
+  Fiji-only wording, defaults or examples (PAYE/FNPF, FJD, Suva) unless the text is specifically about Fiji.
+- Payroll (2.8.0+): new installs ask the country, with Australia pre-selected. The demo business is in Adelaide and pays in
+  AUD. Labels (PAYG/super, PAYE/KiwiSaver, PAYE/FNPF), presets and the tax year come from `funds.js`; tax comes from
+  `taxcalc.js` (ATO and IRD formulas). Other countries enter their own brackets. Rates are pre-filled starting points that
+  the business must check.
+- Examples, demos and screenshots use Australian dollars and Australian places by default.
+- Payslips and printed/emailed reports have one clean design: `public/payslip.js` (screen, print, email, PDF) and
+  `reportHead` in mailer.js. Change them there, not per screen.
+- When Payroll 2.7+/2.8 is released, update the website's Fiji-only Payroll copy (build.mjs, content/features.mjs, the
+  hero) and the riyeser-programs skill ("Built for Fiji").
+
 ## Naming
 Display names have no "Riyeser" or "r." prefix on the website (Assets, not r.Assets). Program windows say
 "Riyeser Assets". Every program uses the Riyeser logo with the blue swoosh and the same look as Bookings, POS and
