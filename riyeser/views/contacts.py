@@ -337,3 +337,23 @@ def file(cid):
     if not owns_file(db, c, os.path.basename(path)):
         abort(404)
     return send_file(path, as_attachment=not path.lower().endswith(".pdf"), download_name=os.path.basename(path))
+
+
+@bp.route("/view/<int:cid>/summary", methods=["POST"])
+@guarded
+def summary(cid):
+    """A short AI summary of the customer (riyeser/assist.py), kept on their page until it's done again."""
+    from .. import assist, countries as C
+    from .timeline import contact_page
+    db = get_db()
+    c = db.execute("SELECT * FROM contacts WHERE id=? AND kind='customer'", (cid,)).fetchone() or abort(404)
+    p = contact_page(db, c)
+    figures = (f"owes {C.request_money(p['balance'])} now ({C.request_money(p['overdue'])} overdue); paid "
+               f"{C.request_money(p['paid_year'])} this financial year; last contact {p['last'] or 'never'}")
+    try:
+        assist.summary(db, c, figures)
+    except assist.AssistError as e:
+        raise ValueError(str(e))
+    audit(db, "ai_summary", c["name"])
+    flash("Summary written. Check it before you rely on it.", "ok")
+    return redirect(url_for("contacts.view", cid=cid) + "#summary")
