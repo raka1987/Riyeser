@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { helpGuides } from './help.mjs';
+import { troubleshoot } from './content/troubleshoot.mjs';
 import { developerPages, DEV_PAGES } from './developers.mjs';
 import { connectSection, connectTeaser } from './connect.mjs';
 import { minifyDir, minifyHtml } from './minify.mjs';
@@ -76,7 +77,7 @@ const ALL_PROGRAMS = [
   { id: 'payroll', name: 'Riyeser Payroll', short: 'Payroll', icon: '🕒', file: PAYROLL_WIN ? 'RiyeserPayroll-Setup.exe' : null,
     one: `Rosters, time clock, timesheets, overtime and public holiday rates, pay runs, payslips and leave — and export every payslip as a PDF in one click. Free for 90 days, no card.`,
     pitch: 'Pay day without the paperwork.',
-    note: 'Built around Fiji\'s PAYE and FNPF, using the rates you enter in Payroll rules: check them against the current rules before you pay staff. Australian and New Zealand payroll (PAYG, super, Single Touch Payroll, KiwiSaver) are not built in.' },
+    note: 'For Australia (PAYG from the ATO\'s Schedule 1 and 8, and super), New Zealand (PAYE and KiwiSaver from Inland Revenue\'s 2026–27 rules), Fiji (PAYE and FNPF from the rates you enter) or another country (you enter the tax brackets). Single Touch Payroll and payday filing are not made here, so keep reporting the way you do now. Rates are filled in as a starting point: check them before you pay staff.' },
   // Riyeser Documents (formerly Riyeser Desk Assistant; its old pages programs/desk-assistant.html and
   // help/desk-assistant.html forward here, see "old riyeser.com addresses"). Releases carry its installer
   // as RiyeserDocuments-Setup.exe and, for old links and older Centrals, RiyeserDeskAssistant-Setup.exe: the old name
@@ -225,7 +226,7 @@ const INCLUDES = {
     'A public holiday list for each year (paste it from your government\'s list): worked holidays at the holiday rate, and a normal day\'s pay for a holiday off',
     'Timesheets show early and late starts and finishes against the published roster', 'Fill a pay run\'s hours from the roster for staff who don\'t clock in',
     'Rostered and paid hours side by side on each pay run, and in the pay run sent to Riyeser Accounting',
-    'Pay runs weekly, fortnightly, twice a month or monthly: preview, then finalise', 'PAYE and FNPF from the rates in your pay rules, unpaid break rules and regular deductions',
+    'Pay runs weekly, fortnightly, twice a month or monthly: preview, then finalise', 'Tax and super worked out for Australia, New Zealand or Fiji, unpaid break rules and regular deductions',
     'Payslips with year-to-date totals: print, save as PDFs or email', 'Staff can see their own payslips and timesheets',
     'Annual and sick leave: entitlement, taken and left', 'Bring in monthly Excel wage reports', 'Bank statement check: wage payments matched to staff (PDF, CSV or Excel)',
     'Access by area: Owner, Payroll officer, Supervisor, Employee and Read-only', 'Audit trail and login history', 'A backup every day (the last 30 kept)'],
@@ -305,7 +306,7 @@ const SHOTS = {
     ['bookings-onsite', 940, 1055, 'The On site page for a visit: time on site with a Finish work button, and the job type\'s checklist being ticked off', 'On site: start, finish and the checklist'],
     ['bookings-signoff', 920, 620, "A customer's signature on the finished job: the job sheet is locked, with the job sheet PDF and an Invoice this job button", 'Signed off, with the job sheet'],
     ['bookings-sign-phone', 716, 1224, 'The customer signing the job sheet on a phone with a finger, then Sign and lock the job sheet', 'The customer signs on the phone', 'tall']],
-  payroll: [['payroll-run', 1440, 630, 'A finished pay run in Riyeser Payroll: hours, gross pay, FNPF, PAYE and net pay for each person, with payslip buttons', 'A pay run with payslips'],
+  payroll: [['payroll-run', 1440, 630, 'A finished pay run in Riyeser Payroll: hours, gross pay, tax, super and net pay for each person, with payslip buttons', 'A pay run with payslips'],
     ['payroll-timesheets', 1440, 900, 'Riyeser Payroll, Enter timesheets: paid hours for each person, the pay period, Bulk Entry and a week grid of days and hours', 'Enter timesheets'],
     ['payroll-bulk', 1440, 900, 'Bulk Entry: a day of shifts for everyone, with a second shift for one person and a warning that a finish of 12:00 AM is the next morning', 'Bulk Entry: a day of shifts at once'],
     ['payroll-overtime', 1440, 900, 'Overtime and public holidays: daily and weekly overtime steps, day rates, night hours and public holiday rates, with a note that they are not paid until checked', 'Overtime and public holiday rules'],
@@ -487,7 +488,7 @@ const DEMO = [
     head: 'Pay day without the paperwork.', ticks: ['A weekly roster, published to staff, and a time clock with a 4-digit PIN', 'Weekly, fortnightly or monthly pay runs, with overtime and public holiday rates you set', 'Payslips with year-to-date totals, printed, emailed or saved as PDFs'],
     steps: [['payroll-roster', 27, 27, "Plan the week's roster, then publish it to staff."],
       ['payroll-timesheets', 55, 34, 'Hours land in timesheets: from the time clock, or Bulk Entry for everyone at once.'],
-      ['payroll-run', 60, 40, 'Run pay with PAYE and FNPF worked out for you.'],
+      ['payroll-run', 60, 40, 'Run pay with tax and super worked out for you.'],
       ['payroll-run', 73, 46, 'Payslips for everyone: print, email or save as PDFs.']] },
   { id: 'estimate', label: 'Estimate', prog: 'estimate', m: 'estimate', finder: ['estimate'], frame: 'estimate-list',
     head: 'Measure the job, send the quote.', ticks: ['Type in sizes, or measure on a plan, a photo or the map', 'Trade templates work out materials, waste and labour', 'One click makes the quote, ready for Riyeser Invoices'],
@@ -546,10 +547,10 @@ const demoPrice = (d) => {
 // Only recordings that still match the programs are listed. Taken off the pages after the November 2026 release (the
 // programs' screens changed: the new "Riyeser" name and wordmark, PDF 0.26, POS 2.11, Link's new look), until they are
 // recorded again: invoices, accounting, bookings, pos, link, link-office, pdf (their files are kept in
-// assets/videos). Riyeser Documents' screens didn't change. Payroll was recorded again for 2.5 (3 Dec 2026).
+// assets/videos). Riyeser Documents' screens didn't change. Payroll was recorded again for 2.8, in AUD (3 Dec 2026; ops/video/record-payroll.js).
 const VIDEOS = {
   documents: [54, 'Riyeser Documents: file a scan from the office printer, search inside scans, and People & access'],
-  payroll: [54, 'Riyeser Payroll: the roster, the time clock, Bulk Entry for a whole day of shifts, Finalise payroll, overtime and public holiday rules, and a pay run with payslips'],
+  payroll: [60, 'Riyeser Payroll: the roster, the time clock, Bulk Entry for a whole day of shifts, Finalise payroll, overtime and public holiday rules, and a pay run with payslips'],
 };
 // Which video each program page shows (both Accounting editions share one).
 const videoOf = (id) => { const v = id === 'accounting-basics' ? 'accounting' : id; return VIDEOS[v] ? v : null; };
@@ -959,7 +960,7 @@ const PH = {
     lead: 'A touch-friendly till for shops, cafés and restaurants: cash, or card on your own EFTPOS machine. Every sale goes straight into your books.',
     ticks: ['Retail or restaurant setup', 'Works offline at the counter', 'Every sale in your books'] },
   payroll: { h: ['Rosters and pay runs,', 'without the paperwork.'], shot: 'payroll-timesheets', photo: 'team-workshop',
-    lead: 'Publish the roster, let staff clock in with a PIN, then run pay with payslips for everyone. Built around Fiji\'s PAYE and FNPF, with the rates you enter.',
+    lead: 'Publish the roster, let staff clock in with a PIN, then run pay with payslips for everyone. Tax and super for Australia, New Zealand and Fiji, or enter your own country\'s brackets.',
     ticks: ['Rosters and a PIN time clock', 'Payslips as PDFs or by email', 'Unlimited employees'] },
   link: { h: ['Team chat', 'for your whole business.'], shot: 'link-chat', photo: 'team-site-laptop',
     lead: 'Channels for jobs and the office, and direct messages between your people and branches, on the PC, in the browser and on phones.',
@@ -1650,7 +1651,7 @@ infoPage({
   <p>Nothing is saved until you have reviewed it and pressed <b>Confirm these settings</b>. You can change anything later under <b>Setup → Country &amp; tax</b>, and add your own tax codes. <b>Rates are a starting point only: check them with your accountant or tax office.</b> Invoices you have already made keep the tax they were saved with.</p>
   <ul class="ticks"><li><b>United States:</b> there is no national sales tax rate, so you add your state and local sales tax rates yourself.</li>
     <li><b>Fiji:</b> VAT is filled in at 12.5% (the rate from 1 August 2025). If a rate changes, you can move your tax code to the new rate for new transactions, and an older quote asks how to invoice it: today's rate with the extra tax, today's rate with the same total, or the rate it was quoted at.</li>
-    <li><b>Payroll hasn't changed:</b> Riyeser Payroll is built for Fiji's PAYE and FNPF only.</li></ul>
+    <li><b>Payroll:</b> from version 2.8, Riyeser Payroll asks your country when it's set up: Australia (PAYG and super), New Zealand (PAYE and KiwiSaver), Fiji (PAYE and FNPF), or another country where you enter the tax brackets. Single Touch Payroll and payday filing are not made here.</li></ul>
   <p class="muted">New in the November 2026 release: update through Riyeser Central. A company file made before it keeps its Australian set-up until you choose a country.</p></div>
   <div class="ptable-wrap" tabindex="0" role="region" aria-label="Countries" style="margin-top:22px"><table class="ptable ctable stack"><thead><tr><th scope="col">Area</th><th scope="col">Fiji</th><th scope="col">Australia</th><th scope="col">New Zealand</th><th scope="col">Other countries</th></tr></thead>
   <tbody>${COUNTRIES.map(([a, ...v]) => `<tr><th scope="row">${esc(a)}</th>${v.map((x, i) => `<td data-label="${['Fiji', 'Australia', 'New Zealand', 'Other countries'][i]}">${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
@@ -1706,7 +1707,7 @@ box.addEventListener('keydown',function(e){if(e.key==='Enter'){var a=out.querySe
       const G = guides(up);
       const popular = G.flatMap((g) => g.groups.flatMap((grp) => grp.items.filter((it) => it[3]).map((it) => [g, it]))).filter((_, i) => i % 2 === 0).slice(0, 8);
       return `
-${bandHero({ eyebrow: 'Help Centre', title: 'How can we help?', img: 'blueprint.webp', up, extra: `<div class="hres-wrap" style="margin-top:22px">${searchBox('Search help — e.g. password, payslip, update, sign a PDF')}<div class="hresults" id="hres"></div></div>` })}
+${bandHero({ eyebrow: 'Help Centre', title: 'How can we help?', img: 'blueprint.webp', up, extra: `<div class="hres-wrap" style="margin-top:22px">${searchBox('Search help — e.g. password, payslip, update, sign a PDF')}<p style="margin-top:14px"><a class="btn p" href="${up}help/fix.html">🛠 Help me fix a problem</a></p><div class="hresults" id="hres"></div></div>` })}
 <section class="c" style="padding-top:40px;padding-bottom:20px">
   <h2 class="sr-only">Guides by program</h2>
   <div class="hcats">${G.map((g) => `<a class="hcat" href="${up}help/${g.id}.html"><div>${g.id === 'start' ? li('rocket') : `<div class="icon" style="width:48px;height:48px;margin-bottom:12px">${gIcon(g, up)}</div>`}<h3>${esc(gName(g))}</h3><p>${esc(g.blurb || g.intro)}</p></div>${svg(LI.chev, 'chev')}</a>`).join('')}</div>
@@ -1736,6 +1737,7 @@ ${searchScript(up)}
     <div class="crumbs"><a href="${up}help.html">Help Centre</a> › ${esc(gName(g))}</div>
     <div class="hhead"><div class="icon i-${g.app}">${gIcon(g, up)}</div><div><h1>${esc(gName(g))}</h1><p>${esc(g.intro)}</p>
       <div class="row">${p && p.file ? `<a class="btn p sm" href="${dl(p, up)}">${DL} Download</a><a class="btn s sm" href="${up}programs/${p.id}.html">About ${esc(p.short === 'Central' ? 'Central' : p.short)}</a>` : g.id === 'link' ? `<a class="btn p sm" href="/link/">Open Riyeser Link Chat</a>`: g.id === 'services' ? `<a class="btn s sm" href="${SERVICES_APP}/help.html">${BOOK} Full As Built guide</a>` : `<a class="btn p sm" href="${up}downloads.html">${DL} Downloads</a>`}</div></div></div>
+    <p style="margin:-6px 0 18px">${FACTS[g.id] && FACTS[g.id].version ? `<span class="muted">Written for version ${esc(FACTS[g.id].version)}</span> · ` : ''}<a class="more" href="${up}manuals/${g.id}.html">📘 ${esc(gName(g))} user manual (print or PDF)</a> · <a class="more" href="${up}help/fix.html">🛠 Help me fix a problem</a></p>
     ${searchBox(`Search the ${gName(g)} guide`)}
     ${g.groups.map((grp, i) => `<div class="hgroup" id="s${i + 1}"><h2><span class="num">${i + 1}</span>${esc(grp.title)}</h2><div class="faq">${grp.items.map(([id, q, a], j) => `<details id="${id}"${i === 0 && j === 0 ? ' open' : ''}><summary>${q}</summary>${a}</details>`).join('')}</div></div>`).join('')}
     <p class="hnone" id="hnone">Nothing in this guide matches that. Try the <a class="more" href="${up}help.html">Help Centre</a> search, or email <a class="more" href="mailto:${EMAIL}">${EMAIL}</a>.</p>
@@ -1750,6 +1752,83 @@ document.getElementById('hnone').style.display=any?'none':'block'})})()</script>
       },
     });
   });
+
+  // Help me fix a problem: the guided troubleshooter (steps in content/troubleshoot.mjs).
+  {
+    const T0 = troubleshoot({ up: '', EMAIL });
+    page({
+      path: 'help/fix.html', icon: 'help-centre', title: 'Help Me Fix a Problem: Step-by-Step Fixes — Riyeser', active: 'help',
+      jsonld: [crumbs([['Home', ''], ['Help Centre', 'help.html'], ['Help me fix a problem', 'help/fix.html']]),
+        { '@type': 'FAQPage', mainEntity: T0.flatMap((a) => a.problems.map((p) => ({ '@type': 'Question', name: p.q, acceptedAnswer: { '@type': 'Answer', text: plain(p.steps) } }))) }],
+      description: 'Something not working in Riyeser? Pick what it is (installing, passwords, printers, the till, payroll, scanning, Link Chat) and follow the steps.',
+      body: (up) => {
+        const T = troubleshoot({ up, EMAIL });
+        const mail = (a, p) => `mailto:${EMAIL}?subject=${encodeURIComponent(`Help me: ${p.q}`)}&body=${encodeURIComponent(`Hi Riyeser,\n\nI tried the steps for "${p.q}" (${a.title}) but I'm still stuck.\n\nWhat I see:\n\nProgram and version (Riyeser Central shows them):\n\nThanks`)}`;
+        return `
+<div class="c" style="max-width:1000px;padding-top:34px">
+  <div class="crumbs"><a href="${up}help.html">Help Centre</a> › Help me fix a problem</div>
+  <h1 class="h2" style="font-size:40px;margin-top:8px">Help me fix a problem</h1>
+  <p class="lead" style="margin-top:10px">Pick what it's about, then the problem. Follow the steps, and tell us if it's still not right: we'll take it from there.</p>
+  <h2 class="sr-only">What is it about?</h2>
+  <div class="hcats" id="fxareas" style="margin-top:22px">${T.map((a) => `<a class="hcat" href="#${a.id}" data-area="${a.id}"><div><div class="icon" style="width:48px;height:48px;margin-bottom:12px">${appImg(a.app, up)}</div><h3>${esc(a.title)}</h3><p>${a.problems.length} common problems</p></div></a>`).join('')}</div>
+  ${T.map((a, ai) => `<div class="hgroup fxarea" id="${a.id}"><h2><span class="num">${ai + 1}</span>${esc(a.title)}</h2><div class="faq">${a.problems.map((p) => `<details id="${a.id}-${p.id}"><summary>${esc(p.q)}</summary>${p.steps}
+    <p class="muted" style="margin-top:10px">More: ${p.more.map(([l, href]) => `<a class="more" href="${href}">${esc(l)}</a>`).join(' · ')}</p>
+    <div class="fxask" hidden><b>Did this fix it?</b> <button class="btn s sm" type="button" data-fx="yes">Yes, it's working</button> <button class="btn s sm" type="button" data-fx="no">No, still stuck</button></div>
+    <p class="fxyes" hidden>🎉 Great, glad it's sorted.</p>
+    <p class="fxno"><a class="more" href="${mail(a, p)}">Still stuck? Email us about this problem ${ARR}</a> Tell us what you see (a screenshot helps). Please don't send passwords, bank details or staff pay information.</p>
+  </details>`).join('')}</div></div>`).join('')}
+  <div style="margin-top:36px">${contact(up)}</div>
+</div>
+<script>(function(){document.querySelectorAll('.fxask').forEach(function(x){x.hidden=false});document.querySelectorAll('.fxno').forEach(function(x){x.hidden=true});
+document.addEventListener('click',function(e){var b=e.target.closest('[data-fx]');if(!b)return;var d=b.closest('details');d.querySelector('.fxask').hidden=true;
+if(b.getAttribute('data-fx')==='yes'){d.querySelector('.fxyes').hidden=false}else{d.querySelector('.fxno').hidden=false}});
+function openHash(){var h=location.hash.slice(1),el=h&&document.getElementById(h);if(el&&el.tagName==='DETAILS')el.open=true}openHash();addEventListener('hashchange',openHash)})()</script>`;
+      },
+    });
+  }
+
+  // User manuals: every guide as one printable page (manuals/<id>.html) with a cover and contents. build-combined.mjs
+  // turns each into manuals/riyeser-<id>-manual.pdf when a Chrome or Edge browser is available (it is on GitHub's
+  // publish runner) and then shows the PDF button. Same text as the Help Centre, so they never disagree.
+  {
+    const updated = new Date().toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric' });
+    mkdirSync(join(OUT, 'manuals'), { recursive: true });
+    for (const g of guides('../')) {
+      const up = '../';
+      const name = gName(g);
+      const html = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(name)} user manual — Riyeser</title><meta name="robots" content="noindex"><link rel="canonical" href="${SITE}/help/${g.id}.html">
+<link rel="icon" href="${up}assets/favicon.svg">
+<style>
+:root{--blue:#1d4ed8;--ink:#0f172a;--muted:#475569;--line:#e2e8f0}
+*{box-sizing:border-box}body{margin:0;font:15px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:var(--ink);background:#f8fafc}
+.wrap{max-width:820px;margin:0 auto;padding:28px 22px 60px;background:#fff}
+.bar{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:18px}
+.bar a,.bar button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px 14px;color:var(--ink);text-decoration:none;cursor:pointer}
+.bar .p{background:var(--blue);border-color:var(--blue);color:#fff}
+.cover{padding:60px 0 40px;border-bottom:3px solid var(--blue);margin-bottom:28px}
+.cover img.logo{height:44px}.cover .app{display:flex;gap:16px;align-items:center;margin-top:46px}.cover .app img{width:72px;height:72px;border-radius:16px}
+.cover h1{font-size:38px;line-height:1.15;margin:0}.cover p{color:var(--muted);margin:6px 0 0}
+.toc ol{padding-left:20px}.toc a{color:var(--ink)}
+h2{font-size:24px;margin:34px 0 8px;padding-top:6px;border-top:1px solid var(--line)}h3{font-size:17px;margin:22px 0 4px}
+.tip,.warn{background:#eff6ff;border-left:4px solid var(--blue);padding:8px 12px;border-radius:6px}.warn{background:#fff7ed;border-color:#ea580c}
+code{background:#f1f5f9;padding:1px 5px;border-radius:4px}a{color:var(--blue)}img{max-width:100%}
+.foot{margin-top:40px;color:var(--muted);font-size:13px;border-top:1px solid var(--line);padding-top:14px}
+@media print{body{background:#fff}.wrap{padding:0;max-width:none}.bar{display:none}.cover{page-break-after:always;min-height:85vh}.toc{page-break-after:always}
+h2{page-break-before:always;border-top:0}h3{page-break-after:avoid}a{color:var(--ink);text-decoration:none}@page{margin:18mm 16mm}}
+</style></head><body><div class="wrap">
+<div class="bar"><a href="${up}help/${g.id}.html">← ${esc(name)} help</a><span><span id="pdfslot"></span> <button class="p" type="button" id="printme">Print</button></span></div>
+<div class="cover"><img class="logo" src="${up}assets/logo-wordmark.svg" alt="Riyeser">
+<div class="app">${g.app ? `<img src="${up}assets/apps/${g.app}.png" alt="">` : ''}<div><h1>${esc(name)}</h1><p>User manual</p></div></div>
+<p style="margin-top:28px">${esc(g.intro)}</p><p>${FACTS[g.id] && FACTS[g.id].version ? `Written for ${esc(name.startsWith('Riyeser') ? name : `Riyeser ${name}`)} ${esc(FACTS[g.id].version)} · ` : ''}Updated ${updated} · The latest version is always at riyeser.com/help/${g.id}.html</p></div>
+<div class="toc"><h2 style="border:0;margin-top:0">Contents</h2><ol>${g.groups.map((grp, i) => `<li><a href="#s${i + 1}">${esc(grp.title)}</a></li>`).join('')}</ol></div>
+${g.groups.map((grp, i) => `<h2 id="s${i + 1}">${i + 1}. ${esc(grp.title)}</h2>${grp.items.map(([id, q, a]) => `<h3 id="${id}">${q}</h3>${a}`).join('')}`).join('\n')}
+<div class="foot">Need help? Email ${EMAIL} · riyeser.com/help · Riyeser: Your Business. Your Software.</div>
+</div><script>document.getElementById('printme').onclick=function(){print()}</script></body></html>`;
+      writeFileSync(join(OUT, 'manuals', `${g.id}.html`), withCsp(html));
+    }
+  }
 }
 
 // ---------- developers: online connections (the API, webhooks and the booking widget), from developers.mjs ----------
@@ -1890,7 +1969,7 @@ if (!SUBFOLDER) writeFileSync(join(OUT, 'CNAME'), 'riyeser.com\n');
 // Riyeser HQ (staff only), the old /team/ copy of Riyeser Link Chat and the signing page (/sign/) stay out of search engines. The Link app (/link/), the
 // download hand-off pages and the booking page shell carry a noindex tag instead, so crawlers can still read it.
 if (!SUBFOLDER) writeFileSync(join(OUT, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /hq/\nDisallow: /team/\nDisallow: /sign/\nSitemap: ${SITE}/sitemap.xml\n`);
-const urls = ['', 'products.html', 'pro/', 'business/', ...PRODUCTS.filter((p) => p.status === 'dev' || p.pt).map((p) => `products/${p.id}.html`), 'industries.html', 'downloads.html', 'pricing.html', 'features.html', 'trust.html', 'hardware.html', 'countries.html', 'releases.html', 'help.html', 'terms.html', ...INDUSTRIES.map((i) => `industries/${i.id}.html`), ...PROGRAMS.map((p) => `programs/${p.id}.html`), ...guidesFor({ EMAIL, SERVICES_APP, up: '' }).map((g) => `help/${g.id}.html`), ...DEV_PAGES.map(([p]) => (p === 'index' ? 'developers/' : `developers/${p}.html`)), ...(SUBFOLDER ? [] : TOOL_PAGES)];
+const urls = ['', 'products.html', 'pro/', 'business/', ...PRODUCTS.filter((p) => p.status === 'dev' || p.pt).map((p) => `products/${p.id}.html`), 'industries.html', 'downloads.html', 'pricing.html', 'features.html', 'trust.html', 'hardware.html', 'countries.html', 'releases.html', 'help.html', 'terms.html', ...INDUSTRIES.map((i) => `industries/${i.id}.html`), ...PROGRAMS.map((p) => `programs/${p.id}.html`), 'help/fix.html', ...guidesFor({ EMAIL, SERVICES_APP, up: '' }).map((g) => `help/${g.id}.html`), ...DEV_PAGES.map(([p]) => (p === 'index' ? 'developers/' : `developers/${p}.html`)), ...(SUBFOLDER ? [] : TOOL_PAGES)];
 const LASTMOD = new Date().toISOString().slice(0, 10);
 writeFileSync(join(OUT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${SITE}/${u}</loc><lastmod>${LASTMOD}</lastmod></url>`).join('\n')}\n</urlset>\n`);
 // Missing pages: the booking page's shell, which shows a business's booking page for /book/<address> and "That page

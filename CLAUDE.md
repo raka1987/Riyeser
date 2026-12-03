@@ -90,6 +90,14 @@ private repo **raka1987/riyeser-pro-tools** (Python, their own installers), all 
 - When Payroll 2.7+/2.8 is released, update the website's Fiji-only Payroll copy (build.mjs, content/features.mjs, the
   hero) and the riyeser-programs skill ("Built for Fiji").
 
+## Help Centre, user manuals and "Help me fix a problem" (3 Dec 2026)
+- One source: `website/help.mjs` (one guide per program). The Help Centre pages, the printable manuals (`manuals/<id>.html`)
+  and the PDF manuals (`manuals/riyeser-<id>-manual.pdf`, made by build-combined.mjs with Chrome or Edge) all come from it,
+  so when a program changes, update its guide in help.mjs in the same pull request.
+- `website/content/troubleshoot.mjs` is the guided troubleshooter at `/help/fix.html`: common problems with steps. Keep its
+  steps in line with help.mjs; when you change a button name or a screen it mentions, change it there too.
+- Plans come with the Riyeser account (sign in, Control centre → Applications → Plan details); licence keys are the older way.
+
 ## PDF and PDF Plus (owner, 3 Dec 2026)
 - The paid Windows PDF program (fill in, sign, edit, combine, redact, convert) is now **Riyeser PDF Plus** ("PDF Plus" on
   the website) on the website, in HQ, Link Chat, the database's names on emails (team-chat.sql), Central, the Control

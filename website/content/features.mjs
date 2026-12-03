@@ -36,13 +36,13 @@ export const WHERE = { win: 'Windows', web: 'Web browser', phone: 'Phone browser
 export const NET = { offline: 'Works offline', lan: 'Office network', online: 'Needs internet' };
 
 // The release the register was checked against (the program versions are in that release's notes on GitHub).
-export const CHECKED = { date: '30 November 2026', release: 'riyeser-2026.11.30-84' };
+export const CHECKED = { date: '3 December 2026', release: 'riyeser-2026.12.03-90' };
 
 // ---------- each program at a glance ----------
 // runs: where it runs · net: internet in one line · account: is a Riyeser account needed · hw: hardware in one line
 // countries: what it is set up for · version: in the release above
 export const FACTS = {
-  central: { version: '1.13.0', runs: 'Windows 10 and 11 PCs', net: 'Works offline. Needs the internet to download and update programs, and for Online connections.',
+  central: { version: '1.13.1', runs: 'Windows 10 and 11 PCs', net: 'Works offline. Needs the internet to download and update programs, and for Online connections.',
     account: 'Not needed. Sign in with a free Riyeser account only to link the PC to your business (Riyeser Link Chat, Online connections, a paid plan).',
     hw: 'Any PC that runs Windows 10 or 11.', countries: 'Any country.' },
   documents: { version: '1.0.0', runs: 'Windows 10 and 11 PCs; the library can sit on a shared network folder',
@@ -67,9 +67,9 @@ export const FACTS = {
   link: { version: '1.1.2', runs: 'Windows PCs (the Riyeser Link Chat app), any web browser, and phones through the browser',
     net: 'Needs the internet: chat and files go through Riyeser\'s online service.', account: 'Yes: everyone signs in with a Riyeser account.',
     hw: 'Nothing extra.', countries: 'Any country.' },
-  payroll: { version: '2.4.0', runs: 'Windows 10 and 11 PCs (staff use the time clock on a shared PC)', net: 'Works offline. Emailing payslips needs the internet and your email settings.',
+  payroll: { version: '2.8.0', runs: 'Windows 10 and 11 PCs (staff use the time clock on a shared PC)', net: 'Works offline. Emailing payslips needs the internet and your email settings.',
     account: 'Not needed for the 90-day trial. A free Riyeser account is needed to buy.', hw: 'A shared PC or tablet for the time clock.',
-    countries: 'Built around Fiji\'s PAYE and FNPF: you enter the rates in Payroll rules. Australian (PAYG, super, Single Touch Payroll) and New Zealand (PAYE, KiwiSaver) payroll are not built in.' },
+    countries: 'Australia (PAYG and super), New Zealand (PAYE and KiwiSaver), Fiji (PAYE and FNPF, from the rates you enter) or another country (you enter the brackets). Single Touch Payroll and payday filing are not made here.' },
   pos: { version: '2.12.0', runs: 'Windows 10 and 11 PCs (touch screens work); the kitchen screen in any tablet or PC browser on the same network', net: 'Works offline. Online shop orders need the internet.',
     account: 'Not needed for the 90-day trial. A free Riyeser account is needed to buy.',
     hw: 'Receipts print through Windows (80 mm, 58 mm or your own paper width), or straight to an ESC/POS receipt printer with no print box (beta); kitchen printers (beta); barcode scanners that type like a keyboard (beta); cash drawers that plug into an ESC/POS receipt printer (beta); your own EFTPOS machine, not linked. The beta hardware is not yet tested on real devices. See the hardware page.',
@@ -175,12 +175,12 @@ export const FEATURES = [
   // Payroll
   ['payroll', 'Weekly roster, published to staff (screen, print, WhatsApp / SMS text to copy)', 'available', W, 'offline', 'Payroll', 'module/payroll roster.js'],
   ['payroll', 'Time clock with a 4-digit PIN, timesheets and approval', 'available', W, 'offline', 'Payroll', 'module/payroll server.js, payweek.js'],
-  ['payroll', 'Pay runs with PAYE and FNPF from the rates you enter', 'available', W, 'offline', 'Payroll', 'module/payroll wages.js, server.js'],
+  ['payroll', 'Pay runs with tax and super for Australia, New Zealand and Fiji', 'available', W, 'offline', 'Payroll', 'module/payroll wages.js, server.js'],
   ['payroll', 'Payslips with year-to-date totals: print, PDF or email', 'available', W, 'offline', 'Payroll', 'module/payroll pdf.js, mailer.js'],
   ['payroll', 'Annual and sick leave balances', 'available', W, 'offline', 'Payroll', 'module/payroll README'],
   ['payroll', 'A backup every day (the last 30 kept)', 'available', W, 'offline', 'Payroll', 'module/payroll README'],
-  ['payroll', 'Australian payroll (PAYG tables, superannuation, Single Touch Payroll)', 'no', [], 'online', '—', 'module/payroll (no PAYG/super/STP)'],
-  ['payroll', 'New Zealand payroll (PAYE, KiwiSaver, payday filing)', 'no', [], 'online', '—', 'module/payroll (no KiwiSaver)'],
+  ['payroll', 'Single Touch Payroll (STP) reporting to the ATO', 'no', [], 'online', '—', 'module/payroll 2.8 (PAYG and super yes, no STP)'],
+  ['payroll', 'New Zealand payday filing to Inland Revenue', 'no', [], 'online', '—', 'module/payroll 2.8 (PAYE and KiwiSaver yes, no payday filing)'],
   // POS
   ['pos', 'Retail setup: product tiles, barcode search, held sales', 'available', W, 'offline', 'POS', 'riyeser/templates/pos/front.html'],
   ['pos', 'Restaurant setup: tables, kitchen dockets (printed or on screen) and takeaway', 'available', W, 'offline', 'POS', 'riyeser/templates/pos/front.html, docket.html'],
@@ -278,7 +278,7 @@ export const FAQ = {
     ['Is it priced on its own?', 'No. Riyeser Estimate comes with Pro Tools: ' + usd(COLLECTION_PRICE.pro) + ' a month (founding price) for every Pro Tool after its free trial, with 5 users included.']],
   link: [['Can I make calls with it?', 'Not for now. Riyeser Link Chat is team chat: channels, direct messages and shared files. Keep a mobile or normal phone line for calls and for emergencies.'],
     ['Does it need the internet?', 'Yes. Chat and files go through Riyeser\'s online service.']],
-  payroll: [['Which countries is it for?', 'It is built around Fiji\'s PAYE and FNPF, with the rates you enter in Payroll rules. Australian and New Zealand payroll (PAYG, super, STP, KiwiSaver) are not built in. Check every rate against the current rules before you pay staff.'],
+  payroll: [['Which countries is it for?', 'Australia (PAYG from the ATO\'s Schedule 1 and 8, and super), New Zealand (PAYE and KiwiSaver from Inland Revenue\'s 2026–27 rules), Fiji (PAYE and FNPF from the rates you enter) or another country (you enter the tax brackets). It asks when you set it up, with Australia selected first. Single Touch Payroll (ATO) and payday filing (Inland Revenue) are not made here, so keep reporting the way you do now. Check every rate against the current rules before you pay staff.'],
     ['Is it the same as payroll in Accounting Plus?', 'No. Riyeser Payroll is its own program and its own price. Pay runs can be brought into Riyeser Accounting.']],
   pos: [['Does it connect to my EFTPOS machine?', 'Not yet. Today you key the amount into your own card machine and tap Approved or Declined on the till. A practice terminal is built in for training. Linked terminals (Windcave, Stripe) are planned.'],
     ['Retail or restaurant?', 'Both, chosen in setup: retail has product tiles, barcodes, product variants and held sales; restaurant adds tables (move, merge and split the bill), kitchen dockets, a kitchen screen and takeaway.'],
@@ -307,7 +307,7 @@ export const COUNTRIES = [
   ['Business number on invoices and receipts', 'TIN', 'ABN', 'IRD / GST number', 'Your country\'s label (VAT number, EIN…)'],
   ['Financial year, dates and time zone', 'Dates day/month/year, Fiji time; you choose the financial year', 'Year from 1 July, dates day/month/year, your state\'s time zone', 'Year from 1 April, dates day/month/year, New Zealand time', 'Filled in where known; you choose the rest'],
   ['Tax reports in Accounting', 'VAT return summary', 'BAS / GST report', 'GST return summary', 'A tax summary under your tax name'],
-  ['Riyeser Payroll', 'PAYE and FNPF from the rates you enter', 'Not built in (no PAYG tables, super or STP)', 'Not built in (no KiwiSaver)', 'Not built in'],
+  ['Riyeser Payroll', 'PAYE and FNPF from the rates you enter', 'PAYG (ATO Schedule 1 and 8) and super; no Single Touch Payroll', 'PAYE and KiwiSaver (Inland Revenue 2026–27); no payday filing', 'You enter the tax brackets'],
   ['Payroll inside Accounting Plus', 'Not built in', 'An estimate only: not for real pay runs yet', 'Not built in', 'Not built in'],
   ['Estimate', 'Metric, your currency', 'Metric, your currency', 'Metric, your currency', 'Metric or imperial, your currency'],
 ];
