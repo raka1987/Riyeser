@@ -1274,7 +1274,7 @@ async function drawPayRules() {
   // 2.6.0 payroll country: Fiji (FNPF), Australia (super) or New Zealand (KiwiSaver)
   const CL = id => R.countries.find(c => c.country === id) || R.countries[0];
   const C0 = CL(R.payroll_country), CN = { ...C0, id: C0.country, ee_rate_hidden: C0.country === 'AU' && !+R.fnpf_employee_rate };
-  const countryHint = c => c.country === 'AU' ? 'Super is paid by the business on top of wages, on ordinary time earnings (not overtime or a final payout of unused leave). Leave the employee % at 0 unless staff add their own.'
+  const countryHint = c => c.country === 'AU' ? 'Super is paid by the business on top of wages, on qualifying earnings: ordinary hours, leave taken, allowances and bonuses, not overtime or unused leave paid out on finishing. It stops at the ATO\'s maximum contributions base for the year. Since 1 July 2026 (Payday Super) pay it to each person\'s fund with every pay. Leave the employee % at 0 unless staff add their own.'
     : c.country === 'NZ' ? `Each person's own KiwiSaver rate (or <i>Not in KiwiSaver</i>) is on their Staff record; the employee % here is for everyone else. ESCT on the employer's contribution isn't taken off yet.`
     : 'FNPF employee and employer % of gross pay.';
   const step1 = c => c.country === 'FJ' ? '' : betaNote(c.country) + `<div class="note ot-warn small" id="pr-step1"><b>⚠ ${esc(c.country_name)} payroll is new.</b> ${c.country === 'AU'

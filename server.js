@@ -682,6 +682,8 @@ function computePayroll(start, end, adjustments = {}, fraction = 1, extra = fals
       AND COALESCE(r.extra_reason, '') = '' AND r.period_start <= l.date_from AND r.period_end >= l.date_from AND r.created_at <= replace(substr(l.created_at, 1, 19), 'T', ' '))))`);
   const openStmt = db.prepare(`SELECT * FROM timesheets WHERE user_id=? AND clock_out IS NULL AND substr(clock_in,1,10) BETWEEN ? AND ?`);
   const rules = breakRules();
+  const ytdBaseStmt = db.prepare(`SELECT COALESCE(SUM(COALESCE(p.fund_base, p.gross)), 0) AS b FROM payslips p JOIN payroll_runs r ON r.id = p.run_id
+    WHERE p.user_id = ? AND r.period_end >= ? AND r.period_end < ?`);
   // 2.5.0 Pay rules (payrules.js): worked out for hourly staff; only paid once an admin has ticked "I've checked these rules"
   const PRULES = PR.normalize(s.pay_rules), HOLS = PR.holidaysOf(s.public_holidays);
   const weekStart = isDate(s.pay_cycle_start) && ['26', '52'].includes(String(s.pay_periods_per_year)) ? new Date(s.pay_cycle_start + 'T00:00:00Z').getUTCDay() : 1;
@@ -734,8 +736,12 @@ function computePayroll(start, end, adjustments = {}, fraction = 1, extra = fals
     const allowances = round2(adj.allowances); let other = round2(lines.reduce((a, d) => a + d.amount, 0));
     const gross = round2(base + extra_pay + allowances + leave_pay);
     // 2.6.0 the fund (FNPF, super or KiwiSaver) from the payroll country: Fiji and New Zealand on gross pay, Australian super on
-    // ordinary time earnings (no overtime or final leave payout). The columns keep the names fnpf_employee / fnpf_employer.
-    const fund = FUNDS.contributions(COUNTRY, { gross, pay_lines, leave_lines }, { ee: eeRate, er: erRate }, e);
+    // qualifying earnings (no overtime or final leave payout). The columns keep the names fnpf_employee / fnpf_employer.
+    // Australia: super stops at the maximum contributions base for the financial year (qualifying earnings already paid
+    // since 1 July, from finalised payslips; ones from before 2.7.1 count their gross)
+    const ytd = COUNTRY === 'AU' ? { date: end, base: (ytdBaseStmt.get(e.id, FUNDS.auYearStart(end), start) || {}).b || 0 } : null;
+    const fund = FUNDS.contributions(COUNTRY, { gross, pay_lines, leave_lines }, { ee: eeRate, er: erRate }, e, ytd);
+    if (fund.capped) pay_notes.push(`Super reached the maximum contributions base for this financial year ($${FUNDS.maxBaseFor('AU', end).toLocaleString('en-AU')} of qualifying earnings): no super guarantee on the rest.`);
     const fnpf_employee = fund.employee, fnpf_employer = fund.employer;
     if (!extra) pay_notes.push(...fundNotes);
     // income tax: Fiji from the annual brackets in Settings; Australia and New Zealand from the official formulas
@@ -754,7 +760,7 @@ function computePayroll(start, end, adjustments = {}, fraction = 1, extra = fals
     }
     return { user_id: e.id, employee_name: e.name, employee_no: e.employee_no || '', position: e.position, pay_type: e.pay_type, pay_rate: e.pay_rate, tin: e.tin, fnpf_no: e.fnpf_no,
       bank_account: e.bank_account, hours, worked_hours: worked, break_hours: breaks, base_pay: base, pay_lines, extra_pay, ordinary_hours, pay_notes, allowances, gross, fnpf_employee, fnpf_employer, paye, other_deductions: other,
-      deduction_lines: lines, leave_lines, leave_ids: leaveRows.map(l => l.id), leave_hours, leave_pay, regular_deductions: round2(other - round2(adj.other_deductions) - studyLoan), tax_detail: T ? T.detail : null,
+      deduction_lines: lines, leave_lines, leave_ids: leaveRows.map(l => l.id), leave_hours, leave_pay, regular_deductions: round2(other - round2(adj.other_deductions) - studyLoan), tax_detail: T ? T.detail : null, fund_base: fund.base,
       timesheet_hours: fromSheets, hours_adjusted: adjusted, warnings, hours_note: adjusted ? str(adj.hours_note, 200).trim() : '',
       net: round2(gross - fnpf_employee - paye - other),
       notes: [adjusted ? `Hours adjusted ${fromSheets} → ${round2(+adj.hours)}: ${str(adj.hours_note, 200).trim()}` : '', str(adj.notes, 200)].filter(Boolean).join(' · ') };
@@ -1013,9 +1019,9 @@ function saveRun(req, { period_start, period_end, pay_date, lines, extra = '', n
     if (clash) throw new HttpError(409, clash.message, { already_paid: clash });
     const runId = db.prepare(`INSERT INTO payroll_runs(period_start, period_end, pay_date, created_by, total_gross, total_net, total_fnpf_employer, extra_reason, note) VALUES(?,?,?,?,?,?,?,?,?)`)
       .run(period_start, period_end, pay_date, req.user.id, sum('gross'), sum('net'), sum('fnpf_employer'), extra, note).lastInsertRowid;
-    const ins = db.prepare(`INSERT INTO payslips(run_id, user_id, employee_name, position, pay_type, pay_rate, hours, base_pay, allowances, gross, fnpf_employee, fnpf_employer, paye, other_deductions, net, notes, worked_hours, break_hours, deduction_lines, leave_hours, leave_pay, leave_lines, pay_lines, extra_pay, ordinary_hours)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
-    for (const l of lines) ins.run(runId, l.user_id, l.employee_name, l.position, l.pay_type, l.pay_rate, l.hours, l.base_pay, l.allowances, l.gross, l.fnpf_employee, l.fnpf_employer, l.paye, l.other_deductions, l.net, l.notes, l.worked_hours, l.break_hours, JSON.stringify(l.deduction_lines), l.leave_hours || 0, l.leave_pay || 0, JSON.stringify(l.leave_lines || []), JSON.stringify(l.pay_lines || []), l.extra_pay || 0, l.ordinary_hours ?? null);
+    const ins = db.prepare(`INSERT INTO payslips(run_id, user_id, employee_name, position, pay_type, pay_rate, hours, base_pay, allowances, gross, fnpf_employee, fnpf_employer, paye, other_deductions, net, notes, worked_hours, break_hours, deduction_lines, leave_hours, leave_pay, leave_lines, pay_lines, extra_pay, ordinary_hours, fund_base)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    for (const l of lines) ins.run(runId, l.user_id, l.employee_name, l.position, l.pay_type, l.pay_rate, l.hours, l.base_pay, l.allowances, l.gross, l.fnpf_employee, l.fnpf_employer, l.paye, l.other_deductions, l.net, l.notes, l.worked_hours, l.break_hours, JSON.stringify(l.deduction_lines), l.leave_hours || 0, l.leave_pay || 0, JSON.stringify(l.leave_lines || []), JSON.stringify(l.pay_lines || []), l.extra_pay || 0, l.ordinary_hours ?? null, l.fund_base ?? null);
     const paidLeave = db.prepare('UPDATE staff_leave SET paid_in_run = ? WHERE id = ?');
     for (const l of lines) for (const id of l.leave_ids || []) paidLeave.run(runId, id); // S56: paid once
     if (after) after(runId);

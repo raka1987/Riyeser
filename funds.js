@@ -15,12 +15,16 @@ const COUNTRIES = {
     authority: 'FRCS and FNPF', tax_authority: 'FRCS', ee: 8, er: 10, base: 'gross', employee_choice: false, tax_year: '01-01',
     currency: 'FJD', fy_start: '01-01', timezones: [['Pacific/Fiji', 'Fiji']], leave: { annual: 10, sick: 10 },
     bank_ph: 'e.g. BSP, ANZ, BRED' },
-  // Superannuation guarantee: paid by the employer on top of wages, on ordinary time earnings (so not on overtime or a
-  // final payout of unused leave). Employee contributions (salary sacrifice) are left at 0.
+  // Superannuation guarantee: paid by the employer on top of wages, on qualifying earnings (from 1 July 2026, Payday
+  // Super): ordinary hours, leave taken, allowances and bonuses; not overtime or unused leave paid out on finishing.
+  // Up to the maximum contributions base each financial year (1 July – 30 June); none on earnings above it.
+  // Employee contributions (salary sacrifice) are left at 0.
   AU: { id: 'AU', name: 'Australia', fund: 'Super', fund_long: 'Superannuation', tax: 'PAYG', tax_long: 'PAYG withholding', tax_no: 'TFN', tax_no_short: 'TFN', fund_no: 'Super fund & member no.',
     authority: 'the ATO', tax_authority: 'the ATO', ee: 0, er: 12, base: 'ordinary', employee_choice: false, tax_year: '07-01',
     // the National Employment Standards: 4 weeks' annual leave and 10 days' personal / carer's leave (full-time, 5-day week)
     currency: 'AUD', fy_start: '07-01', leave: { annual: 20, sick: 10 },
+    // ATO: maximum contributions base, a year from each date (2026–27: $32,500 × 100 ÷ 12, rounded down to $10). Add each year's.
+    max_base: [['2026-07-01', 270830]],
     timezones: [['Australia/Sydney', 'New South Wales / ACT'], ['Australia/Melbourne', 'Victoria'], ['Australia/Brisbane', 'Queensland'], ['Australia/Adelaide', 'South Australia'],
       ['Australia/Perth', 'Western Australia'], ['Australia/Hobart', 'Tasmania'], ['Australia/Darwin', 'Northern Territory']],
     bank_ph: 'e.g. CBA, Westpac, ANZ, NAB', bsb: true },
@@ -37,7 +41,7 @@ const IDS = Object.keys(COUNTRIES);
 /** The country's settings and labels; anything unknown is Fiji (how Payroll worked before 2.6.0). */
 function countryOf(id) { return COUNTRIES[String(id || '').toUpperCase()] || COUNTRIES.FJ; }
 
-/** Overtime pay lines (payrules.js keys ot:… and wot:…) are not ordinary time earnings for Australian super. */
+/** Overtime pay lines (payrules.js keys ot:… and wot:…) are not qualifying earnings for Australian super. */
 const isOvertime = key => /^w?ot:/.test(String(key || ''));
 
 const round2 = n => Math.round((+n || 0) * 100) / 100;
@@ -46,9 +50,17 @@ const round2 = n => Math.round((+n || 0) * 100) / 100;
  * The fund contributions for one person's pay.
  * pay: { gross, pay_lines: [{ key, amount }], leave_lines: [{ kind, amount }] }
  * rates: { ee, er } company rates (%); person: { fund_ee_rate } — null / '' = the company's rate, -1 = not a member
- * Returns { base, employee, employer, member }
+ * ytd: Australia only, { base: qualifying earnings already paid this financial year, date: the pay's date }: super stops
+ * at the maximum contributions base for that year.
+ * Returns { base, employee, employer, member, capped }
  */
-function contributions(countryId, pay, rates, person = {}) {
+function maxBaseFor(countryId, date) {
+  const rows = (countryOf(countryId).max_base || []).filter(r => !date || r[0] <= date);
+  return rows.length ? rows[rows.length - 1][1] : null;
+}
+/** The 1 July that starts the Australian financial year a date is in. */
+const auYearStart = date => { const y = +String(date).slice(0, 4), md = String(date).slice(5); return `${md >= '07-01' ? y : y - 1}-07-01`; };
+function contributions(countryId, pay, rates, person = {}, ytd = null) {
   const c = countryOf(countryId);
   const gross = round2(pay.gross);
   let base = gross;
@@ -62,7 +74,10 @@ function contributions(countryId, pay, rates, person = {}) {
   if (c.employee_choice && hasOwn && +own < 0) return { base, employee: 0, employer: 0, member: false };
   const eeRate = c.employee_choice && hasOwn ? +own : +rates.ee || 0;
   const erRate = +rates.er || 0;
-  return { base, employee: round2(base * eeRate / 100), employer: round2(base * erRate / 100), member: true };
+  let erBase = base, capped = false;
+  const max = ytd ? maxBaseFor(c.id, ytd.date) : null;
+  if (max != null) { const room = Math.max(0, max - (+ytd.base || 0)); if (base > room) { erBase = round2(room); capped = true; } }
+  return { base, employee: round2(base * eeRate / 100), employer: round2(erBase * erRate / 100), member: true, ...(capped && { capped: true }) };
 }
 
 /** Labels the screens, payslips and emails use. */
@@ -98,4 +113,4 @@ function presetFor(id, s = {}, prevId = 'FJ', timezone = '') {
   return out;
 }
 
-module.exports = { COUNTRIES, IDS, countryOf, contributions, labels, payNotes, isOvertime, presetFor };
+module.exports = { COUNTRIES, IDS, countryOf, contributions, labels, payNotes, isOvertime, presetFor, maxBaseFor, auYearStart };

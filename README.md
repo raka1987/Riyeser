@@ -80,8 +80,8 @@ The Accounting inbox follows `RIYESER_DOCS` when that is set. A backup file can 
 Check the PAYE brackets and FNPF rates against the current FRCS and FNPF rules (Settings and Payroll → Payroll rules).
 
 **Payroll country (2.6.0, `funds.js`).** Payroll → Payroll rules → *Payroll country*: **Fiji** (FNPF and PAYE, as before),
-**Australia** (superannuation: employer-only, on ordinary time earnings, so not on overtime or a final payout of unused
-leave; starting rate 12%) or **New Zealand** (KiwiSaver: employee and employer %, starting at 3.5% each; each person can have
+**Australia** (superannuation: employer-only, on qualifying earnings (Payday Super, from 1 July 2026), so not on overtime or a final payout of unused
+leave, up to the ATO's maximum contributions base each financial year ($270,830 in 2026–27); starting rate 12%) or **New Zealand** (KiwiSaver: employee and employer %, starting at 3.5% each; each person can have
 their own rate or *Not in KiwiSaver* on their Staff record). Screens, payslips and emails use that country's names (Super,
 KiwiSaver, PAYG withholding, TFN, IRD number). The rates are starting values: tick *I've checked these rates* once they're
 checked; until then each pay run carries a note.
