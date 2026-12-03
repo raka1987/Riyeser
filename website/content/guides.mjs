@@ -17,6 +17,70 @@ const EXTRA = usd(PRICE.extra_user);
 
 export const GUIDES = [
   {
+    id: 'payroll-software-australia',
+    title: 'Payroll Software for Small Business in Australia',
+    h1: 'Payroll software for Australian small businesses',
+    eyebrow: 'Guide · Payroll · Beta',
+    description: 'Windows payroll for Australian small businesses: PAYG withholding from the ATO formulas, super, rosters, a PIN time clock and payslips. In beta, 90 days free.',
+    lead: 'Riyeser Payroll works out PAYG withholding from the ATO\'s own formulas and super under the Payday Super rules, on your Windows PC. Roster your staff, let them clock in with a PIN, preview the pay run, then print, email or save every payslip. Australian payroll is in beta, and it doesn\'t do Single Touch Payroll reporting yet.',
+    progs: ['payroll', 'accounting', 'pos'],
+    shot: ['payroll', 'Riyeser Payroll', 'shots/payroll-run.webp', 'A finished pay run in Riyeser Payroll: hours, gross pay, tax, super and net pay for each person, with payslip buttons', 1440, 630],
+    updated: '2026-12-03',
+    body: (up) => `
+<p>If you run a café, a shop, a trade business or a small office in Australia, pay day means working out each person's hours, the
+tax to withhold, their super and their payslip. Riyeser Payroll does that on your own Windows PC and keeps the records there. It comes
+with the Business Suite plan and is <b>free for 90 days, with no card</b>. Australian payroll is new, so it is marked <b>beta</b>: compare
+your first few pay runs with the ATO's calculator before you rely on it.</p>
+
+<h2>What it works out for Australia</h2>
+<ul class="ticks">
+  <li><b>PAYG withholding</b> from the ATO's Schedule 1 formulas (payments from 1 July 2026), from each person's TFN declaration: tax-free threshold or not, Australian or foreign resident, and a half or full Medicare levy exemption.</li>
+  <li><b>Study and training loans</b> (HELP, VSL, SSL, AASL) from the ATO's Schedule 8.</li>
+  <li><b>No TFN:</b> 47% is withheld, as the ATO requires, until you add it. Tick "Applied for a TFN" for up to 28 days while they wait.</li>
+  <li><b>Super</b> at 12% on qualifying earnings: ordinary hours, leave taken, allowances and bonuses, but not overtime or unused leave paid out when someone finishes. It stops at the ATO's maximum contributions base for the year ($270,830 in 2026–27).</li>
+  <li><b>Weekly, fortnightly or monthly pay</b>, using the ATO's rules for each. Paying twice a month works too, with a note to check it, because the ATO has no method for it.</li>
+  <li><b>Set up for Australia</b>: Australian dollars, your state's time zone, a financial year from 1 July, and starting leave of 4 weeks' annual and 10 days' personal leave for you to check against your award.</li>
+</ul>
+
+<h2>How a pay run works</h2>
+<ol>
+  <li>Plan the week's <b>roster</b> and publish it: staff see their shifts on the time clock, on a printed copy, or as a WhatsApp / SMS text.</li>
+  <li>Staff <b>clock in and out</b> with a 4-digit PIN on a shared PC. Hours land in Timesheets, with early and late starts shown against the roster.</li>
+  <li>Open <b>Payroll</b> and click <b>Preview</b>: hours, gross pay, PAYG, super, other deductions and net pay for each person.</li>
+  <li>Click <b>Finalise pay run</b>, then print, email or save the payslips as PDFs, with year-to-date totals.</li>
+</ol>
+<p>Overtime and public holiday rates come from rules you set to your award or agreement, and nobody's pay changes until you tick
+"I've checked these rules". With <a href="${up}programs/accounting.html">Riyeser Accounting Plus</a>, finished pay runs come into your
+books.</p>
+
+<h2>What to know before you start</h2>
+<ul class="ticks no">
+  <li><b>No Single Touch Payroll yet.</b> Australian employers must report each pay to the ATO through Single Touch Payroll, and Riyeser Payroll doesn't do that. Keep reporting the way you do now, or ask your accountant or BAS agent how to report.</li>
+  <li><b>Payday Super:</b> since 1 July 2026, super is paid to each person's fund with every pay. Riyeser works out how much; you pay it to the funds.</li>
+  <li><b>Not done the ATO's way yet:</b> bonuses (Schedule 5), unused leave paid out on finishing (Schedule 7) and tax offsets claimed on a withholding declaration. The pay run shows a note when one of these comes up, so you can check it.</li>
+  <li><b>Beta:</b> compare your first pay runs with the <a href="https://www.ato.gov.au/calculators-and-tools/tax-withheld-calculator" target="_blank" rel="noopener">ATO's Tax withheld calculator</a>, and tell us at <a href="mailto:info@riyeser.com">info@riyeser.com</a> if anything differs.</li>
+  <li><b>Windows only:</b> Windows 10 and 11 PCs. Emailing payslips needs the internet and your own email settings; everything else works offline.</li>
+  <li><b>Not the payroll inside Accounting Plus,</b> which is an estimate only. For real pay runs, use Riyeser Payroll.</li>
+</ul>
+
+<h2>What it costs</h2>
+<p>Riyeser Payroll comes with <b>Business Suite</b>: ${BS} a month per business at the founding price (the first ${FOUNDING.places}
+businesses that pay, for their first ${FOUNDING.months} months), then ${BS_LIST}. That also includes Accounting Plus, Bookings, Riyeser Link
+Chat and POS. ${USERS} users are included, then ${EXTRA} a month for each extra user. Payroll has <b>unlimited employees</b>, and staff who
+only clock in or see their payslips are free. Prices are in US dollars. See <a href="${up}pricing.html">Pricing</a>.</p>
+<p>Try it first: download <a href="${up}downloads.html">Riyeser Central</a>, add Payroll and choose Australia when it asks. The
+<a href="${up}help/payroll.html">Payroll guide</a> walks you through your first pay run. In Fiji? See
+<a href="${up}guides/payroll-software-fiji.html">Payroll software for Fiji</a>.</p>`,
+    faq: [
+      ['Does Riyeser Payroll work out PAYG withholding?', 'Yes, in beta. It uses the ATO\'s Schedule 1 formulas for payments from 1 July 2026, from each person\'s TFN declaration (tax-free threshold, residency and Medicare levy exemption), and Schedule 8 for study and training loans. Without a TFN it withholds 47%.'],
+      ['Does it work out super?', 'Yes. It works out the 12% super guarantee on qualifying earnings (not overtime or unused leave paid out on finishing), up to the maximum contributions base of $270,830 for 2026–27. You pay the super to each person\'s fund with every pay.'],
+      ['Does it do Single Touch Payroll?', 'Not yet. You still need to report each pay to the ATO through Single Touch Payroll another way. Ask your accountant or BAS agent.'],
+      ['Can I print or email payslips?', 'Yes. Payslips show year-to-date totals. Print them, save them as PDFs, or email them once your email settings are filled in. Staff can see and print their own.'],
+      ['How many employees can I pay?', `Unlimited employees. Business Suite includes ${USERS} users, then ${EXTRA} a month per extra user, and staff who only clock in or see their payslips are free.`],
+      ['Can I try it before paying?', 'Yes. Payroll is free for 90 days, with no card. Download Riyeser Central from the Downloads page and add Payroll.'],
+    ],
+  },
+  {
     id: 'payroll-software-fiji',
     title: 'Payroll Software for Fiji: PAYE, FNPF and Payslips',
     h1: 'Payroll software for Fiji',
@@ -82,7 +146,7 @@ hours side by side. Your last pay run also shows on your Riyeser Central home sc
 <ul class="ticks no">
   <li><b>You enter and check the rates.</b> FNPF percentages are in <b>Payroll → Payroll rules</b> and the PAYE brackets in <b>Settings &amp; access → Payroll</b>: you enter them. Check them against the current FRCS and FNPF rules, or with your accountant, before you pay staff. Riyeser's tax and payroll settings have not been independently checked.</li>
   <li><b>Windows only.</b> Payroll runs on Windows 10 and 11 PCs. There is no Mac version.</li>
-  <li><b>Also for Australia and New Zealand,</b> but without Single Touch Payroll reporting to the ATO or payday filing to Inland Revenue.</li>
+  <li><b>Also for Australia and New Zealand,</b> in beta, but without Single Touch Payroll reporting to the ATO or payday filing to Inland Revenue. See <a href="${up}guides/payroll-software-australia.html">Payroll software for Australia</a>.</li>
   <li><b>Not the payroll inside Accounting Plus.</b> That one is an Australian estimate only and not for real pay runs yet. For real pay runs, use Riyeser Payroll.</li>
   <li><b>Emailing payslips needs the internet</b> and your own email settings. Everything else works offline.</li>
 </ul>
@@ -99,7 +163,7 @@ what is filled in for Fiji.</p>`,
       ['Does Riyeser Payroll work out PAYE and FNPF for Fiji?', 'Yes. Each pay run shows gross pay, FNPF, PAYE, other deductions and net pay for each person, worked out from the PAYE brackets and FNPF percentages you enter in your pay rules. Check those rates against the current FRCS and FNPF rules, or with your accountant, before you pay staff.'],
       ['Can I print or email payslips?', 'Yes. Payslips show year-to-date totals. Print them, save them as PDFs (one per person or all in one), or email them once your email settings are filled in. Staff can also see and print their own payslips.'],
       ['Does it work without the internet?', 'Yes. Payroll works offline and keeps your records on your own PC. Only emailing payslips needs the internet.'],
-      ['Is it for Australia or New Zealand too?', 'Yes. Payroll 2.8 works out PAYG and super for Australia, and PAYE and KiwiSaver for New Zealand. It doesn\'t do Single Touch Payroll reporting to the ATO or payday filing to Inland Revenue yet. Rates are pre-filled starting points: check them with your accountant or the tax office.'],
+      ['Is it for Australia or New Zealand too?', 'Yes, in beta. Payroll 2.8 works out PAYG and super for Australia, and PAYE and KiwiSaver for New Zealand. It doesn\'t do Single Touch Payroll reporting to the ATO or payday filing to Inland Revenue yet. Rates are pre-filled starting points: check them with your accountant or the tax office.'],
       ['How many employees can I pay?', `Unlimited employees. Business Suite includes ${USERS} users, then ${EXTRA} a month per extra user, and staff who only clock in or see their payslips are free.`],
       ['Can I bring in my old Excel wage sheets?', 'Yes. Import wage reports takes Excel workbooks with one sheet per person and a row per week, several months at once, and nothing is saved until you click Import.'],
       ['Can I try it before paying?', 'Yes. Payroll is free for 90 days, with no card. Download Riyeser Central from the Downloads page and add Payroll.'],
