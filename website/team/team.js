@@ -1430,7 +1430,7 @@
   }
 
   // ---------------- company admin: requests, people & access, company profile and PCs
-  const branchTicks = (chosen, attr) => `<div class="pick">${S.branches.map((b) => `<label class="pk"><input type="checkbox" ${attr} value="${b.id}"${chosen.includes(b.id) ? ' checked' : ''}><span>${esc(b.name)}${b.extension ? ` · ${b.extension}` : ''}</span></label>`).join('') || '<p class="muted" style="padding:6px">No branches yet.</p>'}</div>`;
+  const branchTicks = (chosen, attr) => `<div class="pick">${S.branches.map((b) => `<label class="pk"><input type="checkbox" ${attr} value="${b.id}"${chosen.includes(b.id) ? ' checked' : ''}><span>${esc(b.name)}${CALLS_ON && b.extension ? ` · ${b.extension}` : ''}</span></label>`).join('') || '<p class="muted" style="padding:6px">No branches yet.</p>'}</div>`;
   const jobSelect = (cur, name = 'job') => `<select name="${name}">${JOBS.map(([k, l]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
   const ago = (t) => { const m = Math.round((Date.now() - new Date(t)) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(t).toLocaleDateString(); };
   // Join requests waiting (owners and admins). Before two-step sign-in only the number can be read (S7): the bell,
@@ -1473,7 +1473,7 @@
   function peopleAccess() {
     const body = () => `<h3>People & access</h3><p>What each person can do and which branches they're in. Changes apply straight away, on every device.${isOwner() ? '' : ' Only the owner can make someone an admin or take it away.'}</p>
       ${S.people.map((p) => { const mine = S.branches.filter((b) => b.people.includes(p.user_id)).map((b) => b.id); const owner = p.role === 'owner';
-        return `<details class="brm"><summary>${av(p.user_id, p.display_name)} <b>${esc(p.display_name)}</b> <span class="muted">${owner ? 'Owner' : jobName(p.job_role)}${p.role === 'admin' ? ' · admin' : ''}${p.extension ? ` · ${p.extension}` : ''}</span></summary>
+        return `<details class="brm"><summary>${av(p.user_id, p.display_name)} <b>${esc(p.display_name)}</b> <span class="muted">${owner ? 'Owner' : jobName(p.job_role)}${p.role === 'admin' ? ' · admin' : ''}${CALLS_ON && p.extension ? ` · ${p.extension}` : ''}</span></summary>
           <form data-person="${p.user_id}">${owner ? '<p class="muted">The owner can do everything.</p>' : `<div class="rq-grid"><label class="f"><span>Job role</span>${jobSelect(p.job_role)}</label>
           <label class="opt sm"${isOwner() ? '' : ' title="Only the owner can make someone an admin or take it away"'}><input type="checkbox" name="admin"${p.role === 'admin' ? ' checked' : ''}${isOwner() ? '' : ' disabled'}> Admin (the owner and IT staff)</label></div>`}
           <span class="pkh">Branches</span>${branchTicks(mine, 'name="br"')}
@@ -2416,12 +2416,15 @@
       <small class="muted">This is ${STORE_WHAT}: ${STORAGE_GB.link} GB per business with Riyeser Link Chat. Nothing is ever deleted for you.</small></div>`;
   }
   const personOf = (uid) => S.people.find((p) => p.user_id === uid) || null;
-  const extOf = (uid) => (personOf(uid) || {}).extension || null;
+  // Riyeser Link Chat is team chat only for now (owner, 3 Dec 2026): no extensions, calls or ring groups while the phones are off
+  const extOf = (uid) => (CALLS_ON && (personOf(uid) || {}).extension) || null;
+  const canCall = () => CALLS_ON && plus();
 
   // ---- ring groups: who answers each branch's number and each group's own number (Sales 300)
   // S.groups comes from ring_groups_list. A database without ring groups yet gives null: then a branch's number rings
   // everyone in the branch, as it always did.
   function groups() {
+    if (!CALLS_ON) return [];
     if (Array.isArray(S.groups)) return S.groups;
     return (S.branches || []).filter((b) => b.extension).map((b) => ({ id: 'b:' + b.id, branch_id: b.id, name: b.name, extension: b.extension, strategy: 'all', ring_seconds: 15,
       timeout_seconds: 30, fallback: 'missed', legacy: true, members: b.people.map((u) => ({ user_id: u, name: nameOf(u), extension: extOf(u) })) }));
@@ -2490,7 +2493,7 @@
       if (p.until_at && timeUp(p.until_at) && st !== 'available') return { ...p, status: 'available', until_at: null, custom_text: '' };
       return { ...p, status: st };
     }
-    const calling = (p) => !!(p.on_call || p.desk_call);
+    const calling = (p) => CALLS_ON && !!(p.on_call || p.desk_call);
     // "At lunch until 1:00 pm", "Busy · Do not disturb", "On a call", "Away (12m)", "Offline"
     function text(uid) {
       const p = info(uid);
@@ -3036,7 +3039,7 @@
       const cls = (S.callLog || []).filter((c) => callWho(c).toLowerCase().includes(ql) || String(callExt(c) || '').startsWith(q)).slice(0, 4);
       const draw = (msgs) => {
         if (my !== seq) return;
-        box.innerHTML = `${ppl.length ? `<div class="mh">People</div>${ppl.map((p) => `<button class="mi" data-sp="${p.user_id}"><span class="lk-av">${av(p.user_id, p.display_name)}${Presence.dot(p.user_id)}</span><span>${esc(p.display_name)}<small>${esc(Presence.text(p.user_id))}${p.extension ? ` · Ext. ${p.extension}` : ''}</small></span></button>`).join('')}` : ''}
+        box.innerHTML = `${ppl.length ? `<div class="mh">People</div>${ppl.map((p) => `<button class="mi" data-sp="${p.user_id}"><span class="lk-av">${av(p.user_id, p.display_name)}${Presence.dot(p.user_id)}</span><span>${esc(p.display_name)}<small>${esc(Presence.text(p.user_id))}${CALLS_ON && p.extension ? ` · Ext. ${p.extension}` : ''}</small></span></button>`).join('')}` : ''}
           ${chs.length ? `<div class="mh">Chats</div>${chs.map((c) => `<button class="mi" data-sc="${c.id}"><span class="hash">${c.kind === 'private' ? ic('lock') : '#'}</span><span>${esc(c.name)}<small>${esc(c.topic || '')}</small></span></button>`).join('')}` : ''}
           ${CALLS_ON && cls.length ? `<div class="mh">Calls</div>${cls.map((c) => `<button class="mi" data-scl="1"><span class="hash">${ic('phone')}</span><span>${esc(callWho(c))}<small>${esc(callLine(c))} · ${esc(whenShort(c.at))}</small></span></button>`).join('')}` : ''}
           ${msgs && msgs.length ? `<div class="mh">Messages</div>${msgs.slice(0, 6).map((m) => { const c = S.chans.find((x) => x.id === m.channel_id) || S.archived.find((x) => x.id === m.channel_id); return c ? `<button class="mi" data-sm="${m.channel_id}"><span class="hash">${ic('chat')}</span><span>${esc(m.body.slice(0, 80))}<small>${esc(nameOf(m.user_id))} in ${esc(c.kind === 'dm' ? chanLabel(c) : '#' + c.name)} · ${esc(whenShort(m.created_at))}</small></span></button>` : ''; }).join('')}` : ''}
@@ -3171,8 +3174,8 @@
     const me = p.user_id === S.user.id; const note = Presence.note(p.user_id);
     return `<div class="lk-person" data-person="${p.user_id}"><span class="lk-av">${av(p.user_id, p.display_name)}${Presence.dot(p.user_id)}</span>
       <span class="lk-pn"><b>${esc(p.display_name)}${me && p.display_name !== 'You' ? ' <small>(You)</small>' : ''}</b><small class="lk-pst">${esc(Presence.text(p.user_id))}${note ? ` · ${esc(note)}` : ''}</small></span>
-      ${p.extension ? `<span class="lk-ext">Ext. ${p.extension}</span>` : '<span class="lk-ext"></span>'}
-      ${actions && !me && plus() ? `<button class="lk-call" data-callp="${p.user_id}" aria-label="Call ${esc(p.display_name)}" title="Call">${ic('phone')}</button>` : ''}</div>`;
+      ${CALLS_ON ? (p.extension ? `<span class="lk-ext">Ext. ${p.extension}</span>` : '<span class="lk-ext"></span>') : ''}
+      ${actions && !me && canCall() ? `<button class="lk-call" data-callp="${p.user_id}" aria-label="Call ${esc(p.display_name)}" title="Call">${ic('phone')}</button>` : ''}</div>`;
   }
   // a small row of settings: what it is, what it says now, and a button
   const setRow = (icon, title, sub, btn = '') => `<div class="lk-srow">${ic(icon)}<span><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span>${btn}</div>`;
@@ -3189,10 +3192,10 @@
           <div class="lk-colside">${plus() ? card(`${ic('grid')} Keypad`, dialHtml('vd'), 'lk-qd') : card('', '<p class="muted">Riyeser Link Chat is paused, so calls are paused too.</p><button class="btn" id="qcup">How to turn it back on</button>')}</div></div>`;
     }
     if (k === 'people') {
-      return `<p class="lk-sub">Everyone at ${esc(S.team.name)}: their status and extension.</p>
-        <input class="lk-find" id="cfind" placeholder="Search name or extension" aria-label="Search people" value="${esc(S.cq || '')}">
+      return `<p class="lk-sub">Everyone at ${esc(S.team.name)}${CALLS_ON ? ': their status and extension' : ', and whether they\'re free to chat'}.</p>
+        <input class="lk-find" id="cfind" placeholder="${CALLS_ON ? 'Search name or extension' : 'Search people'}" aria-label="Search people" value="${esc(S.cq || '')}">
         <div class="lk-dir" id="cdir">${S.people.map((p) => `<div class="lk-drow" data-name="${esc(p.display_name.toLowerCase())} ${p.extension || ''}">${personRow(p, false)}<span class="lk-job">${esc(p.role === 'owner' ? 'Owner' : jobName(p.job_role))}</span>
-          <span class="lk-dact">${p.user_id !== S.user.id ? `<button class="btn sm" data-dmp="${p.user_id}">${ic('chat')} Message</button>${plus() ? `<button class="btn sm" data-callp="${p.user_id}">${ic('phone')} Call</button>` : ''}` : ''}</span></div>`).join('')}</div>
+          <span class="lk-dact">${p.user_id !== S.user.id ? `<button class="btn sm" data-dmp="${p.user_id}">${ic('chat')} Message</button>${canCall() ? `<button class="btn sm" data-callp="${p.user_id}">${ic('phone')} Call</button>` : ''}` : ''}</span></div>`).join('')}</div>
         ${groups().length ? `<h2 class="lk-h2">Ring groups</h2><div class="lk-dir">${groups().map((g) => `<div class="lk-drow"><div class="lk-person"><span class="lk-chic">${ic('branch')}</span><span class="lk-pn"><b>${esc(g.name)}</b><small class="lk-pst">${esc(groupWho(g))}</small></span>${g.extension ? `<span class="lk-ext">Ext. ${g.extension}</span>` : ''}</div><span class="lk-job"></span><span class="lk-dact">${plus() ? `<button class="btn sm" data-callgroup="${esc(g.id)}">${ic('phone')} Call</button>` : ''}</span></div>`).join('')}</div>` : ''}`;
     }
     if (k === 'channels') {
@@ -3221,11 +3224,11 @@
     const role = S.team.role === 'owner' ? 'Owner' : S.team.role === 'admin' ? 'Admin' : jobName(me.job_role || 'staff');
     return `<div class="lk-set">
       ${card('', `<div class="lk-me"><span class="lk-av">${av(S.user.id, me.display_name || 'You', 'big')}${Presence.dot(S.user.id).replace('class="pd', 'class="pd pd-me')}</span>
-        <span><b>${esc(me.display_name || 'You')}</b><small>${esc(S.user.email || '')} · ${esc(role)}${me.extension ? ` · Ext. ${me.extension}` : ''}</small></span>
+        <span><b>${esc(me.display_name || 'You')}</b><small>${esc(S.user.email || '')} · ${esc(role)}${CALLS_ON && me.extension ? ` · Ext. ${me.extension}` : ''}</small></span>
         <button class="btn sm" id="set-prof">${ic('edit')} Edit</button></div>`, '', 'setme')}
       ${card('Your status', setRow('user', esc(Presence.text(S.user.id)), CALLS_ON ? 'Calls don\'t ring you while you\'re Busy, At lunch or Unavailable.' : 'Shows your team whether you\'re free to chat.', '<button class="btn sm" id="set-status">Change</button>'))}
-      ${card('Notifications', `${setRow('bell', 'Incoming calls', np === 'granted' ? 'Shown on this device, even when Riyeser Link Chat is behind other windows.' : np === 'denied' ? 'Blocked in this browser. Allow them in the site settings.' : np === 'unsupported' ? 'This browser can\'t show them.' : 'Allow them so you see who\'s calling.',
-          np === 'default' ? '<button class="btn sm" id="set-notif">Allow</button>' : '')}
+      ${card('Notifications', `${CALLS_ON ? setRow('bell', 'Incoming calls', np === 'granted' ? 'Shown on this device, even when Riyeser Link Chat is behind other windows.' : np === 'denied' ? 'Blocked in this browser. Allow them in the site settings.' : np === 'unsupported' ? 'This browser can\'t show them.' : 'Allow them so you see who\'s calling.',
+          np === 'default' ? '<button class="btn sm" id="set-notif">Allow</button>' : '') : ''}
         ${setRow('mute', 'Quiet chats', 'Mute a chat from its ⋯ menu: its messages won\'t add to your unread count.')}`)}
       ${card('Appearance', setRow('palette', 'Theme and colour', esc(look), '<button class="btn sm" id="set-look">Change</button>'))}
       ${card('Sign-in and security', `${needs2step() ? '<button class="mfa-nag" id="mfanag">🔐 Owners and admins need <b>two-step sign-in</b> to use Management. <u>Turn it on (2 minutes)</u></button>' : ''}
@@ -3281,7 +3284,7 @@
     return {
       business: { name: t.name, code: t.company_code || '', legal_name: t.legal_name || '', tax_number: t.tax_number || '', address: t.address || '', phone: t.phone || '', email: t.email || '', country: t.country || '', require_approval: t.require_approval !== false },
       me: { id: S.user.id, name: me.display_name || '', email: S.user.email || '', role: t.role },
-      people: S.people.map((p) => ({ id: p.user_id, name: p.display_name, role: p.role, job: p.job_role || 'staff', ext: p.extension == null ? '' : String(p.extension) })),
+      people: S.people.map((p) => ({ id: p.user_id, name: p.display_name, role: p.role, job: p.job_role || 'staff', ext: !CALLS_ON || p.extension == null ? '' : String(p.extension) })),
       requests: real.map((r) => ({ id: r.id, name: r.display_name || '', email: r.email || '', branchId: r.branch_id || null, note: r.note || '', at: r.created_at })),
       branches: S.branches.map((x) => ({ id: x.id, name: x.name, ext: x.extension == null ? '' : String(x.extension), people: x.people || [] })),
       pcs: arr(d.devs) && d.devs.map((x) => ({ id: x.id, name: x.device_name || 'A PC', userId: x.user_id, platform: x.platform || '', version: x.app_version || '', linkedAt: x.linked_at || null, lastSeen: x.last_seen,
@@ -3611,7 +3614,7 @@
       const pinned = S.pinned.includes(c.id); const mu = muted(c.id);
       body = `<div class="lk-info">${c.kind === 'dm' ? `<div class="lk-icard"><span class="lk-av big">${av(o, nameOf(o), 'big')}${Presence.dot(o)}</span><b>${esc(nameOf(o))}</b><small>${esc(Presence.text(o))}${extOf(o) ? ` · Ext. ${extOf(o)}` : ''}</small>
             ${Presence.note(o) ? `<small class="lk-inote">“${esc(Presence.note(o))}”</small>` : ''}
-            ${plus() ? `<div class="row2"><button class="btn sm lk-greenb" data-callp="${o}">${ic('phone')} Call</button><button class="btn sm" data-vidp="${o}">${ic('video')} Video</button></div>` : ''}</div>`
+            ${canCall() ? `<div class="row2"><button class="btn sm lk-greenb" data-callp="${o}">${ic('phone')} Call</button><button class="btn sm" data-vidp="${o}">${ic('video')} Video</button></div>` : ''}</div>`
           : `<div class="lk-icard"><span class="lk-chic big">${c.kind === 'private' ? ic('lock') : ic('hash')}</span><b>${esc(c.name)}</b><small>${esc(c.topic || (c.kind === 'private' ? 'Private chat' : 'Everyone in the team'))}</small></div>`}
           <div class="lk-iacts"><button class="btn sm" id="ipin">${ic('pin')} ${pinned ? 'Unpin' : 'Pin'}</button>${S.cprefsOff ? '' : `<button class="btn sm" id="imute">${ic('mute')} ${mu ? 'Unmute' : 'Mute'}</button>`}
             ${c.kind !== 'dm' ? `<button class="btn sm" id="iset" aria-haspopup="menu" aria-label="Channel settings: rename, topic, members, archive" title="Channel settings">${ic('cog')} Settings</button>` : ''}</div>
@@ -3770,7 +3773,7 @@
     const others = S.people.filter((p) => p.user_id !== S.user.id);
     modal(`<h3>New chat</h3><p>Choose one person for a direct message, or a few for a private group chat.</p>
       <input class="lk-find" id="ncq" placeholder="Search people…" aria-label="Search people" autocomplete="off">
-      <form id="ncf"><div class="pick" id="ncl">${others.map((p) => `<label class="pk" data-n="${esc(p.display_name.toLowerCase())}"><input type="checkbox" name="p" value="${p.user_id}"><span class="lk-av">${av(p.user_id, p.display_name)}${Presence.dot(p.user_id)}</span><span>${esc(p.display_name)}<small class="lk-pst">${esc(Presence.text(p.user_id))}</small></span>${p.extension ? `<small>Ext. ${p.extension}</small>` : ''}</label>`).join('') || '<p class="muted" style="padding:8px">Invite your team first.</p>'}</div>
+      <form id="ncf"><div class="pick" id="ncl">${others.map((p) => `<label class="pk" data-n="${esc(p.display_name.toLowerCase())}"><input type="checkbox" name="p" value="${p.user_id}"><span class="lk-av">${av(p.user_id, p.display_name)}${Presence.dot(p.user_id)}</span><span>${esc(p.display_name)}<small class="lk-pst">${esc(Presence.text(p.user_id))}</small></span>${CALLS_ON && p.extension ? `<small>Ext. ${p.extension}</small>` : ''}</label>`).join('') || '<p class="muted" style="padding:8px">Invite your team first.</p>'}</div>
       <label class="f" id="ncname" hidden><span>Name for the group chat</span><input name="name" maxlength="40" placeholder="e.g. hill-rd-site"></label>
       <div class="mfoot"><button type="button" class="btn" id="ncch" style="margin-right:auto">${ic('hash')} New channel instead</button><button type="button" class="btn" id="cl">Cancel</button><button class="btn p" id="ncgo" disabled>Start chat</button></div></form>`, (d, close) => {
       d.querySelector('#cl').onclick = close; d.querySelector('#ncch').onclick = () => { close(); addChannel(); };
@@ -3811,7 +3814,7 @@
       <div class="copyrow"><input id="il" readonly value="${esc(link())}"><button class="btn p" id="cp">Copy</button></div>
       <p style="margin:14px 0 0">Or give them the code: <span class="code" id="ic">${esc(S.team.invite_code)}</span></p>
       ${S.branches.length ? `<p style="margin:16px 0 6px"><b>Joining a branch?</b> Use its code instead: they're put in that branch and given the next extension.</p>
-      <div class="brcodes">${S.branches.map((b) => `<div><span>${esc(b.name)}${b.extension ? ` · ${b.extension}` : ''}</span><span class="code sm">${esc(b.code || '')}</span></div>`).join('')}</div>` : ''}
+      <div class="brcodes">${S.branches.map((b) => `<div><span>${esc(b.name)}${CALLS_ON && b.extension ? ` · ${b.extension}` : ''}</span><span class="code sm">${esc(b.code || '')}</span></div>`).join('')}</div>` : ''}
       <div class="mfoot">${admin ? '<button class="btn" id="nc" title="The old link stops working">New code</button>' : ''}<button class="btn" id="cl">Done</button></div>`, (d, close) => {
       d.querySelector('#cp').onclick = async () => { try { await navigator.clipboard.writeText(link()); d.querySelector('#cp').textContent = 'Copied'; } catch { d.querySelector('#il').select(); } };
       d.querySelector('#cl').onclick = close;
@@ -4100,14 +4103,14 @@
 
   // Owners and admins: branches, who's in each, their join codes, and everyone's extension.
   function manageBranches() {
-    const body = () => `<h3>Branches and extensions</h3><p>Each branch has its own join code: staff who join with it go straight into that branch with the next extension.${Array.isArray(S.groups) ? ' Who answers each branch\'s number is chosen in <button type="button" class="linkbtn" id="brrg">Ring groups</button>: being in a branch doesn\'t make someone ring.' : ''}</p>
-      ${S.branches.map((b) => `<details class="brm"><summary><b>${esc(b.name)}</b>${b.extension ? ` · ${b.extension}` : ''} <span class="code sm">${esc(b.code || '')}</span></summary>
+    const body = () => `<h3>${CALLS_ON ? 'Branches and extensions' : 'Branches'}</h3><p>${CALLS_ON ? 'Each branch has its own join code: staff who join with it go straight into that branch with the next extension.' : 'Each branch has its own code: someone who asks to join with it goes into that branch once you approve them.'}${Array.isArray(S.groups) ? ' Who answers each branch\'s number is chosen in <button type="button" class="linkbtn" id="brrg">Ring groups</button>: being in a branch doesn\'t make someone ring.' : ''}</p>
+      ${S.branches.map((b) => `<details class="brm"><summary><b>${esc(b.name)}</b>${CALLS_ON && b.extension ? ` · ${b.extension}` : ''} <span class="code sm">${esc(b.code || '')}</span></summary>
         <div class="pick">${S.people.map((p) => `<label class="pk"><input type="checkbox" data-br="${b.id}" value="${p.user_id}"${b.people.includes(p.user_id) ? ' checked' : ''}>${av(p.user_id, p.display_name)}<span>${esc(p.display_name)}</span></label>`).join('')}</div>
         <div class="row2"><button class="btn sm" data-save="${b.id}">Save who's in it</button><button class="btn sm" data-code="${b.id}">New join code</button></div></details>`).join('')}
-      <form id="nb" class="row2" style="margin-top:10px"><input name="name" required maxlength="60" placeholder="New branch, e.g. Nadi branch" class="inl"><button class="btn sm">+ Add branch</button></form>
-      <h4 style="margin:18px 0 6px">Extensions</h4>
+      <form id="nb" class="row2" style="margin-top:10px"><input name="name" required maxlength="60" placeholder="New branch, e.g. Parramatta branch" class="inl"><button class="btn sm">+ Add branch</button></form>
+      ${CALLS_ON ? `<h4 style="margin:18px 0 6px">Extensions</h4>
       <div class="exts">${S.people.map((p) => `<label>${av(p.user_id, p.display_name)}<span>${esc(p.display_name)}</span><input type="number" min="10" max="9999" value="${p.extension || ''}" data-ext="${p.user_id}" aria-label="Extension for ${esc(p.display_name)}"></label>`).join('')}</div>
-      <div class="mfoot"><button class="btn" id="cl">Close</button><button class="btn p" id="sx">Save extensions</button></div>`;
+      <div class="mfoot"><button class="btn" id="cl">Close</button><button class="btn p" id="sx">Save extensions</button></div>` : `<div class="mfoot"><button class="btn" id="cl">Close</button></div>`}`;
     modal(body(), function wire(d, close) {
       const refresh = async () => { [S.people, S.branches, S.groups] = await Promise.all([api.people(S.team.id), api.branches(S.team.id), api.ringGroups(S.team.id).catch(() => null)]); renderSide();
         d.querySelector('.mcard').innerHTML = body(); wire(d, close); };
@@ -4120,7 +4123,7 @@
         await api.setBranchPeople(br.id, now.filter((u) => !br.people.includes(u)), br.people.filter((u) => !now.includes(u))); }));
       d.querySelectorAll('[data-code]').forEach((b) => b.onclick = async () => { if (await ask('Make a new join code for this branch? The old one stops working.', { yes: 'Make a new code' })) run(() => api.newBranchCode(b.dataset.code)); });
       d.querySelector('#nb').onsubmit = (e) => { e.preventDefault(); const nm = String(new FormData(e.target).get('name')).trim(); if (nm) run(() => api.createBranch(S.team.id, nm)); };
-      d.querySelector('#sx').onclick = () => run(async () => {
+      if (d.querySelector('#sx')) d.querySelector('#sx').onclick = () => run(async () => {
         for (const i of d.querySelectorAll('[data-ext]')) {
           const p = S.people.find((x) => x.user_id === i.dataset.ext); const v = i.value ? Number(i.value) : null;
           if ((p.extension || null) !== v) await api.setExtension(S.team.id, p.user_id, v);
