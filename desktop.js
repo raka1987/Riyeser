@@ -34,7 +34,11 @@ module.exports = function desktop(app, h) {
   }
   app.locals.backup = backup;
 
-  app.get('/api/public/setup', (req, res) => res.json({ setup_needed: setupNeeded(), desktop: DESKTOP }));
+  // 2.8.0 the country is chosen on the first-run screen: Australia unless Riyeser Central already said where the business is
+  // (owner, 3 Dec 2026: Australia first, not Fiji first). Fiji is also the "enter your own tax brackets" choice.
+  const FUNDS = require('./funds');
+  const suggested = () => { const s = getSettings(); return s.country_from_central === '1' ? FUNDS.countryOf(s.payroll_country).id : 'AU'; };
+  app.get('/api/public/setup', (req, res) => res.json({ setup_needed: setupNeeded(), desktop: DESKTOP, ...(setupNeeded() ? { country: suggested(), countries: FUNDS.IDS.map(id => ({ id, name: FUNDS.countryOf(id).name })) } : {}) }));
   // first run of the desktop program: the owner chooses the Super admin's name, username and password
   app.post('/api/public/setup', wrap((req, res) => {
     if (!setupNeeded()) bad('Already set up. Log in.');
@@ -45,6 +49,9 @@ module.exports = function desktop(app, h) {
     const admin = db.prepare("SELECT id FROM users WHERE role = 'admin' ORDER BY id LIMIT 1").get();
     db.prepare('UPDATE users SET name = ?, username = ?, password_hash = ?, position = ? WHERE id = ?').run(name, username, hashPassword(pw), str(b.position, 60) || 'Director', admin.id);
     if (b.company_name) setSetting('company_name', str(b.company_name, 80));
+    const want = String(b.country || suggested()).toUpperCase(), now = getSettings();
+    if (!FUNDS.COUNTRIES[want]) bad('Choose the country where you pay staff.');
+    if (want !== FUNDS.countryOf(now.payroll_country).id) for (const [k, v] of Object.entries(FUNDS.presetFor(want, now, now.payroll_country, String(b.timezone || '')))) setSetting(k, v);
     setSetting('setup_done', '1');
     res.json({ ok: true, username });
   }));

@@ -91,7 +91,9 @@ module.exports = function mailer(app, h) {
     <p style="color:#aaa;font-size:11px;margin:8px 0 0">Sent with Riyeser Payroll</p></div></div>`;
   };
   // M7: thousands separators, as on screen (FJ$1,500.00)
-  const money = v => `${getSettings().currency === 'FJD' ? 'FJ$' : getSettings().currency + ' '}${(+v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const CUR_SIGN = { AUD: '$', NZD: '$', FJD: 'FJ$', USD: 'US$' };   // as public/common.js
+  const money = v => { const c = getSettings().currency || 'AUD'; return `${+v < 0 ? '−' : ''}${CUR_SIGN[c] || c + ' '}${Math.abs(+v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; };
+  const RP = require(require('path').join(__dirname, 'public', 'payslip.js'));   // the one payslip design (2.8.0)
   const t12 = t => { const [hh, mm] = String(t || '0:0').split(':').map(Number); return `${((hh + 11) % 12) + 1}:${String(mm).padStart(2, '0')}${hh < 12 ? 'am' : 'pm'}`; };
   const dLong = d => new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
   const table = rows => `<table style="width:100%;border-collapse:collapse;margin:10px 0">${rows.filter(Boolean).map(([k, v]) => `<tr><td style="padding:6px 0;color:#666;width:40%">${k}</td><td style="padding:6px 0"><b>${v}</b></td></tr>`).join('')}</table>`;
@@ -114,6 +116,15 @@ module.exports = function mailer(app, h) {
   const localNow = () => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: tz(), year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, weekday: 'short' }).formatToParts(new Date()).map(x => [x.type, x.value]));
     return { date: `${p.year}-${p.month}-${p.day}`, hm: `${p.hour === '24' ? '00' : p.hour}:${p.minute}`, wd: p.weekday }; };
   const addD = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+  // 2.8.0 every report: the same clean design as the payslip (public/payslip.js): the business, the report's name and
+  // dates, then tables with small grey headings, hairlines and bold totals. Inline styles only (email-safe).
+  function reportHead(title, sub) {
+    const b = brandNow() || {}, name = b.name || getSettings().company_name || '';
+    return `<table role="presentation" style="width:100%;border-collapse:collapse;margin:0 0 14px;border-bottom:2px solid #0f1d3d;font-family:'Segoe UI',Inter,Arial,sans-serif"><tr>
+      <td style="padding:0 0 10px;vertical-align:bottom"><div style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#1e3a8a;font-weight:700">${esc(name)}</div>
+        <div style="font-size:22px;font-weight:700;color:#0f1d3d;margin-top:2px">${title}</div></td>
+      <td style="padding:0 0 10px;vertical-align:bottom;text-align:right;font-size:13px;color:#5b6780;white-space:nowrap">${sub}<br><span style="font-size:11px">Printed ${esc(dLong(localNow().date))}</span></td></tr></table>`;
+  }
   function timesheetReport(from, to) {
     let rules = []; try { rules = (JSON.parse(getSettings().payroll_breaks || '[]') || []).filter(r => +r.after_hours > 0 && +r.minutes > 0); } catch { }
     const hrs = t => t.clock_out ? Math.max(0, (Date.parse(t.clock_out + 'Z') - Date.parse(t.clock_in + 'Z')) / 36e5) : 0;
@@ -121,9 +132,9 @@ module.exports = function mailer(app, h) {
     const rows = db.prepare(`SELECT t.*, u.name FROM timesheets t JOIN users u ON u.id = t.user_id WHERE substr(t.clock_in,1,10) BETWEEN ? AND ? AND COALESCE(u.on_timeclock, 1) = 1 ORDER BY u.name, t.clock_in`).all(from, to);
     const per = {}; for (const t of rows) { const p = per[t.name] || (per[t.name] = { shifts: 0, h: 0, b: 0, open: 0 }); p.shifts++; p.h += hrs(t); p.b += brk(t); if (!t.clock_out) p.open++; }
     const f2 = n => n.toFixed(2);
-    return { subject: `Timesheets: ${dLong(from)} – ${dLong(to)}`, html: `<h2 style="margin:0 0 6px">Weekly timesheets</h2><p style="color:#666;margin:0 0 10px">${dLong(from)} – ${dLong(to)}</p>
-      ${Object.keys(per).length ? `<table style="width:100%;border-collapse:collapse"><tr style="text-align:left;color:#666"><th style="padding:4px 0">Staff</th><th>Shifts</th><th>Hours</th><th>Unpaid breaks</th><th>Paid hours</th></tr>
-      ${Object.entries(per).map(([n, p]) => `<tr><td style="padding:5px 0;border-top:1px solid #eee"><b>${esc(n)}</b>${p.open ? ` <span style="color:#b3261e">(${p.open} not clocked out)</span>` : ''}</td><td style="border-top:1px solid #eee">${p.shifts}</td><td style="border-top:1px solid #eee">${f2(p.h)}</td><td style="border-top:1px solid #eee">${p.b ? '−' + f2(p.b) : '—'}</td><td style="border-top:1px solid #eee"><b>${f2(p.h - p.b)}</b></td></tr>`).join('')}</table>`
+    return { subject: `Timesheets: ${dLong(from)} – ${dLong(to)}`, html: `${reportHead('Weekly timesheets', `${dLong(from)} – ${dLong(to)}`)}
+      ${Object.keys(per).length ? `<table style="width:100%;border-collapse:collapse"><tr style="text-align:left;color:#5b6780"><th style="padding:4px 0">Staff</th><th>Shifts</th><th>Hours</th><th>Unpaid breaks</th><th>Paid hours</th></tr>
+      ${Object.entries(per).map(([n, p]) => `<tr><td style="padding:5px 0;border-top:1px solid #e2e6ec"><b>${esc(n)}</b>${p.open ? ` <span style="color:#b3261e">(${p.open} not clocked out)</span>` : ''}</td><td style="border-top:1px solid #e2e6ec">${p.shifts}</td><td style="border-top:1px solid #e2e6ec">${f2(p.h)}</td><td style="border-top:1px solid #e2e6ec">${p.b ? '−' + f2(p.b) : '—'}</td><td style="border-top:1px solid #e2e6ec"><b>${f2(p.h - p.b)}</b></td></tr>`).join('')}</table>`
       : '<p>No shifts recorded.</p>'}` };
   }
   // Daily timesheets: every shift that day (in / out, hours, unpaid break, paid hours) and who is still clocked in
@@ -132,13 +143,13 @@ module.exports = function mailer(app, h) {
     const hrs = t => t.clock_out ? Math.max(0, (Date.parse(t.clock_out + 'Z') - Date.parse(t.clock_in + 'Z')) / 36e5) : 0;
     const brk = t => { const h = hrs(t); const r = rules.filter(x => h > +x.after_hours).sort((a, b) => b.minutes - a.minutes)[0]; return r ? Math.min(h, r.minutes / 60) : 0; };
     const rows = db.prepare(`SELECT t.*, u.name FROM timesheets t JOIN users u ON u.id = t.user_id WHERE substr(t.clock_in,1,10) = ? AND COALESCE(u.on_timeclock, 1) = 1 ORDER BY u.name, t.clock_in`).all(day);
-    const td = 'style="padding:5px 0;border-top:1px solid #eee"', f2 = n => n.toFixed(2);
+    const td = 'style="padding:5px 0;border-top:1px solid #e2e6ec"', f2 = n => n.toFixed(2);
     const total = rows.reduce((a, t) => a + hrs(t) - brk(t), 0), open = rows.filter(t => !t.clock_out);
-    return { subject: `Timesheets today: ${dLong(day)} — ${rows.length} shift${rows.length === 1 ? '' : 's'}`, html: `<h2 style="margin:0 0 6px">Daily timesheets</h2><p style="color:#666;margin:0 0 10px">${dLong(day)}</p>
-      ${rows.length ? `<table style="width:100%;border-collapse:collapse"><tr style="text-align:left;color:#666"><th style="padding:4px 0">Staff</th><th>In</th><th>Out</th><th>Hours</th><th>Unpaid break</th><th>Paid hours</th></tr>
-      ${rows.map(t => `<tr><td ${td}><b>${esc(t.name)}</b>${t.notes ? `<div style="color:#888;font-size:12px">${esc(t.notes)}</div>` : ''}</td><td ${td}>${t12(t.clock_in.slice(11, 16))}</td>
+    return { subject: `Timesheets today: ${dLong(day)} — ${rows.length} shift${rows.length === 1 ? '' : 's'}`, html: `${reportHead('Daily timesheets', dLong(day))}
+      ${rows.length ? `<table style="width:100%;border-collapse:collapse"><tr style="text-align:left;color:#5b6780"><th style="padding:4px 0">Staff</th><th>In</th><th>Out</th><th>Hours</th><th>Unpaid break</th><th>Paid hours</th></tr>
+      ${rows.map(t => `<tr><td ${td}><b>${esc(t.name)}</b>${t.notes ? `<div style="color:#5b6780;font-size:12px">${esc(t.notes)}</div>` : ''}</td><td ${td}>${t12(t.clock_in.slice(11, 16))}</td>
         <td ${td}>${t.clock_out ? t12(t.clock_out.slice(11, 16)) : '<b style="color:#b3261e">still clocked in</b>'}</td><td ${td}>${t.clock_out ? f2(hrs(t)) : '—'}</td><td ${td}>${brk(t) ? '−' + Math.round(brk(t) * 60) + ' min' : '—'}</td><td ${td}><b>${t.clock_out ? f2(hrs(t) - brk(t)) : '—'}</b></td></tr>`).join('')}
-      <tr><td style="padding:8px 0;border-top:2px solid #333" colspan="5"><b>Total paid hours</b></td><td style="padding:8px 0;border-top:2px solid #333"><b>${f2(total)}</b></td></tr></table>
+      <tr><td style="padding:8px 0;border-top:2px solid #0f1d3d" colspan="5"><b>Total paid hours</b></td><td style="padding:8px 0;border-top:2px solid #0f1d3d"><b>${f2(total)}</b></td></tr></table>
       ${open.length ? `<p style="color:#b3261e"><b>${open.length} still clocked in:</b> ${open.map(t => esc(t.name)).join(', ')}. Make sure they clock out.</p>` : ''}`
       : '<p>No shifts recorded today.</p>'}` };
   }
@@ -165,20 +176,31 @@ module.exports = function mailer(app, h) {
     res.json({ ok: true, sent_to: to });
   }));
 
+  // 2.8.0 the shifts, one group per person (their name once, then their days, then their total): numbers on the right
+  function shiftTable(rows, hrs, brk, grouped) {
+    const TH = (t, r) => `<th style="padding:6px 8px;text-align:${r ? 'right' : 'left'};font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:#5b6780;font-weight:600;border-bottom:1.5px solid #e2e6ec">${t}</th>`;
+    const TD = (x, r, extra = '') => `<td style="padding:6px 8px;border-bottom:1px solid #e2e6ec;${r ? 'text-align:right;font-variant-numeric:tabular-nums;' : ''}${extra}">${x}</td>`;
+    const f2 = n => n.toFixed(2), day = d => new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+    const by = {}; for (const t of rows) (by[t.name] = by[t.name] || []).push(t);
+    let grand = 0;
+    const body = Object.keys(by).sort().map(n => { const list = by[n], tot = list.reduce((a, t) => a + (t.clock_out ? hrs(t) - brk(t) : 0), 0); grand += tot;
+      return (grouped ? `<tr><td colspan="6" style="padding:12px 8px 4px;font-weight:700;color:#0f1d3d;font-size:14px">${esc(n)}</td></tr>` : '')
+        + list.map(t => `<tr>${TD(day(t.clock_in.slice(0, 10)))}${TD(t12(t.clock_in.slice(11, 16)))}${TD(t.clock_out ? t12(t.clock_out.slice(11, 16)) : '<b style="color:#b42318">still clocked in</b>')}${TD(t.clock_out ? f2(hrs(t)) : '—', 1)}${TD(brk(t) ? '−' + Math.round(brk(t) * 60) + ' min' : '—', 1, 'color:#5b6780;')}${TD(t.clock_out ? f2(hrs(t) - brk(t)) : '—', 1, 'font-weight:600;color:#0f1d3d;')}</tr>`).join('')
+        + (grouped ? `<tr><td colspan="5" style="padding:6px 8px 10px;color:#5b6780">${list.length} shift${list.length === 1 ? '' : 's'}</td><td style="padding:6px 8px 10px;text-align:right;font-weight:700;color:#0f1d3d">${f2(tot)}</td></tr>` : ''); }).join('');
+    return `<table role="presentation" style="width:100%;border-collapse:collapse;font-size:13px;font-family:'Segoe UI',Inter,Arial,sans-serif"><tr>${TH('Date')}${TH('In')}${TH('Out')}${TH('Hours', 1)}${TH('Unpaid break', 1)}${TH('Paid hours', 1)}</tr>${body}
+      <tr><td colspan="5" style="padding:10px 8px;border-top:2px solid #0f1d3d;font-weight:700;color:#0f1d3d">Total paid hours</td><td style="padding:10px 8px;border-top:2px solid #0f1d3d;text-align:right;font-weight:700;color:#0f1d3d">${f2(grand)}</td></tr></table>`;
+  }
   function periodTimesheet(from, to, userId, { withPay = false } = {}) {
     let rules = []; try { rules = (JSON.parse(getSettings().payroll_breaks || '[]') || []).filter(r => +r.after_hours > 0 && +r.minutes > 0); } catch { }
     const hrs = t => t.clock_out ? Math.max(0, (Date.parse(t.clock_out + 'Z') - Date.parse(t.clock_in + 'Z')) / 36e5) : 0;
     const brk = t => { const h = hrs(t); const r = rules.filter(x => h > +x.after_hours).sort((a, b) => b.minutes - a.minutes)[0]; return r ? Math.min(h, r.minutes / 60) : 0; };
     const rows = db.prepare(`SELECT t.*, u.name FROM timesheets t JOIN users u ON u.id = t.user_id WHERE substr(t.clock_in,1,10) BETWEEN ? AND ? ${userId ? 'AND t.user_id = ?' : 'AND COALESCE(u.on_timeclock, 1) = 1'} ORDER BY u.name, t.clock_in`).all(...[from, to, ...(userId ? [userId] : [])]);
-    const td = 'style="padding:5px 0;border-top:1px solid #eee"', f2 = n => n.toFixed(2), who = userId ? (rows[0] ? rows[0].name : (db.prepare('SELECT name FROM users WHERE id = ?').get(userId) || {}).name) : 'All staff';
+    const td = 'style="padding:5px 0;border-top:1px solid #e2e6ec"', f2 = n => n.toFixed(2), who = userId ? (rows[0] ? rows[0].name : (db.prepare('SELECT name FROM users WHERE id = ?').get(userId) || {}).name) : 'All staff';
     const per = {}; for (const t of rows) per[t.name] = (per[t.name] || 0) + hrs(t) - brk(t);
-    return { rows: rows.length, subject: `Timesheet: ${who}, ${dLong(from)}${from !== to ? ' – ' + dLong(to) : ''}`, html: `<h2 style="margin:0 0 6px">Timesheet: ${esc(who)}</h2><p style="color:#666;margin:0 0 10px">${dLong(from)}${from !== to ? ' – ' + dLong(to) : ''}</p>
-      ${rows.length ? `<table style="width:100%;border-collapse:collapse"><tr style="text-align:left;color:#666"><th style="padding:4px 0">Date</th>${userId ? '' : '<th>Staff</th>'}<th>In</th><th>Out</th><th>Hours</th><th>Unpaid break</th><th>Paid hours</th></tr>
-      ${rows.map(t => `<tr><td ${td}>${new Date(t.clock_in.slice(0, 10) + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })}</td>${userId ? '' : `<td ${td}><b>${esc(t.name)}</b></td>`}
-        <td ${td}>${t12(t.clock_in.slice(11, 16))}</td><td ${td}>${t.clock_out ? t12(t.clock_out.slice(11, 16)) : '<b style="color:#b3261e">still clocked in</b>'}</td><td ${td}>${t.clock_out ? f2(hrs(t)) : '—'}</td>
-        <td ${td}>${brk(t) ? '−' + Math.round(brk(t) * 60) + ' min' : '—'}</td><td ${td}><b>${t.clock_out ? f2(hrs(t) - brk(t)) : '—'}</b></td></tr>`).join('')}</table>
+    return { rows: rows.length, subject: `Timesheet: ${who}, ${dLong(from)}${from !== to ? ' – ' + dLong(to) : ''}`, html: `${reportHead(`Timesheet: ${esc(who)}`, `${dLong(from)}${from !== to ? ' – ' + dLong(to) : ''}`)}
+      ${rows.length ? `${shiftTable(rows, hrs, brk, !userId)}
       ${weeklyHtml(rows, hrs, brk)}
-      ${withPay ? payHtml(from, to, userId) : `<h3 style="margin:14px 0 4px;font-size:15px">Paid hours</h3>${table(Object.entries(per).map(([n, h]) => [esc(n), f2(h)]))}`}` : '<p>No shifts in this period.</p>'}` };
+      ${withPay ? payHtml(from, to, userId) : `<h3 style="margin:18px 0 6px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#1e3a8a">Paid hours</h3>${table(Object.entries(per).map(([n, h]) => [esc(n), f2(h)]))}`}` : '<p>No shifts in this period.</p>'}` };
   }
   // week by week (from the pay day): each person's paid hours per day, days worked, the week's total, running total
   function weeklyHtml(rows, hrs, brk) {
@@ -187,16 +209,16 @@ module.exports = function mailer(app, h) {
     const W = {};
     for (const t of rows) { if (!t.clock_out) continue; const d = t.clock_in.slice(0, 10), w = wkOf(d); const p = ((W[w] = W[w] || {})[t.name] = W[w][t.name] || {}); p[d] = (p[d] || 0) + hrs(t) - brk(t); }
     const keys = Object.keys(W).sort(); if (!keys.length) return '';
-    const th = 'style="text-align:right;padding:4px 5px;font-weight:normal;color:#666"', td = 'style="text-align:right;padding:5px;border-top:1px solid #eee"';
+    const th = 'style="text-align:right;padding:4px 5px;font-weight:normal;color:#5b6780"', td = 'style="text-align:right;padding:5px;border-top:1px solid #e2e6ec"';
     let run = 0;
-    return `<h3 style="margin:16px 0 6px;font-size:15px">Days and hours worked (paid hours)</h3>` + keys.map(w => {
+    return `<h3 style="margin:18px 0 6px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#1e3a8a">Days and hours worked (paid hours)</h3>` + keys.map(w => {
       const days = Array.from({ length: 7 }, (_, i) => addD(w, i)), people = Object.keys(W[w]).sort();
       const wt = people.reduce((a, n) => a + Object.values(W[w][n]).reduce((x, y) => x + y, 0), 0); run += wt;
-      return `<table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:10px"><tr><th style="text-align:left;padding:4px 0">Week of ${new Date(w + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}</th>
+      return `<table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:10px"><tr><th style="text-align:left;padding:4px 0;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:#5b6780;font-weight:600;border-bottom:1.5px solid #e2e6ec">Week of ${new Date(w + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}</th>
         ${days.map(d => `<th ${th}>${new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' })}<br>${+d.slice(8)}</th>`).join('')}<th ${th}>Days</th><th ${th}>Hours</th></tr>
         ${people.map(n => { const p = W[w][n], tot = Object.values(p).reduce((x, y) => x + y, 0);
-          return `<tr><td style="padding:5px 0;border-top:1px solid #eee"><b>${esc(n)}</b></td>${days.map(d => `<td ${td}>${p[d] ? p[d].toFixed(2) : '—'}</td>`).join('')}<td ${td}>${Object.keys(p).length}</td><td ${td}><b>${tot.toFixed(2)}</b></td></tr>`; }).join('')}
-        <tr><td colspan="8" style="padding:6px 0;border-top:2px solid #333;color:#666">Week total · running total</td><td style="text-align:right;padding:6px 5px;border-top:2px solid #333"></td><td style="text-align:right;padding:6px 5px;border-top:2px solid #333"><b>${wt.toFixed(2)}</b> · <b>${run.toFixed(2)}</b></td></tr></table>`;
+          return `<tr><td style="padding:5px 0;border-top:1px solid #e2e6ec"><b>${esc(n)}</b></td>${days.map(d => `<td ${td}>${p[d] ? p[d].toFixed(2) : '—'}</td>`).join('')}<td ${td}>${Object.keys(p).length}</td><td ${td}><b>${tot.toFixed(2)}</b></td></tr>`; }).join('')}
+        <tr><td colspan="8" style="padding:6px 0;border-top:2px solid #0f1d3d;color:#5b6780">Week total · running total</td><td style="text-align:right;padding:6px 5px;border-top:2px solid #0f1d3d"></td><td style="text-align:right;padding:6px 5px;border-top:2px solid #0f1d3d"><b>${wt.toFixed(2)}</b> · <b>${run.toFixed(2)}</b></td></tr></table>`;
     }).join('');
   }
   // pay for the period: paid hours × rate (or salary) = gross, less the fund (FNPF / KiwiSaver), income tax and deductions = amount to pay
@@ -211,25 +233,28 @@ module.exports = function mailer(app, h) {
       const [ps, pe] = app.locals.payPeriodOf ? app.locals.payPeriodOf(cs) : [from, to];
       const a = ps > from ? ps : from, b = pe < to ? pe : to;
       const sec = payTable(a, b, userId);
-      if (sec) out.push(`<h3 style="margin:18px 0 2px;font-size:15px">${name}: ${nice(ps)} – ${nice(pe)}</h3>
-        ${a !== ps || b !== pe ? `<p style="margin:0 0 6px;color:#b3261e;font-size:12px">Part of this ${name.toLowerCase().replace('pay ', '')} only: ${nice(a)} – ${nice(b)} is in the dates chosen. Choose “This pay period” or “Last pay period” for the full amount.</p>` : '<p style="margin:0 0 6px;color:#666;font-size:12px">Full pay period.</p>'}${sec}`);
+      if (sec) out.push(`<h3 style="margin:18px 0 4px;font-size:13px;color:#0f1d3d">${name}: ${nice(ps)} – ${nice(pe)}</h3>
+        ${a !== ps || b !== pe ? `<p style="margin:0 0 6px;color:#b3261e;font-size:12px">Part of this ${name.toLowerCase().replace('pay ', '')} only: ${nice(a)} – ${nice(b)} is in the dates chosen. Choose “This pay period” or “Last pay period” for the full amount.</p>` : '<p style="margin:0 0 6px;color:#5b6780;font-size:12px">Full pay period.</p>'}${sec}`);
       if (!app.locals.payPeriodOf) break; cs = next(pe);
     }
-    return out.length ? out.join('') + `<p style="color:#888;font-size:11px">${PLab().fund}, ${PLab().tax} and regular deductions are worked out per pay period from Payroll rules (a part period in proportion); the pay run is the final figure.</p>`
-      : '<p style="color:#666">No pay for these dates (no paid hours, or no pay rate set under Staff).</p>';
+    return out.length ? out.join('') + `<p style="color:#5b6780;font-size:11px">${PLab().fund}, ${PLab().tax} and regular deductions are worked out per pay period from Payroll rules (a part period in proportion); the pay run is the final figure.</p>`
+      : '<p style="color:#5b6780">No pay for these dates (no paid hours, or no pay rate set under Staff).</p>';
   }
   function payTable(from, to, userId) {
     let lines = []; try { lines = (app.locals.computePayroll(from, to) || []).filter(l => !userId || l.user_id === userId); } catch { }
     if (!lines.length) return '';
-    const th = 'style="text-align:right;padding:4px 6px"', tdr = 'style="text-align:right;padding:6px;border-top:1px solid #eee"', tdl = 'style="padding:6px 6px 6px 0;border-top:1px solid #eee"';
-    const sum = k => lines.reduce((a, l) => a + (+l[k] || 0), 0);
-    return `<table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="color:#666"><th style="text-align:left">Staff</th><th ${th}>Worked</th><th ${th}>Breaks</th><th ${th}>Paid hrs</th><th ${th}>Rate</th><th ${th}>Gross</th><th ${th}>${PLab().fund}</th><th ${th}>${PLab().tax}</th><th ${th}>Deductions</th><th ${th}>To pay</th></tr>
-      ${lines.map(l => `<tr><td ${tdl}><b>${esc(l.employee_name)}</b>${(l.deduction_lines || []).length ? `<div style="color:#888;font-size:11px">${l.deduction_lines.map(d => `${esc(d.name)} ${money(d.amount)}`).join(', ')}</div>` : ''}</td>
-        <td ${tdr}>${(+l.worked_hours || 0).toFixed(2)}</td><td ${tdr}>${l.break_hours ? '−' + (+l.break_hours).toFixed(2) : '—'}</td><td ${tdr}>${(+l.hours).toFixed(2)}</td>
-        <td ${tdr}>${l.pay_type === 'salary' ? 'Salary' : money(l.pay_rate) + '/hr'}</td><td ${tdr}>${money(l.gross)}</td><td ${tdr}>−${money(l.fnpf_employee)}</td><td ${tdr}>−${money(l.paye)}</td>
-        <td ${tdr}>${l.other_deductions ? '−' + money(l.other_deductions) : '—'}</td><td ${tdr}><b>${money(l.net)}</b></td></tr>`).join('')}
-      ${lines.length > 1 ? `<tr><td style="padding:8px 0;border-top:2px solid #333"><b>Total</b></td><td ${th}></td><td ${th}></td><td style="text-align:right;padding:8px 6px;border-top:2px solid #333"><b>${sum('hours').toFixed(2)}</b></td><td></td><td style="text-align:right;padding:8px 6px;border-top:2px solid #333"><b>${money(sum('gross'))}</b></td><td style="text-align:right;padding:8px 6px;border-top:2px solid #333">−${money(sum('fnpf_employee'))}</td><td style="text-align:right;padding:8px 6px;border-top:2px solid #333">−${money(sum('paye'))}</td><td style="text-align:right;padding:8px 6px;border-top:2px solid #333">−${money(sum('other_deductions'))}</td><td style="text-align:right;padding:8px 6px;border-top:2px solid #333"><b>${money(sum('net'))}</b></td></tr>` : ''}</table>`;
+    // 2.8.0 the same clean table as every report: what's taken from pay (tax, the person's own fund contribution where
+    // there is one, deductions), what they're paid, and the employer's fund contribution on top (e.g. super)
+    const L = PLab(), ee = lines.some(l => +l.fnpf_employee), sum = k => lines.reduce((a, l) => a + (+l[k] || 0), 0);
+    const TH = (t, r = 1) => `<th style="padding:6px 8px;text-align:${r ? 'right' : 'left'};font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:#5b6780;font-weight:600;border-bottom:1.5px solid #e2e6ec;white-space:nowrap">${t}</th>`;
+    const TD = (x, r = 1, extra = '') => `<td style="padding:7px 8px;border-bottom:1px solid #e2e6ec;${r ? 'text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;' : ''}${extra}">${x}</td>`;
+    const TT = (x, r = 1) => `<td style="padding:9px 8px;border-top:2px solid #0f1d3d;font-weight:700;color:#0f1d3d;${r ? 'text-align:right;white-space:nowrap;' : ''}">${x}</td>`;
+    return `<table role="presentation" style="width:100%;border-collapse:collapse;font-size:13px;font-family:'Segoe UI',Inter,Arial,sans-serif"><tr>${TH('Staff', 0)}${TH('Paid hours')}${TH('Rate')}${TH('Gross')}${TH(esc(L.tax))}${ee ? TH(`${esc(L.fund)} (theirs)`) : ''}${TH('Deductions')}${TH('To pay')}${TH(`${esc(L.fund)} (employer)`)}</tr>
+      ${lines.map(l => `<tr>${TD(`<b style="color:#0f1d3d">${esc(l.employee_name)}</b>${(l.deduction_lines || []).length ? `<div style="color:#5b6780;font-size:11px">${l.deduction_lines.map(d => `${esc(d.name)} ${money(d.amount)}`).join(', ')}</div>` : ''}`, 0)}
+        ${TD((+l.hours).toFixed(2))}${TD(l.pay_type === 'salary' ? 'Salary' : money(l.pay_rate))}${TD(money(l.gross))}${TD(money(l.paye))}${ee ? TD(money(l.fnpf_employee)) : ''}${TD(+l.other_deductions ? money(l.other_deductions) : '—')}${TD(money(l.net), 1, 'font-weight:700;color:#0f1d3d;')}${TD(money(l.fnpf_employer), 1, 'color:#5b6780;')}</tr>`).join('')}
+      ${lines.length > 1 ? `<tr>${TT('Total', 0)}${TT(sum('hours').toFixed(2))}${TT('')}${TT(money(sum('gross')))}${TT(money(sum('paye')))}${ee ? TT(money(sum('fnpf_employee'))) : ''}${TT(sum('other_deductions') ? money(sum('other_deductions')) : '—')}${TT(money(sum('net')))}${TT(money(sum('fnpf_employer')))}</tr>` : ''}</table>`;
   }
+
   // staff send a timesheet from the Timesheets page: to the people ticked for timesheets, plus a copy to themselves
   const admins = () => db.prepare("SELECT email FROM users WHERE active = 1 AND role = 'admin'").all().map(u => u.email).filter(isEmail);
   async function emailTimesheet({ from, to, userId, sender, withPay = false, toAdmin = false }) {
@@ -240,38 +265,16 @@ module.exports = function mailer(app, h) {
     if (!list.length && !me) bad('Nobody is set up to receive timesheets (Settings → Email → Who gets what), and you have no email on your record.');
     const s = getSettings(); if (!s.smtp_host || !isEmail(s.email_from)) bad('Email is not set up yet (Settings → Email).');
     const all = [...new Set([...list, ...(me ? [me] : [])])];
-    await send(all, r.subject, `${sender ? `<p style="color:#666">Sent by ${esc(sender.name)}.</p>` : ''}${r.html}`, 'timesheet', { force: true });
+    await send(all, r.subject, `${sender ? `<p style="color:#5b6780">Sent by ${esc(sender.name)}.</p>` : ''}${r.html}`, 'timesheet', { force: true });
     return { sent_to: all, copy_to_me: !!me, shifts: r.rows };
   }
 
   // payslips by email: one email per person with each pay period's payslip (DRAFT ones clearly marked)
   function payslipHtml(p) {
-    let ded = []; try { ded = typeof p.deduction_lines === 'string' ? JSON.parse(p.deduction_lines || '[]') : (p.deduction_lines || []); } catch { }
-    const s = getSettings(), L = PLab(), r = 'style="text-align:right;padding:5px 0"', l = 'style="padding:5px 0"';
-    return `<div style="border:1px solid #ddd;border-radius:8px;padding:16px;margin:0 0 16px">
-      <h3 style="margin:0 0 2px">${esc((brandNow() || {}).name || s.company_name)} — Payslip${p.status === 'draft' ? ' <span style="color:#b3261e">(DRAFT — not finalised)</span>' : ''}</h3>
-      ${(brandNow() || {}).tax_line ? `<p style="color:#666;margin:0 0 6px;font-size:12px">${esc(brandNow().tax_line)}</p>` : ''}
-      <p style="color:#666;margin:0 0 10px"><b>${esc(p.employee_name)}</b>${p.position ? ' · ' + esc(p.position) : ''}<br>Period: ${dLong(p.period_start)} – ${dLong(p.period_end)}${p.pay_date ? `<br>Pay date: ${dLong(p.pay_date)}` : ''}${p.part ? '<br><span style="color:#b3261e">Part of a pay period (in proportion)</span>' : ''}</p>
-      <table style="width:100%;border-collapse:collapse">
-        ${p.pay_type === 'hourly' && +p.break_hours ? `<tr><td ${l} style="color:#666">Hours worked ${(+p.worked_hours).toFixed(2)} − unpaid breaks ${(+p.break_hours).toFixed(2)}</td><td></td></tr>` : ''}
-        <tr><td ${l}>${p.pay_type === 'hourly' ? `Paid hours ${(+p.hours).toFixed(2)} × ${money(p.pay_rate)}` : 'Salary'}</td><td ${r}>${money(p.base_pay)}</td></tr>
-        ${+p.allowances ? `<tr><td ${l}>Allowances</td><td ${r}>${money(p.allowances)}</td></tr>` : ''}
-        ${(typeof p.leave_lines === 'string' ? JSON.parse(p.leave_lines || '[]') : (p.leave_lines || [])).map(x => `<tr><td ${l}>${({ annual: 'Annual leave', sick: 'Sick leave', other: 'Other paid leave', payout: 'Unused annual leave paid out' })[x.kind] || 'Leave'} ${x.days} day${x.days === 1 ? '' : 's'}${x.late ? ` (earlier dates: ${esc((x.dates || []).join(', '))})` : ''}</td><td ${r}>${x.amount ? money(x.amount) : 'paid in salary'}</td></tr>`).join('')}
-        <tr><td ${l}><b>Gross pay</b></td><td ${r}><b>${money(p.gross)}</b></td></tr>
-        ${showEe(L, p.fnpf_employee) ? `<tr><td ${l}>${L.fund} employee contribution</td><td ${r}>−${money(p.fnpf_employee)}</td></tr>` : ''}
-        <tr><td ${l}>${L.tax_long}</td><td ${r}>−${money(p.paye)}</td></tr>
-        ${ded.length ? ded.map(d => `<tr><td ${l}>${esc(d.name)}</td><td ${r}>−${money(d.amount)}</td></tr>`).join('') : +p.other_deductions ? `<tr><td ${l}>Other deductions</td><td ${r}>−${money(p.other_deductions)}</td></tr>` : ''}
-        <tr><td style="padding:8px 0;border-top:2px solid #333"><b>Net pay</b></td><td style="text-align:right;padding:8px 0;border-top:2px solid #333;font-size:18px"><b>${money(p.net)}</b></td></tr>
-        <tr><td style="color:#666;font-size:12px">Employer ${L.fund} contribution</td><td style="text-align:right;color:#666;font-size:12px">${money(p.fnpf_employer)}</td></tr>
-      </table>
-      ${p.ytd ? `<h4 style="margin:12px 0 4px">Year to date (${p.ytd.year})</h4><table style="width:100%;border-collapse:collapse;font-size:13px">
-        ${[['Gross pay', money(p.ytd.gross)], [L.tax_long, money(p.ytd.paye)], ...(showEe(L, p.ytd.fnpf_employee) ? [[`${L.fund} — employee`, money(p.ytd.fnpf_employee)]] : []), [`${L.fund} — employer`, money(p.ytd.fnpf_employer)], [`${L.fund} total`, money(p.ytd.fnpf_total)],
-          ['Deductions', money(p.ytd.deductions)], ['Net pay', money(p.ytd.net)], ['Paid hours', (+p.ytd.hours).toFixed(2)],
-          ['Annual leave', `${p.ytd.annual_taken} taken · ${p.ytd.annual_left} left`], ['Sick leave', `${p.ytd.sick_taken} taken · ${p.ytd.sick_left} left`],
-          ...(p.ytd.other_taken ? [['Other paid leave', `${p.ytd.other_taken} days`]] : []), ...(p.ytd.unpaid_taken ? [['Unpaid leave', `${p.ytd.unpaid_taken} days`]] : [])]
-          .map(([k, v]) => `<tr><td style="padding:3px 0;border-top:1px solid #eee">${k}</td><td style="text-align:right;padding:3px 0;border-top:1px solid #eee">${v}</td></tr>`).join('')}</table>` : ''}
-    </div>`;
+    const s = getSettings(), b = brandNow() || { name: s.company_name, address_lines: s.address ? [s.address] : [], contact_lines: [] };
+    return RP.html(p, { brand: b, labels: PLab(), money, run: p, accent: '#1e3a8a' });
   }
+
   // M7: the same payslip as a PDF page (attached to the email)
   const { pdf, payslipPage } = require('./pdf');
   function payslipPdfPage(p) {
@@ -279,23 +282,28 @@ module.exports = function mailer(app, h) {
     const ded = J(p.deduction_lines), lv = J(p.leave_lines), LV = { annual: 'Annual leave', sick: 'Sick leave', other: 'Other paid leave', payout: 'Unused annual leave paid out' };
     const rows = [
       ...(p.pay_type === 'hourly' && +p.break_hours ? [[`Hours worked ${(+p.worked_hours).toFixed(2)} - unpaid breaks ${(+p.break_hours).toFixed(2)}`, '']] : []),
-      [p.pay_type === 'hourly' ? `Paid hours ${(+p.hours).toFixed(2)} x ${money(p.pay_rate)}` : 'Salary', money(p.base_pay)],
+      // 2.8.0 the same earnings as the payslip: ordinary hours, then each overtime / penalty / public holiday line
+      ...(() => { const pl = J(p.pay_lines), hourly = p.pay_type === 'hourly';
+        if (!hourly) return [['Salary', money(p.base_pay)]];
+        const ord = p.ordinary_hours ?? (pl.length ? Math.round(+p.base_pay / (+p.pay_rate || 1) * 100) / 100 : +p.hours);
+        return [[`${pl.length ? 'Ordinary hours' : 'Hours worked'} ${(+ord).toFixed(2)} x ${money(p.pay_rate)}`, money(p.base_pay)],
+          ...pl.map(x => [`${String(x.label).replace(/\s*×\s*[\d.]+$/, '')} ${(+x.hours).toFixed(2)} h x ${money(p.pay_rate * x.rate)}`, money(x.amount)])]; })(),
       ...(+p.allowances ? [['Allowances', money(p.allowances)]] : []),
       ...lv.map(x => [`${LV[x.kind] || 'Leave'} ${x.days} day${x.days === 1 ? '' : 's'}${x.late ? ` (earlier dates: ${(x.dates || []).join(', ')})` : ''}`, x.amount ? money(x.amount) : 'paid in salary']),
       Object.assign(['Gross pay', money(p.gross)], { bold: true }),
       ...(showEe(L, p.fnpf_employee) ? [[`${L.fund} employee contribution`, '-' + money(p.fnpf_employee)]] : []), [L.tax_long, '-' + money(p.paye)],
       ...(ded.length ? ded.map(d => [d.name, '-' + money(d.amount)]) : +p.other_deductions ? [['Other deductions', '-' + money(p.other_deductions)]] : []),
       Object.assign(['Net pay', money(p.net)], { bold: true, big: true, rule: true }),
-      Object.assign([`Employer ${L.fund} contribution`, money(p.fnpf_employer)], { gray: true }),
+      Object.assign([`Paid by your employer on top: ${L.fund}`, money(p.fnpf_employer)], { gray: true }),
       ...(p.ytd ? [{ heading: `Year to date (${p.ytd.year})` }, ['Gross pay', money(p.ytd.gross)], [L.tax_long, money(p.ytd.paye)], [`${L.fund} total`, money(p.ytd.fnpf_total)], ['Net pay', money(p.ytd.net)],
         ['Annual leave', `${p.ytd.annual_taken} taken, ${p.ytd.annual_left} left`], ['Sick leave', `${p.ytd.sick_taken} taken, ${p.ytd.sick_left} left`]] : [])];
     const b = brandNow();
     if (b) return payslipPage({ brand: b, draft: p.status === 'draft' ? 'DRAFT - not finalised' : '', rows,
       lines: [`${p.employee_name}${p.position ? ' - ' + p.position : ''}`, `Period: ${dLong(p.period_start)} - ${dLong(p.period_end)}`, p.pay_date ? `Pay date: ${dLong(p.pay_date)}` : 'Not paid yet (draft)',
-        `Employee ${L.tax_no_short}: ${p.tin || '-'}   ${L.fund}: ${p.fnpf_no || '-'}`] });
+        `Employee ${L.tax_no_short}: ${(RP.mask(p.tin) || '-').replace(/•/g, '*')}   ${L.fund}: ${p.fnpf_no || '-'}`] });
     return payslipPage({ title: `${s.company_name} - Payslip${p.status === 'draft' ? ' (DRAFT - not finalised)' : ''}`, rows,
       lines: [s.address || '', `${p.employee_name}${p.position ? ' - ' + p.position : ''}`, `Period: ${dLong(p.period_start)} - ${dLong(p.period_end)}`, p.pay_date ? `Pay date: ${dLong(p.pay_date)}` : 'Not paid yet (draft)',
-        `${L.tax_no_short}: ${p.tin || '-'}   ${L.fund}: ${p.fnpf_no || '-'}`].filter(Boolean) });
+        `${L.tax_no_short}: ${(RP.mask(p.tin) || '-').replace(/•/g, '*')}   ${L.fund}: ${p.fnpf_no || '-'}`].filter(Boolean) });
   }
   const payslipPdf = list => pdf(list.map(payslipPdfPage));
   async function emailPayslips(u, list) {

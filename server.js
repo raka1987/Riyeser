@@ -676,7 +676,7 @@ function computePayroll(start, end, adjustments = {}, fraction = 1, extra = fals
   let brackets; try { brackets = JSON.parse(s.paye_brackets); } catch { brackets = []; }
   const emps = db.prepare(`SELECT * FROM users WHERE active = 1 AND pay_rate > 0 ORDER BY name`).all().filter(e => !onlyUser || e.id === onlyUser);
   const tsStmt = db.prepare(`SELECT * FROM timesheets WHERE user_id=? AND clock_out IS NOT NULL AND substr(clock_in,1,10) BETWEEN ? AND ?`);
-  const leaveStmt = db.prepare(`SELECT l.id, l.kind, l.days, l.date_from FROM staff_leave l WHERE l.user_id = ? AND l.paid = 1
+  const leaveStmt = db.prepare(`SELECT l.id, l.kind, l.days, l.date_from, l.date_to FROM staff_leave l WHERE l.user_id = ? AND l.paid = 1
     AND (l.paid_in_run IS NULL OR l.paid_in_run NOT IN (SELECT id FROM payroll_runs))
     AND (l.date_from BETWEEN ? AND ? OR (l.date_from < ? AND EXISTS (SELECT 1 FROM payroll_runs r JOIN payslips p ON p.run_id = r.id WHERE p.user_id = l.user_id
       AND COALESCE(r.extra_reason, '') = '' AND r.period_start <= l.date_from AND r.period_end >= l.date_from AND r.created_at <= replace(substr(l.created_at, 1, 19), 'T', ' '))))`);
@@ -722,6 +722,9 @@ function computePayroll(start, end, adjustments = {}, fraction = 1, extra = fals
     // paid leave in these dates (annual, sick, other paid): hourly staff are paid leave days × hours a day; salary carries on as normal
     // S56: also leave on earlier dates that was entered after those dates were paid (it was never paid), once
     const leaveRows = extra ? [] : leaveStmt.all(e.id, start, end, start);
+    // a public holiday inside paid leave is paid as a public holiday, not as a leave day: say so, so it isn't counted twice
+    for (const l of leaveRows) for (const h of HOLS) if (h.date >= l.date_from && h.date <= (l.date_to || l.date_from) && ![0, 6].includes(new Date(h.date + 'T00:00:00Z').getUTCDay()))
+      pay_notes.push(`${LEAVE_KINDS[l.kind] || 'Leave'} ${l.date_from}${l.date_to && l.date_to !== l.date_from ? ' to ' + l.date_to : ''} includes ${h.name} (${h.date}), a public holiday: check the leave days (${l.days}) don't count it.`);
     const leave_lines = Object.values(leaveRows.reduce((a, l) => { const late = l.date_from < start, k = l.kind + (late ? ':late' : '');
       const x = a[k] = a[k] || { kind: l.kind, days: 0, hours: 0, amount: 0, ...(late && { late: true, dates: [] }) }; x.days = round2(x.days + l.days); if (late) x.dates.push(l.date_from); return a; }, {}))
       .map(l => ({ ...l, hours: round2(l.days * (+s.leave_day_hours || 8)), amount: e.pay_type === 'salary' ? 0 : round2(l.days * (+s.leave_day_hours || 8) * e.pay_rate) }));
@@ -1113,13 +1116,17 @@ app.delete('/api/staff/payroll/runs/:id', requireArea('payroll', 3), wrap((req, 
 // and leave taken this year against the yearly entitlement
 function ytdOf(userId, periodEnd, draft = null, runId = null) {
   const y = String(periodEnd).slice(0, 4), s = getSettings();
-  const rows = db.prepare(`SELECT p.* FROM payslips p JOIN payroll_runs r ON r.id = p.run_id WHERE p.user_id = ? AND substr(r.period_end, 1, 4) = ? AND (r.period_end < ? OR r.id = ?)`).all(userId, y, periodEnd, runId || 0);
+  // 2.8.0 year to date follows the country's tax year: Australia from 1 July, New Zealand from 1 April, Fiji the calendar
+  // year (leave balances below keep their own leave year)
+  const ty = FUNDS.countryOf(s.payroll_country).tax_year || '01-01', tyFrom = `${String(periodEnd).slice(5) >= ty ? y : +y - 1}-${ty}`;
+  const tyLabel = ty === '01-01' ? y : `${tyFrom.slice(0, 4)}–${String(+tyFrom.slice(0, 4) + 1).slice(2)}`;
+  const rows = db.prepare(`SELECT p.* FROM payslips p JOIN payroll_runs r ON r.id = p.run_id WHERE p.user_id = ? AND r.period_end >= ? AND (r.period_end < ? OR r.id = ?)`).all(userId, tyFrom, periodEnd, runId || 0);
   // pay made before this system (imported wage reports) in that year, up to the month of this pay
-  const hist = db.prepare(`SELECT hours, gross, paye, fnpf_employee, fnpf_employer, other_deductions, net FROM pay_history WHERE user_id = ? AND substr(month, 1, 4) = ? AND month <= ?`).all(userId, y, String(periodEnd).slice(0, 7));
+  const hist = db.prepare(`SELECT hours, gross, paye, fnpf_employee, fnpf_employer, other_deductions, net FROM pay_history WHERE user_id = ? AND month >= ? AND month <= ?`).all(userId, tyFrom.slice(0, 7), String(periodEnd).slice(0, 7));
   const all = [...hist, ...rows, ...(draft ? [draft] : [])], sum = k => round2(all.reduce((a, p) => a + (+p[k] || 0), 0));
   const lv = db.prepare(`SELECT kind, SUM(days) AS days FROM staff_leave WHERE user_id = ? AND substr(date_from, 1, 4) = ? AND date_from <= ? GROUP BY kind`).all(userId, y, periodEnd);
   const taken = k => round2((lv.find(l => l.kind === k) || {}).days || 0), adj = k => leaveAdj(userId, y, k);
-  return { year: y, pays: rows.length + (draft ? 1 : 0), history_weeks: hist.length, hours: sum('hours'), gross: sum('gross'), paye: sum('paye'), fnpf_employee: sum('fnpf_employee'), fnpf_employer: sum('fnpf_employer'),
+  return { year: tyLabel, tax_year_from: tyFrom, leave_year: y, pays: rows.length + (draft ? 1 : 0), history_weeks: hist.length, hours: sum('hours'), gross: sum('gross'), paye: sum('paye'), fnpf_employee: sum('fnpf_employee'), fnpf_employer: sum('fnpf_employer'),
     fnpf_total: round2(sum('fnpf_employee') + sum('fnpf_employer')), deductions: sum('other_deductions'), net: sum('net'), leave_pay: sum('leave_pay'),
     annual_taken: taken('annual'), annual_left: round2((+s.leave_annual_days || 0) + annualCarry(userId, y, s) + adj('annual') - taken('annual')), sick_taken: taken('sick'), sick_left: round2((+s.leave_sick_days || 0) + adj('sick') - taken('sick')),
     other_taken: taken('other'), unpaid_taken: taken('unpaid') };
@@ -1190,7 +1197,9 @@ const brandNow = () => BRAND.brand(getSettings(), BRAND.ownLogo(db));
 function startInCentralCountry() {
   if (DEMO) return;
   const code = (BRAND.readCentral() || {}).country;
-  if (!['AU', 'NZ'].includes(code) || FUNDS.countryOf(getSettings().payroll_country).id === code) return;
+  if (!['AU', 'NZ', 'FJ'].includes(code)) return;   // otherwise the first-run screen suggests Australia (desktop.js)
+  setSetting('country_from_central', '1');
+  if (FUNDS.countryOf(getSettings().payroll_country).id === code) return;
   for (const [k, v] of Object.entries(FUNDS.presetFor(code, getSettings(), 'FJ'))) setSetting(k, v);
 }
 if (NEW_DB) startInCentralCountry();

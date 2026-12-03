@@ -1,0 +1,11 @@
+/* 2.8.0 Printed payslips and reports: a plain white page. Payslips (public/payslip.js) and reports (mailer.js
+   reportHead) carry inline styles so they look the same by email; this only sets the page itself. */
+html, body { background: #fff; color: #2c3a5a; font-family: "Segoe UI", Inter, Arial, sans-serif; font-size: 14px; line-height: 1.45; }
+body { max-width: 980px; margin: 0 auto; }
+h1, h2, h3, h4 { color: #0f1d3d; }
+table { border-collapse: collapse; }
+img { max-width: 100%; }
+@media print {
+  .payslip { box-shadow: none !important; }
+  table, tr { page-break-inside: avoid; break-inside: avoid; }
+}

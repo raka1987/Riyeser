@@ -74,8 +74,8 @@ const chosenFolders = new Set();
 async function savePdf(html, title, folder) {
   const dir = folder && chosenFolders.has(folder) ? folder : PAYSLIPS;
   const doc = `<!doctype html><html><head><meta charset="utf-8"><base href="${base}/"><title>${String(title || 'Payslip').replace(/</g, '')}</title>
-    <link rel="stylesheet" href="${base}/style.css"><link rel="stylesheet" href="${base}/staff.css">
-    <style>body{background:#fff;padding:24px;font-family:Arial,sans-serif;color:#111}.payslip{page-break-after:always;max-width:680px;margin:0 auto 30px}.no-print,button{display:none!important}</style></head><body>${html}</body></html>`;
+    <link rel="stylesheet" href="${base}/report.css">
+    <style>@page{size:A4;margin:12mm}body{margin:0;background:#fff;font-family:"Segoe UI",Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}.payslip{border:0!important;border-radius:0!important;padding:0!important;margin:0 auto!important;page-break-after:always}.no-print,button{display:none!important}</style></head><body>${html}</body></html>`;
   const tmp = path.join(app.getPath('temp'), `riyeser-print-${Date.now()}.html`);
   fs.writeFileSync(tmp, doc);
   const w = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true } });

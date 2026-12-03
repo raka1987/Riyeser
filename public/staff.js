@@ -424,7 +424,7 @@ async function leaveModal(emps, year, editing = false) {
       <label class="small"><b>Staff</b><select name="user_id">${(emps.length ? emps : L.people).map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join('')}</select></label>
       <label class="small"><b>Type</b><select name="kind">${Object.entries(L.kinds).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select></label>
       <div class="rp-dates"><label class="ts-date"><span>From</span><input type="date" name="date_from" value="${today()}"></label><label class="ts-date"><span>To</span><input type="date" name="date_to" value="${today()}"></label></div>
-      <label class="small"><b>Days</b> <span class="muted">(working days off — e.g. 1, 0.5, 3)</span><input type="number" name="days" step="0.5" min="0.5" value="1"></label>
+      <label class="small"><b>Days</b> <span class="muted">(working days off — e.g. 1, 0.5, 3)</span><input type="number" name="days" step="0.5" min="0.5" value="1"></label><p class="small" id="lv-hol" style="margin:-4px 0 0;color:var(--p-ink)"></p>
       <label class="small"><b>Note</b><input name="notes" placeholder="e.g. medical certificate seen"></label>
       <button class="btn coral">Save leave</button>
     </form>
@@ -444,7 +444,11 @@ async function leaveModal(emps, year, editing = false) {
   };
   if (editing) return;
   const F = $('#lv', m.el);
-  const days = () => { const a = F.date_from.value, b = F.date_to.value; if (!a || !b || b < a) return; let n = 0; for (let d = a; d <= b; d = addDays(d, 1)) { const w = new Date(d + 'T00:00:00Z').getUTCDay(); if (w !== 0 && w !== 6) n++; } F.days.value = n || 1; };
+  // working days off: weekdays, not counting public holidays (they're paid as public holidays, not taken from leave)
+  const days = () => { const a = F.date_from.value, b = F.date_to.value; if (!a || !b || b < a) return; let n = 0; const skip = [];
+    for (let d = a; d <= b; d = addDays(d, 1)) { const w = new Date(d + 'T00:00:00Z').getUTCDay(); if (w === 0 || w === 6) continue; const h = holidayOn(d); if (h) { skip.push(h); continue; } n++; }
+    F.days.value = n || (skip.length ? 0 : 1);
+    const note = $('#lv-hol', m.el); if (note) note.innerHTML = skip.length ? `🎉 Not counted: ${skip.map(h => `<b>${esc(h.name)}</b> (${esc(fmtDate(h.date, { weekday: 'short', day: 'numeric', month: 'short' }))})`).join(', ')}, a public holiday${skip.length === 1 ? '' : 's'}. It's paid as a public holiday, not taken from leave.` : ''; };
   F.date_from.onchange = () => { if (F.date_to.value < F.date_from.value) F.date_to.value = F.date_from.value; days(); }; F.date_to.onchange = days;
   // S56: more than the balance asks first (the server refuses it otherwise)
   const overOk = (fn, body) => fn(body).catch(err => { if (err.data && err.data.over_balance && confirm(err.message)) return fn({ ...body, allow_over: true }); throw err; });
@@ -496,16 +500,14 @@ function reportsModal(emps, cur) {
   F.kind.onchange = F.who.onchange = note; note();
   F.q.onchange = async () => { if (!F.q.value) return; const [a, b] = await quickRange(F.q.value); F.from.value = a; F.to.value = b; };
   const q = () => { const w = F.who.value; if (!F.from.value || !F.to.value) throw new Error('Choose the dates'); return { from: F.from.value, to: F.to.value, ...(w !== 'all' && w !== 'each' ? { user_id: w } : {}), ...(w === 'each' ? { each: '1' } : {}) }; };
-  const open = (title, html) => { const w = window.open('', '_blank'); if (!w) return toast('Allow pop-ups to print');
-    w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(title)}</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/staff.css"><style>body{font-family:Arial,sans-serif;margin:24px;color:#111;max-width:900px;background:#fff}h2{margin:0}th{text-align:left}.payslip{page-break-after:always;max-width:640px;margin:0 auto 40px}@media print{button{display:none}}</style><p style="color:#666;margin:0 0 4px">${esc(S.company_name)}</p>${html}`);
-    w.document.close(); w.focus(); setTimeout(() => w.print(), 400); };
+  const open = (title, html) => printHTML(html, title);
   // the payslips or timesheet for the choices, as HTML (printed, or saved as a PDF in the desktop program)
   const build = async () => {
     const p = q(), who = p.user_id ? ' ' + ((people.find(e => String(e.id) === String(p.user_id)) || {}).name || '') : '';
     if (F.kind.value === 'ps') {
       const { payslips } = await api(`/api/staff/payslips/build?${new URLSearchParams({ from: p.from, to: p.to, ...(p.user_id ? { user_id: p.user_id } : {}) })}`);
       if (!payslips.length) throw new Error('No payslips for these dates (no paid hours, or no pay rate under Staff)');
-      return { title: `Payslips${who} ${p.from} to ${p.to}`, html: payslips.map(x => (x.status === 'draft' ? `<p style="color:#b3261e;font-weight:700;margin:0 auto 4px;max-width:640px">DRAFT — not from a finalised pay run${x.part ? ' · part of a pay period (in proportion)' : ''}</p>` : '') + payslipHTML(x, x)).join('') };
+      return { title: `Payslips${who} ${p.from} to ${p.to}`, html: payslips.map(x => payslipHTML(x, x)).join('') };
     }
     const r = await api(`/api/staff/timesheets/sheet?${new URLSearchParams(p)}`);
     return { title: `Timesheet${who} ${p.from} to ${p.to}`, html: r.html };
@@ -1152,7 +1154,7 @@ async function renderPayroll(state = {}) {
     const hrsCell = l => isAdmin() && l.pay_type === 'hourly'
       ? `<input class="inline" type="number" step="0.25" min="0" data-h="${l.user_id}" value="${l.hours.toFixed(2)}" title="Admin: change the hours paid (a reason is asked)"><button type="button" class="pr-days" data-pp="${l.user_id}" title="See and change ${esc(l.employee_name)}'s days">days ›</button>`
       : `<button type="button" class="pr-hrs" data-pp="${l.user_id}" title="See and change ${esc(l.employee_name)}'s days">${l.hours.toFixed(2)}</button>`;
-    $('#pr-preview').innerHTML = lines.length ? `<div class="bar-tools" style="margin:12px 0 0"><select id="pr-sort">${[['name', 'Person A–Z'], ['empno', 'Employee no.'], ['hours', 'Most hours'], ['net', 'Highest pay']].map(([k, l]) => `<option value="${k}" ${ord === k ? 'selected' : ''}>Order: ${l}</option>`).join('')}</select><span class="small muted" style="align-self:center">Click a name to see and change that person's days.</span></div><div class="scroll" style="margin-top:8px"><table class="t pr-table"><thead><tr><th>Employee</th><th class="r">Hours</th><th class="r">Base</th><th class="r">Allowances</th><th class="r">Gross</th><th class="r">FNPF (ee)</th><th class="r">PAYE</th><th class="r">Other ded.</th><th class="r">Net</th><th class="r">FNPF (er)</th></tr></thead><tbody>
+    $('#pr-preview').innerHTML = lines.length ? `<div class="bar-tools" style="margin:12px 0 0"><select id="pr-sort">${[['name', 'Person A–Z'], ['empno', 'Employee no.'], ['hours', 'Most hours'], ['net', 'Highest pay']].map(([k, l]) => `<option value="${k}" ${ord === k ? 'selected' : ''}>Order: ${l}</option>`).join('')}</select><span class="small muted" style="align-self:center">Click a name to see and change that person's days.</span></div><div class="scroll" style="margin-top:8px"><table class="t pr-table"><thead><tr><th>Employee</th><th class="r">Hours</th><th class="r">Base</th><th class="r">Allowances</th><th class="r">Gross</th><th class="r">${esc(PL().fund)} (ee)</th><th class="r">${esc(PL().tax)}</th><th class="r">Other ded.</th><th class="r">Net</th><th class="r">${esc(PL().fund)} (er)</th></tr></thead><tbody>
       ${lines.map(l => `<tr data-row="${l.user_id}"><td><button type="button" class="pr-name" data-pp="${l.user_id}">${esc(l.employee_name)}</button>${l.employee_no ? ` <span class="small muted">${esc(l.employee_no)}</span>` : ''}<div class="small muted">${l.pay_type === 'hourly' ? `${money(l.pay_rate, cur())}/hr` : 'Salary'}</div></td><td class="r">${hrsCell(l)}
           ${l.hours_adjusted ? `<div class="small" style="color:var(--gold)">adjusted from ${l.timesheet_hours.toFixed(2)}: ${esc(l.hours_note)}</div>` : l.break_hours ? `<div class="small muted">${l.worked_hours.toFixed(2)} − ${l.break_hours.toFixed(2)} break</div>` : ''}${payLinesNote(l)}${rvOf(l.user_id) ? `<div class="small muted pr-rv">${rosterVsText(rvOf(l.user_id), true, true)}</div>` : ''}</td><td class="r">${money(l.base_pay, cur())}</td>
         <td class="r"><input class="inline" type="number" step="0.01" data-a="${l.user_id}" value="${l.allowances || ''}"></td><td class="r">${money(l.gross, cur())}</td><td class="r">${money(l.fnpf_employee, cur())}</td><td class="r">${money(l.paye, cur())}</td>
@@ -1448,32 +1450,9 @@ function letterheadHTML(title) {
 const payLinesOf = p => { try { return typeof p.pay_lines === 'string' ? JSON.parse(p.pay_lines || '[]') : (p.pay_lines || []); } catch { return []; } };
 const payLinesNote = l => { const pl = payLinesOf(l); return pl.length ? `<div class="small pr-paylines" title="${esc(pl.map(x => `${x.label}: ${x.hours} h = ${x.amount}`).join('\n'))}">${pl.map(x => `${esc(x.label.replace(/ \(\d{4}-\d{2}-\d{2}\)/, ''))} <b>${x.hours.toFixed(2)} h</b>`).join(' · ')} <span class="muted">(+${money(l.extra_pay, cur())})</span></div>` : ''; };
 function payslipHTML(p, run) {
-  let ded = []; try { ded = typeof p.deduction_lines === 'string' ? JSON.parse(p.deduction_lines || '[]') : (p.deduction_lines || []); } catch { }
-  return `<div class="payslip">${LH_CSS}${letterheadHTML('Payslip')}
-    <table><tr><td><b>${esc(p.employee_name)}</b><br><span class="small muted">${esc(p.position || '')}</span></td><td class="r small">${run.extra_reason ? `<b>Extra pay: ${esc(run.extra_reason)}</b><br>` : ''}Pay date: ${esc(run.pay_date || "not paid yet (draft)")}<br>Period: ${esc(run.period_start)} to ${esc(run.period_end)}<br>${PL().tax_no_short}: ${esc(p.tin || '—')} · ${PL().fund}: ${esc(p.fnpf_no || '—')}</td></tr></table>
-    <table style="margin-top:10px">
-      ${p.pay_type === 'hourly' && p.break_hours ? `<tr><td class="small muted">Hours worked ${p.worked_hours} − unpaid breaks ${p.break_hours}</td><td></td></tr>` : ''}
-      ${/Hours adjusted /.test(p.notes || '') ? `<tr><td class="small" style="color:#8a5a00">${esc((p.notes.match(/Hours adjusted [^·]*/) || [''])[0].trim())}</td><td></td></tr>` : ''}
-      ${(() => { const pl = payLinesOf(p);
-        if (!pl.length || p.pay_type !== 'hourly') return `<tr><td>${p.pay_type === 'hourly' ? `Paid hours ${p.hours} × ${money(p.pay_rate, cur())}` : 'Salary'}</td><td class="r">${money(p.base_pay, cur())}</td></tr>`;
-        const ord = p.ordinary_hours ?? Math.round(p.base_pay / (p.pay_rate || 1) * 100) / 100;
-        return `<tr><td>Ordinary hours ${ord} × ${money(p.pay_rate, cur())}</td><td class="r">${money(p.base_pay, cur())}</td></tr>`
-          + pl.map(x => `<tr><td>${esc(x.label)}<br><span class="small muted">${x.hours} h × ${x.rate} × ${money(p.pay_rate, cur())}</span></td><td class="r">${money(x.amount, cur())}</td></tr>`).join(''); })()}
-      ${p.allowances ? `<tr><td>Allowances</td><td class="r">${money(p.allowances, cur())}</td></tr>` : ''}
-      ${(() => { let lv = []; try { lv = typeof p.leave_lines === 'string' ? JSON.parse(p.leave_lines || '[]') : (p.leave_lines || []); } catch { } return lv.map(x => `<tr><td>${({ annual: 'Annual leave', sick: 'Sick leave', other: 'Other paid leave', payout: 'Unused annual leave paid out' })[x.kind] || 'Leave'} ${x.days} day${x.days === 1 ? '' : 's'}${x.late ? ` <span class="small muted">(earlier dates: ${esc((x.dates || []).join(', '))})</span>` : ''}${x.amount ? ` (${x.hours} h)` : ''}</td><td class="r">${x.amount ? money(x.amount, cur()) : '<span class="small muted">in salary</span>'}</td></tr>`).join(''); })()}
-      <tr><td><b>Gross pay</b></td><td class="r"><b>${money(p.gross, cur())}</b></td></tr>
-      ${showEe(p.fnpf_employee) ? `<tr><td>${PL().fund} employee contribution</td><td class="r">−${money(p.fnpf_employee, cur())}</td></tr>` : ''}
-      <tr><td>${PL().tax_long}</td><td class="r">−${money(p.paye, cur())}</td></tr>
-      ${ded.length ? ded.map(d => `<tr><td>${esc(d.name)}</td><td class="r">−${money(d.amount, cur())}</td></tr>`).join('') : p.other_deductions ? `<tr><td>Other deductions</td><td class="r">−${money(p.other_deductions, cur())}</td></tr>` : ''}
-      <tr><td><b>Net pay</b>${p.bank_account ? `<br><span class="small muted">To account ${esc(p.bank_account)}</span>` : ''}</td><td class="r" style="font-size:1.2rem"><b>${money(p.net, cur())}</b></td></tr>
-      <tr><td class="small muted">Employer ${PL().fund} contribution</td><td class="r small muted">${money(p.fnpf_employer, cur())}</td></tr>
-    </table>
-    ${p.ytd ? `<h4 style="margin:14px 0 4px;font-size:.95rem">Year to date (${esc(p.ytd.year)})</h4><table class="ytd">
-      ${[['Gross pay', money(p.ytd.gross, cur())], [PL().tax_long, money(p.ytd.paye, cur())], ...(showEe(p.ytd.fnpf_employee) ? [[`${PL().fund} — employee`, money(p.ytd.fnpf_employee, cur())]] : []), [`${PL().fund} — employer`, money(p.ytd.fnpf_employer, cur())], [`${PL().fund} total`, money(p.ytd.fnpf_total, cur())],
-        ['Deductions', money(p.ytd.deductions, cur())], ['Net pay', money(p.ytd.net, cur())], ['Paid hours', (+p.ytd.hours).toFixed(2)],
-        ['Annual leave (days)', `${p.ytd.annual_taken} taken · <b>${p.ytd.annual_left} left</b>`], ['Sick leave (days)', `${p.ytd.sick_taken} taken · <b>${p.ytd.sick_left} left</b>`],
-        ...(p.ytd.other_taken ? [['Other paid leave (days)', p.ytd.other_taken]] : []), ...(p.ytd.unpaid_taken ? [['Unpaid leave (days)', p.ytd.unpaid_taken]] : [])]
-        .map(([k, v]) => `<tr><td class="small">${k}</td><td class="r small">${v}</td></tr>`).join('')}</table>` : ''}</div>`;
+  // 2.8.0 one clean payslip design (public/payslip.js), the same on screen, printed, as a PDF and by email
+  const b = BR || { name: S.company_name, address_lines: S.address ? [S.address] : [], contact_lines: [] };
+  return RPayslip.html(p, { brand: b, labels: PL(), money: n => money(n, cur()), run, accent: getComputedStyle(document.documentElement).getPropertyValue('--p').trim() || '#1e3a8a' });
 }
 // M7: email payslips (any dates, or a pay run's); asks before sending a pay period again
 const emailPayslips = body => api('/api/staff/payslips/email', { body }).catch(e => {
@@ -1483,7 +1462,9 @@ const emailPayslips = body => api('/api/staff/payslips/email', { body }).catch(e
 const emailResult = r => { const why = l => [...new Set(l.map(x => x.reason))].join(' ');
   return [r.sent.length ? `✅ Sent to ${r.sent.join(', ')}.` : 'No payslips sent yet.', (r.waiting || []).length ? `⏳ Will send again automatically: ${r.waiting.map(x => x.name).join(', ')}. ${why(r.waiting)}` : '',
     (r.failed || []).length ? `❌ Not sent: ${r.failed.map(x => `${x.name} (${x.reason})`).join('; ')}` : '', r.missing.length ? `No email on record for ${r.missing.join(', ')} (Staff → Email).` : ''].filter(Boolean).join(' · '); };
-function printHTML(html) { const w = window.open('', '_blank'); w.document.write(`<html><head><title>Payslip</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/staff.css"><style>body{background:#fff;padding:30px}.payslip{page-break-after:always;max-width:640px;margin:0 auto 40px}</style></head><body>${html}<script>setTimeout(()=>print(),400)<\/script></body></html>`); w.document.close(); }
+// 2.8.0 printing: a plain white page; payslips and reports carry their own styles (public/payslip.js, report.css)
+const PRINT_CSS = '<style>@page{size:A4;margin:12mm}body{margin:0;padding:24px;background:#fff;font-family:"Segoe UI",Inter,Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}@media print{body{padding:0}.payslip{border:0!important;border-radius:0!important;padding:0!important;margin:0 auto!important}.no-print,button{display:none!important}}</style>';
+function printHTML(html, title = 'Payslip') { const w = window.open('', '_blank'); if (!w) return toast('Allow pop-ups to print'); w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><link rel="stylesheet" href="/report.css">${PRINT_CSS}</head><body>${html}<script>setTimeout(()=>print(),400)<\/script></body></html>`); w.document.close(); }
 // 2.3.1: rostered hours (published roster) vs paid hours: "Rostered 38 h · paid 40.5 h · +2.5 h" (over in amber)
 const HOURS_FROM = { clock: 'time clock', roster: 'from the roster', typed: 'typed', copied: 'copied', mixed: 'mixed', none: 'no timesheets' };
 function rosterVsText(x, src = false, short = false) {   // short: in the Hours cell (paid hours are shown above it)
@@ -1643,14 +1624,14 @@ async function renderHistory(f = PH) {
     ${rows.length ? `<div class="tiles">
       <div class="tile"><div class="k">Gross pay</div><div class="v">${m2(tot.gross)}</div><div class="s">${new Set(rows.map(r => r.month)).size} months · ${rows.length} weekly pays</div></div>
       <div class="tile"><div class="k">Net paid</div><div class="v">${m2(tot.net)}</div><div class="s">after FNPF, PAYE and deductions</div></div>
-      <div class="tile"><div class="k">FNPF</div><div class="v">${m2(tot.fnpf_employee + tot.fnpf_employer)}</div><div class="s">${m2(tot.fnpf_employee)} staff · ${m2(tot.fnpf_employer)} company</div></div>
+      <div class="tile"><div class="k">${esc(PL().fund)}</div><div class="v">${m2(tot.fnpf_employee + tot.fnpf_employer)}</div><div class="s">${m2(tot.fnpf_employee)} staff · ${m2(tot.fnpf_employer)} company</div></div>
       <div class="tile"><div class="k">Hours</div><div class="v">${tot.hours.toLocaleString('en-US', { maximumFractionDigits: 2 })}</div><div class="s">paid hours</div></div></div>
     <p class="small muted">Tap a person to see their months. From the monthly wage reports. The company FNPF (${esc(S.fnpf_employer_rate || 10)}%) wasn't on the sheets, so it's worked out here. These count in each person's year-to-date totals on payslips.</p>
     ${Object.entries(byPerson).map(([uid, p]) => { const all = Object.values(p.months).flat(), t = sumOf(all);
       return `<details class="panel ph-person" ${f.user_id || Object.keys(byPerson).length === 1 ? 'open' : ''}><summary><b>${esc(p.name)}</b><span class="small muted">${m2(t.gross)} gross · ${m2(t.net)} net · ${t.hours.toFixed(2)} hrs</span></summary>${table([
         { h: 'Month', f: x => `<b>${monthShort(x.month)}</b><div class="small muted">${x.weeks.length} week${x.weeks.length === 1 ? '' : 's'}${x.rates.length ? ' · ' + x.rates.map(r => money(r, cur()) + '/hr').join(', ') : ''}</div>` },
         { h: 'Hours', f: x => x.s.hours.toFixed(2), r: 1 }, { h: 'Gross', f: x => m2(x.s.gross), r: 1 }, { h: 'FNPF staff', f: x => m2(x.s.fnpf_employee), r: 1 }, { h: 'FNPF company', f: x => m2(x.s.fnpf_employer), r: 1 },
-        { h: 'PAYE', f: x => m2(x.s.paye), r: 1 }, { h: 'Deductions', f: x => m2(x.s.other_deductions), r: 1 }, { h: 'Net', f: x => `<b>${m2(x.s.net)}</b>`, r: 1 },
+        { h: PL().tax, f: x => m2(x.s.paye), r: 1 }, { h: 'Deductions', f: x => m2(x.s.other_deductions), r: 1 }, { h: 'Net', f: x => `<b>${m2(x.s.net)}</b>`, r: 1 },
         ...(d.bank && d.bank.length ? [{ h: 'Paid from bank', f: x => { const bk = d.bank.find(z => z.user_id == uid && z.month === x.month); if (!bk) return '<span class="muted">—</span>'; const diff = Math.round((bk.paid - x.s.net) * 100) / 100;
           return `${m2(bk.paid)}${Math.abs(diff) >= 0.01 ? `<div class="small" style="color:var(--red)">${diff > 0 ? '+' : '−'}${m2(Math.abs(diff))} vs net</div>` : '<div class="small" style="color:var(--green-700)">✓ matches</div>'}`; }, r: 1 }] : []),
         { h: '', f: x => `<button class="btn sm ghost" data-wk="${uid}|${x.month}">Weeks</button>${L('payroll') >= 3 ? ` <button class="btn sm ghost" data-rm="${uid}|${x.month}" title="Remove this month">✕</button>` : ''}` }],
@@ -1660,7 +1641,7 @@ async function renderHistory(f = PH) {
   $('#ph-user').onchange = () => renderHistory({ ...PH, user_id: $('#ph-user').value });
   $$('[data-wk]').forEach(b => b.onclick = () => { const [uid, month] = b.dataset.wk.split('|'); const list = byPerson[uid].months[month];
     openModal(`<h2 style="font-size:1.4rem">${esc(byPerson[uid].name)} — ${monthName(month)}</h2>${table([{ h: 'Week', f: w => `Week ${w.week}${w.comment ? `<div class="small muted">${esc(w.comment)}</div>` : ''}` }, { h: 'Hours', k: 'hours', r: 1 }, { h: 'Rate', f: w => money(w.rate, cur()), r: 1 },
-      { h: 'Bonus', f: w => w.bonus ? m2(w.bonus) : NONE, r: 1 }, { h: 'Gross', f: w => m2(w.gross), r: 1 }, { h: 'FNPF', f: w => m2(w.fnpf_employee), r: 1 }, { h: 'PAYE', f: w => m2(w.paye), r: 1 }, { h: 'Deductions', f: w => w.other_deductions ? m2(w.other_deductions) : '—', r: 1 }, { h: 'Net', f: w => `<b>${m2(w.net)}</b>`, r: 1 }], list)}
+      { h: 'Bonus', f: w => w.bonus ? m2(w.bonus) : NONE, r: 1 }, { h: 'Gross', f: w => m2(w.gross), r: 1 }, { h: PL().fund, f: w => m2(w.fnpf_employee), r: 1 }, { h: PL().tax, f: w => m2(w.paye), r: 1 }, { h: 'Deductions', f: w => w.other_deductions ? m2(w.other_deductions) : '—', r: 1 }, { h: 'Net', f: w => `<b>${m2(w.net)}</b>`, r: 1 }], list)}
       <p class="small muted">From ${esc(list[0].source || 'the wage report')}.</p>`, { wide: true }); });
   $$('[data-rm]').forEach(b => b.onclick = async () => { const [uid, month] = b.dataset.rm.split('|');
     if (!confirm(`Remove ${byPerson[uid].name}'s pay history for ${monthName(month)}? (You can import the file again.)`)) return;
@@ -1823,6 +1804,7 @@ async function refreshMe() {
 async function boot() {
   try { await refreshMe(); } catch {
     let su = {}; try { su = await api('/api/public/setup'); } catch { }
+    if (su.setup_needed && su.country && $('#setup-country')) $('#setup-country').value = su.country;
     $(su.setup_needed ? '#setup' : '#login').classList.remove('hidden'); $('#app').classList.add('hidden'); return;
   }
   $('#login').classList.add('hidden'); $('#app').classList.remove('hidden');
@@ -2183,7 +2165,7 @@ async function drawExport(runs) {
       }
       if (F.who.value) list = list.filter(p => String(p.user_id) === F.who.value);
       if (!list.length) throw new Error('No payslips for that choice (no paid hours, or no pay rate set under Staff).');
-      const one = p => (p.status === 'draft' ? `<p style="color:#b3261e;font-weight:700;margin:0 auto 4px;max-width:640px">DRAFT — not from a finalised pay run${p.part ? ' · part of a pay period (in proportion)' : ''}</p>` : '') + payslipHTML(p, p);
+      const one = p => payslipHTML(p, p);
       let saved = 0;
       if (F.mode.value === 'one') {
         st.textContent = `Saving ${list.length} payslips…`;

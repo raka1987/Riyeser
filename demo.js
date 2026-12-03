@@ -39,7 +39,9 @@ function dataDir(base, env = process.env) {
 // ---------- the made-up business ----------
 // The same people, pay types, rates and hours as Riyeser Accounting's demo company (DEMO_STAFF and DEMO_DETAILS in
 // riyeser/demo.py), so both programs show the same team. Keep the two in step: change one, change the other.
-const DETAILS = { company_name: `${BUSINESS} (demo)`, address: '12 Victoria Parade, Suva, Fiji', phone: '+679 330 1234', email: 'accounts@sampletrading.example' };
+// 2.8.0 (owner, 3 Dec 2026: Australia first, not Fiji first): the sample business is in Adelaide and pays in AUD
+const DETAILS = { company_name: `${BUSINESS} (demo)`, address: '12 Sample Street, Adelaide SA 5000', phone: '(08) 7000 0000', email: 'accounts@sampletrading.example' };
+const DEMO_COUNTRY = 'AU', DEMO_TIMEZONE = 'Australia/Adelaide';
 // day: one weekday shift, so a week matches each person's standard hours (38, or 20 and 25 part time)
 const STAFF = [
   { name: 'Alex Sample', username: 'alex', position: 'Store manager', pay_type: 'salary', pay_rate: 78000, email: 'alex.sample@sampletrading.example', day: ['08:30', '16:06'] },
@@ -128,7 +130,9 @@ function seedPay(h) {
   if (getSettings().demo_seeded === '1') return false;
   db.exec('BEGIN');
   try {
-    for (const [k, v] of Object.entries({ ...DETAILS, pay_periods_per_year: '26', normal_week_hours: '38', setup_done: '1', demo_seeded: '1' })) setSetting(k, v);
+    const country = require('./funds').presetFor(DEMO_COUNTRY, getSettings(), getSettings().payroll_country, DEMO_TIMEZONE);
+    for (const [k, v] of Object.entries({ ...country, ...DETAILS, pay_periods_per_year: '26', normal_week_hours: '38', setup_done: '1', demo_seeded: '1',
+      fund_rates_checked: JSON.stringify({ by: 'Demo Admin', at: new Date().toISOString() }) })) setSetting(k, v);
     const admin = db.prepare("SELECT id FROM users WHERE role = 'admin' ORDER BY id LIMIT 1").get();
     if (admin) db.prepare("UPDATE users SET name = 'Demo Admin', username = 'demo', password_hash = ?, position = 'Owner', on_timeclock = 0 WHERE id = ?").run(hashPassword('demo'), admin.id);
     else db.prepare("INSERT INTO users(name, username, password_hash, role, position, pay_type, pay_rate, on_timeclock) VALUES('Demo Admin', 'demo', ?, 'admin', 'Owner', 'salary', 0, 0)").run(hashPassword('demo'));
@@ -138,6 +142,9 @@ function seedPay(h) {
     const today = todayIn(getSettings().timezone);
     const ids = STAFF.map((s, i) => ins.run(s.name, s.username, hashPassword(`${s.username}-demo-${i}`), s.position, s.email, s.pay_type, s.pay_rate,
       addDays(today, -200), `E${String(i + 1).padStart(3, '0')}`, String(1111 * (i + 1)).slice(0, 4)).lastInsertRowid);
+    // their TFN declarations: the ATO's sample TFN, tax-free threshold claimed, Australian residents; a super fund each
+    const FUNDS_DEMO = ['AustralianSuper', 'REST', 'UniSuper', 'Hostplus', 'Aware Super'];
+    ids.forEach((id, i) => db.prepare("UPDATE users SET tin = '123 456 782', tax_tft = 1, tax_resident = 'resident', tax_medicare = 'none', fnpf_no = ? WHERE id = ?").run(`${FUNDS_DEMO[i]} · member 10${i}2003`, id));
     // the last full pay period (two weeks): a shift on every weekday, then the pay run for it
     const cur = payPeriodOf(today), prev = payPeriodOf(addDays(cur[0], -1));
     const ts = db.prepare('INSERT INTO timesheets(user_id, clock_in, clock_out, notes) VALUES(?,?,?,?)');
