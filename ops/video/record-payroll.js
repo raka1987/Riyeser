@@ -23,7 +23,8 @@ const OVERLAY = () => {
     box-shadow:0 10px 30px rgba(0,0,0,.25);transition:opacity .35s;opacity:0;pointer-events:none}
     #__ring{position:fixed;width:26px;height:26px;margin:-13px 0 0 -13px;border:3px solid #e11d48;border-radius:50%;z-index:2147483647;
     pointer-events:none;transition:transform .15s;left:-50px;top:-50px}
-    #__slip{position:fixed;inset:40px 120px;background:#fff;border-radius:10px;box-shadow:0 20px 60px rgba(0,0,0,.35);z-index:2147483646;border:0}`;
+    .demo-banner{display:none!important}
+    #__slip{position:fixed;left:140px;top:30px;width:1000px;height:740px;background:#fff;border-radius:10px;box-shadow:0 20px 60px rgba(0,0,0,.35);z-index:2147483646;border:0}`;
   document.head.appendChild(st);
   const c = document.createElement('div'); c.id = '__cap'; document.body.appendChild(c);
   const r = document.createElement('div'); r.id = '__ring'; document.body.appendChild(r);
@@ -40,7 +41,7 @@ const OVERLAY = () => {
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: W, height: H }, recordVideo: { dir: path.join(OUT, 'raw'), size: { width: W, height: H } }, locale: 'en-AU', timezoneId: 'Australia/Adelaide' });
   const pg = await ctx.newPage();
-  pg.on('pageerror', (e) => log('page error: ' + e.message));
+  pg.on('pageerror', (e) => log('page error: ' + e.message)); pg.on('dialog', (d) => d.accept()); pg.setDefaultTimeout(8000);
   const overlay = () => pg.evaluate(OVERLAY);
   const cap = async (t) => { await overlay(); await pg.evaluate((t) => { const c = document.getElementById('__cap'); c.textContent = t; c.style.opacity = t ? 1 : 0; }, t); };
   const point = async (loc) => { const bx = await loc.boundingBox(); if (!bx) throw new Error('not on screen'); await pg.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2, { steps: 18 }); await wait(250); };
@@ -80,6 +81,8 @@ const OVERLAY = () => {
     if (!(await fin.count())) throw new Error('no finish time in Bulk Entry');
     await cap('A finish of 12:00 AM? Payroll says it is the next morning, so mistakes are easy to spot.');
     await fin.scrollIntoViewIfNeeded(); await point(fin); await fin.fill('00:00'); await fin.dispatchEvent('change'); await wait(4500);
+    await fin.fill('17:00'); await fin.dispatchEvent('change'); await wait(500);   // put it back, then save the day's shifts
+    await click(pg.locator('#ms-save')); await wait(1500);
     await pg.locator('.modal-bg .x').first().click().catch(() => {}); await wait(600);
   });
   await scene('finalise', async () => {
