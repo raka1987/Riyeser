@@ -62,7 +62,8 @@ body.staff .content > .view { padding: 0; }
   body.staff .side.open { left: 0; box-shadow: 0 12px 40px rgba(15, 23, 42, .3); }
   body.staff .menu-btn { display: inline-grid; font-size: inherit; }
   .side-backdrop.on { background: rgba(15, 23, 42, .35); }
-  body.staff .topbar { padding: 10px 16px; } body.staff .content { padding: 16px; }
+  body.staff .topbar { padding: 10px 16px; flex-wrap: nowrap; gap: 10px; } body.staff .content { padding: 16px; }
+  .topbar .crumb { flex: 1; } .topbar .grow { display: none; } .topbar .avatar { width: 36px; height: 36px; }
   .topbar .live { display: none; }
   .page-head h1 { font-size: 22px; }
 }
