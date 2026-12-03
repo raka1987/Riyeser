@@ -87,8 +87,8 @@ private repo **raka1987/riyeser-pro-tools** (Python, their own installers), all 
 - Examples, demos and screenshots use Australian dollars and Australian places by default.
 - Payslips and printed/emailed reports have one clean design: `public/payslip.js` (screen, print, email, PDF) and
   `reportHead` in mailer.js. Change them there, not per screen.
-- Done for the website and help with Payroll 2.7.1 (3 Dec 2026): Australia and New Zealand in beta, no STP or payday
-  filing. Still to update: the riyeser-programs skill ("Built for Fiji"), and the website again when 2.8.0 is released.
+- When Payroll 2.7+/2.8 is released, update the website's Fiji-only Payroll copy (build.mjs, content/features.mjs, the
+  hero) and the riyeser-programs skill ("Built for Fiji").
 
 ## Help Centre, user manuals and "Help me fix a problem" (3 Dec 2026)
 - One source: `website/help.mjs` (one guide per program). The Help Centre pages, the printable manuals (`manuals/<id>.html`)

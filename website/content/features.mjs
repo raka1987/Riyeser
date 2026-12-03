@@ -36,7 +36,7 @@ export const WHERE = { win: 'Windows', web: 'Web browser', phone: 'Phone browser
 export const NET = { offline: 'Works offline', lan: 'Office network', online: 'Needs internet' };
 
 // The release the register was checked against (the program versions are in that release's notes on GitHub).
-export const CHECKED = { date: '3 December 2026', release: 'riyeser-2026.12.03-89' };
+export const CHECKED = { date: '3 December 2026', release: 'riyeser-2026.12.03-90' };
 
 // ---------- each program at a glance ----------
 // runs: where it runs · net: internet in one line · account: is a Riyeser account needed · hw: hardware in one line
@@ -67,9 +67,9 @@ export const FACTS = {
   link: { version: '1.1.2', runs: 'Windows PCs (the Riyeser Link Chat app), any web browser, and phones through the browser',
     net: 'Needs the internet: chat and files go through Riyeser\'s online service.', account: 'Yes: everyone signs in with a Riyeser account.',
     hw: 'Nothing extra.', countries: 'Any country.' },
-  payroll: { version: '2.7.1', runs: 'Windows 10 and 11 PCs (staff use the time clock on a shared PC)', net: 'Works offline. Emailing payslips needs the internet and your email settings.',
+  payroll: { version: '2.8.0', runs: 'Windows 10 and 11 PCs (staff use the time clock on a shared PC)', net: 'Works offline. Emailing payslips needs the internet and your email settings.',
     account: 'Not needed for the 90-day trial. A free Riyeser account is needed to buy.', hw: 'A shared PC or tablet for the time clock.',
-    countries: 'Australia: PAYG withholding from the ATO\'s formulas and super on qualifying earnings (beta). New Zealand: PAYE from Inland Revenue\'s rules, with the ACC levy, student loans and KiwiSaver (beta). Fiji: PAYE and FNPF from the rates you enter in Payroll rules. No Single Touch Payroll or payday filing yet.' },
+    countries: 'Built around Fiji\'s PAYE and FNPF: you enter the rates in Payroll rules. Australian (PAYG, super, Single Touch Payroll) and New Zealand (PAYE, KiwiSaver) payroll are not built in.' },
   pos: { version: '2.12.0', runs: 'Windows 10 and 11 PCs (touch screens work); the kitchen screen in any tablet or PC browser on the same network', net: 'Works offline. Online shop orders need the internet.',
     account: 'Not needed for the 90-day trial. A free Riyeser account is needed to buy.',
     hw: 'Receipts print through Windows (80 mm, 58 mm or your own paper width), or straight to an ESC/POS receipt printer with no print box (beta); kitchen printers (beta); barcode scanners that type like a keyboard (beta); cash drawers that plug into an ESC/POS receipt printer (beta); your own EFTPOS machine, not linked. The beta hardware is not yet tested on real devices. See the hardware page.',
@@ -175,13 +175,12 @@ export const FEATURES = [
   // Payroll
   ['payroll', 'Weekly roster, published to staff (screen, print, WhatsApp / SMS text to copy)', 'available', W, 'offline', 'Payroll', 'module/payroll roster.js'],
   ['payroll', 'Time clock with a 4-digit PIN, timesheets and approval', 'available', W, 'offline', 'Payroll', 'module/payroll server.js, payweek.js'],
-  ['payroll', 'Fiji pay runs with PAYE and FNPF from the rates you enter', 'available', W, 'offline', 'Payroll', 'module/payroll wages.js, server.js'],
+  ['payroll', 'Pay runs with PAYE and FNPF from the rates you enter', 'available', W, 'offline', 'Payroll', 'module/payroll wages.js, server.js'],
   ['payroll', 'Payslips with year-to-date totals: print, PDF or email', 'available', W, 'offline', 'Payroll', 'module/payroll pdf.js, mailer.js'],
   ['payroll', 'Annual and sick leave balances', 'available', W, 'offline', 'Payroll', 'module/payroll README'],
   ['payroll', 'A backup every day (the last 30 kept)', 'available', W, 'offline', 'Payroll', 'module/payroll README'],
-  ['payroll', 'Australian pay runs: PAYG withholding from the ATO\'s Schedule 1 and 8 formulas, and super on qualifying earnings (12%, up to the maximum contributions base)', 'beta', W, 'offline', 'Payroll', 'module/payroll taxcalc.js, funds.js (2.7.1)'],
-  ['payroll', 'New Zealand pay runs: PAYE from Inland Revenue\'s tax codes, the ACC earners\' levy, student loans and KiwiSaver', 'beta', W, 'offline', 'Payroll', 'module/payroll taxcalc.js, funds.js (2.7.1)'],
-  ['payroll', 'Single Touch Payroll (Australia) and payday filing (New Zealand)', 'no', [], 'online', '—', 'module/payroll (not included)'],
+  ['payroll', 'Australian payroll (PAYG tables, superannuation, Single Touch Payroll)', 'no', [], 'online', '—', 'module/payroll (no PAYG/super/STP)'],
+  ['payroll', 'New Zealand payroll (PAYE, KiwiSaver, payday filing)', 'no', [], 'online', '—', 'module/payroll (no KiwiSaver)'],
   // POS
   ['pos', 'Retail setup: product tiles, barcode search, held sales', 'available', W, 'offline', 'POS', 'riyeser/templates/pos/front.html'],
   ['pos', 'Restaurant setup: tables, kitchen dockets (printed or on screen) and takeaway', 'available', W, 'offline', 'POS', 'riyeser/templates/pos/front.html, docket.html'],
@@ -279,7 +278,7 @@ export const FAQ = {
     ['Is it priced on its own?', 'No. Riyeser Estimate comes with Pro Tools: ' + usd(COLLECTION_PRICE.pro) + ' a month (founding price) for every Pro Tool after its free trial, with 5 users included.']],
   link: [['Can I make calls with it?', 'Not for now. Riyeser Link Chat is team chat: channels, direct messages and shared files. Keep a mobile or normal phone line for calls and for emergencies.'],
     ['Does it need the internet?', 'Yes. Chat and files go through Riyeser\'s online service.']],
-  payroll: [['Which countries is it for?', 'Australia, New Zealand and Fiji: choose yours in Payroll rules. Australia (PAYG withholding and super) and New Zealand (PAYE and KiwiSaver) are in beta from Payroll 2.7: PAYG and PAYE follow the ATO\'s and Inland Revenue\'s formulas. Fiji uses PAYE and FNPF from the rates you enter. Compare your first pay runs with the ATO or Inland Revenue calculator. There is no Single Touch Payroll or payday filing yet, so you report to the ATO or Inland Revenue yourself.'],
+  payroll: [['Which countries is it for?', 'It is built around Fiji\'s PAYE and FNPF, with the rates you enter in Payroll rules. Australian and New Zealand payroll (PAYG, super, STP, KiwiSaver) are not built in. Check every rate against the current rules before you pay staff.'],
     ['Is it the same as payroll in Accounting Plus?', 'No. Riyeser Payroll is its own program and its own price. Pay runs can be brought into Riyeser Accounting.']],
   pos: [['Does it connect to my EFTPOS machine?', 'Not yet. Today you key the amount into your own card machine and tap Approved or Declined on the till. A practice terminal is built in for training. Linked terminals (Windcave, Stripe) are planned.'],
     ['Retail or restaurant?', 'Both, chosen in setup: retail has product tiles, barcodes, product variants and held sales; restaurant adds tables (move, merge and split the bill), kitchen dockets, a kitchen screen and takeaway.'],
@@ -308,7 +307,7 @@ export const COUNTRIES = [
   ['Business number on invoices and receipts', 'TIN', 'ABN', 'IRD / GST number', 'Your country\'s label (VAT number, EIN…)'],
   ['Financial year, dates and time zone', 'Dates day/month/year, Fiji time; you choose the financial year', 'Year from 1 July, dates day/month/year, your state\'s time zone', 'Year from 1 April, dates day/month/year, New Zealand time', 'Filled in where known; you choose the rest'],
   ['Tax reports in Accounting', 'VAT return summary', 'BAS / GST report', 'GST return summary', 'A tax summary under your tax name'],
-  ['Riyeser Payroll', 'PAYE and FNPF from the rates you enter', 'PAYG withholding and super (beta); no Single Touch Payroll', 'PAYE, ACC levy, student loans and KiwiSaver (beta); no payday filing', 'Not built in'],
+  ['Riyeser Payroll', 'PAYE and FNPF from the rates you enter', 'Not built in (no PAYG tables, super or STP)', 'Not built in (no KiwiSaver)', 'Not built in'],
   ['Payroll inside Accounting Plus', 'Not built in', 'An estimate only: not for real pay runs yet', 'Not built in', 'Not built in'],
   ['Estimate', 'Metric, your currency', 'Metric, your currency', 'Metric, your currency', 'Metric or imperial, your currency'],
 ];
