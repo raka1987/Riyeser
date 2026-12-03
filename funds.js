@@ -1,9 +1,7 @@
 // 2.6.0 Payroll country: which retirement fund a pay run works out (Fiji's FNPF, Australia's superannuation, New Zealand's
 // KiwiSaver), what it and the income tax are called on screens and payslips, and the starting rates.
 //
-// Step 1 of Australian / New Zealand payroll. What this does NOT do yet (shown to people where it matters):
-//  - Tax is still from the annual brackets entered in Settings → Payroll, not the ATO's PAYG withholding schedules or
-//    Inland Revenue's PAYE tax codes (step 2).
+// Income tax for Australia and New Zealand is in taxcalc.js (2.7.0: the official formulas). Not done yet:
 //  - No Single Touch Payroll (ATO) or payday filing (Inland Revenue), no ESCT on KiwiSaver employer contributions,
 //    no salary sacrifice, no super guarantee maximum contribution base, no study / student loan deductions.
 //
@@ -23,7 +21,7 @@ const COUNTRIES = {
     bank_ph: 'e.g. CBA, Westpac, ANZ, NAB', bsb: true },
   // KiwiSaver: the employee chooses their rate; the employer contributes on top. A person who has opted out is set to
   // "Not in KiwiSaver" (no employee or employer contribution).
-  NZ: { id: 'NZ', name: 'New Zealand', fund: 'KiwiSaver', fund_long: 'KiwiSaver', tax: 'PAYE', tax_long: 'PAYE tax', tax_no: 'IRD number', tax_no_short: 'IRD no.', fund_no: 'KiwiSaver (IRD number)',
+  NZ: { id: 'NZ', name: 'New Zealand', fund: 'KiwiSaver', fund_long: 'KiwiSaver', tax: 'PAYE', tax_long: 'PAYE (incl. ACC levy)', tax_no: 'IRD number', tax_no_short: 'IRD no.', fund_no: 'KiwiSaver (IRD number)',
     authority: 'Inland Revenue', tax_authority: 'Inland Revenue', ee: 3.5, er: 3.5, base: 'gross', employee_choice: true, employee_rates: [3, 3.5, 4, 6, 8, 10], tax_year: '04-01',
     bank_ph: 'e.g. ANZ, ASB, BNZ, Westpac, Kiwibank' },
 };
@@ -68,10 +66,9 @@ function labels(countryId) {
     employer_on_top: true };
 }
 
-/** The note on each pay line while this country isn't Fiji: tax isn't the official schedule yet, and rates unchecked. */
+/** The note on each pay line while this country's fund rates aren't checked (Australia and New Zealand). */
 function payNotes(countryId, checked) {
   const c = countryOf(countryId), out = [];
-  if (c.id !== 'FJ') out.push(`${c.tax_long} is worked out from the annual brackets in Settings → Payroll, not ${c.tax_authority}'s official tables: check every amount before you pay.`);
   if (!checked && c.id !== 'FJ') out.push(`${c.fund_long} rates aren't checked yet: check them against ${c.authority} under Payroll rules and tick "I've checked these rates".`);
   return out;
 }

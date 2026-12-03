@@ -182,6 +182,13 @@ for (const [t, c] of [['payroll_runs', "note TEXT DEFAULT ''"], ['users', "end_d
 // payslips keep the overtime / holiday lines and their pay
 // 2.6.0 a person's own KiwiSaver rate (NULL = the company's; -1 = not in KiwiSaver)
 try { db.exec('ALTER TABLE users ADD COLUMN fund_ee_rate REAL'); } catch { /* already there */ }
+// 2.7.0 each person's tax details (taxcalc.js), used when the payroll country is Australia or New Zealand.
+// Australia, from their TFN declaration: tax-free threshold claimed (NULL = yes), resident or foreign, Medicare levy
+// exemption (none / half / full), a study or training support loan, and "applied for a TFN". New Zealand, from their
+// IR330: tax code (NULL = none given: ND) and a student loan. The TFN or IRD number itself stays in the tin column.
+for (const c of ['tax_tft INTEGER', "tax_resident TEXT DEFAULT 'resident'", "tax_medicare TEXT DEFAULT 'none'", 'tax_stsl INTEGER DEFAULT 0', 'tax_tfn_applied INTEGER DEFAULT 0', 'tax_code TEXT', 'tax_sl INTEGER DEFAULT 0']) {
+  try { db.exec(`ALTER TABLE users ADD COLUMN ${c}`); } catch { /* already there */ }
+}
 for (const [t, c] of [['users', 'ot_after_day REAL DEFAULT 0'], ['users', 'ot_exempt INTEGER DEFAULT 0'], ['payslips', "pay_lines TEXT DEFAULT '[]'"], ['payslips', 'extra_pay REAL DEFAULT 0'], ['payslips', 'ordinary_hours REAL']]) {
   try { db.exec(`ALTER TABLE ${t} ADD COLUMN ${c}`); } catch { /* already there */ }
 }

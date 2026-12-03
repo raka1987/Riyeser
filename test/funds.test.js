@@ -49,9 +49,9 @@ test('labels: Fiji keeps FNPF / PAYE / TIN; Australia and New Zealand get their 
   assert.equal(nz.fund, 'KiwiSaver'); assert.equal(nz.tax_no_short, 'IRD no.'); assert.ok(nz.employee_choice); assert.ok(nz.employee_rates.includes(3.5));
 });
 
-test('pay notes: none for Fiji; tax and unchecked-rate notes for Australia and New Zealand', () => {
+test('pay notes: none for Fiji; an unchecked-rate note for Australia and New Zealand until the rates are checked', () => {
   assert.deepEqual(F.payNotes('FJ', false), []);
-  assert.equal(F.payNotes('AU', false).length, 2);
-  assert.equal(F.payNotes('AU', true).length, 1);
-  assert.match(F.payNotes('NZ', true)[0], /not Inland Revenue's official tables/);
+  assert.equal(F.payNotes('AU', false).length, 1); assert.match(F.payNotes('AU', false)[0], /Superannuation rates aren't checked/);
+  assert.deepEqual(F.payNotes('AU', true), []);
+  assert.deepEqual(F.payNotes('NZ', true), []);
 });

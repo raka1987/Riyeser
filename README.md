@@ -84,9 +84,20 @@ Check the PAYE brackets and FNPF rates against the current FRCS and FNPF rules (
 leave; starting rate 12%) or **New Zealand** (KiwiSaver: employee and employer %, starting at 3.5% each; each person can have
 their own rate or *Not in KiwiSaver* on their Staff record). Screens, payslips and emails use that country's names (Super,
 KiwiSaver, PAYG withholding, TFN, IRD number). The rates are starting values: tick *I've checked these rates* once they're
-checked; until then each pay run carries a note. Not done yet (step 2 and later): tax is still from the annual brackets in
-Settings, not the ATO's PAYG withholding schedules or Inland Revenue's tax codes; no Single Touch Payroll or payday filing;
-no ESCT on KiwiSaver employer contributions; no salary sacrifice, super maximum contribution base, or study / student loans.
+checked; until then each pay run carries a note.
+
+**Australian and New Zealand income tax (2.7.0, `taxcalc.js`).** In Australia, PAYG withholding follows the ATO's
+Schedule 1 (scales 1–6: tax-free threshold, foreign residents, no TFN at 47% / 45%, half and full Medicare levy exemption)
+and Schedule 8 (study and training support loans), for payments from 1 July 2026: weekly, fortnightly and monthly (twice a
+month has no ATO method, so it is worked out from the weekly equivalent, with a note). In New Zealand, PAYE follows Inland
+Revenue's 2026–27 specification: tax codes M, ME (independent earner tax credit), SB, S, SH, ST, SA and ND, the ACC
+earners' levy (1.75%, capped) and student loans (shown as a *Student loan* deduction). Each person's TFN declaration or
+IR330 details are on their Staff record; no TFN means 47%, no tax code means ND, as the ATO and Inland Revenue require.
+Fiji still uses the annual brackets in Settings. Pays outside the tables' dates get a note (update Riyeser Payroll when
+new rates are published). Tested against the ATO's and Inland Revenue's published examples (`test/taxcalc.test.js`).
+Not done yet: Single Touch Payroll and payday filing; ATO Schedule 5 (bonuses), Schedule 7 (unused leave on finishing)
+and tax offsets; Inland Revenue extra pay rates, special and other tax codes; ESCT; salary sacrifice; super maximum
+contribution base. Each pay run says so where it matters.
 The database columns keep their names (`fnpf_employee`, `fnpf_employer`, `fnpf_no`, `paye`, `tin`): they hold the fund
 and tax for whichever country is chosen.
 

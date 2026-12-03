@@ -56,6 +56,7 @@ const bad = msg => { throw new HttpError(400, msg); };
 // app.locals.payrollLicence can be swapped in tests.
 const payLicence = require('./licence');
 const PR = require('./payrules');   // 2.5.0 overtime, weekend / night rates, public holidays
+const TAX = require('./taxcalc'); // 2.7.0 Australian PAYG withholding and New Zealand PAYE from the official formulas
 const FUNDS = require('./funds');   // 2.6.0 payroll country: FNPF, superannuation or KiwiSaver, and their labels
 app.locals.payrollLicence = payLicence.checker({ enforce: process.env.DESKTOP === '1' && !DEMO, ownDir: process.env.DATA_DIR || DATA_DIR });
 const licenceNow = () => app.locals.payrollLicence();
@@ -238,9 +239,9 @@ app.get('/api/public/info', (req, res) => { const s = getSettings(); res.json({ 
 // ---------------------------------------------------------------- staff: employees
 // on_timeclock left empty counts as "on the time clock": send it as 1 so the Staff form shows the box ticked
 // (an empty value showed unticked, and saving the form then took the person off the timesheets)
-const EMP_FIELDS = "id, name, username, role, position, phone, email, pay_type, pay_rate, COALESCE(ot_after_day, 0) AS ot_after_day, COALESCE(ot_exempt, 0) AS ot_exempt, fund_ee_rate, tin, fnpf_no, bank_name, bank_account_name, bank_account, aliases, start_date, COALESCE(end_date, '') AS end_date, active, created_at, clock_pin, COALESCE(timesheet_admin, 0) AS timesheet_admin, COALESCE(on_timeclock, 1) AS on_timeclock, employee_no, perms, COALESCE(preset, '') AS preset, supervisor_id, COALESCE(team_only, 0) AS team_only";
+const EMP_FIELDS = "id, name, username, role, position, phone, email, pay_type, pay_rate, COALESCE(ot_after_day, 0) AS ot_after_day, COALESCE(ot_exempt, 0) AS ot_exempt, fund_ee_rate, tax_tft, tax_resident, tax_medicare, tax_stsl, tax_tfn_applied, tax_code, tax_sl, tin, fnpf_no, bank_name, bank_account_name, bank_account, aliases, start_date, COALESCE(end_date, '') AS end_date, active, created_at, clock_pin, COALESCE(timesheet_admin, 0) AS timesheet_admin, COALESCE(on_timeclock, 1) AS on_timeclock, employee_no, perms, COALESCE(preset, '') AS preset, supervisor_id, COALESCE(team_only, 0) AS team_only";
 // pay rates and bank details: only for people with access to them
-const SENSITIVE = ['ot_after_day', 'ot_exempt', 'fund_ee_rate', 'pay_type', 'pay_rate', 'tin', 'fnpf_no', 'bank_name', 'bank_account_name', 'bank_account', 'deductions'];
+const SENSITIVE = ['ot_after_day', 'ot_exempt', 'fund_ee_rate', 'tax_tft', 'tax_resident', 'tax_medicare', 'tax_stsl', 'tax_tfn_applied', 'tax_code', 'tax_sl', 'pay_type', 'pay_rate', 'tin', 'fnpf_no', 'bank_name', 'bank_account_name', 'bank_account', 'deductions'];
 const shapeEmp = (req, e) => { if (!e) return e; const o = { ...e, access: P.permsOf(e) }; delete o.perms; if (!canArea(req, 'pay_rates')) for (const k of SENSITIVE) delete o[k]; return o; };
 // names for pickers: the people in this person's scope (contact details only with Employees access).
 // 2.4.0: current staff only (not people who have left, or whose last day has passed); ?former=1 adds former staff,
@@ -286,6 +287,11 @@ function saveEmployee(req, id) {
   // 2.6.0 KiwiSaver: the person's own rate ('' = the company's, -1 = not in KiwiSaver)
   if (b.fund_ee_rate !== undefined) { const v = b.fund_ee_rate === '' || b.fund_ee_rate === null ? null : +b.fund_ee_rate;
     if (v !== null && !(v === -1 || (v >= 0 && v <= 50))) bad('KiwiSaver rate: the company\'s, a % from 0 to 50, or not in KiwiSaver.'); o.fund_ee_rate = v; }
+  // 2.7.0 tax details (Australia: TFN declaration; New Zealand: IR330)
+  for (const k of ['tax_tft', 'tax_stsl', 'tax_tfn_applied', 'tax_sl']) if (b[k] !== undefined) o[k] = b[k] === true || b[k] === 1 || b[k] === '1' || b[k] === 'true' || b[k] === 'on' ? 1 : 0;
+  if (b.tax_resident !== undefined) o.tax_resident = ['resident', 'foreign'].includes(b.tax_resident) ? b.tax_resident : bad('Tax residency: Australian resident or foreign resident.');
+  if (b.tax_medicare !== undefined) o.tax_medicare = ['none', 'half', 'full'].includes(b.tax_medicare) ? b.tax_medicare : bad('Medicare levy exemption: none, half or full.');
+  if (b.tax_code !== undefined) o.tax_code = b.tax_code === '' || b.tax_code === null ? null : TAX.NZ_CODES.includes(String(b.tax_code).toUpperCase()) ? String(b.tax_code).toUpperCase() : bad(`Tax code: one of ${TAX.NZ_CODES.join(', ')}.`);
   // a new or changed pay rate needs Payroll's licence (the rest of the staff record can still be kept up to date)
   if ((o.pay_type !== undefined && o.pay_type !== (before ? before.pay_type : 'hourly')) || (o.pay_rate !== undefined && o.pay_rate !== (before ? Number(before.pay_rate) || 0 : 0))) needLicence();
   if (b.clock_pin !== undefined) {
@@ -725,17 +731,30 @@ function computePayroll(start, end, adjustments = {}, fraction = 1, extra = fals
     // regular deductions set on the staff member (loan, union …) + anything added for this pay run
     const lines = (extra ? [] : deductionsOf(e)).map(d => ({ ...d, amount: round2(d.amount * fraction) })).filter(d => d.amount > 0);
     if (round2(adj.other_deductions)) lines.push({ name: str(adj.deduction_note, 60) || 'Other (this pay)', amount: round2(adj.other_deductions) });
-    const allowances = round2(adj.allowances), other = round2(lines.reduce((a, d) => a + d.amount, 0));
+    const allowances = round2(adj.allowances); let other = round2(lines.reduce((a, d) => a + d.amount, 0));
     const gross = round2(base + extra_pay + allowances + leave_pay);
     // 2.6.0 the fund (FNPF, super or KiwiSaver) from the payroll country: Fiji and New Zealand on gross pay, Australian super on
     // ordinary time earnings (no overtime or final leave payout). The columns keep the names fnpf_employee / fnpf_employer.
     const fund = FUNDS.contributions(COUNTRY, { gross, pay_lines, leave_lines }, { ee: eeRate, er: erRate }, e);
     const fnpf_employee = fund.employee, fnpf_employer = fund.employer;
     if (!extra) pay_notes.push(...fundNotes);
-    const paye = round2(annualTax(gross * periods / fraction, brackets) / periods * fraction); // a part period is taxed in proportion
+    // income tax: Fiji from the annual brackets in Settings; Australia and New Zealand from the official formulas
+    // (taxcalc.js) on the whole pay period's pay. A part period is taxed in proportion, as before.
+    let paye, studyLoan = 0;
+    const T = COUNTRY === 'FJ' ? null : TAX.incomeTax(COUNTRY, gross / fraction, periods, e, end);
+    if (!T) paye = round2(annualTax(gross * periods / fraction, brackets) / periods * fraction);
+    else {
+      paye = round2(T.tax * fraction); studyLoan = round2(T.study_loan_deduction * fraction);
+      for (const n of T.notes) if (!pay_notes.includes(n)) pay_notes.push(n);
+      if (extra) pay_notes.push(COUNTRY === 'AU' ? 'Extra pay (a bonus) is taxed here as an ordinary pay. The ATO works bonuses out with Schedule 5, which usually withholds more: check it before paying.'
+        : 'Extra pay (a bonus) is taxed here as an ordinary pay. Inland Revenue taxes extra pays at the extra pay rate, which is usually higher: check it before paying.');
+      if (leave_lines.some(l => l.kind === 'payout')) pay_notes.push(COUNTRY === 'AU' ? 'Unused leave paid out on finishing is taxed here as ordinary pay, not with the ATO\'s Schedule 7: check it.'
+        : 'Unused leave paid out on finishing is taxed here as ordinary pay, not as an Inland Revenue extra pay: check it.');
+      if (studyLoan > 0) { lines.push({ name: 'Student loan', amount: studyLoan }); other = round2(other + studyLoan); }
+    }
     return { user_id: e.id, employee_name: e.name, employee_no: e.employee_no || '', position: e.position, pay_type: e.pay_type, pay_rate: e.pay_rate, tin: e.tin, fnpf_no: e.fnpf_no,
       bank_account: e.bank_account, hours, worked_hours: worked, break_hours: breaks, base_pay: base, pay_lines, extra_pay, ordinary_hours, pay_notes, allowances, gross, fnpf_employee, fnpf_employer, paye, other_deductions: other,
-      deduction_lines: lines, leave_lines, leave_ids: leaveRows.map(l => l.id), leave_hours, leave_pay, regular_deductions: round2(other - round2(adj.other_deductions)),
+      deduction_lines: lines, leave_lines, leave_ids: leaveRows.map(l => l.id), leave_hours, leave_pay, regular_deductions: round2(other - round2(adj.other_deductions) - studyLoan), tax_detail: T ? T.detail : null,
       timesheet_hours: fromSheets, hours_adjusted: adjusted, warnings, hours_note: adjusted ? str(adj.hours_note, 200).trim() : '',
       net: round2(gross - fnpf_employee - paye - other),
       notes: [adjusted ? `Hours adjusted ${fromSheets} → ${round2(+adj.hours)}: ${str(adj.hours_note, 200).trim()}` : '', str(adj.notes, 200)].filter(Boolean).join(' · ') };
