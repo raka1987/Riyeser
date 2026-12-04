@@ -20,6 +20,8 @@ AREAS = [
     ("purchases", "Purchases", "Bills, purchase orders, suppliers and paying bills"),
     ("banking", "Banking", "Bank accounts, money in and out, transfers, reconciling and statement import"),
     ("stock", "Stock", "Stock items, stocktake and adjustments"),
+    ("transfers", "Stock transfers", "Moving stock between locations. Add & edit: make, send and receive transfers. "
+                                     "Full: also approve, reconcile, close and cancel them"),
     ("bookings", "Bookings", "The bookings calendar: jobs, appointments and table bookings"),
     ("kitchen", "Kitchen screen", "Riyeser POS kitchen display: order tickets to cook and bump. No prices or "
                                   "customers. Add & edit: bump and recall tickets"),
@@ -50,12 +52,19 @@ PRESETS.update({
     "stock_staff": ("Stock & products", {**_NONE, "stock": FULL, "purchases": EDIT}),
     "manager": ("Manager", {**{a: FULL for a in AREA_KEYS}, "payroll": HIDDEN}),
 })
+# 2.13.0 (owner's decision, 4 Dec 2026): stock transfers are for administrators only. It is its own area, so an
+# administrator can give it to a manager on the Users screen later; no starting point gives more than View.
+for _name, _levels in PRESETS.values():
+    _levels["transfers"] = VIEW if _levels.get("stock", HIDDEN) >= VIEW else HIDDEN
+TRANSFER_FULL = {"inventory.transfer_approve", "inventory.transfer_reconcile", "inventory.transfer_return",
+                 "inventory.transfer_close", "inventory.transfer_cancel"}
 HINTS = {
     "cashier": "Sell, take payments and open or close their own till. Refunds, voids, No sale and big discounts need "
                "a manager's PIN.",
     "supervisor": "Everything a Cashier can do, plus approve refunds, voids, No sale and discounts, close any till, and "
                   "see the day's sales.",
-    "stock_staff": "Products, variants, stock, transfers, stocktake and receiving deliveries. No till.",
+    "stock_staff": "Products, variants, stock, stocktake and receiving deliveries. No till. (Stock transfers are "
+                   "for administrators unless given on this screen.)",
     "kitchen": "The kitchen screen only: order tickets to cook and bump. No prices or customers.",
     "manager": "Everything in the POS, including reports and setup, but not managing users.",
     "owner": "Full access to every area, but not managing users.",
@@ -170,7 +179,10 @@ REPORT_AREA = {
 
 def role_defaults(role):
     level = FULL if role in ("admin", "accountant") else VIEW
-    return {a: level for a in AREA_KEYS}
+    out = {a: level for a in AREA_KEYS}
+    if role != "admin":
+        out["transfers"] = VIEW       # administrators only, unless given on the Users screen (2.13.0)
+    return out
 
 
 def levels_for(user):
@@ -187,6 +199,9 @@ def levels_for(user):
             for a in AREA_KEYS:
                 if a in custom and int(custom[a]) in (HIDDEN, VIEW, EDIT, FULL):
                     base[a] = int(custom[a])
+            if "transfers" not in custom:
+                # Saved before 2.13.0: transfers were part of Stock; now administrators only until given
+                base["transfers"] = VIEW if base["stock"] >= VIEW else HIDDEN
             if "expenses" not in custom:
                 # Saved before expense claims existed: everyone may claim their own; whoever has Full on
                 # Purchases (bills) approves them.
@@ -292,6 +307,8 @@ def area_of(endpoint, view_args, args, db):
         return None if endpoint == "kds.pair" else "kitchen"  # the kitchen screen has its own permission
     if bp == "banking":
         return "banking"
+    if endpoint.startswith("inventory.transfer"):
+        return "transfers"   # 2.13.0: its own permission (administrators only unless given)
     if bp == "inventory":
         return "stock"
     if bp in ("payroll", "links"):
@@ -316,7 +333,7 @@ def area_of(endpoint, view_args, args, db):
 
 
 def needed_level(endpoint, method):
-    if endpoint in DESTRUCTIVE:
+    if endpoint in DESTRUCTIVE or (method == "POST" and (endpoint in TRANSFER_FULL or endpoint == "inventory.transfers")):
         return FULL
     if method == "POST":
         return EDIT

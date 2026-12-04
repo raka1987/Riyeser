@@ -347,7 +347,7 @@ def test_transfer_draft_sent_part_received_then_closed_keeps_inventory_value(sho
     c.post(f"/inventory/transfers/{t['id']}/send", data={"_once": "send-1"})   # sent twice: once
     with s["app"].app_context():
         db = get_db()
-        assert db.execute("SELECT status FROM stock_transfers").fetchone()[0] == "sent"
+        assert db.execute("SELECT status FROM stock_transfers").fetchone()[0] == "dispatched"   # 2.13.0 (was Sent)
         assert LOC.qty_at(db, s["tea"], main) == 12 and LOC.qty_at(db, s["tea"], LOC.transit_id(db)) == 8
         assert LOC.qty_at(db, s["tea"], branch) == 0
         line = db.execute("SELECT id FROM stock_transfer_lines").fetchone()[0]
@@ -364,11 +364,12 @@ def test_transfer_draft_sent_part_received_then_closed_keeps_inventory_value(sho
     c.post(f"/inventory/transfers/{t['id']}/receive", data={f"recv_{line}": "4"})
     with s["app"].app_context():
         assert LOC.qty_at(get_db(), s["tea"], branch) == 5
-    # close it: the 3 that didn't arrive go back to Main
+    # reconcile it: the 3 that didn't arrive go back to Main (2.13.0: then it is closed)
     c.post(f"/inventory/transfers/{t['id']}/return")
+    c.post(f"/inventory/transfers/{t['id']}/close")
     with s["app"].app_context():
         db = get_db()
-        assert db.execute("SELECT status FROM stock_transfers").fetchone()[0] == "received"
+        assert db.execute("SELECT status FROM stock_transfers").fetchone()[0] == "closed"
         assert (LOC.qty_at(db, s["tea"], main), LOC.qty_at(db, s["tea"], branch)) == (15, 5)
         assert LOC.qty_at(db, s["tea"], LOC.transit_id(db)) == 0
         assert db.execute("SELECT qty_on_hand FROM items WHERE id=?", (s["tea"],)).fetchone()[0] == 20

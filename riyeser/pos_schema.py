@@ -198,3 +198,6 @@ def ensure_schema(db):
     # ---- 2.13.0: selling below zero is refused unless allowed or an administrator overrides (stock_policy.py)
     from .stock_policy import ensure_schema as _negative_stock
     _negative_stock(db)
+    # ---- 2.13.0: transfers: approval, the quantity really sent, damaged / extra, reconcile and close, history
+    from .transfers import ensure_schema as _transfer_steps
+    _transfer_steps(db)
