@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}{{ rep.title }}{% endblock %}
+{% block content %}
+<style>
+.ins{max-width:1320px;display:flex;flex-direction:column;gap:16px}
+.ins .card{margin:0}
+.ins .pills{display:flex;gap:6px;flex-wrap:wrap}
+.ins .pills a{padding:7px 13px;border-radius:999px;border:1.5px solid var(--line-2);background:#fff;text-decoration:none;color:var(--ink);font-weight:600;font-size:13.5px;white-space:nowrap}
+.ins .pills a.on{background:#0e7c72;border-color:#0e7c72;color:#fff}
+.ins .fl{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px 14px;align-items:end}
+.ins .fl label{font-size:13px;font-weight:600;color:var(--muted)}
+.ins .chips{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.ins .chip{display:inline-flex;gap:6px;align-items:center;padding:5px 10px;border-radius:999px;background:#e6f4f2;color:#0b5f57;font-weight:700;font-size:13.5px;text-decoration:none}
+.ins .chip b{font-size:15px;line-height:1}
+.ins table.t{width:100%;border-collapse:collapse}
+.ins table.t th,.ins table.t td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left;font-size:14.5px;vertical-align:top}
+.ins table.t th{font-size:11.5px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);background:#f8fafc;font-weight:700;white-space:nowrap;position:sticky;top:0}
+.ins table.t td.r,.ins table.t th.r{text-align:right;white-space:nowrap}
+.ins table.t tr.tot td{font-weight:800;background:#e6f4f2}
+.ins table.t tr.minus td{color:#9a3412}
+.ins .tscroll{overflow:auto;max-height:70vh}
+.ins .none{color:var(--muted);padding:18px}
+.ins .note{color:var(--muted);font-size:13px;margin:10px 0 0}
+.ins .grp{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ins .grp span{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin-right:4px}
+@media print{.side,.top,.noprint{display:none!important}body{background:#fff}.ins .tscroll{max-height:none;overflow:visible}}
+</style>
+{% set q = dict(start=start, end=end, p='custom', **f) %}
+<div class="ins">
+  <div class="head"><div><h1>{{ rep.title }}</h1><p class="sub">{{ label }} · {{ company.name }}{% if not admin %} · the rows behind the Today screen{% endif %}</p></div>
+    <div class="actions noprint"><a class="btn sm pri" href="{{ csv_url }}" data-csv>Download CSV</a><button type="button" class="btn sm" onclick="print()">Print</button>{% if admin %}<a class="btn sm" href="{{ url_for('pos.reports', start=start, end=end, p='custom') }}">Sales reports</a>{% else %}<a class="btn sm" href="{{ url_for('pos.sales', date=start) }}">Back to Today</a>{% endif %}<a class="btn sm" href="{{ url_for('help.index') }}#pos-reports">Help</a></div></div>
+
+  {% if admin %}<div class="card noprint" style="display:flex;flex-direction:column;gap:10px">
+    <div class="grp"><span>Sales</span>{% for k in sales_kinds %}<nav class="pills" style="display:inline-flex"><a href="{{ links[k] }}" class="{{ 'on' if k == kind }}">{{ kinds[k][0] }}</a></nav>{% endfor %}</div>
+    <div class="grp"><span>Stock</span>{% for k in stock_kinds %}<nav class="pills" style="display:inline-flex"><a href="{{ links[k] }}" class="{{ 'on' if k == kind }}">{{ kinds[k][0] }}</a></nav>{% endfor %}</div>
+  </div>{% endif %}
+
+  <form method="get" class="card noprint" id="insFilters">
+    {% if admin %}<nav class="pills" aria-label="Quick dates" style="margin-bottom:12px">{% for k, name in presets %}<a href="{{ url_for('pos.insight', kind=kind, p=k, **f) }}" class="{{ 'on' if preset == k }}">{{ name }}</a>{% endfor %}</nav>{% endif %}
+    <input type="hidden" name="p" value="custom">
+    {% for k in ('item', 'hour', 'method') if k in f %}<input type="hidden" name="{{ k }}" value="{{ f[k] }}">{% endfor %}
+    <div class="fl">
+      {% if admin %}<div><label for="fs">From</label><input id="fs" type="date" name="start" value="{{ start }}" required></div>
+      <div><label for="fe">To</label><input id="fe" type="date" name="end" value="{{ end }}" required></div>
+      {% else %}<input type="hidden" name="start" value="{{ start }}"><input type="hidden" name="end" value="{{ end }}">{% endif %}
+      {% if ch.locations|length > 1 %}<div><label for="floc">Location</label><select id="floc" name="loc"><option value="">All</option>{% for l in ch.locations %}<option value="{{ l.id }}" {{ 'selected' if f.loc == l.id }}>{{ l.name }}</option>{% endfor %}</select></div>{% endif %}
+      {% if kind not in ('movements', 'transfers', 'stocktakes') %}
+      {% if ch.tills|length > 1 and kind != 'overrides' %}<div><label for="ftill">Till</label><select id="ftill" name="till"><option value="">All</option>{% for t in ch.tills %}<option value="{{ t.id }}" {{ 'selected' if f.till == t.id }}>{{ t.name }}</option>{% endfor %}</select></div>{% endif %}
+      <div><label for="fuser">{{ 'Person' if kind in ('approvals', 'overrides') else 'Cashier' }}</label><select id="fuser" name="user"><option value="">Everyone</option>{% for u in ch.staff %}<option value="{{ u.id }}" {{ 'selected' if f.user == u.id }}>{{ u.name }}</option>{% endfor %}</select></div>{% endif %}
+      {% if kind != 'approvals' %}<div><label for="fcat">Category</label><select id="fcat" name="cat"><option value="">All</option>{% for c in ch.categories %}<option {{ 'selected' if f.cat == c }}>{{ c }}</option>{% endfor %}</select></div>{% endif %}
+      <div><button class="btn">Show</button></div>
+    </div>
+    {% if used %}<div class="chips" style="margin-top:12px"><span class="muted" style="font-size:13px">Showing only:</span>{% for k, text in used %}<a class="chip" href="{{ clear[k] }}" title="Show all again">{{ text }} <b aria-hidden="true">×</b><span class="sr-only">(remove)</span></a>{% endfor %}</div>{% endif %}
+  </form>
+
+  <div class="card" style="padding:0;overflow:hidden">
+    <div style="padding:16px 18px 6px"><p class="sub" style="margin:0">{{ rep.intro }}</p></div>
+    {% macro cell(c, r, first) %}{% set v = r.get(c.key) %}
+      {%- if c.kind == 'money' %}{{ '' if v is none else v|money }}
+      {%- elif c.kind == 'qty' %}{{ '' if v is none else '%g'|format(v) }}
+      {%- elif c.kind == 'int' %}{{ '' if v is none else v }}
+      {%- elif c.kind == 'pct' %}{{ '' if v is none else ('%.2f'|format(v)).rstrip('0').rstrip('.') ~ '%' }}
+      {%- elif c.kind == 'receipt' and r.sale_id %}<a href="{{ url_for('pos.receipt_view', sid=r.sale_id) }}">{{ v }}</a>
+      {%- elif c.kind == 'transfer' and r.transfer_id and can('transfers') %}<a href="{{ url_for('inventory.transfer_view', tid=r.transfer_id) }}">{{ v }}</a>
+      {%- elif c.kind == 'drill' and row_link(r) %}<a href="{{ row_link(r) }}" data-drill>{{ v }}</a>
+      {%- else %}{{ v if v is not none else '' }}{% endif %}{% endmacro %}
+    {% if rep.rows %}<div class="tscroll"><table class="t" id="insTable"><thead><tr>{% for c in rep.cols %}<th class="{{ 'r' if c.kind in ('money', 'qty', 'int', 'pct') }}">{{ c.label }}</th>{% endfor %}</tr></thead><tbody>
+      {% for r in rep.rows %}<tr class="{{ 'minus' if r.refund }}">{% for c in rep.cols %}<td class="{{ 'r n' if c.kind in ('money', 'qty', 'int', 'pct') }}">{{ cell(c, r, loop.first) }}</td>{% endfor %}</tr>{% endfor %}
+      {% if rep.total %}<tr class="tot" data-total>{% for c in rep.cols %}<td class="{{ 'r n' if c.kind in ('money', 'qty', 'int', 'pct') }}"{% if c.kind == 'money' %} data-key="{{ c.key }}" data-cents="{{ rep.total.get(c.key) or 0 }}"{% endif %}>{% if loop.first %}{{ rep.total.get(c.key) or 'Total' }}{% else %}{{ cell(c, rep.total, False) }}{% endif %}</td>{% endfor %}</tr>{% endif %}
+    </tbody></table></div>
+    {% else %}<p class="none">Nothing for these dates{{ ' and filters' if used }}. Try other dates{{ ' or remove a filter' if used }}.</p>{% endif %}
+    {% if rep.note %}<p class="note" style="padding:0 18px 16px">{{ rep.note }}</p>{% endif %}
+  </div>
+</div>
+{% endblock %}

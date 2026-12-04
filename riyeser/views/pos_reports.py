@@ -845,3 +845,6 @@ def _send_soon(app, path):
         finally:
             con.close()
     threading.Thread(target=run, daemon=True).start()
+
+
+from . import pos_insights  # noqa: E402,F401  2.13.0: detailed reports and the Today screen's drill-through

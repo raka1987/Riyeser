@@ -49,6 +49,12 @@ table.t td small{color:var(--muted)}
     <form method="get" class="range"><input type="hidden" name="p" value="custom"><label>From <input type="date" name="start" value="{{ start }}" required></label><label>to <input type="date" name="end" value="{{ end }}" required></label><button class="btn sm">Show</button></form>
   </div>
 
+  <div class="card pd noprint" id="moreReports"><h3>More reports</h3><p class="sub">Each one has filters (location, till, cashier, category) and downloads as a CSV with the same filters. Click a row to see the items behind it.</p>
+    <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px">
+      <div class="pills"><b style="align-self:center;font-size:12px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin-right:6px">Sales</b>{% for k, name in [('by_item', 'By product'), ('by_category', 'By category'), ('by_cashier', 'By cashier'), ('by_location', 'By location'), ('by_hour', 'By hour'), ('discounts', 'Discounts'), ('approvals', 'Approvals')] %}<a href="{{ url_for('pos.insight', kind=k, start=start, end=end, p='custom') }}">{{ name }}</a>{% endfor %}</div>
+      <div class="pills"><b style="align-self:center;font-size:12px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin-right:6px">Stock</b>{% for k, name in [('movements', 'Stock movements'), ('transfers', 'Transfers'), ('stocktakes', 'Stocktake differences'), ('overrides', 'Sold below zero')] %}<a href="{{ url_for('pos.insight', kind=k, start=start, end=end, p='custom') }}">{{ name }}</a>{% endfor %}</div>
+    </div></div>
+
   <div class="k4">
     <div class="card kpi"><div class="lbl">Net sales{{ ' ' ~ tl.inc if tl.has_tax }}</div><div class="v n">{{ t.net|money }}</div><div class="nt">{{ t.count }} sale{{ '' if t.count == 1 else 's' }}{% if t.refunds %}, less {{ t.refund_total|money }} refunded{% endif %}</div></div>
     {% if tl.has_tax %}<div class="card kpi"><div class="lbl">{{ tl.tax }} on sales</div><div class="v n">{{ x.net|money }}</div><div class="nt">After refunds · for your {{ 'BAS' if tl.bas else tl.word ~ ' return' }}</div></div>{% endif %}
