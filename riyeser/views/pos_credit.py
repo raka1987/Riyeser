@@ -244,6 +244,8 @@ def return_no_receipt():
             voucher = issue_voucher(db, total, return_id=rid, note="Return without a receipt")
             db.execute("UPDATE pos_returns SET voucher_id=? WHERE id=?", (voucher["id"], rid))
         audit(db, "pos_return_no_receipt", f"{total / 100:.2f} {method}: {reason}")
+        from .. import multishop
+        multishop.on_refund(db, rid, "return")
         db.commit()
     except (PostingError, ValueError, TypeError) as e:
         db.rollback()

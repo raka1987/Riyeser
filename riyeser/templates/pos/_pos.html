@@ -56,7 +56,10 @@ details.um{position:relative}details.um>summary{list-style:none;cursor:pointer}d
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 18px;border-radius:12px;font-weight:700;display:none;z-index:90;max-width:90vw;text-align:center}
 .flash{margin:14px 20px 0;padding:12px 16px;border-radius:12px;font-weight:600}.flash.ok{background:var(--ok-bg);color:var(--ok)}.flash.error{background:var(--err-bg);color:var(--err)}.flash.warn{background:var(--warn-bg);color:var(--warn)}
 @media (max-width:1100px){.tnav a span,.tnav button span{display:none}.nm small{display:none}}
-@media (max-width:700px){.tbar{padding:0 10px;height:64px}.nm{display:none}.tsel{max-width:110px}}
+.syncchip{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 12px;border-radius:999px;font-size:13px;font-weight:600;white-space:nowrap;text-decoration:none;background:var(--ok-bg);color:var(--ok);margin-right:4px;max-width:280px;overflow:hidden;text-overflow:ellipsis}
+.syncchip i{width:8px;height:8px;border-radius:50%;background:currentColor;flex-shrink:0}.syncchip span{overflow:hidden;text-overflow:ellipsis}
+.syncchip[data-state=offline],.syncchip[data-state=sending]{background:#fff4e2;color:#a15c00}.syncchip[data-state=problem]{background:#fdecec;color:#b42318}.syncchip[data-state=paused]{background:#eef2f7;color:#475569}
+@media (max-width:700px){.tbar{padding:0 10px;height:64px}.nm{display:none}.tsel{max-width:110px}.syncchip{max-width:150px}}
 #mApprove{z-index:75}
 .swb{display:flex;align-items:center;gap:8px;border:1.5px solid var(--line2);background:#fff;border-radius:12px;padding:6px 12px;min-height:46px;font-weight:700;text-align:left;max-width:190px;margin-right:6px}
 .swb span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.swb small{display:block;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
@@ -118,6 +121,14 @@ details.um{position:relative}details.um>summary{list-style:none;cursor:pointer}d
       <a href="{{ url_for('pos.close_till') }}" class="{{ 'on' if active == 'close' }}" id="closeLink"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span>Close till</span></a>
     </nav>
     <div class="sp"></div>
+    {% if company and company.site_id %}{# multi-shop: one calm chip, never a pop-up (riyeser/shop_sync.py) #}
+    <a class="syncchip" id="syncChip" data-state="sending" role="status" aria-live="polite" href="{{ url_for('multishop.settings') if user and user.role == 'admin' else '#' }}" title="Sending this shop's sales to head office"><i></i><span>{{ company.site_name or 'Shop' }}</span></a>
+    <script>(function(){const c=document.getElementById('syncChip');if(!c)return;const t=c.querySelector('span');
+      async function look(){try{const r=await fetch('{{ url_for('multishop.status') }}',{headers:{Accept:'application/json'},credentials:'same-origin'});if(!r.ok)return;const d=await r.json();
+        if(!d.on){c.hidden=true;return;}c.hidden=false;c.dataset.state=d.state;t.textContent=d.state==='up_to_date'?(d.shop?d.shop+' · up to date':'Up to date'):d.text;}
+        catch(e){c.dataset.state='offline';}}
+      look();setInterval(look,30000);})();</script>
+    {% endif %}
     <select class="tsel" id="till" aria-label="Till">{% for t in tills %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select>
     <div class="vr" style="margin:0 6px"></div>
     {% if tlk.pins_on %}<button type="button" class="swb" id="switchBtn" title="Lock the till: back to the sign-in screen for the next person"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span><small>Selling</small>{{ tlk.cashier.name if tlk.cashier else 'Locked' }}</span></button>{% endif %}
@@ -125,7 +136,7 @@ details.um{position:relative}details.um>summary{list-style:none;cursor:pointer}d
       <div class="who"><b>{{ user.full_name or user.username }}</b><small>{% if tlk.pins_on %}Selling at the till · this PC is signed in as {{ tlk.signed_in_name }}{% else %}{{ user.role|title }}{% endif %}</small></div>
       {% if office %}<a href="{{ back }}">{{ 'Products & setup' if pos_app else 'Back office' }}</a>{% endif %}
       {% if tlk.pins_on %}<a href="#" data-switch>Switch cashier</a>{% endif %}
-      {% if can('setup') %}<a href="{{ url_for('pos.setup') }}">POS setup</a>{% if mode == 'restaurant' %}<a href="{{ url_for('pos.tables_setup') }}">Tables</a>{% endif %}<a href="{{ url_for('pos.promotions') }}">Promotions</a><a href="{{ url_for('pos.hardware') }}">Hardware</a><a href="{{ url_for('pos.card_setup') }}">Card payments</a>{% if mode == 'restaurant' %}<a href="{{ url_for('pos.kitchen_setup') }}">Kitchen &amp; screens</a>{% endif %}<a href="{{ url_for('pos.approvals') }}">Manager approvals</a>{% endif %}
+      {% if can('setup') %}<a href="{{ url_for('pos.setup') }}">POS setup</a>{% if mode == 'restaurant' %}<a href="{{ url_for('pos.tables_setup') }}">Tables</a>{% endif %}<a href="{{ url_for('pos.promotions') }}">Promotions</a><a href="{{ url_for('pos.hardware') }}">Hardware</a><a href="{{ url_for('pos.card_setup') }}">Card payments</a>{% if mode == 'restaurant' %}<a href="{{ url_for('pos.kitchen_setup') }}">Kitchen &amp; screens</a>{% endif %}<a href="{{ url_for('pos.approvals') }}">Manager approvals</a>{% endif %}{% if user.role == 'admin' %}<a href="{{ url_for('multishop.settings') }}">Multi-shop</a>{% endif %}
       {% if mode == 'restaurant' and can('kitchen') %}<a data-inapp href="{{ url_for('kds.board') }}">Kitchen screen</a>{% endif %}
       <a href="{{ url_for('help.index') }}#pos">Help</a>
       <a href="{{ url_for('auth.logout') }}">Sign out</a></div></details>

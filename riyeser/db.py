@@ -171,29 +171,41 @@ LINKED = {
 UPGRADE_MARK = "pos_2_13_0"   # data_fixes key: this file has been through the 2.13.0 upgrade (POS Phase 5.1)
 
 
-def needs_upgrade_backup(db):
-    """An existing company file that hasn't been opened by 2.13.0 yet (a new, empty file needs no backup)."""
+# Each upgrade that changes an existing file's tables, oldest first, with the backup folder its copy goes in. A file
+# that misses any of them gets ONE backup first (named after the oldest it misses), then every step at once.
+UPGRADE_STEPS = ((UPGRADE_MARK, "Before 2.13.0"), ("multishop_0", "Before multi-shop"))
+
+
+def upgrade_due(db):
+    """The backup folder name for an existing file that still needs an upgrade, else None."""
     tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     if "company" not in tables or not db.execute("SELECT 1 FROM company").fetchone():
-        return False
-    if "data_fixes" not in tables:
-        return True
-    return not db.execute("SELECT 1 FROM data_fixes WHERE key=?", (UPGRADE_MARK,)).fetchone()
+        return None
+    for mark, folder in UPGRADE_STEPS:
+        if "data_fixes" not in tables or not db.execute("SELECT 1 FROM data_fixes WHERE key=?", (mark,)).fetchone():
+            return folder
+    return None
+
+
+def needs_upgrade_backup(db):
+    """An existing company file that hasn't been opened by this version yet (a new, empty file needs no backup)."""
+    return upgrade_due(db) is not None
 
 
 def migrate_safely(db, path):
     """POS 2.13.0 (Phase 5.1 f): before an existing file is upgraded for the first time, a backup copy is taken (in
     the company's backups folder, under "Before 2.13.0"). If anything in the upgrade fails, that copy is put back,
     so the file is never left half upgraded. Returns the backup's path (None when no backup was needed)."""
-    if not needs_upgrade_backup(db):
+    folder = upgrade_due(db)
+    if not folder:
         migrate(db)
         return None
     from . import backups
     db.commit()
-    backup = backups.backup_now(path, folder=backups.folder_for(path) / "Before 2.13.0", keep=0)
+    backup = backups.backup_now(path, folder=backups.folder_for(path) / folder, keep=0)
     try:
         migrate(db)
-        audit(db, "upgrade", f"2.13.0: upgraded; a copy from before is in {backup}")
+        audit(db, "upgrade", f"{folder[len('Before '):]}: upgraded; a copy from before is in {backup}")
         db.commit()
     except Exception:
         db.rollback()
@@ -430,8 +442,11 @@ def migrate(db):
     _pos_extras(db)  # POS 2.11: variants, stock locations and transfers, split bills, cash drawer, kitchen screen
     from .branding import ensure_schema as _branding
     _branding(db)  # Business details & branding: legal name, website, logo, footers (riyeser/branding.py)
+    from .multishop import ensure_schema as _multishop, UPGRADE_MARK as _MS_MARK
+    _multishop(db)  # Multi-shop step 0: which shop this file is, item ids across files, the outbox (riyeser/multishop.py)
     db.execute("CREATE TABLE IF NOT EXISTS data_fixes (key TEXT PRIMARY KEY, done_at TEXT)")
     db.execute("INSERT OR IGNORE INTO data_fixes (key, done_at) VALUES (?, datetime('now'))", (UPGRADE_MARK,))
+    db.execute("INSERT OR IGNORE INTO data_fixes (key, done_at) VALUES (?, datetime('now'))", (_MS_MARK,))
     db.commit()
 
 

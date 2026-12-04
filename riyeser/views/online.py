@@ -286,6 +286,41 @@ def api_sync_report():
     return jsonify(ok=True)
 
 
+# ---------------------------------------------------------------- multi-shop (step 0): Central joins this PC to a shop
+@api.route("/shop/join", methods=["POST"])
+def api_shop_join():
+    """Central hands over the shop an owner or admin joined this PC to, and the PC's own sync token."""
+    from .. import multishop as M
+    d = request.get_json(silent=True) or {}
+    db = get_db()
+    try:
+        s = M.join(db, d if isinstance(d, dict) else {})
+    except ValueError as e:
+        db.rollback()
+        return jsonify(error="bad_request", message=str(e)), 400
+    db.commit()
+    from .. import shop_sync
+    a = shop_sync.agent_for(current_app)
+    if a:
+        a.send_now()
+    return jsonify(ok=True, site=s)
+
+
+@api.route("/shop/status")
+def api_shop_status():
+    from .. import shop_sync
+    return jsonify(shop_sync.status(get_db()))
+
+
+@api.route("/shop/leave", methods=["POST"])
+def api_shop_leave():
+    from .. import multishop as M
+    db = get_db()
+    M.leave(db)
+    db.commit()
+    return jsonify(ok=True)
+
+
 @api.route("/<path:rest>", methods=["GET", "POST"])
 def api_unknown(rest):
     return jsonify(error="not_found", message=f"{program_name()} doesn't know /online/api/{rest[:60]} (Riyeser Central "

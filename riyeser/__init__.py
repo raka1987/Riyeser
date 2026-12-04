@@ -254,6 +254,8 @@ def create_app(test_config=None):
     from .views import bookings, backups, email, expenses, online, estimate
     app.register_blueprint(online.bp)
     app.register_blueprint(online.api)
+    from .views import multishop as multishop_view
+    app.register_blueprint(multishop_view.bp)   # Multi-shop step 0: this file's shop and what it sends
     app.register_blueprint(estimate.bp)
     estimate.register_filters(app)
     app.register_blueprint(expenses.bp)
@@ -363,13 +365,15 @@ def write_error_log(app, ref, where, err, text):
 
 # Riyeser POS is the till plus what a shop needs to run it: products and stock, customers, users, help.
 # Everything else is Riyeser Accounting's, so POS sends people back to the till.
-POS_APP_AREAS = ("pos.", "inventory.", "contacts.", "companies.", "help.", "auth.", "backups.", "email.", "kds.", "handoff.")
+POS_APP_AREAS = ("pos.", "inventory.", "contacts.", "companies.", "help.", "auth.", "backups.", "email.", "kds.", "handoff.",
+                 "multishop.")
 
 
 def _pin_only_redirect(endpoint):
     """Someone who signed in with their Till PIN (auth.login_pin) has the till and nothing else: no back office."""
     from .views.pos_cashier import BACK_OFFICE
-    if endpoint in ("static", "auth.logout", "auth.login", "auth.login_pin") or endpoint.startswith(("kds.", "handoff.")):
+    if endpoint in ("static", "auth.logout", "auth.login", "auth.login_pin", "multishop.status") \
+            or endpoint.startswith(("kds.", "handoff.")):
         return None
     if endpoint.startswith("pos.") and endpoint not in BACK_OFFICE:
         return None

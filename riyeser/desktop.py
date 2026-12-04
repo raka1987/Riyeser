@@ -507,6 +507,11 @@ def main(argv=None):
         atexit.register(remove_local_api, app)
     except OSError:
         pass
+    try:  # multi-shop: sends this shop file's sales to Riyeser online in the background (nothing for other files)
+        from .shop_sync import start as _shop_sync
+        _shop_sync(app)
+    except Exception:  # noqa: BLE001  never stop the program starting
+        pass
     if is_pos_app():  # kitchen screens on the local network, when that was turned on (POS > Kitchen)
         from .views.kds import autostart
         autostart(app)

@@ -734,6 +734,9 @@ def _close(db, sh, f):
                                to_cents(settle) if settle else None, reason or None, approval_id,
                                deposit if bank else 0, bank, json.dumps(fig), sh["id"]))
     audit(db, "pos_till_close", f"{till}: counted {counted / 100:.2f}, expected {fig['expected'] / 100:.2f}")
+    from .. import multishop
+    multishop.on_till_close(db, sh["id"])   # multi-shop: "tills closed and balanced", and fresh stock figures
+    multishop.stock_snapshot(db)
     return sh["id"]
 
 
@@ -1522,6 +1525,8 @@ def sale():
             db.execute("UPDATE pos_orders SET status='paid', sale_id=?, updated_at=datetime('now','localtime')"
                        " WHERE id=? AND status='open'", (sid, oid))
         audit(db, "pos_sale", f"#{sid} {method}")
+        from .. import multishop
+        multishop.on_sale(db, sid)   # multi-shop: its event, in this same transaction (nothing when not a shop file)
         db.commit()
     except sqlite3.IntegrityError:  # another request finished this same sale a moment ago
         db.rollback()
@@ -1791,6 +1796,8 @@ def void(sid):
     void_document(db, s["document_id"])
     db.execute("UPDATE pos_sales SET voided=1 WHERE id=?", (sid,))
     audit(db, "pos_void", f"#{sid}: {reason}")
+    from .. import multishop
+    multishop.on_void(db, sid)
     flash(f"Sale {s['number']} voided: stock returned and the takings reversed.", "ok")
     return redirect(url_for("pos.sales", date=s["date"]))
 
@@ -1969,6 +1976,8 @@ def refund_lines(db, s, d, method, till, exchange=False):
     audit(db, "pos_exchange_return" if exchange else "pos_refund",
           f"{s['number']} {total / 100:.2f} {method}: {reason}" + (f" (faulty, not restocked: {len(written_off)})"
                                                                      if written_off else ""))
+    from .. import multishop
+    multishop.on_refund(db, rid, "refund")
     return dict(refund_id=rid, amount=total, tax=tax, written_off=written_off, voucher=voucher)
 
 
