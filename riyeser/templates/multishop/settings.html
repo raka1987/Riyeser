@@ -8,8 +8,8 @@
 .ms-chip i{width:8px;height:8px;border-radius:50%;background:currentColor}
 .ms-chip.ok{background:#e7f6ec;color:#137a3d}.ms-chip.warn{background:#fff4e2;color:#a15c00}.ms-chip.bad{background:#fdecec;color:#b42318}.ms-chip.off{background:#eef2f7;color:#475569}
 .ms-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
-.ms-tbl td.n,.ms-tbl th.n{text-align:right}
-@media (max-width:800px){.ms-grid{grid-template-columns:minmax(0,1fr)}}
+.ms-tbl td.n,.ms-tbl th.n{text-align:right}.ms-scroll{overflow-x:auto}.ms-tbl td,.ms-tbl th{white-space:nowrap}
+@media (max-width:800px){.ms-grid{grid-template-columns:minmax(0,1fr)}.ms-hide-s{display:none}}
 </style>
 <div class="head"><div><h1>Multi-shop</h1><p class="sub">Which shop this company file belongs to, and what it sends to Riyeser online.</p></div></div>
 {% if not site %}
@@ -32,7 +32,7 @@
 <p><span class="ms-chip {{ tone }}"><i></i>{{ st.text }}</span></p>
 <div class="ms-kv"><span>Waiting to send</span><b>{{ st.waiting }} ({{ st.sales_waiting }} sale{{ '' if st.sales_waiting == 1 else 's' }})</b></div>
 <div class="ms-kv"><span>Last sent</span><b>{{ st.last_ok or 'Not yet' }}</b></div>
-{% if st.problem %}<div class="ms-kv"><span>Last problem</span><b>{{ st.problem }}</b></div>{% endif %}
+{% if st.problem %}<div class="ms-kv"><span>Last problem</span><b>{{ "No internet, or Riyeser online didn’t answer" if st.state == "offline" else st.problem }}</b></div>{% endif %}
 {% if st.refused %}<p class="flash warn">{{ st.refused }} event{{ '' if st.refused == 1 else 's' }} were turned down by Riyeser online. They are kept here; the Control centre's Sync page says why.</p>{% endif %}
 <p class="muted small">Sales never wait for this: the till sells with or without internet, and each sale is sent once when the internet is back.</p>
 <form method="post" class="ms-acts"><button class="btn" name="do" value="send">Send now</button>
@@ -40,10 +40,10 @@
 <button class="btn danger" name="do" value="leave" onclick="return confirm('Stop this PC sending to Riyeser online? Anything not sent yet stays here.')">Stop this PC sending</button></form></div>
 </div>
 <div class="card"><h3>The latest events</h3>
-<table class="ms-tbl"><thead><tr><th class="n">No.</th><th>What</th><th>When</th><th>Counts on</th><th>Status</th></tr></thead><tbody>
-{% for r in recent %}<tr><td class="n">{{ r.seq }}</td><td>{{ kinds.get(r.kind, r.kind) }}</td><td>{{ r.occurred_at[:16] }}</td><td>{{ r.business_date }}</td>
+<div class="ms-scroll"><table class="ms-tbl"><thead><tr><th class="n ms-hide-s">No.</th><th>What</th><th>When</th><th class="ms-hide-s">Counts on</th><th>Status</th></tr></thead><tbody>
+{% for r in recent %}<tr><td class="n ms-hide-s">{{ r.seq }}</td><td>{{ kinds.get(r.kind, r.kind) }}</td><td>{{ r.occurred_at[:16] }}</td><td class="ms-hide-s">{{ r.business_date }}</td>
 <td>{% if r.acked_at %}<span class="ms-chip ok"><i></i>Sent</span>{% elif r.refused %}<span class="ms-chip bad" title="{{ r.refused }}"><i></i>Turned down</span>{% else %}<span class="ms-chip warn"><i></i>Waiting{% if r.tries %} · tried {{ r.tries }}×{% endif %}</span>{% endif %}</td></tr>
 {% else %}<tr><td colspan="5" class="muted">Nothing yet. Each sale, refund, void and till close is added here.</td></tr>{% endfor %}
-</tbody></table></div>
+</tbody></table></div></div>
 {% endif %}
 {% endblock %}
