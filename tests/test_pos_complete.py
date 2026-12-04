@@ -777,7 +777,8 @@ def test_kds_pairing_gives_a_device_the_tickets_and_nothing_else(shop):
 
 def test_kds_pairing_code_stops_after_wrong_tries(shop):
     s, c = shop, shop["c"]
-    c.post("/pos/kitchen", data={"what": "pair"})
+    c.post("/pos/setup", data={"mode": "restaurant", "mode_changed": "1", "mode_reason": "Synthetic test"})
+    c.post("/pos/kitchen", data={"what": "pair"})     # (2.13.0: the kitchen is refused in Retail)
     with s["app"].app_context():
         from riyeser.views.kds import settings
         code = settings(get_db())["pair_code"]

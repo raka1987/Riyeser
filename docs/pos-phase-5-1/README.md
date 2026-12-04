@@ -42,7 +42,10 @@ the gap and the result). The maths checks are in `fixtures-before.md` and `fixtu
    receiving moves it to the destination, in parts if needed. Missing: the real quantity sent, damaged/missing/extra
    items, reconciling and closing, an approval step, and a separate permission.
 
-## What P0 changes (this branch)
+## What P0 changes (this branch, all built and tested)
+
+Your three decisions of 4 December 2026 (negative stock, transfers for administrators only, the mode lock) are built
+in as described below and recorded in `register.csv` (POS-09, POS-11, POS-14, POS-19).
 
 * **(a) Sums.** Sales use the business's own date (its timezone). Each sale line now keeps its unit cost, tax rate and
   the cashier's own discount, as well as its price and promotion. Reports use exact "from midnight to midnight"
@@ -56,13 +59,20 @@ the gap and the result). The maths checks are in `fixtures-before.md` and `fixtu
   reason and the time. Promotions keep their own rules. Refunds and voids are unchanged.
 * **Negative stock (owner decision).** A sale that would take an item below zero at that location is refused, with a
   clear message ("Only 2 in stock at Main — ask an admin to override"), unless the product (or the business default)
-  allows selling below zero, or an administrator approves that one sale with their PIN and a reason (recorded).
+  allows selling below zero, or an administrator approves that one sale with their PIN and a reason (recorded: who
+  asked, which administrator, product, quantity, what was in stock, reason, time). Only administrators can change the
+  product setting ("Selling below zero": business setting / allow / never) and the business setting (POS setup >
+  Stock below zero). Stock adjustments can't go below zero either. **What was chosen for existing files:** new
+  company files block; a file upgraded from 2.12.0 keeps "Sell anyway?" until an administrator chooses Block or Allow
+  in POS setup, where a notice says so (nothing pops up at the till).
 * **(c) Transfers.** Draft → Approved (only if you switch approval on) → Dispatched → Part received / Received →
   Reconciled → Closed. The sender enters what was really sent; the receiver enters what arrived, plus anything
   damaged, missing or extra, with a reason. Short items stay "in transit" until reconciled (sent back or written off);
   extra items need an explicit approved adjustment. Pressing a button twice never moves stock twice. Every step is
   in the transfer's history. The docket still prints. **Only administrators can work with transfers** (owner decision);
-  it is a permission on the Users screen, so you can give it to a manager later without any programming.
+  it is a permission on the Users screen ("Stock transfers": View for everyone else; Add & edit = make, send and
+  receive; Full = also approve, reconcile, close and cancel), so you can give it to a manager later without any
+  programming.
 * **(d) Stocktake.** A count remembers what was expected when counting started. Sales during the count are allowed
   for: expected 120, counted 118, 3 sold meanwhile → stock becomes 115 and the difference is −2. Each difference can
   have a reason. Someone with full Stock access approves it before the stock changes, and the posted count can't be
@@ -85,14 +95,30 @@ Version: Accounting family 2.13.0.
    as the administrator override (recorded). Staff can't. Is that right?
 3. **Online orders** (already paid on the website) are still recorded even if they take stock below zero, so a paid
    order is never lost. Is that right?
-4. **Transfers approval step.** Off by default (Draft goes straight to Dispatched). Switch it on in POS setup if you
-   want a second person to approve first.
+4. **Transfers approval step.** Off by default (Draft goes straight to Dispatched). Switch it on at the top of the
+   Stock transfers page ("Approve transfers before they're sent") if you want approval first.
 5. **Who approves stocktakes.** Anyone with Stock: Full (administrators always). Someone with Full access approves
    their own count in the same step. Should a different person have to approve?
 6. **Managers' discount limit.** People who can approve (Sales: Full) have no limit unless you set one for their role
    or for them. Should managers have a limit too?
 7. **Product admin-only fields.** The register lists this as P0, but this run left it for P1 as instructed. The
    till's product data contains no cost or supplier today, so nothing sensitive reaches cashiers.
+
+## Tests
+
+* `pytest --ignore=tests/browser`: everything passes except 4 tests that already fail on `main` before this work
+  (Bookings now opens the new bookings screen, `/bk2`; not POS). New tests: `test_pos_p51_*.py` (fixtures, calc,
+  discounts, negative stock, transfers, stocktake, mode, upgrade).
+* POS browser tests (`tests/browser/pos_*.e2e.js`): all pass. Two had gone stale on `main` (the "From Bookings" menu
+  item, and a timing wait in returns) and were fixed; the Retail/Restaurant switch test now types a reason.
+
+## Limitations (known, small)
+
+* "Branch" is a stock location in one company file. Branches on separate PCs don't share data (needs a design first).
+* Supplier credit notes (returning stock to a supplier) and variants copied from a product don't yet apply the
+  "below zero" rule or copy the product's "Selling below zero" setting.
+* A transfer's "extra" items are added at the item's average cost.
+* The approval and stocktake times shown are the computer's clock; sale dates and reports use the business time zone.
 
 ## Next steps (not built in this run)
 
