@@ -143,20 +143,31 @@ def test_label_sheets_and_rolls(nz):
     assert q(nz, "SELECT barcodes FROM items WHERE sku='C2'")[0][0] is None
 
 
+def test_code128_and_ean13_encoding():
+    from riyeser import barcodes as BC
+    assert len(BC.CODE128) == 107 and len(set(BC.CODE128)) == 107
+    assert all(sum(map(int, p)) == 11 for p in BC.CODE128[:106]) and sum(map(int, BC.CODE128[106])) == 13
+    assert BC.code128_values("AB-1") == [104, 33, 34, 13, 17, (104 + 33 + 68 + 39 + 68) % 103, 106]
+    assert BC.code128_values("123456") == [105, 12, 34, 56, (105 + 12 + 68 + 168) % 103, 106]
+    assert BC.ean_check_digit("400638133393") == "1" and BC.is_ean13("4006381333931")
+    bars = BC.ean13_modules("4006381333931")
+    assert len(bars) == 95 and bars[:3] == "101" and bars[45:50] == "01010" and bars[-3:] == "101"
+    a, b = BC.new_ean13(7), BC.new_ean13(8)
+    assert a.startswith("20") and BC.is_ean13(a) and a != b and BC.new_ean13(7, taken={a}) != a
+    assert BC.svg("4006381333931").startswith("<svg") and BC.svg("café") == ""
+
+
 def test_code128_and_ean13_bars_match_reportlab():
+    """ReportLab's own tables, where it is installed (the desktop build doesn't need it)."""
+    import pytest
+    pytest.importorskip("reportlab")
     from riyeser import barcodes as BC
     import reportlab.graphics.barcode.code128 as rl
     for v in range(107):
         assert "".join(str(ord(ch.lower()) - 96) for ch in rl._patterns[v]) == BC.CODE128[v]
-    assert BC.code128_values("AB-1") == [104, 33, 34, 13, 17, (104 + 33 + 68 + 39 + 68) % 103, 106]
-    assert BC.code128_values("123456") == [105, 12, 34, 56, (105 + 12 + 68 + 168) % 103, 106]
-    assert BC.ean_check_digit("400638133393") == "1" and BC.is_ean13("4006381333931")
     bars = BC.ean13_modules("4006381333931")
     from reportlab.graphics.barcode.eanbc import Ean13BarcodeWidget
     wdg = Ean13BarcodeWidget("4006381333931")
     left = []
     wdg._encode_left("4006381333931", left.append)
     assert bars[3:45] == "".join(left) and bars[50:92] == "".join(wdg._right[int(ch)] for ch in "333931")
-    a, b = BC.new_ean13(7), BC.new_ean13(8)
-    assert a.startswith("20") and BC.is_ean13(a) and a != b and BC.new_ean13(7, taken={a}) != a
-    assert BC.svg("4006381333931").startswith("<svg") and BC.svg("café") == ""
