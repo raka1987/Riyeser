@@ -481,6 +481,15 @@ def main(argv=None):
     _configure(ns)
     from . import create_app
     app = create_app({"LOCAL_RESET": True})
+    # Each Riyeser program keeps its own sign-in: its own cookie name and (below) its own window storage, so a sign-in
+    # in one program is never taken as a sign-in in another on 127.0.0.1 ("Remember me on this PC", owner 4 Dec 2026).
+    try:
+        from .edition import app_product
+        prog = app_product() or "accounting"
+    except Exception:  # noqa: BLE001
+        prog = "accounting"
+    app.config["SESSION_COOKIE_NAME"] = f"riyeser_{prog}"
+    window_store = os.path.join(os.path.dirname(os.path.abspath(app.config["DATABASE"])), "window", prog)
 
     port = args.port or _free_port()
     url = f"http://127.0.0.1:{port}"
@@ -532,7 +541,15 @@ def main(argv=None):
                   % json.dumps(link))
             threading.Thread(target=lambda: window.evaluate_js(js), daemon=True).start()
         open_browser = keep_own_pages_in_app(url, show_in_app)
-        webview.start()
+        import inspect
+        kw = {}
+        try:   # keep "Remember me on this PC" between runs, in this program's own folder (pywebview 4+)
+            if {"private_mode", "storage_path"} <= set(inspect.signature(webview.start).parameters):
+                os.makedirs(window_store, exist_ok=True)
+                kw = {"private_mode": False, "storage_path": window_store}
+        except (OSError, TypeError, ValueError):
+            kw = {}
+        webview.start(**kw)
     except Exception as e:  # no GUI toolkit - use the browser instead
         print(f"(No app window available: {e}; opening your browser instead. Close this window to quit.)")
         open_browser(url + start_path(args.page))

@@ -462,6 +462,7 @@ def test_set_up_again_needs_the_confirm_field(tmp_path):
     assert (tmp_path / "c.db").exists()
 
 
-def test_sign_in_says_the_username_is_not_your_email(tmp_path):
+def test_sign_in_explains_email_or_username(tmp_path):
     app = make_app(tmp_path)
-    assert "not your email" in app.test_client().get("/login").get_data(as_text=True)
+    page = app.test_client().get("/login").get_data(as_text=True).replace("&#39;", "'")
+    assert "Email or username" in page and "usually <b>admin</b>" in page and "Remember me on this PC" in page

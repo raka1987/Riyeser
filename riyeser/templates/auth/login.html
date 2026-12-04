@@ -8,9 +8,11 @@
 {% if central_demo %}<div class="flash demo" role="status">Demo mode: sign in with <b>{{ demo_login[0] }}</b> / <b>{{ demo_login[1] }}</b></div>{% endif %}
 <form method="post">
   {% if choices and choices|length > 1 %}<label for="login-company">Company</label><select id="login-company" name="company" style="margin-bottom:12px">{% for c in choices %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select>{% endif %}
-  <label for="login-username">Username</label><input id="login-username" name="username" autocomplete="username" autofocus required aria-describedby="login-username-hint">
-  <p class="muted small" id="login-username-hint" style="margin:4px 0 0">The username from setting up this program (usually <b>admin</b>), not your email.</p>
+  <label for="login-username">Email or username</label><input id="login-username" name="username" autocomplete="username" autofocus required aria-describedby="login-username-hint">
+  <p class="muted small" id="login-username-hint" style="margin:4px 0 0">Your Riyeser account's email and password (they work offline too, once you've signed in here), or the username from setting up this program (usually <b>admin</b>).</p>
   <label for="login-password" style="margin-top:12px">Password</label><input id="login-password" name="password" type="password" autocomplete="current-password" required>
+  <label style="display:flex;gap:8px;align-items:center;margin-top:12px;font-weight:400"><input type="checkbox" name="remember" value="1" style="width:auto;margin:0"> Remember me on this PC (not on a shared PC)</label>
   <button class="btn pri" style="margin-top:18px;width:100%;justify-content:center">Sign in</button>
 </form>
-<p style="text-align:center;margin:16px 0 0"><a href="{{ url_for('auth.forgot') }}">Forgot password?</a></p></div></body></html>
+<p style="text-align:center;margin:16px 0 0"><a href="{{ url_for('auth.forgot') }}">Forgot password?</a></p>
+<p class="muted small" style="text-align:center;margin:10px 0 0">New to Riyeser? <a href="https://riyeser.com/link/?signup" target="_blank" rel="noopener">Create your free account</a>, then sign in here with it.</p></div></body></html>

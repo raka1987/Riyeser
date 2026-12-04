@@ -21,6 +21,13 @@ def create_app(test_config=None):
     if test_config:
         app.config.update(test_config)
     os.makedirs(app.instance_path, exist_ok=True)
+    if app.config["SECRET_KEY"] == "dev-change-me" and not app.config.get("TESTING"):
+        # never the well-known default: a random key made once for this install, next to its company file (account.py)
+        from .account import secret_key
+        app.config["SECRET_KEY"] = secret_key(os.path.dirname(os.path.abspath(app.config["DATABASE"])))
+    if not (test_config and "PERMANENT_SESSION_LIFETIME" in test_config):
+        from datetime import timedelta
+        app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(days=30)   # "Remember me on this PC"
     dbmod.init_app(app)
     from . import demo_mode
     if app.config.get("DEMO_MODE") is None:  # not decided by the caller: Riyeser Central's demo.json decides
@@ -72,7 +79,8 @@ def create_app(test_config=None):
                 flash("This is the demo company. Leave demo mode from Riyeser Central.", "error")
                 return redirect(url_for("core.dashboard"))
         if not os.path.exists(app.config["DATABASE"]):
-            if request.endpoint not in ("auth.setup_company", "static", "backups.restore_upload", "backups.restore"):
+            if request.endpoint not in ("auth.setup_company", "static", "backups.restore_upload", "backups.restore",
+                                        "auth.account_sign_in", "auth.account_code", "auth.account_choose"):
                 return redirect(url_for("auth.setup_company"))
             return
         from . import companies as co
@@ -142,11 +150,11 @@ def create_app(test_config=None):
                 from .views.auth import pw_mark
                 session["pwv"] = {co.MAIN: pw_mark(u["password_hash"])}
                 g.user = u
-        public = ("auth.login", "auth.login_pin", "auth.setup_company", "static", "auth.forgot", "auth.forgot_email", "auth.forgot_email_reset", "auth.forgot_owner", "auth.forgot_start_fresh", "auth.forgot_owner_code", "auth.forgot_owner_reset")
+        public = ("auth.login", "auth.login_pin", "auth.setup_company", "static", "auth.forgot", "auth.forgot_email", "auth.forgot_email_reset", "auth.forgot_owner", "auth.forgot_start_fresh", "auth.account_sign_in", "auth.account_code", "auth.account_choose", "auth.forgot_owner_code", "auth.forgot_owner_reset")
         if g.user is None and request.endpoint not in public:
             return redirect(url_for("auth.login", next=request.path))
         if g.user is not None and request.method == "POST" and g.user["role"] == "viewer" \
-                and request.endpoint not in ("auth.logout", "auth.login", "auth.login_pin", "auth.forgot", "auth.forgot_email", "auth.forgot_email_reset", "auth.forgot_owner", "auth.forgot_start_fresh", "auth.forgot_owner_code", "auth.forgot_owner_reset"):
+                and request.endpoint not in ("auth.logout", "auth.login", "auth.login_pin", "auth.forgot", "auth.forgot_email", "auth.forgot_email_reset", "auth.forgot_owner", "auth.forgot_start_fresh", "auth.account_sign_in", "auth.account_code", "auth.account_choose", "auth.forgot_owner_code", "auth.forgot_owner_reset"):
             abort(403)
         if g.user is not None:
             from .views.backups import auto_backup, send_due_email
