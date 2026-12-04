@@ -121,7 +121,7 @@ details.um{position:relative}details.um>summary{list-style:none;cursor:pointer}d
     <select class="tsel" id="till" aria-label="Till">{% for t in tills %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select>
     <div class="vr" style="margin:0 6px"></div>
     {% if tlk.pins_on %}<button type="button" class="swb" id="switchBtn" title="Lock the till: back to the sign-in screen for the next person"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span><small>Selling</small>{{ tlk.cashier.name if tlk.cashier else 'Locked' }}</span></button>{% endif %}
-    <details class="um"><summary><span class="av" title="{{ user.full_name or user.username }}">{% set nm = (user.full_name or user.username or '?').split() %}{{ (nm[0][:1] ~ (nm[-1][:1] if nm|length > 1 else ''))|upper }}</span></summary><div class="dd">
+    <details class="um"><summary><span class="av" title="{{ user.full_name or user.username }}">{{ (user.full_name or user.username)|initials }}</span></summary><div class="dd">
       <div class="who"><b>{{ user.full_name or user.username }}</b><small>{% if tlk.pins_on %}Selling at the till · this PC is signed in as {{ tlk.signed_in_name }}{% else %}{{ user.role|title }}{% endif %}</small></div>
       {% if office %}<a href="{{ back }}">{{ 'Products & setup' if pos_app else 'Back office' }}</a>{% endif %}
       {% if tlk.pins_on %}<a href="#" data-switch>Switch cashier</a>{% endif %}
@@ -149,7 +149,7 @@ function toast(m){const t=document.getElementById('toast');t.textContent=m;t.sty
 <div class="lock{{ ' show' if tlk.till_locked }}" id="lockScr" role="dialog" aria-modal="true" aria-labelledby="lkTitle"><div class="lk-in">
   <div class="lk-brand"><img src="{{ url_for('static', filename='logo-wordmark.svg') }}" alt="Riyeser" width="96" height="30"><span></span><b>POS</b></div>
   <h1 id="lkTitle">Open POS</h1><p class="lk-sub" id="lkSub">Enter your PIN to start selling.</p>
-  <div class="lk-tiles" id="lkTiles" hidden>{% for c in tlk.cashier_tiles %}<button type="button" data-lkuser="{{ c.id }}"><span class="av">{% set nm = c.name.split() %}{{ (nm[0][:1] ~ (nm[-1][:1] if nm|length > 1 else ''))|upper }}</span><span data-lkname>{{ c.name }}</span></button>{% endfor %}
+  <div class="lk-tiles" id="lkTiles" hidden>{% for c in tlk.cashier_tiles %}<button type="button" data-lkuser="{{ c.id }}"><span class="av">{{ c.name|initials }}</span><span data-lkname>{{ c.name }}</span></button>{% endfor %}
     <button type="button" class="other" data-lkuser="">Not on the list?<br>Enter your PIN</button></div>
   <div class="lk-pad" id="lkPad"><svg class="lk-lockic" width="30" height="34" viewBox="0 0 24 26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="11" width="18" height="13" rx="3"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/><circle cx="12" cy="17" r="1.4" fill="currentColor"/><path d="M12 18v2.5"/></svg><h2 id="lkWho">Enter PIN</h2>
     <div class="dots" id="lkDots" aria-hidden="true"></div><span class="sr" id="lkCount" style="position:absolute;left:-9999px" aria-live="polite"></span>
@@ -212,11 +212,11 @@ window.TillLock=(function(){
   <div class="lbl">Reason</div><div class="reasons" id="apReasons"></div>
   <div class="self" id="apSelf" {{ '' if self_ok else 'hidden' }}>You can approve this yourself. It is still recorded in the override log.</div>
   <div id="apAuthWrap" {{ 'hidden' if self_ok }}>
-  {% if rules.method == 'either' %}<div class="seg" id="apTabs"><button data-aptab="card" class="{{ 'on' if has_card }}">Scan manager card</button><button data-aptab="pin" class="{{ 'on' if not has_card }}">Enter PIN</button></div>{% endif %}
+  {% if rules.method == 'either' %}<div class="seg" id="apTabs"><button data-aptab="card" id="apTabCard" class="{{ 'on' if has_card }}">Scan manager card</button><button data-aptab="pin" class="{{ 'on' if not has_card }}">Enter PIN</button></div>{% endif %}
   <div class="auth">
-    {% if rules.method in ('either', 'both') %}<div id="apCard" {{ 'hidden' if rules.method == 'either' and not has_card }}><b style="font-size:17px">Tap or scan the manager card</b><br>
+    {% if rules.method in ('either', 'both') %}<div id="apCard" {{ 'hidden' if rules.method == 'either' and not has_card }}><b style="font-size:17px" id="apCardLbl">Tap or scan the manager card</b><br>
       <input class="cardin" id="apCardIn" type="password" autocomplete="off" placeholder="Waiting for card…" aria-label="Manager card"></div>{% endif %}
-    {% if rules.method in ('pin', 'either', 'both') %}<div id="apPin" {{ 'hidden' if rules.method == 'either' and has_card }}><b style="font-size:17px">{{ 'Then type the PIN' if rules.method == 'both' else 'Manager PIN' }}</b>
+    {% if rules.method in ('pin', 'either', 'both') %}<div id="apPin" {{ 'hidden' if rules.method == 'either' and has_card }}><b style="font-size:17px" id="apPinLbl" data-both="{{ 1 if rules.method == 'both' else '' }}">{{ 'Then type the PIN' if rules.method == 'both' else 'Manager PIN' }}</b>
       <div class="dots" id="apDots" style="margin:8px 0"></div>
       <div class="pinpad" id="apPad">{% for k in ['1','2','3','4','5','6','7','8','9','C','0','⌫'] %}<button type="button">{{ k }}</button>{% endfor %}</div></div>{% endif %}
   </div></div>
@@ -255,6 +255,10 @@ window.requestApproval=(function(){
   return function(o){return new Promise((resolve,reject)=>{st={o,resolve,reject,pin:'',reason:o.reason||null,self:SELF&&!o.needPin};
     if($('#apAuthWrap'))$('#apAuthWrap').hidden=st.self;$('#apSelf').hidden=!st.self;
     $('#apTitle').textContent=st.self?'Confirm':(o.title||'Manager approval needed');$('#apLk').classList.remove('okk');
+    {const who=o.who==='administrator'?'administrator':'manager',W=who[0].toUpperCase()+who.slice(1);   /* selling below zero: an administrator */
+      const tc=$('#apTabCard'),cl=$('#apCardLbl'),pl=$('#apPinLbl'),ci=$('#apCardIn');
+      if(tc)tc.textContent='Scan '+who+' card';if(cl)cl.textContent='Tap or scan the '+who+' card';if(ci)ci.setAttribute('aria-label',W+' card');
+      if(pl&&!pl.dataset.both)pl.textContent=W+' PIN';}
     $('#apSub').textContent=o.sub||(st.self?'':'A manager needs to approve this.');$('#apWhat').textContent=o.what;$('#apDetail').textContent=o.detail||'';
     $('#apAmt').textContent=o.amountLabel||'';$('#apGo').textContent=o.verb||'Approve';$('#apErr').textContent='';
     $('#apReasons').innerHTML=(REASONS[o.action]||[]).map(r=>`<button type="button" class="${r===st.reason?'on':''}">${r}</button>`).join('');

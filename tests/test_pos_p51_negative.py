@@ -45,6 +45,7 @@ def test_a_new_file_blocks_by_default(two):
     assert d["error"].startswith("Only 2 in stock at Main — ask an admin to override")
     assert d["approval"]["action"] == "stock" and d["approval"]["key"] == "stock_approval_id"
     assert d["approval"]["need_pin"]
+    assert d["approval"]["who"] == "administrator"          # the till says "Administrator PIN", not "Manager PIN"
     assert "sell_anyway" not in (d.get("confirm_key") or "")
     # "sell anyway" from the till does nothing now
     assert not two["cass"].post("/pos/sale", json=dict(body(two), sell_anyway=True)).get_json()["ok"]
@@ -185,3 +186,16 @@ def test_back_office_invoice_needs_an_admin_and_a_reason(two, monkeypatch):
     two["admin"].post("/sale/new", data=dict(form, sell_anyway="1", sell_anyway_reason="Customer order"))
     assert on_hand(two) == -1
     assert q(two, "SELECT source, reason FROM stock_overrides")[0][:] == ("Invoice", "Customer order")
+
+
+def test_the_till_names_who_approves_and_initials_leave_out_brackets(two):
+    from riyeser.views.pos import initials
+    assert [initials(n) for n in ("Alex (owner)", "Priya Tevita", "sam", "", "Dr. Sam [temp] 2")] == \
+        ["A", "PT", "S", "?", "DS"]
+    with two["app"].app_context():
+        db = get_db()
+        db.execute("UPDATE users SET full_name='Alex (owner)' WHERE username='admin'")
+        db.commit()
+    page = two["admin"].get("/pos/").get_data(as_text=True)
+    assert 'id="apPinLbl"' in page and "o.who==='administrator'" in page
+    assert ">A</span>" in page and "A(" not in page

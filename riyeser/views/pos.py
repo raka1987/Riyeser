@@ -51,6 +51,17 @@ def walk_in_customer(db):
     return db.execute("INSERT INTO contacts (kind, name, terms_days) VALUES ('customer', ?, 0)", (WALK_IN,)).lastrowid
 
 
+@bp.app_template_filter("initials")
+def initials(name):
+    """'Alex (owner)' -> 'A', 'Priya Tevita' -> 'PT': letters only, anything in brackets left out."""
+    import re
+    words = [re.sub(r"[^\w]|[\d_]", "", w) for w in re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", str(name or "")).split()]
+    words = [w for w in words if w]
+    if not words:
+        return "?"
+    return (words[0][:1] + (words[-1][:1] if len(words) > 1 else "")).upper()
+
+
 def _price_inc(item, rate):
     return round_cents(item["sell_price"] * (1 + (rate or 0) / 100.0))
 
@@ -362,7 +373,7 @@ def stock_override(db, e, data, loc, till, source="Till sale"):
     approver = ok and db.execute("SELECT role FROM users WHERE id=?", (a["approved_by"],)).fetchone()
     if not ok or not approver or approver["role"] != "admin":
         raise ApprovalNeeded(str(e), dict(action="stock", ref=ref, key="stock_approval_id", amount=0,
-                                          what="Sell below zero", title="An administrator must approve",
+                                          what="Sell below zero", title="An administrator must approve", who="administrator",
                                           detail=str(e), need_pin=True, verb="Approve sale",
                                           sub="An administrator types their PIN to let this one sale go below zero."))
     db.execute("UPDATE pos_approvals SET used_at=? WHERE id=?", (_now(), a["id"]))

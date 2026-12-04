@@ -566,7 +566,7 @@ async function complete(){$('#complete').disabled=true;
   let d=await r.json().catch(()=>({ok:false,error:'Something went wrong. The sale was not saved.'}));
   for(let tries=0;!d.ok&&tries<4&&(d.confirm_key||d.reason_key||d.approval);tries++){  // S25, M28: ask, then send again
     if(d.approval){const a=d.approval;try{const ap=await requestApproval({action:a.action,ref:a.ref,amount:a.amount,what:a.what,detail:a.detail,
-        title:a.title,sub:a.sub,amountLabel:a.amount?'−'+fmt(a.amount):'',verb:a.verb||'Approve',needPin:a.need_pin,
+        title:a.title,sub:a.sub,who:a.who,amountLabel:a.amount?'−'+fmt(a.amount):'',verb:a.verb||'Approve',needPin:a.need_pin,
         cart:{lines:body.lines,basket_discount_pct:body.basket_discount_pct,promo_codes:body.promo_codes,promo_at:body.promo_at,till_id:body.till_id}});
       body[a.key||'approval_id']=ap.approval_id;if(ap.reason)body[(a.key||'approval_id').replace('_id','')+'_reason']=ap.reason;}catch(e){break;}}
     else if(d.confirm_key){if(!confirm(d.error))break;body[d.confirm_key]=true;}
@@ -704,7 +704,7 @@ $('#spGo').onclick=async()=>{if($('#spGo').disabled)return;const body={mode:spMo
   $('#spGo').disabled=true;let d=await post(U.base+'order/'+orderId+'/split',body);
   if(!d.ok&&d.confirm_key&&confirm(d.error)){body[d.confirm_key]=true;d=await post(U.base+'order/'+orderId+'/split',body);}
   for(let i=0;i<2&&!d.ok&&d.approval;i++){const a=d.approval;try{const ap=await requestApproval({action:a.action,ref:a.ref,amount:a.amount,what:a.what,detail:a.detail,
-      title:a.title,sub:a.sub,amountLabel:a.amount?'−'+fmt(a.amount):'',verb:a.verb||'Approve',needPin:a.need_pin,
+      title:a.title,sub:a.sub,who:a.who,amountLabel:a.amount?'−'+fmt(a.amount):'',verb:a.verb||'Approve',needPin:a.need_pin,
       cart:{lines:cart.map(l=>({item_id:l.id,qty:l.qty,discount_pct:l.disc,note:l.note})),basket_discount_pct:0,promo_codes:codes,till_id:till()}});
     body[a.key||'approval_id']=ap.approval_id;d=await post(U.base+'order/'+orderId+'/split',body);}catch(e){break;}}
   $('#spGo').disabled=false;if(!d.ok){$('#spErr').textContent=d.error;return;}

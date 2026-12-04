@@ -127,7 +127,7 @@
       {% elif basic and free_plan('basic') %}{% set fb = free_plan('basic') %}{% if not fb.licensed %}<span class="lic-pill{{ ' soon' if fb.warn }}{{ ' end' if fb.locked }}" title="{{ editions.basic.title }} is free for {{ fb.limit }} days. Then enter a licence in Riyeser Central.">{% if fb.locked %}Free trial ended{% else %}Free trial · {{ fb.left }} day{{ '' if fb.left == 1 else 's' }} left{% endif %}</span>{% endif %}
       {% elif licence and licence.mode == 'trial' %}<a class="lic-pill{{ ' soon' if licence.days_left <= 14 }}" href="{{ licence.buy_url }}" target="_blank" rel="noopener" title="Free trial of every Riyeser program. Enter a licence in Riyeser Central.">Free trial · {{ licence.days_left }} day{{ '' if licence.days_left == 1 else 's' }} left</a>{% elif licence and licence.mode == 'expired' %}<a class="lic-pill end" href="{{ licence.buy_url }}" target="_blank" rel="noopener" title="Open Riyeser Central to enter a licence">Licence needed</a>{% endif %}
       <a class="tlink" href="{{ url_for('estimate.help_page') if est_app else url_for('help.index') ~ '#' ~ help_section(request.endpoint) }}">Help</a>
-      <details class="usermenu"><summary><span class="av">{{ ((user.full_name or user.username) or '?')[:1]|upper }}</span></summary><div class="dd">
+      <details class="usermenu"><summary><span class="av">{{ ((user.full_name or user.username)|initials)[:1] }}</span></summary><div class="dd">
         <div class="who"><b>{{ user.full_name or user.username }}</b><small>{{ user.role|title }}</small></div>
         <a href="{{ url_for('auth.logout') }}">Sign out</a></div></details>
     </header>
