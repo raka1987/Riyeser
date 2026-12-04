@@ -185,3 +185,16 @@ def test_staff_see_one_days_rows_only_and_no_other_reports(nz):
     assert nz["admin"].get("/pos/insights/nope").status_code == 404
     page = nz["admin"].get("/pos/reports").get_data(as_text=True)
     assert 'id="moreReports"' in page and "/pos/insights/by_item" in page
+
+
+def test_back_office_sidebar_is_grouped_and_follows_permissions(nz):
+    page = nz["admin"].get("/pos/reports").get_data(as_text=True)
+    side = page.split('<aside class="side"', 1)[1].split("</aside>", 1)[0]
+    secs = re.findall(r'data-sec="([^"]+)"', side)
+    assert secs == ["Sales", "Products", "Inventory", "Reports", "Staff", "Settings"], secs
+    for link in ("/pos/insights/by_item", "/inventory/labels", "/pos/sales/all", "/users"):
+        assert link in side, link
+    cass, _ = staff(nz, "tevita", "cashier")
+    side = cass.get("/help/").get_data(as_text=True).split('<aside class="side"', 1)[1].split("</aside>", 1)[0]
+    assert re.findall(r'data-sec="([^"]+)"', side) == ["Sales", "Settings"]
+    assert "/pos/insights" not in side and "/inventory/" not in side and "/users" not in side
