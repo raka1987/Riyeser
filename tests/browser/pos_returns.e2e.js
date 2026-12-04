@@ -138,6 +138,7 @@ const visible = (pg, sel) => pg.locator(sel).isVisible();
   // ---- 6. a return without a receipt: search, lower the price, faulty, as store credit
   await pg.goto(R + '/pos/'); pg.errs.length = 0;
   await pg.click('#retBtn'); await pg.waitForSelector('#mFind.show'); await pg.click('#fdNoRc'); await pg.waitForSelector('#mNoRc.show');
+  await pg.waitForLoadState('networkidle'); await pg.waitForTimeout(300);   // the product list loads first
   await pg.fill('#nrQ', 'hood'); await pg.click('#nrHits [data-nradd] >> nth=0');
   check((await pg.textContent('#nrLines')).includes('Surf Hoodie') && money(await pg.textContent('#nrTotal')) === 6600, 'found the hoodie: 66.00');
   await pg.fill('[data-nreach="0"]', '80'); await pg.press('[data-nreach="0"]', 'Tab');
