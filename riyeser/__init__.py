@@ -160,6 +160,8 @@ def create_app(test_config=None):
             from .views.backups import auto_backup, send_due_email
             auto_backup(app)  # once a day per company (S38)
             send_due_email(app)  # booking reminders when they're due (S51)
+            from .low_stock_alerts import run_due
+            run_due(app, db)  # 2.13.0: the daily low-stock summary, if an administrator turned it on (no pop-up)
             g.over_allowance = not co.within_allowance(co.current_id())
             if (request.endpoint or "").startswith("pos."):   # who's selling at the till (Till PINs, POS 2.11.1)
                 from .views.pos_cashier import till_user

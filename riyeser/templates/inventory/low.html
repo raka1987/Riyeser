@@ -45,4 +45,18 @@ before ordering.</p></div>
 <span class="muted" style="margin-left:8px;font-size:13px">Makes one purchase order for each supplier. Nothing is sent until you email or print it.</span></p>{% else %}
 <p class="muted">Purchase orders are made in Riyeser Accounting (Stock → Low stock), by someone who can add purchases.</p>{% endif %}
 </form>{% endif %}
+
+{% if alert %}{% set a = alert.s %}<form method="post" action="{{ url_for('inventory.low_email_settings') }}" class="card" id="lowEmail" style="margin-top:18px">
+<h2 style="margin-top:0">Email a daily low-stock summary</h2>
+<p class="sub" style="margin-top:-4px">Once a day, Riyeser emails the products that have newly fallen to or below their reorder level. A product isn't emailed again while it stays low, only after it's been restocked and runs low again. Nothing pops up on screen. Only administrators can be chosen, at the email address on their user.</p>
+{% if not alert.email_ready %}<p class="muted" style="font-size:13.5px">Email isn't set up yet: add your email server under <a href="{{ url_for('email.index') }}">Setup, Email</a>. Until then nothing is sent.</p>{% endif %}
+<label class="check"><input type="checkbox" name="on" value="1" {{ 'checked' if a.on }}> Email a daily low-stock summary</label>
+<fieldset style="border:0;padding:0;margin:10px 0 0"><legend style="font-weight:600;font-size:14px;margin-bottom:4px">Send it to</legend>
+{% for u in alert.admins %}<label class="check">{% if u.email %}<input type="checkbox" name="to" value="{{ u.id }}" {{ 'checked' if u.id in a.to }}> {{ u.name }} <span class="muted">({{ u.email }})</span>{% else %}<input type="checkbox" disabled> {{ u.name }} <span class="muted">(no email address: add one under <a href="{{ url_for('auth.users') }}">Users</a>)</span>{% endif %}</label>
+{% endfor %}</fieldset>
+<p class="actions" style="justify-content:flex-start;margin-top:12px"><button class="btn pri">Save</button><a class="btn" href="{{ url_for('inventory.low_email_preview') }}">See the email</a>{% if a.on and alert.email_ready %}<button class="btn" formaction="{{ url_for('inventory.low_email_send') }}">Send today's now</button>{% endif %}</p>
+{% if a.last_run %}<p class="muted" style="font-size:13px;margin:0">Last checked: {{ a.last_run }}.</p>{% endif %}
+{% if alert.log %}<h3 style="margin:14px 0 6px">Sent</h3><div class="tbl"><table><tr><th>When</th><th>To</th><th>Subject</th><th>Status</th></tr>
+{% for e in alert.log %}<tr><td>{{ e.created_at[:16] }}</td><td>{{ e.to_addr }}</td><td>{{ e.subject }}</td><td>{% if e.status == 'sent' %}Sent {{ (e.sent_at or '')[:16] }}{% elif e.status == 'failed' %}Not sent yet ({{ e.attempts }} tr{{ 'y' if e.attempts == 1 else 'ies' }}): {{ e.error or '' }}{% else %}Waiting to send{% endif %}</td></tr>{% endfor %}</table></div>{% endif %}
+</form>{% endif %}
 {% endblock %}
