@@ -204,3 +204,6 @@ def ensure_schema(db):
     # ---- 2.13.0: stocktakes with a snapshot when counting starts, reasons, approval, locked once approved
     from .stocktake import ensure_schema as _stocktakes
     _stocktakes(db)
+    # ---- 2.13.0: the business type is locked; each change is recorded (pos_mode.py)
+    from .pos_mode import ensure_schema as _mode_changes
+    _mode_changes(db)

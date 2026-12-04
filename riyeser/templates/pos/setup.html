@@ -20,16 +20,24 @@
 </style>
 <div class="head"><div><h1>POS setup</h1><p class="sub">Tell Riyeser what kind of business you run. The till only shows the buttons and screens you need.</p></div>
   <div class="actions"><a class="btn" href="{{ url_for('pos.register', me=1) }}">Open POS</a></div></div>
-<div class="tip"><span>ⓘ</span><div>Changing this never deletes sales, products or stock. It only changes what the till shows{% if not can_change %}. <b>Only an owner or administrator can change it.</b>{% else %}, and you can switch back at any time.{% endif %}</div></div>
+<div class="tip"><span>ⓘ</span><div>Changing this never deletes sales, products or stock. It only changes what the till shows{% if not can_change %}. <b>Only an owner or administrator can change it.</b>{% else %}. Changing the business type (Retail or Restaurant) is for an administrator, with a reason, and is recorded.{% endif %}</div></div>
 {% if neg_mode is none and is_admin %}<div class="tip" id="negNotice" style="background:#fff4e5;color:#7a3a05"><span>ⓘ</span><div><b>New in 2.13.0: selling below zero.</b> This company file still lets the till ask “Sell anyway?” when stock runs out, as before. Choose what should happen from now on under <a href="#negStock">Stock below zero</a>. This note goes away once you choose.</div></div>{% endif %}
 <form method="post" id="setupForm">
 <input type="hidden" name="mode_changed" id="modeChanged" value="0"><input type="hidden" name="features_for" id="featuresFor" value="{{ mode }}">
 <fieldset {{ 'disabled' if not can_change }} style="border:0;padding:0;margin:0;min-width:0">
 <div class="card"><h2 style="margin-top:0">1 · What kind of business is this?</h2>
+  <p class="sub" style="margin-top:-4px">The till runs only as this type; it can't be switched from the till.{% if not is_admin %} <b>Only an administrator can change it.</b>{% endif %}</p>
   <div class="ptypes">{% for k, m in modes.items() %}
-    <label class="ptype"><input type="radio" name="mode" value="{{ k }}" {{ 'checked' if k == mode }} data-mode>
+    <label class="ptype"><input type="radio" name="mode" value="{{ k }}" {{ 'checked' if k == mode }} {{ 'disabled' if not is_admin and k != mode }} data-mode>
       <span><b>{{ m.name }}</b><small>{{ m.blurb }}</small></span></label>{% endfor %}</div>
-  <p class="muted" id="modeNote" style="margin:12px 0 0;display:none" role="status">Its features are below: turn any on or off, then press <b>Save POS setup</b> to switch the till over.</p>
+  <div id="modeNote" style="margin:12px 0 0;display:none" role="status">
+    {% for k in modes %}{% if k != mode %}<div class="tip" data-summary="{{ k }}" style="background:#fff4e5;color:#7a3a05;margin:0 0 10px"><span>ⓘ</span><div><b>What changes:</b> {{ summaries[k] }}</div></div>{% endif %}{% endfor %}
+    {% if mode == 'restaurant' and open_tables %}<div class="tip" style="background:#fde8e8;color:#8a1c1c;margin:0 0 10px"><span>!</span><div>{{ open_tables }} table{{ ' is' if open_tables == 1 else 's are' }} still open. Pay or cancel {{ 'it' if open_tables == 1 else 'them' }} at the till first.</div></div>{% endif %}
+    <label for="modeReason">Why are you changing this? <small>(required, recorded)</small></label>
+    <textarea id="modeReason" name="mode_reason" rows="2" maxlength="300" placeholder="e.g. We've stopped table service and now sell takeaway only"></textarea>
+    <p class="muted" style="margin:6px 0 0">Its features are below: turn any on or off, then press <b>Save POS setup</b> to switch the till over.</p></div>
+  {% if mode_history %}<details style="margin-top:12px"><summary class="muted">Changes to the business type ({{ mode_history|length }})</summary>
+  <div class="tbl"><table><tr><th>When</th><th>Who</th><th>From → to</th><th>Why</th></tr>{% for h in mode_history %}<tr><td>{{ h.created_at[:16] }}</td><td>{{ h.who or '' }}</td><td>{{ modes[h.from_mode].name if h.from_mode in modes else h.from_mode }} → {{ modes[h.to_mode].name if h.to_mode in modes else h.to_mode }}</td><td>{{ h.reason }}</td></tr>{% endfor %}</table></div></details>{% endif %}
 </div>
 <div class="card" id="featCard"><h2 style="margin-top:0">2 · Features on the till</h2>
   {# each business type has its own switches; choosing the other type shows its switches straight away #}
@@ -77,6 +85,8 @@
 (function(){const cur='{{ mode }}';function sync(){const r=document.querySelector('[data-mode]:checked');if(!r)return;
   const changed=r.value!==cur;document.getElementById('modeChanged').value=changed?'1':'0';document.getElementById('featuresFor').value=r.value;
   document.getElementById('modeNote').style.display=changed?'block':'none';
+  document.querySelectorAll('[data-summary]').forEach(d=>{d.hidden=d.dataset.summary!==r.value;});
+  const why=document.getElementById('modeReason');if(why)why.required=changed;
   document.querySelectorAll('[data-feats]').forEach(d=>{d.hidden=d.dataset.feats!==r.value;});}
   document.querySelectorAll('[data-mode]').forEach(r=>r.addEventListener('change',sync));sync();})();
 </script>

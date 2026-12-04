@@ -24,6 +24,17 @@ from ..db import get_db, audit, write_txn
 from .. import perms
 
 bp = Blueprint("kds", __name__, url_prefix="/kds")
+
+
+@bp.before_request
+def _mode_lock():
+    """2.13.0: the kitchen screen is refused while the till is set up for Retail (riyeser/pos_mode.py)."""
+    from ..pos_mode import refuse_request
+    why = refuse_request(get_db(), request.endpoint)
+    if why:
+        if request.path.endswith(".json") or request.method == "POST":
+            return jsonify(ok=False, error=why), 403
+        return why, 403
 COOKIE = "riyeser_kds"
 DEFAULTS = {"amber": 8, "red": 15, "lan": False}
 PAIR_MINUTES = 10

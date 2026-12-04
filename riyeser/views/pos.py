@@ -24,6 +24,19 @@ from ..terminals import ENTRY_MODES
 
 bp = Blueprint("pos", __name__, url_prefix="/pos")
 
+
+@bp.before_request
+def _mode_lock():
+    """2.13.0: in Retail the restaurant pages and actions are refused by the program, not only hidden (pos_mode.py)."""
+    from ..pos_mode import refuse_request
+    why = refuse_request(get_db(), request.endpoint,
+                         request.get_json(silent=True) if request.method == "POST" and request.is_json else None)
+    if why:
+        if request.is_json or request.method == "POST" and request.accept_mimetypes.best == "application/json":
+            return jsonify(ok=False, error=why), 403
+        flash(why, "error")
+        return redirect(url_for("pos.register"))
+
 METHODS = {"cash": "Cash", "card": "Card / EFTPOS"}
 METHOD_LABELS = {**METHODS, "split": "Split payment", "online": "Paid online", "bill": "Split bill",
                  "credit": "Store credit"}
@@ -894,7 +907,13 @@ def setup():
             flash("Only an owner or administrator can change how the till is set up.", "error")
             return redirect(url_for("pos.setup"))
         f = request.form
-        mode = f.get("mode") if f.get("mode") in MODES else "retail"
+        from .. import pos_mode as PM
+        old_mode = PM.current(db)
+        mode = f.get("mode") if f.get("mode") in MODES else old_mode
+        why = PM.check_change(db, g.user, old_mode, mode, f.get("mode_reason"))
+        if why:     # 2.13.0: only an administrator, with a reason, open tables closed first (nothing is saved)
+            flash(why, "error")
+            return redirect(url_for("pos.setup"))
         allowed = {k for k, _, _ in MODES[mode]["features"]}
         try:
             saved = json.loads(db.execute("SELECT pos_features FROM company WHERE id=1").fetchone()[0] or "{}")
@@ -911,6 +930,9 @@ def setup():
             on = DEFAULT_ON[mode]  # (older form) a new business type starts from its sensible defaults
         else:
             on = {k for k in f.getlist("feature") if k in allowed}
+        if mode != old_mode:
+            _, old_on = pos_config(db)
+            PM.record(db, g.user, old_mode, mode, f.get("mode_reason"), PM.summary(MODES, old_mode, mode, old_on, on))
         saved[mode] = sorted(on)
         db.execute("UPDATE company SET pos_mode=?, pos_features=? WHERE id=1", (mode, json.dumps(saved)))
         from ..locations import stores, default_id
@@ -961,14 +983,16 @@ def setup():
                  (set(saved[m]) if isinstance(saved, dict) and isinstance(saved.get(m), list) else DEFAULT_ON[m])
                  & {k for k, _, _ in MODES[m]["features"]}) for m in MODES}
     from ..locations import stores
-    from .. import pos_pins, stock_policy as SP
+    from .. import pos_pins, stock_policy as SP, pos_mode as PM
     return render_template("pos/setup.html", modes=MODES, mode=mode, on=on, on_by=on_by, tills=_tills(db),
                            table_count=db.execute("SELECT COUNT(*) FROM pos_tables WHERE active=1").fetchone()[0],
                            promo_count=db.execute("SELECT COUNT(*) FROM pos_promotions WHERE active=1").fetchone()[0],
                            can_change=perms.can("setup", perms.FULL), stock_locations=stores(db),
                            pins=pos_pins.settings(db), lock_choices=pos_pins.LOCK_CHOICES,
                            pin_people=len(pos_pins.cashiers(db)), pins_live=pos_pins.active(db),
-                           neg_mode=SP.mode(db), neg_modes=SP.MODES, is_admin=g.user["role"] == "admin")
+                           neg_mode=SP.mode(db), neg_modes=SP.MODES, is_admin=g.user["role"] == "admin",
+                           mode_history=PM.history(db), open_tables=PM.open_tables(db),
+                           summaries={m: PM.summary(MODES, mode, m, on, on_by[m]) for m in MODES})
 
 
 @bp.route("/setup/negative-stock", methods=["POST"])
@@ -992,12 +1016,9 @@ def negative_stock():
 
 @bp.route("/mode", methods=["POST"])
 def set_mode():
-    db = get_db()
-    mode = request.form.get("mode")
-    if mode in MODES and perms.can("setup", perms.FULL):
-        db.execute("UPDATE company SET pos_mode=? WHERE id=1", (mode,))
-        db.commit()
-    return redirect(url_for("pos.register"))
+    """2.13.0: the till can't switch its own business type (the owner's decision). It is changed in POS setup."""
+    flash("The till runs in the business type it is set to. An administrator can change it in POS setup.", "error")
+    return redirect(url_for("pos.setup"))
 
 
 # ------------------------------------------------------------ held orders (parked sales, tables, takeaway)

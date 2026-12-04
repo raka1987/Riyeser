@@ -396,7 +396,7 @@ def test_import_payroll_payrun(client, app, tmp_path, monkeypatch):
 
 def test_pos_restaurant_tables_kitchen_and_pay(client, app):
     item, acc = _pos_setup(app)
-    client.post("/pos/mode", data={"mode": "restaurant"})
+    client.post("/pos/setup", data={"mode": "restaurant", "mode_changed": "1", "mode_reason": "Synthetic test"})
     page = client.get("/pos/").get_data(as_text=True)
     assert "Send to kitchen" in page and "Dine-in" in page
     # dine-in needs a table
@@ -496,7 +496,7 @@ def test_pos_setup_retail_never_shows_restaurant_features(client, app):
     page = client.get("/pos/").get_data(as_text=True)
     assert not any(b in page for b in restaurant_bits) and 'id="hold"' not in page  # Hold was switched off
     # switching type starts from that type's sensible defaults
-    client.post("/pos/setup", data={"mode": "restaurant", "mode_changed": "1"})
+    client.post("/pos/setup", data={"mode": "restaurant", "mode_changed": "1", "mode_reason": "Synthetic test"})
     with app.app_context():
         mode, on = __import__("riyeser.views.pos", fromlist=["pos_config"]).pos_config(get_db())
         assert mode == "restaurant" and {"tables", "kitchen", "takeaway"} <= on
@@ -514,11 +514,11 @@ def test_pos_setup_needs_full_setup_access(app):
     s.post("/login", data={"username": "sam", "password": "pw-staff1"})
     assert s.get("/pos/").status_code == 200
     assert s.get("/pos/setup").status_code in (302, 403)  # sales staff can't even open it
-    s.post("/pos/setup", data={"mode": "restaurant", "mode_changed": "1"})
+    s.post("/pos/setup", data={"mode": "restaurant", "mode_changed": "1", "mode_reason": "Synthetic test"})
     b = app.test_client()
     b.post("/login", data={"username": "bob", "password": "pw-staff1"})
     assert b.get("/pos/setup").status_code == 200  # a bookkeeper can look...
-    b.post("/pos/setup", data={"mode": "restaurant", "mode_changed": "1"})  # ...but not change it
+    b.post("/pos/setup", data={"mode": "restaurant", "mode_changed": "1", "mode_reason": "Synthetic test"})  # ...but not change it
     with app.app_context():
         assert get_db().execute("SELECT pos_mode FROM company").fetchone()[0] == "retail"
 
