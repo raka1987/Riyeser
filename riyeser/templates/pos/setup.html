@@ -21,6 +21,7 @@
 <div class="head"><div><h1>POS setup</h1><p class="sub">Tell Riyeser what kind of business you run. The till only shows the buttons and screens you need.</p></div>
   <div class="actions"><a class="btn" href="{{ url_for('pos.register', me=1) }}">Open POS</a></div></div>
 <div class="tip"><span>ⓘ</span><div>Changing this never deletes sales, products or stock. It only changes what the till shows{% if not can_change %}. <b>Only an owner or administrator can change it.</b>{% else %}, and you can switch back at any time.{% endif %}</div></div>
+{% if neg_mode is none and is_admin %}<div class="tip" id="negNotice" style="background:#fff4e5;color:#7a3a05"><span>ⓘ</span><div><b>New in 2.13.0: selling below zero.</b> This company file still lets the till ask “Sell anyway?” when stock runs out, as before. Choose what should happen from now on under <a href="#negStock">Stock below zero</a>. This note goes away once you choose.</div></div>{% endif %}
 <form method="post" id="setupForm">
 <input type="hidden" name="mode_changed" id="modeChanged" value="0"><input type="hidden" name="features_for" id="featuresFor" value="{{ mode }}">
 <fieldset {{ 'disabled' if not can_change }} style="border:0;padding:0;margin:0;min-width:0">
@@ -62,6 +63,13 @@
   <div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn" href="{{ url_for('pos.hardware') }}">Hardware</a><a class="btn" href="{{ url_for('pos.card_setup') }}">Card payments</a>{% if mode == 'restaurant' %}<a class="btn" href="{{ url_for('pos.kitchen_setup') }}">Kitchen: stations &amp; screen</a>{% endif %}<a class="btn" href="{{ url_for('inventory.locations') }}">Stock locations</a></div></div>
 {% if can_change %}<p class="actions" style="justify-content:flex-end"><a class="btn" href="{{ url_for('core.dashboard') }}">Cancel</a><button class="btn pri">Save POS setup</button></p>{% endif %}
 </fieldset>
+</form>
+<form method="post" action="{{ url_for('pos.negative_stock') }}" class="card" id="negStock"><h2 style="margin-top:0">Stock below zero</h2>
+  <p class="sub" style="margin-top:-4px">What happens when a sale (or an adjustment or transfer) would take a product below zero at its location. Each product can also be set on its own page. When it's blocked, the till says, for example, “Only 2 in stock at Main — ask an admin to override”, and an administrator can let that one sale through with their PIN and a reason (recorded under Manager approvals).</p>
+  <p><b>Now:</b> {% if neg_mode == 'block' %}Blocked{% elif neg_mode == 'allow' %}Allowed{% else %}Warn, then “Sell anyway” (as in 2.12.0, until you choose){% endif %}</p>
+  {% if is_admin %}{% for k, label in neg_modes.items() %}<label class="check" style="display:flex;gap:10px;align-items:flex-start;padding:8px 0"><input type="radio" name="negative_stock" value="{{ k }}" {{ 'checked' if k == neg_mode }} style="width:auto;margin-top:3px"> <span>{{ label }}</span></label>{% endfor %}
+  <p class="actions" style="justify-content:flex-end"><button class="btn pri">Save</button></p>
+  {% else %}<p class="muted">Only an administrator can change this.</p>{% endif %}
 </form>
 <script>
 /* Choosing the other business type shows that type's switches straight away, ready to use (they used to be greyed

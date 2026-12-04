@@ -285,6 +285,7 @@ def test_sales_take_stock_from_the_tills_location_and_a_variant_sold_out_there_i
         db = get_db()
         nm = variant(db, s["tee"], "Navy", "M")
         db.execute("UPDATE items SET block_oversell=1 WHERE id=?", (nm["id"],))
+        db.execute("UPDATE company SET pos_negative_stock=NULL")   # 2.12.0 rules (an upgraded file; new files block)
         db.commit()
     buy(s, nm["id"], 5, 1200)                      # 5 at Main
     branch = add_location(s, "Beach Kiosk")
@@ -420,6 +421,8 @@ def test_refund_and_void_put_stock_back_where_it_was_sold(shop):
     with s["app"].app_context():
         db = get_db()
         kiosk = db.execute("SELECT id FROM pos_tills WHERE name='Kiosk till'").fetchone()["id"]
+        db.execute("UPDATE items SET allow_negative=1 WHERE id=?", (s["tea"],))   # 2.13.0: tea may go below zero
+        db.commit()
     r = c.post("/pos/sale", json={"method": "card", "till_id": kiosk, "sell_anyway": True,
                                   "lines": [{"item_id": s["tea"], "qty": 3}]}).get_json()
     with s["app"].app_context():

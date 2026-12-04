@@ -195,3 +195,6 @@ def ensure_schema(db):
     # ---- 2.13.0: discount limits by role, person and location, and approvals bound to one cart (pos_discounts.py)
     from .pos_discounts import ensure_schema as _discount_limits
     _discount_limits(db)
+    # ---- 2.13.0: selling below zero is refused unless allowed or an administrator overrides (stock_policy.py)
+    from .stock_policy import ensure_schema as _negative_stock
+    _negative_stock(db)

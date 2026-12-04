@@ -17,7 +17,11 @@
 {% if vf %}<p class="muted" style="margin:0;font-size:13px">{{ 'Its variants track quantity and cost.' if vf.stock else "Its variants don't track stock." }}</p>{% else %}
 <label class="check"><input type="checkbox" name="is_inventoried" value="1" {{ 'checked' if item and item.is_inventoried }}> I inventory this item (track quantity &amp; cost)</label>{% endif %}
 <label for="item-barcodes">Barcodes <small>(one or more, separated by commas)</small></label><input id="item-barcodes" name="barcodes" value="{{ item.barcodes or '' if item else prefill_barcode or '' }}">
-<label class="check"><input type="checkbox" name="block_oversell" value="1" {{ 'checked' if item and item.block_oversell }}> Never sell more than is in stock (otherwise the till and invoices ask first)</label>
+{% if not g.company.pos_negative_stock %}<input type="hidden" name="block_oversell_shown" value="1"><label class="check"><input type="checkbox" name="block_oversell" value="1" {{ 'checked' if item and item.block_oversell }}> Never sell more than is in stock (otherwise the till and invoices ask first)</label>
+{% else %}{% set an = '' if not item or item.allow_negative is none else item.allow_negative|string %}
+<label for="item-neg">Selling below zero{% if g.user.role != 'admin' %} <small>(only an administrator can change this)</small>{% endif %}</label>
+<select id="item-neg" name="allow_negative" {{ 'disabled' if g.user.role != 'admin' }}>
+{% for k, label in [('', 'Use the business setting (' ~ ('allowed' if g.company.pos_negative_stock == 'allow' else 'blocked') ~ ')'), ('1', 'Allow selling below zero'), ('0', 'Never sell below zero')] %}<option value="{{ k }}" {{ 'selected' if an == k }}>{{ label }}</option>{% endfor %}</select>{% endif %}
 <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if not item or item.active }}> Active</label>
 <label class="check"><input type="checkbox" name="pos_favourite" value="1" {{ 'checked' if item and item.pos_favourite }}> Show in POS Favourites</label>
 <div class="wide"><label>Photo for the POS (optional)</label>

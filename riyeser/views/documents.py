@@ -211,14 +211,24 @@ def _save(side, doc_id):
     if status not in ("quote", "order", "open"):
         raise ValueError("Invalid status.")
     capped_quote = False
+    stock_overrides = None
     if side == "sale" and status == "open" and kind == "invoice" and _free_invoices_capped(db):
         status, capped_quote = "quote", True  # M10: the typed invoice is kept, as a quote
     if status == "open" and not f.get("amount_checked"):
         _check_big(db, side, lines, header)  # M2
     if side == "sale" and status == "open" and kind == "invoice":
         _check_free_invoices(db)
-        from ..ledger import check_stock
-        check_stock(db, lines, bool(f.get("sell_anyway")))  # S40: tick "Sell anyway" to go below 0
+        from ..ledger import check_stock, StockShort
+        try:
+            check_stock(db, lines, bool(f.get("sell_anyway")))  # S40: tick "Sell anyway" to go below 0
+        except StockShort as e:
+            # 2.13.0: below zero only by an administrator who ticks "Sell anyway" and gives a reason (recorded)
+            why = (f.get("sell_anyway_reason") or "").strip()[:120]
+            if not e.shorts or g.user["role"] != "admin" or not f.get("sell_anyway") or not why:
+                raise StockShort(str(e) + ("" if not e.shorts or g.user["role"] != "admin" else
+                                           " To go ahead, tick Sell anyway and give a reason."),
+                                 e.confirm, e.shorts) from None
+            stock_overrides = e.shorts, why
     was_quote = doc_id and db.execute("SELECT status FROM documents WHERE id=?", (doc_id,)).fetchone()["status"] == "quote"
     from . import quotes
     if doc_id and status != "quote":
@@ -239,6 +249,9 @@ def _save(side, doc_id):
     if side == "sale" and (status == "quote" or was_quote):
         quotes.set_valid_until(db, doc_id if was_quote else did, f.get("valid_until"), header["date"])
     doc = db.execute("SELECT number, tax_total FROM documents WHERE id=?", (did,)).fetchone()
+    if stock_overrides:
+        from ..stock_policy import record
+        record(db, stock_overrides[0], None, stock_overrides[1], "Invoice", doc["number"], g.user["id"], g.user["id"])
     if capped_quote:
         from .. import plan as P
         flash(f"{P.capped_message('basic')} Your invoice is saved as quote {doc['number']}: convert it to an invoice "

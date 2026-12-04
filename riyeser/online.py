@@ -913,7 +913,7 @@ def file_order(db, p, item, order_as=None):
         _check_currency(db, pay.get("currency"), "order")
     lines, extra_notes = _order_lines(db, p, s)
     try:
-        check_stock(db, lines, sell_anyway=True)
+        check_stock(db, lines, sell_anyway=True, legacy=True)   # a paid order is never lost
     except StockShort as e:
         raise Reject("out_of_stock", "Sorry, something in your order has just sold out. Please contact us.", str(e))
     cid, _ = customer_for(db, p.get("customer"))

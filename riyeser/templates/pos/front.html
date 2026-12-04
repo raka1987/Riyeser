@@ -703,10 +703,10 @@ $('#spGo').onclick=async()=>{if($('#spGo').disabled)return;const body={mode:spMo
   else{body.guests=spAmts.slice(0,spN);if(body.guests.some(a=>a<=0)){$('#spErr').textContent='Each guest must pay more than '+fmt(0)+'.';return;}}
   $('#spGo').disabled=true;let d=await post(U.base+'order/'+orderId+'/split',body);
   if(!d.ok&&d.confirm_key&&confirm(d.error)){body[d.confirm_key]=true;d=await post(U.base+'order/'+orderId+'/split',body);}
-  if(!d.ok&&d.approval){const a=d.approval;try{const ap=await requestApproval({action:a.action,ref:a.ref,amount:a.amount,what:a.what,detail:a.detail,
-      amountLabel:a.amount?'−'+fmt(a.amount):'',verb:'Approve',needPin:a.need_pin,
+  for(let i=0;i<2&&!d.ok&&d.approval;i++){const a=d.approval;try{const ap=await requestApproval({action:a.action,ref:a.ref,amount:a.amount,what:a.what,detail:a.detail,
+      title:a.title,sub:a.sub,amountLabel:a.amount?'−'+fmt(a.amount):'',verb:a.verb||'Approve',needPin:a.need_pin,
       cart:{lines:cart.map(l=>({item_id:l.id,qty:l.qty,discount_pct:l.disc,note:l.note})),basket_discount_pct:0,promo_codes:codes,till_id:till()}});
-    body[a.key||'approval_id']=ap.approval_id;d=await post(U.base+'order/'+orderId+'/split',body);}catch(e){}}
+    body[a.key||'approval_id']=ap.approval_id;d=await post(U.base+'order/'+orderId+'/split',body);}catch(e){break;}}
   $('#spGo').disabled=false;if(!d.ok){$('#spErr').textContent=d.error;return;}
   show('#mSplit',false);loadCart(d.order);draw();loadOrders();showBill();};
 $('#bUndo').onclick=async()=>{if(!confirm('Undo the split? The order goes back to the till as it was.'))return;const d=await post(U.base+'bill/'+bill.id+'/undo');

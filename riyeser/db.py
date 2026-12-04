@@ -559,6 +559,7 @@ def init_db(company_name="My Company Pty Ltd", admin_password="admin", edition=N
         from .edition import app_edition, is_invoices_app, is_bookings_app, is_estimate_app
         edition = app_edition() or ("basic" if is_invoices_app() or is_bookings_app() or is_estimate_app() else "enterprise")
     db.execute("UPDATE company SET edition=? WHERE id=1", (edition,))
+    db.execute("UPDATE company SET pos_negative_stock='block' WHERE id=1")   # 2.13.0: a new file never sells below 0
     db.commit()
 
 

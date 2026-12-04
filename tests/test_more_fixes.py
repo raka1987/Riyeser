@@ -518,6 +518,7 @@ def test_s25_till_asks_before_selling_stock_you_dont_have(tmp_path, monkeypatch)
                           " ('P','Pump',1,1,1000,?,?,?,?,500)", (acc["4-1000"], acc["5-1000"], acc["1-1300"], tc["GST"])
                           ).lastrowid
         L.stock_adjust(db, pump, "2026-11-01", 15, 500)
+        db.execute("UPDATE company SET pos_negative_stock=NULL")  # a file upgraded from 2.12.0 (new files block: 2.13.0)
         db.commit()
     sale = {"method": "card", "lines": [{"item_id": pump, "qty": 16}]}
     r = c.post("/pos/sale", json=sale)
@@ -542,6 +543,7 @@ def test_s40_invoice_warns_before_selling_stock_you_dont_have(client, app):
         pump = db.execute("INSERT INTO items (sku, name, is_sold, is_inventoried, sell_price, income_account_id,"
                           " expense_account_id, asset_account_id, buy_price) VALUES ('P','Pump',1,1,1000,?,?,?,500)",
                           (acc["4-1000"], acc["5-1000"], acc["1-1300"])).lastrowid
+        db.execute("UPDATE company SET pos_negative_stock=NULL")  # a file upgraded from 2.12.0 (new files block: 2.13.0)
         db.commit()
     form = _inv_form(cust, [dict(item=pump, description="Pump", qty="2", price="10", account=acc["4-1000"], tax=tc["GST"])])
     r = client.post("/sale/new", data=form, headers={"Referer": "/sale/new"}, follow_redirects=True)

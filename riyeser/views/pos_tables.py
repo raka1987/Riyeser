@@ -321,12 +321,17 @@ def split_bill(oid):
         from ..locations import till_location
         loc = till_location(db, till)
         from ..ledger import check_stock, StockShort
+        stock_ok = None
         try:
             check_stock(db, lines, bool(d.get("sell_anyway")), location_id=loc)
         except StockShort as e:
-            db.rollback()
-            return jsonify(ok=False, error=str(e), confirm_stock=e.confirm,
-                           confirm_key="sell_anyway" if e.confirm else None), 409
+            if e.shorts:     # 2.13.0: below zero only with an administrator's approval for this bill
+                from .pos import stock_override
+                stock_ok = stock_override(db, e, d, loc, till, source=f"Split bill, order {oid}")
+            else:
+                db.rollback()
+                return jsonify(ok=False, error=str(e), confirm_stock=e.confirm,
+                               confirm_key="sell_anyway" if e.confirm else None), 409
         from .. import pos_promos
         cart = cart_discount(db, dict(d, lines=olines, till_id=till))   # promotions, then the cashier's own discounts
         lines, promo_used = cart["lines"], cart["promo_used"]
@@ -383,6 +388,8 @@ def split_bill(oid):
         db.execute("UPDATE pos_orders SET status='billing', sale_id=?, updated_at=datetime('now','localtime') WHERE"
                    " id=?", (sid, oid))
         event(db, oid, "split", dict(mode=mode, parts=amounts, sale=sid, number=doc["number"]))
+        if stock_ok:
+            db.execute("UPDATE stock_overrides SET ref=? WHERE approval_id=?", (doc["number"], stock_ok))
         _done(db, d, oid)
         db.commit()
     except (PostingError, ValueError, TypeError, KeyError) as e:

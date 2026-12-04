@@ -145,6 +145,7 @@ REASONS = {
     "return": ["No receipt", "Gift return", "Faulty item", "Customer changed mind", "Other"],
     "discount": ["Damaged item", "Staff discount", "Price match", "Loyal customer", "Other"],
     "close": ["Gave wrong change", "Paid out from the till", "Counting error", "Unknown"],
+    "stock": ["Stock is on the shelf, not yet received", "Count is wrong", "Customer order, stock arriving", "Other"],
 }
 APPROVAL_TTL = timedelta(minutes=10)
 MAX_FAILS = 3
@@ -181,7 +182,7 @@ def _fails(db, uid):
     return db.execute("SELECT COUNT(*) FROM pos_auth_fails WHERE user_id=? AND at>=?", (uid, since)).fetchone()[0]
 
 
-def _find_approver(db, rules, pin, card, only=None):
+def _find_approver(db, rules, pin, card, only=None, wrong="That person's own discount limit doesn't cover this. Ask another manager."):
     """Who is approving, from what they typed or scanned. Raises with a plain message if it doesn't match.
     only: a further test the approver must pass (a discount: their own limit must cover it)."""
     people = approvers(db)
@@ -191,7 +192,7 @@ def _find_approver(db, rules, pin, card, only=None):
         if typed and any(u["pos_pin_hash"] and check_password_hash(u["pos_pin_hash"], typed) for u in people
                          if u not in allowed) and not any(u["pos_pin_hash"] and
                                                           check_password_hash(u["pos_pin_hash"], typed) for u in allowed):
-            raise PostingError("That person's own discount limit doesn't cover this. Ask another manager.")
+            raise PostingError(wrong)
         people = allowed
     pin, card = (pin or "").strip(), (card or "").strip()
     who = None
@@ -247,6 +248,8 @@ def approve():
             raise PostingError("Too many wrong tries. Wait 5 minutes, then try again.")
         rules = approval_rules(db)
         cart = None
+        if action == "stock":
+            return _approve_stock(db, d, reason, rules)
         if action == "discount" and isinstance(d.get("cart"), dict):
             cart = cart_discount(db, d["cart"])     # the exact cart, worked out here (never the till's own figures)
             if cart["hash"] != str(d.get("ref") or ""):
@@ -286,6 +289,72 @@ def approve():
         db.rollback()
         return jsonify(ok=False, error=str(e)), 400
     return jsonify(ok=True, approval_id=aid, approver=who["full_name"] or who["username"], method=method)
+
+
+def stock_shorts_for(db, raw, user=None):
+    """(shorts, loc, till, ref) for a cart as the till sends it: the products an administrator must approve selling
+    below zero (riyeser/stock_policy.py)."""
+    from .. import stock_policy as SP
+    from ..locations import till_location
+    user = user or g.user
+    m = SP.mode(db)
+    lines = build_sale_lines(db, raw.get("lines"))
+    till = valid_till(db, raw.get("till_id"))
+    loc = till_location(db, till)
+    shorts = [x for x in SP.short_lines(db, lines, loc) if m is not None and not SP.allowed(x["item"], m)]
+    return shorts, loc, till, SP.fingerprint(shorts, loc, till, user["id"])
+
+
+def _approve_stock(db, d, reason, rules):
+    """An administrator's PIN (or card) lets this one cart sell below zero. Always typed, even by an administrator at
+    the till, and recorded."""
+    cart = d.get("cart") if isinstance(d.get("cart"), dict) else None
+    if not cart:
+        raise PostingError("Take payment again.")
+    shorts, loc, till, ref = stock_shorts_for(db, cart)
+    if not shorts:
+        raise PostingError("There is enough stock now. Take payment again.")
+    if ref != str(d.get("ref") or ""):
+        raise PostingError("The sale has changed since it was checked. Take payment again.")
+    try:
+        who, method = _find_approver(db, rules, d.get("pin"), d.get("card"), only=lambda u: u["role"] == "admin",
+                                     wrong="Only an administrator can let stock go below zero.")
+    except PostingError as e:
+        db.execute("INSERT INTO pos_auth_fails (user_id) VALUES (?)", (g.user["id"],))
+        audit(db, "pos_pin_failed", f"administrator approval for stock asked by {g.user['username']}")
+        db.commit()
+        left = MAX_FAILS - _fails(db, g.user["id"])
+        raise PostingError(f"{e} {left} tr{'y' if left == 1 else 'ies'} left." if left > 0 else
+                           f"{e} Too many wrong tries. Wait 5 minutes.")
+    aid = db.execute("INSERT INTO pos_approvals (action, ref, amount, reason, requested_by, approved_by, method,"
+                     " till_id, cart_hash, location_id) VALUES ('stock','cart',?,?,?,?,?,?,?,?)",
+                     (int(sum(x["want"] - max(x["have"], 0) for x in shorts) * 1000), reason, g.user["id"],
+                      who["id"], method, till, ref, loc)).lastrowid
+    audit(db, "pos_approval", f"stock below zero asked by {g.user['username']}, approved by"
+                              f" {who['full_name'] or who['username']} ({method}): {reason}")
+    db.commit()
+    return jsonify(ok=True, approval_id=aid, approver=who["full_name"] or who["username"], method=method)
+
+
+def stock_override(db, e, data, loc, till, source="Till sale"):
+    """The sale is short of stock that may not go below zero (e: StockShort with shorts). With a matching administrator
+    approval (one use, this cart, this till, this cashier, 10 minutes) the sale goes ahead and each product is recorded
+    in the override log; otherwise ApprovalNeeded tells the till to ask an administrator. Returns the approval id."""
+    from .. import stock_policy as SP
+    ref = SP.fingerprint(e.shorts, loc, till, g.user["id"])
+    a = db.execute("SELECT * FROM pos_approvals WHERE id=?", (opt_int(data.get("stock_approval_id")) or 0,)).fetchone()
+    fresh = a and datetime.strptime(a["created_at"], "%Y-%m-%d %H:%M:%S") >= datetime.now() - APPROVAL_TTL
+    ok = a and not a["used_at"] and fresh and a["action"] == "stock" and a["requested_by"] == g.user["id"] \
+        and a["cart_hash"] == ref and a["till_id"] == till
+    approver = ok and db.execute("SELECT role FROM users WHERE id=?", (a["approved_by"],)).fetchone()
+    if not ok or not approver or approver["role"] != "admin":
+        raise ApprovalNeeded(str(e), dict(action="stock", ref=ref, key="stock_approval_id", amount=0,
+                                          what="Sell below zero", title="An administrator must approve",
+                                          detail=str(e), need_pin=True, verb="Approve sale",
+                                          sub="An administrator types their PIN to let this one sale go below zero."))
+    db.execute("UPDATE pos_approvals SET used_at=? WHERE id=?", (_now(), a["id"]))
+    SP.record(db, e.shorts, loc, a["reason"], source, None, g.user["id"], a["approved_by"], a["id"])
+    return a["id"]
 
 
 @bp.route("/approvals", methods=["GET", "POST"])
@@ -892,13 +961,33 @@ def setup():
                  (set(saved[m]) if isinstance(saved, dict) and isinstance(saved.get(m), list) else DEFAULT_ON[m])
                  & {k for k, _, _ in MODES[m]["features"]}) for m in MODES}
     from ..locations import stores
-    from .. import pos_pins
+    from .. import pos_pins, stock_policy as SP
     return render_template("pos/setup.html", modes=MODES, mode=mode, on=on, on_by=on_by, tills=_tills(db),
                            table_count=db.execute("SELECT COUNT(*) FROM pos_tables WHERE active=1").fetchone()[0],
                            promo_count=db.execute("SELECT COUNT(*) FROM pos_promotions WHERE active=1").fetchone()[0],
                            can_change=perms.can("setup", perms.FULL), stock_locations=stores(db),
                            pins=pos_pins.settings(db), lock_choices=pos_pins.LOCK_CHOICES,
-                           pin_people=len(pos_pins.cashiers(db)), pins_live=pos_pins.active(db))
+                           pin_people=len(pos_pins.cashiers(db)), pins_live=pos_pins.active(db),
+                           neg_mode=SP.mode(db), neg_modes=SP.MODES, is_admin=g.user["role"] == "admin")
+
+
+@bp.route("/setup/negative-stock", methods=["POST"])
+def negative_stock():
+    """Stock below zero: Block or Allow, for the whole business (administrators only; riyeser/stock_policy.py)."""
+    from .. import stock_policy as SP
+    db = get_db()
+    if g.user["role"] != "admin":
+        flash("Only an administrator can change this.", "error")
+        return redirect(url_for("pos.setup"))
+    try:
+        SP.set_mode(db, request.form.get("negative_stock"), g.user)
+    except ValueError as e:
+        flash(str(e), "error")
+        return redirect(url_for("pos.setup") + "#negStock")
+    db.commit()
+    flash("Saved: " + ("stock can't go below zero without an administrator." if SP.mode(db) == "block"
+                       else "products can be sold below zero unless the product says Never."), "ok")
+    return redirect(url_for("pos.setup") + "#negStock")
 
 
 @bp.route("/mode", methods=["POST"])
@@ -1305,11 +1394,14 @@ def sale():
         from ..locations import till_location
         loc = till_location(db, till)  # the stock comes off the till's location
         from ..ledger import check_stock, StockShort
+        stock_ok = None
         try:
             check_stock(db, lines, bool(data.get("sell_anyway")), location_id=loc)  # S25
         except StockShort as e:
-            return jsonify(ok=False, error=str(e), confirm_stock=e.confirm,
-                           confirm_key="sell_anyway" if e.confirm else None), 409
+            if not e.shorts:          # an upgraded file still on the 2.12.0 rules: "Sell anyway?"
+                return jsonify(ok=False, error=str(e), confirm_stock=e.confirm,
+                               confirm_key="sell_anyway" if e.confirm else None), 409
+            stock_ok = stock_override(db, e, data, loc, till)   # 2.13.0: only an administrator, for this sale
         big = max(l["qty"] for l in lines)
         if big > BIG_QTY and not data.get("confirm_big"):
             return jsonify(ok=False, error=f"{big:g} of one item is a lot. Is that right?", confirm_key="confirm_big"), 409
@@ -1390,6 +1482,9 @@ def sale():
         db.execute("UPDATE pos_sales SET payment_id=? WHERE id=?", (first_pid, sid))
         if disc_approval:
             db.execute("UPDATE pos_approvals SET ref=? WHERE id=?", (f"sale {sid}", disc_approval))
+        if stock_ok:
+            db.execute("UPDATE pos_approvals SET ref=? WHERE id=?", (f"sale {sid}", stock_ok))
+            db.execute("UPDATE stock_overrides SET ref=? WHERE approval_id=?", (number, stock_ok))
         oid = opt_int(data.get("order_id"))
         if oid:
             db.execute("UPDATE pos_orders SET status='paid', sale_id=?, updated_at=datetime('now','localtime')"

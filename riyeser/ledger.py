@@ -184,13 +184,16 @@ def _unstock_bill(db, m, doc):
 
 
 def stock_adjust(db, item_id, date, qty_change, unit_cost=None, memo="Inventory adjustment", account_id=None,
-                 location_id=None):
+                 location_id=None, below_zero_ok=False):
     write_txn(db)
     item = db.execute("SELECT * FROM items WHERE id=?", (item_id,)).fetchone()
     if not item or not item["is_inventoried"]:
         raise PostingError("Item is not an inventoried item.")
     adj_acct = account_id or linked(db, "stock_adjust")
     asset = item["asset_account_id"] or linked(db, "inventory")
+    if qty_change < 0 and not below_zero_ok:      # (a stocktake is the truth, so it may)
+        from .stock_policy import guard_move
+        guard_move(db, item_id, location_id, -qty_change)     # 2.13.0: stock can't be adjusted below zero
     if qty_change > 0:
         cost = unit_cost if unit_cost else last_cost(item)
         if not cost:
@@ -406,15 +409,27 @@ def save_document(db, side, header, lines, status, doc_id=None):
 
 
 class StockShort(PostingError):
-    """Selling more than is on hand (S25, S40). confirm: False when the item is set to never sell below 0."""
-    def __init__(self, msg, confirm=True):
+    """Selling more than is on hand (S25, S40). confirm: False when the item is set to never sell below 0.
+    shorts: (2.13.0) the products an administrator must approve going below zero (riyeser/stock_policy.py)."""
+    def __init__(self, msg, confirm=True, shorts=None):
         super().__init__(msg)
         self.confirm = confirm
+        self.shorts = shorts or []
 
 
-def check_stock(db, lines, sell_anyway=False, location_id=None):
-    """Refuse a sale of more stock than is on hand unless sell_anyway (and the item allows it). With a location (a
-    till's), what counts is what's at that location: an item sold out there is short even if another has some."""
+def check_stock(db, lines, sell_anyway=False, location_id=None, legacy=False):
+    """Refuse a sale of more stock than is on hand. With a location (a till's), what counts is what's at that location:
+    an item sold out there is short even if another has some.
+    2.13.0 (stock_policy.py): once the business setting is chosen (new files: Block), a product that may not go below
+    zero is refused outright (StockShort.shorts lists them; only an administrator's override lets the sale through).
+    Until then (an upgraded file), and for online orders (legacy=True): the 2.12.0 rules, below."""
+    from . import stock_policy
+    m = None if legacy else stock_policy.mode(db)
+    if m is not None:
+        shorts = [s for s in stock_policy.short_lines(db, lines, location_id) if not stock_policy.allowed(s["item"], m)]
+        if shorts:
+            raise StockShort(stock_policy.message(shorts), confirm=False, shorts=shorts)
+        return
     from .locations import several, qty_at, name_of
     at = location_id if location_id and several(db) else None
     want = defaultdict(float)

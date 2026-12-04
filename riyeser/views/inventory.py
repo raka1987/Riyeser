@@ -2,9 +2,11 @@
 import base64
 import binascii
 
-from flask import Blueprint, render_template, request, redirect, url_for, flash, abort
+from flask import Blueprint, render_template, request, redirect, url_for, flash, abort, g
 
 from ..db import get_db, to_cents, audit, linked
+from ..biz_time import today_iso as _today
+from .. import perms
 from ..ledger import stock_adjust
 from . import lookups, opt_int, opt_float, guarded, once
 
@@ -126,9 +128,9 @@ def _save(iid):
                          to_cents(f.get("opening_cost") or f.get("buy_price")), "Opening stock",
                          account_id=linked(db, "historical_balancing"))
     codes = ",".join(dict.fromkeys(c.strip() for c in (f.get("barcodes") or "").replace("\n", ",").split(",") if c.strip()))
-    db.execute("UPDATE items SET category=?, pos_favourite=?, block_oversell=?, barcodes=? WHERE id=?",
-               ((f.get("category") or "").strip() or None, 1 if f.get("pos_favourite") else 0,
-                1 if f.get("block_oversell") else 0, codes or None, iid))
+    db.execute("UPDATE items SET category=?, pos_favourite=?, barcodes=? WHERE id=?",
+               ((f.get("category") or "").strip() or None, 1 if f.get("pos_favourite") else 0, codes or None, iid))
+    _save_negative(db, iid, f)
     up_to = opt_float(f.get("reorder_up_to"))
     if up_to is not None and up_to < 0:
         raise ValueError("\"Reorder up to\" can't be below 0.")
@@ -147,6 +149,25 @@ def _save(iid):
 
 PHOTO_TYPES = {"image/jpeg", "image/png", "image/webp"}
 MAX_PHOTO = 1_500_000  # bytes, after the browser has shrunk it
+
+
+def _save_negative(db, iid, f):
+    """Selling below zero (2.13.0, riyeser/stock_policy.py): only an administrator changes it. Before the business
+    setting is chosen (an upgraded file), the 2.12.0 tick box "Never sell more than is in stock" works as before."""
+    from ..stock_policy import mode
+    if mode(db) is None:
+        if "block_oversell_shown" in f or "block_oversell" in f:
+            never = 1 if f.get("block_oversell") else 0
+            db.execute("UPDATE items SET block_oversell=?, allow_negative=CASE WHEN ?=1 THEN 0 WHEN allow_negative=0"
+                       " THEN NULL ELSE allow_negative END WHERE id=?", (never, never, iid))
+        return
+    if g.user["role"] != "admin" or "allow_negative" not in f:
+        return
+    v = {"": None, "1": 1, "0": 0}.get(f.get("allow_negative"), None)
+    old = db.execute("SELECT allow_negative FROM items WHERE id=?", (iid,)).fetchone()[0]
+    db.execute("UPDATE items SET allow_negative=?, block_oversell=? WHERE id=?", (v, 1 if v == 0 else 0, iid))
+    if old != v:
+        audit(db, "stock_negative_item", f"item {iid}: {old} -> {v}")
 
 
 def _save_photo(db, iid, f):
