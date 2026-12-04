@@ -20,6 +20,7 @@
 .ins table.t tr.minus td{color:#9a3412}
 .ins .tscroll{overflow:auto;max-height:70vh}
 .ins .none{color:var(--muted);padding:18px}
+.ins table.t td.nw{white-space:nowrap}
 .ins .note{color:var(--muted);font-size:13px;margin:10px 0 0}
 .ins .grp{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .ins .grp span{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin-right:4px}
@@ -65,8 +66,8 @@
       {%- elif c.kind == 'drill' and row_link(r) %}<a href="{{ row_link(r) }}" data-drill>{{ v }}</a>
       {%- else %}{{ v if v is not none else '' }}{% endif %}{% endmacro %}
     {% if rep.rows %}<div class="tscroll"><table class="t" id="insTable"><thead><tr>{% for c in rep.cols %}<th class="{{ 'r' if c.kind in ('money', 'qty', 'int', 'pct') }}">{{ c.label }}</th>{% endfor %}</tr></thead><tbody>
-      {% for r in rep.rows %}<tr class="{{ 'minus' if r.refund }}">{% for c in rep.cols %}<td class="{{ 'r n' if c.kind in ('money', 'qty', 'int', 'pct') }}">{{ cell(c, r, loop.first) }}</td>{% endfor %}</tr>{% endfor %}
-      {% if rep.total %}<tr class="tot" data-total>{% for c in rep.cols %}<td class="{{ 'r n' if c.kind in ('money', 'qty', 'int', 'pct') }}"{% if c.kind == 'money' %} data-key="{{ c.key }}" data-cents="{{ rep.total.get(c.key) or 0 }}"{% endif %}>{% if loop.first %}{{ rep.total.get(c.key) or 'Total' }}{% else %}{{ cell(c, rep.total, False) }}{% endif %}</td>{% endfor %}</tr>{% endif %}
+      {% for r in rep.rows %}<tr class="{{ 'minus' if r.refund }}">{% for c in rep.cols %}<td class="{{ 'r n' if c.kind in ('money', 'qty', 'int', 'pct') else ('nw' if c.kind in ('when', 'date', 'receipt') else '') }}">{{ cell(c, r, loop.first) }}</td>{% endfor %}</tr>{% endfor %}
+      {% if rep.total %}<tr class="tot" data-total>{% for c in rep.cols %}<td class="{{ 'r n' if c.kind in ('money', 'qty', 'int', 'pct') else ('nw' if loop.first) }}"{% if c.kind == 'money' %} data-key="{{ c.key }}" data-cents="{{ rep.total.get(c.key) or 0 }}"{% endif %}>{% if loop.first %}{{ rep.total.get(c.key) or 'Total' }}{% else %}{{ cell(c, rep.total, False) }}{% endif %}</td>{% endfor %}</tr>{% endif %}
     </tbody></table></div>
     {% else %}<p class="none">Nothing for these dates{{ ' and filters' if used }}. Try other dates{{ ' or remove a filter' if used }}.</p>{% endif %}
     {% if rep.note %}<p class="note" style="padding:0 18px 16px">{{ rep.note }}</p>{% endif %}
