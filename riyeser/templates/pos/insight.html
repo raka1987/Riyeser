@@ -7,7 +7,7 @@
 .ins .pills{display:flex;gap:6px;flex-wrap:wrap}
 .ins .pills a{padding:7px 13px;border-radius:999px;border:1.5px solid var(--line-2);background:#fff;text-decoration:none;color:var(--ink);font-weight:600;font-size:13.5px;white-space:nowrap}
 .ins .pills a.on{background:#0e7c72;border-color:#0e7c72;color:#fff}
-.ins .fl{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px 14px;align-items:end}
+.ins .fl{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px 14px;align-items:end}
 .ins .fl label{font-size:13px;font-weight:600;color:var(--muted)}
 .ins .chips{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .ins .chip{display:inline-flex;gap:6px;align-items:center;padding:5px 10px;border-radius:999px;background:#e6f4f2;color:#0b5f57;font-weight:700;font-size:13.5px;text-decoration:none}
@@ -30,18 +30,18 @@
   <div class="head"><div><h1>{{ rep.title }}</h1><p class="sub">{{ label }} · {{ company.name }}{% if not admin %} · the rows behind the Today screen{% endif %}</p></div>
     <div class="actions noprint"><a class="btn sm pri" href="{{ csv_url }}" data-csv>Download CSV</a><button type="button" class="btn sm" onclick="print()">Print</button>{% if admin %}<a class="btn sm" href="{{ url_for('pos.reports', start=start, end=end, p='custom') }}">Sales reports</a>{% else %}<a class="btn sm" href="{{ url_for('pos.sales', date=start) }}">Back to Today</a>{% endif %}<a class="btn sm" href="{{ url_for('help.index') }}#pos-reports">Help</a></div></div>
 
-  {% if admin %}<div class="card noprint" style="display:flex;flex-direction:column;gap:10px">
+  {% if admin and kind not in ('sales', 'items') %}<div class="card noprint" style="display:flex;flex-direction:column;gap:10px;padding:14px 18px">
     <div class="grp"><span>Sales</span>{% for k in sales_kinds %}<nav class="pills" style="display:inline-flex"><a href="{{ links[k] }}" class="{{ 'on' if k == kind }}">{{ kinds[k][0] }}</a></nav>{% endfor %}</div>
     <div class="grp"><span>Stock</span>{% for k in stock_kinds %}<nav class="pills" style="display:inline-flex"><a href="{{ links[k] }}" class="{{ 'on' if k == kind }}">{{ kinds[k][0] }}</a></nav>{% endfor %}</div>
   </div>{% endif %}
 
   <form method="get" class="card noprint" id="insFilters">
-    {% if admin %}<nav class="pills" aria-label="Quick dates" style="margin-bottom:12px">{% for k, name in presets %}<a href="{{ url_for('pos.insight', kind=kind, p=k, **f) }}" class="{{ 'on' if preset == k }}">{{ name }}</a>{% endfor %}</nav>{% endif %}
-    <input type="hidden" name="p" value="custom">
+    {% if not admin %}<input type="hidden" name="p" value="custom">{% endif %}
     {% for k in ('item', 'hour', 'method') if k in f %}<input type="hidden" name="{{ k }}" value="{{ f[k] }}">{% endfor %}
     <div class="fl">
-      {% if admin %}<div><label for="fs">From</label><input id="fs" type="date" name="start" value="{{ start }}" required></div>
-      <div><label for="fe">To</label><input id="fe" type="date" name="end" value="{{ end }}" required></div>
+      {% if admin %}<div><label for="fp">Dates</label><select id="fp" name="p" onchange="this.form.submit()">{% for k, name in presets %}<option value="{{ k }}" {{ 'selected' if preset == k }}>{{ name }}</option>{% endfor %}<option value="custom" {{ 'selected' if preset == 'custom' }}>Choose dates…</option></select></div>
+      <div><label for="fs">From</label><input id="fs" type="date" name="start" value="{{ start }}" required onchange="this.form.p.value='custom'"></div>
+      <div><label for="fe">To</label><input id="fe" type="date" name="end" value="{{ end }}" required onchange="this.form.p.value='custom'"></div>
       {% else %}<input type="hidden" name="start" value="{{ start }}"><input type="hidden" name="end" value="{{ end }}">{% endif %}
       {% if ch.locations|length > 1 %}<div><label for="floc">Location</label><select id="floc" name="loc"><option value="">All</option>{% for l in ch.locations %}<option value="{{ l.id }}" {{ 'selected' if f.loc == l.id }}>{{ l.name }}</option>{% endfor %}</select></div>{% endif %}
       {% if kind not in ('movements', 'transfers', 'stocktakes') %}

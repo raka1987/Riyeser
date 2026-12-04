@@ -198,3 +198,11 @@ def test_back_office_sidebar_is_grouped_and_follows_permissions(nz):
     side = cass.get("/help/").get_data(as_text=True).split('<aside class="side"', 1)[1].split("</aside>", 1)[0]
     assert re.findall(r'data-sec="([^"]+)"', side) == ["Sales", "Settings"]
     assert "/pos/insights" not in side and "/inventory/" not in side and "/users" not in side
+
+
+def test_help_explains_the_p1_screens_in_the_pos_menus_words(nz):
+    page = nz["admin"].get("/help/").get_data(as_text=True)
+    for anchor in ('id="pos-menu"', 'id="pos-drill"', 'id="pos-reports"', 'id="pos-admin-fields"', 'id="labels"',
+                   'id="low-stock-email"'):
+        assert anchor in page, anchor
+    assert "Settings › Hardware" in page and "Inventory › Stocktake" in page and "Sell anyway" not in page

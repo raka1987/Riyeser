@@ -77,9 +77,16 @@ def low_now(db):
     from .locations import several, stores
     out = {}
     if several(db):
+        from .locations import default_id
+        main = default_id(db)
         for loc in stores(db):
+            # a product never kept at another location (no stock and no level of its own there) isn't low there
+            kept = None if loc["id"] == main else {r[0] for r in db.execute(
+                "SELECT item_id FROM stock_levels WHERE location_id=? UNION SELECT item_id FROM location_levels"
+                " WHERE location_id=?", (loc["id"], loc["id"]))}
             for r in low_stock(db, location_id=loc["id"]):
-                out[(r["id"], loc["id"])] = dict(r, location=loc["name"], location_id=loc["id"])
+                if kept is None or r["id"] in kept:
+                    out[(r["id"], loc["id"])] = dict(r, location=loc["name"], location_id=loc["id"])
     else:
         for r in low_stock(db):
             out[(r["id"], None)] = dict(r, location="", location_id=None)
@@ -111,8 +118,8 @@ def body(db, new, still, company):
                      f"{r['reorder_level']:g}; suggested order {r['suggested']:g}{sup}")
     if still:
         lines += ["", f"{still} other product{' is' if still == 1 else 's are'} still low from before (not repeated "
-                      f"here; see Products > Low stock)."]
-    lines += ["", "Open Riyeser and go to Products > Low stock to order more.",
+                      f"here; see Low stock)."]
+    lines += ["", "Open Riyeser and go to Low stock (in the Products or Inventory menu) to order more.",
               "You get this because an administrator ticked you under Low stock > Email a daily low-stock summary."]
     return "\n".join(lines)
 
