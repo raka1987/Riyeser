@@ -14,6 +14,7 @@ from datetime import date
 
 from flask import render_template, request, redirect, url_for, flash, abort, Response
 
+from ..product_admin import sees_admin_fields
 from ..db import get_db, audit, to_cents, linked, write_txn, cents_str
 from ..ledger import PostingError, stock_adjust
 from . import guarded, once, opt_float
@@ -267,11 +268,13 @@ def _save_variants(iid):
                 raise PostingError(f"Barcode {c} is already on {other}. Each barcode must belong to one item.")
             seen_codes[c.lower()] = sku
         price, cost = to_cents(f.get(f"price_{k}") or "0"), to_cents(f.get(f"cost_{k}") or "0")
+        reorder = opt_float(f.get(f"reorder_{k}"))
+        if not sees_admin_fields():          # 2.13.0: cost and reorder level are for administrators only
+            cost, reorder = v["buy_price"], v["reorder_level"]
         if price < 0 or cost < 0:
             raise PostingError(f"{v['label']}: prices can't be below $0.")
         db.execute("UPDATE items SET sku=?, barcodes=?, sell_price=?, buy_price=?, reorder_level=?, active=? WHERE id=?",
-                   (sku, codes or None, price, cost, opt_float(f.get(f"reorder_{k}")),
-                    1 if f.get(f"active_{k}") else 0, k))
+                   (sku, codes or None, price, cost, reorder, 1 if f.get(f"active_{k}") else 0, k))
         oq = opt_float(f.get(f"opening_{k}"))
         if oq:
             if oq < 0:
@@ -304,8 +307,9 @@ def variants_export():
             row = [p["sku"], p["name"]]
             for n in range(MAX_OPTIONS):
                 row += [opts[n]["name"] if n < len(opts) else "", v["vals"][n] if n < len(v["vals"]) else ""]
-            row += [v["sku"], v["barcodes"] or "", cents_str(v["sell_price"]), cents_str(v["buy_price"]),
-                    f"{v['reorder_level']:g}", f"{v['qty_on_hand']:g}" if v["is_inventoried"] else "",
+            adm = sees_admin_fields()        # 2.13.0: cost and reorder level are for administrators only
+            row += [v["sku"], v["barcodes"] or "", cents_str(v["sell_price"]), cents_str(v["buy_price"]) if adm else "",
+                    f"{v['reorder_level']:g}" if adm else "", f"{v['qty_on_hand']:g}" if v["is_inventoried"] else "",
                     "yes" if v["active"] else "no"]
             w.writerow(row)
     return Response(out.getvalue(), mimetype="text/csv",
@@ -339,6 +343,9 @@ def _import():
     today = date.today().isoformat()
     for n, r in enumerate(rows, 2):
         r = {k: (v or "").strip() for k, v in r.items() if k}
+        if not sees_admin_fields():          # 2.13.0: cost and reorder level are for administrators only
+            r.pop("buy_price", None)
+            r.pop("reorder_level", None)
         try:
             psku = r.get("product_sku")
             if not psku:

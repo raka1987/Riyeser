@@ -198,6 +198,11 @@ def ensure_schema(db):
     # ---- 2.13.0: selling below zero is refused unless allowed or an administrator overrides (stock_policy.py)
     from .stock_policy import ensure_schema as _negative_stock
     _negative_stock(db)
+    # ---- 2.13.0 (P1): product fields for administrators only (item type, supplier's code), low-stock emails
+    from .product_admin import ensure_schema as _product_admin
+    _product_admin(db)
+    from .low_stock_alerts import ensure_schema as _low_stock_email
+    _low_stock_email(db)
     # ---- 2.13.0: transfers: approval, the quantity really sent, damaged / extra, reconcile and close, history
     from .transfers import ensure_schema as _transfer_steps
     _transfer_steps(db)

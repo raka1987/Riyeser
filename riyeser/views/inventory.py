@@ -13,13 +13,26 @@ from . import lookups, opt_int, opt_float, guarded, once
 bp = Blueprint("inventory", __name__, url_prefix="/inventory")
 
 
-def items_spec(categories):
+@bp.app_template_global()
+def sees_admin_fields():
+    """Cost, supplier, reorder levels and accounts on product pages: administrators only (riyeser/product_admin.py)."""
+    from ..product_admin import sees_admin_fields as _sees
+    try:
+        return _sees()
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def items_spec(categories, admin=True):
     from ..listing import ListSpec, Col, Choice
-    return ListSpec("items", [
-        Col("sku", "SKU", "code"), Col("name", "Name"), Col("category", "Category"), Col("type", "Type"),
-        Col("qty_on_hand", "On hand", "num", sql="CASE WHEN is_inventoried THEN qty_on_hand END"),
-        Col("avg_cost", "Avg cost", "num", sql="CASE WHEN is_inventoried THEN avg_cost END"),
-        Col("sell_price", "Sell price", "num"), Col("value", "Value", "num")],
+    cols = [Col("sku", "SKU", "code"), Col("name", "Name"), Col("category", "Category"), Col("type", "Type"),
+            Col("qty_on_hand", "On hand", "num", sql="CASE WHEN is_inventoried THEN qty_on_hand END")]
+    if admin:   # 2.13.0: what a product cost is for administrators only (riyeser/product_admin.py)
+        cols.append(Col("avg_cost", "Avg cost", "num", sql="CASE WHEN is_inventoried THEN avg_cost END"))
+    cols.append(Col("sell_price", "Sell price", "num"))
+    if admin:
+        cols.append(Col("value", "Value", "num"))
+    return ListSpec("items", cols,
         sort="sku", search=("sku", "name", "category", "barcodes", "description"), search_hint="SKU, name, category or barcode",
         lead="active DESC", tiebreak="sku", noun="items", choices=[
             Choice("cat", "Category", [(c, c) for c in categories] + [("-", "(No category)")],
@@ -36,10 +49,13 @@ def index():
     from ..listing import from_request
     cats = [r[0] for r in db.execute("SELECT DISTINCT category FROM items WHERE COALESCE(category,'')<>''"
                                      " ORDER BY category COLLATE NOCASE")]
-    lst = from_request(items_spec(cats))
+    from ..product_admin import sees_admin_fields as admin
+    lst = from_request(items_spec(cats, admin()))
     rows = lst.fetch(db, "SELECT *, CASE WHEN is_inventoried THEN 'Stock' ELSE 'Non-stock' END type,"
-                         " CASE WHEN is_inventoried THEN qty_on_hand*avg_cost END value FROM items", sums=("value",))
-    return render_template("inventory/index.html", rows=rows, q=lst.q, value=lst.sums["value"], lst=lst)
+                         " CASE WHEN is_inventoried THEN qty_on_hand*avg_cost END value FROM items",
+                     sums=("value",) if admin() else ())
+    return render_template("inventory/index.html", rows=rows, q=lst.q, value=lst.sums.get("value") if admin() else None,
+                           lst=lst, admin=admin())
 
 
 @bp.route("/new", methods=["GET", "POST"])
@@ -59,8 +75,9 @@ def edit(iid=None):
         vflags = _flags(item)
     prefill = None if item else (request.args.get("barcode") or "").strip()[:64] or None  # "add a product" from a scan
     lk = lookups(db)
+    from ..product_admin import ITEM_TYPES
     return render_template("inventory/edit.html", item=item, defaults=defaults, categories=cats, has_photo=has_photo,
-                           suppliers=suppliers, vflags=vflags, prefill_barcode=prefill, **lk,
+                           suppliers=suppliers, vflags=vflags, prefill_barcode=prefill, item_types=ITEM_TYPES, **lk,
                            **_account_choices(lk["accounts"], item, defaults))
 
 
@@ -99,6 +116,23 @@ def _save(iid):
     f = request.form
     if not f.get("sku", "").strip() or not f.get("name", "").strip():
         raise ValueError("SKU and name are required.")
+    from ..product_admin import sees_admin_fields, ADMIN_COLUMNS
+    if not sees_admin_fields():
+        # 2.13.0: cost, supplier, reorder levels and accounts are for administrators only. Whatever is sent for them
+        # is ignored: an existing product keeps its own, a new one starts from the business's defaults.
+        old = db.execute("SELECT * FROM items WHERE id=?", (iid,)).fetchone() if iid else None
+        f = f.copy()
+        for k in ADMIN_COLUMNS + ("opening_qty", "opening_cost"):
+            f.pop(k, None)
+        if old:
+            for k in ADMIN_COLUMNS:
+                v = old[k]
+                f[k] = "" if v is None else (f"{v / 100:.2f}" if k == "buy_price" else (f"{v:g}" if isinstance(v, float) else str(v)))
+        else:
+            f["income_account_id"] = str(linked(db, "default_income") or "")
+            f["expense_account_id"] = str(linked(db, "cogs") or "")
+            f["asset_account_id"] = str(linked(db, "inventory") or "")
+            f["reorder_level"], f["buy_price"] = "0", "0"
     inv = 1 if f.get("is_inventoried") else 0
     vals = (f["sku"].strip(), f["name"].strip(), f.get("description"), 1 if f.get("is_sold") else 0,
             1 if f.get("is_bought") else 0, inv, to_cents(f.get("sell_price")), to_cents(f.get("buy_price")),
@@ -128,14 +162,22 @@ def _save(iid):
                          to_cents(f.get("opening_cost") or f.get("buy_price")), "Opening stock",
                          account_id=linked(db, "historical_balancing"))
     codes = ",".join(dict.fromkeys(c.strip() for c in (f.get("barcodes") or "").replace("\n", ",").split(",") if c.strip()))
+    from .variants import _barcode_owner
+    for c in codes.split(",") if codes else []:      # 2.13.0 (POS-05): a barcode belongs to one product only
+        other = _barcode_owner(db, c, iid or 0)
+        if other:
+            raise ValueError(f"Barcode {c} is already on {other}. Each barcode must belong to one product.")
     db.execute("UPDATE items SET category=?, pos_favourite=?, barcodes=? WHERE id=?",
                ((f.get("category") or "").strip() or None, 1 if f.get("pos_favourite") else 0, codes or None, iid))
     _save_negative(db, iid, f)
     up_to = opt_float(f.get("reorder_up_to"))
     if up_to is not None and up_to < 0:
         raise ValueError("\"Reorder up to\" can't be below 0.")
-    db.execute("UPDATE items SET reorder_up_to=?, supplier_id=? WHERE id=?",
-               (up_to or None, opt_int(f.get("supplier_id")), iid))
+    item_type = (f.get("item_type") or "").strip()
+    from ..product_admin import ITEM_TYPES
+    db.execute("UPDATE items SET reorder_up_to=?, supplier_id=?, supplier_code=?, item_type=? WHERE id=?",
+               (up_to or None, opt_int(f.get("supplier_id")), (f.get("supplier_code") or "").strip()[:40] or None,
+                item_type if item_type in ITEM_TYPES and item_type else None, iid))
     from .variants import propagate
     propagate(db, iid)  # a product with variants: they follow its category, accounts, tax and name
     _save_photo(db, iid, f)
@@ -203,7 +245,8 @@ def adjust(iid):
     qty = opt_float(f.get("qty"))
     if not qty:
         raise ValueError("Enter a quantity change (e.g. -2 or 5).")
-    cost = to_cents(f["unit_cost"]) if f.get("unit_cost") else None
+    from ..product_admin import sees_admin_fields
+    cost = to_cents(f["unit_cost"]) if f.get("unit_cost") and sees_admin_fields() else None   # else at average cost
     stock_adjust(get_db(), iid, f["date"], qty, cost, f.get("memo") or "Inventory adjustment",
                  account_id=opt_int(f.get("account_id")))
     flash("Stock adjusted.", "ok")
@@ -319,3 +362,4 @@ def stocktake_cancel(sid):
 from . import reorder  # noqa: E402,F401  (low stock and reordering: its routes are on this blueprint)
 from . import stock_locations  # noqa: E402,F401  (locations, transfers)
 from . import variants  # noqa: E402,F401  (product variants: options, combinations, CSV)
+from . import labels  # noqa: E402,F401  (2.13.0: barcodes for products and printable labels)

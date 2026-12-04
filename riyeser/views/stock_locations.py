@@ -96,6 +96,9 @@ def location_view(lid):
 def _save_location_levels(lid):
     db = get_db()
     f = request.form
+    from ..product_admin import sees_admin_fields
+    if not sees_admin_fields():
+        raise PostingError("Only an administrator can change reorder levels.")
     n = 0
     for i in db.execute("SELECT id FROM items WHERE is_inventoried=1 AND active=1").fetchall():
         lv, up = f.get(f"level_{i['id']}", "").strip(), f.get(f"upto_{i['id']}", "").strip()

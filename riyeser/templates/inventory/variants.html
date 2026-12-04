@@ -30,16 +30,16 @@
 <form method="post" class="card"><input type="hidden" name="what" value="save">
 <h2 style="margin-top:0">2 · Each variant ({{ rows|length }})</h2>
 <div class="bulk"><div><label for="allPrice">Set every price (ex tax)</label><input id="allPrice" inputmode="decimal" placeholder="{{ p.sell_price|cents }}"></div>
-<div><label for="allCost">Set every cost</label><input id="allCost" inputmode="decimal" placeholder="{{ p.buy_price|cents }}"></div>
+{% if sees_admin_fields() %}<div><label for="allCost">Set every cost</label><input id="allCost" inputmode="decimal" placeholder="{{ p.buy_price|cents }}"></div>{% endif %}
 <button type="button" class="btn sm" id="applyAll">Apply to all</button>{% if rate %}<span class="muted" style="font-size:13px">Prices are ex tax; the till adds {{ '%g'|format(rate) }}%.</span>{% endif %}</div>
 <div class="tbl vtbl"><table>
-<tr><th>Variant</th><th>SKU</th><th>Barcodes</th><th class="n">Price (ex tax)</th><th class="n">Cost</th><th class="n">Reorder level</th>{% if flags.stock %}<th class="n">On hand</th>{% if per_loc %}{% for l in per_loc.stores %}<th class="n">{{ l.name }}</th>{% endfor %}{% endif %}{% endif %}<th>Active</th></tr>
+<tr><th>Variant</th><th>SKU</th><th>Barcodes</th><th class="n">Price (ex tax)</th>{% if sees_admin_fields() %}<th class="n">Cost</th><th class="n">Reorder level</th>{% endif %}{% if flags.stock %}<th class="n">On hand</th>{% if per_loc %}{% for l in per_loc.stores %}<th class="n">{{ l.name }}</th>{% endfor %}{% endif %}{% endif %}<th>Active</th></tr>
 {% for v in rows %}<tr class="{{ '' if v.active else 'off' }}"><td class="lbl"><a href="{{ url_for('inventory.view', iid=v.id) }}">{{ v.label }}</a></td>
 <td><input class="sku" name="sku_{{ v.id }}" value="{{ v.sku }}" maxlength="40" aria-label="SKU for {{ v.label }}"></td>
 <td><input class="bc" name="barcodes_{{ v.id }}" value="{{ v.barcodes or '' }}" aria-label="Barcodes for {{ v.label }}" placeholder="Scan or type"></td>
 <td class="n"><input class="m right" data-price name="price_{{ v.id }}" value="{{ v.sell_price|cents }}" inputmode="decimal" aria-label="Price for {{ v.label }}"></td>
-<td class="n"><input class="m right" data-cost name="cost_{{ v.id }}" value="{{ v.buy_price|cents }}" inputmode="decimal" aria-label="Cost for {{ v.label }}"></td>
-<td class="n"><input class="m right" name="reorder_{{ v.id }}" value="{{ '%g'|format(v.reorder_level) }}" inputmode="decimal" aria-label="Reorder level for {{ v.label }}"></td>
+{% if sees_admin_fields() %}<td class="n"><input class="m right" data-cost name="cost_{{ v.id }}" value="{{ v.buy_price|cents }}" inputmode="decimal" aria-label="Cost for {{ v.label }}"></td>
+<td class="n"><input class="m right" name="reorder_{{ v.id }}" value="{{ '%g'|format(v.reorder_level) }}" inputmode="decimal" aria-label="Reorder level for {{ v.label }}"></td>{% endif %}
 {% if flags.stock %}<td class="n">{% if v.id in moved %}{{ '%g'|format(v.qty_on_hand) }}{% else %}<input class="m right" name="opening_{{ v.id }}" inputmode="decimal" placeholder="Opening" aria-label="Opening stock for {{ v.label }}">{% endif %}</td>
 {% if per_loc %}{% for q in per_loc.qty[v.id] %}<td class="n">{{ '%g'|format(q) }}</td>{% endfor %}{% endif %}{% endif %}
 <td><label class="check" style="margin:0"><input type="checkbox" name="active_{{ v.id }}" value="1" {{ 'checked' if v.active }}> On</label></td></tr>{% endfor %}
