@@ -62,9 +62,9 @@ in as described below and recorded in `register.csv` (POS-09, POS-11, POS-14, PO
   allows selling below zero, or an administrator approves that one sale with their PIN and a reason (recorded: who
   asked, which administrator, product, quantity, what was in stock, reason, time). Only administrators can change the
   product setting ("Selling below zero": business setting / allow / never) and the business setting (POS setup >
-  Stock below zero). Stock adjustments can't go below zero either. **What was chosen for existing files:** new
-  company files block; a file upgraded from 2.12.0 keeps "Sell anyway?" until an administrator chooses Block or Allow
-  in POS setup, where a notice says so (nothing pops up at the till).
+  Stock below zero). Stock adjustments can't go below zero either. **Every company file blocks, new or upgraded**
+  (your decision: no current users, so "update all"). There is no "Sell anyway?" any more and nothing to choose
+  after upgrading; an administrator can still choose Allow in POS setup, or allow one product.
 * **(c) Transfers.** Draft → Approved (only if you switch approval on) → Dispatched → Part received / Received →
   Reconciled → Closed. The sender enters what was really sent; the receiver enters what arrived, plus anything
   damaged, missing or extra, with a reason. Short items stay "in transit" until reconciled (sent back or written off);
@@ -86,11 +86,38 @@ in as described below and recorded in `register.csv` (POS-09, POS-11, POS-14, PO
 
 Version: Accounting family 2.13.0.
 
+## What P1 adds (this branch, all built and tested)
+
+* **Click a dashboard figure to see what's behind it.** On the Today screen, the takings, the number of sales, the
+  GST, the cash, each bar of "Sales by hour", each best seller, Card and Cash, and each cashier's name are now links.
+  Each opens a list of the sales (or the items sold) behind that figure, with receipts you can open, and the list's
+  total is exactly the figure you clicked. Staff who can see the Today screen can do this for one day; only
+  administrators can look at other dates.
+* **New reports, with filters and CSV.** Under Reports (administrators only): sales by product, by category, by
+  cashier, by location (branch) and by hour, each with quantities, refunds, discounts, net sales, GST and gross
+  profit (from what each item cost when it was sold); discounts, with the cashier's own discount kept apart from
+  promotions; approvals (who asked, who approved, what and why); stock movements; transfers (asked, sent, received,
+  damaged, short); stocktake differences; and sales that an administrator let go below zero. Every report has the
+  same filters (dates, location, till, cashier, category) and a **Download CSV** button that uses the same filters
+  and gives the same total. Click a row to see the items behind it.
+* **A tidier back office.** The Riyeser POS menu is now grouped as Sales, Products, Inventory, Reports, Staff and
+  Settings. People only see the groups their access allows.
+* **Product fields for administrators only.** Cost (buying price, average cost, stock value), item type, preferred
+  supplier and the supplier's code, reorder levels and the accounts a product posts to are seen and changed by
+  administrators only. Other staff who look after products don't see them at all, and if they save a product the
+  program keeps the administrator's values.
+* **Barcodes and labels.** "Make a barcode" on a product, or "Make barcodes" for every product without one, gives it
+  a 13-digit in-store barcode (starting 20, the range kept for a shop's own numbers, never one already used). "Barcode
+  labels" prints the name, price and barcode on common A4 and US Letter label sheets or on the receipt printer. A
+  barcode can only belong to one product. Made on the PC: no internet needed.
+* **Low-stock emails.** At the bottom of Inventory › Low stock an administrator can turn on "Email a daily low-stock
+  summary" and tick which administrators get it. Once a day it emails the products that have newly run low; a
+  product isn't repeated until it has been restocked and runs low again. It uses the program's normal email outbox
+  (so a failed email is tried again and is listed under "Sent"). Nothing pops up.
+
 ## Decisions you need to make
 
-1. **Upgraded company files and negative stock.** As you asked, files upgraded from 2.12.0 keep "warn, then sell
-   anyway" until an administrator chooses in POS setup (a one-time notice there, not a pop-up at the till). New
-   company files block by default. Please confirm.
+1. ~~Upgraded company files and negative stock~~: **decided 4 Dec 2026, "update all".** Every file blocks by default.
 2. **Back-office invoices below zero.** On the Accounting invoice screen an administrator ticking "Sell anyway" counts
    as the administrator override (recorded). Staff can't. Is that right?
 3. **Online orders** (already paid on the website) are still recorded even if they take stock below zero, so a paid
@@ -101,8 +128,13 @@ Version: Accounting family 2.13.0.
    their own count in the same step. Should a different person have to approve?
 6. **Managers' discount limit.** People who can approve (Sales: Full) have no limit unless you set one for their role
    or for them. Should managers have a limit too?
-7. **Product admin-only fields.** The register lists this as P0, but this run left it for P1 as instructed. The
-   till's product data contains no cost or supplier today, so nothing sensitive reaches cashiers.
+7. **Product admin-only fields** are now built (P1). "Stock & products" staff can still add products and change
+   prices; only administrators set costs, suppliers and reorder levels. Is that the split you want?
+8. **Low-stock emails** go to administrators only, once a day (no "straight away" option). Is that enough?
+
+Already decided and left as they are (4 Dec 2026): paid online orders are still recorded even if stock goes below
+zero; the same person may approve their own stocktake; managers have no discount limit unless you set one; the
+transfer approval step is off by default.
 
 ## Tests
 
@@ -113,6 +145,15 @@ Version: Accounting family 2.13.0.
 * POS browser tests (`tests/browser/pos_*.e2e.js`): all pass. Two had gone stale on `main` (the "From Bookings" menu
   item, and a timing wait in returns) and were fixed; the Retail/Restaurant switch test now types a reason.
 
+## P1 tests
+
+* New: `test_pos_p51_reports.py` (each Today figure equals the rows behind it; reports agree with Sales reports;
+  filters; CSV; the discount split; stock reports; who may see what; the menu), `test_pos_p51_products.py`
+  (admin-only fields, location levels, barcodes, labels, encoding checked against ReportLab) and
+  `test_pos_p51_low_stock_email.py`.
+* Changed for "update all": `test_pos_p51_negative.py`, `test_pos_p51_upgrade.py`, `test_more_fixes.py` (S25, S40),
+  `test_pos_complete.py`.
+
 ## Limitations (known, small)
 
 * "Branch" is a stock location in one company file. Branches on separate PCs don't share data (needs a design first).
@@ -120,14 +161,15 @@ Version: Accounting family 2.13.0.
   "below zero" rule or copy the product's "Selling below zero" setting.
 * A transfer's "extra" items are added at the item's average cost.
 * The approval and stocktake times shown are the computer's clock; sale dates and reports use the business time zone.
+* The low-stock email goes out the first time Riyeser is used each day (it is a desktop program, so nothing runs
+  while every PC is switched off), and only once email is set up under Setup › Email.
+* Gross profit is only shown for sales made in 2.13.0 or later (older sale lines didn't keep their cost).
+* The new reports print from the page and download as CSV; only the Sales reports page has a PDF.
 
 ## Next steps (not built in this run)
 
 | Step | What | Rough size |
 |------|------|------------|
-| P1 | Dashboard tiles that click through to the exact rows; totals equal the report | 3–4 days |
-| P1 | New reports and filters (SKU, category, item type, supplier, promotion, staff, till; manual vs promotion discounts; voids; stock valuation and movement; low/dead stock; stocktake variance; transfers; branch and cashier performance; gross profit) with CSV/PDF/print using the same filters | 6–8 days |
-| P1 | Admin sidebar (Overview, Sales, Products, Inventory, Stocktake, Transfers, Suppliers, Promotions, Reports, Branches, Staff, Settings) | 2–3 days |
-| P1 | Product admin-only fields (supplier category, item type, accounting category, branch reorder/minimum) with field-level permissions in the data; barcode generation and label printing | 3–4 days |
-| P1 | Low-stock emails (recipients, immediate or daily, no repeats until recovered, retries, delivery log) through the existing email outbox | 2–3 days |
+| P1 (done) | Drill-through, reports with filters and CSV, sidebar, admin-only fields, barcodes and labels, low-stock emails | built in this branch |
+| P1 (left) | PDF of the new reports (printing works), supplier and promotion filters, stock valuation and dead-stock reports, "straight away" low-stock emails, reserved/available quantities | 3–5 days |
 | P2 | Purchasing extras, reservations (available vs on hand), multi-PC branch sync (needs a design decision first) | to be scoped after your approval |
