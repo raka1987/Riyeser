@@ -7,3 +7,9 @@ Every problem an agent fixed: what it was, why it happened, the fix, and what to
 - Cause: `fmt()` in website/team/team.js made the `<a>` tag first, then wrapped INV-/Q-/PO- numbers in chip spans, inside the link too.
 - Fix: split the message at links; chips and @names are marked only in the text between links. Test: team/test/message-links-test.js.
 - Next time: when text is turned into HTML in several replace() steps, check that a later step can't rewrite HTML an earlier one made.
+
+## 2026-12-04 Bookings: a time later today refused as "already passed" on a PC in another time zone
+- Problem: signed in on a PC whose clock was hours ahead of the business's time zone, booking a time later today said "That time has already passed", and the red "now" line on the calendar was at the PC's time.
+- Cause: website/team/bookings/app.js took "today" once at start-up, before live.js had loaded the location's time zone, and "now" from the PC's clock (getHours), while bookings are placed in the location's zone.
+- Fix: `here()` gives the business's day and minute (LIVE.tz); TODAY/HOME are refreshed after each load. Test: team/test/bookings-timezone-test.js (Etc/GMT zones, PC 5 hours ahead).
+- Next time: in Bookings, any `new Date()`, getHours() or "today" must go through the business's time zone, and check whether it runs before BK_LIVE.load() has filled it in.
