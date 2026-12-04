@@ -93,7 +93,8 @@ def _iso(v):
 
 def chosen_period(db, args, today=None):
     """The dates asked for: a quick pick (?p=last_quarter) or ?start=&end=. This month when nothing is chosen."""
-    today = today or date.today()
+    from ..biz_time import today as biz_today
+    today = today or biz_today(db)   # the business's own date (its time zone), not this computer's
     key = args.get("p") or ""
     start, end = _iso(args.get("start")), _iso(args.get("end"))
     if key and key != "custom":
@@ -131,24 +132,27 @@ def _share(amount, part, whole):
 
 
 def figures(db, start, end):
-    """Everything the Reports screen shows for the dates start..end (inclusive)."""
+    """Everything the Reports screen shows for the dates start..end (inclusive). Each range is half-open (from the
+    start of the first day up to, not including, the start of the day after the last), in the business's dates."""
+    from ..biz_time import half_open
+    lo, hi = half_open(start, end)
     users = {u["id"]: u["full_name"] or u["username"] for u in db.execute("SELECT id, full_name, username FROM users")}
     tills = {t["id"]: t["name"] for t in db.execute("SELECT id, name FROM pos_tills")}
     sales = db.execute(
         "SELECT p.id, p.document_id, p.till_id, p.user_id, p.method, p.voided, p.created_at, p.change_given,"
         " d.date, d.number, d.total, d.tax_total, c.name cname FROM pos_sales p JOIN documents d ON d.id=p.document_id"
-        " LEFT JOIN contacts c ON c.id=d.contact_id WHERE d.date BETWEEN ? AND ? ORDER BY d.date, p.id",
-        (start, end)).fetchall()
+        " LEFT JOIN contacts c ON c.id=d.contact_id WHERE d.date >= ? AND d.date < ? ORDER BY d.date, p.id",
+        (lo, hi)).fetchall()
     live = [s for s in sales if not s["voided"]]
     voids = [s for s in sales if s["voided"]]
     refunds = db.execute(
         "SELECT r.*, d.number, p.till_id sale_till, p.document_id FROM pos_refunds r JOIN pos_sales p ON p.id=r.sale_id"
-        " JOIN documents d ON d.id=p.document_id WHERE substr(r.created_at,1,10) BETWEEN ? AND ? ORDER BY r.id",
-        (start, end)).fetchall()
+        " JOIN documents d ON d.id=p.document_id WHERE r.created_at >= ? AND r.created_at < ? ORDER BY r.id",
+        (lo, hi)).fetchall()
 
     # returns without a receipt (POS 2.12.0) count as refunds everywhere below
-    nr = db.execute("SELECT * FROM pos_returns WHERE substr(created_at,1,10) BETWEEN ? AND ? ORDER BY id",
-                    (start, end)).fetchall()
+    nr = db.execute("SELECT * FROM pos_returns WHERE created_at >= ? AND created_at < ? ORDER BY id",
+                    (lo, hi)).fetchall()
     refunds = list(refunds) + [dict(r, number="No receipt", sale_till=r["till_id"], sale_id=None, document_id=None,
                                     written_off=None, exchange_sale_id=None, no_receipt=True) for r in nr]
 
@@ -158,7 +162,7 @@ def figures(db, start, end):
         " COALESCE(NULLIF(i.category,''), NULLIF(par.category,''), '') cat"
         " FROM pos_sales p JOIN documents d ON d.id=p.document_id JOIN document_lines l ON l.document_id=d.id"
         " LEFT JOIN items i ON i.id=l.item_id LEFT JOIN items par ON par.id=i.parent_id"
-        " WHERE d.date BETWEEN ? AND ? AND p.voided=0 ORDER BY l.id", (start, end)).fetchall()
+        " WHERE d.date >= ? AND d.date < ? AND p.voided=0 ORDER BY l.id", (lo, hi)).fetchall()
     refund_lines = []   # (refund row, line row, qty refunded, gross refunded, tax refunded)
     for r in refunds:
         if isinstance(r, dict) and r.get("no_receipt"):
@@ -216,7 +220,7 @@ def figures(db, start, end):
     tender = {}
     for r in db.execute("SELECT d.date, t.method, COALESCE(SUM(t.amount),0) a FROM pos_tenders t JOIN pos_sales p"
                         " ON p.id=t.sale_id JOIN documents d ON d.id=p.document_id WHERE p.voided=0 AND d.date"
-                        " BETWEEN ? AND ? GROUP BY d.date, t.method", (start, end)):
+                        " >= ? AND d.date < ? GROUP BY d.date, t.method", (lo, hi)):
         tender[(r["date"], r["method"])] = r["a"]
     methods = {m: dict(key=m, name=METHODS.get(m, METHOD_LABELS.get(m, m.title())), taken=0, refunded=0)
                for m in METHODS}
@@ -286,8 +290,8 @@ def figures(db, start, end):
         s = by_sale.get(l["sale_id"])
         if s:
             person(s["user_id"])["discounts"] += a
-    no_sales = db.execute("SELECT e.* FROM pos_drawer_events e WHERE e.kind='no_sale' AND substr(e.created_at,1,10)"
-                          " BETWEEN ? AND ? ORDER BY e.id", (start, end)).fetchall()
+    no_sales = db.execute("SELECT e.* FROM pos_drawer_events e WHERE e.kind='no_sale' AND e.created_at"
+                          " >= ? AND e.created_at < ? ORDER BY e.id", (lo, hi)).fetchall()
     for e in no_sales:
         till(e["till_id"])["no_sales"] += 1
         person(e["user_id"])["no_sales"] += 1
@@ -336,8 +340,8 @@ def figures(db, start, end):
 
     # ---- what an owner checks
     shifts = db.execute("SELECT s.*, t.name till_name FROM pos_shifts s JOIN pos_tills t ON t.id=s.till_id"
-                        " WHERE s.status='closed' AND substr(s.closed_at,1,10) BETWEEN ? AND ? ORDER BY s.id",
-                        (start, end)).fetchall()
+                        " WHERE s.status='closed' AND s.closed_at >= ? AND s.closed_at < ? ORDER BY s.id",
+                        (lo, hi)).fetchall()
     exceptions = dict(
         voids=[dict(when=s["created_at"], number=s["number"], till=tills.get(s["till_id"]) or "", who=users.get(
             s["user_id"]) or "Unknown", amount=s["total"], reason=_void_reason(db, s)) for s in voids],

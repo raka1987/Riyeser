@@ -9,6 +9,7 @@ from datetime import date
 
 from flask import render_template, request, redirect, url_for, flash, abort, g
 
+from ..biz_time import today_iso as _biz_today
 from ..db import get_db, audit, write_txn
 from ..ledger import PostingError, _move
 from .. import locations as LOC
@@ -218,7 +219,7 @@ def _send(db, tid):
     t = _transfer(db, tid)
     if t["status"] != "draft":
         raise PostingError("This transfer has already been sent.")
-    today = date.today().isoformat()
+    today = _biz_today(db)
     transit = LOC.transit_id(db)
     short = []
     for l in _lines(db, tid):
@@ -267,7 +268,7 @@ def transfer_receive(tid):
     if t["status"] not in ("sent", "partial"):
         raise PostingError("Only a sent transfer can be received.")
     f = request.form
-    today = date.today().isoformat()
+    today = _biz_today(db)
     transit = LOC.transit_id(db)
     got = 0
     for l in _lines(db, tid):
@@ -301,7 +302,7 @@ def transfer_return(tid):
     t = _transfer(db, tid)
     if t["status"] not in ("sent", "partial"):
         raise PostingError("Only a transfer that is still in transit can be closed this way.")
-    today = date.today().isoformat()
+    today = _biz_today(db)
     transit = LOC.transit_id(db)
     for l in _lines(db, tid):
         if l["left"] > 1e-9:

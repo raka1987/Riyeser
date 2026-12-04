@@ -15,11 +15,12 @@ from datetime import date
 from flask import request, jsonify, g, url_for
 
 from ..countries import request_money
+from ..biz_time import today_iso as _biz_today
 from ..db import get_db, audit, write_txn, round_cents
 from ..ledger import save_document, PostingError, void_document
 from ..terminals import store as T
 from . import opt_int
-from .pos import bp, build_sale_lines, discount_approval, valid_till, sale_reference, check_card_txns, record_tenders, \
+from .pos import bp, build_sale_lines, discount_approval, cart_discount, valid_till, sale_reference, check_card_txns, record_tenders, \
     walk_in_customer, open_shift, _tenders_from, _sale, BIG_CHANGE, plan
 from .pos_kitchen import lines_of, label, event, new_uid
 
@@ -100,7 +101,8 @@ def _reply(db, oid, **kw):
 
 def _fail(e):
     get_db().rollback()
-    return jsonify(ok=False, error=str(e)), 400
+    info = getattr(e, "info", None)        # a discount that needs a manager: the till asks, then sends it again
+    return jsonify(ok=False, error=str(e), **({"approval": info} if info else {})), 400
 
 
 @bp.route("/order/<int:oid>/move", methods=["POST"])
@@ -325,11 +327,12 @@ def split_bill(oid):
             db.rollback()
             return jsonify(ok=False, error=str(e), confirm_stock=e.confirm,
                            confirm_key="sell_anyway" if e.confirm else None), 409
-        disc = discount_approval(db, lines, d)
         from .. import pos_promos
-        promo_used = pos_promos.apply(db, lines, d.get("promo_codes") or ())
+        cart = cart_discount(db, dict(d, lines=olines, till_id=till))   # promotions, then the cashier's own discounts
+        lines, promo_used = cart["lines"], cart["promo_used"]
+        disc = discount_approval(db, cart, d)
         cid = opt_int(o["customer_id"]) or walk_in_customer(db)
-        today = date.today().isoformat()
+        today = _biz_today(db)
         info = dict(order_type=o["order_type"], table_no=o["table_no"])
         doc_id = save_document(db, "sale", dict(contact_id=cid, date=today, due_date=today, tax_inclusive=True,
                                                 reference=sale_reference(info) + " (split bill)",
@@ -367,6 +370,8 @@ def split_bill(oid):
         sid = db.execute("INSERT INTO pos_sales (document_id, method, tendered, change_given, user_id, till_id,"
                          " shift_id) VALUES (?,?,0,0,?,?,?)", (doc_id, "bill", g.user["id"], till,
                                                                shift["id"] if shift else None)).lastrowid
+        from ..biz_time import restamp
+        restamp(db, "pos_sales", sid)
         if disc:
             db.execute("UPDATE pos_approvals SET ref=? WHERE id=?", (f"sale {sid}", disc))
         bid = db.execute("INSERT INTO pos_bills (order_id, sale_id, mode, created_by) VALUES (?,?,?,?)",
@@ -417,7 +422,7 @@ def pay_part(bid):
                            confirm_key="confirm_big"), 409
         check_card_txns(db, tenders)
         doc = db.execute("SELECT contact_id FROM documents WHERE id=?", (s["document_id"],)).fetchone()
-        record_tenders(db, s["id"], s["document_id"], doc["contact_id"], tenders, date.today().isoformat(),
+        record_tenders(db, s["id"], s["document_id"], doc["contact_id"], tenders, _biz_today(db),
                        s["number"], checkout, part_id=p["id"])
         methods = {t["method"] for t in tenders}
         tendered = sum(t["tendered"] for t in tenders)

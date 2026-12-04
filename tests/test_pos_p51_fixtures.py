@@ -10,6 +10,14 @@ from riyeser import create_app, countries as C
 from riyeser.db import get_db, init_db, linked
 from riyeser import ledger as L
 from riyeser.views import pos_reports as R
+
+
+def biz_today(db):
+    try:
+        from riyeser.biz_time import today_iso
+    except ImportError:          # 2.12.0: the computer's date
+        return TODAY
+    return today_iso(db)
 from tests.test_qa_apps import books_consistent, ids
 
 TODAY = date.today().isoformat()
@@ -59,7 +67,8 @@ def ledger(s):
 
 def books_ok(s):
     with s["app"].app_context():
-        assert books_consistent(get_db()) == []
+        db = get_db()
+        assert books_consistent(db, biz_today(db)) == []
 
 
 def figures(s):
@@ -67,7 +76,8 @@ def figures(s):
         from flask import g
         db = get_db()
         g.company = db.execute("SELECT * FROM company WHERE id=1").fetchone()
-        return R.figures(db, TODAY, TODAY)
+        day = biz_today(db)                    # the business's date (NZ), which may not be this computer's
+        return R.figures(db, day, day)
 
 
 def sell(s, lines, tenders=None, **kw):
@@ -123,7 +133,6 @@ def test_f4_split_207_is_one_sale(nz):
 
 
 # ------------------------------------------------------------ F5: two 6% discounts against a 10% limit
-@pytest.mark.xfail(strict=True, reason='2.12.0: no basket discount, no cumulative check (fixed in Phase 5.1 b)')
 def test_f5_two_sequential_6pct_need_approval_at_10pct_limit(nz):
     """A cashier (no approval rights) puts 6% on the line and 6% on the whole basket: 11.64% in all, so the server
     must refuse it without a manager's approval."""

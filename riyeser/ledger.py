@@ -390,11 +390,15 @@ def save_document(db, side, header, lines, status, doc_id=None):
     if header.get("location_id"):  # where the stock comes from / goes to (a till's location); else the default
         db.execute("UPDATE documents SET location_id=? WHERE id=?", (header["location_id"], doc_id))
     for l in clean:
+        # 2.13.0: the tax rate is kept on the line as it was (a later rate change never alters a past sale), and
+        # a POS line keeps the cashier's own discount (manual_pct) apart from any promotion
+        tc = tax_code(db, l.get("tax_code_id"))
         db.execute("INSERT INTO document_lines (document_id, item_id, description, qty, unit_price, discount_pct,"
-                   " account_id, tax_code_id, job_id, net_amount, tax_amount) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                   " account_id, tax_code_id, job_id, net_amount, tax_amount, tax_rate, manual_pct)"
+                   " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                    (doc_id, l.get("item_id"), l.get("description"), l.get("qty") or 0, l.get("unit_price") or 0,
                     l.get("discount_pct") or 0, l["account_id"], l.get("tax_code_id"), l.get("job_id"),
-                    l["net_amount"], l["tax_amount"]))
+                    l["net_amount"], l["tax_amount"], (tc["rate"] or 0) if tc else 0, l.get("manual_pct")))
     if status == "open":
         post_document(db, doc_id)
     audit(db, f"{side}_{status}", f"document {doc_id}")
@@ -479,6 +483,8 @@ def post_document(db, doc_id):
         if sale:
             cost = stock_out(db, item["id"], l["qty"], doc["date"], "invoice", doc_id, doc["number"],
                              location_id=doc["location_id"])
+            # 2.13.0: the unit cost at the moment of sale, kept on the line (gross profit, refunds at that cost)
+            db.execute("UPDATE document_lines SET unit_cost=? WHERE id=?", (last_cost(item), l["id"]))
             if cost:  # negative on a credit note: the goods come back, so cost of sales goes the other way
                 cogs_lines.append(dict(account_id=item["expense_account_id"] or linked(db, "cogs"),
                                        debit=max(cost, 0), credit=max(-cost, 0), job_id=l["job_id"],

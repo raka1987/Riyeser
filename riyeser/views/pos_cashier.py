@@ -10,6 +10,7 @@ from datetime import date
 
 from flask import g, request, session, jsonify, redirect, url_for, flash
 
+from ..biz_time import today_iso as _biz_today
 from ..db import get_db, audit
 from .. import pos_pins as P
 from .. import perms
@@ -130,7 +131,7 @@ def lock_ctx(db):
     if not P.active(db) or g.get("signed_in") is None:
         return dict(pins_on=False)
     s = P.settings(db)
-    tiles = [dict(id=u["id"], name=P.name_of(u)) for u in P.todays(db, date.today().isoformat())]
+    tiles = [dict(id=u["id"], name=P.name_of(u)) for u in P.todays(db, _biz_today(db))]
     c = g.get("cashier")
     return dict(pins_on=True, lock_minutes=s["lock_minutes"], cashier_tiles=tiles,
                 cashier=dict(id=c["id"], name=P.name_of(c)) if c is not None else None,

@@ -671,11 +671,15 @@ def test_pos_discount_over_limit_needs_manager(client, app):
     item, _ = _pos_setup(app)
     _set_pin(client, "2468")
     sam = _staff(app)
-    sale = {"method": "card", "lines": [{"item_id": item, "qty": 1, "discount_pct": 15}]}
-    assert sam.post("/pos/sale", json=sale).status_code == 400
+    sale = {"method": "card", "till_id": 1, "lines": [{"item_id": item, "qty": 1, "discount_pct": 15}]}
+    need = sam.post("/pos/sale", json=sale)
+    assert need.status_code == 400
+    need = need.get_json()["approval"]
+    # 2.13.0: an approval is for one exact cart; one made the old way (no cart) never pays for it
     small = sam.post("/pos/approve", json={"action": "discount", "amount": 12, "reason": "Damaged item", "pin": "2468"}).get_json()
-    assert sam.post("/pos/sale", json={**sale, "approval_id": small["approval_id"]}).status_code == 400  # approved 12%, not 15%
-    a = sam.post("/pos/approve", json={"action": "discount", "amount": 15, "reason": "Damaged item", "pin": "2468"}).get_json()
+    assert sam.post("/pos/sale", json={**sale, "approval_id": small["approval_id"]}).status_code == 400
+    a = sam.post("/pos/approve", json={"action": "discount", "ref": need["ref"], "amount": need["amount"],
+                                       "reason": "Damaged item", "pin": "2468", "till_id": 1, "cart": sale}).get_json()
     assert sam.post("/pos/sale", json={**sale, "approval_id": a["approval_id"]}).get_json()["ok"]
     # up to the limit needs nobody; the owner approves their own
     assert sam.post("/pos/sale", json={"method": "card", "lines": [{"item_id": item, "qty": 1, "discount_pct": 10}]}).get_json()["ok"]

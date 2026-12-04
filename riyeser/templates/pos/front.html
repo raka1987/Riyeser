@@ -199,11 +199,13 @@ body{overflow:hidden;user-select:none}
       <div class="extra">
         {% if 'kitchen' in f %}<button class="btn amber" id="kitchen" disabled>Send to kitchen</button>{% endif %}
         <button class="btn" id="nosale" hidden title="Open the cash drawer without a sale">No sale</button>
+        {% if 'discount' in f %}<button class="btn" id="basketBtn" title="A % off the whole sale">Discount on sale</button>{% endif %}
         {% if promos|selectattr('code')|list %}<button class="btn" id="promoBtn" title="Type a promo code">Promo code</button>{% endif %}
         {% if lv('sales') >= 2 %}<button class="btn" id="retBtn" title="Scan or type the receipt number">Return / exchange</button>{% endif %}
         <button class="btn danger" id="clear">Clear</button>
       </div>
       <div class="saved" id="wholeRow" hidden><span id="wholeName"></span><span class="n" id="wholeAmt"></span></div>
+      <div class="saved" id="basketRow" hidden><span id="basketName"></span><span class="n" id="basketAmt"></span></div>
       <div class="saved exrow" id="exRow" hidden><span><span id="exName"></span> <button type="button" class="exx" id="exCancel" aria-label="Cancel the exchange">&times;</button></span><span class="n" id="exAmt"></span></div>
       <div class="saved" id="savedRow" hidden><span>Promotions: you save</span><span class="n" id="savedAmt"></span></div>
       <div class="gst"{% if not tl.has_tax %} style="display:none"{% endif %}><span>Includes {{ tl.word }}</span><span class="n" id="gst">{{ 0|money }}</span></div>
@@ -322,6 +324,11 @@ body{overflow:hidden;user-select:none}
   <div id="spBody" style="margin-top:14px"></div><p class="err" id="spErr"></p>
   <button class="btn go big" id="spGo" style="width:100%">Split the bill</button></div></div>
 <div class="modal" id="mOrders"><div class="box"><h2>{{ 'Open orders' if mode == 'restaurant' else 'Held sales' }}<button class="x" data-close>×</button></h2><div class="olist" id="olist"></div></div></div>
+<div class="modal" id="mBasket"><div class="box"><h2>Discount on the whole sale<button class="x" data-close>×</button></h2>
+  <p style="margin:-6px 0 12px;color:var(--muted)">Comes off after any promotions, on top of discounts on items. Over your limit, a manager approves it when you take payment.</p>
+  <label class="fld"><span>Discount %</span><input id="bkIn" inputmode="decimal" autocomplete="off"></label>
+  <div class="pcts" id="bkPcts"><button data-p="0">None</button><button data-p="5">5%</button><button data-p="10">10%</button><button data-p="15">15%</button></div>
+  <div style="display:flex;gap:10px;margin-top:18px"><button class="btn" data-close style="flex:1">Cancel</button><button class="btn go" id="bkGo" style="flex:1.4">Done</button></div></div></div>
 <div class="modal" id="mPromo"><div class="box"><h2>Promo code<button class="x" data-close>×</button></h2>
   <div class="codes" id="codeList"></div>
   <label class="fld"><span>Type the customer's code</span><input id="codeIn" maxlength="20" autocomplete="off" autocapitalize="characters" style="text-transform:uppercase"></label>
@@ -362,7 +369,7 @@ let credits=[];   // store credit used on this sale: [{code, amount, balance}]
 const paidSum=()=>paid.reduce((s,p)=>s+p.amount,0)+credits.reduce((s,c)=>s+c.amount,0), leftToPay=()=>Math.max(0,total()-credit()-paidSum());
 let cart=[],cat=ITEMS.some(i=>i.fav)?'★':'All',orderId=null,otype=MODE==='restaurant'?(otypes[0]||'takeaway'):'retail',table=null,cust=null,method=null,tend=0,editIdx=null,openOrders=[],last=null;
 // ---- promotions (the same rules as riyeser/pos_promos.py; the server's answer is the one that counts)
-let codes=[],wholePromo=null,priceSig=null,payAt=null,exch=null;  // exch: an exchange's return (pos/_returns.html)
+let codes=[],wholePromo=null,priceSig=null,payAt=null,exch=null,basket=0,basketOff=0;  // basket: % off the whole sale (2.13.0)  // exch: an exchange's return (pos/_returns.html)
 const credit=()=>exch&&!billPart?exch.amount:0;
 const p2=n=>String(n).padStart(2,'0'), ymd=d=>d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate()), hhmm=d=>p2(d.getHours())+':'+p2(d.getMinutes());
 function promoOn(p,now,cs){const day=ymd(now),hm=hhmm(now);if(p.start&&day<p.start)return false;if(p.end&&day>p.end)return false;
@@ -380,8 +387,12 @@ function reprice(){const now=payAt||new Date(),live=PROMOS.filter(p=>promoOn(p,n
     l._t=t;l._own=t;sum+=t;});
   wholePromo=null;const offers=live.filter(p=>p.kind==='amount'&&p.scope==='sale'&&p.value>0);
   if(offers.length&&sum>0){const p=offers.reduce((a,b)=>b.value>a.value?b:a),off=Math.min(Math.trunc(p.value),sum);let cum=0,given=0;
-    cart.forEach(l=>{cum+=l._t;const sh=Math.floor(off*cum/sum)-given;given+=sh;l._t-=sh;});wholePromo={name:p.name,saved:off};}}
-function priced(){const sig=cart.map(l=>l.id+'|'+l.qty+'|'+l.price+'|'+(l.disc||0)).join(';')+'#'+codes.join(',')+'#'+hhmm(payAt||new Date());
+    cart.forEach(l=>{cum+=l._t;const sh=Math.floor(off*cum/sum)-given;given+=sh;l._t-=sh;});wholePromo={name:p.name,saved:off};}
+  // the cashier's % off the whole sale: after promotions, shared across the items in whole cents (as the server does)
+  basketOff=0;const s2=cart.reduce((a,l)=>a+l._t,0);
+  if(basket>0&&s2>0){const off=Math.round(s2*basket/100);let cum=0,given=0;
+    cart.forEach(l=>{cum+=l._t;const sh=Math.floor(off*cum/s2)-given;given+=sh;l._t-=sh;});basketOff=off;}}
+function priced(){const sig=cart.map(l=>l.id+'|'+l.qty+'|'+l.price+'|'+(l.disc||0)).join(';')+'#'+codes.join(',')+'#'+hhmm(payAt||new Date())+'#'+basket;
   if(sig!==priceSig){reprice();priceSig=sig;}}
 const lt=l=>{priced();return l._t===undefined?Math.round(l.qty*l.price*(1-(l.disc||0)/100)):l._t;}, cartTotal=()=>cart.reduce((s,l)=>s+lt(l),0);
 const own=l=>{priced();return l._own===undefined?lt(l):l._own;};   // before its share of an amount off the whole sale
@@ -438,6 +449,8 @@ function draw(){
   $('#exRow').hidden=!exch;if(exch){$('#exName').textContent='Returned from '+exch.number;$('#exAmt').textContent='\u2212'+fmt(exch.amount);}
   const sv=billPart?0:savedTotal();$('#savedRow').hidden=!sv;$('#savedAmt').textContent=fmt(sv);
   $('#wholeRow').hidden=!wholePromo||!!billPart;if(wholePromo){$('#wholeName').textContent=wholePromo.name;$('#wholeAmt').textContent='−'+fmt(wholePromo.saved);}
+  $('#basketRow').hidden=!basketOff||!!billPart;if(basketOff){$('#basketName').textContent='Discount on sale ('+(+basket.toFixed(2))+'%)';$('#basketAmt').textContent='−'+fmt(basketOff);}
+  if($('#basketBtn'))$('#basketBtn').textContent=basket?'Discount on sale ✓':'Discount on sale';
   if($('#promoBtn'))$('#promoBtn').textContent=codes.length?'Promo code ✓':'Promo code';
   $('#pay').disabled=!cart.length;['#hold','#kitchen'].forEach(s=>{if($(s))$(s).disabled=!cart.length;});
   const lb=label();$('#cTitle').innerHTML='Current sale'+(lb?`<small>${esc(lb)}</small>`:'');
@@ -459,7 +472,7 @@ function restoreCart(){try{let v=JSON.parse(sessionStorage.getItem('riyeser.cart
     const ok=MODE==='restaurant'?otypes.includes(v.otype):v.otype==='retail';if(v.otype&&ok)otype=v.otype;
     if(otype!=='dine_in')table=null;}}catch(e){}}
 function setType(t){otype=t;$$('#otype button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));draw();}
-function reset(){exch=null;credits=[];cart=[];orderId=null;table=null;cust=null;method=null;tend=0;checkout=null;paid=[];resumed=null;billPart=null;bill=null;orderStatus='open';codes=[];payAt=null;if(MODE==='restaurant')setType(otypes[0]||'takeaway');else draw();}
+function reset(){exch=null;credits=[];cart=[];orderId=null;table=null;cust=null;method=null;tend=0;checkout=null;paid=[];resumed=null;billPart=null;bill=null;orderStatus='open';codes=[];payAt=null;basket=0;if(MODE==='restaurant')setType(otypes[0]||'takeaway');else draw();}
 // held orders / tables
 async function loadOrders(){try{openOrders=await (await fetch(U.orders)).json();}catch(e){openOrders=[];}
   $$('[data-ocount]').forEach(n=>{n.hidden=!openOrders.length;n.textContent=openOrders.length;});}
@@ -544,19 +557,19 @@ async function complete(){$('#complete').disabled=true;
   const tenders=paid.map(p=>({method:'card',amount:p.amount,txn_id:p.txn_id})).concat(credits.map(c=>({method:'credit',code:c.code,amount:c.amount})));if(left>0||(method==='cash'&&tend>0&&!paid.length))tenders.push({method:'cash',tendered:tend});
   const at=payAt||new Date();
   const body={order_id:orderId,order_type:otype,table_no:table,customer_id:cust,method:paid.length?'card':method,tenders,checkout_ref:checkout,till_id:tl,
-    lines:cart.map(l=>({item_id:l.id,qty:l.qty,discount_pct:l.disc,note:l.note})),promo_codes:codes,promo_at:ymd(at)+' '+hhmm(at),expect_total:billPart?null:total()};
+    lines:cart.map(l=>({item_id:l.id,qty:l.qty,discount_pct:l.disc,note:l.note})),basket_discount_pct:basket,promo_codes:codes,promo_at:ymd(at)+' '+hhmm(at),expect_total:billPart?null:total()};
   if(exch&&!billPart){const {sale_id,lines,restock,approval_id,reason}=exch;body.exchange={sale_id,lines,restock,approval_id,reason};if(!tenders.length)body.method='cash';}
   if(billPart)return completePart(tenders);
-  const top=Math.max(0,...cart.map(l=>l.disc||0));
-  if(RULES.discount&&top>RULES.discount_limit&&!SELF_OK){
-    const off=cart.reduce((a,l)=>a+Math.round(l.qty*l.price*(l.disc||0)/100),0);
-    try{const ap=await requestApproval({action:'discount',amount:Math.ceil(top),what:'Discount of '+top+'%',
-      detail:'Over the '+RULES.discount_limit+'% limit',amountLabel:'-'+fmt(off),verb:'Approve discount'});body.approval_id=ap.approval_id;}
-    catch(e){updPay();return;}}
+  // The server checks discounts (and stock) when the sale is completed: when a manager or an administrator must
+  // approve, it says what for, the approval is made for this exact cart, and the sale is sent again with it.
   let r=await fetch(U.sale,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   let d=await r.json().catch(()=>({ok:false,error:'Something went wrong. The sale was not saved.'}));
-  for(let tries=0;!d.ok&&tries<3&&(d.confirm_key||d.reason_key);tries++){  // S25, M28: ask, then send again
-    if(d.confirm_key){if(!confirm(d.error))break;body[d.confirm_key]=true;}
+  for(let tries=0;!d.ok&&tries<4&&(d.confirm_key||d.reason_key||d.approval);tries++){  // S25, M28: ask, then send again
+    if(d.approval){const a=d.approval;try{const ap=await requestApproval({action:a.action,ref:a.ref,amount:a.amount,what:a.what,detail:a.detail,
+        title:a.title,sub:a.sub,amountLabel:a.amount?'−'+fmt(a.amount):'',verb:a.verb||'Approve',needPin:a.need_pin,
+        cart:{lines:body.lines,basket_discount_pct:body.basket_discount_pct,promo_codes:body.promo_codes,promo_at:body.promo_at,till_id:body.till_id}});
+      body[a.key||'approval_id']=ap.approval_id;if(ap.reason)body[(a.key||'approval_id').replace('_id','')+'_reason']=ap.reason;}catch(e){break;}}
+    else if(d.confirm_key){if(!confirm(d.error))break;body[d.confirm_key]=true;}
     else{const why=prompt(d.error);if(!why)break;body[d.reason_key]=why;}
     r=await fetch(U.sale,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     d=await r.json().catch(()=>({ok:false,error:'Something went wrong. The sale was not saved.'}));}
@@ -690,6 +703,10 @@ $('#spGo').onclick=async()=>{if($('#spGo').disabled)return;const body={mode:spMo
   else{body.guests=spAmts.slice(0,spN);if(body.guests.some(a=>a<=0)){$('#spErr').textContent='Each guest must pay more than '+fmt(0)+'.';return;}}
   $('#spGo').disabled=true;let d=await post(U.base+'order/'+orderId+'/split',body);
   if(!d.ok&&d.confirm_key&&confirm(d.error)){body[d.confirm_key]=true;d=await post(U.base+'order/'+orderId+'/split',body);}
+  if(!d.ok&&d.approval){const a=d.approval;try{const ap=await requestApproval({action:a.action,ref:a.ref,amount:a.amount,what:a.what,detail:a.detail,
+      amountLabel:a.amount?'−'+fmt(a.amount):'',verb:'Approve',needPin:a.need_pin,
+      cart:{lines:cart.map(l=>({item_id:l.id,qty:l.qty,discount_pct:l.disc,note:l.note})),basket_discount_pct:0,promo_codes:codes,till_id:till()}});
+    body[a.key||'approval_id']=ap.approval_id;d=await post(U.base+'order/'+orderId+'/split',body);}catch(e){}}
   $('#spGo').disabled=false;if(!d.ok){$('#spErr').textContent=d.error;return;}
   show('#mSplit',false);loadCart(d.order);draw();loadOrders();showBill();};
 $('#bUndo').onclick=async()=>{if(!confirm('Undo the split? The order goes back to the till as it was.'))return;const d=await post(U.base+'bill/'+bill.id+'/undo');
@@ -771,6 +788,9 @@ if($('#kitchen'))$('#kitchen').onclick=async()=>{if(otype==='dine_in'&&!table){a
 if($('#tableBtn'))$('#tableBtn').onclick=async()=>{await loadOrders();showTables();};
 // ---- promo codes: a promotion with a code only counts once the cashier has typed it
 function drawCodes(){$('#codeList').innerHTML=codes.map(c=>`<button type="button" data-uncode="${esc(c)}" aria-label="Remove code ${esc(c)}">${esc(c)} ×</button>`).join('');}
+if($('#basketBtn')){$('#basketBtn').onclick=()=>{if(!cart.length){toast('Add items first.');return;}$('#bkIn').value=basket||'';show('#mBasket',true);setTimeout(()=>$('#bkIn').focus(),50);};
+  $('#bkPcts').onclick=e=>{const b=e.target.closest('button');if(b)$('#bkIn').value=b.dataset.p==='0'?'':b.dataset.p;};
+  $('#bkGo').onclick=()=>{const v=parseFloat(String($('#bkIn').value||'0').replace('%',''))||0;basket=Math.min(Math.max(v,0),100);show('#mBasket',false);draw();};}
 if($('#promoBtn')){$('#promoBtn').onclick=()=>{$('#codeIn').value='';$('#codeErr').textContent='';drawCodes();show('#mPromo',true);setTimeout(()=>$('#codeIn').focus(),50);};
   const useCode=()=>{const c=$('#codeIn').value.replace(/\s+/g,'').toUpperCase();if(!c)return;const p=PROMOS.find(x=>x.code===c);
     if(!p){$('#codeErr').textContent='No promotion uses that code.';return;}

@@ -36,6 +36,8 @@ def open_drawer(db, till_id, kind, ref=None, reason=None, approval_id=None, forc
     db.execute("INSERT INTO pos_drawer_events (till_id, kind, ref, reason, user_id, approval_id, ok, error)"
                " VALUES (?,?,?,?,?,?,?,?)", (t["id"], kind, str(ref or ""), reason, g.user["id"] if g.user else None,
                                              approval_id, 0 if err else 1, err))
+    from ..biz_time import restamp
+    restamp(db, "pos_drawer_events", db.execute("SELECT last_insert_rowid()").fetchone()[0])
     db.commit()
     return dict(opened=not err, error=err, mode="printer")
 
@@ -214,5 +216,7 @@ def receipt_raw(sid):
     if kick:
         db.execute("INSERT INTO pos_drawer_events (till_id, kind, ref, user_id, ok) VALUES (?,?,?,?,1)",
                    (t["id"], kind, str(ref), g.user["id"]))
+        from ..biz_time import restamp
+        restamp(db, "pos_drawer_events", db.execute("SELECT last_insert_rowid()").fetchone()[0])
         db.commit()
     return jsonify(ok=True, kicked=bool(kick))

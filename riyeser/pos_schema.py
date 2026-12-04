@@ -189,3 +189,9 @@ def ensure_schema(db):
         till_id INTEGER REFERENCES pos_tills(id), shift_id INTEGER REFERENCES pos_shifts(id),
         voucher_id INTEGER REFERENCES pos_vouchers(id),
         created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')))""")
+    # ---- 2.13.0 (POS Phase 5.1): each sale line keeps what it was sold at: its unit cost, its tax rate and the
+    # cashier's own discount (apart from a promotion's). NULL on lines saved before 2.13.0.
+    _add(db, "document_lines", (("unit_cost", "REAL"), ("tax_rate", "REAL"), ("manual_pct", "REAL")))
+    # ---- 2.13.0: discount limits by role, person and location, and approvals bound to one cart (pos_discounts.py)
+    from .pos_discounts import ensure_schema as _discount_limits
+    _discount_limits(db)
