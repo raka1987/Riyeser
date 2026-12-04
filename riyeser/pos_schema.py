@@ -201,3 +201,6 @@ def ensure_schema(db):
     # ---- 2.13.0: transfers: approval, the quantity really sent, damaged / extra, reconcile and close, history
     from .transfers import ensure_schema as _transfer_steps
     _transfer_steps(db)
+    # ---- 2.13.0: stocktakes with a snapshot when counting starts, reasons, approval, locked once approved
+    from .stocktake import ensure_schema as _stocktakes
+    _stocktakes(db)

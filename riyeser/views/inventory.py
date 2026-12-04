@@ -220,18 +220,21 @@ def adjust(iid):
 
 @bp.route("/count", methods=["GET", "POST"])
 def count():
-    """Stocktake: enter counted quantities, post the differences. With more than one location, it's the count at
-    one location (chosen at the top), compared with what Riyeser has there."""
+    """Stocktake: a count at one location (with more than one, chosen at the top). Opening the page starts the count:
+    what's there now is remembered, so sales during the count still count (riyeser/stocktake.py)."""
     db = get_db()
-    from .. import locations as LOC
+    from .. import locations as LOC, stocktake as ST
     locs = LOC.stores(db) if LOC.several(db) else []
     loc = LOC.store_id(db, opt_int(request.values.get("loc"))) if locs else None
-    here = LOC.levels(db, loc) if loc else None
-    items = [dict(i, qty_on_hand=here.get(i["id"], 0)) if here is not None else i for i in db.execute(
-        "SELECT * FROM items WHERE is_inventoried=1 AND active=1 ORDER BY sku").fetchall()]
+    items = db.execute("SELECT * FROM items WHERE is_inventoried=1 AND active=1 ORDER BY sku").fetchall()
     if request.method == "POST":
         return _save_count(items, loc)
-    return render_template("inventory/count.html", items=items, locations=locs, loc=loc,
+    st = ST.start(db, loc, g.user)
+    db.commit()
+    items = [dict(i, qty_on_hand=ST.expected(db, st, i["id"])) for i in items]
+    return render_template("inventory/count.html", items=items, locations=locs, loc=loc, st=st, reasons=ST.REASONS,
+                           can_approve=perms.can("stock", perms.FULL),
+                           waiting=db.execute("SELECT COUNT(*) FROM stocktakes WHERE status='submitted'").fetchone()[0],
                            loc_name=LOC.name_of(db, loc) if loc else None, **lookups(db))
 
 
@@ -239,9 +242,19 @@ def count():
 @once
 def _save_count(items, loc=None):
     db = get_db()
-    n = 0
+    from .. import locations as LOC, stocktake as ST
+    f = request.form
+    sid = opt_int(f.get("stocktake_id"))
+    st = ST.get(db, sid) if sid else None
+    if st and st["status"] != "counting":
+        raise ValueError("This count has already been sent. Open Stocktake again to start a new one.")
+    if st and st["location_id"] != LOC.resolve(db, loc):
+        raise ValueError("This count was started at another location. Open Stocktake again.")
+    if not st:
+        st = ST.start(db, loc, g.user)      # (no count started on screen: it starts now)
+    counts, reasons = {}, {}
     for it in items:
-        v = request.form.get(f"count_{it['id']}", "").strip()
+        v = f.get(f"count_{it['id']}", "").strip()
         if v == "":
             continue
         try:
@@ -250,16 +263,65 @@ def _save_count(items, loc=None):
             raise ValueError(f"Count for {it['sku']} must be a number.")  # M14
         if counted < 0:
             raise ValueError(f"{it['sku']}: a count can't be below 0.")  # F13
-        diff = round(counted - it["qty_on_hand"], 4)
-        if diff:
-            from .. import locations as LOC
-            stock_adjust(db, it["id"], request.form["date"], diff, None,
-                         f"Stocktake at {LOC.name_of(db, loc)}" if loc else "Stocktake", location_id=loc)
-            n += 1
-    from ..ledger import settle_stock_rounding
-    settle_stock_rounding(db, request.form["date"], "stocktake")   # a stocktake also clears leftover cents
-    flash(f"Stocktake posted: {n} adjustments." if n else "Stocktake done: every count matched.", "ok")
-    return redirect(url_for("inventory.index"))
+        counts[it["id"]] = counted
+        reasons[it["id"]] = f.get(f"reason_{it['id']}")
+    ST.submit(db, st["id"], counts, g.user, scope=f.get("scope") or "partial", day=f.get("date") or _today(db),
+              reasons=reasons)
+    if perms.can("stock", perms.FULL):
+        n = ST.approve(db, st["id"], g.user)
+        flash(f"Stocktake posted: {n} adjustments." if n else "Stocktake done: every count matched.", "ok")
+        return redirect(url_for("inventory.index"))
+    flash("Stocktake sent for approval. The stock changes once someone with Full access to Stock approves it.", "ok")
+    return redirect(url_for("inventory.stocktake_view", sid=st["id"]))
+
+
+@bp.route("/stocktakes")
+def stocktakes():
+    db = get_db()
+    from .. import stocktake as ST
+    rows = db.execute("SELECT s.*, l.name location, (SELECT COUNT(*) FROM stocktake_lines x WHERE x.stocktake_id=s.id)"
+                      " n, (SELECT COALESCE(SUM(variance),0) FROM stocktake_lines x WHERE x.stocktake_id=s.id) var,"
+                      " COALESCE(u.full_name, u.username) who FROM stocktakes s LEFT JOIN stock_locations l ON"
+                      " l.id=s.location_id LEFT JOIN users u ON u.id=s.started_by WHERE s.status<>'counting' OR"
+                      " EXISTS (SELECT 1 FROM stocktake_lines x WHERE x.stocktake_id=s.id) ORDER BY s.id DESC LIMIT 200"
+                      ).fetchall()
+    return render_template("inventory/stocktakes.html", rows=rows, status=ST.STATUS)
+
+
+@bp.route("/stocktakes/<int:sid>")
+def stocktake_view(sid):
+    db = get_db()
+    from .. import stocktake as ST
+    st = ST.get(db, sid) or abort(404)
+    users = {u["id"]: u["full_name"] or u["username"] for u in db.execute("SELECT id, full_name, username FROM users")}
+    ls = [dict(l, now_there=None) for l in ST.lines(db, sid)]
+    if st["status"] == "submitted":
+        from .. import locations as LOC
+        for l in ls:
+            l["moved_since"] = ST.moved_since(db, st, l["item_id"])
+            l["now_there"] = LOC.qty_at(db, l["item_id"], st["location_id"])
+    return render_template("inventory/stocktake.html", st=st, lines=ls, status=ST.STATUS, users=users,
+                           can_approve=perms.can("stock", perms.FULL))
+
+
+@bp.route("/stocktakes/<int:sid>/approve", methods=["POST"])
+@guarded
+@once
+def stocktake_approve(sid):
+    from .. import stocktake as ST
+    n = ST.approve(get_db(), sid, g.user)
+    flash(f"Stocktake approved: {n} adjustments posted." if n else "Stocktake approved: every count matched.", "ok")
+    return redirect(url_for("inventory.stocktake_view", sid=sid))
+
+
+@bp.route("/stocktakes/<int:sid>/cancel", methods=["POST"])
+@guarded
+@once
+def stocktake_cancel(sid):
+    from .. import stocktake as ST
+    ST.cancel(get_db(), sid, g.user)
+    flash("Stocktake cancelled. Nothing changed.", "ok")
+    return redirect(url_for("inventory.stocktakes"))
 
 
 from . import reorder  # noqa: E402,F401  (low stock and reordering: its routes are on this blueprint)

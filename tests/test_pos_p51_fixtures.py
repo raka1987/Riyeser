@@ -193,7 +193,6 @@ def test_f6_transfer_40_receive_38(nz):
 
 
 # ------------------------------------------------------------ F7: stocktake with a sale after the count started
-@pytest.mark.xfail(strict=True, reason='2.12.0: the count is compared with stock at Save time (fixed in Phase 5.1 d)')
 def test_f7_stocktake_120_count_118_then_sale_3(nz):
     c = nz["admin"]
     page = c.get("/inventory/count").get_data(as_text=True)      # the count starts: 120 expected

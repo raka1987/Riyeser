@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% block title %}Stocktake {{ st.id }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Stocktake {{ st.id }} <span class="badge {{ {'counting':'quote','submitted':'open','approved':'paid','cancelled':'void'}[st.status] }}">{{ status[st.status] }}</span></h1>
+<p class="sub">{{ st.location or '' }} · {{ 'Everything here' if st.scope == 'full' else 'Some items' }} · counting started {{ st.started_at[:16] }} by {{ users.get(st.started_by, '') }}{% if st.submitted_at %} · sent {{ st.submitted_at[:16] }} by {{ users.get(st.submitted_by, '') }}{% endif %}{% if st.approved_at %} · approved {{ st.approved_at[:16] }} by {{ users.get(st.approved_by, '') }}{% endif %}</p></div>
+<div class="actions"><a class="btn" href="{{ url_for('inventory.stocktakes') }}">All stocktakes</a></div></div>
+<div class="tbl"><table><tr><th>SKU</th><th>Item</th><th class="n">Here when counting started</th><th class="n">Counted</th><th class="n">Difference</th><th class="n">Moved during the count</th>{% if st.status == 'submitted' %}<th class="n">There now</th><th class="n">After approval</th>{% endif %}<th>Reason</th></tr>
+{% for l in lines %}<tr><td>{{ l.sku }}</td><td>{{ l.name }}</td><td class="n">{{ '%g'|format(l.expected) }}</td><td class="n">{{ '%g'|format(l.counted) }}</td><td class="n"><b>{{ '%+g'|format(l.variance) if l.variance else '0' }}</b></td>
+<td class="n">{{ '%+g'|format(l.moved_since) if l.moved_since else '' }}</td>{% if st.status == 'submitted' %}<td class="n">{{ '%g'|format(l.now_there) }}</td><td class="n">{{ '%g'|format(l.now_there + l.variance) }}</td>{% endif %}<td>{{ l.reason or '' }}</td></tr>{% endfor %}</table></div>
+{% if st.status == 'submitted' and can_approve %}<div class="actions" style="justify-content:flex-end;margin-top:12px">
+<form method="post" action="{{ url_for('inventory.stocktake_cancel', sid=st.id) }}"><button class="btn danger">Cancel</button></form>
+<form method="post" action="{{ url_for('inventory.stocktake_approve', sid=st.id) }}"><button class="btn pri">Approve and post</button></form></div>
+{% elif st.status == 'submitted' %}<p class="muted">Waiting for someone with Full access to Stock to approve it.</p>{% endif %}
+{% if st.status == 'approved' %}<p class="muted" style="font-size:13px">Approved stocktakes and their adjustments can't be changed.</p>{% endif %}
+{% endblock %}

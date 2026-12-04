@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% block title %}Stocktakes{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Stocktakes</h1><p class="sub">Every count, with what was expected, what was counted and the difference. Approved stocktakes can't be changed.</p></div>
+<div class="actions"><a class="btn pri" href="{{ url_for('inventory.count') }}">Count stock</a></div></div>
+<div class="tbl"><table><tr><th>#</th><th>Location</th><th>Started</th><th>By</th><th class="n">Items</th><th class="n">Difference</th><th>Status</th><th></th></tr>
+{% for s in rows %}<tr><td>{{ s.id }}</td><td>{{ s.location or '' }}</td><td>{{ s.started_at[:16] }}</td><td>{{ s.who or '' }}</td><td class="n">{{ s.n }}</td><td class="n">{{ '%+g'|format(s.var) if s.var else '0' }}</td>
+<td><span class="badge {{ {'counting':'quote','submitted':'open','approved':'paid','cancelled':'void'}[s.status] }}">{{ status[s.status] }}</span></td><td><a class="btn sm" href="{{ url_for('inventory.stocktake_view', sid=s.id) }}">Open</a></td></tr>
+{% else %}<tr><td colspan="8">No stocktakes yet.</td></tr>{% endfor %}</table></div>
+{% endblock %}
