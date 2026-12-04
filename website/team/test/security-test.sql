@@ -38,6 +38,10 @@ do $$ declare extra text; begin
       'audit_change', 'ring_group_for_branch', 'ring_group_member_left',
       -- the free trial's anonymous PC record: one PC code's own dates only, earliest kept, rate-limited (trial guard)
       'pc_trial_seen',
+      -- multi-shop (step 0): a till's one door. Only with that PC's own 64-hex token (kept hashed, made by an owner or
+      -- admin with site_device_join); events only for the PC's own shop, at most 200 and 64 KB each; never reads
+      -- anything back but the shop's own settings (multishop-test.sql)
+      'sync_push',
       -- the public booking page (Bookings release, 30 Nov 2026): only a published page's own services and free times,
       -- first names only; booking checked like the office and rate-limited per address and contact; the customer's
       -- link (a 48-hex code, stored hashed, expires) shows and cancels only that booking (bookings-release-test.sql)

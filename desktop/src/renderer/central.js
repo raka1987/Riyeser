@@ -959,7 +959,7 @@ function ccCtx() {
   const biz = a.who !== 'individual' && !!(a.linked || a.demo);
   return { host: 'central', admin: !!s.open, owner: biz ? s.role === 'owner' : true, biz, online: biz && !!b.online, locked: !!s.needed, offlineLevel: s.level === 'offline',
     viewPref: ccViewPref, hasLinkOffice: has('linkoffice'), prices: ccPrices || {}, now: Date.now(), demo: !!demoState.on, phones: phonesState,
-    phoneSys, relayChecks, phonesUi: window.CCPhones || null };
+    phoneSys, relayChecks, phonesUi: window.CCPhones || null, shops: !!(b.shops && (b.shops.sites || []).length) };
 }
 /** What control-centre.js draws: the business (from Riyeser online, null parts when it couldn't be read) and this PC. */
 function ccModel() {
@@ -986,7 +986,8 @@ function ccModel() {
     plan: b.plan || null };
 }
 if (CCX.setIcons) CCX.setIcons((k) => `icons/${k}.svg`);   // Option 1 icons, shipped with Central (renderer/icons)
-const ccApi = Object.fromEntries(['setAccess', 'removePerson', 'decideJoin', 'removePc', 'billingQuote', 'paypalSubscribe', 'paypalCancel', 'personInvite', 'personInviteCancel', 'setPersonAccess', 'personInviteEmail', 'personInviteResend'].map((n) => [n, (args) => bridge.call('admin:act', n, args || {})]));
+const ccApi = Object.fromEntries(['setAccess', 'removePerson', 'decideJoin', 'removePc', 'billingQuote', 'paypalSubscribe', 'paypalCancel', 'personInvite', 'personInviteCancel', 'setPersonAccess', 'personInviteEmail', 'personInviteResend',
+  'shopsAck', 'siteSave', 'groupSave', 'pcJoin', 'pcLeave', 'accessRoleSave', 'accessPersonSave'].map((n) => [n, (args) => bridge.call('admin:act', n, args || {})]));
 ccApi.openManage = () => bridge.call('admin:act', 'openManage', { sandbox: !!(adm.biz && adm.biz.billing && adm.biz.billing.manageUrl === 'sandbox') });
 const cc = CCX.create($('#ccroot'), {
   model: ccModel, ctx: ccCtx,
@@ -1007,7 +1008,7 @@ const ccAct = CCX.actions(cc, {
   api: ccApi, model: ccModel, toast,
   confirm: ({ title, body, ok, cancel }) => askConfirm({ title, body, ok, cancel: cancel || 'Cancel' }),
   reload: () => admBiz(true),
-  async own(name, data) {
+  async own(name, data, el) {
     if (adm.state && adm.state.needed) bridge.call('admin:touch').then((s) => { adm.state = s; }).catch(() => {});
     if (name === 'lock') { await admLock(); return true; }
     if (name === 'retry' && adm.state && adm.state.level === 'offline') { await admLock('Sign in with your two-step code to see everything again.'); return true; }   // back online: a full sign-in

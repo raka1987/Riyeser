@@ -36,7 +36,8 @@ class AdminLock {
   /**
    * opts: { makeOnline: () => Online (fresh, unsaved), readCompany: () => company.json | null, isDemo: () => bool,
    *   savedRole: () => { ws, email, role } | null (what Riyeser last said about the account signed in on this PC),
-   *   deviceId: () => this PC's id, openExternal: (url) => void, now }
+   *   deviceId: () => this PC's id, openExternal: (url) => void, now,
+   *   shopJoin: (handover) => Promise: hands this PC's shop and sync key to the program with the company file (multi-shop) }
    */
   constructor(opts = {}) {
     Object.assign(this, opts);
@@ -132,7 +133,8 @@ class AdminLock {
     const ws = encodeURIComponent(a.ws); const o = a.online;
     const get = (p) => o.call(p).catch(() => null); const rpc = (fn, args) => o.rpc(fn, args || { ws: a.ws }).catch(() => null);
     const owner = a.role === 'owner';
-    const [biz, pcs, people, requests, branches, relay, status, groups, lic, audit, tickets, bill, pp, access, invites, seats] = await Promise.all([
+    const today = isoDay(this.now()); const from = isoDay(this.now() - 34 * 864e5);
+    const [biz, pcs, people, requests, branches, relay, status, groups, lic, audit, tickets, bill, pp, access, invites, seats, shops, shopEvents, shopStock, accessCtl] = await Promise.all([
       get(`/rest/v1/workspaces?select=name,company_code,legal_name,tax_number,address,phone,email,country,require_approval&id=eq.${ws}`),
       get(`/rest/v1/devices?select=id,user_id,device_name,platform,app_version,linked_at,last_seen,programs,programs_at,retired_at&workspace_id=eq.${ws}&order=last_seen.desc`),
       get(`/rest/v1/members?select=user_id,display_name,role,job_role,extension,joined_at&workspace_id=eq.${ws}&order=display_name`),
@@ -147,8 +149,11 @@ class AdminLock {
       get(`/rest/v1/members?select=user_id,programs,levels,joined_with&workspace_id=eq.${ws}`),
       get(`/rest/v1/person_invites?select=id,code,display_name,job_role,make_admin,programs,created_at,expires_at,used_by,used_at,cancelled_at,email,sent_count&workspace_id=eq.${ws}&order=created_at.desc&limit=100`),
       rpc('users_licences', { ws }),
+      // multi-shop: what this person may see of the shops (the server gives only their shops, and costs only if allowed)
+      rpc('shops_overview', { ws: a.ws, day_from: from, day_to: today }), rpc('shops_events', { ws: a.ws, day_from: from, day_to: today }), rpc('shops_stock', { ws: a.ws }),
+      rpc('access_overview', { ws: a.ws }),
     ]);
-    return shapeBusiness({ biz, pcs, people, requests, branches, relay, status, groups, lic, audit, tickets, bill, pp, owner, access, invites, seats },
+    return shapeBusiness({ biz, pcs, people, requests, branches, relay, status, groups, lic, audit, tickets, bill, pp, owner, access, invites, seats, shops, shopEvents, shopStock, accessCtl, today, from },
       { me: { id: a.userId, name: a.name, email: a.email, role: a.role }, ws: a.ws, deviceId: this.deviceId ? this.deviceId() : null, now: this.now() });
   }
 
@@ -187,6 +192,25 @@ class AdminLock {
           programs: progsArg(args.programs), levels: levelsArg(args.levels), extension: ext, send: true }); }
       case 'personInviteResend': return o.rpc('person_invite_resend', { invite: need(args.id, 'invitation'), send: args.send !== false });
       case 'setPersonAccess': await o.rpc('set_person_access', { ws, person: need(args.id, 'person'), programs: progsArg(args.programs), levels: levelsArg(args.levels) }); return true;
+      // multi-shop and People → Access: each checked again by the server (who may, which shops, the safety rules)
+      case 'shopsAck': await o.rpc('shops_ack', { ws, key: String(args.key || '').slice(0, 120) }); return true;
+      case 'siteSave': return o.rpc('site_save', { ws, site: uuid(args.id) ? args.id : null, code: String(args.code || '').trim().toUpperCase().slice(0, 8), name: String(args.name || '').trim().slice(0, 60),
+        kind: ['shop', 'warehouse', 'head_office'].includes(args.kind) ? args.kind : 'shop', timezone: args.timezone ? String(args.timezone).slice(0, 60) : null,
+        day_end: args.dayEnd === 'till_close' ? 'till_close' : 'midnight', company_name: args.companyName ? String(args.companyName).slice(0, 120) : null, why: String(args.why || '').slice(0, 300) });
+      case 'groupSave': return o.rpc('shop_group_save', { ws, structure: args.structure === 'separate_companies' ? 'separate_companies' : 'one_company',
+        pricing: ['addon_per_shop', 'higher_plan'].includes(args.pricing) ? args.pricing : 'undecided', why: String(args.why || '').slice(0, 300) });
+      case 'pcJoin': {
+        const r = await o.rpc('site_device_join', { ws, device: need(args.id, 'PC'), site: need(args.site, 'shop'), role: ['till', 'shop_office', 'head_office'].includes(args.role) ? args.role : 'till' });
+        // this PC: its program gets the shop and its own sync key straight away (other PCs: Central on that PC, later)
+        let handedOver = false;
+        if (r && r.token && this.deviceId && args.id === this.deviceId() && this.shopJoin) { try { await this.shopJoin(r); handedOver = true; } catch { handedOver = false; } }
+        return { handedOver, site: r && r.site }; }
+      case 'pcLeave': await o.rpc('site_device_remove', { ws, device: need(args.id, 'PC'), why: String(args.why || 'Taken out of its shop').slice(0, 300) }); return true;
+      case 'accessRoleSave': { const perms = {}; for (const k of CC.PERMS.map((x) => x[0])) if (args.perms && k in args.perms) perms[k] = !!args.perms[k];
+        return o.rpc('access_role_save', { ws, role: String(args.role || ''), perms, why: String(args.why || '').slice(0, 300) }); }
+      case 'accessPersonSave': { const ex = {}; for (const k of CC.PERMS.map((x) => x[0])) if (args.exceptions && k in args.exceptions) ex[k] = !!args.exceptions[k];
+        return o.rpc('access_person_save', { ws, person: need(args.id, 'person'), role: String(args.role || 'cashier'), exceptions: ex, all_shops: !!args.allShops,
+          site_ids: (Array.isArray(args.sites) ? args.sites : []).filter(uuid), programs: progsArg(args.programs), why: String(args.why || '').slice(0, 300) }); }
       case 'removePc': await o.call(`/rest/v1/devices?workspace_id=eq.${q(ws)}&id=eq.${q(need(args.id, 'PC'))}`, { method: 'DELETE' }); return true;
       case 'billingQuote': { const p = plan(args); return o.rpc('billing_quote', { ws, mods: p.mods, people: p.people, billing_period: p.period, users: p.users, tills: p.tills, ...(p.buyNow ? { buy_now: true } : {}) }); }
       case 'paypalSubscribe': { const p = plan(args);
@@ -247,6 +271,8 @@ class AdminLock {
     if (name === 'personInviteCancel') { const c = (d.invites || []).find((x) => x.id === args.id); if (c) { c.open = false; c.cancelled = true; log('person_invite.cancel', { display_name: c.name }); } return true; }
     if (name === 'setPersonAccess') { const p = d.people.find((x) => x.id === args.id); if (!p || p.role === 'owner') throw new Error('The owner can always use everything.');
       d.access = d.access || {}; d.access[p.id] = { ...(d.access[p.id] || {}), programs: progsArg(args.programs), levels: levelsArg(args.levels) }; log('members.update', { user_id: p.id }); return true; }
+    // multi-shop and People → Access in demo mode: the same rules, on the made-up business in memory only
+    if (CC.DEMO_SHOP_ACTS.includes(name)) return CC.demoShopsAct(d, name, args, { me: d.me.id, now: this.now() });
     if (name === 'removePc') { const p = d.pcs.find((x) => x.id === args.id); d.pcs = d.pcs.filter((x) => x.id !== args.id); if (p) log('devices.delete', { device_name: p.name }); return true; }
     if (name === 'billingQuote') { const n = (args.mods || []).length; const amount = n * 25 * (args.period === 'yearly' ? 10 : 1);
       return { amount, first_amount: amount, early_bird: false, due_now: amount, charged_today: true, charge_from: new Date(this.now()).toISOString().slice(0, 10), buy_now: !!args.buyNow, demo: true }; }
@@ -257,7 +283,16 @@ class AdminLock {
 }
 
 /** Only what the Control centre shows, in plain shapes (and never more than it needs). Each part null when unread. */
-function shapeBusiness({ biz, pcs, people, requests, branches, relay, status, groups, lic, audit, tickets, bill, pp, owner, access, invites, seats } = {}, { me = null, deviceId = null, now = Date.now() } = {}) {
+/** The multi-shop part of the model: null when Riyeser's server doesn't have the shops yet (the pages say so). */
+function shapeShops({ shops, shopEvents, shopStock, today, from } = {}) {
+  if (!shops || typeof shops !== 'object' || !Array.isArray(shops.sites)) return null;
+  const arr = (x) => (Array.isArray(x) ? x : []);
+  return { today, eventsFrom: from, sites: shops.sites, devices: arr(shops.devices), days: arr(shops.days), events: arr(shopEvents), stock: arr(shopStock), acks: arr(shops.acks),
+    costs: !!shops.costs, group: shops.group || { structure: 'one_company', pricing: 'undecided' }, me: shops.me || {} };
+}
+const isoDay = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+function shapeBusiness({ biz, pcs, people, requests, branches, relay, status, groups, lic, audit, tickets, bill, pp, owner, access, invites, seats, shops, shopEvents, shopStock, accessCtl, today, from } = {}, { me = null, deviceId = null, now = Date.now() } = {}) {
   const arr = (x) => (Array.isArray(x) ? x : null);
   const w = arr(biz) && biz[0];
   const P = arr(people); const D = arr(pcs); const B = arr(branches);
@@ -286,6 +321,8 @@ function shapeBusiness({ biz, pcs, people, requests, branches, relay, status, gr
       return { id: c.id, code: c.code || '', email: c.email || '', sent: c.sent_count || 0, name: c.display_name || '', job: c.job_role || 'staff', admin: !!c.make_admin, programs: arr(c.programs), at: c.created_at || null, expires: c.expires_at || null,
         usedAt: c.used_at || null, usedBy: c.used_by || null, cancelled, open: !used && !cancelled && !expired }; }),
     seats: seats && Array.isArray(seats.plans) ? seats : null,
+    shops: shapeShops({ shops, shopEvents, shopStock, today: today || isoDay(now), from }), shopsOff: online && !(shops && Array.isArray(shops.sites)),
+    accessControl: accessCtl && Array.isArray(accessCtl.people) ? accessCtl : null, accessOff: online && !(accessCtl && Array.isArray(accessCtl.people)),
   };
 }
 

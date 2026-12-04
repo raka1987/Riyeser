@@ -151,6 +151,21 @@
       async personInviteEmail(ws, f) { return ok(await sb.rpc('person_invite_email', { ws, email: f.email, display_name: f.name, job_role: f.job, make_admin: !!f.admin, branch_ids: f.branches || [], programs: f.programs, levels: f.levels, extension: f.ext ? parseInt(f.ext, 10) : null, send: true })); },
       async personInviteResend(id, send) { return ok(await sb.rpc('person_invite_resend', { invite: id, send: send !== false })); },
       async usersLicences(ws) { return ok(await sb.rpc('users_licences', { ws })); },
+      // multi-shop (Control centre → Shops, People → Access): the server gives each person only their shops, costs only if allowed
+      async shopsOverview(ws, from, to) { return ok(await sb.rpc('shops_overview', { ws, day_from: from, day_to: to })); },
+      async shopsEvents(ws, from, to) { return ok(await sb.rpc('shops_events', { ws, day_from: from, day_to: to })); },
+      async shopsStock(ws) { return ok(await sb.rpc('shops_stock', { ws })); },
+      async accessOverview(ws) { return ok(await sb.rpc('access_overview', { ws })); },
+      async shopsAct(ws, name, a) {
+        const map = { shopsAck: ['shops_ack', { ws, key: a.key }],
+          siteSave: ['site_save', { ws, site: a.id || null, code: a.code, name: a.name, kind: a.kind, timezone: a.timezone || null, day_end: a.dayEnd, company_name: a.companyName || null, why: a.why }],
+          groupSave: ['shop_group_save', { ws, structure: a.structure, pricing: a.pricing, why: a.why }],
+          pcJoin: ['site_device_join', { ws, device: a.id, site: a.site, role: a.role }], pcLeave: ['site_device_remove', { ws, device: a.id, why: a.why }],
+          accessRoleSave: ['access_role_save', { ws, role: a.role, perms: a.perms, why: a.why }],
+          accessPersonSave: ['access_person_save', { ws, person: a.id, role: a.role, exceptions: a.exceptions || {}, all_shops: !!a.allShops, site_ids: a.sites || [], programs: a.programs, why: a.why }] }[name];
+        if (!map) throw new Error('The Control centre can’t do that from here.');
+        const r = ok(await sb.rpc(map[0], map[1]));
+        return name === 'pcJoin' ? { handedOver: false, site: r && r.site } : r; },
       async invitePreview(token) { return ok(await sb.rpc('invite_preview', { token })); },
       async acceptInvite(token, name) { return ok(await sb.rpc('accept_invite', { token, your_name: name || null })); },
       async setPersonAccess(ws, person, programs, levels) { ok(await sb.rpc('set_person_access', { ws, person, programs, levels })); },
@@ -645,6 +660,8 @@
         people: holders.filter((h) => h.kind === 'member').map((h) => ({ id: h.id, free: h.free, plans: ['business', 'pro'].filter((pl) => needs(h, pl)) })),
         tills: { included: 2, total: 2 }, devices: 3, extra_user_price: 5, billing: 'monthly' };
     };
+    let shopsDemo = null;
+    const demoShops = () => { if (!shopsDemo) { shopsDemo = window.RiyeserCC.sampleShops(Date.now(), ppl.map((q) => ({ id: q[0], name: q[1], role: q[2] }))); shopsDemo.pcs = devs; } return shopsDemo; };
     const reply = (ch, from, body, ms) => setTimeout(() => { const m = msg(ch, from, body, 0); m.created_at = new Date().toISOString(); msgs.push(m); listener && listener(m); }, ms);
     return {
       demo: true,
@@ -689,6 +706,11 @@
       async personInviteResend(id, send) { const c = demoInv.find((x) => x.id === id); if (c && send !== false) c.sent_count = (c.sent_count || 0) + 1; if (c) c.expires_at = new Date(Date.now() + 7 * 864e5).toISOString();
         return { id, link: 'https://riyeser.com/link/?invite=demo-link-not-real', emailed: send !== false, expires_at: c && c.expires_at }; },
       async usersLicences() { return demoSeats(); },
+      // multi-shop in the demo: made-up shops, sales and stock (control-centre.js sampleShops), changed in memory only
+      async shopsOverview() { const d = demoShops(); return { ...d.shops, events: undefined, stock: undefined }; },
+      async shopsEvents() { return demoShops().shops.events; }, async shopsStock() { return demoShops().shops.stock; },
+      async accessOverview() { return demoShops().accessControl; },
+      async shopsAct(_w, name, a) { return window.RiyeserCC.demoShopsAct(demoShops(), name, a, { me: AS }); },
       async invitePreview() { return { status: 'ok', company_name: 'Sample Plumbing', display_name: 'You', email: 'y•••@example.com' }; },
       async acceptInvite() { return { status: 'member', company_name: 'Sample Plumbing' }; },
       async setPersonAccess(_w, person, programs, levels) { demoAcc[person] = { ...(demoAcc[person] || {}), programs, levels }; },
@@ -3263,16 +3285,22 @@
   const ccPref = () => { try { return localStorage.getItem('riyeser.cc.view') || ''; } catch { return ''; } };
   async function loadCc() {
     const ws = S.team.id; const soft = (p) => p.catch(() => null);
-    const [devs, lic, hist, ls, relay, tix, acc, inv, seats] = await Promise.all([soft(api.devicesFull ? api.devicesFull(ws) : api.devices(ws)), soft(api.licence(ws)), soft(api.history(ws)), soft(api.linkStatus(ws)), soft(api.linkRelayStatus(ws)), soft(api.myTickets()),
+    const today = new Date(); const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const to = iso(today); const from = iso(new Date(Date.now() - 34 * 864e5)); const has = (f) => (api[f] ? true : false);
+    const [devs, lic, hist, ls, relay, tix, acc, inv, seats, shops, shopEvents, shopStock, accessCtl] = await Promise.all([soft(api.devicesFull ? api.devicesFull(ws) : api.devices(ws)), soft(api.licence(ws)), soft(api.history(ws)), soft(api.linkStatus(ws)), soft(api.linkRelayStatus(ws)), soft(api.myTickets()),
       soft(api.personAccess ? api.personAccess(ws) : Promise.resolve(null)), soft(api.personInvites ? api.personInvites(ws) : Promise.resolve(null)),
-      soft(api.usersLicences && isAdmin() ? api.usersLicences(ws) : Promise.resolve(null))]);
+      soft(api.usersLicences && isAdmin() ? api.usersLicences(ws) : Promise.resolve(null)),
+      soft(has('shopsOverview') ? api.shopsOverview(ws, from, to) : Promise.resolve(null)), soft(has('shopsEvents') ? api.shopsEvents(ws, from, to) : Promise.resolve(null)),
+      soft(has('shopsStock') ? api.shopsStock(ws) : Promise.resolve(null)), soft(has('accessOverview') ? api.accessOverview(ws) : Promise.resolve(null))]);
     if (isOwner() && S.billing === undefined) await loadBilling().catch(() => {});
-    if (S.team && S.team.id === ws) S.ccData = { ws, devs, lic, hist, ls, relay, tix, acc, inv, seats, at: Date.now() };
+    if (S.team && S.team.id === ws) S.ccData = { ws, devs, lic, hist, ls, relay, tix, acc, inv, seats, at: Date.now(),
+      shops: shops && Array.isArray(shops.sites) ? { ...shops, today: to, eventsFrom: from, events: Array.isArray(shopEvents) ? shopEvents : [], stock: Array.isArray(shopStock) ? shopStock : [] } : null,
+      accessCtl: accessCtl && Array.isArray(accessCtl.people) ? accessCtl : null };
   }
   function ccCtx() {
     const d = S.ccData || {};
     return { host: 'web', chat: true, admin: isAdmin() && Mgmt.open(), owner: isOwner(), biz: true, online: navigator.onLine !== false && [d.devs, d.lic, d.hist].some((x) => x != null), loading: !S.ccData || S.ccData.ws !== S.team.id, locked: true,
-      viewPref: ccPref(), prices: { ...PRICE, ...Object.fromEntries(PLANS.flatMap((p) => p.mods.map((m) => [m, planPrice(p.id)]))) }, now: Date.now(), demo: DEMO, tools: mgToolsHtml(), notice: mgNoticeHtml() };
+      viewPref: ccPref(), shops: !!(d.shops && (d.shops.sites || []).length), prices: { ...PRICE, ...Object.fromEntries(PLANS.flatMap((p) => p.mods.map((m) => [m, planPrice(p.id)]))) }, now: Date.now(), demo: DEMO, tools: mgToolsHtml(), notice: mgNoticeHtml() };
   }
   function ccModel() {
     const d = S.ccData || {}; const t = S.team; const me = personOf(S.user.id) || {}; const arr = (x) => (Array.isArray(x) ? x : null);
@@ -3296,6 +3324,7 @@
       invites: arr(d.inv) && d.inv.map((c) => { const open = !c.used_at && !c.cancelled_at && !!c.expires_at && new Date(c.expires_at).getTime() > Date.now();
         return { id: c.id, code: c.code || '', email: c.email || '', sent: c.sent_count || 0, name: c.display_name || '', job: c.job_role || 'staff', admin: !!c.make_admin, programs: arr(c.programs), at: c.created_at, expires: c.expires_at, usedAt: c.used_at || null, usedBy: c.used_by || null, cancelled: !!c.cancelled_at, open }; }),
       seats: d.seats && Array.isArray(d.seats.plans) ? d.seats : null,
+      shops: d.shops || null, shopsOff: !!S.ccData && !d.shops, accessControl: d.accessCtl || null, accessOff: !!S.ccData && !d.accessCtl,
     };
   }
   // This page's own tools, as tiles on the Control centre's Overview (the same ids as before, so every one is still there).
@@ -3334,7 +3363,8 @@
       reload: async () => { await refreshCompany().catch(() => {}); await loadCc(); },
       api: { setAccess: (f) => api.setAccess(S.team.id, f.id, f.job, f.admin, f.branches), removePerson: (f) => api.removePerson(S.team.id, f.id),
         decideJoin: (f) => api.decideJoin(f.id, !!f.approve, f.job, !!f.admin, f.branches || []), removePc: (f) => api.unlinkDevice(f.id),
-        personInvite: (f) => api.personInvite(S.team.id, f), personInviteCancel: (f) => api.personInviteCancel(f.id), personInviteEmail: api.personInviteEmail ? (f) => api.personInviteEmail(S.team.id, f) : null, personInviteResend: (f) => api.personInviteResend(f.id, f.send), setPersonAccess: (f) => api.setPersonAccess(S.team.id, f.id, f.programs, f.levels) },
+        personInvite: (f) => api.personInvite(S.team.id, f), personInviteCancel: (f) => api.personInviteCancel(f.id), personInviteEmail: api.personInviteEmail ? (f) => api.personInviteEmail(S.team.id, f) : null, personInviteResend: (f) => api.personInviteResend(f.id, f.send),
+        ...Object.fromEntries(['shopsAck', 'siteSave', 'groupSave', 'pcJoin', 'pcLeave', 'accessRoleSave', 'accessPersonSave'].map((n) => [n, (f) => api.shopsAct(S.team.id, n, f)])), setPersonAccess: (f) => api.setPersonAccess(S.team.id, f.id, f.programs, f.levels) },
       async own(name, data) {
         if (!Mgmt.open()) { renderMain(); return true; }
         if (name === 'lock') { Mgmt.lock(); return true; }

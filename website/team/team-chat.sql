@@ -14278,3 +14278,593 @@ begin
 end $$;
 revoke all on function public.start_plan_trial(uuid, text) from public, anon;
 grant execute on function public.start_plan_trial(uuid, text) to authenticated;
+
+-- ================================================================ Multi-shop, steps 0 and A (owner's decisions, 4 Dec 2026)
+-- A business ("group") with shops, a warehouse and head office ("sites"); each PC or till joined to one shop; who can
+-- do what at which shops (Control centre → People → Access); the events each shop's tills send (append-only, one row
+-- per event id: the idempotency key); and what the Control centre's Shops pages read, view only.
+-- The server is the judge: every table has row rules, nobody writes the tables directly, and every change goes
+-- through a function below that checks who is asking again. Costs and margins only ever leave the database for
+-- people allowed to see them (column rights and the read functions, not just the screens).
+-- Safe to re-run. Nothing here changes any price, plan or payment setting.
+
+-- the group: one company (shops are locations in one set of books) or separate companies, chosen at group setup.
+-- Step A only records the choice; separate-company accounting comes in step D. `pricing` is a placeholder for how
+-- multi-shop will be charged ("add-on per shop" or "higher plan"): NOT wired to billing.
+create table if not exists public.shop_groups (
+  workspace_id uuid primary key references public.workspaces(id) on delete cascade,
+  structure text not null default 'one_company' check (structure in ('one_company', 'separate_companies')),
+  pricing text not null default 'undecided' check (pricing in ('undecided', 'addon_per_shop', 'higher_plan')),
+  set_up_by uuid references auth.users(id) on delete set null,
+  set_up_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create table if not exists public.sites (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  code text not null check (code ~ '^[A-Z0-9]{2,8}$'),
+  name text not null check (length(trim(name)) between 1 and 60),
+  kind text not null default 'shop' check (kind in ('shop', 'warehouse', 'head_office')),
+  timezone text check (length(timezone) <= 60),
+  day_end text not null default 'midnight' check (day_end in ('midnight', 'till_close')),   -- a per-shop setting
+  company_name text check (length(company_name) <= 120),        -- separate companies: the shop's own company
+  active boolean not null default true,
+  created_at timestamptz not null default now(),
+  unique (workspace_id, code)
+);
+create index if not exists sites_ws on public.sites (workspace_id);
+-- a PC joined to a shop (reusing the PCs linked in Devices → PCs). The PC's sync token is shown once, to Riyeser
+-- Central, and only its hash is kept here: nobody can read it back.
+create table if not exists public.site_devices (
+  device_id uuid primary key references public.devices(id) on delete cascade,
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  site_id uuid not null references public.sites(id) on delete cascade,
+  role text not null default 'till' check (role in ('till', 'shop_office', 'head_office')),
+  token_hash text not null,
+  approved_by uuid references auth.users(id) on delete set null,
+  approved_at timestamptz not null default now(),
+  retired_at timestamptz,
+  last_push_at timestamptz, last_seq bigint, pushes bigint not null default 0
+);
+create index if not exists site_devices_token on public.site_devices (token_hash);
+-- who can do what: the five ready-made roles, each editable with switches (only the differences are kept here)
+create table if not exists public.access_roles (
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  role text not null check (role in ('area_manager', 'shop_manager', 'cashier', 'accounts')),
+  perms jsonb not null default '{}'::jsonb,
+  updated_by uuid references auth.users(id) on delete set null,
+  updated_at timestamptz not null default now(),
+  primary key (workspace_id, role)
+);
+create table if not exists public.member_access (
+  workspace_id uuid not null,
+  user_id uuid not null,
+  role text not null check (role in ('owner', 'area_manager', 'shop_manager', 'cashier', 'accounts')),
+  exceptions jsonb not null default '{}'::jsonb,     -- this person only: {"costs": true, "transfers": false}
+  all_shops boolean not null default false,
+  updated_by uuid references auth.users(id) on delete set null,
+  updated_at timestamptz not null default now(),
+  primary key (workspace_id, user_id),
+  foreign key (workspace_id, user_id) references public.members(workspace_id, user_id) on delete cascade
+);
+create table if not exists public.member_sites (
+  workspace_id uuid not null,
+  user_id uuid not null,
+  site_id uuid not null references public.sites(id) on delete cascade,
+  primary key (workspace_id, user_id, site_id),
+  foreign key (workspace_id, user_id) references public.members(workspace_id, user_id) on delete cascade
+);
+-- every change to access, roles, shops and the group: who, when, why, before and after. Never changed or deleted.
+create table if not exists public.access_audit (
+  id bigint generated always as identity primary key,
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  at timestamptz not null default now(),
+  actor uuid,
+  target uuid,
+  what text not null check (length(what) <= 60),
+  why text not null check (length(why) between 3 and 300),
+  before jsonb, after jsonb
+);
+create index if not exists access_audit_ws on public.access_audit (workspace_id, at desc);
+-- the events each shop's PCs send (riyeser/multishop.py): facts, never changed. event_id is the idempotency key;
+-- (device_id, seq) shows a gap ("NADI-TILL-1 is missing 1187").
+create table if not exists public.sync_events (
+  event_id uuid primary key,
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  site_id uuid not null references public.sites(id) on delete cascade,
+  device_id uuid not null,
+  seq bigint not null check (seq > 0),
+  kind text not null check (kind in ('sale', 'refund', 'return', 'void', 'till_close', 'stock_snapshot')),
+  occurred_at text not null check (length(occurred_at) <= 40),
+  business_date date not null,
+  payload jsonb not null,
+  payload_hash text not null check (payload_hash ~ '^[0-9a-f]{64}$'),
+  received_at timestamptz not null default now(),
+  unique (device_id, seq)
+);
+create index if not exists sync_events_day on public.sync_events (workspace_id, business_date, site_id);
+-- each shop's day, kept up to date as events arrive (no costs in here)
+create table if not exists public.shop_daily (
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  site_id uuid not null references public.sites(id) on delete cascade,
+  business_date date not null,
+  sales int not null default 0, gross bigint not null default 0, tax bigint not null default 0,
+  refunds bigint not null default 0, refund_tax bigint not null default 0, refund_count int not null default 0,
+  voids int not null default 0, void_amount bigint not null default 0, void_tax bigint not null default 0,
+  tenders jsonb not null default '{}'::jsonb, hours jsonb not null default '{}'::jsonb,
+  tills jsonb not null default '{}'::jsonb,            -- till name -> {closed, variance}
+  updated_at timestamptz not null default now(),
+  primary key (site_id, business_date)
+);
+-- stock at each shop: the latest figures each shop sent, less what it sold since
+create table if not exists public.stock_now (
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  site_id uuid not null references public.sites(id) on delete cascade,
+  item_key text not null check (length(item_key) <= 80),
+  sku text, name text, category text,
+  qty numeric not null default 0, reorder numeric, cost bigint,
+  as_of timestamptz not null default now(),
+  primary key (site_id, item_key)
+);
+-- "Needs you" lines someone has looked at (view and acknowledge only in step A)
+create table if not exists public.shop_acks (
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  key text not null check (length(key) between 1 and 120),
+  acked_by uuid references auth.users(id) on delete set null,
+  acked_at timestamptz not null default now(),
+  primary key (workspace_id, key)
+);
+
+-- ---------------------------------------------------------------- who can do what
+create or replace function public.ms_perm_keys() returns text[] language sql immutable as $$
+  select array['transfers', 'costs', 'specials', 'write_off', 'prices_own', 'reports', 'people']::text[] $$;
+-- the ready-made roles as they come (owner's decisions: shop managers send and receive transfers; area managers see
+-- costs and margins; shop managers and cashiers don't see costs unless someone switches it on)
+create or replace function public.ms_role_defaults() returns jsonb language sql immutable as $$ select '{
+  "owner":        {"transfers": true,  "costs": true,  "specials": true,  "write_off": true,  "prices_own": true,  "reports": true,  "people": true},
+  "area_manager": {"transfers": true,  "costs": true,  "specials": true,  "write_off": true,  "prices_own": true,  "reports": true,  "people": false},
+  "shop_manager": {"transfers": true,  "costs": false, "specials": false, "write_off": false, "prices_own": false, "reports": true,  "people": false},
+  "cashier":      {"transfers": false, "costs": false, "specials": false, "write_off": false, "prices_own": false, "reports": false, "people": false},
+  "accounts":     {"transfers": false, "costs": true,  "specials": false, "write_off": false, "prices_own": false, "reports": true,  "people": false}
+}'::jsonb $$;
+create or replace function public.ms_valid_perms(p jsonb) returns boolean language sql immutable as $$
+  select p is not null and jsonb_typeof(p) = 'object' and not exists (select 1 from jsonb_each(p) e
+    where not (e.key = any (public.ms_perm_keys())) or jsonb_typeof(e.value) <> 'boolean') $$;
+-- a person's level: the business's owner is always Owner; someone with no access set yet follows their place in the
+-- business (an admin: Area manager at every shop; everyone else: Cashier at no shop until someone ticks one)
+create or replace function public.ms_role_of(ws uuid, person uuid) returns text
+  language sql stable security definer set search_path = public as $$
+  select case when m.role = 'owner' then 'owner' else coalesce(a.role, case when m.role = 'admin' then 'area_manager' else 'cashier' end) end
+  from members m left join member_access a on a.workspace_id = m.workspace_id and a.user_id = m.user_id
+  where m.workspace_id = ws and m.user_id = person $$;
+create or replace function public.ms_role_perms(ws uuid, r text) returns jsonb
+  language sql stable security definer set search_path = public as $$
+  select case when r = 'owner' then ms_role_defaults() -> 'owner'
+    else coalesce(ms_role_defaults() -> r, '{}'::jsonb) || coalesce((select perms from access_roles x where x.workspace_id = ws and x.role = r), '{}'::jsonb) end $$;
+create or replace function public.ms_perms_of(ws uuid, person uuid) returns jsonb
+  language sql stable security definer set search_path = public as $$
+  select case when ms_role_of(ws, person) is null then null
+    when ms_role_of(ws, person) = 'owner' then ms_role_defaults() -> 'owner'
+    else ms_role_perms(ws, ms_role_of(ws, person)) || coalesce((select exceptions from member_access a where a.workspace_id = ws and a.user_id = person), '{}'::jsonb) end $$;
+create or replace function public.ms_all_shops_of(ws uuid, person uuid) returns boolean
+  language sql stable security definer set search_path = public as $$
+  select coalesce((select m.role = 'owner' or coalesce(a.all_shops, a.user_id is null and m.role = 'admin') or coalesce(a.role, '') = 'owner'
+    from members m left join member_access a on a.workspace_id = m.workspace_id and a.user_id = m.user_id
+    where m.workspace_id = ws and m.user_id = person), false) $$;
+-- the signed-in person, in an active business they are in
+create or replace function public.ms_perm(ws uuid, perm text) returns boolean
+  language sql stable security definer set search_path = public as $$
+  select public.is_member(ws) and coalesce((ms_perms_of(ws, auth.uid()) ->> perm)::boolean, false)
+    and (perm <> 'people' or public.mfa_ok()) $$;
+create or replace function public.ms_can_see_site(ws uuid, site uuid) returns boolean
+  language sql stable security definer set search_path = public as $$
+  select public.is_member(ws) and exists (select 1 from sites s where s.id = site and s.workspace_id = ws)
+    and (ms_all_shops_of(ws, auth.uid()) or exists (select 1 from member_sites x where x.workspace_id = ws and x.user_id = auth.uid() and x.site_id = site)) $$;
+-- may change access, shops and PCs: the owner or an admin (two-step sign-in), or someone given "Manage people"
+create or replace function public.ms_can_manage(ws uuid) returns boolean
+  language sql stable security definer set search_path = public as $$
+  select public.is_admin(ws) or public.ms_perm(ws, 'people') $$;
+create or replace function public.ms_is_owner_level(ws uuid) returns boolean
+  language sql stable security definer set search_path = public as $$
+  select public.is_member(ws) and public.mfa_ok() and ms_role_of(ws, auth.uid()) = 'owner' $$;
+
+-- ---------------------------------------------------------------- row rules (read only; writes are functions)
+alter table public.shop_groups enable row level security;
+alter table public.sites enable row level security;
+alter table public.site_devices enable row level security;
+alter table public.access_roles enable row level security;
+alter table public.member_access enable row level security;
+alter table public.member_sites enable row level security;
+alter table public.access_audit enable row level security;
+alter table public.sync_events enable row level security;
+alter table public.shop_daily enable row level security;
+alter table public.stock_now enable row level security;
+alter table public.shop_acks enable row level security;
+drop policy if exists sg_read on public.shop_groups;
+create policy sg_read on public.shop_groups for select to authenticated using (public.is_member(workspace_id));
+drop policy if exists st_read on public.sites;
+create policy st_read on public.sites for select to authenticated using (public.ms_can_see_site(workspace_id, id) or public.ms_can_manage(workspace_id));
+drop policy if exists sd_read on public.site_devices;
+create policy sd_read on public.site_devices for select to authenticated using (public.ms_can_manage(workspace_id) or public.ms_can_see_site(workspace_id, site_id));
+drop policy if exists ar_read on public.access_roles;
+create policy ar_read on public.access_roles for select to authenticated using (public.is_member(workspace_id));
+drop policy if exists ma_read on public.member_access;
+create policy ma_read on public.member_access for select to authenticated using (user_id = auth.uid() or public.ms_can_manage(workspace_id));
+drop policy if exists ms_read on public.member_sites;
+create policy ms_read on public.member_sites for select to authenticated using (user_id = auth.uid() or public.ms_can_manage(workspace_id));
+drop policy if exists aa_read on public.access_audit;
+create policy aa_read on public.access_audit for select to authenticated using (public.ms_can_manage(workspace_id));
+drop policy if exists se_read on public.sync_events;
+create policy se_read on public.sync_events for select to authenticated using (public.ms_perm(workspace_id, 'reports') and public.ms_can_see_site(workspace_id, site_id));
+drop policy if exists sdy_read on public.shop_daily;
+create policy sdy_read on public.shop_daily for select to authenticated using (public.ms_perm(workspace_id, 'reports') and public.ms_can_see_site(workspace_id, site_id));
+drop policy if exists sn_read on public.stock_now;
+create policy sn_read on public.stock_now for select to authenticated using (public.ms_perm(workspace_id, 'reports') and public.ms_can_see_site(workspace_id, site_id));
+drop policy if exists sa_read on public.shop_acks;
+create policy sa_read on public.shop_acks for select to authenticated using (public.ms_perm(workspace_id, 'reports'));
+revoke all on public.shop_groups, public.sites, public.site_devices, public.access_roles, public.member_access, public.member_sites,
+  public.access_audit, public.sync_events, public.shop_daily, public.stock_now, public.shop_acks from anon, authenticated;
+grant select on public.shop_groups, public.sites, public.access_roles, public.member_access, public.member_sites, public.access_audit,
+  public.shop_daily, public.shop_acks to authenticated;
+-- columns only: never the PC's token hash, an event's payload (it has costs) or a shop's cost figures
+grant select (device_id, workspace_id, site_id, role, approved_by, approved_at, retired_at, last_push_at, last_seq, pushes) on public.site_devices to authenticated;
+grant select (event_id, workspace_id, site_id, device_id, seq, kind, occurred_at, business_date, received_at) on public.sync_events to authenticated;
+grant select (workspace_id, site_id, item_key, sku, name, category, qty, reorder, as_of) on public.stock_now to authenticated;
+
+-- facts are never changed or deleted (only when the business itself is removed, or by Riyeser's owner-approved removal)
+create or replace function public.ms_append_only() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if current_setting('riyeser.removing', true) = 'on' then return old; end if;
+  if tg_op = 'DELETE' and not exists (select 1 from workspaces w where w.id = old.workspace_id) then return old; end if;
+  raise exception 'This is a record of what happened and is never changed. Make a new one instead.';
+end $$;
+drop trigger if exists sync_events_append_only on public.sync_events;
+create trigger sync_events_append_only before update or delete on public.sync_events for each row execute function public.ms_append_only();
+drop trigger if exists access_audit_append_only on public.access_audit;
+create trigger access_audit_append_only before update or delete on public.access_audit for each row execute function public.ms_append_only();
+
+-- ---------------------------------------------------------------- the rollups, as each event arrives
+create or replace function public.ms_rollup() returns trigger language plpgsql security definer set search_path = public as $$
+declare p jsonb := new.payload; s jsonb; l jsonb; k text; v bigint; d date := new.business_date; hr text;
+begin
+  insert into shop_daily (workspace_id, site_id, business_date) values (new.workspace_id, new.site_id, d) on conflict do nothing;
+  if new.kind = 'sale' then
+    hr := coalesce(p ->> 'hour', '0');
+    update shop_daily x set sales = sales + 1, gross = gross + coalesce((p ->> 'total')::bigint, 0), tax = tax + coalesce((p ->> 'tax')::bigint, 0),
+      hours = jsonb_set(hours, array[hr], to_jsonb(coalesce((hours ->> hr)::bigint, 0) + coalesce((p ->> 'total')::bigint, 0))),
+      tenders = (select coalesce(jsonb_object_agg(key, val), '{}'::jsonb) from (
+        select coalesce(a.key, b.key) key, coalesce((a.value)::bigint, 0) + coalesce((b.value)::bigint, 0) val
+        from jsonb_each_text(x.tenders) a full join jsonb_each_text(coalesce(p -> 'tenders', '{}'::jsonb)) b on a.key = b.key) t),
+      updated_at = now() where x.site_id = new.site_id and x.business_date = d;
+    for l in select * from jsonb_array_elements(coalesce(p -> 'lines', '[]'::jsonb)) loop
+      k := coalesce(l ->> 'item_uid', l ->> 'sku'); continue when k is null;
+      update stock_now set qty = qty - coalesce((l ->> 'qty')::numeric, 0) where site_id = new.site_id and item_key = left(k, 80);
+    end loop;
+  elsif new.kind in ('refund', 'return') then
+    k := coalesce(p ->> 'method', 'cash');
+    update shop_daily x set refunds = refunds + coalesce((p ->> 'amount')::bigint, 0), refund_tax = refund_tax + coalesce((p ->> 'tax')::bigint, 0),
+      refund_count = refund_count + 1,
+      tenders = jsonb_set(tenders, array[k], to_jsonb(coalesce((tenders ->> k)::bigint, 0) - coalesce((p ->> 'amount')::bigint, 0))),
+      updated_at = now() where x.site_id = new.site_id and x.business_date = d;
+  elsif new.kind = 'void' then
+    select e.payload into s from sync_events e where e.site_id = new.site_id and e.kind = 'sale' and e.payload ->> 'sale_id' = p ->> 'sale_id' order by e.seq limit 1;
+    hr := coalesce(s ->> 'hour', '0');
+    update shop_daily x set voids = voids + 1, void_amount = void_amount + coalesce((p ->> 'total')::bigint, 0), void_tax = void_tax + coalesce((p ->> 'tax')::bigint, 0),
+      hours = case when s is null then hours else jsonb_set(hours, array[hr], to_jsonb(coalesce((hours ->> hr)::bigint, 0) - coalesce((p ->> 'total')::bigint, 0))) end,
+      tenders = case when s is null then tenders else (select coalesce(jsonb_object_agg(key, val), '{}'::jsonb) from (
+        select coalesce(a.key, b.key) key, coalesce((a.value)::bigint, 0) - coalesce((b.value)::bigint, 0) val
+        from jsonb_each_text(x.tenders) a full join jsonb_each_text(coalesce(s -> 'tenders', '{}'::jsonb)) b on a.key = b.key) t) end,
+      updated_at = now() where x.site_id = new.site_id and x.business_date = d;
+  elsif new.kind = 'till_close' then
+    k := left(coalesce(p #>> '{till,name}', 'Till'), 60);
+    update shop_daily x set tills = jsonb_set(tills, array[k], jsonb_build_object('closed', true, 'variance', coalesce((p ->> 'variance')::bigint, 0),
+      'at', p ->> 'closed_at')), updated_at = now() where x.site_id = new.site_id and x.business_date = d;
+  elsif new.kind = 'stock_snapshot' then
+    delete from stock_now where site_id = new.site_id;
+    insert into stock_now (workspace_id, site_id, item_key, sku, name, category, qty, reorder, cost, as_of)
+      select new.workspace_id, new.site_id, left(coalesce(i ->> 'item_uid', i ->> 'sku'), 80), left(i ->> 'sku', 64), left(i ->> 'name', 120), left(i ->> 'cat', 60),
+        coalesce((i ->> 'qty')::numeric, 0), (i ->> 'reorder')::numeric, (i ->> 'cost')::bigint, now()
+      from jsonb_array_elements(coalesce(p -> 'items', '[]'::jsonb)) i where coalesce(i ->> 'item_uid', i ->> 'sku') is not null
+      on conflict (site_id, item_key) do nothing;
+  end if;
+  return null;
+end $$;
+drop trigger if exists sync_events_rollup on public.sync_events;
+create trigger sync_events_rollup after insert on public.sync_events for each row execute function public.ms_rollup();
+
+-- ---------------------------------------------------------------- the one door for PCs
+-- A till usually has no Riyeser account signed in, so the PC's own token (made by site_device_join, kept hashed)
+-- is what proves it is that PC at that shop. Each event: new, already had (the same id: counted once), or refused
+-- with the reason. At most 200 events and 64 KB each.
+create or replace function public.sync_push(token text, events jsonb) returns jsonb
+  language plpgsql security definer set search_path = public, extensions as $$
+declare d site_devices; st sites; e jsonb; eid uuid; ok text[] := '{}'; dup text[] := '{}'; bad jsonb := '[]'::jsonb; had sync_events; bd date; why text; maxseq bigint := 0;
+begin
+  if token is null or token !~ '^[0-9a-f]{64}$' then raise exception 'This PC isn''t joined to a shop. Join it in the Control centre (Shops → Shops & PCs).'; end if;
+  select x.* into d from site_devices x join devices v on v.id = x.device_id join workspaces w on w.id = x.workspace_id
+    where x.token_hash = encode(digest(token, 'sha256'), 'hex') and x.retired_at is null and v.retired_at is null and w.status = 'active';
+  if d.device_id is null then raise exception 'This PC isn''t joined to a shop any more. Join it again in the Control centre (Shops → Shops & PCs).'; end if;
+  select * into st from sites where id = d.site_id;
+  if not st.active then raise exception 'That shop is switched off in the Control centre.'; end if;
+  if jsonb_typeof(events) <> 'array' or jsonb_array_length(events) > 200 then raise exception 'Send at most 200 events at a time.'; end if;
+  if d.last_push_at > now() - interval '1 second' and d.pushes > 0 and jsonb_array_length(events) > 0 and (select count(*) from sync_events x where x.device_id = d.device_id and x.received_at > now() - interval '1 minute') > 5000 then
+    raise exception 'Too many at once. Wait a minute.'; end if;
+  for e in select * from jsonb_array_elements(events) loop
+    why := null; eid := null;
+    begin
+      eid := (e ->> 'event_id')::uuid;
+      bd := (e ->> 'business_date')::date;
+      if e ->> 'site_id' is distinct from d.site_id::text then why := 'This PC is joined to another shop.';
+      elsif coalesce(e ->> 'kind', '') not in ('sale', 'refund', 'return', 'void', 'till_close', 'stock_snapshot') then why := 'Riyeser online doesn''t know that kind of event.';
+      elsif jsonb_typeof(e -> 'payload') <> 'object' or length((e -> 'payload')::text) > 65536 then why := 'Too big (64 KB at most).';
+      elsif bd < current_date - 400 or bd > current_date + 2 then why := 'The date is too far from today.';
+      elsif coalesce(e ->> 'payload_hash', '') !~ '^[0-9a-f]{64}$' or coalesce((e ->> 'seq')::bigint, 0) < 1 then why := 'Not a complete event.';
+      end if;
+    exception when others then why := 'Not a complete event.';
+    end;
+    if why is not null then bad := bad || jsonb_build_object('event_id', e ->> 'event_id', 'why', why); continue; end if;
+    select * into had from sync_events where event_id = eid;
+    if had.event_id is not null then
+      if had.payload_hash = e ->> 'payload_hash' and had.device_id = d.device_id then dup := dup || eid::text;
+      else bad := bad || jsonb_build_object('event_id', eid, 'why', 'Another event already has this id.'); end if;
+      continue;
+    end if;
+    begin
+      insert into sync_events (event_id, workspace_id, site_id, device_id, seq, kind, occurred_at, business_date, payload, payload_hash)
+        values (eid, d.workspace_id, d.site_id, d.device_id, (e ->> 'seq')::bigint, e ->> 'kind', left(coalesce(e ->> 'occurred_at', ''), 40), bd, e -> 'payload', e ->> 'payload_hash');
+      ok := ok || eid::text; maxseq := greatest(maxseq, (e ->> 'seq')::bigint);
+    exception when unique_violation then
+      bad := bad || jsonb_build_object('event_id', eid, 'why', 'This PC already sent a different event with that number.');
+    end;
+  end loop;
+  update site_devices set last_push_at = now(), pushes = pushes + 1, last_seq = greatest(coalesce(last_seq, 0), maxseq) where device_id = d.device_id;
+  update devices set last_seen = now() where id = d.device_id;
+  return jsonb_build_object('acked', to_jsonb(ok), 'duplicate', to_jsonb(dup), 'refused', bad,
+    'site', jsonb_build_object('id', st.id, 'code', st.code, 'name', st.name, 'kind', st.kind, 'timezone', st.timezone, 'day_end', st.day_end,
+      'structure', coalesce((select structure from shop_groups g where g.workspace_id = d.workspace_id), 'one_company')));
+end $$;
+
+-- ---------------------------------------------------------------- setting up: the group, shops, PCs
+create or replace function public.ms_audit(ws uuid, target uuid, what text, why text, before jsonb, after jsonb) returns void
+  language plpgsql security definer set search_path = public as $$
+begin
+  if why is null or length(trim(why)) < 3 then raise exception 'Say why, in a few words. It goes in the history.'; end if;
+  insert into access_audit (workspace_id, actor, target, what, why, before, after) values (ws, auth.uid(), target, what, left(trim(why), 300), before, after);
+end $$;
+revoke all on function public.ms_audit(uuid, uuid, text, text, jsonb, jsonb) from public, anon, authenticated;
+
+create or replace function public.shop_group_save(ws uuid, structure text, pricing text, why text) returns jsonb
+  language plpgsql security definer set search_path = public as $$
+declare was shop_groups; now_ shop_groups;
+begin
+  if not ms_is_owner_level(ws) then raise exception 'Only an owner can set up the group.'; end if;
+  if structure not in ('one_company', 'separate_companies') then raise exception 'Choose one company or separate companies.'; end if;
+  if coalesce(pricing, 'undecided') not in ('undecided', 'addon_per_shop', 'higher_plan') then raise exception 'Choose how multi-shop is charged, or leave it undecided.'; end if;
+  select * into was from shop_groups g where g.workspace_id = ws;
+  insert into shop_groups (workspace_id, structure, pricing, set_up_by) values (ws, structure, coalesce(pricing, 'undecided'), auth.uid())
+    on conflict (workspace_id) do update set structure = excluded.structure, pricing = excluded.pricing, updated_at = now()
+    returning * into now_;
+  perform ms_audit(ws, null, 'group', why, to_jsonb(was) - 'set_up_by', to_jsonb(now_) - 'set_up_by');
+  return to_jsonb(now_) - 'set_up_by';
+end $$;
+
+create or replace function public.site_save(ws uuid, site uuid, code text, name text, kind text, timezone text, day_end text, company_name text, why text) returns uuid
+  language plpgsql security definer set search_path = public as $$
+declare was sites; id_ uuid;
+begin
+  if not (is_admin(ws) or ms_is_owner_level(ws)) then raise exception 'Only an owner or an admin can add or change shops.'; end if;
+  code := upper(trim(coalesce(code, '')));
+  if code !~ '^[A-Z0-9]{2,8}$' then raise exception 'A shop code is 2 to 8 letters or numbers, like NADI.'; end if;
+  if length(trim(coalesce(name, ''))) not between 1 and 60 then raise exception 'Type the shop''s name.'; end if;
+  if kind not in ('shop', 'warehouse', 'head_office') then raise exception 'Choose a shop, the warehouse or head office.'; end if;
+  if day_end not in ('midnight', 'till_close') then raise exception 'Choose when the shop''s day ends.'; end if;
+  if timezone is not null and (length(timezone) > 60 or timezone !~ '^[A-Za-z_]+(/[A-Za-z_+-]+)*$') then raise exception 'Choose the shop''s time zone from the list.'; end if;
+  if site is not null then
+    select * into was from sites s where s.id = site and s.workspace_id = ws;
+    if was.id is null then raise exception 'That shop isn''t in this business.'; end if;
+    update sites s set code = site_save.code, name = trim(site_save.name), kind = site_save.kind, timezone = site_save.timezone,
+      day_end = site_save.day_end, company_name = nullif(trim(coalesce(site_save.company_name, '')), '') where s.id = site;
+    id_ := site;
+  else
+    insert into sites (workspace_id, code, name, kind, timezone, day_end, company_name)
+      values (ws, site_save.code, trim(site_save.name), site_save.kind, site_save.timezone, site_save.day_end, nullif(trim(coalesce(site_save.company_name, '')), ''))
+      returning id into id_;
+    insert into shop_groups (workspace_id, set_up_by) values (ws, auth.uid()) on conflict do nothing;
+  end if;
+  perform ms_audit(ws, null, case when site is null then 'shop.add' else 'shop.change' end, why, to_jsonb(was), (select to_jsonb(s) from sites s where s.id = id_));
+  return id_;
+exception when unique_violation then raise exception 'Another shop already has the code %.', code;
+end $$;
+
+-- join a PC (from Devices → PCs) to a shop: a till, the shop's office or head office. Returns the PC's token ONCE.
+create or replace function public.site_device_join(ws uuid, device uuid, site uuid, role text) returns jsonb
+  language plpgsql security definer set search_path = public, extensions as $$
+declare tok text := encode(gen_random_bytes(32), 'hex'); st sites; was site_devices;
+begin
+  if not (is_admin(ws) or ms_is_owner_level(ws)) then raise exception 'Only an owner or an admin can join a PC to a shop.'; end if;
+  if not exists (select 1 from devices v where v.id = device and v.workspace_id = ws and v.retired_at is null) then raise exception 'That PC isn''t linked to this business.'; end if;
+  select * into st from sites s where s.id = site and s.workspace_id = ws and s.active;
+  if st.id is null then raise exception 'Choose one of the business''s shops.'; end if;
+  if role not in ('till', 'shop_office', 'head_office') then raise exception 'Choose what the PC does: a till, the shop''s office or head office.'; end if;
+  select * into was from site_devices x where x.device_id = device;
+  insert into site_devices (device_id, workspace_id, site_id, role, token_hash, approved_by)
+    values (device, ws, site, role, encode(digest(tok, 'sha256'), 'hex'), auth.uid())
+    on conflict (device_id) do update set site_id = excluded.site_id, role = excluded.role, token_hash = excluded.token_hash,
+      approved_by = excluded.approved_by, approved_at = now(), retired_at = null;
+  perform ms_audit(ws, null, 'pc.join', 'Joined ' || coalesce((select device_name from devices where id = device), 'a PC') || ' to ' || st.name,
+    case when was.device_id is null then null else jsonb_build_object('site_id', was.site_id, 'role', was.role) end, jsonb_build_object('device_id', device, 'site_id', site, 'role', role));
+  return jsonb_build_object('token', tok, 'device_id', device, 'role', role, 'workspace_id', ws,
+    'structure', coalesce((select structure from shop_groups g where g.workspace_id = ws), 'one_company'),
+    'site', jsonb_build_object('id', st.id, 'code', st.code, 'name', st.name, 'kind', st.kind, 'timezone', st.timezone, 'day_end', st.day_end));
+end $$;
+create or replace function public.site_device_remove(ws uuid, device uuid, why text) returns void
+  language plpgsql security definer set search_path = public as $$
+begin
+  if not (is_admin(ws) or ms_is_owner_level(ws)) then raise exception 'Only an owner or an admin can take a PC out of a shop.'; end if;
+  update site_devices x set retired_at = now() where x.device_id = device and x.workspace_id = ws and x.retired_at is null;
+  if not found then raise exception 'That PC isn''t joined to a shop.'; end if;
+  perform ms_audit(ws, null, 'pc.remove', why, jsonb_build_object('device_id', device), null);
+end $$;
+
+-- ---------------------------------------------------------------- access: roles and people
+create or replace function public.access_role_save(ws uuid, role text, perms jsonb, why text) returns jsonb
+  language plpgsql security definer set search_path = public as $$
+declare was jsonb;
+begin
+  if not ms_is_owner_level(ws) then raise exception 'Only an owner can change what a role can do.'; end if;
+  if role = 'owner' then raise exception 'An owner can always do everything.'; end if;
+  if role not in ('area_manager', 'shop_manager', 'cashier', 'accounts') then raise exception 'Choose one of the roles.'; end if;
+  if not ms_valid_perms(perms) then raise exception 'Those switches aren''t ones Riyeser knows.'; end if;
+  was := ms_role_perms(ws, role);
+  insert into access_roles (workspace_id, role, perms, updated_by) values (ws, role, perms, auth.uid())
+    on conflict on constraint access_roles_pkey do update set perms = excluded.perms, updated_by = excluded.updated_by, updated_at = now();
+  perform ms_audit(ws, null, 'role.' || role, why, was, ms_role_perms(ws, role));
+  return ms_role_perms(ws, role);
+end $$;
+
+-- one person: their role, their exceptions, which shops (all, or ticked), and which programs. The safety rules:
+-- only an owner gives owner level (or changes an owner); nobody raises their own access; nobody gives what they
+-- don't have themselves; the business's owner always has everything, so there is always at least one owner.
+create or replace function public.access_person_save(ws uuid, person uuid, role text, exceptions jsonb, all_shops boolean, site_ids uuid[], programs text[], why text) returns jsonb
+  language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); my_owner boolean; was jsonb; was_role text; was_perms jsonb; was_sites uuid[]; was_all boolean; was_progs text[];
+  new_perms jsonb; k text; rank jsonb := '{"cashier":0,"accounts":1,"shop_manager":1,"area_manager":2,"owner":3}';
+begin
+  if not ms_can_manage(ws) then raise exception 'Only an owner, an admin or someone allowed to manage people can change access.'; end if;
+  if not exists (select 1 from members m where m.workspace_id = ws and m.user_id = person) then raise exception 'That person isn''t in this business.'; end if;
+  if exists (select 1 from members m where m.workspace_id = ws and m.user_id = person and m.role = 'owner') then raise exception 'The business''s owner always has everything.'; end if;
+  if role not in ('owner', 'area_manager', 'shop_manager', 'cashier', 'accounts') then raise exception 'Choose one of the roles.'; end if;
+  exceptions := coalesce(exceptions, '{}'::jsonb);
+  if not ms_valid_perms(exceptions) then raise exception 'Those switches aren''t ones Riyeser knows.'; end if;
+  site_ids := coalesce(site_ids, '{}');
+  if cardinality(site_ids) > 200 or exists (select 1 from unnest(site_ids) x where not exists (select 1 from sites s where s.id = x and s.workspace_id = ws)) then
+    raise exception 'Tick shops from this business.'; end if;
+  if not valid_programs(programs) then raise exception 'Choose the programs from the list.'; end if;
+  my_owner := ms_is_owner_level(ws);
+  was_role := ms_role_of(ws, person); was_perms := ms_perms_of(ws, person); was_all := ms_all_shops_of(ws, person);
+  select coalesce(array_agg(x.site_id order by x.site_id), '{}') into was_sites from member_sites x where x.workspace_id = ws and x.user_id = person;
+  select m.programs into was_progs from members m where m.workspace_id = ws and m.user_id = person;
+  if (role = 'owner' or was_role = 'owner') and not my_owner then raise exception 'Only an owner can give owner level, or change an owner''s access.'; end if;
+  new_perms := case when role = 'owner' then ms_role_defaults() -> 'owner' else ms_role_perms(ws, role) || exceptions end;
+  if person = me then   -- nobody raises their own access
+    if (rank ->> role)::int > (rank ->> was_role)::int or (all_shops and not was_all) or not (site_ids <@ was_sites or was_all)
+       or (programs is null and was_progs is not null) or (programs is not null and was_progs is not null and not programs <@ was_progs)
+       or exists (select 1 from jsonb_each(new_perms) e where e.value = 'true'::jsonb and coalesce((was_perms ->> e.key)::boolean, false) = false) then
+      raise exception 'Nobody can give themselves more access. Ask an owner.';
+    end if;
+  end if;
+  if not my_owner then  -- nobody gives what they don't have themselves
+    if exists (select 1 from jsonb_each(new_perms) e where e.value = 'true'::jsonb and not coalesce((ms_perms_of(ws, me) ->> e.key)::boolean, false)) then
+      raise exception 'You can only give switches you have yourself.'; end if;
+    if all_shops and not ms_all_shops_of(ws, me) then raise exception 'Only someone who sees every shop can give every shop.'; end if;
+    if not ms_all_shops_of(ws, me) and exists (select 1 from unnest(site_ids) x where not exists (select 1 from member_sites y where y.workspace_id = ws and y.user_id = me and y.site_id = x)) then
+      raise exception 'You can only give shops you can see yourself.'; end if;
+  end if;
+  was := jsonb_build_object('role', was_role, 'perms', was_perms, 'all_shops', was_all, 'sites', to_jsonb(was_sites), 'programs', to_jsonb(was_progs));
+  insert into member_access (workspace_id, user_id, role, exceptions, all_shops, updated_by) values (ws, person, role, exceptions, coalesce(all_shops, false), me)
+    on conflict (workspace_id, user_id) do update set role = excluded.role, exceptions = excluded.exceptions, all_shops = excluded.all_shops,
+      updated_by = excluded.updated_by, updated_at = now();
+  delete from member_sites x where x.workspace_id = ws and x.user_id = person;
+  insert into member_sites (workspace_id, user_id, site_id) select ws, person, x from unnest(site_ids) x on conflict do nothing;
+  update members m set programs = access_person_save.programs where m.workspace_id = ws and m.user_id = person;
+  -- at least one owner, always (the business's owner always counts; this guards any future change too)
+  if not exists (select 1 from members m where m.workspace_id = ws and ms_role_of(ws, m.user_id) = 'owner') then
+    raise exception 'There must always be at least one owner.'; end if;
+  perform ms_audit(ws, person, 'access.person', why, was, jsonb_build_object('role', role, 'perms', ms_perms_of(ws, person), 'all_shops', ms_all_shops_of(ws, person),
+    'sites', (select coalesce(jsonb_agg(x.site_id order by x.site_id), '[]') from member_sites x where x.workspace_id = ws and x.user_id = person), 'programs', to_jsonb(programs)));
+  return ms_perms_of(ws, person);
+end $$;
+
+-- the Access screen: roles, everyone's access, and the history (for those who manage people); yourself otherwise
+create or replace function public.access_overview(ws uuid) returns jsonb
+  language plpgsql stable security definer set search_path = public as $$
+declare manage boolean;
+begin
+  if not is_member(ws) then return null; end if;
+  manage := ms_can_manage(ws);
+  return jsonb_build_object(
+    'me', jsonb_build_object('role', ms_role_of(ws, auth.uid()), 'perms', ms_perms_of(ws, auth.uid()), 'all_shops', ms_all_shops_of(ws, auth.uid()), 'owner_level', ms_is_owner_level(ws), 'manage', manage),
+    'keys', to_jsonb(ms_perm_keys()),
+    'roles', (select jsonb_object_agg(r, ms_role_perms(ws, r)) from unnest(array['owner', 'area_manager', 'shop_manager', 'cashier', 'accounts']) r),
+    'defaults', ms_role_defaults(),
+    'people', (select coalesce(jsonb_agg(jsonb_build_object('user_id', m.user_id, 'name', m.display_name, 'member_role', m.role, 'role', ms_role_of(ws, m.user_id),
+        'exceptions', coalesce(a.exceptions, '{}'::jsonb), 'all_shops', ms_all_shops_of(ws, m.user_id), 'set', a.user_id is not null,
+        'sites', (select coalesce(jsonb_agg(x.site_id), '[]') from member_sites x where x.workspace_id = ws and x.user_id = m.user_id),
+        'programs', to_jsonb(m.programs), 'perms', ms_perms_of(ws, m.user_id)) order by m.display_name), '[]')
+      from members m left join member_access a on a.workspace_id = m.workspace_id and a.user_id = m.user_id
+      where m.workspace_id = ws and (manage or m.user_id = auth.uid())),
+    'history', case when manage then (select coalesce(jsonb_agg(jsonb_build_object('id', h.id, 'at', h.at, 'actor', h.actor, 'target', h.target, 'what', h.what, 'why', h.why,
+        'before', h.before, 'after', h.after) order by h.at desc), '[]') from (select * from access_audit h where h.workspace_id = ws order by h.at desc limit 200) h) else '[]'::jsonb end);
+end $$;
+
+-- ---------------------------------------------------------------- what the Shops pages read (view only)
+create or replace function public.ms_strip_costs(p jsonb) returns jsonb language sql immutable as $$
+  select case when p ? 'lines' then jsonb_set(p, '{lines}', coalesce((select jsonb_agg(l - 'cost') from jsonb_array_elements(p -> 'lines') l), '[]'::jsonb)) else p end $$;
+create or replace function public.shops_overview(ws uuid, day_from date, day_to date) returns jsonb
+  language plpgsql stable security definer set search_path = public as $$
+declare see uuid[]; costs boolean; admin_ boolean;
+begin
+  if not is_member(ws) then return null; end if;
+  if day_from is null or day_to is null or day_to < day_from or day_to - day_from > 92 then raise exception 'Choose up to 3 months.'; end if;
+  admin_ := ms_can_manage(ws) or is_admin(ws);
+  select coalesce(array_agg(s.id), '{}') into see from sites s where s.workspace_id = ws and ms_can_see_site(ws, s.id);
+  costs := ms_perm(ws, 'costs');
+  return jsonb_build_object(
+    'me', jsonb_build_object('role', ms_role_of(ws, auth.uid()), 'perms', ms_perms_of(ws, auth.uid()), 'all_shops', ms_all_shops_of(ws, auth.uid()), 'manage', admin_),
+    'group', (select to_jsonb(g) - 'set_up_by' from shop_groups g where g.workspace_id = ws),
+    'sites', (select coalesce(jsonb_agg(to_jsonb(s) order by s.kind <> 'shop', s.name), '[]') from sites s where s.id = any (see) or (admin_ and s.workspace_id = ws)),
+    'devices', (select coalesce(jsonb_agg(jsonb_build_object('device_id', x.device_id, 'name', v.device_name, 'site_id', x.site_id, 'role', x.role, 'last_push_at', x.last_push_at,
+        'last_seq', x.last_seq, 'retired', x.retired_at is not null, 'last_seen', v.last_seen, 'version', v.app_version,
+        'received', (select count(*) from sync_events e where e.device_id = x.device_id),
+        'gaps', (select count(*) from generate_series(1, coalesce(x.last_seq, 0)::int) n where n <= 100000 and not exists (select 1 from sync_events e where e.device_id = x.device_id and e.seq = n)))), '[]')
+      from site_devices x join devices v on v.id = x.device_id where x.workspace_id = ws and (x.site_id = any (see) or admin_)),
+    'days', case when ms_perm(ws, 'reports') then (select coalesce(jsonb_agg(to_jsonb(d) - 'workspace_id' order by d.business_date, d.site_id), '[]') from shop_daily d
+      where d.workspace_id = ws and d.site_id = any (see) and d.business_date between day_from and day_to) else '[]'::jsonb end,
+    'acks', (select coalesce(jsonb_agg(jsonb_build_object('key', a.key, 'at', a.acked_at, 'by', a.acked_by)), '[]') from shop_acks a where a.workspace_id = ws),
+    'costs', costs);
+end $$;
+create or replace function public.shops_events(ws uuid, day_from date, day_to date) returns jsonb
+  language plpgsql stable security definer set search_path = public as $$
+declare costs boolean;
+begin
+  if not ms_perm(ws, 'reports') then return '[]'::jsonb; end if;
+  if day_from is null or day_to is null or day_to < day_from or day_to - day_from > 92 then raise exception 'Choose up to 3 months.'; end if;
+  costs := ms_perm(ws, 'costs');
+  return (select coalesce(jsonb_agg(jsonb_build_object('event_id', e.event_id, 'kind', e.kind, 'site_id', e.site_id, 'business_date', e.business_date,
+      'payload', case when costs then e.payload else ms_strip_costs(e.payload) end) order by e.business_date, e.site_id, e.seq), '[]')
+    from (select * from sync_events e where e.workspace_id = ws and e.kind in ('sale', 'refund', 'return', 'void') and e.business_date between day_from and day_to
+          and ms_can_see_site(ws, e.site_id) order by e.business_date limit 20000) e);
+end $$;
+create or replace function public.shops_stock(ws uuid) returns jsonb
+  language plpgsql stable security definer set search_path = public as $$
+declare costs boolean;
+begin
+  if not ms_perm(ws, 'reports') then return '[]'::jsonb; end if;
+  costs := ms_perm(ws, 'costs');
+  return (select coalesce(jsonb_agg(jsonb_build_object('site_id', s.site_id, 'key', s.item_key, 'sku', s.sku, 'name', s.name, 'category', s.category, 'qty', s.qty,
+      'reorder', s.reorder, 'cost', case when costs then s.cost end, 'as_of', s.as_of) order by s.name), '[]')
+    from stock_now s where s.workspace_id = ws and ms_can_see_site(ws, s.site_id));
+end $$;
+create or replace function public.shops_ack(ws uuid, key text) returns void
+  language plpgsql security definer set search_path = public as $$
+begin
+  if not ms_perm(ws, 'reports') then raise exception 'Only people who can see the shops'' reports can do that.'; end if;
+  if key is null or length(key) not between 1 and 120 then raise exception 'Which line?'; end if;
+  insert into shop_acks (workspace_id, key, acked_by) values (ws, key, auth.uid()) on conflict on constraint shop_acks_pkey do nothing;
+end $$;
+
+revoke all on function public.ms_role_of(uuid, uuid), public.ms_role_perms(uuid, text), public.ms_perms_of(uuid, uuid), public.ms_all_shops_of(uuid, uuid),
+  public.ms_append_only(), public.ms_rollup() from public, anon, authenticated;
+revoke all on function public.ms_perm(uuid, text), public.ms_can_see_site(uuid, uuid), public.ms_can_manage(uuid), public.ms_is_owner_level(uuid),
+  public.shop_group_save(uuid, text, text, text), public.site_save(uuid, uuid, text, text, text, text, text, text, text), public.site_device_join(uuid, uuid, uuid, text),
+  public.site_device_remove(uuid, uuid, text), public.access_role_save(uuid, text, jsonb, text),
+  public.access_person_save(uuid, uuid, text, jsonb, boolean, uuid[], text[], text), public.access_overview(uuid),
+  public.shops_overview(uuid, date, date), public.shops_events(uuid, date, date), public.shops_stock(uuid), public.shops_ack(uuid, text) from public, anon;
+grant execute on function public.ms_perm(uuid, text), public.ms_can_see_site(uuid, uuid), public.ms_can_manage(uuid), public.ms_is_owner_level(uuid),
+  public.shop_group_save(uuid, text, text, text), public.site_save(uuid, uuid, text, text, text, text, text, text, text), public.site_device_join(uuid, uuid, uuid, text),
+  public.site_device_remove(uuid, uuid, text), public.access_role_save(uuid, text, jsonb, text),
+  public.access_person_save(uuid, uuid, text, jsonb, boolean, uuid[], text[], text), public.access_overview(uuid),
+  public.shops_overview(uuid, date, date), public.shops_events(uuid, date, date), public.shops_stock(uuid), public.shops_ack(uuid, text) to authenticated;
+-- the PCs' one door (signed out: a till's own token, checked inside; reviewed in security-test.sql)
+revoke all on function public.sync_push(text, jsonb) from public;
+grant execute on function public.sync_push(text, jsonb) to anon, authenticated;

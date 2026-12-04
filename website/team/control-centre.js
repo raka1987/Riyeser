@@ -20,8 +20,10 @@
   const COMMS_ON = globalThis.__RIYESER_CALLS_ON === true;   // tests only (team/test)
   const SECTIONS = [
     { id: 'overview', label: 'Overview', icon: 'home', tabs: [] },
+    // multi-shop step A (owner, 4 Dec 2026): every shop's takings, reports, stock and PCs, view only
+    { id: 'shops', label: 'Shops', icon: 'store', need: 'online', biz: true, tabs: [['today', 'Today'], ['reports', 'Reports'], ['stock', 'Stock'], ['pcs', 'Shops & PCs'], ['sync', 'Sync']] },
     { id: 'people', label: 'People', icon: 'users', need: 'online', biz: true,
-      tabs: [['everyone', 'Everyone'], ['licences', 'Users & licences'], ['codes', 'Invitations & codes'], ['requests', 'Join requests'], ['groups', 'Groups', true, true], ['access', 'Access requests', true, true]] },
+      tabs: [['everyone', 'Everyone'], ['licences', 'Users & licences'], ['codes', 'Invitations & codes'], ['requests', 'Join requests'], ['access', 'Access'], ['groups', 'Groups', true, true]] },
     { id: 'applications', label: 'Applications', icon: 'grid', tabs: [['plan', 'Your plan'], ['thispc', 'On this PC', false, false, 'pc']] },
     { id: 'communications', label: 'Communications', icon: 'phone', need: 'online', biz: true,
       // Add phone, Connection check and Sites & relay are Central's own (they talk to the phone system on this PC)
@@ -95,13 +97,14 @@
 
   // Riyeser Link Chat's Management (ctx.chat, owner 3 Dec 2026) is only about the chat: people, joining, branches,
   // security and the business's details. Plans, billing, programs and PCs are in Riyeser home and Riyeser Central.
-  const CHAT_SECTIONS = ['overview', 'people', 'communications', 'security', 'settings'];
+  const CHAT_SECTIONS = ['overview', 'shops', 'people', 'communications', 'security', 'settings'];   // Shops: only for a business with shops (ctx.shops)
   const CHAT_HIDDEN_TABS = ['settings:online'];   // Users & licences stays: who may use what, and the users each plan has
   /** The menu for this person: staff get nothing; only the owner gets Billing; a PC on its own has no business sections. */
   function sections(ctx = {}) {
     if (!ctx.admin) return [];
     // Communications (the office phones) is hidden while Riyeser Link Office is redesigned (owner, 3 Dec 2026).
-    return SECTIONS.filter((s) => (!s.ownerOnly || ctx.owner) && (!s.biz || ctx.biz) && (COMMS_ON || s.id !== 'communications') && (!ctx.chat || CHAT_SECTIONS.includes(s.id)));
+    return SECTIONS.filter((s) => (!s.ownerOnly || ctx.owner) && (!s.biz || ctx.biz) && (COMMS_ON || s.id !== 'communications') && (!ctx.chat || CHAT_SECTIONS.includes(s.id))
+      && (s.id !== 'shops' || !ctx.chat || ctx.shops));
   }
   function tabsOf(sec, ctx = {}, mode = 'full') {
     return sectionOf(sec).tabs.map(([id, label, isPlanned, fullOnly, need]) => ({ id, label, planned: !!isPlanned, fullOnly: !!fullOnly, need: need || '' }))
@@ -136,6 +139,7 @@
     refresh: '<path d="M20 12a8 8 0 1 1-2.300-5.600"/><path d="M20 4v5h-5"/>',
     disk: '<ellipse cx="12" cy="6.500" rx="7" ry="2.500"/><path d="M5 6.500v11c0 1.400 3.100 2.500 7 2.500s7-1.100 7-2.500v-11M5 12c0 1.400 3.100 2.500 7 2.500s7-1.100 7-2.500"/>',
     building: '<rect x="5" y="3" width="14" height="18" rx="1.500"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2"/>',
+    store: '<path d="M4 9.500 5.500 4h13L20 9.500M4 9.500h16M4 9.500a2.700 2.700 0 0 0 5.300 0 2.700 2.700 0 0 0 5.400 0 2.700 2.700 0 0 0 5.300 0M5.500 12v8h13v-8M10 20v-5h4v5"/>',
     ext: '<path d="M14 5h5v5M19 5l-8 8M11 7H6a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-5"/>',
   };
   const ic = (n, cls = '') => `<svg class="cc-ic ${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${IC[n] || IC.info}</svg>`;
@@ -267,7 +271,7 @@
   }
   /** The bar along the bottom on a phone: Home, People, Link, More. */
   function barHtml(model, ctx, state) {
-    const b = badges(model, ctx); const cur = state.more ? 'more' : state.sec === 'overview' ? 'home' : state.sec === 'people' ? 'people' : 'more';
+    const b = badges(model, ctx); const cur = state.more ? 'more' : state.sec === 'overview' ? 'home' : state.sec === 'people' ? 'people' : state.sec === 'shops' ? 'shops' : 'more';
     const item = (k, icon, label, attrs, n = 0) => `<button type="button" ${attrs}${cur === k ? ' class="on" aria-current="page"' : ''}>${ic(icon)}<span>${label}</span>${n ? `<i class="cc-nb">${n}</i>` : ''}</button>`;
     // Riyeser Link Chat: its few sections along the bottom, and Chats to go back (no "More" page)
     if (ctx.chat) {
@@ -275,7 +279,8 @@
       return sections(ctx).map((s) => `<button type="button" data-cc-nav="${s.id}"${on(s.id)}>${ic(s.icon)}<span>${esc(s.id === 'overview' ? 'Home' : s.label)}</span>${b[s.id] ? `<i class="cc-nb">${b[s.id]}</i>` : ''}</button>`).join('')
         + `<button type="button" data-cc-act="link">${ic('chat')}<span>Chats</span></button>`;
     }
-    return item('home', 'home', 'Home', 'data-cc-nav="overview"') + (ctx.biz ? item('people', 'users', 'People', 'data-cc-nav="people"', b.people) : '')
+    return item('home', 'home', 'Home', 'data-cc-nav="overview"') + (ctx.shops && sections(ctx).some((s) => s.id === 'shops') ? item('shops', 'store', 'Shops', 'data-cc-nav="shops"') : '')
+      + (ctx.biz ? item('people', 'users', 'People', 'data-cc-nav="people"', b.people) : '')
       + item('link', 'phone', 'Link', 'data-cc-act="link"') + item('more', 'more', 'More', 'data-cc-more');
   }
   function moreHtml(model, ctx, state) {
@@ -377,7 +382,7 @@
     if (!model.people) return headHtml('People', 'Everyone in the business and what they can open') + offlineCard('People', ctx);
     if (state.adding) return addPerson(model, ctx, state.adding);
     if (state.person) { const p = model.people.find((x) => x.id === state.person); if (p) return person(p, model, ctx, mode); }
-    const tab = ['requests', 'codes', 'licences'].includes(state.tab) ? state.tab : 'everyone'; const reqs = model.requests || [];
+    const tab = ['requests', 'codes', 'licences', 'access'].includes(state.tab) ? state.tab : 'everyone'; const reqs = model.requests || [];
     const open = (model.invites || []).filter((c) => c.open);
     const head = headHtml('People', mode === 'full' ? 'Everyone in every branch, what they can open and what they can do' : 'Everyone in the business, what they can open and what they can do',
       (model.invites ? btn(`${ic('send')} Email an invitation`, 'data-cc-act="person-add" data-how="email"') + btn('Make a join code', 'data-cc-act="person-add" data-how="code"', 's') : '') + ((model.business || {}).code ? btn(model.invites ? 'Copy Company ID' : `${ic('plus')} Invite staff`, 'data-cc-act="invite"', model.invites ? 's' : '') : ''));
@@ -385,6 +390,7 @@
     if (tab === 'requests') return `${head}${tabs}${requests(model, ctx)}`;
     if (tab === 'codes') return `${head}${tabs}${codes(model, ctx)}`;
     if (tab === 'licences') return `${head}${tabs}${licences(model, ctx)}`;
+    if (tab === 'access') return `${head}${tabs}${accessPage(model, ctx, state)}`;
     const q = String(state.q || '').trim().toLowerCase(); const br = state.branch || ''; const role = state.role || '';
     const list = model.people.filter((p) => (!q || `${p.name} ${p.ext || ''} ${p.email || ''}`.toLowerCase().includes(q))
       && (!br || ((model.branches || []).find((b) => b.id === br) || { people: [] }).people.includes(p.id)) && (!role || (role === 'admin' ? p.role !== 'member' : p.job === role && p.role === 'member')));
@@ -913,8 +919,551 @@
         <p class="cc-p cc-meta">Nothing is ever removed by switching. This choice is kept on this ${ctx.host === 'central' ? 'PC' : 'browser'}.</p>`)}`;
   }
 
+  // ---------------------------------------------------------------- Shops (multi-shop step A: view only) and People → Access
+  // What every shop sold, side by side and together; one shop in detail; the POS's own reports across shops (the same
+  // definitions as riyeser/pos_insights.py, so the totals match the till); stock at every shop; which PC is in which
+  // shop and whether it is sending. All of it read from Riyeser online (shops_overview, shops_events, shops_stock),
+  // which only gives each person the shops they may see, and costs only to people allowed to see them: the server
+  // decides, these pages just show what came back. Nothing here changes sales or stock (approvals come later).
+  const SHOP_TABS = [['today', 'Today'], ['reports', 'Reports'], ['stock', 'Stock'], ['pcs', 'Shops & PCs'], ['sync', 'Sync']];
+  // the switches on People → Access, in plain words: [key, label, what it means]
+  const PERMS = [['reports', 'See takings and reports', 'Today, one shop and the reports, for their shops'],
+    ['costs', 'See costs and margins', 'Cost of goods, gross profit and stock value'],
+    ['transfers', 'Send and receive transfers', 'Stock moving between their shops'],
+    ['specials', 'Approve specials', 'A shop’s own short-term price, when asked'],
+    ['write_off', 'Write off stock', 'Damaged or missing stock, with a reason'],
+    ['prices_own', 'Change prices for their own shop', 'Only at the shops ticked for them'],
+    ['people', 'Manage people and access', 'Change who can do what (never more than they have)']];
+  const ROLES = [['owner', 'Owner', 'Everything, every shop'], ['area_manager', 'Area manager', 'Looks after a few shops'], ['shop_manager', 'Shop manager', 'Runs one shop'],
+    ['cashier', 'Cashier', 'Sells at their shop'], ['accounts', 'Accounts', 'Keeps the books']];
+  const ROLE_DEFAULTS = {
+    owner: { transfers: true, costs: true, specials: true, write_off: true, prices_own: true, reports: true, people: true },
+    area_manager: { transfers: true, costs: true, specials: true, write_off: true, prices_own: true, reports: true, people: false },
+    shop_manager: { transfers: true, costs: false, specials: false, write_off: false, prices_own: false, reports: true, people: false },
+    cashier: { transfers: false, costs: false, specials: false, write_off: false, prices_own: false, reports: false, people: false },
+    accounts: { transfers: false, costs: true, specials: false, write_off: false, prices_own: false, reports: true, people: false },
+  };
+  const roleName = (r) => (ROLES.find((x) => x[0] === r) || [r, r ? String(r) : 'Cashier'])[1];
+  const permName = (k) => (PERMS.find((x) => x[0] === k) || [k, k])[1];
+  /** The tax's name follows the business's country (GST, VAT…), as the programs do (riyeser/countries.json). */
+  const VAT_COUNTRIES = ['fiji', 'fj', 'united kingdom', 'uk', 'gb', 'ireland', 'ie', 'south africa', 'za', 'vanuatu', 'vu', 'tonga', 'to', 'kenya', 'ke', 'germany', 'france', 'netherlands', 'philippines', 'uae', 'united arab emirates', 'mauritius'];
+  function taxWord(country) {
+    const c = String(country || '').trim().toLowerCase();
+    if (VAT_COUNTRIES.includes(c)) return 'VAT';
+    if (c === 'samoa' || c === 'ws') return 'VAGST';
+    if (c === 'united states' || c === 'us' || c === 'usa') return 'Sales tax';
+    return 'GST';
+  }
+  const SHOP_COLOURS = ['#2563eb', '#0f8f6e', '#c2410c', '#7c3aed', '#0e7490', '#b45309', '#be185d'];
+  const dollars = (c) => (Number(c || 0) / 100).toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const usd = (c) => `${Number(c || 0) < 0 ? '−' : ''}US$${dollars(Math.abs(Number(c || 0)))}`;
+  const qtyTxt = (q) => Number(q || 0).toLocaleString('en-AU', { maximumFractionDigits: 2 });
+  const isoDay = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const addDays = (iso, n) => { const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate() + n); return isoDay(d); };
+  const dayName = (iso, today) => (iso === today ? 'Today' : iso === addDays(today, -1) ? 'Yesterday' : new Date(`${iso}T12:00:00`).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }));
+  const longDay = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' });
+  const hourLabel = (h) => `${(h % 12) || 12} ${h < 12 ? 'am' : 'pm'}`;
+  const shopsOf = (sh) => (sh.sites || []).filter((s) => s.kind === 'shop');
+  const colourOf = (sh, id) => { const i = (sh.sites || []).findIndex((s) => s.id === id); return SHOP_COLOURS[(i < 0 ? 0 : i) % SHOP_COLOURS.length]; };
+  const swatch = (c) => `<i class="cc-sh-dot" style="background:${c}"></i>`;
+
+  /**
+   * What one person may see, from the whole demo data: their shops only, and no costs unless they may (on the live
+   * service Riyeser online has already done this, so it changes nothing there). viewAs: a person id or ''.
+   */
+  function shopsAs(sh, ac, viewAs) {
+    if (!sh || !viewAs || !ac) return sh;
+    const p = (ac.people || []).find((x) => x.user_id === viewAs); if (!p) return sh;
+    const perms = p.role === 'owner' ? ROLE_DEFAULTS.owner : { ...((ac.roles || {})[p.role] || ROLE_DEFAULTS[p.role] || {}), ...(p.exceptions || {}) };
+    const all = p.all_shops || p.role === 'owner'; const see = new Set(all ? (sh.sites || []).map((s) => s.id) : p.sites || []);
+    const ok = (id) => see.has(id); const strip = (e) => (perms.costs ? e : { ...e, payload: { ...e.payload, lines: (e.payload.lines || []).map(({ cost, ...l }) => l) } });
+    return { ...sh, me: { role: p.role, perms, all_shops: !!all, manage: !!perms.people }, costs: !!perms.costs, viewing: p.name,
+      sites: (sh.sites || []).filter((s) => ok(s.id)), days: perms.reports ? (sh.days || []).filter((d) => ok(d.site_id)) : [], devices: (sh.devices || []).filter((d) => ok(d.site_id)),
+      events: perms.reports ? (sh.events || []).filter((e) => ok(e.site_id)).map(strip) : [], stock: perms.reports ? (sh.stock || []).filter((s) => ok(s.site_id)).map((s) => (perms.costs ? s : { ...s, cost: null })) : [] };
+  }
+
+  /** One shop's day (shop_daily) in the till's words: takings after refunds and voids, tax, refunds, sales. */
+  function dayFigures(d) {
+    if (!d) return { takings: 0, tax: 0, refunds: 0, sales: 0, avg: 0, tenders: {}, hours: {}, tills: {} };
+    const sales = Math.max(0, (d.sales || 0) - (d.voids || 0)); const sold = (d.gross || 0) - (d.void_amount || 0);
+    return { takings: sold - (d.refunds || 0), tax: (d.tax || 0) - (d.void_tax || 0) - (d.refund_tax || 0), refunds: d.refunds || 0, sales,
+      avg: sales ? Math.round(sold / sales) : 0, tenders: d.tenders || {}, hours: d.hours || {}, tills: d.tills || {} };
+  }
+  const sumFig = (list) => list.reduce((a, f) => { a.takings += f.takings; a.tax += f.tax; a.refunds += f.refunds; a.sales += f.sales;
+    for (const [k, v] of Object.entries(f.tenders)) a.tenders[k] = (a.tenders[k] || 0) + Number(v || 0); return a; }, { takings: 0, tax: 0, refunds: 0, sales: 0, tenders: {} });
+  const METHOD_WORDS = { cash: 'Cash', card: 'Card', credit: 'Store credit', voucher: 'Voucher', account: 'On account', eftpos: 'EFTPOS', mobile: 'Mobile money', other: 'Other' };
+  const METHOD_COLOURS = { card: '#0f8f6e', cash: '#2563eb', credit: '#c98a04', voucher: '#7c3aed', account: '#64748b', mobile: '#0e7490', other: '#94a3b8' };
+  /** Each till at a shop on a day: closed (with how far out) or still open. Tills are the shop's PCs that are tills. */
+  function tillsOf(sh, siteId, d) {
+    const known = (sh.devices || []).filter((x) => x.site_id === siteId && x.role === 'till' && !x.retired).map((x) => x.till || x.name);
+    const closed = Object.entries((d && d.tills) || {});
+    const names = [...new Set([...known, ...closed.map(([k]) => k)])];
+    return names.map((n) => { const c = ((d && d.tills) || {})[n]; return { name: n, closed: !!(c && c.closed), variance: c ? Number(c.variance || 0) : 0 }; });
+  }
+
+  /** "Needs you": real things only, each one can be marked as seen (nothing here changes data in step A). */
+  function shopNeeds(sh, ctx, day) {
+    const out = []; const now = ctx.now || Date.now(); const acks = new Set((sh.acks || []).map((a) => a.key));
+    const siteName = (id) => ((sh.sites || []).find((s) => s.id === id) || {}).name || 'A shop';
+    for (const d of sh.devices || []) {
+      if (d.retired) continue;
+      const quiet = d.last_push_at ? (now - new Date(d.last_push_at).getTime()) / 3600e3 : null;
+      if (quiet == null || quiet >= 2) out.push({ key: `quiet:${d.device_id}:${isoDay(now)}`, icon: 'cloudoff', tone: 'warn', title: quiet == null ? `${d.name} hasn’t sent anything yet` : `${d.name} hasn’t sent anything for ${quiet >= 48 ? `${Math.round(quiet / 24)} days` : `${Math.round(quiet)} h`}`,
+        detail: `${siteName(d.site_id)} · its sales wait safely on the PC until it’s back online` });
+      if (d.gaps > 0) out.push({ key: `gap:${d.device_id}:${d.last_seq}`, icon: 'info', tone: 'warn', title: `${d.name} is missing ${plural(d.gaps, 'event')}`, detail: `${siteName(d.site_id)} · the PC sends them again by itself; if this stays, check the PC` });
+    }
+    const prev = addDays(day, -1);
+    for (const s of shopsOf(sh)) {
+      for (const dd of [day, prev]) { const row = (sh.days || []).find((x) => x.site_id === s.id && x.business_date === dd); if (!row) continue;
+        for (const t of tillsOf(sh, s.id, row)) {
+          if (t.closed && t.variance) out.push({ key: `out:${s.id}:${dd}:${t.name}`, icon: 'card', tone: 'warn', title: `${s.name}: ${t.name} was ${t.variance > 0 ? 'over' : 'short'} by ${usd(Math.abs(t.variance))}`, detail: `${dayName(dd, sh.today || isoDay(now))} · the reason is on the till’s close report` });
+          else if (!t.closed && dd < (sh.today || isoDay(now))) out.push({ key: `open:${s.id}:${dd}:${t.name}`, icon: 'clock', tone: 'warn', title: `${s.name}: ${t.name} wasn’t closed`, detail: `${dayName(dd, sh.today || isoDay(now))} · close it at the till, so the day is counted` });
+        }
+      }
+    }
+    const low = (sh.stock || []).filter((x) => x.reorder > 0 && x.qty <= x.reorder);
+    if (low.length) { const shopsLow = new Set(low.map((x) => x.site_id));
+      out.push({ key: '', icon: 'info', tone: 'warn', title: `${plural(new Set(low.map((x) => x.key)).size, 'product is', 'products are')} low at ${plural(shopsLow.size, 'shop')}`,
+        detail: low.slice(0, 3).map((x) => `${x.name} at ${siteName(x.site_id)}`).join(' · '), go: 'shops:stock', label: 'See stock' }); }
+    return out.filter((n) => !n.key || !acks.has(n.key));
+  }
+
+  /**
+   * The POS's grouped reports from events (riyeser/pos_insights.py _grouped, as riyeser/multishop.py
+   * report_from_events): sales less refunds, voided sales left out, gross profit only when every line's cost is known.
+   * by: item | category | cashier | shop | hour. f: { site, from, to }. names: site id -> name.
+   */
+  const REPORT_BY = [['item', 'Product'], ['category', 'Category'], ['cashier', 'Cashier'], ['shop', 'Shop'], ['hour', 'Hour']];
+  function shopReport(events, by, f = {}, names = {}) {
+    const ev = (events || []).filter((e) => (!f.site || e.site_id === f.site) && (!f.from || e.business_date >= f.from) && (!f.to || e.business_date <= f.to));
+    const voided = new Set(ev.filter((e) => e.kind === 'void').map((e) => `${e.site_id}|${e.payload.sale_id}`));
+    const key = (e, l) => { const p = e.payload || {};
+      if (by === 'item') return [l.item_uid || l.sku || l.name || '', l.name || ''];
+      if (by === 'category') { const c = l.cat || 'No category'; return [c, c]; }
+      if (by === 'cashier') { const n = (p.cashier || {}).name || 'Unknown'; return [n, n]; }
+      if (by === 'shop') return [e.site_id || '', names[e.site_id] || e.site_name || e.site_id || ''];
+      return [p.hour, p.hour]; };
+    const groups = new Map();
+    const g = (k) => { if (!groups.has(k[0])) groups.set(k[0], { key: k[0], name: k[1], sales: new Set(), qty: 0, gross: 0, refunds: 0, refund_qty: 0, discount: 0, tax: 0, cost: 0, cost_known: true }); return groups.get(k[0]); };
+    for (const e of ev) {
+      const p = e.payload || {};
+      if (e.kind === 'sale' && !voided.has(`${e.site_id}|${p.sale_id}`)) for (const l of p.lines || []) { const x = g(key(e, l));
+        x.sales.add(`${e.site_id}|${p.sale_id}`); x.qty += l.qty; x.gross += l.gross; x.tax += l.tax; x.discount += l.discount || 0;
+        if (l.cost == null) x.cost_known = false; else x.cost += l.cost; }
+      else if (e.kind === 'refund' || e.kind === 'return') for (const l of p.lines || []) { const x = g(key(e, l));
+        x.refunds += l.gross; x.refund_qty += l.qty; x.tax -= l.tax; x.cost -= l.cost || 0; }
+    }
+    const rows = [...groups.values()].map(({ sales, ...x }) => { const net = x.gross - x.refunds; const netEx = net - x.tax;
+      return { ...x, count: sales.size, net_qty: Math.round((x.qty - x.refund_qty) * 1000) / 1000, net, net_ex: netEx, profit: x.cost_known ? netEx - x.cost : null }; });
+    rows.sort(by === 'hour' ? (a, b) => (a.key ?? 99) - (b.key ?? 99) : (a, b) => b.net - a.net || String(a.name).localeCompare(String(b.name)));
+    const total = ['net_qty', 'gross', 'refunds', 'discount', 'net', 'tax', 'profit'].reduce((t, k) => { t[k] = rows.reduce((s, r) => s + (r[k] || 0), 0); return t; }, {});
+    total.net_qty = Math.round(total.net_qty * 1000) / 1000; total.count = new Set(ev.filter((e) => e.kind === 'sale' && !voided.has(`${e.site_id}|${e.payload.sale_id}`)).map((e) => `${e.site_id}|${e.payload.sale_id}`)).size;
+    return { rows, total };
+  }
+  const csvCell = (v) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  /** The report as a CSV: the same rows and total as the screen, money in dollars with two decimals. */
+  function reportCsv(rep, by, { costs = false, tax = 'GST' } = {}) {
+    const head = [(REPORT_BY.find((x) => x[0] === by) || ['', 'Group'])[1], 'Sales', 'Qty', 'Sold', 'Refunded', 'Discounts', 'Net', tax, ...(costs ? ['Gross profit'] : [])];
+    const line = (r, name) => [name, r.count ?? '', qtyTxt(r.net_qty).replace(/,/g, ''), dollars(r.gross).replace(/,/g, ''), dollars(r.refunds).replace(/,/g, ''), dollars(r.discount).replace(/,/g, ''),
+      dollars(r.net).replace(/,/g, ''), dollars(r.tax).replace(/,/g, ''), ...(costs ? [r.profit == null ? '' : dollars(r.profit).replace(/,/g, '')] : [])];
+    return `﻿${[head, ...rep.rows.map((r) => line(r, by === 'hour' ? hourLabel(r.key) : r.name)), line(rep.total, 'Total')].map((r) => r.map(csvCell).join(',')).join('\r\n')}\r\n`;
+  }
+
+  /** Stock at every shop: product rows, a column per site; and "move spare stock" ideas (display only). */
+  function stockMatrix(sh) {
+    const sites = [...(sh.sites || [])].sort((a, b) => (a.kind === 'warehouse' ? -1 : b.kind === 'warehouse' ? 1 : 0));
+    const items = new Map();
+    for (const s of sh.stock || []) { const x = items.get(s.key) || { key: s.key, name: s.name, sku: s.sku, category: s.category, at: {} }; x.at[s.site_id] = s; items.set(s.key, x); }
+    return { sites, items: [...items.values()].sort((a, b) => String(a.name).localeCompare(String(b.name))) };
+  }
+  function moveIdeas(sh) {
+    const { sites, items } = stockMatrix(sh); const name = (id) => (sites.find((s) => s.id === id) || {}).name || '';
+    const out = [];
+    for (const it of items) for (const s of sites) { const x = it.at[s.id]; if (!x || !(x.reorder > 0) || x.qty > x.reorder || s.kind === 'warehouse') continue;
+      const want = Math.ceil(x.reorder * 2 - x.qty);
+      const donors = sites.filter((d) => d.id !== s.id && it.at[d.id]).map((d) => { const y = it.at[d.id]; return { d, spare: Math.floor(y.qty - Math.max(y.reorder || 0, 0) * 2), y }; })
+        .filter((z) => z.spare > 0).sort((a, b) => (b.d.kind === 'warehouse') - (a.d.kind === 'warehouse') || b.spare - a.spare);
+      const best = donors[0]; if (!best || want <= 0) continue;
+      const n = Math.min(best.spare, want);
+      out.push({ item: it.name, key: it.key, from: best.d.id, to: s.id, qty: n,
+        title: `Send ${qtyTxt(n)} ${it.name} from ${name(best.d.id)} to ${name(s.id)}`,
+        why: `${name(s.id)} has ${qtyTxt(x.qty)} (reorder at ${qtyTxt(x.reorder)}). ${name(best.d.id)} has ${qtyTxt(best.y.qty)}${best.y.reorder ? ` (reorder at ${qtyTxt(best.y.reorder)})` : ''}.` });
+    }
+    return out.slice(0, 6);
+  }
+
+  // ---- the pages
+  const notReady = (what) => `<div class="cc-panel">${empty(`${what} isn’t ready yet`, 'Riyeser’s server needs its next update first. Nothing is lost: each shop’s sales wait on its PC and arrive when it’s switched on.')}</div>`;
+  function shopsHead(sh, ctx, state, sub, acts = '') {
+    const ac = sh.accessPeople || [];
+    const view = ctx.demo && ac.length ? `<label class="cc-sh-sel"><span class="cc-sr">See it as</span><select data-cc-filter="viewAs" aria-label="See it as">${[['', 'Everyone (as you)'], ...ac.map((p) => [p.user_id, `As ${p.name} · ${roleName(p.role)}`])].map(([v, l]) => `<option value="${esc(v)}"${(state.viewAs || '') === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>` : '';
+    return headHtml('Shops', sub, view + acts);
+  }
+  function shopsPage(model, ctx, state) {
+    const mode = modeOf(model, ctx);
+    if (!model.shops) return headHtml('Shops', 'Every shop’s takings, reports, stock and PCs, side by side') + (model.shopsOff ? notReady('Shops') : offlineCard('Shops', ctx));
+    const ac = model.accessControl;
+    const sh = { ...shopsAs(model.shops, ac, ctx.demo ? state.viewAs : ''), accessPeople: ctx.demo && ac ? (ac.people || []).filter((p) => p.member_role !== 'owner') : [] };
+    const tab = SHOP_TABS.some((t) => t[0] === state.tab) ? state.tab : 'today';
+    const tw = taxWord((model.business || {}).country);
+    const counts = { stock: (sh.stock || []).filter((x) => x.reorder > 0 && x.qty <= x.reorder).length || null, 'stock:warn': true };
+    const tabs = tabsHtml('shops', tab, ctx, mode, counts);
+    const viewing = sh.viewing ? note(`You’re seeing what <b>${esc(sh.viewing)}</b> sees: ${sh.me.all_shops ? 'every shop' : plural((sh.sites || []).length, 'shop')}, ${sh.costs ? 'with' : 'without'} costs and margins. Riyeser online gives each person only this, whatever the screen.`, 'shield') : '';
+    if (!(sh.sites || []).length && tab !== 'pcs') {
+      return `${shopsHead(sh, ctx, state, 'Every shop’s takings, reports, stock and PCs, side by side')}${tabs}${viewing}
+        <div class="cc-panel">${empty(sh.viewing ? `${sh.viewing} can’t see any shop yet` : 'No shops yet', sh.viewing ? 'Tick shops for them in People → Access.' : 'Add your shops, the warehouse and head office under Shops & PCs, then join each PC to its shop. Sales start arriving as soon as a till sells.')}
+        ${sh.viewing ? '' : `<div class="cc-frow">${btn(`${ic('plus')} Set up shops`, 'data-cc-tab="pcs"')}</div>`}</div>`;
+    }
+    if (tab === 'today' && state.shop && (sh.sites || []).some((s) => s.id === state.shop)) return shopDrill(sh, model, ctx, state, tw, tabs, viewing);
+    const body = { today: shopsToday, reports: shopsReports, stock: shopsStock, pcs: shopsPcs, sync: shopsSync }[tab](sh, model, ctx, state, tw);
+    return `${body.head}${tabs}${viewing}${body.html}`;
+  }
+  /** The day the Today page opens on: today once a shop has sold something, else yesterday (the morning look). */
+  function defaultDay(sh, ctx) {
+    const today = sh.today || isoDay(ctx.now || Date.now());
+    return (sh.days || []).some((d) => d.business_date === today && (d.sales || 0) > 0) ? today : addDays(today, -1);
+  }
+  function daySelect(sh, ctx, state) {
+    const today = sh.today || isoDay(ctx.now || Date.now()); const cur = state.day || defaultDay(sh, ctx);
+    const opts = [...Array(7)].map((_, i) => addDays(today, -i));
+    return `<label class="cc-sh-sel">${ic('clock')}<span class="cc-sr">Day</span><select data-cc-filter="day" aria-label="Day">${opts.map((d) => `<option value="${d}"${d === cur ? ' selected' : ''}>${esc(`${dayName(d, today)}${d === today || d === addDays(today, -1) ? `, ${new Date(`${d}T12:00:00`).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' })}` : ''}`)}</option>`).join('')}</select></label>`;
+  }
+  function bars(hours, colour, from = 7, to = 22) {
+    const vals = []; for (let h = from; h <= to; h++) vals.push(Number((hours || {})[h] || 0));
+    const max = Math.max(1, ...vals);
+    return `<div class="cc-sh-bars" aria-hidden="true">${vals.map((v) => `<i style="height:${Math.max(4, Math.round((v / max) * 100))}%;background:${v ? colour : 'var(--cc-line)'}"></i>`).join('')}</div>
+      <div class="cc-sh-axis" aria-hidden="true"><span>${hourLabel(from)}</span><span>${hourLabel(Math.round((from + to) / 2))}</span><span>${hourLabel(to)}</span></div>`;
+  }
+  function mixBar(tenders) {
+    const parts = Object.entries(tenders || {}).map(([k, v]) => [k, Number(v || 0)]).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+    const tot = parts.reduce((s, [, v]) => s + v, 0);
+    if (!tot) return '<p class="cc-p cc-meta">No payments yet.</p>';
+    return `<div class="cc-sh-mix" role="img" aria-label="${esc(parts.map(([k, v]) => `${METHOD_WORDS[k] || k} ${usd(v)}`).join(', '))}">${parts.map(([k, v]) => `<i style="width:${(v / tot) * 100}%;background:${METHOD_COLOURS[k] || '#94a3b8'}"></i>`).join('')}</div>
+      <div class="cc-sh-legend">${parts.map(([k, v]) => `<span>${swatch(METHOD_COLOURS[k] || '#94a3b8')}${esc(METHOD_WORDS[k] || k)} ${esc(usd(v))}</span>`).join('')}</div>`;
+  }
+  function tillPill(ts) {
+    if (!ts.length) return pill('No tills yet');
+    const closed = ts.filter((t) => t.closed); const out = closed.filter((t) => t.variance);
+    if (closed.length < ts.length) return pill(`${closed.length} of ${ts.length} closed`, 'warn');
+    return out.length ? pill(`Closed · ${out.length} out`, 'warn') : pill(ts.length === 1 ? 'Closed' : `All ${ts.length} closed`, 'ok');
+  }
+  function shopsToday(sh, model, ctx, state, tw) {
+    const today = sh.today || isoDay(ctx.now || Date.now()); const day = state.day || defaultDay(sh, ctx);
+    const shops = shopsOf(sh); const row = (id) => (sh.days || []).find((d) => d.site_id === id && d.business_date === day);
+    const figs = shops.map((s) => ({ s, f: dayFigures(row(s.id)), ts: tillsOf(sh, s.id, row(s.id)) }));
+    const all = sumFig(figs.map((x) => x.f)); const avg = all.sales ? Math.round((all.takings + all.refunds) / all.sales) : 0;
+    const needs = shopNeeds(sh, ctx, day);
+    const head = shopsHead(sh, ctx, state, `${esc(longDay(today))} · ${day === today ? 'today’s takings so far' : `${esc(dayName(day, today).toLowerCase())}’s takings`} and what needs you, every shop side by side`, daySelect(sh, ctx, state));
+    const share = figs.filter((x) => x.f.takings > 0);
+    const tot = share.reduce((s, x) => s + x.f.takings, 0) || 1;
+    const combined = `<section class="cc-panel cc-sh-card cc-sh-all"><small class="cc-meta">All shops · ${esc(dayName(day, today).toLowerCase())}</small><b class="cc-sh-big">${esc(usd(all.takings))}</b>
+      <span class="cc-meta">${plural(all.sales, 'sale')}${all.sales ? ` · average ${esc(usd(avg))}` : ''}</span>
+      <div class="cc-sh-share" aria-hidden="true">${share.map((x) => `<i style="width:${(x.f.takings / tot) * 100}%;background:${colourOf(sh, x.s.id)}"></i>`).join('') || '<i style="width:100%;background:var(--cc-line)"></i>'}</div>
+      <div class="cc-sh-legend">${share.map((x) => `<span>${swatch(colourOf(sh, x.s.id))}${esc(x.s.name.split(' ')[0])} ${Math.round((x.f.takings / tot) * 100)}%</span>`).join('')}</div></section>`;
+    const cards = figs.map(({ s, f }) => `<button type="button" class="cc-panel cc-sh-card" data-cc-shop="${esc(s.id)}" aria-label="Open ${esc(s.name)}"><span class="cc-sh-name">${swatch(colourOf(sh, s.id))}<b>${esc(s.name)}</b></span>
+      <b class="cc-sh-mid">${esc(usd(f.takings))}</b><span class="cc-meta">${plural(f.sales, 'sale')}${f.sales ? ` · average ${esc(usd(f.avg))}` : ''}</span>${bars(f.hours, colourOf(sh, s.id))}</button>`).join('');
+    const tbl = `<div class="cc-tblwrap"><table class="cc-tbl cc-sh-tbl"><thead><tr><th>Shop</th><th class="cc-r">Takings</th><th class="cc-r">${esc(tw)}</th><th class="cc-r cc-hide-s">Refunds</th><th class="cc-r">Tills</th></tr></thead><tbody>
+      ${figs.map(({ s, f, ts }) => `<tr><td><button type="button" class="cc-lnk cc-sh-lnk" data-cc-shop="${esc(s.id)}">${swatch(colourOf(sh, s.id))}${esc(s.name)}</button></td><td class="cc-r">${esc(dollars(f.takings))}</td><td class="cc-r">${esc(dollars(f.tax))}</td><td class="cc-r cc-hide-s">${esc(dollars(f.refunds))}</td><td class="cc-r">${tillPill(ts)}</td></tr>`).join('')}
+      <tr class="cc-sh-total"><td>All shops</td><td class="cc-r">${esc(dollars(all.takings))}</td><td class="cc-r">${esc(dollars(all.tax))}</td><td class="cc-r cc-hide-s">${esc(dollars(all.refunds))}</td><td class="cc-r">${figs.reduce((n, x) => n + x.ts.filter((t) => t.closed).length, 0)} of ${figs.reduce((n, x) => n + x.ts.length, 0)}</td></tr></tbody></table></div>
+      <h3 class="cc-sh-h3">How customers paid, all shops</h3>${mixBar(all.tenders)}`;
+    const needsHtml = (needs.length ? needs.map((n) => `<div class="cc-li"><span class="cc-ib ${tn(n.tone)}">${ic(n.icon)}</span><div class="cc-t"><b>${esc(n.title)}</b>${n.detail ? `<small>${esc(n.detail)}</small>` : ''}</div>${n.go ? btn(esc(n.label), `data-cc-go="${n.go}"`, 'sm s') : btn('Mark as seen', `data-cc-act="shop-ack" data-key="${esc(n.key)}"`, 'sm s')}</div>`).join('') : '')
+      + `<div class="cc-li"><span class="cc-ib is-ok">${ic('check')}</span><div class="cc-t"><b>${needs.length ? 'Everything else is looked after' : 'Nothing needs you'}</b><small>${figs.length ? `${figs.reduce((n, x) => n + x.ts.filter((t) => t.closed && !t.variance).length, 0)} of ${figs.reduce((n, x) => n + x.ts.length, 0)} tills closed and balanced · ${(sh.devices || []).filter((d) => !d.retired).length} PCs sending` : 'Sales arrive here as each till sells.'}</small></div></div>`;
+    return { head, html: `<div class="cc-sh-cards">${combined}${cards}</div>
+      <div class="cc-g2 cc-sh-g2">${panel('Needs you', needsHtml, { sub: sh.me && !sh.me.all_shops ? 'Your shops' : 'Across all shops', id: 'cc-shneeds' })}
+        ${panel(`Each shop ${dayName(day, today).toLowerCase()}`, tbl, { right: go('Open report', 'shops', 'reports') })}</div>
+      ${note(`Takings are what customers paid (with ${esc(tw)}), less refunds and voided sales, on each shop’s own business day (${shops.some((s) => s.day_end === 'till_close') ? 'some shops count their day until the till closes' : 'midnight in each shop’s time zone'}). They match each till’s own Today screen. Marking a line as seen doesn’t change anything at the shop.`)}` };
+  }
+  function shopDrill(sh, model, ctx, state, tw, tabs, viewing) {
+    const s = sh.sites.find((x) => x.id === state.shop); const today = sh.today || isoDay(ctx.now || Date.now()); const day = state.day || defaultDay(sh, ctx);
+    const row = (sh.days || []).find((d) => d.site_id === s.id && d.business_date === day); const f = dayFigures(row); const ts = tillsOf(sh, s.id, row);
+    const best = shopReport((sh.events || []).filter((e) => e.site_id === s.id), 'item', { from: day, to: day }).rows.slice(0, 5);
+    const pcs = (sh.devices || []).filter((d) => d.site_id === s.id);
+    const low = (sh.stock || []).filter((x) => x.site_id === s.id && x.reorder > 0 && x.qty <= x.reorder);
+    const back = `<button type="button" class="cc-crumb" data-cc-shop="">${ic('back')} All shops</button>`;
+    const head = headHtml(s.name, `${esc(s.code)} · ${esc(s.timezone || 'the PC’s own time zone')} · the day ends ${s.day_end === 'till_close' ? 'when the till closes' : 'at midnight'} · ${esc(longDay(day))}`, daySelect(sh, ctx, state));
+    return `${back}${head}${tabs}${viewing}
+      <div class="cc-stats">${stat('card', usd(f.takings), 'Takings', dayName(day, today).toLowerCase())}${stat('info', usd(f.tax), tw, 'collected')}${stat('refresh', usd(f.refunds), 'Refunds', row ? plural(row.refund_count || 0, 'refund') : 'none')}${stat('grid', String(f.sales), 'Sales', f.sales ? `average ${usd(f.avg)}` : 'none yet')}</div>
+      <div class="cc-g2 cc-sh-g2">${panel('Sales by hour', `${bars(f.hours, colourOf(sh, s.id))}<h3 class="cc-sh-h3">How customers paid</h3>${mixBar(f.tenders)}`)}
+        ${panel('Tills', ts.length ? ts.map((t) => `<div class="cc-li"><i class="cc-dot ${t.closed ? (t.variance ? 'is-warn' : 'is-ok') : 'is-warn'}"></i><div class="cc-t"><b>${esc(t.name)}</b><small>${t.closed ? (t.variance ? `${t.variance > 0 ? 'Over' : 'Short'} by ${esc(usd(Math.abs(t.variance)))}` : 'Closed and balanced') : 'Still open'}</small></div>${t.closed ? pill(t.variance ? 'Out' : 'Balanced', t.variance ? 'warn' : 'ok') : pill('Open', 'warn')}</div>`).join('') : empty('No tills yet', 'Join this shop’s tills under Shops & PCs.'))}</div>
+      <div class="cc-g2 cc-sh-g2">${panel('Best sellers', best.length ? `<div class="cc-tblwrap"><table class="cc-tbl"><thead><tr><th>Product</th><th class="cc-r">Qty</th><th class="cc-r">Net</th>${sh.costs ? '<th class="cc-r">Gross profit</th>' : ''}</tr></thead><tbody>${best.map((r) => `<tr><td>${esc(r.name)}</td><td class="cc-r">${esc(qtyTxt(r.net_qty))}</td><td class="cc-r">${esc(dollars(r.net))}</td>${sh.costs ? `<td class="cc-r">${r.profit == null ? '—' : esc(dollars(r.profit))}</td>` : ''}</tr>`).join('')}</tbody></table></div>` : empty('No sales yet'), { right: go('All reports', 'shops', 'reports') })}
+        ${panel('PCs and stock', `${pcs.map((d) => syncLine(d, ctx)).join('') || empty('No PCs joined yet')}${low.length ? `<h3 class="cc-sh-h3">Low here</h3>${low.slice(0, 4).map((x) => `<div class="cc-li"><span class="cc-ib is-warn">${ic('info')}</span><div class="cc-t"><b>${esc(x.name)}</b><small>Reorder at ${esc(qtyTxt(x.reorder))}</small></div>${pill(`${qtyTxt(x.qty)} left`, 'warn')}</div>`).join('')}` : ''}`)}</div>`;
+  }
+  function shopsReports(sh, model, ctx, state, tw) {
+    const today = sh.today || isoDay(ctx.now || Date.now()); const from = state.rfrom || addDays(today, -6); const to = state.rto || today;
+    const by = REPORT_BY.some((x) => x[0] === state.rby) ? state.rby : 'shop'; const site = (sh.sites || []).some((s) => s.id === state.rsite) ? state.rsite : '';
+    const names = Object.fromEntries((sh.sites || []).map((s) => [s.id, s.name]));
+    const rep = shopReport(sh.events, by, { site, from, to }, names); const costs = !!sh.costs;
+    const outside = sh.eventsFrom && from < sh.eventsFrom;
+    const head = shopsHead(sh, ctx, state, 'The till’s own reports, across every shop you can see. Filters, a total row, and a CSV with exactly the same rows', btn(`${ic('ext')} Download CSV`, 'data-cc-act="shop-csv"', 's'));
+    const first = (REPORT_BY.find((x) => x[0] === by) || [])[1];
+    const cell = (r) => (by === 'hour' ? esc(r.key == null ? '—' : hourLabel(r.key)) : by === 'shop' ? `${swatch(colourOf(sh, r.key))}${esc(r.name)}` : esc(r.name));
+    const html = `<div class="cc-fbar cc-sh-fbar">
+        <label class="cc-sh-f"><span>From</span><input type="date" data-cc-filter="rfrom" value="${esc(from)}" max="${esc(to)}"></label>
+        <label class="cc-sh-f"><span>To</span><input type="date" data-cc-filter="rto" value="${esc(to)}" min="${esc(from)}" max="${esc(today)}"></label>
+        <label class="cc-sh-f"><span>Shop</span><select data-cc-filter="rsite"><option value="">${sh.me && !sh.me.all_shops ? 'All my shops' : 'All shops'}</option>${(sh.sites || []).filter((s) => s.kind === 'shop').map((s) => `<option value="${esc(s.id)}"${s.id === site ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label>
+        <label class="cc-sh-f"><span>Group by</span><select data-cc-filter="rby">${REPORT_BY.map(([k, l]) => `<option value="${k}"${k === by ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+        <span class="cc-fcnt" aria-live="polite">${plural(rep.total.count, 'sale')} · ${plural(rep.rows.length, 'row')}</span></div>
+      ${outside ? note(`These pages hold sales from ${esc(day(sh.eventsFrom))}. Earlier days are being read…`) : ''}
+      <div class="cc-panel cc-tblwrap"><table class="cc-tbl cc-sh-rep"><thead><tr><th>${esc(first)}</th><th class="cc-r">Sales</th><th class="cc-r cc-hide-s">Qty</th><th class="cc-r cc-hide-s">Sold</th><th class="cc-r cc-hide-s">Refunded</th><th class="cc-r cc-hide-s">Discounts</th><th class="cc-r">Net</th><th class="cc-r cc-hide-s">${esc(tw)}</th>${costs ? '<th class="cc-r">Gross profit</th>' : ''}</tr></thead><tbody>
+        ${rep.rows.map((r) => `<tr><td>${cell(r)}</td><td class="cc-r">${r.count}</td><td class="cc-r cc-hide-s">${esc(qtyTxt(r.net_qty))}</td><td class="cc-r cc-hide-s">${esc(dollars(r.gross))}</td><td class="cc-r cc-hide-s">${esc(dollars(r.refunds))}</td><td class="cc-r cc-hide-s">${esc(dollars(r.discount))}</td><td class="cc-r"><b>${esc(dollars(r.net))}</b></td><td class="cc-r cc-hide-s">${esc(dollars(r.tax))}</td>${costs ? `<td class="cc-r">${r.profit == null ? '—' : esc(dollars(r.profit))}</td>` : ''}</tr>`).join('') || `<tr><td colspan="9">${empty('No sales in these dates', 'Choose other dates or another shop.')}</td></tr>`}
+        ${rep.rows.length ? `<tr class="cc-sh-total"><td>Total</td><td class="cc-r">${rep.total.count}</td><td class="cc-r cc-hide-s">${esc(qtyTxt(rep.total.net_qty))}</td><td class="cc-r cc-hide-s">${esc(dollars(rep.total.gross))}</td><td class="cc-r cc-hide-s">${esc(dollars(rep.total.refunds))}</td><td class="cc-r cc-hide-s">${esc(dollars(rep.total.discount))}</td><td class="cc-r">${esc(dollars(rep.total.net))}</td><td class="cc-r cc-hide-s">${esc(dollars(rep.total.tax))}</td>${costs ? `<td class="cc-r">${esc(dollars(rep.total.profit))}</td>` : ''}</tr>` : ''}
+      </tbody></table></div>
+      ${note(`The same definitions as the till’s reports (sales less refunds, voided sales left out, each shop’s own business day), so a shop’s total here is its total on the till. All amounts US$, ${esc(tw)} included in Sold and Net.${costs ? ' Gross profit is net sales before tax less what the items cost when they were sold.' : ' Costs and margins aren’t shown: ask an owner if you need them.'}`)}`;
+    return { head, html };
+  }
+  function shopsStock(sh, model, ctx, state, tw) {
+    const { sites, items } = stockMatrix(sh); const q = String(state.q || '').trim().toLowerCase();
+    const list = items.filter((x) => !q || `${x.name} ${x.sku} ${x.category}`.toLowerCase().includes(q));
+    const ideas = moveIdeas(sh); const costs = !!sh.costs;
+    const head = shopsHead(sh, ctx, state, 'Stock at every shop and the warehouse, from each shop’s latest figures less what it has sold since', btn(`${ic('ext')} Download CSV`, 'data-cc-act="stock-csv"', 's'));
+    const cell = (it, s) => { const x = it.at[s.id]; if (!x) return '<span class="cc-meta">—</span>';
+      const lowp = x.reorder > 0 && x.qty <= x.reorder; const spare = !lowp && x.reorder > 0 && x.qty >= x.reorder * 3 && sites.some((o) => o.id !== s.id && it.at[o.id] && it.at[o.id].reorder > 0 && it.at[o.id].qty <= it.at[o.id].reorder);
+      return lowp ? `<span class="cc-pl is-warn cc-sh-q">${esc(qtyTxt(x.qty))} low</span>` : spare ? `<span class="cc-pl is-acc cc-sh-q">${esc(qtyTxt(x.qty))} spare</span>` : esc(qtyTxt(x.qty)); };
+    const html = `${panel('Move spare stock', ideas.length ? ideas.map((m) => `<div class="cc-li"><span class="cc-ib">${ic('send')}</span><div class="cc-t"><b>${esc(m.title)}</b><small>${esc(m.why)}</small></div></div>`).join('')
+        : `<div class="cc-okline">${ic('check')}<span>Nothing to move: no shop is low on something another shop has spare.</span></div>`, { sub: 'Suggestions only: nothing moves from here. Transfers between shops come in a later step.' })}
+      <div class="cc-fbar"><label class="cc-find">${ic('search')}<input type="search" data-cc-filter="q" value="${esc(state.q || '')}" placeholder="Search products" aria-label="Search products" autocomplete="off"></label><span class="cc-fcnt" aria-live="polite">Showing ${list.length} of ${items.length}</span></div>
+      <div class="cc-panel cc-tblwrap"><table class="cc-tbl cc-sh-stock"><thead><tr><th>Product</th>${sites.map((s) => `<th class="cc-r">${swatch(colourOf(sh, s.id))}${esc(s.name)}</th>`).join('')}<th class="cc-r">All</th>${costs ? '<th class="cc-r cc-hide-s">Value at cost</th>' : ''}</tr></thead><tbody>
+        ${list.map((it) => { const all = sites.reduce((n, s) => n + Number((it.at[s.id] || {}).qty || 0), 0); const val = sites.reduce((n, s) => n + Number((it.at[s.id] || {}).qty || 0) * Number((it.at[s.id] || {}).cost || 0), 0);
+          return `<tr><td><b>${esc(it.name)}</b><small class="cc-meta cc-sh-sku">${esc(it.sku || '')}</small></td>${sites.map((s) => `<td class="cc-r">${cell(it, s)}</td>`).join('')}<td class="cc-r"><b>${esc(qtyTxt(all))}</b></td>${costs ? `<td class="cc-r cc-hide-s">${esc(dollars(val))}</td>` : ''}</tr>`; }).join('') || `<tr><td colspan="${sites.length + 3}">${empty(items.length ? 'Nothing matches' : 'No stock figures yet', items.length ? 'Clear the search.' : 'Each shop sends its stock when its PC joins and after every till close.')}</td></tr>`}
+      </tbody></table></div>
+      ${note('“Low” means at or below that shop’s own reorder level. Read only: stock is still counted and adjusted at each shop.')}`;
+    return { head, html };
+  }
+  const TZS = ['Pacific/Fiji', 'Pacific/Auckland', 'Australia/Sydney', 'Australia/Brisbane', 'Australia/Adelaide', 'Australia/Perth', 'Pacific/Apia', 'Pacific/Tongatapu', 'Pacific/Efate', 'Pacific/Port_Moresby', 'Pacific/Guadalcanal', 'Pacific/Honolulu', 'Asia/Singapore', 'Europe/London', 'America/New_York', 'America/Los_Angeles', 'UTC'];
+  const KIND_WORDS = { shop: 'Shop', warehouse: 'Warehouse', head_office: 'Head office' };
+  const DEV_ROLES = [['till', 'A till'], ['shop_office', 'The shop’s office'], ['head_office', 'Head office']];
+  function shopsPcs(sh, model, ctx, state, tw) {
+    const manage = !!(sh.me && sh.me.manage) || (ctx.admin && !sh.viewing); const owner = !!ctx.owner && !sh.viewing;
+    const g = sh.group || { structure: 'one_company', pricing: 'undecided' };
+    const head = shopsHead(sh, ctx, state, 'Your shops, the warehouse and head office, and which PC is in which', manage ? btn(`${ic('plus')} Add a shop`, 'data-cc-act="site-edit" data-id="new"') : '');
+    if (state.siteEdit) return { head, html: siteForm(sh, model, state.siteEdit, state) };
+    const pcs = new Map(); for (const p of model.pcs || []) pcs.set(p.id, { id: p.id, name: p.name, lastSeen: p.lastSeen, thisPc: p.thisPc });
+    for (const d of sh.devices || []) if (!pcs.has(d.device_id)) pcs.set(d.device_id, { id: d.device_id, name: d.name, lastSeen: d.last_seen });
+    const joined = Object.fromEntries((sh.devices || []).filter((d) => !d.retired).map((d) => [d.device_id, d]));
+    const siteName = (id) => ((sh.sites || []).find((s) => s.id === id) || {}).name || '—';
+    const opt = (v, cur, l) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(l)}</option>`;
+    const html = `<div class="cc-g2 cc-sh-g2">
+      ${panel('How the group is set up', `<form data-cc-form="group" class="cc-form cc-sh-form">
+        <fieldset class="cc-fs"><legend>The shops are</legend>
+          <label class="cc-check sm"><input type="radio" name="structure" value="one_company"${g.structure !== 'separate_companies' ? ' checked' : ''}${owner ? '' : ' disabled'}><span><b>One company</b><small>Every shop is a location in one set of books.</small></span></label>
+          <label class="cc-check sm"><input type="radio" name="structure" value="separate_companies"${g.structure === 'separate_companies' ? ' checked' : ''}${owner ? '' : ' disabled'}><span><b>Separate companies</b><small>Each shop is its own company. Its own books come in a later step; for now this is recorded.</small></span></label></fieldset>
+        <fieldset class="cc-fs"><legend>How multi-shop is charged <span class="cc-pln">Placeholder</span></legend>
+          <label class="cc-check sm"><input type="radio" name="pricing" value="addon_per_shop"${g.pricing === 'addon_per_shop' ? ' checked' : ''}${owner ? '' : ' disabled'}><span><b>An add-on for each shop</b><small>A price for each shop beyond the first.</small></span></label>
+          <label class="cc-check sm"><input type="radio" name="pricing" value="higher_plan"${g.pricing === 'higher_plan' ? ' checked' : ''}${owner ? '' : ' disabled'}><span><b>A higher plan</b><small>Multi-shop comes with a bigger plan.</small></span></label>
+          <label class="cc-check sm"><input type="radio" name="pricing" value="undecided"${!['addon_per_shop', 'higher_plan'].includes(g.pricing) ? ' checked' : ''}${owner ? '' : ' disabled'}><span><b>Not decided yet</b><small>Nothing changes.</small></span></label>
+          <p class="cc-p cc-meta">Not connected to billing: nothing is charged and your plan doesn’t change.</p></fieldset>
+        <div class="cc-kv"><span>Tax</span><b>${esc(tw)} <small>(from the country: ${esc((model.business || {}).country || 'not set')})</small></b></div>
+        ${owner ? `<label class="cc-f"><span>Why the change <small>(for the history)</small></span><input name="why" maxlength="300" autocomplete="off" placeholder="For example: setting up the group"></label><div class="cc-frow"><span class="cc-grow"></span><button class="cc-btn">Save</button></div>` : '<p class="cc-p cc-meta">Only an owner changes how the group is set up.</p>'}</form>`)}
+      ${panel('Shops', `<div class="cc-tblwrap"><table class="cc-tbl"><thead><tr><th>Shop</th><th class="cc-hide-s">Time zone</th><th>The day ends</th><th class="cc-r">PCs</th>${manage ? '<th aria-label="Change"></th>' : ''}</tr></thead><tbody>
+        ${(sh.sites || []).map((s) => `<tr><td><span class="cc-cell">${swatch(colourOf(sh, s.id))}<span><b>${esc(s.name)}</b><small>${esc(s.code)} · ${esc(KIND_WORDS[s.kind] || s.kind)}${g.structure === 'separate_companies' && s.company_name ? ` · ${esc(s.company_name)}` : ''}</small></span></span></td>
+          <td class="cc-hide-s">${esc(s.timezone || '—')}</td><td>${s.day_end === 'till_close' ? 'Till close' : 'Midnight'}</td><td class="cc-r">${(sh.devices || []).filter((d) => d.site_id === s.id && !d.retired).length}</td>${manage ? `<td class="cc-r">${btn('Change', `data-cc-act="site-edit" data-id="${esc(s.id)}"`, 'sm s')}</td>` : ''}</tr>`).join('') || `<tr><td colspan="5">${empty('No shops yet', manage ? 'Add a shop to start.' : '')}</td></tr>`}
+      </tbody></table></div>`)}</div>
+      ${panel('PCs and tills', `<div class="cc-tblwrap"><table class="cc-tbl cc-sh-pcs"><thead><tr><th>PC</th><th>Shop</th><th>What it does</th>${manage ? '<th aria-label="Join or take out"></th>' : ''}</tr></thead><tbody>
+        ${[...pcs.values()].map((p) => { const j = joined[p.id];
+          return `<tr><td><span class="cc-cell">${ic('pc')}<span><b>${esc(p.name)}${p.thisPc ? ' <i class="cc-you">this PC</i>' : ''}</b><small>${esc(p.lastSeen ? `Seen ${ago(p.lastSeen, ctx.now).toLowerCase()}` : 'Not seen yet')}</small></span></span></td>
+            ${manage && (sh.sites || []).length ? `<td><select name="site" form="pcj-${esc(p.id)}" aria-label="${esc(p.name)}: shop">${j ? '' : '<option value="">Not in a shop</option>'}${(sh.sites || []).map((s) => opt(s.id, j && j.site_id, s.name)).join('')}</select></td>
+              <td><select name="role" form="pcj-${esc(p.id)}" aria-label="${esc(p.name)}: what it does">${DEV_ROLES.map(([k, l]) => opt(k, j ? j.role : 'till', l)).join('')}</select></td>
+              <td class="cc-r"><form id="pcj-${esc(p.id)}" data-cc-form="pcjoin" data-id="${esc(p.id)}" data-name="${esc(p.name)}" class="cc-sh-inl"><button class="cc-btn sm">${j ? 'Save' : 'Join'}</button>${j ? btn('Take out', `data-cc-act="pc-leave" data-id="${esc(p.id)}" data-name="${esc(p.name)}"`, 'sm s danger') : ''}</form></td>`
+              : `<td>${esc(j ? siteName(j.site_id) : 'Not in a shop')}</td><td>${esc(j ? (DEV_ROLES.find((r) => r[0] === j.role) || ['', j.role])[1] : '—')}</td>${manage ? '<td></td>' : ''}`}</tr>`; }).join('') || `<tr><td colspan="4">${empty('No PCs linked yet', 'Each PC links to the business when someone signs in to Riyeser Central on it (Devices → PCs).')}</td></tr>`}
+      </tbody></table></div>
+      ${note('Joining a PC gives it its own sync key, made by Riyeser online and kept on that PC. Riyeser online only accepts its sales for the shop it is in. Take it out and it stops at once; anything it hasn’t sent stays on the PC.', 'shield')}`)}`;
+    return { head, html };
+  }
+  function siteForm(sh, model, id, state) {
+    const s = (sh.sites || []).find((x) => x.id === id) || { code: '', name: '', kind: 'shop', timezone: 'Pacific/Fiji', day_end: 'midnight', company_name: '' };
+    const sep = (sh.group || {}).structure === 'separate_companies'; const f = state.siteForm || {};
+    return `<button type="button" class="cc-crumb" data-cc-act="site-close">${ic('back')} Shops &amp; PCs</button>
+      <form class="cc-panel cc-form cc-sh-form" data-cc-form="site" data-id="${esc(id === 'new' ? '' : id)}" novalidate><h2 class="cc-pt"><span>${id === 'new' ? 'Add a shop' : `Change ${esc(s.name)}`}</span></h2>
+        <div class="cc-g2 tight"><label class="cc-f"><span>Name</span><input name="name" maxlength="60" value="${esc(s.name)}" placeholder="For example Nadi Airport" autocomplete="off"></label>
+          <label class="cc-f"><span>Short code <small>(2 to 8 letters or numbers)</small></span><input name="code" maxlength="8" value="${esc(s.code)}" placeholder="NADI" autocomplete="off"></label></div>
+        <div class="cc-g2 tight"><label class="cc-f"><span>It is</span><select name="kind">${Object.entries(KIND_WORDS).map(([k, l]) => `<option value="${k}"${k === s.kind ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+          <label class="cc-f"><span>Time zone</span><select name="timezone">${[...new Set([s.timezone, ...TZS].filter(Boolean))].map((z) => `<option${z === s.timezone ? ' selected' : ''}>${esc(z)}</option>`).join('')}</select></label></div>
+        <fieldset class="cc-fs"><legend>The shop’s day ends</legend>
+          <label class="cc-check sm"><input type="radio" name="day_end" value="midnight"${s.day_end !== 'till_close' ? ' checked' : ''}><span><b>At midnight</b><small>In the shop’s own time zone.</small></span></label>
+          <label class="cc-check sm"><input type="radio" name="day_end" value="till_close"${s.day_end === 'till_close' ? ' checked' : ''}><span><b>When the till is closed</b><small>For late nights: a sale at 1 am counts on the evening’s day until the till closes.</small></span></label></fieldset>
+        ${sep ? `<label class="cc-f"><span>Its company <small>(separate companies)</small></span><input name="company_name" maxlength="120" value="${esc(s.company_name || '')}" autocomplete="off"></label>` : ''}
+        <label class="cc-f"><span>Why <small>(for the history)</small></span><input name="why" maxlength="300" autocomplete="off" placeholder="${id === 'new' ? 'For example: opening the airport shop' : 'For example: the airport stays open late'}"></label>
+        ${f.error ? `<p class="cc-err" role="alert">${esc(f.error)}</p>` : ''}
+        <div class="cc-frow">${btn('Cancel', 'data-cc-act="site-close"', 's')}<span class="cc-grow"></span><button class="cc-btn">${id === 'new' ? 'Add the shop' : 'Save'}</button></div></form>`;
+  }
+  function syncState(d, now) {
+    if (d.retired) return ['Taken out', ''];
+    if (!d.last_push_at) return ['Not sent yet', 'warn'];
+    const h = (now - new Date(d.last_push_at).getTime()) / 3600e3;
+    if (d.gaps > 0) return [`${d.gaps} missing`, 'warn'];
+    return h < 0.5 ? ['Up to date', 'ok'] : h < 2 ? ['Quiet for a while', ''] : [`Quiet for ${h >= 48 ? `${Math.round(h / 24)} days` : `${Math.round(h)} h`}`, 'warn'];
+  }
+  const syncLine = (d, ctx) => { const [t, tone] = syncState(d, ctx.now || Date.now());
+    return `<div class="cc-li"><span class="cc-lic">${ic('pc')}</span><div class="cc-t"><b>${esc(d.name)}</b><small>${esc((DEV_ROLES.find((r) => r[0] === d.role) || ['', d.role])[1])} · last sent ${esc(d.last_push_at ? ago(d.last_push_at, ctx.now).toLowerCase() : 'never')}</small></div>${pill(t, tone)}</div>`; };
+  function shopsSync(sh, model, ctx, state) {
+    const name = (id) => ((sh.sites || []).find((s) => s.id === id) || {}).name || '—'; const now = ctx.now || Date.now();
+    const head = shopsHead(sh, ctx, state, 'Is every PC sending? Each till keeps selling without internet and sends its sales, once each, when it’s back');
+    const html = `<div class="cc-panel cc-tblwrap"><table class="cc-tbl"><thead><tr><th>PC</th><th>Shop</th><th class="cc-hide-s">What it does</th><th>Last sent</th><th class="cc-r cc-hide-s">Received</th><th class="cc-r">Status</th></tr></thead><tbody>
+      ${(sh.devices || []).map((d) => { const [t, tone] = syncState(d, now); return `<tr><td><span class="cc-cell">${ic('pc')}<span><b>${esc(d.name)}</b><small class="cc-show-s">${esc(name(d.site_id))}</small></span></span></td><td>${esc(name(d.site_id))}</td><td class="cc-hide-s">${esc((DEV_ROLES.find((r) => r[0] === d.role) || ['', d.role])[1])}</td>
+        <td>${esc(d.last_push_at ? ago(d.last_push_at, now) : 'Never')}</td><td class="cc-r cc-hide-s">${esc(String(d.received || 0))}</td><td class="cc-r">${pill(t, tone)}</td></tr>`; }).join('') || `<tr><td colspan="6">${empty('No PCs joined to a shop yet', 'Join them under Shops & PCs.')}</td></tr>`}
+    </tbody></table></div>
+    <div class="cc-g2 cc-sh-g2">${panel('What happens without internet', `<ul class="cc-ul"><li>The till keeps selling. It shows one small note, <b>“Offline · 3 sales waiting to send”</b>, and never a pop-up.</li>
+      <li>When the internet is back, the sales go up by themselves, in order. Each one has its own id, so a sale sent twice is only ever counted once.</li>
+      <li>Sales are only ever added. A correction is a new refund or void, never an edit.</li></ul>`)}
+      ${panel('What “missing” means', `<p class="cc-p">Each PC numbers what it sends. A gap in the numbers shows here until the PC fills it, which it does by itself. A PC quiet for more than 2 hours while a shop is open shows under <b>Needs you</b>.</p>`)}</div>`;
+    return { head, html };
+  }
+
+  // ---- People → Access
+  function accessPage(model, ctx, state) {
+    const ac = model.accessControl;
+    if (!ac) return model.accessOff ? notReady('Access') : `<div class="cc-panel">${empty('Reading who can do what…')}</div>`;
+    const me = ac.me || {}; const ownerLevel = !!me.owner_level && !state.viewAs; const manage = !!me.manage;
+    const sites = ((model.shops || {}).sites || []); const siteName = (id) => (sites.find((s) => s.id === id) || {}).name || 'a shop';
+    const people = ac.people || []; const names = Object.fromEntries((model.people || []).map((p) => [p.id, p.name]).concat(people.map((p) => [p.user_id, p.name])));
+    if (state.accessPerson) { const p = people.find((x) => x.user_id === state.accessPerson); if (p) return accessPerson(p, ac, model, ctx, state); }
+    const roles = ac.roles || ROLE_DEFAULTS;
+    const sw = (r, k) => { const on = !!(roles[r] || {})[k];
+      if (r === 'owner' || !ownerLevel) return on ? `<span class="cc-sh-tick" title="On">${ic('check')}<span class="cc-sr">On</span></span>` : '<span class="cc-sh-off" title="Off">–<span class="cc-sr">Off</span></span>';
+      return `<label class="cc-tg"><input type="checkbox" role="switch" name="p_${r}_${k}"${on ? ' checked' : ''} aria-label="${esc(roleName(r))}: ${esc(permName(k))}"><i aria-hidden="true"></i></label>`; };
+    const shopsTxt = (p) => (p.role === 'owner' || p.all_shops ? 'Every shop' : (p.sites || []).length ? (p.sites.length > 2 ? plural(p.sites.length, 'shop') : p.sites.map(siteName).join(', ')) : 'No shop yet');
+    const exc = (p) => Object.entries(p.exceptions || {}).map(([k, v]) => `${v ? '+' : '−'} ${permName(k)}`);
+    const hist = (ac.history || []).slice(0, 12);
+    return `${panel('What each role can do', `<form data-cc-form="roles" class="cc-sh-form"><div class="cc-tblwrap"><table class="cc-tbl cc-sh-roles"><thead><tr><th>Can</th>${ROLES.map(([k, l, h]) => `<th class="cc-c"><b>${esc(l)}</b><small>${esc(h)}</small></th>`).join('')}</tr></thead><tbody>
+        ${PERMS.map(([k, l, h]) => `<tr><td><b>${esc(l)}</b><small>${esc(h)}</small></td>${ROLES.map(([r]) => `<td class="cc-c">${sw(r, k)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+        ${ownerLevel ? `<div class="cc-sh-why"><label class="cc-f"><span>Why the change <small>(for the history)</small></span><input name="why" maxlength="300" autocomplete="off" placeholder="For example: shop managers can see margins"></label><button class="cc-btn">Save the roles</button></div>`
+          : note('Only an owner changes what a role can do. An owner can always do everything.', 'lock')}</form>`, { sub: 'Ready-made roles. Switch anything on or off for everyone in that role.' })}
+      ${panel('People', `<div class="cc-tblwrap"><table class="cc-tbl cc-sh-ppl"><thead><tr><th>Person</th><th>Role</th><th>Shops</th><th class="cc-hide-s">Just for them</th><th class="cc-hide-s">Programs</th>${manage ? '<th aria-label="Change"></th>' : ''}</tr></thead><tbody>
+        ${people.map((p, i) => `<tr><td><span class="cc-cell">${avatar(p.name, i)}<span><b>${esc(p.name)}${p.user_id === (model.me || {}).id ? ' <i class="cc-you">you</i>' : ''}</b><small class="cc-show-s">${esc(roleName(p.role))} · ${esc(shopsTxt(p))}</small></span></span></td>
+          <td>${p.role === 'owner' ? pill('Owner', 'acc') : esc(roleName(p.role))}</td><td>${esc(shopsTxt(p))}</td><td class="cc-hide-s">${exc(p).length ? exc(p).map((x) => `<span class="cc-sh-exc">${esc(x)}</span>`).join(' ') : '<span class="cc-meta">—</span>'}</td>
+          <td class="cc-hide-s">${p.role === 'owner' && p.member_role === 'owner' ? 'Everything' : p.programs ? `<span class="cc-chips-s">${p.programs.slice(0, 5).map((id) => chip((PERSON_PROGS.find((x) => x[0] === id) || [])[2] || id)).join('')}</span>` : 'Every program'}</td>
+          ${manage ? `<td class="cc-r">${p.member_role === 'owner' ? '' : `<button type="button" class="cc-lnk" data-cc-act="access-person" data-id="${esc(p.user_id)}" aria-label="Change ${esc(p.name)}’s access">Change</button>`}</td>` : ''}</tr>`).join('')}
+      </tbody></table></div>`, { sub: 'Their role, which shops they see, and anything just for them' })}
+      <div class="cc-g2 cc-sh-g2">${panel('The safety rules', `<ul class="cc-ul"><li>Only an owner can make someone an owner, or change an owner’s access.</li><li>Nobody can give themselves more access. Lowering your own is fine.</li>
+        <li>Nobody can give a switch or a shop they don’t have themselves.</li><li>There is always at least one owner: the business’s owner always has everything.</li>
+        <li>Riyeser online checks every one of these on every request, not just this screen.</li></ul>`)}
+      ${panel('Changes', hist.length ? hist.map((h) => `<div class="cc-actrow"><time>${esc(ago(h.at, ctx.now))}</time><span><b>${esc(names[h.actor] || 'Someone')}</b> ${esc(auditWhat(h, names, siteName))}<small class="cc-sh-whyl">“${esc(h.why)}”</small></span></div>`).join('') : empty('No changes yet', 'Every change shows here: who, when and why.'), { sub: 'Who, when and why' })}</div>`;
+  }
+  function auditWhat(h, names, siteName) {
+    if (h.what === 'access.person') { const a = h.after || {}; return `changed ${names[h.target] || 'someone'}’s access${a.role ? ` (${roleName(a.role)})` : ''}`; }
+    if (/^role\./.test(h.what)) return `changed what the ${roleName(h.what.slice(5)).toLowerCase()} role can do`;
+    if (h.what === 'group') return 'changed how the group is set up';
+    if (h.what === 'shop.add') return `added ${(h.after || {}).name || 'a shop'}`;
+    if (h.what === 'shop.change') return `changed ${(h.after || {}).name || 'a shop'}`;
+    if (h.what === 'pc.join') return `joined a PC to ${siteName((h.after || {}).site_id)}`;
+    if (h.what === 'pc.remove') return 'took a PC out of its shop';
+    return String(h.what || '').replace(/[._]/g, ' ');
+  }
+  function accessPerson(p, ac, model, ctx, state) {
+    const me = ac.me || {}; const ownerLevel = !!me.owner_level; const self = p.user_id === (model.me || {}).id;
+    const sites = ((model.shops || {}).sites || []); const roles = ac.roles || ROLE_DEFAULTS; const f = state.accessForm || {};
+    const exc = p.exceptions || {}; const base = p.role === 'owner' ? ROLE_DEFAULTS.owner : (roles[p.role] || {});
+    const progs = p.programs; const all = p.all_shops || p.role === 'owner';
+    return `<button type="button" class="cc-crumb" data-cc-act="access-person" data-id="">${ic('back')} Access</button>
+      <form class="cc-panel cc-form cc-sh-form" data-cc-form="accessperson" data-id="${esc(p.user_id)}" novalidate><h2 class="cc-pt"><span>${esc(p.name)}</span><small>${esc(roleName(p.role))}</small></h2>
+        ${self ? note('This is you. You can lower your own access, but never raise it: ask an owner for more.', 'shield') : ''}
+        <label class="cc-f"><span>Role</span><select name="role" data-cc-arole>${ROLES.map(([k, l]) => `<option value="${k}"${k === p.role ? ' selected' : ''}${k === 'owner' && !ownerLevel ? ' disabled' : ''}>${esc(l)}${k === 'owner' && !ownerLevel ? ' (an owner gives this)' : ''}</option>`).join('')}</select></label>
+        <fieldset class="cc-fs"><legend>Shops they can see</legend>
+          <label class="cc-check sm"><input type="radio" name="shops" value="all"${all ? ' checked' : ''}><span><b>Every shop</b><small>Including shops added later.</small></span></label>
+          <label class="cc-check sm"><input type="radio" name="shops" value="some"${all ? '' : ' checked'}><span><b>Only the ones I tick</b></span></label>
+          <div class="cc-pprogs">${sites.map((s) => `<label class="cc-check sm"><input type="checkbox" name="site" value="${esc(s.id)}"${(p.sites || []).includes(s.id) ? ' checked' : ''}><span>${esc(s.name)}</span></label>`).join('') || '<p class="cc-p cc-meta">No shops yet.</p>'}</div></fieldset>
+        <fieldset class="cc-fs"><legend>Just for ${esc(p.name.split(' ')[0])} <small class="cc-meta">(otherwise they get what their role has)</small></legend>
+          <div class="cc-tblwrap"><table class="cc-tbl cc-sh-exct"><tbody>${PERMS.map(([k, l]) => { const v = k in exc ? (exc[k] ? 'on' : 'off') : '';
+            return `<tr><td><b>${esc(l)}</b><small>The role says: ${base[k] ? 'on' : 'off'}</small></td><td><select name="x_${k}" aria-label="${esc(l)}"><option value=""${v === '' ? ' selected' : ''}>As the role (${base[k] ? 'on' : 'off'})</option><option value="on"${v === 'on' ? ' selected' : ''}>Always on</option><option value="off"${v === 'off' ? ' selected' : ''}>Always off</option></select></td></tr>`; }).join('')}</tbody></table></div></fieldset>
+        <fieldset class="cc-fs"><legend>Programs they can open</legend>
+          <label class="cc-check sm"><input type="radio" name="progmode" value="all"${progs ? '' : ' checked'}><span><b>Every program the business has</b></span></label>
+          <label class="cc-check sm"><input type="radio" name="progmode" value="some"${progs ? ' checked' : ''}><span><b>Only the ones I tick</b></span></label>
+          <div class="cc-pprogs" data-cc-progs${progs ? '' : ' style="display:none"'}>${PERSON_PROGS.map(([id, name, pc]) => `<label class="cc-check sm"><input type="checkbox" name="prog" value="${id}"${(progs || []).includes(id) ? ' checked' : ''}>${chip(pc)}<span>${esc(name)}</span></label>`).join('')}</div></fieldset>
+        <label class="cc-f"><span>Why <small>(for the history: who, when and why)</small></span><input name="why" maxlength="300" autocomplete="off" value="${esc(f.why || '')}" placeholder="For example: Tevita now runs Nadi Airport"></label>
+        ${f.error ? `<p class="cc-err" role="alert">${esc(f.error)}</p>` : ''}
+        <div class="cc-frow">${btn('Cancel', 'data-cc-act="access-person" data-id=""', 's')}<span class="cc-grow"></span><button class="cc-btn">Save</button></div></form>`;
+  }
+
+  /** Demo mode's Shops and Access changes, on the made-up data in memory (both hosts use it). d: { shops, accessControl, pcs }. */
+  const DEMO_SHOP_ACTS = ['shopsAck', 'siteSave', 'groupSave', 'pcJoin', 'pcLeave', 'accessRoleSave', 'accessPersonSave'];
+  function demoShopsAct(d, name, args = {}, { me = '', now = Date.now() } = {}) {
+    if (name === 'shopsAck') { d.shops.acks.push({ key: String(args.key || ''), at: new Date(now).toISOString() }); return true; }
+    const why = () => { if (String(args.why || '').trim().length < 3) throw new Error('Say why, in a few words. It goes in the history.'); return String(args.why).trim(); };
+    const hist = (what, target, after) => d.accessControl.history.unshift({ id: Date.now(), at: new Date(now).toISOString(), actor: me, target, what, why: why(), after });
+    if (name === 'siteSave') { hist(args.id ? 'shop.change' : 'shop.add', null, { name: args.name });
+      const s = args.id ? d.shops.sites.find((x) => x.id === args.id) : null; const v = { code: String(args.code || '').toUpperCase(), name: String(args.name || ''), kind: args.kind || 'shop', timezone: args.timezone || null, day_end: args.dayEnd === 'till_close' ? 'till_close' : 'midnight', company_name: args.companyName || null };
+      if (d.shops.sites.some((x) => x.code === v.code && x.id !== args.id)) throw new Error(`Another shop already has the code ${v.code}.`);
+      if (s) Object.assign(s, v); else d.shops.sites.push({ id: `s-${Date.now()}`, active: true, ...v }); return true; }
+    if (name === 'groupSave') { hist('group', null, { structure: args.structure }); Object.assign(d.shops.group, { structure: args.structure === 'separate_companies' ? 'separate_companies' : 'one_company', pricing: args.pricing || 'undecided' }); return true; }
+    if (name === 'pcJoin') { const pc = (d.pcs || []).find((x) => x.id === args.id); const dv = d.shops.devices.find((x) => x.device_id === args.id);
+      if (dv) Object.assign(dv, { site_id: args.site, role: args.role, retired: false }); else d.shops.devices.push({ device_id: args.id, name: (pc || {}).name || 'A PC', site_id: args.site, role: args.role || 'till', last_push_at: null, last_seq: 0, retired: false, received: 0, gaps: 0 });
+      d.accessControl.history.unshift({ id: Date.now(), at: new Date(now).toISOString(), actor: me, what: 'pc.join', why: `Joined ${(pc || dv || {}).name || 'a PC'}`, after: { site_id: args.site } }); return { handedOver: false }; }
+    if (name === 'pcLeave') { const dv = d.shops.devices.find((x) => x.device_id === args.id); if (dv) dv.retired = true; return true; }
+    if (name === 'accessRoleSave') { if (args.role === 'owner') throw new Error('An owner can always do everything.'); why(); Object.assign(d.accessControl.roles[args.role], args.perms || {}); hist(`role.${args.role}`, null, args.perms); return true; }
+    if (name === 'accessPersonSave') { const p = d.accessControl.people.find((x) => x.user_id === args.id); if (!p || p.member_role === 'owner') throw new Error('The business’s owner always has everything.');
+      if (args.id === me) throw new Error('Nobody can give themselves more access. Ask an owner.');
+      why(); Object.assign(p, { role: args.role, exceptions: args.exceptions || {}, all_shops: !!args.allShops, sites: args.allShops ? [] : args.sites || [], programs: (Array.isArray(args.programs) ? args.programs : null) });
+      hist('access.person', p.user_id, { role: p.role }); return true; }
+    throw new Error('The Control centre can’t do that from here.');
+  }
+  // ---- demo mode: Suva Central, Nadi Airport, Beach Kiosk and the Warehouse (made-up sales and stock only)
+  /** Synthetic shops for Sample Trading Co: 35 days of sales, refunds, a void, till closes, stock, PCs and access. */
+  function sampleShops(now = Date.now(), people = []) {
+    let seed = 20261204; const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+    const today = isoDay(now); const t = (min) => new Date(now - min * 60000).toISOString();
+    const sites = [['s-suva', 'SUVA', 'Suva Central', 'shop', 'midnight'], ['s-nadi', 'NADI', 'Nadi Airport', 'shop', 'till_close'], ['s-kiosk', 'KIOSK', 'Beach Kiosk', 'shop', 'midnight'], ['s-wh', 'WH', 'Warehouse', 'warehouse', 'midnight']]
+      .map(([id, code, name, kind, dayEnd]) => ({ id, code, name, kind, timezone: 'Pacific/Fiji', day_end: dayEnd, company_name: null, active: true }));
+    const items = [['cb', 'CB330', 'Island Cold Brew 330 ml', 'Drinks', 440, 210], ['sun', 'SUN100', 'Reef-safe Sunscreen 100 ml', 'Beach', 1450, 620], ['wat', 'WAT600', 'Bottled water 600 ml', 'Drinks', 250, 80],
+      ['kava', 'KAVA250', 'Kava pack 250 g', 'Gifts', 1890, 900], ['sulu', 'SULU', 'Sulu wrap', 'Clothing', 2400, 1100], ['towel', 'TOWEL', 'Beach towel', 'Beach', 1500, 640], ['pillow', 'PILLOW', 'Neck pillow', 'Travel', 1990, 850]];
+    const shopMix = { 's-suva': { n: 46, hours: [8, 20], items: [0, 1, 2, 3, 4, 5, 6] }, 's-nadi': { n: 58, hours: [5, 23], items: [0, 2, 3, 6, 1] }, 's-kiosk': { n: 22, hours: [9, 18], items: [0, 1, 2, 5] } };
+    const cashiers = { 's-suva': ['Alex Morgan', 'Ines Duarte'], 's-nadi': ['Tevita Fifita', 'Mele Tupou'], 's-kiosk': ['Noor Rahman'] };
+    const tills = { 's-suva': ['Till 1', 'Till 2'], 's-nadi': ['Till 1'], 's-kiosk': ['Till 1'] };
+    const events = []; const days = []; let sid = 0;
+    for (let back = 34; back >= 0; back--) {
+      const d = addDays(today, -back); const dow = new Date(`${d}T12:00:00`).getDay();
+      for (const [site, mx] of Object.entries(shopMix)) {
+        const row = { site_id: site, business_date: d, sales: 0, gross: 0, tax: 0, refunds: 0, refund_tax: 0, refund_count: 0, voids: 0, void_amount: 0, void_tax: 0, tenders: {}, hours: {}, tills: {} };
+        const nowH = back === 0 ? new Date(now).getHours() : 24;
+        const n = Math.round(mx.n * (dow === 0 ? 0.7 : dow === 6 ? 1.25 : 1) * (0.85 + rnd() * 0.3) * (back === 0 ? Math.max(0, Math.min(1, (nowH - mx.hours[0]) / (mx.hours[1] - mx.hours[0]))) : 1));
+        for (let i = 0; i < n; i++) {
+          sid++; const h = mx.hours[0] + Math.floor(rnd() * (mx.hours[1] - mx.hours[0] + 1)); const lines = [];
+          const k = 1 + Math.floor(rnd() * 2.4);
+          for (let j = 0; j < k; j++) { const it = items[mx.items[Math.floor(rnd() * mx.items.length)]]; const qty = 1 + Math.floor(rnd() * 2.2);
+            const price = site === 's-nadi' && it[0] === 'cb' ? 550 : it[4]; const disc = rnd() < 0.06 ? Math.round(price * qty * 0.1) : 0; const gross = price * qty - disc; const tax = Math.round(gross * 15 / 115);
+            lines.push({ item_uid: it[0], sku: it[1], name: it[2], cat: it[3], qty, gross, tax, net: gross - tax, discount: disc, promo: 0, manual: disc, cost: it[5] * qty }); }
+          const total = lines.reduce((s, l) => s + l.gross, 0); const tax = lines.reduce((s, l) => s + l.tax, 0);
+          const method = rnd() < 0.58 ? 'card' : rnd() < 0.93 ? 'cash' : 'credit';
+          const who = cashiers[site][Math.floor(rnd() * cashiers[site].length)];
+          events.push({ event_id: `e${sid}`, kind: 'sale', site_id: site, business_date: d, payload: { sale_id: sid, hour: h, total, tax, tenders: { [method]: total }, cashier: { name: who }, till: { name: tills[site][i % tills[site].length] }, lines } });
+          row.sales++; row.gross += total; row.tax += tax; row.hours[h] = (row.hours[h] || 0) + total; row.tenders[method] = (row.tenders[method] || 0) + total;
+          if (rnd() < 0.02) { const l = lines[0]; sid++;
+            events.push({ event_id: `r${sid}`, kind: 'refund', site_id: site, business_date: d, payload: { refund_id: sid, sale_id: sid - 1, hour: h, method, amount: l.gross, tax: l.tax, cashier: { name: who }, lines: [{ item_uid: l.item_uid, sku: l.sku, name: l.name, cat: l.cat, qty: l.qty, gross: l.gross, tax: l.tax, cost: l.cost }] } });
+            row.refunds += l.gross; row.refund_tax += l.tax; row.refund_count++; row.tenders[method] -= l.gross; }
+        }
+        if (back === 3 && site === 's-suva' && events.length) { const last = events.filter((e) => e.kind === 'sale' && e.site_id === site && e.business_date === d).pop();
+          if (last) { events.push({ event_id: `v${last.payload.sale_id}`, kind: 'void', site_id: site, business_date: d, payload: { sale_id: last.payload.sale_id, total: last.payload.total, tax: last.payload.tax } });
+            row.voids++; row.void_amount += last.payload.total; row.void_tax += last.payload.tax; row.hours[last.payload.hour] -= last.payload.total; const m = Object.keys(last.payload.tenders)[0]; row.tenders[m] -= last.payload.total; } }
+        if (back > 0) for (const tl of tills[site]) row.tills[tl] = { closed: !(back === 1 && site === 's-kiosk'), variance: back === 1 && site === 's-suva' && tl === 'Till 2' ? -450 : 0 };
+        days.push(row);
+      }
+    }
+    const stockRows = [];
+    const qty = { cb: [240, 36, 18, 30], sun: [60, 41, 22, 15], wat: [1200, 180, 260, 96], kava: [80, 26, 60, null], sulu: [45, 22, 14, 8], towel: [0, 38, 12, 3], pillow: [120, 15, 40, null] };
+    const reorder = { cb: [0, 24, 24, 12], sun: [0, 12, 10, 8], wat: [0, 60, 80, 40], kava: [0, 10, 10, 0], sulu: [0, 8, 6, 4], towel: [0, 10, 6, 6], pillow: [0, 6, 12, 0] };
+    const order = ['s-wh', 's-suva', 's-nadi', 's-kiosk'];
+    for (const it of items) order.forEach((site, i) => { const q = qty[it[0]][i]; if (q == null) return;
+      stockRows.push({ site_id: site, key: it[0], sku: it[1], name: it[2], category: it[3], qty: q, reorder: reorder[it[0]][i], cost: it[5], as_of: t(40) }); });
+    const devices = [['p-s1', 'SUVA-TILL-1', 's-suva', 'till', 2], ['p-s2', 'SUVA-TILL-2', 's-suva', 'till', 3], ['p-so', 'SUVA-OFFICE', 's-suva', 'shop_office', 9], ['p-n1', 'NADI-TILL-1', 's-nadi', 'till', 1],
+      ['p-k1', 'KIOSK-TILL-1', 's-kiosk', 'till', 60 * 3 + 10], ['d1', 'HQ-FRONT-01', 's-wh', 'head_office', 4]]
+      .map(([id, name, site, role, ago_], i) => ({ device_id: id, name, site_id: site, role, last_push_at: t(ago_), last_seq: 1000 + i * 137, retired: false, last_seen: t(ago_), version: '2.13.0', received: 1000 + i * 137, gaps: 0,
+        till: role === 'till' ? (id === 'p-s2' ? 'Till 2' : 'Till 1') : undefined }));
+    const id = (first) => (people.find((p) => p.name.startsWith(first)) || {}).id;
+    const boss = (people.find((p) => p.role === 'owner') || {}).id || id('Sam');
+    const ppl = [[boss, 'owner', true, []], [id('Alex'), 'area_manager', false, ['s-suva', 's-kiosk']], ['u-tevita', 'shop_manager', false, ['s-nadi']], [id('Priya'), 'accounts', true, []],
+      [id('Mele'), 'cashier', false, ['s-nadi']], [id('Noor'), 'cashier', false, ['s-kiosk']], [id('Ines'), 'cashier', false, ['s-suva']]].filter((x, i, a) => x[0] && a.findIndex((y) => y[0] === x[0]) === i);
+    const nm = (uid) => (uid === 'u-tevita' ? 'Tevita Fifita' : (people.find((p) => p.id === uid) || {}).name || '');
+    const roles = JSON.parse(JSON.stringify(ROLE_DEFAULTS));
+    const accessControl = { me: { role: 'owner', perms: ROLE_DEFAULTS.owner, all_shops: true, owner_level: true, manage: true }, keys: PERMS.map((p) => p[0]), roles, defaults: ROLE_DEFAULTS,
+      people: ppl.map(([uid, role, allShops, s]) => ({ user_id: uid, name: nm(uid), member_role: uid === boss ? 'owner' : (people.find((p) => p.id === uid) || {}).role || (uid === id('Alex') ? 'admin' : 'member'), role, exceptions: uid === 'u-tevita' ? { costs: true } : {},
+        all_shops: allShops, sites: s, programs: { [id('Priya')]: ['accounting', 'payroll', 'invoices'], [id('Mele')]: ['pos'], [id('Noor')]: ['pos'], [id('Ines')]: ['pos', 'bookings'], 'u-tevita': ['pos', 'accounting'] }[uid] || null })),
+      history: [{ id: 3, at: t(60 * 26), actor: boss, target: 'u-tevita', what: 'access.person', why: 'Tevita may see margins at Nadi', after: { role: 'shop_manager' } },
+        { id: 2, at: t(60 * 50), actor: boss, target: id('Alex'), what: 'access.person', why: 'Alex looks after Suva and the kiosk', after: { role: 'area_manager' } },
+        { id: 1, at: t(60 * 24 * 6), actor: boss, what: 'group', why: 'Setting up the shops', after: { structure: 'one_company' } }] };
+    return { shops: { today, sites, devices, days, events, eventsFrom: addDays(today, -34), stock: stockRows, acks: [], costs: true, group: { structure: 'one_company', pricing: 'undecided' },
+      me: { role: 'owner', perms: ROLE_DEFAULTS.owner, all_shops: true, manage: true } }, accessControl };
+  }
   // ---------------------------------------------------------------- one page
-  const VIEWS = { overview, people, applications, communications, devices, security, monitoring, billing, settings };
+  const VIEWS = { overview, shops: shopsPage, people, applications, communications, devices, security, monitoring, billing, settings };
   /** The main area's HTML for state { sec, tab, q, branch, role, person, pc, billForm, more }. */
   function render(model, ctx, state) {
     if (!ctx.admin) return '';   // staff see none of it
@@ -930,7 +1479,8 @@
    *         slot(name, el): the host fills its own part, afterRender(state) }.
    */
   function create(root, host) {
-    const state = { sec: 'overview', tab: '', q: '', branch: '', role: '', person: '', pc: '', billForm: null, billWait: null, more: false, adding: null };
+    const state = { sec: 'overview', tab: '', q: '', branch: '', role: '', person: '', pc: '', billForm: null, billWait: null, more: false, adding: null,
+      shop: '', day: '', viewAs: '', rfrom: '', rto: '', rsite: '', rby: '', siteEdit: '', siteForm: null, accessPerson: '', accessForm: null };
     const $ = (s) => root.querySelector(s);
     function draw({ focus = false, keep = false } = {}) {
       if (host.beforeRender) host.beforeRender(state);
@@ -952,7 +1502,7 @@
     }
     function open(target, tab) {
       const [sec, t] = resolve(tab ? `${target}:${tab}` : target);
-      Object.assign(state, { sec, tab: t, q: '', branch: '', role: '', person: '', pc: '', more: false, adding: null }); if (sec !== 'billing') state.billForm = null;
+      Object.assign(state, { sec, tab: t, q: '', branch: '', role: '', person: '', pc: '', more: false, adding: null, shop: '', siteEdit: '', siteForm: null, accessPerson: '', accessForm: null }); if (sec !== 'billing') state.billForm = null;
       draw({ focus: true });
     }
     root.addEventListener('click', (e) => {
@@ -961,19 +1511,20 @@
       if ((x = el('[data-cc-nav]'))) { open(x.dataset.ccNav); return; }
       if ((x = el('[data-cc-more]'))) { state.more = !state.more; draw({ focus: true }); return; }
       if ((x = el('[data-cc-go]'))) { open(x.dataset.ccGo); return; }
-      if ((x = el('[data-cc-tab]'))) { Object.assign(state, { tab: x.dataset.ccTab, q: '', person: '', pc: '', adding: null }); draw(); const again = root.querySelector(`[data-cc-tab="${state.tab}"]`); if (again) again.focus(); return; }
+      if ((x = el('[data-cc-shop]'))) { state.shop = x.dataset.ccShop; draw({ focus: true }); return; }
+      if ((x = el('[data-cc-tab]'))) { Object.assign(state, { tab: x.dataset.ccTab, q: '', person: '', pc: '', adding: null, shop: '', siteEdit: '', siteForm: null, accessPerson: '', accessForm: null }); draw(); const again = root.querySelector(`[data-cc-tab="${state.tab}"]`); if (again) again.focus(); return; }
       if ((x = el('[data-cc-person]'))) { state.person = x.dataset.ccPerson; draw({ focus: true }); return; }
       if ((x = el('[data-cc-pc]'))) { state.pc = x.dataset.ccPc; draw({ keep: true }); const again = root.querySelector('[data-cc-pc][aria-expanded="true"]'); if (again) again.focus(); return; }
       if ((x = el('[data-cc-act]'))) { host.act(x.dataset.ccAct, { ...x.dataset }, x, null); }
     });
     root.addEventListener('input', (e) => {
       const f = e.target.closest('[data-cc-filter]');
-      if (f && f.tagName === 'INPUT') { state[f.dataset.ccFilter] = f.value; draw({ keep: true }); }
+      if (f && f.tagName === 'INPUT' && f.type !== 'date') { state[f.dataset.ccFilter] = f.value; draw({ keep: true }); }
     });
     root.addEventListener('change', (e) => {
-      const f = e.target.closest('[data-cc-filter]'); if (f && f.tagName === 'SELECT') { state[f.dataset.ccFilter] = f.value; draw({ keep: true }); return; }
+      const f = e.target.closest('[data-cc-filter]'); if (f && (f.tagName === 'SELECT' || f.type === 'date')) { state[f.dataset.ccFilter] = f.value; draw({ keep: true }); return; }
       const v = e.target.closest('[data-cc-view]'); if (v) { host.act('view-mode', { mode: v.dataset.ccView }, v, null); return; }
-      const af = e.target.closest('[data-cc-form="add"], [data-cc-form="access"]');
+      const af = e.target.closest('[data-cc-form="add"], [data-cc-form="access"], [data-cc-form="accessperson"]');
       if (af) { accessChange(af, e.target); return; }
       const bf = e.target.closest('[data-cc-form="billing"]');
       if (bf && e.target.type === 'number' && /^u_/.test(e.target.name || '')) {   // a new number of people ticks that program
@@ -1004,6 +1555,20 @@
       const typed = {}; f.querySelectorAll('input[type=number]').forEach((i) => { typed[i.name.slice(2)] = i.value; });
       return { mods: mods.includes('plus') ? mods.filter((m) => m !== 'basic') : mods, users, typed, tills, people: Math.max(1, ...Object.values(users)), period: d.get('period') === 'yearly' ? 'yearly' : 'monthly', start: d.get('start') === 'now' ? 'now' : 'later' };
     }
+    if (f.dataset.ccForm === 'roles') {
+      const roles = {}; for (const [r] of ROLES.slice(1)) { roles[r] = {}; for (const [k] of PERMS) roles[r][k] = d.get(`p_${r}_${k}`) === 'on'; }
+      return { roles, why: String(d.get('why') || '').trim() };
+    }
+    if (f.dataset.ccForm === 'accessperson') {
+      const exceptions = {}; for (const [k] of PERMS) { const v = d.get(`x_${k}`); if (v === 'on' || v === 'off') exceptions[k] = v === 'on'; }
+      const allShops = d.get('shops') === 'all';
+      return { id: f.dataset.id, role: String(d.get('role') || 'cashier'), exceptions, allShops, sites: allShops ? [] : all('site'),
+        programs: d.get('progmode') === 'some' ? all('prog').filter((x) => PERSON_PROGS.some((p) => p[0] === x)) : null, why: String(d.get('why') || '').trim() };
+    }
+    if (f.dataset.ccForm === 'site') return { id: f.dataset.id || null, name: String(d.get('name') || '').trim(), code: String(d.get('code') || '').trim().toUpperCase(), kind: String(d.get('kind') || 'shop'),
+      timezone: String(d.get('timezone') || '') || null, dayEnd: d.get('day_end') === 'till_close' ? 'till_close' : 'midnight', companyName: String(d.get('company_name') || '').trim(), why: String(d.get('why') || '').trim() };
+    if (f.dataset.ccForm === 'group') return { structure: d.get('structure') === 'separate_companies' ? 'separate_companies' : 'one_company', pricing: ['addon_per_shop', 'higher_plan'].includes(d.get('pricing')) ? d.get('pricing') : 'undecided', why: String(d.get('why') || '').trim() };
+    if (f.dataset.ccForm === 'pcjoin') return { id: f.dataset.id, name: f.dataset.name || '', site: String(d.get('site') || ''), role: ['till', 'shop_office', 'head_office'].includes(d.get('role')) ? d.get('role') : 'till' };
     if (f.dataset.ccForm === 'add' || f.dataset.ccForm === 'access') {
       const levels = {}; for (const a of AREA_IDS) levels[a] = Math.max(0, Math.min(3, parseInt(d.get(`lv_${a}`), 10) || 0));
       const out = { id: f.dataset.id, programs: d.get('progmode') === 'some' ? all('prog').filter((x) => PERSON_PROGS.some((p) => p[0] === x)) : null, levels };
@@ -1043,6 +1608,12 @@
       <small>Riyeser never asks for your password with a code. Keep your password to yourself.</small></body></html>`);
     doc.close();
     setTimeout(() => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch { /* printing isn't available here */ } setTimeout(() => fr.remove(), 60000); }, 50);
+  }
+  /** Save a file from the page (a CSV): the browser's own download, or Riyeser Central's save box. */
+  function download(name, text) {
+    if (typeof document === 'undefined') return;
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' })); a.download = name;
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   }
   function actions(cc, h) {
     let seq = 0; let poll = null;
@@ -1111,6 +1682,44 @@
           const f = readForm(form); if (f.programs && !f.programs.length) { h.toast('Tick at least one program, or choose “Every program the business has”.'); return; }
           await h.api.setPersonAccess(f); await done('Saved. Linked programs use it the next time they check, within a few minutes.'); return;
         }
+        // ---- Shops and People → Access (each change is checked again by Riyeser online)
+        if (name === 'shop-ack') { await h.api.shopsAck({ key: data.key }); await done('Marked as seen. Nothing at the shop changed.'); return; }
+        if (name === 'shop-csv' || name === 'stock-csv') {
+          const m = h.model() || {}; const sh = shopsAs(m.shops || {}, m.accessControl, st.viewAs); const tw = taxWord((m.business || {}).country);
+          const today = sh.today || isoDay(Date.now());
+          let csv; let file;
+          if (name === 'shop-csv') { const by = REPORT_BY.some((x) => x[0] === st.rby) ? st.rby : 'shop'; const from = st.rfrom || addDays(today, -6); const to = st.rto || today;
+            csv = reportCsv(shopReport(sh.events, by, { site: st.rsite || '', from, to }, Object.fromEntries((sh.sites || []).map((s) => [s.id, s.name]))), by, { costs: !!sh.costs, tax: tw }); file = `Shops by ${by} ${from} to ${to}.csv`; }
+          else { const { sites, items } = stockMatrix(sh); csv = `\ufeff${[['Product', 'Code', ...sites.map((s) => s.name), 'All'], ...items.map((it) => [it.name, it.sku || '', ...sites.map((s) => (it.at[s.id] ? it.at[s.id].qty : '')), sites.reduce((n, s) => n + Number((it.at[s.id] || {}).qty || 0), 0)])].map((r) => r.map(csvCell).join(',')).join('\r\n')}\r\n`; file = `Stock at every shop ${today}.csv`; }
+          if (h.download) await h.download(file, csv); else download(file, csv);
+          h.toast(`Saved ${file}.`); return;
+        }
+        if (name === 'site-edit') { st.siteEdit = data.id || 'new'; st.siteForm = null; cc.draw({ focus: true }); return; }
+        if (name === 'site-close') { st.siteEdit = ''; st.siteForm = null; cc.draw({ focus: true }); return; }
+        if (name === 'site-save') { const f = readForm(form); st.siteForm = { error: '' };
+          if (!f.name) st.siteForm.error = 'Type the shop’s name.'; else if (!/^[A-Z0-9]{2,8}$/.test(f.code)) st.siteForm.error = 'A short code is 2 to 8 letters or numbers, like NADI.'; else if (f.why.length < 3) st.siteForm.error = 'Say why, in a few words. It goes in the history.';
+          if (st.siteForm.error) { cc.draw({ keep: true }); return; }
+          try { await h.api.siteSave(f); } catch (e) { st.siteForm.error = (e && e.message) || 'Couldn’t save it. Try again.'; cc.draw({ keep: true }); return; }
+          st.siteEdit = ''; st.siteForm = null; await done(f.id ? 'Saved. Each PC at the shop picks it up the next time it sends.' : `${f.name} is added. Now join its PCs to it.`); return; }
+        if (name === 'group-save') { const f = readForm(form); if (f.why.length < 3) { h.toast('Say why, in a few words. It goes in the history.'); return; }
+          await h.api.groupSave(f); await done('Saved.'); return; }
+        if (name === 'pcjoin-save') { const f = readForm(form); if (!f.site) { h.toast('Choose the shop first.'); return; }
+          const r = await h.api.pcJoin(f); await done(r && r.handedOver ? `${f.name} is joined, and it starts sending its sales.` : `${f.name} is joined. It starts sending once Riyeser Central on it has the key (it fetches it by itself).`); return; }
+        if (name === 'pc-leave') {
+          if (!(await h.confirm({ title: `Take ${data.name || 'this PC'} out of its shop?`, body: 'Riyeser online stops taking its sales at once. Anything it hasn’t sent stays safe on the PC until it joins a shop again.', ok: 'Take it out' }))) return;
+          await h.api.pcLeave({ id: data.id, why: `Took ${data.name || 'a PC'} out of its shop` }); await done(`${data.name || 'The PC'} is out of its shop.`); return; }
+        if (name === 'roles-save') { const f = readForm(form); if (f.why.length < 3) { h.toast('Say why, in a few words. It goes in the history.'); return; }
+          const cur = ((h.model() || {}).accessControl || {}).roles || ROLE_DEFAULTS; let n = 0;
+          for (const [r, perms] of Object.entries(f.roles)) if (PERMS.some(([k]) => !!(cur[r] || {})[k] !== perms[k])) { await h.api.accessRoleSave({ role: r, perms, why: f.why }); n++; }
+          await done(n ? 'Saved. It applies straight away, on every device.' : 'Nothing changed.'); return; }
+        if (name === 'access-person') { st.accessPerson = data.id || ''; st.accessForm = null; cc.draw({ focus: true }); return; }
+        if (name === 'accessperson-save') { const f = readForm(form); st.accessForm = { why: f.why, error: '' };
+          if (f.why.length < 3) st.accessForm.error = 'Say why, in a few words. It goes in the history.';
+          else if (!f.allShops && !f.sites.length && f.role !== 'owner') st.accessForm.error = 'Tick at least one shop, or choose Every shop.';
+          else if (f.programs && !f.programs.length) st.accessForm.error = 'Tick at least one program, or choose “Every program the business has”.';
+          if (st.accessForm.error) { cc.draw({ keep: true }); return; }
+          try { await h.api.accessPersonSave(f); } catch (e) { st.accessForm.error = (e && e.message) || 'Couldn’t save it. Try again.'; cc.draw({ keep: true }); return; }
+          st.accessPerson = ''; st.accessForm = null; await done('Saved. It applies straight away, on every device, and it’s in the history.'); return; }
         if (name === 'person-save') { const f = readForm(form); await h.api.setAccess(f); await done('Saved. It applies straight away, on every device.'); return; }
         if (name === 'person-remove') {
           if (!(await h.confirm({ title: `Remove ${data.name || 'this person'} from the business?`, body: 'They lose access on all their devices straight away. Their old messages and records stay.', ok: 'Remove' }))) return;
@@ -1214,7 +1823,9 @@
       seats: { included: 3, used: people.length, users: { plus: 6, payroll: 4, bookings: 9, calls: people.length }, tills: full ? 3 : 1 }, billing: 'monthly', checked_at: t(3) };
     const exts = [{ extension: '100', name: 'Front desk · Harbour Street', type: 'group', members: 4 }, ...people.map((p, i) => ({ extension: p.ext, name: p.name, type: 'person', registered: i === 5 ? 0 : 1, desk_phones: 1, app_users: i < 2 ? 1 : 0, dnd: i === 3 }))];
     const phones = people.map((p, i) => ({ mac: `00156500000${i}`, vendor: i % 2 ? 'Grandstream' : 'Yealink', model: i % 2 ? 'GRP2602' : 'T33G', extension: p.ext, assigned: true, registered: i !== 5, last_registered: t(i === 5 ? 190 : 1), name: p.name, location: (branches.find((b) => b.people.includes(p.id)) || {}).name }));
+    const ms = sampleShops(now, people);
     return {
+      ...ms,
       business: { name: 'Sample Trading Co', code: 'RIY-7K3M-Q2', legal_name: 'Sample Trading Co Pty Ltd', tax_number: '12 345 678 901', address: '4 Harbour Street', phone: '(02) 5550 0142', email: 'office@sampletrading.example', country: 'Australia', require_approval: true },
       me: { id: 'u-sam', name: 'Sam Carter', email: 'sam@sampletrading.example', role: 'owner' },
       people, branches, pcs,
@@ -1240,6 +1851,7 @@
 
   return { SECTIONS, OLD_ADMIN_MAP, PLANNED, JOBS, MODS, FREE, PERSON_PROGS, AREAS, PRESETS, JOB_PRESET, presetOf, AUDIT, esc, resolve, viewMode, sections, tabsOf, needConnection, needsYou, badges, perProgram, auditLine,
     navHtml, barHtml, render, create, actions, readForm, planFrom, commsFrom, sample, sampleSeats, progName, jobName, firstTab, ago, day, money,
+    PERMS, ROLES, ROLE_DEFAULTS, REPORT_BY, DEMO_SHOP_ACTS, demoShopsAct, taxWord, shopReport, reportCsv, shopNeeds, shopsAs, dayFigures, stockMatrix, moveIdeas, sampleShops,
     // for Riyeser Central's own screens (cc-phones.js): the same pieces, so they look the same
     ui: { esc, plural, pill, btn, empty, panel, note, ic, tn, planned, ago, stat, kvRow, checkLine, phoneChecks, phonesHere, phoneLabel, commsAdd, commsCheck, commsSites, FIXES, TONE } };
 });

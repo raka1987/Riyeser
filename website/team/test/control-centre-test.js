@@ -12,7 +12,7 @@ const out = process.argv[2] || '';
 // Riyeser Link Chat's Management is only about the chat (owner, 3 Dec 2026): plans, billing, programs and PCs are in
 // Riyeser home and Riyeser Central, so Applications, Devices, Monitoring, Billing and Online connections
 // aren't here.
-const PAGES = [['overview', ''], ['people', 'everyone'], ['people', 'licences'], ['people', 'codes'], ['people', 'requests'], ['communications', 'overview'], ['communications', 'extensions'], ['communications', 'phones'], ['communications', 'groups'], ['communications', 'calls'],
+const PAGES = [['overview', ''], ['shops', 'today'], ['shops', 'reports'], ['shops', 'stock'], ['shops', 'pcs'], ['shops', 'sync'], ['people', 'access'], ['people', 'everyone'], ['people', 'licences'], ['people', 'codes'], ['people', 'requests'], ['communications', 'overview'], ['communications', 'extensions'], ['communications', 'phones'], ['communications', 'groups'], ['communications', 'calls'],
   ['security', 'overview'], ['security', 'audit'], ['settings', 'organisation'], ['settings', 'branches'], ['settings', 'view']];
 const layout = () => {
   const bad = []; const root = document.querySelector('#mgopen'); const main = root.querySelector('.cc-main');
@@ -53,14 +53,14 @@ const layout = () => {
     }
     if (w === 390) {
       assert.ok(await pg.isHidden('#mgopen .cc-nav') && await pg.isVisible('#mgopen .cc-bar') && await pg.isHidden('#lknav'), '390: the Control centre\'s own bottom bar, not Riyeser Link\'s');
-      assert.deepStrictEqual(await pg.$$eval('#mgopen .cc-bar button span', (x) => x.map((e) => e.textContent)), ['Home', 'People', 'Communications', 'Security', 'Settings', 'Chats']);
+      assert.deepStrictEqual(await pg.$$eval('#mgopen .cc-bar button span', (x) => x.map((e) => e.textContent)), ['Home', 'Shops', 'People', 'Communications', 'Security', 'Settings', 'Chats'], 'Shops: the demo business has shops');
       await pg.click('#mgopen .cc-bar [data-cc-nav="people"]'); assert.strictEqual(await h1(pg), 'People');
       await pg.click('#mgopen .cc-bar [data-cc-nav="security"]'); assert.strictEqual(await h1(pg), 'Security');
       if (false) assert.deepStrictEqual(await pg.$$eval('#mgopen .cc-more [data-cc-nav]', (x) => x.map((e) => e.dataset.ccNav)), ['applications', 'communications', 'devices', 'security', 'monitoring', 'billing', 'settings']);
       await pg.click('#mgopen .cc-bar [data-cc-nav="overview"]'); assert.strictEqual(await h1(pg), 'Overview');
       await pg.click('#mgopen .cc-bar [data-cc-act="link"]'); await pg.waitForSelector('#lknav button'); assert.ok(!(await pg.$('#mgopen')) && await pg.isVisible('#lknav'), '390: Chats goes back to Riyeser Link Chat, with its own bar');
     } else {
-      assert.deepStrictEqual(await pg.$$eval('#mgopen .cc-menu button span', (x) => x.map((e) => e.textContent)), ['Overview', 'People', 'Communications', 'Security', 'Settings']);
+      assert.deepStrictEqual(await pg.$$eval('#mgopen .cc-menu button span', (x) => x.map((e) => e.textContent)), ['Overview', 'Shops', 'People', 'Communications', 'Security', 'Settings'], 'Shops: the demo business has shops');
       assert.ok(await pg.isHidden('#side'), `${w}: the chat list makes way for the Control centre's menu`);
       await pg.click('#mgopen .cc-backlink'); await pg.waitForSelector('#msgs'); assert.ok(await pg.isVisible('#side'), `${w}: "Riyeser Link" goes back to the chat`);
     }
@@ -146,7 +146,8 @@ const layout = () => {
   // 10. billing is the owner's: an admin has no Billing and sees no amounts; staff have no Control centre at all
   { const pg = await start(1366, 768, { as: 'u-sam' }); await unlock(pg);
     assert.ok(!(await pg.$('#mgopen [data-cc-nav="billing"]')) && !(await pg.$('#coplan')), 'admin: no Billing in the menu, no Billing & plan tile');
-    for (const [s, t] of PAGES.filter((p) => p[0] !== 'billing')) { await go(pg, s, t); assert.ok(!/US\$\s?\d/.test(await pg.textContent('#mgopen')), `admin: no amounts in ${s} ${t}`); }
+    // (Shops shows takings to whoever People → Access lets see reports, an admin included: the server decides, multishop-test.sql)
+    for (const [s, t] of PAGES.filter((p) => p[0] !== 'billing' && p[0] !== 'shops')) { await go(pg, s, t); assert.ok(!/US\$\s?\d/.test(await pg.textContent('#mgopen')), `admin: no amounts in ${s} ${t}`); }
     await pg.close();
     const st = await start(1366, 768, { as: 'u-jordan' });
     await st.evaluate(() => window.RiyeserTeam.setNav('manage')); await st.waitForTimeout(300);

@@ -54,8 +54,10 @@ function stub(sc) {
   window.api = { on() {}, call: async (name, ...args) => { calls.push([name, ...args]); const f = A[name]; return JSON.parse(JSON.stringify(f ? f(...args) ?? null : null)); } };
 }
 const SIZES = [[1366, 768], [1280, 720], [390, 844]];
-const PAGES = [['overview', ''], ['people', 'everyone'], ['people', 'requests'], ['applications', 'plan'], ['applications', 'thispc'], ['communications', 'overview'], ['communications', 'extensions'], ['communications', 'phones'], ['communications', 'groups'], ['communications', 'calls'],
-  ['devices', 'pcs'], ['devices', 'updates'], ['devices', 'backups'], ['security', 'overview'], ['security', 'audit'], ['monitoring', ''], ['billing', ''], ['settings', 'organisation'], ['settings', 'branches'], ['settings', 'online'], ['settings', 'thispc'], ['settings', 'view']];
+const PAGES = [['overview', ''], ['shops', 'today'], ['shops', 'reports'], ['shops', 'stock'], ['shops', 'pcs'], ['shops', 'sync'], ['people', 'access'], ['people', 'everyone'], ['people', 'requests'], ['applications', 'plan'], ['applications', 'thispc'], ['communications', 'overview'], ['communications', 'extensions'], ['communications', 'phones'], ['communications', 'groups'], ['communications', 'calls'],
+  ['devices', 'pcs'], ['devices', 'updates'], ['devices', 'backups'], ['security', 'overview'], ['security', 'audit'], ['monitoring', ''], ['billing', ''], ['settings', 'organisation'], ['settings', 'branches'], ['settings', 'online'], ['settings', 'thispc'], ['settings', 'view']]
+  .filter(([s]) => CC.sections({ admin: true, owner: true, biz: true, host: 'central' }).some((x) => x.id === s));   // Communications is hidden while Link Office is redesigned (3 Dec 2026)
+const MENU = CC.sections({ admin: true, owner: true, biz: true, host: 'central' }).map((x) => x.label);
 /** Nothing wider than the window, no page scrolling sideways, no text cut off (ellipsis and boxes that scroll by themselves are fine). */
 const layout = () => {
   const bad = []; const root = document.querySelector('#ccroot'); const main = document.querySelector('#ccmain');
@@ -104,18 +106,43 @@ const go = (pg, s, t) => pg.evaluate(([s, t]) => window.RiyeserCentralHome.contr
     }
     if (tag === 390) {
       check(await pg.isHidden('.cc-nav') && await pg.isVisible('.cc-bar'), '390: the bottom bar replaces the left menu');
-      check((await pg.$$eval('.cc-bar button span', (x) => x.map((e) => e.textContent))).join() === 'Home,People,Link,More', '390: Home, People, Link, More');
-      await pg.click('.cc-bar [data-cc-more]'); check((await pg.$$eval('.cc-more [data-cc-nav]', (x) => x.map((e) => e.dataset.ccNav))).join() === 'applications,communications,devices,security,monitoring,billing,settings', '390: More has the rest');
+      check((await pg.$$eval('.cc-bar button span', (x) => x.map((e) => e.textContent))).join() === 'Home,Shops,People,Link,More', '390: Home, Shops, People, Link, More');
+      await pg.click('.cc-bar [data-cc-more]'); check((await pg.$$eval('.cc-more [data-cc-nav]', (x) => x.map((e) => e.dataset.ccNav))).join() === CC.sections({ admin: true, owner: true, biz: true, host: 'central' }).map((x) => x.id).filter((x) => !['overview', 'people'].includes(x)).join(), '390: More has the rest');
       await pg.click('.cc-more [data-cc-nav="devices"]'); check((await pg.textContent('#ccbody h1')) === 'Devices', '390: More → Devices');
     } else {
-      check((await pg.$$eval('.cc-menu button span', (x) => x.map((e) => e.textContent))).join() === 'Overview,People,Applications,Communications,Devices,Security,Monitoring,Billing,Settings', `${tag}: the left menu`);
+      check((await pg.$$eval('.cc-menu button span', (x) => x.map((e) => e.textContent))).join() === MENU.join(), `${tag}: the left menu`);
     }
     check(!errs.length, `${tag}: no script errors: ${errs.join(' | ')}`); await pg.close();
   }
+  // 1b. Shops and People → Access (multi-shop step A): one shop, the report's filters, Mark as seen, a person's access
+  for (const size of [SIZES[0], SIZES[2]]) {
+    const { pg, errs } = await open(b, owner, size); const tag = size[0]; await unlock(pg);
+    await go(pg, 'shops', 'today'); await pg.click('.cc-sh-card[data-cc-shop="s-nadi"]'); await pg.waitForTimeout(150);
+    check((await pg.textContent('#ccbody h1')) === 'Nadi Airport', `${tag}: a shop card opens that shop`);
+    let bad = await pg.evaluate(layout); check(!bad.length, `${tag}: one shop: ${bad.join('; ')}`);
+    if (out) await pg.screenshot({ path: path.join(out, `ui-shops-shop-${tag}.png`) });
+    await pg.click('[data-cc-shop=""]'); await pg.waitForTimeout(100); check((await pg.textContent('#ccbody h1')) === 'Shops', `${tag}: back to all shops`);
+    const ack = await pg.$('[data-cc-act="shop-ack"]'); if (ack) { await ack.click(); await pg.waitForTimeout(150);
+      check(await pg.evaluate(() => window.__calls.some((c) => c[0] === 'admin:act' && c[1] === 'shopsAck' && /^(quiet|out|open|gap):/.test(c[2].key))), `${tag}: Mark as seen → admin:act shopsAck`); }
+    await go(pg, 'shops', 'reports'); await pg.selectOption('[data-cc-filter="rby"]', 'category'); await pg.waitForTimeout(120);
+    check(/Category/.test(await pg.textContent('.cc-sh-rep thead')) && /Total/.test(await pg.textContent('.cc-sh-rep tbody')), `${tag}: Group by category, with a total row`);
+    bad = await pg.evaluate(layout); check(!bad.length, `${tag}: report by category: ${bad.join('; ')}`);
+    if (out) await pg.screenshot({ path: path.join(out, `ui-shops-report-category-${tag}.png`) });
+    await go(pg, 'people', 'access'); await pg.click('[data-cc-act="access-person"][data-id="u-tevita"]'); await pg.waitForTimeout(150);
+    check(await pg.isVisible('[data-cc-form="accessperson"]'), `${tag}: Change opens a person's access`);
+    bad = await pg.evaluate(layout); check(!bad.length, `${tag}: a person's access: ${bad.join('; ')}`);
+    if (out) await pg.screenshot({ path: path.join(out, `ui-access-person-${tag}.png`), fullPage: false });
+    await pg.click('[data-cc-form="accessperson"] button.cc-btn:not(.s)'); await pg.waitForTimeout(120);
+    check(/Say why/.test(await pg.textContent('[data-cc-form="accessperson"] .cc-err')), `${tag}: no reason, no save`);
+    await pg.fill('[data-cc-form="accessperson"] [name=why]', 'Tevita now looks after Nadi'); await pg.click('[data-cc-form="accessperson"] button.cc-btn:not(.s)'); await pg.waitForTimeout(200);
+    const sent = await pg.evaluate(() => window.__calls.filter((c) => c[0] === 'admin:act' && c[1] === 'accessPersonSave').pop());
+    check(sent && sent[2].id === 'u-tevita' && sent[2].why === 'Tevita now looks after Nadi' && sent[2].sites.includes('s-nadi'), `${tag}: Save → admin:act accessPersonSave with the reason`);
+    check(!errs.length, `${tag} shops: no script errors: ${errs.join(' | ')}`); await pg.close();
+  }
   // 2. keyboard, changes ask first, Escape goes back, Lock now
   { const { pg, errs } = await open(b, owner, SIZES[0]); await unlock(pg);
-    await pg.focus('.cc-menu button.on'); await pg.keyboard.press('ArrowDown'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(150);
-    check((await pg.textContent('#ccbody h1')) === 'People', 'keyboard: arrow down and Enter open People');
+    await pg.focus('.cc-menu button.on'); await pg.keyboard.press('ArrowDown'); await pg.keyboard.press('ArrowDown'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(150);
+    check((await pg.textContent('#ccbody h1')) === 'People', 'keyboard: arrow down (past Shops) and Enter open People');
     check(await pg.evaluate(() => document.activeElement && document.activeElement.id === 'cc-title'), 'keyboard: the page heading takes the focus');
     await pg.keyboard.press('Tab'); check(await pg.evaluate(() => { const a = document.activeElement; const o = getComputedStyle(a); return !!a.closest('#ccbody') && (o.outlineStyle !== 'none' || a.matches(':focus-visible')); }), 'keyboard: Tab moves into the page with a visible focus');
     await go(pg, 'devices', 'pcs'); await pg.click('[data-cc-act="pc-remove"][data-id="d7"]'); await pg.waitForSelector('dialog.askdlg[open]');
@@ -129,7 +156,7 @@ const go = (pg, s, t) => pg.evaluate(([s, t]) => window.RiyeserCentralHome.contr
     const dj = await pg.evaluate(() => window.__calls.filter((c) => c[0] === 'admin:act').pop());
     check(dj[1] === 'decideJoin' && dj[2].approve === true && dj[2].job === 'sales' && dj[2].id === 'r1' && dj[2].branches.join() === 'b-ng', `Approve → decideJoin with the job and branch (${JSON.stringify(dj)})`);
     // billing: Buy now; only PayPal's approval leaves the window (the main process opens it)
-    await go(pg, 'billing', ''); await pg.click('[data-cc-act="bill-add"]'); await pg.check('#cc-billform input[value=estimate]'); await pg.waitForSelector('#cc-billform input[name=start]');
+    await go(pg, 'billing', ''); await pg.click('[data-cc-act="bill-add"][data-mode="programs"]'); await pg.check('#cc-billform input[value=estimate]'); await pg.waitForSelector('#cc-billform input[name=start]');
     await pg.check('#cc-billform input[name=start][value=now]'); await pg.waitForSelector('[data-cc-duenow]');
     check(/Charged today when you pay: US\$20\.00/.test(await pg.textContent('[data-cc-duenow]')), 'Buy now says what is charged today');
     await pg.click('#cc-billform button.cc-btn:not(.s)'); await pg.waitForSelector('.cc-wait');
@@ -158,9 +185,10 @@ const go = (pg, s, t) => pg.evaluate(([s, t]) => window.RiyeserCentralHome.contr
   // 4. no internet: this PC's sections, and a plain note on the rest; staff still refused
   for (const size of [SIZES[0], SIZES[2]]) { const { pg, errs } = await open(b, { linked: true, role: 'owner', offline: true }, size); const tag = size[0];
     await pg.click('#adminbtn'); await pg.waitForSelector('#admunf'); await pg.fill('#admunf [name=password]', 'pw'); await pg.click('#admunf .btn:not(.s)'); await pg.waitForSelector('#ccroot:not([hidden]) h1'); await pg.waitForTimeout(200);
-    check(/No internet right now.*These sections need a connection: People, Communications, Billing\..*Everything about this PC still works\./s.test(await pg.textContent('#ccbody')), `${tag} offline: Overview says which sections need a connection`);
+    const offList = CC.needConnection({ admin: true, owner: true, biz: true, host: 'central', online: false }).join(', ');
+    check(new RegExp(`No internet right now.*These sections need a connection: ${offList}\\..*Everything about this PC still works\\.`, 's').test(await pg.textContent('#ccbody')), `${tag} offline: Overview says which sections need a connection (${offList})`);
     if (out) await pg.screenshot({ path: path.join(out, `ui-offline-overview-${tag}.png`) });
-    for (const [s, t, re] of [['people', '', /People needs an internet connection/], ['communications', '', /Communications needs an internet connection/], ['billing', '', /Billing needs an internet connection/], ['devices', 'pcs', /The list of PCs needs an internet connection/]]) {
+    for (const [s, t, re] of [['people', '', /People needs an internet connection/], ['shops', 'today', /Shops needs an internet connection/], ['billing', '', /Billing needs an internet connection/], ['devices', 'pcs', /The list of PCs needs an internet connection/]]) {
       await go(pg, s, t); check(re.test(await pg.textContent('#ccbody')), `${tag} offline: ${s} says it needs a connection`); const bad = await pg.evaluate(layout); check(!bad.length, `${tag} offline ${s}: ${bad.join('; ')}`); }
     await go(pg, 'devices', 'updates'); await pg.waitForSelector('#ccbody #adm-updates table'); check(/Riyeser Payroll.*Update ready/s.test(await pg.textContent('#adm-updates')), `${tag} offline: this PC's updates still show`);
     check(await pg.isDisabled('#adm-updates input[name=updwhen]'), `${tag} offline: the update setting can't be changed without a sign-in`);

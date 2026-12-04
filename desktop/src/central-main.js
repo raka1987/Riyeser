@@ -683,6 +683,8 @@ function registerIpc() {
   const admin = new AdminLock({ readCompany: () => online.readCompany(appData), isDemo: demoOn,
     savedRole: () => { const c = store.get('online-role', null); return c && on.session && c.email === on.session.user.email ? { ws: c.ws, email: c.email, role: c.role } : null; },
     deviceId: () => { try { return on.deviceId(); } catch { return null; } }, openExternal: (u) => shell.openExternal(u),
+    // multi-shop: this PC joined to a shop: its program (the company file) gets the shop and its own sync key
+    shopJoin: async (r) => { if (!localApp) throw new Error('no program'); await localApp.ensure(); return localApp.request('shop/join', { method: 'POST', body: { ...r, url: on.config ? (on.config() || {}).url : undefined } }); },
     makeOnline: () => new online.Online({ store: memoryStore(store), fetchFn: (u, o) => net.fetch(u, o), appData, appVersion: app.getVersion(), deviceName: os.hostname() }) });
   handle('admin:state', () => admin.state());
   handle('admin:unlock', (email, password) => admin.unlock(email, password));

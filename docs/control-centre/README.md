@@ -100,3 +100,24 @@ connections, removing the licence) stays locked until a full sign-in. Staff are 
    called `autoHtml` was lost in a merge, with the "When to install updates" settings). It is restored here.
 9. **In Central, printing a receipt, bank transfer and refunds are still on riyeser.com/link.** Central has the plan,
    receipts list, PayPal payment, Manage in PayPal and Cancel.
+
+## Multi-shop steps 0 and A (owner's decisions, 4 Dec 2026)
+
+**Shops** (after Overview) and **People → Access**, in Central and on riyeser.com/link (there only for a business with
+shops). View only: nothing here changes a sale or stock; approvals that change data come in later steps.
+
+| Screen | What it shows |
+|---|---|
+| Shops → Today | Takings per shop and all shops together (with GST/VAT from the country, refunds, voids taken off), sales by hour, how customers paid, tills closed and balanced, and **Needs you** (a quiet PC, missing events, a till out or not closed, low stock): each line can be marked as seen. Opens on today once a shop has sold, else yesterday. A shop card opens that shop. |
+| Shops → Reports | The till's own grouped reports (by product, category, cashier, shop, hour) across the shops you may see, with dates, a shop filter, a total row and a CSV with the same rows. `shopReport` is `pos_insights._grouped`; `desktop/test/fixtures/multishop-report-vectors.json` (made by `tests/test_multishop.py` on `feat/multishop-pos`) proves the totals match. |
+| Shops → Stock | Stock at every shop and the warehouse, low and spare marked; "Move spare stock" suggestions, display only. |
+| Shops → Shops & PCs | The group (one company or separate companies, recorded only), the pricing placeholder (not wired to billing), each shop's code, time zone and day end (midnight or till close), and joining each PC to a shop as a till, the shop's office or head office. Joining this PC hands its program the shop and its own sync key (`/online/api/shop/join`). |
+| Shops → Sync | Each PC: its shop, when it last sent, how many events arrived, quiet or missing. |
+| People → Access | The five roles (Owner, Area manager, Shop manager, Cashier, Accounts) with switches (owners only), everyone's role, shops, per-person exceptions and programs, the safety rules, and the history (who, when, why). |
+
+The server decides (`website/team/team-chat.sql`, "Multi-shop, steps 0 and A"): `shops_overview`, `shops_events`,
+`shops_stock` give each person only their shops and costs only if allowed; `access_*`, `site_*`, `shop_group_save`
+check the safety rules; tills send through `sync_push` with their own token. Tests: `desktop/test/control-centre-shops.test.js`,
+`website/team/test/multishop-test.sql`, the Shops and Access pages in `desktop/test/ui/control-centre-ui.js` and
+`website/team/test/control-centre-test.js`. Demo mode: made-up Suva Central, Nadi Airport, Beach Kiosk and a Warehouse,
+with "See it as" to check what each person sees.

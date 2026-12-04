@@ -22,6 +22,18 @@
   email invoices (SEC-010); Finance, Sales and Support can't change Riyeser's own billing and bank details (SEC-011:
   only the HQ Owner can). `rules-test.sql` covers SEC-009/010/011 too (the Billing entity: Finance refused, the Owner's
   change in force straight away, the same again writes nothing, the HQ history has who, when, before and after).
+- `multishop-test.sql`: multi-shop steps 0 and A (same set-up; ends with `ALL MULTI-SHOP TESTS PASSED`). The group
+  (one company or separate companies, the pricing placeholder: owners only, a reason every time), shops with their own
+  day end and time zone, joining PCs to shops (the PC's sync token shown once, only its hash kept, unreadable), the five
+  roles as the owner decided them, per-person exceptions, shops and programs, and the safety rules (only an owner gives
+  owner level, nobody raises their own access, nobody gives what they don't have, the business's owner always has
+  everything); the history (who, when, why, before and after) can't be changed even with the database's powers;
+  `sync_push` (signed out, the PC's own token): new, already had (counted once), refused with the reason (another
+  shop's event, a reused number, a different event with a used id, a date far from today), a removed PC refused at
+  once; events can't be changed or deleted; the rollups (takings, voids off the right payment, tills, stock); what each
+  person may read (an area manager only their shops, a cashier no costs anywhere, accounts every shop with costs, the
+  row rules and column rights the same), and another business sees and changes nothing. `security-test.sql` lists
+  `sync_push` among the reviewed functions a signed-out visitor may run.
 - `demo-test.js` and `signin-test.js` (Playwright): build the site (`node website/build-combined.mjs`), serve
   `website/public` on port 8090, then run them with node. The tests use the main address, /link/;
   `oldaddress-test.js` checks the old address, /team/, still works (`?signup`, `?join=`, a sign-in link's `#...`).
