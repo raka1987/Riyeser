@@ -1,0 +1,27 @@
+{% from "_macros.html" import flashes %}
+{#- Sign in with a Riyeser account (views/auth.py: account_*): the two-step code, choosing a business, or no business yet. -#}
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in with Riyeser · {{ product.app }}</title><link rel="stylesheet" href="{{ url_for('static', filename='tokens.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}"></head>
+<body class="{{ product.cls }}"><div class="login">
+<img class="login-wm" src="{{ url_for('static', filename='logo-wordmark.svg') }}" width="103" height="32" alt="Riyeser">
+<div class="brand" style="color:var(--ink);padding:0 0 10px"><img class="logo logo-i" src="{{ url_for('static', filename='icons/' ~ product.icon ~ '.svg') }}" alt=""><div>Sign in with Riyeser<small>{{ email }}</small></div></div>
+{{ flashes() }}
+{% if step == 'code' %}
+<p class="muted">Your Riyeser account has two-step sign-in. Type the 6-digit code from your authenticator app.</p>
+<form method="post" action="{{ url_for('auth.account_code') }}">
+  <label for="acct-code">Two-step code</label><input id="acct-code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required autofocus>
+  <button class="btn pri" style="margin-top:18px;width:100%;justify-content:center">Continue</button>
+</form>
+{% elif step == 'choose' %}
+<p class="muted">You're in more than one business. Which one is this PC for? (You can change it later in Riyeser Central.)</p>
+<form method="post" action="{{ url_for('auth.account_choose') }}">
+  {% for b in businesses %}<label class="pick" style="display:block;margin:8px 0"><input type="radio" name="ws" value="{{ b.workspace_id }}" required{% if loop.first %} checked{% endif %}> <b>{{ b.name or 'Unnamed business' }}</b>{% if b.company_code %} <small class="muted">{{ b.company_code }}</small>{% endif %}<small style="display:block" class="muted">You're {{ 'the owner' if b.role == 'owner' else ('an admin' if b.role == 'admin' else 'a member') }}</small></label>{% endfor %}
+  <button class="btn pri" style="margin-top:14px;width:100%;justify-content:center">Link this PC and sign in</button>
+</form>
+{% elif step == 'none' %}
+<p>Your Riyeser account isn't in a business yet.</p>
+<ul class="muted"><li><b>Your own business:</b> finish setting it up on <a href="https://riyeser.com/link/?signup" target="_blank" rel="noopener">riyeser.com</a>, then sign in here again.</li>
+<li><b>Working for someone:</b> ask the owner to invite you (Link Chat → Management → People), accept the invitation, then sign in here.</li></ul>
+{% endif %}
+<p style="text-align:center;margin:16px 0 0"><a href="{{ url_for('auth.login') }}">Back to sign in</a></p>
+</div></body></html>
