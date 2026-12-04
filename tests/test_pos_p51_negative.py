@@ -1,6 +1,6 @@
 """POS 2.13.0, the owner's decision (4 Dec 2026): stock can't go below zero unless the product (or the business
 default) allows it, or an administrator overrides that one sale with their PIN and a reason (recorded). Enforced by the
-server. New company files block; upgraded files keep "Sell anyway?" until an administrator chooses in POS setup.
+server. Every company file blocks, new or upgraded from 2.12.0 (the owner: "update all"; no "Sell anyway?" any more).
 Synthetic data only."""
 import pytest
 
@@ -124,18 +124,35 @@ def test_only_an_administrator_changes_the_settings(two):
     assert q(two, "SELECT COUNT(*) FROM audit_log WHERE action='stock_negative_setting'")[0][0] == 1
 
 
-def test_an_upgraded_file_keeps_sell_anyway_until_an_admin_chooses(two):
+def test_an_upgraded_file_blocks_like_a_new_one_and_asks_nothing(two):
+    """The owner (4 Dec 2026): no current users, so every file blocks by default; no notice to choose."""
+    from riyeser import stock_policy as SP
     with two["app"].app_context():
         db = get_db()
-        db.execute("UPDATE company SET pos_negative_stock=NULL")
+        db.execute("UPDATE company SET pos_negative_stock=NULL")      # as a 2.12.0 file is before the upgrade runs
+        assert SP.mode(db) == "block"                                 # treated as Block straight away
         db.commit()
     r = two["cass"].post("/pos/sale", json=body(two)).get_json()
-    assert r["confirm_key"] == "sell_anyway"
-    assert "New in 2.13.0: selling below zero" in two["admin"].get("/pos/setup").get_data(as_text=True)
-    assert two["cass"].post("/pos/sale", json=dict(body(two), sell_anyway=True)).get_json()["ok"]
-    two["admin"].post("/pos/setup/negative-stock", data={"negative_stock": "block"})
-    assert "New in 2.13.0: selling below zero" not in two["admin"].get("/pos/setup").get_data(as_text=True)
-    assert not two["cass"].post("/pos/sale", json=dict(body(two, 1), sell_anyway=True)).get_json()["ok"]
+    assert not r["ok"] and r["approval"]["action"] == "stock" and r.get("confirm_key") != "sell_anyway"
+    assert not two["cass"].post("/pos/sale", json=dict(body(two), sell_anyway=True)).get_json()["ok"]
+    page = two["admin"].get("/pos/setup").get_data(as_text=True)
+    assert "New in 2.13.0" not in page and "Sell anyway" not in page and "Blocked (the standard setting)" in page
+    with two["app"].app_context():
+        db = get_db()
+        SP.ensure_schema(db)                                          # opening the file sets it for good
+        db.commit()
+    assert q(two, "SELECT pos_negative_stock FROM company")[0][0] == "block"
+    # the product page offers the 2.13.0 choice only (no "Never sell more than is in stock" box any more)
+    page = two["admin"].get(f"/inventory/{two['g']}/edit").get_data(as_text=True)
+    assert 'name="allow_negative"' in page and "block_oversell" not in page
+    # an administrator's choice of Allow is kept when the file is opened again
+    two["admin"].post("/pos/setup/negative-stock", data={"negative_stock": "allow"})
+    with two["app"].app_context():
+        db = get_db()
+        SP.ensure_schema(db)
+        db.commit()
+    assert q(two, "SELECT pos_negative_stock FROM company")[0][0] == "allow"
+    assert on_hand(two) == 2
 
 
 def test_adjustments_cant_go_below_zero(two):

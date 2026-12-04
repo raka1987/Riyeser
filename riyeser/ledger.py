@@ -420,9 +420,9 @@ class StockShort(PostingError):
 def check_stock(db, lines, sell_anyway=False, location_id=None, legacy=False):
     """Refuse a sale of more stock than is on hand. With a location (a till's), what counts is what's at that location:
     an item sold out there is short even if another has some.
-    2.13.0 (stock_policy.py): once the business setting is chosen (new files: Block), a product that may not go below
-    zero is refused outright (StockShort.shorts lists them; only an administrator's override lets the sale through).
-    Until then (an upgraded file), and for online orders (legacy=True): the 2.12.0 rules, below."""
+    2.13.0 (stock_policy.py): a product that may not go below zero (every file blocks unless an administrator chose
+    Allow) is refused outright (StockShort.shorts lists them; only an administrator's override lets the sale through).
+    Online orders (legacy=True, already paid) keep the 2.12.0 rules below, so a paid order is never lost."""
     from . import stock_policy
     m = None if legacy else stock_policy.mode(db)
     if m is not None:

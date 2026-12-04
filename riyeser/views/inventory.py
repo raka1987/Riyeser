@@ -152,15 +152,7 @@ MAX_PHOTO = 1_500_000  # bytes, after the browser has shrunk it
 
 
 def _save_negative(db, iid, f):
-    """Selling below zero (2.13.0, riyeser/stock_policy.py): only an administrator changes it. Before the business
-    setting is chosen (an upgraded file), the 2.12.0 tick box "Never sell more than is in stock" works as before."""
-    from ..stock_policy import mode
-    if mode(db) is None:
-        if "block_oversell_shown" in f or "block_oversell" in f:
-            never = 1 if f.get("block_oversell") else 0
-            db.execute("UPDATE items SET block_oversell=?, allow_negative=CASE WHEN ?=1 THEN 0 WHEN allow_negative=0"
-                       " THEN NULL ELSE allow_negative END WHERE id=?", (never, never, iid))
-        return
+    """Selling below zero (2.13.0, riyeser/stock_policy.py): only an administrator changes it."""
     if g.user["role"] != "admin" or "allow_negative" not in f:
         return
     v = {"": None, "1": 1, "0": 0}.get(f.get("allow_negative"), None)

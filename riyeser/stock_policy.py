@@ -7,10 +7,10 @@ A sale, or any other stock movement, that would take a product below zero at its
     (who asked, which administrator, the product, the quantity, what was in stock, the reason and the time).
 
 company.pos_negative_stock
-  'block'  refuse (new company files start here)
-  'allow'  allow (a product can still say Never)
-  NULL     a file upgraded from 2.12.0 or older, until an administrator chooses in POS setup: the old behaviour
-           (the till asks "Sell anyway?", and a product ticked "Never sell more than is in stock" is refused).
+  'block'  refuse: every company file, new or upgraded from 2.12.0 (the owner, 4 Dec 2026: "update all"; there is no
+           longer a "Sell anyway?" at the till, and nothing to choose after upgrading)
+  'allow'  allow (a product can still say Never); only an administrator chooses this in POS setup
+  NULL     treated as 'block' (an upgraded file is set to 'block' when it is opened)
 items.allow_negative
   NULL = the business setting, 1 = allow, 0 = never (2.12.0's "Never sell more than is in stock" becomes 0).
 
@@ -28,7 +28,10 @@ ITEM_CHOICES = {"": "Use the business setting", "1": "Allow selling below zero",
 def ensure_schema(db):
     have = {r["name"] for r in db.execute("PRAGMA table_info(company)")}
     if "pos_negative_stock" not in have:
-        db.execute("ALTER TABLE company ADD COLUMN pos_negative_stock TEXT")   # NULL: upgraded file, not chosen yet
+        db.execute("ALTER TABLE company ADD COLUMN pos_negative_stock TEXT")
+    # every file blocks unless an administrator has chosen Allow (an upgraded 2.12.0 file no longer warns first)
+    db.execute("UPDATE company SET pos_negative_stock='block' WHERE pos_negative_stock IS NULL"
+               " OR pos_negative_stock NOT IN ('block','allow')")
     have = {r["name"] for r in db.execute("PRAGMA table_info(items)")}
     if "allow_negative" not in have:
         db.execute("ALTER TABLE items ADD COLUMN allow_negative INTEGER")
@@ -45,7 +48,7 @@ def ensure_schema(db):
 def mode(db):
     r = db.execute("SELECT pos_negative_stock FROM company WHERE id=1").fetchone()
     m = r[0] if r else None
-    return m if m in MODES else None
+    return m if m in MODES else "block"     # not set (an upgraded file before it is saved): block
 
 
 def set_mode(db, m, user):
@@ -54,7 +57,7 @@ def set_mode(db, m, user):
         raise ValueError("Choose Block or Allow.")
     old = mode(db)
     db.execute("UPDATE company SET pos_negative_stock=? WHERE id=1", (m,))
-    audit(db, "stock_negative_setting", f"{old or 'warn (2.12.0)'} -> {m} by {user['username']}")
+    audit(db, "stock_negative_setting", f"{old} -> {m} by {user['username']}")
 
 
 def allowed(item, m):
@@ -117,9 +120,9 @@ def record(db, shorts, location_id, reason, source, ref, requested_by, approved_
 
 def guard_move(db, item_id, location_id, qty_out):
     """A movement other than a sale (an adjustment, a transfer) that would take stock below zero at a location is
-    refused under 'block' (or 'allow' when the product says Never). Nothing changes on an upgraded file not yet set."""
+    refused under 'block' (or 'allow' when the product says Never)."""
     m = mode(db)
-    if m is None or qty_out <= 0:
+    if qty_out <= 0:
         return
     from .ledger import PostingError
     shorts = [s for s in short_lines(db, [dict(item_id=item_id, qty=qty_out)], location_id)

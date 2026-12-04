@@ -507,7 +507,9 @@ def test_s18_email_invoice_quote_and_statements_with_pdf(client, app, smtp):
 
 
 # ------------------------------------------------------------------ S25, S40
-def test_s25_till_asks_before_selling_stock_you_dont_have(tmp_path, monkeypatch):
+def test_s25_till_refuses_stock_you_dont_have_unless_the_product_allows_it(tmp_path, monkeypatch):
+    """2.13.0 (the owner, 4 Dec 2026): every file blocks selling below zero; there is no "Sell anyway?" any more.
+    A product set to "Allow selling below zero" sells; one set to Never is refused even when the business allows."""
     from tests.test_pos_app import make
     app, c, _coffee = make(tmp_path, monkeypatch, "pos")
     with app.app_context():
@@ -518,24 +520,29 @@ def test_s25_till_asks_before_selling_stock_you_dont_have(tmp_path, monkeypatch)
                           " ('P','Pump',1,1,1000,?,?,?,?,500)", (acc["4-1000"], acc["5-1000"], acc["1-1300"], tc["GST"])
                           ).lastrowid
         L.stock_adjust(db, pump, "2026-11-01", 15, 500)
-        db.execute("UPDATE company SET pos_negative_stock=NULL")  # a file upgraded from 2.12.0 (new files block: 2.13.0)
+        db.execute("UPDATE company SET pos_negative_stock=NULL")  # a file upgraded from 2.12.0: blocks too
         db.commit()
     sale = {"method": "card", "lines": [{"item_id": pump, "qty": 16}]}
     r = c.post("/pos/sale", json=sale)
     d = r.get_json()
-    assert r.status_code == 409 and d["confirm_stock"] and "Only 15 Pump in stock" in d["error"] and "Sell anyway?" in d["error"]
-    assert c.post("/pos/sale", json=dict(sale, sell_anyway=True)).get_json()["ok"]
-    # an item set to never go below 0 is refused outright
+    assert r.status_code == 400 and "Only 15 in stock at Main" in d["error"] and d["approval"]["action"] == "stock"
+    assert not c.post("/pos/sale", json=dict(sale, sell_anyway=True)).get_json()["ok"]
     with app.app_context():
         db = get_db()
-        db.execute("UPDATE items SET block_oversell=1 WHERE id=?", (pump,))
+        db.execute("UPDATE items SET allow_negative=1 WHERE id=?", (pump,))
+        db.commit()
+    assert c.post("/pos/sale", json=sale).get_json()["ok"]
+    # the business allows, the product says Never: refused outright
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE company SET pos_negative_stock='allow'")
+        db.execute("UPDATE items SET allow_negative=0 WHERE id=?", (pump,))
         db.commit()
     d = c.post("/pos/sale", json=dict(sale, sell_anyway=True)).get_json()
-    assert not d["ok"] and not d["confirm_stock"] and "can&#39;t be sold below 0" not in d["error"]
-    assert "can't be sold below 0" in d["error"]
+    assert not d["ok"] and "Only 0 in stock at Main" in d["error"] and "&#39;" not in d["error"]
 
 
-def test_s40_invoice_warns_before_selling_stock_you_dont_have(client, app):
+def test_s40_invoice_refuses_stock_you_dont_have_unless_an_administrator_gives_a_reason(client, app):
     with app.app_context():
         db = get_db()
         acc, tc = ids(db)
@@ -543,12 +550,15 @@ def test_s40_invoice_warns_before_selling_stock_you_dont_have(client, app):
         pump = db.execute("INSERT INTO items (sku, name, is_sold, is_inventoried, sell_price, income_account_id,"
                           " expense_account_id, asset_account_id, buy_price) VALUES ('P','Pump',1,1,1000,?,?,?,500)",
                           (acc["4-1000"], acc["5-1000"], acc["1-1300"])).lastrowid
-        db.execute("UPDATE company SET pos_negative_stock=NULL")  # a file upgraded from 2.12.0 (new files block: 2.13.0)
+        db.execute("UPDATE company SET pos_negative_stock=NULL")  # a file upgraded from 2.12.0: blocks too
         db.commit()
     form = _inv_form(cust, [dict(item=pump, description="Pump", qty="2", price="10", account=acc["4-1000"], tax=tc["GST"])])
     r = client.post("/sale/new", data=form, headers={"Referer": "/sale/new"}, follow_redirects=True)
-    assert "Only 0 Pump in stock" in page(r)
-    client.post("/sale/new", data=dict(form, sell_anyway="1"))
+    assert "Only 0 in stock at Main" in page(r)
+    client.post("/sale/new", data=dict(form, sell_anyway="1"))              # no reason: still refused
+    with app.app_context():
+        assert get_db().execute("SELECT qty_on_hand FROM items WHERE id=?", (pump,)).fetchone()[0] == 0
+    client.post("/sale/new", data=dict(form, sell_anyway="1", sell_anyway_reason="Customer order"))
     with app.app_context():
         db = get_db()
         assert db.execute("SELECT qty_on_hand FROM items WHERE id=?", (pump,)).fetchone()[0] == -2

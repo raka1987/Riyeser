@@ -314,7 +314,7 @@ def stock_shorts_for(db, raw, user=None):
     lines = build_sale_lines(db, raw.get("lines"))
     till = valid_till(db, raw.get("till_id"))
     loc = till_location(db, till)
-    shorts = [x for x in SP.short_lines(db, lines, loc) if m is not None and not SP.allowed(x["item"], m)]
+    shorts = [x for x in SP.short_lines(db, lines, loc) if not SP.allowed(x["item"], m)]
     return shorts, loc, till, SP.fingerprint(shorts, loc, till, user["id"])
 
 
@@ -1419,7 +1419,7 @@ def sale():
         try:
             check_stock(db, lines, bool(data.get("sell_anyway")), location_id=loc)  # S25
         except StockShort as e:
-            if not e.shorts:          # an upgraded file still on the 2.12.0 rules: "Sell anyway?"
+            if not e.shorts:          # not reached since 2.13.0 (every file blocks or allows; no "Sell anyway?")
                 return jsonify(ok=False, error=str(e), confirm_stock=e.confirm,
                                confirm_key="sell_anyway" if e.confirm else None), 409
             stock_ok = stock_override(db, e, data, loc, till)   # 2.13.0: only an administrator, for this sale

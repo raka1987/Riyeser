@@ -67,7 +67,7 @@ def test_upgrade_takes_a_backup_first_and_keeps_the_data(old_file, tmp_path):
     # the data is as it was; 2.12.0 meanings carried over
     assert rows(old_file, "SELECT id, sku, qty_on_hand, block_oversell FROM items ORDER BY id") == before["items"]
     assert rows(old_file, "SELECT id, number, total FROM documents ORDER BY id") == before["docs"]
-    assert rows(old_file, "SELECT pos_negative_stock FROM company") == [(None,)]   # keeps "Sell anyway?" until chosen
+    assert rows(old_file, "SELECT pos_negative_stock FROM company") == [("block",)]   # blocks like a new file
     assert rows(old_file, "SELECT sku, allow_negative FROM items ORDER BY id") == [("A1", None), ("B1", 0)]
     st = dict(rows(old_file, "SELECT id, status FROM stock_transfers"))
     assert [st[i] for i, s in before["transfers"]] == [{"sent": "dispatched"}.get(s, s) for _, s in before["transfers"]]

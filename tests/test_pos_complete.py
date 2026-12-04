@@ -284,8 +284,8 @@ def test_sales_take_stock_from_the_tills_location_and_a_variant_sold_out_there_i
     with s["app"].app_context():
         db = get_db()
         nm = variant(db, s["tee"], "Navy", "M")
-        db.execute("UPDATE items SET block_oversell=1 WHERE id=?", (nm["id"],))
-        db.execute("UPDATE company SET pos_negative_stock=NULL")   # 2.12.0 rules (an upgraded file; new files block)
+        db.execute("UPDATE items SET block_oversell=1, allow_negative=0 WHERE id=?", (nm["id"],))
+        db.execute("UPDATE items SET allow_negative=1 WHERE id=?", (s["tea"],))   # 2.13.0: tea may go below zero
         db.commit()
     buy(s, nm["id"], 5, 1200)                      # 5 at Main
     branch = add_location(s, "Beach Kiosk")
@@ -296,11 +296,9 @@ def test_sales_take_stock_from_the_tills_location_and_a_variant_sold_out_there_i
         assert db.execute("SELECT location_id FROM pos_tills WHERE id=?", (kiosk,)).fetchone()[0] == branch
     # sold out at the kiosk (all 5 are at Main): refused there, even though the shop has 5
     r = c.post("/pos/sale", json={"method": "card", "till_id": kiosk, "lines": [{"item_id": nm["id"], "qty": 1}]})
-    assert r.status_code == 409 and "Beach Kiosk" in r.get_json()["error"] and not r.get_json()["confirm_stock"]
-    # tea isn't blocked: the till asks first, and selling anyway takes it below 0 at the kiosk only
-    r = c.post("/pos/sale", json={"method": "card", "till_id": kiosk, "lines": [{"item_id": s["tea"], "qty": 2}]})
-    assert r.status_code == 409 and r.get_json()["confirm_key"] == "sell_anyway"
-    r = c.post("/pos/sale", json={"method": "card", "till_id": kiosk, "sell_anyway": True,
+    assert r.status_code == 400 and "Beach Kiosk" in r.get_json()["error"] and r.get_json()["approval"]["action"] == "stock"
+    # tea is allowed below zero: it sells without asking, and only the kiosk goes below 0
+    r = c.post("/pos/sale", json={"method": "card", "till_id": kiosk,
                                   "lines": [{"item_id": s["tea"], "qty": 2}]}).get_json()
     assert r["ok"]
     # at the main till it sells, from Main
