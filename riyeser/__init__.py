@@ -89,7 +89,7 @@ def create_app(test_config=None):
         migrated = app.config.setdefault("_migrated_dbs", set())
         here = g.db_path or app.config["DATABASE"]
         if here not in migrated:
-            dbmod.migrate(db)
+            dbmod.migrate_safely(db, here)   # 2.13.0: a backup first, and all or nothing
             migrated.add(here)
         if uid:
             g.user = db.execute("SELECT * FROM users WHERE id=? AND active=1", (uid,)).fetchone()

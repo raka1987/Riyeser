@@ -168,6 +168,40 @@ LINKED = {
 }
 
 
+UPGRADE_MARK = "pos_2_13_0"   # data_fixes key: this file has been through the 2.13.0 upgrade (POS Phase 5.1)
+
+
+def needs_upgrade_backup(db):
+    """An existing company file that hasn't been opened by 2.13.0 yet (a new, empty file needs no backup)."""
+    tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if "company" not in tables or not db.execute("SELECT 1 FROM company").fetchone():
+        return False
+    if "data_fixes" not in tables:
+        return True
+    return not db.execute("SELECT 1 FROM data_fixes WHERE key=?", (UPGRADE_MARK,)).fetchone()
+
+
+def migrate_safely(db, path):
+    """POS 2.13.0 (Phase 5.1 f): before an existing file is upgraded for the first time, a backup copy is taken (in
+    the company's backups folder, under "Before 2.13.0"). If anything in the upgrade fails, that copy is put back,
+    so the file is never left half upgraded. Returns the backup's path (None when no backup was needed)."""
+    if not needs_upgrade_backup(db):
+        migrate(db)
+        return None
+    from . import backups
+    db.commit()
+    backup = backups.backup_now(path, folder=backups.folder_for(path) / "Before 2.13.0", keep=0)
+    try:
+        migrate(db)
+        audit(db, "upgrade", f"2.13.0: upgraded; a copy from before is in {backup}")
+        db.commit()
+    except Exception:
+        db.rollback()
+        backups.restore_over(backup, path)   # all or nothing: the file goes back to exactly what it was
+        raise
+    return backup
+
+
 def migrate(db):
     """Bring an older company file up to date. Safe to run repeatedly."""
     if "perms" not in {r["name"] for r in db.execute("PRAGMA table_info(users)")}:
@@ -396,6 +430,8 @@ def migrate(db):
     _pos_extras(db)  # POS 2.11: variants, stock locations and transfers, split bills, cash drawer, kitchen screen
     from .branding import ensure_schema as _branding
     _branding(db)  # Business details & branding: legal name, website, logo, footers (riyeser/branding.py)
+    db.execute("CREATE TABLE IF NOT EXISTS data_fixes (key TEXT PRIMARY KEY, done_at TEXT)")
+    db.execute("INSERT OR IGNORE INTO data_fixes (key, done_at) VALUES (?, datetime('now'))", (UPGRADE_MARK,))
     db.commit()
 
 
