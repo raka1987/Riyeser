@@ -181,9 +181,64 @@ def add_print_arg_to_pywebview(chromium=None):
 PRINT_ARG_LOG = []   # what add_print_arg_to_pywebview did (the window check reports it)
 
 
+def fit_size(width, height, screen_w, screen_h, min_size=None, margin=0.94):
+    """The window size that fits the usable screen (in the same units pywebview takes: Windows' scaled pixels),
+    never bigger than asked for, and the smallest size no bigger than the screen."""
+    w = max(1, min(int(width), int(screen_w * margin)))
+    h = max(1, min(int(height), int(screen_h * margin)))
+    if min_size:
+        min_size = (min(int(min_size[0]), w), min(int(min_size[1]), h))
+    return w, h, min_size
+
+
+def screen_work_area():
+    """The usable screen (above the taskbar) of the main display, in the scaled pixels pywebview sizes windows in,
+    or None when it can't be read (not Windows)."""
+    if os.name != "nt":
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+        user32 = ctypes.windll.user32
+        # read it in real pixels whatever this program's DPI setting is, then divide by Windows' scale (125%, 150%...)
+        old = None
+        try:
+            user32.SetThreadDpiAwarenessContext.restype = ctypes.c_void_p
+            user32.SetThreadDpiAwarenessContext.argtypes = [ctypes.c_void_p]
+            old = user32.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))   # per-monitor aware v2
+        except Exception:
+            pass
+        rect = wintypes.RECT()
+        ok = user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(rect), 0)   # SPI_GETWORKAREA
+        if old:
+            user32.SetThreadDpiAwarenessContext(ctypes.c_void_p(old))
+        if not ok:
+            return None
+        scale = 1.0
+        try:
+            scale = (ctypes.windll.shcore.GetScaleFactorForDevice(0) or 100) / 100.0
+        except Exception:
+            pass
+        if not old:   # couldn't switch to real pixels: Windows already gave scaled ones
+            scale = 1.0
+        return (rect.right - rect.left) / scale, (rect.bottom - rect.top) / scale
+    except Exception:
+        return None
+
+
 def new_window(webview_mod, title, url, print_box=True, **kw):
     """Every window this program opens. The Windows print box is set for all of them at once
-    (add_print_arg_to_pywebview); print_box is kept for the callers."""
+    (add_print_arg_to_pywebview); print_box is kept for the callers.
+
+    Windows open centred and fully on screen: on a laptop, or with display scaling at 125% or 150%, the usable
+    screen is often smaller than the 1360 x 860 asked for, and Windows then put the window top-left with the
+    bottom cut off. The size is shrunk to fit; with no x and y, pywebview centres it on the screen."""
+    if "width" in kw and "height" in kw and kw.get("x") is None and kw.get("y") is None:
+        area = screen_work_area()
+        if area:
+            kw["width"], kw["height"], ms = fit_size(kw["width"], kw["height"], area[0], area[1], kw.get("min_size"))
+            if ms:
+                kw["min_size"] = ms
     return webview_mod.create_window(title, url, **kw)
 
 
