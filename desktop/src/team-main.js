@@ -3,6 +3,7 @@
 // program is open. Closing the window keeps it running (Quit from the tray icon closes it). The unread count shows
 // on the taskbar icon, and an incoming call brings the window forward.
 const { app, BrowserWindow, Tray, Menu, shell, session, nativeImage, Notification } = require('electron');
+const { fitWindow } = require('./window-fit');   // open centred and fully on screen
 const path = require('path');
 
 const SITE = 'https://riyeser.com';
@@ -47,7 +48,7 @@ function offlinePage() {
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 1150, height: 780, minWidth: 380, minHeight: 500, title: NAME, show: !startHidden,
+    ...fitWindow({ width: 1150, height: 780, minWidth: 380, minHeight: 500 }), title: NAME, show: !startHidden,
     icon: icon(process.platform === 'win32' ? 'icon-team.ico' : 'icon-team.png'),
     webPreferences: { partition: 'persist:riyeser-team', contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false },
   });

@@ -8,6 +8,7 @@
 // How: the window shows https://riyeser.com/app/, but every riyeser.com file the app has a copy of is served from
 // inside this program; the internet is only used for the online account (Supabase) and things like web fonts.
 const { app, BrowserWindow, shell, session, Menu, dialog, net } = require('electron');
+const { fitWindow } = require('./window-fit');   // open centred and fully on screen
 const path = require('path');
 const fs = require('fs');
 
@@ -74,7 +75,7 @@ const getMode = () => js("(()=>{try{return localStorage.getItem('riyeser.mode')}
 function createWindow() {
   const s = readState();
   win = new BrowserWindow({
-    width: s.width || 1360, height: s.height || 880, x: s.x, y: s.y, minWidth: 380, minHeight: 500,
+    ...fitWindow({ width: 1360, height: 880, minWidth: 380, minHeight: 500 }, s),
     title: 'As Built', backgroundColor: '#172326', autoHideMenuBar: true, show: false,
     icon: path.join(__dirname, 'renderer', process.platform === 'win32' ? 'icon-services.ico' : 'icon-services.png'),
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true },

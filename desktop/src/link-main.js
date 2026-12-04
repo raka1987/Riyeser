@@ -4,6 +4,7 @@
 // keeps it running (Quit from the tray icon). Internal calls only: no outside numbers and no emergency calls.
 // It works only while Riyeser Link is on (trial or paid); everything is kept on this PC, so it runs with no internet.
 const { app, BrowserWindow, Tray, Menu, shell, ipcMain, powerSaveBlocker, powerMonitor, safeStorage, net, Notification, dialog, clipboard } = require('electron');
+const { fitWindow } = require('./window-fit');   // open centred and fully on screen
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -40,7 +41,7 @@ const startsWithWindows = () => app.getLoginItemSettings(LOGIN).openAtLogin;
 // ---------- log file (no passwords are ever written: the engine never logs them) ----------
 function createWindow() {
   win = new BrowserWindow({
-    width: 1100, height: 800, minWidth: 420, minHeight: 520, title: NAME, show: !startHidden,
+    ...fitWindow({ width: 1100, height: 800, minWidth: 420, minHeight: 520 }), title: NAME, show: !startHidden,
     icon: icon(process.platform === 'win32' ? 'icon-link.ico' : 'icon-link.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });

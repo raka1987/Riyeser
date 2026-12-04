@@ -7,6 +7,7 @@
 // stays in %APPDATA%\Desk Assistant (settings, backups); the library itself lives in a normal folder, by default
 // Documents\Riyeser Documents, or a shared office folder chosen in Settings.
 const { app, BrowserWindow, ipcMain, Tray, Menu, Notification, shell, dialog, nativeImage, nativeTheme, clipboard } = require('electron');
+const { fitWindow } = require('./window-fit');   // open centred and fully on screen
 const { registerInstalledApp, runUninstall } = require('./uninstall');
 const APP_INFO = { id: 'DeskAssistant', name: 'Riyeser Documents', publisher: 'Riyeser', pdfProgId: 'DeskAssistant.PDF', description: 'Scan, file and find the office\'s documents' };
 const NAME = APP_INFO.name;
@@ -175,7 +176,7 @@ function showSplash() {
 }
 const closeSplash = () => { if (splashWin && !splashWin.isDestroyed()) splashWin.close(); splashWin = null; };
 function createMain() {
-  mainWin = new BrowserWindow({ width: 1360, height: 860, minWidth: 360, minHeight: 560, title: NAME, icon: iconPath(), show: false, backgroundColor: '#f3f5fa',
+  mainWin = new BrowserWindow({ ...fitWindow({ width: 1360, height: 860, minWidth: 360, minHeight: 560 }), title: NAME, icon: iconPath(), show: false, backgroundColor: '#f3f5fa',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false } });
   mainWin.removeMenu();
   mainWin.once('ready-to-show', () => { mainWin.show(); closeSplash(); });
