@@ -109,8 +109,12 @@ class Agent:
     def _db(self):
         if self.connect:
             return self.connect(self.path)
+        import os
         import sqlite3
-        db = sqlite3.connect(self.path, timeout=30)
+        from pathlib import Path
+        if not os.path.isfile(self.path):   # no company file yet: never make an empty one (the program sets it up)
+            return None
+        db = sqlite3.connect(Path(self.path).resolve().as_uri() + "?mode=rw", uri=True, timeout=30)
         db.row_factory = sqlite3.Row
         return db
 
@@ -118,6 +122,8 @@ class Agent:
         """One round. Returns the number of seconds until the next one."""
         with self.lock:
             db = self._db()
+            if db is None:
+                return IDLE
             try:
                 return self._step(db)
             finally:

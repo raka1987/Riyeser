@@ -237,6 +237,12 @@ def test_paused_or_not_joined_sends_nothing(nz):
     assert srv.calls == 1
 
 
+def test_the_agent_never_makes_a_company_file(tmp_path):
+    path = tmp_path / "none-yet.db"
+    assert S.Agent(str(path), transport=FakeServer()).step() == S.IDLE
+    assert not path.exists(), "the program's first-run setup must still see no company file"
+
+
 def test_http_transport_offline_and_refused(nz):
     import urllib.error
 
