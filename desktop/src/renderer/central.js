@@ -575,6 +575,26 @@ document.addEventListener('click', (e) => {
 let versions = null;
 let updFailed = null;   // the last Update all that didn't finish: { ids, failed: [{ name, message, fix }] } (Try again, Get help)
 const updBoxes = () => ['#updates', '#updpbanner'].map((q) => $(q)).filter(Boolean);
+// 1.14.1 (owner): while Update all runs, each program's row says where it is (update-progress events), and keeps
+// "✓ Done (2.14.0)" or "Couldn't update" with Try again afterwards; rows being updated can't be pressed again.
+let updRows = {};
+const updBusyRow = (id) => !!updRows[id] && !['done', 'failed'].includes(updRows[id].stage);
+function updRowCell(id, usual) {
+  const p = updRows[id]; if (!p) return usual;
+  const [t, tone] = L9.updateRowState(p);
+  if (p.stage === 'failed' && p.reason !== 'waiting') return `<span class="bad">${esc(t)}</span> <button class="lnk" data-updone="${esc(id)}"${updating ? ' disabled' : ''}>Try again</button>${p.message ? `<small class="uwhy">${esc(p.message)}${p.fix ? ` ${esc(p.fix)}` : ''}</small>` : ''}`;
+  return `<span class="${tone || 'lbl'}">${esc(t)}</span>`;
+}
+const updAllText = () => L9.updateAllLabel(updRows, updating) || 'Update all';
+function updRowsPaint() {
+  for (const [id] of Object.entries(updRows)) {
+    document.querySelectorAll(`[data-updst="${id}"]`).forEach((c) => { c.innerHTML = updRowCell(id, c.innerHTML); });
+    // a row being updated (or done) has no Update button: it says where it is instead
+    document.querySelectorAll(`button[data-updone="${id}"]:not(.lnk)`).forEach((b) => { b.disabled = updating || updBusyRow(id); b.hidden = updBusyRow(id) || updRows[id].stage === 'done'; });
+  }
+  const label = updAllText();
+  document.querySelectorAll('button[data-updall]').forEach((b) => { b.textContent = label; b.disabled = updating || label === 'All up to date'; });
+}
 function updFailHtml(f) {
   const real = f.failed.filter((x) => x.reason !== 'waiting'); const wait = f.failed.filter((x) => x.reason === 'waiting');
   const title = real.length === 1 ? `${real[0].name} didn't update` : `${real.length} updates didn't finish`;
@@ -603,7 +623,7 @@ function renderUpdates() {
  */
 async function runUpdates(ids) {
   if (updating) return null;
-  updating = true; updFailed = null;
+  updating = true; updFailed = null; updRows = {};
   for (const box of updBoxes()) {
     box.hidden = false;
     box.innerHTML = '<div style="font-size:24px">⬇</div><div class="grow"><b data-updmsg>Getting ready…</b><div class="prog"><i data-updbar></i></div><div class="lbl">Your information is kept. Programs being updated will close for a moment.</div></div>';
@@ -622,7 +642,7 @@ async function runUpdates(ids) {
   } finally { updating = false; }
   // drawn now, not only after the next check: a check that fails (offline, GitHub busy) must never leave the banner on
   // its last "Downloading … 100%" (what Central 1.9.0 did)
-  renderUpdates(); renderHome(); if ($('#upddlg').open) renderUpdPanel();
+  renderUpdates(); renderHome(); if ($('#upddlg').open) renderUpdPanel(); renderAdminSection('updates'); updRowsPaint();
   await checkForUpdates(true);
   return r;
 }
@@ -635,10 +655,10 @@ function renderUpdPanel() {
   const rows = L9.updateRows({ versions: v, updates: upd.updates, ids: updIds(v), names: Object.fromEntries(programs.map((p) => [p.id, p.full || p.name])) });
   const n = rows.filter((r) => r.update).length; const line = L9.scheduleLine(auto);
   $('#updpbody').innerHTML = `<div class="tblwrap"><table class="tbl wide updtbl"><tr><th>Program</th><th>On this PC</th><th>Newest</th><th>Status</th><th></th></tr>
-    ${rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(r.installed || '—')}</td><td>${esc(r.newest || '—')}</td><td>${r.update ? '<span class="warn">Update available</span>' : r.newest ? '<span class="ok">Up to date</span>' : `<span class="lbl">${esc(r.status)}</span>`}</td>
-      <td>${r.update ? `<button class="btn sm s" data-updone="${esc(r.id)}"${updating ? ' disabled' : ''}>Update</button>` : ''}</td></tr>`).join('')}</table></div>
+    ${rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(r.installed || '—')}</td><td>${esc(r.newest || '—')}</td><td data-updst="${esc(r.id)}">${updRowCell(r.id, r.update ? '<span class="warn">Update available</span>' : r.newest ? '<span class="ok">Up to date</span>' : `<span class="lbl">${esc(r.status)}</span>`)}</td>
+      <td>${r.update && !updRows[r.id] ? `<button class="btn sm s" data-updone="${esc(r.id)}"${updating || updBusyRow(r.id) ? ' disabled' : ''}>Update</button>` : ''}</td></tr>`).join('')}</table></div>
     ${line ? `<p class="lbl updsched">${esc(line)} · <button class="lnk" data-updwhen>Change</button></p>` : ''}
-    <div class="row"><button class="btn sm s" data-updcheck${updating ? ' disabled' : ''}>Check now</button>${n ? `<button class="btn sm" data-updall${updating ? ' disabled' : ''}>Update all</button>` : ''}</div>
+    <div class="row"><button class="btn sm s" data-updcheck${updating ? ' disabled' : ''}>Check now</button>${n || Object.keys(updRows).length ? `<button class="btn sm" data-updall${updating || updAllText() === 'All up to date' ? ' disabled' : ''}>${esc(updAllText())}</button>` : ''}</div>
     <p class="lbl">${upd.checkedAt ? `Checked ${esc(whenAgo(upd.checkedAt))}. ` : ''}Your information is kept when a program updates.</p>`;
 }
 async function openUpdates() {
@@ -704,7 +724,7 @@ document.addEventListener('click', (e) => {
   if (e.target.closest('[data-updall]')) { safe(async () => { if (await askUpdate(null) === 'now') await runUpdates(null); }); return; }
   const one = e.target.closest('[data-updone]');
   if (one) { const id = one.dataset.updone; safe(async () => { if (await askUpdate([id]) === 'now') await runUpdates([id]); }); return; }
-  if (e.target.closest('[data-updcheck]')) { safe(async () => { versions = await bridge.call('central:versions', true); await checkForUpdates(true, false); renderUpdPanel(); }); return; }
+  if (e.target.closest('[data-updcheck]')) { if (!updating) updRows = {}; safe(async () => { versions = await bridge.call('central:versions', true); await checkForUpdates(true, false); renderUpdPanel(); }); return; }
   if (e.target.closest('[data-updwhen]')) { $('#upddlg').close(); openAdmin('updates'); return; }
   if (e.target.closest('[data-updretry]')) { const ids = updFailed && updFailed.ids; updFailed = null; safe(() => runUpdates(ids || null)); }
 });
@@ -716,9 +736,11 @@ async function checkForUpdates(force, quiet = true) {
   if (!quiet) toast(upd.updates.length ? `${upd.updates.length} update${upd.updates.length === 1 ? '' : 's'} available.` : upd.note || 'Everything is up to date.');
 }
 bridge.on('update-progress', (p) => {
+  if (p && p.id) { updRows[p.id] = { ...(updRows[p.id] || {}), ...p }; updRowsPaint(); }
   const tl = document.querySelector(`#tiles [data-tile="${p.id}"] .tl`);
-  if (tl && updatingIds.has(p.id)) tl.textContent = p.stage === 'downloading' ? `Updating… ${Math.round(p.pct * 100)}%` : p.stage === 'failed' ? 'Didn\'t update' : 'Updating…';
-  document.querySelectorAll('[data-updmsg]').forEach((m) => { m.textContent = L9.updateStep(p); });
+  if (tl && updatingIds.has(p.id)) tl.textContent = p.stage === 'downloading' ? `Updating… ${Math.round(p.pct * 100)}%` : p.stage === 'failed' ? 'Didn\'t update' : p.stage === 'done' ? `Updated${p.version ? ` to ${p.version}` : ''}` : p.stage === 'queued' ? 'Waiting…' : 'Updating…';
+  if (p.stage === 'queued') return;   // "Getting ready…" until the first one starts
+  document.querySelectorAll('[data-updmsg]').forEach((m) => { m.textContent = `${p.total > 1 ? `${updAllText()} ` : ''}${L9.updateStep(p)}`; });
   document.querySelectorAll('[data-updbar]').forEach((b) => { b.style.width = `${Math.round((p.stage === 'downloading' ? p.pct : 1) * 100)}%`; });
 });
 
@@ -1147,7 +1169,7 @@ async function renderAdminSection(sec) {
     const modeWhy = { outside: 'Installs after work hours', approve: 'Waits for an owner or admin to approve it', asap: 'Installs once it’s closed' };
     const waitWhy = (id) => (au.demo ? '' : (au.waiting && au.waiting[id]) || ((au.pending || []).some((p) => p.id === id) ? modeWhy[au.mode] || '' : ''));
     put('updates', `${autoHtml(au)}<div class="tblwrap"><table class="tbl wide"><tr><th>Program</th><th>On this PC</th><th>Latest</th><th></th></tr>${ids.map((id) => { const u = (upd.updates || []).find((x) => x.id === id);
-      return `<tr><td>${esc(nm(id))}</td><td>${esc(v.installed[id] || '—')}</td><td>${esc(v.latest[id] || '—')}</td><td${u && waitWhy(id) ? ` title="${esc(waitWhy(id))}"` : ''}>${u ? `<span class="warn">Update ready</span>${waitWhy(id) ? `<small class="uwhy">${esc(waitWhy(id))}</small>` : ''}` : v.latest[id] ? '<span class="ok">Up to date</span>' : ''}</td></tr>`; }).join('') || `<tr><td colspan="4" class="lbl">Versions show here once Central has checked.</td></tr>`}</table></div>
+      return `<tr><td>${esc(nm(id))}</td><td>${esc(v.installed[id] || '—')}</td><td>${esc(v.latest[id] || '—')}</td><td data-updst="${esc(id)}"${u && waitWhy(id) ? ` title="${esc(waitWhy(id))}"` : ''}>${updRowCell(id, u ? `<span class="warn">Update ready</span>${waitWhy(id) ? `<small class="uwhy">${esc(waitWhy(id))}</small>` : ''}` : v.latest[id] ? '<span class="ok">Up to date</span>' : '')}</td></tr>`; }).join('') || `<tr><td colspan="4" class="lbl">Versions show here once Central has checked.</td></tr>`}</table></div>
       <div class="row"><button class="btn sm s" id="admcheck">Check now</button><label class="inl">Updates channel <select id="admchan"${thisPcOnly ? ' disabled' : ''}><option value="stable"${v.channel === 'stable' ? ' selected' : ''}>Stable (recommended)</option><option value="early"${v.channel === 'early' ? ' selected' : ''}>Early access</option></select></label></div>
       <p class="lbl">${v.note ? `${esc(v.note)} ` : v.release ? `Release: ${esc(v.release)}. ` : ''}Early access gets new versions a little sooner, before everyone else.</p>`);
     $('#admcheck').onclick = () => safe(async () => { versions = await bridge.call('central:versions', true); await checkForUpdates(false, false); renderAdminSection('updates'); });
