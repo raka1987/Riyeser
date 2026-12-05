@@ -137,7 +137,13 @@ jobs:
             if (-not $setup) { throw "Missing installer: $($a.src)" }
             Start-Process -FilePath $setup.FullName -ArgumentList "/S" -Wait
             $hive = if ($a.machine) { "HKLM" } else { "HKCU" }
-            $entry = Get-ItemProperty "$($hive):\Software\Microsoft\Windows\CurrentVersion\Uninstall\*" | Where-Object DisplayName -like $a.name
+            # The installer can hand over to a second copy of itself and return before Windows lists the program,
+            # so look for up to a minute before calling it a failure (one release, 4 Dec 2026, failed on As Built this way).
+            $entry = $null
+            for ($i = 0; $i -lt 30 -and -not $entry; $i++) {
+              $entry = Get-ItemProperty "$($hive):\Software\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue | Where-Object DisplayName -like $a.name
+              if (-not $entry) { Start-Sleep -Seconds 2 }
+            }
             if (-not $entry) { throw "Not installed: $($a.name)" }
             Write-Host "OK:" $entry.DisplayName
             $versions += "$($entry.DisplayName)"
