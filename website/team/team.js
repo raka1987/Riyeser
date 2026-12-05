@@ -158,13 +158,18 @@
       async shopsEvents(ws, from, to) { return ok(await sb.rpc('shops_events', { ws, day_from: from, day_to: to })); },
       async shopsStock(ws) { return ok(await sb.rpc('shops_stock', { ws })); },
       async accessOverview(ws) { return ok(await sb.rpc('access_overview', { ws })); },
+      // shop linking by code: the codes, the PCs asking to link and the rules (owners, admins, people who manage people)
+      async linkOverview(ws) { return ok(await sb.rpc('link_overview', { ws })); },
       async shopsAct(ws, name, a) {
         const map = { shopsAck: ['shops_ack', { ws, key: a.key }],
           siteSave: ['site_save', { ws, site: a.id || null, code: a.code, name: a.name, kind: a.kind, timezone: a.timezone || null, day_end: a.dayEnd, company_name: a.companyName || null, why: a.why }],
           groupSave: ['shop_group_save', { ws, structure: a.structure, pricing: a.pricing, why: a.why }],
           pcJoin: ['site_device_join', { ws, device: a.id, site: a.site, role: a.role, this_pc: false }], pcLeave: ['site_device_remove', { ws, device: a.id, why: a.why }],
           accessRoleSave: ['access_role_save', { ws, role: a.role, perms: a.perms, why: a.why }],
-          accessPersonSave: ['access_person_save', { ws, person: a.id, role: a.role, exceptions: a.exceptions || {}, all_shops: !!a.allShops, site_ids: a.sites || [], programs: a.programs, why: a.why }] }[name];
+          accessPersonSave: ['access_person_save', { ws, person: a.id, role: a.role, exceptions: a.exceptions || {}, all_shops: !!a.allShops, site_ids: a.sites || [], programs: a.programs, why: a.why }],
+          linkCodeNew: ['site_link_code_new', { ws, site: a.site, why: a.why }],
+          linkDecide: ['link_request_decide', { ws, request: a.id, accept: !!a.accept, matching: a.accept ? a.matching : null, reason: a.accept ? null : a.reason }],
+          linkSettingsSave: ['link_settings_save', { ws, password_on: !!a.passwordOn, password: a.password || null, why: a.why }] }[name];
         if (!map) throw new Error('The Control centre can’t do that from here.');
         const r = ok(await sb.rpc(map[0], map[1]));
         return name === 'pcJoin' ? { handedOver: false, collects: true, site: r && r.site } : r; },
@@ -745,6 +750,7 @@
       async accessOverview() { const d = demoShops(); const v = demoView(); return AS === 'u-me' ? d.accessControl : { ...d.accessControl, me: { ...v.me, owner_level: false },
         people: v.me.manage ? d.accessControl.people : d.accessControl.people.filter((p) => p.user_id === AS), history: v.me.manage ? d.accessControl.history : [] }; },
       async shopsAct(_w, name, a) { return window.RiyeserCC.demoShopsAct(demoShops(), name, a, { me: AS }); },
+      async linkOverview() { return AS === 'u-me' ? demoShops().link : null; },
       async invitePreview() { return { status: 'ok', company_name: 'Sample Plumbing', display_name: 'You', email: 'y•••@example.com' }; },
       async acceptInvite() { return { status: 'member', company_name: 'Sample Plumbing' }; },
       async setPersonAccess(_w, person, programs, levels) { demoAcc[person] = { ...(demoAcc[person] || {}), programs, levels }; },
@@ -3577,12 +3583,13 @@
       soft(api.usersLicences && isAdmin() ? api.usersLicences(ws) : Promise.resolve(null)),
       soft(has('shopsOverview') ? api.shopsOverview(ws, from, to) : Promise.resolve(null)), soft(has('shopsEvents') ? api.shopsEvents(ws, from, to) : Promise.resolve(null)),
       soft(has('shopsStock') ? api.shopsStock(ws) : Promise.resolve(null)), soft(has('accessOverview') ? api.accessOverview(ws) : Promise.resolve(null))]);
+    const link = await soft(has('linkOverview') ? api.linkOverview(ws) : Promise.resolve(null));
     if (isOwner() && S.billing === undefined) await loadBilling().catch(() => {});
     // easier two-step: the sign-in rules (Security → Sign-in rules) and emailed-code sign-ins to check (Needs you)
     const [tsAlerts] = await Promise.all([soft(api.tsAlerts && isAdmin() ? api.tsAlerts(ws) : Promise.resolve(null)), tsPolicyLoad()]);
     if (S.team && S.team.id === ws) S.ccData = { ws, devs, lic, hist, ls, relay, tix, acc, inv, seats, at: Date.now(), tsAlerts: Array.isArray(tsAlerts) ? tsAlerts : [],
       shops: shops && Array.isArray(shops.sites) ? { ...shops, today: to, eventsFrom: from, events: Array.isArray(shopEvents) ? shopEvents : [], stock: Array.isArray(shopStock) ? shopStock : [] } : null,
-      accessCtl: accessCtl && Array.isArray(accessCtl.people) ? accessCtl : null };
+      accessCtl: accessCtl && Array.isArray(accessCtl.people) ? accessCtl : null, link: link && Array.isArray(link.codes) ? link : null };
   }
   function ccCtx() {
     const d = S.ccData || {};
@@ -3611,7 +3618,7 @@
       invites: arr(d.inv) && d.inv.map((c) => { const open = !c.used_at && !c.cancelled_at && !!c.expires_at && new Date(c.expires_at).getTime() > Date.now();
         return { id: c.id, code: c.code || '', email: c.email || '', sent: c.sent_count || 0, name: c.display_name || '', job: c.job_role || 'staff', admin: !!c.make_admin, programs: arr(c.programs), at: c.created_at, expires: c.expires_at, usedAt: c.used_at || null, usedBy: c.used_by || null, cancelled: !!c.cancelled_at, open }; }),
       seats: d.seats && Array.isArray(d.seats.plans) ? d.seats : null,
-      shops: d.shops || null, shopsOff: !!S.ccData && !d.shops, accessControl: d.accessCtl || null, accessOff: !!S.ccData && !d.accessCtl,
+      shops: d.shops || null, shopsOff: !!S.ccData && !d.shops, accessControl: d.accessCtl || null, accessOff: !!S.ccData && !d.accessCtl, link: d.link || null,
       twoStep: { policy: S.tsPolicy || null, alerts: d.tsAlerts || [], off: !!S.ccData && !S.tsPolicy },
     };
   }
@@ -3652,7 +3659,7 @@
       api: { setAccess: (f) => api.setAccess(S.team.id, f.id, f.job, f.admin, f.branches), removePerson: (f) => api.removePerson(S.team.id, f.id),
         decideJoin: (f) => api.decideJoin(f.id, !!f.approve, f.job, !!f.admin, f.branches || []), removePc: (f) => api.unlinkDevice(f.id),
         personInvite: (f) => api.personInvite(S.team.id, f), personInviteCancel: (f) => api.personInviteCancel(f.id), personInviteEmail: api.personInviteEmail ? (f) => api.personInviteEmail(S.team.id, f) : null, personInviteResend: (f) => api.personInviteResend(f.id, f.send),
-        ...Object.fromEntries(['shopsAck', 'siteSave', 'groupSave', 'pcJoin', 'pcLeave', 'accessRoleSave', 'accessPersonSave'].map((n) => [n, (f) => api.shopsAct(S.team.id, n, f)])), setPersonAccess: (f) => api.setPersonAccess(S.team.id, f.id, f.programs, f.levels),
+        ...Object.fromEntries(['shopsAck', 'siteSave', 'groupSave', 'pcJoin', 'pcLeave', 'accessRoleSave', 'accessPersonSave', 'linkCodeNew', 'linkDecide', 'linkSettingsSave'].map((n) => [n, (f) => api.shopsAct(S.team.id, n, f)])), setPersonAccess: (f) => api.setPersonAccess(S.team.id, f.id, f.programs, f.levels),
         twoStepPolicySave: async (f) => { await api.tsPolicySet(S.team.id, f); await Promise.all([tsPolicyLoad(), tsLoad()]); }, twoStepSeen: (f) => api.tsAlertSeen(S.team.id, f.id) },
       async own(name, data) {
         if (!Mgmt.open()) { renderMain(); return true; }
@@ -3660,8 +3667,10 @@
         if (name === 'link') { setNav('chat'); return true; }
         // plans, billing, programs and PCs live in Riyeser home (the Riyeser Link Chat program opens it in the browser)
         if (name === 'home') { if (/Electron/.test(navigator.userAgent)) window.open('https://riyeser.com/link/#cx-billing', '_blank', 'noopener'); else { S.home = true; renderHome(); Hist.move('home'); } return true; }
-        if (name === 'copy') { try { await navigator.clipboard.writeText(data.text || ''); phMsg(/^https:/.test(data.text || '') ? 'Invitation link copied.' : /^JOIN-/.test(data.text || '') ? 'Join code copied.' : 'Company ID copied.', 'ok'); } catch { /* select it instead */ } return true; }
+        if (name === 'copy') { try { await navigator.clipboard.writeText(data.text || ''); phMsg(data.what === 'link' ? 'Link code copied. Give it to the new PC by phone or text.' : /^https:/.test(data.text || '') ? 'Invitation link copied.' : /^JOIN-/.test(data.text || '') ? 'Join code copied.' : 'Company ID copied.', 'ok'); } catch { /* select it instead */ } return true; }
         if (name === 'invite') { invite(); return true; }
+        // shop linking: the QR maker loads the first time a code's QR is shown (it's drawn here, nothing is sent anywhere)
+        if ((name === 'link-qr' || name === 'link-print') && !window.qrcode) { await qrSvg('x').catch(() => {}); return false; }
         if (name === 'open-bookings') { location.href = 'bookings/'; return true; }
         if (name === 'report') { reportIssue(); return true; }
         if (name === 'gethelp') { getHelp(); return true; }

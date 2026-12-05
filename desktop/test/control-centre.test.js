@@ -310,7 +310,7 @@ test('reading: every request is about this PC\'s business, and what comes back i
   assert.deepStrictEqual(rest.map((c) => /^\/rest\/v1\/([a-z_]+)/.exec(c[1])[1]).sort(), ['audit_log', 'branches', 'devices', 'join_requests', 'members', 'members', 'person_invites', 'workspaces']);
   for (const c of rest) assert.ok(new RegExp(`(workspace_id|id)=eq\\.${WS}`).test(c[1]) && !c[1].includes(OTHER) && c[2] === 'GET', c[1]);
   const rpcs = fake.calls.filter((c) => c[0] === 'rpc');
-  assert.deepStrictEqual(rpcs.map((c) => c[1]).sort(), ['access_overview', 'company_licence', 'link_relay_status', 'link_status', 'my_billing', 'my_tickets', 'ring_groups_list', 'shops_events', 'shops_overview', 'shops_stock', 'two_step_alerts', 'two_step_policy_get', 'users_licences']);
+  assert.deepStrictEqual(rpcs.map((c) => c[1]).sort(), ['access_overview', 'company_licence', 'link_overview', 'link_relay_status', 'link_status', 'my_billing', 'my_tickets', 'ring_groups_list', 'shops_events', 'shops_overview', 'shops_stock', 'two_step_alerts', 'two_step_policy_get', 'users_licences']);
   for (const c of rpcs) assert.ok(c[1] === 'my_tickets' ? Object.keys(c[2]).length === 0 : c[2].ws === WS, `${c[1]} for this business`);
   const b = shapeBusiness({ pcs: [{ id: U(1), device_name: 'OLD', retired_at: '2026-01-01' }, { id: U(2), device_name: 'HQ', programs: [{ id: 'pos', version: '1.6.0' }, { nope: 1 }], user_id: U(9) }], people: [{ user_id: U(9), display_name: 'Sam', role: 'owner' }] }, { deviceId: U(2) });
   assert.deepStrictEqual(b.pcs.map((p) => [p.name, p.thisPc, p.programs]), [['HQ', true, [{ id: 'pos', version: '1.6.0' }]]], 'a PC that was replaced counts once');
@@ -319,6 +319,9 @@ test('reading: every request is about this PC\'s business, and what comes back i
 
 test('Needs you: only real things (people waiting to join, this PC\'s own problems, a locked program that is installed)', () => {
   const m = CC.sample(); m.requests = [];
+  // shop linking: PCs that rang head office and wait (the demo has 3) come first, to Shops → Requests
+  assert.deepStrictEqual(CC.needsYou(m, owner).map((n) => [n.title, n.detail, n.go, n.label])[0], ['3 PCs ask to link', 'FRONT-COUNTER-2 (Nadi Airport), KIOSK-TILL-2 (Beach Kiosk) and WH-LAPTOP (Warehouse)', 'shops:requests', 'See the requests']);
+  m.link.requests = [];
   // easier two-step: someone signed in with an emailed code (check it was them) goes to Security
   assert.deepStrictEqual(CC.needsYou(m, owner).map((n) => [n.title, n.go]), [['Priya Nair signed in with an emailed code', 'security:overview']]);
   m.twoStep.alerts = []; assert.deepStrictEqual(CC.needsYou(m, owner), []);
@@ -326,7 +329,7 @@ test('Needs you: only real things (people waiting to join, this PC\'s own proble
   assert.deepStrictEqual(CC.needsYou(m, owner).map((n) => [n.title, n.go]), [['1 person is waiting to join', 'people:requests']]);
   m.thisPc = { programs: [], updates: { ready: 2 }, attention: [{ id: 'backup', title: 'No backup for over a week', go: 'devices:backups' }] };
   assert.deepStrictEqual(CC.needsYou(m, owner).map((n) => n.go), ['people:requests', 'devices:backups', 'devices:updates']);
-  assert.deepStrictEqual(CC.badges(m, owner), { overview: 3, people: 1, devices: 2, monitoring: 0, billing: 0, security: 0 });
+  assert.deepStrictEqual(CC.badges(m, owner), { overview: 3, shops: 0, people: 1, devices: 2, monitoring: 0, billing: 0, security: 0 });
   m.plan.rows.push({ id: 'basic', name: 'Accounting Basics', text: 'Trial ended', tone: 'bad' });
   assert.strictEqual(CC.needsYou(m, owner).length, 3, 'a program nobody has installed is never nagged about');
   m.pcs[0].programs.push({ id: 'accounting-basics', version: '3.4.1' });

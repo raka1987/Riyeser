@@ -32,9 +32,9 @@ test('the same report totals as the POS: shopReport gives what pos_insights give
   assert.strictEqual(CC.shopReport([...ev, { kind: 'void', site_id: ev[0].site_id, payload: { sale_id: ev[0].payload.sale_id } }], 'shop').total.net, 0);
 });
 
-test('Shops is in the menu after Overview, with Today, Reports, Stock, Shops & PCs and Sync; on the website only for a business with shops', () => {
+test('Shops is in the menu after Overview, with Today, Reports, Stock, Shops & PCs, Sync and Requests; on the website only for a business with shops', () => {
   assert.strictEqual(CC.sections(owner)[1].id, 'shops');
-  assert.deepStrictEqual(CC.tabsOf('shops', owner).map((t) => t.label), ['Today', 'Reports', 'Stock', 'Shops & PCs', 'Sync']);
+  assert.deepStrictEqual(CC.tabsOf('shops', owner).map((t) => t.label), ['Today', 'Reports', 'Stock', 'Shops & PCs', 'Sync', 'Requests']);
   const web = { ...owner, host: 'web', chat: true };
   assert.ok(!CC.sections(web).some((s) => s.id === 'shops'), 'a chat-only business sees no Shops');
   assert.ok(CC.sections({ ...web, shops: true }).some((s) => s.id === 'shops'));

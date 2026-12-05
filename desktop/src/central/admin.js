@@ -244,8 +244,9 @@ class AdminLock {
       rpc('access_overview', { ws: a.ws }),
     ]);
     // easier two-step: the business's sign-in rules, and emailed-code sign-ins to check (null on an older database)
-    const [tsPolicy, tsAlerts] = await Promise.all([rpc('two_step_policy_get', { ws: a.ws }), rpc('two_step_alerts', { ws: a.ws })]);
-    return shapeBusiness({ biz, pcs, people, requests, branches, relay, status, groups, lic, audit, tickets, bill, pp, owner, access, invites, seats, shops, shopEvents, shopStock, accessCtl, today, from, tsPolicy, tsAlerts },
+    // shop linking by code: each site's link code, the PCs asking to link and the rules (null on an older database)
+    const [tsPolicy, tsAlerts, link] = await Promise.all([rpc('two_step_policy_get', { ws: a.ws }), rpc('two_step_alerts', { ws: a.ws }), rpc('link_overview', { ws: a.ws })]);
+    return shapeBusiness({ biz, pcs, people, requests, branches, relay, status, groups, lic, audit, tickets, bill, pp, owner, access, invites, seats, shops, shopEvents, shopStock, accessCtl, today, from, tsPolicy, tsAlerts, link },
       { me: { id: a.userId, name: a.name, email: a.email, role: a.role }, ws: a.ws, deviceId: this.deviceId ? this.deviceId() : null, now: this.now() });
   }
 
@@ -253,15 +254,15 @@ class AdminLock {
   async viewerBusiness(a) {
     const o = a.online; const rpc = (fn, args) => o.rpc(fn, args).catch(() => null);
     const today = isoDay(this.now()); const from = isoDay(this.now() - 34 * 864e5);
-    const [biz, shops, shopEvents, shopStock, accessCtl] = await Promise.all([
+    const [biz, shops, shopEvents, shopStock, accessCtl, link] = await Promise.all([
       o.call(`/rest/v1/workspaces?select=name,country&id=eq.${encodeURIComponent(a.ws)}`).catch(() => null),
       rpc('shops_overview', { ws: a.ws, day_from: from, day_to: today }), rpc('shops_events', { ws: a.ws, day_from: from, day_to: today }), rpc('shops_stock', { ws: a.ws }),
-      a.perms.people ? rpc('access_overview', { ws: a.ws }) : null]);
+      a.perms.people ? rpc('access_overview', { ws: a.ws }) : null, a.perms.people ? rpc('link_overview', { ws: a.ws }) : null]);
     const w = Array.isArray(biz) && biz[0];
     return { online: !!(w || shops), viewer: true, business: w ? { name: w.name || '', country: w.country || '' } : null,
       me: { id: a.userId, name: a.name, email: a.email, role: a.role }, people: null, pcs: null,
       shops: shapeShops({ shops, shopEvents, shopStock, today, from }), shopsOff: !(shops && Array.isArray(shops.sites)),
-      accessControl: accessCtl && Array.isArray(accessCtl.people) ? accessCtl : null, accessOff: !!a.perms.people && !(accessCtl && Array.isArray(accessCtl.people)) };
+      accessControl: accessCtl && Array.isArray(accessCtl.people) ? accessCtl : null, accessOff: !!a.perms.people && !(accessCtl && Array.isArray(accessCtl.people)), link: shapeLink(link) };
   }
 
   /**
@@ -272,7 +273,7 @@ class AdminLock {
     const a = this.state().level === 'viewer' ? (this.touch(), this.admin) : this.require();   // a viewer: only what's checked below
     if (!a) throw new Error('This PC isn’t linked to an online business.');
     if (a.demo) return this.actDemo(name, args);
-    if (a.viewer && !((name === 'shopsAck' && a.perms.reports) || (name === 'accessPersonSave' && a.perms.people))) throw new Error('That’s for the business’s owner or an admin.');
+    if (a.viewer && !((name === 'shopsAck' && a.perms.reports) || ((name === 'accessPersonSave' || name === 'linkDecide') && a.perms.people))) throw new Error('That’s for the business’s owner or an admin.');
     const o = a.online; const ws = a.ws; const q = encodeURIComponent;
     const job = (j) => (JOB_IDS.includes(j) ? j : 'staff'); const brs = (b) => (Array.isArray(b) ? b.filter(uuid) : []);
     const plan = (x = {}) => {
@@ -315,6 +316,11 @@ class AdminLock {
         let handedOver = false;
         if (r && r.token && thisPc && this.shopJoin) { try { await this.shopJoin(r); handedOver = true; } catch { handedOver = false; } }
         return { handedOver, collects: !thisPc, site: r && r.site }; }
+      // shop linking by code: a new code for a site, accept (after the matching number) or decline a PC, the link password
+      case 'linkCodeNew': return o.rpc('site_link_code_new', { ws, site: need(args.site, 'shop'), why: String(args.why || 'Made a new link code').slice(0, 300) });
+      case 'linkDecide': return o.rpc('link_request_decide', { ws, request: need(args.id, 'request'), accept: !!args.accept, matching: args.accept ? String(args.matching || '').slice(0, 4) : null,
+        reason: args.accept ? null : String(args.reason || '').trim().slice(0, 300) });
+      case 'linkSettingsSave': return o.rpc('link_settings_save', { ws, password_on: !!args.passwordOn, password: args.password ? String(args.password).slice(0, 72) : null, why: String(args.why || '').slice(0, 300) });
       case 'pcLeave': await o.rpc('site_device_remove', { ws, device: need(args.id, 'PC'), why: String(args.why || 'Taken out of its shop').slice(0, 300) }); return true;
       case 'accessRoleSave': { const perms = {}; for (const k of CC.PERMS.map((x) => x[0])) if (args.perms && k in args.perms) perms[k] = !!args.perms[k];
         return o.rpc('access_role_save', { ws, role: String(args.role || ''), perms, why: String(args.why || '').slice(0, 300) }); }
@@ -415,7 +421,14 @@ function shapeShops({ shops, shopEvents, shopStock, today, from } = {}) {
 }
 const isoDay = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
-function shapeBusiness({ biz, pcs, people, requests, branches, relay, status, groups, lic, audit, tickets, bill, pp, owner, access, invites, seats, shops, shopEvents, shopStock, accessCtl, today, from, tsPolicy, tsAlerts } = {}, { me = null, deviceId = null, now = Date.now() } = {}) {
+/** link_overview() -> the Control centre's shop linking (codes, requests waiting, rules, how each PC was linked); null when unread. */
+function shapeLink(l) {
+  if (!l || typeof l !== 'object' || !Array.isArray(l.codes)) return null;
+  const arr = (x) => (Array.isArray(x) ? x : []);
+  return { codes: arr(l.codes), requests: arr(l.requests), pcs: arr(l.pcs), recent: arr(l.recent), online: !!l.online,
+    settings: { matching_number: true, link_password: !!(l.settings && l.settings.link_password) } };
+}
+function shapeBusiness({ biz, pcs, people, requests, branches, relay, status, groups, lic, audit, tickets, bill, pp, owner, access, invites, seats, shops, shopEvents, shopStock, accessCtl, today, from, tsPolicy, tsAlerts, link } = {}, { me = null, deviceId = null, now = Date.now() } = {}) {
   const arr = (x) => (Array.isArray(x) ? x : null);
   const w = arr(biz) && biz[0];
   const P = arr(people); const D = arr(pcs); const B = arr(branches);
@@ -447,7 +460,8 @@ function shapeBusiness({ biz, pcs, people, requests, branches, relay, status, gr
     seats: seats && Array.isArray(seats.plans) ? seats : null,
     shops: shapeShops({ shops, shopEvents, shopStock, today: today || isoDay(now), from }), shopsOff: online && !(shops && Array.isArray(shops.sites)),
     accessControl: accessCtl && Array.isArray(accessCtl.people) ? accessCtl : null, accessOff: online && !(accessCtl && Array.isArray(accessCtl.people)),
+    link: shapeLink(link),
   };
 }
 
-module.exports = { AdminLock, IDLE_LOCK, DEMO_CODE, OFFLINE_NEEDS, shapeBusiness, sampleBusiness: (now) => CC.sample(now) };
+module.exports = { AdminLock, IDLE_LOCK, DEMO_CODE, OFFLINE_NEEDS, shapeBusiness, shapeLink, sampleBusiness: (now) => CC.sample(now) };

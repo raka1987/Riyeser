@@ -1,0 +1,115 @@
+// Shop linking by code (owner approved the mock-ups, 6 Dec 2026): the Control centre's part.
+//   Shops & PCs: every site's link code on its card with Copy, Show QR (a real QR, drawn on the PC) and Make a new code,
+//   the PCs linked to it and since when, and "How new PCs link" (matching number always on, link password optional);
+//   Shops → Requests and Needs you: each waiting PC, who asked from which program, the branch, what it will be and the
+//   matching number; Accept shows the same number; Decline needs a reason; Central asks Riyeser online with the right
+//   words for this business only. Made-up data only (Sample Trading Co).
+const { test } = require('node:test');
+const assert = require('node:assert');
+const path = require('path');
+const fs = require('fs');
+globalThis.qrcode = require('../src/renderer/qrcode-1.4.4.js');
+const CC = require('../src/renderer/control-centre');
+const { AdminLock, shapeLink } = require('../src/central/admin');
+
+const WS = '11111111-1111-4111-8111-111111111111';
+const U = (n) => `aaaaaaaa-aaaa-4aaa-8aaa-${String(n).padStart(12, '0')}`;
+const NOW = Date.UTC(2026, 11, 6, 0, 30);
+const owner = { host: 'central', admin: true, owner: true, biz: true, online: true, locked: true, now: NOW };
+const staffViewer = { host: 'central', admin: false, viewer: true, perms: { reports: true }, biz: true, online: true, now: NOW };
+const text = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+
+test('Shops & PCs: each site has its own link code with Copy, Show QR and Make a new code, head office first', () => {
+  const m = CC.sample(NOW);
+  const page = CC.render(m, owner, { sec: 'shops', tab: 'pcs' });
+  const t = text(page);
+  assert.match(t, /Head office Head office · the number new PCs call first Change HQ-3MZT-8RWK Copy Show QR Make a new code/);
+  for (const c of ['SUVA-4HXP-7QD2', 'NADI-7K4Q-92XM', 'KIOSK-RW3N-6TJA', 'WH-9CLV-2FKE']) assert.ok(page.includes(`data-cc-act="copy" data-text="${c}" data-what="link"`), `${c} can be copied`);
+  assert.ok(page.indexOf('HQ-3MZT-8RWK') < page.indexOf('SUVA-4HXP-7QD2'), 'head office comes first');
+  assert.match(t, /SUVA-TILL-1 A till since/);
+  assert.match(t, /How new PCs link Show a matching number on both sides .* Always on\. Also ask for a link password Optional/);
+  assert.match(page, /<input type="checkbox" checked disabled><span><b>Show a matching number/, 'the matching number can’t be switched off');
+  assert.match(page, /<input type="checkbox" name="pw_on"><span><b>Also ask for a link password/, 'the link password is off by default');
+  assert.match(t, /Our recommendation: the matching number, on for everyone; the link password, off unless you want it\./);
+  // codes are for the owner and admins (and people who manage people): someone who only sees reports gets none
+  assert.ok(!CC.render({ ...m, link: null }, staffViewer, { sec: 'shops', tab: 'pcs' }).includes('HQ-3MZT-8RWK'));
+});
+
+test('Show QR: a real QR code of the link code, drawn here, with Print and Done', () => {
+  const m = CC.sample(NOW);
+  const page = CC.render(m, owner, { sec: 'shops', tab: 'pcs', linkDlg: { kind: 'qr', id: 's-hq' } });
+  assert.match(text(page), /Head office’s link code Scan it with the new PC’s camera, or type the code underneath\. .*HQ-3MZT-8RWK Print Done/);
+  assert.match(page, /<div class="cc-lk-qr"><svg [^>]*viewBox/, 'an SVG QR code');
+  assert.match(page, /role="dialog" aria-modal="true"/);
+  const svg = CC.qrSvg('HQ-3MZT-8RWK'); assert.ok(svg.length > 1000 && svg === CC.qrSvg('HQ-3MZT-8RWK'), 'the same code makes the same picture');
+  assert.notStrictEqual(svg, CC.qrSvg('NADI-7K4Q-92XM'));
+});
+
+test('Requests and Needs you: who asked from which program, the branch, what it will be and the matching number', () => {
+  const m = CC.sample(NOW);
+  const tabs = CC.render(m, owner, { sec: 'shops', tab: 'requests' });
+  assert.match(text(tabs), /Requests 3 /, 'the tab counts them');
+  const t = text(tabs);
+  assert.match(t, /Requests to link 3 waiting PC Branch It will be Matching number/);
+  assert.match(t, /FRONT-COUNTER-2 Asked by Priya in Riyeser POS · \d\d:\d\d today Nadi Airport A shop \(till\) 4827 Decline… Accept/);
+  assert.match(t, /WH-LAPTOP Asked by Alex in Accounting Plus · .* Warehouse The warehouse 7604/);
+  assert.match(t, /Owners, admins, and anyone People → Access allows to manage people see these\. .* Requests not answered in 7 days are dropped\./);
+  const needs = CC.needsYou(m, owner)[0];
+  assert.deepStrictEqual([needs.title, needs.go, needs.label], ['3 PCs ask to link', 'shops:requests', 'See the requests']);
+  assert.match(text(CC.render(m, owner, { sec: 'overview' })), /Needs you .*3 PCs ask to link FRONT-COUNTER-2 \(Nadi Airport\), KIOSK-TILL-2 \(Beach Kiosk\) and WH-LAPTOP \(Warehouse\) See the requests/);
+  m.link.requests = [];
+  assert.match(text(CC.render(m, owner, { sec: 'shops', tab: 'requests' })), /0 waiting Nobody is waiting/);
+});
+
+test('Accept shows the same matching number; Decline needs a reason (the PC is told)', () => {
+  const m = CC.sample(NOW);
+  const acc = CC.render(m, owner, { sec: 'shops', tab: 'requests', linkDlg: { kind: 'accept', id: 'lr1' } });
+  assert.match(text(acc), /Accept FRONT-COUNTER-2\? It becomes a till at Nadi Airport\. Asked by Priya in Riyeser POS at \d\d:\d\d\. Check the matching number 4 8 2 7 The PC shows the same number\. If you’re on the phone with Priya, ask them to read it out\. Not now The numbers match: accept/);
+  assert.match(acc, /data-cc-act="link-accept-ok" data-id="lr1" data-matching="4827"/);
+  const dec = CC.render(m, owner, { sec: 'shops', tab: 'requests', linkDlg: { kind: 'decline', id: 'lr3', why: 'unknown' } });
+  assert.match(text(dec), /Decline WH-LAPTOP\? The PC is told, with your reason\. Nothing changes on it\. Why We don’t know this PC .* Back Decline/);
+  assert.ok(!dec.includes('name="other"'));
+  assert.ok(CC.render(m, owner, { sec: 'shops', tab: 'requests', linkDlg: { kind: 'decline', id: 'lr3', why: 'other' } }).includes('name="other"'), 'Other asks for a few words');
+});
+
+test('demo: accepting needs the right number, then the PC is under its shop; declining needs a reason; a new code replaces the old one', () => {
+  const d = CC.sample(NOW);
+  assert.throws(() => CC.demoShopsAct(d, 'linkDecide', { id: 'lr1', accept: true, matching: '0000' }), /don’t match/);
+  assert.deepStrictEqual(CC.demoShopsAct(d, 'linkDecide', { id: 'lr1', accept: true, matching: '4827' }, { me: 'u-sam', now: NOW }), { status: 'accepted' });
+  assert.ok(d.shops.devices.some((x) => x.name === 'FRONT-COUNTER-2' && x.site_id === 's-nadi'), 'the PC is listed under Nadi Airport');
+  assert.throws(() => CC.demoShopsAct(d, 'linkDecide', { id: 'lr3', accept: false, reason: '' }), /Say why/);
+  CC.demoShopsAct(d, 'linkDecide', { id: 'lr3', accept: false, reason: 'We don’t know this PC' }, { me: 'u-sam', now: NOW });
+  assert.deepStrictEqual(d.link.recent.map((r) => [r.device_name, r.status]), [['WH-LAPTOP', 'declined'], ['FRONT-COUNTER-2', 'accepted']]);
+  const c = CC.demoShopsAct(d, 'linkCodeNew', { site: 's-nadi' }, { now: NOW });
+  assert.match(c, /^NADI-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}$/); assert.notStrictEqual(c, 'NADI-7K4Q-92XM');
+  assert.throws(() => CC.demoShopsAct(d, 'linkSettingsSave', { passwordOn: true, why: '' }), /Say why/);
+});
+
+test('Central asks Riyeser online with the right words, for this business only, and a viewer only accepts with Manage people', async () => {
+  const calls = [];
+  const fake = { calls, session: { user: { id: U(1), email: 'sam@sampletrading.example' } },
+    async signIn(email) { return { email, needsCode: true }; }, signOut() {}, async verifyCode() { return true; },
+    async memberships() { return [{ role: 'owner', display_name: 'Sam Carter', workspaces: { id: WS } }]; },
+    async call() { return []; }, async rpc(fn, args) { calls.push([fn, args]); return fn === 'site_link_code_new' ? 'NADI-AAAA-BBBB' : { status: 'ok' }; } };
+  const a = new AdminLock({ readCompany: () => ({ mode: 'online', workspace_id: WS, name: 'Sample Trading Co' }), isDemo: () => false, makeOnline: () => fake, deviceId: () => U(900), openExternal: async () => {} });
+  await a.unlock('sam@sampletrading.example', 'pw'); await a.unlockCode('123456');
+  assert.strictEqual(await a.act('linkCodeNew', { site: U(9), why: 'Passed around' }), 'NADI-AAAA-BBBB');
+  await a.act('linkDecide', { id: U(5), accept: true, matching: '48271' });
+  await a.act('linkDecide', { id: U(6), accept: false, reason: '  We don’t know this PC ' });
+  await a.act('linkSettingsSave', { passwordOn: true, password: 'kava-and-cassava', why: 'Shops we don’t visit' });
+  assert.deepStrictEqual(calls, [['site_link_code_new', { ws: WS, site: U(9), why: 'Passed around' }],
+    ['link_request_decide', { ws: WS, request: U(5), accept: true, matching: '4827', reason: null }],
+    ['link_request_decide', { ws: WS, request: U(6), accept: false, matching: null, reason: 'We don’t know this PC' }],
+    ['link_settings_save', { ws: WS, password_on: true, password: 'kava-and-cassava', why: 'Shops we don’t visit' }]]);
+  await assert.rejects(a.act('linkDecide', { id: 'not-a-uuid', accept: true, matching: '1' }), /request/);
+  assert.strictEqual(shapeLink(null), null);
+  assert.deepStrictEqual(shapeLink({ codes: [{ site_id: 's', code: 'X' }], settings: { link_password: true } }).settings, { matching_number: true, link_password: true });
+});
+
+test('the QR maker ships with Central and loads before the Control centre; the website loads its own copy when needed', () => {
+  const R = path.join(__dirname, '..', 'src', 'renderer');
+  const html = fs.readFileSync(path.join(R, 'central.html'), 'utf8');
+  assert.match(html, /<script src="qrcode-1\.4\.4\.js"><\/script>\s*<script src="control-centre\.js">/);
+  const web = path.join(__dirname, '..', '..', 'website', 'team', 'vendor', 'qrcode-1.4.4.js');
+  if (fs.existsSync(web)) assert.strictEqual(fs.readFileSync(web, 'utf8'), fs.readFileSync(path.join(R, 'qrcode-1.4.4.js'), 'utf8'), 'the same QR maker in both places');
+});

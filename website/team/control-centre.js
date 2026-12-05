@@ -14,6 +14,7 @@
   'use strict';
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + 's'}`;
+  const listWords = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`);
 
   // ---------------------------------------------------------------- the menu
   // tabs: [id, label, planned?, fullOnly?]. need: 'online' = read from Riyeser online; 'pc' = this PC (Central only).
@@ -21,7 +22,7 @@
   const SECTIONS = [
     { id: 'overview', label: 'Overview', icon: 'home', tabs: [] },
     // multi-shop step A (owner, 4 Dec 2026): every shop's takings, reports, stock and PCs, view only
-    { id: 'shops', label: 'Shops', icon: 'store', need: 'online', biz: true, tabs: [['today', 'Today'], ['reports', 'Reports'], ['stock', 'Stock'], ['pcs', 'Shops & PCs'], ['sync', 'Sync']] },
+    { id: 'shops', label: 'Shops', icon: 'store', need: 'online', biz: true, tabs: [['today', 'Today'], ['reports', 'Reports'], ['stock', 'Stock'], ['pcs', 'Shops & PCs'], ['sync', 'Sync'], ['requests', 'Requests']] },
     { id: 'people', label: 'People', icon: 'users', need: 'online', biz: true,
       tabs: [['everyone', 'Everyone'], ['licences', 'Users & licences'], ['codes', 'Invitations & codes'], ['requests', 'Join requests'], ['access', 'Access'], ['groups', 'Groups', true, true]] },
     { id: 'applications', label: 'Applications', icon: 'grid', tabs: [['plan', 'Your plan'], ['thispc', 'On this PC', false, false, 'pc']] },
@@ -254,6 +255,9 @@
   /** Real things only: people waiting to join, this PC's own problems, updates ready, a late backup, a plan that needs a look. */
   function needsYou(model = {}, ctx = {}) {
     const out = [];
+    // shop linking by code: PCs that rang head office and wait for an owner or admin (model.link: link_overview)
+    const asks = ((model.link || {}).requests || []);
+    if (asks.length) out.push({ id: 'pclink', icon: 'pc', tone: 'acc', title: `${plural(asks.length, 'PC asks', 'PCs ask')} to link`, detail: listWords(asks.slice(0, 3).map((r) => `${r.device_name} (${r.site_name})`)) + (asks.length > 3 ? ` and ${asks.length - 3} more` : ''), go: 'shops:requests', label: 'See the requests' });
     const reqs = model.requests || [];
     if (reqs.length) out.push({ id: 'requests', icon: 'user', tone: 'acc', title: `${plural(reqs.length, 'person is', 'people are')} waiting to join`, detail: reqs.slice(0, 3).map((r) => r.name).filter(Boolean).join(', '), go: 'people:requests', label: 'Review' });
     const pc = model.thisPc;
@@ -269,7 +273,7 @@
     return out;
   }
   const badges = (model, ctx) => { const n = needsYou(model, ctx); const by = (p) => n.filter((x) => String(x.go).startsWith(p)).length;
-    return { overview: n.length, people: by('people'), devices: by('devices'), monitoring: by('monitoring'), billing: by('billing'), security: by('security') }; };
+    return { overview: n.length, shops: by('shops'), people: by('people'), devices: by('devices'), monitoring: by('monitoring'), billing: by('billing'), security: by('security') }; };
 
   // ---------------------------------------------------------------- the frame: left menu, page head, tabs, phone bar
   function navHtml(model, ctx, state) {
@@ -985,7 +989,7 @@
   // shop and whether it is sending. All of it read from Riyeser online (shops_overview, shops_events, shops_stock),
   // which only gives each person the shops they may see, and costs only to people allowed to see them: the server
   // decides, these pages just show what came back. Nothing here changes sales or stock (approvals come later).
-  const SHOP_TABS = [['today', 'Today'], ['reports', 'Reports'], ['stock', 'Stock'], ['pcs', 'Shops & PCs'], ['sync', 'Sync']];
+  const SHOP_TABS = [['today', 'Today'], ['reports', 'Reports'], ['stock', 'Stock'], ['pcs', 'Shops & PCs'], ['sync', 'Sync'], ['requests', 'Requests']];
   // the switches on People → Access, in plain words: [key, label, what it means]
   const PERMS = [['reports', 'See takings and reports', 'Today, one shop and the reports, for their shops'],
     ['costs', 'See costs and margins', 'Cost of goods, gross profit and stock value'],
@@ -1131,7 +1135,8 @@
 
   /** Stock at every shop: product rows, a column per site; and "move spare stock" ideas (display only). */
   function stockMatrix(sh) {
-    const sites = [...(sh.sites || [])].sort((a, b) => (a.kind === 'warehouse' ? -1 : b.kind === 'warehouse' ? 1 : 0));
+    // head office holds no stock of its own unless a shop file there sends some
+    const sites = [...(sh.sites || [])].filter((s) => s.kind !== 'head_office' || (sh.stock || []).some((r) => r.site_id === s.id)).sort((a, b) => (a.kind === 'warehouse' ? -1 : b.kind === 'warehouse' ? 1 : 0));
     const items = new Map();
     for (const s of sh.stock || []) { const x = items.get(s.key) || { key: s.key, name: s.name, sku: s.sku, category: s.category, at: {} }; x.at[s.site_id] = s; items.set(s.key, x); }
     return { sites, items: [...items.values()].sort((a, b) => String(a.name).localeCompare(String(b.name))) };
@@ -1166,17 +1171,17 @@
     const sh = { ...shopsAs(model.shops, ac, ctx.demo && ctx.admin ? state.viewAs : ''), accessPeople: ctx.demo && ctx.admin && ac ? (ac.people || []).filter((p) => p.member_role !== 'owner') : [] };
     const tab = SHOP_TABS.some((t) => t[0] === state.tab) ? state.tab : 'today';
     const tw = taxWord((model.business || {}).country);
-    const counts = { stock: (sh.stock || []).filter((x) => x.reorder > 0 && x.qty <= x.reorder).length || null, 'stock:warn': true };
+    const counts = { stock: (sh.stock || []).filter((x) => x.reorder > 0 && x.qty <= x.reorder).length || null, 'stock:warn': true, requests: ((model.link || {}).requests || []).length || null };
     const tabs = tabsHtml('shops', tab, ctx, mode, counts);
     const viewing = sh.viewing ? note(`You’re seeing what <b>${esc(sh.viewing)}</b> sees: ${sh.me.all_shops ? 'every shop' : plural((sh.sites || []).length, 'shop')}, ${sh.costs ? 'with' : 'without'} costs and margins. Riyeser online gives each person only this, whatever the screen.`, 'shield') : '';
-    if (!(sh.sites || []).length && tab !== 'pcs') {
+    if (!(sh.sites || []).length && tab !== 'pcs' && tab !== 'requests') {
       return `${shopsHead(sh, ctx, state, 'Every shop’s takings, reports, stock and PCs, side by side')}${tabs}${viewing}
         <div class="cc-panel">${empty(sh.viewing ? `${sh.viewing} can’t see any shop yet` : 'No shops yet', sh.viewing ? 'Tick shops for them in People → Access.' : 'Add your shops, the warehouse and head office under Shops & PCs, then join each PC to its shop. Sales start arriving as soon as a till sells.')}
         ${sh.viewing ? '' : `<div class="cc-frow">${btn(`${ic('plus')} Set up shops`, 'data-cc-tab="pcs"')}</div>`}</div>`;
     }
     if (tab === 'today' && state.shop && (sh.sites || []).some((s) => s.id === state.shop)) return shopDrill(sh, model, ctx, state, tw, tabs, viewing);
-    const body = { today: shopsToday, reports: shopsReports, stock: shopsStock, pcs: shopsPcs, sync: shopsSync }[tab](sh, model, ctx, state, tw);
-    return `${body.head}${tabs}${viewing}${body.html}`;
+    const body = { today: shopsToday, reports: shopsReports, stock: shopsStock, pcs: shopsPcs, sync: shopsSync, requests: shopsRequests }[tab](sh, model, ctx, state, tw);
+    return `${body.head}${tabs}${viewing}${body.html}${linkDialog(sh, model, ctx, state)}`;
   }
   /** The day the Today page opens on: today once a shop has sold something, else yesterday (the morning look). */
   function defaultDay(sh, ctx) {
@@ -1297,12 +1302,13 @@
     const g = sh.group || { structure: 'one_company', pricing: 'undecided' };
     const head = shopsHead(sh, ctx, state, 'Your shops, the warehouse and head office, and which PC is in which', manage ? btn(`${ic('plus')} Add a shop`, 'data-cc-act="site-edit" data-id="new"') : '');
     if (state.siteEdit) return { head, html: siteForm(sh, model, state.siteEdit, state) };
+    const cards = linkCards(sh, model, ctx, state);
     const pcs = new Map(); for (const p of model.pcs || []) pcs.set(p.id, { id: p.id, name: p.name, lastSeen: p.lastSeen, thisPc: p.thisPc });
     for (const d of sh.devices || []) if (!pcs.has(d.device_id)) pcs.set(d.device_id, { id: d.device_id, name: d.name, lastSeen: d.last_seen });
     const joined = Object.fromEntries((sh.devices || []).filter((d) => !d.retired).map((d) => [d.device_id, d]));
     const siteName = (id) => ((sh.sites || []).find((s) => s.id === id) || {}).name || '—';
     const opt = (v, cur, l) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(l)}</option>`;
-    const html = `<div class="cc-g2 cc-sh-g2">
+    const html = `${cards}<div class="cc-g2 cc-sh-g2">
       ${panel('How the group is set up', `<form data-cc-form="group" class="cc-form cc-sh-form">
         <fieldset class="cc-fs"><legend>The shops are</legend>
           <label class="cc-check sm"><input type="radio" name="structure" value="one_company"${g.structure !== 'separate_companies' ? ' checked' : ''}${owner ? '' : ' disabled'}><span><b>One company</b><small>Every shop is a location in one set of books.</small></span></label>
@@ -1423,6 +1429,106 @@
     return { head, html };
   }
 
+
+  // ---- Shop linking by code (owner approved the mock-ups, 6 Dec 2026)
+  // Every shop, the warehouse and head office has its own link code (HQ-3MZT-8RWK). A new PC rings head office's code
+  // from Settings → Link to a shop, says which branch and what it is, and waits; an owner, an admin or someone allowed to
+  // manage people accepts it here after checking the 4-digit matching number the PC shows (or declines, with a reason
+  // the PC is told). Riyeser online keeps every code on one master list, checks who may answer, and keeps the history.
+  // model.link is link_overview(ws): { codes, requests, settings, pcs, online, recent }; null for anyone else.
+  const LINK_DECLINE = [['unknown', 'We don’t know this PC'], ['branch', 'Wrong branch: ask again for the right one'], ['kind', 'It should be something else (a till, the warehouse or head office)'],
+    ['replaced', 'This PC is being replaced'], ['other', 'Other']];
+  const linkKind = (r) => (r.pc_kind === 'head_office' ? 'Head office' : r.pc_kind === 'warehouse' ? 'The warehouse' : r.role === 'till' ? 'A shop (till)' : 'A shop (office)');
+  const pcWord = (d, kind) => (d.role === 'till' ? 'A till' : d.role === 'head_office' ? 'Head office' : kind === 'warehouse' ? 'The warehouse' : 'The shop’s office');
+  const shortDay = (t) => (t ? new Date(t).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }) : '');
+  const clock = (t) => new Date(t).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }).replace(/\s/g, '').toLowerCase();
+  function whenLine(t, now = Date.now()) {
+    if (!t) return ''; const d = isoDay(new Date(t).getTime()); const today = isoDay(now);
+    if (d === today) return `${new Date(t).toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit', hour12: false })} today`;
+    if (d === addDays(today, -1)) return `yesterday, ${clock(t)}`;
+    return `${shortDay(t)}, ${clock(t)}`;
+  }
+  const digits = (n, cls = '') => `<span class="cc-lk-num ${cls}" aria-label="${esc(String(n || '').split('').join(' '))}">${String(n || '').split('').map((c) => `<i>${esc(c)}</i>`).join('')}</span>`;
+  /** A QR code of the text, drawn here (vendor qrcode-1.4.4.js, MIT, loaded by the page): nothing leaves the PC. */
+  function qrSvg(text) {
+    const make = typeof globalThis !== 'undefined' && typeof globalThis.qrcode === 'function' ? globalThis.qrcode : null;
+    if (!make) return '';
+    try { const q = make(0, 'M'); q.addData(String(text)); q.make(); return q.createSvgTag({ cellSize: 6, margin: 0, scalable: true }); } catch { return ''; }
+  }
+  function linkCards(sh, model, ctx, state) {
+    const L = model.link; if (!L || sh.viewing) return '';
+    const admin = !!ctx.admin;
+    const codeOf = (id) => ((L.codes || []).find((c) => c.site_id === id) || {}).code || '';
+    const sinceOf = (id) => ((L.pcs || []).find((p) => p.device_id === id) || {}).since;
+    const order = [...(sh.sites || [])].sort((a, b) => (a.kind === 'head_office' ? -1 : b.kind === 'head_office' ? 1 : a.kind === 'warehouse' ? 1 : b.kind === 'warehouse' ? -1 : 0));
+    const card = (s) => { const hq = s.kind === 'head_office'; const code = codeOf(s.id);
+      const pcs = (sh.devices || []).filter((d) => d.site_id === s.id && !d.retired);
+      return `<section class="cc-panel cc-lk-card${hq ? ' cc-lk-hq' : ''}" aria-label="${esc(s.name)}">
+        <div class="cc-lk-top"><span class="cc-lk-name">${swatch(hq ? 'var(--cc-text)' : colourOf(sh, s.id))}<b>${esc(s.name)}</b><small>${hq ? 'Head office · the number new PCs call first' : esc(KIND_WORDS[s.kind] || s.kind)}</small></span>${admin ? btn('Change', `data-cc-act="site-edit" data-id="${esc(s.id)}"`, 'sm s') : ''}</div>
+        <div class="cc-lk-code">${code ? `<code>${esc(code)}</code><span class="cc-lk-acts">${btn('Copy', `data-cc-act="copy" data-text="${esc(code)}" data-what="link"`, 'sm s')}${btn('Show QR', `data-cc-act="link-qr" data-id="${esc(s.id)}"`, 'sm s')}${admin ? btn('Make a new code', `data-cc-act="link-new" data-id="${esc(s.id)}" data-name="${esc(s.name)}"`, 'sm s') : ''}</span>` : '<span class="cc-meta">No link code yet: Riyeser’s server makes one as soon as it has its next update.</span>'}</div>
+        <div class="cc-lk-pcs">${pcs.map((d) => { const since = sinceOf(d.device_id); const fresh = since && (ctx.now || Date.now()) - new Date(since).getTime() < 864e5;
+          return `<div class="cc-lk-pc"><i class="cc-dot ${d.collecting ? 'is-warn' : 'is-ok'}"></i><b>${esc(d.name)}</b><small>${esc(d.collecting ? 'Collecting its key' : pcWord(d, s.kind))}</small><span>${since ? `since ${esc(shortDay(since))}${fresh ? ' · new' : ''}` : ''}</span></div>`; }).join('')
+          || `<p class="cc-meta cc-lk-none">No PCs yet. ${hq ? 'Give this code to a new PC: it rings head office, then says which branch it’s for.' : 'A new PC can ring head office, or this code, and ask for this branch.'}</p>`}</div></section>`; };
+    const hq = order.filter((s) => s.kind === 'head_office'); const rest = order.filter((s) => s.kind !== 'head_office');
+    return `<div class="cc-lk-cards">${hq.map(card).join('')}<div class="cc-lk-grid">${rest.map(card).join('')}</div></div>${linkRules(L, ctx, state)}`;
+  }
+  function linkRules(L, ctx, state) {
+    const admin = !!ctx.admin; const r = state.linkRules || {}; const was = !!(L.settings || {}).link_password; const on = r.on != null ? r.on : was;
+    return panel('How new PCs link', `<form data-cc-form="linkrules" class="cc-form cc-lk-rules">
+      <label class="cc-check cc-lk-opt"><input type="checkbox" checked disabled><span><b>Show a matching number on both sides</b><small>Like pairing a Bluetooth speaker: the PC and the Accept screen show the same 4 numbers, so whoever accepts can check on the phone that it’s the right PC. Always on.</small></span></label>
+      <label class="cc-check cc-lk-opt"><input type="checkbox" name="pw_on"${on ? ' checked' : ''}${admin ? '' : ' disabled'}><span><b>Also ask for a link password <i class="cc-pln">Optional</i></b><small>Head office sets a password and gives it out by phone. A PC types it when it sends its request; without it, the request isn’t sent.</small></span></label>
+      <label class="cc-f cc-lk-pw"><span>Link password</span><input type="password" name="pw" maxlength="72" autocomplete="new-password" placeholder="${on && was ? 'Leave empty to keep the one you set' : 'At least 8 characters'}"${on && admin ? '' : ' disabled'}></label>
+      ${r.dirty ? `<label class="cc-f"><span>Why the change <small>(for the history)</small></span><input name="why" maxlength="300" autocomplete="off" placeholder="For example: a shop we don’t visit is joining"></label>
+        ${r.error ? `<p class="cc-err" role="alert">${esc(r.error)}</p>` : ''}<div class="cc-frow"><span class="cc-grow"></span>${btn('Keep it as it was', 'data-cc-act="linkrules-undo"', 's')}<button class="cc-btn">Save</button></div>` : ''}
+      <div class="cc-lk-rec"><b>Our recommendation: the matching number, on for everyone; the link password, off unless you want it.</b><span>A PC can only ever ask, never join by itself: an owner or admin always accepts. The matching number makes sure they accept the right PC, with nothing extra to remember. A link password adds a second secret to share and forget, so turn it on only for shops you don’t visit, or if a code has been passed around.</span></div>
+    </form>`, { id: 'cc-lkrules' });
+  }
+  function shopsRequests(sh, model, ctx, state) {
+    const L = model.link; const now = ctx.now || Date.now();
+    const head = shopsHead(sh, ctx, state, 'Your shops, the warehouse and head office, and which PC is in which');
+    if (!L) return { head, html: `<div class="cc-panel">${empty(model.shops && !ctx.admin ? 'Requests are for the owner and admins' : 'Requests aren’t ready yet', model.shops && !ctx.admin ? 'The owner, admins and anyone People → Access lets manage people see the PCs that ask to link.' : 'Riyeser’s server needs its next update first.')}</div>` };
+    const rs = L.requests || [];
+    const rows = rs.map((r) => `<tr><td><b class="cc-lk-pcn">${esc(r.device_name)}</b><small class="cc-meta cc-lk-who">Asked by ${esc(firstName(r.asked_name))} in ${esc(r.program_name || progName(r.program))} · ${esc(whenLine(r.sent_at, now))}</small></td>
+      <td data-label="Branch">${esc(r.site_name)}</td><td data-label="It will be">${esc(linkKind(r))}</td><td data-label="Matching number"><b class="cc-lk-mono">${esc(r.matching)}</b></td>
+      <td class="cc-r cc-lk-btns">${btn('Decline…', `data-cc-act="link-decline" data-id="${esc(r.id)}"`, 'sm danger')}${btn('Accept', `data-cc-act="link-accept" data-id="${esc(r.id)}"`, 'sm')}</td></tr>`).join('');
+    const recent = (L.recent || []).slice(0, 6);
+    const html = `${panel('', `<h2 class="cc-pt"><span>Requests to link</span>${pill(`${rs.length} waiting`)}</h2>
+      ${rs.length ? `<div class="cc-tblwrap"><table class="cc-tbl cc-lk-req"><thead><tr><th>PC</th><th>Branch</th><th>It will be</th><th>Matching number</th><th aria-label="Accept or decline"></th></tr></thead><tbody>${rows}</tbody></table></div>`
+        : empty('Nobody is waiting', 'When a new PC rings head office’s code and says which branch it’s for, it shows here (and under Needs you).')}
+      <p class="cc-p cc-meta cc-lk-foot">Owners, admins, and anyone People → Access allows to manage people see these. If you don’t know a PC, decline it: it’s told plainly and nothing changes. Requests not answered in 7 days are dropped.</p>`)}
+      ${recent.length ? panel('Answered lately', recent.map((r) => `<div class="cc-li"><i class="cc-dot ${r.status === 'accepted' ? 'is-ok' : 'is-bad'}"></i><div class="cc-t"><b>${esc(r.device_name)}</b><small>${r.status === 'accepted' ? 'Accepted' : 'Declined'} by ${esc(r.decided_name || 'an admin')} · ${esc(whenLine(r.decided_at, now))}${r.reason ? ` · “${esc(r.reason)}”` : ''}</small></div></div>`).join('')) : ''}`;
+    return { head, html };
+  }
+  const firstName = (n) => String(n || '').trim().split(/\s+/)[0] || 'someone';
+  /** The pop-ups of Shops & PCs and Requests (drawn in the page, not the system's): the QR, Accept with the matching number, Decline with a reason. */
+  function linkDialog(sh, model, ctx, state) {
+    const d = state.linkDlg; const L = model.link; if (!d || !L) return '';
+    const wrap = (inner, label) => `<div class="cc-modal-bg"><div class="cc-modal" role="dialog" aria-modal="true" aria-labelledby="cc-dlg-t" aria-label="${esc(label)}">${inner}</div></div>`;
+    if (d.kind === 'qr') { const s = (sh.sites || []).find((x) => x.id === d.id) || {}; const code = ((L.codes || []).find((c) => c.site_id === d.id) || {}).code || ''; const svg = qrSvg(code);
+      return wrap(`<h2 id="cc-dlg-t" class="cc-dlg-c">${esc(s.kind === 'head_office' ? 'Head office’s' : `${s.name || 'The shop'}’s`)} link code</h2><p class="cc-p cc-meta cc-dlg-c">Scan it with the new PC’s camera, or type the code underneath.</p>
+        <div class="cc-lk-qr">${svg || '<p class="cc-meta">The QR picture can’t be made here. Type the code instead.</p>'}</div><p class="cc-lk-big">${esc(code)}</p>
+        <div class="cc-frow cc-dlg-btns cc-dlg-mid">${btn('Print', `data-cc-act="link-print" data-id="${esc(d.id)}"`, 's')}${btn('Done', 'data-cc-act="link-close"')}</div>`, 'Link code'); }
+    const r = (L.requests || []).find((x) => x.id === d.id); if (!r) return '';
+    if (d.kind === 'accept') return wrap(`<h2 id="cc-dlg-t">Accept ${esc(r.device_name)}?</h2><p class="cc-p cc-meta">It becomes ${esc(linkKind(r) === 'A shop (till)' ? 'a till' : linkKind(r) === 'A shop (office)' ? 'the shop’s office PC' : linkKind(r).toLowerCase())} at ${esc(r.site_name)}. Asked by ${esc(firstName(r.asked_name))} in ${esc(r.program_name || progName(r.program))} at ${esc(new Date(r.sent_at).toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit', hour12: false }))}.</p>
+      <b class="cc-lk-h">Check the matching number</b><div class="cc-lk-match">${digits(r.matching, 'big')}<span class="cc-meta">The PC shows the same number. If you’re on the phone with ${esc(firstName(r.asked_name))}, ask them to read it out.</span></div>
+      ${d.error ? `<p class="cc-err" role="alert">${esc(d.error)}</p>` : ''}<div class="cc-frow cc-dlg-btns">${btn('Not now', 'data-cc-act="link-close"', 's')}${btn(d.busy ? 'Accepting…' : 'The numbers match: accept', `data-cc-act="link-accept-ok" data-id="${esc(r.id)}" data-matching="${esc(r.matching)}"${d.busy ? ' disabled' : ''}`)}</div>`, 'Accept a PC');
+    const why = d.why || 'unknown';
+    return wrap(`<form data-cc-form="linkdecline" data-id="${esc(r.id)}"><h2 id="cc-dlg-t">Decline ${esc(r.device_name)}?</h2><p class="cc-p cc-meta">The PC is told, with your reason. Nothing changes on it.</p>
+      <label class="cc-f"><span>Why</span><select name="why">${LINK_DECLINE.map(([k, l]) => `<option value="${k}"${k === why ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+      ${why === 'other' ? `<label class="cc-f"><span>In a few words</span><input name="other" maxlength="200" autocomplete="off" value="${esc(d.other || '')}"></label>` : ''}
+      ${d.error ? `<p class="cc-err" role="alert">${esc(d.error)}</p>` : ''}<div class="cc-frow cc-dlg-btns">${btn('Back', 'data-cc-act="link-close"', 's')}<button class="cc-btn danger">Decline</button></div></form>`, 'Decline a PC');
+  }
+  /** A page with the link code and its QR, printed from a hidden frame (for the shop's wall or the new PC's box). */
+  function printLinkCode({ code = '', name = '', business = '', svg = '' } = {}) {
+    if (typeof document === 'undefined') return;
+    const fr = document.createElement('iframe'); fr.setAttribute('aria-hidden', 'true'); fr.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0';
+    document.body.appendChild(fr); const doc = fr.contentDocument; doc.open();
+    doc.write(`<!doctype html><html><head><meta charset="utf-8"><title>Link code</title><style>body{font:15px/1.5 system-ui,Segoe UI,sans-serif;margin:40px;color:#1b2433;text-align:center}h1{font-size:22px;margin:0 0 4px}.q{width:240px;margin:24px auto}.q svg{width:100%;height:auto}.c{font:700 30px/1.2 Consolas,monospace;letter-spacing:.08em;margin:10px 0 24px}ol{text-align:left;max-width:460px;margin:0 auto}li{margin:6px 0}small{color:#5d6a82}</style></head><body>
+      <h1>${esc(business)} · ${esc(name)}</h1><small>The link code new PCs call</small><div class="q">${svg}</div><div class="c">${esc(code)}</div>
+      <ol><li>On the new PC, open Riyeser POS or Accounting and sign in with your Riyeser account.</li><li>Go to <b>Settings → Link to a shop</b> (Accounting: <b>Setup → Link to a shop</b>) and type this code.</li><li>Say which branch, then <b>Send request</b>. Head office accepts after checking the 4-digit matching number.</li></ol></body></html>`);
+    doc.close(); setTimeout(() => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch { /* printing isn't available here */ } setTimeout(() => fr.remove(), 60000); }, 50);
+  }
+
   // ---- People → Access
   function accessPage(model, ctx, state) {
     const ac = model.accessControl;
@@ -1489,7 +1595,7 @@
   }
 
   /** Demo mode's Shops and Access changes, on the made-up data in memory (both hosts use it). d: { shops, accessControl, pcs }. */
-  const DEMO_SHOP_ACTS = ['shopsAck', 'siteSave', 'groupSave', 'pcJoin', 'pcLeave', 'accessRoleSave', 'accessPersonSave'];
+  const DEMO_SHOP_ACTS = ['shopsAck', 'siteSave', 'groupSave', 'pcJoin', 'pcLeave', 'accessRoleSave', 'accessPersonSave', 'linkCodeNew', 'linkDecide', 'linkSettingsSave'];
   function demoShopsAct(d, name, args = {}, { me = '', now = Date.now() } = {}) {
     if (name === 'shopsAck') { d.shops.acks.push({ key: String(args.key || ''), at: new Date(now).toISOString() }); return true; }
     const why = () => { if (String(args.why || '').trim().length < 3) throw new Error('Say why, in a few words. It goes in the history.'); return String(args.why).trim(); };
@@ -1503,6 +1609,19 @@
       if (dv) Object.assign(dv, { site_id: args.site, role: args.role, retired: false }); else d.shops.devices.push({ device_id: args.id, name: (pc || {}).name || 'A PC', site_id: args.site, role: args.role || 'till', last_push_at: null, last_seq: 0, retired: false, received: 0, gaps: 0 });
       d.accessControl.history.unshift({ id: Date.now(), at: new Date(now).toISOString(), actor: me, what: 'pc.join', why: `Joined ${(pc || dv || {}).name || 'a PC'}`, after: { site_id: args.site } }); return { handedOver: false }; }
     if (name === 'pcLeave') { const dv = d.shops.devices.find((x) => x.device_id === args.id); if (dv) dv.retired = true; return true; }
+    // shop linking in the demo: a made-up new code, accept (the PC joins its branch) or decline, the link password switch
+    if (name === 'linkCodeNew') { const s = d.shops.sites.find((x) => x.id === args.site); const c = (d.link.codes || []).find((x) => x.site_id === args.site); if (!s || !c) throw new Error('That shop isn’t in this business.');
+      const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; const pick = () => Array.from({ length: 4 }, () => A[Math.floor(Math.random() * A.length)]).join('');
+      c.code = `${s.code}-${pick()}-${pick()}`; c.made_at = new Date(now).toISOString(); return c.code; }
+    if (name === 'linkDecide') { const i = (d.link.requests || []).findIndex((x) => x.id === args.id); if (i < 0) throw new Error('That request has already been dealt with.'); const r = d.link.requests[i];
+      if (args.accept && args.matching !== r.matching) throw new Error('The numbers don’t match. Check the matching number on the PC, or decline it.');
+      if (!args.accept && String(args.reason || '').trim().length < 3) throw new Error('Say why, in a few words. The PC is told.');
+      d.link.requests.splice(i, 1); const who = ((d.accessControl.people || []).find((p) => p.user_id === me) || {}).name || 'Sam Carter';
+      d.link.recent.unshift({ id: r.id, device_name: r.device_name, site_id: r.site_id, status: args.accept ? 'accepted' : 'declined', asked_name: r.asked_name, decided_name: who, decided_at: new Date(now).toISOString(), reason: args.accept ? null : args.reason });
+      if (args.accept) { d.shops.devices.push({ device_id: r.device_id, name: r.device_name, site_id: r.site_id, role: r.role, last_push_at: null, last_seq: 0, retired: false, received: 0, gaps: 0, collecting: true });
+        d.link.pcs.push({ device_id: r.device_id, site_id: r.site_id, since: new Date(now).toISOString(), asked_name: r.asked_name, accepted_name: who }); }
+      return { status: args.accept ? 'accepted' : 'declined' }; }
+    if (name === 'linkSettingsSave') { why(); d.link.settings.link_password = !!args.passwordOn; return d.link.settings; }
     if (name === 'accessRoleSave') { if (args.role === 'owner') throw new Error('An owner can always do everything.'); why(); Object.assign(d.accessControl.roles[args.role], args.perms || {}); hist(`role.${args.role}`, null, args.perms); return true; }
     if (name === 'accessPersonSave') { const p = d.accessControl.people.find((x) => x.user_id === args.id); if (!p || p.member_role === 'owner') throw new Error('The business’s owner always has everything.');
       if (args.id === me) throw new Error('Nobody can give themselves more access. Ask an owner.');
@@ -1515,7 +1634,7 @@
   function sampleShops(now = Date.now(), people = []) {
     let seed = 20261204; const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
     const today = isoDay(now); const t = (min) => new Date(now - min * 60000).toISOString();
-    const sites = [['s-suva', 'SUVA', 'Suva Central', 'shop', 'midnight'], ['s-nadi', 'NADI', 'Nadi Airport', 'shop', 'till_close'], ['s-kiosk', 'KIOSK', 'Beach Kiosk', 'shop', 'midnight'], ['s-wh', 'WH', 'Warehouse', 'warehouse', 'midnight']]
+    const sites = [['s-suva', 'SUVA', 'Suva Central', 'shop', 'midnight'], ['s-nadi', 'NADI', 'Nadi Airport', 'shop', 'till_close'], ['s-kiosk', 'KIOSK', 'Beach Kiosk', 'shop', 'midnight'], ['s-wh', 'WH', 'Warehouse', 'warehouse', 'midnight'], ['s-hq', 'HQ', 'Head office', 'head_office', 'midnight']]
       .map(([id, code, name, kind, dayEnd]) => ({ id, code, name, kind, timezone: 'Pacific/Fiji', day_end: dayEnd, company_name: null, active: true }));
     const items = [['cb', 'CB330', 'Island Cold Brew 330 ml', 'Drinks', 440, 210], ['sun', 'SUN100', 'Reef-safe Sunscreen 100 ml', 'Beach', 1450, 620], ['wat', 'WAT600', 'Bottled water 600 ml', 'Drinks', 250, 80],
       ['kava', 'KAVA250', 'Kava pack 250 g', 'Gifts', 1890, 900], ['sulu', 'SULU', 'Sulu wrap', 'Clothing', 2400, 1100], ['towel', 'TOWEL', 'Beach towel', 'Beach', 1500, 640], ['pillow', 'PILLOW', 'Neck pillow', 'Travel', 1990, 850]];
@@ -1558,7 +1677,7 @@
     for (const it of items) order.forEach((site, i) => { const q = qty[it[0]][i]; if (q == null) return;
       stockRows.push({ site_id: site, key: it[0], sku: it[1], name: it[2], category: it[3], qty: q, reorder: reorder[it[0]][i], cost: it[5], as_of: t(40) }); });
     const devices = [['p-s1', 'SUVA-TILL-1', 's-suva', 'till', 2], ['p-s2', 'SUVA-TILL-2', 's-suva', 'till', 3], ['p-so', 'SUVA-OFFICE', 's-suva', 'shop_office', 9], ['p-n1', 'NADI-TILL-1', 's-nadi', 'till', 1],
-      ['p-k1', 'KIOSK-TILL-1', 's-kiosk', 'till', 60 * 3 + 10], ['d1', 'HQ-FRONT-01', 's-wh', 'head_office', 4]]
+      ['p-k1', 'KIOSK-TILL-1', 's-kiosk', 'till', 60 * 3 + 10], ['p-w1', 'WH-PC', 's-wh', 'shop_office', 25], ['d1', 'HQ-FRONT-01', 's-hq', 'head_office', 4]]
       .map(([id, name, site, role, ago_], i) => ({ device_id: id, name, site_id: site, role, last_push_at: t(ago_), last_seq: 1000 + i * 137, retired: false, last_seen: t(ago_), version: '2.13.0', received: 1000 + i * 137, gaps: 0,
         till: role === 'till' ? (id === 'p-s2' ? 'Till 2' : 'Till 1') : undefined }));
     const id = (first) => (people.find((p) => p.name.startsWith(first)) || {}).id;
@@ -1573,8 +1692,15 @@
       history: [{ id: 3, at: t(60 * 26), actor: boss, target: 'u-tevita', what: 'access.person', why: 'Tevita may see margins at Nadi', after: { role: 'shop_manager' } },
         { id: 2, at: t(60 * 50), actor: boss, target: id('Alex'), what: 'access.person', why: 'Alex looks after Suva and the kiosk', after: { role: 'area_manager' } },
         { id: 1, at: t(60 * 24 * 6), actor: boss, what: 'group', why: 'Setting up the shops', after: { structure: 'one_company' } }] };
+    // shop linking by code: each site's link code (made up: never a real code), PCs waiting to link, how each PC was linked
+    const codes = { 's-hq': 'HQ-3MZT-8RWK', 's-suva': 'SUVA-4HXP-7QD2', 's-nadi': 'NADI-7K4Q-92XM', 's-kiosk': 'KIOSK-RW3N-6TJA', 's-wh': 'WH-9CLV-2FKE' };
+    const link = { codes: sites.map((s) => ({ site_id: s.id, code: codes[s.id], made_at: t(60 * 24 * 9) })), settings: { matching_number: true, link_password: false }, online: true,
+      pcs: devices.map((d, i) => ({ device_id: d.device_id, site_id: d.site_id, since: t(60 * 24 * (2 + (i % 3))), asked_name: 'Alex Morgan', accepted_name: 'Sam Carter' })), recent: [],
+      requests: [['lr1', 'FRONT-COUNTER-2', 's-nadi', 'shop', 'till', 'pos', 'Priya Nair', '4827', 18], ['lr2', 'KIOSK-TILL-2', 's-kiosk', 'shop', 'till', 'pos', 'Tevita Fifita', '3159', 45], ['lr3', 'WH-LAPTOP', 's-wh', 'warehouse', 'shop_office', 'accounting', 'Alex Morgan', '7604', 60 * 18]]
+        .map(([rid, dn, site, kind, role, prog, who, m, mins]) => ({ id: rid, device_id: `pc-${rid}`, device_name: dn, program: prog, program_name: prog === 'pos' ? 'Riyeser POS' : 'Accounting Plus', asked_name: who, site_id: site,
+          site_name: (sites.find((s) => s.id === site) || {}).name, pc_kind: kind, role, matching: m, sent_at: t(mins), expires_at: new Date(now + 6 * 864e5).toISOString() })) };
     return { shops: { today, sites, devices, days, events, eventsFrom: addDays(today, -34), stock: stockRows, acks: [], costs: true, group: { structure: 'one_company', pricing: 'undecided' },
-      me: { role: 'owner', perms: ROLE_DEFAULTS.owner, all_shops: true, manage: true } }, accessControl };
+      me: { role: 'owner', perms: ROLE_DEFAULTS.owner, all_shops: true, manage: true } }, accessControl, link };
   }
   // ---------------------------------------------------------------- one page
   const VIEWS = { overview, shops: shopsPage, people, applications, communications, devices, security, monitoring, billing, settings };
@@ -1595,7 +1721,7 @@
    */
   function create(root, host) {
     const state = { sec: 'overview', tab: '', q: '', branch: '', role: '', person: '', pc: '', billForm: null, billWait: null, more: false, adding: null,
-      shop: '', day: '', viewAs: '', rfrom: '', rto: '', rsite: '', rby: '', siteEdit: '', siteForm: null, accessPerson: '', accessForm: null, tsForm: null };
+      shop: '', day: '', viewAs: '', rfrom: '', rto: '', rsite: '', rby: '', siteEdit: '', siteForm: null, accessPerson: '', accessForm: null, tsForm: null, linkDlg: null, linkRules: null };
     const $ = (s) => root.querySelector(s);
     function draw({ focus = false, keep = false } = {}) {
       if (host.beforeRender) host.beforeRender(state);
@@ -1617,7 +1743,7 @@
     }
     function open(target, tab) {
       const [sec, t] = resolve(tab ? `${target}:${tab}` : target);
-      Object.assign(state, { sec, tab: t, q: '', branch: '', role: '', person: '', pc: '', more: false, adding: null, shop: '', siteEdit: '', siteForm: null, accessPerson: '', accessForm: null, tsForm: null }); if (sec !== 'billing') state.billForm = null;
+      Object.assign(state, { sec, tab: t, q: '', branch: '', role: '', person: '', pc: '', more: false, adding: null, shop: '', siteEdit: '', siteForm: null, accessPerson: '', accessForm: null, tsForm: null, linkDlg: null, linkRules: null }); if (sec !== 'billing') state.billForm = null;
       draw({ focus: true });
     }
     root.addEventListener('click', (e) => {
@@ -1627,7 +1753,7 @@
       if ((x = el('[data-cc-more]'))) { state.more = !state.more; draw({ focus: true }); return; }
       if ((x = el('[data-cc-go]'))) { open(x.dataset.ccGo); return; }
       if ((x = el('[data-cc-shop]'))) { state.shop = x.dataset.ccShop; draw({ focus: true }); return; }
-      if ((x = el('[data-cc-tab]'))) { Object.assign(state, { tab: x.dataset.ccTab, q: '', person: '', pc: '', adding: null, shop: '', siteEdit: '', siteForm: null, accessPerson: '', accessForm: null, tsForm: null }); draw(); const again = root.querySelector(`[data-cc-tab="${state.tab}"]`); if (again) again.focus(); return; }
+      if ((x = el('[data-cc-tab]'))) { Object.assign(state, { tab: x.dataset.ccTab, q: '', person: '', pc: '', adding: null, shop: '', siteEdit: '', siteForm: null, accessPerson: '', accessForm: null, tsForm: null, linkDlg: null, linkRules: null }); draw(); const again = root.querySelector(`[data-cc-tab="${state.tab}"]`); if (again) again.focus(); return; }
       if ((x = el('[data-cc-person]'))) { state.person = x.dataset.ccPerson; draw({ focus: true }); return; }
       if ((x = el('[data-cc-pc]'))) { state.pc = x.dataset.ccPc; draw({ keep: true }); const again = root.querySelector('[data-cc-pc][aria-expanded="true"]'); if (again) again.focus(); return; }
       if ((x = el('[data-cc-act]'))) { host.act(x.dataset.ccAct, { ...x.dataset }, x, null); }
@@ -1641,6 +1767,8 @@
     root.addEventListener('change', (e) => {
       const f = e.target.closest('[data-cc-filter]'); if (f && (f.tagName === 'SELECT' || f.type === 'date')) { state[f.dataset.ccFilter] = f.value; draw({ keep: true }); return; }
       const v = e.target.closest('[data-cc-view]'); if (v) { host.act('view-mode', { mode: v.dataset.ccView }, v, null); return; }
+      const lr = e.target.closest('[data-cc-form="linkrules"]'); if (lr && e.target.name === 'pw_on') { state.linkRules = { on: e.target.checked, dirty: true }; draw({ keep: true }); return; }
+      const ld = e.target.closest('[data-cc-form="linkdecline"]'); if (ld && e.target.name === 'why' && state.linkDlg) { state.linkDlg = { ...state.linkDlg, why: e.target.value, error: '' }; draw({ keep: true }); return; }
       const tf = e.target.closest('[data-cc-form="twostep"]'); if (tf) { state.tsForm = { ...(state.tsForm || {}), ...readTwoStep(tf) }; if (e.target.name !== 'why') draw({ keep: true }); return; }   // the reason box: no redraw (its change fires as Save is pressed)
       const af = e.target.closest('[data-cc-form="add"], [data-cc-form="access"], [data-cc-form="accessperson"]');
       if (af) { accessChange(af, e.target); return; }
@@ -1657,6 +1785,7 @@
     root.addEventListener('focusout', (e) => { const sf = e.target.closest && e.target.closest('[data-cc-form="site"]'); if (sf) siteFormEvent(sf, e); });
     // the menu from the keyboard: up and down move, like a list; tabs: left and right
     root.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && state.linkDlg) { state.linkDlg = null; draw({ keep: true }); return; }
       const sf = e.target.closest('[data-cc-form="site"]'); if (sf) siteFormEvent(sf, e);
       const nav = e.target.closest('.cc-menu'); const tabs = e.target.closest('.cc-tabs');
       if (nav && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { const items = [...nav.querySelectorAll('button')]; const i = items.indexOf(document.activeElement); if (i < 0) return;
@@ -1687,6 +1816,9 @@
     }
     if (f.dataset.ccForm === 'site') return { id: f.dataset.id || null, name: String(d.get('name') || '').trim(), code: String(d.get('code') || '').trim().toUpperCase(), kind: String(d.get('kind') || 'shop'),
       timezone: String(d.get('timezone') || '') || null, dayEnd: d.get('day_end') === 'till_close' ? 'till_close' : 'midnight', companyName: String(d.get('company_name') || '').trim(), why: String(d.get('why') || '').trim() };
+    if (f.dataset.ccForm === 'linkrules') return { passwordOn: !!d.get('pw_on'), password: String(d.get('pw') || ''), why: String(d.get('why') || '').trim() };
+    if (f.dataset.ccForm === 'linkdecline') { const k = String(d.get('why') || 'unknown'); const other = String(d.get('other') || '').trim();
+      return { id: f.dataset.id, why: k, other, reason: k === 'other' ? other : (LINK_DECLINE.find((x) => x[0] === k) || LINK_DECLINE[0])[1] }; }
     if (f.dataset.ccForm === 'group') return { structure: d.get('structure') === 'separate_companies' ? 'separate_companies' : 'one_company', pricing: ['addon_per_shop', 'higher_plan'].includes(d.get('pricing')) ? d.get('pricing') : 'undecided', why: String(d.get('why') || '').trim() };
     if (f.dataset.ccForm === 'pcjoin') return { id: f.dataset.id, name: f.dataset.name || '', site: String(d.get('site') || ''), role: ['till', 'shop_office', 'head_office'].includes(d.get('role')) ? d.get('role') : 'till' };
     if (f.dataset.ccForm === 'add' || f.dataset.ccForm === 'access') {
@@ -1827,6 +1959,34 @@
           if (h.download) await h.download(file, csv); else download(file, csv);
           h.toast(`Saved ${file}.`); return;
         }
+        // ---- shop linking by code
+        if (name === 'link-qr') { st.linkDlg = { kind: 'qr', id: data.id }; cc.draw({ keep: true }); const b = typeof document !== 'undefined' && document.querySelector('.cc-modal [data-cc-act="link-close"]'); if (b) b.focus(); return; }
+        if (name === 'link-close') { st.linkDlg = null; cc.draw({ keep: true }); return; }
+        if (name === 'link-print') { const m = h.model() || {}; const s = (((m.shops || {}).sites) || []).find((x) => x.id === data.id) || {}; const code = (((m.link || {}).codes || []).find((c) => c.site_id === data.id) || {}).code || '';
+          printLinkCode({ code, name: s.name || '', business: (m.business || {}).name || '', svg: qrSvg(code) }); return; }
+        if (name === 'link-new') {
+          if (!(await h.confirm({ title: `Make a new code for ${data.name || 'this shop'}?`, body: 'The old code stops working at once. PCs already linked stay linked. Give the new code to anyone who still needs it.', ok: 'Make a new code', cancel: 'Keep this code' }))) return;
+          const c = await h.api.linkCodeNew({ site: data.id, why: 'Made a new link code in the Control centre' }); await done(`${data.name || 'The shop'}’s new code is ${typeof c === 'string' ? c : ''}. The old one no longer works.`); return; }
+        if (name === 'linkrules-undo') { st.linkRules = null; cc.draw({ keep: true }); return; }
+        if (name === 'linkrules-save') { const f = readForm(form); const L = (h.model() || {}).link || {}; const was = !!(L.settings || {}).link_password;
+          const r = st.linkRules = { ...(st.linkRules || {}), on: f.passwordOn, dirty: true, error: '' };
+          if (f.passwordOn && !was && f.password.length < 8) r.error = 'Type the link password: at least 8 characters.';
+          else if (f.password && (f.password.length < 8 || f.password.length > 72)) r.error = 'A link password is 8 to 72 characters.';
+          else if (f.why.length < 3) r.error = 'Say why, in a few words. It goes in the history.';
+          if (r.error) { cc.draw({ keep: true }); return; }
+          try { await h.api.linkSettingsSave(f); } catch (e) { r.error = (e && e.message) || 'Couldn’t save it. Try again.'; cc.draw({ keep: true }); return; }
+          st.linkRules = null; await done(f.passwordOn ? 'Saved. A PC now types the link password when it asks. Give it out by phone.' : 'Saved. PCs ask with the matching number only.'); return; }
+        if (name === 'link-accept') { st.linkDlg = { kind: 'accept', id: data.id }; cc.draw({ keep: true }); const b = typeof document !== 'undefined' && document.querySelector('.cc-modal [data-cc-act="link-accept-ok"]'); if (b) b.focus(); return; }
+        if (name === 'link-accept-ok') { const d = st.linkDlg || {}; const r = (((h.model() || {}).link || {}).requests || []).find((x) => x.id === data.id) || {};
+          d.busy = true; cc.draw({ keep: true });
+          try { await h.api.linkDecide({ id: data.id, accept: true, matching: data.matching }); } catch (e) { d.busy = false; d.error = (e && e.message) || 'Couldn’t accept it. Try again.'; cc.draw({ keep: true }); return; }
+          st.linkDlg = null; await done(`${r.device_name || 'The PC'} is accepted. It collects its key and runs its test by itself.`); return; }
+        if (name === 'link-decline') { st.linkDlg = { kind: 'decline', id: data.id, why: 'unknown' }; cc.draw({ keep: true }); const s = typeof document !== 'undefined' && document.querySelector('.cc-modal select'); if (s) s.focus(); return; }
+        if (name === 'linkdecline-save') { const f = readForm(form); const d = st.linkDlg = { ...(st.linkDlg || { kind: 'decline', id: f.id }), why: f.why, other: f.other, error: '' };
+          if (f.reason.length < 3) { d.error = 'Say why, in a few words. The PC is told.'; cc.draw({ keep: true }); return; }
+          const r = (((h.model() || {}).link || {}).requests || []).find((x) => x.id === f.id) || {};
+          try { await h.api.linkDecide({ id: f.id, accept: false, reason: f.reason }); } catch (e) { d.error = (e && e.message) || 'Couldn’t decline it. Try again.'; cc.draw({ keep: true }); return; }
+          st.linkDlg = null; await done(`Declined. ${r.device_name || 'The PC'} is told: “${f.reason}”.`); return; }
         if (name === 'site-edit') { st.siteEdit = data.id || 'new'; st.siteForm = null; cc.draw({ focus: true }); return; }
         if (name === 'site-close') { st.siteEdit = ''; st.siteForm = null; cc.draw({ focus: true }); return; }
         if (name === 'site-save') { const f = readForm(form); const codeEl = form.querySelector('[name="code"]');
@@ -1988,7 +2148,7 @@
 
   return { SECTIONS, OLD_ADMIN_MAP, PLANNED, JOBS, MODS, FREE, PERSON_PROGS, AREAS, PRESETS, JOB_PRESET, presetOf, AUDIT, esc, resolve, viewMode, sections, tabsOf, needConnection, needsYou, badges, perProgram, auditLine,
     navHtml, barHtml, render, create, actions, readForm, planFrom, commsFrom, sample, sampleSeats, progName, jobName, firstTab, ago, day, money,
-    PERMS, ROLES, ROLE_DEFAULTS, REPORT_BY, DEMO_SHOP_ACTS, demoShopsAct, suggestCode, siteErrors, taxWord, shopReport, reportCsv, shopNeeds, shopsAs, dayFigures, stockMatrix, moveIdeas, sampleShops,
+    PERMS, ROLES, ROLE_DEFAULTS, REPORT_BY, DEMO_SHOP_ACTS, demoShopsAct, LINK_DECLINE, linkKind, qrSvg, whenLine, suggestCode, siteErrors, taxWord, shopReport, reportCsv, shopNeeds, shopsAs, dayFigures, stockMatrix, moveIdeas, sampleShops,
     // for Riyeser Central's own screens (cc-phones.js): the same pieces, so they look the same
     ui: { esc, plural, pill, btn, empty, panel, note, ic, tn, planned, ago, stat, kvRow, checkLine, phoneChecks, phonesHere, phoneLabel, commsAdd, commsCheck, commsSites, FIXES, TONE } };
 });
