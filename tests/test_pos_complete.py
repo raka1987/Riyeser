@@ -428,7 +428,7 @@ def test_refund_and_void_put_stock_back_where_it_was_sold(shop):
         db = get_db()
         lid = db.execute("SELECT id FROM document_lines WHERE document_id=(SELECT document_id FROM pos_sales WHERE"
                          " id=?)", (r["sale_id"],)).fetchone()[0]
-    assert c.post(f"/pos/sale/{r['sale_id']}/refund", json={"lines": {str(lid): 1}, "method": "card"}).get_json()["ok"]
+    assert c.post(f"/pos/sale/{r['sale_id']}/refund", json={"reason": "Faulty item", "lines": {str(lid): 1}, "method": "card"}).get_json()["ok"]
     r2 = c.post("/pos/sale", json={"method": "card", "till_id": kiosk, "sell_anyway": True,
                                    "lines": [{"item_id": s["tea"], "qty": 1}]}).get_json()
     c.post(f"/pos/sale/{r2['sale_id']}/void", data={"reason": "test"})
@@ -613,7 +613,7 @@ def test_drawer_pulse_is_sent_once_per_cash_sale(shop):
         sid = db.execute("SELECT id FROM pos_sales ORDER BY id LIMIT 1").fetchone()[0]
         lid = db.execute("SELECT id FROM document_lines WHERE document_id=(SELECT document_id FROM pos_sales WHERE"
                          " id=?)", (sid,)).fetchone()[0]
-    rf = c.post(f"/pos/sale/{sid}/refund", json={"lines": {str(lid): 1}, "method": "cash", "till_id": t}).get_json()
+    rf = c.post(f"/pos/sale/{sid}/refund", json={"reason": "Faulty item", "lines": {str(lid): 1}, "method": "cash", "till_id": t}).get_json()
     assert rf["ok"] and rf["drawer_opened"] and pr.pulses() == 2
     with s["app"].app_context():
         db = get_db()

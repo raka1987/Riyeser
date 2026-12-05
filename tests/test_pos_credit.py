@@ -67,7 +67,7 @@ def till(shop):
 def credit_from_refund(s, n=2):
     c = s["admin"]
     sid = cash_sale(c, [{"item_id": s["tea"], "qty": n}])["sale_id"]
-    r = c.post(f"/pos/sale/{sid}/refund", json={"lines": {str(line_of(s, sid)): n}, "method": "credit",
+    r = c.post(f"/pos/sale/{sid}/refund", json={"reason": "Faulty item", "lines": {str(line_of(s, sid)): n}, "method": "credit",
                                                 "till_id": 1}).get_json()
     assert r["ok"], r
     return r

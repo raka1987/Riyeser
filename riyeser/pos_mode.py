@@ -9,13 +9,19 @@ from the till. An administrator changes it in POS setup, and only with
   * a record: who, from what to what, the reason and the time (pos_mode_changes and the audit trail).
 In Retail the program refuses the restaurant pages and actions (tables, moving and splitting bills, kitchen dockets,
 the kitchen screen), not only hides them. Old restaurant sales, orders and their history are kept.
+
+2.14.1 (the owner, 5 Dec 2026): the till never mentions the other business type. In Retail the restaurant buttons
+simply aren't there; opening a restaurant page directly goes quietly to the till (the back office's Tables and
+Kitchen & screens settings go to POS setup instead), with no banner. Actions are still refused (403), with a neutral
+message that doesn't name the other type.
 """
 from .db import audit
 
 RESTAURANT_ONLY = {"pos.move_order", "pos.merge_order", "pos.move_items", "pos.split_bill", "pos.pay_part",
                    "pos.undo_split", "pos.tables_setup", "pos.docket", "pos.kitchen_setup", "pos.order_collected"}
-REFUSED = "The till is set up for Retail, so tables and the kitchen are off. An administrator can change the business" \
-          " type in POS setup."
+REFUSED = "That isn't part of this till."
+# back-office settings pages: a direct visit in Retail goes to POS setup (where the business type is), not the till
+SETUP_PAGES = {"pos.tables_setup", "pos.kitchen_setup"}
 
 
 def ensure_schema(db):

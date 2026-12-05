@@ -396,11 +396,11 @@ def test_pos_cash_card_split_refund_void_and_stock(pos):
         assert books_consistent(db) == []
         lid = db.execute("SELECT id FROM document_lines WHERE document_id=(SELECT document_id FROM pos_sales"
                          " WHERE id=?)", (s2["sale_id"],)).fetchone()[0]
-    r = c.post(f"/pos/sale/{s2['sale_id']}/refund", json={"lines": {str(lid): 1}, "method": "cash"}).get_json()
+    r = c.post(f"/pos/sale/{s2['sale_id']}/refund", json={"reason": "Faulty item", "lines": {str(lid): 1}, "method": "cash"}).get_json()
     assert r["ok"]
-    assert not c.post(f"/pos/sale/{s2['sale_id']}/refund", json={"lines": {str(lid): 3}}).get_json()["ok"]
+    assert not c.post(f"/pos/sale/{s2['sale_id']}/refund", json={"reason": "Faulty item", "lines": {str(lid): 3}}).get_json()["ok"]
     for _ in range(2):
-        assert c.post(f"/pos/sale/{s2['sale_id']}/refund", json={"lines": {str(lid): 1}, "method": "cash"}
+        assert c.post(f"/pos/sale/{s2['sale_id']}/refund", json={"reason": "Faulty item", "lines": {str(lid): 1}, "method": "cash"}
                       ).get_json()["ok"]
     with app.app_context():
         db = get_db()
@@ -426,7 +426,7 @@ def test_pos_refunds_one_at_a_time_never_return_more_than_the_line(pos):
         line = db.execute("SELECT * FROM document_lines WHERE document_id=(SELECT document_id FROM pos_sales"
                           " WHERE id=?)", (s["sale_id"],)).fetchone()
     for _ in range(3):
-        assert c.post(f"/pos/sale/{s['sale_id']}/refund", json={"lines": {str(line['id']): 1}}).get_json()["ok"]
+        assert c.post(f"/pos/sale/{s['sale_id']}/refund", json={"reason": "Faulty item", "lines": {str(line['id']): 1}}).get_json()["ok"]
     with app.app_context():
         db = get_db()
         r = db.execute("SELECT SUM(amount) a, SUM(tax) t FROM pos_refunds WHERE sale_id=?", (s["sale_id"],)).fetchone()

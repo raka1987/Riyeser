@@ -91,6 +91,7 @@ details.um{position:relative}details.um>summary{list-style:none;cursor:pointer}d
 .reasons{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 14px}
 .reasons button{border:1.5px solid var(--line2);background:#fff;border-radius:999px;padding:9px 15px;font-weight:600;min-height:44px}
 .reasons button.on{border-color:var(--green);background:var(--green-l);color:var(--green-d)}
+.apother{display:block;width:100%;min-height:44px;margin:-4px 0 14px;padding:8px 12px;border:1.5px solid var(--line2);border-radius:10px;font:inherit;font-size:16px}.apother:focus{outline:3px solid var(--green-l);border-color:var(--green)}
 .ap .auth{border:1.5px dashed var(--line2);border-radius:16px;padding:16px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;margin-top:10px}
 .ap .cardin{width:100%;max-width:320px;border:2px solid var(--green);border-radius:12px;padding:12px;font-size:18px;text-align:center;outline:0}
 .dots{display:flex;gap:12px;justify-content:center;align-items:center;min-height:20px}.dots i{display:block;flex:0 0 16px;width:16px;height:16px;border-radius:50%;border:2px solid #94a3b8}.dots i.f{background:var(--ink);border-color:var(--ink)}
@@ -221,6 +222,7 @@ window.TillLock=(function(){
     <div><h2 id="apTitle">Manager approval needed</h2><p id="apSub"></p></div><button class="x" data-apclose>×</button></div>
   <div class="what"><div><b id="apWhat"></b><small id="apDetail"></small></div><span class="amt n" id="apAmt"></span></div>
   <div class="lbl">Reason</div><div class="reasons" id="apReasons"></div>
+  <input class="apother" id="apOther" maxlength="100" autocomplete="off" placeholder="Say what happened, in a few words" aria-label="The other reason" hidden>
   <div class="self" id="apSelf" {{ '' if self_ok else 'hidden' }}>You can approve this yourself. It is still recorded in the override log.</div>
   <div id="apAuthWrap" {{ 'hidden' if self_ok }}>
   {% if rules.method == 'either' %}<div class="seg" id="apTabs"><button data-aptab="card" id="apTabCard" class="{{ 'on' if has_card }}">Scan manager card</button><button data-aptab="pin" class="{{ 'on' if not has_card }}">Enter PIN</button></div>{% endif %}
@@ -241,26 +243,31 @@ window.requestApproval=(function(){
   const $=s=>document.querySelector(s), m=$('#mApprove'), money={{ money_js() }};
   let st=null;
   function pin(){if(!$('#apDots'))return;$('#apDots').innerHTML=Array.from({length:Math.max(4,st.pin.length)},(_,i)=>`<i class="${i<st.pin.length?'f':''}"></i>`).join('');}
-  function ready(){$('#apGo').disabled=!st.reason||(!st.self&&!(st.pin.length>=4||($('#apCardIn')&&$('#apCardIn').value.trim().length>=4)));}
+  /* 2.14.1: "Other" needs a few words; the reason is then "Other: …" */
+  function rsn(){if(st.reason!=='Other')return st.reason;const t=$('#apOther').value.trim();return t.length>=3?'Other: '+t:null;}
+  function ready(){$('#apGo').disabled=!rsn()||(!st.self&&!(st.pin.length>=4||($('#apCardIn')&&$('#apCardIn').value.trim().length>=4)));}
   async function go(){$('#apGo').disabled=true;$('#apErr').textContent='';
-    if(st.self){finish({approval_id:null,reason:st.reason});return;}
+    if(st.self){finish({approval_id:null,reason:rsn()});return;}
     const card=$('#apCardIn')&&!$('#apCard').hidden?$('#apCardIn').value.trim():'';
-    const r=await fetch(URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:st.o.action,ref:st.o.ref,amount:st.o.amount||0,reason:st.reason,pin:st.pin,card,till_id:(document.getElementById('till')||{}).value,cart:st.o.cart||null})});
+    const r=await fetch(URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:st.o.action,ref:st.o.ref,amount:st.o.amount||0,reason:rsn(),pin:st.pin,card,till_id:(document.getElementById('till')||{}).value,cart:st.o.cart||null})});
     const d=await r.json().catch(()=>({ok:false,error:'Something went wrong.'}));
     if(!d.ok){$('#apErr').textContent=d.error;st.pin='';pin();if($('#apCardIn')){$('#apCardIn').value='';$('#apCardIn').focus();}ready();return;}
     $('#apTitle').textContent='Approved by '+d.approver;$('#apLk').classList.add('okk');
-    setTimeout(()=>finish({approval_id:d.approval_id,reason:st.reason,approver:d.approver}),450);}
+    const why=rsn();setTimeout(()=>finish({approval_id:d.approval_id,reason:why,approver:d.approver}),450);}
   function finish(v){m.classList.remove('show');const r=st.resolve;st=null;r(v);}
   function close(){if(!st)return;m.classList.remove('show');const r=st.reject;st=null;r(new Error('cancelled'));}
   m.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!st)return;
     if(b.dataset.apclose!==undefined)return close();
-    if(b.closest('#apReasons')){st.reason=b.textContent;[...b.parentNode.children].forEach(x=>x.classList.toggle('on',x===b));ready();return;}
+    if(b.closest('#apReasons')){st.reason=b.textContent;[...b.parentNode.children].forEach(x=>x.classList.toggle('on',x===b));
+      const ot=$('#apOther');ot.hidden=st.reason!=='Other';if(!ot.hidden)setTimeout(()=>ot.focus(),30);ready();return;}
     if(b.dataset.aptab){[...b.parentNode.children].forEach(x=>x.classList.toggle('on',x===b));$('#apCard').hidden=b.dataset.aptab!=='card';$('#apPin').hidden=b.dataset.aptab!=='pin';st.pin='';pin();if(b.dataset.aptab==='card')$('#apCardIn').focus();ready();return;}
     if(b.closest('#apPad')){const k=b.textContent;if(k==='C')st.pin='';else if(k==='⌫')st.pin=st.pin.slice(0,-1);else if(st.pin.length<6)st.pin+=k;pin();ready();return;}
     if(b.id==='apGo'&&!b.disabled)go();});
+  $('#apOther').addEventListener('input',()=>st&&ready());
+  $('#apOther').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(st&&!$('#apGo').disabled)go();}});
   const ci=$('#apCardIn');if(ci){ci.addEventListener('input',()=>st&&ready());ci.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(st&&METHOD==='both'){$('#apPin').hidden=false;}else if(st&&!$('#apGo').disabled)go();}});}
   document.addEventListener('keydown',e=>{if(!st)return;if(e.key==='Escape')close();
-    if(/^[0-9]$/.test(e.key)&&document.activeElement!==ci&&$('#apPin')&&!$('#apPin').hidden&&st.pin.length<6){st.pin+=e.key;pin();ready();}});
+    if(/^[0-9]$/.test(e.key)&&document.activeElement!==ci&&document.activeElement!==$('#apOther')&&$('#apPin')&&!$('#apPin').hidden&&st.pin.length<6){st.pin+=e.key;pin();ready();}});
   // o.needPin: someone else must approve, even for a manager (their own limit doesn't cover it, POS 2.13.0);
   // o.cart: the exact sale, so the approval is made for that cart only
   return function(o){return new Promise((resolve,reject)=>{st={o,resolve,reject,pin:'',reason:o.reason||null,self:SELF&&!o.needPin};
@@ -273,6 +280,7 @@ window.requestApproval=(function(){
     $('#apSub').textContent=o.sub||(st.self?'':'A manager needs to approve this.');$('#apWhat').textContent=o.what;$('#apDetail').textContent=o.detail||'';
     $('#apAmt').textContent=o.amountLabel||'';$('#apGo').textContent=o.verb||'Approve';$('#apErr').textContent='';
     $('#apReasons').innerHTML=(REASONS[o.action]||[]).map(r=>`<button type="button" class="${r===st.reason?'on':''}">${r}</button>`).join('');
+    $('#apOther').value='';$('#apOther').hidden=st.reason!=='Other';
     if(ci)ci.value='';pin();ready();m.classList.add('show');
     if(ci&&!$('#apCard').hidden&&!st.self)setTimeout(()=>ci.focus(),50);});};
 })();

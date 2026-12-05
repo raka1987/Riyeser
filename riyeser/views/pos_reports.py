@@ -139,7 +139,7 @@ def figures(db, start, end):
     users = {u["id"]: u["full_name"] or u["username"] for u in db.execute("SELECT id, full_name, username FROM users")}
     tills = {t["id"]: t["name"] for t in db.execute("SELECT id, name FROM pos_tills")}
     sales = db.execute(
-        "SELECT p.id, p.document_id, p.till_id, p.user_id, p.method, p.voided, p.created_at, p.change_given,"
+        "SELECT p.id, p.document_id, p.till_id, p.user_id, p.method, p.voided, p.void_reason, p.created_at, p.change_given,"
         " d.date, d.number, d.total, d.tax_total, c.name cname FROM pos_sales p JOIN documents d ON d.id=p.document_id"
         " LEFT JOIN contacts c ON c.id=d.contact_id WHERE d.date >= ? AND d.date < ? ORDER BY d.date, p.id",
         (lo, hi)).fetchall()
@@ -390,6 +390,8 @@ def _written_off_note(r):
 
 
 def _void_reason(db, s):
+    if "void_reason" in s.keys() and s["void_reason"]:     # 2.14.1: kept on the sale
+        return s["void_reason"]
     r = db.execute("SELECT reason FROM pos_approvals WHERE action='void' AND ref=? ORDER BY id DESC LIMIT 1",
                    (str(s["id"]),)).fetchone()
     return (r["reason"] if r else "") or ""
