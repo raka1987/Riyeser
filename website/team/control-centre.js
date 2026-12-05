@@ -973,7 +973,7 @@
       </div>${ctx.host === 'central' ? note('New branches, their codes, calls between sites and phones at home are in Communications › Sites &amp; relay.') : ''}`;
     }
     if (tab === 'online') return `${head}${tabs}${ctx.host === 'central' ? '<div data-cc-slot="online"></div>' : panel('Website connections', `<p class="cc-p">Bookings, orders and payments from your website: API keys, the booking widget and webhooks.</p><div class="cc-frow">${btn('Open Connections', 'data-cc-act="tool" data-tool="connections"')}</div>`)}`;
-    if (tab === 'thispc') return `${head}${tabs}<div data-cc-slot="thispc"></div>`;
+    if (tab === 'thispc') return `${head}${tabs}${ctx.host === 'central' && ctx.biz && ctx.admin ? pcLinkPanel(state.pcLink, ctx) : ''}<div data-cc-slot="thispc"></div>`;
     const pref = ctx.viewPref === 'simple' || ctx.viewPref === 'full' ? ctx.viewPref : 'auto';
     const auto = viewMode({ branches: (model.branches || []).length, pcs: (model.pcs || []).length });
     const opt = (v, title, sub) => `<label class="cc-check"><input type="radio" name="ccview" value="${v}" data-cc-view="${v}"${pref === v ? ' checked' : ''}><span><b>${title}</b><small>${sub}</small></span></label>`;
@@ -1529,6 +1529,40 @@
     doc.close(); setTimeout(() => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch { /* printing isn't available here */ } setTimeout(() => fr.remove(), 60000); }, 50);
   }
 
+
+  /** Riyeser Central, Settings → This PC: link THIS PC to a shop by code, the same phone call as the programs'
+   *  (Settings → Link to a shop). Central hands the key to the program with the company file, which runs the test. */
+  function pcLinkPanel(pl, ctx) {
+    const p = pl || {}; const c = p.call; const q = p.req; const a = p.answer;
+    const kindWord = (k) => ({ shop: 'a shop', warehouse: 'the warehouse', head_office: 'head office' }[k] || 'a shop');
+    const say = a ? `<p class="cc-err" role="alert">${esc(a.message || 'That didn’t work. Try again.')}</p>` : '';
+    let body;
+    if (q && q.linked) {
+      const t = (q.test || {}).result || {}; const ok = !!(q.test && q.test.ok);
+      body = `<div class="cc-okline">${ic(ok ? 'check' : 'info')}<span><b>${ok ? 'Linked and tested ✓' : 'Linked'} · ${esc((q.site || {}).name || '')} (${esc(KIND_WORDS[(q.site || {}).kind] || 'Shop')})</b>${q.decided_name ? ` · accepted by ${esc(q.decided_name)}` : ''}</span></div>
+        ${ok ? '' : `<p class="cc-p cc-meta">${esc((t.ping && t.ping.why) || (t.sync && t.sync.why) || 'The test didn’t get through yet. Open the program on this PC (Settings → Link to a shop) and press Try again.')}</p>`}`;
+    } else if (q && q.status === 'pending') {
+      body = `<p class="cc-p"><b>Waiting for ${esc(q.business || 'head office')} to accept</b> · ${esc(kindWord(q.pc_kind))} at ${esc((q.site || {}).name || '')}. It checks quietly by itself.</p>
+        <div class="cc-lk-match">${digits(q.matching, 'big')}<span class="cc-meta">Head office sees the same number when they accept. If they ring you, read it out.</span></div>
+        <div class="cc-frow" style="margin-top:12px">${btn('Cancel request', 'data-cc-act="pclink-cancel"', 's')}</div>`;
+    } else if (q && (q.status === 'declined' || q.status === 'expired' || q.status === 'cancelled' || q.status === 'gone')) {
+      body = `<p class="cc-err" role="alert">${q.status === 'declined' ? `Head office declined: ${esc(q.decided_name || '')} said “${esc(q.reason || '')}”. Nothing changed on this PC.` : 'This request isn’t waiting any more. Nothing changed on this PC.'}</p><div class="cc-frow">${btn('Start again', 'data-cc-act="pclink-cancel"')}</div>`;
+    } else if (q && q.status === 'accepted') {
+      body = `<p class="cc-p">Accepted by ${esc(q.decided_name || 'head office')}. ${q.handedOver === false ? 'Open Riyeser POS or Accounting on this PC: Central hands it the key as soon as it answers.' : 'Collecting the key…'}</p>`;
+    } else if (c) {
+      const shops = (c.sites || []).filter((s) => s.kind !== 'head_office');
+      body = `<form data-cc-form="pclink-send" class="cc-form"><p class="cc-p"><b>${esc(c.business)} · Head office</b> · ${c.online ? 'Online ✓' : 'reachable, taking requests'}</p>
+        <label class="cc-f"><span>This PC is</span><select name="kind"><option value="shop">A shop (branch)</option><option value="warehouse">The warehouse</option><option value="head_office">Head office</option></select></label>
+        <label class="cc-f"><span>Which branch</span><select name="site">${shops.map((s) => `<option value="${esc(s.id)}">${esc(s.name)} · ${esc(KIND_WORDS[s.kind] || s.kind)}</option>`).join('')}</select></label>
+        ${c.password ? '<label class="cc-f"><span>Link password <small>(head office gives it by phone)</small></span><input type="password" name="password" autocomplete="off" required></label>' : ''}${say}
+        <div class="cc-frow">${btn('Back', 'data-cc-act="pclink-cancel"', 's')}<span class="cc-grow"></span><button class="cc-btn">Send request</button></div></form>`;
+    } else {
+      body = `<form data-cc-form="pclink-call" class="cc-form"><label class="cc-f"><span>Head office’s link code</span><input name="code" autocomplete="off" spellcheck="false" placeholder="HQ-XXXX-XXXX" required style="font-family:ui-monospace,Consolas,monospace;letter-spacing:.08em"></label>${say}
+        <div class="cc-frow"><span class="cc-grow"></span><button class="cc-btn">Call head office</button></div></form>`;
+    }
+    return panel('Link this PC to a shop', `<p class="cc-p cc-meta">The same as Settings → Link to a shop in Riyeser POS or Accounting: ring head office’s code, say which branch, and an owner or admin accepts after checking the matching number. The program with the company file then sends this PC’s sales.</p>${body}`, { id: 'cc-pclink' });
+  }
+
   // ---- People → Access
   function accessPage(model, ctx, state) {
     const ac = model.accessControl;
@@ -1785,7 +1819,7 @@
     root.addEventListener('focusout', (e) => { const sf = e.target.closest && e.target.closest('[data-cc-form="site"]'); if (sf) siteFormEvent(sf, e); });
     // the menu from the keyboard: up and down move, like a list; tabs: left and right
     root.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && state.linkDlg) { state.linkDlg = null; draw({ keep: true }); return; }
+      if (e.key === 'Escape' && state.linkDlg) { e.stopPropagation(); e.preventDefault(); state.linkDlg = null; draw({ keep: true }); return; }   // only the pop-up closes
       const sf = e.target.closest('[data-cc-form="site"]'); if (sf) siteFormEvent(sf, e);
       const nav = e.target.closest('.cc-menu'); const tabs = e.target.closest('.cc-tabs');
       if (nav && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { const items = [...nav.querySelectorAll('button')]; const i = items.indexOf(document.activeElement); if (i < 0) return;
@@ -1819,6 +1853,8 @@
     if (f.dataset.ccForm === 'linkrules') return { passwordOn: !!d.get('pw_on'), password: String(d.get('pw') || ''), why: String(d.get('why') || '').trim() };
     if (f.dataset.ccForm === 'linkdecline') { const k = String(d.get('why') || 'unknown'); const other = String(d.get('other') || '').trim();
       return { id: f.dataset.id, why: k, other, reason: k === 'other' ? other : (LINK_DECLINE.find((x) => x[0] === k) || LINK_DECLINE[0])[1] }; }
+    if (f.dataset.ccForm === 'pclink-call') return { code: String(d.get('code') || '').trim() };
+    if (f.dataset.ccForm === 'pclink-send') return { kind: String(d.get('kind') || 'shop'), site: String(d.get('site') || ''), password: String(d.get('password') || '') };
     if (f.dataset.ccForm === 'group') return { structure: d.get('structure') === 'separate_companies' ? 'separate_companies' : 'one_company', pricing: ['addon_per_shop', 'higher_plan'].includes(d.get('pricing')) ? d.get('pricing') : 'undecided', why: String(d.get('why') || '').trim() };
     if (f.dataset.ccForm === 'pcjoin') return { id: f.dataset.id, name: f.dataset.name || '', site: String(d.get('site') || ''), role: ['till', 'shop_office', 'head_office'].includes(d.get('role')) ? d.get('role') : 'till' };
     if (f.dataset.ccForm === 'add' || f.dataset.ccForm === 'access') {
@@ -1987,6 +2023,17 @@
           const r = (((h.model() || {}).link || {}).requests || []).find((x) => x.id === f.id) || {};
           try { await h.api.linkDecide({ id: f.id, accept: false, reason: f.reason }); } catch (e) { d.error = (e && e.message) || 'Couldn’t decline it. Try again.'; cc.draw({ keep: true }); return; }
           st.linkDlg = null; await done(`Declined. ${r.device_name || 'The PC'} is told: “${f.reason}”.`); return; }
+        // ---- this PC's own link (Riyeser Central)
+        if (name === 'pclink-call-save' || name === 'pclink-send-save') {
+          const f = readForm(form); st.pcLink = await h.api[name === 'pclink-call-save' ? 'pcLinkCall' : 'pcLinkSend'](f); cc.draw({ keep: true });
+          if (st.pcLink && st.pcLink.req && st.pcLink.req.status === 'pending') {
+            clearInterval(st.pcLinkTimer);
+            st.pcLinkTimer = setInterval(async () => { try { st.pcLink = await h.api.pcLinkCheck({}); } catch { return; }
+              const s2 = (st.pcLink.req || {}).status; if (s2 !== 'pending' && !(s2 === 'accepted' && !st.pcLink.req.linked)) clearInterval(st.pcLinkTimer);
+              if (st.sec === 'settings' && st.tab === 'thispc') cc.draw({ keep: true }); }, 5000);
+          }
+          return; }
+        if (name === 'pclink-cancel') { clearInterval(st.pcLinkTimer); st.pcLink = await h.api.pcLinkCancel({}); cc.draw({ keep: true }); return; }
         if (name === 'site-edit') { st.siteEdit = data.id || 'new'; st.siteForm = null; cc.draw({ focus: true }); return; }
         if (name === 'site-close') { st.siteEdit = ''; st.siteForm = null; cc.draw({ focus: true }); return; }
         if (name === 'site-save') { const f = readForm(form); const codeEl = form.querySelector('[name="code"]');

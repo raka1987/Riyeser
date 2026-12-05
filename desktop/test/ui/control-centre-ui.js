@@ -58,7 +58,7 @@ function stub(sc) {
   window.api = { on() {}, call: async (name, ...args) => { calls.push([name, ...args]); const f = A[name]; return JSON.parse(JSON.stringify(f ? f(...args) ?? null : null)); } };
 }
 const SIZES = [[1366, 768], [1280, 720], [390, 844]];
-const PAGES = [['overview', ''], ['shops', 'today'], ['shops', 'reports'], ['shops', 'stock'], ['shops', 'pcs'], ['shops', 'sync'], ['people', 'access'], ['people', 'everyone'], ['people', 'requests'], ['applications', 'plan'], ['applications', 'thispc'], ['communications', 'overview'], ['communications', 'extensions'], ['communications', 'phones'], ['communications', 'groups'], ['communications', 'calls'],
+const PAGES = [['overview', ''], ['shops', 'today'], ['shops', 'reports'], ['shops', 'stock'], ['shops', 'pcs'], ['shops', 'sync'], ['shops', 'requests'], ['people', 'access'], ['people', 'everyone'], ['people', 'requests'], ['applications', 'plan'], ['applications', 'thispc'], ['communications', 'overview'], ['communications', 'extensions'], ['communications', 'phones'], ['communications', 'groups'], ['communications', 'calls'],
   ['devices', 'pcs'], ['devices', 'updates'], ['devices', 'backups'], ['security', 'overview'], ['security', 'signin'], ['security', 'audit'], ['monitoring', ''], ['billing', ''], ['settings', 'organisation'], ['settings', 'branches'], ['settings', 'online'], ['settings', 'thispc'], ['settings', 'view']]
   .filter(([s]) => CC.sections({ admin: true, owner: true, biz: true, host: 'central' }).some((x) => x.id === s));   // Communications is hidden while Link Office is redesigned (3 Dec 2026)
 const MENU = CC.sections({ admin: true, owner: true, biz: true, host: 'central' }).map((x) => x.label);
@@ -215,6 +215,35 @@ const go = (pg, s, t) => pg.evaluate(([s, t]) => window.RiyeserCentralHome.contr
     await go(pg, 'shops', 'reports'); bad = await pg.evaluate(layout); check(!bad.length, `${tag} area manager reports: ${bad.join('; ')}`);
     if (out) await pg.screenshot({ path: path.join(out, `area-manager-shops-reports-${tag}.png`) });
     check(!errs.length, `${tag} area manager: no script errors: ${errs.join(' | ')}`); await pg.close();
+  }
+  // 1d. shop linking by code (6 Dec 2026): the codes with a real QR, Requests, Accept with the matching number, Decline with a reason, This PC
+  for (const size of [SIZES[0], SIZES[2]]) {
+    const { pg, errs } = await open(b, owner, size); const tag = size[0]; await unlock(pg);
+    await go(pg, 'shops', 'pcs');
+    check(/HQ-3MZT-8RWK/.test(await pg.textContent('.cc-lk-hq')), `${tag}: head office's code first`);
+    let bad = await pg.evaluate(layout); check(!bad.length, `${tag}: Shops & PCs with the codes fits: ${bad.join('; ')}`);
+    await pg.click('.cc-lk-hq [data-cc-act="link-qr"]'); await pg.waitForSelector('.cc-modal .cc-lk-qr svg');
+    check(await pg.evaluate(() => { const r = document.querySelector('.cc-modal').getBoundingClientRect(); return r.right <= innerWidth + 1 && r.left >= -1; }), `${tag}: the QR fits`);
+    if (out) await pg.screenshot({ path: path.join(out, `ui-link-qr-${tag}.png`) });
+    await pg.keyboard.press('Escape'); await pg.waitForTimeout(80); check(!(await pg.$('.cc-modal')) && await pg.isVisible('#ccroot'), `${tag}: Escape closes the QR (and only the QR)`);
+    await go(pg, 'shops', 'requests');
+    check(/FRONT-COUNTER-2[\s\S]*4827/.test(await pg.textContent('#ccbody')), `${tag}: Requests show the PC and its matching number`);
+    bad = await pg.evaluate(layout); check(!bad.length, `${tag}: Requests fit: ${bad.join('; ')}`);
+    await pg.click('[data-cc-act="link-accept"][data-id="lr1"]'); await pg.waitForSelector('.cc-modal [data-cc-act="link-accept-ok"]');
+    check((await pg.textContent('.cc-modal .cc-lk-num')).replace(/\s/g, '') === '4827', `${tag}: Accept shows the same number`);
+    if (out) await pg.screenshot({ path: path.join(out, `ui-link-accept-${tag}.png`) });
+    await pg.click('.cc-modal [data-cc-act="link-accept-ok"]'); await pg.waitForTimeout(200);
+    let sent = await pg.evaluate(() => window.__calls.filter((c) => c[0] === 'admin:act' && c[1] === 'linkDecide').pop());
+    check(sent && sent[2].accept === true && sent[2].matching === '4827' && sent[2].id === 'lr1', `${tag}: Accept → admin:act linkDecide with the matching number`);
+    await pg.click('[data-cc-act="link-decline"][data-id="lr3"]'); await pg.waitForSelector('.cc-modal select');
+    await pg.selectOption('.cc-modal select', 'other'); await pg.waitForSelector('.cc-modal [name=other]'); await pg.click('.cc-modal .cc-btn.danger'); await pg.waitForTimeout(100);
+    check(/Say why/.test(await pg.textContent('.cc-modal')), `${tag}: Decline with Other needs a few words`);
+    await pg.fill('.cc-modal [name=other]', 'A laptop we sold'); await pg.click('.cc-modal .cc-btn.danger'); await pg.waitForTimeout(200);
+    sent = await pg.evaluate(() => window.__calls.filter((c) => c[0] === 'admin:act' && c[1] === 'linkDecide').pop());
+    check(sent && sent[2].accept === false && sent[2].reason === 'A laptop we sold', `${tag}: Decline → admin:act linkDecide with the reason`);
+    await go(pg, 'settings', 'thispc'); check(/Link this PC to a shop/.test(await pg.textContent('#ccbody')), `${tag}: This PC can be linked by code from Central`);
+    bad = await pg.evaluate(layout); check(!bad.length, `${tag}: This PC fits: ${bad.join('; ')}`);
+    check(!errs.length, `${tag} shop linking: no script errors: ${errs.join(' | ')}`); await pg.close();
   }
   // 2. keyboard, changes ask first, Escape goes back, Lock now
   { const { pg, errs } = await open(b, owner, SIZES[0]); await unlock(pg);

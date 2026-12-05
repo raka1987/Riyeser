@@ -113,3 +113,38 @@ test('the QR maker ships with Central and loads before the Control centre; the w
   const web = path.join(__dirname, '..', '..', 'website', 'team', 'vendor', 'qrcode-1.4.4.js');
   if (fs.existsSync(web)) assert.strictEqual(fs.readFileSync(web, 'utf8'), fs.readFileSync(path.join(R, 'qrcode-1.4.4.js'), 'utf8'), 'the same QR maker in both places');
 });
+
+test('Central links THIS PC by code too (Settings → This PC): the same call, the secret never leaves the main process, the program gets the key and runs the test', async () => {
+  const calls = []; const joined = []; let tested = 0; let polls = 0;
+  const HQ = U(70); const NADI = U(71);
+  const fake = { session: { user: { id: U(1), email: 'sam@sampletrading.example' } },
+    async signIn(email) { return { email, needsCode: true }; }, signOut() {}, async verifyCode() { return true; },
+    async memberships() { return [{ role: 'owner', display_name: 'Sam Carter', workspaces: { id: WS } }]; }, async call() { return []; },
+    async rpc(fn, args) { calls.push([fn, args]);
+      if (fn === 'link_code_lookup') return args.code === 'HQ-3MZT-8RWK' ? { status: 'ok', business: 'Sample Trading Co', online: true, password: false, sites: [{ id: HQ, name: 'Head office', kind: 'head_office' }, { id: NADI, name: 'Nadi Airport', kind: 'shop' }] } : { status: 'invalid', message: 'Wrong number', tries_left: 9 };
+      if (fn === 'link_request_send') return { status: 'pending', id: U(80), matching: '4827', business: 'Sample Trading Co', site: { id: NADI, name: 'Nadi Airport', kind: 'shop' } };
+      if (fn === 'link_request_poll') return ++polls === 1 ? { status: 'pending' } : { status: 'accepted', decided_name: 'Sam Carter', picked_up: false };
+      if (fn === 'link_request_pickup') return { token: 'cd'.repeat(32), site: { id: NADI, name: 'Nadi Airport', kind: 'shop' }, role: 'till', device_id: U(900) };
+      return null; } };
+  const a = new AdminLock({ readCompany: () => ({ mode: 'online', workspace_id: WS, name: 'Sample Trading Co' }), isDemo: () => false, makeOnline: () => fake, deviceId: () => U(900), openExternal: async () => {},
+    shopJoin: async (r) => { joined.push(r); }, shopTest: async () => { tested++; return { ok: true, result: { ping: { ok: true }, sync: { ok: true } } }; } });
+  await a.unlock('sam@sampletrading.example', 'pw'); await a.unlockCode('123456');
+  assert.strictEqual((await a.act('pcLinkCall', { code: 'HQ-0000-0000' })).answer.status, 'invalid');
+  const s1 = await a.act('pcLinkCall', { code: 'HQ-3MZT-8RWK' }); assert.strictEqual(s1.call.business, 'Sample Trading Co');
+  const s2 = await a.act('pcLinkSend', { kind: 'shop', site: NADI });
+  assert.deepStrictEqual([s2.req.status, s2.req.matching], ['pending', '4827']);
+  const sent = calls.find((c) => c[0] === 'link_request_send')[1];
+  assert.ok(/^[0-9a-f]{64}$/.test(sent.secret_hash) && sent.program === 'central' && sent.device === U(900) && sent.code === 'HQ-3MZT-8RWK');
+  assert.ok(!JSON.stringify(s2).includes(a.pcLink.req.secret), 'the request secret never reaches the window');
+  assert.strictEqual((await a.act('pcLinkCheck', {})).req.status, 'pending');
+  const s3 = await a.act('pcLinkCheck', {});
+  assert.ok(s3.req.linked && s3.req.handedOver && joined.length === 1 && joined[0].token && tested === 1 && s3.req.test.ok);
+  assert.ok(!JSON.stringify(s3).includes('cd'.repeat(32)), 'the key never reaches the window');
+  assert.strictEqual((await a.act('pcLinkCheck', {})).req.linked, true); assert.strictEqual(joined.length, 1, 'the key is collected and handed over once');
+  // what the Control centre shows at each step
+  const ctx = { ...owner, host: 'central' };
+  assert.match(text(CC.render(CC.sample(NOW), ctx, { sec: 'settings', tab: 'thispc' })), /Link this PC to a shop .*Head office’s link code.*Call head office/);
+  assert.match(text(CC.render(CC.sample(NOW), ctx, { sec: 'settings', tab: 'thispc', pcLink: s2 })), /Waiting for Sample Trading Co to accept · a shop at Nadi Airport\. .* 4 8 2 7 .* Cancel request/);
+  assert.match(text(CC.render(CC.sample(NOW), ctx, { sec: 'settings', tab: 'thispc', pcLink: s3 })), /Linked and tested ✓ · Nadi Airport \(Shop\) · accepted by Sam Carter/);
+  assert.ok(!CC.render(CC.sample(NOW), { ...ctx, host: 'web' }, { sec: 'settings', tab: 'view' }).includes('Link this PC to a shop'), 'only in Riyeser Central');
+});

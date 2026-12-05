@@ -12,7 +12,7 @@ const out = process.argv[2] || '';
 // Riyeser Link Chat's Management is only about the chat (owner, 3 Dec 2026): plans, billing, programs and PCs are in
 // Riyeser home and Riyeser Central, so Applications, Devices, Monitoring, Billing and Online connections
 // aren't here.
-const PAGES = [['overview', ''], ['shops', 'today'], ['shops', 'reports'], ['shops', 'stock'], ['shops', 'pcs'], ['shops', 'sync'], ['people', 'access'], ['people', 'everyone'], ['people', 'licences'], ['people', 'codes'], ['people', 'requests'], ['communications', 'overview'], ['communications', 'extensions'], ['communications', 'phones'], ['communications', 'groups'], ['communications', 'calls'],
+const PAGES = [['overview', ''], ['shops', 'today'], ['shops', 'reports'], ['shops', 'stock'], ['shops', 'pcs'], ['shops', 'sync'], ['shops', 'requests'], ['people', 'access'], ['people', 'everyone'], ['people', 'licences'], ['people', 'codes'], ['people', 'requests'], ['communications', 'overview'], ['communications', 'extensions'], ['communications', 'phones'], ['communications', 'groups'], ['communications', 'calls'],
   ['security', 'overview'], ['security', 'signin'], ['security', 'audit'], ['settings', 'organisation'], ['settings', 'branches'], ['settings', 'view']];
 const layout = () => {
   const bad = []; const root = document.querySelector('#mgopen'); const main = root.querySelector('.cc-main');

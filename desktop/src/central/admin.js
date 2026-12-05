@@ -45,6 +45,7 @@ class AdminLock {
    * opts: { makeOnline: () => Online (fresh, unsaved), readCompany: () => company.json | null, isDemo: () => bool,
    *   savedRole: () => { ws, email, role } | null (what Riyeser last said about the account signed in on this PC),
    *   deviceId: () => this PC's id, openExternal: (url) => void, now,
+   *   shopTest: () => Promise: the program runs the shop link's test message and first sync (/online/api/shop/test),
    *   shopJoin: (handover) => Promise: hands this PC's shop and sync key to the program with the company file (multi-shop),
    *   trust: { get(email) -> { token, id } | null, set(email, { token, id }), del(email) }: this PC's trusted-device keys,
    *   pcName: () => this PC's name (shown in the person's trusted devices) }
@@ -321,6 +322,15 @@ class AdminLock {
       case 'linkDecide': return o.rpc('link_request_decide', { ws, request: need(args.id, 'request'), accept: !!args.accept, matching: args.accept ? String(args.matching || '').slice(0, 4) : null,
         reason: args.accept ? null : String(args.reason || '').trim().slice(0, 300) });
       case 'linkSettingsSave': return o.rpc('link_settings_save', { ws, password_on: !!args.passwordOn, password: args.password ? String(args.password).slice(0, 72) : null, why: String(args.why || '').slice(0, 300) });
+      // shop linking by code, for THIS PC (Settings → This PC → Link this PC to a shop): the same phone call as the programs'
+      case 'pcLinkCall': { const code = String(args.code || '').trim().slice(0, 40); const r = await o.rpc('link_code_lookup', { code });
+        this.pcLink = r && r.status === 'ok' ? { call: { ...r, code } } : { ...(this.pcLink || {}), call: null, req: null };
+        return { ...this.pcLinkState(), answer: r && r.status !== 'ok' ? { status: r.status, message: r.message || '', tries_left: r.tries_left } : null }; }
+      case 'pcLinkSend': return this.pcLinkSend(o, args);
+      case 'pcLinkCheck': return this.pcLinkCheck(o);
+      case 'pcLinkCancel': { const q = (this.pcLink || {}).req; if (q && q.status === 'pending') await o.rpc('link_request_cancel', { request: q.id, secret: q.secret }).catch(() => null);
+        this.pcLink = null; return this.pcLinkState(); }
+      case 'pcLinkState': return this.pcLinkState();
       case 'pcLeave': await o.rpc('site_device_remove', { ws, device: need(args.id, 'PC'), why: String(args.why || 'Taken out of its shop').slice(0, 300) }); return true;
       case 'accessRoleSave': { const perms = {}; for (const k of CC.PERMS.map((x) => x[0])) if (args.perms && k in args.perms) perms[k] = !!args.perms[k];
         return o.rpc('access_role_save', { ws, role: String(args.role || ''), perms, why: String(args.why || '').slice(0, 300) }); }
@@ -364,6 +374,39 @@ class AdminLock {
       default: throw new Error('The Control centre can’t do that from here.');
     }
   }
+  /** What the Control centre shows of this PC's own request to link (never the request's secret or the key). */
+  pcLinkState() {
+    const l = this.pcLink || {}; const q = l.req || null;
+    return { call: l.call || null, req: q && { id: q.id, status: q.status, matching: q.matching, sent_at: q.sent_at, business: q.business, asked_name: q.asked_name, site: q.site,
+      pc_kind: q.pc_kind, decided_name: q.decided_name || null, reason: q.reason || null, linked: !!q.linked, handedOver: !!q.handedOver, test: q.test || null } };
+  }
+  async pcLinkSend(o, args = {}) {
+    const c = (this.pcLink || {}).call; if (!c) throw new Error('Call head office first.');
+    const kind = ['shop', 'warehouse', 'head_office'].includes(args.kind) ? args.kind : 'shop';
+    const site = kind === 'head_office' && !uuid(args.site) ? ((c.sites || []).find((s) => s.kind === 'head_office') || {}).id : args.site;
+    const crypto = require('crypto'); const secret = crypto.randomBytes(32).toString('hex');
+    const r = await o.rpc('link_request_send', { code: c.code, site: need(site, 'branch'), pc_kind: kind, device: need(this.deviceId && this.deviceId(), 'PC'),
+      device_name: String(require('os').hostname() || 'This PC').toUpperCase().slice(0, 60), program: 'central', password: args.password ? String(args.password).slice(0, 72) : null,
+      secret_hash: crypto.createHash('sha256').update(secret).digest('hex') });
+    if (!r || r.status !== 'pending') return { ...this.pcLinkState(), answer: { status: (r && r.status) || 'refused', message: (r && r.message) || '' } };
+    this.pcLink = { ...this.pcLink, req: { ...r, pc_kind: kind, secret } };
+    return this.pcLinkState();
+  }
+  /** The quiet check: accepted -> collect the key once, hand it to the program, and the program runs the test. */
+  async pcLinkCheck(o) {
+    const q = (this.pcLink || {}).req; if (!q) return this.pcLinkState();
+    if (q.status === 'pending' || (q.status === 'accepted' && !q.linked)) {
+      const a = await o.rpc('link_request_poll', { request: q.id, secret: q.secret });
+      if (!a) q.status = 'gone'; else Object.assign(q, { status: a.status, decided_name: a.decided_name, reason: a.reason });
+      if (q.status === 'accepted' && !q.held && a && !a.picked_up) { const d = await o.rpc('link_request_pickup', { request: q.id, secret: q.secret }); if (d && d.token) q.held = d; }
+      if (q.held && !q.linked) {
+        try { await this.shopJoin(q.held); q.handedOver = true; q.linked = true; q.held = null; }   // the key is kept in memory only until the program has it
+        catch { q.handedOver = false; }
+        if (q.linked && this.shopTest) { try { q.test = await this.shopTest(); } catch (e) { q.test = { ok: false, result: { ping: { ok: false, why: String((e && e.message) || e).slice(0, 200) } } }; } }
+      }
+    }
+    return this.pcLinkState();
+  }
   /** Demo mode: the same changes, on the made-up business in memory only. */
   actDemo(name, args = {}) {
     const d = this.demoData || (this.demoData = CC.sample(this.now()));
@@ -402,6 +445,8 @@ class AdminLock {
       d.access = d.access || {}; d.access[p.id] = { ...(d.access[p.id] || {}), programs: progsArg(args.programs), levels: levelsArg(args.levels) }; log('members.update', { user_id: p.id }); return true; }
     // multi-shop and People → Access in demo mode: the same rules, on the made-up business in memory only
     if (CC.DEMO_SHOP_ACTS.includes(name)) return CC.demoShopsAct(d, name, args, { me: d.me.id, now: this.now() });
+    if (name === 'pcLinkState') return { call: null, req: null };
+    if (/^pcLink/.test(name)) throw new Error('Demo mode doesn’t link this PC to a shop. Leave demo mode to link it.');
     if (name === 'removePc') { const p = d.pcs.find((x) => x.id === args.id); d.pcs = d.pcs.filter((x) => x.id !== args.id); if (p) log('devices.delete', { device_name: p.name }); return true; }
     if (name === 'billingQuote') { const n = (args.mods || []).length; const amount = n * 25 * (args.period === 'yearly' ? 10 : 1);
       return { amount, first_amount: amount, early_bird: false, due_now: amount, charged_today: true, charge_from: new Date(this.now()).toISOString().slice(0, 10), buy_now: !!args.buyNow, demo: true }; }

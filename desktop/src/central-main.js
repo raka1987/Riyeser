@@ -710,6 +710,8 @@ function registerIpc() {
     deviceId: () => { try { return on.deviceId(); } catch { return null; } }, openExternal: (u) => shell.openExternal(u),
     // multi-shop: this PC joined to a shop: its program (the company file) gets the shop and its own sync key
     shopJoin: async (r) => { if (!localApp) throw new Error('no program'); await localApp.ensure(); return localApp.request('shop/join', { method: 'POST', body: { ...r, url: on.config ? (on.config() || {}).url : undefined } }); },
+    // shop linking by code from Central (Settings → This PC): the program, which now holds the key, runs the test
+    shopTest: async () => { if (!localApp) throw new Error('no program'); await localApp.ensure(); return localApp.request('shop/test', { method: 'POST', body: {} }); },
     makeOnline: () => new online.Online({ store: memoryStore(store), fetchFn: (u, o) => net.fetch(u, o), appData, appVersion: app.getVersion(), deviceName: os.hostname() }),
     // easier two-step: "Trust this PC for 30 days". The key for each Riyeser account is kept here, encrypted with Windows'
     // own protection (safeStorage) when it can be; Riyeser keeps only its SHA-256, and Remove there stops it at once.
