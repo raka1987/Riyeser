@@ -361,7 +361,7 @@ test('the build: Riyeser Documents 1.0.0, same app id and install folder as Desk
     assert.strictEqual(c.appId, 'com.deskassistant.app');
     assert.strictEqual(c.nsis.shortcutName, 'Riyeser Documents');
     assert.strictEqual(c.nsis.artifactName, 'RiyeserDocuments-Setup-${version}.${ext}');
-    assert.strictEqual(c.extraMetadata.version, '1.0.1');
+    assert.strictEqual(c.extraMetadata.version, '1.0.2');
     assert.strictEqual(c.extraMetadata.name, 'desk-assistant', 'same install folder');
     assert.strictEqual(c.executableName, 'Riyeser Desk Assistant', 'same program file, so older Centrals still find it');
     process.env.DESK_APP = 'pdf';
