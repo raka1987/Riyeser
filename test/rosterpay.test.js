@@ -2,13 +2,13 @@
 // fields), on the pay run preview and on a finalised pay run. Only when the period has a published roster.
 // Run with: npm test
 const { test, before, after } = require('node:test');
+const { startServer } = require('./start-server');
 const assert = require('node:assert');
-const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const PORT = 3989;
+const PORT = 3985;
 const B = `http://localhost:${PORT}`;
 const DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'payroll-rosterpay-'));
 const INBOX = path.join(DATA_DIR, 'docs', 'Inbox', 'Payroll');
@@ -20,11 +20,7 @@ async function call(method, url, body, cookie) {
   return { status: res.status, data, cookie: (res.headers.get('set-cookie') || '').split(';')[0] };
 }
 before(async () => {
-  server = spawn(process.execPath, ['--no-warnings', path.join(__dirname, '..', 'server.js')], {
-    env: { ...process.env, PORT, DATA_DIR, APPDATA: path.join(DATA_DIR, 'appdata'), ADMIN_PASSWORD: 'AdminPass123', RIYESER_DEMO_FILE: path.join(DATA_DIR, 'no-demo.json'), RIYESER_DEMO: '', RIYESER_DOCS: path.join(DATA_DIR, 'docs'), DESKTOP: '' }, stdio: 'ignore',
-  });
-  for (let i = 0; i < 50; i++) { try { await fetch(B + '/api/public/info'); return; } catch { await new Promise(r => setTimeout(r, 100)); } }
-  throw new Error('Server did not start');
+  server = await startServer(B + '/api/public/info', { ...process.env, PORT, DATA_DIR, APPDATA: path.join(DATA_DIR, 'appdata'), ADMIN_PASSWORD: 'AdminPass123', RIYESER_DEMO_FILE: path.join(DATA_DIR, 'no-demo.json'), RIYESER_DEMO: '', RIYESER_DOCS: path.join(DATA_DIR, 'docs'), DESKTOP: '' });
 });
 after(async () => {
   if (server.exitCode === null) await new Promise((r) => { server.once('exit', r); server.kill(); setTimeout(r, 5000); });

@@ -1,8 +1,8 @@
 // Run with: npm test
 // Starts the server on a spare port with a throwaway database, then checks the main features.
 const { test, before, after } = require('node:test');
+const { startServer } = require('./start-server');
 const assert = require('node:assert');
-const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -35,13 +35,7 @@ async function login(username, password) {
 }
 
 before(async () => {
-  server = spawn(process.execPath, ['--no-warnings', path.join(__dirname, '..', 'server.js')], {
-    env: { ...process.env, PORT, DATA_DIR, ADMIN_PASSWORD: 'AdminPass123', TRUST_PROXY: '1', RIYESER_DEMO_FILE: path.join(DATA_DIR, 'no-demo.json'), RIYESER_DEMO: '', RIYESER_DOCS: path.join(DATA_DIR, 'docs') }, stdio: 'ignore',
-  });
-  for (let i = 0; i < 50; i++) {
-    try { await fetch(B + '/api/public/info'); return; } catch { await new Promise(r => setTimeout(r, 100)); }
-  }
-  throw new Error('Server did not start');
+  server = await startServer(B + '/api/public/info', { ...process.env, PORT, DATA_DIR, ADMIN_PASSWORD: 'AdminPass123', TRUST_PROXY: '1', RIYESER_DEMO_FILE: path.join(DATA_DIR, 'no-demo.json'), RIYESER_DEMO: '', RIYESER_DOCS: path.join(DATA_DIR, 'docs') });
 });
 after(async () => {
   // Wait for the test server to close before removing its folder: on Windows an open database file can't be deleted.

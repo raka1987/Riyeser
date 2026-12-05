@@ -1,7 +1,7 @@
 // Demo mode: %APPDATA%\Riyeser\demo.json (here RIYESER_DEMO_FILE) switches Payroll to practice records in <DATA_DIR>/demo.
 const { test, after } = require('node:test');
+const { startServer } = require('./start-server');
 const assert = require('node:assert');
-const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -19,10 +19,7 @@ async function call(method, url, body, cookie) {
   return { status: res.status, data, cookie: (res.headers.get('set-cookie') || '').split(';')[0] };
 }
 async function start() {
-  server = spawn(process.execPath, ['--no-warnings', path.join(__dirname, '..', 'server.js')],
-    { env: { ...process.env, PORT, HOST: '127.0.0.1', DATA_DIR, DESKTOP: '1', ADMIN_PASSWORD: 'RealAdmin123', RIYESER_DEMO_FILE: DEMO_FILE, RIYESER_DEMO: '' }, stdio: 'ignore' });
-  for (let i = 0; i < 80; i++) { try { await fetch(B + '/api/public/info'); return; } catch { await new Promise(r => setTimeout(r, 100)); } }
-  throw new Error('Server did not start');
+  server = await startServer(B + '/api/public/info', { ...process.env, PORT, HOST: '127.0.0.1', DATA_DIR, DESKTOP: '1', ADMIN_PASSWORD: 'RealAdmin123', RIYESER_DEMO_FILE: DEMO_FILE, RIYESER_DEMO: '' });
 }
 async function stop() {
   if (server && server.exitCode === null) await new Promise((r) => { server.once('exit', r); server.kill(); setTimeout(r, 5000); });

@@ -3,8 +3,8 @@
 // These check the program's own arithmetic. They do NOT validate statutory rates (PAYE / FNPF / PAYG / super /
 // KiwiSaver): the default PAYE brackets are placeholders that must be checked against the tax office.
 const { test, before, after } = require('node:test');
+const { startServer } = require('./start-server');
 const assert = require('node:assert');
-const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -29,9 +29,7 @@ const BR = [[0, 30000, 0], [30000, 50000, 18], [50000, 270000, 20], [270000, Inf
 const annualTax = inc => BR.reduce((t, [f, to, r]) => t + (inc > f ? (Math.min(inc, to) - f) * r / 100 : 0), 0);
 
 before(async () => {
-  server = spawn(process.execPath, ['--no-warnings', path.join(__dirname, '..', 'server.js')], {
-    env: { ...process.env, PORT, DATA_DIR, ADMIN_PASSWORD: 'AdminPass123', TRUST_PROXY: '1', RIYESER_DEMO_FILE: path.join(DATA_DIR, 'no-demo.json'), RIYESER_DEMO: '', RIYESER_DOCS: path.join(DATA_DIR, 'docs') }, stdio: 'ignore' });
-  for (let i = 0; i < 80; i++) { try { await fetch(B + '/api/public/info'); break; } catch { await new Promise(r => setTimeout(r, 100)); } }
+  server = await startServer(B + '/api/public/info', { ...process.env, PORT, DATA_DIR, ADMIN_PASSWORD: 'AdminPass123', TRUST_PROXY: '1', RIYESER_DEMO_FILE: path.join(DATA_DIR, 'no-demo.json'), RIYESER_DEMO: '', RIYESER_DOCS: path.join(DATA_DIR, 'docs') });
   admin = await login('admin', 'AdminPass123');
   // weekly pay, periods start on Mondays (1 Jan 2024 anchor), FNPF 8% / 8% (the defaults: FNPF's employer rate from 1 Aug 2026)
   assert.equal((await call('PUT', '/api/staff/payroll/rules', { pay_periods_per_year: 52, pay_cycle_start: '' }, admin)).status, 200);

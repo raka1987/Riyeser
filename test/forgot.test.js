@@ -1,8 +1,8 @@
 // "Forgot password?": the emailed code (a pretend mail server) and the business owner's Riyeser account (a pretend
 // Riyeser Online / Supabase Auth). Run with: npm test
 const { test, before, after } = require('node:test');
+const { startServer } = require('./start-server');
 const assert = require('node:assert');
-const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -75,12 +75,8 @@ before(async () => {
       else if (c4 === 'DATA') { data = true; sock.write('354 go\r\n'); } else if (c4 === 'QUIT') { sock.write('221 bye\r\n'); sock.end(); } else sock.write('250 OK\r\n'); } }); });
   await new Promise(r => smtp.listen(0, '127.0.0.1', r));
   online = http.createServer(fakeOnline); await new Promise(r => online.listen(0, '127.0.0.1', r));
-  server = spawn(process.execPath, ['--no-warnings', path.join(__dirname, '..', 'server.js')], {
-    env: { ...process.env, PORT, DATA_DIR, APPDATA, ADMIN_PASSWORD: 'AdminPass123', TRUST_PROXY: '1', RIYESER_DEMO_FILE: path.join(DATA_DIR, 'no-demo.json'), RIYESER_DEMO: '',
-      RIYESER_DOCS: path.join(DATA_DIR, 'docs'), DESKTOP: '', RIYESER_ONLINE_URL: `http://127.0.0.1:${online.address().port}`, RIYESER_ONLINE_KEY: 'test-key' }, stdio: 'ignore',
-  });
-  for (let i = 0; i < 50; i++) { try { await fetch(B + '/api/public/info'); return; } catch { await new Promise(r => setTimeout(r, 100)); } }
-  throw new Error('Server did not start');
+  server = await startServer(B + '/api/public/info', { ...process.env, PORT, DATA_DIR, APPDATA, ADMIN_PASSWORD: 'AdminPass123', TRUST_PROXY: '1', RIYESER_DEMO_FILE: path.join(DATA_DIR, 'no-demo.json'), RIYESER_DEMO: '',
+      RIYESER_DOCS: path.join(DATA_DIR, 'docs'), DESKTOP: '', RIYESER_ONLINE_URL: `http://127.0.0.1:${online.address().port}`, RIYESER_ONLINE_KEY: 'test-key' });
 });
 after(async () => {
   smtp.close(); online.close();

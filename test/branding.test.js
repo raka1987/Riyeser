@@ -1,7 +1,7 @@
 // Business details & branding on payslips: the logo, name and tax number, from Riyeser Central or Payroll's settings.
 const { test, before, after } = require('node:test');
+const { startServer } = require('./start-server');
 const assert = require('node:assert');
-const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -83,10 +83,7 @@ async function call(method, url, body) {
   return { status: res.status, data, setCookie: (res.headers.get('set-cookie') || '').split(';')[0] };
 }
 before(async () => {
-  server = spawn(process.execPath, ['--no-warnings', path.join(__dirname, '..', 'server.js')], {
-    env: { ...process.env, PORT, DATA_DIR, APPDATA: path.join(DATA_DIR, 'appdata'), ADMIN_PASSWORD: 'AdminPass123', RIYESER_DEMO_FILE: path.join(DATA_DIR, 'no-demo.json'), RIYESER_DEMO: '', RIYESER_DOCS: path.join(DATA_DIR, 'docs') }, stdio: 'ignore',
-  });
-  for (let i = 0; i < 60; i++) { try { await fetch(B + '/api/public/info'); break; } catch { await new Promise(r => setTimeout(r, 100)); } }
+  server = await startServer(B + '/api/public/info', { ...process.env, PORT, DATA_DIR, APPDATA: path.join(DATA_DIR, 'appdata'), ADMIN_PASSWORD: 'AdminPass123', RIYESER_DEMO_FILE: path.join(DATA_DIR, 'no-demo.json'), RIYESER_DEMO: '', RIYESER_DOCS: path.join(DATA_DIR, 'docs') });
   cookie = (await call('POST', '/api/auth/login', { username: 'admin', password: 'AdminPass123' })).setCookie;
 });
 after(async () => {

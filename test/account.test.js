@@ -1,8 +1,8 @@
 // Sign in with a Riyeser account (account.js): first run, the two-step code, choosing a business, Remember me, and
 // signing in offline with the password saved at the last online sign-in. A pretend Riyeser Online. Run with: npm test
 const { test, before, after } = require('node:test');
+const { startServer } = require('./start-server');
 const assert = require('node:assert');
-const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -64,12 +64,8 @@ function fakeOnline(req, res) {
 
 before(async () => {
   online = http.createServer(fakeOnline); await new Promise(r => online.listen(0, '127.0.0.1', r));
-  server = spawn(process.execPath, ['--no-warnings', path.join(__dirname, '..', 'server.js')], {
-    env: { ...process.env, PORT, DATA_DIR, APPDATA, ADMIN_PASSWORD: '', TRUST_PROXY: '1', RIYESER_DEMO_FILE: path.join(DATA_DIR, 'no-demo.json'), RIYESER_DEMO: '',
-      RIYESER_DOCS: path.join(DATA_DIR, 'docs'), DESKTOP: '', PAYROLL_FIRST_RUN: '1', RIYESER_ONLINE_URL: `http://127.0.0.1:${online.address().port}`, RIYESER_ONLINE_KEY: 'test-key' }, stdio: 'ignore',
-  });
-  for (let i = 0; i < 50; i++) { try { await fetch(B + '/api/public/info'); return; } catch { await new Promise(r => setTimeout(r, 100)); } }
-  throw new Error('Server did not start');
+  server = await startServer(B + '/api/public/info', { ...process.env, PORT, DATA_DIR, APPDATA, ADMIN_PASSWORD: '', TRUST_PROXY: '1', RIYESER_DEMO_FILE: path.join(DATA_DIR, 'no-demo.json'), RIYESER_DEMO: '',
+      RIYESER_DOCS: path.join(DATA_DIR, 'docs'), DESKTOP: '', PAYROLL_FIRST_RUN: '1', RIYESER_ONLINE_URL: `http://127.0.0.1:${online.address().port}`, RIYESER_ONLINE_KEY: 'test-key' });
 });
 after(async () => {
   try { online.close(); } catch { }

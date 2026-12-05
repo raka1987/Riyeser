@@ -3,8 +3,8 @@
 // access), then the server: the Year / Period filters on the API, voided pay runs, and pay-rate sorting only for those
 // who can see pay rates (a supervisor's list is their team, sorted by name). Fixed dates in 2031. Run with: npm test
 const { test, before, after } = require('node:test');
+const { startServer } = require('./start-server');
 const assert = require('node:assert');
-const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -157,7 +157,7 @@ test('sort fields by access: pay rate only with pay-rate access; the server sort
 });
 
 // ------------------------------------------------------------------ the server
-const PORT = 3989, B = `http://localhost:${PORT}`;
+const PORT = 3986, B = `http://localhost:${PORT}`;
 const DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'payroll-lists-'));
 let server;
 async function call(method, url, body, cookie) {
@@ -166,11 +166,7 @@ async function call(method, url, body, cookie) {
   return { status: res.status, data, cookie: (res.headers.get('set-cookie') || '').split(';')[0] };
 }
 before(async () => {
-  server = spawn(process.execPath, ['--no-warnings', path.join(__dirname, '..', 'server.js')], {
-    env: { ...process.env, PORT, DATA_DIR, APPDATA: path.join(DATA_DIR, 'appdata'), ADMIN_PASSWORD: 'AdminPass123', RIYESER_DEMO_FILE: path.join(DATA_DIR, 'no-demo.json'), RIYESER_DEMO: '', RIYESER_DOCS: path.join(DATA_DIR, 'docs'), DESKTOP: '' }, stdio: 'ignore',
-  });
-  for (let i = 0; i < 50; i++) { try { await fetch(B + '/api/public/info'); return; } catch { await new Promise(r => setTimeout(r, 100)); } }
-  throw new Error('Server did not start');
+  server = await startServer(B + '/api/public/info', { ...process.env, PORT, DATA_DIR, APPDATA: path.join(DATA_DIR, 'appdata'), ADMIN_PASSWORD: 'AdminPass123', RIYESER_DEMO_FILE: path.join(DATA_DIR, 'no-demo.json'), RIYESER_DEMO: '', RIYESER_DOCS: path.join(DATA_DIR, 'docs'), DESKTOP: '' });
 });
 after(async () => {
   if (server.exitCode === null) await new Promise((r) => { server.once('exit', r); server.kill(); setTimeout(r, 5000); });

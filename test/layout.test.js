@@ -3,8 +3,9 @@
 // scaling, the same screen as the browser sees it: 1024 wide, and 1366 x 768): no page scrolls sideways, pills and
 // buttons in table cells stay on one line, and a row's ⋯ menu opens, works with the keyboard and closes. Run with: npm test
 const { test, before, after } = require('node:test');
+const { startServer } = require('./start-server');
 const assert = require('node:assert');
-const { spawn, execSync } = require('node:child_process');
+const { execSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -50,10 +51,7 @@ before(async () => {
   const pw = loadPlaywright();
   if (!pw) { why = 'Playwright is not installed'; return; }
   try { browser = await pw.chromium.launch(); } catch (e) { why = `no Chromium for Playwright (${e.message.split('\n')[0]})`; return; }
-  server = spawn(process.execPath, ['--no-warnings', path.join(__dirname, '..', 'server.js')], {
-    env: { ...process.env, PORT, HOST: '127.0.0.1', DATA_DIR, APPDATA: path.join(DATA_DIR, 'appdata'), RIYESER_DEMO_FILE: path.join(DATA_DIR, 'no-demo.json'), RIYESER_DEMO: '1', RIYESER_DOCS: '', DESKTOP: '' }, stdio: 'ignore',
-  });
-  for (let i = 0; i < 100; i++) { try { await fetch(B + '/api/public/info'); break; } catch { await new Promise(r => setTimeout(r, 100)); } }
+  server = await startServer(B + '/api/public/info', { ...process.env, PORT, HOST: '127.0.0.1', DATA_DIR, APPDATA: path.join(DATA_DIR, 'appdata'), RIYESER_DEMO_FILE: path.join(DATA_DIR, 'no-demo.json'), RIYESER_DEMO: '1', RIYESER_DOCS: '', DESKTOP: '' });
   const res = await fetch(B + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'demo', password: 'demo' }) });
   assert.equal(res.status, 200, 'demo sign-in');
   cookie = (res.headers.get('set-cookie') || '').split(';')[0];
@@ -115,6 +113,8 @@ test('Staff: a row\'s ⋯ menu opens, has its actions, works with the keyboard, 
   // Access… opens the same Access window as before
   await btn.click(); await p.locator('.rm-list:not([hidden]) [data-acc]').click();
   await p.waitForSelector('.modal-bg');
+  // the menu closes as the window opens: wait for it (on a busy PC it can be a moment behind)
+  await p.waitForFunction(() => !document.querySelector('.rm-list:not([hidden])'), null, { timeout: 5000 }).catch(() => null);
   assert.equal(await p.locator('.rm-list:not([hidden])').count(), 0);
   await ctx.close();
 });
