@@ -23,3 +23,8 @@ verify_jwt = false
 # The public signing page riyeser.com/sign/?t=… : signers have no Riyeser account; their emailed link is checked here
 # (only its SHA-256 goes to the database), with the service role.
 verify_jwt = false
+
+[functions.two-step-email]
+# "Email me a code" for two-step sign-in: only for someone signed in with their password, so Supabase checks the
+# sign-in first; the database then checks everything else as that person (two_step_email_request).
+verify_jwt = true
