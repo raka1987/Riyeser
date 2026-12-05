@@ -106,3 +106,6 @@ def diagnostics_view():
         return Response(json.dumps(data, indent=2), mimetype="application/json",
                         headers={"Content-Disposition": f'attachment; filename="{name}"'})
     return render_template("help/diagnostics.html", d=data)
+
+
+from . import updates as _updates  # noqa: E402,F401  Help → Updates (/help/updates), on this blueprint

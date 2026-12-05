@@ -284,6 +284,8 @@ def create_app(test_config=None):
     app.register_blueprint(branding_view.bp)
     app.jinja_env.globals["help_section"] = help.section_for
     app.jinja_env.globals["riyeser_version"] = __version__
+    from .views.updates import update_ready
+    app.jinja_env.globals["update_ready"] = update_ready   # the small dot on the Help menu (Help → Updates)
     from .branding import request_brand
     app.jinja_env.globals["business_brand"] = request_brand   # the business's logo and details on documents
     app.jinja_env.globals["central_demo"] = bool(app.config["DEMO_MODE"])
@@ -373,7 +375,7 @@ def _pin_only_redirect(endpoint):
     """Someone who signed in with their Till PIN (auth.login_pin) has the till and nothing else: no back office."""
     from .views.pos_cashier import BACK_OFFICE
     if endpoint in ("static", "auth.logout", "auth.login", "auth.login_pin", "multishop.status") \
-            or endpoint.startswith(("kds.", "handoff.")):
+            or endpoint.startswith(("kds.", "handoff.", "help.updates")):
         return None
     if endpoint.startswith("pos.") and endpoint not in BACK_OFFICE:
         return None

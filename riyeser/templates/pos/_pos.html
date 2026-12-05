@@ -30,6 +30,7 @@ a{color:var(--navy)}
 .sp{flex:1}
 .tsel{border:1px solid var(--line2);border-radius:12px;padding:10px 12px;font-weight:600;background:#fff;min-height:46px;max-width:180px}
 .av{width:44px;height:44px;border-radius:50%;background:#e8f0fa;color:var(--navy);display:grid;place-items:center;font-weight:800;flex-shrink:0}
+.av.updot{position:relative}.av.updot::after{content:"";position:absolute;top:0;right:0;width:10px;height:10px;border-radius:50%;background:var(--navy);box-shadow:0 0 0 2px #fff}.updot-i{display:inline-block;width:7px;height:7px;margin-left:8px;border-radius:50%;background:var(--navy);vertical-align:middle}
 details.um{position:relative}details.um>summary{list-style:none;cursor:pointer}details.um>summary::-webkit-details-marker{display:none}
 .dd{position:absolute;right:0;top:calc(100% + 8px);min-width:220px;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 36px rgba(15,23,42,.16);padding:6px;z-index:50}
 .dd a{display:block;padding:11px 14px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.dd a:hover{background:#f1f5f9}
@@ -132,13 +133,14 @@ details.um{position:relative}details.um>summary{list-style:none;cursor:pointer}d
     <select class="tsel" id="till" aria-label="Till">{% for t in tills %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select>
     <div class="vr" style="margin:0 6px"></div>
     {% if tlk.pins_on %}<button type="button" class="swb" id="switchBtn" title="Lock the till: back to the sign-in screen for the next person"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span><small>Selling</small>{{ tlk.cashier.name if tlk.cashier else 'Locked' }}</span></button>{% endif %}
-    <details class="um"><summary><span class="av" title="{{ user.full_name or user.username }}">{{ (user.full_name or user.username)|initials }}</span></summary><div class="dd">
+    <details class="um"><summary><span class="av{{ ' updot' if update_ready() }}" title="{{ user.full_name or user.username }}">{{ (user.full_name or user.username)|initials }}</span></summary><div class="dd">
       <div class="who"><b>{{ user.full_name or user.username }}</b><small>{% if tlk.pins_on %}Selling at the till · this PC is signed in as {{ tlk.signed_in_name }}{% else %}{{ user.role|title }}{% endif %}</small></div>
       {% if office %}<a href="{{ back }}">{{ 'Products & setup' if pos_app else 'Back office' }}</a>{% endif %}
       {% if tlk.pins_on %}<a href="#" data-switch>Switch cashier</a>{% endif %}
       {% if can('setup') %}<a href="{{ url_for('pos.setup') }}">POS setup</a>{% if mode == 'restaurant' %}<a href="{{ url_for('pos.tables_setup') }}">Tables</a>{% endif %}<a href="{{ url_for('pos.promotions') }}">Promotions</a><a href="{{ url_for('pos.hardware') }}">Hardware</a><a href="{{ url_for('pos.card_setup') }}">Card payments</a>{% if mode == 'restaurant' %}<a href="{{ url_for('pos.kitchen_setup') }}">Kitchen &amp; screens</a>{% endif %}<a href="{{ url_for('pos.approvals') }}">Manager approvals</a>{% endif %}{% if user.role == 'admin' %}<a href="{{ url_for('multishop.settings') }}">Multi-shop</a>{% endif %}
       {% if mode == 'restaurant' and can('kitchen') %}<a data-inapp href="{{ url_for('kds.board') }}">Kitchen screen</a>{% endif %}
       <a href="{{ url_for('help.index') }}#pos">Help</a>
+      {% set upd = update_ready() %}<a href="{{ url_for('help.updates') }}">Updates{% if upd %}<span class="updot-i" role="img" aria-label="update ready"></span>{% endif %}</a>
       <a href="{{ url_for('auth.logout') }}">Sign out</a></div></details>
   </header>
   {% set fp = pos_free_plan() %}{% if fp and fp.locked %}{% set n = locked_notice('pos') %}<div class="flash error">🔒 <b>{{ n.title if n else 'Your ' ~ fp.limit ~ '-day free trial has ended.' }}</b> {{ n.text if n else 'Nothing has been deleted: your sales, receipts, close-till reports, products and stock are all still here.' }} {% if n %}<a class="btn sm" href="{{ n.home_url }}" target="_blank" rel="noopener">Open Riyeser home</a>{% endif %}</div>
