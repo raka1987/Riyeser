@@ -359,14 +359,22 @@ async function installProgram(id) {
 }
 
 let manualUpdating = false;   // "Update all" or a tile's Update is running: the automatic updates wait
-async function manualUpdatesWhenFree(ids) {
-  // the automatic updates may be part-way through one: wait for it (a minute or two at most), then go
-  for (let i = 0; i < 240 && autoUpdater && autoUpdater.busy(); i++) await new Promise((ok) => setTimeout(ok, 500));
-  manualUpdating = true;
-  try { return await installUpdates(ids); } finally { manualUpdating = false; }
+// One manual run at a time: Update all in Central and Update now from a program's Help → Updates (the program bridge)
+// can be pressed while the other is running; the second waits its turn instead of installing alongside it.
+let manualQueue = Promise.resolve();
+/** from: 'central' (Update all, a tile's Update) or 'program' (Help → Updates in a program), sent with each step. */
+function manualUpdatesWhenFree(ids, from = 'central') {
+  const run = manualQueue.then(async () => {
+    // the automatic updates may be part-way through one: wait for it (a minute or two at most), then go
+    for (let i = 0; i < 240 && autoUpdater && autoUpdater.busy(); i++) await new Promise((ok) => setTimeout(ok, 500));
+    manualUpdating = true;
+    try { return await installUpdates(ids, from); } finally { manualUpdating = false; }
+  });
+  manualQueue = run.catch(() => null);
+  return run;
 }
 /** "Update all" (and a tile's Update): central/update-run.js has the steps and the rules. */
-async function installUpdates(ids) {
+async function installUpdates(ids, from = 'central') {
   const st = await updateStatus(false);
   const latest = (await checkUpdates(false)).latest;   // the cached release, with its signed list
   const todo = st.updates.filter((u) => !ids || ids.includes(u.id)).sort((a, b) => a.self - b.self); // Central last
@@ -387,7 +395,7 @@ async function installUpdates(ids) {
         spawn('cmd.exe', ['/d', '/c', cmd], { detached: true, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true }).unref();
         setTimeout(() => app.quit(), 300);
       },
-      tell: (u, x) => send('update-progress', { id: u.id, name: u.name, ...x }),
+      tell: (u, x) => send('update-progress', { id: u.id, name: u.name, from, ...x }),
       log: installLog,
       reported: () => programsReporter.soon(),   // the new version, soon after it's installed
     });
@@ -1068,7 +1076,7 @@ function registerIpc() {
         demo: demoOn(), installed: k.installed, latest: k.latest, checkedAt: k.checkedAt, summary: autoUpdater ? autoUpdater.summary() : noAuto() }; },
     canApprove: () => approver().catch(() => null),
     busy: () => updateBusy(),
-    updateNow: async (id) => { const r = await manualUpdatesWhenFree([id]); known = null; return r; },
+    updateNow: async (id) => { const r = await manualUpdatesWhenFree([id], 'program'); known = null; return r; },
     schedule: ({ items, after, by }) => { if (!autoUpdater) throw new Error('Updates can be scheduled in the installed Riyeser Central on Windows.'); autoUpdater.tonight({ by, items, after }); setTimeout(() => autoUpdater.tick(), 1000); },
     checkSoon: () => { if (autoUpdater) setTimeout(() => autoUpdater.check(), 2000); },
     reopen: async (id) => { const open = await runningPrograms().catch(() => null); const p = PROGRAMS.find((x) => x.id === id); const exe = p && locate(p); if (exe && open && !open.has(id)) launch(exe); },

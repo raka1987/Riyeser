@@ -196,3 +196,22 @@ test('the rows and the Update all button while it runs, and after', () => {
   assert.match(src, /data-updst="\$\{esc\(r\.id\)\}"/); assert.match(src, /data-updst="\$\{esc\(id\)\}"/);
   assert.match(src, /updBusyRow\(r\.id\) \? ' disabled'/);
 });
+
+// 1.15.0: Help → Updates in a program (central/program-updates.js) and Update all share Central's one updater
+test('a program updated from its own Help → Updates and Update all: one at a time, and the lists stay right', () => {
+  const L = require('../src/renderer/launcher.js');
+  // only POS was updated (from POS's Help → Updates): Update all still has Payroll and Bookings to do
+  const posOnly = { pos: { stage: 'done', index: 1, total: 1, from: 'program' } };
+  assert.strictEqual(L.updateAllLabel(posOnly, false, ['pos', 'payroll', 'bookings']), null);
+  assert.strictEqual(L.updateAllLabel(posOnly, false, ['pos']), 'All up to date');
+  assert.strictEqual(L.updateAllLabel(posOnly, false, []), 'All up to date');
+  const fs = require('fs'); const path = require('path');
+  const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'central-main.js'), 'utf8');
+  // a second manual run waits for the first (never two installers at once), and each step says where it came from
+  assert.match(main, /manualQueue = run\.catch\(\(\) => null\)/);
+  assert.match(main, /send\('update-progress', \{ id: u\.id, name: u\.name, from, \.\.\.x \}\)/);
+  assert.match(main, /updateNow: async \(id\) => \{ const r = await manualUpdatesWhenFree\(\[id\], 'program'\)/);
+  const win = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'central.js'), 'utf8');
+  assert.match(win, /L9\.updateAllLabel\(updRows, updating, \(upd\.updates \|\| \[\]\)\.map\(\(u\) => u\.id\)\)/);
+  assert.match(win, /p\.from === 'program' && !updating/);
+});

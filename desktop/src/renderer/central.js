@@ -585,7 +585,7 @@ function updRowCell(id, usual) {
   if (p.stage === 'failed' && p.reason !== 'waiting') return `<span class="bad">${esc(t)}</span> <button class="lnk" data-updone="${esc(id)}"${updating ? ' disabled' : ''}>Try again</button>${p.message ? `<small class="uwhy">${esc(p.message)}${p.fix ? ` ${esc(p.fix)}` : ''}</small>` : ''}`;
   return `<span class="${tone || 'lbl'}">${esc(t)}</span>`;
 }
-const updAllText = () => L9.updateAllLabel(updRows, updating) || 'Update all';
+const updAllText = () => L9.updateAllLabel(updRows, updating, (upd.updates || []).map((u) => u.id)) || 'Update all';
 function updRowsPaint() {
   for (const [id] of Object.entries(updRows)) {
     document.querySelectorAll(`[data-updst="${id}"]`).forEach((c) => { c.innerHTML = updRowCell(id, c.innerHTML); });
@@ -737,6 +737,10 @@ async function checkForUpdates(force, quiet = true) {
 }
 bridge.on('update-progress', (p) => {
   if (p && p.id) { updRows[p.id] = { ...(updRows[p.id] || {}), ...p }; updRowsPaint(); }
+  // Update now from a program's own Help → Updates (not Update all here): once it has finished, Central's lists catch up
+  if (p && p.from === 'program' && !updating && ['done', 'failed'].includes(p.stage) && (p.index || 1) >= (p.total || 1)) {
+    safe(async () => { versions = await bridge.call('central:versions', true).catch(() => versions); await checkForUpdates(true); updRowsPaint(); });
+  }
   const tl = document.querySelector(`#tiles [data-tile="${p.id}"] .tl`);
   if (tl && updatingIds.has(p.id)) tl.textContent = p.stage === 'downloading' ? `Updating… ${Math.round(p.pct * 100)}%` : p.stage === 'failed' ? 'Didn\'t update' : p.stage === 'done' ? `Updated${p.version ? ` to ${p.version}` : ''}` : p.stage === 'queued' ? 'Waiting…' : 'Updating…';
   if (p.stage === 'queued') return;   // "Getting ready…" until the first one starts

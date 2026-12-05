@@ -306,12 +306,17 @@
       default: return ['', ''];
     }
   }
-  /** The Update all button while it runs and after: "Updating 3 of 7…", then "All up to date" (or null: as usual). */
-  function updateAllLabel(rows, running) {
+  /**
+   * The Update all button while it runs and after: "Updating 3 of 7…", then "All up to date" (or null: as usual).
+   * pending: the ids Central still has an update for. A program updated from its own Help → Updates fills in only its
+   * own row, so "All up to date" only once no other program is still waiting for its update.
+   */
+  function updateAllLabel(rows, running, pending = []) {
     const all = Object.values(rows || {}); if (!all.length) return null;
     const total = Math.max(...all.map((x) => x.total || 0), all.length);
     if (running) { const at = all.filter((x) => !['queued'].includes(x.stage)).reduce((m, x) => Math.max(m, x.index || 0), 0) || 1; return `Updating ${Math.min(at, total)} of ${total}…`; }
-    return all.every((x) => x.stage === 'done') ? 'All up to date' : null;
+    const others = (pending || []).some((id) => !(rows || {})[id]);
+    return !others && all.every((x) => x.stage === 'done') ? 'All up to date' : null;
   }
   /** "11:00 pm" (and "tomorrow 8:30 am" when it isn't today) for a time in ms, in the PC's time zone. */
   function clock(ms, now = Date.now()) {
