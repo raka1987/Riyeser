@@ -78,6 +78,11 @@ app.whenReady().then(async () => {
   registerPdfIpc({ handle, store, openEditor, deliver, getTheme: () => store.get('theme', 'system'), setTheme: (t) => { store.set('theme', t); applyTheme(t); } });
   require('./sign-request-ipc').registerSignRequest({ handle, store, electron: require('electron'), openEditor });   // Ask someone to sign
   handle('app:info', () => ({ standalone: true }));
+  // Help → Updates (Tools menu): Riyeser Central installs it (core/program-updates-client.js). There are no people in
+  // PDF Plus, so an owner or admin signed in to Central decides who may update during work hours.
+  const { BrowserWindow, shell } = require('electron');
+  require('./core/program-updates-client').register(handle, { id: 'pdf', name: 'Riyeser PDF Plus', version: app.getVersion(), appData: app.getPath('appData'), shell,
+    windows: () => BrowserWindow.getAllWindows(), onClosing: () => { app.isQuitting = true; for (const w of BrowserWindow.getAllWindows()) w.destroy(); app.quit(); } });
   handle('app:uninstall', () => runUninstall(APP_INFO));
   const job = parseArgs(process.argv);
   openEditor(null);

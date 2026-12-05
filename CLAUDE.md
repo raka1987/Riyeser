@@ -127,3 +127,12 @@ private repo **raka1987/riyeser-pro-tools** (Python, their own installers), all 
 Display names have no "Riyeser" or "r." prefix on the website (Assets, not r.Assets). Program windows say
 "Riyeser Assets". Every program uses the Riyeser logo with the blue swoosh and the same look as Bookings, POS and
 Invoices.
+
+## Updates inside each program (Help → Updates)
+- Every program (Accounting family, POS, Invoices, Bookings, Estimate, Payroll, Documents, PDF Plus, As Built, Link Chat,
+  Link Office) has Help → Updates. **Riyeser Central is the only installer**: a program reads `%APPDATA%\Riyeser\updates\central.json`
+  (written by Central every minute) and asks with `request-<id>.json`; Central answers in `reply-<id>.json` and uses its own
+  Update / scheduling (`desktop/src/central/program-updates.js`). Don't add an installer to a program.
+- Same rules as Central's settings: "Only when I approve" = admins only; work hours = admins for Update now; POS waits
+  for the till to close. No pop-ups: only a small dot on the Help (or account) menu.
+- Copies of the client live in riyeser/program_updates.py (main) and Payroll's desktop/updates/: keep them in step.

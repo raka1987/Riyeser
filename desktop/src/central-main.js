@@ -9,6 +9,7 @@ const autoUpdate = require('./central/auto-update');
 const installerCheck = require('./central/installer-check');
 const installRun = require('./central/install-run');
 const updateRun = require('./central/update-run');
+const programUpdates = require('./central/program-updates');
 const licence = require('./core/licence');
 const trialGuard = require('./core/trial-guard');
 const prices = require('./core/prices');
@@ -403,6 +404,7 @@ async function installUpdates(ids) {
 // Admin panel → Updates → "When to install updates" (prefs.updateWhen: outside work hours, the default; only when an
 // owner or admin approves; as soon as possible) and this PC's work hours (prefs.workHours, Mon–Fri 8:00–18:00).
 let autoUpdater = null;
+let programBridge = null;   // Help → Updates in each program (central/program-updates.js), set up in registerIpc
 const updateWhen = () => { const p = (store && store.get('prefs', {})) || {}; return { mode: autoUpdate.modeOf(p), hours: autoUpdate.workHours(p.workHours) }; };   // the PC's own time zone
 // Only an installed Central on Windows (a developer's copy, a build check or the self-tests never update anything).
 const autoAllowed = () => app.isPackaged && process.platform === 'win32' && !process.argv.some((a) => a.startsWith('--self-test'));
@@ -459,7 +461,7 @@ function makeAutoUpdater() {
       runSelfInstaller(file, { minimized });
       setTimeout(() => { quitting = true; app.quit(); }, 300);
     },
-    log: (e) => installLog(e), onChange: (st) => send('auto-update', st), reported: () => programsReporter.soon(),
+    log: (e) => installLog(e), onChange: (st) => { send('auto-update', st); if (programBridge) programBridge.publish().catch(() => null); }, reported: () => programsReporter.soon(),
   });
   return autoUpdater;
 }
@@ -1029,6 +1031,30 @@ function registerIpc() {
   handle('central:autoTonight', async () => { const by = await approver(); return autoUpdater ? autoUpdater.tonight({ by }) : null; });
   handle('central:autoRetry', (id) => { if (!autoUpdater) return null; autoUpdater.retry(id ? String(id) : null); return autoUpdater.summary(); });
   if (autoUpdater) autoUpdater.start();   // a first check a minute after Central starts, then every 6 hours
+  // Help → Updates inside each program: they read what Central knows and ask it to update them (central/program-updates.js)
+  let known = null; let knownAt = 0;
+  const knownNow = async () => {
+    if (known && Date.now() - knownAt < 5 * 60 * 1000) return known;
+    let r = null; try { r = await checkUpdates(false); } catch { r = null; }
+    const cached = store.get('updateCheck', null);
+    known = { installed: (r && r.installed) || await installedVersions().catch(() => ({})), latest: (r && r.latest) || null, checkedAt: (cached && cached.at) || 0 };
+    knownAt = Date.now();
+    return known;
+  };
+  programBridge = programUpdates.createBridge({
+    appData, version: app.getVersion(), known: updates.PRODUCTS.filter((p) => !p.self).map((p) => p.id),
+    info: async () => { const w = updateWhen(); const k = await knownNow();
+      return { mode: w.mode, hours: w.hours, inWorkAt: (t) => autoUpdate.inWorkHours(t, w.hours), afterWork: (t) => autoUpdate.afterWork(t, w.hours), newer: updates.newer,
+        demo: demoOn(), installed: k.installed, latest: k.latest, checkedAt: k.checkedAt, summary: autoUpdater ? autoUpdater.summary() : noAuto() }; },
+    canApprove: () => approver().catch(() => null),
+    busy: () => updateBusy(),
+    updateNow: async (id) => { const r = await manualUpdatesWhenFree([id]); known = null; return r; },
+    schedule: ({ items, after, by }) => { if (!autoUpdater) throw new Error('Updates can be scheduled in the installed Riyeser Central on Windows.'); autoUpdater.tonight({ by, items, after }); setTimeout(() => autoUpdater.tick(), 1000); },
+    checkSoon: () => { if (autoUpdater) setTimeout(() => autoUpdater.check(), 2000); },
+    reopen: async (id) => { const open = await runningPrograms().catch(() => null); const p = PROGRAMS.find((x) => x.id === id); const exe = p && locate(p); if (exe && open && !open.has(id)) launch(exe); },
+    log: (e) => installLog(e),
+  });
+  programBridge.start();
   handle('central:install', (id) => installProgram(id));
   // Help: each program's guide in the Riyeser Help Centre.
   handle('central:help', (id) => {
@@ -1316,6 +1342,6 @@ app.whenReady().then(async () => {
     });
   }
 });
-app.on('before-quit', () => { quitting = true; if (onlineSync) onlineSync.stop(); if (localApp) localApp.stop(); });
+app.on('before-quit', () => { quitting = true; if (onlineSync) onlineSync.stop(); if (localApp) localApp.stop(); if (programBridge) programBridge.stop(); });
 app.on('window-all-closed', () => { if (phones && phones.running && !quitting) return; app.quit(); });
 app.on('will-quit', () => { if (phones) phones.stop(); });
