@@ -352,3 +352,29 @@ test('phones: the Access roles and the PCs’ shops stack into cards (no sideway
   const pcs = CC.render(m, owner, { sec: 'shops', tab: 'pcs' });
   assert.match(pcs, /<td data-label="Shop"><select name="site"/); assert.match(pcs, /<td data-label="What it does"><select name="role"/);
 });
+
+// 1.14.1 (the owner's report, 5 Dec 2026): Add a shop suggests the short code and only says what's wrong after Save
+test('Add a shop: a short code is suggested from the name, never one already used', () => {
+  const CCs = require('../src/renderer/control-centre.js');
+  assert.strictEqual(CCs.suggestCode('Nadi Airport'), 'NADI');
+  assert.strictEqual(CCs.suggestCode('Nadi Airport', ['NADI']), 'NADIA');
+  assert.strictEqual(CCs.suggestCode('Nadi Airport', ['NADI', 'NADIA']), 'NADI2');
+  assert.strictEqual(CCs.suggestCode('Beach Kiosk'), 'BEACH');
+  assert.strictEqual(CCs.suggestCode('Warehouse'), 'WAREHOUS');
+  assert.strictEqual(CCs.suggestCode('  '), '');
+  assert.strictEqual(CCs.suggestCode('Café Ōtara'), 'CAFE');
+});
+test('Add a shop: no message on an untouched form; each field says its own', () => {
+  const CCs = require('../src/renderer/control-centre.js');
+  const sample = CCs.sample(Date.now(), { full: true });
+  const html = CCs.render(sample, { admin: true, owner: true, biz: true, host: 'central', online: true, shops: true, now: Date.now() },
+    { sec: 'shops', tab: 'pcs', siteEdit: 'new', siteForm: null, q: '' });
+  assert.ok(/data-cc-form="site"/.test(html), 'the form is drawn');
+  assert.ok(!/class="cc-fe"[^>]*>[^<]+</.test(html) && !/cc-err/.test(html), 'no message before Save');
+  assert.ok(!/placeholder="NADI"/.test(html), 'the code box has no NADI placeholder that looks like a value');
+  assert.deepStrictEqual(Object.keys(CCs.siteErrors({ name: '', code: '', why: '' })), ['name', 'code', 'why']);
+  assert.deepStrictEqual(CCs.siteErrors({ name: 'Lautoka Market', code: 'LAUTOKA', why: 'Opening' }), {});
+  const tried = CCs.render(sample, { admin: true, owner: true, biz: true, host: 'central', online: true, shops: true, now: Date.now() },
+    { sec: 'shops', tab: 'pcs', siteEdit: 'new', siteForm: { tried: true, values: { name: 'Lautoka Market', code: 'LAUTOKA', why: '' } }, q: '' });
+  assert.ok(/Say why/.test(tried) && !/Type the shop/.test(tried) && /value="Lautoka Market"/.test(tried), 'after Save: only the reason is asked for, and what was typed stays');
+});

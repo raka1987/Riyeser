@@ -349,3 +349,13 @@
   .cc-sh-pcs .cc-sh-inl { justify-content: flex-start; margin-top: 4px; }
   .cc-sh-pcs .cc-sh-inl .cc-btn { flex: 1 1 0; justify-content: center; }
 }
+/* 2.14.1 (owner, 5 Dec 2026): forms fit and line up at every width; a field's message sits under the field */
+.cc-f { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.cc-f > span { min-width: 0; overflow-wrap: anywhere; }
+.cc-f > input, .cc-f > select { width: 100%; min-width: 0; box-sizing: border-box; font-weight: 500; color: var(--cc-text); }
+.cc-sh-edit { width: 100%; max-width: 780px; box-sizing: border-box; }
+.cc-sh-edit .cc-g2.tight { align-items: start; }
+.cc-fh { font-weight: 500; font-size: 12px; color: var(--cc-muted); } .cc-fh[hidden] { display: none; }
+.cc-fe { font-weight: 600; font-size: 12.5px; color: var(--cc-bad); } .cc-fe:empty { display: none; }
+.cc-f.bad input, .cc-f.bad select { border-color: var(--cc-bad); }
+.cc-sh-edit .cc-frow { margin-top: 4px; }

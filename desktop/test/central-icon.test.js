@@ -1,5 +1,5 @@
-// Riyeser Central's icon (taskbar, desktop shortcut, Start menu, installer, uninstaller, window): the "R." mark from the
-// Riyeser wordmark on a white rounded tile. The .ico has every size Windows asks for, the window uses the same file as the
+// Riyeser Central's icon (taskbar, desktop shortcut, Start menu, installer, uninstaller, window): since 1.14.1 the same
+// as the website's (website/assets/icons/central.svg, the owner's report 6; it was the "R." mark from 1.9.2). The .ico has every size Windows asks for, the window uses the same file as the
 // installer, and the 1.9.2 build points at it.
 const { test } = require('node:test');
 const assert = require('node:assert');
@@ -27,7 +27,8 @@ test('Central PNG icons: square sizes, and packaging rebuilds the .ico with all 
   assert.deepStrictEqual(pngSize(read('build/central/icon.png')), [1024, 1024]);
   assert.deepStrictEqual(pngSize(read('src/renderer/icon-central.png')), [256, 256]);
   const pack = read('scripts/package-win.js').toString();
-  assert.match(pack, /\['build\/central\/icon\.png', 'build\/central\/icon\.ico', '16,20,24,32,40,48,64,96,128,256'\]/);
+  assert.match(pack, /ICO_SIZES = '16,20,24,32,40,48,64,96,128,256'/);
+  assert.match(pack, /\['build\/central\/icon\.png', 'build\/central\/icon\.ico', ICO_SIZES\]/);
   assert.match(pack, /build\/central\/icon\.ico'\), path\.join\(root, 'src\/renderer\/icon-central\.ico'\)/);
 });
 
