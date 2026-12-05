@@ -26,6 +26,7 @@
 <div class="ms-kv"><span>This PC</span><b>{{ {'till': 'A till', 'shop_office': 'The shop’s office', 'head_office': 'Head office'}.get(site.device_role, 'A till') }}</b></div>
 <div class="ms-kv"><span>The day ends</span><b>{{ 'At midnight' if site.day_end == 'midnight' else 'When the till is closed' }}</b></div>
 <div class="ms-kv"><span>Time zone</span><b>{{ site.timezone or 'This PC’s clock' }}</b></div>
+<div class="ms-kv"><span>Joined</span><b>{{ ('Collected its shop and key by itself' if st.joined_how == 'collected' else 'From this PC') }}{% if site.joined_at %} · {{ site.joined_at[:16] }}{% endif %}</b></div>
 <div class="ms-kv"><span>The group</span><b>{{ 'Separate companies' if site.structure == 'separate_companies' else 'One company (one set of books)' }}</b></div>
 <p class="muted small" style="margin-top:10px">These are set in the Control centre (Shops → Shops &amp; PCs) by the owner or someone allowed to, and Riyeser online keeps them the same on every PC.</p></div>
 <div class="card"><h3>Sending to Riyeser online</h3>

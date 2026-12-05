@@ -340,6 +340,8 @@ def join(db, d):
                 st.get("day_end") if st.get("day_end") in DAY_ENDS else "midnight",
                 str(st.get("timezone") or "")[:60] or None, dev_role, stamp(db)))
     state_put(db, "device_token", token)
+    # joined on this PC, or from another PC and collected by itself (Riyeser Central's shop-pickup, once, when online)
+    state_put(db, "joined_how", "collected" if d.get("picked_up") else "here")
     state_put(db, "device_id", str(d.get("device_id") or "")[:40])
     if d.get("url"):
         state_put(db, "server_url", str(d["url"])[:200])

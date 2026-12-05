@@ -94,7 +94,8 @@ def status(db, now=None):
     return dict(on=True, state=state, text=text, waiting=total, sales_waiting=sales, refused=refused,
                 last_ok=get("last_ok_at"), last_try=get("last_try_at"), next_try=get("next_at"),
                 failures=int(get("failures") or 0), problem=get("last_error") or "",
-                shop=s["name"], code=s["code"], day_end=s["day_end"], timezone=s["timezone"])
+                shop=s["name"], code=s["code"], day_end=s["day_end"], timezone=s["timezone"],
+                joined_how=get("joined_how") or "here", joined_at=s["joined_at"])
 
 
 class Agent:
