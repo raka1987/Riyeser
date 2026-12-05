@@ -6,6 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Riyeser Link Office</title>
   <link rel="stylesheet" href="link.css">
+  <link rel="stylesheet" href="updates-panel.css">
 </head>
 <body>
   <!-- 1.2.3: one control panel (1.3.0 adds the Riyeser relay: Overview tile, status line, Settings → Connect your branches). A slim menu on the left (Overview, Phones, People, Calls, Settings), the work on the right. -->
@@ -13,7 +14,7 @@
     <img src="logos/link.png" alt="" class="logo">
     <div class="grow"><h1>Riyeser Link Office</h1><div class="sub">Your office phone system<span id="biz"></span></div></div>
     <button class="sos-chip" id="soschip" data-a="sosshow" hidden title="These phones can't call emergency services">⚠ Internal calls only</button>
-    <span id="ver" class="muted hide-sm"></span>
+    <button type="button" id="ver" class="verbtn muted hide-sm" title="Updates"></button>
   </header>
   <p class="note sos" id="sos"><span class="grow"><b>Internal calls only.</b> These phones can't call emergency services — keep a mobile or normal phone line for that.</span><button class="x" data-a="soshide" aria-label="Hide this until Riyeser Link Office is opened again">✕</button></p>
   <div class="shell">
@@ -124,6 +125,7 @@
   <script src="link-text.js"></script>
   <script src="link-bulk.js"></script>
   <script src="link-relaycheck.js"></script>
+  <script src="updates-panel.js"></script>
   <script src="link.js"></script>
 </body>
 </html>

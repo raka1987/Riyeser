@@ -299,6 +299,11 @@ app.whenReady().then(async () => {
   handle('backup:folder', () => backups.openFolder().then(() => true));
   handle('app:uninstall', () => runUninstall(APP_INFO));
   handle('help:open', () => shell.openExternal('https://riyeser.com/help/').then(() => true));
+  // Help → Updates (the account menu): what Riyeser Central knows about this program, and Update now / Choose a time…,
+  // which Central does (core/program-updates-client.js). For Update now, Documents closes itself; Central opens it again.
+  require('./core/program-updates-client').register(handle, { id: 'desk', name: NAME, version: app.getVersion(), appData: app.getPath('appData'), shell,
+    admin: () => { try { return !demo && !!library && library.getAccess().owner === me().id; } catch { return false; } }, by: () => me().name,
+    windows: () => BrowserWindow.getAllWindows(), onClosing: () => { app.isQuitting = true; app.quit(); } });
   registerPdfIpc({ handle, store, openEditor, getTheme: () => settings().theme || 'system', setTheme: (t) => { saveSettings({ ...settings(), theme: t }); applyTheme(t); } });
 
   const startPdf = pdfArg(process.argv);

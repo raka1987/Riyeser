@@ -29,7 +29,14 @@ const host = require('./link/host').createPhoneHost({ app, name: NAME, userData:
 const logLine = (level, text) => host.logLine(level, text);
 const checkPc = () => host.checkPc();
 function makeService() { service = host.makeService(); store = host.store; cloud = host.cloud; return service; }
-function registerIpc() { host.registerIpc(); }
+// Help → Updates (the version in the top bar, and the tray menu): Riyeser Central installs them (core/program-updates-client.js)
+const updates = require('./core/program-updates-client');
+const UPDATES = () => ({ id: 'linkoffice', name: NAME, version: app.getVersion(), appData: app.getPath('appData') });
+function registerIpc() {
+  host.registerIpc();
+  const handle = (name, fn) => ipcMain.handle(name, async (_e, ...args) => { try { return { ok: true, data: await fn(...args) }; } catch (e) { return { ok: false, error: e.message }; } });
+  updates.register(handle, { ...UPDATES(), shell, windows: () => [], onClosing: () => { quitting = true; app.quit(); } });
+}
 const startHidden = process.argv.includes('--hidden');
 const icon = (file) => path.join(__dirname, 'renderer', file);
 
@@ -68,9 +75,12 @@ function createTray() {
     { type: 'separator' },
     ...backups.menuItems(),   // OWNER-BACKUP
     { type: 'separator' },
+    { label: updates.menuLabel(updates.statusNow(UPDATES())), click: () => { win.show(); win.focus(); win.webContents.send('link:updates', true); } },
+    { type: 'separator' },
     { label: `Quit ${NAME} (the phones stop working)`, click: () => { quitting = true; app.quit(); } },
   ]);
   tray.setContextMenu(menu());
+  setInterval(() => { if (tray && !tray.isDestroyed()) tray.setContextMenu(menu()); }, 10 * 60 * 1000).unref();
   tray.on('click', () => { if (win.isVisible() && win.isFocused()) win.hide(); else { win.show(); win.focus(); } });
 }
 
