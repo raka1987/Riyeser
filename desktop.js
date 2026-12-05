@@ -9,7 +9,8 @@ module.exports = function desktop(app, h) {
   const DIR = process.env.BACKUP_DIR || '';
   const KEEP = 30;
 
-  const setupNeeded = () => DESKTOP && getSettings().setup_done !== '1';
+  // (PAYROLL_FIRST_RUN=1: the tests' way to see the first-run screen without the Windows program)
+  const setupNeeded = () => (DESKTOP || process.env.PAYROLL_FIRST_RUN === '1') && getSettings().setup_done !== '1';
   const list = () => {
     if (!DIR || !fs.existsSync(DIR)) return [];
     return fs.readdirSync(DIR).filter(f => /^(payroll|ark)-.*\.db$/.test(f)).map(f => { const st = fs.statSync(path.join(DIR, f)); return { file: f, size: st.size, at: st.mtime.toISOString() }; })
@@ -48,13 +49,18 @@ module.exports = function desktop(app, h) {
     if (pw !== String(b.password2 || '')) bad("The two passwords don't match.");
     const admin = db.prepare("SELECT id FROM users WHERE role = 'admin' ORDER BY id LIMIT 1").get();
     db.prepare('UPDATE users SET name = ?, username = ?, password_hash = ?, position = ? WHERE id = ?').run(name, username, hashPassword(pw), str(b.position, 60) || 'Director', admin.id);
+    finishSetup(b);
+    res.json({ ok: true, username });
+  }));
+  // the company's name and country, and setup is done (also when the owner signs in with their Riyeser account: account.js)
+  function finishSetup(b) {
     if (b.company_name) setSetting('company_name', str(b.company_name, 80));
     const want = String(b.country || suggested()).toUpperCase(), now = getSettings();
     if (!FUNDS.COUNTRIES[want]) bad('Choose the country where you pay staff.');
     if (want !== FUNDS.countryOf(now.payroll_country).id) for (const [k, v] of Object.entries(FUNDS.presetFor(want, now, now.payroll_country, String(b.timezone || '')))) setSetting(k, v);
     setSetting('setup_done', '1');
-    res.json({ ok: true, username });
-  }));
+  }
   app.get('/api/staff/backups', requireArea('setup', 2), (req, res) => res.json({ desktop: DESKTOP, folder: DIR, last: getSettings().last_backup || '', keep: KEEP, backups: list().slice(0, 60) }));
   app.post('/api/staff/backups', requireArea('setup', 2), wrap((req, res) => res.json({ file: backup('manual'), folder: DIR })));
+  return { setupNeeded, finishSetup };
 };

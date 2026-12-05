@@ -1855,9 +1855,31 @@ function onLive(msg) {
   if (msg.type === 'shift' && VIEW === 'timeclock' && !document.querySelector('.pinpad')) renderTimeclock();
   if (msg.type === 'roster' && VIEW === 'roster' && !document.querySelector('.modal-bg')) renderRoster();
 }
+// Signing in with a Riyeser account can need one more step: the two-step code, or which business (account.js on the server)
+async function accountSteps(r, showErr) {
+  const signedIn = () => { location.hash = '#/dashboard'; location.reload(); };
+  if (!r || r.ok) return signedIn();
+  const m = openModal('<div id="acct"></div>'), box = $('#acct', m.el);
+  const submit = async (url, body, f) => {
+    for (const b of $$('button', f)) b.disabled = true;
+    try { const x = await api(url, { body }); m.close(); return accountSteps(x, showErr); }
+    catch (x) { $('.err', f).innerHTML = `<div class="error">${esc(x.message)}</div>`; for (const b of $$('button', f)) b.disabled = false; }
+  };
+  if (r.needs_code) {
+    box.innerHTML = `<h3>Two-step sign-in</h3><p class="small muted">Type the 6-digit code from your authenticator app.</p><form id="acct-f"><div class="err"></div>
+      <div class="field"><label>Code</label><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required></div>
+      <div class="actions"><button class="btn">Continue</button></div></form>`;
+    $('#acct-f', box).onsubmit = ev => { ev.preventDefault(); submit('/api/auth/account/code', { ticket: r.ticket, code: ev.target.code.value }, ev.target); };
+  } else if (r.choose) {
+    box.innerHTML = `<h3>Which business?</h3><p class="small muted">Your Riyeser account is in more than one business. Choose the one this PC's Payroll is for.</p><form id="acct-f"><div class="err"></div>
+      <div class="field"><select name="workspace_id" required>${r.choose.map(w => `<option value="${esc(w.workspace_id)}">${esc(w.name)}${w.role === 'owner' ? ' (owner)' : ''}</option>`).join('')}</select></div>
+      <div class="actions"><button class="btn">Continue</button></div></form>`;
+    $('#acct-f', box).onsubmit = ev => { ev.preventDefault(); submit('/api/auth/account/choose', { ticket: r.ticket, workspace_id: ev.target.workspace_id.value }, ev.target); };
+  }
+}
 $('#login-form').onsubmit = async e => {
   e.preventDefault();
-  try { await api('/api/auth/login', { body: formData(e.target) }); location.hash = '#/dashboard'; location.reload(); }
+  try { await accountSteps(await api('/api/auth/login', { body: formData(e.target) })); }
   catch (err) { $('#login-err').innerHTML = `<div class="error">${esc(err.message)}</div>`; }
 };
 // "Forgot password?" (forgot.js on the server): an emailed code, or the business owner's Riyeser account. In-page only.
@@ -1951,8 +1973,15 @@ if (window.riyser && window.riyser.restore && $('#setup-restore')) { $('#setup-r
 $('#setup-form').onsubmit = async e => {
   e.preventDefault();
   const v = formData(e.target);
-  try { const r = await api('/api/public/setup', { body: v }); await api('/api/auth/login', { body: { username: r.username, password: v.password } }); location.hash = '#/dashboard'; location.reload(); }
+  try { const r = await api('/api/public/setup', { body: v }); await api('/api/auth/login', { body: { username: r.username, password: v.password, remember: true } }); location.hash = '#/dashboard'; location.reload(); }
   catch (err) { $('#setup-err').innerHTML = `<div class="error">${esc(err.message)}</div>`; }
+};
+// first run: sign in with a Riyeser account instead of making a login (the country chosen above still counts)
+$('#setup-acct').onclick = async () => {
+  const f = $('#setup-form'), errBox = $('#setup-acct-err');
+  const body = { email: $('#setup-acct-email').value.trim(), password: $('#setup-acct-pw').value, country: f.country.value, remember: true };
+  try { await accountSteps(await api('/api/auth/account', { body })); }
+  catch (err) { errBox.innerHTML = `<div class="error">${esc(err.message)}</div>`; }
 };
 $('#logout').onclick = async e => { e.preventDefault(); await api('/api/auth/logout', { body: {} }); location.reload(); };
 $('#clock-btn').onclick = async () => { let r; try { r = await api('/api/staff/clock', { body: {} }).catch(e => { if (e.data && e.data.long_shift && confirm(e.message)) return api('/api/staff/clock', { body: { confirm_long: true } }); throw e; }); } catch (e) { return toast(e.message, 5000); } toast(r.cancelled ? 'Clock-in cancelled (tapped twice). You are not on shift.' : r.on_shift ? 'Clocked in — have a good shift!' : 'Clocked out. Vinaka!'); await refreshMe(); if (VIEW === 'dashboard' || VIEW === 'timesheets') go(); };

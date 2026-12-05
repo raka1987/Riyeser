@@ -26,10 +26,13 @@
       <h2 style="font-size:1.6rem;margin-top:12px;text-align:center">Riyeser Payroll</h2>
       <p class="muted small" style="text-align:center">Time clock, timesheets and pay. Authorised staff only.</p>
       <div id="login-err"></div>
-      <div class="field"><label>Username</label><input name="username" autocomplete="username" required></div>
+      <div class="field"><label>Email or username</label><input name="username" autocomplete="username" autocapitalize="none" required>
+        <div class="small muted">Your Riyeser account email, or your Payroll username.</div></div>
       <div class="field"><label>Password</label><input name="password" type="password" autocomplete="current-password" required></div>
+      <label class="small" style="display:flex;gap:8px;align-items:center;margin:0 0 12px"><input type="checkbox" name="remember" style="width:auto"> Remember me on this computer</label>
       <button class="btn" style="width:100%">Log in</button>
       <p style="text-align:center;margin:14px 0 0"><a href="#" id="forgot-link" class="small">Forgot password?</a></p>
+      <p class="small muted" style="text-align:center;margin:8px 0 0">No Riyeser account? <a href="https://riyeser.com/link/?signup" target="_blank" rel="noopener">Create your free account</a></p>
     </form>
   </div>
 
@@ -47,6 +50,14 @@
       <div class="field"><label>Password (at least 8 characters)</label><input name="password" type="password" autocomplete="new-password" required minlength="8"></div>
       <div class="field"><label>Password again</label><input name="password2" type="password" autocomplete="new-password" required minlength="8"></div>
       <button class="btn" style="width:100%">Create login</button>
+      <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line, #e3e6ec)">
+        <p class="muted small" style="margin:0 0 8px;text-align:center">Have a Riyeser account? Sign in with it instead: Payroll takes your business's name, and the same email and password work here from now on (also without internet).</p>
+        <div id="setup-acct-err"></div>
+        <div class="field"><label>Riyeser account email</label><input id="setup-acct-email" type="email" autocomplete="email"></div>
+        <div class="field"><label>Riyeser account password</label><input id="setup-acct-pw" type="password" autocomplete="current-password"></div>
+        <button type="button" class="btn ghost" id="setup-acct" style="width:100%">Sign in with my Riyeser account</button>
+        <p class="small muted" style="text-align:center;margin:8px 0 0">No account yet? <a href="https://riyeser.com/link/?signup" target="_blank" rel="noopener">Create your free account</a></p>
+      </div>
       <div id="setup-restore" hidden style="margin-top:14px;text-align:center"><p class="muted small" style="margin:0 0 6px">New computer, or Payroll reinstalled? Bring your records back instead:</p>
         <button type="button" class="btn ghost" style="width:100%">Restore from a backup…</button></div>
     </form>

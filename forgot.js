@@ -26,7 +26,7 @@ const ONLINE = { url: 'https://goaugynxeatzqzifpoes.supabase.co', key: 'sb_publi
 const CODE_MINUTES = 15, CODES_PER_HOUR = 3, CODE_TRIES = 5, TICKET_MINUTES = 10;
 const SENT = 'If that matches a person with an email address, we\'ve sent them a 6-digit code. It works once, for 15 minutes. Check the inbox (and the junk folder).';
 const WRONG_CODE = 'That code isn\'t right, or it has expired. Check the newest email, or ask for a new code.';
-const NOT_LINKED = 'This PC isn\'t linked to your business on Riyeser yet. Sign in to Riyeser Central on this PC first, then try again.';
+const NOT_LINKED = 'This PC isn\'t linked to your business on Riyeser yet. Sign in once with your Riyeser account email and password on the sign-in screen (or in Riyeser Central), then try again.';
 const isEmail = e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(e || '').trim());
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const same = (a, b) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
@@ -225,3 +225,6 @@ module.exports = function forgot(app, h) {
 module.exports.linkedBusiness = linkedBusiness;
 module.exports.mfaFactor = mfaFactor;
 module.exports.ONLINE = ONLINE;
+module.exports.online = online;
+module.exports.plain = plain;
+module.exports.aalOf = aalOf;
