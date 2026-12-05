@@ -29,6 +29,22 @@
   approved, a declined one is cancelled; the limits (10 wrong codes an hour, 20 requests an hour per account, 20 per
   code, 50 waiting per business); email invitations still only for the invited email. The other tests add their
   people with `test_join` (only in `supabase-stub.sql`, never in team-chat.sql).
+- `shop-linking-test.sql`: shop linking by code (owner approved the mock-ups, 6 Dec 2026; same set-up, ends with
+  `ALL SHOP LINKING TESTS PASSED`). The master list of codes (`issued_codes`): one global unique key whatever the
+  spelling, the one generator picks again when a code is taken and says so plainly when it can't, rows never deleted,
+  a retired code never given out again (not even to its old owner), every kind of code on it (link codes, Company IDs,
+  invite and branch codes, join codes, email invitations, relay set-up codes and PC/API keys as fingerprints only), the
+  backfill adds nothing on a re-run and reports a code used twice before the list existed without changing it. Each
+  shop's link code (HQ-XXXX-XXXX, no 0/O/1/I), two businesses' NADI shops get different codes. The phone call: signed
+  out refused; a wrong code, a Company ID and another business's code each answered plainly (another business's never
+  says whose) and counted; head office "Online" when an owner's or admin's PC was seen in the last 10 minutes; the
+  branch must match what the PC says it is; a code alone links nothing; the PC's secret (hash only) is the only way to
+  see the answer, cancel and collect its key once; staff and another business can't see or answer requests; the wrong
+  matching number is refused; decline needs a reason the PC is told; cancelled and expired (7 days) requests can't be
+  accepted; a new code retires the old one at once while linked PCs stay linked; the optional link password (bcrypt
+  only, never in the history); the test message and first sync; unlinking from the PC with a reason (and who) takes it
+  out of its shop at once and retires its key; the limits (10 wrong codes and 60 calls an hour, 20 requests an hour per
+  account and per code, 50 waiting per business); everything in the history.
 - `multishop-test.sql`: multi-shop steps 0 and A (same set-up; ends with `ALL MULTI-SHOP TESTS PASSED`). The group
   (one company or separate companies, the pricing placeholder: owners only, a reason every time), shops with their own
   day end and time zone, joining PCs to shops (the PC's sync token shown once, only its hash kept, unreadable), the five

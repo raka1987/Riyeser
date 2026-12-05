@@ -42,6 +42,12 @@ do $$ declare extra text; begin
       -- admin with site_device_join); events only for the PC's own shop, at most 200 and 64 KB each; never reads
       -- anything back but the shop's own settings (multishop-test.sql)
       'sync_push',
+      -- shop linking by code (6 Dec 2026): the PC's own doors. link_request_poll / _cancel / _pickup only with the
+      -- request's own secret (32-128 characters; only its SHA-256 is kept, made by the PC when a signed-in person asked):
+      -- that request's answer, cancelling it, and its sync key once after an owner or admin accepted it. sync_ping and
+      -- sync_unlink only with the PC's own 64-hex sync key: the PC's shop as it is, or taking that PC out of its shop
+      -- with a reason (shop-linking-test.sql)
+      'link_request_poll', 'link_request_cancel', 'link_request_pickup', 'sync_ping', 'sync_unlink',
       -- the public booking page (Bookings release, 30 Nov 2026): only a published page's own services and free times,
       -- first names only; booking checked like the office and rate-limited per address and contact; the customer's
       -- link (a 48-hex code, stored hashed, expires) shows and cancels only that booking (bookings-release-test.sql)
