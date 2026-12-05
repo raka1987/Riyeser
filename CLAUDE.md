@@ -72,6 +72,21 @@ If a decision here changes, update this file **in the same pull request**.
 - Emailed codes go through the `two-step-email` Edge Function (branch `feat/easier-two-step-email-function` → `main`),
   hidden until `hq_settings 'two_step.email' = 'on'`. Set-up and safety notes: `docs/security/easier-two-step.md`.
 
+## Shop linking by code (owner approved the mock-ups, 6 Dec 2026)
+- Every shop, the warehouse and head office has a link code (`NADI-7K4Q-92XM`: the shop's short name, then 8
+  characters without 0/O/1/I). A new PC rings head office's code from **Settings → Link to a shop** (POS; Setup in
+  Accounting and the other programs, `riyeser/shop_link.py` on `main`), says which branch and what it is, and waits;
+  an owner, an admin or someone allowed to manage people accepts it in the Control centre (Needs you, Shops → Requests)
+  after checking the 4-digit matching number. **A code alone never links a PC.** The sender must be signed in with a
+  Riyeser account in that business; another business's code never says whose it is.
+- **One master list of codes** (`issued_codes` in team-chat.sql): every code Riyeser issues goes on it under one global
+  unique key, new codes come from `code_new` (it picks again on a clash), rows are never deleted and a retired code is
+  never given out again. Keys and secrets are on it only as SHA-256 fingerprints. Add any new kind of code there too.
+- The PC's request secret and its sync key are kept only as hashes online; the key is collected once
+  (`link_request_pickup`). The matching number is always on; the link password is optional, off by default, bcrypt only.
+- Limits as for joining: 10 wrong codes and 60 calls an hour, 20 requests an hour per account and per code, 50
+  waiting per business. Everything goes in `access_audit`. Tests: `website/team/test/shop-linking-test.sql`.
+
 ## The 10 Pro Tools Windows programs
 Assets, Desk, Sign, Inspect, Vault, Reports, Fleet, Compliance, Automate, Draw. Separate Windows programs in the
 private repo **raka1987/riyeser-pro-tools** (Python, their own installers), all approved (1 Dec 2026).
