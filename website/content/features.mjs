@@ -36,8 +36,7 @@ export const WHERE = { win: 'Windows', web: 'Web browser', phone: 'Phone browser
 export const NET = { offline: 'Works offline', lan: 'Office network', online: 'Needs internet' };
 
 // The release the register was checked against (the program versions are in that release's notes on GitHub).
-// TODO(owner): after Publish Riyeser release, put the new release's name here (and the date it was checked).
-export const CHECKED = { date: '5 December 2026', release: 'TODO-release-name' };
+export const CHECKED = { date: '5 December 2026', release: 'riyeser-2026.12.05-98' };
 
 // ---------- each program at a glance ----------
 // runs: where it runs · net: internet in one line · account: is a Riyeser account needed · hw: hardware in one line
