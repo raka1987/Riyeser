@@ -72,9 +72,9 @@ def test_every_program_has_help_updates_up_to_date(tmp_path, monkeypatch, editio
 
 def test_update_ready_shows_whats_new_update_now_and_a_dot(tmp_path, monkeypatch):
     _app, c, rd = client(tmp_path, monkeypatch, "plus")
-    central(rd, "accounting", latest="2.15.0")
+    central(rd, "accounting", latest="2.16.0")
     html = page(c)
-    assert "2.15.0 is ready" in html and "What’s new:" in html and "Faster end of day" in html
+    assert "2.16.0 is ready" in html and "What’s new:" in html and "Faster end of day" in html
     assert 'data-up="now"' in html and "Choose a time…" in html
     assert 'summary class="tlink updot"' in html            # the only signal: a small dot on the Help menu
     assert c.get("/help/updates/status.json").get_json()["dot"] is True
@@ -82,7 +82,7 @@ def test_update_ready_shows_whats_new_update_now_and_a_dot(tmp_path, monkeypatch
 
 def test_staff_during_work_hours_choose_a_time_only(tmp_path, monkeypatch):
     _app, c, rd = client(tmp_path, monkeypatch, "invoices", staff=True)
-    central(rd, "invoices", latest="2.15.0", inWork=True)
+    central(rd, "invoices", latest="2.16.0", inWork=True)
     html = page(c)
     assert "Choose a time…" in html and 'data-up="now"' not in html and "work hours" in html
     assert "Tonight, after 6:00 pm" in html
@@ -90,7 +90,7 @@ def test_staff_during_work_hours_choose_a_time_only(tmp_path, monkeypatch):
 
 def test_only_when_i_approve_admins_update_others_are_told(tmp_path, monkeypatch):
     _app, c, rd = client(tmp_path, monkeypatch, "pos", staff=True)
-    central(rd, "pos", latest="2.15.0", mode="approve")
+    central(rd, "pos", latest="2.16.0", mode="approve")
     html = page(c)
     assert "Your administrator will update this." in html and "Choose a time…" not in html and 'data-up="now"' not in html
     r = c.post("/help/updates/ask", json={"action": "now"}).get_json()
@@ -99,13 +99,13 @@ def test_only_when_i_approve_admins_update_others_are_told(tmp_path, monkeypatch
 
 def test_admin_in_approve_mode_can_update_now(tmp_path, monkeypatch):
     _app, c, rd = client(tmp_path, monkeypatch, "pos")
-    central(rd, "pos", latest="2.15.0", mode="approve", inWork=True)
+    central(rd, "pos", latest="2.16.0", mode="approve", inWork=True)
     assert 'data-up="now"' in page(c)
 
 
 def test_an_open_till_offers_after_closing_the_till(tmp_path, monkeypatch):
     app, c, rd = client(tmp_path, monkeypatch, "pos")
-    central(rd, "pos", latest="2.15.0")
+    central(rd, "pos", latest="2.16.0")
     with app.app_context():
         db = get_db()
         db.execute("INSERT INTO pos_shifts (till_id, status) VALUES (1, 'open')")
@@ -123,7 +123,7 @@ def test_an_open_till_offers_after_closing_the_till(tmp_path, monkeypatch):
 
 def test_a_sale_on_the_till_holds_update_now(tmp_path, monkeypatch):
     _app, c, rd = client(tmp_path, monkeypatch, "pos")
-    central(rd, "pos", latest="2.15.0")
+    central(rd, "pos", latest="2.16.0")
     monkeypatch.setattr(pu, "ask", lambda *a, **k: pytest.fail("asked Central with a sale open"))
     r = c.post("/help/updates/ask", json={"action": "now", "cart": True}).get_json()
     assert r["state"] == "busy" and "sale is open" in r["message"]
@@ -131,12 +131,12 @@ def test_a_sale_on_the_till_holds_update_now(tmp_path, monkeypatch):
 
 def test_update_now_hands_the_job_to_central(tmp_path, monkeypatch):
     _app, c, rd = client(tmp_path, monkeypatch, "pos")
-    central(rd, "pos", latest="2.15.0")
+    central(rd, "pos", latest="2.16.0")
     asked = []
 
     def fake(pid, action, **k):
         asked.append((pid, action, k))
-        return {"ok": True, "state": "closing", "message": "Closing to update to 2.15.0. It opens again by itself in about a minute."}
+        return {"ok": True, "state": "closing", "message": "Closing to update to 2.16.0. It opens again by itself in about a minute."}
     monkeypatch.setattr(pu, "ask", fake)
     r = c.post("/help/updates/ask", json={"action": "now"}).get_json()
     assert r["state"] == "closing" and asked[0][:2] == ("pos", "now") and asked[0][2]["admin"] is True
@@ -157,9 +157,9 @@ def test_without_central_the_version_and_riyeser_com(tmp_path, monkeypatch):
 
 def test_central_installed_but_closed(tmp_path, monkeypatch):
     _app, c, rd = client(tmp_path, monkeypatch, "estimate")
-    central(rd, "estimate", latest="2.15.0", central=dict(version="1.15.0", at=int(time.time() * 1000) - 10 * 60000))
+    central(rd, "estimate", latest="2.16.0", central=dict(version="1.15.0", at=int(time.time() * 1000) - 10 * 60000))
     html = page(c)
-    assert "2.15.0 is out" in html and "Open Riyeser Central" in html and "riyeser.com" in html
+    assert "2.16.0 is out" in html and "Open Riyeser Central" in html and "riyeser.com" in html
     started = []
     from riyeser.views import links
     monkeypatch.setattr(links, "open_app", lambda exe, args=(): started.append(exe))
@@ -192,7 +192,7 @@ def test_ask_writes_one_small_request_and_reads_centrals_answer(tmp_path):
 def test_view_rules_match_central():
     info = dict(id="pos", name="Riyeser POS", version="2.14.0", admin=False, central_installed=True, local=True)
     s = dict(v=1, central=dict(at=NOW), mode="outside", inWork=True, workEnd="17:30", canApprove=False, checkedAt=NOW,
-             programs=dict(pos=dict(latest="2.15.0")))
+             programs=dict(pos=dict(latest="2.16.0")))
     v = pu.view_for(info, s, NOW)
     assert v["now"] is False and v["schedule"] is True and v["tonight"] == "Tonight, after 5:30 pm"
     assert pu.view_for(dict(info, admin=True), s, NOW)["now"] is True
@@ -200,7 +200,7 @@ def test_view_rules_match_central():
     assert pu.view_for(info, dict(s, mode="asap"), NOW)["now"] is True
     assert pu.view_for(info, dict(s, demo=True), NOW)["dot"] is False
     assert pu.view_for(dict(info, local=False), dict(s, inWork=False), NOW)["now"] is False
-    assert pu.view_for(info, dict(s, programs=dict(pos=dict(latest="2.15.0", scheduled=-1))), NOW)["message"] == "Scheduled: tonight, after 5:30 pm."
+    assert pu.view_for(info, dict(s, programs=dict(pos=dict(latest="2.16.0", scheduled=-1))), NOW)["message"] == "Scheduled: tonight, after 5:30 pm."
     assert pu.view_for(info, dict(s, central=dict(at=NOW - pu.STALE_MS - 1)), NOW)["state"] == "central-closed"
     assert pu.newer("2.10.0", "2.9.9") and not pu.newer("2.14.0", "2.14.0")
     assert upd_view is not None

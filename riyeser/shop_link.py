@@ -194,7 +194,7 @@ def call(db, online, token, code, my_business=""):
         msg = (f"Head office answered as another business, not {my_business}. " if my_business else "Head office answered as another business. ") \
             + "Check you have the right code before you send a request."
     if st == "retired":
-        msg = "Head office made a new code, so this one no longer works. Ask the owner for the new one: it's on the Head office card in the Control centre."
+        msg = "Head office made a new code, so this one no longer works. Ask the owner for the new one: it's on that shop's card in the Control centre (Shops & PCs)."
     return dict(ok=False, kind=st or "invalid", title=FRIENDLY.get(st, FRIENDLY["invalid"]), message=msg)
 
 
