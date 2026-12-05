@@ -89,20 +89,130 @@ create or replace function public.is_member(ws uuid) returns boolean
 $$;
 
 -- Two-step sign-in: a session that also passed an authenticator-app code is 'aal2'.
-create or replace function public.mfa_ok() returns boolean
-  language sql stable as $$ select coalesce(auth.jwt() ->> 'aal', 'aal1') = 'aal2' $$;
+-- Easier two-step sign-in (owner, 5 Dec 2026): a session can also be "unlocked" on Riyeser's server without a new app
+-- code, by a trusted device (inside the window the business's owner chose), a backup code or an emailed code. Each one is
+-- a row in two_step_grants for that sign-in only (the JWT's session_id), with an end time. The tables and helpers are
+-- here because mfa_ok() and is_admin() below use them; the functions people call are at the end ("Easier two-step").
+create table if not exists public.two_step_policy (      -- the business's rules; no row = the defaults
+  workspace_id uuid primary key references public.workspaces(id) on delete cascade,
+  admins_required boolean not null default true,           -- owners and admins must use two-step sign-in
+  code_window_hours int not null default 8 check (code_window_hours in (0, 8, 24, 168)),   -- 0 = a code every time
+  email_codes boolean not null default true,               -- "Email me a code" allowed (only shown once email sending works)
+  updated_at timestamptz not null default now(),
+  updated_by uuid references auth.users(id) on delete set null);
+create table if not exists public.two_step_devices (     -- "Trust this device for 30 days": only a SHA-256 of its secret
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  token_hash text not null unique check (token_hash ~ '^[0-9a-f]{64}$'),
+  label text not null check (length(label) between 1 and 80),
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  last_code_at timestamptz not null default now(),         -- the last time a real code was typed on it (the window starts here)
+  last_used_at timestamptz,
+  revoked_at timestamptz);
+create index if not exists two_step_devices_user on public.two_step_devices (user_id);
+create table if not exists public.two_step_grants (      -- this sign-in is unlocked until expires_at
+  id bigint generated always as identity primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  session_id uuid not null,
+  via text not null check (via in ('device', 'backup', 'email')),
+  device_id uuid references public.two_step_devices(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null);
+create index if not exists two_step_grants_session on public.two_step_grants (user_id, session_id);
+create table if not exists public.two_step_backup_codes (-- 10 one-time codes; only a bcrypt hash of each
+  id bigint generated always as identity primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  code_hash text not null,
+  made_at timestamptz not null default now(),
+  used_at timestamptz);
+create index if not exists two_step_backup_user on public.two_step_backup_codes (user_id);
+create table if not exists public.two_step_email_codes ( -- "Email me a code": for one sign-in, 10 minutes, 5 tries
+  id bigint generated always as identity primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  session_id uuid not null,
+  code_hash text check (code_hash ~ '^[0-9a-f]{64}$'),
+  status text not null default 'requested' check (status in ('requested', 'issued', 'sent', 'failed', 'used')),
+  tries int not null default 0,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null default now() + interval '10 minutes',
+  used_at timestamptz);
+create index if not exists two_step_email_user on public.two_step_email_codes (user_id, created_at desc);
+create table if not exists public.two_step_events (      -- what happened to a person's two-step sign-in (their page, Needs you)
+  id bigint generated always as identity primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  workspace_id uuid references public.workspaces(id) on delete cascade,   -- set for the alerts owners and admins see
+  kind text not null check (kind in ('device_trusted', 'device_removed', 'device_used', 'backup_made', 'backup_used', 'email_sent',
+    'email_used', 'two_step_off', 'wrong_code')),
+  at timestamptz not null default now(),
+  detail jsonb not null default '{}'::jsonb);
+create index if not exists two_step_events_user on public.two_step_events (user_id, at desc);
+create index if not exists two_step_events_ws on public.two_step_events (workspace_id, at desc) where workspace_id is not null;
+create table if not exists public.two_step_seen (         -- an owner or admin pressed "Seen" on an alert
+  user_id uuid not null references auth.users(id) on delete cascade,
+  event_id bigint not null references public.two_step_events(id) on delete cascade,
+  primary key (user_id, event_id));
+alter table public.two_step_policy enable row level security;
+alter table public.two_step_devices enable row level security;
+alter table public.two_step_grants enable row level security;
+alter table public.two_step_backup_codes enable row level security;
+alter table public.two_step_email_codes enable row level security;
+alter table public.two_step_events enable row level security;
+alter table public.two_step_seen enable row level security;
+-- no row rules on purpose: nobody reads these tables directly, only through the functions below
+revoke all on public.two_step_policy, public.two_step_devices, public.two_step_grants, public.two_step_backup_codes,
+  public.two_step_email_codes, public.two_step_events, public.two_step_seen from anon, authenticated;
 
--- Owners and admins can only use their admin powers after two-step sign-in (password + authenticator code).
+-- This sign-in (Supabase puts session_id in every access token); null when there isn't one.
+create or replace function public.two_step_session() returns uuid
+  language plpgsql stable as $$
+begin return nullif(auth.jwt() ->> 'session_id', '')::uuid;
+exception when invalid_text_representation then return null;
+end $$;
+-- An authenticator app is turned on (verified) for this person.
+create or replace function public.two_step_has_app(uid uuid) returns boolean
+  language plpgsql stable security definer set search_path = public as $$
+begin
+  return exists (select 1 from auth.mfa_factors f where f.user_id = uid and f.status::text = 'verified');
+exception when undefined_table then return false;
+end $$;
+-- How this sign-in was unlocked without a new app code: 'backup', 'device', 'email' or null. Only while the person still
+-- has an authenticator app (turning it off ends every unlock).
+create or replace function public.two_step_grant_via() returns text
+  language sql stable security definer set search_path = public as $$
+  select g.via from two_step_grants g
+   where g.user_id = auth.uid() and g.session_id = public.two_step_session() and g.expires_at > now() and public.two_step_has_app(g.user_id)
+   order by case g.via when 'backup' then 0 when 'device' then 1 else 2 end limit 1 $$;
+-- The owner chose "Two-step sign-in for admins: Optional" and this person hasn't turned it on: their admin powers work
+-- with just the password. Someone who has turned it on always needs it (otherwise their password alone would do).
+create or replace function public.two_step_optional_ok(ws uuid) returns boolean
+  language sql stable security definer set search_path = public as $$
+  select exists (select 1 from two_step_policy p where p.workspace_id = ws and not p.admins_required) and not public.two_step_has_app(auth.uid()) $$;
+
+-- A real authenticator-app code in this sign-in (aal2). Riyeser HQ, billing, giving owner level and the business's
+-- two-step rules always need this; a trusted device or an emailed code never stands in for it.
+create or replace function public.mfa_strict() returns boolean
+  language sql stable as $$ select coalesce(auth.jwt() ->> 'aal', 'aal1') = 'aal2' $$;
+-- Two-step sign-in passed for everyday management: a real code, or this sign-in unlocked by a trusted device (inside the
+-- business's window), a backup code or an emailed code.
+create or replace function public.mfa_ok() returns boolean
+  language sql stable as $$ select public.mfa_strict() or public.two_step_grant_via() is not null $$;
+-- Getting back in after losing the phone (turning two-step off, new backup codes): a real code or a backup code.
+create or replace function public.two_step_recovery_ok() returns boolean
+  language sql stable as $$ select public.mfa_strict() or coalesce(public.two_step_grant_via() = 'backup', false) $$;
+
+-- Owners and admins can only use their admin powers after two-step sign-in (password + authenticator code), unless the
+-- owner made it optional for admins and this person hasn't turned it on (two_step_optional_ok).
 create or replace function public.is_admin(ws uuid) returns boolean
   language sql stable security definer set search_path = public as $$
-  select public.mfa_ok() and exists (select 1 from members m join workspaces w on w.id = m.workspace_id
+  select (public.mfa_ok() or public.two_step_optional_ok(ws)) and exists (select 1 from members m join workspaces w on w.id = m.workspace_id
     where m.workspace_id = ws and m.user_id = auth.uid() and m.role in ('owner', 'admin') and w.status = 'active')
 $$;
 
 -- The business's owner (with two-step sign-in): for what shows money, like refunds.
 create or replace function public.is_owner(ws uuid) returns boolean
   language sql stable security definer set search_path = public as $$
-  select public.mfa_ok() and exists (select 1 from members m join workspaces w on w.id = m.workspace_id
+  select (public.mfa_ok() or public.two_step_optional_ok(ws)) and exists (select 1 from members m join workspaces w on w.id = m.workspace_id
     where m.workspace_id = ws and m.user_id = auth.uid() and m.role = 'owner' and w.status = 'active')
 $$;
 
@@ -1024,7 +1134,7 @@ revoke all on function public.staff_session_ended() from public, anon, authentic
 -- Staff role for this session, only after two-step sign-in and while the HQ session lasts. null = not HQ staff.
 create or replace function public.hq_role() returns text
   language sql stable security definer set search_path = public as $$
-  select role from hq_staff where user_id = auth.uid() and active and public.mfa_ok() and public.staff_session_ended() is null
+  select role from hq_staff where user_id = auth.uid() and active and public.mfa_strict() and public.staff_session_ended() is null
 $$;
 -- Permissions. Every HQ function checks one (or one of several) with hq_need; the website only hides buttons.
 create or replace function public.hq_all_perms() returns text[] language sql immutable as $$
@@ -1102,7 +1212,7 @@ create or replace function public.hq_staff_perms(uid uuid) returns text[]
 $$;
 create or replace function public.hq_perms() returns text[]
   language sql stable security definer set search_path = public as $$
-  select case when public.mfa_ok() then public.hq_staff_perms(auth.uid()) end
+  select case when public.mfa_strict() then public.hq_staff_perms(auth.uid()) end
 $$;
 create or replace function public.hq_can(perm text) returns boolean
   language sql stable security definer set search_path = public as $$ select coalesce(perm = any(public.hq_perms()), false) $$;
@@ -1112,7 +1222,7 @@ create or replace function public.hq_need(roles text[]) returns void
   language plpgsql stable security definer set search_path = public as $$
 begin
   if hq_role() is null then
-    if public.mfa_ok() and public.staff_session_ended() is not null and exists (select 1 from hq_staff where user_id = auth.uid() and active) then
+    if public.mfa_strict() and public.staff_session_ended() is not null and exists (select 1 from hq_staff where user_id = auth.uid() and active) then
       raise exception 'Your HQ session has ended (30 minutes without activity, or 12 hours since you signed in). Sign in again.'; end if;
     raise exception 'Riyeser HQ is for Riyeser staff, signed in with two-step sign-in.'; end if;
   if not coalesce(hq_perms() && roles, false) then raise exception 'Your HQ role can''t do that.'; end if;
@@ -1225,7 +1335,7 @@ revoke all on function public.hq_never_perms(), public.hq_is_never_perm(text), p
 -- Who am I in HQ (also tells the website whether two-step sign-in is still needed)
 create or replace function public.hq_me() returns json
   language sql stable security definer set search_path = public as $$
-  select json_build_object('role', s.role, 'name', s.display_name, 'active', s.active, 'two_step', public.mfa_ok(),
+  select json_build_object('role', s.role, 'name', s.display_name, 'active', s.active, 'two_step', public.mfa_strict(),
     'perms', case when s.active then public.hq_staff_perms(s.user_id) end,
     'role_name', (select r.name from hq_roles r where r.key = s.role), 'customised', cardinality(s.perms_add) + cardinality(s.perms_remove) > 0, 'id', s.user_id)
   from hq_staff s where s.user_id = auth.uid()
@@ -2902,6 +3012,7 @@ begin
   if not exists (select 1 from members where workspace_id = ws and user_id = person) then raise exception 'That person isn''t in this business.'; end if;
   delete from auth.mfa_factors where user_id = person;
   get diagnostics n = row_count;
+  perform two_step_forget(person);   -- and its backup codes and trusted devices (easier two-step)
   perform queue_email(person, null, 'mfa_reset', 'Your two-step sign-in was reset',
     'Hi,' || E'\n\n' || 'At your request, Riyeser Support has reset two-step sign-in on your Riyeser account. '
     || 'Next time you sign in at riyeser.com/link you''ll only need your password. Then open Security to set up your authenticator app again.'
@@ -3323,6 +3434,7 @@ create or replace function public.request_refund(ws uuid, for_what text, period 
   language plpgsql security definer set search_path = public as $$
 begin
   if not is_owner(ws) then raise exception 'Only the business''s owner can ask for a refund.'; end if;
+  if not mfa_strict() then raise exception 'For refunds, type a code from your authenticator app first (a trusted device or an emailed code isn''t enough for this).'; end if;
   if ticket is not null and not exists (select 1 from support_tickets where id = ticket and workspace_id = ws and can_see_ticket(ticket)) then
     raise exception 'We couldn''t find that help request.'; end if;
   if (select count(*) from refund_requests where workspace_id = ws and created_at > now() - interval '1 day') >= 5 then
@@ -6678,7 +6790,8 @@ create or replace function public.billing_cancel_start(ws uuid) returns json
   language plpgsql stable security definer set search_path = public as $$
 declare o billing_orders;
 begin
-  if not is_owner(ws) then
+  if not (is_owner(ws) and mfa_strict()) then
+    if billing_is_owner(ws) and is_owner(ws) then raise exception 'For billing, type a code from your authenticator app first (a trusted device or an emailed code isn''t enough for this).'; end if;
     if billing_is_owner(ws) then raise exception 'Turn on two-step sign-in (🔐 Security) to cancel. It keeps your business safe.'; end if;
     raise exception 'Only the business owner can cancel.';
   end if;
@@ -7032,7 +7145,8 @@ create or replace function public.billing_practice_cancel(ws uuid) returns json
   language plpgsql security definer set search_path = public as $$
 declare o billing_orders; refs text[] := '{}';
 begin
-  if not is_owner(ws) then
+  if not (is_owner(ws) and mfa_strict()) then
+    if billing_is_owner(ws) and is_owner(ws) then raise exception 'For billing, type a code from your authenticator app first (a trusted device or an emailed code isn''t enough for this).'; end if;
     if billing_is_owner(ws) then raise exception 'Turn on two-step sign-in (🔐 Security) to cancel. It keeps your business safe.'; end if;
     raise exception 'Only the business owner can cancel.';
   end if;
@@ -11172,7 +11286,7 @@ create or replace function public.hq_touch() returns json
 declare j jsonb := auth.jwt(); sid text := nullif(j ->> 'session_id', ''); why text; signed timestamptz;
   idle numeric := hq_setting_num('hq.session_idle_minutes', 30); mx numeric := hq_setting_num('hq.session_max_hours', 12);
 begin
-  if not (public.mfa_ok() and exists (select 1 from hq_staff where user_id = auth.uid() and active)) then
+  if not (public.mfa_strict() and exists (select 1 from hq_staff where user_id = auth.uid() and active)) then
     raise exception 'Riyeser HQ is for Riyeser staff, signed in with two-step sign-in.'; end if;
   why := public.staff_session_ended();
   if why is not null then return json_build_object('ok', false, 'ended', why, 'idle_minutes', idle, 'max_hours', mx); end if;
@@ -14774,6 +14888,8 @@ begin
   select coalesce(array_agg(x.site_id order by x.site_id), '{}') into was_sites from member_sites x where x.workspace_id = ws and x.user_id = person;
   select m.programs into was_progs from members m where m.workspace_id = ws and m.user_id = person;
   if (role = 'owner' or was_role = 'owner') and not my_owner then raise exception 'Only an owner can give owner level, or change an owner''s access.'; end if;
+  if role = 'owner' and was_role is distinct from 'owner' and not mfa_strict() then   -- giving owner level: a real app code (easier two-step)
+    raise exception 'Giving someone owner level needs a code from your authenticator app. Lock and unlock with your app''s code, then try again.'; end if;
   new_perms := case when role = 'owner' then ms_role_defaults() -> 'owner' else ms_role_perms(ws, role) || exceptions end;
   if person = me then   -- nobody raises their own access
     if (rank ->> role)::int > (rank ->> was_role)::int or (all_shops and not was_all) or not (site_ids <@ was_sites or was_all)
@@ -14898,3 +15014,367 @@ grant execute on function public.ms_perm(uuid, text), public.ms_can_see_site(uui
 -- the PCs' one door (signed out: a till's own token, checked inside; reviewed in security-test.sql)
 revoke all on function public.sync_push(text, jsonb) from public;
 grant execute on function public.sync_push(text, jsonb) to anon, authenticated;
+
+-- ---------------------------------------------------------------- Easier two-step sign-in (owner, 5 Dec 2026)
+-- Fewer code prompts, backup codes, an emailed code when the app isn't to hand, and the owner's rules for the business.
+-- The tables and mfa_ok() / mfa_strict() / two_step_recovery_ok() are near the top of this file. Everything here is
+-- checked on the server; the screens only show it. Tests: test/two-step-test.sql. Set-up: docs/security/easier-two-step.md.
+--   * Trusted device: the browser or PC keeps a 256-bit secret; Riyeser keeps only its SHA-256, with the person, a label,
+--     30 days, when a real code was last typed on it, and Remove. Signed in with the password on it, inside the window the
+--     business chose since the last real code (every time / 8 hours / 1 day / 7 days; default 8 hours), that sign-in is
+--     unlocked without a code until the window ends. Several businesses: the strictest window wins.
+--   * Backup codes: 10 one-time codes (xxxxx-xxxxx), shown once, kept only as bcrypt hashes. One unlocks this sign-in
+--     for 12 hours and counts as a real code for getting back in (turning two-step off, new backup codes) but not for
+--     billing, owner level or the business's rules.
+--   * Emailed code: only after the password, only while email sending is set up (hq_settings 'two_step.email' = 'on',
+--     the two-step-email Edge Function sends at once), only if every business the person is in allows it, never in the 7
+--     days after a password reset or email change; 6 numbers, 10 minutes, 5 tries, 3 an hour. Every use is shown to the
+--     business's other owners and admins (Needs you) and emailed to them.
+--   * Wrong codes: 5 in 15 minutes and that person waits (backup and email codes together).
+create or replace function public.two_step_password_used() returns boolean
+  language sql stable as $$
+  select exists (select 1 from jsonb_array_elements(case when jsonb_typeof(auth.jwt() -> 'amr') = 'array' then auth.jwt() -> 'amr' else '[]'::jsonb end) e
+                 where e ->> 'method' = 'password') $$;
+-- A real app code typed in the last 15 minutes of this sign-in (amr totp time), or a backup code just used.
+create or replace function public.two_step_fresh() returns boolean
+  language sql stable security definer set search_path = public as $$
+  select exists (select 1 from jsonb_array_elements(case when jsonb_typeof(auth.jwt() -> 'amr') = 'array' then auth.jwt() -> 'amr' else '[]'::jsonb end) e
+                 where e ->> 'method' = 'totp' and coalesce((e ->> 'timestamp')::numeric, 0) > extract(epoch from now()) - 900)
+      or exists (select 1 from two_step_grants g where g.user_id = auth.uid() and g.session_id = public.two_step_session() and g.via = 'backup'
+                 and g.created_at > now() - interval '15 minutes' and g.expires_at > now()) $$;
+-- The rules for one person: the strictest of every active business they're in.
+create or replace function public.two_step_rules(uid uuid) returns jsonb
+  language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'window_hours', coalesce(min(coalesce(p.code_window_hours, 8)), 8),
+    'email_codes', coalesce(bool_and(coalesce(p.email_codes, true)), true),
+    'required', coalesce(bool_or(m.role in ('owner', 'admin') and coalesce(p.admins_required, true)), false))
+  from members m join workspaces w on w.id = m.workspace_id and w.status = 'active'
+  left join two_step_policy p on p.workspace_id = m.workspace_id
+  where m.user_id = uid $$;
+-- Email sending at once is set up (the HQ owner turns it on once the two-step-email function is deployed with a sender).
+create or replace function public.two_step_email_ready() returns boolean
+  language sql stable security definer set search_path = public as $$
+  select coalesce((select value from hq_settings where key = 'two_step.email') = 'on', false) $$;
+-- Password reset or email changed in the last 7 days (an emailed code mustn't be the way in for whoever has the mailbox).
+create or replace function public.two_step_recently_reset(uid uuid) returns boolean
+  language plpgsql stable security definer set search_path = public as $$
+declare u jsonb;
+begin
+  select to_jsonb(x) into u from auth.users x where x.id = uid;
+  return coalesce((u ->> 'recovery_sent_at')::timestamptz > now() - interval '7 days', false)
+      or coalesce((u ->> 'email_change_sent_at')::timestamptz > now() - interval '7 days', false);
+end $$;
+create or replace function public.two_step_log(uid uuid, ws uuid, what text, d jsonb) returns bigint
+  language sql security definer set search_path = public as $$
+  insert into two_step_events (user_id, workspace_id, kind, detail) values (uid, ws, what, coalesce(d, '{}'::jsonb)) returning id $$;
+-- 5 wrong backup or email codes in 15 minutes: wait.
+create or replace function public.two_step_too_many(uid uuid) returns boolean
+  language sql stable security definer set search_path = public as $$
+  select (select count(*) from two_step_events e where e.user_id = uid and e.kind = 'wrong_code' and e.at > now() - interval '15 minutes') >= 5 $$;
+create or replace function public.two_step_unlock(via text, device uuid, until timestamptz) returns timestamptz
+  language plpgsql security definer set search_path = public as $$
+begin
+  if public.two_step_session() is null then raise exception 'Sign in again, then try once more.'; end if;
+  insert into two_step_grants (user_id, session_id, via, device_id, expires_at) values (auth.uid(), public.two_step_session(), via, device, until);
+  delete from two_step_grants where expires_at < now() - interval '1 day';   -- tidy
+  return until;
+end $$;
+
+-- Everything the person's own Settings → Sign-in and security page shows, and what the code screen offers.
+create or replace function public.two_step_status() returns json
+  language plpgsql stable security definer set search_path = public as $$
+declare me uuid := auth.uid(); r jsonb;
+begin
+  if me is null then return null; end if;
+  r := two_step_rules(me);
+  return json_build_object(
+    'app', two_step_has_app(me), 'aal', coalesce(auth.jwt() ->> 'aal', 'aal1'), 'via', two_step_grant_via(), 'strict', mfa_strict(),
+    'until', (select max(g.expires_at) from two_step_grants g where g.user_id = me and g.session_id = two_step_session() and g.expires_at > now()),
+    'password', two_step_password_used(), 'rules', r,
+    'can_turn_off', not (r ->> 'required')::boolean,
+    'email_available', two_step_email_ready() and (r ->> 'email_codes')::boolean,
+    'backup', json_build_object('left', (select count(*) from two_step_backup_codes b where b.user_id = me and b.used_at is null),
+                                'made_at', (select max(b.made_at) from two_step_backup_codes b where b.user_id = me)),
+    'devices', (select coalesce(json_agg(json_build_object('id', d.id, 'label', d.label, 'created_at', d.created_at, 'expires_at', d.expires_at,
+                  'last_code_at', d.last_code_at, 'last_used_at', d.last_used_at) order by coalesce(d.last_used_at, d.created_at) desc), '[]')
+                from two_step_devices d where d.user_id = me and d.revoked_at is null and d.expires_at > now()),
+    'recent', (select coalesce(json_agg(json_build_object('kind', e.kind, 'at', e.at, 'detail', e.detail) order by e.at desc), '[]')
+               from (select * from two_step_events e where e.user_id = me and e.workspace_id is null order by e.at desc limit 12) e));
+end $$;
+
+-- "Trust this device": after a real code typed just now (or a backup code just used). Also called each time a code is
+-- typed on a device that's already trusted: the window starts again from then.
+create or replace function public.two_step_trust_device(token text, label text) returns json
+  language plpgsql security definer set search_path = public, extensions as $$
+declare me uuid := auth.uid(); h text; d two_step_devices;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if not two_step_has_app(me) then raise exception 'Turn on two-step sign-in first.'; end if;
+  if not two_step_fresh() then raise exception 'Type a code from your authenticator app (or a backup code) first.'; end if;
+  if coalesce(token, '') !~ '^[0-9a-f]{64}$' then raise exception 'That device''s key doesn''t look right.'; end if;
+  h := encode(digest(token, 'sha256'), 'hex');
+  select * into d from two_step_devices x where x.token_hash = h;
+  if d.id is not null and (d.user_id <> me or d.revoked_at is not null or d.expires_at <= now()) then
+    raise exception 'Make a new key on this device and try again.'; end if;
+  if d.id is null then
+    -- at most 10 at a time: the oldest one goes
+    update two_step_devices set revoked_at = now() where id in (select id from two_step_devices where user_id = me and revoked_at is null and expires_at > now()
+      order by coalesce(last_used_at, created_at) desc offset 9);
+    insert into two_step_devices (user_id, token_hash, label, expires_at)
+      values (me, h, left(coalesce(nullif(trim(label), ''), 'A device'), 80), now() + interval '30 days') returning * into d;
+    perform two_step_log(me, null, 'device_trusted', jsonb_build_object('label', d.label));
+  else
+    update two_step_devices set last_code_at = now(), last_used_at = now() where id = d.id returning * into d;
+  end if;
+  return json_build_object('id', d.id, 'expires_at', d.expires_at);
+end $$;
+
+-- Signed in with the password on a trusted device: unlock without a code while inside the window. Says why not otherwise.
+create or replace function public.two_step_use_device(token text) returns json
+  language plpgsql security definer set search_path = public, extensions as $$
+declare me uuid := auth.uid(); d two_step_devices; w int; until timestamptz;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if not two_step_password_used() then return json_build_object('ok', false, 'why', 'password'); end if;
+  if not two_step_has_app(me) then return json_build_object('ok', false, 'why', 'no_app'); end if;
+  select * into d from two_step_devices x where x.token_hash = encode(digest(coalesce(token, ''), 'sha256'), 'hex') and x.user_id = me;
+  if d.id is null or d.revoked_at is not null or d.expires_at <= now() then return json_build_object('ok', false, 'why', 'not_trusted'); end if;
+  w := (two_step_rules(me) ->> 'window_hours')::int;
+  if w = 0 then return json_build_object('ok', false, 'why', 'every_time', 'id', d.id); end if;
+  until := least(d.last_code_at + make_interval(hours => w), d.expires_at);
+  if until <= now() then return json_build_object('ok', false, 'why', 'window', 'id', d.id, 'window_hours', w); end if;
+  update two_step_devices set last_used_at = now() where id = d.id;
+  perform two_step_unlock('device', d.id, until);
+  return json_build_object('ok', true, 'until', until, 'id', d.id);
+end $$;
+
+-- Remove a trusted device (null: every one of mine). Any sign-in that device unlocked ends too.
+create or replace function public.two_step_device_remove(device uuid) returns int
+  language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); n int;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  with x as (update two_step_devices set revoked_at = now() where user_id = me and revoked_at is null and (device is null or id = device) returning id, label)
+    select count(*) into n from x;
+  delete from two_step_grants g where g.user_id = me and g.via = 'device' and (device is null or g.device_id = device);
+  if n > 0 then perform two_step_log(me, null, 'device_removed', jsonb_build_object('count', n)); end if;
+  return n;
+end $$;
+
+-- 10 new backup codes (the old ones stop working). Shown once: only their hashes are kept.
+create or replace function public.two_step_backup_new() returns json
+  language plpgsql security definer set search_path = public, extensions as $$
+declare me uuid := auth.uid(); abc text := 'abcdefghjkmnpqrstuvwxyz23456789'; b bytea; c text; codes text[] := '{}'; i int; j int;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if not two_step_has_app(me) then raise exception 'Turn on two-step sign-in first.'; end if;
+  if not (two_step_recovery_ok() and two_step_fresh()) then raise exception 'Type a code from your authenticator app (or a backup code) first.'; end if;
+  delete from two_step_backup_codes where user_id = me;
+  for i in 1 .. 10 loop
+    b := gen_random_bytes(10); c := '';
+    for j in 0 .. 9 loop c := c || substr(abc, (get_byte(b, j) % 31) + 1, 1); end loop;
+    c := substr(c, 1, 5) || '-' || substr(c, 6, 5);
+    codes := codes || c;
+    insert into two_step_backup_codes (user_id, code_hash) values (me, crypt(c, gen_salt('bf', 8)));
+  end loop;
+  perform two_step_log(me, null, 'backup_made', '{}'::jsonb);
+  return json_build_object('codes', to_json(codes), 'made_at', now());
+end $$;
+
+-- Use a backup code (after the password). Returns ok and how many are left; a wrong code says how many tries remain.
+create or replace function public.two_step_use_backup(code text) returns json
+  language plpgsql security definer set search_path = public, extensions as $$
+declare me uuid := auth.uid(); c text := lower(regexp_replace(coalesce(code, ''), '[^A-Za-z0-9]', '', 'g')); hit bigint; left_ int; until timestamptz;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if not two_step_password_used() then raise exception 'Sign in with your password first, then use a backup code.'; end if;
+  if two_step_too_many(me) then return json_build_object('ok', false, 'error', 'Too many wrong codes. Wait 15 minutes, then try again.'); end if;
+  if length(c) = 10 then
+    c := substr(c, 1, 5) || '-' || substr(c, 6, 5);
+    select b.id into hit from two_step_backup_codes b where b.user_id = me and b.used_at is null and b.code_hash = crypt(c, b.code_hash) limit 1;
+  end if;
+  if hit is null then
+    perform two_step_log(me, null, 'wrong_code', jsonb_build_object('kind', 'backup'));
+    return json_build_object('ok', false, 'error', 'That backup code isn''t right, or it has been used. Each code works once.');
+  end if;
+  update two_step_backup_codes set used_at = now() where id = hit;
+  select count(*) into left_ from two_step_backup_codes where user_id = me and used_at is null;
+  until := two_step_unlock('backup', null, now() + interval '12 hours');
+  perform two_step_log(me, null, 'backup_used', jsonb_build_object('left', left_));
+  return json_build_object('ok', true, 'left', left_, 'until', until);
+end $$;
+
+-- "Email me a code", step 1: called by the two-step-email Edge Function with the person's own sign-in (so every check
+-- below sees the real session), never the code itself. Step 2 (two_step_email_issue) is for the function only.
+create or replace function public.two_step_email_request() returns json
+  language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); r jsonb; id_ bigint;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if not two_step_password_used() then raise exception 'Sign in with your password first.'; end if;
+  if not two_step_has_app(me) then raise exception 'Two-step sign-in isn''t on for this account.'; end if;
+  if not two_step_email_ready() then raise exception 'Email codes aren''t set up yet. Use your app or a backup code.'; end if;
+  r := two_step_rules(me);
+  if not (r ->> 'email_codes')::boolean then raise exception 'Your business has turned email codes off. Use your app or a backup code.'; end if;
+  if two_step_recently_reset(me) then raise exception 'For your safety, email codes can''t be used for 7 days after a password reset or an email change. Use your app or a backup code.'; end if;
+  if two_step_session() is null then raise exception 'Sign in again, then try once more.'; end if;
+  if two_step_too_many(me) then raise exception 'Too many wrong codes. Wait 15 minutes, then try again.'; end if;
+  if exists (select 1 from two_step_email_codes e where e.user_id = me and e.created_at > now() - interval '60 seconds') then
+    raise exception 'A code was sent less than a minute ago. Check your email (and the junk folder), or wait a minute.'; end if;
+  if (select count(*) from two_step_email_codes e where e.user_id = me and e.created_at > now() - interval '1 hour') >= 3 then
+    raise exception 'Three codes have been sent in the last hour. Wait a while, or use your app or a backup code.'; end if;
+  insert into two_step_email_codes (user_id, session_id) values (me, two_step_session()) returning id into id_;
+  return json_build_object('request', id_);
+end $$;
+-- Step 2, the Edge Function only (service role): the code and where to send it. Once per request, within 2 minutes.
+create or replace function public.two_step_email_issue(request bigint) returns json
+  language plpgsql security definer set search_path = public, extensions as $$
+declare e two_step_email_codes; c text; addr text;
+begin
+  select * into e from two_step_email_codes x where x.id = request for update;
+  if e.id is null or e.status <> 'requested' or e.created_at < now() - interval '2 minutes' then raise exception 'That request has expired.'; end if;
+  c := lpad(((('x' || encode(gen_random_bytes(4), 'hex'))::bit(32)::bigint) % 1000000)::text, 6, '0');
+  update two_step_email_codes set code_hash = encode(digest(e.id::text || ':' || c, 'sha256'), 'hex'), status = 'issued', expires_at = now() + interval '10 minutes' where id = e.id;
+  select email::text into addr from auth.users where id = e.user_id;
+  return json_build_object('to', addr, 'code', c, 'minutes', 10);
+end $$;
+create or replace function public.two_step_email_sent(request bigint, sent boolean) returns void
+  language plpgsql security definer set search_path = public as $$
+declare u uuid;
+begin
+  update two_step_email_codes set status = case when sent then 'sent' else 'failed' end where id = request and status = 'issued' returning user_id into u;
+  if u is not null and sent then perform two_step_log(u, null, 'email_sent', '{}'::jsonb); end if;
+end $$;
+-- Step 3, the person types the emailed code (same sign-in). The business's other owners and admins are told.
+create or replace function public.two_step_email_verify(code text) returns json
+  language plpgsql security definer set search_path = public, extensions as $$
+declare me uuid := auth.uid(); e two_step_email_codes; c text := regexp_replace(coalesce(code, ''), '\D', '', 'g'); until timestamptz;
+  m record; o record; who text; ev bigint;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if not two_step_password_used() then raise exception 'Sign in with your password first.'; end if;
+  if two_step_too_many(me) then return json_build_object('ok', false, 'error', 'Too many wrong codes. Wait 15 minutes, then try again.'); end if;
+  select * into e from two_step_email_codes x where x.user_id = me and x.session_id = two_step_session() and x.status in ('issued', 'sent')
+    order by x.created_at desc limit 1 for update;
+  if e.id is null or e.expires_at <= now() then return json_build_object('ok', false, 'error', 'That code has expired. Press “Email me a code” for a new one.'); end if;
+  if e.tries >= 5 then return json_build_object('ok', false, 'error', 'Too many tries for that code. Ask for a new one.'); end if;
+  if e.code_hash is distinct from encode(digest(e.id::text || ':' || c, 'sha256'), 'hex') then
+    update two_step_email_codes set tries = tries + 1 where id = e.id;
+    perform two_step_log(me, null, 'wrong_code', jsonb_build_object('kind', 'email'));
+    return json_build_object('ok', false, 'error', 'That code isn''t right. Type the 6 numbers from the newest email.');
+  end if;
+  update two_step_email_codes set status = 'used', used_at = now() where id = e.id;
+  until := two_step_unlock('email', null, now() + interval '12 hours');
+  perform two_step_log(me, null, 'email_used', '{}'::jsonb);
+  -- tell every business they're in: its other owners and admins (Needs you, the history, and an email)
+  for m in select w.id, w.name, mm.display_name from members mm join workspaces w on w.id = mm.workspace_id and w.status = 'active' where mm.user_id = me loop
+    ev := two_step_log(me, m.id, 'email_used', jsonb_build_object('name', m.display_name));
+    insert into audit_log (workspace_id, action, details, actor) values (m.id, 'two_step.email_code', jsonb_build_object('display_name', m.display_name), me);
+    who := coalesce(m.display_name, 'Someone');
+    for o in select x.user_id from members x where x.workspace_id = m.id and x.role in ('owner', 'admin') and x.user_id <> me loop
+      perform queue_email(o.user_id, null, 'two_step_email_used', who || ' signed in with an emailed code',
+        'Hi,' || E'\n\n' || who || ' signed in to ' || m.name || ' with a code sent to their email (they couldn''t use their authenticator app), at '
+        || to_char(now() at time zone 'UTC', 'DD Mon YYYY HH24:MI') || ' UTC.' || E'\n\n'
+        || 'If that was them, there''s nothing to do. If it wasn''t, remove them from the business in the Control centre and ask them to change their password.',
+        m.id, null, null);
+    end loop;
+  end loop;
+  return json_build_object('ok', true, 'until', until);
+end $$;
+
+-- Owners and admins: emailed-code sign-ins by others in the business in the last 14 days that they haven't marked seen.
+create or replace function public.two_step_alerts(ws uuid) returns json
+  language sql stable security definer set search_path = public as $$
+  select case when public.is_admin(ws) then (select coalesce(json_agg(json_build_object('id', e.id, 'at', e.at, 'user_id', e.user_id, 'name', e.detail ->> 'name', 'kind', e.kind)
+      order by e.at desc), '[]') from two_step_events e
+    where e.workspace_id = ws and e.kind = 'email_used' and e.user_id <> auth.uid() and e.at > now() - interval '14 days'
+      and not exists (select 1 from two_step_seen s where s.user_id = auth.uid() and s.event_id = e.id)) else '[]'::json end $$;
+create or replace function public.two_step_alert_seen(ws uuid, alert bigint) returns void
+  language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin(ws) then return; end if;
+  insert into two_step_seen (user_id, event_id) select auth.uid(), e.id from two_step_events e where e.id = alert and e.workspace_id = ws on conflict do nothing;
+end $$;
+
+-- The business's rules (Control centre → Security → Sign-in rules). Members read them; null for anyone else.
+create or replace function public.two_step_policy_get(ws uuid) returns json
+  language sql stable security definer set search_path = public as $$
+  select case when public.is_member(ws) then json_build_object(
+    'admins_required', coalesce(p.admins_required, true), 'code_window_hours', coalesce(p.code_window_hours, 8), 'email_codes', coalesce(p.email_codes, true),
+    'email_ready', public.two_step_email_ready(), 'updated_at', p.updated_at,
+    'updated_by', (select m.display_name from members m where m.workspace_id = ws and m.user_id = p.updated_by),
+    'can_change', exists (select 1 from members m where m.workspace_id = ws and m.user_id = auth.uid() and m.role = 'owner'),
+    'can_change_now', exists (select 1 from members m where m.workspace_id = ws and m.user_id = auth.uid() and m.role = 'owner') and public.mfa_strict(),
+    -- owners and admins without two-step sign-in (names only), for the owner deciding
+    'without', case when public.is_admin(ws) then (select coalesce(json_agg(m.display_name order by m.display_name), '[]') from members m
+      where m.workspace_id = ws and m.role in ('owner', 'admin') and not public.two_step_has_app(m.user_id)) end)
+  end from (select 1) one left join two_step_policy p on p.workspace_id = ws $$;
+-- Only an owner, with a real code from their app, with a reason. Written to the business's history.
+create or replace function public.two_step_policy_set(ws uuid, admins_required boolean, code_window_hours int, email_codes boolean, why text) returns json
+  language plpgsql security definer set search_path = public as $$
+declare was two_step_policy; now_ two_step_policy;
+begin
+  if not exists (select 1 from members m join workspaces w on w.id = m.workspace_id and w.status = 'active'
+                 where m.workspace_id = ws and m.user_id = auth.uid() and m.role = 'owner') then
+    raise exception 'Only the business''s owner can change the sign-in rules.'; end if;
+  if not mfa_strict() then raise exception 'To change the sign-in rules, type a code from your authenticator app first.'; end if;
+  if admins_required is null or email_codes is null or code_window_hours is null or code_window_hours not in (0, 8, 24, 168) then
+    raise exception 'Choose each setting.'; end if;
+  if length(trim(coalesce(why, ''))) < 3 then raise exception 'Say why you''re changing it (a few words). It goes in the history.'; end if;
+  select * into was from two_step_policy p where p.workspace_id = ws;
+  insert into two_step_policy as p (workspace_id, admins_required, code_window_hours, email_codes, updated_at, updated_by)
+    values (ws, two_step_policy_set.admins_required, two_step_policy_set.code_window_hours, two_step_policy_set.email_codes, now(), auth.uid())
+    on conflict (workspace_id) do update set admins_required = excluded.admins_required, code_window_hours = excluded.code_window_hours,
+      email_codes = excluded.email_codes, updated_at = now(), updated_by = auth.uid()
+    returning * into now_;
+  insert into audit_log (workspace_id, action, details) values (ws, 'two_step.policy', jsonb_build_object(
+    'admins_required', jsonb_build_object('was', coalesce(was.admins_required, true), 'now', now_.admins_required),
+    'code_window_hours', jsonb_build_object('was', coalesce(was.code_window_hours, 8), 'now', now_.code_window_hours),
+    'email_codes', jsonb_build_object('was', coalesce(was.email_codes, true), 'now', now_.email_codes),
+    'why', left(trim(why), 300)));
+  return two_step_policy_get(ws);
+end $$;
+
+-- Turn off my own two-step sign-in: only when no business needs it for my role, with a real code or a backup code.
+create or replace function public.two_step_off() returns json
+  language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid();
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if (two_step_rules(me) ->> 'required')::boolean then
+    raise exception 'Your business needs two-step sign-in for owners and admins, so it stays on. The owner can change that under Security → Sign-in rules.'; end if;
+  if not two_step_recovery_ok() then raise exception 'Type a code from your authenticator app (or a backup code) first.'; end if;
+  delete from auth.mfa_factors where user_id = me;
+  delete from two_step_backup_codes where user_id = me;
+  update two_step_devices set revoked_at = now() where user_id = me and revoked_at is null;
+  delete from two_step_grants where user_id = me;
+  perform two_step_log(me, null, 'two_step_off', '{}'::jsonb);
+  return json_build_object('off', true);
+end $$;
+
+-- HQ's 2FA reset (lost phone) also clears backup codes and trusted devices.
+create or replace function public.two_step_forget(uid uuid) returns void
+  language plpgsql security definer set search_path = public as $$
+begin
+  delete from two_step_backup_codes where user_id = uid;
+  update two_step_devices set revoked_at = now() where user_id = uid and revoked_at is null;
+  delete from two_step_grants where user_id = uid;
+end $$;
+
+revoke all on function public.two_step_session(), public.two_step_has_app(uuid), public.two_step_grant_via(), public.two_step_optional_ok(uuid),
+  public.two_step_rules(uuid), public.two_step_recently_reset(uuid), public.two_step_log(uuid, uuid, text, jsonb), public.two_step_too_many(uuid),
+  public.two_step_unlock(text, uuid, timestamptz), public.two_step_fresh(), public.two_step_password_used(), public.two_step_email_ready(),
+  public.two_step_email_issue(bigint), public.two_step_email_sent(bigint, boolean), public.two_step_forget(uuid) from public, anon, authenticated;
+-- mfa_ok() and friends run inside the row rules of every signed-in person
+grant execute on function public.two_step_grant_via() to authenticated;
+revoke all on function public.two_step_status(), public.two_step_trust_device(text, text), public.two_step_use_device(text), public.two_step_device_remove(uuid),
+  public.two_step_backup_new(), public.two_step_use_backup(text), public.two_step_email_request(), public.two_step_email_verify(text),
+  public.two_step_alerts(uuid), public.two_step_alert_seen(uuid, bigint), public.two_step_policy_get(uuid),
+  public.two_step_policy_set(uuid, boolean, int, boolean, text), public.two_step_off() from public, anon;
+grant execute on function public.two_step_status(), public.two_step_trust_device(text, text), public.two_step_use_device(text), public.two_step_device_remove(uuid),
+  public.two_step_backup_new(), public.two_step_use_backup(text), public.two_step_email_request(), public.two_step_email_verify(text),
+  public.two_step_alerts(uuid), public.two_step_alert_seen(uuid, bigint), public.two_step_policy_get(uuid),
+  public.two_step_policy_set(uuid, boolean, int, boolean, text), public.two_step_off() to authenticated;
+-- the two-step-email Edge Function (service role) only
+grant execute on function public.two_step_email_issue(bigint), public.two_step_email_sent(bigint, boolean) to service_role;
