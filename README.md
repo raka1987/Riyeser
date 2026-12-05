@@ -20,6 +20,15 @@ Open http://localhost:3000 and log in as `admin` with that password (or the one 
 
 A fresh install starts with no staff, no pay and no company details.
 
+## Signing in (2.10.0)
+People sign in with their **Riyeser account email and password**, or with a Payroll username. Riyeser Central isn't
+needed: the first Riyeser sign-in links the PC to the business (as Central does) and gives the person their own login
+(owner and admins: Super admin; anyone else: Employee self-service until a Super admin gives them more). On a new
+Payroll the owner can sign in with their account on the first-run screen instead of making a login. The same email and
+password then also work **offline**, checked against what was saved at the last online sign-in. **Remember me** keeps
+someone signed in on that PC for 30 days; without it the sign-in lasts until the program is closed (at most 12 hours),
+so tick it on the shared time-clock PC. Code: account.js, test/account.test.js.
+
 ## Access by area
 Each person has a level in each area: employees, pay rates & bank details, timesheets, pay runs & payslips, leave,
 reports and setup. Levels: **Hidden**, **View**, **Add & edit** (no deleting) and **Full**. Presets: Owner (Administrator),

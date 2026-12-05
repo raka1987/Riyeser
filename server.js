@@ -191,19 +191,27 @@ const requirePerm = action => (req, res, next) => requireStaff(req, res, () => {
   next();
 });
 
-app.post('/api/auth/login', rateLimit(10, 10 * 60 * 1000), wrap((req, res) => {
-  const u = db.prepare('SELECT * FROM users WHERE lower(username) = lower(?) AND active = 1').get(str(req.body.username, 60));
-  if (!u || !verifyPassword(String(req.body.password || ''), u.password_hash)) {
-    logLogin(req, 'failed', u || db.prepare('SELECT id, username FROM users WHERE lower(username) = lower(?)').get(str(req.body.username, 60)), req.body.username);
-    throw new HttpError(401, 'Incorrect username or password.');
-  }
+// A signed-in session. "Remember me" (owner, 4 Dec 2026): 30 days on this device; otherwise until the program (or
+// browser) is closed, and at most 12 hours.
+function startSession(req, res, u, remember) {
   const token = crypto.randomBytes(32).toString('hex');
-  const days = 14;
+  const days = remember ? 30 : 0.5;
   db.prepare('INSERT INTO sessions(token, user_id, expires_at, last_seen, device) VALUES(?,?,?,?,?)').run(token, u.id, Date.now() + days * 864e5, Date.now(), deviceOf(req.headers['user-agent']));
-  logLogin(req, 'login', u);
   db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(Date.now());
   const secure = req.secure || req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
-  res.setHeader('Set-Cookie', `sid=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${Math.round(days * 86400)}${secure}`);
+  res.setHeader('Set-Cookie', `sid=${token}; HttpOnly; SameSite=Lax; Path=/${remember ? `; Max-Age=${Math.round(days * 86400)}` : ''}${secure}`);
+}
+app.post('/api/auth/login', rateLimit(10, 10 * 60 * 1000), wrap(async (req, res) => {
+  const who = str(req.body.username, 200);
+  const u = db.prepare('SELECT * FROM users WHERE lower(username) = lower(?) AND active = 1').get(who.slice(0, 60));
+  // an email address that isn't a Payroll username: sign in with the Riyeser account (account.js)
+  if (!u && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(who) && app.locals.accountSignIn) return app.locals.accountSignIn(req, res);
+  if (!u || !verifyPassword(String(req.body.password || ''), u.password_hash)) {
+    logLogin(req, 'failed', u || db.prepare('SELECT id, username FROM users WHERE lower(username) = lower(?)').get(who.slice(0, 60)), who);
+    throw new HttpError(401, 'Incorrect username or password.');
+  }
+  startSession(req, res, u, req.body.remember === true || req.body.remember === 'on' || req.body.remember === '1');
+  logLogin(req, 'login', u);
   res.json({ ok: true });
 }));
 app.post('/api/auth/logout', (req, res) => {
@@ -1310,7 +1318,10 @@ require('./roster')(app, { db, requireStaff, requireArea, requirePerm, wrap, bad
 LISTS.register(app, { db, requireStaff, wrap, getSettings, todayIn, payPeriodOf: d => payPeriodOf(d), levelOf: (u, a) => P.levelOf(u, a) });
 require('./forgot')(app, { db, hashPassword, audit, rateLimit, wrap, bad, HttpError, str, getSettings, failsOf: k => failsOf(k),
   clearLockouts: (uid, req) => { for (const k of ['u', 'm', 'r']) clockFails.delete(k + uid); hits.delete(req.ip + '/api/auth/login'); } });
-require('./desktop')(app, { db, requireRole, requireArea, wrap, bad, str, getSettings, setSetting, hashPassword });
+const DESK = require('./desktop')(app, { db, requireRole, requireArea, wrap, bad, str, getSettings, setSetting, hashPassword });
+// Sign in with a Riyeser account, online and offline (account.js)
+require('./account')(app, { db, hashPassword, verifyPassword, HttpError, bad, wrap, rateLimit, str, failsOf: k => failsOf(k), audit: (r, a, d) => audit(r, a, d), getSettings, setSetting,
+  startSession, logLogin, setupNeeded: DESK.setupNeeded, finishSetup: DESK.finishSetup });
 require('./bank')(app, { db, requireRole, requireArea, audit, wrap, bad, str, isDate });
 require('./archive')(app, { startInCentralCountry, db, DATA_DIR, DEFAULT_SETTINGS, requireRole, rateLimit, audit, wrap, bad, str, verifyPassword, getSettings, setSetting });
 require('./wages')(app, { db, requireRole, requireArea, must, audit, wrap, bad, HttpError, str, round2, isDate, getSettings, ROLE_RANK, newClockPin, hashPassword, requireLicence });
