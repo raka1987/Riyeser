@@ -52,6 +52,15 @@
   business, and another business seeing and changing nothing. Riyeser Link Office: `desktop/test/link-ringgroups.test.js`.
 - `company-test.js`: Company ID, join requests (approve with job role and branch), people & access, company details,
   linked PCs, and ask-to-join → waiting → approved against a pretend server.
+- `two-step-test.sql`: easier two-step sign-in (same set-up as `rules-test.sql`; ends with `ALL TWO-STEP TESTS PASSED`):
+  trusted devices (only a SHA-256 kept, tied to the person, only after the password, the business's window, Remove ends
+  the sign-ins it unlocked), backup codes (bcrypt, once each, how many left), emailed codes (only the Edge Function gets
+  the code, the same sign-in, one a minute / three an hour, not after a password reset, other owners/admins emailed and
+  shown under Needs you), the owner's sign-in rules (owners only, a real code, a reason, the history), Optional for
+  admins, turning it off, and what still needs a real code (billing, refunds, the rules, HQ).
+- `two-step-ui-test.js` (Playwright): the same on riyeser.com/link in the demo and against a pretend Supabase, at 1366
+  and 390 wide, with screenshots: the code prompt with "Trust this browser", "Email me a code", backup codes, the owner's
+  Sign-in rules, Settings → Sign-in and security and trusted devices; the next sign-in on a trusted browser needs no code.
 - `mfa-test.js`: two-step sign-in (set up with a QR code, the reminder for owners/admins, admin screens waiting for
   it, the code screen at sign-in with a wrong and a right code) and the change history.
 - `help-test.js`: help requests and refunds on Riyeser home against a pretend Supabase: `?help` opens "Get help" after

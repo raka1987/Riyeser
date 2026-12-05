@@ -15,17 +15,26 @@ const BASE = process.env.LINK_BASE || 'http://127.0.0.1:8090';   // LINK_BASE=ht
   await pg.click('#cohist'); await pg.waitForSelector('.hist');
   console.log('history:', await pg.evaluate(() => [...document.querySelectorAll('.hl')].map((x) => x.textContent.replace(/\s+/g, ' ').trim()).slice(0, 3)));
   await pg.screenshot({ path: out + '/mfa-history.png' }); await pg.click('#cl');
-  // turn it off: Management locks and only offers setting it up; Settings shows the reminder
-  await pg.click('#cosec'); await pg.waitForSelector('#off'); await pg.click('#off'); await pg.click('#askyes'); await pg.waitForTimeout(300);
-  console.log('after turning off: Management shows only the set-up step?', !!(await pg.$('#mg-setup')) && !(await pg.$('#coppl')) && !(await pg.$('#mgcode')));
-  await nav('settings'); console.log('after turning off: nag shown?', !!(await pg.$('#mfanag')));
-  await nav('manage'); await pg.click('#mg-setup'); await pg.waitForSelector('#vf');
-  console.log('Management asks for set-up first:', await pg.textContent('.mcard h3'), '| QR shown:', await pg.isVisible('.qr img'));
+  // turn it off (easier two-step): Security opens Settings -> Sign-in and security; while the business requires it for
+  // owners, it stays on; the owner makes it optional (with a reason), then it can be turned off, and Management opens
+  // with just the password; turning it on again shows the backup codes
+  await pg.click('#cosec'); await pg.waitForSelector('.ts-page');
+  console.log('required for owners: no Turn off, says it stays on?', !(await pg.$('#ts-off')) && /stays on/.test(await pg.textContent('.ts-page')));
+  await nav('manage'); await pg.waitForSelector('#mgopen'); await pg.evaluate(() => document.querySelector('[data-cc-nav="security"]').click());
+  await pg.click('[data-cc-tab="signin"]'); await pg.check('input[name="required"][value="false"]'); await pg.fill('[data-cc-form="twostep"] input[name="why"]', 'Trying it out');
+  await pg.click('[data-cc-form="twostep"] button[type="submit"]'); await pg.click('#askyes'); await pg.waitForFunction(() => /Last changed/.test((document.querySelector('.cc-tsform') || {}).textContent || ''));
+  await nav('signin'); await pg.waitForSelector('#ts-off'); await pg.click('#ts-off'); await pg.click('#askyes'); await pg.waitForSelector('#ts-on');
+  console.log('turned off: the page offers Turn on?', await pg.isVisible('#ts-on'));
+  await pg.evaluate(() => window.RiyeserTeam.management.lock()); await nav('manage'); await pg.waitForSelector('#mgopen'); await pg.click('#mgopen [data-cc-nav="overview"]'); await pg.waitForSelector('#coppl');
+  console.log('optional and off: Management opens with just the password?', !!(await pg.$('#coppl')) && !(await pg.$('#mgcode')));
+  await nav('settings'); console.log('optional: nag shown (should be no)?', !!(await pg.$('#mfanag')));
+  await pg.click('#set-2fa'); await pg.waitForSelector('#vf');
+  console.log('turning it on again:', await pg.textContent('.mcard h3'), '| QR shown:', await pg.isVisible('.qr img'));
   await pg.screenshot({ path: out + '/mfa-setup.png' });
   await pg.fill('#vf input', '12'); await pg.click('#vf .btn.p'); await pg.waitForTimeout(200);
-  await pg.fill('#vf input', '123456'); await pg.click('#vf .btn.p'); await pg.waitForSelector('.mcard h3:has-text("is on")');
-  console.log('turned on:', await pg.textContent('.mcard h3'));
-  await pg.click('#cl'); await pg.click('#coppl'); await pg.waitForSelector('details.brm'); console.log('People opens now (the code just typed unlocked Management):', await pg.textContent('.mcard h3'));
+  await pg.fill('#vf input', '123456'); await pg.click('#vf .btn.p'); await pg.waitForSelector('#tscodes');
+  console.log('turned on: backup codes shown once:', (await pg.$$('#tscodes li')).length);
+  await pg.click('.mcard #cl'); await nav('manage'); await pg.waitForSelector('#mgopen'); await pg.click('#mgopen [data-cc-nav="overview"]'); await pg.waitForSelector('#coppl'); await pg.click('#coppl'); await pg.waitForSelector('details.brm'); console.log('People opens now (the code just typed unlocked Management):', await pg.textContent('.mcard h3'));
   await pg.click('#cl'); await nav('settings'); console.log('nag gone:', !(await pg.$('#mfanag')));
 
   // sign in to an account with two-step on: asks for the code, then lets you in

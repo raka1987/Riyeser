@@ -179,6 +179,24 @@ class Online {
     this.setSession({ ...r, user: r.user || p.session.user });
     return { email: p.email };
   }
+  // ---- easier two-step sign-in (team-chat.sql "Easier two-step"): with the password-only sign-in still held in memory
+  /** A database function as the person who just typed their password (before the code). */
+  async rpcPending(name, args) {
+    const p = this.pendingMfa;
+    if (!p || Date.now() - p.at > 10 * 60 * 1000) { this.pendingMfa = null; throw new Error('Sign in again: the two-step sign-in timed out.'); }
+    return this.call(`/rest/v1/rpc/${name}`, { method: 'POST', auth: false, headers: { Authorization: `Bearer ${p.session.access_token}` }, body: args || {} });
+  }
+  /** The server unlocked the password-only sign-in (a trusted PC, a backup code or an emailed code): keep it. */
+  acceptPending() {
+    const p = this.pendingMfa; if (!p) throw new Error('Sign in again.');
+    this.pendingMfa = null; this.setSession(p.session); return { email: p.email };
+  }
+  /** "Email me a code": the two-step-email function sends it straight away (only after the password). */
+  async emailCode() {
+    const p = this.pendingMfa; if (!p) throw new Error('Sign in again.');
+    try { return await this.call('/functions/v1/two-step-email/send', { method: 'POST', auth: false, headers: { Authorization: `Bearer ${p.session.access_token}` }, body: {} }); }
+    catch (e) { if (e.status === 404) throw new Error('Email codes aren’t set up yet. Use your app or a backup code.'); throw e; }
+  }
   /** Just the session (Riyeser Link Office uses this too). Central's "Sign out" is signOutOfPC below. */
   signOut() { this.setSession(null); }
   /** "Forgot password?": Supabase emails a reset link. Same answer whether or not the account exists. */

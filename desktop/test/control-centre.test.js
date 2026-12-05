@@ -68,7 +68,7 @@ test('the menu: Overview, People, Applications, Communications, Devices (PCs, Up
   assert.deepStrictEqual(CC.sections(owner).map((s) => s.label), ['Overview', 'Shops', 'People', 'Applications', 'Communications', 'Devices', 'Security', 'Monitoring', 'Billing', 'Settings']);
   const tabs = (sec, ctx = owner, mode = 'full') => CC.tabsOf(sec, ctx, mode).filter((t) => !t.planned).map((t) => t.label);
   assert.deepStrictEqual(tabs('devices'), ['PCs', 'Updates', 'Backups']);
-  assert.deepStrictEqual(tabs('security'), ['Overview', 'Audit log']);
+  assert.deepStrictEqual(tabs('security'), ['Overview', 'Sign-in rules', 'Audit log']);   // easier two-step: the owner's sign-in rules
   assert.deepStrictEqual(tabs('settings'), ['Organisation', 'Branches & relay', 'Online connections', 'This PC', 'View']);
   assert.deepStrictEqual(tabs('settings', { ...owner, host: 'web' }), ['Organisation', 'Branches & relay', 'Online connections', 'View'], 'the website has no "This PC"');
   const html = src('renderer/central.html'); const js = src('renderer/central.js');
@@ -172,7 +172,7 @@ test('Simple or Full is chosen automatically: 1 branch and up to 5 PCs is Simple
   const small = CC.sample(Date.now(), { full: false }); const big = CC.sample();
   assert.deepStrictEqual([small.branches.length, small.pcs.length, big.branches.length, big.pcs.length], [1, 3, 3, 7]);
   const s = (m, sec, tab) => CC.render(m, owner, { sec, tab });
-  for (const [sec, tab, re] of [['people', 'everyone', /Groups|Access requests|All branches|<th[^>]*>Branch</], ['communications', 'overview', /Queues|>Numbers |>Voicemail /], ['devices', 'pcs', /Organisation rules/], ['security', 'overview', />Policies /]]) {
+  for (const [sec, tab, re] of [['people', 'everyone', /Groups|Access requests|All branches|<th[^>]*>Branch</], ['communications', 'overview', /Queues|>Numbers |>Voicemail /], ['devices', 'pcs', /Organisation rules/]]) {
     assert.ok(!re.test(s(small, sec, tab)), `Simple hides it: ${sec} ${re}`); assert.ok(re.test(s(big, sec, tab)), `Full shows it: ${sec} ${re}`);
   }
   assert.match(s(small, 'settings', 'view'), /Choose for me[\s\S]*Right now: <b>Simple<\/b>[\s\S]*data-cc-view="simple"[\s\S]*data-cc-view="full"/);
@@ -233,7 +233,8 @@ test('honesty: what is not real yet carries a Planned pill and no controls; role
   // once it has them: real programs and access on the person page, and no "labels" note
   const now = CC.render(m, owner, { sec: 'people', tab: 'everyone', person: 'u-priya' });
   assert.ok(!/labels for now/.test(now) && /data-cc-form="access"/.test(now) && /name="lv_payroll"/.test(now));
-  assert.match(text(CC.render(m, owner, { sec: 'security', tab: 'overview' })), /Who has two-step sign-in on, person by person Riyeser’s server doesn’t tell a business this yet\. Planned/);
+  assert.match(text(CC.render(m, owner, { sec: 'security', tab: 'overview' })), /Everyone must use two-step sign-in Not only owners and admins\. From a date you choose, with reminders first\. Planned/);
+  assert.match(text(CC.render(m, owner, { sec: 'security', tab: 'overview' })), /Owners and admins with two-step sign-in on All of them\./, 'who has it on is real now (easier two-step)');
   assert.match(text(CC.render(m, owner, { sec: 'communications', tab: 'overview' })), /Read-only for now/);
   assert.ok(!/<button[^>]*>(Manage|Edit|\+ Extension)/.test(CC.render(m, owner, { sec: 'communications', tab: 'extensions' })), 'Communications changes nothing in this phase');
   assert.ok(CC.PLANNED.length >= 12 && CC.PLANNED.every((x) => x.phase >= 2 && x.label && x.where));
@@ -309,7 +310,7 @@ test('reading: every request is about this PC\'s business, and what comes back i
   assert.deepStrictEqual(rest.map((c) => /^\/rest\/v1\/([a-z_]+)/.exec(c[1])[1]).sort(), ['audit_log', 'branches', 'devices', 'join_requests', 'members', 'members', 'person_invites', 'workspaces']);
   for (const c of rest) assert.ok(new RegExp(`(workspace_id|id)=eq\\.${WS}`).test(c[1]) && !c[1].includes(OTHER) && c[2] === 'GET', c[1]);
   const rpcs = fake.calls.filter((c) => c[0] === 'rpc');
-  assert.deepStrictEqual(rpcs.map((c) => c[1]).sort(), ['access_overview', 'company_licence', 'link_relay_status', 'link_status', 'my_billing', 'my_tickets', 'ring_groups_list', 'shops_events', 'shops_overview', 'shops_stock', 'users_licences']);
+  assert.deepStrictEqual(rpcs.map((c) => c[1]).sort(), ['access_overview', 'company_licence', 'link_relay_status', 'link_status', 'my_billing', 'my_tickets', 'ring_groups_list', 'shops_events', 'shops_overview', 'shops_stock', 'two_step_alerts', 'two_step_policy_get', 'users_licences']);
   for (const c of rpcs) assert.ok(c[1] === 'my_tickets' ? Object.keys(c[2]).length === 0 : c[2].ws === WS, `${c[1]} for this business`);
   const b = shapeBusiness({ pcs: [{ id: U(1), device_name: 'OLD', retired_at: '2026-01-01' }, { id: U(2), device_name: 'HQ', programs: [{ id: 'pos', version: '1.6.0' }, { nope: 1 }], user_id: U(9) }], people: [{ user_id: U(9), display_name: 'Sam', role: 'owner' }] }, { deviceId: U(2) });
   assert.deepStrictEqual(b.pcs.map((p) => [p.name, p.thisPc, p.programs]), [['HQ', true, [{ id: 'pos', version: '1.6.0' }]]], 'a PC that was replaced counts once');
@@ -317,12 +318,15 @@ test('reading: every request is about this PC\'s business, and what comes back i
 });
 
 test('Needs you: only real things (people waiting to join, this PC\'s own problems, a locked program that is installed)', () => {
-  const m = CC.sample(); m.requests = []; assert.deepStrictEqual(CC.needsYou(m, owner), []);
+  const m = CC.sample(); m.requests = [];
+  // easier two-step: someone signed in with an emailed code (check it was them) goes to Security
+  assert.deepStrictEqual(CC.needsYou(m, owner).map((n) => [n.title, n.go]), [['Priya Nair signed in with an emailed code', 'security:overview']]);
+  m.twoStep.alerts = []; assert.deepStrictEqual(CC.needsYou(m, owner), []);
   m.requests = [{ id: 'r', name: 'Tevita Fifita' }];
   assert.deepStrictEqual(CC.needsYou(m, owner).map((n) => [n.title, n.go]), [['1 person is waiting to join', 'people:requests']]);
   m.thisPc = { programs: [], updates: { ready: 2 }, attention: [{ id: 'backup', title: 'No backup for over a week', go: 'devices:backups' }] };
   assert.deepStrictEqual(CC.needsYou(m, owner).map((n) => n.go), ['people:requests', 'devices:backups', 'devices:updates']);
-  assert.deepStrictEqual(CC.badges(m, owner), { overview: 3, people: 1, devices: 2, monitoring: 0, billing: 0 });
+  assert.deepStrictEqual(CC.badges(m, owner), { overview: 3, people: 1, devices: 2, monitoring: 0, billing: 0, security: 0 });
   m.plan.rows.push({ id: 'basic', name: 'Accounting Basics', text: 'Trial ended', tone: 'bad' });
   assert.strictEqual(CC.needsYou(m, owner).length, 3, 'a program nobody has installed is never nagged about');
   m.pcs[0].programs.push({ id: 'accounting-basics', version: '3.4.1' });

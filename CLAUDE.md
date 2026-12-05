@@ -56,6 +56,16 @@ If a decision here changes, update this file **in the same pull request**.
 `riyeser_plan()` in `website/team/team-chat.sql` · `website/team/team.js` · `website/hq/hq.js` ·
 `desktop/src/core/prices.js`. `website/team/test/pay-test.js` checks they agree.
 
+## Two-step sign-in: easier options (owner, 5 Dec 2026)
+- Owners and admins need two-step sign-in for management unless the owner chooses **Optional** (Management → Security →
+  Sign-in rules: owners only, a fresh app code, a reason, the audit log). Trusted PC/browser for 30 days with the
+  business's code window (every time / **8 hours** default / 1 day / 7 days), 10 backup codes, and "Email me a code".
+- The server decides (team-chat.sql "Easier two-step"): `mfa_ok()` = a real app code (aal2) **or** a server-side unlock
+  of that sign-in (`two_step_grants`: trusted device, backup or emailed code). `mfa_strict()` (a real app code) stays
+  required for Riyeser HQ, billing cancel, refunds, giving owner level and the sign-in rules: don't loosen these.
+- Emailed codes go through the `two-step-email` Edge Function (branch `feat/easier-two-step-email-function` → `main`),
+  hidden until `hq_settings 'two_step.email' = 'on'`. Set-up and safety notes: `docs/security/easier-two-step.md`.
+
 ## The 10 Pro Tools Windows programs
 Assets, Desk, Sign, Inspect, Vault, Reports, Fleet, Compliance, Automate, Draw. Separate Windows programs in the
 private repo **raka1987/riyeser-pro-tools** (Python, their own installers), all approved (1 Dec 2026).

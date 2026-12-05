@@ -569,6 +569,20 @@ function runFirstRun() {
   return firstRunBusy;
 }
 
+// Easier two-step: this PC's trusted-device keys, one per Riyeser account (lower-case email), in Central's own store.
+function twoStepTrust(st) {
+  const { safeStorage } = require('electron');
+  const enc = () => { try { return safeStorage.isEncryptionAvailable(); } catch { return false; } };
+  const all = () => { const v = st.get('two-step-trust', {}); return v && typeof v === 'object' ? v : {}; };
+  const k = (email) => String(email || '').trim().toLowerCase();
+  return {
+    get(email) { const v = all()[k(email)]; if (!v) return null;
+      try { const token = v.enc ? (enc() ? safeStorage.decryptString(Buffer.from(v.enc, 'base64')) : null) : v.token; return token ? { token, id: v.id || null } : null; } catch { return null; } },
+    set(email, r) { const a = all(); a[k(email)] = enc() ? { enc: safeStorage.encryptString(String(r.token)).toString('base64'), id: r.id || null } : { token: String(r.token), id: r.id || null }; st.set('two-step-trust', a); },
+    del(email) { const a = all(); delete a[k(email)]; st.set('two-step-trust', a); },
+  };
+}
+
 // ---------- IPC ----------
 function handle(name, fn) {
   ipcMain.handle(name, async (_e, ...args) => {
@@ -688,10 +702,16 @@ function registerIpc() {
     deviceId: () => { try { return on.deviceId(); } catch { return null; } }, openExternal: (u) => shell.openExternal(u),
     // multi-shop: this PC joined to a shop: its program (the company file) gets the shop and its own sync key
     shopJoin: async (r) => { if (!localApp) throw new Error('no program'); await localApp.ensure(); return localApp.request('shop/join', { method: 'POST', body: { ...r, url: on.config ? (on.config() || {}).url : undefined } }); },
-    makeOnline: () => new online.Online({ store: memoryStore(store), fetchFn: (u, o) => net.fetch(u, o), appData, appVersion: app.getVersion(), deviceName: os.hostname() }) });
+    makeOnline: () => new online.Online({ store: memoryStore(store), fetchFn: (u, o) => net.fetch(u, o), appData, appVersion: app.getVersion(), deviceName: os.hostname() }),
+    // easier two-step: "Trust this PC for 30 days". The key for each Riyeser account is kept here, encrypted with Windows'
+    // own protection (safeStorage) when it can be; Riyeser keeps only its SHA-256, and Remove there stops it at once.
+    trust: twoStepTrust(store), pcName: () => os.hostname() });
   handle('admin:state', () => admin.state());
   handle('admin:unlock', (email, password) => admin.unlock(email, password));
-  handle('admin:code', (code) => admin.unlockCode(code));
+  handle('admin:code', (code, opts) => admin.unlockCode(code, { trust: !!(opts && opts.trust) }));
+  handle('admin:backup', (code) => admin.unlockBackup(code));
+  handle('admin:email-send', () => admin.emailSend());
+  handle('admin:email-code', (code) => admin.unlockEmail(code));
   handle('admin:lock', () => admin.lock());
   handle('admin:touch', () => admin.touch());
   handle('admin:business', () => admin.business());
