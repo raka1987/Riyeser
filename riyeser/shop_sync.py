@@ -67,8 +67,9 @@ class HttpTransport:
 
 
 def default_transport(db):
-    from .password_reset import ONLINE
-    return HttpTransport(M.state_get(db, "server_url") or ONLINE["url"], ONLINE["key"])
+    from .password_reset import online
+    c = online()   # built in (tests may point it elsewhere; never the packaged program)
+    return HttpTransport(M.state_get(db, "server_url") or c["url"], c["key"])
 
 
 def status(db, now=None):

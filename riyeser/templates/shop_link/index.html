@@ -1,0 +1,231 @@
+{% extends "base.html" %}{% block title %}Link to a shop{% endblock %}
+{% block content %}
+{# Settings → Link to a shop (owner approved the mock-ups, 6 Dec 2026). Every message is on the page; nothing pops up. #}
+<style>
+.sl{max-width:1000px}
+.sl-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0 0 18px}
+.sl-step{display:flex;align-items:center;gap:10px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:#fff;font-weight:600;color:var(--ink);min-width:0}
+.sl-step i{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#eef1f5;color:#5b6780;font-style:normal;font-size:13px;font-weight:700}
+.sl-step.on{border:2px solid var(--brand);padding:9px 13px}.sl-step.on i{background:var(--brand);color:#fff}
+.sl-step.done{color:#3b4660;font-weight:550}.sl-step.done i{background:#e3f6e9;color:#137333}
+.sl-step span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sl-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:22px 26px;box-shadow:var(--shadow);margin-bottom:16px}
+.sl-card h3{margin:0 0 4px;font-size:16px}.sl-card > .muted{margin:0 0 14px}
+.sl-lbl{display:block;font-weight:550;margin:0 0 6px}
+.sl-code{width:100%;box-sizing:border-box;font:700 26px/1.2 ui-monospace,Consolas,"Cascadia Mono",monospace;letter-spacing:.12em;padding:14px 18px;border:1px solid var(--line-2);border-radius:12px;text-transform:uppercase}
+.sl-hint{color:var(--muted);font-size:13.5px;margin:8px 0 0}
+.sl-hr{border:0;border-top:1px solid var(--line);margin:18px 0}
+.sl-answer{display:flex;align-items:center;gap:16px;padding:16px 18px;border:1px solid var(--line);border-radius:12px;background:#f7f8fa}
+.sl-answer .ico{flex:none;display:grid;place-items:center;width:46px;height:46px;border-radius:12px;background:#e3f6e9;color:#137333}
+.sl-answer b{display:block;font-size:16px}.sl-answer small{color:var(--muted);font-size:13.5px}.sl-answer .grow{flex:1;min-width:0}
+.sl-on{display:inline-flex;align-items:center;gap:6px;font-weight:650;color:#137333;white-space:nowrap}.sl-on i{width:10px;height:10px;border-radius:50%;background:#137333}
+.sl-on.reach{color:#a15c07}.sl-on.reach i{background:#a15c07}
+.sl-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:18px}.sl-row .grow{flex:1}
+.sl-who{color:var(--muted);font-size:13.5px}
+.sl-opts{display:grid;gap:10px}.sl-opts.c4{grid-template-columns:repeat(4,minmax(0,1fr))}.sl-opts.c3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.sl-opt{display:flex;align-items:flex-start;gap:10px;padding:12px 14px;border:1px solid var(--line-2);border-radius:12px;cursor:pointer;min-width:0}
+.sl-opt input{margin:3px 0 0;accent-color:var(--brand);width:17px;height:17px;flex:none}
+.sl-opt b{display:block}.sl-opt small{display:block;color:var(--muted);font-size:13px}
+.sl-opt:has(input:checked){border:2px solid var(--brand);padding:11px 13px;background:color-mix(in srgb,var(--brand) 9%,#fff)}
+.sl-inline{display:flex;align-items:center;gap:12px;margin-top:12px;flex-wrap:wrap}.sl-inline input{font:15px ui-monospace,Consolas,monospace;padding:9px 12px;border:1px solid var(--line-2);border-radius:9px;min-width:280px}
+.sl-pill{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.04em;color:#6b3fc4;background:#f1eafd;border-radius:99px;padding:2px 8px;text-transform:uppercase}
+.sl-pw{display:grid;grid-template-columns:auto minmax(0,320px) minmax(0,1fr);gap:16px;align-items:center}.sl-pw input{padding:9px 12px;border:1px solid var(--line-2);border-radius:9px}
+.sl-msg{display:flex;gap:14px;align-items:flex-start;padding:14px 18px;border-radius:12px;border:1px solid;margin:0 0 14px}
+.sl-msg .mi{flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#fff;font-weight:800}
+.sl-msg b{display:block;font-size:15px}.sl-msg p{margin:2px 0 0}
+.sl-msg.bad{background:#fdecea;border-color:#f3c3bd}.sl-msg.bad .mi{color:#b42318}
+.sl-msg.warn{background:#fff7ea;border-color:#f8d9a8}.sl-msg.warn .mi{color:#a15c07}
+.sl-msg.info{background:#e7f6f1;border-color:#b6e2d2}.sl-msg.info .mi{color:#0f766e}
+.sl-wait{display:flex;align-items:center;gap:16px;padding:16px 18px;border:1px solid #f3d29b;border-radius:12px;background:#fff7ea;margin-bottom:22px}
+.sl-wait .ico{flex:none;display:grid;place-items:center;width:46px;height:46px;border-radius:12px;background:#fff;color:#a15c07}.sl-wait b{display:block;font-size:17px}.sl-wait small{color:var(--muted);font-size:14px}.sl-wait .grow{flex:1;min-width:0}
+.sl-2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}
+.sl-num{display:flex;gap:10px;margin-top:14px}.sl-num i{display:grid;place-items:center;width:52px;height:64px;border:1px solid var(--line-2);border-radius:10px;font-weight:700;font-size:32px;line-height:1;font-style:normal;color:var(--ink)}
+.sl-checks{display:grid}.sl-check{display:flex;gap:14px;padding:14px 0;border-bottom:1px solid var(--line)}.sl-check:last-child{border-bottom:0}
+.sl-check .ci{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#eef1f5;color:#5b6780;font-weight:700;font-size:13px}
+.sl-check .ci.ok{background:#e3f6e9;color:#137333}.sl-check .ci.wait{background:#fff4e2;color:#a15c07}.sl-check .ci.bad{background:#fdecea;color:#b42318}
+.sl-check b{display:block}.sl-check small{color:var(--muted);font-size:14px}
+.sl-done{display:flex;align-items:center;gap:18px;padding:18px 22px;border:1px solid #b7e4c7;border-radius:14px;background:#e9f7ef;margin-bottom:16px}
+.sl-done .ico{flex:none;display:grid;place-items:center;width:58px;height:58px;border-radius:50%;background:#fff;color:#137333}
+.sl-done b{display:block;font-size:19px}.sl-done small{color:#2e6b45;font-size:14.5px}.sl-done .grow{flex:1;min-width:0}
+.sl-kv{display:grid;grid-template-columns:240px minmax(0,1fr);border-bottom:1px solid var(--line);padding:12px 0}.sl-kv span{color:var(--muted)}.sl-kv b{font-weight:650}
+.sl-foot{color:var(--muted);font-size:13.5px;margin:14px 0 0}
+dialog.sl-dlg{border:0;border-radius:16px;padding:26px 30px;width:min(560px,calc(100vw - 32px));box-shadow:0 24px 60px rgba(15,23,42,.35)}
+dialog.sl-dlg::backdrop{background:rgba(15,23,42,.45)}
+.sl-dlg h3{margin:0 0 8px;font-size:21px}.sl-dlg p{color:var(--muted);margin:0 0 16px;line-height:1.5}
+.sl-chips{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0 18px}.sl-chip{position:relative}.sl-chip input{position:absolute;opacity:0}
+.sl-chip span{display:inline-block;padding:9px 16px;border:1px solid var(--line-2);border-radius:99px;font-weight:550;cursor:pointer}
+.sl-chip input:checked + span{border-color:var(--brand);background:color-mix(in srgb,var(--brand) 10%,#fff);color:var(--brand)}
+.sl-chip input:focus-visible + span{outline:3px solid #c7dbf3}
+.sl-pin{font:700 26px/1 ui-monospace,Consolas,monospace;letter-spacing:.6em;padding:12px 14px;width:12ch;border:1px solid var(--line-2);border-radius:10px}
+.sl-dlg .sl-row{justify-content:space-between}
+.btn.big{min-height:44px;padding:9px 20px;font-size:15.5px}
+.btn.redsolid{background:#b42318;border-color:#b42318;color:#fff}
+@media (max-width:900px){.sl-steps,.sl-opts.c4,.sl-opts.c3{grid-template-columns:repeat(2,minmax(0,1fr))}.sl-2{grid-template-columns:minmax(0,1fr)}.sl-pw{grid-template-columns:minmax(0,1fr)}.sl-kv{grid-template-columns:minmax(0,1fr)}}
+</style>
+{% set call = st.call or {} %}{% set site = st.linked %}
+{% set biz = call.business or req.business or info.business or my_business or 'head office' %}
+{% macro steps(n) %}<div class="sl-steps" aria-label="Steps">{% for t in ['Call head office', 'Say which branch', 'Head office accepts', 'Linked and tested'] %}
+<div class="sl-step {{ 'on' if loop.index == n else 'done' if loop.index < n }}"{% if loop.index == n %} aria-current="step"{% endif %}><i>{% if loop.index < n %}<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>{% else %}{{ loop.index }}{% endif %}</i><span>{{ t }}</span></div>{% endfor %}</div>{% endmacro %}
+{% macro msg(e) %}{% set tone = {'invalid': 'bad', 'password': 'bad', 'pin': 'bad', 'declined': 'bad', 'other_business': 'info', 'not_link': 'info'}.get(e.kind, 'warn') %}
+<div class="sl-msg {{ tone }}" role="alert"><span class="mi">{{ {'invalid': '?', 'password': '?', 'retired': '↻', 'other_business': 'i', 'not_link': 'i', 'offline': '✆', 'declined': '✕', 'pin': '!'}.get(e.kind, '!') }}</span><div><b>{{ e.title }}</b><p>{{ e.message }}</p></div></div>{% endmacro %}
+{% macro phone() %}<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a1 1 0 0 1-1 1A15 15 0 0 1 4 5a1 1 0 0 1 1-1z"/></svg>{% endmacro %}
+{% macro answer(c, small) %}<div class="sl-answer"><span class="ico">{{ phone() }}</span><div class="grow"><b>{{ c.business }} · {{ kinds[c.site.kind] if c.site.kind != 'head_office' else 'Head office' }}{% if c.site.kind != 'head_office' %}: {{ c.site.name }}{% endif %}</b>
+<small>{{ small }}</small></div>{% if c.online %}<span class="sl-on"><i></i>Online ✓</span>{% else %}<span class="sl-on reach"><i></i>Reachable · taking requests</span>{% endif %}</div>{% endmacro %}
+
+<div class="sl">
+<div class="head"><div><h1>Link to a shop</h1><p class="sub">{% if view == 'linked' %}{{ 'This company file is linked. Every branch’s takings and stock come together here.' if site and site.role == 'head_office' else 'This PC is linked. Its sales and stock show in the Control centre under its branch.' }}{% else %}Link this {{ 'PC' if is_pos else 'company file' }} to your business, like making a phone call: ring head office, say which branch, and head office accepts.{% endif %}</p></div></div>
+
+{% if view == 'call' %}
+{{ steps(1) }}
+<div class="sl-card">
+<h3>Call head office</h3>
+<p class="muted">Type or paste <b>head office’s link code</b>. The owner finds it in Riyeser Central → Control centre → Shops &amp; PCs, on the Head office card.</p>
+{% if not me %}
+{% if error %}{{ msg(error) }}{% endif %}
+<form method="post" action="{{ url_for('shop_link.sign_in') }}" class="sl-signin">
+<p class="sl-hint" style="margin:0 0 12px">First, sign in with <b>your Riyeser account</b>: the request says who asked, and head office sees it.</p>
+<div class="sl-2"><label><span class="sl-lbl">Riyeser email</span><input name="email" type="email" autocomplete="username" value="{{ email or '' }}" required style="width:100%"></label>
+<label><span class="sl-lbl">Password</span><input name="password" type="password" autocomplete="current-password" required style="width:100%"></label></div>
+{% if need_code %}<label style="display:block;margin-top:12px"><span class="sl-lbl">The 6-digit code from your authenticator app</span><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7"></label>{% endif %}
+<div class="sl-row"><span class="grow"></span><button class="btn pri big">Sign in</button></div></form>
+{% else %}
+<form method="post" action="{{ url_for('shop_link.call') }}" id="slCall">
+<label for="slCode" class="sl-lbl">Head office’s link code</label>
+<input id="slCode" class="sl-code" name="code" value="{{ typed or call.code or '' }}" placeholder="HQ-XXXX-XXXX" autocomplete="off" spellcheck="false" autofocus required>
+<p class="sl-hint">Capitals or small letters, with or without the dashes. After the short name, a code never uses O, 0, I or 1, so there’s nothing to mix up.</p>
+{% if error %}<div style="margin-top:14px">{{ msg(error) }}</div>{% endif %}
+{% if call and not error %}<hr class="sl-hr">
+{{ answer(call, 'Answered just now · ' ~ ((call.sites or [])|rejectattr('kind', 'equalto', 'head_office')|list|length) ~ ' branches: ' ~ sl.and_words((call.sites or [])|rejectattr('kind', 'equalto', 'head_office')|map(attribute='name')|list|map('replace', 'Warehouse', 'the Warehouse')|list)) }}
+<div class="sl-row"><button class="btn big" formaction="{{ url_for('shop_link.again') }}" formnovalidate>Cancel</button><span class="grow"></span><button class="btn big" name="again" value="1">Call again</button><a class="btn pri big" href="{{ url_for('shop_link.index', step='branch') }}">Next: say which branch</a></div>
+{% else %}
+<div class="sl-row"><span class="sl-who">Signed in as {{ me.email or 'your Riyeser account' }}</span><span class="grow"></span><button class="btn pri big">Call head office</button></div>
+{% endif %}
+</form>
+{% endif %}
+</div>
+
+{% elif view == 'branch' %}
+{{ steps(2) }}
+{% set branches = (call.sites or [])|rejectattr('kind', 'equalto', 'head_office')|list %}
+{% set chosen = picked or (call.site.id if call.site and call.site.kind != 'head_office' else '') %}
+{% set kind0 = picked_kind or (call.site.kind if call.site and call.site.kind != 'head_office' else ('shop' if is_pos else 'head_office')) %}
+<form method="post" action="{{ url_for('shop_link.send') }}" class="sl-card" id="slBranch">
+<h3>Say which branch this PC is for</h3>
+<p class="muted">{{ 'Pick one of the branches head office has, or type that branch’s own code.' if is_pos else program ~ ' links the same way as POS: the same codes, the same request.' }}</p>
+{% if error %}{{ msg(error) }}{% endif %}
+{% if not is_pos %}{{ answer(call, call.code ~ ' · answered just now') }}{% endif %}
+<div id="slBranches"{% if kind0 == 'head_office' %} hidden{% endif %}{% if not is_pos %} style="margin-top:16px"{% endif %}>
+<div class="sl-opts c4" role="radiogroup" aria-label="Branch">{% for b in branches %}
+<label class="sl-opt"><input type="radio" name="site" value="{{ b.id }}" data-kind="{{ b.kind }}"{{ ' checked' if b.id == chosen }}><span><b>{{ b.name }}</b><small>{{ kinds[b.kind] }} · {{ b.pcs }} PC{{ '' if b.pcs == 1 else 's' }}</small></span></label>{% endfor %}</div>
+<div class="sl-inline"><label for="slBc" class="muted">or type the branch’s code</label><input id="slBc" name="branch_code" placeholder="For example {{ (branches[0].code if branches else 'NADI') }}-7K4Q-92XM" autocomplete="off" spellcheck="false"></div>
+</div>
+<hr class="sl-hr">
+<b style="display:block;margin-bottom:10px">This PC is</b>
+<div class="sl-opts c3" role="radiogroup" aria-label="This PC is">
+<label class="sl-opt"><input type="radio" name="kind" value="shop"{{ ' checked' if kind0 == 'shop' }}><span><b>A shop (branch)</b><small>A till or the shop’s office{{ '' if is_pos else '.' }}</small></span></label>
+<label class="sl-opt"><input type="radio" name="kind" value="warehouse"{{ ' checked' if kind0 == 'warehouse' }}><span><b>The warehouse</b><small>Receives and sends stock{{ '' if is_pos else '.' }}</small></span></label>
+<label class="sl-opt"><input type="radio" name="kind" value="head_office"{{ ' checked' if kind0 == 'head_office' }}><span><b>Head office</b><small>{{ 'Sees every branch’s figures' if is_pos else 'Where the books are kept. Sees every branch’s figures.' }}</small></span></label>
+</div>
+{% if call.password %}<hr class="sl-hr"><div class="sl-pw"><span><b>Link password</b> <span class="sl-pill">Optional</span></span><input name="password" type="password" autocomplete="off" aria-label="Link password" required><span class="sl-hint" style="margin:0">Only if head office turned on “Also ask for a link password”. They give it to you by phone.</span></div>{% endif %}
+<div class="sl-row"><a class="btn big" href="{{ url_for('shop_link.index') }}">Back</a><span class="grow"></span><span class="sl-who">Asked by {{ (call.my_name or 'you').split(' ')[0] }} ({{ program.replace('Riyeser ', '').replace(' Plus', '') }} administrator)</span><button class="btn pri big">Send request</button></div>
+</form>
+<script>
+(function () {
+  var f = document.getElementById('slBranch'), box = document.getElementById('slBranches');
+  f.addEventListener('change', function (e) {
+    if (e.target.name === 'kind') { box.hidden = e.target.value === 'head_office';
+      var sel = f.querySelector('input[name=site]:checked'); if (sel && sel.dataset.kind !== e.target.value) sel.checked = false; }
+    if (e.target.name === 'site') { var k = f.querySelector('input[name=kind][value="' + e.target.dataset.kind + '"]'); if (k) k.checked = true; }
+  });
+})();
+</script>
+
+{% elif view == 'waiting' %}
+{{ steps(3) }}
+<div class="sl-card">
+<div class="sl-wait"><span class="ico"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg></span>
+<div class="grow"><b>Waiting for {{ req.business or biz }} to accept</b><small>Sent {{ sl.time_words(req.sent_at) }} by {{ (req.asked_name or '').split(' ')[0] }} · {{ req.device_name }} as {{ {'shop': 'a shop', 'warehouse': 'the warehouse', 'head_office': 'head office'}[req.pc_kind] }} at {{ (req.site or {}).name }}</small></div>
+<form method="post" action="{{ url_for('shop_link.cancel') }}"><button class="btn big">Cancel request</button></form></div>
+<div class="sl-2"><div><b style="font-size:16px">Matching number</b><p class="muted" style="margin:6px 0 0;line-height:1.5">Head office sees the same number when they accept. If they ring you, read it out so they know it’s this PC.</p>
+<div class="sl-num" aria-label="Matching number {{ req.matching|join(' ') }}">{% for c in req.matching %}<i>{{ c }}</i>{% endfor %}</div></div>
+<div class="sl-checks">
+<div class="sl-check"><span class="ci ok">✓</span><div><b>Head office answered</b><small>{{ req.business or biz }} · {{ 'online' if (req.online if req.online is not none else call.online) else 'reachable' }}</small></div></div>
+<div class="sl-check"><span class="ci wait">…</span><div><b>Waiting for an owner or admin to accept</b><small>It’s in their Control centre under Needs you.</small></div></div>
+<div class="sl-check"><span class="ci">3</span><div><b>Connection test</b><small>Runs by itself as soon as they accept.</small></div></div></div></div>
+<p class="sl-foot" style="margin-top:22px">This page checks quietly every few seconds. You can close it and keep selling: the {{ 'till carries on' if is_pos else 'program carries on' }} as before, and nothing pops up.</p>
+</div>
+<script>
+(function () {
+  var busy = false;
+  setInterval(function () { if (busy || document.hidden) return; busy = true;
+    fetch('{{ url_for('shop_link.poll') }}', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) {
+      busy = false; if (d.linked) location.href = '{{ url_for('shop_link.index', step='result') }}'; else if (d.status !== 'pending') location.reload();
+    }).catch(function () { busy = false; });
+  }, 5000);
+})();
+</script>
+
+{% elif view == 'answered' %}
+{{ steps(3) }}
+<div class="sl-card">
+{% if req.status == 'declined' %}{{ msg({'kind': 'declined', 'title': 'Head office declined', 'message': (req.decided_name or 'Head office') ~ ' said: “' ~ (req.reason or 'No reason given') ~ '.” Nothing changed on this PC. Ring head office if you think it’s a mistake.'}) }}
+{% elif req.status == 'expired' %}{{ msg({'kind': 'expired', 'title': 'Nobody answered in 7 days', 'message': 'The request was dropped, and nothing changed on this PC. Ring head office, then send it again.'}) }}
+{% else %}{{ msg({'kind': 'gone', 'title': 'This request isn’t waiting any more', 'message': 'It was cancelled. Nothing changed on this PC.'}) }}{% endif %}
+<form method="post" action="{{ url_for('shop_link.again') }}" class="sl-row" style="margin-top:4px"><span class="grow"></span><button class="btn pri big">Start again</button></form>
+</div>
+
+{% elif view == 'result' %}
+{{ steps(4) }}
+{% set r = st.result or {} %}{% set p = r.ping or {} %}{% set s2 = r.sync or {} %}
+{% if r.ok %}
+<div class="sl-done"><span class="ico"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+<div class="grow"><b>Linked and tested ✓ · {{ site.name }} ({{ kinds[site.role] }})</b><small>Accepted by {{ info.accepted_name or req.decided_name or 'head office' }}{% if info.accepted_at or req.decided_at %} at {{ sl.time_words(info.accepted_at or req.decided_at) }}{% endif %} · {{ pc }} is now one of {{ info.business or biz }}’s PCs</small></div>
+<a class="btn big" href="{{ url_for('shop_link.index') }}">Done</a></div>
+<div class="sl-card"><h3 style="margin-bottom:6px">The connection test</h3><div class="sl-checks">
+<div class="sl-check"><span class="ci ok">✓</span><div><b>Sent a test message to head office</b><small>Received in {{ p.seconds }} seconds</small></div></div>
+<div class="sl-check"><span class="ci ok">✓</span><div><b>Head office answered</b><small>Their reply came back to this PC</small></div></div>
+<div class="sl-check"><span class="ci ok">✓</span><div><b>First sync</b><small>{% if s2.products %}Stock figures for {{ s2.products }} product{{ '' if s2.products == 1 else 's' }} sent.{% else %}Nothing was waiting to send.{% endif %} {% if s2.sales %}Today’s {{ s2.sales }} sale{{ '' if s2.sales == 1 else 's' }} sent.{% elif is_pos %}No sales to send yet today.{% endif %}</small></div></div></div></div>
+{% else %}
+<div class="sl-card">
+<div class="sl-msg warn"><span class="mi">!</span><div><b>Accepted, but the test didn’t get through</b><p>{% if p.offline or s2.offline %}Head office accepted this PC, but it couldn’t reach Riyeser online just now: the internet on this PC seems to be off. {{ 'Sales are' if is_pos else 'Everything is' }} safe here and will be sent when it’s back.{% else %}Head office accepted this PC, but Riyeser online said: {{ p.why or s2.why }}{% endif %}</p></div></div>
+<div class="sl-checks">
+<div class="sl-check"><span class="ci ok">✓</span><div><b>Head office accepted</b><small>{{ info.accepted_name or req.decided_name or 'Head office' }}{% if info.accepted_at or req.decided_at %}, {{ sl.time_words(info.accepted_at or req.decided_at) }}{% endif %}</small></div></div>
+{% if p.ok %}<div class="sl-check"><span class="ci ok">✓</span><div><b>Sent a test message to head office</b><small>Received in {{ p.seconds }} seconds</small></div></div>
+<div class="sl-check"><span class="ci bad">✕</span><div><b>First sync</b><small>{{ s2.why or 'Didn’t get through' }}</small></div></div>
+{% else %}<div class="sl-check"><span class="ci bad">✕</span><div><b>Send a test message</b><small>{{ p.why or 'Didn’t get through' }}</small></div></div>
+<div class="sl-check"><span class="ci">3</span><div><b>First sync</b><small>Waits for the test</small></div></div>{% endif %}</div>
+<form method="post" action="{{ url_for('shop_link.test') }}" class="sl-row" style="border-top:1px solid var(--line);padding-top:16px"><span class="sl-who">{{ 'Check the network cable or Wi-Fi, then try again.' if p.offline or s2.offline else 'Try again in a minute. If it keeps happening, ring head office.' }}</span><span class="grow"></span><button class="btn pri big">Try again</button></form>
+</div>
+{% endif %}
+
+{% elif view == 'linked' %}
+{% set hq = site.role == 'head_office' %}{% set others = (st.call or {}).sites or [] %}
+{% if error %}{{ msg(error) }}{% endif %}
+{% if info.removed %}{{ msg({'kind': 'removed', 'title': 'Head office took this PC out of ' ~ site.name, 'message': 'Riyeser online no longer takes this PC’s sales. Anything not sent yet stays safe here. To link it again, start again.'}) }}
+<form method="post" action="{{ url_for('shop_link.again') }}" class="sl-row" style="margin:-4px 0 16px"><span class="grow"></span><button class="btn pri big">Start again</button></form>{% endif %}
+<div class="sl-done"><span class="ico"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">{% if hq %}<rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2"/>{% else %}<path d="M4 9.5 5.5 4h13L20 9.5M4 9.5h16M4 9.5a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0M5.5 12v8h13v-8M10 20v-5h4v5"/>{% endif %}</svg></span>
+<div class="grow"><b>{{ 'Linked and tested ✓ · ' if hq and (st.result or {}).ok else 'Linked to ' }}{{ site.name }} ({{ kinds[site.role] }}){% if info.since %} · since {{ sl.day_words(info.since) }}{% endif %}</b>
+<small>{{ info.business or biz }} · this PC: {{ pc }} · {% if hq %}sees {{ sl.and_words(others|rejectattr('kind', 'equalto', 'head_office')|map(attribute='name')|list|map('replace', 'Warehouse', 'the Warehouse')|list) or 'every branch' }}{% elif sync.state == 'up_to_date' %}sending normally{% if sync.last_ok %}, last sent {{ sl.ago_words(sync.last_ok) }}{% endif %}{% else %}{{ sync.text|lower }}{% endif %}</small></div>
+<button class="btn big" style="color:#b42318;border-color:#f3c3bd" type="button" onclick="document.getElementById('slUnlink').showModal()">Unlink…</button></div>
+{% if not hq %}<div class="sl-card"><h3 style="margin-bottom:8px">{{ site.name }}</h3>
+<div class="sl-kv"><span>This PC is</span><b>{{ pc_words[site.role] }}: {{ {'till': 'a till', 'shop_office': 'the shop’s office' if site.role == 'shop' else 'its office PC', 'head_office': 'head office'}.get(site.device_role, 'a till') }}</b></div>
+<div class="sl-kv"><span>Other PCs at this branch</span><b>{{ (info.others or [])|join(' · ') or 'None yet' }}</b></div>
+<div class="sl-kv"><span>The day ends</span><b>{{ 'At midnight' if site.day_end == 'midnight' else 'When the till is closed' }}</b></div>
+<div class="sl-kv"><span>Time zone</span><b>{{ site.timezone or 'This PC’s clock' }}</b></div>
+<div class="sl-kv" style="border-bottom:0"><span>Linked</span><b>{% if info.asked_name %}Asked by {{ info.asked_name.split(' ')[0] }}, accepted by {{ info.accepted_name or 'head office' }}{% else %}By {{ info.accepted_name or 'head office' }}{% endif %}{% if info.since %} · {{ sl.day_words(info.since) }}, {{ sl.time_words(info.since, False) }}{% endif %}</b></div>
+<p class="sl-foot">The same shows in Riyeser Central → Control centre → Shops &amp; PCs, under {{ site.name }}. A change in either place shows in both. What this PC sends: <a href="{{ url_for('multishop.settings') }}">Multi-shop</a>.</p></div>{% endif %}
+<dialog class="sl-dlg" id="slUnlink"{% if unlink_open %} open{% endif %} aria-labelledby="slUnlinkT">
+<form method="post" action="{{ url_for('shop_link.unlink') }}">
+<h3 id="slUnlinkT">Unlink this PC from {{ site.name }}?</h3>
+<p>{{ 'Its sales stop going to ' ~ site.name ~ ' straight away.' if not hq else 'It stops seeing the branches straight away.' }} Anything it hasn’t sent yet stays safe on this PC. Only an administrator can do this.</p>
+<b style="display:block;font-weight:550">Why <span class="muted">(for the history)</span></b>
+<div class="sl-chips">{% for w in unlink_why %}<label class="sl-chip"><input type="radio" name="why" value="{{ w }}"{{ ' checked' if loop.first }}><span>{{ w }}</span></label>{% endfor %}<label class="sl-chip"><input type="radio" name="why" value="other"><span>Other</span></label></div>
+<input name="other" placeholder="In a few words (for Other)" maxlength="200" style="width:100%;margin:-6px 0 16px;box-sizing:border-box">
+<label><b style="display:block;font-weight:550;margin-bottom:8px">Administrator’s PIN</b><input class="sl-pin" name="pin" type="password" inputmode="numeric" autocomplete="off" required aria-describedby="slPinHelp"></label>
+<p id="slPinHelp" class="sl-hint" style="margin:6px 0 18px">An administrator’s Till PIN. No PIN? Type your password instead.</p>
+<div class="sl-row" style="margin-top:0"><button type="button" class="btn big" onclick="this.closest('dialog').close()">Keep it linked</button><button class="btn big redsolid">Unlink this PC</button></div>
+</form></dialog>
+{% if unlink_open %}<script>(function () { var d = document.getElementById('slUnlink'); d.removeAttribute('open'); d.showModal(); })();</script>{% endif %}
+{% endif %}
+</div>
+{% endblock %}

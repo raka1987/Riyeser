@@ -12,6 +12,7 @@ request with an Origin header is refused, so a website open in a browser can't r
     GET  /online/api/availability   {settings, staff, open_times, from_at, to_at, enabled}
     GET  /online/api/outbox         {events: [{id, event, event_id, data, test}]}   for api_notify
     POST /online/api/outbox/done    {sent: [ids], errors: {id: message}}
+    POST /online/api/shop/test      the shop link's test message and first sync (after Central linked this PC by code)
     POST /online/api/sync-report    what Central's sync loop last did (shown on the Online list) and its activity
                                     trail entries since the last report (kept 90 days: Online → Activity)
 
@@ -310,6 +311,19 @@ def api_shop_join():
 def api_shop_status():
     from .. import shop_sync
     return jsonify(shop_sync.status(get_db()))
+
+
+@api.route("/shop/test", methods=["POST"])
+def api_shop_test():
+    """Riyeser Central linked this PC by code (Settings → Link this PC to a shop): the test message there and back and
+    the first sync, from this program (it holds the PC's key). Answers what the page shows."""
+    from .. import multishop as M, shop_link as L
+    db = get_db()
+    if not M.site(db):
+        return jsonify(error="not_linked", message="This program isn't linked to a shop yet."), 409
+    out = L.test(db, L.Online(), current_app.config["DATABASE"])
+    db.commit()
+    return jsonify(ok=bool(out.get("ok")), result=out, site=M.site(db))
 
 
 @api.route("/shop/leave", methods=["POST"])

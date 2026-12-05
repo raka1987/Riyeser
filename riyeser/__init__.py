@@ -7,7 +7,7 @@ from flask import Flask, g, session, redirect, url_for, request, abort, flash, r
 from . import db as dbmod
 from .db import fmt_money, cents_str, get_db
 
-__version__ = "2.14.1"
+__version__ = "2.15.0"
 
 
 def create_app(test_config=None):
@@ -256,6 +256,8 @@ def create_app(test_config=None):
     app.register_blueprint(online.api)
     from .views import multishop as multishop_view
     app.register_blueprint(multishop_view.bp)   # Multi-shop step 0: this file's shop and what it sends
+    from .views import shop_link as shop_link_view
+    app.register_blueprint(shop_link_view.bp)   # Settings → Link to a shop (6 Dec 2026): ring head office's link code
     app.register_blueprint(estimate.bp)
     estimate.register_filters(app)
     app.register_blueprint(expenses.bp)
@@ -368,7 +370,7 @@ def write_error_log(app, ref, where, err, text):
 # Riyeser POS is the till plus what a shop needs to run it: products and stock, customers, users, help.
 # Everything else is Riyeser Accounting's, so POS sends people back to the till.
 POS_APP_AREAS = ("pos.", "inventory.", "contacts.", "companies.", "help.", "auth.", "backups.", "email.", "kds.", "handoff.",
-                 "multishop.")
+                 "multishop.", "shop_link.")
 
 
 def _pin_only_redirect(endpoint):

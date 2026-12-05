@@ -15,7 +15,7 @@ bp = Blueprint("help", __name__, url_prefix="/help")
 # which help section each part of the app belongs to
 SECTION_FOR = {"core": "accounts", "documents": "sales", "contacts": "sales", "banking": "banking",
                "inventory": "stock", "payroll": "payroll", "reports": "reports", "pos": "pos", "links": "modules",
-               "auth": "users", "help": "start", "expenses": "expenses"}
+               "auth": "users", "help": "start", "expenses": "expenses", "shop_link": "setup", "multishop": "setup"}
 
 
 def section_for(endpoint):
