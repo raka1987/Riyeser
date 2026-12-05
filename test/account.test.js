@@ -86,6 +86,7 @@ test('first run: an employee can\'t set Payroll up, and an account with no busin
   const w = await call('POST', '/api/auth/account', { email: 'multi@biz.test', password: 'wrong-one' });
   assert.equal(w.status, 401); assert.match(w.data.error, /email or password isn't right/);
   assert.equal((await call('GET', '/api/public/setup')).data.setup_needed, true);
+  assert.ok(!fs.existsSync(path.join(RDIR, 'company.json')), 'nothing was linked');
 });
 
 test('first run: the owner signs in with their Riyeser account, chooses the business, and Payroll is set up and linked', async () => {

@@ -95,7 +95,7 @@ test('forgot password: what the sign-in screen offers', async () => {
   admin = await login('admin', 'AdminPass123');
   let o = (await call('GET', '/api/auth/forgot')).data;
   assert.equal(o.email, false); assert.equal(o.owner_linked, false);
-  assert.match(o.not_linked, /Sign in to Riyeser Central on this PC first, then try again/);
+  assert.match(o.not_linked, /Sign in once with your Riyeser account email and password on the sign-in screen \(or in Riyeser Central\), then try again/);
   // no email set up: asking for a code says so plainly
   const r = await call('POST', '/api/auth/forgot/email', { who: 'admin' });
   assert.equal(r.status, 400); assert.match(r.data.error, /Email isn't set up/);
@@ -174,7 +174,7 @@ test('emailed code: no user enumeration, 3 codes an hour per person, 5 wrong tri
 
 test('owner recovery: a PC that isn\'t linked to a business says to sign in to Central first', async () => {
   const r = await call('POST', '/api/auth/forgot/owner/start', { email: 'owner@biz.test', password: 'ownerpass1' }, null, '10.0.3.1');
-  assert.equal(r.status, 409); assert.match(r.data.error, /Sign in to Riyeser Central on this PC first, then try again/);
+  assert.equal(r.status, 409); assert.match(r.data.error, /Sign in once with your Riyeser account email and password on the sign-in screen \(or in Riyeser Central\), then try again/);
   assert.equal(onlineCalls.length, 0, 'nothing was sent to Riyeser');
   // a PC set up on its own (not online) is the same
   fs.mkdirSync(path.dirname(COMPANY), { recursive: true });

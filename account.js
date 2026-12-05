@@ -162,10 +162,11 @@ module.exports = function account(app, h) {
       x.stage = 'choose'; x.at = Date.now();
       return res.json({ choose: list.map(w => ({ workspace_id: w.workspace_id, name: w.name, role: w.role })), ticket: x.ticket });
     }
-    if (!linked) await linkPc(x, b);
-    await refresh(x, b.workspace_id);
+    // a new Payroll is set up by the business's owner or an admin, before anything is linked or saved
     const firstRun = setupNeeded();
     if (firstRun && !['owner', 'admin'].includes(b.role)) throw new HttpError(403, `Payroll on this PC hasn't been set up yet. The owner of ${b.name} (or an admin) signs in first.`);
+    if (!linked) await linkPc(x, b);
+    await refresh(x, b.workspace_id);
     if (firstRun) finishSetup({ company_name: b.name || b.legal_name, country: x.country, timezone: x.timezone });   // checks the country first
     const u = ownUser(x, b, x.password, firstRun);
     tickets.delete(x.ticket);
