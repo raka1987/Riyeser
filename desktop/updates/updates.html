@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <title>Updates</title>
+  <link rel="stylesheet" href="updates-panel.css">
+  <style>
+    :root { --bg: #f4f7fc; --panel: #ffffff; --panel-2: #f6f8fc; --line: #e3e8f1; --text: #13213d; --muted: #5d6a82;
+      --accent: #1d4ed8; --accent-soft: #e6edff; --ok: #15885f; --ok-soft: #e6f5ee; --warn: #8a5300; --warn-soft: #fff4d6; color-scheme: light; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #0c1222; --panel: #141c31; --panel-2: #1a2440; --line: #26304a; --text: #e7ecf8; --muted: #9aa6c3;
+      --accent: #7aa2ff; --accent-soft: #1c2a52; --ok: #5fd38a; --ok-soft: #14321f; --warn: #f0b45a; --warn-soft: #3a2a12; color-scheme: dark; } }
+    html, body { margin: 0; height: 100%; background: var(--panel); }
+    .ru-page { font: 14px/1.45 "Segoe UI", system-ui, -apple-system, sans-serif; color: var(--text); }
+    .ru-page .ru-head { padding: 16px 20px 10px; }
+    .ru-page .ru-body { padding: 16px 20px 20px; }
+  </style>
+</head>
+<body>
+  <main class="ru-page" id="ru-page" aria-live="polite"></main>
+  <script src="updates-panel.js"></script>
+  <script src="updates-window.js"></script>
+</body>
+</html>

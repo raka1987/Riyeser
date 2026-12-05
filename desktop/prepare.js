@@ -28,6 +28,7 @@ for (const f of fs.readdirSync(OUT).filter(f => f.endsWith('.js'))) {
 }
 fs.cpSync(path.join(ROOT, 'public'), path.join(OUT, 'public'), { recursive: true });
 for (const f of ['main.js', 'preload.js', 'restore.js']) fs.copyFileSync(path.join(__dirname, f), path.join(OUT, f));
+fs.cpSync(path.join(__dirname, 'updates'), path.join(OUT, 'updates'), { recursive: true });   // Help → Updates (installed by Riyeser Central)
 fs.copyFileSync(path.join(__dirname, 'icon.png'), path.join(OUT, 'icon.png'));
 fs.mkdirSync(path.join(OUT, 'build'), { recursive: true });
 fs.copyFileSync(path.join(__dirname, 'icon.png'), path.join(OUT, 'build', 'icon.png'));
