@@ -957,7 +957,8 @@ if (bridge && bridge.on) bridge.on('phones:changed', () => loadPhones());
 function ccCtx() {
   const a = who(); const s = adm.state || {}; const b = adm.biz || {};
   const biz = a.who !== 'individual' && !!(a.linked || a.demo);
-  return { host: 'central', admin: !!s.open, owner: biz ? s.role === 'owner' : true, biz, online: biz && !!b.online, locked: !!s.needed, offlineLevel: s.level === 'offline',
+  // a viewer (not the owner or an admin; People → Access lets them see the shops): Shops only, as Riyeser online allows
+  return { host: 'central', admin: !!s.open && s.level !== 'viewer', viewer: !!s.open && s.level === 'viewer', perms: s.perms || null, accessRole: s.accessRole || '', owner: biz ? s.role === 'owner' : true, biz, online: biz && !!b.online, locked: !!s.needed, offlineLevel: s.level === 'offline',
     viewPref: ccViewPref, hasLinkOffice: has('linkoffice'), prices: ccPrices || {}, now: Date.now(), demo: !!demoState.on, phones: phonesState,
     phoneSys, relayChecks, phonesUi: window.CCPhones || null, shops: !!(b.shops && (b.shops.sites || []).length) };
 }
@@ -1086,8 +1087,8 @@ function renderLockView(err = '') {
     return;
   }
   box.innerHTML = `<div class="lockcard"><div class="lockic" aria-hidden="true">${icon('lock', 24)}</div><h2>The Control centre is locked</h2>
-    <p class="lbl">People, programs, PCs, phones, security and settings for ${esc(biz)}, in one place. The owner or an admin signs in with their Riyeser account and two-step code. It locks again after 15 minutes without use.</p>
-    <form id="admunf">${s.demo ? '<p class="lbl">Demo mode: just press Next, then type <b>123456</b>.</p>' : `<label class="wf"><span>Owner or admin email</span><input name="email" type="email" autocomplete="username" required value="${esc(email)}" spellcheck="false" autocapitalize="none"></label>
+    <p class="lbl">People, programs, PCs, phones, security and settings for ${esc(biz)}, in one place. The owner or an admin signs in with their Riyeser account and two-step code; so can anyone People → Access lets see the shops (they get Shops only). It locks again after 15 minutes without use.</p>
+    <form id="admunf">${s.demo ? '<p class="lbl">Demo mode: just press Next, then type <b>123456</b>.</p>' : `<label class="wf"><span>Your Riyeser email</span><input name="email" type="email" autocomplete="username" required value="${esc(email)}" spellcheck="false" autocapitalize="none"></label>
       <label class="wf"><span>Password</span><input name="password" type="password" autocomplete="current-password" required></label>`}
       ${err ? `<div class="werr" role="alert">${esc(err)}</div>` : ''}
       <div class="wrow"><button type="button" class="btn s" data-close>Cancel</button><button class="btn">Next</button></div></form>

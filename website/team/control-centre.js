@@ -100,13 +100,24 @@
   const CHAT_SECTIONS = ['overview', 'shops', 'people', 'communications', 'security', 'settings'];   // Shops: only for a business with shops (ctx.shops)
   const CHAT_HIDDEN_TABS = ['settings:online'];   // Users & licences stays: who may use what, and the users each plan has
   /** The menu for this person: staff get nothing; only the owner gets Billing; a PC on its own has no business sections. */
+  /**
+   * Someone who isn't the owner or an admin, but whom People → Access lets see takings and reports (an area manager,
+   * accounts…) or manage people (ctx.viewer, ctx.perms from Riyeser online): only Shops, and People → Access when they
+   * may manage people. Everything else (Security, Billing, Devices, Settings, the rest of People) stays the owner's
+   * and the admins'. Riyeser online checks the same on every request (multishop-test.sql).
+   */
+  function viewerSections(ctx) {
+    const p = ctx.perms || {};
+    return SECTIONS.filter((s) => (s.id === 'shops' && p.reports) || (s.id === 'people' && p.people));
+  }
   function sections(ctx = {}) {
-    if (!ctx.admin) return [];
+    if (!ctx.admin) return ctx.viewer && ctx.biz !== false ? viewerSections(ctx) : [];
     // Communications (the office phones) is hidden while Riyeser Link Office is redesigned (owner, 3 Dec 2026).
     return SECTIONS.filter((s) => (!s.ownerOnly || ctx.owner) && (!s.biz || ctx.biz) && (COMMS_ON || s.id !== 'communications') && (!ctx.chat || CHAT_SECTIONS.includes(s.id))
       && (s.id !== 'shops' || !ctx.chat || ctx.shops));
   }
   function tabsOf(sec, ctx = {}, mode = 'full') {
+    if (!ctx.admin && ctx.viewer && sec === 'people') return [{ id: 'access', label: 'Access', planned: false, fullOnly: false, need: '' }];
     return sectionOf(sec).tabs.map(([id, label, isPlanned, fullOnly, need]) => ({ id, label, planned: !!isPlanned, fullOnly: !!fullOnly, need: need || '' }))
       .filter((t) => (!t.fullOnly || mode === 'full') && (t.need !== 'pc' || ctx.host === 'central') && (t.need !== 'biz' || ctx.biz) && !(ctx.chat && CHAT_HIDDEN_TABS.includes(`${sec}:${t.id}`)));
   }
@@ -266,13 +277,16 @@
     const me = model.me || {};
     return `${ctx.host === 'web' ? `<button type="button" class="cc-backlink" data-cc-act="link">${ic('back')}<span>Riyeser Link Chat</span></button>` : ''}<div class="cc-hd"><b>${esc(biz.name || (ctx.biz ? 'Your business' : 'This PC'))}</b><span>${esc(sub)}</span></div>
       <ul class="cc-menu" role="list">${secs.map((s) => `<li><button type="button" data-cc-nav="${s.id}"${state.sec === s.id ? ' class="on" aria-current="page"' : ''}>${ic(s.icon)}<span>${esc(s.label)}</span>${s.need === 'online' && !ctx.online && !ctx.loading ? `<i class="cc-noff" title="Needs a connection">${ic('cloudoff')}</i>` : b[s.id] ? `<i class="cc-nb">${b[s.id]}</i>` : ''}</button></li>`).join('')}</ul>
-      <div class="cc-foot"><div class="cc-who"><b title="${esc(me.email || '')}">${ctx.locked === false ? 'Not locked' : esc(me.name || me.email || 'Unlocked')}</b><small>${ctx.locked === false ? 'This PC isn’t linked to an online business' : `${esc(ctx.owner ? 'Owner' : 'Admin')} · ${ctx.offlineLevel ? 'this PC only until you’re online' : 'unlocked · locks after 15 min'}`}</small></div>
+      <div class="cc-foot"><div class="cc-who"><b title="${esc(me.email || '')}">${ctx.locked === false ? 'Not locked' : esc(me.name || me.email || 'Unlocked')}</b><small>${ctx.locked === false ? 'This PC isn’t linked to an online business' : `${esc(ctx.viewer && !ctx.admin ? `${roleName(ctx.accessRole)} · your shops only` : ctx.owner ? 'Owner' : 'Admin')} · ${ctx.offlineLevel ? 'this PC only until you’re online' : 'unlocked · locks after 15 min'}`}</small></div>
         ${ctx.locked === false ? '' : `<button type="button" class="cc-iconbtn" data-cc-act="lock" aria-label="Lock the Control centre now" title="Lock now">${ic('lock')}</button>`}</div>`;
   }
   /** The bar along the bottom on a phone: Home, People, Link, More. */
   function barHtml(model, ctx, state) {
     const b = badges(model, ctx); const cur = state.more ? 'more' : state.sec === 'overview' ? 'home' : state.sec === 'people' ? 'people' : state.sec === 'shops' ? 'shops' : 'more';
     const item = (k, icon, label, attrs, n = 0) => `<button type="button" ${attrs}${cur === k ? ' class="on" aria-current="page"' : ''}>${ic(icon)}<span>${label}</span>${n ? `<i class="cc-nb">${n}</i>` : ''}</button>`;
+    // someone who only sees Shops (and maybe Access): those, and Lock
+    if (!ctx.admin && ctx.viewer) return sections(ctx).map((s) => item(s.id, s.icon, esc(s.label), `data-cc-nav="${s.id}"`)).join('')
+      + (ctx.chat ? `<button type="button" data-cc-act="link">${ic('chat')}<span>Chats</span></button>` : `<button type="button" data-cc-act="lock">${ic('lock')}<span>Lock</span></button>`);
     // Riyeser Link Chat: its few sections along the bottom, and Chats to go back (no "More" page)
     if (ctx.chat) {
       const on = (k) => (state.sec === k && !state.more ? ' class="on" aria-current="page"' : '');
@@ -379,6 +393,7 @@
   const branchNames = (p, branches) => (branches || []).filter((b) => (b.people || []).includes(p.id)).map((b) => b.name);
   function people(model, ctx, state) {
     const mode = modeOf(model, ctx);
+    if (!ctx.admin && ctx.viewer) return `${headHtml('People', 'Who can do what, and at which shops')}${tabsHtml('people', 'access', ctx, mode)}${accessPage(model, ctx, state)}`;
     if (!model.people) return headHtml('People', 'Everyone in the business and what they can open') + offlineCard('People', ctx);
     if (state.adding) return addPerson(model, ctx, state.adding);
     if (state.person) { const p = model.people.find((x) => x.id === state.person); if (p) return person(p, model, ctx, mode); }
@@ -1006,7 +1021,7 @@
     const out = []; const now = ctx.now || Date.now(); const acks = new Set((sh.acks || []).map((a) => a.key));
     const siteName = (id) => ((sh.sites || []).find((s) => s.id === id) || {}).name || 'A shop';
     for (const d of sh.devices || []) {
-      if (d.retired) continue;
+      if (d.retired || d.collecting) continue;   // a PC still collecting its key: Shops & PCs and Sync say so
       const quiet = d.last_push_at ? (now - new Date(d.last_push_at).getTime()) / 3600e3 : null;
       if (quiet == null || quiet >= 2) out.push({ key: `quiet:${d.device_id}:${isoDay(now)}`, icon: 'cloudoff', tone: 'warn', title: quiet == null ? `${d.name} hasn’t sent anything yet` : `${d.name} hasn’t sent anything for ${quiet >= 48 ? `${Math.round(quiet / 24)} days` : `${Math.round(quiet)} h`}`,
         detail: `${siteName(d.site_id)} · its sales wait safely on the PC until it’s back online` });
@@ -1096,14 +1111,14 @@
   const notReady = (what) => `<div class="cc-panel">${empty(`${what} isn’t ready yet`, 'Riyeser’s server needs its next update first. Nothing is lost: each shop’s sales wait on its PC and arrive when it’s switched on.')}</div>`;
   function shopsHead(sh, ctx, state, sub, acts = '') {
     const ac = sh.accessPeople || [];
-    const view = ctx.demo && ac.length ? `<label class="cc-sh-sel"><span class="cc-sr">See it as</span><select data-cc-filter="viewAs" aria-label="See it as">${[['', 'Everyone (as you)'], ...ac.map((p) => [p.user_id, `As ${p.name} · ${roleName(p.role)}`])].map(([v, l]) => `<option value="${esc(v)}"${(state.viewAs || '') === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>` : '';
+    const view = ctx.demo && ctx.admin && ac.length ? `<label class="cc-sh-sel"><span class="cc-sr">See it as</span><select data-cc-filter="viewAs" aria-label="See it as">${[['', 'Everyone (as you)'], ...ac.map((p) => [p.user_id, `As ${p.name} · ${roleName(p.role)}`])].map(([v, l]) => `<option value="${esc(v)}"${(state.viewAs || '') === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>` : '';
     return headHtml('Shops', sub, view + acts);
   }
   function shopsPage(model, ctx, state) {
     const mode = modeOf(model, ctx);
     if (!model.shops) return headHtml('Shops', 'Every shop’s takings, reports, stock and PCs, side by side') + (model.shopsOff ? notReady('Shops') : offlineCard('Shops', ctx));
     const ac = model.accessControl;
-    const sh = { ...shopsAs(model.shops, ac, ctx.demo ? state.viewAs : ''), accessPeople: ctx.demo && ac ? (ac.people || []).filter((p) => p.member_role !== 'owner') : [] };
+    const sh = { ...shopsAs(model.shops, ac, ctx.demo && ctx.admin ? state.viewAs : ''), accessPeople: ctx.demo && ctx.admin && ac ? (ac.people || []).filter((p) => p.member_role !== 'owner') : [] };
     const tab = SHOP_TABS.some((t) => t[0] === state.tab) ? state.tab : 'today';
     const tw = taxWord((model.business || {}).country);
     const counts = { stock: (sh.stock || []).filter((x) => x.reorder > 0 && x.qty <= x.reorder).length || null, 'stock:warn': true };
@@ -1233,7 +1248,7 @@
   const KIND_WORDS = { shop: 'Shop', warehouse: 'Warehouse', head_office: 'Head office' };
   const DEV_ROLES = [['till', 'A till'], ['shop_office', 'The shop’s office'], ['head_office', 'Head office']];
   function shopsPcs(sh, model, ctx, state, tw) {
-    const manage = !!(sh.me && sh.me.manage) || (ctx.admin && !sh.viewing); const owner = !!ctx.owner && !sh.viewing;
+    const manage = !!ctx.admin && !sh.viewing; const owner = !!ctx.owner && !sh.viewing;   // shops and PCs: the owner and admins only
     const g = sh.group || { structure: 'one_company', pricing: 'undecided' };
     const head = shopsHead(sh, ctx, state, 'Your shops, the warehouse and head office, and which PC is in which', manage ? btn(`${ic('plus')} Add a shop`, 'data-cc-act="site-edit" data-id="new"') : '');
     if (state.siteEdit) return { head, html: siteForm(sh, model, state.siteEdit, state) };
@@ -1260,9 +1275,9 @@
       </tbody></table></div>`)}</div>
       ${panel('PCs and tills', `<div class="cc-tblwrap"><table class="cc-tbl cc-sh-pcs"><thead><tr><th>PC</th><th>Shop</th><th>What it does</th>${manage ? '<th aria-label="Join or take out"></th>' : ''}</tr></thead><tbody>
         ${[...pcs.values()].map((p) => { const j = joined[p.id];
-          return `<tr><td><span class="cc-cell">${ic('pc')}<span><b>${esc(p.name)}${p.thisPc ? ' <i class="cc-you">this PC</i>' : ''}</b><small>${esc(p.lastSeen ? `Seen ${ago(p.lastSeen, ctx.now).toLowerCase()}` : 'Not seen yet')}</small></span></span></td>
-            ${manage && (sh.sites || []).length ? `<td><select name="site" form="pcj-${esc(p.id)}" aria-label="${esc(p.name)}: shop">${j ? '' : '<option value="">Not in a shop</option>'}${(sh.sites || []).map((s) => opt(s.id, j && j.site_id, s.name)).join('')}</select></td>
-              <td><select name="role" form="pcj-${esc(p.id)}" aria-label="${esc(p.name)}: what it does">${DEV_ROLES.map(([k, l]) => opt(k, j ? j.role : 'till', l)).join('')}</select></td>
+          return `<tr><td><span class="cc-cell">${ic('pc')}<span><b>${esc(p.name)}${p.thisPc ? ' <i class="cc-you">this PC</i>' : ''}</b><small>${esc(j && j.collecting ? 'Collects its key the next time it’s online' : p.lastSeen ? `Seen ${ago(p.lastSeen, ctx.now).toLowerCase()}` : 'Not seen yet')}</small></span></span></td>
+            ${manage && (sh.sites || []).length ? `<td data-label="Shop"><select name="site" form="pcj-${esc(p.id)}" aria-label="${esc(p.name)}: shop">${j ? '' : '<option value="">Not in a shop</option>'}${(sh.sites || []).map((s) => opt(s.id, j && j.site_id, s.name)).join('')}</select></td>
+              <td data-label="What it does"><select name="role" form="pcj-${esc(p.id)}" aria-label="${esc(p.name)}: what it does">${DEV_ROLES.map(([k, l]) => opt(k, j ? j.role : 'till', l)).join('')}</select></td>
               <td class="cc-r"><form id="pcj-${esc(p.id)}" data-cc-form="pcjoin" data-id="${esc(p.id)}" data-name="${esc(p.name)}" class="cc-sh-inl"><button class="cc-btn sm">${j ? 'Save' : 'Join'}</button>${j ? btn('Take out', `data-cc-act="pc-leave" data-id="${esc(p.id)}" data-name="${esc(p.name)}"`, 'sm s danger') : ''}</form></td>`
               : `<td>${esc(j ? siteName(j.site_id) : 'Not in a shop')}</td><td>${esc(j ? (DEV_ROLES.find((r) => r[0] === j.role) || ['', j.role])[1] : '—')}</td>${manage ? '<td></td>' : ''}`}</tr>`; }).join('') || `<tr><td colspan="4">${empty('No PCs linked yet', 'Each PC links to the business when someone signs in to Riyeser Central on it (Devices → PCs).')}</td></tr>`}
       </tbody></table></div>
@@ -1288,6 +1303,7 @@
   }
   function syncState(d, now) {
     if (d.retired) return ['Taken out', ''];
+    if (d.collecting) return ['Collecting its key', ''];
     if (!d.last_push_at) return ['Not sent yet', 'warn'];
     const h = (now - new Date(d.last_push_at).getTime()) / 3600e3;
     if (d.gaps > 0) return [`${d.gaps} missing`, 'warn'];
@@ -1325,7 +1341,7 @@
     const exc = (p) => Object.entries(p.exceptions || {}).map(([k, v]) => `${v ? '+' : '−'} ${permName(k)}`);
     const hist = (ac.history || []).slice(0, 12);
     return `${panel('What each role can do', `<form data-cc-form="roles" class="cc-sh-form"><div class="cc-tblwrap"><table class="cc-tbl cc-sh-roles"><thead><tr><th>Can</th>${ROLES.map(([k, l, h]) => `<th class="cc-c"><b>${esc(l)}</b><small>${esc(h)}</small></th>`).join('')}</tr></thead><tbody>
-        ${PERMS.map(([k, l, h]) => `<tr><td><b>${esc(l)}</b><small>${esc(h)}</small></td>${ROLES.map(([r]) => `<td class="cc-c">${sw(r, k)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+        ${PERMS.map(([k, l, h]) => `<tr><td><b>${esc(l)}</b><small>${esc(h)}</small></td>${ROLES.map(([r]) => `<td class="cc-c" data-label="${esc(roleName(r))}">${sw(r, k)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
         ${ownerLevel ? `<div class="cc-sh-why"><label class="cc-f"><span>Why the change <small>(for the history)</small></span><input name="why" maxlength="300" autocomplete="off" placeholder="For example: shop managers can see margins"></label><button class="cc-btn">Save the roles</button></div>`
           : note('Only an owner changes what a role can do. An owner can always do everything.', 'lock')}</form>`, { sub: 'Ready-made roles. Switch anything on or off for everyone in that role.' })}
       ${panel('People', `<div class="cc-tblwrap"><table class="cc-tbl cc-sh-ppl"><thead><tr><th>Person</th><th>Role</th><th>Shops</th><th class="cc-hide-s">Just for them</th><th class="cc-hide-s">Programs</th>${manage ? '<th aria-label="Change"></th>' : ''}</tr></thead><tbody>
@@ -1466,9 +1482,10 @@
   const VIEWS = { overview, shops: shopsPage, people, applications, communications, devices, security, monitoring, billing, settings };
   /** The main area's HTML for state { sec, tab, q, branch, role, person, pc, billForm, more }. */
   function render(model, ctx, state) {
-    if (!ctx.admin) return '';   // staff see none of it
+    if (!ctx.admin && !ctx.viewer) return '';   // staff see none of it
+    if (!sections(ctx).length) return '';
     if (state.more) return moreHtml(model, ctx, state);
-    const ok = sections(ctx).some((s) => s.id === state.sec); const sec = ok ? state.sec : 'overview';
+    const ok = sections(ctx).some((s) => s.id === state.sec); const sec = ok ? state.sec : sections(ctx)[0].id;
     return VIEWS[sec](model || {}, ctx, { ...state, sec });
   }
 
@@ -1485,7 +1502,7 @@
     function draw({ focus = false, keep = false } = {}) {
       if (host.beforeRender) host.beforeRender(state);
       const model = host.model() || {}; const ctx = host.ctx();
-      if (!sections(ctx).some((s) => s.id === state.sec)) state.sec = 'overview';
+      if (!sections(ctx).some((s) => s.id === state.sec)) state.sec = (sections(ctx)[0] || { id: 'overview' }).id;
       const main = $('[data-cc-main]'); const nav = $('[data-cc-navbox]'); const bar = $('[data-cc-bar]');
       const act = keep && document.activeElement && main.contains(document.activeElement) ? document.activeElement : null;
       const key = act && (act.dataset.ccFilter ? `[data-cc-filter="${act.dataset.ccFilter}"]` : act.name ? `[name="${act.name}"]${act.type === 'checkbox' || act.type === 'radio' ? `[value="${act.value}"]` : ''}` : '');
@@ -1704,7 +1721,7 @@
         if (name === 'group-save') { const f = readForm(form); if (f.why.length < 3) { h.toast('Say why, in a few words. It goes in the history.'); return; }
           await h.api.groupSave(f); await done('Saved.'); return; }
         if (name === 'pcjoin-save') { const f = readForm(form); if (!f.site) { h.toast('Choose the shop first.'); return; }
-          const r = await h.api.pcJoin(f); await done(r && r.handedOver ? `${f.name} is joined, and it starts sending its sales.` : `${f.name} is joined. It starts sending once Riyeser Central on it has the key (it fetches it by itself).`); return; }
+          const r = await h.api.pcJoin(f); await done(r && r.handedOver ? `${f.name} is joined, and it starts sending its sales.` : `${f.name} is joined. Riyeser Central on it collects its shop and key by itself the next time it’s online.`); return; }
         if (name === 'pc-leave') {
           if (!(await h.confirm({ title: `Take ${data.name || 'this PC'} out of its shop?`, body: 'Riyeser online stops taking its sales at once. Anything it hasn’t sent stays safe on the PC until it joins a shop again.', ok: 'Take it out' }))) return;
           await h.api.pcLeave({ id: data.id, why: `Took ${data.name || 'a PC'} out of its shop` }); await done(`${data.name || 'The PC'} is out of its shop.`); return; }

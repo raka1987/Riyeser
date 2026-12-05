@@ -53,12 +53,39 @@ do $$ begin
 end $$;
 
 -- ===== joining PCs to shops: the token is shown once and only its hash is kept
-select (public.site_device_join(:'ws', 'd0000000-0000-4000-8000-000000000001', :'nadi', 'till') ->> 'token') as nadi_tok \gset
-select (public.site_device_join(:'ws', 'd0000000-0000-4000-8000-000000000002', :'suva', 'till') ->> 'token') as suva_tok \gset
-select pg_temp.refused(format('select public.site_device_join(%L, %L, %L, %L)', :'ws', 'd0000000-0000-4000-8000-000000000001', :'nadi', 'robot'), 'an unknown role');
+select (public.site_device_join(:'ws', 'd0000000-0000-4000-8000-000000000001', :'nadi', 'till', true) ->> 'token') as nadi_tok \gset
+select (public.site_device_join(:'ws', 'd0000000-0000-4000-8000-000000000002', :'suva', 'till', true) ->> 'token') as suva_tok \gset
+select pg_temp.refused(format('select public.site_device_join(%L, %L, %L, %L, true)', :'ws', 'd0000000-0000-4000-8000-000000000001', :'nadi', 'robot'), 'an unknown role');
 select pg_temp.refused('select token_hash from public.site_devices', 'reading the token hashes', 'permission denied');
 select pg_temp.as_user('44444444-4444-4444-4444-444444444444');
-select pg_temp.refused(format('select public.site_device_join(%L, %L, %L, %L)', :'ws', 'd0000000-0000-4000-8000-000000000001', :'nadi', 'till'), 'staff joining a PC', 'Only an owner or an admin');
+select pg_temp.refused(format('select public.site_device_join(%L, %L, %L, %L, true)', :'ws', 'd0000000-0000-4000-8000-000000000001', :'nadi', 'till'), 'staff joining a PC', 'Only an owner or an admin');
+
+-- ===== a PC joined from another PC collects its own key, once, the next time it is online
+reset role;
+insert into public.devices (id, workspace_id, user_id, device_name) values ('d0000000-0000-4000-8000-000000000003', :'ws', '66666666-6666-6666-6666-666666666666', 'KIOSK-TILL-1');
+set role authenticated;
+select pg_temp.as_user('11111111-1111-1111-1111-111111111111');
+select public.site_device_join(:'ws', 'd0000000-0000-4000-8000-000000000003', :'nadi', 'till', false) as j3 \gset
+select set_config('t.j3', :'j3', false);
+do $$ begin
+  assert not (current_setting('t.j3')::jsonb ? 'token') and current_setting('t.j3')::jsonb ? 'pickup_until', 'joined from another PC: no key here, it waits to be collected';
+end $$;
+select pg_temp.as_user('44444444-4444-4444-4444-444444444444');
+do $$ begin assert public.site_device_pickup('d0000000-0000-4000-8000-000000000003') is null, 'someone else can''t collect another PC''s key'; end $$;
+select pg_temp.as_user('66666666-6666-6666-6666-666666666666');
+select (public.site_device_pickup('d0000000-0000-4000-8000-000000000003') ->> 'token') as kiosk_tok \gset
+select set_config('t.kiosk_tok', :'kiosk_tok', false);
+do $$ begin
+  assert current_setting('t.kiosk_tok') ~ '^[0-9a-f]{64}$', 'the PC''s own account collects its key';
+  assert public.site_device_pickup('d0000000-0000-4000-8000-000000000003') is null, 'once only';
+end $$;
+reset role;
+do $$ begin
+  assert (select token_hash from public.site_devices where device_id = 'd0000000-0000-4000-8000-000000000003') = encode(digest(current_setting('t.kiosk_tok'), 'sha256'), 'hex'), 'only its hash is kept';
+  assert (select picked_up_at is not null and pickup_until is null from public.site_devices where device_id = 'd0000000-0000-4000-8000-000000000003');
+  assert exists (select 1 from public.access_audit where what = 'pc.pickup'), 'in the history';
+end $$;
+set role authenticated;
 
 -- ===== access: what each role can do, as it comes
 select pg_temp.as_user('11111111-1111-1111-1111-111111111111');
@@ -164,6 +191,7 @@ do $$ declare r jsonb; begin
 end $$;
 select pg_temp.refused('select public.sync_push(''' || repeat('0', 64) || ''', ''[]'')', 'a made-up token', 'isn''t joined to a shop');
 select pg_temp.refused('select public.sync_push(''nope'', ''[]'')', 'not a token');
+do $$ begin assert public.sync_push(current_setting('t.kiosk_tok'), '[]') #>> '{site,name}' = 'Nadi Airport', 'the collected key works'; end $$;
 select pg_temp.refused('select public.shops_overview(''' || current_setting('t.ws') || ''', current_date, current_date)', 'signed out reading the shops');
 select pg_temp.refused('select * from public.sync_events', 'signed out reading events', 'permission denied');
 reset role;
@@ -227,7 +255,7 @@ do $$ declare ws uuid := current_setting('t.ws')::uuid; begin
   assert (select count(*) from public.sites) = 0 and (select count(*) from public.shop_daily) = 0 and (select count(*) from public.access_audit) = 0;
 end $$;
 select pg_temp.refused(format('select public.access_person_save(%L, %L, %L, %L, true, %L, null, %L)', :'ws', '33333333-3333-3333-3333-333333333333', 'owner', '{}', '{}', 'Take over'), 'another business');
-select pg_temp.refused(format('select public.site_device_join(%L, %L, %L, %L)', :'ws', 'd0000000-0000-4000-8000-000000000001', :'nadi', 'till'), 'another business joining a PC');
+select pg_temp.refused(format('select public.site_device_join(%L, %L, %L, %L, true)', :'ws', 'd0000000-0000-4000-8000-000000000001', :'nadi', 'till'), 'another business joining a PC');
 select pg_temp.refused(format('select public.shops_ack(%L, %L)', :'ws', 'x'), 'another business acknowledging');
 reset role;
 select 'ALL MULTI-SHOP TESTS PASSED';

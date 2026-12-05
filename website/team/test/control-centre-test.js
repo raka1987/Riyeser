@@ -154,6 +154,20 @@ const layout = () => {
     assert.ok(!(await st.$('#mgopen')) && !(await st.$('#mglocked')) && !(await st.$('.cc-root')), 'staff: no Control centre, not even its lock');
     await st.close(); console.log('billing for the owner only; staff see none of it: ok'); }
 
+  // 10b. multi-shop: Alex Nguyen, an area manager who isn't an admin, opens Management at Shops, and only his shops
+  for (const [w, h] of [[1366, 768], [390, 844]]) { const pg = await start(w, h, { as: 'u-alex' }); await unlock(pg);
+    assert.strictEqual(await h1(pg), 'Shops', `${w} area manager: opens at Shops`);
+    const nav = w < 500 ? await pg.$$eval('#mgopen .cc-bar button span', (x) => x.map((e) => e.textContent)) : await pg.$$eval('#mgopen .cc-menu button span', (x) => x.map((e) => e.textContent));
+    assert.deepStrictEqual(nav, w < 500 ? ['Shops', 'Chats'] : ['Shops'], `${w} area manager: Shops only`);
+    const t = await pg.textContent('#mgopen');
+    assert.ok(/Suva Central/.test(t) && /Beach Kiosk/.test(t) && !/Nadi Airport/.test(t), `${w} area manager: his shops only`);
+    assert.ok(/VAT/.test(t), 'Fiji: VAT');
+    assert.ok(!(await pg.$('#mgopen [data-cc-nav="security"]')) && !(await pg.$('#mgopen [data-cc-nav="people"]')), 'no Security, no People');
+    if (out) await pg.screenshot({ path: `${out}/area-manager-web-shops-today-${w}.png` });
+    await pg.evaluate(() => { const r = document.querySelector('#mgopen'); r.querySelector('[data-cc-tab="pcs"]').click(); });
+    await pg.waitForTimeout(150); assert.ok(!(await pg.$('#mgopen [data-cc-form="pcjoin"]')), 'no shop or PC changes');
+    await pg.close(); }
+  console.log('an area manager (not an admin): Shops only, his shops only: ok');
   // 11. Simple or Full by itself (the demo has 2 branches: Full), and the owner's own choice
   { const pg = await start(1366, 768); await unlock(pg);
     assert.strictEqual(await pg.evaluate(() => document.querySelector('#mgopen').dataset.mode), 'full');

@@ -59,7 +59,9 @@ class AdminLock {
     const a = this.admin;
     return { needed, open: !needed || !!a, email: a ? a.email : null, until: a ? a.until : null, idle: IDLE_LOCK, demo: this.isDemoNow(), pendingCode: !!this.pending,
       // 'full': signed in with two-step; 'offline': this PC only; 'none': locked; 'local': a PC with no online business
-      level: !needed ? 'local' : !a ? 'none' : a.offline ? 'offline' : 'full', role: a ? a.role || null : null };
+      // 'viewer': not the owner or an admin, but People → Access lets them see the shops (or manage people): Shops only
+      level: !needed ? 'local' : !a ? 'none' : a.offline ? 'offline' : a.viewer ? 'viewer' : 'full', role: a ? a.role || null : null,
+      perms: a && a.viewer ? { ...a.perms } : null, accessRole: a && a.viewer ? a.accessRole : null };
   }
   isDemoNow() { return !!(this.isDemo && this.isDemo()); }
   /** Something was done in the Control centre: the 15 minutes start again. */
@@ -70,6 +72,7 @@ class AdminLock {
     const s = this.state();
     if (!s.open) throw new Error('Unlock the Control centre first: an owner or admin signs in with two-step sign-in.');
     if (s.level === 'offline') throw new Error(OFFLINE_NEEDS);
+    if (s.level === 'viewer') throw new Error('That’s for the business’s owner or an admin.');
     this.touch();
     return this.admin;
   }
@@ -110,9 +113,20 @@ class AdminLock {
     if (!c || !c.workspace_id) { this.pending = null; throw new Error('This PC isn\'t linked to a business.'); }
     const rows = await p.online.memberships().catch(() => []);
     const me = rows.find((r) => r.workspaces && r.workspaces.id === c.workspace_id);
-    if (!me || !['owner', 'admin'].includes(me.role)) { this.pending = null; p.online.signOut(); throw new Error(`Only ${c.name || 'the business'}'s owner or an admin can open the Control centre.`); }
-    this.pending = null;
     const user = (p.online.session && p.online.session.user) || {};
+    if (me && !['owner', 'admin'].includes(me.role)) {
+      // multi-shop: someone People → Access lets see takings and reports (or manage people) gets Shops, and nothing else
+      const acc = await (p.online.rpc ? p.online.rpc('access_overview', { ws: c.workspace_id }) : Promise.resolve(null)).catch(() => null);
+      const perms = (acc && acc.me && acc.me.perms) || {};
+      if (perms.reports || perms.people) {
+        this.pending = null;
+        this.admin = { online: p.online, email: p.email, name: me.display_name || '', userId: user.id || null, ws: c.workspace_id, role: me.role, viewer: true,
+          perms: Object.fromEntries(CC.PERMS.map(([k]) => [k, !!perms[k]])), accessRole: acc.me.role || 'cashier', until: this.now() + IDLE_LOCK };
+        return this.state();
+      }
+    }
+    if (!me || !['owner', 'admin'].includes(me.role)) { this.pending = null; p.online.signOut(); throw new Error(`Only ${c.name || 'the business'}'s owner, an admin, or someone People → Access lets see the shops can open the Control centre.`); }
+    this.pending = null;
     this.admin = { online: p.online, email: p.email, name: me.display_name || '', userId: user.id || null, ws: c.workspace_id, role: me.role, until: this.now() + IDLE_LOCK };
     return this.state();
   }
@@ -130,6 +144,7 @@ class AdminLock {
     if (this.isDemoNow() || (a && a.demo)) { if (!this.demoData) this.demoData = CC.sample(this.now()); const dd = JSON.parse(JSON.stringify(this.demoData)); return { online: true, demo: true, ...dd, seats: CC.sampleSeats(dd, this.now()) }; }
     if (!a) return null;                                    // a PC with no online business: only this PC's things
     if (a.offline) return { online: false, me: { email: a.email, role: a.role } };
+    if (a.viewer) return this.viewerBusiness(a);
     const ws = encodeURIComponent(a.ws); const o = a.online;
     const get = (p) => o.call(p).catch(() => null); const rpc = (fn, args) => o.rpc(fn, args || { ws: a.ws }).catch(() => null);
     const owner = a.role === 'owner';
@@ -157,14 +172,30 @@ class AdminLock {
       { me: { id: a.userId, name: a.name, email: a.email, role: a.role }, ws: a.ws, deviceId: this.deviceId ? this.deviceId() : null, now: this.now() });
   }
 
+  /** Shops only (and People → Access when they may manage people): nothing about people, PCs, plans or billing is read. */
+  async viewerBusiness(a) {
+    const o = a.online; const rpc = (fn, args) => o.rpc(fn, args).catch(() => null);
+    const today = isoDay(this.now()); const from = isoDay(this.now() - 34 * 864e5);
+    const [biz, shops, shopEvents, shopStock, accessCtl] = await Promise.all([
+      o.call(`/rest/v1/workspaces?select=name,country&id=eq.${encodeURIComponent(a.ws)}`).catch(() => null),
+      rpc('shops_overview', { ws: a.ws, day_from: from, day_to: today }), rpc('shops_events', { ws: a.ws, day_from: from, day_to: today }), rpc('shops_stock', { ws: a.ws }),
+      a.perms.people ? rpc('access_overview', { ws: a.ws }) : null]);
+    const w = Array.isArray(biz) && biz[0];
+    return { online: !!(w || shops), viewer: true, business: w ? { name: w.name || '', country: w.country || '' } : null,
+      me: { id: a.userId, name: a.name, email: a.email, role: a.role }, people: null, pcs: null,
+      shops: shapeShops({ shops, shopEvents, shopStock, today, from }), shopsOff: !(shops && Array.isArray(shops.sites)),
+      accessControl: accessCtl && Array.isArray(accessCtl.people) ? accessCtl : null, accessOff: !!a.perms.people && !(accessCtl && Array.isArray(accessCtl.people)) };
+  }
+
   /**
    * A change from the Control centre. Only these, each with plain checked arguments; the server decides whether this
    * person may (owner or admin with two-step sign-in; billing and making admins: the owner only).
    */
   async act(name, args = {}) {
-    const a = this.require();
+    const a = this.state().level === 'viewer' ? (this.touch(), this.admin) : this.require();   // a viewer: only what's checked below
     if (!a) throw new Error('This PC isn’t linked to an online business.');
     if (a.demo) return this.actDemo(name, args);
+    if (a.viewer && !((name === 'shopsAck' && a.perms.reports) || (name === 'accessPersonSave' && a.perms.people))) throw new Error('That’s for the business’s owner or an admin.');
     const o = a.online; const ws = a.ws; const q = encodeURIComponent;
     const job = (j) => (JOB_IDS.includes(j) ? j : 'staff'); const brs = (b) => (Array.isArray(b) ? b.filter(uuid) : []);
     const plan = (x = {}) => {
@@ -200,11 +231,13 @@ class AdminLock {
       case 'groupSave': return o.rpc('shop_group_save', { ws, structure: args.structure === 'separate_companies' ? 'separate_companies' : 'one_company',
         pricing: ['addon_per_shop', 'higher_plan'].includes(args.pricing) ? args.pricing : 'undecided', why: String(args.why || '').slice(0, 300) });
       case 'pcJoin': {
-        const r = await o.rpc('site_device_join', { ws, device: need(args.id, 'PC'), site: need(args.site, 'shop'), role: ['till', 'shop_office', 'head_office'].includes(args.role) ? args.role : 'till' });
+        // this PC: its key comes back once, for its own program. Another PC: it collects its own key (shop-pickup.js)
+        const thisPc = !!(this.deviceId && args.id === this.deviceId());
+        const r = await o.rpc('site_device_join', { ws, device: need(args.id, 'PC'), site: need(args.site, 'shop'), role: ['till', 'shop_office', 'head_office'].includes(args.role) ? args.role : 'till', this_pc: thisPc });
         // this PC: its program gets the shop and its own sync key straight away (other PCs: Central on that PC, later)
         let handedOver = false;
-        if (r && r.token && this.deviceId && args.id === this.deviceId() && this.shopJoin) { try { await this.shopJoin(r); handedOver = true; } catch { handedOver = false; } }
-        return { handedOver, site: r && r.site }; }
+        if (r && r.token && thisPc && this.shopJoin) { try { await this.shopJoin(r); handedOver = true; } catch { handedOver = false; } }
+        return { handedOver, collects: !thisPc, site: r && r.site }; }
       case 'pcLeave': await o.rpc('site_device_remove', { ws, device: need(args.id, 'PC'), why: String(args.why || 'Taken out of its shop').slice(0, 300) }); return true;
       case 'accessRoleSave': { const perms = {}; for (const k of CC.PERMS.map((x) => x[0])) if (args.perms && k in args.perms) perms[k] = !!args.perms[k];
         return o.rpc('access_role_save', { ws, role: String(args.role || ''), perms, why: String(args.why || '').slice(0, 300) }); }

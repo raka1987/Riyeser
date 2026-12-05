@@ -326,3 +326,26 @@
   .cc-root .cc-bar button > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 2px; }
 }
 .cc-sh-form .cc-fs > .cc-check { flex: 1 1 100%; }
+/* phones: the Access roles and the PCs' shops as cards, so nothing scrolls sideways */
+@media (max-width: 760px) {
+  .cc-sh-roles { min-width: 0; }
+  .cc-sh-roles thead { display: none; }
+  .cc-sh-roles, .cc-sh-roles tbody, .cc-sh-roles tr, .cc-sh-roles td { display: block; width: auto; }
+  .cc-sh-roles tr { border-bottom: 1px solid var(--cc-line); padding: 10px 0; }
+  .cc-sh-roles tr:last-child { border-bottom: 0; }
+  .cc-root .cc-sh-roles td { height: auto; border: 0; padding: 0; }
+  .cc-sh-roles td:first-child { width: auto; margin-bottom: 6px; }
+  .cc-sh-roles td.cc-c { display: inline-flex; flex-direction: column; align-items: center; gap: 4px; width: 20%; text-align: center; vertical-align: top; }
+  .cc-sh-roles td.cc-c::before { content: attr(data-label); font-size: 10.5px; line-height: 1.2; color: var(--cc-muted); font-weight: 600; min-height: 26px; display: flex; align-items: flex-end; }
+  .cc-sh-pcs { min-width: 0; }
+  .cc-sh-pcs thead { display: none; }
+  .cc-sh-pcs, .cc-sh-pcs tbody, .cc-sh-pcs tr, .cc-sh-pcs td { display: block; width: auto; }
+  .cc-sh-pcs tr { border-bottom: 1px solid var(--cc-line); padding: 10px 0; }
+  .cc-sh-pcs tr:last-child { border-bottom: 0; }
+  .cc-root .cc-sh-pcs td { height: auto; border: 0; padding: 3px 0; text-align: left; }
+  .cc-sh-pcs td[data-label] { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: 8px; }
+  .cc-sh-pcs td[data-label]::before { content: attr(data-label); font-size: 12px; color: var(--cc-muted); font-weight: 600; }
+  .cc-sh-pcs select { max-width: none; width: 100%; }
+  .cc-sh-pcs .cc-sh-inl { justify-content: flex-start; margin-top: 4px; }
+  .cc-sh-pcs .cc-sh-inl .cc-btn { flex: 1 1 0; justify-content: center; }
+}

@@ -121,3 +121,17 @@ check the safety rules; tills send through `sync_push` with their own token. Tes
 `website/team/test/multishop-test.sql`, the Shops and Access pages in `desktop/test/ui/control-centre-ui.js` and
 `website/team/test/control-centre-test.js`. Demo mode: made-up Suva Central, Nadi Airport, Beach Kiosk and a Warehouse,
 with "See it as" to check what each person sees.
+
+### After the owner's "go" (5 Dec 2026)
+
+- **Area managers and others who aren't admins.** Anyone People → Access lets see takings and reports unlocks the
+  Control centre (the same password and two-step code) and gets **Shops** only, at their own shops, with or without
+  costs as Access says. "Manage people and access" adds People → Access (roles stay the owners'). Security, Billing,
+  Devices, Settings, the rest of People, and changing shops or PCs stay with the owner and admins: the menu doesn't
+  show them, `admin.js` refuses them (`act`, `require`), and Riyeser online refuses them too.
+- **A PC joined from another PC collects its own key.** `site_device_join(…, this_pc)`: from this PC, its key comes
+  back once for its own program; for another PC no key is made, and that PC's Riyeser Central collects one
+  (`site_device_pickup`, only for the person who linked that PC, once, within 14 days, only the hash kept) and hands
+  it to its program (`desktop/src/central/shop-pickup.js`). The POS's Multi-shop page says "Collected its shop and
+  key by itself"; Shops & PCs and Sync say "Collecting its key" until then.
+- On a phone, the Access roles and the PCs' shops are cards, so nothing scrolls sideways.

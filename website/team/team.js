@@ -160,12 +160,12 @@
         const map = { shopsAck: ['shops_ack', { ws, key: a.key }],
           siteSave: ['site_save', { ws, site: a.id || null, code: a.code, name: a.name, kind: a.kind, timezone: a.timezone || null, day_end: a.dayEnd, company_name: a.companyName || null, why: a.why }],
           groupSave: ['shop_group_save', { ws, structure: a.structure, pricing: a.pricing, why: a.why }],
-          pcJoin: ['site_device_join', { ws, device: a.id, site: a.site, role: a.role }], pcLeave: ['site_device_remove', { ws, device: a.id, why: a.why }],
+          pcJoin: ['site_device_join', { ws, device: a.id, site: a.site, role: a.role, this_pc: false }], pcLeave: ['site_device_remove', { ws, device: a.id, why: a.why }],
           accessRoleSave: ['access_role_save', { ws, role: a.role, perms: a.perms, why: a.why }],
           accessPersonSave: ['access_person_save', { ws, person: a.id, role: a.role, exceptions: a.exceptions || {}, all_shops: !!a.allShops, site_ids: a.sites || [], programs: a.programs, why: a.why }] }[name];
         if (!map) throw new Error('The Control centre can’t do that from here.');
         const r = ok(await sb.rpc(map[0], map[1]));
-        return name === 'pcJoin' ? { handedOver: false, site: r && r.site } : r; },
+        return name === 'pcJoin' ? { handedOver: false, collects: true, site: r && r.site } : r; },
       async invitePreview(token) { return ok(await sb.rpc('invite_preview', { token })); },
       async acceptInvite(token, name) { return ok(await sb.rpc('accept_invite', { token, your_name: name || null })); },
       async setPersonAccess(ws, person, programs, levels) { ok(await sb.rpc('set_person_access', { ws, person, programs, levels })); },
@@ -661,6 +661,8 @@
         tills: { included: 2, total: 2 }, devices: 3, extra_user_price: 5, billing: 'monthly' };
     };
     let shopsDemo = null;
+    const demoView = () => { const d = demoShops(); if (AS === 'u-me' || !d.accessControl.people.some((p) => p.user_id === AS)) return AS === 'u-me' ? d.shops : { ...d.shops, sites: [], days: [], events: [], stock: [], devices: [], me: { role: 'cashier', perms: {}, all_shops: false, manage: false } };
+      const { viewing, ...v } = window.RiyeserCC.shopsAs(d.shops, d.accessControl, AS); return v; };
     const demoShops = () => { if (!shopsDemo) { shopsDemo = window.RiyeserCC.sampleShops(Date.now(), ppl.map((q) => ({ id: q[0], name: q[1], role: q[2] }))); shopsDemo.pcs = devs; } return shopsDemo; };
     const reply = (ch, from, body, ms) => setTimeout(() => { const m = msg(ch, from, body, 0); m.created_at = new Date().toISOString(); msgs.push(m); listener && listener(m); }, ms);
     return {
@@ -707,9 +709,11 @@
         return { id, link: 'https://riyeser.com/link/?invite=demo-link-not-real', emailed: send !== false, expires_at: c && c.expires_at }; },
       async usersLicences() { return demoSeats(); },
       // multi-shop in the demo: made-up shops, sales and stock (control-centre.js sampleShops), changed in memory only
-      async shopsOverview() { const d = demoShops(); return { ...d.shops, events: undefined, stock: undefined }; },
-      async shopsEvents() { return demoShops().shops.events; }, async shopsStock() { return demoShops().shops.stock; },
-      async accessOverview() { return demoShops().accessControl; },
+      // as the person the demo is opened as (?demo&as=u-alex: Alex Nguyen, an area manager at Suva and the kiosk)
+      async shopsOverview() { const v = demoView(); return { ...v, events: undefined, stock: undefined }; },
+      async shopsEvents() { return demoView().events; }, async shopsStock() { return demoView().stock; },
+      async accessOverview() { const d = demoShops(); const v = demoView(); return AS === 'u-me' ? d.accessControl : { ...d.accessControl, me: { ...v.me, owner_level: false },
+        people: v.me.manage ? d.accessControl.people : d.accessControl.people.filter((p) => p.user_id === AS), history: v.me.manage ? d.accessControl.history : [] }; },
       async shopsAct(_w, name, a) { return window.RiyeserCC.demoShopsAct(demoShops(), name, a, { me: AS }); },
       async invitePreview() { return { status: 'ok', company_name: 'Sample Plumbing', display_name: 'You', email: 'y•••@example.com' }; },
       async acceptInvite() { return { status: 'member', company_name: 'Sample Plumbing' }; },
@@ -961,10 +965,13 @@
     allChans: [], archived: [], leftChans: [], cprefs: {}, cprefsOff: false };
   const JOBS = [['manager', 'Manager'], ['bookkeeper', 'Bookkeeper'], ['sales', 'Sales'], ['payroll', 'Payroll'], ['staff', 'Staff'], ['readonly', 'Read-only']];
   const isAdmin = () => !!S.team && (S.team.role === 'owner' || S.team.role === 'admin');
+  // multi-shop: someone People → Access lets see takings and reports (or manage people) opens Management at Shops only
+  const canShops = () => !!S.team && !isAdmin() && !!(S.myAccess && S.myAccess.perms && (S.myAccess.perms.reports || S.myAccess.perms.people));
+  const canMgmt = () => isAdmin() || canShops();
   // Only the owner sees what the business pays (prices, the plan and billing). Admins run the team, not the bill.
   const isOwner = () => !!S.team && S.team.role === 'owner';
   // Owners and admins need two-step sign-in before their admin powers work (the database checks this too).
-  const needs2step = () => isAdmin() && S.aal !== 'aal2';
+  const needs2step = () => canMgmt() && S.aal !== 'aal2';
   const jobName = (j) => (JOBS.find((x) => x[0] === j) || [j, j === 'owner' ? 'Owner' : 'Staff'])[1];
   const nameOf = (uid) => (S.people.find((p) => p.user_id === uid) || {}).display_name || (S.former && S.former[uid] ? `${S.former[uid]} (left)` : 'Someone who left');
   const isGeneral = (c) => !!c && c.kind === 'channel' && c.name === 'general';
@@ -1560,7 +1567,9 @@
     // S4: everything that doesn't depend on something else goes together
     [S.people, all, S.unread, , S.features, S.branches, S.requests, S.groups] = await Promise.all([api.people(S.team.id), api.channels(S.team.id), api.unread(S.team.id), loadPrefs(),
       api.features(S.team.id).catch(() => ({ calls: false })), api.branches(S.team.id).catch(() => []), loadRequests(), api.ringGroups(S.team.id).catch(() => null),
-      api.formerMembers(S.team.id).catch(() => null).then((r) => { S.former = Object.fromEntries((r || []).map((x) => [x.user_id, x.display_name])); })]);
+      api.formerMembers(S.team.id).catch(() => null).then((r) => { S.former = Object.fromEntries((r || []).map((x) => [x.user_id, x.display_name])); }),
+      // what People → Access lets this person do (multi-shop): null on an older database
+      (api.accessOverview && !['owner', 'admin'].includes(S.team.role) ? api.accessOverview(S.team.id).catch(() => null) : Promise.resolve(null)).then((a) => { S.myAccess = a && a.me ? a.me : null; })]);
     splitChans(all);
     Calls.listen();
     const first = S.chans.find(isGeneral) || S.chans[0];
@@ -2599,7 +2608,7 @@
   const Mgmt = (() => {
     const IDLE = 15 * 60000; let last = 0; let fake = null; let timer = null;
     const now = () => fake || Date.now();
-    const open = () => !!last && isAdmin() && now() - last < IDLE;
+    const open = () => !!last && canMgmt() && now() - last < IDLE;
     const inside = () => S.nav === 'manage' || S.nav === 'rings' || S.view === 'phones' || S.view === 'connections' || !!document.querySelector('.modal[data-mgmt]');
     function touch() { if (open() && inside()) last = now(); }
     function lock() {
@@ -3019,7 +3028,7 @@
       ${statusHtml(false)}<div class="msep"></div>
       ${CALLS_ON ? `<button class="mi" id="um-phone">${ic('desk')}<span>My phone and devices</span></button>` : ''}
       <button class="mi" id="coset">${ic('cog')}<span>Settings</span></button>
-      ${isAdmin() ? `<button class="mi" id="um-mgmt">${ic(Mgmt.open() ? 'shield' : 'lock')}<span>Management<small>${Mgmt.open() ? 'Unlocked' : 'Locked: needs your code'}</small></span>${waiting ? `<span class="badge" title="${waiting} asking to join">${waiting}</span>` : ''}</button>` : ''}
+      ${canMgmt() ? `<button class="mi" id="um-mgmt">${ic(Mgmt.open() ? 'shield' : 'lock')}<span>${isAdmin() ? 'Management' : 'Shops'}<small>${Mgmt.open() ? 'Unlocked' : 'Locked: needs your code'}</small></span>${waiting ? `<span class="badge" title="${waiting} asking to join">${waiting}</span>` : ''}</button>` : ''}
       <button class="mi" id="um-help">${ic('help')}<span>Help</span></button>
       ${desk ? '' : `<button class="mi" id="tohome">${ic('back')}<span>Riyeser home</span></button>`}
       <button class="mi" id="out">${ic('out')}<span>Sign out</span></button>`;
@@ -3076,7 +3085,7 @@
   // Chat, Calls, People, My phone and devices, Settings, Management, Channels
   function setNav(k) {
     if (!CALLS_ON && (k === 'calls' || k === 'rings')) k = 'chat';
-    if ((k === 'manage' || k === 'rings') && !isAdmin()) k = 'settings';
+    if ((k === 'rings' && !isAdmin()) || (k === 'manage' && !canMgmt())) k = 'settings';
     S.nav = k; closePops(); if (k !== 'chat') S.details = false;
     if (k === 'calls') seeCalls();
     if (k === 'chat') { S.pane = narrow() ? 'list' : 'main'; } else S.pane = 'list';
@@ -3185,7 +3194,7 @@
     el.innerHTML = `<div class="lk-view" id="mview" data-view="${k}"><div class="lk-vtop"><h1>${esc(TITLES[k] || '')}</h1>
       <button class="lk-ib lk-vclose" id="vclose" aria-label="Back to chat" title="Back to chat">${ic('x')}</button></div>${viewHtml(k)}</div>`;
     el.querySelector('#vclose').onclick = () => setNav('chat');
-    el.querySelector('#mview').classList.toggle('cc-host', k === 'manage' && isAdmin() && Mgmt.open() && !(needs2step() && !S.mfaOn));
+    el.querySelector('#mview').classList.toggle('cc-host', k === 'manage' && canMgmt() && Mgmt.open() && !(needs2step() && !S.mfaOn));
     wireView(el); paneClasses();
   }
   function card(title, body, cls = '', id = '') { return `<section class="lk-card ${cls}"${id ? ` id="${id}"` : ''}>${title ? `<h3>${title}</h3>` : ''}${body}</section>`; }
@@ -3256,13 +3265,14 @@
       ${!CALLS_ON ? card('My devices', setRow('monitor', 'My PCs', 'The PCs and apps you\'re signed in on.', '<button class="btn sm" id="set-dev">Devices</button>')) : card('My phone and devices', setRow('desk', me.extension ? `Extension ${me.extension}` : 'No extension yet', 'Your desk phone, Do not disturb, and the PCs you\'re signed in on.', '<button class="btn sm" id="comyphone">My phone</button><button class="btn sm" id="set-dev">Devices</button>'))}
       ${CALLS_ON && isAdmin() && Array.isArray(S.groups) ? card('Phones &amp; calls', setRow('phone', 'Ring groups', `Who answers each branch number and group number (like Sales or Reception).${groupsToCheck().length ? ` <b>${groupsToCheck().length} to check.</b>` : ''}`, '<button class="btn sm" id="set-rg">Open</button>'), '', 'setcalls') : ''}
       ${card('Company', `${setRow('building', esc(S.team.name), `Company ID <b class="mono">${esc(S.team.company_code || '')}</b>`, `<button class="btn sm" id="inv">${ic('plus')} Invite people</button>${isAdmin() ? '' : '<button class="btn sm" id="set-co">Details</button>'}`)}
+        ${canShops() ? setRow(Mgmt.open() ? 'shield' : 'lock', 'Shops', 'Takings, reports and stock at the shops People → Access lets you see.', '<button class="btn sm" id="set-mgmt">Open</button>') : ''}
         ${isAdmin() ? setRow(Mgmt.open() ? 'shield' : 'lock', 'Management', `People, invitations, join requests, branches, security and history.${S.requests.length ? ` <b>${S.requests.length} waiting to join.</b>` : ''}`, '<button class="btn sm" id="set-mgmt">Open</button>') : ''}`)}
       ${card('Help', setRow('help', 'Riyeser Link Chat Help Centre', CALLS_ON ? 'Chat, calls and desk phones, step by step.' : 'Chat, step by step.', `<a class="btn sm" href="/help/link.html" target="_blank" rel="noopener">Open</a><button class="btn sm" id="set-help">Ask us</button>`))}
       <div class="lk-setfoot">${desk ? '' : `<button class="btn" id="tohome">${ic('back')} Riyeser home</button>`}<button class="btn" id="out">${ic('out')} Sign out</button></div></div>`;
   }
   // Management: locked until a fresh code; then every tool for the business. Owners and admins only.
   function manageHtml() {
-    if (!isAdmin()) return '';
+    if (!canMgmt()) return '';
     if (needs2step() && !S.mfaOn) return `<div class="lk-lockcard" id="mglocked">${ic('shield')}<h2>Enable two-factor authentication first</h2>
       <p>Management changes who can do what in ${esc(S.team.name)}, so it needs a code from an authenticator app on your phone as well as your password.</p>
       <button class="btn p" id="mg-setup">${ic('shield')} Enable two-factor authentication</button></div>`;
@@ -3299,7 +3309,7 @@
   }
   function ccCtx() {
     const d = S.ccData || {};
-    return { host: 'web', chat: true, admin: isAdmin() && Mgmt.open(), owner: isOwner(), biz: true, online: navigator.onLine !== false && [d.devs, d.lic, d.hist].some((x) => x != null), loading: !S.ccData || S.ccData.ws !== S.team.id, locked: true,
+    return { host: 'web', chat: true, admin: isAdmin() && Mgmt.open(), viewer: canShops() && Mgmt.open(), perms: (S.myAccess || {}).perms || null, accessRole: (S.myAccess || {}).role || '', owner: isOwner(), biz: true, online: navigator.onLine !== false && [d.devs, d.lic, d.hist].some((x) => x != null), loading: !S.ccData || S.ccData.ws !== S.team.id, locked: true,
       viewPref: ccPref(), shops: !!(d.shops && (d.shops.sites || []).length), prices: { ...PRICE, ...Object.fromEntries(PLANS.flatMap((p) => p.mods.map((m) => [m, planPrice(p.id)]))) }, now: Date.now(), demo: DEMO, tools: mgToolsHtml(), notice: mgNoticeHtml() };
   }
   function ccModel() {

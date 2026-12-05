@@ -30,7 +30,7 @@
   everything); the history (who, when, why, before and after) can't be changed even with the database's powers;
   `sync_push` (signed out, the PC's own token): new, already had (counted once), refused with the reason (another
   shop's event, a reused number, a different event with a used id, a date far from today), a removed PC refused at
-  once; events can't be changed or deleted; the rollups (takings, voids off the right payment, tills, stock); what each
+  once; a PC joined from another PC gets no key there and collects its own once (`site_device_pickup`: only the person who linked that PC, only the hash kept, and it works with `sync_push`); events can't be changed or deleted; the rollups (takings, voids off the right payment, tills, stock); what each
   person may read (an area manager only their shops, a cashier no costs anywhere, accounts every shop with costs, the
   row rules and column rights the same), and another business sees and changes nothing. `security-test.sql` lists
   `sync_push` among the reviewed functions a signed-out visitor may run.

@@ -14676,10 +14676,21 @@ begin
 exception when unique_violation then raise exception 'Another shop already has the code %.', code;
 end $$;
 
--- join a PC (from Devices → PCs) to a shop: a till, the shop's office or head office. Returns the PC's token ONCE.
-create or replace function public.site_device_join(ws uuid, device uuid, site uuid, role text) returns jsonb
+-- join a PC (from Devices → PCs) to a shop: a till, the shop's office or head office.
+-- this_pc: the PC asking is that PC: its new key comes back ONCE, to hand to its own program. Another PC: no key is
+-- made here; that PC collects one by itself (site_device_pickup) the next time it is online, within 14 days.
+alter table public.site_devices add column if not exists pickup_until timestamptz;   -- set: waiting for the PC to collect its key
+alter table public.site_devices add column if not exists picked_up_at timestamptz;
+grant select (pickup_until, picked_up_at) on public.site_devices to authenticated;
+drop function if exists public.site_device_join(uuid, uuid, uuid, text, boolean), public.site_device_pickup(uuid);
+create or replace function public.ms_device_site(d site_devices) returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('device_id', d.device_id, 'role', d.role, 'workspace_id', d.workspace_id,
+    'structure', coalesce((select structure from shop_groups g where g.workspace_id = d.workspace_id), 'one_company'),
+    'site', (select jsonb_build_object('id', st.id, 'code', st.code, 'name', st.name, 'kind', st.kind, 'timezone', st.timezone, 'day_end', st.day_end) from sites st where st.id = d.site_id)) $$;
+revoke all on function public.ms_device_site(site_devices) from public, anon, authenticated;
+create or replace function public.site_device_join(ws uuid, device uuid, site uuid, role text, this_pc boolean) returns jsonb
   language plpgsql security definer set search_path = public, extensions as $$
-declare tok text := encode(gen_random_bytes(32), 'hex'); st sites; was site_devices;
+declare tok text := encode(gen_random_bytes(32), 'hex'); st sites; was site_devices; now_ site_devices;
 begin
   if not (is_admin(ws) or ms_is_owner_level(ws)) then raise exception 'Only an owner or an admin can join a PC to a shop.'; end if;
   if not exists (select 1 from devices v where v.id = device and v.workspace_id = ws and v.retired_at is null) then raise exception 'That PC isn''t linked to this business.'; end if;
@@ -14687,15 +14698,33 @@ begin
   if st.id is null then raise exception 'Choose one of the business''s shops.'; end if;
   if role not in ('till', 'shop_office', 'head_office') then raise exception 'Choose what the PC does: a till, the shop''s office or head office.'; end if;
   select * into was from site_devices x where x.device_id = device;
-  insert into site_devices (device_id, workspace_id, site_id, role, token_hash, approved_by)
-    values (device, ws, site, role, encode(digest(tok, 'sha256'), 'hex'), auth.uid())
+  -- another PC: a key nobody knows until that PC collects its own (its old key, if any, stops working now)
+  insert into site_devices (device_id, workspace_id, site_id, role, token_hash, approved_by, pickup_until, picked_up_at)
+    values (device, ws, site, role, encode(digest(case when coalesce(this_pc, false) then tok else encode(gen_random_bytes(32), 'hex') end, 'sha256'), 'hex'), auth.uid(),
+      case when coalesce(this_pc, false) then null else now() + interval '14 days' end, null)
     on conflict (device_id) do update set site_id = excluded.site_id, role = excluded.role, token_hash = excluded.token_hash,
-      approved_by = excluded.approved_by, approved_at = now(), retired_at = null;
+      approved_by = excluded.approved_by, approved_at = now(), retired_at = null, pickup_until = excluded.pickup_until, picked_up_at = null
+    returning * into now_;
   perform ms_audit(ws, null, 'pc.join', 'Joined ' || coalesce((select device_name from devices where id = device), 'a PC') || ' to ' || st.name,
-    case when was.device_id is null then null else jsonb_build_object('site_id', was.site_id, 'role', was.role) end, jsonb_build_object('device_id', device, 'site_id', site, 'role', role));
-  return jsonb_build_object('token', tok, 'device_id', device, 'role', role, 'workspace_id', ws,
-    'structure', coalesce((select structure from shop_groups g where g.workspace_id = ws), 'one_company'),
-    'site', jsonb_build_object('id', st.id, 'code', st.code, 'name', st.name, 'kind', st.kind, 'timezone', st.timezone, 'day_end', st.day_end));
+    case when was.device_id is null then null else jsonb_build_object('site_id', was.site_id, 'role', was.role) end,
+    jsonb_build_object('device_id', device, 'site_id', site, 'role', role, 'collects_its_key', not coalesce(this_pc, false)));
+  return ms_device_site(now_) || case when coalesce(this_pc, false) then jsonb_build_object('token', tok) else jsonb_build_object('pickup_until', now_.pickup_until) end;
+end $$;
+-- the PC itself, the next time it is online (Riyeser Central, signed in as the person who linked that PC): its shop
+-- and a new key, made now and handed over ONCE; only the key's hash is kept. Nothing waiting: null.
+create or replace function public.site_device_pickup(device uuid) returns jsonb
+  language plpgsql security definer set search_path = public, extensions as $$
+declare d site_devices; tok text := encode(gen_random_bytes(32), 'hex');
+begin
+  select x.* into d from site_devices x join devices v on v.id = x.device_id join workspaces w on w.id = x.workspace_id
+    where x.device_id = device and v.user_id = auth.uid() and v.retired_at is null and x.retired_at is null and w.status = 'active'
+      and x.pickup_until > now() and x.picked_up_at is null
+    for update of x;
+  if d.device_id is null then return null; end if;
+  update site_devices x set token_hash = encode(digest(tok, 'sha256'), 'hex'), pickup_until = null, picked_up_at = now() where x.device_id = d.device_id returning * into d;
+  insert into access_audit (workspace_id, actor, target, what, why, after)
+    values (d.workspace_id, auth.uid(), null, 'pc.pickup', 'The PC collected its shop and key', jsonb_build_object('device_id', d.device_id, 'site_id', d.site_id));
+  return ms_device_site(d) || jsonb_build_object('token', tok, 'picked_up', true);
 end $$;
 create or replace function public.site_device_remove(ws uuid, device uuid, why text) returns void
   language plpgsql security definer set search_path = public as $$
@@ -14815,6 +14844,7 @@ begin
     'sites', (select coalesce(jsonb_agg(to_jsonb(s) order by s.kind <> 'shop', s.name), '[]') from sites s where s.id = any (see) or (admin_ and s.workspace_id = ws)),
     'devices', (select coalesce(jsonb_agg(jsonb_build_object('device_id', x.device_id, 'name', v.device_name, 'site_id', x.site_id, 'role', x.role, 'last_push_at', x.last_push_at,
         'last_seq', x.last_seq, 'retired', x.retired_at is not null, 'last_seen', v.last_seen, 'version', v.app_version,
+        'collecting', x.pickup_until is not null and x.pickup_until > now(), 'pickup_until', x.pickup_until, 'picked_up_at', x.picked_up_at,
         'received', (select count(*) from sync_events e where e.device_id = x.device_id),
         'gaps', (select count(*) from generate_series(1, coalesce(x.last_seq, 0)::int) n where n <= 100000 and not exists (select 1 from sync_events e where e.device_id = x.device_id and e.seq = n)))), '[]')
       from site_devices x join devices v on v.id = x.device_id where x.workspace_id = ws and (x.site_id = any (see) or admin_)),
@@ -14856,12 +14886,12 @@ end $$;
 revoke all on function public.ms_role_of(uuid, uuid), public.ms_role_perms(uuid, text), public.ms_perms_of(uuid, uuid), public.ms_all_shops_of(uuid, uuid),
   public.ms_append_only(), public.ms_rollup() from public, anon, authenticated;
 revoke all on function public.ms_perm(uuid, text), public.ms_can_see_site(uuid, uuid), public.ms_can_manage(uuid), public.ms_is_owner_level(uuid),
-  public.shop_group_save(uuid, text, text, text), public.site_save(uuid, uuid, text, text, text, text, text, text, text), public.site_device_join(uuid, uuid, uuid, text),
+  public.shop_group_save(uuid, text, text, text), public.site_save(uuid, uuid, text, text, text, text, text, text, text), public.site_device_join(uuid, uuid, uuid, text, boolean), public.site_device_pickup(uuid),
   public.site_device_remove(uuid, uuid, text), public.access_role_save(uuid, text, jsonb, text),
   public.access_person_save(uuid, uuid, text, jsonb, boolean, uuid[], text[], text), public.access_overview(uuid),
   public.shops_overview(uuid, date, date), public.shops_events(uuid, date, date), public.shops_stock(uuid), public.shops_ack(uuid, text) from public, anon;
 grant execute on function public.ms_perm(uuid, text), public.ms_can_see_site(uuid, uuid), public.ms_can_manage(uuid), public.ms_is_owner_level(uuid),
-  public.shop_group_save(uuid, text, text, text), public.site_save(uuid, uuid, text, text, text, text, text, text, text), public.site_device_join(uuid, uuid, uuid, text),
+  public.shop_group_save(uuid, text, text, text), public.site_save(uuid, uuid, text, text, text, text, text, text, text), public.site_device_join(uuid, uuid, uuid, text, boolean), public.site_device_pickup(uuid),
   public.site_device_remove(uuid, uuid, text), public.access_role_save(uuid, text, jsonb, text),
   public.access_person_save(uuid, uuid, text, jsonb, boolean, uuid[], text[], text), public.access_overview(uuid),
   public.shops_overview(uuid, date, date), public.shops_events(uuid, date, date), public.shops_stock(uuid), public.shops_ack(uuid, text) to authenticated;

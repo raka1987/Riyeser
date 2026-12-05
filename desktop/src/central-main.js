@@ -730,6 +730,10 @@ function registerIpc() {
   onlineSync = createSync({ online: on, local: localApp, store, appData, readCompany: online.readCompany, isDemo: demoOn, pcName: os.hostname(),
     notify: showOnlineNotification, onChange: (st) => send('online-sync', st), trailFile: path.join(app.getPath('userData'), 'online-trail.json') });
   onlineSync.start(20 * 1000);
+  // multi-shop: a PC joined to a shop from another PC collects its shop and key by itself (central/shop-pickup.js)
+  const shopPickup = require('./central/shop-pickup').createShopPickup({ online: on, local: localApp, readCompany: () => online.readCompany(appData), isDemo: demoOn,
+    deviceId: () => { try { return on.deviceId(); } catch { return null; } } });
+  setTimeout(() => shopPickup.tick(), 60 * 1000); setInterval(() => shopPickup.tick(), 10 * 60 * 1000);
   handle('onlineSync:status', () => onlineSync.status());
   handle('onlineSync:setMode', async (mode) => { admin.require(); const st = onlineSync.setMode(String(mode || '')); onlineSync.tick(); return st; });
   handle('onlineSync:now', () => onlineSync.poke());

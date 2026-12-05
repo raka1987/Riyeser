@@ -21,7 +21,8 @@ function stub(sc) {
   const progs = [['accounting', 'Accounting Plus', '3.4.1'], ['payroll', 'Payroll', '2.8.1'], ['pos', 'POS', '1.6.0'], ['team', 'Link', '1.3.1'], ['linkoffice', 'Link Office', '1.3.1'], ['desk', 'Documents', '1.2.0'], ['pdf', 'PDF', '0.26.0'], ['bookings', 'Bookings', '1.4.2'], ['estimate', 'Estimate', '1.1.0'], ['invoices', 'Invoices', '1.2.0']]
     .map(([id, name, v], i) => ({ id, name, full: `Riyeser ${name}`, desc: '', status: i < 7 ? 'installed' : 'missing', version: v }));
   const st = { open: false, level: 'none', pending: false, role: null, email: null };
-  const state = () => ({ needed: sc.linked, open: !sc.linked || st.open, email: st.email, until: Date.now() + 9e5, idle: 9e5, demo: false, pendingCode: st.pending, level: !sc.linked ? 'local' : !st.open ? 'none' : st.level, role: st.role });
+  const state = () => ({ needed: sc.linked, open: !sc.linked || st.open, email: st.email, until: Date.now() + 9e5, idle: 9e5, demo: false, pendingCode: st.pending, level: !sc.linked ? 'local' : !st.open ? 'none' : st.level, role: st.role,
+    perms: st.level === 'viewer' ? sc.viewer.perms : null, accessRole: st.level === 'viewer' ? sc.viewer.role : null });
   const company = sc.linked ? { mode: 'online', name: 'Sample Trading Co', company_code: 'RIY-7K3M-Q2', workspace_id: 'w', your_name: sc.role === 'member' ? 'Mele Tupou' : 'Sam Carter', kind: 'business' } : sc.individual ? null : { mode: 'local', name: 'Sample Trading Co', your_name: 'Sam Carter', kind: 'business' };
   const biz = sc.biz;
   const act = (name, a) => {
@@ -45,9 +46,10 @@ function stub(sc) {
     'admin:state': state, 'admin:touch': state, 'admin:lock': () => { Object.assign(st, { open: false, pending: false, level: 'none', role: null, email: null }); return state(); },
     'admin:unlock': (email) => { if (sc.offline) { if (sc.role === 'member') throw new Error('Can’t reach Riyeser, so it can’t check who you are. Without internet the Control centre only opens for the owner or admin whose Riyeser account is signed in on this PC. Check the internet and try again.');
       Object.assign(st, { open: true, level: 'offline', role: sc.role, email }); return { offline: true }; } st.pending = true; st.email = email; return { needsCode: true }; },
-    'admin:code': (code) => { if (code !== '123456') throw new Error('That code isn’t right.'); if (sc.role === 'member') { st.pending = false; throw new Error('Only Sample Trading Co\'s owner or an admin can open the Control centre.'); }
-      Object.assign(st, { open: true, pending: false, level: 'full', role: sc.role }); return state(); },
-    'admin:business': () => (st.level === 'offline' ? { online: false, me: { email: st.email, role: st.role } } : { online: true, ...biz, me: { ...biz.me, role: sc.role }, billing: sc.role === 'owner' ? biz.billing : null }),
+    'admin:code': (code) => { if (code !== '123456') throw new Error('That code isn’t right.'); if (sc.role === 'member' && !sc.viewer) { st.pending = false; throw new Error('Only Sample Trading Co\'s owner or an admin can open the Control centre.'); }
+      Object.assign(st, { open: true, pending: false, level: sc.viewer ? 'viewer' : 'full', role: sc.role }); return state(); },
+    'admin:business': () => (st.level === 'viewer' ? { online: true, viewer: true, business: { name: biz.business.name, country: biz.business.country }, me: { id: 'u-alex', name: 'Alex Morgan', email: 'alex@sampletrading.example', role: 'member' }, people: null, pcs: null, shops: sc.viewer.shops, accessControl: null }
+      : st.level === 'offline' ? { online: false, me: { email: st.email, role: st.role } } : { online: true, ...biz, me: { ...biz.me, role: sc.role }, billing: sc.role === 'owner' ? biz.billing : null }),
     'admin:prices': () => ({ basic: 25, plus: 39, bookings: 25, calls: 20, payroll: 25, pos: 29, as_built: 29, estimate: 20, users_included: 3 }),
     'admin:act': act, 'company:copy': () => true, 'support:prepare': () => ({ signedIn: true, products: [{ id: 'central', name: 'Riyeser Central' }], business: 'Sample Trading Co' }),
   };
@@ -74,7 +76,9 @@ const layout = () => {
 async function open(b, sc, [w, h]) {
   const pg = await b.newPage({ viewport: { width: w, height: h } }); const errs = [];
   pg.on('pageerror', (e) => errs.push(e.message));
-  await pg.addInitScript(stub, { ...sc, biz: CC.sample(Date.now(), { full: sc.full !== false }) });
+  const sample = CC.sample(Date.now(), { full: sc.full !== false });
+  if (sc.viewer) { const alex = sample.accessControl.people.find((p) => p.name === 'Alex Morgan'); sc = { ...sc, role: 'member', viewer: { role: 'area_manager', perms: { reports: true, costs: true }, shops: CC.shopsAs(sample.shops, sample.accessControl, alex.user_id) } }; delete sc.viewer.shops.viewing; }
+  await pg.addInitScript(stub, { ...sc, biz: sample });
   await pg.goto('file://' + path.join(R, 'central.html')); await pg.waitForSelector('#tiles .tile');
   return { pg, errs };
 }
@@ -103,6 +107,9 @@ const go = (pg, s, t) => pg.evaluate(([s, t]) => window.RiyeserCentralHome.contr
       check(got[0] === s && !!got[1], `${tag}: ${s} ${t} opens (${got})`);
       const bad = await pg.evaluate(layout); check(!bad.length, `${tag}: ${s} ${t}: ${bad.join('; ')}`);
       if (out) await pg.screenshot({ path: path.join(out, `ui-${s}${t ? '-' + t : ''}-${tag}.png`) });
+      if (out && tag === 390 && ((s === 'shops' && t === 'pcs') || (s === 'people' && t === 'access'))) {   // the phone cards, scrolled to
+        const el = await pg.$(s === 'shops' ? '.cc-sh-pcs' : '.cc-sh-ppl'); if (el) { await el.scrollIntoViewIfNeeded(); await pg.screenshot({ path: path.join(out, `ui-${s}-${t}-cards-${tag}.png`) }); }
+      }
     }
     if (tag === 390) {
       check(await pg.isHidden('.cc-nav') && await pg.isVisible('.cc-bar'), '390: the bottom bar replaces the left menu');
@@ -138,6 +145,24 @@ const go = (pg, s, t) => pg.evaluate(([s, t]) => window.RiyeserCentralHome.contr
     const sent = await pg.evaluate(() => window.__calls.filter((c) => c[0] === 'admin:act' && c[1] === 'accessPersonSave').pop());
     check(sent && sent[2].id === 'u-tevita' && sent[2].why === 'Tevita now looks after Nadi' && sent[2].sites.includes('s-nadi'), `${tag}: Save → admin:act accessPersonSave with the reason`);
     check(!errs.length, `${tag} shops: no script errors: ${errs.join(' | ')}`); await pg.close();
+  }
+  // 1c. an area manager who isn't an admin (People → Access lets them see the shops): Shops only, their shops only
+  for (const size of [SIZES[0], SIZES[2]]) {
+    const { pg, errs } = await open(b, { linked: true, viewer: true }, size); const tag = size[0];
+    await pg.click('#adminbtn'); await pg.waitForSelector('#admunf'); await pg.fill('#admunf [name=email]', 'alex@sampletrading.example'); await pg.fill('#admunf [name=password]', 'pw'); await pg.click('#admunf .btn:not(.s)');
+    await pg.waitForSelector('#admcode'); await pg.fill('#admcode', '123456'); await pg.click('#admcodef .btn:not(.s)'); await pg.waitForSelector('#ccroot:not([hidden]) h1'); await pg.waitForTimeout(250);
+    const menu = tag === 390 ? await pg.$$eval('.cc-bar button span', (x) => x.map((e) => e.textContent)) : await pg.$$eval('.cc-menu button span', (x) => x.map((e) => e.textContent));
+    check(menu.join() === (tag === 390 ? 'Shops,Lock' : 'Shops'), `${tag} area manager: only Shops (${menu})`);
+    check((await pg.textContent('#ccbody h1')) === 'Shops', `${tag} area manager: opens at Shops`);
+    const t = await pg.textContent('#ccbody');
+    check(/Suva Central/.test(t) && /Beach Kiosk/.test(t) && !/Nadi Airport/.test(t), `${tag} area manager: their two shops only`);
+    let bad = await pg.evaluate(layout); check(!bad.length, `${tag} area manager today: ${bad.join('; ')}`);
+    if (out) await pg.screenshot({ path: path.join(out, `area-manager-shops-today-${tag}.png`) });
+    await go(pg, 'shops', 'pcs'); check(!(await pg.$('[data-cc-form="pcjoin"]')) && !(await pg.$('[data-cc-act="site-edit"]')), `${tag} area manager: no shop or PC changes`);
+    await go(pg, 'security', 'audit'); check((await pg.textContent('#ccbody h1')) === 'Shops', `${tag} area manager: Security stays locked`);
+    await go(pg, 'shops', 'reports'); bad = await pg.evaluate(layout); check(!bad.length, `${tag} area manager reports: ${bad.join('; ')}`);
+    if (out) await pg.screenshot({ path: path.join(out, `area-manager-shops-reports-${tag}.png`) });
+    check(!errs.length, `${tag} area manager: no script errors: ${errs.join(' | ')}`); await pg.close();
   }
   // 2. keyboard, changes ask first, Escape goes back, Lock now
   { const { pg, errs } = await open(b, owner, SIZES[0]); await unlock(pg);

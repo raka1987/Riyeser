@@ -85,12 +85,12 @@ test('staff see none of it: no menu, no page, and the lock refuses anyone who is
   const fake = fakeOnline({ role: 'member' });
   const a = new AdminLock({ readCompany: () => company, isDemo: () => false, makeOnline: () => fake });
   await a.unlock('staff@sampletrading.example', 'pw');
-  await assert.rejects(a.unlockCode('123456'), /Only Sample Trading Co's owner or an admin can open the Control centre/);
+  await assert.rejects(a.unlockCode('123456'), /Only Sample Trading Co's owner, an admin, or someone People → Access lets see the shops can open the Control centre/);
   assert.strictEqual(a.state().open, false); assert.strictEqual(a.state().level, 'none');
   await assert.rejects(a.business(), /Unlock the Control centre first/);
   await assert.rejects(a.act('removePc', { id: U(5) }), /Unlock the Control centre first/);
   // the page is only drawn once the lock is open (central.js: ctx.admin is the lock's own answer)
-  assert.match(src('renderer/central.js'), /admin: !!s\.open,/);
+  assert.match(src('renderer/central.js'), /admin: !!s\.open && s\.level !== 'viewer', viewer: !!s\.open && s\.level === 'viewer',/);
   assert.match(src('renderer/central.js'), /\$\('#cclockv'\)\.hidden = !!s\.open; \$\('#ccroot'\)\.hidden = !s\.open;\s*\n\s*if \(!s\.open\) \{[^\n]*\n[^\n]*\n\s*\['#ccbody', '#ccroot \[data-cc-navbox\]', '#ccroot \[data-cc-bar\]'\]\.forEach\(\(q\) => \{ \$\(q\)\.innerHTML = ''; \}\);\s*\n\s*return renderLockView/, 'locked: the page is emptied');
 });
 
@@ -341,7 +341,7 @@ test('acceptance 1: a request for another business\'s data is refused (Central n
   const other = fakeOnline(); other.memberships = async () => [{ role: 'owner', workspaces: { id: OTHER } }];
   const b = new AdminLock({ readCompany: () => company, isDemo: () => false, makeOnline: () => other });
   await b.unlock('owner@other.example', 'pw');
-  await assert.rejects(b.unlockCode('123456'), /Only Sample Trading Co's owner or an admin/, 'the owner of another business can\'t open this PC\'s Control centre');
+  await assert.rejects(b.unlockCode('123456'), /Only Sample Trading Co's owner, an admin, or someone People → Access/, 'the owner of another business can\'t open this PC\'s Control centre');
   const sql = path.join(__dirname, '..', '..', 'website', 'team', 'test', 'security-test.sql');
   if (fs.existsSync(sql)) { const t = fs.readFileSync(sql, 'utf8');
     for (const fn of ['set_access', 'decide_join', 'company_licence', 'my_billing', 'link_status', 'ring_groups_list', 'link_relay_status', 'billing_quote'])
