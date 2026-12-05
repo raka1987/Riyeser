@@ -30,6 +30,7 @@ const usageCounts = require('./central/usage-counts');
 const firstRun = require('./central/first-run');
 const { LocalApp } = require('./central/local-app');
 const { createSync } = require('./central/online-sync');
+const { createBranchSync } = require('./central/branch-sync');
 const { AdminLock } = require('./central/admin');
 const { memoryStore } = require('./link/relaychecks');
 const crypto = require('crypto');
@@ -48,7 +49,7 @@ if (!app.requestSingleInstanceLock()) { app.quit(); }
 
 let win = null; let store = null;
 let phones = null;   // the office phones, when this PC runs them (central/phones.js)
-let localApp = null; let onlineSync = null;   // online connections (set up in registerIpc)
+let localApp = null; let onlineSync = null; let branchSync = null;   // online connections (set up in registerIpc)
 // A new online booking or order: a Windows notification; clicking it brings Central forward.
 function showOnlineNotification(n) {
   try {
@@ -728,6 +729,9 @@ function registerIpc() {
   onlineSync = createSync({ online: on, local: localApp, store, appData, readCompany: online.readCompany, isDemo: demoOn, pcName: os.hostname(),
     notify: showOnlineNotification, onChange: (st) => send('online-sync', st), trailFile: path.join(app.getPath('userData'), 'online-trail.json') });
   onlineSync.start(20 * 1000);
+  // POS branches: head office's products out to the branches (central/branch-sync.js), on every linked PC
+  branchSync = createBranchSync({ online: on, local: localApp, store, appData, readCompany: online.readCompany, isDemo: demoOn });
+  branchSync.start(60 * 1000);
   handle('onlineSync:status', () => onlineSync.status());
   handle('onlineSync:setMode', async (mode) => { admin.require(); const st = onlineSync.setMode(String(mode || '')); onlineSync.tick(); return st; });
   handle('onlineSync:now', () => onlineSync.poke());
@@ -1310,6 +1314,6 @@ app.whenReady().then(async () => {
     });
   }
 });
-app.on('before-quit', () => { quitting = true; if (onlineSync) onlineSync.stop(); if (localApp) localApp.stop(); });
+app.on('before-quit', () => { quitting = true; if (onlineSync) onlineSync.stop(); if (branchSync) branchSync.stop(); if (localApp) localApp.stop(); });
 app.on('window-all-closed', () => { if (phones && phones.running && !quitting) return; app.quit(); });
 app.on('will-quit', () => { if (phones) phones.stop(); });
