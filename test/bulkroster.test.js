@@ -3,8 +3,8 @@
 // change, supervisors only their own team, and former staff kept off the roster (and off the Staff list by default).
 // Run with: npm test
 const { test, before, after } = require('node:test');
+const { startServer } = require('./start-server');
 const assert = require('node:assert');
-const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -21,11 +21,7 @@ async function call(method, url, body, cookie) {
   return { status: res.status, data, headers: res.headers, cookie: (res.headers.get('set-cookie') || '').split(';')[0] };
 }
 before(async () => {
-  server = spawn(process.execPath, ['--no-warnings', path.join(__dirname, '..', 'server.js')], {
-    env: { ...process.env, PORT, DATA_DIR, APPDATA: path.join(DATA_DIR, 'appdata'), ADMIN_PASSWORD: 'AdminPass123', RIYESER_DEMO_FILE: path.join(DATA_DIR, 'no-demo.json'), RIYESER_DEMO: '', RIYESER_DOCS: '', DESKTOP: '' }, stdio: 'ignore',
-  });
-  for (let i = 0; i < 50; i++) { try { await fetch(B + '/api/public/info'); return; } catch { await new Promise(r => setTimeout(r, 100)); } }
-  throw new Error('Server did not start');
+  server = await startServer(B + '/api/public/info', { ...process.env, PORT, DATA_DIR, APPDATA: path.join(DATA_DIR, 'appdata'), ADMIN_PASSWORD: 'AdminPass123', RIYESER_DEMO_FILE: path.join(DATA_DIR, 'no-demo.json'), RIYESER_DEMO: '', RIYESER_DOCS: '', DESKTOP: '' });
 });
 after(async () => {
   if (server.exitCode === null) await new Promise((r) => { server.once('exit', r); server.kill(); setTimeout(r, 5000); });
@@ -312,5 +308,5 @@ test('Staff list: former staff hidden by default ("Current staff"), a remembered
 test('the desktop build packs rosterbulk.js and the page loads rosterbulk.js', () => {
   assert.match(fs.readFileSync(path.join(__dirname, '..', 'desktop', 'prepare.js'), 'utf8'), /'rosterbulk\.js'/);
   assert.match(fs.readFileSync(path.join(__dirname, '..', 'public', 'staff.html'), 'utf8'), /<script src="\/rosterbulk\.js"><\/script>/);
-  assert.equal(require('../package.json').version, '2.10.0');
+  assert.equal(require('../package.json').version, '2.11.0');
 });
