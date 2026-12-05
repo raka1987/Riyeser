@@ -46,3 +46,26 @@ test('Payroll’s Help menu has Updates…, the window can only ask about update
   assert.equal(C.menuLabel({ dot: true, latest: '2.5.0' }), 'Updates… (2.5.0 is ready)');
   assert.equal(C.menuLabel({ dot: false }), 'Updates…');
 });
+
+test('a pay run in progress: no Update now, "Update after I close Payroll", and Central is told too', async () => {
+  const main = fs.readFileSync(path.join(__dirname, '..', 'desktop', 'main.js'), 'utf8');
+  assert.match(main, /busy: 'payrun', message: 'Finish or save the pay run first/);
+  assert.match(main, /later: 'Update after I close Payroll'/);
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'public', 'staff.js'), 'utf8'), /window\.__riyeserPayRunOpen = \(\) => !!document\.getElementById\('pr-final'\)/);
+  const html = P.renderBusy({ name: 'Riyeser Payroll' }, 'Finish or save the pay run first.', 'Update after I close Payroll');
+  assert.match(html, /Before Riyeser Payroll updates/); assert.match(html, /Update after I close Payroll/); assert.doesNotMatch(html, /Update now/);
+  // the window's handlers: the pay run check is what "unsaved" answers, and Update now's request carries busy: payrun
+  const appData = fs.mkdtempSync(path.join(os.tmpdir(), 'pay-upd-')); const h = {};
+  C.register((n, fn) => { h[n] = fn; }, { id: 'payroll', name: 'Riyeser Payroll', version: '2.4.0', appData, shell: {}, later: 'Update after I close Payroll',
+    unsaved: async () => ({ busy: 'payrun', message: 'Finish or save the pay run first.' }) });
+  assert.equal(await h['updates:unsaved'](), 'Finish or save the pay run first.');
+  assert.equal((await h['updates:status']()).later, 'Update after I close Payroll');
+  const dir = path.join(appData, 'Riyeser', 'updates'); const f = path.join(dir, 'request-payroll.json');
+  const asked = h['updates:ask']('now');
+  for (let i = 0; i < 50 && !fs.existsSync(f); i++) await new Promise((ok) => setTimeout(ok, 20));
+  const q = JSON.parse(fs.readFileSync(f, 'utf8'));
+  assert.equal(q.busy, 'payrun');
+  fs.writeFileSync(path.join(dir, 'reply-payroll.json'), JSON.stringify({ v: 1, id: 'payroll', nonce: q.nonce, ok: false, state: 'busy', message: 'Finish or save the pay run first, or choose Update after I close Payroll.' }));
+  const r = await asked;
+  assert.equal(r.state, 'busy'); assert.equal(r.message, 'Finish or save the pay run first.'); assert.equal(r.later, 'Update after I close Payroll');
+});

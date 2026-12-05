@@ -1916,3 +1916,7 @@ async function drawExport(runs) {
     go.disabled = false;
   };
 }
+
+// Help → Updates (the Windows program): a pay run shown but not finalised yet is work in progress (nothing is saved
+// until "Finalise pay run"), so Riyeser Central's Update now waits and offers "Update after I close Payroll"
+window.__riyeserPayRunOpen = () => !!document.getElementById('pr-final');

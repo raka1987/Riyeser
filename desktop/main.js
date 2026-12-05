@@ -98,7 +98,14 @@ const UPDATES = () => ({ id: 'payroll', name: 'Riyeser Payroll', version: app.ge
 const signedInAs = () => (win && !win.isDestroyed() ? win.webContents.executeJavaScript("fetch('/api/auth/me',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(d=>d&&d.user?{role:d.user.role,name:d.user.name}:null).catch(()=>null)", true) : Promise.resolve(null));
 updates.register((name, fn) => ipcMain.handle(name, async (_e, ...args) => { try { return { ok: true, data: await fn(...args) }; } catch (e) { return { ok: false, error: e.message }; } }),
   { ...UPDATES(), shell, admin: async () => ((await signedInAs()) || {}).role === 'admin', by: async () => ((await signedInAs()) || {}).name || '',
-    windows: () => [], onClosing: () => { if (win && !win.isDestroyed()) win.destroy(); app.quit(); } });
+    // a pay run shown but not finalised is only on the screen (a pay run is saved when it's finalised): no Update now
+    unsaved: async () => {
+      if (!win || win.isDestroyed()) return null;
+      const open = await win.webContents.executeJavaScript('typeof window.__riyeserPayRunOpen === "function" && window.__riyeserPayRunOpen()', true).catch(() => false);
+      return open ? { busy: 'payrun', message: 'Finish or save the pay run first. A pay run is only saved when it\'s finalised, so updating now would lose it.' } : null;
+    },
+    later: 'Update after I close Payroll',
+    onClosing: () => { if (win && !win.isDestroyed()) win.destroy(); app.quit(); } });
 ipcMain.handle('riyser:pdf', async (e, html, title, folder) => ({ file: await savePdf(String(html || ''), title, folder) }));
 ipcMain.handle('riyser:pickFolder', async () => {
   const r = await dialog.showOpenDialog(win, { title: 'Save the payslips in…', defaultPath: PAYSLIPS, properties: ['openDirectory', 'createDirectory'] });
