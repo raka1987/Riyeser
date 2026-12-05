@@ -113,3 +113,15 @@ def test_a_refund_needs_a_reason_too(nz):
     r = a.post(f"/pos/sale/{sid}/refund", json={**body, "reason": "Faulty item"})
     assert r.get_json()["ok"]
     assert q(nz, "SELECT reason FROM pos_refunds WHERE sale_id=?", sid)[0][0] == "Faulty item"
+
+
+# ------------------------------------------------------------ 6. the programs' icons are the website's
+def test_in_app_icons_are_the_websites():
+    """riyeser/static/icons are copies of the website's (website/assets/icons, from website/icons.mjs on
+    module/desk-assistant). 2.14.0 still had Link's old phone handset and Payroll in orange instead of navy."""
+    import os
+    d = os.path.join(os.path.dirname(__file__), "..", "riyeser", "static", "icons")
+    link = open(os.path.join(d, "link.svg")).read()
+    payroll = open(os.path.join(d, "payroll.svg")).read()
+    assert "M20 11.5c0 4.1-3.6 7.5-8 7.5" in link and "a1.7 1.7 0 0 0-1.7 1.9" not in link   # the chat bubble, no handset
+    assert 'stroke="#1e3a8a"' in payroll and "#b45309" not in payroll                         # navy, as on the website
