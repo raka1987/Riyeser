@@ -502,3 +502,11 @@ table.ot td:nth-child(2) { min-width: 260px; } table.ot td:nth-child(3) { min-wi
 .cc-root .admsec .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .cc-root .tblwrap { overflow-x: auto; }
 @media (max-width: 560px) { #adminbtnt { display: none; } .tb { gap: 8px; padding: 0 12px; } .workh { margin-left: 0; } }
+
+/* easier two-step sign-in (5 Dec 2026): the lock's code step offers "Trust this PC", a backup code and "Email me a code" */
+.lockcard .ts-trust { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; margin: 0 0 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; font-size: 14px; }
+.lockcard .ts-trust input { width: 18px; height: 18px; margin: 1px 0 0; flex: none; accent-color: var(--accent); }
+.lockcard .ts-trust b { display: block; font-weight: 650; } .lockcard .ts-trust small { display: block; color: var(--muted); font-size: 12.5px; line-height: 1.4; margin-top: 2px; }
+.lockcard .ts-trust:has(input:checked) { border-color: var(--accent); }
+.lockcard .ts-alts { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 12px; font-size: 13.5px; }
+.lockcard .linkbtn { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; text-align: left; } .lockcard .linkbtn:hover { text-decoration: underline; }

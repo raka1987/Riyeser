@@ -22,6 +22,7 @@ function stub(sc) {
     .map(([id, name, v], i) => ({ id, name, full: `Riyeser ${name}`, desc: '', status: i < 7 ? 'installed' : 'missing', version: v }));
   const st = { open: false, level: 'none', pending: false, role: null, email: null };
   const state = () => ({ needed: sc.linked, open: !sc.linked || st.open, email: st.email, until: Date.now() + 9e5, idle: 9e5, demo: false, pendingCode: st.pending, level: !sc.linked ? 'local' : !st.open ? 'none' : st.level, role: st.role,
+    code: st.pending ? { windowHours: 8, email: true, backup: true } : null,   // easier two-step: what the code step offers
     perms: st.level === 'viewer' ? sc.viewer.perms : null, accessRole: st.level === 'viewer' ? sc.viewer.role : null });
   const company = sc.linked ? { mode: 'online', name: 'Sample Trading Co', company_code: 'RIY-7K3M-Q2', workspace_id: 'w', your_name: sc.role === 'member' ? 'Mele Tupou' : 'Sam Carter', kind: 'business' } : sc.individual ? null : { mode: 'local', name: 'Sample Trading Co', your_name: 'Sam Carter', kind: 'business' };
   const biz = sc.biz;
@@ -46,7 +47,8 @@ function stub(sc) {
     'admin:state': state, 'admin:touch': state, 'admin:lock': () => { Object.assign(st, { open: false, pending: false, level: 'none', role: null, email: null }); return state(); },
     'admin:unlock': (email) => { if (sc.offline) { if (sc.role === 'member') throw new Error('Can’t reach Riyeser, so it can’t check who you are. Without internet the Control centre only opens for the owner or admin whose Riyeser account is signed in on this PC. Check the internet and try again.');
       Object.assign(st, { open: true, level: 'offline', role: sc.role, email }); return { offline: true }; } st.pending = true; st.email = email; return { needsCode: true }; },
-    'admin:code': (code) => { if (code !== '123456') throw new Error('That code isn’t right.'); if (sc.role === 'member' && !sc.viewer) { st.pending = false; throw new Error('Only Sample Trading Co\'s owner or an admin can open the Control centre.'); }
+    'admin:email-send': () => ({ ok: true, to: 's•••@sampletrading.example' }),
+    'admin:code': (code, opts) => { window.__trust = !!(opts && opts.trust); if (code !== '123456') throw new Error('That code isn’t right.'); if (sc.role === 'member' && !sc.viewer) { st.pending = false; throw new Error('Only Sample Trading Co\'s owner or an admin can open the Control centre.'); }
       Object.assign(st, { open: true, pending: false, level: sc.viewer ? 'viewer' : 'full', role: sc.role }); return state(); },
     'admin:business': () => (st.level === 'viewer' ? { online: true, viewer: true, business: { name: biz.business.name, country: biz.business.country }, me: { id: 'u-alex', name: 'Alex Morgan', email: 'alex@sampletrading.example', role: 'member' }, people: null, pcs: null, shops: sc.viewer.shops, accessControl: null }
       : st.level === 'offline' ? { online: false, me: { email: st.email, role: st.role } } : { online: true, ...biz, me: { ...biz.me, role: sc.role }, billing: sc.role === 'owner' ? biz.billing : null }),
@@ -57,7 +59,7 @@ function stub(sc) {
 }
 const SIZES = [[1366, 768], [1280, 720], [390, 844]];
 const PAGES = [['overview', ''], ['shops', 'today'], ['shops', 'reports'], ['shops', 'stock'], ['shops', 'pcs'], ['shops', 'sync'], ['people', 'access'], ['people', 'everyone'], ['people', 'requests'], ['applications', 'plan'], ['applications', 'thispc'], ['communications', 'overview'], ['communications', 'extensions'], ['communications', 'phones'], ['communications', 'groups'], ['communications', 'calls'],
-  ['devices', 'pcs'], ['devices', 'updates'], ['devices', 'backups'], ['security', 'overview'], ['security', 'audit'], ['monitoring', ''], ['billing', ''], ['settings', 'organisation'], ['settings', 'branches'], ['settings', 'online'], ['settings', 'thispc'], ['settings', 'view']]
+  ['devices', 'pcs'], ['devices', 'updates'], ['devices', 'backups'], ['security', 'overview'], ['security', 'signin'], ['security', 'audit'], ['monitoring', ''], ['billing', ''], ['settings', 'organisation'], ['settings', 'branches'], ['settings', 'online'], ['settings', 'thispc'], ['settings', 'view']]
   .filter(([s]) => CC.sections({ admin: true, owner: true, biz: true, host: 'central' }).some((x) => x.id === s));   // Communications is hidden while Link Office is redesigned (3 Dec 2026)
 const MENU = CC.sections({ admin: true, owner: true, biz: true, host: 'central' }).map((x) => x.label);
 /** Nothing wider than the window, no page scrolling sideways, no text cut off (ellipsis and boxes that scroll by themselves are fine). */
@@ -100,7 +102,17 @@ const go = (pg, s, t) => pg.evaluate(([s, t]) => window.RiyeserCentralHome.contr
     await pg.fill('#admunf [name=password]', 'pw'); await pg.click('#admunf .btn:not(.s)'); await pg.waitForSelector('#admcode');
     await pg.fill('#admcode', '000000'); await pg.click('#admcodef .btn:not(.s)'); await pg.waitForSelector('#cclockv .werr');
     check(await pg.isHidden('#ccroot'), `${tag}: a wrong code opens nothing`);
+    // easier two-step: "Trust this PC for 30 days", a backup code and "Email me a code" on the code step
+    check(await pg.isVisible('#admtrust') && /8 hours/.test(await pg.textContent('.ts-trust')), `${tag}: the code step offers Trust this PC (8 hours)`);
+    check(await pg.isVisible('[data-admmode="backup"]') && await pg.isVisible('[data-admmode="email"]'), `${tag}: backup code and Email me a code`);
+    check(await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${tag}: the code step: no sideways scroll`);
+    if (out) await pg.screenshot({ path: path.join(out, `central-code-trust-${tag}.png`) });
+    await pg.click('[data-admmode="email"]'); await pg.waitForFunction(() => /emailed a code to s•••@sampletrading\.example/.test(document.querySelector('#admsay').textContent));
+    check(!(await pg.$('#admtrust')), `${tag}: no Trust with an emailed code`);
+    if (out) await pg.screenshot({ path: path.join(out, `central-email-code-${tag}.png`) });
+    await pg.click('[data-admmode="app"]'); await pg.waitForSelector('#admtrust'); await pg.check('#admtrust');
     await pg.fill('#admcode', '123456'); await pg.click('#admcodef .btn:not(.s)'); await pg.waitForSelector('#ccroot:not([hidden]) h1'); await pg.waitForTimeout(250);
+    check(await pg.evaluate(() => window.__trust === true), `${tag}: the tick reaches the main process`);
     for (const [s, t] of PAGES) {
       await go(pg, s, t); await pg.waitForTimeout(120);
       const got = await pg.evaluate(() => [document.querySelector('#ccroot').dataset.sec, (document.querySelector('#ccbody h1') || {}).textContent]);

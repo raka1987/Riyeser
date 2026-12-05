@@ -988,7 +988,7 @@ function ccModel() {
 }
 if (CCX.setIcons) CCX.setIcons((k) => `icons/${k}.svg`);   // Option 1 icons, shipped with Central (renderer/icons)
 const ccApi = Object.fromEntries(['setAccess', 'removePerson', 'decideJoin', 'removePc', 'billingQuote', 'paypalSubscribe', 'paypalCancel', 'personInvite', 'personInviteCancel', 'setPersonAccess', 'personInviteEmail', 'personInviteResend',
-  'shopsAck', 'siteSave', 'groupSave', 'pcJoin', 'pcLeave', 'accessRoleSave', 'accessPersonSave'].map((n) => [n, (args) => bridge.call('admin:act', n, args || {})]));
+  'shopsAck', 'siteSave', 'groupSave', 'pcJoin', 'pcLeave', 'accessRoleSave', 'accessPersonSave', 'twoStepPolicySave', 'twoStepSeen'].map((n) => [n, (args) => bridge.call('admin:act', n, args || {})]));
 ccApi.openManage = () => bridge.call('admin:act', 'openManage', { sandbox: !!(adm.biz && adm.biz.billing && adm.biz.billing.manageUrl === 'sandbox') });
 const cc = CCX.create($('#ccroot'), {
   model: ccModel, ctx: ccCtx,
@@ -1077,13 +1077,34 @@ function renderLockView(err = '') {
   const email = co.role === 'owner' || co.role === 'admin' ? co.signedIn || '' : '';
   const biz = (co.company && co.company.name) || 'this business';
   if (s.pendingCode || adm.step === 'code') {
-    box.innerHTML = `<div class="lockcard"><div class="lockic" aria-hidden="true">${icon('lock', 24)}</div><h2>Type your two-step code</h2><p class="lbl">Open your authenticator app and type the 6 numbers for Riyeser.</p>
-      <form id="admcodef"><label class="wf"><span>Code</span><input name="code" id="admcode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required></label>
-      ${s.demo ? '<p class="lbl">Demo mode: the code is <b>123456</b>.</p>' : ''}${err ? `<div class="werr" role="alert">${esc(err)}</div>` : ''}
+    // easier two-step: the app's code (with "Trust this PC for 30 days"), a backup code, or "Email me a code"
+    const c = s.code || { windowHours: 8, email: false, backup: true }; const mode = adm.codeMode || 'app';
+    const H = { app: ['Type your two-step code', 'Open your authenticator app and type the 6 numbers for Riyeser.'], backup: ['Use a backup code', 'Type one of the backup codes you saved when you turned two-step sign-in on. Each one works once.'],
+      email: ['Type the emailed code', adm.emailNote || 'Sending a code to your email…'] }[mode];
+    const win = { 8: '8 hours', 24: '1 day', 168: '7 days' }[c.windowHours] || `${c.windowHours} hours`;
+    const alt = (m, t) => (m === mode ? '' : `<button type="button" class="linkbtn" data-admmode="${m}">${t}</button>`);
+    box.innerHTML = `<div class="lockcard"><div class="lockic" aria-hidden="true">${icon('lock', 24)}</div><h2>${esc(H[0])}</h2><p class="lbl" id="admsay">${esc(H[1])}</p>
+      <form id="admcodef">${mode === 'app' ? '<label class="wf"><span>Code</span><input name="code" id="admcode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required></label>'
+        : mode === 'backup' ? '<label class="wf"><span>Backup code</span><input name="code" id="admcode" autocomplete="off" spellcheck="false" maxlength="12" placeholder="xxxxx-xxxxx" required></label>'
+        : '<label class="wf"><span>Code from the email</span><input name="code" id="admcode" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required></label>'}
+      ${mode !== 'email' && c.windowHours > 0 && c.backup ? `<label class="ts-trust"><input type="checkbox" id="admtrust"${adm.trustTick ? ' checked' : ''}><span><b>Trust this PC for 30 days</b><small>No code on this PC for ${esc(win)} after each code. Only on a PC that’s yours.</small></span></label>` : ''}
+      ${c.backup ? `<div class="ts-alts">${alt('app', 'Use my authenticator app')}${alt('backup', 'Use a backup code')}${c.email ? alt('email', 'Can’t use your app? Email me a code') : ''}${mode === 'email' ? '<button type="button" class="linkbtn" data-admresend>Send another</button>' : ''}</div>` : ''}
+      ${s.demo ? '<p class="lbl">Demo mode: the code is <b>123456</b>, a backup code <b>demo2-codes</b>, the emailed code <b>246810</b>.</p>' : ''}${err ? `<div class="werr" role="alert">${esc(err)}</div>` : ''}
       <div class="wrow"><button type="button" class="btn s" data-admback>Back</button><button class="btn">Unlock</button></div></form></div>`;
     $('#admcode').focus();
-    $('#admcodef').onsubmit = (e) => { e.preventDefault(); const c = $('#admcode').value; safe(async () => {
-      try { adm.state = await bridge.call('admin:code', c); adm.step = null; adm.biz = null; adm.msg = ''; renderAdmin(true); await admBiz(true); renderAdmin(); } catch (x) { renderLockView(x.message); } }); };
+    const tr = $('#admtrust'); if (tr) tr.onchange = () => { adm.trustTick = tr.checked; };
+    const sendEmail = () => safe(async () => { adm.emailNote = 'Sending a code to your email…'; try { const r = await bridge.call('admin:email-send'); adm.emailNote = `We’ve emailed a code to ${r && r.to ? r.to : 'your email'}. It works for 10 minutes. Not there? Check the junk folder.`; renderLockView(); }
+      catch (x) { adm.emailNote = 'The email wasn’t sent.'; renderLockView(x.message); } });
+    box.querySelectorAll('[data-admmode]').forEach((x) => { x.onclick = () => { adm.codeMode = x.dataset.admmode; if (adm.codeMode === 'email') { adm.emailNote = ''; renderLockView(); sendEmail(); } else renderLockView(); }; });
+    const rs = box.querySelector('[data-admresend]'); if (rs) rs.onclick = sendEmail;
+    $('#admcodef').onsubmit = (e) => { e.preventDefault(); const v = $('#admcode').value; const trust = !!($('#admtrust') || {}).checked; safe(async () => {
+      try {
+        let r;
+        if (mode === 'backup') r = await bridge.call('admin:backup', v); else if (mode === 'email') r = await bridge.call('admin:email-code', v); else r = await bridge.call('admin:code', v, { trust });
+        adm.state = r; adm.step = null; adm.biz = null; adm.msg = ''; adm.codeMode = null; adm.emailNote = ''; adm.trustTick = false; renderAdmin(true);
+        if (mode === 'backup' && r && r.left != null) toast(`Backup code used. ${r.left === 1 ? '1 backup code is' : `${r.left} backup codes are`} left.${r.left <= 3 ? ' Make new ones in Riyeser Link Chat (Settings → Sign-in and security).' : ''}`);
+        await admBiz(true); renderAdmin();
+      } catch (x) { renderLockView(x.message); } }); };
     return;
   }
   box.innerHTML = `<div class="lockcard"><div class="lockic" aria-hidden="true">${icon('lock', 24)}</div><h2>The Control centre is locked</h2>
@@ -1099,7 +1120,9 @@ function renderLockView(err = '') {
       const r = await bridge.call('admin:unlock', String(x.get('email') || ''), String(x.get('password') || ''));
       adm.state = await bridge.call('admin:state'); adm.msg = '';
       if (r && r.offline) { adm.step = null; adm.biz = { online: false }; adm.bizAt = Date.now(); toast('No internet: showing this PC’s sections only.'); renderAdmin(true); return; }
-      adm.step = 'code'; renderLockView();
+      // easier two-step: a trusted PC inside its window (or two-step made optional for admins) opens without a code
+      if (r && r.opened) { adm.step = null; adm.biz = null; renderAdmin(true); if (r.trusted) toast('Unlocked: this PC is trusted, so no code was needed.'); await admBiz(true); renderAdmin(); return; }
+      adm.step = 'code'; adm.codeMode = null; renderLockView();
     } catch (z) { renderLockView(z.message); } }); };
 }
 const kv = (k, v) => `<div class="kv"><span>${esc(k)}</span><b>${v}</b></div>`;
@@ -1189,7 +1212,7 @@ setInterval(async () => {
 $('#ccv').addEventListener('click', (e) => {
   if (e.target.closest('[data-close]')) { closeAdmin(); $('#adminbtn').focus(); return; }
   if (e.target.closest('[data-admlock]')) { admLock(); return; }
-  if (e.target.closest('[data-admback]')) { adm.step = null; safe(async () => { await bridge.call('admin:lock'); adm.state = await bridge.call('admin:state'); adm.msg = ''; renderAdmin(); }); return; }
+  if (e.target.closest('[data-admback]')) { adm.step = null; adm.codeMode = null; adm.emailNote = ''; safe(async () => { await bridge.call('admin:lock'); adm.state = await bridge.call('admin:state'); adm.msg = ''; renderAdmin(); }); return; }
   if (e.target.closest('[data-advshow]')) { safe(async () => { await setChecklistHidden(false); renderAdminSection('advanced'); }); }
 });
 

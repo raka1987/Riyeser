@@ -17,10 +17,18 @@
 // Every read and every change goes to Riyeser's server with the unlocked person's own session; the server checks the
 // business, the role and two-step sign-in again each time (team-chat.sql: is_admin, is_owner). Nothing here decides.
 // Demo mode: any email and the code 123456, and made-up people and PCs for Sample Trading Co.
+//
+// Easier two-step sign-in (owner, 5 Dec 2026; team-chat.sql "Easier two-step"): after the password, a PC ticked "Trust
+// this PC for 30 days" opens without a code while it's inside the window the business chose (the server checks; only a
+// SHA-256 of this PC's key is kept there, the key itself is in this PC's store, encrypted with Windows' own protection
+// when it can be); or a backup code; or "Email me a code" once Riyeser sends them. A business whose owner made two-step
+// optional for admins lets an admin without it in with the password. Demo: backup code demo2-codes, emailed code 246810.
+const crypto = require('crypto');
 const CC = require('../renderer/control-centre');
 
 const IDLE_LOCK = 15 * 60 * 1000;
 const DEMO_CODE = '123456';
+const DEMO_BACKUP = 'demo2codes'; const DEMO_EMAIL_CODE = '246810';
 const OFFLINE_NEEDS = 'This needs an internet connection, so Riyeser can check it’s you. Connect, then unlock the Control centre with your two-step code.';
 const uuid = (v) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(v || ''));
 const need = (v, what) => { if (!uuid(v)) throw new Error(`That ${what} doesn’t look right. Close the Control centre and open it again.`); return String(v); };
@@ -37,7 +45,9 @@ class AdminLock {
    * opts: { makeOnline: () => Online (fresh, unsaved), readCompany: () => company.json | null, isDemo: () => bool,
    *   savedRole: () => { ws, email, role } | null (what Riyeser last said about the account signed in on this PC),
    *   deviceId: () => this PC's id, openExternal: (url) => void, now,
-   *   shopJoin: (handover) => Promise: hands this PC's shop and sync key to the program with the company file (multi-shop) }
+   *   shopJoin: (handover) => Promise: hands this PC's shop and sync key to the program with the company file (multi-shop),
+   *   trust: { get(email) -> { token, id } | null, set(email, { token, id }), del(email) }: this PC's trusted-device keys,
+   *   pcName: () => this PC's name (shown in the person's trusted devices) }
    */
   constructor(opts = {}) {
     Object.assign(this, opts);
@@ -57,7 +67,11 @@ class AdminLock {
     const needed = this.needed();
     if (this.admin && !this.isDemoNow() && this.admin.demo) this.admin = null;   // demo unlock ends with demo mode
     const a = this.admin;
+    const pi = this.pending || {};
     return { needed, open: !needed || !!a, email: a ? a.email : null, until: a ? a.until : null, idle: IDLE_LOCK, demo: this.isDemoNow(), pendingCode: !!this.pending,
+      // what the code step offers (easier two-step): trust this PC (unless the business wants a code every time), email codes
+      code: this.pending ? { windowHours: pi.windowHours == null ? 8 : pi.windowHours, email: !!pi.emailCodes, backup: pi.backup !== false } : null,
+      via: a && a.via ? a.via : null,
       // 'full': signed in with two-step; 'offline': this PC only; 'none': locked; 'local': a PC with no online business
       // 'viewer': not the owner or an admin, but People → Access lets them see the shops (or manage people): Shops only
       level: !needed ? 'local' : !a ? 'none' : a.offline ? 'offline' : a.viewer ? 'viewer' : 'full', role: a ? a.role || null : null,
@@ -80,14 +94,34 @@ class AdminLock {
   /** Step 1: the Riyeser account's email and password. Two-step sign-in has to be on for it. */
   async unlock(email, password) {
     email = String(email || '').trim();
-    if (this.isDemoNow()) { this.pending = { demo: true, email: email || 'sam@sampletrading.example' }; return { needsCode: true, demo: true }; }
+    if (this.isDemoNow()) {
+      this.pending = { demo: true, email: email || 'sam@sampletrading.example', windowHours: 8, emailCodes: true, backup: true };
+      if (this.demoTrusted) { this.demoOpen(this.pending, 'device'); return { opened: true, trusted: true, demo: true }; }   // demo: remembered in memory only
+      return { needsCode: true, demo: true };
+    }
     if (!email || !password) throw new Error('Type the email and password of the business\'s owner or an admin.');
     const o = this.makeOnline();
     let r;
     try { r = await o.signIn(email, String(password || '')); }
     catch (e) { if (e && e.status === 0) return this.unlockOffline(email); throw e; }
-    if (!r || !r.needsCode) { o.signOut(); this.pending = null; throw new Error('The Control centre needs two-step sign-in on that Riyeser account. Turn it on in Riyeser Link (your name → Two-step sign-in), then try again.'); }
+    if (!r || !r.needsCode) {
+      // the owner made two-step optional for admins (and this person hasn't turned it on): in with the password
+      const c = this.readCompany ? this.readCompany() : null;
+      const pol = c && c.workspace_id && o.rpc ? await o.rpc('two_step_policy_get', { ws: c.workspace_id }).catch(() => null) : null;
+      if (pol && pol.admins_required === false) { this.pending = { online: o, email: r ? r.email : email }; await this.finish(this.pending, 'password'); return { opened: true }; }
+      o.signOut(); this.pending = null; throw new Error('The Control centre needs two-step sign-in on that Riyeser account. Turn it on in Riyeser Link (your name → Two-step sign-in), then try again.');
+    }
     this.pending = { online: o, email: r.email };
+    // a trusted PC inside its window: no code (the server checks the window and that the key is this person's)
+    const st = o.rpcPending ? await o.rpcPending('two_step_status', {}).catch(() => null) : null;
+    if (st && typeof st === 'object' && st.rules) Object.assign(this.pending, { windowHours: Number(st.rules.window_hours), emailCodes: !!st.email_available, backup: true });
+    else this.pending.backup = !!st;   // an older database: just the app's code
+    const t = this.trust && this.trust.get(r.email);
+    if (t && t.token && o.rpcPending) {
+      const u = await o.rpcPending('two_step_use_device', { token: t.token }).catch(() => null);
+      if (u && u.ok) { o.acceptPending(); await this.finish(this.pending, 'device'); return { opened: true, trusted: true }; }
+      if (u && u.why === 'not_trusted') this.trust.del(r.email);
+    }
     return { needsCode: true };
   }
   /** No internet: "this PC only", and only for the owner or admin whose Riyeser account is signed in on this PC. */
@@ -99,16 +133,55 @@ class AdminLock {
     this.admin = { offline: true, email: saved.email, ws: c.workspace_id, role: saved.role, until: this.now() + IDLE_LOCK };
     return { offline: true };
   }
-  /** Step 2: the 6-digit code. Then: is this person the owner or an admin of this PC's business? */
-  async unlockCode(code) {
+  /** Step 2: the 6-digit code (trust: "Trust this PC for 30 days" was ticked). Then: owner or admin of this PC's business? */
+  async unlockCode(code, opts = {}) {
     const p = this.pending; if (!p) throw new Error('Sign in again.');
     if (p.demo) {
       if (String(code || '').replace(/\s+/g, '') !== DEMO_CODE) throw new Error('That code isn\'t right. In demo mode the code is 123456.');
-      this.pending = null; this.demoData = CC.sample(this.now());
-      this.admin = { email: this.demoData.me.email, name: this.demoData.me.name, role: 'owner', demo: true, until: this.now() + IDLE_LOCK };
-      return this.state();
+      if (opts.trust) this.demoTrusted = true;
+      return this.demoOpen(p, 'app');
     }
     await p.online.verifyCode(code);
+    // trusted: this PC's key goes to Riyeser (only its SHA-256 is kept); a PC already trusted starts its window again
+    const had = this.trust && this.trust.get(p.email);
+    if (this.trust && (opts.trust || had) && p.online.rpc) {
+      const token = (had && had.token) || crypto.randomBytes(32).toString('hex');
+      try { const r = await p.online.rpc('two_step_trust_device', { token, label: `Riyeser Central on ${(this.pcName && this.pcName()) || 'this PC'}` }); this.trust.set(p.email, { token, id: (r && r.id) || null }); }
+      catch { if (had) this.trust.del(p.email); }
+    }
+    return this.finish(p, 'app');
+  }
+  /** "Use a backup code" (after the password). Says how many are left. */
+  async unlockBackup(code) {
+    const p = this.pending; if (!p) throw new Error('Sign in again.');
+    if (p.demo) {
+      if (String(code || '').toLowerCase().replace(/[^a-z0-9]/g, '') !== DEMO_BACKUP) throw new Error('That backup code isn’t right. In demo mode it’s demo2-codes.');
+      const st = this.demoOpen(p, 'backup'); return { ...st, left: 6 };
+    }
+    const r = await p.online.rpcPending('two_step_use_backup', { code: String(code || '') });
+    if (!r || !r.ok) throw new Error((r && r.error) || 'That backup code isn’t right.');
+    p.online.acceptPending(); const st = await this.finish(p, 'backup'); return { ...st, left: r.left };
+  }
+  /** "Can't use your app? Email me a code": sent straight away (the server decides whether this person may). */
+  async emailSend() {
+    const p = this.pending; if (!p) throw new Error('Sign in again.');
+    if (p.demo) return { ok: true, to: 's•••@sampletrading.example' };
+    return p.online.emailCode();
+  }
+  async unlockEmail(code) {
+    const p = this.pending; if (!p) throw new Error('Sign in again.');
+    if (p.demo) { if (String(code || '').replace(/\D/g, '') !== DEMO_EMAIL_CODE) throw new Error('That code isn’t right. In demo mode the emailed code is 246810.'); return this.demoOpen(p, 'email'); }
+    const r = await p.online.rpcPending('two_step_email_verify', { code: String(code || '') });
+    if (!r || !r.ok) throw new Error((r && r.error) || 'That code isn’t right.');
+    p.online.acceptPending(); return this.finish(p, 'email');
+  }
+  demoOpen(p, via) {
+    this.pending = null; this.demoData = CC.sample(this.now());
+    this.admin = { email: this.demoData.me.email, name: this.demoData.me.name, role: 'owner', demo: true, via, until: this.now() + IDLE_LOCK };
+    return this.state();
+  }
+  /** Signed in (and unlocked, one way or another): is this person the owner or an admin of this PC's business? */
+  async finish(p, via) {
     const c = this.readCompany ? this.readCompany() : null;
     if (!c || !c.workspace_id) { this.pending = null; throw new Error('This PC isn\'t linked to a business.'); }
     const rows = await p.online.memberships().catch(() => []);
@@ -120,14 +193,14 @@ class AdminLock {
       const perms = (acc && acc.me && acc.me.perms) || {};
       if (perms.reports || perms.people) {
         this.pending = null;
-        this.admin = { online: p.online, email: p.email, name: me.display_name || '', userId: user.id || null, ws: c.workspace_id, role: me.role, viewer: true,
+        this.admin = { online: p.online, email: p.email, name: me.display_name || '', userId: user.id || null, ws: c.workspace_id, role: me.role, viewer: true, via,
           perms: Object.fromEntries(CC.PERMS.map(([k]) => [k, !!perms[k]])), accessRole: acc.me.role || 'cashier', until: this.now() + IDLE_LOCK };
         return this.state();
       }
     }
     if (!me || !['owner', 'admin'].includes(me.role)) { this.pending = null; p.online.signOut(); throw new Error(`Only ${c.name || 'the business'}'s owner, an admin, or someone People → Access lets see the shops can open the Control centre.`); }
     this.pending = null;
-    this.admin = { online: p.online, email: p.email, name: me.display_name || '', userId: user.id || null, ws: c.workspace_id, role: me.role, until: this.now() + IDLE_LOCK };
+    this.admin = { online: p.online, email: p.email, name: me.display_name || '', userId: user.id || null, ws: c.workspace_id, role: me.role, via, until: this.now() + IDLE_LOCK };
     return this.state();
   }
 
@@ -141,7 +214,9 @@ class AdminLock {
     if (!s.open) throw new Error('Unlock the Control centre first: an owner or admin signs in with two-step sign-in.');
     this.touch();
     const a = this.admin;
-    if (this.isDemoNow() || (a && a.demo)) { if (!this.demoData) this.demoData = CC.sample(this.now()); const dd = JSON.parse(JSON.stringify(this.demoData)); return { online: true, demo: true, ...dd, seats: CC.sampleSeats(dd, this.now()) }; }
+    if (this.isDemoNow() || (a && a.demo)) { if (!this.demoData) this.demoData = CC.sample(this.now());
+      if (this.demoData.twoStep) this.demoData.twoStep.policy.can_change_now = !(a && a.via && a.via !== 'app');   // the rules need the app's code
+      const dd = JSON.parse(JSON.stringify(this.demoData)); return { online: true, demo: true, ...dd, seats: CC.sampleSeats(dd, this.now()) }; }
     if (!a) return null;                                    // a PC with no online business: only this PC's things
     if (a.offline) return { online: false, me: { email: a.email, role: a.role } };
     if (a.viewer) return this.viewerBusiness(a);
@@ -168,7 +243,9 @@ class AdminLock {
       rpc('shops_overview', { ws: a.ws, day_from: from, day_to: today }), rpc('shops_events', { ws: a.ws, day_from: from, day_to: today }), rpc('shops_stock', { ws: a.ws }),
       rpc('access_overview', { ws: a.ws }),
     ]);
-    return shapeBusiness({ biz, pcs, people, requests, branches, relay, status, groups, lic, audit, tickets, bill, pp, owner, access, invites, seats, shops, shopEvents, shopStock, accessCtl, today, from },
+    // easier two-step: the business's sign-in rules, and emailed-code sign-ins to check (null on an older database)
+    const [tsPolicy, tsAlerts] = await Promise.all([rpc('two_step_policy_get', { ws: a.ws }), rpc('two_step_alerts', { ws: a.ws })]);
+    return shapeBusiness({ biz, pcs, people, requests, branches, relay, status, groups, lic, audit, tickets, bill, pp, owner, access, invites, seats, shops, shopEvents, shopStock, accessCtl, today, from, tsPolicy, tsAlerts },
       { me: { id: a.userId, name: a.name, email: a.email, role: a.role }, ws: a.ws, deviceId: this.deviceId ? this.deviceId() : null, now: this.now() });
   }
 
@@ -272,6 +349,11 @@ class AdminLock {
       case 'relayDeviceRemove': await o.rpc('link_relay_device_remove', { ws, device: need(args.id, 'phone') }); return true;
       case 'relayEnrollCode': return o.rpc('link_relay_enroll_code', { ws, region: String(args.region || '').trim().slice(0, 60), replaces: args.replaces ? String(args.replaces).slice(0, 80) : null, host: null });
       case 'branchCreate': { const n = String(args.name || '').trim().slice(0, 60); if (!n) throw new Error('Type the branch’s name, e.g. Nadi.'); return o.rpc('create_branch', { ws, branch_name: n }); }
+      // easier two-step: the owner's sign-in rules (a real app code and a reason; the server checks both), and "Seen"
+      case 'twoStepPolicySave': {
+        const win = parseInt(args.window, 10); if (![0, 8, 24, 168].includes(win)) throw new Error('Choose how often a trusted PC asks for a code.');
+        return o.rpc('two_step_policy_set', { ws, admins_required: args.required !== false, code_window_hours: win, email_codes: !!args.email, why: String(args.why || '').trim().slice(0, 300) }); }
+      case 'twoStepSeen': await o.rpc('two_step_alert_seen', { ws, alert: parseInt(args.id, 10) || 0 }); return true;
       case 'openManage': await this.openExternal(args.sandbox === true ? 'https://www.sandbox.paypal.com/myaccount/autopay/' : 'https://www.paypal.com/myaccount/autopay/'); return true;
       default: throw new Error('The Control centre can’t do that from here.');
     }
@@ -280,6 +362,14 @@ class AdminLock {
   actDemo(name, args = {}) {
     const d = this.demoData || (this.demoData = CC.sample(this.now()));
     const log = (action, details) => d.audit.unshift({ id: Date.now(), at: new Date(this.now()).toISOString(), actor: d.me.id, action, details });
+    if (name === 'twoStepPolicySave') {
+      const p = d.twoStep.policy; const win = parseInt(args.window, 10); const why = String(args.why || '').trim();
+      if (!p.can_change_now) throw new Error('To change the sign-in rules, type a code from your authenticator app first.');
+      if (![0, 8, 24, 168].includes(win)) throw new Error('Choose how often a trusted PC asks for a code.'); if (why.length < 3) throw new Error('Say why you’re changing it (a few words). It goes in the history.');
+      const was = { ...p }; Object.assign(p, { admins_required: args.required !== false, code_window_hours: win, email_codes: !!args.email, updated_at: new Date(this.now()).toISOString(), updated_by: d.me.name });
+      log('two_step.policy', { admins_required: { was: was.admins_required, now: p.admins_required }, code_window_hours: { was: was.code_window_hours, now: p.code_window_hours }, email_codes: { was: was.email_codes, now: p.email_codes }, why });
+      return { ...p }; }
+    if (name === 'twoStepSeen') { d.twoStep.alerts = d.twoStep.alerts.filter((x) => String(x.id) !== String(args.id)); return true; }
     if (name === 'setAccess') { const p = d.people.find((x) => x.id === args.id); if (!p) throw new Error('That person isn’t in the demo.');
       if (p.role !== 'owner') { p.job = JOB_IDS.includes(args.job) ? args.job : 'staff'; p.role = args.admin ? 'admin' : 'member'; }
       for (const b of d.branches) { b.people = b.people.filter((id) => id !== p.id); if ((args.branches || []).includes(b.id)) b.people.push(p.id); }
@@ -325,7 +415,7 @@ function shapeShops({ shops, shopEvents, shopStock, today, from } = {}) {
 }
 const isoDay = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
-function shapeBusiness({ biz, pcs, people, requests, branches, relay, status, groups, lic, audit, tickets, bill, pp, owner, access, invites, seats, shops, shopEvents, shopStock, accessCtl, today, from } = {}, { me = null, deviceId = null, now = Date.now() } = {}) {
+function shapeBusiness({ biz, pcs, people, requests, branches, relay, status, groups, lic, audit, tickets, bill, pp, owner, access, invites, seats, shops, shopEvents, shopStock, accessCtl, today, from, tsPolicy, tsAlerts } = {}, { me = null, deviceId = null, now = Date.now() } = {}) {
   const arr = (x) => (Array.isArray(x) ? x : null);
   const w = arr(biz) && biz[0];
   const P = arr(people); const D = arr(pcs); const B = arr(branches);
@@ -336,6 +426,7 @@ function shapeBusiness({ biz, pcs, people, requests, branches, relay, status, gr
   } : null;
   return {
     online,
+    twoStep: { policy: tsPolicy && typeof tsPolicy === 'object' && !Array.isArray(tsPolicy) ? tsPolicy : null, alerts: arr(tsAlerts) || [], off: online && !(tsPolicy && typeof tsPolicy === 'object' && !Array.isArray(tsPolicy)) },
     business: w ? { name: w.name || '', code: w.company_code || '', legal_name: w.legal_name || '', tax_number: w.tax_number || '', address: w.address || '', phone: w.phone || '', email: w.email || '', country: w.country || '', require_approval: w.require_approval !== false } : null,
     me,
     people: P && P.map((m) => ({ id: m.user_id, name: m.display_name || 'Someone', role: m.role || 'member', job: m.job_role || 'staff', ext: m.extension == null ? '' : String(m.extension), joined: m.joined_at || null })),
