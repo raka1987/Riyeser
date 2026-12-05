@@ -25,6 +25,7 @@ portal calls the same functions through `team.js` (`api.*`).
 | Monitoring → Your requests | `my_tickets()` | the person; owner/admin for the business's | yes | yes (`api.myTickets`) |
 | Billing | `my_billing(ws)` | the owner only | yes (asked only when the unlocked person is the owner) | yes (`api.myBilling`) |
 | Billing | Edge Function `paypal/status` | signed in | yes (owner only) | yes |
+| Security → Sign-in rules; Needs you | `two_step_policy_get(ws)`, `two_step_alerts(ws)` (easier two-step, 5 Dec 2026) | members / owner-admin | yes | yes |
 
 ## Changes
 
@@ -37,6 +38,8 @@ portal calls the same functions through `team.js` (`api.*`).
 | Price of a plan | `billing_quote(ws, mods, people, billing_period, users, tills, buy_now)` | the owner | `billingQuote` | `api.billingQuote` |
 | Pay with PayPal (also Buy now) | Edge Function `paypal/subscribe` → PayPal's approval page | the owner | `paypalSubscribe` (opens only a `https://www.paypal.com/` or sandbox address) | `api.paypalSubscribe` |
 | Cancel the subscription | Edge Function `paypal/cancel` | the owner | `paypalCancel` | `api.paypalCancel` |
+| Sign-in rules (Security → Sign-in rules) | `two_step_policy_set(ws, admins_required, code_window_hours, email_codes, why)` | the owner, with a real app code (aal2), a reason; written to `audit_log` | `twoStepPolicySave` | `api.tsPolicySet` |
+| "Seen" on an emailed-code sign-in | `two_step_alert_seen(ws, alert)` | owner/admin | `twoStepSeen` | `api.tsAlertSeen` |
 | Report an issue | `support_report(ws, payload)` (scrubbed on the PC and again in the database) | members | existing `support:prepare` / `support:send` | `api.reportIssue` |
 
 Reused on the web through the existing tools (unchanged): `update_company`, `create_branch`, `new_branch_code`,
@@ -48,7 +51,7 @@ the Connections functions, and Supabase's own two-step sign-in.
 
 | Wanted | Why it can't be done today | Smallest change (phase 2) |
 |---|---|---|
-| Who has two-step sign-in on, person by person | `has_two_step(uid)` exists but is revoked from customers (HQ only) | A function for owner/admin that returns it for their own business's members |
+| Who has two-step sign-in on, person by person (staff) | Owners and admins without it are listed now (`two_step_policy_get` → `without`); staff aren't | Extend `without` to every member if the owner wants "Everyone must use it" |
 | Call history for the whole business, calls chart | Recent calls stay on the office PC (`phone-calls.json`, 90 days); the heartbeat deliberately carries no call details | Decide retention first (plan question), then a table the office PC reports to |
 | Backup status and updates waiting for every PC | Each PC only reports its programs and versions (`report_programs`) | Add them to the daily check-in |
 | Install, update, back up, lock a PC from here; bulk actions | No command queue for PCs | A queue like `link_office_commands` |
