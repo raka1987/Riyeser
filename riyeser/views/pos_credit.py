@@ -195,8 +195,8 @@ def return_no_receipt():
         till = valid_till(db, d.get("till_id"))
         reason = str(d.get("reason") or "").strip()[:120]
         if self_approves():
-            if not reason:
-                raise PostingError("Choose a reason.")
+            from .pos import clean_reason
+            reason = clean_reason(reason, "the return")
             appr = self_approval(db, "return", "noreceipt", total, reason)
         else:
             a = use_approval(db, d.get("approval_id"), "return", "noreceipt", min_amount=total)

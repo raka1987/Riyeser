@@ -60,3 +60,56 @@ def test_retail_till_never_mentions_the_other_type(nz):
     # actions are still refused, without naming the other type
     r = a.post("/pos/order", json={"order_type": "dine_in", "table_no": "2", "lines": [{"item_id": nz["w"], "qty": 1}]})
     assert r.status_code == 403 and not OTHER_TYPE.search(r.get_json()["error"])
+
+
+# ------------------------------------------------------------ 3. a void (and a refund) always needs a reason
+from tests.test_pos_p51_fixtures import sell  # noqa: E402
+from tests.test_pos_p51_discounts import staff  # noqa: E402
+
+
+def voided(s, sid):
+    return q(s, "SELECT voided, void_reason, voided_at IS NOT NULL, voided_by FROM pos_sales WHERE id=?", sid)[0]
+
+
+def test_void_needs_a_reason_even_for_a_manager_and_other_needs_words(nz):
+    a = nz["admin"]
+    sid = sell(nz, [{"item_id": nz["w"], "qty": 1}])["sale_id"]
+    for bad in ("", "   ", "Other", "Other: ", "Other: x"):
+        r = a.post(f"/pos/sale/{sid}/void", data={"reason": bad}, headers={"Accept": "application/json"})
+        assert voided(nz, sid)[0] == 0, f"voided with the reason {bad!r}"
+    a.post(f"/pos/sale/{sid}/void", data={"reason": "Other: customer paid twice by mistake"})
+    v = voided(nz, sid)
+    assert v[0] == 1 and v[1] == "Other: customer paid twice by mistake" and v[2] and v[3] == 1
+    # recorded: approvals/void report, the audit trail, sales history, the receipt and today's sales
+    assert q(nz, "SELECT reason FROM pos_approvals WHERE action='void' AND ref=?", str(sid))[0][0] == v[1]
+    assert any(v[1] in r[0] for r in q(nz, "SELECT details FROM audit_log WHERE action='pos_void'"))
+    for page in ("/pos/sales/all", f"/pos/receipt/{sid}/view", "/pos/sales"):
+        assert "customer paid twice by mistake" in a.get(page).get_data(as_text=True), page
+    rep = a.get("/pos/reports").get_data(as_text=True)
+    assert "customer paid twice by mistake" in rep
+
+
+def test_a_cashier_void_still_needs_a_manager_and_keeps_the_reason(nz):
+    cass, _ = staff(nz, "cass", "cashier", "1111")
+    staff(nz, "sam", "supervisor", "9999")
+    sid = sell(nz, [{"item_id": nz["w"], "qty": 1}])["sale_id"]
+    cass.post(f"/pos/sale/{sid}/void", data={"reason": "Wrong item"})
+    assert voided(nz, sid)[0] == 0                                              # Manager approvals → Void a sale
+    r = cass.post("/pos/approve", json={"action": "void", "ref": sid, "reason": "Other", "pin": "9999", "till_id": 1})
+    assert not r.get_json()["ok"] and "other reason" in r.get_json()["error"]
+    a = cass.post("/pos/approve", json={"action": "void", "ref": sid, "reason": "Training/test", "pin": "9999",
+                                        "till_id": 1}).get_json()
+    cass.post(f"/pos/sale/{sid}/void", data={"approval_id": a["approval_id"]})
+    assert voided(nz, sid)[:2] == (1, "Training/test")
+
+
+def test_a_refund_needs_a_reason_too(nz):
+    a = nz["admin"]
+    sid = sell(nz, [{"item_id": nz["w"], "qty": 2}])["sale_id"]
+    line = a.get(f"/pos/sale/{sid}/lines").get_json()["lines"][0]["id"]
+    body = {"lines": {str(line): 1}, "method": "cash", "till_id": 1}
+    r = a.post(f"/pos/sale/{sid}/refund", json=body)
+    assert r.status_code == 400 and "reason" in r.get_json()["error"]
+    r = a.post(f"/pos/sale/{sid}/refund", json={**body, "reason": "Faulty item"})
+    assert r.get_json()["ok"]
+    assert q(nz, "SELECT reason FROM pos_refunds WHERE sale_id=?", sid)[0][0] == "Faulty item"

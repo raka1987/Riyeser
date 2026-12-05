@@ -264,7 +264,8 @@ def on_void(db, sid):
     """A whole sale voided: the event names the sale's own event day, so it comes off the right day's takings."""
     if not enabled(db):
         return None
-    r = db.execute("SELECT p.created_at, p.shift_id, p.till_id, d.number, d.total, d.tax_total, d.date FROM pos_sales p"
+    r = db.execute("SELECT p.created_at, p.shift_id, p.till_id, d.number, d.total, d.tax_total, d.date, p.void_reason"
+                   " FROM pos_sales p"
                    " JOIN documents d ON d.id=p.document_id WHERE p.id=?", (sid,)).fetchone()
     if not r:
         return None
@@ -273,7 +274,7 @@ def on_void(db, sid):
     first = db.execute("SELECT event_id FROM sync_outbox WHERE kind='sale' AND json_extract(payload,'$.sale_id')=?"
                        " ORDER BY seq LIMIT 1", (sid,)).fetchone()
     return record(db, "void", dict(sale_id=sid, number=r[3], total=r[4], tax=r[5], date=r[6], sold_on=sold_on,
-                                   sale_event=first[0] if first else None,
+                                   sale_event=first[0] if first else None, reason=r[7] or "",
                                    till=dict(id=r[2], name=_names(db, "pos_tills").get(r[2], ""))),
                   stamp(db), sold_on)
 

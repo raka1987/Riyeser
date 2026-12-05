@@ -165,13 +165,28 @@ APPROVAL_DEFAULTS = {"method": "either", "discount": True, "discount_limit": 10,
                      "close_limit": 200}
 METHOD_NAMES = {"pin": "PIN only", "either": "Card or PIN", "both": "Card + PIN"}
 REASONS = {
-    "void": ["Wrong item", "Customer changed mind", "Duplicate sale", "Price error", "Training / test sale", "Other"],
+    "void": ["Customer changed mind", "Wrong item", "Price error", "Training/test", "Duplicate sale", "Other"],
     "refund": ["Faulty item", "Customer changed mind", "Wrong item", "Price error", "Other"],
     "return": ["No receipt", "Gift return", "Faulty item", "Customer changed mind", "Other"],
     "discount": ["Damaged item", "Staff discount", "Price match", "Loyal customer", "Other"],
     "close": ["Gave wrong change", "Paid out from the till", "Counting error", "Unknown"],
     "stock": ["Stock is on the shelf, not yet received", "Count is wrong", "Customer order, stock arriving", "Other"],
 }
+# 2.14.1 (the owner): voids, refunds and returns always need a reason, also for someone who approves their own.
+# "Other" needs a few words: the reason is then "Other: <the words>".
+NEED_REASON = ("void", "refund", "return")
+
+
+def clean_reason(raw, what="this"):
+    """The reason as it is recorded, or a PostingError in plain words."""
+    r = " ".join(str(raw or "").split())[:120]
+    if not r:
+        raise PostingError(f"Choose a reason for {what}.")
+    if r.lower().rstrip(":") == "other" or (r.lower().startswith("other:") and len(r[6:].strip()) < 3):
+        raise PostingError("Say what the other reason is, in a few words.")
+    return r
+
+
 APPROVAL_TTL = timedelta(minutes=10)
 MAX_FAILS = 3
 
@@ -269,6 +284,8 @@ def approve():
         reason = str(d.get("reason") or "").strip()[:120]
         if not reason:
             raise PostingError("Choose a reason.")
+        if action in NEED_REASON:
+            reason = clean_reason(reason)
         if _fails(db, g.user["id"]) >= MAX_FAILS:
             raise PostingError("Too many wrong tries. Wait 5 minutes, then try again.")
         rules = approval_rules(db)
@@ -1761,7 +1778,7 @@ def sales_history():
         Col("refunded", "Refunded", "num")],
         sort="created_at", dir="desc", date_col="date", search=("number", "cname"), search_hint="Receipt or customer",
         choices=choices, noun="sales"))
-    rows = lst.fetch(db, "SELECT p.id, p.document_id, p.method, p.voided, p.created_at, p.till_id, d.number, d.date,"
+    rows = lst.fetch(db, "SELECT p.id, p.document_id, p.method, p.voided, p.void_reason, p.created_at, p.till_id, d.number, d.date,"
                          " d.total, d.tax_total, c.name cname, t.name till_name,"
                          " COALESCE((SELECT SUM(amount) FROM pos_refunds f WHERE f.sale_id=p.id), 0) refunded"
                          " FROM pos_sales p JOIN documents d ON d.id=p.document_id JOIN contacts c ON c.id=d.contact_id"
@@ -1782,9 +1799,9 @@ def void(sid):
         raise PostingError("This sale is already voided.")
     if db.execute("SELECT 1 FROM pos_refunds WHERE sale_id=?", (sid,)).fetchone():
         raise PostingError("Part of this sale was refunded, so it can't be voided. Refund the rest instead.")
-    reason = (request.form.get("reason") or "").strip()[:120]
-    if self_approves():
-        self_approval(db, "void", sid, s["total"], reason or "Voided by manager")
+    if self_approves():   # 2.14.1: a reason every time, also for a manager voiding their own
+        reason = clean_reason(request.form.get("reason"), "voiding the sale")
+        self_approval(db, "void", sid, s["total"], reason)
     else:
         reason = use_approval(db, request.form.get("approval_id"), "void", sid)["reason"]
     if db.execute("SELECT 1 FROM pos_terminal_txns WHERE sale_id=? AND kind='payment' AND status='approved'",
@@ -1795,8 +1812,9 @@ def void(sid):
     for pid in pids or ([s["payment_id"]] if s["payment_id"] else []):  # a free sale (M28) has no payment
         void_payment(db, pid)
     void_document(db, s["document_id"])
-    db.execute("UPDATE pos_sales SET voided=1 WHERE id=?", (sid,))
-    audit(db, "pos_void", f"#{sid}: {reason}")
+    db.execute("UPDATE pos_sales SET voided=1, void_reason=?, voided_at=?, voided_by=? WHERE id=?",
+               (reason, _now(), g.user["id"], sid))
+    audit(db, "pos_void", f"#{sid} {s['number']} by {g.user['username']}: {reason}")
     from .. import multishop
     multishop.on_void(db, sid)
     flash(f"Sale {s['number']} voided: stock returned and the takings reversed.", "ok")
@@ -1912,8 +1930,9 @@ def refund_lines(db, s, d, method, till, exchange=False):
         if not x or x["kind"] != "refund" or x["status"] != "approved" or x["refund_id"] or x["amount"] != total:
             raise PostingError("The card machine hasn't approved this refund (or it is already recorded).")
     reason = str(d.get("reason") or "").strip()[:120]
-    if self_approves():
-        appr = self_approval(db, "refund", sid, total, reason or ("Exchange" if exchange else "Refund by manager"))
+    if self_approves():   # 2.14.1: a refund needs a reason too (an exchange is its own reason)
+        reason = clean_reason(reason or ("Exchange" if exchange else ""), "the refund")
+        appr = self_approval(db, "refund", sid, total, reason)
     else:
         a = use_approval(db, d.get("approval_id"), "refund", sid)
         appr, reason = a["id"], a["reason"]
