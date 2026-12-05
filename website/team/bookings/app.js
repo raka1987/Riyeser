@@ -32,6 +32,9 @@
   const here = () => { const n = new Date(); return LIVE ? LIVE.local(n.toISOString(), LIVE.tz) : { date: iso(n), min: n.getHours() * 60 + n.getMinutes() }; };
   let TODAY = here().date;
   const addDays = (ds, n) => { const d = new Date(`${ds}T12:00:00`); d.setDate(d.getDate() + n); return iso(d); };
+  // the same day n months on, or that month's last day (31 Jan + 1 is 28 Feb, not 3 March)
+  const addMonths = (ds, n) => { const d = new Date(`${ds.slice(0, 8)}01T12:00:00`); d.setMonth(d.getMonth() + n);
+    d.setDate(Math.min(Number(ds.slice(8)), new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); return iso(d); };
   const dow = (ds) => new Date(`${ds}T12:00:00`).getDay();
   const nice = (ds, o = { weekday: 'long', day: 'numeric', month: 'long' }) => new Date(`${ds}T12:00:00`).toLocaleDateString('en-AU', o);
   const hm = (m) => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
@@ -215,7 +218,7 @@
   function calendar(q) {
     const view = q.get('v') || 'day'; const ds = q.get('d') || HOME;
     const step = view === 'month' ? 30 : view === 'week' ? 7 : 1;
-    const go = (n) => `#calendar?v=${view}&d=${view === 'month' ? (() => { const d = new Date(`${ds}T12:00:00`); d.setMonth(d.getMonth() + n); return iso(d); })() : addDays(ds, n * step)}`;
+    const go = (n) => `#calendar?v=${view}&d=${view === 'month' ? addMonths(ds, n) : addDays(ds, n * step)}`;
     let body;
     if (view === 'day') {
       const cols = [...RES, { id: null, name: 'Unassigned', job: 'requests and open jobs', short: '?' }];

@@ -13,3 +13,9 @@ Every problem an agent fixed: what it was, why it happened, the fix, and what to
 - Cause: website/team/bookings/app.js took "today" once at start-up, before live.js had loaded the location's time zone, and "now" from the PC's clock (getHours), while bookings are placed in the location's zone.
 - Fix: `here()` gives the business's day and minute (LIVE.tz); TODAY/HOME are refreshed after each load. Test: team/test/bookings-timezone-test.js (Etc/GMT zones, PC 5 hours ahead).
 - Next time: in Bookings, any `new Date()`, getHours() or "today" must go through the business's time zone, and check whether it runs before BK_LIVE.load() has filled it in.
+
+## 2026-12-05 Bookings: month view skipped February (and got stuck going back)
+- Problem: on the Team schedule's Month view, from 31 January "›" showed March; from 31 March "‹" stayed in March.
+- Cause: website/team/bookings/app.js moved a month with `setMonth()` on the selected day; 31 Feb rolls over to 3 March.
+- Fix: `addMonths()` keeps the day but caps it at the target month's last day. Test: team/test/bookings-month-nav-test.js (demo, no server).
+- Next time: any `setMonth()`/`setFullYear()` on a real date: check the 29th–31st and 29 Feb.

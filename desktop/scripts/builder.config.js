@@ -26,7 +26,7 @@ const APPS = {
   // Riyeser PDF keeps the package version.
   assistant: { name: 'Riyeser Documents', appId: 'com.deskassistant.app', ico: 'build/icon.ico', out: 'dist', artifact: 'RiyeserDocuments',
     executableName: 'Riyeser Desk Assistant',
-    extraMetadata: { name: 'desk-assistant', version: '1.0.0', productName: 'Riyeser Documents', description: 'Riyeser Documents: scan, file and find the office\'s documents.' } },
+    extraMetadata: { name: 'desk-assistant', version: '1.0.1', productName: 'Riyeser Documents', description: 'Riyeser Documents: scan, file and find the office\'s documents.' } },
   // 0.26.0: its installer adds the "Riyeser PDF" right-click menu for PDFs and pictures (this Windows user only), and
   // the uninstaller removes it (build/pdf/installer.nsh)
   pdf: { name: 'Riyeser PDF', appId: 'com.deskassistant.pdf', ico: 'build/pdf/icon.ico', out: 'dist-pdf', artifact: 'RiyeserPDF',
@@ -35,13 +35,13 @@ const APPS = {
   // build/central/installer.nsh counts installs for the free trial's history (HKCU\Software\Riyeser\Trial, never removed)
   central: { name: 'Riyeser Central', appId: 'com.riyeser.central', ico: 'build/central/icon.ico', out: 'dist-central', artifact: 'RiyeserCentral',
     include: 'build/central/installer.nsh',
-    extraMetadata: { main: 'src/central-main.js', name: 'riyeser-central', version: '1.13.1', productName: 'Riyeser Central' } },
+    extraMetadata: { main: 'src/central-main.js', name: 'riyeser-central', version: '1.13.2', productName: 'Riyeser Central' } },
   // As Built was called Riyeser Services. Only the name people see changed: the app id, install folder (riyeser-services),
   // program file (Riyeser Services.exe), saved projects and release file (RiyeserServices-Setup.exe) stay the same,
   // so installed copies update in place and keep their projects.
   services: { name: 'As Built', appId: 'com.riyeser.services', ico: 'build/services/icon.ico', out: 'dist-services', artifact: 'RiyeserServices',
     executableName: 'Riyeser Services',
-    extraMetadata: { main: 'src/services-main.js', name: 'riyeser-services', version: '1.2.1', productName: 'As Built' } },
+    extraMetadata: { main: 'src/services-main.js', name: 'riyeser-services', version: '1.2.2', productName: 'As Built' } },
   // Riyeser Link was called Riyeser Team. Only the name people see changed (window, tray, shortcuts, Installed apps,
   // Task Manager). The app id, install folder (riyeser-team, from the package name), program file (Riyeser Team.exe),
   // data folder (%APPDATA%\Riyeser Team, set in team-main.js, with the sign-in and chats) stay the same, so installed
@@ -49,7 +49,7 @@ const APPS = {
   // so the old download link and older Centrals (which look for RiyeserTeam-Setup.exe) keep working.
   team: { name: 'Riyeser Link Chat', appId: 'com.riyeser.team', ico: 'build/team/icon.ico', out: 'dist-team', artifact: 'RiyeserLink',
     executableName: 'Riyeser Team',
-    extraMetadata: { main: 'src/team-main.js', name: 'riyeser-team', version: '1.1.2', productName: 'Riyeser Link Chat' } },
+    extraMetadata: { main: 'src/team-main.js', name: 'riyeser-team', version: '1.1.3', productName: 'Riyeser Link Chat' } },
   // Riyeser Link Office installs for the whole PC (one Windows permission prompt) so its installer can add the Windows
   // Firewall rule that lets the office's desk phones reach it (build/link/installer.nsh; removed on uninstall).
   linkoffice: { name: 'Riyeser Link Office', appId: 'com.riyeser.linkoffice', ico: 'build/link/icon.ico', out: 'dist-linkoffice', artifact: 'RiyeserLinkOffice',

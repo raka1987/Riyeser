@@ -2,6 +2,7 @@
 // attention today: meetings, to-dos, money owed and owing, and recent documents, plus one search for every file.
 // It only READS the other programs' data, so it can never damage their files.
 const { app, BrowserWindow, ipcMain, shell, dialog, nativeTheme, net, session, clipboard, powerMonitor, Tray, Menu, powerSaveBlocker, Notification } = require('electron');
+const { fitWindow } = require('./window-fit');   // open centred and fully on screen
 const { execFile, spawn } = require('child_process');
 const updates = require('./central/updates');
 const autoUpdate = require('./central/auto-update');
@@ -1203,7 +1204,7 @@ function openTeam(opts = {}) {
     return true;
   }
   teamWin = new BrowserWindow({
-    width: 1100, height: 760, minWidth: 380, minHeight: 500, title: 'Riyeser Link Chat', show: !opts.background,
+    ...fitWindow({ width: 1100, height: 760, minWidth: 380, minHeight: 500 }), title: 'Riyeser Link Chat', show: !opts.background,
     icon: path.join(__dirname, 'renderer', process.platform === 'win32' ? 'icon-central.ico' : 'icon-central.png'),
     webPreferences: { session: teamSession(), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false },
   });
@@ -1229,7 +1230,7 @@ function openTeam(opts = {}) {
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 1280, height: 860, minWidth: 900, minHeight: 600, title: 'Riyeser Central',
+    ...fitWindow({ width: 1280, height: 860, minWidth: 900, minHeight: 600 }), title: 'Riyeser Central',
     // started with Windows to run the office phones (--hidden): by the clock only, until someone opens it
     show: !(process.argv.includes('--hidden') && phones && phones.wanted()),
     icon: path.join(__dirname, 'renderer', process.platform === 'win32' ? 'icon-central.ico' : 'icon-central.png'),
