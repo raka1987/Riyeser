@@ -309,7 +309,7 @@ def test_pos_cash_sale_receipt_and_void(client, app):
         assert trial_balance_ok(db)
     summary = client.get("/pos/sales").get_data(as_text=True)
     assert "$22.00" in summary
-    client.post(f"/pos/sale/{d['sale_id']}/void")
+    client.post(f"/pos/sale/{d['sale_id']}/void", data={"reason": "Wrong item"})
     with app.app_context():
         db = get_db()
         assert db.execute("SELECT qty_on_hand FROM items WHERE id=?", (item,)).fetchone()[0] == 10
@@ -604,8 +604,8 @@ def test_pos_staff_void_needs_manager_pin(client, app):
     assert "Wrong item" in log and "Override log" in log
     # too many wrong tries locks approvals for a while
     for _ in range(2):
-        sam.post("/pos/approve", json={"action": "void", "ref": sid2, "reason": "Other", "pin": "0000"})
-    r = sam.post("/pos/approve", json={"action": "void", "ref": sid2, "reason": "Other", "pin": "2468"})
+        sam.post("/pos/approve", json={"action": "void", "ref": sid2, "reason": "Other: synthetic test", "pin": "0000"})
+    r = sam.post("/pos/approve", json={"action": "void", "ref": sid2, "reason": "Other: synthetic test", "pin": "2468"})
     assert r.status_code == 400 and "Too many wrong tries" in r.get_json()["error"]
     # staff can't open the approvals settings
     assert sam.get("/pos/approvals").status_code in (302, 403)
@@ -618,22 +618,22 @@ def test_pos_manager_card_and_pin_rules(client, app):
     assert "Manager card registered" in r.get_data(as_text=True)
     sam = _staff(app)
     sid = client.post("/pos/sale", json={"method": "cash", "tendered": "11", "lines": [{"item_id": item, "qty": 1}]}).get_json()["sale_id"]
-    ok = sam.post("/pos/approve", json={"action": "void", "ref": sid, "reason": "Other", "card": "MGR-0042"}).get_json()
+    ok = sam.post("/pos/approve", json={"action": "void", "ref": sid, "reason": "Other: synthetic test", "card": "MGR-0042"}).get_json()
     assert ok["ok"] and ok["method"] == "card"
-    assert sam.post("/pos/approve", json={"action": "void", "ref": sid, "reason": "Other", "card": "NOPE"}).status_code == 400
+    assert sam.post("/pos/approve", json={"action": "void", "ref": sid, "reason": "Other: synthetic test", "card": "NOPE"}).status_code == 400
     # Card + PIN: the card alone is no longer enough
     client.post("/pos/approvals", data={"what": "rules", "method": "both", "discount": "1", "discount_limit": "10",
                                        "close": "1", "close_limit": "2"})
-    r = sam.post("/pos/approve", json={"action": "void", "ref": sid, "reason": "Other", "card": "MGR-0042"})
+    r = sam.post("/pos/approve", json={"action": "void", "ref": sid, "reason": "Other: synthetic test", "card": "MGR-0042"})
     assert r.status_code == 400 and "PIN" in r.get_json()["error"]
-    both = sam.post("/pos/approve", json={"action": "void", "ref": sid, "reason": "Other", "card": "MGR-0042",
+    both = sam.post("/pos/approve", json={"action": "void", "ref": sid, "reason": "Other: synthetic test", "card": "MGR-0042",
                                          "pin": "13579"}).get_json()
     assert both["ok"] and both["method"] == "card + PIN"
     # a lost card is disabled at once
     client.post("/pos/approvals", data={"what": "card_off", "user_id": 1})
     client.post("/pos/approvals", data={"what": "rules", "method": "either", "discount": "1", "discount_limit": "10",
                                        "close": "1", "close_limit": "2"})
-    assert sam.post("/pos/approve", json={"action": "void", "ref": sid, "reason": "Other", "card": "MGR-0042"}).status_code == 400
+    assert sam.post("/pos/approve", json={"action": "void", "ref": sid, "reason": "Other: synthetic test", "card": "MGR-0042"}).status_code == 400
     # PINs must be 4-6 numbers and different from other managers'
     assert "4 to 6 numbers" in _set_pin(client, "12").get_data(as_text=True)
 
@@ -645,9 +645,9 @@ def test_pos_refund_reverses_income_gst_and_stock(client, app):
     lines = client.get(f"/pos/sale/{sid}/lines").get_json()["lines"]
     assert lines[0]["left"] == 2 and lines[0]["each"] == 1100
     lid = lines[0]["id"]
-    r = client.post(f"/pos/sale/{sid}/refund", json={"lines": {lid: 1}, "method": "cash", "reason": "Faulty item"}).get_json()
+    r = client.post(f"/pos/sale/{sid}/refund", json={"reason": "Faulty item", "lines": {lid: 1}, "method": "cash", "reason": "Faulty item"}).get_json()
     assert r["ok"] and r["amount"] == 1100
-    assert client.post(f"/pos/sale/{sid}/refund", json={"lines": {lid: 5}, "method": "cash"}).status_code == 400
+    assert client.post(f"/pos/sale/{sid}/refund", json={"reason": "Faulty item", "lines": {lid: 5}, "method": "cash"}).status_code == 400
     # a part-refunded sale can't then be voided
     client.post(f"/pos/sale/{sid}/void", data={"reason": "x"})
     with app.app_context():
@@ -664,7 +664,7 @@ def test_pos_refund_reverses_income_gst_and_stock(client, app):
     assert "Refunds" in today_page and "Faulty item" in today_page and "$11.00" in today_page
     # staff need a manager for a refund
     sam = _staff(app)
-    assert sam.post(f"/pos/sale/{sid}/refund", json={"lines": {lid: 1}, "method": "cash"}).status_code == 400
+    assert sam.post(f"/pos/sale/{sid}/refund", json={"reason": "Faulty item", "lines": {lid: 1}, "method": "cash"}).status_code == 400
 
 
 def test_pos_discount_over_limit_needs_manager(client, app):

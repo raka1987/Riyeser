@@ -377,7 +377,7 @@ def test_a_213_file_upgrades_safely_with_a_backup_first(file_213, tmp_path):
     assert _rows(file_213, "SELECT 1 FROM data_fixes WHERE key='multishop_0'") == [(1,)]
     assert _rows(file_213, "SELECT id, sku, qty_on_hand FROM items ORDER BY id") == before["items"]
     assert _rows(file_213, "SELECT id, number, total FROM documents ORDER BY id") == before["docs"]
-    assert _rows(file_213, "SELECT * FROM pos_sales ORDER BY id") == before["sales"]
+    assert [r[:len(b)] for r, b in zip(_rows(file_213, "SELECT * FROM pos_sales ORDER BY id"), before["sales"])] == before["sales"]   # 2.14.1 adds void_reason, voided_at, voided_by
     assert all(r[0] for r in _rows(file_213, "SELECT uid FROM items"))
     # opened again: no second backup
     create_app({"TESTING": True, "DATABASE": str(file_213)}).test_client().get("/login")

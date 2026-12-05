@@ -284,10 +284,10 @@ def approve():
         reason = str(d.get("reason") or "").strip()[:120]
         if not reason:
             raise PostingError("Choose a reason.")
-        if action in NEED_REASON:
-            reason = clean_reason(reason)
         if _fails(db, g.user["id"]) >= MAX_FAILS:
             raise PostingError("Too many wrong tries. Wait 5 minutes, then try again.")
+        if action in NEED_REASON:
+            reason = clean_reason(reason)
         rules = approval_rules(db)
         cart = None
         if action == "stock":
