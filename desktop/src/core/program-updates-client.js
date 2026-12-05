@@ -15,6 +15,8 @@ const DOWNLOAD_PAGE = { desk: 'documents', pdf: 'pdf', services: 'services', tea
   pos: 'pos', invoices: 'invoices', bookings: 'bookings', estimate: 'estimate', accounting: 'accounting', 'accounting-basics': 'accounting-basics', central: 'central' };
 const downloadUrl = (id) => (DOWNLOAD_PAGE[id] ? `${SITE}/download/${DOWNLOAD_PAGE[id]}.html` : `${SITE}/downloads.html`);
 
+// What a program can say is still open (request-<id>.json's busy), the same list as Central's
+const BUSY = ['payrun', 'unsaved', 'uploading'];
 const dirFor = (appData) => path.join(appData, 'Riyeser', 'updates');
 
 /** "1.10.0" > "1.9.2" */
@@ -86,7 +88,9 @@ function viewFor(info, status, now = Date.now()) {
 async function ask(appData, req, { fsx = fs, now = Date.now, wait = (ms) => new Promise((r) => setTimeout(r, ms)), timeoutMs = 15000, pollMs = 300 } = {}) {
   const dir = dirFor(appData);
   const nonce = crypto.randomBytes(9).toString('base64url');
-  const body = { v: V, id: req.id, action: req.action, at: Number(req.at) || 0, version: String(req.version || ''), admin: !!req.admin, by: String(req.by || '').slice(0, 60), nonce, ts: now() };
+  // busy: work still open in the program ('payrun', 'unsaved', 'uploading'), so Central refuses Update now as well
+  const body = { v: V, id: req.id, action: req.action, at: Number(req.at) || 0, version: String(req.version || ''), admin: !!req.admin, by: String(req.by || '').slice(0, 60),
+    busy: BUSY.includes(req.busy) ? req.busy : '', nonce, ts: now() };
   fsx.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, `request-${req.id}.json`); const tmp = `${file}.tmp`;
   fsx.writeFileSync(tmp, JSON.stringify(body)); fsx.renameSync(tmp, file);
@@ -125,20 +129,31 @@ async function unsavedIn(windows, appName) {
 /**
  * Help → Updates for an Electron program. handle(name, fn): the program's IPC helper ({ ok, data } answers).
  * opts: { id, name, version, appData, admin: () => bool | Promise<bool>, by: () => name | Promise<name>, onClosing: () => {} (quit for the update),
- *   windows: () => BrowserWindows (for unsaved work), shell, spawn }
+ *   windows: () => BrowserWindows (for unsaved work), unsaved: () => { busy, message } | message | null (the program's own
+ *   check of work still open, instead of windows), later: the label of "update when I close it", shell, spawn }
  */
 function register(handle, opts) {
   const o = { admin: () => false, by: () => '', onClosing: () => {}, ...opts };
   const isAdmin = async () => { try { return !!(await o.admin()); } catch { return false; } };
   const info = async () => ({ id: o.id, name: o.name, version: o.version, admin: await isAdmin(), centralInstalled: !!centralExe(), local: true });
-  handle('updates:status', async () => viewFor(await info(), readStatus(o.appData)));
+  const later = o.later || `Update when I close ${o.name}`;
+  // work still open: the program's own check (o.unsaved -> { busy, message } | message | null), else its pages' unsaved tabs
+  const openWork = async () => {
+    let w = null;
+    try { w = o.unsaved ? await o.unsaved() : (o.windows ? await unsavedIn(o.windows(), o.name) : null); } catch { w = null; }
+    if (!w) return null;
+    return typeof w === 'string' ? { busy: 'unsaved', message: w } : { busy: BUSY.includes(w.busy) ? w.busy : 'unsaved', message: String(w.message || '') };
+  };
+  handle('updates:status', async () => ({ ...viewFor(await info(), readStatus(o.appData)), later }));
   handle('updates:ask', async (action, at) => {
     if (!['now', 'at', 'after-close'].includes(action)) throw new Error('Unknown choice.');
     let by = ''; try { by = String((await o.by()) || ''); } catch { by = ''; }
-    const r = await ask(o.appData, { id: o.id, action, at, version: o.version, admin: await isAdmin(), by });
+    const work = action === 'now' ? await openWork() : null;
+    const r = await ask(o.appData, { id: o.id, action, at, version: o.version, admin: await isAdmin(), by, busy: work ? work.busy : '' });
+    if (r.state === 'busy' && work && work.message) r.message = work.message;
     // Update now: close properly (Central installs, then opens the program again)
     if (r.state === 'closing') setTimeout(() => { try { o.onClosing(); } catch { /* Central closes it */ } }, 1200);
-    return { ...r, view: viewFor(await info(), readStatus(o.appData)) };
+    return { ...r, later, view: { ...viewFor(await info(), readStatus(o.appData)), later } };
   });
   handle('updates:openCentral', () => {
     const exe = centralExe();
@@ -148,7 +163,7 @@ function register(handle, opts) {
     return 'opened';
   });
   handle('updates:download', () => o.shell.openExternal(downloadUrl(o.id)).then(() => true));
-  handle('updates:unsaved', () => (o.windows ? unsavedIn(o.windows(), o.name) : null));
+  handle('updates:unsaved', async () => { const w = await openWork(); return w ? w.message : null; });
 }
 
 /**
@@ -176,4 +191,4 @@ function menuLabel(view) { return view && view.dot && view.latest ? `Updates… 
 /** This program's Updates view now (for a native menu's label). */
 function statusNow({ id, name, version, appData, admin = false }) { return viewFor({ id, name, version, admin, centralInstalled: !!centralExe(), local: true }, readStatus(appData)); }
 
-module.exports = { openWindow, menuLabel, statusNow, V, STALE_MS, DOWNLOAD_PAGE, downloadUrl, dirFor, newer, readStatus, clock, when, viewFor, ask, centralExe, unsavedIn, register };
+module.exports = { BUSY, openWindow, menuLabel, statusNow, V, STALE_MS, DOWNLOAD_PAGE, downloadUrl, dirFor, newer, readStatus, clock, when, viewFor, ask, centralExe, unsavedIn, register };

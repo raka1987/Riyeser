@@ -74,6 +74,7 @@
       show('<div class="ru"><p class="ru-foot">Asking Riyeser Central…</p></div>');
       let r; try { r = await o.call('updates:ask', action, at); } catch (e) { r = { ok: false, message: e.message }; }
       if (r && r.view) { v = r.view; if (o.onView) o.onView(v); }
+      if (r && r.state === 'busy') { show(renderBusy(v, r.message, o.laterLabel || v.later)); return; }
       show(renderDone(v, r));
     };
     dlg.onclick = async (e) => {
@@ -83,7 +84,7 @@
       if (what === 'close') { if (o.host) window.close(); else dlg.close(); return; }
       if (what === 'back') { show(render(v)); return; }
       if (what === 'time') { show(renderTime(v)); return; }
-      if (what === 'now') { const w = o.unsaved ? await o.unsaved() : null; if (w) show(renderBusy(v, w, o.laterLabel)); else ask('now'); return; }
+      if (what === 'now') { const w = o.unsaved ? await o.unsaved() : null; if (w) show(renderBusy(v, w, o.laterLabel || v.later)); else ask('now'); return; }
       if (what === 'later') { ask('after-close'); return; }
       if (what === 'schedule') {
         const pick = body.querySelector('input[name=ruwhen]:checked'); const at = body.querySelector('[data-ru-at]');

@@ -200,3 +200,34 @@ test('every program has Help → Updates, and Central runs the bridge', () => {
   // one installer only: the programs never download or run one themselves
   for (const f of ['core/program-updates-client.js', 'renderer/updates-panel.js']) assert.doesNotMatch(src(f), /installRun|runInstaller|net\.fetch|\.exe['"]\s*,\s*\[['"]\/S/);
 });
+
+test('work still open in the program (a pay run, unsaved changes, photos being sent): Central refuses Update now', async () => {
+  assert.equal(B.validateRequest(JSON.stringify(req({ busy: 'payrun' })), { fileId: 'pos', known: KNOWN, now: NOW }).req.busy, 'payrun');
+  assert.equal(B.validateRequest(JSON.stringify(req({ busy: 'rm -rf' })), { fileId: 'pos', known: KNOWN, now: NOW }).req.busy, '');
+  const r = rig({ approver: 'owner' });
+  const a = await r.ask({ id: 'pos', action: 'now', version: '2.14.0', busy: 'payrun' });
+  assert.equal(a.state, 'busy'); assert.match(a.message, /Finish or save the pay run first/);
+  assert.equal(r.did.includes('update pos'), false);
+  r.tick(11000);
+  assert.equal((await r.ask({ id: 'pos', action: 'after-close', version: '2.14.0', busy: 'payrun' })).state, 'scheduled');   // "after I close" still works
+  r.tick(11000);
+  assert.match((await r.ask({ id: 'pos', action: 'now', version: '2.14.0', busy: 'uploading' })).message, /Photos are still being sent/);
+});
+
+test('a program’s own open-work check comes first, and its request carries it to Central', async () => {
+  const appData = tmp(); const handlers = {};
+  C.register((n, fn) => { handlers[n] = fn; }, { id: 'services', name: 'As Built', version: '1.2.2', appData, shell: {}, later: 'Update when I close As Built',
+    unsaved: () => ({ busy: 'uploading', message: '2 photos are still being sent to your online account.' }) });
+  assert.equal(await handlers['updates:unsaved'](), '2 photos are still being sent to your online account.');
+  assert.equal((await handlers['updates:status']()).later, 'Update when I close As Built');
+  // the request it writes says so (Central not answering here, so it's read straight from the folder)
+  const p = handlers['updates:ask']('now');
+  const f = path.join(appData, 'Riyeser', 'updates', 'request-services.json');
+  for (let i = 0; i < 50 && !fs.existsSync(f); i++) await new Promise((ok) => setTimeout(ok, 20));
+  assert.equal(JSON.parse(fs.readFileSync(f, 'utf8')).busy, 'uploading');
+  fs.rmSync(f);
+  await p;
+  assert.match(P.renderBusy({ name: 'Riyeser Payroll' }, 'Finish or save the pay run first.', 'Update after I close Payroll'), /Update after I close Payroll/);
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'services-main.js'), 'utf8');
+  assert.match(src, /Data\.state\.photos/); assert.match(src, /unsaved: asBuiltWork/);
+});

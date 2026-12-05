@@ -9,7 +9,7 @@
 //       programs: { <id>: { installed, latest, notes, waiting, scheduled } } }
 //     `at` is refreshed every minute while Central runs: a file older than STALE_MS means Central isn't running.
 //   %APPDATA%\Riyeser\updates\request-<id>.json   written by a program: "please update me" (one at a time)
-//     { v: 1, id, action: 'now' | 'at' | 'after-close', at, version, admin, by, nonce, ts }
+//     { v: 1, id, action: 'now' | 'at' | 'after-close', at, version, admin, by, busy, nonce, ts }
 //   %APPDATA%\Riyeser\updates\reply-<id>.json     Central's answer: { v: 1, id, nonce, ok, state, message, at }
 //     state: 'closing' (Update now: Central closes the program, installs, opens it again), 'scheduled', 'refused',
 //     'busy' (a till shift is still open), 'up-to-date', 'done', 'failed'.
@@ -26,7 +26,9 @@
 //   - "Outside work hours" (the default): during work hours, Update now (and a time inside work hours) needs an owner
 //     or admin; anyone may choose a time after work.
 //   - "As soon as possible": anyone may update now (it would install as soon as the program closed anyway).
-//   - Update now waits while a till shift is open in POS: "Update after closing the till" schedules it instead.
+//   - Update now waits while a till shift is open in POS: "Update after closing the till" schedules it instead; and
+//     while the program says work is still open (request's busy: a Payroll pay run not finalised, unsaved changes,
+//     As Built photos still being sent): "Update after I close …" schedules it instead.
 const fs = require('fs');
 const path = require('path');
 
@@ -38,6 +40,13 @@ const REQUEST_MAX_AGE_MS = 10 * 60 * 1000;
 const REQUEST_MAX_BYTES = 4096;
 const GAP_MS = 10 * 1000;                 // one request per program every 10 seconds
 const ACTIONS = ['now', 'at', 'after-close'];
+const BUSY = ['payrun', 'unsaved', 'uploading'];
+// Update now refused while the program says work is still open: what to do instead
+const BUSY_MESSAGE = {
+  payrun: 'Finish or save the pay run first, or choose Update after I close Payroll.',
+  unsaved: 'Save your changes first, or choose to update when you close the program.',
+  uploading: 'Photos are still being sent. Wait for them to finish, or choose to update when you close the program.',
+};
 const MAX_AHEAD_MS = 8 * 24 * 3600 * 1000;
 
 const dirFor = (appData) => path.join(appData, 'Riyeser', 'updates');
@@ -63,7 +72,9 @@ function validateRequest(raw, { fileId, known, now }) {
     at = Number(r.at) || 0;   // 0: tonight (after work hours)
     if (at && (at < now - 60000 || at > now + MAX_AHEAD_MS)) return { ok: false, why: 'bad time' };
   }
-  return { ok: true, req: { id: r.id, action: r.action, at, version: clip(r.version, 20), admin: r.admin === true, by: clip(r.by, 60), nonce: r.nonce, ts } };
+  // busy: work the program says is still open (a pay run not finalised, unsaved changes, photos still uploading)
+  const busy = BUSY.includes(r.busy) ? r.busy : '';
+  return { ok: true, req: { id: r.id, action: r.action, at, version: clip(r.version, 20), admin: r.admin === true, by: clip(r.by, 60), busy, nonce: r.nonce, ts } };
 }
 
 /**
@@ -159,6 +170,7 @@ function createBridge(deps) {
     if (req.action === 'now') {
       let busy = {}; try { busy = (await d.busy()) || {}; } catch { busy = {}; }
       if (busy[req.id] === 'till-open') return { ok: false, state: 'busy', message: 'The till is still open. Close the till first, or choose Update after closing the till.' };
+      if (req.busy) return { ok: false, state: 'busy', busy: req.busy, message: BUSY_MESSAGE[req.busy] };
       d.log({ id: req.id, version: l.version, stage: 'asked', how: 'from the program', detail: `update now, by ${by}` });
       // answered first, so the program can say "closing to update"; then Central's own Update (close, install, reopen)
       d.later(async () => {
@@ -223,4 +235,4 @@ function createBridge(deps) {
   return { publish, poll, handle, start, stop, dir, status: () => lastStatus };
 }
 
-module.exports = { V, STALE_MS, HEARTBEAT_MS, POLL_MS, REQUEST_MAX_AGE_MS, REQUEST_MAX_BYTES, ACTIONS, dirFor, validateRequest, gate, mergeSchedule, statusFor, createBridge };
+module.exports = { BUSY, BUSY_MESSAGE, V, STALE_MS, HEARTBEAT_MS, POLL_MS, REQUEST_MAX_AGE_MS, REQUEST_MAX_BYTES, ACTIONS, dirFor, validateRequest, gate, mergeSchedule, statusFor, createBridge };

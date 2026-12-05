@@ -160,9 +160,17 @@ function buildMenu() {
 }
 const updates = require('./core/program-updates-client');
 const UPDATES = { id: 'services', name: 'As Built', get version() { return app.getVersion(); }, get appData() { return app.getPath('appData'); } };
+// Work still open in As Built: edits and drawings are saved on this PC as you go, but photos waiting to be sent to the
+// online account would be cut short (the same thing its page asks about before closing: Data.state.photos)
+async function asBuiltWork() {
+  if (!win || win.isDestroyed()) return null;
+  let n = 0;
+  try { n = Number(await win.webContents.executeJavaScript('(() => { try { return (window.Data && Data.state && Data.state.photos) || 0; } catch (e) { return 0; } })()', true)) || 0; } catch { n = 0; }
+  return n > 0 ? { busy: 'uploading', message: `${n === 1 ? 'A photo is' : `${n} photos are`} still being sent to your online account. Wait for ${n === 1 ? 'it' : 'them'} to finish, or update when you close As Built.` } : null;
+}
 function registerUpdates() {
   const handle = (name, fn) => ipcMain.handle(name, async (_e, ...args) => { try { return { ok: true, data: await fn(...args) }; } catch (e) { return { ok: false, error: e.message }; } });
-  updates.register(handle, { ...UPDATES, version: app.getVersion(), appData: app.getPath('appData'), shell, windows: () => BrowserWindow.getAllWindows(),
+  updates.register(handle, { ...UPDATES, version: app.getVersion(), appData: app.getPath('appData'), shell, unsaved: asBuiltWork, later: 'Update when I close As Built',
     onClosing: () => { for (const w of BrowserWindow.getAllWindows()) w.destroy(); app.quit(); } });
   setInterval(() => buildMenu(), 10 * 60 * 1000).unref();   // the Updates label follows what Central knows
 }
