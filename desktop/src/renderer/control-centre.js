@@ -32,7 +32,7 @@
         ['sites', 'Sites & relay', false, false, 'pc'], ['check', 'Troubleshoot', false, false, 'pc'], ['calls', 'Call history'],
         ['queues', 'Queues', true, true], ['numbers', 'Numbers', true, true], ['voicemail', 'Voicemail', true, true]] },
     { id: 'devices', label: 'Devices', icon: 'pc', tabs: [['pcs', 'PCs', false, false, 'biz'], ['updates', 'Updates'], ['backups', 'Backups'], ['rules', 'Organisation rules', true, true]] },
-    { id: 'security', label: 'Security', icon: 'shield', biz: true, tabs: [['overview', 'Overview'], ['audit', 'Audit log'], ['policies', 'Policies', true, true]] },
+    { id: 'security', label: 'Security', icon: 'shield', biz: true, tabs: [['overview', 'Overview'], ['signin', 'Sign-in rules'], ['audit', 'Audit log']] },
     { id: 'monitoring', label: 'Monitoring', icon: 'pulse', tabs: [] },
     { id: 'billing', label: 'Billing', icon: 'card', need: 'online', biz: true, ownerOnly: true, tabs: [] },
     { id: 'settings', label: 'Settings', icon: 'sliders',
@@ -70,8 +70,7 @@
     { id: 'groups', where: 'People', label: 'Groups and departments', phase: 2 },
     { id: 'privileges', where: 'People', label: 'Privileges inside each program', phase: 3 },
     { id: 'access-requests', where: 'People', label: 'Access requests with a second approver', phase: 3 },
-    { id: 'two-step-per-person', where: 'Security', label: 'Who has two-step sign-in on, person by person', phase: 2 },
-    { id: 'policies', where: 'Security', label: 'Sign-in policies for the whole business', phase: 2 },
+    { id: 'everyone-two-step', where: 'Security', label: 'Everyone (not only owners and admins) must use two-step sign-in, from a date you choose', phase: 2 },
     { id: 'assign-programs', where: 'Applications', label: 'Give a program to a person or group; install by rule', phase: 2 },
     { id: 'org-rules', where: 'Devices', label: 'Organisation rules for updates and backups, with per-PC exceptions', phase: 2 },
     { id: 'pc-backup-status', where: 'Devices', label: 'Backup status of every PC', phase: 2 },
@@ -240,12 +239,13 @@
     'api_key.create': 'made an API key', 'api_key.rename': 'renamed an API key', 'api_key.access': 'changed where an API key works', 'api_key.revoke': 'revoked an API key',
     'api_webhook.create': 'added a webhook', 'api_webhook.update': 'changed a webhook', 'api_webhook.rotate': 'made a new webhook secret', 'api_webhook.delete': 'deleted a webhook', 'api_inbox.retry': 'tried a post box item again',
     'support.reported': 'reported an issue to Riyeser', 'support.reopened': 'told Riyeser an issue is still happening', 'support.fixed': 'confirmed an issue is fixed',
+    'two_step.policy': 'changed the sign-in rules', 'two_step.email_code': 'signed in with an emailed code',
   };
   /** One history row -> { who, what, about } in plain words. names: user id -> display name. */
   function auditLine(h, names = {}) {
     const d = h.details || {}; const v = (k) => (d[k] && typeof d[k] === 'object' && 'now' in d[k] ? d[k].now : d[k]);
     const who = h.actor ? names[h.actor] || 'Someone who left' : 'Riyeser';
-    const about = [v('display_name'), v('device_name'), v('name'), d.user_id ? names[v('user_id')] : null, d.extension ? `extension ${d.extension}` : null].filter((x) => x && typeof x !== 'object')[0] || '';
+    const about = [v('display_name'), v('device_name'), v('name'), d.user_id ? names[v('user_id')] : null, d.extension ? `extension ${d.extension}` : null, d.why ? `“${d.why}”` : null].filter((x) => x && typeof x !== 'object')[0] || '';
     const changed = String(h.action || '').endsWith('.update') ? Object.keys(d).filter((k) => d[k] && typeof d[k] === 'object' && 'was' in d[k]).map((k) => k.replace(/_/g, ' ')).join(', ') : '';
     return { who, what: AUDIT[h.action] || String(h.action || '').replace(/[._]/g, ' '), about: String(about), changed };
   }
@@ -264,10 +264,12 @@
     const plan = model.plan;
     const on = new Set((model.pcs || []).flatMap((d) => (d.programs || []).map((p) => p.id)).concat(pc ? pc.programs.map((p) => p.id) : []));
     if (plan) for (const r of plan.rows || []) if (r.tone === 'bad' && on.has((MODS.find((m) => m[0] === r.id) || [])[2])) out.push({ id: `plan-${r.id}`, icon: 'card', tone: 'warn', title: `${r.name}: ${r.text}`, detail: ctx.owner ? '' : 'The owner can pay for it under Billing.', go: ctx.owner ? 'billing' : 'applications:plan', label: ctx.owner ? 'Billing' : 'See plan' });
+    // easier two-step: someone signed in with an emailed code (couldn't use their app). Check it was them.
+    for (const a of ((model.twoStep || {}).alerts || [])) out.push({ id: `ts-${a.id}`, icon: 'shield', tone: 'warn', title: `${a.name || 'Someone'} signed in with an emailed code`, detail: `${ago(a.at, ctx.now)} · check it was them`, go: 'security:overview', label: 'Review' });
     return out;
   }
   const badges = (model, ctx) => { const n = needsYou(model, ctx); const by = (p) => n.filter((x) => String(x.go).startsWith(p)).length;
-    return { overview: n.length, people: by('people'), devices: by('devices'), monitoring: by('monitoring'), billing: by('billing') }; };
+    return { overview: n.length, people: by('people'), devices: by('devices'), monitoring: by('monitoring'), billing: by('billing'), security: by('security') }; };
 
   // ---------------------------------------------------------------- the frame: left menu, page head, tabs, phone bar
   function navHtml(model, ctx, state) {
@@ -813,28 +815,71 @@
   }
 
   // ---------------------------------------------------------------- Security
+  // Easier two-step sign-in (owner, 5 Dec 2026): the business's sign-in rules (model.twoStep.policy, from
+  // two_step_policy_get) and emailed-code sign-ins to check (model.twoStep.alerts). Riyeser's server enforces the rules;
+  // only the owner changes them, with a real code from their app and a reason (two_step_policy_set).
+  const WINDOW_OPTS = [[0, 'Every time', 'A code every time management is unlocked, on every device.'], [8, '8 hours', 'Recommended. A trusted PC or browser asks again after a working day.'],
+    [24, '1 day', 'A trusted PC or browser asks once a day.'], [168, '7 days', 'A trusted PC or browser asks once a week. Only for PCs in a locked office.']];
+  const windowLabel = (h) => (WINDOW_OPTS.find((w) => w[0] === Number(h)) || [0, `${h} hours`])[1];
+  /** The sign-in rules form as it stands: { required, window, email, why }. */
+  function readTwoStep(form) {
+    const val = (n) => { const x = form.querySelector(`[name="${n}"]:checked`); return x ? x.value : null; };
+    return { required: val('required') !== 'false', window: Number(val('window') ?? 8), email: !!(form.querySelector('[name="email"]') || {}).checked, why: String((form.querySelector('[name="why"]') || {}).value || '') };
+  }
+  function signinRulesForm(ts, ctx, state) {
+    const p = ts.policy; const f = state.tsForm || {};
+    const req = f.required != null ? f.required : p.admins_required; const win = f.window != null ? Number(f.window) : Number(p.code_window_hours); const em = f.email != null ? f.email : p.email_codes;
+    const off = !p.can_change || !p.can_change_now;
+    const radio = (name, val, cur, title, sub, extra = '') => `<label class="cc-check${String(cur) === String(val) ? ' on' : ''}"><input type="radio" name="${name}" value="${val}"${String(cur) === String(val) ? ' checked' : ''}${off ? ' disabled' : ''}><span><b>${title}</b><small>${sub}</small>${extra}</span></label>`;
+    const warn = `<span class="cc-tswarn" role="note">${ic('info')}<span>Admins without two-step sign-in can manage people, access and settings with just their password. If that password is guessed or stolen, someone else can too. Billing and these rules still need a code.</span></span>`;
+    return `<form class="cc-panel cc-tsform" data-cc-form="twostep">
+      ${!p.can_change ? note('Only the business’s owner can change these. Ask them if something should be different.', 'lock')
+        : !p.can_change_now ? `<div class="cc-tsneed">${note('To change these, type a code from your authenticator app first. A trusted device or an emailed code isn’t enough for this.', 'lock')}${btn(`${ic('shield')} Type a code`, 'data-cc-act="twostep-code"', 's')}</div>` : ''}
+      <fieldset class="cc-fs"><legend>Two-step sign-in for owners and admins</legend>
+        ${radio('required', 'true', req ? 'true' : 'false', 'Required (recommended)', 'Owners and admins need a code from their authenticator app (or a trusted device, a backup code or an emailed code) to manage the business.')}
+        ${radio('required', 'false', req ? 'true' : 'false', 'Optional', 'Each owner or admin chooses. Once someone turns it on, it’s always needed for them.', req ? '' : warn)}</fieldset>
+      <fieldset class="cc-fs"><legend>How often a trusted PC or browser asks for a code</legend>
+        <div class="cc-tswin">${WINDOW_OPTS.map(([v, t, sub]) => radio('window', v, win, t, sub)).join('')}</div>
+        <p class="cc-p cc-meta">When someone types a code they can tick “Trust this PC/browser for 30 days”. It then doesn’t ask again until this time has passed since their last code. Anyone can remove their trusted devices in Riyeser Link Chat, under Settings → Sign-in and security.</p></fieldset>
+      <fieldset class="cc-fs"><legend>Email codes</legend>
+        <label class="cc-check"><input type="checkbox" name="email" value="1"${em ? ' checked' : ''}${off ? ' disabled' : ''}><span><b>Allow “Can’t use your app? Email me a code”</b>
+          <small>Only after the password, a few times an hour, and never in the week after a password reset. You and your admins are told each time someone uses one.${p.email_ready ? '' : ' <b>Not available yet:</b> Riyeser hasn’t switched on instant email sending, so nobody sees the option until it has.'}</small></span></label></fieldset>
+      <label class="cc-f cc-why"><span>Why are you changing this?</span><input name="why" maxlength="300" placeholder="For example: Tevita has no smartphone" value="${esc(f.why || '')}"${off ? ' disabled' : ''}><small>It goes in the audit log with what changed.</small></label>
+      ${f.error ? `<p class="cc-err" role="alert">${esc(f.error)}</p>` : ''}
+      <div class="cc-frow"><button type="submit" class="cc-btn"${off || f.busy ? ' disabled' : ''}>${f.busy ? 'Saving…' : 'Save the sign-in rules'}</button></div>
+      ${p.updated_at ? `<p class="cc-p cc-meta">Last changed ${esc(ago(p.updated_at, ctx.now))}${p.updated_by ? ` by ${esc(p.updated_by)}` : ''}.</p>` : ''}</form>`;
+  }
   function security(model, ctx, state) {
-    const mode = modeOf(model, ctx); const tab = state.tab === 'audit' ? 'audit' : 'overview';
-    const head = headHtml('Security', 'Who can run the business’s systems, and a record of every change that nobody can alter', ctx.locked === false ? '' : btn(`${ic('lock')} Lock now`, 'data-cc-act="lock"', 's'));
+    const mode = modeOf(model, ctx); const tab = ['audit', 'signin'].includes(state.tab) ? state.tab : 'overview';
+    const head = headHtml('Security', 'Who can run the business’s systems, how they sign in, and a record of every change that nobody can alter', ctx.locked === false ? '' : btn(`${ic('lock')} Lock now`, 'data-cc-act="lock"', 's'));
     const tabs = tabsHtml('security', tab, ctx, mode);
     const names = Object.fromEntries((model.people || []).map((p) => [p.id, p.name]));
     const rows = (list) => list.map((h) => { const l = auditLine(h, names); return `<tr><td>${esc(ago(h.at, ctx.now))}</td><td><b>${esc(l.who)}</b><small class="cc-sub">${esc(l.what)}${l.about ? ` · ${esc(l.about)}` : ''}${l.changed ? ` (${esc(l.changed)})` : ''}</small></td><td>${pill('Recorded', 'ok')}</td></tr>`; }).join('');
     const table = (list) => `<table class="cc-tbl cc-audit"><thead><tr><th>When</th><th>Who and what</th><th>Outcome</th></tr></thead><tbody>${rows(list) || `<tr><td colspan="3">${empty('Nothing yet')}</td></tr>`}</tbody></table>`;
     if (tab === 'audit') return `${head}${tabs}${model.audit ? `<div class="cc-panel cc-tblwrap">${table(model.audit)}</div><p class="cc-p cc-meta">The newest ${model.audit.length} changes. The record is written by Riyeser’s database itself: nobody can edit or delete it. Passwords and private content are never recorded. Refused attempts, old and new values for every change, and export are ${planned()}.</p>` : offlineCard('The audit log', ctx)}`;
-    const ppl = model.people; const admins = ppl ? ppl.filter((p) => p.role !== 'member') : null;
+    const ts = model.twoStep || {}; const p = ts.policy;
+    if (tab === 'signin') return `${head}${tabs}${p ? signinRulesForm(ts, ctx, state) : ts.off ? `<div class="cc-panel">${empty('Not available yet', 'Riyeser’s server needs its latest update for sign-in rules. Until then, owners and admins always need a code from their app.')}</div>` : offlineCard('The sign-in rules', ctx)}`;
+    const ppl = model.people; const admins = ppl ? ppl.filter((x) => x.role !== 'member') : null;
+    const without = p && Array.isArray(p.without) ? p.without : null; const alerts = ts.alerts || [];
+    const rule = (ok, title, sub, right) => `<div class="cc-li"><span class="cc-ib ${ok ? 'is-ok' : 'is-warn'}">${ic(ok ? 'check' : 'info')}</span><div class="cc-t"><b>${title}</b><small>${sub}</small></div>${right}</div>`;
+    const rules = p ? `${rule(p.admins_required, 'Two-step sign-in for owners and admins', p.admins_required ? 'Required: checked by Riyeser’s server for every admin change.' : 'Optional: admins without it can manage with just their password.', pill(p.admins_required ? 'Required' : 'Optional', p.admins_required ? 'ok' : 'warn'))}
+        ${rule(true, 'Trusted PCs and browsers', Number(p.code_window_hours) ? `Ask for a code again ${esc(windowLabel(p.code_window_hours).toLowerCase())} after the last one. Trust lasts 30 days.` : 'A code every time, even on a trusted device.', pill(windowLabel(p.code_window_hours), 'ok'))}
+        ${rule(true, 'Email codes', !p.email_codes ? 'Turned off for this business.' : p.email_ready ? 'Allowed, after the password. You’re told each time.' : 'Allowed, once Riyeser switches on instant email sending.', pill(!p.email_codes ? 'Off' : p.email_ready ? 'Allowed' : 'Not yet', p.email_codes && p.email_ready ? 'ok' : ''))}
+        ${without ? rule(!without.length, 'Owners and admins with two-step sign-in on', without.length ? `Not yet: ${esc(without.join(', '))}.` : 'All of them.', pill(without.length ? `${without.length} without` : 'Everyone', without.length ? 'warn' : 'ok')) : ''}`
+      : `<div class="cc-li"><span class="cc-ib is-ok">${ic('check')}</span><div class="cc-t"><b>The owner and admins must use two-step sign-in</b><small>Enforced today: the Control centre and every admin change need a code from an authenticator app, checked by Riyeser’s server.</small></div>${pill('On', 'ok')}</div>`;
     return `${head}${tabs}
+      ${alerts.length ? panel('Emailed-code sign-ins to check', alerts.map((a) => `<div class="cc-li"><span class="cc-ib is-warn">${ic('shield')}</span><div class="cc-t"><b>${esc(a.name || 'Someone')} signed in with an emailed code</b><small>${esc(ago(a.at, ctx.now))}. They couldn’t use their authenticator app. If it wasn’t them, remove them from the business and ask them to change their password.</small></div>${btn('Seen', `data-cc-act="twostep-seen" data-id="${esc(a.id)}"`, 'sm s')}</div>`).join(''), { id: 'cc-tsalerts' }) : ''}
       <div class="cc-stats">${stat('users', admins ? admins.length : '—', 'Owner and admins', admins ? `1 owner, ${plural(admins.length - 1, 'admin')}` : 'needs a connection')}
         ${stat('shield', ctx.locked === false ? 'Off' : ctx.offlineLevel ? 'Offline' : 'On', 'Your two-step sign-in', ctx.locked === false ? 'this PC isn’t linked' : ctx.offlineLevel ? 'checked when you’re online' : 'checked to open this', ctx.locked === false || ctx.offlineLevel ? 'warn' : 'ok')}
         ${stat('lock', '15 min', 'Idle lock', 'locks by itself')}${stat('clock', model.audit ? model.audit.length : '—', 'Changes recorded', model.audit ? 'cannot be altered' : 'needs a connection', '', 'security:audit')}</div>
       <div class="cc-g2">
-        ${panel('Sign-in rules', `<div class="cc-li"><span class="cc-ib is-ok">${ic('check')}</span><div class="cc-t"><b>The owner and admins must use two-step sign-in</b><small>Enforced today: the Control centre and every admin change need a code from an authenticator app, checked by Riyeser’s server.</small></div>${pill('On', 'ok')}</div>
+        ${panel('Sign-in rules', `${rules}
           <div class="cc-li"><span class="cc-ib is-ok">${ic('check')}</span><div class="cc-t"><b>Only the owner can make or unmake an admin</b><small>And the owner can’t be demoted.</small></div>${pill('On', 'ok')}</div>
-          <div class="cc-li"><span class="cc-ib">${ic('users')}</span><div class="cc-t"><b>Who has two-step sign-in on, person by person</b><small>Riyeser’s server doesn’t tell a business this yet.</small></div>${planned()}</div>
-          <div class="cc-li"><span class="cc-ib">${ic('shield')}</span><div class="cc-t"><b>Everyone must use two-step sign-in</b><small>From a date you choose, with reminders first.</small></div>${planned()}</div>
-          <div class="cc-frow">${ctx.host === 'central' ? btn('Two-step sign-in and password', 'data-web="people"', 's') : btn('Two-step sign-in and password', 'data-cc-act="tool" data-tool="security"', 's')}</div>`)}
+          <div class="cc-li"><span class="cc-ib">${ic('users')}</span><div class="cc-t"><b>Everyone must use two-step sign-in</b><small>Not only owners and admins. From a date you choose, with reminders first.</small></div>${planned()}</div>
+          <div class="cc-frow">${p ? btn(ctx.owner ? 'Change the sign-in rules' : 'See the sign-in rules', 'data-cc-go="security:signin"', 's') : ''}${ctx.host === 'central' ? btn('My sign-in and security', 'data-web="people"', 's') : btn('My sign-in and security', 'data-cc-act="tool" data-tool="security"', 's')}</div>`)}
         ${panel('Audit log', model.audit ? table(model.audit.slice(0, 6)) : empty('Needs a connection'), { sub: 'Cannot be edited or deleted', right: model.audit ? go('See all', 'security', 'audit') : '' })}
       </div>
-      ${admins ? panel('Owner and admins', `<div class="cc-chips">${admins.map((p, i) => `<span class="cc-cell">${avatar(p.name, i)}<span><b>${esc(p.name)}</b><small>${esc(accessName(p))}</small></span></span>`).join('')}</div>`) : ''}`;
+      ${admins ? panel('Owner and admins', `<div class="cc-chips">${admins.map((x, i) => `<span class="cc-cell">${avatar(x.name, i)}<span><b>${esc(x.name)}</b><small>${esc(accessName(x))}${without && without.includes(x.name) ? ' · no two-step yet' : ''}</small></span></span>`).join('')}</div>`) : ''}`;
   }
 
   // ---------------------------------------------------------------- Monitoring
@@ -1497,7 +1542,7 @@
    */
   function create(root, host) {
     const state = { sec: 'overview', tab: '', q: '', branch: '', role: '', person: '', pc: '', billForm: null, billWait: null, more: false, adding: null,
-      shop: '', day: '', viewAs: '', rfrom: '', rto: '', rsite: '', rby: '', siteEdit: '', siteForm: null, accessPerson: '', accessForm: null };
+      shop: '', day: '', viewAs: '', rfrom: '', rto: '', rsite: '', rby: '', siteEdit: '', siteForm: null, accessPerson: '', accessForm: null, tsForm: null };
     const $ = (s) => root.querySelector(s);
     function draw({ focus = false, keep = false } = {}) {
       if (host.beforeRender) host.beforeRender(state);
@@ -1519,7 +1564,7 @@
     }
     function open(target, tab) {
       const [sec, t] = resolve(tab ? `${target}:${tab}` : target);
-      Object.assign(state, { sec, tab: t, q: '', branch: '', role: '', person: '', pc: '', more: false, adding: null, shop: '', siteEdit: '', siteForm: null, accessPerson: '', accessForm: null }); if (sec !== 'billing') state.billForm = null;
+      Object.assign(state, { sec, tab: t, q: '', branch: '', role: '', person: '', pc: '', more: false, adding: null, shop: '', siteEdit: '', siteForm: null, accessPerson: '', accessForm: null, tsForm: null }); if (sec !== 'billing') state.billForm = null;
       draw({ focus: true });
     }
     root.addEventListener('click', (e) => {
@@ -1529,18 +1574,20 @@
       if ((x = el('[data-cc-more]'))) { state.more = !state.more; draw({ focus: true }); return; }
       if ((x = el('[data-cc-go]'))) { open(x.dataset.ccGo); return; }
       if ((x = el('[data-cc-shop]'))) { state.shop = x.dataset.ccShop; draw({ focus: true }); return; }
-      if ((x = el('[data-cc-tab]'))) { Object.assign(state, { tab: x.dataset.ccTab, q: '', person: '', pc: '', adding: null, shop: '', siteEdit: '', siteForm: null, accessPerson: '', accessForm: null }); draw(); const again = root.querySelector(`[data-cc-tab="${state.tab}"]`); if (again) again.focus(); return; }
+      if ((x = el('[data-cc-tab]'))) { Object.assign(state, { tab: x.dataset.ccTab, q: '', person: '', pc: '', adding: null, shop: '', siteEdit: '', siteForm: null, accessPerson: '', accessForm: null, tsForm: null }); draw(); const again = root.querySelector(`[data-cc-tab="${state.tab}"]`); if (again) again.focus(); return; }
       if ((x = el('[data-cc-person]'))) { state.person = x.dataset.ccPerson; draw({ focus: true }); return; }
       if ((x = el('[data-cc-pc]'))) { state.pc = x.dataset.ccPc; draw({ keep: true }); const again = root.querySelector('[data-cc-pc][aria-expanded="true"]'); if (again) again.focus(); return; }
       if ((x = el('[data-cc-act]'))) { host.act(x.dataset.ccAct, { ...x.dataset }, x, null); }
     });
     root.addEventListener('input', (e) => {
+      if (e.target.name === 'why' && e.target.closest('[data-cc-form="twostep"]')) { state.tsForm = { ...(state.tsForm || {}), why: e.target.value }; return; }
       const f = e.target.closest('[data-cc-filter]');
       if (f && f.tagName === 'INPUT' && f.type !== 'date') { state[f.dataset.ccFilter] = f.value; draw({ keep: true }); }
     });
     root.addEventListener('change', (e) => {
       const f = e.target.closest('[data-cc-filter]'); if (f && (f.tagName === 'SELECT' || f.type === 'date')) { state[f.dataset.ccFilter] = f.value; draw({ keep: true }); return; }
       const v = e.target.closest('[data-cc-view]'); if (v) { host.act('view-mode', { mode: v.dataset.ccView }, v, null); return; }
+      const tf = e.target.closest('[data-cc-form="twostep"]'); if (tf) { state.tsForm = { ...(state.tsForm || {}), ...readTwoStep(tf) }; if (e.target.name !== 'why') draw({ keep: true }); return; }   // the reason box: no redraw (its change fires as Save is pressed)
       const af = e.target.closest('[data-cc-form="add"], [data-cc-form="access"], [data-cc-form="accessperson"]');
       if (af) { accessChange(af, e.target); return; }
       const bf = e.target.closest('[data-cc-form="billing"]');
@@ -1666,6 +1713,19 @@
       try {
         if (h.own && (await h.own(name, data, el, form)) === true) return;
         if (name === 'retry') { await h.reload(); cc.draw(); return; }
+        // easier two-step: the owner's sign-in rules, and "Seen" on an emailed-code sign-in
+        if (name === 'twostep-save') {
+          const f = st.tsForm = { ...(st.tsForm || {}), ...readTwoStep(form), error: '' };
+          const was = ((h.model() || {}).twoStep || {}).policy || {};
+          if (f.why.trim().length < 3) { f.error = 'Say why you’re changing it (a few words). It goes in the audit log.'; cc.draw({ keep: true }); return; }
+          if (!f.required && was.admins_required !== false && !(await h.confirm({ title: 'Make two-step sign-in optional for admins?', body: 'Admins who haven’t turned it on could then manage people, access and settings with just their password. If that password is guessed or stolen, someone else could too. Billing and these rules still need a code.', ok: 'Make it optional', cancel: 'Keep it required' }))) return;
+          f.busy = true; cc.draw({ keep: true });
+          try { await h.api.twoStepPolicySave({ required: f.required, window: f.window, email: f.email, why: f.why.trim() }); st.tsForm = null; await done('Saved. The new sign-in rules work straight away.'); }
+          catch (e) { f.busy = false; f.error = (e && e.message) || 'Couldn’t save. Try again.'; cc.draw({ keep: true }); }
+          return;
+        }
+        if (name === 'twostep-seen') { await h.api.twoStepSeen({ id: Number(data.id) }); await done('Marked as seen.'); return; }
+        if (name === 'twostep-code') { h.toast('Lock the Control centre, then unlock it with a code from your authenticator app.'); return; }
         if (name === 'person-add') { Object.assign(st, { sec: 'people', tab: 'everyone', person: '', pc: '', more: false, adding: data.how === 'code' || data.how === 'email' ? { typed: { how: data.how } } : {} }); cc.draw({ focus: true }); return; }
         if (name === 'add-close') { st.adding = null; if (st.tab !== 'codes') st.tab = 'everyone'; cc.draw({ focus: true }); return; }
         if (name === 'add-save') {
@@ -1846,6 +1906,9 @@
       business: { name: 'Sample Trading Co', code: 'RIY-7K3M-Q2', legal_name: 'Sample Trading Co Pty Ltd', tax_number: '12 345 678 901', address: '4 Harbour Street', phone: '(02) 5550 0142', email: 'office@sampletrading.example', country: 'Australia', require_approval: true },
       me: { id: 'u-sam', name: 'Sam Carter', email: 'sam@sampletrading.example', role: 'owner' },
       people, branches, pcs,
+      // easier two-step: the business's sign-in rules and one emailed-code sign-in to check (made up)
+      twoStep: { policy: { admins_required: true, code_window_hours: 8, email_codes: true, email_ready: true, updated_at: t(60 * 24 * 3), updated_by: 'Sam Carter', can_change: true, can_change_now: true, without: [] },
+        alerts: full ? [{ id: 9001, at: t(95), user_id: 'u-priya', name: 'Priya Nair', kind: 'email_used' }] : [] },
       access: Object.fromEntries(people.map((p) => [p.id, p.role === 'owner' ? { programs: null, levels: null }
         : { programs: { 'u-priya': ['accounting', 'payroll', 'invoices'], 'u-mele': ['pos'], 'u-ines': ['pos', 'bookings', 'estimate', 'invoices'] }[p.id] || null,
           levels: (PRESETS.find((x) => x[0] === (JOB_PRESET[p.job] || 'cashier')) || PRESETS[4])[2], joinedWith: { 'u-mele': 'JOIN-M3LE-7TQ2', 'u-ines': 'JOIN-R1VS-4KD8' }[p.id] || '' }])),
