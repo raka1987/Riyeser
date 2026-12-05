@@ -34,8 +34,9 @@ def _mode_lock():
     if why:
         if request.is_json or request.method == "POST" and request.accept_mimetypes.best == "application/json":
             return jsonify(ok=False, error=why), 403
-        flash(why, "error")
-        return redirect(url_for("pos.register"))
+        # 2.14.1: quietly, no banner: the back office's settings pages go to POS setup, the rest to the till
+        from ..pos_mode import SETUP_PAGES
+        return redirect(url_for("pos.setup" if request.endpoint in SETUP_PAGES else "pos.register"))
 
 METHODS = {"cash": "Cash", "card": "Card / EFTPOS"}
 METHOD_LABELS = {**METHODS, "split": "Split payment", "online": "Paid online", "bill": "Split bill",
