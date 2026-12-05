@@ -110,10 +110,11 @@ def fingerprint(shorts, location_id, till_id, user_id):
 def record(db, shorts, location_id, reason, source, ref, requested_by, approved_by, approval_id=None):
     from .db import audit
     for s in shorts:
+        from .biz_time import stamp   # the business's own clock: the "Sold below zero" report counts it on that day
         db.execute("INSERT INTO stock_overrides (item_id, location_id, qty, on_hand, reason, source, ref, requested_by,"
-                   " approved_by, approval_id) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                   " approved_by, approval_id, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                    (s["item"]["id"], location_id, s["want"], s["have"], reason, source, ref, requested_by, approved_by,
-                    approval_id))
+                    approval_id, stamp(db)))
         audit(db, "stock_override", f"{s['item']['sku']} selling {s['want']:g} with {s['have']:g} at {s['where']}"
                                     f" ({source} {ref or ''}): {reason}")
 
