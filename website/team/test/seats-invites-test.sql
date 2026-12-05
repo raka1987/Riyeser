@@ -17,17 +17,20 @@ create function pg_temp.refused(sql text, why text, msg text default null) retur
 create function pg_temp.tok(link text) returns text language sql as $$ select substr(link, position('invite=' in link) + 7) $$;
 set role authenticated;
 
--- Owner Alex makes a business (both plans on trial: 5 users each). Sam joins with the Business ID; Kim with a join code.
+-- Owner Alex makes a business (both plans on trial: 5 users each). Sam is in (test_join); Kim joins with a join code.
 select pg_temp.as_user('11111111-1111-1111-1111-111111111111');
 select public.create_team('Seat Cafe', 'Alex') as ws \gset
 select set_config('test.ws', :'ws', false);
 select invite_code as bizcode from public.workspaces where id = :'ws' \gset
 select pg_temp.as_user('22222222-2222-2222-2222-222222222222');
-select public.join_team(:'bizcode', 'Sam');
+select public.test_join(:'bizcode', 'Sam');
 select pg_temp.as_user('11111111-1111-1111-1111-111111111111');
 select (public.person_invite_create(:'ws', 'Kim', 'staff', false, null, null, null, null))->>'code' as kimcode \gset
 select pg_temp.as_user('44444444-4444-4444-4444-444444444444');
 select public.join_with_person_code(:'kimcode', 'Kim');
+-- (every code asks first: the owner approves Kim's request, and the user her code held becomes hers)
+select pg_temp.as_user('11111111-1111-1111-1111-111111111111');
+select public.decide_join((select id from public.join_requests where user_id = '44444444-4444-4444-4444-444444444444' and status = 'pending'), true, null, false, null);
 
 select pg_temp.as_user('11111111-1111-1111-1111-111111111111');
 do $$ declare u json := public.users_licences(current_setting('test.ws')::uuid); begin
@@ -50,9 +53,9 @@ select pg_temp.refused(format('select public.person_invite_email(%L, %L, %L, %L,
   'a 2nd invitation to the same email', 'already has an invitation');
 select pg_temp.refused(format('select public.person_invite_email(%L, %L, %L, %L, false, null, null, null, null)', :'ws', 'staff@a.test', 'Sam again', 'staff'),
   'someone already in the business', 'already in the business');
--- the 6th person can't get in another way either (Business ID)
+-- the 6th person can't get in another way either (the members check itself, as test_join adds them directly)
 select pg_temp.as_user('a0000000-0000-4000-8000-000000000007');
-select pg_temp.refused(format('select public.join_team(%L, %L)', :'bizcode', 'Sev'), 'Business ID when full', 'All 5 users');
+select pg_temp.refused(format('select public.test_join(%L, %L)', :'bizcode', 'Sev'), 'Business ID when full', 'All 5 users');
 -- …or through an approved join request
 reset role; update public.workspaces set require_approval = true where id = current_setting('test.ws')::uuid; set role authenticated;
 select pg_temp.as_user('a0000000-0000-4000-8000-000000000007');

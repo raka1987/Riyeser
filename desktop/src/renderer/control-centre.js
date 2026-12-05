@@ -423,7 +423,7 @@
           <td>${p.role === 'member' ? pill('Staff') : pill(accessName(p), 'acc')}</td>${acc ? `<td class="cc-hide-s">${progsCell(p, acc[p.id])}</td>` : ''}<td class="cc-hide-s">${esc(p.ext || '—')}</td>
           <td class="cc-r"><button type="button" class="cc-lnk" data-cc-person="${esc(p.id)}" aria-label="Manage ${esc(p.name)}">Manage</button></td></tr>`).join('') || `<tr><td colspan="7">${empty('Nobody matches', 'Clear the search or the filters.')}</td></tr>`}
       </tbody></table></div>
-      ${acc ? note('<b>Add a person</b> makes a one-time join code with their programs and access already set. They type it in Riyeser Central or at riyeser.com/link and they’re in, with nothing to approve. <b>Manage</b> changes anything later, in one place.')
+      ${acc ? note('<b>Add a person</b> makes a one-time join code with their programs and access already set. They type it in Riyeser Central or at riyeser.com/link, and you approve their request under <b>Join requests</b>: they’re in with what the code says. <b>Manage</b> changes anything later, in one place.')
         : note('Job roles are <b>labels for now</b>: they say what someone’s job is, and the programs don’t check them yet. What works today is <b>Owner</b>, <b>Admin</b> and <b>Staff</b>, and which branches a person is in. Who has two-step sign-in on, person by person, is ' + planned() + '.')}`;
   }
   const progsCell = (p, a) => (p.role === 'owner' ? 'Everything' : !a || !a.programs ? 'Every program' : a.programs.length ? `<span class="cc-chips-s">${a.programs.slice(0, 5).map((id) => chip((PERSON_PROGS.find((x) => x[0] === id) || [])[2] || id)).join('')}${a.programs.length > 5 ? ` +${a.programs.length - 5}` : ''}</span>` : 'None');
@@ -460,7 +460,7 @@
           ${note('Give it to them in person, by text or on paper. Riyeser never asks for a password with a code.', 'shield')}</section>
         ${panel(`What ${d.name} does with it`, `<ol class="cc-steps"><li><b>Open Riyeser Central</b> on their PC (free from riyeser.com), or go to <b>riyeser.com/link</b> on a phone.</li>
           <li><b>Sign in</b>, or make a free account with their own email.</li><li>Choose <b>Join</b> (“Join an existing company” in Riyeser Central) and type the code.</li></ol>
-          <p class="cc-p">They’re in straight away, with the programs and access you chose. There’s nothing to approve. You’ll see them under <b>Everyone</b>, and the code under <b>Join codes</b> shows who used it.</p>`)}</div>
+          <p class="cc-p">That sends you a request to join: approve it under <b>Join requests</b>, and they’re in with the programs and access you chose. Then you’ll see them under <b>Everyone</b>, and the code under <b>Invitations &amp; codes</b> shows who used it. Declining the request cancels the code.</p>`)}</div>
         <div class="cc-frow">${btn(`${ic('plus')} Add another person`, 'data-cc-act="person-add"', 's')}<span class="cc-grow"></span>${btn('Done', 'data-cc-act="add-close"')}</div>`; }
     const v = f.typed || {};
     return `${back}${headHtml('Add a person', model.seats ? 'Set up what they can open and do. Riyeser emails them an invitation, or makes a one-time join code.' : 'Set up what they can open and do. Riyeser makes a one-time join code for them.')}
@@ -555,10 +555,10 @@
     const reqs = model.requests || []; const code = (model.business || {}).code;
     // where a request comes from, in plain words, always on top (the owner: "it needs to be very obvious")
     const where = `<section class="cc-panel cc-where"><h2 class="cc-pt"><span>Where join requests come from</span></h2>
-      <ol class="cc-steps"><li>Someone types your <b>Company ID</b>${code ? ` (<code class="cc-mono">${esc(code)}</code>)` : ''} or a branch code in <b>Riyeser Central → Join an existing company</b>, or at <b>riyeser.com/link</b>.</li>
+      <ol class="cc-steps"><li>Someone types your <b>Company ID</b>${code ? ` (<code class="cc-mono">${esc(code)}</code>)` : ''}, a branch code or a join code you made in <b>Riyeser Central → Join an existing company</b>, or at <b>riyeser.com/link</b>. Every code asks first: nobody gets in with a code alone.</li>
         <li>Their request shows here, with their name, email and note. Nothing is given to them yet.</li>
-        <li>You choose their job and branch, then <b>Approve</b> or <b>Decline</b>. After approving, set their programs and access under <b>Everyone → Manage</b>.</li></ol>
-      ${model.invites ? `<p class="cc-p">Quicker: <b>Add a person</b> makes a one-time code with their programs and access already set, so there’s nothing to approve.</p><div class="cc-frow">${btn(`${ic('plus')} Add a person`, 'data-cc-act="person-add"', 's')}${code ? btn('Copy Company ID', 'data-cc-act="invite"', 's') : ''}</div>` : ''}</section>`;
+        <li>You choose their job and branch, then <b>Approve</b> or <b>Decline</b>. After approving, set their programs and access under <b>Everyone → Manage</b>. A request made with a join code (its note says so) is approved with what the code says.</li></ol>
+      ${model.invites ? `<p class="cc-p">Quicker: <b>Add a person</b> makes a one-time code with their programs and access already set, so approving it is one click.</p><div class="cc-frow">${btn(`${ic('plus')} Add a person`, 'data-cc-act="person-add"', 's')}${code ? btn('Copy Company ID', 'data-cc-act="invite"', 's') : ''}</div>` : ''}</section>`;
     if (!reqs.length) return `${where}<div class="cc-panel">${empty('Nobody is waiting', 'When someone asks to join with your Company ID, they show here.')}</div>`;
     return where + reqs.map((r, i) => { const br = (model.branches || []).find((b) => b.id === r.branchId);
       return `<form class="cc-panel cc-form cc-req" data-cc-form="join" data-id="${esc(r.id)}"><div class="cc-cell">${avatar(r.name, i)}<div class="cc-t"><b>${esc(r.name)}</b><small>${esc([r.email, br ? `asked for ${br.name}` : '', ago(r.at, ctx.now)].filter(Boolean).join(' · '))}</small></div></div>
@@ -955,7 +955,7 @@
       return `${head}${tabs}<div class="cc-g2">
         ${panel('Organisation profile', `${kv('Business name', biz.name)}${kv('Legal name', biz.legal_name)}${kv('Tax number', biz.tax_number)}${kv('Address', biz.address)}${kv('Phone', biz.phone)}${kv('Email', biz.email)}${kv('Country', biz.country)}
           <div class="cc-frow">${ctx.host === 'central' ? btn('Change in Your account', 'data-view="company"', 's') : btn('Change the details', 'data-cc-act="tool" data-tool="company"', 's')}</div>`)}
-        ${panel('Company ID', biz.code ? `<div class="cc-code"><span>${esc(biz.code)}</span>${btn('Copy', `data-cc-act="copy" data-text="${esc(biz.code)}"`, 'sm')}</div><p class="cc-p cc-meta">Staff and other PCs join with this Company ID (or a branch code). ${biz.require_approval === false ? 'They join straight away.' : 'An owner or admin approves each one.'}</p>` : empty('Needs a connection'))}
+        ${panel('Company ID', biz.code ? `<div class="cc-code"><span>${esc(biz.code)}</span>${btn('Copy', `data-cc-act="copy" data-text="${esc(biz.code)}"`, 'sm')}</div><p class="cc-p cc-meta">Staff and other PCs join with this Company ID (or a branch code). An owner or admin approves each one.</p>` : empty('Needs a connection'))}
       </div>${note(`Logo and colours, and program defaults pushed to every PC (tax codes, invoice numbers, receipts), are ${planned()}. They are still set inside each program.`)}`;
     }
     if (tab === 'branches') {

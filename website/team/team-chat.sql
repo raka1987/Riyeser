@@ -15378,3 +15378,204 @@ grant execute on function public.two_step_status(), public.two_step_trust_device
   public.two_step_policy_set(uuid, boolean, int, boolean, text), public.two_step_off() to authenticated;
 -- the two-step-email Edge Function (service role) only
 grant execute on function public.two_step_email_issue(bigint), public.two_step_email_sent(bigint, boolean) to service_role;
+
+-- ============================================================================ Joining with a code always needs approval
+-- Owner's decision (5 Dec 2026): nobody joins a business by typing a code alone. Every code (a branch code like
+-- LAU-4821, which has only 10,000 numbers per prefix; the Company ID; the business's invite code; and a one-person join
+-- code JOIN-XXXX-XXXX) makes a join request that an owner or admin approves, whatever the business's old "new people
+-- need approval" setting (workspaces.require_approval is no longer read when joining).
+--   - A join code's request carries what the code says (job role, admin, programs, access, branches, extension):
+--     approving it adds the person exactly that way and uses the code up; declining it cancels the code. While the
+--     request waits, the code still holds its user, and nobody else can use it.
+--   - join_team never adds anyone any more: for someone not in the business it always says to ask to join, with the
+--     same words for every code, right or wrong (so it can't be used to check codes).
+--   - Email invitations (accept_invite) stay as they are: they only work for the invited, confirmed email, once.
+-- Limits on asking (request_join and join codes):
+--   - each account: 10 wrong codes an hour (join_code_attempts, shared with join codes and invitations; a wrong code is
+--     an answer, status 'invalid', not an error, so the try is kept), 20 requests an hour, 10 businesses a day;
+--   - each code: 20 requests an hour, from everyone together; each business: 50 requests waiting at most.
+alter table public.join_requests add column if not exists person_invite uuid references public.person_invites(id) on delete set null;
+create index if not exists join_requests_person_invite on public.join_requests (person_invite) where person_invite is not null;
+
+create table if not exists public.join_request_attempts (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  code text not null check (length(code) <= 40),
+  at timestamptz not null default now()
+);
+create index if not exists join_request_attempts_user on public.join_request_attempts (user_id, at desc);
+create index if not exists join_request_attempts_code on public.join_request_attempts (code, at desc);
+alter table public.join_request_attempts enable row level security;
+revoke all on public.join_request_attempts from authenticated, anon;
+
+-- The limits every way of asking shares. Raises with the plain reason; c: the code (null: the person's join code).
+create or replace function public.join_ask_limits(ws uuid, c text) returns void
+  language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid();
+begin
+  if (select count(*) from join_request_attempts a where a.user_id = me and a.at > now() - interval '1 hour') >= 20 then
+    raise exception 'You''ve asked to join too many times in the last hour. Wait a little, then try again.';
+  end if;
+  if c is not null and (select count(*) from join_request_attempts a where a.code = c and a.at > now() - interval '1 hour') >= 20 then
+    raise exception 'Many people have asked to join with this code in the last hour. Try again later, or ask the business for its code again.';
+  end if;
+  if not exists (select 1 from join_requests where workspace_id = ws and user_id = me and status = 'pending') then
+    if (select count(*) from join_requests where user_id = me and created_at > now() - interval '1 day') >= 10 then
+      raise exception 'You''ve asked to join 10 businesses today. Try again tomorrow, or contact Riyeser support.';
+    end if;
+    if (select count(*) from join_requests where workspace_id = ws and status = 'pending') >= 50 then
+      raise exception 'This business already has 50 requests to join waiting. Ask them to approve or decline those first.';
+    end if;
+  end if;
+end $$;
+revoke all on function public.join_ask_limits(uuid, text) from public, anon, authenticated;
+
+-- Tell the business's owners and admins about a new request (once per request, not again when the same person asks again).
+create or replace function public.join_request_tell(ws uuid, your_name text, note text) returns void
+  language plpgsql security definer set search_path = public as $$
+declare nm text := (select name from workspaces where id = ws); who text; o uuid;
+begin
+  who := trim(your_name) || coalesce(' (' || (select email from auth.users where id = auth.uid()) || ')', '');
+  for o in select user_id from members where workspace_id = ws and role in ('owner', 'admin') loop
+    perform queue_email(o, null, 'join_request', left(trim(your_name), 80) || ' asked to join ' || nm || ' on Riyeser',
+      who || ' asked to join ' || nm || ' on Riyeser.' || coalesce(E'\nTheir note: ' || nullif(trim(coalesce(note, '')), ''), '')
+      || E'\n\nApprove or decline them (sign in as an owner or admin):\nhttps://riyeser.com/link/?requests', ws, null, null);
+  end loop;
+end $$;
+revoke all on function public.join_request_tell(uuid, text, text) from public, anon, authenticated;
+
+create or replace function public.join_team(code text, your_name text) returns uuid
+  language plpgsql security definer set search_path = public as $$
+declare ws uuid; c text := upper(trim(coalesce(code, '')));
+begin
+  if auth.uid() is null then raise exception 'Sign in first'; end if;
+  select m.workspace_id into ws from members m join workspaces w on w.id = m.workspace_id
+    where m.user_id = auth.uid() and (w.invite_code = c or w.company_code = c) limit 1;
+  if ws is not null then return ws; end if;   -- already in it
+  raise exception 'Ask to join with this code: an owner or admin approves everyone who joins with a code.';
+end $$;
+
+create or replace function public.request_join(code text, your_name text, note text) returns json
+  language plpgsql security definer set search_path = public as $$
+declare ws uuid; b uuid; c text := upper(trim(coalesce(code, ''))); nm text; st text; fresh boolean; me uuid := auth.uid();
+begin
+  if me is null then raise exception 'Sign in first'; end if;
+  if coalesce(trim(your_name), '') = '' then raise exception 'Type your name, as they''ll see it.'; end if;
+  if (select count(*) from join_code_attempts where user_id = me and at > now() - interval '1 hour') >= 10 then
+    raise exception 'Too many codes tried. Wait an hour, or check the code with the person who gave it to you.';
+  end if;
+  if length(c) between 4 and 40 then
+    select id, workspace_id into b, ws from branches where branches.code = c;
+    if ws is null then select id into ws from workspaces where company_code = c or invite_code = c; end if;
+  end if;
+  if ws is null then
+    -- an answer, not an error, so the wrong try is kept (an error would undo it, and the limit would never count)
+    insert into join_code_attempts (user_id) values (me);
+    return json_build_object('status', 'invalid', 'message', 'We couldn''t find a business with that code. Check it with the person who gave it to you.');
+  end if;
+  select name, status into nm, st from workspaces where id = ws;
+  if st <> 'active' then raise exception 'This business is closed. Contact Riyeser support.'; end if;
+  if exists (select 1 from members where workspace_id = ws and user_id = me) then
+    return json_build_object('status', 'member', 'company_name', nm, 'workspace_id', ws);
+  end if;
+  perform join_ask_limits(ws, c);
+  insert into join_request_attempts (user_id, code) values (me, c);
+  -- always a request (whatever require_approval says): an owner or admin approves it
+  insert into join_requests (workspace_id, user_id, display_name, email, branch_id, note, person_invite)
+    values (ws, me, left(trim(your_name), 60), (select email from auth.users where id = me), b, left(nullif(trim(coalesce(note, '')), ''), 300), null)
+    on conflict (workspace_id, user_id) where status = 'pending'
+    do update set display_name = excluded.display_name, branch_id = excluded.branch_id, note = excluded.note, person_invite = null, created_at = now()
+    returning (xmax = 0) into fresh;
+  if fresh then perform join_request_tell(ws, your_name, note); end if;
+  return json_build_object('status', 'pending', 'company_name', nm, 'workspace_id', ws);
+end $$;
+
+-- A person's own join code: a request that carries what the code says (decide_join adds them that way).
+create or replace function public.join_with_person_code(code text, your_name text) returns json
+  language plpgsql security definer set search_path = public as $$
+declare r person_invites; c text := upper(trim(coalesce(code, ''))); nm text; me uuid := auth.uid(); fresh boolean; nt text;
+begin
+  if me is null then raise exception 'Sign in first'; end if;
+  if (select count(*) from join_code_attempts where user_id = me and at > now() - interval '1 hour') >= 10 then
+    raise exception 'Too many codes tried. Wait an hour, or ask for a new code.';
+  end if;
+  select * into r from person_invites where person_invites.code = c and c like 'JOIN-%';
+  if r.id is not null then
+    perform 1 from workspaces where id = r.workspace_id for update;
+    select * into r from person_invites where id = r.id for update;
+  end if;
+  if r.id is null or r.email is not null or r.cancelled_at is not null or r.expires_at <= now() or (r.used_at is not null and r.used_by <> me)
+     -- someone else has already asked with it: it's theirs until an owner or admin decides
+     or exists (select 1 from join_requests j where j.person_invite = r.id and j.status = 'pending' and j.user_id <> me) then
+    insert into join_code_attempts (user_id) values (me);
+    return json_build_object('status', 'invalid', 'message', 'That code isn''t working: it may be mistyped, used already, cancelled or more than 7 days old. Ask for a new one.');
+  end if;
+  if (select status from workspaces where id = r.workspace_id) <> 'active' then raise exception 'This business is closed. Contact Riyeser support.'; end if;
+  select name into nm from workspaces where id = r.workspace_id;
+  if exists (select 1 from members where workspace_id = r.workspace_id and user_id = me) then
+    return json_build_object('status', 'member', 'company_name', nm, 'workspace_id', r.workspace_id);
+  end if;
+  perform join_ask_limits(r.workspace_id, null);
+  insert into join_request_attempts (user_id, code) values (me, 'JOIN');
+  nt := 'Used the join code made for ' || r.display_name || '. Approving adds them with what the code says.';
+  insert into join_requests (workspace_id, user_id, display_name, email, branch_id, note, person_invite)
+    values (r.workspace_id, me, coalesce(nullif(left(trim(your_name), 60), ''), r.display_name), (select email from auth.users where id = me),
+            r.branch_ids[1], nt, r.id)
+    on conflict (workspace_id, user_id) where status = 'pending'
+    do update set display_name = excluded.display_name, branch_id = excluded.branch_id, note = excluded.note, person_invite = excluded.person_invite, created_at = now()
+    returning (xmax = 0) into fresh;
+  if fresh then perform join_request_tell(r.workspace_id, coalesce(nullif(trim(your_name), ''), r.display_name), nt); end if;
+  return json_build_object('status', 'pending', 'company_name', nm, 'workspace_id', r.workspace_id);
+end $$;
+
+-- Approve (with a job role, admin or not, and branches) or decline a request. A request made with a join code is
+-- approved exactly as the code says (the choices on the screen don't apply), and declining it cancels the code.
+create or replace function public.decide_join(request uuid, approve boolean, job_role text, make_admin boolean, branch_ids uuid[])
+  returns void language plpgsql security definer set search_path = public as $$
+declare r join_requests; i person_invites;
+begin
+  select * into r from join_requests where id = request;
+  if r.id is null or r.status <> 'pending' then raise exception 'That request has already been dealt with'; end if;
+  if not is_admin(r.workspace_id) then raise exception 'Only the company''s owner or an admin can approve people'; end if;
+  if r.person_invite is not null then
+    perform 1 from workspaces where id = r.workspace_id for update;
+    select * into i from person_invites where id = r.person_invite for update;
+  end if;
+  if approve and i.id is not null then
+    if i.used_at is not null or i.cancelled_at is not null or i.expires_at <= now() then
+      raise exception 'The join code they used was cancelled or is more than 7 days old. Decline this request, or make them a new code.';
+    end if;
+    if i.make_admin and not is_owner(r.workspace_id) then raise exception 'Their join code makes them an admin, so only the owner can approve it.'; end if;
+    update person_invites set used_by = r.user_id, used_at = now() where id = i.id;   -- first: the user it held moves to the person
+    insert into members (workspace_id, user_id, display_name, role, job_role, programs, levels, joined_with)
+      values (r.workspace_id, r.user_id, r.display_name, case when i.make_admin then 'admin' else 'member' end, i.job_role, i.programs, i.levels, i.code)
+      on conflict (workspace_id, user_id) do nothing;
+    perform set_person_branches(r.workspace_id, r.user_id, i.branch_ids);
+    if i.extension is not null and number_free(r.workspace_id, i.extension) then
+      update members set extension = i.extension where workspace_id = r.workspace_id and user_id = r.user_id;
+    end if;
+    perform give_extension(r.workspace_id, r.user_id);
+  elsif approve then
+    -- Admin is for the owner and IT staff: only the owner can make someone an admin.
+    if coalesce(make_admin, false) and not is_owner(r.workspace_id) then raise exception 'Only the owner can make someone an admin.'; end if;
+    if coalesce(job_role, 'staff') not in ('manager', 'bookkeeper', 'sales', 'payroll', 'staff', 'readonly') then
+      raise exception 'Choose a job role';
+    end if;
+    insert into members (workspace_id, user_id, display_name, role, job_role)
+      values (r.workspace_id, r.user_id, r.display_name, case when make_admin then 'admin' else 'member' end, coalesce(job_role, 'staff'))
+      on conflict (workspace_id, user_id) do nothing;
+    perform set_person_branches(r.workspace_id, r.user_id,
+      case when coalesce(array_length(branch_ids, 1), 0) > 0 then branch_ids when r.branch_id is not null then array[r.branch_id] else '{}' end);
+    perform give_extension(r.workspace_id, r.user_id);   -- S8: no branch, still an extension
+  elsif i.id is not null and i.used_at is null and i.cancelled_at is null then
+    -- declined: the code was used by someone the business didn't let in, so it stops working (make a new one)
+    update person_invites set cancelled_at = now() where id = i.id;
+    insert into audit_log (workspace_id, action, details) values (r.workspace_id, 'person_invite.cancel', jsonb_build_object('display_name', i.display_name));
+  end if;
+  update join_requests set status = case when approve then 'approved' else 'declined' end, decided_by = auth.uid(), decided_at = now()
+    where id = request;
+end $$;
+
+revoke all on function public.join_team(text, text), public.request_join(text, text, text), public.join_with_person_code(text, text),
+  public.decide_join(uuid, boolean, text, boolean, uuid[]) from public, anon;
+grant execute on function public.join_team(text, text), public.request_join(text, text, text), public.join_with_person_code(text, text),
+  public.decide_join(uuid, boolean, text, boolean, uuid[]) to authenticated;

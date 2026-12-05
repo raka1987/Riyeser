@@ -23,8 +23,8 @@ set role authenticated;
 select pg_temp.as_user('11111111-1111-1111-1111-111111111111');
 select public.create_team('Sample Plumbing', 'Alex') as ws_a \gset
 select invite_code as code_a from public.workspaces where id = :'ws_a' \gset
-select pg_temp.as_user('22222222-2222-2222-2222-222222222222'); select public.join_team(:'code_a', 'Sam');
-select pg_temp.as_user('66666666-6666-6666-6666-666666666666'); select public.join_team(:'code_a', 'Lee');
+select pg_temp.as_user('22222222-2222-2222-2222-222222222222'); select public.test_join(:'code_a', 'Sam');
+select pg_temp.as_user('66666666-6666-6666-6666-666666666666'); select public.test_join(:'code_a', 'Lee');
 select pg_temp.as_user('33333333-3333-3333-3333-333333333333');
 select public.create_team('Corner Cafe', 'Kim') as ws_b \gset
 

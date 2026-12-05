@@ -21,10 +21,10 @@ set role authenticated;
 select pg_temp.as_user('11111111-1111-1111-1111-111111111111');
 select public.create_team('Sample Trading Co', 'Sam') as ws \gset
 select invite_code as code from public.workspaces where id = :'ws' \gset
-select pg_temp.as_user('22222222-2222-2222-2222-222222222222'); select public.join_team(:'code', 'Alex');
-select pg_temp.as_user('44444444-4444-4444-4444-444444444444'); select public.join_team(:'code', 'Tevita');
-select pg_temp.as_user('66666666-6666-6666-6666-666666666666'); select public.join_team(:'code', 'Priya');
-select pg_temp.as_user('77777777-7777-7777-7777-777777777777'); select public.join_team(:'code', 'Mele');
+select pg_temp.as_user('22222222-2222-2222-2222-222222222222'); select public.test_join(:'code', 'Alex');
+select pg_temp.as_user('44444444-4444-4444-4444-444444444444'); select public.test_join(:'code', 'Tevita');
+select pg_temp.as_user('66666666-6666-6666-6666-666666666666'); select public.test_join(:'code', 'Priya');
+select pg_temp.as_user('77777777-7777-7777-7777-777777777777'); select public.test_join(:'code', 'Mele');
 reset role;
 update public.members set role = 'admin' where workspace_id = :'ws' and user_id = '22222222-2222-2222-2222-222222222222';
 insert into public.devices (id, workspace_id, user_id, device_name) values

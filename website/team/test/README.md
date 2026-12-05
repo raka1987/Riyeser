@@ -22,6 +22,13 @@
   email invoices (SEC-010); Finance, Sales and Support can't change Riyeser's own billing and bank details (SEC-011:
   only the HQ Owner can). `rules-test.sql` covers SEC-009/010/011 too (the Billing entity: Finance refused, the Owner's
   change in force straight away, the same again writes nothing, the HQ history has who, when, before and after).
+- `join-approval-test.sql`: joining with a code always needs approval (owner, 5 Dec 2026; same set-up, ends with
+  `ALL JOIN APPROVAL TESTS PASSED`). A branch code, the Company ID and the invite code only ask, even with approval off;
+  the owner is emailed once per request; `join_team` adds nobody and says the same for right and wrong codes; a join
+  code's request is approved exactly as the code says (an admin code only by the owner), an expired code can't be
+  approved, a declined one is cancelled; the limits (10 wrong codes an hour, 20 requests an hour per account, 20 per
+  code, 50 waiting per business); email invitations still only for the invited email. The other tests add their
+  people with `test_join` (only in `supabase-stub.sql`, never in team-chat.sql).
 - `multishop-test.sql`: multi-shop steps 0 and A (same set-up; ends with `ALL MULTI-SHOP TESTS PASSED`). The group
   (one company or separate companies, the pricing placeholder: owners only, a reason every time), shops with their own
   day end and time zone, joining PCs to shops (the PC's sync token shown once, only its hash kept, unreadable), the five

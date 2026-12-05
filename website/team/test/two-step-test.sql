@@ -23,9 +23,9 @@ set role authenticated;
 select pg_temp.as_s('11111111-1111-1111-1111-111111111111', 'aal2', 'a0000000-0000-4000-8000-000000000001', 'password,totp');
 select public.create_team('Sample Trading Co', 'Sam') as ws \gset
 select invite_code as code from public.workspaces where id = :'ws' \gset
-select pg_temp.as_s('22222222-2222-2222-2222-222222222222', 'aal2', 'b0000000-0000-4000-8000-000000000001', 'password,totp'); select public.join_team(:'code', 'Alex');
-select pg_temp.as_s('44444444-4444-4444-4444-444444444444', 'aal1', 'c0000000-0000-4000-8000-000000000001', 'password'); select public.join_team(:'code', 'Tevita');
-select pg_temp.as_s('66666666-6666-6666-6666-666666666666', 'aal1', 'd0000000-0000-4000-8000-000000000001', 'password'); select public.join_team(:'code', 'Priya');
+select pg_temp.as_s('22222222-2222-2222-2222-222222222222', 'aal2', 'b0000000-0000-4000-8000-000000000001', 'password,totp'); select public.test_join(:'code', 'Alex');
+select pg_temp.as_s('44444444-4444-4444-4444-444444444444', 'aal1', 'c0000000-0000-4000-8000-000000000001', 'password'); select public.test_join(:'code', 'Tevita');
+select pg_temp.as_s('66666666-6666-6666-6666-666666666666', 'aal1', 'd0000000-0000-4000-8000-000000000001', 'password'); select public.test_join(:'code', 'Priya');
 reset role;
 update public.members set role = 'admin' where workspace_id = :'ws' and user_id = '22222222-2222-2222-2222-222222222222';
 delete from auth.mfa_factors;

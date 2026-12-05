@@ -41,6 +41,12 @@ If a decision here changes, update this file **in the same pull request**.
   (`company_plans`). Nobody already in a business is removed or blocked by the count.
 - Email invitations (`person_invite_email`, `accept_invite`): only the invited, confirmed email; the link works once;
   its secret is stored only as a SHA-256 and wiped from sent emails. Tests: `seats-invites-test.sql`, `seats-race-test.sh`.
+- **Joining with a code always needs approval** (owner, 5 Dec 2026): a branch code, the Company ID, the invite code and a
+  one-person join code (JOIN-…) all make a join request that an owner or admin approves, whatever `require_approval`
+  says; `join_team` adds nobody. A join code's request is approved with what the code says, and declining it cancels
+  the code. Limits: 10 wrong codes an hour, 20 requests an hour and 10 businesses a day per account; 20 requests an hour
+  per code; 50 waiting per business. Only email invitations let someone straight in. Tests: `join-approval-test.sql`
+  (test setups add people with `test_join`, which exists only in `test/supabase-stub.sql`).
 
 ### Sign-up and trials (customer experience brief, owner's choices 2 Dec 2026)
 - **Start your free trial** (`/link/?signup`) is generic: full name, email, password, country and the terms. **No plan at

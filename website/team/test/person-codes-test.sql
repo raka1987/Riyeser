@@ -9,13 +9,13 @@ create function pg_temp.refused(sql text, why text) returns void language plpgsq
   raise exception 'should have been refused: %', why; end $$;
 set role authenticated;
 
--- the owner (Alex) makes a business, and Sam joins it as an ordinary member (with the Business ID, no approval asked)
+-- the owner (Alex) makes a business, and Sam is in it as an ordinary member (test_join: the test's setup)
 select pg_temp.as_user('11111111-1111-1111-1111-111111111111');
 select public.create_team('Demo Cafe', 'Alex') as ws \gset
 select set_config('test.ws', :'ws', false);
 select invite_code as bizcode from public.workspaces where id = :'ws' \gset
 select pg_temp.as_user('22222222-2222-2222-2222-222222222222');
-select public.join_team(:'bizcode', 'Sam');
+select public.test_join(:'bizcode', 'Sam');
 
 -- staff can't make codes; nor can an admin make an admin code
 select pg_temp.refused(format('select public.person_invite_create(%L, %L, %L, false, null, null, null, null)', :'ws', 'Kim', 'staff'), 'staff making a code');
@@ -36,9 +36,26 @@ select pg_temp.refused(format('select public.person_invite_create(%L, %L, %L, fa
 select pg_temp.as_user('22222222-2222-2222-2222-222222222222');
 do $$ begin assert (select count(*) from public.person_invites) = 0, 'staff can''t read codes'; end $$;
 
--- Kim (another account) types the code: joined straight away, with exactly what the code says
+-- Kim (another account) types the code: since 5 Dec 2026 (owner) every code asks first, a join code too
 select pg_temp.as_user('44444444-4444-4444-4444-444444444444');
-select public.request_join_any(lower(:'kimcode'), 'Kim', null) as joined \gset
+select set_config('test.kimcode', :'kimcode', false);
+do $$ begin
+  assert public.request_join_any(lower(current_setting('test.kimcode')), 'Kim', null) ->> 'status' = 'pending', 'a join code asks';
+  assert not exists (select 1 from public.members where user_id = auth.uid()), 'not in yet';
+  assert (select status from public.my_join_requests() limit 1) = 'pending', 'Kim sees her request waiting';
+end $$;
+-- while Kim's request waits, nobody else can use her code
+select pg_temp.as_user('33333333-3333-3333-3333-333333333333');
+do $$ begin assert public.join_with_person_code(current_setting('test.kimcode'), 'Someone') ->> 'status' = 'invalid', 'the code is taken while it waits'; end $$;
+-- the owner sees it (saying it came from the code) and approves it: Kim is in with exactly what the code says, whatever
+-- the approval screen sent (staff, no programs)
+select pg_temp.as_user('11111111-1111-1111-1111-111111111111');
+do $$ declare r record; begin
+  select * into r from public.join_requests where user_id = '44444444-4444-4444-4444-444444444444' and status = 'pending';
+  assert r.person_invite is not null and r.note like 'Used the join code made for Kim Cashier%', 'the request says it came from the code';
+  perform public.decide_join(r.id, true, 'staff', false, null);
+  assert (select used_by from public.person_invites where id = r.person_invite) = '44444444-4444-4444-4444-444444444444', 'the code is used up';
+end $$;
 do $$ declare m record; begin
   select * into m from public.members where user_id = '44444444-4444-4444-4444-444444444444';
   assert m.role = 'member' and m.job_role = 'sales', 'member, sales';
@@ -53,7 +70,7 @@ select pg_temp.refused(format('update public.members set programs = null where u
 
 -- the code works once: a third account is refused, and wrong codes are counted
 select pg_temp.as_user('33333333-3333-3333-3333-333333333333');
-select set_config('test.kimcode', :'kimcode', false);
+reset role; delete from public.join_code_attempts where user_id = '33333333-3333-3333-3333-333333333333'; set role authenticated;   -- (its try while Kim's request waited)
 do $$ begin
   assert public.join_with_person_code(current_setting('test.kimcode'), 'Someone')->>'status' = 'invalid', 'a used code';
   assert not exists (select 1 from public.members where user_id = '33333333-3333-3333-3333-333333333333' and workspace_id = current_setting('test.ws')::uuid), 'not joined';
@@ -84,6 +101,21 @@ select pg_temp.as_user('33333333-3333-3333-3333-333333333333');
 select set_config('test.leecode', :'leecode', false);
 do $$ begin assert public.join_with_person_code(current_setting('test.leecode'), 'Lee')->>'status' = 'invalid', 'a cancelled code'; end $$;
 
+-- a declined request cancels its code: whoever used it, the business didn't let in (the owner makes a new one)
+select pg_temp.as_user('11111111-1111-1111-1111-111111111111');
+select (public.person_invite_create(:'ws', 'Mo', 'staff', false, null, null, null, null))->>'code' as mocode \gset
+select set_config('test.mocode', :'mocode', false);
+select pg_temp.as_user('33333333-3333-3333-3333-333333333333');
+do $$ begin assert public.join_with_person_code(current_setting('test.mocode'), 'Not Mo') ->> 'status' = 'pending', 'asks'; end $$;
+select pg_temp.as_user('11111111-1111-1111-1111-111111111111');
+select public.decide_join((select id from public.join_requests where user_id = '33333333-3333-3333-3333-333333333333' and status = 'pending'), false, null, false, null);
+do $$ begin
+  assert (select cancelled_at from public.person_invites where code = current_setting('test.mocode')) is not null, 'declining cancels the code';
+  assert not exists (select 1 from public.members where user_id = '33333333-3333-3333-3333-333333333333' and workspace_id = current_setting('test.ws')::uuid), 'not in';
+end $$;
+select pg_temp.as_user('33333333-3333-3333-3333-333333333333');
+do $$ begin assert public.join_with_person_code(current_setting('test.mocode'), 'Not Mo') ->> 'status' = 'invalid', 'a declined code is cancelled'; end $$;
+
 -- the profile: programs and permissions changed later, by the owner; not for the owner themself; staff can't
 select pg_temp.as_user('11111111-1111-1111-1111-111111111111');
 select public.set_person_access(:'ws', '44444444-4444-4444-4444-444444444444', array['pos', 'invoices', 'link'], '{"sales": 3}'::jsonb);
@@ -94,7 +126,6 @@ select pg_temp.refused(format('select public.set_person_access(%L, %L, null, %L:
 -- everyone in the business can see who has what (the programs need it to follow the profile)
 do $$ begin assert (select count(*) from public.members where programs is not null) = 1, 'members can read programs'; end $$;
 
--- the Business ID still works as before (no approval needed in this business)
 reset role;
 
 -- On Supabase, gen_random_bytes lives in the "extensions" schema: every function that uses it must look there

@@ -407,7 +407,8 @@ class Online {
   }
   async requestJoin(code, yourName, note) {
     const c = String(code || '').trim().toUpperCase();
-    // a person's own join code (Control centre → People → Add a person) joins straight away, with what it says
+    // every code asks to join (owner, 5 Dec 2026): a person's own join code (Control centre → People → Add a person) makes a
+    // request that's approved with what the code says; a Company ID or branch code makes an ordinary request
     const r = /^JOIN-/.test(c) ? await this.rpc('join_with_person_code', { code: c, your_name: String(yourName || '').trim() })
       : await this.rpc('request_join', { code: c, your_name: String(yourName || '').trim(), note: String(note || '').trim() });
     if (r && r.status === 'invalid') throw new Error(r.message || 'That code isn’t working. Ask for a new one.');

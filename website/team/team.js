@@ -127,10 +127,12 @@
       },
       async createTeam(name, you, profile) { return ok(await sb.rpc('create_company', { company_name: name, your_name: you, profile: profile || {} })); },
       async requestJoin(code, you, note) {
-        // a person's own join code (JOIN-…) joins straight away; a Company ID or branch code asks to join
-        if (/^\s*JOIN-/i.test(code)) { const r = ok(await sb.rpc('join_with_person_code', { code: code.trim().toUpperCase(), your_name: you }));
-          if (r && r.status === 'invalid') throw new Error(r.message || 'That code isn\'t working. Ask for a new one.'); return r; }
-        return ok(await sb.rpc('request_join', { code, your_name: you, note: note || '' })); },
+        // every code asks to join (owner, 5 Dec 2026): a person's own join code (JOIN-…), a Company ID or a branch code;
+        // an owner or admin approves. A wrong code is an answer (status 'invalid'), so the database can count the tries.
+        const r = /^\s*JOIN-/i.test(code) ? ok(await sb.rpc('join_with_person_code', { code: code.trim().toUpperCase(), your_name: you }))
+          : ok(await sb.rpc('request_join', { code, your_name: you, note: note || '' }));
+        if (r && r.status === 'invalid') throw new Error(r.message || 'That code isn\'t working. Check it with the person who gave it to you.');
+        return r; },
       async myRequests() { return ok(await sb.rpc('my_join_requests')); },
       async inviteInfo(code) { return soft(sb.rpc('invite_info', { code })); },
       async formerMembers(ws) { return soft(sb.rpc('former_members', { ws })); },
@@ -1329,7 +1331,7 @@
       <div class="or">Joining someone else's business?</div>
       <button type="button" class="btn w" id="tojoin">Join with their code</button>`;
     const myName = md.you || (S.user && S.user.user_metadata && S.user.user_metadata.full_name) || '';
-    const joinForm = `<form id="jf" novalidate><h1 id="jfh">Join someone's business</h1><p>Type the code they gave you. A personal join code (like JOIN-T8VA-2QHK) gets you in straight away. A Company ID (like RIY-7K3M-Q2) asks them to approve you.</p>
+    const joinForm = `<form id="jf" novalidate><h1 id="jfh">Join someone's business</h1><p>Type the code they gave you: a personal join code (like JOIN-T8VA-2QHK), a Company ID (like RIY-7K3M-Q2) or a branch code. It sends them a request to join, and an owner or admin approves you.</p>
         <label class="f"><span>Their code</span><input name="code" value="${esc(join)}" required autocapitalize="characters" placeholder="JOIN-… or RIY-…"></label>
         <label class="f"><span>Your name, as they'll see it</span><input name="you" required maxlength="60" autocomplete="name" value="${esc(myName)}"></label><div id="jferr"></div>
         <label class="f"><span>A note for them (optional)</span><input name="note" maxlength="300" placeholder="e.g. New at the Lautoka front desk"></label>
@@ -1624,9 +1626,8 @@
     const field = (k, label, max = 120) => `<label class="f"><span>${label}</span><input name="${k}" value="${esc(t[k] || '')}" maxlength="${max}"${admin ? '' : ' readonly'}></label>`;
     modal(`<h3>${esc(t.name)}</h3>${justMade ? '<div class="ok">Your company is set up. Give your staff and branches the Company ID below: they ask to join, and you approve them.</div>' : ''}
       <div class="cid"><small>Company ID</small><span class="code" id="cidv">${esc(t.company_code || '')}</span><button class="btn sm" id="cpid">Copy</button></div>
-      <p class="muted small" style="margin:4px 0 14px">Everyone in the company, on every Riyeser program and PC, links with this ID. ${admin ? 'New people need your approval.' : ''}</p>
+      <p class="muted small" style="margin:4px 0 14px">Everyone in the company, on every Riyeser program and PC, links with this ID. ${admin ? 'Anyone who joins with a code (this ID, a branch code or a join code) needs an owner or admin to approve them.' : ''}</p>
       <form id="cof">${field('name', 'Business name', 80)}${field('tax_number', 'ABN / TIN / Tax ID', 40)}${field('address', 'Address', 300)}${field('phone', 'Phone', 40)}${field('email', 'Email')}${field('country', 'Country', 60)}
-      ${admin ? `<label class="opt sm"><input type="checkbox" name="require_approval"${t.require_approval ? ' checked' : ''}> New people need approval before they're in (recommended)</label>` : ''}
       ${lic && isOwner() ? `<h4 style="margin:16px 0 6px">Your plan</h4>${planHtml(lic)}
         <p class="muted small" style="margin:6px 0 0">Free forever: Riyeser Central, Invoices, PDF, Riyeser Documents and Riyeser Link Chat. To add programs or pay, use Billing on your Riyeser home page.</p>` : ''}
       ${admin && devs.length ? `<h4 style="margin:16px 0 6px">Linked PCs</h4><div class="devs">${devs.map((dv) => `<div><span><b>${esc(dv.device_name || 'A PC')}</b><small>${esc(nameOf(dv.user_id))} · ${esc(dv.platform || '')} · seen ${ago(dv.last_seen)}</small></span><button type="button" class="btn sm" data-unlink="${dv.id}">Unlink</button></div>`).join('')}</div>` : ''}
@@ -1637,7 +1638,6 @@
         try { await api.unlinkDevice(b.dataset.unlink); b.closest('div').remove(); } catch (err) { tell(plainError(err)); } });
       d.querySelector('#cof').onsubmit = async (e) => { e.preventDefault(); if (!admin) return close();
         const f = new FormData(e.target); const pr = Object.fromEntries(['name', 'tax_number', 'address', 'phone', 'email', 'country'].map((k) => [k, String(f.get(k) || '')]));
-        pr.require_approval = !!f.get('require_approval');
         try { await api.updateCompany(t.id, pr); await refreshCompany(); close(); } catch (err) { tell(plainError(err)); } };
     });
   }
@@ -4136,7 +4136,7 @@
   function invite() {
     const link = () => `${location.origin}/link/?join=${S.team.company_code || S.team.invite_code}`;
     const admin = S.team.role === 'owner' || S.team.role === 'admin';
-    modal(`<h3>Invite people to ${esc(S.team.name)}</h3><p>Send them this link, or the Company ID <b>${esc(S.team.company_code || '')}</b>. They create a free account and ask to join${S.team.require_approval ? ', then you approve them under 👋 Requests' : ''}.</p>
+    modal(`<h3>Invite people to ${esc(S.team.name)}</h3><p>Send them this link, or the Company ID <b>${esc(S.team.company_code || '')}</b>. They create a free account and ask to join, then you approve them under 👋 Requests.</p>
       <div class="copyrow"><input id="il" readonly value="${esc(link())}"><button class="btn p" id="cp">Copy</button></div>
       <p style="margin:14px 0 0">Or give them the code: <span class="code" id="ic">${esc(S.team.invite_code)}</span></p>
       ${S.branches.length ? `<p style="margin:16px 0 6px"><b>Joining a branch?</b> Use its code instead: they're put in that branch and given the next extension.</p>
@@ -4429,7 +4429,7 @@
 
   // Owners and admins: branches, who's in each, their join codes, and everyone's extension.
   function manageBranches() {
-    const body = () => `<h3>Branches and extensions</h3><p>Each branch has its own join code: staff who join with it go straight into that branch with the next extension.${Array.isArray(S.groups) ? ' Who answers each branch\'s number is chosen in <button type="button" class="linkbtn" id="brrg">Ring groups</button>: being in a branch doesn\'t make someone ring.' : ''}</p>
+    const body = () => `<h3>Branches and extensions</h3><p>Each branch has its own join code: staff who ask to join with it go into that branch with the next extension once you approve them.${Array.isArray(S.groups) ? ' Who answers each branch\'s number is chosen in <button type="button" class="linkbtn" id="brrg">Ring groups</button>: being in a branch doesn\'t make someone ring.' : ''}</p>
       ${S.branches.map((b) => `<details class="brm"><summary><b>${esc(b.name)}</b>${b.extension ? ` · ${b.extension}` : ''} <span class="code sm">${esc(b.code || '')}</span></summary>
         <div class="pick">${S.people.map((p) => `<label class="pk"><input type="checkbox" data-br="${b.id}" value="${p.user_id}"${b.people.includes(p.user_id) ? ' checked' : ''}>${av(p.user_id, p.display_name)}<span>${esc(p.display_name)}</span></label>`).join('')}</div>
         <div class="row2"><button class="btn sm" data-save="${b.id}">Save who's in it</button><button class="btn sm" data-code="${b.id}">New join code</button></div></details>`).join('')}
