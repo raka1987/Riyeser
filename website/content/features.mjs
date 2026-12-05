@@ -36,41 +36,42 @@ export const WHERE = { win: 'Windows', web: 'Web browser', phone: 'Phone browser
 export const NET = { offline: 'Works offline', lan: 'Office network', online: 'Needs internet' };
 
 // The release the register was checked against (the program versions are in that release's notes on GitHub).
-export const CHECKED = { date: '5 December 2026', release: 'riyeser-2026.12.05-97' };
+// TODO(owner): after Publish Riyeser release, put the new release's name here (and the date it was checked).
+export const CHECKED = { date: '5 December 2026', release: 'TODO-release-name' };
 
 // ---------- each program at a glance ----------
 // runs: where it runs · net: internet in one line · account: is a Riyeser account needed · hw: hardware in one line
 // countries: what it is set up for · version: in the release above
 export const FACTS = {
-  central: { version: '1.14.0', runs: 'Windows 10 and 11 PCs', net: 'Works offline. Needs the internet to download and update programs, and for Online connections.',
+  central: { version: '1.15.0', runs: 'Windows 10 and 11 PCs', net: 'Works offline. Needs the internet to download and update programs, and for Online connections.',
     account: 'Not needed. Sign in with a free Riyeser account only to link the PC to your business (Riyeser Link Chat, Online connections, a paid plan).',
     hw: 'Any PC that runs Windows 10 or 11.', countries: 'Any country.' },
-  documents: { version: '1.0.1', runs: 'Windows 10 and 11 PCs; the library can sit on a shared network folder',
+  documents: { version: '1.0.2', runs: 'Windows 10 and 11 PCs; the library can sit on a shared network folder',
     net: 'Works offline. A shared library needs the office network.', account: 'Not needed.',
     hw: 'Scanners through Windows\' own scan window; scan-to-folder steps for HP, Canon, Brother, Ricoh, Kyocera and Epson office printers (not yet verified on each model).',
     countries: 'Any country. Reading scans (OCR) is set up for English text.' },
-  invoices: { version: '2.14.0', runs: 'Windows 10 and 11 PCs', net: 'Works offline. Emailing an invoice needs the internet and your email settings.',
+  invoices: { version: '2.14.1', runs: 'Windows 10 and 11 PCs', net: 'Works offline. Emailing an invoice needs the internet and your email settings.',
     account: 'Not needed.', hw: 'Any printer Windows can print to.', countries: 'Any country: pick yours at set-up and it fills in a starting point (tax name, rate and tax number label, currency, financial year, date format, time zone) for you to check and confirm. Rates are a starting point: check them with your accountant or tax office.' },
-  pdf: { version: '0.26.1', runs: 'Windows 10 and 11 PCs', net: 'Works offline.', account: 'Not needed.', hw: 'Any PC that runs Windows 10 or 11.', countries: 'Any country.' },
-  'accounting-basics': { version: '2.14.0', runs: 'Windows 10 and 11 PCs', net: 'Works offline. Online orders and bookings from your website need the internet.',
+  pdf: { version: '0.26.2', runs: 'Windows 10 and 11 PCs', net: 'Works offline.', account: 'Not needed.', hw: 'Any PC that runs Windows 10 or 11.', countries: 'Any country.' },
+  'accounting-basics': { version: '2.14.1', runs: 'Windows 10 and 11 PCs', net: 'Works offline. Online orders and bookings from your website need the internet.',
     account: 'Not needed for the 90-day trial. A free Riyeser account is needed to buy.', hw: 'Any printer Windows can print to.',
     countries: 'Any country: pick yours at set-up and it fills in a starting point (tax name, rate and tax number label, currency, financial year, date format, time zone) for you to check and confirm. Australian files get the BAS / GST report; other countries a tax summary under their own tax name. Not confirmed compliance: check with your accountant.' },
-  accounting: { version: '2.14.0', runs: 'Windows 10 and 11 PCs', net: 'Works offline. Online orders and bookings from your website need the internet.',
+  accounting: { version: '2.14.1', runs: 'Windows 10 and 11 PCs', net: 'Works offline. Online orders and bookings from your website need the internet.',
     account: 'Not needed for the 90-day trial. A free Riyeser account is needed to buy.', hw: 'Any printer Windows can print to.',
     countries: 'Any country: pick yours at set-up and it fills in a starting point (tax name, rate and tax number label, currency, financial year, date format, time zone) for you to check and confirm. Australian files get the BAS / GST report; other countries a tax summary under their own tax name. Its own payroll is an Australian estimate only (see below).' },
-  bookings: { version: '2.14.0', runs: 'Windows 10 and 11 PCs; on-site sign-off on a phone or tablet on the same network',
+  bookings: { version: '2.14.1', runs: 'Windows 10 and 11 PCs; on-site sign-off on a phone or tablet on the same network',
     net: 'Works offline. Online bookings from your website or booking page need the internet.', account: 'Not needed for the 90-day trial. Online bookings need a Riyeser account.',
     hw: 'A phone or tablet camera for job photos and signatures.', countries: 'Any country: uses the company file\'s country settings (currency, date format, time zone and tax).' },
-  estimate: { version: '2.14.0', runs: 'Windows 10 and 11 PCs', net: 'Works offline, except measuring on the map (satellite imagery needs the internet).',
+  estimate: { version: '2.14.1', runs: 'Windows 10 and 11 PCs', net: 'Works offline, except measuring on the map (satellite imagery needs the internet).',
     account: 'Not needed for the 90-day trial (shared with the rest of Pro Tools).', hw: 'A laser measurer is optional: you type its readings in.',
     countries: 'Any country: metric or imperial, your own currency, tax name and date format.' },
-  link: { version: '1.1.3', runs: 'Windows PCs (the Riyeser Link Chat app), any web browser, and phones through the browser',
+  link: { version: '1.1.4', runs: 'Windows PCs (the Riyeser Link Chat app), any web browser, and phones through the browser',
     net: 'Needs the internet: chat and files go through Riyeser\'s online service.', account: 'Yes: everyone signs in with a Riyeser account.',
     hw: 'Nothing extra.', countries: 'Any country.' },
-  payroll: { version: '2.10.0', runs: 'Windows 10 and 11 PCs (staff use the time clock on a shared PC)', net: 'Works offline. Emailing payslips needs the internet and your email settings.',
+  payroll: { version: '2.11.0', runs: 'Windows 10 and 11 PCs (staff use the time clock on a shared PC)', net: 'Works offline. Emailing payslips needs the internet and your email settings.',
     account: 'Not needed for the 90-day trial. A free Riyeser account is needed to buy.', hw: 'A shared PC or tablet for the time clock.',
     countries: 'Australia (PAYG and super, beta), New Zealand (PAYE and KiwiSaver, beta), Fiji (PAYE and FNPF, from the rates you enter) or another country (you enter the brackets). Single Touch Payroll and payday filing are not made here.' },
-  pos: { version: '2.14.0', runs: 'Windows 10 and 11 PCs (touch screens work); the kitchen screen in any tablet or PC browser on the same network', net: 'Works offline. Online shop orders need the internet.',
+  pos: { version: '2.14.1', runs: 'Windows 10 and 11 PCs (touch screens work); the kitchen screen in any tablet or PC browser on the same network', net: 'Works offline. Online shop orders need the internet.',
     account: 'Not needed for the 90-day trial. A free Riyeser account is needed to buy.',
     hw: 'Receipts print through Windows (80 mm, 58 mm or your own paper width), or straight to an ESC/POS receipt printer with no print box (beta); kitchen printers (beta); barcode scanners that type like a keyboard (beta); cash drawers that plug into an ESC/POS receipt printer (beta); your own EFTPOS machine, not linked. The beta hardware is not yet tested on real devices. See the hardware page.',
     countries: 'Receipts use the company file\'s country settings: its tax name, tax number label and currency.' },
