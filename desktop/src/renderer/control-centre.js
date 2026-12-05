@@ -1244,7 +1244,7 @@
       ${note('“Low” means at or below that shop’s own reorder level. Read only: stock is still counted and adjusted at each shop.')}`;
     return { head, html };
   }
-  const TZS = ['Pacific/Fiji', 'Pacific/Auckland', 'Australia/Sydney', 'Australia/Brisbane', 'Australia/Adelaide', 'Australia/Perth', 'Pacific/Apia', 'Pacific/Tongatapu', 'Pacific/Efate', 'Pacific/Port_Moresby', 'Pacific/Guadalcanal', 'Pacific/Honolulu', 'Asia/Singapore', 'Europe/London', 'America/New_York', 'America/Los_Angeles', 'UTC'];
+  const TZS = ['Australia/Sydney', 'Australia/Melbourne', 'Australia/Brisbane', 'Australia/Adelaide', 'Australia/Darwin', 'Australia/Perth', 'Australia/Hobart', 'Pacific/Auckland', 'Pacific/Fiji', 'Pacific/Apia', 'Pacific/Tongatapu', 'Pacific/Efate', 'Pacific/Port_Moresby', 'Pacific/Guadalcanal', 'Pacific/Honolulu', 'Asia/Singapore', 'Europe/London', 'America/New_York', 'America/Los_Angeles', 'UTC'];
   const KIND_WORDS = { shop: 'Shop', warehouse: 'Warehouse', head_office: 'Head office' };
   const DEV_ROLES = [['till', 'A till'], ['shop_office', 'The shop’s office'], ['head_office', 'Head office']];
   function shopsPcs(sh, model, ctx, state, tw) {
@@ -1284,22 +1284,75 @@
       ${note('Joining a PC gives it its own sync key, made by Riyeser online and kept on that PC. Riyeser online only accepts its sales for the shop it is in. Take it out and it stops at once; anything it hasn’t sent stays on the PC.', 'shield')}`)}`;
     return { head, html };
   }
+  /** A short code from a shop's name: "Nadi Airport" → NADI, "Beach Kiosk" → BEACH; one already used gets a letter
+   *  from the next word or a number (NADIA, NADI2). Empty when the name has no letters or numbers yet. */
+  function suggestCode(name, taken = []) {
+    const words = String(name || '').toUpperCase().normalize('NFKD').replace(/[^A-Z0-9 ]+/g, ' ').split(/\s+/).filter(Boolean);
+    if (!words.length) return '';
+    const used = new Set((taken || []).map((x) => String(x || '').toUpperCase()));
+    let base = words[0].slice(0, 8);
+    if (base.length < 2) base = words.map((w) => w[0]).join('').slice(0, 8);
+    if (base.length < 2) return '';
+    const tries = [base, ...(words.length > 1 ? [(base.slice(0, 7) + words[1][0])] : []), ...[2, 3, 4, 5, 6, 7, 8, 9].map((n) => base.slice(0, 7) + n)];
+    return tries.find((c) => !used.has(c)) || '';
+  }
+  /** A new shop's time zone from the business's country (Australia first, CLAUDE.md). */
+  function tzFor(country) {
+    const c = String(country || '').trim().toLowerCase();
+    return { nz: 'Pacific/Auckland', 'new zealand': 'Pacific/Auckland', fj: 'Pacific/Fiji', fiji: 'Pacific/Fiji', ws: 'Pacific/Apia', samoa: 'Pacific/Apia',
+      to: 'Pacific/Tongatapu', tonga: 'Pacific/Tongatapu', vu: 'Pacific/Efate', vanuatu: 'Pacific/Efate', pg: 'Pacific/Port_Moresby', sg: 'Asia/Singapore',
+      gb: 'Europe/London', uk: 'Europe/London', 'united kingdom': 'Europe/London' }[c] || 'Australia/Sydney';
+  }
+  /** What's wrong with the shop form, field by field (none: {}). */
+  function siteErrors(f) {
+    const e = {};
+    if (!f.name) e.name = 'Type the shop’s name.';
+    if (!/^[A-Z0-9]{2,8}$/.test(f.code || '')) e.code = f.code ? 'Use 2 to 8 letters or numbers, with no spaces.' : 'Type a short code, like NADI.';
+    if ((f.why || '').length < 3) e.why = 'Say why, in a few words. It goes in the history.';
+    return e;
+  }
+  // 2.14.1 (owner, 5 Dec 2026): a message shows only after Save is pressed, or once someone leaves a field they changed.
   function siteForm(sh, model, id, state) {
-    const s = (sh.sites || []).find((x) => x.id === id) || { code: '', name: '', kind: 'shop', timezone: 'Pacific/Fiji', day_end: 'midnight', company_name: '' };
+    const s = (sh.sites || []).find((x) => x.id === id) || { code: '', name: '', kind: 'shop', timezone: tzFor((model.business || {}).country), day_end: 'midnight', company_name: '' };
     const sep = (sh.group || {}).structure === 'separate_companies'; const f = state.siteForm || {};
+    const v = { ...s, ...(f.values || {}) }; const errs = f.tried ? siteErrors({ ...v, why: (f.values || {}).why || '' }) : {};
+    const fe = (k) => `<small class="cc-fe" data-fe="${k}" role="alert">${errs[k] ? esc(errs[k]) : ''}</small>`;
+    const bad = (k) => (errs[k] ? ' bad' : '');
+    const zones = [...new Set([v.timezone, ...TZS].filter(Boolean))];
     return `<button type="button" class="cc-crumb" data-cc-act="site-close">${ic('back')} Shops &amp; PCs</button>
-      <form class="cc-panel cc-form cc-sh-form" data-cc-form="site" data-id="${esc(id === 'new' ? '' : id)}" novalidate><h2 class="cc-pt"><span>${id === 'new' ? 'Add a shop' : `Change ${esc(s.name)}`}</span></h2>
-        <div class="cc-g2 tight"><label class="cc-f"><span>Name</span><input name="name" maxlength="60" value="${esc(s.name)}" placeholder="For example Nadi Airport" autocomplete="off"></label>
-          <label class="cc-f"><span>Short code <small>(2 to 8 letters or numbers)</small></span><input name="code" maxlength="8" value="${esc(s.code)}" placeholder="NADI" autocomplete="off"></label></div>
-        <div class="cc-g2 tight"><label class="cc-f"><span>It is</span><select name="kind">${Object.entries(KIND_WORDS).map(([k, l]) => `<option value="${k}"${k === s.kind ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
-          <label class="cc-f"><span>Time zone</span><select name="timezone">${[...new Set([s.timezone, ...TZS].filter(Boolean))].map((z) => `<option${z === s.timezone ? ' selected' : ''}>${esc(z)}</option>`).join('')}</select></label></div>
+      <form class="cc-panel cc-form cc-sh-form cc-sh-edit" data-cc-form="site" data-id="${esc(id === 'new' ? '' : id)}" data-codes="${esc((sh.sites || []).filter((x) => x.id !== id).map((x) => x.code).join(','))}" novalidate><h2 class="cc-pt"><span>${id === 'new' ? 'Add a shop' : `Change ${esc(s.name)}`}</span></h2>
+        <div class="cc-g2 tight"><label class="cc-f${bad('name')}"><span>Name</span><input name="name" maxlength="60" value="${esc(v.name)}" placeholder="For example Nadi Airport" autocomplete="off">${fe('name')}</label>
+          <label class="cc-f${bad('code')}"><span>Short code</span><input name="code" maxlength="8" value="${esc(v.code)}" autocomplete="off" spellcheck="false" style="text-transform:uppercase"${id === 'new' && !(f.values || {}).codeTyped ? ' data-auto="1"' : ''}>${errs.code ? fe('code') : `<small class="cc-fh" data-fh="code">2 to 8 letters or numbers.${id === 'new' ? ' Suggested from the name.' : ''}</small>${fe('code')}`}</label></div>
+        <div class="cc-g2 tight"><label class="cc-f"><span>It is</span><select name="kind">${Object.entries(KIND_WORDS).map(([k, l]) => `<option value="${k}"${k === v.kind ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+          <label class="cc-f"><span>Time zone</span><select name="timezone">${zones.map((z) => `<option${z === v.timezone ? ' selected' : ''}>${esc(z)}</option>`).join('')}</select></label></div>
         <fieldset class="cc-fs"><legend>The shop’s day ends</legend>
-          <label class="cc-check sm"><input type="radio" name="day_end" value="midnight"${s.day_end !== 'till_close' ? ' checked' : ''}><span><b>At midnight</b><small>In the shop’s own time zone.</small></span></label>
-          <label class="cc-check sm"><input type="radio" name="day_end" value="till_close"${s.day_end === 'till_close' ? ' checked' : ''}><span><b>When the till is closed</b><small>For late nights: a sale at 1 am counts on the evening’s day until the till closes.</small></span></label></fieldset>
-        ${sep ? `<label class="cc-f"><span>Its company <small>(separate companies)</small></span><input name="company_name" maxlength="120" value="${esc(s.company_name || '')}" autocomplete="off"></label>` : ''}
-        <label class="cc-f"><span>Why <small>(for the history)</small></span><input name="why" maxlength="300" autocomplete="off" placeholder="${id === 'new' ? 'For example: opening the airport shop' : 'For example: the airport stays open late'}"></label>
+          <label class="cc-check sm"><input type="radio" name="day_end" value="midnight"${v.day_end !== 'till_close' ? ' checked' : ''}><span><b>At midnight</b><small>In the shop’s own time zone.</small></span></label>
+          <label class="cc-check sm"><input type="radio" name="day_end" value="till_close"${v.day_end === 'till_close' ? ' checked' : ''}><span><b>When the till is closed</b><small>For late nights: a sale at 1 am counts on the evening’s day until the till closes.</small></span></label></fieldset>
+        ${sep ? `<label class="cc-f"><span>Its company <small>(separate companies)</small></span><input name="company_name" maxlength="120" value="${esc(v.company_name || '')}" autocomplete="off"></label>` : ''}
+        <label class="cc-f${bad('why')}"><span>Why <small>(for the history)</small></span><input name="why" maxlength="300" autocomplete="off" value="${esc((f.values || {}).why || '')}" placeholder="${id === 'new' ? 'For example: opening the airport shop' : 'For example: the airport stays open late'}">${fe('why')}</label>
         ${f.error ? `<p class="cc-err" role="alert">${esc(f.error)}</p>` : ''}
         <div class="cc-frow">${btn('Cancel', 'data-cc-act="site-close"', 's')}<span class="cc-grow"></span><button class="cc-btn">${id === 'new' ? 'Add the shop' : 'Save'}</button></div></form>`;
+  }
+  /** The shop form as someone types: the suggested code, Enter moving on, and a field's message once they leave it. */
+  function siteFormEvent(f, e) {
+    const t = e.target; if (!t || !t.name) return;
+    const field = (n) => f.querySelector(`[name="${n}"]`);
+    const show = (n) => { const box = f.querySelector(`[data-fe="${n}"]`); if (!box) return;
+      const d = new FormData(f); const errs = siteErrors({ name: String(d.get('name') || '').trim(), code: String(d.get('code') || '').trim().toUpperCase(), why: String(d.get('why') || '').trim() });
+      box.textContent = errs[n] || ''; const lab = box.closest('.cc-f'); if (lab) lab.classList.toggle('bad', !!errs[n]);
+      const hint = f.querySelector(`[data-fh="${n}"]`); if (hint) hint.hidden = !!errs[n]; };
+    if (e.type === 'input') {
+      t.dataset.dirty = '1';
+      if (t.name === 'code') { delete t.dataset.auto; t.value = t.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+      if (t.name === 'name') { const c = field('code'); if (c && c.dataset.auto) { c.value = suggestCode(t.value, (f.dataset.codes || '').split(',')); c.dataset.dirty = c.value ? '1' : ''; if (c.closest('.bad')) show('code'); } }
+      if (t.closest('.bad')) show(t.name);   // a message already showing goes away as soon as it's put right
+    } else if (e.type === 'focusout') {
+      if (t.dataset.dirty && ['name', 'code', 'why'].includes(t.name)) show(t.name);
+      if (t.name === 'name' && field('code') && field('code').dataset.dirty) show('code');
+    } else if (e.type === 'keydown' && e.key === 'Enter' && t.tagName === 'INPUT' && t.name !== 'why') {
+      e.preventDefault();   // Enter moves to the next box; only the last one (or the button) saves
+      const all = [...f.querySelectorAll('input:not([type=radio]), select')]; const nx = all[all.indexOf(t) + 1]; if (nx) nx.focus();
+    }
   }
   function syncState(d, now) {
     if (d.retired) return ['Taken out', ''];
@@ -1535,6 +1588,7 @@
       if ((x = el('[data-cc-act]'))) { host.act(x.dataset.ccAct, { ...x.dataset }, x, null); }
     });
     root.addEventListener('input', (e) => {
+      const sf = e.target.closest('[data-cc-form="site"]'); if (sf) siteFormEvent(sf, e);
       const f = e.target.closest('[data-cc-filter]');
       if (f && f.tagName === 'INPUT' && f.type !== 'date') { state[f.dataset.ccFilter] = f.value; draw({ keep: true }); }
     });
@@ -1553,8 +1607,10 @@
       const f = e.target.closest('[data-cc-form]'); if (!f) return;
       e.preventDefault(); host.act(`${f.dataset.ccForm}-save`, { ...f.dataset }, f, f);
     });
+    root.addEventListener('focusout', (e) => { const sf = e.target.closest && e.target.closest('[data-cc-form="site"]'); if (sf) siteFormEvent(sf, e); });
     // the menu from the keyboard: up and down move, like a list; tabs: left and right
     root.addEventListener('keydown', (e) => {
+      const sf = e.target.closest('[data-cc-form="site"]'); if (sf) siteFormEvent(sf, e);
       const nav = e.target.closest('.cc-menu'); const tabs = e.target.closest('.cc-tabs');
       if (nav && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { const items = [...nav.querySelectorAll('button')]; const i = items.indexOf(document.activeElement); if (i < 0) return;
         e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus(); }
@@ -1713,9 +1769,10 @@
         }
         if (name === 'site-edit') { st.siteEdit = data.id || 'new'; st.siteForm = null; cc.draw({ focus: true }); return; }
         if (name === 'site-close') { st.siteEdit = ''; st.siteForm = null; cc.draw({ focus: true }); return; }
-        if (name === 'site-save') { const f = readForm(form); st.siteForm = { error: '' };
-          if (!f.name) st.siteForm.error = 'Type the shop’s name.'; else if (!/^[A-Z0-9]{2,8}$/.test(f.code)) st.siteForm.error = 'A short code is 2 to 8 letters or numbers, like NADI.'; else if (f.why.length < 3) st.siteForm.error = 'Say why, in a few words. It goes in the history.';
-          if (st.siteForm.error) { cc.draw({ keep: true }); return; }
+        if (name === 'site-save') { const f = readForm(form); const codeEl = form.querySelector('[name="code"]');
+          st.siteForm = { tried: true, error: '', values: { name: f.name, code: f.code, kind: f.kind, timezone: f.timezone, day_end: f.dayEnd, company_name: f.companyName, why: f.why, codeTyped: !!(codeEl && !codeEl.dataset.auto) } };
+          const errs = siteErrors(f);
+          if (Object.keys(errs).length) { cc.draw({ keep: true }); const first = document.querySelector(`[data-cc-form="site"] [name="${Object.keys(errs)[0]}"]`); if (first) first.focus(); return; }
           try { await h.api.siteSave(f); } catch (e) { st.siteForm.error = (e && e.message) || 'Couldn’t save it. Try again.'; cc.draw({ keep: true }); return; }
           st.siteEdit = ''; st.siteForm = null; await done(f.id ? 'Saved. Each PC at the shop picks it up the next time it sends.' : `${f.name} is added. Now join its PCs to it.`); return; }
         if (name === 'group-save') { const f = readForm(form); if (f.why.length < 3) { h.toast('Say why, in a few words. It goes in the history.'); return; }
@@ -1868,7 +1925,7 @@
 
   return { SECTIONS, OLD_ADMIN_MAP, PLANNED, JOBS, MODS, FREE, PERSON_PROGS, AREAS, PRESETS, JOB_PRESET, presetOf, AUDIT, esc, resolve, viewMode, sections, tabsOf, needConnection, needsYou, badges, perProgram, auditLine,
     navHtml, barHtml, render, create, actions, readForm, planFrom, commsFrom, sample, sampleSeats, progName, jobName, firstTab, ago, day, money,
-    PERMS, ROLES, ROLE_DEFAULTS, REPORT_BY, DEMO_SHOP_ACTS, demoShopsAct, taxWord, shopReport, reportCsv, shopNeeds, shopsAs, dayFigures, stockMatrix, moveIdeas, sampleShops,
+    PERMS, ROLES, ROLE_DEFAULTS, REPORT_BY, DEMO_SHOP_ACTS, demoShopsAct, suggestCode, siteErrors, taxWord, shopReport, reportCsv, shopNeeds, shopsAs, dayFigures, stockMatrix, moveIdeas, sampleShops,
     // for Riyeser Central's own screens (cc-phones.js): the same pieces, so they look the same
     ui: { esc, plural, pill, btn, empty, panel, note, ic, tn, planned, ago, stat, kvRow, checkLine, phoneChecks, phonesHere, phoneLabel, commsAdd, commsCheck, commsSites, FIXES, TONE } };
 });

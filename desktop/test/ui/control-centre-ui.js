@@ -146,6 +146,46 @@ const go = (pg, s, t) => pg.evaluate(([s, t]) => window.RiyeserCentralHome.contr
     check(sent && sent[2].id === 'u-tevita' && sent[2].why === 'Tevita now looks after Nadi' && sent[2].sites.includes('s-nadi'), `${tag}: Save → admin:act accessPersonSave with the reason`);
     check(!errs.length, `${tag} shops: no script errors: ${errs.join(' | ')}`); await pg.close();
   }
+  // 1b2. the owner's report on 1.14.0 (5 Dec 2026): Shops & PCs → Add a shop fits and lines up at every width (a 1280 x 720
+  // laptop at 125%, a narrow Central window, 1920, a phone), shows no message until Save is pressed or an edited field is
+  // left, and suggests the short code from the name. People → Access → a person's form is checked at the same sizes.
+  const fits = () => { const main = document.querySelector('#ccmain').getBoundingClientRect(); const bad = [];
+    for (const f of document.querySelectorAll('#ccbody form')) { const r = f.getBoundingClientRect(); if (r.right > main.right + 1 || r.left < main.left - 1) bad.push('the form runs past the page');
+      for (const el of f.querySelectorAll('input, select, button, .cc-check, label > span')) { const q = el.getBoundingClientRect(); if (q.width && (q.right > r.right + 1 || q.right > innerWidth + 1)) bad.push(`past the form: ${(el.name || el.textContent || '').trim().slice(0, 30)}`); } }
+    const save = [...document.querySelectorAll('#ccbody form .cc-frow .cc-btn:not(.s)')].pop(); if (save) { const q = save.getBoundingClientRect(); if (q.right > innerWidth || q.left < 0) bad.push('Save is off the screen'); }
+    return bad.slice(0, 6); };
+  for (const [w, h, dpr] of [[1024, 768, 1], [1229, 691, 1.25], [1366, 768, 1], [1920, 1080, 1], [900, 640, 1], [390, 844, 1]]) {
+    const fb = { newPage: async (o) => (await b.newContext({ ...o, deviceScaleFactor: dpr })).newPage() };
+    const { pg, errs } = await open(fb, owner, [w, h]); const tag = `${w}${dpr !== 1 ? `@${dpr}` : ''}`; await unlock(pg);
+    await go(pg, 'shops', 'pcs'); await pg.click('[data-cc-act="site-edit"][data-id="new"]'); await pg.waitForTimeout(150);
+    check(!(await pg.$eval('[data-cc-form="site"]', (f) => [...f.querySelectorAll('.cc-fe, .cc-err')].some((x) => x.textContent.trim()))), `${tag}: Add a shop opens with no message`);
+    let bad = [...await pg.evaluate(layout), ...await pg.evaluate(fits)]; check(!bad.length, `${tag}: Add a shop fits: ${bad.join('; ')}`);
+    if (out) await pg.screenshot({ path: path.join(out, `ui-shops-add-shop-${tag}.png`) });
+    await pg.fill('[data-cc-form="site"] [name=name]', 'Lautoka Market');
+    check((await pg.inputValue('[data-cc-form="site"] [name=code]')) === 'LAUTOKA', `${tag}: the short code is suggested from the name`);
+    await pg.fill('[data-cc-form="site"] [name=name]', 'Nadi Airport');
+    check((await pg.inputValue('[data-cc-form="site"] [name=code]')) === 'NADIA', `${tag}: a code already used isn't suggested (NADI is Nadi's)`);
+    await pg.fill('[data-cc-form="site"] [name=name]', ''); await pg.press('[data-cc-form="site"] [name=name]', 'Tab');
+    check(/Type the shop’s name/.test(await pg.textContent('[data-fe="name"]')) && !(await pg.textContent('[data-fe="why"]')), `${tag}: leaving an edited field says what's wrong there, and only there`);
+    await pg.fill('[data-cc-form="site"] [name=name]', 'Lautoka Market');
+    check(!(await pg.textContent('[data-fe="name"]')), `${tag}: the message goes once it's put right`);
+    await pg.press('[data-cc-form="site"] [name=name]', 'Enter'); await pg.waitForTimeout(80);
+    check(await pg.evaluate(() => document.activeElement && document.activeElement.name === 'code') && !(await pg.textContent('[data-fe="why"]')), `${tag}: Enter moves on instead of saving`);
+    await pg.click('[data-cc-form="site"] .cc-frow .cc-btn:not(.s)'); await pg.waitForTimeout(120);
+    check(/Say why/.test(await pg.textContent('[data-fe="why"]')) && (await pg.inputValue('[data-cc-form="site"] [name=name]')) === 'Lautoka Market', `${tag}: Save without a reason: the message, and nothing typed is lost`);
+    bad = await pg.evaluate(fits); check(!bad.length, `${tag}: with a message it still fits: ${bad.join('; ')}`);
+    if (out && (w === 1229 || w === 390)) await pg.screenshot({ path: path.join(out, `ui-shops-add-shop-why-${tag}.png`) });
+    await pg.fill('[data-cc-form="site"] [name=why]', 'Opening the market shop'); await pg.click('[data-cc-form="site"] .cc-frow .cc-btn:not(.s)'); await pg.waitForTimeout(200);
+    const sent = await pg.evaluate(() => window.__calls.filter((c) => c[0] === 'admin:act' && c[1] === 'siteSave').pop());
+    check(sent && sent[2].code === 'LAUTOKA' && sent[2].name === 'Lautoka Market', `${tag}: Add the shop → admin:act siteSave with the suggested code`);
+    await go(pg, 'shops', 'pcs'); const ch = await pg.$('[data-cc-act="site-edit"]:not([data-id="new"])');
+    if (ch) { await ch.click(); await pg.waitForTimeout(120); bad = await pg.evaluate(fits); check(!bad.length, `${tag}: Change a shop fits: ${bad.join('; ')}`);
+      check(!(await pg.$eval('[data-cc-form="site"]', (f) => [...f.querySelectorAll('.cc-fe, .cc-err')].some((x) => x.textContent.trim()))), `${tag}: Change a shop opens with no message`); }
+    await go(pg, 'people', 'access'); await pg.click('[data-cc-act="access-person"][data-id="u-tevita"]'); await pg.waitForTimeout(120);
+    bad = [...await pg.evaluate(layout), ...await pg.evaluate(fits)]; check(!bad.length, `${tag}: a person's access fits: ${bad.join('; ')}`);
+    check(!(await pg.$eval('[data-cc-form="accessperson"]', (f) => [...f.querySelectorAll('.cc-err')].some((x) => x.textContent.trim()))), `${tag}: a person's access opens with no message`);
+    check(!errs.length, `${tag} add a shop: no script errors: ${errs.join(' | ')}`); await pg.context().close();
+  }
   // 1c. an area manager who isn't an admin (People → Access lets them see the shops): Shops only, their shops only
   for (const size of [SIZES[0], SIZES[2]]) {
     const { pg, errs } = await open(b, { linked: true, viewer: true }, size); const tag = size[0];
