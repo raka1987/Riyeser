@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% block title %}Inbox{% endblock %}
+{% block content %}
+{% include "_crm_styles.html" %}
+<div class="head"><div><h1>Inbox</h1><p class="sub">Emails to the business, read from your mailbox (nothing there is changed). Emails from customers and suppliers go on their page too.</p></div>
+<div class="actions">{% if set_up %}<a class="btn pri" href="{{ url_for('crm.inbox', check=1) }}">Check now</a>{% endif %}<a class="btn" href="{{ url_for('crm.pipeline') }}">Pipeline</a></div></div>
+{% if not set_up %}<div class="card"><p style="margin:0">Incoming email isn't set up yet. {% if can('setup', 2) %}Add your mailbox under <a href="{{ url_for('email.index') }}#incoming">Setup, Email</a>.{% else %}Ask an administrator to add it under Setup, Email.{% endif %}</p></div>
+{% else %}<p class="muted">{% if checked %}Last checked {{ checked[:16] }}.{% endif %}{% if error %} <span class="neg">{{ error }}</span>{% endif %} It checks again when you open this page after {{ 5 }} minutes.</p>{% endif %}
+
+<div class="card td-card"><h3>From people not in Riyeser{% if unknown %} <span class="cnt">{{ unknown|length }}</span>{% endif %}</h3>
+{% if unknown %}<ul class="td-list">{% for e in unknown %}<li><div class="main"><b>{{ e.from_name or e.from_addr }}</b><span class="wrap">{{ e.sent_at[:16] }} · {{ e.from_addr }} · {{ e.subject or '(no subject)' }}</span>{% if e.body %}<details><summary class="muted small">{{ e.body[:140] }}{{ '…' if e.body|length > 140 }}</summary><div class="tl"><div class="text">{{ e.body }}</div></div></details>{% endif %}</div>
+{% if can('sales', 2) %}<div class="fu-acts"><form method="post" action="{{ url_for('crm.inbox_lead', eid=e.id) }}"><button class="btn sm pri" title="Add them as a customer, with a new lead on the Pipeline">Make a lead</button></form>
+<form method="post" action="{{ url_for('crm.inbox_clear', eid=e.id) }}"><button class="btn sm" title="Not a customer (a newsletter, a supplier's notice…)">Clear</button></form></div>{% endif %}</li>{% endfor %}</ul>
+{% else %}<p class="td-empty">Nothing waiting. Emails from addresses Riyeser doesn't know show here.</p>{% endif %}</div>
+
+<div class="card td-card"><h3>From customers and suppliers</h3>
+{% if known %}<ul class="td-list">{% for e in known %}<li><a class="row" href="{{ url_for('contacts.view', cid=e.contact_id) }}"><div class="main"><b>{{ e.cname }}</b><span class="wrap">{{ e.sent_at[:16] }} · {{ e.subject or '(no subject)' }}{% if e.body %} · {{ e.body[:120] }}{{ '…' if e.body|length > 120 }}{% endif %}</span></div></a></li>{% endfor %}</ul>
+{% else %}<p class="td-empty">No emails from customers or suppliers yet.</p>{% endif %}</div>
+{% endblock %}

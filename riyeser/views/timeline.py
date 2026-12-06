@@ -129,6 +129,14 @@ def contact_page(db, c, show="all"):
         when = (e["sent_at"] or e["created_at"] or "")[:19]
         items.append(dict(date=when[:10], sort=when.replace("T", " "), group="em", dot="em", short="@",
                           title=e["subject"], email=e, amount=None, link=None))
+    try:
+        received = db.execute("SELECT * FROM inbox_emails WHERE contact_id=? ORDER BY sent_at DESC LIMIT 200",
+                              (c["id"],)).fetchall()
+    except Exception:
+        received = []
+    for e in received:
+        items.append(dict(date=e["sent_at"][:10], sort=e["sent_at"], group="em", dot="em", short="@",
+                          title=e["subject"] or "(no subject)", inbound=e, amount=None, link=None))
     for fl in files_for(db, c):
         when = datetime.fromtimestamp(fl["when"]).strftime("%Y-%m-%d %H:%M:%S")
         items.append(dict(date=when[:10], sort=when, group="files", dot="file", short="F", title=fl["name"], file=fl,
@@ -147,7 +155,8 @@ def contact_page(db, c, show="all"):
                   and d["due_date"] and d["due_date"] < today)
     touch = [n["date"] for n in notes] + [p["date"] for p in pays if not p["voided"]] + \
         [d["date"] for d in docs if d["status"] != "void"] + \
-        [b["starts_at"][:10] for b in bks if b["starts_at"][:10] <= today and b["status"] not in ("cancelled",)]
+        [b["starts_at"][:10] for b in bks if b["starts_at"][:10] <= today and b["status"] not in ("cancelled",)] + \
+        [e["sent_at"][:10] for e in received]
     touch = [t for t in touch if t <= today]
     last = max(touch) if touch else None
     last_ago = (date.fromisoformat(today) - date.fromisoformat(last)).days if last else None
@@ -161,7 +170,11 @@ def contact_page(db, c, show="all"):
         db.commit()   # what sync worked out from the quotes is kept
         if c["owner_id"]:
             owner = db.execute("SELECT full_name, username FROM users WHERE id=?", (c["owner_id"],)).fetchone()
-    return dict(deals=deals, owner=owner, people=crm.users(db), log_kinds=crm.LOG_KINDS, stage_names=dict(crm.STAGES),
+    from .. import assist
+    ai, summary = assist.status(db), None
+    if sale and f["product"] != "pos":
+        summary = db.execute("SELECT * FROM ai_summaries WHERE contact_id=?", (c["id"],)).fetchone()
+    return dict(ai=ai, ai_summary=summary, deals=deals, owner=owner, people=crm.users(db), log_kinds=crm.LOG_KINDS, stage_names=dict(crm.STAGES),
                 items=shown, counts=counts, show=show, shows=[s for s in SHOW if (s[0] != "bk" or bks) and (s[0] not in ("em", "files") or counts[s[0]])],
                 balance=owed, overdue=overdue, paid_year=paid_year, year_from=year_from, last=last,
                 last_ago=last_ago, follow=follow, today=today, doc_link=doc_link,
