@@ -77,9 +77,8 @@ def email():
     if not s:
         return _back()
     if request.method == "GET":
-        subject, message = FR.draft(s, g.company["name"], _money, _date)
-        return render_template("follow_ups/email.html", s=dict(s, detail=FR.detail(s, _money, _date)),
-                               to=s["cemail"] or "", subject=subject, message=message)
+        subject, message = FR.draft(s, g.company["name"], _money, _date, db)
+        return _email_page(db, s, s["cemail"] or "", subject, message)
     from .email import send_or_queue
     to = (request.form.get("to") or "").strip()
     subject = (request.form.get("subject") or "").strip()[:200]
@@ -113,3 +112,74 @@ def rules():
         return redirect(url_for("follow_ups.rules"))
     cfg = FR.settings(db)
     return render_template("follow_ups/rules.html", rules=[dict(FR.RULES[k], key=k, **cfg[k]) for k in FR.ORDER])
+
+
+@bp.route("/templates", methods=["GET", "POST"])
+@guarded
+def templates():
+    """The wording of each follow-up email, with {customer}, {number}… filled in when it's used."""
+    db = get_db()
+    if request.method == "POST":
+        key = request.form.get("key") or ""
+        if key not in FR.TEMPLATES:
+            abort(404)
+        if request.form.get("reset") == "1":
+            db.execute("DELETE FROM email_templates WHERE key=?", (key,))
+            flash("Back to Riyeser's wording.", "ok")
+        else:
+            subject = " ".join((request.form.get("subject") or "").split())[:200]
+            body = (request.form.get("body") or "").strip()[:5000]
+            if not subject or not body:
+                raise ValueError("An email needs a subject and a message.")
+            db.execute("INSERT INTO email_templates (key, subject, body) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET"
+                       " subject=excluded.subject, body=excluded.body, updated_at=datetime('now','localtime')",
+                       (key, subject, body))
+            flash("Saved. Follow-up emails use it from now on.", "ok")
+        audit(db, "email_template", key)
+        return redirect(url_for("follow_ups.templates") + f"#t-{key}")
+    rows = []
+    for key, (label, _, _) in FR.TEMPLATES.items():
+        subject, body, changed = FR.template(db, key)
+        rows.append(dict(key=key, label=label, subject=subject, body=body, changed=changed))
+    return render_template("follow_ups/templates.html", rows=rows, placeholders=FR.PLACEHOLDERS)
+
+
+def _email_page(db, s, to, subject, message, ai_used=False):
+    from .. import assist
+    return render_template("follow_ups/email.html", s=dict(s, detail=FR.detail(s, _money, _date)), to=to,
+                           subject=subject, message=message, ai=assist.status(db), tones=assist.TONES, ai_used=ai_used)
+
+
+@bp.route("/email/ai", methods=["POST"])
+@guarded
+def email_ai():
+    """The email on the page, rewritten by AI writing help (nothing is sent: the person checks it first)."""
+    from .. import assist
+    db = get_db()
+    s = _get(db, request.form.get("key") or "")
+    if not s:
+        return _back()
+    f = request.form
+    to, subject, message = (f.get("to") or "").strip(), (f.get("subject") or "").strip(), (f.get("message") or "").strip()
+    try:
+        subject, message = assist.draft(db, s, subject, message, f.get("tone"), FR.detail(s, _money, _date))
+    except assist.AssistError as e:
+        flash(str(e), "error")
+        return _email_page(db, s, to, subject, message)
+    audit(db, "ai_draft", f"{s['cname']}: {FR.title(s)}")
+    return _email_page(db, s, to, subject, message, ai_used=True)
+
+
+@bp.route("/ai", methods=["GET", "POST"])
+@guarded
+def ai():
+    """Switch AI writing help on or off for this company, and say what it sends."""
+    from .. import assist
+    db = get_db()
+    if request.method == "POST":
+        on = request.form.get("on") == "1"
+        db.execute("UPDATE company SET ai_on=? WHERE id=1", (1 if on else 0,))
+        audit(db, "ai_writing_help", "on" if on else "off")
+        flash("AI writing help is on." if on else "AI writing help is off.", "ok")
+        return redirect(url_for("follow_ups.ai"))
+    return render_template("follow_ups/ai.html", st=assist.status(db))

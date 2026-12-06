@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% block title %}Follow-up emails{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Follow-up emails</h1><p class="sub">The wording each suggested follow-up starts with. You can still change any email before it's sent.</p></div>
+<div class="actions"><a class="btn" href="{{ url_for('follow_ups.rules') }}">Follow-up rules</a><a class="btn" href="{{ url_for('core.dashboard') }}">Back to Today</a></div></div>
+<div class="card"><p style="margin-top:0">These words are swapped for the real details when the email is made:</p>
+<p class="muted" style="margin:0">{% for k, what in placeholders %}<code>{{ k }}</code> {{ what }}{{ '; ' if not loop.last else '.' }}{% endfor %}</p></div>
+{% for t in rows %}<form method="post" class="card" id="t-{{ t.key }}"><input type="hidden" name="key" value="{{ t.key }}">
+<h3 style="margin-top:0">{{ t.label }}{% if t.changed %} <span class="muted" style="font-weight:400">(your wording)</span>{% endif %}</h3>
+<div class="fields"><div class="wide"><label for="s-{{ t.key }}">Subject</label><input id="s-{{ t.key }}" name="subject" value="{{ t.subject }}" maxlength="200" required{{ ' disabled' if not can('setup', 2) }}></div>
+<div class="wide"><label for="b-{{ t.key }}">Message</label><textarea id="b-{{ t.key }}" name="body" rows="7" required{{ ' disabled' if not can('setup', 2) }}>{{ t.body }}</textarea></div></div>
+{% if can('setup', 2) %}<p><button class="btn pri">Save</button>{% if t.changed %} <button class="btn" name="reset" value="1" formnovalidate>Back to Riyeser's wording</button>{% endif %}</p>{% endif %}
+</form>{% endfor %}
+{% if not can('setup', 2) %}<p class="muted">Only someone with Setup access can change these.</p>{% endif %}
+{% endblock %}
