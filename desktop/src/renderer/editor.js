@@ -1936,6 +1936,13 @@ const commands = {
   },
   image: async () => { if (!st.doc) return toast('Open a PDF first.'); const d = await bridge.call('image:openDialog'); if (d) placeImage(d, 220); return null; },
 };
+// Help → Updates (Tools menu, and the start screen's About line): Riyeser Central installs the update; a small dot on
+// Tools while one is ready. Unsaved tabs are named before "Update now" closes the program.
+window.__riyeserUnsaved = () => tabs.list.filter((t) => t.st.dirty).map((t) => fileName(t.st.file) || 'a new PDF');
+const updateDot = (on) => { const b = $('#toolsbtn'); if (b) b.classList.toggle('ru-has', !!on); const d = $('#rumenudot'); if (d) d.hidden = !on; document.body.classList.toggle('ru-ready', !!on); };
+commands.updates = () => { closeMenus(); return window.RiyeserUpdates.open({ call: (ch, ...a) => bridge.call(ch, ...a), onView: (v) => updateDot(v && v.dot),
+  unsaved: () => bridge.call('updates:unsaved').catch(() => null), laterLabel: `Update when I close ${appTitle.replace(/ [\d.]+$/, '')}` }); };
+if (window.RiyeserUpdates) window.RiyeserUpdates.watchDot({ call: (ch) => bridge.call(ch), dot: updateDot });
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-cmd]');
   if (b && commands[b.dataset.cmd]) { e.preventDefault(); Promise.resolve(commands[b.dataset.cmd]()).catch((err) => toast(err.message)); }

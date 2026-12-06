@@ -38,6 +38,16 @@ do $$ declare extra text; begin
       'audit_change', 'ring_group_for_branch', 'ring_group_member_left',
       -- the free trial's anonymous PC record: one PC code's own dates only, earliest kept, rate-limited (trial guard)
       'pc_trial_seen',
+      -- multi-shop (step 0): a till's one door. Only with that PC's own 64-hex token (kept hashed, made by an owner or
+      -- admin with site_device_join); events only for the PC's own shop, at most 200 and 64 KB each; never reads
+      -- anything back but the shop's own settings (multishop-test.sql)
+      'sync_push',
+      -- shop linking by code (6 Dec 2026): the PC's own doors. link_request_poll / _cancel / _pickup only with the
+      -- request's own secret (32-128 characters; only its SHA-256 is kept, made by the PC when a signed-in person asked):
+      -- that request's answer, cancelling it, and its sync key once after an owner or admin accepted it. sync_ping and
+      -- sync_unlink only with the PC's own 64-hex sync key: the PC's shop as it is, or taking that PC out of its shop
+      -- with a reason (shop-linking-test.sql)
+      'link_request_poll', 'link_request_cancel', 'link_request_pickup', 'sync_ping', 'sync_unlink',
       -- the public booking page (Bookings release, 30 Nov 2026): only a published page's own services and free times,
       -- first names only; booking checked like the office and rate-limited per address and contact; the customer's
       -- link (a 48-hex code, stored hashed, expires) shows and cancels only that booking (bookings-release-test.sql)
@@ -56,7 +66,7 @@ select invite_code as code_a from public.workspaces where id = :'ws_a' \gset
 select id as gen_a from public.channels where workspace_id = :'ws_a' and name = 'general' \gset
 insert into public.messages (channel_id, workspace_id, body) values (:'gen_a', :'ws_a', 'Morning team');
 select pg_temp.as_user('22222222-2222-2222-2222-222222222222');
-select public.join_team(:'code_a', 'Sam');
+select public.test_join(:'code_a', 'Sam');
 select pg_temp.as_user('11111111-1111-1111-1111-111111111111');
 select public.open_dm(:'ws_a', '22222222-2222-2222-2222-222222222222') as dm_a \gset
 insert into public.messages (channel_id, workspace_id, body) values (:'dm_a', :'ws_a', 'PRIVATE-DM pay rise approved');
@@ -954,7 +964,7 @@ do $$ declare ws uuid := current_setting('test.s12_ws')::uuid; c text; begin
   -- the guessable Head office code, the Company ID and the invite code: none lets a stranger straight in
   foreach c in array array[current_setting('test.s12_head'), lower(current_setting('test.s12_head')), current_setting('test.s12_cid'), current_setting('test.s12_inv')] loop
     begin perform public.join_team(c, 'Stranger'); raise exception 'S12 joined with %', c;
-    exception when others then assert sqlerrm like 'Ask to join%' or sqlerrm like 'This business approves new people%', sqlerrm; end;
+    exception when others then assert sqlerrm like 'Ask to join%', sqlerrm; end;
   end loop;
   assert not exists (select 1 from public.members where workspace_id = ws and user_id = auth.uid()), 'S12 not a member';
   -- asking is a request the owner sees; it lets them in to nothing
@@ -970,14 +980,17 @@ do $$ begin
   assert public.invite_info(current_setting('test.s12_cid')) ->> 'name' = 'Locked Bakery', 'S12 the Company ID still does';
 end $$;
 set role authenticated;
--- a business that has turned approval off still lets people in only with its own invite code, not a branch code
+-- owner's decision (5 Dec 2026): a business that has turned approval off still lets nobody in by a code: every code asks
 reset role; update public.workspaces set require_approval = false where id = :'s12_ws'; set role authenticated;
 select pg_temp.as_user('e1200000-0000-4000-8000-000000000003');
-do $$ declare ws uuid := current_setting('test.s12_ws')::uuid; begin
-  begin perform public.join_team(current_setting('test.s12_head'), 'Guesser'); raise exception 'S12 joined with a branch code';
-  exception when others then assert sqlerrm like 'Ask to join%', sqlerrm; end;
-  assert public.request_join(current_setting('test.s12_head'), 'Guesser', null) ->> 'status' = 'pending', 'S12 a branch code only asks';
-  assert public.join_team(current_setting('test.s12_inv'), 'Invited') = ws, 'S12 the invite code works when approval is off';
+do $$ declare ws uuid := current_setting('test.s12_ws')::uuid; c text; begin
+  foreach c in array array[current_setting('test.s12_head'), current_setting('test.s12_cid'), current_setting('test.s12_inv')] loop
+    begin perform public.join_team(c, 'Guesser'); raise exception 'S12 joined with %', c;
+    exception when others then assert sqlerrm like 'Ask to join%', sqlerrm; end;
+    assert public.request_join(c, 'Guesser', null) ->> 'status' = 'pending', 'every code only asks, approval off: ' || c;
+  end loop;
+  assert not exists (select 1 from public.members where workspace_id = ws and user_id = auth.uid()), 'not a member by any code';
+  assert (select count(*) from public.join_requests where workspace_id = ws and user_id = auth.uid() and status = 'pending') = 1, 'one request waiting';
 end $$;
 reset role; update public.workspaces set require_approval = true where id = :'s12_ws'; set role authenticated;
 -- at most 10 businesses asked a day: ten owners' businesses, an 11th ask refused

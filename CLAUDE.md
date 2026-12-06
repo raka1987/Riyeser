@@ -41,6 +41,12 @@ If a decision here changes, update this file **in the same pull request**.
   (`company_plans`). Nobody already in a business is removed or blocked by the count.
 - Email invitations (`person_invite_email`, `accept_invite`): only the invited, confirmed email; the link works once;
   its secret is stored only as a SHA-256 and wiped from sent emails. Tests: `seats-invites-test.sql`, `seats-race-test.sh`.
+- **Joining with a code always needs approval** (owner, 5 Dec 2026): a branch code, the Company ID, the invite code and a
+  one-person join code (JOIN-…) all make a join request that an owner or admin approves, whatever `require_approval`
+  says; `join_team` adds nobody. A join code's request is approved with what the code says, and declining it cancels
+  the code. Limits: 10 wrong codes an hour, 20 requests an hour and 10 businesses a day per account; 20 requests an hour
+  per code; 50 waiting per business. Only email invitations let someone straight in. Tests: `join-approval-test.sql`
+  (test setups add people with `test_join`, which exists only in `test/supabase-stub.sql`).
 
 ### Sign-up and trials (customer experience brief, owner's choices 2 Dec 2026)
 - **Start your free trial** (`/link/?signup`) is generic: full name, email, password, country and the terms. **No plan at
@@ -55,6 +61,31 @@ If a decision here changes, update this file **in the same pull request**.
 `website/prices.mjs` (the source for the website) · `riyeser_price()`, `riyeser_plan_of()`, `riyeser_plan_mods()`,
 `riyeser_plan()` in `website/team/team-chat.sql` · `website/team/team.js` · `website/hq/hq.js` ·
 `desktop/src/core/prices.js`. `website/team/test/pay-test.js` checks they agree.
+
+## Two-step sign-in: easier options (owner, 5 Dec 2026)
+- Owners and admins need two-step sign-in for management unless the owner chooses **Optional** (Management → Security →
+  Sign-in rules: owners only, a fresh app code, a reason, the audit log). Trusted PC/browser for 30 days with the
+  business's code window (every time / **8 hours** default / 1 day / 7 days), 10 backup codes, and "Email me a code".
+- The server decides (team-chat.sql "Easier two-step"): `mfa_ok()` = a real app code (aal2) **or** a server-side unlock
+  of that sign-in (`two_step_grants`: trusted device, backup or emailed code). `mfa_strict()` (a real app code) stays
+  required for Riyeser HQ, billing cancel, refunds, giving owner level and the sign-in rules: don't loosen these.
+- Emailed codes go through the `two-step-email` Edge Function (branch `feat/easier-two-step-email-function` → `main`),
+  hidden until `hq_settings 'two_step.email' = 'on'`. Set-up and safety notes: `docs/security/easier-two-step.md`.
+
+## Shop linking by code (owner approved the mock-ups, 6 Dec 2026)
+- Every shop, the warehouse and head office has a link code (`NADI-7K4Q-92XM`: the shop's short name, then 8
+  characters without 0/O/1/I). A new PC rings head office's code from **Settings → Link to a shop** (POS; Setup in
+  Accounting and the other programs, `riyeser/shop_link.py` on `main`), says which branch and what it is, and waits;
+  an owner, an admin or someone allowed to manage people accepts it in the Control centre (Needs you, Shops → Requests)
+  after checking the 4-digit matching number. **A code alone never links a PC.** The sender must be signed in with a
+  Riyeser account in that business; another business's code never says whose it is.
+- **One master list of codes** (`issued_codes` in team-chat.sql): every code Riyeser issues goes on it under one global
+  unique key, new codes come from `code_new` (it picks again on a clash), rows are never deleted and a retired code is
+  never given out again. Keys and secrets are on it only as SHA-256 fingerprints. Add any new kind of code there too.
+- The PC's request secret and its sync key are kept only as hashes online; the key is collected once
+  (`link_request_pickup`). The matching number is always on; the link password is optional, off by default, bcrypt only.
+- Limits as for joining: 10 wrong codes and 60 calls an hour, 20 requests an hour per account and per code, 50
+  waiting per business. Everything goes in `access_audit`. Tests: `website/team/test/shop-linking-test.sql`.
 
 ## The 10 Pro Tools Windows programs
 Assets, Desk, Sign, Inspect, Vault, Reports, Fleet, Compliance, Automate, Draw. Separate Windows programs in the
@@ -127,3 +158,12 @@ private repo **raka1987/riyeser-pro-tools** (Python, their own installers), all 
 Display names have no "Riyeser" or "r." prefix on the website (Assets, not r.Assets). Program windows say
 "Riyeser Assets". Every program uses the Riyeser logo with the blue swoosh and the same look as Bookings, POS and
 Invoices.
+
+## Updates inside each program (Help → Updates)
+- Every program (Accounting family, POS, Invoices, Bookings, Estimate, Payroll, Documents, PDF Plus, As Built, Link Chat,
+  Link Office) has Help → Updates. **Riyeser Central is the only installer**: a program reads `%APPDATA%\Riyeser\updates\central.json`
+  (written by Central every minute) and asks with `request-<id>.json`; Central answers in `reply-<id>.json` and uses its own
+  Update / scheduling (`desktop/src/central/program-updates.js`). Don't add an installer to a program.
+- Same rules as Central's settings: "Only when I approve" = admins only; work hours = admins for Update now; POS waits
+  for the till to close. No pop-ups: only a small dot on the Help (or account) menu.
+- Copies of the client live in riyeser/program_updates.py (main) and Payroll's desktop/updates/: keep them in step.

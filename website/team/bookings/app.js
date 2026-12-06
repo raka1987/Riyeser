@@ -28,14 +28,19 @@
     Stylist: { 2: [540, 1020], 3: [540, 1020], 4: [540, 1020], 5: [540, 1020], 6: [540, 1020] } };
   const pad = (n) => String(n).padStart(2, '0');
   const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  const TODAY = LIVE ? LIVE.local(new Date().toISOString(), LIVE.tz).date : iso(new Date());
+  // the business's own day and minute: signed in, its location's time zone (known once loaded, see reload), not this PC's
+  const here = () => { const n = new Date(); return LIVE ? LIVE.local(n.toISOString(), LIVE.tz) : { date: iso(n), min: n.getHours() * 60 + n.getMinutes() }; };
+  let TODAY = here().date;
   const addDays = (ds, n) => { const d = new Date(`${ds}T12:00:00`); d.setDate(d.getDate() + n); return iso(d); };
+  // the same day n months on, or that month's last day (31 Jan + 1 is 28 Feb, not 3 March)
+  const addMonths = (ds, n) => { const d = new Date(`${ds.slice(0, 8)}01T12:00:00`); d.setMonth(d.getMonth() + n);
+    d.setDate(Math.min(Number(ds.slice(8)), new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); return iso(d); };
   const dow = (ds) => new Date(`${ds}T12:00:00`).getDay();
   const nice = (ds, o = { weekday: 'long', day: 'numeric', month: 'long' }) => new Date(`${ds}T12:00:00`).toLocaleDateString('en-AU', o);
   const hm = (m) => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
   const toMin = (t) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + (m || 0); };
   // the demo's day: today, or the next Tuesday when today is the weekend (so there's something on the calendar)
-  const HOME = LIVE || ![0, 6].includes(dow(TODAY)) ? TODAY : addDays(TODAY, dow(TODAY) === 0 ? 2 : 3);
+  let HOME = LIVE || ![0, 6].includes(dow(TODAY)) ? TODAY : addDays(TODAY, dow(TODAY) === 0 ? 2 : 3);
   const KEY = 'riyeser-bookings2-demo-v1';
   function seed() {
     const c = [
@@ -85,7 +90,7 @@
   }
   const BK = window.BK = {
     free(s, ds, mins, pref, qty) {           // free start times every 15 minutes (any minute can still be typed)
-      const out = []; const now = new Date(); const nowMin = ds === TODAY ? now.getHours() * 60 + now.getMinutes() : ds < TODAY ? 9999 : -1;
+      const out = []; const nowMin = ds === TODAY ? here().min : ds < TODAY ? 9999 : -1;
       for (let t = 360; t + mins <= 1320; t += 15) { if (t <= nowMin) continue; const r = pick(s, ds, t, mins, pref, qty); if (r) out.push({ t, r }); }
       return out;
     },
@@ -127,7 +132,7 @@
   if (LIVE) {
     const ctx = { RES, STAFF, SERVICES, B, CUSTOMERS, DB, addDays };
     // BK-12: a refresh that takes too long gives up (and says so) instead of leaving the screen waiting
-    const reload = () => Promise.race([LIVE.load(ctx), new Promise((_, no) => setTimeout(() => no(new Error('Riyeser took too long to answer.')), 20000))]);
+    const reload = () => Promise.race([LIVE.load(ctx).then((x) => { TODAY = HOME = here().date; return x; }), new Promise((_, no) => setTimeout(() => no(new Error('Riyeser took too long to answer.')), 20000))]);
     const find = (id) => B.find((x) => x.id === id);
     Object.assign(BK, {
       ctx, reload,
@@ -213,12 +218,12 @@
   function calendar(q) {
     const view = q.get('v') || 'day'; const ds = q.get('d') || HOME;
     const step = view === 'month' ? 30 : view === 'week' ? 7 : 1;
-    const go = (n) => `#calendar?v=${view}&d=${view === 'month' ? (() => { const d = new Date(`${ds}T12:00:00`); d.setMonth(d.getMonth() + n); return iso(d); })() : addDays(ds, n * step)}`;
+    const go = (n) => `#calendar?v=${view}&d=${view === 'month' ? addMonths(ds, n) : addDays(ds, n * step)}`;
     let body;
     if (view === 'day') {
       const cols = [...RES, { id: null, name: 'Unassigned', job: 'requests and open jobs', short: '?' }];
       const hours = []; for (let h = H0; h < H1; h++) hours.push(h);
-      const now = new Date(); const nowM = now.getHours() * 60 + now.getMinutes();
+      const nowM = here().min;
       body = `<div class="cal"><div class="calgrid" style="grid-template-columns:64px repeat(${cols.length}, minmax(160px, 1fr))">
         <div class="calh" style="border-right:1px solid var(--line)"></div>${cols.map((c) => `<div class="calh"><span class="av">${esc(c.short)}</span><span>${esc(c.name)}<br><small>${esc(c.job)}</small></span></div>`).join('')}
         <div class="timecol">${hours.map((h) => `<div class="tl">${pad(h)}:00</div>`).join('')}</div>
@@ -338,7 +343,7 @@
   const WD = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
   /** Why a time can't be had, in plain words: in the past, nobody works that day, or each person's own reason. */
   function why(s, ds, start, mins, pref, skip) {
-    const now = new Date(); const nowDs = TODAY; const nowMin = now.getHours() * 60 + now.getMinutes();
+    const nowDs = TODAY; const nowMin = here().min;
     if (!LIVE && false) return '';
     if (ds < nowDs || (ds === nowDs && start < nowMin)) return 'That time has already passed. Choose a later time.';
     const need = missingNeed(s); if (need) return need;

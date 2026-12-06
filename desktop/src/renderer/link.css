@@ -279,3 +279,6 @@ form.col { display: flex; flex-direction: column; gap: 8px; } form.col label { d
 .stopflow .choice label { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; padding: 10px; border-radius: 10px; border: 1px solid var(--line, rgba(0,0,0,.12)); cursor: pointer; }
 .stopflow .choice label span { grid-column: 2; } .stopflow ol.steps { padding-left: 20px; line-height: 1.5; }
 @media (max-width: 640px) { .chk-row { flex-wrap: wrap; } .chk-acts { width: 100%; justify-content: flex-start; padding-left: 38px; } }
+/* the version in the top bar opens Help → Updates */
+.verbtn { border: 0; background: none; font: inherit; font-size: 13px; padding: 4px 8px; border-radius: 8px; cursor: pointer; color: var(--muted); }
+.verbtn:hover { background: var(--panel-2); color: var(--text); }

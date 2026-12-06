@@ -36,7 +36,10 @@ test('all five: Central last, through its own restart; each step told and logged
   assert.deepStrictEqual(seen.installed, ['accounting-basics', 'pos', 'bookings', 'estimate']);
   assert.deepStrictEqual(seen.self, ['central']);
   const ab = seen.tell.filter((t) => t.id === 'accounting-basics').map((t) => t.stage);
-  assert.deepStrictEqual([...new Set(ab)], ['downloading', 'checking', 'installing']);
+  assert.deepStrictEqual([...new Set(ab)], ['queued', 'downloading', 'checking', 'installing', 'done']);
+  // 1.14.1: every row is told it's waiting first, then where it is, with "n of 5" and the new version
+  assert.deepStrictEqual(seen.tell.slice(0, 5).map((t) => [t.id, t.stage, t.index, t.total]), FIVE.map((u, i) => [u.id, 'queued', i + 1, 5]));
+  assert.ok(seen.tell.filter((t) => t.stage === 'done').every((t) => t.version && t.total === 5));
   assert.ok(seen.log.some((e) => e.id === 'accounting-basics' && e.stage === 'checked' && e.how === 'github-digest'));
 });
 
@@ -173,4 +176,42 @@ test('the panel lists each installed program with its version, the newest and Up
   assert.deepStrictEqual(rows.map((r) => [r.name, r.installed, r.newest, r.status]), [
     ['Riyeser Central', '1.9.1', '1.9.2', 'Update available'], ['Riyeser PDF', '0.26.0', '0.26.0', 'Up to date'],
     ['Riyeser POS', '2.10.1', '2.11.0', 'Update available'], ['Riyeser Payroll', '', '', 'Not in the latest release']]);
+});
+
+// 1.14.1 (the owner): each row of Update all says where it is, and the button counts them through
+test('the rows and the Update all button while it runs, and after', () => {
+  const L = require('../src/renderer/launcher.js');
+  assert.deepStrictEqual(L.updateRowState({ stage: 'queued' }), ['Waiting…', '']);
+  assert.deepStrictEqual(L.updateRowState({ stage: 'downloading', pct: 0.45 }), ['Downloading 45%', '']);
+  assert.deepStrictEqual(L.updateRowState({ stage: 'installing' }), ['Installing…', '']);
+  assert.deepStrictEqual(L.updateRowState({ stage: 'done', version: '2.14.0' }), ['✓ Done (2.14.0)', 'ok']);
+  assert.deepStrictEqual(L.updateRowState({ stage: 'failed', reason: 'running' }), ['Couldn’t update', 'bad']);
+  const rows = { a: { stage: 'done', index: 1, total: 7 }, b: { stage: 'done', index: 2, total: 7 }, c: { stage: 'downloading', index: 3, total: 7 }, d: { stage: 'queued', index: 4, total: 7 } };
+  assert.strictEqual(L.updateAllLabel(rows, true), 'Updating 3 of 7…');
+  assert.strictEqual(L.updateAllLabel({ a: { stage: 'done', index: 1, total: 2 }, b: { stage: 'done', index: 2, total: 2 } }, false), 'All up to date');
+  assert.strictEqual(L.updateAllLabel({ a: { stage: 'failed', index: 1, total: 1 } }, false), null);
+  assert.strictEqual(L.updateAllLabel({}, false), null);
+  // the window paints them: each row's status cell, the Update all button, rows in progress can't be pressed
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'renderer', 'central.js'), 'utf8');
+  assert.match(src, /data-updst="\$\{esc\(r\.id\)\}"/); assert.match(src, /data-updst="\$\{esc\(id\)\}"/);
+  assert.match(src, /updBusyRow\(r\.id\) \? ' disabled'/);
+});
+
+// 1.15.0: Help → Updates in a program (central/program-updates.js) and Update all share Central's one updater
+test('a program updated from its own Help → Updates and Update all: one at a time, and the lists stay right', () => {
+  const L = require('../src/renderer/launcher.js');
+  // only POS was updated (from POS's Help → Updates): Update all still has Payroll and Bookings to do
+  const posOnly = { pos: { stage: 'done', index: 1, total: 1, from: 'program' } };
+  assert.strictEqual(L.updateAllLabel(posOnly, false, ['pos', 'payroll', 'bookings']), null);
+  assert.strictEqual(L.updateAllLabel(posOnly, false, ['pos']), 'All up to date');
+  assert.strictEqual(L.updateAllLabel(posOnly, false, []), 'All up to date');
+  const fs = require('fs'); const path = require('path');
+  const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'central-main.js'), 'utf8');
+  // a second manual run waits for the first (never two installers at once), and each step says where it came from
+  assert.match(main, /manualQueue = run\.catch\(\(\) => null\)/);
+  assert.match(main, /send\('update-progress', \{ id: u\.id, name: u\.name, from, \.\.\.x \}\)/);
+  assert.match(main, /updateNow: async \(id\) => \{ const r = await manualUpdatesWhenFree\(\[id\], 'program'\)/);
+  const win = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'central.js'), 'utf8');
+  assert.match(win, /L9\.updateAllLabel\(updRows, updating, \(upd\.updates \|\| \[\]\)\.map\(\(u\) => u\.id\)\)/);
+  assert.match(win, /p\.from === 'program' && !updating/);
 });

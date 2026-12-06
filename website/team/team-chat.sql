@@ -89,20 +89,130 @@ create or replace function public.is_member(ws uuid) returns boolean
 $$;
 
 -- Two-step sign-in: a session that also passed an authenticator-app code is 'aal2'.
-create or replace function public.mfa_ok() returns boolean
-  language sql stable as $$ select coalesce(auth.jwt() ->> 'aal', 'aal1') = 'aal2' $$;
+-- Easier two-step sign-in (owner, 5 Dec 2026): a session can also be "unlocked" on Riyeser's server without a new app
+-- code, by a trusted device (inside the window the business's owner chose), a backup code or an emailed code. Each one is
+-- a row in two_step_grants for that sign-in only (the JWT's session_id), with an end time. The tables and helpers are
+-- here because mfa_ok() and is_admin() below use them; the functions people call are at the end ("Easier two-step").
+create table if not exists public.two_step_policy (      -- the business's rules; no row = the defaults
+  workspace_id uuid primary key references public.workspaces(id) on delete cascade,
+  admins_required boolean not null default true,           -- owners and admins must use two-step sign-in
+  code_window_hours int not null default 8 check (code_window_hours in (0, 8, 24, 168)),   -- 0 = a code every time
+  email_codes boolean not null default true,               -- "Email me a code" allowed (only shown once email sending works)
+  updated_at timestamptz not null default now(),
+  updated_by uuid references auth.users(id) on delete set null);
+create table if not exists public.two_step_devices (     -- "Trust this device for 30 days": only a SHA-256 of its secret
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  token_hash text not null unique check (token_hash ~ '^[0-9a-f]{64}$'),
+  label text not null check (length(label) between 1 and 80),
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  last_code_at timestamptz not null default now(),         -- the last time a real code was typed on it (the window starts here)
+  last_used_at timestamptz,
+  revoked_at timestamptz);
+create index if not exists two_step_devices_user on public.two_step_devices (user_id);
+create table if not exists public.two_step_grants (      -- this sign-in is unlocked until expires_at
+  id bigint generated always as identity primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  session_id uuid not null,
+  via text not null check (via in ('device', 'backup', 'email')),
+  device_id uuid references public.two_step_devices(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null);
+create index if not exists two_step_grants_session on public.two_step_grants (user_id, session_id);
+create table if not exists public.two_step_backup_codes (-- 10 one-time codes; only a bcrypt hash of each
+  id bigint generated always as identity primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  code_hash text not null,
+  made_at timestamptz not null default now(),
+  used_at timestamptz);
+create index if not exists two_step_backup_user on public.two_step_backup_codes (user_id);
+create table if not exists public.two_step_email_codes ( -- "Email me a code": for one sign-in, 10 minutes, 5 tries
+  id bigint generated always as identity primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  session_id uuid not null,
+  code_hash text check (code_hash ~ '^[0-9a-f]{64}$'),
+  status text not null default 'requested' check (status in ('requested', 'issued', 'sent', 'failed', 'used')),
+  tries int not null default 0,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null default now() + interval '10 minutes',
+  used_at timestamptz);
+create index if not exists two_step_email_user on public.two_step_email_codes (user_id, created_at desc);
+create table if not exists public.two_step_events (      -- what happened to a person's two-step sign-in (their page, Needs you)
+  id bigint generated always as identity primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  workspace_id uuid references public.workspaces(id) on delete cascade,   -- set for the alerts owners and admins see
+  kind text not null check (kind in ('device_trusted', 'device_removed', 'device_used', 'backup_made', 'backup_used', 'email_sent',
+    'email_used', 'two_step_off', 'wrong_code')),
+  at timestamptz not null default now(),
+  detail jsonb not null default '{}'::jsonb);
+create index if not exists two_step_events_user on public.two_step_events (user_id, at desc);
+create index if not exists two_step_events_ws on public.two_step_events (workspace_id, at desc) where workspace_id is not null;
+create table if not exists public.two_step_seen (         -- an owner or admin pressed "Seen" on an alert
+  user_id uuid not null references auth.users(id) on delete cascade,
+  event_id bigint not null references public.two_step_events(id) on delete cascade,
+  primary key (user_id, event_id));
+alter table public.two_step_policy enable row level security;
+alter table public.two_step_devices enable row level security;
+alter table public.two_step_grants enable row level security;
+alter table public.two_step_backup_codes enable row level security;
+alter table public.two_step_email_codes enable row level security;
+alter table public.two_step_events enable row level security;
+alter table public.two_step_seen enable row level security;
+-- no row rules on purpose: nobody reads these tables directly, only through the functions below
+revoke all on public.two_step_policy, public.two_step_devices, public.two_step_grants, public.two_step_backup_codes,
+  public.two_step_email_codes, public.two_step_events, public.two_step_seen from anon, authenticated;
 
--- Owners and admins can only use their admin powers after two-step sign-in (password + authenticator code).
+-- This sign-in (Supabase puts session_id in every access token); null when there isn't one.
+create or replace function public.two_step_session() returns uuid
+  language plpgsql stable as $$
+begin return nullif(auth.jwt() ->> 'session_id', '')::uuid;
+exception when invalid_text_representation then return null;
+end $$;
+-- An authenticator app is turned on (verified) for this person.
+create or replace function public.two_step_has_app(uid uuid) returns boolean
+  language plpgsql stable security definer set search_path = public as $$
+begin
+  return exists (select 1 from auth.mfa_factors f where f.user_id = uid and f.status::text = 'verified');
+exception when undefined_table then return false;
+end $$;
+-- How this sign-in was unlocked without a new app code: 'backup', 'device', 'email' or null. Only while the person still
+-- has an authenticator app (turning it off ends every unlock).
+create or replace function public.two_step_grant_via() returns text
+  language sql stable security definer set search_path = public as $$
+  select g.via from two_step_grants g
+   where g.user_id = auth.uid() and g.session_id = public.two_step_session() and g.expires_at > now() and public.two_step_has_app(g.user_id)
+   order by case g.via when 'backup' then 0 when 'device' then 1 else 2 end limit 1 $$;
+-- The owner chose "Two-step sign-in for admins: Optional" and this person hasn't turned it on: their admin powers work
+-- with just the password. Someone who has turned it on always needs it (otherwise their password alone would do).
+create or replace function public.two_step_optional_ok(ws uuid) returns boolean
+  language sql stable security definer set search_path = public as $$
+  select exists (select 1 from two_step_policy p where p.workspace_id = ws and not p.admins_required) and not public.two_step_has_app(auth.uid()) $$;
+
+-- A real authenticator-app code in this sign-in (aal2). Riyeser HQ, billing, giving owner level and the business's
+-- two-step rules always need this; a trusted device or an emailed code never stands in for it.
+create or replace function public.mfa_strict() returns boolean
+  language sql stable as $$ select coalesce(auth.jwt() ->> 'aal', 'aal1') = 'aal2' $$;
+-- Two-step sign-in passed for everyday management: a real code, or this sign-in unlocked by a trusted device (inside the
+-- business's window), a backup code or an emailed code.
+create or replace function public.mfa_ok() returns boolean
+  language sql stable as $$ select public.mfa_strict() or public.two_step_grant_via() is not null $$;
+-- Getting back in after losing the phone (turning two-step off, new backup codes): a real code or a backup code.
+create or replace function public.two_step_recovery_ok() returns boolean
+  language sql stable as $$ select public.mfa_strict() or coalesce(public.two_step_grant_via() = 'backup', false) $$;
+
+-- Owners and admins can only use their admin powers after two-step sign-in (password + authenticator code), unless the
+-- owner made it optional for admins and this person hasn't turned it on (two_step_optional_ok).
 create or replace function public.is_admin(ws uuid) returns boolean
   language sql stable security definer set search_path = public as $$
-  select public.mfa_ok() and exists (select 1 from members m join workspaces w on w.id = m.workspace_id
+  select (public.mfa_ok() or public.two_step_optional_ok(ws)) and exists (select 1 from members m join workspaces w on w.id = m.workspace_id
     where m.workspace_id = ws and m.user_id = auth.uid() and m.role in ('owner', 'admin') and w.status = 'active')
 $$;
 
 -- The business's owner (with two-step sign-in): for what shows money, like refunds.
 create or replace function public.is_owner(ws uuid) returns boolean
   language sql stable security definer set search_path = public as $$
-  select public.mfa_ok() and exists (select 1 from members m join workspaces w on w.id = m.workspace_id
+  select (public.mfa_ok() or public.two_step_optional_ok(ws)) and exists (select 1 from members m join workspaces w on w.id = m.workspace_id
     where m.workspace_id = ws and m.user_id = auth.uid() and m.role = 'owner' and w.status = 'active')
 $$;
 
@@ -1024,7 +1134,7 @@ revoke all on function public.staff_session_ended() from public, anon, authentic
 -- Staff role for this session, only after two-step sign-in and while the HQ session lasts. null = not HQ staff.
 create or replace function public.hq_role() returns text
   language sql stable security definer set search_path = public as $$
-  select role from hq_staff where user_id = auth.uid() and active and public.mfa_ok() and public.staff_session_ended() is null
+  select role from hq_staff where user_id = auth.uid() and active and public.mfa_strict() and public.staff_session_ended() is null
 $$;
 -- Permissions. Every HQ function checks one (or one of several) with hq_need; the website only hides buttons.
 create or replace function public.hq_all_perms() returns text[] language sql immutable as $$
@@ -1102,7 +1212,7 @@ create or replace function public.hq_staff_perms(uid uuid) returns text[]
 $$;
 create or replace function public.hq_perms() returns text[]
   language sql stable security definer set search_path = public as $$
-  select case when public.mfa_ok() then public.hq_staff_perms(auth.uid()) end
+  select case when public.mfa_strict() then public.hq_staff_perms(auth.uid()) end
 $$;
 create or replace function public.hq_can(perm text) returns boolean
   language sql stable security definer set search_path = public as $$ select coalesce(perm = any(public.hq_perms()), false) $$;
@@ -1112,7 +1222,7 @@ create or replace function public.hq_need(roles text[]) returns void
   language plpgsql stable security definer set search_path = public as $$
 begin
   if hq_role() is null then
-    if public.mfa_ok() and public.staff_session_ended() is not null and exists (select 1 from hq_staff where user_id = auth.uid() and active) then
+    if public.mfa_strict() and public.staff_session_ended() is not null and exists (select 1 from hq_staff where user_id = auth.uid() and active) then
       raise exception 'Your HQ session has ended (30 minutes without activity, or 12 hours since you signed in). Sign in again.'; end if;
     raise exception 'Riyeser HQ is for Riyeser staff, signed in with two-step sign-in.'; end if;
   if not coalesce(hq_perms() && roles, false) then raise exception 'Your HQ role can''t do that.'; end if;
@@ -1225,7 +1335,7 @@ revoke all on function public.hq_never_perms(), public.hq_is_never_perm(text), p
 -- Who am I in HQ (also tells the website whether two-step sign-in is still needed)
 create or replace function public.hq_me() returns json
   language sql stable security definer set search_path = public as $$
-  select json_build_object('role', s.role, 'name', s.display_name, 'active', s.active, 'two_step', public.mfa_ok(),
+  select json_build_object('role', s.role, 'name', s.display_name, 'active', s.active, 'two_step', public.mfa_strict(),
     'perms', case when s.active then public.hq_staff_perms(s.user_id) end,
     'role_name', (select r.name from hq_roles r where r.key = s.role), 'customised', cardinality(s.perms_add) + cardinality(s.perms_remove) > 0, 'id', s.user_id)
   from hq_staff s where s.user_id = auth.uid()
@@ -2902,6 +3012,7 @@ begin
   if not exists (select 1 from members where workspace_id = ws and user_id = person) then raise exception 'That person isn''t in this business.'; end if;
   delete from auth.mfa_factors where user_id = person;
   get diagnostics n = row_count;
+  perform two_step_forget(person);   -- and its backup codes and trusted devices (easier two-step)
   perform queue_email(person, null, 'mfa_reset', 'Your two-step sign-in was reset',
     'Hi,' || E'\n\n' || 'At your request, Riyeser Support has reset two-step sign-in on your Riyeser account. '
     || 'Next time you sign in at riyeser.com/link you''ll only need your password. Then open Security to set up your authenticator app again.'
@@ -3323,6 +3434,7 @@ create or replace function public.request_refund(ws uuid, for_what text, period 
   language plpgsql security definer set search_path = public as $$
 begin
   if not is_owner(ws) then raise exception 'Only the business''s owner can ask for a refund.'; end if;
+  if not mfa_strict() then raise exception 'For refunds, type a code from your authenticator app first (a trusted device or an emailed code isn''t enough for this).'; end if;
   if ticket is not null and not exists (select 1 from support_tickets where id = ticket and workspace_id = ws and can_see_ticket(ticket)) then
     raise exception 'We couldn''t find that help request.'; end if;
   if (select count(*) from refund_requests where workspace_id = ws and created_at > now() - interval '1 day') >= 5 then
@@ -6678,7 +6790,8 @@ create or replace function public.billing_cancel_start(ws uuid) returns json
   language plpgsql stable security definer set search_path = public as $$
 declare o billing_orders;
 begin
-  if not is_owner(ws) then
+  if not (is_owner(ws) and mfa_strict()) then
+    if billing_is_owner(ws) and is_owner(ws) then raise exception 'For billing, type a code from your authenticator app first (a trusted device or an emailed code isn''t enough for this).'; end if;
     if billing_is_owner(ws) then raise exception 'Turn on two-step sign-in (🔐 Security) to cancel. It keeps your business safe.'; end if;
     raise exception 'Only the business owner can cancel.';
   end if;
@@ -7032,7 +7145,8 @@ create or replace function public.billing_practice_cancel(ws uuid) returns json
   language plpgsql security definer set search_path = public as $$
 declare o billing_orders; refs text[] := '{}';
 begin
-  if not is_owner(ws) then
+  if not (is_owner(ws) and mfa_strict()) then
+    if billing_is_owner(ws) and is_owner(ws) then raise exception 'For billing, type a code from your authenticator app first (a trusted device or an emailed code isn''t enough for this).'; end if;
     if billing_is_owner(ws) then raise exception 'Turn on two-step sign-in (🔐 Security) to cancel. It keeps your business safe.'; end if;
     raise exception 'Only the business owner can cancel.';
   end if;
@@ -11172,7 +11286,7 @@ create or replace function public.hq_touch() returns json
 declare j jsonb := auth.jwt(); sid text := nullif(j ->> 'session_id', ''); why text; signed timestamptz;
   idle numeric := hq_setting_num('hq.session_idle_minutes', 30); mx numeric := hq_setting_num('hq.session_max_hours', 12);
 begin
-  if not (public.mfa_ok() and exists (select 1 from hq_staff where user_id = auth.uid() and active)) then
+  if not (public.mfa_strict() and exists (select 1 from hq_staff where user_id = auth.uid() and active)) then
     raise exception 'Riyeser HQ is for Riyeser staff, signed in with two-step sign-in.'; end if;
   why := public.staff_session_ended();
   if why is not null then return json_build_object('ok', false, 'ended', why, 'idle_minutes', idle, 'max_hours', mx); end if;
@@ -14278,3 +14392,1860 @@ begin
 end $$;
 revoke all on function public.start_plan_trial(uuid, text) from public, anon;
 grant execute on function public.start_plan_trial(uuid, text) to authenticated;
+
+-- ================================================================ Multi-shop, steps 0 and A (owner's decisions, 4 Dec 2026)
+-- A business ("group") with shops, a warehouse and head office ("sites"); each PC or till joined to one shop; who can
+-- do what at which shops (Control centre → People → Access); the events each shop's tills send (append-only, one row
+-- per event id: the idempotency key); and what the Control centre's Shops pages read, view only.
+-- The server is the judge: every table has row rules, nobody writes the tables directly, and every change goes
+-- through a function below that checks who is asking again. Costs and margins only ever leave the database for
+-- people allowed to see them (column rights and the read functions, not just the screens).
+-- Safe to re-run. Nothing here changes any price, plan or payment setting.
+
+-- the group: one company (shops are locations in one set of books) or separate companies, chosen at group setup.
+-- Step A only records the choice; separate-company accounting comes in step D. `pricing` is a placeholder for how
+-- multi-shop will be charged ("add-on per shop" or "higher plan"): NOT wired to billing.
+create table if not exists public.shop_groups (
+  workspace_id uuid primary key references public.workspaces(id) on delete cascade,
+  structure text not null default 'one_company' check (structure in ('one_company', 'separate_companies')),
+  pricing text not null default 'undecided' check (pricing in ('undecided', 'addon_per_shop', 'higher_plan')),
+  set_up_by uuid references auth.users(id) on delete set null,
+  set_up_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create table if not exists public.sites (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  code text not null check (code ~ '^[A-Z0-9]{2,8}$'),
+  name text not null check (length(trim(name)) between 1 and 60),
+  kind text not null default 'shop' check (kind in ('shop', 'warehouse', 'head_office')),
+  timezone text check (length(timezone) <= 60),
+  day_end text not null default 'midnight' check (day_end in ('midnight', 'till_close')),   -- a per-shop setting
+  company_name text check (length(company_name) <= 120),        -- separate companies: the shop's own company
+  active boolean not null default true,
+  created_at timestamptz not null default now(),
+  unique (workspace_id, code)
+);
+create index if not exists sites_ws on public.sites (workspace_id);
+-- a PC joined to a shop (reusing the PCs linked in Devices → PCs). The PC's sync token is shown once, to Riyeser
+-- Central, and only its hash is kept here: nobody can read it back.
+create table if not exists public.site_devices (
+  device_id uuid primary key references public.devices(id) on delete cascade,
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  site_id uuid not null references public.sites(id) on delete cascade,
+  role text not null default 'till' check (role in ('till', 'shop_office', 'head_office')),
+  token_hash text not null,
+  approved_by uuid references auth.users(id) on delete set null,
+  approved_at timestamptz not null default now(),
+  retired_at timestamptz,
+  last_push_at timestamptz, last_seq bigint, pushes bigint not null default 0
+);
+create index if not exists site_devices_token on public.site_devices (token_hash);
+-- who can do what: the five ready-made roles, each editable with switches (only the differences are kept here)
+create table if not exists public.access_roles (
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  role text not null check (role in ('area_manager', 'shop_manager', 'cashier', 'accounts')),
+  perms jsonb not null default '{}'::jsonb,
+  updated_by uuid references auth.users(id) on delete set null,
+  updated_at timestamptz not null default now(),
+  primary key (workspace_id, role)
+);
+create table if not exists public.member_access (
+  workspace_id uuid not null,
+  user_id uuid not null,
+  role text not null check (role in ('owner', 'area_manager', 'shop_manager', 'cashier', 'accounts')),
+  exceptions jsonb not null default '{}'::jsonb,     -- this person only: {"costs": true, "transfers": false}
+  all_shops boolean not null default false,
+  updated_by uuid references auth.users(id) on delete set null,
+  updated_at timestamptz not null default now(),
+  primary key (workspace_id, user_id),
+  foreign key (workspace_id, user_id) references public.members(workspace_id, user_id) on delete cascade
+);
+create table if not exists public.member_sites (
+  workspace_id uuid not null,
+  user_id uuid not null,
+  site_id uuid not null references public.sites(id) on delete cascade,
+  primary key (workspace_id, user_id, site_id),
+  foreign key (workspace_id, user_id) references public.members(workspace_id, user_id) on delete cascade
+);
+-- every change to access, roles, shops and the group: who, when, why, before and after. Never changed or deleted.
+create table if not exists public.access_audit (
+  id bigint generated always as identity primary key,
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  at timestamptz not null default now(),
+  actor uuid,
+  target uuid,
+  what text not null check (length(what) <= 60),
+  why text not null check (length(why) between 3 and 300),
+  before jsonb, after jsonb
+);
+create index if not exists access_audit_ws on public.access_audit (workspace_id, at desc);
+-- the events each shop's PCs send (riyeser/multishop.py): facts, never changed. event_id is the idempotency key;
+-- (device_id, seq) shows a gap ("NADI-TILL-1 is missing 1187").
+create table if not exists public.sync_events (
+  event_id uuid primary key,
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  site_id uuid not null references public.sites(id) on delete cascade,
+  device_id uuid not null,
+  seq bigint not null check (seq > 0),
+  kind text not null check (kind in ('sale', 'refund', 'return', 'void', 'till_close', 'stock_snapshot')),
+  occurred_at text not null check (length(occurred_at) <= 40),
+  business_date date not null,
+  payload jsonb not null,
+  payload_hash text not null check (payload_hash ~ '^[0-9a-f]{64}$'),
+  received_at timestamptz not null default now(),
+  unique (device_id, seq)
+);
+create index if not exists sync_events_day on public.sync_events (workspace_id, business_date, site_id);
+-- each shop's day, kept up to date as events arrive (no costs in here)
+create table if not exists public.shop_daily (
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  site_id uuid not null references public.sites(id) on delete cascade,
+  business_date date not null,
+  sales int not null default 0, gross bigint not null default 0, tax bigint not null default 0,
+  refunds bigint not null default 0, refund_tax bigint not null default 0, refund_count int not null default 0,
+  voids int not null default 0, void_amount bigint not null default 0, void_tax bigint not null default 0,
+  tenders jsonb not null default '{}'::jsonb, hours jsonb not null default '{}'::jsonb,
+  tills jsonb not null default '{}'::jsonb,            -- till name -> {closed, variance}
+  updated_at timestamptz not null default now(),
+  primary key (site_id, business_date)
+);
+-- stock at each shop: the latest figures each shop sent, less what it sold since
+create table if not exists public.stock_now (
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  site_id uuid not null references public.sites(id) on delete cascade,
+  item_key text not null check (length(item_key) <= 80),
+  sku text, name text, category text,
+  qty numeric not null default 0, reorder numeric, cost bigint,
+  as_of timestamptz not null default now(),
+  primary key (site_id, item_key)
+);
+-- "Needs you" lines someone has looked at (view and acknowledge only in step A)
+create table if not exists public.shop_acks (
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  key text not null check (length(key) between 1 and 120),
+  acked_by uuid references auth.users(id) on delete set null,
+  acked_at timestamptz not null default now(),
+  primary key (workspace_id, key)
+);
+
+-- ---------------------------------------------------------------- who can do what
+create or replace function public.ms_perm_keys() returns text[] language sql immutable as $$
+  select array['transfers', 'costs', 'specials', 'write_off', 'prices_own', 'reports', 'people']::text[] $$;
+-- the ready-made roles as they come (owner's decisions: shop managers send and receive transfers; area managers see
+-- costs and margins; shop managers and cashiers don't see costs unless someone switches it on)
+create or replace function public.ms_role_defaults() returns jsonb language sql immutable as $$ select '{
+  "owner":        {"transfers": true,  "costs": true,  "specials": true,  "write_off": true,  "prices_own": true,  "reports": true,  "people": true},
+  "area_manager": {"transfers": true,  "costs": true,  "specials": true,  "write_off": true,  "prices_own": true,  "reports": true,  "people": false},
+  "shop_manager": {"transfers": true,  "costs": false, "specials": false, "write_off": false, "prices_own": false, "reports": true,  "people": false},
+  "cashier":      {"transfers": false, "costs": false, "specials": false, "write_off": false, "prices_own": false, "reports": false, "people": false},
+  "accounts":     {"transfers": false, "costs": true,  "specials": false, "write_off": false, "prices_own": false, "reports": true,  "people": false}
+}'::jsonb $$;
+create or replace function public.ms_valid_perms(p jsonb) returns boolean language sql immutable as $$
+  select p is not null and jsonb_typeof(p) = 'object' and not exists (select 1 from jsonb_each(p) e
+    where not (e.key = any (public.ms_perm_keys())) or jsonb_typeof(e.value) <> 'boolean') $$;
+-- a person's level: the business's owner is always Owner; someone with no access set yet follows their place in the
+-- business (an admin: Area manager at every shop; everyone else: Cashier at no shop until someone ticks one)
+create or replace function public.ms_role_of(ws uuid, person uuid) returns text
+  language sql stable security definer set search_path = public as $$
+  select case when m.role = 'owner' then 'owner' else coalesce(a.role, case when m.role = 'admin' then 'area_manager' else 'cashier' end) end
+  from members m left join member_access a on a.workspace_id = m.workspace_id and a.user_id = m.user_id
+  where m.workspace_id = ws and m.user_id = person $$;
+create or replace function public.ms_role_perms(ws uuid, r text) returns jsonb
+  language sql stable security definer set search_path = public as $$
+  select case when r = 'owner' then ms_role_defaults() -> 'owner'
+    else coalesce(ms_role_defaults() -> r, '{}'::jsonb) || coalesce((select perms from access_roles x where x.workspace_id = ws and x.role = r), '{}'::jsonb) end $$;
+create or replace function public.ms_perms_of(ws uuid, person uuid) returns jsonb
+  language sql stable security definer set search_path = public as $$
+  select case when ms_role_of(ws, person) is null then null
+    when ms_role_of(ws, person) = 'owner' then ms_role_defaults() -> 'owner'
+    else ms_role_perms(ws, ms_role_of(ws, person)) || coalesce((select exceptions from member_access a where a.workspace_id = ws and a.user_id = person), '{}'::jsonb) end $$;
+create or replace function public.ms_all_shops_of(ws uuid, person uuid) returns boolean
+  language sql stable security definer set search_path = public as $$
+  select coalesce((select m.role = 'owner' or coalesce(a.all_shops, a.user_id is null and m.role = 'admin') or coalesce(a.role, '') = 'owner'
+    from members m left join member_access a on a.workspace_id = m.workspace_id and a.user_id = m.user_id
+    where m.workspace_id = ws and m.user_id = person), false) $$;
+-- the signed-in person, in an active business they are in
+create or replace function public.ms_perm(ws uuid, perm text) returns boolean
+  language sql stable security definer set search_path = public as $$
+  select public.is_member(ws) and coalesce((ms_perms_of(ws, auth.uid()) ->> perm)::boolean, false)
+    and (perm <> 'people' or public.mfa_ok()) $$;
+create or replace function public.ms_can_see_site(ws uuid, site uuid) returns boolean
+  language sql stable security definer set search_path = public as $$
+  select public.is_member(ws) and exists (select 1 from sites s where s.id = site and s.workspace_id = ws)
+    and (ms_all_shops_of(ws, auth.uid()) or exists (select 1 from member_sites x where x.workspace_id = ws and x.user_id = auth.uid() and x.site_id = site)) $$;
+-- may change access, shops and PCs: the owner or an admin (two-step sign-in), or someone given "Manage people"
+create or replace function public.ms_can_manage(ws uuid) returns boolean
+  language sql stable security definer set search_path = public as $$
+  select public.is_admin(ws) or public.ms_perm(ws, 'people') $$;
+create or replace function public.ms_is_owner_level(ws uuid) returns boolean
+  language sql stable security definer set search_path = public as $$
+  select public.is_member(ws) and public.mfa_ok() and ms_role_of(ws, auth.uid()) = 'owner' $$;
+
+-- ---------------------------------------------------------------- row rules (read only; writes are functions)
+alter table public.shop_groups enable row level security;
+alter table public.sites enable row level security;
+alter table public.site_devices enable row level security;
+alter table public.access_roles enable row level security;
+alter table public.member_access enable row level security;
+alter table public.member_sites enable row level security;
+alter table public.access_audit enable row level security;
+alter table public.sync_events enable row level security;
+alter table public.shop_daily enable row level security;
+alter table public.stock_now enable row level security;
+alter table public.shop_acks enable row level security;
+drop policy if exists sg_read on public.shop_groups;
+create policy sg_read on public.shop_groups for select to authenticated using (public.is_member(workspace_id));
+drop policy if exists st_read on public.sites;
+create policy st_read on public.sites for select to authenticated using (public.ms_can_see_site(workspace_id, id) or public.ms_can_manage(workspace_id));
+drop policy if exists sd_read on public.site_devices;
+create policy sd_read on public.site_devices for select to authenticated using (public.ms_can_manage(workspace_id) or public.ms_can_see_site(workspace_id, site_id));
+drop policy if exists ar_read on public.access_roles;
+create policy ar_read on public.access_roles for select to authenticated using (public.is_member(workspace_id));
+drop policy if exists ma_read on public.member_access;
+create policy ma_read on public.member_access for select to authenticated using (user_id = auth.uid() or public.ms_can_manage(workspace_id));
+drop policy if exists ms_read on public.member_sites;
+create policy ms_read on public.member_sites for select to authenticated using (user_id = auth.uid() or public.ms_can_manage(workspace_id));
+drop policy if exists aa_read on public.access_audit;
+create policy aa_read on public.access_audit for select to authenticated using (public.ms_can_manage(workspace_id));
+drop policy if exists se_read on public.sync_events;
+create policy se_read on public.sync_events for select to authenticated using (public.ms_perm(workspace_id, 'reports') and public.ms_can_see_site(workspace_id, site_id));
+drop policy if exists sdy_read on public.shop_daily;
+create policy sdy_read on public.shop_daily for select to authenticated using (public.ms_perm(workspace_id, 'reports') and public.ms_can_see_site(workspace_id, site_id));
+drop policy if exists sn_read on public.stock_now;
+create policy sn_read on public.stock_now for select to authenticated using (public.ms_perm(workspace_id, 'reports') and public.ms_can_see_site(workspace_id, site_id));
+drop policy if exists sa_read on public.shop_acks;
+create policy sa_read on public.shop_acks for select to authenticated using (public.ms_perm(workspace_id, 'reports'));
+revoke all on public.shop_groups, public.sites, public.site_devices, public.access_roles, public.member_access, public.member_sites,
+  public.access_audit, public.sync_events, public.shop_daily, public.stock_now, public.shop_acks from anon, authenticated;
+grant select on public.shop_groups, public.sites, public.access_roles, public.member_access, public.member_sites, public.access_audit,
+  public.shop_daily, public.shop_acks to authenticated;
+-- columns only: never the PC's token hash, an event's payload (it has costs) or a shop's cost figures
+grant select (device_id, workspace_id, site_id, role, approved_by, approved_at, retired_at, last_push_at, last_seq, pushes) on public.site_devices to authenticated;
+grant select (event_id, workspace_id, site_id, device_id, seq, kind, occurred_at, business_date, received_at) on public.sync_events to authenticated;
+grant select (workspace_id, site_id, item_key, sku, name, category, qty, reorder, as_of) on public.stock_now to authenticated;
+
+-- facts are never changed or deleted (only when the business itself is removed, or by Riyeser's owner-approved removal)
+create or replace function public.ms_append_only() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if current_setting('riyeser.removing', true) = 'on' then return old; end if;
+  if tg_op = 'DELETE' and not exists (select 1 from workspaces w where w.id = old.workspace_id) then return old; end if;
+  raise exception 'This is a record of what happened and is never changed. Make a new one instead.';
+end $$;
+drop trigger if exists sync_events_append_only on public.sync_events;
+create trigger sync_events_append_only before update or delete on public.sync_events for each row execute function public.ms_append_only();
+drop trigger if exists access_audit_append_only on public.access_audit;
+create trigger access_audit_append_only before update or delete on public.access_audit for each row execute function public.ms_append_only();
+
+-- ---------------------------------------------------------------- the rollups, as each event arrives
+create or replace function public.ms_rollup() returns trigger language plpgsql security definer set search_path = public as $$
+declare p jsonb := new.payload; s jsonb; l jsonb; k text; v bigint; d date := new.business_date; hr text;
+begin
+  insert into shop_daily (workspace_id, site_id, business_date) values (new.workspace_id, new.site_id, d) on conflict do nothing;
+  if new.kind = 'sale' then
+    hr := coalesce(p ->> 'hour', '0');
+    update shop_daily x set sales = sales + 1, gross = gross + coalesce((p ->> 'total')::bigint, 0), tax = tax + coalesce((p ->> 'tax')::bigint, 0),
+      hours = jsonb_set(hours, array[hr], to_jsonb(coalesce((hours ->> hr)::bigint, 0) + coalesce((p ->> 'total')::bigint, 0))),
+      tenders = (select coalesce(jsonb_object_agg(key, val), '{}'::jsonb) from (
+        select coalesce(a.key, b.key) key, coalesce((a.value)::bigint, 0) + coalesce((b.value)::bigint, 0) val
+        from jsonb_each_text(x.tenders) a full join jsonb_each_text(coalesce(p -> 'tenders', '{}'::jsonb)) b on a.key = b.key) t),
+      updated_at = now() where x.site_id = new.site_id and x.business_date = d;
+    for l in select * from jsonb_array_elements(coalesce(p -> 'lines', '[]'::jsonb)) loop
+      k := coalesce(l ->> 'item_uid', l ->> 'sku'); continue when k is null;
+      update stock_now set qty = qty - coalesce((l ->> 'qty')::numeric, 0) where site_id = new.site_id and item_key = left(k, 80);
+    end loop;
+  elsif new.kind in ('refund', 'return') then
+    k := coalesce(p ->> 'method', 'cash');
+    update shop_daily x set refunds = refunds + coalesce((p ->> 'amount')::bigint, 0), refund_tax = refund_tax + coalesce((p ->> 'tax')::bigint, 0),
+      refund_count = refund_count + 1,
+      tenders = jsonb_set(tenders, array[k], to_jsonb(coalesce((tenders ->> k)::bigint, 0) - coalesce((p ->> 'amount')::bigint, 0))),
+      updated_at = now() where x.site_id = new.site_id and x.business_date = d;
+  elsif new.kind = 'void' then
+    select e.payload into s from sync_events e where e.site_id = new.site_id and e.kind = 'sale' and e.payload ->> 'sale_id' = p ->> 'sale_id' order by e.seq limit 1;
+    hr := coalesce(s ->> 'hour', '0');
+    update shop_daily x set voids = voids + 1, void_amount = void_amount + coalesce((p ->> 'total')::bigint, 0), void_tax = void_tax + coalesce((p ->> 'tax')::bigint, 0),
+      hours = case when s is null then hours else jsonb_set(hours, array[hr], to_jsonb(coalesce((hours ->> hr)::bigint, 0) - coalesce((p ->> 'total')::bigint, 0))) end,
+      tenders = case when s is null then tenders else (select coalesce(jsonb_object_agg(key, val), '{}'::jsonb) from (
+        select coalesce(a.key, b.key) key, coalesce((a.value)::bigint, 0) - coalesce((b.value)::bigint, 0) val
+        from jsonb_each_text(x.tenders) a full join jsonb_each_text(coalesce(s -> 'tenders', '{}'::jsonb)) b on a.key = b.key) t) end,
+      updated_at = now() where x.site_id = new.site_id and x.business_date = d;
+  elsif new.kind = 'till_close' then
+    k := left(coalesce(p #>> '{till,name}', 'Till'), 60);
+    update shop_daily x set tills = jsonb_set(tills, array[k], jsonb_build_object('closed', true, 'variance', coalesce((p ->> 'variance')::bigint, 0),
+      'at', p ->> 'closed_at')), updated_at = now() where x.site_id = new.site_id and x.business_date = d;
+  elsif new.kind = 'stock_snapshot' then
+    delete from stock_now where site_id = new.site_id;
+    insert into stock_now (workspace_id, site_id, item_key, sku, name, category, qty, reorder, cost, as_of)
+      select new.workspace_id, new.site_id, left(coalesce(i ->> 'item_uid', i ->> 'sku'), 80), left(i ->> 'sku', 64), left(i ->> 'name', 120), left(i ->> 'cat', 60),
+        coalesce((i ->> 'qty')::numeric, 0), (i ->> 'reorder')::numeric, (i ->> 'cost')::bigint, now()
+      from jsonb_array_elements(coalesce(p -> 'items', '[]'::jsonb)) i where coalesce(i ->> 'item_uid', i ->> 'sku') is not null
+      on conflict (site_id, item_key) do nothing;
+  end if;
+  return null;
+end $$;
+drop trigger if exists sync_events_rollup on public.sync_events;
+create trigger sync_events_rollup after insert on public.sync_events for each row execute function public.ms_rollup();
+
+-- ---------------------------------------------------------------- the one door for PCs
+-- A till usually has no Riyeser account signed in, so the PC's own token (made by site_device_join, kept hashed)
+-- is what proves it is that PC at that shop. Each event: new, already had (the same id: counted once), or refused
+-- with the reason. At most 200 events and 64 KB each.
+create or replace function public.sync_push(token text, events jsonb) returns jsonb
+  language plpgsql security definer set search_path = public, extensions as $$
+declare d site_devices; st sites; e jsonb; eid uuid; ok text[] := '{}'; dup text[] := '{}'; bad jsonb := '[]'::jsonb; had sync_events; bd date; why text; maxseq bigint := 0;
+begin
+  if token is null or token !~ '^[0-9a-f]{64}$' then raise exception 'This PC isn''t joined to a shop. Join it in the Control centre (Shops → Shops & PCs).'; end if;
+  select x.* into d from site_devices x join devices v on v.id = x.device_id join workspaces w on w.id = x.workspace_id
+    where x.token_hash = encode(digest(token, 'sha256'), 'hex') and x.retired_at is null and v.retired_at is null and w.status = 'active';
+  if d.device_id is null then raise exception 'This PC isn''t joined to a shop any more. Join it again in the Control centre (Shops → Shops & PCs).'; end if;
+  select * into st from sites where id = d.site_id;
+  if not st.active then raise exception 'That shop is switched off in the Control centre.'; end if;
+  if jsonb_typeof(events) <> 'array' or jsonb_array_length(events) > 200 then raise exception 'Send at most 200 events at a time.'; end if;
+  if d.last_push_at > now() - interval '1 second' and d.pushes > 0 and jsonb_array_length(events) > 0 and (select count(*) from sync_events x where x.device_id = d.device_id and x.received_at > now() - interval '1 minute') > 5000 then
+    raise exception 'Too many at once. Wait a minute.'; end if;
+  for e in select * from jsonb_array_elements(events) loop
+    why := null; eid := null;
+    begin
+      eid := (e ->> 'event_id')::uuid;
+      bd := (e ->> 'business_date')::date;
+      if e ->> 'site_id' is distinct from d.site_id::text then why := 'This PC is joined to another shop.';
+      elsif coalesce(e ->> 'kind', '') not in ('sale', 'refund', 'return', 'void', 'till_close', 'stock_snapshot') then why := 'Riyeser online doesn''t know that kind of event.';
+      elsif jsonb_typeof(e -> 'payload') <> 'object' or length((e -> 'payload')::text) > 65536 then why := 'Too big (64 KB at most).';
+      elsif bd < current_date - 400 or bd > current_date + 2 then why := 'The date is too far from today.';
+      elsif coalesce(e ->> 'payload_hash', '') !~ '^[0-9a-f]{64}$' or coalesce((e ->> 'seq')::bigint, 0) < 1 then why := 'Not a complete event.';
+      end if;
+    exception when others then why := 'Not a complete event.';
+    end;
+    if why is not null then bad := bad || jsonb_build_object('event_id', e ->> 'event_id', 'why', why); continue; end if;
+    select * into had from sync_events where event_id = eid;
+    if had.event_id is not null then
+      if had.payload_hash = e ->> 'payload_hash' and had.device_id = d.device_id then dup := dup || eid::text;
+      else bad := bad || jsonb_build_object('event_id', eid, 'why', 'Another event already has this id.'); end if;
+      continue;
+    end if;
+    begin
+      insert into sync_events (event_id, workspace_id, site_id, device_id, seq, kind, occurred_at, business_date, payload, payload_hash)
+        values (eid, d.workspace_id, d.site_id, d.device_id, (e ->> 'seq')::bigint, e ->> 'kind', left(coalesce(e ->> 'occurred_at', ''), 40), bd, e -> 'payload', e ->> 'payload_hash');
+      ok := ok || eid::text; maxseq := greatest(maxseq, (e ->> 'seq')::bigint);
+    exception when unique_violation then
+      bad := bad || jsonb_build_object('event_id', eid, 'why', 'This PC already sent a different event with that number.');
+    end;
+  end loop;
+  update site_devices set last_push_at = now(), pushes = pushes + 1, last_seq = greatest(coalesce(last_seq, 0), maxseq) where device_id = d.device_id;
+  update devices set last_seen = now() where id = d.device_id;
+  return jsonb_build_object('acked', to_jsonb(ok), 'duplicate', to_jsonb(dup), 'refused', bad,
+    'site', jsonb_build_object('id', st.id, 'code', st.code, 'name', st.name, 'kind', st.kind, 'timezone', st.timezone, 'day_end', st.day_end,
+      'structure', coalesce((select structure from shop_groups g where g.workspace_id = d.workspace_id), 'one_company')));
+end $$;
+
+-- ---------------------------------------------------------------- setting up: the group, shops, PCs
+create or replace function public.ms_audit(ws uuid, target uuid, what text, why text, before jsonb, after jsonb) returns void
+  language plpgsql security definer set search_path = public as $$
+begin
+  if why is null or length(trim(why)) < 3 then raise exception 'Say why, in a few words. It goes in the history.'; end if;
+  insert into access_audit (workspace_id, actor, target, what, why, before, after) values (ws, auth.uid(), target, what, left(trim(why), 300), before, after);
+end $$;
+revoke all on function public.ms_audit(uuid, uuid, text, text, jsonb, jsonb) from public, anon, authenticated;
+
+create or replace function public.shop_group_save(ws uuid, structure text, pricing text, why text) returns jsonb
+  language plpgsql security definer set search_path = public as $$
+declare was shop_groups; now_ shop_groups;
+begin
+  if not ms_is_owner_level(ws) then raise exception 'Only an owner can set up the group.'; end if;
+  if structure not in ('one_company', 'separate_companies') then raise exception 'Choose one company or separate companies.'; end if;
+  if coalesce(pricing, 'undecided') not in ('undecided', 'addon_per_shop', 'higher_plan') then raise exception 'Choose how multi-shop is charged, or leave it undecided.'; end if;
+  select * into was from shop_groups g where g.workspace_id = ws;
+  insert into shop_groups (workspace_id, structure, pricing, set_up_by) values (ws, structure, coalesce(pricing, 'undecided'), auth.uid())
+    on conflict (workspace_id) do update set structure = excluded.structure, pricing = excluded.pricing, updated_at = now()
+    returning * into now_;
+  perform ms_audit(ws, null, 'group', why, to_jsonb(was) - 'set_up_by', to_jsonb(now_) - 'set_up_by');
+  return to_jsonb(now_) - 'set_up_by';
+end $$;
+
+create or replace function public.site_save(ws uuid, site uuid, code text, name text, kind text, timezone text, day_end text, company_name text, why text) returns uuid
+  language plpgsql security definer set search_path = public as $$
+declare was sites; id_ uuid;
+begin
+  if not (is_admin(ws) or ms_is_owner_level(ws)) then raise exception 'Only an owner or an admin can add or change shops.'; end if;
+  code := upper(trim(coalesce(code, '')));
+  if code !~ '^[A-Z0-9]{2,8}$' then raise exception 'A shop code is 2 to 8 letters or numbers, like NADI.'; end if;
+  if length(trim(coalesce(name, ''))) not between 1 and 60 then raise exception 'Type the shop''s name.'; end if;
+  if kind not in ('shop', 'warehouse', 'head_office') then raise exception 'Choose a shop, the warehouse or head office.'; end if;
+  if day_end not in ('midnight', 'till_close') then raise exception 'Choose when the shop''s day ends.'; end if;
+  if timezone is not null and (length(timezone) > 60 or timezone !~ '^[A-Za-z_]+(/[A-Za-z_+-]+)*$') then raise exception 'Choose the shop''s time zone from the list.'; end if;
+  if site is not null then
+    select * into was from sites s where s.id = site and s.workspace_id = ws;
+    if was.id is null then raise exception 'That shop isn''t in this business.'; end if;
+    update sites s set code = site_save.code, name = trim(site_save.name), kind = site_save.kind, timezone = site_save.timezone,
+      day_end = site_save.day_end, company_name = nullif(trim(coalesce(site_save.company_name, '')), '') where s.id = site;
+    id_ := site;
+  else
+    insert into sites (workspace_id, code, name, kind, timezone, day_end, company_name)
+      values (ws, site_save.code, trim(site_save.name), site_save.kind, site_save.timezone, site_save.day_end, nullif(trim(coalesce(site_save.company_name, '')), ''))
+      returning id into id_;
+    insert into shop_groups (workspace_id, set_up_by) values (ws, auth.uid()) on conflict do nothing;
+  end if;
+  perform ms_audit(ws, null, case when site is null then 'shop.add' else 'shop.change' end, why, to_jsonb(was), (select to_jsonb(s) from sites s where s.id = id_));
+  return id_;
+exception when unique_violation then raise exception 'Another shop already has the code %.', code;
+end $$;
+
+-- join a PC (from Devices → PCs) to a shop: a till, the shop's office or head office.
+-- this_pc: the PC asking is that PC: its new key comes back ONCE, to hand to its own program. Another PC: no key is
+-- made here; that PC collects one by itself (site_device_pickup) the next time it is online, within 14 days.
+alter table public.site_devices add column if not exists pickup_until timestamptz;   -- set: waiting for the PC to collect its key
+alter table public.site_devices add column if not exists picked_up_at timestamptz;
+grant select (pickup_until, picked_up_at) on public.site_devices to authenticated;
+drop function if exists public.site_device_join(uuid, uuid, uuid, text, boolean), public.site_device_pickup(uuid);
+create or replace function public.ms_device_site(d site_devices) returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('device_id', d.device_id, 'role', d.role, 'workspace_id', d.workspace_id,
+    'structure', coalesce((select structure from shop_groups g where g.workspace_id = d.workspace_id), 'one_company'),
+    'site', (select jsonb_build_object('id', st.id, 'code', st.code, 'name', st.name, 'kind', st.kind, 'timezone', st.timezone, 'day_end', st.day_end) from sites st where st.id = d.site_id)) $$;
+revoke all on function public.ms_device_site(site_devices) from public, anon, authenticated;
+create or replace function public.site_device_join(ws uuid, device uuid, site uuid, role text, this_pc boolean) returns jsonb
+  language plpgsql security definer set search_path = public, extensions as $$
+declare tok text := encode(gen_random_bytes(32), 'hex'); st sites; was site_devices; now_ site_devices;
+begin
+  if not (is_admin(ws) or ms_is_owner_level(ws)) then raise exception 'Only an owner or an admin can join a PC to a shop.'; end if;
+  if not exists (select 1 from devices v where v.id = device and v.workspace_id = ws and v.retired_at is null) then raise exception 'That PC isn''t linked to this business.'; end if;
+  select * into st from sites s where s.id = site and s.workspace_id = ws and s.active;
+  if st.id is null then raise exception 'Choose one of the business''s shops.'; end if;
+  if role not in ('till', 'shop_office', 'head_office') then raise exception 'Choose what the PC does: a till, the shop''s office or head office.'; end if;
+  select * into was from site_devices x where x.device_id = device;
+  -- another PC: a key nobody knows until that PC collects its own (its old key, if any, stops working now)
+  insert into site_devices (device_id, workspace_id, site_id, role, token_hash, approved_by, pickup_until, picked_up_at)
+    values (device, ws, site, role, encode(digest(case when coalesce(this_pc, false) then tok else encode(gen_random_bytes(32), 'hex') end, 'sha256'), 'hex'), auth.uid(),
+      case when coalesce(this_pc, false) then null else now() + interval '14 days' end, null)
+    on conflict (device_id) do update set site_id = excluded.site_id, role = excluded.role, token_hash = excluded.token_hash,
+      approved_by = excluded.approved_by, approved_at = now(), retired_at = null, pickup_until = excluded.pickup_until, picked_up_at = null
+    returning * into now_;
+  perform ms_audit(ws, null, 'pc.join', 'Joined ' || coalesce((select device_name from devices where id = device), 'a PC') || ' to ' || st.name,
+    case when was.device_id is null then null else jsonb_build_object('site_id', was.site_id, 'role', was.role) end,
+    jsonb_build_object('device_id', device, 'site_id', site, 'role', role, 'collects_its_key', not coalesce(this_pc, false)));
+  return ms_device_site(now_) || case when coalesce(this_pc, false) then jsonb_build_object('token', tok) else jsonb_build_object('pickup_until', now_.pickup_until) end;
+end $$;
+-- the PC itself, the next time it is online (Riyeser Central, signed in as the person who linked that PC): its shop
+-- and a new key, made now and handed over ONCE; only the key's hash is kept. Nothing waiting: null.
+create or replace function public.site_device_pickup(device uuid) returns jsonb
+  language plpgsql security definer set search_path = public, extensions as $$
+declare d site_devices; tok text := encode(gen_random_bytes(32), 'hex');
+begin
+  select x.* into d from site_devices x join devices v on v.id = x.device_id join workspaces w on w.id = x.workspace_id
+    where x.device_id = device and v.user_id = auth.uid() and v.retired_at is null and x.retired_at is null and w.status = 'active'
+      and x.pickup_until > now() and x.picked_up_at is null
+    for update of x;
+  if d.device_id is null then return null; end if;
+  update site_devices x set token_hash = encode(digest(tok, 'sha256'), 'hex'), pickup_until = null, picked_up_at = now() where x.device_id = d.device_id returning * into d;
+  insert into access_audit (workspace_id, actor, target, what, why, after)
+    values (d.workspace_id, auth.uid(), null, 'pc.pickup', 'The PC collected its shop and key', jsonb_build_object('device_id', d.device_id, 'site_id', d.site_id));
+  return ms_device_site(d) || jsonb_build_object('token', tok, 'picked_up', true);
+end $$;
+create or replace function public.site_device_remove(ws uuid, device uuid, why text) returns void
+  language plpgsql security definer set search_path = public as $$
+begin
+  if not (is_admin(ws) or ms_is_owner_level(ws)) then raise exception 'Only an owner or an admin can take a PC out of a shop.'; end if;
+  update site_devices x set retired_at = now() where x.device_id = device and x.workspace_id = ws and x.retired_at is null;
+  if not found then raise exception 'That PC isn''t joined to a shop.'; end if;
+  perform ms_audit(ws, null, 'pc.remove', why, jsonb_build_object('device_id', device), null);
+end $$;
+
+-- ---------------------------------------------------------------- access: roles and people
+create or replace function public.access_role_save(ws uuid, role text, perms jsonb, why text) returns jsonb
+  language plpgsql security definer set search_path = public as $$
+declare was jsonb;
+begin
+  if not ms_is_owner_level(ws) then raise exception 'Only an owner can change what a role can do.'; end if;
+  if role = 'owner' then raise exception 'An owner can always do everything.'; end if;
+  if role not in ('area_manager', 'shop_manager', 'cashier', 'accounts') then raise exception 'Choose one of the roles.'; end if;
+  if not ms_valid_perms(perms) then raise exception 'Those switches aren''t ones Riyeser knows.'; end if;
+  was := ms_role_perms(ws, role);
+  insert into access_roles (workspace_id, role, perms, updated_by) values (ws, role, perms, auth.uid())
+    on conflict on constraint access_roles_pkey do update set perms = excluded.perms, updated_by = excluded.updated_by, updated_at = now();
+  perform ms_audit(ws, null, 'role.' || role, why, was, ms_role_perms(ws, role));
+  return ms_role_perms(ws, role);
+end $$;
+
+-- one person: their role, their exceptions, which shops (all, or ticked), and which programs. The safety rules:
+-- only an owner gives owner level (or changes an owner); nobody raises their own access; nobody gives what they
+-- don't have themselves; the business's owner always has everything, so there is always at least one owner.
+create or replace function public.access_person_save(ws uuid, person uuid, role text, exceptions jsonb, all_shops boolean, site_ids uuid[], programs text[], why text) returns jsonb
+  language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); my_owner boolean; was jsonb; was_role text; was_perms jsonb; was_sites uuid[]; was_all boolean; was_progs text[];
+  new_perms jsonb; k text; rank jsonb := '{"cashier":0,"accounts":1,"shop_manager":1,"area_manager":2,"owner":3}';
+begin
+  if not ms_can_manage(ws) then raise exception 'Only an owner, an admin or someone allowed to manage people can change access.'; end if;
+  if not exists (select 1 from members m where m.workspace_id = ws and m.user_id = person) then raise exception 'That person isn''t in this business.'; end if;
+  if exists (select 1 from members m where m.workspace_id = ws and m.user_id = person and m.role = 'owner') then raise exception 'The business''s owner always has everything.'; end if;
+  if role not in ('owner', 'area_manager', 'shop_manager', 'cashier', 'accounts') then raise exception 'Choose one of the roles.'; end if;
+  exceptions := coalesce(exceptions, '{}'::jsonb);
+  if not ms_valid_perms(exceptions) then raise exception 'Those switches aren''t ones Riyeser knows.'; end if;
+  site_ids := coalesce(site_ids, '{}');
+  if cardinality(site_ids) > 200 or exists (select 1 from unnest(site_ids) x where not exists (select 1 from sites s where s.id = x and s.workspace_id = ws)) then
+    raise exception 'Tick shops from this business.'; end if;
+  if not valid_programs(programs) then raise exception 'Choose the programs from the list.'; end if;
+  my_owner := ms_is_owner_level(ws);
+  was_role := ms_role_of(ws, person); was_perms := ms_perms_of(ws, person); was_all := ms_all_shops_of(ws, person);
+  select coalesce(array_agg(x.site_id order by x.site_id), '{}') into was_sites from member_sites x where x.workspace_id = ws and x.user_id = person;
+  select m.programs into was_progs from members m where m.workspace_id = ws and m.user_id = person;
+  if (role = 'owner' or was_role = 'owner') and not my_owner then raise exception 'Only an owner can give owner level, or change an owner''s access.'; end if;
+  if role = 'owner' and was_role is distinct from 'owner' and not mfa_strict() then   -- giving owner level: a real app code (easier two-step)
+    raise exception 'Giving someone owner level needs a code from your authenticator app. Lock and unlock with your app''s code, then try again.'; end if;
+  new_perms := case when role = 'owner' then ms_role_defaults() -> 'owner' else ms_role_perms(ws, role) || exceptions end;
+  if person = me then   -- nobody raises their own access
+    if (rank ->> role)::int > (rank ->> was_role)::int or (all_shops and not was_all) or not (site_ids <@ was_sites or was_all)
+       or (programs is null and was_progs is not null) or (programs is not null and was_progs is not null and not programs <@ was_progs)
+       or exists (select 1 from jsonb_each(new_perms) e where e.value = 'true'::jsonb and coalesce((was_perms ->> e.key)::boolean, false) = false) then
+      raise exception 'Nobody can give themselves more access. Ask an owner.';
+    end if;
+  end if;
+  if not my_owner then  -- nobody gives what they don't have themselves
+    if exists (select 1 from jsonb_each(new_perms) e where e.value = 'true'::jsonb and not coalesce((ms_perms_of(ws, me) ->> e.key)::boolean, false)) then
+      raise exception 'You can only give switches you have yourself.'; end if;
+    if all_shops and not ms_all_shops_of(ws, me) then raise exception 'Only someone who sees every shop can give every shop.'; end if;
+    if not ms_all_shops_of(ws, me) and exists (select 1 from unnest(site_ids) x where not exists (select 1 from member_sites y where y.workspace_id = ws and y.user_id = me and y.site_id = x)) then
+      raise exception 'You can only give shops you can see yourself.'; end if;
+  end if;
+  was := jsonb_build_object('role', was_role, 'perms', was_perms, 'all_shops', was_all, 'sites', to_jsonb(was_sites), 'programs', to_jsonb(was_progs));
+  insert into member_access (workspace_id, user_id, role, exceptions, all_shops, updated_by) values (ws, person, role, exceptions, coalesce(all_shops, false), me)
+    on conflict (workspace_id, user_id) do update set role = excluded.role, exceptions = excluded.exceptions, all_shops = excluded.all_shops,
+      updated_by = excluded.updated_by, updated_at = now();
+  delete from member_sites x where x.workspace_id = ws and x.user_id = person;
+  insert into member_sites (workspace_id, user_id, site_id) select ws, person, x from unnest(site_ids) x on conflict do nothing;
+  update members m set programs = access_person_save.programs where m.workspace_id = ws and m.user_id = person;
+  -- at least one owner, always (the business's owner always counts; this guards any future change too)
+  if not exists (select 1 from members m where m.workspace_id = ws and ms_role_of(ws, m.user_id) = 'owner') then
+    raise exception 'There must always be at least one owner.'; end if;
+  perform ms_audit(ws, person, 'access.person', why, was, jsonb_build_object('role', role, 'perms', ms_perms_of(ws, person), 'all_shops', ms_all_shops_of(ws, person),
+    'sites', (select coalesce(jsonb_agg(x.site_id order by x.site_id), '[]') from member_sites x where x.workspace_id = ws and x.user_id = person), 'programs', to_jsonb(programs)));
+  return ms_perms_of(ws, person);
+end $$;
+
+-- the Access screen: roles, everyone's access, and the history (for those who manage people); yourself otherwise
+create or replace function public.access_overview(ws uuid) returns jsonb
+  language plpgsql stable security definer set search_path = public as $$
+declare manage boolean;
+begin
+  if not is_member(ws) then return null; end if;
+  manage := ms_can_manage(ws);
+  return jsonb_build_object(
+    'me', jsonb_build_object('role', ms_role_of(ws, auth.uid()), 'perms', ms_perms_of(ws, auth.uid()), 'all_shops', ms_all_shops_of(ws, auth.uid()), 'owner_level', ms_is_owner_level(ws), 'manage', manage),
+    'keys', to_jsonb(ms_perm_keys()),
+    'roles', (select jsonb_object_agg(r, ms_role_perms(ws, r)) from unnest(array['owner', 'area_manager', 'shop_manager', 'cashier', 'accounts']) r),
+    'defaults', ms_role_defaults(),
+    'people', (select coalesce(jsonb_agg(jsonb_build_object('user_id', m.user_id, 'name', m.display_name, 'member_role', m.role, 'role', ms_role_of(ws, m.user_id),
+        'exceptions', coalesce(a.exceptions, '{}'::jsonb), 'all_shops', ms_all_shops_of(ws, m.user_id), 'set', a.user_id is not null,
+        'sites', (select coalesce(jsonb_agg(x.site_id), '[]') from member_sites x where x.workspace_id = ws and x.user_id = m.user_id),
+        'programs', to_jsonb(m.programs), 'perms', ms_perms_of(ws, m.user_id)) order by m.display_name), '[]')
+      from members m left join member_access a on a.workspace_id = m.workspace_id and a.user_id = m.user_id
+      where m.workspace_id = ws and (manage or m.user_id = auth.uid())),
+    'history', case when manage then (select coalesce(jsonb_agg(jsonb_build_object('id', h.id, 'at', h.at, 'actor', h.actor, 'target', h.target, 'what', h.what, 'why', h.why,
+        'before', h.before, 'after', h.after) order by h.at desc), '[]') from (select * from access_audit h where h.workspace_id = ws order by h.at desc limit 200) h) else '[]'::jsonb end);
+end $$;
+
+-- ---------------------------------------------------------------- what the Shops pages read (view only)
+create or replace function public.ms_strip_costs(p jsonb) returns jsonb language sql immutable as $$
+  select case when p ? 'lines' then jsonb_set(p, '{lines}', coalesce((select jsonb_agg(l - 'cost') from jsonb_array_elements(p -> 'lines') l), '[]'::jsonb)) else p end $$;
+create or replace function public.shops_overview(ws uuid, day_from date, day_to date) returns jsonb
+  language plpgsql stable security definer set search_path = public as $$
+declare see uuid[]; costs boolean; admin_ boolean;
+begin
+  if not is_member(ws) then return null; end if;
+  if day_from is null or day_to is null or day_to < day_from or day_to - day_from > 92 then raise exception 'Choose up to 3 months.'; end if;
+  admin_ := ms_can_manage(ws) or is_admin(ws);
+  select coalesce(array_agg(s.id), '{}') into see from sites s where s.workspace_id = ws and ms_can_see_site(ws, s.id);
+  costs := ms_perm(ws, 'costs');
+  return jsonb_build_object(
+    'me', jsonb_build_object('role', ms_role_of(ws, auth.uid()), 'perms', ms_perms_of(ws, auth.uid()), 'all_shops', ms_all_shops_of(ws, auth.uid()), 'manage', admin_),
+    'group', (select to_jsonb(g) - 'set_up_by' from shop_groups g where g.workspace_id = ws),
+    'sites', (select coalesce(jsonb_agg(to_jsonb(s) order by s.kind <> 'shop', s.name), '[]') from sites s where s.id = any (see) or (admin_ and s.workspace_id = ws)),
+    'devices', (select coalesce(jsonb_agg(jsonb_build_object('device_id', x.device_id, 'name', v.device_name, 'site_id', x.site_id, 'role', x.role, 'last_push_at', x.last_push_at,
+        'last_seq', x.last_seq, 'retired', x.retired_at is not null, 'last_seen', v.last_seen, 'version', v.app_version,
+        'collecting', x.pickup_until is not null and x.pickup_until > now(), 'pickup_until', x.pickup_until, 'picked_up_at', x.picked_up_at,
+        'received', (select count(*) from sync_events e where e.device_id = x.device_id),
+        'gaps', (select count(*) from generate_series(1, coalesce(x.last_seq, 0)::int) n where n <= 100000 and not exists (select 1 from sync_events e where e.device_id = x.device_id and e.seq = n)))), '[]')
+      from site_devices x join devices v on v.id = x.device_id where x.workspace_id = ws and (x.site_id = any (see) or admin_)),
+    'days', case when ms_perm(ws, 'reports') then (select coalesce(jsonb_agg(to_jsonb(d) - 'workspace_id' order by d.business_date, d.site_id), '[]') from shop_daily d
+      where d.workspace_id = ws and d.site_id = any (see) and d.business_date between day_from and day_to) else '[]'::jsonb end,
+    'acks', (select coalesce(jsonb_agg(jsonb_build_object('key', a.key, 'at', a.acked_at, 'by', a.acked_by)), '[]') from shop_acks a where a.workspace_id = ws),
+    'costs', costs);
+end $$;
+create or replace function public.shops_events(ws uuid, day_from date, day_to date) returns jsonb
+  language plpgsql stable security definer set search_path = public as $$
+declare costs boolean;
+begin
+  if not ms_perm(ws, 'reports') then return '[]'::jsonb; end if;
+  if day_from is null or day_to is null or day_to < day_from or day_to - day_from > 92 then raise exception 'Choose up to 3 months.'; end if;
+  costs := ms_perm(ws, 'costs');
+  return (select coalesce(jsonb_agg(jsonb_build_object('event_id', e.event_id, 'kind', e.kind, 'site_id', e.site_id, 'business_date', e.business_date,
+      'payload', case when costs then e.payload else ms_strip_costs(e.payload) end) order by e.business_date, e.site_id, e.seq), '[]')
+    from (select * from sync_events e where e.workspace_id = ws and e.kind in ('sale', 'refund', 'return', 'void') and e.business_date between day_from and day_to
+          and ms_can_see_site(ws, e.site_id) order by e.business_date limit 20000) e);
+end $$;
+create or replace function public.shops_stock(ws uuid) returns jsonb
+  language plpgsql stable security definer set search_path = public as $$
+declare costs boolean;
+begin
+  if not ms_perm(ws, 'reports') then return '[]'::jsonb; end if;
+  costs := ms_perm(ws, 'costs');
+  return (select coalesce(jsonb_agg(jsonb_build_object('site_id', s.site_id, 'key', s.item_key, 'sku', s.sku, 'name', s.name, 'category', s.category, 'qty', s.qty,
+      'reorder', s.reorder, 'cost', case when costs then s.cost end, 'as_of', s.as_of) order by s.name), '[]')
+    from stock_now s where s.workspace_id = ws and ms_can_see_site(ws, s.site_id));
+end $$;
+create or replace function public.shops_ack(ws uuid, key text) returns void
+  language plpgsql security definer set search_path = public as $$
+begin
+  if not ms_perm(ws, 'reports') then raise exception 'Only people who can see the shops'' reports can do that.'; end if;
+  if key is null or length(key) not between 1 and 120 then raise exception 'Which line?'; end if;
+  insert into shop_acks (workspace_id, key, acked_by) values (ws, key, auth.uid()) on conflict on constraint shop_acks_pkey do nothing;
+end $$;
+
+revoke all on function public.ms_role_of(uuid, uuid), public.ms_role_perms(uuid, text), public.ms_perms_of(uuid, uuid), public.ms_all_shops_of(uuid, uuid),
+  public.ms_append_only(), public.ms_rollup() from public, anon, authenticated;
+revoke all on function public.ms_perm(uuid, text), public.ms_can_see_site(uuid, uuid), public.ms_can_manage(uuid), public.ms_is_owner_level(uuid),
+  public.shop_group_save(uuid, text, text, text), public.site_save(uuid, uuid, text, text, text, text, text, text, text), public.site_device_join(uuid, uuid, uuid, text, boolean), public.site_device_pickup(uuid),
+  public.site_device_remove(uuid, uuid, text), public.access_role_save(uuid, text, jsonb, text),
+  public.access_person_save(uuid, uuid, text, jsonb, boolean, uuid[], text[], text), public.access_overview(uuid),
+  public.shops_overview(uuid, date, date), public.shops_events(uuid, date, date), public.shops_stock(uuid), public.shops_ack(uuid, text) from public, anon;
+grant execute on function public.ms_perm(uuid, text), public.ms_can_see_site(uuid, uuid), public.ms_can_manage(uuid), public.ms_is_owner_level(uuid),
+  public.shop_group_save(uuid, text, text, text), public.site_save(uuid, uuid, text, text, text, text, text, text, text), public.site_device_join(uuid, uuid, uuid, text, boolean), public.site_device_pickup(uuid),
+  public.site_device_remove(uuid, uuid, text), public.access_role_save(uuid, text, jsonb, text),
+  public.access_person_save(uuid, uuid, text, jsonb, boolean, uuid[], text[], text), public.access_overview(uuid),
+  public.shops_overview(uuid, date, date), public.shops_events(uuid, date, date), public.shops_stock(uuid), public.shops_ack(uuid, text) to authenticated;
+-- the PCs' one door (signed out: a till's own token, checked inside; reviewed in security-test.sql)
+revoke all on function public.sync_push(text, jsonb) from public;
+grant execute on function public.sync_push(text, jsonb) to anon, authenticated;
+
+-- ---------------------------------------------------------------- Easier two-step sign-in (owner, 5 Dec 2026)
+-- Fewer code prompts, backup codes, an emailed code when the app isn't to hand, and the owner's rules for the business.
+-- The tables and mfa_ok() / mfa_strict() / two_step_recovery_ok() are near the top of this file. Everything here is
+-- checked on the server; the screens only show it. Tests: test/two-step-test.sql. Set-up: docs/security/easier-two-step.md.
+--   * Trusted device: the browser or PC keeps a 256-bit secret; Riyeser keeps only its SHA-256, with the person, a label,
+--     30 days, when a real code was last typed on it, and Remove. Signed in with the password on it, inside the window the
+--     business chose since the last real code (every time / 8 hours / 1 day / 7 days; default 8 hours), that sign-in is
+--     unlocked without a code until the window ends. Several businesses: the strictest window wins.
+--   * Backup codes: 10 one-time codes (xxxxx-xxxxx), shown once, kept only as bcrypt hashes. One unlocks this sign-in
+--     for 12 hours and counts as a real code for getting back in (turning two-step off, new backup codes) but not for
+--     billing, owner level or the business's rules.
+--   * Emailed code: only after the password, only while email sending is set up (hq_settings 'two_step.email' = 'on',
+--     the two-step-email Edge Function sends at once), only if every business the person is in allows it, never in the 7
+--     days after a password reset or email change; 6 numbers, 10 minutes, 5 tries, 3 an hour. Every use is shown to the
+--     business's other owners and admins (Needs you) and emailed to them.
+--   * Wrong codes: 5 in 15 minutes and that person waits (backup and email codes together).
+create or replace function public.two_step_password_used() returns boolean
+  language sql stable as $$
+  select exists (select 1 from jsonb_array_elements(case when jsonb_typeof(auth.jwt() -> 'amr') = 'array' then auth.jwt() -> 'amr' else '[]'::jsonb end) e
+                 where e ->> 'method' = 'password') $$;
+-- A real app code typed in the last 15 minutes of this sign-in (amr totp time), or a backup code just used.
+create or replace function public.two_step_fresh() returns boolean
+  language sql stable security definer set search_path = public as $$
+  select exists (select 1 from jsonb_array_elements(case when jsonb_typeof(auth.jwt() -> 'amr') = 'array' then auth.jwt() -> 'amr' else '[]'::jsonb end) e
+                 where e ->> 'method' = 'totp' and coalesce((e ->> 'timestamp')::numeric, 0) > extract(epoch from now()) - 900)
+      or exists (select 1 from two_step_grants g where g.user_id = auth.uid() and g.session_id = public.two_step_session() and g.via = 'backup'
+                 and g.created_at > now() - interval '15 minutes' and g.expires_at > now()) $$;
+-- The rules for one person: the strictest of every active business they're in.
+create or replace function public.two_step_rules(uid uuid) returns jsonb
+  language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'window_hours', coalesce(min(coalesce(p.code_window_hours, 8)), 8),
+    'email_codes', coalesce(bool_and(coalesce(p.email_codes, true)), true),
+    'required', coalesce(bool_or(m.role in ('owner', 'admin') and coalesce(p.admins_required, true)), false))
+  from members m join workspaces w on w.id = m.workspace_id and w.status = 'active'
+  left join two_step_policy p on p.workspace_id = m.workspace_id
+  where m.user_id = uid $$;
+-- Email sending at once is set up (the HQ owner turns it on once the two-step-email function is deployed with a sender).
+create or replace function public.two_step_email_ready() returns boolean
+  language sql stable security definer set search_path = public as $$
+  select coalesce((select value from hq_settings where key = 'two_step.email') = 'on', false) $$;
+-- Password reset or email changed in the last 7 days (an emailed code mustn't be the way in for whoever has the mailbox).
+create or replace function public.two_step_recently_reset(uid uuid) returns boolean
+  language plpgsql stable security definer set search_path = public as $$
+declare u jsonb;
+begin
+  select to_jsonb(x) into u from auth.users x where x.id = uid;
+  return coalesce((u ->> 'recovery_sent_at')::timestamptz > now() - interval '7 days', false)
+      or coalesce((u ->> 'email_change_sent_at')::timestamptz > now() - interval '7 days', false);
+end $$;
+create or replace function public.two_step_log(uid uuid, ws uuid, what text, d jsonb) returns bigint
+  language sql security definer set search_path = public as $$
+  insert into two_step_events (user_id, workspace_id, kind, detail) values (uid, ws, what, coalesce(d, '{}'::jsonb)) returning id $$;
+-- 5 wrong backup or email codes in 15 minutes: wait.
+create or replace function public.two_step_too_many(uid uuid) returns boolean
+  language sql stable security definer set search_path = public as $$
+  select (select count(*) from two_step_events e where e.user_id = uid and e.kind = 'wrong_code' and e.at > now() - interval '15 minutes') >= 5 $$;
+create or replace function public.two_step_unlock(via text, device uuid, until timestamptz) returns timestamptz
+  language plpgsql security definer set search_path = public as $$
+begin
+  if public.two_step_session() is null then raise exception 'Sign in again, then try once more.'; end if;
+  insert into two_step_grants (user_id, session_id, via, device_id, expires_at) values (auth.uid(), public.two_step_session(), via, device, until);
+  delete from two_step_grants where expires_at < now() - interval '1 day';   -- tidy
+  return until;
+end $$;
+
+-- Everything the person's own Settings → Sign-in and security page shows, and what the code screen offers.
+create or replace function public.two_step_status() returns json
+  language plpgsql stable security definer set search_path = public as $$
+declare me uuid := auth.uid(); r jsonb;
+begin
+  if me is null then return null; end if;
+  r := two_step_rules(me);
+  return json_build_object(
+    'app', two_step_has_app(me), 'aal', coalesce(auth.jwt() ->> 'aal', 'aal1'), 'via', two_step_grant_via(), 'strict', mfa_strict(),
+    'until', (select max(g.expires_at) from two_step_grants g where g.user_id = me and g.session_id = two_step_session() and g.expires_at > now()),
+    'password', two_step_password_used(), 'rules', r,
+    'can_turn_off', not (r ->> 'required')::boolean,
+    'email_available', two_step_email_ready() and (r ->> 'email_codes')::boolean,
+    'backup', json_build_object('left', (select count(*) from two_step_backup_codes b where b.user_id = me and b.used_at is null),
+                                'made_at', (select max(b.made_at) from two_step_backup_codes b where b.user_id = me)),
+    'devices', (select coalesce(json_agg(json_build_object('id', d.id, 'label', d.label, 'created_at', d.created_at, 'expires_at', d.expires_at,
+                  'last_code_at', d.last_code_at, 'last_used_at', d.last_used_at) order by coalesce(d.last_used_at, d.created_at) desc), '[]')
+                from two_step_devices d where d.user_id = me and d.revoked_at is null and d.expires_at > now()),
+    'recent', (select coalesce(json_agg(json_build_object('kind', e.kind, 'at', e.at, 'detail', e.detail) order by e.at desc), '[]')
+               from (select * from two_step_events e where e.user_id = me and e.workspace_id is null order by e.at desc limit 12) e));
+end $$;
+
+-- "Trust this device": after a real code typed just now (or a backup code just used). Also called each time a code is
+-- typed on a device that's already trusted: the window starts again from then.
+create or replace function public.two_step_trust_device(token text, label text) returns json
+  language plpgsql security definer set search_path = public, extensions as $$
+declare me uuid := auth.uid(); h text; d two_step_devices;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if not two_step_has_app(me) then raise exception 'Turn on two-step sign-in first.'; end if;
+  if not two_step_fresh() then raise exception 'Type a code from your authenticator app (or a backup code) first.'; end if;
+  if coalesce(token, '') !~ '^[0-9a-f]{64}$' then raise exception 'That device''s key doesn''t look right.'; end if;
+  h := encode(digest(token, 'sha256'), 'hex');
+  select * into d from two_step_devices x where x.token_hash = h;
+  if d.id is not null and (d.user_id <> me or d.revoked_at is not null or d.expires_at <= now()) then
+    raise exception 'Make a new key on this device and try again.'; end if;
+  if d.id is null then
+    -- at most 10 at a time: the oldest one goes
+    update two_step_devices set revoked_at = now() where id in (select id from two_step_devices where user_id = me and revoked_at is null and expires_at > now()
+      order by coalesce(last_used_at, created_at) desc offset 9);
+    insert into two_step_devices (user_id, token_hash, label, expires_at)
+      values (me, h, left(coalesce(nullif(trim(label), ''), 'A device'), 80), now() + interval '30 days') returning * into d;
+    perform two_step_log(me, null, 'device_trusted', jsonb_build_object('label', d.label));
+  else
+    update two_step_devices set last_code_at = now(), last_used_at = now() where id = d.id returning * into d;
+  end if;
+  return json_build_object('id', d.id, 'expires_at', d.expires_at);
+end $$;
+
+-- Signed in with the password on a trusted device: unlock without a code while inside the window. Says why not otherwise.
+create or replace function public.two_step_use_device(token text) returns json
+  language plpgsql security definer set search_path = public, extensions as $$
+declare me uuid := auth.uid(); d two_step_devices; w int; until timestamptz;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if not two_step_password_used() then return json_build_object('ok', false, 'why', 'password'); end if;
+  if not two_step_has_app(me) then return json_build_object('ok', false, 'why', 'no_app'); end if;
+  select * into d from two_step_devices x where x.token_hash = encode(digest(coalesce(token, ''), 'sha256'), 'hex') and x.user_id = me;
+  if d.id is null or d.revoked_at is not null or d.expires_at <= now() then return json_build_object('ok', false, 'why', 'not_trusted'); end if;
+  w := (two_step_rules(me) ->> 'window_hours')::int;
+  if w = 0 then return json_build_object('ok', false, 'why', 'every_time', 'id', d.id); end if;
+  until := least(d.last_code_at + make_interval(hours => w), d.expires_at);
+  if until <= now() then return json_build_object('ok', false, 'why', 'window', 'id', d.id, 'window_hours', w); end if;
+  update two_step_devices set last_used_at = now() where id = d.id;
+  perform two_step_unlock('device', d.id, until);
+  return json_build_object('ok', true, 'until', until, 'id', d.id);
+end $$;
+
+-- Remove a trusted device (null: every one of mine). Any sign-in that device unlocked ends too.
+create or replace function public.two_step_device_remove(device uuid) returns int
+  language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); n int;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  with x as (update two_step_devices set revoked_at = now() where user_id = me and revoked_at is null and (device is null or id = device) returning id, label)
+    select count(*) into n from x;
+  delete from two_step_grants g where g.user_id = me and g.via = 'device' and (device is null or g.device_id = device);
+  if n > 0 then perform two_step_log(me, null, 'device_removed', jsonb_build_object('count', n)); end if;
+  return n;
+end $$;
+
+-- 10 new backup codes (the old ones stop working). Shown once: only their hashes are kept.
+create or replace function public.two_step_backup_new() returns json
+  language plpgsql security definer set search_path = public, extensions as $$
+declare me uuid := auth.uid(); abc text := 'abcdefghjkmnpqrstuvwxyz23456789'; b bytea; c text; codes text[] := '{}'; i int; j int;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if not two_step_has_app(me) then raise exception 'Turn on two-step sign-in first.'; end if;
+  if not (two_step_recovery_ok() and two_step_fresh()) then raise exception 'Type a code from your authenticator app (or a backup code) first.'; end if;
+  delete from two_step_backup_codes where user_id = me;
+  for i in 1 .. 10 loop
+    b := gen_random_bytes(10); c := '';
+    for j in 0 .. 9 loop c := c || substr(abc, (get_byte(b, j) % 31) + 1, 1); end loop;
+    c := substr(c, 1, 5) || '-' || substr(c, 6, 5);
+    codes := codes || c;
+    insert into two_step_backup_codes (user_id, code_hash) values (me, crypt(c, gen_salt('bf', 8)));
+  end loop;
+  perform two_step_log(me, null, 'backup_made', '{}'::jsonb);
+  return json_build_object('codes', to_json(codes), 'made_at', now());
+end $$;
+
+-- Use a backup code (after the password). Returns ok and how many are left; a wrong code says how many tries remain.
+create or replace function public.two_step_use_backup(code text) returns json
+  language plpgsql security definer set search_path = public, extensions as $$
+declare me uuid := auth.uid(); c text := lower(regexp_replace(coalesce(code, ''), '[^A-Za-z0-9]', '', 'g')); hit bigint; left_ int; until timestamptz;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if not two_step_password_used() then raise exception 'Sign in with your password first, then use a backup code.'; end if;
+  if two_step_too_many(me) then return json_build_object('ok', false, 'error', 'Too many wrong codes. Wait 15 minutes, then try again.'); end if;
+  if length(c) = 10 then
+    c := substr(c, 1, 5) || '-' || substr(c, 6, 5);
+    select b.id into hit from two_step_backup_codes b where b.user_id = me and b.used_at is null and b.code_hash = crypt(c, b.code_hash) limit 1;
+  end if;
+  if hit is null then
+    perform two_step_log(me, null, 'wrong_code', jsonb_build_object('kind', 'backup'));
+    return json_build_object('ok', false, 'error', 'That backup code isn''t right, or it has been used. Each code works once.');
+  end if;
+  update two_step_backup_codes set used_at = now() where id = hit;
+  select count(*) into left_ from two_step_backup_codes where user_id = me and used_at is null;
+  until := two_step_unlock('backup', null, now() + interval '12 hours');
+  perform two_step_log(me, null, 'backup_used', jsonb_build_object('left', left_));
+  return json_build_object('ok', true, 'left', left_, 'until', until);
+end $$;
+
+-- "Email me a code", step 1: called by the two-step-email Edge Function with the person's own sign-in (so every check
+-- below sees the real session), never the code itself. Step 2 (two_step_email_issue) is for the function only.
+create or replace function public.two_step_email_request() returns json
+  language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); r jsonb; id_ bigint;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if not two_step_password_used() then raise exception 'Sign in with your password first.'; end if;
+  if not two_step_has_app(me) then raise exception 'Two-step sign-in isn''t on for this account.'; end if;
+  if not two_step_email_ready() then raise exception 'Email codes aren''t set up yet. Use your app or a backup code.'; end if;
+  r := two_step_rules(me);
+  if not (r ->> 'email_codes')::boolean then raise exception 'Your business has turned email codes off. Use your app or a backup code.'; end if;
+  if two_step_recently_reset(me) then raise exception 'For your safety, email codes can''t be used for 7 days after a password reset or an email change. Use your app or a backup code.'; end if;
+  if two_step_session() is null then raise exception 'Sign in again, then try once more.'; end if;
+  if two_step_too_many(me) then raise exception 'Too many wrong codes. Wait 15 minutes, then try again.'; end if;
+  if exists (select 1 from two_step_email_codes e where e.user_id = me and e.created_at > now() - interval '60 seconds') then
+    raise exception 'A code was sent less than a minute ago. Check your email (and the junk folder), or wait a minute.'; end if;
+  if (select count(*) from two_step_email_codes e where e.user_id = me and e.created_at > now() - interval '1 hour') >= 3 then
+    raise exception 'Three codes have been sent in the last hour. Wait a while, or use your app or a backup code.'; end if;
+  insert into two_step_email_codes (user_id, session_id) values (me, two_step_session()) returning id into id_;
+  return json_build_object('request', id_);
+end $$;
+-- Step 2, the Edge Function only (service role): the code and where to send it. Once per request, within 2 minutes.
+create or replace function public.two_step_email_issue(request bigint) returns json
+  language plpgsql security definer set search_path = public, extensions as $$
+declare e two_step_email_codes; c text; addr text;
+begin
+  select * into e from two_step_email_codes x where x.id = request for update;
+  if e.id is null or e.status <> 'requested' or e.created_at < now() - interval '2 minutes' then raise exception 'That request has expired.'; end if;
+  c := lpad(((('x' || encode(gen_random_bytes(4), 'hex'))::bit(32)::bigint) % 1000000)::text, 6, '0');
+  update two_step_email_codes set code_hash = encode(digest(e.id::text || ':' || c, 'sha256'), 'hex'), status = 'issued', expires_at = now() + interval '10 minutes' where id = e.id;
+  select email::text into addr from auth.users where id = e.user_id;
+  return json_build_object('to', addr, 'code', c, 'minutes', 10);
+end $$;
+create or replace function public.two_step_email_sent(request bigint, sent boolean) returns void
+  language plpgsql security definer set search_path = public as $$
+declare u uuid;
+begin
+  update two_step_email_codes set status = case when sent then 'sent' else 'failed' end where id = request and status = 'issued' returning user_id into u;
+  if u is not null and sent then perform two_step_log(u, null, 'email_sent', '{}'::jsonb); end if;
+end $$;
+-- Step 3, the person types the emailed code (same sign-in). The business's other owners and admins are told.
+create or replace function public.two_step_email_verify(code text) returns json
+  language plpgsql security definer set search_path = public, extensions as $$
+declare me uuid := auth.uid(); e two_step_email_codes; c text := regexp_replace(coalesce(code, ''), '\D', '', 'g'); until timestamptz;
+  m record; o record; who text; ev bigint;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if not two_step_password_used() then raise exception 'Sign in with your password first.'; end if;
+  if two_step_too_many(me) then return json_build_object('ok', false, 'error', 'Too many wrong codes. Wait 15 minutes, then try again.'); end if;
+  select * into e from two_step_email_codes x where x.user_id = me and x.session_id = two_step_session() and x.status in ('issued', 'sent')
+    order by x.created_at desc limit 1 for update;
+  if e.id is null or e.expires_at <= now() then return json_build_object('ok', false, 'error', 'That code has expired. Press “Email me a code” for a new one.'); end if;
+  if e.tries >= 5 then return json_build_object('ok', false, 'error', 'Too many tries for that code. Ask for a new one.'); end if;
+  if e.code_hash is distinct from encode(digest(e.id::text || ':' || c, 'sha256'), 'hex') then
+    update two_step_email_codes set tries = tries + 1 where id = e.id;
+    perform two_step_log(me, null, 'wrong_code', jsonb_build_object('kind', 'email'));
+    return json_build_object('ok', false, 'error', 'That code isn''t right. Type the 6 numbers from the newest email.');
+  end if;
+  update two_step_email_codes set status = 'used', used_at = now() where id = e.id;
+  until := two_step_unlock('email', null, now() + interval '12 hours');
+  perform two_step_log(me, null, 'email_used', '{}'::jsonb);
+  -- tell every business they're in: its other owners and admins (Needs you, the history, and an email)
+  for m in select w.id, w.name, mm.display_name from members mm join workspaces w on w.id = mm.workspace_id and w.status = 'active' where mm.user_id = me loop
+    ev := two_step_log(me, m.id, 'email_used', jsonb_build_object('name', m.display_name));
+    insert into audit_log (workspace_id, action, details, actor) values (m.id, 'two_step.email_code', jsonb_build_object('display_name', m.display_name), me);
+    who := coalesce(m.display_name, 'Someone');
+    for o in select x.user_id from members x where x.workspace_id = m.id and x.role in ('owner', 'admin') and x.user_id <> me loop
+      perform queue_email(o.user_id, null, 'two_step_email_used', who || ' signed in with an emailed code',
+        'Hi,' || E'\n\n' || who || ' signed in to ' || m.name || ' with a code sent to their email (they couldn''t use their authenticator app), at '
+        || to_char(now() at time zone 'UTC', 'DD Mon YYYY HH24:MI') || ' UTC.' || E'\n\n'
+        || 'If that was them, there''s nothing to do. If it wasn''t, remove them from the business in the Control centre and ask them to change their password.',
+        m.id, null, null);
+    end loop;
+  end loop;
+  return json_build_object('ok', true, 'until', until);
+end $$;
+
+-- Owners and admins: emailed-code sign-ins by others in the business in the last 14 days that they haven't marked seen.
+create or replace function public.two_step_alerts(ws uuid) returns json
+  language sql stable security definer set search_path = public as $$
+  select case when public.is_admin(ws) then (select coalesce(json_agg(json_build_object('id', e.id, 'at', e.at, 'user_id', e.user_id, 'name', e.detail ->> 'name', 'kind', e.kind)
+      order by e.at desc), '[]') from two_step_events e
+    where e.workspace_id = ws and e.kind = 'email_used' and e.user_id <> auth.uid() and e.at > now() - interval '14 days'
+      and not exists (select 1 from two_step_seen s where s.user_id = auth.uid() and s.event_id = e.id)) else '[]'::json end $$;
+create or replace function public.two_step_alert_seen(ws uuid, alert bigint) returns void
+  language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin(ws) then return; end if;
+  insert into two_step_seen (user_id, event_id) select auth.uid(), e.id from two_step_events e where e.id = alert and e.workspace_id = ws on conflict do nothing;
+end $$;
+
+-- The business's rules (Control centre → Security → Sign-in rules). Members read them; null for anyone else.
+create or replace function public.two_step_policy_get(ws uuid) returns json
+  language sql stable security definer set search_path = public as $$
+  select case when public.is_member(ws) then json_build_object(
+    'admins_required', coalesce(p.admins_required, true), 'code_window_hours', coalesce(p.code_window_hours, 8), 'email_codes', coalesce(p.email_codes, true),
+    'email_ready', public.two_step_email_ready(), 'updated_at', p.updated_at,
+    'updated_by', (select m.display_name from members m where m.workspace_id = ws and m.user_id = p.updated_by),
+    'can_change', exists (select 1 from members m where m.workspace_id = ws and m.user_id = auth.uid() and m.role = 'owner'),
+    'can_change_now', exists (select 1 from members m where m.workspace_id = ws and m.user_id = auth.uid() and m.role = 'owner') and public.mfa_strict(),
+    -- owners and admins without two-step sign-in (names only), for the owner deciding
+    'without', case when public.is_admin(ws) then (select coalesce(json_agg(m.display_name order by m.display_name), '[]') from members m
+      where m.workspace_id = ws and m.role in ('owner', 'admin') and not public.two_step_has_app(m.user_id)) end)
+  end from (select 1) one left join two_step_policy p on p.workspace_id = ws $$;
+-- Only an owner, with a real code from their app, with a reason. Written to the business's history.
+create or replace function public.two_step_policy_set(ws uuid, admins_required boolean, code_window_hours int, email_codes boolean, why text) returns json
+  language plpgsql security definer set search_path = public as $$
+declare was two_step_policy; now_ two_step_policy;
+begin
+  if not exists (select 1 from members m join workspaces w on w.id = m.workspace_id and w.status = 'active'
+                 where m.workspace_id = ws and m.user_id = auth.uid() and m.role = 'owner') then
+    raise exception 'Only the business''s owner can change the sign-in rules.'; end if;
+  if not mfa_strict() then raise exception 'To change the sign-in rules, type a code from your authenticator app first.'; end if;
+  if admins_required is null or email_codes is null or code_window_hours is null or code_window_hours not in (0, 8, 24, 168) then
+    raise exception 'Choose each setting.'; end if;
+  if length(trim(coalesce(why, ''))) < 3 then raise exception 'Say why you''re changing it (a few words). It goes in the history.'; end if;
+  select * into was from two_step_policy p where p.workspace_id = ws;
+  insert into two_step_policy as p (workspace_id, admins_required, code_window_hours, email_codes, updated_at, updated_by)
+    values (ws, two_step_policy_set.admins_required, two_step_policy_set.code_window_hours, two_step_policy_set.email_codes, now(), auth.uid())
+    on conflict (workspace_id) do update set admins_required = excluded.admins_required, code_window_hours = excluded.code_window_hours,
+      email_codes = excluded.email_codes, updated_at = now(), updated_by = auth.uid()
+    returning * into now_;
+  insert into audit_log (workspace_id, action, details) values (ws, 'two_step.policy', jsonb_build_object(
+    'admins_required', jsonb_build_object('was', coalesce(was.admins_required, true), 'now', now_.admins_required),
+    'code_window_hours', jsonb_build_object('was', coalesce(was.code_window_hours, 8), 'now', now_.code_window_hours),
+    'email_codes', jsonb_build_object('was', coalesce(was.email_codes, true), 'now', now_.email_codes),
+    'why', left(trim(why), 300)));
+  return two_step_policy_get(ws);
+end $$;
+
+-- Turn off my own two-step sign-in: only when no business needs it for my role, with a real code or a backup code.
+create or replace function public.two_step_off() returns json
+  language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid();
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if (two_step_rules(me) ->> 'required')::boolean then
+    raise exception 'Your business needs two-step sign-in for owners and admins, so it stays on. The owner can change that under Security → Sign-in rules.'; end if;
+  if not two_step_recovery_ok() then raise exception 'Type a code from your authenticator app (or a backup code) first.'; end if;
+  delete from auth.mfa_factors where user_id = me;
+  delete from two_step_backup_codes where user_id = me;
+  update two_step_devices set revoked_at = now() where user_id = me and revoked_at is null;
+  delete from two_step_grants where user_id = me;
+  perform two_step_log(me, null, 'two_step_off', '{}'::jsonb);
+  return json_build_object('off', true);
+end $$;
+
+-- HQ's 2FA reset (lost phone) also clears backup codes and trusted devices.
+create or replace function public.two_step_forget(uid uuid) returns void
+  language plpgsql security definer set search_path = public as $$
+begin
+  delete from two_step_backup_codes where user_id = uid;
+  update two_step_devices set revoked_at = now() where user_id = uid and revoked_at is null;
+  delete from two_step_grants where user_id = uid;
+end $$;
+
+revoke all on function public.two_step_session(), public.two_step_has_app(uuid), public.two_step_grant_via(), public.two_step_optional_ok(uuid),
+  public.two_step_rules(uuid), public.two_step_recently_reset(uuid), public.two_step_log(uuid, uuid, text, jsonb), public.two_step_too_many(uuid),
+  public.two_step_unlock(text, uuid, timestamptz), public.two_step_fresh(), public.two_step_password_used(), public.two_step_email_ready(),
+  public.two_step_email_issue(bigint), public.two_step_email_sent(bigint, boolean), public.two_step_forget(uuid) from public, anon, authenticated;
+-- mfa_ok() and friends run inside the row rules of every signed-in person
+grant execute on function public.two_step_grant_via() to authenticated;
+revoke all on function public.two_step_status(), public.two_step_trust_device(text, text), public.two_step_use_device(text), public.two_step_device_remove(uuid),
+  public.two_step_backup_new(), public.two_step_use_backup(text), public.two_step_email_request(), public.two_step_email_verify(text),
+  public.two_step_alerts(uuid), public.two_step_alert_seen(uuid, bigint), public.two_step_policy_get(uuid),
+  public.two_step_policy_set(uuid, boolean, int, boolean, text), public.two_step_off() from public, anon;
+grant execute on function public.two_step_status(), public.two_step_trust_device(text, text), public.two_step_use_device(text), public.two_step_device_remove(uuid),
+  public.two_step_backup_new(), public.two_step_use_backup(text), public.two_step_email_request(), public.two_step_email_verify(text),
+  public.two_step_alerts(uuid), public.two_step_alert_seen(uuid, bigint), public.two_step_policy_get(uuid),
+  public.two_step_policy_set(uuid, boolean, int, boolean, text), public.two_step_off() to authenticated;
+-- the two-step-email Edge Function (service role) only
+grant execute on function public.two_step_email_issue(bigint), public.two_step_email_sent(bigint, boolean) to service_role;
+
+-- ============================================================================ Joining with a code always needs approval
+-- Owner's decision (5 Dec 2026): nobody joins a business by typing a code alone. Every code (a branch code like
+-- LAU-4821, which has only 10,000 numbers per prefix; the Company ID; the business's invite code; and a one-person join
+-- code JOIN-XXXX-XXXX) makes a join request that an owner or admin approves, whatever the business's old "new people
+-- need approval" setting (workspaces.require_approval is no longer read when joining).
+--   - A join code's request carries what the code says (job role, admin, programs, access, branches, extension):
+--     approving it adds the person exactly that way and uses the code up; declining it cancels the code. While the
+--     request waits, the code still holds its user, and nobody else can use it.
+--   - join_team never adds anyone any more: for someone not in the business it always says to ask to join, with the
+--     same words for every code, right or wrong (so it can't be used to check codes).
+--   - Email invitations (accept_invite) stay as they are: they only work for the invited, confirmed email, once.
+-- Limits on asking (request_join and join codes):
+--   - each account: 10 wrong codes an hour (join_code_attempts, shared with join codes and invitations; a wrong code is
+--     an answer, status 'invalid', not an error, so the try is kept), 20 requests an hour, 10 businesses a day;
+--   - each code: 20 requests an hour, from everyone together; each business: 50 requests waiting at most.
+alter table public.join_requests add column if not exists person_invite uuid references public.person_invites(id) on delete set null;
+create index if not exists join_requests_person_invite on public.join_requests (person_invite) where person_invite is not null;
+
+create table if not exists public.join_request_attempts (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  code text not null check (length(code) <= 40),
+  at timestamptz not null default now()
+);
+create index if not exists join_request_attempts_user on public.join_request_attempts (user_id, at desc);
+create index if not exists join_request_attempts_code on public.join_request_attempts (code, at desc);
+alter table public.join_request_attempts enable row level security;
+revoke all on public.join_request_attempts from authenticated, anon;
+
+-- The limits every way of asking shares. Raises with the plain reason; c: the code (null: the person's join code).
+create or replace function public.join_ask_limits(ws uuid, c text) returns void
+  language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid();
+begin
+  if (select count(*) from join_request_attempts a where a.user_id = me and a.at > now() - interval '1 hour') >= 20 then
+    raise exception 'You''ve asked to join too many times in the last hour. Wait a little, then try again.';
+  end if;
+  if c is not null and (select count(*) from join_request_attempts a where a.code = c and a.at > now() - interval '1 hour') >= 20 then
+    raise exception 'Many people have asked to join with this code in the last hour. Try again later, or ask the business for its code again.';
+  end if;
+  if not exists (select 1 from join_requests where workspace_id = ws and user_id = me and status = 'pending') then
+    if (select count(*) from join_requests where user_id = me and created_at > now() - interval '1 day') >= 10 then
+      raise exception 'You''ve asked to join 10 businesses today. Try again tomorrow, or contact Riyeser support.';
+    end if;
+    if (select count(*) from join_requests where workspace_id = ws and status = 'pending') >= 50 then
+      raise exception 'This business already has 50 requests to join waiting. Ask them to approve or decline those first.';
+    end if;
+  end if;
+end $$;
+revoke all on function public.join_ask_limits(uuid, text) from public, anon, authenticated;
+
+-- Tell the business's owners and admins about a new request (once per request, not again when the same person asks again).
+create or replace function public.join_request_tell(ws uuid, your_name text, note text) returns void
+  language plpgsql security definer set search_path = public as $$
+declare nm text := (select name from workspaces where id = ws); who text; o uuid;
+begin
+  who := trim(your_name) || coalesce(' (' || (select email from auth.users where id = auth.uid()) || ')', '');
+  for o in select user_id from members where workspace_id = ws and role in ('owner', 'admin') loop
+    perform queue_email(o, null, 'join_request', left(trim(your_name), 80) || ' asked to join ' || nm || ' on Riyeser',
+      who || ' asked to join ' || nm || ' on Riyeser.' || coalesce(E'\nTheir note: ' || nullif(trim(coalesce(note, '')), ''), '')
+      || E'\n\nApprove or decline them (sign in as an owner or admin):\nhttps://riyeser.com/link/?requests', ws, null, null);
+  end loop;
+end $$;
+revoke all on function public.join_request_tell(uuid, text, text) from public, anon, authenticated;
+
+create or replace function public.join_team(code text, your_name text) returns uuid
+  language plpgsql security definer set search_path = public as $$
+declare ws uuid; c text := upper(trim(coalesce(code, '')));
+begin
+  if auth.uid() is null then raise exception 'Sign in first'; end if;
+  select m.workspace_id into ws from members m join workspaces w on w.id = m.workspace_id
+    where m.user_id = auth.uid() and (w.invite_code = c or w.company_code = c) limit 1;
+  if ws is not null then return ws; end if;   -- already in it
+  raise exception 'Ask to join with this code: an owner or admin approves everyone who joins with a code.';
+end $$;
+
+create or replace function public.request_join(code text, your_name text, note text) returns json
+  language plpgsql security definer set search_path = public as $$
+declare ws uuid; b uuid; c text := upper(trim(coalesce(code, ''))); nm text; st text; fresh boolean; me uuid := auth.uid();
+begin
+  if me is null then raise exception 'Sign in first'; end if;
+  if coalesce(trim(your_name), '') = '' then raise exception 'Type your name, as they''ll see it.'; end if;
+  if (select count(*) from join_code_attempts where user_id = me and at > now() - interval '1 hour') >= 10 then
+    raise exception 'Too many codes tried. Wait an hour, or check the code with the person who gave it to you.';
+  end if;
+  if length(c) between 4 and 40 then
+    select id, workspace_id into b, ws from branches where branches.code = c;
+    if ws is null then select id into ws from workspaces where company_code = c or invite_code = c; end if;
+  end if;
+  if ws is null then
+    -- an answer, not an error, so the wrong try is kept (an error would undo it, and the limit would never count)
+    insert into join_code_attempts (user_id) values (me);
+    return json_build_object('status', 'invalid', 'message', 'We couldn''t find a business with that code. Check it with the person who gave it to you.');
+  end if;
+  select name, status into nm, st from workspaces where id = ws;
+  if st <> 'active' then raise exception 'This business is closed. Contact Riyeser support.'; end if;
+  if exists (select 1 from members where workspace_id = ws and user_id = me) then
+    return json_build_object('status', 'member', 'company_name', nm, 'workspace_id', ws);
+  end if;
+  perform join_ask_limits(ws, c);
+  insert into join_request_attempts (user_id, code) values (me, c);
+  -- always a request (whatever require_approval says): an owner or admin approves it
+  insert into join_requests (workspace_id, user_id, display_name, email, branch_id, note, person_invite)
+    values (ws, me, left(trim(your_name), 60), (select email from auth.users where id = me), b, left(nullif(trim(coalesce(note, '')), ''), 300), null)
+    on conflict (workspace_id, user_id) where status = 'pending'
+    do update set display_name = excluded.display_name, branch_id = excluded.branch_id, note = excluded.note, person_invite = null, created_at = now()
+    returning (xmax = 0) into fresh;
+  if fresh then perform join_request_tell(ws, your_name, note); end if;
+  return json_build_object('status', 'pending', 'company_name', nm, 'workspace_id', ws);
+end $$;
+
+-- A person's own join code: a request that carries what the code says (decide_join adds them that way).
+create or replace function public.join_with_person_code(code text, your_name text) returns json
+  language plpgsql security definer set search_path = public as $$
+declare r person_invites; c text := upper(trim(coalesce(code, ''))); nm text; me uuid := auth.uid(); fresh boolean; nt text;
+begin
+  if me is null then raise exception 'Sign in first'; end if;
+  if (select count(*) from join_code_attempts where user_id = me and at > now() - interval '1 hour') >= 10 then
+    raise exception 'Too many codes tried. Wait an hour, or ask for a new code.';
+  end if;
+  select * into r from person_invites where person_invites.code = c and c like 'JOIN-%';
+  if r.id is not null then
+    perform 1 from workspaces where id = r.workspace_id for update;
+    select * into r from person_invites where id = r.id for update;
+  end if;
+  if r.id is null or r.email is not null or r.cancelled_at is not null or r.expires_at <= now() or (r.used_at is not null and r.used_by <> me)
+     -- someone else has already asked with it: it's theirs until an owner or admin decides
+     or exists (select 1 from join_requests j where j.person_invite = r.id and j.status = 'pending' and j.user_id <> me) then
+    insert into join_code_attempts (user_id) values (me);
+    return json_build_object('status', 'invalid', 'message', 'That code isn''t working: it may be mistyped, used already, cancelled or more than 7 days old. Ask for a new one.');
+  end if;
+  if (select status from workspaces where id = r.workspace_id) <> 'active' then raise exception 'This business is closed. Contact Riyeser support.'; end if;
+  select name into nm from workspaces where id = r.workspace_id;
+  if exists (select 1 from members where workspace_id = r.workspace_id and user_id = me) then
+    return json_build_object('status', 'member', 'company_name', nm, 'workspace_id', r.workspace_id);
+  end if;
+  perform join_ask_limits(r.workspace_id, null);
+  insert into join_request_attempts (user_id, code) values (me, 'JOIN');
+  nt := 'Used the join code made for ' || r.display_name || '. Approving adds them with what the code says.';
+  insert into join_requests (workspace_id, user_id, display_name, email, branch_id, note, person_invite)
+    values (r.workspace_id, me, coalesce(nullif(left(trim(your_name), 60), ''), r.display_name), (select email from auth.users where id = me),
+            r.branch_ids[1], nt, r.id)
+    on conflict (workspace_id, user_id) where status = 'pending'
+    do update set display_name = excluded.display_name, branch_id = excluded.branch_id, note = excluded.note, person_invite = excluded.person_invite, created_at = now()
+    returning (xmax = 0) into fresh;
+  if fresh then perform join_request_tell(r.workspace_id, coalesce(nullif(trim(your_name), ''), r.display_name), nt); end if;
+  return json_build_object('status', 'pending', 'company_name', nm, 'workspace_id', r.workspace_id);
+end $$;
+
+-- Approve (with a job role, admin or not, and branches) or decline a request. A request made with a join code is
+-- approved exactly as the code says (the choices on the screen don't apply), and declining it cancels the code.
+create or replace function public.decide_join(request uuid, approve boolean, job_role text, make_admin boolean, branch_ids uuid[])
+  returns void language plpgsql security definer set search_path = public as $$
+declare r join_requests; i person_invites;
+begin
+  select * into r from join_requests where id = request;
+  if r.id is null or r.status <> 'pending' then raise exception 'That request has already been dealt with'; end if;
+  if not is_admin(r.workspace_id) then raise exception 'Only the company''s owner or an admin can approve people'; end if;
+  if r.person_invite is not null then
+    perform 1 from workspaces where id = r.workspace_id for update;
+    select * into i from person_invites where id = r.person_invite for update;
+  end if;
+  if approve and i.id is not null then
+    if i.used_at is not null or i.cancelled_at is not null or i.expires_at <= now() then
+      raise exception 'The join code they used was cancelled or is more than 7 days old. Decline this request, or make them a new code.';
+    end if;
+    if i.make_admin and not is_owner(r.workspace_id) then raise exception 'Their join code makes them an admin, so only the owner can approve it.'; end if;
+    update person_invites set used_by = r.user_id, used_at = now() where id = i.id;   -- first: the user it held moves to the person
+    insert into members (workspace_id, user_id, display_name, role, job_role, programs, levels, joined_with)
+      values (r.workspace_id, r.user_id, r.display_name, case when i.make_admin then 'admin' else 'member' end, i.job_role, i.programs, i.levels, i.code)
+      on conflict (workspace_id, user_id) do nothing;
+    perform set_person_branches(r.workspace_id, r.user_id, i.branch_ids);
+    if i.extension is not null and number_free(r.workspace_id, i.extension) then
+      update members set extension = i.extension where workspace_id = r.workspace_id and user_id = r.user_id;
+    end if;
+    perform give_extension(r.workspace_id, r.user_id);
+  elsif approve then
+    -- Admin is for the owner and IT staff: only the owner can make someone an admin.
+    if coalesce(make_admin, false) and not is_owner(r.workspace_id) then raise exception 'Only the owner can make someone an admin.'; end if;
+    if coalesce(job_role, 'staff') not in ('manager', 'bookkeeper', 'sales', 'payroll', 'staff', 'readonly') then
+      raise exception 'Choose a job role';
+    end if;
+    insert into members (workspace_id, user_id, display_name, role, job_role)
+      values (r.workspace_id, r.user_id, r.display_name, case when make_admin then 'admin' else 'member' end, coalesce(job_role, 'staff'))
+      on conflict (workspace_id, user_id) do nothing;
+    perform set_person_branches(r.workspace_id, r.user_id,
+      case when coalesce(array_length(branch_ids, 1), 0) > 0 then branch_ids when r.branch_id is not null then array[r.branch_id] else '{}' end);
+    perform give_extension(r.workspace_id, r.user_id);   -- S8: no branch, still an extension
+  elsif i.id is not null and i.used_at is null and i.cancelled_at is null then
+    -- declined: the code was used by someone the business didn't let in, so it stops working (make a new one)
+    update person_invites set cancelled_at = now() where id = i.id;
+    insert into audit_log (workspace_id, action, details) values (r.workspace_id, 'person_invite.cancel', jsonb_build_object('display_name', i.display_name));
+  end if;
+  update join_requests set status = case when approve then 'approved' else 'declined' end, decided_by = auth.uid(), decided_at = now()
+    where id = request;
+end $$;
+
+revoke all on function public.join_team(text, text), public.request_join(text, text, text), public.join_with_person_code(text, text),
+  public.decide_join(uuid, boolean, text, boolean, uuid[]) from public, anon;
+grant execute on function public.join_team(text, text), public.request_join(text, text, text), public.join_with_person_code(text, text),
+  public.decide_join(uuid, boolean, text, boolean, uuid[]) to authenticated;
+
+-- ================================================================ Shop linking by code (owner approved the mock-ups, 6 Dec 2026)
+-- A new PC links to the business like a phone call: it rings head office's link code, says which branch it's for and
+-- what it is (a shop, the warehouse or head office), and an owner, an admin or someone allowed to manage people
+-- accepts it after checking a 4-digit matching number shown on both screens. A code alone never attaches a PC.
+-- Then the PC collects its own sync key once (only the key's hash is kept here), sends a test message there and back
+-- and its first sync. Tests: test/shop-linking-test.sql. Owner's guide: Help Centre → Riyeser Central → Link a PC.
+--
+-- 1. The master list (issued_codes): every code Riyeser issues, for every business, in one table with one unique
+--    key (the code in capitals, letters and numbers only, so "nadi-7k4q 92xm" and "NADI-7K4Q-92XM" are the same).
+--    New codes come from one generator (code_new) that picks again when a code is already on the list; rows are never
+--    deleted, and a retired code is never given out again. Keys and secrets are on it only as their SHA-256
+--    fingerprint ('sha256:…'), never themselves. Existing codes were added once by the backfill below; a code that was
+--    already used twice (before this list existed) is reported in issued_code_clashes and left exactly as it is.
+--    Not on the list, on purpose: booking references (BK-…, per business, not a code anyone types to get in), two-step
+--    backup codes (kept only as salted bcrypt hashes, so two equal ones can't be told apart, and they're per person),
+--    emailed 6-digit sign-in codes (10 minutes, per person), trusted-device and signing-link secrets (per person, each
+--    with its own unique index already), and the relays' sync key (one shared secret of the relay cluster by design,
+--    not a code: its relay set-up codes are on the list).
+-- Safe to re-run: it only adds what's missing, the backfill skips codes already listed, and live codes aren't changed.
+
+-- ---------------------------------------------------------------- 1. the master list
+create table if not exists public.issued_codes (
+  code_key text primary key check (code_key ~ '^[A-Z0-9]{4,80}$'),   -- the one global unique key
+  code text not null check (length(code) between 4 and 90),         -- as people see it (or sha256:<hex> for a key)
+  kind text not null check (kind in ('link', 'company', 'invite', 'branch', 'person', 'email_invite', 'email_link',
+                                     'relay_setup', 'pc_key', 'api_key')),
+  workspace_id uuid,                                                 -- no foreign key: the row outlives the business
+  ref text check (length(ref) <= 80),                                -- what it belongs to (a shop, branch, invitation, PC…)
+  state text not null default 'in_use' check (state in ('in_use', 'retired', 'used')),
+  issued_at timestamptz not null default now(),
+  retired_at timestamptz,
+  backfilled boolean not null default false
+);
+create index if not exists issued_codes_ref on public.issued_codes (kind, ref);
+create index if not exists issued_codes_ws on public.issued_codes (workspace_id, kind);
+-- codes found twice when the list was first filled (never changed by this script: the owner decides)
+create table if not exists public.issued_code_clashes (
+  code_key text not null,
+  kind text not null, workspace_id uuid, ref text not null default '',
+  other_kind text, other_workspace uuid, other_ref text,
+  found_at timestamptz not null default now(),
+  primary key (code_key, kind, ref)
+);
+alter table public.issued_codes enable row level security;
+alter table public.issued_code_clashes enable row level security;
+revoke all on public.issued_codes, public.issued_code_clashes from anon, authenticated;
+
+-- a code's row is never deleted; its code and kind never change; a retired or used code never comes back
+create or replace function public.issued_codes_guard() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'DELETE' then raise exception 'A code on the master list is never removed, so it can never be given out again.'; end if;
+  if new.code_key <> old.code_key or new.code <> old.code or new.kind <> old.kind or new.issued_at <> old.issued_at
+     or (old.ref is not null and new.ref is distinct from old.ref) or (old.workspace_id is not null and new.workspace_id is distinct from old.workspace_id) then
+    raise exception 'A code on the master list never changes. Make a new code instead.'; end if;
+  if old.state <> 'in_use' and new.state = 'in_use' then raise exception 'A retired code is never given out again.'; end if;
+  return new;
+end $$;
+drop trigger if exists issued_codes_guard on public.issued_codes;
+create trigger issued_codes_guard before update or delete on public.issued_codes for each row execute function public.issued_codes_guard();
+
+create or replace function public.code_key(c text) returns text language sql immutable as $$
+  select upper(regexp_replace(coalesce(c, ''), '[^A-Za-z0-9]', '', 'g')) $$;
+create or replace function public.code_fp(secret_hash text) returns text language sql immutable as $$
+  select case when secret_hash ~ '^[0-9a-fA-F]{64}$' then 'sha256:' || lower(secret_hash) end $$;
+
+-- Put a code on the list for its owner. True: it's on the list for them now (new, or already theirs and in use).
+-- False: it's someone else's, or it was retired (never given out again).
+create or replace function public.code_claim(k text, c text, ws uuid, r text) returns boolean
+  language plpgsql security definer set search_path = public as $$
+declare x issued_codes; key text := code_key(c);
+begin
+  if c is null or length(key) < 4 then return false; end if;
+  insert into issued_codes (code_key, code, kind, workspace_id, ref) values (key, left(c, 90), k, ws, left(r, 80))
+    on conflict (code_key) do nothing;
+  if found then return true; end if;
+  select * into x from issued_codes where code_key = key for update;
+  if x.kind = k and x.state = 'in_use' and (x.workspace_id is null or ws is null or x.workspace_id = ws) and (x.ref is null or r is null or x.ref = r) then
+    if (x.ref is null and r is not null) or (x.workspace_id is null and ws is not null) then
+      update issued_codes set ref = coalesce(x.ref, left(r, 80)), workspace_id = coalesce(x.workspace_id, ws) where code_key = key;
+    end if;
+    return true;
+  end if;
+  return false;
+end $$;
+-- A code stops being used: retired (replaced, cancelled, revoked) or used (a one-time code that did its job).
+create or replace function public.code_retire(k text, c text, r text, st text default 'retired') returns void
+  language plpgsql security definer set search_path = public as $$
+begin
+  update issued_codes set state = case when st = 'used' then 'used' else 'retired' end, retired_at = now()
+    where code_key = code_key(c) and kind = k and state = 'in_use' and (ref is null or r is null or ref = r);
+end $$;
+-- The one generator: prefix-XXXX-XXXX from a 32-character alphabet without 0, O, 1 or I (256 is a multiple of 32, so
+-- every character is equally likely). Picks again, by itself, until the code is new to the master list.
+create or replace function public.code_new(k text, prefix text, groups int[], ws uuid, r text, abc text default 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789')
+  returns text language plpgsql volatile security definer set search_path = public, extensions as $$
+declare c text; b bytea; g int; i int; pos int; tries int := 0;
+begin
+  loop
+    tries := tries + 1;
+    if tries > 200 then raise exception 'Riyeser couldn''t make a new code just now. Try again in a moment.'; end if;
+    b := gen_random_bytes(64); pos := 0; c := coalesce(nullif(prefix, '') || '-', '');
+    foreach g in array groups loop
+      for i in 1 .. g loop c := c || substr(abc, 1 + (get_byte(b, pos) % length(abc)), 1); pos := pos + 1; end loop;
+      c := c || '-';
+    end loop;
+    c := rtrim(c, '-');
+    exit when code_claim(k, c, ws, r);
+  end loop;
+  return c;
+end $$;
+revoke all on function public.code_claim(text, text, uuid, text), public.code_retire(text, text, text, text),
+  public.code_new(text, text, int[], uuid, text, text), public.issued_codes_guard() from public, anon, authenticated;
+
+-- The existing generators now use the master list (the same formats as before).
+create or replace function public.make_company_code() returns text
+  language plpgsql volatile security definer set search_path = public as $$
+begin return code_new('company', 'RIY', array[4, 2], null, null); end $$;
+create or replace function public.make_branch_code(branch_name text) returns text
+  language plpgsql volatile security definer set search_path = public as $$
+begin
+  return code_new('branch', upper(left(regexp_replace(coalesce(branch_name, ''), '[^A-Za-z]', '', 'g') || 'BRN', 3)), array[4], null, null, '0123456789');
+end $$;
+create or replace function public.new_person_code() returns text
+  language plpgsql volatile security definer set search_path = public as $$
+begin return code_new('person', 'JOIN', array[4, 4], null, null, 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'); end $$;
+create or replace function public.new_invite_code(ws uuid) returns text
+  language plpgsql security definer set search_path = public as $$
+declare c text;
+begin
+  if not is_admin(ws) then raise exception 'Only the team''s owner or an admin can do that'; end if;
+  c := code_new('invite', null, array[8], ws, ws::text);
+  update workspaces set invite_code = c where id = ws;
+  return c;
+end $$;
+revoke all on function public.make_company_code(), public.make_branch_code(text), public.new_person_code() from public, anon, authenticated;
+
+-- ---------------------------------------------------------------- every way a code is made goes on the list
+-- A brand-new row's code that is already on the list is replaced by a fresh one (nobody has seen it yet); a changed
+-- code must be new to the list (the generators above make sure of that), and the old one is retired.
+create or replace function public.codes_ws_trg() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.company_code is not null and (tg_op = 'INSERT' or new.company_code is distinct from old.company_code) then
+    if not code_claim('company', new.company_code, new.id, new.id::text) then
+      if tg_op = 'INSERT' then new.company_code := code_new('company', 'RIY', array[4, 2], new.id, new.id::text);
+      else raise exception 'That Company ID is already on Riyeser''s master list of codes. Make a new one.'; end if;
+    end if;
+    if tg_op = 'UPDATE' and old.company_code is not null then perform code_retire('company', old.company_code, old.id::text); end if;
+  end if;
+  if new.invite_code is not null and (tg_op = 'INSERT' or new.invite_code is distinct from old.invite_code) then
+    if not code_claim('invite', new.invite_code, new.id, new.id::text) then
+      if tg_op = 'INSERT' then new.invite_code := code_new('invite', null, array[8], new.id, new.id::text);
+      else raise exception 'That invite code is already on Riyeser''s master list of codes. Make a new one.'; end if;
+    end if;
+    if tg_op = 'UPDATE' and old.invite_code is not null then perform code_retire('invite', old.invite_code, old.id::text); end if;
+  end if;
+  return new;
+end $$;
+create or replace function public.codes_branch_trg() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.code is not null and (tg_op = 'INSERT' or new.code is distinct from old.code) then
+    if not code_claim('branch', new.code, new.workspace_id, new.id::text) then
+      if tg_op = 'INSERT' then new.code := code_new('branch', split_part(new.code, '-', 1), array[4], new.workspace_id, new.id::text, '0123456789');
+      else raise exception 'That branch code is already on Riyeser''s master list of codes. Make a new one.'; end if;
+    end if;
+    if tg_op = 'UPDATE' and old.code is not null then perform code_retire('branch', old.code, old.id::text); end if;
+  end if;
+  return new;
+end $$;
+create or replace function public.codes_invite_trg() returns trigger language plpgsql security definer set search_path = public, extensions as $$
+declare k text := case when new.code like 'MAIL-%' then 'email_invite' else 'person' end;
+begin
+  if tg_op = 'INSERT' or new.code is distinct from old.code then
+    if not code_claim(k, new.code, new.workspace_id, new.id::text) then
+      if tg_op = 'INSERT' and k = 'person' then new.code := code_new('person', 'JOIN', array[4, 4], new.workspace_id, new.id::text, 'ABCDEFGHJKMNPQRSTUVWXYZ23456789');
+      elsif tg_op = 'INSERT' then
+        loop new.code := 'MAIL-' || encode(gen_random_bytes(12), 'hex'); exit when code_claim(k, new.code, new.workspace_id, new.id::text); end loop;
+      else raise exception 'That code is already on Riyeser''s master list of codes. Make a new one.'; end if;
+    end if;
+    if tg_op = 'UPDATE' then perform code_retire(case when old.code like 'MAIL-%' then 'email_invite' else 'person' end, old.code, old.id::text); end if;
+  end if;
+  if tg_op = 'UPDATE' and new.used_at is not null and old.used_at is null then perform code_retire(k, new.code, new.id::text, 'used'); end if;
+  if tg_op = 'UPDATE' and new.cancelled_at is not null and old.cancelled_at is null then perform code_retire(k, new.code, new.id::text); end if;
+  -- an email invitation's link secret: its fingerprint only
+  if new.token_hash is not null and (tg_op = 'INSERT' or new.token_hash is distinct from old.token_hash) then
+    if not code_claim('email_link', code_fp(encode(new.token_hash, 'hex')), new.workspace_id, new.id::text) then
+      raise exception 'That invitation link is already on Riyeser''s master list. Make a new one.'; end if;
+  end if;
+  if tg_op = 'UPDATE' and old.token_hash is not null and new.token_hash is distinct from old.token_hash then
+    perform code_retire('email_link', code_fp(encode(old.token_hash, 'hex')), old.id::text, case when new.used_at is not null then 'used' else 'retired' end);
+  end if;
+  return new;
+end $$;
+-- keys: their fingerprint only. Two equal 256-bit keys mean something is badly wrong, so that is refused, never replaced.
+create or replace function public.codes_fp_trg() returns trigger language plpgsql security definer set search_path = public, extensions as $$
+declare k text := tg_argv[0]; nh text; oh text; nref text; oref text; ws uuid; gone boolean := false; was_gone boolean := false;
+begin
+  if tg_table_name = 'site_devices' then
+    nh := new.token_hash; nref := new.device_id::text; ws := new.workspace_id; gone := new.retired_at is not null;
+    if tg_op = 'UPDATE' then oh := old.token_hash; oref := old.device_id::text; was_gone := old.retired_at is not null; end if;
+  elsif tg_table_name = 'api_keys' then
+    nh := new.key_hash; nref := new.id::text; ws := new.workspace_id; gone := new.revoked_at is not null;
+    if tg_op = 'UPDATE' then oh := old.key_hash; oref := old.id::text; was_gone := old.revoked_at is not null; end if;
+  elsif tg_table_name = 'relay_enrollments' then
+    nh := new.code_hash; nref := new.relay_id; ws := new.workspace_id; gone := new.used_at is not null;
+    if tg_op = 'UPDATE' then oh := old.code_hash; oref := old.relay_id; was_gone := old.used_at is not null; end if;
+  end if;
+  if nh is not null and (tg_op = 'INSERT' or nh is distinct from oh) then
+    if not code_claim(k, code_fp(nh), ws, nref) then raise exception 'That key is already on Riyeser''s master list. Make a new one.'; end if;
+  end if;
+  if tg_op = 'UPDATE' and oh is not null and nh is distinct from oh then perform code_retire(k, code_fp(oh), oref); end if;
+  if gone and not was_gone and nh is not null then perform code_retire(k, code_fp(nh), nref, case when k = 'relay_setup' then 'used' else 'retired' end); end if;
+  return new;
+end $$;
+revoke all on function public.codes_ws_trg(), public.codes_branch_trg(), public.codes_invite_trg(), public.codes_fp_trg() from public, anon, authenticated;
+
+-- ---------------------------------------------------------------- the backfill (once; re-running adds only what's new)
+-- Every code that exists now goes on the list as it is. A code that is already on the list for something else is
+-- written down in issued_code_clashes (with both owners) and left exactly as it is in the business's data.
+create or replace function public.issued_codes_backfill() returns int
+  language plpgsql security definer set search_path = public, extensions as $$
+declare r record; n int := 0; key text; x issued_codes;
+begin
+  for r in
+    select 'company' k, w.company_code c, w.id ws, w.id::text ref, 'in_use' st from workspaces w where w.company_code is not null
+    union all select 'invite', w.invite_code, w.id, w.id::text, 'in_use' from workspaces w where w.invite_code is not null
+    union all select 'branch', b.code, b.workspace_id, b.id::text, 'in_use' from branches b where b.code is not null
+    union all select case when i.code like 'MAIL-%' then 'email_invite' else 'person' end, i.code, i.workspace_id, i.id::text,
+      case when i.used_at is not null then 'used' when i.cancelled_at is not null then 'retired' else 'in_use' end from person_invites i
+    union all select 'email_link', code_fp(encode(i.token_hash, 'hex')), i.workspace_id, i.id::text, 'in_use' from person_invites i where i.token_hash is not null
+    union all select 'relay_setup', code_fp(e.code_hash), e.workspace_id, e.relay_id, case when e.used_at is not null then 'used' else 'in_use' end from relay_enrollments e
+    union all select 'pc_key', code_fp(d.token_hash), d.workspace_id, d.device_id::text, case when d.retired_at is not null then 'retired' else 'in_use' end from site_devices d
+    union all select 'api_key', code_fp(a.key_hash), a.workspace_id, a.id::text, case when a.revoked_at is not null then 'retired' else 'in_use' end from api_keys a
+  loop
+    key := code_key(r.c);
+    continue when r.c is null or length(key) < 4;
+    insert into issued_codes (code_key, code, kind, workspace_id, ref, state, retired_at, backfilled)
+      values (key, left(r.c, 90), r.k, r.ws, left(r.ref, 80), r.st, case when r.st <> 'in_use' then now() end, true)
+      on conflict (code_key) do nothing;
+    if found then n := n + 1; continue; end if;
+    select * into x from issued_codes where code_key = key;
+    if x.kind = r.k and x.ref is not distinct from left(r.ref, 80) then continue; end if;   -- already listed: a re-run
+    insert into issued_code_clashes (code_key, kind, workspace_id, ref, other_kind, other_workspace, other_ref)
+      values (key, r.k, r.ws, coalesce(left(r.ref, 80), ''), x.kind, x.workspace_id, x.ref) on conflict do nothing;
+  end loop;
+  return n;
+end $$;
+revoke all on function public.issued_codes_backfill() from public, anon, authenticated;
+do $$ declare n int; c int; begin
+  n := public.issued_codes_backfill();
+  select count(*) into c from public.issued_code_clashes;
+  raise notice 'Master list of codes: % added now; % code(s) found twice (see issued_code_clashes; nothing was changed).', n, c;
+end $$;
+
+drop trigger if exists codes_list on public.workspaces;
+create trigger codes_list before insert or update of company_code, invite_code on public.workspaces for each row execute function public.codes_ws_trg();
+drop trigger if exists codes_list on public.branches;
+create trigger codes_list before insert or update of code on public.branches for each row execute function public.codes_branch_trg();
+drop trigger if exists codes_list on public.person_invites;
+create trigger codes_list before insert or update of code, used_at, cancelled_at, token_hash on public.person_invites for each row execute function public.codes_invite_trg();
+drop trigger if exists codes_list on public.site_devices;
+create trigger codes_list before insert or update of token_hash, retired_at on public.site_devices for each row execute function public.codes_fp_trg('pc_key');
+drop trigger if exists codes_list on public.api_keys;
+create trigger codes_list before insert or update of key_hash, revoked_at on public.api_keys for each row execute function public.codes_fp_trg('api_key');
+drop trigger if exists codes_list on public.relay_enrollments;
+create trigger codes_list before insert or update of code_hash, used_at on public.relay_enrollments for each row execute function public.codes_fp_trg('relay_setup');
+
+-- ---------------------------------------------------------------- 2. each shop's link code
+-- HQ-3MZT-8RWK, NADI-7K4Q-92XM: the shop's short name, then 8 random characters. Every shop, the warehouse and head
+-- office has one from the moment it's added. "Make a new code" retires the old one at once (PCs already linked stay
+-- linked: a code is only for asking).
+create or replace function public.sites_link_code_trg() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  perform code_new('link', new.code, array[4, 4], new.workspace_id, new.id::text);
+  return null;
+end $$;
+revoke all on function public.sites_link_code_trg() from public, anon, authenticated;
+drop trigger if exists sites_link_code on public.sites;
+create trigger sites_link_code after insert on public.sites for each row execute function public.sites_link_code_trg();
+do $$ declare s record; begin   -- shops added before link codes: one each now
+  for s in select * from public.sites x where not exists (select 1 from public.issued_codes c where c.kind = 'link' and c.ref = x.id::text and c.state = 'in_use') loop
+    perform public.code_new('link', s.code, array[4, 4], s.workspace_id, s.id::text);
+  end loop;
+end $$;
+create or replace function public.site_link_code(site uuid) returns text language sql stable security definer set search_path = public as $$
+  select c.code from issued_codes c where c.kind = 'link' and c.ref = site::text and c.state = 'in_use' order by c.issued_at desc limit 1 $$;
+revoke all on function public.site_link_code(uuid) from public, anon, authenticated;
+
+-- the group's linking rules: the matching number is always on; a link password is optional, off unless head office
+-- turns it on, and kept only as a bcrypt hash
+alter table public.shop_groups add column if not exists link_password_hash text;
+alter table public.shop_groups add column if not exists link_password_on boolean not null default false;
+alter table public.site_devices add column if not exists last_ping_at timestamptz;
+revoke select on public.shop_groups from authenticated;
+grant select (workspace_id, structure, pricing, set_up_at, updated_at, link_password_on) on public.shop_groups to authenticated;
+
+-- ---------------------------------------------------------------- 3. the requests
+create table if not exists public.link_requests (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  site_id uuid not null references public.sites(id) on delete cascade,
+  called_code text not null check (length(called_code) <= 90),          -- the link code the PC rang
+  pc_kind text not null check (pc_kind in ('shop', 'warehouse', 'head_office')),
+  role text not null check (role in ('till', 'shop_office', 'head_office')),
+  device_id uuid not null,
+  device_name text not null check (length(device_name) between 1 and 80),
+  program text not null check (program in ('pos', 'accounting', 'accounting-basics', 'invoices', 'bookings', 'estimate', 'central')),
+  asked_by uuid not null references auth.users(id) on delete cascade,
+  asked_name text not null check (length(asked_name) between 1 and 60),
+  secret_hash text not null unique check (secret_hash ~ '^[0-9a-f]{64}$'),   -- the PC's own secret for this request: its hash only
+  matching text not null check (matching ~ '^[0-9]{4}$'),
+  status text not null default 'pending' check (status in ('pending', 'accepted', 'declined', 'cancelled', 'expired')),
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null default now() + interval '7 days',
+  decided_by uuid references auth.users(id) on delete set null,
+  decided_name text check (length(decided_name) <= 60),
+  decided_at timestamptz,
+  reason text check (length(reason) <= 300),
+  picked_up_at timestamptz,
+  tested_at timestamptz
+);
+create index if not exists link_requests_ws on public.link_requests (workspace_id, status, created_at desc);
+create unique index if not exists link_requests_one_waiting on public.link_requests (device_id) where status = 'pending';
+create table if not exists public.link_lookups (user_id uuid not null, at timestamptz not null default now(), found boolean not null default false);
+create index if not exists link_lookups_user on public.link_lookups (user_id, at desc);
+alter table public.link_requests enable row level security;
+alter table public.link_lookups enable row level security;
+revoke all on public.link_requests, public.link_lookups from anon, authenticated;   -- read and changed only through the functions below
+
+create or replace function public.link_program_name(p text) returns text language sql immutable as $$
+  select case p when 'pos' then 'Riyeser POS' when 'accounting' then 'Accounting Plus' when 'accounting-basics' then 'Accounting Basics'
+    when 'invoices' then 'Riyeser Invoices' when 'bookings' then 'Riyeser Bookings' when 'estimate' then 'Riyeser Estimate'
+    when 'central' then 'Riyeser Central' else 'a Riyeser program' end $$;
+create or replace function public.link_kind_word(k text) returns text language sql immutable as $$
+  select case k when 'head_office' then 'Head office' when 'warehouse' then 'Warehouse' else 'Shop' end $$;
+create or replace function public.link_log(ws uuid, actor uuid, what text, why text, after jsonb) returns void
+  language sql security definer set search_path = public as $$
+  insert into access_audit (workspace_id, actor, target, what, why, after) values (ws, actor, null, what, left(why, 300), after) $$;
+-- head office answers "Online" when one of its PCs, or an owner's or admin's PC, was seen in the last 10 minutes;
+-- otherwise it is still reachable (Riyeser online takes the request and an owner or admin sees it when they look).
+create or replace function public.link_online(ws uuid) returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from site_devices x join sites s on s.id = x.site_id join devices v on v.id = x.device_id
+                 where x.workspace_id = ws and s.kind = 'head_office' and x.retired_at is null and v.retired_at is null and v.last_seen > now() - interval '10 minutes')
+      or exists (select 1 from devices v join members m on m.workspace_id = v.workspace_id and m.user_id = v.user_id
+                 where v.workspace_id = ws and m.role in ('owner', 'admin') and v.retired_at is null and v.last_seen > now() - interval '10 minutes') $$;
+revoke all on function public.link_log(uuid, uuid, text, text, jsonb), public.link_online(uuid) from public, anon, authenticated;
+
+-- What a PC asking is told: who answered (only ever the asker's own business), whether head office is online, and the
+-- branches it can say. Limits (the same as asking to join): 10 wrong codes an hour per account (shared with join
+-- codes), and 60 calls an hour. A wrong code is an answer, not an error, so the try is kept and counted.
+create or replace function public.link_code_lookup(code text) returns jsonb
+  language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); k text := code_key(code); x issued_codes; st sites; wrong int; nm text; g shop_groups;
+begin
+  if me is null then raise exception 'Sign in with your Riyeser account first.'; end if;
+  select count(*) into wrong from join_code_attempts where user_id = me and at > now() - interval '1 hour';
+  if wrong >= 10 then
+    return jsonb_build_object('status', 'limit', 'message', 'Too many codes tried. Wait an hour, then check the code with the person who gave it to you.');
+  end if;
+  if (select count(*) from link_lookups where user_id = me and at > now() - interval '1 hour') >= 60 then
+    return jsonb_build_object('status', 'limit', 'message', 'That''s a lot of calls in an hour. Wait a little, then try again.');
+  end if;
+  if length(k) between 6 and 40 then select * into x from issued_codes where code_key = k; end if;
+  if x.code_key is null or x.kind not in ('link', 'company', 'invite', 'branch', 'person', 'email_invite') then
+    insert into join_code_attempts (user_id) values (me); insert into link_lookups (user_id) values (me);
+    return jsonb_build_object('status', 'invalid', 'tries_left', greatest(0, 9 - wrong),
+      'message', 'Wrong number: we couldn''t find that code. Check it with the person who gave it to you.');
+  end if;
+  -- someone else's business: the same answer whichever it is, and it names nobody
+  if not exists (select 1 from members m join workspaces w on w.id = m.workspace_id where m.workspace_id = x.workspace_id and m.user_id = me and w.status = 'active') then
+    insert into join_code_attempts (user_id) values (me); insert into link_lookups (user_id) values (me);
+    return jsonb_build_object('status', 'other_business', 'tries_left', greatest(0, 9 - wrong),
+      'message', 'That code belongs to a different business, not the one your Riyeser account is in. Check you have the right code before you send a request.');
+  end if;
+  insert into link_lookups (user_id, found) values (me, true);
+  if x.kind <> 'link' then
+    return jsonb_build_object('status', 'not_link', 'message', 'That''s one of your business''s other codes (a Company ID or a join code), not a link code. The link codes are in Riyeser Central → Control centre → Shops → Shops & PCs.');
+  end if;
+  if x.state <> 'in_use' then
+    return jsonb_build_object('status', 'retired', 'message', 'That code has been replaced: head office made a new code, so this one no longer works. Ask the owner for the new one: it''s on the shop''s card in the Control centre.');
+  end if;
+  select * into st from sites s where s.id = x.ref::uuid;
+  if st.id is null or not st.active then
+    return jsonb_build_object('status', 'site_off', 'message', 'That branch is switched off in the Control centre. Ask the owner which code to use.');
+  end if;
+  select name into nm from workspaces where id = x.workspace_id;
+  select * into g from shop_groups where workspace_id = x.workspace_id;
+  return jsonb_build_object('status', 'ok', 'workspace_id', x.workspace_id, 'business', nm, 'answered_at', now(),
+    'online', link_online(x.workspace_id), 'password', coalesce(g.link_password_on, false),
+    'my_name', (select display_name from members where workspace_id = x.workspace_id and user_id = me),
+    'site', jsonb_build_object('id', st.id, 'name', st.name, 'kind', st.kind, 'code', st.code),
+    'sites', (select coalesce(jsonb_agg(jsonb_build_object('id', s.id, 'name', s.name, 'kind', s.kind, 'code', s.code,
+        'pcs', (select count(*) from site_devices d where d.site_id = s.id and d.retired_at is null))
+        order by s.kind = 'head_office', s.kind = 'warehouse', s.name), '[]') from sites s where s.workspace_id = x.workspace_id and s.active));
+end $$;
+
+-- the shared limits for asking (as asking to join): 20 requests an hour per account, 20 an hour per code, 50 waiting per business
+create or replace function public.link_ask_limits(ws uuid, k text) returns void
+  language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid();
+begin
+  if (select count(*) from join_request_attempts a where a.user_id = me and a.code like 'LINK-%' and a.at > now() - interval '1 hour') >= 20 then
+    raise exception 'You''ve sent too many requests in the last hour. Wait a little, then try again.'; end if;
+  if (select count(*) from join_request_attempts a where a.code = 'LINK-' || left(k, 30) and a.at > now() - interval '1 hour') >= 20 then
+    raise exception 'Many PCs have asked with this code in the last hour. Try again later, or ask head office for the code again.'; end if;
+  if (select count(*) from link_requests r where r.workspace_id = ws and r.status = 'pending' and r.expires_at > now()) >= 50 then
+    raise exception 'Head office already has 50 PCs waiting. Ask them to accept or decline those first.'; end if;
+end $$;
+revoke all on function public.link_ask_limits(uuid, text) from public, anon, authenticated;
+
+-- Send the request. The PC keeps a secret of its own for this request and sends only its hash: with the secret it
+-- (and only it) can see the answer, cancel, and collect its key. Signed in with a Riyeser account in that business.
+create or replace function public.link_request_send(code text, site uuid, pc_kind text, device uuid, device_name text, program text,
+    password text, secret_hash text) returns jsonb
+  language plpgsql security definer set search_path = public, extensions as $$
+declare me uuid := auth.uid(); k text := code_key(code); x issued_codes; st sites; g shop_groups; r link_requests; nm text; who text; rl text;
+begin
+  if me is null then raise exception 'Sign in with your Riyeser account first.'; end if;
+  if length(k) between 6 and 40 then select * into x from issued_codes c where c.code_key = k and c.kind = 'link'; end if;
+  if x.code_key is null or not exists (select 1 from members m join workspaces w on w.id = m.workspace_id where m.workspace_id = x.workspace_id and m.user_id = me and w.status = 'active') then
+    raise exception 'Call head office first: that code didn''t answer.'; end if;
+  if x.state <> 'in_use' then raise exception 'That code has been replaced. Ask head office for the new one.'; end if;
+  select * into st from sites s where s.id = link_request_send.site and s.workspace_id = x.workspace_id and s.active;
+  if st.id is null then raise exception 'Choose one of the branches head office offers.'; end if;
+  if pc_kind not in ('shop', 'warehouse', 'head_office') then raise exception 'Choose what this PC is: a shop, the warehouse or head office.'; end if;
+  if pc_kind <> st.kind then raise exception '% is %. Choose that, or pick another branch.', st.name, case st.kind when 'head_office' then 'head office' when 'warehouse' then 'the warehouse' else 'a shop' end; end if;
+  if device is null then raise exception 'This PC has no Riyeser id yet. Sign in with your Riyeser account on it first.'; end if;
+  if length(trim(coalesce(device_name, ''))) not between 1 and 80 then raise exception 'What is this PC called?'; end if;
+  if program is null or program not in ('pos', 'accounting', 'accounting-basics', 'invoices', 'bookings', 'estimate', 'central') then raise exception 'Which program is asking?'; end if;
+  if secret_hash is null or secret_hash !~ '^[0-9a-f]{64}$' then raise exception 'This program needs updating before it can link (its request secret is missing).'; end if;
+  if exists (select 1 from devices v where v.id = device and v.workspace_id <> x.workspace_id and v.retired_at is null) then
+    raise exception 'This PC is linked to another business on Riyeser. Unlink it there first (Riyeser Central → Linked to Riyeser).'; end if;
+  if (select count(*) from join_code_attempts where user_id = me and at > now() - interval '1 hour') >= 10 then
+    raise exception 'Too many wrong tries. Wait an hour, then try again.'; end if;
+  select * into g from shop_groups where workspace_id = x.workspace_id;
+  if coalesce(g.link_password_on, false) and g.link_password_hash is not null
+     and (password is null or crypt(password, g.link_password_hash) <> g.link_password_hash) then
+    insert into join_code_attempts (user_id) values (me);
+    return jsonb_build_object('status', 'wrong_password', 'message', 'That link password isn''t right. Head office gives it to you by phone.');
+  end if;
+  perform pg_advisory_xact_lock(hashtext('link:' || x.workspace_id::text));
+  perform link_ask_limits(x.workspace_id, k);
+  insert into join_request_attempts (user_id, code) values (me, 'LINK-' || left(k, 30));
+  update link_requests set status = 'cancelled' where device_id = device and status = 'pending';   -- a PC asks once at a time: the newest
+  select name into nm from workspaces where id = x.workspace_id;
+  select display_name into who from members where workspace_id = x.workspace_id and user_id = me;
+  rl := case pc_kind when 'head_office' then 'head_office' when 'warehouse' then 'shop_office' else case when program = 'pos' then 'till' else 'shop_office' end end;
+  insert into link_requests (workspace_id, site_id, called_code, pc_kind, role, device_id, device_name, program, asked_by, asked_name, secret_hash, matching)
+    values (x.workspace_id, st.id, x.code, pc_kind, rl, device, left(trim(device_name), 80), program, me, left(coalesce(who, 'Someone'), 60), secret_hash,
+            lpad(((('x' || encode(gen_random_bytes(4), 'hex'))::bit(32)::bigint) % 10000)::text, 4, '0'))
+    returning * into r;
+  perform link_log(x.workspace_id, me, 'pc.link_ask', 'Asked to link ' || r.device_name || ' to ' || st.name || ' from ' || link_program_name(program),
+    jsonb_build_object('request', r.id, 'device_id', device, 'site_id', st.id, 'pc_kind', pc_kind, 'program', program));
+  return jsonb_build_object('status', 'pending', 'id', r.id, 'matching', r.matching, 'sent_at', r.created_at, 'expires_at', r.expires_at,
+    'business', nm, 'asked_name', r.asked_name, 'site', jsonb_build_object('id', st.id, 'name', st.name, 'kind', st.kind, 'code', st.code));
+end $$;
+
+-- The PC's quiet check (every few seconds while it waits): the request's answer, by the PC's own secret. Nothing else.
+create or replace function public.link_request_find(request uuid, secret text) returns link_requests
+  language plpgsql security definer set search_path = public, extensions as $$
+declare r link_requests;
+begin
+  if request is null or secret is null or length(secret) not between 32 and 128 then return null; end if;
+  select * into r from link_requests x where x.id = request and x.secret_hash = encode(digest(secret, 'sha256'), 'hex') for update;
+  if r.id is not null and r.status = 'pending' and r.expires_at <= now() then
+    update link_requests set status = 'expired' where id = r.id returning * into r;
+  end if;
+  return r;
+end $$;
+revoke all on function public.link_request_find(uuid, text) from public, anon, authenticated;
+create or replace function public.link_request_answer(r link_requests) returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('id', r.id, 'status', r.status, 'matching', r.matching, 'sent_at', r.created_at, 'expires_at', r.expires_at,
+    'asked_name', r.asked_name, 'device_name', r.device_name, 'pc_kind', r.pc_kind, 'business', (select name from workspaces where id = r.workspace_id),
+    'online', link_online(r.workspace_id),
+    'site', (select jsonb_build_object('id', s.id, 'name', s.name, 'kind', s.kind, 'code', s.code) from sites s where s.id = r.site_id),
+    'decided_name', r.decided_name, 'decided_at', r.decided_at, 'reason', r.reason, 'picked_up', r.picked_up_at is not null) $$;
+revoke all on function public.link_request_answer(link_requests) from public, anon, authenticated;
+create or replace function public.link_request_poll(request uuid, secret text) returns jsonb
+  language plpgsql security definer set search_path = public as $$
+declare r link_requests := link_request_find(request, secret);
+begin
+  if r.id is null then return null; end if;
+  return link_request_answer(r);
+end $$;
+create or replace function public.link_request_cancel(request uuid, secret text) returns jsonb
+  language plpgsql security definer set search_path = public as $$
+declare r link_requests := link_request_find(request, secret);
+begin
+  if r.id is null then return null; end if;
+  if r.status = 'pending' then
+    update link_requests set status = 'cancelled' where id = r.id returning * into r;
+    perform link_log(r.workspace_id, r.asked_by, 'pc.link_cancel', 'The PC cancelled its request to link', jsonb_build_object('request', r.id, 'device_id', r.device_id));
+  end if;
+  return link_request_answer(r);
+end $$;
+-- Accepted: the PC collects its shop and a new sync key, once (made now, handed over once, only its hash kept), the same
+-- way a PC joined from another PC does (site_device_pickup).
+create or replace function public.link_request_pickup(request uuid, secret text) returns jsonb
+  language plpgsql security definer set search_path = public, extensions as $$
+declare r link_requests := link_request_find(request, secret); d site_devices; tok text := encode(gen_random_bytes(32), 'hex');
+begin
+  if r.id is null or r.status <> 'accepted' or r.picked_up_at is not null then return null; end if;
+  select x.* into d from site_devices x join devices v on v.id = x.device_id join workspaces w on w.id = x.workspace_id
+    where x.device_id = r.device_id and x.workspace_id = r.workspace_id and v.retired_at is null and x.retired_at is null and w.status = 'active'
+      and x.pickup_until > now() and x.picked_up_at is null for update of x;
+  if d.device_id is null then return null; end if;
+  update site_devices x set token_hash = encode(digest(tok, 'sha256'), 'hex'), pickup_until = null, picked_up_at = now() where x.device_id = d.device_id returning * into d;
+  update link_requests set picked_up_at = now() where id = r.id;
+  perform link_log(r.workspace_id, r.asked_by, 'pc.pickup', 'The PC collected its shop and key', jsonb_build_object('device_id', d.device_id, 'site_id', d.site_id, 'request', r.id));
+  return ms_device_site(d) || jsonb_build_object('token', tok, 'picked_up', true, 'request', r.id,
+    'accepted_by', r.decided_name, 'accepted_at', r.decided_at, 'asked_name', r.asked_name, 'business', (select name from workspaces where id = r.workspace_id));
+end $$;
+
+-- Head office: who may see and answer requests (the owner, admins, and anyone People → Access lets manage people)
+create or replace function public.link_requests_list(ws uuid) returns jsonb
+  language plpgsql security definer set search_path = public as $$
+begin
+  if not ms_can_manage(ws) then return '[]'::jsonb; end if;
+  update link_requests set status = 'expired' where workspace_id = ws and status = 'pending' and expires_at <= now();
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'device_id', r.device_id, 'device_name', r.device_name, 'program', r.program,
+      'program_name', link_program_name(r.program), 'asked_name', r.asked_name, 'site_id', r.site_id, 'site_name', s.name, 'pc_kind', r.pc_kind,
+      'role', r.role, 'matching', r.matching, 'sent_at', r.created_at, 'expires_at', r.expires_at) order by r.created_at desc), '[]')
+    from link_requests r join sites s on s.id = r.site_id where r.workspace_id = ws and r.status = 'pending');
+end $$;
+create or replace function public.link_request_decide(ws uuid, request uuid, accept boolean, matching text, reason text) returns jsonb
+  language plpgsql security definer set search_path = public, extensions as $$
+declare r link_requests; me uuid := auth.uid(); who text; st sites;
+begin
+  if not ms_can_manage(ws) then raise exception 'Only an owner, an admin or someone allowed to manage people can accept or decline a PC.'; end if;
+  select * into r from link_requests x where x.id = request and x.workspace_id = ws for update;
+  if r.id is null then raise exception 'That request isn''t in this business.'; end if;
+  if r.status = 'pending' and r.expires_at <= now() then update link_requests set status = 'expired' where id = r.id; r.status := 'expired'; end if;
+  if r.status <> 'pending' then raise exception 'That request has already been dealt with (%).', r.status; end if;
+  select display_name into who from members where workspace_id = ws and user_id = me;
+  select * into st from sites where id = r.site_id;
+  if coalesce(accept, false) then
+    if coalesce(matching, '') <> r.matching then raise exception 'The numbers don''t match. Check the matching number on the PC, or decline it.'; end if;
+    if not st.active then raise exception 'That branch is switched off. Switch it on first, or decline.'; end if;
+    if exists (select 1 from devices v where v.id = r.device_id and v.workspace_id <> ws and v.retired_at is null) then
+      raise exception 'That PC is now linked to another business on Riyeser.'; end if;
+    insert into devices (id, workspace_id, user_id, device_name, platform)
+      values (r.device_id, ws, r.asked_by, r.device_name, 'win32')
+      on conflict (id) do update set workspace_id = excluded.workspace_id, device_name = coalesce(devices.device_name, excluded.device_name),
+        retired_at = null, replaced_by = null, last_seen = now();
+    -- a key nobody knows until the PC collects its own (an old key, if any, stops working now)
+    insert into site_devices (device_id, workspace_id, site_id, role, token_hash, approved_by, pickup_until, picked_up_at)
+      values (r.device_id, ws, r.site_id, r.role, encode(digest(encode(gen_random_bytes(32), 'hex'), 'sha256'), 'hex'), me, now() + interval '14 days', null)
+      on conflict (device_id) do update set workspace_id = excluded.workspace_id, site_id = excluded.site_id, role = excluded.role, token_hash = excluded.token_hash,
+        approved_by = excluded.approved_by, approved_at = now(), retired_at = null, pickup_until = excluded.pickup_until, picked_up_at = null;
+    update link_requests set status = 'accepted', decided_by = me, decided_name = left(coalesce(who, 'An admin'), 60), decided_at = now() where id = r.id;
+    perform link_log(ws, me, 'pc.link_accept', 'Accepted ' || r.device_name || ' as ' || lower(link_kind_word(r.pc_kind)) || ' PC at ' || st.name || ' (matching number checked)',
+      jsonb_build_object('request', r.id, 'device_id', r.device_id, 'site_id', r.site_id, 'role', r.role, 'asked_by', r.asked_by));
+    return jsonb_build_object('status', 'accepted', 'id', r.id);
+  end if;
+  if length(trim(coalesce(link_request_decide.reason, ''))) < 3 then raise exception 'Say why, in a few words. The PC is told.'; end if;
+  update link_requests set status = 'declined', decided_by = me, decided_name = left(coalesce(who, 'An admin'), 60), decided_at = now(), reason = left(trim(link_request_decide.reason), 300) where id = r.id;
+  perform link_log(ws, me, 'pc.link_decline', trim(link_request_decide.reason), jsonb_build_object('request', r.id, 'device_id', r.device_id, 'site_id', r.site_id));
+  return jsonb_build_object('status', 'declined', 'id', r.id);
+end $$;
+
+-- "Make a new code": the old code stops working at once; PCs already linked stay linked. Owners and admins.
+create or replace function public.site_link_code_new(ws uuid, site uuid, why text) returns text
+  language plpgsql security definer set search_path = public as $$
+declare st sites; old text; c text;
+begin
+  if not (is_admin(ws) or ms_is_owner_level(ws)) then raise exception 'Only an owner or an admin can make a new link code.'; end if;
+  select * into st from sites s where s.id = site and s.workspace_id = ws;
+  if st.id is null then raise exception 'That shop isn''t in this business.'; end if;
+  if length(trim(coalesce(why, ''))) < 3 then raise exception 'Say why, in a few words. It goes in the history.'; end if;
+  old := site_link_code(st.id);
+  update issued_codes set state = 'retired', retired_at = now() where kind = 'link' and ref = st.id::text and state = 'in_use';
+  c := code_new('link', st.code, array[4, 4], ws, st.id::text);
+  perform link_log(ws, auth.uid(), 'shop.link_code', trim(why), jsonb_build_object('site_id', st.id, 'retired', old, 'new', c));
+  return c;
+end $$;
+
+-- How new PCs link: the matching number is always on; the link password (optional, at least 8 characters) is off
+-- unless an owner or admin turns it on. Only its bcrypt hash is kept.
+create or replace function public.link_settings_save(ws uuid, password_on boolean, password text, why text) returns jsonb
+  language plpgsql security definer set search_path = public, extensions as $$
+declare g shop_groups;
+begin
+  if not (is_admin(ws) or ms_is_owner_level(ws)) then raise exception 'Only an owner or an admin can change how PCs link.'; end if;
+  if length(trim(coalesce(why, ''))) < 3 then raise exception 'Say why, in a few words. It goes in the history.'; end if;
+  select * into g from shop_groups where workspace_id = ws;
+  if coalesce(password_on, false) and coalesce(password, '') = '' and g.link_password_hash is null then
+    raise exception 'Type the link password (at least 8 characters).'; end if;
+  if coalesce(password, '') <> '' and length(password) not between 8 and 72 then raise exception 'A link password is 8 to 72 characters.'; end if;
+  insert into shop_groups (workspace_id, set_up_by) values (ws, auth.uid()) on conflict do nothing;
+  update shop_groups set link_password_on = coalesce(password_on, false),
+      link_password_hash = case when not coalesce(password_on, false) then null when coalesce(password, '') <> '' then crypt(password, gen_salt('bf', 8)) else link_password_hash end,
+      updated_at = now()
+    where workspace_id = ws;
+  perform link_log(ws, auth.uid(), 'link.settings', trim(why), jsonb_build_object('matching_number', true, 'link_password', coalesce(password_on, false),
+    'password_changed', coalesce(password, '') <> ''));
+  return jsonb_build_object('matching_number', true, 'link_password', coalesce(password_on, false));
+end $$;
+
+-- The Control centre's linking: each shop's code, the requests waiting, the rules and how each PC was linked.
+-- Owners, admins and people allowed to manage people only.
+create or replace function public.link_overview(ws uuid) returns jsonb
+  language plpgsql security definer set search_path = public as $$
+begin
+  if not ms_can_manage(ws) then return null; end if;
+  return jsonb_build_object(
+    'codes', (select coalesce(jsonb_agg(jsonb_build_object('site_id', s.id, 'code', c.code, 'made_at', c.issued_at) order by s.name), '[]')
+      from sites s join issued_codes c on c.kind = 'link' and c.ref = s.id::text and c.state = 'in_use' where s.workspace_id = ws),
+    'requests', link_requests_list(ws),
+    'settings', jsonb_build_object('matching_number', true, 'link_password', coalesce((select link_password_on from shop_groups where workspace_id = ws), false)),
+    'online', link_online(ws),
+    'pcs', (select coalesce(jsonb_agg(jsonb_build_object('device_id', x.device_id, 'site_id', x.site_id, 'since', x.approved_at, 'last_ping_at', x.last_ping_at,
+        'asked_name', r.asked_name, 'accepted_name', r.decided_name, 'program', r.program) order by x.approved_at), '[]')
+      from site_devices x left join lateral (select * from link_requests q where q.device_id = x.device_id and q.workspace_id = ws and q.status = 'accepted'
+        order by q.decided_at desc limit 1) r on true where x.workspace_id = ws and x.retired_at is null),
+    'recent', (select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'device_name', r.device_name, 'site_id', r.site_id, 'status', r.status,
+        'asked_name', r.asked_name, 'decided_name', r.decided_name, 'decided_at', r.decided_at, 'reason', r.reason) order by r.decided_at desc), '[]')
+      from (select * from link_requests q where q.workspace_id = ws and q.status in ('accepted', 'declined') order by q.decided_at desc limit 20) r));
+end $$;
+
+-- ---------------------------------------------------------------- 4. the linked PC (its own sync key, signed out)
+-- The test message there and back: the PC sends a number, Riyeser online writes down the PC was heard and sends it
+-- back with the PC's shop as it is now (the Linked page and the Control centre show the same).
+create or replace function public.sync_ping(token text, nonce text) returns jsonb
+  language plpgsql security definer set search_path = public, extensions as $$
+declare d site_devices; st sites; r link_requests;
+begin
+  if token is null or token !~ '^[0-9a-f]{64}$' or nonce is null or length(nonce) not between 1 and 64 then
+    raise exception 'This PC isn''t linked to a shop. Link it in Settings → Link to a shop.'; end if;
+  select x.* into d from site_devices x join devices v on v.id = x.device_id join workspaces w on w.id = x.workspace_id
+    where x.token_hash = encode(digest(token, 'sha256'), 'hex') and x.retired_at is null and v.retired_at is null and w.status = 'active';
+  if d.device_id is null then raise exception 'This PC isn''t linked to a shop any more. Link it again in Settings → Link to a shop.'; end if;
+  select * into st from sites where id = d.site_id;
+  update site_devices set last_ping_at = now() where device_id = d.device_id;
+  update devices set last_seen = now() where id = d.device_id;
+  select * into r from link_requests q where q.device_id = d.device_id and q.workspace_id = d.workspace_id and q.status = 'accepted' order by q.decided_at desc limit 1;
+  if r.id is not null and r.tested_at is null then update link_requests set tested_at = now() where id = r.id; end if;
+  return jsonb_build_object('nonce', nonce, 'at', now(), 'business', (select name from workspaces where id = d.workspace_id),
+    'site', jsonb_build_object('id', st.id, 'code', st.code, 'name', st.name, 'kind', st.kind, 'timezone', st.timezone, 'day_end', st.day_end),
+    'role', d.role, 'since', d.approved_at, 'asked_name', r.asked_name, 'accepted_name', coalesce(r.decided_name, (select display_name from members where workspace_id = d.workspace_id and user_id = d.approved_by)),
+    'others', (select coalesce(jsonb_agg(v.device_name order by v.device_name), '[]') from site_devices x join devices v on v.id = x.device_id
+      where x.site_id = d.site_id and x.device_id <> d.device_id and x.retired_at is null));
+end $$;
+-- Unlink, from the PC (an administrator's PIN and a reason, checked on the PC): the PC stops being in its shop online
+-- at once; anything it hasn't sent stays safe on the PC. Recorded in the history with the reason and who.
+create or replace function public.sync_unlink(token text, why text, who text) returns jsonb
+  language plpgsql security definer set search_path = public, extensions as $$
+declare d site_devices; st sites;
+begin
+  if token is null or token !~ '^[0-9a-f]{64}$' then raise exception 'This PC isn''t linked to a shop.'; end if;
+  if length(trim(coalesce(why, ''))) < 3 then raise exception 'Say why, in a few words. It goes in the history.'; end if;
+  select x.* into d from site_devices x where x.token_hash = encode(digest(token, 'sha256'), 'hex') and x.retired_at is null for update;
+  if d.device_id is null then return jsonb_build_object('ok', true, 'already', true); end if;
+  select * into st from sites where id = d.site_id;
+  update site_devices set retired_at = now() where device_id = d.device_id;
+  perform link_log(d.workspace_id, null, 'pc.unlink', left(trim(why), 200) || ' (on the PC, by ' || left(coalesce(nullif(trim(who), ''), 'an administrator'), 60) || ')',
+    jsonb_build_object('device_id', d.device_id, 'site_id', d.site_id, 'by', left(coalesce(who, ''), 60)));
+  return jsonb_build_object('ok', true, 'site', st.name);
+end $$;
+
+revoke all on function public.link_code_lookup(text), public.link_request_send(text, uuid, text, uuid, text, text, text, text),
+  public.link_requests_list(uuid), public.link_request_decide(uuid, uuid, boolean, text, text), public.site_link_code_new(uuid, uuid, text),
+  public.link_settings_save(uuid, boolean, text, text), public.link_overview(uuid),
+  public.link_request_poll(uuid, text), public.link_request_cancel(uuid, text), public.link_request_pickup(uuid, text),
+  public.sync_ping(text, text), public.sync_unlink(text, text, text) from public, anon;
+grant execute on function public.link_code_lookup(text), public.link_request_send(text, uuid, text, uuid, text, text, text, text),
+  public.link_requests_list(uuid), public.link_request_decide(uuid, uuid, boolean, text, text), public.site_link_code_new(uuid, uuid, text),
+  public.link_settings_save(uuid, boolean, text, text), public.link_overview(uuid) to authenticated;
+-- the PC's own doors (signed out: the request's secret, or the PC's sync key; reviewed in security-test.sql)
+grant execute on function public.link_request_poll(uuid, text), public.link_request_cancel(uuid, text), public.link_request_pickup(uuid, text),
+  public.sync_ping(text, text), public.sync_unlink(text, text, text) to anon, authenticated;

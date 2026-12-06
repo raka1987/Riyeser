@@ -228,3 +228,6 @@ dialog h2{font-size:1.2rem}
   .f-body{min-height:0;overflow:hidden}
   .f-nav,.f-main,.f-side{overflow-y:auto;min-height:0}
 }
+/* Help → Updates (updates-panel.css) in Documents' own teal */
+.ru-dlg,.avatar{--accent:var(--docs);--accent-soft:var(--docs-soft);--warn:var(--amber);--warn-soft:var(--amber-soft);--text:var(--ink)}
+.ru-dlg .ru-btn.pri{color:var(--docs-ink)}

@@ -22,14 +22,17 @@ for f in $T/*-256.png; do k=$(basename "$f" -256.png); mkdir -p "$T/ico"
 done
 cp website/assets/tabs/as-built.ico website/assets/tabs/services.ico
 # Windows apps in this repo: product -> icon key (desktop/build/<app>; the root build/ is Documents, once "Desk Assistant")
-for pair in ".:documents central:central link:link pdf:pdf services:as-built team:team"; do d=${pair%%:*}; k=${pair##*:}
+# (1.14.1: the list was one quoted word, so only the last pair ran and Documents got the people icon; Link Office (build/link)
+#  is link-office and Link Chat (build/team, Riyeser Team.exe) is the chat bubble, as on the website)
+for pair in .:documents central:central link:link-office pdf:pdf services:as-built team:link; do d=${pair%%:*}; k=${pair##*:}
   rsvg-convert -w 1024 -h 1024 "$I/$k.svg" -o desktop/build/$d/icon.png
   for s in 16 24 32 48; do rsvg-convert -w $s -h $s "$I/small/$k.svg" -o desktop/build/$d/icon-$s.png; done
   python3 desktop/scripts/make-ico.py desktop/build/$d/icon.png desktop/build/$d/icon.ico 16,20,24,32,40,48,64,96,128,256 >/dev/null
 done
 for a in "icon:." "icon-pdf:pdf" "icon-central:central" "icon-services:services" "icon-team:team" "icon-link:link"; do n=${a%%:*}; d=${a##*:}
   cp desktop/build/$d/icon.ico desktop/src/renderer/$n.ico
-  rsvg-convert -w 256 -h 256 "$I/$( [ "$d" = . ] && echo documents || ([ "$d" = services ] && echo as-built) || echo $d).svg" -o desktop/src/renderer/$n.png 2>/dev/null || true
+  k=$(case "$d" in .) echo documents;; services) echo as-built;; team) echo link;; link) echo link-office;; *) echo "$d";; esac)
+  rsvg-convert -w 256 -h 256 "$I/$k.svg" -o desktop/src/renderer/$n.png
 done
 rm -rf "$T"; echo "icons rendered"
 # Installed web apps (PWA launchers) and the apps' own tabs: Free Tools, Riyeser Link (team/), As Built (services/), HQ
