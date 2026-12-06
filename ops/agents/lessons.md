@@ -19,3 +19,9 @@ Every problem an agent fixed: what it was, why it happened, the fix, and what to
 - Cause: website/team/bookings/app.js moved a month with `setMonth()` on the selected day; 31 Feb rolls over to 3 March.
 - Fix: `addMonths()` keeps the day but caps it at the target month's last day. Test: team/test/bookings-month-nav-test.js (demo, no server).
 - Next time: any `setMonth()`/`setFullYear()` on a real date: check the 29th–31st and 29 Feb.
+
+## 2026-12-06 Central: invoices due yesterday not "overdue" until late morning in Australia
+- Problem: Riyeser Central's home screen showed an invoice due yesterday as not overdue (and left it out of the overdue total) until 10:30 am in Adelaide, while Accounting already said overdue.
+- Cause: desktop/src/central/sources.js `pendingPayments` took "today" from `new Date().toISOString().slice(0, 10)`, the UTC date; Accounting uses the PC's date (`date.today()`).
+- Fix: `localDay()` builds YYYY-MM-DD from the PC's clock. Test: desktop/test/central-overdue-date.test.js (TZ=Australia/Adelaide, 8:30 am).
+- Next time: grep for `toISOString().slice(0, 10)` used as "today": it's a day behind in Australia/NZ every morning. (Billing in team.js and HQ have more; not touched.)

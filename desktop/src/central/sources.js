@@ -38,11 +38,17 @@ function sqlJs() {
   return sqlPromise;
 }
 
+/** The PC's own date as YYYY-MM-DD, as Accounting uses for "overdue" (not the UTC date, a day behind in Australian mornings). */
+function localDay(d = new Date()) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
 /**
  * Money still owed, from the accounting company file: invoices customers haven't paid and bills still to pay.
  * Amounts are in dollars. Returns { found, company, receivables: [...], payables: [...], totals } or { found:false }.
  */
-async function pendingPayments(dbPath = accountingDbPath(), { today = new Date().toISOString().slice(0, 10) } = {}) {
+async function pendingPayments(dbPath = accountingDbPath(), { today = localDay() } = {}) {
   if (!fs.existsSync(dbPath)) return { found: false, dbPath };
   // Accounting may be in the middle of saving: wait for its journal file to go away rather than read half a change.
   for (let i = 0; i < 10 && fs.existsSync(`${dbPath}-journal`); i++) await new Promise((r) => setTimeout(r, 200));
@@ -178,4 +184,4 @@ function recentDocuments({ recentDir, readLink, indexDocs = {}, limit = 15 } = {
   return out;
 }
 
-module.exports = { deskAssistant, accountingDbPath, pendingPayments, companyBusy, payrollDbPath, lastPayRun, nextPayRun, findCustomers, inboxCount, recentDocuments, readJson };
+module.exports = { deskAssistant, accountingDbPath, localDay, pendingPayments, companyBusy, payrollDbPath, lastPayRun, nextPayRun, findCustomers, inboxCount, recentDocuments, readJson };
