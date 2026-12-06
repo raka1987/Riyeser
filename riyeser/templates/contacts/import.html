@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% block title %}Import {{ kind }}s{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Import {{ kind }}s</h1><p class="sub">From a spreadsheet saved as CSV. Nothing is saved until you check the list and press Import.</p></div>
+<div class="actions"><a class="btn" href="{{ url_for('contacts.index', kind=kind) }}">Back to {{ kind }}s</a></div></div>
+{% if rows is none %}
+<form method="post" enctype="multipart/form-data" class="card stack">
+<div><label for="im-f">CSV file</label><input id="im-f" type="file" name="file" accept=".csv,text/csv" required></div>
+<p class="muted" style="margin:0">The first row must be the column headings. Riyeser reads these columns: {% for f, label in fields %}{{ label }}{{ ', ' if not loop.last else '.' }}{% endfor %} Only Name is needed. In Excel or Google Sheets: File, Save As (or Download), CSV.</p>
+<p class="muted" style="margin:0">Someone already here (same email, same phone or same name) isn't added twice: only the details missing on their card are filled in. Nothing already there is overwritten.</p>
+<div><button class="btn pri">Check the file</button></div></form>
+{% else %}
+<div class="card"><p style="margin-top:0"><b>{{ counts['new'] }}</b> new, <b>{{ counts['update'] }}</b> already here (blanks filled in), <b>{{ counts['skip'] }}</b> skipped. Columns found: {% for f, label in fields if f in found %}{{ label }}{{ ', ' if not loop.last }}{% endfor %}.</p>
+<form method="post"><input type="hidden" name="confirm" value="1"><textarea name="csv_text" hidden>{{ csv_text }}</textarea>
+{% if counts['new'] or counts['update'] %}<button class="btn pri">Import {{ counts['new'] + counts['update'] }} {{ kind }}{{ '' if counts['new'] + counts['update'] == 1 else 's' }}</button>{% endif %} <a class="btn" href="{{ url_for('contacts.import_csv', kind=kind) }}">Pick another file</a></form></div>
+<div class="tbl"><table><tr><th>Row</th><th>What happens</th><th>Name</th><th>Email</th><th>Phone</th><th>Contact person</th></tr>
+{% for r in rows[:500] %}<tr><td>{{ r.line }}</td><td>{% if r.action == 'new' %}Add{% elif r.action == 'update' %}Already here: fill blanks{% else %}<span class="neg">Skip: {{ r.why }}</span>{% endif %}</td><td>{{ r.name }}</td><td>{{ r.email or '' }}</td><td>{{ r.phone or '' }}</td><td>{{ r.contact_person or '' }}</td></tr>{% endfor %}
+{% if rows|length > 500 %}<tr><td colspan="6" class="muted">…and {{ rows|length - 500 }} more rows.</td></tr>{% endif %}</table></div>
+{% endif %}
+{% endblock %}

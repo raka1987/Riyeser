@@ -1,0 +1,43 @@
+{% extends "base.html" %}{% block title %}Sales reports{% endblock %}
+{% block content %}
+{% include "_crm_styles.html" %}
+<style>.rp-big{font-size:26px;font-weight:700;color:var(--ink)}.rp-note{color:var(--muted);font-size:12.5px}.rp h3{margin-top:0}
+.rp .tbl td.n,.rp .tbl th.n{text-align:right;font-variant-numeric:tabular-nums}@media print{.filters{display:none}}</style>
+<div class="head"><div><h1>Sales reports</h1><p class="sub">Leads, quotes and deals from {{ start }} to {{ end }}. Won and lost count by the day they closed; leads by the day they came in.</p></div>
+<div class="actions"><button class="btn" type="button" onclick="window.print()">Print</button><a class="btn" href="{{ url_for('crm.pipeline') }}">Pipeline</a></div></div>
+<form class="filters"><div><label for="rp-s">From</label><input id="rp-s" type="date" name="start" value="{{ start }}"></div><div><label for="rp-e">To</label><input id="rp-e" type="date" name="end" value="{{ end }}"></div><div><button class="btn">Show</button></div></form>
+<div class="rp">
+<div class="td-kpis">
+<div class="card kpi"><div class="lbl">Win rate</div><div class="rp-big">{{ wins.rate ~ '%' if wins.rate is not none else '—' }}</div><div class="note">{{ wins.won }} won, {{ wins.lost }} lost · {{ wins.won_value|money }} won</div></div>
+<div class="card kpi"><div class="lbl">Answered within an hour</div><div class="rp-big">{{ response.hour ~ '%' if response.hour is not none else '—' }}</div><div class="note">{{ response.leads }} new lead{{ '' if response.leads == 1 else 's' }}{% if response.day is not none %} · {{ response.day }}% within a day{% endif %}{% if response.median is not none %} · typical wait {{ '%.1f'|format(response.median) }} h{% endif %}</div></div>
+<div class="card kpi"><div class="lbl">Days to win a deal</div><div class="rp-big">{{ cycle if cycle is not none else '—' }}</div><div class="note">average, first enquiry to won</div></div>
+<div class="card kpi"><div class="lbl">Open pipeline</div><div class="rp-big">{{ (pipeline|selectattr('key', 'in', ['new', 'contacted', 'visit', 'quoted'])|sum(attribute='total'))|money }}</div><div class="note">{{ pipeline|selectattr('key', 'in', ['new', 'contacted', 'visit', 'quoted'])|map(attribute='deals')|map('length')|sum }} open deals</div></div>
+</div>
+
+<div class="td-grid">
+<div class="card"><h3>Open pipeline by stage</h3><div class="tbl"><table><tr><th>Stage</th><th class="n">Deals</th><th class="n">Value</th><th class="n">Stalled</th></tr>
+{% for c in pipeline if c.key in ('new', 'contacted', 'visit', 'quoted') %}<tr><td>{{ c.name }}</td><td class="n">{{ c.deals|length }}</td><td class="n">{{ c.total|money }}</td><td class="n">{{ c.stalled or '' }}</td></tr>{% endfor %}</table></div></div>
+
+<div class="card"><h3>Forecast</h3><p class="rp-note" style="margin-top:0">Open deals by the month they're expected to be decided. "Likely" weighs each by how often deals at its stage are won{{ ' (from your own deals)' if own_odds else ' (starting guesses until 10 deals have closed)' }}: {% for k, v in odds.items() %}{{ stage_names[k] }} {{ (v * 100)|round|int }}%{{ ', ' if not loop.last }}{% endfor %}.</p>
+<div class="tbl"><table><tr><th>Month</th><th class="n">Deals</th><th class="n">If all won</th><th class="n">Likely</th></tr>
+{% for m in forecast %}<tr><td>{{ m.month }}</td><td class="n">{{ m.n }}</td><td class="n">{{ m.total|money }}</td><td class="n"><b>{{ m.likely|money }}</b></td></tr>{% else %}<tr><td colspan="4" class="muted">No open deals.</td></tr>{% endfor %}</table></div></div>
+</div>
+
+<div class="card"><h3>Lead source to cash</h3><p class="rp-note" style="margin-top:0">Leads that came in during these dates, by how they found you: how many were won, and what their quotes turned into.</p>
+<div class="tbl"><table><tr><th>Source</th><th class="n">Leads</th><th class="n">Won</th><th class="n">Won %</th><th class="n">Invoiced</th><th class="n">Paid</th></tr>
+{% for r in cash %}<tr><td>{{ r.name }}</td><td class="n">{{ r.leads }}</td><td class="n">{{ r.won }}</td><td class="n">{{ r.rate ~ '%' if r.rate is not none else '' }}</td><td class="n">{{ r.invoiced|money }}</td><td class="n">{{ r.paid|money }}</td></tr>{% else %}<tr><td colspan="6" class="muted">No leads in these dates.</td></tr>{% endfor %}</table></div></div>
+
+<div class="td-grid">
+<div class="card"><h3>Win rate by source</h3><div class="tbl"><table><tr><th>Source</th><th class="n">Won</th><th class="n">Lost</th><th class="n">Win %</th><th class="n">Won value</th></tr>
+{% for r in win_source %}<tr><td>{{ r.name }}</td><td class="n">{{ r.won }}</td><td class="n">{{ r.lost }}</td><td class="n">{{ r.rate ~ '%' if r.rate is not none else '' }}</td><td class="n">{{ r.won_value|money }}</td></tr>{% else %}<tr><td colspan="5" class="muted">Nothing won or lost in these dates.</td></tr>{% endfor %}</table></div></div>
+<div class="card"><h3>Win rate by person</h3><div class="tbl"><table><tr><th>Owner</th><th class="n">Won</th><th class="n">Lost</th><th class="n">Win %</th><th class="n">Won value</th></tr>
+{% for r in win_owner %}<tr><td>{{ r.name }}</td><td class="n">{{ r.won }}</td><td class="n">{{ r.lost }}</td><td class="n">{{ r.rate ~ '%' if r.rate is not none else '' }}</td><td class="n">{{ r.won_value|money }}</td></tr>{% else %}<tr><td colspan="5" class="muted">Nothing won or lost in these dates.</td></tr>{% endfor %}</table></div></div>
+<div class="card"><h3>Why deals were lost</h3>{% if reasons %}<ul class="td-list">{% for why, n in reasons %}<li><div class="main"><b>{{ why }}</b></div><span class="amt">{{ n }}</span></li>{% endfor %}</ul>{% else %}<p class="td-empty">Nothing lost in these dates.</p>{% endif %}</div>
+</div>
+
+<div class="card"><h3>Activity</h3><p class="rp-note" style="margin-top:0">What each person logged in these dates, and the next steps they finished.</p>
+<div class="tbl"><table><tr><th>Person</th><th class="n">Calls</th><th class="n">Messages</th><th class="n">Visits</th><th class="n">Emails</th><th class="n">Notes</th></tr>
+{% for a in activity %}<tr><td>{{ a.who }}</td><td class="n">{{ a.calls or 0 }}</td><td class="n">{{ a.messages or 0 }}</td><td class="n">{{ a.visits or 0 }}</td><td class="n">{{ a.emails or 0 }}</td><td class="n">{{ a.notes or 0 }}</td></tr>{% else %}<tr><td colspan="6" class="muted">Nothing logged in these dates.</td></tr>{% endfor %}</table></div>
+{% if tasks_done %}<p class="rp-note">Next steps done: {% for who, n in tasks_done %}{{ who }} {{ n }}{{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}</div>
+</div>
+{% endblock %}

@@ -125,7 +125,8 @@ def worth(d):
 
 DEAL_SQL = ("SELECT d.*, c.name cname, c.phone cphone, c.email cemail, q.number qnumber, q.total qtotal,"
             " u.full_name ufull, u.username uname,"
-            " (SELECT MAX(n.created_at) FROM contact_notes n WHERE n.contact_id=d.contact_id) last_note,"
+            " NULLIF(MAX(COALESCE((SELECT MAX(n.created_at) FROM contact_notes n WHERE n.contact_id=d.contact_id),''),"
+            " COALESCE((SELECT MAX(e.sent_at) FROM inbox_emails e WHERE e.contact_id=d.contact_id),'')),'') last_note,"
             " (SELECT n.follow_up_on || ' · ' || n.note FROM contact_notes n WHERE n.deal_id=d.id"
             "  AND n.follow_up_on IS NOT NULL AND n.done_at IS NULL ORDER BY n.follow_up_on LIMIT 1) next_step"
             " FROM deals d JOIN contacts c ON c.id=d.contact_id LEFT JOIN documents q ON q.id=d.quote_id"
@@ -177,3 +178,116 @@ def get(db, deal_id):
 def users(db):
     return db.execute("SELECT id, username, full_name FROM users WHERE active=1 ORDER BY COALESCE(full_name, username)"
                       ).fetchall()
+
+
+# ---------------------------------------------------------------- reports and the forecast
+STAGE_ODDS = {"new": 0.1, "contacted": 0.2, "visit": 0.4, "quoted": 0.5}   # until there's history of your own
+AUTO_NOTE = ("Deal \"%", "Online enquiry%", "Order request%", "From the website%")
+
+
+def _pct(a, b):
+    return round(100 * a / b) if b else None
+
+
+def odds(db):
+    """How likely an open deal at each stage is to be won: from this business's own deals once 10 have closed
+    (the share of closed deals that reached at least that stage and were won), else the starting guesses."""
+    closed = db.execute("SELECT stage, quote_id FROM deals WHERE stage IN ('won','lost')").fetchall()
+    if len(closed) < 10:
+        return dict(STAGE_ODDS), False
+    won = sum(1 for d in closed if d["stage"] == "won")
+    quoted = [d for d in closed if d["quote_id"]]
+    q_rate = sum(1 for d in quoted if d["stage"] == "won") / len(quoted) if quoted else won / len(closed)
+    base = won / len(closed)
+    return {"new": base, "contacted": base, "visit": (base + q_rate) / 2, "quoted": q_rate}, True
+
+
+def reports(db, start, end, today=None):
+    """Everything on the CRM reports page for deals created (or closed) between start and end (ISO dates)."""
+    today = today or date.today()
+    sync(db)
+    rng = (start, end + " 99")   # created_at has a time after the date
+    made = db.execute(DEAL_SQL + " WHERE d.created_at BETWEEN ? AND ?", rng).fetchall()
+    closed = db.execute(DEAL_SQL + " WHERE d.closed_at BETWEEN ? AND ? AND d.stage IN ('won','lost')", rng).fetchall()
+
+    def by(rows, key):
+        out = {}
+        for r in rows:
+            out.setdefault(key(r) or "Not set", []).append(r)
+        return out
+
+    def wins(rows):
+        won = [r for r in rows if r["stage"] == "won"]
+        lost = [r for r in rows if r["stage"] == "lost"]
+        return dict(n=len(rows), won=len(won), lost=len(lost), rate=_pct(len(won), len(won) + len(lost)),
+                    won_value=sum(worth(r) for r in won))
+
+    win_total = wins(closed)
+    win_source = sorted(({"name": k, **wins(v)} for k, v in by(closed, lambda r: r["source"]).items()),
+                        key=lambda x: -x["won_value"])
+    win_owner = sorted(({"name": k, **wins(v)} for k, v in by(closed, lambda r: r["ufull"] or r["uname"]).items()),
+                       key=lambda x: -x["won_value"])
+    reasons = {}
+    for r in closed:
+        if r["stage"] == "lost":
+            key = (r["lost_reason"] or "No reason given").strip().rstrip(".").capitalize()
+            reasons[key] = reasons.get(key, 0) + 1
+    reasons = sorted(reasons.items(), key=lambda x: -x[1])[:8]
+
+    # lead source to cash: leads made in the period, what was won, invoiced and paid from their quotes
+    cash = []
+    for name, rows in by(made, lambda r: r["source"]).items():
+        won = [r for r in rows if r["stage"] == "won"]
+        inv = [db.execute("SELECT i.total, i.amount_paid FROM documents q JOIN documents i ON i.id=q.converted_to"
+                          " WHERE q.id=? AND i.status IN ('open','paid')", (r["quote_id"],)).fetchone()
+               for r in won if r["quote_id"]]
+        inv = [i for i in inv if i]
+        cash.append(dict(name=name, leads=len(rows), won=len(won), rate=_pct(len(won), len(rows)),
+                         invoiced=sum(i["total"] for i in inv), paid=sum(i["amount_paid"] for i in inv)))
+    cash.sort(key=lambda x: (-x["paid"], -x["leads"]))
+
+    # how fast a new lead hears from you: first note a person logged after the lead came in
+    waits = []
+    like = " AND ".join("n.note NOT LIKE ?" for _ in AUTO_NOTE)
+    for r in made:
+        first = db.execute(f"SELECT MIN(n.created_at) t FROM contact_notes n WHERE n.contact_id=? AND n.created_at>=?"
+                           f" AND {like}", (r["contact_id"], r["created_at"], *AUTO_NOTE)).fetchone()["t"]
+        if first:
+            waits.append((datetime.fromisoformat(first) - datetime.fromisoformat(r["created_at"])).total_seconds() / 3600)
+    response = dict(leads=len(made), answered=len(waits), hour=_pct(sum(1 for w in waits if w <= 1), len(made)),
+                    day=_pct(sum(1 for w in waits if w <= 24), len(made)),
+                    median=sorted(waits)[len(waits) // 2] if waits else None)
+
+    cycle = [(datetime.fromisoformat(r["closed_at"]) - datetime.fromisoformat(r["created_at"])).days
+             for r in closed if r["stage"] == "won"]
+    cycle = round(sum(cycle) / len(cycle)) if cycle else None
+
+    # the forecast: open deals by the month they're expected to be decided, weighted by how likely each is
+    p, own = odds(db)
+    fc = {}
+    for r in db.execute(DEAL_SQL + " WHERE d.stage IN ('new','contacted','visit','quoted')").fetchall():
+        month = (r["expected_on"] or "")[:7] or "No date"
+        if month != "No date" and month < today.isoformat()[:7]:
+            month = "Overdue"
+        m = fc.setdefault(month, dict(month=month, n=0, total=0, likely=0))
+        m["n"] += 1
+        m["total"] += worth(r)
+        m["likely"] += round(worth(r) * p[r["stage"]])
+    order = {"Overdue": "0", "No date": "9999"}
+    forecast = sorted(fc.values(), key=lambda m: order.get(m["month"], m["month"]))
+
+    # what each person logged (one-tap kinds and notes) and how many next steps they finished
+    activity = db.execute(
+        "SELECT COALESCE(u.full_name, u.username, 'Unknown') who,"
+        " SUM(n.kind='call') calls, SUM(n.kind='message') messages, SUM(n.kind='visit') visits,"
+        " SUM(n.kind='email' OR n.note LIKE 'Emailed about %') emails, SUM(n.kind IS NULL AND n.note NOT LIKE 'Emailed about %') notes"
+        " FROM contact_notes n LEFT JOIN users u ON u.id=n.user_id WHERE n.date BETWEEN ? AND ?"
+        f" AND {like} GROUP BY n.user_id ORDER BY COUNT(*) DESC", (start, end, *AUTO_NOTE)
+    ).fetchall()
+    done = {r["done_by"]: r["n"] for r in db.execute(
+        "SELECT done_by, COUNT(*) n FROM contact_notes WHERE done_at BETWEEN ? AND ? GROUP BY done_by", rng)}
+    names = {u["id"]: u["full_name"] or u["username"] for u in users(db)}
+    tasks_done = sorted(((names.get(k, "Unknown"), v) for k, v in done.items() if k), key=lambda x: -x[1])
+    return dict(wins=win_total, win_source=win_source, win_owner=win_owner, reasons=reasons, cash=cash,
+                response=response, cycle=cycle, forecast=forecast, own_odds=own, odds=p, activity=activity,
+                tasks_done=tasks_done, pipeline=board(db))
