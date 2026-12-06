@@ -12,6 +12,17 @@
 <p class="muted">The password is kept in this company file. Use an app password if your email provider offers one.</p>
 <button class="btn pri">Save</button></form>
 {% if ready %}<form method="post" action="{{ url_for('email.test') }}" class="card"><label for="test-to">Send a test email to</label><input id="test-to" name="to" value="{{ company.email or '' }}"> <button class="btn">Send test</button></form>{% endif %}
+<form method="post" action="{{ url_for('email.incoming') }}" class="card" id="incoming"><h3>Incoming email (IMAP): read-only</h3>
+<p class="muted" style="margin-top:0">Riyeser reads new emails from this mailbox and puts each one from a customer or supplier on their page; emails from people it doesn't know wait in the Inbox (Sales menu), where one click makes them a lead. It never marks emails as read, moves or deletes them. The first check reads the last 30 days.</p>
+<div class="fields">
+<div><label for="imap_host">Server</label><input id="imap_host" name="imap_host" value="{{ c.imap_host or '' }}" placeholder="outlook.office365.com or imap.gmail.com"></div>
+<div><label for="imap_port">Port</label><input id="imap_port" name="imap_port" value="{{ c.imap_port or '' }}" placeholder="993"></div>
+<div><label for="imap_security">Security</label><select id="imap_security" name="imap_security">{% for k, v in [('ssl','SSL/TLS (port 993)'),('starttls','STARTTLS (port 143)'),('none','None')] %}<option value="{{ k }}" {{ 'selected' if (c.imap_security or 'ssl') == k }}>{{ v }}</option>{% endfor %}</select></div>
+<div><label for="imap_folder">Folder</label><input id="imap_folder" name="imap_folder" value="{{ c.imap_folder or '' }}" placeholder="INBOX"></div>
+<div><label for="imap_user">User name <span class="muted">(blank: the same as sending)</span></label><input id="imap_user" name="imap_user" value="{{ c.imap_user or '' }}" autocomplete="off"></div>
+<div><label for="imap_password">Password <span class="muted">(blank: {{ 'keep the saved one' if c.imap_password else 'the same as sending' }})</span></label><input id="imap_password" name="imap_password" type="password" autocomplete="new-password"></div></div>
+<p class="muted">Gmail and Microsoft 365 usually need an app password (made in your Google or Microsoft account's security settings) and IMAP switched on for the mailbox. {% if c.imap_checked_at %}Last checked {{ c.imap_checked_at[:16] }}.{% endif %}{% if c.imap_error %} <span class="neg">{{ c.imap_error }}</span>{% endif %}</p>
+<button class="btn pri">Save</button> <button class="btn" name="check" value="1">Save and check now</button>{% if c.imap_host %} <button class="btn" name="off" value="1" formnovalidate>Stop reading this mailbox</button>{% endif %}</form>
 <h2>Outbox</h2><form method="post" action="{{ url_for('email.send_now') }}"><button class="btn sm">Send what's waiting</button></form>
 {{ ls.bar(lst) }}
 <div class="tbl"><table><tr>{{ ls.th(lst, 'at') }}{{ ls.th(lst, 'to_addr') }}{{ ls.th(lst, 'subject') }}{{ ls.th(lst, 'status') }}{{ ls.th(lst, 'error') }}</tr>

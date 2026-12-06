@@ -74,6 +74,8 @@ def _save(kind, cid):
             owner = None
         db.execute("UPDATE contacts SET source=?, owner_id=?, tags=? WHERE id=?",
                    (" ".join((f.get("source") or "").split())[:60] or None, owner, crm.clean_tags(f.get("tags")), cid))
+    from .. import inbox
+    inbox.match_new_contact(db, cid)
     audit(db, f"save_{kind}", vals[0])
     flash(f"{vals[0]} saved.", "ok")
     return redirect(url_for("contacts.view", cid=cid))
@@ -97,10 +99,21 @@ def note_add(cid):
     db = get_db()
     c = db.execute("SELECT * FROM contacts WHERE id=?", (cid,)).fetchone() or abort(404)
     f = request.form
+    from .. import crm
     text = (f.get("note") or "").strip()
     follow = (f.get("follow_up_on") or "").strip() or None
+    kind = f.get("kind") if f.get("kind") in dict(crm.LOG_KINDS) else None   # one-tap: Called, Visited…
+    if kind:
+        text = dict(crm.LOG_KINDS)[kind] + (f": {text}" if text else ".")
     if not text:
         raise ValueError("Write the note first (for example: Rang about the overdue invoice, will pay Friday).")
+    me = g.user["id"] if g.get("user") else None
+    assigned = opt_int(f.get("assigned_to")) or me if follow else None
+    if assigned and not db.execute("SELECT 1 FROM users WHERE id=? AND active=1", (assigned,)).fetchone():
+        assigned = me
+    deal = opt_int(f.get("deal_id"))
+    if deal and not db.execute("SELECT 1 FROM deals WHERE id=? AND contact_id=?", (deal, cid)).fetchone():
+        deal = None
     when = (f.get("date") or "").strip() or date.today().isoformat()
     for v in (when, follow):
         if v:
@@ -108,10 +121,13 @@ def note_add(cid):
                 date.fromisoformat(v)
             except ValueError:
                 raise ValueError("Enter dates like 2026-11-30.")
-    db.execute("INSERT INTO contact_notes (contact_id, date, note, follow_up_on, user_id) VALUES (?,?,?,?,?)",
-               (cid, when, text, follow, g.user["id"] if g.get("user") else None))
+    db.execute("INSERT INTO contact_notes (contact_id, date, note, follow_up_on, user_id, assigned_to, kind, deal_id)"
+               " VALUES (?,?,?,?,?,?,?,?)", (cid, when, text, follow, me, assigned, kind, deal))
     audit(db, "contact_note", f"{c['name']}" + (f" follow up {follow}" if follow else ""))
     flash("Note added." + (f" It will show on the Today screen on {follow}." if follow else ""), "ok")
+    back = f.get("back") or ""
+    if back.startswith("/") and not back.startswith("//") and "\\" not in back:
+        return redirect(back)
     return redirect(url_for("contacts.view", cid=cid) + "#notes")
 
 
@@ -134,8 +150,11 @@ def note_done(cid, nid):
         db.execute("UPDATE contact_notes SET done_at=datetime('now','localtime'), done_by=? WHERE id=?",
                    (g.user["id"] if g.get("user") else None, nid))
         flash("Follow-up done.", "ok")
-    if request.form.get("back") == "today":
+    back = request.form.get("back") or ""
+    if back == "today":
         return redirect(url_for("core.dashboard"))
+    if back.startswith("/") and not back.startswith("//") and "\\" not in back:
+        return redirect(back)
     return redirect(url_for("contacts.view", cid=cid) + "#notes")
 
 
@@ -239,3 +258,104 @@ def statements_all():
     from .. import mailer
     return render_template("contacts/statements.html", people=people, start=start, end=end,
                            can_email=bool(mailer.settings(db)))
+
+
+# ---------------------------------------------------------------- import, duplicates, merge (riyeser/contact_tools.py)
+@bp.route("/<kind>/import", methods=["GET", "POST"])
+@guarded
+def import_csv(kind):
+    """Step 1: pick a CSV, see what will happen to each row. Step 2: import (the checked file is sent again)."""
+    from .. import contact_tools as T
+    if kind not in ("customer", "supplier"):
+        abort(404)
+    db = get_db()
+    if request.method == "GET":
+        return render_template("contacts/import.html", kind=kind, rows=None, fields=T.FIELDS)
+    f = request.files.get("file")
+    text = request.form.get("csv_text") or ""
+    if f and f.filename:
+        raw = f.read(T.MAX_BYTES + 1)
+        for enc in ("utf-8-sig", "cp1252", "latin-1"):
+            try:
+                text = raw.decode(enc)
+                break
+            except UnicodeDecodeError:
+                continue
+    if not text.strip():
+        raise ValueError("Pick a CSV file first (in Excel: File, Save As, CSV).")
+    rows, found = T.parse(text, kind, db)
+    if request.form.get("confirm") == "1":
+        added, updated = T.import_rows(db, rows, kind)
+        skipped = sum(1 for r in rows if r["action"] == "skip")
+        audit(db, f"import_{kind}s", f"{added} added, {updated} updated, {skipped} skipped")
+        flash(f"Imported: {added} added, {updated} filled in on existing {kind}s"
+              + (f", {skipped} skipped." if skipped else "."), "ok")
+        return redirect(url_for("contacts.index", kind=kind))
+    return render_template("contacts/import.html", kind=kind, rows=rows, found=found, fields=T.FIELDS, csv_text=text,
+                           counts={a: sum(1 for r in rows if r["action"] == a) for a in ("new", "update", "skip")})
+
+
+@bp.route("/<kind>/duplicates")
+def duplicates(kind):
+    from .. import contact_tools as T
+    if kind not in ("customer", "supplier"):
+        abort(404)
+    return render_template("contacts/duplicates.html", kind=kind, pairs=T.duplicates(get_db(), kind))
+
+
+@bp.route("/<kind>/merge", methods=["POST"])
+@guarded
+def merge(kind):
+    from .. import contact_tools as T
+    db = get_db()
+    keep, drop = opt_int(request.form.get("keep")), opt_int(request.form.get("drop"))
+    if request.form.get("swap") == "1":
+        keep, drop = drop, keep
+    for x in (keep, drop):
+        r = db.execute("SELECT kind FROM contacts WHERE id=?", (x,)).fetchone()
+        if not r or r["kind"] != kind:
+            raise ValueError("Pick the two again.")
+    names = {r["id"]: r["name"] for r in db.execute("SELECT id, name FROM contacts WHERE id IN (?,?)", (keep, drop))}
+    moved = T.merge(db, keep, drop, g.user["id"] if g.get("user") else None)
+    audit(db, f"merge_{kind}s", f"{names[drop]} into {names[keep]} ({moved} records)")
+    flash(f"Merged {names[drop]} into {names[keep]}: {moved} records moved.", "ok")
+    return redirect(url_for("contacts.duplicates", kind=kind))
+
+
+@bp.route("/view/<int:cid>/file")
+def file(cid):
+    """A file from Documents\\Riyeser shown on the customer's page: only one under that folder whose name has the
+    customer's name in it."""
+    import os
+    from flask import send_file
+    from ..pdf import docs_root
+    db = get_db()
+    c = db.execute("SELECT * FROM contacts WHERE id=?", (cid,)).fetchone() or abort(404)
+    root = os.path.realpath(docs_root())
+    path = os.path.realpath(os.path.join(root, request.args.get("rel") or ""))
+    if not path.startswith(root + os.sep) or not os.path.isfile(path):
+        abort(404)
+    from .timeline import owns_file
+    if not owns_file(db, c, os.path.basename(path)):
+        abort(404)
+    return send_file(path, as_attachment=not path.lower().endswith(".pdf"), download_name=os.path.basename(path))
+
+
+@bp.route("/view/<int:cid>/summary", methods=["POST"])
+@guarded
+def summary(cid):
+    """A short AI summary of the customer (riyeser/assist.py), kept on their page until it's done again."""
+    from .. import assist, countries as C
+    from .timeline import contact_page
+    db = get_db()
+    c = db.execute("SELECT * FROM contacts WHERE id=? AND kind='customer'", (cid,)).fetchone() or abort(404)
+    p = contact_page(db, c)
+    figures = (f"owes {C.request_money(p['balance'])} now ({C.request_money(p['overdue'])} overdue); paid "
+               f"{C.request_money(p['paid_year'])} this financial year; last contact {p['last'] or 'never'}")
+    try:
+        assist.summary(db, c, figures)
+    except assist.AssistError as e:
+        raise ValueError(str(e))
+    audit(db, "ai_summary", c["name"])
+    flash("Summary written. Check it before you rely on it.", "ok")
+    return redirect(url_for("contacts.view", cid=cid) + "#summary")

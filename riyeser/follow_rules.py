@@ -31,6 +31,7 @@ _PRIORITY = {"overdue": (50, 20, 10), "quote_expiring": (30,), "quote_chase": (6
 
 
 def ensure_tables(db):
+    ensure_template_table(db)
     db.execute("""CREATE TABLE IF NOT EXISTS follow_up_rules (
         rule TEXT PRIMARY KEY, active INTEGER NOT NULL DEFAULT 1,
         days TEXT)                                       -- comma-separated, NULL = the default days""")
@@ -175,6 +176,12 @@ def suggestions(db, day=None):
     last_note = {r["contact_id"]: r["d"] for r in db.execute(
         f"SELECT contact_id, MAX(date) d FROM contact_notes WHERE contact_id IN ({marks}) GROUP BY contact_id",
         tuple(contacts))}
+    try:   # an email from them (riyeser/inbox.py) counts as being in touch too
+        for r in db.execute(f"SELECT contact_id, MAX(substr(sent_at,1,10)) d FROM inbox_emails WHERE contact_id IN"
+                            f" ({marks}) GROUP BY contact_id", tuple(contacts)):
+            last_note[r["contact_id"]] = max(last_note.get(r["contact_id"]) or "", r["d"] or "")
+    except Exception:
+        pass
     call_back = {r["contact_id"] for r in db.execute(
         f"SELECT DISTINCT contact_id FROM contact_notes WHERE contact_id IN ({marks})"
         " AND follow_up_on IS NOT NULL AND done_at IS NULL", tuple(contacts))}
@@ -226,39 +233,72 @@ def detail(s, money, show_date):
             f"Spent {money(s['amount'])} over {s['invoices']} invoice{'s' if s['invoices'] != 1 else ''}.")
 
 
-def draft(s, company_name, money, show_date):
+# ---------------------------------------------------------------- email wording: each company can change it
+PLACEHOLDERS = [("{customer}", "the customer's name"), ("{number}", "the quote or invoice number"),
+                ("{amount}", "the amount (quote total, or what's still owing)"), ("{date}", "the quote or invoice date"),
+                ("{due_date}", "the invoice's due date"), ("{valid_until}", "the quote's valid-until date"),
+                ("{days_late}", "how many days overdue"), ("{company}", "your business name")]
+TEMPLATES = {
+    "quote_chase": ("Quotes with no answer", "Following up on quote {number}",
+                    "Hello {customer},\n\nI'm checking in on quote {number} for {amount}, which we sent on {date}. Do you "
+                    "have any questions, or would you like to go ahead? A copy is attached.\n\nThank you,\n{company}"),
+    "quote_expiring": ("Quotes about to run out", "Quote {number} is valid until {valid_until}",
+                       "Hello {customer},\n\nQuote {number} for {amount} is valid until {valid_until}. If you'd like to go "
+                       "ahead, just reply to this email and we'll book you in. A copy is attached.\n\nThank you,\n{company}"),
+    "due_soon": ("Invoices due soon", "Invoice {number} is due on {due_date}",
+                 "Hello {customer},\n\nA friendly reminder that invoice {number} for {amount} is due on {due_date}. A copy "
+                 "is attached. If you've already paid, thank you.\n\nThank you,\n{company}"),
+    "overdue_first": ("Overdue invoices: first reminder", "Reminder: invoice {number}",
+                      "Hello {customer},\n\nOur records show invoice {number} for {amount} was due on {due_date} and is "
+                      "still unpaid. If you've already paid, thank you, and please ignore this. Otherwise, a copy is "
+                      "attached.\n\nThank you,\n{company}"),
+    "overdue_firm": ("Overdue invoices: second reminder", "Invoice {number} is overdue",
+                     "Hello {customer},\n\nInvoice {number} was due on {due_date} and {amount} is still owing. Please "
+                     "arrange payment this week, or let us know if there's a problem. A copy is attached.\n\nThank you,"
+                     "\n{company}"),
+    "overdue_last": ("Overdue invoices: last reminder", "Overdue: invoice {number}",
+                     "Hello {customer},\n\nInvoice {number} is now {days_late} days overdue, with {amount} still owing. "
+                     "Please pay it now, or call us today so we can agree a date. A copy is attached.\n\nThank you,"
+                     "\n{company}"),
+    "lapsed": ("Customers who haven't bought lately", "It's been a while",
+               "Hello {customer},\n\nIt's been a while since we last worked together, so I wanted to check in. If there's "
+               "anything we can help with, just reply to this email and we'll be in touch.\n\nThank you,\n{company}"),
+}
+
+
+def ensure_template_table(db):
+    db.execute("CREATE TABLE IF NOT EXISTS email_templates (key TEXT PRIMARY KEY, subject TEXT NOT NULL,"
+               " body TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime')))")
+
+
+def template_key(s):
+    if s["rule"] != "overdue":
+        return s["rule"]
+    return "overdue_last" if s["last_stage"] else "overdue_firm" if s["stage"] >= 14 else "overdue_first"
+
+
+def template(db, key):
+    """(subject, body, changed) for one email: the company's own wording, else Riyeser's."""
+    _, subject, body = TEMPLATES[key]
+    try:
+        r = db.execute("SELECT subject, body FROM email_templates WHERE key=?", (key,)).fetchone()
+    except Exception:
+        r = None
+    return (r["subject"], r["body"], True) if r else (subject, body, False)
+
+
+def fill(text, values):
+    """Put the values in place of {customer}, {number}…; anything else in braces is left as typed."""
+    for k, v in values.items():
+        text = text.replace("{" + k + "}", str(v))
+    return text
+
+
+def draft(s, company_name, money, show_date, db=None):
     """(subject, message) for the email, which the person checks and changes before it goes."""
-    hello = f"Hello {s['cname']},\n\n"
-    bye = f"\n\nThank you,\n{company_name}"
-    r = s["rule"]
-    if r == "quote_chase":
-        valid = f" The quote is valid until {show_date(s['valid_until'])}." if s.get("valid_until") else ""
-        return (f"Following up on quote {s['number']}",
-                hello + f"I'm checking in on quote {s['number']} for {money(s['amount'])}, which we sent on "
-                f"{show_date(s['doc_date'])}. Do you have any questions, or would you like to go ahead?{valid}"
-                " A copy is attached." + bye)
-    if r == "quote_expiring":
-        return (f"Quote {s['number']} is valid until {show_date(s['valid_until'])}",
-                hello + f"Quote {s['number']} for {money(s['amount'])} is valid until {show_date(s['valid_until'])}. "
-                "If you'd like to go ahead, just reply to this email and we'll book you in. A copy is attached." + bye)
-    if r == "due_soon":
-        return (f"Invoice {s['number']} is due on {show_date(s['due_date'])}",
-                hello + f"A friendly reminder that invoice {s['number']} for {money(s['amount'])} is due on "
-                f"{show_date(s['due_date'])}. A copy is attached. If you've already paid, thank you." + bye)
-    if r == "overdue":
-        if s["last_stage"]:
-            return (f"Overdue: invoice {s['number']}",
-                    hello + f"Invoice {s['number']} is now {s['late']} days overdue, with {money(s['amount'])} still "
-                    "owing. Please pay it now, or call us today so we can agree a date. A copy is attached." + bye)
-        if s["stage"] >= 14:
-            return (f"Invoice {s['number']} is overdue",
-                    hello + f"Invoice {s['number']} was due on {show_date(s['due_date'])} and {money(s['amount'])} is "
-                    "still owing. Please arrange payment this week, or let us know if there's a problem. A copy is "
-                    "attached." + bye)
-        return (f"Reminder: invoice {s['number']}",
-                hello + f"Our records show invoice {s['number']} for {money(s['amount'])} was due on "
-                f"{show_date(s['due_date'])} and is still unpaid. If you've already paid, thank you, and please "
-                "ignore this. Otherwise, a copy is attached." + bye)
-    return ("It's been a while",
-            hello + "It's been a while since we last worked together, so I wanted to check in. If there's anything "
-            "we can help with, just reply to this email and we'll be in touch." + bye)
+    values = dict(customer=s["cname"], number=s.get("number") or "", amount=money(s["amount"]),
+                  date=show_date(s.get("doc_date")), due_date=show_date(s.get("due_date")),
+                  valid_until=show_date(s.get("valid_until")), days_late=s.get("late") or "", company=company_name)
+    key = template_key(s)
+    subject, body, _ = template(db, key) if db is not None else TEMPLATES[key][1:] + (False,)
+    return fill(subject, values), fill(body, values)

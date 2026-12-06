@@ -1,5 +1,6 @@
 {% extends "base.html" %}{% block title %}{{ d.title if d else 'New lead' }}{% endblock %}
 {% block content %}
+{% include "_crm_styles.html" %}
 <div class="head"><div><h1>{{ d.title if d else 'New lead' }}</h1>
 <p class="sub">{% if d %}<a href="{{ url_for('contacts.view', cid=d.contact_id) }}">{{ d.cname }}</a> · {{ stages|selectattr(0, 'equalto', d.stage)|map(attribute=1)|first }}{% if d.qnumber %} · quote <a href="{{ url_for('documents.view', doc_id=d.quote_id) }}">{{ d.qnumber }}</a>{% endif %}{% else %}A piece of work a customer might buy. It moves along by itself once you make their quote.{% endif %}</p></div>
 <div class="actions"><a class="btn" href="{{ url_for('crm.pipeline') }}">Back to Pipeline</a>
@@ -22,4 +23,13 @@
 <div class="wide" id="lost"><label for="dl-l">If lost, why? <span class="muted">(needed when the stage is Lost)</span></label><input id="dl-l" name="lost_reason" maxlength="300" value="{{ d.lost_reason or '' if d }}" placeholder="Went with a cheaper quote, job postponed, no reply…"></div>
 {% if not d %}<div class="wide"><label for="dl-n">Note <span class="muted">(optional, goes on their page)</span></label><textarea id="dl-n" name="note" rows="3" placeholder="Called about a leaking roof over the garage. Wants a quote this week."></textarea></div>{% endif %}
 </div>{% if can('sales', 2) %}<p><button class="btn pri">{{ 'Save' if d else 'Add lead' }}</button></p>{% endif %}</form>
+{% if d and d.stage in ('new', 'contacted', 'visit', 'quoted') and can('sales', 2) %}
+<form method="post" class="card" action="{{ url_for('contacts.note_add', cid=d.contact_id) }}"><h3 style="margin-top:0">Log it, and set the next step</h3>
+<input type="hidden" name="deal_id" value="{{ d.id }}"><input type="hidden" name="back" value="{{ url_for('crm.edit', did=d.id) }}">
+{% if d.next_step %}<p class="muted" style="margin-top:0">Next step now: {{ d.next_step }}</p>{% endif %}
+<div class="fields"><div class="wide"><label for="ns-note">What happened, or what's next?</label><textarea id="ns-note" name="note" rows="2" placeholder="Measured on site. Send the quote by Friday."></textarea></div>
+<div><label for="ns-fu">Next step on</label><input id="ns-fu" type="date" name="follow_up_on"></div>
+<div><label for="ns-who">For</label><select id="ns-who" name="assigned_to">{% for p in people %}<option value="{{ p.id }}"{{ ' selected' if (d.owner_id and p.id == d.owner_id) or (not d.owner_id and user and p.id == user.id) }}>{{ p.full_name or p.username }}</option>{% endfor %}</select></div></div>
+<div class="fu-acts" style="justify-content:flex-start;margin-top:10px">{% for k, label in log_kinds %}<button class="btn" name="kind" value="{{ k }}">{{ label }}</button>{% endfor %}<button class="btn pri">Add note</button></div></form>
+{% endif %}
 {% endblock %}

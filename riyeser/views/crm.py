@@ -69,7 +69,58 @@ def _contact_for(db, f):
         return same["id"], False   # already a customer: no duplicate
     cid = db.execute("INSERT INTO contacts (kind, name, email, phone, owner_id) VALUES ('customer',?,?,?,?)",
                      (name, email, phone, opt_int(f.get("owner_id")))).lastrowid
+    from .. import inbox
+    inbox.match_new_contact(db, cid)
     return cid, True
+
+
+@bp.route("/reports")
+def reports():
+    """Win rate, lead source to cash, response time, sales cycle, the forecast and activity, for a date range."""
+    from datetime import date, timedelta
+    db = get_db()
+    today = date.today()
+    start = request.args.get("start") or (today - timedelta(days=90)).isoformat()
+    end = request.args.get("end") or today.isoformat()
+    try:
+        date.fromisoformat(start), date.fromisoformat(end)
+    except ValueError:
+        flash("Enter dates like 2026-12-31.", "error")
+        start, end = (today - timedelta(days=90)).isoformat(), today.isoformat()
+    data = crm.reports(db, start, end, today)
+    db.commit()   # what sync worked out from the quotes is kept
+    return render_template("crm/reports.html", start=start, end=end, stage_names=crm.STAGE_NAMES, **data)
+
+
+@bp.route("/tasks")
+def tasks():
+    """Next steps (call-backs) still to do: mine by default, overdue first."""
+    from datetime import date, timedelta
+    from .today import visible_kinds
+    db = get_db()
+    who = request.args.get("who", "me")
+    today = g.get("today") or date.today().isoformat()
+    kinds = visible_kinds() or ["none"]
+    where = [f"c.kind IN ({','.join('?' * len(kinds))})", "n.follow_up_on IS NOT NULL", "n.done_at IS NULL"]
+    args = list(kinds)
+    if who == "me":
+        where.append("(n.assigned_to=? OR (n.assigned_to IS NULL AND n.user_id=?))")
+        args += [_uid(), _uid()]
+    elif who != "all" and opt_int(who):
+        where.append("n.assigned_to=?")
+        args.append(opt_int(who))
+    rows = db.execute(
+        "SELECT n.*, c.name cname, c.phone cphone, c.kind ckind, a.full_name afull, a.username aname, d.title dtitle"
+        " FROM contact_notes n JOIN contacts c ON c.id=n.contact_id LEFT JOIN users a ON a.id=n.assigned_to"
+        " LEFT JOIN deals d ON d.id=n.deal_id WHERE " + " AND ".join(where) + " ORDER BY n.follow_up_on, n.id",
+        args).fetchall()
+    soon = (date.fromisoformat(today) + timedelta(days=14)).isoformat()
+    groups = [("Overdue", [r for r in rows if r["follow_up_on"] < today]),
+              ("Today", [r for r in rows if r["follow_up_on"] == today]),
+              ("Next two weeks", [r for r in rows if today < r["follow_up_on"] <= soon]),
+              ("Later", [r for r in rows if r["follow_up_on"] > soon])]
+    return render_template("crm/tasks.html", groups=groups, who=who, people=crm.users(db), today=today,
+                           total=len(rows))
 
 
 @bp.route("/deal/new", methods=["GET", "POST"])
@@ -117,7 +168,7 @@ def edit(did):
         flash("Deal saved.", "ok")
         return redirect(url_for("crm.pipeline"))
     return render_template("crm/deal.html", d=d, c=None, customers=[], people=crm.users(db), stages=crm.STAGES,
-                           sources=crm.SOURCES, back=None)
+                           sources=crm.SOURCES, back=None, log_kinds=crm.LOG_KINDS)
 
 
 @bp.route("/deal/<int:did>/move", methods=["POST"])
@@ -128,3 +179,60 @@ def move(did):
     audit(db, "deal_move", f"{d['title']} to {crm.STAGE_NAMES[d['stage']]}")
     flash(f"\"{d['title']}\" is now {crm.STAGE_NAMES[d['stage']]}.", "ok")
     return redirect(_safe(request.form.get("back")))
+
+
+# ---------------------------------------------------------------- incoming email (riyeser/inbox.py)
+@bp.route("/inbox")
+def inbox():
+    from .. import inbox as IB
+    db = get_db()
+    st = IB.settings(db)
+    if st and (request.args.get("check") or IB.due(db)):
+        try:
+            kept, known = IB.check(db)
+            db.commit()
+            if request.args.get("check"):
+                flash(f"{kept} new email{'' if kept == 1 else 's'}" + (f", {known} from people you know." if kept else ".")
+                      , "ok")
+        except ValueError as e:
+            flash(str(e), "error")
+    c = db.execute("SELECT imap_checked_at, imap_error FROM company WHERE id=1").fetchone()
+    known = db.execute("SELECT e.*, c.name cname, c.kind ckind FROM inbox_emails e JOIN contacts c ON c.id=e.contact_id"
+                       " ORDER BY e.sent_at DESC LIMIT 60").fetchall()
+    unknown = db.execute("SELECT * FROM inbox_emails WHERE contact_id IS NULL AND dismissed_at IS NULL"
+                         " ORDER BY sent_at DESC LIMIT 60").fetchall()
+    return render_template("crm/inbox.html", set_up=bool(st), checked=c["imap_checked_at"], error=c["imap_error"],
+                           known=known, unknown=unknown)
+
+
+@bp.route("/inbox/<int:eid>/lead", methods=["POST"])
+@guarded
+def inbox_lead(eid):
+    """An email from someone not in Riyeser: they become a customer, with a new lead from the email."""
+    from .. import inbox as IB
+    db = get_db()
+    e = db.execute("SELECT * FROM inbox_emails WHERE id=? AND contact_id IS NULL", (eid,)).fetchone()
+    if not e:
+        raise ValueError("That email is already with a customer.")
+    cid = db.execute("SELECT id FROM contacts WHERE kind='customer' AND lower(email)=?", (e["from_addr"],)).fetchone()
+    if cid:
+        cid = cid["id"]
+    else:
+        cid = db.execute("INSERT INTO contacts (kind, name, email, source, owner_id) VALUES ('customer',?,?,'Email',?)",
+                         ((e["from_name"] or e["from_addr"])[:200], e["from_addr"], _uid())).lastrowid
+    IB.match_new_contact(db, cid)
+    title = (e["subject"] or "Email enquiry").strip()[:120]
+    if title.lower().startswith(("re:", "fw:", "fwd:")):
+        title = title.split(":", 1)[1].strip() or "Email enquiry"
+    did = crm.create(db, cid, title, source="Email", owner_id=_uid(), user_id=_uid())
+    audit(db, "lead_from_email", f"{e['from_addr']}: {title}")
+    flash("They're now a customer, with a new lead on the Pipeline.", "ok")
+    return redirect(url_for("crm.edit", did=did))
+
+
+@bp.route("/inbox/<int:eid>/clear", methods=["POST"])
+@guarded
+def inbox_clear(eid):
+    get_db().execute("UPDATE inbox_emails SET dismissed_at=datetime('now','localtime') WHERE id=? AND contact_id IS NULL",
+                     (eid,))
+    return redirect(url_for("crm.inbox"))

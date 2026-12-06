@@ -42,8 +42,9 @@ def follow_ups_due(db, day, limit=20):
     if not kinds:
         return []
     return db.execute(
-        "SELECT n.*, c.name cname, c.kind ckind, c.phone cphone, u.full_name ufull, u.username uname"
-        " FROM contact_notes n JOIN contacts c ON c.id=n.contact_id LEFT JOIN users u ON u.id=n.user_id"
+        "SELECT n.*, c.name cname, c.kind ckind, c.phone cphone, u.full_name ufull, u.username uname,"
+        " a.full_name afull, a.username aname FROM contact_notes n JOIN contacts c ON c.id=n.contact_id"
+        " LEFT JOIN users u ON u.id=n.user_id LEFT JOIN users a ON a.id=n.assigned_to"
         f" WHERE n.follow_up_on IS NOT NULL AND n.follow_up_on<=? AND n.done_at IS NULL"
         f" AND c.kind IN ({','.join('?' * len(kinds))}) ORDER BY n.follow_up_on, n.id LIMIT ?",
         (day, *kinds, limit)).fetchall()
