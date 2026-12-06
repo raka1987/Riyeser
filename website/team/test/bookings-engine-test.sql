@@ -17,8 +17,8 @@ select pg_temp.as_user('11111111-1111-1111-1111-111111111111');
 select public.create_team('Demo Plumbing', 'Alex') as ws \gset
 select set_config('test.ws', :'ws', false);
 select invite_code as bizcode from public.workspaces where id = :'ws' \gset
-select pg_temp.as_user('22222222-2222-2222-2222-222222222222'); select public.join_team(:'bizcode', 'Sam');
-select pg_temp.as_user('33333333-3333-3333-3333-333333333333'); select public.join_team(:'bizcode', 'Kim');
+select pg_temp.as_user('22222222-2222-2222-2222-222222222222'); select public.test_join(:'bizcode', 'Sam');
+select pg_temp.as_user('33333333-3333-3333-3333-333333333333'); select public.test_join(:'bizcode', 'Kim');
 select pg_temp.as_user('44444444-4444-4444-4444-444444444444'); select public.create_team('Other Cafe', 'Lee') as other \gset
 reset role;
 update public.members set levels = '{"bookings": 1}' where workspace_id = :'ws' and user_id = '33333333-3333-3333-3333-333333333333';

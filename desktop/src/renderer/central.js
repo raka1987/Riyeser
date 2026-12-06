@@ -575,6 +575,26 @@ document.addEventListener('click', (e) => {
 let versions = null;
 let updFailed = null;   // the last Update all that didn't finish: { ids, failed: [{ name, message, fix }] } (Try again, Get help)
 const updBoxes = () => ['#updates', '#updpbanner'].map((q) => $(q)).filter(Boolean);
+// 1.14.1 (owner): while Update all runs, each program's row says where it is (update-progress events), and keeps
+// "✓ Done (2.14.0)" or "Couldn't update" with Try again afterwards; rows being updated can't be pressed again.
+let updRows = {};
+const updBusyRow = (id) => !!updRows[id] && !['done', 'failed'].includes(updRows[id].stage);
+function updRowCell(id, usual) {
+  const p = updRows[id]; if (!p) return usual;
+  const [t, tone] = L9.updateRowState(p);
+  if (p.stage === 'failed' && p.reason !== 'waiting') return `<span class="bad">${esc(t)}</span> <button class="lnk" data-updone="${esc(id)}"${updating ? ' disabled' : ''}>Try again</button>${p.message ? `<small class="uwhy">${esc(p.message)}${p.fix ? ` ${esc(p.fix)}` : ''}</small>` : ''}`;
+  return `<span class="${tone || 'lbl'}">${esc(t)}</span>`;
+}
+const updAllText = () => L9.updateAllLabel(updRows, updating, (upd.updates || []).map((u) => u.id)) || 'Update all';
+function updRowsPaint() {
+  for (const [id] of Object.entries(updRows)) {
+    document.querySelectorAll(`[data-updst="${id}"]`).forEach((c) => { c.innerHTML = updRowCell(id, c.innerHTML); });
+    // a row being updated (or done) has no Update button: it says where it is instead
+    document.querySelectorAll(`button[data-updone="${id}"]:not(.lnk)`).forEach((b) => { b.disabled = updating || updBusyRow(id); b.hidden = updBusyRow(id) || updRows[id].stage === 'done'; });
+  }
+  const label = updAllText();
+  document.querySelectorAll('button[data-updall]').forEach((b) => { b.textContent = label; b.disabled = updating || label === 'All up to date'; });
+}
 function updFailHtml(f) {
   const real = f.failed.filter((x) => x.reason !== 'waiting'); const wait = f.failed.filter((x) => x.reason === 'waiting');
   const title = real.length === 1 ? `${real[0].name} didn't update` : `${real.length} updates didn't finish`;
@@ -603,7 +623,7 @@ function renderUpdates() {
  */
 async function runUpdates(ids) {
   if (updating) return null;
-  updating = true; updFailed = null;
+  updating = true; updFailed = null; updRows = {};
   for (const box of updBoxes()) {
     box.hidden = false;
     box.innerHTML = '<div style="font-size:24px">⬇</div><div class="grow"><b data-updmsg>Getting ready…</b><div class="prog"><i data-updbar></i></div><div class="lbl">Your information is kept. Programs being updated will close for a moment.</div></div>';
@@ -622,7 +642,7 @@ async function runUpdates(ids) {
   } finally { updating = false; }
   // drawn now, not only after the next check: a check that fails (offline, GitHub busy) must never leave the banner on
   // its last "Downloading … 100%" (what Central 1.9.0 did)
-  renderUpdates(); renderHome(); if ($('#upddlg').open) renderUpdPanel();
+  renderUpdates(); renderHome(); if ($('#upddlg').open) renderUpdPanel(); renderAdminSection('updates'); updRowsPaint();
   await checkForUpdates(true);
   return r;
 }
@@ -635,10 +655,10 @@ function renderUpdPanel() {
   const rows = L9.updateRows({ versions: v, updates: upd.updates, ids: updIds(v), names: Object.fromEntries(programs.map((p) => [p.id, p.full || p.name])) });
   const n = rows.filter((r) => r.update).length; const line = L9.scheduleLine(auto);
   $('#updpbody').innerHTML = `<div class="tblwrap"><table class="tbl wide updtbl"><tr><th>Program</th><th>On this PC</th><th>Newest</th><th>Status</th><th></th></tr>
-    ${rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(r.installed || '—')}</td><td>${esc(r.newest || '—')}</td><td>${r.update ? '<span class="warn">Update available</span>' : r.newest ? '<span class="ok">Up to date</span>' : `<span class="lbl">${esc(r.status)}</span>`}</td>
-      <td>${r.update ? `<button class="btn sm s" data-updone="${esc(r.id)}"${updating ? ' disabled' : ''}>Update</button>` : ''}</td></tr>`).join('')}</table></div>
+    ${rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(r.installed || '—')}</td><td>${esc(r.newest || '—')}</td><td data-updst="${esc(r.id)}">${updRowCell(r.id, r.update ? '<span class="warn">Update available</span>' : r.newest ? '<span class="ok">Up to date</span>' : `<span class="lbl">${esc(r.status)}</span>`)}</td>
+      <td>${r.update && !updRows[r.id] ? `<button class="btn sm s" data-updone="${esc(r.id)}"${updating || updBusyRow(r.id) ? ' disabled' : ''}>Update</button>` : ''}</td></tr>`).join('')}</table></div>
     ${line ? `<p class="lbl updsched">${esc(line)} · <button class="lnk" data-updwhen>Change</button></p>` : ''}
-    <div class="row"><button class="btn sm s" data-updcheck${updating ? ' disabled' : ''}>Check now</button>${n ? `<button class="btn sm" data-updall${updating ? ' disabled' : ''}>Update all</button>` : ''}</div>
+    <div class="row"><button class="btn sm s" data-updcheck${updating ? ' disabled' : ''}>Check now</button>${n || Object.keys(updRows).length ? `<button class="btn sm" data-updall${updating || updAllText() === 'All up to date' ? ' disabled' : ''}>${esc(updAllText())}</button>` : ''}</div>
     <p class="lbl">${upd.checkedAt ? `Checked ${esc(whenAgo(upd.checkedAt))}. ` : ''}Your information is kept when a program updates.</p>`;
 }
 async function openUpdates() {
@@ -704,7 +724,7 @@ document.addEventListener('click', (e) => {
   if (e.target.closest('[data-updall]')) { safe(async () => { if (await askUpdate(null) === 'now') await runUpdates(null); }); return; }
   const one = e.target.closest('[data-updone]');
   if (one) { const id = one.dataset.updone; safe(async () => { if (await askUpdate([id]) === 'now') await runUpdates([id]); }); return; }
-  if (e.target.closest('[data-updcheck]')) { safe(async () => { versions = await bridge.call('central:versions', true); await checkForUpdates(true, false); renderUpdPanel(); }); return; }
+  if (e.target.closest('[data-updcheck]')) { if (!updating) updRows = {}; safe(async () => { versions = await bridge.call('central:versions', true); await checkForUpdates(true, false); renderUpdPanel(); }); return; }
   if (e.target.closest('[data-updwhen]')) { $('#upddlg').close(); openAdmin('updates'); return; }
   if (e.target.closest('[data-updretry]')) { const ids = updFailed && updFailed.ids; updFailed = null; safe(() => runUpdates(ids || null)); }
 });
@@ -716,9 +736,15 @@ async function checkForUpdates(force, quiet = true) {
   if (!quiet) toast(upd.updates.length ? `${upd.updates.length} update${upd.updates.length === 1 ? '' : 's'} available.` : upd.note || 'Everything is up to date.');
 }
 bridge.on('update-progress', (p) => {
+  if (p && p.id) { updRows[p.id] = { ...(updRows[p.id] || {}), ...p }; updRowsPaint(); }
+  // Update now from a program's own Help → Updates (not Update all here): once it has finished, Central's lists catch up
+  if (p && p.from === 'program' && !updating && ['done', 'failed'].includes(p.stage) && (p.index || 1) >= (p.total || 1)) {
+    safe(async () => { versions = await bridge.call('central:versions', true).catch(() => versions); await checkForUpdates(true); updRowsPaint(); });
+  }
   const tl = document.querySelector(`#tiles [data-tile="${p.id}"] .tl`);
-  if (tl && updatingIds.has(p.id)) tl.textContent = p.stage === 'downloading' ? `Updating… ${Math.round(p.pct * 100)}%` : p.stage === 'failed' ? 'Didn\'t update' : 'Updating…';
-  document.querySelectorAll('[data-updmsg]').forEach((m) => { m.textContent = L9.updateStep(p); });
+  if (tl && updatingIds.has(p.id)) tl.textContent = p.stage === 'downloading' ? `Updating… ${Math.round(p.pct * 100)}%` : p.stage === 'failed' ? 'Didn\'t update' : p.stage === 'done' ? `Updated${p.version ? ` to ${p.version}` : ''}` : p.stage === 'queued' ? 'Waiting…' : 'Updating…';
+  if (p.stage === 'queued') return;   // "Getting ready…" until the first one starts
+  document.querySelectorAll('[data-updmsg]').forEach((m) => { m.textContent = `${p.total > 1 ? `${updAllText()} ` : ''}${L9.updateStep(p)}`; });
   document.querySelectorAll('[data-updbar]').forEach((b) => { b.style.width = `${Math.round((p.stage === 'downloading' ? p.pct : 1) * 100)}%`; });
 });
 
@@ -957,9 +983,10 @@ if (bridge && bridge.on) bridge.on('phones:changed', () => loadPhones());
 function ccCtx() {
   const a = who(); const s = adm.state || {}; const b = adm.biz || {};
   const biz = a.who !== 'individual' && !!(a.linked || a.demo);
-  return { host: 'central', admin: !!s.open, owner: biz ? s.role === 'owner' : true, biz, online: biz && !!b.online, locked: !!s.needed, offlineLevel: s.level === 'offline',
+  // a viewer (not the owner or an admin; People → Access lets them see the shops): Shops only, as Riyeser online allows
+  return { host: 'central', admin: !!s.open && s.level !== 'viewer', viewer: !!s.open && s.level === 'viewer', perms: s.perms || null, accessRole: s.accessRole || '', owner: biz ? s.role === 'owner' : true, biz, online: biz && !!b.online, locked: !!s.needed, offlineLevel: s.level === 'offline',
     viewPref: ccViewPref, hasLinkOffice: has('linkoffice'), prices: ccPrices || {}, now: Date.now(), demo: !!demoState.on, phones: phonesState,
-    phoneSys, relayChecks, phonesUi: window.CCPhones || null };
+    phoneSys, relayChecks, phonesUi: window.CCPhones || null, shops: !!(b.shops && (b.shops.sites || []).length) };
 }
 /** What control-centre.js draws: the business (from Riyeser online, null parts when it couldn't be read) and this PC. */
 function ccModel() {
@@ -986,7 +1013,8 @@ function ccModel() {
     plan: b.plan || null };
 }
 if (CCX.setIcons) CCX.setIcons((k) => `icons/${k}.svg`);   // Option 1 icons, shipped with Central (renderer/icons)
-const ccApi = Object.fromEntries(['setAccess', 'removePerson', 'decideJoin', 'removePc', 'billingQuote', 'paypalSubscribe', 'paypalCancel', 'personInvite', 'personInviteCancel', 'setPersonAccess', 'personInviteEmail', 'personInviteResend'].map((n) => [n, (args) => bridge.call('admin:act', n, args || {})]));
+const ccApi = Object.fromEntries(['setAccess', 'removePerson', 'decideJoin', 'removePc', 'billingQuote', 'paypalSubscribe', 'paypalCancel', 'personInvite', 'personInviteCancel', 'setPersonAccess', 'personInviteEmail', 'personInviteResend',
+  'shopsAck', 'siteSave', 'groupSave', 'pcJoin', 'pcLeave', 'accessRoleSave', 'accessPersonSave', 'twoStepPolicySave', 'twoStepSeen', 'linkCodeNew', 'linkDecide', 'linkSettingsSave', 'pcLinkCall', 'pcLinkSend', 'pcLinkCheck', 'pcLinkCancel'].map((n) => [n, (args) => bridge.call('admin:act', n, args || {})]));
 ccApi.openManage = () => bridge.call('admin:act', 'openManage', { sandbox: !!(adm.biz && adm.biz.billing && adm.biz.billing.manageUrl === 'sandbox') });
 const cc = CCX.create($('#ccroot'), {
   model: ccModel, ctx: ccCtx,
@@ -1007,12 +1035,12 @@ const ccAct = CCX.actions(cc, {
   api: ccApi, model: ccModel, toast,
   confirm: ({ title, body, ok, cancel }) => askConfirm({ title, body, ok, cancel: cancel || 'Cancel' }),
   reload: () => admBiz(true),
-  async own(name, data) {
+  async own(name, data, el) {
     if (adm.state && adm.state.needed) bridge.call('admin:touch').then((s) => { adm.state = s; }).catch(() => {});
     if (name === 'lock') { await admLock(); return true; }
     if (name === 'retry' && adm.state && adm.state.level === 'offline') { await admLock('Sign in with your two-step code to see everything again.'); return true; }   // back online: a full sign-in
     if (name === 'copy' || name === 'invite') { const t = name === 'copy' ? data.text : (ccModel().business || {}).code; if (!t) return true;
-      await bridge.call('company:copy', t); toast(name === 'invite' ? 'Company ID copied. Give it to your staff: they ask to join, and you approve them here.' : /^https:/.test(t) ? 'Invitation link copied' : /^JOIN-/.test(t) ? 'Join code copied' : 'Company ID copied'); return true; }
+      await bridge.call('company:copy', t); toast(name === 'invite' ? 'Company ID copied. Give it to your staff: they ask to join, and you approve them here.' : data.what === 'link' ? 'Link code copied. Give it to the new PC by phone or text.' : /^https:/.test(t) ? 'Invitation link copied' : /^JOIN-/.test(t) ? 'Join code copied' : 'Company ID copied'); return true; }
     if (name === 'report') { await reportIssue(); return true; }
     // the office phones on this PC (an owner or admin, in the unlocked Control centre)
     if (name === 'phones-on') {
@@ -1075,18 +1103,39 @@ function renderLockView(err = '') {
   const email = co.role === 'owner' || co.role === 'admin' ? co.signedIn || '' : '';
   const biz = (co.company && co.company.name) || 'this business';
   if (s.pendingCode || adm.step === 'code') {
-    box.innerHTML = `<div class="lockcard"><div class="lockic" aria-hidden="true">${icon('lock', 24)}</div><h2>Type your two-step code</h2><p class="lbl">Open your authenticator app and type the 6 numbers for Riyeser.</p>
-      <form id="admcodef"><label class="wf"><span>Code</span><input name="code" id="admcode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required></label>
-      ${s.demo ? '<p class="lbl">Demo mode: the code is <b>123456</b>.</p>' : ''}${err ? `<div class="werr" role="alert">${esc(err)}</div>` : ''}
+    // easier two-step: the app's code (with "Trust this PC for 30 days"), a backup code, or "Email me a code"
+    const c = s.code || { windowHours: 8, email: false, backup: true }; const mode = adm.codeMode || 'app';
+    const H = { app: ['Type your two-step code', 'Open your authenticator app and type the 6 numbers for Riyeser.'], backup: ['Use a backup code', 'Type one of the backup codes you saved when you turned two-step sign-in on. Each one works once.'],
+      email: ['Type the emailed code', adm.emailNote || 'Sending a code to your email…'] }[mode];
+    const win = { 8: '8 hours', 24: '1 day', 168: '7 days' }[c.windowHours] || `${c.windowHours} hours`;
+    const alt = (m, t) => (m === mode ? '' : `<button type="button" class="linkbtn" data-admmode="${m}">${t}</button>`);
+    box.innerHTML = `<div class="lockcard"><div class="lockic" aria-hidden="true">${icon('lock', 24)}</div><h2>${esc(H[0])}</h2><p class="lbl" id="admsay">${esc(H[1])}</p>
+      <form id="admcodef">${mode === 'app' ? '<label class="wf"><span>Code</span><input name="code" id="admcode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required></label>'
+        : mode === 'backup' ? '<label class="wf"><span>Backup code</span><input name="code" id="admcode" autocomplete="off" spellcheck="false" maxlength="12" placeholder="xxxxx-xxxxx" required></label>'
+        : '<label class="wf"><span>Code from the email</span><input name="code" id="admcode" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required></label>'}
+      ${mode !== 'email' && c.windowHours > 0 && c.backup ? `<label class="ts-trust"><input type="checkbox" id="admtrust"${adm.trustTick ? ' checked' : ''}><span><b>Trust this PC for 30 days</b><small>No code on this PC for ${esc(win)} after each code. Only on a PC that’s yours.</small></span></label>` : ''}
+      ${c.backup ? `<div class="ts-alts">${alt('app', 'Use my authenticator app')}${alt('backup', 'Use a backup code')}${c.email ? alt('email', 'Can’t use your app? Email me a code') : ''}${mode === 'email' ? '<button type="button" class="linkbtn" data-admresend>Send another</button>' : ''}</div>` : ''}
+      ${s.demo ? '<p class="lbl">Demo mode: the code is <b>123456</b>, a backup code <b>demo2-codes</b>, the emailed code <b>246810</b>.</p>' : ''}${err ? `<div class="werr" role="alert">${esc(err)}</div>` : ''}
       <div class="wrow"><button type="button" class="btn s" data-admback>Back</button><button class="btn">Unlock</button></div></form></div>`;
     $('#admcode').focus();
-    $('#admcodef').onsubmit = (e) => { e.preventDefault(); const c = $('#admcode').value; safe(async () => {
-      try { adm.state = await bridge.call('admin:code', c); adm.step = null; adm.biz = null; adm.msg = ''; renderAdmin(true); await admBiz(true); renderAdmin(); } catch (x) { renderLockView(x.message); } }); };
+    const tr = $('#admtrust'); if (tr) tr.onchange = () => { adm.trustTick = tr.checked; };
+    const sendEmail = () => safe(async () => { adm.emailNote = 'Sending a code to your email…'; try { const r = await bridge.call('admin:email-send'); adm.emailNote = `We’ve emailed a code to ${r && r.to ? r.to : 'your email'}. It works for 10 minutes. Not there? Check the junk folder.`; renderLockView(); }
+      catch (x) { adm.emailNote = 'The email wasn’t sent.'; renderLockView(x.message); } });
+    box.querySelectorAll('[data-admmode]').forEach((x) => { x.onclick = () => { adm.codeMode = x.dataset.admmode; if (adm.codeMode === 'email') { adm.emailNote = ''; renderLockView(); sendEmail(); } else renderLockView(); }; });
+    const rs = box.querySelector('[data-admresend]'); if (rs) rs.onclick = sendEmail;
+    $('#admcodef').onsubmit = (e) => { e.preventDefault(); const v = $('#admcode').value; const trust = !!($('#admtrust') || {}).checked; safe(async () => {
+      try {
+        let r;
+        if (mode === 'backup') r = await bridge.call('admin:backup', v); else if (mode === 'email') r = await bridge.call('admin:email-code', v); else r = await bridge.call('admin:code', v, { trust });
+        adm.state = r; adm.step = null; adm.biz = null; adm.msg = ''; adm.codeMode = null; adm.emailNote = ''; adm.trustTick = false; renderAdmin(true);
+        if (mode === 'backup' && r && r.left != null) toast(`Backup code used. ${r.left === 1 ? '1 backup code is' : `${r.left} backup codes are`} left.${r.left <= 3 ? ' Make new ones in Riyeser Link Chat (Settings → Sign-in and security).' : ''}`);
+        await admBiz(true); renderAdmin();
+      } catch (x) { renderLockView(x.message); } }); };
     return;
   }
   box.innerHTML = `<div class="lockcard"><div class="lockic" aria-hidden="true">${icon('lock', 24)}</div><h2>The Control centre is locked</h2>
-    <p class="lbl">People, programs, PCs, phones, security and settings for ${esc(biz)}, in one place. The owner or an admin signs in with their Riyeser account and two-step code. It locks again after 15 minutes without use.</p>
-    <form id="admunf">${s.demo ? '<p class="lbl">Demo mode: just press Next, then type <b>123456</b>.</p>' : `<label class="wf"><span>Owner or admin email</span><input name="email" type="email" autocomplete="username" required value="${esc(email)}" spellcheck="false" autocapitalize="none"></label>
+    <p class="lbl">People, programs, PCs, phones, security and settings for ${esc(biz)}, in one place. The owner or an admin signs in with their Riyeser account and two-step code; so can anyone People → Access lets see the shops (they get Shops only). It locks again after 15 minutes without use.</p>
+    <form id="admunf">${s.demo ? '<p class="lbl">Demo mode: just press Next, then type <b>123456</b>.</p>' : `<label class="wf"><span>Your Riyeser email</span><input name="email" type="email" autocomplete="username" required value="${esc(email)}" spellcheck="false" autocapitalize="none"></label>
       <label class="wf"><span>Password</span><input name="password" type="password" autocomplete="current-password" required></label>`}
       ${err ? `<div class="werr" role="alert">${esc(err)}</div>` : ''}
       <div class="wrow"><button type="button" class="btn s" data-close>Cancel</button><button class="btn">Next</button></div></form>
@@ -1097,7 +1146,9 @@ function renderLockView(err = '') {
       const r = await bridge.call('admin:unlock', String(x.get('email') || ''), String(x.get('password') || ''));
       adm.state = await bridge.call('admin:state'); adm.msg = '';
       if (r && r.offline) { adm.step = null; adm.biz = { online: false }; adm.bizAt = Date.now(); toast('No internet: showing this PC’s sections only.'); renderAdmin(true); return; }
-      adm.step = 'code'; renderLockView();
+      // easier two-step: a trusted PC inside its window (or two-step made optional for admins) opens without a code
+      if (r && r.opened) { adm.step = null; adm.biz = null; renderAdmin(true); if (r.trusted) toast('Unlocked: this PC is trusted, so no code was needed.'); await admBiz(true); renderAdmin(); return; }
+      adm.step = 'code'; adm.codeMode = null; renderLockView();
     } catch (z) { renderLockView(z.message); } }); };
 }
 const kv = (k, v) => `<div class="kv"><span>${esc(k)}</span><b>${v}</b></div>`;
@@ -1145,7 +1196,7 @@ async function renderAdminSection(sec) {
     const modeWhy = { outside: 'Installs after work hours', approve: 'Waits for an owner or admin to approve it', asap: 'Installs once it’s closed' };
     const waitWhy = (id) => (au.demo ? '' : (au.waiting && au.waiting[id]) || ((au.pending || []).some((p) => p.id === id) ? modeWhy[au.mode] || '' : ''));
     put('updates', `${autoHtml(au)}<div class="tblwrap"><table class="tbl wide"><tr><th>Program</th><th>On this PC</th><th>Latest</th><th></th></tr>${ids.map((id) => { const u = (upd.updates || []).find((x) => x.id === id);
-      return `<tr><td>${esc(nm(id))}</td><td>${esc(v.installed[id] || '—')}</td><td>${esc(v.latest[id] || '—')}</td><td${u && waitWhy(id) ? ` title="${esc(waitWhy(id))}"` : ''}>${u ? `<span class="warn">Update ready</span>${waitWhy(id) ? `<small class="uwhy">${esc(waitWhy(id))}</small>` : ''}` : v.latest[id] ? '<span class="ok">Up to date</span>' : ''}</td></tr>`; }).join('') || `<tr><td colspan="4" class="lbl">Versions show here once Central has checked.</td></tr>`}</table></div>
+      return `<tr><td>${esc(nm(id))}</td><td>${esc(v.installed[id] || '—')}</td><td>${esc(v.latest[id] || '—')}</td><td data-updst="${esc(id)}"${u && waitWhy(id) ? ` title="${esc(waitWhy(id))}"` : ''}>${updRowCell(id, u ? `<span class="warn">Update ready</span>${waitWhy(id) ? `<small class="uwhy">${esc(waitWhy(id))}</small>` : ''}` : v.latest[id] ? '<span class="ok">Up to date</span>' : '')}</td></tr>`; }).join('') || `<tr><td colspan="4" class="lbl">Versions show here once Central has checked.</td></tr>`}</table></div>
       <div class="row"><button class="btn sm s" id="admcheck">Check now</button><label class="inl">Updates channel <select id="admchan"${thisPcOnly ? ' disabled' : ''}><option value="stable"${v.channel === 'stable' ? ' selected' : ''}>Stable (recommended)</option><option value="early"${v.channel === 'early' ? ' selected' : ''}>Early access</option></select></label></div>
       <p class="lbl">${v.note ? `${esc(v.note)} ` : v.release ? `Release: ${esc(v.release)}. ` : ''}Early access gets new versions a little sooner, before everyone else.</p>`);
     $('#admcheck').onclick = () => safe(async () => { versions = await bridge.call('central:versions', true); await checkForUpdates(false, false); renderAdminSection('updates'); });
@@ -1187,7 +1238,7 @@ setInterval(async () => {
 $('#ccv').addEventListener('click', (e) => {
   if (e.target.closest('[data-close]')) { closeAdmin(); $('#adminbtn').focus(); return; }
   if (e.target.closest('[data-admlock]')) { admLock(); return; }
-  if (e.target.closest('[data-admback]')) { adm.step = null; safe(async () => { await bridge.call('admin:lock'); adm.state = await bridge.call('admin:state'); adm.msg = ''; renderAdmin(); }); return; }
+  if (e.target.closest('[data-admback]')) { adm.step = null; adm.codeMode = null; adm.emailNote = ''; safe(async () => { await bridge.call('admin:lock'); adm.state = await bridge.call('admin:state'); adm.msg = ''; renderAdmin(); }); return; }
   if (e.target.closest('[data-advshow]')) { safe(async () => { await setChecklistHidden(false); renderAdminSection('advanced'); }); }
 });
 

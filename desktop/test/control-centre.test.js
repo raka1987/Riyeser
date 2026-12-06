@@ -65,10 +65,10 @@ test('control-centre.js and control-centre.css are the very same files in Riyese
 
 // ---------------------------------------------------------------- the menu, the lock, who sees what
 test('the menu: Overview, People, Applications, Communications, Devices (PCs, Updates, Backups), Security (Audit log), Monitoring, Billing, Settings', () => {
-  assert.deepStrictEqual(CC.sections(owner).map((s) => s.label), ['Overview', 'People', 'Applications', 'Communications', 'Devices', 'Security', 'Monitoring', 'Billing', 'Settings']);
+  assert.deepStrictEqual(CC.sections(owner).map((s) => s.label), ['Overview', 'Shops', 'People', 'Applications', 'Communications', 'Devices', 'Security', 'Monitoring', 'Billing', 'Settings']);
   const tabs = (sec, ctx = owner, mode = 'full') => CC.tabsOf(sec, ctx, mode).filter((t) => !t.planned).map((t) => t.label);
   assert.deepStrictEqual(tabs('devices'), ['PCs', 'Updates', 'Backups']);
-  assert.deepStrictEqual(tabs('security'), ['Overview', 'Audit log']);
+  assert.deepStrictEqual(tabs('security'), ['Overview', 'Sign-in rules', 'Audit log']);   // easier two-step: the owner's sign-in rules
   assert.deepStrictEqual(tabs('settings'), ['Organisation', 'Branches & relay', 'Online connections', 'This PC', 'View']);
   assert.deepStrictEqual(tabs('settings', { ...owner, host: 'web' }), ['Organisation', 'Branches & relay', 'Online connections', 'View'], 'the website has no "This PC"');
   const html = src('renderer/central.html'); const js = src('renderer/central.js');
@@ -85,12 +85,12 @@ test('staff see none of it: no menu, no page, and the lock refuses anyone who is
   const fake = fakeOnline({ role: 'member' });
   const a = new AdminLock({ readCompany: () => company, isDemo: () => false, makeOnline: () => fake });
   await a.unlock('staff@sampletrading.example', 'pw');
-  await assert.rejects(a.unlockCode('123456'), /Only Sample Trading Co's owner or an admin can open the Control centre/);
+  await assert.rejects(a.unlockCode('123456'), /Only Sample Trading Co's owner, an admin, or someone People → Access lets see the shops can open the Control centre/);
   assert.strictEqual(a.state().open, false); assert.strictEqual(a.state().level, 'none');
   await assert.rejects(a.business(), /Unlock the Control centre first/);
   await assert.rejects(a.act('removePc', { id: U(5) }), /Unlock the Control centre first/);
   // the page is only drawn once the lock is open (central.js: ctx.admin is the lock's own answer)
-  assert.match(src('renderer/central.js'), /admin: !!s\.open,/);
+  assert.match(src('renderer/central.js'), /admin: !!s\.open && s\.level !== 'viewer', viewer: !!s\.open && s\.level === 'viewer',/);
   assert.match(src('renderer/central.js'), /\$\('#cclockv'\)\.hidden = !!s\.open; \$\('#ccroot'\)\.hidden = !s\.open;\s*\n\s*if \(!s\.open\) \{[^\n]*\n[^\n]*\n\s*\['#ccbody', '#ccroot \[data-cc-navbox\]', '#ccroot \[data-cc-bar\]'\]\.forEach\(\(q\) => \{ \$\(q\)\.innerHTML = ''; \}\);\s*\n\s*return renderLockView/, 'locked: the page is emptied');
 });
 
@@ -99,7 +99,8 @@ test('billing is for the owner only: not in an admin\'s menu, not drawn for them
   assert.ok(!CC.sections(admin).some((s) => s.id === 'billing'), 'an admin has no Billing in the menu');
   const asAdmin = CC.render(CC.sample(), admin, { sec: 'billing', tab: '' });
   assert.ok(!/US\$|Receipts|PayPal/.test(asAdmin) && /<h1[^>]*>Overview</.test(asAdmin), 'asking for Billing as an admin shows Overview, never an amount');
-  for (const s of CC.sections(admin)) assert.ok(!/US\$\s?\d/.test(CC.render(CC.sample(), admin, { sec: s.id, tab: '' })), `${s.id}: no amounts for an admin`);
+  // (Shops shows takings to whoever People → Access lets see reports, an admin included; the server decides: multishop-test.sql)
+  for (const s of CC.sections(admin).filter((x) => x.id !== 'shops')) assert.ok(!/US\$\s?\d/.test(CC.render(CC.sample(), admin, { sec: s.id, tab: '' })), `${s.id}: no amounts for an admin`);
   assert.match(text(CC.render(CC.sample(), owner, { sec: 'billing', tab: '' })), /Only you, the owner, see this\. All amounts in US dollars\./);
   const { a, fake } = await unlocked({ role: 'admin' });
   const b = await a.business();
@@ -171,7 +172,7 @@ test('Simple or Full is chosen automatically: 1 branch and up to 5 PCs is Simple
   const small = CC.sample(Date.now(), { full: false }); const big = CC.sample();
   assert.deepStrictEqual([small.branches.length, small.pcs.length, big.branches.length, big.pcs.length], [1, 3, 3, 7]);
   const s = (m, sec, tab) => CC.render(m, owner, { sec, tab });
-  for (const [sec, tab, re] of [['people', 'everyone', /Groups|Access requests|All branches|<th[^>]*>Branch</], ['communications', 'overview', /Queues|>Numbers |>Voicemail /], ['devices', 'pcs', /Organisation rules/], ['security', 'overview', />Policies /]]) {
+  for (const [sec, tab, re] of [['people', 'everyone', /Groups|Access requests|All branches|<th[^>]*>Branch</], ['communications', 'overview', /Queues|>Numbers |>Voicemail /], ['devices', 'pcs', /Organisation rules/]]) {
     assert.ok(!re.test(s(small, sec, tab)), `Simple hides it: ${sec} ${re}`); assert.ok(re.test(s(big, sec, tab)), `Full shows it: ${sec} ${re}`);
   }
   assert.match(s(small, 'settings', 'view'), /Choose for me[\s\S]*Right now: <b>Simple<\/b>[\s\S]*data-cc-view="simple"[\s\S]*data-cc-view="full"/);
@@ -197,9 +198,9 @@ test('no internet: it opens for the owner or admin signed in on this PC, at "thi
   // what the page shows: this PC's sections work, the others say plainly that they need a connection
   const off = { ...owner, online: false, offlineLevel: true };
   const m = { online: false, me: { email: saved.email, role: 'owner' }, business: { name: 'Sample Trading Co' }, thisPc: { central: '1.9.2', programs: [{ id: 'central', name: 'Riyeser Central', version: '1.9.2' }], updates: { ready: 0 }, backups: { last: null }, attention: [], checks: [] } };
-  assert.deepStrictEqual(CC.needConnection(off), ['People', 'Communications', 'Billing']);
+  assert.deepStrictEqual(CC.needConnection(off), ['Shops', 'People', 'Communications', 'Billing']);
   const ov = text(CC.render(m, off, { sec: 'overview', tab: '' }));
-  assert.match(ov, /No internet right now These sections need a connection: People, Communications, Billing \. Everything about this PC still works\./);
+  assert.match(ov, /No internet right now These sections need a connection: Shops, People, Communications, Billing \. Everything about this PC still works\./);
   for (const sec of ['people', 'communications', 'billing']) assert.match(text(CC.render(m, off, { sec, tab: '' })), /needs an internet connection .* Nothing is lost\. Try again/, sec);
   assert.match(CC.render(m, off, { sec: 'devices', tab: 'updates' }), /data-cc-slot="updates"/); assert.match(CC.render(m, off, { sec: 'devices', tab: 'backups' }), /data-cc-slot="backups"/);
   assert.match(CC.render(m, off, { sec: 'applications', tab: 'thispc' }), /Riyeser Central/); assert.match(text(CC.render(m, off, { sec: 'devices', tab: 'pcs' })), /The list of PCs needs an internet connection/);
@@ -232,7 +233,8 @@ test('honesty: what is not real yet carries a Planned pill and no controls; role
   // once it has them: real programs and access on the person page, and no "labels" note
   const now = CC.render(m, owner, { sec: 'people', tab: 'everyone', person: 'u-priya' });
   assert.ok(!/labels for now/.test(now) && /data-cc-form="access"/.test(now) && /name="lv_payroll"/.test(now));
-  assert.match(text(CC.render(m, owner, { sec: 'security', tab: 'overview' })), /Who has two-step sign-in on, person by person Riyeser’s server doesn’t tell a business this yet\. Planned/);
+  assert.match(text(CC.render(m, owner, { sec: 'security', tab: 'overview' })), /Everyone must use two-step sign-in Not only owners and admins\. From a date you choose, with reminders first\. Planned/);
+  assert.match(text(CC.render(m, owner, { sec: 'security', tab: 'overview' })), /Owners and admins with two-step sign-in on All of them\./, 'who has it on is real now (easier two-step)');
   assert.match(text(CC.render(m, owner, { sec: 'communications', tab: 'overview' })), /Read-only for now/);
   assert.ok(!/<button[^>]*>(Manage|Edit|\+ Extension)/.test(CC.render(m, owner, { sec: 'communications', tab: 'extensions' })), 'Communications changes nothing in this phase');
   assert.ok(CC.PLANNED.length >= 12 && CC.PLANNED.every((x) => x.phase >= 2 && x.label && x.where));
@@ -244,7 +246,8 @@ test('demo mode: Sample Trading Co with made-up people only (Sam, Alex, Priya, T
   const names = [...m.people.map((p) => p.name), ...m.requests.map((r) => r.name)];
   for (const n of ['Sam Carter', 'Alex Morgan', 'Priya Nair', 'Tevita Fifita']) assert.ok(names.includes(n), n);
   assert.ok(JSON.stringify(m).match(/@[a-z.]+/g).every((d) => d === '@sampletrading.example'), 'only the made-up address');
-  assert.ok(!/Ricky|Josefa|Litia|Lautoka|Suva/.test(JSON.stringify(m) + src('central/admin.js')), 'no names that could be real people or places from earlier demos');
+  // (Suva Central, Nadi Airport and Beach Kiosk are the owner's own made-up shops for multi-shop, 4 Dec 2026)
+  assert.ok(!/Ricky|Josefa|Litia|Lautoka/.test(JSON.stringify(m) + src('central/admin.js')), 'no names that could be real people or places from earlier demos');
   assert.ok(!/demoState\.on \? 'Ricky/.test(src('renderer/central.js')));
   const a = new AdminLock({ readCompany: () => null, isDemo: () => true, makeOnline: () => { throw new Error('never online in demo mode'); } });
   await a.unlock('', ''); await a.unlockCode('123456');
@@ -307,7 +310,7 @@ test('reading: every request is about this PC\'s business, and what comes back i
   assert.deepStrictEqual(rest.map((c) => /^\/rest\/v1\/([a-z_]+)/.exec(c[1])[1]).sort(), ['audit_log', 'branches', 'devices', 'join_requests', 'members', 'members', 'person_invites', 'workspaces']);
   for (const c of rest) assert.ok(new RegExp(`(workspace_id|id)=eq\\.${WS}`).test(c[1]) && !c[1].includes(OTHER) && c[2] === 'GET', c[1]);
   const rpcs = fake.calls.filter((c) => c[0] === 'rpc');
-  assert.deepStrictEqual(rpcs.map((c) => c[1]).sort(), ['company_licence', 'link_relay_status', 'link_status', 'my_billing', 'my_tickets', 'ring_groups_list', 'users_licences']);
+  assert.deepStrictEqual(rpcs.map((c) => c[1]).sort(), ['access_overview', 'company_licence', 'link_overview', 'link_relay_status', 'link_status', 'my_billing', 'my_tickets', 'ring_groups_list', 'shops_events', 'shops_overview', 'shops_stock', 'two_step_alerts', 'two_step_policy_get', 'users_licences']);
   for (const c of rpcs) assert.ok(c[1] === 'my_tickets' ? Object.keys(c[2]).length === 0 : c[2].ws === WS, `${c[1]} for this business`);
   const b = shapeBusiness({ pcs: [{ id: U(1), device_name: 'OLD', retired_at: '2026-01-01' }, { id: U(2), device_name: 'HQ', programs: [{ id: 'pos', version: '1.6.0' }, { nope: 1 }], user_id: U(9) }], people: [{ user_id: U(9), display_name: 'Sam', role: 'owner' }] }, { deviceId: U(2) });
   assert.deepStrictEqual(b.pcs.map((p) => [p.name, p.thisPc, p.programs]), [['HQ', true, [{ id: 'pos', version: '1.6.0' }]]], 'a PC that was replaced counts once');
@@ -315,12 +318,18 @@ test('reading: every request is about this PC\'s business, and what comes back i
 });
 
 test('Needs you: only real things (people waiting to join, this PC\'s own problems, a locked program that is installed)', () => {
-  const m = CC.sample(); m.requests = []; assert.deepStrictEqual(CC.needsYou(m, owner), []);
+  const m = CC.sample(); m.requests = [];
+  // shop linking: PCs that rang head office and wait (the demo has 3) come first, to Shops → Requests
+  assert.deepStrictEqual(CC.needsYou(m, owner).map((n) => [n.title, n.detail, n.go, n.label])[0], ['3 PCs ask to link', 'FRONT-COUNTER-2 (Nadi Airport), KIOSK-TILL-2 (Beach Kiosk) and WH-LAPTOP (Warehouse)', 'shops:requests', 'See the requests']);
+  m.link.requests = [];
+  // easier two-step: someone signed in with an emailed code (check it was them) goes to Security
+  assert.deepStrictEqual(CC.needsYou(m, owner).map((n) => [n.title, n.go]), [['Priya Nair signed in with an emailed code', 'security:overview']]);
+  m.twoStep.alerts = []; assert.deepStrictEqual(CC.needsYou(m, owner), []);
   m.requests = [{ id: 'r', name: 'Tevita Fifita' }];
   assert.deepStrictEqual(CC.needsYou(m, owner).map((n) => [n.title, n.go]), [['1 person is waiting to join', 'people:requests']]);
   m.thisPc = { programs: [], updates: { ready: 2 }, attention: [{ id: 'backup', title: 'No backup for over a week', go: 'devices:backups' }] };
   assert.deepStrictEqual(CC.needsYou(m, owner).map((n) => n.go), ['people:requests', 'devices:backups', 'devices:updates']);
-  assert.deepStrictEqual(CC.badges(m, owner), { overview: 3, people: 1, devices: 2, monitoring: 0, billing: 0 });
+  assert.deepStrictEqual(CC.badges(m, owner), { overview: 3, shops: 0, people: 1, devices: 2, monitoring: 0, billing: 0, security: 0 });
   m.plan.rows.push({ id: 'basic', name: 'Accounting Basics', text: 'Trial ended', tone: 'bad' });
   assert.strictEqual(CC.needsYou(m, owner).length, 3, 'a program nobody has installed is never nagged about');
   m.pcs[0].programs.push({ id: 'accounting-basics', version: '3.4.1' });
@@ -339,7 +348,7 @@ test('acceptance 1: a request for another business\'s data is refused (Central n
   const other = fakeOnline(); other.memberships = async () => [{ role: 'owner', workspaces: { id: OTHER } }];
   const b = new AdminLock({ readCompany: () => company, isDemo: () => false, makeOnline: () => other });
   await b.unlock('owner@other.example', 'pw');
-  await assert.rejects(b.unlockCode('123456'), /Only Sample Trading Co's owner or an admin/, 'the owner of another business can\'t open this PC\'s Control centre');
+  await assert.rejects(b.unlockCode('123456'), /Only Sample Trading Co's owner, an admin, or someone People → Access/, 'the owner of another business can\'t open this PC\'s Control centre');
   const sql = path.join(__dirname, '..', '..', 'website', 'team', 'test', 'security-test.sql');
   if (fs.existsSync(sql)) { const t = fs.readFileSync(sql, 'utf8');
     for (const fn of ['set_access', 'decide_join', 'company_licence', 'my_billing', 'link_status', 'ring_groups_list', 'link_relay_status', 'billing_quote'])
@@ -366,7 +375,7 @@ test('acceptance 10 (phase 1 part): the same jobs on a phone and on a PC: one se
   const m = CC.sample(); const bar = CC.barHtml(m, owner, { sec: 'overview' });
   assert.deepStrictEqual([...bar.matchAll(/<span>([^<]+)<\/span>/g)].map((x) => x[1]), ['Home', 'People', 'Link', 'More']);
   const more = CC.render(m, owner, { sec: 'overview', more: true });
-  assert.deepStrictEqual([...more.matchAll(/data-cc-nav="([a-z]+)"/g)].map((x) => x[1]), ['applications', 'communications', 'devices', 'security', 'monitoring', 'billing', 'settings'], 'everything else is under More');
+  assert.deepStrictEqual([...more.matchAll(/data-cc-nav="([a-z]+)"/g)].map((x) => x[1]), ['shops', 'applications', 'communications', 'devices', 'security', 'monitoring', 'billing', 'settings'], 'everything else is under More');
   const css = src('renderer/control-centre.css');
   assert.match(css, /@media \(max-width: 760px\) \{[\s\S]*\.cc-nav \{ display: none; \}[\s\S]*\.cc-bar \{ display: grid;/);
   assert.ok(!/1366|1280/.test(css), 'no layout tied to one screen size');

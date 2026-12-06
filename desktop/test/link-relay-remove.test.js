@@ -58,7 +58,7 @@ test('Uninstalling Link Office from Windows Apps removes the relay too (not on a
   assert.match(un, /\$\{ifNot\} \$\{isUpdated\}/);
   assert.match(un, /Get-ScheduledTask -TaskName ''Riyeser Relay''/);
   assert.match(un, /install-relay\.ps1" -Uninstall -RelayDir "\$INSTDIR\\resources\\app\.asar\.unpacked\\src\\relay"/);
-  assert.equal(require('../scripts/builder.config.js') && /version: '1\.3\.1', productName: 'Riyeser Link Office'/.test(fs.readFileSync(path.join(__dirname, '..', 'scripts', 'builder.config.js'), 'utf8')), true, 'Link Office 1.3.1');
+  assert.equal(require('../scripts/builder.config.js') && /version: '1\.3\.2', productName: 'Riyeser Link Office'/.test(fs.readFileSync(path.join(__dirname, '..', 'scripts', 'builder.config.js'), 'utf8')), true, 'Link Office 1.3.2');
 });
 
 test('This PC as the relay with a set-up code: its own key as a file, no web name; Cloudflare or Namecheap only for your own name', () => {

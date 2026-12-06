@@ -22,6 +22,41 @@
   email invoices (SEC-010); Finance, Sales and Support can't change Riyeser's own billing and bank details (SEC-011:
   only the HQ Owner can). `rules-test.sql` covers SEC-009/010/011 too (the Billing entity: Finance refused, the Owner's
   change in force straight away, the same again writes nothing, the HQ history has who, when, before and after).
+- `join-approval-test.sql`: joining with a code always needs approval (owner, 5 Dec 2026; same set-up, ends with
+  `ALL JOIN APPROVAL TESTS PASSED`). A branch code, the Company ID and the invite code only ask, even with approval off;
+  the owner is emailed once per request; `join_team` adds nobody and says the same for right and wrong codes; a join
+  code's request is approved exactly as the code says (an admin code only by the owner), an expired code can't be
+  approved, a declined one is cancelled; the limits (10 wrong codes an hour, 20 requests an hour per account, 20 per
+  code, 50 waiting per business); email invitations still only for the invited email. The other tests add their
+  people with `test_join` (only in `supabase-stub.sql`, never in team-chat.sql).
+- `shop-linking-test.sql`: shop linking by code (owner approved the mock-ups, 6 Dec 2026; same set-up, ends with
+  `ALL SHOP LINKING TESTS PASSED`). The master list of codes (`issued_codes`): one global unique key whatever the
+  spelling, the one generator picks again when a code is taken and says so plainly when it can't, rows never deleted,
+  a retired code never given out again (not even to its old owner), every kind of code on it (link codes, Company IDs,
+  invite and branch codes, join codes, email invitations, relay set-up codes and PC/API keys as fingerprints only), the
+  backfill adds nothing on a re-run and reports a code used twice before the list existed without changing it. Each
+  shop's link code (HQ-XXXX-XXXX, no 0/O/1/I), two businesses' NADI shops get different codes. The phone call: signed
+  out refused; a wrong code, a Company ID and another business's code each answered plainly (another business's never
+  says whose) and counted; head office "Online" when an owner's or admin's PC was seen in the last 10 minutes; the
+  branch must match what the PC says it is; a code alone links nothing; the PC's secret (hash only) is the only way to
+  see the answer, cancel and collect its key once; staff and another business can't see or answer requests; the wrong
+  matching number is refused; decline needs a reason the PC is told; cancelled and expired (7 days) requests can't be
+  accepted; a new code retires the old one at once while linked PCs stay linked; the optional link password (bcrypt
+  only, never in the history); the test message and first sync; unlinking from the PC with a reason (and who) takes it
+  out of its shop at once and retires its key; the limits (10 wrong codes and 60 calls an hour, 20 requests an hour per
+  account and per code, 50 waiting per business); everything in the history.
+- `multishop-test.sql`: multi-shop steps 0 and A (same set-up; ends with `ALL MULTI-SHOP TESTS PASSED`). The group
+  (one company or separate companies, the pricing placeholder: owners only, a reason every time), shops with their own
+  day end and time zone, joining PCs to shops (the PC's sync token shown once, only its hash kept, unreadable), the five
+  roles as the owner decided them, per-person exceptions, shops and programs, and the safety rules (only an owner gives
+  owner level, nobody raises their own access, nobody gives what they don't have, the business's owner always has
+  everything); the history (who, when, why, before and after) can't be changed even with the database's powers;
+  `sync_push` (signed out, the PC's own token): new, already had (counted once), refused with the reason (another
+  shop's event, a reused number, a different event with a used id, a date far from today), a removed PC refused at
+  once; a PC joined from another PC gets no key there and collects its own once (`site_device_pickup`: only the person who linked that PC, only the hash kept, and it works with `sync_push`); events can't be changed or deleted; the rollups (takings, voids off the right payment, tills, stock); what each
+  person may read (an area manager only their shops, a cashier no costs anywhere, accounts every shop with costs, the
+  row rules and column rights the same), and another business sees and changes nothing. `security-test.sql` lists
+  `sync_push` among the reviewed functions a signed-out visitor may run.
 - `demo-test.js` and `signin-test.js` (Playwright): build the site (`node website/build-combined.mjs`), serve
   `website/public` on port 8090, then run them with node. The tests use the main address, /link/;
   `oldaddress-test.js` checks the old address, /team/, still works (`?signup`, `?join=`, a sign-in link's `#...`).
@@ -40,6 +75,15 @@
   business, and another business seeing and changing nothing. Riyeser Link Office: `desktop/test/link-ringgroups.test.js`.
 - `company-test.js`: Company ID, join requests (approve with job role and branch), people & access, company details,
   linked PCs, and ask-to-join → waiting → approved against a pretend server.
+- `two-step-test.sql`: easier two-step sign-in (same set-up as `rules-test.sql`; ends with `ALL TWO-STEP TESTS PASSED`):
+  trusted devices (only a SHA-256 kept, tied to the person, only after the password, the business's window, Remove ends
+  the sign-ins it unlocked), backup codes (bcrypt, once each, how many left), emailed codes (only the Edge Function gets
+  the code, the same sign-in, one a minute / three an hour, not after a password reset, other owners/admins emailed and
+  shown under Needs you), the owner's sign-in rules (owners only, a real code, a reason, the history), Optional for
+  admins, turning it off, and what still needs a real code (billing, refunds, the rules, HQ).
+- `two-step-ui-test.js` (Playwright): the same on riyeser.com/link in the demo and against a pretend Supabase, at 1366
+  and 390 wide, with screenshots: the code prompt with "Trust this browser", "Email me a code", backup codes, the owner's
+  Sign-in rules, Settings → Sign-in and security and trusted devices; the next sign-in on a trusted browser needs no code.
 - `mfa-test.js`: two-step sign-in (set up with a QR code, the reminder for owners/admins, admin screens waiting for
   it, the code screen at sign-in with a wrong and a right code) and the change history.
 - `help-test.js`: help requests and refunds on Riyeser home against a pretend Supabase: `?help` opens "Get help" after

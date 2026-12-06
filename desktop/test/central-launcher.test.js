@@ -188,7 +188,7 @@ test('Admin lock: password, then a fresh two-step code; only the owner or an adm
   // staff: refused, and signed out of the unsaved session
   fake = onlineFake({ role: 'member' }); const b = new AdminLock({ readCompany: () => company, isDemo: () => false, makeOnline: () => fake });
   await b.unlock('staff@x', 'pw');
-  await assert.rejects(b.unlockCode('123456'), /Only Coastal's owner or an admin/);
+  await assert.rejects(b.unlockCode('123456'), /Only Coastal's owner, an admin, or someone People → Access/);
   assert.strictEqual(b.state().open, false); assert.ok(fake.calls.some((c) => c[0] === 'signOut'));
   // an account without two-step sign-in can't unlock it
   fake = onlineFake({ mfa: false }); const c = new AdminLock({ readCompany: () => company, isDemo: () => false, makeOnline: () => fake });
@@ -196,7 +196,7 @@ test('Admin lock: password, then a fresh two-step code; only the owner or an adm
   await assert.rejects(c.unlockCode('123456'), /Sign in again/);
   // the owner of another business can't unlock this one
   fake = onlineFake({ ws: 'other' }); const d = new AdminLock({ readCompany: () => company, isDemo: () => false, makeOnline: () => fake });
-  await d.unlock('owner@x', 'pw'); await assert.rejects(d.unlockCode('123456'), /owner or an admin/);
+  await d.unlock('owner@x', 'pw'); await assert.rejects(d.unlockCode('123456'), /owner, an admin/);
 });
 
 test('Admin lock: locks again after 15 minutes without use; using it starts the 15 minutes again; Lock now', async () => {

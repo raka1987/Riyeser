@@ -20,7 +20,7 @@ for i in 5 6; do
 begin;
 select set_config('request.jwt.claim.sub', 'd0d0d0d0-0000-4000-8000-00000000000$i', true);
 set local role authenticated;
-select 'joined $i ' || public.join_team('$code', 'Racer $i');
+select 'joined $i ' || public.test_join('$code', 'Racer $i');
 select pg_sleep(2);
 commit;
 SQL

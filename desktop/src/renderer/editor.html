@@ -6,6 +6,7 @@
   <title>PDF Editor</title>
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="editor.css">
+  <link rel="stylesheet" href="updates-panel.css">
 </head>
 <body data-view="home">
   <header class="topbar">
@@ -103,6 +104,7 @@
             <button role="menuitem" data-cmd="pdfbackups">📂 Copies kept when saving over a file</button>
             <div class="mh">Help</div>
             <button role="menuitem" data-cmd="help">❓ Help with Riyeser PDF Plus</button>
+            <button role="menuitem" data-cmd="updates">🔄 Updates<span class="ru-menudot" id="rumenudot" role="img" aria-label="update ready" hidden></span></button>
           </div></div>
       </div>
     </div>
@@ -163,6 +165,7 @@
   <script src="vendor/regenerator-runtime.js"></script>
   <script src="vendor/pdf-lib.min.js"></script>
   <script src="vendor/fontkit.umd.min.js"></script>
+  <script src="updates-panel.js"></script>
   <script type="module" src="editor.js"></script>
 </body>
 </html>

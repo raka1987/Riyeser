@@ -53,7 +53,7 @@ const isToday = (iso) => !!iso && new Date(iso).toDateString() === new Date().to
 function renderState() {
   const el = $('#state');
   $('#biz').textContent = S.business ? ` · ${S.business}` : '';
-  $('#ver').textContent = `Version ${S.version}`;
+  $('#ver').textContent = `Version ${S.version} · Updates`;
   if (S.state === 'running') {
     el.className = 'state';
     const rl = T.relayLine(S.relay); const rc = !S.relay ? '' : S.relay.connected ? (S.relay.udp === 'blocked' ? 'warn' : 'ok') : !T.relaySetUp(S.relay) ? 'muted' : 'warn';
@@ -771,6 +771,11 @@ async function load() {
   retry = setTimeout(load, Math.min(3000 * loadFails, 15000));
 }
 let pending = null;
+// Help → Updates (the version in the top bar, or the tray menu): Riyeser Central installs them; a dot while one is ready
+const openUpdates = () => window.RiyeserUpdates.open({ call: (ch, ...a) => bridge.call(ch, ...a), onView: (v) => $('#ver').classList.toggle('ru-has', !!(v && v.dot)), laterLabel: 'Update when I close Link Office' });
+$('#ver').addEventListener('click', () => openUpdates());
+bridge.on('link:updates', () => openUpdates());
+if (window.RiyeserUpdates) window.RiyeserUpdates.watchDot({ call: (ch) => bridge.call(ch), dot: (on) => $('#ver').classList.toggle('ru-has', on) });
 bridge.on('link:changed', () => { clearTimeout(pending); pending = setTimeout(load, 150); });
 document.querySelector('.adv').addEventListener('toggle', () => { if (S) renderAdvanced(); });
 // don't redraw the people list under someone who's typing in it

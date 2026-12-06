@@ -188,7 +188,7 @@ function showCreated(c) {
 
 function showJoinForm() {
   CO.screen = 'joinform';
-  wiz(`<h1>Join your company</h1><p class="wsub">Signed in as <b>${esc(CO.state.signedIn)}</b>. Type the code your manager gave you. A personal join code (like JOIN-T8VA-2QHK) gets you in straight away. A Company ID or branch code asks them to approve you.</p>
+  wiz(`<h1>Join your company</h1><p class="wsub">Signed in as <b>${esc(CO.state.signedIn)}</b>. Type the code your manager gave you: a personal join code (like JOIN-T8VA-2QHK), a Company ID or a branch code. It sends them a request, and an owner or admin approves you.</p>
     <form id="wf-join">${field('code', 'Join code, Company ID or branch code', '', 'required maxlength="20" placeholder="e.g. JOIN-T8VA-2QHK or RIY-7K3M-Q2" autocapitalize="characters" spellcheck="false"')}
       ${field('your_name', 'Your name, as your team will see it', '', 'required maxlength="60" autocomplete="name"')}
       ${field('note', 'A note for whoever approves you (optional)', '', 'maxlength="200" placeholder="e.g. New sales rep at Lautoka, starting Monday"')}
