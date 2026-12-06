@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% block title %}Tasks{% endblock %}
+{% block content %}
+{% include "_crm_styles.html" %}
+<div class="head"><div><h1>{{ 'My tasks' if who == 'me' else 'Tasks' }}</h1><p class="sub">Next steps and call-backs still to do, overdue first. Add one from a customer's page, a deal, or after logging a call.</p></div>
+<div class="actions"><a class="btn" href="{{ url_for('crm.pipeline') }}">Pipeline</a></div></div>
+<form class="filters"><div><label for="tk-who">Whose</label><select id="tk-who" name="who" onchange="this.form.submit()">
+<option value="me"{{ ' selected' if who == 'me' }}>Mine</option><option value="all"{{ ' selected' if who == 'all' }}>Everyone's</option>
+{% for p in people %}<option value="{{ p.id }}"{{ ' selected' if who == p.id|string }}>{{ p.full_name or p.username }}</option>{% endfor %}</select></div>
+<noscript><div><button class="btn">Show</button></div></noscript></form>
+{% if not total %}<div class="card"><p class="td-empty">Nothing to do. Set a next-step date when you log a call or a note, and it shows here.</p></div>{% endif %}
+{% for name, rows in groups %}{% if rows %}
+<div class="card td-card"><h3>{{ name }} <span class="cnt">{{ rows|length }}</span></h3><ul class="td-list">
+{% for n in rows %}<li><a class="row" href="{{ url_for('contacts.view', cid=n.contact_id) }}#notes"><div class="main"><b>{{ n.cname }}</b><span class="wrap">{% if n.follow_up_on < today %}<span class="neg" style="display:inline">was due {{ n.follow_up_on }}</span>{% elif n.follow_up_on == today %}today{% else %}{{ n.follow_up_on }}{% endif %} · {{ n.note }}{% if n.dtitle %} · about {{ n.dtitle }}{% endif %}{% if who != 'me' and (n.afull or n.aname) %} · for {{ n.afull or n.aname }}{% endif %}{% if n.cphone %} · {{ n.cphone }}{% endif %}</span></div></a>
+{% if can('sales' if n.ckind == 'customer' else 'purchases', 2) %}<form method="post" action="{{ url_for('contacts.note_done', cid=n.contact_id, nid=n.id) }}"><input type="hidden" name="back" value="{{ request.full_path }}"><button class="btn sm">Done</button></form>{% endif %}</li>{% endfor %}
+</ul></div>{% endif %}{% endfor %}
+{% endblock %}

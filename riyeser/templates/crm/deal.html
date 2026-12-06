@@ -1,0 +1,35 @@
+{% extends "base.html" %}{% block title %}{{ d.title if d else 'New lead' }}{% endblock %}
+{% block content %}
+{% include "_crm_styles.html" %}
+<div class="head"><div><h1>{{ d.title if d else 'New lead' }}</h1>
+<p class="sub">{% if d %}<a href="{{ url_for('contacts.view', cid=d.contact_id) }}">{{ d.cname }}</a> · {{ stages|selectattr(0, 'equalto', d.stage)|map(attribute=1)|first }}{% if d.qnumber %} · quote <a href="{{ url_for('documents.view', doc_id=d.quote_id) }}">{{ d.qnumber }}</a>{% endif %}{% else %}A piece of work a customer might buy. It moves along by itself once you make their quote.{% endif %}</p></div>
+<div class="actions"><a class="btn" href="{{ url_for('crm.pipeline') }}">Back to Pipeline</a>
+{% if d and d.stage in ('new', 'contacted', 'visit') and can('sales', 2) %}<a class="btn" href="{{ url_for('documents.edit', side='sale', status='quote', contact=d.contact_id) }}">Make the quote</a>{% endif %}</div></div>
+<form method="post" class="card"><div class="fields">
+{% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+{% if not d %}
+{% if c %}<input type="hidden" name="contact_id" value="{{ c.id }}"><div class="wide"><label>Customer</label><b>{{ c.name }}</b></div>
+{% else %}<div class="wide"><label for="dl-c">Customer</label><select id="dl-c" name="contact_id"><option value="">New customer (type their details below)</option>{% for x in customers %}<option value="{{ x.id }}">{{ x.name }}</option>{% endfor %}</select></div>
+<div><label for="dl-nn">New customer's name</label><input id="dl-nn" name="new_name" autocomplete="off"></div>
+<div><label for="dl-np">Phone</label><input id="dl-np" name="new_phone" type="tel"></div>
+<div><label for="dl-ne">Email</label><input id="dl-ne" name="new_email" type="email"></div>{% endif %}
+{% endif %}
+<div class="wide"><label for="dl-t">What's the job?</label><input id="dl-t" name="title" required maxlength="200" value="{{ d.title if d else '' }}" placeholder="Roof repair, new deck, kitchen fit-out…"></div>
+<div><label for="dl-v">Value <span class="muted">(optional; the quote's total once there is one)</span></label><input id="dl-v" name="value" inputmode="decimal" value="{{ d.value|cents if d and d.value is not none else '' }}"></div>
+<div><label for="dl-s">Stage</label><select id="dl-s" name="stage">{% for k, n in stages %}<option value="{{ k }}"{{ ' selected' if (d and d.stage == k) or (not d and k == 'new') }}>{{ n }}</option>{% endfor %}</select></div>
+<div><label for="dl-src">Lead source</label><input id="dl-src" name="source" list="dl-srcs" maxlength="60" value="{{ d.source or '' if d }}"><datalist id="dl-srcs">{% for s in sources %}<option value="{{ s }}">{% endfor %}</datalist></div>
+<div><label for="dl-o">Owner</label><select id="dl-o" name="owner_id"><option value="">No one yet</option>{% for p in people %}<option value="{{ p.id }}"{{ ' selected' if (d and d.owner_id == p.id) or (not d and user and user.id == p.id) }}>{{ p.full_name or p.username }}</option>{% endfor %}</select></div>
+<div><label for="dl-e">Decision expected by <span class="muted">(optional)</span></label><input id="dl-e" name="expected_on" type="date" value="{{ d.expected_on or '' if d }}"></div>
+<div class="wide" id="lost"><label for="dl-l">If lost, why? <span class="muted">(needed when the stage is Lost)</span></label><input id="dl-l" name="lost_reason" maxlength="300" value="{{ d.lost_reason or '' if d }}" placeholder="Went with a cheaper quote, job postponed, no reply…"></div>
+{% if not d %}<div class="wide"><label for="dl-n">Note <span class="muted">(optional, goes on their page)</span></label><textarea id="dl-n" name="note" rows="3" placeholder="Called about a leaking roof over the garage. Wants a quote this week."></textarea></div>{% endif %}
+</div>{% if can('sales', 2) %}<p><button class="btn pri">{{ 'Save' if d else 'Add lead' }}</button></p>{% endif %}</form>
+{% if d and d.stage in ('new', 'contacted', 'visit', 'quoted') and can('sales', 2) %}
+<form method="post" class="card" action="{{ url_for('contacts.note_add', cid=d.contact_id) }}"><h3 style="margin-top:0">Log it, and set the next step</h3>
+<input type="hidden" name="deal_id" value="{{ d.id }}"><input type="hidden" name="back" value="{{ url_for('crm.edit', did=d.id) }}">
+{% if d.next_step %}<p class="muted" style="margin-top:0">Next step now: {{ d.next_step }}</p>{% endif %}
+<div class="fields"><div class="wide"><label for="ns-note">What happened, or what's next?</label><textarea id="ns-note" name="note" rows="2" placeholder="Measured on site. Send the quote by Friday."></textarea></div>
+<div><label for="ns-fu">Next step on</label><input id="ns-fu" type="date" name="follow_up_on"></div>
+<div><label for="ns-who">For</label><select id="ns-who" name="assigned_to">{% for p in people %}<option value="{{ p.id }}"{{ ' selected' if (d.owner_id and p.id == d.owner_id) or (not d.owner_id and user and p.id == user.id) }}>{{ p.full_name or p.username }}</option>{% endfor %}</select></div></div>
+<div class="fu-acts" style="justify-content:flex-start;margin-top:10px">{% for k, label in log_kinds %}<button class="btn" name="kind" value="{{ k }}">{{ label }}</button>{% endfor %}<button class="btn pri">Add note</button></div></form>
+{% endif %}
+{% endblock %}

@@ -1011,6 +1011,13 @@ def file_enquiry(db, p, item):
         return dict(state="received", reference=f"EQ-{nid}", record_type="note", record_id=nid, contact_id=cid,
                     order_request=True,
                     message=f"Thanks {first}, we've got your order request. We'll confirm it with you soon.")
+    # an enquiry is a new lead on the Pipeline (riyeser/crm.py), unless that customer already has it open
+    from . import crm
+    title = _s(p.get("service"), 120) or _s(p.get("subject"), 120) or "Website enquiry"
+    if not db.execute("SELECT 1 FROM deals WHERE contact_id=? AND lower(title)=lower(?) AND stage IN"
+                      " ('new','contacted','visit','quoted')", (cid, title)).fetchone():
+        owner = db.execute("SELECT owner_id FROM contacts WHERE id=?", (cid,)).fetchone()
+        crm.create(db, cid, title, source="Website", owner_id=owner["owner_id"] if owner else None)
     return dict(state="received", reference=f"EQ-{nid}", record_type="note", record_id=nid, contact_id=cid,
                 message=f"Thanks {first}, we've got your message and will get back to you.")
 

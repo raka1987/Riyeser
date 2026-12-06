@@ -2,7 +2,7 @@
 {% import "_list.html" as ls %}
 {% block content %}
 <div class="head"><div><h1>{{ kind|title }}s</h1><p class="sub">Contacts</p></div>
-<div class="actions"><a class="btn pri" href="{{ url_for('contacts.edit', kind=kind) }}">+ New {{ kind }}</a></div></div>
+<div class="actions"><a class="btn pri" href="{{ url_for('contacts.edit', kind=kind) }}">+ New {{ kind }}</a>{% if can('sales' if kind == 'customer' else 'purchases', 2) %}<a class="btn" href="{{ url_for('contacts.import_csv', kind=kind) }}">Import</a>{% endif %}{% if can('sales' if kind == 'customer' else 'purchases', 3) %}<a class="btn" href="{{ url_for('contacts.duplicates', kind=kind) }}">Find duplicates</a>{% endif %}</div></div>
 {{ ls.bar(lst) }}
 <div class="tbl"><table><tr>{{ ls.th(lst, 'name') }}{{ ls.th(lst, 'contact_person') }}{{ ls.th(lst, 'email') }}{{ ls.th(lst, 'phone') }}{{ ls.th(lst, 'terms_days') }}{{ ls.th(lst, 'balance', cls='n') }}</tr>
 {% for c in rows %}<tr class="click {{ 'muted' if not c.active }}" data-href="{{ url_for('contacts.view', cid=c.id) }}"><td><b>{{ c.name }}</b></td><td>{{ c.contact_person or '' }}</td><td>{{ c.email or '' }}</td>

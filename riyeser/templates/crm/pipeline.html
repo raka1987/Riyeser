@@ -1,0 +1,41 @@
+{% extends "base.html" %}{% block title %}Pipeline{% endblock %}
+{% block content %}
+<style>
+.pl-sum{display:flex;flex-wrap:wrap;gap:8px 18px;color:var(--muted);margin:-4px 0 12px}.pl-sum b{color:var(--ink)}
+.pl{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(230px,1fr);gap:12px;overflow-x:auto;padding-bottom:8px}
+.pl-col{background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:10px;min-width:0;display:flex;flex-direction:column;gap:8px}
+.pl-col h3{display:flex;align-items:baseline;gap:6px;font-size:14px;margin:0 2px 2px}.pl-col h3 .amt{margin-left:auto;font-size:12.5px;color:var(--muted);font-weight:600}
+.pl-col h3 .cnt{font-size:12px;font-weight:700;background:var(--brand-l);color:var(--brand);border-radius:99px;padding:1px 8px}
+.pl-col.won h3{color:var(--ok)}.pl-col.lost h3{color:var(--muted)}
+.pl-card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 11px;display:flex;flex-direction:column;gap:4px}
+.pl-card.stalled{border-color:#f8d9a8;background:#fffaf1}
+.pl-card a.t{font-weight:700;color:var(--ink)}.pl-card .m{font-size:12.5px;color:var(--muted)}.pl-card .v{font-weight:700;font-variant-numeric:tabular-nums}
+.pl-flag{display:inline-block;font-size:11px;font-weight:700;border-radius:99px;padding:1px 7px;background:#fff4e5;color:var(--warn)}
+.pl-card form{display:flex;gap:6px;margin-top:4px}.pl-card select{flex:1;min-width:0}
+.pl-empty{color:var(--muted);font-size:12.5px;padding:4px 2px}
+</style>
+<div class="head"><div><h1>Pipeline</h1><p class="sub">Every lead and deal from first enquiry to won or lost. Quotes move their deal along by themselves.</p></div>
+<div class="actions">{% if can('sales', 2) %}<a class="btn pri" href="{{ url_for('crm.new') }}">+ New lead</a>{% endif %}</div></div>
+<form class="filters"><div><label for="pl-owner">Owner</label><select id="pl-owner" name="owner" onchange="this.form.submit()">
+<option value="all"{{ ' selected' if who == 'all' }}>Everyone</option><option value="me"{{ ' selected' if who == 'me' }}>Mine</option>
+{% for p in people %}<option value="{{ p.id }}"{{ ' selected' if who == p.id|string }}>{{ p.full_name or p.username }}</option>{% endfor %}</select></div>
+<noscript><div><button class="btn">Show</button></div></noscript></form>
+<p class="pl-sum"><span><b>{{ open_n }}</b> open deal{{ '' if open_n == 1 else 's' }} worth <b>{{ open_total|money }}</b></span>{% if stalled %}<span><b>{{ stalled }}</b> stalled (nothing logged for 7 days)</span>{% endif %}<span>Won and lost: last 30 days</span></p>
+<div class="pl">
+{% for col in cols %}<section class="pl-col {{ col.key }}" aria-label="{{ col.name }}"><h3>{{ col.name }} <span class="cnt">{{ col.deals|length }}</span><span class="amt">{{ col.total|money }}</span></h3>
+{% for d in col.deals %}<div class="pl-card{{ ' stalled' if d.stalled }}">
+<a class="t" href="{{ url_for('crm.edit', did=d.id) }}">{{ d.title }}</a>
+<div class="m"><a href="{{ url_for('contacts.view', cid=d.contact_id) }}">{{ d.cname }}</a>{% if d.cphone %} · {{ d.cphone }}{% endif %}</div>
+<div class="m"><span class="v">{{ d.worth|money }}</span>{% if d.qnumber %} · <a href="{{ url_for('documents.view', doc_id=d.quote_id) }}">{{ d.qnumber }}</a>{% endif %}{% if d.source %} · {{ d.source }}{% endif %}</div>
+<div class="m">{{ d.ufull or d.uname or 'No owner' }} · {{ 'today' if d.stage_days == 0 else d.stage_days ~ ' day' ~ ('' if d.stage_days == 1 else 's') }} in this stage</div>
+{% if d.next_step %}<div class="m">Next: {{ d.next_step }}</div>{% endif %}
+{% if d.stalled %}<div><span class="pl-flag">Stalled: nothing logged for {{ d.quiet_days }} days</span></div>{% endif %}
+{% if d.late %}<div><span class="pl-flag">Decision date {{ d.expected_on }} has passed</span></div>{% endif %}
+{% if d.stage == 'lost' and d.lost_reason %}<div class="m">Why: {{ d.lost_reason }}</div>{% endif %}
+{% if can('sales', 2) and d.stage in ('new', 'contacted', 'visit', 'quoted') %}<form method="post" action="{{ url_for('crm.move', did=d.id) }}"><input type="hidden" name="back" value="{{ request.full_path }}">
+<select name="stage" aria-label="Move {{ d.title }} to">{% for k, n in stages_open %}<option value="{{ k }}"{{ ' selected' if k == d.stage }}>{{ n }}</option>{% endfor %}<option value="won">Won</option></select><button class="btn sm">Move</button></form>
+<a class="m" href="{{ url_for('crm.edit', did=d.id) }}#lost">Mark as lost…</a>{% endif %}
+</div>{% else %}<p class="pl-empty">Nothing here.</p>{% endfor %}
+</section>{% endfor %}
+</div>
+{% endblock %}
