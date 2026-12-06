@@ -387,6 +387,8 @@ def migrate(db):
     _crm_tables(db)  # leads and the pipeline (deals); owner, lead source and tags on customers
     from .assist import ensure_tables as _assist_tables
     _assist_tables(db)  # AI writing help: on or off, and the last summary of each customer
+    from .inbox import ensure_tables as _inbox_tables
+    _inbox_tables(db)  # incoming email (IMAP, read-only) on customers' pages
     _payrun_roster(db)
     from .terminals.store import ensure_schema as _card_terminal_schema
     _card_terminal_schema(db)  # POS card payments: terminal attempts, their history, split tenders

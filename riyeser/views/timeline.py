@@ -129,6 +129,14 @@ def contact_page(db, c, show="all"):
         when = (e["sent_at"] or e["created_at"] or "")[:19]
         items.append(dict(date=when[:10], sort=when.replace("T", " "), group="em", dot="em", short="@",
                           title=e["subject"], email=e, amount=None, link=None))
+    try:
+        received = db.execute("SELECT * FROM inbox_emails WHERE contact_id=? ORDER BY sent_at DESC LIMIT 200",
+                              (c["id"],)).fetchall()
+    except Exception:
+        received = []
+    for e in received:
+        items.append(dict(date=e["sent_at"][:10], sort=e["sent_at"], group="em", dot="em", short="@",
+                          title=e["subject"] or "(no subject)", inbound=e, amount=None, link=None))
     for fl in files_for(db, c):
         when = datetime.fromtimestamp(fl["when"]).strftime("%Y-%m-%d %H:%M:%S")
         items.append(dict(date=when[:10], sort=when, group="files", dot="file", short="F", title=fl["name"], file=fl,
@@ -147,7 +155,8 @@ def contact_page(db, c, show="all"):
                   and d["due_date"] and d["due_date"] < today)
     touch = [n["date"] for n in notes] + [p["date"] for p in pays if not p["voided"]] + \
         [d["date"] for d in docs if d["status"] != "void"] + \
-        [b["starts_at"][:10] for b in bks if b["starts_at"][:10] <= today and b["status"] not in ("cancelled",)]
+        [b["starts_at"][:10] for b in bks if b["starts_at"][:10] <= today and b["status"] not in ("cancelled",)] + \
+        [e["sent_at"][:10] for e in received]
     touch = [t for t in touch if t <= today]
     last = max(touch) if touch else None
     last_ago = (date.fromisoformat(today) - date.fromisoformat(last)).days if last else None
