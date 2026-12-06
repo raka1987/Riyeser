@@ -127,10 +127,12 @@
       },
       async createTeam(name, you, profile) { return ok(await sb.rpc('create_company', { company_name: name, your_name: you, profile: profile || {} })); },
       async requestJoin(code, you, note) {
-        // a person's own join code (JOIN-…) joins straight away; a Company ID or branch code asks to join
-        if (/^\s*JOIN-/i.test(code)) { const r = ok(await sb.rpc('join_with_person_code', { code: code.trim().toUpperCase(), your_name: you }));
-          if (r && r.status === 'invalid') throw new Error(r.message || 'That code isn\'t working. Ask for a new one.'); return r; }
-        return ok(await sb.rpc('request_join', { code, your_name: you, note: note || '' })); },
+        // every code asks to join (owner, 5 Dec 2026): a person's own join code (JOIN-…), a Company ID or a branch code;
+        // an owner or admin approves. A wrong code is an answer (status 'invalid'), so the database can count the tries.
+        const r = /^\s*JOIN-/i.test(code) ? ok(await sb.rpc('join_with_person_code', { code: code.trim().toUpperCase(), your_name: you }))
+          : ok(await sb.rpc('request_join', { code, your_name: you, note: note || '' }));
+        if (r && r.status === 'invalid') throw new Error(r.message || 'That code isn\'t working. Check it with the person who gave it to you.');
+        return r; },
       async myRequests() { return ok(await sb.rpc('my_join_requests')); },
       async inviteInfo(code) { return soft(sb.rpc('invite_info', { code })); },
       async formerMembers(ws) { return soft(sb.rpc('former_members', { ws })); },
@@ -151,6 +153,26 @@
       async personInviteEmail(ws, f) { return ok(await sb.rpc('person_invite_email', { ws, email: f.email, display_name: f.name, job_role: f.job, make_admin: !!f.admin, branch_ids: f.branches || [], programs: f.programs, levels: f.levels, extension: f.ext ? parseInt(f.ext, 10) : null, send: true })); },
       async personInviteResend(id, send) { return ok(await sb.rpc('person_invite_resend', { invite: id, send: send !== false })); },
       async usersLicences(ws) { return ok(await sb.rpc('users_licences', { ws })); },
+      // multi-shop (Control centre → Shops, People → Access): the server gives each person only their shops, costs only if allowed
+      async shopsOverview(ws, from, to) { return ok(await sb.rpc('shops_overview', { ws, day_from: from, day_to: to })); },
+      async shopsEvents(ws, from, to) { return ok(await sb.rpc('shops_events', { ws, day_from: from, day_to: to })); },
+      async shopsStock(ws) { return ok(await sb.rpc('shops_stock', { ws })); },
+      async accessOverview(ws) { return ok(await sb.rpc('access_overview', { ws })); },
+      // shop linking by code: the codes, the PCs asking to link and the rules (owners, admins, people who manage people)
+      async linkOverview(ws) { return ok(await sb.rpc('link_overview', { ws })); },
+      async shopsAct(ws, name, a) {
+        const map = { shopsAck: ['shops_ack', { ws, key: a.key }],
+          siteSave: ['site_save', { ws, site: a.id || null, code: a.code, name: a.name, kind: a.kind, timezone: a.timezone || null, day_end: a.dayEnd, company_name: a.companyName || null, why: a.why }],
+          groupSave: ['shop_group_save', { ws, structure: a.structure, pricing: a.pricing, why: a.why }],
+          pcJoin: ['site_device_join', { ws, device: a.id, site: a.site, role: a.role, this_pc: false }], pcLeave: ['site_device_remove', { ws, device: a.id, why: a.why }],
+          accessRoleSave: ['access_role_save', { ws, role: a.role, perms: a.perms, why: a.why }],
+          accessPersonSave: ['access_person_save', { ws, person: a.id, role: a.role, exceptions: a.exceptions || {}, all_shops: !!a.allShops, site_ids: a.sites || [], programs: a.programs, why: a.why }],
+          linkCodeNew: ['site_link_code_new', { ws, site: a.site, why: a.why }],
+          linkDecide: ['link_request_decide', { ws, request: a.id, accept: !!a.accept, matching: a.accept ? a.matching : null, reason: a.accept ? null : a.reason }],
+          linkSettingsSave: ['link_settings_save', { ws, password_on: !!a.passwordOn, password: a.password || null, why: a.why }] }[name];
+        if (!map) throw new Error('The Control centre can’t do that from here.');
+        const r = ok(await sb.rpc(map[0], map[1]));
+        return name === 'pcJoin' ? { handedOver: false, collects: true, site: r && r.site } : r; },
       async invitePreview(token) { return ok(await sb.rpc('invite_preview', { token })); },
       async acceptInvite(token, name) { return ok(await sb.rpc('accept_invite', { token, your_name: name || null })); },
       async setPersonAccess(ws, person, programs, levels) { ok(await sb.rpc('set_person_access', { ws, person, programs, levels })); },
@@ -194,6 +216,27 @@
         ok(await sb.auth.mfa.challengeAndVerify({ factorId: f.id, code }));
       },
       async unenrol(factorId) { ok(await sb.auth.mfa.unenroll({ factorId })); },
+      // Easier two-step sign-in (team-chat.sql "Easier two-step"; the emailed code through the two-step-email function)
+      async tsStatus() { return ok(await sb.rpc('two_step_status')); },
+      async tsTrust(token, label) { return ok(await sb.rpc('two_step_trust_device', { token, label })); },
+      async tsUseDevice(token) { return ok(await sb.rpc('two_step_use_device', { token })); },
+      async tsDeviceRemove(id) { return ok(await sb.rpc('two_step_device_remove', { device: id || null })); },
+      async tsBackupNew() { return ok(await sb.rpc('two_step_backup_new')); },
+      async tsUseBackup(code) { return ok(await sb.rpc('two_step_use_backup', { code })); },
+      async tsEmailSend() {
+        const s = ok(await sb.auth.getSession()).session;
+        const r = await fetch(`${CFG.supabaseUrl}/functions/v1/two-step-email/send`, { method: 'POST',
+          headers: { apikey: CFG.supabaseKey, 'Content-Type': 'application/json', ...(s ? { Authorization: `Bearer ${s.access_token}` } : {}) }, body: '{}' });
+        let j = {}; try { j = await r.json(); } catch { /* not JSON */ }
+        if (!r.ok) throw new Error(j.error || 'The email couldn’t be sent just now. Try again, or use your app or a backup code.');
+        return j;
+      },
+      async tsEmailVerify(code) { return ok(await sb.rpc('two_step_email_verify', { code })); },
+      async tsAlerts(ws) { return ok(await sb.rpc('two_step_alerts', { ws })); },
+      async tsAlertSeen(ws, id) { ok(await sb.rpc('two_step_alert_seen', { ws, alert: id })); },
+      async tsPolicyGet(ws) { return ok(await sb.rpc('two_step_policy_get', { ws })); },
+      async tsPolicySet(ws, p) { return ok(await sb.rpc('two_step_policy_set', { ws, admins_required: !!p.required, code_window_hours: Number(p.window), email_codes: !!p.email, why: p.why || '' })); },
+      async tsOff() { return ok(await sb.rpc('two_step_off')); },
       async licence(ws) { return ok(await sb.rpc('company_licence', { ws })); },
       async history(ws) { return ok(await sb.from('audit_log').select('id, at, actor, action, details').eq('workspace_id', ws).order('at', { ascending: false }).limit(200)); },
       async joinTeam(code, you) { return ok(await sb.rpc('join_team', { code, your_name: you })); },
@@ -405,6 +448,13 @@
     const ppl = [['u-me', 'You', 'owner', 101, 'owner'], ['u-sam', 'Sam Taylor', 'admin', 102, 'manager'], ['u-jordan', 'Jordan Lee', 'member', 201, 'staff'], ['u-alex', 'Alex Nguyen', 'member', 202, 'sales'],
       ['u-ana', 'Ana Ruiz', 'member', 103, 'bookkeeper']];
     const mfa = { on: true };
+    const ago0 = (m) => new Date(Date.now() - m * 60000).toISOString();
+    // easier two-step (made up): Sam's laptop is trusted, 7 backup codes left, and Alex signed in with an emailed code
+    const demoTs = { via: null, until: null, left: 7, madeAt: ago0(60 * 24 * 12),
+      devices: [{ id: 'td-sam-laptop', token: 'demo', label: 'Edge on Windows (office laptop)', created_at: ago0(60 * 24 * 9), expires_at: new Date(Date.now() + 21 * 864e5).toISOString(), last_code_at: ago0(60 * 30), last_used_at: ago0(60 * 26) }],
+      recent: [{ kind: 'backup_used', at: ago0(60 * 24 * 5), detail: { left: 7 } }, { kind: 'device_trusted', at: ago0(60 * 24 * 9), detail: {} }, { kind: 'backup_made', at: ago0(60 * 24 * 12), detail: {} }],
+      policy: { admins_required: true, code_window_hours: 8, email_codes: true, email_ready: true, updated_at: ago0(60 * 24 * 12), updated_by: 'You', without: [] },
+      alerts: [{ id: 701, at: ago0(95), user_id: 'u-alex', name: 'Alex Nguyen', kind: 'email_used' }] };
     const company = { name: 'Sample Plumbing', company_code: 'RIY-7K3M-Q2', legal_name: 'Sample Plumbing Pty Ltd', tax_number: '12 345 678 901', address: '4 Harbour Rd, Suva', phone: '330 1234', email: 'office@sample.test', country: 'Fiji', require_approval: true };
     const reqs = [{ id: 'r1', display_name: 'Mere Vula', email: 'mere@sample.test', branch_id: 'b-lau', note: 'New front desk at Lautoka', created_at: new Date(Date.now() - 25 * 60000).toISOString(), status: 'pending' }];
     const devs = [{ id: 'd1', user_id: 'u-me', device_name: 'Head office PC', platform: 'Windows', app_version: '1.7.0', last_seen: new Date(Date.now() - 2 * 60000).toISOString() },
@@ -645,6 +695,10 @@
         people: holders.filter((h) => h.kind === 'member').map((h) => ({ id: h.id, free: h.free, plans: ['business', 'pro'].filter((pl) => needs(h, pl)) })),
         tills: { included: 2, total: 2 }, devices: 3, extra_user_price: 5, billing: 'monthly' };
     };
+    let shopsDemo = null;
+    const demoView = () => { const d = demoShops(); if (AS === 'u-me' || !d.accessControl.people.some((p) => p.user_id === AS)) return AS === 'u-me' ? d.shops : { ...d.shops, sites: [], days: [], events: [], stock: [], devices: [], me: { role: 'cashier', perms: {}, all_shops: false, manage: false } };
+      const { viewing, ...v } = window.RiyeserCC.shopsAs(d.shops, d.accessControl, AS); return v; };
+    const demoShops = () => { if (!shopsDemo) { shopsDemo = window.RiyeserCC.sampleShops(Date.now(), ppl.map((q) => ({ id: q[0], name: q[1], role: q[2] }))); shopsDemo.pcs = devs; } return shopsDemo; };
     const reply = (ch, from, body, ms) => setTimeout(() => { const m = msg(ch, from, body, 0); m.created_at = new Date().toISOString(); msgs.push(m); listener && listener(m); }, ms);
     return {
       demo: true,
@@ -689,6 +743,14 @@
       async personInviteResend(id, send) { const c = demoInv.find((x) => x.id === id); if (c && send !== false) c.sent_count = (c.sent_count || 0) + 1; if (c) c.expires_at = new Date(Date.now() + 7 * 864e5).toISOString();
         return { id, link: 'https://riyeser.com/link/?invite=demo-link-not-real', emailed: send !== false, expires_at: c && c.expires_at }; },
       async usersLicences() { return demoSeats(); },
+      // multi-shop in the demo: made-up shops, sales and stock (control-centre.js sampleShops), changed in memory only
+      // as the person the demo is opened as (?demo&as=u-alex: Alex Nguyen, an area manager at Suva and the kiosk)
+      async shopsOverview() { const v = demoView(); return { ...v, events: undefined, stock: undefined }; },
+      async shopsEvents() { return demoView().events; }, async shopsStock() { return demoView().stock; },
+      async accessOverview() { const d = demoShops(); const v = demoView(); return AS === 'u-me' ? d.accessControl : { ...d.accessControl, me: { ...v.me, owner_level: false },
+        people: v.me.manage ? d.accessControl.people : d.accessControl.people.filter((p) => p.user_id === AS), history: v.me.manage ? d.accessControl.history : [] }; },
+      async shopsAct(_w, name, a) { return window.RiyeserCC.demoShopsAct(demoShops(), name, a, { me: AS }); },
+      async linkOverview() { return AS === 'u-me' ? demoShops().link : null; },
       async invitePreview() { return { status: 'ok', company_name: 'Sample Plumbing', display_name: 'You', email: 'y•••@example.com' }; },
       async acceptInvite() { return { status: 'member', company_name: 'Sample Plumbing' }; },
       async setPersonAccess(_w, person, programs, levels) { demoAcc[person] = { ...(demoAcc[person] || {}), programs, levels }; },
@@ -705,8 +767,50 @@
       async enrol() { return { id: 'f1', secret: 'JBSWY3DPEHPK3PXP', qr: 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 21 21"><rect width="21" height="21" fill="#fff"/>' + [...Array(120)].map((_, i) => `<rect x="${(i * 7) % 21}" y="${Math.floor(i * 7 / 21) % 21}" width="1" height="1"/>`).join('') + '<rect x="0" y="0" width="7" height="7" fill="none" stroke="#000"/><rect x="14" y="0" width="7" height="7" fill="none" stroke="#000"/><rect x="0" y="14" width="7" height="7" fill="none" stroke="#000"/></svg>') }; },
       async verifyCode(_f, code) { if (!/^\d{6}$/.test(code)) throw new Error('That code isn\'t right. Check the 6 numbers in your authenticator app.'); mfa.on = true; },
       async stepUp(code) { if (!mfa.on) throw new Error('Enable two-factor authentication first (Settings, Sign-in and security).');
-        if (code !== '123456') throw new Error('That code isn\'t right. In the demo, the code is 123456.'); },
+        if (code !== '123456') throw new Error('That code isn\'t right. In the demo, the code is 123456.'); demoTs.via = null; },
       async unenrol() { mfa.on = false; },
+      // easier two-step in the demo: made-up trusted devices, backup codes and sign-in rules, kept in memory only.
+      // The app code is 123456, a backup code demo2-codes (any xxxxx-xxxxx works once), the emailed code 246810.
+      async tsStatus() {
+        const ts = demoTs; const w = ts.policy.code_window_hours;
+        return { app: mfa.on, aal: mfa.on && !ts.via ? 'aal2' : 'aal1', via: ts.via, strict: mfa.on && !ts.via, until: ts.until, password: true,
+          rules: { window_hours: w, email_codes: ts.policy.email_codes, required: AS === 'u-me' || AS === 'u-sam' ? ts.policy.admins_required : false },
+          can_turn_off: !((AS === 'u-me' || AS === 'u-sam') && ts.policy.admins_required), email_available: ts.policy.email_codes,
+          backup: { left: mfa.on ? ts.left : 0, made_at: ts.madeAt }, devices: mfa.on ? ts.devices.map((d) => ({ ...d })) : [], recent: ts.recent.slice() };
+      },
+      async tsTrust(token, label) {
+        const d = demoTs.devices.find((x) => x.token === token);
+        if (d) { d.last_code_at = new Date().toISOString(); d.last_used_at = d.last_code_at; return { id: d.id, expires_at: d.expires_at }; }
+        const n = { id: 'td-' + Date.now(), token, label, created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 30 * 864e5).toISOString(), last_code_at: new Date().toISOString(), last_used_at: new Date().toISOString() };
+        demoTs.devices.unshift(n); demoTs.recent.unshift({ kind: 'device_trusted', at: n.created_at, detail: { label } }); return { id: n.id, expires_at: n.expires_at };
+      },
+      async tsUseDevice(token) {
+        const d = demoTs.devices.find((x) => x.token === token); const w = demoTs.policy.code_window_hours;
+        if (!d) return { ok: false, why: 'not_trusted' }; if (!w) return { ok: false, why: 'every_time' };
+        const until = new Date(Date.parse(d.last_code_at) + w * 3600e3).toISOString(); if (Date.parse(until) <= Date.now()) return { ok: false, why: 'window' };
+        d.last_used_at = new Date().toISOString(); return { ok: true, until, id: d.id };
+      },
+      async tsDeviceRemove(id) { const n = demoTs.devices.length; demoTs.devices = id ? demoTs.devices.filter((d) => d.id !== id) : []; demoTs.recent.unshift({ kind: 'device_removed', at: new Date().toISOString(), detail: {} }); return n - demoTs.devices.length; },
+      async tsBackupNew() { const abc = 'abcdefghjkmnpqrstuvwxyz23456789'; const one = () => [...Array(10)].map(() => abc[Math.floor(Math.random() * abc.length)]).join('').replace(/^(.{5})/, '$1-');
+        demoTs.left = 10; demoTs.madeAt = new Date().toISOString(); demoTs.recent.unshift({ kind: 'backup_made', at: demoTs.madeAt, detail: {} }); return { codes: ['demo2-codes', ...[...Array(9)].map(one)], made_at: demoTs.madeAt }; },
+      async tsUseBackup(code) { const c = String(code || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (c.length !== 10 || !demoTs.left) return { ok: false, error: 'That backup code isn’t right, or it has been used. Each code works once.' };
+        demoTs.left -= 1; demoTs.via = 'backup'; demoTs.until = new Date(Date.now() + 12 * 3600e3).toISOString(); demoTs.recent.unshift({ kind: 'backup_used', at: new Date().toISOString(), detail: { left: demoTs.left } });
+        return { ok: true, left: demoTs.left, until: demoTs.until }; },
+      async tsEmailSend() { if (!demoTs.policy.email_codes) throw new Error('Your business has turned email codes off. Use your app or a backup code.'); return { ok: true, to: `${me.email.slice(0, 1)}•••@${me.email.split('@')[1]}` }; },
+      async tsEmailVerify(code) { if (String(code || '').replace(/\D/g, '') !== '246810') return { ok: false, error: 'That code isn’t right. In the demo, the emailed code is 246810.' };
+        demoTs.via = 'email'; demoTs.until = new Date(Date.now() + 12 * 3600e3).toISOString(); demoTs.recent.unshift({ kind: 'email_used', at: new Date().toISOString(), detail: {} }); return { ok: true, until: demoTs.until }; },
+      async tsAlerts() { return demoTs.alerts.slice(); },
+      async tsAlertSeen(_w, id) { demoTs.alerts = demoTs.alerts.filter((a) => a.id !== id); },
+      async tsPolicyGet() { return { ...demoTs.policy, can_change: AS === 'u-me', can_change_now: AS === 'u-me' && mfa.on && !demoTs.via }; },
+      async tsPolicySet(_w, f) { if (AS !== 'u-me') throw new Error('Only the business’s owner can change the sign-in rules.');
+        if (demoTs.via || !mfa.on) throw new Error('To change the sign-in rules, type a code from your authenticator app first.');
+        if (String(f.why || '').trim().length < 3) throw new Error('Say why you’re changing it (a few words). It goes in the history.');
+        const was = { ...demoTs.policy }; Object.assign(demoTs.policy, { admins_required: !!f.required, code_window_hours: Number(f.window), email_codes: !!f.email, updated_at: new Date().toISOString(), updated_by: 'You' });
+        dlog('two_step.policy', { admins_required: { was: was.admins_required, now: demoTs.policy.admins_required }, code_window_hours: { was: was.code_window_hours, now: demoTs.policy.code_window_hours }, email_codes: { was: was.email_codes, now: demoTs.policy.email_codes }, why: String(f.why).trim() });
+        return this.tsPolicyGet(); },
+      async tsOff() { if ((AS === 'u-me' || AS === 'u-sam') && demoTs.policy.admins_required) throw new Error('Your business needs two-step sign-in for owners and admins, so it stays on. The owner can change that under Security → Sign-in rules.');
+        mfa.on = false; demoTs.devices = []; demoTs.left = 0; demoTs.via = null; demoTs.recent.unshift({ kind: 'two_step_off', at: new Date().toISOString(), detail: {} }); return { off: true }; },
       async licence() { const d = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
         return { modules: { basic: { status: 'active', active: true, paid_until: d(200), days_left: 200 }, plus: { status: 'trial', active: true, trial_ends: d(10), days_left: 10 },
           payroll: { status: 'ended', active: false }, pos: { status: 'trial', active: true, trial_ends: d(10), days_left: 10 }, bookings: { status: 'trial', active: true, trial_ends: d(10), days_left: 10 },
@@ -939,10 +1043,13 @@
     allChans: [], archived: [], leftChans: [], cprefs: {}, cprefsOff: false };
   const JOBS = [['manager', 'Manager'], ['bookkeeper', 'Bookkeeper'], ['sales', 'Sales'], ['payroll', 'Payroll'], ['staff', 'Staff'], ['readonly', 'Read-only']];
   const isAdmin = () => !!S.team && (S.team.role === 'owner' || S.team.role === 'admin');
+  // multi-shop: someone People → Access lets see takings and reports (or manage people) opens Management at Shops only
+  const canShops = () => !!S.team && !isAdmin() && !!(S.myAccess && S.myAccess.perms && (S.myAccess.perms.reports || S.myAccess.perms.people));
+  const canMgmt = () => isAdmin() || canShops();
   // Only the owner sees what the business pays (prices, the plan and billing). Admins run the team, not the bill.
   const isOwner = () => !!S.team && S.team.role === 'owner';
   // Owners and admins need two-step sign-in before their admin powers work (the database checks this too).
-  const needs2step = () => isAdmin() && S.aal !== 'aal2';
+  const needs2step = () => canMgmt() && !(S.aal === 'aal2' || !!S.grant) && !(S.tsPolicy && S.tsPolicy.admins_required === false && S.mfaOn === false);
   const jobName = (j) => (JOBS.find((x) => x[0] === j) || [j, j === 'owner' ? 'Owner' : 'Staff'])[1];
   const nameOf = (uid) => (S.people.find((p) => p.user_id === uid) || {}).display_name || (S.former && S.former[uid] ? `${S.former[uid]} (left)` : 'Someone who left');
   const isGeneral = (c) => !!c && c.kind === 'channel' && c.name === 'general';
@@ -980,6 +1087,7 @@
   const pwScore = (pw) => { let n = 0; if (pw.length >= 8) n++; if (pw.length >= 12) n++; if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) n++; if (/\d/.test(pw)) n++; if (/[^A-Za-z0-9]/.test(pw)) n++; return pw.length < 8 ? 0 : Math.min(4, Math.max(1, n - 1)); };
   function gate(mode = 'in', note = '', email = '', keep = {}) {
     Mgmt.reset(); document.documentElement.classList.remove('oncall');   // signed out: Management locks
+    S.grant = null; S.grantUntil = null; S.ts = null; S.tsPolicy = null;
     const join = params.get('join');
     const joining = !!(join || params.get('invite'));
     const up = mode === 'up';
@@ -1229,7 +1337,7 @@
       <div class="or">Joining someone else's business?</div>
       <button type="button" class="btn w" id="tojoin">Join with their code</button>`;
     const myName = md.you || (S.user && S.user.user_metadata && S.user.user_metadata.full_name) || '';
-    const joinForm = `<form id="jf" novalidate><h1 id="jfh">Join someone's business</h1><p>Type the code they gave you. A personal join code (like JOIN-T8VA-2QHK) gets you in straight away. A Company ID (like RIY-7K3M-Q2) asks them to approve you.</p>
+    const joinForm = `<form id="jf" novalidate><h1 id="jfh">Join someone's business</h1><p>Type the code they gave you: a personal join code (like JOIN-T8VA-2QHK), a Company ID (like RIY-7K3M-Q2) or a branch code. It sends them a request to join, and an owner or admin approves you.</p>
         <label class="f"><span>Their code</span><input name="code" value="${esc(join)}" required autocapitalize="characters" placeholder="JOIN-… or RIY-…"></label>
         <label class="f"><span>Your name, as they'll see it</span><input name="you" required maxlength="60" autocomplete="name" value="${esc(myName)}"></label><div id="jferr"></div>
         <label class="f"><span>A note for them (optional)</span><input name="note" maxlength="300" placeholder="e.g. New at the Lautoka front desk"></label>
@@ -1321,18 +1429,28 @@
   // At sign-in, when it's turned on: the 6-number code from the authenticator app.
   async function codeScreen(note = '') {
     $app.className = 'acct'; document.title = 'Riyeser'; tabIcon(false);
+    if (!S.ts) await tsLoad();   // what this sign-in may use: the code window, backup codes, an emailed code
     $app.innerHTML = `<div class="gate"><form class="gcard" id="cs">
       <div class="glogo">${wordmark()}</div>
-      <h1>🔐 Enter your code</h1><p>Open your authenticator app and type the 6 numbers shown for Riyeser.</p>${note}
-      <label class="f"><span>Code</span><input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required class="dpn"></label>
-      <button class="btn p w">Continue</button>
-      <div class="alt">Lost your phone? Ask your company's owner, or Riyeser support, to reset it. · <button type="button" class="linkbtn" id="so">Sign out</button></div></form></div>`;
-    $app.querySelector('input').focus();
+      <h1>🔐 Enter your code</h1><p data-ts-say data-app="Open your authenticator app and type the 6 numbers shown for Riyeser." data-backup="Type one of the backup codes you saved. Each one works once." data-email="Type the 6 numbers from the email Riyeser sent you.">Open your authenticator app and type the 6 numbers shown for Riyeser.</p>${note}
+      ${codeBoxHtml('cs')}
+      <button class="btn p w" id="csgo">Continue</button>
+      <div class="alt">No phone and no backup codes? Ask your business’s owner, or Riyeser Support, to reset it. · <button type="button" class="linkbtn" id="so">Sign out</button></div></form></div>`;
+    const box = wireCodeBox($app, 'cs');
+    $app.querySelector('#cscode').focus();
     $app.querySelector('#so').onclick = async () => { await api.signOut(); gate(); };
     $app.querySelector('#cs').onsubmit = async (e) => {
-      e.preventDefault();
-      try { const f = (await api.factors())[0]; await api.verifyCode(f.id, String(new FormData(e.target).get('code')).trim()); await start(); }
-      catch (err) { codeScreen(`<div class="err">${esc(plainError(err))}</div>`); }
+      e.preventDefault(); const go = $app.querySelector('#csgo'); go.disabled = true;
+      try {
+        if (box.mode() === 'app') {
+          if (!/^\d{6}$/.test(box.code())) throw new Error('Type the 6 numbers your authenticator app shows.');
+          const f = (await api.factors())[0]; await api.verifyCode(f.id, box.code()); S.aal = 'aal2'; await TS.afterCode(box.trust());
+        } else await box.other();
+        await start();
+      } catch (err) {
+        go.disabled = false; const old = $app.querySelector('#cserr'); if (old) old.remove();
+        go.insertAdjacentHTML('beforebegin', `<div class="err" id="cserr" role="alert">${esc(plainError(err))}</div>`); box.focus();
+      }
     };
   }
 
@@ -1340,7 +1458,7 @@
   async function security() {
     const facs = await api.factors().catch(() => []); const on = facs.length > 0;
     // Turned on since this page signed in (on another device or tab): one code brings this page up to date.
-    if (on && S.aal !== 'aal2') {
+    if (on && !twoOk()) {
       modal(`<h3>🔐 Two-step sign-in is on</h3><p>It was turned on for your account after this page signed in. Type the 6 numbers your authenticator app shows to use it here.</p>
         <form id="vf"><input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required class="dpn" aria-label="6-number code"><div id="vferr"></div>
         <div class="mfoot"><button type="button" class="btn" id="cl">Later</button><button class="btn p">Continue</button></div></form>`, (d, close) => {
@@ -1353,7 +1471,8 @@
       });
       return;
     }
-    if (on) {
+    if (on && (await tsLoad())) { S.mfaOn = true; setNav('signin'); return; }   // Settings → Sign-in and security
+    if (on) {   // an older database: the box as before
       modal(`<h3>🔐 Two-step sign-in is on</h3><p>Signing in needs your password and a code from your authenticator app. That stops someone who learns your password.</p>
         ${isAdmin() ? '<p><b>As an owner or admin you need it</b> to approve people, change access and see the history.</p>' : ''}
         <div class="mfoot"><button class="btn" id="off" style="margin-right:auto;color:#b91c1c">Turn it off</button><button class="btn" id="tocpw">🔑 Change password</button><button class="btn p" id="cl">Done</button></div>`, (d, close) => {
@@ -1378,7 +1497,8 @@
       d.querySelector('#vf').onsubmit = async (e) => {
         e.preventDefault();
         try { await api.verifyCode(en.id, String(new FormData(e.target).get('code')).trim()); S.aal = 'aal2'; S.mfaOn = true; close(); if (isAdmin()) Mgmt.begin();   // a code just typed: Management opens
-          await refreshCompany().catch(() => renderSide()); if (S.nav === 'settings' || S.nav === 'manage') renderMain();
+          await refreshCompany().catch(() => renderSide()); if (S.nav === 'settings' || S.nav === 'manage' || S.nav === 'signin') renderMain();
+          if (api.tsBackupNew && (await tsLoad())) { try { const r = await api.tsBackupNew(); await tsLoad(); if (S.nav === 'signin') renderMain(); return showBackupCodes(r.codes || [], { fresh: true }); } catch { /* the message below */ } }
           modal('<h3>✅ Two-step sign-in is on</h3><p>Next time you sign in, Riyeser asks for a code from your authenticator app.</p><div class="mfoot"><button class="btn p" id="cl">Done</button></div>', (dd, c2) => { dd.querySelector('#cl').onclick = c2; }); }
         catch (err) { tell(plainError(err)); }
       };
@@ -1404,6 +1524,7 @@
     'api_key.create': 'made an API key (Connections)', 'api_key.rename': 'renamed an API key', 'api_key.access': 'changed where an API key works', 'api_key.revoke': 'revoked an API key',
     'api_webhook.create': 'added a webhook', 'api_webhook.update': 'changed a webhook', 'api_webhook.rotate': 'made a new webhook secret', 'api_webhook.delete': 'deleted a webhook', 'api_inbox.retry': 'tried a post box item again',
     'support.reported': 'reported an issue to Riyeser', 'support.reopened': 'told Riyeser an issue is still happening', 'support.fixed': 'confirmed an issue is fixed',
+    'two_step.policy': 'changed the sign-in rules', 'two_step.email_code': 'signed in with an emailed code',
   };
   function histLine(h) {
     const d = h.details || {}; const v = (k) => (d[k] && typeof d[k] === 'object' && 'now' in d[k] ? d[k].now : d[k]);
@@ -1442,7 +1563,7 @@
     return Array.from({ length: Math.max(0, Number(n) || 0) }, () => ({ waiting: true }));
   }
   async function refreshCompany() {
-    [S.people, S.branches, S.teams, S.groups] = await Promise.all([api.people(S.team.id), api.branches(S.team.id), api.teams(S.user.id), api.ringGroups(S.team.id).catch(() => null)]);
+    [S.people, S.branches, S.teams, S.groups] = await Promise.all([api.people(S.team.id), api.branches(S.team.id), api.teams(S.user.id), api.ringGroups(S.team.id).catch(() => null), tsPolicyLoad()]);
     S.team = S.teams.find((t) => t.id === S.team.id) || S.team;
     S.requests = await loadRequests();
     renderSide(); if (S.home) renderHome();
@@ -1511,9 +1632,8 @@
     const field = (k, label, max = 120) => `<label class="f"><span>${label}</span><input name="${k}" value="${esc(t[k] || '')}" maxlength="${max}"${admin ? '' : ' readonly'}></label>`;
     modal(`<h3>${esc(t.name)}</h3>${justMade ? '<div class="ok">Your company is set up. Give your staff and branches the Company ID below: they ask to join, and you approve them.</div>' : ''}
       <div class="cid"><small>Company ID</small><span class="code" id="cidv">${esc(t.company_code || '')}</span><button class="btn sm" id="cpid">Copy</button></div>
-      <p class="muted small" style="margin:4px 0 14px">Everyone in the company, on every Riyeser program and PC, links with this ID. ${admin ? 'New people need your approval.' : ''}</p>
+      <p class="muted small" style="margin:4px 0 14px">Everyone in the company, on every Riyeser program and PC, links with this ID. ${admin ? 'Anyone who joins with a code (this ID, a branch code or a join code) needs an owner or admin to approve them.' : ''}</p>
       <form id="cof">${field('name', 'Business name', 80)}${field('tax_number', 'ABN / TIN / Tax ID', 40)}${field('address', 'Address', 300)}${field('phone', 'Phone', 40)}${field('email', 'Email')}${field('country', 'Country', 60)}
-      ${admin ? `<label class="opt sm"><input type="checkbox" name="require_approval"${t.require_approval ? ' checked' : ''}> New people need approval before they're in (recommended)</label>` : ''}
       ${lic && isOwner() ? `<h4 style="margin:16px 0 6px">Your plan</h4>${planHtml(lic)}
         <p class="muted small" style="margin:6px 0 0">Free forever: Riyeser Central, Invoices, PDF, Riyeser Documents and Riyeser Link Chat. To add programs or pay, use Billing on your Riyeser home page.</p>` : ''}
       ${admin && devs.length ? `<h4 style="margin:16px 0 6px">Linked PCs</h4><div class="devs">${devs.map((dv) => `<div><span><b>${esc(dv.device_name || 'A PC')}</b><small>${esc(nameOf(dv.user_id))} · ${esc(dv.platform || '')} · seen ${ago(dv.last_seen)}</small></span><button type="button" class="btn sm" data-unlink="${dv.id}">Unlink</button></div>`).join('')}</div>` : ''}
@@ -1524,7 +1644,6 @@
         try { await api.unlinkDevice(b.dataset.unlink); b.closest('div').remove(); } catch (err) { tell(plainError(err)); } });
       d.querySelector('#cof').onsubmit = async (e) => { e.preventDefault(); if (!admin) return close();
         const f = new FormData(e.target); const pr = Object.fromEntries(['name', 'tax_number', 'address', 'phone', 'email', 'country'].map((k) => [k, String(f.get(k) || '')]));
-        pr.require_approval = !!f.get('require_approval');
         try { await api.updateCompany(t.id, pr); await refreshCompany(); close(); } catch (err) { tell(plainError(err)); } };
     });
   }
@@ -1538,7 +1657,10 @@
     // S4: everything that doesn't depend on something else goes together
     [S.people, all, S.unread, , S.features, S.branches, S.requests, S.groups] = await Promise.all([api.people(S.team.id), api.channels(S.team.id), api.unread(S.team.id), loadPrefs(),
       api.features(S.team.id).catch(() => ({ calls: false })), api.branches(S.team.id).catch(() => []), loadRequests(), api.ringGroups(S.team.id).catch(() => null),
-      api.formerMembers(S.team.id).catch(() => null).then((r) => { S.former = Object.fromEntries((r || []).map((x) => [x.user_id, x.display_name])); })]);
+      api.formerMembers(S.team.id).catch(() => null).then((r) => { S.former = Object.fromEntries((r || []).map((x) => [x.user_id, x.display_name])); }),
+      // what People → Access lets this person do (multi-shop): null on an older database
+      (api.accessOverview && !['owner', 'admin'].includes(S.team.role) ? api.accessOverview(S.team.id).catch(() => null) : Promise.resolve(null)).then((a) => { S.myAccess = a && a.me ? a.me : null; }),
+      tsPolicyLoad(), S.ts ? null : tsLoad(), api.factors().then((f) => { S.mfaOn = f.length > 0; }).catch(() => {})]);   // easier two-step: the business's sign-in rules and mine
     splitChans(all);
     Calls.listen();
     const first = S.chans.find(isGeneral) || S.chans[0];
@@ -2359,6 +2481,7 @@
   // On a phone, one screen at a time, with Chats · Calls · People · Settings along the bottom.
   const ic = (n) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${IC[n] || ''}</svg>`;
   const IC = {
+    print: '<path d="M7 9V4h10v5"/><rect x="4" y="9" width="16" height="8" rx="2"/><path d="M7 14h10v6H7z"/>', download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
     home: '<path d="M3 11 12 4l9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/>', chat: '<path d="M4 5h16v11H9l-5 4z"/>',
     phone: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a1 1 0 0 1-1 1A16 16 0 0 1 4 5a1 1 0 0 1 1-1z"/>',
     video: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3z"/>', users: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6"/><path d="M16 4.5a3 3 0 0 1 0 6M18 14c2 .8 3 2.8 3 6"/>',
@@ -2577,7 +2700,7 @@
   const Mgmt = (() => {
     const IDLE = 15 * 60000; let last = 0; let fake = null; let timer = null;
     const now = () => fake || Date.now();
-    const open = () => !!last && isAdmin() && now() - last < IDLE;
+    const open = () => !!last && canMgmt() && now() - last < IDLE;
     const inside = () => S.nav === 'manage' || S.nav === 'rings' || S.view === 'phones' || S.view === 'connections' || !!document.querySelector('.modal[data-mgmt]');
     function touch() { if (open() && inside()) last = now(); }
     function lock() {
@@ -2604,19 +2727,207 @@
   }
   async function unlockBox(then) {
     const facs = await api.factors().catch(() => []);
-    if (!facs.length) return security();   // no two-step sign-in yet: setting it up is the only step
-    modal(`<h3>${ic('lock')} Management is locked</h3><p>Type the 6 numbers your authenticator app shows for Riyeser. It locks again after 15 minutes without use.</p>
-      <form id="mguf"><input name="code" id="mgucode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required class="dpn" aria-label="6-number code">
-      ${DEMO ? '<p class="muted small mghint">Demo: the code is <b>123456</b>.</p>' : ''}<p class="ferr" id="mguerr" role="alert" hidden></p>
+    if (!facs.length) { S.mfaOn = false; if (optionalNoApp()) { Mgmt.begin(); renderTop(); if (then) then(); return; } return security(); }   // no two-step sign-in yet: setting it up is the only step (unless the owner made it optional)
+    // a trusted browser inside its window: no code (Riyeser's server checks the window)
+    if (TS.mine() && (await TS.tryDevice())) { Mgmt.begin(); renderTop(); phMsg(`Unlocked: this ${thisKind()} is trusted.`, 'ok'); if (then) then(); return; }
+    if (!S.ts) await tsLoad();
+    modal(`<h3>${ic('lock')} Management is locked</h3><p data-ts-say data-app="Type the 6 numbers your authenticator app shows for Riyeser. It locks again after 15 minutes without use." data-backup="Type one of your backup codes. Each one works once." data-email="Type the 6 numbers from the email Riyeser sent you. It locks again after 15 minutes without use.">Type the 6 numbers your authenticator app shows for Riyeser. It locks again after 15 minutes without use.</p>
+      <form id="mguf">${codeBoxHtml('mgu')}<p class="ferr" id="mguerr" role="alert" hidden></p>
       <div class="mfoot"><button type="button" class="btn" id="cl">Cancel</button><button class="btn p" id="mgugo">Unlock</button></div></form>`, (d, close) => {
       // The owner: nothing may show behind this box. It covers the whole page until the code is typed (Cancel, too,
       // goes back to a page that was already showing; clicking beside it does nothing).
       d.classList.add('mglock'); d.onclick = null;
-      d.querySelector('#cl').onclick = close; d.querySelector('#mgucode').focus();
+      d.querySelector('#cl').onclick = close; d.querySelector('#mgucode').focus(); const box = wireCodeBox(d, 'mgu');
       d.querySelector('#mguf').onsubmit = async (e) => { e.preventDefault(); const err = d.querySelector('#mguerr');
-        try { await Mgmt.unlock(d.querySelector('#mgucode').value); close(); renderTop(); if (then) then(); }
-        catch (x) { err.textContent = plainError(x); err.hidden = false; d.querySelector('#mgucode').select(); } };
+        try {
+          if (box.mode() === 'app') { await Mgmt.unlock(box.code()); await TS.afterCode(box.trust()); } else { await box.other(); Mgmt.begin(); tsAfterNote(); }
+          close(); renderTop(); if (then) then();
+        } catch (x) { err.textContent = plainError(x); err.hidden = false; box.focus(); } };
     });
+  }
+
+  // ---- Easier two-step sign-in (owner, 5 Dec 2026): "Trust this browser", backup codes, an emailed code, the owner's
+  // sign-in rules and your own Settings → Sign-in and security page. Riyeser's server decides every time (team-chat.sql,
+  // "Easier two-step"): a trusted browser only skips the code inside the window the business chose since a real code was
+  // last typed on it, and billing, owner level and the sign-in rules still need a code from the app.
+  const WINDOWS = [[0, 'Every time'], [8, '8 hours'], [24, '1 day'], [168, '7 days']];
+  const windowName = (h) => (WINDOWS.find((w) => w[0] === Number(h)) || [0, `${h} hours`])[1];
+  const thisKind = () => (/Electron/.test(navigator.userAgent) ? 'PC' : 'browser');
+  const TS = (() => {
+    const KEY = 'riyeser.twostep.device';   // { [person]: { token, id } }: this browser's trusted-device key (Riyeser keeps only its SHA-256)
+    const all = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { return {}; } };
+    const put = (o) => { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch { /* private window: not remembered */ } };
+    const mine = () => (S.user ? all()[S.user.id] || null : null);
+    const forget = () => { const o = all(); if (S.user) delete o[S.user.id]; put(o); };
+    const key = () => { const b = new Uint8Array(32); crypto.getRandomValues(b); return [...b].map((x) => x.toString(16).padStart(2, '0')).join(''); };
+    function label() {
+      const ua = navigator.userAgent;
+      const br = /Electron/.test(ua) ? 'Riyeser app' : /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'A browser';
+      const os = /iPhone|iPad/.test(ua) ? 'iPhone or iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : '';
+      return `${br}${os ? ` on ${os}` : ''}`;
+    }
+    // Signed in with the password: does this browser's trust unlock it without a code? (the server checks the window)
+    async function tryDevice() {
+      const m = mine(); if (!m || !api.tsUseDevice) return false;
+      try {
+        const r = await api.tsUseDevice(m.token);
+        if (r && r.ok) { S.grant = 'device'; S.grantUntil = r.until; return true; }
+        if (r && r.why === 'not_trusted') forget();
+      } catch { /* an older database: a code, as before */ }
+      return false;
+    }
+    // A real code (or a backup code) was just typed: trust this browser if asked; a trusted one's window starts again.
+    async function afterCode(trust) {
+      const m = mine(); if (!api.tsTrust || (!trust && !m)) return;
+      const token = m ? m.token : key();
+      try { const r = await api.tsTrust(token, label()); const o = all(); o[S.user.id] = { token, id: r && r.id }; put(o); }
+      catch { if (m) forget(); }
+    }
+    return { mine, forget, tryDevice, afterCode, label };
+  })();
+  const twoOk = () => S.aal === 'aal2' || !!S.grant;
+  // the owner made two-step optional for admins and this person hasn't turned it on: Management opens with the password
+  const optionalNoApp = () => !!S.tsPolicy && S.tsPolicy.admins_required === false && S.mfaOn === false;
+  async function tsLoad() { if (!api.tsStatus) return null; try { const r = await api.tsStatus(); S.ts = r && typeof r === 'object' && !Array.isArray(r) ? r : null; } catch { S.ts = null; } return S.ts; }
+  async function tsPolicyLoad() { if (!api.tsPolicyGet || !S.team) return null; try { const r = await api.tsPolicyGet(S.team.id); S.tsPolicy = r && typeof r === 'object' && !Array.isArray(r) ? r : null; } catch { S.tsPolicy = null; } return S.tsPolicy; }
+
+  // The code box: the app's 6 numbers, "Trust this browser for 30 days" (unless the business wants a code every time),
+  // "Use a backup code" and, once email sending is set up and the business allows it, "Email me a code".
+  function codeBoxHtml(p, { trust = true, intro = '' } = {}) {
+    const st = S.ts || {}; const w = Number(((st.rules || {}).window_hours) ?? 8); const hasApi = !!api.tsUseBackup && !!S.ts;   // an older database: just the app's code
+    return `<div class="ts-box" data-ts="${p}" data-mode="app">${intro}
+      <label class="f ts-app"><span>Code from your authenticator app</span><input name="code" id="${p}code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" class="dpn" aria-label="6-number code"></label>
+      <label class="f ts-bk" hidden><span>Backup code</span><input name="backup" id="${p}backup" autocomplete="off" spellcheck="false" autocapitalize="none" maxlength="12" class="dpn ts-bkin" placeholder="xxxxx-xxxxx" aria-label="Backup code"><small class="fhint">One of the 10 codes you saved when you turned two-step sign-in on. Each works once.</small></label>
+      <div class="ts-em" hidden><p class="ts-emnote" id="${p}emnote" role="status"></p><label class="f"><span>Code from the email</span><input name="ecode" id="${p}ecode" inputmode="numeric" autocomplete="one-time-code" maxlength="7" class="dpn" aria-label="6-number code from the email"></label></div>
+      ${trust && hasApi && w > 0 ? `<label class="ts-trust"><input type="checkbox" name="trust" id="${p}trust"><span><b>Trust this ${thisKind()} for 30 days</b><small>No code here for ${esc(windowName(w))} after each code you type. Only on a ${thisKind()} that's yours.</small></span></label>` : ''}
+      ${hasApi ? `<div class="ts-alts"><button type="button" class="linkbtn" data-ts-mode="backup">Use a backup code</button>${st.email_available ? '<button type="button" class="linkbtn" data-ts-mode="email">Can’t use your app? Email me a code</button>' : ''}<button type="button" class="linkbtn" data-ts-mode="app" hidden>Use my authenticator app</button></div>` : ''}
+      ${DEMO ? '<p class="muted small mghint">Demo: the app code is <b>123456</b>, a backup code is <b>demo2-codes</b>, the emailed code is <b>246810</b>.</p>' : ''}</div>`;
+  }
+  function wireCodeBox(root, p) {
+    const box = root.querySelector(`[data-ts="${p}"]`); if (!box) return null;
+    const q = (s) => box.querySelector(s);
+    const show = (mode) => {
+      box.dataset.mode = mode; q('.ts-app').hidden = mode !== 'app'; q('.ts-bk').hidden = mode !== 'backup'; q('.ts-em').hidden = mode !== 'email';
+      const t = q('.ts-trust'); if (t) t.hidden = mode === 'email';   // an emailed code never makes a device trusted
+      box.querySelectorAll('[data-ts-mode]').forEach((b) => { b.hidden = b.dataset.tsMode === mode; });
+      const f = q(mode === 'app' ? `#${p}code` : mode === 'backup' ? `#${p}backup` : `#${p}ecode`); if (f && !narrow()) f.focus();
+      const say = (box.closest('form, .mcard') || root).querySelector('[data-ts-say]'); if (say && say.dataset[mode]) say.textContent = say.dataset[mode];
+    };
+    box.querySelectorAll('[data-ts-mode]').forEach((b) => b.onclick = () => { show(b.dataset.tsMode); if (b.dataset.tsMode === 'email') sendEmailCode(box, p); });
+    return {
+      mode: () => box.dataset.mode, trust: () => !!(q(`#${p}trust`) || {}).checked, code: () => String(q(`#${p}code`).value || '').replace(/\s+/g, ''),
+      focus: () => { const f = q(box.dataset.mode === 'app' ? `#${p}code` : box.dataset.mode === 'backup' ? `#${p}backup` : `#${p}ecode`); if (f) f.select(); },
+      // a backup code or an emailed code (the app's code is checked by the caller, its own way). Returns how it was unlocked.
+      async other() {
+        if (box.dataset.mode === 'backup') {
+          const r = await api.tsUseBackup(q(`#${p}backup`).value);
+          if (!r || !r.ok) throw new Error((r && r.error) || 'That backup code isn’t right.');
+          S.grant = 'backup'; S.grantUntil = r.until; await TS.afterCode(!!(q(`#${p}trust`) || {}).checked);
+          S.afterNote = `Backup code used. ${r.left === 1 ? '1 backup code is' : `${r.left} backup codes are`} left.${r.left <= 3 ? ' Make new ones in Settings → Sign-in and security.' : ''}`;
+          return 'backup';
+        }
+        const r = await api.tsEmailVerify(q(`#${p}ecode`).value);
+        if (!r || !r.ok) throw new Error((r && r.error) || 'That code isn’t right.');
+        S.grant = 'email'; S.grantUntil = r.until; return 'email';
+      },
+    };
+  }
+  async function sendEmailCode(box, p) {
+    const n = box.querySelector(`#${p}emnote`); n.textContent = 'Sending a code to your email…';
+    try { const r = await api.tsEmailSend(); n.innerHTML = `We’ve emailed a code to <b>${esc(r.to || 'your email')}</b>. It works for 10 minutes. Not there? Check the junk folder. <button type="button" class="linkbtn" data-ts-resend>Send another</button>`; }
+    catch (e) { n.innerHTML = `<span class="ts-bad">${esc(plainError(e))}</span> <button type="button" class="linkbtn" data-ts-resend>Try again</button>`; }
+    const rs = n.querySelector('[data-ts-resend]'); if (rs) rs.onclick = () => sendEmailCode(box, p);
+  }
+  // Show S.afterNote (e.g. "Backup code used. 7 left.") once the page is up.
+  function tsAfterNote() { if (S.afterNote) { phMsg(esc(S.afterNote), S.afterNote.includes('Make new ones') ? 'warn' : 'ok'); S.afterNote = null; } }
+
+  // Something that needs a fresh code from the app (new backup codes, turning two-step off, the sign-in rules): ask for it, then go on.
+  function freshCode(why, then, { appOnly = false } = {}) {
+    modal(`<h3>${ic('shield')} Type a code first</h3><p>${esc(why)}</p><form id="fcf">${codeBoxHtml('fc', { trust: false })}<p class="ferr" id="fcerr" role="alert" hidden></p>
+      <div class="mfoot"><button type="button" class="btn" id="cl">Cancel</button><button class="btn p">Continue</button></div></form>`, (d, close) => {
+      d.querySelector('#cl').onclick = close; const box = wireCodeBox(d, 'fc');
+      d.querySelectorAll(appOnly ? '[data-ts-mode="email"], [data-ts-mode="backup"]' : '[data-ts-mode="email"]').forEach((b) => b.remove());   // an emailed code isn't enough for these (nor a backup code for the rules)
+      if (!narrow()) d.querySelector('#fccode').focus();
+      d.querySelector('#fcf').onsubmit = async (e) => { e.preventDefault(); const err = d.querySelector('#fcerr');
+        try {
+          if (box.mode() === 'app') { if (!/^\d{6}$/.test(box.code())) throw new Error('Type the 6 numbers your authenticator app shows.'); await api.stepUp(box.code()); S.aal = 'aal2'; await TS.afterCode(false); }
+          else await box.other();
+          close(); await then();
+        } catch (x) { err.textContent = plainError(x); err.hidden = false; box.focus(); } };
+    });
+  }
+  const needsFresh = (e) => /Type a code from your authenticator app|type a code from your authenticator app/.test(String((e && e.message) || e));
+
+  // ---- backup codes: shown once, to print or download
+  function showBackupCodes(codes, { fresh = false } = {}) {
+    const txt = `Riyeser backup codes for ${S.user.email || 'your account'}\nMade ${new Date().toLocaleString('en-AU')}\n\nEach code works once, when you can't use your authenticator app.\nKeep them somewhere safe, away from your phone.\n\n${codes.map((c, i) => `${String(i + 1).padStart(2, ' ')}. ${c}`).join('\n')}\n`;
+    modal(`<h3>${ic('shield')} Your backup codes</h3>
+      <p>${fresh ? 'Two-step sign-in is on. ' : ''}If you lose your phone, each of these codes lets you sign in <b>once</b>. Print them or save them somewhere safe, away from your phone. <b>This is the only time Riyeser shows them.</b></p>
+      <ol class="ts-codes" id="tscodes">${codes.map((c) => `<li><code>${esc(c)}</code></li>`).join('')}</ol>
+      <div class="ts-codebtns"><button class="btn" id="tsprint">${ic('print')} Print</button><button class="btn" id="tsdl">${ic('download')} Download</button><button class="btn" id="tscopy">Copy</button></div>
+      <p class="muted small">New codes replace these. Settings → Sign-in and security shows how many are left.</p>
+      <div class="mfoot"><button class="btn p" id="cl">I’ve saved them</button></div>`, (d, close) => {
+      d.querySelector('#cl').onclick = close; d.onclick = null;   // not closed by a stray click: they're shown once
+      d.querySelector('#tsdl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/plain' })); a.download = 'riyeser-backup-codes.txt'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); };
+      d.querySelector('#tscopy').onclick = async () => { try { await navigator.clipboard.writeText(txt); phMsg('Backup codes copied.', 'ok'); } catch { /* select them instead */ } };
+      d.querySelector('#tsprint').onclick = () => {
+        const w = window.open('', '_blank', 'width=640,height=720'); if (!w) return tell('Allow pop-ups to print, or use Download.');
+        w.document.write(`<!doctype html><title>Riyeser backup codes</title><style>body{font:15px/1.5 Segoe UI,Arial,sans-serif;margin:32px;color:#111}h1{font-size:20px}ol{columns:2;font:16px/2 Consolas,monospace}small{color:#555}</style><h1>Riyeser backup codes</h1><p>${esc(S.user.email || '')}<br><small>Made ${esc(new Date().toLocaleString('en-AU'))}. Each code works once.</small></p><ol>${codes.map((c) => `<li>${esc(c)}</li>`).join('')}</ol>`);
+        w.document.close(); w.focus(); w.print(); };
+    });
+  }
+  async function newBackupCodes(fresh = false) {
+    const go = async () => { const r = await api.tsBackupNew(); showBackupCodes(r.codes || [], { fresh }); await tsLoad(); if (S.nav === 'signin') renderMain(); };
+    try { await go(); } catch (e) { if (needsFresh(e)) freshCode('New backup codes replace the old ones. Type a code from your authenticator app (or a backup code) first.', () => go().catch((x) => tell(plainError(x)))); else tell(plainError(e)); }
+  }
+
+  // ---- Settings → Sign-in and security: methods, trusted devices, backup codes left, turning it off, help
+  const TS_EV = { device_trusted: 'Trusted a device', device_removed: 'Removed a trusted device', device_used: 'Signed in on a trusted device', backup_made: 'Made new backup codes',
+    backup_used: 'Used a backup code', email_sent: 'An email code was sent', email_used: 'Signed in with an emailed code', two_step_off: 'Turned two-step sign-in off', wrong_code: 'A wrong code was typed' };
+  const when = (t) => (t ? new Date(t).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '');
+  function signinHtml() {
+    const st = S.ts; const on = !!(st ? st.app : S.mfaOn); const mine = TS.mine();
+    if (!st) return `<div class="lk-set">${card('Two-step sign-in', `${setRow('shield', 'Two-step sign-in', twoOk() ? 'On: signing in needs a code from your authenticator app.' : 'Off. Turn it on so a stolen password isn\'t enough.', `<button class="btn sm" id="ts-manage">${twoOk() ? 'Manage' : 'Turn on'}</button>`)}
+      ${setRow('lock', 'Password', '', '<button class="btn sm" id="ts-pw">Change</button>')}`)}<p class="muted small">Reading your sign-in settings…</p></div>`;
+    const r = st.rules || {}; const w = Number(r.window_hours ?? 8); const left = (st.backup || {}).left || 0; const devs = st.devices || [];
+    const viaTxt = { device: `this ${thisKind()} is trusted${st.until ? `, until ${when(st.until)}` : ''}`, backup: 'a backup code', email: 'an emailed code' }[st.via] || (st.aal === 'aal2' ? 'your authenticator app' : 'your password only');
+    const tick = (ok, t, sub, right = '') => `<div class="ts-m"><span class="ts-mi ${ok ? 'on' : ''}">${ic(ok ? 'check' : 'x')}</span><span><b>${t}</b><small>${sub}</small></span>${right}</div>`;
+    const emailSub = st.email_available ? 'If you can’t use your app, Riyeser can email you a code. Your business’s owner and admins are told each time.'
+      : !r.email_codes ? 'Your business has turned email codes off.' : 'Not available yet: Riyeser hasn’t switched on instant email sending.';
+    return `<div class="lk-set ts-page">
+      ${card('Two-step sign-in', `<div class="ts-head"><span class="ts-badge ${on ? 'on' : 'off'}">${ic('shield')}${on ? 'On' : 'Off'}</span>
+          <p>${on ? 'Signing in needs your password <b>and</b> something only you have. That stops someone who learns your password.' : 'Only your password protects your account. Turn two-step sign-in on so a stolen password isn’t enough.'}</p></div>
+        ${on ? `<div class="ts-ms">${tick(true, 'Authenticator app', 'Microsoft Authenticator, Google Authenticator or similar on your phone. Your main way in.')}
+          ${tick(left > 0, `Backup codes: ${left} of 10 left`, left ? `For when your phone isn’t to hand. Made ${when((st.backup || {}).made_at)}.` : 'None yet. Make some now, in case you lose your phone.', `<button class="btn sm" id="ts-bk">${left ? 'Make new codes' : 'Make codes'}</button>`)}
+          ${tick(!!st.email_available, 'Email code', emailSub)}</div>
+          <p class="ts-now">${ic('info')}<span>This sign-in was unlocked with ${esc(viaTxt)}.</span></p>` : ''}
+        <div class="ts-foot">${on ? (st.can_turn_off ? '<button class="btn" id="ts-off">Turn off two-step sign-in</button>' : `<span class="ts-req">${ic('lock')}Your business needs two-step sign-in for owners and admins, so it stays on.</span>`) : '<button class="btn p" id="ts-on">Turn on (2 minutes)</button>'}
+          <button class="btn" id="ts-pw">${ic('lock')} Change password</button></div>`, '', 'ts-main')}
+      ${on ? card('Trusted devices', `<p class="ts-p">${w > 0 ? `A trusted ${thisKind()} doesn’t ask for a code for <b>${esc(windowName(w))}</b> after each code you type there (your business’s choice). Trust lasts 30 days. Remove any you don’t use or don’t recognise.` : 'Your business asks for a code every time, so trusted devices don’t skip the code at the moment.'}</p>
+        ${devs.length ? `<ul class="ts-devs" role="list">${devs.map((d) => `<li class="ts-dev"><span class="ts-di">${ic('monitor')}</span><span class="ts-dt"><b>${esc(d.label)}${mine && mine.id === d.id ? ` <span class="ts-this">This ${thisKind()}</span>` : ''}</b>
+            <small>Trusted until ${esc(when(d.expires_at))}${d.last_used_at ? ` · last used ${esc(Date.now() - Date.parse(d.last_used_at) < 864e5 ? ago(d.last_used_at) : when(d.last_used_at))}` : ''}</small></span><button class="btn sm" data-ts-rm="${esc(d.id)}" aria-label="Remove ${esc(d.label)}">Remove</button></li>`).join('')}</ul>
+          ${devs.length > 1 ? '<div class="ts-foot"><button class="btn sm" id="ts-rmall">Remove all</button></div>' : ''}`
+        : `<div class="empty"><b>No trusted devices</b>Tick “Trust this ${thisKind()} for 30 days” when you type a code.</div>`}`, '', 'ts-devices') : ''}
+      ${on && (st.recent || []).length ? card('Recent activity', `<ul class="ts-act" role="list">${st.recent.slice(0, 8).map((e) => `<li><span>${esc(TS_EV[e.kind] || e.kind)}${e.kind === 'backup_used' && e.detail && e.detail.left != null ? ` (${e.detail.left} left)` : ''}</span><time>${esc(when(e.at))}</time></li>`).join('')}</ul>`) : ''}
+      ${card('Help', `<ul class="ts-help">
+        <li><b>Lost your phone?</b> Sign in with a backup code, then turn two-step sign-in off and on again with your new phone. No backup codes? Ask your business’s owner or Riyeser Support to reset it.</li>
+        <li><b>New phone?</b> Turn two-step sign-in off and on again, and scan the new QR code with the new phone.</li>
+        <li><b>Shared or public computer?</b> Don’t tick “Trust this ${thisKind()}”, and sign out when you finish.</li>
+        <li><b>Email code arrived you didn’t ask for?</b> Someone may know your password. Change it now and tell your business’s owner.</li></ul>`)}
+    </div>`;
+  }
+  function wireSignin(el) {
+    const on = (id, fn) => { const b = el.querySelector(id); if (b) b.onclick = fn; };
+    on('#ts-manage', security); on('#ts-on', security); on('#ts-pw', changePassword); on('#ts-bk', () => newBackupCodes(false));
+    on('#ts-off', async () => {
+      if (!(await ask('Without it, your password alone gets into your account. Your backup codes and trusted devices stop working too.', { title: 'Turn off two-step sign-in?', yes: 'Turn it off', danger: true }))) return;
+      const go = async () => { await api.tsOff(); S.aal = 'aal1'; S.mfaOn = false; S.grant = null; TS.forget(); Mgmt.lock(); await tsLoad(); renderSide(); renderMain(); phMsg('Two-step sign-in is off.', 'ok'); };
+      try { await go(); } catch (e) { if (needsFresh(e)) freshCode('To turn two-step sign-in off, type a code from your authenticator app (or a backup code) first.', () => go().catch((x) => tell(plainError(x)))); else tell(plainError(e)); }
+    });
+    const rm = async (id) => { try { await api.tsDeviceRemove(id); const m = TS.mine(); if (!id || (m && m.id === id)) TS.forget(); await tsLoad(); renderMain(); phMsg(id ? 'Removed. It asks for a code next time.' : 'Removed. Every device asks for a code next time.', 'ok'); } catch (e) { tell(plainError(e)); } };
+    el.querySelectorAll('[data-ts-rm]').forEach((b) => b.onclick = () => rm(b.dataset.tsRm));
+    on('#ts-rmall', async () => { if (await ask('Every trusted device asks for a code next time, this one too.', { title: 'Remove all trusted devices?', yes: 'Remove all' })) rm(null); });
+    if (!S.ts || Date.now() - (S.tsAt || 0) > 30000) { S.tsAt = Date.now(); tsLoad().then(() => { if (S.nav === 'signin' && document.getElementById('mview')) renderMain(); }); }
   }
 
   // ---- your look: Dark (navy/purple, the default), Light, or Match my computer, and an accent colour.
@@ -2890,7 +3201,7 @@
   // Refresh everything round the conversation (the list, the top bar, the tab bar, details).
   function renderSide() { if (!document.getElementById('lkshell')) return; renderTop(); renderTabs(); renderList(); renderRight(); chatTitle(); }
 
-  const TITLES = { chat: 'Chats', calls: 'Calls', people: 'People', devices: CALLS_ON ? 'My phone and devices' : 'My devices', settings: 'Settings', manage: 'Management', channels: 'Channels', rings: 'Ring groups' };
+  const TITLES = { chat: 'Chats', calls: 'Calls', people: 'People', devices: CALLS_ON ? 'My phone and devices' : 'My devices', settings: 'Settings', signin: 'Sign-in and security', manage: 'Management', channels: 'Channels', rings: 'Ring groups' };
   // ---- the top bar: logo, business, search, Calls and People, your status, you
   function renderTop() {
     const el = document.getElementById('lktop'); if (!el) return;
@@ -2929,7 +3240,7 @@
   // ---- the bottom tab bar on a phone
   function renderTabs() {
     const el = document.getElementById('lknav'); if (!el) return;
-    const un = unreadTotal(); const missed = missedNew(); const cur = S.nav === 'manage' || S.nav === 'devices' ? 'settings' : S.nav === 'channels' ? 'chat' : S.nav;
+    const un = unreadTotal(); const missed = missedNew(); const cur = S.nav === 'manage' || S.nav === 'devices' || S.nav === 'signin' ? 'settings' : S.nav === 'channels' ? 'chat' : S.nav;
     const tab = (k, icon, label, n = 0) => `<button data-nav="${k}"${cur === k ? ' class="on" aria-current="page"' : ''}>${ic(icon)}<span>${label}</span>${n ? `<b class="badge">${n}</b>` : ''}</button>`;
     el.innerHTML = tab('chat', 'chat', 'Chats', un) + (CALLS_ON ? tab('calls', 'phone', 'Calls', missed) : '') + tab('people', 'users', 'People') + tab('settings', 'cog', 'Settings');
     el.querySelectorAll('[data-nav]').forEach((b) => b.onclick = () => setNav(b.dataset.nav));
@@ -2997,7 +3308,7 @@
       ${statusHtml(false)}<div class="msep"></div>
       ${CALLS_ON ? `<button class="mi" id="um-phone">${ic('desk')}<span>My phone and devices</span></button>` : ''}
       <button class="mi" id="coset">${ic('cog')}<span>Settings</span></button>
-      ${isAdmin() ? `<button class="mi" id="um-mgmt">${ic(Mgmt.open() ? 'shield' : 'lock')}<span>Management<small>${Mgmt.open() ? 'Unlocked' : 'Locked: needs your code'}</small></span>${waiting ? `<span class="badge" title="${waiting} asking to join">${waiting}</span>` : ''}</button>` : ''}
+      ${canMgmt() ? `<button class="mi" id="um-mgmt">${ic(Mgmt.open() ? 'shield' : 'lock')}<span>${isAdmin() ? 'Management' : 'Shops'}<small>${Mgmt.open() ? 'Unlocked' : 'Locked: needs your code'}</small></span>${waiting ? `<span class="badge" title="${waiting} asking to join">${waiting}</span>` : ''}</button>` : ''}
       <button class="mi" id="um-help">${ic('help')}<span>Help</span></button>
       ${desk ? '' : `<button class="mi" id="tohome">${ic('back')}<span>Riyeser home</span></button>`}
       <button class="mi" id="out">${ic('out')}<span>Sign out</span></button>`;
@@ -3054,7 +3365,7 @@
   // Chat, Calls, People, My phone and devices, Settings, Management, Channels
   function setNav(k) {
     if (!CALLS_ON && (k === 'calls' || k === 'rings')) k = 'chat';
-    if ((k === 'manage' || k === 'rings') && !isAdmin()) k = 'settings';
+    if ((k === 'rings' && !isAdmin()) || (k === 'manage' && !canMgmt())) k = 'settings';
     S.nav = k; closePops(); if (k !== 'chat') S.details = false;
     if (k === 'calls') seeCalls();
     if (k === 'chat') { S.pane = narrow() ? 'list' : 'main'; } else S.pane = 'list';
@@ -3163,7 +3474,7 @@
     el.innerHTML = `<div class="lk-view" id="mview" data-view="${k}"><div class="lk-vtop"><h1>${esc(TITLES[k] || '')}</h1>
       <button class="lk-ib lk-vclose" id="vclose" aria-label="Back to chat" title="Back to chat">${ic('x')}</button></div>${viewHtml(k)}</div>`;
     el.querySelector('#vclose').onclick = () => setNav('chat');
-    el.querySelector('#mview').classList.toggle('cc-host', k === 'manage' && isAdmin() && Mgmt.open() && !(needs2step() && !S.mfaOn));
+    el.querySelector('#mview').classList.toggle('cc-host', k === 'manage' && canMgmt() && Mgmt.open() && !(needs2step() && !S.mfaOn));
     wireView(el); paneClasses();
   }
   function card(title, body, cls = '', id = '') { return `<section class="lk-card ${cls}"${id ? ` id="${id}"` : ''}>${title ? `<h3>${title}</h3>` : ''}${body}</section>`; }
@@ -3209,6 +3520,7 @@
         ${CALLS_ON ? card(`${ic('desk')} My desk phone`, '<div id="vdesk"><p class="muted">Loading…</p></div>') : '<div id="vdesk" hidden></div>'}${card(`${ic('monitor')} My PCs`, '<div id="vpcs"><p class="muted">Loading…</p></div>')}</div>`;
     }
     if (k === 'settings') return settingsHtml(me);
+    if (k === 'signin') return signinHtml();
     if (k === 'manage') return manageHtml();
     if (k === 'rings') return ringsHtml();
     return '';
@@ -3217,7 +3529,7 @@
   function settingsHtml(me) {
     const th = Theme.get(); const look = `${(THEMES.find((t) => t[0] === th.theme) || THEMES[0])[1]} · ${(ACCENTS.find((a) => a[0] === th.accent) || ACCENTS[0])[1].replace(' (Riyeser Link Chat)', '')}`;
     const np = 'Notification' in window ? Notification.permission : 'unsupported';
-    const desk = /Electron/.test(navigator.userAgent) || DEMO; const twoOn = S.aal === 'aal2';
+    const desk = /Electron/.test(navigator.userAgent) || DEMO; const twoOn = twoOk() || S.mfaOn === true;
     const role = S.team.role === 'owner' ? 'Owner' : S.team.role === 'admin' ? 'Admin' : jobName(me.job_role || 'staff');
     return `<div class="lk-set">
       ${card('', `<div class="lk-me"><span class="lk-av">${av(S.user.id, me.display_name || 'You', 'big')}${Presence.dot(S.user.id).replace('class="pd', 'class="pd pd-me')}</span>
@@ -3229,25 +3541,26 @@
         ${setRow('mute', 'Quiet chats', 'Mute a chat from its ⋯ menu: its messages won\'t add to your unread count.')}`)}
       ${card('Appearance', setRow('palette', 'Theme and colour', esc(look), '<button class="btn sm" id="set-look">Change</button>'))}
       ${card('Sign-in and security', `${needs2step() ? '<button class="mfa-nag" id="mfanag">🔐 Owners and admins need <b>two-step sign-in</b> to use Management. <u>Turn it on (2 minutes)</u></button>' : ''}
-        ${setRow('shield', 'Two-step sign-in', twoOn ? 'On: signing in needs a code from your authenticator app.' : 'Off. Turn it on so a stolen password isn\'t enough.', `<button class="btn sm" id="set-2fa">${twoOn ? 'Manage' : 'Turn on'}</button>`)}
+        ${setRow('shield', 'Two-step sign-in', twoOn ? `On: your authenticator app${S.ts && S.ts.backup ? `, ${S.ts.backup.left} backup code${S.ts.backup.left === 1 ? '' : 's'} left` : ''}${S.ts && (S.ts.devices || []).length ? `, ${S.ts.devices.length} trusted device${S.ts.devices.length === 1 ? '' : 's'}` : ''}.` : 'Off. Turn it on so a stolen password isn\'t enough.', `<button class="btn sm" id="set-2fa">${twoOn ? 'Manage' : 'Turn on'}</button>`)}
         ${setRow('lock', 'Password', '', '<button class="btn sm" id="set-pw">Change</button>')}`)}
       ${!CALLS_ON ? card('My devices', setRow('monitor', 'My PCs', 'The PCs and apps you\'re signed in on.', '<button class="btn sm" id="set-dev">Devices</button>')) : card('My phone and devices', setRow('desk', me.extension ? `Extension ${me.extension}` : 'No extension yet', 'Your desk phone, Do not disturb, and the PCs you\'re signed in on.', '<button class="btn sm" id="comyphone">My phone</button><button class="btn sm" id="set-dev">Devices</button>'))}
       ${CALLS_ON && isAdmin() && Array.isArray(S.groups) ? card('Phones &amp; calls', setRow('phone', 'Ring groups', `Who answers each branch number and group number (like Sales or Reception).${groupsToCheck().length ? ` <b>${groupsToCheck().length} to check.</b>` : ''}`, '<button class="btn sm" id="set-rg">Open</button>'), '', 'setcalls') : ''}
       ${card('Company', `${setRow('building', esc(S.team.name), `Company ID <b class="mono">${esc(S.team.company_code || '')}</b>`, `<button class="btn sm" id="inv">${ic('plus')} Invite people</button>${isAdmin() ? '' : '<button class="btn sm" id="set-co">Details</button>'}`)}
+        ${canShops() ? setRow(Mgmt.open() ? 'shield' : 'lock', 'Shops', 'Takings, reports and stock at the shops People → Access lets you see.', '<button class="btn sm" id="set-mgmt">Open</button>') : ''}
         ${isAdmin() ? setRow(Mgmt.open() ? 'shield' : 'lock', 'Management', `People, invitations, join requests, branches, security and history.${S.requests.length ? ` <b>${S.requests.length} waiting to join.</b>` : ''}`, '<button class="btn sm" id="set-mgmt">Open</button>') : ''}`)}
       ${card('Help', setRow('help', 'Riyeser Link Chat Help Centre', CALLS_ON ? 'Chat, calls and desk phones, step by step.' : 'Chat, step by step.', `<a class="btn sm" href="/help/link.html" target="_blank" rel="noopener">Open</a><button class="btn sm" id="set-help">Ask us</button>`))}
       <div class="lk-setfoot">${desk ? '' : `<button class="btn" id="tohome">${ic('back')} Riyeser home</button>`}<button class="btn" id="out">${ic('out')} Sign out</button></div></div>`;
   }
   // Management: locked until a fresh code; then every tool for the business. Owners and admins only.
   function manageHtml() {
-    if (!isAdmin()) return '';
+    if (!canMgmt()) return '';
     if (needs2step() && !S.mfaOn) return `<div class="lk-lockcard" id="mglocked">${ic('shield')}<h2>Enable two-factor authentication first</h2>
       <p>Management changes who can do what in ${esc(S.team.name)}, so it needs a code from an authenticator app on your phone as well as your password.</p>
       <button class="btn p" id="mg-setup">${ic('shield')} Enable two-factor authentication</button></div>`;
+    if (!Mgmt.open() && optionalNoApp()) Mgmt.begin();   // the owner made two-step optional and you haven't turned it on
     if (!Mgmt.open()) return `<form class="lk-lockcard" id="mglocked">${ic('lock')}<h2>Management is locked</h2>
-      <p>Type the 6 numbers your authenticator app shows for Riyeser. It locks again after 15 minutes without use.</p>
-      <input name="code" id="mgcode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required class="dpn" aria-label="6-number code">
-      ${DEMO ? '<p class="muted small mghint">Demo: the code is <b>123456</b>.</p>' : ''}<p class="ferr" id="mgerr" role="alert" hidden></p>
+      <p data-ts-say data-app="Type the 6 numbers your authenticator app shows for Riyeser. It locks again after 15 minutes without use." data-backup="Type one of your backup codes. Each one works once." data-email="Type the 6 numbers from the email Riyeser sent you. It locks again after 15 minutes without use.">Type the 6 numbers your authenticator app shows for Riyeser. It locks again after 15 minutes without use.</p>
+      ${codeBoxHtml('mg')}<p class="ferr" id="mgerr" role="alert" hidden></p>
       <button class="btn p" id="mgunlock">Unlock</button></form>`;
     // Unlocked: the Control centre (control-centre.js, the same layout as Riyeser Central). mountCc() fills it.
     return `<div class="cc-root" id="mgopen"><nav class="cc-nav" data-cc-navbox aria-label="Control centre"></nav>
@@ -3263,16 +3576,25 @@
   const ccPref = () => { try { return localStorage.getItem('riyeser.cc.view') || ''; } catch { return ''; } };
   async function loadCc() {
     const ws = S.team.id; const soft = (p) => p.catch(() => null);
-    const [devs, lic, hist, ls, relay, tix, acc, inv, seats] = await Promise.all([soft(api.devicesFull ? api.devicesFull(ws) : api.devices(ws)), soft(api.licence(ws)), soft(api.history(ws)), soft(api.linkStatus(ws)), soft(api.linkRelayStatus(ws)), soft(api.myTickets()),
+    const today = new Date(); const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const to = iso(today); const from = iso(new Date(Date.now() - 34 * 864e5)); const has = (f) => (api[f] ? true : false);
+    const [devs, lic, hist, ls, relay, tix, acc, inv, seats, shops, shopEvents, shopStock, accessCtl] = await Promise.all([soft(api.devicesFull ? api.devicesFull(ws) : api.devices(ws)), soft(api.licence(ws)), soft(api.history(ws)), soft(api.linkStatus(ws)), soft(api.linkRelayStatus(ws)), soft(api.myTickets()),
       soft(api.personAccess ? api.personAccess(ws) : Promise.resolve(null)), soft(api.personInvites ? api.personInvites(ws) : Promise.resolve(null)),
-      soft(api.usersLicences && isAdmin() ? api.usersLicences(ws) : Promise.resolve(null))]);
+      soft(api.usersLicences && isAdmin() ? api.usersLicences(ws) : Promise.resolve(null)),
+      soft(has('shopsOverview') ? api.shopsOverview(ws, from, to) : Promise.resolve(null)), soft(has('shopsEvents') ? api.shopsEvents(ws, from, to) : Promise.resolve(null)),
+      soft(has('shopsStock') ? api.shopsStock(ws) : Promise.resolve(null)), soft(has('accessOverview') ? api.accessOverview(ws) : Promise.resolve(null))]);
+    const link = await soft(has('linkOverview') ? api.linkOverview(ws) : Promise.resolve(null));
     if (isOwner() && S.billing === undefined) await loadBilling().catch(() => {});
-    if (S.team && S.team.id === ws) S.ccData = { ws, devs, lic, hist, ls, relay, tix, acc, inv, seats, at: Date.now() };
+    // easier two-step: the sign-in rules (Security → Sign-in rules) and emailed-code sign-ins to check (Needs you)
+    const [tsAlerts] = await Promise.all([soft(api.tsAlerts && isAdmin() ? api.tsAlerts(ws) : Promise.resolve(null)), tsPolicyLoad()]);
+    if (S.team && S.team.id === ws) S.ccData = { ws, devs, lic, hist, ls, relay, tix, acc, inv, seats, at: Date.now(), tsAlerts: Array.isArray(tsAlerts) ? tsAlerts : [],
+      shops: shops && Array.isArray(shops.sites) ? { ...shops, today: to, eventsFrom: from, events: Array.isArray(shopEvents) ? shopEvents : [], stock: Array.isArray(shopStock) ? shopStock : [] } : null,
+      accessCtl: accessCtl && Array.isArray(accessCtl.people) ? accessCtl : null, link: link && Array.isArray(link.codes) ? link : null };
   }
   function ccCtx() {
     const d = S.ccData || {};
-    return { host: 'web', chat: true, admin: isAdmin() && Mgmt.open(), owner: isOwner(), biz: true, online: navigator.onLine !== false && [d.devs, d.lic, d.hist].some((x) => x != null), loading: !S.ccData || S.ccData.ws !== S.team.id, locked: true,
-      viewPref: ccPref(), prices: { ...PRICE, ...Object.fromEntries(PLANS.flatMap((p) => p.mods.map((m) => [m, planPrice(p.id)]))) }, now: Date.now(), demo: DEMO, tools: mgToolsHtml(), notice: mgNoticeHtml() };
+    return { host: 'web', chat: true, admin: isAdmin() && Mgmt.open(), viewer: canShops() && Mgmt.open(), perms: (S.myAccess || {}).perms || null, accessRole: (S.myAccess || {}).role || '', owner: isOwner(), biz: true, online: navigator.onLine !== false && [d.devs, d.lic, d.hist].some((x) => x != null), loading: !S.ccData || S.ccData.ws !== S.team.id, locked: true,
+      viewPref: ccPref(), shops: !!(d.shops && (d.shops.sites || []).length), prices: { ...PRICE, ...Object.fromEntries(PLANS.flatMap((p) => p.mods.map((m) => [m, planPrice(p.id)]))) }, now: Date.now(), demo: DEMO, tools: mgToolsHtml(), notice: mgNoticeHtml() };
   }
   function ccModel() {
     const d = S.ccData || {}; const t = S.team; const me = personOf(S.user.id) || {}; const arr = (x) => (Array.isArray(x) ? x : null);
@@ -3296,6 +3618,8 @@
       invites: arr(d.inv) && d.inv.map((c) => { const open = !c.used_at && !c.cancelled_at && !!c.expires_at && new Date(c.expires_at).getTime() > Date.now();
         return { id: c.id, code: c.code || '', email: c.email || '', sent: c.sent_count || 0, name: c.display_name || '', job: c.job_role || 'staff', admin: !!c.make_admin, programs: arr(c.programs), at: c.created_at, expires: c.expires_at, usedAt: c.used_at || null, usedBy: c.used_by || null, cancelled: !!c.cancelled_at, open }; }),
       seats: d.seats && Array.isArray(d.seats.plans) ? d.seats : null,
+      shops: d.shops || null, shopsOff: !!S.ccData && !d.shops, accessControl: d.accessCtl || null, accessOff: !!S.ccData && !d.accessCtl, link: d.link || null,
+      twoStep: { policy: S.tsPolicy || null, alerts: d.tsAlerts || [], off: !!S.ccData && !S.tsPolicy },
     };
   }
   // This page's own tools, as tiles on the Control centre's Overview (the same ids as before, so every one is still there).
@@ -3334,20 +3658,26 @@
       reload: async () => { await refreshCompany().catch(() => {}); await loadCc(); },
       api: { setAccess: (f) => api.setAccess(S.team.id, f.id, f.job, f.admin, f.branches), removePerson: (f) => api.removePerson(S.team.id, f.id),
         decideJoin: (f) => api.decideJoin(f.id, !!f.approve, f.job, !!f.admin, f.branches || []), removePc: (f) => api.unlinkDevice(f.id),
-        personInvite: (f) => api.personInvite(S.team.id, f), personInviteCancel: (f) => api.personInviteCancel(f.id), personInviteEmail: api.personInviteEmail ? (f) => api.personInviteEmail(S.team.id, f) : null, personInviteResend: (f) => api.personInviteResend(f.id, f.send), setPersonAccess: (f) => api.setPersonAccess(S.team.id, f.id, f.programs, f.levels) },
+        personInvite: (f) => api.personInvite(S.team.id, f), personInviteCancel: (f) => api.personInviteCancel(f.id), personInviteEmail: api.personInviteEmail ? (f) => api.personInviteEmail(S.team.id, f) : null, personInviteResend: (f) => api.personInviteResend(f.id, f.send),
+        ...Object.fromEntries(['shopsAck', 'siteSave', 'groupSave', 'pcJoin', 'pcLeave', 'accessRoleSave', 'accessPersonSave', 'linkCodeNew', 'linkDecide', 'linkSettingsSave'].map((n) => [n, (f) => api.shopsAct(S.team.id, n, f)])), setPersonAccess: (f) => api.setPersonAccess(S.team.id, f.id, f.programs, f.levels),
+        twoStepPolicySave: async (f) => { await api.tsPolicySet(S.team.id, f); await Promise.all([tsPolicyLoad(), tsLoad()]); }, twoStepSeen: (f) => api.tsAlertSeen(S.team.id, f.id) },
       async own(name, data) {
         if (!Mgmt.open()) { renderMain(); return true; }
         if (name === 'lock') { Mgmt.lock(); return true; }
         if (name === 'link') { setNav('chat'); return true; }
         // plans, billing, programs and PCs live in Riyeser home (the Riyeser Link Chat program opens it in the browser)
         if (name === 'home') { if (/Electron/.test(navigator.userAgent)) window.open('https://riyeser.com/link/#cx-billing', '_blank', 'noopener'); else { S.home = true; renderHome(); Hist.move('home'); } return true; }
-        if (name === 'copy') { try { await navigator.clipboard.writeText(data.text || ''); phMsg(/^https:/.test(data.text || '') ? 'Invitation link copied.' : /^JOIN-/.test(data.text || '') ? 'Join code copied.' : 'Company ID copied.', 'ok'); } catch { /* select it instead */ } return true; }
+        if (name === 'copy') { try { await navigator.clipboard.writeText(data.text || ''); phMsg(data.what === 'link' ? 'Link code copied. Give it to the new PC by phone or text.' : /^https:/.test(data.text || '') ? 'Invitation link copied.' : /^JOIN-/.test(data.text || '') ? 'Join code copied.' : 'Company ID copied.', 'ok'); } catch { /* select it instead */ } return true; }
         if (name === 'invite') { invite(); return true; }
+        // shop linking: the QR maker loads the first time a code's QR is shown (it's drawn here, nothing is sent anywhere)
+        if ((name === 'link-qr' || name === 'link-print') && !window.qrcode) { await qrSvg('x').catch(() => {}); return false; }
         if (name === 'open-bookings') { location.href = 'bookings/'; return true; }
         if (name === 'report') { reportIssue(); return true; }
         if (name === 'gethelp') { getHelp(); return true; }
         if (name === 'ticket-open') { const x = ((S.ccData || {}).tix || []).find((y) => y.ref === data.ref); if (x) openTicket(x.id); return true; }
         if (name === 'tool') { if (MG_TOOLS[data.tool]) MG_TOOLS[data.tool](); return true; }
+        // the sign-in rules need a real code from the app: ask for one here, then show the form again
+        if (name === 'twostep-code') { freshCode('To change the sign-in rules, type a code from your authenticator app.', async () => { await tsPolicyLoad(); cc.draw({ keep: true }); }, { appOnly: true }); return true; }
         if (name === 'view-mode') { try { localStorage.setItem('riyeser.cc.view', data.mode === 'simple' || data.mode === 'full' ? data.mode : ''); } catch { /* private window */ } cc.draw({ keep: true }); return true; }
         // paying uses this page's own, tested flow (Add to my plan, PayPal, bank transfer, receipts)
         if (name === 'bill-add') { addToPlan({}); return true; }
@@ -3377,7 +3707,8 @@
     const me = personOf(S.user.id) || {};
     on('#set-prof', () => editMyDetails(me)); on('#set-status', (e) => statusMenu(e.currentTarget)); on('#set-look', appearance);
     on('#set-notif', () => Notification.requestPermission().then(() => renderMain()).catch(() => {}));
-    on('#set-2fa', security); on('#mfanag', security); on('#set-pw', changePassword); on('#comyphone', () => myPhonePage('settings')); on('#set-dev', () => setNav('devices'));
+    on('#set-2fa', () => (twoOk() || S.mfaOn === true ? setNav('signin') : security())); on('#mfanag', security);
+    if (S.nav === 'signin') wireSignin(el); on('#set-pw', changePassword); on('#comyphone', () => myPhonePage('settings')); on('#set-dev', () => setNav('devices'));
     on('#inv', invite); on('#set-co', () => companyInfo(false)); on('#set-mgmt', () => setNav('manage')); on('#set-help', getHelp);
     on('#tohome', () => { S.home = true; renderHome(); Hist.move('home'); }); on('#out', signOut);
     // Management
@@ -3386,9 +3717,16 @@
     if (lf) {
       if (S.mfaOn === undefined) api.factors().then((f) => { S.mfaOn = f.length > 0; if (!S.mfaOn && S.nav === 'manage') renderMain(); }).catch(() => {});
       if (!narrow()) setTimeout(() => { const c = el.querySelector('#mgcode'); if (c) c.focus(); }, 0);
+      const box = wireCodeBox(el, 'mg');
+      if (!S.ts && api.tsStatus && !S.tsAsked) { S.tsAsked = true; tsLoad().then((st) => { if (st && S.nav === 'manage' && !Mgmt.open() && document.getElementById('mglocked')) renderMain(); }); }
+      // a trusted browser inside its window: opens without a code (Riyeser's server checks the window)
+      if (TS.mine() && Date.now() - (S.mgTriedAt || 0) > 30000) { S.mgTriedAt = Date.now();
+        TS.tryDevice().then((yes) => { if (yes && !Mgmt.open() && S.nav === 'manage') { Mgmt.begin(); renderMain(); renderTop(); phMsg(`Unlocked: this ${thisKind()} is trusted.`, 'ok'); } }); }
       lf.onsubmit = async (e) => { e.preventDefault(); const err = el.querySelector('#mgerr'); el.querySelector('#mgunlock').disabled = true;
-        try { await Mgmt.unlock(el.querySelector('#mgcode').value); await refreshCompany().catch(() => {}); renderMain(); renderTop(); }
-        catch (x) { err.textContent = plainError(x); err.hidden = false; el.querySelector('#mgunlock').disabled = false; el.querySelector('#mgcode').select(); } };
+        try {
+          if (box.mode() === 'app') { await Mgmt.unlock(box.code()); await TS.afterCode(box.trust()); } else { await box.other(); Mgmt.begin(); tsAfterNote(); }
+          await refreshCompany().catch(() => {}); renderMain(); renderTop();
+        } catch (x) { err.textContent = plainError(x); err.hidden = false; el.querySelector('#mgunlock').disabled = false; box.focus(); } };
     }
     const ccRoot = el.querySelector('#mgopen.cc-root'); if (ccRoot) mountCc(ccRoot);
     on('#set-rg', () => openRingGroups('settings'));
@@ -3807,7 +4145,7 @@
   function invite() {
     const link = () => `${location.origin}/link/?join=${S.team.company_code || S.team.invite_code}`;
     const admin = S.team.role === 'owner' || S.team.role === 'admin';
-    modal(`<h3>Invite people to ${esc(S.team.name)}</h3><p>Send them this link, or the Company ID <b>${esc(S.team.company_code || '')}</b>. They create a free account and ask to join${S.team.require_approval ? ', then you approve them under 👋 Requests' : ''}.</p>
+    modal(`<h3>Invite people to ${esc(S.team.name)}</h3><p>Send them this link, or the Company ID <b>${esc(S.team.company_code || '')}</b>. They create a free account and ask to join, then you approve them under 👋 Requests.</p>
       <div class="copyrow"><input id="il" readonly value="${esc(link())}"><button class="btn p" id="cp">Copy</button></div>
       <p style="margin:14px 0 0">Or give them the code: <span class="code" id="ic">${esc(S.team.invite_code)}</span></p>
       ${S.branches.length ? `<p style="margin:16px 0 6px"><b>Joining a branch?</b> Use its code instead: they're put in that branch and given the next extension.</p>
@@ -4100,7 +4438,7 @@
 
   // Owners and admins: branches, who's in each, their join codes, and everyone's extension.
   function manageBranches() {
-    const body = () => `<h3>Branches and extensions</h3><p>Each branch has its own join code: staff who join with it go straight into that branch with the next extension.${Array.isArray(S.groups) ? ' Who answers each branch\'s number is chosen in <button type="button" class="linkbtn" id="brrg">Ring groups</button>: being in a branch doesn\'t make someone ring.' : ''}</p>
+    const body = () => `<h3>Branches and extensions</h3><p>Each branch has its own join code: staff who ask to join with it go into that branch with the next extension once you approve them.${Array.isArray(S.groups) ? ' Who answers each branch\'s number is chosen in <button type="button" class="linkbtn" id="brrg">Ring groups</button>: being in a branch doesn\'t make someone ring.' : ''}</p>
       ${S.branches.map((b) => `<details class="brm"><summary><b>${esc(b.name)}</b>${b.extension ? ` · ${b.extension}` : ''} <span class="code sm">${esc(b.code || '')}</span></summary>
         <div class="pick">${S.people.map((p) => `<label class="pk"><input type="checkbox" data-br="${b.id}" value="${p.user_id}"${b.people.includes(p.user_id) ? ' checked' : ''}>${av(p.user_id, p.display_name)}<span>${esc(p.display_name)}</span></label>`).join('')}</div>
         <div class="row2"><button class="btn sm" data-save="${b.id}">Save who's in it</button><button class="btn sm" data-code="${b.id}">New join code</button></div></details>`).join('')}
@@ -5627,7 +5965,7 @@
   const backLabel = (b) => ({ home: 'Riyeser home', manage: 'Back to Management', settings: 'Back to Settings', devices: 'Back to My phone and devices' })[b] || 'Back to chat';
   function goBack(b) {
     if (b === 'home') { S.home = true; renderHome(); return; }
-    S.home = false; S.nav = ['manage', 'settings', 'devices'].includes(b) ? b : 'chat'; S.pane = S.nav === 'chat' && S.ch && !narrow() ? 'main' : 'list'; render();
+    S.home = false; S.nav = ['manage', 'settings', 'devices', 'signin'].includes(b) ? b : 'chat'; S.pane = S.nav === 'chat' && S.ch && !narrow() ? 'main' : 'list'; render();
   }
   async function myPhonePage(back) {
     S.myBack = back || S.myBack || (S.home ? 'home' : 'chat'); S.view = 'myphone';
@@ -6089,7 +6427,11 @@
       const [still, lv, teams] = await Promise.all([api.stillThere(), api.aal().catch(() => ({ currentLevel: 'aal1', nextLevel: 'aal1' })), api.teams(S.user.id).catch((e) => e)]);
       if (!still) return start();
       S.aal = lv.currentLevel;
-      if (lv.nextLevel === 'aal2' && lv.currentLevel !== 'aal2') return codeScreen();
+      if (lv.nextLevel === 'aal2' && lv.currentLevel !== 'aal2') {
+        // easier two-step: this sign-in may already be unlocked (a reload), or this browser is trusted inside its window
+        const st = await tsLoad();
+        if (st && st.via) { S.grant = st.via; S.grantUntil = st.until; } else if (!(await TS.tryDevice())) return codeScreen();
+      }
       if (params.get('next') === 'bookings' && !DEMO) { location.replace('bookings/'); return; }   // signed in from Riyeser Bookings: back there
       if (AUTH.recovery) return newPasswordScreen();   // the reset link: choose a new password first
       if (params.get('invite') && !DEMO) { AUTH.confirmed = false; return inviteScreen(params.get('invite')); }   // Phase 5: an email invitation
@@ -6127,6 +6469,7 @@
       if (goneNote) phMsg(goneNote.replace(/<\/?div[^>]*>/g, ''), 'warn');
       // S7: the link in "… asked to join" emails opens Join requests (two-step sign-in first)
       if (params.has('requests') && isAdmin()) { dropParams('requests'); if (!S.home) setNav('manage'); mg(joinRequests)(); }
+      tsAfterNote();
     } catch (e) { $app.className = 'acct'; $app.innerHTML = `<div class="gate"><div class="gcard"><div class="glogo">${wordmark()}</div><div class="err">${esc(plainError(e))}</div><button class="btn p w" onclick="location.reload()">Try again</button></div></div>`; }
   }
   // Once per visit (at most hourly): tells Riyeser the account is in use, so it isn't closed for being inactive.

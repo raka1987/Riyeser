@@ -3,6 +3,7 @@
 // signatures and initials sealed with safeStorage, My details, stamps' date format, the Convert / Batch / Combine pages,
 // Send to Riyeser Documents, scanning, and the "Ask someone to sign" hook.
 const { app, BrowserWindow, dialog, shell, safeStorage } = require('electron');
+const { fitWindow } = require('./window-fit');   // open centred and fully on screen
 const path = require('path');
 const fs = require('fs');
 const { execFile } = require('child_process');
@@ -57,7 +58,7 @@ const remember = (store, file) => store.update('recentPdfs', [], (r) => [file, .
 
 function createEditorWindow(file, { store, icon, task = null, size = null }) {
   const w = new BrowserWindow({
-    width: size ? size[0] : 1400, height: size ? size[1] : 920, minWidth: 900, minHeight: 600, title: 'PDF Editor', icon,
+    ...fitWindow({ width: size ? size[0] : 1400, height: size ? size[1] : 920, minWidth: 900, minHeight: 600 }), title: 'PDF Editor', icon,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
   });
   w.removeMenu();
@@ -136,7 +137,7 @@ function registerPdfIpc({ handle, store, openEditor, getTheme = () => 'system', 
   // unusual PDFs that the editor's engine can't draw.
   handle('pdf:basicView', (file) => {
     if (!file || !fs.existsSync(file)) throw new Error('That PDF could not be found.');
-    const w = new BrowserWindow({ width: 1000, height: 1000, title: `${path.basename(file)} (basic viewer)`, autoHideMenuBar: true,
+    const w = new BrowserWindow({ ...fitWindow({ width: 1000, height: 1000 }), title: `${path.basename(file)} (basic viewer)`, autoHideMenuBar: true,
       webPreferences: { plugins: true, contextIsolation: true, nodeIntegration: false, sandbox: true } });
     w.on('page-title-updated', (e) => e.preventDefault()); // keep "(basic viewer)" in the title
     w.loadURL(require('url').pathToFileURL(file).href);

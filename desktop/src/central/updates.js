@@ -81,13 +81,16 @@ function latestFromRelease(release, versionsJson = null) {
   for (const p of PRODUCTS) {
     const asset = (release.assets || []).find((a) => a.name === p.asset) || (release.assets || []).find((a) => p.oldAsset && a.name === p.oldAsset);
     let version = versionsJson && versionsJson[p.id];
-    if (!version) {
-      const names = [p.display, ...(p.also || [])].map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
-      const m = String(release.body || '').match(new RegExp(`^\\s*[-*]\\s*(?:${names})\\s+v?(\\d+(?:\\.\\d+){1,3})`, 'mi'));
-      version = m ? m[1] : null;
-    }
+    // "What's new" in one line (Help → Updates in each program): versions.json's notes, else the rest of the release
+    // notes' line ("- Riyeser POS 2.15.0: Faster end of day")
+    let notes = versionsJson && versionsJson.notes && typeof versionsJson.notes[p.id] === 'string' ? versionsJson.notes[p.id] : '';
+    const names = [p.display, ...(p.also || [])].map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+    const m = String(release.body || '').match(new RegExp(`^\\s*[-*]\\s*(?:${names})\\s+v?(\\d+(?:\\.\\d+){1,3})[ \\t]*(?:[:\\u2013\\u2014·-][ \\t]*([^\\r\\n]+))?`, 'mi'));
+    if (!version) version = m ? m[1] : null;
+    if (!notes && m && m[2] && m[1] === version) notes = m[2];
+    notes = String(notes || '').replace(/[*_`#]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 160);
     // digest: the SHA-256 GitHub publishes for the file ("sha256:…"), checked after downloading (S58)
-    if (asset && version && ALLOWED_DOWNLOAD.test(asset.browser_download_url)) out[p.id] = { version, url: asset.browser_download_url, size: asset.size, name: asset.name, digest: asset.digest || null };
+    if (asset && version && ALLOWED_DOWNLOAD.test(asset.browser_download_url)) out[p.id] = { version, url: asset.browser_download_url, size: asset.size, name: asset.name, digest: asset.digest || null, ...(notes ? { notes } : {}) };
   }
   const sig = (release.assets || []).find((a) => a.name === 'installers.sig.json' && ALLOWED_DOWNLOAD.test(a.browser_download_url));
   return { tag: release.tag_name, name: release.name, published: release.published_at, products: out, manifestUrl: sig ? sig.browser_download_url : null };

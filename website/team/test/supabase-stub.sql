@@ -19,3 +19,19 @@ create table storage.objects (id uuid primary key default gen_random_uuid(), buc
   owner uuid default auth.uid(), created_at timestamptz default now(), metadata jsonb, unique (bucket_id, name));
 alter table storage.objects enable row level security;
 grant usage on schema storage to anon, authenticated; grant select, insert on storage.objects to authenticated;
+-- Tests only (never in team-chat.sql): the signed-in person goes straight into the business with this Company ID or
+-- invite code, as join_team did before every code needed an owner's approval (5 Dec 2026). Tests set up their
+-- business's people with it; joining itself is tested with request_join and decide_join (join-approval-test.sql).
+create function public.test_join(code text, your_name text) returns uuid
+  language plpgsql security definer set search_path = public as $$
+declare ws uuid; c text := upper(trim(code));
+begin
+  if auth.uid() is null then raise exception 'Sign in first'; end if;
+  select id into ws from workspaces where invite_code = c or company_code = c limit 1;
+  if ws is null then raise exception 'test_join: no business with the code %', c; end if;
+  insert into members (workspace_id, user_id, display_name) values (ws, auth.uid(), trim(your_name)) on conflict (workspace_id, user_id) do nothing;
+  perform give_extension(ws, auth.uid());
+  return ws;
+end $$;
+revoke all on function public.test_join(text, text) from public, anon;
+grant execute on function public.test_join(text, text) to authenticated;

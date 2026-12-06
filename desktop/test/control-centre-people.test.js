@@ -59,7 +59,10 @@ test('the code: shown big with Copy and Print, and what the person does with it,
   const t = text(html);
   assert.match(t, /Ana Kioa’s join code/); assert.match(t, /It works once, until 5 Dec 2026/);
   assert.match(t, /Open Riyeser Central .* riyeser\.com\/link .* Sign in .* type the code/);
-  assert.match(t, /There’s nothing to approve/); assert.match(t, /never asks for a password/);
+  assert.match(t, /never asks for a password/);
+  // 5 Dec 2026 (owner): every code asks first, a join code too: the words say so, and never "nothing to approve"
+  assert.match(t, /That sends you a request to join: approve it under Join requests/); assert.match(t, /Declining the request cancels the code/);
+  assert.doesNotMatch(t, /nothing to approve|straight away/i);
 });
 
 test('Join codes: who each is for, waiting ones can be copied or cancelled, used ones say who used them', () => {
@@ -125,7 +128,7 @@ test('demo mode: Add a person makes a made-up code in memory, and cancelling it 
   await assert.rejects(a.act('setPersonAccess', { id: 'u-sam', programs: null }), /owner/);
 });
 
-test('joining with a person\'s code in Central: straight in, no waiting; a bad code says so plainly', async () => {
+test('joining with a person\'s code in Central: a request like any code (approved with what the code says); a bad code says so plainly', async () => {
   const appData = fs.mkdtempSync(path.join(os.tmpdir(), 'rj-'));
   const o = new online.Online({ store: { get: () => null, set() {}, update() {}, delete() {} }, appData, fetchFn: async () => ({}) });
   const asked = []; o.rpc = async (fn, args) => { asked.push([fn, args]); return args.code === 'JOIN-GOOD-CODE' ? { status: 'member', workspace_id: WS, company_name: 'Sample' } : { status: 'invalid', message: 'That code isn’t working.' }; };
@@ -134,4 +137,18 @@ test('joining with a person\'s code in Central: straight in, no waiting; a bad c
   assert.deepStrictEqual(asked[0], ['join_with_person_code', { code: 'JOIN-GOOD-CODE', your_name: 'Kim' }]);
   await assert.rejects(o.requestJoin('JOIN-BAD0-CODE', 'Kim'), /That code isn’t working/);
   await o.requestJoin('RIY-7K3M-Q2', 'Kim', 'hi').catch(() => null); assert.strictEqual(asked.at(-1)[0], 'request_join', 'a Company ID still asks to join');
+  // since 5 Dec 2026 the database answers a join code with a request: Central waits for the approval, like any code
+  o.rpc = async (fn, args) => { asked.push([fn, args]); return fn === 'request_join' && args.code === 'RIY-NOPE-00' ? { status: 'invalid', message: 'We couldn’t find a business with that code.' }
+    : { status: 'pending', workspace_id: WS, company_name: 'Sample' }; };
+  const stored = {}; o.store = { get: () => null, set() {}, delete() {}, update: (k, d, fn) => { stored[k] = fn(stored[k]); } };
+  assert.deepStrictEqual(await o.requestJoin('JOIN-T8VA-2QHK', 'Kim'), { status: 'pending', company_name: 'Sample' });
+  assert.strictEqual(stored['company-setup'].pendingJoin.workspace_id, WS, 'waiting for that business');
+  await assert.rejects(o.requestJoin('RIY-NOPE-00', 'Kim'), /couldn’t find a business/, 'a wrong Company ID says so, not "waiting"');
+});
+test('the join screens say every code asks first (Central and riyeser.com/link)', () => {
+  const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8');
+  for (const [where, src] of [['Central', read('src', 'renderer', 'company.js')], ['website', read('..', 'website', 'team', 'team.js')]]) {
+    assert.doesNotMatch(src, /gets you in straight away|nothing to approve/, `${where}: no "straight in" with a code`);
+    assert.match(src, /an owner or admin approves you/, `${where}: says it's a request`);
+  }
 });

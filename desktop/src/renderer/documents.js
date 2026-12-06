@@ -13,6 +13,7 @@ const ICONS = {
   check: '<path d="M5 12l5 5 9-10"/>', print: '<path d="M7 9V4h10v5M7 17H5v-6h14v6h-2M8 14h8v6H8z"/>', move: '<path d="M3 6h6l2 2h10v11H3z"/><path d="M10 14h6M13 11l3 3-3 3"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>', restore: '<path d="M4 12a8 8 0 108-8 8 8 0 00-6 2.7L4 9"/><path d="M4 4v5h5"/>', open: '<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 01-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 010-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 014 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 010 4h-.1a1.7 1.7 0 00-1.5 1z"/>',
+  update: '<path d="M20 11a8 8 0 0 0-14.9-3.5M4 4v4h4M4 13a8 8 0 0 0 14.9 3.5M20 20v-4h-4"/>',
   help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 015 .5c0 1.5-2.5 2-2.5 3.5M12 17h.01"/>', people: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.7-5 6.5-5s5.7 1.5 6.5 5M16 4.5a3.5 3.5 0 010 7M18 15c2 .6 3.2 2.2 3.5 5"/>',
   rules: '<path d="M4 6h16M4 12h10M4 18h6M17 15l2 2 3-4"/>', printer: '<path d="M7 9V4h10v5M7 17H5v-6h14v6h-2M8 14h8v6H8z"/>', copy: '<path d="M9 9h11v11H9z"/><path d="M5 15H4V4h11v1"/>',
   back: '<path d="M15 5l-7 7 7 7"/>', close: '<path d="M6 6l12 12M18 6L6 18"/>', eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
@@ -399,12 +400,21 @@ function openMenu() {
     <button type="button" data-act="rules">${icon('rules')}Filing rules</button>
     <button type="button" data-place="history">${icon('history')}History</button>
     <button type="button" data-act="help">${icon('help')}Help</button>
+    <button type="button" data-act="updates">${icon('update')}Updates${S.updateReady ? '<span class="ru-menudot" role="img" aria-label="update ready"></span>' : ''}</button>
     <div class="themes" role="group" aria-label="Theme">${['system', 'light', 'dark'].map((x) => `<button type="button" data-theme-set="${x}" aria-pressed="${t === x}">${x[0].toUpperCase() + x.slice(1)}</button>`).join('')}</div>`;
   const a = $('#avatar').getBoundingClientRect();
   m.style.top = `${a.bottom + 6}px`; m.style.right = `${Math.max(8, window.innerWidth - a.right)}px`; m.style.left = 'auto';
   m.hidden = false; $('#avatar').setAttribute('aria-expanded', 'true');
 }
 const closeMenu = () => { $('#menu').hidden = true; $('#avatar').setAttribute('aria-expanded', 'false'); };
+
+// ---------- Help → Updates (updates-panel.js): Riyeser Central installs them; a small dot here when one is ready ----------
+const showDot = (on) => { S.updateReady = !!on; $('#avatar').classList.toggle('ru-has', !!on); };
+function openUpdates() {
+  return window.RiyeserUpdates.open({ call: (ch, ...a) => window.api.call(ch, ...a), onView: (v) => showDot(v && v.dot),
+    unsaved: () => window.api.call('updates:unsaved').catch(() => null), laterLabel: 'Update when I close Documents' });
+}
+if (window.RiyeserUpdates) window.RiyeserUpdates.watchDot({ call: (ch) => window.api.call(ch), dot: showDot });
 
 // ---------- settings ----------
 async function openSettings(tab = 'library', after = null) {
@@ -656,6 +666,7 @@ document.addEventListener('click', async (e) => {
     else if (act === 'access') await openSettings('access');
     else if (act === 'rules') await openSettings('rules');
     else if (act === 'help') { if ($('#dlg').open) $('#dlg').close(); openHelp(); }
+    else if (act === 'updates') { closeMenu(); await openUpdates(); }
     else if (act === 'closehelp') $('#help').hidden = true;
   } catch { /* the toast already says what went wrong */ }
 });

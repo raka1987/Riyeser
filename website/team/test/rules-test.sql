@@ -14,7 +14,7 @@ select invite_code as code_a from public.workspaces where id = :'ws_a' \gset
 select id as gen_a from public.channels where workspace_id = :'ws_a' and name = 'general' \gset
 insert into public.messages (channel_id, workspace_id, body) values (:'gen_a', :'ws_a', 'Morning team');
 select pg_temp.as_user('22222222-2222-2222-2222-222222222222');
-select public.join_team(lower(:'code_a'), 'Sam');
+select public.test_join(lower(:'code_a'), 'Sam');
 do $$ begin assert (select count(*) from public.messages) = 1, 'staff should see the general message'; end $$;
 insert into public.messages (channel_id, workspace_id, body) values (:'gen_a', :'ws_a', 'On my way to Elm St');
 -- Business B: a different owner sees nothing of A
@@ -56,7 +56,7 @@ select pg_temp.as_user('66666666-6666-6666-6666-666666666666');
 do $$ begin assert public.dm_seen(current_setting('test.dm')::uuid) is null, 'M9 someone outside the DM learns nothing'; end $$;
 select pg_temp.as_user('11111111-1111-1111-1111-111111111111');
 select pg_temp.as_user('44444444-4444-4444-4444-444444444444');
-select public.join_team(:'code_a', 'Jordan');
+select public.test_join(:'code_a', 'Jordan');
 do $$ begin
   assert (select count(*) from public.messages) = 2, 'a third person sees the channel messages but not the DM';
   assert not exists (select 1 from public.messages where body like 'Private%'), 'DM hidden from others';
@@ -82,8 +82,9 @@ do $$ begin
 end $$;
 -- a wrong code is refused with a plain message
 do $$ begin
+  -- join_team adds nobody (5 Dec 2026): the same words for a wrong code as a right one, so it can't check codes
   begin perform public.join_team('NOPE1234', 'X'); raise exception 'joined with bad code';
-  exception when others then assert sqlerrm like 'That invite code%', sqlerrm; end;
+  exception when others then assert sqlerrm like 'Ask to join%', sqlerrm; end;
 end $$;
 -- signed-out visitors see nothing
 reset role; set role anon; select pg_temp.as_user('');
@@ -321,8 +322,9 @@ select pg_temp.as_user('88888888-8888-8888-8888-888888888888');
 do $$ begin
   assert (select status from public.my_join_requests() limit 1) = 'declined', 'declined';
   assert (select count(*) from public.workspaces) = 0, 'declined person sees nothing';
-  begin perform public.request_join('RIY-NOPE-00', 'X', null); raise exception 'bad code worked';
-  exception when others then assert sqlerrm like 'We couldn%', sqlerrm; end;
+  -- a wrong code is an answer (status invalid), so the try counts towards the limit
+  assert public.request_join('RIY-NOPE-00', 'X', null) ->> 'status' = 'invalid', 'bad code refused';
+  assert public.request_join('RIY-NOPE-00', 'X', null) ->> 'message' like 'We couldn%', 'with plain words';
 end $$;
 reset role;
 -- S8: joining with the Company ID (no branch) still gives an extension when approved; the invite page can show the name
@@ -817,7 +819,7 @@ reset role; select invite_code as code_b from public.workspaces where id = :'ws_
 select pg_temp.as_user('44444444-4444-4444-4444-444444444444'); set role authenticated;
 do $$ begin begin perform public.join_team(current_setting('test.code_b', true), 'X'); exception when others then null; end; end $$;
 select set_config('test.code_b', :'code_b', false);
-do $$ begin begin perform public.join_team(current_setting('test.code_b'), 'X'); raise exception 'joined a closed business';
+do $$ begin begin perform public.request_join(current_setting('test.code_b'), 'X', null); raise exception 'asked to join a closed business';
   exception when others then assert sqlerrm like 'This business is closed%', sqlerrm; end; end $$;
 select pg_temp.as_user('99999999-9999-9999-9999-999999999999');
 do $$ begin
@@ -3670,10 +3672,10 @@ select pg_temp.as_user('a9a9a9a1-0000-4000-8000-000000000001');
 select set_config('api.ws', public.create_team('Online Salon', 'Ola')::text, false);
 select set_config('api.code', (select invite_code from public.workspaces where id = current_setting('api.ws')::uuid), false);
 select pg_temp.as_user('a9a9a9a2-0000-4000-8000-000000000002');
-select public.join_team(current_setting('api.code'), 'Sid');
+select public.test_join(current_setting('api.code'), 'Sid');
 select public.link_device(current_setting('api.ws')::uuid, 'a9a9a9d1-0000-4000-8000-000000000001', 'FRONT-DESK', 'windows', '1.0');
 select pg_temp.as_user('a9a9a9a4-0000-4000-8000-000000000004');
-select public.join_team(current_setting('api.code'), 'Ade');
+select public.test_join(current_setting('api.code'), 'Ade');
 select pg_temp.as_user('a9a9a9a1-0000-4000-8000-000000000001');
 select public.link_device(current_setting('api.ws')::uuid, 'a9a9a9d2-0000-4000-8000-000000000002', 'BACK-OFFICE', 'windows', '1.0');
 select public.set_access(current_setting('api.ws')::uuid, 'a9a9a9a4-0000-4000-8000-000000000004', 'manager', true, '{}');
@@ -4369,10 +4371,10 @@ select set_config('test.rg_ws', :'rg_ws', false);
 select invite_code as rg_code from public.workspaces where id = :'rg_ws' \gset
 select code as rg_hcode from public.branches where workspace_id = :'rg_ws' and name = 'Head office' \gset
 -- (S12: in by the invite code, then into Head office: a branch code alone never lets anyone in)
-select pg_temp.as_user('a3a3a3a3-1111-4000-8000-000000000002'); select public.join_team(:'rg_code', 'Sam');
-select pg_temp.as_user('a3a3a3a3-1111-4000-8000-000000000003'); select public.join_team(:'rg_code', 'Tom');
-select pg_temp.as_user('a3a3a3a3-1111-4000-8000-000000000004'); select public.join_team(:'rg_code', 'Una');
-select pg_temp.as_user('a3a3a3a3-1111-4000-8000-000000000005'); select public.join_team(:'rg_code', 'Vic');
+select pg_temp.as_user('a3a3a3a3-1111-4000-8000-000000000002'); select public.test_join(:'rg_code', 'Sam');
+select pg_temp.as_user('a3a3a3a3-1111-4000-8000-000000000003'); select public.test_join(:'rg_code', 'Tom');
+select pg_temp.as_user('a3a3a3a3-1111-4000-8000-000000000004'); select public.test_join(:'rg_code', 'Una');
+select pg_temp.as_user('a3a3a3a3-1111-4000-8000-000000000005'); select public.test_join(:'rg_code', 'Vic');
 reset role;
 select public.place_in_branch((select id from public.branches where code = :'rg_hcode'), u::uuid)
   from unnest(array['a3a3a3a3-1111-4000-8000-000000000002', 'a3a3a3a3-1111-4000-8000-000000000003', 'a3a3a3a3-1111-4000-8000-000000000004']) u;
@@ -4875,7 +4877,7 @@ select set_config('bp.ws', public.create_team('Harbour Hair Studio!', 'Hana')::t
 select set_config('bp.code', (select invite_code from public.workspaces where id = current_setting('bp.ws')::uuid), false);
 select public.link_device(current_setting('bp.ws')::uuid, 'b0b0b0d1-0000-4000-8000-000000000001', 'SALON-PC', 'windows', '1.0');
 select pg_temp.as_user('b0b0b0b2-0000-4000-8000-000000000002');
-select public.join_team(current_setting('bp.code'), 'Sione');
+select public.test_join(current_setting('bp.code'), 'Sione');
 select pg_temp.as_user('b0b0b0b3-0000-4000-8000-000000000003');
 select set_config('bp.ws_x', public.create_team('Other Barber', 'Oli')::text, false);
 reset role;

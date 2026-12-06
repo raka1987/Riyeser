@@ -2,7 +2,8 @@
 // It sits by the clock and starts with Windows, so messages and calls reach people even when no other Riyeser
 // program is open. Closing the window keeps it running (Quit from the tray icon closes it). The unread count shows
 // on the taskbar icon, and an incoming call brings the window forward.
-const { app, BrowserWindow, Tray, Menu, shell, session, nativeImage, Notification } = require('electron');
+const { app, BrowserWindow, Tray, Menu, shell, session, nativeImage, Notification, ipcMain } = require('electron');
+const { fitWindow } = require('./window-fit');   // open centred and fully on screen
 const path = require('path');
 
 const SITE = 'https://riyeser.com';
@@ -47,7 +48,7 @@ function offlinePage() {
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 1150, height: 780, minWidth: 380, minHeight: 500, title: NAME, show: !startHidden,
+    ...fitWindow({ width: 1150, height: 780, minWidth: 380, minHeight: 500 }), title: NAME, show: !startHidden,
     icon: icon(process.platform === 'win32' ? 'icon-team.ico' : 'icon-team.png'),
     webPreferences: { partition: 'persist:riyeser-team', contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false },
   });
@@ -82,6 +83,12 @@ function startWithWindows(on) {
 }
 const startsWithWindows = () => app.getLoginItemSettings(LOGIN).openAtLogin;
 
+const updates = require('./core/program-updates-client');
+const UPDATES = () => ({ id: 'team', name: NAME, version: app.getVersion(), appData: app.getPath('appData') });
+function registerUpdates() {
+  const handle = (name, fn) => ipcMain.handle(name, async (_e, ...args) => { try { return { ok: true, data: await fn(...args) }; } catch (e) { return { ok: false, error: e.message }; } });
+  updates.register(handle, { ...UPDATES(), shell, windows: () => [], onClosing: () => { quitting = true; app.quit(); } });
+}
 function createTray() {
   tray = new Tray(icon('icon-team.png'));
   tray.setToolTip(NAME);
@@ -91,9 +98,14 @@ function createTray() {
     { label: 'Start with Windows', type: 'checkbox', checked: startsWithWindows(),
       click: (item) => { startWithWindows(item.checked); tray.setContextMenu(menu()); } },
     { type: 'separator' },
+    // Updates: Riyeser Central installs them (core/program-updates-client.js); the label says when one is ready
+    { label: updates.menuLabel(updates.statusNow(UPDATES())), click: () => updates.openWindow({ BrowserWindow, parent: null, title: NAME, icon: icon(process.platform === 'win32' ? 'icon-team.ico' : 'icon-team.png'), accent: '0e7490' }) },
+    { label: 'Help with Link Chat', click: () => shell.openExternal(`${SITE}/help/link.html`) },
+    { type: 'separator' },
     { label: `Quit ${NAME}`, click: () => { quitting = true; app.quit(); } },
   ]);
   tray.setContextMenu(menu());
+  setInterval(() => { if (tray && !tray.isDestroyed()) tray.setContextMenu(menu()); }, 10 * 60 * 1000).unref();
   tray.on('click', () => { if (win.isVisible() && win.isFocused()) win.hide(); else { win.show(); win.focus(); } });
 }
 
@@ -109,6 +121,7 @@ app.whenReady().then(() => {
   const { Store } = require('./core/store');
   const store = new Store(path.join(app.getPath('userData'), 'data'));
   if (!store.get('setup', null)) { startWithWindows(true); store.set('setup', { startWithWindows: true, at: new Date().toISOString() }); }
+  registerUpdates();
   createWindow();
   createTray();
   // Self-test for the Windows build check: write that it started, then quit.

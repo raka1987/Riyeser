@@ -283,6 +283,8 @@
   function updateStep(p) {
     const x = p || {}; const n = x.name || 'the program';
     switch (x.stage) {
+      case 'queued': return `${n}: waiting…`;
+      case 'done': return `${n}: done${x.version ? ` (${x.version})` : ''}`;
       case 'downloading': return `Downloading ${n}… ${Math.round((x.pct || 0) * 100)}%`;
       case 'checking': return `Checking the ${n} download…`;
       case 'installing': return x.elevate ? `Installing ${n}… Windows is asking for permission — look for the prompt on the taskbar` : `Installing ${n}…`;
@@ -290,6 +292,31 @@
       case 'failed': return x.message || `${n} didn't update.`;
       default: return '';
     }
+  }
+  /** 1.14.1: one program's row while Update all runs: [what it says, tone]. Tone: '' (in progress), ok, bad. */
+  function updateRowState(p) {
+    const x = p || {};
+    switch (x.stage) {
+      case 'queued': return ['Waiting…', ''];
+      case 'downloading': return [`Downloading ${Math.round((x.pct || 0) * 100)}%`, ''];
+      case 'checking': case 'installing': return ['Installing…', ''];
+      case 'restarting': return ['Restarting…', ''];
+      case 'done': return [`✓ Done${x.version ? ` (${x.version})` : ''}`, 'ok'];
+      case 'failed': return x.reason === 'waiting' ? ['Waits for the others', ''] : ['Couldn’t update', 'bad'];
+      default: return ['', ''];
+    }
+  }
+  /**
+   * The Update all button while it runs and after: "Updating 3 of 7…", then "All up to date" (or null: as usual).
+   * pending: the ids Central still has an update for. A program updated from its own Help → Updates fills in only its
+   * own row, so "All up to date" only once no other program is still waiting for its update.
+   */
+  function updateAllLabel(rows, running, pending = []) {
+    const all = Object.values(rows || {}); if (!all.length) return null;
+    const total = Math.max(...all.map((x) => x.total || 0), all.length);
+    if (running) { const at = all.filter((x) => !['queued'].includes(x.stage)).reduce((m, x) => Math.max(m, x.index || 0), 0) || 1; return `Updating ${Math.min(at, total)} of ${total}…`; }
+    const others = (pending || []).some((id) => !(rows || {})[id]);
+    return !others && all.every((x) => x.stage === 'done') ? 'All up to date' : null;
   }
   /** "11:00 pm" (and "tomorrow 8:30 am" when it isn't today) for a time in ms, in the PC's time zone. */
   function clock(ms, now = Date.now()) {
@@ -325,7 +352,7 @@
         status: u ? 'Update available' : newest ? 'Up to date' : 'Not in the latest release' };
     });
   }
-  const api = { updateStep, clock, scheduleLine, updateRows, ORDER, JOBS, byOrder, autoLine, firstName, greeting, audience, planLine, payLine, onlineToday, liveLine, tiles, jobsFor, chips, attention, searchLocal };
+  const api = { updateStep, updateRowState, updateAllLabel, clock, scheduleLine, updateRows, ORDER, JOBS, byOrder, autoLine, firstName, greeting, audience, planLine, payLine, onlineToday, liveLine, tiles, jobsFor, chips, attention, searchLocal };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.RiyeserLauncher = api;
 }(typeof window !== 'undefined' ? window : null));

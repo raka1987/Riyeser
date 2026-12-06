@@ -2,12 +2,14 @@
 // attention today: meetings, to-dos, money owed and owing, and recent documents, plus one search for every file.
 // It only READS the other programs' data, so it can never damage their files.
 const { app, BrowserWindow, ipcMain, shell, dialog, nativeTheme, net, session, clipboard, powerMonitor, Tray, Menu, powerSaveBlocker, Notification } = require('electron');
+const { fitWindow } = require('./window-fit');   // open centred and fully on screen
 const { execFile, spawn } = require('child_process');
 const updates = require('./central/updates');
 const autoUpdate = require('./central/auto-update');
 const installerCheck = require('./central/installer-check');
 const installRun = require('./central/install-run');
 const updateRun = require('./central/update-run');
+const programUpdates = require('./central/program-updates');
 const licence = require('./core/licence');
 const trialGuard = require('./core/trial-guard');
 const prices = require('./core/prices');
@@ -357,14 +359,22 @@ async function installProgram(id) {
 }
 
 let manualUpdating = false;   // "Update all" or a tile's Update is running: the automatic updates wait
-async function manualUpdatesWhenFree(ids) {
-  // the automatic updates may be part-way through one: wait for it (a minute or two at most), then go
-  for (let i = 0; i < 240 && autoUpdater && autoUpdater.busy(); i++) await new Promise((ok) => setTimeout(ok, 500));
-  manualUpdating = true;
-  try { return await installUpdates(ids); } finally { manualUpdating = false; }
+// One manual run at a time: Update all in Central and Update now from a program's Help → Updates (the program bridge)
+// can be pressed while the other is running; the second waits its turn instead of installing alongside it.
+let manualQueue = Promise.resolve();
+/** from: 'central' (Update all, a tile's Update) or 'program' (Help → Updates in a program), sent with each step. */
+function manualUpdatesWhenFree(ids, from = 'central') {
+  const run = manualQueue.then(async () => {
+    // the automatic updates may be part-way through one: wait for it (a minute or two at most), then go
+    for (let i = 0; i < 240 && autoUpdater && autoUpdater.busy(); i++) await new Promise((ok) => setTimeout(ok, 500));
+    manualUpdating = true;
+    try { return await installUpdates(ids, from); } finally { manualUpdating = false; }
+  });
+  manualQueue = run.catch(() => null);
+  return run;
 }
 /** "Update all" (and a tile's Update): central/update-run.js has the steps and the rules. */
-async function installUpdates(ids) {
+async function installUpdates(ids, from = 'central') {
   const st = await updateStatus(false);
   const latest = (await checkUpdates(false)).latest;   // the cached release, with its signed list
   const todo = st.updates.filter((u) => !ids || ids.includes(u.id)).sort((a, b) => a.self - b.self); // Central last
@@ -385,7 +395,7 @@ async function installUpdates(ids) {
         spawn('cmd.exe', ['/d', '/c', cmd], { detached: true, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true }).unref();
         setTimeout(() => app.quit(), 300);
       },
-      tell: (u, x) => send('update-progress', { id: u.id, name: u.name, ...x }),
+      tell: (u, x) => send('update-progress', { id: u.id, name: u.name, from, ...x }),
       log: installLog,
       reported: () => programsReporter.soon(),   // the new version, soon after it's installed
     });
@@ -402,6 +412,7 @@ async function installUpdates(ids) {
 // Admin panel → Updates → "When to install updates" (prefs.updateWhen: outside work hours, the default; only when an
 // owner or admin approves; as soon as possible) and this PC's work hours (prefs.workHours, Mon–Fri 8:00–18:00).
 let autoUpdater = null;
+let programBridge = null;   // Help → Updates in each program (central/program-updates.js), set up in registerIpc
 const updateWhen = () => { const p = (store && store.get('prefs', {})) || {}; return { mode: autoUpdate.modeOf(p), hours: autoUpdate.workHours(p.workHours) }; };   // the PC's own time zone
 // Only an installed Central on Windows (a developer's copy, a build check or the self-tests never update anything).
 const autoAllowed = () => app.isPackaged && process.platform === 'win32' && !process.argv.some((a) => a.startsWith('--self-test'));
@@ -458,7 +469,7 @@ function makeAutoUpdater() {
       runSelfInstaller(file, { minimized });
       setTimeout(() => { quitting = true; app.quit(); }, 300);
     },
-    log: (e) => installLog(e), onChange: (st) => send('auto-update', st), reported: () => programsReporter.soon(),
+    log: (e) => installLog(e), onChange: (st) => { send('auto-update', st); if (programBridge) programBridge.publish().catch(() => null); }, reported: () => programsReporter.soon(),
   });
   return autoUpdater;
 }
@@ -564,6 +575,20 @@ function runFirstRun() {
     .then((s) => { if (s.installed.length) programsReporter.soon(); return s; })
     .finally(() => { firstRunBusy = null; });
   return firstRunBusy;
+}
+
+// Easier two-step: this PC's trusted-device keys, one per Riyeser account (lower-case email), in Central's own store.
+function twoStepTrust(st) {
+  const { safeStorage } = require('electron');
+  const enc = () => { try { return safeStorage.isEncryptionAvailable(); } catch { return false; } };
+  const all = () => { const v = st.get('two-step-trust', {}); return v && typeof v === 'object' ? v : {}; };
+  const k = (email) => String(email || '').trim().toLowerCase();
+  return {
+    get(email) { const v = all()[k(email)]; if (!v) return null;
+      try { const token = v.enc ? (enc() ? safeStorage.decryptString(Buffer.from(v.enc, 'base64')) : null) : v.token; return token ? { token, id: v.id || null } : null; } catch { return null; } },
+    set(email, r) { const a = all(); a[k(email)] = enc() ? { enc: safeStorage.encryptString(String(r.token)).toString('base64'), id: r.id || null } : { token: String(r.token), id: r.id || null }; st.set('two-step-trust', a); },
+    del(email) { const a = all(); delete a[k(email)]; st.set('two-step-trust', a); },
+  };
 }
 
 // ---------- IPC ----------
@@ -683,10 +708,20 @@ function registerIpc() {
   const admin = new AdminLock({ readCompany: () => online.readCompany(appData), isDemo: demoOn,
     savedRole: () => { const c = store.get('online-role', null); return c && on.session && c.email === on.session.user.email ? { ws: c.ws, email: c.email, role: c.role } : null; },
     deviceId: () => { try { return on.deviceId(); } catch { return null; } }, openExternal: (u) => shell.openExternal(u),
-    makeOnline: () => new online.Online({ store: memoryStore(store), fetchFn: (u, o) => net.fetch(u, o), appData, appVersion: app.getVersion(), deviceName: os.hostname() }) });
+    // multi-shop: this PC joined to a shop: its program (the company file) gets the shop and its own sync key
+    shopJoin: async (r) => { if (!localApp) throw new Error('no program'); await localApp.ensure(); return localApp.request('shop/join', { method: 'POST', body: { ...r, url: on.config ? (on.config() || {}).url : undefined } }); },
+    // shop linking by code from Central (Settings → This PC): the program, which now holds the key, runs the test
+    shopTest: async () => { if (!localApp) throw new Error('no program'); await localApp.ensure(); return localApp.request('shop/test', { method: 'POST', body: {} }); },
+    makeOnline: () => new online.Online({ store: memoryStore(store), fetchFn: (u, o) => net.fetch(u, o), appData, appVersion: app.getVersion(), deviceName: os.hostname() }),
+    // easier two-step: "Trust this PC for 30 days". The key for each Riyeser account is kept here, encrypted with Windows'
+    // own protection (safeStorage) when it can be; Riyeser keeps only its SHA-256, and Remove there stops it at once.
+    trust: twoStepTrust(store), pcName: () => os.hostname() });
   handle('admin:state', () => admin.state());
   handle('admin:unlock', (email, password) => admin.unlock(email, password));
-  handle('admin:code', (code) => admin.unlockCode(code));
+  handle('admin:code', (code, opts) => admin.unlockCode(code, { trust: !!(opts && opts.trust) }));
+  handle('admin:backup', (code) => admin.unlockBackup(code));
+  handle('admin:email-send', () => admin.emailSend());
+  handle('admin:email-code', (code) => admin.unlockEmail(code));
   handle('admin:lock', () => admin.lock());
   handle('admin:touch', () => admin.touch());
   handle('admin:business', () => admin.business());
@@ -727,6 +762,10 @@ function registerIpc() {
   onlineSync = createSync({ online: on, local: localApp, store, appData, readCompany: online.readCompany, isDemo: demoOn, pcName: os.hostname(),
     notify: showOnlineNotification, onChange: (st) => send('online-sync', st), trailFile: path.join(app.getPath('userData'), 'online-trail.json') });
   onlineSync.start(20 * 1000);
+  // multi-shop: a PC joined to a shop from another PC collects its shop and key by itself (central/shop-pickup.js)
+  const shopPickup = require('./central/shop-pickup').createShopPickup({ online: on, local: localApp, readCompany: () => online.readCompany(appData), isDemo: demoOn,
+    deviceId: () => { try { return on.deviceId(); } catch { return null; } } });
+  setTimeout(() => shopPickup.tick(), 60 * 1000); setInterval(() => shopPickup.tick(), 10 * 60 * 1000);
   handle('onlineSync:status', () => onlineSync.status());
   handle('onlineSync:setMode', async (mode) => { admin.require(); const st = onlineSync.setMode(String(mode || '')); onlineSync.tick(); return st; });
   handle('onlineSync:now', () => onlineSync.poke());
@@ -1022,6 +1061,30 @@ function registerIpc() {
   handle('central:autoTonight', async () => { const by = await approver(); return autoUpdater ? autoUpdater.tonight({ by }) : null; });
   handle('central:autoRetry', (id) => { if (!autoUpdater) return null; autoUpdater.retry(id ? String(id) : null); return autoUpdater.summary(); });
   if (autoUpdater) autoUpdater.start();   // a first check a minute after Central starts, then every 6 hours
+  // Help → Updates inside each program: they read what Central knows and ask it to update them (central/program-updates.js)
+  let known = null; let knownAt = 0;
+  const knownNow = async () => {
+    if (known && Date.now() - knownAt < 5 * 60 * 1000) return known;
+    let r = null; try { r = await checkUpdates(false); } catch { r = null; }
+    const cached = store.get('updateCheck', null);
+    known = { installed: (r && r.installed) || await installedVersions().catch(() => ({})), latest: (r && r.latest) || null, checkedAt: (cached && cached.at) || 0 };
+    knownAt = Date.now();
+    return known;
+  };
+  programBridge = programUpdates.createBridge({
+    appData, version: app.getVersion(), known: updates.PRODUCTS.filter((p) => !p.self).map((p) => p.id),
+    info: async () => { const w = updateWhen(); const k = await knownNow();
+      return { mode: w.mode, hours: w.hours, inWorkAt: (t) => autoUpdate.inWorkHours(t, w.hours), afterWork: (t) => autoUpdate.afterWork(t, w.hours), newer: updates.newer,
+        demo: demoOn(), installed: k.installed, latest: k.latest, checkedAt: k.checkedAt, summary: autoUpdater ? autoUpdater.summary() : noAuto() }; },
+    canApprove: () => approver().catch(() => null),
+    busy: () => updateBusy(),
+    updateNow: async (id) => { const r = await manualUpdatesWhenFree([id], 'program'); known = null; return r; },
+    schedule: ({ items, after, by }) => { if (!autoUpdater) throw new Error('Updates can be scheduled in the installed Riyeser Central on Windows.'); autoUpdater.tonight({ by, items, after }); setTimeout(() => autoUpdater.tick(), 1000); },
+    checkSoon: () => { if (autoUpdater) setTimeout(() => autoUpdater.check(), 2000); },
+    reopen: async (id) => { const open = await runningPrograms().catch(() => null); const p = PROGRAMS.find((x) => x.id === id); const exe = p && locate(p); if (exe && open && !open.has(id)) launch(exe); },
+    log: (e) => installLog(e),
+  });
+  programBridge.start();
   handle('central:install', (id) => installProgram(id));
   // Help: each program's guide in the Riyeser Help Centre.
   handle('central:help', (id) => {
@@ -1201,7 +1264,7 @@ function openTeam(opts = {}) {
     return true;
   }
   teamWin = new BrowserWindow({
-    width: 1100, height: 760, minWidth: 380, minHeight: 500, title: 'Riyeser Link Chat', show: !opts.background,
+    ...fitWindow({ width: 1100, height: 760, minWidth: 380, minHeight: 500 }), title: 'Riyeser Link Chat', show: !opts.background,
     icon: path.join(__dirname, 'renderer', process.platform === 'win32' ? 'icon-central.ico' : 'icon-central.png'),
     webPreferences: { session: teamSession(), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false },
   });
@@ -1227,7 +1290,7 @@ function openTeam(opts = {}) {
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 1280, height: 860, minWidth: 900, minHeight: 600, title: 'Riyeser Central',
+    ...fitWindow({ width: 1280, height: 860, minWidth: 900, minHeight: 600 }), title: 'Riyeser Central',
     // started with Windows to run the office phones (--hidden): by the clock only, until someone opens it
     show: !(process.argv.includes('--hidden') && phones && phones.wanted()),
     icon: path.join(__dirname, 'renderer', process.platform === 'win32' ? 'icon-central.ico' : 'icon-central.png'),
@@ -1309,6 +1372,6 @@ app.whenReady().then(async () => {
     });
   }
 });
-app.on('before-quit', () => { quitting = true; if (onlineSync) onlineSync.stop(); if (localApp) localApp.stop(); });
+app.on('before-quit', () => { quitting = true; if (onlineSync) onlineSync.stop(); if (localApp) localApp.stop(); if (programBridge) programBridge.stop(); });
 app.on('window-all-closed', () => { if (phones && phones.running && !quitting) return; app.quit(); });
 app.on('will-quit', () => { if (phones) phones.stop(); });

@@ -547,10 +547,14 @@ const demoPrice = (d) => {
 // The video and its poster only load when someone opens the player.
 // Only recordings that still match the programs are listed. Taken off the pages after the November 2026 release (the
 // programs' screens changed: the new "Riyeser" name and wordmark, PDF 0.26, POS 2.11, Link's new look), until they are
-// recorded again: invoices, accounting, bookings, pos, link, link-office, pdf (their files are kept in
-// assets/videos). Riyeser Documents' screens didn't change. Payroll was recorded again for 2.8, in AUD (3 Dec 2026; ops/video/record-payroll.js).
+// recorded again: invoices, bookings, link, link-office, pdf (their files are kept in assets/videos). Riyeser Documents'
+// screens didn't change. Payroll was recorded again for 2.8, in AUD (3 Dec 2026; ops/video/record-payroll.js). POS and
+// Accounting were recorded again from version 2.13.1 with the demo business in AUD (6 Dec 2026; ops/video/record-pos.js,
+// record-accounting.js); the Accounting video is shown on both Accounting pages, and its Plus-only screens say so.
 const VIDEOS = {
   documents: [54, 'Riyeser Documents: file a scan from the office printer, search inside scans, and People & access'],
+  pos: [54, 'Riyeser POS: open the till with a float, sell with GST worked out, take cash and give change, today\'s sales, and closing the till'],
+  accounting: [43, 'Riyeser Accounting: the Today screen, an invoice with GST, Profit & Loss, and (in Accounting Plus) bank reconciliation and the BAS / GST summary'],
   payroll: [60, 'Riyeser Payroll: the roster, the time clock, Bulk Entry for a whole day of shifts, Finalise payroll, overtime and public holiday rules, and a pay run with payslips'],
 };
 // Which video each program page shows (both Accounting editions share one).

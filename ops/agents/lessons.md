@@ -7,3 +7,21 @@ Every problem an agent fixed: what it was, why it happened, the fix, and what to
 - Cause: `fmt()` in website/team/team.js made the `<a>` tag first, then wrapped INV-/Q-/PO- numbers in chip spans, inside the link too.
 - Fix: split the message at links; chips and @names are marked only in the text between links. Test: team/test/message-links-test.js.
 - Next time: when text is turned into HTML in several replace() steps, check that a later step can't rewrite HTML an earlier one made.
+
+## 2026-12-04 Bookings: a time later today refused as "already passed" on a PC in another time zone
+- Problem: signed in on a PC whose clock was hours ahead of the business's time zone, booking a time later today said "That time has already passed", and the red "now" line on the calendar was at the PC's time.
+- Cause: website/team/bookings/app.js took "today" once at start-up, before live.js had loaded the location's time zone, and "now" from the PC's clock (getHours), while bookings are placed in the location's zone.
+- Fix: `here()` gives the business's day and minute (LIVE.tz); TODAY/HOME are refreshed after each load. Test: team/test/bookings-timezone-test.js (Etc/GMT zones, PC 5 hours ahead).
+- Next time: in Bookings, any `new Date()`, getHours() or "today" must go through the business's time zone, and check whether it runs before BK_LIVE.load() has filled it in.
+
+## 2026-12-05 Bookings: month view skipped February (and got stuck going back)
+- Problem: on the Team schedule's Month view, from 31 January "›" showed March; from 31 March "‹" stayed in March.
+- Cause: website/team/bookings/app.js moved a month with `setMonth()` on the selected day; 31 Feb rolls over to 3 March.
+- Fix: `addMonths()` keeps the day but caps it at the target month's last day. Test: team/test/bookings-month-nav-test.js (demo, no server).
+- Next time: any `setMonth()`/`setFullYear()` on a real date: check the 29th–31st and 29 Feb.
+
+## 2026-12-06 Central: invoices due yesterday not "overdue" until late morning in Australia
+- Problem: Riyeser Central's home screen showed an invoice due yesterday as not overdue (and left it out of the overdue total) until 10:30 am in Adelaide, while Accounting already said overdue.
+- Cause: desktop/src/central/sources.js `pendingPayments` took "today" from `new Date().toISOString().slice(0, 10)`, the UTC date; Accounting uses the PC's date (`date.today()`).
+- Fix: `localDay()` builds YYYY-MM-DD from the PC's clock. Test: desktop/test/central-overdue-date.test.js (TZ=Australia/Adelaide, 8:30 am).
+- Next time: grep for `toISOString().slice(0, 10)` used as "today": it's a day behind in Australia/NZ every morning. (Billing in team.js and HQ have more; not touched.)

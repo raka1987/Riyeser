@@ -24,7 +24,7 @@ select public.create_team('Test Plumbing', 'Alex Owner') as ws \gset
 select invite_code from public.workspaces where id = :'ws' \gset
 select set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', false),
        set_config('request.jwt.claims', '{"sub":"22222222-2222-2222-2222-222222222222","aal":"aal2"}', false);
-select public.join_team(:'invite_code', 'Sam Tech');
+select public.test_join(:'invite_code', 'Sam Tech');
 SQL
   (setsid python3 test/fake-supabase.py "$DB" "$PWD" $PORT >/tmp/fake-supabase-$PORT.log 2>&1 &)
   for _ in $(seq 1 40); do curl -s -o /dev/null "http://127.0.0.1:$PORT/bookings/" && return 0; sleep 0.25; done
