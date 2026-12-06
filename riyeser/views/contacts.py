@@ -74,6 +74,8 @@ def _save(kind, cid):
             owner = None
         db.execute("UPDATE contacts SET source=?, owner_id=?, tags=? WHERE id=?",
                    (" ".join((f.get("source") or "").split())[:60] or None, owner, crm.clean_tags(f.get("tags")), cid))
+    from .. import inbox
+    inbox.match_new_contact(db, cid)
     audit(db, f"save_{kind}", vals[0])
     flash(f"{vals[0]} saved.", "ok")
     return redirect(url_for("contacts.view", cid=cid))
@@ -318,3 +320,42 @@ def merge(kind):
     audit(db, f"merge_{kind}s", f"{names[drop]} into {names[keep]} ({moved} records)")
     flash(f"Merged {names[drop]} into {names[keep]}: {moved} records moved.", "ok")
     return redirect(url_for("contacts.duplicates", kind=kind))
+
+
+@bp.route("/view/<int:cid>/file")
+def file(cid):
+    """A file from Documents\\Riyeser shown on the customer's page: only one under that folder whose name has the
+    customer's name in it."""
+    import os
+    from flask import send_file
+    from ..pdf import docs_root
+    db = get_db()
+    c = db.execute("SELECT * FROM contacts WHERE id=?", (cid,)).fetchone() or abort(404)
+    root = os.path.realpath(docs_root())
+    path = os.path.realpath(os.path.join(root, request.args.get("rel") or ""))
+    if not path.startswith(root + os.sep) or not os.path.isfile(path):
+        abort(404)
+    from .timeline import owns_file
+    if not owns_file(db, c, os.path.basename(path)):
+        abort(404)
+    return send_file(path, as_attachment=not path.lower().endswith(".pdf"), download_name=os.path.basename(path))
+
+
+@bp.route("/view/<int:cid>/summary", methods=["POST"])
+@guarded
+def summary(cid):
+    """A short AI summary of the customer (riyeser/assist.py), kept on their page until it's done again."""
+    from .. import assist, countries as C
+    from .timeline import contact_page
+    db = get_db()
+    c = db.execute("SELECT * FROM contacts WHERE id=? AND kind='customer'", (cid,)).fetchone() or abort(404)
+    p = contact_page(db, c)
+    figures = (f"owes {C.request_money(p['balance'])} now ({C.request_money(p['overdue'])} overdue); paid "
+               f"{C.request_money(p['paid_year'])} this financial year; last contact {p['last'] or 'never'}")
+    try:
+        assist.summary(db, c, figures)
+    except assist.AssistError as e:
+        raise ValueError(str(e))
+    audit(db, "ai_summary", c["name"])
+    flash("Summary written. Check it before you rely on it.", "ok")
+    return redirect(url_for("contacts.view", cid=cid) + "#summary")

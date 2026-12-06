@@ -23,3 +23,7 @@ verify_jwt = false
 # The public signing page riyeser.com/sign/?t=… : signers have no Riyeser account; their emailed link is checked here
 # (only its SHA-256 goes to the database), with the service role.
 verify_jwt = false
+
+[functions.assist]
+# The Riyeser programs call it with the PC's signed licence (checked here), not a Supabase sign-in.
+verify_jwt = false

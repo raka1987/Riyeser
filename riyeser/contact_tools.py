@@ -178,6 +178,10 @@ def merge(db, keep_id, drop_id, user_id=None):
         raise ValueError("One of them isn't there any more.")
     if keep["kind"] != drop["kind"]:
         raise ValueError("A customer and a supplier can't be merged.")
+    try:   # a summary is worked out again when asked: the kept one's stays, the other's goes
+        db.execute("DELETE FROM ai_summaries WHERE contact_id=?", (drop_id,))
+    except Exception:
+        pass
     moved = 0
     for t, col in _refs(db):
         moved += db.execute(f"UPDATE \"{t}\" SET \"{col}\"=? WHERE \"{col}\"=?", (keep_id, drop_id)).rowcount
