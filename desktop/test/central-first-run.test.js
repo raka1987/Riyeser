@@ -276,7 +276,7 @@ test('Central wires the first run: its window steps, the IPC, offline resume, an
   for (const h of ['firstrun:otherBooks']) assert.ok(main.includes(`'${h}'`), h);
   assert.doesNotMatch(ui, /\balert\(|confirm\(/);   // no pop-ups
   const cfg = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'builder.config.js'), 'utf8');
-  assert.match(cfg, /name: 'riyeser-central', version: '1\.16\.\d+'/);
+  assert.match(cfg, /name: 'riyeser-central', version: '1\.(1[6-9]|[2-9]\d)\.\d+'/);
 });
 
 test('"Your business": the currency follows the country unless chosen', () => {
