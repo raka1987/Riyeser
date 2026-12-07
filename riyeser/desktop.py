@@ -506,6 +506,16 @@ def start_path(page):
     return START_PAGES.get((page or "").strip().lower(), "")
 
 
+def first_path(page, handoff_token=""):
+    """Where the window opens: signed in from Riyeser Central when it handed this person over (riyeser/handoff.py),
+    then the --page screen; else the --page screen (or home) as always."""
+    to = start_path(page)
+    if not handoff_token:
+        return to
+    from urllib.parse import urlencode
+    return "/account/handoff?" + urlencode({"t": handoff_token, **({"next": to} if to else {})})
+
+
 def main(argv=None):
     from .db import EDITIONS, POS_APP, INVOICES_APP, BOOKINGS_APP, ESTIMATE_APP
     from .edition import app_edition, is_pos_app, is_invoices_app, is_bookings_app, is_estimate_app
@@ -524,6 +534,9 @@ def main(argv=None):
     p.add_argument("--window-selftest", help=argparse.SUPPRESS)   # packaging/smoke_packaged.py --window-check
     p.add_argument("command", nargs="?", help="init / serve / backup - same as the riyeser command")
     args, rest = p.parse_known_args(argv)
+    # Riyeser Central's one-time sign-in for this person (riyeser/handoff.py): out of the environment before anything starts
+    from .handoff import take_token
+    handoff_token = take_token()
     if args.command:  # the desktop build doubles as the full riyeser command
         from .cli import main as cli_main
         return cli_main(([] if not args.data_dir else ["--data-dir", args.data_dir]) + [args.command] + rest)
@@ -589,7 +602,7 @@ def main(argv=None):
         box = use_system_print_dialog()
         if box:
             add_print_arg_to_pywebview()
-        window, guard = open_main_window(webview, app_name, url + start_path(args.page), url, ask_first=is_pos_app(),
+        window, guard = open_main_window(webview, app_name, url + first_path(args.page, handoff_token), url, ask_first=is_pos_app(),
                                          print_box=box)
         if args.window_selftest:
             window_selftest(webview, window, guard, url, args.window_selftest)
