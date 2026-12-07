@@ -134,7 +134,7 @@ def _fits(p, line):
     if p["scope"] == "item":
         return p["item_id"] in (line["item_id"], line.get("parent_id"))
     if p["scope"] == "category":
-        return bool(p["category"]) and (line.get("category") or "") == p["category"]
+        return bool(p["category"]) and p["category"] in ((line.get("category") or ""), line.get("category_parent"))
     return True
 
 
@@ -275,6 +275,9 @@ def apply(db, lines, codes=(), now=None):
     cart = [dict(item_id=l["item_id"], parent_id=info[l["item_id"]]["parent_id"] if l["item_id"] in info else None,
                  category=_category(db, info.get(l["item_id"])), qty=l["qty"], price=l["unit_price"],
                  manual_pct=l["discount_pct"]) for l in lines]
+    from .categories import parent_of   # a promotion on a main category covers its sub-categories too
+    for c in cart:
+        c["category_parent"] = parent_of(db, c["category"]) if c["category"] else None
     priced, whole = price(promos, cart, now, codes)
     used = []
     for n, (l, x) in enumerate(zip(lines, priced)):

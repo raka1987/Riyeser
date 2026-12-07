@@ -13,6 +13,7 @@ body{overflow:hidden;user-select:none}
 .cat{display:flex;align-items:center;gap:8px;border:1.5px solid var(--line2);background:#fff;border-radius:999px;padding:10px 18px;font-weight:600;font-size:15.5px;white-space:nowrap;min-height:46px}
 .cat i{width:10px;height:10px;border-radius:50%;background:var(--c)}
 .cat.on{background:var(--mint);border-color:var(--mint);color:var(--green-d)}
+.subrow{gap:8px}.subrow .cat{min-height:40px;padding:7px 14px;font-size:14.5px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:14px;overflow-y:auto;align-content:start;padding:2px 2px 10px;flex:1}
 .pt{border:1px solid var(--line);background:#fff;border-radius:14px;overflow:hidden;padding:0;text-align:left;box-shadow:var(--shadow);display:flex;flex-direction:column}
 .pt:active{transform:scale(.97)}
@@ -182,6 +183,7 @@ body{overflow:hidden;user-select:none}
       <svg class="ic" viewBox="0 0 24 24"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M8 8v8M11 8v8M14 8v8M17 8v8"/></svg></label>
     {% if low_count %}<a class="lowwarn" href="{{ url_for('inventory.low') }}">{{ low_count }} item{{ 's are' if low_count != 1 else ' is' }} low on stock. See the list</a>{% endif %}
     <div class="catrow" id="cats"></div>
+    <div class="catrow subrow" id="subcats" hidden></div>
     <div class="grid" id="grid"></div>
   </section>
 
@@ -348,7 +350,7 @@ body{overflow:hidden;user-select:none}
 <script src="{{ url_for('static', filename='pos-scanner.js') }}"></script>
 <script>
 (function(){
-const MODE='{{ mode }}', F=new Set({{ features|tojson }}), ITEMS={{ items_json|safe }}, CATS={{ cats|tojson }};
+const MODE='{{ mode }}', F=new Set({{ features|tojson }}), ITEMS={{ items_json|safe }}, CATS={{ cats|tojson }},SUBS={{ (subs or {})|tojson }};
 const CUSTOMERS={{ customers|map(attribute='name')|list|tojson }}, CUST_IDS={{ customers|map(attribute='id')|list|tojson }}, WALK_IN={{ walk_in|tojson }};
 const SHIFTS={{ shifts|tojson }}, FLOATS={{ floats|tojson }}, RULES={{ rules|tojson }}, SELF_OK={{ self_ok|tojson }};
 const PINS={{ (tl_lock.pins_on if tl_lock else False)|tojson }}, SC={{ scanner|tojson }}, CAN_ADD={{ can_add_products|tojson }}, NEW_ITEM='{{ url_for('inventory.edit') }}';
@@ -367,7 +369,7 @@ let checkout=null,paid=[],cardAmt=0,cardEdit=false,resumed=null,billPart=null,bi
 const newRef=()=>{const a=new Uint8Array(12);(window.crypto||window.msCrypto).getRandomValues(a);return 'co-'+[...a].map(b=>b.toString(16).padStart(2,'0')).join('');};
 let credits=[];   // store credit used on this sale: [{code, amount, balance}]
 const paidSum=()=>paid.reduce((s,p)=>s+p.amount,0)+credits.reduce((s,c)=>s+c.amount,0), leftToPay=()=>Math.max(0,total()-credit()-paidSum());
-let cart=[],cat=ITEMS.some(i=>i.fav)?'★':'All',orderId=null,otype=MODE==='restaurant'?(otypes[0]||'takeaway'):'retail',table=null,cust=null,method=null,tend=0,editIdx=null,openOrders=[],last=null;
+let sub=null,cart=[],cat=ITEMS.some(i=>i.fav)?'★':'All',orderId=null,otype=MODE==='restaurant'?(otypes[0]||'takeaway'):'retail',table=null,cust=null,method=null,tend=0,editIdx=null,openOrders=[],last=null;
 // ---- promotions (the same rules as riyeser/pos_promos.py; the server's answer is the one that counts)
 let codes=[],wholePromo=null,priceSig=null,payAt=null,exch=null,basket=0,basketOff=0;  // basket: % off the whole sale (2.13.0)  // exch: an exchange's return (pos/_returns.html)
 const credit=()=>exch&&!billPart?exch.amount:0;
@@ -377,7 +379,7 @@ function promoOn(p,now,cs){const day=ymd(now),hm=hhmm(now);if(p.start&&day<p.sta
   const f=p.time_from||'',t=p.time_to||'';if(f&&t&&f>t){if(!(hm>=f||hm<t))return false;}else{if(f&&hm<f)return false;if(t&&hm>=t)return false;}
   if(p.code&&!cs.includes(p.code))return false;return true;}
 function promoFits(p,l){const it=BYID[l.id]||{};if(p.scope==='item')return p.item_id===l.id||p.item_id===(it.parent||-1);
-  if(p.scope==='category')return !!p.category&&it.pcat===p.category;return true;}
+  if(p.scope==='category')return !!p.category&&(it.pcat===p.category||it.ptop===p.category);return true;}
 function promoUnit(p,each){const v=p.value||0;return p.kind==='percent'?each*(1-Math.min(Math.max(v,0),100)/100):p.kind==='fixed'?Math.min(each,Math.max(Math.trunc(v),0)):Math.max(each-Math.trunc(v),0);}
 function promoGroup(p,idx){let units=[];idx.forEach(i=>{const n=Math.floor(cart[i].qty+1e-9);for(let k=0;k<n;k++)units.push([cart[i].price,i]);});
   units.sort((a,b)=>b[0]-a[0]||a[1]-b[1]);const off={},used=new Set(),limit=p.max_uses||0;
@@ -434,13 +436,15 @@ document.addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||$$('.
   const b=k==='del'||k==='clear'?pad.querySelector(`[data-k="${k}"]`):[...pad.querySelectorAll('button:not([data-k])')].find(x=>x.textContent.trim()===k);
   if(b){e.preventDefault();e.stopPropagation();b.click();}},true);
 // categories + product tiles
-function drawCats(){const color={};ITEMS.forEach(i=>color[i.cat]=i.color);
+function drawCats(){const color={};ITEMS.forEach(i=>{if(i.top===i.cat||!(i.top in color))color[i.top]=i.tcolor||i.color;});
   const list=[...(ITEMS.some(i=>i.fav)?['★']:[]),'All',...CATS,...(ITEMS.some(i=>i.cat==='Other')?['Other']:[])];
-  $('#cats').innerHTML='<b>Categories</b>'+list.map(c=>`<button class="cat ${c===cat?'on':''}" data-cat="${esc(c)}" style="--c:${color[c]||'#94a3b8'}">${c==='★'?'<svg class="ic" viewBox="0 0 24 24" style="width:18px;height:18px"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9L12 3Z"/></svg>Favourites':(c==='All'?'':'<i></i>')+esc(c)}</button>`).join('');}
+  $('#cats').innerHTML='<b>Categories</b>'+list.map(c=>`<button class="cat ${c===cat?'on':''}" data-cat="${esc(c)}" style="--c:${color[c]||'#94a3b8'}">${c==='★'?'<svg class="ic" viewBox="0 0 24 24" style="width:18px;height:18px"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9L12 3Z"/></svg>Favourites':(c==='All'?'':'<i></i>')+esc(c)}</button>`).join('');
+  const ks=SUBS[cat]||[],sr=$('#subcats');sr.hidden=!ks.length;if(sub&&!ks.includes(sub))sub=null;
+  sr.innerHTML=ks.length?['',...ks].map(k=>`<button class="cat ${(sub||'')===k?'on':''}" data-sub="${esc(k)}" style="--c:${(ITEMS.find(i=>i.cat===k)||{}).color||color[cat]||'#94a3b8'}">${k?'<i></i>'+esc(k):'All '+esc(cat)}</button>`).join(''):'';}
 function badge(i){const st=stockOf(i),v=i.kind==='product'?`<span class="bd var">${i.kids.length} options</span>`:'';if(!F.has('stock')||st===null)return v;if(st<=0)return'<span class="bd out">Sold out</span>'+v;if(st<5)return`<span class="bd low">Only ${+st.toFixed(2)} left</span>`+v;return`<span class="bd">${+st.toFixed(2)} in stock</span>`+v;}
 function drawGrid(){const q=$('#q').value.trim().toLowerCase();
   const hit=i=>i.name.toLowerCase().includes(q)||i.sku.toLowerCase().includes(q)||(i.kind==='product'&&i.kids.some(k=>BYID[k]&&BYID[k].sku.toLowerCase().includes(q)));
-  const list=TILES.filter(i=>(q||cat==='All'||(cat==='★'?i.fav:i.cat===cat))&&(!q||hit(i)));
+  const list=TILES.filter(i=>(q||cat==='All'||(cat==='★'?i.fav:(i.top||i.cat)===cat&&(!sub||i.cat===sub)))&&(!q||hit(i)));
   $('#grid').innerHTML=list.map(i=>{const st=stockOf(i);return `<button class="pt ${F.has('stock')&&st!==null&&st<=0?'out':''}" style="--c:${i.color}" data-id="${i.id}">
     <div class="ph">${i.photo?`<img src="${U.photo}${i.id}" alt="" loading="lazy">`:esc(i.tile||initials(i.name))}${badge(i)}</div>
     <div class="ln1"><span>${esc(i.name)}${F.has('sku')?`<span class="sku">${esc(i.sku)}</span>`:''}</span><span class="n">${i.kind==='product'&&i.price_to>i.price?'<span class="from">from</span>':''}${fmt(i.price)}</span></div></button>`;}).join('')
@@ -650,7 +654,8 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button,[da
   if(b.dataset.sl){assignOne(b.dataset.sl);return;}
   if(b.dataset.slshare){shareLine(b.dataset.slshare);return;}
   if(b.dataset.slclear){spAssign[b.dataset.slclear]=spAssign[b.dataset.slclear].map(()=>0);drawSplit();return;}
-  if(b.dataset.cat){cat=b.dataset.cat;$('#q').value='';drawCats();drawGrid();return;}
+  if(b.dataset.cat){cat=b.dataset.cat;sub=null;$('#q').value='';drawCats();drawGrid();return;}
+  if(b.dataset.sub!==undefined){sub=b.dataset.sub||null;drawCats();drawGrid();return;}
   if(b.dataset.rec){recAct(b.dataset.rec,+b.dataset.rid);return;}
   if(b.dataset.id){add(b.dataset.id);return;}
   if(b.dataset.edit!==undefined){if(orderStatus==='billing'){showBill();return;}editIdx=+b.dataset.edit;const l=cart[editIdx];$('#lnTitle').textContent=l.name;$('#lnQty').textContent=+l.qty.toFixed(3);

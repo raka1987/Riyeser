@@ -1,0 +1,35 @@
+{% extends "base.html" %}{% block title %}Sort {{ cat.name }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Sort {{ cat.label }}</h1>
+<p class="sub">The order of {{ cat.name }}'s products on the till. Drag them, or use ↑ ↓, then press Save order. A to Z puts them in name order; Reset goes back to the usual A to Z for good.</p></div>
+<div class="actions"><a class="btn" href="{{ url_for('inventory.categories') }}">Categories</a></div></div>
+{% set editing = can('stock', 2) %}
+{% if rows %}<form method="post" id="sortf" class="card">
+<input type="hidden" name="c" value="{{ cat.name }}"><input type="hidden" name="ids" id="ids" value="{{ rows|map(attribute='id')|join(',') }}">
+<ol id="plist" class="plist">{% for r in rows %}<li data-id="{{ r.id }}"{% if editing %} draggable="true"{% endif %}><span class="grip" aria-hidden="true">⠿</span><span class="nm">{{ r.name }}</span><span class="muted small">{{ r.sku }}</span>
+{% if editing %}<span class="mv"><button type="button" class="btn sm" data-mv="-1" aria-label="Move {{ r.name }} up">↑</button><button type="button" class="btn sm" data-mv="1" aria-label="Move {{ r.name }} down">↓</button></span>{% endif %}</li>{% endfor %}</ol>
+{% if editing %}<div class="row" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn pri">Save order</button><button type="button" class="btn" id="az">A to Z</button>
+<button class="btn" name="action" value="reset" formnovalidate data-confirm="Put {{ cat.name }}'s products back in A to Z order on the till?">Reset</button></div>{% endif %}
+</form>{% else %}<div class="card muted">{{ cat.name }} has no products yet.</div>{% endif %}
+<style>
+.plist{list-style:none;margin:0;padding:0;counter-reset:p}
+.plist li{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px;background:#fff;counter-increment:p}
+.plist li::before{content:counter(p);min-width:22px;color:var(--muted);font-variant-numeric:tabular-nums}
+.plist .grip{cursor:grab;color:var(--muted);font-size:18px}.plist .nm{flex:1;font-weight:600}.plist .mv{display:inline-flex;gap:4px}
+.plist li.drag{opacity:.5}.plist li.over{box-shadow:inset 0 2px 0 var(--accent,#2563eb)}
+</style>
+{% if editing %}<script>
+/* Drag (or ↑ ↓) to change the order; A to Z sorts by name. Nothing changes on the till until Save order. */
+(function(){const l=document.getElementById('plist'),ids=document.getElementById('ids');if(!l)return;let d=null;
+  const sync=()=>{ids.value=[...l.children].map(x=>x.dataset.id).join(',');};
+  l.addEventListener('click',e=>{const b=e.target.closest('[data-mv]');if(!b)return;const li=b.closest('li');
+    if(+b.dataset.mv<0&&li.previousElementSibling)l.insertBefore(li,li.previousElementSibling);
+    else if(+b.dataset.mv>0&&li.nextElementSibling)l.insertBefore(li.nextElementSibling,li);sync();b.focus();});
+  document.getElementById('az').onclick=()=>{[...l.children].sort((a,b)=>a.querySelector('.nm').textContent.localeCompare(b.querySelector('.nm').textContent)).forEach(x=>l.appendChild(x));sync();};
+  l.addEventListener('dragstart',e=>{d=e.target.closest('li');if(d)d.classList.add('drag');});
+  l.addEventListener('dragend',()=>{if(d)d.classList.remove('drag');l.querySelectorAll('.over').forEach(x=>x.classList.remove('over'));d=null;});
+  l.addEventListener('dragover',e=>{const r=e.target.closest('li');if(!d||!r||r===d)return;e.preventDefault();l.querySelectorAll('.over').forEach(x=>x.classList.remove('over'));r.classList.add('over');});
+  l.addEventListener('drop',e=>{const r=e.target.closest('li');if(!d||!r||r===d)return;e.preventDefault();l.insertBefore(d,r);sync();});
+})();
+</script>{% endif %}
+{% endblock %}

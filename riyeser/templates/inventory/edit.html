@@ -10,7 +10,7 @@
 <div><label>Name</label><input name="name" value="{{ item.name if item }}" required></div>
 {% set cur_cat = item.category or '' if item else '' %}
 <div><label for="item-cat">Category <small>(a tab on the till)</small></label>
-<select id="item-cat" name="category"><option value="">No category</option>{% for c in categories %}<option value="{{ c }}" {{ 'selected' if c|lower == cur_cat|lower }}>{{ c }}</option>{% endfor %}
+<select id="item-cat" name="category"><option value="">No category</option>{% for parent, names in category_groups or [(None, categories)] %}{% if parent %}<optgroup label="{{ parent }}">{% endif %}{% for c in names %}<option value="{{ c }}" {{ 'selected' if c|lower == cur_cat|lower }}>{% if parent and c != parent %}&emsp;{% endif %}{{ c }}</option>{% endfor %}{% if parent %}</optgroup>{% endif %}{% endfor %}
 {% if cur_cat and cur_cat|lower not in categories|map('lower')|list %}<option value="{{ cur_cat }}" selected>{{ cur_cat }}</option>{% endif %}
 <option value="__new__">+ New category…</option></select>
 <input id="item-cat-new" aria-label="New category name" maxlength="40" placeholder="e.g. Coffee, Mains, Hardware" style="margin-top:6px" hidden>
