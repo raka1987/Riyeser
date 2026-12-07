@@ -22,7 +22,11 @@ FOOTER_HINTS = {"invoice": "e.g. Thank you for your business. Payment within 14 
 
 @bp.route("/", methods=["GET"])
 def index():
-    db = get_db()
+    return render_template("core/branding.html", **form_context(get_db()))
+
+
+def form_context(db):
+    """What the business details form needs (here, and as the Business details tab of Setup → Templates)."""
     co = dict(db.execute("SELECT * FROM company WHERE id=1").fetchone())
     central = B.central_profile()
     # Prefill blanks from Riyeser Central's "Your business" details (shown, saved when the person saves)
@@ -35,11 +39,11 @@ def index():
     stored = B.stored_logo(db)
     cl = B.central_logo()
     brand = B.business_brand(db)
-    return render_template("core/branding.html", co=co, prefill=prefill, brand=brand, stored=stored,
-                           central_logo=cl, central_logo_uri=B._uri(cl["mime"], cl["image"]) if cl else None,
-                           central_differs=bool(cl and (not stored or stored.get("sha") != cl["sha"])),
-                           footers=B.footers(co), footer_kinds=B.FOOTER_KINDS, hints=FOOTER_HINTS,
-                           default_accent=B.DEFAULT_ACCENT, max_mb=B.MAX_UPLOAD // 1048576, paid=B.paid_plan())
+    return dict(co=co, prefill=prefill, brand=brand, stored=stored,
+                central_logo=cl, central_logo_uri=B._uri(cl["mime"], cl["image"]) if cl else None,
+                central_differs=bool(cl and (not stored or stored.get("sha") != cl["sha"])),
+                footers=B.footers(co), footer_kinds=B.FOOTER_KINDS, hints=FOOTER_HINTS,
+                default_accent=B.DEFAULT_ACCENT, max_mb=B.MAX_UPLOAD // 1048576, paid=B.paid_plan())
 
 
 @bp.route("/", methods=["POST"])
@@ -87,4 +91,7 @@ def save():
         msg = "Logo saved. It's on your documents now, and in your backups."
     audit(db, "branding", "Business details & branding updated")
     flash(msg, "ok")
+    nxt = f.get("next") or ""
+    if nxt.startswith("/") and not nxt.startswith("//"):   # saved from Setup → Templates: back to that tab
+        return redirect(nxt)
     return redirect(url_for("branding.index"))

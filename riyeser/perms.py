@@ -287,7 +287,7 @@ def area_of(endpoint, view_args, args, db):
             r = db.execute("SELECT kind FROM contacts WHERE id=?", (va["cid"],)).fetchone()
             return _kind_area(r["kind"]) if r else None
         return None
-    if endpoint in ("online.settings", "online.branches") or bp == "branding":
+    if endpoint in ("online.settings", "online.branches") or bp in ("branding", "doc_templates"):
         return "setup"   # Business details & branding is a setup page in every app
     if bp in ("bk2", "jobs"):
         return None      # each checks Bookings access itself (riyeser/views/bk2.py; jobs: Book a job, views/book_job.py)

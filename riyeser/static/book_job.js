@@ -82,7 +82,9 @@
     if (svc && mins) svc.addEventListener("change", function () {
       var m = svc.options[svc.selectedIndex] && svc.options[svc.selectedIndex].getAttribute("data-minutes");
       if (m && mins.querySelector('option[value="' + m + '"]')) mins.value = m;
-    });
+      var notes = form.querySelector("#bj-notes"), n = svc.options[svc.selectedIndex].getAttribute("data-notes") || "";
+      if (notes && (!notes.value.trim() || notes.dataset.auto === notes.value)) { notes.value = n; notes.dataset.auto = n; }
+    });   // the job template's notes or checklist, unless something's been typed
     if (cust) cust.addEventListener("change", function () {   // the customer's sites, and their invoices and quotes
       var site = form.querySelector("#bj-site"), dl = form.querySelector("#bj-sites"),
           ref = form.querySelector("#bj-ref"), hint = form.querySelector("#bj-ref-hint");

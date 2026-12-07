@@ -18,5 +18,8 @@
 <div class="wide"><label>Address</label><textarea name="address" rows="2">{{ c.address or '' if c }}</textarea></div>
 <div class="wide"><label>Notes</label><textarea name="notes" rows="2">{{ c.notes or '' if c }}</textarea></div>
 <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if not c or c.active }}> Active</label>
+{% if kind == 'customer' and pdf_templates %}<div class="wide"><label>Their own PDF templates <span class="muted">(blank = your default)</span></label><div class="fields">
+{% for k, lab in pdf_kinds.items() %}{% set mine = pdf_templates|selectattr('kind', 'equalto', k)|list %}{% if mine|length > 1 %}<div><label for="ce-t-{{ k }}" class="muted small">{{ lab }}</label><select id="ce-t-{{ k }}" name="{{ k }}_template_id"><option value="">The default</option>{% for t in mine %}<option value="{{ t.id }}" {{ 'selected' if c and c[k ~ '_template_id'] == t.id }}>{{ t.name }}</option>{% endfor %}</select></div>{% endif %}{% endfor %}
+</div></div>{% endif %}
 </div><p><button class="btn pri">Save</button></p></form>
 {% endblock %}

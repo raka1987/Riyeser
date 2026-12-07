@@ -112,6 +112,8 @@ def panel_context(db, doc_id=None, again=None):
     if prev and not doc:
         doc = K.document_of(db, prev["id"])   # a return visit: the same reference
     sites = _sites(db, cid)
+    from .. import setup_templates as ST
+    ST.ensure_jobs(db)   # job templates: their notes or checklist fill in the job notes (Setup → Templates)
     services = db.execute("SELECT * FROM bk2_services WHERE active=1 ORDER BY lower(name)").fetchall()
     staff = db.execute("SELECT * FROM bk2_resources WHERE active=1 AND kind='staff' ORDER BY lower(name)").fetchall()
     svc = (prev["service_id"] if prev else None) or (services[0]["id"] if services else None)
@@ -126,7 +128,7 @@ def panel_context(db, doc_id=None, again=None):
                 pre=dict(customer=cid, site=(prev["site_address"] if prev and prev["site_address"] else
                                              sites[0] if sites else ""),
                          service=svc, date=when.strftime("%Y-%m-%d"), time=when.strftime("%H:%M"), minutes=mins,
-                         notes=""),
+                         notes=next((x["job_notes"] or "" for x in services if x["id"] == svc), "") if not prev else ""),
                 sites=sites, refs=_refs(db, cid), token=__import__("uuid").uuid4().hex, can_invoice=perms.can("sales", perms.EDIT))
 
 
@@ -414,6 +416,32 @@ def status(bid):
     return _back(b, f"{b['ref']} started.")
 
 
+@bp.route("/<bid>/email", methods=["POST"])
+def email(bid):
+    """Email the customer a confirmation of the job, in the business's wording (Setup → Templates)."""
+    if not can_book():
+        abort(403)
+    from .. import setup_templates as ST
+    from .email import send_or_queue
+    db = get_db()
+    b = _booking(db, bid)
+    to = (request.form.get("to") or b["cemail"] or "").strip()
+    if not to:
+        return _back(b, f"Add {b['cname']}'s email address first.", "error")
+    st = K._t(b["starts"])
+    values = dict(customer=b["cname"], job=b["sname"] or "your job", job_date=f"{st:%A} {st.day} {st:%B %Y}",
+                  job_time=_hm(st.hour * 60 + st.minute), site=b["site_address"] or "", technician=K.who_of(db, b["id"]) or "",
+                  booking=b["ref"], company=g.company["name"])
+    subject, body, _ = ST.email(db, "job_confirmation")
+    try:
+        msg = send_or_queue(db, to, ST.fill(subject, values), ST.fill(body, values), None, "booking", None)
+        db.commit()
+    except ValueError as e:
+        db.rollback()
+        return _back(b, str(e), "error")
+    return _back(b, msg)
+
+
 @bp.route("/<bid>/cancel", methods=["POST"])
 def cancel(bid):
     if not can_book():
@@ -474,6 +502,9 @@ def invoice_preset(db, bid):
                       discount_pct=l["discount_pct"], account_id=l["account_id"], tax_code_id=l["tax_code_id"],
                       job_id=l["job_id"])
                  for l in db.execute("SELECT * FROM document_lines WHERE document_id=? ORDER BY id", (quote["id"],))]
+    if not lines:   # no quote: the job template's standard lines (Setup → Templates), else one line for the job
+        from .. import setup_templates as ST
+        lines = ST.job_lines(db, b["service_id"])
     if not lines:
         desc = (b["sname"] or "Job") + (f": {b['sdesc']}" if b["sdesc"] else "")
         lines = [dict(description=desc[:200], qty=1, unit_price=b["price_cents"] or 0)]

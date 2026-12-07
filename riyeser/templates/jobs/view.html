@@ -12,6 +12,7 @@
 {% if can_invoice and (not doc or is_quote) and b.status not in ('cancelled', 'no_show') %}
 <a class="btn" href="{{ url_for('documents.pay', side='sale', contact=b.contact_id, memo='Deposit for job ' ~ b.ref) }}">Take a deposit</a>
 <a class="btn{{ ' pri' if b.status == 'done' }}" href="{{ url_for('jobs.invoice', bid=b.id) }}">Create invoice</a>{% endif %}
+{% if can_edit and live and b.cemail %}<form method="post" class="inline" action="{{ url_for('jobs.email', bid=b.id) }}"><button class="btn" title="Sends {{ b.cemail }} the date, time and who's coming (Setup → Templates → Emails)">Email confirmation</button></form>{% endif %}
 {% if can_edit and live %}<a class="btn" href="{{ url_for('jobs.new', again=b.id) }}" data-book-job>Book a return visit</a>{% endif %}
 <a class="btn" href="{{ url_for('core.bookings_app') if product.bookings_separate else url_for('bk2.index') }}">Open the calendar</a>
 </div></div>

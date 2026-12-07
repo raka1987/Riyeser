@@ -43,10 +43,13 @@ def edit(kind, cid=None):
     db = get_db()
     if request.method == "POST":
         return _save(kind, cid)
+    from .. import setup_templates as ST
+    tpls = ST.templates(db) if kind == "customer" else []   # a customer's own PDF templates (Setup → Templates)
+    db.commit()
     c = db.execute("SELECT * FROM contacts WHERE id=?", (cid,)).fetchone() if cid else None
     from .. import crm
     return render_template("contacts/edit.html", c=c, kind=kind, people=crm.users(db), sources=crm.SOURCES,
-                           **lookups(db))
+                           pdf_templates=tpls, pdf_kinds=ST.KINDS, **lookups(db))
 
 
 @guarded
@@ -74,6 +77,14 @@ def _save(kind, cid):
             owner = None
         db.execute("UPDATE contacts SET source=?, owner_id=?, tags=? WHERE id=?",
                    (" ".join((f.get("source") or "").split())[:60] or None, owner, crm.clean_tags(f.get("tags")), cid))
+        from .. import setup_templates as ST
+        ST.ensure(db)
+        for k in ST.KINDS:   # their own template for each kind of document; blank = the default
+            if f"{k}_template_id" in f:
+                tid = opt_int(f.get(f"{k}_template_id"))
+                if tid and not db.execute("SELECT 1 FROM pdf_templates WHERE id=? AND kind=?", (tid, k)).fetchone():
+                    tid = None
+                db.execute(f"UPDATE contacts SET {k}_template_id=? WHERE id=?", (tid, cid))
     from .. import inbox
     inbox.match_new_contact(db, cid)
     audit(db, f"save_{kind}", vals[0])
@@ -203,10 +214,11 @@ def statement(cid):
 def _statement_email(db, c, start, end):
     from .. import pdf as pdfmod
     from .email import send_or_queue
+    from .. import setup_templates as ST
     co = db.execute("SELECT name FROM company WHERE id=1").fetchone()["name"]
-    return send_or_queue(db, c["email"], f"Statement from {co}, {start} to {end}",
-                         f"Hello {c['name']},\n\nYour statement from {co} for {start} to {end} is attached.\n\n"
-                         f"Thank you,\n{co}",
+    subject, body, _ = ST.email(db, "send_statement")   # Setup → Templates
+    values = dict(customer=c["name"], company=co, start=start or "", end=end or "")
+    return send_or_queue(db, c["email"], ST.fill(subject, values), ST.fill(body, values),
                          (pdfmod.safe_name(f"Statement {c['name']} {end}") + ".pdf",
                           pdfmod.statement_pdf(db, c["id"], start, end)), "statement", c["id"])
 

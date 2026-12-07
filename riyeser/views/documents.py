@@ -325,7 +325,9 @@ def view(doc_id):
     if doc["source_document_id"]:
         extra["source_doc"] = db.execute("SELECT id, number FROM documents WHERE id=?",
                                          (doc["source_document_id"],)).fetchone()
-    extra["doc_title"] = pdfmod.doc_title(doc, g.company) + (" (VOID)" if doc["status"] == "void" else "")
+    from .. import setup_templates as ST
+    extra["doc_title"] = ST.title_for(ST.for_document(db, doc), doc, pdfmod.doc_title(doc, g.company)) + \
+        (" (VOID)" if doc["status"] == "void" else "")
     extra["footer_kind"] = pdfmod.footer_kind(doc)   # the business's footer note for this kind of document
     return render_template(tpl, doc=doc, lines=lines, pays=pays, L=LABELS[doc["side"]], **extra)
 
@@ -446,19 +448,23 @@ def email(doc_id):
     db = get_db()
     doc = db.execute("SELECT d.*, c.name cname, c.email cemail FROM documents d JOIN contacts c ON c.id=d.contact_id"
                      " WHERE d.id=?", (doc_id,)).fetchone() or abort(404)
-    title = pdfmod.doc_title(doc, g.company)
+    from .. import setup_templates as ST
+    title = ST.title_for(ST.for_document(db, doc), doc, pdfmod.doc_title(doc, g.company))
     to = (request.form.get("to") or doc["cemail"] or "").strip()
     if not to:
         raise ValueError(f"Add {doc['cname']}'s email address first (or type one in).")
     name, _ = pdfmod.document_filename(db, doc_id)
     due = doc["total"] - doc["amount_paid"]
-    body = request.form.get("message") or (
-        f"Hello {doc['cname']},\n\nPlease find attached {title.lower()} {doc['number']}"
-        + (f" for {pdfmod.fmt_money(due)}, due {doc['due_date']}" if doc["status"] == "open" and due > 0 and
-           doc["kind"] == "invoice" else "")
-        + (f", valid until {doc['valid_until']}" if doc["status"] == "quote" and doc["valid_until"] else "")
-        + f".\n\nThank you,\n{g.company['name']}")
-    msg = send_or_queue(db, to, request.form.get("subject") or f"{title} {doc['number']} from {g.company['name']}",
+    # the wording: Setup → Templates (Riyeser's, until the business changes it)
+    key = "send_quote" if doc["status"] == "quote" else "send_credit" if doc["kind"] in ("credit", "payment_credit") \
+        else "send_invoice"
+    values = dict(customer=doc["cname"], title=title, number=doc["number"], company=g.company["name"],
+                  amount=pdfmod.fmt_money(abs(due) if doc["status"] == "open" else abs(doc["total"])),
+                  due_date=doc["due_date"] if doc["status"] == "open" and due > 0 and doc["kind"] == "invoice" else "",
+                  valid_until=doc["valid_until"] if doc["status"] == "quote" else "")
+    subject_t, body_t, _ = ST.email(db, key)
+    body = request.form.get("message") or ST.fill(body_t, values)
+    msg = send_or_queue(db, to, request.form.get("subject") or ST.fill(subject_t, values),
                         body, (name, pdfmod.document_pdf(db, doc_id)), "document", doc_id)
     flash(msg, "ok")
     return redirect(url_for("documents.view", doc_id=doc_id))

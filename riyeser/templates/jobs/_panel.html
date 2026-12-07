@@ -29,7 +29,7 @@
 <datalist id="bj-sites">{% for s in sites %}<option value="{{ s }}">{% endfor %}</datalist>
 <label for="bj-service">Job</label>
 <select id="bj-service" name="service_id" required>
-  {% for s in services %}<option value="{{ s.id }}" data-minutes="{{ s.minutes }}" {{ 'selected' if pre.service == s.id }}>{{ s.name }}</option>{% endfor %}
+  {% for s in services %}<option value="{{ s.id }}" data-minutes="{{ s.minutes }}" data-notes="{{ s.job_notes or '' }}" {{ 'selected' if pre.service == s.id }}>{{ s.name }}</option>{% endfor %}
 </select>
 <div class="bj-two">
   <div><label for="bj-date">Date</label><input type="date" id="bj-date" name="date" value="{{ pre.date }}" required></div>

@@ -272,6 +272,8 @@ def create_app(test_config=None):
     app.register_blueprint(crm_view.bp)   # leads and the pipeline (riyeser/crm.py)
     from .views import book_job
     app.register_blueprint(book_job.bp)   # Book a job from Invoices: Riyeser Bookings' calendar, same company file
+    from .views import doc_templates
+    app.register_blueprint(doc_templates.bp)   # Setup → Templates: layouts, job templates, email wording
     app.register_blueprint(follow_ups.bp)   # suggested follow-ups on Today (riyeser/follow_rules.py)
     app.register_blueprint(documents.bp)
     app.register_blueprint(banking.bp)
@@ -454,7 +456,7 @@ PRODUCT_ENDPOINTS = {"inventory.index", "inventory.edit", "inventory.view", "inv
 # showed "That's part of Riyeser Accounting Basics"); shop_link.: "Link to a shop" is on the Invoices Setup menu too;
 # follow_ups.: chasing quotes and invoices (the Email and Rules buttons on Today)
 INVOICES_APP_ENDPOINTS = ("companies.", "help.", "auth.", "backups.", "email.", "online.", "handoff.", "crm.", "shop_link.",
-                          "follow_ups.", "jobs.")
+                          "follow_ups.", "jobs.", "doc_templates.")
 INVOICES_APP_REPORTS = {"aged_receivables", "sales_customer", "sales_item"}   # who owes me, and what sold to whom
 INVOICES_APP_EXACT = {"static", "core.company", "core.invoices_upgrade", "core.bookings_app", "documents.save_pdf", "core.linked",
                       "core.dashboard", "core.today", "core.estimate_app"}   # Today is the home screen

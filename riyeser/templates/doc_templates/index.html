@@ -1,0 +1,79 @@
+{% extends "base.html" %}{% block title %}Templates{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Templates</h1>
+<p class="sub">Your business details and logo, how your quotes and invoices look, the jobs you do, and the wording of your emails.</p></div></div>
+<nav class="tpl-tabs" role="tablist">{% for k, lab in tabs.items() %}<a role="tab" aria-selected="{{ 'true' if k == tab else 'false' }}" class="{{ 'on' if k == tab }}" href="{{ url_for('doc_templates.index', tab=k) }}">{{ lab }}</a>{% endfor %}</nav>
+
+{% if tab == 'business' %}
+<p class="muted">Your logo and details at the top of every quote, invoice, credit note, statement and email: tax number, address, contact details, and the bank details customers pay into.</p>
+{% if can('setup', 2) %}{% include "core/_branding_form.html" %}{% else %}<p class="muted">Ask the owner to change these (it needs Setup access).</p>{% endif %}
+
+{% elif tab == 'layouts' %}
+{% macro thumb(style) %}<span class="tpl-thumb s-{{ style }}" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>{% endmacro %}
+<div class="tpl-kinds">
+<nav class="sg-range" aria-label="Kind of document">{% for k, lab in kinds.items() %}<a class="{{ 'on' if k == kind }}" href="{{ url_for('doc_templates.index', tab='layouts', kind=k) }}">{{ lab }}</a>{% endfor %}</nav>
+{% if can_change %}<a class="btn pri" href="{{ url_for('doc_templates.index', tab='layouts', kind=kind, new=1) }}#gallery">+ New template</a>{% endif %}
+</div>
+<p class="muted">How your {{ kinds[kind]|lower }} look as a PDF, printed and emailed. The <b>default</b> is used unless a customer has their own (on the customer's page).</p>
+<div class="tpl-cards">
+{% for t in tpls %}
+<div class="tpl-card{{ ' def' if t.is_default }}">
+<a class="tpl-cover" href="{{ url_for('doc_templates.edit_pdf', tid=t.id) }}" style="--acc:{{ t.s.accent or business_brand().accent }}">{{ thumb(t.s.style) }}</a>
+<div class="tpl-meta"><b>{{ t.name }}</b>{% if t.is_default %}<span class="badge paid">Default</span>{% endif %}
+<small>{{ styles[t.s.style][0] }} · {{ t.s.paper }}{% if uses.get(t.id) %} · {{ uses[t.id] }} customer{{ '' if uses[t.id] == 1 else 's' }}{% endif %}</small></div>
+<div class="tpl-acts">
+<a class="btn sm" href="{{ url_for('doc_templates.edit_pdf', tid=t.id) }}">{{ 'Edit' if can_change else 'View' }}</a>
+{% if can_change %}{% if not t.is_default %}<form method="post" class="inline" action="{{ url_for('doc_templates.pdf_action', tid=t.id) }}"><button class="btn sm" name="do" value="default">Set as default</button></form>{% endif %}
+<details class="tpl-more"><summary class="btn sm" aria-label="More">⋯</summary><div class="dd">
+<form method="post" action="{{ url_for('doc_templates.pdf_action', tid=t.id) }}"><input type="hidden" name="do" value="clone"><button name="to" value="{{ kind }}">Clone</button>
+{% for k, lab in kinds.items() if k != kind %}<button name="to" value="{{ k }}">Use for {{ lab|lower }} too</button>{% endfor %}</form>
+{% if not t.is_default %}<form method="post" action="{{ url_for('doc_templates.pdf_action', tid=t.id) }}" data-confirm="Delete the {{ t.name }} template?"><button name="do" value="delete" class="neg">Delete</button></form>{% endif %}
+</div></details>{% endif %}
+</div></div>
+{% endfor %}
+</div>
+{% if gallery and can_change %}
+<div class="card" id="gallery"><h3>Choose a style for the new template</h3><p class="muted" style="margin-top:0">It's a starting point: everything can be changed after.</p>
+<div class="tpl-gallery">{% for k, (name, hint) in styles.items() %}
+<form method="post" action="{{ url_for('doc_templates.new_pdf') }}" class="tpl-g"><input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="style" value="{{ k }}">
+<span class="tpl-cover" style="--acc:{{ business_brand().accent }}">{{ thumb(k) }}</span><b>{{ name }}</b><small>{{ hint }}</small><button class="btn pri sm">Use this</button></form>
+{% endfor %}</div></div>
+{% endif %}
+
+{% elif tab == 'jobs' %}
+<p class="muted">The kinds of job you do. Booking one sets its duration and fills in its notes or checklist; the invoice for a job with no quote starts with its standard lines. Riyeser Bookings uses the same list.</p>
+{% for j in jobs %}
+<details class="card tpl-job{{ ' off' if not j.active }}" id="job-{{ j.id }}"{% if edit == j.id or (jobs|length == 1) %} open{% endif %}>
+<summary><b>{{ j.name }}</b><span class="muted">{{ j.minutes // 60 ~ ' h ' if j.minutes >= 60 }}{{ j.minutes % 60 ~ ' min' if j.minutes % 60 }} · {{ j.price_cents|money }}{% if j.lines %} · {{ j.lines|length }} standard line{{ '' if j.lines|length == 1 else 's' }}{% endif %}{% if not j.active %} · archived{% endif %}</span></summary>
+{% with j=j %}{% include "doc_templates/_job_form.html" %}{% endwith %}
+</details>
+{% endfor %}
+{% if can_change %}<details class="card tpl-job" id="job-new"{% if not jobs %} open{% endif %}><summary><b>+ New job template</b></summary>
+{% with j=None %}{% include "doc_templates/_job_form.html" %}{% endwith %}</details>{% endif %}
+
+{% else %}
+<p class="muted">The words in the emails Riyeser sends. Words in braces are filled in for each email: <code>{customer}</code> becomes the customer's name. Words ending in <code>_text</code> are a short phrase that's left out when there's nothing to say, like no due date. The reminder emails for quotes and unpaid invoices are under <a href="{{ url_for('follow_ups.templates') }}">Follow up → Reminder wording</a>.</p>
+{% for r in rows %}
+<form class="card tpl-email" method="post" action="{{ url_for('doc_templates.save_email') }}" id="t-{{ r.key }}"><input type="hidden" name="key" value="{{ r.key }}">
+<h3>{{ r.label }}{% if r.changed %} <span class="badge paid">Your wording</span>{% endif %}</h3>
+<label for="s-{{ r.key }}">Subject</label><input id="s-{{ r.key }}" name="subject" value="{{ r.subject }}" maxlength="200"{{ ' readonly' if not can_change }}>
+<label for="b-{{ r.key }}" style="margin-top:10px">Message</label><textarea id="b-{{ r.key }}" name="body" rows="8"{{ ' readonly' if not can_change }}>{{ r.body }}</textarea>
+<p class="tpl-ph">You can use: {% for p in r.placeholders %}<button type="button" class="chip" data-ph="{{ '{' ~ p ~ '}' }}" data-for="b-{{ r.key }}"{% if p in phrases %} title="Becomes &quot;{{ phrases[p] }}&quot;, or nothing when there isn't one"{% endif %}>{{ '{' ~ p ~ '}' }}</button>{% endfor %}</p>
+{% if can_change %}<p><button class="btn pri">Save</button>{% if r.changed %} <button class="btn" name="reset" value="1" data-confirm="Go back to Riyeser's wording for this email?">Back to Riyeser's wording</button>{% endif %}</p>{% endif %}
+</form>
+{% endfor %}
+{% endif %}
+{% endblock %}
+{% block scripts %}<script>
+(function(){
+  document.querySelectorAll("[data-ph]").forEach(function(b){ b.addEventListener("click",function(){
+    var t=document.getElementById(b.dataset.for); if(!t||t.readOnly) return; var s=t.selectionStart||t.value.length;
+    t.value=t.value.slice(0,s)+b.dataset.ph+t.value.slice(t.selectionEnd||s); t.focus(); t.selectionStart=t.selectionEnd=s+b.dataset.ph.length; }); });
+  document.querySelectorAll("[data-add-line]").forEach(function(b){ b.addEventListener("click",function(){
+    var tb=document.querySelector(b.dataset.addLine),tpl=tb&&tb.querySelector("tr:last-child"); if(!tpl) return;
+    var r=tpl.cloneNode(true); r.querySelectorAll("input").forEach(function(i){i.value=i.name==="line_qty"?"1":"";});
+    r.querySelectorAll("select").forEach(function(s){s.value="";}); tb.appendChild(r); }); });
+  document.addEventListener("click",function(e){ var x=e.target.closest&&e.target.closest(".tpl-del"); if(!x) return;
+    var tr=x.closest("tr"),tb=tr.parentNode; if(tb.children.length>1) tr.remove(); else tr.querySelectorAll("input").forEach(function(i){i.value="";}); });
+})();
+</script>{% endblock %}
