@@ -446,7 +446,9 @@ def _separate_app_redirect(endpoint):
 PRODUCT_ENDPOINTS = {"inventory.index", "inventory.edit", "inventory.view", "inventory.variants",
                      "inventory.variants_export", "inventory.variants_import", "pos.photo"}
 
-INVOICES_APP_ENDPOINTS = ("companies.", "help.", "auth.", "backups.", "email.", "online.", "handoff.")
+# crm.: the quotes pipeline, its tasks and inbox, which are sales work (owner, 7 Dec 2026: Pipeline, My tasks and Inbox
+# showed "That's part of Riyeser Accounting Basics"); shop_link.: "Link to a shop" is on the Invoices Setup menu too
+INVOICES_APP_ENDPOINTS = ("companies.", "help.", "auth.", "backups.", "email.", "online.", "handoff.", "crm.", "shop_link.")
 INVOICES_APP_EXACT = {"static", "core.company", "core.invoices_upgrade", "core.bookings_app", "documents.save_pdf", "core.linked",
                       "core.dashboard", "core.today", "core.estimate_app"}   # Today is the home screen
 

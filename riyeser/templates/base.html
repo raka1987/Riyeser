@@ -17,6 +17,8 @@
 {%- endmacro %}
 {% set ICONS = {
   'home': '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  'tasks': '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="m8 9 1.5 1.5L12 8M8 15l1.5 1.5L12 14M14 9.5h3M14 15.5h3"/>',
+  'inbox': '<path d="M3 13h5l1.5 3h5L16 13h5"/><path d="M5.5 5h13L21 13v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6z"/>',
   'pos': '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M7 20h10M12 16v4"/>',
   'sales': '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/>',
   'buy': '<path d="M3 4h2l2.4 11h11l2-8H6.2"/><circle cx="9" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/>',
@@ -47,8 +49,8 @@
     <a class="home{{ ' on' if ep == 'estimate.quotes' or ep.startswith('documents.') }}" href="{{ url_for('estimate.quotes') }}">{{ icon('sales') }}<span>Quotes</span></a>
     {% if can('sales') %}<a class="home{{ ' on' if ep.startswith('contacts.') }}" href="{{ url_for('contacts.index', kind='customer') }}">{{ icon('pay') }}<span>Customers</span></a>
     <a class="home{{ ' on' if ep.startswith('crm.') and ep not in ('crm.tasks', 'crm.inbox') }}" href="{{ url_for('crm.pipeline') }}">{{ icon('sales') }}<span>Pipeline</span></a>
-    <a class="home{{ ' on' if ep == 'crm.tasks' }}" href="{{ url_for('crm.tasks') }}">{{ icon('home') }}<span>My tasks</span></a>
-    <a class="home{{ ' on' if ep == 'crm.inbox' }}" href="{{ url_for('crm.inbox') }}">{{ icon('home') }}<span>Inbox</span></a>{% endif %}
+    <a class="home{{ ' on' if ep == 'crm.tasks' }}" href="{{ url_for('crm.tasks') }}">{{ icon('tasks') }}<span>My tasks</span></a>
+    <a class="home{{ ' on' if ep == 'crm.inbox' }}" href="{{ url_for('crm.inbox') }}">{{ icon('inbox') }}<span>Inbox</span></a>{% endif %}
     <a class="home{{ ' on' if ep == 'estimate.settings' }}" href="{{ url_for('estimate.settings') }}">{{ icon('setup') }}<span>Settings</span></a>
     <a class="home{{ ' on' if ep == 'estimate.help_page' }}" href="{{ url_for('estimate.help_page') }}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/></svg><span>Help</span></a>
     {% if can('stock') %}{% call sec('stock', 'Products') %}{{ nav('inventory.index', 'Products') }}{{ nav('inventory.edit', 'New product') }}{% endcall %}{% endif %}
@@ -66,8 +68,8 @@
     <a class="home{{ ' on' if ep in ('core.dashboard', 'core.today') }}" href="{{ url_for('core.dashboard') }}">{{ icon('home') }}<span>Today</span></a>
     <a class="home{{ ' on' if ep == 'documents.index' }}" href="{{ url_for('documents.index', side='sale') }}">{{ icon('sales') }}<span>Invoices</span></a>
     {% if can('sales') %}<a class="home{{ ' on' if ep.startswith('crm.') and ep not in ('crm.tasks', 'crm.inbox') }}" href="{{ url_for('crm.pipeline') }}">{{ icon('sales') }}<span>Pipeline</span></a>
-    <a class="home{{ ' on' if ep == 'crm.tasks' }}" href="{{ url_for('crm.tasks') }}">{{ icon('home') }}<span>My tasks</span></a>
-    <a class="home{{ ' on' if ep == 'crm.inbox' }}" href="{{ url_for('crm.inbox') }}">{{ icon('home') }}<span>Inbox</span></a>{% endif %}
+    <a class="home{{ ' on' if ep == 'crm.tasks' }}" href="{{ url_for('crm.tasks') }}">{{ icon('tasks') }}<span>My tasks</span></a>
+    <a class="home{{ ' on' if ep == 'crm.inbox' }}" href="{{ url_for('crm.inbox') }}">{{ icon('inbox') }}<span>Inbox</span></a>{% endif %}
     {% if can('bookings') %}<a class="home{{ ' on' if ep.startswith('bookings.') or ep == 'core.bookings_app' }}" href="{{ url_for('core.bookings_app') if product.bookings_separate else url_for('bookings.calendar') }}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 14h3"/></svg><span>{{ 'Riyeser Bookings' if product.bookings_separate else 'Bookings' }}</span></a>{% endif %}
     <a class="home{{ ' on' if ep.startswith('companies.') }}" href="{{ url_for('companies.index') }}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21V8l6-4v17M9 21h12V10l-6-3v14M13 11h2M13 15h2M5 11h2M5 15h2"/></svg><span>Companies</span></a>
     {% if can('sales') %}{% call sec('sales', 'Sales') %}{{ nav('documents.edit', 'New invoice', side='sale') }}{{ nav('documents.edit', 'New quote', side='sale', status='quote') }}{{ nav('documents.index', 'All invoices', side='sale') }}{{ nav('handoff.index', 'From Bookings') }}{{ nav('documents.pay', 'Receive payments', side='sale') }}{{ nav('contacts.statements_all', 'Statements') }}{{ nav('contacts.index', 'Customers', kind='customer') }}{{ nav('crm.pipeline', 'Pipeline') }}{{ nav('crm.tasks', 'My tasks') }}{{ nav('crm.inbox', 'Inbox') }}{{ nav('crm.reports', 'Sales reports') }}{% endcall %}
