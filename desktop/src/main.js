@@ -96,23 +96,17 @@ setOcrProvider({
   image: async (file) => (/\.(heic|webp)$/i.test(file) ? '' : (await ocr.recognize(await fs.promises.readFile(file))).text),
 });
 
-// ---------- printing ----------
+// ---------- printing (the page pictures and the hidden print window are shared with PDF Plus: src/pdf/print.js) ----------
 async function printFiles(files, { printer = '', copies = 1 } = {}) {
+  const { renderForPrint, printImages } = require('./pdf/print');
+  const render = async (f, opts) => (await ocrRenderer()).webContents.executeJavaScript(`window.renderPdf(${JSON.stringify(f)}, ${opts.maxPages}, ${JSON.stringify(opts)})`);
   const pages = [];
   for (const f of files) {
-    if (/\.pdf$/i.test(f)) pages.push(...await (await ocrRenderer()).webContents.executeJavaScript(`window.renderPdf(${JSON.stringify(f)}, 200, { dpi: 150, format: 'jpeg', quality: 0.9 })`));
+    if (/\.pdf$/i.test(f)) pages.push(...await renderForPrint(f, null, render, { maxPages: 200 }));
     else if (/\.(jpe?g|png|gif|bmp|webp)$/i.test(f)) pages.push(`data:image/${/\.png$/i.test(f) ? 'png' : 'jpeg'};base64,${(await fs.promises.readFile(f)).toString('base64')}`);
     else { await shell.openPath(f); throw new Error(`${path.basename(f)} opened in its own program: print it from there.`); }
   }
-  const html = `<!doctype html><meta charset="utf-8"><style>@page{margin:0}body{margin:0}img{display:block;width:100%;page-break-after:always}img:last-child{page-break-after:auto}</style>${pages.map((p) => `<img src="${p}">`).join('')}`;
-  const tmp = path.join(os.tmpdir(), `riyeser-documents-print-${Date.now()}.html`);
-  fs.writeFileSync(tmp, html);
-  const w = new BrowserWindow({ show: false });
-  try {
-    await w.loadFile(tmp);
-    await new Promise((resolve, reject) => w.webContents.print({ silent: !!printer, deviceName: printer || undefined, copies: Math.max(1, Math.min(99, +copies || 1)), printBackground: true },
-      (ok, reason) => (ok ? resolve() : reject(new Error(reason === 'cancelled' ? 'Printing cancelled.' : `The printer didn't take it (${reason}).`)))));
-  } finally { setTimeout(() => { try { w.destroy(); } catch { /* gone */ } fs.rmSync(tmp, { force: true }); }, 1500); }
+  await printImages(pages, { printer, copies, tag: 'documents-print' });
 }
 
 // ---------- scanning from this PC ----------

@@ -17,6 +17,7 @@
       </div>
       <button class="tabnew" data-cmd="open" title="Open a PDF (Ctrl+O)" aria-label="Open a PDF">＋</button>
       <span class="spacer"></span>
+      <button class="tabbtn" data-cmd="print" title="Print the PDF that's open (Ctrl+P)" aria-label="Print" disabled><span aria-hidden="true">🖨</span> <span class="tbl">Print</span></button>
       <button class="tabbtn" data-cmd="settings" title="Settings: my details, signatures, dates on stamps, Windows" aria-label="Settings"><span aria-hidden="true">⚙</span> <span class="tbl">Settings</span></button>
     </div>
     <div class="docbars">
@@ -24,6 +25,7 @@
         <button data-cmd="open" title="Open a PDF (Ctrl+O)">Open</button>
         <button class="primary" data-cmd="save" title="Save (Ctrl+S)">Save</button>
         <button data-cmd="saveas" title="Save a copy with a new name (Ctrl+Shift+S)">Save as…</button>
+        <button data-cmd="print" title="Print the PDF as you see it, unsaved changes included (Ctrl+P)" disabled><span aria-hidden="true">🖨</span> Print…</button>
         <button data-cmd="protect" title="Protect the saved PDF with a password"><span aria-hidden="true">🔒</span> Password…</button>
         <button data-cmd="senddocs" title="Put a copy in the Riyeser Documents library's Inbox"><span aria-hidden="true">📤</span> <span class="sdl">Send to Documents</span></button>
         <span class="sep"></span>
@@ -98,6 +100,7 @@
             <div class="mh">Mark</div>
             <button role="menuitem" data-cmd="watermark">💧 Watermark…</button>
             <div class="mh">File</div>
+            <button role="menuitem" data-cmd="print" disabled>🖨 Print… <small>Ctrl+P</small></button>
             <button role="menuitem" data-cmd="compress">🗜 Compress PDF…</button>
             <button role="menuitem" data-cmd="compare">⇆ Compare with another PDF…</button>
             <button role="menuitem" data-cmd="senddocs">📤 Send to Riyeser Documents…</button>

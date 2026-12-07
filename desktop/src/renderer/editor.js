@@ -3,6 +3,7 @@
 import * as pdfjsLib from './vendor/pdf.min.mjs';
 import * as T from './pdf-tools.mjs';
 import * as Hy from './pdf-handy.mjs';
+import * as Pr from './pdf-print.mjs';
 import { initHome } from './pdf-home.js';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.mjs';
@@ -87,7 +88,8 @@ async function loadBytes(bytes, { keepState = false } = {}) {
   const doc = await task.promise;
   if (st.doc) st.doc.destroy();
   st.doc = doc;
-  st.pages = await Promise.all(Array.from({ length: doc.numPages }, (_, i) => doc.getPage(i + 1)));
+  updatePrintButtons();
+  st.pages =await Promise.all(Array.from({ length: doc.numPages }, (_, i) => doc.getPage(i + 1)));
   st.baseRot = st.pages.map((pg) => pg.rotate || 0);
   if (!keepState) {
     st.order = st.baseRot.map((_, i) => ({ src: i, rot: 0 }));
@@ -1100,7 +1102,9 @@ function hexToRgb(hex) {
   return rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
 }
 
-async function buildPdf(orderList = st.order) {
+// forPrint: the same PDF Save would write, but not password-protected (it only goes to a temporary file for printing,
+// removed straight after) and without changing anything about this tab.
+async function buildPdf(orderList = st.order, { forPrint = false } = {}) {
   const doc = await loadLib(st.bytes);
   const fonts = {};
   const stdName = (name, bold) => ({ Helvetica: StandardFonts.Helvetica, HelveticaBold: StandardFonts.HelveticaBold, TimesRoman: StandardFonts.TimesRoman, TimesRomanBold: StandardFonts.TimesRomanBold, Courier: StandardFonts.Courier, CourierBold: StandardFonts.CourierBold }[`${name}${bold ? 'Bold' : ''}`] || StandardFonts.Helvetica);
@@ -1254,7 +1258,7 @@ async function buildPdf(orderList = st.order) {
   if (st.lastRedacted) T.clearDocInfo(window.PDFLib, doc);
   removeUnused(doc); // deleted pages and replaced content are really gone from the file
   // S41: a PDF opened with its password is saved with the same password; "Password…" sets a new one
-  const protectWith = st.protect ? st.protect.password : (st.password || null);
+  const protectWith = forPrint ? null : (st.protect ? st.protect.password : (st.password || null));
   if (protectWith) doc.encrypt({ userPassword: protectWith, ownerPassword: protectWith, permissions: { printing: 'highResolution', copying: true, modifying: true, annotating: true, fillingForms: true } });
   let bytes = await doc.save();
   if (protectWith) { st.password = protectWith; st.encrypted = true; }
@@ -1442,6 +1446,55 @@ async function checkIfScanned() {
 }
 const SCANNED_BANNER = '📷 This looks like a scanned document — the words are a picture, so you can\'t search or edit them yet. <button class="primary" data-cmd="ocr">Recognise text</button>';
 function setBanner(html) { st.banner = html; renderBanner(); }
+// ---------------- Print… (Ctrl+P) ----------------
+// Prints the PDF as it is on screen, unsaved changes included (filled-in boxes, signatures, stamps, moved or rotated
+// pages): it's exported the way Save does, but only to a temporary file for the printer. The file on disk isn't touched.
+let printBusy = false;
+const canPrint = () => tabs.view === 'doc' && !!st.doc && !printBusy;
+function updatePrintButtons() { $$('[data-cmd="print"]').forEach((b) => { b.disabled = !canPrint(); }); }
+async function printDoc() {
+  closeMenus();
+  if (printBusy) return toast('Still sending the last one to the printer…');
+  if (tabs.view !== 'doc' || !st.doc) return toast('Open a PDF first.');
+  document.activeElement?.blur?.();
+  const total = st.order.length;
+  let list = { printers: [], last: '' };
+  try { list = await bridge.call('pdf:printers'); } catch { /* none found: Windows' print window opens instead */ }
+  const printers = list.printers || [];
+  const def = Pr.pickPrinter(printers, list.last);
+  const r = await dialog(`<h2>🖨 Print</h2>
+    <p class="muted">Prints the PDF as you see it now, including changes you haven't saved yet.</p>
+    ${printers.length
+    ? `<div class="dlgrow"><label for="prprinter">Printer</label><select id="prprinter" style="flex:1">${printers.map((p) => `<option value="${esc(p.name)}"${p.name === def ? ' selected' : ''}>${esc(p.label)}${p.isDefault ? ' (default)' : ''}</option>`).join('')}</select></div>`
+    : '<p class="muted">No printers were found on this PC. Windows\' print window will open so you can choose one.</p>'}
+    <div class="dlgrow"><label for="prcopies">Copies</label><input id="prcopies" type="number" min="1" max="99" value="1" style="width:90px"></div>
+    <div class="dlgrow"><label for="prpages">Pages</label><input id="prpages" placeholder="All ${total} page${total === 1 ? '' : 's'}" style="flex:1" aria-describedby="prpageshint"></div>
+    <div class="dlgrow"><label></label><span id="prpageshint" class="muted small">Leave empty for all pages, or type pages like 1-3, 5.</span></div>
+    <p id="prerr" class="small" role="alert" style="color:#b91c1c" hidden></p>
+    <div class="dlgbtns"><button data-dlg="cancel">Cancel</button><button class="primary" id="prgo">Print</button></div>`, (done) => {
+    $('#prgo').onclick = (e) => {
+      e.preventDefault();
+      try { Pr.parsePageRange($('#prpages').value, total); done('ok'); }
+      catch (err) { const m = $('#prerr'); m.textContent = err.message; m.hidden = false; $('#prpages').focus(); }
+    };
+    $('#prpages').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); $('#prgo').click(); } };
+  });
+  if (r !== 'ok') return;
+  const pages = Pr.parsePageRange($('#prpages').value, total);
+  const copies = Pr.copiesFrom($('#prcopies').value);
+  const printer = printers.length ? $('#prprinter').value : '';
+  printBusy = true; updatePrintButtons();
+  try {
+    toast('Getting the pages ready for the printer…');
+    const bytes = await buildPdf(st.order, { forPrint: true });
+    const res = await bridge.call('pdf:print', bytes, { printer, copies, pages });
+    toast(Pr.sentMessage({ printer: res && res.printer, pages: res ? res.pages : (pages ? pages.length : total), copies }));
+  } catch (e) {
+    console.error(e);
+    toast(/cancelled/i.test(e.message) ? 'Printing cancelled.' : `Couldn't print: ${e.message}`);
+  } finally { printBusy = false; updatePrintButtons(); }
+}
+
 function renderBanner() { const b = $('#scanbanner'); b.hidden = !st.banner; if (st.banner) b.innerHTML = st.banner; }
 
 // ---------------- dialogs ----------------
@@ -1743,7 +1796,7 @@ function setView(v) {
   tabs.view = v;
   document.body.dataset.view = v;
   if (v !== 'doc') closeMenus();
-  renderTabs(); updateTitle();
+  renderTabs(); updateTitle(); updatePrintButtons();
 }
 function renderTabs() {
   const bar = $('#tabstrip'); if (!bar) return;
@@ -1876,6 +1929,7 @@ const commands = {
   settings: () => home.openPage('settings'),
   save: () => save(false),
   saveas: () => save(true),
+  print: printDoc,
   undo, redo,
   zoomin: () => setZoom(st.zoom * 1.2),
   zoomout: () => setZoom(st.zoom / 1.2),
@@ -1954,6 +2008,7 @@ document.addEventListener('keydown', (e) => {
   const mod = e.ctrlKey || e.metaKey;
   if (!$('#dlg').hidden || !$('#sigmodal').hidden) { if (e.key === 'Escape' && !$('#sigmodal').hidden) closeSigModal(); return; }
   if (mod && e.key.toLowerCase() === 'o') { e.preventDefault(); commands.open(); return; }
+  if (mod && e.key.toLowerCase() === 'p') { e.preventDefault(); commands.print(); return; }
   if (mod && e.key === 'Tab') { e.preventDefault(); const i = tabs.list.indexOf(tabs.active); const n = tabs.list[(i + (e.shiftKey ? -1 : 1) + tabs.list.length) % tabs.list.length]; if (n) activate(n); return; }
   if (tabs.view !== 'doc') return;
   if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); save(e.shiftKey); return; }

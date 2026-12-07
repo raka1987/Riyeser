@@ -164,7 +164,23 @@ function registerPdfIpc({ handle, store, openEditor, getTheme = () => 'system', 
     remember(store, target);
     return target;
   });
-  handle('pdf:backups', () => shell.openPath(path.join(app.getPath('userData'), 'pdf-backups')));
+  // Print… (Ctrl+P): the printers on this PC, then the document as it is on screen, unsaved changes included. The
+  // editor exports it the way Save does; it goes to a temporary file (never over the user's file) that is removed after.
+  const printing = require('./pdf/print');
+  const printerWindow = () => BrowserWindow.getFocusedWindow() || latestEditor() || BrowserWindow.getAllWindows()[0];
+  handle('pdf:printers', async () => {
+    const w = printerWindow();
+    const list = await printing.listPrinters(w && !w.isDestroyed() ? w.webContents : null);
+    return { printers: list, last: store.get('pdfLastPrinter', '') };
+  });
+  handle('pdf:print', async (bytes, opts = {}) => {
+    const printer = String((opts && opts.printer) || '');
+    const r = await printing.printPdfBytes(bytes, { printer, copies: opts && opts.copies, pages: (opts && opts.pages) || null },
+      (file, o) => convert.renderPdfPages(file, o));
+    if (printer) store.set('pdfLastPrinter', printer);
+    return r;
+  });
+  handle('pdf:backups',() => shell.openPath(path.join(app.getPath('userData'), 'pdf-backups')));
   handle('pdf:combine', async (files) => {
     const { PDFDocument } = require('pdf-lib');
     const out = await PDFDocument.create();

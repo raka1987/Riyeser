@@ -28,10 +28,11 @@ const APPS = {
     executableName: 'Riyeser Desk Assistant',
     extraMetadata: { name: 'desk-assistant', version: '1.0.2', productName: 'Riyeser Documents', description: 'Riyeser Documents: scan, file and find the office\'s documents.' } },
   // 0.26.0: its installer adds the "Riyeser PDF" right-click menu for PDFs and pictures (this Windows user only), and
-  // the uninstaller removes it (build/pdf/installer.nsh)
+  // the uninstaller removes it (build/pdf/installer.nsh). 0.27.0: Print… (Ctrl+P). Its version is the package's
+  // (package.json), written here too so every program's version is in this list; keep the two the same.
   pdf: { name: 'Riyeser PDF', appId: 'com.deskassistant.pdf', ico: 'build/pdf/icon.ico', out: 'dist-pdf', artifact: 'RiyeserPDF',
     include: 'build/pdf/installer.nsh',
-    extraMetadata: { main: 'src/pdf-main.js', name: 'desk-pdf' } },
+    extraMetadata: { main: 'src/pdf-main.js', name: 'desk-pdf', version: '0.27.0' } },
   // build/central/installer.nsh counts installs for the free trial's history (HKCU\Software\Riyeser\Trial, never removed)
   central: { name: 'Riyeser Central', appId: 'com.riyeser.central', ico: 'build/central/icon.ico', out: 'dist-central', artifact: 'RiyeserCentral',
     include: 'build/central/installer.nsh',
