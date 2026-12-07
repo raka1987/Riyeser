@@ -134,7 +134,11 @@ def _save(iid):
             f["asset_account_id"] = str(linked(db, "inventory") or "")
             f["reorder_level"], f["buy_price"] = "0", "0"
     inv = 1 if f.get("is_inventoried") else 0
-    vals = (f["sku"].strip(), f["name"].strip(), f.get("description"), 1 if f.get("is_sold") else 0,
+    if not iid and not inv and opt_float(f.get("opening_qty")):
+        # it used to be saved as a non-stock product and the quantity dropped, so its stock never showed anywhere
+        raise ValueError("To add an opening quantity, tick \"I inventory this item\" so Riyeser counts its stock. "
+                         "Or leave the opening quantity empty for a service or something you don't count.")
+    vals =(f["sku"].strip(), f["name"].strip(), f.get("description"), 1 if f.get("is_sold") else 0,
             1 if f.get("is_bought") else 0, inv, to_cents(f.get("sell_price")), to_cents(f.get("buy_price")),
             opt_int(f.get("income_account_id")), opt_int(f.get("expense_account_id")),
             opt_int(f.get("asset_account_id")) if inv else None, opt_int(f.get("sale_tax_code_id")),
