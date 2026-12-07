@@ -623,3 +623,10 @@ a.cal-slot:hover{background:var(--brand-l)}
 .bj-avail{margin-top:8px;padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--line);font-size:13px}
 .bj-avail p{margin:0 0 4px;color:var(--ink);font-weight:500}.bj-avail p.away{color:var(--warn);font-weight:400}
 .bj-avail .bj-free{margin-top:6px}.bj-avail .btn.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+.tm-tabbed .tm-panel{display:flex;flex-direction:column;gap:16px}
+.tm-panel{display:flex;flex-direction:column;gap:16px}.tm-panel[hidden]{display:none}
+.tm-tabs a{cursor:pointer}
+.tm-leave{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.tm-leave>div{background:var(--surface-2);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column}
+.tm-leave small{color:var(--muted);font-size:12px}.tm-leave b{font-size:18px;color:var(--ink)}.tm-leave span{font-size:12px;color:var(--muted)}
+.tm-leave .neg b{color:var(--err)}

@@ -93,6 +93,8 @@ def ensure_schema(db):
         id INTEGER PRIMARY KEY, resource_id TEXT NOT NULL REFERENCES bk2_resources(id) ON DELETE CASCADE,
         name TEXT NOT NULL, number TEXT, expires TEXT);
     """)
+    if "employee_id" not in {r["name"] for r in db.execute("PRAGMA table_info(staff_profiles)")}:
+        db.execute("ALTER TABLE staff_profiles ADD COLUMN employee_id INTEGER")   # their Payroll employee (leave owed)
     if "minutes" not in {r["name"] for r in db.execute("PRAGMA table_info(bk2_bookings)")}:
         # a length chosen for this booking (Book a job in Invoices); NULL = the service's length
         db.execute("ALTER TABLE bk2_bookings ADD COLUMN minutes INTEGER")

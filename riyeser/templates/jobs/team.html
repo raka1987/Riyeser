@@ -29,10 +29,11 @@
 {% if full %}<a class="btn" href="{{ url_for('jobs.edit_person', rid=p.id) }}">Edit</a>{% endif %}</div>
 </div>
 
-<nav class="tpl-tabs tm-tabs" aria-label="Parts of the record">
-<a class="on" href="#overview">Overview</a><a href="#hours">Hours &amp; time off</a><a href="#skills">Skills &amp; licences</a><a href="#jobs">Jobs</a><a href="#details">Details</a></nav>
+<nav class="tpl-tabs tm-tabs" role="tablist" aria-label="Parts of the record">
+{% for k, lab in [('overview', 'Overview'), ('hours', 'Hours & time off'), ('skills', 'Skills & licences'), ('jobs', 'Jobs'), ('details', 'Details')] %}<a role="tab" href="#{{ k }}" data-tab="{{ k }}"{% if loop.first %} class="on" aria-selected="true"{% endif %}>{{ lab }}</a>{% endfor %}</nav>
 
-<div class="tm-stats" id="overview">
+<div class="tm-panel" id="overview" data-panel="overview">
+<div class="tm-stats">
 <div class="card"><small>JOBS THIS WEEK</small><b>{{ njobs }}</b><span>{{ visits }} site visit{{ '' if visits == 1 else 's' }} to quote</span></div>
 <div class="card"><small>BOOKED</small><b>{{ '%g'|format(booked) }} h{% if avail %} <em>of {{ '%g'|format(avail) }} h</em>{% endif %}</b>
 {% if avail %}{% set pc = [booked / avail * 100, 100]|min %}<div class="tm-bar" role="img" aria-label="{{ pc|round|int }}% booked"><i style="width:{{ pc }}%;background:{{ p.colour }}"></i></div>{% else %}<span>No working hours set</span>{% endif %}</div>
@@ -41,7 +42,7 @@
 </div>
 
 <div class="tm-grid">
-<div class="card" id="hours"><h3>Working hours{% if full %}<a href="{{ url_for('jobs.edit_person', rid=p.id) }}#hours">Change</a>{% endif %}</h3>
+<div class="card"><h3>Working hours{% if full %}<a href="{{ url_for('jobs.edit_person', rid=p.id) }}#hours">Change</a>{% endif %}</h3>
 {% for d in week %}<div class="tm-day"><span>{{ d.day }}</span><div class="tm-track" aria-hidden="true">{% if d.width %}<i style="left:{{ d.left }}%;width:{{ d.width }}%;background:{{ p.colour }}{{ ';opacity:.25' if d.any }}"></i>{% endif %}</div><em class="{{ 'muted' if not d.width or d.any }}">{{ d.text }}</em></div>{% endfor %}
 <p class="muted small" style="margin:10px 0 0">{% if avail %}{{ '%g'|format(avail) }} h a week. {% else %}No hours set, so they can be booked any time. {% endif %}Bookings outside these hours need Full access.</p></div>
 
@@ -58,7 +59,45 @@
 <div><label for="lv-td">To</label><div class="tm-dt"><input type="date" id="lv-td" name="to_date" aria-label="To date"><input type="time" name="to_time" aria-label="To time (blank: the end of the day)"></div></div></div>
 <p class="muted small">Leave the times empty for whole days. Nobody can be booked over it.</p><button class="btn pri sm">Add</button></form></details>{% endif %}</div>
 
-<div class="card" id="skills"><h3>Jobs {{ p.name.split()[0] }} can do{% if full %}<a href="{{ url_for('jobs.edit_person', rid=p.id) }}#skills">Change</a>{% endif %}</h3>
+</div>
+<div class="card"><h3>Coming up<a href="{{ url_for('jobs.calendar', who=p.id) }}">Their calendar →</a></h3>
+{% if jobs %}<div class="tbl"><table><thead><tr><th>When</th><th>Customer</th><th>Job</th><th>Quote / reference</th><th>Status</th></tr></thead><tbody>
+{% for j in jobs %}<tr><td><a href="{{ url_for('jobs.view', bid=j.id) }}"><b>{{ j.when }}</b></a></td><td>{{ j.cname }}</td><td>{{ j.sname }}</td>
+<td>{% if j.doc and can_sales %}<a href="{{ url_for('documents.view', doc_id=j.doc.id) }}">{{ j.doc.number }}</a>{% elif j.doc %}{{ j.doc.number }}{% else %}<span class="muted">{{ 'No quote yet' if j.sname == 'Site visit to quote' else '—' }}</span>{% endif %}</td>
+<td><span class="bj-st st-{{ j.raw }}">{{ j.status }}</span></td></tr>{% endfor %}</tbody></table></div>
+{% else %}<p class="muted" style="margin:0">Nothing booked. {% if p.active %}<a href="{{ url_for('jobs.new', who=p.id) }}" data-book-job>Book {{ p.name.split()[0] }}</a>.{% endif %}</p>{% endif %}</div>
+</div>
+
+<div class="tm-panel" id="hours" data-panel="hours"><div class="tm-grid">
+<div class="card"><h3>Working hours{% if full %}<a href="{{ url_for('jobs.edit_person', rid=p.id) }}#hours">Change</a>{% endif %}</h3>
+{% for d in week %}<div class="tm-day"><span>{{ d.day }}</span><div class="tm-track" aria-hidden="true">{% if d.width %}<i style="left:{{ d.left }}%;width:{{ d.width }}%;background:{{ p.colour }}{{ ';opacity:.25' if d.any }}"></i>{% endif %}</div><em class="{{ 'muted' if not d.width or d.any }}">{{ d.text }}</em></div>{% endfor %}
+<p class="muted small" style="margin:10px 0 0">{% if avail %}{{ '%g'|format(avail) }} h a week. {% else %}No hours set, so they can be booked any time. {% endif %}Bookings outside these hours need Full access.</p></div>
+
+<div class="card"><h3>Time off &amp; booked out</h3>
+{% for e in leave %}{% set kind = (e.note or 'Leave').split(':')[0] %}<div class="tm-row"><span class="tm-tag k-{{ kind|lower|replace(' ', '-') }}">{{ kind if kind in ('Leave', 'Training', 'Booked out', 'Sick') else 'Away' }}</span>
+<span class="tm-what"><b>{{ e.when }}</b><small>{{ (e.note or '').split(':', 1)[1]|trim if ':' in (e.note or '') else (e.note if kind not in ('Leave', 'Training', 'Booked out', 'Sick') else '') }}</small></span>
+{% if full or mine %}<form method="post" action="{{ url_for('jobs.person_action', rid=p.id) }}"><input type="hidden" name="do" value="leave_remove"><input type="hidden" name="id" value="{{ e.id }}"><input type="hidden" name="back" value="hours"><button class="tm-x" aria-label="Remove {{ e.when }}" data-confirm="Remove this time off?">✕</button></form>{% endif %}</div>
+{% else %}<p class="muted" style="margin:0 0 8px">Nothing coming up.</p>{% endfor %}
+{% if full or mine %}<details class="tm-add"><summary>+ Add time off or book them out</summary>
+<form method="post" action="{{ url_for('jobs.person_action', rid=p.id) }}"><input type="hidden" name="do" value="leave_add"><input type="hidden" name="back" value="hours">
+<div class="fields"><div><label for="lv-kind">What</label><select id="lv-kind" name="kind"><option>Leave</option><option>Sick</option><option>Training</option><option>Booked out</option></select></div>
+<div><label for="lv-note">Note</label><input id="lv-note" name="note" placeholder="e.g. Van service at Nadi Toyota" maxlength="180"></div>
+<div><label for="lv-fd">From</label><div class="tm-dt"><input type="date" id="lv-fd" name="from_date" value="{{ today.isoformat() }}" required><input type="time" name="from_time" aria-label="From time (blank: the whole day)"></div></div>
+<div><label for="lv-td">To</label><div class="tm-dt"><input type="date" id="lv-td" name="to_date" aria-label="To date"><input type="time" name="to_time" aria-label="To time (blank: the end of the day)"></div></div></div>
+<p class="muted small">Leave the times empty for whole days. Nobody can be booked over it.</p><button class="btn pri sm">Add</button></form></details>{% endif %}</div>
+
+<div class="card"><h3>Leave owed{% if leave_owed.linked and product.key not in ('invoices', 'bookings', 'estimate', 'pos') %}<a href="{{ url_for('payroll.employee', eid=leave_owed.id) }}">Payroll →</a>{% endif %}</h3>
+{% if leave_owed.hidden %}<p class="muted" style="margin:0">Leave balances are pay information: they show for people with Payroll access.</p>
+{% elif not leave_owed.linked %}<p class="muted" style="margin:0">Link {{ p.name.split()[0] }} to their Payroll employee to see the annual leave they're owed.{% if full %} <a href="{{ url_for('jobs.edit_person', rid=p.id) }}">Link them</a>.{% endif %}</p>
+{% else %}<div class="tm-leave">
+<div><small>Owed now</small><b>{{ '%g'|format(leave_owed.owed_days) }} days</b><span>{{ '%g'|format(leave_owed.owed) }} h</span></div>
+<div><small>Booked ahead</small><b>{{ '%g'|format(leave_owed.ahead_days) }} days</b><span>{{ '%g'|format(leave_owed.ahead) }} h on the calendar</span></div>
+<div class="{{ 'neg' if leave_owed.left < 0 }}"><small>Left after that</small><b>{{ '%g'|format(leave_owed.left_days) }} days</b><span>{{ '%g'|format(leave_owed.left) }} h</span></div></div>
+<p class="muted small" style="margin:10px 0 0">From {{ leave_owed.name }} in Payroll, built up by each pay run ({{ '%g'|format(leave_owed.per_day) }} h a day). Annual leave only: Payroll doesn't keep sick leave. Taking leave is paid in Payroll; time off here keeps the calendar clear.</p>{% endif %}</div>
+</div></div>
+
+<div class="tm-panel" id="skills" data-panel="skills"><div class="tm-grid">
+<div class="card"><h3>Jobs {{ p.name.split()[0] }} can do{% if full %}<a href="{{ url_for('jobs.edit_person', rid=p.id) }}#skills">Change</a>{% endif %}</h3>
 <p class="muted small" style="margin:0 0 10px">{% if any_skill %}None ticked, so they can be booked for any job.{% else %}Only these can be booked with them. "Anyone free" picks from people who can do the job.{% endif %}</p>
 <div class="tm-chips">{% for s in skills %}{% if s.ticked or any_skill %}<span class="tm-chip{{ ' dim' if any_skill }}">{{ s.name }}</span>{% endif %}{% endfor %}</div></div>
 
@@ -74,7 +113,25 @@
 <div><label for="lc-no">Number</label><input id="lc-no" name="number" maxlength="60"></div>
 <div><label for="lc-e">Expires</label><input type="date" id="lc-e" name="expires"></div></div><button class="btn pri sm">Add</button></form></details>{% endif %}</div>
 
-<div class="card" id="details"><h3>Rates &amp; vehicle</h3><dl class="tm-dl">
+</div></div>
+
+<div class="tm-panel" id="jobs" data-panel="jobs">
+<div class="card"><h3>Coming up<a href="{{ url_for('jobs.calendar', who=p.id) }}">Their calendar →</a></h3>
+{% if jobs %}<div class="tbl"><table><thead><tr><th>When</th><th>Customer</th><th>Job</th><th>Quote / reference</th><th>Status</th></tr></thead><tbody>
+{% for j in jobs %}<tr><td><a href="{{ url_for('jobs.view', bid=j.id) }}"><b>{{ j.when }}</b></a></td><td>{{ j.cname }}</td><td>{{ j.sname }}</td>
+<td>{% if j.doc and can_sales %}<a href="{{ url_for('documents.view', doc_id=j.doc.id) }}">{{ j.doc.number }}</a>{% elif j.doc %}{{ j.doc.number }}{% else %}<span class="muted">{{ 'No quote yet' if j.sname == 'Site visit to quote' else '—' }}</span>{% endif %}</td>
+<td><span class="bj-st st-{{ j.raw }}">{{ j.status }}</span></td></tr>{% endfor %}</tbody></table></div>
+{% else %}<p class="muted" style="margin:0">Nothing booked. {% if p.active %}<a href="{{ url_for('jobs.new', who=p.id) }}" data-book-job>Book {{ p.name.split()[0] }}</a>.{% endif %}</p>{% endif %}</div>
+<div class="card"><h3>Done lately</h3>
+{% if done %}<div class="tbl"><table><thead><tr><th>When</th><th>Customer</th><th>Job</th><th>Quote / invoice</th><th>Status</th></tr></thead><tbody>
+{% for j in done %}<tr><td><a href="{{ url_for('jobs.view', bid=j.id) }}">{{ j.when }}</a></td><td>{{ j.cname }}</td><td>{{ j.sname }}</td>
+<td>{% if j.doc and can_sales %}<a href="{{ url_for('documents.view', doc_id=j.doc.id) }}">{{ j.doc.number }}</a>{% elif j.doc %}{{ j.doc.number }}{% else %}<span class="muted">Not invoiced</span>{% endif %}</td>
+<td><span class="bj-st st-{{ j.raw }}">{{ j.status }}</span></td></tr>{% endfor %}</tbody></table></div>
+{% else %}<p class="muted" style="margin:0">Nothing done yet.</p>{% endif %}</div>
+</div>
+
+<div class="tm-panel" id="details" data-panel="details"><div class="tm-grid">
+<div class="card"><h3>Rates &amp; vehicle</h3><dl class="tm-dl">
 <dt>Charge-out rate</dt><dd>{% if prof.charge_rate is not none %}<b>{{ prof.charge_rate|money }} an hour</b> <span class="muted">(on invoices)</span>{% else %}<span class="muted">Not set</span>{% endif %}</dd>
 <dt>Cost to the business</dt><dd>{% if prof.cost_rate is not none %}<b>{{ prof.cost_rate|money }} an hour</b> <span class="muted">(job profit)</span>{% else %}<span class="muted">Not set</span>{% endif %}</dd>
 <dt>Vehicle</dt><dd>{{ prof.vehicle or '—' }}</dd><dt>Works from</dt><dd>{{ prof.area or '—' }}</dd></dl></div>
@@ -83,14 +140,22 @@
 <dt>Emergency contact</dt><dd>{{ prof.emergency or '—' }}</dd><dt>Started</dt><dd>{{ prof.started or '—' }}</dd>
 <dt>Notes</dt><dd style="white-space:pre-line">{{ prof.notes or '—' }}</dd></dl></div>
 </div>
-
-<div class="card" id="jobs"><h3>Coming up<a href="{{ url_for('jobs.calendar', who=p.id) }}">Their calendar →</a></h3>
-{% if jobs %}<div class="tbl"><table><thead><tr><th>When</th><th>Customer</th><th>Job</th><th>Quote / reference</th><th>Status</th></tr></thead><tbody>
-{% for j in jobs %}<tr><td><a href="{{ url_for('jobs.view', bid=j.id) }}"><b>{{ j.when }}</b></a></td><td>{{ j.cname }}</td><td>{{ j.sname }}</td>
-<td>{% if j.doc and can_sales %}<a href="{{ url_for('documents.view', doc_id=j.doc.id) }}">{{ j.doc.number }}</a>{% elif j.doc %}{{ j.doc.number }}{% else %}<span class="muted">{{ 'No quote yet' if j.sname == 'Site visit to quote' else '—' }}</span>{% endif %}</td>
-<td><span class="bj-st st-{{ j.raw }}">{{ j.status }}</span></td></tr>{% endfor %}</tbody></table></div>
-{% else %}<p class="muted" style="margin:0">Nothing booked. {% if p.active %}<a href="{{ url_for('jobs.new', who=p.id) }}" data-book-job>Book {{ p.name.split()[0] }}</a>.{% endif %}</p>{% endif %}</div>
+</div></div>
 </section>
 {% endif %}
 </div>
 {% endblock %}
+{% block scripts %}<script>
+(function(){
+  var tabs=document.querySelectorAll(".tm-tabs [data-tab]"),panels=document.querySelectorAll(".tm-panel");
+  if(!tabs.length) return;
+  document.body.classList.add("tm-tabbed");
+  function show(k,keep){ if(!document.querySelector('[data-panel="'+k+'"]')) k="overview";
+    tabs.forEach(function(t){var on=t.dataset.tab===k;t.classList.toggle("on",on);t.setAttribute("aria-selected",on);});
+    panels.forEach(function(p){p.hidden=p.dataset.panel!==k;});
+    if(!keep) history.replaceState(null,"","#"+k); }
+  tabs.forEach(function(t){t.addEventListener("click",function(e){e.preventDefault();show(t.dataset.tab);});});
+  show((location.hash||"#overview").slice(1),true);
+  window.addEventListener("hashchange",function(){show(location.hash.slice(1),true);});
+})();
+</script>{% endblock %}

@@ -610,12 +610,53 @@ def person(rid):
         jobs.append(dict(id=b["id"], when=("Today" if st.date() == today else f"{st:%a} {st.day} {st:%b}") +
                          f" {_hm(st.hour * 60 + st.minute)}", cname=b["cname"] or "", sname=b["sname"] or "Job",
                          doc=doc, status=STATUS_WORDS.get(b["status"], b["status"]), raw=b["status"]))
+    done = []
+    for b in db.execute("SELECT b.*, s.name sname, c.name cname FROM bk2_bookings b JOIN bk2_allocations a ON"
+                        " a.booking_id=b.id LEFT JOIN bk2_services s ON s.id=b.service_id LEFT JOIN contacts c ON"
+                        " c.id=b.contact_id WHERE a.resource_id=? AND (b.status='done' OR b.ends < ?) AND b.status NOT IN"
+                        " ('cancelled','no_show') ORDER BY b.starts DESC LIMIT 10", (rid, f"{today} 00:00")):
+        st = K._t(b["starts"])
+        done.append(dict(id=b["id"], when=f"{st:%a} {st.day} {st:%b}", cname=b["cname"] or "", sname=b["sname"] or "Job",
+                         doc=K.document_of(db, b["id"]), status=STATUS_WORDS.get(b["status"], b["status"]), raw=b["status"]))
     return render_template("jobs/team.html", people=people, p=p, prof=prof, user=user, week=week, avail=avail,
+                           leave_owed=_leave_owed(db, prof, leave, hrs), done=done,
                            booked=round(wk["h"] or 0, 1), njobs=wk["n"], visits=wk["visits"] or 0, billed=billed,
                            nxt=nxt, leave=leave, skills=skills, any_skill=not any(x["ticked"] for x in skills),
                            licences=lic, jobs=jobs, full=level() >= 3, mine=bool(g.get("user") and
                                                                                 p["user_id"] == g.user["id"]),
                            can_sales=perms.can("sales"), today=today)
+
+
+def _leave_owed(db, prof, leave, hrs):
+    """Annual leave from Riyeser Payroll (employees.leave_hours: what pay runs have built up), the leave already
+    booked ahead on the calendar, and what's left after it. Pay information: only for people with Payroll access."""
+    if not perms.can("payroll"):
+        return dict(hidden=True)
+    if not prof.get("employee_id"):
+        return dict(linked=False)
+    e = db.execute("SELECT * FROM employees WHERE id=?", (prof["employee_id"],)).fetchone()
+    if not e:
+        return dict(linked=False)
+    per_day = (e["std_hours"] or 38) / 5
+    ahead = 0.0
+    for x in leave:   # booked leave still to come, counted on the days they'd have worked
+        if not (x["note"] or "").startswith("Leave"):
+            continue
+        s, z = K._t(x["starts"]), K._t(x["ends"])
+        d = max(s.date(), date.today())
+        while d <= z.date():
+            h = hrs.get((d.weekday() + 1) % 7)
+            if h or not hrs:
+                if s.date() == z.date() and (s.hour, s.minute) != (0, 0):
+                    ahead += (z - s).total_seconds() / 3600
+                else:
+                    ahead += per_day if not h else \
+                        ((1440 if h["ends"].startswith("00:00") else K._min(h["ends"])) - K._min(h["starts"])) / 60
+            d += timedelta(days=1)
+    owed = e["leave_hours"] or 0
+    return dict(linked=True, name=f"{e['first_name']} {e['last_name']}", id=e["id"], owed=round(owed, 1),
+                owed_days=round(owed / per_day, 1), ahead=round(ahead, 1), ahead_days=round(ahead / per_day, 1),
+                left=round(owed - ahead, 1), left_days=round((owed - ahead) / per_day, 1), per_day=round(per_day, 1))
 
 
 def _span(a, z):
@@ -667,6 +708,11 @@ def edit_person(rid=None):
             db.execute("INSERT INTO staff_profiles (resource_id) VALUES (?) ON CONFLICT(resource_id) DO NOTHING", (rid,))
             db.execute("UPDATE staff_profiles SET " + ", ".join(f"{k}=?" for k in (*PROFILE, "charge_rate", "cost_rate")) +
                        " WHERE resource_id=?", (*[vals[k] for k in PROFILE], rates["charge_rate"], rates["cost_rate"], rid))
+            if perms.can("payroll") and "employee_id" in f:   # their Payroll employee: leave owed on the record
+                eid = int(f["employee_id"]) if (f.get("employee_id") or "").isdigit() else None
+                if eid and not db.execute("SELECT 1 FROM employees WHERE id=?", (eid,)).fetchone():
+                    eid = None
+                db.execute("UPDATE staff_profiles SET employee_id=? WHERE resource_id=?", (eid, rid))
             db.execute("DELETE FROM staff_skills WHERE resource_id=?", (rid,))
             for sid in f.getlist("skill"):
                 if db.execute("SELECT 1 FROM bk2_services WHERE id=?", (sid,)).fetchone():
@@ -685,7 +731,12 @@ def edit_person(rid=None):
                         (rid or "",)).fetchall()
     users = db.execute("SELECT id, username, full_name FROM users WHERE active=1 ORDER BY lower(COALESCE(full_name,"
                        " username))").fetchall()
+    employees = []
+    if perms.can("payroll"):
+        employees = db.execute("SELECT id, first_name, last_name FROM employees WHERE active=1 ORDER BY lower(first_name),"
+                               " lower(last_name)").fetchall()
     return render_template("jobs/team_edit.html", r=r, prof=dict(prof) if prof else {}, hrs=hrs, weekdays=WEEKDAYS,
+                           employees=employees,
                            skills=skills, users=users, new=not rid, colours=TECH_COLOURS)
 
 

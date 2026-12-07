@@ -58,6 +58,13 @@
 {% else %}<p class="td-empty">Nothing to chase: no quotes waiting too long, and no invoices due soon or overdue.</p>{% endif %}</div>
 {% endif %}
 
+{% if jobs_today is defined %}
+<div class="card td-card"><h3>Today's jobs{% if jobs_today %} <span class="cnt">{{ jobs_today|length }}</span>{% endif %}<a href="{{ url_for('jobs.calendar') }}">Calendar →</a></h3>
+{% if jobs_today %}<ul class="td-list">{% for j in jobs_today %}<li><a class="row" href="{{ url_for('jobs.view', bid=j.id) }}"><span class="when">{{ j.time }}</span><div class="main"><b>{{ j.cname or j.sname }}</b><span>{{ j.sname }} · {{ j.who }}</span></div>
+<span class="bj-st st-{{ j.raw }}">{{ j.status }}</span></a></li>{% endfor %}</ul>
+{% else %}<p class="td-empty">No jobs booked for today.{% if can('bookings', 2) %} <a href="{{ url_for('jobs.new') }}" data-book-job>Book a job</a>{% endif %}</p>{% endif %}</div>
+{% endif %}
+
 {% if bookings is defined %}
 <div class="card td-card"><h3>Today's bookings{% if bookings %} <span class="cnt">{{ bookings|length }}</span>{% endif %}<a href="{{ url_for('core.bookings_app') if product.bookings_separate else url_for('bookings.calendar') }}">Calendar →</a></h3>
 {% if bookings %}<ul class="td-list">{% for b in bookings %}<li><a class="row" href="{{ url_for('core.bookings_app') if product.bookings_separate else url_for('bookings.edit', bid=b.id) }}"><span class="when">{{ b.starts_at[11:16] }}</span><div class="main"><b>{{ b.customer or b.title or 'Booking' }}</b><span>{{ b.service or b.title or '' }}{% if b.resource %} · {{ b.resource }}{% endif %}</span></div>

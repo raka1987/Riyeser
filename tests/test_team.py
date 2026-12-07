@@ -122,3 +122,44 @@ def test_only_full_access_changes_the_team(tmp_path, monkeypatch):
     assert v.get(f"/jobs/team/{rid}/edit").status_code == 302
     v.post(f"/jobs/team/{rid}/do", data={"do": "licence_add", "name": "X"})
     assert _count(app, "SELECT COUNT(*) FROM staff_licences") == 0
+
+
+def test_record_tabs_and_leave_owed_from_payroll(tmp_path, monkeypatch):
+    app, c, item = make(tmp_path, monkeypatch, "invoices")
+    _setup(app, staff=())
+    with app.app_context():
+        db = get_db()
+        eid = db.execute("INSERT INTO employees (first_name, last_name, pay_basis, std_hours, leave_hours) VALUES"
+                         " ('Mere','Vula','hourly',40,64)").lastrowid
+        db.commit()
+    rid = _add(c, employee_id=str(eid))
+    # two days of leave booked ahead, on days she works
+    d = date.today() + timedelta(days=7)
+    while d.weekday() > 3:
+        d += timedelta(days=1)
+    c.post(f"/jobs/team/{rid}/do", data={"do": "leave_add", "kind": "Leave", "note": "Family",
+                                         "from_date": d.isoformat(), "to_date": (d + timedelta(days=1)).isoformat()})
+    page = c.get(f"/jobs/team/{rid}").get_data(as_text=True)
+    for k in ("overview", "hours", "skills", "jobs", "details"):
+        assert f'data-panel="{k}"' in page and f'data-tab="{k}"' in page, k
+    assert "Leave owed" in page and "8 days" in page and "Booked ahead" in page and "Left after that" in page
+    assert "Done lately" in page and "Payroll →" not in page    # Invoices: Payroll is another program
+    # pay information: not for people without Payroll access
+    c.post("/users/save", data={"username": "sales1", "password": "pw-staff1", "preset": "sales"})
+    v = app.test_client()
+    v.post("/login", data={"username": "sales1", "password": "pw-staff1"})
+    assert "they show for people with Payroll access" in v.get(f"/jobs/team/{rid}").get_data(as_text=True)
+
+
+def test_invoices_runs_jobs_on_its_own(tmp_path, monkeypatch):
+    """Nothing in Jobs, Team or Home needs Riyeser Bookings installed: the bookings live in this company file."""
+    app, c, item = make(tmp_path, monkeypatch, "invoices")
+    cust = _setup(app)
+    r = c.post("/jobs/book", json=dict(token=uuid.uuid4().hex, customer_id=cust, service_id="callout",
+                                       date=date.today().isoformat(), time="23:00", resource_id="none"))
+    assert r.status_code == 200
+    home = c.get("/").get_data(as_text=True)
+    assert "Today's jobs" in home and "/jobs/" + r.json["id"] in home and "Today's bookings" not in home
+    for url in ("/jobs/", "/jobs/calendar", "/jobs/team", r.json["url"]):
+        page = c.get(url, follow_redirects=True).get_data(as_text=True)
+        assert "/setup/bookings-app" not in page and "/bk2/" not in page, url

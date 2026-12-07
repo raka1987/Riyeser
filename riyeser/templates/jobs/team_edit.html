@@ -11,6 +11,8 @@
 <div><label for="e-user">Signs in as</label><select id="e-user" name="user_id"><option value="">Not linked</option>{% for u in users %}<option value="{{ u.id }}" {{ 'selected' if r and r.user_id == u.id }}>{{ u.full_name or u.username }} ({{ u.username }})</option>{% endfor %}</select>
 <small class="muted">Linked: they see "My jobs" on the calendar and can add their own time off.</small></div>
 <div><label>Calendar colour</label><div class="tm-colours">{% for c in colours %}<label class="tm-sw"><input type="radio" name="colour" value="{{ c }}" {{ 'checked' if prof.colour == c }}><i style="background:{{ c }}"></i><span class="sr-only">{{ c }}</span></label>{% endfor %}<label class="tm-sw"><input type="radio" name="colour" value="" {{ 'checked' if not prof.colour }}><i class="auto">A</i><span class="sr-only">Automatic</span></label></div></div>
+{% if employees %}<div><label for="e-emp">Payroll employee</label><select id="e-emp" name="employee_id"><option value="">Not linked</option>{% set guess = (employees|selectattr('first_name', 'equalto', (r.name.split()[0] if r else ''))|list) %}{% for e in employees %}<option value="{{ e.id }}" {{ 'selected' if prof.employee_id == e.id or (not prof.employee_id and r and (e.first_name ~ ' ' ~ e.last_name)|lower == r.name|lower) }}>{{ e.first_name }} {{ e.last_name }}</option>{% endfor %}</select>
+<small class="muted">Linked: the annual leave they're owed shows on their record (for people with Payroll access).</small></div>{% endif %}
 {% if not new %}<label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if r.active }}> Active (untick when they leave: their past jobs stay)</label>{% endif %}
 </div></div>
 
