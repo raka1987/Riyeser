@@ -195,6 +195,9 @@
       },
       async unlinkDevice(id) { ok(await sb.from('devices').delete().eq('id', id)); },
       async aal() { return ok(await sb.auth.mfa.getAuthenticatorAssuranceLevel()); },
+      // Two-step sign-in off for customers (owner, 7 Dec 2026; team-chat.sql two_step_required()): false = never ask for a code.
+      // A database from before the switch (or no answer) keeps the old rules.
+      async twoStepRequired() { const r = await sb.rpc('two_step_required'); return r.error ? true : r.data !== false; },
       async factors() { const f = ok(await sb.auth.mfa.listFactors()); return (f.totp || []).filter((x) => x.status === 'verified'); },
       async enrol() {
         // Set-ups that were started and never finished (Later, or the box closed) would block a new one: remove them first.
@@ -763,6 +766,7 @@
         return devs.map((d) => ({ ...d, linked_at: new Date(Date.now() - 90 * 864e5).toISOString(), programs: (pr[d.id] || []).map(([id, version]) => ({ id, version })), programs_at: d.last_seen })); },
       async unlinkDevice(id) { const i = devs.findIndex((d) => d.id === id); if (i >= 0) devs.splice(i, 1); },
       async aal() { return { currentLevel: mfa.on ? 'aal2' : 'aal1', nextLevel: mfa.on ? 'aal2' : 'aal1' }; },
+      async twoStepRequired() { return !globalThis.__RIYESER_TWO_STEP_OFF; },   // the demo shows two-step as it is when on
       async factors() { return mfa.on ? [{ id: 'f1', status: 'verified' }] : []; },
       async enrol() { return { id: 'f1', secret: 'JBSWY3DPEHPK3PXP', qr: 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 21 21"><rect width="21" height="21" fill="#fff"/>' + [...Array(120)].map((_, i) => `<rect x="${(i * 7) % 21}" y="${Math.floor(i * 7 / 21) % 21}" width="1" height="1"/>`).join('') + '<rect x="0" y="0" width="7" height="7" fill="none" stroke="#000"/><rect x="14" y="0" width="7" height="7" fill="none" stroke="#000"/><rect x="0" y="14" width="7" height="7" fill="none" stroke="#000"/></svg>') }; },
       async verifyCode(_f, code) { if (!/^\d{6}$/.test(code)) throw new Error('That code isn\'t right. Check the 6 numbers in your authenticator app.'); mfa.on = true; },
@@ -1049,7 +1053,7 @@
   // Only the owner sees what the business pays (prices, the plan and billing). Admins run the team, not the bill.
   const isOwner = () => !!S.team && S.team.role === 'owner';
   // Owners and admins need two-step sign-in before their admin powers work (the database checks this too).
-  const needs2step = () => canMgmt() && !(S.aal === 'aal2' || !!S.grant) && !(S.tsPolicy && S.tsPolicy.admins_required === false && S.mfaOn === false);
+  const needs2step = () => !S.tsOff && canMgmt() && !(S.aal === 'aal2' || !!S.grant) && !(S.tsPolicy && S.tsPolicy.admins_required === false && S.mfaOn === false);
   const jobName = (j) => (JOBS.find((x) => x[0] === j) || [j, j === 'owner' ? 'Owner' : 'Staff'])[1];
   const nameOf = (uid) => (S.people.find((p) => p.user_id === uid) || {}).display_name || (S.former && S.former[uid] ? `${S.former[uid]} (left)` : 'Someone who left');
   const isGeneral = (c) => !!c && c.kind === 'channel' && c.name === 'general';
@@ -2181,7 +2185,7 @@
   // Cancel the PayPal subscription: say exactly what happens first (in-page, never the browser's own box).
   async function cancelSubscription() {
     const sub = realSub(); if (!sub) return;
-    if (S.aal !== 'aal2') { tell('Enable two-factor authentication (🔐 Security) to cancel. It keeps your business safe.'); return security(); }
+    if (!S.tsOff && S.aal !== 'aal2') { tell('Enable two-factor authentication (🔐 Security) to cancel. It keeps your business safe.'); return security(); }
     const until = sub.works_until || sub.paid_through;
     const yes = await ask(`If you cancel, PayPal won't charge you again. ${orderWhat(sub).split(' · ')[0]} keep${sub.modules.length === 1 ? 's' : ''} working until ${until ? longDay(until) : 'the end of what you\'ve paid'}, then stop${sub.modules.length === 1 ? 's' : ''}. Nothing is deleted: you can still open and print everything, and you can pay again any time.`,
       { title: 'Cancel your PayPal subscription?', yes: 'Cancel subscription', no: 'Keep it', danger: true });
@@ -2194,7 +2198,7 @@
   // PAYPAL-LIVE: remove a practice subscription. Riyeser's side only: PayPal is never asked (it was PayPal's practice site).
   async function removePractice() {
     const p = practiceSub(); if (!p) return;
-    if (S.aal !== 'aal2') { tell('Enable two-factor authentication (🔐 Security) to cancel. It keeps your business safe.'); return security(); }
+    if (!S.tsOff && S.aal !== 'aal2') { tell('Enable two-factor authentication (🔐 Security) to cancel. It keeps your business safe.'); return security(); }
     const yes = await ask(`${p.ref} was made with PayPal's practice site before PayPal went live, so no real money was ever charged and there's nothing to cancel at PayPal. Removing it only tidies your Billing here. The practice paid time on your programs stays until Riyeser clears practice payments for your business.`,
       { title: 'Remove the practice subscription?', yes: 'Remove it', no: 'Keep it' });
     if (!yes) return;
@@ -2729,6 +2733,7 @@
     return (...a) => { if (!isAdmin()) return; if (Mgmt.open()) return fn(...a); return unlockBox(() => fn(...a)); };
   }
   async function unlockBox(then) {
+    if (S.tsOff) { Mgmt.begin(); renderTop(); if (then) then(); return; }   // two-step is off for customers: no code
     const facs = await api.factors().catch(() => []);
     if (!facs.length) { S.mfaOn = false; if (optionalNoApp()) { Mgmt.begin(); renderTop(); if (then) then(); return; } return security(); }   // no two-step sign-in yet: setting it up is the only step (unless the owner made it optional)
     // a trusted browser inside its window: no code (Riyeser's server checks the window)
@@ -2788,9 +2793,9 @@
     }
     return { mine, forget, tryDevice, afterCode, label };
   })();
-  const twoOk = () => S.aal === 'aal2' || !!S.grant;
+  const twoOk = () => !!S.tsOff || S.aal === 'aal2' || !!S.grant;   // S.tsOff: two-step is off for customers (7 Dec 2026)
   // the owner made two-step optional for admins and this person hasn't turned it on: Management opens with the password
-  const optionalNoApp = () => !!S.tsPolicy && S.tsPolicy.admins_required === false && S.mfaOn === false;
+  const optionalNoApp = () => !!S.tsOff || !!S.tsPolicy && S.tsPolicy.admins_required === false && S.mfaOn === false;
   async function tsLoad() { if (!api.tsStatus) return null; try { const r = await api.tsStatus(); S.ts = r && typeof r === 'object' && !Array.isArray(r) ? r : null; } catch { S.ts = null; } return S.ts; }
   async function tsPolicyLoad() { if (!api.tsPolicyGet || !S.team) return null; try { const r = await api.tsPolicyGet(S.team.id); S.tsPolicy = r && typeof r === 'object' && !Array.isArray(r) ? r : null; } catch { S.tsPolicy = null; } return S.tsPolicy; }
 
@@ -6427,10 +6432,11 @@
         return gate(params.has('signup') ? 'up' : 'in', gone ? '<div class="err">That sign-in has ended (the account may have been removed). Sign in again, or create a new account.</div>' : ''); }
       S.user = s.user; Theme.fromAccount(S.user);
       S.home = (!DEMO || params.has('help')) && !/Electron/.test(navigator.userAgent) && !params.has('chat');
-      const [still, lv, teams] = await Promise.all([api.stillThere(), api.aal().catch(() => ({ currentLevel: 'aal1', nextLevel: 'aal1' })), api.teams(S.user.id).catch((e) => e)]);
+      const [still, lv, teams, tsReq] = await Promise.all([api.stillThere(), api.aal().catch(() => ({ currentLevel: 'aal1', nextLevel: 'aal1' })), api.teams(S.user.id).catch((e) => e),
+        api.twoStepRequired().catch(() => true)]);
       if (!still) return start();
-      S.aal = lv.currentLevel;
-      if (lv.nextLevel === 'aal2' && lv.currentLevel !== 'aal2') {
+      S.aal = lv.currentLevel; S.tsOff = tsReq === false;
+      if (!S.tsOff && lv.nextLevel === 'aal2' && lv.currentLevel !== 'aal2') {
         // easier two-step: this sign-in may already be unlocked (a reload), or this browser is trusted inside its window
         const st = await tsLoad();
         if (st && st.via) { S.grant = st.via; S.grantUntil = st.until; } else if (!(await TS.tryDevice())) return codeScreen();

@@ -62,7 +62,20 @@ If a decision here changes, update this file **in the same pull request**.
 `riyeser_plan()` in `website/team/team-chat.sql` · `website/team/team.js` · `website/hq/hq.js` ·
 `desktop/src/core/prices.js`. `website/team/test/pay-test.js` checks they agree.
 
-## Two-step sign-in: easier options (owner, 5 Dec 2026)
+## Two-step sign-in is OFF for customers (owner, 7 Dec 2026)
+- "Kill all two-step sign-in for now on all products; we can revisit this after." One switch: `hq_settings`
+  `'two_step.customers'` = `'off'` (the default). No customer is asked for, or needs, a two-step code anywhere: Link Chat,
+  Management and the Control centre (web and Central), billing cancel, refund requests, owner level, the sign-in rules,
+  and the Windows programs' Riyeser sign-in. Authenticators, backup codes and trusted devices are kept, not deleted.
+- Riyeser HQ is unchanged: staff still need a real app code (`mfa_strict_hq()`, used by `hq_role`, `hq_need`,
+  `hq_perms`, `hq_me` and the HQ session check). Don't use `mfa_strict()` for anything HQ: it follows the switch.
+- The apps ask `two_step_required()` before showing a code screen (team.js `S.tsOff`, desktop core/online.js
+  `twoStepOff`, central/admin.js); no answer (an older database) means the old rules.
+- Turn it back on: `update hq_settings set value = 'on' where key = 'two_step.customers';` Everything below then applies
+  exactly as before. Tests: `two-step-off-test.sql`, `team/test/two-step-off-ui-test.js`, `desktop/test/two-step-off.test.js`;
+  the older two-step tests switch it on at their start.
+
+## Two-step sign-in: easier options (owner, 5 Dec 2026), when the switch above is 'on'
 - Owners and admins need two-step sign-in for management unless the owner chooses **Optional** (Management → Security →
   Sign-in rules: owners only, a fresh app code, a reason, the audit log). Trusted PC/browser for 30 days with the
   business's code window (every time / **8 hours** default / 1 day / 7 days), 10 backup codes, and "Email me a code".
