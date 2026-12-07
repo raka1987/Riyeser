@@ -454,6 +454,8 @@ def migrate(db):
     _branding(db)  # Business details & branding: legal name, website, logo, footers (riyeser/branding.py)
     from .multishop import ensure_schema as _multishop, UPGRADE_MARK as _MS_MARK
     _multishop(db)  # Multi-shop step 0: which shop this file is, item ids across files, the outbox (riyeser/multishop.py)
+    from .categories import ensure_schema as _categories
+    _categories(db)  # product categories made before any product is in them (riyeser/categories.py)
     db.execute("CREATE TABLE IF NOT EXISTS data_fixes (key TEXT PRIMARY KEY, done_at TEXT)")
     db.execute("INSERT OR IGNORE INTO data_fixes (key, done_at) VALUES (?, datetime('now'))", (UPGRADE_MARK,))
     db.execute("INSERT OR IGNORE INTO data_fixes (key, done_at) VALUES (?, datetime('now'))", (_MS_MARK,))

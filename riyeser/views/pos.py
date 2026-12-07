@@ -416,6 +416,8 @@ def approvals():
         except (PostingError, ValueError) as e:
             db.rollback()
             flash(str(e), "error")
+            from . import keep_form
+            keep_form(db)
         return redirect(url_for("pos.approvals"))
     from ..listing import ListSpec, Col, Choice, from_request
     lst = from_request(ListSpec("pos:approvals", [
@@ -945,6 +947,8 @@ def setup():
         why = PM.check_change(db, g.user, old_mode, mode, f.get("mode_reason"))
         if why:     # 2.13.0: only an administrator, with a reason, open tables closed first (nothing is saved)
             flash(why, "error")
+            from . import keep_form
+            keep_form(db)   # what they changed on the page comes back with the message
             return redirect(url_for("pos.setup"))
         allowed = {k for k, _, _ in MODES[mode]["features"]}
         try:

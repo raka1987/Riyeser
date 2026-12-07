@@ -1,0 +1,25 @@
+{% extends "base.html" %}{% block title %}Categories{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Categories</h1>
+<p class="sub">Each category is a tab on the till. Add one here, then choose it on a product. Renaming one renames the tab for all its products.</p></div>
+<div class="actions"><a class="btn" href="{{ url_for('inventory.index') }}">Products</a><a class="btn pri" href="{{ url_for('inventory.edit') }}">New product</a></div></div>
+{% set editing = can('stock', 2) %}
+{% if editing %}<form method="post" class="card" style="display:flex;gap:10px;align-items:end;flex-wrap:wrap">
+<input type="hidden" name="action" value="add">
+<div style="flex:1;min-width:200px"><label for="cat-new">New category</label><input id="cat-new" name="name" maxlength="40" required placeholder="e.g. Coffee, Mains, Hardware"></div>
+<button class="btn pri">Add category</button></form>{% endif %}
+{% if rows %}<div class="tbl"><table>
+<tr><th>Category</th><th class="n">Products</th>{% if editing %}<th>Rename</th><th>Remove</th>{% endif %}</tr>
+{% for c in rows %}<tr>
+<td><a href="{{ url_for('inventory.index', cat=c.name) }}">{{ c.name }}</a></td>
+<td class="n">{{ c['items'] }}</td>
+{% if editing %}<td><form method="post" style="display:flex;gap:6px;align-items:center"><input type="hidden" name="action" value="rename"><input type="hidden" name="old" value="{{ c.name }}">
+<input name="name" value="{{ c.name }}" maxlength="40" required aria-label="New name for {{ c.name }}" style="width:auto;flex:1;min-width:140px"><button class="btn sm">Rename</button></form></td>
+<td><form method="post" style="display:flex;gap:6px;flex-wrap:wrap" data-confirm="Remove {{ c.name }}?{{ ' Its products move to the category you chose.' if c['items'] }}">
+<input type="hidden" name="action" value="remove"><input type="hidden" name="old" value="{{ c.name }}">
+{% if c['items'] %}<select name="move_to" required aria-label="Move its products to"><option value="">Move its {{ c['items'] }} product{{ 's' if c['items'] != 1 }} to…</option>
+{% for o in rows if o.name != c.name %}<option value="{{ o.name }}">{{ o.name }}</option>{% endfor %}</select>{% endif %}
+<button class="btn sm">Remove</button></form></td>{% endif %}
+</tr>{% endfor %}</table></div>
+{% else %}<div class="card muted">No categories yet. Add one above, or type one when you add a product.</div>{% endif %}
+{% endblock %}

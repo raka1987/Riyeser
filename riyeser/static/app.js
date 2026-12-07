@@ -32,6 +32,49 @@
     f.appendChild(i);
   });
 
+  // A save that failed comes back to its page with what was typed (views/__init__.py keep_form): put it back in the
+  // form it came from. Owner, 7 Dec 2026: "when a prompt pops up with an error it deletes everything you just typed".
+  (() => {
+    const el = $("#form-refill"); if (!el) return;
+    let d; try { d = JSON.parse(el.textContent); } catch (e) { return; }
+    const F = d.fields || {}, files = d.files || [];
+    const posts = $$("form").filter(f => (f.getAttribute("method") || "").toLowerCase() === "post");
+    // every hidden field a form sends was sent too, with the same value (so Save Roslyn doesn't refill Save Test)
+    const sameIds = f => !$$("input[type=hidden][name]:not([disabled])", f).some(h => !/password|secret|token|csrf|^_once$|(^|_)pin($|_)/i.test(h.name)
+      && !(h.name in F && F[h.name].includes(h.value)));
+    const pick = list => { let b = null, top = 0;   // ...and it has the most of the fields
+      list.forEach(f => { const s = Object.keys(F).filter(n => f.elements[n]).length + files.filter(n => f.elements[n]).length;
+        if (s > top) { top = s; b = f; } }); return b; };
+    const best = pick(posts.filter(sameIds)) || (posts.length === 1 ? pick(posts) : null);
+    if (!best) return;
+    const seen = {};
+    Array.from(best.elements).forEach(x => {
+      const n = x.name;
+      if (!n || n === "_once" || ["password", "submit", "button", "reset"].includes(x.type)) return;
+      if (x.type === "file") {
+        if (files.includes(n)) {
+          const p = document.createElement("div"); p.className = "muted small";
+          p.textContent = "Choose the " + (/logo/i.test(n) ? "logo" : /photo|image|picture/i.test(n) ? "photo" : "file") + " again: a file can't be kept after an error.";
+          x.insertAdjacentElement("afterend", p);
+        }
+        return;
+      }
+      const v = F[n];
+      if (x.type === "checkbox" || x.type === "radio") x.checked = !!v && v.includes(x.value || "on");
+      else if (v === undefined) return;
+      else if (x.tagName === "SELECT" && x.multiple) Array.from(x.options).forEach(o => { o.selected = v.includes(o.value); });
+      else {
+        const i = seen[n] = (seen[n] === undefined ? 0 : seen[n] + 1);   // the same name more than once: in order
+        if (i >= v.length) return;
+        if (x.tagName === "SELECT" && v[i] && !Array.from(x.options).some(o => o.value === v[i])) x.add(new Option(v[i], v[i]));
+        x.value = v[i];
+      }
+      if (!/submit/.test(x.getAttribute("onchange") || "")) {   // let the page's own helpers catch up, never auto-send
+        x.dispatchEvent(new Event("input", { bubbles: true })); x.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    });
+  })();
+
   // confirm buttons
   document.addEventListener("submit", e => {
     const msg = e.target.dataset.confirm;

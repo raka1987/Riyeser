@@ -47,6 +47,8 @@ def create_app(test_config=None):
     app.jinja_env.filters["money_whole"] = lambda c: _countries.format_money(c, dict(_countries.request_money_format(), decimals=0))
     app.jinja_env.globals["money_symbol"] = lambda: _countries.request_money_format()["symbol"]
     app.jinja_env.globals["today"] = lambda: date.today().isoformat()
+    from .views import refill_data as _refill_data
+    app.jinja_env.globals["refill_data"] = _refill_data   # a failed save's form, typed again for them (views/__init__.py)
 
     TYPE_LABELS = {"asset": "Asset", "liability": "Liability", "equity": "Equity", "income": "Income",
                    "cost_of_sales": "Cost of Sales", "expense": "Expense", "other_income": "Other Income",

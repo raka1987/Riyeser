@@ -23,7 +23,7 @@
 </div>
 {% if not p.has_variants and p.is_inventoried and p.qty_on_hand %}<div style="margin-top:14px"><label for="stock_to"><b>{{ p.sku }} has {{ '%g'|format(p.qty_on_hand) }} on hand.</b> Which variant is that stock? Type its choices in order, separated by | (for example <code>Navy|M</code>).</label>
 <input id="stock_to" name="stock_to" required placeholder="Navy|M" style="max-width:260px"></div>{% endif %}
-<p class="muted" style="font-size:13px;margin:12px 0 0">{% if rows %}You can add more choices (new combinations are made). Choices already used can't be taken away: switch those variants off below instead.{% else %}New variants start with this product's price ({{ p.sell_price|money }} ex tax) and cost ({{ p.buy_price|money }}). {{ 'They track stock.' if flags.stock else "They don't track stock (tick \"I inventory this item\" on the product first if they should)." }}{% endif %}</p>
+<p class="muted" style="font-size:13px;margin:12px 0 0">{% if rows %}You can add more choices (new combinations are made). Choices already used can't be taken away: switch those variants off below instead.{% else %}New variants start with this product's price ({{ p.sell_price|money }} ex tax) and cost ({{ p.buy_price|money }}). {{ 'They track stock.' if flags.stock else "They don't track stock (tick \"Count this item's stock\" on the product first if they should)." }}{% endif %}</p>
 <p class="actions" style="justify-content:flex-end"><button class="btn pri">Generate combinations</button></p></form>
 
 {% if rows %}

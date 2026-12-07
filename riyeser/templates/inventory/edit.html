@@ -8,20 +8,24 @@
 <form method="post" class="card" id="itemForm">{% if request.values.get('picker') %}<input type="hidden" name="picker" value="1">{% endif %}<div class="fields">
 <div><label>SKU / item number</label><input name="sku" value="{{ item.sku if item }}" required></div>
 <div><label>Name</label><input name="name" value="{{ item.name if item }}" required></div>
-<div><label>Category (POS tab)</label><input name="category" list="cats" value="{{ item.category or '' if item }}" placeholder="e.g. Coffee, Mains, Hardware">
-<datalist id="cats">{% for c in categories %}<option value="{{ c }}">{% endfor %}</datalist></div>
+{% set cur_cat = item.category or '' if item else '' %}
+<div><label for="item-cat">Category <small>(a tab on the till)</small></label>
+<select id="item-cat" name="category"><option value="">No category</option>{% for c in categories %}<option value="{{ c }}" {{ 'selected' if c|lower == cur_cat|lower }}>{{ c }}</option>{% endfor %}
+{% if cur_cat and cur_cat|lower not in categories|map('lower')|list %}<option value="{{ cur_cat }}" selected>{{ cur_cat }}</option>{% endif %}
+<option value="__new__">+ New category…</option></select>
+<input id="item-cat-new" aria-label="New category name" maxlength="40" placeholder="e.g. Coffee, Mains, Hardware" style="margin-top:6px" hidden>
+{% if can('stock', 2) %}<p class="muted" style="margin:4px 0 0;font-size:12.5px"><a href="{{ url_for('inventory.categories') }}">Manage categories</a></p>{% endif %}</div>
 <div class="wide"><label>Description</label><input name="description" value="{{ item.description or '' if item }}"></div>
 {% set vf = vflags if vflags else None %}
 <label class="check"><input type="checkbox" name="is_sold" value="1" {{ 'checked' if not item or (vf.sold if vf else item.is_sold) }}> I sell this item</label>
 <label class="check"><input type="checkbox" name="is_bought" value="1" {{ 'checked' if not item or (vf.bought if vf else item.is_bought) }}> I buy this item</label>
 {% if vf %}<p class="muted" style="margin:0;font-size:13px">{{ 'Its variants track quantity and cost.' if vf.stock else "Its variants don't track stock." }}</p>{% else %}
 {# a new product in Riyeser POS tracks stock unless unticked: almost everything a shop sells is on the shelf #}
-<label class="check"><input type="checkbox" name="is_inventoried" value="1" {{ 'checked' if (item and item.is_inventoried) or (not item and product.key == 'pos') }}> I inventory this item (track quantity &amp; cost)</label>{% endif %}
+<label class="check"><input type="checkbox" id="item-inv" name="is_inventoried" value="1" {{ 'checked' if (item and item.is_inventoried) or (not item and product.key == 'pos') or start_counting }}> <span>Count this item's stock <small class="muted">(untick for a service)</small></span></label>{% endif %}
 <label for="item-barcodes">Barcodes <small>(one or more, separated by commas)</small></label><input id="item-barcodes" name="barcodes" value="{{ item.barcodes or '' if item else prefill_barcode or '' }}">
-{% set an = '' if not item or item.allow_negative is none else item.allow_negative|string %}
-<label for="item-neg">Selling below zero{% if g.user.role != 'admin' %} <small>(only an administrator can change this)</small>{% endif %}</label>
-<select id="item-neg" name="allow_negative" {{ 'disabled' if g.user.role != 'admin' }}>
-{% for k, label in [('', 'Use the business setting (' ~ ('allowed' if g.company.pos_negative_stock == 'allow' else 'blocked') ~ ')'), ('1', 'Allow selling below zero'), ('0', 'Never sell below zero')] %}<option value="{{ k }}" {{ 'selected' if an == k }}>{{ label }}</option>{% endfor %}</select>
+{% set biz_allow = neg_mode == 'allow' %}
+{% set neg_on = (item.allow_negative|int == 1) if item and item.allow_negative is not none else biz_allow %}
+<label class="check"><input type="hidden" name="allow_negative_shown" value="1"><input type="checkbox" id="item-neg" name="allow_negative" value="1" {{ 'checked' if neg_on }} {{ 'disabled' if g.user.role != 'admin' }}> <span>Allow selling when out of stock (below zero){% if g.user.role != 'admin' %} <small class="muted">only an administrator can change this</small>{% endif %}</span></label>
 <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if not item or item.active }}> Active</label>
 <label class="check"><input type="checkbox" name="pos_favourite" value="1" {{ 'checked' if item and item.pos_favourite }}> Show in POS Favourites</label>
 <div class="wide"><label>Photo for the POS (optional)</label>
@@ -51,6 +55,13 @@
 {% else %}<p class="wide muted" style="font-size:13px;margin:4px 0 0">Cost, supplier, reorder levels and accounts are set by an administrator.{% if not item %} Opening stock is added with a stocktake.{% endif %}</p>{% endif %}
 </div><p><button class="btn pri">Save item</button></p></form>
 <script>
+/* Category: "+ New category…" shows a box to type it; its name is what's saved. */
+{const sel=document.getElementById('item-cat'),box=document.getElementById('item-cat-new');
+ const show=()=>{const n=sel.value==='__new__';box.hidden=!n;box.required=n;box.name=n?'category':'';sel.name=n?'':'category';if(n)box.focus();};
+ sel.addEventListener('change',show);}
+/* An opening quantity means the stock is counted: tick "Count this item's stock" as they type it. */
+{const q=document.querySelector('input[name=opening_qty]'),inv=document.getElementById('item-inv');
+ if(q&&inv)q.addEventListener('input',()=>{const v=parseFloat(q.value);if(v&&!isNaN(v))inv.checked=true;});}
 /* Shrink the photo in the browser (max 600px JPEG) so company files stay small. */
 document.getElementById('photoFile').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();
   r.onload=()=>{const im=new Image();im.onload=()=>{const s=Math.min(1,600/Math.max(im.width,im.height)),c=document.createElement('canvas');
