@@ -15,7 +15,7 @@ const fs = require('fs'); const path = require('path');
   for (const w of ['Your website', 'Riyeser Online', 'Your sync PC', 'Your programs', 'prices, stock, available times']) assert.ok(how.includes(w), `diagram: ${w}`);
   const setup = items.setup.a;
   assert.strictEqual((setup.match(/<li>/g) || []).length, 5, 'five steps');
-  for (const w of ['Choose what you want', 'Make the key', 'Management → Connections', 'Copy the code into your website', 'Send a test', 'Done ✓']) assert.ok(setup.includes(w), `setup: ${w}`);
+  for (const w of ['Choose what you want', 'Make the key', 'Riyeser home → Account → Website connections', 'Copy the code into your website', 'Send a test', 'Done ✓']) assert.ok(setup.includes(w), `setup: ${w}`);
   for (const w of ['WordPress', 'Wix', 'Squarespace', 'Shopify', 'Plain HTML']) assert.ok(items.paste.a.includes(w), `paste: ${w}`);
   assert.match(items.checklist.a, /ticks itself from what really happened/);
   assert.match(items.checklist.a, /aren\'t set up<\/b> in grey/);
