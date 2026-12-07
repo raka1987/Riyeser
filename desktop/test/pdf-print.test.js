@@ -10,7 +10,8 @@ const Module = require('module');
 const { pathToFileURL } = require('url');
 
 const ROOT = path.join(__dirname, '..');
-const src = (f) => fs.readFileSync(path.join(ROOT, 'src', f), 'utf8');
+// Windows checks the files out with CRLF line endings: compare the code with plain \n so the same checks work there.
+const src = (f) => fs.readFileSync(path.join(ROOT, 'src', f), 'utf8').replace(/\r\n/g, '\n');
 const P = () => import(pathToFileURL(path.join(ROOT, 'src', 'renderer', 'pdf-print.mjs')).href);
 let pdfLib = null;
 try { pdfLib = require('pdf-lib'); } catch { /* not installed here: the test that needs it is skipped */ }
