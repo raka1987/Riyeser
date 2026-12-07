@@ -132,6 +132,8 @@ def panel_context(db, doc_id=None, again=None):
     services = db.execute("SELECT * FROM bk2_services WHERE active=1 ORDER BY lower(name)").fetchall()
     staff = db.execute("SELECT * FROM bk2_resources WHERE active=1 AND kind='staff' ORDER BY lower(name)").fetchall()
     svc = (prev["service_id"] if prev else None) or (services[0]["id"] if services else None)
+    if request.args.get("service") == "visit" and not prev:   # New quote → Site visit first
+        svc = next((s["id"] for s in services if s["name"].lower() == QUOTE_VISIT.lower()), svc)
     mins = 60
     for s in services:
         if s["id"] == svc:
@@ -956,11 +958,12 @@ def quote_preset(db, bid):
     if not b or K.document_of(db, b["id"]):
         return None
     when = K._t(b["starts"])
-    notes = ([f"Site: {b['site_address']}"] if b["site_address"] else []) + \
-        [f"From our visit on {when:%a} {when.day} {when:%b %Y} ({b['ref']})."]
-    return dict(id=b["id"], ref=b["ref"], contact_id=b["contact_id"], reference=f"Visit {b['ref']}",
-                notes="\n".join(notes), lines=[], service=b["sname"] or "Visit", quote=None, tax_inclusive=True,
-                making_quote=True)
+    notes = [f"From our visit on {when:%a} {when.day} {when:%b %Y} ({b['ref']})."]
+    # the site and what was seen go on the quote's Site and Scope (riyeser/quote_flow.py); the customer's PO number
+    # is asked when they approve it, so there's no reference yet
+    return dict(id=b["id"], ref=b["ref"], contact_id=b["contact_id"], reference="", site=b["site_address"],
+                visit_notes=b["notes"], notes="\n".join(notes), lines=[], service=b["sname"] or "Visit", quote=None,
+                tax_inclusive=True, making_quote=True)
 
 
 def invoice_preset(db, bid):

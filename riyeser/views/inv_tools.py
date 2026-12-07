@@ -332,3 +332,157 @@ def export():
                     r["sent_at"] or "", r["expected_pay_date"] or ""])
     return Response("﻿" + out.getvalue(), mimetype="text/csv",
                     headers={"Content-Disposition": f'attachment; filename="Invoices-{status}-{date.today().isoformat()}.csv"'})
+
+
+# ------------------------------------------------------------------ Quotes (riyeser/quote_flow.py)
+from .. import quote_flow as QF   # noqa: E402
+
+
+@bp.route("/quotes")
+def quotes():
+    db = get_db()
+    tab = request.args.get("tab", "waiting")
+    if tab not in dict(QF.TABS):
+        tab = "waiting"
+    data = QF.quotes_page(db, tab, (request.args.get("q") or "").strip()[:80])
+    db.commit()
+    return render_template("inv_tools/quotes.html", **data, today=date.today().isoformat())
+
+
+@bp.route("/quotes/new")
+def quote_new():
+    from .. import perms
+    db = get_db()
+    return render_template("inv_tools/quote_new.html", s=QF.settings(db),
+                           can_visit=perms.can("bookings", perms.EDIT) and "jobs" in __import__("flask").current_app.blueprints)
+
+
+@bp.route("/quotes/settings", methods=["GET", "POST"])
+@guarded
+def quote_settings():
+    db = get_db()
+    if request.method == "POST":
+        QF.save_settings(db, request.form)
+        audit(db, "quote_settings", "changed")
+        flash("Quote settings saved.", "ok")
+        return redirect(url_for("inv_tools.quote_settings"))
+    items = db.execute("SELECT id, sku, name, sell_price FROM items WHERE active=1 AND is_sold=1 ORDER BY sku").fetchall()
+    return render_template("inv_tools/quote_settings.html", s=QF.settings(db), items=items, deposits=QF.DEPOSITS)
+
+
+def _quote(db, doc_id):
+    d = db.execute("SELECT * FROM documents WHERE id=?", (doc_id,)).fetchone()
+    if d is None or d["side"] != "sale" or d["status"] != "quote":
+        abort(404)
+    return d
+
+
+@bp.route("/quotes/<int:doc_id>/approve", methods=["POST"])
+@guarded
+@once
+def quote_approve(doc_id):
+    from . import quotes as Q
+    db = get_db()
+    d = _quote(db, doc_id)
+    f = request.form
+    if d["converted_to"]:
+        raise ValueError(f"{d['number']} is already invoiced.")
+    if d["quote_status"] != "accepted":
+        Q.mark_accepted(db, doc_id, f.get("accepted_name"), f.get("source") or "in_person", note=f.get("note"),
+                        option=f.get("option"))
+    po = (f.get("po") or "").strip()[:60]
+    if po:
+        db.execute("UPDATE documents SET reference=? WHERE id=?", (po, doc_id))
+    nxt = f.get("next") or "save"
+    if nxt == "invoice":
+        from .documents import convert
+        return convert(doc_id)   # the same as Convert to invoice (a changed tax rate asks first)
+    flash(f"{d['number']} is approved." + ("" if nxt != "save" else " Make the invoice when you're ready."), "ok")
+    if nxt == "job":
+        return redirect(url_for("jobs.new", doc=doc_id))
+    if nxt == "deposit":
+        d = db.execute("SELECT * FROM documents WHERE id=?", (doc_id,)).fetchone()
+        amt = QF.deposit_amount(d, QF.details(db, doc_id)) or d["total"]
+        return redirect(url_for("documents.pay", side="sale", contact=d["contact_id"],
+                                memo=f"Deposit for quote {d['number']}", amount=f"{amt / 100:.2f}"))
+    return redirect(url_for("documents.view", doc_id=doc_id))
+
+
+@bp.route("/quotes/<int:doc_id>/changes", methods=["POST"])
+@guarded
+def quote_changes(doc_id):
+    db = get_db()
+    d = _quote(db, doc_id)
+    note = (request.form.get("note") or "").strip()[:300]
+    db.execute("INSERT INTO contact_notes (contact_id, date, note, user_id) VALUES (?,?,?,?)",
+               (d["contact_id"], date.today().isoformat(), f"Customer wants changes to quote {d['number']}"
+                + (f": {note}" if note else ""), g.user["id"] if g.get("user") else None))
+    if d["quote_status"]:
+        db.execute("UPDATE documents SET quote_status=NULL, quote_status_at=NULL WHERE id=?", (doc_id,))
+    flash(f"Noted. Change {d['number']}, then email it again.", "ok")
+    return redirect(url_for("documents.edit", side="sale", doc_id=doc_id))
+
+
+@bp.route("/quotes/<int:doc_id>/decline", methods=["POST"])
+@guarded
+def quote_decline(doc_id):
+    from . import quotes as Q
+    db = get_db()
+    d = _quote(db, doc_id)
+    Q.mark_declined(db, doc_id, request.form.get("note"))
+    flash(f"{d['number']} is marked as declined.", "ok")
+    return redirect(url_for("inv_tools.quotes"))
+
+
+@bp.route("/quotes/<int:doc_id>/chase", methods=["POST"])
+@guarded
+def quote_chase(doc_id):
+    from .documents import send_document
+    db = get_db()
+    d = db.execute("SELECT d.*, c.name cname FROM documents d JOIN contacts c ON c.id=d.contact_id WHERE d.id=?",
+                   (doc_id,)).fetchone()
+    if d is None or d["side"] != "sale" or d["status"] != "quote":
+        abort(404)
+    s = dict(rule="quote_chase", cname=d["cname"], number=d["number"], amount=d["total"], doc_date=d["date"],
+             valid_until=d["valid_until"], stage=7)
+    subject, message = FR.draft(s, g.company["name"], _money, _date, db)
+    msg = send_document(db, doc_id, subject=subject, message=message)
+    db.execute("INSERT INTO contact_notes (contact_id, date, note, user_id) VALUES (?,?,?,?)",
+               (d["contact_id"], date.today().isoformat(), f"Followed up quote {d['number']} by email",
+                g.user["id"] if g.get("user") else None))
+    flash(msg, "ok")
+    return redirect(request.form.get("back") or url_for("inv_tools.quotes"))
+
+
+@bp.route("/document/<int:doc_id>/remind", methods=["POST"])
+@guarded
+def remind(doc_id):
+    from .documents import send_document
+    db = get_db()
+    d = db.execute("SELECT d.*, c.name cname FROM documents d JOIN contacts c ON c.id=d.contact_id WHERE d.id=?",
+                   (doc_id,)).fetchone()
+    if d is None or d["side"] != "sale" or d["kind"] != "invoice" or d["status"] != "open":
+        abort(404)
+    late = (date.today() - date.fromisoformat(d["due_date"][:10])).days if d["due_date"] else 0
+    s = dict(rule="overdue" if late > 0 else "due_soon", cname=d["cname"], number=d["number"],
+             amount=d["total"] - d["amount_paid"], doc_date=d["date"], due_date=d["due_date"], late=max(late, 0),
+             stage=max(late, 1), last_stage=False)
+    subject, message = FR.draft(s, g.company["name"], _money, _date, db)
+    msg = send_document(db, doc_id, subject=subject, message=message)
+    db.execute("INSERT INTO contact_notes (contact_id, date, note, user_id) VALUES (?,?,?,?)",
+               (d["contact_id"], date.today().isoformat(), f"Payment reminder emailed for invoice {d['number']}",
+                g.user["id"] if g.get("user") else None))
+    flash(msg, "ok")
+    return redirect(request.form.get("back") or url_for("inv_tools.invoices"))
+
+
+# ------------------------------------------------------------------ Invoices screen (Riyeser Invoices)
+@bp.route("/list")
+def invoices():
+    db = get_db()
+    tab = request.args.get("tab", "unpaid")
+    if tab not in dict(QF.INV_TABS):
+        tab = "unpaid"
+    data = QF.invoices_page(db, tab, (request.args.get("q") or "").strip()[:80], _money)
+    db.commit()
+    return render_template("inv_tools/invoices.html", **data, today=date.today().isoformat())

@@ -322,7 +322,8 @@ def area_of(endpoint, view_args, args, db):
     if bp == "email":
         return "setup"
     if bp == "inv_tools":   # recurring invoices, reminders, write-offs, bulk actions: sales; reminder settings: setup
-        return "setup" if endpoint in ("inv_tools.reminders", "inv_tools.payment_modes") and request.method == "POST" \
+        return "setup" if endpoint in ("inv_tools.reminders", "inv_tools.payment_modes",
+                                                         "inv_tools.quote_settings") and request.method == "POST" \
             else "sales"
     if bp == "crm":   # leads and deals are sales work
         return "sales"

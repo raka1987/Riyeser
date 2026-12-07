@@ -16,7 +16,7 @@
 {% if pay_modes %}<div><label for="pay-by">Paid by</label><select id="pay-by" name="paid_by"><option value="">—</option>{% for m in pay_modes %}<option>{{ m }}</option>{% endfor %}</select></div>{% endif %}
 <div><label for="pay-ref">Reference</label><input id="pay-ref" name="reference" placeholder="EFT / cheque no."></div>
 <div><label for="pay-memo">Memo</label><input id="pay-memo" name="memo" value="{{ request.args.get('memo', '') }}"></div>
-<div><label for="pay-amount">Amount {{ 'received' if side=='sale' else 'paid' }} <small>(blank = the amounts applied)</small></label><input name="amount" id="pay-amount" class="right" inputmode="decimal"></div></div>
+<div><label for="pay-amount">Amount {{ 'received' if side=='sale' else 'paid' }} <small>(blank = the amounts applied)</small></label><input name="amount" id="pay-amount" class="right" inputmode="decimal" value="{{ request.args.get('amount', '') }}"></div></div>
 <p class="muted">More than the amounts applied (or nothing applied, for a deposit) is kept as {{ 'the customer' if side=='sale' else 'the supplier' }}'s credit, to use on a later {{ L.doc|lower }} or refund.</p>
 <h2>Open {{ L.doc|lower }}s</h2>
 <table><tr><th>Number</th><th>Date</th><th>Due</th><th class="n">Total</th><th class="n">Balance due</th><th class="n" style="width:160px">Amount applied</th><th></th></tr>

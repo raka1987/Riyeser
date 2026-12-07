@@ -1,0 +1,58 @@
+{# A quote in Riyeser Invoices (riyeser/quote_flow.py): where it is, and the customer's answer → the invoice #}
+{% set stg = qflow.stage %}
+<ol class="qf-steps" aria-label="Progress">
+<li class="done"><b>1 · Quote made</b>{{ doc.date }}{% if qflow.job and qflow.job.sname == 'Site visit to quote' %}, after visit {{ qflow.job.ref }}{% endif %}</li>
+<li class="{{ 'done' if stg != 'draft' else 'now' }}"><b>2 · Sent</b>{% if ix.sent_at %}{{ ix.sent_at[:10] }}{% else %}Not sent yet: press <b>Email quote</b>{% endif %}</li>
+<li class="{{ 'done' if stg in ('approved', 'invoiced', 'declined') else 'now' if stg in ('sent', 'expired') else 'todo' }}"><b>3 · Customer's answer</b>{% if stg in ('approved', 'invoiced') %}Approved {{ (doc.quote_status_at or '')[:10] }}{% elif stg == 'declined' %}Said no{% elif stg == 'expired' %}Expired {{ doc.valid_until }}{% elif ix.sent_at %}Waiting {{ qflow.waiting }} day{{ '' if qflow.waiting == 1 else 's' }}{% else %}After it's sent{% endif %}</li>
+<li class="{{ 'done' if stg == 'invoiced' else 'now' if stg == 'approved' else 'todo' }}"><b>4 · Invoice</b>{% if doc.converted_to %}<a href="{{ url_for('documents.view', doc_id=doc.converted_to) }}">{{ qflow.invoice_number }}</a>{% else %}Then it leaves Quotes{% endif %}</li>
+</ol>
+<div class="qf-wrap">
+<section class="card qf-answer" id="answer" aria-label="Customer's answer">
+{% if stg == 'invoiced' %}<h3 style="margin-top:0">Invoiced</h3><p>This quote is now invoice <a href="{{ url_for('documents.view', doc_id=doc.converted_to) }}">{{ qflow.invoice_number }}</a>. It no longer shows under Quotes.</p>
+{% elif stg == 'declined' %}<h3 style="margin-top:0">The customer said no</h3>{% if doc.quote_status_note %}<p class="muted">{{ doc.quote_status_note }}</p>{% endif %}
+{% if lv('sales') >= 2 %}<form method="post" action="{{ url_for('documents.quote_undo', doc_id=doc.id) }}"><button class="btn sm">Undo: back to waiting</button></form>{% endif %}
+{% elif lv('sales') < 2 %}<h3 style="margin-top:0">Waiting for the customer</h3><p class="muted">Only someone who can change sales records the answer.</p>
+{% elif stg == 'approved' %}<h3 style="margin-top:0">Approved: what's next?</h3>
+<p style="margin:0 0 6px">{% if doc.accepted_name %}By {{ doc.accepted_name }} · {% endif %}{{ (doc.quote_status_at or '')[:10] }}{% if doc.reference %} · PO <b>{{ doc.reference }}</b>{% endif %}</p>
+{% if qflow.job %}<p class="muted" style="margin:0 0 6px">Job <a href="{{ url_for('jobs.view', bid=qflow.job.id) }}">{{ qflow.job.ref }}</a> · {{ qflow.job.starts[:16] }}</p>{% endif %}
+<form method="post" action="{{ url_for('inv_tools.quote_approve', doc_id=doc.id) }}" class="qf-pane">
+<label for="qf-po2">Their PO number <small class="muted">(optional, printed on the invoice)</small></label><input id="qf-po2" name="po" value="{{ doc.reference or '' }}" maxlength="60">
+<button class="btn pri" name="next" value="invoice">Make the invoice</button>
+{% if not qflow.job and qflow.can_book %}<button class="btn" name="next" value="job">Book the job</button>{% endif %}
+{% if qflow.deposit %}<button class="btn" name="next" value="deposit">Take the {{ qflow.deposit_pct }}% deposit ({{ qflow.deposit|money }})</button>{% endif %}
+</form>
+{% if doc.quote_status %}<form method="post" action="{{ url_for('documents.quote_undo', doc_id=doc.id) }}" style="margin-top:10px"><button class="btn sm">Undo: not approved yet</button></form>{% endif %}
+{% else %}
+<h3 style="margin-top:0">Is the customer happy with it?</h3>
+{% if stg == 'expired' %}<p class="muted" style="margin:0">It ran out on {{ doc.valid_until }}, but you can still record their answer.</p>{% endif %}
+<div class="qf-choice" role="radiogroup" aria-label="Customer's answer">
+<label><input type="radio" name="qf-ans" value="yes" checked> Yes, approved</label>
+<label><input type="radio" name="qf-ans" value="changes"> Wants changes</label>
+<label><input type="radio" name="qf-ans" value="no"> No</label></div>
+<form method="post" action="{{ url_for('inv_tools.quote_approve', doc_id=doc.id) }}" class="qf-pane" data-ans="yes">
+{% if qoptions %}<fieldset class="qopt-pick"><legend>Which option did they choose?</legend>{% for o in qoptions %}<label class="check"><input type="radio" name="option" value="{{ o.n }}" {{ 'checked' if o.recommended }} required> <b>{{ o.name }}</b> · {{ o.total|money }}</label>{% endfor %}</fieldset>{% endif %}
+<label for="qf-src">How did they say yes?</label><select id="qf-src" name="source">{% for k, v in sources.items() if k != 'accepted_online' %}<option value="{{ k }}" {{ 'selected' if k == 'email' }}>{{ v }}</option>{% endfor %}</select>
+<label for="qf-po">Their PO number <small class="muted">(optional, printed on the invoice)</small></label><input id="qf-po" name="po" maxlength="60" autocomplete="off">
+<label for="qf-name">Approved by <small class="muted">(optional)</small></label><input id="qf-name" name="accepted_name" maxlength="80" autocomplete="off" placeholder="e.g. Leba Tora, facilities manager">
+<b style="margin-top:4px">Then</b>
+<button class="btn pri" name="next" value="invoice">Approve and make the invoice</button>
+{% if qflow.can_book %}<button class="btn" name="next" value="job">Approve and book the job first</button>{% endif %}
+{% if qflow.deposit %}<button class="btn" name="next" value="deposit">Approve and take the {{ qflow.deposit_pct }}% deposit ({{ qflow.deposit|money }})</button>{% endif %}
+<button class="btn" name="next" value="save">Just mark it approved</button>
+<p class="muted" style="margin:0;font-size:13px">Booking the job or taking a deposit keeps the quote under <b>Approved</b> until you make the invoice.</p>
+</form>
+<form method="post" action="{{ url_for('inv_tools.quote_changes', doc_id=doc.id) }}" class="qf-pane" data-ans="changes" hidden>
+<label for="qf-chg">What do they want changed?</label><textarea id="qf-chg" name="note" rows="3" placeholder="e.g. Use a 250 L unit instead"></textarea>
+<button class="btn pri">Note it and change the quote</button><p class="muted" style="margin:0;font-size:13px">The same quote opens to edit. Email it again when it's changed.</p></form>
+<form method="post" action="{{ url_for('inv_tools.quote_decline', doc_id=doc.id) }}" class="qf-pane" data-ans="no" hidden>
+<label for="qf-why">Why? <small class="muted">(optional)</small></label><input id="qf-why" name="note" placeholder="e.g. Went with another quote">
+<button class="btn danger">Mark as declined</button></form>
+{% endif %}
+</section>
+<div class="qf-main">
+{% if qdet and (qdet.title or qdet.site or qdet.scope) %}<section class="card"><h3 style="margin-top:0">{{ qdet.title or 'The job' }}</h3>{% if qdet.site %}<p class="muted" style="margin:0 0 6px">Site: {{ qdet.site }}</p>{% endif %}{% if qdet.scope %}<p style="white-space:pre-line;margin:0">{{ qdet.scope }}</p>{% endif %}
+{% if qflow.deposit %}<p style="margin:8px 0 0"><b>Deposit to start:</b> {{ qflow.deposit_pct }}% ({{ qflow.deposit|money }})</p>{% endif %}</section>
+{% elif lv('sales') >= 2 and not doc.converted_to %}<p class="muted">Add what the job is, the site and the scope with <a href="{{ url_for('documents.edit', side='sale', doc_id=doc.id) }}">Edit</a>: they print on the quote.</p>{% endif %}
+<section class="card"><h3 style="margin-top:0">History</h3>{% for when, what in qflow.history %}<div style="font-size:13px;margin:3px 0"><span class="muted">{{ when }}</span> · {{ what }}</div>{% endfor %}</section>
+</div></div>
+<script>(function(){var r=document.querySelectorAll('input[name="qf-ans"]');function show(){var v=(document.querySelector('input[name="qf-ans"]:checked')||{}).value;document.querySelectorAll('.qf-pane[data-ans]').forEach(function(p){p.hidden=p.getAttribute('data-ans')!==v;});}r.forEach(function(x){x.addEventListener('change',show);});show();})();</script>

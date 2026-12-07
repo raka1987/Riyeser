@@ -62,7 +62,9 @@ def set_valid_until(db, doc_id, value, quote_date):
         cur = db.execute("SELECT valid_until FROM documents WHERE id=?", (doc_id,)).fetchone()
         if cur and cur["valid_until"]:
             return
-        value = (date.fromisoformat(quote_date) + timedelta(days=VALID_DAYS)).isoformat()
+        from .. import quote_flow   # Setup: Quote settings (30 days unless the business changes it)
+        days = quote_flow.settings(db)["valid_days"] or VALID_DAYS
+        value = (date.fromisoformat(quote_date) + timedelta(days=days)).isoformat()
     db.execute("UPDATE documents SET valid_until=? WHERE id=?", (value, doc_id))
 
 
@@ -145,6 +147,8 @@ def after_convert(db, quote_id, new_id):
     q = db.execute("SELECT * FROM documents WHERE id=?", (quote_id,)).fetchone()
     if not q or q["side"] != "sale":
         return
+    from .. import quote_flow
+    quote_flow.copy_details(db, quote_id, new_id)   # the job's title and site go on the invoice
     new = db.execute("SELECT status FROM documents WHERE id=?", (new_id,)).fetchone()
     if q["booking_job_id"] and new and new["status"] in ("open", "paid"):
         db.execute("UPDATE booking_jobs SET document_id=?, updated_at=datetime('now','localtime')"

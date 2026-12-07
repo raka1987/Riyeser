@@ -8,16 +8,17 @@
 <a class="btn" href="{{ url_for('documents.view', doc_id=doc.id, pdf=1) }}">Download PDF</a>
 <form method="post" class="inline" action="{{ url_for('documents.save_pdf', doc_id=doc.id) }}"><button class="btn" title="Save into Documents\Riyeser for Riyeser Desk Assistant">Save to Riyeser folder</button></form>
 <a data-inapp class="btn" href="{{ url_for('documents.view', doc_id=doc.id, print=1) }}">Print</a>
-<form method="post" class="inline" action="{{ url_for('documents.email', doc_id=doc.id) }}"><input name="to" type="email" value="{{ doc.cemail or '' }}" placeholder="email address" aria-label="Email to" style="width:190px"><button class="btn">Email {{ 'quote' if doc.status == 'quote' else 'it' }}</button></form>
+<form method="post" class="inline" action="{{ url_for('documents.email', doc_id=doc.id) }}"><input name="to" type="email" value="{{ doc.cemail or '' }}" placeholder="email address" aria-label="Email to" style="width:190px"><button class="btn{{ ' pri' if qflow and qflow.stage == 'draft' }}">Email {{ 'quote' if doc.status == 'quote' else 'it' }}</button></form>
 {% if doc.status in ('quote','order') %}
 {% set is_po = doc.side == 'purchase' and doc.status == 'order' %}
 {% set got = rcv and rcv.received > 0 %}
 {% if not got and not doc.received_at %}<a class="btn" href="{{ url_for('documents.edit', side=doc.side, doc_id=doc.id) }}">Edit</a>{% endif %}
-{% if is_po %}{% if not doc.received_at %}<a class="btn pri" href="{{ url_for('documents.receive_goods', doc_id=doc.id) }}">Receive goods</a>{% endif %}
+{% if qflow %}{# the answer panel below has Make the invoice, Book the job and the deposit #}
+{% elif is_po %}{% if not doc.received_at %}<a class="btn pri" href="{{ url_for('documents.receive_goods', doc_id=doc.id) }}">Receive goods</a>{% endif %}
 {% elif doc.converted_to %}<a class="btn" href="{{ url_for('documents.view', doc_id=doc.converted_to) }}">Converted: open the {{ L.doc|lower }} / order</a>{% elif product.key == 'estimate' %}{% if estimate %}<a class="btn pri" href="{{ url_for('estimate.send', tid=estimate.id) }}">Back to the estimate</a>{% endif %}{% elif qstate != 'declined' %}
 {% if doc.status=='quote' %}<form method="post" class="inline" action="{{ url_for('documents.convert', doc_id=doc.id) }}"><input type="hidden" name="to" value="order"><button class="btn">Convert to order</button></form>{% endif %}
 <form method="post" class="inline" action="{{ url_for('documents.convert', doc_id=doc.id) }}"><input type="hidden" name="to" value="open"><button class="btn{{ ' pri' if qstate in (None, 'accepted') }}">{{ 'Make the invoice' if qstate == 'accepted' else 'Convert to ' ~ L.doc|lower }}</button></form>{% endif %}
-{% if doc.status == 'quote' and qstate in (None, 'accepted') and product.key in ('invoices', 'basic', 'enterprise', None) and can('bookings', 2) and doc.side == 'sale' %}<a class="btn" href="{{ url_for('jobs.new', doc=doc.id) }}" data-book-job>Book a job for this quote</a>
+{% if qflow %}{% elif doc.status == 'quote' and qstate in (None, 'accepted') and product.key in ('invoices', 'basic', 'enterprise', None) and can('bookings', 2) and doc.side == 'sale' %}<a class="btn" href="{{ url_for('jobs.new', doc=doc.id) }}" data-book-job>Book a job for this quote</a>
 {% elif qstate == 'accepted' and bookings_on and not job and product.key != 'estimate' %}<form method="post" class="inline" action="{{ url_for('documents.quote_job', doc_id=doc.id) }}"><button class="btn">Make a booking job</button></form>{% endif %}
 {% if job %}<a class="btn" href="{{ url_for('bookings.job', jid=job.id) }}">Open job J-{{ '%04d'|format(job.id) }}</a>{% endif %}
 {% if lv('sales' if doc.side == 'sale' else 'purchases') >= 3 and not got %}<form method="post" class="inline" action="{{ url_for('documents.delete', doc_id=doc.id) }}" data-confirm="Delete this {{ doc.status }}?"><button class="btn danger">Delete</button></form>{% endif %}
@@ -34,7 +35,8 @@
 </div></details>{% endif %}
 {% if doc.entry_id and opens_here('core.entry') %}<a class="btn" href="{{ url_for('core.entry', eid=doc.entry_id) }}">Journal #{{ doc.entry_id }}</a>{% endif %}
 </div></div>
-{% if qstate %}{% include "documents/_quote_status.html" %}{% endif %}
+{% if qflow %}{% include "inv_tools/_quote_flow.html" %}{% elif qstate %}{% include "documents/_quote_status.html" %}{% endif %}
+{% if not qflow and qdet and (qdet.title or qdet.site) and doc.status != 'quote' %}<div class="card"><b>{{ qdet.title or '' }}</b>{% if qdet.site %}<span class="muted">{{ ' · ' if qdet.title }}Site: {{ qdet.site }}</span>{% endif %}</div>{% endif %}
 {% if ix and doc.kind == 'invoice' and doc.status in ('open', 'paid') %}<div class="inv-strip">
 <span>{% if ix.sent_at %}✉ Sent {{ ix.sent_at[:10] }}{% else %}<span class="muted">Not sent yet</span>{% endif %}</span>
 {% if made_by %}<span>↻ Made by <a href="{{ url_for('inv_tools.recurring_view', pid=made_by.id) }}">{{ made_by.name }}</a></span>{% endif %}

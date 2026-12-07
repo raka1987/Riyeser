@@ -369,6 +369,32 @@ class _PDF(FPDF):
         self.set_text_color(*MUTED)
         self.multi_cell(0, 4.4, _t(text), new_x="LMARGIN", new_y="NEXT")
 
+    def job_block(self, det, deposit=None):
+        """What the job is, where, and the scope of work (a quote, and the invoice made from it)."""
+        self.ln(3)
+        if det.get("title"):
+            self.set_font(FONT, "B", 11)
+            self.set_text_color(*INK)
+            self.multi_cell(0, 5.5, _t(det["title"]), new_x="LMARGIN", new_y="NEXT")
+        if det.get("site"):
+            self.set_font(FONT, "", 9.5)
+            self.set_text_color(*MUTED)
+            self.multi_cell(0, 5, _t("Site: " + det["site"]), new_x="LMARGIN", new_y="NEXT")
+        if det.get("scope"):
+            self.ln(1)
+            self.set_font(FONT, "B", 9.5)
+            self.set_text_color(*INK)
+            self.cell(0, 5.5, "Scope of work", new_x="LMARGIN", new_y="NEXT")
+            self.set_font(FONT, "", 9.5)
+            self.multi_cell(0, 5, _t(det["scope"]), new_x="LMARGIN", new_y="NEXT")
+        self.ln(2)
+
+    def deposit_line(self, text):
+        self.ln(2)
+        self.set_font(FONT, "B", 10)
+        self.set_text_color(*INK)
+        self.multi_cell(0, 5.5, _t(text), new_x="LMARGIN", new_y="NEXT")
+
     def notes(self, text):
         if text:
             self.ln(6)
@@ -455,6 +481,12 @@ def document_pdf(db, doc_id) -> bytes:
     pdf.header_block(title, doc["number"], meta)
     pdf.party((lay["label_bill_to"] or "Bill to") if doc["side"] == "sale" else "Supplier", doc["cname"],
               doc["caddress"], doc["cabn"])
+    det = None
+    if doc["side"] == "sale":
+        from . import quote_flow as QF
+        det = QF.details(db, doc_id)
+        if det and (det.get("title") or det.get("site") or det.get("scope")):
+            pdf.job_block(det)
     incl = bool(doc["tax_inclusive"])
     co = pdf.company
     taxn = pdf.tl["tax"]   # GST, VAT, Sales tax... (Country and tax settings; "Tax" where there's none)
@@ -480,6 +512,10 @@ def document_pdf(db, doc_id) -> bytes:
                 else (lay["label_total"] or "Total"),
                 fmt_money(doc["total"] - doc["amount_paid"] if doc["status"] in ("open", "paid") else doc["total"])))
     pdf.totals(tot)
+    if det and doc["status"] == "quote" and det.get("deposit_pct"):
+        from . import quote_flow as QF
+        pdf.deposit_line(f"Deposit to start: {det['deposit_pct']:g}% ({fmt_money(QF.deposit_amount(doc, det))}),"
+                         " payable when you accept this quote.")
     if lay.get("show_notes", True):
         pdf.notes(doc["notes"])
     if lay.get("terms"):

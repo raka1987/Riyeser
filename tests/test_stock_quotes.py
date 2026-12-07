@@ -266,11 +266,12 @@ def test_quotes_are_in_the_free_invoices_app_even_after_any_trial(tmp_path, monk
     with app.app_context():
         cust = get_db().execute("INSERT INTO contacts (kind, name) VALUES ('customer','Jo')").lastrowid
         get_db().commit()
-    assert "New quote" in c.get("/sale/list").get_data(as_text=True)
+    assert "New quote" in c.get("/sale/list", follow_redirects=True).get_data(as_text=True)
     assert "saved" in _quote(c, cust, item).get_data(as_text=True)
     q = _last_quote(app)
     page = c.get(f"/document/{q}").get_data(as_text=True)
-    assert "Mark accepted" in page and "Declined" in page and "Valid until" in page
+    # Riyeser Invoices: one question, then the invoice (owner, 8 Dec 2026)
+    assert "Is the customer happy with it?" in page and "Wants changes" in page and "Approve and make the invoice" in page
     c.post(f"/document/{q}/quote/accept", data={"accepted_name": "Jo", "source": "phone"})
     assert one(app, "SELECT quote_status FROM documents WHERE id=?", q) == "accepted"
     r = c.post(f"/document/{q}/convert", data={"to": "open"}, follow_redirects=True)

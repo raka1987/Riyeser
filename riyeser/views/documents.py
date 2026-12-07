@@ -84,6 +84,13 @@ def index(side):
     L = _side(side)
     db = get_db()
     status = request.args.get("status", "open")
+    from ..edition import is_invoices_app
+    if side == "sale" and is_invoices_app():
+        # Riyeser Invoices (owner, 8 Dec 2026): Quotes and Invoices are two screens with only the tabs that belong
+        if status == "quote":
+            return redirect(url_for("inv_tools.quotes", q=request.args.get("q") or None))
+        return redirect(url_for("inv_tools.invoices", tab={"paid": "paid", "void": "all", "all": "all"}.get(status, "unpaid"),
+                                q=request.args.get("q") or None))
     if status not in ("open", "quote", "order", "paid", "void", "all"):
         status = "open"
     sql = ("SELECT d.*, c.name cname, (SELECT SUM(qty_received) FROM document_lines x WHERE x.document_id=d.id) recv,"
@@ -189,9 +196,17 @@ def edit(side, doc_id=None):
                           credit=kind == "credit", open=src["status"] == "open" and src["kind"] == "invoice"
                           and src["total"] > src["amount_paid"])
     from .. import invoice_tools as IT
+    from .. import quote_flow as QF
+    qset = QF.settings(db) if side == "sale" else None
+    qdet = (QF.details(db, doc_id) if doc_id else None) if side == "sale" else None
+    if side == "sale" and request.args.get("callout") and not doc and not lines:
+        lines = [QF.callout_line(db, default_account, default_tax)]   # New quote → Call-out fee, then parts
+    if side == "sale" and not doc and job and job.get("making_quote"):
+        qdet = dict(title=None, site=job.get("site"), scope=job.get("visit_notes"), deposit_pct=None)
     from ..quote_options import of as options_of
     qoptions = options_of(db, doc_id) if doc_id else []
-    return render_template("documents/edit.html", copied=copied, terms=IT.TERMS, pay_modes=IT.payment_modes(db),  side=side, L=L, doc=doc, lines=lines, contacts=contacts,
+    return render_template("documents/edit.html", copied=copied, terms=IT.TERMS, pay_modes=IT.payment_modes(db),
+                           qset=qset, qdet=qdet, deposits=QF.DEPOSITS,  side=side, L=L, doc=doc, lines=lines, contacts=contacts,
                            qoptions=qoptions, freight=freight, line_accounts=_line_accounts(lk["accounts"], side, lines, default_account),
                            items=items, item_json=json.dumps(item_json), contact_json=json.dumps(contact_json),
                            tax_json=json.dumps(tax_json), default_account=default_account, default_tax=default_tax,
@@ -285,6 +300,9 @@ def _save(side, doc_id):
             sync_from_document(db, did)   # a quote with options: the option on it takes the edited lines
     if side == "sale" and (status == "quote" or was_quote):
         quotes.set_valid_until(db, doc_id if was_quote else did, f.get("valid_until"), header["date"])
+    if side == "sale" and status == "quote" and kind == "invoice" and "job_title" in f:
+        from .. import quote_flow as QF
+        QF.save_details(db, did, f)   # what the job is, the site, the scope and the deposit asked
     doc = db.execute("SELECT number, tax_total FROM documents WHERE id=?", (did,)).fetchone()
     if stock_overrides:
         from ..stock_policy import record
@@ -384,7 +402,21 @@ def view(doc_id):
         (" (VOID)" if doc["status"] == "void" else "")
     if doc["side"] == "sale":
         from .. import invoice_tools as IT
+        from .. import quote_flow as QF
         extra["ix"] = IT.extras(db, doc_id)
+        extra["qdet"] = QF.details(db, doc_id)
+        from ..edition import is_invoices_app
+        if doc["status"] == "quote" and is_invoices_app():
+            # Riyeser Invoices: the quote's progress and the customer's answer → the invoice (riyeser/quote_flow.py)
+            det = extra["qdet"] or {}
+            inv = db.execute("SELECT number FROM documents WHERE id=?", (doc["converted_to"],)).fetchone() \
+                if doc["converted_to"] else None
+            extra["qflow"] = dict(
+                stage=QF.stage(doc, extra["ix"]), history=QF.history(db, doc), job=QF.booking_of(db, doc_id),
+                deposit=QF.deposit_amount(doc, det), deposit_pct=f"{det.get('deposit_pct') or 0:g}",
+                invoice_number=inv["number"] if inv else None,
+                waiting=(date.today() - date.fromisoformat(extra["ix"]["sent_at"][:10])).days if extra["ix"]["sent_at"] else 0,
+                can_book=perms.can("bookings", perms.EDIT))
         extra["recurring"] = IT.profile_of_source(db, doc_id)
         extra["made_by"] = IT.made_by_profile(db, doc_id)
         if extra["ix"]["written_off_by"]:
