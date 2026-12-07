@@ -994,7 +994,10 @@ function ccModel() {
   const a = who(); const co = coState(); const c = co.company || {}; const b = adm.biz || {};
   const v = versions || { installed: {}, latest: {} };
   const mine = programs.filter((p) => p.status !== 'missing');
-  const list = [{ id: 'central', name: 'Riyeser Central', version: appVersion || v.installed.central || '' }, ...mine.map((p) => ({ id: p.id, name: p.full || p.name, version: v.installed[p.id] || '' }))]
+  // not on this PC yet (Applications → On this PC offers Install for these; owner, 7 Dec 2026)
+  const notHere = programs.filter((p) => p.status === 'missing' && !(p.id === 'accounting-basics' && has('accounting')));
+  const list = [{ id: 'central', name: 'Riyeser Central', version: appVersion || v.installed.central || '' }, ...mine.map((p) => ({ id: p.id, name: p.full || p.name, version: v.installed[p.id] || '' })),
+    ...notHere.map((p) => ({ id: p.id, name: p.full || p.name, version: '', missing: true }))]
     .map((p) => ({ ...p, latest: (v.latest || {})[p.id] || '', update: (upd.updates || []).some((u) => u.id === p.id) }));
   const att = attentionItems();
   const GO = { online: 'settings:online', updates: 'devices:updates', backup: 'devices:backups' };
@@ -1053,6 +1056,9 @@ const ccAct = CCX.actions(cc, {
     if (name === 'phones-open') { await bridge.call('phones:open'); return true; }
     // Communications: every office-phone setting is drawn and done inside the Control centre (cc-phones.js)
     if (window.CCPhones && (await window.CCPhones.act(name, data, el)) === true) return true;
+    // Applications → On this PC: the same Repair, Uninstall and Install as the home screen's ⋯ menu (owner, 7 Dec 2026)
+    if (name === 'app-repair' || name === 'app-uninstall') { await tileAction(name.slice(4), data.id); cc.draw({ keep: true }); return true; }
+    if (name === 'app-install') { if (await installApp(data.id)) await refresh(); cc.draw({ keep: true }); return true; }
     if (name === 'phones-uninstall-lo') { await tileAction('uninstall', 'linkoffice'); await loadPhones(); return true; }
     if (name === 'gethelp') { await bridge.call('central:getHelp'); return true; }
     if (name === 'ticket-open') { await bridge.call('support:open', data.ref); return true; }
