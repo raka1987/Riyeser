@@ -1345,6 +1345,9 @@ document.addEventListener('keydown', (e) => {
   // the tile menu from the keyboard: the Menu key or Shift+F10 on a tile
   const t = document.activeElement && document.activeElement.closest && document.activeElement.closest('#tiles [data-tile]');
   if (t && (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) { e.preventDefault(); const r = t.getBoundingClientRect(); openTileMenu(t.dataset.tile, { x: r.left + 12, y: r.bottom - 8 }); }
+  // Ctrl+P: print what's open in the Control centre that has a Print (a link code's QR, a join code just made).
+  // Nothing else here prints, so otherwise it does nothing (never the whole Central window).
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'p' || e.key === 'P')) { e.preventDefault(); if (adminOpen() && !document.querySelector('dialog[open]') && cc.printNow) cc.printNow(); return; }
   // Ctrl+K or / jumps to the search box
   if ((e.key === 'k' && (e.ctrlKey || e.metaKey)) || (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || ''))) { if (!document.querySelector('dialog[open]')) { e.preventDefault(); $('#q').focus(); } }
 });

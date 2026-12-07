@@ -1,6 +1,7 @@
 // The customer's copy of a Riyeser invoice or receipt, drawn from the copy the database kept when it was issued
-// (billing_documents.doc in team-chat.sql). Riyeser home (Billing) and Riyeser HQ both use this, so staff see exactly
-// what the customer sees. Print or Save as PDF with the browser's Print. No libraries.
+// (billing_documents.doc in team-chat.sql). Riyeser home (Billing), the Control centre's Billing (here and in Riyeser
+// Central, which has the very same file in desktop/src/renderer) and Riyeser HQ use this, so staff see exactly what
+// the customer sees. Print or Save as PDF with the browser's Print. No libraries.
 (function () {
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const money = (n) => `US$${Number(n || 0).toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -45,5 +46,6 @@
         <div>Reference: <b>${esc(d.reference || d.ref)}</b> (please quote it so we can match your payment)</div></div>
       ${opt.paid ? `<p class="pd-stamp">PAID${opt.paidAt ? ` ${longDay(opt.paidAt)}` : ''}</p>` : ''}<p class="pd-foot">Thank you for using Riyeser.</p>`;
   }
-  window.RiyeserBillDoc = { html, money, longDay };
+  // css: the same look for a page of its own (the Control centre prints from a hidden frame with it)
+  window.RiyeserBillDoc = { html, money, longDay, css: CSS };
 })();

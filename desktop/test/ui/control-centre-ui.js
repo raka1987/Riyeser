@@ -261,8 +261,25 @@ const go = (pg, s, t) => pg.evaluate(([s, t]) => window.RiyeserCentralHome.contr
     await go(pg, 'people', 'requests'); await pg.selectOption('[data-cc-form="join"] [name=job]', 'sales'); await pg.click('[data-cc-form="join"] button.cc-btn:not(.s)'); await pg.waitForTimeout(300);
     const dj = await pg.evaluate(() => window.__calls.filter((c) => c[0] === 'admin:act').pop());
     check(dj[1] === 'decideJoin' && dj[2].approve === true && dj[2].job === 'sales' && dj[2].id === 'r1' && dj[2].branches.join() === 'b-ng', `Approve → decideJoin with the job and branch (${JSON.stringify(dj)})`);
+    // billing: Print a receipt in the window (a hidden frame with billdoc.js's receipt; no new window, no browser)
+    await go(pg, 'billing', '');
+    await pg.evaluate(() => { window.__printed = []; window.__RIYESER_PRINT = (w) => window.__printed.push({ title: w.document.title, text: w.document.body.innerText, css: [...w.document.querySelectorAll('style')].map((s) => s.textContent).join('') }); });
+    check((await pg.$$('[data-cc-act="bill-print"][data-kind="receipt"]')).length === 4, 'Billing: a Print button on each paid receipt');
+    check(!/Printing a receipt/.test(await pg.textContent('#ccroot')) && /Print<\/b> next to a receipt/.test(await pg.innerHTML('#ccroot')), 'the note says Print is here now');
+    await pg.click('[data-cc-act="bill-print"][data-kind="receipt"]'); await pg.waitForFunction(() => window.__printed.length === 1);
+    { const p = await pg.evaluate(() => window.__printed[0]);
+      check(/^Receipt R-2026-/.test(p.title) && /Receipt/.test(p.text) && /Sample Trading Co/.test(p.text) && /Paid by PayPal/.test(p.text) && /PAID/.test(p.text) && /US\$517\.00/.test(p.text) && /\.pd-head/.test(p.css), `the receipt prints with its own page and styles (${p.title})`); }
+    check(!(await pg.evaluate(() => window.__opened)), 'printing opens no window');
+    await pg.keyboard.press('Control+p'); await pg.waitForTimeout(150);
+    check((await pg.evaluate(() => window.__printed.length)) === 1 && await pg.isVisible('#ccroot'), 'Ctrl+P with nothing to print does nothing');
+    // Ctrl+P with a link code's QR open prints that page
+    await go(pg, 'shops', 'pcs'); const qr = await pg.$('[data-cc-act="link-qr"]');
+    if (qr) { await qr.click(); await pg.waitForSelector('.cc-modal [data-cc-act="link-print"]'); await pg.keyboard.press('Control+p'); await pg.waitForFunction(() => window.__printed.length === 2);
+      check(/^Link code$/.test(await pg.evaluate(() => window.__printed[1].title)) && /Link to a shop/.test(await pg.evaluate(() => window.__printed[1].text)), 'Ctrl+P with the QR open prints the link code page');
+      await pg.keyboard.press('Escape'); } else check(false, 'Shops & PCs has a link code QR button');
+    await go(pg, 'billing', '');
     // billing: Buy now; only PayPal's approval leaves the window (the main process opens it)
-    await go(pg, 'billing', ''); await pg.click('[data-cc-act="bill-add"][data-mode="programs"]'); await pg.check('#cc-billform input[value=estimate]'); await pg.waitForSelector('#cc-billform input[name=start]');
+    await pg.click('[data-cc-act="bill-add"][data-mode="programs"]'); await pg.check('#cc-billform input[value=estimate]'); await pg.waitForSelector('#cc-billform input[name=start]');
     await pg.check('#cc-billform input[name=start][value=now]'); await pg.waitForSelector('[data-cc-duenow]');
     check(/Charged today when you pay: US\$20\.00/.test(await pg.textContent('[data-cc-duenow]')), 'Buy now says what is charged today');
     await pg.click('#cc-billform button.cc-btn:not(.s)'); await pg.waitForSelector('.cc-wait');

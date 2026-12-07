@@ -479,7 +479,7 @@ function shapeBusiness({ biz, pcs, people, requests, branches, relay, status, gr
   const P = arr(people); const D = arr(pcs); const B = arr(branches);
   const online = [w, P, D, B, arr(requests), arr(audit), lic, status].some((x) => x != null && x !== false);
   const billing = bill && typeof bill === 'object' ? {
-    subscription: bill.subscription || null, orders: arr(bill.orders) || [], payments: arr(bill.payments) || [], modules: ((bill.licence || lic || {}).modules) || {},
+    subscription: bill.subscription || null, orders: arr(bill.orders) || [], payments: arr(bill.payments) || [], seller: bill.seller && typeof bill.seller === 'object' ? bill.seller : null, modules: ((bill.licence || lic || {}).modules) || {},
     paypalReady: !!(pp && pp.ready) && !bill.subscription, manageUrl: /sandbox/i.test(String(bill.paypal_manage_url || '')) ? 'sandbox' : 'live',
   } : null;
   return {
