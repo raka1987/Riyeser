@@ -5396,7 +5396,8 @@ create function pg_temp.legacy(r text) returns text[] language sql as $$
 create function pg_temp.sorted(a text[]) returns text[] language sql as $$ select array(select distinct x from unnest(a) x order by 1) $$;
 create function pg_temp.expect(r text) returns text[] language sql as $$
   select pg_temp.sorted(pg_temp.legacy(r) || case when 'licences.manage' = any(pg_temp.legacy(r)) then array['invoices.email'] else '{}' end
-    || case when r = 'owner' then array['prices.manage'] else '{}' end) $$;   -- prices.manage: the Owner has it; only the Owner gives it
+    || case when r = 'owner' then array['prices.manage'] else '{}' end   -- prices.manage: the Owner has it; only the Owner gives it
+    || case when r = 'owner' then array['people.signin_help'] else '{}' end) $$;   -- sign-in help (7 Dec 2026): the Owner role at first
 insert into auth.users (id, email) select ('e0e0e0e0-0000-4000-8000-00000000000' || i)::uuid, 'role' || i || '@riyeser.test' from generate_series(1, 9) i;
 insert into public.hq_staff (user_id, display_name, role) values
   ('e0e0e0e0-0000-4000-8000-000000000001', 'R Owner', 'owner'), ('e0e0e0e0-0000-4000-8000-000000000002', 'R Admin', 'admin'),
@@ -5407,7 +5408,8 @@ do $$ declare r text; i int := 0; begin
   -- the seven built-in roles are there once, marked built in, in the usual order
   assert (select array_agg(key order by sort) from public.hq_roles where builtin) = array['owner', 'admin', 'finance', 'support', 'senior', 'sales', 'developer'], 'built-in roles';
   assert (select count(*) from public.hq_roles where builtin) = 7, 'seeded once (team-chat.sql was run twice)';
-  assert pg_temp.sorted(public.hq_all_perms()) = pg_temp.sorted(pg_temp.legacy_all() || array['invoices.email', 'prices.manage']), 'new permissions: invoices.email, prices.manage';
+  assert pg_temp.sorted(public.hq_all_perms()) = pg_temp.sorted(pg_temp.legacy_all() || array['invoices.email', 'prices.manage']
+    || array['people.signin_help']), 'new permissions: invoices.email, prices.manage, people.signin_help';
   foreach r in array array['owner', 'admin', 'finance', 'support', 'senior', 'sales', 'developer'] loop
     i := i + 1;
     assert pg_temp.sorted(public.hq_staff_perms(('e0e0e0e0-0000-4000-8000-00000000000' || i)::uuid)) = pg_temp.expect(r),
