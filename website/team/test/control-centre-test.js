@@ -175,8 +175,7 @@ const layout = () => {
   { const pg = await start(1366, 768); await unlock(pg);
     assert.strictEqual(await pg.evaluate(() => document.querySelector('#mgopen').dataset.mode), 'full');
     await go(pg, 'people', 'everyone'); assert.ok(await pg.$('#mgopen [data-cc-filter="branch"]'), 'Full: the branch filter');
-    await go(pg, 'settings', 'view'); await pg.check('#mgopen [data-cc-view="simple"]'); await go(pg, 'people', 'everyone');
-    assert.ok(!(await pg.$('#mgopen [data-cc-filter="branch"]')) && !/Groups|Access requests/.test(await pg.textContent('#mgopen')), 'Simple: no branch filter, no Groups');
+    await go(pg, 'settings', 'organisation'); assert.ok(!(await pg.$('#mgopen [data-cc-view]')), 'no Settings → View any more (owner, 7 Dec 2026)');
     await pg.close(); }
   // 12. dark: the same pages, nothing cut off
   { const pg = await start(1366, 768, { theme: 'dark' }); await unlock(pg);

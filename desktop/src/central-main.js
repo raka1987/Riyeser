@@ -1361,8 +1361,9 @@ function createWindow() {
   if (t && t.background && !teamApp()) setTimeout(() => openTeam({ background: true }), 4000);
 }
 
-// --open=company (a program's "Linked to Riyeser" page: Link this PC / Change): Central opens at Your account
-const openArg = (argv) => { const a = (argv || []).find((x) => /^--open=/.test(String(x))); const v = a ? String(a).slice(7) : ''; return v === 'company' ? v : ''; };
+// --open=company (a program's "Linked to Riyeser" page: Link this PC / Change): Central opens at Your account.
+// --open=admin:<section> (the Windows Link Chat app's Management, core/open-central.js): the Control centre at that section.
+const openArg = (argv) => { const a = (argv || []).find((x) => /^--open=/.test(String(x))); const v = a ? String(a).slice(7) : ''; return v === 'company' || /^admin:[a-z]{1,20}$/.test(v) ? v : ''; };
 let openAtStart = openArg(process.argv);
 app.on('second-instance', (_e, argv) => {
   if (!win) createWindow();

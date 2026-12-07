@@ -8,6 +8,7 @@ const path = require('path');
 
 // riyeser.com/link/ is the app; riyeser.com/team/ (its old address) still is too, so both stay in this window.
 const { SITE, TEAM, inApp, otherApp } = require('./core/link-chat-url');
+const central = require('./core/open-central');   // Management opens in Riyeser Central (owner, 7 Dec 2026)
 const NAME = 'Riyeser Link Chat';
 const ours = (url) => { try { return new URL(url).origin === SITE; } catch { return false; } };
 // The unread count from the page title: "(3) Riyeser Link Chat", or "(3) Riyeser Team" from the page before the rename.
@@ -51,9 +52,12 @@ function createWindow() {
     webPreferences: { partition: 'persist:riyeser-team', contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false },
   });
   win.removeMenu();
+  // the page knows it's in this app by this (website/team/team.js WIN_APP): Management then opens in Riyeser Central
+  win.webContents.setUserAgent(`${win.webContents.getUserAgent()} RiyeserLinkChatApp/${app.getVersion()}`);
   win.loadURL(TEAM);
-  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: 'deny' }; });
-  win.webContents.on('will-navigate', (e, url) => { if (!inApp(url) && !url.startsWith('data:')) { e.preventDefault(); if (/^https?:/i.test(url)) shell.openExternal(url); } });
+  const toCentral = (url) => { const sec = central.sectionFrom(url); if (sec) central.openCentral(sec, { openExternal: (u) => shell.openExternal(u) }); return !!sec; };
+  win.webContents.setWindowOpenHandler(({ url }) => { if (!toCentral(url) && /^https?:/i.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  win.webContents.on('will-navigate', (e, url) => { if (!inApp(url) && !url.startsWith('data:')) { e.preventDefault(); if (!toCentral(url) && /^https?:/i.test(url)) shell.openExternal(url); } });
   win.webContents.on('did-fail-load', (_e, code, _desc, url, isMain) => { if (isMain && code !== -3 && inApp(url)) win.loadURL(offlinePage()); });
   win.webContents.on('page-title-updated', (_e, title) => {
     const n = unreadFrom(title);

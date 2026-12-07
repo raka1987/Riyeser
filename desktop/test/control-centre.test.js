@@ -69,8 +69,8 @@ test('the menu: Overview, People, Applications, Communications, Devices (PCs, Up
   const tabs = (sec, ctx = owner, mode = 'full') => CC.tabsOf(sec, ctx, mode).filter((t) => !t.planned).map((t) => t.label);
   assert.deepStrictEqual(tabs('devices'), ['PCs', 'Updates', 'Backups']);
   assert.deepStrictEqual(tabs('security'), ['Overview', 'Sign-in rules', 'Audit log']);   // easier two-step: the owner's sign-in rules
-  assert.deepStrictEqual(tabs('settings'), ['Organisation', 'Branches & relay', 'Online connections', 'This PC', 'View']);
-  assert.deepStrictEqual(tabs('settings', { ...owner, host: 'web' }), ['Organisation', 'Branches & relay', 'Online connections', 'View'], 'the website has no "This PC"');
+  assert.deepStrictEqual(tabs('settings'), ['Organisation', 'Branches & relay', 'Online connections', 'This PC']);   // no View (owner, 7 Dec 2026)
+  assert.deepStrictEqual(tabs('settings', { ...owner, host: 'web' }), ['Organisation', 'Branches & relay', 'Online connections'], 'the website has no "This PC"');
   const html = src('renderer/central.html'); const js = src('renderer/central.js');
   assert.match(html, /id="adminbtn"[^>]*aria-controls="ccv"[\s\S]*?Control centre<\/span><\/button>/, 'the locked Admin button is now Control centre');
   assert.ok(!/>\s*Admin\s*</.test(html) && !html.includes('🔒 Admin'), 'no "Admin" button left');
@@ -175,10 +175,11 @@ test('Simple or Full is chosen automatically: 1 branch and up to 5 PCs is Simple
   for (const [sec, tab, re] of [['people', 'everyone', /Groups|Access requests|All branches|<th[^>]*>Branch</], ['communications', 'overview', /Queues|>Numbers |>Voicemail /], ['devices', 'pcs', /Organisation rules/]]) {
     assert.ok(!re.test(s(small, sec, tab)), `Simple hides it: ${sec} ${re}`); assert.ok(re.test(s(big, sec, tab)), `Full shows it: ${sec} ${re}`);
   }
-  assert.match(s(small, 'settings', 'view'), /Choose for me[\s\S]*Right now: <b>Simple<\/b>[\s\S]*data-cc-view="simple"[\s\S]*data-cc-view="full"/);
-  assert.match(s(big, 'settings', 'view'), /Right now: <b>Full<\/b>/);
-  assert.match(CC.render(small, { ...owner, viewPref: 'full' }, { sec: 'people', tab: 'everyone' }), /All branches/, 'the owner\'s own choice wins');
-  assert.match(src('renderer/central.js'), /localStorage\.setItem\('cc-view', ccViewPref\)/, 'kept on this PC');
+  // owner, 7 Dec 2026: no Settings → View any more; the Control centre always chooses Simple or Full by itself
+  assert.ok(!/data-cc-view|How much the Control centre shows/.test(s(small, 'settings', 'view') + s(big, 'settings', 'organisation')), 'no View choice');
+  assert.ok(!/data-cc-tab="view"|>View</.test(s(big, 'settings', 'organisation')), 'no View tab');
+  assert.ok(!/All branches/.test(CC.render(small, { ...owner, viewPref: 'full' }, { sec: 'people', tab: 'everyone' })), 'an old stored choice is ignored');
+  assert.ok(!/cc-view|viewPref/.test(src('renderer/central.js')), 'nothing kept on this PC');
 });
 
 // ---------------------------------------------------------------- no internet

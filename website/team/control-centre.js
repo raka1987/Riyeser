@@ -38,7 +38,7 @@
     { id: 'billing', label: 'Billing', icon: 'card', need: 'online', biz: true, ownerOnly: true, tabs: [] },
     { id: 'settings', label: 'Settings', icon: 'sliders',
       tabs: [['organisation', 'Organisation', false, false, 'biz'], ['branches', 'Branches & relay', false, false, 'biz'], ['online', 'Online connections', false, false, 'biz'],
-        ['thispc', 'This PC', false, false, 'pc'], ['view', 'View']] },
+        ['thispc', 'This PC', false, false, 'pc']] },
   ];
   const sectionOf = (id) => SECTIONS.find((s) => s.id === id) || SECTIONS[0];
 
@@ -87,13 +87,14 @@
 
   /**
    * Simple or Full, chosen automatically: Simple for one branch (or none) and up to 5 PCs; Full for anything bigger.
-   * pref 'simple' | 'full' is the owner's own choice in Settings -> View; anything else means automatic.
+   * pref 'simple' | 'full' forces one (kept for callers; the Settings -> View choice was removed, owner 7 Dec 2026:
+   * the Control centre always chooses for you).
    */
   function viewMode({ branches = 0, pcs = 0, pref = '' } = {}) {
     if (pref === 'simple' || pref === 'full') return pref;
     return Number(branches) <= 1 && Number(pcs) <= 5 ? 'simple' : 'full';
   }
-  const modeOf = (model, ctx) => viewMode({ branches: (model.branches || []).length, pcs: (model.pcs || []).length, pref: ctx.viewPref });
+  const modeOf = (model) => viewMode({ branches: (model.branches || []).length, pcs: (model.pcs || []).length });
 
   // Riyeser Link Chat's Management (ctx.chat, owner 3 Dec 2026) is only about the chat: people, joining, branches,
   // security and the business's details. Plans, billing, programs and PCs are in Riyeser home and Riyeser Central.
@@ -958,7 +959,7 @@
 
   // ---------------------------------------------------------------- Settings
   function settings(model, ctx, state) {
-    const mode = modeOf(model, ctx); const tabs0 = tabsOf('settings', ctx, mode); const tab = tabs0.some((t) => t.id === state.tab) ? state.tab : tabs0[0].id;
+    const mode = modeOf(model, ctx); const tabs0 = tabsOf('settings', ctx, mode); const tab = tabs0.some((t) => t.id === state.tab) ? state.tab : (tabs0[0] || {}).id;
     const head = headHtml('Settings', chatOnly(ctx) ? 'Your organisation and its branches' : ctx.biz ? 'Your organisation, its branches, and this PC' : 'This PC');
     const tabs = tabsHtml('settings', tab, ctx, mode); const biz = model.business || {};
     if (tab === 'organisation') {
@@ -986,13 +987,7 @@
     }
     if (tab === 'online') return `${head}${tabs}${ctx.host === 'central' ? '<div data-cc-slot="online"></div>' : panel('Website connections', `<p class="cc-p">Bookings, orders and payments from your website: API keys, the booking widget and webhooks.</p><div class="cc-frow">${btn('Open Connections', 'data-cc-act="tool" data-tool="connections"')}</div>`)}`;
     if (tab === 'thispc') return `${head}${tabs}${ctx.host === 'central' && ctx.biz && ctx.admin ? pcLinkPanel(state.pcLink, ctx) : ''}<div data-cc-slot="thispc"></div>`;
-    const pref = ctx.viewPref === 'simple' || ctx.viewPref === 'full' ? ctx.viewPref : 'auto';
-    const auto = viewMode({ branches: (model.branches || []).length, pcs: (model.pcs || []).length });
-    const opt = (v, title, sub) => `<label class="cc-check"><input type="radio" name="ccview" value="${v}" data-cc-view="${v}"${pref === v ? ' checked' : ''}><span><b>${title}</b><small>${sub}</small></span></label>`;
-    return `${head}${tabs}${panel('How much the Control centre shows', `<fieldset class="cc-fs" aria-label="View">
-        ${opt('auto', `Choose for me <span class="cc-rec">Recommended</span>`, `Simple for one branch and up to 5 PCs, Full for anything bigger. Right now: <b>${auto === 'simple' ? 'Simple' : 'Full'}</b>.`)}
-        ${opt('simple', 'Simple', 'Hides Groups, Departments, Queues and the branch filter.')}${opt('full', 'Full', 'Shows branch filters and the parts planned for bigger organisations.')}</fieldset>
-        <p class="cc-p cc-meta">Nothing is ever removed by switching. This choice is kept on this ${ctx.host === 'central' ? 'PC' : 'browser'}.</p>`)}`;
+    return `${head}${tabs}${empty('Nothing to set here.')}`;
   }
 
   // ---------------------------------------------------------------- Shops (multi-shop step A: view only) and People → Access
@@ -1848,7 +1843,6 @@
     });
     root.addEventListener('change', (e) => {
       const f = e.target.closest('[data-cc-filter]'); if (f && (f.tagName === 'SELECT' || f.type === 'date')) { state[f.dataset.ccFilter] = f.value; draw({ keep: true }); return; }
-      const v = e.target.closest('[data-cc-view]'); if (v) { host.act('view-mode', { mode: v.dataset.ccView }, v, null); return; }
       const lr = e.target.closest('[data-cc-form="linkrules"]'); if (lr && e.target.name === 'pw_on') { state.linkRules = { on: e.target.checked, dirty: true }; draw({ keep: true }); return; }
       const ld = e.target.closest('[data-cc-form="linkdecline"]'); if (ld && e.target.name === 'why' && state.linkDlg) { state.linkDlg = { ...state.linkDlg, why: e.target.value, error: '' }; draw({ keep: true }); return; }
       const tf = e.target.closest('[data-cc-form="twostep"]'); if (tf) { state.tsForm = { ...(state.tsForm || {}), ...readTwoStep(tf) }; if (e.target.name !== 'why') draw({ keep: true }); return; }   // the reason box: no redraw (its change fires as Save is pressed)
