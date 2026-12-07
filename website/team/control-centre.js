@@ -583,10 +583,13 @@
     const head = headHtml('Applications', 'The programs on your plan, and where each one is installed');
     const tabs = tabsHtml('applications', tab, ctx, mode);
     if (tab === 'thispc') { const pc = model.thisPc || { programs: [] };
-      return `${head}${tabs}<div class="cc-panel cc-tblwrap"><table class="cc-tbl"><thead><tr><th>Program</th><th>On this PC</th><th>Newest</th><th>Status</th></tr></thead><tbody>
-        ${pc.programs.map((p) => `<tr><td><span class="cc-cell">${chip(p.id)}<b>${esc(p.name)}</b></span></td><td>${esc(p.version || '—')}</td><td>${esc(p.latest || '—')}</td><td>${p.update ? pill('Update ready', 'warn') : p.latest ? pill('Up to date', 'ok') : pill('Installed')}</td></tr>`).join('') || `<tr><td colspan="4">${empty('No programs on this PC yet')}</td></tr>`}</tbody></table></div>
+      // Repair, Uninstall… and Install here too, not only in the home screen's ⋯ menu (owner, 7 Dec 2026); never for Central itself
+      const acts = (p) => (ctx.host !== 'central' || p.id === 'central' ? '' : p.missing ? btn('Install', `data-cc-act="app-install" data-id="${esc(p.id)}"`, 'sm')
+        : `${btn('Repair', `data-cc-act="app-repair" data-id="${esc(p.id)}"`, 's sm')}${btn('Uninstall…', `data-cc-act="app-uninstall" data-id="${esc(p.id)}"`, 's sm')}`);
+      return `${head}${tabs}<div class="cc-panel cc-tblwrap"><table class="cc-tbl"><thead><tr><th>Program</th><th>On this PC</th><th>Newest</th><th>Status</th><th></th></tr></thead><tbody>
+        ${pc.programs.map((p) => `<tr><td><span class="cc-cell">${chip(p.id)}<b>${esc(p.name)}</b></span></td><td>${p.missing ? 'Not installed' : esc(p.version || '—')}</td><td>${esc(p.latest || '—')}</td><td>${p.missing ? pill('Not on this PC') : p.update ? pill('Update ready', 'warn') : p.latest ? pill('Up to date', 'ok') : pill('Installed')}</td><td class="cc-acts">${acts(p)}</td></tr>`).join('') || `<tr><td colspan="5">${empty('No programs on this PC yet')}</td></tr>`}</tbody></table></div>
         <div class="cc-frow">${btn('Add a program', 'data-view="apps"', 's')}${go('Updates for this PC', 'devices', 'updates')}</div>
-        ${note('To uninstall or repair a program, use its ⋯ menu on the home screen. Installing a program on other PCs from here is ' + planned() + '.')}`; }
+        ${note('Repair installs a program again over the top and keeps your information. Uninstall removes it from this PC; your records stay on this PC and in your backups. Installing a program on other PCs from here is ' + planned() + '.')}`; }
     const plan = model.plan; const per = model.pcs ? perProgram(model.pcs) : null; const pcCount = (id) => (per ? (per.find((x) => x.id === id) || { pcs: 0 }).pcs : null);
     const rows = plan ? MODS.filter(([k]) => (plan.rows || []).some((r) => r.id === k)).map(([k, name, pid]) => { const r = plan.rows.find((x) => x.id === k); const n = pcCount(pid);
       return `<tr><td><span class="cc-cell">${chip(pid)}<b>${esc(name)}</b></span></td><td>${pill(r.text, r.tone === 'ok' ? 'ok' : r.tone === 'bad' ? 'bad' : r.tone === 'warn' ? 'warn' : '')}</td>
