@@ -66,5 +66,5 @@ test('Central opens programs with it: only from an unlocked Control centre, not 
   assert.match(open, /launch\(exe, \[`--page=\$\{page\}`\], token\)/);
   assert.match(open, /if \(token\) \{ launch\(exe, \[\], token\); return true; \}/);
   assert.doesNotMatch(open, /--handoff/, 'never on the command line, where other programs can read it');
-  assert.match(src, /function launchEnv\(handoffToken = null\) \{\n\s+const env = handoff\.childEnv\(process\.env, handoffToken\)/);
+  assert.match(src, /function launchEnv\(handoffToken = null\) \{\r?\n\s+const env = handoff\.childEnv\(process\.env, handoffToken\)/);
 });
