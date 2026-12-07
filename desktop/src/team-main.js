@@ -6,12 +6,10 @@ const { app, BrowserWindow, Tray, Menu, shell, session, nativeImage, Notificatio
 const { fitWindow } = require('./window-fit');   // open centred and fully on screen
 const path = require('path');
 
-const SITE = 'https://riyeser.com';
-const TEAM = `${SITE}/link/`;
+// riyeser.com/link/ is the app; riyeser.com/team/ (its old address) still is too, so both stay in this window.
+const { SITE, TEAM, inApp, otherApp } = require('./core/link-chat-url');
 const NAME = 'Riyeser Link Chat';
 const ours = (url) => { try { return new URL(url).origin === SITE; } catch { return false; } };
-// riyeser.com/link/ is the app; riyeser.com/team/ (its old address) still is too, so both stay in this window.
-const inApp = (url) => { try { const u = new URL(url); return u.origin === SITE && (u.pathname.startsWith('/link/') || u.pathname.startsWith('/team/')); } catch { return false; } };
 // The unread count from the page title: "(3) Riyeser Link Chat", or "(3) Riyeser Team" from the page before the rename.
 const unreadFrom = (title) => Number((/^\((\d+)\)\s*Riyeser (?:Link|Team)\b/.exec(title || '') || [])[1] || 0);
 
@@ -76,6 +74,14 @@ function createWindow() {
   });
 }
 
+// Bring the window forward on the chat: Bookings (opened from the chat's Bookings button) isn't what "open Link Chat" means.
+function showChat() {
+  if (!win) return;
+  if (otherApp(win.webContents.getURL())) win.loadURL(TEAM);
+  if (win.isMinimized()) win.restore();
+  win.show(); win.focus();
+}
+
 // Windows matches the start-up entry by its arguments, so read it back with the same ones.
 const LOGIN = { args: ['--hidden'] };
 function startWithWindows(on) {
@@ -93,7 +99,7 @@ function createTray() {
   tray = new Tray(icon('icon-team.png'));
   tray.setToolTip(NAME);
   const menu = () => Menu.buildFromTemplate([
-    { label: `Open ${NAME}`, click: () => { win.show(); win.focus(); } },
+    { label: `Open ${NAME}`, click: showChat },
     { type: 'separator' },
     { label: 'Start with Windows', type: 'checkbox', checked: startsWithWindows(),
       click: (item) => { startWithWindows(item.checked); tray.setContextMenu(menu()); } },
@@ -106,11 +112,11 @@ function createTray() {
   ]);
   tray.setContextMenu(menu());
   setInterval(() => { if (tray && !tray.isDestroyed()) tray.setContextMenu(menu()); }, 10 * 60 * 1000).unref();
-  tray.on('click', () => { if (win.isVisible() && win.isFocused()) win.hide(); else { win.show(); win.focus(); } });
+  tray.on('click', () => { if (win.isVisible() && win.isFocused()) win.hide(); else showChat(); });
 }
 
 // A second copy: brings this one forward, or with --quit (Riyeser Central's "Close them for me") quits this one properly.
-app.on('second-instance', (_e, argv) => quitArg.onSecondInstance(argv, { quit: () => { quitting = true; app.quit(); }, show: () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } } }));
+app.on('second-instance', (_e, argv) => quitArg.onSecondInstance(argv, { quit: () => { quitting = true; app.quit(); }, show: showChat }));
 app.on('before-quit', () => { quitting = true; });
 app.whenReady().then(() => {
   // Microphone, camera and notifications: only for riyeser.com.
