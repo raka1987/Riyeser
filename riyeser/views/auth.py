@@ -919,12 +919,30 @@ def _account_sign_in(email, password, remember, cid=None, path=None):
         return _back_to_sign_in(e.status)
     _fails().pop(key, None)
     x = {"stage": "code" if r["factor_id"] else "signed-in", "email": email, "pw_hash": generate_password_hash(password),
-         "remember": bool(remember), "cid": cid, **r}
+         "pw_same": _same_password_marks(path, cid, email, r.get("uid"), password), "remember": bool(remember), "cid": cid, **r}
     t = _acct_tickets().new(**x)
     session["acct_ticket"] = t
     if r["factor_id"]:
         return _acct_page("code", email=email)
     return _account_continue(_acct_tickets().get(t))
+
+
+def _same_password_marks(path, cid, email, person, password):
+    """pw_mark of this person's saved password here when it already matches the one just typed. own_user then keeps it
+    as it is: a fresh hash would change the mark and sign them out of every other program on these books (POS and
+    Accounting share them). Only fingerprints are kept, never the password."""
+    from .. import companies as co
+    from werkzeug.security import check_password_hash
+    path = path or co.path_of(cid or co.MAIN) or co.path_of(co.MAIN)
+    if not path or not os.path.exists(path):
+        return []
+    try:
+        with co.using(path):
+            rows = get_db().execute("SELECT password_hash FROM users WHERE riyeser_person=?"
+                                    " OR lower(trim(COALESCE(email,'')))=?", (person, (email or "").strip().lower())).fetchall()
+    except Exception:  # noqa: BLE001 - an older file without these columns: a new hash, as before
+        return []
+    return [pw_mark(r["password_hash"]) for r in rows if r["password_hash"] and check_password_hash(r["password_hash"], password)]
 
 
 def _back_to_sign_in(status):
