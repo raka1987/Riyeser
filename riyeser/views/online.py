@@ -12,6 +12,10 @@ request with an Origin header is refused, so a website open in a browser can't r
     GET  /online/api/availability   {settings, staff, open_times, from_at, to_at, enabled}
     GET  /online/api/outbox         {events: [{id, event, event_id, data, test}]}   for api_notify
     POST /online/api/outbox/done    {sent: [ids], errors: {id: message}}
+    GET  /online/api/branch         {role, branch_name, last, cursor, products?}   POS branches (riyeser/branches.py):
+                                    head office also sends its products, for pos_publish_branch_products
+    POST /online/api/branch/apply   {items, cursor} -> {added, updated, stopped, unchanged, skipped}   (a branch)
+    POST /online/api/branch/published   {products, changed, stopped, skipped}   (head office: what the publish did)
     POST /online/api/shop/test      the shop link's test message and first sync (after Central linked this PC by code)
     POST /online/api/sync-report    what Central's sync loop last did (shown on the Online list) and its activity
                                     trail entries since the last report (kept 90 days: Online → Activity)
@@ -287,6 +291,37 @@ def api_sync_report():
     return jsonify(ok=True)
 
 
+@api.route("/branch")
+def api_branch():
+    from .. import branches as BR
+    db = get_db()
+    st = BR.state(db)
+    if st["role"] == "head":
+        st["products"] = BR.products(db)
+    return jsonify(st)
+
+
+@api.route("/branch/apply", methods=["POST"])
+def api_branch_apply():
+    from .. import branches as BR
+    d = request.get_json(silent=True) or {}
+    items = d.get("items")
+    if not isinstance(items, list) or len(items) > 2000:
+        return jsonify(error="bad_request", message="Send {items: [...]} with at most 2000 products."), 400
+    try:
+        return jsonify(BR.apply(get_db(), items, d.get("cursor")))
+    except PermissionError as e:
+        return jsonify(error="not_branch", message=str(e)), 409
+
+
+@api.route("/branch/published", methods=["POST"])
+def api_branch_published():
+    from .. import branches as BR
+    d = request.get_json(silent=True) or {}
+    BR.published(get_db(), d if isinstance(d, dict) else {})
+    return jsonify(ok=True)
+
+
 # ---------------------------------------------------------------- multi-shop (step 0): Central joins this PC to a shop
 @api.route("/shop/join", methods=["POST"])
 def api_shop_join():
@@ -484,6 +519,26 @@ def seen(iid):
     db.execute("UPDATE online_inbox SET seen_at=COALESCE(seen_at, datetime('now','localtime')) WHERE id=?", (iid,))
     db.commit()
     return redirect(request.form.get("back") or url_for("core.today"))
+
+
+@bp.route("/branches", methods=["GET", "POST"])
+def branches():
+    """Setup → Branches: is this PC's POS head office, a branch, or not using branches (riyeser/branches.py)."""
+    from .. import branches as BR, perms
+    db = get_db()
+    if request.method == "POST":
+        if not perms.can("setup", perms.EDIT):
+            abort(403)
+        try:
+            BR.set_role(db, request.form.get("role", ""), request.form.get("branch_name", ""))
+            db.commit()
+            flash("Saved. Riyeser Central on this PC takes it from here (within 5 minutes).", "ok")
+        except ValueError as e:
+            flash(str(e), "error")
+        return redirect(url_for("online.branches"))
+    from_head = db.execute("SELECT COUNT(*) FROM items WHERE head_key IS NOT NULL").fetchone()[0]
+    sold = db.execute("SELECT COUNT(*) FROM items WHERE is_sold=1 AND active=1").fetchone()[0]
+    return render_template("online/branches.html", st=BR.state(db), roles=BR.ROLES, from_head=from_head, sold=sold)
 
 
 @bp.route("/settings", methods=["GET", "POST"])

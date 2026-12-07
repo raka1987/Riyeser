@@ -440,6 +440,8 @@ def migrate(db):
     _country_settings(db)  # Country and tax settings (riyeser/countries.py); NULL country = Australian, as before
     from .pos_schema import ensure_schema as _pos_extras
     _pos_extras(db)  # POS 2.11: variants, stock locations and transfers, split bills, cash drawer, kitchen screen
+    from .branches import ensure_schema as _branches
+    _branches(db)  # POS branches: head office's id on each product at a branch (riyeser/branches.py)
     from .branding import ensure_schema as _branding
     _branding(db)  # Business details & branding: legal name, website, logo, footers (riyeser/branding.py)
     from .multishop import ensure_schema as _multishop, UPGRADE_MARK as _MS_MARK
