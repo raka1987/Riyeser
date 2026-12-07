@@ -1030,7 +1030,8 @@ def _account_finish(x):
         audit(db, "login_riyeser", u["username"])
         db.commit()
     from .. import shop_link   # Settings → Link to a shop asks as this person (memory only, for a while)
-    shop_link.remember(u["id"], x.get("token"), x.get("email", ""), (x.get("business") or {}).get("display_name", ""))
+    shop_link.remember(u["id"], x.get("token"), x.get("email", ""), (x.get("business") or {}).get("display_name", ""),
+                       refresh=None if x.get("factor_id") else x.get("refresh"))
     _acct_tickets().drop(session.pop("acct_ticket", None))
     no = _blocked(u)
     if no:

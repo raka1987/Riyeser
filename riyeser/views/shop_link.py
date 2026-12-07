@@ -92,6 +92,19 @@ def sign_in():
     return redirect(url_for("shop_link.index"))
 
 
+@bp.route("/invite", methods=["POST"])
+@admin_only
+def invite():
+    """An invite code from head office (owner, 7 Dec 2026): no Riyeser sign-in needed; head office types the PC's number."""
+    db = get_db()
+    code = request.form.get("invite", "")
+    r = L.invite(db, _online(), code, (g.user["full_name"] or g.user["username"]) if g.get("user") else "")
+    db.commit()
+    if not r.get("ok"):
+        return _page("call", r, 503 if r["kind"] == "offline" else 400, invite_typed=code, invite_error=True)
+    return redirect(url_for("shop_link.index"))
+
+
 @bp.route("/call", methods=["POST"])
 @admin_only
 def call():

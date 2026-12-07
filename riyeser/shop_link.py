@@ -35,6 +35,8 @@ KIND_WORDS = {"shop": "Shop", "warehouse": "Warehouse", "head_office": "Head off
 PC_WORDS = {"shop": "A shop (branch)", "warehouse": "The warehouse", "head_office": "Head office"}
 UNLINK_WHY = ("Moving this PC to another branch", "The PC is being replaced", "Linked by mistake")
 TOKEN_MINUTES = 50          # a Riyeser sign-in kept in memory for this (never on disk)
+KEEP_HOURS = 12             # with its refresh token, renewed while the program runs (owner, 7 Dec 2026: an admin signed in
+                            # with their Riyeser account isn't asked to sign in again on Link to a shop)
 
 
 class Offline(Exception):
@@ -84,15 +86,33 @@ class Online:
 _SIGNED = {}
 
 
-def remember(user_id, token, email="", name=""):
-    """A Riyeser sign-in for this PC's user (from the program's own sign-in or this page), kept in memory only."""
+def remember(user_id, token, email="", name="", refresh=None):
+    """A Riyeser sign-in for this PC's user (from the program's own sign-in or this page), kept in memory only. With
+    its refresh token it is renewed when it runs out, for up to KEEP_HOURS, while the program runs."""
     if user_id is not None and token:
-        _SIGNED[str(user_id)] = {"token": token, "email": email or "", "name": name or "", "until": time.time() + TOKEN_MINUTES * 60}
+        now = time.time()
+        _SIGNED[str(user_id)] = {"token": token, "email": email or "", "name": name or "", "until": now + TOKEN_MINUTES * 60,
+                                 "refresh": refresh or None, "keep_until": now + KEEP_HOURS * 3600}
+
+
+def _renew(s):
+    """A new access token from the refresh token (Riyeser online's /auth/v1/token). True when it worked."""
+    if not s.get("refresh") or s.get("keep_until", 0) <= time.time():
+        return False
+    try:
+        from .password_reset import call
+        r = call("/auth/v1/token?grant_type=refresh_token", "POST", {"refresh_token": s["refresh"]})
+    except Exception:  # noqa: BLE001  (offline, or the sign-in was ended online: ask again)
+        return False
+    if not isinstance(r, dict) or not r.get("access_token"):
+        return False
+    s.update(token=r["access_token"], refresh=r.get("refresh_token") or s["refresh"], until=time.time() + TOKEN_MINUTES * 60)
+    return True
 
 
 def signed_in(user_id):
     s = _SIGNED.get(str(user_id))
-    if s and s["until"] > time.time():
+    if s and (s["until"] > time.time() or _renew(s)):
         return s
     _SIGNED.pop(str(user_id), None)
     return None
@@ -245,6 +265,53 @@ def send(db, online, token, site_id, pc_kind, password="", branch_code=""):
     _put(db, "link_result", None)
     from .db import audit
     audit(db, "shop_link_ask", f"Asked {r.get('business') or 'head office'} to link this PC to {s['name']}")
+    return dict(ok=True, request=_get(db, "link_request"))
+
+
+# ---------------------------------------------------------------- or: an invite code from head office (owner, 7 Dec 2026)
+INVITE_FRIENDLY = {
+    "invalid": "We couldn't find that invite code",
+    "used": "That invite code can't be used any more",
+    "site_off": "That branch is switched off",
+    "limit": "Too many tries for now",
+}
+
+
+def tidy_invite(c):
+    """'pc 7k4q92xm' -> 'PC-7K4Q-92XM', or '' when it isn't an invite code's shape."""
+    raw = "".join(ch for ch in str(c or "").upper() if ch.isalnum())
+    return f"PC-{raw[2:6]}-{raw[6:]}" if len(raw) == 10 and raw.startswith("PC") else ""
+
+
+def invite(db, online, code, asked_name=""):
+    """Send the request with head office's one-time invite code: no Riyeser sign-in, the branch comes with the code.
+    Returns {'ok': True, request} or {'ok': False, 'kind', 'title', 'message'}."""
+    shown = tidy_invite(code)
+    if not shown:
+        return dict(ok=False, kind="invalid", title="That isn't an invite code",
+                    message="Invite codes look like PC-7K4Q-92XM. Head office makes them in the Control centre (Shops & PCs → Invite a PC).")
+    secret = secrets.token_hex(32)
+    from .account import device_id
+    try:
+        r = online.rpc("link_invite_send", {"code": shown, "device": device_id(), "device_name": pc_name(), "program": program_key(),
+                                            "secret_hash": hashlib.sha256(secret.encode()).hexdigest(), "asked_name": (asked_name or "")[:60]}) or {}
+    except Offline:
+        return dict(ok=False, kind="offline", title=FRIENDLY["offline"], message="This PC can't reach Riyeser online. Check the internet and try again. Selling carries on as normal.")
+    except Refused as e:
+        return dict(ok=False, kind="refused", title="Head office didn't take the request", message=str(e))
+    st = r.get("status")
+    if st != "pending":
+        return dict(ok=False, kind="invalid" if st in ("invalid", "used") else (st or "refused"), title=INVITE_FRIENDLY.get(st, "Head office didn't take the request"),
+                    message=r.get("message") or "Check the code with head office and try again.")
+    s = r.get("site") or {}
+    M.state_put(db, "link_secret", secret)
+    _put(db, "link_call", None)
+    _put(db, "link_request", {"id": r["id"], "matching": r["matching"], "sent_at": r["sent_at"], "expires_at": r.get("expires_at"),
+                              "business": r.get("business"), "asked_name": r.get("asked_name"), "site": s, "pc_kind": s.get("kind"),
+                              "device_name": pc_name(), "status": "pending", "by_invite": True})
+    _put(db, "link_result", None)
+    from .db import audit
+    audit(db, "shop_link_ask", f"Used an invite code to ask {r.get('business') or 'head office'} to link this PC to {s.get('name') or 'its branch'}")
     return dict(ok=True, request=_get(db, "link_request"))
 
 
