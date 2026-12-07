@@ -40,5 +40,5 @@ test('a program can open Central at Your account (--open=company), at start or w
   const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'central-main.js'), 'utf8');
   assert.match(main, /--open=/); assert.match(main, /second-instance', \(_e, argv\)/); assert.match(main, /'central:open'/);
   const r = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'central.js'), 'utf8');
-  assert.match(r, /bridge\.on\('central:open', \(v\) => \{ if \(v === 'company'\) setView\('company'\); \}\)/);
+  assert.match(r, /bridge\.on\('central:open', \(v\) => \{ if \(v === 'company'\) setView\('company'\);/);   // (and admin:<section>: link-chat-manage-in-central.test.js)
 });

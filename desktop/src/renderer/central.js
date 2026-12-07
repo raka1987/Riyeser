@@ -855,7 +855,7 @@ window.RiyeserCentralReport = { reportIssue };
 let lic = null;
 if (bridge && bridge.on) bridge.on('licence-changed', () => loadLicence());
 // a program's "Linked to Riyeser" page asked for Your account (Link this PC / Change)
-if (bridge && bridge.on) bridge.on('central:open', (v) => { if (v === 'company') setView('company'); });
+if (bridge && bridge.on) bridge.on('central:open', (v) => { if (v === 'company') setView('company'); else if (/^admin:[a-z]+$/.test(String(v))) safe(() => openAdmin(String(v).slice(6))); });
 async function loadLicence() { try { lic = await bridge.call('central:licence'); } catch { lic = null; } renderLicence(); }
 function licLine(s) {
   if (!s) return 'Licence';
@@ -960,7 +960,6 @@ const CCX = window.RiyeserCC;
 let adm = { state: null, biz: null, bizAt: 0, step: null, msg: '' };
 const adminOpen = () => !$('#ccv').hidden;
 let ccPrices = null;
-let ccViewPref = ''; try { ccViewPref = localStorage.getItem('cc-view') || ''; } catch { /* storage unavailable */ }
 /** Who is looking, for control-centre.js. Staff never get past the lock, so they see none of it. */
 // The office phones on this PC (central/phones.js): kept fresh while the Control centre is open
 let phonesState = null;
@@ -986,7 +985,7 @@ function ccCtx() {
   const biz = a.who !== 'individual' && !!(a.linked || a.demo);
   // a viewer (not the owner or an admin; People → Access lets them see the shops): Shops only, as Riyeser online allows
   return { host: 'central', admin: !!s.open && s.level !== 'viewer', viewer: !!s.open && s.level === 'viewer', perms: s.perms || null, accessRole: s.accessRole || '', owner: biz ? s.role === 'owner' : true, biz, online: biz && !!b.online, locked: !!s.needed, offlineLevel: s.level === 'offline',
-    viewPref: ccViewPref, hasLinkOffice: has('linkoffice'), prices: ccPrices || {}, now: Date.now(), demo: !!demoState.on, phones: phonesState,
+    hasLinkOffice: has('linkoffice'), prices: ccPrices || {}, now: Date.now(), demo: !!demoState.on, phones: phonesState,
     phoneSys, relayChecks, phonesUi: window.CCPhones || null, shops: !!(b.shops && (b.shops.sites || []).length) };
 }
 /** What control-centre.js draws: the business (from Riyeser online, null parts when it couldn't be read) and this PC. */
@@ -1063,7 +1062,6 @@ const ccAct = CCX.actions(cc, {
     if (name === 'gethelp') { await bridge.call('central:getHelp'); return true; }
     if (name === 'ticket-open') { await bridge.call('support:open', data.ref); return true; }
     if (name === 'link') { await bridge.call('central:team'); return true; }
-    if (name === 'view-mode') { ccViewPref = data.mode === 'simple' || data.mode === 'full' ? data.mode : ''; try { localStorage.setItem('cc-view', ccViewPref); } catch { /* ignore */ } cc.draw({ keep: true }); return true; }
     return false;
   },
 });

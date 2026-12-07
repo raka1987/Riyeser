@@ -1072,6 +1072,7 @@
   // multi-shop: someone People → Access lets see takings and reports (or manage people) opens Management at Shops only
   const canShops = () => !!S.team && !isAdmin() && !!(S.myAccess && S.myAccess.perms && (S.myAccess.perms.reports || S.myAccess.perms.people));
   const canMgmt = () => isAdmin() || canShops();
+  const WIN_APP = /\bRiyeserLinkChatApp\//.test(navigator.userAgent || '');   // the Windows Link Chat app (see manageInCentral)
   // Only the owner sees what the business pays (prices, the plan and billing). Admins run the team, not the bill.
   const isOwner = () => !!S.team && S.team.role === 'owner';
   // Owners and admins need two-step sign-in before their admin powers work (the database checks this too).
@@ -3365,7 +3366,7 @@
       ${statusHtml(false)}<div class="msep"></div>
       ${CALLS_ON ? `<button class="mi" id="um-phone">${ic('desk')}<span>My phone and devices</span></button>` : ''}
       <button class="mi" id="coset">${ic('cog')}<span>Settings</span></button>
-      ${canMgmt() ? `<button class="mi" id="um-mgmt">${ic(Mgmt.open() ? 'shield' : 'lock')}<span>${isAdmin() ? 'Management' : 'Shops'}<small>${Mgmt.open() ? 'Unlocked' : 'Locked: needs your code'}</small></span>${waiting ? `<span class="badge" title="${waiting} asking to join">${waiting}</span>` : ''}</button>` : ''}
+      ${canMgmt() ? `<button class="mi" id="um-mgmt">${ic(Mgmt.open() ? 'shield' : 'lock')}<span>${isAdmin() ? 'Management' : 'Shops'}<small>${WIN_APP ? 'Opens in Riyeser Central' : Mgmt.open() ? 'Unlocked' : 'Locked: needs your code'}</small></span>${waiting ? `<span class="badge" title="${waiting} asking to join">${waiting}</span>` : ''}</button>` : ''}
       <button class="mi" id="um-help">${ic('help')}<span>Help</span></button>
       ${desk ? '' : `<button class="mi" id="tohome">${ic('back')}<span>Riyeser home</span></button>`}
       <button class="mi" id="um-join">${ic('plus')}<span>Join another business</span></button>
@@ -3421,9 +3422,18 @@
   }
 
   // Chat, Calls, People, My phone and devices, Settings, Management, Channels
+  // The Windows Link Chat app (its window adds "RiyeserLinkChatApp/<version>" to the user agent, desktop/src/team-main.js):
+  // the business is managed in Riyeser Central's Control centre, not inside the chat (owner, 7 Dec 2026). The app opens
+  // Central at that section (or its download page when Central isn't on this PC). riyeser.com/link in a browser keeps
+  // Management for people without Central (a Mac, a phone).
+  function manageInCentral(sec) {
+    try { window.open(`riyeser-central:admin/${encodeURIComponent(sec || 'overview')}`); } catch { /* the app handles it */ }
+    phMsg('Opening the Control centre in Riyeser Central. Not on this PC? Download Riyeser Central from riyeser.com/download.', 'ok');
+  }
   function setNav(k) {
     if (!CALLS_ON && (k === 'calls' || k === 'rings')) k = 'chat';
     if ((k === 'rings' && !isAdmin()) || (k === 'manage' && !canMgmt())) k = 'settings';
+    if (k === 'manage' && WIN_APP) { manageInCentral(isAdmin() ? 'overview' : 'shops'); return; }   // owner, 7 Dec 2026
     S.nav = k; closePops(); if (k !== 'chat') S.details = false;
     if (k === 'calls') seeCalls();
     if (k === 'chat') { S.pane = narrow() ? 'list' : 'main'; } else S.pane = 'list';
@@ -3631,7 +3641,6 @@
   // through the same functions, which check the business, the role and two-step sign-in again.
   const CCX = window.RiyeserCC;
   if (CCX && CCX.setIcons) CCX.setIcons((k) => `/assets/icons/${k}.svg`);
-  const ccPref = () => { try { return localStorage.getItem('riyeser.cc.view') || ''; } catch { return ''; } };
   async function loadCc() {
     const ws = S.team.id; const soft = (p) => p.catch(() => null);
     const today = new Date(); const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -3652,7 +3661,7 @@
   function ccCtx() {
     const d = S.ccData || {};
     return { host: 'web', chat: true, admin: isAdmin() && Mgmt.open(), viewer: canShops() && Mgmt.open(), perms: (S.myAccess || {}).perms || null, accessRole: (S.myAccess || {}).role || '', owner: isOwner(), biz: true, online: navigator.onLine !== false && [d.devs, d.lic, d.hist].some((x) => x != null), loading: !S.ccData || S.ccData.ws !== S.team.id, locked: true,
-      viewPref: ccPref(), shops: !!(d.shops && (d.shops.sites || []).length), prices: { ...PRICE, ...Object.fromEntries(PLANS.flatMap((p) => p.mods.map((m) => [m, planPrice(p.id)]))) }, now: Date.now(), demo: DEMO, tools: mgToolsHtml(), notice: mgNoticeHtml() };
+      shops: !!(d.shops && (d.shops.sites || []).length), prices: { ...PRICE, ...Object.fromEntries(PLANS.flatMap((p) => p.mods.map((m) => [m, planPrice(p.id)]))) }, now: Date.now(), demo: DEMO, tools: mgToolsHtml(), notice: mgNoticeHtml() };
   }
   function ccModel() {
     const d = S.ccData || {}; const t = S.team; const me = personOf(S.user.id) || {}; const arr = (x) => (Array.isArray(x) ? x : null);
@@ -3737,7 +3746,6 @@
         if (name === 'tool') { if (MG_TOOLS[data.tool]) MG_TOOLS[data.tool](); return true; }
         // the sign-in rules need a real code from the app: ask for one here, then show the form again
         if (name === 'twostep-code') { freshCode('To change the sign-in rules, type a code from your authenticator app.', async () => { await tsPolicyLoad(); cc.draw({ keep: true }); }, { appOnly: true }); return true; }
-        if (name === 'view-mode') { try { localStorage.setItem('riyeser.cc.view', data.mode === 'simple' || data.mode === 'full' ? data.mode : ''); } catch { /* private window */ } cc.draw({ keep: true }); return true; }
         // paying uses this page's own, tested flow (Add to my plan, PayPal, bank transfer, receipts)
         if (name === 'bill-add') { addToPlan({}); return true; }
         if (name === 'bill-cancel') { cancelSubscription(); return true; }

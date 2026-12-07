@@ -334,7 +334,7 @@ const go = (pg, s, t) => pg.evaluate(([s, t]) => window.RiyeserCentralHome.contr
     await go(pg, 'people', 'everyone'); check(!/Groups|Access requests|All branches/.test(await pg.textContent('#ccbody')), 'Simple: no Groups, no branch filter');
     await go(pg, 'communications', 'overview'); check(!/Queues/.test(await pg.textContent('#ccbody')), 'Simple: no Queues');
     if (out) { await go(pg, 'people', 'everyone'); await pg.screenshot({ path: path.join(out, 'ui-simple-people-1366.png') }); }
-    await go(pg, 'settings', 'view'); await pg.check('[data-cc-view="full"]'); await go(pg, 'people', 'everyone'); check(/All branches/.test(await pg.innerHTML('#ccbody')), 'the owner can choose Full in Settings → View');
+    await go(pg, 'settings', 'organisation'); check(!(await pg.$('[data-cc-view]')) && !/How much the Control centre shows/.test(await pg.textContent('#ccbody')), 'no Settings → View any more (owner, 7 Dec 2026)');
     await pg.close(); }
   { const { pg } = await open(b, owner, SIZES[0]); await unlock(pg); check(await pg.evaluate(() => document.querySelector('#ccroot').dataset.mode) === 'full', '3 branches and 7 PCs: Full'); await pg.close(); }
   // 6. a PC on its own (no business): Manage this PC opens without a lock, with this PC's sections only
