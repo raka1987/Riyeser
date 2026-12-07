@@ -143,6 +143,9 @@ test('Print… is in the file bar and the Tools menu, off until a PDF is open, a
   const html = src('renderer/editor.html');
   const filebar = html.slice(html.indexOf('class="row filebar"'), html.indexOf('class="row tools"'));
   assert.match(filebar, /<button data-cmd="print" title="[^"]*\(Ctrl\+P\)" disabled>/);
+  // owner, 7 Dec 2026: a Print button on the tab bar too, always in sight next to Settings
+  const tabbar = html.slice(html.indexOf('id="tabbar"'), html.indexOf('class="docbars"'));
+  assert.match(tabbar, /<button class="tabbtn" data-cmd="print" [^>]*disabled>.*Print<\/span><\/button>\s*<button class="tabbtn" data-cmd="settings"/);
   const tools = html.slice(html.indexOf('id="toolsmenu"'), html.indexOf('<div class="layout"'));
   const file = tools.slice(tools.indexOf('<div class="mh">File</div>'));
   assert.match(file, /<button role="menuitem" data-cmd="print" disabled>🖨 Print…/);
