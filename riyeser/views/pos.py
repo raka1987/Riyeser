@@ -819,9 +819,25 @@ def _items(db):
                       " ORDER BY COALESCE(i.category,'~'), i.name").fetchall()
     parents = {r["id"]: r for r in rows if r["has_variants"]}
     rows = [r for r in rows if r["has_variants"] or not r["parent_id"] or r["parent_id"] in parents]
-    cats = sorted({r["category"] for r in rows if r["category"]})
+    # Categories in the order, colours and sub-categories set on Products → Categories (7 Dec 2026); with none set,
+    # tabs are A to Z with the automatic colours and tiles A to Z, as before.
+    from ..categories import all_categories
+    meta = {c["name"].lower(): c for c in all_categories(db)}
+    rank = {k: i for i, k in enumerate(meta)}
+    used = {r["category"] for r in rows if r["category"]}
+    top_of = {c: (meta[c.lower()]["parent"] if c.lower() in meta and meta[c.lower()]["parent"] else c) for c in used}
+    srt = (lambda r: r["pos_sort"]) if rows and "pos_sort" in rows[0].keys() else (lambda r: None)
+    rows.sort(key=lambda r: (rank.get((r["category"] or "~").lower(), len(rank)), r["category"] is None,
+                             srt(r) is None, srt(r) or 0, r["name"] or ""))   # names as before (SQL order)
+    cats = sorted({top_of[c] for c in used}, key=lambda c: (rank.get(c.lower(), len(rank)), c.lower()))
+    subs = {t: [c for c in sorted(used, key=lambda c: (rank.get(c.lower(), len(rank)), c.lower()))
+                if top_of[c] == t and c != t] for t in cats}
     tiles = tile_labels([r for r in rows if not r["parent_id"]])
     color = {c: PALETTE[i % len(PALETTE)] for i, c in enumerate(cats)}
+    for c in cats:   # a colour chosen for the category wins
+        color[c] = (meta.get(c.lower()) or {}).get("color") or color[c]
+    for c in used - set(cats):   # a sub-category without its own colour has its main category's
+        color[c] = (meta.get(c.lower()) or {}).get("color") or color.get(top_of[c], "#475467")
     per_loc = {l["id"]: levels(db, l["id"]) for l in stores(db)} if several(db) else None
     out, kids = [], {}
     for r in rows:
@@ -835,9 +851,12 @@ def _items(db):
                  tile=tiles.get(r["id"]) or (tiles.get(par["id"]) if par else ""),
                  barcodes=[b.strip().lower() for b in (r["barcodes"] or "").split(",") if b.strip()],
                  cat=r["category"] or "Other", color=color.get(r["category"], "#475467"),
+                 top=top_of.get(r["category"]) or r["category"] or "Other",
+                 tcolor=color.get(top_of.get(r["category"]), color.get(r["category"], "#475467")),
                  fav=bool(r["pos_favourite"]), photo=bool(r["has_photo"] or (par and par["has_photo"])),
                  stock=r["qty_on_hand"] if r["is_inventoried"] else None, parent=r["parent_id"],
                  pcat=r["category"] or (par["category"] if par else None))   # for promotions on a category
+        d["ptop"] = top_of.get(d["pcat"]) if d["pcat"] else None   # a promotion on its main category counts too
         if per_loc and r["is_inventoried"]:
             d["stocks"] = {str(l): round(v.get(r["id"], 0), 6) for l, v in per_loc.items()}
         if r["parent_id"]:
@@ -853,13 +872,13 @@ def _items(db):
             d.update(kind="product", options=opts, kids=[k["id"] for k in ks], price=min(prices),
                      price_to=max(prices), stock=None)
         out.append(d)
-    return out, cats
+    return out, cats, {t: v for t, v in subs.items() if v}
 
 
 @bp.route("/")
 def register():
     db = get_db()
-    items, cats = _items(db)
+    items, cats, subs = _items(db)
     mode, features = pos_config(db)
     customers = db.execute("SELECT id, name FROM contacts WHERE kind='customer' AND active=1 ORDER BY name").fetchall()
     tills = _tills(db)
@@ -888,7 +907,7 @@ def register():
     if kept:
         db.execute(f"UPDATE pos_tills SET kept_sale=NULL WHERE id IN ({','.join('?' * len(kept))})", list(kept))
         db.commit()
-    return render_template("pos/front.html", items_json=json.dumps(items), cats=cats, customers=customers, low_count=low,
+    return render_template("pos/front.html", items_json=json.dumps(items), cats=cats, subs=subs, customers=customers, low_count=low,
                            kept=kept,
                            till_locs=till_locs, drawers=drawers, multi_loc=several(db),
                            locations={l["id"]: l["name"] for l in stores(db)},
@@ -1086,6 +1105,9 @@ def _order_json(db, o):
         cart.append(dict(item_id=l["item_id"], parent_id=it["parent_id"] if it else None,
                          category=(it["category"] or (par["category"] if par else None)) if it else None,
                          qty=l["qty"], price=l["price"], manual_pct=l["discount_pct"]))
+    from ..categories import parent_of   # a promotion on a main category covers its sub-categories too
+    for c in cart:
+        c["category_parent"] = parent_of(db, c["category"]) if c["category"] else None
     total = sum(x["total"] for x in pos_promos.price(pos_promos.active_promotions(db), cart)[0])
     bill = None
     if o["status"] == "billing":

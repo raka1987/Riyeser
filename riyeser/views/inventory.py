@@ -66,7 +66,7 @@ def edit(iid=None):
         return _save(iid)
     item = db.execute("SELECT * FROM items WHERE id=?", (iid,)).fetchone() if iid else None
     defaults = dict(income=linked(db, "default_income"), cogs=linked(db, "cogs"), asset=linked(db, "inventory"))
-    from ..categories import names as _cat_names
+    from ..categories import names as _cat_names, groups as _cat_groups
     cats = _cat_names(db)
     has_photo = bool(iid and db.execute("SELECT 1 FROM item_photos WHERE item_id=?", (iid,)).fetchone())
     suppliers = db.execute("SELECT id, name FROM contacts WHERE kind='supplier' AND active=1 ORDER BY name").fetchall()
@@ -78,8 +78,8 @@ def edit(iid=None):
     lk = lookups(db)
     from ..product_admin import ITEM_TYPES
     from ..stock_policy import mode as _neg_mode
-    return render_template("inventory/edit.html", item=item, defaults=defaults, categories=cats, has_photo=has_photo,
-                           neg_mode=_neg_mode(db), start_counting=bool(request.args.get("count")),
+    return render_template("inventory/edit.html", item=item, defaults=defaults, categories=cats, category_groups=_cat_groups(db),
+                           has_photo=has_photo, neg_mode=_neg_mode(db), start_counting=bool(request.args.get("count")),
                            suppliers=suppliers, vflags=vflags, prefill_barcode=prefill, item_types=ITEM_TYPES, **lk,
                            **_account_choices(lk["accounts"], item, defaults))
 
@@ -253,7 +253,7 @@ def categories():
     from .. import categories as cats
     if request.method == "POST":
         return _save_category()
-    return render_template("inventory/categories.html", rows=cats.all_categories(db))
+    return render_template("inventory/categories.html", rows=cats.all_categories(db), colours=cats.COLOURS)
 
 
 @guarded
@@ -263,19 +263,64 @@ def _save_category():
     f, act = request.form, request.form.get("action")
     if act == "add":
         n = cats.add(db, f.get("name"))
-        audit(db, "category_add", n)
+        if (f.get("parent") or "").strip():   # added straight under a main category
+            cats.set_parent(db, n, f.get("parent"))
+        audit(db, "category_add", n + (f" (under {f.get('parent')})" if f.get("parent") else ""))
         flash(f"Category {n} added. Choose it on a product to put that product on the tab.", "ok")
     elif act == "rename":
         n = cats.rename(db, f.get("old"), f.get("name"))
         audit(db, "category_rename", f"{f.get('old')} -> {n}")
         flash(f"Renamed to {n}. Its products and the till's tab use the new name.", "ok")
+    elif act == "move":   # one place up or down on the till (the buttons; drag and drop sends "order")
+        cats.move(db, f.get("old"), -1 if f.get("dir") == "up" else 1)
+        audit(db, "category_order", f"{f.get('old')} {f.get('dir')}")
+    elif act == "order":
+        cats.set_order(db, [n for n in (f.get("order") or "").split("\n") if n.strip()])
+        audit(db, "category_order", (f.get("order") or "").replace("\n", ", ")[:200])
+    elif act == "color":
+        cats.set_color(db, f.get("old"), f.get("color"))
+        audit(db, "category_color", f"{f.get('old')} {f.get('color') or 'automatic'}")
+        flash(f"{f.get('old')}'s colour on the till is saved.", "ok")
+    elif act == "parent":
+        p = cats.set_parent(db, f.get("old"), f.get("parent"))
+        audit(db, "category_parent", f"{f.get('old')} -> {p or 'main'}")
+        flash(f"{f.get('old')} is now under {p}." if p else f"{f.get('old')} is now a main category.", "ok")
     elif act == "remove":
-        moved, to = cats.remove(db, f.get("old"), f.get("move_to") or None)
+        moved, to = cats.remove(db, f.get("old"), f.get("move_to") or None, f.get("children_to") or None)
         audit(db, "category_remove", f"{f.get('old')} -> {to or '-'} ({moved} products)")
         flash(f"Category {f.get('old')} removed." + (f" {moved} product{'s' if moved != 1 else ''} moved to {to}." if moved else ""), "ok")
     else:
         abort(400)
     return redirect(url_for("inventory.categories"))
+
+
+@bp.route("/categories/sort", methods=["GET", "POST"])
+def categories_sort():
+    """The order of one category's products on the till: drag them (or Up/Down), A to Z, or Reset (by name)."""
+    db = get_db()
+    from .. import categories as cats
+    name = request.values.get("c", "")
+    c = next((x for x in cats.all_categories(db) if x["name"].lower() == name.strip().lower()), None)
+    if not c:
+        abort(404)
+    if request.method == "POST":
+        return _save_item_order(c["name"])
+    return render_template("inventory/categories_sort.html", cat=c, rows=cats.items_in(db, c["name"]))
+
+
+@guarded
+def _save_item_order(name):
+    db = get_db()
+    from .. import categories as cats
+    if request.form.get("action") == "reset":
+        cats.reset_item_order(db, name)
+        audit(db, "category_items_order", f"{name} reset")
+        flash(f"{name}'s products are back in A to Z order on the till.", "ok")
+    else:
+        cats.set_item_order(db, name, (request.form.get("ids") or "").split(","))
+        audit(db, "category_items_order", name)
+        flash(f"The order of {name}'s products on the till is saved.", "ok")
+    return redirect(url_for("inventory.categories_sort", c=name))
 
 
 @bp.route("/<int:iid>")
