@@ -167,6 +167,8 @@ def ensure_schema(db):
     # return is linked to the new sale it paid towards (and the new sale to the receipt it exchanged)
     _add(db, "pos_refunds", (("written_off", "TEXT"), ("exchange_sale_id", "INTEGER REFERENCES pos_sales(id)")))
     _add(db, "pos_sales", (("exchanged_from", "INTEGER REFERENCES pos_sales(id)"),))
+    # ---- 2.14.1: a void's reason, when and who, on the sale itself (also in pos_approvals and the audit trail)
+    _add(db, "pos_sales", (("void_reason", "TEXT"), ("voided_at", "TEXT"), ("voided_by", "INTEGER REFERENCES users(id)")))
     # ---- 2.12.0: store credit (riyeser/views/pos_credit.py). A voucher is what the shop owes the customer: issued by a
     # refund (or a return without a receipt) and spent at the till, in part or all at once. Its balance is always
     # its amount less what has been spent; the Store Credit Owed account holds the total of all balances.

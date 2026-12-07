@@ -67,12 +67,12 @@ def test_a_faulty_return_is_refunded_but_not_put_back_on_the_shelf(till):
     lid = line_of(s, sid)
     on_hand, cogs, adj = stock(s, s["tea"]), balance(s, "cogs"), balance(s, "stock_adjust")
     # one good tea back on the shelf
-    r = c.post(f"/pos/sale/{sid}/refund", json={"lines": {str(lid): 1}, "method": "cash", "till_id": 1}).get_json()
+    r = c.post(f"/pos/sale/{sid}/refund", json={"reason": "Faulty item", "lines": {str(lid): 1}, "method": "cash", "till_id": 1}).get_json()
     assert r["ok"] and r["amount"] == TEA and r["written_off"] == {}
     assert stock(s, s["tea"]) == on_hand + 1
     assert balance(s, "cogs") == cogs - TEA_COST                       # its cost comes back off cost of sales
     # one faulty tea: refunded in full, but not restocked, and its cost is written off
-    r = c.post(f"/pos/sale/{sid}/refund", json={"lines": {str(lid): 1}, "restock": {str(lid): False},
+    r = c.post(f"/pos/sale/{sid}/refund", json={"reason": "Faulty item", "lines": {str(lid): 1}, "restock": {str(lid): False},
                                                 "method": "cash", "till_id": 1}).get_json()
     assert r["ok"] and r["amount"] == TEA and r["written_off"] == {str(lid): 1}
     assert stock(s, s["tea"]) == on_hand + 1                           # unchanged: it isn't on the shelf
@@ -81,7 +81,7 @@ def test_a_faulty_return_is_refunded_but_not_put_back_on_the_shelf(till):
     ref = q(s, "SELECT * FROM pos_refunds ORDER BY id DESC LIMIT 1")[0]
     assert json.loads(ref["written_off"]) == {str(lid): 1}
     # the third: nothing left to refund after it
-    assert c.post(f"/pos/sale/{sid}/refund", json={"lines": {str(lid): 2}, "method": "cash", "till_id": 1}
+    assert c.post(f"/pos/sale/{sid}/refund", json={"reason": "Faulty item", "lines": {str(lid): 2}, "method": "cash", "till_id": 1}
                   ).status_code == 400
     lines = c.get(f"/pos/sale/{sid}/lines").get_json()["lines"]
     assert lines[0]["left"] == 1 and lines[0]["stocked"] is True
@@ -97,7 +97,7 @@ def test_a_faulty_non_stock_item_is_just_refunded(till):
     sid = cash_sale(c, [{"item_id": scone, "qty": 1}])["sale_id"]
     lid = line_of(s, sid)
     assert c.get(f"/pos/sale/{sid}/lines").get_json()["lines"][0]["stocked"] is False
-    r = c.post(f"/pos/sale/{sid}/refund", json={"lines": {str(lid): 1}, "restock": {str(lid): False},
+    r = c.post(f"/pos/sale/{sid}/refund", json={"reason": "Faulty item", "lines": {str(lid): 1}, "restock": {str(lid): False},
                                                 "method": "cash", "till_id": 1}).get_json()
     assert r["ok"] and r["written_off"] == {}
     books_ok(s)

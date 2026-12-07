@@ -34,7 +34,7 @@ def _mode_lock():
     if why:
         if request.path.endswith(".json") or request.method == "POST":
             return jsonify(ok=False, error=why), 403
-        return why, 403
+        return redirect(url_for("pos.register"))   # 2.14.1: a page opened directly goes quietly to the till
 COOKIE = "riyeser_kds"
 DEFAULTS = {"amber": 8, "red": 15, "lan": False}
 PAIR_MINUTES = 10

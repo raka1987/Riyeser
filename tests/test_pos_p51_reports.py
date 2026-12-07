@@ -165,8 +165,9 @@ def test_stock_reports_movements_transfers_stocktake_and_overrides(nz):
     # an override
     with nz["app"].app_context():
         db = get_db()
+        from riyeser.biz_time import stamp   # stamped as the program stamps it: on the business's clock
         db.execute("INSERT INTO stock_overrides (item_id, location_id, qty, on_hand, reason, source, ref, requested_by,"
-                   " approved_by) VALUES (?,?,3,1,'Count is wrong','Till sale','S-1',1,1)", (nz["w"], main))
+                   " approved_by, created_at) VALUES (?,?,3,1,'Count is wrong','Till sale','S-1',1,1,?)", (nz["w"], main, stamp(db)))
         db.commit()
     p = c.get(f"/pos/insights/overrides?start={day}&end={day}").get_data(as_text=True)
     assert "Count is wrong" in p and "1 override" in p

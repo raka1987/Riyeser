@@ -147,8 +147,9 @@ def approve(db, sid, user):
     for ms, entry, lid in adjusted:   # before the stocktake is approved (then its lines are locked)
         db.execute("UPDATE stocktake_lines SET moved_since=?, entry_id=? WHERE id=?", (ms, entry, lid))
     settle_stock_rounding(db, st["date"], "stocktake")   # a stocktake also clears leftover cents
-    db.execute("UPDATE stocktakes SET status='approved', approved_by=?, approved_at=datetime('now','localtime')"
-               " WHERE id=? AND status='submitted'", (user["id"], sid))
+    from .biz_time import stamp   # on the business's own clock, so the stocktake report counts it on that day
+    db.execute("UPDATE stocktakes SET status='approved', approved_by=?, approved_at=?"
+               " WHERE id=? AND status='submitted'", (user["id"], stamp(db), sid))
     audit(db, "stocktake_approve", f"#{sid}: {n} adjustments")
     return n
 

@@ -366,3 +366,10 @@ body.picker .side,body.picker .top,body.picker .scrim{display:none!important}bod
 /* Phase 5: Option 1 program icons in the header and on sign-in (the tile is the icon itself: no gradient, no letters) */
 .brand img.logo-i, .login img.logo-i, img.logo.logo-i { background: none !important; box-shadow: none; padding: 0; object-fit: contain; border-radius: 10px; }
 .brand img.logo-i::after { display: none; }
+/* Help → Updates: the Help menu in the top bar, with a small dot while Riyeser Central has an update ready */
+.top .helpmenu>summary.tlink{padding:6px 4px}
+.top .helpmenu .dd{min-width:230px}
+.updot{position:relative}
+.updot::after{content:"";position:absolute;top:2px;right:-6px;width:8px;height:8px;border-radius:50%;background:var(--brand);box-shadow:0 0 0 2px #fff}
+.av.updot::after{top:0;right:0}
+.updot-i{display:inline-block;width:7px;height:7px;margin-left:8px;border-radius:50%;background:var(--brand);vertical-align:middle}

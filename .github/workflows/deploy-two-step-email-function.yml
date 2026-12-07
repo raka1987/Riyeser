@@ -1,0 +1,101 @@
+name: Deploy two-step email function
+
+# The "two-step-email" Edge Function (supabase/functions/two-step-email): "Can't use your app? Email me a code" for
+# two-step sign-in, sent at once (the HQ jobs' email outbox only goes every 10 minutes). The database decides who may
+# have a code (team-chat.sql, "Easier two-step", on module/desk-assistant); this function only sends it.
+# Runs only when started by hand (Actions -> Deploy two-step email function -> Run workflow).
+#
+# Order: 1. "Update the Riyeser Link database" (team-chat.sql with the two_step_* functions, branch module/desk-assistant),
+# 2. this, with "Switch email codes on" ticked once the test email arrives, 3. the website (Link Chat shows the option).
+#
+# GitHub secrets: SUPABASE_ACCESS_TOKEN (the same one the other functions use), and the sender, the same secrets the HQ
+# jobs use for email: RESEND_API_KEY + EMAIL_FROM, or SMTP_USER + SMTP_PASSWORD (optional variables SMTP_HOST, SMTP_PORT).
+# They are copied to the function's own secrets; never printed. TEAM_DB_URL (the nightly backups' secret) only for "Switch on".
+on:
+  workflow_dispatch:
+    inputs:
+      switch_on:
+        description: "Switch email codes on in Riyeser (only once a sender is set up and you've seen one arrive)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency: { group: deploy-two-step-email-function, cancel-in-progress: false }
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      PROJECT_REF: goaugynxeatzqzifpoes   # public (it's in riyeser.com/link/config.js)
+      RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+      EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
+      SMTP_USER: ${{ secrets.SMTP_USER }}
+      SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+      SMTP_HOST: ${{ vars.SMTP_HOST }}
+      SMTP_PORT: ${{ vars.SMTP_PORT }}
+    steps:
+      - name: Is it set up?
+        id: ready
+        run: |
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
+            echo "Not set up yet: add the GitHub secret **SUPABASE_ACCESS_TOKEN**, then run this again." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "go=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=yes" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.ready.outputs.go == 'yes'
+      - uses: denoland/setup-deno@v2
+        if: steps.ready.outputs.go == 'yes'
+        with: { deno-version: v2.x }
+      - name: Test the function (a pretend database, Resend and mailbox)
+        if: steps.ready.outputs.go == 'yes'
+        run: deno test --allow-env --allow-read --allow-net supabase/functions/two-step-email
+      - uses: supabase/setup-cli@v1
+        if: steps.ready.outputs.go == 'yes'
+        with: { version: latest }
+      - name: The sender (copied to the function's secrets, never printed)
+        if: steps.ready.outputs.go == 'yes'
+        run: |
+          set -euo pipefail
+          f="$RUNNER_TEMP/fn.env"; : > "$f"; chmod 600 "$f"
+          if [ -n "$RESEND_API_KEY" ] && [ -n "$EMAIL_FROM" ]; then printf 'RESEND_API_KEY=%s\nEMAIL_FROM=%s\n' "$RESEND_API_KEY" "$EMAIL_FROM" >> "$f"; echo "Sender: Resend"
+          elif [ -n "$SMTP_USER" ] && [ -n "$SMTP_PASSWORD" ]; then
+            printf 'SMTP_USER=%s\nSMTP_PASSWORD=%s\n' "$SMTP_USER" "$SMTP_PASSWORD" >> "$f"
+            [ -n "$SMTP_HOST" ] && printf 'SMTP_HOST=%s\n' "$SMTP_HOST" >> "$f"
+            [ -n "$SMTP_PORT" ] && printf 'SMTP_PORT=%s\n' "$SMTP_PORT" >> "$f"
+            [ -n "$EMAIL_FROM" ] && printf 'EMAIL_FROM=%s\n' "$EMAIL_FROM" >> "$f"
+            echo "Sender: the mailbox over SMTP"
+          else echo "::warning::No sender yet: add RESEND_API_KEY + EMAIL_FROM, or SMTP_USER + SMTP_PASSWORD. The function answers 'not set up yet' until then."; fi
+          if [ -s "$f" ]; then supabase secrets set --yes --env-file "$f" --project-ref "$PROJECT_REF" > /dev/null; fi
+          rm -f "$f"
+      - name: Deploy the function
+        if: steps.ready.outputs.go == 'yes'
+        run: supabase functions deploy two-step-email --yes --project-ref "$PROJECT_REF"
+      - name: Check it answers
+        if: steps.ready.outputs.go == 'yes'
+        id: ping
+        run: |
+          set -euo pipefail
+          base="https://$PROJECT_REF.supabase.co/functions/v1/two-step-email"
+          for i in $(seq 1 12); do if curl -sf "$base/ping" -o "$RUNNER_TEMP/ping.json"; then break; fi; sleep 5; done
+          sender=$(node -e "const p=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'));if(!p.ok)process.exit(1);process.stdout.write(String(p.sender||''))" "$RUNNER_TEMP/ping.json")
+          echo "sender=$sender" >> "$GITHUB_OUTPUT"
+          st=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$base/send")
+          echo "Without a sign-in: HTTP $st (401 expected)"; [ "$st" = 401 ] || { echo "::error::It should refuse without a sign-in"; exit 1; }
+          echo "### The two-step email function is live (sender: ${sender:-none yet})" >> "$GITHUB_STEP_SUMMARY"
+      - name: Switch email codes on in Riyeser
+        if: steps.ready.outputs.go == 'yes' && inputs.switch_on
+        env:
+          DB_URL: ${{ secrets.TEAM_DB_URL }}
+          SENDER: ${{ steps.ping.outputs.sender }}
+        run: |
+          set -euo pipefail
+          [ -n "$SENDER" ] || { echo "::error::No sender is set up, so email codes stay off."; exit 1; }
+          [ -n "$DB_URL" ] || { echo "::error::Add the TEAM_DB_URL secret, or run the line in docs/security/easier-two-step.md in Supabase's SQL Editor."; exit 1; }
+          command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client >/dev/null; }
+          psql "$DB_URL" -X -q -v ON_ERROR_STOP=1 -c "insert into public.hq_settings (key, value) values ('two_step.email', 'on') on conflict (key) do update set value = 'on'"
+          echo "Email codes are on: Link Chat and Riyeser Central offer \"Email me a code\" (where the business allows it)." | tee -a "$GITHUB_STEP_SUMMARY"

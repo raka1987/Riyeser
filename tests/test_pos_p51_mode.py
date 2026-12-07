@@ -61,7 +61,7 @@ def test_open_tables_are_closed_first_and_retail_refuses_restaurant_pages(nz):
                                       "lines": [{"item_id": nz["w"], "qty": 1}]}).status_code == 403
     assert a.post("/pos/order", json={"lines": [{"item_id": nz["w"], "qty": 1}], "kitchen": True}).status_code == 403
     assert a.get("/pos/tables").status_code == 302
-    assert a.get("/kds/").status_code == 403 and a.get("/kds/tickets.json").status_code == 403
+    assert a.get("/kds/").status_code == 302 and a.get("/kds/tickets.json").status_code == 403   # 2.14.1: quietly to the till
     assert a.get("/pos/ready.json").get_json() == {"ok": True, "ready": []}
     # a held retail sale still works, and the old order is kept
     assert a.post("/pos/order", json={"lines": [{"item_id": nz["w"], "qty": 1}]}).status_code == 200

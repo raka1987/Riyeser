@@ -224,6 +224,8 @@ def _save_transfer(tid):
             number = f"TR{n:05d}"
         tid = db.execute("INSERT INTO stock_transfers (number, from_id, to_id, note, created_by) VALUES (?,?,?,?,?)",
                          (number, src, dst, note, g.user["id"])).lastrowid
+        from ..biz_time import restamp
+        restamp(db, "stock_transfers", tid)   # made on the business's day (the transfer report counts it there)
     for iid, qty in lines:
         db.execute("INSERT INTO stock_transfer_lines (transfer_id, item_id, qty) VALUES (?,?,?)", (tid, iid, qty))
     t = _transfer(db, tid)

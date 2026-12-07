@@ -1,0 +1,50 @@
+{% extends "base.html" %}{% block title %}Multi-shop{% endblock %}
+{% block content %}
+<style>
+.ms-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.ms-kv{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line,#e2e8f0)}
+.ms-kv:last-child{border-bottom:0}.ms-kv span{color:var(--muted,#64748b)}.ms-kv b{text-align:right}
+.ms-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-weight:600;font-size:13px}
+.ms-chip i{width:8px;height:8px;border-radius:50%;background:currentColor}
+.ms-chip.ok{background:#e7f6ec;color:#137a3d}.ms-chip.warn{background:#fff4e2;color:#a15c00}.ms-chip.bad{background:#fdecec;color:#b42318}.ms-chip.off{background:#eef2f7;color:#475569}
+.ms-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.ms-tbl td.n,.ms-tbl th.n{text-align:right}.ms-scroll{overflow-x:auto}.ms-tbl td,.ms-tbl th{white-space:nowrap}
+@media (max-width:800px){.ms-grid{grid-template-columns:minmax(0,1fr)}.ms-hide-s{display:none}}
+</style>
+<div class="head"><div><h1>Multi-shop</h1><p class="sub">Which shop this company file belongs to, and what it sends to Riyeser online.</p></div></div>
+{% if not site %}
+<div class="card"><h3>This company file isn't joined to a shop</h3>
+<p class="muted">It works on its own, exactly as before: nothing is sent anywhere. To make it one of your shops, an owner or admin opens
+<b>Riyeser Central → Control centre → Shops → Shops &amp; PCs</b> on this PC and chooses which shop it is in and what it does (a till, the shop's office, or head office).</p>
+{% if st.waiting %}<p class="flash warn">{{ st.waiting }} event{{ '' if st.waiting == 1 else 's' }} from before are kept here and will be sent if this PC joins a shop again.</p>{% endif %}</div>
+{% else %}
+{% set tone = {'up_to_date': 'ok', 'sending': 'warn', 'offline': 'warn', 'paused': 'off', 'problem': 'bad'}[st.state] %}
+<div class="ms-grid">
+<div class="card"><h3>This shop</h3>
+<div class="ms-kv"><span>Shop</span><b>{{ site.name or '—' }}{% if site.code %} ({{ site.code }}){% endif %}</b></div>
+<div class="ms-kv"><span>What it is</span><b>{{ {'shop': 'A shop', 'warehouse': 'The warehouse', 'head_office': 'Head office'}[site.role] }}</b></div>
+<div class="ms-kv"><span>This PC</span><b>{{ {'till': 'A till', 'shop_office': 'The shop’s office', 'head_office': 'Head office'}.get(site.device_role, 'A till') }}</b></div>
+<div class="ms-kv"><span>The day ends</span><b>{{ 'At midnight' if site.day_end == 'midnight' else 'When the till is closed' }}</b></div>
+<div class="ms-kv"><span>Time zone</span><b>{{ site.timezone or 'This PC’s clock' }}</b></div>
+<div class="ms-kv"><span>Joined</span><b>{{ ('Linked by code, accepted by head office' if st.joined_how == 'code' else 'Collected its shop and key by itself' if st.joined_how == 'collected' else 'From this PC') }}{% if site.joined_at %} · {{ site.joined_at[:16] }}{% endif %}</b></div>
+<div class="ms-kv"><span>The group</span><b>{{ 'Separate companies' if site.structure == 'separate_companies' else 'One company (one set of books)' }}</b></div>
+<p class="muted small" style="margin-top:10px">These are set in the Control centre (Shops → Shops &amp; PCs) by the owner or someone allowed to, and Riyeser online keeps them the same on every PC.</p></div>
+<div class="card"><h3>Sending to Riyeser online</h3>
+<p><span class="ms-chip {{ tone }}"><i></i>{{ st.text }}</span></p>
+<div class="ms-kv"><span>Waiting to send</span><b>{{ st.waiting }} ({{ st.sales_waiting }} sale{{ '' if st.sales_waiting == 1 else 's' }})</b></div>
+<div class="ms-kv"><span>Last sent</span><b>{{ st.last_ok or 'Not yet' }}</b></div>
+{% if st.problem %}<div class="ms-kv"><span>Last problem</span><b>{{ "No internet, or Riyeser online didn’t answer" if st.state == "offline" else st.problem }}</b></div>{% endif %}
+{% if st.refused %}<p class="flash warn">{{ st.refused }} event{{ '' if st.refused == 1 else 's' }} were turned down by Riyeser online. They are kept here; the Control centre's Sync page says why.</p>{% endif %}
+<p class="muted small">Sales never wait for this: the till sells with or without internet, and each sale is sent once when the internet is back.</p>
+<form method="post" class="ms-acts"><button class="btn" name="do" value="send">Send now</button>
+{% if paused %}<button class="btn" name="do" value="resume">Start sending again</button>{% else %}<button class="btn" name="do" value="pause">Pause sending</button>{% endif %}
+<button class="btn danger" name="do" value="leave" onclick="return confirm('Stop this PC sending to Riyeser online? Anything not sent yet stays here.')">Stop this PC sending</button></form></div>
+</div>
+<div class="card"><h3>The latest events</h3>
+<div class="ms-scroll"><table class="ms-tbl"><thead><tr><th class="n ms-hide-s">No.</th><th>What</th><th>When</th><th class="ms-hide-s">Counts on</th><th>Status</th></tr></thead><tbody>
+{% for r in recent %}<tr><td class="n ms-hide-s">{{ r.seq }}</td><td>{{ kinds.get(r.kind, r.kind) }}</td><td>{{ r.occurred_at[:16] }}</td><td class="ms-hide-s">{{ r.business_date }}</td>
+<td>{% if r.acked_at %}<span class="ms-chip ok"><i></i>Sent</span>{% elif r.refused %}<span class="ms-chip bad" title="{{ r.refused }}"><i></i>Turned down</span>{% else %}<span class="ms-chip warn"><i></i>Waiting{% if r.tries %} · tried {{ r.tries }}×{% endif %}</span>{% endif %}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">Nothing yet. Each sale, refund, void and till close is added here.</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% endif %}
+{% endblock %}
