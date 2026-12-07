@@ -193,6 +193,10 @@ create or replace function public.two_step_optional_ok(ws uuid) returns boolean
 -- two-step rules always need this; a trusted device or an emailed code never stands in for it.
 create or replace function public.mfa_strict() returns boolean
   language sql stable as $$ select coalesce(auth.jwt() ->> 'aal', 'aal1') = 'aal2' $$;
+-- Riyeser HQ staff: always a real authenticator-app code, whatever the customers' two-step switch says
+-- ("Two-step sign-in off for customers", 7 Dec 2026, further down redefines mfa_strict() for customers only).
+create or replace function public.mfa_strict_hq() returns boolean
+  language sql stable as $$ select coalesce(auth.jwt() ->> 'aal', 'aal1') = 'aal2' $$;
 -- Two-step sign-in passed for everyday management: a real code, or this sign-in unlocked by a trusted device (inside the
 -- business's window), a backup code or an emailed code.
 create or replace function public.mfa_ok() returns boolean
@@ -1134,7 +1138,7 @@ revoke all on function public.staff_session_ended() from public, anon, authentic
 -- Staff role for this session, only after two-step sign-in and while the HQ session lasts. null = not HQ staff.
 create or replace function public.hq_role() returns text
   language sql stable security definer set search_path = public as $$
-  select role from hq_staff where user_id = auth.uid() and active and public.mfa_strict() and public.staff_session_ended() is null
+  select role from hq_staff where user_id = auth.uid() and active and public.mfa_strict_hq() and public.staff_session_ended() is null
 $$;
 -- Permissions. Every HQ function checks one (or one of several) with hq_need; the website only hides buttons.
 create or replace function public.hq_all_perms() returns text[] language sql immutable as $$
@@ -1212,7 +1216,7 @@ create or replace function public.hq_staff_perms(uid uuid) returns text[]
 $$;
 create or replace function public.hq_perms() returns text[]
   language sql stable security definer set search_path = public as $$
-  select case when public.mfa_strict() then public.hq_staff_perms(auth.uid()) end
+  select case when public.mfa_strict_hq() then public.hq_staff_perms(auth.uid()) end
 $$;
 create or replace function public.hq_can(perm text) returns boolean
   language sql stable security definer set search_path = public as $$ select coalesce(perm = any(public.hq_perms()), false) $$;
@@ -1222,7 +1226,7 @@ create or replace function public.hq_need(roles text[]) returns void
   language plpgsql stable security definer set search_path = public as $$
 begin
   if hq_role() is null then
-    if public.mfa_strict() and public.staff_session_ended() is not null and exists (select 1 from hq_staff where user_id = auth.uid() and active) then
+    if public.mfa_strict_hq() and public.staff_session_ended() is not null and exists (select 1 from hq_staff where user_id = auth.uid() and active) then
       raise exception 'Your HQ session has ended (30 minutes without activity, or 12 hours since you signed in). Sign in again.'; end if;
     raise exception 'Riyeser HQ is for Riyeser staff, signed in with two-step sign-in.'; end if;
   if not coalesce(hq_perms() && roles, false) then raise exception 'Your HQ role can''t do that.'; end if;
@@ -1335,7 +1339,7 @@ revoke all on function public.hq_never_perms(), public.hq_is_never_perm(text), p
 -- Who am I in HQ (also tells the website whether two-step sign-in is still needed)
 create or replace function public.hq_me() returns json
   language sql stable security definer set search_path = public as $$
-  select json_build_object('role', s.role, 'name', s.display_name, 'active', s.active, 'two_step', public.mfa_strict(),
+  select json_build_object('role', s.role, 'name', s.display_name, 'active', s.active, 'two_step', public.mfa_strict_hq(),
     'perms', case when s.active then public.hq_staff_perms(s.user_id) end,
     'role_name', (select r.name from hq_roles r where r.key = s.role), 'customised', cardinality(s.perms_add) + cardinality(s.perms_remove) > 0, 'id', s.user_id)
   from hq_staff s where s.user_id = auth.uid()
@@ -11286,7 +11290,7 @@ create or replace function public.hq_touch() returns json
 declare j jsonb := auth.jwt(); sid text := nullif(j ->> 'session_id', ''); why text; signed timestamptz;
   idle numeric := hq_setting_num('hq.session_idle_minutes', 30); mx numeric := hq_setting_num('hq.session_max_hours', 12);
 begin
-  if not (public.mfa_strict() and exists (select 1 from hq_staff where user_id = auth.uid() and active)) then
+  if not (public.mfa_strict_hq() and exists (select 1 from hq_staff where user_id = auth.uid() and active)) then
     raise exception 'Riyeser HQ is for Riyeser staff, signed in with two-step sign-in.'; end if;
   why := public.staff_session_ended();
   if why is not null then return json_build_object('ok', false, 'ended', why, 'idle_minutes', idle, 'max_hours', mx); end if;
@@ -15488,6 +15492,28 @@ grant execute on function public.two_step_status(), public.two_step_trust_device
   public.two_step_policy_set(uuid, boolean, int, boolean, text), public.two_step_off() to authenticated;
 -- the two-step-email Edge Function (service role) only
 grant execute on function public.two_step_email_issue(bigint), public.two_step_email_sent(bigint, boolean) to service_role;
+
+-- ---------------------------------------------------------------- Two-step sign-in off for customers (owner, 7 Dec 2026)
+-- "Kill all two-step sign-in for now on all products; we can revisit this after." One switch, in hq_settings:
+--   'two_step.customers' = 'off' (the default, also when there's no row): no customer is asked for, or needs, a two-step
+--   code anywhere: management, the Control centre, billing cancel, refund requests, owner level, the sign-in rules.
+--   'on': exactly the rules before (aal2, or a trusted device / backup / emailed code where those count).
+-- Riyeser HQ is not affected: hq_role(), hq_need(), hq_perms(), hq_me() and the HQ session check use mfa_strict_hq(),
+-- a real app code, always. Nothing is deleted: authenticators, backup codes and trusted devices stay, ready for 'on'.
+-- Turn it back on (SQL editor): update hq_settings set value = 'on' where key = 'two_step.customers';
+-- Tests: test/two-step-off-test.sql (and two-step-test.sql / rules-test.sql, which turn it 'on' to test the old rules).
+insert into public.hq_settings (key, value) values ('two_step.customers', 'off') on conflict (key) do nothing;
+-- Is two-step sign-in asked of customers right now? The apps ask this (also before signing in) before showing a code
+-- screen. It says nothing about any person or business: only the switch.
+create or replace function public.two_step_required() returns boolean
+  language sql stable security definer set search_path = public as $$
+  select coalesce((select value from hq_settings where key = 'two_step.customers') = 'on', false) $$;
+revoke all on function public.two_step_required() from public;
+grant execute on function public.two_step_required() to anon, authenticated;
+-- Customers: a real code, or none needed while the switch is off. mfa_ok(), two_step_recovery_ok(), is_admin() and
+-- is_owner() build on this, so every customer check follows the switch. Riyeser HQ uses mfa_strict_hq() instead.
+create or replace function public.mfa_strict() returns boolean
+  language sql stable as $$ select public.mfa_strict_hq() or not public.two_step_required() $$;
 
 -- ============================================================================ Joining with a code always needs approval
 -- Owner's decision (5 Dec 2026): nobody joins a business by typing a code alone. Every code (a branch code like

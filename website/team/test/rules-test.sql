@@ -1,4 +1,7 @@
 \set ON_ERROR_STOP on
+-- These tests check the two-step rules as they are when they're on: hq_settings 'two_step.customers' = 'on'
+-- (owner, 7 Dec 2026: off for customers by default; two-step-off-test.sql checks 'off').
+update public.hq_settings set value = 'on' where key = 'two_step.customers';
 -- Signed in with two-step sign-in (aal2) unless a test says otherwise.
 create function pg_temp.as_user(u text) returns void language plpgsql as $$ begin
   perform set_config('request.jwt.claim.sub', u, false);

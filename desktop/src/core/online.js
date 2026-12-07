@@ -147,13 +147,22 @@ class Online {
     // S11: an account with two-step sign-in turned on (a verified authenticator app) isn't signed in until its code
     // is checked. The password-only session (AAL1) is held in memory only, never saved, until verifyCode().
     const factor = mfaFactor(r && r.user);
-    if (factor) {
+    // Two-step sign-in off for customers (owner, 7 Dec 2026): Riyeser's switch (two_step_required) says no code is
+    // needed, so the password-only sign-in is kept even when the account has an authenticator app.
+    if (factor && !(await this.twoStepOff(r))) {
       this.pendingMfa = { session: r, factorId: factor.id, email, at: Date.now() };
       this.setSession(null);
       return { email, needsCode: true };
     }
     this.pendingMfa = null;
     this.setSession(r); return { email };
+  }
+  /** Is two-step sign-in off for customers (team-chat.sql two_step_required() = false)? No answer, or an older database: no. */
+  async twoStepOff(session) {
+    try {
+      const v = await this.call('/rest/v1/rpc/two_step_required', { method: 'POST', auth: false, headers: { Authorization: `Bearer ${session.access_token}` }, body: {} });
+      return v === false;
+    } catch { return false; }
   }
   /**
    * The second step: the 6-digit code from the authenticator app (Supabase mfa.challenge then mfa.verify, by REST).
