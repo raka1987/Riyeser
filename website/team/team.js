@@ -169,7 +169,10 @@
           accessPersonSave: ['access_person_save', { ws, person: a.id, role: a.role, exceptions: a.exceptions || {}, all_shops: !!a.allShops, site_ids: a.sites || [], programs: a.programs, why: a.why }],
           linkCodeNew: ['site_link_code_new', { ws, site: a.site, why: a.why }],
           linkDecide: ['link_request_decide', { ws, request: a.id, accept: !!a.accept, matching: a.accept ? a.matching : null, reason: a.accept ? null : a.reason }],
-          linkSettingsSave: ['link_settings_save', { ws, password_on: !!a.passwordOn, password: a.password || null, why: a.why }] }[name];
+          linkSettingsSave: ['link_settings_save', { ws, password_on: !!a.passwordOn, password: a.password || null, why: a.why }],
+          // invite codes (7 Dec 2026): a one-time code for one branch; emailed with the code itself (only its hash is kept online)
+          linkInviteNew: ['link_invite_new', { ws, site: a.site, email: a.email || null }], linkInviteEmail: ['link_invite_email', { ws, invite: a.id, code: a.code, email: a.email }],
+          linkInviteCancel: ['link_invite_cancel', { ws, invite: a.id }] }[name];
         if (!map) throw new Error('The Control centre can’t do that from here.');
         const r = ok(await sb.rpc(map[0], map[1]));
         return name === 'pcJoin' ? { handedOver: false, collects: true, site: r && r.site } : r; },
@@ -3678,7 +3681,7 @@
       api: { setAccess: (f) => api.setAccess(S.team.id, f.id, f.job, f.admin, f.branches), removePerson: (f) => api.removePerson(S.team.id, f.id),
         decideJoin: (f) => api.decideJoin(f.id, !!f.approve, f.job, !!f.admin, f.branches || []), removePc: (f) => api.unlinkDevice(f.id),
         personInvite: (f) => api.personInvite(S.team.id, f), personInviteCancel: (f) => api.personInviteCancel(f.id), personInviteEmail: api.personInviteEmail ? (f) => api.personInviteEmail(S.team.id, f) : null, personInviteResend: (f) => api.personInviteResend(f.id, f.send),
-        ...Object.fromEntries(['shopsAck', 'siteSave', 'groupSave', 'pcJoin', 'pcLeave', 'accessRoleSave', 'accessPersonSave', 'linkCodeNew', 'linkDecide', 'linkSettingsSave'].map((n) => [n, (f) => api.shopsAct(S.team.id, n, f)])), setPersonAccess: (f) => api.setPersonAccess(S.team.id, f.id, f.programs, f.levels),
+        ...Object.fromEntries(['shopsAck', 'siteSave', 'groupSave', 'pcJoin', 'pcLeave', 'accessRoleSave', 'accessPersonSave', 'linkCodeNew', 'linkDecide', 'linkSettingsSave', 'linkInviteNew', 'linkInviteEmail', 'linkInviteCancel'].map((n) => [n, (f) => api.shopsAct(S.team.id, n, f)])), setPersonAccess: (f) => api.setPersonAccess(S.team.id, f.id, f.programs, f.levels),
         twoStepPolicySave: async (f) => { await api.tsPolicySet(S.team.id, f); await Promise.all([tsPolicyLoad(), tsLoad()]); }, twoStepSeen: (f) => api.tsAlertSeen(S.team.id, f.id) },
       async own(name, data) {
         if (!Mgmt.open()) { renderMain(); return true; }

@@ -1478,6 +1478,7 @@
       return `<section class="cc-panel cc-lk-card${hq ? ' cc-lk-hq' : ''}" aria-label="${esc(s.name)}">
         <div class="cc-lk-top"><span class="cc-lk-name">${swatch(hq ? 'var(--cc-text)' : colourOf(sh, s.id))}<b>${esc(s.name)}</b><small>${hq ? 'Head office · the number new PCs call first' : esc(KIND_WORDS[s.kind] || s.kind)}</small></span>${admin ? btn('Change', `data-cc-act="site-edit" data-id="${esc(s.id)}"`, 'sm s') : ''}</div>
         <div class="cc-lk-code">${code ? `<code>${esc(code)}</code><span class="cc-lk-acts">${btn('Copy', `data-cc-act="copy" data-text="${esc(code)}" data-what="link"`, 'sm s')}${btn('Show QR', `data-cc-act="link-qr" data-id="${esc(s.id)}"`, 'sm s')}${admin ? btn('Make a new code', `data-cc-act="link-new" data-id="${esc(s.id)}" data-name="${esc(s.name)}"`, 'sm s') : ''}</span>` : '<span class="cc-meta">No link code yet: Riyeser’s server makes one as soon as it has its next update.</span>'}</div>
+        <div class="cc-lk-inv">${btn('Invite a PC', `data-cc-act="link-invite" data-id="${esc(s.id)}" data-name="${esc(s.name)}"`, 'sm')}<small class="cc-meta">A one-time code you email or read out. No sign-in needed on the PC.</small></div>
         <div class="cc-lk-pcs">${pcs.map((d) => { const since = sinceOf(d.device_id); const fresh = since && (ctx.now || Date.now()) - new Date(since).getTime() < 864e5;
           return `<div class="cc-lk-pc"><i class="cc-dot ${d.collecting ? 'is-warn' : 'is-ok'}"></i><b>${esc(d.name)}</b><small>${esc(d.collecting ? 'Collecting its key' : pcWord(d, s.kind))}</small><span>${since ? `since ${esc(shortDay(since))}${fresh ? ' · new' : ''}` : ''}</span></div>`; }).join('')
           || `<p class="cc-meta cc-lk-none">No PCs yet. ${hq ? 'Give this code to a new PC: it rings head office, then says which branch it’s for.' : 'A new PC can ring head office, or this code, and ask for this branch.'}</p>`}</div></section>`; };
@@ -1500,15 +1501,20 @@
     const head = shopsHead(sh, ctx, state, 'Your shops, the warehouse and head office, and which PC is in which');
     if (!L) return { head, html: `<div class="cc-panel">${empty(model.shops && !ctx.admin ? 'Requests are for the owner and admins' : 'Requests aren’t ready yet', model.shops && !ctx.admin ? 'The owner, admins and anyone People → Access lets manage people see the PCs that ask to link.' : 'Riyeser’s server needs its next update first.')}</div>` };
     const rs = L.requests || [];
-    const rows = rs.map((r) => `<tr><td><b class="cc-lk-pcn">${esc(r.device_name)}</b><small class="cc-meta cc-lk-who">Asked by ${esc(firstName(r.asked_name))} in ${esc(r.program_name || progName(r.program))} · ${esc(whenLine(r.sent_at, now))}</small></td>
-      <td data-label="Branch">${esc(r.site_name)}</td><td data-label="It will be">${esc(linkKind(r))}</td><td data-label="Matching number"><b class="cc-lk-mono">${esc(r.matching)}</b></td>
+    const rows = rs.map((r) => `<tr><td><b class="cc-lk-pcn">${esc(r.device_name)}</b><small class="cc-meta cc-lk-who">${r.by_invite ? `With an invite code${r.asked_name && r.asked_name !== r.device_name ? ` (${esc(firstName(r.asked_name))})` : ''}` : `Asked by ${esc(firstName(r.asked_name))}`} in ${esc(r.program_name || progName(r.program))} · ${esc(whenLine(r.sent_at, now))}</small></td>
+      <td data-label="Branch">${esc(r.site_name)}</td><td data-label="It will be">${esc(linkKind(r))}</td><td data-label="Matching number">${r.by_invite ? '<span class="cc-meta">Ask the PC</span>' : `<b class="cc-lk-mono">${esc(r.matching)}</b>`}</td>
       <td class="cc-r cc-lk-btns">${btn('Decline…', `data-cc-act="link-decline" data-id="${esc(r.id)}"`, 'sm danger')}${btn('Accept', `data-cc-act="link-accept" data-id="${esc(r.id)}"`, 'sm')}</td></tr>`).join('');
     const recent = (L.recent || []).slice(0, 6);
+    const invs = (L.invites || []).slice(0, 10);
+    const invWord = { waiting: ['Waiting to be used', 'is-warn'], used: ['Used', 'is-ok'], cancelled: ['Cancelled', 'is-bad'], expired: ['Ran out (24 hours)', 'is-bad'] };
+    const invPanel = invs.length ? panel('Invite codes', invs.map((v) => { const w = invWord[v.status] || invWord.expired;
+      return `<div class="cc-li"><i class="cc-dot ${w[1]}"></i><div class="cc-t"><b>PC-…${esc(v.hint)} · ${esc(v.site_name)}</b><small>${esc(w[0])} · made by ${esc(v.made_name)} ${esc(whenLine(v.created_at, now))}${v.emailed_to ? ` · emailed to ${esc(v.emailed_to)}` : ''}</small></div>${v.status === 'waiting' ? btn('Cancel', `data-cc-act="link-invite-cancel" data-id="${esc(v.id)}"`, 'sm s') : ''}</div>`; }).join('')
+      + '<p class="cc-p cc-meta">Each code works once, for 24 hours. Only its last 4 characters are kept here.</p>') : '';
     const html = `${panel('', `<h2 class="cc-pt"><span>Requests to link</span>${pill(`${rs.length} waiting`)}</h2>
       ${rs.length ? `<div class="cc-tblwrap"><table class="cc-tbl cc-lk-req"><thead><tr><th>PC</th><th>Branch</th><th>It will be</th><th>Matching number</th><th aria-label="Accept or decline"></th></tr></thead><tbody>${rows}</tbody></table></div>`
         : empty('Nobody is waiting', 'When a new PC rings head office’s code and says which branch it’s for, it shows here (and under Needs you).')}
       <p class="cc-p cc-meta cc-lk-foot">Owners, admins, and anyone People → Access allows to manage people see these. If you don’t know a PC, decline it: it’s told plainly and nothing changes. Requests not answered in 7 days are dropped.</p>`)}
-      ${recent.length ? panel('Answered lately', recent.map((r) => `<div class="cc-li"><i class="cc-dot ${r.status === 'accepted' ? 'is-ok' : 'is-bad'}"></i><div class="cc-t"><b>${esc(r.device_name)}</b><small>${r.status === 'accepted' ? 'Accepted' : 'Declined'} by ${esc(r.decided_name || 'an admin')} · ${esc(whenLine(r.decided_at, now))}${r.reason ? ` · “${esc(r.reason)}”` : ''}</small></div></div>`).join('')) : ''}`;
+      ${invPanel}${recent.length ? panel('Answered lately', recent.map((r) => `<div class="cc-li"><i class="cc-dot ${r.status === 'accepted' ? 'is-ok' : 'is-bad'}"></i><div class="cc-t"><b>${esc(r.device_name)}</b><small>${r.status === 'accepted' ? 'Accepted' : 'Declined'} by ${esc(r.decided_name || 'an admin')} · ${esc(whenLine(r.decided_at, now))}${r.reason ? ` · “${esc(r.reason)}”` : ''}</small></div></div>`).join('')) : ''}`;
     return { head, html };
   }
   const firstName = (n) => String(n || '').trim().split(/\s+/)[0] || 'someone';
@@ -1520,7 +1526,21 @@
       return wrap(`<h2 id="cc-dlg-t" class="cc-dlg-c">${esc(s.kind === 'head_office' ? 'Head office’s' : `${s.name || 'The shop'}’s`)} link code</h2><p class="cc-p cc-meta cc-dlg-c">Scan it with the new PC’s camera, or type the code underneath.</p>
         <div class="cc-lk-qr">${svg || '<p class="cc-meta">The QR picture can’t be made here. Type the code instead.</p>'}</div><p class="cc-lk-big">${esc(code)}</p>
         <div class="cc-frow cc-dlg-btns cc-dlg-mid">${btn('Print', `data-cc-act="link-print" data-id="${esc(d.id)}"`, 's')}${btn('Done', 'data-cc-act="link-close"')}</div>`, 'Link code'); }
+    if (d.kind === 'invite') {
+      const v = d.res; const spoken = v ? String(v.code).replace(/-/g, '').split('').join(' ') : '';
+      return wrap(`<h2 id="cc-dlg-t">Invite a PC to ${esc(d.name || 'this branch')}</h2>
+        ${!v ? `<p class="cc-p cc-meta">${d.error ? '' : 'Making a one-time code…'}</p>` : `<p class="cc-p cc-meta">Give this code to the person at the new PC: copy it, email it, or read it out over the phone. On the PC: <b>Link to a shop → I have an invite code</b>.</p>
+        <p class="cc-lk-big" aria-label="${esc(spoken)}">${esc(v.code)}</p><p class="cc-p cc-meta cc-dlg-c">Works once, until ${esc(whenLine(v.expires_at))}. Then the PC shows 4 numbers: you type them in <b>Requests</b> to finish (that’s the pairing).</p>
+        <div class="cc-frow cc-dlg-c">${btn('Copy', `data-cc-act="copy" data-text="${esc(v.code)}" data-what="invite"`, 's')}</div>
+        <form data-cc-form="linkinvitemail" class="cc-form cc-frow"><label class="cc-f cc-grow"><span>Email it to</span><input name="email" type="email" maxlength="200" autocomplete="off" placeholder="manager@yourshop.com.au" value="${esc(d.email || '')}"></label><button class="cc-btn s"${d.busy ? ' disabled' : ''}>${d.busy ? 'Sending…' : 'Email it'}</button></form>
+        ${d.sent ? `<p class="cc-p" role="status">Emailed to ${esc(d.sent)}.</p>` : ''}`}
+        ${d.error ? `<p class="cc-err" role="alert">${esc(d.error)}</p>` : ''}<div class="cc-frow cc-dlg-btns cc-dlg-mid">${btn('Done', 'data-cc-act="link-close"')}</div>`, 'Invite a PC');
+    }
     const r = (L.requests || []).find((x) => x.id === d.id); if (!r) return '';
+    if (d.kind === 'accept' && r.by_invite) return wrap(`<form data-cc-form="linkpair" data-id="${esc(r.id)}"><h2 id="cc-dlg-t">Accept ${esc(r.device_name)}?</h2><p class="cc-p cc-meta">It used an invite code and becomes ${esc(linkKind(r) === 'A shop (till)' ? 'a till' : linkKind(r) === 'A shop (office)' ? 'the shop’s office PC' : linkKind(r).toLowerCase())} at ${esc(r.site_name)}.</p>
+      <label class="cc-f"><span>Type the 4 numbers the PC shows</span><input name="matching" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required placeholder="0000" class="cc-lk-mono"></label>
+      <p class="cc-p cc-meta">Ask the person at the PC to read them out. Only that PC knows them, so typing them proves it’s the right one.</p>
+      ${d.error ? `<p class="cc-err" role="alert">${esc(d.error)}</p>` : ''}<div class="cc-frow cc-dlg-btns">${btn('Not now', 'data-cc-act="link-close"', 's')}<button class="cc-btn"${d.busy ? ' disabled' : ''}>${d.busy ? 'Accepting…' : 'Accept'}</button></div></form>`, 'Accept a PC');
     if (d.kind === 'accept') return wrap(`<h2 id="cc-dlg-t">Accept ${esc(r.device_name)}?</h2><p class="cc-p cc-meta">It becomes ${esc(linkKind(r) === 'A shop (till)' ? 'a till' : linkKind(r) === 'A shop (office)' ? 'the shop’s office PC' : linkKind(r).toLowerCase())} at ${esc(r.site_name)}. Asked by ${esc(firstName(r.asked_name))} in ${esc(r.program_name || progName(r.program))} at ${esc(new Date(r.sent_at).toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit', hour12: false }))}.</p>
       <b class="cc-lk-h">Check the matching number</b><div class="cc-lk-match">${digits(r.matching, 'big')}<span class="cc-meta">The PC shows the same number. If you’re on the phone with ${esc(firstName(r.asked_name))}, ask them to read it out.</span></div>
       ${d.error ? `<p class="cc-err" role="alert">${esc(d.error)}</p>` : ''}<div class="cc-frow cc-dlg-btns">${btn('Not now', 'data-cc-act="link-close"', 's')}${btn(d.busy ? 'Accepting…' : 'The numbers match: accept', `data-cc-act="link-accept-ok" data-id="${esc(r.id)}" data-matching="${esc(r.matching)}"${d.busy ? ' disabled' : ''}`)}</div>`, 'Accept a PC');
@@ -1641,7 +1661,8 @@
   }
 
   /** Demo mode's Shops and Access changes, on the made-up data in memory (both hosts use it). d: { shops, accessControl, pcs }. */
-  const DEMO_SHOP_ACTS = ['shopsAck', 'siteSave', 'groupSave', 'pcJoin', 'pcLeave', 'accessRoleSave', 'accessPersonSave', 'linkCodeNew', 'linkDecide', 'linkSettingsSave'];
+  const DEMO_SHOP_ACTS = ['shopsAck', 'siteSave', 'groupSave', 'pcJoin', 'pcLeave', 'accessRoleSave', 'accessPersonSave', 'linkCodeNew', 'linkDecide', 'linkSettingsSave',
+    'linkInviteNew', 'linkInviteEmail', 'linkInviteCancel'];
   function demoShopsAct(d, name, args = {}, { me = '', now = Date.now() } = {}) {
     if (name === 'shopsAck') { d.shops.acks.push({ key: String(args.key || ''), at: new Date(now).toISOString() }); return true; }
     const why = () => { if (String(args.why || '').trim().length < 3) throw new Error('Say why, in a few words. It goes in the history.'); return String(args.why).trim(); };
@@ -1668,6 +1689,15 @@
         d.link.pcs.push({ device_id: r.device_id, site_id: r.site_id, since: new Date(now).toISOString(), asked_name: r.asked_name, accepted_name: who }); }
       return { status: args.accept ? 'accepted' : 'declined' }; }
     if (name === 'linkSettingsSave') { why(); d.link.settings.link_password = !!args.passwordOn; return d.link.settings; }
+    // invite codes in the demo: a made-up one-time code (24 hours), emailed or cancelled; the list keeps its last 4 characters only
+    if (name === 'linkInviteNew') { const s = d.shops.sites.find((x) => x.id === args.site); if (!s) throw new Error('That branch isn’t in this business.');
+      const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; const pick = () => Array.from({ length: 4 }, () => A[Math.floor(Math.random() * A.length)]).join('');
+      const code = `PC-${pick()}-${pick()}`; const v = { id: `inv-${now}-${Math.random().toString(36).slice(2, 6)}`, site_id: s.id, site_name: s.name, hint: code.slice(-4), made_name: ((d.accessControl.people || []).find((p) => p.user_id === me) || {}).name || 'Sam Carter',
+        by_hq: false, emailed_to: null, created_at: new Date(now).toISOString(), expires_at: new Date(now + 864e5).toISOString(), status: 'waiting' };
+      (d.link.invites = d.link.invites || []).unshift(v); return { id: v.id, code, hint: v.hint, site_id: s.id, site_name: s.name, expires_at: v.expires_at }; }
+    if (name === 'linkInviteEmail') { const v = (d.link.invites || []).find((x) => x.id === args.id); if (!v || v.status !== 'waiting') throw new Error('That invite code can’t be used any more. Make a new one.');
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(args.email || ''))) throw new Error('Type the email address to send it to.'); v.emailed_to = String(args.email); return { ok: true, emailed_to: v.emailed_to }; }
+    if (name === 'linkInviteCancel') { const v = (d.link.invites || []).find((x) => x.id === args.id); if (!v) throw new Error('That invite code isn’t this business’s.'); if (v.status === 'waiting') v.status = 'cancelled'; return v; }
     if (name === 'accessRoleSave') { if (args.role === 'owner') throw new Error('An owner can always do everything.'); why(); Object.assign(d.accessControl.roles[args.role], args.perms || {}); hist(`role.${args.role}`, null, args.perms); return true; }
     if (name === 'accessPersonSave') { const p = d.accessControl.people.find((x) => x.user_id === args.id); if (!p || p.member_role === 'owner') throw new Error('The business’s owner always has everything.');
       if (args.id === me) throw new Error('Nobody can give themselves more access. Ask an owner.');
@@ -1744,7 +1774,13 @@
       pcs: devices.map((d, i) => ({ device_id: d.device_id, site_id: d.site_id, since: t(60 * 24 * (2 + (i % 3))), asked_name: 'Alex Morgan', accepted_name: 'Sam Carter' })), recent: [],
       requests: [['lr1', 'FRONT-COUNTER-2', 's-nadi', 'shop', 'till', 'pos', 'Priya Nair', '4827', 18], ['lr2', 'KIOSK-TILL-2', 's-kiosk', 'shop', 'till', 'pos', 'Tevita Fifita', '3159', 45], ['lr3', 'WH-LAPTOP', 's-wh', 'warehouse', 'shop_office', 'accounting', 'Alex Morgan', '7604', 60 * 18]]
         .map(([rid, dn, site, kind, role, prog, who, m, mins]) => ({ id: rid, device_id: `pc-${rid}`, device_name: dn, program: prog, program_name: prog === 'pos' ? 'Riyeser POS' : 'Accounting Plus', asked_name: who, site_id: site,
-          site_name: (sites.find((s) => s.id === site) || {}).name, pc_kind: kind, role, matching: m, sent_at: t(mins), expires_at: new Date(now + 6 * 864e5).toISOString() })) };
+          site_name: (sites.find((s) => s.id === site) || {}).name, pc_kind: kind, role, matching: m, sent_at: t(mins), expires_at: new Date(now + 6 * 864e5).toISOString(),
+          by_invite: rid === 'lr2' })),
+      // invite codes (7 Dec 2026): KIOSK-TILL-2 asked with one; another is waiting to be used (only their last 4 characters)
+      invites: [{ id: 'inv-1', site_id: 's-kiosk', site_name: (sites.find((s) => s.id === 's-kiosk') || {}).name, hint: '7Q4M', made_name: 'Sam Carter', by_hq: false, emailed_to: 'kiosk@sampletrading.example',
+          created_at: t(70), expires_at: new Date(now + 864e5 - 70 * 6e4).toISOString(), status: 'used' },
+        { id: 'inv-2', site_id: 's-suva', site_name: (sites.find((s) => s.id === 's-suva') || {}).name, hint: 'K8RW', made_name: 'Sam Carter', by_hq: false, emailed_to: null,
+          created_at: t(20), expires_at: new Date(now + 864e5 - 20 * 6e4).toISOString(), status: 'waiting' }] };
     return { shops: { today, sites, devices, days, events, eventsFrom: addDays(today, -34), stock: stockRows, acks: [], costs: true, group: { structure: 'one_company', pricing: 'undecided' },
       me: { role: 'owner', perms: ROLE_DEFAULTS.owner, all_shops: true, manage: true } }, accessControl, link };
   }
@@ -1865,6 +1901,8 @@
     if (f.dataset.ccForm === 'linkrules') return { passwordOn: !!d.get('pw_on'), password: String(d.get('pw') || ''), why: String(d.get('why') || '').trim() };
     if (f.dataset.ccForm === 'linkdecline') { const k = String(d.get('why') || 'unknown'); const other = String(d.get('other') || '').trim();
       return { id: f.dataset.id, why: k, other, reason: k === 'other' ? other : (LINK_DECLINE.find((x) => x[0] === k) || LINK_DECLINE[0])[1] }; }
+    if (f.dataset.ccForm === 'linkinvitemail') return { email: String(d.get('email') || '').trim() };
+    if (f.dataset.ccForm === 'linkpair') return { id: f.dataset.id, matching: String(d.get('matching') || '').replace(/\D/g, '').slice(0, 4) };
     if (f.dataset.ccForm === 'pclink-call') return { code: String(d.get('code') || '').trim() };
     if (f.dataset.ccForm === 'pclink-send') return { kind: String(d.get('kind') || 'shop'), site: String(d.get('site') || ''), password: String(d.get('password') || '') };
     if (f.dataset.ccForm === 'group') return { structure: d.get('structure') === 'separate_companies' ? 'separate_companies' : 'one_company', pricing: ['addon_per_shop', 'higher_plan'].includes(d.get('pricing')) ? d.get('pricing') : 'undecided', why: String(d.get('why') || '').trim() };
@@ -2024,11 +2062,27 @@
           if (r.error) { cc.draw({ keep: true }); return; }
           try { await h.api.linkSettingsSave(f); } catch (e) { r.error = (e && e.message) || 'Couldn’t save it. Try again.'; cc.draw({ keep: true }); return; }
           st.linkRules = null; await done(f.passwordOn ? 'Saved. A PC now types the link password when it asks. Give it out by phone.' : 'Saved. PCs ask with the matching number only.'); return; }
-        if (name === 'link-accept') { st.linkDlg = { kind: 'accept', id: data.id }; cc.draw({ keep: true }); const b = typeof document !== 'undefined' && document.querySelector('.cc-modal [data-cc-act="link-accept-ok"]'); if (b) b.focus(); return; }
+        if (name === 'link-accept') { st.linkDlg = { kind: 'accept', id: data.id }; cc.draw({ keep: true }); const b = typeof document !== 'undefined' && document.querySelector('.cc-modal [data-cc-act="link-accept-ok"], .cc-modal input[name=matching]'); if (b) b.focus(); return; }
         if (name === 'link-accept-ok') { const d = st.linkDlg || {}; const r = (((h.model() || {}).link || {}).requests || []).find((x) => x.id === data.id) || {};
           d.busy = true; cc.draw({ keep: true });
           try { await h.api.linkDecide({ id: data.id, accept: true, matching: data.matching }); } catch (e) { d.busy = false; d.error = (e && e.message) || 'Couldn’t accept it. Try again.'; cc.draw({ keep: true }); return; }
           st.linkDlg = null; await done(`${r.device_name || 'The PC'} is accepted. It collects its key and runs its test by itself.`); return; }
+        if (name === 'link-invite') { const d = st.linkDlg = { kind: 'invite', id: data.id, name: data.name, res: null, error: '' }; cc.draw({ keep: true });
+          try { d.res = await h.api.linkInviteNew({ site: data.id }); } catch (e) { d.error = (e && e.message) || 'Couldn’t make a code. Try again.'; cc.draw({ keep: true }); return; }
+          await h.reload(); cc.draw({ keep: true }); return; }
+        if (name === 'linkinvitemail-save') { const f = readForm(form); const d = st.linkDlg; if (!d || !d.res) return; d.email = f.email; d.error = ''; d.sent = '';
+          if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email)) { d.error = 'Type the email address to send it to.'; cc.draw({ keep: true }); return; }
+          d.busy = true; cc.draw({ keep: true });
+          try { await h.api.linkInviteEmail({ id: d.res.id, code: d.res.code, email: f.email }); d.sent = f.email; } catch (e) { d.error = (e && e.message) || 'Couldn’t send it. Try again.'; }
+          d.busy = false; await h.reload(); cc.draw({ keep: true }); return; }
+        if (name === 'link-invite-cancel') {
+          if (!(await h.confirm({ title: 'Cancel this invite code?', body: 'It stops working at once. A PC that already used it isn’t changed.', ok: 'Cancel the code', cancel: 'Keep it' }))) return;
+          await h.api.linkInviteCancel({ id: data.id }); await done('Cancelled. That code no longer works.'); return; }
+        if (name === 'linkpair-save') { const f = readForm(form); const d = st.linkDlg || {}; const r = (((h.model() || {}).link || {}).requests || []).find((x) => x.id === f.id) || {};
+          if (f.matching.length !== 4) { d.error = 'Type the 4 numbers the PC shows.'; cc.draw({ keep: true }); return; }
+          d.busy = true; d.error = ''; cc.draw({ keep: true });
+          try { await h.api.linkDecide({ id: f.id, accept: true, matching: f.matching }); } catch (e) { d.busy = false; d.error = (e && e.message) || 'Couldn’t accept it. Try again.'; cc.draw({ keep: true }); return; }
+          st.linkDlg = null; await done(`${r.device_name || 'The PC'} is paired and accepted. It collects its key and runs its test by itself.`); return; }
         if (name === 'link-decline') { st.linkDlg = { kind: 'decline', id: data.id, why: 'unknown' }; cc.draw({ keep: true }); const s = typeof document !== 'undefined' && document.querySelector('.cc-modal select'); if (s) s.focus(); return; }
         if (name === 'linkdecline-save') { const f = readForm(form); const d = st.linkDlg = { ...(st.linkDlg || { kind: 'decline', id: f.id }), why: f.why, other: f.other, error: '' };
           if (f.reason.length < 3) { d.error = 'Say why, in a few words. The PC is told.'; cc.draw({ keep: true }); return; }

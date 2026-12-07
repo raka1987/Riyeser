@@ -51,6 +51,10 @@ do $$ declare extra text; begin
       -- sync_unlink only with the PC's own 64-hex sync key: the PC's shop as it is, or taking that PC out of its shop
       -- with a reason (shop-linking-test.sql)
       'link_request_poll', 'link_request_cancel', 'link_request_pickup', 'sync_ping', 'sync_unlink',
+      -- invite codes (owner, 7 Dec 2026): link_invite_send only with head office's one-time invite code (24 hours, kept
+      -- only as a SHA-256; 10 wrong codes an hour per PC, 300 for everyone): it sends a request for that code's branch and
+      -- nothing else; head office still types the PC's 4-digit number before any key exists (shop-invite-test.sql)
+      'link_invite_send',
       -- the public booking page (Bookings release, 30 Nov 2026): only a published page's own services and free times,
       -- first names only; booking checked like the office and rate-limited per address and contact; the customer's
       -- link (a 48-hex code, stored hashed, expires) shows and cancels only that booking (bookings-release-test.sql)

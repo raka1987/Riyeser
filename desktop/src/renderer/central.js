@@ -1018,7 +1018,7 @@ function ccModel() {
 }
 if (CCX.setIcons) CCX.setIcons((k) => `icons/${k}.svg`);   // Option 1 icons, shipped with Central (renderer/icons)
 const ccApi = Object.fromEntries(['setAccess', 'removePerson', 'decideJoin', 'removePc', 'billingQuote', 'paypalSubscribe', 'paypalCancel', 'personInvite', 'personInviteCancel', 'setPersonAccess', 'personInviteEmail', 'personInviteResend',
-  'shopsAck', 'siteSave', 'groupSave', 'pcJoin', 'pcLeave', 'accessRoleSave', 'accessPersonSave', 'twoStepPolicySave', 'twoStepSeen', 'linkCodeNew', 'linkDecide', 'linkSettingsSave', 'pcLinkCall', 'pcLinkSend', 'pcLinkCheck', 'pcLinkCancel'].map((n) => [n, (args) => bridge.call('admin:act', n, args || {})]));
+  'shopsAck', 'siteSave', 'groupSave', 'pcJoin', 'pcLeave', 'accessRoleSave', 'accessPersonSave', 'twoStepPolicySave', 'twoStepSeen', 'linkCodeNew', 'linkDecide', 'linkSettingsSave', 'linkInviteNew', 'linkInviteEmail', 'linkInviteCancel', 'pcLinkCall', 'pcLinkSend', 'pcLinkCheck', 'pcLinkCancel'].map((n) => [n, (args) => bridge.call('admin:act', n, args || {})]));
 ccApi.openManage = () => bridge.call('admin:act', 'openManage', { sandbox: !!(adm.biz && adm.biz.billing && adm.biz.billing.manageUrl === 'sandbox') });
 const cc = CCX.create($('#ccroot'), {
   model: ccModel, ctx: ccCtx,
