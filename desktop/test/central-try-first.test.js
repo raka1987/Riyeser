@@ -27,11 +27,11 @@ test('welcome screen: "Welcome to Riyeser", Just try it first, then the sample b
   assert.ok(at.every((x) => x > 0), JSON.stringify(at));
   assert.deepEqual([...at].sort((a, b) => a - b), at);
   assert.match(html, /class="wbig wsm" data-w="demo"><span class="wi">🧪<\/span><b>Look around with a sample business<\/b><small>Try with sample data/);
-  assert.match(html, /class="wbig wsm" data-w="signin"><span class="wi">🔑<\/span><b>I already use Riyeser — sign in<\/b><small>For businesses already using Riyeser\. Use the same email as riyeser\.com\.<\/small>/);
+  assert.match(html, /class="wbig wsm" data-w="signin"><span class="wi">🔑<\/span><b>I already use Riyeser — sign in<\/b><small>For businesses already using Riyeser\. Use the same email as riyeser\.com\. Setting this PC up for someone else\? Use their account\.<\/small>/);
   assert.match(html, /class="wlink" data-w="join">Join with a code</);
   assert.match(html, /class="wlink" data-w="signup">Create a free account</);
   assert.match(html, /class="wlink" data-w="blank">Start with my own business</);
-  assert.match(html, /data-w="later">Set up later</);
+  assert.match(html, /data-w="later">Setting up for a customer\? Install now, they sign in later</);
   assert.match(html, /data-w="restore">Restore everything from a backup…</);
   assert.doesNotMatch(html, /data-w="leave"/);                      // first run: nowhere to go back to
   assert.match(ui.startHtml({ back: true }), /data-w="leave">Back</);  // opened from inside Central: Back returns there

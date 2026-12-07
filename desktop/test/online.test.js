@@ -184,3 +184,18 @@ test('online: the Riyeser programs on this PC are sent when it links and at the 
   assert.equal(await plain.reportPrograms('w1'), null);
   o.signOut(); assert.equal(await o.reportPrograms('w1'), null);
 });
+
+// Owner, 7 Dec 2026: an unlinked PC was claimed by the first account to sign in. Central asks first (askFirst).
+test('online: askFirst -> an unlinked PC is not linked by signing in; it asks, and links only after linkBusiness', async () => {
+  const { dir, srv, o } = make({ members: [ws('w5', 'Sample Trading Co', 'RIY-SAMP-01')] });
+  await o.signIn('alex.sample@sampletrading.example', 'right-password');
+  const r = await o.afterSignIn({ askFirst: true });
+  assert.equal(r.status, 'confirm'); assert.equal(r.business.workspace_id, 'w5'); assert.equal(r.business.name, 'Sample Trading Co');
+  assert.equal(r.email, 'alex.sample@sampletrading.example');
+  assert.equal(on.readCompany(dir), null);                                            // nothing written
+  assert.ok(!srv.calls.some((x) => x[0] === '/rest/v1/rpc/link_device'));             // and the PC not linked online
+  await o.linkBusiness('w5');                                                          // "Yes, link this PC to Sample Trading Co"
+  assert.equal(on.readCompany(dir).workspace_id, 'w5');
+  const again = await o.afterSignIn({ askFirst: true });                               // linked already: no question
+  assert.equal(again.status, 'linked');
+});

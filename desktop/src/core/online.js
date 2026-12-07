@@ -468,8 +468,15 @@ class Online {
    * Right after signing in: one business -> this PC is linked to it now; several -> choose one; none -> the details form.
    * { status: 'linked', company, firstName } | { status: 'choose', businesses } | { status: 'none', details }
    */
-  async afterSignIn() {
+  async afterSignIn({ askFirst = false } = {}) {
     const list = await this.myBusinesses();
+    // askFirst (Central, owner 7 Dec 2026): a PC not linked to a business yet is claimed by the first account that signs
+    // in, so someone setting it up for a customer with their own account linked it to their own business. Ask first:
+    // { status: 'confirm', business, email }; nothing is written until linkBusiness() after a yes.
+    const c = readCompany(this.appData);
+    if (askFirst && list.length === 1 && !(c && c.mode === 'online' && c.workspace_id)) {
+      return { status: 'confirm', business: list[0], email: (this.session && this.session.user && this.session.user.email) || '' };
+    }
     if (list.length === 1) return { status: 'linked', ...(await this.linkBusiness(list[0].workspace_id)) };
     if (list.length > 1) return { status: 'choose', businesses: list };
     return { status: 'none', details: this.signupDetails() };
