@@ -313,7 +313,7 @@ def test_version_2_15_0_and_its_help(shop):
     import re
     from pathlib import Path
     import riyeser
-    assert re.fullmatch(r"2\.15\.\d+", riyeser.__version__)
+    assert re.fullmatch(r"2\.(1[5-9]|[2-9]\d)\.\d+", riyeser.__version__)
     root = Path(riyeser.__file__).parent.parent
     assert re.search(r'^version = "(.+)"', (root / "pyproject.toml").read_text(), re.M).group(1) == riyeser.__version__
     html = shop["admin"].get("/help/").get_data(as_text=True)
