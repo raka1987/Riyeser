@@ -56,7 +56,7 @@
         '@media (max-width:600px){#inappViewer{padding:0}#inappViewer .iv-bar,#inappViewer .iv-f{border-radius:0}}';
       document.head.appendChild(st);
       document.body.appendChild(box);
-      box.querySelector('iframe').addEventListener('load', e => { try { watchPrint(e.target.contentWindow); } catch (err) { /* not ours */ } });
+      box.querySelector('iframe').addEventListener('load', e => { try { watchPrint(e.target.contentWindow); watchKeys(e.target.contentWindow); } catch (err) { /* not ours */ } });
       box.addEventListener('click', e => {
         const b = e.target.closest('[data-iv]'); if (!b) return;
         if (b.dataset.iv === 'close') closeViewer();
@@ -172,5 +172,43 @@
     pickFor = null;
     closeViewer();
   }
-  window.RiyeserInApp = { print, view, internal, closeViewer, askClose, printing: tell, itemAdded };
+  // Ctrl+P (2.15.2). pywebview turns off WebView2's browser shortcut keys unless it runs in debug mode
+  // (AreBrowserAcceleratorKeysEnabled = debug; riyeser/desktop.py never starts it in debug), so in the app window
+  // Ctrl+P did nothing. It now does what the screen's Print does:
+  //   * the in-app viewer is open: print what's in it (its Print);
+  //   * the screen has its own Print (a list's Print, templates/_print.html: [data-print-page]; an invoice's Print,
+  //     which opens the printable copy; a report's or a payslip's Print): that, as if it had been clicked;
+  //   * otherwise the screen itself (the print stylesheet leaves out the menus).
+  // Inside the viewer's frame the same keys work too (keys there don't reach this page).
+  const shown = el => !!(el && el.getClientRects().length && !el.disabled && !el.closest('[hidden],[aria-hidden="true"]'));
+  const PRINT_LABEL = /^print(\s*\/\s*save pdf)?$/i;   // "Print", "Print / Save PDF"; never "Print labels"
+  function printButton(doc) {
+    const own = Array.from(doc.querySelectorAll('[data-print-page]')).find(shown);
+    if (own) return own;
+    return Array.from(doc.querySelectorAll('button, a.btn, a[data-print], a[data-inapp]'))
+      .find(el => shown(el) && !el.closest('#inappViewer, table, li') && PRINT_LABEL.test((el.textContent || '').trim())) || null;
+  }
+  function printPage() {
+    if (box && !box.hidden) { box.querySelector('[data-iv=print]').click(); return 'viewer'; }
+    const b = printButton(document);
+    if (b) { b.click(); return 'button'; }
+    window.print();
+    return 'page';
+  }
+  const isCtrlP = e => (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'p' || e.key === 'P' || e.code === 'KeyP');
+  document.addEventListener('keydown', e => {
+    if (e.defaultPrevented || !isCtrlP(e)) return;
+    e.preventDefault(); e.stopPropagation();
+    printPage();
+  }, true);
+  function watchKeys(w) {   // a page in the viewer's frame without this script of its own (printable invoices, PDFs' pages)
+    try {
+      if (!w || w.__riyeserKeys) return; w.__riyeserKeys = true;
+      w.document.addEventListener('keydown', e => {
+        if (e.defaultPrevented || !isCtrlP(e)) return;   // the page's own copy of this script handled it
+        e.preventDefault(); printPage();
+      }, true);
+    } catch (err) { /* not ours (a PDF, another website) */ }
+  }
+  window.RiyeserInApp = { print, view, internal, closeViewer, askClose, printing: tell, itemAdded, printPage };
 })();

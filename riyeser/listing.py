@@ -427,6 +427,40 @@ class ListState:
         per = self.spec.per_page
         return min(self.shown, self.page * per) if per else min(self.shown, self.spec.cap)
 
+    # -- what a printed list says about itself (templates/_print.html): the filter bar doesn't print
+    def summary(self):
+        """['12 of 140 items', 'Search: “tap”', 'FY 2025–26', 'Status: Overdue', 'Sorted by Date, newest first',
+        'Page 2 of 3'] for the top of a printed list."""
+        s = self.spec
+        n = self.total
+        noun = s.noun[:-1] if n == 1 and s.noun.endswith("s") else s.noun
+        out = [f"{self.shown} of {self.total} {noun}" if self.filtered else f"{self.total} {noun}"]
+        if self.q:
+            out.append(f"Search: “{self.q}”")
+        if self.year:
+            m = _YEAR.match(self.year)
+            out.append(fy_label(int(m.group(2)), self.fy_month) if m.group(1) == "fy" and self.fy_month != 1
+                       else m.group(2))
+        if self.period == "custom":
+            if self.dfrom or self.dto:
+                out.append(f"{s.date_label}: {self.dfrom or 'start'} to {self.dto or 'today'}")
+        elif self.period:
+            out.append(dict(PERIODS).get(self.period, self.period))
+        for ch in s.choices:
+            v = self.choice.get(ch.param)
+            if v:
+                names = {str(o[0]): o[1] for o in ch.options}
+                out.append(f"{ch.label}: {names.get(v, v)}")
+        c = s.col(self.sort)
+        if c:
+            desc = self.dir == "desc"
+            how = {"num": ("smallest first", "biggest first"), "date": ("oldest first", "newest first")}.get(
+                c.kind, ("A–Z", "Z–A"))[desc]
+            out.append(f"Sorted by {c.label}, {how}")
+        if self.pages > 1:
+            out.append(f"Page {self.page} of {self.pages} ({self.page_from}–{self.page_to})")
+        return out
+
     # -- links
     def params(self, **change):
         """The query string for this list as it is now, with some things changed."""

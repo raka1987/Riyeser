@@ -1,10 +1,13 @@
 {% extends "base.html" %}{% block title %}Reconcile{% endblock %}
 {% from "_macros.html" import account_select %}
+{% import "_print.html" as pr with context %}
 {% block content %}
-<div class="head"><div><h1>Reconcile Accounts</h1><p class="sub">Tick each transaction that appears on your bank statement.</p></div></div>
+<div class="head"><div><h1>Reconcile Accounts</h1><p class="sub">Tick each transaction that appears on your bank statement.</p></div>
+<div class="actions">{{ pr.button() }}</div></div>
+{% set acct = bank_accounts|selectattr('id', 'equalto', aid)|first %}{{ pr.head(details=[('Account: ' ~ ((acct.code ~ ' ') if acct.code else '') ~ acct.name) if acct else '', 'Statement date: ' ~ stmt_date, ('Last reconciled to ' ~ last.statement_date ~ ' at ' ~ last.statement_balance|money) if last else '', lines|length ~ ' unreconciled transaction' ~ ('' if lines|length == 1 else 's') ~ ' up to this date', 'Ticked: on the statement' if lines else '']) }}
 <form class="filters"><div style="min-width:260px"><label>Account</label>{{ account_select('account', bank_accounts, aid, blank=False) }}</div>
 <div><label>Statement date</label><input type="date" name="date" value="{{ stmt_date }}"></div><div><button class="btn">Load</button></div></form>
-{% if last %}<p class="muted">Last reconciled to {{ last.statement_date }} at {{ last.statement_balance|money }}.
+{% if last %}<p class="muted noprint">Last reconciled to {{ last.statement_date }} at {{ last.statement_balance|money }}.
 <form method="post" class="inline" data-confirm="Undo last reconciliation?"><input type="hidden" name="account_id" value="{{ aid }}"><input type="hidden" name="undo" value="1"><button class="btn sm">Undo</button></form></p>{% endif %}
 {% if more %}<div class="flash warn" role="status">{{ more }} unreconciled transactions up to {{ stmt_date }}: the oldest {{ page_size }} are shown. Reconcile them (use the closing balance on an earlier statement), then load the next ones.</div>{% endif %}
 <form method="post" class="card" id="rec-form"><input type="hidden" name="account_id" value="{{ aid }}"><input type="hidden" name="statement_date" value="{{ stmt_date }}">
@@ -14,7 +17,7 @@
 <table><tr><th><input type="checkbox" onclick="document.querySelectorAll('.rl').forEach(c=>{c.checked=this.checked});recUpd()"></th><th>Date</th><th>ID</th><th>Memo</th><th class="n">Deposit</th><th class="n">Withdrawal</th></tr>
 {% for l in lines %}<tr><td><input type="checkbox" class="rl" name="line" value="{{ l.ids|join(',') }}" data-amt="{{ l.debit - l.credit }}" onchange="recUpd()" {{ 'checked' if l.on_statement }} aria-label="Reconcile #{{ l.eid }}"></td><td>{{ l.date }}</td><td><a href="{{ url_for('core.entry', eid=l.eid) }}">#{{ l.eid }}</a></td>
 <td>{{ l.memo or l.emo or '' }}{% if l.on_statement %} <span class="badge paid">on statement</span>{% endif %}</td><td class="n">{{ l.debit|money0 }}</td><td class="n">{{ l.credit|money0 }}</td></tr>{% else %}<tr><td colspan="6" class="muted">No unreconciled transactions up to this date.</td></tr>{% endfor %}</table>
-<p><button class="btn pri">Reconcile</button></p></form>
+<p class="noprint"><button class="btn pri">Reconcile</button></p></form>
 {% endblock %}
 {% block scripts %}<script>
 const REC0={{ rec_bal }}, LIAB={{ 'true' if (bank_accounts|selectattr('id','equalto',aid)|first or {}).type=='liability' else 'false' }};

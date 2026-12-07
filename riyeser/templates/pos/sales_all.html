@@ -20,7 +20,7 @@ table.t tr.tot td{font-weight:800;background:var(--green-l)}
 {% block body %}
 <div class="today">
   <div class="h1"><div><h1>All sales</h1><p>Every sale on the till · {{ company.name }}</p></div>
-    <div class="acts"><a class="btn sm" href="{{ url_for('pos.sales') }}">Today’s summary</a><button type="button" class="btn sm" onclick="print()">Print list</button></div></div>
+    <div class="acts"><a class="btn sm" href="{{ url_for('pos.sales') }}">Today’s summary</a><button type="button" class="btn sm" data-print-page onclick="print()">Print list</button></div></div>
   <div class="card pd">
     {{ ls.bar(lst) }}
     <div class="tscroll"><table class="t"><tr>{{ ls.th(lst, 'created_at') }}{{ ls.th(lst, 'number') }}{{ ls.th(lst, 'cname') }}{% if tills|length > 1 %}{{ ls.th(lst, 'till_name') }}{% endif %}{{ ls.th(lst, 'method') }}{{ ls.th(lst, 'total', cls='r') }}{{ ls.th(lst, 'refunded', cls='r') }}<th class="r"></th></tr>

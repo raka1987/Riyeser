@@ -207,6 +207,12 @@
         : '<p class="note">This is a working demo with made-up data, kept in this browser only. Book, move, cancel and change steps: the same rules the real shared calendar uses. <button class="btn sm" onclick="BK.reset()">Start the demo again</button></p>'}`);
   }
 
+  // ---------------------------------------------------------------- printing (2.15.2)
+  // Print beside the calendar's and the list's other buttons; on paper only the business, what's shown and the date
+  // printed head the page (app.css @media print hides the menu, the top bar and the buttons). Ctrl+P (inapp.js) uses it.
+  const printBtn = () => '<button type="button" class="btn sm" data-print-page onclick="window.print()">Print</button>';
+  const printHead = (what) => `<p class="print-head"><b>${esc(BIZ)}</b> · ${esc(what)} · Printed ${esc(iso(new Date()))}</p>`;
+
   // ---------------------------------------------------------------- 02 calendar (team schedule)
   const PX = 72; const H0 = 7; const H1 = 19;            // 72 px an hour, 07:00 to 19:00
   const y = (m) => (m - H0 * 60) * PX / 60;
@@ -251,7 +257,8 @@
     return frame('calendar', `<div class="head"><div><h1>Team schedule</h1><p>${esc(label)}${view === 'day' ? ' · click an empty time to book it · drag a booking to another time or person to move it' : ''}</p></div>
         <div class="row"><div class="seg" role="group" aria-label="View">${['day', 'week', 'month', 'agenda'].map((v) => `<a class="${v === view ? 'on' : ''}" href="#calendar?v=${v}&d=${ds}">${v[0].toUpperCase() + v.slice(1)}</a>`).join('')}</div>
         <a class="btn sm" href="${go(-1)}" aria-label="Earlier">‹</a><a class="btn sm" href="#calendar?v=${view}&d=${TODAY}">Today</a><a class="btn sm" href="${go(1)}" aria-label="Later">›</a>
-        <input class="i" type="date" value="${ds}" aria-label="Go to a day" style="width:auto" onchange="location.hash='calendar?v=${view}&d='+this.value"></div></div>
+        <input class="i" type="date" value="${ds}" aria-label="Go to a day" style="width:auto" onchange="location.hash='calendar?v=${view}&d='+this.value">${printBtn()}</div></div>
+      ${printHead(`Team schedule, ${view === 'agenda' ? `from ${nice(ds)}` : label}`)}
       ${view === 'day' ? '<div class="row"><span class="small muted"><span class="key hatch"></span> not working (outside hours, leave) · <span class="key holdk"></span> travel and time kept free</span></div>' : ''}${body}`);
   }
 
@@ -265,7 +272,8 @@
       unassigned: (b) => b.date >= HOME && !b.staff && active(b), requested: (b) => b.status === 'requested' }[f] || ((b) => b.date === HOME);
     const rows = B.filter(keep).sort((a, b) => (a.date + hm(a.start)).localeCompare(b.date + hm(b.start))).slice(0, 300);
     const req = B.filter((b) => b.status === 'requested').length;
-    return frame('bookings', `<div class="head"><div><h1>Bookings</h1><p>${esc(nice(HOME))} · every booking, from the office, staff, your booking page and website</p></div><div class="row">${LIVE && LIVE.exportUrl && LIVE.level >= 3 ? `<a class="btn" href="${LIVE.exportUrl('bookings')}" download>Export to Excel (CSV)</a>` : ''}<a class="btn pri" href="#new">+ New booking</a></div></div>
+    return frame('bookings', `<div class="head"><div><h1>Bookings</h1><p>${esc(nice(HOME))} · every booking, from the office, staff, your booking page and website</p></div><div class="row">${LIVE && LIVE.exportUrl && LIVE.level >= 3 ? `<a class="btn" href="${LIVE.exportUrl('bookings')}" download>Export to Excel (CSV)</a>` : ''}${printBtn()}<a class="btn pri" href="#new">+ New booking</a></div></div>
+      ${printHead(`Bookings: ${({ all: 'Today', upcoming: 'Upcoming', active: 'In progress', unassigned: 'Unassigned', requested: 'Requests' })[f] || 'Today'}, ${nice(HOME)}`)}
       <div class="tabs">${[['all', 'Today'], ['upcoming', 'Upcoming'], ['active', 'In progress'], ['unassigned', 'Unassigned'], ['requested', `Requests (${req})`]].map(([k, l]) => `<a href="#bookings?f=${k}" class="${k === f ? 'on' : ''}">${l}</a>`).join('')}</div>
       <div class="card" style="padding:6px 12px"><table class="t"><thead><tr><th>Reference</th><th>When</th><th>Customer</th><th>Service</th><th>Assigned to</th><th>Source</th><th>Status</th></tr></thead><tbody>
         ${rows.map((b) => `<tr class="click" onclick="location.hash='booking/${b.id}'"><td><b>${esc(ref(b))}</b></td><td>${esc(nice(b.date, { day: 'numeric', month: 'short' }))} · ${when(b)}</td><td>${esc(cust(b.cust).name)}</td><td>${esc(svc(b.svc).name)}${svc(b.svc).visit ? ' <span class="tag visit">Call-out</span>' : ''}</td><td>${b.staff ? esc(staff(b.staff).name) : '<span class="pill warn">Unassigned</span>'}</td><td class="muted">${esc(b.src)}</td><td>${pill(b.status)}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">No bookings here.</td></tr>'}

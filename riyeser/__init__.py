@@ -7,7 +7,7 @@ from flask import Flask, g, session, redirect, url_for, request, abort, flash, r
 from . import db as dbmod
 from .db import fmt_money, cents_str, get_db
 
-__version__ = "2.15.1"
+__version__ = "2.15.2"
 
 
 def create_app(test_config=None):
@@ -47,6 +47,7 @@ def create_app(test_config=None):
     app.jinja_env.filters["money_whole"] = lambda c: _countries.format_money(c, dict(_countries.request_money_format(), decimals=0))
     app.jinja_env.globals["money_symbol"] = lambda: _countries.request_money_format()["symbol"]
     app.jinja_env.globals["today"] = lambda: date.today().isoformat()
+    app.jinja_env.globals["print_date"] = lambda: date.today().isoformat()   # printed lists (_print.html); some screens pass their own "today"
 
     TYPE_LABELS = {"asset": "Asset", "liability": "Liability", "equity": "Equity", "income": "Income",
                    "cost_of_sales": "Cost of Sales", "expense": "Expense", "other_income": "Other Income",

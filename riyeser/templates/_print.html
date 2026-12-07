@@ -1,0 +1,18 @@
+{# Printing a list screen (2.15.2): one Print button and one printed heading on every list.
+   Import with context: {% import "_print.html" as pr with context %}
+     pr.button()   the Print button, beside the screen's other buttons (in .actions, so it never prints itself);
+                   data-print-page tells Ctrl+P (static/inapp.js) to use it.
+     pr.head(lst=None, details=(), landscape=False)
+                   on paper only: the business's name, the date printed, and what's shown (the filters and sort
+                   from the list's filter bar, which doesn't print, plus the screen's own details such as a tab or an
+                   account). landscape: wide tables print across the page. #}
+{% macro button(label='Print') -%}
+<button type="button" class="btn" data-print-page onclick="window.print()">{{ label }}</button>
+{%- endmacro %}
+
+{% macro head(lst=None, details=(), landscape=False) -%}
+{% set bits = (details|select|list) + (lst.summary() if lst else []) %}
+<div class="print-head"><div class="ph-top"><b>{{ company.name if company else '' }}</b><span>Printed {{ print_date() }}</span></div>
+{% if bits %}<p class="ph-f">{{ bits|join(' · ') }}</p>{% endif %}</div>
+{% if landscape %}<style media="print">@page{size:landscape;margin:12mm}</style>{% endif %}
+{%- endmacro %}

@@ -1,10 +1,11 @@
 {% extends "base.html" %}{% block title %}{{ m.many|capitalize }}{% endblock %}
 {% import "_list.html" as ls %}
+{% import "_print.html" as pr with context %}
 {% block content %}
 <div class="head"><div><h1>{{ m.many|capitalize }}</h1><p class="sub">{{ m.name }}</p></div>
-<div class="actions">{% include "bookings/_nav.html" %}{% if can('bookings', 2) %}<a class="btn pri" href="{{ url_for('bookings.edit') }}">+ New {{ m.one }}</a>{% endif %}</div></div>
+<div class="actions">{% include "bookings/_nav.html" %}{{ pr.button() }}{% if can('bookings', 2) %}<a class="btn pri" href="{{ url_for('bookings.edit') }}">+ New {{ m.one }}</a>{% endif %}</div></div>
 <div class="tabs">{% for k, v in [('upcoming', 'Coming up'), ('to_invoice', 'Done, not invoiced yet'), ('all', 'Everything')] %}<a class="{{ 'on' if show == k }}" href="{{ url_for('bookings.upcoming', show=k) }}">{{ v }}</a>{% endfor %}</div>
-{{ ls.bar(lst) }}
+{{ pr.head(lst, details=['Showing: ' ~ {'upcoming': 'Coming up', 'to_invoice': 'Done, not invoiced yet', 'all': 'Everything'}.get(show, show)], landscape=True) }}{{ ls.bar(lst) }}
 <div class="tbl"><table><tr>{{ ls.th(lst, 'starts_at') }}{{ ls.th(lst, 'customer') }}{{ ls.th(lst, 'service') }}{{ ls.th(lst, 'resource') }}{% if m.address %}{{ ls.th(lst, 'address') }}{% endif %}{% if m.party %}{{ ls.th(lst, 'party', cls='n') }}{% endif %}{{ ls.th(lst, 'status') }}{{ ls.th(lst, 'inv_no') }}</tr>
 {% for b in rows %}<tr class="click" data-href="{{ url_for('bookings.edit', bid=b.id) }}"><td>{{ b.starts_at[:10] }} {{ b.starts_at[11:16] }}</td><td><b>{{ b.customer or '' }}</b></td><td>{{ b.service or '' }}</td><td>{{ b.resource or '' }}</td>{% if m.address %}<td>{{ b.address or '' }}</td>{% endif %}{% if m.party %}<td class="n">{{ b.party or '' }}</td>{% endif %}<td><span class="bk-st st-{{ b.status }}">{{ statuses[b.status] }}</span></td><td>{{ b.inv_no or '' }}</td></tr>
 {% else %}<tr><td colspan="8" class="muted">{{ 'Nothing matches these filters.' if lst.filtered else 'No ' ~ m.many ~ ' here.' }}</td></tr>{% endfor %}</table></div>
