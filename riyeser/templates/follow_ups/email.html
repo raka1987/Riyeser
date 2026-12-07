@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% block title %}Email {{ s.cname }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Email {{ s.cname }}</h1><p class="sub">{{ s.detail }}</p></div>
+<div class="actions"><a class="btn" href="{{ url_for('core.dashboard') }}">Back to Today</a></div></div>
+<form method="post" class="card"><input type="hidden" name="key" value="{{ s.key }}"><div class="fields">
+<div class="wide"><label for="fu-to">To</label><input id="fu-to" type="email" name="to" value="{{ to }}" required></div>
+<div class="wide"><label for="fu-subject">Subject</label><input id="fu-subject" name="subject" value="{{ subject }}" maxlength="200" required></div>
+<div class="wide"><label for="fu-message">Message</label><textarea id="fu-message" name="message" rows="10" required>{{ message }}</textarea></div>
+</div>
+<p class="muted">{% if s.doc_id %}{{ s.number }} goes with it as a PDF. {% endif %}Change anything you like before you send. Sending notes it on {{ s.cname }}'s page, so it stops showing on Today.</p>
+{% if ai_used %}<p class="flash warn" style="margin:0 0 10px">AI wrote this from your wording and their history. Read it through and fix anything that isn't right before you send.</p>{% endif %}
+<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><button class="btn pri">Send</button>
+{% if ai.usable %}<span class="muted" style="margin-left:8px">AI writing help:</span><label class="sr-only" for="fu-tone">Make it</label><select id="fu-tone" name="tone">{% for k, label in tones %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select><button class="btn" formaction="{{ url_for('follow_ups.email_ai') }}" formnovalidate>Rewrite with AI</button>
+{% elif ai.on %}<span class="muted">AI writing help: {{ ai.why }}</span>
+{% elif can('setup', 2) %}<a class="muted" href="{{ url_for('follow_ups.ai') }}">Switch on AI writing help</a>{% endif %}</div></form>
+{% endblock %}

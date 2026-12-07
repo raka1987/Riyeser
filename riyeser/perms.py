@@ -168,6 +168,7 @@ def collapse_pay(rows, show=None):
 # Actions that remove or cancel something: they need Full.
 DESTRUCTIVE = {"documents.void", "documents.delete", "documents.payment_void", "banking.feed_delete", "core.reverse",
                "payroll.void_run", "pos.cancel_order", "estimate.delete", "estimate.template_delete",
+               "contacts.merge",
                "inventory.stocktake_approve", "inventory.stocktake_cancel"}   # 2.13.0: a stocktake is approved with Full
 # pos.void and pos.refund check for themselves: staff may do them with a manager's PIN or card.
 REPORT_AREA = {
@@ -320,6 +321,11 @@ def area_of(endpoint, view_args, args, db):
         return "setup" if endpoint == "estimate.settings" and request.method == "POST" else "sales"
     if bp == "email":
         return "setup"
+    if bp == "crm":   # leads and deals are sales work
+        return "sales"
+    if bp == "follow_ups":   # chasing quotes and invoices is sales work; changing the rules is setup
+        return "setup" if endpoint in ("follow_ups.rules", "follow_ups.templates", "follow_ups.ai") and request.method == "POST" \
+            else "sales"
     if bp == "backups":
         return None  # anyone signed in can back up; restoring checks for an administrator itself
     if bp == "reports":

@@ -42,8 +42,9 @@ def follow_ups_due(db, day, limit=20):
     if not kinds:
         return []
     return db.execute(
-        "SELECT n.*, c.name cname, c.kind ckind, c.phone cphone, u.full_name ufull, u.username uname"
-        " FROM contact_notes n JOIN contacts c ON c.id=n.contact_id LEFT JOIN users u ON u.id=n.user_id"
+        "SELECT n.*, c.name cname, c.kind ckind, c.phone cphone, u.full_name ufull, u.username uname,"
+        " a.full_name afull, a.username aname FROM contact_notes n JOIN contacts c ON c.id=n.contact_id"
+        " LEFT JOIN users u ON u.id=n.user_id LEFT JOIN users a ON a.id=n.assigned_to"
         f" WHERE n.follow_up_on IS NOT NULL AND n.follow_up_on<=? AND n.done_at IS NULL"
         f" AND c.kind IN ({','.join('?' * len(kinds))}) ORDER BY n.follow_up_on, n.id LIMIT ?",
         (day, *kinds, limit)).fetchall()
@@ -92,6 +93,10 @@ def today_data(db):
         out["bookings"] = [b for b in day_bookings(db, d) if b["status"] not in ("cancelled",)]
     if visible_kinds():
         out["follow_ups"] = follow_ups_due(db, day)
+    if perms.can("sales") and f["product"] != "pos":   # the till has no quotes or invoices of its own to chase
+        from .. import follow_rules
+        from .follow_ups import with_words
+        out["suggested"] = with_words(follow_rules.suggestions(db, day))[:12]
     if perms.can("sales") or perms.can("bookings"):
         from .. import online
         try:

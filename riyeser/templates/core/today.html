@@ -40,10 +40,19 @@
 {% endif %}
 
 {% if follow_ups is defined %}
-<div class="card td-card"><h3>Follow-ups due{% if follow_ups %} <span class="cnt">{{ follow_ups|length }}</span>{% endif %}</h3>
-{% if follow_ups %}<ul class="td-list">{% for n in follow_ups %}<li><a class="row" href="{{ url_for('contacts.view', cid=n.contact_id) }}#notes"><div class="main"><b>{{ n.cname }}</b><span>{% if n.follow_up_on < today %}<span class="neg" style="display:inline">was due {{ n.follow_up_on }}</span>{% else %}today{% endif %} · {{ n.note }}</span></div></a>
+<div class="card td-card"><h3>Follow-ups due{% if follow_ups %} <span class="cnt">{{ follow_ups|length }}</span>{% endif %}{% if can('sales') %}<a href="{{ url_for('crm.tasks') }}">My tasks →</a>{% endif %}</h3>
+{% if follow_ups %}<ul class="td-list">{% for n in follow_ups %}<li><a class="row" href="{{ url_for('contacts.view', cid=n.contact_id) }}#notes"><div class="main"><b>{{ n.cname }}</b><span>{% if n.follow_up_on < today %}<span class="neg" style="display:inline">was due {{ n.follow_up_on }}</span>{% else %}today{% endif %} · {{ n.note }}{% if n.assigned_to and user and n.assigned_to != user.id %} · for {{ n.afull or n.aname }}{% endif %}</span></div></a>
 {% if can('sales' if n.ckind == 'customer' else 'purchases', 2) %}<form method="post" action="{{ url_for('contacts.note_done', cid=n.contact_id, nid=n.id) }}"><input type="hidden" name="back" value="today"><button class="btn sm" title="Mark this follow-up done">Done</button></form>{% endif %}</li>{% endfor %}</ul>
 {% else %}<p class="td-empty">No calls or follow-ups due. Add one from a customer's page ("Call back on…").</p>{% endif %}</div>
+{% endif %}
+
+{% if suggested is defined %}
+<div class="card td-card"><h3>Suggested follow-ups{% if suggested %} <span class="cnt">{{ suggested|length }}</span>{% endif %}<a href="{{ url_for('follow_ups.rules') }}">Rules →</a></h3>
+{% if suggested %}<ul class="td-list">{% for s in suggested %}<li><a class="row" href="{{ url_for('documents.view', doc_id=s.doc_id) if s.doc_id else url_for('contacts.view', cid=s.contact_id) }}"><div class="main"><b>{{ s.cname }}</b><span class="wrap">{% if s.rule == 'overdue' %}<span class="neg" style="display:inline">{{ s.detail }}</span>{% else %}{{ s.detail }}{% endif %}{% if s.cphone %} · {{ s.cphone }}{% endif %}</span></div></a>
+{% if can('sales', 2) %}<div class="fu-acts">{% if s.cemail %}<a class="btn sm" href="{{ url_for('follow_ups.email', key=s.key) }}" title="Check the email, then send it">Email</a>{% endif %}
+<form method="post" action="{{ url_for('follow_ups.done') }}"><input type="hidden" name="key" value="{{ s.key }}"><button class="btn sm" title="You've followed this up (rang, texted, saw them): note it on their page">Done</button></form>
+<form method="post" action="{{ url_for('follow_ups.skip') }}"><input type="hidden" name="key" value="{{ s.key }}"><button class="btn sm" title="Not this one. It comes back only at its next stage">Skip</button></form></div>{% endif %}</li>{% endfor %}</ul>
+{% else %}<p class="td-empty">Nothing to chase: no quotes waiting too long, and no invoices due soon or overdue.</p>{% endif %}</div>
 {% endif %}
 
 {% if bookings is defined %}
