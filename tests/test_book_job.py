@@ -244,3 +244,42 @@ def test_quote_then_job_then_deposit_then_final_invoice(tmp_path, monkeypatch):
     assert b["bill_state"] == "billed" and b["billed_ref"] == inv["number"]
     assert f"Invoice {inv['number']}" in c.get(f"/jobs/{bid}").get_data(as_text=True)
     assert c.get(f"/jobs/{bid}/invoice").headers["Location"].endswith(f"/document/{inv['id']}")
+
+
+def test_jobs_calendar_shows_bookings_by_technician(tmp_path, monkeypatch):
+    """Jobs → Calendar: the same bookings as Riyeser Bookings, by week, for everyone, one technician, me, or the
+    unassigned; overlapping jobs side by side; a free time books a job then."""
+    app, c, item = make(tmp_path, monkeypatch, "invoices")
+    cust = _setup(app, staff=("Henry", "Mere"))
+    with app.app_context():
+        db = get_db()
+        uid = db.execute("SELECT id FROM users WHERE username='admin'").fetchone()[0]
+        db.execute("UPDATE bk2_resources SET user_id=? WHERE id='mere'", (uid,))
+        db.execute("INSERT INTO bk2_exceptions (resource_id, kind, starts, ends, note) VALUES ('henry','leave',?,?,"
+                   "'Dentist')", (f"{DAY} 15:00", f"{DAY} 17:00"))
+        db.commit()
+    a = _book(c, cust, at="10:00", who="henry").json["id"]
+    b = _book(c, cust, at="10:30", who="mere").json["id"]
+    u = _book(c, cust, at="10:15", who="none").json["id"]
+    side = c.get("/").get_data(as_text=True)
+    assert "Riyeser Bookings</span>" not in side and ">Jobs<" in side       # Jobs is the calendar now
+    week = c.get(f"/jobs/calendar?week={DAY}").get_data(as_text=True)
+    assert all(f"/jobs/{x}" in week for x in (a, b, u)) and "Henry" in week and "Mere" in week
+    assert "calc(2 * 100% / 3)" in week          # three overlapping jobs share the width
+    assert f"/jobs/new?date={DAY}&amp;time=09:00" in week and "data-book-job" in week
+    henry = c.get(f"/jobs/calendar?week={DAY}&who=henry").get_data(as_text=True)
+    assert f"/jobs/{a}" in henry and f"/jobs/{b}" not in henry and "Dentist" in henry
+    assert f"who=henry" in henry                 # a free time books Henry
+    mine = c.get(f"/jobs/calendar?week={DAY}&who=mine").get_data(as_text=True)
+    assert f"/jobs/{b}" in mine and f"/jobs/{a}" not in mine and "My jobs" in mine
+    none = c.get(f"/jobs/calendar?week={DAY}&who=none").get_data(as_text=True)
+    assert f"/jobs/{u}" in none and f"/jobs/{a}" not in none
+    panel = c.get(f"/jobs/new?panel=1&date={DAY}&time=13:30&who=henry").get_data(as_text=True)
+    assert f'value="{DAY}"' in panel and 'value="13:30"' in panel and 'value="henry" selected' in panel
+    # booked in Riyeser Bookings' own screens: here straight away
+    with app.app_context():
+        from riyeser import bk_local as K
+        db = get_db()
+        K.book(db, dict(service_id="callout", start_at=f"{DAY} 16:00", customer=dict(id=cust), resource_id="mere"), 3)
+        db.commit()
+    assert c.get(f"/jobs/calendar?week={DAY}&who=mere").get_data(as_text=True).count('class="cal-job') == 2

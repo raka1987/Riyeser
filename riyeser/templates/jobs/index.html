@@ -3,9 +3,10 @@
 <div class="head"><div><h1>Jobs</h1>
 <p class="sub">Every job booked, from the same calendar as Riyeser Bookings.{% if counts.today %} {{ counts.today }} today.{% endif %}{% if counts.unassigned %} <a href="{{ url_for('jobs.index', show='unassigned') }}">{{ counts.unassigned }} still need someone</a>.{% endif %}</p></div>
 <div class="actions">{% if can_edit %}<a class="btn pri" href="{{ url_for('jobs.new') }}" data-book-job>+ Book a job</a>{% endif %}
-<a class="btn" href="{{ url_for('core.bookings_app') if product.bookings_separate else url_for('bk2.index') }}">Open the calendar</a></div></div>
+<a class="btn" href="{{ url_for('jobs.calendar') }}">Calendar</a></div></div>
 
 <div class="bj-bar">
+<nav class="sg-range" aria-label="View"><a class="on" href="{{ url_for('jobs.index') }}">List</a><a href="{{ url_for('jobs.calendar') }}">Calendar</a></nav>
 <nav class="sg-range" aria-label="Show">{% for k, lab in shows.items() %}<a class="{{ 'on' if k == show }}" href="{{ url_for('jobs.index', show=k, q=q or None) }}">{{ lab }}</a>{% endfor %}</nav>
 <form method="get" role="search"><input type="hidden" name="show" value="{{ show }}"><input name="q" value="{{ q }}" placeholder="Customer, reference, booking or site" aria-label="Search jobs" style="width:280px"></form>
 </div>

@@ -544,3 +544,29 @@ h1 .bj-st{font-size:13px;margin-left:6px}
 .tpl-paper.no-logo .tp-logo,.tpl-paper.no-name .tp-name,.tpl-paper.no-taxno .tp-tax,.tpl-paper.no-addr .tp-addr,.tpl-paper.no-contact .tp-contact,
 .tpl-paper.no-paid .tp-paid,.tpl-paper.no-notes .tp-notes,.tpl-paper.no-terms .tp-terms,.tpl-paper.no-fnote .tp-fnote,.tpl-paper.no-pages .tp-pages{display:none}
 .tpl-paper .tp-accept{display:grid}.tpl-paper.no-accept .tp-accept{display:none}
+/* Jobs → Calendar (riyeser/views/book_job.py: calendar) */
+.cal-nav{display:flex;align-items:center;gap:6px}.cal-nav b{margin-left:6px}
+.cal-who select{min-width:180px}
+.cal-legend{list-style:none;display:flex;flex-wrap:wrap;gap:6px 16px;margin:0 0 10px;padding:0;font-size:13px}
+.cal-legend a{color:var(--ink);display:flex;align-items:center;gap:6px}.cal-legend i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.cal-legend i.un{background:repeating-linear-gradient(45deg,#94a3b8 0 3px,#e2e8f0 3px 6px)}
+.cal{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+.cal-head,.cal-body{display:grid;grid-template-columns:64px repeat(7,minmax(0,1fr))}
+.cal-head{border-bottom:1px solid var(--line);background:var(--surface-2)}
+.cal-head span{padding:8px;text-align:center;display:flex;flex-direction:column;line-height:1.2}
+.cal-head small{color:var(--muted);font-size:11.5px;text-transform:uppercase;letter-spacing:.4px}.cal-head b{font-size:17px}
+.cal-head .today b{background:var(--brand);color:#fff;border-radius:99px;width:30px;height:30px;display:grid;place-items:center;margin:2px auto 0}
+.cal-body{max-height:70vh;overflow-y:auto}
+.cal-times span{height:var(--h);display:block;font-size:11px;color:var(--muted);text-align:right;padding:0 8px;transform:translateY(-7px)}
+.cal-times span:first-child{transform:none}
+.cal-day{position:relative;border-left:1px solid var(--line);height:calc(var(--rows) * var(--h))}
+.cal-day.today{background:rgba(11,92,255,.03)}
+.cal-slot{display:block;height:calc(var(--h) / 2);border-top:1px solid var(--line)}.cal-slot.half{border-top:1px dashed #eef2f7}
+a.cal-slot:hover{background:var(--brand-l)}
+.cal-job{position:absolute;margin-left:2px;border-radius:7px;background:color-mix(in srgb,var(--c) 14%,#fff);border-left:3px solid var(--c);color:var(--ink);padding:3px 6px;font-size:11.5px;line-height:1.3;overflow:hidden;display:flex;flex-direction:column;z-index:2;box-shadow:0 1px 2px rgba(15,23,42,.08)}
+.cal-job:hover{text-decoration:none;box-shadow:0 4px 12px rgba(15,23,42,.18);z-index:3}
+.cal-job b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cal-job span{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cal-job.un{background:repeating-linear-gradient(45deg,#f8fafc 0 6px,#eef2f7 6px 12px);border-left-color:#94a3b8}
+.cal-job.st-done{opacity:.65}.cal-job.st-in_progress{border-left-width:5px}
+.cal-away{position:absolute;left:0;right:0;background:repeating-linear-gradient(135deg,#e5e7eb 0 4px,#f3f4f6 4px 8px);color:#64748b;font-size:11px;padding:3px 6px;z-index:1;pointer-events:none}
+@media (max-width:800px){.cal-head,.cal-body{grid-template-columns:44px repeat(7,minmax(70px,1fr))}.cal{overflow-x:auto}}

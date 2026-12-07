@@ -127,9 +127,21 @@ def panel_context(db, doc_id=None, again=None):
                 services=services, staff=staff, durations=_durations(mins),
                 pre=dict(customer=cid, site=(prev["site_address"] if prev and prev["site_address"] else
                                              sites[0] if sites else ""),
-                         service=svc, date=when.strftime("%Y-%m-%d"), time=when.strftime("%H:%M"), minutes=mins,
+                         service=svc, date=_arg_date() or when.strftime("%Y-%m-%d"),
+                         time=_arg_time() or when.strftime("%H:%M"), minutes=mins,
+                         who=request.args.get("who") if any(r["id"] == request.args.get("who") for r in staff) else "none",
                          notes=next((x["job_notes"] or "" for x in services if x["id"] == svc), "") if not prev else ""),
                 sites=sites, refs=_refs(db, cid), token=__import__("uuid").uuid4().hex, can_invoice=perms.can("sales", perms.EDIT))
+
+
+def _arg_date():
+    v = (request.args.get("date") or "")[:10]   # from a free slot on the calendar
+    return v if re.fullmatch(r"\d{4}-\d{2}-\d{2}", v) else None
+
+
+def _arg_time():
+    v = (request.args.get("time") or "")[:5]
+    return v if re.fullmatch(r"\d{2}:\d{2}", v) else None
 
 
 def _durations(mins):
@@ -194,6 +206,111 @@ def index():
                       " WHERE a.booking_id=b.id AND r.kind='staff')", (today,)).fetchone()[0])
     return render_template("jobs/index.html", jobs=jobs, show=show, shows=SHOWS, q=q, counts=counts,
                            can_edit=can_book())
+
+
+def _lanes(cluster):
+    """Jobs that overlap: each takes the first lane free at its start."""
+    ends = []
+    for j in cluster:
+        lane = next((i for i, e in enumerate(ends) if e <= j["start"]), None)
+        if lane is None:
+            ends.append(j["end"])
+            lane = len(ends) - 1
+        else:
+            ends[lane] = j["end"]
+        j["lane"] = lane
+    for j in cluster:
+        j["lanes"] = len(ends)
+
+
+# technicians' colours on the calendar: a fixed order (never cycled by rank), then grey
+TECH_COLOURS = ("#2a6fdb", "#0f9d8a", "#c2410c", "#7c3aed", "#b45309", "#be185d", "#4d7c0f", "#0e7490")
+
+
+@bp.route("/calendar")
+def calendar():
+    """The Jobs tab as a week calendar: the same bookings as Riyeser Bookings (one company file), so a job booked
+    there shows here at once. Show everyone, one technician, my own jobs, or the unassigned ones; click a free time
+    to book a job then, or a job to open it."""
+    if level() < 1:
+        flash("You don't have access to Bookings. Ask the owner.", "error")
+        return redirect(url_for("core.dashboard"))
+    db = get_db()
+    _ready(db)
+    db.commit()
+    try:
+        day = date.fromisoformat((request.args.get("week") or "")[:10])
+    except ValueError:
+        day = date.today()
+    monday = day - timedelta(days=day.weekday())
+    days = [monday + timedelta(days=i) for i in range(7)]
+    staff = db.execute("SELECT * FROM bk2_resources WHERE kind='staff' ORDER BY active DESC, lower(name), id").fetchall()
+    colour = {r["id"]: TECH_COLOURS[i] if i < len(TECH_COLOURS) else "#64748b" for i, r in enumerate(staff)}
+    me = [r["id"] for r in staff if g.get("user") and r["user_id"] == g.user["id"]]
+    who = request.args.get("who") or "all"
+    if who not in ("all", "mine", "none") and who not in colour:
+        who = "all"
+    rows = db.execute(
+        "SELECT b.*, s.name sname, c.name cname FROM bk2_bookings b LEFT JOIN bk2_services s ON s.id=b.service_id"
+        " LEFT JOIN contacts c ON c.id=b.contact_id WHERE b.starts < ? AND b.ends > ? AND b.status NOT IN"
+        " ('cancelled','no_show') ORDER BY b.starts", (f"{days[-1] + timedelta(days=1)} 00:00", f"{monday} 00:00")).fetchall()
+    alloc = {}
+    for a in db.execute("SELECT a.booking_id, a.resource_id FROM bk2_allocations a JOIN bk2_resources r ON"
+                        " r.id=a.resource_id WHERE r.kind='staff'"):
+        alloc.setdefault(a["booking_id"], []).append(a["resource_id"])
+    names = {r["id"]: r["name"] for r in staff}
+    jobs = []
+    for b in rows:
+        people = alloc.get(b["id"], [])
+        if who == "mine" and not set(people) & set(me):
+            continue
+        if who == "none" and people:
+            continue
+        if who not in ("all", "mine", "none") and who not in people:
+            continue
+        st, en = K._t(b["starts"]), K._t(b["ends"])
+        jobs.append(dict(id=b["id"], ref=b["ref"], day=st.date(), start=st, end=en, sname=b["sname"] or "Job",
+                         cname=b["cname"] or "", site=b["site_address"] or "", status=b["status"],
+                         who=", ".join(names.get(p, "") for p in people) or "Unassigned",
+                         colour=colour.get(people[0], "#64748b") if people else "#94a3b8",
+                         unassigned=not people))
+    # the hours shown: 7 am to 6 pm, wider when a job is earlier or later
+    lo = min([j["start"].hour for j in jobs] + [7])
+    hi = max([j["end"].hour + (1 if j["end"].minute else 0) for j in jobs if j["end"].date() == j["day"]] + [18])
+    hi = min(max(hi, lo + 6), 24)
+    for d in days:   # side by side when jobs overlap on a day: each group of overlapping jobs shares the width
+        cluster, cluster_end = [], None
+        for j in sorted([j for j in jobs if j["day"] == d], key=lambda j: (j["start"], j["end"])):
+            if cluster and j["start"] >= cluster_end:
+                _lanes(cluster)
+                cluster = []
+            cluster.append(j)
+            cluster_end = max(cluster_end, j["end"]) if len(cluster) > 1 else j["end"]
+        _lanes(cluster)
+    for j in jobs:
+        top = (j["start"].hour + j["start"].minute / 60 - lo)
+        end_h = 24 if j["end"].date() > j["day"] else j["end"].hour + j["end"].minute / 60
+        j.update(top=max(top, 0), height=max(end_h - lo - max(top, 0), 0.4),
+                 time=f"{_hm(j['start'].hour * 60 + j['start'].minute)} – {_hm(j['end'].hour * 60 + j['end'].minute)}")
+    away = []
+    if who not in ("all", "none", "mine") or (who == "mine" and me):
+        ids = [who] if who not in ("mine",) else me
+        q = ",".join("?" * len(ids))
+        for e in db.execute(f"SELECT * FROM bk2_exceptions WHERE resource_id IN ({q}) AND starts < ? AND ends > ?",
+                            (*ids, f"{days[-1] + timedelta(days=1)} 00:00", f"{monday} 00:00")):
+            es, ee = K._t(e["starts"]), K._t(e["ends"])
+            for d in days:
+                a0 = max(es, datetime.combine(d, datetime.min.time()))
+                a1 = min(ee, datetime.combine(d + timedelta(days=1), datetime.min.time()))
+                if a0 < a1:
+                    t0 = max(a0.hour + a0.minute / 60 - lo, 0)
+                    t1 = min((24 if a1.date() > d else a1.hour + a1.minute / 60) - lo, hi - lo)
+                    if t1 > t0:
+                        away.append(dict(day=d, top=t0, height=t1 - t0, note=e["note"] or "Away"))
+    return render_template("jobs/calendar.html", days=days, jobs=jobs, away=away, hours=list(range(lo, hi)), lo=lo,
+                           staff=staff, colour=colour, who=who, me=me, monday=monday, today=date.today(),
+                           prev_week=(monday - timedelta(days=7)).isoformat(), next_week=(monday + timedelta(days=7)).isoformat(),
+                           can_edit=can_book(), hm=_hm, count=len(jobs))
 
 
 @bp.route("/new")

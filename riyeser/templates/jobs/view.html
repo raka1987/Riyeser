@@ -14,7 +14,7 @@
 <a class="btn{{ ' pri' if b.status == 'done' }}" href="{{ url_for('jobs.invoice', bid=b.id) }}">Create invoice</a>{% endif %}
 {% if can_edit and live and b.cemail %}<form method="post" class="inline" action="{{ url_for('jobs.email', bid=b.id) }}"><button class="btn" title="Sends {{ b.cemail }} the date, time and who's coming (Setup → Templates → Emails)">Email confirmation</button></form>{% endif %}
 {% if can_edit and live %}<a class="btn" href="{{ url_for('jobs.new', again=b.id) }}" data-book-job>Book a return visit</a>{% endif %}
-<a class="btn" href="{{ url_for('core.bookings_app') if product.bookings_separate else url_for('bk2.index') }}">Open the calendar</a>
+<a class="btn" href="{{ url_for('jobs.calendar', week=start.strftime('%Y-%m-%d')) }}">Calendar</a>
 </div></div>
 {% set step = 4 if doc and not is_quote else 3 if b.status == 'done' else 2 %}
 <ol class="bj-flow" aria-label="Where this job is">
