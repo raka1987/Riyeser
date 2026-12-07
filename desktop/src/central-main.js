@@ -9,6 +9,7 @@ const autoUpdate = require('./central/auto-update');
 const installerCheck = require('./central/installer-check');
 const installRun = require('./central/install-run');
 const updateRun = require('./central/update-run');
+const handoff = require('./central/handoff');
 const programUpdates = require('./central/program-updates');
 const licence = require('./core/licence');
 const trialGuard = require('./core/trial-guard');
@@ -110,13 +111,13 @@ const PROGRAMS = [
 /** Start a program with arguments, separate from Central (it keeps running if Central closes). */
 // In demo mode the program is also told so in its environment (RIYESER_DEMO=1); it reads demo.json itself as well.
 const demoOn = () => { try { return demo.isOn(app.getPath('appData')); } catch { return false; } };
-function launchEnv() {
-  const env = { ...process.env }; delete env.RIYESER_DEMO;
+function launchEnv(handoffToken = null) {
+  const env = handoff.childEnv(process.env, handoffToken); delete env.RIYESER_DEMO;   // a hand-off only to the one it's for
   if (demoOn()) env.RIYESER_DEMO = '1';
   return env;
 }
-function launch(exe, args) {
-  const child = spawn(exe, args, { detached: true, stdio: 'ignore', cwd: path.dirname(exe), env: launchEnv() });
+function launch(exe, args, handoffToken = null) {
+  const child = spawn(exe, args, { detached: true, stdio: 'ignore', cwd: path.dirname(exe), env: launchEnv(handoffToken) });
   child.on('error', () => { /* reported by the program itself */ });
   child.unref();
 }
@@ -612,9 +613,15 @@ function registerIpc() {
     if (onlineSync && ['bookings', 'pos', 'accounting', 'accounting-basics', 'invoices'].includes(id)) setTimeout(() => onlineSync.tick(), 10 * 1000);
     if (p.url && !exe) { await shell.openExternal(p.url); return true; }
     if (!exe) throw new Error(`${p.full} isn't installed on this computer yet (or I can't find it). Use “Locate…” to point me to it.`);
+    // Opened from an unlocked Control centre: that person is signed in to the program too (central/handoff.js)
+    let token = null;
+    if (!demoOn() && /\.exe$/i.test(exe)) {
+      try { token = handoff.prepare({ appData, programId: id, person: handoff.personFrom(admin, online.readCompany(appData)) }); } catch { token = null; }
+    }
     // Quick access: programs that can open on a given screen (e.g. Accounting's Shop counter) get --page=<name>.
-    if (page && (p.pages || []).includes(page) && /\.exe$/i.test(exe)) { launch(exe, [`--page=${page}`]); return true; }
+    if (page && (p.pages || []).includes(page) && /\.exe$/i.test(exe)) { launch(exe, [`--page=${page}`], token); return true; }
     if (demoOn() && /\.exe$/i.test(exe)) { launch(exe, []); return true; }   // demo mode: started with RIYESER_DEMO=1
+    if (token) { launch(exe, [], token); return true; }
     const err = await shell.openPath(exe);
     if (err) throw new Error(err);
     return true;
