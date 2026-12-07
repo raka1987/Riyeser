@@ -95,7 +95,7 @@ def copy_details(db, quote_id, new_id):
     d = details(db, quote_id)
     if d:
         db.execute("INSERT OR REPLACE INTO quote_details (document_id, title, site, scope, deposit_pct, from_quote)"
-                   " VALUES (?,?,?,?,?,?)", (new_id, d["title"], d["site"], d["scope"], None, quote_id))
+                   " VALUES (?,?,?,?,?,?)", (new_id, d["title"], d["site"], d["scope"], d["deposit_pct"], quote_id))
 
 
 def deposit_amount(doc, det):

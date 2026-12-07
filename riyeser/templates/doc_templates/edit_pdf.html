@@ -94,7 +94,7 @@
 <div class="tpl-preview-card">
 <div class="tpl-paper" id="tpl-paper" style="--acc:{{ s.accent or B.accent }}" data-kind="{{ t.kind }}">
 <div class="tp-top"><div class="tp-biz">{% if B.logo_uri %}<img src="{{ B.logo_uri }}" alt="" class="tp-logo">{% endif %}<b class="tp-name">{{ B.name }}</b>
-<small class="tp-tax">{{ B.tax_line or tl.tax_id ~ ' 12 345 678' }}</small><small class="tp-addr">{{ B.address_lines|join(', ') or 'Your address' }}</small><small class="tp-contact">{{ B.contact_lines|join(' · ') or 'Phone · email · website' }}</small></div>
+<small class="tp-tax">{{ B.tax_line or '[Your ' ~ tl.tax_id ~ ', from Business details]' }}</small><small class="tp-addr">{{ B.address_lines|join(', ') or 'Your address' }}</small><small class="tp-contact">{{ B.contact_lines|join(' · ') or 'Phone · email · website' }}</small></div>
 <div class="tp-title"><span id="pv-title" data-default="{{ {'invoice': tl.invoice, 'quote': 'Quote', 'credit': tl.credit}[t.kind] }}"></span><b>{{ {'invoice': 'INV-1042', 'quote': 'Q-0318', 'credit': 'CN-0007'}[t.kind] }}</b>
 <small><span data-pv="label_date"></span> 9 Dec 2026</small>{% if t.kind == 'quote' %}<small><span data-pv="label_valid"></span> 8 Jan 2027</small>{% elif t.kind == 'invoice' %}<small><span data-pv="label_due"></span> 23 Dec 2026</small>{% endif %}<small><span data-pv="label_ref"></span> PO-5521</small></div></div>
 <div class="tp-rule"></div>
@@ -103,13 +103,13 @@
 <tbody><tr><td class="c-sku">CALL</td><td>Plumbing callout</td><td class="n">1</td><td class="n">150.00</td><td class="n c-disc"></td><td class="n c-tax">15.00</td><td class="n">165.00</td></tr>
 <tr><td class="c-sku">PIPE15</td><td>15 mm copper pipe</td><td class="n">3</td><td class="n">12.00</td><td class="n c-disc">10%</td><td class="n c-tax">3.24</td><td class="n">35.64</td></tr></tbody></table>
 <div class="tp-tot"><span data-pv="label_subtotal" data-fallback="Subtotal (ex {{ tl.tax }})"></span><span>182.40</span><span>{{ tl.tax }}</span><span>18.24</span>{% if t.kind == 'invoice' %}<span class="tp-paid" data-pv="label_total"></span><span class="tp-paid">200.64</span><span class="tp-paid">Paid</span><span class="tp-paid">50.00</span><b data-pv="label_balance"></b><b>150.64</b>{% else %}<b data-pv="label_total"></b><b>200.64</b>{% endif %}</div>
-<p class="tp-notes">Thanks for choosing us. Parts are under warranty for 12 months.</p>
+<p class="tp-notes"><i>[Sample: what you type in the {{ 'quote' if t.kind == 'quote' else 'invoice' }}'s <b>Notes / terms</b> box prints here]</i></p>
 {% if t.kind == 'invoice' %}<div class="tp-pay"><b>How to pay</b><small>{{ B.pay_lines|join(' · ') or 'Your bank details, from Business details' }}</small></div>{% endif %}
 <div class="tp-terms"><b>Terms &amp; conditions</b><small id="pv-terms"></small></div>
 {% if t.kind == 'quote' %}<div class="tp-accept"><span>Name</span><span>Signature</span><span>Date</span></div>{% endif %}
 <div class="tp-foot"><small class="tp-fnote">{{ (B.footers or {}).get(t.kind) or 'Your note at the bottom' }}</small><small class="tp-pages">{{ B.name }} · page 1</small></div>
 </div>
-<p class="muted small">A sketch with sample lines. The PDF uses the same choices with the real document.</p>
+<p class="muted small">A sketch with sample lines. Text in [brackets] is only a placeholder: on the real PDF it's what you typed on the document or in Business details, or nothing.</p>
 </div>
 </form>
 {% endblock %}

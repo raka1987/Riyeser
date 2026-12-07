@@ -37,8 +37,7 @@
 <td>{% if tab == 'approved' %}{{ (r.quote_status_at or '')[:10] }}{% if r.job %}<br><span class="qd-row-sub">Job {{ r.job.ref }}</span>{% endif %}{% else %}{{ r.date }}<br><span class="qd-row-sub">{{ r.age }} day{{ '' if r.age == 1 else 's' }} ago</span>{% endif %}</td>
 <td>{% if r.left is not none and r.left >= 0 and r.left <= 7 and tab == 'waiting' %}<span class="qd-late">{{ r.valid_until }} · {{ r.left }} day{{ '' if r.left == 1 else 's' }} left</span>{% else %}{{ r.valid_until or '' }}{% endif %}</td>
 <td class="n"><b>{{ r.total|money }}</b></td>
-<td class="qd-actions">{% if can('sales', 2) %}{% if tab == 'approved' %}<a class="btn sm pri" href="{{ url_for('documents.view', doc_id=r.id) }}#answer">Make the invoice</a>
-{% elif tab in ('waiting', 'expired') %}{% if r.cemail %}<form method="post" action="{{ url_for('inv_tools.quote_chase', doc_id=r.id) }}"><input type="hidden" name="back" value="{{ request.full_path }}"><button class="btn sm">Chase</button></form>{% endif %} <a class="btn sm pri" href="{{ url_for('documents.view', doc_id=r.id) }}#answer">Customer said yes</a>{% endif %}{% endif %}</td></tr>
+<td class="qd-actions"><a class="btn sm pri" href="{{ url_for('documents.view', doc_id=r.id) }}">View</a>{% if can('sales', 2) %} <a class="btn sm" href="{{ url_for('documents.edit', side='sale', doc_id=r.id) }}">Edit</a>{% endif %}</td></tr>
 {% else %}<tr><td colspan="6" class="muted">{{ 'Nothing matches that search.' if q else 'Nothing here.' }}</td></tr>{% endfor %}</table></div>
 {% endif %}
 </section>

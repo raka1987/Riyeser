@@ -6,7 +6,8 @@
 <p class="sub"><a href="{{ url_for('contacts.view', cid=b.contact_id) }}">{{ b.cname }}</a>{% if b.site_address %} · {{ b.site_address }}{% endif %}</p></div>
 <div class="actions">
 {% set is_quote = doc and doc.status == 'quote' %}
-{% if doc %}<a class="btn" href="{{ url_for('documents.view', doc_id=doc.id) }}">{{ 'Quote' if is_quote else 'Invoice' }} {{ doc.number }}</a>{% endif %}
+{% if doc %}<a class="btn" href="{{ url_for('documents.view', doc_id=doc.id) }}">{{ 'Quote' if is_quote else 'Invoice' }} {{ doc.number }}</a>{% if is_quote and can_invoice %}<a class="btn" href="{{ url_for('documents.edit', side='sale', doc_id=doc.id) }}">Edit quote</a>{% endif %}{% endif %}
+{% if can_edit and b.status == 'done' %}<form method="post" class="inline" action="{{ url_for('jobs.status', bid=b.id) }}"><input type="hidden" name="status" value="reopen"><button class="btn">Reopen job</button></form>{% endif %}
 {% if can_edit and b.status in ('booked', 'confirmed', 'acknowledged', 'on_way', 'arrived', 'checked_in') %}<form method="post" class="inline" action="{{ url_for('jobs.status', bid=b.id) }}"><input type="hidden" name="status" value="in_progress"><button class="btn">Start job</button></form>{% endif %}
 {% if can_edit and live %}<form method="post" class="inline" action="{{ url_for('jobs.status', bid=b.id) }}"><input type="hidden" name="status" value="done"><button class="btn{{ ' pri' if b.status == 'in_progress' }}">Mark completed</button></form>{% endif %}
 {% if can_invoice and not doc and b.status not in ('cancelled', 'no_show') %}<a class="btn{{ ' pri' if b.sname == 'Site visit to quote' }}" href="{{ url_for('documents.edit', side='sale', status='quote', booking=b.id) }}">Make the quote</a>{% endif %}
@@ -40,6 +41,16 @@
 </dl>
 </div>
 
+{% if can_edit and b.status != 'cancelled' %}
+<div class="card">
+<h3>Job details</h3>
+<form method="post" action="{{ url_for('jobs.details', bid=b.id) }}">
+<label for="jd-svc">What's the job</label><select id="jd-svc" name="service_id">{% for s in services %}<option value="{{ s.id }}" {{ 'selected' if s.id == b.service_id }}>{{ s.name }}</option>{% endfor %}</select>
+<label for="jd-site" style="margin-top:12px">Site</label><input id="jd-site" name="site" maxlength="300" value="{{ b.site_address or '' }}">
+<label for="jd-notes" style="margin-top:12px">Job notes</label><textarea id="jd-notes" name="notes" rows="3">{{ b.notes or '' }}</textarea>
+<p style="margin-top:12px"><button class="btn">Save details</button></p></form>
+</div>
+{% endif %}
 {% if can_edit and live %}
 <div class="card">
 <h3>Reschedule or reassign</h3>

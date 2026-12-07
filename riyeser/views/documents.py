@@ -28,6 +28,27 @@ def freight_account(db):
                       ).fetchone()
 
 
+def ensure_freight_account(db):
+    """Shipping / freight on a quote or invoice (owner, 8 Dec 2026: "if we are importing there should be an option to
+    add shipping or freight"): the income account it's kept on, made the first time when the chart has none."""
+    fa = freight_account(db)
+    if fa is not None:
+        return fa
+    code, n = "4-3000", 3000
+    while db.execute("SELECT 1 FROM accounts WHERE code=?", (code,)).fetchone():
+        n += 10
+        code = f"4-{n}"
+    try:
+        tax = db.execute("SELECT tax_code_id FROM accounts WHERE id=?", (linked(db, "default_income"),)).fetchone()
+    except ValueError:
+        tax = None
+    db.execute("INSERT INTO accounts (code, name, type, tax_code_id, description) VALUES (?,?,?,?,?)",
+               (code, "Freight & Shipping Collected", "income", tax["tax_code_id"] if tax else None,
+                "Shipping and freight charged to customers"))
+    db.commit()
+    return freight_account(db)
+
+
 def _line_accounts(accounts, side, lines, default_account):
     """A sale's lines go to Sales and Services accounts only, as on the product form (the owner: the other accounts don't
     relate to sales; freight has its own box); an account a line already uses, or the default, stays in the list.
@@ -136,7 +157,7 @@ def edit(side, doc_id=None):
                   "close it and make a new order.", "error")
             return redirect(url_for("documents.view", doc_id=doc_id))
         lines = db.execute("SELECT * FROM document_lines WHERE document_id=?", (doc_id,)).fetchall()
-    fa = freight_account(db) if side == "sale" else None
+    fa = ensure_freight_account(db) if side == "sale" else None
     freight = None
     if fa:
         freight = dict(account_id=fa["id"], tax_code_id=fa["tax_code_id"], amount=0)
@@ -192,6 +213,9 @@ def edit(side, doc_id=None):
                     lines = [l for l in lines if l not in mine]
             lines = [dict(l, qty=abs(l["qty"])) for l in lines] or None
             copied = dict(id=src["id"], number=src["number"], contact_id=src["contact_id"], notes=src["notes"],
+                          date=src["date"], due_date=src["due_date"],
+                          replace=bool(request.args.get("replace")) and src["status"] == "open"
+                          and src["kind"] == "invoice" and not src["amount_paid"],
                           reference=src["reference"], tax_inclusive=src["tax_inclusive"],
                           credit=kind == "credit", open=src["status"] == "open" and src["kind"] == "invoice"
                           and src["total"] > src["amount_paid"])
@@ -281,6 +305,17 @@ def _save(side, doc_id):
                                            " To go ahead, tick Sell anyway and give a reason."),
                                  e.confirm, e.shorts) from None
             stock_overrides = e.shorts, why
+    replacing = None
+    if side == "sale" and kind == "invoice" and status == "open" and opt_int(f.get("replace")) and not doc_id:
+        # Edit invoice (Riyeser Invoices): the old one is voided and the new one takes its number
+        replacing = db.execute("SELECT * FROM documents WHERE id=? AND side='sale' AND kind='invoice'",
+                               (opt_int(f.get("replace")),)).fetchone()
+        if replacing is None or replacing["status"] != "open" or replacing["amount_paid"]:
+            raise PostingError("That invoice can't be changed now (it's paid, part paid or void). Make a credit note "
+                               "instead.")
+        void_document(db, replacing["id"])
+        db.execute("UPDATE documents SET number=? WHERE id=?", (f"{replacing['number']} (replaced)", replacing["id"]))
+        header["number"] = replacing["number"]
     was_quote = doc_id and db.execute("SELECT status FROM documents WHERE id=?", (doc_id,)).fetchone()["status"] == "quote"
     from . import quotes
     if doc_id and status != "quote":
@@ -303,6 +338,20 @@ def _save(side, doc_id):
     if side == "sale" and status == "quote" and kind == "invoice" and "job_title" in f:
         from .. import quote_flow as QF
         QF.save_details(db, did, f)   # what the job is, the site, the scope and the deposit asked
+    if replacing is not None:
+        old = replacing["id"]
+        from .. import invoice_tools as IT, quote_flow as QF
+        IT.ensure_tables(db)
+        QF.ensure_tables(db)
+        db.execute("UPDATE documents SET converted_to=? WHERE converted_to=?", (did, old))
+        db.execute("UPDATE quote_details SET document_id=? WHERE document_id=?", (did, old))
+        db.execute("UPDATE invoice_extras SET document_id=? WHERE document_id=?", (did, old))
+        db.execute("UPDATE recurring_runs SET document_id=? WHERE document_id=?", (did, old))
+        try:
+            db.execute("UPDATE bk2_conversions SET document_id=? WHERE document_id=?", (did, old))
+        except Exception:   # noqa: BLE001 - no Bookings tables in this file
+            pass
+        audit(db, "invoice_replaced", f"{replacing['number']}: changed (old copy voided)")
     doc = db.execute("SELECT number, tax_total FROM documents WHERE id=?", (did,)).fetchone()
     if stock_overrides:
         from ..stock_policy import record
@@ -406,6 +455,10 @@ def view(doc_id):
         extra["ix"] = IT.extras(db, doc_id)
         extra["qdet"] = QF.details(db, doc_id)
         from ..edition import is_invoices_app
+        if doc["status"] == "open" and doc["kind"] == "invoice" and extra["qdet"] and extra["qdet"].get("deposit_pct"):
+            dep = QF.deposit_amount(doc, extra["qdet"])   # owner: "once invoicing starts we can then charge deposits"
+            if doc["amount_paid"] < dep:
+                extra["deposit_due"] = dict(pct=f"{extra['qdet']['deposit_pct']:g}", amount=dep - doc["amount_paid"])
         if doc["status"] == "quote" and is_invoices_app():
             # Riyeser Invoices: the quote's progress and the customer's answer → the invoice (riyeser/quote_flow.py)
             det = extra["qdet"] or {}

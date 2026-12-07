@@ -271,7 +271,7 @@ def test_quotes_are_in_the_free_invoices_app_even_after_any_trial(tmp_path, monk
     q = _last_quote(app)
     page = c.get(f"/document/{q}").get_data(as_text=True)
     # Riyeser Invoices: one question, then the invoice (owner, 8 Dec 2026)
-    assert "Is the customer happy with it?" in page and "Wants changes" in page and "Approve and make the invoice" in page
+    assert "Is the customer happy with it?" in page and "Wants changes" in page and "Convert to invoice" in page
     c.post(f"/document/{q}/quote/accept", data={"accepted_name": "Jo", "source": "phone"})
     assert one(app, "SELECT quote_status FROM documents WHERE id=?", q) == "accepted"
     r = c.post(f"/document/{q}/convert", data={"to": "open"}, follow_redirects=True)

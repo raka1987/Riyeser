@@ -535,7 +535,7 @@ def test_quote_in_other_apps_links_to_estimate_only_when_on(tmp_path, monkeypatc
     assert "Back to the estimate" in page and "Make the invoice in Riyeser Invoices" in page and "Convert to invoice" not in page
     monkeypatch.setenv("RIYESER_APP_EDITION", "invoices")
     page = c.get(f"/document/{did}").get_data(as_text=True)
-    assert "Measured in Riyeser Estimate" in page and "Approve and make the invoice" in page   # its trial started on this PC
+    assert "Measured in Riyeser Estimate" in page and "Convert to invoice" in page   # its trial started on this PC
     _marker(tmp_path, 120)
     assert "Measured in Riyeser Estimate" not in c.get(f"/document/{did}").get_data(as_text=True)
 

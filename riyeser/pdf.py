@@ -512,10 +512,14 @@ def document_pdf(db, doc_id) -> bytes:
                 else (lay["label_total"] or "Total"),
                 fmt_money(doc["total"] - doc["amount_paid"] if doc["status"] in ("open", "paid") else doc["total"])))
     pdf.totals(tot)
-    if det and doc["status"] == "quote" and det.get("deposit_pct"):
+    if det and det.get("deposit_pct") and doc["status"] in ("quote", "open"):
         from . import quote_flow as QF
-        pdf.deposit_line(f"Deposit to start: {det['deposit_pct']:g}% ({fmt_money(QF.deposit_amount(doc, det))}),"
-                         " payable when you accept this quote.")
+        dep = QF.deposit_amount(doc, det)
+        if doc["status"] == "quote":
+            pdf.deposit_line(f"Deposit to start: {det['deposit_pct']:g}% ({fmt_money(dep)}), payable when you accept"
+                             " this quote.")
+        elif (doc["kind"] or "invoice") == "invoice" and doc["amount_paid"] < dep:
+            pdf.deposit_line(f"Deposit due now: {det['deposit_pct']:g}% ({fmt_money(dep - doc['amount_paid'])}).")
     if lay.get("show_notes", True):
         pdf.notes(doc["notes"])
     if lay.get("terms"):

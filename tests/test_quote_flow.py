@@ -56,9 +56,11 @@ def test_approve_with_po_makes_the_invoice_and_it_leaves_quotes(tmp_path, monkey
         d = QF.details(get_db(), q)
     assert d["title"] == "Replace hot water system" and d["deposit_pct"] == 25
     page = c.get("/invoices/quotes").get_data(as_text=True)
-    assert "Replace hot water system" in page and "Customer said yes" in page and "Where every quote is" in page
+    assert "Replace hot water system" in page and ">View</a>" in page and "Customer said yes" not in page
+    assert "Where every quote is" in page
     view = c.get(f"/document/{q}").get_data(as_text=True)
-    assert "Is the customer happy with it?" in view and "take the 25% deposit" in view
+    assert "Is the customer happy with it?" in view and "Convert to invoice" in view
+    assert "Approve and" not in view                         # one button: Convert to invoice
     r = c.post(f"/invoices/quotes/{q}/approve", data={"source": "email", "po": "PR-PO-88217",
                                                        "accepted_name": "Leba", "next": "invoice"})
     assert r.status_code == 302
@@ -68,6 +70,8 @@ def test_approve_with_po_makes_the_invoice_and_it_leaves_quotes(tmp_path, monkey
         assert QF.details(get_db(), inv)["title"] == "Replace hot water system"   # the job goes on the invoice
     page = c.get("/invoices/quotes?tab=approved").get_data(as_text=True)
     assert "Replace hot water system" not in page          # invoiced: not under Quotes any more
+    inv_page = c.get(f"/document/{inv}").get_data(as_text=True)
+    assert "Charge the 25% deposit" in inv_page and f"alloc_{inv}=" in inv_page   # deposits once invoicing starts
     lst = c.get("/invoices/list").get_data(as_text=True)
     assert "Owed to you" in lst and "How late is the" in lst and "PR-PO-88217" in lst
     assert "Orders" not in lst and ">Quotes ·" not in lst
@@ -77,10 +81,6 @@ def test_deposit_changes_and_decline(tmp_path, monkeypatch):
     app, c, item = make(tmp_path, monkeypatch, "invoices")
     cust = _setup(app)
     q = _quote(c, app, cust, item)
-    r = c.post(f"/invoices/quotes/{q}/approve", data={"source": "phone", "next": "deposit"})
-    assert "/sale/pay" in r.headers["Location"] and "amount=" in r.headers["Location"]
-    assert _count(app, "SELECT quote_status FROM documents WHERE id=?", q) == "accepted"
-    assert "Make the invoice" in c.get("/invoices/quotes?tab=approved").get_data(as_text=True)
     q2 = _quote(c, app, cust, item)
     r = c.post(f"/invoices/quotes/{q2}/changes", data={"note": "Use a 250 L unit"})
     assert f"/sale/{q2}/edit" in r.headers["Location"]
@@ -97,3 +97,53 @@ def test_register_redirects_in_invoices_but_not_in_accounting(tmp_path, monkeypa
     (tmp_path / "b").mkdir()
     app2, c2, _i = make(tmp_path / "b", monkeypatch, "basics")
     assert c2.get("/sale/list?status=quote").status_code == 200
+
+
+def test_shipping_or_freight_can_be_added(tmp_path, monkeypatch):
+    app, c, item = make(tmp_path, monkeypatch, "invoices")
+    cust = _setup(app)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE accounts SET active=0 WHERE code='4-3000'")   # a chart with no freight account
+        db.commit()
+    form = c.get("/sale/new").get_data(as_text=True)
+    assert "+ Add shipping / freight" in form and 'id="freight-row" hidden' in form
+    assert _count(app, "SELECT COUNT(*) FROM accounts WHERE active=1 AND type='income' AND name LIKE '%Freight%'") == 1
+    q = _quote(c, app, cust, item, freight="45")
+    assert _count(app, "SELECT COUNT(*) FROM document_lines WHERE document_id=? AND description='Freight'", q) == 1
+    assert 'id="freight-row">' in c.get(f"/sale/{q}/edit").get_data(as_text=True)
+
+
+def test_edit_an_unpaid_invoice_keeps_its_number(tmp_path, monkeypatch):
+    from tests.test_book_job import _invoice
+    app, c, item = make(tmp_path, monkeypatch, "invoices")
+    cust = _setup(app)
+    inv = _invoice(c, cust, item)
+    num = _count(app, "SELECT number FROM documents WHERE id=?", inv)
+    page = c.get(f"/document/{inv}").get_data(as_text=True)
+    assert f"replace={inv}" in page
+    form = c.get(f"/sale/new?clone={inv}&replace={inv}").get_data(as_text=True)
+    assert "the new version keeps the number" in form and f'name="replace" value="{inv}"' in form
+    r = c.post("/sale/new", data={"contact_id": cust, "date": TODAY, "status": "open", "replace": inv,
+                                  "line_item": item, "line_description": "Callout, changed", "line_qty": "2",
+                                  "line_price": "165", "line_discount": "", "line_account": _acct(app), "line_tax": "",
+                                  "line_job": ""})
+    new = int(r.headers["Location"].rstrip("/").split("/")[-1])
+    assert new != inv and _count(app, "SELECT number FROM documents WHERE id=?", new) == num
+    assert _count(app, "SELECT status FROM documents WHERE id=?", inv) == "void"
+    assert _count(app, "SELECT number FROM documents WHERE id=?", inv) == f"{num} (replaced)"
+
+
+def test_a_completed_job_can_be_reopened_and_changed(tmp_path, monkeypatch):
+    from tests.test_book_job import _book
+    app, c, item = make(tmp_path, monkeypatch, "invoices")
+    cust = _setup(app)
+    bid = _book(c, cust).json["id"]
+    c.post(f"/jobs/{bid}/status", data={"status": "done"})
+    page = c.get(f"/jobs/{bid}").get_data(as_text=True)
+    assert "Reopen job" in page and "Job details" in page
+    c.post(f"/jobs/{bid}/details", data={"service_id": "callout", "site": "Block D", "notes": "Bring the long ladder"})
+    assert _count(app, "SELECT notes FROM bk2_bookings WHERE id=?", bid) == "Bring the long ladder"
+    c.post(f"/jobs/{bid}/status", data={"status": "reopen"})
+    assert _count(app, "SELECT status FROM bk2_bookings WHERE id=?", bid) == "confirmed"
+    assert "Reschedule or reassign" in c.get(f"/jobs/{bid}").get_data(as_text=True)

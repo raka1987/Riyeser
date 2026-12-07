@@ -21,7 +21,7 @@
 <h2>Open {{ L.doc|lower }}s</h2>
 <table><tr><th>Number</th><th>Date</th><th>Due</th><th class="n">Total</th><th class="n">Balance due</th><th class="n" style="width:160px">Amount applied</th><th></th></tr>
 {% for d in docs %}{% set bal = d.total - d.amount_paid %}<tr><td>{{ d.number }}</td><td>{{ d.date }}</td><td>{{ d.due_date }}</td><td class="n">{{ d.total|money }}</td><td class="n">{{ bal|money }}</td>
-<td><input name="alloc_{{ d.id }}" id="alloc_{{ d.id }}" class="right" aria-label="Amount applied to {{ d.number }}"></td><td><button type="button" class="btn sm" data-fill="alloc_{{ d.id }}" data-amount="{{ bal|cents }}" aria-label="Pay {{ d.number }} in full">Full</button></td></tr>
+<td><input name="alloc_{{ d.id }}" id="alloc_{{ d.id }}" class="right" aria-label="Amount applied to {{ d.number }}" value="{{ request.args.get('alloc_' ~ d.id, '') }}"></td><td><button type="button" class="btn sm" data-fill="alloc_{{ d.id }}" data-amount="{{ bal|cents }}" aria-label="Pay {{ d.number }} in full">Full</button></td></tr>
 {% else %}<tr><td colspan="7" class="muted">No open documents.</td></tr>{% endfor %}
 <tr class="grand"><td colspan="5">Total payment</td><td class="n" id="p-total"></td><td></td></tr></table>
 <p><label class="check"><input type="checkbox" name="date_ok" value="1"> Save anyway if the payment is dated before the {{ L.doc|lower }}</label></p>

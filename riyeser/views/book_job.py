@@ -830,7 +830,9 @@ def view(bid):
                            status_word=STATUS_WORDS.get(b["status"], b["status"]), staff=staff,
                            current=mine["resource_id"] if mine else "", can_edit=can_book(),
                            can_invoice=perms.can("sales", perms.EDIT),
-                           live=b["status"] not in ("cancelled", "no_show", "done"), hm=_hm, length_text=length_text)
+                           live=b["status"] not in ("cancelled", "no_show", "done"), hm=_hm, length_text=length_text,
+                           services=db.execute("SELECT id, name FROM bk2_services WHERE active=1 OR id=?"
+                                               " ORDER BY lower(name)", (b["service_id"],)).fetchall())
 
 
 def _back(b, msg=None, kind="ok"):
@@ -840,6 +842,27 @@ def _back(b, msg=None, kind="ok"):
     if nxt.startswith("/") and not nxt.startswith("//"):
         return redirect(nxt)
     return redirect(url_for("jobs.view", bid=b["id"]))
+
+
+@bp.route("/<bid>/details", methods=["POST"])
+def details(bid):
+    """Change what the job is, the site and the notes, whatever state it's in (not a cancelled one)."""
+    if not can_book():
+        abort(403)
+    db = get_db()
+    b = _booking(db, bid)
+    if b["status"] == "cancelled":
+        return _back(b, "This booking was cancelled: book a new job instead.", "error")
+    f = request.form
+    sid = f.get("service_id") or b["service_id"]
+    if not db.execute("SELECT 1 FROM bk2_services WHERE id=?", (sid,)).fetchone():
+        sid = b["service_id"]
+    write_txn(db)
+    db.execute("UPDATE bk2_bookings SET service_id=?, site_address=?, notes=?, version=version+1,"
+               " updated_at=datetime('now','localtime') WHERE id=?",
+               (sid, (f.get("site") or "").strip()[:300] or None, (f.get("notes") or "").strip()[:4000] or None, b["id"]))
+    db.commit()
+    return _back(b, f"{b['ref']} saved.")
 
 
 @bp.route("/<bid>/move", methods=["POST"])
@@ -873,7 +896,11 @@ def status(bid):
     db = get_db()
     b = _booking(db, bid)
     to = request.form.get("status")
-    if to not in ("in_progress", "done"):
+    if to == "reopen":   # owner, 8 Dec 2026: a completed job can be opened again to change it
+        if b["status"] != "done":
+            abort(400)
+        to = "confirmed"
+    elif to not in ("in_progress", "done"):
         abort(400)
     try:
         write_txn(db)
@@ -882,6 +909,8 @@ def status(bid):
     except K.BookingError as e:
         db.rollback()
         return _back(b, str(e), "error")
+    if to == "confirmed":
+        return _back(b, f"{b['ref']} is open again: reschedule it, change the notes, or mark it completed again.")
     if to == "done":
         return _back(b, f"{b['ref']} completed."
                         + (" Create the invoice now: add any extra materials or overtime first." if
