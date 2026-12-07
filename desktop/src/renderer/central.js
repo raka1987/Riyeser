@@ -297,7 +297,8 @@ async function refresh() {
   sync = await bridge.call('onlineSync:status').catch(() => sync);
   backups = await bridge.call('backup:status').catch(() => backups);
   renderPlanBar(); renderHome(); renderApps();
-  if (adminOpen() && !$('#ccmain').contains(document.activeElement)) renderAdmin();   // never under someone typing
+  // never under someone typing; and never the lock (owner, 7 Dec 2026: coming back to the window wiped the email and password)
+  if (adminOpen() && adm.state && adm.state.open && !$('#ccmain').contains(document.activeElement)) renderAdmin();
 }
 
 // ---------- install a program from here (no trip to the website) ----------
@@ -1133,6 +1134,7 @@ function renderLockView(err = '') {
       } catch (x) { renderLockView(x.message); } }); };
     return;
   }
+  const old = $('#admunf'); const typed = old ? { email: (old.querySelector('input[name=email]') || {}).value, password: (old.querySelector('input[name=password]') || {}).value } : null;
   box.innerHTML = `<div class="lockcard"><div class="lockic" aria-hidden="true">${icon('lock', 24)}</div><h2>The Control centre is locked</h2>
     <p class="lbl">People, programs, PCs, phones, security and settings for ${esc(biz)}, in one place. The owner or an admin signs in with their Riyeser account and two-step code; so can anyone People → Access lets see the shops (they get Shops only). It locks again after 15 minutes without use.</p>
     <form id="admunf">${s.demo ? '<p class="lbl">Demo mode: just press Next, then type <b>123456</b>.</p>' : `<label class="wf"><span>Your Riyeser email</span><input name="email" type="email" autocomplete="username" required value="${esc(email)}" spellcheck="false" autocapitalize="none"></label>
@@ -1140,7 +1142,10 @@ function renderLockView(err = '') {
       ${err ? `<div class="werr" role="alert">${esc(err)}</div>` : ''}
       <div class="wrow"><button type="button" class="btn s" data-close>Cancel</button><button class="btn">Next</button></div></form>
     <p class="lbl locknote">No internet? The owner or admin signed in on this PC can still open this PC’s sections.</p></div>`;
-  const f = $('#admunf'); const first = f.querySelector(email ? 'input[name=password]' : 'input'); (first || f.querySelector('.btn:not(.s)')).focus();
+  const f = $('#admunf');
+  if (typed) { const em = f.querySelector('input[name=email]'); const pw = f.querySelector('input[name=password]');   // redrawn: keep what was typed
+    if (em && typed.email) em.value = typed.email; if (pw && typed.password && !err) pw.value = typed.password; }
+  const first = f.querySelector(email ? 'input[name=password]' : 'input'); (first || f.querySelector('.btn:not(.s)')).focus();
   f.onsubmit = (e) => { e.preventDefault(); const x = new FormData(f); safe(async () => {
     try {
       const r = await bridge.call('admin:unlock', String(x.get('email') || ''), String(x.get('password') || ''));
