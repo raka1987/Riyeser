@@ -253,7 +253,8 @@ def owner_sign_in(email, password):
     f = mfa_factor(r["user"])
     if f and not two_step_required(r["access_token"]):
         f = None   # two-step sign-in is off for customers (owner, 7 Dec 2026): no code asked, the password is enough
-    return {"uid": str(r["user"]["id"]), "token": r["access_token"], "factor_id": f["id"] if f else None}
+    return {"uid": str(r["user"]["id"]), "token": r["access_token"], "factor_id": f["id"] if f else None,
+            "refresh": r.get("refresh_token")}   # kept in memory only (Link to a shop renews the sign-in with it)
 
 
 def two_step_required(token):
