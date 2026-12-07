@@ -38,12 +38,9 @@ def test_a_new_pos_product_counts_its_stock_by_default(nz):
 
 def test_an_opening_quantity_is_never_dropped_silently(nz):
     a = nz["admin"]
-    r = _new(a, is_inventoried=None)            # box unticked, 20 typed: refused with a reason, nothing saved
-    assert r.status_code == 302
-    assert q(nz, "SELECT COUNT(*) FROM items WHERE sku='HAM1'")[0][0] == 0
-    with a.session_transaction() as s:
-        msgs = " ".join(m for _, m in s.get("_flashes", []))
-    assert "tick \"I inventory this item\"" in msgs
+    # box unticked, 20 typed: an opening quantity turns counting on by itself (owner, 7 Dec 2026), nothing is lost
+    assert _new(a, is_inventoried=None).status_code == 302
+    assert tuple(q(nz, "SELECT is_inventoried, qty_on_hand FROM items WHERE sku='HAM1'")[0]) == (1, 20)
     # a service with no opening quantity still saves as non-stock, and its page says how to start counting
     assert _new(a, sku="SVC1", name="Key cutting", opening_qty="", opening_cost="", is_inventoried=None).status_code == 302
     sid, inv = q(nz, "SELECT id, is_inventoried FROM items WHERE sku='SVC1'")[0]

@@ -66,7 +66,8 @@ def edit(iid=None):
         return _save(iid)
     item = db.execute("SELECT * FROM items WHERE id=?", (iid,)).fetchone() if iid else None
     defaults = dict(income=linked(db, "default_income"), cogs=linked(db, "cogs"), asset=linked(db, "inventory"))
-    cats = [r[0] for r in db.execute("SELECT DISTINCT category FROM items WHERE category IS NOT NULL ORDER BY 1")]
+    from ..categories import names as _cat_names
+    cats = _cat_names(db)
     has_photo = bool(iid and db.execute("SELECT 1 FROM item_photos WHERE item_id=?", (iid,)).fetchone())
     suppliers = db.execute("SELECT id, name FROM contacts WHERE kind='supplier' AND active=1 ORDER BY name").fetchall()
     vflags = None
@@ -76,7 +77,9 @@ def edit(iid=None):
     prefill = None if item else (request.args.get("barcode") or "").strip()[:64] or None  # "add a product" from a scan
     lk = lookups(db)
     from ..product_admin import ITEM_TYPES
+    from ..stock_policy import mode as _neg_mode
     return render_template("inventory/edit.html", item=item, defaults=defaults, categories=cats, has_photo=has_photo,
+                           neg_mode=_neg_mode(db), start_counting=bool(request.args.get("count")),
                            suppliers=suppliers, vflags=vflags, prefill_barcode=prefill, item_types=ITEM_TYPES, **lk,
                            **_account_choices(lk["accounts"], item, defaults))
 
@@ -135,9 +138,9 @@ def _save(iid):
             f["reorder_level"], f["buy_price"] = "0", "0"
     inv = 1 if f.get("is_inventoried") else 0
     if not iid and not inv and opt_float(f.get("opening_qty")):
-        # it used to be saved as a non-stock product and the quantity dropped, so its stock never showed anywhere
-        raise ValueError("To add an opening quantity, tick \"I inventory this item\" so Riyeser counts its stock. "
-                         "Or leave the opening quantity empty for a service or something you don't count.")
+        # owner, 7 Dec 2026: an opening quantity means the shop counts it, so counting turns on by itself (it used to
+        # be saved as a non-stock product and the quantity dropped, then an error asked them to tick the box)
+        inv = 1
     vals =(f["sku"].strip(), f["name"].strip(), f.get("description"), 1 if f.get("is_sold") else 0,
             1 if f.get("is_bought") else 0, inv, to_cents(f.get("sell_price")), to_cents(f.get("buy_price")),
             opt_int(f.get("income_account_id")), opt_int(f.get("expense_account_id")),
@@ -151,7 +154,7 @@ def _save(iid):
         if old and old["is_inventoried"] and not inv and abs(old["qty_on_hand"]) > 1e-9:
             # S54: the stock value would vanish while the Inventory account keeps it
             raise ValueError(f"{old['sku']} has {old['qty_on_hand']:g} on hand. Stocktake it to 0 first, then untick "
-                             f"\"I inventory this item\".")
+                             f"\"Count this item's stock\".")
         db.execute("UPDATE items SET sku=?, name=?, description=?, is_sold=?, is_bought=?, is_inventoried=?,"
                    " sell_price=?, buy_price=?, income_account_id=?, expense_account_id=?, asset_account_id=?,"
                    " sale_tax_code_id=?, purchase_tax_code_id=?, reorder_level=?, active=? WHERE id=?", vals + (iid,))
@@ -171,8 +174,14 @@ def _save(iid):
         other = _barcode_owner(db, c, iid or 0)
         if other:
             raise ValueError(f"Barcode {c} is already on {other}. Each barcode must belong to one product.")
+    cat = " ".join((f.get("category") or "").split()) or None
+    if cat:
+        from ..categories import _existing, remember
+        same = _existing(db, cat)
+        cat = same["name"] if same else cat[:40]   # "coffee" joins the existing "Coffee" instead of making a second tab
+        remember(db, cat)
     db.execute("UPDATE items SET category=?, pos_favourite=?, barcodes=? WHERE id=?",
-               ((f.get("category") or "").strip() or None, 1 if f.get("pos_favourite") else 0, codes or None, iid))
+               (cat, 1 if f.get("pos_favourite") else 0, codes or None, iid))
     _save_negative(db, iid, f)
     up_to = opt_float(f.get("reorder_up_to"))
     if up_to is not None and up_to < 0:
@@ -199,10 +208,18 @@ MAX_PHOTO = 1_500_000  # bytes, after the browser has shrunk it
 
 def _save_negative(db, iid, f):
     """Selling below zero (2.13.0, riyeser/stock_policy.py): only an administrator changes it."""
-    if g.user["role"] != "admin" or "allow_negative" not in f:
+    if g.user["role"] != "admin" or "allow_negative_shown" not in f:
         return
-    v = {"": None, "1": 1, "0": 0}.get(f.get("allow_negative"), None)
+    # owner, 7 Dec 2026: a plain yes/no. It's stored as before: NULL follows the business setting, 1/0 overrides it.
+    # A product that already says the same as the tick keeps what it has; otherwise the same as the business setting
+    # is saved as "follow the business", and only a difference is saved as an override.
+    from ..stock_policy import mode
+    want = bool(f.get("allow_negative"))
     old = db.execute("SELECT allow_negative FROM items WHERE id=?", (iid,)).fetchone()[0]
+    if old is not None and bool(old) == want:
+        v = old
+    else:
+        v = None if want == (mode(db) == "allow") else (1 if want else 0)
     db.execute("UPDATE items SET allow_negative=?, block_oversell=? WHERE id=?", (v, 1 if v == 0 else 0, iid))
     if old != v:
         audit(db, "stock_negative_item", f"item {iid}: {old} -> {v}")
@@ -227,6 +244,38 @@ def _save_photo(db, iid, f):
         raise ValueError("That photo is too large. Try a smaller one.")
     db.execute("INSERT OR REPLACE INTO item_photos (item_id, mime, data, updated_at)"
                " VALUES (?,?,?,datetime('now','localtime'))", (iid, mime, data))
+
+
+@bp.route("/categories", methods=["GET", "POST"])
+def categories():
+    """Product categories (the till's tabs): add, rename, and remove (moving its products to another one)."""
+    db = get_db()
+    from .. import categories as cats
+    if request.method == "POST":
+        return _save_category()
+    return render_template("inventory/categories.html", rows=cats.all_categories(db))
+
+
+@guarded
+def _save_category():
+    db = get_db()
+    from .. import categories as cats
+    f, act = request.form, request.form.get("action")
+    if act == "add":
+        n = cats.add(db, f.get("name"))
+        audit(db, "category_add", n)
+        flash(f"Category {n} added. Choose it on a product to put that product on the tab.", "ok")
+    elif act == "rename":
+        n = cats.rename(db, f.get("old"), f.get("name"))
+        audit(db, "category_rename", f"{f.get('old')} -> {n}")
+        flash(f"Renamed to {n}. Its products and the till's tab use the new name.", "ok")
+    elif act == "remove":
+        moved, to = cats.remove(db, f.get("old"), f.get("move_to") or None)
+        audit(db, "category_remove", f"{f.get('old')} -> {to or '-'} ({moved} products)")
+        flash(f"Category {f.get('old')} removed." + (f" {moved} product{'s' if moved != 1 else ''} moved to {to}." if moved else ""), "ok")
+    else:
+        abort(400)
+    return redirect(url_for("inventory.categories"))
 
 
 @bp.route("/<int:iid>")
