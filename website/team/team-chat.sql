@@ -2564,6 +2564,111 @@ grant select (id, number, ref, workspace_id, opened_by, topic, subject, status, 
   last_customer_at, last_staff_at) on public.support_tickets to authenticated;
 grant select (id, ticket_id, is_staff, internal, body, created_at) on public.support_messages to authenticated;
 
+-- ---------------------------------------------------------------- live chat on a help request (owner chose built in, 7 Dec 2026)
+-- A help request can be answered live: the customer's Help on riyeser.com/link and the ticket in HQ show each other's
+-- messages within a moment, and whether the other side is there or typing. support_live keeps one row per ticket with
+-- only "something new arrived" and who's there: no message text, no names, nothing staff-only (internal notes and
+-- logged calls never move it), so it's safe to send through Supabase realtime. Each side then reads the messages
+-- through its own function: support_chat (customers: never internal notes or calls) and hq_chat (staff).
+-- While the customer has the chat open, a staff reply isn't also emailed to them (hq_ticket_reply).
+create table if not exists public.support_live (
+  ticket_id uuid primary key references public.support_tickets(id),
+  last_msg_id bigint not null default 0,                     -- the newest message the customer may see
+  customer_at timestamptz, staff_at timestamptz,              -- last seen with the chat open
+  customer_typing_at timestamptz, staff_typing_at timestamptz,
+  updated_at timestamptz not null default now()
+);
+alter table public.support_live enable row level security;
+revoke all on public.support_live from anon, authenticated;
+-- "Here" = seen with the chat open in the last 45 seconds; "typing" = in the last 8 seconds.
+create or replace function public.support_live_here(at timestamptz) returns boolean language sql stable as $$
+  select coalesce(at > now() - interval '45 seconds', false) $$;
+create or replace function public.support_live_typing(at timestamptz) returns boolean language sql stable as $$
+  select coalesce(at > now() - interval '8 seconds', false) $$;
+-- Who may get this ticket's live row (realtime): whoever can see the request, and Riyeser staff who can see tickets.
+create or replace function public.support_live_can(t uuid) returns boolean
+  language sql stable security definer set search_path = public as $$
+  select public.can_see_ticket(t) or (public.hq_role() is not null and public.hq_can('support.view'))
+$$;
+drop policy if exists sl_read on public.support_live;
+create policy sl_read on public.support_live for select to authenticated using (public.support_live_can(ticket_id));
+grant select on public.support_live to authenticated;
+-- A message the customer may see moves the row on (and ends that side's "typing").
+create or replace function public.support_live_bump() returns trigger
+  language plpgsql security definer set search_path = public as $$
+begin
+  if not new.internal then
+    insert into support_live (ticket_id, last_msg_id) values (new.ticket_id, new.id)
+    on conflict (ticket_id) do update set last_msg_id = greatest(support_live.last_msg_id, excluded.last_msg_id),
+      staff_typing_at = case when new.is_staff then null else support_live.staff_typing_at end,
+      customer_typing_at = case when new.is_staff then support_live.customer_typing_at else null end, updated_at = now();
+  end if;
+  return new;
+end $$;
+drop trigger if exists support_live_bump on public.support_messages;
+create trigger support_live_bump after insert on public.support_messages for each row execute function public.support_live_bump();
+do $$ begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'support_live') then
+    alter publication supabase_realtime add table public.support_live;
+  end if;
+end $$;
+-- Is the customer in the chat right now?
+create or replace function public.support_customer_here(t uuid) returns boolean
+  language sql stable security definer set search_path = public as $$
+  select coalesce((select public.support_live_here(customer_at) from support_live where ticket_id = t), false)
+$$;
+-- The customer's chat: messages after after_id (never internal notes or logged calls, never staff names), whether
+-- Riyeser Support is there or typing, and the status. Marks it read and says "I'm here" (typing: true while typing,
+-- false when stopped, null leaves it).
+create or replace function public.support_chat(ticket uuid, after_id bigint, typing boolean) returns json
+  language plpgsql security definer set search_path = public as $$
+declare l support_live; t support_tickets;
+begin
+  if not can_see_ticket(ticket) then raise exception 'We couldn''t find that help request.'; end if;
+  select * into t from support_tickets where id = ticket;
+  insert into support_live (ticket_id, customer_at, customer_typing_at) values (ticket, now(), case when typing then now() end)
+  on conflict (ticket_id) do update set
+    customer_at = case when support_live.customer_at > now() - interval '20 seconds' and typing is null then support_live.customer_at else now() end,
+    customer_typing_at = case when typing is null then support_live.customer_typing_at when typing then now() end,
+    updated_at = case when typing is not null or not coalesce(support_live.customer_at > now() - interval '20 seconds', false) then now() else support_live.updated_at end
+  returning * into l;
+  insert into support_reads (ticket_id, user_id) values (ticket, auth.uid()) on conflict (ticket_id, user_id) do update set read_at = now();
+  return json_build_object('status', t.status, 'support_here', support_live_here(l.staff_at), 'support_typing', support_live_typing(l.staff_typing_at),
+    'messages', (select coalesce(json_agg(json_build_object('id', m.id, 'staff', m.is_staff, 'mine', m.author = auth.uid(),
+        'from', case when m.is_staff then 'Riyeser Support'
+                     else coalesce((select display_name from members mm where mm.workspace_id = t.workspace_id and mm.user_id = m.author), 'You') end,
+        'body', m.body, 'at', m.created_at) order by m.id), '[]')
+      from support_messages m where m.ticket_id = ticket and not m.internal and m.id > coalesce(after_id, 0)));
+end $$;
+-- Staff: the newest message id on the ticket (staff see everything, so a new note reloads it too) and whether the
+-- customer is there or typing. Says "Riyeser Support is here" (and typing) only for staff who can reply on it.
+create or replace function public.hq_chat(ticket uuid, typing boolean) returns json
+  language plpgsql security definer set search_path = public as $$
+declare l support_live; t support_tickets;
+begin
+  perform hq_need(array['support.view']);
+  select * into t from support_tickets where id = ticket;
+  if t.id is null then raise exception 'That ticket doesn''t exist.'; end if;
+  if hq_can('support.reply') and hq_can_work(t.level) then
+    insert into support_live (ticket_id, staff_at, staff_typing_at) values (ticket, now(), case when typing then now() end)
+    on conflict (ticket_id) do update set
+      staff_at = case when support_live.staff_at > now() - interval '20 seconds' and typing is null then support_live.staff_at else now() end,
+      staff_typing_at = case when typing is null then support_live.staff_typing_at when typing then now() end,
+      updated_at = case when typing is not null or not coalesce(support_live.staff_at > now() - interval '20 seconds', false) then now() else support_live.updated_at end
+    returning * into l;
+  else
+    select * into l from support_live where ticket_id = ticket;
+  end if;
+  return json_build_object('last_id', (select coalesce(max(id), 0) from support_messages where ticket_id = ticket), 'status', t.status,
+    'customer_here', support_live_here(l.customer_at), 'customer_typing', support_live_typing(l.customer_typing_at),
+    'customer_seen_at', l.customer_at);
+end $$;
+revoke all on function public.support_live_here(timestamptz), public.support_live_typing(timestamptz), public.support_live_can(uuid),
+  public.support_live_bump(), public.support_customer_here(uuid), public.support_chat(uuid, bigint, boolean), public.hq_chat(uuid, boolean)
+  from public, anon, authenticated;
+grant execute on function public.support_live_can(uuid), public.support_chat(uuid, bigint, boolean), public.hq_chat(uuid, boolean) to authenticated;
+
 -- Nobody can edit or delete a support message (only the owner-approved anonymising can blank it).
 create or replace function public.support_messages_locked() returns trigger language plpgsql as $$
 begin
@@ -2822,7 +2927,7 @@ begin
       'Hi ' || coalesce(t.guest_name, '') || ',' || E'\n\n' || 'Riyeser Support has replied to your help request ' || t.ref || ':' || E'\n\n' || trim(message) || E'\n\n'
       || 'To reply, write to info@riyeser.com with ' || t.ref || ' in the subject.', null, t.id, null);
   end if;
-  if t.opened_by is not null then
+  if t.opened_by is not null and not support_customer_here(ticket) then   -- in the live chat right now: no email as well
     perform queue_email(t.opened_by, null, 'ticket_reply', 'Re: ' || t.subject || ' (' || t.ref || ')',
       'Hi,' || E'\n\n' || 'Riyeser Support has replied to your help request ' || t.ref || ':' || E'\n\n' || trim(message) || E'\n\n'
       || 'To reply, or to tell us it''s fixed, open it here:' || E'\n' || 'https://riyeser.com/link/?help#' || t.ref, t.workspace_id, t.id, null);

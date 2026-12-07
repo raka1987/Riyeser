@@ -194,7 +194,7 @@
     ['Website search performance', 'Search Console data for Website management', 'Google Search Console', 'Free', 'Verify riyeser.com in Search Console (a DNS record), a service account with read access'],
     ['Ad spend import', 'Campaign costs for Marketing & acquisition', 'Google Ads / Meta Ads exports', 'Free to import; the ads themselves cost what you spend', 'A CSV export each month, or API access to the ad accounts'],
     ['Provider costs import', 'Costs per product for Profitability', 'Supabase, Cloudflare, GitHub, PayPal invoices', 'Free', 'Monthly invoices or CSV exports from each provider'],
-    ['Live chat on riyeser.com', 'Customers chat with support from the website', 'Built in (Riyeser Link Chat) or a provider such as Crisp', 'Built in: free; a provider from about US$25 a month', 'The owner chooses built in or a provider'],
+    ['Live chat on riyeser.com', 'Customers chat with support from the website', 'Built in (Riyeser Link Chat) or a provider such as Crisp', 'Built in: free; a provider from about US$25 a month', 'The owner chose built in (7 Dec 2026): a help request is a live chat on the Riyeser home page (Chat with Riyeser Support) and in Support here. Nothing to connect'],
   ];
   const permsOf = (s) => (s.role === 'owner' ? ROLE_PERMS.owner : [...new Set([...(ROLE_PERMS[s.role] || []), ...(s.perms_add || [])])].filter((p) => !(s.perms_remove || []).includes(p)));
   const LEVELS = { 1: 'Support', 2: 'Senior', 3: 'Management' };
@@ -305,6 +305,10 @@
       // support
       tickets: (box, q) => rpc('hq_tickets', { box, search: q || '' }), ticket: (id) => rpc('hq_ticket', { ticket: id }),
       ticketReply: (id, msg, note, st) => rpc('hq_ticket_reply', { ticket: id, message: msg, as_note: !!note, then_status: st || null }),
+      // live chat (team-chat.sql "live chat on a help request"): is the customer there or typing, and the newest message
+      ticketLive: (id, typing) => rpc('hq_chat', { ticket: id, typing: typing == null ? null : !!typing }),
+      ticketLiveSub(id, fn) { const ch = sb.channel('hq-support-' + id).on('postgres_changes', { event: '*', schema: 'public', table: 'support_live', filter: 'ticket_id=eq.' + id }, () => fn()).subscribe();
+        return () => sb.removeChannel(ch); },
       ticketStatus: (id, st) => rpc('hq_ticket_status', { ticket: id, new_status: st }), ticketPriority: (id, p) => rpc('hq_ticket_priority', { ticket: id, new_priority: p }),
       ticketAssign: (id, staff) => rpc('hq_ticket_assign', { ticket: id, staff: staff || null }),
       ticketEscalate: (id, level, reason, assign) => rpc('hq_ticket_escalate', { ticket: id, to_level: level, reason, assign_to: assign || null }),
@@ -607,6 +611,7 @@
         sm('Help Desk', 'Thanks Priya. Could you check Payroll → Settings → Leave and tell us whether "Accrue each pay run" is ticked?', t(1.5))], { product: 'payroll', assignee: 's2', next_update_due: ahead(30), next_update_owner: 's2' }),
       mk('w4', 'Jone', 'jone@island.test', 'program', 'Timesheet approval error', 'waiting_us', 1, t(1), [cm('Jone', 'Approving a timesheet says "Something went wrong (T-40)".', t(1)), sm('Senior Sione', 'Thanks Jone, we\'re on it.', t(0.8)), cm('Jone', 'Still the same today.', h(3))],
         { product: 'payroll', assignee: 's4' })];
+    tickets[7].live = true;   // the demo customer has this one open in the live chat
     tickets[1].assignee = 's2'; tickets[1].product = 'other'; tickets[0].product = 'pos'; tickets[0].diag = 'DG-4822'; tickets[2].product = 'central'; tickets[3].product = 'payroll';
     const saved = [{ id: 1, title: 'Two-step reset: identity check', body: 'Thanks for letting us know. To keep your account safe we\'ll call you back on the phone number we have on file before we reset two-step sign-in.' },
       { id: 2, title: 'Printer: turn it off and on', body: 'Please turn the printer off and on again, then print a test page from POS → Settings → Printers. Let us know what happens.' }];
@@ -997,8 +1002,11 @@
           refunds: refunds.filter((f) => f.ticket_id === id), can_work: permsOf(me()).includes(LEVEL_PERM[x.level]) }; },
       async ticketReply(id, msg, note, st) { need('support.reply'); const x = tk(id); if (!permsOf(me()).includes(LEVEL_PERM[x.level])) throw new Error(`This ticket is with ${LEVELS[x.level]} (level ${x.level}). Someone who works that level needs to reply.`);
         x.messages.push(sm(me().display_name, msg, now(), !!note)); x.updated_at = now();
-        if (!note) { x.first_reply_at = x.first_reply_at || now(); x.status = st || 'waiting_customer'; x.resolved_at = x.status === 'done' ? (x.resolved_at || now()) : null; x.assignee = x.assignee || actor; queue(x.opened_by_email, `Re: ${x.subject} (${x.ref})`, 'ticket_reply'); }
+        if (!note) { x.first_reply_at = x.first_reply_at || now(); x.status = st || 'waiting_customer'; x.resolved_at = x.status === 'done' ? (x.resolved_at || now()) : null; x.assignee = x.assignee || actor;
+          if (!x.live) queue(x.opened_by_email, `Re: ${x.subject} (${x.ref})`, 'ticket_reply');
+          else { x.liveTyping = Date.now() + 2500; setTimeout(() => { x.messages.push(cm(x.opened_by_name, 'Thanks, trying that now.', now())); x.status = 'waiting_us'; x.updated_at = now(); }, 2500); } }   // the demo customer answers in the chat
         log(note ? 'ticket.note' : 'ticket.replied', { ticket: x.ref, workspace_id: x.workspace_id }); },
+      async ticketLive(id) { need('support.view'); const x = tk(id); return { last_id: x.messages.length, status: x.status, customer_here: !!x.live, customer_typing: (x.liveTyping || 0) > Date.now(), customer_seen_at: x.live ? now() : null }; },
       async ticketStatus(id, st) { need('support.reply'); const x = tk(id); const was = x.status; x.status = st; x.updated_at = now(); x.resolved_at = st === 'done' ? (x.resolved_at || now()) : null;
         log('ticket.status', { ticket: x.ref, workspace_id: x.workspace_id, was, now: st }); },
       async ticketSet(id, f) { need('support.reply'); const x = tk(id); if (!permsOf(me()).includes(LEVEL_PERM[x.level])) throw new Error(`This ticket is with ${LEVELS[x.level]} (level ${x.level}).`);
@@ -2982,6 +2990,39 @@
       ${progs ? `<p class="small muted dprogs">On that PC: ${progs}</p>` : ''}
       ${d.log_lines ? `<details class="dlog"><summary>Log lines (${num(d.line_count || d.log_lines.split('\n').length)})${d.log_source ? ` · ${esc(d.log_source)}` : ''}</summary><pre>${esc(d.log_lines)}</pre></details>` : '<p class="small muted">No log lines in this report.</p>'}</div>`;
   }
+  // Live chat (team-chat.sql "live chat on a help request"): while a ticket is open, HQ asks every few seconds (and when
+  // realtime says something changed) whether the customer is in the chat or typing, and reloads the ticket when there's
+  // a new message (drafts are kept). Typing a reply shows the customer "Riyeser Support is typing…". On a database
+  // without hq_chat nothing shows.
+  function liveWatch(id, r) {
+    clearInterval(S.liveTimer); if (S.liveUnsub) { try { S.liveUnsub(); } catch { /* gone */ } S.liveUnsub = null; }
+    if (!api.ticketLive) return;
+    const shown = Math.max(0, ...(r.messages || []).map((m) => Number(m.id) || 0));
+    let typing = null; let typedAt = 0; let busy = false; let fails = 0;
+    const end = () => { clearInterval(S.liveTimer); if (S.liveUnsub) { try { S.liveUnsub(); } catch { /* gone */ } S.liveUnsub = null; } };
+    const tick = async () => {
+      const el = document.getElementById('tlive');
+      if (S.ticket !== id || !el) { end(); return; }
+      if (busy) return; busy = true;
+      try {
+        const t = typing; typing = null; const x = await api.ticketLive(id, t); fails = 0;
+        if (S.ticket !== id) return;
+        const was = S.liveHere === id; S.liveHere = x.customer_here ? id : (S.liveHere === id ? null : S.liveHere);
+        el.hidden = !x.customer_here && !x.customer_seen_at; el.classList.toggle('on', !!x.customer_here);
+        el.textContent = x.customer_typing ? '· ● Customer is typing…' : x.customer_here ? '· ● Live: the customer is in the chat' : x.customer_seen_at ? `· was in the live chat ${ago(x.customer_seen_at)}` : '';
+        if (Number(x.last_id) > shown || was !== !!x.customer_here) {
+          const a = document.activeElement; const k = a && a.tagName === 'TEXTAREA' && a.closest('#rf') ? a.name : null;
+          await openTicket(id);
+          const ta = k && document.querySelector(`#rf textarea[name=${k}]`); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+        }
+      } catch (e) { fails++; if (missing(e) || fails >= 3) { el.hidden = true; end(); } } finally { busy = false; }
+    };
+    S.liveTimer = setInterval(tick, 3000);
+    if (api.ticketLiveSub) { try { S.liveUnsub = api.ticketLiveSub(id, tick); } catch { /* the checks still run */ } }
+    const rta = document.querySelector('#rf textarea[name=reply]');
+    if (rta) rta.addEventListener('input', () => { const n = Date.now(); if (n - typedAt > 3000) { typedAt = n; typing = true; tick(); } });
+    tick();
+  }
   async function openTicket(id) {
     S.ticket = id; document.querySelectorAll('.tk').forEach((b) => b.classList.toggle('on', b.dataset.t === id));
     const tv = document.getElementById('tv'); if (!tv) return;
@@ -3006,7 +3047,7 @@
       <div class="thead"><button class="btn sm sup-back" id="tback">← ${esc(folderName(S.box))}</button>
         <div class="ttl"><h2>${esc(t.subject)}</h2>
           <div class="tsub">${B ? `<button class="lnk" data-goco="${esc(B.id)}">${esc(B.name)}</button>` : `<span>${esc(t.opened_by_email || 'No business')}</span>`}<span>·</span><span class="code">${esc(t.ref)}</span><span>·</span><span>opened ${ago(t.created_at)}</span><span>·</span><span>${esc(TOPICS[t.topic] || t.topic)}</span>
-            ${t.opened_by_name || t.opened_by_email ? `<span class="muted">· from ${esc(t.opened_by_name || '')} ${esc(t.opened_by_email || '')}</span>` : ''}</div></div>
+            ${t.opened_by_name || t.opened_by_email ? `<span class="muted">· from ${esc(t.opened_by_name || '')} ${esc(t.opened_by_email || '')}</span>` : ''}<span class="tlive" id="tlive" role="status" hidden></span></div></div>
         <div class="tacts">${actBadge(t.who_acts)}<button type="button" class="btn sm" id="detBtn" aria-controls="tdx">Details</button>
           <details class="dd tmore"><summary class="btn sm" id="tmore">⋯ More</summary><div class="ddm right">${more}</div></details></div></div>
       <div class="tprops" id="tprops">${prop('Status', `<select id="tst"${r.can_work ? '' : ' disabled'}>${TSTAT_ORDER.map((k) => `<option value="${k}"${k === t.status ? ' selected' : ''}>${TSTAT[k][0]}</option>`).join('')}</select>`)}
@@ -3046,7 +3087,8 @@
       const saved = await api.savedReplies().catch(() => []);
       const ta = (k) => rf.querySelector(`textarea[name=${k}]`);
       const foot = () => { const note = dr.tab === 'note'; rf.classList.toggle('isnote', note);
-        rf.querySelector('#aud').innerHTML = note ? '🔒 <b>Only Riyeser staff</b> see internal notes. The customer never does.' : '✉️ <b>The customer will see this and get an email.</b>';
+        rf.querySelector('#aud').innerHTML = note ? '🔒 <b>Only Riyeser staff</b> see internal notes. The customer never does.'
+          : S.liveHere === id ? '💬 <b>The customer is in the chat:</b> they see this straight away (no email).' : '✉️ <b>The customer will see this and get an email.</b>';
         rf.querySelector('#cfoot').innerHTML = note ? '<span style="flex:1"></span><button class="btn p note" id="savenote">Save internal note</button>'
           : `${saved.length ? `<select id="ins" aria-label="Insert a saved reply"><option value="">Saved replies…</option>${saved.map((x) => `<option value="${x.id}">${esc(x.title)}</option>`).join('')}</select>` : ''}
             ${can('support.saved_replies') ? '<button type="button" class="btn sm" id="tsr" title="Add or change saved replies">Manage</button>' : ''}<span style="flex:1"></span>
@@ -3063,13 +3105,15 @@
       rf.onsubmit = (e) => { e.preventDefault(); const note = dr.tab === 'note'; const text = ta(dr.tab).value.trim();
         if (!text) { flash(note ? 'Write the note first.' : 'Write your reply first.'); return; }
         const then = note ? null : String((rf.querySelector('[name=then]') || {}).value || 'waiting_customer');
-        act(async () => { await api.ticketReply(id, text, note, then); dr[dr.tab] = ''; }, note ? 'Internal note saved. Only Riyeser staff see it.' : 'Reply sent. The customer gets an email.'); };
+        act(async () => { await api.ticketReply(id, text, note, then); dr[dr.tab] = ''; }, note ? 'Internal note saved. Only Riyeser staff see it.'
+          : S.liveHere === id ? 'Sent. The customer is in the chat, so they see it now.' : 'Reply sent. The customer gets an email.'); };
     }
     const onSel = (sel, fn) => { const x = tv.querySelector(sel); if (x) x.onchange = (e) => fn(e.target.value); };
     onSel('#tst', (v) => act(() => api.ticketStatus(id, v)));
     onSel('#tpr', (v) => act(() => api.ticketPriority(id, v)));
     onSel('#tas', (v) => act(() => api.ticketAssign(id, v || null), v ? `Assigned to ${(staff.find((x) => x.user_id === v) || {}).name || ''}.` : 'Unassigned now.'));
     onSel('#tprod', (v) => act(() => api.ticketSet(id, { product: v || null })));
+    liveWatch(id, r);
     const esb = tv.querySelector('#tesc'); if (esb) esb.onclick = () => dlg(`<h3>Escalate or send back</h3><p class="muted small">Now: level ${t.level} (${LEVELS[t.level]}). The reason is an internal note; the customer only sees "We've passed this to our senior team".</p>
       <form id="ef"><label class="f"><span>Move to</span><select name="level">${[1, 2, 3].filter((l) => l !== t.level).map((l) => `<option value="${l}"${l === t.level + 1 ? ' selected' : ''}>Level ${l} · ${LEVELS[l]}</option>`).join('')}</select></label>
       <label class="f"><span>Assign to <small class="muted">(optional)</small></span><select name="assign"><option value="">Whoever picks it up</option></select></label>

@@ -327,6 +327,8 @@ main.wide { max-width: none; }
 .ttl { flex: 1; min-width: 0; } .tview h2 { font-size: 20px; margin: 0 0 4px; line-height: 1.25; overflow-wrap: anywhere; }
 .tsub { display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: center; color: var(--muted); font-size: 13.5px; } .tsub .lnk { font-size: 13.5px; font-weight: 600; } .tsub .code { font-size: 12.5px; letter-spacing: .5px; }
 .tacts { display: flex; gap: 6px; align-items: center; flex: none; } .tmore .ddm { min-width: 240px; }
+/* live chat: is the customer in the chat (liveWatch) */
+.tlive { color: var(--muted); } .tlive.on { color: var(--ok, #15803d); font-weight: 600; }
 .tprops { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; padding: 0 18px 12px; border-bottom: 1px solid var(--line); }
 .tprop { display: inline-flex; align-items: center; gap: 2px; border: 1px solid var(--line); border-radius: 999px; padding: 2px 4px 2px 11px; background: #fafbfd; }
 .tprop span { font-size: 11.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .3px; }
