@@ -6,7 +6,12 @@
 {% for c in contacts %}<option value="{{ c.id }}" {{ 'selected' if cid==c.id }}>{{ c.name }}</option>{% endfor %}</select></div></form>
 {% if cid %}
 <form method="post" id="pay-form" class="card"><input type="hidden" name="contact_id" value="{{ cid }}">
-<div class="fields"><div><label for="pay-bank">{{ 'Deposit to' if side=='sale' else 'Pay from' }}</label>{{ account_select('bank_account_id', bank_accounts, default_bank, blank=False, id='pay-bank') }}</div>
+{% set und = bank_accounts|selectattr('code', 'equalto', '1-1190')|first %}
+<div class="fields">{% if product.key == 'invoices' and side == 'sale' and und and default_bank %}
+<fieldset class="pay-banked"><legend>Has this money gone into the bank?</legend>
+<label class="check"><input type="radio" name="bank_account_id" value="{{ default_bank }}" checked> Yes: paid into the bank (transfer, card, cheque banked)</label>
+<label class="check"><input type="radio" name="bank_account_id" value="{{ und.id }}"> No: cash or a cheque still to bank</label></fieldset>
+{% else %}<div><label for="pay-bank">{{ 'Deposit to' if side=='sale' else 'Pay from' }}</label>{{ account_select('bank_account_id', bank_accounts, default_bank, blank=False, id='pay-bank') }}</div>{% endif %}
 <div><label for="pay-date">Date</label><input id="pay-date" type="date" name="date" value="{{ today() }}" required></div>
 <div><label for="pay-ref">Reference</label><input id="pay-ref" name="reference" placeholder="EFT / cheque no."></div>
 <div><label for="pay-memo">Memo</label><input id="pay-memo" name="memo" value="{{ request.args.get('memo', '') }}"></div>
@@ -25,7 +30,7 @@
 {% for c in credits %}<tr><td><a href="{{ url_for('documents.view', doc_id=c.id) }}">{{ c.number }}</a></td><td>{{ c.date }}</td><td class="n">{{ c.available|money }}</td>
 <td>{% if docs %}<form method="post" class="inline" action="{{ url_for('documents.credit_apply', cid=c.id) }}"><select name="document_id" aria-label="{{ L.doc }} to use {{ c.number }} on">{% for d in docs %}<option value="{{ d.id }}">{{ d.number }} ({{ (d.total - d.amount_paid)|money }} due)</option>{% endfor %}</select>
 <input name="amount" value="{{ c.available|cents }}" class="right" style="width:100px" aria-label="Amount to use"><button class="btn sm">Apply</button></form>{% else %}<span class="muted">No open {{ L.doc|lower }}s</span>{% endif %}</td>
-<td><form method="post" class="inline" action="{{ url_for('documents.credit_refund', cid=c.id) }}">{{ account_select('bank_account_id', bank_accounts, default_bank, blank=False, label='Refund from') }}<input type="date" name="date" value="{{ today() }}" aria-label="Refund date">
+<td><form method="post" class="inline" action="{{ url_for('documents.credit_refund', cid=c.id) }}">{% if product.key == 'invoices' and default_bank %}<input type="hidden" name="bank_account_id" value="{{ default_bank }}">{% else %}{{ account_select('bank_account_id', bank_accounts, default_bank, blank=False, label='Refund from') }}{% endif %}<input type="date" name="date" value="{{ today() }}" aria-label="Refund date">
 <input name="amount" value="{{ c.available|cents }}" class="right" style="width:100px" aria-label="Amount to refund"><button class="btn sm">Refund</button></form></td></tr>{% endfor %}</table></div>{% endif %}
 {% endif %}
 {% endblock %}

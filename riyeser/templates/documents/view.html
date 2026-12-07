@@ -24,7 +24,7 @@
 {% endif %}
 {% if doc.status=='open' %}<a class="btn pri" href="{{ url_for('documents.pay', side=doc.side, contact=doc.contact_id) }}">{{ 'Use or refund this credit' if doc.kind != 'invoice' else L.pay }}</a>{% endif %}
 {% if doc.status=='open' and not doc.amount_paid %}{% if lv('sales' if doc.side == 'sale' else 'purchases') >= 3 %}<form method="post" class="inline" action="{{ url_for('documents.void', doc_id=doc.id) }}" data-confirm="Void {{ doc.number }}? A reversing entry will be posted."><button class="btn danger">Void</button></form>{% endif %}{% endif %}
-{% if doc.entry_id %}<a class="btn" href="{{ url_for('core.entry', eid=doc.entry_id) }}">Journal #{{ doc.entry_id }}</a>{% endif %}
+{% if doc.entry_id and opens_here('core.entry') %}<a class="btn" href="{{ url_for('core.entry', eid=doc.entry_id) }}">Journal #{{ doc.entry_id }}</a>{% endif %}
 </div></div>
 {% if qstate %}{% include "documents/_quote_status.html" %}{% endif %}
 {% if estimate and product.key == 'estimate' and not doc.converted_to %}<p class="muted small">Make the invoice in Riyeser Invoices or Accounting, or a job in Riyeser Bookings: they open the same company file, so this quote is already there.</p>{% elif estimate and estimate_link %}<p class="muted small">📐 Measured in Riyeser Estimate ({{ estimate.title }}). <a href="{{ url_for('core.estimate_app') }}">Open it in Riyeser Estimate</a> to measure again.</p>{% endif %}

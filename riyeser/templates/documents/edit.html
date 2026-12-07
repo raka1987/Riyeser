@@ -33,7 +33,7 @@
 {% if kind != 'credit' %}<div><label for="doc-status">Save as</label><select id="doc-status" name="status">{% for k, v in [('open', L.doc ~ ' (post to ledger)'),('order','Order'),('quote','Quote')] %}<option value="{{ k }}" {{ 'selected' if st==k }}>{{ v }}</option>{% endfor %}</select></div>{% endif %}
 <label class="check"{% if not tl.has_tax %} style="display:none"{% endif %}><input type="checkbox" name="tax_inclusive" id="tax_inclusive" value="1" {{ 'checked' if (doc.tax_inclusive if doc else (from_job.tax_inclusive if from_job else company.prices_include_tax)) }}> Prices include {{ tl.word }}</label>
 </div></div>
-<div class="card"><table class="lines" id="lines"><thead><tr><th style="width:110px">Item</th><th>Description</th><th class="n">Qty</th><th class="n">Price</th><th class="n">Disc</th><th style="width:220px">Account</th><th>Tax</th><th>Job</th><th class="n">Amount</th><th></th></tr></thead>
+<div class="card"><table class="lines{{ ' simple-lines' if product.key == 'invoices' }}" id="lines"><thead><tr><th style="width:110px">Item</th><th>Description</th><th class="n">Qty</th><th class="n">Price</th><th class="n">Disc</th><th style="width:220px">Account</th><th>Tax</th><th>Job</th><th class="n">Amount</th><th></th></tr></thead>
 <tbody>{% if lines %}{% for l in lines %}{{ row(l, loop.index) }}{% endfor %}{% else %}{{ row(None, 1) }}{{ row(None, 2) }}{{ row(None, 3) }}{% endif %}</tbody></table>
 <template>{{ row() }}</template>
 <p><button type="button" class="btn sm" data-add-row="#lines">+ Add line</button>{% if side == 'sale' and can('stock', 2) %} <a class="btn sm" href="{{ url_for('inventory.edit') }}" data-new-item="">+ New product</a>{% endif %}</p>

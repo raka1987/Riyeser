@@ -630,3 +630,7 @@ a.cal-slot:hover{background:var(--brand-l)}
 .tm-leave>div{background:var(--surface-2);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column}
 .tm-leave small{color:var(--muted);font-size:12px}.tm-leave b{font-size:18px;color:var(--ink)}.tm-leave span{font-size:12px;color:var(--muted)}
 .tm-leave .neg b{color:var(--err)}
+.pay-banked{border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:0;grid-column:1/-1}
+.pay-banked legend{font-weight:600;color:var(--ink);padding:0 4px}.pay-banked .check{margin:4px 0}
+/* Invoices on its own: no accounting columns on the lines (the default income account is still used) */
+.simple-lines th:nth-child(6),.simple-lines td:nth-child(6),.simple-lines th:nth-child(8),.simple-lines td:nth-child(8){display:none}

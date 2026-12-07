@@ -47,6 +47,7 @@ def create_app(test_config=None):
     app.jinja_env.filters["money_whole"] = lambda c: _countries.format_money(c, dict(_countries.request_money_format(), decimals=0))
     app.jinja_env.globals["money_symbol"] = lambda: _countries.request_money_format()["symbol"]
     app.jinja_env.globals["today"] = lambda: date.today().isoformat()
+    app.jinja_env.globals["opens_here"] = opens_here   # hide links to another program's pages (Invoices on its own)
     from .views import refill_data as _refill_data
     app.jinja_env.globals["refill_data"] = _refill_data   # a failed save's form, typed again for them (views/__init__.py)
 
@@ -459,7 +460,24 @@ INVOICES_APP_ENDPOINTS = ("companies.", "help.", "auth.", "backups.", "email.", 
                           "follow_ups.", "jobs.", "doc_templates.")
 INVOICES_APP_REPORTS = {"aged_receivables", "sales_customer", "sales_item"}   # who owes me, and what sold to whom
 INVOICES_APP_EXACT = {"static", "core.company", "core.invoices_upgrade", "core.bookings_app", "documents.save_pdf", "core.linked",
-                      "core.dashboard", "core.today", "core.estimate_app"}   # Today is the home screen
+                      "core.dashboard", "core.today", "core.estimate_app",   # Today is the home screen
+                      # product labels and barcodes (Items), and the tax codes an invoice uses (Country & tax): the owner,
+                      # 8 Dec 2026, "print label opens accounting... I want this to be an independent software"
+                      "inventory.labels", "inventory.labels_sheet", "inventory.labels_barcodes", "inventory.make_barcode",
+                      "core.tax_codes", "documents.payment_receipt"}   # a receipt for a customer's payment
+
+
+def opens_here(endpoint, **view_args):
+    """Whether a link opens in this program (not the "That's part of Accounting Basics" page): templates hide the
+    ones that don't, so Invoices on its own never sends anyone to a program they don't have."""
+    from .edition import app_product
+    if app_product() != "invoices":
+        return True
+    if endpoint in INVOICES_APP_EXACT or endpoint in PRODUCT_ENDPOINTS or endpoint.startswith(INVOICES_APP_ENDPOINTS):
+        return True
+    if endpoint == "reports.show":
+        return view_args.get("name") in INVOICES_APP_REPORTS
+    return endpoint.startswith(("documents.", "contacts."))
 
 
 def _invoices_app_redirect(endpoint):

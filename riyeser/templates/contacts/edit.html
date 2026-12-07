@@ -10,7 +10,7 @@
 <div><label>Phone</label><input name="phone" value="{{ c.phone or '' if c }}"></div>
 <div><label>Credit terms (days)</label><input type="number" name="terms_days" value="{{ c.terms_days if c and c.terms_days is not none else company.default_terms_days }}"></div>
 <div><label>Credit limit</label><input name="credit_limit" value="{{ c.credit_limit|cents if c and c.credit_limit }}"></div>
-<div><label>Default {{ 'income' if kind=='customer' else 'expense' }} account</label>{{ account_select('default_account_id', accounts, c.default_account_id if c) }}</div>
+{% if product.key == 'invoices' %}<input type="hidden" name="default_account_id" value="{{ c.default_account_id if c and c.default_account_id }}">{% else %}<div><label>Default {{ 'income' if kind=='customer' else 'expense' }} account</label>{{ account_select('default_account_id', accounts, c.default_account_id if c) }}</div>{% endif %}
 <div><label>Default tax code</label>{{ tax_select('tax_code_id', tax_codes, c.tax_code_id if c) }}</div>
 {% if kind == 'customer' %}<div><label for="ce-src">Lead source</label><input id="ce-src" name="source" list="ce-srcs" maxlength="60" value="{{ c.source or '' if c }}"><datalist id="ce-srcs">{% for s in sources %}<option value="{{ s }}">{% endfor %}</datalist></div>
 <div><label for="ce-own">Owner</label><select id="ce-own" name="owner_id"><option value="">No one yet</option>{% for p in people %}<option value="{{ p.id }}"{{ ' selected' if c and c.owner_id == p.id }}>{{ p.full_name or p.username }}</option>{% endfor %}</select></div>

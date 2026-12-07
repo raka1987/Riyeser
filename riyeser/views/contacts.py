@@ -1,4 +1,5 @@
 """Contacts: customers and suppliers."""
+from datetime import date
 from flask import Blueprint, render_template, request, redirect, url_for, flash, abort, g
 
 from ..db import get_db, audit, to_cents
@@ -192,6 +193,15 @@ def _period():
     return start, end
 
 
+def _disposition(name):
+    """?view=1: shown in the app's own viewer (Print, Save a copy: owner, 8 Dec 2026, "Print all (PDF) not working
+    correctly"); else a download. The name always ends .pdf, so a saved copy opens as a PDF."""
+    from urllib.parse import quote
+    how = "inline" if request.args.get("view") else "attachment"
+    ascii_name = "".join(ch if 32 <= ord(ch) < 127 and ch not in '"\\' else "_" for ch in name)
+    return f"{how}; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(name)}"
+
+
 @bp.route("/statement/<int:cid>")
 def statement(cid):
     """An activity statement for a period (S44), for customers and suppliers."""
@@ -206,7 +216,7 @@ def statement(cid):
         from .. import pdf as pdfmod
         name = pdfmod.safe_name(f"Statement {c['name']} {end}") + ".pdf"
         return Response(pdfmod.statement_pdf(db, cid, start, end), mimetype="application/pdf",
-                        headers={"Content-Disposition": f'attachment; filename="{name}"'})
+                        headers={"Content-Disposition": _disposition(name)})
     return render_template("contacts/statement.html", st=build(db, cid, start, end), c=c,
                            how_to_pay=payment_details(db.execute("SELECT * FROM company WHERE id=1").fetchone()))
 
@@ -266,7 +276,7 @@ def statements_all():
             doc.add_page()
             doc.notes("No customer has a balance.")
         return Response(bytes(doc.output()), mimetype="application/pdf",
-                        headers={"Content-Disposition": f'attachment; filename="Statements {end}.pdf"'})
+                        headers={"Content-Disposition": _disposition(f"Statements-{end or date.today().isoformat()}.pdf")})
     from .. import mailer
     return render_template("contacts/statements.html", people=people, start=start, end=end,
                            can_email=bool(mailer.settings(db)))
