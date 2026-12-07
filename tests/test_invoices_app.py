@@ -53,3 +53,27 @@ def test_invoices_app_setup_page_says_riyeser_invoices(tmp_path, monkeypatch):
     monkeypatch.setenv("RIYESER_APP_EDITION", "invoices")
     page = create_app({"TESTING": True, "DATABASE": str(tmp_path / "new.db")}).test_client().get("/setup").get_data(as_text=True)
     assert "Riyeser Invoices" in page
+
+
+def test_every_invoices_sidebar_link_opens(tmp_path, monkeypatch):
+    """Owner, 7 Dec 2026: Pipeline showed "That's part of Riyeser Accounting Basics", and My tasks and Inbox did
+    nothing (they sent you back to that same page). Every link on the Invoices sidebar opens in Invoices."""
+    import re
+    app, c, item = make(tmp_path, monkeypatch, "invoices")
+    page = c.get("/sale/list").get_data(as_text=True)
+    side = page[page.find("<aside"):page.find("</aside>")]
+    links = sorted({h.replace("&amp;", "&") for h in re.findall(r'href="(/[^"#]*)"', side) if not h.startswith("/static")})
+    assert {"/crm/pipeline", "/crm/tasks", "/crm/inbox"} <= set(links)
+    for url in links:
+        r = c.get(url)
+        assert r.status_code < 400 and "accounting-basics" not in r.headers.get("Location", ""), url
+    for url, words in (("/crm/pipeline", "Pipeline"), ("/crm/tasks", "tasks"), ("/crm/inbox", "Inbox")):
+        r = c.get(url)
+        assert r.status_code == 200 and words in r.get_data(as_text=True) and "part of Riyeser Accounting" not in r.get_data(as_text=True), url
+    # My tasks and Inbox have their own icons, not Today's house
+    assert re.search(r"<path d=\"M3 10\.5 12 3[^>]*/></svg><span>My tasks", side) is None
+    assert re.search(r"<path d=\"M3 10\.5 12 3[^>]*/></svg><span>Inbox", side) is None
+    # Accounting's own pages still explain how to move up
+    for url in ("/purchase/new", "/inventory/count", "/reports/pnl"):
+        r = c.get(url)
+        assert r.status_code == 302 and r.headers["Location"].endswith("/setup/accounting-basics"), url
