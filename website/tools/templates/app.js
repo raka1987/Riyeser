@@ -1,4 +1,4 @@
-import { mountShell, toolHeader, $, $$, download, busy, toast, slugName, fieldError, icon, localPaper, userLocale } from '../assets/js/shell.js';
+import { mountShell, toolHeader, $, $$, download, busy, toast, slugName, fieldError, icon, localPaper, userLocale, printDoc, onPrintKey, docPrintCss } from '../assets/js/shell.js';
 import { fill, search, brandHeader } from '../assets/js/lib/template-engine.js';
 import { documentToDocx } from '../assets/js/lib/docx.js';
 import { documentToPdf } from '../assets/js/lib/pdf.js';
@@ -113,6 +113,22 @@ $('#dl-blank').addEventListener('click', (e) => busy(e.currentTarget, async () =
   const t = state.current; const { head, blocks } = doc(t, true);
   download(new Blob([await documentToDocx(blocks, meta(t, head))], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }), fname(t, 'docx', true));
 }));
+
+// Print: the filled template laid out like its PDF (the programs' document header, the body, a ruled footer with the page).
+const PRINT_CSS = `
+  #print-area h1 { font-size: 15pt; } #print-area h2 { font-size: 12pt; color: #102344; margin: 14px 0 4px; }
+  #print-area p { white-space: pre-line; margin: 0 0 8px; } #print-area ul { margin: 0 0 8px; padding-left: 20px; }
+  #print-area table.kv th { width: 30%; background: none; color: #5b6780; font-weight: 400; text-transform: none; font-size: 10pt; letter-spacing: 0; }
+  #print-area .ph { background: none; padding: 0; }
+  #print-area .sig { margin-top: 28px; border-top: 1px solid #0f1d3d; width: 240px; padding-top: 4px; font-size: 9pt; color: #5b6780; break-inside: avoid; }
+  #print-area .small { font-size: 8.5pt; color: #5b6780; }`;
+async function printTemplate() {
+  const t = state.current; if (!t || !validate()) return;
+  const { head, blocks } = doc(t);
+  await printDoc({ title: t.title, css: docPrintCss(meta(t).footer) + PRINT_CSS, html: `<div class="pdoc">${headHtml(head)}${blocksToHtml(blocks)}</div>` });
+}
+$('#print').addEventListener('click', printTemplate);
+onPrintKey(printTemplate, () => !!state.current);
 
 function route() {
   const id = decodeURIComponent(location.hash.slice(1));

@@ -150,6 +150,9 @@ private repo **raka1987/riyeser-pro-tools** (Python, their own installers), all 
 - Documents they make (Templates' PDF and Word, Notes' print) use the programs' document layout: the business top left,
   the title in the accent colour top right with the date, a rule under both, grey-capital table headings, a ruled footer
   with "Page X of Y" (pdf.js `head`, docx.js `head`, template-engine.js `brandHeader`).
+- Print (Templates, QR, Scan, Tasks, and Ctrl+P while they're open) goes through `printDoc` / `onPrintKey` in shell.js:
+  an in-page print area, never a pop-up window, with the website and program window hidden on paper; documents use
+  `docPrintCss` (the same layout, footer with "Page X of Y").
 - After changing a tool, run `node website/tools/build-sw.mjs` (its offline file list and version), then
   `website/test-free-tools.js` and `website/test-free-tools-use.js` (uses every tool and checks every download).
 - Forms and Transfer stay "In development": they need a hosted server (responses and files), which needs the owner's OK.

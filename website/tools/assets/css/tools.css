@@ -269,6 +269,13 @@ dialog .dlg-actions { display: flex; gap: 8px; justify-content: flex-end; paddin
   .site-header, .sidebar, .site-footer, .mobile-action, .no-print { display: none !important; }
   .layout { display: block; } .main { padding: 0; } .panel { box-shadow: none; border: 0; }
 }
+/* Print button (shell.js printDoc): only the tool's document goes on paper, never the website or program window. */
+#print-area { display: none; }
+@media print {
+  html.rft-printing, html.rft-printing body { background: #fff !important; margin: 0 !important; padding: 0 !important; }
+  html.rft-printing body > :not(#print-area) { display: none !important; }
+  html.rft-printing #print-area { display: block !important; color: #0f1d3d; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
 @media (max-width: 520px) { .pill span { display: none; } .choice-grid { grid-template-columns: repeat(3, 1fr); } .choice { min-height: 70px; font-size: 12px; } }
 
 /* Forms */

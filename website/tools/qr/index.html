@@ -92,6 +92,22 @@
           </div>
         </div>
         <button class="btn primary block" type="button" id="download" disabled></button>
+        <div class="grid2" style="margin-top:12px">
+          <div class="field">
+            <label for="p-label">Label to print <span class="opt muted">(optional)</span></label>
+            <input id="p-label" maxlength="120" placeholder="e.g. Scan for our menu">
+          </div>
+          <div class="field">
+            <label for="p-size">Print size</label>
+            <select id="p-size">
+              <option value="40">Small (4 cm)</option>
+              <option value="70" selected>Medium (7 cm)</option>
+              <option value="110">Large (11 cm)</option>
+              <option value="sheet">Sheet of sizes (4, 6 and 9 cm)</option>
+            </select>
+          </div>
+        </div>
+        <button class="btn block" type="button" id="print" disabled>Print</button>
         <p class="small muted" style="margin-top:10px">Static code: the content is stored in the pattern itself. It never expires and does not redirect through Riyeser. Nothing you type is sent to a server.</p>
       </section>
     </div>
@@ -102,6 +118,7 @@
         <li>Enter the details. Website and menu links must start with https:// or http://.</li>
         <li>If you like, pick colours and add a logo (a logo switches to high error correction).</li>
         <li>Choose a size and format, then download. PNG suits most uses; SVG is best for print.</li>
+        <li>Or print it straight away: add a label if you like, choose the print size and press Print (or Ctrl+P).</li>
       </ol>
       <p>These are static codes: the content is stored in the pattern itself, so they never expire and never redirect through Riyeser. It also means a printed code can’t be changed, so for a menu, point the code at a permanent page and update that page instead. For reliable scanning, use a dark code on a light background, keep the white border, print it at least 2 cm wide, and test it with an iPhone and an Android phone first. Codes are made in your browser: nothing you type, including Wi-Fi passwords, is sent to Riyeser.</p>
     </section>
