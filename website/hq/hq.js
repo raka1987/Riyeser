@@ -125,7 +125,8 @@
       ['support.diagnostics', 'Look up diagnostic reports', 'Read the report a PC sends with a ticket. Passwords and keys are already removed from it.'],
       ['link.support', 'Riyeser Link Chat phone help', 'Help with a customer\'s phones while they allow it (1 hour). Never shows a phone password.'],
       ['trials.view', 'See trial history', 'A PC\'s free-trial dates, from a ticket\'s report.'],
-      ['support.remote_fix', 'Fix things on a customer\'s PC', 'Ask a linked PC to do one thing from a fixed list (check the licence, look for updates, repair a program, send a report, restart the sync). The customer allows it there each time. No screen, no commands.']]],
+      ['support.remote_fix', 'Fix things on a customer\'s PC', 'Ask a linked PC to do one thing from a fixed list (check the licence, look for updates, repair a program, send a report, restart the sync). The customer allows it there each time. No screen, no commands.'],
+      ['shops.link_help', 'Help link a customer\'s PC to a shop', 'Make a one-time invite code for one of their branches (shown once, or emailed), and accept their waiting PCs by typing the 4-digit number the PC shows. A reason and the history each time.']]],
     ['Emails and reports', [
       ['emails.view', 'See the email outbox', 'Which emails HQ has sent, and any that are held or failed.'],
       ['emails.manage', 'Send held or failed emails again', 'Try a held or failed email again.'],
@@ -344,6 +345,10 @@
       reset2fa: (ws, person, how, reason, ticket) => rpc('hq_reset_2fa', { ws, person, identity_checked: how, ...fix(reason, ticket) }),
       remoteFixSend: (ws, device, act, program, reason, ticket) => rpc('hq_remote_fix_send', { ws, device, fix_action: act, program_id: program || null, ...fix(reason, ticket) }),
       remoteFixList: (ws) => rpc('hq_remote_fix_list', { ws }), remoteFixCancel: (id) => rpc('hq_remote_fix_cancel', { req: id }),
+      // Shop linking help (7 Dec 2026): the business's branches, PCs waiting and invite codes; a new invite code; accept or decline
+      linkOverview: (ws) => rpc('hq_link_overview', { ws }),
+      linkInvite: (ws, site, email, reason, ticket) => rpc('hq_link_invite_new', { ws, site, email: email || null, ...fix(reason, ticket) }),
+      linkDecide: (ws, request, accept, matching, reason, ticket) => rpc('hq_link_request_decide', { ws, request, accept: !!accept, matching: accept ? matching : null, ...fix(reason, ticket) }),
       // Sign-in help: the database checks the permission, the reason and the limit and logs it; then Supabase Auth emails the
       // link to the account's own address (staff never see or set a password).
       signinStatus: (ws, person) => rpc('hq_signin_status', { ws, person }),
@@ -644,6 +649,11 @@
     const tk = (id) => tickets.find((x) => x.id === id);
     const whoActs = (x) => (x.status === 'done' ? null : x.status === 'waiting_customer' ? 'customer' : 'riyeser');
     const rfixes = {};   // remote fix requests by business (demo)
+    const lnks = {};     // shop linking help by business (demo): branches, PCs waiting, invite codes
+    const lnkOf = (ws) => lnks[ws] || (lnks[ws] = (() => { const c = cos.find((x) => x.id === ws) || {}; const first = cos[0] && cos[0].id === ws;
+      const sites = [{ id: ws + '-hq', name: 'Head office', kind: 'head_office', code: 'HQ', active: true, pcs: 1 }, { id: ws + '-s1', name: ((c.branches || [])[0] || {}).name || 'Main shop', kind: 'shop', code: 'SHOP', active: true, pcs: 2 }];
+      return { sites, invites: first ? [{ id: 'iv-demo', site_id: sites[1].id, site_name: sites[1].name, hint: '7Q4M', made_name: c.owner_name || 'The owner', by_hq: false, emailed_to: null, created_at: t(0.2), expires_at: new Date(Date.now() + 20 * 3600e3).toISOString(), status: 'used' }] : [],
+        requests: first ? [{ id: 'lr-demo', device_name: 'FRONT-COUNTER-2', program_name: 'Riyeser POS', asked_name: 'Mere', site_name: sites[1].name, pc_kind: 'shop', sent_at: t(0.15), by_invite: true, matching: '4827' }] : [] }; })());
     const reasonOk = (r) => { if (String(r || '').trim().length < 4) throw new Error('Give a reason (a few words is fine).'); };
     const ticketOk = (r) => { if (r && !tickets.some((x) => x.ref === r.toUpperCase().replace(/^(\d)/, 'T-$1'))) throw new Error(`There's no ticket ${r}.`); return r ? r.toUpperCase() : null; };
     function applyOffer(o) { const l = demoLicence(o.workspace_id); let end = null;
@@ -1078,6 +1088,18 @@
       async reset2fa(ws, person, how, reason, ticket) { need('people.reset_2fa'); reasonOk(reason); if (String(how || '').trim().length < 6) throw new Error('Say how you checked who they are (for example "called back on the number on file").');
         const tr = ticketOk(ticket); const p = cos.find((c) => c.id === ws).people_list.find((x) => x.user_id === person); p.two_step = false; queue(p.email, 'Your two-step sign-in was reset', 'mfa_reset');
         log('people.reset_2fa', { workspace_id: ws, ticket: tr, reason, identity_checked: how }); return 1; },
+      // Shop linking help: each demo business has head office and a shop; the first one has a PC waiting (it used an invite code, number 4827)
+      async linkOverview(ws) { need('shops.link_help'); return lnkOf(ws); },
+      async linkInvite(ws, site, email, reason, ticket) { need('shops.link_help'); reasonOk(reason); const tr = ticketOk(ticket); const L = lnkOf(ws); const st = L.sites.find((x) => x.id === site);
+        if (!st) throw new Error('That branch isn\'t in this business.');
+        const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; const pick = () => Array.from({ length: 4 }, () => A[Math.floor(Math.random() * A.length)]).join(''); const code = `PC-${pick()}-${pick()}`;
+        const v = { id: 'iv' + Date.now(), site_id: st.id, site_name: st.name, hint: code.slice(-4), made_name: 'Riyeser Support', by_hq: true, emailed_to: email || null, created_at: now(), expires_at: new Date(Date.now() + 864e5).toISOString(), status: 'waiting' };
+        L.invites.unshift(v); if (email) queue(email, 'Your code to link a PC', 'shop_invite');
+        log('shops.link_invite', { workspace_id: ws, ticket: tr, reason, site_id: st.id, hint: v.hint, emailed: !!email }); return { id: v.id, code, hint: v.hint, site_name: st.name, expires_at: v.expires_at, emailed_to: email || null }; },
+      async linkDecide(ws, request, accept, matching, reason, ticket) { need('shops.link_help'); reasonOk(reason); const tr = ticketOk(ticket); const L = lnkOf(ws); const i = L.requests.findIndex((x) => x.id === request);
+        if (i < 0) throw new Error('That request has already been dealt with.'); const r = L.requests[i];
+        if (accept && String(matching || '') !== r.matching) throw new Error('The numbers don\'t match. Check the matching number on the PC, or decline it.');
+        L.requests.splice(i, 1); log(accept ? 'shops.link_accept' : 'shops.link_decline', { workspace_id: ws, ticket: tr, reason, request }); return { status: accept ? 'accepted' : 'declined', id: request }; },
       // Remote fix: the demo's PCs answer by themselves after a few seconds (Front counter says no; the rest allow it and it's done)
       async remoteFixSend(ws, device, act, program, reason, ticket) { need('support.remote_fix'); reasonOk(reason); const tr = ticketOk(ticket);
         if (!RFIX[act]) throw new Error('Choose one of the fixes on the list.'); if (act === 'repair_program' && !RFIX_PROGRAMS.includes(program)) throw new Error('Choose the program to repair.');
@@ -2140,7 +2162,7 @@
     'staff.owner_made': 'made an HQ owner (SQL Editor)', 'ticket.viewed': 'opened a ticket', 'ticket.replied': 'replied to a ticket', 'ticket.note': 'added an internal note',
     'ticket.status': 'changed a ticket\'s status', 'ticket.priority': 'changed a ticket\'s priority', 'ticket.assigned': 'assigned a ticket', 'ticket.escalated': 'escalated a ticket',
     'ticket.deescalated': 'de-escalated a ticket', 'saved_reply.saved': 'saved a reply', 'saved_reply.retired': 'removed a saved reply', 'business.edited': 'edited business details',
-    'people.reset_2fa': 'reset two-step sign-in', 'people.signin_help': 'emailed a sign-in link', 'support.remote_fix': 'asked a PC to fix something', 'support.remote_fix_cancel': 'cancelled a PC fix', 'remote_fix.allowed': 'the customer allowed a PC fix', 'remote_fix.declined': 'the customer didn\'t allow a PC fix', 'remote_fix.done': 'a PC fix was done', 'remote_fix.failed': 'a PC fix didn\'t work', 'people.change_owner': 'changed the owner', 'business.closed': 'closed a business', 'business.suspended': 'suspended a business',
+    'people.reset_2fa': 'reset two-step sign-in', 'people.signin_help': 'emailed a sign-in link', 'support.remote_fix': 'asked a PC to fix something', 'shops.link_invite': 'made an invite code for a PC', 'shops.link_accept': 'accepted a customer\'s PC', 'shops.link_decline': 'declined a customer\'s PC', 'support.remote_fix_cancel': 'cancelled a PC fix', 'remote_fix.allowed': 'the customer allowed a PC fix', 'remote_fix.declined': 'the customer didn\'t allow a PC fix', 'remote_fix.done': 'a PC fix was done', 'remote_fix.failed': 'a PC fix didn\'t work', 'people.change_owner': 'changed the owner', 'business.closed': 'closed a business', 'business.suspended': 'suspended a business',
     'business.reopened': 'reopened a business', 'business.duplicate': 'closed as a duplicate', 'business.closed_inactive': 'closed (inactive 12 months)', 'accounts.removed': 'removed personal details of closed accounts',
     'refund.created': 'entered a refund request', 'refund.reviewing': 'started reviewing a refund', 'refund.approved': 'approved a refund', 'refund.partly_approved': 'partly approved a refund',
     'refund.declined': 'declined a refund', 'refund.second_approved': 'gave the second approval', 'refund.paid': 'marked a refund paid', 'offer.applied': 'gave a free period',
@@ -2517,6 +2539,7 @@
           : '<span class="muted small">Not reported yet (Riyeser Central 1.8.1 sends this)</span>'}</td>${can('support.remote_fix') ? `<td>${d.id && !c.old ? `<button class="btn sm" data-rfix="${esc(d.id)}">Fix…</button>` : ''}</td>` : ''}</tr>`).join('')}</table>` : `<p class="muted small">${older.length ? 'No PCs seen in the last 60 days.' : 'No PCs linked yet.'}</p>`}
       ${older.length ? `<div id="olderPcs">${olderLine(older)}</div>` : ''}</div>
       ${can('support.remote_fix') && !c.old ? '<div class="card" style="margin-top:14px" id="rfixCard"><h3>Fixes asked on these PCs</h3><div id="rfixList"><p class="muted small">Loading…</p></div></div>' : ''}
+      ${can('shops.link_help') && !c.old ? '<div class="card" style="margin-top:14px" id="lnkCard"><h3>Link a PC to a shop</h3><p class="muted small">For a customer who can\'t link a new PC: make a one-time invite code for a branch (read it out, or email it), then accept their PC by typing the 4 numbers it shows.</p><div id="lnkBox"><p class="muted small">Loading…</p></div></div>' : ''}
       <div class="card" style="margin-top:14px"><h3>Branches</h3>${(c.branches || []).map((b) => `<div class="small">${esc(b.name)} <span class="muted">· ${b.extension || ''} · ${b.people} people</span></div>`).join('') || '<p class="muted small">None.</p>'}</div>`;
   }
   // Remote fix: one fixed action for one PC; the customer allows it in Riyeser Central (central/remote-fix.js).
@@ -2543,6 +2566,35 @@
     box.querySelectorAll('[data-rfcancel]').forEach((b) => b.onclick = async () => { b.disabled = true;
       try { await api.remoteFixCancel(b.dataset.rfcancel); flash('Cancelled.'); } catch (err) { flash(plain(err)); } remoteFixList(ws); });
     const rf = box.querySelector('#rfixRefresh'); if (rf) rf.onclick = () => remoteFixList(ws);
+  }
+  // Shop linking help (shops.link_help): the business's branches with an invite code button, PCs waiting, recent invite codes.
+  const INV_STATUS = { waiting: ['Waiting to be used', 'warn'], used: ['Used', 'ok'], cancelled: ['Cancelled', ''], expired: ['Ran out', ''] };
+  async function linkHelp(ws) {
+    const box = document.getElementById('lnkBox'); if (!box) return;
+    let L; try { L = await api.linkOverview(ws); } catch (err) { box.innerHTML = `<div class="err">${esc(plain(err))}</div>`; return; }
+    if (document.getElementById('lnkBox') !== box) return;
+    const sites = (L.sites || []).filter((x) => x.active !== false); const rq = L.requests || []; const inv = (L.invites || []).slice(0, 8);
+    box.innerHTML = `${sites.length ? `<table class="tbl" id="lnkSites"><tr><th>Branch</th><th>PCs</th><th></th></tr>${sites.map((x) => `<tr><td><b>${esc(x.name)}</b><small>${esc(x.kind === 'head_office' ? 'Head office' : x.kind === 'warehouse' ? 'Warehouse' : 'Shop')}</small></td><td class="n">${x.pcs || 0}</td>
+        <td><button class="btn sm" data-lninv="${esc(x.id)}">Invite code…</button></td></tr>`).join('')}</table>` : '<p class="muted small">This business hasn\'t set up shops yet (Control centre → Shops).</p>'}
+      <h4 style="margin:14px 0 6px">PCs waiting <small class="muted">· ${rq.length}</small></h4>${rq.length ? `<table class="tbl" id="lnkReq"><tr><th>PC</th><th>Branch</th><th>Asked</th><th></th></tr>${rq.map((r) => `<tr><td><b>${esc(r.device_name)}</b><small>${esc(r.program_name || '')}</small></td><td>${esc(r.site_name)}</td>
+        <td>${ago(r.sent_at)}<small>${r.by_invite ? 'with an invite code' : `by ${esc(r.asked_name || '')}`}</small></td><td class="nowrap"><button class="btn sm p" data-lnok="${esc(r.id)}">Accept…</button> <button class="btn sm" data-lnno="${esc(r.id)}">Decline…</button></td></tr>`).join('')}</table>` : '<p class="muted small">None waiting.</p>'}
+      ${inv.length ? `<h4 style="margin:14px 0 6px">Invite codes</h4><table class="tbl" id="lnkInv"><tr><th>Code</th><th>Branch</th><th>Status</th></tr>${inv.map((v) => { const st = INV_STATUS[v.status] || [v.status, ''];
+        return `<tr><td>PC-…${esc(v.hint)}<small>${esc(v.made_name)} · ${ago(v.created_at)}</small></td><td>${esc(v.site_name)}</td><td><span class="pill ${st[1]}">${esc(st[0])}</span>${v.emailed_to ? `<small>emailed to ${esc(v.emailed_to)}</small>` : ''}</td></tr>`; }).join('')}</table>` : ''}
+      <div class="row" style="margin-top:8px"><button class="btn sm" id="lnkRefresh">Refresh</button></div>`;
+    box.querySelectorAll('[data-lninv]').forEach((b) => b.onclick = () => { const st = sites.find((x) => x.id === b.dataset.lninv) || {};
+      fixForm(`🔗 Invite code for ${esc(st.name || 'this branch')}`, 'A one-time code for one PC, good for 24 hours. Read it out, or type their email and we send it. On their PC: <b>Link to a shop → I have an invite code</b>. Nothing is linked until the 4 numbers the PC shows are typed in (by them, or by you here).',
+        '<label class="f"><span>Email it to <small class="muted">(optional)</small></span><input name="email" type="email" maxlength="200" placeholder="manager@theirshop.com.au"></label>',
+        async (f, reason, ticket) => { const r = await api.linkInvite(ws, st.id, String(f.get('email') || '').trim(), reason, ticket); linkHelp(ws);
+          dlg(`<h3>Invite code for ${esc(r.site_name || st.name || 'the branch')}</h3><p class="lnk-code" style="font:700 26px/1.3 Consolas,monospace;letter-spacing:.08em;text-align:center;margin:14px 0" id="lnkCode">${esc(r.code)}</p>
+            <p class="muted small">Works once, for 24 hours.${r.emailed_to ? ` Emailed to ${esc(r.emailed_to)}.` : ''} It isn\'t shown again: only its last 4 characters are kept.</p><div class="mfoot"><button class="btn p" data-close>Done</button></div>`, () => {}); }, 'Make the code'); });
+    box.querySelectorAll('[data-lnok]').forEach((b) => b.onclick = () => { const r = rq.find((x) => x.id === b.dataset.lnok) || {};
+      fixForm(`Accept ${esc(r.device_name || 'this PC')}?`, `It becomes a PC at ${esc(r.site_name || 'their branch')}. Ask the customer to read out the 4 numbers their PC shows.`,
+        '<label class="f"><span>The 4 numbers the PC shows</span><input name="matching" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required autocomplete="off"></label>',
+        async (f, reason, ticket) => { await api.linkDecide(ws, r.id, true, String(f.get('matching')).trim(), reason, ticket); flash(`${r.device_name || 'The PC'} is accepted. It collects its key by itself.`); linkHelp(ws); }, 'Accept'); });
+    box.querySelectorAll('[data-lnno]').forEach((b) => b.onclick = () => { const r = rq.find((x) => x.id === b.dataset.lnno) || {};
+      fixForm(`Decline ${esc(r.device_name || 'this PC')}?`, 'The PC is told, with your reason. Nothing changes on it.', '',
+        async (f, reason, ticket) => { await api.linkDecide(ws, r.id, false, null, reason, ticket); flash('Declined.'); linkHelp(ws); }, 'Decline'); });
+    const rf = box.querySelector('#lnkRefresh'); if (rf) rf.onclick = () => linkHelp(ws);
   }
   // --- People
   function tabPeople(c) {
@@ -2630,6 +2682,7 @@
     el.querySelectorAll('[data-doc]').forEach((b) => b.onclick = () => docView(b.dataset.doc));
     el.querySelectorAll('[data-rfix]').forEach((b) => b.onclick = () => remoteFixForm(id, (c.pcs || []).find((d) => d.id === b.dataset.rfix)));
     if (el.querySelector('#rfixList')) remoteFixList(id);
+    if (el.querySelector('#lnkBox')) linkHelp(id);
     el.querySelectorAll('[data-tk]').forEach((r) => r.onclick = () => { S.ticket = r.dataset.tk; go('#/support'); });
     el.querySelectorAll('[data-pin]').forEach((b) => b.onclick = async () => { try { await api.notePin(Number(b.dataset.pin), !!b.dataset.on); await reloadCompany(); } catch (err) { alert(plain(err)); } });
     el.querySelectorAll('[data-fudone]').forEach((b) => b.onclick = async (e) => { e.stopPropagation(); try { await api.followUpDone(Number(b.dataset.fudone)); flash('Follow-up ticked off.'); await reloadCompany(); } catch (err) { alert(plain(err)); } });

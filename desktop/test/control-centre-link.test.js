@@ -148,3 +148,74 @@ test('Central links THIS PC by code too (Settings → This PC): the same call, t
   assert.match(text(CC.render(CC.sample(NOW), ctx, { sec: 'settings', tab: 'thispc', pcLink: s3 })), /Linked and tested ✓ · Nadi Airport \(Shop\) · accepted by Sam Carter/);
   assert.ok(!CC.render(CC.sample(NOW), { ...ctx, host: 'web' }, { sec: 'settings', tab: 'view' }).includes('Link this PC to a shop'), 'only in Riyeser Central');
 });
+
+// ---- invite codes (owner, 7 Dec 2026): "Admin should just be able to email a code or give a code over the phone"
+test('invite codes: every branch card has Invite a PC; the dialog shows the code once with Copy and Email it', () => {
+  const m = CC.sample(NOW);
+  const page = CC.render(m, owner, { sec: 'shops', tab: 'pcs' });
+  for (const s of ['s-hq', 's-suva', 's-nadi', 's-kiosk', 's-wh']) assert.ok(page.includes(`data-cc-act="link-invite" data-id="${s}"`), `${s} can invite a PC`);
+  assert.match(text(page), /Invite a PC A one-time code you email or read out\. No sign-in needed on the PC\./);
+  const making = CC.render(m, owner, { sec: 'shops', tab: 'pcs', linkDlg: { kind: 'invite', id: 's-suva', name: 'Suva Central', res: null } });
+  assert.match(text(making), /Invite a PC to Suva Central Making a one-time code…/);
+  const res = { id: 'inv-9', code: 'PC-7K4Q-92XM', expires_at: new Date(NOW + 864e5).toISOString() };
+  const dlg = CC.render(m, owner, { sec: 'shops', tab: 'pcs', linkDlg: { kind: 'invite', id: 's-suva', name: 'Suva Central', res } });
+  const t = text(dlg);
+  assert.match(t, /Give this code to the person at the new PC: copy it, email it, or read it out over the phone\. On the PC: Link to a shop → I have an invite code ?\. PC-7K4Q-92XM Works once, until .* Then the PC shows 4 numbers: you type them in Requests to finish \(that’s the pairing\)\./);
+  assert.ok(dlg.includes('data-cc-act="copy" data-text="PC-7K4Q-92XM" data-what="invite"'), 'Copy');
+  assert.ok(dlg.includes('aria-label="P C 7 K 4 Q 9 2 X M"'), 'read out letter by letter by a screen reader');
+  assert.match(dlg, /<form data-cc-form="linkinvitemail"[\s\S]*name="email" type="email"[\s\S]*Email it<\/button>/);
+  assert.match(text(CC.render(m, owner, { sec: 'shops', tab: 'pcs', linkDlg: { kind: 'invite', id: 's-suva', name: 'Suva Central', res, sent: 'kiosk@sampletrading.example' } })), /Emailed to kiosk@sampletrading\.example\./);
+});
+
+test('invite codes: Requests lists them (last 4 characters only, Cancel while waiting); an invite request hides its number and Accept asks to type it', () => {
+  const m = CC.sample(NOW);
+  const page = CC.render(m, owner, { sec: 'shops', tab: 'requests' });
+  const t = text(page);
+  assert.match(t, /KIOSK-TILL-2 With an invite code \(Tevita\) in Riyeser POS .* Beach Kiosk A shop \(till\) Ask the PC Decline… Accept/);
+  assert.ok(!page.includes('3159'), 'an invite request’s number isn’t shown anywhere on the page');
+  assert.match(t, /Invite codes PC-…7Q4M · Beach Kiosk Used · made by Sam Carter .* emailed to kiosk@sampletrading\.example PC-…K8RW · Suva Central Waiting to be used · made by Sam Carter .* Cancel Each code works once, for 24 hours\. Only its last 4 characters are kept here\./);
+  assert.ok(page.includes('data-cc-act="link-invite-cancel" data-id="inv-2"') && !page.includes('data-cc-act="link-invite-cancel" data-id="inv-1"'), 'only a waiting code can be cancelled');
+  const acc = CC.render(m, owner, { sec: 'shops', tab: 'requests', linkDlg: { kind: 'accept', id: 'lr2' } });
+  assert.match(text(acc), /Accept KIOSK-TILL-2\? It used an invite code and becomes a till at Beach Kiosk\. Type the 4 numbers the PC shows .* Only that PC knows them, so typing them proves it’s the right one\. Not now Accept/);
+  assert.match(acc, /<form data-cc-form="linkpair" data-id="lr2">[\s\S]*name="matching" inputmode="numeric" pattern="\[0-9\]\{4\}" maxlength="4"/);
+  assert.ok(!acc.includes('3159'), 'the number is nowhere on the Accept screen');
+  // a signed-in person's request keeps "check the number on both screens"
+  assert.match(CC.render(m, owner, { sec: 'shops', tab: 'requests', linkDlg: { kind: 'accept', id: 'lr1' } }), /data-cc-act="link-accept-ok" data-id="lr1" data-matching="4827"/);
+});
+
+test('invite codes in the demo: made (PC-XXXX-XXXX, 24 hours), emailed, cancelled; the pairing needs the PC’s number', () => {
+  const d = CC.sample(NOW);
+  const r = CC.demoShopsAct(d, 'linkInviteNew', { site: 's-nadi' }, { me: 'u-sam', now: NOW });
+  assert.match(r.code, /^PC-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}$/);
+  assert.strictEqual(new Date(r.expires_at).getTime() - NOW, 864e5);
+  const v = d.link.invites.find((x) => x.id === r.id);
+  assert.deepStrictEqual([v.site_name, v.status, v.hint, JSON.stringify(v).includes(r.code)], ['Nadi Airport', 'waiting', r.code.slice(-4), false]);
+  assert.throws(() => CC.demoShopsAct(d, 'linkInviteEmail', { id: r.id, email: 'no' }), /email address/);
+  CC.demoShopsAct(d, 'linkInviteEmail', { id: r.id, email: 'nadi@sampletrading.example' });
+  assert.strictEqual(v.emailed_to, 'nadi@sampletrading.example');
+  CC.demoShopsAct(d, 'linkInviteCancel', { id: r.id });
+  assert.strictEqual(v.status, 'cancelled');
+  assert.throws(() => CC.demoShopsAct(d, 'linkInviteEmail', { id: r.id, email: 'nadi@sampletrading.example' }), /can’t be used any more/);
+  assert.throws(() => CC.demoShopsAct(d, 'linkDecide', { id: 'lr2', accept: true, matching: '0000' }), /don’t match/);
+  assert.deepStrictEqual(CC.demoShopsAct(d, 'linkDecide', { id: 'lr2', accept: true, matching: '3159' }, { me: 'u-sam', now: NOW }), { status: 'accepted' });
+});
+
+test('invite codes: Central asks Riyeser online with the right words; a viewer needs Manage people', async () => {
+  const calls = [];
+  const fake = { calls, session: { user: { id: U(1), email: 'sam@sampletrading.example' } },
+    async signIn(email) { return { email, needsCode: true }; }, signOut() {}, async verifyCode() { return true; },
+    async memberships() { return [{ role: 'owner', display_name: 'Sam Carter', workspaces: { id: WS } }]; },
+    async call() { return []; }, async rpc(fn, args) { calls.push([fn, args]); return fn === 'link_invite_new' ? { id: U(7), code: 'PC-AAAA-BBBB' } : { ok: true }; } };
+  const a = new AdminLock({ readCompany: () => ({ mode: 'online', workspace_id: WS, name: 'Sample Trading Co' }), isDemo: () => false, makeOnline: () => fake, deviceId: () => U(900), openExternal: async () => {} });
+  await a.unlock('sam@sampletrading.example', 'pw'); await a.unlockCode('123456');
+  assert.deepStrictEqual(await a.act('linkInviteNew', { site: U(9) }), { id: U(7), code: 'PC-AAAA-BBBB' });
+  await a.act('linkInviteEmail', { id: U(7), code: 'PC-AAAA-BBBB', email: ' nadi@sampletrading.example ' });
+  await a.act('linkInviteCancel', { id: U(7) });
+  assert.deepStrictEqual(calls, [['link_invite_new', { ws: WS, site: U(9), email: null }],
+    ['link_invite_email', { ws: WS, invite: U(7), code: 'PC-AAAA-BBBB', email: 'nadi@sampletrading.example' }],
+    ['link_invite_cancel', { ws: WS, invite: U(7) }]]);
+  await assert.rejects(a.act('linkInviteNew', { site: 'nope' }), /shop/);
+  assert.deepStrictEqual(shapeLink({ codes: [], invites: [{ id: 'i' }] }).invites, [{ id: 'i' }]);
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'central.js'), 'utf8');
+  assert.match(src, /'linkInviteNew', 'linkInviteEmail', 'linkInviteCancel'/, 'Central’s window can ask for them');
+});

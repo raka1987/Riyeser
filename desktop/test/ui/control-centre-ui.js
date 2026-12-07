@@ -142,6 +142,20 @@ const go = (pg, s, t) => pg.evaluate(([s, t]) => window.RiyeserCentralHome.contr
     }
     check(!errs.length, `${tag}: no script errors: ${errs.join(' | ')}`); await pg.close();
   }
+  // 1a. Applications → On this PC: Repair / Uninstall… / Install on each row, the ⋯ menu's own confirm (owner, 7 Dec 2026)
+  { const { pg, errs } = await open(b, owner, SIZES[0]); await unlock(pg);
+    await pg.evaluate(() => { const call = window.api.call; window.api.call = (n, ...a) => (n === 'central:uninstall' ? (window.__calls.push([n, ...a]), Promise.resolve({ ok: true })) : call(n, ...a)); });
+    await go(pg, 'applications', 'thispc'); await pg.waitForTimeout(150);
+    check(await pg.isVisible('[data-cc-act="app-uninstall"][data-id="pos"]') && await pg.isVisible('[data-cc-act="app-repair"][data-id="pos"]'), 'On this PC: Repair and Uninstall… on an installed program');
+    check(!!(await pg.$('[data-cc-act="app-install"]')), 'On this PC: Install on a program not on this PC');
+    check(!(await pg.$('[data-cc-act^="app-"][data-id="central"]')), 'On this PC: nothing to uninstall Riyeser Central');
+    const bad = await pg.evaluate(layout); check(!bad.length, `On this PC with buttons: ${bad.join('; ')}`);
+    if (out) await pg.screenshot({ path: path.join(out, 'ui-applications-thispc-actions.png') });
+    await pg.click('[data-cc-act="app-uninstall"][data-id="pos"]'); await pg.waitForSelector('dialog.askdlg');
+    check(/Uninstall Riyeser POS\?/.test(await pg.textContent('dialog.askdlg h2')), 'Uninstall asks first, like the ⋯ menu');
+    await pg.click('dialog.askdlg button[value="yes"]'); await pg.waitForTimeout(200);
+    check(await pg.evaluate(() => window.__calls.some((c) => c[0] === 'central:uninstall' && c[1] === 'pos')), 'Uninstall reaches the main process for that program');
+    check(!errs.length, `On this PC: no script errors: ${errs.join(' | ')}`); await pg.close(); }
   // 1b. Shops and People → Access (multi-shop step A): one shop, the report's filters, Mark as seen, a person's access
   for (const size of [SIZES[0], SIZES[2]]) {
     const { pg, errs } = await open(b, owner, size); const tag = size[0]; await unlock(pg);
