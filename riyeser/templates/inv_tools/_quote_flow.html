@@ -14,6 +14,7 @@
 {% elif lv('sales') < 2 %}<h3 style="margin-top:0">Waiting for the customer</h3><p class="muted">Only someone who can change sales records the answer.</p>
 {% elif stg == 'approved' %}<h3 style="margin-top:0">Approved: what's next?</h3>
 <p style="margin:0 0 6px">{% if doc.accepted_name %}By {{ doc.accepted_name }} · {% endif %}{{ (doc.quote_status_at or '')[:10] }}{% if doc.reference %} · PO <b>{{ doc.reference }}</b>{% endif %}</p>
+{% set picked = qoptions|selectattr('chosen')|first if qoptions else None %}{% if picked %}<p style="margin:0 0 6px">Option chosen: <b>{{ picked.name }}</b> · {{ picked.total|money }}</p>{% endif %}
 {% if qflow.job %}<p class="muted" style="margin:0 0 6px">Job <a href="{{ url_for('jobs.view', bid=qflow.job.id) }}">{{ qflow.job.ref }}</a> · {{ qflow.job.starts[:16] }}</p>{% endif %}
 <form method="post" action="{{ url_for('inv_tools.quote_approve', doc_id=doc.id) }}" class="qf-pane">
 <label for="qf-po2">Their PO number <small class="muted">(optional, printed on the invoice)</small></label><input id="qf-po2" name="po" value="{{ doc.reference or '' }}" maxlength="60">

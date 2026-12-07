@@ -97,7 +97,7 @@ def test_a_site_visit_leads_to_the_quote(tmp_path, monkeypatch):
     page = c.get(f"/jobs/{b['id']}").get_data(as_text=True)
     assert "Make the quote" in page and "Create invoice" not in page
     form = c.get(f"/sale/new?status=quote&booking={b['id']}").get_data(as_text=True)
-    assert "Quote from site visit" in form and "Site: Denarau Island" in form
+    assert "Quote from site visit" in form and 'name="site" maxlength="300" value="Denarau Island"' in form
     income = _count(app, "SELECT id FROM accounts WHERE code='4-1000'")
     c.post("/sale/new", data={"booking": b["id"], "contact_id": cust, "date": date.today().isoformat(),
                               "status": "quote", "tax_inclusive": "1", "line_item": "", "line_description":
