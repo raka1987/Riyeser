@@ -25,3 +25,9 @@ Every problem an agent fixed: what it was, why it happened, the fix, and what to
 - Cause: desktop/src/central/sources.js `pendingPayments` took "today" from `new Date().toISOString().slice(0, 10)`, the UTC date; Accounting uses the PC's date (`date.today()`).
 - Fix: `localDay()` builds YYYY-MM-DD from the PC's clock. Test: desktop/test/central-overdue-date.test.js (TZ=Australia/Adelaide, 8:30 am).
 - Next time: grep for `toISOString().slice(0, 10)` used as "today": it's a day behind in Australia/NZ every morning. (Billing in team.js and HQ have more; not touched.)
+
+## 2026-12-07 Central: monthly pay run on the 31st showed the next one in the wrong month
+- Problem: Riyeser Central's "next pay run" for a monthly payroll paid 31 Jan said 3 March (31 Oct said 1 Dec), and a month-end pay on 30 Nov said 30 Dec instead of 31 Dec.
+- Cause: desktop/src/central/sources.js `nextPayRun` used `setUTCMonth(+1)` on the pay date, which rolls 31 Feb over to 3 March; the old test even expected 1 Dec.
+- Fix: the next month's same day, capped at its last day; a month-end pay day stays at month-end. Test: desktop/test/central-next-pay-month.test.js.
+- Next time: grep all of desktop/ and website/ for `setMonth`/`setUTCMonth` (third time this pattern bit), and read existing test expectations critically: they can lock a bug in.

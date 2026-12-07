@@ -326,7 +326,7 @@ test('the launcher: top bar, greeting with the business, one pill, tiles, Add a 
 test('sources: the next pay run from the last pay period; customers from the books; Documents\' Inbox count', async () => {
   assert.deepStrictEqual(sources.nextPayRun({ period_start: '2026-11-10', period_end: '2026-11-16', pay_date: '2026-11-20' }), { pay_date: '2026-11-27', periodDays: 7 });
   assert.deepStrictEqual(sources.nextPayRun({ period_start: '2026-11-03', period_end: '2026-11-16', pay_date: '2026-11-20' }).pay_date, '2026-12-04');
-  assert.deepStrictEqual(sources.nextPayRun({ period_start: '2026-10-01', period_end: '2026-10-31', pay_date: '2026-10-31' }).pay_date, '2026-12-01');
+  assert.deepStrictEqual(sources.nextPayRun({ period_start: '2026-10-01', period_end: '2026-10-31', pay_date: '2026-10-31' }).pay_date, '2026-11-30');
   assert.strictEqual(sources.nextPayRun({ period_start: '2026-11-10', period_end: '2026-11-10', pay_date: '2026-11-20' }), null);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'launch-'));
   const SQL = await require('sql.js')();
