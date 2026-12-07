@@ -1,4 +1,7 @@
 \set ON_ERROR_STOP on
+-- These tests check the two-step rules as they are when they're on: hq_settings 'two_step.customers' = 'on'
+-- (owner, 7 Dec 2026: off for customers by default; two-step-off-test.sql checks 'off').
+update public.hq_settings set value = 'on' where key = 'two_step.customers';
 -- Signed in with two-step sign-in (aal2) unless a test says otherwise.
 create function pg_temp.as_user(u text) returns void language plpgsql as $$ begin
   perform set_config('request.jwt.claim.sub', u, false);
@@ -5396,8 +5399,8 @@ create function pg_temp.legacy(r text) returns text[] language sql as $$
 create function pg_temp.sorted(a text[]) returns text[] language sql as $$ select array(select distinct x from unnest(a) x order by 1) $$;
 create function pg_temp.expect(r text) returns text[] language sql as $$
   select pg_temp.sorted(pg_temp.legacy(r) || case when 'licences.manage' = any(pg_temp.legacy(r)) then array['invoices.email'] else '{}' end
-    || case when r = 'owner' then array['prices.manage', 'support.remote_fix'] else '{}' end) $$;   -- prices.manage: the Owner has it; only the Owner gives it
-                                                                                -- support.remote_fix (7 Dec 2026): the Owner role only, at first
+    || case when r = 'owner' then array['prices.manage', 'support.remote_fix', 'people.signin_help'] else '{}' end) $$;   -- prices.manage: the Owner has it; only the Owner gives it
+                                                                                -- support.remote_fix, people.signin_help (7 Dec 2026): the Owner role only, at first
 insert into auth.users (id, email) select ('e0e0e0e0-0000-4000-8000-00000000000' || i)::uuid, 'role' || i || '@riyeser.test' from generate_series(1, 9) i;
 insert into public.hq_staff (user_id, display_name, role) values
   ('e0e0e0e0-0000-4000-8000-000000000001', 'R Owner', 'owner'), ('e0e0e0e0-0000-4000-8000-000000000002', 'R Admin', 'admin'),
@@ -5408,8 +5411,8 @@ do $$ declare r text; i int := 0; begin
   -- the seven built-in roles are there once, marked built in, in the usual order
   assert (select array_agg(key order by sort) from public.hq_roles where builtin) = array['owner', 'admin', 'finance', 'support', 'senior', 'sales', 'developer'], 'built-in roles';
   assert (select count(*) from public.hq_roles where builtin) = 7, 'seeded once (team-chat.sql was run twice)';
-  assert pg_temp.sorted(public.hq_all_perms()) = pg_temp.sorted(pg_temp.legacy_all() || array['invoices.email', 'prices.manage', 'support.remote_fix']),
-    'new permissions: invoices.email, prices.manage, support.remote_fix';
+  assert pg_temp.sorted(public.hq_all_perms()) = pg_temp.sorted(pg_temp.legacy_all() || array['invoices.email', 'prices.manage', 'support.remote_fix', 'people.signin_help']),
+    'new permissions: invoices.email, prices.manage, support.remote_fix, people.signin_help';
   foreach r in array array['owner', 'admin', 'finance', 'support', 'senior', 'sales', 'developer'] loop
     i := i + 1;
     assert pg_temp.sorted(public.hq_staff_perms(('e0e0e0e0-0000-4000-8000-00000000000' || i)::uuid)) = pg_temp.expect(r),

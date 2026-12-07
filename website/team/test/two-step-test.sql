@@ -4,6 +4,9 @@
 -- (billing, refunds, the rules themselves, Riyeser HQ). Run on an empty PostgreSQL 16 database after
 -- test/supabase-stub.sql and ../team-chat.sql. Ends with ALL TWO-STEP TESTS PASSED. Made-up people only (Sample Trading Co).
 \set ON_ERROR_STOP on
+-- These tests check the two-step rules as they are when they're on: hq_settings 'two_step.customers' = 'on'
+-- (owner, 7 Dec 2026: off for customers by default; two-step-off-test.sql checks 'off').
+update public.hq_settings set value = 'on' where key = 'two_step.customers';
 -- A sign-in: who, its level (aal1/aal2), its session id, and how it was made (password, totp, otp for a magic link)
 create function pg_temp.as_s(u text, aal text, sid text, how text) returns void language plpgsql as $$ begin
   perform set_config('request.jwt.claim.sub', u, false);

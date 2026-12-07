@@ -193,6 +193,10 @@ create or replace function public.two_step_optional_ok(ws uuid) returns boolean
 -- two-step rules always need this; a trusted device or an emailed code never stands in for it.
 create or replace function public.mfa_strict() returns boolean
   language sql stable as $$ select coalesce(auth.jwt() ->> 'aal', 'aal1') = 'aal2' $$;
+-- Riyeser HQ staff: always a real authenticator-app code, whatever the customers' two-step switch says
+-- ("Two-step sign-in off for customers", 7 Dec 2026, further down redefines mfa_strict() for customers only).
+create or replace function public.mfa_strict_hq() returns boolean
+  language sql stable as $$ select coalesce(auth.jwt() ->> 'aal', 'aal1') = 'aal2' $$;
 -- Two-step sign-in passed for everyday management: a real code, or this sign-in unlocked by a trusted device (inside the
 -- business's window), a backup code or an emailed code.
 create or replace function public.mfa_ok() returns boolean
@@ -1134,11 +1138,12 @@ revoke all on function public.staff_session_ended() from public, anon, authentic
 -- Staff role for this session, only after two-step sign-in and while the HQ session lasts. null = not HQ staff.
 create or replace function public.hq_role() returns text
   language sql stable security definer set search_path = public as $$
-  select role from hq_staff where user_id = auth.uid() and active and public.mfa_strict() and public.staff_session_ended() is null
+  select role from hq_staff where user_id = auth.uid() and active and public.mfa_strict_hq() and public.staff_session_ended() is null
 $$;
 -- Permissions. Every HQ function checks one (or one of several) with hq_need; the website only hides buttons.
 create or replace function public.hq_all_perms() returns text[] language sql immutable as $$
   select array['overview.view', 'downloads.view', 'customers.view', 'customers.notes', 'customers.edit', 'people.reset_2fa',
+    'people.signin_help',   -- sign-in help (7 Dec 2026): email a password reset or confirmation link (the Owner role at first)
     'people.change_owner', 'business.close', 'licences.view', 'licences.manage', 'support.view', 'support.reply', 'support.assign',
     'support.saved_replies', 'support.escalate', 'support.level2', 'support.level3', 'refunds.view', 'refunds.request',
     'refunds.approve', 'refunds.pay', 'offers.grant', 'offers.approve', 'emails.view', 'emails.manage', 'accounts.inactive',
@@ -1215,7 +1220,7 @@ create or replace function public.hq_staff_perms(uid uuid) returns text[]
 $$;
 create or replace function public.hq_perms() returns text[]
   language sql stable security definer set search_path = public as $$
-  select case when public.mfa_strict() then public.hq_staff_perms(auth.uid()) end
+  select case when public.mfa_strict_hq() then public.hq_staff_perms(auth.uid()) end
 $$;
 create or replace function public.hq_can(perm text) returns boolean
   language sql stable security definer set search_path = public as $$ select coalesce(perm = any(public.hq_perms()), false) $$;
@@ -1225,7 +1230,7 @@ create or replace function public.hq_need(roles text[]) returns void
   language plpgsql stable security definer set search_path = public as $$
 begin
   if hq_role() is null then
-    if public.mfa_strict() and public.staff_session_ended() is not null and exists (select 1 from hq_staff where user_id = auth.uid() and active) then
+    if public.mfa_strict_hq() and public.staff_session_ended() is not null and exists (select 1 from hq_staff where user_id = auth.uid() and active) then
       raise exception 'Your HQ session has ended (30 minutes without activity, or 12 hours since you signed in). Sign in again.'; end if;
     raise exception 'Riyeser HQ is for Riyeser staff, signed in with two-step sign-in.'; end if;
   if not coalesce(hq_perms() && roles, false) then raise exception 'Your HQ role can''t do that.'; end if;
@@ -1338,7 +1343,7 @@ revoke all on function public.hq_never_perms(), public.hq_is_never_perm(text), p
 -- Who am I in HQ (also tells the website whether two-step sign-in is still needed)
 create or replace function public.hq_me() returns json
   language sql stable security definer set search_path = public as $$
-  select json_build_object('role', s.role, 'name', s.display_name, 'active', s.active, 'two_step', public.mfa_strict(),
+  select json_build_object('role', s.role, 'name', s.display_name, 'active', s.active, 'two_step', public.mfa_strict_hq(),
     'perms', case when s.active then public.hq_staff_perms(s.user_id) end,
     'role_name', (select r.name from hq_roles r where r.key = s.role), 'customised', cardinality(s.perms_add) + cardinality(s.perms_remove) > 0, 'id', s.user_id)
   from hq_staff s where s.user_id = auth.uid()
@@ -2756,6 +2761,111 @@ grant select (id, number, ref, workspace_id, opened_by, topic, subject, status, 
   last_customer_at, last_staff_at) on public.support_tickets to authenticated;
 grant select (id, ticket_id, is_staff, internal, body, created_at) on public.support_messages to authenticated;
 
+-- ---------------------------------------------------------------- live chat on a help request (owner chose built in, 7 Dec 2026)
+-- A help request can be answered live: the customer's Help on riyeser.com/link and the ticket in HQ show each other's
+-- messages within a moment, and whether the other side is there or typing. support_live keeps one row per ticket with
+-- only "something new arrived" and who's there: no message text, no names, nothing staff-only (internal notes and
+-- logged calls never move it), so it's safe to send through Supabase realtime. Each side then reads the messages
+-- through its own function: support_chat (customers: never internal notes or calls) and hq_chat (staff).
+-- While the customer has the chat open, a staff reply isn't also emailed to them (hq_ticket_reply).
+create table if not exists public.support_live (
+  ticket_id uuid primary key references public.support_tickets(id),
+  last_msg_id bigint not null default 0,                     -- the newest message the customer may see
+  customer_at timestamptz, staff_at timestamptz,              -- last seen with the chat open
+  customer_typing_at timestamptz, staff_typing_at timestamptz,
+  updated_at timestamptz not null default now()
+);
+alter table public.support_live enable row level security;
+revoke all on public.support_live from anon, authenticated;
+-- "Here" = seen with the chat open in the last 45 seconds; "typing" = in the last 8 seconds.
+create or replace function public.support_live_here(at timestamptz) returns boolean language sql stable as $$
+  select coalesce(at > now() - interval '45 seconds', false) $$;
+create or replace function public.support_live_typing(at timestamptz) returns boolean language sql stable as $$
+  select coalesce(at > now() - interval '8 seconds', false) $$;
+-- Who may get this ticket's live row (realtime): whoever can see the request, and Riyeser staff who can see tickets.
+create or replace function public.support_live_can(t uuid) returns boolean
+  language sql stable security definer set search_path = public as $$
+  select public.can_see_ticket(t) or (public.hq_role() is not null and public.hq_can('support.view'))
+$$;
+drop policy if exists sl_read on public.support_live;
+create policy sl_read on public.support_live for select to authenticated using (public.support_live_can(ticket_id));
+grant select on public.support_live to authenticated;
+-- A message the customer may see moves the row on (and ends that side's "typing").
+create or replace function public.support_live_bump() returns trigger
+  language plpgsql security definer set search_path = public as $$
+begin
+  if not new.internal then
+    insert into support_live (ticket_id, last_msg_id) values (new.ticket_id, new.id)
+    on conflict (ticket_id) do update set last_msg_id = greatest(support_live.last_msg_id, excluded.last_msg_id),
+      staff_typing_at = case when new.is_staff then null else support_live.staff_typing_at end,
+      customer_typing_at = case when new.is_staff then support_live.customer_typing_at else null end, updated_at = now();
+  end if;
+  return new;
+end $$;
+drop trigger if exists support_live_bump on public.support_messages;
+create trigger support_live_bump after insert on public.support_messages for each row execute function public.support_live_bump();
+do $$ begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'support_live') then
+    alter publication supabase_realtime add table public.support_live;
+  end if;
+end $$;
+-- Is the customer in the chat right now?
+create or replace function public.support_customer_here(t uuid) returns boolean
+  language sql stable security definer set search_path = public as $$
+  select coalesce((select public.support_live_here(customer_at) from support_live where ticket_id = t), false)
+$$;
+-- The customer's chat: messages after after_id (never internal notes or logged calls, never staff names), whether
+-- Riyeser Support is there or typing, and the status. Marks it read and says "I'm here" (typing: true while typing,
+-- false when stopped, null leaves it).
+create or replace function public.support_chat(ticket uuid, after_id bigint, typing boolean) returns json
+  language plpgsql security definer set search_path = public as $$
+declare l support_live; t support_tickets;
+begin
+  if not can_see_ticket(ticket) then raise exception 'We couldn''t find that help request.'; end if;
+  select * into t from support_tickets where id = ticket;
+  insert into support_live (ticket_id, customer_at, customer_typing_at) values (ticket, now(), case when typing then now() end)
+  on conflict (ticket_id) do update set
+    customer_at = case when support_live.customer_at > now() - interval '20 seconds' and typing is null then support_live.customer_at else now() end,
+    customer_typing_at = case when typing is null then support_live.customer_typing_at when typing then now() end,
+    updated_at = case when typing is not null or not coalesce(support_live.customer_at > now() - interval '20 seconds', false) then now() else support_live.updated_at end
+  returning * into l;
+  insert into support_reads (ticket_id, user_id) values (ticket, auth.uid()) on conflict (ticket_id, user_id) do update set read_at = now();
+  return json_build_object('status', t.status, 'support_here', support_live_here(l.staff_at), 'support_typing', support_live_typing(l.staff_typing_at),
+    'messages', (select coalesce(json_agg(json_build_object('id', m.id, 'staff', m.is_staff, 'mine', m.author = auth.uid(),
+        'from', case when m.is_staff then 'Riyeser Support'
+                     else coalesce((select display_name from members mm where mm.workspace_id = t.workspace_id and mm.user_id = m.author), 'You') end,
+        'body', m.body, 'at', m.created_at) order by m.id), '[]')
+      from support_messages m where m.ticket_id = ticket and not m.internal and m.id > coalesce(after_id, 0)));
+end $$;
+-- Staff: the newest message id on the ticket (staff see everything, so a new note reloads it too) and whether the
+-- customer is there or typing. Says "Riyeser Support is here" (and typing) only for staff who can reply on it.
+create or replace function public.hq_chat(ticket uuid, typing boolean) returns json
+  language plpgsql security definer set search_path = public as $$
+declare l support_live; t support_tickets;
+begin
+  perform hq_need(array['support.view']);
+  select * into t from support_tickets where id = ticket;
+  if t.id is null then raise exception 'That ticket doesn''t exist.'; end if;
+  if hq_can('support.reply') and hq_can_work(t.level) then
+    insert into support_live (ticket_id, staff_at, staff_typing_at) values (ticket, now(), case when typing then now() end)
+    on conflict (ticket_id) do update set
+      staff_at = case when support_live.staff_at > now() - interval '20 seconds' and typing is null then support_live.staff_at else now() end,
+      staff_typing_at = case when typing is null then support_live.staff_typing_at when typing then now() end,
+      updated_at = case when typing is not null or not coalesce(support_live.staff_at > now() - interval '20 seconds', false) then now() else support_live.updated_at end
+    returning * into l;
+  else
+    select * into l from support_live where ticket_id = ticket;
+  end if;
+  return json_build_object('last_id', (select coalesce(max(id), 0) from support_messages where ticket_id = ticket), 'status', t.status,
+    'customer_here', support_live_here(l.customer_at), 'customer_typing', support_live_typing(l.customer_typing_at),
+    'customer_seen_at', l.customer_at);
+end $$;
+revoke all on function public.support_live_here(timestamptz), public.support_live_typing(timestamptz), public.support_live_can(uuid),
+  public.support_live_bump(), public.support_customer_here(uuid), public.support_chat(uuid, bigint, boolean), public.hq_chat(uuid, boolean)
+  from public, anon, authenticated;
+grant execute on function public.support_live_can(uuid), public.support_chat(uuid, bigint, boolean), public.hq_chat(uuid, boolean) to authenticated;
+
 -- Nobody can edit or delete a support message (only the owner-approved anonymising can blank it).
 create or replace function public.support_messages_locked() returns trigger language plpgsql as $$
 begin
@@ -3014,7 +3124,7 @@ begin
       'Hi ' || coalesce(t.guest_name, '') || ',' || E'\n\n' || 'Riyeser Support has replied to your help request ' || t.ref || ':' || E'\n\n' || trim(message) || E'\n\n'
       || 'To reply, write to info@riyeser.com with ' || t.ref || ' in the subject.', null, t.id, null);
   end if;
-  if t.opened_by is not null then
+  if t.opened_by is not null and not support_customer_here(ticket) then   -- in the live chat right now: no email as well
     perform queue_email(t.opened_by, null, 'ticket_reply', 'Re: ' || t.subject || ' (' || t.ref || ')',
       'Hi,' || E'\n\n' || 'Riyeser Support has replied to your help request ' || t.ref || ':' || E'\n\n' || trim(message) || E'\n\n'
       || 'To reply, or to tell us it''s fixed, open it here:' || E'\n' || 'https://riyeser.com/link/?help#' || t.ref, t.workspace_id, t.id, null);
@@ -3218,6 +3328,58 @@ begin
     'identity_checked', trim(identity_checked), 'factors_removed', n));
   return n;
 end $$;
+
+-- ---------------------------------------------------------------- Sign-in help (owner, 7 Dec 2026)
+-- When a customer can't sign in, Riyeser Support sees why (hq_signin_status, read-only) and can send the account's own
+-- email address a password reset link, or the sign-up confirmation again (hq_signin_help). Staff never see, set or type
+-- a password: HQ asks Supabase Auth to email the link, so only whoever has that mailbox can use it. Needs
+-- people.signin_help (the Owner role at first; the Owner ticks it for others), a reason, at most 3 links per person an
+-- hour, and every one is in the HQ history. The customer is also told it was Riyeser Support.
+create or replace function public.hq_signin_status(ws uuid, person uuid) returns json
+  language plpgsql stable security definer set search_path = public as $$
+declare m members; w workspaces; u jsonb;
+begin
+  perform hq_need(array['customers.view']);
+  select * into m from members where workspace_id = ws and user_id = person;
+  if m.user_id is null then raise exception 'That person isn''t in this business.'; end if;
+  select * into w from workspaces where id = ws;
+  select to_jsonb(x) into u from auth.users x where x.id = person;
+  return json_build_object('user_id', person, 'name', m.display_name, 'role', m.role,
+    'email', u ->> 'email', 'email_confirmed', (u ->> 'email_confirmed_at') is not null,
+    'signed_up', (u ->> 'created_at')::timestamptz, 'last_sign_in', (u ->> 'last_sign_in_at')::timestamptz,
+    'banned', coalesce((u ->> 'banned_until')::timestamptz > now(), false),
+    'two_step', public.has_two_step(person), 'recently_reset', public.two_step_recently_reset(person),
+    'trusted_devices', (select count(*) from two_step_devices d where d.user_id = person and d.revoked_at is null and d.expires_at > now()),
+    'backup_codes_left', (select count(*) from two_step_backup_codes b where b.user_id = person and b.used_at is null),
+    'business_status', w.status,
+    'links_last_hour', (select count(*) from hq_audit a where a.action = 'people.signin_help' and a.details ->> 'user_id' = person::text
+                          and a.at > now() - interval '1 hour'));
+end $$;
+-- what: 'password_reset' or 'confirm_email'. Returns the account's email for HQ to hand to Supabase Auth (resetPasswordForEmail
+-- or resend), never to show; staff who can see customers already see it on the People tab.
+create or replace function public.hq_signin_help(ws uuid, person uuid, what text, reason text, ticket_ref text) returns json
+  language plpgsql security definer set search_path = public as $$
+declare tr text := hq_fix_start('people.signin_help', reason, ticket_ref); u jsonb; n int;
+begin
+  if coalesce(what, '') not in ('password_reset', 'confirm_email') then raise exception 'Choose what to email them.'; end if;
+  if not exists (select 1 from members where workspace_id = ws and user_id = person) then raise exception 'That person isn''t in this business.'; end if;
+  select to_jsonb(x) into u from auth.users x where x.id = person;
+  if coalesce(u ->> 'email', '') !~ '^[^@\s]+@[^@\s]+$' then raise exception 'Their account has no email address to send a link to.'; end if;
+  if what = 'confirm_email' and (u ->> 'email_confirmed_at') is not null then
+    raise exception 'Their email is already confirmed. Send a password reset link instead.'; end if;
+  select count(*) into n from hq_audit where action = 'people.signin_help' and details ->> 'user_id' = person::text and at > now() - interval '1 hour';
+  if n >= 3 then raise exception 'They''ve been sent 3 links in the last hour. Ask them to check their spam folder, then try again later.'; end if;
+  perform hq_log('people.signin_help', jsonb_build_object('workspace_id', ws, 'ticket', tr, 'reason', trim(reason), 'user_id', person, 'sent', what));
+  if what = 'password_reset' then
+    perform queue_email(person, null, 'signin_help', 'Riyeser Support sent you a password reset link',
+      'Hi,' || E'\n\n' || 'At your request, Riyeser Support has sent you a link to choose a new password for your Riyeser account. '
+      || 'It arrives in a separate email. Riyeser Support never sees or chooses your password.'
+      || E'\n\n' || 'If you didn''t ask for this, ignore the link and contact Riyeser Support straight away.', ws, null, null);
+  end if;
+  return json_build_object('email', u ->> 'email', 'sent', what);
+end $$;
+revoke all on function public.hq_signin_status(uuid, uuid), public.hq_signin_help(uuid, uuid, text, text, text) from public, anon;
+grant execute on function public.hq_signin_status(uuid, uuid), public.hq_signin_help(uuid, uuid, text, text, text) to authenticated;
 
 create or replace function public.hq_change_owner(ws uuid, new_owner uuid, reason text, ticket_ref text) returns void
   language plpgsql security definer set search_path = public as $$
@@ -11483,7 +11645,7 @@ create or replace function public.hq_touch() returns json
 declare j jsonb := auth.jwt(); sid text := nullif(j ->> 'session_id', ''); why text; signed timestamptz;
   idle numeric := hq_setting_num('hq.session_idle_minutes', 30); mx numeric := hq_setting_num('hq.session_max_hours', 12);
 begin
-  if not (public.mfa_strict() and exists (select 1 from hq_staff where user_id = auth.uid() and active)) then
+  if not (public.mfa_strict_hq() and exists (select 1 from hq_staff where user_id = auth.uid() and active)) then
     raise exception 'Riyeser HQ is for Riyeser staff, signed in with two-step sign-in.'; end if;
   why := public.staff_session_ended();
   if why is not null then return json_build_object('ok', false, 'ended', why, 'idle_minutes', idle, 'max_hours', mx); end if;
@@ -15685,6 +15847,28 @@ grant execute on function public.two_step_status(), public.two_step_trust_device
   public.two_step_policy_set(uuid, boolean, int, boolean, text), public.two_step_off() to authenticated;
 -- the two-step-email Edge Function (service role) only
 grant execute on function public.two_step_email_issue(bigint), public.two_step_email_sent(bigint, boolean) to service_role;
+
+-- ---------------------------------------------------------------- Two-step sign-in off for customers (owner, 7 Dec 2026)
+-- "Kill all two-step sign-in for now on all products; we can revisit this after." One switch, in hq_settings:
+--   'two_step.customers' = 'off' (the default, also when there's no row): no customer is asked for, or needs, a two-step
+--   code anywhere: management, the Control centre, billing cancel, refund requests, owner level, the sign-in rules.
+--   'on': exactly the rules before (aal2, or a trusted device / backup / emailed code where those count).
+-- Riyeser HQ is not affected: hq_role(), hq_need(), hq_perms(), hq_me() and the HQ session check use mfa_strict_hq(),
+-- a real app code, always. Nothing is deleted: authenticators, backup codes and trusted devices stay, ready for 'on'.
+-- Turn it back on (SQL editor): update hq_settings set value = 'on' where key = 'two_step.customers';
+-- Tests: test/two-step-off-test.sql (and two-step-test.sql / rules-test.sql, which turn it 'on' to test the old rules).
+insert into public.hq_settings (key, value) values ('two_step.customers', 'off') on conflict (key) do nothing;
+-- Is two-step sign-in asked of customers right now? The apps ask this (also before signing in) before showing a code
+-- screen. It says nothing about any person or business: only the switch.
+create or replace function public.two_step_required() returns boolean
+  language sql stable security definer set search_path = public as $$
+  select coalesce((select value from hq_settings where key = 'two_step.customers') = 'on', false) $$;
+revoke all on function public.two_step_required() from public;
+grant execute on function public.two_step_required() to anon, authenticated;
+-- Customers: a real code, or none needed while the switch is off. mfa_ok(), two_step_recovery_ok(), is_admin() and
+-- is_owner() build on this, so every customer check follows the switch. Riyeser HQ uses mfa_strict_hq() instead.
+create or replace function public.mfa_strict() returns boolean
+  language sql stable as $$ select public.mfa_strict_hq() or not public.two_step_required() $$;
 
 -- ============================================================================ Joining with a code always needs approval
 -- Owner's decision (5 Dec 2026): nobody joins a business by typing a code alone. Every code (a branch code like

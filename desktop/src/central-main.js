@@ -25,6 +25,7 @@ const demo = require('./central/demo');
 const demoUi = require('./renderer/demo-ui');
 const checklist = require('./central/checklist');
 const freshstart = require('./central/freshstart');
+const otherBooks = require('./central/other-books');
 const diagnostics = require('./central/diagnostics');
 const programReports = require('./central/program-reports');
 const usageCounts = require('./central/usage-counts');
@@ -150,8 +151,8 @@ function locate(p) {
   return null;
 }
 // Owner, 3 Dec 2026: Riyeser Link Office is off while it's redesigned. Central doesn't offer it (only a PC that already has
-// it still sees it, so it can be removed). Set LINK_OFFICE_ON back to true when the new version ships.
-const LINK_OFFICE_ON = false;
+// it still sees it, so it can be removed), and the first run never installs it. The switch is in central/switches.js.
+const { LINK_OFFICE_ON } = require('./central/switches');
 const offered = (p) => LINK_OFFICE_ON || p.id !== 'linkoffice' || !!locate(p);
 const programList = () => PROGRAMS.filter(offered).map((p) => {
   const exe = locate(p);
@@ -940,7 +941,7 @@ function registerIpc() {
   // Hide or show the card. Kept on this PC, and with the Riyeser account when signed in (so riyeser.com can follow it).
   handle('central:checklistHide', (hidden) => checklist.setHidden(store, on, !!hidden));
   handle('central:checklistSkip', (id, skip) => checklist.setSkipped(store, id, skip !== false));
-  // ---------- first run, "One installer": sign in -> install your plan -> your business -> done ----------
+  // ---------- first run, "One installer": sign in -> choose programs -> your business -> done ----------
   const programIds = PROGRAMS.map((p) => p.id).filter((id) => updates.PRODUCTS.some((x) => x.id === id && !x.self));
   const installedNow = () => programList().filter((p) => p.status === 'installed').map((p) => p.id);
   const pcPrefs = () => store.get('first-run-pc', {}) || {};
@@ -960,6 +961,9 @@ function registerIpc() {
       currency: company.currency || '', tax_number: company.tax_number || '', logo: company.logo ? path.basename(company.logo) : '' } : null,
       planKnown: !!(lic.online && lic.online.modules), plan, role: role || 'everything', roleChosen: !!role, secondPc: pc.origin === 'joined',
       roles: firstRun.ROLES.map(({ id, title, sub }) => ({ id, title, sub, programs: firstRun.forRole(plan, id) })),
+      // "What would you like to try?": nothing paid ticked (a second PC: its role's programs); another business's books
+      try: pathKind === 'plan' ? firstRun.tryChoices({ programIds, plan, ticked: pc.origin === 'joined' && role ? firstRun.forRole(plan, role) : [] }) : null,
+      otherBooks: pathKind === 'plan' ? otherBooks.check({ appData, company }) : null,
       individual: firstRun.INDIVIDUAL.filter((id) => programIds.includes(id)), individualDefault: firstRun.INDIVIDUAL_DEFAULT,
       programs: PROGRAMS.filter((p) => programIds.includes(p.id) && offered(p)).map((p) => ({ id: p.id, name: p.name, full: p.full, desc: p.desc, elevate: !!(updates.PRODUCTS.find((x) => x.id === p.id) || {}).elevate })),
       installed: installedNow(), run, summary: run ? firstRun.summary(run) : null, online: firstRunDriver.isOnline(),
@@ -976,7 +980,9 @@ function registerIpc() {
   // Install these programs (the plan for this PC, or the ones ticked). What's already done is kept.
   handle('firstrun:start', async (ids, opts = {}) => {
     const info = await firstRunInfo();
-    const want = (Array.isArray(ids) ? ids : info.path === 'plan' ? firstRun.forRole(info.plan, info.role) : info.individualDefault).filter((id) => programIds.includes(id));
+    // a business installs only what was chosen, plus any always-included free program (never the whole plan by itself)
+    const want = info.path === 'plan' ? firstRun.tryIds(Array.isArray(ids) ? ids : [], { programIds })
+      : (Array.isArray(ids) ? ids : info.individualDefault).filter((id) => programIds.includes(id));
     const names = Object.fromEntries(PROGRAMS.map((p) => [p.id, p.full]));
     const old = firstRunState();
     let run = old && old.items ? firstRun.choose(old, want, { installed: installedNow(), names }) : firstRun.newRun({ path: info.path, role: info.role, ids: want, installed: installedNow(), names });
@@ -984,6 +990,14 @@ function registerIpc() {
     saveFirstRun(run);
     runFirstRun();
     return { run, summary: firstRun.summary(run) };
+  });
+  // Another business's books on this PC: put them away (renamed, never deleted) or keep them
+  handle('firstrun:otherBooks', (how) => {
+    if (how === 'keep') return otherBooks.keep({ appData });
+    if (how !== 'away') throw new Error('Choose put away or keep.');
+    const r = otherBooks.putAway({ appData, version: app.getVersion() });
+    if (!r.ok) throw new Error(freshstart.failMessage(r));
+    return { ok: true, moved: r.moved.map((m) => m.name) };
   });
   handle('firstrun:retry', (ids) => {
     const old = firstRunState(); if (!old) return null;

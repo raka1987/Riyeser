@@ -26,12 +26,24 @@ const companyFile = (appData) => path.join(appData, 'Riyeser', 'company.json');
 function readCompany(appData) {
   try { const c = JSON.parse(fs.readFileSync(companyFile(appData), 'utf8')); return c && typeof c === 'object' && c.name ? c : null; } catch { return null; }
 }
+// Which business this PC was linked to before it was linked to another one (previous-business.json, next to
+// company.json). Central's first run reads it: the programs' books on this PC may be that business's, not the new one's
+// (central/other-books.js). Written only when the business changes; never holds more than the name and ids.
+const previousFile = (appData) => path.join(appData, 'Riyeser', 'previous-business.json');
+function notePrevious(appData, before, out) {
+  const ws = String(out.workspace_id || '');
+  if (!ws || (before && String(before.workspace_id || '') === ws)) return;
+  const prev = before ? { mode: before.mode === 'online' ? 'online' : 'local', workspace_id: String(before.workspace_id || ''), name: String(before.name || '') }
+    : { mode: 'none', workspace_id: '', name: '' };
+  try { fs.writeFileSync(previousFile(appData), JSON.stringify({ ...prev, for_workspace: ws, at: new Date().toISOString() }, null, 2)); } catch { /* only a hint */ }
+}
 /** Write company.json safely (a temp file, then swap), keeping anything already in it that isn't being changed. */
 function writeCompany(appData, data) {
   const f = companyFile(appData);
   fs.mkdirSync(path.dirname(f), { recursive: true });
   const clean = (v) => (v == null ? '' : String(v).trim().slice(0, 300));
-  const out = { ...(readCompany(appData) || {}) };
+  const before = readCompany(appData);
+  const out = { ...(before || {}) };
   // currency and logo (a picture file next to company.json): from Central's first run "Your business" step
   for (const k of ['mode', 'company_code', 'workspace_id', ...PROFILE_KEYS.slice(1), 'name', 'kind', 'your_name', 'email_signed_in', 'linked_at', 'currency', 'logo']) {
     if (k in data) out[k] = k === 'mode' ? (data[k] === 'online' ? 'online' : 'local') : k === 'kind' ? (data[k] === 'personal' ? 'personal' : data[k] ? 'business' : '') : clean(data[k]);
@@ -41,6 +53,7 @@ function writeCompany(appData, data) {
   const tmp = `${f}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(out, null, 2));
   fs.renameSync(tmp, f);
+  if ('workspace_id' in data) notePrevious(appData, before, out);
   return out;
 }
 
@@ -147,13 +160,22 @@ class Online {
     // S11: an account with two-step sign-in turned on (a verified authenticator app) isn't signed in until its code
     // is checked. The password-only session (AAL1) is held in memory only, never saved, until verifyCode().
     const factor = mfaFactor(r && r.user);
-    if (factor) {
+    // Two-step sign-in off for customers (owner, 7 Dec 2026): Riyeser's switch (two_step_required) says no code is
+    // needed, so the password-only sign-in is kept even when the account has an authenticator app.
+    if (factor && !(await this.twoStepOff(r))) {
       this.pendingMfa = { session: r, factorId: factor.id, email, at: Date.now() };
       this.setSession(null);
       return { email, needsCode: true };
     }
     this.pendingMfa = null;
     this.setSession(r); return { email };
+  }
+  /** Is two-step sign-in off for customers (team-chat.sql two_step_required() = false)? No answer, or an older database: no. */
+  async twoStepOff(session) {
+    try {
+      const v = await this.call('/rest/v1/rpc/two_step_required', { method: 'POST', auth: false, headers: { Authorization: `Bearer ${session.access_token}` }, body: {} });
+      return v === false;
+    } catch { return false; }
   }
   /**
    * The second step: the 6-digit code from the authenticator app (Supabase mfa.challenge then mfa.verify, by REST).
@@ -503,4 +525,4 @@ class Online {
   }
 }
 
-module.exports = { Online, mfaFactor, signupDetails, detailsToProfile, firstName, parseConfig, usable, companyFile, readCompany, writeCompany, CONFIG_URL, PROFILE_KEYS, RECOVER_REDIRECT };
+module.exports = { previousFile, Online, mfaFactor, signupDetails, detailsToProfile, firstName, parseConfig, usable, companyFile, readCompany, writeCompany, CONFIG_URL, PROFILE_KEYS, RECOVER_REDIRECT };

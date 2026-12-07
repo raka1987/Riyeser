@@ -435,6 +435,14 @@ table.ot td:nth-child(2) { min-width: 260px; } table.ot td:nth-child(3) { min-wi
 .frpick:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent-soft) 60%, var(--panel)); }
 .frpick:has(input:disabled) { cursor: default; opacity: .8; }
 .frpick .frtxt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.frgroup { border: 1px solid var(--line); border-radius: 12px; margin: 0 0 10px; background: var(--panel); }
+.frgroup > summary { display: flex; align-items: center; gap: 12px; padding: 12px 14px; cursor: pointer; list-style: none; }
+.frgroup > summary::-webkit-details-marker { display: none; }
+.frgroup > summary::after { content: '▾'; color: var(--muted); transition: transform .15s; } .frgroup[open] > summary::after { transform: rotate(180deg); }
+.frgroup .frgt { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; } .frgroup .frgt small { color: var(--muted); font-size: 12.5px; }
+.frgroup .frgn { font-size: 12px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.frgroup > .frlist { padding: 0 10px 10px; margin: 0; max-height: none; }
+.frfreebox { padding: 12px 14px 2px; } .frfreebox > .frlist { padding: 10px 0 0; } .frfree .frtxt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .frroles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 8px; }
 .fropt { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; text-align: left; border: 2px solid var(--line); border-radius: 12px; padding: 14px; background: var(--panel); color: var(--text); font: inherit; }
 .fropt:hover { border-color: var(--accent); } .fropt[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); }

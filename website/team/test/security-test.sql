@@ -1,4 +1,7 @@
 \set ON_ERROR_STOP on
+-- These tests check the two-step rules as they are when they're on: hq_settings 'two_step.customers' = 'on'
+-- (owner, 7 Dec 2026: off for customers by default; two-step-off-test.sql checks 'off').
+update public.hq_settings set value = 'on' where key = 'two_step.customers';
 -- Security and privacy tests (QA pass SEC-xxx). Run on an empty PostgreSQL 16 database: supabase-stub.sql, then
 -- ../team-chat.sql, then this file. It ends with ALL SECURITY TESTS PASSED. Synthetic businesses and people only.
 --   1. the database's own rules: row rules on every table, nothing for signed-out visitors, every SECURITY DEFINER
@@ -54,7 +57,10 @@ do $$ declare extra text; begin
       'bk_public_book', 'bk_public_cancel', 'bk_public_manage', 'bk_public_page', 'bk_public_slots',
       -- the public price list (FIX-02): the newest published price version's public fields only; no drafts, no
       -- business's own price version, no counts (rules-test.sql checks what it holds)
-      'published_prices', 'public_status', 'track_event', 'published_catalogue', 'invite_preview');   -- track_event: allowlisted kinds, rate-limited, write-only; published_catalogue: product ids and listed/hidden only   -- public_status: only incidents HQ marked public, their public title and public updates
+      'published_prices', 'public_status', 'track_event', 'published_catalogue', 'invite_preview',
+      -- two-step sign-in off for customers (7 Dec 2026): only whether hq_settings 'two_step.customers' is 'on'; nothing
+      -- about any person or business (two-step-off-test.sql)
+      'two_step_required');   -- track_event: allowlisted kinds, rate-limited, write-only; published_catalogue: product ids and listed/hidden only   -- public_status: only incidents HQ marked public, their public title and public updates
   assert extra is null, 'unreviewed functions signed-out visitors can run: ' || extra;
 end $$;
 

@@ -98,6 +98,7 @@
       ['customers.notes', 'Add internal notes', 'Write notes on a customer page. Only HQ staff see them.'],
       ['customers.edit', 'Edit business details', 'Correct a business\'s name, address or contact email (with a reason, kept in the HQ history).'],
       ['people.reset_2fa', 'Reset a customer\'s two-step sign-in', 'For someone who has lost their phone. It never shows their password.'],
+      ['people.signin_help', 'Help a customer sign in', 'Email their account a password reset link, or the sign-up confirmation again. Staff never see or set a password.'],
       ['people.change_owner', 'Change a business\'s owner', 'Hand a business over to another of its people.'],
       ['business.close', 'Close, suspend or reopen a business', 'Stop or restart a business\'s account, with a reason.'],
       ['accounts.inactive', 'Approve removing inactive accounts', 'Remove accounts that have been closed and unused for a long time.'],
@@ -202,7 +203,7 @@
     ['Website search performance', 'Search Console data for Website management', 'Google Search Console', 'Free', 'Verify riyeser.com in Search Console (a DNS record), a service account with read access'],
     ['Ad spend import', 'Campaign costs for Marketing & acquisition', 'Google Ads / Meta Ads exports', 'Free to import; the ads themselves cost what you spend', 'A CSV export each month, or API access to the ad accounts'],
     ['Provider costs import', 'Costs per product for Profitability', 'Supabase, Cloudflare, GitHub, PayPal invoices', 'Free', 'Monthly invoices or CSV exports from each provider'],
-    ['Live chat on riyeser.com', 'Customers chat with support from the website', 'Built in (Riyeser Link Chat) or a provider such as Crisp', 'Built in: free; a provider from about US$25 a month', 'The owner chooses built in or a provider'],
+    ['Live chat on riyeser.com', 'Customers chat with support from the website', 'Built in (Riyeser Link Chat) or a provider such as Crisp', 'Built in: free; a provider from about US$25 a month', 'The owner chose built in (7 Dec 2026): a help request is a live chat on the Riyeser home page (Chat with Riyeser Support) and in Support here. Nothing to connect'],
   ];
   const permsOf = (s) => (s.role === 'owner' ? ROLE_PERMS.owner : [...new Set([...(ROLE_PERMS[s.role] || []), ...(s.perms_add || [])])].filter((p) => !(s.perms_remove || []).includes(p)));
   const LEVELS = { 1: 'Support', 2: 'Senior', 3: 'Management' };
@@ -313,6 +314,10 @@
       // support
       tickets: (box, q) => rpc('hq_tickets', { box, search: q || '' }), ticket: (id) => rpc('hq_ticket', { ticket: id }),
       ticketReply: (id, msg, note, st) => rpc('hq_ticket_reply', { ticket: id, message: msg, as_note: !!note, then_status: st || null }),
+      // live chat (team-chat.sql "live chat on a help request"): is the customer there or typing, and the newest message
+      ticketLive: (id, typing) => rpc('hq_chat', { ticket: id, typing: typing == null ? null : !!typing }),
+      ticketLiveSub(id, fn) { const ch = sb.channel('hq-support-' + id).on('postgres_changes', { event: '*', schema: 'public', table: 'support_live', filter: 'ticket_id=eq.' + id }, () => fn()).subscribe();
+        return () => sb.removeChannel(ch); },
       ticketStatus: (id, st) => rpc('hq_ticket_status', { ticket: id, new_status: st }), ticketPriority: (id, p) => rpc('hq_ticket_priority', { ticket: id, new_priority: p }),
       ticketAssign: (id, staff) => rpc('hq_ticket_assign', { ticket: id, staff: staff || null }),
       ticketEscalate: (id, level, reason, assign) => rpc('hq_ticket_escalate', { ticket: id, to_level: level, reason, assign_to: assign || null }),
@@ -339,6 +344,15 @@
       reset2fa: (ws, person, how, reason, ticket) => rpc('hq_reset_2fa', { ws, person, identity_checked: how, ...fix(reason, ticket) }),
       remoteFixSend: (ws, device, act, program, reason, ticket) => rpc('hq_remote_fix_send', { ws, device, fix_action: act, program_id: program || null, ...fix(reason, ticket) }),
       remoteFixList: (ws) => rpc('hq_remote_fix_list', { ws }), remoteFixCancel: (id) => rpc('hq_remote_fix_cancel', { req: id }),
+      // Sign-in help: the database checks the permission, the reason and the limit and logs it; then Supabase Auth emails the
+      // link to the account's own address (staff never see or set a password).
+      signinStatus: (ws, person) => rpc('hq_signin_status', { ws, person }),
+      async signinHelp(ws, person, what, reason, ticket) {
+        const r = await rpc('hq_signin_help', { ws, person, what, ...fix(reason, ticket) });
+        if (what === 'confirm_email') ok(await sb.auth.resend({ type: 'signup', email: r.email, options: { emailRedirectTo: 'https://riyeser.com/link/' } }));
+        else ok(await sb.auth.resetPasswordForEmail(r.email, { redirectTo: 'https://riyeser.com/link/' }));
+        return { sent: r.sent };
+      },
       changeOwner: (ws, person, reason, ticket) => rpc('hq_change_owner', { ws, new_owner: person, ...fix(reason, ticket) }),
       setBusinessStatus: (ws, st, reason, ticket) => rpc('hq_set_business_status', { ws, new_status: st, ...fix(reason, ticket) }),
       // Close as duplicate closes THIS account; the account kept (keep) is optional. The database re-checks everything.
@@ -608,6 +622,7 @@
         sm('Help Desk', 'Thanks Priya. Could you check Payroll → Settings → Leave and tell us whether "Accrue each pay run" is ticked?', t(1.5))], { product: 'payroll', assignee: 's2', next_update_due: ahead(30), next_update_owner: 's2' }),
       mk('w4', 'Jone', 'jone@island.test', 'program', 'Timesheet approval error', 'waiting_us', 1, t(1), [cm('Jone', 'Approving a timesheet says "Something went wrong (T-40)".', t(1)), sm('Senior Sione', 'Thanks Jone, we\'re on it.', t(0.8)), cm('Jone', 'Still the same today.', h(3))],
         { product: 'payroll', assignee: 's4' })];
+    tickets[7].live = true;   // the demo customer has this one open in the live chat
     tickets[1].assignee = 's2'; tickets[1].product = 'other'; tickets[0].product = 'pos'; tickets[0].diag = 'DG-4822'; tickets[2].product = 'central'; tickets[3].product = 'payroll';
     const saved = [{ id: 1, title: 'Two-step reset: identity check', body: 'Thanks for letting us know. To keep your account safe we\'ll call you back on the phone number we have on file before we reset two-step sign-in.' },
       { id: 2, title: 'Printer: turn it off and on', body: 'Please turn the printer off and on again, then print a test page from POS → Settings → Printers. Let us know what happens.' }];
@@ -640,7 +655,15 @@
     function peopleOf(ws) { const c = cos.find((x) => x.id === ws);
       return c.people_list || (c.people_list = [{ user_id: ws + '-p1', name: c.owner_name, role: 'owner', job_role: 'owner', extension: 101, email: c.owner_email, joined: c.created_at, two_step: true, phone: c.owner_phone, last_sign_in: c.last_active_at },
         { user_id: ws + '-p2', name: 'Sam Taylor', role: 'admin', job_role: 'manager', extension: 102, email: 'sam@sample.test', joined: t(20), two_step: true, phone: '555 0201', last_sign_in: t(4) },
-        { user_id: ws + '-p3', name: 'Jordan Lee', role: 'member', job_role: 'staff', extension: 201, email: 'jordan@sample.test', joined: t(10), two_step: false, phone: null, last_sign_in: t(40) }]); }
+        { user_id: ws + '-p3', name: 'Jordan Lee', role: 'member', job_role: 'staff', extension: 201, email: 'jordan@sample.test', joined: t(10), two_step: false, phone: null, last_sign_in: t(40) },
+        { user_id: ws + '-p4', name: 'Alex Chen', role: 'member', job_role: 'staff', extension: 202, email: 'alex@sample.test', joined: t(1), two_step: false, phone: null, last_sign_in: null, email_confirmed: false }]); }
+    // Sign-in help in the demo, as hq_signin_status in team-chat.sql
+    function signinOf(ws, person) { const c = cos.find((x) => x.id === ws); const p = peopleOf(ws).find((x) => x.user_id === person);
+      if (!p) throw new Error('That person isn\'t in this business.');
+      const sent = hist.filter((a) => a.action === 'people.signin_help' && a.details.user_id === person && new Date(a.at) > new Date(Date.now() - 3600e3)).length;
+      return { user_id: person, name: p.name, role: p.role, email: p.email, email_confirmed: p.email_confirmed !== false, signed_up: p.joined, last_sign_in: p.last_sign_in,
+        banned: false, two_step: !!p.two_step, recently_reset: !!p.reset_at, trusted_devices: p.two_step ? 1 : 0, backup_codes_left: p.two_step ? 8 : 0,
+        business_status: c.status || 'active', links_last_hour: sent }; }
     const APPS = [['central', '1.8.1'], ['accounting-basics', '2.3.0'], ['pos', '1.4.0'], ['invoices', '1.2.0'], ['team', '1.1.0'], ['payroll', '2.8.1'], ['pdf', '1.3.2']];
     function pcsOf(c) { const names = ['Head office PC', 'Front counter', 'Lautoka front desk', 'Manager laptop']; const owner = c.owner_name;
       return Array.from({ length: c.id.startsWith('g') ? c.pcs : Math.max(1, Math.min(4, c.pcs)) }, (_, i) => ({ id: c.id + '-d' + i, name: names[i], platform: 'Windows', version: i === 1 ? '1.8.0' : '1.8.1',
@@ -991,8 +1014,11 @@
           refunds: refunds.filter((f) => f.ticket_id === id), can_work: permsOf(me()).includes(LEVEL_PERM[x.level]) }; },
       async ticketReply(id, msg, note, st) { need('support.reply'); const x = tk(id); if (!permsOf(me()).includes(LEVEL_PERM[x.level])) throw new Error(`This ticket is with ${LEVELS[x.level]} (level ${x.level}). Someone who works that level needs to reply.`);
         x.messages.push(sm(me().display_name, msg, now(), !!note)); x.updated_at = now();
-        if (!note) { x.first_reply_at = x.first_reply_at || now(); x.status = st || 'waiting_customer'; x.resolved_at = x.status === 'done' ? (x.resolved_at || now()) : null; x.assignee = x.assignee || actor; queue(x.opened_by_email, `Re: ${x.subject} (${x.ref})`, 'ticket_reply'); }
+        if (!note) { x.first_reply_at = x.first_reply_at || now(); x.status = st || 'waiting_customer'; x.resolved_at = x.status === 'done' ? (x.resolved_at || now()) : null; x.assignee = x.assignee || actor;
+          if (!x.live) queue(x.opened_by_email, `Re: ${x.subject} (${x.ref})`, 'ticket_reply');
+          else { x.liveTyping = Date.now() + 2500; setTimeout(() => { x.messages.push(cm(x.opened_by_name, 'Thanks, trying that now.', now())); x.status = 'waiting_us'; x.updated_at = now(); }, 2500); } }   // the demo customer answers in the chat
         log(note ? 'ticket.note' : 'ticket.replied', { ticket: x.ref, workspace_id: x.workspace_id }); },
+      async ticketLive(id) { need('support.view'); const x = tk(id); return { last_id: x.messages.length, status: x.status, customer_here: !!x.live, customer_typing: (x.liveTyping || 0) > Date.now(), customer_seen_at: x.live ? now() : null }; },
       async ticketStatus(id, st) { need('support.reply'); const x = tk(id); const was = x.status; x.status = st; x.updated_at = now(); x.resolved_at = st === 'done' ? (x.resolved_at || now()) : null;
         log('ticket.status', { ticket: x.ref, workspace_id: x.workspace_id, was, now: st }); },
       async ticketSet(id, f) { need('support.reply'); const x = tk(id); if (!permsOf(me()).includes(LEVEL_PERM[x.level])) throw new Error(`This ticket is with ${LEVELS[x.level]} (level ${x.level}).`);
@@ -1066,6 +1092,15 @@
       async remoteFixList(ws) { need('support.remote_fix'); return (rfixes[ws] || []).slice(0, 20); },
       async remoteFixCancel(id) { need('support.remote_fix'); const r = Object.values(rfixes).flat().find((x) => x.id === id && x.status === 'waiting');
         if (!r) throw new Error('That request isn\'t waiting any more.'); r.status = 'cancelled'; r.finished_at = now(); log('support.remote_fix_cancel', { request: id }); },
+      async signinStatus(ws, person) { need('customers.view'); return signinOf(ws, person); },
+      async signinHelp(ws, person, what, reason, ticket) { need('people.signin_help'); reasonOk(reason); const tr = ticketOk(ticket);
+        if (!['password_reset', 'confirm_email'].includes(what)) throw new Error('Choose what to email them.');
+        const s = signinOf(ws, person);
+        if (what === 'confirm_email' && s.email_confirmed) throw new Error('Their email is already confirmed. Send a password reset link instead.');
+        if (s.links_last_hour >= 3) throw new Error('They\'ve been sent 3 links in the last hour. Ask them to check their spam folder, then try again later.');
+        log('people.signin_help', { workspace_id: ws, ticket: tr, reason, user_id: person, sent: what });
+        if (what === 'password_reset') { peopleOf(ws).find((x) => x.user_id === person).reset_at = now(); queue(s.email, 'Riyeser Support sent you a password reset link', 'signin_help'); }
+        return { sent: what }; },
       async changeOwner(ws, person, reason, ticket) { need('people.change_owner'); reasonOk(reason); const tr = ticketOk(ticket); const c = cos.find((x) => x.id === ws);
         c.people_list.forEach((p) => { if (p.role === 'owner') { p.role = 'admin'; p.job_role = 'manager'; } if (p.user_id === person) { p.role = 'owner'; p.job_role = 'owner'; c.owner_name = p.name; c.owner_email = p.email; } });
         log('people.change_owner', { workspace_id: ws, ticket: tr, reason }); },
@@ -2105,7 +2140,7 @@
     'staff.owner_made': 'made an HQ owner (SQL Editor)', 'ticket.viewed': 'opened a ticket', 'ticket.replied': 'replied to a ticket', 'ticket.note': 'added an internal note',
     'ticket.status': 'changed a ticket\'s status', 'ticket.priority': 'changed a ticket\'s priority', 'ticket.assigned': 'assigned a ticket', 'ticket.escalated': 'escalated a ticket',
     'ticket.deescalated': 'de-escalated a ticket', 'saved_reply.saved': 'saved a reply', 'saved_reply.retired': 'removed a saved reply', 'business.edited': 'edited business details',
-    'people.reset_2fa': 'reset two-step sign-in', 'support.remote_fix': 'asked a PC to fix something', 'support.remote_fix_cancel': 'cancelled a PC fix', 'remote_fix.allowed': 'the customer allowed a PC fix', 'remote_fix.declined': 'the customer didn\'t allow a PC fix', 'remote_fix.done': 'a PC fix was done', 'remote_fix.failed': 'a PC fix didn\'t work', 'people.change_owner': 'changed the owner', 'business.closed': 'closed a business', 'business.suspended': 'suspended a business',
+    'people.reset_2fa': 'reset two-step sign-in', 'people.signin_help': 'emailed a sign-in link', 'support.remote_fix': 'asked a PC to fix something', 'support.remote_fix_cancel': 'cancelled a PC fix', 'remote_fix.allowed': 'the customer allowed a PC fix', 'remote_fix.declined': 'the customer didn\'t allow a PC fix', 'remote_fix.done': 'a PC fix was done', 'remote_fix.failed': 'a PC fix didn\'t work', 'people.change_owner': 'changed the owner', 'business.closed': 'closed a business', 'business.suspended': 'suspended a business',
     'business.reopened': 'reopened a business', 'business.duplicate': 'closed as a duplicate', 'business.closed_inactive': 'closed (inactive 12 months)', 'accounts.removed': 'removed personal details of closed accounts',
     'refund.created': 'entered a refund request', 'refund.reviewing': 'started reviewing a refund', 'refund.approved': 'approved a refund', 'refund.partly_approved': 'partly approved a refund',
     'refund.declined': 'declined a refund', 'refund.second_approved': 'gave the second approval', 'refund.paid': 'marked a refund paid', 'offer.applied': 'gave a free period',
@@ -2516,7 +2551,7 @@
       ${ppl.map((x) => `<tr><td>${esc(x.name)}<small>${x.email ? `<a href="mailto:${esc(x.email)}">${esc(x.email)}</a>` : ''}</small></td><td class="nowrap">${x.phone ? `<a href="tel:${esc(String(x.phone).replace(/[^\d+]/g, ''))}">${esc(x.phone)}</a>` : '<span class="muted">—</span>'}</td>
         <td>${esc(x.role === 'owner' ? 'Owner' : x.job_role)}${x.role === 'admin' ? ' · admin' : ''}</td><td class="n">${x.extension || ''}</td><td>${esc((x.branches || []).join(', '))}</td>
         <td>${x.two_step ? '🔐 On' : x.two_step === false ? 'Off' : ''}</td><td>${x.last_sign_in ? ago(x.last_sign_in) : c.old ? '' : '<span class="muted">never</span>'}</td><td>${day(x.joined)}</td>
-        ${X ? `<td><div class="row">${can('people.reset_2fa') && x.user_id && x.two_step !== false ? `<button class="btn sm" data-r2fa="${esc(x.user_id)}">Reset two-step</button>` : ''}
+        ${X ? `<td><div class="row">${x.user_id && !c.old ? `<button class="btn sm" data-signin="${esc(x.user_id)}">Sign-in</button>` : ''}${can('people.reset_2fa') && x.user_id && x.two_step !== false ? `<button class="btn sm" data-r2fa="${esc(x.user_id)}">Reset two-step</button>` : ''}
           ${can('people.change_owner') && x.role !== 'owner' ? `<button class="btn sm" data-mkowner="${esc(x.user_id)}">Make owner</button>` : ''}
           ${can('support.reply') && !c.old ? `<button class="btn sm" data-msgto="${esc(x.user_id)}">Message</button>` : ''}</div></td>` : ''}</tr>`).join('')}</table></div>`;
   }
@@ -2772,10 +2807,46 @@
     };
     root.querySelectorAll('[data-fix]').forEach((b) => b.onclick = () => fixes[b.dataset.fix]());
     root.querySelectorAll('[data-mkowner]').forEach((b) => b.onclick = () => ownerForm(b.dataset.mkowner));
+    root.querySelectorAll('[data-signin]').forEach((b) => b.onclick = () => signinPanel(id, c.people.find((y) => y.user_id === b.dataset.signin)));
     root.querySelectorAll('[data-r2fa]').forEach((b) => b.onclick = () => { const x = c.people.find((y) => y.user_id === b.dataset.r2fa);
       fixForm(`🔐 Reset two-step sign-in for ${esc(x.name)}`, '<b>Check who they are first.</b> Never reset it just because someone asks by email or chat: call them back on the phone number already on file, or check another way you trust.',
         '<label class="f"><span>How did you check who they are?</span><input name="how" required minlength="6" maxlength="200" placeholder="e.g. called back on the number on file"></label>',
         async (f, reason, ticket) => { await api.reset2fa(id, x.user_id, String(f.get('how')).trim(), reason, ticket); await reopen(); flash(`Two-step sign-in reset for ${x.name}. They've been emailed.`); }, 'Reset it'); });
+  }
+  // Sign-in help: why someone might not get in, and (with people.signin_help) email them a link. Never a password.
+  function signinStuck(s) {
+    const why = [];
+    if (s.business_status === 'closed' || s.business_status === 'suspended') why.push(`The business is ${s.business_status}, so nobody in it can use their account until it's reopened.`);
+    if (s.banned) why.push('Their account is blocked.');
+    if (!s.email_confirmed) why.push('They never confirmed their email, so they can\'t sign in yet. Send the confirmation again, and ask them to check their spam folder.');
+    if (s.two_step && !s.trusted_devices && !s.backup_codes_left) why.push('Two-step sign-in is on and they have no backup codes left. If they lost their phone, use Reset two-step after checking who they are.');
+    if (s.recently_reset) why.push('Their password was reset or their email changed in the last 7 days, so "Email me a code" is off for now. They use their authenticator app or a backup code.');
+    if (s.links_last_hour >= 3) why.push('They\'ve already been sent 3 links in the last hour. Ask them to check their spam folder before sending more.');
+    if (!why.length) why.push(s.last_sign_in ? 'Nothing looks wrong. The usual cause is a forgotten password: send them a reset link.' : 'Nothing looks wrong, but they\'ve never signed in. Check they use this email address, then send a reset link.');
+    return why;
+  }
+  async function signinPanel(ws, x) {
+    let s; try { s = await api.signinStatus(ws, x.user_id); } catch (e) { return flash(plain(e)); }
+    const yes = (v) => (v ? 'Yes' : 'No');
+    const help = can('people.signin_help');
+    dlg(`<h3>🔑 Sign-in for ${esc(s.name)}</h3><dl class="kv" id="sinFacts">
+        <dt>Email</dt><dd>${esc(s.email || '—')}</dd><dt>Email confirmed</dt><dd>${yes(s.email_confirmed)}</dd>
+        <dt>Last sign-in</dt><dd>${s.last_sign_in ? ago(s.last_sign_in) : 'Never'}</dd><dt>Two-step sign-in</dt><dd>${s.two_step ? `On · ${s.trusted_devices} trusted device${s.trusted_devices === 1 ? '' : 's'} · ${s.backup_codes_left} backup code${s.backup_codes_left === 1 ? '' : 's'} left` : 'Off'}</dd>
+        <dt>Password reset or email change</dt><dd>${s.recently_reset ? 'In the last 7 days' : 'Not in the last 7 days'}</dd><dt>Business</dt><dd>${esc(s.business_status === 'active' ? 'Open' : s.business_status)}</dd>
+        <dt>Links sent this hour</dt><dd>${s.links_last_hour} of 3</dd></dl>
+      <div class="card" id="sinWhy" style="margin-top:10px"><b>Why they might be stuck</b>${signinStuck(s).map((w) => `<p class="small" style="margin:6px 0 0">${esc(w)}</p>`).join('')}</div>
+      ${help ? `<div class="row" style="margin-top:12px"><button class="btn" data-sin="password_reset"${s.email ? '' : ' disabled'}>Email a password reset link</button>
+        ${s.email_confirmed ? '' : '<button class="btn" data-sin="confirm_email">Send the confirmation email again</button>'}</div>
+        <p class="muted small">The link goes only to their own email address. Nobody at Riyeser sees or chooses their password.</p>`
+    : '<p class="muted small" style="margin-top:12px">Sending sign-in links needs <b>Help a customer sign in</b>. Ask the HQ Owner.</p>'}
+      <div class="mfoot"><button type="button" class="btn" data-close>Close</button></div>`, (d, close) => {
+      d.querySelectorAll('[data-sin]').forEach((b) => b.onclick = () => { const what = b.dataset.sin; close();
+        const reset = what === 'password_reset';
+        fixForm(reset ? `🔑 Email ${esc(s.name)} a password reset link` : `✉️ Send ${esc(s.name)} the confirmation email again`,
+          reset ? 'The link goes to the email address on their account, and they choose a new password themselves. Check it\'s really them asking (for example, call back on the number on file).'
+            : 'They confirm their email from the link, then they can sign in.', '',
+          async (f, reason, ticket) => { await api.signinHelp(ws, s.user_id, what, reason, ticket); flash(`They've been emailed a link (${s.email}).`); },
+          reset ? 'Email the link' : 'Send it'); }); });
   }
   const copyBtn = (text) => (text ? `<button class="btn sm cp" type="button" data-copy="${esc(text)}" title="Copy" aria-label="Copy ${esc(text)}">Copy</button>` : '');
 
@@ -2973,6 +3044,39 @@
       ${progs ? `<p class="small muted dprogs">On that PC: ${progs}</p>` : ''}
       ${d.log_lines ? `<details class="dlog"><summary>Log lines (${num(d.line_count || d.log_lines.split('\n').length)})${d.log_source ? ` · ${esc(d.log_source)}` : ''}</summary><pre>${esc(d.log_lines)}</pre></details>` : '<p class="small muted">No log lines in this report.</p>'}</div>`;
   }
+  // Live chat (team-chat.sql "live chat on a help request"): while a ticket is open, HQ asks every few seconds (and when
+  // realtime says something changed) whether the customer is in the chat or typing, and reloads the ticket when there's
+  // a new message (drafts are kept). Typing a reply shows the customer "Riyeser Support is typing…". On a database
+  // without hq_chat nothing shows.
+  function liveWatch(id, r) {
+    clearInterval(S.liveTimer); if (S.liveUnsub) { try { S.liveUnsub(); } catch { /* gone */ } S.liveUnsub = null; }
+    if (!api.ticketLive) return;
+    const shown = Math.max(0, ...(r.messages || []).map((m) => Number(m.id) || 0));
+    let typing = null; let typedAt = 0; let busy = false; let fails = 0;
+    const end = () => { clearInterval(S.liveTimer); if (S.liveUnsub) { try { S.liveUnsub(); } catch { /* gone */ } S.liveUnsub = null; } };
+    const tick = async () => {
+      const el = document.getElementById('tlive');
+      if (S.ticket !== id || !el) { end(); return; }
+      if (busy) return; busy = true;
+      try {
+        const t = typing; typing = null; const x = await api.ticketLive(id, t); fails = 0;
+        if (S.ticket !== id) return;
+        const was = S.liveHere === id; S.liveHere = x.customer_here ? id : (S.liveHere === id ? null : S.liveHere);
+        el.hidden = !x.customer_here && !x.customer_seen_at; el.classList.toggle('on', !!x.customer_here);
+        el.textContent = x.customer_typing ? '· ● Customer is typing…' : x.customer_here ? '· ● Live: the customer is in the chat' : x.customer_seen_at ? `· was in the live chat ${ago(x.customer_seen_at)}` : '';
+        if (Number(x.last_id) > shown || was !== !!x.customer_here) {
+          const a = document.activeElement; const k = a && a.tagName === 'TEXTAREA' && a.closest('#rf') ? a.name : null;
+          await openTicket(id);
+          const ta = k && document.querySelector(`#rf textarea[name=${k}]`); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+        }
+      } catch (e) { fails++; if (missing(e) || fails >= 3) { el.hidden = true; end(); } } finally { busy = false; }
+    };
+    S.liveTimer = setInterval(tick, 3000);
+    if (api.ticketLiveSub) { try { S.liveUnsub = api.ticketLiveSub(id, tick); } catch { /* the checks still run */ } }
+    const rta = document.querySelector('#rf textarea[name=reply]');
+    if (rta) rta.addEventListener('input', () => { const n = Date.now(); if (n - typedAt > 3000) { typedAt = n; typing = true; tick(); } });
+    tick();
+  }
   async function openTicket(id) {
     S.ticket = id; document.querySelectorAll('.tk').forEach((b) => b.classList.toggle('on', b.dataset.t === id));
     const tv = document.getElementById('tv'); if (!tv) return;
@@ -2997,7 +3101,7 @@
       <div class="thead"><button class="btn sm sup-back" id="tback">← ${esc(folderName(S.box))}</button>
         <div class="ttl"><h2>${esc(t.subject)}</h2>
           <div class="tsub">${B ? `<button class="lnk" data-goco="${esc(B.id)}">${esc(B.name)}</button>` : `<span>${esc(t.opened_by_email || 'No business')}</span>`}<span>·</span><span class="code">${esc(t.ref)}</span><span>·</span><span>opened ${ago(t.created_at)}</span><span>·</span><span>${esc(TOPICS[t.topic] || t.topic)}</span>
-            ${t.opened_by_name || t.opened_by_email ? `<span class="muted">· from ${esc(t.opened_by_name || '')} ${esc(t.opened_by_email || '')}</span>` : ''}</div></div>
+            ${t.opened_by_name || t.opened_by_email ? `<span class="muted">· from ${esc(t.opened_by_name || '')} ${esc(t.opened_by_email || '')}</span>` : ''}<span class="tlive" id="tlive" role="status" hidden></span></div></div>
         <div class="tacts">${actBadge(t.who_acts)}<button type="button" class="btn sm" id="detBtn" aria-controls="tdx">Details</button>
           <details class="dd tmore"><summary class="btn sm" id="tmore">⋯ More</summary><div class="ddm right">${more}</div></details></div></div>
       <div class="tprops" id="tprops">${prop('Status', `<select id="tst"${r.can_work ? '' : ' disabled'}>${TSTAT_ORDER.map((k) => `<option value="${k}"${k === t.status ? ' selected' : ''}>${TSTAT[k][0]}</option>`).join('')}</select>`)}
@@ -3037,7 +3141,8 @@
       const saved = await api.savedReplies().catch(() => []);
       const ta = (k) => rf.querySelector(`textarea[name=${k}]`);
       const foot = () => { const note = dr.tab === 'note'; rf.classList.toggle('isnote', note);
-        rf.querySelector('#aud').innerHTML = note ? '🔒 <b>Only Riyeser staff</b> see internal notes. The customer never does.' : '✉️ <b>The customer will see this and get an email.</b>';
+        rf.querySelector('#aud').innerHTML = note ? '🔒 <b>Only Riyeser staff</b> see internal notes. The customer never does.'
+          : S.liveHere === id ? '💬 <b>The customer is in the chat:</b> they see this straight away (no email).' : '✉️ <b>The customer will see this and get an email.</b>';
         rf.querySelector('#cfoot').innerHTML = note ? '<span style="flex:1"></span><button class="btn p note" id="savenote">Save internal note</button>'
           : `${saved.length ? `<select id="ins" aria-label="Insert a saved reply"><option value="">Saved replies…</option>${saved.map((x) => `<option value="${x.id}">${esc(x.title)}</option>`).join('')}</select>` : ''}
             ${can('support.saved_replies') ? '<button type="button" class="btn sm" id="tsr" title="Add or change saved replies">Manage</button>' : ''}<span style="flex:1"></span>
@@ -3054,13 +3159,15 @@
       rf.onsubmit = (e) => { e.preventDefault(); const note = dr.tab === 'note'; const text = ta(dr.tab).value.trim();
         if (!text) { flash(note ? 'Write the note first.' : 'Write your reply first.'); return; }
         const then = note ? null : String((rf.querySelector('[name=then]') || {}).value || 'waiting_customer');
-        act(async () => { await api.ticketReply(id, text, note, then); dr[dr.tab] = ''; }, note ? 'Internal note saved. Only Riyeser staff see it.' : 'Reply sent. The customer gets an email.'); };
+        act(async () => { await api.ticketReply(id, text, note, then); dr[dr.tab] = ''; }, note ? 'Internal note saved. Only Riyeser staff see it.'
+          : S.liveHere === id ? 'Sent. The customer is in the chat, so they see it now.' : 'Reply sent. The customer gets an email.'); };
     }
     const onSel = (sel, fn) => { const x = tv.querySelector(sel); if (x) x.onchange = (e) => fn(e.target.value); };
     onSel('#tst', (v) => act(() => api.ticketStatus(id, v)));
     onSel('#tpr', (v) => act(() => api.ticketPriority(id, v)));
     onSel('#tas', (v) => act(() => api.ticketAssign(id, v || null), v ? `Assigned to ${(staff.find((x) => x.user_id === v) || {}).name || ''}.` : 'Unassigned now.'));
     onSel('#tprod', (v) => act(() => api.ticketSet(id, { product: v || null })));
+    liveWatch(id, r);
     const esb = tv.querySelector('#tesc'); if (esb) esb.onclick = () => dlg(`<h3>Escalate or send back</h3><p class="muted small">Now: level ${t.level} (${LEVELS[t.level]}). The reason is an internal note; the customer only sees "We've passed this to our senior team".</p>
       <form id="ef"><label class="f"><span>Move to</span><select name="level">${[1, 2, 3].filter((l) => l !== t.level).map((l) => `<option value="${l}"${l === t.level + 1 ? ' selected' : ''}>Level ${l} · ${LEVELS[l]}</option>`).join('')}</select></label>
       <label class="f"><span>Assign to <small class="muted">(optional)</small></span><select name="assign"><option value="">Whoever picks it up</option></select></label>
@@ -3270,7 +3377,7 @@
   }
 
   // ------------------------------------------------------------------ emails
-  const TPL = { ticket_received: 'Help request received', ticket_reply: 'Reply to a help request', mfa_reset: 'Two-step reset notice', inactive_warning_30: 'Inactive: 30-day warning',
+  const TPL = { ticket_received: 'Help request received', ticket_reply: 'Reply to a help request', mfa_reset: 'Two-step reset notice', signin_help: 'Sign-in help notice', inactive_warning_30: 'Inactive: 30-day warning',
     inactive_warning_7: 'Inactive: 7-day warning', business_closed: 'Business closed', business_reopened: 'Business reopened', refund_received: 'Refund request received',
     refund_approved: 'Refund approved', refund_declined: 'Refund declined', refund_paid: 'Refund paid', free_period: 'Free period added' };
   async function emails() {
