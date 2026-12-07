@@ -123,8 +123,74 @@ def low():
             Choice("sup", "Supplier", [(str(s["id"]), s["name"]) for s in suppliers] + [("-", "(No supplier)")],
                    test=lambda r, v, t: (not r["order_supplier"]) if v == "-" else str(r["order_supplier"]) == v)]))
     rows = lst.apply(rows)
+    from .. import low_stock_alerts as LSA, mailer
+    admin = g.user["role"] == "admin"
     return render_template("inventory/low.html", rows=rows, suppliers=suppliers, can_order=_can_order(), lst=lst,
-                           locations=locs, loc=loc)
+                           locations=locs, loc=loc, admin=admin,
+                           alert=dict(s=LSA.settings(db), admins=LSA.admins(db), log=LSA.log(db),
+                                      email_ready=bool(mailer.settings(db))) if admin else None)
+
+
+# ------------------------------------------------------------ low-stock emails (riyeser/low_stock_alerts.py)
+def _admin_only():
+    if g.user["role"] != "admin":
+        flash("Only an administrator can change low-stock emails.", "error")
+        return redirect(url_for("inventory.low"))
+    return None
+
+
+@bp.route("/low-stock/email", methods=["POST"])
+@guarded
+def low_email_settings():
+    stop = _admin_only()
+    if stop:
+        return stop
+    from .. import low_stock_alerts as LSA
+    db = get_db()
+    on = bool(request.form.get("on"))
+    LSA.save_settings(db, on, request.form.getlist("to"), g.user)
+    flash("Saved. A summary of newly low stock is emailed once a day." if on else "Saved. Low-stock emails are off.",
+          "ok")
+    return redirect(url_for("inventory.low") + "#lowEmail")
+
+
+@bp.route("/low-stock/email/preview")
+def low_email_preview():
+    """The email as it would go now (nothing is recorded or sent)."""
+    stop = _admin_only()
+    if stop:
+        return stop
+    from .. import low_stock_alerts as LSA
+    from ..biz_time import today_iso
+    db = get_db()
+    subject, text = LSA.preview(db, today_iso(db))
+    return render_template("inventory/low_email.html", subject=subject, text=text, s=LSA.settings(db),
+                           to=LSA.recipients(db))
+
+
+@bp.route("/low-stock/email/send", methods=["POST"])
+@guarded
+def low_email_send():
+    """Send today's summary now (only what hasn't been emailed yet)."""
+    stop = _admin_only()
+    if stop:
+        return stop
+    from .. import low_stock_alerts as LSA, mailer
+    from ..biz_time import today_iso
+    db = get_db()
+    if not LSA.settings(db)["on"]:
+        raise PostingError("Turn on low-stock emails first.")
+    if not mailer.settings(db):
+        raise PostingError("Email isn't set up yet: add your email server in Setup, Email.")
+    n = LSA.run(db, today_iso(db), force=True)
+    db.commit()
+    if n:
+        sent, _failed = mailer.send_pending(db)
+        flash(f"Low-stock summary {'sent' if sent else 'queued (see Setup, Email outbox)'} to {n} "
+              f"administrator{'' if n == 1 else 's'}.", "ok")
+    else:
+        flash("Nothing new is low since the last email, so nothing was sent.", "ok")
+    return redirect(url_for("inventory.low") + "#lowEmail")
 
 
 @bp.route("/low-stock/order", methods=["GET", "POST"])

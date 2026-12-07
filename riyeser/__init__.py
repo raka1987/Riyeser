@@ -7,7 +7,7 @@ from flask import Flask, g, session, redirect, url_for, request, abort, flash, r
 from . import db as dbmod
 from .db import fmt_money, cents_str, get_db
 
-__version__ = "2.12.0"
+__version__ = "2.15.0"
 
 
 def create_app(test_config=None):
@@ -21,6 +21,13 @@ def create_app(test_config=None):
     if test_config:
         app.config.update(test_config)
     os.makedirs(app.instance_path, exist_ok=True)
+    if app.config["SECRET_KEY"] == "dev-change-me" and not app.config.get("TESTING"):
+        # never the well-known default: a random key made once for this install, next to its company file (account.py)
+        from .account import secret_key
+        app.config["SECRET_KEY"] = secret_key(os.path.dirname(os.path.abspath(app.config["DATABASE"])))
+    if not (test_config and "PERMANENT_SESSION_LIFETIME" in test_config):
+        from datetime import timedelta
+        app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(days=30)   # "Remember me on this PC"
     dbmod.init_app(app)
     from . import demo_mode
     if app.config.get("DEMO_MODE") is None:  # not decided by the caller: Riyeser Central's demo.json decides
@@ -72,7 +79,8 @@ def create_app(test_config=None):
                 flash("This is the demo company. Leave demo mode from Riyeser Central.", "error")
                 return redirect(url_for("core.dashboard"))
         if not os.path.exists(app.config["DATABASE"]):
-            if request.endpoint not in ("auth.setup_company", "static", "backups.restore_upload", "backups.restore"):
+            if request.endpoint not in ("auth.setup_company", "static", "backups.restore_upload", "backups.restore",
+                                        "auth.account_sign_in", "auth.account_code", "auth.account_choose"):
                 return redirect(url_for("auth.setup_company"))
             return
         from . import companies as co
@@ -89,7 +97,7 @@ def create_app(test_config=None):
         migrated = app.config.setdefault("_migrated_dbs", set())
         here = g.db_path or app.config["DATABASE"]
         if here not in migrated:
-            dbmod.migrate(db)
+            dbmod.migrate_safely(db, here)   # 2.13.0: a backup first, and all or nothing
             migrated.add(here)
         if uid:
             g.user = db.execute("SELECT * FROM users WHERE id=? AND active=1", (uid,)).fetchone()
@@ -142,16 +150,18 @@ def create_app(test_config=None):
                 from .views.auth import pw_mark
                 session["pwv"] = {co.MAIN: pw_mark(u["password_hash"])}
                 g.user = u
-        public = ("auth.login", "auth.login_pin", "auth.setup_company", "static", "auth.forgot", "auth.forgot_email", "auth.forgot_email_reset", "auth.forgot_owner", "auth.forgot_owner_code", "auth.forgot_owner_reset")
+        public = ("auth.login", "auth.login_pin", "auth.setup_company", "static", "auth.forgot", "auth.forgot_email", "auth.forgot_email_reset", "auth.forgot_owner", "auth.forgot_start_fresh", "auth.account_sign_in", "auth.account_code", "auth.account_choose", "auth.forgot_owner_code", "auth.forgot_owner_reset")
         if g.user is None and request.endpoint not in public:
             return redirect(url_for("auth.login", next=request.path))
         if g.user is not None and request.method == "POST" and g.user["role"] == "viewer" \
-                and request.endpoint not in ("auth.logout", "auth.login", "auth.login_pin", "auth.forgot", "auth.forgot_email", "auth.forgot_email_reset", "auth.forgot_owner", "auth.forgot_owner_code", "auth.forgot_owner_reset"):
+                and request.endpoint not in ("auth.logout", "auth.login", "auth.login_pin", "auth.forgot", "auth.forgot_email", "auth.forgot_email_reset", "auth.forgot_owner", "auth.forgot_start_fresh", "auth.account_sign_in", "auth.account_code", "auth.account_choose", "auth.forgot_owner_code", "auth.forgot_owner_reset"):
             abort(403)
         if g.user is not None:
             from .views.backups import auto_backup, send_due_email
             auto_backup(app)  # once a day per company (S38)
             send_due_email(app)  # booking reminders when they're due (S51)
+            from .low_stock_alerts import run_due
+            run_due(app, db)  # 2.13.0: the daily low-stock summary, if an administrator turned it on (no pop-up)
             g.over_allowance = not co.within_allowance(co.current_id())
             if (request.endpoint or "").startswith("pos."):   # who's selling at the till (Till PINs, POS 2.11.1)
                 from .views.pos_cashier import till_user
@@ -244,6 +254,10 @@ def create_app(test_config=None):
     from .views import bookings, backups, email, expenses, online, estimate, follow_ups, crm as crm_view
     app.register_blueprint(online.bp)
     app.register_blueprint(online.api)
+    from .views import multishop as multishop_view
+    app.register_blueprint(multishop_view.bp)   # Multi-shop step 0: this file's shop and what it sends
+    from .views import shop_link as shop_link_view
+    app.register_blueprint(shop_link_view.bp)   # Settings → Link to a shop (6 Dec 2026): ring head office's link code
     app.register_blueprint(estimate.bp)
     estimate.register_filters(app)
     app.register_blueprint(expenses.bp)
@@ -274,6 +288,8 @@ def create_app(test_config=None):
     app.register_blueprint(branding_view.bp)
     app.jinja_env.globals["help_section"] = help.section_for
     app.jinja_env.globals["riyeser_version"] = __version__
+    from .views.updates import update_ready
+    app.jinja_env.globals["update_ready"] = update_ready   # the small dot on the Help menu (Help → Updates)
     from .branding import request_brand
     app.jinja_env.globals["business_brand"] = request_brand   # the business's logo and details on documents
     app.jinja_env.globals["central_demo"] = bool(app.config["DEMO_MODE"])
@@ -355,13 +371,15 @@ def write_error_log(app, ref, where, err, text):
 
 # Riyeser POS is the till plus what a shop needs to run it: products and stock, customers, users, help.
 # Everything else is Riyeser Accounting's, so POS sends people back to the till.
-POS_APP_AREAS = ("pos.", "inventory.", "contacts.", "companies.", "help.", "auth.", "backups.", "email.", "kds.", "handoff.")
+POS_APP_AREAS = ("pos.", "inventory.", "contacts.", "companies.", "help.", "auth.", "backups.", "email.", "kds.", "handoff.",
+                 "multishop.", "shop_link.")
 
 
 def _pin_only_redirect(endpoint):
     """Someone who signed in with their Till PIN (auth.login_pin) has the till and nothing else: no back office."""
     from .views.pos_cashier import BACK_OFFICE
-    if endpoint in ("static", "auth.logout", "auth.login", "auth.login_pin") or endpoint.startswith(("kds.", "handoff.")):
+    if endpoint in ("static", "auth.logout", "auth.login", "auth.login_pin", "multishop.status") \
+            or endpoint.startswith(("kds.", "handoff.", "help.updates")):
         return None
     if endpoint.startswith("pos.") and endpoint not in BACK_OFFICE:
         return None

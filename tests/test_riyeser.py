@@ -309,7 +309,7 @@ def test_pos_cash_sale_receipt_and_void(client, app):
         assert trial_balance_ok(db)
     summary = client.get("/pos/sales").get_data(as_text=True)
     assert "$22.00" in summary
-    client.post(f"/pos/sale/{d['sale_id']}/void")
+    client.post(f"/pos/sale/{d['sale_id']}/void", data={"reason": "Wrong item"})
     with app.app_context():
         db = get_db()
         assert db.execute("SELECT qty_on_hand FROM items WHERE id=?", (item,)).fetchone()[0] == 10
@@ -396,7 +396,7 @@ def test_import_payroll_payrun(client, app, tmp_path, monkeypatch):
 
 def test_pos_restaurant_tables_kitchen_and_pay(client, app):
     item, acc = _pos_setup(app)
-    client.post("/pos/mode", data={"mode": "restaurant"})
+    client.post("/pos/setup", data={"mode": "restaurant", "mode_changed": "1", "mode_reason": "Synthetic test"})
     page = client.get("/pos/").get_data(as_text=True)
     assert "Send to kitchen" in page and "Dine-in" in page
     # dine-in needs a table
@@ -496,7 +496,7 @@ def test_pos_setup_retail_never_shows_restaurant_features(client, app):
     page = client.get("/pos/").get_data(as_text=True)
     assert not any(b in page for b in restaurant_bits) and 'id="hold"' not in page  # Hold was switched off
     # switching type starts from that type's sensible defaults
-    client.post("/pos/setup", data={"mode": "restaurant", "mode_changed": "1"})
+    client.post("/pos/setup", data={"mode": "restaurant", "mode_changed": "1", "mode_reason": "Synthetic test"})
     with app.app_context():
         mode, on = __import__("riyeser.views.pos", fromlist=["pos_config"]).pos_config(get_db())
         assert mode == "restaurant" and {"tables", "kitchen", "takeaway"} <= on
@@ -514,11 +514,11 @@ def test_pos_setup_needs_full_setup_access(app):
     s.post("/login", data={"username": "sam", "password": "pw-staff1"})
     assert s.get("/pos/").status_code == 200
     assert s.get("/pos/setup").status_code in (302, 403)  # sales staff can't even open it
-    s.post("/pos/setup", data={"mode": "restaurant", "mode_changed": "1"})
+    s.post("/pos/setup", data={"mode": "restaurant", "mode_changed": "1", "mode_reason": "Synthetic test"})
     b = app.test_client()
     b.post("/login", data={"username": "bob", "password": "pw-staff1"})
     assert b.get("/pos/setup").status_code == 200  # a bookkeeper can look...
-    b.post("/pos/setup", data={"mode": "restaurant", "mode_changed": "1"})  # ...but not change it
+    b.post("/pos/setup", data={"mode": "restaurant", "mode_changed": "1", "mode_reason": "Synthetic test"})  # ...but not change it
     with app.app_context():
         assert get_db().execute("SELECT pos_mode FROM company").fetchone()[0] == "retail"
 
@@ -604,8 +604,8 @@ def test_pos_staff_void_needs_manager_pin(client, app):
     assert "Wrong item" in log and "Override log" in log
     # too many wrong tries locks approvals for a while
     for _ in range(2):
-        sam.post("/pos/approve", json={"action": "void", "ref": sid2, "reason": "Other", "pin": "0000"})
-    r = sam.post("/pos/approve", json={"action": "void", "ref": sid2, "reason": "Other", "pin": "2468"})
+        sam.post("/pos/approve", json={"action": "void", "ref": sid2, "reason": "Other: synthetic test", "pin": "0000"})
+    r = sam.post("/pos/approve", json={"action": "void", "ref": sid2, "reason": "Other: synthetic test", "pin": "2468"})
     assert r.status_code == 400 and "Too many wrong tries" in r.get_json()["error"]
     # staff can't open the approvals settings
     assert sam.get("/pos/approvals").status_code in (302, 403)
@@ -618,22 +618,22 @@ def test_pos_manager_card_and_pin_rules(client, app):
     assert "Manager card registered" in r.get_data(as_text=True)
     sam = _staff(app)
     sid = client.post("/pos/sale", json={"method": "cash", "tendered": "11", "lines": [{"item_id": item, "qty": 1}]}).get_json()["sale_id"]
-    ok = sam.post("/pos/approve", json={"action": "void", "ref": sid, "reason": "Other", "card": "MGR-0042"}).get_json()
+    ok = sam.post("/pos/approve", json={"action": "void", "ref": sid, "reason": "Other: synthetic test", "card": "MGR-0042"}).get_json()
     assert ok["ok"] and ok["method"] == "card"
-    assert sam.post("/pos/approve", json={"action": "void", "ref": sid, "reason": "Other", "card": "NOPE"}).status_code == 400
+    assert sam.post("/pos/approve", json={"action": "void", "ref": sid, "reason": "Other: synthetic test", "card": "NOPE"}).status_code == 400
     # Card + PIN: the card alone is no longer enough
     client.post("/pos/approvals", data={"what": "rules", "method": "both", "discount": "1", "discount_limit": "10",
                                        "close": "1", "close_limit": "2"})
-    r = sam.post("/pos/approve", json={"action": "void", "ref": sid, "reason": "Other", "card": "MGR-0042"})
+    r = sam.post("/pos/approve", json={"action": "void", "ref": sid, "reason": "Other: synthetic test", "card": "MGR-0042"})
     assert r.status_code == 400 and "PIN" in r.get_json()["error"]
-    both = sam.post("/pos/approve", json={"action": "void", "ref": sid, "reason": "Other", "card": "MGR-0042",
+    both = sam.post("/pos/approve", json={"action": "void", "ref": sid, "reason": "Other: synthetic test", "card": "MGR-0042",
                                          "pin": "13579"}).get_json()
     assert both["ok"] and both["method"] == "card + PIN"
     # a lost card is disabled at once
     client.post("/pos/approvals", data={"what": "card_off", "user_id": 1})
     client.post("/pos/approvals", data={"what": "rules", "method": "either", "discount": "1", "discount_limit": "10",
                                        "close": "1", "close_limit": "2"})
-    assert sam.post("/pos/approve", json={"action": "void", "ref": sid, "reason": "Other", "card": "MGR-0042"}).status_code == 400
+    assert sam.post("/pos/approve", json={"action": "void", "ref": sid, "reason": "Other: synthetic test", "card": "MGR-0042"}).status_code == 400
     # PINs must be 4-6 numbers and different from other managers'
     assert "4 to 6 numbers" in _set_pin(client, "12").get_data(as_text=True)
 
@@ -645,9 +645,9 @@ def test_pos_refund_reverses_income_gst_and_stock(client, app):
     lines = client.get(f"/pos/sale/{sid}/lines").get_json()["lines"]
     assert lines[0]["left"] == 2 and lines[0]["each"] == 1100
     lid = lines[0]["id"]
-    r = client.post(f"/pos/sale/{sid}/refund", json={"lines": {lid: 1}, "method": "cash", "reason": "Faulty item"}).get_json()
+    r = client.post(f"/pos/sale/{sid}/refund", json={"reason": "Faulty item", "lines": {lid: 1}, "method": "cash", "reason": "Faulty item"}).get_json()
     assert r["ok"] and r["amount"] == 1100
-    assert client.post(f"/pos/sale/{sid}/refund", json={"lines": {lid: 5}, "method": "cash"}).status_code == 400
+    assert client.post(f"/pos/sale/{sid}/refund", json={"reason": "Faulty item", "lines": {lid: 5}, "method": "cash"}).status_code == 400
     # a part-refunded sale can't then be voided
     client.post(f"/pos/sale/{sid}/void", data={"reason": "x"})
     with app.app_context():
@@ -664,18 +664,22 @@ def test_pos_refund_reverses_income_gst_and_stock(client, app):
     assert "Refunds" in today_page and "Faulty item" in today_page and "$11.00" in today_page
     # staff need a manager for a refund
     sam = _staff(app)
-    assert sam.post(f"/pos/sale/{sid}/refund", json={"lines": {lid: 1}, "method": "cash"}).status_code == 400
+    assert sam.post(f"/pos/sale/{sid}/refund", json={"reason": "Faulty item", "lines": {lid: 1}, "method": "cash"}).status_code == 400
 
 
 def test_pos_discount_over_limit_needs_manager(client, app):
     item, _ = _pos_setup(app)
     _set_pin(client, "2468")
     sam = _staff(app)
-    sale = {"method": "card", "lines": [{"item_id": item, "qty": 1, "discount_pct": 15}]}
-    assert sam.post("/pos/sale", json=sale).status_code == 400
+    sale = {"method": "card", "till_id": 1, "lines": [{"item_id": item, "qty": 1, "discount_pct": 15}]}
+    need = sam.post("/pos/sale", json=sale)
+    assert need.status_code == 400
+    need = need.get_json()["approval"]
+    # 2.13.0: an approval is for one exact cart; one made the old way (no cart) never pays for it
     small = sam.post("/pos/approve", json={"action": "discount", "amount": 12, "reason": "Damaged item", "pin": "2468"}).get_json()
-    assert sam.post("/pos/sale", json={**sale, "approval_id": small["approval_id"]}).status_code == 400  # approved 12%, not 15%
-    a = sam.post("/pos/approve", json={"action": "discount", "amount": 15, "reason": "Damaged item", "pin": "2468"}).get_json()
+    assert sam.post("/pos/sale", json={**sale, "approval_id": small["approval_id"]}).status_code == 400
+    a = sam.post("/pos/approve", json={"action": "discount", "ref": need["ref"], "amount": need["amount"],
+                                       "reason": "Damaged item", "pin": "2468", "till_id": 1, "cart": sale}).get_json()
     assert sam.post("/pos/sale", json={**sale, "approval_id": a["approval_id"]}).get_json()["ok"]
     # up to the limit needs nobody; the owner approves their own
     assert sam.post("/pos/sale", json={"method": "card", "lines": [{"item_id": item, "qty": 1, "discount_pct": 10}]}).get_json()["ok"]

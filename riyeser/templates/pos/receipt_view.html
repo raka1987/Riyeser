@@ -22,7 +22,7 @@
 <div class="rv">
   <div class="rv-paper"><iframe id="rvFrame" class="{{ 'mm58' if till and till.paper_mm == 58 }}" title="Receipt {{ s.number }}" src="{{ rc }}{{ '&' if part else '?' }}view=1"></iframe></div>
   <div class="rv-side">
-    <div class="card"><h1>Receipt {{ s.number }}</h1><p>{{ s.created_at[:16] }}{% if s.voided %} · <span class="badge err">Voided</span>{% elif refunded %} · <span class="badge warn">Refunded {{ refunded|money }}</span>{% endif %}</p>
+    <div class="card"><h1>Receipt {{ s.number }}</h1><p>{{ s.created_at[:16] }}{% if s.voided %} · <span class="badge err">Voided</span>{% if s.void_reason %} · {{ s.void_reason }}{% endif %}{% elif refunded %} · <span class="badge warn">Refunded {{ refunded|money }}</span>{% endif %}</p>
       <div class="rv-facts"><span>Total</span><b class="n">{{ s.total|money }}</b><span>Paid by</span><b>{{ labels.get(s.method, s.method) }}</b><span>Customer</span><b>{{ s.cname }}</b><span>Served by</span><b>{{ s.full_name or s.username }}</b></div></div>
     <div class="card rv-btns">
       <button class="btn go" id="rvPrint"><svg class="ic" viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 18H4v-7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v7h-2M7 14h10v7H7z"/></svg>{{ 'Print receipt' if just_sold else 'Print it again' }}</button>

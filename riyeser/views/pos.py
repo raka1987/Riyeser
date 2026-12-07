@@ -12,6 +12,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, abort, g, current_app
 
 from ..countries import request_money
+from ..biz_time import today_iso as _biz_today, stamp as _biz_stamp
 from ..db import get_db, linked, round_cents, audit, to_cents, write_txn
 from ..ledger import tax_word
 from ..ledger import save_document, record_payment, void_payment, void_document, post_entry, stock_in, tax_code, \
@@ -22,6 +23,20 @@ from ..terminals import store as T
 from ..terminals import ENTRY_MODES
 
 bp = Blueprint("pos", __name__, url_prefix="/pos")
+
+
+@bp.before_request
+def _mode_lock():
+    """2.13.0: in Retail the restaurant pages and actions are refused by the program, not only hidden (pos_mode.py)."""
+    from ..pos_mode import refuse_request
+    why = refuse_request(get_db(), request.endpoint,
+                         request.get_json(silent=True) if request.method == "POST" and request.is_json else None)
+    if why:
+        if request.is_json or request.method == "POST" and request.accept_mimetypes.best == "application/json":
+            return jsonify(ok=False, error=why), 403
+        # 2.14.1: quietly, no banner: the back office's settings pages go to POS setup, the rest to the till
+        from ..pos_mode import SETUP_PAGES
+        return redirect(url_for("pos.setup" if request.endpoint in SETUP_PAGES else "pos.register"))
 
 METHODS = {"cash": "Cash", "card": "Card / EFTPOS"}
 METHOD_LABELS = {**METHODS, "split": "Split payment", "online": "Paid online", "bill": "Split bill",
@@ -35,6 +50,17 @@ def walk_in_customer(db):
     if row:
         return row["id"]
     return db.execute("INSERT INTO contacts (kind, name, terms_days) VALUES ('customer', ?, 0)", (WALK_IN,)).lastrowid
+
+
+@bp.app_template_filter("initials")
+def initials(name):
+    """'Alex (owner)' -> 'A', 'Priya Tevita' -> 'PT': letters only, anything in brackets left out."""
+    import re
+    words = [re.sub(r"[^\w]|[\d_]", "", w) for w in re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", str(name or "")).split()]
+    words = [w for w in words if w]
+    if not words:
+        return "?"
+    return (words[0][:1] + (words[-1][:1] if len(words) > 1 else "")).upper()
 
 
 def _price_inc(item, rate):
@@ -135,15 +161,32 @@ def card_ctx(db):
 
 
 # ------------------------------------------------------------ manager approvals (PIN or manager card)
-APPROVAL_DEFAULTS = {"method": "either", "discount": True, "discount_limit": 10, "close": True, "close_limit": 200}
+APPROVAL_DEFAULTS = {"method": "either", "discount": True, "discount_limit": 10, "discount_amount": None, "close": True,
+                     "close_limit": 200}
 METHOD_NAMES = {"pin": "PIN only", "either": "Card or PIN", "both": "Card + PIN"}
 REASONS = {
-    "void": ["Wrong item", "Customer changed mind", "Duplicate sale", "Price error", "Training / test sale", "Other"],
+    "void": ["Customer changed mind", "Wrong item", "Price error", "Training/test", "Duplicate sale", "Other"],
     "refund": ["Faulty item", "Customer changed mind", "Wrong item", "Price error", "Other"],
     "return": ["No receipt", "Gift return", "Faulty item", "Customer changed mind", "Other"],
     "discount": ["Damaged item", "Staff discount", "Price match", "Loyal customer", "Other"],
     "close": ["Gave wrong change", "Paid out from the till", "Counting error", "Unknown"],
+    "stock": ["Stock is on the shelf, not yet received", "Count is wrong", "Customer order, stock arriving", "Other"],
 }
+# 2.14.1 (the owner): voids, refunds and returns always need a reason, also for someone who approves their own.
+# "Other" needs a few words: the reason is then "Other: <the words>".
+NEED_REASON = ("void", "refund", "return")
+
+
+def clean_reason(raw, what="this"):
+    """The reason as it is recorded, or a PostingError in plain words."""
+    r = " ".join(str(raw or "").split())[:120]
+    if not r:
+        raise PostingError(f"Choose a reason for {what}.")
+    if r.lower().rstrip(":") == "other" or (r.lower().startswith("other:") and len(r[6:].strip()) < 3):
+        raise PostingError("Say what the other reason is, in a few words.")
+    return r
+
+
 APPROVAL_TTL = timedelta(minutes=10)
 MAX_FAILS = 3
 
@@ -179,9 +222,18 @@ def _fails(db, uid):
     return db.execute("SELECT COUNT(*) FROM pos_auth_fails WHERE user_id=? AND at>=?", (uid, since)).fetchone()[0]
 
 
-def _find_approver(db, rules, pin, card):
-    """Who is approving, from what they typed or scanned. Raises with a plain message if it doesn't match."""
+def _find_approver(db, rules, pin, card, only=None, wrong="That person's own discount limit doesn't cover this. Ask another manager."):
+    """Who is approving, from what they typed or scanned. Raises with a plain message if it doesn't match.
+    only: a further test the approver must pass (a discount: their own limit must cover it)."""
     people = approvers(db)
+    if only is not None:
+        allowed = [u for u in people if only(u)]
+        typed = (pin or "").strip()
+        if typed and any(u["pos_pin_hash"] and check_password_hash(u["pos_pin_hash"], typed) for u in people
+                         if u not in allowed) and not any(u["pos_pin_hash"] and
+                                                          check_password_hash(u["pos_pin_hash"], typed) for u in allowed):
+            raise PostingError(wrong)
+        people = allowed
     pin, card = (pin or "").strip(), (card or "").strip()
     who = None
     if card and rules["method"] in ("either", "both"):
@@ -234,12 +286,22 @@ def approve():
             raise PostingError("Choose a reason.")
         if _fails(db, g.user["id"]) >= MAX_FAILS:
             raise PostingError("Too many wrong tries. Wait 5 minutes, then try again.")
+        if action in NEED_REASON:
+            reason = clean_reason(reason)
         rules = approval_rules(db)
-        if self_approves():
+        cart = None
+        if action == "stock":
+            return _approve_stock(db, d, reason, rules)
+        if action == "discount" and isinstance(d.get("cart"), dict):
+            cart = cart_discount(db, d["cart"])     # the exact cart, worked out here (never the till's own figures)
+            if cart["hash"] != str(d.get("ref") or ""):
+                raise PostingError("The sale has changed since it was checked. Take payment again.")
+        if self_approves() and (cart is None or _covers(db, g.user, cart)):
             who, method = g.user, "self"
         else:
             try:
-                who, method = _find_approver(db, rules, d.get("pin"), d.get("card"))
+                who, method = _find_approver(db, rules, d.get("pin"), d.get("card"),
+                                             only=(lambda u: _covers(db, u, cart)) if cart else None)
             except PostingError as e:
                 db.execute("INSERT INTO pos_auth_fails (user_id) VALUES (?)", (g.user["id"],))
                 audit(db, "pos_pin_failed", f"manager approval for {action} asked by {g.user['username']}")
@@ -247,16 +309,94 @@ def approve():
                 left = MAX_FAILS - _fails(db, g.user["id"])
                 raise PostingError(f"{e} {left} tr{'y' if left == 1 else 'ies'} left." if left > 0 else
                                    f"{e} Too many wrong tries. Wait 5 minutes.")
-        aid = db.execute("INSERT INTO pos_approvals (action, ref, amount, reason, requested_by, approved_by, method,"
-                         " till_id) VALUES (?,?,?,?,?,?,?,?)",
-                         (action, str(d.get("ref") or ""), int(d.get("amount") or 0), reason, g.user["id"], who["id"],
-                          method, opt_int(d.get("till_id")))).lastrowid
-        audit(db, "pos_approval", f"{action} {d.get('ref') or ''} by {who['full_name'] or who['username']} ({method}): {reason}")
+        if cart:   # bound to this cart revision, its amount, the till and the cashier (pos_discounts.py)
+            ev = cart["ev"]
+            aid = db.execute("INSERT INTO pos_approvals (action, ref, amount, reason, requested_by, approved_by, method,"
+                             " till_id, cart_hash, policy, pct, original_total, final_total, location_id)"
+                             " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                             (action, "cart", ev["cents"], reason, g.user["id"], who["id"], method, cart["till"],
+                              cart["hash"], cart["limit"]["label"], max(ev["line_pct"], ev["basket_pct"]),
+                              ev["original"], ev["final"], cart["loc"])).lastrowid
+            audit(db, "pos_approval", f"discount {max(ev['line_pct'], ev['basket_pct']):.2f}% ({ev['cents'] / 100:.2f}"
+                                      f" off, {cart['limit']['label']}) asked by {g.user['username']}, approved by"
+                                      f" {who['full_name'] or who['username']} ({method}): {reason}")
+        else:
+            aid = db.execute("INSERT INTO pos_approvals (action, ref, amount, reason, requested_by, approved_by, method,"
+                             " till_id) VALUES (?,?,?,?,?,?,?,?)",
+                             (action, str(d.get("ref") or ""), int(d.get("amount") or 0), reason, g.user["id"],
+                              who["id"], method, opt_int(d.get("till_id")))).lastrowid
+            audit(db, "pos_approval", f"{action} {d.get('ref') or ''} by {who['full_name'] or who['username']} ({method}): {reason}")
         db.commit()
     except (PostingError, ValueError, TypeError) as e:
         db.rollback()
         return jsonify(ok=False, error=str(e)), 400
     return jsonify(ok=True, approval_id=aid, approver=who["full_name"] or who["username"], method=method)
+
+
+def stock_shorts_for(db, raw, user=None):
+    """(shorts, loc, till, ref) for a cart as the till sends it: the products an administrator must approve selling
+    below zero (riyeser/stock_policy.py)."""
+    from .. import stock_policy as SP
+    from ..locations import till_location
+    user = user or g.user
+    m = SP.mode(db)
+    lines = build_sale_lines(db, raw.get("lines"))
+    till = valid_till(db, raw.get("till_id"))
+    loc = till_location(db, till)
+    shorts = [x for x in SP.short_lines(db, lines, loc) if not SP.allowed(x["item"], m)]
+    return shorts, loc, till, SP.fingerprint(shorts, loc, till, user["id"])
+
+
+def _approve_stock(db, d, reason, rules):
+    """An administrator's PIN (or card) lets this one cart sell below zero. Always typed, even by an administrator at
+    the till, and recorded."""
+    cart = d.get("cart") if isinstance(d.get("cart"), dict) else None
+    if not cart:
+        raise PostingError("Take payment again.")
+    shorts, loc, till, ref = stock_shorts_for(db, cart)
+    if not shorts:
+        raise PostingError("There is enough stock now. Take payment again.")
+    if ref != str(d.get("ref") or ""):
+        raise PostingError("The sale has changed since it was checked. Take payment again.")
+    try:
+        who, method = _find_approver(db, rules, d.get("pin"), d.get("card"), only=lambda u: u["role"] == "admin",
+                                     wrong="Only an administrator can let stock go below zero.")
+    except PostingError as e:
+        db.execute("INSERT INTO pos_auth_fails (user_id) VALUES (?)", (g.user["id"],))
+        audit(db, "pos_pin_failed", f"administrator approval for stock asked by {g.user['username']}")
+        db.commit()
+        left = MAX_FAILS - _fails(db, g.user["id"])
+        raise PostingError(f"{e} {left} tr{'y' if left == 1 else 'ies'} left." if left > 0 else
+                           f"{e} Too many wrong tries. Wait 5 minutes.")
+    aid = db.execute("INSERT INTO pos_approvals (action, ref, amount, reason, requested_by, approved_by, method,"
+                     " till_id, cart_hash, location_id) VALUES ('stock','cart',?,?,?,?,?,?,?,?)",
+                     (int(sum(x["want"] - max(x["have"], 0) for x in shorts) * 1000), reason, g.user["id"],
+                      who["id"], method, till, ref, loc)).lastrowid
+    audit(db, "pos_approval", f"stock below zero asked by {g.user['username']}, approved by"
+                              f" {who['full_name'] or who['username']} ({method}): {reason}")
+    db.commit()
+    return jsonify(ok=True, approval_id=aid, approver=who["full_name"] or who["username"], method=method)
+
+
+def stock_override(db, e, data, loc, till, source="Till sale"):
+    """The sale is short of stock that may not go below zero (e: StockShort with shorts). With a matching administrator
+    approval (one use, this cart, this till, this cashier, 10 minutes) the sale goes ahead and each product is recorded
+    in the override log; otherwise ApprovalNeeded tells the till to ask an administrator. Returns the approval id."""
+    from .. import stock_policy as SP
+    ref = SP.fingerprint(e.shorts, loc, till, g.user["id"])
+    a = db.execute("SELECT * FROM pos_approvals WHERE id=?", (opt_int(data.get("stock_approval_id")) or 0,)).fetchone()
+    fresh = a and datetime.strptime(a["created_at"], "%Y-%m-%d %H:%M:%S") >= datetime.now() - APPROVAL_TTL
+    ok = a and not a["used_at"] and fresh and a["action"] == "stock" and a["requested_by"] == g.user["id"] \
+        and a["cart_hash"] == ref and a["till_id"] == till
+    approver = ok and db.execute("SELECT role FROM users WHERE id=?", (a["approved_by"],)).fetchone()
+    if not ok or not approver or approver["role"] != "admin":
+        raise ApprovalNeeded(str(e), dict(action="stock", ref=ref, key="stock_approval_id", amount=0,
+                                          what="Sell below zero", title="An administrator must approve", who="administrator",
+                                          detail=str(e), need_pin=True, verb="Approve sale",
+                                          sub="An administrator types their PIN to let this one sale go below zero."))
+    db.execute("UPDATE pos_approvals SET used_at=? WHERE id=?", (_now(), a["id"]))
+    SP.record(db, e.shorts, loc, a["reason"], source, None, g.user["id"], a["approved_by"], a["id"])
+    return a["id"]
 
 
 @bp.route("/approvals", methods=["GET", "POST"])
@@ -288,20 +428,30 @@ def approvals():
     log = lst.fetch(db, "SELECT a.*, COALESCE(r.full_name, r.username) asker, COALESCE(m.full_name, m.username) approver"
                         " FROM pos_approvals a LEFT JOIN users r ON r.id=a.requested_by LEFT JOIN users m ON"
                         " m.id=a.approved_by")
+    from .. import pos_discounts as PD
+    from ..locations import stores
     return render_template("pos/approvals.html", rules=approval_rules(db), methods=METHOD_NAMES,
-                           people=approvers(db), log=log, can_change=can_change, lst=lst)
+                           people=approvers(db), log=log, can_change=can_change, lst=lst,
+                           policies=[dict(p, label=PD.policy_label(p)) for p in PD.policies(db)],
+                           role_names=PD.ROLE_NAMES, scopes=PD.SCOPES, stock_locations=stores(db),
+                           everyone=db.execute("SELECT id, COALESCE(full_name, username) name FROM users WHERE active=1"
+                                               " ORDER BY name").fetchall())
 
 
 def _save_approvals(db, f):
     if f.get("what") == "rules":
         rules = approval_rules(db)
+        amt = (f.get("discount_amount") or "").strip()
         rules.update(method=f.get("method") if f.get("method") in METHOD_NAMES else "either",
                      discount=bool(f.get("discount")), close=bool(f.get("close")),
-                     discount_limit=min(max(int(float(f.get("discount_limit") or 10)), 0), 100),
+                     discount_limit=min(max(float(f.get("discount_limit") or 10), 0), 100),
+                     discount_amount=max(to_cents(amt), 0) if amt else None,
                      close_limit=max(to_cents(f.get("close_limit") or "2"), 0))
         db.execute("UPDATE company SET pos_approval_rules=? WHERE id=1", (json.dumps(rules),))
         audit(db, "pos_approval_rules", json.dumps(rules))
         return "Manager approval settings saved."
+    if f.get("what") in ("policy_add", "policy_off"):
+        return _save_policy(db, f)
     uid = opt_int(f.get("user_id"))
     person = next((u for u in approvers(db) if u["id"] == uid), None)
     if not person:
@@ -335,6 +485,46 @@ def _save_approvals(db, f):
         audit(db, "pos_pin_removed", name)
         return f"{name}'s PIN is removed."
     raise PostingError("Nothing to save.")
+
+
+def _save_policy(db, f):
+    """Add or switch off a discount limit for a role, a person or a location (riyeser/pos_discounts.py)."""
+    from .. import pos_discounts as PD
+    if f.get("what") == "policy_off":
+        p = db.execute("SELECT * FROM pos_discount_policies WHERE id=? AND active=1", (opt_int(f.get("id")),)).fetchone()
+        if not p:
+            raise PostingError("That limit is no longer there.")
+        db.execute("UPDATE pos_discount_policies SET active=0 WHERE id=?", (p["id"],))
+        audit(db, "pos_discount_policy", f"removed #{p['id']}")
+        return "Limit removed."
+    scope = f.get("scope")
+    if scope not in PD.SCOPES:
+        raise PostingError("Choose who the limit is for.")
+    role = f.get("role") if scope == "role" else None
+    uid = opt_int(f.get("user_id")) if scope == "user" else None
+    loc = opt_int(f.get("location_id")) if scope == "location" else None
+    if scope == "role" and role not in PD.ROLE_NAMES:
+        raise PostingError("Choose a role.")
+    if scope == "user" and not db.execute("SELECT 1 FROM users WHERE id=? AND active=1", (uid,)).fetchone():
+        raise PostingError("Choose a person.")
+    if scope == "location" and not db.execute("SELECT 1 FROM stock_locations WHERE id=? AND kind='store'",
+                                              (loc,)).fetchone():
+        raise PostingError("Choose a location.")
+    try:
+        pct = float((f.get("max_pct") or "").strip().replace("%", ""))
+    except ValueError:
+        raise PostingError("Type the most % off allowed, from 0 to 100.")
+    if not 0 <= pct <= 100:
+        raise PostingError("Type the most % off allowed, from 0 to 100.")
+    amt = (f.get("max_amount") or "").strip()
+    amount = to_cents(amt) if amt else None
+    if amount is not None and amount < 0:
+        raise PostingError("The amount can't be below 0.")
+    pid = db.execute("INSERT INTO pos_discount_policies (scope, role, user_id, location_id, max_pct, max_amount,"
+                     " created_by) VALUES (?,?,?,?,?,?,?)", (scope, role, uid, loc, pct, amount, g.user["id"])).lastrowid
+    audit(db, "pos_discount_policy", f"added #{pid}: {scope} {role or uid or loc} {pct:g}%"
+                                     + (f" / {amount / 100:.2f}" if amount is not None else ""))
+    return "Limit saved. The strictest limit that applies to a person is the one used."
 
 
 def approval_ctx(db):
@@ -453,7 +643,10 @@ def shift_open():
     amt = to_cents(d.get("float") or "0")
     if amt < 0:
         return jsonify(ok=False, error="The float can't be negative."), 400
-    db.execute("INSERT INTO pos_shifts (till_id, opened_by, float_amount) VALUES (?,?,?)", (till, g.user["id"], amt))
+    shid = db.execute("INSERT INTO pos_shifts (till_id, opened_by, float_amount) VALUES (?,?,?)",
+                      (till, g.user["id"], amt)).lastrowid
+    from ..biz_time import restamp
+    restamp(db, "pos_shifts", shid, "opened_at")
     name = db.execute("SELECT name FROM pos_tills WHERE id=?", (till,)).fetchone()[0]
     audit(db, "pos_till_open", f"{name} float {amt / 100:.2f}")
     db.commit()
@@ -534,7 +727,7 @@ def _close(db, sh, f):
                 approval_id = self_approval(db, "close", sh["id"], variance, reason)
             else:
                 approval_id = use_approval(db, f.get("approval_id"), "close", sh["id"])["id"]
-    today = date.today().isoformat()
+    today = _biz_today(db)
     till = db.execute("SELECT name FROM pos_tills WHERE id=?", (sh["till_id"],)).fetchone()["name"]
     cash_acct = linked(db, "pos_cash")
     if variance:
@@ -555,10 +748,13 @@ def _close(db, sh, f):
     fig.update(counted=counted, variance=variance)
     db.execute("UPDATE pos_shifts SET status='closed', closed_by=?, closed_at=?, counts=?, counted=?, expected=?,"
                " variance=?, card_settlement=?, reason=?, approval_id=?, deposit=?, deposit_account_id=?, summary=?"
-               " WHERE id=?", (g.user["id"], _now(), json.dumps(counts), counted, fig["expected"], variance,
+               " WHERE id=?", (g.user["id"], _biz_stamp(db), json.dumps(counts), counted, fig["expected"], variance,
                                to_cents(settle) if settle else None, reason or None, approval_id,
                                deposit if bank else 0, bank, json.dumps(fig), sh["id"]))
     audit(db, "pos_till_close", f"{till}: counted {counted / 100:.2f}, expected {fig['expected'] / 100:.2f}")
+    from .. import multishop
+    multishop.on_till_close(db, sh["id"])   # multi-shop: "tills closed and balanced", and fresh stock figures
+    multishop.stock_snapshot(db)
     return sh["id"]
 
 
@@ -743,7 +939,13 @@ def setup():
             flash("Only an owner or administrator can change how the till is set up.", "error")
             return redirect(url_for("pos.setup"))
         f = request.form
-        mode = f.get("mode") if f.get("mode") in MODES else "retail"
+        from .. import pos_mode as PM
+        old_mode = PM.current(db)
+        mode = f.get("mode") if f.get("mode") in MODES else old_mode
+        why = PM.check_change(db, g.user, old_mode, mode, f.get("mode_reason"))
+        if why:     # 2.13.0: only an administrator, with a reason, open tables closed first (nothing is saved)
+            flash(why, "error")
+            return redirect(url_for("pos.setup"))
         allowed = {k for k, _, _ in MODES[mode]["features"]}
         try:
             saved = json.loads(db.execute("SELECT pos_features FROM company WHERE id=1").fetchone()[0] or "{}")
@@ -760,6 +962,9 @@ def setup():
             on = DEFAULT_ON[mode]  # (older form) a new business type starts from its sensible defaults
         else:
             on = {k for k in f.getlist("feature") if k in allowed}
+        if mode != old_mode:
+            _, old_on = pos_config(db)
+            PM.record(db, g.user, old_mode, mode, f.get("mode_reason"), PM.summary(MODES, old_mode, mode, old_on, on))
         saved[mode] = sorted(on)
         db.execute("UPDATE company SET pos_mode=?, pos_features=? WHERE id=1", (mode, json.dumps(saved)))
         from ..locations import stores, default_id
@@ -810,23 +1015,42 @@ def setup():
                  (set(saved[m]) if isinstance(saved, dict) and isinstance(saved.get(m), list) else DEFAULT_ON[m])
                  & {k for k, _, _ in MODES[m]["features"]}) for m in MODES}
     from ..locations import stores
-    from .. import pos_pins
+    from .. import pos_pins, stock_policy as SP, pos_mode as PM
     return render_template("pos/setup.html", modes=MODES, mode=mode, on=on, on_by=on_by, tills=_tills(db),
                            table_count=db.execute("SELECT COUNT(*) FROM pos_tables WHERE active=1").fetchone()[0],
                            promo_count=db.execute("SELECT COUNT(*) FROM pos_promotions WHERE active=1").fetchone()[0],
                            can_change=perms.can("setup", perms.FULL), stock_locations=stores(db),
                            pins=pos_pins.settings(db), lock_choices=pos_pins.LOCK_CHOICES,
-                           pin_people=len(pos_pins.cashiers(db)), pins_live=pos_pins.active(db))
+                           pin_people=len(pos_pins.cashiers(db)), pins_live=pos_pins.active(db),
+                           neg_mode=SP.mode(db), neg_modes=SP.MODES, is_admin=g.user["role"] == "admin",
+                           mode_history=PM.history(db), open_tables=PM.open_tables(db),
+                           summaries={m: PM.summary(MODES, mode, m, on, on_by[m]) for m in MODES})
+
+
+@bp.route("/setup/negative-stock", methods=["POST"])
+def negative_stock():
+    """Stock below zero: Block or Allow, for the whole business (administrators only; riyeser/stock_policy.py)."""
+    from .. import stock_policy as SP
+    db = get_db()
+    if g.user["role"] != "admin":
+        flash("Only an administrator can change this.", "error")
+        return redirect(url_for("pos.setup"))
+    try:
+        SP.set_mode(db, request.form.get("negative_stock"), g.user)
+    except ValueError as e:
+        flash(str(e), "error")
+        return redirect(url_for("pos.setup") + "#negStock")
+    db.commit()
+    flash("Saved: " + ("stock can't go below zero without an administrator." if SP.mode(db) == "block"
+                       else "products can be sold below zero unless the product says Never."), "ok")
+    return redirect(url_for("pos.setup") + "#negStock")
 
 
 @bp.route("/mode", methods=["POST"])
 def set_mode():
-    db = get_db()
-    mode = request.form.get("mode")
-    if mode in MODES and perms.can("setup", perms.FULL):
-        db.execute("UPDATE company SET pos_mode=? WHERE id=1", (mode,))
-        db.commit()
-    return redirect(url_for("pos.register"))
+    """2.13.0: the till can't switch its own business type (the owner's decision). It is changed in POS setup."""
+    flash("The till runs in the business type it is set to. An administrator can change it in POS setup.", "error")
+    return redirect(url_for("pos.setup"))
 
 
 # ------------------------------------------------------------ held orders (parked sales, tables, takeaway)
@@ -1071,7 +1295,7 @@ def build_sale_lines(db, raw):
         disc = min(max(float(l.get("discount_pct") or 0), 0), 100)
         note = str(l.get("note") or "").strip()[:120]
         lines.append(dict(item_id=item["id"], qty=qty, unit_price=_price_inc(item, item["rate"]),
-                          discount_pct=disc, tax_code_id=item["sale_tax_code_id"],
+                          discount_pct=disc, manual_pct=disc, tax_code_id=item["sale_tax_code_id"],
                           description=f"{item['name']} ({note})" if note else item["name"]))
     if not lines:
         raise PostingError("Add at least one item.")
@@ -1088,15 +1312,65 @@ def promo_time(at):
     return t if timedelta(minutes=-2) <= datetime.now() - t <= timedelta(minutes=15) else None
 
 
-def discount_approval(db, lines, data):
-    """A discount above the limit needs a manager (owners and managers approve their own)."""
+class ApprovalNeeded(PostingError):
+    """The sale needs a manager's approval first: info tells the till what to ask for (riyeser/pos_discounts.py)."""
+    def __init__(self, msg, info):
+        super().__init__(msg)
+        self.info = info
+
+
+def _covers(db, user, cart):
+    from .. import pos_discounts as PD
+    return PD.can_approve(db, user, cart["ev"], cart["loc"])
+
+
+def cart_discount(db, raw, user=None):
+    """The cashier's own discount on a cart as the till sends it ({lines, basket_discount_pct, promo_codes, promo_at,
+    till_id}): the priced lines, what it comes to, the limit that applies and the cart's fingerprint."""
+    from .. import pos_discounts as PD, pos_promos
+    from ..locations import till_location
+    user = user or g.user
+    lines = build_sale_lines(db, raw.get("lines"))
+    till = valid_till(db, raw.get("till_id"))
+    loc = till_location(db, till)
+    used = pos_promos.apply(db, lines, raw.get("promo_codes") or (), promo_time(raw.get("promo_at")))
+    basket = PD.clean_pct(raw.get("basket_discount_pct"))
+    PD.apply_basket(lines, basket)
+    ev = PD.evaluate(lines)
+    limit = PD.strictest(PD.limits_for(db, user, loc))
+    return dict(lines=lines, ev=ev, limit=limit, promo_used=used, why=PD.over(ev, limit) if ev["cents"] else None, till=till, loc=loc,
+                hash=PD.fingerprint(raw.get("lines"), basket, raw.get("promo_codes"), till, user["id"], ev))
+
+
+def discount_approval(db, cart, data):
+    """The cashier's own discounts (each line and the whole sale, added up properly) against the strictest limit that
+    applies to them. Over it, the sale needs an approval made for this exact cart, till and cashier, used once.
+    Returns the approval's id (or None)."""
+    ev = cart["ev"]
     rules = approval_rules(db)
-    top = max(l["discount_pct"] for l in lines)
-    if rules["discount"] and top > rules["discount_limit"]:
-        if self_approves():
-            return self_approval(db, "discount", "sale", round(top), "Discount at the till")
-        return use_approval(db, data.get("approval_id"), "discount", min_amount=round(top))["id"]
-    return None
+    if not cart["why"]:
+        top = max(ev["line_pct"], ev["basket_pct"])
+        if ev["cents"] and rules["discount"] and top > rules["discount_limit"] and self_approves():
+            # a manager's own big discount: no approval needed, but it is still in the override log
+            aid = self_approval(db, "discount", "sale", ev["cents"], str(data.get("discount_reason") or "")[:120]
+                                or "Discount at the till")
+            db.execute("UPDATE pos_approvals SET cart_hash=?, policy=?, pct=?, original_total=?, final_total=?,"
+                       " till_id=?, location_id=? WHERE id=?", (cart["hash"], cart["limit"]["label"], top,
+                                                                ev["original"], ev["final"], cart["till"],
+                                                                cart["loc"], aid))
+            return aid
+        return None
+    a = db.execute("SELECT * FROM pos_approvals WHERE id=?", (opt_int(data.get("approval_id")) or 0,)).fetchone()
+    fresh = a and datetime.strptime(a["created_at"], "%Y-%m-%d %H:%M:%S") >= datetime.now() - APPROVAL_TTL
+    if not a or a["used_at"] or not fresh or a["action"] != "discount" or a["requested_by"] != g.user["id"] \
+            or a["cart_hash"] != cart["hash"] or a["till_id"] != cart["till"] or a["amount"] != ev["cents"]:
+        top = max(ev["line_pct"], ev["basket_pct"])
+        raise ApprovalNeeded(
+            "This discount needs a manager's approval. Please ask a manager.",
+            dict(action="discount", ref=cart["hash"], amount=ev["cents"], what=f"Discount of {top:.2f}%".replace(".00%", "%"),
+                 detail=cart["why"][0].upper() + cart["why"][1:], need_pin=True))
+    db.execute("UPDATE pos_approvals SET used_at=? WHERE id=?", (_now(), a["id"]))
+    return a["id"]
 
 
 def valid_till(db, till):
@@ -1173,19 +1447,24 @@ def sale():
         from ..locations import till_location
         loc = till_location(db, till)  # the stock comes off the till's location
         from ..ledger import check_stock, StockShort
+        stock_ok = None
         try:
             check_stock(db, lines, bool(data.get("sell_anyway")), location_id=loc)  # S25
         except StockShort as e:
-            return jsonify(ok=False, error=str(e), confirm_stock=e.confirm,
-                           confirm_key="sell_anyway" if e.confirm else None), 409
+            if not e.shorts:          # not reached since 2.13.0 (every file blocks or allows; no "Sell anyway?")
+                return jsonify(ok=False, error=str(e), confirm_stock=e.confirm,
+                               confirm_key="sell_anyway" if e.confirm else None), 409
+            stock_ok = stock_override(db, e, data, loc, till)   # 2.13.0: only an administrator, for this sale
         big = max(l["qty"] for l in lines)
         if big > BIG_QTY and not data.get("confirm_big"):
             return jsonify(ok=False, error=f"{big:g} of one item is a lot. Is that right?", confirm_key="confirm_big"), 409
-        disc_approval = discount_approval(db, lines, data)
         from .. import pos_promos
-        promo_used = pos_promos.apply(db, lines, data.get("promo_codes") or (), promo_time(data.get("promo_at")))
+        cart = cart_discount(db, dict(data, till_id=till))
+        lines = cart["lines"]          # priced: promotions, then the basket %, each line's own discount kept
+        promo_used = cart["promo_used"]
+        disc_approval = discount_approval(db, cart, data)
         cid = opt_int(data.get("customer_id")) or walk_in_customer(db)
-        today = date.today().isoformat()
+        today = _biz_today(db)
         doc_id = save_document(db, "sale", dict(contact_id=cid, date=today, due_date=today, tax_inclusive=True,
                                                 reference=sale_reference(data), notes=(data.get("note") or "")[:200],
                                                 location_id=loc),
@@ -1244,6 +1523,8 @@ def sale():
                          " till_id, shift_id, checkout_ref) VALUES (?,?,?,?,?,?,?,?)",
                          (doc_id, method, tendered, change, g.user["id"], till,
                           shift["id"] if shift else None, checkout)).lastrowid
+        from ..biz_time import restamp
+        restamp(db, "pos_sales", sid)   # its time in business time (the hourly chart, the day it counts on)
         number = db.execute("SELECT number FROM documents WHERE id=?", (doc_id,)).fetchone()[0]
         if exchanged:
             db.execute("UPDATE pos_sales SET exchanged_from=? WHERE id=?", (exchanged["sale_id"], sid))
@@ -1254,11 +1535,16 @@ def sale():
         db.execute("UPDATE pos_sales SET payment_id=? WHERE id=?", (first_pid, sid))
         if disc_approval:
             db.execute("UPDATE pos_approvals SET ref=? WHERE id=?", (f"sale {sid}", disc_approval))
+        if stock_ok:
+            db.execute("UPDATE pos_approvals SET ref=? WHERE id=?", (f"sale {sid}", stock_ok))
+            db.execute("UPDATE stock_overrides SET ref=? WHERE approval_id=?", (number, stock_ok))
         oid = opt_int(data.get("order_id"))
         if oid:
             db.execute("UPDATE pos_orders SET status='paid', sale_id=?, updated_at=datetime('now','localtime')"
                        " WHERE id=? AND status='open'", (sid, oid))
         audit(db, "pos_sale", f"#{sid} {method}")
+        from .. import multishop
+        multishop.on_sale(db, sid)   # multi-shop: its event, in this same transaction (nothing when not a shop file)
         db.commit()
     except sqlite3.IntegrityError:  # another request finished this same sale a moment ago
         db.rollback()
@@ -1266,6 +1552,9 @@ def sale():
         if done:
             return _sale_reply(db, done["id"], repeat=True)
         return jsonify(ok=False, error="Could not complete the sale."), 400
+    except ApprovalNeeded as e:
+        db.rollback()
+        return jsonify(ok=False, error=str(e), approval=e.info), 400
     except (PostingError, ValueError, KeyError, TypeError) as e:
         db.rollback()
         return jsonify(ok=False, error=str(e) or "Could not complete the sale."), 400
@@ -1457,7 +1746,7 @@ def day_extras(db, day):
 @bp.route("/sales")
 def sales():
     db = get_db()
-    day = request.args.get("date") or date.today().isoformat()
+    day = request.args.get("date") or _biz_today(db)
     mode, features = pos_config(db)
     try:
         d = date.fromisoformat(day)
@@ -1489,7 +1778,7 @@ def sales_history():
         Col("refunded", "Refunded", "num")],
         sort="created_at", dir="desc", date_col="date", search=("number", "cname"), search_hint="Receipt or customer",
         choices=choices, noun="sales"))
-    rows = lst.fetch(db, "SELECT p.id, p.document_id, p.method, p.voided, p.created_at, p.till_id, d.number, d.date,"
+    rows = lst.fetch(db, "SELECT p.id, p.document_id, p.method, p.voided, p.void_reason, p.created_at, p.till_id, d.number, d.date,"
                          " d.total, d.tax_total, c.name cname, t.name till_name,"
                          " COALESCE((SELECT SUM(amount) FROM pos_refunds f WHERE f.sale_id=p.id), 0) refunded"
                          " FROM pos_sales p JOIN documents d ON d.id=p.document_id JOIN contacts c ON c.id=d.contact_id"
@@ -1510,9 +1799,9 @@ def void(sid):
         raise PostingError("This sale is already voided.")
     if db.execute("SELECT 1 FROM pos_refunds WHERE sale_id=?", (sid,)).fetchone():
         raise PostingError("Part of this sale was refunded, so it can't be voided. Refund the rest instead.")
-    reason = (request.form.get("reason") or "").strip()[:120]
-    if self_approves():
-        self_approval(db, "void", sid, s["total"], reason or "Voided by manager")
+    if self_approves():   # 2.14.1: a reason every time, also for a manager voiding their own
+        reason = clean_reason(request.form.get("reason"), "voiding the sale")
+        self_approval(db, "void", sid, s["total"], reason)
     else:
         reason = use_approval(db, request.form.get("approval_id"), "void", sid)["reason"]
     if db.execute("SELECT 1 FROM pos_terminal_txns WHERE sale_id=? AND kind='payment' AND status='approved'",
@@ -1523,8 +1812,11 @@ def void(sid):
     for pid in pids or ([s["payment_id"]] if s["payment_id"] else []):  # a free sale (M28) has no payment
         void_payment(db, pid)
     void_document(db, s["document_id"])
-    db.execute("UPDATE pos_sales SET voided=1 WHERE id=?", (sid,))
-    audit(db, "pos_void", f"#{sid}: {reason}")
+    db.execute("UPDATE pos_sales SET voided=1, void_reason=?, voided_at=?, voided_by=? WHERE id=?",
+               (reason, _now(), g.user["id"], sid))
+    audit(db, "pos_void", f"#{sid} {s['number']} by {g.user['username']}: {reason}")
+    from .. import multishop
+    multishop.on_void(db, sid)
     flash(f"Sale {s['number']} voided: stock returned and the takings reversed.", "ok")
     return redirect(url_for("pos.sales", date=s["date"]))
 
@@ -1638,12 +1930,13 @@ def refund_lines(db, s, d, method, till, exchange=False):
         if not x or x["kind"] != "refund" or x["status"] != "approved" or x["refund_id"] or x["amount"] != total:
             raise PostingError("The card machine hasn't approved this refund (or it is already recorded).")
     reason = str(d.get("reason") or "").strip()[:120]
-    if self_approves():
-        appr = self_approval(db, "refund", sid, total, reason or ("Exchange" if exchange else "Refund by manager"))
+    if self_approves():   # 2.14.1: a refund needs a reason too (an exchange is its own reason)
+        reason = clean_reason(reason or ("Exchange" if exchange else ""), "the refund")
+        appr = self_approval(db, "refund", sid, total, reason)
     else:
         a = use_approval(db, d.get("approval_id"), "refund", sid)
         appr, reason = a["id"], a["reason"]
-    today = date.today().isoformat()
+    today = _biz_today(db)
     if method == "credit":
         from .pos_credit import credit_account
         pay_to = credit_account(db)
@@ -1663,7 +1956,8 @@ def refund_lines(db, s, d, method, till, exchange=False):
             continue
         mv = db.execute("SELECT unit_cost FROM stock_movements WHERE source_type='invoice' AND source_id=? AND"
                         " item_id=? ORDER BY id LIMIT 1", (s["document_id"], item["id"])).fetchone()
-        cost = mv["unit_cost"] if mv else item["avg_cost"]
+        # the cost the line was sold at (kept on the line from 2.13.0; its stock movement before that)
+        cost = l["unit_cost"] if l["unit_cost"] is not None else mv["unit_cost"] if mv else item["avg_cost"]
         amt = round_cents(cost * q)
         if faulty:
             # faulty: it never goes back on the shelf. Its cost moves from cost of sales to stock written off.
@@ -1688,6 +1982,8 @@ def refund_lines(db, s, d, method, till, exchange=False):
                      (sid, eid, method, total, tax, json.dumps({str(k): v for k, v in want.items()}), reason,
                       g.user["id"], appr, shift["id"] if shift else None,
                       json.dumps(written_off) if written_off else None)).lastrowid
+    from ..biz_time import restamp
+    restamp(db, "pos_refunds", rid)
     if txn_id:
         try:
             T.claim_for_refund(db, txn_id, rid, sid, total)
@@ -1700,6 +1996,8 @@ def refund_lines(db, s, d, method, till, exchange=False):
     audit(db, "pos_exchange_return" if exchange else "pos_refund",
           f"{s['number']} {total / 100:.2f} {method}: {reason}" + (f" (faulty, not restocked: {len(written_off)})"
                                                                      if written_off else ""))
+    from .. import multishop
+    multishop.on_refund(db, rid, "refund")
     return dict(refund_id=rid, amount=total, tax=tax, written_off=written_off, voucher=voucher)
 
 

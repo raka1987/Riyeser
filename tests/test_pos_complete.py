@@ -284,7 +284,8 @@ def test_sales_take_stock_from_the_tills_location_and_a_variant_sold_out_there_i
     with s["app"].app_context():
         db = get_db()
         nm = variant(db, s["tee"], "Navy", "M")
-        db.execute("UPDATE items SET block_oversell=1 WHERE id=?", (nm["id"],))
+        db.execute("UPDATE items SET block_oversell=1, allow_negative=0 WHERE id=?", (nm["id"],))
+        db.execute("UPDATE items SET allow_negative=1 WHERE id=?", (s["tea"],))   # 2.13.0: tea may go below zero
         db.commit()
     buy(s, nm["id"], 5, 1200)                      # 5 at Main
     branch = add_location(s, "Beach Kiosk")
@@ -295,11 +296,9 @@ def test_sales_take_stock_from_the_tills_location_and_a_variant_sold_out_there_i
         assert db.execute("SELECT location_id FROM pos_tills WHERE id=?", (kiosk,)).fetchone()[0] == branch
     # sold out at the kiosk (all 5 are at Main): refused there, even though the shop has 5
     r = c.post("/pos/sale", json={"method": "card", "till_id": kiosk, "lines": [{"item_id": nm["id"], "qty": 1}]})
-    assert r.status_code == 409 and "Beach Kiosk" in r.get_json()["error"] and not r.get_json()["confirm_stock"]
-    # tea isn't blocked: the till asks first, and selling anyway takes it below 0 at the kiosk only
-    r = c.post("/pos/sale", json={"method": "card", "till_id": kiosk, "lines": [{"item_id": s["tea"], "qty": 2}]})
-    assert r.status_code == 409 and r.get_json()["confirm_key"] == "sell_anyway"
-    r = c.post("/pos/sale", json={"method": "card", "till_id": kiosk, "sell_anyway": True,
+    assert r.status_code == 400 and "Beach Kiosk" in r.get_json()["error"] and r.get_json()["approval"]["action"] == "stock"
+    # tea is allowed below zero: it sells without asking, and only the kiosk goes below 0
+    r = c.post("/pos/sale", json={"method": "card", "till_id": kiosk,
                                   "lines": [{"item_id": s["tea"], "qty": 2}]}).get_json()
     assert r["ok"]
     # at the main till it sells, from Main
@@ -346,7 +345,7 @@ def test_transfer_draft_sent_part_received_then_closed_keeps_inventory_value(sho
     c.post(f"/inventory/transfers/{t['id']}/send", data={"_once": "send-1"})   # sent twice: once
     with s["app"].app_context():
         db = get_db()
-        assert db.execute("SELECT status FROM stock_transfers").fetchone()[0] == "sent"
+        assert db.execute("SELECT status FROM stock_transfers").fetchone()[0] == "dispatched"   # 2.13.0 (was Sent)
         assert LOC.qty_at(db, s["tea"], main) == 12 and LOC.qty_at(db, s["tea"], LOC.transit_id(db)) == 8
         assert LOC.qty_at(db, s["tea"], branch) == 0
         line = db.execute("SELECT id FROM stock_transfer_lines").fetchone()[0]
@@ -363,11 +362,12 @@ def test_transfer_draft_sent_part_received_then_closed_keeps_inventory_value(sho
     c.post(f"/inventory/transfers/{t['id']}/receive", data={f"recv_{line}": "4"})
     with s["app"].app_context():
         assert LOC.qty_at(get_db(), s["tea"], branch) == 5
-    # close it: the 3 that didn't arrive go back to Main
+    # reconcile it: the 3 that didn't arrive go back to Main (2.13.0: then it is closed)
     c.post(f"/inventory/transfers/{t['id']}/return")
+    c.post(f"/inventory/transfers/{t['id']}/close")
     with s["app"].app_context():
         db = get_db()
-        assert db.execute("SELECT status FROM stock_transfers").fetchone()[0] == "received"
+        assert db.execute("SELECT status FROM stock_transfers").fetchone()[0] == "closed"
         assert (LOC.qty_at(db, s["tea"], main), LOC.qty_at(db, s["tea"], branch)) == (15, 5)
         assert LOC.qty_at(db, s["tea"], LOC.transit_id(db)) == 0
         assert db.execute("SELECT qty_on_hand FROM items WHERE id=?", (s["tea"],)).fetchone()[0] == 20
@@ -420,13 +420,15 @@ def test_refund_and_void_put_stock_back_where_it_was_sold(shop):
     with s["app"].app_context():
         db = get_db()
         kiosk = db.execute("SELECT id FROM pos_tills WHERE name='Kiosk till'").fetchone()["id"]
+        db.execute("UPDATE items SET allow_negative=1 WHERE id=?", (s["tea"],))   # 2.13.0: tea may go below zero
+        db.commit()
     r = c.post("/pos/sale", json={"method": "card", "till_id": kiosk, "sell_anyway": True,
                                   "lines": [{"item_id": s["tea"], "qty": 3}]}).get_json()
     with s["app"].app_context():
         db = get_db()
         lid = db.execute("SELECT id FROM document_lines WHERE document_id=(SELECT document_id FROM pos_sales WHERE"
                          " id=?)", (r["sale_id"],)).fetchone()[0]
-    assert c.post(f"/pos/sale/{r['sale_id']}/refund", json={"lines": {str(lid): 1}, "method": "card"}).get_json()["ok"]
+    assert c.post(f"/pos/sale/{r['sale_id']}/refund", json={"reason": "Faulty item", "lines": {str(lid): 1}, "method": "card"}).get_json()["ok"]
     r2 = c.post("/pos/sale", json={"method": "card", "till_id": kiosk, "sell_anyway": True,
                                    "lines": [{"item_id": s["tea"], "qty": 1}]}).get_json()
     c.post(f"/pos/sale/{r2['sale_id']}/void", data={"reason": "test"})
@@ -611,7 +613,7 @@ def test_drawer_pulse_is_sent_once_per_cash_sale(shop):
         sid = db.execute("SELECT id FROM pos_sales ORDER BY id LIMIT 1").fetchone()[0]
         lid = db.execute("SELECT id FROM document_lines WHERE document_id=(SELECT document_id FROM pos_sales WHERE"
                          " id=?)", (sid,)).fetchone()[0]
-    rf = c.post(f"/pos/sale/{sid}/refund", json={"lines": {str(lid): 1}, "method": "cash", "till_id": t}).get_json()
+    rf = c.post(f"/pos/sale/{sid}/refund", json={"reason": "Faulty item", "lines": {str(lid): 1}, "method": "cash", "till_id": t}).get_json()
     assert rf["ok"] and rf["drawer_opened"] and pr.pulses() == 2
     with s["app"].app_context():
         db = get_db()
@@ -773,7 +775,8 @@ def test_kds_pairing_gives_a_device_the_tickets_and_nothing_else(shop):
 
 def test_kds_pairing_code_stops_after_wrong_tries(shop):
     s, c = shop, shop["c"]
-    c.post("/pos/kitchen", data={"what": "pair"})
+    c.post("/pos/setup", data={"mode": "restaurant", "mode_changed": "1", "mode_reason": "Synthetic test"})
+    c.post("/pos/kitchen", data={"what": "pair"})     # (2.13.0: the kitchen is refused in Retail)
     with s["app"].app_context():
         from riyeser.views.kds import settings
         code = settings(get_db())["pair_code"]

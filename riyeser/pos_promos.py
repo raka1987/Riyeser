@@ -176,6 +176,9 @@ def apply(db, lines, codes=(), now=None):
             l["discount_pct"] = min(max(float(x["promo"]["pct"]), 0), 100) if plain else \
                 discount_pct(l["qty"], l["unit_price"], x["total"])
             l["promo_applied"] = True
+            if x["promo"] and "manual_pct" in l:
+                l["manual_pct"] = 0          # the promotion took more off, so the cashier's own discount isn't used
+        l["promo_off"] = (x["promo"]["saved"] if x["promo"] else 0) + x["sale_share"]   # cents the promotions took
         if x["promo"]:
             used.append((n, x["promo"]["id"], x["promo"]["name"], x["promo"]["saved"], False))
         if x["sale_share"]:

@@ -2,22 +2,37 @@
 import base64
 import binascii
 
-from flask import Blueprint, render_template, request, redirect, url_for, flash, abort
+from flask import Blueprint, render_template, request, redirect, url_for, flash, abort, g
 
 from ..db import get_db, to_cents, audit, linked
+from ..biz_time import today_iso as _today
+from .. import perms
 from ..ledger import stock_adjust
 from . import lookups, opt_int, opt_float, guarded, once
 
 bp = Blueprint("inventory", __name__, url_prefix="/inventory")
 
 
-def items_spec(categories):
+@bp.app_template_global()
+def sees_admin_fields():
+    """Cost, supplier, reorder levels and accounts on product pages: administrators only (riyeser/product_admin.py)."""
+    from ..product_admin import sees_admin_fields as _sees
+    try:
+        return _sees()
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def items_spec(categories, admin=True):
     from ..listing import ListSpec, Col, Choice
-    return ListSpec("items", [
-        Col("sku", "SKU", "code"), Col("name", "Name"), Col("category", "Category"), Col("type", "Type"),
-        Col("qty_on_hand", "On hand", "num", sql="CASE WHEN is_inventoried THEN qty_on_hand END"),
-        Col("avg_cost", "Avg cost", "num", sql="CASE WHEN is_inventoried THEN avg_cost END"),
-        Col("sell_price", "Sell price", "num"), Col("value", "Value", "num")],
+    cols = [Col("sku", "SKU", "code"), Col("name", "Name"), Col("category", "Category"), Col("type", "Type"),
+            Col("qty_on_hand", "On hand", "num", sql="CASE WHEN is_inventoried THEN qty_on_hand END")]
+    if admin:   # 2.13.0: what a product cost is for administrators only (riyeser/product_admin.py)
+        cols.append(Col("avg_cost", "Avg cost", "num", sql="CASE WHEN is_inventoried THEN avg_cost END"))
+    cols.append(Col("sell_price", "Sell price", "num"))
+    if admin:
+        cols.append(Col("value", "Value", "num"))
+    return ListSpec("items", cols,
         sort="sku", search=("sku", "name", "category", "barcodes", "description"), search_hint="SKU, name, category or barcode",
         lead="active DESC", tiebreak="sku", noun="items", choices=[
             Choice("cat", "Category", [(c, c) for c in categories] + [("-", "(No category)")],
@@ -34,10 +49,13 @@ def index():
     from ..listing import from_request
     cats = [r[0] for r in db.execute("SELECT DISTINCT category FROM items WHERE COALESCE(category,'')<>''"
                                      " ORDER BY category COLLATE NOCASE")]
-    lst = from_request(items_spec(cats))
+    from ..product_admin import sees_admin_fields as admin
+    lst = from_request(items_spec(cats, admin()))
     rows = lst.fetch(db, "SELECT *, CASE WHEN is_inventoried THEN 'Stock' ELSE 'Non-stock' END type,"
-                         " CASE WHEN is_inventoried THEN qty_on_hand*avg_cost END value FROM items", sums=("value",))
-    return render_template("inventory/index.html", rows=rows, q=lst.q, value=lst.sums["value"], lst=lst)
+                         " CASE WHEN is_inventoried THEN qty_on_hand*avg_cost END value FROM items",
+                     sums=("value",) if admin() else ())
+    return render_template("inventory/index.html", rows=rows, q=lst.q, value=lst.sums.get("value") if admin() else None,
+                           lst=lst, admin=admin())
 
 
 @bp.route("/new", methods=["GET", "POST"])
@@ -57,8 +75,9 @@ def edit(iid=None):
         vflags = _flags(item)
     prefill = None if item else (request.args.get("barcode") or "").strip()[:64] or None  # "add a product" from a scan
     lk = lookups(db)
+    from ..product_admin import ITEM_TYPES
     return render_template("inventory/edit.html", item=item, defaults=defaults, categories=cats, has_photo=has_photo,
-                           suppliers=suppliers, vflags=vflags, prefill_barcode=prefill, **lk,
+                           suppliers=suppliers, vflags=vflags, prefill_barcode=prefill, item_types=ITEM_TYPES, **lk,
                            **_account_choices(lk["accounts"], item, defaults))
 
 
@@ -97,6 +116,23 @@ def _save(iid):
     f = request.form
     if not f.get("sku", "").strip() or not f.get("name", "").strip():
         raise ValueError("SKU and name are required.")
+    from ..product_admin import sees_admin_fields, ADMIN_COLUMNS
+    if not sees_admin_fields():
+        # 2.13.0: cost, supplier, reorder levels and accounts are for administrators only. Whatever is sent for them
+        # is ignored: an existing product keeps its own, a new one starts from the business's defaults.
+        old = db.execute("SELECT * FROM items WHERE id=?", (iid,)).fetchone() if iid else None
+        f = f.copy()
+        for k in ADMIN_COLUMNS + ("opening_qty", "opening_cost"):
+            f.pop(k, None)
+        if old:
+            for k in ADMIN_COLUMNS:
+                v = old[k]
+                f[k] = "" if v is None else (f"{v / 100:.2f}" if k == "buy_price" else (f"{v:g}" if isinstance(v, float) else str(v)))
+        else:
+            f["income_account_id"] = str(linked(db, "default_income") or "")
+            f["expense_account_id"] = str(linked(db, "cogs") or "")
+            f["asset_account_id"] = str(linked(db, "inventory") or "")
+            f["reorder_level"], f["buy_price"] = "0", "0"
     inv = 1 if f.get("is_inventoried") else 0
     vals = (f["sku"].strip(), f["name"].strip(), f.get("description"), 1 if f.get("is_sold") else 0,
             1 if f.get("is_bought") else 0, inv, to_cents(f.get("sell_price")), to_cents(f.get("buy_price")),
@@ -126,14 +162,22 @@ def _save(iid):
                          to_cents(f.get("opening_cost") or f.get("buy_price")), "Opening stock",
                          account_id=linked(db, "historical_balancing"))
     codes = ",".join(dict.fromkeys(c.strip() for c in (f.get("barcodes") or "").replace("\n", ",").split(",") if c.strip()))
-    db.execute("UPDATE items SET category=?, pos_favourite=?, block_oversell=?, barcodes=? WHERE id=?",
-               ((f.get("category") or "").strip() or None, 1 if f.get("pos_favourite") else 0,
-                1 if f.get("block_oversell") else 0, codes or None, iid))
+    from .variants import _barcode_owner
+    for c in codes.split(",") if codes else []:      # 2.13.0 (POS-05): a barcode belongs to one product only
+        other = _barcode_owner(db, c, iid or 0)
+        if other:
+            raise ValueError(f"Barcode {c} is already on {other}. Each barcode must belong to one product.")
+    db.execute("UPDATE items SET category=?, pos_favourite=?, barcodes=? WHERE id=?",
+               ((f.get("category") or "").strip() or None, 1 if f.get("pos_favourite") else 0, codes or None, iid))
+    _save_negative(db, iid, f)
     up_to = opt_float(f.get("reorder_up_to"))
     if up_to is not None and up_to < 0:
         raise ValueError("\"Reorder up to\" can't be below 0.")
-    db.execute("UPDATE items SET reorder_up_to=?, supplier_id=? WHERE id=?",
-               (up_to or None, opt_int(f.get("supplier_id")), iid))
+    item_type = (f.get("item_type") or "").strip()
+    from ..product_admin import ITEM_TYPES
+    db.execute("UPDATE items SET reorder_up_to=?, supplier_id=?, supplier_code=?, item_type=? WHERE id=?",
+               (up_to or None, opt_int(f.get("supplier_id")), (f.get("supplier_code") or "").strip()[:40] or None,
+                item_type if item_type in ITEM_TYPES and item_type else None, iid))
     from .variants import propagate
     propagate(db, iid)  # a product with variants: they follow its category, accounts, tax and name
     _save_photo(db, iid, f)
@@ -147,6 +191,17 @@ def _save(iid):
 
 PHOTO_TYPES = {"image/jpeg", "image/png", "image/webp"}
 MAX_PHOTO = 1_500_000  # bytes, after the browser has shrunk it
+
+
+def _save_negative(db, iid, f):
+    """Selling below zero (2.13.0, riyeser/stock_policy.py): only an administrator changes it."""
+    if g.user["role"] != "admin" or "allow_negative" not in f:
+        return
+    v = {"": None, "1": 1, "0": 0}.get(f.get("allow_negative"), None)
+    old = db.execute("SELECT allow_negative FROM items WHERE id=?", (iid,)).fetchone()[0]
+    db.execute("UPDATE items SET allow_negative=?, block_oversell=? WHERE id=?", (v, 1 if v == 0 else 0, iid))
+    if old != v:
+        audit(db, "stock_negative_item", f"item {iid}: {old} -> {v}")
 
 
 def _save_photo(db, iid, f):
@@ -190,7 +245,8 @@ def adjust(iid):
     qty = opt_float(f.get("qty"))
     if not qty:
         raise ValueError("Enter a quantity change (e.g. -2 or 5).")
-    cost = to_cents(f["unit_cost"]) if f.get("unit_cost") else None
+    from ..product_admin import sees_admin_fields
+    cost = to_cents(f["unit_cost"]) if f.get("unit_cost") and sees_admin_fields() else None   # else at average cost
     stock_adjust(get_db(), iid, f["date"], qty, cost, f.get("memo") or "Inventory adjustment",
                  account_id=opt_int(f.get("account_id")))
     flash("Stock adjusted.", "ok")
@@ -199,18 +255,21 @@ def adjust(iid):
 
 @bp.route("/count", methods=["GET", "POST"])
 def count():
-    """Stocktake: enter counted quantities, post the differences. With more than one location, it's the count at
-    one location (chosen at the top), compared with what Riyeser has there."""
+    """Stocktake: a count at one location (with more than one, chosen at the top). Opening the page starts the count:
+    what's there now is remembered, so sales during the count still count (riyeser/stocktake.py)."""
     db = get_db()
-    from .. import locations as LOC
+    from .. import locations as LOC, stocktake as ST
     locs = LOC.stores(db) if LOC.several(db) else []
     loc = LOC.store_id(db, opt_int(request.values.get("loc"))) if locs else None
-    here = LOC.levels(db, loc) if loc else None
-    items = [dict(i, qty_on_hand=here.get(i["id"], 0)) if here is not None else i for i in db.execute(
-        "SELECT * FROM items WHERE is_inventoried=1 AND active=1 ORDER BY sku").fetchall()]
+    items = db.execute("SELECT * FROM items WHERE is_inventoried=1 AND active=1 ORDER BY sku").fetchall()
     if request.method == "POST":
         return _save_count(items, loc)
-    return render_template("inventory/count.html", items=items, locations=locs, loc=loc,
+    st = ST.start(db, loc, g.user)
+    db.commit()
+    items = [dict(i, qty_on_hand=ST.expected(db, st, i["id"])) for i in items]
+    return render_template("inventory/count.html", items=items, locations=locs, loc=loc, st=st, reasons=ST.REASONS,
+                           can_approve=perms.can("stock", perms.FULL),
+                           waiting=db.execute("SELECT COUNT(*) FROM stocktakes WHERE status='submitted'").fetchone()[0],
                            loc_name=LOC.name_of(db, loc) if loc else None, **lookups(db))
 
 
@@ -218,9 +277,19 @@ def count():
 @once
 def _save_count(items, loc=None):
     db = get_db()
-    n = 0
+    from .. import locations as LOC, stocktake as ST
+    f = request.form
+    sid = opt_int(f.get("stocktake_id"))
+    st = ST.get(db, sid) if sid else None
+    if st and st["status"] != "counting":
+        raise ValueError("This count has already been sent. Open Stocktake again to start a new one.")
+    if st and st["location_id"] != LOC.resolve(db, loc):
+        raise ValueError("This count was started at another location. Open Stocktake again.")
+    if not st:
+        st = ST.start(db, loc, g.user)      # (no count started on screen: it starts now)
+    counts, reasons = {}, {}
     for it in items:
-        v = request.form.get(f"count_{it['id']}", "").strip()
+        v = f.get(f"count_{it['id']}", "").strip()
         if v == "":
             continue
         try:
@@ -229,18 +298,68 @@ def _save_count(items, loc=None):
             raise ValueError(f"Count for {it['sku']} must be a number.")  # M14
         if counted < 0:
             raise ValueError(f"{it['sku']}: a count can't be below 0.")  # F13
-        diff = round(counted - it["qty_on_hand"], 4)
-        if diff:
-            from .. import locations as LOC
-            stock_adjust(db, it["id"], request.form["date"], diff, None,
-                         f"Stocktake at {LOC.name_of(db, loc)}" if loc else "Stocktake", location_id=loc)
-            n += 1
-    from ..ledger import settle_stock_rounding
-    settle_stock_rounding(db, request.form["date"], "stocktake")   # a stocktake also clears leftover cents
-    flash(f"Stocktake posted: {n} adjustments." if n else "Stocktake done: every count matched.", "ok")
-    return redirect(url_for("inventory.index"))
+        counts[it["id"]] = counted
+        reasons[it["id"]] = f.get(f"reason_{it['id']}")
+    ST.submit(db, st["id"], counts, g.user, scope=f.get("scope") or "partial", day=f.get("date") or _today(db),
+              reasons=reasons)
+    if perms.can("stock", perms.FULL):
+        n = ST.approve(db, st["id"], g.user)
+        flash(f"Stocktake posted: {n} adjustments." if n else "Stocktake done: every count matched.", "ok")
+        return redirect(url_for("inventory.index"))
+    flash("Stocktake sent for approval. The stock changes once someone with Full access to Stock approves it.", "ok")
+    return redirect(url_for("inventory.stocktake_view", sid=st["id"]))
+
+
+@bp.route("/stocktakes")
+def stocktakes():
+    db = get_db()
+    from .. import stocktake as ST
+    rows = db.execute("SELECT s.*, l.name location, (SELECT COUNT(*) FROM stocktake_lines x WHERE x.stocktake_id=s.id)"
+                      " n, (SELECT COALESCE(SUM(variance),0) FROM stocktake_lines x WHERE x.stocktake_id=s.id) var,"
+                      " COALESCE(u.full_name, u.username) who FROM stocktakes s LEFT JOIN stock_locations l ON"
+                      " l.id=s.location_id LEFT JOIN users u ON u.id=s.started_by WHERE s.status<>'counting' OR"
+                      " EXISTS (SELECT 1 FROM stocktake_lines x WHERE x.stocktake_id=s.id) ORDER BY s.id DESC LIMIT 200"
+                      ).fetchall()
+    return render_template("inventory/stocktakes.html", rows=rows, status=ST.STATUS)
+
+
+@bp.route("/stocktakes/<int:sid>")
+def stocktake_view(sid):
+    db = get_db()
+    from .. import stocktake as ST
+    st = ST.get(db, sid) or abort(404)
+    users = {u["id"]: u["full_name"] or u["username"] for u in db.execute("SELECT id, full_name, username FROM users")}
+    ls = [dict(l, now_there=None) for l in ST.lines(db, sid)]
+    if st["status"] == "submitted":
+        from .. import locations as LOC
+        for l in ls:
+            l["moved_since"] = ST.moved_since(db, st, l["item_id"])
+            l["now_there"] = LOC.qty_at(db, l["item_id"], st["location_id"])
+    return render_template("inventory/stocktake.html", st=st, lines=ls, status=ST.STATUS, users=users,
+                           can_approve=perms.can("stock", perms.FULL))
+
+
+@bp.route("/stocktakes/<int:sid>/approve", methods=["POST"])
+@guarded
+@once
+def stocktake_approve(sid):
+    from .. import stocktake as ST
+    n = ST.approve(get_db(), sid, g.user)
+    flash(f"Stocktake approved: {n} adjustments posted." if n else "Stocktake approved: every count matched.", "ok")
+    return redirect(url_for("inventory.stocktake_view", sid=sid))
+
+
+@bp.route("/stocktakes/<int:sid>/cancel", methods=["POST"])
+@guarded
+@once
+def stocktake_cancel(sid):
+    from .. import stocktake as ST
+    ST.cancel(get_db(), sid, g.user)
+    flash("Stocktake cancelled. Nothing changed.", "ok")
+    return redirect(url_for("inventory.stocktakes"))
 
 
 from . import reorder  # noqa: E402,F401  (low stock and reordering: its routes are on this blueprint)
 from . import stock_locations  # noqa: E402,F401  (locations, transfers)
 from . import variants  # noqa: E402,F401  (product variants: options, combinations, CSV)
+from . import labels  # noqa: E402,F401  (2.13.0: barcodes for products and printable labels)

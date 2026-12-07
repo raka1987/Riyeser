@@ -29,13 +29,32 @@
   <h2>What needs a manager</h2>
   <div class="rule"><div><b>Void a sale</b><small>Always needs a manager for staff without Full access to Sales.</small></div><span></span><span class="badge paid">Always</span></div>
   <div class="rule"><div><b>Refund</b><small>Always needs a manager for staff without Full access to Sales.</small></div><span></span><span class="badge paid">Always</span></div>
-  <div class="rule"><div><b>Discount over the limit</b><small>A discount on an item above this %.</small></div>
-    <div class="inl lim"><input name="discount_limit" value="{{ rules.discount_limit }}" inputmode="numeric"> %</div><input class="sw" type="checkbox" name="discount" value="1" {{ 'checked' if rules.discount }} aria-label="Discount needs approval"></div>
+  <div class="rule"><div><b>Discount over the limit (everyone)</b><small>The cashier's own discounts added up: on an item, and on the whole sale. Promotions don't count.</small></div>
+    <div class="inl lim"><input name="discount_limit" value="{{ '%g'|format(rules.discount_limit) }}" inputmode="decimal" aria-label="Discount limit %"> %</div><input class="sw" type="checkbox" name="discount" value="1" {{ 'checked' if rules.discount }} aria-label="Discount needs approval"></div>
+  <div class="rule"><div><b>Discount amount limit (optional)</b><small>The most a cashier can take off one sale, whatever the %. Leave empty for no amount limit.</small></div>
+    <div class="inl lim">{{ money_symbol() }} <input name="discount_amount" value="{{ '%.2f'|format(rules.discount_amount / 100) if rules.discount_amount is not none else '' }}" inputmode="decimal" aria-label="Discount amount limit"></div><span></span></div>
   <div class="rule"><div><b>Close the till when the drawer is out</b><small>Counted cash differs from expected by more than this.</small></div>
     <div class="inl lim">{{ money_symbol() }} <input name="close_limit" value="{{ '%.2f'|format(rules.close_limit / 100) }}" inputmode="decimal"></div><input class="sw" type="checkbox" name="close" value="1" {{ 'checked' if rules.close }} aria-label="Close needs approval"></div>
-  <p class="muted" style="font-size:13px">Owners and managers (people with Full access to Sales) approve their own, but they still pick a reason and it is still logged.</p>
+  <p class="muted" style="font-size:13px">Owners and managers (people with Full access to Sales) have no discount limit unless you set one below. A manager approving a discount must have a limit that covers it; administrators always can.</p>
   {% if can_change %}<p class="actions" style="justify-content:flex-end;margin-bottom:0"><button class="btn pri">Save settings</button></p>{% endif %}
 </fieldset></form>
+
+<div class="card" id="limits"><h2 style="margin-top:0">Discount limits for a role, a person or a location</h2>
+  <p class="sub">Every limit that applies to the cashier counts, and the strictest one wins. Over it, a manager approves that one sale with their PIN or card and a reason.</p>
+  <div class="tbl"><table><tr><th>For</th><th class="n">Most % off</th><th class="n">Most off one sale</th><th></th></tr>
+  {% for p in policies %}<tr><td>{{ p.label }}</td><td class="n">{{ '%g'|format(p.max_pct) }}%</td><td class="n">{{ p.max_amount|money if p.max_amount is not none else 'No amount limit' }}</td>
+    <td>{% if can_change %}<form method="post"><input type="hidden" name="what" value="policy_off"><input type="hidden" name="id" value="{{ p.id }}"><button class="btn sm danger">Remove</button></form>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="4" class="muted">No extra limits. Everyone without Full access to Sales has the limit above.</td></tr>{% endfor %}</table></div>
+  {% if can_change %}<form method="post" class="inl" style="flex-wrap:wrap;gap:10px;margin-top:12px"><input type="hidden" name="what" value="policy_add">
+    <select name="scope" aria-label="Limit for">{% for k, v in scopes.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+    <select name="role" aria-label="Role">{% for k, v in role_names.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+    <select name="user_id" aria-label="Person">{% for u in everyone %}<option value="{{ u.id }}">{{ u.name }}</option>{% endfor %}</select>
+    <select name="location_id" aria-label="Location">{% for l in stock_locations %}<option value="{{ l.id }}">{{ l.name }}</option>{% endfor %}</select>
+    <input name="max_pct" inputmode="decimal" placeholder="Most % off" aria-label="Most % off" style="max-width:120px">
+    <input name="max_amount" inputmode="decimal" placeholder="Most $ off (optional)" aria-label="Most off one sale" style="max-width:170px">
+    <button class="btn pri">Add limit</button></form>
+  <p class="muted" style="font-size:13px">Choose Role, Person or Location first; only the matching list is used.</p>{% endif %}
+</div>
 
 <div class="card"><h2 style="margin-top:0">Managers, PINs and cards</h2>
   <p class="sub">Managers are the people with <b>Full</b> access to Sales (set in Users &amp; roles). Each needs a PIN{% if rules.method != 'pin' %} and/or a manager card{% endif %}.</p>
@@ -55,8 +74,8 @@
 <div class="card"><h2 style="margin-top:0">Override log</h2><p class="sub">Every approval is recorded here and in the audit trail. It can’t be edited.</p>
   {{ ls.bar(lst) }}
   <div class="tbl"><table><tr>{{ ls.th(lst, 'created_at') }}{{ ls.th(lst, 'action') }}{{ ls.th(lst, 'amount', cls='n') }}{{ ls.th(lst, 'asker') }}{{ ls.th(lst, 'approver') }}{{ ls.th(lst, 'method') }}{{ ls.th(lst, 'reason') }}</tr>
-  {% for a in log %}<tr><td>{{ a.created_at[:16] }}</td><td>{{ {'void': 'Void sale', 'refund': 'Refund', 'discount': 'Discount', 'close': 'Close till'}[a.action] }}{% if a.action == 'discount' %} {{ a.amount }}%{% endif %}</td>
-    <td class="n">{% if a.action != 'discount' %}{{ a.amount|money }}{% endif %}</td><td>{{ a.asker or '' }}</td><td>{{ a.approver or '' }}</td>
+  {% for a in log %}<tr><td>{{ a.created_at[:16] }}</td><td>{{ {'void': 'Void sale', 'refund': 'Refund', 'discount': 'Discount', 'close': 'Close till', 'nosale': 'No sale', 'return': 'Return', 'stock': 'Sell below zero'}.get(a.action, a.action) }}{% if a.action == 'discount' %} {% if a.pct is not none %}{{ '%.2f'|format(a.pct) }}%{% if a.policy %} <small class="muted">({{ a.policy }}{% if a.original_total is not none %}; {{ a.original_total|money }} → {{ a.final_total|money }}{% endif %})</small>{% endif %}{% else %}{{ a.amount }}%{% endif %}{% endif %}</td>
+    <td class="n">{% if a.action != 'discount' or a.pct is not none %}{{ a.amount|money }}{% endif %}</td><td>{{ a.asker or '' }}</td><td>{{ a.approver or '' }}</td>
     <td><span class="badge">{{ 'Own approval' if a.method == 'self' else a.method }}</span>{% if not a.used_at %} <span class="badge open">not used</span>{% endif %}</td><td>{{ a.reason or '' }}</td></tr>
   {% else %}<tr><td colspan="7" class="muted">{{ 'Nothing matches these filters.' if lst.filtered else 'No approvals yet.' }}</td></tr>{% endfor %}</table></div>
   {{ ls.pager(lst) }}

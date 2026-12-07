@@ -27,3 +27,8 @@ verify_jwt = false
 [functions.assist]
 # The Riyeser programs call it with the PC's signed licence (checked here), not a Supabase sign-in.
 verify_jwt = false
+
+[functions.two-step-email]
+# "Email me a code" for two-step sign-in: only for someone signed in with their password, so Supabase checks the
+# sign-in first; the database then checks everything else as that person (two_step_email_request).
+verify_jwt = true

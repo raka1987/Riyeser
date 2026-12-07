@@ -167,6 +167,8 @@ def ensure_schema(db):
     # return is linked to the new sale it paid towards (and the new sale to the receipt it exchanged)
     _add(db, "pos_refunds", (("written_off", "TEXT"), ("exchange_sale_id", "INTEGER REFERENCES pos_sales(id)")))
     _add(db, "pos_sales", (("exchanged_from", "INTEGER REFERENCES pos_sales(id)"),))
+    # ---- 2.14.1: a void's reason, when and who, on the sale itself (also in pos_approvals and the audit trail)
+    _add(db, "pos_sales", (("void_reason", "TEXT"), ("voided_at", "TEXT"), ("voided_by", "INTEGER REFERENCES users(id)")))
     # ---- 2.12.0: store credit (riyeser/views/pos_credit.py). A voucher is what the shop owes the customer: issued by a
     # refund (or a return without a receipt) and spent at the till, in part or all at once. Its balance is always
     # its amount less what has been spent; the Store Credit Owed account holds the total of all balances.
@@ -189,3 +191,26 @@ def ensure_schema(db):
         till_id INTEGER REFERENCES pos_tills(id), shift_id INTEGER REFERENCES pos_shifts(id),
         voucher_id INTEGER REFERENCES pos_vouchers(id),
         created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')))""")
+    # ---- 2.13.0 (POS Phase 5.1): each sale line keeps what it was sold at: its unit cost, its tax rate and the
+    # cashier's own discount (apart from a promotion's). NULL on lines saved before 2.13.0.
+    _add(db, "document_lines", (("unit_cost", "REAL"), ("tax_rate", "REAL"), ("manual_pct", "REAL")))
+    # ---- 2.13.0: discount limits by role, person and location, and approvals bound to one cart (pos_discounts.py)
+    from .pos_discounts import ensure_schema as _discount_limits
+    _discount_limits(db)
+    # ---- 2.13.0: selling below zero is refused unless allowed or an administrator overrides (stock_policy.py)
+    from .stock_policy import ensure_schema as _negative_stock
+    _negative_stock(db)
+    # ---- 2.13.0 (P1): product fields for administrators only (item type, supplier's code), low-stock emails
+    from .product_admin import ensure_schema as _product_admin
+    _product_admin(db)
+    from .low_stock_alerts import ensure_schema as _low_stock_email
+    _low_stock_email(db)
+    # ---- 2.13.0: transfers: approval, the quantity really sent, damaged / extra, reconcile and close, history
+    from .transfers import ensure_schema as _transfer_steps
+    _transfer_steps(db)
+    # ---- 2.13.0: stocktakes with a snapshot when counting starts, reasons, approval, locked once approved
+    from .stocktake import ensure_schema as _stocktakes
+    _stocktakes(db)
+    # ---- 2.13.0: the business type is locked; each change is recorded (pos_mode.py)
+    from .pos_mode import ensure_schema as _mode_changes
+    _mode_changes(db)

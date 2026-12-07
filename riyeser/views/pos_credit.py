@@ -21,6 +21,7 @@ from datetime import date
 
 from flask import render_template, request, jsonify, g, abort, redirect, url_for
 
+from ..biz_time import today_iso as _biz_today
 from ..db import get_db, linked, round_cents, audit, write_txn
 from ..ledger import post_entry, stock_in, tax_code, tax_word, PostingError
 from .. import perms
@@ -194,13 +195,13 @@ def return_no_receipt():
         till = valid_till(db, d.get("till_id"))
         reason = str(d.get("reason") or "").strip()[:120]
         if self_approves():
-            if not reason:
-                raise PostingError("Choose a reason.")
+            from .pos import clean_reason
+            reason = clean_reason(reason, "the return")
             appr = self_approval(db, "return", "noreceipt", total, reason)
         else:
             a = use_approval(db, d.get("approval_id"), "return", "noreceipt", min_amount=total)
             appr, reason = a["id"], a["reason"]
-        today = date.today().isoformat()
+        today = _biz_today(db)
         jl = []
         for l in lines:
             item = l["item"]
@@ -236,11 +237,15 @@ def return_no_receipt():
                          " till_id, shift_id) VALUES (?,?,?,?,?,?,?,?,?,?)",
                          (eid, method, total, tax, json.dumps(stored), reason, g.user["id"], appr, till,
                           shift["id"] if shift else None)).lastrowid
+        from ..biz_time import restamp
+        restamp(db, "pos_returns", rid)
         voucher = None
         if method == "credit":
             voucher = issue_voucher(db, total, return_id=rid, note="Return without a receipt")
             db.execute("UPDATE pos_returns SET voucher_id=? WHERE id=?", (voucher["id"], rid))
         audit(db, "pos_return_no_receipt", f"{total / 100:.2f} {method}: {reason}")
+        from .. import multishop
+        multishop.on_refund(db, rid, "return")
         db.commit()
     except (PostingError, ValueError, TypeError) as e:
         db.rollback()

@@ -1,27 +1,72 @@
 {% extends "base.html" %}{% block title %}{{ t.number }}{% endblock %}
 {% block content %}
-{% set cls = {'draft':'quote','sent':'open','partial':'open','received':'paid','cancelled':'void'}[t.status] %}
-<div class="head"><div><h1>Transfer {{ t.number }} <span class="badge {{ cls }}">{{ status[t.status] }}</span></h1>
+{% set intransit = t.status in ('dispatched', 'partial') %}
+{% set settle = t.status in ('dispatched', 'partial', 'received') %}
+<div class="head"><div><h1>Transfer {{ t.number }} <span class="badge {{ badge[t.status] }}">{{ status[t.status] }}</span></h1>
 <p class="sub">{{ t.from_name }} → {{ t.to_name }}{% if t.note %} · {{ t.note }}{% endif %}</p></div>
 <div class="actions"><a class="btn" href="{{ url_for('inventory.transfers') }}">All transfers</a><a data-inapp class="btn" href="{{ url_for('inventory.transfer_docket', tid=t.id) }}">Print docket</a>
 {% if can_edit and t.status == 'draft' %}<a class="btn" href="{{ url_for('inventory.transfer_edit', tid=t.id) }}">Edit</a>{% endif %}</div></div>
-<div class="steps card" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:14px 18px">
-{% for k, n in [('draft', 'Draft'), ('sent', 'Sent: in transit'), ('received', 'Received')] %}{% set on = (k == 'draft') or (k == 'sent' and t.status in ('sent','partial','received')) or (k == 'received' and t.status == 'received') %}
-<span class="badge {{ 'paid' if on else '' }}" style="font-size:13.5px;padding:5px 12px">{{ loop.index }} · {{ n }}{% if k == 'received' and t.status == 'partial' %} (part){% endif %}</span>{% if not loop.last %}<span class="muted">→</span>{% endif %}{% endfor %}
-<span class="muted" style="margin-left:auto;font-size:13px">Made {{ t.created_at[:16] }} by {{ users.get(t.created_by, '') }}{% if t.sent_at %} · sent {{ t.sent_at[:16] }} by {{ users.get(t.sent_by, '') }}{% endif %}{% if t.received_at %} · received {{ t.received_at[:16] }}{% endif %}</span></div>
-{% if t.status in ('sent', 'partial') and can_edit %}<form method="post" action="{{ url_for('inventory.transfer_receive', tid=t.id) }}">{% endif %}
+<div class="steps card" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:14px 18px">
+{% set order = ['draft', 'approved', 'dispatched', 'received', 'reconciled', 'closed'] if approval or t.approved_at else ['draft', 'dispatched', 'received', 'reconciled', 'closed'] %}
+{% set at = {'partial': 'dispatched', 'cancelled': 'draft'}.get(t.status, t.status) %}
+{% for k in order %}{% set on = order.index(k) <= order.index(at) if at in order else false %}
+<span class="badge {{ 'paid' if on else '' }}" style="font-size:13.5px;padding:5px 12px">{{ loop.index }} · {{ {'draft':'Draft','approved':'Approved','dispatched':'Dispatched','received':'Received','reconciled':'Reconciled','closed':'Closed'}[k] }}{% if k == 'received' and t.status == 'partial' %} (part){% endif %}</span>{% if not loop.last %}<span class="muted">→</span>{% endif %}{% endfor %}
+</div>
+{% if t.status == 'cancelled' %}<p class="muted">Cancelled{% if t.cancelled_at %} {{ t.cancelled_at[:16] }} by {{ users.get(t.cancelled_by, '') }}{% endif %}. No stock moved.</p>{% endif %}
+
+{% if t.status in ('draft', 'approved') %}
+<form method="post" action="{{ url_for('inventory.transfer_send', tid=t.id) }}">
 <div class="tbl"><table>
-<tr><th>SKU</th><th>Item</th><th class="n">Sent</th><th class="n">Received</th>{% if t.status in ('sent','partial') %}<th class="n">Still in transit</th>{% if can_edit %}<th class="n" style="width:150px">Receive now</th>{% endif %}{% endif %}{% if lines|selectattr('qty_returned')|list %}<th class="n">Sent back</th>{% endif %}</tr>
-{% for l in lines %}<tr><td>{{ l.sku }}</td><td>{{ l.name }}</td><td class="n">{{ '%g'|format(l.qty) }}</td><td class="n">{{ '%g'|format(l.qty_received) }}</td>
-{% if t.status in ('sent','partial') %}<td class="n">{{ '%g'|format(l.left) }}</td>{% if can_edit %}<td class="n">{% if l.left > 0 %}<input name="recv_{{ l.id }}" value="{{ '%g'|format(l.left) }}" inputmode="decimal" class="right" aria-label="Receive {{ l.sku }}">{% endif %}</td>{% endif %}{% endif %}
-{% if lines|selectattr('qty_returned')|list %}<td class="n">{{ '%g'|format(l.qty_returned) }}</td>{% endif %}</tr>{% endfor %}
+<tr><th>SKU</th><th>Item</th><th class="n">Asked for</th>{% if can_edit %}<th class="n" style="width:160px">Really sent</th>{% endif %}</tr>
+{% for l in lines %}<tr><td>{{ l.sku }}</td><td>{{ l.name }}</td><td class="n">{{ '%g'|format(l.qty) }}</td>
+{% if can_edit %}<td class="n"><input name="sent_{{ l.id }}" value="{{ '%g'|format(l.qty) }}" inputmode="decimal" class="right" aria-label="Really sent: {{ l.sku }}"></td>{% endif %}</tr>{% endfor %}
 </table></div>
-{% if t.status in ('sent', 'partial') and can_edit %}
-<div class="actions" style="justify-content:flex-end;margin-top:12px"><button class="btn pri">Receive at {{ t.to_name }}</button></div></form>
-<form method="post" action="{{ url_for('inventory.transfer_return', tid=t.id) }}" onsubmit="return confirm('Close this transfer and put what didn\'t arrive back at {{ t.from_name }}?')" style="margin-top:8px;text-align:right">
-<button class="btn sm">Close: send what didn't arrive back to {{ t.from_name }}</button></form>{% endif %}
-{% if t.status == 'draft' and can_edit %}<div class="actions" style="justify-content:flex-end;margin-top:12px">
-<form method="post" action="{{ url_for('inventory.transfer_cancel', tid=t.id) }}"><button class="btn danger">Cancel transfer</button></form>
-<form method="post" action="{{ url_for('inventory.transfer_send', tid=t.id) }}"><button class="btn pri">Send now</button></form></div>{% endif %}
-<p class="muted" style="font-size:13px">Transfers move stock only: the Inventory account and its value don't change.</p>
+{% if can_edit %}<div class="actions" style="justify-content:flex-end;margin-top:12px">
+{% if t.status == 'draft' and approval %}<span class="muted">This transfer needs approving before it is sent.</span>{% else %}<button class="btn pri">Dispatch to {{ t.to_name }}</button>{% endif %}</div>{% endif %}
+</form>
+{% if can_full %}<div class="actions" style="justify-content:flex-end;margin-top:8px">
+<form method="post" action="{{ url_for('inventory.transfer_cancel', tid=t.id) }}" onsubmit="return confirm('Cancel transfer {{ t.number }}? No stock has moved.')"><button class="btn danger">Cancel transfer</button></form>
+{% if t.status == 'draft' and approval %}<form method="post" action="{{ url_for('inventory.transfer_approve', tid=t.id) }}"><button class="btn pri">Approve</button></form>{% endif %}</div>{% endif %}
+
+{% else %}
+{% if intransit and can_edit %}<form method="post" action="{{ url_for('inventory.transfer_receive', tid=t.id) }}">{% endif %}
+<div class="tbl"><table>
+<tr><th>SKU</th><th>Item</th><th class="n">Sent</th><th class="n">Received</th><th class="n">Damaged</th><th class="n">Extra</th><th class="n">In transit</th>
+{% if lines|selectattr('qty_returned')|list %}<th class="n">Sent back</th>{% endif %}{% if lines|selectattr('qty_written_off')|list %}<th class="n">Written off</th>{% endif %}<th>Reason</th></tr>
+{% for l in lines %}<tr><td>{{ l.sku }}</td><td>{{ l.name }}</td><td class="n">{{ '%g'|format(l.qty_sent or 0) }}{% if l.qty_sent is not none and l.qty_sent != l.qty %} <small class="muted">(asked {{ '%g'|format(l.qty) }})</small>{% endif %}</td>
+<td class="n">{{ '%g'|format(l.qty_received) }}</td><td class="n">{{ '%g'|format(l.qty_damaged) if l.qty_damaged else '' }}</td>
+<td class="n">{{ '%g'|format(l.qty_excess) if l.qty_excess else '' }}{% if l.excess_open %} <small class="muted">(waiting)</small>{% endif %}</td>
+<td class="n">{{ '%g'|format(l.left) if l.left else '' }}</td>
+{% if lines|selectattr('qty_returned')|list %}<td class="n">{{ '%g'|format(l.qty_returned) if l.qty_returned else '' }}</td>{% endif %}
+{% if lines|selectattr('qty_written_off')|list %}<td class="n">{{ '%g'|format(l.qty_written_off) if l.qty_written_off else '' }}</td>{% endif %}
+<td>{{ l.reason or '' }}</td></tr>
+{% if intransit and can_edit and l.left - l.qty_damaged > 0 %}<tr class="sub"><td></td><td colspan="9" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+<label style="margin:0">Arrived in good order <input name="recv_{{ l.id }}" value="{{ '%g'|format(l.left - l.qty_damaged) }}" inputmode="decimal" class="right" style="width:90px" aria-label="Arrived: {{ l.sku }}"></label>
+<label style="margin:0">Damaged <input name="dmg_{{ l.id }}" inputmode="decimal" class="right" style="width:80px" aria-label="Damaged: {{ l.sku }}"></label>
+<label style="margin:0">Extra <input name="extra_{{ l.id }}" inputmode="decimal" class="right" style="width:80px" aria-label="Extra: {{ l.sku }}"></label>
+<select name="reason_{{ l.id }}" aria-label="Reason: {{ l.sku }}" style="max-width:240px"><option value="">Reason (damaged or extra)…</option>{% for r in reasons %}<option>{{ r }}</option>{% endfor %}</select></td></tr>{% endif %}
+{% endfor %}
+</table></div>
+{% if intransit and can_edit %}<div class="actions" style="justify-content:flex-end;margin-top:12px"><button class="btn pri">Receive at {{ t.to_name }}</button></div></form>
+<p class="muted" style="font-size:13px">Whatever hasn't arrived stays in transit. Damaged items are reported here and settled when the transfer is reconciled; extra items only go into stock if someone approves it then.</p>{% endif %}
+
+{% if settle and can_full %}<form method="post" action="{{ url_for('inventory.transfer_reconcile', tid=t.id) }}" class="card" style="margin-top:14px"><h2 style="margin-top:0">Reconcile</h2>
+{% set todo = lines|selectattr('left')|list + lines|selectattr('excess_open')|list %}
+{% if not todo %}<p>Everything sent has arrived. Reconcile to confirm, then close the transfer.</p>{% endif %}
+{% for l in lines if l.left > 0 or l.excess_open > 0 %}<div style="border-bottom:1px solid var(--line);padding:10px 0"><b>{{ l.sku }} · {{ l.name }}</b>
+{% if l.left > 0 %}<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:6px"><span>{{ '%g'|format(l.left) }} still in transit{% if l.qty_damaged %} ({{ '%g'|format(l.qty_damaged) }} damaged){% endif %}:</span>
+{% for v, n in [('return', 'Send back to ' ~ t.from_name), ('write_off', 'Write off'), ('receive', 'It arrived after all')] %}<label class="check" style="margin:0"><input type="radio" name="act_{{ l.id }}" value="{{ v }}" style="width:auto"> {{ n }}</label>{% endfor %}</div>{% endif %}
+{% if l.excess_open > 0 %}<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:6px"><span>{{ '%g'|format(l.excess_open) }} extra arrived:</span>
+<label class="check" style="margin:0"><input type="radio" name="excess_{{ l.id }}" value="accept" style="width:auto"> Add to stock at {{ t.to_name }} (a stock adjustment)</label>
+<label class="check" style="margin:0"><input type="radio" name="excess_{{ l.id }}" value="reject" style="width:auto"> Not really extra (no change)</label></div>{% endif %}
+<select name="why_{{ l.id }}" aria-label="Reason: {{ l.sku }}" style="max-width:260px;margin-top:6px"><option value="">{{ l.reason or 'Reason…' }}</option>{% for r in reasons %}<option>{{ r }}</option>{% endfor %}</select></div>{% endfor %}
+<div class="actions" style="justify-content:flex-end;margin-top:12px"><button class="btn pri">Reconcile</button></div></form>{% endif %}
+{% if t.status == 'reconciled' and can_full %}<form method="post" action="{{ url_for('inventory.transfer_close', tid=t.id) }}" style="text-align:right;margin-top:12px"><button class="btn pri">Close transfer</button></form>{% endif %}
+{% endif %}
+
+<h2 style="margin-top:22px">History</h2>
+<div class="tbl"><table><tr><th>When</th><th>What</th><th>Who</th><th>Details</th></tr>
+{% for e in history %}<tr><td>{{ e.created_at[:16] }}</td><td>{{ events.get(e.action, e.action) }}</td><td>{{ e.who or '' }}</td><td style="font-size:13px">{{ e.details or '' }}</td></tr>{% else %}<tr><td colspan="4" class="muted">Made {{ t.created_at[:16] }} by {{ users.get(t.created_by, '') }}{% if t.sent_at %} · sent {{ t.sent_at[:16] }} by {{ users.get(t.sent_by, '') }}{% endif %}{% if t.received_at %} · received {{ t.received_at[:16] }}{% endif %}</td></tr>{% endfor %}
+</table></div>
+<p class="muted" style="font-size:13px">Transfers move stock only: the Inventory account and its value don't change, except for a write-off or an approved extra (a stock adjustment).</p>
 {% endblock %}

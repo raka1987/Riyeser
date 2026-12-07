@@ -4,7 +4,7 @@ import os
 from flask import Blueprint, render_template, request, redirect, url_for, session, flash, current_app, g
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from ..db import get_db, init_db, audit
+from ..db import close_db, get_db, init_db, audit
 from . import admin_only, guarded, once
 from .. import perms
 
@@ -23,6 +23,10 @@ def setup_company():
         f = request.form
         name = f.get("name", "").strip() or "My Company Pty Ltd"
         pw = f.get("password") or ""
+        acct = _setup_account()
+        if acct:
+            import secrets
+            pw = secrets.token_urlsafe(24)   # 'admin' gets a random password: the owner signs in with their Riyeser account
         cc = (f.get("country") or "").strip().upper()
         back = url_for("auth.setup_company", country=cc) if cc else url_for("auth.setup_company")
         if len(pw) < MIN_PASSWORD:
@@ -56,14 +60,28 @@ def setup_company():
             C.confirm(get_db(), f, "admin")   # who confirmed it and when; codes not there yet are added
         from .. import archive
         archive.copy_head_into(current_app.config["DATABASE"], os.path.dirname(os.path.abspath(current_app.config["DATABASE"])))
+        if acct:
+            return _account_finish(acct)
         flash("Company file created. Sign in as 'admin'.", "ok")
         return redirect(url_for("auth.login"))
     from .. import company_profile
     prof = company_profile.read()
     cc = (request.args.get("country") or "").strip().upper()
     r = C.review(None, cc) if cc else None
+    from .. import account
     return render_template("auth/setup.html", profile=prof, r=r, C=C, countries=C.countries(), OTHER=C.OTHER,
-                           current=C.guess_country(prof.get("country")) if prof else None)
+                           current=C.guess_country(prof.get("country")) if prof else None, acct=_setup_account(),
+                           signup_url=account.SIGNUP_URL)
+
+
+def _setup_account():
+    """A Riyeser sign-in waiting for its company file to be set up (stage 'setup'), or None."""
+    from .. import password_reset as pr
+    try:
+        x = _acct_tickets().get(session.get("acct_ticket"))
+    except pr.ResetError:
+        return None
+    return x if x.get("stage") == "setup" else None
 
 
 MIN_PASSWORD = 8          # S37
@@ -103,6 +121,9 @@ def login():
             cid, path = co.MAIN, co.path_of(co.MAIN)
         import time
         uname = request.form.get("username", "").strip()
+        from .. import account
+        if account.looks_like_email(uname):
+            return _account_sign_in(uname, request.form.get("password", ""), request.form.get("remember") == "1", cid, path)
         key, now = (path, uname.lower()), time.time()
         left = _wait_left(key, now)
         if left:
@@ -128,18 +149,26 @@ def login():
                 flash(no, "error")
                 return _login_page(choices), 403
         if ok:
-            session.clear()
-            access = co.access_after_login(u["username"], u["password_hash"])
-            access[cid] = u["id"]
-            session["access"] = access
-            session["co"] = cid
-            session["uid"] = u["id"]
-            session["pwv"] = {c: pw_mark(u["password_hash"]) for c in access}  # the same password in each of them
-            g.user = u
-            nxt = request.args.get("next") or ""
-            return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else url_for("core.dashboard"))
+            return _start_session(cid, u, request.form.get("remember") == "1")
         flash("Invalid username or password.", "error")
     return _login_page(choices)
+
+
+def _start_session(cid, u, remember=False):
+    """Signed in: the session for this user (and the same password in the other companies). "Remember me on this PC"
+    keeps it for 30 days (a random key for this install signs it: account.secret_key); otherwise until the program closes."""
+    from .. import companies as co
+    session.clear()
+    session.permanent = bool(remember)
+    access = co.access_after_login(u["username"], u["password_hash"])
+    access[cid] = u["id"]
+    session["access"] = access
+    session["co"] = cid
+    session["uid"] = u["id"]
+    session["pwv"] = {c: pw_mark(u["password_hash"]) for c in access}  # the same password in each of them
+    g.user = u
+    nxt = request.args.get("next") or ""
+    return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else url_for("core.dashboard"))
 
 
 def _login_page(choices):
@@ -234,7 +263,7 @@ def pw_mark(password_hash):
 
 
 # Limits per address on every "Forgot password?" step: (requests, seconds).
-FORGOT_LIMITS = {"email": (10, 3600), "email_reset": (20, 900), "owner": (10, 900), "owner_code": (20, 900),
+FORGOT_LIMITS = {"fresh": (5, 3600), "email": (10, 3600), "email_reset": (20, 900), "owner": (10, 900), "owner_code": (20, 900),
                  "owner_reset": (20, 900)}
 
 
@@ -286,6 +315,7 @@ def _forgot_page(step, status=200, **kw):
     from .. import password_reset as pr
     kw.setdefault("business", pr.linked_business())
     return render_template("auth/forgot.html", step=step, allowed=_local_reset_allowed(), choices=co.all_companies(),
+                           fresh_ok=_fresh_start_allowed(),
                            email_ready=_email_ready_anywhere() if step == "start" else None,
                            not_linked=pr.NOT_LINKED, **kw), status
 
@@ -329,6 +359,40 @@ def _refused_page(step, e, **kw):
 @bp.route("/forgot")
 def forgot():
     return _forgot_page("start")
+
+
+def _fresh_start_allowed():
+    """A new install whose admin password was forgotten: only the main company file exists and it holds no records."""
+    from .. import companies as co
+    from .. import password_reset as pr
+    if not _local_reset_allowed():
+        return False
+    cs = co.all_companies(include_archived=True)
+    return len(cs) == 1 and cs[0]["id"] == co.MAIN and pr.unused_company_file(cs[0]["path"])
+
+
+@bp.route("/forgot/start-fresh", methods=["POST"])
+def forgot_start_fresh():
+    """Put the unused company file aside (renamed, never deleted) and go to the set-up screen to make a new one."""
+    from datetime import datetime
+    from .. import companies as co
+    stop = _forgot_guard("fresh")
+    if stop:
+        return stop
+    if not _fresh_start_allowed() or request.form.get("confirm") != "yes":
+        flash("This company file already has records in it, so it can't be set up again from here. "
+              "Use one of the ways below.", "error")
+        return redirect(url_for("auth.forgot"))
+    path = co.path_of(co.MAIN)
+    close_db()
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    base, ext = os.path.splitext(path)
+    for extra in ("", "-wal", "-shm"):
+        if os.path.exists(path + extra):
+            os.replace(path + extra, f"{base}-unused-{stamp}{ext}{extra}")
+    session.clear()
+    flash("The unused company file was put aside. Set up your company and choose a new admin password.", "ok")
+    return redirect(url_for("auth.setup_company"))
 
 
 def _deliver(settings, to_addr, subject, body):
@@ -788,3 +852,230 @@ def _copy_to_other_companies(db, f):
         done.append(cid)
     if done:
         flash(f"{username} can now also open {len(done)} other compan{'y' if len(done) == 1 else 'ies'} with the same sign-in and access.", "ok")
+
+
+# ---------------------------------------------------------------- sign in with a Riyeser account (riyeser/account.py)
+# Owner, 4 Dec 2026: people sign in with their own Riyeser email and password, online and offline, without Riyeser
+# Central. Steps that need to remember something (the two-step code, choosing a business, setting up a new company file)
+# keep it in server-side tickets, never in the browser.
+
+def _acct_tickets():
+    from .. import password_reset as pr
+    return current_app.config.setdefault("_account_tickets", pr.Tickets())
+
+
+def _acct_page(step, status=200, **kw):
+    from .. import account
+    return render_template("auth/account.html", step=step, signup_url=account.SIGNUP_URL, reset_url=account.RESET_URL,
+                           **kw), status
+
+
+def _local_request():
+    return request.remote_addr in ("127.0.0.1", "::1")
+
+
+def _account_sign_in(email, password, remember, cid=None, path=None):
+    """Email and password typed on a sign-in screen (or the set-up screen). Online first; offline from the saved copy."""
+    import time
+    from .. import account
+    from .. import companies as co
+    from .. import password_reset as pr
+    from werkzeug.security import generate_password_hash
+    email = email.strip()[:200]
+    key, now = (path or "account", email.lower()), time.time()
+    left = _wait_left(key, now)
+    if left:
+        flash(f"Too many wrong passwords for {email}. Try again in {left} seconds.", "error")
+        return _back_to_sign_in(429)
+    if not password:
+        flash("Type your Riyeser password.", "error")
+        return _back_to_sign_in(400)
+    try:
+        r = pr.owner_sign_in(email, password)
+    except pr.ResetError as e:
+        if e.status == 401:
+            _failed(key, now)
+            flash("That email or password isn't right. Forgot your Riyeser password? Reset it on riyeser.com/link "
+                  "(Forgot password? there).", "error")
+            return _back_to_sign_in(401)
+        if e.status in (503,) and path and os.path.exists(path):    # can't reach Riyeser: the copy saved on this PC
+            with co.using(path):
+                db = get_db()
+                u = account.offline_user(db, email, password)
+                audit(db, "login_offline" if u else "login_failed", (u["username"] if u else email)[:60])
+                db.commit()
+            if u:
+                _fails().pop(key, None)
+                no = _blocked(u)
+                if no:
+                    flash(no, "error")
+                    return _back_to_sign_in(403)
+                return _start_session(cid or co.MAIN, u, remember)
+            _failed(key, now)
+            flash("Riyeser can't be reached to check that, and this PC hasn't saved a sign-in for that email yet "
+                  "(or the password doesn't match it). Connect to the internet once, or sign in with your username.", "error")
+            return _back_to_sign_in(503)
+        flash(e.message, "error")
+        return _back_to_sign_in(e.status)
+    _fails().pop(key, None)
+    x = {"stage": "code" if r["factor_id"] else "signed-in", "email": email, "pw_hash": generate_password_hash(password),
+         "remember": bool(remember), "cid": cid, **r}
+    t = _acct_tickets().new(**x)
+    session["acct_ticket"] = t
+    if r["factor_id"]:
+        return _acct_page("code", email=email)
+    return _account_continue(_acct_tickets().get(t))
+
+
+def _back_to_sign_in(status):
+    from .. import companies as co
+    if not os.path.exists(current_app.config["DATABASE"]):
+        return redirect(url_for("auth.setup_company"))
+    return _login_page(co.all_companies()), status
+
+
+def _blocked(u):
+    from ..linked import blocked_message
+    return blocked_message(u)
+
+
+def _account_continue(x, ws=None):
+    """Signed in to Riyeser (and past the two-step code): the business, linking this PC, then the person's own user."""
+    from .. import account
+    from .. import password_reset as pr
+    try:
+        biz = account.businesses(x)
+    except pr.ResetError as e:
+        flash(e.message, "error")
+        return _back_to_sign_in(e.status)
+    lk = account.linked()
+    if lk:
+        b = next((b for b in biz if b["workspace_id"] == lk["workspace_id"]), None)
+        if not b:
+            flash(f"That Riyeser account isn't in {lk['name'] or 'the business this PC is linked to'}. Ask the owner to "
+                  "invite you (Link Chat → Management → People), then sign in again.", "error")
+            return _back_to_sign_in(403)
+    else:
+        if not _local_request():
+            flash("Link this PC to your business from the PC itself (open the program there and sign in).", "error")
+            return _back_to_sign_in(403)
+        if ws:
+            b = next((b for b in biz if b["workspace_id"] == ws), None)
+        elif len(biz) == 1:
+            b = biz[0]
+        elif not biz:
+            return _acct_page("none", email=x["email"])
+        else:
+            x["stage"] = "choose"
+            x["choices"] = [b["workspace_id"] for b in biz]
+            return _acct_page("choose", email=x["email"], businesses=biz)
+        if not b:
+            flash("Choose one of your businesses.", "error")
+            return _acct_page("choose", 400, email=x["email"], businesses=biz)
+    try:
+        if lk:
+            account.refresh(x, b["workspace_id"])
+        else:
+            import platform
+            from .. import __version__ as ver
+            account.link_pc(x, b, device_name=platform.node() or "This PC", app_version=str(ver))
+    except pr.ResetError as e:
+        flash(e.message, "error")
+        return _back_to_sign_in(e.status)
+    x["business"] = b
+    if not os.path.exists(current_app.config["DATABASE"]):
+        x["stage"] = "setup"            # a new install: set up the company file, with this person as its owner
+        flash(f"Signed in as {x['email']} for {b['name'] or 'your business'}. Now set up the company file.", "ok")
+        return redirect(url_for("auth.setup_company"))
+    return _account_finish(x)
+
+
+def _account_finish(x):
+    """This person's own user in the company file, then signed in."""
+    from .. import account
+    from .. import companies as co
+    from .. import perms
+    cid = x.get("cid") or co.MAIN
+    path = co.path_of(cid) or co.path_of(co.MAIN)
+    with co.using(path):
+        db = get_db()
+        preset = perms.DEFAULT_PRESET.get(_app_key())
+        default = perms.PRESETS[preset][1] if preset in perms.PRESETS else None
+        u = account.own_user(db, x, x["business"], x["pw_hash"], default_perms=default)
+        audit(db, "login_riyeser", u["username"])
+        db.commit()
+    from .. import shop_link   # Settings → Link to a shop asks as this person (memory only, for a while)
+    shop_link.remember(u["id"], x.get("token"), x.get("email", ""), (x.get("business") or {}).get("display_name", ""))
+    _acct_tickets().drop(session.pop("acct_ticket", None))
+    no = _blocked(u)
+    if no:
+        flash(no, "error")
+        return _back_to_sign_in(403)
+    return _start_session(cid, u, x.get("remember"))
+
+
+def _app_key():
+    try:
+        from ..edition import app_product
+        return "pos" if app_product() == "pos" else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _acct_ticket():
+    from .. import password_reset as pr
+    try:
+        return _acct_tickets().get(session.get("acct_ticket"))
+    except pr.ResetError as e:
+        flash(e.message, "error")
+        return None
+
+
+@bp.route("/account/sign-in", methods=["POST"])
+def account_sign_in():
+    """The "Sign in with your Riyeser account" form (sign-in and set-up screens)."""
+    from .. import account
+    from .. import companies as co
+    email = request.form.get("email", "").strip()
+    if not account.looks_like_email(email):
+        flash("Type the email address of your Riyeser account.", "error")
+        return _back_to_sign_in(400)
+    path = current_app.config["DATABASE"] if os.path.exists(current_app.config["DATABASE"]) else None
+    return _account_sign_in(email, request.form.get("password", ""), request.form.get("remember") == "1", co.MAIN, path)
+
+
+@bp.route("/account/code", methods=["POST"])
+def account_code():
+    from .. import password_reset as pr
+    x = _acct_ticket()
+    if not x or x["stage"] != "code":
+        return _back_to_sign_in(401)
+    code = "".join(request.form.get("code", "").split())
+    if not (len(code) == 6 and code.isdigit()):
+        flash("Type the 6-digit code from your authenticator app.", "error")
+        return _acct_page("code", 400, email=x["email"])
+    x["tries"] += 1
+    if x["tries"] > pr.CODE_TRIES:
+        _acct_tickets().drop(session.pop("acct_ticket", None))
+        flash("Too many wrong codes. Start again in a few minutes.", "error")
+        return _back_to_sign_in(429)
+    try:
+        x["token"] = pr.owner_two_step(x, code)
+    except pr.ResetError as e:
+        flash(e.message, "error")
+        return _acct_page("code", e.status, email=x["email"])
+    x["stage"] = "signed-in"
+    return _account_continue(x)
+
+
+@bp.route("/account/choose", methods=["POST"])
+def account_choose():
+    x = _acct_ticket()
+    if not x or x["stage"] != "choose":
+        return _back_to_sign_in(401)
+    ws = request.form.get("ws", "")
+    if ws not in x.get("choices", []):
+        flash("Choose one of your businesses.", "error")
+        return _back_to_sign_in(400)
+    x["stage"] = "signed-in"
+    return _account_continue(x, ws=ws)

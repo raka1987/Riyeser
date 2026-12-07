@@ -133,7 +133,7 @@ def test_hardware_page_has_every_printer_option_and_the_cash_drawer(shop):
                                        "copies": 1})
     assert 'id="noPrinterNote"' not in c.get("/pos/hardware").get_data(as_text=True)
     # kitchen printers are on the same page for a restaurant
-    c.post("/pos/setup", data={"mode": "restaurant", "mode_changed": "1"})
+    c.post("/pos/setup", data={"mode": "restaurant", "mode_changed": "1", "mode_reason": "Synthetic test"})
     assert "<h2>Kitchen and bar printers" in c.get("/pos/hardware").get_data(as_text=True)
 
 
@@ -399,7 +399,7 @@ def test_a_promotion_never_needs_a_manager_but_a_cashiers_own_big_discount_still
 
 def test_table_totals_and_split_bills_use_promotions(shop):
     c = shop["admin"]
-    c.post("/pos/setup", data={"mode": "restaurant", "mode_changed": "1"})
+    c.post("/pos/setup", data={"mode": "restaurant", "mode_changed": "1", "mode_reason": "Synthetic test"})
     c.post("/pos/tables", data={"new_area": "Inside", "new_area_tables": "1-4"})
     promo(c, name="Winter sale", value="10")
     o = c.post("/pos/order", json={"order_type": "dine_in", "table_no": "2",
@@ -420,7 +420,7 @@ def test_switching_business_type_keeps_the_feature_switches_usable(shop):
     assert "opacity" not in page.split("<script>")[-1] and 'name="feature_restaurant" value="tables"' in page
     from riyeser.views.pos import pos_config
     # retail -> restaurant, with the switches chosen on the way (no tables, no kitchen)
-    r = c.post("/pos/setup", data={"mode": "restaurant", "mode_changed": "1", "features_for": "restaurant",
+    r = c.post("/pos/setup", data={"mode": "restaurant", "mode_changed": "1", "mode_reason": "Synthetic test", "features_for": "restaurant",
                                    "feature_restaurant": ["takeaway", "notes"], "feature_retail": ["scan"]})
     assert r.status_code == 302 and r.headers["Location"].endswith("/pos/setup")
     with shop["app"].app_context():
@@ -428,18 +428,18 @@ def test_switching_business_type_keeps_the_feature_switches_usable(shop):
     till = c.get("/pos/").get_data(as_text=True)
     assert 'id="otype"' in till and 'id="tableBtn"' not in till and 'id="kitchen"' not in till
     # and back: retail's switches, as chosen
-    c.post("/pos/setup", data={"mode": "retail", "mode_changed": "1", "features_for": "retail",
+    c.post("/pos/setup", data={"mode": "retail", "mode_changed": "1", "mode_reason": "Synthetic test", "features_for": "retail",
                                "feature_retail": ["scan", "hold"], "feature_restaurant": ["tables"]})
     with shop["app"].app_context():
         assert pos_config(get_db()) == ("retail", {"scan", "hold"})
     # restaurant again without touching its switches (no JavaScript): what it had last time
-    c.post("/pos/setup", data={"mode": "restaurant", "mode_changed": "1", "features_for": "retail",
+    c.post("/pos/setup", data={"mode": "restaurant", "mode_changed": "1", "mode_reason": "Synthetic test", "features_for": "retail",
                                "feature_retail": ["scan", "hold"]})
     with shop["app"].app_context():
         assert pos_config(get_db()) == ("restaurant", {"takeaway", "notes"})
     # every menu page opens in both types
     for mode in ("retail", "restaurant"):
-        c.post("/pos/setup", data={"mode": mode, "mode_changed": "1"})
+        c.post("/pos/setup", data={"mode": mode, "mode_changed": "1", "mode_reason": "Synthetic test"})
         for url in ("/pos/", "/pos/sales", "/pos/sales/all", "/pos/close", "/pos/setup", "/pos/hardware",
                     "/pos/promotions", "/pos/tables", "/pos/kitchen", "/pos/approvals", "/inventory/", "/help/"):
             assert c.get(url, follow_redirects=True).status_code == 200, (mode, url)
@@ -447,7 +447,7 @@ def test_switching_business_type_keeps_the_feature_switches_usable(shop):
 
 def test_switching_to_restaurant_goes_on_to_add_tables(shop):
     c = shop["admin"]
-    r = c.post("/pos/setup", data={"mode": "restaurant", "mode_changed": "1", "features_for": "restaurant",
+    r = c.post("/pos/setup", data={"mode": "restaurant", "mode_changed": "1", "mode_reason": "Synthetic test", "features_for": "restaurant",
                                    "feature_restaurant": ["tables", "kitchen"]})
     assert r.headers["Location"].endswith("/pos/tables")
     page = c.get("/pos/tables").get_data(as_text=True)
@@ -461,7 +461,7 @@ def test_switching_to_restaurant_goes_on_to_add_tables(shop):
 # ================================================================ 6. tables and areas
 def test_add_rename_and_remove_tables_and_areas(shop):
     c = shop["admin"]
-    c.post("/pos/setup", data={"mode": "restaurant", "mode_changed": "1"})
+    c.post("/pos/setup", data={"mode": "restaurant", "mode_changed": "1", "mode_reason": "Synthetic test"})
     till = c.get("/pos/").get_data(as_text=True)
     assert "FLOOR=[]" in till and "No tables yet" in till and "Add tables" in till and "/pos/tables" in till
     assert ">Tables</a>" in c.get("/pos/setup").get_data(as_text=True)

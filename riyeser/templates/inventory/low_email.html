@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% block title %}Low-stock email{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Low-stock email</h1><p class="sub">What the daily summary would say now. Nothing has been sent.</p></div>
+<div class="actions"><a class="btn" href="{{ url_for('inventory.low') }}#lowEmail">Back to Low stock</a></div></div>
+<div class="card" style="max-width:760px">
+<p style="margin:0 0 6px"><b>To:</b> {% for u in to %}{{ u.name }} &lt;{{ u.email }}&gt;{{ ', ' if not loop.last }}{% else %}<span class="muted">nobody yet: tick an administrator on the Low stock page</span>{% endfor %}</p>
+{% if subject %}<p style="margin:0 0 14px"><b>Subject:</b> {{ subject }}</p>
+<pre id="lowEmailText" style="white-space:pre-wrap;font:15px/1.55 Arial,Helvetica,sans-serif;background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:16px;margin:0">{{ text }}</pre>
+{% else %}<p class="muted">Nothing new is low since the last summary, so today's email would not be sent.</p>{% endif %}
+{% if not s.on %}<p class="muted" style="font-size:13px">Low-stock emails are off. Turn them on at the bottom of the Low stock page.</p>{% endif %}
+</div>
+{% endblock %}

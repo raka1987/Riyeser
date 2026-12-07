@@ -157,6 +157,9 @@ def ready_orders(db):
 @bp.route("/ready.json")
 def ready_json():
     db = get_db()
+    from ..pos_mode import current
+    if current(db) == "retail":       # 2.13.0: no kitchen in Retail (every till page asks, so it is a quiet no)
+        return {"ok": True, "ready": []}
     return {"ok": True, "ready": [x for x in ready_orders(db) if not x["collected"]]}
 
 

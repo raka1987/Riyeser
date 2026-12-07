@@ -78,7 +78,8 @@ async function clickTillMenu(pg, base, label, mode) {
     } catch (e) { bad.push(top[i].text + ': could not be clicked'); }
     if (pg.errs.length) bad.push(top[i].text + ': ' + pg.errs.join(' | '));
   }
-  check(top.length === (mode === 'restaurant' ? 5 : 4) && !bad.length, `${label}: the till's top menu (${top.map(t => t.text).join(', ')}) all clicks ${bad.join(' ; ')}`);
+  // (2.11.9 added "From Bookings" to the top menu)
+  check(top.filter(t => t.text !== 'From Bookings').length === (mode === 'restaurant' ? 5 : 4) && !bad.length, `${label}: the till's top menu (${top.map(t => t.text).join(', ')}) all clicks ${bad.join(' ; ')}`);
   bad = [];
   await pg.goto(base + '/pos/'); await pg.click('details.um > summary');
   const menu = await pg.$$eval('details.um .dd a', as => as.map(a => ({ href: a.getAttribute('href'), text: a.textContent.trim(), inapp: a.hasAttribute('data-inapp') })).filter(a => a.href.startsWith('/') && !/logout/.test(a.href)));
@@ -300,6 +301,9 @@ async function probeLinks(pg, base, urls, label) {
   await sw.click(); check(await sw.isChecked() === !was, 'a feature switch can be turned on before saving');
   await pg.locator('[data-feats="restaurant"] input[value="takeaway"]').click();
   await pg.evaluate(() => document.querySelector('.ptypes').scrollIntoView()); await shot(pg, 'after-mode-switch-features-usable');
+  // 2.13.0: an administrator changes the type with a reason, after a plain summary of what changes
+  check(await pg.isVisible('[data-summary="restaurant"]') && (await pg.textContent('[data-summary="restaurant"]')).includes('will be switched'), 'the summary of what changes is shown first');
+  await pg.fill('#modeReason', 'Synthetic test: adding table service');
   await Promise.all([pg.waitForNavigation(), pg.click('#setupForm button.btn.pri')]);
   check(pg.url().endsWith('/pos/tables') && (await pg.textContent('.content')).includes('Next: add your tables and areas.'), 'saving switches to Restaurant and goes on to add tables');
   await pg.goto(R + '/pos/setup');
@@ -316,6 +320,7 @@ async function probeLinks(pg, base, urls, label) {
   await pg.goto(R + '/pos/setup'); await pg.click('input[name=mode][value=retail]'); await pg.waitForTimeout(150);
   check(await pg.evaluate(() => [...document.querySelectorAll('[data-feats]')].filter(d => !d.hidden).map(d => d.dataset.feats).join()) === 'retail', 'choosing Retail shows the retail features');
   await pg.locator('[data-feats="retail"] input[value="sku"]').click();
+  await pg.fill('#modeReason', 'Synthetic test: back to a shop');
   await Promise.all([pg.waitForNavigation(), pg.click('#setupForm button.btn.pri')]);
   check(pg.url().endsWith('/pos/setup') && (await pg.textContent('.flash.ok')).includes('Switched to Retail'), 'saving switches back to Retail');
   check(!(await pg.$$eval('[data-feats="retail"] input', e => e.filter(x => x.checked).map(x => x.value))).includes('sku'), 'with the retail switch that was changed');

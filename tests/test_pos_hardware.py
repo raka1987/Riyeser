@@ -193,7 +193,7 @@ def test_58mm_html_receipt_fits(shop):
 def test_kitchen_station_routes_to_its_own_printer(shop):
     s, c, pr = shop, shop["admin"], shop["printer"]
     pr._printers.append("Bar printer (test)")
-    c.post("/pos/setup", data={"mode": "restaurant", "mode_changed": "1"})
+    c.post("/pos/setup", data={"mode": "restaurant", "mode_changed": "1", "mode_reason": "Synthetic test"})
     c.post("/pos/kitchen", data={"what": "stations", "name_1": "Kitchen", "output_1": "print", "new_name": "Bar",
                                  "new_output": "print", "amber": "8", "red": "15"})
     c.post("/pos/kitchen", data={"what": "stations", "name_1": "Kitchen", "output_1": "print", "name_2": "Bar",

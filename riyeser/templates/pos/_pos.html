@@ -30,6 +30,7 @@ a{color:var(--navy)}
 .sp{flex:1}
 .tsel{border:1px solid var(--line2);border-radius:12px;padding:10px 12px;font-weight:600;background:#fff;min-height:46px;max-width:180px}
 .av{width:44px;height:44px;border-radius:50%;background:#e8f0fa;color:var(--navy);display:grid;place-items:center;font-weight:800;flex-shrink:0}
+.av.updot{position:relative}.av.updot::after{content:"";position:absolute;top:0;right:0;width:10px;height:10px;border-radius:50%;background:var(--navy);box-shadow:0 0 0 2px #fff}.updot-i{display:inline-block;width:7px;height:7px;margin-left:8px;border-radius:50%;background:var(--navy);vertical-align:middle}
 details.um{position:relative}details.um>summary{list-style:none;cursor:pointer}details.um>summary::-webkit-details-marker{display:none}
 .dd{position:absolute;right:0;top:calc(100% + 8px);min-width:220px;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 36px rgba(15,23,42,.16);padding:6px;z-index:50}
 .dd a{display:block;padding:11px 14px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.dd a:hover{background:#f1f5f9}
@@ -56,7 +57,10 @@ details.um{position:relative}details.um>summary{list-style:none;cursor:pointer}d
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 18px;border-radius:12px;font-weight:700;display:none;z-index:90;max-width:90vw;text-align:center}
 .flash{margin:14px 20px 0;padding:12px 16px;border-radius:12px;font-weight:600}.flash.ok{background:var(--ok-bg);color:var(--ok)}.flash.error{background:var(--err-bg);color:var(--err)}.flash.warn{background:var(--warn-bg);color:var(--warn)}
 @media (max-width:1100px){.tnav a span,.tnav button span{display:none}.nm small{display:none}}
-@media (max-width:700px){.tbar{padding:0 10px;height:64px}.nm{display:none}.tsel{max-width:110px}}
+.syncchip{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 12px;border-radius:999px;font-size:13px;font-weight:600;white-space:nowrap;text-decoration:none;background:var(--ok-bg);color:var(--ok);margin-right:4px;max-width:280px;overflow:hidden;text-overflow:ellipsis}
+.syncchip i{width:8px;height:8px;border-radius:50%;background:currentColor;flex-shrink:0}.syncchip span{overflow:hidden;text-overflow:ellipsis}
+.syncchip[data-state=offline],.syncchip[data-state=sending]{background:#fff4e2;color:#a15c00}.syncchip[data-state=problem]{background:#fdecec;color:#b42318}.syncchip[data-state=paused]{background:#eef2f7;color:#475569}
+@media (max-width:700px){.tbar{padding:0 10px;height:64px}.nm{display:none}.tsel{max-width:110px}.syncchip{max-width:150px}}
 #mApprove{z-index:75}
 .swb{display:flex;align-items:center;gap:8px;border:1.5px solid var(--line2);background:#fff;border-radius:12px;padding:6px 12px;min-height:46px;font-weight:700;text-align:left;max-width:190px;margin-right:6px}
 .swb span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.swb small{display:block;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
@@ -88,6 +92,7 @@ details.um{position:relative}details.um>summary{list-style:none;cursor:pointer}d
 .reasons{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 14px}
 .reasons button{border:1.5px solid var(--line2);background:#fff;border-radius:999px;padding:9px 15px;font-weight:600;min-height:44px}
 .reasons button.on{border-color:var(--green);background:var(--green-l);color:var(--green-d)}
+.apother{display:block;width:100%;min-height:44px;margin:-4px 0 14px;padding:8px 12px;border:1.5px solid var(--line2);border-radius:10px;font:inherit;font-size:16px}.apother:focus{outline:3px solid var(--green-l);border-color:var(--green)}
 .ap .auth{border:1.5px dashed var(--line2);border-radius:16px;padding:16px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;margin-top:10px}
 .ap .cardin{width:100%;max-width:320px;border:2px solid var(--green);border-radius:12px;padding:12px;font-size:18px;text-align:center;outline:0}
 .dots{display:flex;gap:12px;justify-content:center;align-items:center;min-height:20px}.dots i{display:block;flex:0 0 16px;width:16px;height:16px;border-radius:50%;border:2px solid #94a3b8}.dots i.f{background:var(--ink);border-color:var(--ink)}
@@ -118,16 +123,25 @@ details.um{position:relative}details.um>summary{list-style:none;cursor:pointer}d
       <a href="{{ url_for('pos.close_till') }}" class="{{ 'on' if active == 'close' }}" id="closeLink"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span>Close till</span></a>
     </nav>
     <div class="sp"></div>
+    {% if company and company.site_id %}{# multi-shop: one calm chip, never a pop-up (riyeser/shop_sync.py) #}
+    <a class="syncchip" id="syncChip" data-state="sending" role="status" aria-live="polite" href="{{ url_for('multishop.settings') if user and user.role == 'admin' else '#' }}" title="Sending this shop's sales to head office"><i></i><span>{{ company.site_name or 'Shop' }}</span></a>
+    <script>(function(){const c=document.getElementById('syncChip');if(!c)return;const t=c.querySelector('span');
+      async function look(){try{const r=await fetch('{{ url_for('multishop.status') }}',{headers:{Accept:'application/json'},credentials:'same-origin'});if(!r.ok)return;const d=await r.json();
+        if(!d.on){c.hidden=true;return;}c.hidden=false;c.dataset.state=d.state;t.textContent=d.state==='up_to_date'?(d.shop?d.shop+' · up to date':'Up to date'):d.text;}
+        catch(e){c.dataset.state='offline';}}
+      look();setInterval(look,30000);})();</script>
+    {% endif %}
     <select class="tsel" id="till" aria-label="Till">{% for t in tills %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select>
     <div class="vr" style="margin:0 6px"></div>
     {% if tlk.pins_on %}<button type="button" class="swb" id="switchBtn" title="Lock the till: back to the sign-in screen for the next person"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span><small>Selling</small>{{ tlk.cashier.name if tlk.cashier else 'Locked' }}</span></button>{% endif %}
-    <details class="um"><summary><span class="av" title="{{ user.full_name or user.username }}">{% set nm = (user.full_name or user.username or '?').split() %}{{ (nm[0][:1] ~ (nm[-1][:1] if nm|length > 1 else ''))|upper }}</span></summary><div class="dd">
+    <details class="um"><summary><span class="av{{ ' updot' if update_ready() }}" title="{{ user.full_name or user.username }}">{{ (user.full_name or user.username)|initials }}</span></summary><div class="dd">
       <div class="who"><b>{{ user.full_name or user.username }}</b><small>{% if tlk.pins_on %}Selling at the till · this PC is signed in as {{ tlk.signed_in_name }}{% else %}{{ user.role|title }}{% endif %}</small></div>
       {% if office %}<a href="{{ back }}">{{ 'Products & setup' if pos_app else 'Back office' }}</a>{% endif %}
       {% if tlk.pins_on %}<a href="#" data-switch>Switch cashier</a>{% endif %}
-      {% if can('setup') %}<a href="{{ url_for('pos.setup') }}">POS setup</a>{% if mode == 'restaurant' %}<a href="{{ url_for('pos.tables_setup') }}">Tables</a>{% endif %}<a href="{{ url_for('pos.promotions') }}">Promotions</a><a href="{{ url_for('pos.hardware') }}">Hardware</a><a href="{{ url_for('pos.card_setup') }}">Card payments</a>{% if mode == 'restaurant' %}<a href="{{ url_for('pos.kitchen_setup') }}">Kitchen &amp; screens</a>{% endif %}<a href="{{ url_for('pos.approvals') }}">Manager approvals</a>{% endif %}
+      {% if can('setup') %}<a href="{{ url_for('pos.setup') }}">POS setup</a>{% if mode == 'restaurant' %}<a href="{{ url_for('pos.tables_setup') }}">Tables</a>{% endif %}<a href="{{ url_for('pos.promotions') }}">Promotions</a><a href="{{ url_for('pos.hardware') }}">Hardware</a><a href="{{ url_for('pos.card_setup') }}">Card payments</a>{% if mode == 'restaurant' %}<a href="{{ url_for('pos.kitchen_setup') }}">Kitchen &amp; screens</a>{% endif %}<a href="{{ url_for('pos.approvals') }}">Manager approvals</a>{% endif %}{% if user.role == 'admin' %}<a href="{{ url_for('multishop.settings') }}">Multi-shop</a>{% endif %}
       {% if mode == 'restaurant' and can('kitchen') %}<a data-inapp href="{{ url_for('kds.board') }}">Kitchen screen</a>{% endif %}
       <a href="{{ url_for('help.index') }}#pos">Help</a>
+      {% set upd = update_ready() %}<a href="{{ url_for('help.updates') }}">Updates{% if upd %}<span class="updot-i" role="img" aria-label="update ready"></span>{% endif %}</a>
       <a href="{{ url_for('auth.logout') }}">Sign out</a></div></details>
   </header>
   {% set fp = pos_free_plan() %}{% if fp and fp.locked %}{% set n = locked_notice('pos') %}<div class="flash error">🔒 <b>{{ n.title if n else 'Your ' ~ fp.limit ~ '-day free trial has ended.' }}</b> {{ n.text if n else 'Nothing has been deleted: your sales, receipts, close-till reports, products and stock are all still here.' }} {% if n %}<a class="btn sm" href="{{ n.home_url }}" target="_blank" rel="noopener">Open Riyeser home</a>{% endif %}</div>
@@ -149,7 +163,7 @@ function toast(m){const t=document.getElementById('toast');t.textContent=m;t.sty
 <div class="lock{{ ' show' if tlk.till_locked }}" id="lockScr" role="dialog" aria-modal="true" aria-labelledby="lkTitle"><div class="lk-in">
   <div class="lk-brand"><img src="{{ url_for('static', filename='logo-wordmark.svg') }}" alt="Riyeser" width="96" height="30"><span></span><b>POS</b></div>
   <h1 id="lkTitle">Open POS</h1><p class="lk-sub" id="lkSub">Enter your PIN to start selling.</p>
-  <div class="lk-tiles" id="lkTiles" hidden>{% for c in tlk.cashier_tiles %}<button type="button" data-lkuser="{{ c.id }}"><span class="av">{% set nm = c.name.split() %}{{ (nm[0][:1] ~ (nm[-1][:1] if nm|length > 1 else ''))|upper }}</span><span data-lkname>{{ c.name }}</span></button>{% endfor %}
+  <div class="lk-tiles" id="lkTiles" hidden>{% for c in tlk.cashier_tiles %}<button type="button" data-lkuser="{{ c.id }}"><span class="av">{{ c.name|initials }}</span><span data-lkname>{{ c.name }}</span></button>{% endfor %}
     <button type="button" class="other" data-lkuser="">Not on the list?<br>Enter your PIN</button></div>
   <div class="lk-pad" id="lkPad"><svg class="lk-lockic" width="30" height="34" viewBox="0 0 24 26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="11" width="18" height="13" rx="3"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/><circle cx="12" cy="17" r="1.4" fill="currentColor"/><path d="M12 18v2.5"/></svg><h2 id="lkWho">Enter PIN</h2>
     <div class="dots" id="lkDots" aria-hidden="true"></div><span class="sr" id="lkCount" style="position:absolute;left:-9999px" aria-live="polite"></span>
@@ -210,16 +224,17 @@ window.TillLock=(function(){
     <div><h2 id="apTitle">Manager approval needed</h2><p id="apSub"></p></div><button class="x" data-apclose>×</button></div>
   <div class="what"><div><b id="apWhat"></b><small id="apDetail"></small></div><span class="amt n" id="apAmt"></span></div>
   <div class="lbl">Reason</div><div class="reasons" id="apReasons"></div>
-  {% if self_ok %}<div class="self">You can approve this yourself. It is still recorded in the override log.</div>
-  {% else %}
-  {% if rules.method == 'either' %}<div class="seg" id="apTabs"><button data-aptab="card" class="{{ 'on' if has_card }}">Scan manager card</button><button data-aptab="pin" class="{{ 'on' if not has_card }}">Enter PIN</button></div>{% endif %}
+  <input class="apother" id="apOther" maxlength="100" autocomplete="off" placeholder="Say what happened, in a few words" aria-label="The other reason" hidden>
+  <div class="self" id="apSelf" {{ '' if self_ok else 'hidden' }}>You can approve this yourself. It is still recorded in the override log.</div>
+  <div id="apAuthWrap" {{ 'hidden' if self_ok }}>
+  {% if rules.method == 'either' %}<div class="seg" id="apTabs"><button data-aptab="card" id="apTabCard" class="{{ 'on' if has_card }}">Scan manager card</button><button data-aptab="pin" class="{{ 'on' if not has_card }}">Enter PIN</button></div>{% endif %}
   <div class="auth">
-    {% if rules.method in ('either', 'both') %}<div id="apCard" {{ 'hidden' if rules.method == 'either' and not has_card }}><b style="font-size:17px">Tap or scan the manager card</b><br>
+    {% if rules.method in ('either', 'both') %}<div id="apCard" {{ 'hidden' if rules.method == 'either' and not has_card }}><b style="font-size:17px" id="apCardLbl">Tap or scan the manager card</b><br>
       <input class="cardin" id="apCardIn" type="password" autocomplete="off" placeholder="Waiting for card…" aria-label="Manager card"></div>{% endif %}
-    {% if rules.method in ('pin', 'either', 'both') %}<div id="apPin" {{ 'hidden' if rules.method == 'either' and has_card }}><b style="font-size:17px">{{ 'Then type the PIN' if rules.method == 'both' else 'Manager PIN' }}</b>
+    {% if rules.method in ('pin', 'either', 'both') %}<div id="apPin" {{ 'hidden' if rules.method == 'either' and has_card }}><b style="font-size:17px" id="apPinLbl" data-both="{{ 1 if rules.method == 'both' else '' }}">{{ 'Then type the PIN' if rules.method == 'both' else 'Manager PIN' }}</b>
       <div class="dots" id="apDots" style="margin:8px 0"></div>
       <div class="pinpad" id="apPad">{% for k in ['1','2','3','4','5','6','7','8','9','C','0','⌫'] %}<button type="button">{{ k }}</button>{% endfor %}</div></div>{% endif %}
-  </div>{% endif %}
+  </div></div>
   <p class="aerr" id="apErr"></p>
   <div style="display:flex;gap:10px;margin-top:8px"><button class="btn" data-apclose style="flex:1">Cancel</button><button class="btn go" id="apGo" style="flex:1.4" disabled>Approve</button></div>
 </div></div>
@@ -230,33 +245,46 @@ window.requestApproval=(function(){
   const $=s=>document.querySelector(s), m=$('#mApprove'), money={{ money_js() }};
   let st=null;
   function pin(){if(!$('#apDots'))return;$('#apDots').innerHTML=Array.from({length:Math.max(4,st.pin.length)},(_,i)=>`<i class="${i<st.pin.length?'f':''}"></i>`).join('');}
-  function ready(){$('#apGo').disabled=!st.reason||(!SELF&&!(st.pin.length>=4||($('#apCardIn')&&$('#apCardIn').value.trim().length>=4)));}
+  /* 2.14.1: "Other" needs a few words; the reason is then "Other: …" */
+  function rsn(){if(st.reason!=='Other')return st.reason;const t=$('#apOther').value.trim();return t.length>=3?'Other: '+t:null;}
+  function ready(){$('#apGo').disabled=!rsn()||(!st.self&&!(st.pin.length>=4||($('#apCardIn')&&$('#apCardIn').value.trim().length>=4)));}
   async function go(){$('#apGo').disabled=true;$('#apErr').textContent='';
-    if(SELF){finish({approval_id:null,reason:st.reason});return;}
+    if(st.self){finish({approval_id:null,reason:rsn()});return;}
     const card=$('#apCardIn')&&!$('#apCard').hidden?$('#apCardIn').value.trim():'';
-    const r=await fetch(URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:st.o.action,ref:st.o.ref,amount:st.o.amount||0,reason:st.reason,pin:st.pin,card,till_id:(document.getElementById('till')||{}).value})});
+    const r=await fetch(URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:st.o.action,ref:st.o.ref,amount:st.o.amount||0,reason:rsn(),pin:st.pin,card,till_id:(document.getElementById('till')||{}).value,cart:st.o.cart||null})});
     const d=await r.json().catch(()=>({ok:false,error:'Something went wrong.'}));
     if(!d.ok){$('#apErr').textContent=d.error;st.pin='';pin();if($('#apCardIn')){$('#apCardIn').value='';$('#apCardIn').focus();}ready();return;}
     $('#apTitle').textContent='Approved by '+d.approver;$('#apLk').classList.add('okk');
-    setTimeout(()=>finish({approval_id:d.approval_id,reason:st.reason,approver:d.approver}),450);}
+    const why=rsn();setTimeout(()=>finish({approval_id:d.approval_id,reason:why,approver:d.approver}),450);}
   function finish(v){m.classList.remove('show');const r=st.resolve;st=null;r(v);}
   function close(){if(!st)return;m.classList.remove('show');const r=st.reject;st=null;r(new Error('cancelled'));}
   m.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!st)return;
     if(b.dataset.apclose!==undefined)return close();
-    if(b.closest('#apReasons')){st.reason=b.textContent;[...b.parentNode.children].forEach(x=>x.classList.toggle('on',x===b));ready();return;}
+    if(b.closest('#apReasons')){st.reason=b.textContent;[...b.parentNode.children].forEach(x=>x.classList.toggle('on',x===b));
+      const ot=$('#apOther');ot.hidden=st.reason!=='Other';if(!ot.hidden)setTimeout(()=>ot.focus(),30);ready();return;}
     if(b.dataset.aptab){[...b.parentNode.children].forEach(x=>x.classList.toggle('on',x===b));$('#apCard').hidden=b.dataset.aptab!=='card';$('#apPin').hidden=b.dataset.aptab!=='pin';st.pin='';pin();if(b.dataset.aptab==='card')$('#apCardIn').focus();ready();return;}
     if(b.closest('#apPad')){const k=b.textContent;if(k==='C')st.pin='';else if(k==='⌫')st.pin=st.pin.slice(0,-1);else if(st.pin.length<6)st.pin+=k;pin();ready();return;}
     if(b.id==='apGo'&&!b.disabled)go();});
+  $('#apOther').addEventListener('input',()=>st&&ready());
+  $('#apOther').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(st&&!$('#apGo').disabled)go();}});
   const ci=$('#apCardIn');if(ci){ci.addEventListener('input',()=>st&&ready());ci.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(st&&METHOD==='both'){$('#apPin').hidden=false;}else if(st&&!$('#apGo').disabled)go();}});}
   document.addEventListener('keydown',e=>{if(!st)return;if(e.key==='Escape')close();
-    if(/^[0-9]$/.test(e.key)&&document.activeElement!==ci&&$('#apPin')&&!$('#apPin').hidden&&st.pin.length<6){st.pin+=e.key;pin();ready();}});
-  return function(o){return new Promise((resolve,reject)=>{st={o,resolve,reject,pin:'',reason:o.reason||null};
-    $('#apTitle').textContent=SELF?'Confirm':'Manager approval needed';$('#apLk').classList.remove('okk');
-    $('#apSub').textContent=o.sub||(SELF?'':'A manager needs to approve this.');$('#apWhat').textContent=o.what;$('#apDetail').textContent=o.detail||'';
+    if(/^[0-9]$/.test(e.key)&&document.activeElement!==ci&&document.activeElement!==$('#apOther')&&$('#apPin')&&!$('#apPin').hidden&&st.pin.length<6){st.pin+=e.key;pin();ready();}});
+  // o.needPin: someone else must approve, even for a manager (their own limit doesn't cover it, POS 2.13.0);
+  // o.cart: the exact sale, so the approval is made for that cart only
+  return function(o){return new Promise((resolve,reject)=>{st={o,resolve,reject,pin:'',reason:o.reason||null,self:SELF&&!o.needPin};
+    if($('#apAuthWrap'))$('#apAuthWrap').hidden=st.self;$('#apSelf').hidden=!st.self;
+    $('#apTitle').textContent=st.self?'Confirm':(o.title||'Manager approval needed');$('#apLk').classList.remove('okk');
+    {const who=o.who==='administrator'?'administrator':'manager',W=who[0].toUpperCase()+who.slice(1);   /* selling below zero: an administrator */
+      const tc=$('#apTabCard'),cl=$('#apCardLbl'),pl=$('#apPinLbl'),ci=$('#apCardIn');
+      if(tc)tc.textContent='Scan '+who+' card';if(cl)cl.textContent='Tap or scan the '+who+' card';if(ci)ci.setAttribute('aria-label',W+' card');
+      if(pl&&!pl.dataset.both)pl.textContent=W+' PIN';}
+    $('#apSub').textContent=o.sub||(st.self?'':'A manager needs to approve this.');$('#apWhat').textContent=o.what;$('#apDetail').textContent=o.detail||'';
     $('#apAmt').textContent=o.amountLabel||'';$('#apGo').textContent=o.verb||'Approve';$('#apErr').textContent='';
     $('#apReasons').innerHTML=(REASONS[o.action]||[]).map(r=>`<button type="button" class="${r===st.reason?'on':''}">${r}</button>`).join('');
+    $('#apOther').value='';$('#apOther').hidden=st.reason!=='Other';
     if(ci)ci.value='';pin();ready();m.classList.add('show');
-    if(ci&&!$('#apCard').hidden)setTimeout(()=>ci.focus(),50);});};
+    if(ci&&!$('#apCard').hidden&&!st.self)setTimeout(()=>ci.focus(),50);});};
 })();
 </script>
 {% endif %}
