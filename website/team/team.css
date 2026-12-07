@@ -205,6 +205,9 @@ a { color: var(--blue); }
 .tmsg { border-radius: 12px; padding: 9px 12px; background: #f1f5f9; font-size: 14.5px; line-height: 1.45; overflow-wrap: anywhere; }
 .tmsg.staff { background: #eef3ff; border: 1px solid #dbe5ff; } .tmsg.me { background: #f8fafc; border: 1px solid var(--line); margin-left: 18px; }
 .tmsg small { display: block; color: var(--muted); font-size: 12px; margin-bottom: 3px; }
+/* live chat on a help request (support-chat.js) */
+.tlive { margin: -6px 0 10px; color: var(--muted); display: flex; align-items: center; gap: 6px; } .tlive.on { color: var(--ok); }
+.tlive .ldot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; } .tlive:not(.on) .ldot { display: none; }
 .mcard .pl { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #eef2f7; color: #334155; }
 .mcard .pl.ok { background: #dcfce7; color: #15803d; } .mcard .pl.warn { background: #fef3c7; color: #b45309; } .mcard .pl.bad { background: #fee2e2; color: #b91c1c; }
 .rfrow { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
