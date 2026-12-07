@@ -123,7 +123,8 @@
       ['support.saved_replies', 'Manage saved replies', 'Add, change and retire the team\'s saved replies.'],
       ['support.diagnostics', 'Look up diagnostic reports', 'Read the report a PC sends with a ticket. Passwords and keys are already removed from it.'],
       ['link.support', 'Riyeser Link Chat phone help', 'Help with a customer\'s phones while they allow it (1 hour). Never shows a phone password.'],
-      ['trials.view', 'See trial history', 'A PC\'s free-trial dates, from a ticket\'s report.']]],
+      ['trials.view', 'See trial history', 'A PC\'s free-trial dates, from a ticket\'s report.'],
+      ['support.remote_fix', 'Fix things on a customer\'s PC', 'Ask a linked PC to do one thing from a fixed list (check the licence, look for updates, repair a program, send a report, restart the sync). The customer allows it there each time. No screen, no commands.']]],
     ['Emails and reports', [
       ['emails.view', 'See the email outbox', 'Which emails HQ has sent, and any that are held or failed.'],
       ['emails.manage', 'Send held or failed emails again', 'Try a held or failed email again.'],
@@ -133,6 +134,14 @@
       ['settings.manage', 'Change HQ settings', 'Ticket timings, refund and free-period limits, and similar settings.'],
       ['audit.view', 'See the HQ history', 'Every HQ action: who did what, and when.'],
       ['ops.view', 'See system operations', 'Integrations, backups and restore tests.']]]];
+  // Remote fix (owner, 7 Dec 2026: fix buttons only): the fixed list a PC can be asked (remote_fix_actions() in team-chat.sql,
+  // central/remote-fix.js), the programs it can repair, and what each request is called.
+  const RFIX = { recheck_licence: 'Check the licence again', check_updates: 'Check for updates', repair_program: 'Repair a program',
+    send_diagnostics: 'Send a fresh diagnostic report', restart_sync: 'Restart the online sync' };
+  const RFIX_PROGRAMS = ['accounting-basics', 'accounting', 'invoices', 'pos', 'bookings', 'payroll', 'estimate', 'team', 'linkoffice', 'pdf', 'desk', 'services'];
+  const RFIX_STATUS = { waiting: ['Waiting for the customer', 'warn'], allowed: ['Allowed, running', 'blue'], declined: ['Not allowed', ''], cancelled: ['Cancelled', ''],
+    expired: ['Expired (no answer)', ''], done: ['Done', 'ok'], failed: ['Didn\'t work', 'bad'] };
+  const rfixLabel = (act, prog) => (act === 'repair_program' ? `Repair ${APP_NAME[prog] || prog}` : RFIX[act] || act);
   const PERMS = PERM_GROUPS.flatMap(([, list]) => list.map(([k, l]) => [k, l]));
   const PERM_HINT = Object.fromEntries(PERM_GROUPS.flatMap(([, list]) => list.map(([k, , h]) => [k, h])));
   const permLabel = (k) => (PERMS.find((x) => x[0] === k) || [k, k])[1];
@@ -328,6 +337,8 @@
       // fix-up tools
       editBusiness: (ws, profile, reason, ticket) => rpc('hq_edit_business', { ws, profile, ...fix(reason, ticket) }),
       reset2fa: (ws, person, how, reason, ticket) => rpc('hq_reset_2fa', { ws, person, identity_checked: how, ...fix(reason, ticket) }),
+      remoteFixSend: (ws, device, act, program, reason, ticket) => rpc('hq_remote_fix_send', { ws, device, fix_action: act, program_id: program || null, ...fix(reason, ticket) }),
+      remoteFixList: (ws) => rpc('hq_remote_fix_list', { ws }), remoteFixCancel: (id) => rpc('hq_remote_fix_cancel', { req: id }),
       changeOwner: (ws, person, reason, ticket) => rpc('hq_change_owner', { ws, new_owner: person, ...fix(reason, ticket) }),
       setBusinessStatus: (ws, st, reason, ticket) => rpc('hq_set_business_status', { ws, new_status: st, ...fix(reason, ticket) }),
       // Close as duplicate closes THIS account; the account kept (keep) is optional. The database re-checks everything.
@@ -617,6 +628,7 @@
     const owner = (ws) => (cos.find((c) => c.id === ws) || {}).owner_email;
     const tk = (id) => tickets.find((x) => x.id === id);
     const whoActs = (x) => (x.status === 'done' ? null : x.status === 'waiting_customer' ? 'customer' : 'riyeser');
+    const rfixes = {};   // remote fix requests by business (demo)
     const reasonOk = (r) => { if (String(r || '').trim().length < 4) throw new Error('Give a reason (a few words is fine).'); };
     const ticketOk = (r) => { if (r && !tickets.some((x) => x.ref === r.toUpperCase().replace(/^(\d)/, 'T-$1'))) throw new Error(`There's no ticket ${r}.`); return r ? r.toUpperCase() : null; };
     function applyOffer(o) { const l = demoLicence(o.workspace_id); let end = null;
@@ -1040,6 +1052,20 @@
       async reset2fa(ws, person, how, reason, ticket) { need('people.reset_2fa'); reasonOk(reason); if (String(how || '').trim().length < 6) throw new Error('Say how you checked who they are (for example "called back on the number on file").');
         const tr = ticketOk(ticket); const p = cos.find((c) => c.id === ws).people_list.find((x) => x.user_id === person); p.two_step = false; queue(p.email, 'Your two-step sign-in was reset', 'mfa_reset');
         log('people.reset_2fa', { workspace_id: ws, ticket: tr, reason, identity_checked: how }); return 1; },
+      // Remote fix: the demo's PCs answer by themselves after a few seconds (Front counter says no; the rest allow it and it's done)
+      async remoteFixSend(ws, device, act, program, reason, ticket) { need('support.remote_fix'); reasonOk(reason); const tr = ticketOk(ticket);
+        if (!RFIX[act]) throw new Error('Choose one of the fixes on the list.'); if (act === 'repair_program' && !RFIX_PROGRAMS.includes(program)) throw new Error('Choose the program to repair.');
+        const c = cos.find((x) => x.id === ws); const pc = c && pcsOf(c).find((d) => d.id === device); if (!pc) throw new Error('That PC isn\'t linked to this business.');
+        const list = rfixes[ws] || (rfixes[ws] = []); if (list.filter((r) => r.device_id === device && r.status === 'waiting').length >= 3) throw new Error('That PC already has 3 requests waiting. Wait for an answer, or cancel one.');
+        const r = { id: 'rf' + Date.now() + list.length, device_id: device, device: pc.name, action: act, program: act === 'repair_program' ? program : null, label: rfixLabel(act, program), reason, ticket: tr,
+          by: me().display_name, status: 'waiting', result: null, created_at: now(), expires_at: new Date(Date.now() + 30 * 60000).toISOString(), answered_at: null, answered_by: null, finished_at: null };
+        list.unshift(r); log('support.remote_fix', { workspace_id: ws, ticket: tr, reason, action: act, program: r.program });
+        setTimeout(() => { if (r.status !== 'waiting') return; const no = pc.name === 'Front counter'; Object.assign(r, { status: no ? 'declined' : 'done', answered_at: now(), answered_by: pc.person,
+          finished_at: now(), result: no ? null : ({ recheck_licence: 'Licence checked again', check_updates: 'Everything is up to date', repair_program: `${APP_NAME[program] || program} reinstalled`, send_diagnostics: 'Sent diagnostic report DG-4830', restart_sync: 'Online sync restarted' })[act] }); }, 4000);
+        return r; },
+      async remoteFixList(ws) { need('support.remote_fix'); return (rfixes[ws] || []).slice(0, 20); },
+      async remoteFixCancel(id) { need('support.remote_fix'); const r = Object.values(rfixes).flat().find((x) => x.id === id && x.status === 'waiting');
+        if (!r) throw new Error('That request isn\'t waiting any more.'); r.status = 'cancelled'; r.finished_at = now(); log('support.remote_fix_cancel', { request: id }); },
       async changeOwner(ws, person, reason, ticket) { need('people.change_owner'); reasonOk(reason); const tr = ticketOk(ticket); const c = cos.find((x) => x.id === ws);
         c.people_list.forEach((p) => { if (p.role === 'owner') { p.role = 'admin'; p.job_role = 'manager'; } if (p.user_id === person) { p.role = 'owner'; p.job_role = 'owner'; c.owner_name = p.name; c.owner_email = p.email; } });
         log('people.change_owner', { workspace_id: ws, ticket: tr, reason }); },
@@ -2079,7 +2105,7 @@
     'staff.owner_made': 'made an HQ owner (SQL Editor)', 'ticket.viewed': 'opened a ticket', 'ticket.replied': 'replied to a ticket', 'ticket.note': 'added an internal note',
     'ticket.status': 'changed a ticket\'s status', 'ticket.priority': 'changed a ticket\'s priority', 'ticket.assigned': 'assigned a ticket', 'ticket.escalated': 'escalated a ticket',
     'ticket.deescalated': 'de-escalated a ticket', 'saved_reply.saved': 'saved a reply', 'saved_reply.retired': 'removed a saved reply', 'business.edited': 'edited business details',
-    'people.reset_2fa': 'reset two-step sign-in', 'people.change_owner': 'changed the owner', 'business.closed': 'closed a business', 'business.suspended': 'suspended a business',
+    'people.reset_2fa': 'reset two-step sign-in', 'support.remote_fix': 'asked a PC to fix something', 'support.remote_fix_cancel': 'cancelled a PC fix', 'remote_fix.allowed': 'the customer allowed a PC fix', 'remote_fix.declined': 'the customer didn\'t allow a PC fix', 'remote_fix.done': 'a PC fix was done', 'remote_fix.failed': 'a PC fix didn\'t work', 'people.change_owner': 'changed the owner', 'business.closed': 'closed a business', 'business.suspended': 'suspended a business',
     'business.reopened': 'reopened a business', 'business.duplicate': 'closed as a duplicate', 'business.closed_inactive': 'closed (inactive 12 months)', 'accounts.removed': 'removed personal details of closed accounts',
     'refund.created': 'entered a refund request', 'refund.reviewing': 'started reviewing a refund', 'refund.approved': 'approved a refund', 'refund.partly_approved': 'partly approved a refund',
     'refund.declined': 'declined a refund', 'refund.second_approved': 'gave the second approval', 'refund.paid': 'marked a refund paid', 'offer.applied': 'gave a free period',
@@ -2449,13 +2475,39 @@
   // --- PCs & programs
   function tabPcs(c) {
     const pcs = (c.pcs || []).filter(pcActive); const older = (c.pcs || []).filter((d) => !pcActive(d));
-    return `<div class="card scroll" id="pcsCard"><h3>Linked PCs <small>· ${pcs.length}</small></h3>${pcs.length ? `<table class="tbl" id="pcsTbl"><tr><th>PC</th><th>Person</th><th>Central</th><th>Last seen</th><th>Riyeser programs installed</th></tr>
+    return `<div class="card scroll" id="pcsCard"><h3>Linked PCs <small>· ${pcs.length}</small></h3>${pcs.length ? `<table class="tbl" id="pcsTbl"><tr><th>PC</th><th>Person</th><th>Central</th><th>Last seen</th><th>Riyeser programs installed</th>${can('support.remote_fix') ? '<th></th>' : ''}</tr>
       ${pcs.map((d) => `<tr><td><b>${esc(d.name || 'A PC')}</b><small>${esc(d.platform === 'win32' ? 'Windows' : d.platform || '')}${d.linked_at ? ` · linked ${day(d.linked_at)}` : ''}</small></td><td>${esc(d.person || '')}</td>
         <td class="nowrap">${esc(d.version || '?')}</td><td>${ago(d.last_seen)}</td>
         <td>${d.programs ? `<div class="progs">${d.programs.filter((x) => x.id !== 'central').map((x) => `<span class="prog">${esc(APP_NAME[x.id] || x.id)}${x.version ? ` <small>${esc(x.version)}</small>` : ''}</span>`).join('') || '<span class="muted small">Only Central</span>'}</div>${d.programs_at ? `<small>as of ${ago(d.programs_at)}</small>` : ''}`
-          : '<span class="muted small">Not reported yet (Riyeser Central 1.8.1 sends this)</span>'}</td></tr>`).join('')}</table>` : `<p class="muted small">${older.length ? 'No PCs seen in the last 60 days.' : 'No PCs linked yet.'}</p>`}
+          : '<span class="muted small">Not reported yet (Riyeser Central 1.8.1 sends this)</span>'}</td>${can('support.remote_fix') ? `<td>${d.id && !c.old ? `<button class="btn sm" data-rfix="${esc(d.id)}">Fix…</button>` : ''}</td>` : ''}</tr>`).join('')}</table>` : `<p class="muted small">${older.length ? 'No PCs seen in the last 60 days.' : 'No PCs linked yet.'}</p>`}
       ${older.length ? `<div id="olderPcs">${olderLine(older)}</div>` : ''}</div>
+      ${can('support.remote_fix') && !c.old ? '<div class="card" style="margin-top:14px" id="rfixCard"><h3>Fixes asked on these PCs</h3><div id="rfixList"><p class="muted small">Loading…</p></div></div>' : ''}
       <div class="card" style="margin-top:14px"><h3>Branches</h3>${(c.branches || []).map((b) => `<div class="small">${esc(b.name)} <span class="muted">· ${b.extension || ''} · ${b.people} people</span></div>`).join('') || '<p class="muted small">None.</p>'}</div>`;
+  }
+  // Remote fix: one fixed action for one PC; the customer allows it in Riyeser Central (central/remote-fix.js).
+  function remoteFixForm(ws, pc) {
+    if (!pc) return;
+    const installed = (pc.programs || []).map((x) => x.id).filter((x) => RFIX_PROGRAMS.includes(x));
+    fixForm(`🛠 Fix something on ${esc(pc.name || 'this PC')}`, `Riyeser Central on this PC asks ${esc(pc.person || 'the person signed in there')} to <b>Allow</b> or <b>Don't allow</b>. Nothing runs unless they allow it, and you never see their screen. A request nobody answers expires after 30 minutes.`,
+      `<label class="f"><span>What should it do?</span><select name="act" id="rfAct" required>${Object.entries(RFIX).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select></label>
+       <label class="f" id="rfProgL" style="display:none"><span>Which program?</span><select name="program" id="rfProg">${(installed.length ? installed : RFIX_PROGRAMS).map((k) => `<option value="${k}">${esc(APP_NAME[k] || k)}</option>`).join('')}</select>
+         <small class="muted">It reinstalls the latest version over it. Their data is kept. During work hours an owner or admin there has to allow it.</small></label>`,
+      async (f, reason, ticket) => { const act = String(f.get('act')); const r = await api.remoteFixSend(ws, pc.id, act, act === 'repair_program' ? String(f.get('program')) : null, reason, ticket);
+        flash(`Sent to ${pc.name || 'the PC'}: ${r.label || rfixLabel(act, r.program)}. It waits for the customer to allow it.`); remoteFixList(ws); }, 'Send to the PC');
+    const a = document.querySelector('#rfAct'); const pl = document.querySelector('#rfProgL'); if (a && pl) a.onchange = () => { pl.style.display = a.value === 'repair_program' ? '' : 'none'; };
+  }
+  async function remoteFixList(ws) {
+    const box = document.getElementById('rfixList'); if (!box) return;
+    let rows; try { rows = await api.remoteFixList(ws); } catch (err) { box.innerHTML = `<div class="err">${esc(plain(err))}</div>`; return; }
+    if (document.getElementById('rfixList') !== box) return;
+    box.innerHTML = rows && rows.length ? `<table class="tbl" id="rfixTbl"><tr><th>When</th><th>PC</th><th>Asked</th><th>Status</th><th></th></tr>${rows.map((r) => { const st = RFIX_STATUS[r.status] || [r.status, ''];
+      return `<tr data-rfrow="${esc(r.id)}"><td class="nowrap">${ago(r.created_at)}<small>${esc(r.by || '')}</small></td><td>${esc(r.device || '')}</td><td>${esc(r.label || rfixLabel(r.action, r.program))}<small>${esc(r.reason || '')}${r.ticket ? ` · ${esc(r.ticket)}` : ''}</small></td>
+        <td><span class="pill ${st[1]}">${esc(st[0])}</span>${r.answered_by ? `<small>${r.status === 'declined' ? 'by' : 'allowed by'} ${esc(r.answered_by)}</small>` : ''}${r.result ? `<small>${esc(r.result)}</small>` : ''}</td>
+        <td>${r.status === 'waiting' ? `<button class="btn sm" data-rfcancel="${esc(r.id)}">Cancel</button>` : ''}</td></tr>`; }).join('')}</table>
+        <div class="row" style="margin-top:8px"><button class="btn sm" id="rfixRefresh">Refresh</button></div>` : '<p class="muted small">None yet. Use <b>Fix…</b> next to a PC.</p>';
+    box.querySelectorAll('[data-rfcancel]').forEach((b) => b.onclick = async () => { b.disabled = true;
+      try { await api.remoteFixCancel(b.dataset.rfcancel); flash('Cancelled.'); } catch (err) { flash(plain(err)); } remoteFixList(ws); });
+    const rf = box.querySelector('#rfixRefresh'); if (rf) rf.onclick = () => remoteFixList(ws);
   }
   // --- People
   function tabPeople(c) {
@@ -2541,6 +2593,8 @@
       const row = b.closest('table').querySelector(`tr.pcsrow[data-pcsof="${b.dataset.pcsfor}"]`); if (!row) return;
       row.hidden = !row.hidden; b.setAttribute('aria-expanded', String(!row.hidden)); });
     el.querySelectorAll('[data-doc]').forEach((b) => b.onclick = () => docView(b.dataset.doc));
+    el.querySelectorAll('[data-rfix]').forEach((b) => b.onclick = () => remoteFixForm(id, (c.pcs || []).find((d) => d.id === b.dataset.rfix)));
+    if (el.querySelector('#rfixList')) remoteFixList(id);
     el.querySelectorAll('[data-tk]').forEach((r) => r.onclick = () => { S.ticket = r.dataset.tk; go('#/support'); });
     el.querySelectorAll('[data-pin]').forEach((b) => b.onclick = async () => { try { await api.notePin(Number(b.dataset.pin), !!b.dataset.on); await reloadCompany(); } catch (err) { alert(plain(err)); } });
     el.querySelectorAll('[data-fudone]').forEach((b) => b.onclick = async (e) => { e.stopPropagation(); try { await api.followUpDone(Number(b.dataset.fudone)); flash('Follow-up ticked off.'); await reloadCompany(); } catch (err) { alert(plain(err)); } });

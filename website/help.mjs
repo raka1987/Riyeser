@@ -78,7 +78,8 @@ export function helpGuides({ EMAIL, SERVICES_APP, up }) {
         ] },
         { title: 'Something\'s not right', items: [
           ['money-empty', 'The Accounting tile shows nothing owed', '<p>It reads from Riyeser Accounting on this PC. Open Accounting, create your company and enter an invoice or bill: the tile then shows what\'s overdue.</p>'],
-          ['no-meetings', 'Where are Today, meetings and to-dos?', '<p>The home screen now has a tile for each program instead. Meetings and to-dos came from the calendars in Riyeser Desk Assistant, and Riyeser Documents, which replaced it, doesn\'t connect calendars.</p>'],
+          ['support-fix', 'When Riyeser Support asks to fix something', '<p>If you asked Riyeser Support for help, they can ask this PC to do <b>one</b> of these: check your licence again, check for program updates, repair a Riyeser program (reinstall the latest version over it; your data is kept), send a fresh diagnostic report, or restart the online sync. Riyeser Central shows a box saying who asked, what it will do and why. Press <b>Allow</b> to let it, or <b>Don\'t allow</b>.</p><ul><li>Nothing runs unless you press <b>Allow</b>, every time.</li><li>Riyeser Support can\'t see your screen, run anything else or open your files.</li><li>A request nobody answers is cancelled after 30 minutes.</li><li>During work hours, repairing a program needs an owner or admin to unlock the Control centre first, as for updates.</li></ul><p>If you didn\'t ask for help, press <b>Don\'t allow</b> and contact Riyeser Support.</p>'],
+          ['no-meetings', 'Where are Today, meetings and to-dos?','<p>The home screen now has a tile for each program instead. Meetings and to-dos came from the calendars in Riyeser Desk Assistant, and Riyeser Documents, which replaced it, doesn\'t connect calendars.</p>'],
         ] },
       ],
     },

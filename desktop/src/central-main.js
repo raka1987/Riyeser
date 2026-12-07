@@ -840,6 +840,31 @@ function registerIpc() {
   const bookingHandoff = async () => { if (demoOn()) return null; return on.syncBookingHandoff().catch(() => null); };
   setTimeout(bookingHandoff, 20000);
   setInterval(bookingHandoff, 2 * 60 * 1000);
+  // Remote fix (central/remote-fix.js): Riyeser Support asks this PC to do one thing from a fixed list; the person here
+  // allows it or not, every time. Only these five steps exist; a repair goes through the normal signed install.
+  const fixable = updates.PRODUCTS.filter((x) => !x.self);
+  const remoteFix = require('./central/remote-fix').createRemoteFix({ online: on, readCompany: () => online.readCompany(appData), isDemo: demoOn,
+    deviceId: () => { try { return on.deviceId(); } catch { return null; } }, programs: fixable.map((x) => x.id),
+    programName: (id) => (fixable.find((x) => x.id === id) || {}).display || id,
+    ask: async (q) => { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
+      const r = await dialog.showMessageBox(win && !win.isDestroyed() ? win : null, { type: 'question', buttons: ['Don’t allow', 'Allow'], defaultId: 0, cancelId: 0, noLink: true, ...q });
+      return r.response === 1; },
+    actions: {
+      recheck_licence: async () => { if (!(await refreshOnlineLicence(true))) throw new Error('Couldn’t read the licence from Riyeser online.'); return 'Licence checked again'; },
+      check_updates: async () => { const s = await updateStatus(true); return s.updates && s.updates.length ? `${s.updates.length} update(s) found; installing follows this PC's update settings` : (s.note || 'Everything is up to date'); },
+      repair_program: async (r) => {
+        const g = await workGate();
+        if (g.needsAdmin) throw new Error('It’s work hours, so an owner or admin has to unlock the Control centre first.');
+        const x = await installProgram(r.program); return `${(fixable.find((p) => p.id === r.program) || {}).display || r.program} ${x.version} reinstalled`; },
+      send_diagnostics: async (r) => {
+        let trial = null; try { trial = licence.trialReport(appData); } catch { /* left out */ }
+        const extra = onlineSync ? [{ text: onlineSync.trail({ status: 'problems', limit: 60 }).rows.reverse().map((t) => `${new Date(t.at).toISOString()} ${t.ref || ''} ${t.what}${t.detail ? ` — ${t.detail}` : ''}`).join('\n'), label: 'Riyeser Central online connections activity' }] : [];
+        const diag = diagnostics.build({ product: 'central', programs: await installedVersions().catch(() => ({})), centralVersion: app.getVersion(), log: diagnostics.readLog('central', { extra }), trial,
+          osName: diagnostics.windowsName(typeof os.version === 'function' ? os.version() : '', os.release(), process.platform) });
+        return `Sent diagnostic report ${await on.rpc('remote_fix_diagnostic', { req: r.id, device: on.deviceId(), payload: { ...diag, source: 'central' } })}`; },
+      restart_sync: async () => { if (!onlineSync) throw new Error('Online sync isn’t set up on this PC.'); onlineSync.stop(); onlineSync.start(1000); return 'Online sync restarted'; },
+    } });
+  setTimeout(() => remoteFix.tick(), 30 * 1000); setInterval(() => remoteFix.tick(), 2 * 60 * 1000);
   handle('company:get', () => companyState());
   handle('company:signIn', (email, password, create) => on.signIn(String(email || '').trim(), String(password || ''), !!create));
   handle('company:verifyCode', (code) => on.verifyCode(code));   // S11: two-step sign-in

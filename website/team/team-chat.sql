@@ -1147,7 +1147,10 @@ create or replace function public.hq_all_perms() returns text[] language sql imm
     -- Owner have it; anyone else only if the Owner gives it (in a role or to one person).
     'invoices.email',
     -- Products & Pricing: change and publish prices, move a business to another price version (the Owner gives it)
-    'prices.manage']
+    'prices.manage',
+    -- Remote fix (7 Dec 2026): ask a customer's PC to do one fixed thing, which they allow there. Only the Owner role has it
+    -- at first; the Owner ticks it for Support or Senior (Team → Roles).
+    'support.remote_fix']
 $$;
 -- What can NEVER be given to anyone, in any role or per-person extra, by anyone (the database refuses it everywhere, see
 -- hq_check_perm_list and the constraints on hq_role_permissions and hq_staff): seeing any password, SIP password or secret
@@ -2503,6 +2506,200 @@ begin
 end $$;
 drop trigger if exists support_diagnostics_clean on public.support_diagnostics;
 create trigger support_diagnostics_clean before insert or update on public.support_diagnostics for each row execute function public.support_diagnostics_clean();
+
+-- ---------------------------------------------------------------- Remote fix: Riyeser Support asks a PC to do ONE fixed thing
+-- (owner, 7 Dec 2026: "fix buttons only"). HQ staff with support.remote_fix pick a linked PC of the business and one action
+-- from the fixed list below, with a reason (and a ticket if there is one). Nothing else can be asked: no commands, no file
+-- paths, no screen. Riyeser Central on that PC asks the person signed in there (Allow / Don't allow) every time, runs only
+-- the matching built-in step (central/remote-fix.js) and reports done or failed in one short line. A request nobody answers
+-- expires after 30 minutes; staff can cancel it while it waits. Every step is in hq_audit, and the business's own
+-- history (access_audit) shows what Riyeser asked and who allowed it. The table is read only through these functions.
+create or replace function public.remote_fix_actions() returns text[] language sql immutable as $$
+  select array['recheck_licence', 'check_updates', 'repair_program', 'send_diagnostics', 'restart_sync']
+$$;
+-- The programs Riyeser Central can repair (reinstall from the latest signed release): central/updates.js PRODUCTS, not Central.
+create or replace function public.remote_fix_programs() returns text[] language sql immutable as $$
+  select array['desk', 'pdf', 'payroll', 'services', 'accounting-basics', 'pos', 'team', 'linkoffice', 'invoices', 'bookings', 'estimate', 'accounting']
+$$;
+create table if not exists public.remote_fix_requests (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  device_id uuid not null references public.devices(id) on delete cascade,
+  action text not null check (action = any(public.remote_fix_actions())),
+  program text check (program is null or program = any(public.remote_fix_programs())),
+  reason text not null check (length(reason) between 4 and 300),
+  ticket text check (length(ticket) <= 20),
+  requested_by uuid references auth.users(id) on delete set null,
+  status text not null default 'waiting' check (status in ('waiting', 'allowed', 'declined', 'cancelled', 'expired', 'done', 'failed')),
+  result text check (length(result) <= 300),
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null default now() + interval '30 minutes',
+  answered_at timestamptz,
+  answered_by uuid references auth.users(id) on delete set null,
+  finished_at timestamptz,
+  constraint remote_fix_program check ((action = 'repair_program') = (program is not null))
+);
+create index if not exists remote_fix_device on public.remote_fix_requests (device_id, created_at) where status in ('waiting', 'allowed');
+create index if not exists remote_fix_ws on public.remote_fix_requests (workspace_id, created_at desc);
+alter table public.remote_fix_requests enable row level security;
+revoke all on public.remote_fix_requests from public, anon, authenticated;
+
+create or replace function public.remote_fix_program_name(prog text) returns text language sql immutable as $$
+  select case prog when 'desk' then 'Riyeser Documents' when 'pdf' then 'Riyeser PDF Plus' when 'payroll' then 'Riyeser Payroll'
+    when 'services' then 'As Built' when 'accounting-basics' then 'Riyeser Accounting Basics' when 'pos' then 'Riyeser POS'
+    when 'team' then 'Riyeser Link Chat' when 'linkoffice' then 'Riyeser Link Office' when 'invoices' then 'Riyeser Invoices'
+    when 'bookings' then 'Riyeser Bookings' when 'estimate' then 'Riyeser Estimate' when 'accounting' then 'Riyeser Accounting Plus' else prog end
+$$;
+-- What the action is called for the person at the PC and in HQ.
+create or replace function public.remote_fix_label(act text, prog text) returns text language sql immutable as $$
+  select case act when 'recheck_licence' then 'Check your Riyeser licence again now'
+    when 'check_updates' then 'Check for program updates (installing still follows your update settings)'
+    when 'repair_program' then 'Repair ' || public.remote_fix_program_name(prog) || ' (reinstall the latest version over it; your data is kept)'
+    when 'send_diagnostics' then 'Send Riyeser Support a fresh diagnostic report (technical details only)'
+    when 'restart_sync' then 'Restart the online sync' else act end
+$$;
+-- Requests past their 30 minutes: waiting ones expire; allowed ones that never reported back are marked failed.
+create or replace function public.remote_fix_expire() returns void language plpgsql security definer set search_path = public as $$
+begin
+  update remote_fix_requests set status = 'expired', finished_at = now() where status = 'waiting' and expires_at <= now();
+  update remote_fix_requests set status = 'failed', finished_at = now(), result = 'The PC didn''t report back.'
+    where status = 'allowed' and answered_at < now() - interval '2 hours';
+end $$;
+create or replace function public.remote_fix_json(r remote_fix_requests) returns json language plpgsql stable security definer set search_path = public as $$
+begin
+  return json_build_object('id', r.id, 'device_id', r.device_id, 'device', (select d.device_name from devices d where d.id = r.device_id),
+    'action', r.action, 'program', r.program, 'label', remote_fix_label(r.action, r.program), 'reason', r.reason, 'ticket', r.ticket,
+    'by', staff_name(r.requested_by), 'status', r.status, 'result', r.result, 'created_at', r.created_at, 'expires_at', r.expires_at,
+    'answered_at', r.answered_at, 'answered_by', (select m.display_name from members m where m.workspace_id = r.workspace_id and m.user_id = r.answered_by),
+    'finished_at', r.finished_at);
+end $$;
+
+-- HQ: send one fixed action to one of the business's PCs.
+create or replace function public.hq_remote_fix_send(ws uuid, device uuid, fix_action text, program_id text, reason text, ticket_ref text) returns json
+  language plpgsql security definer set search_path = public as $$
+declare tr text := hq_fix_start('support.remote_fix', reason, ticket_ref); r remote_fix_requests; prog text := nullif(trim(coalesce(program_id, '')), '');
+begin
+  if not (coalesce(fix_action, '') = any(remote_fix_actions())) then raise exception 'Choose one of the fixes on the list.'; end if;
+  if fix_action = 'repair_program' and not (coalesce(prog, '') = any(remote_fix_programs())) then raise exception 'Choose the program to repair.'; end if;
+  if fix_action <> 'repair_program' then prog := null; end if;
+  if not exists (select 1 from devices d join workspaces w on w.id = d.workspace_id
+                 where d.id = device and d.workspace_id = ws and d.retired_at is null and w.status = 'active') then
+    raise exception 'That PC isn''t linked to this business.'; end if;
+  perform remote_fix_expire();
+  if (select count(*) from remote_fix_requests where device_id = device and status = 'waiting') >= 3 then
+    raise exception 'That PC already has 3 requests waiting. Wait for an answer, or cancel one.'; end if;
+  if (select count(*) from remote_fix_requests where requested_by = auth.uid() and created_at > now() - interval '1 hour') >= 20 then
+    raise exception 'You''ve sent 20 fix requests in the last hour. Try again later.'; end if;
+  insert into remote_fix_requests (workspace_id, device_id, action, program, reason, ticket, requested_by)
+    values (ws, device, fix_action, prog, left(trim(reason), 300), tr, auth.uid()) returning * into r;
+  perform hq_log('support.remote_fix', jsonb_build_object('workspace_id', ws, 'ticket', tr, 'reason', trim(reason), 'request', r.id,
+    'device_id', device, 'action', fix_action, 'program', prog));
+  return remote_fix_json(r);
+end $$;
+-- HQ: the business's last 20 fix requests.
+create or replace function public.hq_remote_fix_list(ws uuid) returns json
+  language plpgsql security definer set search_path = public as $$
+begin
+  perform hq_need(array['support.remote_fix']);
+  perform remote_fix_expire();
+  return (select coalesce(json_agg(remote_fix_json(x) order by x.created_at desc), '[]')
+          from (select * from remote_fix_requests where workspace_id = ws order by created_at desc limit 20) x);
+end $$;
+-- HQ: cancel a request that's still waiting for the customer.
+create or replace function public.hq_remote_fix_cancel(req uuid) returns void
+  language plpgsql security definer set search_path = public as $$
+declare r remote_fix_requests;
+begin
+  perform hq_need(array['support.remote_fix']);
+  update remote_fix_requests set status = 'cancelled', finished_at = now() where id = req and status = 'waiting' returning * into r;
+  if r.id is null then raise exception 'That request isn''t waiting any more.'; end if;
+  perform hq_log('support.remote_fix_cancel', jsonb_build_object('workspace_id', r.workspace_id, 'ticket', r.ticket, 'request', r.id));
+end $$;
+
+-- The PC (Riyeser Central): only the person who linked this PC, signed in there, in an open business it's still a member of.
+create or replace function public.remote_fix_my_device(device uuid) returns devices
+  language plpgsql stable security definer set search_path = public as $$
+declare d devices;
+begin
+  select v.* into d from devices v join workspaces w on w.id = v.workspace_id
+    where v.id = device and v.user_id = auth.uid() and v.retired_at is null and w.status = 'active'
+      and exists (select 1 from members m where m.workspace_id = v.workspace_id and m.user_id = auth.uid());
+  return d;
+end $$;
+-- What Riyeser Support is asking this PC (oldest first, 3 at most).
+create or replace function public.remote_fix_waiting(device uuid) returns json
+  language plpgsql security definer set search_path = public as $$
+declare d devices := remote_fix_my_device(device);
+begin
+  if d.id is null then return '[]'::json; end if;
+  perform remote_fix_expire();
+  return (select coalesce(json_agg(json_build_object('id', x.id, 'action', x.action, 'program', x.program, 'label', remote_fix_label(x.action, x.program),
+            'reason', x.reason, 'ticket', x.ticket, 'by', coalesce(split_part(staff_name(x.requested_by), ' ', 1), 'Riyeser Support'), 'expires_at', x.expires_at)
+            order by x.created_at), '[]')
+          from (select * from remote_fix_requests where device_id = d.id and status = 'waiting' and expires_at > now() order by created_at limit 3) x);
+end $$;
+-- The person at the PC answered: Allow or Don't allow.
+create or replace function public.remote_fix_answer(req uuid, device uuid, allow boolean) returns text
+  language plpgsql security definer set search_path = public as $$
+declare d devices := remote_fix_my_device(device); r remote_fix_requests;
+begin
+  if d.id is null then raise exception 'This PC isn''t linked to your business.'; end if;
+  perform remote_fix_expire();
+  update remote_fix_requests set status = case when allow then 'allowed' else 'declined' end, answered_at = now(), answered_by = auth.uid(),
+    finished_at = case when allow then null else now() end
+    where id = req and device_id = d.id and status = 'waiting' returning * into r;
+  if r.id is null then raise exception 'That request has expired or was cancelled.'; end if;
+  insert into access_audit (workspace_id, actor, target, what, why, after)
+    values (r.workspace_id, auth.uid(), null, case when allow then 'support.fix_allowed' else 'support.fix_declined' end,
+      left('Riyeser Support asked: ' || remote_fix_label(r.action, r.program), 300),
+      jsonb_build_object('request', r.id, 'device_id', r.device_id, 'action', r.action, 'program', r.program, 'reason', r.reason));
+  perform hq_log(case when allow then 'remote_fix.allowed' else 'remote_fix.declined' end,
+    jsonb_build_object('workspace_id', r.workspace_id, 'ticket', r.ticket, 'request', r.id));
+  return r.status;
+end $$;
+-- The PC reports how the allowed fix went, in one short line (scrubbed like diagnostic reports).
+create or replace function public.remote_fix_done(req uuid, device uuid, ok boolean, outcome text) returns void
+  language plpgsql security definer set search_path = public as $$
+declare d devices := remote_fix_my_device(device); r remote_fix_requests;
+begin
+  if d.id is null then raise exception 'This PC isn''t linked to your business.'; end if;
+  update remote_fix_requests set status = case when ok then 'done' else 'failed' end, finished_at = now(),
+    result = nullif(left(support_scrub(coalesce(outcome, '')), 300), '')
+    where id = req and device_id = d.id and status = 'allowed' returning * into r;
+  if r.id is null then raise exception 'That request wasn''t allowed on this PC.'; end if;
+  perform hq_log(case when ok then 'remote_fix.done' else 'remote_fix.failed' end,
+    jsonb_build_object('workspace_id', r.workspace_id, 'ticket', r.ticket, 'request', r.id, 'result', r.result));
+end $$;
+-- An allowed "send a fresh diagnostic report": the report Central made (the same scrubbed details as Report an issue, cleaned
+-- again by support_diagnostics_clean), added to the business's reports and, when the request names a ticket that has no
+-- report yet, attached to it. No new help request is opened. -> 'DG-4822'
+create or replace function public.remote_fix_diagnostic(req uuid, device uuid, payload jsonb) returns text
+  language plpgsql security definer set search_path = public as $$
+declare d devices := remote_fix_my_device(device); r remote_fix_requests; p jsonb := coalesce(payload, '{}'::jsonb); g support_diagnostics; ra timestamptz;
+begin
+  if d.id is null then raise exception 'This PC isn''t linked to your business.'; end if;
+  select * into r from remote_fix_requests where id = req and device_id = d.id and status = 'allowed' and action = 'send_diagnostics';
+  if r.id is null then raise exception 'That request wasn''t allowed on this PC.'; end if;
+  if jsonb_typeof(p) <> 'object' then raise exception 'Something went wrong with that report.'; end if;
+  begin ra := (p ->> 'reported_at')::timestamptz; exception when others then ra := null; end;
+  insert into support_diagnostics (workspace_id, created_by, source, product, product_version, error_text, os, central_version, programs,
+      log_lines, log_source, reported_at, trial)
+    values (r.workspace_id, auth.uid(), 'central', case when p ->> 'product' = any(support_products()) then p ->> 'product' else 'central' end,
+      p ->> 'product_version', null, p ->> 'os', p ->> 'central_version', coalesce(p -> 'programs', '[]'::jsonb), p ->> 'log_lines', p ->> 'log_source',
+      coalesce(ra, now()), case when jsonb_typeof(p -> 'trial') = 'object' then p -> 'trial' end)
+    returning * into g;
+  if r.ticket is not null then update support_tickets set diag_id = g.id where ref = r.ticket and workspace_id = r.workspace_id and diag_id is null; end if;
+  return g.ref;
+end $$;
+revoke all on function public.remote_fix_diagnostic(uuid, uuid, jsonb) from public, anon, authenticated;
+grant execute on function public.remote_fix_diagnostic(uuid, uuid, jsonb) to authenticated;
+revoke all on function public.remote_fix_actions(), public.remote_fix_programs(),public.remote_fix_program_name(text), public.remote_fix_label(text, text), public.remote_fix_expire(),
+  public.remote_fix_json(remote_fix_requests), public.hq_remote_fix_send(uuid, uuid, text, text, text, text), public.hq_remote_fix_list(uuid),
+  public.hq_remote_fix_cancel(uuid), public.remote_fix_my_device(uuid), public.remote_fix_waiting(uuid), public.remote_fix_answer(uuid, uuid, boolean),
+  public.remote_fix_done(uuid, uuid, boolean, text) from public, anon, authenticated;
+-- HQ staff (each checks support.remote_fix) and the signed-in person at the PC (each checks the PC is theirs)
+grant execute on function public.hq_remote_fix_send(uuid, uuid, text, text, text, text), public.hq_remote_fix_list(uuid), public.hq_remote_fix_cancel(uuid),
+  public.remote_fix_waiting(uuid), public.remote_fix_answer(uuid, uuid, boolean), public.remote_fix_done(uuid, uuid, boolean, text) to authenticated;
 
 alter table public.support_tickets add column if not exists product text;
 do $$ begin
