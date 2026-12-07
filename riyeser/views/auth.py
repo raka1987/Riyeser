@@ -1106,6 +1106,34 @@ def account_choose():
     return _account_continue(x, ws=ws)
 
 
+@bp.route("/account/handoff")
+def account_handoff():
+    """Opened from Riyeser Central by the person signed in there (riyeser/handoff.py): their own user here is signed in,
+    without typing their password again. Only on this PC, once, within 60 seconds, for this business and this program.
+    Anything not right: the usual sign-in screen, as if Central had just opened the program."""
+    from .. import account, handoff
+    from .. import companies as co
+    nxt = request.args.get("next") or ""
+    fallback = redirect(url_for("auth.login", next=nxt) if nxt.startswith("/") and not nxt.startswith("//")
+                        else url_for("auth.login"))
+    if not _local_request() or not os.path.exists(current_app.config["DATABASE"]):
+        return fallback
+    x = handoff.claim(request.args.get("t") or "")
+    lk = account.linked()
+    if not x or not lk or lk["workspace_id"] != x["workspace_id"]:
+        return fallback
+    with co.using(co.path_of(co.MAIN)):
+        db = get_db()
+        account.ensure_columns(db)
+        u = db.execute("SELECT * FROM users WHERE riyeser_person=? AND active=1", (x["user_id"],)).fetchone()
+        if not u or _blocked(u):
+            return fallback
+        g.user = u
+        audit(db, "login_riyeser_central", u["username"])
+        db.commit()
+    return _start_session(co.MAIN, u)
+
+
 @bp.route("/account/confirm", methods=["POST"])
 def account_confirm():
     """An unlinked PC: "Yes, link this PC to <business>", or "No, sign in with a different account" (nothing linked)."""
