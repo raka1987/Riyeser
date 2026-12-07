@@ -1179,8 +1179,11 @@ def account_handoff():
     from .. import account, handoff
     from .. import companies as co
     nxt = request.args.get("next") or ""
-    fallback = redirect(url_for("auth.login", next=nxt) if nxt.startswith("/") and not nxt.startswith("//")
-                        else url_for("auth.login"))
+    safe = nxt.startswith("/") and not nxt.startswith("//")
+    if getattr(g, "user", None) is not None:   # already signed in here: carry on, never sign them out
+        fallback = redirect(nxt if safe else "/")
+    else:
+        fallback = redirect(url_for("auth.login", next=nxt) if safe else url_for("auth.login"))
     if not _local_request() or not os.path.exists(current_app.config["DATABASE"]):
         return fallback
     x = handoff.claim(request.args.get("t") or "")
