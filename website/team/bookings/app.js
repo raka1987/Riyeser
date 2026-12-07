@@ -256,7 +256,7 @@
     return frame('calendar', `<div class="head"><div><h1>Team schedule</h1><p>${esc(label)}${view === 'day' ? ' · click an empty time to book it · drag a booking to another time or person to move it' : ''}</p></div>
         <div class="row"><div class="seg" role="group" aria-label="View">${['day', 'week', 'month', 'agenda'].map((v) => `<a class="${v === view ? 'on' : ''}" href="#calendar?v=${v}&d=${ds}">${v[0].toUpperCase() + v.slice(1)}</a>`).join('')}</div>
         <a class="btn sm" href="${go(-1)}" aria-label="Earlier">‹</a><a class="btn sm" href="#calendar?v=${view}&d=${TODAY}">Today</a><a class="btn sm" href="${go(1)}" aria-label="Later">›</a>
-        <input class="i" type="date" value="${ds}" aria-label="Go to a day" style="width:auto" onchange="location.hash='calendar?v=${view}&d='+this.value"></div></div>
+        <input class="i" type="date" value="${ds}" aria-label="Go to a day" style="width:auto" onchange="location.hash='calendar?v=${view}&d='+this.value">${view === 'day' || view === 'agenda' ? printBtn : ''}</div></div>
       ${view === 'day' ? '<div class="row"><span class="small muted"><span class="key hatch"></span> not working (outside hours, leave) · <span class="key holdk"></span> travel and time kept free</span></div>' : ''}${body}`);
   }
 
@@ -270,12 +270,72 @@
       unassigned: (b) => b.date >= HOME && !b.staff && active(b), requested: (b) => b.status === 'requested' }[f] || ((b) => b.date === HOME);
     const rows = B.filter(keep).sort((a, b) => (a.date + hm(a.start)).localeCompare(b.date + hm(b.start))).slice(0, 300);
     const req = B.filter((b) => b.status === 'requested').length;
-    return frame('bookings', `<div class="head"><div><h1>Bookings</h1><p>${esc(nice(HOME))} · every booking, from the office, staff, your booking page and website</p></div><div class="row">${LIVE && LIVE.exportUrl && LIVE.level >= 3 ? `<a class="btn" href="${LIVE.exportUrl('bookings')}" download>Export to Excel (CSV)</a>` : ''}<a class="btn pri" href="#new">+ New booking</a></div></div>
+    return frame('bookings', `<div class="head"><div><h1>Bookings</h1><p>${esc(nice(HOME))} · every booking, from the office, staff, your booking page and website</p></div><div class="row">${LIVE && LIVE.exportUrl && LIVE.level >= 3 ? `<a class="btn" href="${LIVE.exportUrl('bookings')}" download>Export to Excel (CSV)</a>` : ''}${printBtn}<a class="btn pri" href="#new">+ New booking</a></div></div>
       <div class="tabs">${[['all', 'Today'], ['upcoming', 'Upcoming'], ['active', 'In progress'], ['unassigned', 'Unassigned'], ['requested', `Requests (${req})`]].map(([k, l]) => `<a href="#bookings?f=${k}" class="${k === f ? 'on' : ''}">${l}</a>`).join('')}</div>
       <div class="card" style="padding:6px 12px"><table class="t"><thead><tr><th>Reference</th><th>When</th><th>Customer</th><th>Service</th><th>Assigned to</th><th>Source</th><th>Status</th></tr></thead><tbody>
         ${rows.map((b) => `<tr class="click" onclick="location.hash='booking/${b.id}'"><td><b>${esc(ref(b))}</b></td><td>${esc(nice(b.date, { day: 'numeric', month: 'short' }))} · ${when(b)}</td><td>${esc(cust(b.cust).name)}</td><td>${esc(svc(b.svc).name)}${svc(b.svc).visit ? ' <span class="tag visit">Call-out</span>' : ''}</td><td>${b.staff ? esc(staff(b.staff).name) : '<span class="pill warn">Unassigned</span>'}</td><td class="muted">${esc(b.src)}</td><td>${pill(b.status)}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">No bookings here.</td></tr>'}
       ${rows.length ? '' : `<tr><td colspan="7" class="muted">${f === 'all' ? 'Nothing booked today. Upcoming shows the days ahead.' : 'None.'}</td></tr>`}</tbody></table></div>`);
   }
+
+  // ---------------------------------------------------------------- printing: the day's schedule and the lists
+  // Print on Calendar (Day and Agenda) and Bookings, or Ctrl + P there: a clean page of its own (the business, what
+  // and which day, then each booking), printed from a hidden frame. No new window, so it works in the Windows apps and
+  // with pop-ups blocked; the same way as the Control centre's printFrame (team/control-centre.js).
+  const PRINT_CSS = `body{font:13px/1.45 system-ui,"Segoe UI",Arial,sans-serif;color:#111827;margin:28px}
+    header{border-bottom:2px solid #111827;padding-bottom:8px;margin-bottom:12px}.biz{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#4b5563}
+    h1{font-size:21px;margin:2px 0 2px}.meta{margin:0;color:#4b5563}h2{font-size:14px;margin:16px 0 4px;break-after:avoid}h2 small{font-weight:400;color:#6b7280}
+    table{width:100%;border-collapse:collapse}th{text-align:left;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:#4b5563;border-bottom:1px solid #9ca3af;padding:5px 6px}
+    td{padding:6px;border-bottom:1px solid #e5e7eb;vertical-align:top}tr{break-inside:avoid}td.t{white-space:nowrap;font-variant-numeric:tabular-nums}td small{display:block;color:#6b7280}
+    .none{color:#6b7280;font-style:italic;margin:4px 0}footer{margin-top:16px;color:#6b7280;font-size:11px}@page{margin:14mm}`;
+  function printFrame(body, title) {
+    document.querySelectorAll('iframe[data-rr-print]').forEach((x) => x.remove());
+    const fr = document.createElement('iframe'); fr.setAttribute('aria-hidden', 'true'); fr.setAttribute('tabindex', '-1'); fr.setAttribute('title', title); fr.dataset.rrPrint = '1';
+    fr.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0';
+    document.body.appendChild(fr); const doc = fr.contentDocument; doc.open();
+    doc.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${PRINT_CSS}</style></head><body>${body}</body></html>`); doc.close();
+    const go = typeof window.__RIYESER_PRINT === 'function' ? window.__RIYESER_PRINT : (w) => { w.focus(); w.print(); };
+    setTimeout(() => { try { go(fr.contentWindow); } catch { /* printing isn't available here */ } setTimeout(() => fr.remove(), 60000); }, 50);
+  }
+  const pRow = (b, withDay) => `<tr><td class="t">${withDay ? `${esc(nice(b.date, { weekday: 'short', day: 'numeric', month: 'short' }))}<small>${when(b)}</small>` : when(b)}</td>
+    <td><b>${esc(cust(b.cust).name)}</b>${cust(b.cust).phone ? `<small>${esc(cust(b.cust).phone)}</small>` : ''}</td>
+    <td>${esc((svc(b.svc) || {}).name || '')}${(b.qty || 1) > 1 ? ` · ${b.qty} people` : ''}${b.where ? `<small>${esc(b.where)}</small>` : ''}${b.notes ? `<small>${esc(b.notes)}</small>` : ''}</td>
+    <td>${b.staff ? esc((staff(b.staff) || {}).name || '') : 'Unassigned'}</td><td>${esc(LABEL[b.status] || b.status)}</td><td class="t">${esc(ref(b))}</td></tr>`;
+  const pTable = (rows, withDay) => (rows.length ? `<table><thead><tr><th>${withDay ? 'Day and time' : 'Time'}</th><th>Customer</th><th>Service</th><th>With</th><th>Status</th><th>Ref</th></tr></thead><tbody>${rows.map((b) => pRow(b, withDay)).join('')}</tbody></table>` : '<p class="none">Nothing booked.</p>');
+  const pPage = (title, sub, body) => `<header><div class="biz">${esc(BIZ)}</div><h1>${esc(title)}</h1><p class="meta">${esc(sub)}</p></header>${body}
+    <footer>Printed ${esc(new Date().toLocaleString('en-AU', { day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' }))} from Riyeser Bookings.</footer>`;
+  /** What's on screen can be printed: Calendar's Day or Agenda, or Bookings. Null otherwise. */
+  function printable() {
+    const [path, qs] = (location.hash.slice(1) || 'overview').split('?'); const q = safeQuery(qs); const page = path.split('/')[0];
+    const byTime = (a, b) => (a.date + hm(a.start)).localeCompare(b.date + hm(b.start));
+    if (page === 'calendar' && (q.get('v') || 'day') === 'day') {
+      const ds = q.get('d') || HOME; const day = B.filter((b) => b.date === ds && active(b)).sort(byTime);
+      const cols = [...RES, { id: null, name: 'Unassigned', job: 'requests and open jobs' }];
+      const body = cols.map((c) => { const list = day.filter((b) => (b.staff || null) === c.id); const r = c.id ? staff(c.id) : null; const h = r ? hoursOf(r, ds) : null;
+        const off = DB.leave.filter((x) => x.res === c.id && x.date === ds);
+        if (!c.id && !list.length) return '';
+        return `<h2>${esc(c.name)} <small>${esc(c.job || '')}${r ? ` · ${h ? `works ${hm(h[0])}–${hm(h[1])}` : 'not working'}` : ''}${off.map((x) => ` · ${esc(x.why)} ${hm(x.from)}–${hm(x.to)}`).join('')}</small></h2>${pTable(list, false)}`; }).join('');
+      return { title: `Schedule · ${nice(ds)}`, html: pPage('Team schedule', `${nice(ds, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · ${day.length} booking${day.length === 1 ? '' : 's'}`, body) };
+    }
+    if (page === 'calendar' && q.get('v') === 'agenda') {
+      const ds = q.get('d') || HOME; const list = B.filter((b) => b.date >= ds && active(b)).sort(byTime).slice(0, 60);
+      return { title: `Agenda from ${nice(ds)}`, html: pPage('Agenda', `From ${nice(ds, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}${list.length === 60 ? ' · the next 60 bookings' : ''}`, pTable(list, true)) };
+    }
+    if (page === 'bookings') {
+      const f = q.get('f') || 'all';
+      const keep = { all: (b) => b.date === HOME, upcoming: (b) => b.date >= HOME && active(b) && b.status !== 'completed',
+        active: (b) => b.date === HOME && ['checked_in', 'on_way', 'arrived', 'in_progress'].includes(b.status),
+        unassigned: (b) => b.date >= HOME && !b.staff && active(b), requested: (b) => b.status === 'requested' }[f] || ((b) => b.date === HOME);
+      const name = { all: 'Today', upcoming: 'Upcoming', active: 'In progress', unassigned: 'Unassigned', requested: 'Requests' }[f] || 'Today';
+      const rows = B.filter(keep).sort(byTime).slice(0, 300);
+      return { title: `Bookings · ${name}`, html: pPage(`Bookings: ${name}`, `${nice(HOME, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · ${rows.length} booking${rows.length === 1 ? '' : 's'}`, pTable(rows, f !== 'all' && f !== 'active')) };
+    }
+    return null;
+  }
+  BK.print = () => { const p = printable(); if (p) printFrame(p.html, p.title); return !!p; };
+  addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'p' || e.key === 'P') && printable()) { e.preventDefault(); BK.print(); }
+  });
+  const printBtn = '<button class="btn" type="button" id="bkprint" onclick="BK.print()">Print</button>';
 
   // ---------------------------------------------------------------- 03 new booking
   const draft = {};       // what's typed for the customer, kept while the page redraws

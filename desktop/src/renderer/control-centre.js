@@ -918,7 +918,7 @@
     const b = model.billing; if (!b) return head + (ctx.online && model.billingOff ? `<div class="cc-panel">${empty('Paying online isn’t switched on yet', 'Email info@riyeser.com with the programs you want and Riyeser will send an invoice.')}</div>` : offlineCard('Billing', ctx));
     const sub = b.subscription; const st = sub ? SUB[sub.status] || [sub.status, ''] : null; const plan = model.plan;
     const pays = b.payments || []; const invoices = (b.orders || []).filter((o) => o.method === 'bank');
-    const form = state.billForm;
+    const form = state.billForm; const canPrint = !!(globalThis.RiyeserBillDoc && typeof document !== 'undefined');   // billdoc.js is on the page
     return `${head}
       ${state.billWait ? `<div class="cc-panel cc-wait" role="status">${ic('clock')}<div><b>Waiting for PayPal to confirm ${esc(state.billWait.ref || '')}</b><span>Approve the payment in the browser window that opened, then come back here. This checks by itself every few seconds.</span></div>${btn('Check now', 'data-cc-act="bill-check"', 's')}</div>` : ''}
       <div class="cc-g2">
@@ -927,11 +927,11 @@
           ${plan ? (plan.rows || []).map((r) => `<div class="cc-li"><div class="cc-t"><b>${esc(r.name)}</b>${r.seats ? `<small>${esc(r.seats)}</small>` : ''}</div>${pill(r.text, r.tone === 'ok' ? 'ok' : r.tone === 'bad' ? 'bad' : r.tone === 'warn' ? 'warn' : '')}</div>`).join('') : ''}
           <div class="cc-frow">${form ? '' : btn(`${ic('plus')} Add people`, 'data-cc-act="bill-add" data-mode="people"') + btn(`${ic('plus')} Add programs`, 'data-cc-act="bill-add" data-mode="programs"', 's')}${sub && b.manageUrl ? btn(`Manage in PayPal ${ic('ext')}`, 'data-cc-act="bill-manage"', 's') : ''}<span class="cc-grow"></span>${sub && ['active', 'payment_failed', 'suspended'].includes(sub.status) ? btn('Cancel plan', 'data-cc-act="bill-cancel"', 'danger') : ''}</div>
         </section>
-        ${form ? billForm(model, ctx, form) : panel('Receipts', pays.length ? `<div class="cc-tblwrap"><table class="cc-tbl"><thead><tr><th>Date</th><th>Receipt</th><th class="cc-r">Amount</th><th>Status</th></tr></thead><tbody>
-          ${pays.slice(0, 12).map((p) => `<tr><td>${esc(day(p.at))}</td><td>${esc(p.ref || '—')}<small class="cc-sub">${esc((p.module_names || []).join(', '))}</small></td><td class="cc-r">${p.amount != null ? money(p.amount) : ''}</td><td>${p.practice ? pill('Test: not charged') : p.status === 'completed' ? pill('Paid', 'ok') : pill('Didn’t go through', 'bad')}</td></tr>`).join('')}</tbody></table></div>` : empty('No payments yet'))
-          + (invoices.length ? panel('Bank transfer invoices', `<div class="cc-tblwrap"><table class="cc-tbl"><thead><tr><th>Invoice</th><th>For</th><th class="cc-r">Amount</th><th>Status</th></tr></thead><tbody>${invoices.map((o) => `<tr><td><b>${esc(o.ref)}</b></td><td>${esc(orderWhat(o))}</td><td class="cc-r">${money(o.total)}</td><td>${o.status === 'paid' ? pill('Paid', 'ok') : o.status === 'void' ? pill('Cancelled') : pill(`Due ${day(o.due_date)}`, 'warn')}</td></tr>`).join('')}</tbody></table></div>`) : '')}
+        ${form ? billForm(model, ctx, form) : panel('Receipts', pays.length ? `<div class="cc-tblwrap"><table class="cc-tbl"><thead><tr><th>Date</th><th>Receipt</th><th class="cc-r">Amount</th><th>Status</th>${canPrint ? '<th><span class="cc-sr">Print</span></th>' : ''}</tr></thead><tbody>
+          ${pays.slice(0, 12).map((p) => `<tr><td>${esc(day(p.at))}</td><td>${esc(p.ref || '—')}<small class="cc-sub">${esc((p.module_names || []).join(', '))}</small></td><td class="cc-r">${p.amount != null ? money(p.amount) : ''}</td><td>${p.practice ? pill('Test: not charged') : p.status === 'completed' ? pill('Paid', 'ok') : pill('Didn’t go through', 'bad')}</td>${canPrint ? `<td class="cc-r">${p.ref && billPrintable('receipt', p) ? btn('Print', `data-cc-act="bill-print" data-kind="receipt" data-ref="${esc(p.ref)}" aria-label="Print receipt ${esc(p.ref)}"`, 'sm s') : ''}</td>` : ''}</tr>`).join('')}</tbody></table></div>` : empty('No payments yet'))
+          + (invoices.length ? panel('Bank transfer invoices', `<div class="cc-tblwrap"><table class="cc-tbl"><thead><tr><th>Invoice</th><th>For</th><th class="cc-r">Amount</th><th>Status</th>${canPrint ? '<th><span class="cc-sr">Print</span></th>' : ''}</tr></thead><tbody>${invoices.map((o) => `<tr><td><b>${esc(o.ref)}</b></td><td>${esc(orderWhat(o))}</td><td class="cc-r">${money(o.total)}</td><td>${o.status === 'paid' ? pill('Paid', 'ok') : o.status === 'void' ? pill('Cancelled') : pill(`Due ${day(o.due_date)}`, 'warn')}</td>${canPrint ? `<td class="cc-r">${o.ref && billPrintable('invoice', o) ? btn('Print', `data-cc-act="bill-print" data-kind="invoice" data-ref="${esc(o.ref)}" aria-label="Print invoice ${esc(o.ref)}"`, 'sm s') : ''}</td>` : ''}</tr>`).join('')}</tbody></table></div>`) : '')}
       </div>
-      ${note(`You choose everything here. <b>Only the PayPal approval opens your browser</b>${ctx.host === 'central' ? ', then you come back to Riyeser Central' : ''}. Programs keep working offline between payments. Printing a receipt, bank transfer and refunds are on your Riyeser home page at riyeser.com/link for now. Hints about unused seats are ${planned()}.`, 'lock')}`;
+      ${note(`You choose everything here. <b>Only the PayPal approval opens your browser</b>${ctx.host === 'central' ? ', then you come back to Riyeser Central' : ''}. Programs keep working offline between payments. ${canPrint ? '<b>Print</b> next to a receipt or invoice prints it, or saves it as a PDF (choose “Save as PDF” in the print box). ' : ''}Paying by bank transfer and refunds are on your Riyeser home page at riyeser.com/link for now. Hints about unused seats are ${planned()}.`, 'lock')}`;
   }
   function billForm(model, ctx, form) {
     const b = model.billing || {}; const q = form.quote; const mods = form.mods || []; const L = (b.modules || {});
@@ -1529,13 +1529,9 @@
   }
   /** A page with the link code and its QR, printed from a hidden frame (for the shop's wall or the new PC's box). */
   function printLinkCode({ code = '', name = '', business = '', svg = '' } = {}) {
-    if (typeof document === 'undefined') return;
-    const fr = document.createElement('iframe'); fr.setAttribute('aria-hidden', 'true'); fr.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0';
-    document.body.appendChild(fr); const doc = fr.contentDocument; doc.open();
-    doc.write(`<!doctype html><html><head><meta charset="utf-8"><title>Link code</title><style>body{font:15px/1.5 system-ui,Segoe UI,sans-serif;margin:40px;color:#1b2433;text-align:center}h1{font-size:22px;margin:0 0 4px}.q{width:240px;margin:24px auto}.q svg{width:100%;height:auto}.c{font:700 30px/1.2 Consolas,monospace;letter-spacing:.08em;margin:10px 0 24px}ol{text-align:left;max-width:460px;margin:0 auto}li{margin:6px 0}small{color:#5d6a82}</style></head><body>
-      <h1>${esc(business)} · ${esc(name)}</h1><small>The link code new PCs call</small><div class="q">${svg}</div><div class="c">${esc(code)}</div>
-      <ol><li>On the new PC, open Riyeser POS or Accounting and sign in with your Riyeser account.</li><li>Go to <b>Settings → Link to a shop</b> (Accounting: <b>Setup → Link to a shop</b>) and type this code.</li><li>Say which branch, then <b>Send request</b>. Head office accepts after checking the 4-digit matching number.</li></ol></body></html>`);
-    doc.close(); setTimeout(() => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch { /* printing isn't available here */ } setTimeout(() => fr.remove(), 60000); }, 50);
+    printFrame(`<h1>${esc(business)} · ${esc(name)}</h1><small>The link code new PCs call</small><div class="q">${svg}</div><div class="c">${esc(code)}</div>
+      <ol><li>On the new PC, open Riyeser POS or Accounting and sign in with your Riyeser account.</li><li>Go to <b>Settings → Link to a shop</b> (Accounting: <b>Setup → Link to a shop</b>) and type this code.</li><li>Say which branch, then <b>Send request</b>. Head office accepts after checking the 4-digit matching number.</li></ol>`,
+    { title: 'Link code', css: 'body{font:15px/1.5 system-ui,Segoe UI,sans-serif;margin:40px;color:#1b2433;text-align:center}h1{font-size:22px;margin:0 0 4px}.q{width:240px;margin:24px auto}.q svg{width:100%;height:auto}.c{font:700 30px/1.2 Consolas,monospace;letter-spacing:.08em;margin:10px 0 24px}ol{text-align:left;max-width:460px;margin:0 auto}li{margin:6px 0}small{color:#5d6a82}' });
   }
 
 
@@ -1836,7 +1832,13 @@
       if (tabs && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) { const items = [...tabs.querySelectorAll('button')]; const i = items.indexOf(document.activeElement); if (i < 0) return;
         e.preventDefault(); items[(i + (e.key === 'ArrowRight' ? 1 : -1) + items.length) % items.length].focus(); }
     });
-    return { state, draw, open };
+    /** Ctrl+P: print what's open that has one Print (a link code's QR, a join code just made). False when nothing is. */
+    function printNow() {
+      const b = root.querySelector('.cc-modal [data-cc-act$="-print"]') || (state.adding && state.adding.done ? root.querySelector('[data-cc-act="code-print"]') : null);
+      if (!b) return false;
+      host.act(b.dataset.ccAct, { ...b.dataset }, b, null); return true;
+    }
+    return { state, draw, open, printNow };
   }
   /** What a form holds, for the host: the person / join request forms, and the billing form. */
   function readForm(f) {
@@ -1893,18 +1895,56 @@
    * reload() -> Promise (reads the model again), model(), own(name, data, el, form) -> true when the host did it itself }.
    * Every change is made by Riyeser's server, which checks again who is asking; this only asks and shows the answer.
    */
-  /** A small page with the code and the steps, printed from a hidden frame (no new window, no pop-up). */
-  function printCode({ code = '', name = '', expires = '' } = {}) {
-    if (typeof document === 'undefined') return;
-    const fr = document.createElement('iframe'); fr.setAttribute('aria-hidden', 'true'); fr.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0';
+  /**
+   * Print a small page from a hidden frame: no new window, so no pop-up blocker in a browser, and it works in the
+   * Windows apps (Riyeser Link Chat and Central refuse blank windows). The one printer for the Control centre and Link
+   * Chat (team.js uses it as RiyeserCC.printFrame). body: the page's HTML; css: its styles. Returns true when it printed.
+   * Tests set globalThis.__RIYESER_PRINT = (win) => … to see what would print instead of opening the print box.
+   */
+  function printFrame(body, { title = 'Riyeser', css = '' } = {}) {
+    if (typeof document === 'undefined' || !document.body) return false;
+    document.querySelectorAll('iframe[data-rr-print]').forEach((x) => x.remove());   // one at a time
+    const fr = document.createElement('iframe'); fr.setAttribute('aria-hidden', 'true'); fr.setAttribute('tabindex', '-1'); fr.setAttribute('title', title); fr.dataset.rrPrint = '1';
+    fr.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0';
     document.body.appendChild(fr);
     const doc = fr.contentDocument; doc.open();
-    doc.write(`<!doctype html><html><head><meta charset="utf-8"><title>Join code</title><style>body{font:15px/1.5 system-ui,Segoe UI,sans-serif;margin:40px;color:#1b2433}h1{font-size:22px;margin:0 0 6px}.c{font:700 30px/1.2 Consolas,monospace;letter-spacing:.06em;border:2px dashed #94a3b8;border-radius:10px;padding:18px;text-align:center;margin:22px 0}li{margin:6px 0}small{color:#5d6a82}</style></head><body>
-      <h1>${esc(name)}, here’s your Riyeser join code</h1><small>It works once${expires ? `, until ${esc(day(expires))}` : ''}.</small><div class="c">${esc(code)}</div>
-      <ol><li>Open <b>Riyeser Central</b> on your PC (free from riyeser.com), or go to <b>riyeser.com/link</b> on your phone.</li><li><b>Sign in</b>, or make a free account with your own email.</li><li>Choose <b>Join</b> (“Join an existing company” in Riyeser Central) and type the code.</li></ol>
-      <small>Riyeser never asks for your password with a code. Keep your password to yourself.</small></body></html>`);
+    doc.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${css}@page{margin:14mm}</style></head><body>${body}</body></html>`);
     doc.close();
-    setTimeout(() => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch { /* printing isn't available here */ } setTimeout(() => fr.remove(), 60000); }, 50);
+    const go = typeof globalThis.__RIYESER_PRINT === 'function' ? globalThis.__RIYESER_PRINT : (w) => { w.focus(); w.print(); };
+    setTimeout(() => { try { go(fr.contentWindow); } catch { /* printing isn't available here */ } setTimeout(() => fr.remove(), 60000); }, 50);
+    return true;
+  }
+  /** A small page with the code and the steps, printed from a hidden frame (no new window, no pop-up). */
+  function printCode({ code = '', name = '', expires = '' } = {}) {
+    printFrame(`<h1>${esc(name)}, here’s your Riyeser join code</h1><small>It works once${expires ? `, until ${esc(day(expires))}` : ''}.</small><div class="c">${esc(code)}</div>
+      <ol><li>Open <b>Riyeser Central</b> on your PC (free from riyeser.com), or go to <b>riyeser.com/link</b> on your phone.</li><li><b>Sign in</b>, or make a free account with your own email.</li><li>Choose <b>Join</b> (“Join an existing company” in Riyeser Central) and type the code.</li></ol>
+      <small>Riyeser never asks for your password with a code. Keep your password to yourself.</small>`,
+    { title: 'Join code', css: 'body{font:15px/1.5 system-ui,Segoe UI,sans-serif;margin:40px;color:#1b2433}h1{font-size:22px;margin:0 0 6px}.c{font:700 30px/1.2 Consolas,monospace;letter-spacing:.06em;border:2px dashed #94a3b8;border-radius:10px;padding:18px;text-align:center;margin:22px 0}li{margin:6px 0}small{color:#5d6a82}' });
+  }
+  /**
+   * Billing: a receipt or a bank transfer invoice to print (or Save as PDF in the print box). The copy Riyeser kept when
+   * it was issued (x.doc, drawn by billdoc.js: the same as Riyeser home and HQ show); an older one without a kept copy is
+   * drawn from what the list has. Needs billdoc.js on the page (RiyeserBillDoc): null without it.
+   */
+  function billDoc(kind, x, model) {
+    const B = globalThis.RiyeserBillDoc; if (!B || !x) return null;
+    const b = (model && model.billing) || {}; const biz = (model && model.business) || {};
+    if (kind === 'invoice') {
+      const d = x.doc || { kind: 'invoice', ref: x.ref, issued_at: x.created_at, due_date: x.due_date, seller: x.seller || b.seller, buyer: biz, reference: x.ref,
+        lines: [{ text: `Riyeser: ${orderWhat(x)}`, amount: Number(x.total || 0) }], total: Number(x.total || 0) };
+      return { html: B.html(d, { paid: x.status === 'paid', paidAt: x.paid_at }), title: `Invoice ${x.ref || ''}`.trim() };
+    }
+    const what = (x.module_names || []).join(', ') || orderWhat(x);
+    const d = x.doc || { kind: 'receipt', ref: x.ref, issued_at: x.at, order_ref: x.order_ref, seller: x.seller || b.seller, buyer: biz, method: x.method, method_ref: x.provider_ref,
+      period_to: x.period_to, lines: [{ text: `Riyeser: ${what}`, amount: Number(x.amount || 0) }], total: Number(x.amount || 0) };
+    return { html: B.html(d), title: `Receipt ${x.ref || ''}`.trim() };
+  }
+  /** Can this receipt or invoice be printed? Paid receipts (not practice ones), and invoices that weren't cancelled. */
+  const billPrintable = (kind, x) => (kind === 'invoice' ? x.status !== 'void' : !x.practice && x.status === 'completed');
+  function printBill(kind, x, model) {
+    const d = billDoc(kind, x, model); if (!d) return false;
+    return printFrame(`<div class="printdoc">${d.html}</div>`, { title: d.title,
+      css: `body{margin:24px;font-family:system-ui,Segoe UI,sans-serif}${globalThis.RiyeserBillDoc.css || ''}@media print{body{margin:0}.printdoc{padding:0;border-radius:0}}` });
   }
   /** Save a file from the page (a CSV): the browser's own download, or Riyeser Central's save box. */
   function download(name, text) {
@@ -1988,6 +2028,12 @@
           await h.reload().catch(() => null); cc.draw({ focus: true }); if (send) h.toast('Sent again. The earlier link no longer works.'); return;
         }
         if (name === 'code-print') { printCode(data); return; }
+        if (name === 'bill-print') {
+          const m = h.model() || {}; const b = m.billing || {}; const kind = data.kind === 'invoice' ? 'invoice' : 'receipt';
+          const x = (kind === 'invoice' ? b.orders || [] : b.payments || []).find((y) => y.ref === data.ref);
+          if (!x || !billPrintable(kind, x) || !printBill(kind, x, m)) h.toast(`That ${kind} can’t be printed here. Open Billing on your Riyeser home page at riyeser.com/link to print it.`);
+          return;
+        }
         if (name === 'access-save') {
           const f = readForm(form); if (f.programs && !f.programs.length) { h.toast('Tick at least one program, or choose “Every program the business has”.'); return; }
           await h.api.setPersonAccess(f); await done('Saved. Linked programs use it the next time they check, within a few minutes.'); return;
@@ -2203,7 +2249,7 @@
   }
 
   return { SECTIONS, OLD_ADMIN_MAP, PLANNED, JOBS, MODS, FREE, PERSON_PROGS, AREAS, PRESETS, JOB_PRESET, presetOf, AUDIT, esc, resolve, viewMode, sections, tabsOf, needConnection, needsYou, badges, perProgram, auditLine,
-    navHtml, barHtml, render, create, actions, readForm, planFrom, commsFrom, sample, sampleSeats, progName, jobName, firstTab, ago, day, money,
+    navHtml, barHtml, render, create, actions, readForm, printFrame, billDoc, planFrom, commsFrom, sample, sampleSeats, progName, jobName, firstTab, ago, day, money,
     PERMS, ROLES, ROLE_DEFAULTS, REPORT_BY, DEMO_SHOP_ACTS, demoShopsAct, LINK_DECLINE, linkKind, qrSvg, whenLine, suggestCode, siteErrors, taxWord, shopReport, reportCsv, shopNeeds, shopsAs, dayFigures, stockMatrix, moveIdeas, sampleShops,
     // for Riyeser Central's own screens (cc-phones.js): the same pieces, so they look the same
     ui: { esc, plural, pill, btn, empty, panel, note, ic, tn, planned, ago, stat, kvRow, checkLine, phoneChecks, phonesHere, phoneLabel, commsAdd, commsCheck, commsSites, FIXES, TONE } };

@@ -176,6 +176,10 @@
   go over, and HQ's File storage card, Grant extra storage and "Storage over 80%". `rules-test.sql` checks the upload rule,
   the limits, who can see the usage and that granting needs `licences.manage`, and that chat is read-only while Riyeser Link
   is off (no sending, editing or reactions), the free accountant, and the once-only 90-day Link trial for existing businesses.
+- `print-test.js` (Playwright): printing in the demos as the Windows apps see them (no new windows): Link Chat's ⋯ → **Print
+  conversation** and Ctrl + P (the business, the chat, the dates, each message with who and when, files by name, nothing of the
+  app), the two-step backup codes and the booking page's QR (a hidden frame, no pop-up), and Riyeser Bookings' **Print** on
+  Calendar → Day and Agenda and on Bookings. The Control centre's Billing receipts: `desktop/test/ui/control-centre-ui.js`.
 - `pay-test.js`: paying for Riyeser against a pretend Supabase and a pretend `paypal` function, at desktop and 390px: every paid
   program's **Start free for 90 days** and **Buy now** (pricing rows and checklists, program pages) and the calculator's **Buy this
   plan** go to `/link/?signup&add=…` (the sign-up email's link keeps it); after sign-in **Add to my plan** opens for those programs

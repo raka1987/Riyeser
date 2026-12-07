@@ -248,3 +248,5 @@ h1, h2, .kv > *, td, .li, .w, .w b, .hist span, .errbox, .pill, .card p { overfl
 .custwarn.bad { background: #fdecea; border-color: #f1c4c0; }
 .pill.bad { background: #fdecea; color: #b42318; }
 .cancelpanel[hidden] { display: none; }   /* closed until Cancel booking is pressed */
+/* The browser's own Print on a screen without a Print button: the page without the menu, top bar and buttons */
+@media print { .side, .top, .navscrim, .bkbar, .newbtn, #bkprint { display: none !important; } .main { margin: 0 !important; } }

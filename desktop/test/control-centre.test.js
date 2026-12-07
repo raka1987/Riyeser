@@ -46,8 +46,8 @@ async function unlocked(opts = {}, extra = {}) {
 }
 
 // ---------------------------------------------------------------- the same file in both places, Central's own colours
-test('control-centre.js and control-centre.css are the very same files in Riyeser Central and on riyeser.com/link', () => {
-  for (const f of ['control-centre.js', 'control-centre.css']) {
+test('control-centre.js, control-centre.css and billdoc.js are the very same files in Riyeser Central and on riyeser.com/link', () => {
+  for (const f of ['control-centre.js', 'control-centre.css', 'billdoc.js']) {
     const web = path.join(__dirname, '..', '..', 'website', 'team', f);
     if (!fs.existsSync(web)) continue;   // the desktop folder on its own
     assert.strictEqual(fs.readFileSync(web, 'utf8'), src(`renderer/${f}`), `${f} differs: copy desktop/src/renderer/${f} to website/team/`);

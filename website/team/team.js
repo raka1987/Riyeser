@@ -39,6 +39,9 @@
   // This page's own folder (/link/ or the old /team/), so signing out and the demo stay where they are.
   const HERE = location.pathname.replace(/[^/]*$/, '') || '/link/';
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // Printing a small page (backup codes, the booking page's QR, a conversation): the Control centre's printer, a hidden
+  // frame, never a new window (the Windows app refuses blank windows and browsers may block them). False if it can't.
+  const printFrame = (body, opts) => !!(window.RiyeserCC && window.RiyeserCC.printFrame && window.RiyeserCC.printFrame(body, opts));
   // The Riyeser wordmark (assets/logo-wordmark.svg, the same paths, drawn inline): the letters take the text colour,
   // the swoosh is brand blue (lighter on dark backgrounds, see .wm-sw in the CSS). wordmark(false) when a link around it carries the name.
   const WM_SW = 'M2 29C62 15 172 8 266 11C178 15 78 23 7 41Z';
@@ -2873,10 +2876,10 @@
       d.querySelector('#cl').onclick = close; d.onclick = null;   // not closed by a stray click: they're shown once
       d.querySelector('#tsdl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/plain' })); a.download = 'riyeser-backup-codes.txt'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); };
       d.querySelector('#tscopy').onclick = async () => { try { await navigator.clipboard.writeText(txt); phMsg('Backup codes copied.', 'ok'); } catch { /* select them instead */ } };
+      // printed from a hidden frame (the Windows app refuses new blank windows, and a browser may block them)
       d.querySelector('#tsprint').onclick = () => {
-        const w = window.open('', '_blank', 'width=640,height=720'); if (!w) return tell('Allow pop-ups to print, or use Download.');
-        w.document.write(`<!doctype html><title>Riyeser backup codes</title><style>body{font:15px/1.5 Segoe UI,Arial,sans-serif;margin:32px;color:#111}h1{font-size:20px}ol{columns:2;font:16px/2 Consolas,monospace}small{color:#555}</style><h1>Riyeser backup codes</h1><p>${esc(S.user.email || '')}<br><small>Made ${esc(new Date().toLocaleString('en-AU'))}. Each code works once.</small></p><ol>${codes.map((c) => `<li>${esc(c)}</li>`).join('')}</ol>`);
-        w.document.close(); w.focus(); w.print(); };
+        if (!printFrame(`<h1>Riyeser backup codes</h1><p>${esc(S.user.email || '')}<br><small>Made ${esc(new Date().toLocaleString('en-AU'))}. Each code works once.</small></p><ol>${codes.map((c) => `<li>${esc(c)}</li>`).join('')}</ol>`,
+          { title: 'Riyeser backup codes', css: 'body{font:15px/1.5 Segoe UI,Arial,sans-serif;margin:32px;color:#111}h1{font-size:20px}ol{columns:2;font:16px/2 Consolas,monospace}small{color:#555}' })) tell('Printing isn\'t available here. Use Download instead.'); };
     });
   }
   async function newBackupCodes(fresh = false) {
@@ -3040,6 +3043,17 @@
       if ((e.code === 'BracketLeft' || e.key === '[') && !narrow()) { e.preventDefault(); toggleRail(); }
     });
   }
+  // Ctrl + P prints what's open that can be printed: a receipt or invoice shown to print, the open conversation, or in
+  // the Control centre a code's page. Anything else: left alone (a browser prints the page as usual; the Windows app,
+  // which has no menu, does nothing).
+  addEventListener('keydown', (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || (e.key !== 'p' && e.key !== 'P')) return;
+    const pp = document.querySelector('.modal.printing #pp');
+    if (pp) { e.preventDefault(); pp.click(); return; }
+    if (document.querySelector('.modal')) return;
+    if (S.team && !S.home && S.nav === 'chat' && S.ch && document.getElementById('lkshell')) { e.preventDefault(); printChat(); return; }
+    if (S.team && !S.home && S.nav === 'manage' && S.ccPrint && S.ccPrint()) e.preventDefault();
+  });
 
   // ---- loading what the workspace shows
   async function loadWorkspace() {
@@ -3615,7 +3629,7 @@
       comms: d.ls || arr(S.groups) || d.relay ? CCX.commsFrom({ status: d.ls, groups: S.groups, relay: d.relay }) : null,
       audit: arr(d.hist),
       tickets: arr(d.tix) && d.tix.map((x) => ({ ref: x.ref || '', subject: x.subject || '', status: x.status || 'new', updated: x.updated_at || x.created_at })),
-      billing: b ? { subscription: sub, orders: b.orders || [], payments: b.payments || [], modules: (b.licence || {}).modules || {}, paypalReady: !!(S.paypal && S.paypal.ready) && !sub, manageUrl: manageUrl() } : null,
+      billing: b ? { subscription: sub, orders: b.orders || [], payments: b.payments || [], seller: b.seller || null, modules: (b.licence || {}).modules || {}, paypalReady: !!(S.paypal && S.paypal.ready) && !sub, manageUrl: manageUrl() } : null,
       billingOff: isOwner() && !b,
       access: arr(d.acc) && Object.fromEntries(d.acc.map((m) => [m.user_id, { programs: arr(m.programs), levels: m.levels && typeof m.levels === 'object' ? m.levels : null, joinedWith: m.joined_with || '' }])),
       invites: arr(d.inv) && d.inv.map((c) => { const open = !c.used_at && !c.cancelled_at && !!c.expires_at && new Date(c.expires_at).getTime() > Date.now();
@@ -3690,6 +3704,7 @@
       },
     });
     S.ccDraw = () => { if (document.body.contains(root)) cc.draw({ keep: true }); };
+    S.ccPrint = () => document.body.contains(root) && !!cc.printNow && cc.printNow();   // Ctrl + P
     cc.draw();   // straight away with what this page already has; the rest is read and drawn in a moment
     if (!S.ccData || S.ccData.ws !== S.team.id || Date.now() - S.ccData.at > 60000) loadCc().then(() => { if (document.body.contains(root)) cc.draw({ keep: true }); });
   }
@@ -3806,6 +3821,7 @@
       ${!arch ? mi('mpin', 'pin', pinned ? 'Unpin this chat' : 'Pin this chat') : ''}
       ${S.unread[c.id] ? mi('mread', 'chat', 'Mark as read') : ''}
       ${!dm && !at ? mi('minfo', 'info', 'Channel info') : ''}
+      ${!at && S.ch && S.ch.id === c.id ? mi('mprint', 'print', 'Print conversation', 'Or save it as a PDF · Ctrl + P') : ''}
       ${!dm && !gen && (c.kind === 'private' || newDb) ? mi('mleave', 'leave', 'Leave', c.kind === 'private' ? 'Someone can add you back' : 'You can join again from Browse channels', ' warn') : ''}
       ${man && !gen && !arch ? mi('marchive', 'archive', 'Archive', 'Hides it for everyone; you can bring it back', ' warn') : ''}
       ${man && arch ? mi('munarchive', 'archive', 'Unarchive', 'Bring it back for everyone') : ''}
@@ -3817,10 +3833,49 @@
       const mg = (fn) => () => (c.created_by !== S.user.id && needs2step() ? security() : fn());
       on('#mrename', mg(() => renameChan(c, 'name'))); on('#mtopic', mg(() => renameChan(c, 'topic')));
       on('#mmembers', () => (c.kind === 'private' ? peopleOf(c) : (S.ch && S.ch.id === c.id ? showRight() : openChannel(c.id).then(() => showRight()))));
-      on('#mmute', () => muteChan(c, anchor, at)); on('#mpin', () => togglePin(c.id)); on('#minfo', () => showRight());
+      on('#mmute', () => muteChan(c, anchor, at)); on('#mpin', () => togglePin(c.id)); on('#minfo', () => showRight()); on('#mprint', printChat);
       on('#mread', () => { api.markRead(c.id, S.user.id); S.unread[c.id] = 0; renderSide(); });
       on('#mleave', () => leaveChan(c)); on('#marchive', mg(() => archiveChan(c, true))); on('#munarchive', mg(() => archiveChan(c, false)));
     }, 'chmenu', at);
+  }
+  // ---- Print conversation (⋯ → Print conversation, or Ctrl + P with a chat open). Only what this chat shows you: the
+  // messages Riyeser gave this account for it (the newest 200), each with who and when, files listed by name (they
+  // aren't printed or downloaded). The business, the chat and the dates on top; nothing of the app around it.
+  const PRINT_CSS = `body{font:13.5px/1.5 system-ui,"Segoe UI",Arial,sans-serif;color:#111827;margin:28px}
+    header{border-bottom:2px solid #111827;padding-bottom:10px;margin-bottom:14px}.biz{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#4b5563}
+    h1{font-size:22px;margin:2px 0 4px}.meta{margin:0;color:#4b5563;font-size:12.5px}.note{color:#6b7280;font-size:12px;margin:0 0 12px}
+    h2{font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:#4b5563;border-bottom:1px solid #d1d5db;padding:12px 0 3px;margin:6px 0 6px;break-after:avoid}
+    .m{padding:5px 0;break-inside:avoid}.h b{font-weight:700}.h time,.h .ed{color:#6b7280;font-size:12px;margin-left:6px}
+    .b{margin:1px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}.gone{margin:1px 0 0;color:#6b7280;font-style:italic}
+    ul.f{margin:3px 0 0;padding:0;list-style:none}ul.f li{color:#374151;font-size:12.5px}ul.f li::before{content:"Attachment: ";color:#6b7280}
+    .sys{color:#6b7280;font-size:12.5px;margin:4px 0;font-style:italic}footer{margin-top:18px;border-top:1px solid #d1d5db;padding-top:6px;color:#6b7280;font-size:11.5px}`;
+  function chatPrintHtml(c, msgs) {
+    const long = (d) => d.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+    const first = msgs[0] ? new Date(msgs[0].created_at) : null; const last = msgs.length ? new Date(msgs[msgs.length - 1].created_at) : null;
+    const range = !first ? 'No messages yet' : long(first) === long(last) ? long(first) : `${long(first)} to ${long(last)}`;
+    const title = c.kind === 'dm' ? `Direct messages with ${chanLabel(c)}` : c.kind === 'private' ? c.name : `#${c.name}`;
+    let out = ''; let lastDay = '';
+    for (const m of msgs) {
+      const d = new Date(m.created_at); const dd = d.toDateString();
+      if (dd !== lastDay) { out += `<h2>${esc(d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</h2>`; lastDay = dd; }
+      if (m.system) { out += `<p class="sys">${esc(timeOf(d))} · ${esc(sysText(m))}</p>`; continue; }
+      const files = !m.deleted && m.files && m.files.length ? m.files : [];
+      const showText = !(files.length && m.body === autoBody(files));
+      out += `<div class="m"><div class="h"><b>${esc(nameOf(m.user_id))}</b><time datetime="${esc(m.created_at)}">${esc(timeOf(d))}</time>${m.edited_at && !m.deleted ? '<span class="ed">(edited)</span>' : ''}</div>
+        ${m.deleted ? '<p class="gone">Message deleted</p>' : showText && String(m.body || '').trim() ? `<p class="b">${esc(m.body)}</p>` : ''}
+        ${files.length ? `<ul class="f">${files.map((f) => `<li>${esc(f.name)}${Number(f.size) ? ` (${esc(sizeText(Number(f.size)))})` : ''}</li>`).join('')}</ul>` : ''}</div>`;
+    }
+    const n = msgs.filter((m) => !m.system).length;
+    return { title: `${title} · ${S.team.name}`,
+      body: `<header><div class="biz">${esc(S.team.name)}</div><h1>${esc(title)}</h1><p class="meta">${c.kind === 'private' ? 'Private channel · ' : c.kind === 'channel' ? 'Channel · ' : ''}${esc(range)} · ${n} message${n === 1 ? '' : 's'}${c.archived ? ' · Archived' : ''}</p></header>
+        ${msgs.length >= 200 ? '<p class="note">The newest 200 messages. Earlier ones aren\'t included.</p>' : ''}${out || '<p class="note">Nothing here yet.</p>'}
+        <footer>Printed ${esc(new Date().toLocaleString(undefined, { day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' }))} by ${esc(nameOf(S.user.id))} from Riyeser Link Chat.</footer>` };
+  }
+  function printChat() {
+    const c = S.ch; if (!c) return false;
+    const p = chatPrintHtml(c, S.msgs.filter((m) => !m.channel_id || m.channel_id === c.id));
+    if (!printFrame(p.body, { title: p.title, css: PRINT_CSS })) { tell('Printing isn\'t available here.'); return false; }
+    return true;
   }
   // After a change: keep the open chat's details fresh and redraw what shows them.
   function afterChanChange() {
@@ -5806,8 +5861,10 @@
     const box = q('#bpqr');
     if (box) qrSvg(bpUrl(c.bp.page.slug)).then((svg) => { if (q('#bpqr') === box) { box.innerHTML = svg; c.bpQr = svg; } }, (e) => { box.textContent = e.message; });
     const qs = q('#bpqrsave'); if (qs) qs.onclick = () => { if (!c.bpQr) return; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([c.bpQr], { type: 'image/svg+xml' })); a.download = `booking-page-${c.bp.page.slug}.svg`; document.body.appendChild(a); a.click(); a.remove(); };
-    const qp = q('#bpqrprint'); if (qp) qp.onclick = () => { if (!c.bpQr) return; const w = window.open('', '_blank'); if (!w) return;
-      w.document.write(`<!doctype html><title>Book online: ${esc(S.team.name)}</title><style>body{font-family:system-ui,sans-serif;text-align:center;padding:40px}svg{width:320px;height:320px}h1{font-size:28px;margin:0 0 6px}p{font-size:18px;color:#333}</style><h1>Book online</h1><p>${esc(S.team.name)}</p>${c.bpQr}<p>${esc(bpUrl(c.bp.page.slug).replace('https://', ''))}</p><script>print()</` + 'script>'); w.document.close(); };
+    // printed from a hidden frame, like the backup codes (works in the Windows app and with pop-ups blocked)
+    const qp = q('#bpqrprint'); if (qp) qp.onclick = () => { if (!c.bpQr) return;
+      if (!printFrame(`<h1>Book online</h1><p>${esc(S.team.name)}</p>${c.bpQr}<p>${esc(bpUrl(c.bp.page.slug).replace('https://', ''))}</p>`,
+        { title: `Book online: ${S.team.name}`, css: 'body{font-family:system-ui,sans-serif;text-align:center;padding:40px}svg{width:320px;height:320px}h1{font-size:28px;margin:0 0 6px}p{font-size:18px;color:#333}' })) cnMsg('Printing isn\'t available here. Use Download instead.', 'bad'); };
   }
   async function cnTab(tab) { S.cn.tab = tab; if (tab === 'inbox') S.cn.inbox = null; if (tab === 'log') S.cn.reqs = null; drawConn(true); await cnLoad(); drawConn(true); const t = document.getElementById('cnt-' + tab); if (t) t.focus(); }
   function cnWire() {

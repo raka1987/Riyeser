@@ -1,6 +1,6 @@
 // Riyeser Link: the channel menu and folding panels away, in the demo (light and dark) and against a pretend Supabase.
 //  1. The ⋯ menu in the conversation header and on each chat in the list (hover, right-click): Rename, Edit topic, Members,
-//     Mute, Pin, Leave, Archive. Rename (the name is tidied, e.g. "Paper Work" → #paper-work) and Edit topic.
+//     Mute, Pin, Print conversation (header only), Leave, Archive. Rename (the name is tidied, e.g. "Paper Work" → #paper-work) and Edit topic.
 //  2. Archive: the in-page "Archive" question ("Hides it for everyone; you can bring it back"), the Archived section
 //     (folded at first), read-only (no box to type in), Unarchive brings it back.
 //  3. #general can't be archived, renamed or left. Mute takes a chat out of the unread total.
@@ -40,7 +40,7 @@ const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 
       // 1. the header ⋯ menu, as the owner, on #office
       await pg.click('[data-ch="c-office"]'); await pg.click('#morebtn'); await pg.waitForSelector('.chmenu');
-      assert.deepStrictEqual(await menuIds(pg), ['mrename', 'mtopic', 'mmembers', 'mmute', 'mpin', 'minfo', 'mleave', 'marchive']);
+      assert.deepStrictEqual(await menuIds(pg), ['mrename', 'mtopic', 'mmembers', 'mmute', 'mpin', 'minfo', 'mprint', 'mleave', 'marchive']);
       assert.match(await text(pg, '#marchive'), /^Archive ?Hides it for everyone; you can bring it back$/);
       if (theme === 'light') await quiet(pg); await pg.screenshot({ path: out + '/channel-menu.png' });
       await quiet(pg); await pg.screenshot({ path: out + `/channel-menu-${theme}.png` });
@@ -106,7 +106,7 @@ const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 
       // 3. #general: no Archive, Rename or Leave; the topic can change
       await pg.click('[data-ch="c-general"]'); await pg.click('#morebtn');
-      assert.deepStrictEqual(await menuIds(pg), ['mtopic', 'mmembers', 'mmute', 'mpin', 'minfo']);
+      assert.deepStrictEqual(await menuIds(pg), ['mtopic', 'mmembers', 'mmute', 'mpin', 'minfo', 'mprint']);
       assert.match(await text(pg, '.chmenu .mnote'), /#general is for everyone, so it can't be archived or left/); await pg.keyboard.press('Escape');
 
       // 2. Archive #paper-work: the in-page question, then it's under Archived (folded), read-only, and comes back
@@ -125,7 +125,7 @@ const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
       await pg.click('[data-ch="c-office"]'); await pg.waitForSelector('#archbar');
       assert.ok(!(await pg.isVisible('#comp')), 'no box to type in'); assert.match(await text(pg, '#archbar'), /This channel is archived\. It's read-only/);
       assert.match(await text(pg, '#mhead h2'), /paper-work Archived/); assert.ok(!(await pg.$('#msgs [data-act=edit]')) && !(await pg.$('#msgs [data-act=react]')), 'no edit or react');
-      await pg.click('#morebtn'); assert.deepStrictEqual(await menuIds(pg), ['mmembers', 'mmute', 'minfo', 'mleave', 'munarchive']); await pg.keyboard.press('Escape');
+      await pg.click('#morebtn'); assert.deepStrictEqual(await menuIds(pg), ['mmembers', 'mmute', 'minfo', 'mprint', 'mleave', 'munarchive']); await pg.keyboard.press('Escape');
       await quiet(pg); await pg.screenshot({ path: out + `/channel-readonly-${theme}.png` });
       await pg.click('#unarch'); await pg.waitForSelector('#comp:not([hidden])'); assert.ok(!(await pg.$('#archbar')));
       assert.strictEqual(await secOf(pg, 'c-office'), 'channels'); assert.ok(!(await pg.$('[data-sect="archived"]')), 'Archived goes when empty');
@@ -183,11 +183,11 @@ const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
       await jo.goto(BASE + '/link/?demo&as=u-jordan'); await jo.waitForSelector('#lkshell .item');
       assert.ok(!(await jo.$('[data-ch="c-exec"]')), 'no private #executives for Jordan');
       await jo.click('[data-ch="c-office"]'); await jo.click('#morebtn');
-      assert.deepStrictEqual(await menuIds(jo), ['mmembers', 'mmute', 'mpin', 'minfo', 'mleave'], 'no Rename, Edit topic or Archive on a channel Jordan didn\'t make');
+      assert.deepStrictEqual(await menuIds(jo), ['mmembers', 'mmute', 'mpin', 'minfo', 'mprint', 'mleave'], 'no Rename, Edit topic or Archive on a channel Jordan didn\'t make');
       assert.match(await text(jo, '.chmenu .mnote'), /Only whoever made it, or an owner or admin, can rename or archive it/);
       await jo.keyboard.press('Escape');
       await jo.click('[data-ch="c-jobs"]'); await jo.click('#morebtn');
-      assert.deepStrictEqual(await menuIds(jo), ['mrename', 'mtopic', 'mmembers', 'mmute', 'mpin', 'minfo', 'mleave', 'marchive'], 'Jordan made #jobs');
+      assert.deepStrictEqual(await menuIds(jo), ['mrename', 'mtopic', 'mmembers', 'mmute', 'mpin', 'minfo', 'mprint', 'mleave', 'marchive'], 'Jordan made #jobs');
       await jo.keyboard.press('Escape');
       await jo.click('[data-ch="c-office"]'); await jo.click('#morebtn'); await jo.click('#mleave'); await jo.waitForSelector('#askyes');
       assert.match(await text(jo, '.askp'), /Leave #office\? It goes from your list\. You can join again from Browse channels, at the bottom of your chats\./); await jo.click('#askyes');
@@ -338,7 +338,7 @@ const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
     const op = await b.newPage({ viewport: { width: 1280, height: 860 } }); watch(op, 'old db'); await fake(op, true);
     await op.goto(BASE + '/link/?chat'); await op.waitForSelector('#gf'); await op.fill('input[name=email]', user.email); await op.fill('input[name=password]', 'a-good-password'); await op.click('button[type=submit]');
     await op.waitForSelector('#txt'); await op.click(`[data-ch="${J}"]`); await op.click('#morebtn');
-    assert.deepStrictEqual(await menuIds(op), ['mmembers', 'mpin', 'minfo'], 'an older database: only what it can do');
+    assert.deepStrictEqual(await menuIds(op), ['mmembers', 'mpin', 'minfo', 'mprint'], 'an older database: only what it can do');
     console.log('older database: ok');
 
     // the channel menu without part 2: Mute still works (until turned back on), nothing breaks
