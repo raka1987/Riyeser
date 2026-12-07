@@ -1,0 +1,95 @@
+{# Sales at a glance (riyeser/sales_glance.py): charts at the top of Today. Plain SVG, works offline. #}
+{% set G = glance %}
+<style>
+.sg{margin-bottom:16px}
+.sg-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.sg-head h2{margin:0;font-size:17px}
+.sg-range{display:inline-flex;border:1px solid var(--line,#e2e6ec);border-radius:99px;padding:2px;background:var(--card,#fff)}
+.sg-range a{padding:5px 12px;border-radius:99px;font-size:13px;color:var(--muted);white-space:nowrap}
+.sg-range a:hover{text-decoration:none;color:var(--brand)}
+.sg-range a.on{background:var(--brand);color:#fff}
+.sg-grid{display:grid;gap:16px;grid-template-columns:minmax(0,2fr) minmax(280px,1fr)}
+@media (max-width:900px){.sg-grid{grid-template-columns:1fr}}
+.sg .card{margin:0;padding:16px 18px}
+.sg-stats{display:flex;gap:28px;flex-wrap:wrap;margin-bottom:6px}
+.sg-stat .lbl{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.5px}
+.sg-stat .val{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.3px}
+.sg-stat .note{color:var(--muted);font-size:12px}
+.sg-up{color:var(--ok)}.sg-down{color:var(--err)}
+.sg-chart{width:100%;height:auto;display:block;overflow:visible}
+.sg-chart .grid{stroke:var(--line,#e2e6ec);stroke-width:1}
+.sg-chart .axis{fill:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
+.sg-chart .bar{fill:var(--brand);opacity:.85}
+.sg-chart .bar.last{opacity:1}
+.sg-chart .hit{fill:transparent}
+.sg-chart g.pt:hover .bar{opacity:1;filter:brightness(.88)}
+.sg-chart g.pt:hover .hit{fill:var(--brand);fill-opacity:.06}
+.sg-tip{position:fixed;pointer-events:none;background:#0f1d3d;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.2);font-size:12.5px;padding:6px 9px;border-radius:6px;white-space:nowrap;z-index:50;display:none}
+.sg h3{margin:0 0 10px;font-size:14px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.sg h3 a{font-size:12.5px;font-weight:400}
+.sg-owe{display:flex;height:14px;border-radius:4px;overflow:hidden;background:var(--line,#e2e6ec);gap:2px;margin:8px 0 12px}
+.sg-owe span{display:block;height:100%;min-width:0}
+.sg-legend{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:13px}
+.sg-legend li{display:flex;align-items:center;gap:8px}
+.sg-legend i{width:10px;height:10px;border-radius:3px;flex:none}
+.sg-legend .amt{margin-left:auto;font-variant-numeric:tabular-nums;font-weight:600}
+.sg-legend .n{color:var(--muted);font-size:12px;min-width:64px;text-align:right}
+.sg-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:16px}
+.sg-tile{display:block;border:1px solid var(--line,#e2e6ec);border-radius:10px;padding:10px 12px;color:inherit}
+.sg-tile:hover{text-decoration:none;border-color:var(--brand)}
+.sg-tile .lbl{color:var(--muted);font-size:12px}
+.sg-tile .val{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
+.sg-tile .note{color:var(--muted);font-size:12px}
+.sg-tile.alert .val{color:var(--err)}
+.sg-top{list-style:none;margin:0;padding:0;display:grid;gap:9px}
+.sg-top a{display:block;color:inherit}.sg-top a:hover{text-decoration:none}.sg-top a:hover b{color:var(--brand)}
+.sg-top .row1{display:flex;justify-content:space-between;gap:8px;font-size:13px}
+.sg-top .row1 span{font-variant-numeric:tabular-nums;font-weight:600}
+.sg-top .track{height:6px;border-radius:3px;background:var(--line,#e2e6ec);margin-top:4px}
+.sg-top .track i{display:block;height:100%;border-radius:3px;background:var(--brand);opacity:.85}
+.sg details{margin-top:8px;font-size:13px}.sg details summary{cursor:pointer;color:var(--muted)}
+.sg details table{margin-top:6px;width:100%;max-width:420px}.sg details td{padding:2px 8px 2px 0}.sg details td.r{text-align:right;font-variant-numeric:tabular-nums}
+</style>
+<section class="sg" id="sales-glance" aria-label="Sales at a glance">
+<div class="sg-head"><h2>Sales at a glance</h2>
+<nav class="sg-range" aria-label="Period">{% for k, lab in G.ranges.items() %}<a class="{{ 'on' if k == G.range }}" href="{{ url_for(request.endpoint, range=k) }}#sales-glance">{{ lab }}</a>{% endfor %}</nav></div>
+<div class="sg-grid">
+<div class="card">
+<div class="sg-stats">
+<div class="sg-stat"><div class="lbl">Sales · {{ G.label|lower }}</div><div class="val">{{ G.total|money }}</div>
+<div class="note">{{ G.invoices }} invoice{{ '' if G.invoices == 1 else 's' }}{% if G.change is not none %} · <span class="{{ 'sg-up' if G.change >= 0 else 'sg-down' }}">{{ '▲' if G.change >= 0 else '▼' }} {{ G.change|abs }}%</span> on the period before{% elif G.total %} · nothing in the period before{% endif %}</div></div>
+<div class="sg-stat"><div class="lbl">Money received</div><div class="val">{{ G.money_in|money }}</div><div class="note">{{ G.payments }} payment{{ '' if G.payments == 1 else 's' }} in the same period</div></div>
+</div>
+{% set C = G.chart %}
+<svg class="sg-chart" viewBox="0 0 {{ C.w }} {{ C.h }}" role="img" aria-label="Sales by {{ 'month' if G.range == '12m' else 'day' }}, {{ G.label|lower }}">
+{% for t in C.ticks %}<line class="grid" x1="{{ C.left }}" x2="{{ C.right }}" y1="{{ '%.1f'|format(t.y) }}" y2="{{ '%.1f'|format(t.y) }}"/><text class="axis" x="{{ C.left - 8 }}" y="{{ '%.1f'|format(t.y + 4) }}" text-anchor="end">{{ t.text }}</text>{% endfor %}
+{% for b in C.bars %}<g class="pt" data-tip="{{ b.tip }}"><rect class="hit" x="{{ '%.1f'|format(b.hx) }}" y="0" width="{{ '%.1f'|format(b.hw) }}" height="{{ C.base }}"/>{% if b.d %}<path class="bar{{ ' last' if b.last }}" d="{{ b.d }}"/>{% endif %}<title>{{ b.tip }}</title></g>{% endfor %}
+{% for l in C.labels %}<text class="axis" x="{{ '%.1f'|format(l.x) }}" y="{{ C.h - 8 }}" text-anchor="middle">{{ l.text }}</text>{% endfor %}
+</svg>
+<details><summary>Show as a table</summary><table>{% for lab, tip, c in G.series %}<tr><td>{{ tip }}</td><td class="r">{{ c|money }}</td></tr>{% endfor %}</table></details>
+<div class="sg-tiles">
+<a class="sg-tile" href="{{ url_for('documents.index', side='sale', status='quote') }}"><div class="lbl">Quotes waiting</div><div class="val">{{ G.quotes.s|money }}</div><div class="note">{{ G.quotes.n }} quote{{ '' if G.quotes.n == 1 else 's' }}{% if G.quotes.expired %} · {{ G.quotes.expired }} expired{% endif %}</div></a>
+<a class="sg-tile" href="{{ url_for('documents.index', side='sale', status='quote') }}"><div class="lbl">Quotes won</div><div class="val">{{ G.won.s|money }}</div><div class="note">{{ G.won.n }} accepted · {{ G.label|lower }}</div></a>
+<a class="sg-tile" href="{{ url_for('documents.index', side='sale') }}"><div class="lbl">Waiting to be paid</div><div class="val">{{ G.owed_total|money }}</div><div class="note">{{ G.owed|sum(attribute='n') }} invoice{{ '' if G.owed|sum(attribute='n') == 1 else 's' }} open</div></a>
+<a class="sg-tile{{ ' alert' if G.overdue > 0 }}" href="{{ url_for('reports.show', name='aged_receivables') }}"><div class="lbl">Overdue</div><div class="val">{{ G.overdue|money }}</div><div class="note">{% set on = G.owed|rejectattr('key', 'equalto', 'current')|sum(attribute='n') %}{{ on }} invoice{{ '' if on == 1 else 's' }} past due</div></a>
+</div>
+</div>
+<div style="display:grid;gap:16px;align-content:start">
+<div class="card"><h3>Customers owe you <a href="{{ url_for('reports.show', name='aged_receivables') }}">Who owes me →</a></h3>
+<div class="sg-stat"><div class="val">{{ G.owed_total|money }}</div></div>
+<div class="sg-owe" role="img" aria-label="What customers owe, by how late it is">{% for b in G.owed if b.s > 0 %}<span style="width:{{ '%.2f'|format(b.pct) }}%;background:{{ b.colour }}" title="{{ b.label }}: {{ b.s|money }}"></span>{% endfor %}</div>
+<ul class="sg-legend">{% for b in G.owed %}<li><i style="background:{{ b.colour }}"></i>{{ b.label }}<span class="amt">{{ b.s|money }}</span><span class="n">{{ b.n }} invoice{{ '' if b.n == 1 else 's' }}</span></li>{% endfor %}</ul>
+</div>
+<div class="card"><h3>Top customers <span class="muted" style="font-size:12.5px;font-weight:400">{{ G.label|lower }}</span></h3>
+{% if G.top %}<ul class="sg-top">{% for t in G.top %}<li><a href="{{ url_for('contacts.view', cid=t.id) }}"><div class="row1"><b>{{ t.name }}</b><span>{{ t.s|money }}</span></div><div class="track"><i style="width:{{ '%.1f'|format(t.pct) }}%"></i></div></a></li>{% endfor %}</ul>
+{% else %}<p class="td-empty">No sales in this period yet.</p>{% endif %}
+</div>
+</div>
+</div>
+<div class="sg-tip" id="sg-tip" role="tooltip"></div>
+</section>
+<script>(function(){var tip=document.getElementById("sg-tip");document.querySelectorAll("#sales-glance g.pt").forEach(function(g){
+var t=g.querySelector("title");if(t)t.remove();
+g.addEventListener("mousemove",function(e){tip.textContent=g.getAttribute("data-tip");tip.style.display="block";
+var x=e.clientX+12;if(x+tip.offsetWidth>innerWidth-8)x=e.clientX-tip.offsetWidth-12;tip.style.left=x+"px";tip.style.top=(e.clientY-34)+"px"});
+g.addEventListener("mouseleave",function(){tip.style.display="none"})})})()</script>

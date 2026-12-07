@@ -449,8 +449,11 @@ PRODUCT_ENDPOINTS = {"inventory.index", "inventory.edit", "inventory.view", "inv
                      "inventory.variants_export", "inventory.variants_import", "pos.photo"}
 
 # crm.: the quotes pipeline, its tasks and inbox, which are sales work (owner, 7 Dec 2026: Pipeline, My tasks and Inbox
-# showed "That's part of Riyeser Accounting Basics"); shop_link.: "Link to a shop" is on the Invoices Setup menu too
-INVOICES_APP_ENDPOINTS = ("companies.", "help.", "auth.", "backups.", "email.", "online.", "handoff.", "crm.", "shop_link.")
+# showed "That's part of Riyeser Accounting Basics"); shop_link.: "Link to a shop" is on the Invoices Setup menu too;
+# follow_ups.: chasing quotes and invoices (the Email and Rules buttons on Today)
+INVOICES_APP_ENDPOINTS = ("companies.", "help.", "auth.", "backups.", "email.", "online.", "handoff.", "crm.", "shop_link.",
+                          "follow_ups.")
+INVOICES_APP_REPORTS = {"aged_receivables", "sales_customer", "sales_item"}   # who owes me, and what sold to whom
 INVOICES_APP_EXACT = {"static", "core.company", "core.invoices_upgrade", "core.bookings_app", "documents.save_pdf", "core.linked",
                       "core.dashboard", "core.today", "core.estimate_app"}   # Today is the home screen
 
@@ -459,7 +462,7 @@ def _invoices_app_redirect(endpoint):
     from . import perms
     if endpoint in INVOICES_APP_EXACT or endpoint in PRODUCT_ENDPOINTS or endpoint.startswith(INVOICES_APP_ENDPOINTS):
         return None
-    if endpoint == "reports.show" and (request.view_args or {}).get("name") == "aged_receivables":
+    if endpoint == "reports.show" and (request.view_args or {}).get("name") in INVOICES_APP_REPORTS:
         return None
     if endpoint.startswith(("documents.", "contacts.")):
         try:

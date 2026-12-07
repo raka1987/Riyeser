@@ -25,6 +25,8 @@
 </div>
 {% endif %}
 
+{% if glance is defined %}{% include "core/_sales_glance.html" %}{% endif %}
+
 <div class="td-grid">
 {% if unpaid is defined %}
 <div class="card td-card"><h3>Unpaid invoices{% if owed.over_n %} <span class="cnt">{{ owed.over_n }} overdue</span>{% endif %}{% if not pos_here %}<a href="{{ url_for('documents.index', side='sale') }}">All invoices →</a>{% endif %}</h3>

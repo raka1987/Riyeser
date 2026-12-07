@@ -73,6 +73,12 @@ def today_data(db):
             " COALESCE(SUM(CASE WHEN due_date < ? THEN total-amount_paid END),0) over_s,"
             " COUNT(CASE WHEN due_date < ? THEN 1 END) over_n"
             " FROM documents WHERE side='sale' AND status='open' AND kind='invoice'", (day, day)).fetchone()
+    if perms.can("sales") and f["product"] != "pos":   # the till has its own sales screens
+        from flask import request
+        from .. import sales_glance
+        from .. import countries as C
+        out["glance"] = sales_glance.glance(db, day, request.args.get("range", sales_glance.DEFAULT_RANGE),
+                                            C.request_money)
     if f["purchases"] and perms.can("purchases"):
         week = (d + timedelta(days=7)).isoformat()
         out["bills"] = db.execute(

@@ -35,6 +35,9 @@ a{color:var(--brand);text-decoration:none} a:hover{text-decoration:underline}
 .nav-sec[open]>summary::after{transform:rotate(45deg)}
 .side .home:hover,.nav-sec>summary:hover{background:#f1f5f9;text-decoration:none}
 .side .home.on{background:var(--brand-l);color:var(--brand)}
+.side .home.new{background:var(--brand);color:#fff;margin:4px 0 8px;justify-content:center}.side .home.new:hover{background:var(--brand-d)}.side .home.new .ic{color:#fff}
+.side .nav-row{display:flex;align-items:center;gap:2px}.side .nav-row>.home{flex:1;min-width:0}.side .nav-row>.add{width:28px;height:28px;flex:none;display:grid;place-items:center;border-radius:8px;color:#64748b;font-size:18px;line-height:1;opacity:0;transition:opacity .12s}.side .nav-row:hover>.add,.side .nav-row>.add:focus-visible{opacity:1}.side .nav-row>.add:hover{background:var(--brand-l);color:var(--brand);text-decoration:none}
+@media (hover:none){.side .nav-row>.add{opacity:1}}
 .nav-sec[data-active]>summary{color:var(--brand)}
 .nav-sec .ic,.side .home .ic{color:#64748b}.nav-sec[data-active] .ic,.side .home.on .ic{color:var(--brand)}
 .nav-links{padding:2px 0 6px 30px}
