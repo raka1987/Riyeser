@@ -1,9 +1,12 @@
 {% extends "base.html" %}{% block title %}Expense claims{% endblock %}
 {% import "_list.html" as ls %}
+{% import "_print.html" as pr with context %}
 {% block content %}
 {% include "_crm_styles.html" %}
 <div class="head"><div><h1>Expense claims</h1><p class="sub">{% if manager %}Staff paid for something for the business and want the money back. Check each claim and its receipt, then approve or decline it.{% else %}Paid for something for the business? Claim it back here with a photo of the receipt.{% endif %}</p></div>
-<div class="actions">{% if can('expenses', 2) %}<a class="btn pri" href="{{ url_for('expenses.new') }}">+ New expense claim</a>{% endif %}</div></div>
+<div class="actions">{% if can('expenses', 2) %}<a class="btn pri" href="{{ url_for('expenses.new') }}">+ New expense claim</a>{% endif %}{% if rows %}{{ pr.button() }}{% endif %}</div></div>
+{{ pr.head(lst, details=['Showing: ' ~ dict(statuses + [('all', 'All')]).get(show, show), ('Whose claims: ' ~ who) if who else '']) }}
+<style media="print">.xc-table{display:block!important}.xc-cards{display:none!important}</style>
 
 <div class="xc-tabs" role="tablist">{% for k, label in statuses + [('all', 'All')] %}<a class="{{ 'on' if show == k }}" href="{{ url_for('expenses.index', show=k, who=who or None) }}">{{ label }}<span class="n">{{ counts.get(k, 0) }}</span></a>{% endfor %}</div>
 {% set pick_who = manager and people|length > 1 %}

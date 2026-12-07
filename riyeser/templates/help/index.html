@@ -60,6 +60,7 @@
 
 <div class="card"><h2 id="reports">Reports</h2><ul>
 <li>Every report can be filtered by date, printed and exported to CSV. Click a line to drill down to the transactions behind it.</li>
+<li id="print-lists"><b>Printing lists</b>: customers, suppliers, stock items, low stock, stock at a location, expense claims, bank reconciliation and the bookings calendar, list and jobs each have a <b>Print</b> button. The page prints with your business name, the date and the filters you chose, without the menus. <b>Ctrl+P</b> does the same as the screen's Print button.</li>
 <li><b>Who Owes Me</b> (aged receivables) groups unpaid invoices by how overdue they are.</li>
 {% if tl.bas %}<li><b>GST Summary</b> shows the figures for your BAS: G1, 1A, 1B and so on.</li>{% elif tl.has_tax %}<li><b>{{ tl.report }}</b> shows your sales and purchases with the {{ tl.word }} on each, and what's payable to (or refundable from) {{ tl.office }}. Check the figures with your accountant before you file.</li>{% endif %}
 <li><b>Inventory Report</b> shows what's on hand at average cost. Its total should match the Inventory account; Support Diagnostics checks this for you.</li></ul></div>

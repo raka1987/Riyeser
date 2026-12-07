@@ -248,3 +248,20 @@ h1, h2, .kv > *, td, .li, .w, .w b, .hist span, .errbox, .pill, .card p { overfl
 .custwarn.bad { background: #fdecea; border-color: #f1c4c0; }
 .pill.bad { background: #fdecea; color: #b42318; }
 .cancelpanel[hidden] { display: none; }   /* closed until Cancel booking is pressed */
+
+/* Printing the calendar and the bookings list (2.15.2): only the page's content, the business and the date printed
+   (.print-head); the day fits a landscape page; colours kept. */
+.print-head { display: none; }
+@media print {
+  @page { size: landscape; margin: 10mm; }
+  body { background: #fff; }
+  .app { display: block; } .side, .top, .navscrim, .drawer, .head .row, .tabs, .newbtn, .nowline, .key, [role="status"] { display: none !important; }
+  .content { padding: 0; gap: 8px; }
+  .print-head { display: block; margin: 0; font-size: 12px; color: #334155; }
+  .head h1 { font-size: 20px; }
+  .card { box-shadow: none; border: 0; padding: 0 !important; overflow: visible !important; }
+  .cal { overflow: visible; border-radius: 0; zoom: .72; } .calgrid { min-width: 0; } .calh { position: static; }
+  .cal, .week, .month, .pill, .ev, .wev { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .week { grid-template-columns: repeat(7, minmax(0, 1fr)) !important; overflow: visible; } .wadd { display: none; }
+  table.t { min-width: 0; width: 100%; font-size: 11px; } table.t tr { break-inside: avoid; } a { color: inherit; text-decoration: none; }
+}

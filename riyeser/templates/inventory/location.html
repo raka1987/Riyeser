@@ -1,7 +1,9 @@
 {% extends "base.html" %}{% block title %}{{ loc.name }}{% endblock %}
+{% import "_print.html" as pr with context %}
 {% block content %}
+{{ pr.head(details=['Stock at ' ~ loc.name]) }}
 <div class="head"><div><h1>{{ loc.name }}</h1><p class="sub">Stock at this location, and its own reorder levels. Leave a level blank to use the item's usual level. Low stock (choose this location there) and the till's low-stock warnings use these levels.</p></div>
-<div class="actions"><a class="btn" href="{{ url_for('inventory.locations') }}">All locations</a><a class="btn" href="{{ url_for('inventory.low', loc=loc.id) }}">Low stock here</a><a class="btn" href="{{ url_for('inventory.count', loc=loc.id) }}">Stocktake here</a></div></div>
+<div class="actions"><a class="btn" href="{{ url_for('inventory.locations') }}">All locations</a><a class="btn" href="{{ url_for('inventory.low', loc=loc.id) }}">Low stock here</a><a class="btn" href="{{ url_for('inventory.count', loc=loc.id) }}">Stocktake here</a>{{ pr.button() }}</div></div>
 <form method="post">
 <div class="tbl"><table>
 {% set adm = sees_admin_fields() %}<tr><th>SKU</th><th>Item</th><th class="n">Here</th>{% if adm %}<th class="n">Item's level</th><th class="n">Level here</th><th class="n">Reorder up to here</th>{% endif %}</tr>
@@ -10,5 +12,5 @@
 <td class="n"><input name="upto_{{ i.id }}" value="{{ '%g'|format(i.own_up_to) if i.own_up_to is not none }}" inputmode="decimal" class="right" aria-label="Reorder up to here for {{ i.sku }}"></td>{% endif %}</tr>
 {% else %}<tr><td colspan="6">No stock items yet.</td></tr>{% endfor %}
 </table></div>
-{% if adm %}<p class="actions" style="justify-content:flex-end"><button class="btn pri">Save levels</button></p>{% else %}<p class="muted" style="font-size:13px">Reorder levels are set by an administrator.</p>{% endif %}</form>
+{% if adm %}<p class="actions noprint" style="justify-content:flex-end"><button class="btn pri">Save levels</button></p>{% else %}<p class="muted" style="font-size:13px">Reorder levels are set by an administrator.</p>{% endif %}</form>
 {% endblock %}

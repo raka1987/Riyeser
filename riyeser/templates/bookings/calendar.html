@@ -1,8 +1,10 @@
 {% extends "base.html" %}{% block title %}{{ m.many|capitalize }} · {{ d.strftime('%a %d %b') }}{% endblock %}
+{% import "_print.html" as pr with context %}
 {% block content %}
+{{ pr.head(details=[m.name, d.strftime('%A %d %B %Y')], landscape=True) }}
 <div class="head"><div><h1>{{ d.strftime('%A %d %B') }}{% if d == today %} <span class="pill">Today</span>{% endif %}</h1>
 <p class="sub">{{ m.name }} · {{ rows|length }} {{ m.one if rows|length == 1 else m.many }}{% for k, n in counts.items() if n and k in ('done', 'cancelled', 'no_show') %} · {{ n }} {{ statuses[k]|lower }}{% endfor %}</p></div>
-<div class="actions">{% include "bookings/_nav.html" %}
+<div class="actions">{% include "bookings/_nav.html" %}{% if cols %}{{ pr.button() }}{% endif %}
 <a class="btn" href="{{ url_for('bookings.calendar', d=prev.isoformat()) }}" aria-label="Previous day">‹</a>{% if d != today %}<a class="btn" href="{{ url_for('bookings.calendar') }}">Today</a>{% endif %}<a class="btn" href="{{ url_for('bookings.calendar', d=next.isoformat()) }}" aria-label="Next day">›</a>
 <form class="bk-date"><input type="date" name="d" value="{{ d.isoformat() }}" onchange="this.form.submit()" aria-label="Go to date"></form>
 {% if can('bookings', 2) %}<a class="btn pri" href="{{ url_for('bookings.edit', d=d.isoformat()) }}">+ New {{ m.one }}</a>{% endif %}</div></div>

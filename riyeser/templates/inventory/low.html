@@ -1,10 +1,11 @@
 {% extends "base.html" %}{% block title %}Low stock{% endblock %}
 {% import "_list.html" as ls %}
+{% import "_print.html" as pr with context %}
 {% block content %}
 <style>
 .low-tbl input.q{width:80px;text-align:right}.low-tbl select{min-width:170px}
 .low-tbl .why{display:block;color:var(--muted);font-size:12px}
-@media (max-width:700px){
+@media screen and (max-width:700px){
   .low-tbl table,.low-tbl tbody,.low-tbl tr,.low-tbl td{display:block;width:100%}
   .low-tbl tr.hd{display:none}
   .low-tbl tr{border-bottom:1px solid var(--line);padding:10px 12px}
@@ -18,8 +19,9 @@
 "reorder up to" level (or twice the reorder level when that isn't set), less what's already on order. Change any number
 before ordering.</p></div>
 <div class="actions"><a class="btn" href="{{ url_for('documents.index', side='purchase', status='order') }}">Purchase orders</a>
-<a class="btn" href="{{ url_for('inventory.index') }}">All stock items</a></div></div>
-{% if locations %}<div class="card" style="padding:12px 16px"><form method="get" class="loc-pick" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0">
+<a class="btn" href="{{ url_for('inventory.index') }}">All stock items</a>{% if rows %}{{ pr.button() }}{% endif %}</div></div>
+{% set here = (locations|selectattr('id', 'equalto', loc)|first) if locations and loc else none %}{{ pr.head(lst, details=['Location: ' ~ (here.name if here else 'all locations (total stock)')] if locations else [], landscape=True) }}
+{% if locations %}<div class="card noprint" style="padding:12px 16px"><form method="get" class="loc-pick" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0">
 <label for="loc" style="margin:0;font-weight:600">Location</label>
 <select id="loc" name="loc" onchange="this.form.submit()" style="width:auto;min-width:200px"><option value="">All locations (total stock)</option>{% for l in locations %}<option value="{{ l.id }}" {{ 'selected' if l.id == loc }}>{{ l.name }}</option>{% endfor %}</select>
 <span class="muted" style="font-size:13px">{% if loc %}Stock at this location, against its own reorder levels where set. Move stock between locations with a <a href="{{ url_for('inventory.transfers') }}">transfer</a>.{% else %}Pick a location to see what's low there.{% endif %}</span></form></div>{% endif %}
@@ -41,12 +43,12 @@ before ordering.</p></div>
 <td data-l="Supplier">{% if can_order %}<select name="supplier_{{ i.id }}" aria-label="Supplier for {{ i.name }}"><option value="">Choose…</option>{% for s in suppliers %}<option value="{{ s.id }}" {{ 'selected' if i.order_supplier == s.id }}>{{ s.name }}</option>{% endfor %}</select>
 {% if not i.preferred and i.order_supplier %}<span class="why">Last bought from. Saved as the preferred supplier when you order.</span>{% endif %}{% else %}{{ i.supplier_name or '—' }}{% endif %}</td>
 </tr>{% endfor %}</table></div>
-{% if can_order %}<p style="margin-top:14px"><button class="btn pri">Order these</button>
+{% if can_order %}<p class="noprint" style="margin-top:14px"><button class="btn pri">Order these</button>
 <span class="muted" style="margin-left:8px;font-size:13px">Makes one purchase order for each supplier. Nothing is sent until you email or print it.</span></p>{% else %}
 <p class="muted">Purchase orders are made in Riyeser Accounting (Stock → Low stock), by someone who can add purchases.</p>{% endif %}
 </form>{% endif %}
 
-{% if alert %}{% set a = alert.s %}<form method="post" action="{{ url_for('inventory.low_email_settings') }}" class="card" id="lowEmail" style="margin-top:18px">
+{% if alert %}{% set a = alert.s %}<form method="post" action="{{ url_for('inventory.low_email_settings') }}" class="card noprint" id="lowEmail" style="margin-top:18px">
 <h2 style="margin-top:0">Email a daily low-stock summary</h2>
 <p class="sub" style="margin-top:-4px">Once a day, Riyeser emails the products that have newly fallen to or below their reorder level. A product isn't emailed again while it stays low, only after it's been restocked and runs low again. Nothing pops up on screen. Only administrators can be chosen, at the email address on their user.</p>
 {% if not alert.email_ready %}<p class="muted" style="font-size:13.5px">Email isn't set up yet: add your email server under <a href="{{ url_for('email.index') }}">Setup, Email</a>. Until then nothing is sent.</p>{% endif %}
