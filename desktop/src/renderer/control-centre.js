@@ -160,6 +160,7 @@
   const ic = (n, cls = '') => `<svg class="cc-ic ${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${IC[n] || IC.info}</svg>`;
   const tn = (t) => (t ? `is-${t}` : '');
   const pill = (text, tone = '') => `<span class="cc-pl ${tn(tone)}">${tone ? '<i class="cc-dot"></i>' : ''}${esc(text)}</span>`;
+  const JOIN_URL = 'https://riyeser.com/link/?join=';   // a join code as a link (owner, 7 Dec 2026)
   const btn = (label, attrs = '', cls = '') => `<button type="button" class="cc-btn ${cls}" ${attrs}>${label}</button>`;
   const empty = (title, text = '') => `<div class="cc-empty"><b>${esc(title)}</b>${text ? `<span>${esc(text)}</span>` : ''}</div>`;
   const panel = (title, body, { sub = '', right = '', cls = '', id = '' } = {}) => `<section class="cc-panel ${cls}"${id ? ` id="${id}"` : ''}>${title ? `<h2 class="cc-pt"><span>${esc(title)}</span>${sub ? `<small>${esc(sub)}</small>` : ''}${right ? `<span class="cc-ptr">${right}</span>` : ''}</h2>` : ''}${body}</section>`;
@@ -413,7 +414,8 @@
       (model.invites ? btn(`${ic('send')} Email an invitation`, 'data-cc-act="person-add" data-how="email"') + btn('Make a join code', 'data-cc-act="person-add" data-how="code"', 's') : '') + ((model.business || {}).code ? btn(model.invites ? 'Copy Company ID' : `${ic('plus')} Invite staff`, 'data-cc-act="invite"', model.invites ? 's' : '') : ''));
     const tabs = tabsHtml('people', tab, ctx, mode, { everyone: model.people.length, codes: open.length || null, requests: reqs.length, 'requests:warn': reqs.length > 0 });
     if (tab === 'requests') return `${head}${tabs}${requests(model, ctx)}`;
-    if (tab === 'codes') return `${head}${tabs}${codes(model, ctx)}`;
+    if (tab === 'codes') { const e = state.invEdit && (model.invites || []).find((c) => c.id === state.invEdit && c.open); if (e) return invEdit(e, model, ctx, state);
+      return `${head}${tabs}${codes(model, ctx)}`; }
     if (tab === 'licences') return `${head}${tabs}${licences(model, ctx)}`;
     if (tab === 'access') return `${head}${tabs}${accessPage(model, ctx, state)}`;
     const q = String(state.q || '').trim().toLowerCase(); const br = state.branch || ''; const role = state.role || '';
@@ -531,9 +533,29 @@
     return `<div class="cc-panel cc-tblwrap"><table class="cc-tbl"><thead><tr><th>For</th><th>Code</th><th class="cc-hide-s">Made</th><th>Status</th><th><span class="cc-sr">Actions</span></th></tr></thead><tbody>
       ${list.map((c, i) => `<tr><td><span class="cc-cell">${avatar(c.name, i)}<span><b>${esc(c.name)}</b><small>${esc([jobName(c.job), c.admin ? 'Admin' : '', c.programs ? plural(c.programs.length, 'program') : 'Every program'].filter(Boolean).join(' · '))}</small></span></span></td>
         <td>${c.email ? `<span class="cc-cell">${ic('send')}<span><b>Email invitation</b><small>${esc(c.email)}${c.sent ? ` · sent ${plural(c.sent, 'time')}` : ''}</small></span></span>` : `<code class="cc-mono">${esc(c.code)}</code>`}</td><td class="cc-hide-s">${esc(ago(c.at, ctx.now))}</td><td>${state(c)}${c.usedAt ? `<small class="cc-meta"> ${esc(day(c.usedAt))}</small>` : ''}</td>
-        <td class="cc-r">${c.email && !c.usedAt && !c.cancelled ? btn('Resend', `data-cc-act="inv-resend" data-id="${esc(c.id)}" data-name="${esc(c.name)}"`, 's') + btn('New link', `data-cc-act="inv-link" data-id="${esc(c.id)}" data-name="${esc(c.name)}"`, 's') : ''}${c.open ? (c.email ? '' : btn('Copy', `data-cc-act="copy" data-text="${esc(c.code)}"`, 's')) + btn('Cancel', `data-cc-act="code-cancel" data-id="${esc(c.id)}" data-name="${esc(c.name)}" data-kind="${c.email ? 'invitation' : 'code'}"`, 's danger') : ''}</td></tr>`).join('')}
+        <td class="cc-r">${c.open ? btn('Edit', `data-cc-act="inv-edit" data-id="${esc(c.id)}"`, 's') : ''}${c.email && !c.usedAt && !c.cancelled ? btn('Resend', `data-cc-act="inv-resend" data-id="${esc(c.id)}" data-name="${esc(c.name)}"`, 's') + btn('New link', `data-cc-act="inv-link" data-id="${esc(c.id)}" data-name="${esc(c.name)}"`, 's') : ''}${c.open ? (c.email ? '' : btn('Copy', `data-cc-act="copy" data-text="${esc(c.code)}"`, 's') + btn('Copy link', `data-cc-act="copy" data-what="joinlink" data-text="${esc(JOIN_URL + encodeURIComponent(c.code))}" title="A link that opens Riyeser with this code filled in"`, 's')) + btn('Cancel', `data-cc-act="code-cancel" data-id="${esc(c.id)}" data-name="${esc(c.name)}" data-kind="${c.email ? 'invitation' : 'code'}"`, 's danger') : ''}</td></tr>`).join('')}
       </tbody></table></div>
+      ${list.some((c) => c.open && !c.email) ? note('<b>Where they type a join code:</b> on riyeser.com/link (or in Riyeser Link Chat) choose <b>Have a join code?</b> under Sign in, or in Riyeser Central choose <b>Join an existing company</b>. Or send them the <b>Copy link</b>: it opens with the code filled in. Then you approve them under Join requests.') : ''}
       ${note('Each invitation or code works once, for 7 days. An email invitation only works for the email it was sent to, after they confirm it. <b>Resend</b> or <b>New link</b> makes a fresh link and the old one stops working. <b>Cancel</b> stops it straight away and frees its user.')}`;
+  }
+  /** Edit a waiting invitation or join code (owner, 7 Dec 2026: a wrong email or name couldn't be fixed). A new email cancels the
+   *  old invitation and sends a new one; the rest is changed in place. */
+  function invEdit(c, model, ctx, state) {
+    const v = state.invForm || {};
+    const some = !!(c.programs && c.programs.length);
+    return `<button type="button" class="cc-crumb" data-cc-act="inv-edit-close">${ic('back')} Invitations &amp; codes</button>
+      ${headHtml(`Edit ${c.email ? 'the invitation for' : 'the join code for'} ${c.name}`, c.email ? 'Change their name, email, job role or programs. A new email cancels the old invitation and sends a fresh one.' : `Code ${c.code}. Change their name, job role or programs. The code stays the same.`)}
+      <form class="cc-panel cc-form" data-cc-form="invedit" data-id="${esc(c.id)}" novalidate>
+        <div class="cc-g2 tight"><label class="cc-f"><span>Their full name</span><input name="name" maxlength="60" autocomplete="off" value="${esc(v.name != null ? v.name : c.name)}"></label>
+          <label class="cc-f"><span>Job role</span><select name="job">${JOBS.map(([k, l]) => `<option value="${k}"${k === (v.job || c.job) ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div>
+        ${c.email ? `<label class="cc-f"><span>Their email</span><input name="email" type="email" maxlength="254" autocomplete="off" inputmode="email" value="${esc(v.email != null ? v.email : c.email)}"></label>` : ''}
+        <label class="cc-check"><input type="checkbox" name="admin"${(v.admin != null ? v.admin : c.admin) ? ' checked' : ''}${ctx.owner ? '' : ' disabled'}><span><b>Admin</b><small>${ctx.owner ? 'For your IT person.' : 'Only the owner can make someone an admin.'}</small></span></label>
+        <fieldset class="cc-fs"><legend>Programs they can open</legend>
+          <label class="cc-check sm"><input type="radio" name="progmode" value="all"${some ? '' : ' checked'}><span><b>Every program the business has</b></span></label>
+          <label class="cc-check sm"><input type="radio" name="progmode" value="some"${some ? ' checked' : ''}><span><b>Only the ones I tick</b></span></label>
+          <div class="cc-pprogs" data-cc-progs${some ? '' : ' style="display:none"'}>${PERSON_PROGS.map(([id, name, pc]) => `<label class="cc-check sm"><input type="checkbox" name="prog" value="${id}"${(c.programs || []).includes(id) ? ' checked' : ''}>${chip(pc)}<span>${esc(name)}</span></label>`).join('')}</div></fieldset>
+        ${v.error ? `<p class="cc-err" role="alert">${esc(v.error)}</p>` : ''}
+        <div class="cc-frow">${btn('Cancel', 'data-cc-act="inv-edit-close"', 's')}<span class="cc-grow"></span><button class="cc-btn"${v.busy ? ' disabled' : ''}>${v.busy ? 'Saving…' : 'Save changes'}</button></div></form>`;
   }
   function person(p, model, ctx, mode) {
     const owner = p.role === 'owner'; const me = p.id === (model.me || {}).id; const mine = (model.branches || []).filter((b) => (b.people || []).includes(p.id)).map((b) => b.id);
@@ -543,7 +565,9 @@
     return `<button type="button" class="cc-crumb" data-cc-person="">${ic('back')} People</button>
       ${headHtml(p.name, `${esc(owner ? 'Owner' : jobName(p.job))}${p.role === 'admin' ? ' · Admin' : ''}${p.ext ? ` · extension ${esc(p.ext)}` : ''}${joined}`)}
       <div class="cc-g2">
-        <form class="cc-panel cc-form" data-cc-form="person" data-id="${esc(p.id)}"><h2 class="cc-pt"><span>Job and access</span></h2>
+        <form class="cc-panel cc-form" data-cc-form="person" data-id="${esc(p.id)}"><h2 class="cc-pt"><span>Name, job and access</span></h2>
+          <label class="cc-f"><span>Name <small>(as everyone sees it)</small></span><input name="name" maxlength="60" autocomplete="off" value="${esc(p.name)}" data-was="${esc(p.name)}"${owner && !ctx.owner ? ' disabled' : ''}></label>
+          ${p.email ? `<div class="cc-kv"><span>Sign-in email</span><b>${esc(p.email)}</b></div>` : ''}<p class="cc-p cc-meta">${me ? 'To change your sign-in email: Settings → Your details → Change my email.' : 'Their sign-in email belongs to their own Riyeser account: they change it themselves in Settings → Your details → Change my email.'}</p>
           ${owner ? '<p class="cc-p">The owner can do everything, and can’t be made an admin or staff here.</p>' : `<label class="cc-f"><span>Job role</span><select name="job">${JOBS.map(([k, l]) => `<option value="${k}"${k === p.job ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
           <label class="cc-check"><input type="checkbox" name="admin"${p.role === 'admin' ? ' checked' : ''}${ctx.owner ? '' : ' disabled'}><span><b>Admin</b><small>Can open the Control centre and change people, branches${COMMS_ON ? ', PCs and phones' : ' and PCs'}. Never billing. ${ctx.owner ? 'For the owner’s IT person.' : 'Only the owner can change this.'}</small></span></label>`}
           ${(model.branches || []).length ? `<fieldset class="cc-fs"><legend>Branches</legend>${model.branches.map((b) => `<label class="cc-check sm"><input type="checkbox" name="br" value="${esc(b.id)}"${mine.includes(b.id) ? ' checked' : ''}><span>${esc(b.name)}</span></label>`).join('')}</fieldset>` : ''}
@@ -1803,7 +1827,7 @@
    */
   function create(root, host) {
     const state = { sec: 'overview', tab: '', q: '', branch: '', role: '', person: '', pc: '', billForm: null, billWait: null, more: false, adding: null,
-      shop: '', day: '', viewAs: '', rfrom: '', rto: '', rsite: '', rby: '', siteEdit: '', siteForm: null, accessPerson: '', accessForm: null, tsForm: null, linkDlg: null, linkRules: null };
+      shop: '', day: '', viewAs: '', rfrom: '', rto: '', rsite: '', rby: '', siteEdit: '', siteForm: null, accessPerson: '', accessForm: null, invEdit: '', invForm: null, tsForm: null, linkDlg: null, linkRules: null };
     const $ = (s) => root.querySelector(s);
     function draw({ focus = false, keep = false } = {}) {
       if (host.beforeRender) host.beforeRender(state);
@@ -1825,7 +1849,7 @@
     }
     function open(target, tab) {
       const [sec, t] = resolve(tab ? `${target}:${tab}` : target);
-      Object.assign(state, { sec, tab: t, q: '', branch: '', role: '', person: '', pc: '', more: false, adding: null, shop: '', siteEdit: '', siteForm: null, accessPerson: '', accessForm: null, tsForm: null, linkDlg: null, linkRules: null }); if (sec !== 'billing') state.billForm = null;
+      Object.assign(state, { sec, tab: t, q: '', branch: '', role: '', person: '', pc: '', more: false, adding: null, shop: '', siteEdit: '', siteForm: null, accessPerson: '', accessForm: null, invEdit: '', invForm: null, tsForm: null, linkDlg: null, linkRules: null }); if (sec !== 'billing') state.billForm = null;
       draw({ focus: true });
     }
     root.addEventListener('click', (e) => {
@@ -1835,7 +1859,7 @@
       if ((x = el('[data-cc-more]'))) { state.more = !state.more; draw({ focus: true }); return; }
       if ((x = el('[data-cc-go]'))) { open(x.dataset.ccGo); return; }
       if ((x = el('[data-cc-shop]'))) { state.shop = x.dataset.ccShop; draw({ focus: true }); return; }
-      if ((x = el('[data-cc-tab]'))) { Object.assign(state, { tab: x.dataset.ccTab, q: '', person: '', pc: '', adding: null, shop: '', siteEdit: '', siteForm: null, accessPerson: '', accessForm: null, tsForm: null, linkDlg: null, linkRules: null }); draw(); const again = root.querySelector(`[data-cc-tab="${state.tab}"]`); if (again) again.focus(); return; }
+      if ((x = el('[data-cc-tab]'))) { Object.assign(state, { tab: x.dataset.ccTab, q: '', person: '', pc: '', adding: null, shop: '', siteEdit: '', siteForm: null, accessPerson: '', accessForm: null, invEdit: '', invForm: null, tsForm: null, linkDlg: null, linkRules: null }); draw(); const again = root.querySelector(`[data-cc-tab="${state.tab}"]`); if (again) again.focus(); return; }
       if ((x = el('[data-cc-person]'))) { state.person = x.dataset.ccPerson; draw({ focus: true }); return; }
       if ((x = el('[data-cc-pc]'))) { state.pc = x.dataset.ccPc; draw({ keep: true }); const again = root.querySelector('[data-cc-pc][aria-expanded="true"]'); if (again) again.focus(); return; }
       if ((x = el('[data-cc-act]'))) { host.act(x.dataset.ccAct, { ...x.dataset }, x, null); }
@@ -1907,6 +1931,8 @@
     if (f.dataset.ccForm === 'pclink-send') return { kind: String(d.get('kind') || 'shop'), site: String(d.get('site') || ''), password: String(d.get('password') || '') };
     if (f.dataset.ccForm === 'group') return { structure: d.get('structure') === 'separate_companies' ? 'separate_companies' : 'one_company', pricing: ['addon_per_shop', 'higher_plan'].includes(d.get('pricing')) ? d.get('pricing') : 'undecided', why: String(d.get('why') || '').trim() };
     if (f.dataset.ccForm === 'pcjoin') return { id: f.dataset.id, name: f.dataset.name || '', site: String(d.get('site') || ''), role: ['till', 'shop_office', 'head_office'].includes(d.get('role')) ? d.get('role') : 'till' };
+    if (f.dataset.ccForm === 'invedit') return { id: f.dataset.id, name: String(d.get('name') || '').trim(), email: d.has('email') ? String(d.get('email') || '').trim().toLowerCase() : null,
+      job: String(d.get('job') || 'staff'), admin: !!d.get('admin'), programs: d.get('progmode') === 'some' ? all('prog').filter((x) => PERSON_PROGS.some((p) => p[0] === x)) : null };
     if (f.dataset.ccForm === 'add' || f.dataset.ccForm === 'access') {
       const levels = {}; for (const a of AREA_IDS) levels[a] = Math.max(0, Math.min(3, parseInt(d.get(`lv_${a}`), 10) || 0));
       const out = { id: f.dataset.id, programs: d.get('progmode') === 'some' ? all('prog').filter((x) => PERSON_PROGS.some((p) => p[0] === x)) : null, levels };
@@ -1914,7 +1940,8 @@
         how: d.get('how') === 'email' ? 'email' : 'code', email: String(d.get('email') || '').trim().toLowerCase() });
       return out;
     }
-    return { id: f.dataset.id, job: String(d.get('job') || 'staff'), admin: !!d.get('admin'), branches: all('br') };
+    const nm = f.querySelector('[name="name"]');
+    return { id: f.dataset.id, job: String(d.get('job') || 'staff'), admin: !!d.get('admin'), branches: all('br'), name: nm && !nm.disabled && nm.value.trim() !== (nm.dataset.was || '') ? nm.value.trim() : null };
   }
   /** Add a person / a person's access: the programs box, "Start from" filling the grid, and the grid saying "Custom". */
   function accessChange(f, t) {
@@ -2127,7 +2154,25 @@
           if (st.accessForm.error) { cc.draw({ keep: true }); return; }
           try { await h.api.accessPersonSave(f); } catch (e) { st.accessForm.error = (e && e.message) || 'Couldn’t save it. Try again.'; cc.draw({ keep: true }); return; }
           st.accessPerson = ''; st.accessForm = null; await done('Saved. It applies straight away, on every device, and it’s in the history.'); return; }
-        if (name === 'person-save') { const f = readForm(form); await h.api.setAccess(f); await done('Saved. It applies straight away, on every device.'); return; }
+        if (name === 'person-save') { const f = readForm(form);
+          if (f.name !== null && !f.name) { h.toast('Type their name.'); return; }
+          if (f.name && h.api.setMemberName) await h.api.setMemberName({ id: f.id, name: f.name });
+          const owner = ((h.model() || {}).people || []).some((x) => x.id === f.id && x.role === 'owner');
+          if (!owner || form.querySelector('[name="br"]')) await h.api.setAccess(f);
+          await done('Saved. It applies straight away, on every device.'); return; }
+        if (name === 'inv-edit') { Object.assign(st, { sec: 'people', tab: 'codes', invEdit: data.id, invForm: null }); cc.draw({ focus: true }); return; }
+        if (name === 'inv-edit-close') { Object.assign(st, { invEdit: '', invForm: null }); cc.draw({ focus: true }); return; }
+        if (name === 'invedit-save') {
+          const f = readForm(form); const v = st.invForm = { ...f, error: '' };
+          if (!f.name) v.error = 'Type their name.'; else if (f.email !== null && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email)) v.error = 'Type their email address, like ana@example.com.';
+          else if (f.programs && !f.programs.length) v.error = 'Tick at least one program, or choose “Every program the business has”.';
+          if (v.error || !h.api.personInviteEdit) { if (!v.error) v.error = 'Editing needs Riyeser’s next server update. Cancel it and add them again for now.'; cc.draw({ keep: true }); return; }
+          v.busy = true; cc.draw({ keep: true });
+          try { const r = await h.api.personInviteEdit(f); Object.assign(st, { invEdit: '', invForm: null });
+            await done(r && r.replaced ? `The old invitation is cancelled and a new one was emailed to ${r.email || f.email}.` : 'Saved. The invitation or code now has these details.');
+          } catch (e) { v.busy = false; v.error = (e && e.message) || 'Couldn’t save that. Try again.'; cc.draw({ keep: true }); }
+          return;
+        }
         if (name === 'person-remove') {
           if (!(await h.confirm({ title: `Remove ${data.name || 'this person'} from the business?`, body: 'They lose access on all their devices straight away. Their old messages and records stay.', ok: 'Remove' }))) return;
           await h.api.removePerson({ id: data.id }); st.person = ''; await done(`${data.name || 'They'} no longer has access.`); return;

@@ -1017,7 +1017,7 @@ function ccModel() {
     plan: b.plan || null };
 }
 if (CCX.setIcons) CCX.setIcons((k) => `icons/${k}.svg`);   // Option 1 icons, shipped with Central (renderer/icons)
-const ccApi = Object.fromEntries(['setAccess', 'removePerson', 'decideJoin', 'removePc', 'billingQuote', 'paypalSubscribe', 'paypalCancel', 'personInvite', 'personInviteCancel', 'setPersonAccess', 'personInviteEmail', 'personInviteResend',
+const ccApi = Object.fromEntries(['setAccess', 'removePerson', 'decideJoin', 'removePc', 'billingQuote', 'paypalSubscribe', 'paypalCancel', 'personInvite', 'personInviteCancel', 'setPersonAccess', 'personInviteEmail', 'personInviteResend', 'personInviteEdit', 'setMemberName',
   'shopsAck', 'siteSave', 'groupSave', 'pcJoin', 'pcLeave', 'accessRoleSave', 'accessPersonSave', 'twoStepPolicySave', 'twoStepSeen', 'linkCodeNew', 'linkDecide', 'linkSettingsSave', 'linkInviteNew', 'linkInviteEmail', 'linkInviteCancel', 'pcLinkCall', 'pcLinkSend', 'pcLinkCheck', 'pcLinkCancel'].map((n) => [n, (args) => bridge.call('admin:act', n, args || {})]));
 ccApi.openManage = () => bridge.call('admin:act', 'openManage', { sandbox: !!(adm.biz && adm.biz.billing && adm.biz.billing.manageUrl === 'sandbox') });
 const cc = CCX.create($('#ccroot'), {
@@ -1044,7 +1044,7 @@ const ccAct = CCX.actions(cc, {
     if (name === 'lock') { await admLock(); return true; }
     if (name === 'retry' && adm.state && adm.state.level === 'offline') { await admLock('Sign in with your two-step code to see everything again.'); return true; }   // back online: a full sign-in
     if (name === 'copy' || name === 'invite') { const t = name === 'copy' ? data.text : (ccModel().business || {}).code; if (!t) return true;
-      await bridge.call('company:copy', t); toast(name === 'invite' ? 'Company ID copied. Give it to your staff: they ask to join, and you approve them here.' : data.what === 'link' ? 'Link code copied. Give it to the new PC by phone or text.' : /^https:/.test(t) ? 'Invitation link copied' : /^JOIN-/.test(t) ? 'Join code copied' : 'Company ID copied'); return true; }
+      await bridge.call('company:copy', t); toast(name === 'invite' ? 'Company ID copied. Give it to your staff: they ask to join, and you approve them here.' : data.what === 'link' ? 'Link code copied. Give it to the new PC by phone or text.' : data.what === 'joinlink' ? 'Join link copied. They open it, sign in or make a free account, and you approve them.' : /^https:/.test(t) ? 'Invitation link copied' : /^JOIN-/.test(t) ? 'Join code copied' : 'Company ID copied'); return true; }
     if (name === 'report') { await reportIssue(); return true; }
     // the office phones on this PC (an owner or admin, in the unlocked Control centre)
     if (name === 'phones-on') {

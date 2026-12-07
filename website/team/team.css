@@ -1363,3 +1363,4 @@ label.check.terms input { width: 20px; height: 20px; flex: none; margin: 0; acce
   .ts-dev { flex-wrap: wrap; } .ts-dev .btn { margin-left: 46px; }
   .ts-foot .btn { flex: 1 1 auto; }
 }
+.gjoinbox { margin-top: 10px; } .gjoinbox .fhint { margin: 4px 0 10px; }
