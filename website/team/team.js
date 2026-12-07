@@ -195,6 +195,9 @@
       },
       async unlinkDevice(id) { ok(await sb.from('devices').delete().eq('id', id)); },
       async aal() { return ok(await sb.auth.mfa.getAuthenticatorAssuranceLevel()); },
+      // Two-step sign-in off for customers (owner, 7 Dec 2026; team-chat.sql two_step_required()): false = never ask for a code.
+      // A database from before the switch (or no answer) keeps the old rules.
+      async twoStepRequired() { const r = await sb.rpc('two_step_required'); return r.error ? true : r.data !== false; },
       async factors() { const f = ok(await sb.auth.mfa.listFactors()); return (f.totp || []).filter((x) => x.status === 'verified'); },
       async enrol() {
         // Set-ups that were started and never finished (Later, or the box closed) would block a new one: remove them first.
@@ -370,6 +373,10 @@
       async openTicket(ws, topic, subject, message) { return ok(await sb.rpc('open_ticket', { ws: ws || null, help_topic: topic, help_subject: subject, message })); },
       async ticket(id) { return ok(await sb.rpc('my_ticket', { ticket: id })); },
       async replyTicket(id, message) { ok(await sb.rpc('reply_ticket', { ticket: id, message })); },
+      // live chat on a request (support-chat.js): new messages and whether Riyeser Support is there; realtime says when to look
+      async supportChat(id, after, typing) { return ok(await sb.rpc('support_chat', { ticket: id, after_id: after || 0, typing: typing == null ? null : !!typing })); },
+      supportLive(id, fn) { const ch = sb.channel('support-' + id).on('postgres_changes', { event: '*', schema: 'public', table: 'support_live', filter: 'ticket_id=eq.' + id }, () => fn()).subscribe();
+        return () => sb.removeChannel(ch); },
       // Report an issue, Still having an issue, Confirm fixed and the rating (newer team-chat.sql)
       async reportIssue(ws, payload) { return ok(await sb.rpc('support_report', { ws, payload })); },
       async stillIssue(id, message) { ok(await sb.rpc('ticket_still_issue', { ticket: id, message: message || '' })); },
@@ -763,6 +770,7 @@
         return devs.map((d) => ({ ...d, linked_at: new Date(Date.now() - 90 * 864e5).toISOString(), programs: (pr[d.id] || []).map(([id, version]) => ({ id, version })), programs_at: d.last_seen })); },
       async unlinkDevice(id) { const i = devs.findIndex((d) => d.id === id); if (i >= 0) devs.splice(i, 1); },
       async aal() { return { currentLevel: mfa.on ? 'aal2' : 'aal1', nextLevel: mfa.on ? 'aal2' : 'aal1' }; },
+      async twoStepRequired() { return !globalThis.__RIYESER_TWO_STEP_OFF; },   // the demo shows two-step as it is when on
       async factors() { return mfa.on ? [{ id: 'f1', status: 'verified' }] : []; },
       async enrol() { return { id: 'f1', secret: 'JBSWY3DPEHPK3PXP', qr: 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 21 21"><rect width="21" height="21" fill="#fff"/>' + [...Array(120)].map((_, i) => `<rect x="${(i * 7) % 21}" y="${Math.floor(i * 7 / 21) % 21}" width="1" height="1"/>`).join('') + '<rect x="0" y="0" width="7" height="7" fill="none" stroke="#000"/><rect x="14" y="0" width="7" height="7" fill="none" stroke="#000"/><rect x="0" y="14" width="7" height="7" fill="none" stroke="#000"/></svg>') }; },
       async verifyCode(_f, code) { if (!/^\d{6}$/.test(code)) throw new Error('That code isn\'t right. Check the 6 numbers in your authenticator app.'); mfa.on = true; },
@@ -963,7 +971,11 @@
         tix.unshift(t); setTimeout(() => { t.messages.push({ id: 2, staff: true, mine: false, from: 'Riyeser Support', body: 'Thanks for getting in touch. We\'re looking into it and will reply here soon.', at: new Date().toISOString() }); t.status = 'waiting_customer'; t.updated_at = new Date().toISOString(); }, 1500);
         return { id: t.id, ref: t.ref }; },
       async ticket(id) { const t = tix.find((x) => x.id === id); t.read = new Date().toISOString(); return { ...t }; },
-      async replyTicket(id, body) { const t = tix.find((x) => x.id === id); t.messages.push({ id: t.messages.length + 1, staff: false, mine: true, from: 'You', body, at: new Date().toISOString() }); t.status = 'waiting_us'; t.updated_at = new Date().toISOString(); },
+      async replyTicket(id, body) { const t = tix.find((x) => x.id === id); t.messages.push({ id: t.messages.length + 1, staff: false, mine: true, from: 'You', body, at: new Date().toISOString() }); t.status = 'waiting_us'; t.updated_at = new Date().toISOString();
+        if (t.chat) { t.typingUntil = Date.now() + 2500; setTimeout(() => { t.messages.push({ id: t.messages.length + 1, staff: true, mine: false, from: 'Riyeser Support', body: 'Thanks! (This is the demo: in your real account a person from Riyeser Support answers here.)', at: new Date().toISOString() }); t.status = 'waiting_customer'; }, 2500); } },
+      // live chat in the demo: Riyeser Support is always "here" and answers a moment after you write
+      async supportChat(id, after) { const t = tix.find((x) => x.id === id); t.chat = true; t.read = new Date().toISOString();
+        return { status: t.status, support_here: true, support_typing: (t.typingUntil || 0) > Date.now(), messages: t.messages.filter((m) => m.id > (after || 0)) }; },
       async reportIssue(_w, p) { const n = tix.length; const d = p.diag_ref ? String(p.diag_ref).toUpperCase() : 'DG-' + (4821 + n);
         const t = { id: 't' + (n + 1), ref: 'T-' + (10234 + n), topic: 'program', product: p.product, subject: `${PRODUCT_NAMES[p.product] || 'Something else'}: ${String(p.what_happened).split('\n')[0]}`.slice(0, 150), status: 'new', who_acts: 'riyeser', mine: true, business: company.name,
           work_blocked: !!p.blocked, diag_ref: d, created_at: new Date().toISOString(), updated_at: new Date().toISOString(), read: new Date().toISOString(),
@@ -1049,7 +1061,7 @@
   // Only the owner sees what the business pays (prices, the plan and billing). Admins run the team, not the bill.
   const isOwner = () => !!S.team && S.team.role === 'owner';
   // Owners and admins need two-step sign-in before their admin powers work (the database checks this too).
-  const needs2step = () => canMgmt() && !(S.aal === 'aal2' || !!S.grant) && !(S.tsPolicy && S.tsPolicy.admins_required === false && S.mfaOn === false);
+  const needs2step = () => !S.tsOff && canMgmt() && !(S.aal === 'aal2' || !!S.grant) && !(S.tsPolicy && S.tsPolicy.admins_required === false && S.mfaOn === false);
   const jobName = (j) => (JOBS.find((x) => x[0] === j) || [j, j === 'owner' ? 'Owner' : 'Staff'])[1];
   const nameOf = (uid) => (S.people.find((p) => p.user_id === uid) || {}).display_name || (S.former && S.former[uid] ? `${S.former[uid]} (left)` : 'Someone who left');
   const isGeneral = (c) => !!c && c.kind === 'channel' && c.name === 'general';
@@ -1895,7 +1907,7 @@
     on('#hppl', mg(peopleAccess)); on('#hreq', mg(joinRequests)); on('#hhist', mg(showHistory)); on('#hconn', mg(() => connectionsPage('home'))); on('#hsec', security); on('#hpw', changePassword); on('#hmfa', security);
     on('#hcp', async () => { try { await navigator.clipboard.writeText(t.company_code); $app.querySelector('#hcp').textContent = 'Copied'; } catch { /* nothing */ } });
     const sw = $app.querySelector('#hsw'); if (sw) sw.onchange = () => loadTeam(sw.value);
-    on('#hhelp', () => getHelp()); on('#hreport', () => reportIssue()); on('#hrefund', () => (needs2step() ? security() : requestRefund()));
+    on('#hhelp', () => getHelp()); on('#hsupchat', () => getHelp(undefined, { chat: true })); on('#hreport', () => reportIssue()); on('#hrefund', () => (needs2step() ? security() : requestRefund()));
     on('#hmine', () => editMyDetails(me)); on('#hmbiz', () => companyInfo(false));
     $app.querySelectorAll('[data-ticket]').forEach((b) => b.onclick = () => openTicket(b.dataset.ticket));
     wireBilling($app);
@@ -2181,7 +2193,7 @@
   // Cancel the PayPal subscription: say exactly what happens first (in-page, never the browser's own box).
   async function cancelSubscription() {
     const sub = realSub(); if (!sub) return;
-    if (S.aal !== 'aal2') { tell('Enable two-factor authentication (🔐 Security) to cancel. It keeps your business safe.'); return security(); }
+    if (!S.tsOff && S.aal !== 'aal2') { tell('Enable two-factor authentication (🔐 Security) to cancel. It keeps your business safe.'); return security(); }
     const until = sub.works_until || sub.paid_through;
     const yes = await ask(`If you cancel, PayPal won't charge you again. ${orderWhat(sub).split(' · ')[0]} keep${sub.modules.length === 1 ? 's' : ''} working until ${until ? longDay(until) : 'the end of what you\'ve paid'}, then stop${sub.modules.length === 1 ? 's' : ''}. Nothing is deleted: you can still open and print everything, and you can pay again any time.`,
       { title: 'Cancel your PayPal subscription?', yes: 'Cancel subscription', no: 'Keep it', danger: true });
@@ -2194,7 +2206,7 @@
   // PAYPAL-LIVE: remove a practice subscription. Riyeser's side only: PayPal is never asked (it was PayPal's practice site).
   async function removePractice() {
     const p = practiceSub(); if (!p) return;
-    if (S.aal !== 'aal2') { tell('Enable two-factor authentication (🔐 Security) to cancel. It keeps your business safe.'); return security(); }
+    if (!S.tsOff && S.aal !== 'aal2') { tell('Enable two-factor authentication (🔐 Security) to cancel. It keeps your business safe.'); return security(); }
     const yes = await ask(`${p.ref} was made with PayPal's practice site before PayPal went live, so no real money was ever charged and there's nothing to cancel at PayPal. Removing it only tidies your Billing here. The practice paid time on your programs stays until Riyeser clears practice payments for your business.`,
       { title: 'Remove the practice subscription?', yes: 'Remove it', no: 'Keep it' });
     if (!yes) return;
@@ -2336,7 +2348,7 @@
   function helpHtml() {
     const unread = (S.tickets || []).reduce((a, t) => a + Number(t.unread || 0), 0);
     return `<h3 class="hsec">Help${unread ? ` <span class="badge">${unread}</span>` : ''} <small>Stuck, or something not right? Ask us. We usually reply within one business day.</small></h3>
-      <div class="hhelp"><button class="btn p" id="hhelp">💬 Get help</button>${S.tickets !== null && S.team ? '<button class="btn" id="hreport">🛠 Report an issue</button>' : ''}${S.refunds !== null && S.tickets !== null && isOwner() ? '<button class="btn" id="hrefund">↩️ Request a refund</button>' : ''}<a class="btn" href="/help.html">📖 Help Centre</a></div>
+      <div class="hhelp"><button class="btn p" id="hhelp">💬 Get help</button>${S.tickets !== null && api.supportChat ? '<button class="btn" id="hsupchat">🟢 Chat with Riyeser Support</button>' : ''}${S.tickets !== null && S.team ? '<button class="btn" id="hreport">🛠 Report an issue</button>' : ''}${S.refunds !== null && S.tickets !== null && isOwner() ? '<button class="btn" id="hrefund">↩️ Request a refund</button>' : ''}<a class="btn" href="/help.html">📖 Help Centre</a></div>
       ${S.tickets && S.tickets.length ? `<h3 class="hsec">Your help requests</h3><div class="hplan htix">${S.tickets.map((t) => `<button class="htk" data-ticket="${esc(t.id)}">
         <span>${t.from_riyeser ? '<span class="pl riy">Message from Riyeser</span> ' : ''}<b>${esc(t.subject)}</b><small>${esc(t.ref)}${t.product ? ` · ${esc(PRODUCT_NAMES[t.product] || t.product)}` : ''} · ${t.from_riyeser ? (t.mine ? 'Riyeser wrote to you' : 'Riyeser wrote to someone in your business') : t.mine ? 'you asked' : 'asked by someone in your business'} · ${ago(t.updated_at)}</small>${t.next_update_due && t.status !== 'done' ? `<small class="hnu">We'll update you by ${esc(byWhen(t.next_update_due))}</small>` : ''}</span>
         <span class="htr">${Number(t.unread) ? `<span class="badge" title="New reply from Riyeser">${t.unread} new</span>` : ''}${pill(TSTATUS, t.status)}</span></button>`).join('')}</div>` : ''}
@@ -2353,7 +2365,8 @@
     S.helpShown = true;
     if (params.has('help')) { params.delete('help'); history.replaceState(history.state, '', location.pathname + (params.toString() ? '?' + params : '')); }
     if (S.tickets === null) return helpOff();
-    modal(`<h3>💬 Get help</h3><p>Tell us what's going on and we'll get back to you by email and here on your Riyeser home page.</p>
+    const chat = !!(pre && pre.chat);
+    modal(`<h3>${chat ? '🟢 Chat with Riyeser Support' : '💬 Get help'}</h3><p>${chat ? 'Tell us what\'s going on. Your chat opens straight away, and Riyeser Support answers there (and by email if you\'ve left).' : 'Tell us what\'s going on and we\'ll get back to you by email and here on your Riyeser home page.'}</p>
       <form id="ghf"><label class="f"><span>What's it about?</span><select name="topic">${TOPICS.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
       <label class="f"><span>Subject</span><input name="subject" maxlength="150" required placeholder="e.g. The receipt printer stopped working"></label>
       <label class="f"><span>Message</span><textarea name="message" rows="5" maxlength="5000" required placeholder="What happened, and what were you trying to do?"></textarea></label>
@@ -2362,6 +2375,7 @@
       if (pre) { const g = d.querySelector('#ghf'); if (pre.topic) g.topic.value = pre.topic; if (pre.subject) g.subject.value = pre.subject; if (pre.message) { g.message.value = pre.message; g.message.focus(); g.message.setSelectionRange(g.message.value.length, g.message.value.length); } }
       d.querySelector('#ghf').onsubmit = async (e) => { e.preventDefault(); const f = new FormData(e.target); const btn = e.target.querySelector('.btn.p'); btn.disabled = true;
         try { const r = await api.openTicket(ws, String(f.get('topic')), String(f.get('subject')).trim(), String(f.get('message')).trim());
+          if (chat) { close(); S.tickets = await api.myTickets().catch(() => S.tickets); return openTicket(r.id); }
           d.querySelector('.mcard').innerHTML = `<h3>✅ Thanks, we've got it</h3><p>Your request number is <b class="code">${esc(r.ref)}</b>. We'll reply by email and here on your Riyeser home page.</p>
             <div class="mfoot"><button class="btn p" id="ok">Done</button></div>`;
           d.querySelector('#ok').onclick = () => { close(); if (S.team && S.home) renderHome(); };
@@ -2390,6 +2404,7 @@
         ${done && fresh ? '' : '<button class="btn p" id="treply">Reply</button>'}</div></form>`, (d, close) => {
       d.querySelector('#cl').onclick = () => { close(); if (S.home) renderHome(); };
       const conv = d.querySelector('.tconv'); conv.scrollTop = conv.scrollHeight;
+      if (window.RiyeserSupportChat) RiyeserSupportChat.start(d, { api, id, status: t.status, ago, last: Math.max(0, ...(t.messages || []).map((m) => Number(m.id) || 0)), reopen: () => { close(); openTicket(id); } });
       const msg = () => String(d.querySelector('#trf [name=message]').value).trim();
       const err = (e) => { d.querySelector('#trerr').innerHTML = `<div class="err">${esc(plainError(e))}</div>`; };
       const busy = (on) => d.querySelectorAll('#trf button').forEach((b) => { b.disabled = on; });
@@ -2729,6 +2744,7 @@
     return (...a) => { if (!isAdmin()) return; if (Mgmt.open()) return fn(...a); return unlockBox(() => fn(...a)); };
   }
   async function unlockBox(then) {
+    if (S.tsOff) { Mgmt.begin(); renderTop(); if (then) then(); return; }   // two-step is off for customers: no code
     const facs = await api.factors().catch(() => []);
     if (!facs.length) { S.mfaOn = false; if (optionalNoApp()) { Mgmt.begin(); renderTop(); if (then) then(); return; } return security(); }   // no two-step sign-in yet: setting it up is the only step (unless the owner made it optional)
     // a trusted browser inside its window: no code (Riyeser's server checks the window)
@@ -2788,9 +2804,9 @@
     }
     return { mine, forget, tryDevice, afterCode, label };
   })();
-  const twoOk = () => S.aal === 'aal2' || !!S.grant;
+  const twoOk = () => !!S.tsOff || S.aal === 'aal2' || !!S.grant;   // S.tsOff: two-step is off for customers (7 Dec 2026)
   // the owner made two-step optional for admins and this person hasn't turned it on: Management opens with the password
-  const optionalNoApp = () => !!S.tsPolicy && S.tsPolicy.admins_required === false && S.mfaOn === false;
+  const optionalNoApp = () => !!S.tsOff || !!S.tsPolicy && S.tsPolicy.admins_required === false && S.mfaOn === false;
   async function tsLoad() { if (!api.tsStatus) return null; try { const r = await api.tsStatus(); S.ts = r && typeof r === 'object' && !Array.isArray(r) ? r : null; } catch { S.ts = null; } return S.ts; }
   async function tsPolicyLoad() { if (!api.tsPolicyGet || !S.team) return null; try { const r = await api.tsPolicyGet(S.team.id); S.tsPolicy = r && typeof r === 'object' && !Array.isArray(r) ? r : null; } catch { S.tsPolicy = null; } return S.tsPolicy; }
 
@@ -6427,10 +6443,11 @@
         return gate(params.has('signup') ? 'up' : 'in', gone ? '<div class="err">That sign-in has ended (the account may have been removed). Sign in again, or create a new account.</div>' : ''); }
       S.user = s.user; Theme.fromAccount(S.user);
       S.home = (!DEMO || params.has('help')) && !/Electron/.test(navigator.userAgent) && !params.has('chat');
-      const [still, lv, teams] = await Promise.all([api.stillThere(), api.aal().catch(() => ({ currentLevel: 'aal1', nextLevel: 'aal1' })), api.teams(S.user.id).catch((e) => e)]);
+      const [still, lv, teams, tsReq] = await Promise.all([api.stillThere(), api.aal().catch(() => ({ currentLevel: 'aal1', nextLevel: 'aal1' })), api.teams(S.user.id).catch((e) => e),
+        api.twoStepRequired().catch(() => true)]);
       if (!still) return start();
-      S.aal = lv.currentLevel;
-      if (lv.nextLevel === 'aal2' && lv.currentLevel !== 'aal2') {
+      S.aal = lv.currentLevel; S.tsOff = tsReq === false;
+      if (!S.tsOff && lv.nextLevel === 'aal2' && lv.currentLevel !== 'aal2') {
         // easier two-step: this sign-in may already be unlocked (a reload), or this browser is trusted inside its window
         const st = await tsLoad();
         if (st && st.via) { S.grant = st.via; S.grantUntil = st.until; } else if (!(await TS.tryDevice())) return codeScreen();

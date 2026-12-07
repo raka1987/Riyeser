@@ -109,7 +109,9 @@ class AdminLock {
       // the owner made two-step optional for admins (and this person hasn't turned it on): in with the password
       const c = this.readCompany ? this.readCompany() : null;
       const pol = c && c.workspace_id && o.rpc ? await o.rpc('two_step_policy_get', { ws: c.workspace_id }).catch(() => null) : null;
-      if (pol && pol.admins_required === false) { this.pending = { online: o, email: r ? r.email : email }; await this.finish(this.pending, 'password'); return { opened: true }; }
+      // two-step sign-in is off for customers (owner, 7 Dec 2026): in with the password
+      const off = o.rpc ? (await o.rpc('two_step_required', {}).catch(() => null)) === false : false;
+      if (off || (pol && pol.admins_required === false)) { this.pending = { online: o, email: r ? r.email : email }; await this.finish(this.pending, 'password'); return { opened: true }; }
       o.signOut(); this.pending = null; throw new Error('The Control centre needs two-step sign-in on that Riyeser account. Turn it on in Riyeser Link (your name → Two-step sign-in), then try again.');
     }
     this.pending = { online: o, email: r.email };

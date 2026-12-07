@@ -144,8 +144,10 @@ const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8
  * All or nothing: if a folder can't be renamed (a program has it open), the ones already moved are put back.
  * Returns { ok, moved: [{id,name,from,to}], central: {from,to}|null, log } or { ok:false, failed:{id,name,dir,error}, rolledBack, notRolledBack }.
  */
-function putAway({ appData, env = process.env, home = os.homedir(), centralDir, keepSignIn = false, now = new Date(), rename = fs.renameSync, version = '' }) {
-  const list = plan({ appData, env, home, centralDir });
+function putAway({ appData, env = process.env, home = os.homedir(), centralDir, keepSignIn = false, now = new Date(), rename = fs.renameSync, version = '', only = null }) {
+  // only: just these folder ids (e.g. the programs' data when another business's books are on this PC); Central's own
+  // folder and the shared files then stay where they are unless listed.
+  const list = plan({ appData, env, home, centralDir }).filter((f) => !only || only.includes(f.id));
   const when = stamp(now); const taken = new Set();
   const steps = list.map((f) => { const to = awayName(f.dir, LABEL, when, taken); taken.add(to.toLowerCase()); return { ...f, from: f.dir, to }; });
   const now_ = steps.filter((s) => !s.central); const central = steps.find((s) => s.central) || null;
@@ -167,7 +169,7 @@ function putAway({ appData, env = process.env, home = os.homedir(), centralDir, 
   }
   const items = [...moved.map(({ id, name, from, to }) => ({ id, name, from, to, status: 'moved' })),
     ...(central ? [{ id: central.id, name: central.name, from: central.from, to: central.to, status: 'moves when Riyeser Central restarts' }] : [])];
-  const log = { kind: 'riyeser-fresh-start', at: now.toISOString(), stamp: when, keptSignIn: !!keepSignIn, version, items };
+  const log = { kind: 'riyeser-fresh-start', at: now.toISOString(), stamp: when, keptSignIn: !!keepSignIn, version, items, ...(only ? { only } : {}) };
   const logFile = moved.length ? path.join(moved[0].to, LOG) : (central ? path.join(central.to, LOG) : null);
   if (moved.length) writeJson(logFile, log);
   if (central) writeJson(path.join(central.from, MARKER), { action: 'put-away', to: central.to, keepSignIn: !!keepSignIn, log: logFile, logData: log });
