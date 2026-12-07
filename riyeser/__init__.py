@@ -446,7 +446,8 @@ def _separate_app_redirect(endpoint):
 # Products: every app can list, add and change them (the same screens as POS and Accounting), so no app needs another
 # one to work. Stocktakes, adjustments, locations and transfers stay in POS and Accounting.
 PRODUCT_ENDPOINTS = {"inventory.index", "inventory.edit", "inventory.view", "inventory.variants", "inventory.categories",
-                     "inventory.variants_export", "inventory.variants_import", "pos.photo"}
+                     "inventory.variants_export", "inventory.variants_import", "pos.photo",
+                     "inventory.import_products", "inventory.import_review", "inventory.export_products"}
 
 # crm.: the quotes pipeline, its tasks and inbox, which are sales work (owner, 7 Dec 2026: Pipeline, My tasks and Inbox
 # showed "That's part of Riyeser Accounting Basics"); shop_link.: "Link to a shop" is on the Invoices Setup menu too

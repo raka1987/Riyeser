@@ -1,0 +1,26 @@
+{% extends "base.html" %}{% block title %}Import products{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Import products: match the columns</h1><p class="sub">{{ filename or 'Pasted rows' }} · {{ total }} product{{ 's' if total != 1 }}. Check each column says what it holds, then look at the preview.</p></div>
+<div class="actions"><a class="btn" href="{{ url_for('inventory.import_products') }}">Start again</a></div></div>
+{% if error %}<div class="flash error" role="alert">{{ error }}</div>{% endif %}
+<form method="post" class="card" id="imp-form">
+<div class="tbl"><table><tr>{% for h in heads %}{% set ci = loop.index0 %}<th style="min-width:150px"><div style="font-weight:600;margin-bottom:6px">{{ h }}</div>
+<label class="sr-only" for="col{{ ci }}">What "{{ h }}" holds</label>
+<select id="col{{ ci }}" name="col{{ ci }}" data-col="{{ ci }}"><option value="">Don't import</option>
+{% for k, f in fields.items() %}<option value="{{ k }}" {{ 'selected' if mapping.get(ci) == k }}>{{ f[0] }}</option>{% endfor %}</select></th>{% endfor %}</tr>
+{% for r in sample %}{% set n = first_row + loop.index0 %}<tr class="{{ 'bad' if problems.get(n) }}">{% for c in range(ncols) %}<td>{{ r[c] if c < r|length else '' }}</td>{% endfor %}</tr>{% endfor %}</table></div>
+{% if total > sample|length %}<p class="muted" style="font-size:13px">The first {{ sample|length }} rows are shown. Every row is checked.</p>{% endif %}
+<div style="display:flex;gap:28px;flex-wrap:wrap;align-items:center;margin:14px 0">
+<label class="check" style="width:auto"><input type="checkbox" name="has_header" value="1" {{ 'checked' if has_header }}> <span>The first row is headings</span></label>
+<label for="imp-existing" style="display:flex;gap:8px;align-items:center;margin:0"><span>SKUs already here:</span>
+<select id="imp-existing" name="existing" style="width:auto"><option value="update" {{ 'selected' if existing == 'update' }}>Update those products</option>
+<option value="skip" {{ 'selected' if existing == 'skip' }}>Skip them</option></select></label></div>
+<p><b>{{ counts['create'] }}</b> new · <b>{{ counts['update'] }}</b> to update · <b>{{ counts['skip'] }}</b> to skip{% if problems %} · <b style="color:var(--bad,#b42318)">{{ problems|length }} row{{ 's' if problems|length != 1 }} with a problem</b>{% endif %}</p>
+{% for note in notes %}<p class="muted" style="font-size:13px">{{ note }}</p>{% endfor %}
+{% if problems %}<div class="flash error" role="alert"><b>Fix these rows in the file, then start again (or change a column above):</b>
+<ul style="margin:6px 0 0;padding-left:20px">{% for n, errs in problems|dictsort %}{% if loop.index <= 50 %}<li>Row {{ n }}{% if plan.get(n) and plan[n].sku %} ({{ plan[n].sku }}){% endif %}: {{ errs|join('; ') }}.</li>{% endif %}{% endfor %}
+{% if problems|length > 50 %}<li>…and {{ problems|length - 50 }} more rows.</li>{% endif %}</ul></div>{% endif %}
+<div class="row" style="gap:10px"><button class="btn" name="action" value="preview">Check again</button>
+<button class="btn pri" name="action" value="import" {{ 'disabled style="opacity:.45;cursor:not-allowed" title="Fix the rows listed above first"'|safe if problems or error or not total }}>Import {{ counts['create'] + counts['update'] }} product{{ 's' if counts['create'] + counts['update'] != 1 }}</button></div>
+</form>
+{% endblock %}
