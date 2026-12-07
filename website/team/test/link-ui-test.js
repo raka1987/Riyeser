@@ -112,7 +112,7 @@ async function contrast(pg, sel) {
     await pg.click('[data-st=available]'); assert.strictEqual(await myStatus(), 'Available'); assert.ok(!(await pg.$('.stmenu')), 'Available closes the menu');
     // one tap on your picture: status first, then the rest
     await pg.click('#umenu'); await pg.waitForSelector('.usermenu [data-st]');
-    assert.deepStrictEqual(await pg.$$eval('.usermenu .mi:not([data-st])', (x) => x.map((y) => y.id)), ['um-phone', 'coset', 'um-mgmt', 'um-help', 'out']);
+    assert.deepStrictEqual(await pg.$$eval('.usermenu .mi:not([data-st])', (x) => x.map((y) => y.id)), ['um-phone', 'coset', 'um-mgmt', 'um-help', 'um-join', 'out']);
     await pg.click('.usermenu [data-st=dnd]'); assert.strictEqual(await myStatus(), 'Busy · Do not disturb'); await pg.click('.usermenu [data-st=available]');
     await pg.keyboard.press('Escape');
     await pg.evaluate(() => window.RiyeserTeam.presence.tick(Date.now() + 11 * 60000));
@@ -283,7 +283,7 @@ async function contrast(pg, sel) {
     const jo = await ctx.newPage(); watch(jo, 'jordan'); await jo.goto(DEMO + '&as=u-jordan'); await jo.waitForSelector('#lkshell .item');
     await jo.click('#umenu'); const jm = await text(jo, '.usermenu');
     assert.ok(!/Management|Join request|People & access|Billing/.test(jm) && !(await jo.$('.usermenu .badge')), 'no Management in the menu for staff: ' + jm);
-    assert.deepStrictEqual(await jo.$$eval('.usermenu .mi:not([data-st])', (x) => x.map((y) => y.id)), ['um-phone', 'coset', 'um-help', 'out']); await jo.keyboard.press('Escape');
+    assert.deepStrictEqual(await jo.$$eval('.usermenu .mi:not([data-st])', (x) => x.map((y) => y.id)), ['um-phone', 'coset', 'um-help', 'um-join', 'out']); await jo.keyboard.press('Escape');
     await jo.evaluate(() => window.RiyeserTeam.setNav('settings')); await jo.waitForSelector('.lk-set');
     const js = await text(jo, '#mview');
     assert.ok(!/Management|join request|waiting to join|People & access|Branches & extensions|History|Billing/i.test(js) && !(await jo.$('#set-mgmt')) && !(await jo.$('#mfanag')), 'Settings has nothing for admins: ' + js.slice(0, 200));

@@ -108,7 +108,7 @@
       },
       async resetPassword(email) { return ok(await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname })); },
       // Customer experience (2 Dec 2026): sign up first, set up after the email is confirmed (one business, exactly once)
-      async resendSignup(email) { return ok(await sb.auth.resend({ type: 'signup', email, options: { emailRedirectTo: location.origin + location.pathname } })); },
+      async resendSignup(email) { return ok(await sb.auth.resend({ type: 'signup', email, options: { emailRedirectTo: location.origin + location.pathname + location.search } })); },   // keeps ?join=CODE
       async publishedPrices() { return ok(await sb.rpc('published_prices')); },
       async provisionSignup() { return ok(await sb.rpc('provision_signup')); },
       async subscription(ws) { return ok(await sb.rpc('my_subscription', { ws })); },
@@ -152,6 +152,11 @@
       // Phase 5: email invitations and users per plan
       async personInviteEmail(ws, f) { return ok(await sb.rpc('person_invite_email', { ws, email: f.email, display_name: f.name, job_role: f.job, make_admin: !!f.admin, branch_ids: f.branches || [], programs: f.programs, levels: f.levels, extension: f.ext ? parseInt(f.ext, 10) : null, send: true })); },
       async personInviteResend(id, send) { return ok(await sb.rpc('person_invite_resend', { invite: id, send: send !== false })); },
+      // Edit a waiting invitation or join code; a person's name (owner, 7 Dec 2026)
+      async personInviteEdit(f) { return ok(await sb.rpc('person_invite_edit', { invite: f.id, display_name: f.name, email: f.email, job_role: f.job, make_admin: !!f.admin, programs: f.programs })); },
+      async setMemberName(ws, person, name) { ok(await sb.rpc('member_set_name', { ws, person, display_name: name })); },
+      // Your own sign-in email: Supabase emails a link to confirm the change
+      async changeEmail(email) { ok(await sb.auth.updateUser({ email }, { emailRedirectTo: location.origin + location.pathname })); },
       async usersLicences(ws) { return ok(await sb.rpc('users_licences', { ws })); },
       // multi-shop (Control centre → Shops, People → Access): the server gives each person only their shops, costs only if allowed
       async shopsOverview(ws, from, to) { return ok(await sb.rpc('shops_overview', { ws, day_from: from, day_to: to })); },
@@ -747,6 +752,12 @@
         if (full && f.job !== 'bookkeeper') throw new Error(`All ${full.seats} users on your ${full.name} plan are taken. Buy another user under People → Users & licences, cancel a waiting invitation, or remove someone first.`);
         const c = { id: `i-${Date.now()}`, code: 'MAIL', email: e, sent_count: 1, display_name: f.name, job_role: f.job, make_admin: !!f.admin, programs: f.programs, created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 7 * 864e5).toISOString() };
         demoInv.unshift(c); return { id: c.id, email: e, link: 'https://riyeser.com/link/?invite=demo-link-not-real', emailed: true, expires_at: c.expires_at, display_name: c.display_name }; },
+      async personInviteEdit(f) { const c = demoInv.find((x) => x.id === f.id); if (!c) throw new Error('That invitation isn’t waiting any more.');
+        if (f.email && c.email && f.email !== c.email) { c.cancelled_at = new Date().toISOString(); const n = { ...c, id: `i-${Date.now()}`, email: f.email, display_name: f.name, job_role: f.job, make_admin: !!f.admin, programs: f.programs, cancelled_at: null, sent_count: 1, created_at: new Date().toISOString() };
+          demoInv.unshift(n); return { replaced: true, id: n.id, email: n.email }; }
+        Object.assign(c, { display_name: f.name, job_role: f.job, make_admin: !!f.admin, programs: f.programs }); return { id: c.id, edited: true }; },
+      async setMemberName(_w, person, name) { const q = ppl.find((x) => x[0] === person); if (q) q[1] = name; },
+      async changeEmail() {},
       async personInviteResend(id, send) { const c = demoInv.find((x) => x.id === id); if (c && send !== false) c.sent_count = (c.sent_count || 0) + 1; if (c) c.expires_at = new Date(Date.now() + 7 * 864e5).toISOString();
         return { id, link: 'https://riyeser.com/link/?invite=demo-link-not-real', emailed: send !== false, expires_at: c && c.expires_at }; },
       async usersLicences() { return demoSeats(); },
@@ -1122,11 +1133,20 @@
       ${up && !joining ? `<div class="gsum" id="gsum">${signupPrice()}</div>` : ''}
       <button class="btn p w" type="submit">${up ? (joining ? 'Create my account' : 'Create my free account') : mode === 'reset' ? 'Send the link' : 'Sign in'}</button>
       ${up ? `<button type="button" class="btn w gcancel" id="gcancel">Cancel</button>` : ''}
+      ${mode !== 'reset' && !join && !params.get('invite') ? `<div class="alt gjoin"><button type="button" class="linkbtn" id="gjoinbtn">Have a join code from a business?</button></div>
+      <div class="gjoinbox" id="gjoinbox" hidden><label class="f"><span>Their join code</span><input id="gjoincode" maxlength="20" autocapitalize="characters" placeholder="JOIN-… or RIY-…"></label>
+        <p class="fhint">A personal join code (like JOIN-T8VA-2QHK), a Company ID (like RIY-7K3M-Q2) or a branch code. Sign in or create a free account, then the business approves you.</p>
+        <button type="button" class="btn w" id="gjoingo">Use this code</button></div>` : ''}
       <div class="alt">${mode === 'in' ? `<button type="button" class="linkbtn" data-go="reset">Forgot password?</button></div>
       <div class="or">New to Riyeser?</div><button type="button" class="btn w" data-go="up">Start your free trial</button><div class="alt" hidden>`
         : `Already registered? <button type="button" class="linkbtn" data-go="in">Sign in</button>`}</div>
       <div class="alt gcontact">Can't sign in, or no account? <button type="button" class="linkbtn" id="gcontact">Contact Riyeser support</button></div></form></div>`;
     $app.querySelectorAll('[data-go]').forEach((b) => b.onclick = () => gate(b.dataset.go));
+    // "Have a join code?" (owner, 7 Dec 2026): the code goes in the address (?join=CODE), so it survives the confirmation email
+    const gjb = $app.querySelector('#gjoinbtn'); if (gjb) gjb.onclick = () => { $app.querySelector('#gjoinbox').hidden = false; gjb.parentElement.hidden = true; $app.querySelector('#gjoincode').focus(); };
+    const gjg = $app.querySelector('#gjoingo'); if (gjg) gjg.onclick = () => { const c = String($app.querySelector('#gjoincode').value || '').trim().toUpperCase();
+      if (!c) { $app.querySelector('#gjoincode').focus(); return; }
+      params.set('join', c); history.replaceState(null, '', `${location.pathname}?join=${encodeURIComponent(c)}`); gate(mode === 'in' ? 'in' : 'up'); };
     wirePw($app);
     $app.querySelectorAll('#gcontact, #gcontact1').forEach((b) => { b.onclick = () => contactForm(); });
     if (up && !joining && !DEMO && api.publishedPrices) api.publishedPrices().then((p) => { if (p && p.plans) LIVE_PRICES = p; }).catch(() => {});   // the version shown, kept with the account
@@ -1156,7 +1176,7 @@
       try {
         if (mode === 'reset') { await api.resetPassword(f.get('email')); return gate('in', '<div class="ok">Check your email for the link.</div>'); }
         if (up) {
-          const details = { you: g('you'), country: g('country'), email: g('email'), terms: TERMS_VERSION, joining };
+          const details = { you: g('you'), country: g('country'), email: g('email'), terms: TERMS_VERSION, joining, ...(join ? { join: String(join).toUpperCase() } : {}) };
           if (!joining) Object.assign(details, { v: 2, price_version: (LIVE_PRICES && LIVE_PRICES.version) || null });
           const r = await api.signUp(g('email'), f.get('password'), details);
           // an email that already has an account: Supabase answers without an error, but with no identities
@@ -1359,7 +1379,7 @@
     $app.innerHTML = `<div class="gate"><div class="gcard">
       <div class="glogo">${wordmark()}</div>
       ${note}${mode === 'join' ? joinForm : newForm}
-      <div class="alt"><button class="linkbtn" id="so">Cancel and sign out</button></div></div></div>`;
+      <div class="alt">${S.team ? '<button class="linkbtn" id="sjback">Back</button>' : '<button class="linkbtn" id="so">Cancel and sign out</button>'}</div></div></div>`;
     wireCountry($app);
     const sw = $app.querySelector(mode === 'join' ? '#tonew' : '#tojoin'); sw.onclick = () => setupTeam('', mode === 'join' ? 'new' : 'join');
     const fail = (e) => setupTeam(`<div class="err">${esc(plainError(e))}</div>`, mode);
@@ -1370,8 +1390,9 @@
       const miss = !String(f.get('code') || '').trim() ? ['code', 'Type the code they gave you (like JOIN-T8VA-2QHK or RIY-7K3M-Q2).'] : !String(f.get('you') || '').trim() ? ['you', 'Type your name, as they\'ll see it.'] : null;
       if (miss) { jf.querySelector('#jferr').innerHTML = `<div class="err">${esc(miss[1])}</div>`; jf.querySelector(`[name=${miss[0]}]`).focus(); return; }
       try { const r = await api.requestJoin(String(f.get('code')), String(f.get('you')), String(f.get('note') || ''));
-        history.replaceState(null, '', location.pathname);
+        history.replaceState(null, '', location.pathname); params.delete('join');
         if (r.status === 'member') return start();
+        if (S.team) { await start(); phMsg(`Asked to join ${r.company_name || 'that business'}. They’ll approve you, then it shows under your businesses.`); return; }
         waiting(r.company_name); } catch (err) { fail(err); }
     };
     const cf = $app.querySelector('#cf'); if (cf) cf.onsubmit = async (e) => {
@@ -1382,7 +1403,8 @@
       try { await api.createTeam(biz || you, you, { kind, country: v('country'), phone: v('phone'), email: v('email'), legal_name: v('legal_name'), tax_number: v('tax_number'), address: v('address') });
         history.replaceState(null, '', location.pathname); await start(); if (S.team) companyInfo(true); } catch (err) { fail(err); }
     };
-    $app.querySelector('#so').onclick = async () => { await api.signOut(); gate(); };
+    const so = $app.querySelector('#so'); if (so) so.onclick = async () => { await api.signOut(); gate(); };
+    const sjb = $app.querySelector('#sjback'); if (sjb) sjb.onclick = () => { history.replaceState(null, '', location.pathname); params.delete('join'); start(); };
   }
 
   // Asked to join: wait for the company to approve (checks every 15 seconds).
@@ -1908,7 +1930,7 @@
     on('#hcp', async () => { try { await navigator.clipboard.writeText(t.company_code); $app.querySelector('#hcp').textContent = 'Copied'; } catch { /* nothing */ } });
     const sw = $app.querySelector('#hsw'); if (sw) sw.onchange = () => loadTeam(sw.value);
     on('#hhelp', () => getHelp()); on('#hsupchat', () => getHelp(undefined, { chat: true })); on('#hreport', () => reportIssue()); on('#hrefund', () => (needs2step() ? security() : requestRefund()));
-    on('#hmine', () => editMyDetails(me)); on('#hmbiz', () => companyInfo(false));
+    on('#hmine', () => editMyDetails(me)); on('#hmemail', changeMyEmail); on('#hmjoin', () => setupTeam('', 'join')); on('#hmbiz', () => companyInfo(false));
     $app.querySelectorAll('[data-ticket]').forEach((b) => b.onclick = () => openTicket(b.dataset.ticket));
     wireBilling($app);
     // Home: start a trial, choose how to pay, get Central, open Link from its tile; the side/bottom menu scrolls to its part
@@ -2304,7 +2326,20 @@
     return `<h3 class="hsec">Your details <small>So we can reach the right person. Only you can change these.</small></h3>
       <div class="hplan hmine" id="hmyd"><div><span>Your name</span><b>${esc(me.display_name || su.you || '—')}</b></div><div><span>Phone</span><b>${esc(su.phone || '—')}</b></div>
         <div><span>Email</span><b>${esc((S.user && S.user.email) || '')}</b></div>
-        <div class="hmbtns"><button class="btn sm" id="hmine">✏️ Change my details</button>${admin ? '<button class="btn sm" id="hmbiz">Business details</button>' : ''}</div></div>`;
+        <div class="hmbtns"><button class="btn sm" id="hmine">✏️ Change my details</button><button class="btn sm" id="hmemail">Change my email</button><button class="btn sm" id="hmjoin">Join another business</button>${admin ? '<button class="btn sm" id="hmbiz">Business details</button>' : ''}</div></div>`;
+  }
+  /** Your own sign-in email (owner, 7 Dec 2026: a wrong email couldn't be fixed). Riyeser emails a link to confirm the new one. */
+  function changeMyEmail() {
+    modal(`<h3>Change my email</h3><p>You sign in with your email. Type the new one: Riyeser emails a link to confirm it (and a notice to <b>${esc((S.user && S.user.email) || 'your current email')}</b>). Until you open the link, you keep signing in with the old one.</p>
+      <form id="cef" novalidate><label class="f"><span>New email</span><input name="email" type="email" required maxlength="254" autocomplete="email" inputmode="email"></label>
+      <div id="ceerr"></div><div class="mfoot"><button type="button" class="btn" id="cl">Cancel</button><button class="btn p">Send the link</button></div></form>`, (d, close) => {
+      d.querySelector('#cl').onclick = close;
+      d.querySelector('#cef').onsubmit = async (e) => { e.preventDefault(); const em = String(new FormData(e.target).get('email') || '').trim().toLowerCase();
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { d.querySelector('#ceerr').innerHTML = '<div class="err">Type your new email address, like ana@example.com.</div>'; return; }
+        if (S.user && em === String(S.user.email || '').toLowerCase()) { d.querySelector('#ceerr').innerHTML = '<div class="err">That’s already your email.</div>'; return; }
+        try { await api.changeEmail(em); close(); phMsg(`Check ${em} for the link to confirm it. Until then you sign in with your old email.`, 'ok'); }
+        catch (err) { d.querySelector('#ceerr').innerHTML = `<div class="err">${esc(plainError(err))}</div>`; } };
+    });
   }
   function editMyDetails(me) {
     const su = (S.user && S.user.user_metadata && S.user.user_metadata.riyeser_signup) || {};
@@ -3330,13 +3365,14 @@
       ${canMgmt() ? `<button class="mi" id="um-mgmt">${ic(Mgmt.open() ? 'shield' : 'lock')}<span>${isAdmin() ? 'Management' : 'Shops'}<small>${Mgmt.open() ? 'Unlocked' : 'Locked: needs your code'}</small></span>${waiting ? `<span class="badge" title="${waiting} asking to join">${waiting}</span>` : ''}</button>` : ''}
       <button class="mi" id="um-help">${ic('help')}<span>Help</span></button>
       ${desk ? '' : `<button class="mi" id="tohome">${ic('back')}<span>Riyeser home</span></button>`}
+      <button class="mi" id="um-join">${ic('plus')}<span>Join another business</span></button>
       <button class="mi" id="out">${ic('out')}<span>Sign out</span></button>`;
     popMenu(anchor, html(), function w(d, close) {
       wireStatus(d, close, () => { d.innerHTML = html(); w(d, close); });
       const on = (id, fn) => { const b = d.querySelector(id); if (b) b.onclick = () => { close(); fn(); }; };
       on('#um-phone', () => setNav('devices')); on('#coset', () => setNav('settings')); on('#um-mgmt', () => setNav('manage'));
       on('#um-help', () => helpMenu(anchor)); on('#tohome', () => { S.home = true; renderHome(); Hist.move('home'); });
-      on('#out', signOut);
+      on('#um-join', () => setupTeam('', 'join')); on('#out', signOut);
     }, 'usermenu');
   }
   async function signOut() { Mgmt.lock(); await api.signOut(); S.team = null; gate(); }
@@ -3553,7 +3589,7 @@
     return `<div class="lk-set">
       ${card('', `<div class="lk-me"><span class="lk-av">${av(S.user.id, me.display_name || 'You', 'big')}${Presence.dot(S.user.id).replace('class="pd', 'class="pd pd-me')}</span>
         <span><b>${esc(me.display_name || 'You')}</b><small>${esc(S.user.email || '')} · ${esc(role)}${CALLS_ON && me.extension ? ` · Ext. ${me.extension}` : ''}</small></span>
-        <button class="btn sm" id="set-prof">${ic('edit')} Edit</button></div>`, '', 'setme')}
+        <button class="btn sm" id="set-prof">${ic('edit')} Edit</button><button class="btn sm" id="set-email">Change my email</button></div>`, '', 'setme')}
       ${card('Your status', setRow('user', esc(Presence.text(S.user.id)), CALLS_ON ? 'Calls don\'t ring you while you\'re Busy, At lunch or Unavailable.' : 'Shows your team whether you\'re free to chat.', '<button class="btn sm" id="set-status">Change</button>'))}
       ${card('Notifications', `${CALLS_ON ? setRow('bell', 'Incoming calls', np === 'granted' ? 'Shown on this device, even when Riyeser Link Chat is behind other windows.' : np === 'denied' ? 'Blocked in this browser. Allow them in the site settings.' : np === 'unsupported' ? 'This browser can\'t show them.' : 'Allow them so you see who\'s calling.',
           np === 'default' ? '<button class="btn sm" id="set-notif">Allow</button>' : '') : ''}
@@ -3568,7 +3604,7 @@
         ${canShops() ? setRow(Mgmt.open() ? 'shield' : 'lock', 'Shops', 'Takings, reports and stock at the shops People → Access lets you see.', '<button class="btn sm" id="set-mgmt">Open</button>') : ''}
         ${isAdmin() ? setRow(Mgmt.open() ? 'shield' : 'lock', 'Management', `People, invitations, join requests, branches, security and history.${S.requests.length ? ` <b>${S.requests.length} waiting to join.</b>` : ''}`, '<button class="btn sm" id="set-mgmt">Open</button>') : ''}`)}
       ${card('Help', setRow('help', 'Riyeser Link Chat Help Centre', CALLS_ON ? 'Chat, calls and desk phones, step by step.' : 'Chat, step by step.', `<a class="btn sm" href="/help/link.html" target="_blank" rel="noopener">Open</a><button class="btn sm" id="set-help">Ask us</button>`))}
-      <div class="lk-setfoot">${desk ? '' : `<button class="btn" id="tohome">${ic('back')} Riyeser home</button>`}<button class="btn" id="out">${ic('out')} Sign out</button></div></div>`;
+      <div class="lk-setfoot">${desk ? '' : `<button class="btn" id="tohome">${ic('back')} Riyeser home</button>`}<button class="btn" id="joinother">${ic('plus')} Join another business</button><button class="btn" id="out">${ic('out')} Sign out</button></div></div>`;
   }
   // Management: locked until a fresh code; then every tool for the business. Owners and admins only.
   function manageHtml() {
@@ -3678,6 +3714,7 @@
       api: { setAccess: (f) => api.setAccess(S.team.id, f.id, f.job, f.admin, f.branches), removePerson: (f) => api.removePerson(S.team.id, f.id),
         decideJoin: (f) => api.decideJoin(f.id, !!f.approve, f.job, !!f.admin, f.branches || []), removePc: (f) => api.unlinkDevice(f.id),
         personInvite: (f) => api.personInvite(S.team.id, f), personInviteCancel: (f) => api.personInviteCancel(f.id), personInviteEmail: api.personInviteEmail ? (f) => api.personInviteEmail(S.team.id, f) : null, personInviteResend: (f) => api.personInviteResend(f.id, f.send),
+        personInviteEdit: (f) => api.personInviteEdit(f), setMemberName: (f) => api.setMemberName(S.team.id, f.id, f.name),
         ...Object.fromEntries(['shopsAck', 'siteSave', 'groupSave', 'pcJoin', 'pcLeave', 'accessRoleSave', 'accessPersonSave', 'linkCodeNew', 'linkDecide', 'linkSettingsSave'].map((n) => [n, (f) => api.shopsAct(S.team.id, n, f)])), setPersonAccess: (f) => api.setPersonAccess(S.team.id, f.id, f.programs, f.levels),
         twoStepPolicySave: async (f) => { await api.tsPolicySet(S.team.id, f); await Promise.all([tsPolicyLoad(), tsLoad()]); }, twoStepSeen: (f) => api.tsAlertSeen(S.team.id, f.id) },
       async own(name, data) {
@@ -3686,7 +3723,7 @@
         if (name === 'link') { setNav('chat'); return true; }
         // plans, billing, programs and PCs live in Riyeser home (the Riyeser Link Chat program opens it in the browser)
         if (name === 'home') { if (/Electron/.test(navigator.userAgent)) window.open('https://riyeser.com/link/#cx-billing', '_blank', 'noopener'); else { S.home = true; renderHome(); Hist.move('home'); } return true; }
-        if (name === 'copy') { try { await navigator.clipboard.writeText(data.text || ''); phMsg(data.what === 'link' ? 'Link code copied. Give it to the new PC by phone or text.' : /^https:/.test(data.text || '') ? 'Invitation link copied.' : /^JOIN-/.test(data.text || '') ? 'Join code copied.' : 'Company ID copied.', 'ok'); } catch { /* select it instead */ } return true; }
+        if (name === 'copy') { try { await navigator.clipboard.writeText(data.text || ''); phMsg(data.what === 'link' ? 'Link code copied. Give it to the new PC by phone or text.' : data.what === 'joinlink' ? 'Join link copied. They open it, sign in or make a free account, and you approve them.' : /^https:/.test(data.text || '') ? 'Invitation link copied.' : /^JOIN-/.test(data.text || '') ? 'Join code copied.' : 'Company ID copied.', 'ok'); } catch { /* select it instead */ } return true; }
         if (name === 'invite') { invite(); return true; }
         // shop linking: the QR maker loads the first time a code's QR is shown (it's drawn here, nothing is sent anywhere)
         if ((name === 'link-qr' || name === 'link-print') && !window.qrcode) { await qrSvg('x').catch(() => {}); return false; }
@@ -3724,12 +3761,12 @@
     if (el.querySelector('#vdesk')) fillDevices(el);
     // Settings
     const me = personOf(S.user.id) || {};
-    on('#set-prof', () => editMyDetails(me)); on('#set-status', (e) => statusMenu(e.currentTarget)); on('#set-look', appearance);
+    on('#set-prof', () => editMyDetails(me)); on('#set-email', changeMyEmail); on('#set-status', (e) => statusMenu(e.currentTarget)); on('#set-look', appearance);
     on('#set-notif', () => Notification.requestPermission().then(() => renderMain()).catch(() => {}));
     on('#set-2fa', () => (twoOk() || S.mfaOn === true ? setNav('signin') : security())); on('#mfanag', security);
     if (S.nav === 'signin') wireSignin(el); on('#set-pw', changePassword); on('#comyphone', () => myPhonePage('settings')); on('#set-dev', () => setNav('devices'));
     on('#inv', invite); on('#set-co', () => companyInfo(false)); on('#set-mgmt', () => setNav('manage')); on('#set-help', getHelp);
-    on('#tohome', () => { S.home = true; renderHome(); Hist.move('home'); }); on('#out', signOut);
+    on('#tohome', () => { S.home = true; renderHome(); Hist.move('home'); }); on('#out', signOut); on('#joinother', () => setupTeam('', 'join'));
     // Management
     on('#mg-setup', security); on('#mglock', () => Mgmt.lock());
     const lf = el.querySelector('form#mglocked');
@@ -6464,6 +6501,8 @@
       try { const k = 'riyeser.member.' + S.user.id; const was = JSON.parse(localStorage.getItem(k) || 'null');
         if (was && was.id && !S.teams.some((t) => t.id === was.id)) { localStorage.removeItem(k);
           goneNote = `<div class="warn" id="gonenote">You're no longer part of <b>${esc(was.name || 'that business')}</b>. Ask the owner if this is a mistake.</div>`; } } catch { /* private mode */ }
+      const su0 = (S.user.user_metadata || {}).riyeser_signup || {};
+      if (!params.get('join') && su0.joining && su0.join && !S.teams.length) params.set('join', String(su0.join));   // signed up with a join code: ask to join, not a business of their own
       const jc = (params.get('join') || '').toUpperCase();
       if (jc && !S.teams.some((t) => t.invite_code === jc || t.company_code === jc)) return setupTeam(goneNote);
       if (!S.teams.length && !jc) { const closed = (await api.closedBusinesses().catch(() => []))[0]; if (closed) return closedScreen(closed); }

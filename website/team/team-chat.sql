@@ -14237,6 +14237,65 @@ begin
   end if;
 end $$;
 
+-- ================================================================ Editing people and waiting invitations (owner, 7 Dec 2026)
+-- "You can't even edit user details if you typed the wrong email." An owner or admin can now:
+--   * edit a waiting invitation or join code: name, job role, admin (owner only), programs. A new email for an email
+--     invitation cancels the old one (its link stops working, unsent emails with it are dropped) and sends a fresh one to
+--     the new address, with the same branches, extension and permissions. A join code keeps its code.
+--   * change a person's name in the business (members.display_name). Their sign-in email belongs to their own account:
+--     they change it themselves (Supabase's email change, confirmed by a link). Nobody else can.
+-- Everything goes in the business's history (audit_log), emails masked.
+create or replace function public.person_invite_edit(invite uuid, display_name text, email text, job_role text, make_admin boolean, programs text[])
+  returns json language plpgsql security definer set search_path = public, extensions as $$
+declare r person_invites; e text := nullif(lower(trim(coalesce(email, ''))), ''); nm text := left(trim(coalesce(display_name, '')), 60);
+  jr text := coalesce(job_role, 'staff'); adm boolean := coalesce(make_admin, false); res json;
+begin
+  select * into r from person_invites where id = invite;
+  if r.id is null or not is_admin(r.workspace_id) then raise exception 'Only the company''s owner or an admin can change invitations'; end if;
+  perform 1 from workspaces where id = r.workspace_id for update;
+  select * into r from person_invites where id = invite for update;
+  if r.used_at is not null or r.cancelled_at is not null or r.expires_at <= now() then
+    raise exception 'That invitation was already used, cancelled or ran out. Make a new one instead.'; end if;
+  if nm = '' then raise exception 'Type the person''s name.'; end if;
+  if jr not in ('manager', 'bookkeeper', 'sales', 'payroll', 'staff', 'readonly') then raise exception 'Choose a job role'; end if;
+  if adm <> r.make_admin and not is_owner(r.workspace_id) then raise exception 'Only the owner can make someone an admin.'; end if;
+  if not valid_programs(programs) then raise exception 'Choose the programs from the list.'; end if;
+  if r.email is null and e is not null then raise exception 'A join code has no email. Cancel it and send an email invitation instead.'; end if;
+  if r.email is not null and e is not null and e <> r.email then
+    -- a new email: the old invitation stops, a new one goes to the new address (person_invite_email checks it all again)
+    update person_invites set cancelled_at = now(), token_hash = null where id = r.id;
+    perform invite_drop_emails(r.id, 'The invitation was changed to another email.');
+    insert into audit_log (workspace_id, action, details) values (r.workspace_id, 'person_invite.edit',
+      jsonb_build_object('display_name', nm, 'email_from', mask_email(r.email), 'email_to', mask_email(e)));
+    res := person_invite_email(r.workspace_id, e, nm, jr, adm, r.branch_ids, programs, r.levels, r.extension, true);
+    return (res::jsonb || jsonb_build_object('replaced', true, 'old_id', r.id))::json;
+  end if;
+  -- the same person: changed in place; the user it holds must still fit the plan
+  perform check_seats(r.workspace_id, case when adm then 'admin' else 'member' end, jr, programs, null, r.id);
+  update person_invites set display_name = nm, job_role = jr, make_admin = adm, programs = person_invite_edit.programs where id = r.id;
+  insert into audit_log (workspace_id, action, details) values (r.workspace_id, 'person_invite.edit',
+    jsonb_build_object('display_name', nm, 'was', r.display_name, 'job_role', jr, 'admin', adm));
+  return json_build_object('id', r.id, 'edited', true, 'display_name', nm);
+end $$;
+
+-- A person's name in the business. Owners and admins; only the owner changes the owner's name; anyone their own.
+create or replace function public.member_set_name(ws uuid, person uuid, display_name text) returns void
+  language plpgsql security definer set search_path = public as $$
+declare nm text := left(trim(coalesce(display_name, '')), 60); was text; rl text;
+begin
+  select m.display_name, m.role into was, rl from members m where m.workspace_id = ws and m.user_id = person;
+  if not found then raise exception 'That person isn''t in the company'; end if;
+  if person <> auth.uid() and not is_admin(ws) then raise exception 'Only the company''s owner or an admin can change people''s names'; end if;
+  if rl = 'owner' and person <> auth.uid() and not is_owner(ws) then raise exception 'Only the owner can change the owner''s name.'; end if;
+  if nm = '' then raise exception 'Type their name.'; end if;
+  if nm is distinct from was then
+    update members set display_name = nm where workspace_id = ws and user_id = person;
+    insert into audit_log (workspace_id, action, details) values (ws, 'member.rename', jsonb_build_object('user_id', person, 'from', was, 'to', nm));
+  end if;
+end $$;
+revoke all on function public.person_invite_edit(uuid, text, text, text, boolean, text[]), public.member_set_name(uuid, uuid, text) from public, anon;
+grant execute on function public.person_invite_edit(uuid, text, text, text, boolean, text[]), public.member_set_name(uuid, uuid, text) to authenticated;
+
 -- Before signing in: who invited them (business name, masked email). Nothing else, and only for a link that works.
 create or replace function public.invite_preview(token text) returns json
   language plpgsql stable security definer set search_path = public, extensions as $$

@@ -303,6 +303,15 @@ class AdminLock {
         return o.rpc('person_invite_email', { ws, email, display_name: name, job_role: job(args.job), make_admin: !!args.admin, branch_ids: brs(args.branches),
           programs: progsArg(args.programs), levels: levelsArg(args.levels), extension: ext, send: true }); }
       case 'personInviteResend': return o.rpc('person_invite_resend', { invite: need(args.id, 'invitation'), send: args.send !== false });
+      // edit a waiting invitation or join code, and a person's name (owner, 7 Dec 2026)
+      case 'personInviteEdit': {
+        const name = String(args.name || '').trim().slice(0, 60); if (!name) throw new Error('Type their name.');
+        const email = args.email == null ? null : String(args.email).trim().toLowerCase();
+        if (email != null && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Type their email address, like ana@example.com.');
+        return o.rpc('person_invite_edit', { invite: need(args.id, 'invitation'), display_name: name, email, job_role: job(args.job), make_admin: !!args.admin, programs: progsArg(args.programs) }); }
+      case 'setMemberName': {
+        const name = String(args.name || '').trim().slice(0, 60); if (!name) throw new Error('Type their name.');
+        await o.rpc('member_set_name', { ws, person: need(args.id, 'person'), display_name: name }); return true; }
       case 'setPersonAccess': await o.rpc('set_person_access', { ws, person: need(args.id, 'person'), programs: progsArg(args.programs), levels: levelsArg(args.levels) }); return true;
       // multi-shop and People → Access: each checked again by the server (who may, which shops, the safety rules)
       case 'shopsAck': await o.rpc('shops_ack', { ws, key: String(args.key || '').slice(0, 120) }); return true;
@@ -442,6 +451,15 @@ class AdminLock {
       log('person_invite.email', { display_name: name2 }); return { id: d.invites[0].id, email, link: 'https://riyeser.com/link/?invite=demo-link-not-real', emailed: true, expires_at: expires, display_name: name2 }; }
     if (name === 'personInviteResend') { const c = (d.invites || []).find((x) => x.id === args.id); if (c && args.send !== false) c.sent = (c.sent || 0) + 1;
       return { id: args.id, link: 'https://riyeser.com/link/?invite=demo-link-not-real', emailed: args.send !== false, expires_at: new Date(this.now() + 7 * 864e5).toISOString() }; }
+    if (name === 'personInviteEdit') { const c = (d.invites || []).find((x) => x.id === args.id && x.open); if (!c) throw new Error('That invitation isn’t waiting any more.');
+      const nm = String(args.name || '').trim().slice(0, 60); if (!nm) throw new Error('Type their name.');
+      const em = args.email == null ? null : String(args.email).trim().toLowerCase();
+      if (em && c.email && em !== c.email) { c.open = false; c.cancelled = true;
+        d.invites.unshift({ ...c, id: `i-${Date.now()}`, email: em, sent: 1, name: nm, job: JOB_IDS.includes(args.job) ? args.job : 'staff', admin: !!args.admin, programs: progsArg(args.programs), at: new Date(this.now()).toISOString(), open: true, cancelled: false });
+        log('person_invite.edit', { display_name: nm, new_email: true }); return { replaced: true, id: d.invites[0].id, email: em }; }
+      Object.assign(c, { name: nm, job: JOB_IDS.includes(args.job) ? args.job : 'staff', admin: !!args.admin, programs: progsArg(args.programs) }); log('person_invite.edit', { display_name: nm }); return { id: c.id, edited: true }; }
+    if (name === 'setMemberName') { const p = d.people.find((x) => x.id === args.id); if (!p) throw new Error('That person isn’t in the demo.');
+      const nm = String(args.name || '').trim().slice(0, 60); if (!nm) throw new Error('Type their name.'); p.name = nm; log('member.rename', { display_name: nm }); return true; }
     if (name === 'personInviteCancel') { const c = (d.invites || []).find((x) => x.id === args.id); if (c) { c.open = false; c.cancelled = true; log('person_invite.cancel', { display_name: c.name }); } return true; }
     if (name === 'setPersonAccess') { const p = d.people.find((x) => x.id === args.id); if (!p || p.role === 'owner') throw new Error('The owner can always use everything.');
       d.access = d.access || {}; d.access[p.id] = { ...(d.access[p.id] || {}), programs: progsArg(args.programs), levels: levelsArg(args.levels) }; log('members.update', { user_id: p.id }); return true; }
