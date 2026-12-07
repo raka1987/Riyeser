@@ -165,4 +165,4 @@ def test_a_promotion_on_a_main_category_covers_its_sub_categories(shop):
     _, _, items = _till(a)
     w = next(i for i in items if i["id"] == shop["w"])
     assert w["pcat"] == "Gadgets" and w["ptop"] == "Electronics"              # the till prices it the same way
-    assert "it.ptop!==p.category" in a.get("/pos/").get_data(as_text=True)
+    assert "it.ptop===p.category" in a.get("/pos/").get_data(as_text=True)

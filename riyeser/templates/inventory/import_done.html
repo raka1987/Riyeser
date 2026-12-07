@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block title %}Products imported{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Products imported</h1><p class="sub"><b>{{ done.created|length }}</b> new · <b>{{ done.updated|length }}</b> updated · <b>{{ done.skipped|length }}</b> skipped (their SKU was already here).</p></div>
+<div class="actions"><a class="btn pri" href="{{ url_for('inventory.index') }}">See the products</a><a class="btn" href="{{ url_for('inventory.import_products') }}">Import another file</a></div></div>
+{% for note in notes %}<p class="muted" style="font-size:13px">{{ note }}</p>{% endfor %}
+{% for title, rows in (('New', done.created), ('Updated', done.updated), ('Skipped', done.skipped)) %}{% if rows %}
+<h2 style="font-size:17px;margin:18px 0 6px">{{ title }}</h2><div class="tbl"><table><tr><th class="n">Row</th><th>SKU</th><th>Name</th></tr>
+{% for n, sku, name in rows[:200] %}<tr><td class="n">{{ n }}</td><td><b>{{ sku }}</b></td><td>{{ name }}</td></tr>{% endfor %}
+{% if rows|length > 200 %}<tr><td colspan="3" class="muted">…and {{ rows|length - 200 }} more.</td></tr>{% endif %}</table></div>{% endif %}{% endfor %}
+{% endblock %}

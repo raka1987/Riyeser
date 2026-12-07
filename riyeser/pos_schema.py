@@ -158,6 +158,11 @@ def ensure_schema(db):
         promo_id INTEGER REFERENCES pos_promotions(id), name TEXT NOT NULL, amount INTEGER NOT NULL,
         whole INTEGER NOT NULL DEFAULT 0)""")             # whole = 1: the line's share of an amount off the sale
     db.execute("CREATE INDEX IF NOT EXISTS pos_sale_promos_doc ON pos_sale_promos(document_id)")
+    # ---- 7 Dec 2026: a fixed price (kind 'fixed', value in cents) and quantity promotions (riyeser/pos_promos.py):
+    # qty_mode NULL (any quantity), 'all' (at least qty_min of them: all of them count) or 'next' (buy qty_buy, get
+    # qty_get at value% off; 100 = free); max_uses: at most this many sets ('next') or items ('all') a sale
+    _add(db, "pos_promotions", (("qty_mode", "TEXT"), ("qty_min", "INTEGER"), ("qty_buy", "INTEGER"),
+                                ("qty_get", "INTEGER"), ("max_uses", "INTEGER")))
     # ---- 2.11.2: the sale on the till when the program was closed with it ("Close Riyeser POS? The current sale is
     # kept."): JSON {cart, order, table, customer, ...}, put back on the till the next time it opens
     _add(db, "pos_tills", (("kept_sale", "TEXT"),))

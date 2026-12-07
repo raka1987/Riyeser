@@ -378,16 +378,37 @@ function promoOn(p,now,cs){const day=ymd(now),hm=hhmm(now);if(p.start&&day<p.sta
   if(p.days&&p.days.length&&!p.days.includes((now.getDay()+6)%7))return false;
   const f=p.time_from||'',t=p.time_to||'';if(f&&t&&f>t){if(!(hm>=f||hm<t))return false;}else{if(f&&hm<f)return false;if(t&&hm>=t)return false;}
   if(p.code&&!cs.includes(p.code))return false;return true;}
+function promoFits(p,l){const it=BYID[l.id]||{};if(p.scope==='item')return p.item_id===l.id||p.item_id===(it.parent||-1);
+  if(p.scope==='category')return !!p.category&&(it.pcat===p.category||it.ptop===p.category);return true;}
+function promoUnit(p,each){const v=p.value||0;return p.kind==='percent'?each*(1-Math.min(Math.max(v,0),100)/100):p.kind==='fixed'?Math.min(each,Math.max(Math.trunc(v),0)):Math.max(each-Math.trunc(v),0);}
+function promoGroup(p,idx){let units=[];idx.forEach(i=>{const n=Math.floor(cart[i].qty+1e-9);for(let k=0;k<n;k++)units.push([cart[i].price,i]);});
+  units.sort((a,b)=>b[0]-a[0]||a[1]-b[1]);const off={},used=new Set(),limit=p.max_uses||0;
+  if(p.qty_mode==='all'){if(units.length<Math.max(p.qty_min||0,1))return null;
+    units.forEach(([each,i],n)=>{if(limit&&n>=limit)return;off[i]=(off[i]||0)+each-promoUnit(p,each);used.add(i);});}
+  else{const buy=Math.max(p.qty_buy||0,1),get=Math.max(p.qty_get||0,1),size=buy+get;let sets=Math.floor(units.length/size);if(limit)sets=Math.min(sets,limit);
+    if(!sets)return null;const pct=Math.min(Math.max(p.value||0,0),100)/100;
+    for(let k=0;k<sets;k++){const ch=units.slice(k*size,(k+1)*size);ch.forEach(([e,i])=>used.add(i));ch.slice(buy).forEach(([e,i])=>{off[i]=(off[i]||0)+e*pct;});}}
+  const res={};used.forEach(i=>{res[i]=Math.round(cart[i].qty*cart[i].price-(off[i]||0));});return res;}
 function reprice(){const now=payAt||new Date(),live=PROMOS.filter(p=>promoOn(p,now,codes));let sum=0;
   cart.forEach(l=>{const it=BYID[l.id]||{},base=Math.round(l.qty*l.price);let t=Math.round(l.qty*l.price*(1-(l.disc||0)/100)),best=null;
-    live.forEach(p=>{if(p.kind==='amount'&&p.scope==='sale')return;
-      if(p.scope==='item'&&p.item_id!==l.id&&p.item_id!==(it.parent||-1))return;
-      if(p.scope==='category'&&(!p.category||(it.pcat!==p.category&&it.ptop!==p.category)))return;
-      const pt=p.kind==='percent'?Math.round(l.qty*l.price*(1-Math.min(Math.max(p.value,0),100)/100)):Math.round(l.qty*Math.max(l.price-Math.trunc(p.value),0));
+    live.forEach(p=>{if((p.kind==='amount'&&p.scope==='sale')||p.qty_mode||!promoFits(p,l))return;
+      const pt=Math.round(l.qty*promoUnit(p,l.price));
       if(!best||pt<best.t)best={t:pt,p};});
     l._promo=null;if(best&&best.t<t){t=best.t;l._promo={name:best.p.name,saved:base-best.t};}
-    l._t=t;l._own=t;sum+=t;});
-  wholePromo=null;const offers=live.filter(p=>p.kind==='amount'&&p.scope==='sale'&&p.value>0);
+    l._t=t;l._man=Math.round(l.qty*l.price*(1-(l.disc||0)/100));});
+  // quantity promotions (buy 2 get 1 free, 3 or more for less): each takes the items it uses as a group when that
+  // beats their own best promotions (riyeser/pos_promos.py price())
+  let groups=live.filter(p=>p.qty_mode==='all'||p.qty_mode==='next');const taken=new Set();
+  while(groups.length){let best=null;
+    groups.forEach(p=>{const idx=cart.map((l,i)=>i).filter(i=>!taken.has(i)&&promoFits(p,cart[i]));const res=idx.length?promoGroup(p,idx):null;if(!res)return;
+      let gain=0;Object.keys(res).forEach(i=>{gain+=cart[i]._t-Math.min(res[i],cart[i]._man);});
+      if(gain>0&&(!best||gain>best.gain||(gain===best.gain&&p.id<best.p.id)))best={gain,p,res};});
+    if(!best)break;
+    Object.keys(best.res).forEach(k=>{const i=+k,l=cart[i],t=best.res[k],base=Math.round(l.qty*l.price);taken.add(i);
+      if(t<l._man){l._t=t;l._promo={name:best.p.name,saved:base-t};}else{l._t=l._man;l._promo=null;}});
+    groups=groups.filter(p=>p!==best.p);}
+  cart.forEach(l=>{l._own=l._t;sum+=l._t;});
+  wholePromo=null;const offers=live.filter(p=>p.kind==='amount'&&p.scope==='sale'&&p.value>0&&!p.qty_mode);
   if(offers.length&&sum>0){const p=offers.reduce((a,b)=>b.value>a.value?b:a),off=Math.min(Math.trunc(p.value),sum);let cum=0,given=0;
     cart.forEach(l=>{cum+=l._t;const sh=Math.floor(off*cum/sum)-given;given+=sh;l._t-=sh;});wholePromo={name:p.name,saved:off};}
   // the cashier's % off the whole sale: after promotions, shared across the items in whole cents (as the server does)
@@ -443,7 +464,7 @@ function drawVar(){const p=vProd,rank=c=>(c.vals||[]).map((v,k)=>String(((p.opti
   $('#vGrid').innerHTML=list.map(c=>{const st=stockOf(c),out=F.has('stock')&&st!==null&&st<=0;
     return `<button data-vid="${c.id}" class="${out?'out':''}"><b>${esc((c.vals||[]).join(' / ')||c.name)}</b><span class="n">${fmt(c.price)}</span><small>${st===null?esc(c.sku):out?'Sold out here':+st.toFixed(2)+' in stock'}</small></button>`;}).join('')||'<p style="color:var(--muted)">No variant with those choices.</p>';}
 function label(){if(MODE!=='restaurant')return orderId?'Held sale #'+orderId:'';return otype==='dine_in'?(table?'Table '+table:'Dine-in'):otype==='takeaway'?'Takeaway'+(orderId?' #'+orderId:''):'';}
-function draw(){
+function draw(){priced();   // the promotions first, so each line's label is the one it gets (they used to lag a draw behind)
   $('#lines').innerHTML=cart.length?cart.map((l,i)=>`<div class="cl" data-edit="${i}"><span class="qty">${+l.qty.toFixed(3)}<svg class="ic" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span>
     <div><div class="nm">${esc(l.name)}</div>${l.note?`<div class="md note">${esc(l.note)}</div>`:''}${l._promo?`<div class="md promo">${esc(l._promo.name)} −${fmt(l._promo.saved)}</div>`:l.disc?`<div class="md">${l.disc}% off</div>`:''}${l.sent?`<div class="md sent">Sent to kitchen ${esc(String(l.sent).slice(11,16))}</div>`:''}${l.moved_from?`<div class="md mv">Moved from ${esc(l.moved_from)}</div>`:''}</div><span class="pr n">${fmt(own(l))}</span></div>`).join('')
    :`<div class="empty">${MODE==='restaurant'?'Tap menu items to start an order.':'Scan or tap items to start a sale.'}</div>`;
