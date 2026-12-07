@@ -251,7 +251,18 @@ def owner_sign_in(email, password):
     if not isinstance(r, dict) or not r.get("access_token") or not (r.get("user") or {}).get("id"):
         raise ResetError(503, _plain(500, None))
     f = mfa_factor(r["user"])
+    if f and not two_step_required(r["access_token"]):
+        f = None   # two-step sign-in is off for customers (owner, 7 Dec 2026): no code asked, the password is enough
     return {"uid": str(r["user"]["id"]), "token": r["access_token"], "factor_id": f["id"] if f else None}
+
+
+def two_step_required(token):
+    """Riyeser's switch for customers' two-step sign-in (team-chat.sql two_step_required(); owner, 7 Dec 2026: off).
+    False only when Riyeser says so; no answer, or an older database without the switch, keeps asking for the code."""
+    try:
+        return call("/rest/v1/rpc/two_step_required", "POST", {}, token=token) is not False
+    except ResetError:
+        return True
 
 
 def owner_two_step(x, code):
