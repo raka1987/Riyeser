@@ -663,7 +663,10 @@ def users():
         noun="users", choices=[
             Choice("role", "Type", [("admin", "Administrator"), ("accountant", "Staff"), ("viewer", "Read-only")]),
             Choice("st", "Status", [("1", "Active"), ("0", "Inactive")], col="active")]))
-    rows = lst.apply([dict(r) for r in get_db().execute("SELECT * FROM users ORDER BY username")])
+    from .. import user_removal
+    user_removal.ensure_columns(get_db())
+    rows = lst.apply([dict(r) for r in get_db().execute("SELECT * FROM users WHERE removed_at IS NULL ORDER BY username")])
+    removed = [dict(r) for r in get_db().execute("SELECT * FROM users WHERE removed_at IS NOT NULL ORDER BY removed_at DESC")]
     here = co.current_id()
     others = []  # other companies where you're an administrator: you can give people access there too
     for c in co.all_companies():
@@ -679,7 +682,13 @@ def users():
     for r in rows:
         r["preset"], r["customised"] = perms.closest_preset(r, offered)
         r["central"] = linked.access_for(r, people) if people else None
-    return render_template("auth/users.html", users=rows, others=others, lst=lst, areas=perms.AREAS, level_names=perms.LEVELS,
+    emails = {}
+    for r in rows:   # two users with one email can't both sign in or reset by it: say so on the page
+        if r.get("email"):
+            emails.setdefault(r["email"].strip().lower(), []).append(r["username"])
+    return render_template("auth/users.html", users=rows, others=others, lst=lst, removed=removed,
+                           show_removed=bool(request.args.get("removed")),
+                           shared_emails={e: n for e, n in emails.items() if len(n) > 1}, areas=perms.AREAS, level_names=perms.LEVELS,
                            presets=offered, presets_json=json.dumps({k: v for k, (_, v, _) in offered.items()}),
                            preset_names_json=json.dumps({**{k: n for k, (n, _, _) in offered.items()}, "admin": "Administrator"}),
                            hints_json=json.dumps({**{k: h for k, (_, _, h) in offered.items()}, "admin": perms.HINTS["admin"]}),
@@ -696,6 +705,7 @@ def save_user():
     db = get_db()
     f = request.form
     uid = f.get("id")
+    _email_free(db, _email_field(f), uid)
     if uid:
         role = f.get("role")
         if role not in ("admin", "accountant", "viewer"):
@@ -797,6 +807,60 @@ def _save_till_pin(db, uid, f, active):
     if pin:
         pos_pins.set_pin(db, uid, pin)
         audit(db, "pos_pin_set", name)
+
+
+def _email_free(db, email, uid=None):
+    """Owner, 7 Dec 2026 (two users on one Riyeser email): an email belongs to one user here, because signing in
+    with a Riyeser email and "Forgot password?" both find the user by it."""
+    if not email:
+        return
+    other = db.execute("SELECT username, full_name FROM users WHERE lower(trim(email))=lower(?) AND id IS NOT ?"
+                       + (" AND removed_at IS NULL" if "removed_at" in {r["name"] for r in db.execute("PRAGMA table_info(users)")} else ""),
+                       (email.strip(), int(uid) if uid else None)).fetchone()
+    if other:
+        raise ValueError(f"{email} is already {other['full_name'] or other['username']}'s email here. Each user needs their own "
+                         "email (it's how they sign in and reset their password). Use another, leave it empty, or delete the other user.")
+
+
+@bp.route("/users/<int:uid>/delete", methods=["GET", "POST"])
+@admin_only
+def delete_user(uid):
+    from .. import user_removal
+    db = get_db()
+    user_removal.ensure_columns(db)
+    u = db.execute("SELECT * FROM users WHERE id=? AND removed_at IS NULL", (uid,)).fetchone()
+    if not u:
+        flash("That user isn't on the list any more.", "error")
+        return redirect(url_for("auth.users"))
+    if request.method == "POST":
+        try:
+            kind = user_removal.delete(db, u, g.user)
+            db.commit()
+        except ValueError as e:
+            db.rollback()
+            flash(str(e), "error")
+            return redirect(url_for("auth.delete_user", uid=uid))
+        name = u["full_name"] or u["username"]
+        flash(f"{name} deleted." if kind == "delete" else f"{name} removed. They can't sign in, and their past work keeps their name.", "ok")
+        return redirect(url_for("auth.users"))
+    kind, h = user_removal.plan(db, u)
+    from ..linked import access_for
+    try:
+        c = access_for(u)
+    except Exception:  # noqa: BLE001
+        c = None
+    return render_template("auth/delete_user.html", u=u, kind=kind, history=h, why_not=user_removal.why_not(db, u, g.user),
+                           linked_person=bool(c))
+
+
+@bp.route("/users/<int:uid>/restore", methods=["POST"])
+@admin_only
+@guarded
+def restore_user(uid):
+    from .. import user_removal
+    name = user_removal.restore(get_db(), uid)
+    flash(f"{name} is back on the list. Tick Active and save to let them sign in again.", "ok")
+    return redirect(url_for("auth.users"))
 
 
 def _email_field(f):
