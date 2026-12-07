@@ -125,8 +125,12 @@ function nextPayRun(r) {
   const d = (v) => new Date(`${String(v || '').slice(0, 10)}T12:00:00Z`);
   const len = Math.round((d(r.period_end) - d(r.period_start)) / 86400000) + 1;
   if (!r.pay_date || !Number.isFinite(len) || len < 7 || len > 31) return null;
-  const next = d(r.pay_date);
-  if (len >= 28) next.setUTCMonth(next.getUTCMonth() + 1); else next.setUTCDate(next.getUTCDate() + len);
+  let next = d(r.pay_date);
+  if (len >= 28) { // a month on: capped at that month's last day (31 Jan → 28 Feb, not 3 Mar); a month-end pay day stays at month-end
+    const y = next.getUTCFullYear(), m = next.getUTCMonth(), day = next.getUTCDate();
+    const last = (mm) => new Date(Date.UTC(y, mm + 1, 0)).getUTCDate();
+    next = new Date(Date.UTC(y, m + 1, day === last(m) ? last(m + 1) : Math.min(day, last(m + 1)), 12));
+  } else next.setUTCDate(next.getUTCDate() + len);
   return { pay_date: next.toISOString().slice(0, 10), periodDays: len };
 }
 
