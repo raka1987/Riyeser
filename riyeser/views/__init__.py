@@ -1,7 +1,11 @@
 """Shared view helpers."""
+import json
+import re
+import secrets
 from functools import wraps
+from urllib.parse import urlparse
 
-from flask import flash, redirect, request, g, abort
+from flask import flash, redirect, request, g, abort, session
 
 from ..db import get_db, to_cents, write_txn
 from ..ledger import PostingError
@@ -50,8 +54,56 @@ def guarded(fn):
         except (PostingError, ValueError) as e:
             db.rollback()
             flash(str(e), "error")
+            keep_form(db)
             return redirect(request.referrer or request.path)
     return wrapper
+
+
+# ---------------------------------------------------------------- a form that failed keeps what was typed
+# Owner, 7 Dec 2026: "when a prompt pops up with an error it deletes everything you just typed". A save that fails is
+# sent back to its page (guarded, above), which used to show the form empty again. Now what was sent is kept for that
+# page's next view (form_refill, one row, an hour at most) and riyeser/static/app.js puts it back into the form.
+# Never kept: passwords, PINs, secrets and tokens (they're typed again). A chosen file can't be put back.
+NEVER_KEEP = re.compile(r"password|secret|token|csrf|^_once$|(^|_)pin($|_)", re.I)
+
+
+def keep_form(db):
+    try:
+        if request.method != "POST":
+            return
+        fields = {k: request.form.getlist(k) for k in request.form if not NEVER_KEEP.search(k)}
+        files = sorted({k for k, v in request.files.items(multi=True) if getattr(v, "filename", "")})
+        if not fields and not files:
+            return
+        path = urlparse(request.referrer).path if request.referrer else request.path
+        key = secrets.token_hex(12)
+        db.execute("CREATE TABLE IF NOT EXISTS form_refill (key TEXT PRIMARY KEY, path TEXT NOT NULL, data TEXT NOT NULL,"
+                   " created_at TEXT NOT NULL DEFAULT (datetime('now')))")
+        db.execute("DELETE FROM form_refill WHERE created_at < datetime('now', '-1 hour')")
+        db.execute("INSERT INTO form_refill (key, path, data) VALUES (?,?,?)",
+                   (key, path, json.dumps({"fields": fields, "files": files})))
+        db.commit()
+        session["_refill"] = key
+    except Exception:  # noqa: BLE001  (never let this hide the real error message)
+        pass
+
+
+def refill_data():
+    """For base.html: what a failed save sent, once, on the page it came from (else None)."""
+    key = session.get("_refill")
+    if not key or request.method != "GET":
+        return None
+    session.pop("_refill", None)
+    try:
+        db = get_db()
+        row = db.execute("SELECT path, data FROM form_refill WHERE key=?", (key,)).fetchone()
+        db.execute("DELETE FROM form_refill WHERE key=?", (key,))
+        db.commit()
+    except Exception:  # noqa: BLE001
+        return None
+    if not row or row["path"] != request.path:
+        return None
+    return json.loads(row["data"])
 
 
 def once(fn):

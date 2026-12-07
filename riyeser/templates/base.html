@@ -146,6 +146,7 @@
 </div>
 <div class="scrim" onclick="document.body.classList.remove('side-open')"></div>
 {% block scripts %}{% endblock %}
+{% set refill_ = refill_data() %}{% if refill_ %}<script type="application/json" id="form-refill">{{ refill_|tojson }}</script>{% endif %}
 <script src="{{ url_for('static', filename='app.js') }}"></script>
 <script src="{{ url_for('static', filename='inapp.js') }}"></script>
 <script src="{{ url_for('static', filename='lists.js') }}"></script>
