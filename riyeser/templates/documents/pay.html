@@ -9,7 +9,7 @@
 <div class="fields"><div><label for="pay-bank">{{ 'Deposit to' if side=='sale' else 'Pay from' }}</label>{{ account_select('bank_account_id', bank_accounts, default_bank, blank=False, id='pay-bank') }}</div>
 <div><label for="pay-date">Date</label><input id="pay-date" type="date" name="date" value="{{ today() }}" required></div>
 <div><label for="pay-ref">Reference</label><input id="pay-ref" name="reference" placeholder="EFT / cheque no."></div>
-<div><label for="pay-memo">Memo</label><input id="pay-memo" name="memo"></div>
+<div><label for="pay-memo">Memo</label><input id="pay-memo" name="memo" value="{{ request.args.get('memo', '') }}"></div>
 <div><label for="pay-amount">Amount {{ 'received' if side=='sale' else 'paid' }} <small>(blank = the amounts applied)</small></label><input name="amount" id="pay-amount" class="right" inputmode="decimal"></div></div>
 <p class="muted">More than the amounts applied (or nothing applied, for a deposit) is kept as {{ 'the customer' if side=='sale' else 'the supplier' }}'s credit, to use on a later {{ L.doc|lower }} or refund.</p>
 <h2>Open {{ L.doc|lower }}s</h2>

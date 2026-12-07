@@ -75,7 +75,7 @@ def test_invoices_left_column_opens_in_invoices(tmp_path, monkeypatch):
     app, c, item = make(tmp_path, monkeypatch, "invoices")
     page = c.get("/").get_data(as_text=True)
     side = page[page.index('<aside class="side"'):page.index("</aside>")]
-    for label in ("New invoice", "Home", "Customers", "Items", "Quotes", "Invoices", "Payments received", "Statements",
+    for label in ("New invoice", "Home", "Customers", "Items", "Quotes", "Invoices", "Payments &amp; deposits", "Statements", "Jobs", "Workflow",
                   "Reminder rules", "Sales by customer", "Sales by item"):
         assert f">{label}<" in side, label
     for href in sorted(set(re.findall(r'href="(/[^"#]*)"', side))):

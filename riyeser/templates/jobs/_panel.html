@@ -1,0 +1,54 @@
+{# Book a job: the panel (riyeser/views/book_job.py). Slides in from the right over the invoice or Home; on a phone it
+   fills the screen. riyeser/static/book_job.js sends it and keeps what was typed if the time isn't free. #}
+<form class="bj-form" id="bj-form" action="{{ url_for('jobs.book') }}" method="post" novalidate
+      data-customer="{{ url_for('jobs.customer') }}" aria-labelledby="bj-title">
+<input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="_once" value="{{ token }}">
+<div class="bj-head">
+  <button type="button" class="bj-back" data-bj-close aria-label="Back">←</button>
+  <div><h2 id="bj-title">{{ 'Book a return visit' if again else 'Book a job' }}</h2>
+  <p class="bj-sub">Choose the customer and the quote it's for. It goes in the Riyeser Bookings calendar; invoice it once it's done.</p></div>
+  <button type="button" class="bj-x" data-bj-close aria-label="Close">✕</button>
+</div>
+<div class="bj-body">
+<div class="bj-err" role="alert" hidden><p class="bj-err-msg"></p><div class="bj-free" hidden><span>Free that day:</span> <span class="bj-free-list"></span></div></div>
+<label for="bj-customer">Customer</label>
+<select id="bj-customer" name="customer_id" required>
+  <option value="">Choose a customer…</option>
+  {% for c in customers %}<option value="{{ c.id }}" {{ 'selected' if pre.customer == c.id }}>{{ c.name }}</option>{% endfor %}
+</select>
+<label for="bj-ref">Quote / reference</label>
+<select id="bj-ref" name="doc_id">
+  <option value="">No quote (invoice it after the job)</option>
+  {% for grp, items in refs|groupby('group')|sort(attribute='grouper', reverse=true) %}<optgroup label="{{ grp }}">{% for r in items %}<option value="{{ r.id }}" {{ 'selected' if doc and doc.id == r.id }}>{{ r.text }}</option>{% endfor %}</optgroup>{% endfor %}
+  {% if doc and doc.id not in refs|map(attribute='id')|list %}<option value="{{ doc.id }}" selected>{{ doc.number }}</option>{% endif %}
+</select>
+<p class="bj-hint" id="bj-ref-hint"{% if pre.customer %} hidden{% endif %}>Choose the customer first: their quotes (and unpaid invoices) show here.</p>
+{% if not customers %}<p class="bj-hint">No customers yet. <a href="{{ url_for('contacts.edit', kind='customer') }}">Add a customer</a> first.</p>{% endif %}
+<label for="bj-site">Site</label>
+<input id="bj-site" name="site" list="bj-sites" value="{{ pre.site }}" placeholder="Where the work is" autocomplete="off" maxlength="300">
+<datalist id="bj-sites">{% for s in sites %}<option value="{{ s }}">{% endfor %}</datalist>
+<label for="bj-service">Job</label>
+<select id="bj-service" name="service_id" required>
+  {% for s in services %}<option value="{{ s.id }}" data-minutes="{{ s.minutes }}" {{ 'selected' if pre.service == s.id }}>{{ s.name }}</option>{% endfor %}
+</select>
+<div class="bj-two">
+  <div><label for="bj-date">Date</label><input type="date" id="bj-date" name="date" value="{{ pre.date }}" required></div>
+  <div><label for="bj-time">Time</label><input type="time" id="bj-time" name="time" value="{{ pre.time }}" step="900" required></div>
+</div>
+<label for="bj-minutes">Duration</label>
+<select id="bj-minutes" name="minutes">{% for m, t in durations %}<option value="{{ m }}" {{ 'selected' if m == pre.minutes }}>{{ t }}</option>{% endfor %}</select>
+<label for="bj-who">Technician</label>
+<select id="bj-who" name="resource_id">
+  <option value="none">Unassigned (choose someone later)</option>
+  {% if staff|length > 1 %}<option value="any">Anyone free</option>{% endif %}
+  {% for r in staff %}<option value="{{ r.id }}">{{ r.name }}</option>{% endfor %}
+</select>
+{% if not staff %}<p class="bj-hint">Add your team in Riyeser Bookings (Team) to assign technicians.</p>{% endif %}
+<label for="bj-notes">Job notes</label>
+<textarea id="bj-notes" name="notes" rows="4" maxlength="2000" placeholder="What needs doing, access, parts to bring">{{ pre.notes }}</textarea>
+</div>
+<div class="bj-foot">
+  <button type="button" class="btn" data-bj-close>Cancel</button>
+  <button type="submit" class="btn pri" data-bj-save>Save booking</button>
+</div>
+</form>

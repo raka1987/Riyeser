@@ -1,0 +1,69 @@
+{% extends "base.html" %}{% block title %}Job {{ b.ref }}{% endblock %}
+{% block content %}
+<div class="head"><div>
+<p class="crumbs"><a href="{{ url_for('jobs.index') }}">Jobs</a> › {% if doc %}<a href="{{ url_for('documents.view', doc_id=doc.id) }}">{{ doc.number }}</a> › {% endif %}Booking {{ b.ref }}</p>
+<h1>{{ b.sname or 'Job' }} <span class="bj-st st-{{ b.status }}">{{ status_word }}</span></h1>
+<p class="sub"><a href="{{ url_for('contacts.view', cid=b.contact_id) }}">{{ b.cname }}</a>{% if b.site_address %} · {{ b.site_address }}{% endif %}</p></div>
+<div class="actions">
+{% set is_quote = doc and doc.status == 'quote' %}
+{% if doc %}<a class="btn" href="{{ url_for('documents.view', doc_id=doc.id) }}">{{ 'Quote' if is_quote else 'Invoice' }} {{ doc.number }}</a>{% endif %}
+{% if can_edit and b.status in ('booked', 'confirmed', 'acknowledged', 'on_way', 'arrived', 'checked_in') %}<form method="post" class="inline" action="{{ url_for('jobs.status', bid=b.id) }}"><input type="hidden" name="status" value="in_progress"><button class="btn">Start job</button></form>{% endif %}
+{% if can_edit and live %}<form method="post" class="inline" action="{{ url_for('jobs.status', bid=b.id) }}"><input type="hidden" name="status" value="done"><button class="btn{{ ' pri' if b.status == 'in_progress' }}">Mark completed</button></form>{% endif %}
+{% if can_invoice and (not doc or is_quote) and b.status not in ('cancelled', 'no_show') %}
+<a class="btn" href="{{ url_for('documents.pay', side='sale', contact=b.contact_id, memo='Deposit for job ' ~ b.ref) }}">Take a deposit</a>
+<a class="btn{{ ' pri' if b.status == 'done' }}" href="{{ url_for('jobs.invoice', bid=b.id) }}">Create invoice</a>{% endif %}
+{% if can_edit and live %}<a class="btn" href="{{ url_for('jobs.new', again=b.id) }}" data-book-job>Book a return visit</a>{% endif %}
+<a class="btn" href="{{ url_for('core.bookings_app') if product.bookings_separate else url_for('bk2.index') }}">Open the calendar</a>
+</div></div>
+{% set step = 4 if doc and not is_quote else 3 if b.status == 'done' else 2 %}
+<ol class="bj-flow" aria-label="Where this job is">
+<li class="{{ 'done' if doc }}"><b>Quote</b><span>{% if is_quote %}{{ doc.number }}{% elif doc %}quoted{% else %}none{% endif %}</span></li>
+<li class="{{ 'done' if step > 2 else 'now' }}"><b>Job</b><span>{{ status_word }}</span></li>
+<li class="{{ 'done' if deposits else '' }}"><b>Deposit</b><span>{% if deposits %}{{ deposits|sum(attribute='amount')|money }}{% else %}optional{% endif %}</span></li>
+<li class="{{ 'done' if step == 4 else 'now' if step == 3 else '' }}"><b>Invoice</b><span>{% if doc and not is_quote %}{{ doc.number }}{% elif step == 3 %}ready to make{% else %}after the job{% endif %}</span></li>
+</ol>
+
+<div class="bj-grid">
+<div class="card">
+<h3>When and who</h3>
+<dl class="bj-dl">
+<dt>Date</dt><dd>{{ start.strftime('%A') }} {{ start.day }} {{ start.strftime('%B %Y') }}</dd>
+<dt>Time</dt><dd>{{ hm(start.hour * 60 + start.minute) }} – {{ hm(end.hour * 60 + end.minute) }} ({{ length_text(minutes) }})</dd>
+<dt>Technician</dt><dd>{{ who or 'Unassigned' }}</dd>
+<dt>Customer</dt><dd>{{ b.cname }}{% if b.cphone %} · <a href="tel:{{ b.cphone }}">{{ b.cphone }}</a>{% endif %}</dd>
+{% if b.site_address %}<dt>Site</dt><dd>{{ b.site_address }}</dd>{% endif %}
+<dt>Booking</dt><dd>{{ b.ref }}</dd>
+{% if b.notes %}<dt>Job notes</dt><dd style="white-space:pre-line">{{ b.notes }}</dd>{% endif %}
+{% if b.cancel_reason %}<dt>Why cancelled</dt><dd>{{ b.cancel_reason }}</dd>{% endif %}
+</dl>
+</div>
+
+{% if can_edit and live %}
+<div class="card">
+<h3>Reschedule or reassign</h3>
+<form method="post" action="{{ url_for('jobs.move', bid=b.id) }}"><input type="hidden" name="version" value="{{ b.version }}">
+<div class="bj-two"><div><label for="mv-date">Date</label><input type="date" id="mv-date" name="date" value="{{ start.strftime('%Y-%m-%d') }}" required></div>
+<div><label for="mv-time">Time</label><input type="time" id="mv-time" name="time" value="{{ start.strftime('%H:%M') }}" step="900" required></div></div>
+<label for="mv-who" style="margin-top:12px">Technician</label><select id="mv-who" name="resource_id">
+<option value="none" {{ 'selected' if not current }}>Unassigned</option>
+{% if staff|length > 1 %}<option value="any">Anyone free</option>{% endif %}
+{% for r in staff %}<option value="{{ r.id }}" {{ 'selected' if r.id == current }}>{{ r.name }}</option>{% endfor %}</select>
+<p style="margin-top:12px"><button class="btn pri">Save changes</button></p>
+<p class="muted small">If the new time isn't free, nothing changes: the booking stays as it is.</p>
+</form>
+<details class="bj-cancel"><summary>Cancel this booking</summary>
+<form method="post" action="{{ url_for('jobs.cancel', bid=b.id) }}" data-confirm="Cancel booking {{ b.ref }}? The time is freed in the calendar."><input type="hidden" name="version" value="{{ b.version }}">
+<label for="cx-why">Why (kept on the booking)</label><input id="cx-why" name="reason" maxlength="300" placeholder="e.g. customer fixed it themselves">
+<p style="margin-top:8px"><button class="btn danger">Cancel booking</button></p></form></details>
+</div>
+{% endif %}
+</div>
+
+{% if visits|length > 1 %}
+<div class="card"><h3>Every visit on {{ doc.number }}</h3>
+<ul class="bj-visits">{% for v in visits %}{% set s = v.starts %}
+<li class="{{ 'off' if v.status in ('cancelled', 'no_show') }}{{ ' here' if v.id == b.id }}"><div class="bj-when"><b>{{ s[:10] }}</b><span>{{ s[11:16] }}</span></div>
+<div class="bj-what"><b>{{ v.sname or 'Job' }}</b><span>{{ v.who or 'Unassigned' }} · {{ v.ref }}</span></div>
+{% if v.id == b.id %}<span class="muted small">This one</span>{% else %}<a class="btn sm" href="{{ url_for('jobs.view', bid=v.id) }}">View</a>{% endif %}</li>{% endfor %}</ul></div>
+{% endif %}
+{% endblock %}

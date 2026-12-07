@@ -156,6 +156,19 @@ def edit(side, doc_id=None):
     acct = db.execute("SELECT tax_code_id FROM accounts WHERE id=?", (default_account,)).fetchone()
     default_tax = acct["tax_code_id"] if acct and g.company.get("gst_registered", 1) else None
     kind = "credit" if (request.args.get("kind") == "credit" and not doc) else "invoice"
+    job = None
+    if request.args.get("booking") and not doc and side == "sale":
+        from . import book_job   # Create invoice, from a job: its quote's lines (or the job), customer and site
+        job = book_job.invoice_preset(db, request.args.get("booking"))
+        if job is None:
+            from .. import bk_local
+            have = bk_local.document_of(db, request.args.get("booking"))
+            if have:
+                flash(f"That job is already on {have['number']}.", "ok")
+                return redirect(url_for("documents.view", doc_id=have["id"]))
+        else:
+            base = dict(item_id=None, discount_pct=0, account_id=default_account, tax_code_id=default_tax, job_id=None)
+            lines = [{**base, **{k: v for k, v in l.items() if v is not None}} for l in job["lines"]]
     from ..quote_options import of as options_of
     qoptions = options_of(db, doc_id) if doc_id else []
     return render_template("documents/edit.html", side=side, L=L, doc=doc, lines=lines, contacts=contacts,
@@ -164,7 +177,8 @@ def edit(side, doc_id=None):
                            tax_json=json.dumps(tax_json), default_account=default_account, default_tax=default_tax,
                            kind=kind,
                            preset_status=request.args.get("status", "open"),
-                           preset_contact=opt_int(request.args.get("contact")), **lk)
+                           preset_contact=(job["contact_id"] if job else opt_int(request.args.get("contact"))),
+                           from_job=job, **lk)
 
 
 @guarded
@@ -257,6 +271,11 @@ def _save(side, doc_id):
         flash(f"{P.capped_message('basic')} Your invoice is saved as quote {doc['number']}: convert it to an invoice "
               "once the licence is in.", "warn")
         return redirect(url_for("documents.view", doc_id=did))
+    if f.get("booking") and side == "sale":
+        from . import book_job
+        ref = book_job.after_invoice_saved(db, f.get("booking"), did)
+        if ref:
+            flash(f"{doc['number']} is linked to booking {ref}: the calendar shows the job as invoiced.", "ok")
     flash(f"{doc['number']} saved.", "ok")
     if side == "sale" and kind == "invoice" and status == "open" and not doc["tax_total"] \
             and g.company.get("gst_registered", 1):

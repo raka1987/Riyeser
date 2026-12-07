@@ -289,8 +289,8 @@ def area_of(endpoint, view_args, args, db):
         return None
     if endpoint in ("online.settings", "online.branches") or bp == "branding":
         return "setup"   # Business details & branding is a setup page in every app
-    if bp == "bk2":
-        return None      # the new Bookings checks each person's Bookings access itself (riyeser/views/bk2.py)
+    if bp in ("bk2", "jobs"):
+        return None      # each checks Bookings access itself (riyeser/views/bk2.py; jobs: Book a job, views/book_job.py)
     if bp in ("online", "handoff"):
         return "sales"   # online: what came from the website; handoff: Convert to Sale from Riyeser Bookings   # what came in from the website: bookings, orders, enquiries, payments
     if endpoint == "bookings.setup":
