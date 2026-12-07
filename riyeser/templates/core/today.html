@@ -65,6 +65,12 @@
 {% else %}<p class="td-empty">Nothing booked for today.</p>{% endif %}</div>
 {% endif %}
 
+{% if licences is defined %}
+<div class="card td-card"><h3>Licences running out <span class="cnt">{{ licences|length }}</span><a href="{{ url_for('jobs.team') }}">Team →</a></h3>
+<ul class="td-list">{% for l in licences %}<li><a class="row" href="{{ url_for('jobs.person', rid=l.rid) }}#skills"><div class="main"><b>{{ l.rname }}</b><span>{{ l.name }}{% if l.number %} · {{ l.number }}{% endif %}</span></div>
+<span class="amt{{ ' neg' if l.expires < today }}">{{ 'ran out ' if l.expires < today else 'runs out ' }}{{ l.expires }}</span></a></li>{% endfor %}</ul></div>
+{% endif %}
+
 {% if bills is defined %}
 <div class="card td-card"><h3>Bills due{% if bills %} <span class="cnt">{{ bills|length }}</span>{% endif %}<a href="{{ url_for('documents.pay', side='purchase') }}">Pay bills →</a></h3>
 {% if bills %}<ul class="td-list">{% for d in bills %}<li><a class="row" href="{{ url_for('documents.view', doc_id=d.id) }}"><div class="main"><b>{{ d.cname }}</b><span>{{ d.number }} · {% if d.overdue %}<span class="neg" style="display:inline">overdue, was due {{ d.due_date }}</span>{% elif d.due_date %}due {{ d.due_date }}{% else %}no due date{% endif %}</span></div>

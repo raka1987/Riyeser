@@ -104,6 +104,33 @@
           if (hint && !(d.refs || []).length) { hint.hidden = false; hint.textContent = "No quotes for this customer. Book it with no quote and invoice it after the job."; }
         }).catch(function () { /* the site can still be typed */ });
     });
+    // the technician's day: their hours, time off, and free times for this job (Setup › Team)
+    var who = form.querySelector("#bj-who"), dateIn = form.querySelector("#bj-date"), box = form.querySelector("#bj-avail");
+    function avail() {
+      if (!who || !box) return;
+      if (!who.value || who.value === "none" || who.value === "any") { box.hidden = true; return; }
+      var q = "?who=" + encodeURIComponent(who.value) + "&date=" + encodeURIComponent(dateIn.value) +
+              "&service=" + encodeURIComponent(svc ? svc.value : "");
+      fetch(form.dataset.free + q, { credentials: "same-origin" }).then(function (r) { return r.json(); }).then(function (d) {
+        if (!d.hours) { box.hidden = true; return; }
+        box.innerHTML = ""; box.hidden = false;
+        var h = el("p"); h.textContent = (d.name ? d.name + ": " : "") + d.hours; box.appendChild(h);
+        (d.away || []).forEach(function (a) { var p = el("p", "away"); p.textContent = a.text; box.appendChild(p); });
+        var line = el("div", "bj-free");
+        if ((d.free || []).length) {
+          var lab = el("span"); lab.textContent = "Free:"; line.appendChild(lab);
+          d.free.forEach(function (f) {
+            var b = el("button", "btn sm"); b.type = "button"; b.textContent = f.text;
+            if (form.querySelector("#bj-time").value === f.at) b.classList.add("on");
+            b.onclick = function () { form.querySelector("#bj-time").value = f.at; avail(); };
+            line.appendChild(b);
+          });
+        } else { var n = el("span"); n.textContent = "Nothing free that day for this job."; line.appendChild(n); }
+        box.appendChild(line);
+      }).catch(function () { box.hidden = true; });
+    }
+    [who, dateIn, svc].forEach(function (x) { if (x) x.addEventListener("change", avail); });
+    avail();
     var siteIn = form.querySelector("#bj-site");
     if (siteIn) siteIn.addEventListener("input", function () { siteIn.dataset.typed = "1"; });
     form.querySelectorAll("[data-bj-close]").forEach(function (b) {

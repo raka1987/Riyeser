@@ -9,7 +9,8 @@
 {% if doc %}<a class="btn" href="{{ url_for('documents.view', doc_id=doc.id) }}">{{ 'Quote' if is_quote else 'Invoice' }} {{ doc.number }}</a>{% endif %}
 {% if can_edit and b.status in ('booked', 'confirmed', 'acknowledged', 'on_way', 'arrived', 'checked_in') %}<form method="post" class="inline" action="{{ url_for('jobs.status', bid=b.id) }}"><input type="hidden" name="status" value="in_progress"><button class="btn">Start job</button></form>{% endif %}
 {% if can_edit and live %}<form method="post" class="inline" action="{{ url_for('jobs.status', bid=b.id) }}"><input type="hidden" name="status" value="done"><button class="btn{{ ' pri' if b.status == 'in_progress' }}">Mark completed</button></form>{% endif %}
-{% if can_invoice and (not doc or is_quote) and b.status not in ('cancelled', 'no_show') %}
+{% if can_invoice and not doc and b.status not in ('cancelled', 'no_show') %}<a class="btn{{ ' pri' if b.sname == 'Site visit to quote' }}" href="{{ url_for('documents.edit', side='sale', status='quote', booking=b.id) }}">Make the quote</a>{% endif %}
+{% if can_invoice and (not doc or is_quote) and b.status not in ('cancelled', 'no_show') and b.sname != 'Site visit to quote' %}
 <a class="btn" href="{{ url_for('documents.pay', side='sale', contact=b.contact_id, memo='Deposit for job ' ~ b.ref) }}">Take a deposit</a>
 <a class="btn{{ ' pri' if b.status == 'done' }}" href="{{ url_for('jobs.invoice', bid=b.id) }}">Create invoice</a>{% endif %}
 {% if can_edit and live and b.cemail %}<form method="post" class="inline" action="{{ url_for('jobs.email', bid=b.id) }}"><button class="btn" title="Sends {{ b.cemail }} the date, time and who's coming (Setup → Templates → Emails)">Email confirmation</button></form>{% endif %}

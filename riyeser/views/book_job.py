@@ -49,6 +49,21 @@ def _ready(db):
         # nothing set up in Riyeser Bookings yet: one plain kind of job, so the first booking can be made from here
         db.execute("INSERT INTO bk2_services (id, name, minutes, at_customer, online) VALUES (?,?,?,?,?)",
                    (__import__("uuid").uuid4().hex, "Job", 60, 1, 0))
+    if not K.setting(db, "quote_visit_added"):
+        # booking someone out to look at a job before quoting it (the owner, 8 Dec 2026); added once, can be archived
+        K.set_setting(db, "quote_visit_added", "1")
+        if not db.execute("SELECT 1 FROM bk2_services WHERE lower(name)=?", (QUOTE_VISIT.lower(),)).fetchone():
+            from .. import setup_templates as ST
+            ST.ensure_jobs(db)
+            db.execute("INSERT INTO bk2_services (id, name, minutes, at_customer, online, price_cents, description,"
+                       " job_notes) VALUES (?,?,?,?,?,?,?,?)",
+                       (__import__("uuid").uuid4().hex, QUOTE_VISIT, 60, 1, 0, 0, "Site visit to measure and quote",
+                        "- Measure up\n- Photos of the work and access\n- Note materials needed\n- Then: Make the quote"))
+
+
+QUOTE_VISIT = "Site visit to quote"
+WEEKDAYS = [(1, "Monday"), (2, "Tuesday"), (3, "Wednesday"), (4, "Thursday"), (5, "Friday"), (6, "Saturday"),
+            (0, "Sunday")]   # bk2_hours counts 0 = Sunday, as the Bookings screens do
 
 
 def _sites(db, cid):
@@ -245,7 +260,10 @@ def calendar():
     monday = day - timedelta(days=day.weekday())
     days = [monday + timedelta(days=i) for i in range(7)]
     staff = db.execute("SELECT * FROM bk2_resources WHERE kind='staff' ORDER BY active DESC, lower(name), id").fetchall()
-    colour = {r["id"]: TECH_COLOURS[i] if i < len(TECH_COLOURS) else "#64748b" for i, r in enumerate(staff)}
+    own = {x["resource_id"]: x["colour"] for x in db.execute("SELECT resource_id, colour FROM staff_profiles"
+                                                               " WHERE colour IS NOT NULL")}
+    colour = {r["id"]: own.get(r["id"]) or (TECH_COLOURS[i] if i < len(TECH_COLOURS) else "#64748b")
+              for i, r in enumerate(staff)}
     me = [r["id"] for r in staff if g.get("user") and r["user_id"] == g.user["id"]]
     who = request.args.get("who") or "all"
     if who not in ("all", "mine", "none") and who not in colour:
@@ -368,6 +386,34 @@ def _fail(message, code="invalid", status=400, **more):
     return jsonify(error=dict(message=message, code=code), **more), status
 
 
+@bp.route("/free")
+def free():
+    """For the panel: the technician's hours that day, their time off, and free start times for this job."""
+    db = get_db()
+    _ready(db)
+    who, day, sid = request.args.get("who") or "", (request.args.get("date") or "")[:10], request.args.get("service")
+    if who in ("", "none", "any") or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
+        return jsonify(hours=None, free=[], away=[])
+    r = db.execute("SELECT * FROM bk2_resources WHERE id=?", (who,)).fetchone()
+    if not r:
+        return jsonify(hours=None, free=[], away=[])
+    wd = (date.fromisoformat(day).weekday() + 1) % 7
+    hrs = db.execute("SELECT * FROM bk2_hours WHERE resource_id=? AND weekday=? ORDER BY starts", (who, wd)).fetchall()
+    any_hours = db.execute("SELECT 1 FROM bk2_hours WHERE resource_id=? LIMIT 1", (who,)).fetchone()
+    hours = ", ".join(f"{_hm(K._min(h['starts']))} – {_hm(1440 if h['ends'].startswith('00:00') else K._min(h['ends']))}"
+                      for h in hrs) if hrs else ("Not working" if any_hours else "No hours set: any time")
+    away = [dict(text=f"{e['note'] or 'Away'}, {_span(e['starts'], e['ends'])}") for e in db.execute(
+        "SELECT * FROM bk2_exceptions WHERE (resource_id=? OR (resource_id IS NULL AND kind='closed')) AND starts < ?"
+        " AND ends > ?", (who, f"{day} 23:59", f"{day} 00:00"))]
+    try:
+        got = K.availability(db, sid, day, who, step=30, level=max(level(), 1))
+    except K.BookingError:
+        got = []
+    mins = [t["t"] for t in got if (hrs or 7 * 60 <= t["t"] <= 18 * 60)]
+    return jsonify(name=r["name"], hours=hours, away=away,
+                   free=[dict(at=f"{t // 60:02d}:{t % 60:02d}", text=_hm(t)) for t in mins[:12]])
+
+
 @bp.route("/book", methods=["POST"])
 def book():
     """Save the panel. Always JSON: {ok, ref, url, message} or {error: {message, code}, free: [...]}; on an error
@@ -447,6 +493,263 @@ def _booking(db, bid):
     if not b:
         abort(404)
     return b
+
+
+# ------------------------------------------------------------------ Setup → Team: the staff record
+PROFILE = ("role", "phone", "email", "colour", "started", "vehicle", "area", "emergency", "notes")
+
+
+def _team(db):
+    """Everyone who can be booked, with what they're doing right now (free, on a job, time off)."""
+    now = datetime.now().strftime("%Y-%m-%d %H:%M")
+    out = []
+    staff = db.execute("SELECT r.*, p.role, p.colour FROM bk2_resources r LEFT JOIN staff_profiles p"
+                       " ON p.resource_id=r.id WHERE r.kind='staff' ORDER BY r.active DESC, lower(r.name)").fetchall()
+    for i, r in enumerate(staff):
+        busy = db.execute("SELECT 1 FROM bk2_allocations a JOIN bk2_bookings b ON b.id=a.booking_id WHERE"
+                          " a.resource_id=? AND b.starts <= ? AND b.ends > ? AND b.status NOT IN ('cancelled','no_show')",
+                          (r["id"], now, now)).fetchone()
+        away = db.execute("SELECT 1 FROM bk2_exceptions WHERE resource_id=? AND starts <= ? AND ends > ?",
+                          (r["id"], now, now)).fetchone()
+        out.append(dict(r, status="Time off" if away else "On a job" if busy else "Free",
+                        colour=r["colour"] or (TECH_COLOURS[i] if i < len(TECH_COLOURS) else "#64748b"),
+                        initials="".join(w[0] for w in r["name"].split()[:2]).upper()))
+    return out
+
+
+def colour_of(db, rid, fallback):
+    r = db.execute("SELECT colour FROM staff_profiles WHERE resource_id=?", (rid,)).fetchone()
+    return (r["colour"] if r and r["colour"] else fallback)
+
+
+@bp.route("/team")
+def team():
+    """Setup → Team: everyone who can be booked. Opens the first person's record."""
+    if level() < 1:
+        flash("You don't have access to Bookings. Ask the owner.", "error")
+        return redirect(url_for("core.dashboard"))
+    db = get_db()
+    _ready(db)
+    db.commit()
+    people = _team(db)
+    if people:
+        return redirect(url_for("jobs.person", rid=people[0]["id"]))
+    return render_template("jobs/team.html", people=[], p=None, full=level() >= 3)
+
+
+@bp.route("/team/<rid>")
+def person(rid):
+    """A staff record: who they are, this week, working hours, time off, jobs they can do, licences, rates,
+    details and their next jobs."""
+    if level() < 1:
+        flash("You don't have access to Bookings. Ask the owner.", "error")
+        return redirect(url_for("core.dashboard"))
+    db = get_db()
+    _ready(db)
+    db.commit()
+    people = _team(db)
+    p = next((x for x in people if x["id"] == rid), None) or abort(404)
+    prof = db.execute("SELECT * FROM staff_profiles WHERE resource_id=?", (rid,)).fetchone()
+    prof = dict(prof) if prof else {}
+    user = db.execute("SELECT username, full_name FROM users WHERE id=?", (p["user_id"],)).fetchone() if p["user_id"] else None
+    today = date.today()
+    monday = today - timedelta(days=today.weekday())
+    hrs = {h["weekday"]: h for h in db.execute("SELECT * FROM bk2_hours WHERE resource_id=?", (rid,))}
+    mins = lambda h: (1440 if h["ends"].startswith("00:00") else K._min(h["ends"])) - K._min(h["starts"])  # noqa: E731
+    week = []
+    for wd, name in WEEKDAYS:
+        h = hrs.get(wd)
+        if h:
+            a, z = K._min(h["starts"]), (1440 if h["ends"].startswith("00:00") else K._min(h["ends"]))
+            week.append(dict(day=name, text=f"{_hm(a)} – {_hm(z)}", left=max(a - 360, 0) / 960 * 100,
+                             width=min(z - max(a, 360), 960) / 960 * 100))
+        else:
+            week.append(dict(day=name, text="Not working" if hrs else "Any time", left=0, width=0 if hrs else 100,
+                             any=not hrs))
+    avail = round(sum(mins(h) for h in hrs.values()) / 60, 1) if hrs else None
+    wk = db.execute("SELECT COUNT(*) n, COALESCE(SUM((julianday(b.ends)-julianday(b.starts))*24),0) h,"
+                    " SUM(CASE WHEN s.name=? THEN 1 ELSE 0 END) visits FROM bk2_bookings b JOIN bk2_allocations a"
+                    " ON a.booking_id=b.id LEFT JOIN bk2_services s ON s.id=b.service_id WHERE a.resource_id=?"
+                    " AND b.starts >= ? AND b.starts < ? AND b.status NOT IN ('cancelled','no_show')",
+                    (QUOTE_VISIT, rid, f"{monday} 00:00", f"{monday + timedelta(days=7)} 00:00")).fetchone()
+    billed = db.execute("SELECT COALESCE(SUM(d.total),0) s, COUNT(DISTINCT d.id) n FROM bk2_conversions c"
+                        " JOIN bk2_allocations a ON a.booking_id=c.booking_id JOIN documents d ON d.id=c.document_id"
+                        " WHERE a.resource_id=? AND c.state='billed' AND d.status IN ('open','paid') AND d.date >= ?",
+                        (rid, today.replace(day=1).isoformat())).fetchone()
+    # next free: the first free half hour from now in the next 7 days (a one-hour site visit fits)
+    nxt = None
+    svc = next((x for x in db.execute("SELECT id FROM bk2_services WHERE active=1 ORDER BY (name=?) DESC, minutes",
+                                      (QUOTE_VISIT,)).fetchall() if K.can_do(db, rid, x["id"])), None)   # a job they do
+    for i in range(7):
+        d = today + timedelta(days=i)
+        try:
+            got = K.availability(db, svc["id"], d.isoformat(), rid, step=30, level=3) if svc else []
+        except K.BookingError:
+            got = []
+        if got:
+            t = got[0]["t"]
+            nxt = ("Today" if i == 0 else "Tomorrow" if i == 1 else f"{d:%a} {d.day} {d:%b}") + f" {_hm(t)}"
+            break
+    leave = [dict(e, when=_span(e["starts"], e["ends"])) for e in db.execute(
+        "SELECT * FROM bk2_exceptions WHERE resource_id=? AND ends >= ? ORDER BY starts", (rid, f"{today} 00:00"))]
+    skills = db.execute("SELECT s.id, s.name, (k.service_id IS NOT NULL) ticked FROM bk2_services s LEFT JOIN"
+                        " staff_skills k ON k.service_id=s.id AND k.resource_id=? WHERE s.active=1 ORDER BY lower(s.name)",
+                        (rid,)).fetchall()
+    lic = []
+    for l in db.execute("SELECT * FROM staff_licences WHERE resource_id=? ORDER BY expires IS NULL, expires", (rid,)):
+        days_left = (date.fromisoformat(l["expires"]) - today).days if l["expires"] else None
+        lic.append(dict(l, days=days_left, state="No expiry" if days_left is None else "Expired" if days_left < 0
+                        else "Due soon" if days_left <= 30 else "Current"))
+    jobs = []
+    for b in db.execute("SELECT b.*, s.name sname, c.name cname FROM bk2_bookings b JOIN bk2_allocations a ON"
+                        " a.booking_id=b.id LEFT JOIN bk2_services s ON s.id=b.service_id LEFT JOIN contacts c ON"
+                        " c.id=b.contact_id WHERE a.resource_id=? AND b.ends >= ? AND b.status NOT IN"
+                        " ('cancelled','no_show','done') ORDER BY b.starts LIMIT 8", (rid, f"{today} 00:00")):
+        st = K._t(b["starts"])
+        doc = K.document_of(db, b["id"])
+        jobs.append(dict(id=b["id"], when=("Today" if st.date() == today else f"{st:%a} {st.day} {st:%b}") +
+                         f" {_hm(st.hour * 60 + st.minute)}", cname=b["cname"] or "", sname=b["sname"] or "Job",
+                         doc=doc, status=STATUS_WORDS.get(b["status"], b["status"]), raw=b["status"]))
+    return render_template("jobs/team.html", people=people, p=p, prof=prof, user=user, week=week, avail=avail,
+                           booked=round(wk["h"] or 0, 1), njobs=wk["n"], visits=wk["visits"] or 0, billed=billed,
+                           nxt=nxt, leave=leave, skills=skills, any_skill=not any(x["ticked"] for x in skills),
+                           licences=lic, jobs=jobs, full=level() >= 3, mine=bool(g.get("user") and
+                                                                                p["user_id"] == g.user["id"]),
+                           can_sales=perms.can("sales"), today=today)
+
+
+def _span(a, z):
+    s, e = K._t(a), K._t(z)
+    if s.date() == e.date():
+        return f"{s:%a} {s.day} {s:%b}, {_hm(s.hour * 60 + s.minute)} – {_hm(e.hour * 60 + e.minute)}"
+    last = e - timedelta(minutes=1) if (e.hour, e.minute) == (0, 0) else e
+    whole = (s.hour, s.minute) == (0, 0) and ((e.hour, e.minute) in ((0, 0), (23, 59)))
+    if whole and s.date() == last.date():
+        return f"{s:%a} {s.day} {s:%b} (all day)"
+    return f"{s.day} {s:%b} – {last.day} {last:%b}" if whole else \
+        f"{s.day} {s:%b} {_hm(s.hour * 60 + s.minute)} – {last.day} {last:%b} {_hm(e.hour * 60 + e.minute)}"
+
+
+@bp.route("/team/new", methods=["GET", "POST"])
+@bp.route("/team/<rid>/edit", methods=["GET", "POST"])
+def edit_person(rid=None):
+    """Add or change a technician: name, role, contact, sign-in, colour, hours, the jobs they do, rates, details."""
+    db = get_db()
+    _ready(db)
+    if level() < 3:
+        flash("Only Full access to Bookings can change the team. Ask the owner.", "error")
+        return redirect(url_for("jobs.team"))
+    r = db.execute("SELECT * FROM bk2_resources WHERE id=? AND kind='staff'", (rid,)).fetchone() if rid else None
+    if rid and not r:
+        abort(404)
+    if request.method == "POST":
+        f = request.form
+        try:
+            write_txn(db)
+            name = " ".join((f.get("name") or "").split())
+            if not name:
+                raise K.BookingError("invalid", "Type the technician's name.")
+            hours = [dict(weekday=wd, starts=f.get(f"start_{wd}") or "08:00", ends=f.get(f"end_{wd}") or "17:00")
+                     for wd, _ in WEEKDAYS if f.get(f"on_{wd}")]
+            rid = K.resource_save(db, dict(id=rid, name=name, kind="staff", user_id=f.get("user_id") or None,
+                                           active=bool(f.get("active")) if rid else True, hours=hours), level())
+            from ..db import to_cents
+            vals = {k: (" ".join((f.get(k) or "").split()) if k != "notes" else (f.get(k) or "").strip())[:500] or None
+                    for k in PROFILE}
+            from ..setup_templates import colour
+            vals["colour"] = colour(vals["colour"]) or None
+            rates = {}
+            for k in ("charge_rate", "cost_rate"):
+                try:
+                    rates[k] = to_cents(f.get(k)) if (f.get(k) or "").strip() else None
+                except ValueError:
+                    raise K.BookingError("invalid", f"\"{f.get(k)}\" isn't an amount.")
+            db.execute("INSERT INTO staff_profiles (resource_id) VALUES (?) ON CONFLICT(resource_id) DO NOTHING", (rid,))
+            db.execute("UPDATE staff_profiles SET " + ", ".join(f"{k}=?" for k in (*PROFILE, "charge_rate", "cost_rate")) +
+                       " WHERE resource_id=?", (*[vals[k] for k in PROFILE], rates["charge_rate"], rates["cost_rate"], rid))
+            db.execute("DELETE FROM staff_skills WHERE resource_id=?", (rid,))
+            for sid in f.getlist("skill"):
+                if db.execute("SELECT 1 FROM bk2_services WHERE id=?", (sid,)).fetchone():
+                    db.execute("INSERT OR IGNORE INTO staff_skills (resource_id, service_id) VALUES (?,?)", (rid, sid))
+            db.commit()
+        except K.BookingError as e:
+            db.rollback()
+            flash(str(e), "error")
+            return redirect(request.path)
+        flash(f"{name} saved. Bookings use their hours and jobs from now on.", "ok")
+        return redirect(url_for("jobs.person", rid=rid))
+    prof = db.execute("SELECT * FROM staff_profiles WHERE resource_id=?", (rid,)).fetchone() if rid else None
+    hrs = {h["weekday"]: h for h in db.execute("SELECT * FROM bk2_hours WHERE resource_id=?", (rid,))} if rid else {}
+    skills = db.execute("SELECT s.id, s.name, (k.service_id IS NOT NULL) ticked FROM bk2_services s LEFT JOIN staff_skills"
+                        " k ON k.service_id=s.id AND k.resource_id=? WHERE s.active=1 ORDER BY lower(s.name)",
+                        (rid or "",)).fetchall()
+    users = db.execute("SELECT id, username, full_name FROM users WHERE active=1 ORDER BY lower(COALESCE(full_name,"
+                       " username))").fetchall()
+    return render_template("jobs/team_edit.html", r=r, prof=dict(prof) if prof else {}, hrs=hrs, weekdays=WEEKDAYS,
+                           skills=skills, users=users, new=not rid, colours=TECH_COLOURS)
+
+
+@bp.route("/team/<rid>/do", methods=["POST"])
+def person_action(rid):
+    """Time off (add, remove) and licences (add, remove) on a record."""
+    db = get_db()
+    _ready(db)
+    r = db.execute("SELECT * FROM bk2_resources WHERE id=? AND kind='staff'", (rid,)).fetchone() or abort(404)
+    f = request.form
+    full = level() >= 3
+    own = bool(g.get("user") and r["user_id"] == g.user["id"])
+    try:
+        write_txn(db)
+        do = f.get("do")
+        if do == "leave_add":
+            kind = f.get("kind") if f.get("kind") in ("Leave", "Training", "Booked out", "Sick") else "Leave"
+            note = " ".join((f.get("note") or "").split())[:180]
+            K.leave_add(db, rid, f"{f.get('from_date')} {f.get('from_time') or '00:00'}",
+                        f"{f.get('to_date') or f.get('from_date')} {f.get('to_time') or '23:59'}",
+                        f"{kind}: {note}" if note else kind, level(), _uid())
+            msg = "Added. Nobody can be booked over it."
+        elif do == "leave_remove":
+            if not (full or own):
+                raise K.BookingError("forbidden", "Only Full access can change someone else's time off.")
+            db.execute("DELETE FROM bk2_exceptions WHERE id=? AND resource_id=?", (f.get("id", type=int), rid))
+            msg = "Removed. That time can be booked again."
+        elif do == "licence_add":
+            if not full:
+                raise K.BookingError("forbidden", "Only Full access can change licences.")
+            name = " ".join((f.get("name") or "").split())[:120]
+            if not name:
+                raise K.BookingError("invalid", "Type the licence or certificate.")
+            exp = (f.get("expires") or "")[:10] or None
+            if exp and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", exp):
+                raise K.BookingError("invalid", "Choose the expiry date.")
+            db.execute("INSERT INTO staff_licences (resource_id, name, number, expires) VALUES (?,?,?,?)",
+                       (rid, name, " ".join((f.get("number") or "").split())[:60] or None, exp))
+            msg = f"{name} added." + (" You'll be reminded on Home 30 days before it runs out." if exp else "")
+        elif do == "licence_remove":
+            if not full:
+                raise K.BookingError("forbidden", "Only Full access can change licences.")
+            db.execute("DELETE FROM staff_licences WHERE id=? AND resource_id=?", (f.get("id", type=int), rid))
+            msg = "Removed."
+        else:
+            abort(400)
+        db.commit()
+    except K.BookingError as e:
+        db.rollback()
+        flash(str(e), "error")
+        return redirect(url_for("jobs.person", rid=rid) + "#" + (f.get("back") or ""))
+    flash(msg, "ok")
+    return redirect(url_for("jobs.person", rid=rid) + "#" + (f.get("back") or ""))
+
+
+def licences_due(db, days=30):
+    """For Home: licences and certificates running out in the next month (or already out)."""
+    try:
+        K.ensure_schema(db)
+        return db.execute("SELECT l.*, r.name rname, r.id rid FROM staff_licences l JOIN bk2_resources r ON r.id=l.resource_id"
+                          " WHERE r.active=1 AND l.expires IS NOT NULL AND l.expires <= date('now', ?) ORDER BY l.expires",
+                          (f"+{days} days",)).fetchall()
+    except Exception:  # noqa: BLE001
+        return []
 
 
 @bp.route("/<bid>")
@@ -592,6 +895,21 @@ def invoice(bid):
         flash("Making an invoice needs Sales access (Edit or Full). Ask the owner.", "error")
         return redirect(url_for("jobs.view", bid=b["id"]))
     return redirect(url_for("documents.edit", side="sale", booking=b["id"]))
+
+
+def quote_preset(db, bid):
+    """Make the quote, from a site visit: the customer and site filled in; the lines are typed from what was seen."""
+    K.ensure_schema(db)
+    b = db.execute("SELECT b.*, s.name sname FROM bk2_bookings b LEFT JOIN bk2_services s ON s.id=b.service_id"
+                   " WHERE b.id=?", (bid,)).fetchone()
+    if not b or K.document_of(db, b["id"]):
+        return None
+    when = K._t(b["starts"])
+    notes = ([f"Site: {b['site_address']}"] if b["site_address"] else []) + \
+        [f"From our visit on {when:%a} {when.day} {when:%b %Y} ({b['ref']})."]
+    return dict(id=b["id"], ref=b["ref"], contact_id=b["contact_id"], reference=f"Visit {b['ref']}",
+                notes="\n".join(notes), lines=[], service=b["sname"] or "Visit", quote=None, tax_inclusive=True,
+                making_quote=True)
 
 
 def invoice_preset(db, bid):

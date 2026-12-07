@@ -79,6 +79,11 @@ def today_data(db):
         from .. import countries as C
         out["glance"] = sales_glance.glance(db, day, request.args.get("range", sales_glance.DEFAULT_RANGE),
                                             C.request_money)
+    if perms.can("bookings") and f["product"] not in ("pos", "estimate"):
+        from .book_job import licences_due   # staff licences running out (Setup › Team)
+        due = licences_due(db)
+        if due:
+            out["licences"] = due
     if f["purchases"] and perms.can("purchases"):
         week = (d + timedelta(days=7)).isoformat()
         out["bills"] = db.execute(

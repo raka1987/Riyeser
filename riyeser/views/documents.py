@@ -159,7 +159,8 @@ def edit(side, doc_id=None):
     job = None
     if request.args.get("booking") and not doc and side == "sale":
         from . import book_job   # Create invoice, from a job: its quote's lines (or the job), customer and site
-        job = book_job.invoice_preset(db, request.args.get("booking"))
+        making_quote = request.args.get("status") == "quote"   # Make the quote, after a site visit
+        job = (book_job.quote_preset if making_quote else book_job.invoice_preset)(db, request.args.get("booking"))
         if job is None:
             from .. import bk_local
             have = bk_local.document_of(db, request.args.get("booking"))
@@ -168,7 +169,7 @@ def edit(side, doc_id=None):
                 return redirect(url_for("documents.view", doc_id=have["id"]))
         else:
             base = dict(item_id=None, discount_pct=0, account_id=default_account, tax_code_id=default_tax, job_id=None)
-            lines = [{**base, **{k: v for k, v in l.items() if v is not None}} for l in job["lines"]]
+            lines = [{**base, **{k: v for k, v in l.items() if v is not None}} for l in job["lines"]] or None
     from ..quote_options import of as options_of
     qoptions = options_of(db, doc_id) if doc_id else []
     return render_template("documents/edit.html", side=side, L=L, doc=doc, lines=lines, contacts=contacts,

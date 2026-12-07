@@ -81,6 +81,18 @@ def ensure_schema(db):
         token TEXT PRIMARY KEY, booking_id TEXT NOT NULL,
         created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')));
     """)
+    db.executescript("""
+    CREATE TABLE IF NOT EXISTS staff_profiles (       -- Setup → Team: the staff record (riyeser/views/book_job.py)
+        resource_id TEXT PRIMARY KEY REFERENCES bk2_resources(id) ON DELETE CASCADE,
+        role TEXT, phone TEXT, email TEXT, colour TEXT, started TEXT, charge_rate INTEGER, cost_rate INTEGER,
+        vehicle TEXT, area TEXT, emergency TEXT, notes TEXT);
+    CREATE TABLE IF NOT EXISTS staff_skills (          -- the job templates a person can be booked for; none = any
+        resource_id TEXT NOT NULL REFERENCES bk2_resources(id) ON DELETE CASCADE,
+        service_id TEXT NOT NULL REFERENCES bk2_services(id) ON DELETE CASCADE, PRIMARY KEY (resource_id, service_id));
+    CREATE TABLE IF NOT EXISTS staff_licences (
+        id INTEGER PRIMARY KEY, resource_id TEXT NOT NULL REFERENCES bk2_resources(id) ON DELETE CASCADE,
+        name TEXT NOT NULL, number TEXT, expires TEXT);
+    """)
     if "minutes" not in {r["name"] for r in db.execute("PRAGMA table_info(bk2_bookings)")}:
         # a length chosen for this booking (Book a job in Invoices); NULL = the service's length
         db.execute("ALTER TABLE bk2_bookings ADD COLUMN minutes INTEGER")
@@ -214,6 +226,8 @@ def pick(db, svc, start, end, quant=1, pref=None, override=False, skip=None):
                 break
             if r["id"] in got or (pref and pref_kind and pref_kind["kind"] == kind and r["id"] != pref):
                 continue
+            if kind == "staff" and not can_do(db, r["id"], svc["id"]):
+                continue                     # not set up for this kind of job (Setup → Team)
             take = quant if r["capacity"] > 1 else 1
             if take > r["capacity"]:
                 continue
@@ -230,8 +244,21 @@ def pick(db, svc, start, end, quant=1, pref=None, override=False, skip=None):
     return got
 
 
+def can_do(db, rid, sid):
+    """A person with no jobs ticked on their record can do any job; otherwise only those."""
+    try:
+        ticked = db.execute("SELECT service_id FROM staff_skills WHERE resource_id=?", (rid,)).fetchall()
+    except Exception:  # noqa: BLE001  (an older file without the table)
+        return True
+    return not ticked or any(t["service_id"] == sid for t in ticked)
+
+
 def _place(db, b, svc, pref, override):
     start, end = _t(b["starts"]), _t(b["ends"])
+    if pref and not can_do(db, pref, svc["id"]):
+        k = db.execute("SELECT name FROM bk2_resources WHERE id=?", (pref,)).fetchone()
+        fail("invalid", f"{k['name'] if k else 'They'} isn't set up to do {svc['name']}. Choose someone else, or tick it "
+                         "on their record (Setup, Team).")
     got = pick(db, svc, start, end, b["quantity"], pref, override, b["id"])
     if got is None:
         k = db.execute("SELECT name FROM bk2_resources WHERE id=?", (pref,)).fetchone() if pref else None

@@ -1,0 +1,42 @@
+{% extends "base.html" %}{% block title %}{{ 'Add technician' if new else 'Edit ' ~ r.name }}{% endblock %}
+{% block content %}
+<div class="head"><div><p class="crumbs"><a href="{{ url_for('jobs.team') }}">Setup › Team</a>{% if r %} › <a href="{{ url_for('jobs.person', rid=r.id) }}">{{ r.name }}</a>{% endif %}</p>
+<h1>{{ 'Add a technician' if new else 'Edit ' ~ r.name }}</h1></div></div>
+<form method="post" class="tm-form">
+<div class="card"><h3>Who</h3><div class="fields">
+<div><label for="e-name">Name</label><input id="e-name" name="name" value="{{ r.name if r }}" required maxlength="80"></div>
+<div><label for="e-role">Role</label><input id="e-role" name="role" value="{{ prof.role or '' }}" placeholder="e.g. Licensed plumber, Apprentice" list="e-roles"><datalist id="e-roles"><option value="Licensed plumber"><option value="Plumber"><option value="Gas fitter"><option value="Electrician"><option value="Apprentice"><option value="Estimator"></datalist></div>
+<div><label for="e-phone">Phone</label><input id="e-phone" name="phone" value="{{ prof.phone or '' }}" autocomplete="off"></div>
+<div><label for="e-email">Email</label><input id="e-email" type="email" name="email" value="{{ prof.email or '' }}"></div>
+<div><label for="e-user">Signs in as</label><select id="e-user" name="user_id"><option value="">Not linked</option>{% for u in users %}<option value="{{ u.id }}" {{ 'selected' if r and r.user_id == u.id }}>{{ u.full_name or u.username }} ({{ u.username }})</option>{% endfor %}</select>
+<small class="muted">Linked: they see "My jobs" on the calendar and can add their own time off.</small></div>
+<div><label>Calendar colour</label><div class="tm-colours">{% for c in colours %}<label class="tm-sw"><input type="radio" name="colour" value="{{ c }}" {{ 'checked' if prof.colour == c }}><i style="background:{{ c }}"></i><span class="sr-only">{{ c }}</span></label>{% endfor %}<label class="tm-sw"><input type="radio" name="colour" value="" {{ 'checked' if not prof.colour }}><i class="auto">A</i><span class="sr-only">Automatic</span></label></div></div>
+{% if not new %}<label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if r.active }}> Active (untick when they leave: their past jobs stay)</label>{% endif %}
+</div></div>
+
+<div class="card" id="hours"><h3>Working hours</h3>
+<p class="muted small" style="margin-top:0">Jobs can only be booked inside these hours (Full access can book outside them). Untick every day for "any time".</p>
+<div class="tm-hours">{% for wd, name in weekdays %}{% set h = hrs.get(wd) %}
+<label class="check"><input type="checkbox" name="on_{{ wd }}" value="1" {{ 'checked' if h or (new and wd in (1, 2, 3, 4, 5)) }}> {{ name }}</label>
+<input type="time" name="start_{{ wd }}" value="{{ h.starts if h else '08:00' }}" aria-label="{{ name }} start" step="900"><span>to</span><input type="time" name="end_{{ wd }}" value="{{ h.ends if h else '17:00' }}" aria-label="{{ name }} finish" step="900">
+{% endfor %}</div></div>
+
+<div class="card" id="skills"><h3>Jobs they can do</h3>
+<p class="muted small" style="margin-top:0">Tick the job templates they can be booked for. None ticked: any job. Job templates are in Setup › Templates › Job templates.</p>
+<div class="tm-skills">{% for s in skills %}<label class="check"><input type="checkbox" name="skill" value="{{ s.id }}" {{ 'checked' if s.ticked }}> {{ s.name }}</label>{% endfor %}</div></div>
+
+<div class="card"><h3>Rates &amp; vehicle</h3><div class="fields">
+<div><label for="e-cr">Charge-out rate (an hour)</label><input id="e-cr" name="charge_rate" inputmode="decimal" value="{{ prof.charge_rate|cents if prof.charge_rate is not none }}" placeholder="e.g. 95.00"></div>
+<div><label for="e-co">Cost to the business (an hour)</label><input id="e-co" name="cost_rate" inputmode="decimal" value="{{ prof.cost_rate|cents if prof.cost_rate is not none }}" placeholder="e.g. 38.00"></div>
+<div><label for="e-veh">Vehicle</label><input id="e-veh" name="vehicle" value="{{ prof.vehicle or '' }}" placeholder="e.g. Van FJ 204"></div>
+<div><label for="e-area">Works from / area</label><input id="e-area" name="area" value="{{ prof.area or '' }}" placeholder="e.g. Nadi depot · Nadi, Denarau, Lautoka"></div>
+</div></div>
+
+<div class="card"><h3>Details</h3><div class="fields">
+<div><label for="e-em">Emergency contact</label><input id="e-em" name="emergency" value="{{ prof.emergency or '' }}" placeholder="Name, relationship, phone"></div>
+<div><label for="e-st">Started</label><input id="e-st" name="started" value="{{ prof.started or '' }}" placeholder="e.g. March 2021"></div>
+<div class="wide"><label for="e-notes">Notes</label><textarea id="e-notes" name="notes" rows="3">{{ prof.notes or '' }}</textarea></div>
+</div></div>
+<p><button class="btn pri">{{ 'Add technician' if new else 'Save' }}</button> <a class="btn" href="{{ url_for('jobs.person', rid=r.id) if r else url_for('jobs.team') }}">Cancel</a></p>
+</form>
+{% endblock %}

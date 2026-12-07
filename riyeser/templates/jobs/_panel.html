@@ -1,7 +1,7 @@
 {# Book a job: the panel (riyeser/views/book_job.py). Slides in from the right over the invoice or Home; on a phone it
    fills the screen. riyeser/static/book_job.js sends it and keeps what was typed if the time isn't free. #}
 <form class="bj-form" id="bj-form" action="{{ url_for('jobs.book') }}" method="post" novalidate
-      data-customer="{{ url_for('jobs.customer') }}" aria-labelledby="bj-title">
+      data-customer="{{ url_for('jobs.customer') }}" data-free="{{ url_for('jobs.free') }}" aria-labelledby="bj-title">
 <input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="_once" value="{{ token }}">
 <div class="bj-head">
   <button type="button" class="bj-back" data-bj-close aria-label="Back">←</button>
@@ -43,7 +43,8 @@
   {% if staff|length > 1 %}<option value="any">Anyone free</option>{% endif %}
   {% for r in staff %}<option value="{{ r.id }}" {{ 'selected' if pre.who == r.id }}>{{ r.name }}</option>{% endfor %}
 </select>
-{% if not staff %}<p class="bj-hint">Add your team in Riyeser Bookings (Team) to assign technicians.</p>{% endif %}
+<div class="bj-avail" id="bj-avail" aria-live="polite" hidden></div>
+{% if not staff %}<p class="bj-hint">Add your team in <a href="{{ url_for('jobs.team') }}">Setup › Team</a> to assign technicians.</p>{% endif %}
 <label for="bj-notes">Job notes</label>
 <textarea id="bj-notes" name="notes" rows="4" maxlength="2000" placeholder="What needs doing, access, parts to bring">{{ pre.notes }}</textarea>
 </div>
