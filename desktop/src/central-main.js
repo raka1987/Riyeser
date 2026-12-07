@@ -855,7 +855,7 @@ function registerIpc() {
   handle('company:create', async (profile, yourName) => origin('created')(await on.createCompany(profile || {}, yourName)));
   // After signing in with a Riyeser account: link to its business (one), let them pick (several), or the details form (none)
   const linked = (r) => { if (r && r.company && win && !win.isDestroyed()) win.webContents.send('licence-changed', true); return r; };
-  handle('company:afterSignIn', async () => { const r = linked(await on.afterSignIn()); if (r && r.status === 'linked') origin('joined')(r); return r; });
+  handle('company:afterSignIn', async () => { const r = linked(await on.afterSignIn({ askFirst: true })); if (r && r.status === 'linked') origin('joined')(r); return r; });
   handle('company:link', async (ws) => origin('joined')(linked({ status: 'linked', ...(await on.linkBusiness(String(ws || ''))) })));
   handle('company:details', async (f) => { const profile = online.detailsToProfile(f || {}); return origin('created')(await on.createCompany(profile, String((f || {}).your_name || '').trim())); });
   handle('company:join', async (code, yourName, note) => { const r = await on.requestJoin(code, yourName, note); if (r && r.status === 'approved') origin('joined')(r); return r; });

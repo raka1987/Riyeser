@@ -137,6 +137,7 @@ async function findBusiness() {
   try {
     const r = await bridge.call('company:afterSignIn'); await coLoad();
     if (r.status === 'linked') return CO.first && FRun() ? FRun().afterLinked(r) : showWelcome(r);
+    if (r.status === 'confirm') return showConfirmPc(r.business, r.email);
     if (r.status === 'choose') { CO.list = r.businesses; return showPick(); }
     CO.details = r.details || {}; CO.last = null; return showNewForm();
   } catch (e) { CO.err = e.message; return showChoice(); }
@@ -150,6 +151,17 @@ function showWelcome(r) {
     <div class="wrow"><button class="btn" data-w="done">Start using Riyeser</button></div>`);
 }
 
+// A PC not linked to a business yet (owner, 7 Dec 2026): whoever signs in first claims it and its books, so ask first.
+const pcLinked = () => !!(CO.state && CO.state.company && CO.state.company.mode === 'online' && CO.state.company.workspace_id);
+function showConfirmPc(b, email) {
+  CO.screen = 'confirmpc'; CO.confirmB = b; CO.confirmEmail = email || (CO.state && CO.state.signedIn) || '';
+  const boss = b.role === 'owner' || b.role === 'admin';
+  wiz(`<h1>Whose PC is this?</h1>
+    <p class="wsub">This PC and its books will belong to <b>${esc(b.name || 'this business')}</b>, and <b>${esc(CO.confirmEmail)}</b> becomes ${boss ? 'its administrator' : 'one of its users'}.</p>
+    <p class="wnote">Is this the customer's own Riyeser account? If you're setting this PC up for someone else, sign in with their account, not yours.</p>
+    <div class="wrow"><button type="button" class="btn s" data-w="pc-no">No, sign in with a different account</button>
+      <button type="button" class="btn" data-w="pc-yes" data-ws="${esc(b.workspace_id)}">Yes, link this PC to ${esc(b.name || 'this business')}</button></div>`);
+}
 function showPick() {
   CO.screen = 'pick';
   wiz(`<h1>Which business is this PC for?</h1><p class="wsub">Your Riyeser account belongs to more than one. You can change it later under <b>Your account</b>.</p>
@@ -240,9 +252,9 @@ function showLocal() {
 // "Sign out" on the Company page: asked first, then the business is put away on this PC (renamed, never deleted).
 async function signOut() {
   const c = (CO.state && CO.state.company) || {};
-  const ok = await window.RiyeserCentralDemo.askConfirm({ title: 'Sign out of Riyeser on this PC?',
-    body: `This PC stops showing ${c.name || 'your business'} and its Company ID until someone signs in again. Your books and files on this PC aren't touched.`,
-    ok: 'Sign out', cancel: 'Cancel' });
+  const ok = await window.RiyeserCentralDemo.askConfirm({ title: `Unlink this PC from ${c.name || 'your business'}?`,
+    body: `You're signed out, and this PC stops belonging to ${c.name || 'your business'} until someone signs in again (use the customer's own account if it's theirs). Your books and files on this PC aren't touched.`,
+    ok: 'Unlink and sign out', cancel: 'Cancel' });
   if (!ok) return;
   clearInterval(CO.poll); CO.poll = null; CO.list = null; CO.details = null; CO.last = null;
   await bridge.call('company:signOut');
@@ -261,6 +273,7 @@ function rerender() {
   if (s === 'account') return showAccount(CO.mode);
   if (s === 'newform') return showNewForm();
   if (s === 'pick') return showPick();
+  if (s === 'confirmpc' && CO.confirmB) return showConfirmPc(CO.confirmB, CO.confirmEmail);
   if (s === 'finding') return showChoice();
   if (s === 'joinform') return showJoinForm();
   if (s === 'local') return showLocal();
@@ -291,7 +304,10 @@ document.addEventListener('click', (e) => {
   const a = b.dataset.w;
   if (a === 'signin' || a === 'join') { CO.create = false; CO.fromCompany = false; return showAccount(a); }
   if (a === 'signup') { CO.create = true; CO.fromCompany = false; return showAccount('signin'); }
-  if (a === 'pick') return run(async () => { const r = await bridge.call('company:link', b.dataset.ws); await coLoad(); if (CO.first && FRun()) return FRun().afterLinked(r); showWelcome(r); });
+  if (a === 'pick' && !pcLinked()) { const pb = (CO.list || []).find((x) => x.workspace_id === b.dataset.ws); if (pb) return showConfirmPc(pb); }
+  if (a === 'pc-no') return run(async () => { await bridge.call('company:signOut'); await coLoad(); CO.confirmB = null; showAccount('signin');
+    toast('Nothing was linked. Sign in with the Riyeser account of the business this PC is for.'); });
+  if (a === 'pick' || a === 'pc-yes') return run(async () => { const r = await bridge.call('company:link', b.dataset.ws); await coLoad(); if (CO.first && FRun()) return FRun().afterLinked(r); showWelcome(r); });
   if (a === 'local') return showLocal();
   if (a === 'try') return showTry();
   if (a === 'try-skip') { CO.tryName = ''; return run(() => tryStart('')); }
@@ -394,7 +410,7 @@ function renderCompany() {
       ${c.mode === 'online' && !s.signedIn ? '<p class="wnote">You\'re not signed in on this PC any more. Sign in again to keep your plan and team up to date.</p>' : ''}
       <div class="row">${c.mode !== 'online' ? '<button class="btn" data-w="link">Sign in with your Riyeser account</button><button class="btn s" data-w="local">Edit details</button>' : ''}
         ${c.mode === 'online' && !s.signedIn ? '<button class="btn" data-w="link">Sign in again</button>' : ''}
-        ${s.signedIn ? '<button class="btn s" data-w="signout">Sign out</button>' : ''}<button class="btn s" data-w="restart">Use a different company</button></div>
+        ${s.signedIn ? `<button class="btn s" data-w="signout">Unlink this PC from ${esc((s.company && s.company.name) || 'this business')}</button>` : ''}<button class="btn s" data-w="restart">Use a different company</button></div>
       <p class="lbl">Changing company never deletes anything: your books, files and settings on this PC stay where they are.</p>
     </div>`;
 }
