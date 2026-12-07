@@ -172,7 +172,7 @@ export const FEATURES = [
   ['link', 'Channels, private chats and direct messages', 'available', ['win', 'web', 'phone'], 'online', 'Riyeser Link Chat', 'website/team/team.js; team-chat.sql'],
   ['link', 'Files shared in chat (20 GB per business, up to 25 MB a file)', 'available', ['win', 'web', 'phone'], 'online', 'Riyeser Link Chat', 'website/prices.mjs STORAGE_GB'],
   ['link', 'Voice and video calls, desk phones and phone numbers', 'no', [], 'online', '—', 'switched off for now (owner, 3 Dec 2026)'],
-  ['link', 'Website connections: API keys, booking page and webhooks (Management → Connections)', 'beta', ['web'], 'online', 'Riyeser Link Chat admins', 'website/team/team.js; supabase/functions/api'],
+  ['link', 'Website connections: API keys, booking page and webhooks (Riyeser home → Account → Website connections)', 'beta', ['web'], 'online', 'owners and admins (Riyeser home)', 'website/team/team.js; supabase/functions/api'],
   // Payroll
   ['payroll', 'Weekly roster, published to staff (screen, print, WhatsApp / SMS text to copy)', 'available', W, 'offline', 'Payroll', 'module/payroll roster.js'],
   ['payroll', 'Time clock with a 4-digit PIN, timesheets and approval', 'available', W, 'offline', 'Payroll', 'module/payroll server.js, payweek.js'],

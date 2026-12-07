@@ -32,9 +32,11 @@ async function unlocked() {
   return { a, f };
 }
 
-test('People: Add a person, Copy Company ID, a Programs column and the Join codes tab', () => {
+test('People: Email an invitation, Make a join code, Copy Company ID, a Programs column and the Join codes tab', () => {
   const m = CC.sample(); const html = CC.render(m, owner, { sec: 'people', tab: 'everyone' });
-  assert.match(html, /data-cc-act="person-add"[^>]*>[\s\S]*?Add a person/);
+  // 3 Dec 2026: the two ways to add someone are their own buttons, each opening Add a person with that way ticked
+  assert.match(html, /data-cc-act="person-add" data-how="email"[^>]*>[\s\S]*?Email an invitation/);
+  assert.match(html, /data-cc-act="person-add" data-how="code"[^>]*>[\s\S]*?Make a join code/);
   assert.match(html, /Copy Company ID/);
   assert.match(html, /<th class="cc-hide-s">Programs<\/th>/);
   assert.match(html, /data-cc-tab="codes">Invitations &amp; codes <i class="cc-cnt">1<\/i>/, 'one code waiting');

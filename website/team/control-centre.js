@@ -98,7 +98,9 @@
   // Riyeser Link Chat's Management (ctx.chat, owner 3 Dec 2026) is only about the chat: people, joining, branches,
   // security and the business's details. Plans, billing, programs and PCs are in Riyeser home and Riyeser Central.
   const CHAT_SECTIONS = ['overview', 'shops', 'people', 'communications', 'security', 'settings'];   // Shops: only for a business with shops (ctx.shops)
-  const CHAT_HIDDEN_TABS = ['settings:online'];   // Users & licences stays: who may use what, and the users each plan has
+  const CHAT_HIDDEN_TABS = ['settings:online'];
+  // Riyeser Link Chat while the phones are off: team chat only, so no extensions, branch numbers or calls between sites
+  const chatOnly = (ctx) => !!ctx.chat && !COMMS_ON;   // Users & licences stays: who may use what, and the users each plan has
   /** The menu for this person: staff get nothing; only the owner gets Billing; a PC on its own has no business sections. */
   /**
    * Someone who isn't the owner or an admin, but whom People → Access lets see takings and reports (an area manager,
@@ -119,7 +121,9 @@
   function tabsOf(sec, ctx = {}, mode = 'full') {
     if (!ctx.admin && ctx.viewer && sec === 'people') return [{ id: 'access', label: 'Access', planned: false, fullOnly: false, need: '' }];
     return sectionOf(sec).tabs.map(([id, label, isPlanned, fullOnly, need]) => ({ id, label, planned: !!isPlanned, fullOnly: !!fullOnly, need: need || '' }))
-      .filter((t) => (!t.fullOnly || mode === 'full') && (t.need !== 'pc' || ctx.host === 'central') && (t.need !== 'biz' || ctx.biz) && !(ctx.chat && CHAT_HIDDEN_TABS.includes(`${sec}:${t.id}`)));
+      .filter((t) => (!t.fullOnly || mode === 'full') && (t.need !== 'pc' || ctx.host === 'central') && (t.need !== 'biz' || ctx.biz) && !(ctx.chat && CHAT_HIDDEN_TABS.includes(`${sec}:${t.id}`)))
+      .filter((t) => !(ctx.chat && t.planned))   // nothing "Planned" in the chat: only what works today
+      .map((t) => (chatOnly(ctx) && sec === 'settings' && t.id === 'branches' ? { ...t, label: 'Branches' } : t));
   }
   /** Sections that can't be shown right now because they need Riyeser online. */
   function needConnection(ctx = {}) { return ctx.online || ctx.loading ? [] : sections(ctx).filter((s) => s.need === 'online').map((s) => s.label); }
@@ -415,19 +419,19 @@
     const q = String(state.q || '').trim().toLowerCase(); const br = state.branch || ''; const role = state.role || '';
     const list = model.people.filter((p) => (!q || `${p.name} ${p.ext || ''} ${p.email || ''}`.toLowerCase().includes(q))
       && (!br || ((model.branches || []).find((b) => b.id === br) || { people: [] }).people.includes(p.id)) && (!role || (role === 'admin' ? p.role !== 'member' : p.job === role && p.role === 'member')));
-    const full = mode === 'full'; const acc = model.access;
+    const full = mode === 'full'; const acc = model.access; const showExt = !chatOnly(ctx);
     return `${head}${tabs}
       <div class="cc-fbar"><label class="cc-find">${ic('search')}<input type="search" data-cc-filter="q" value="${esc(state.q || '')}" placeholder="Search people" aria-label="Search people" autocomplete="off"></label>
         ${full && (model.branches || []).length ? `<select data-cc-filter="branch" aria-label="Branch"><option value="">All branches</option>${model.branches.map((b) => `<option value="${esc(b.id)}"${b.id === br ? ' selected' : ''}>${esc(b.name)}</option>`).join('')}</select>` : ''}
         <select data-cc-filter="role" aria-label="Job role"><option value="">All job roles</option><option value="admin"${role === 'admin' ? ' selected' : ''}>Owner and admins</option>${JOBS.map(([k, l]) => `<option value="${k}"${role === k ? ' selected' : ''}>${l}</option>`).join('')}</select>
         <span class="cc-fcnt" aria-live="polite">Showing ${list.length} of ${model.people.length}</span></div>
-      <div class="cc-panel cc-tblwrap"><table class="cc-tbl cc-ppl"><thead><tr><th>Person</th>${full ? '<th class="cc-hide-s">Branch</th>' : ''}<th class="cc-hide-s">Job role</th><th>Access</th>${acc ? '<th class="cc-hide-s">Programs</th>' : ''}<th class="cc-hide-s">Extension</th><th><span class="cc-sr">Manage</span></th></tr></thead><tbody>
+      <div class="cc-panel cc-tblwrap"><table class="cc-tbl cc-ppl"><thead><tr><th>Person</th>${full ? '<th class="cc-hide-s">Branch</th>' : ''}<th class="cc-hide-s">Job role</th><th>Access</th>${acc ? '<th class="cc-hide-s">Programs</th>' : ''}${showExt ? '<th class="cc-hide-s">Extension</th>' : ''}<th><span class="cc-sr">Manage</span></th></tr></thead><tbody>
         ${list.map((p, i) => `<tr><td><span class="cc-cell">${avatar(p.name, i)}<span><b>${esc(p.name)}${p.id === (model.me || {}).id ? ' <i class="cc-you">you</i>' : ''}</b><small class="cc-show-s">${esc([p.role === 'owner' ? 'Owner' : jobName(p.job), full ? branchNames(p, model.branches).join(', ') : ''].filter(Boolean).join(' · '))}</small></span></span></td>
           ${full ? `<td class="cc-hide-s">${esc(branchNames(p, model.branches).join(', ') || '—')}</td>` : ''}<td class="cc-hide-s">${esc(p.role === 'owner' ? 'Owner' : jobName(p.job))}</td>
-          <td>${p.role === 'member' ? pill('Staff') : pill(accessName(p), 'acc')}</td>${acc ? `<td class="cc-hide-s">${progsCell(p, acc[p.id])}</td>` : ''}<td class="cc-hide-s">${esc(p.ext || '—')}</td>
+          <td>${p.role === 'member' ? pill('Staff') : pill(accessName(p), 'acc')}</td>${acc ? `<td class="cc-hide-s">${progsCell(p, acc[p.id])}</td>` : ''}${showExt ? `<td class="cc-hide-s">${esc(p.ext || '—')}</td>` : ''}
           <td class="cc-r"><button type="button" class="cc-lnk" data-cc-person="${esc(p.id)}" aria-label="Manage ${esc(p.name)}">Manage</button></td></tr>`).join('') || `<tr><td colspan="7">${empty('Nobody matches', 'Clear the search or the filters.')}</td></tr>`}
       </tbody></table></div>
-      ${acc ? note('<b>Add a person</b> makes a one-time join code with their programs and access already set. They type it in Riyeser Central or at riyeser.com/link, and you approve their request under <b>Join requests</b>: they’re in with what the code says. <b>Manage</b> changes anything later, in one place.')
+      ${acc ? note(model.invites ? '<b>Email an invitation</b> or <b>Make a join code</b> sets up their programs and access first. An invitation link lets them straight in; with a join code, you approve their request under <b>Join requests</b> and they’re in with what the code says. <b>Manage</b> changes anything later, in one place.' : '<b>Add a person</b> makes a one-time join code with their programs and access already set. They type it in Riyeser Central or at riyeser.com/link, and you approve their request under <b>Join requests</b>: they’re in with what the code says. <b>Manage</b> changes anything later, in one place.')
         : note('Job roles are <b>labels for now</b>: they say what someone’s job is, and the programs don’t check them yet. What works today is <b>Owner</b>, <b>Admin</b> and <b>Staff</b>, and which branches a person is in. Who has two-step sign-in on, person by person, is ' + planned() + '.')}`;
   }
   const progsCell = (p, a) => (p.role === 'owner' ? 'Everything' : !a || !a.programs ? 'Every program' : a.programs.length ? `<span class="cc-chips-s">${a.programs.slice(0, 5).map((id) => chip((PERSON_PROGS.find((x) => x[0] === id) || [])[2] || id)).join('')}${a.programs.length > 5 ? ` +${a.programs.length - 5}` : ''}</span>` : 'None');
@@ -476,7 +480,7 @@
           <label class="cc-check sm"><input type="radio" name="how" value="code"${v.how === 'code' ? ' checked' : ''}><span><b>Make a join code to give them</b><small>For someone without email: print it or read it out.</small></span></label>
           <label class="cc-f" data-cc-email${v.how === 'code' ? ' style="display:none"' : ''}><span>Their email</span><input name="email" type="email" maxlength="254" autocomplete="off" inputmode="email" value="${esc(v.email || '')}" placeholder="ana@example.com"></label></fieldset>
           ${seatWarn(model, ctx)}` : ''}
-        <label class="cc-check"><input type="checkbox" name="admin"${ctx.owner ? '' : ' disabled'}><span><b>Admin</b><small>Can open the Control centre and change people, branches, PCs and phones. Never billing. ${ctx.owner ? 'For your IT person.' : 'Only the owner can make someone an admin.'}</small></span></label>
+        <label class="cc-check"><input type="checkbox" name="admin"${ctx.owner ? '' : ' disabled'}><span><b>Admin</b><small>Can open the Control centre and change people, branches${COMMS_ON ? ', PCs and phones' : ' and PCs'}. Never billing. ${ctx.owner ? 'For your IT person.' : 'Only the owner can make someone an admin.'}</small></span></label>
         ${(model.branches || []).length ? `<fieldset class="cc-fs"><legend>Branches</legend>${model.branches.map((b) => `<label class="cc-check sm"><input type="checkbox" name="br" value="${esc(b.id)}"><span>${esc(b.name)}</span></label>`).join('')}</fieldset>` : ''}
         ${accessFields(null, v.job || 'staff')}
         <label class="cc-f cc-ext"><span>Phone extension <small>(optional: only if they use the office phones)</small></span><input name="ext" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="For example 105"></label>
@@ -541,7 +545,7 @@
       <div class="cc-g2">
         <form class="cc-panel cc-form" data-cc-form="person" data-id="${esc(p.id)}"><h2 class="cc-pt"><span>Job and access</span></h2>
           ${owner ? '<p class="cc-p">The owner can do everything, and can’t be made an admin or staff here.</p>' : `<label class="cc-f"><span>Job role</span><select name="job">${JOBS.map(([k, l]) => `<option value="${k}"${k === p.job ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
-          <label class="cc-check"><input type="checkbox" name="admin"${p.role === 'admin' ? ' checked' : ''}${ctx.owner ? '' : ' disabled'}><span><b>Admin</b><small>Can open the Control centre and change people, branches, PCs and phones. Never billing. ${ctx.owner ? 'For the owner’s IT person.' : 'Only the owner can change this.'}</small></span></label>`}
+          <label class="cc-check"><input type="checkbox" name="admin"${p.role === 'admin' ? ' checked' : ''}${ctx.owner ? '' : ' disabled'}><span><b>Admin</b><small>Can open the Control centre and change people, branches${COMMS_ON ? ', PCs and phones' : ' and PCs'}. Never billing. ${ctx.owner ? 'For the owner’s IT person.' : 'Only the owner can change this.'}</small></span></label>`}
           ${(model.branches || []).length ? `<fieldset class="cc-fs"><legend>Branches</legend>${model.branches.map((b) => `<label class="cc-check sm"><input type="checkbox" name="br" value="${esc(b.id)}"${mine.includes(b.id) ? ' checked' : ''}><span>${esc(b.name)}</span></label>`).join('')}</fieldset>` : ''}
           <div class="cc-frow">${canRemove ? btn('Remove from the business', `data-cc-act="person-remove" data-id="${esc(p.id)}" data-name="${esc(p.name)}"`, 'danger') : ''}<span class="cc-grow"></span><button class="cc-btn">Save</button></div></form>
         ${!a ? panel('What this person can do', `${note('<b>Job roles are labels for now.</b> Choosing “Bookkeeper” or “Sales” doesn’t yet change what the person can open or do inside a program. Today everyone who can open a program can use all of it.')}
@@ -952,7 +956,7 @@
   // ---------------------------------------------------------------- Settings
   function settings(model, ctx, state) {
     const mode = modeOf(model, ctx); const tabs0 = tabsOf('settings', ctx, mode); const tab = tabs0.some((t) => t.id === state.tab) ? state.tab : tabs0[0].id;
-    const head = headHtml('Settings', ctx.biz ? 'Your organisation, its branches, and this PC' : 'This PC');
+    const head = headHtml('Settings', chatOnly(ctx) ? 'Your organisation and its branches' : ctx.biz ? 'Your organisation, its branches, and this PC' : 'This PC');
     const tabs = tabsHtml('settings', tab, ctx, mode); const biz = model.business || {};
     if (tab === 'organisation') {
       const kv = (k, v) => `<div class="cc-kv"><span>${esc(k)}</span><b>${esc(v || '—')}</b></div>`;
@@ -961,6 +965,11 @@
           <div class="cc-frow">${ctx.host === 'central' ? btn('Change in Your account', 'data-view="company"', 's') : btn('Change the details', 'data-cc-act="tool" data-tool="company"', 's')}</div>`)}
         ${panel('Company ID', biz.code ? `<div class="cc-code"><span>${esc(biz.code)}</span>${btn('Copy', `data-cc-act="copy" data-text="${esc(biz.code)}"`, 'sm')}</div><p class="cc-p cc-meta">Staff and other PCs join with this Company ID (or a branch code). An owner or admin approves each one.</p>` : empty('Needs a connection'))}
       </div>${note(`Logo and colours, and program defaults pushed to every PC (tax codes, invoice numbers, receipts), are ${planned()}. They are still set inside each program.`)}`;
+    }
+    if (tab === 'branches' && chatOnly(ctx)) {
+      const br = model.branches; const names = Object.fromEntries((model.people || []).map((p) => [p.id, p.name]));
+      return `${head}${tabs}${panel('Branches', br ? (br.length ? `<div class="cc-tblwrap"><table class="cc-tbl"><thead><tr><th>Branch</th><th>People</th></tr></thead><tbody>${br.map((b) => `<tr><td><b>${esc(b.name)}</b></td><td>${esc((b.people || []).map((u) => names[u] || '').filter(Boolean).join(', ') || '—')}</td></tr>`).join('')}</tbody></table></div>` : empty('No branches', 'Everyone is in one place.')) : empty('Needs a connection'),
+        { right: btn('Branches and join codes', 'data-cc-act="tool" data-tool="branches"', 'sm s') })}`;
     }
     if (tab === 'branches') {
       const br = model.branches; const relay = model.comms && model.comms.relay;
