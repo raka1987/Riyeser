@@ -99,6 +99,15 @@ const go = (pg, s, t) => pg.evaluate(([s, t]) => window.RiyeserCentralHome.contr
     check(/The Control centre is locked/.test(await pg.textContent('#cclockv')), `${tag}: the lock says so`);
     check(!(await pg.$('#ccbody h1')), `${tag}: nothing is drawn behind the lock`);
     if (out) await pg.screenshot({ path: path.join(out, `ui-locked-${tag}.png`) });
+    // owner, 7 Dec 2026: switching to another window while typing (Central refreshes when it gets the focus back, and
+    // every 5 minutes) wiped what was typed on the lock
+    const email0 = await pg.inputValue('#admunf [name=email]');
+    await pg.fill('#admunf [name=email]', 'typed@sampletrading.example'); await pg.fill('#admunf [name=password]', 'half-typ');
+    await pg.evaluate(() => document.activeElement.blur());
+    await pg.evaluate(() => window.dispatchEvent(new Event('focus'))); await pg.waitForTimeout(400);
+    check(await pg.inputValue('#admunf [name=email]') === 'typed@sampletrading.example' && await pg.inputValue('#admunf [name=password]') === 'half-typ',
+      `${tag}: coming back to the window keeps the email and password being typed`);
+    await pg.fill('#admunf [name=email]', email0); await pg.fill('#admunf [name=password]', '');
     await pg.fill('#admunf [name=password]', 'pw'); await pg.click('#admunf .btn:not(.s)'); await pg.waitForSelector('#admcode');
     await pg.fill('#admcode', '000000'); await pg.click('#admcodef .btn:not(.s)'); await pg.waitForSelector('#cclockv .werr');
     check(await pg.isHidden('#ccroot'), `${tag}: a wrong code opens nothing`);
