@@ -2,19 +2,21 @@
 {% from "_macros.html" import account_select %}
 {% block content %}
 <div class="head"><div><h1>{{ item.sku }} {{ item.name }}</h1><p class="sub">{{ item.description or '' }}</p></div>
-<div class="actions"><a class="btn" href="{{ url_for('inventory.edit', iid=item.id) }}">Edit</a></div></div>
+<div class="actions">{% if item.is_inventoried and product.stock_here %}<a class="btn pri" href="#adjust">Adjust stock</a>{% endif %}<a class="btn" href="{{ url_for('inventory.edit', iid=item.id) }}">Edit</a></div></div>
 <div class="grid g4">
 <div class="card kpi"><div class="lbl">On hand</div><div class="val">{{ '%g'|format(item.qty_on_hand) if item.is_inventoried else '—' }}</div></div>
 {% if sees_admin_fields() %}<div class="card kpi"><div class="lbl">Average cost</div><div class="val">{{ item.avg_cost|money if item.is_inventoried else '—' }}</div></div>{% endif %}
 <div class="card kpi"><div class="lbl">Sell price</div><div class="val">{{ item.sell_price|money }}</div></div>
 <div class="card kpi"><div class="lbl">Sold (all time)</div><div class="val">{{ sales.v|money }}</div><div class="note">{{ '%g'|format(sales.q) }} units</div></div></div>
 {% if item.is_inventoried %}
-{% if product.stock_here %}<div class="card"><h3>Adjust inventory</h3><form method="post" action="{{ url_for('inventory.adjust', iid=item.id) }}" class="fields">
+{% if product.stock_here %}<div class="card" id="adjust"><h3>Adjust stock on hand</h3><p class="muted" style="margin:0 0 8px;font-size:13px">Add or take away stock (for example +10 delivered, −2 damaged). To set the exact count, use a <a href="{{ url_for('inventory.count') }}">stocktake</a>.</p><form method="post" action="{{ url_for('inventory.adjust', iid=item.id) }}" class="fields">
 <div><label>Date</label><input type="date" name="date" value="{{ today() }}"></div><div><label>Qty change (+/-)</label><input name="qty" required></div>
 {% if sees_admin_fields() %}<div><label>Unit cost (for increases)</label><input name="unit_cost" placeholder="{{ item.avg_cost|cents }}"></div>{% endif %}
 <div><label>Adjustment account</label>{{ account_select('account_id', accounts) }}</div>
 <div><label>Memo</label><input name="memo" placeholder="Damaged stock"></div><div><label>&nbsp;</label><button class="btn pri">Post adjustment</button></div></form></div>{% endif %}
 <h2>Stock movements</h2>
 <div class="tbl"><table><tr><th>Date</th><th>Source</th><th>Memo</th><th class="n">Qty</th>{% if sees_admin_fields() %}<th class="n">Unit cost</th><th class="n">Value</th>{% endif %}</tr>
-{% for m in moves %}<tr><td>{{ m.date }}</td><td><span class="badge">{{ m.source_type }}</span></td><td>{{ m.memo or '' }}</td><td class="n">{{ '%+g'|format(m.qty) }}</td>{% if sees_admin_fields() %}<td class="n">{{ m.unit_cost|money }}</td><td class="n">{{ (m.qty*m.unit_cost)|money }}</td>{% endif %}</tr>{% endfor %}</table></div>{% endif %}
+{% for m in moves %}<tr><td>{{ m.date }}</td><td><span class="badge">{{ m.source_type }}</span></td><td>{{ m.memo or '' }}</td><td class="n">{{ '%+g'|format(m.qty) }}</td>{% if sees_admin_fields() %}<td class="n">{{ m.unit_cost|money }}</td><td class="n">{{ (m.qty*m.unit_cost)|money }}</td>{% endif %}</tr>{% endfor %}</table></div>
+{% elif product.stock_here and not item.has_variants %}<div class="card" id="adjust"><h3>Stock isn't counted for this product</h3><p class="muted" style="margin:0 0 10px">Its stock on hand isn't tracked, so it doesn't show here or on the till. To count it, edit the product, tick <b>I inventory this item</b>, save, then add the stock you have with a stocktake.</p>
+<a class="btn" href="{{ url_for('inventory.edit', iid=item.id) }}">Start counting its stock</a></div>{% endif %}
 {% endblock %}

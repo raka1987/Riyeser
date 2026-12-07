@@ -197,6 +197,10 @@ def own_user(db, x, b, pw_hash, default_perms=None):
     if not u:
         u = db.execute("SELECT * FROM users WHERE riyeser_person IS NULL AND lower(trim(COALESCE(email,'')))=?", (email,)).fetchone()
     pw = pw_hash
+    if u and x.get("pw_same"):   # the same password as saved here: keep it, so other programs stay signed in
+        from .views.auth import pw_mark
+        if pw_mark(u["password_hash"]) in x["pw_same"]:
+            pw = u["password_hash"]
     if u:
         db.execute("UPDATE users SET riyeser_person=?, email=?, password_hash=?, full_name=COALESCE(NULLIF(full_name,''), ?),"
                    " active=1 WHERE id=?", (x["uid"], email, pw, b["display_name"] or None, u["id"]))

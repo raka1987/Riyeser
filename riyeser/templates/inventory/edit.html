@@ -15,7 +15,8 @@
 <label class="check"><input type="checkbox" name="is_sold" value="1" {{ 'checked' if not item or (vf.sold if vf else item.is_sold) }}> I sell this item</label>
 <label class="check"><input type="checkbox" name="is_bought" value="1" {{ 'checked' if not item or (vf.bought if vf else item.is_bought) }}> I buy this item</label>
 {% if vf %}<p class="muted" style="margin:0;font-size:13px">{{ 'Its variants track quantity and cost.' if vf.stock else "Its variants don't track stock." }}</p>{% else %}
-<label class="check"><input type="checkbox" name="is_inventoried" value="1" {{ 'checked' if item and item.is_inventoried }}> I inventory this item (track quantity &amp; cost)</label>{% endif %}
+{# a new product in Riyeser POS tracks stock unless unticked: almost everything a shop sells is on the shelf #}
+<label class="check"><input type="checkbox" name="is_inventoried" value="1" {{ 'checked' if (item and item.is_inventoried) or (not item and product.key == 'pos') }}> I inventory this item (track quantity &amp; cost)</label>{% endif %}
 <label for="item-barcodes">Barcodes <small>(one or more, separated by commas)</small></label><input id="item-barcodes" name="barcodes" value="{{ item.barcodes or '' if item else prefill_barcode or '' }}">
 {% set an = '' if not item or item.allow_negative is none else item.allow_negative|string %}
 <label for="item-neg">Selling below zero{% if g.user.role != 'admin' %} <small>(only an administrator can change this)</small>{% endif %}</label>

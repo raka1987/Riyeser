@@ -28,7 +28,7 @@ ACCOUNTS = {
     "other@biz.test": {"pw": "otherpass1", "id": "u-other", "name": "Someone Else", "member": [(BIZ2, "owner")]},
 }
 CALLS = []
-STATE = {"down": False}
+STATE = {"down": False, "two_step_off": False}
 
 
 def jwt(o):
@@ -83,9 +83,11 @@ class FakeOnline(BaseHTTPRequestHandler):
             if b.get("code") != "246810":
                 return self._send(422, {"msg": "Invalid TOTP code entered"})
             return self._send(200, {"access_token": jwt({"sub": who["sub"], "aal": "aal2"})})
+        if u.path == "/rest/v1/rpc/two_step_required":   # the customers' two-step switch (owner, 7 Dec 2026)
+            return self._send(200, not STATE["two_step_off"]) if STATE["two_step_off"] else self._send(404, {"message": "not found"})
         if not acct:
             return self._send(401, {"message": "JWT expired"})
-        if acct.get("factor") and who.get("aal") != "aal2":
+        if acct.get("factor") and who.get("aal") != "aal2" and not STATE["two_step_off"]:
             return self._send(200, [])   # row rules: nothing until the two-step code
         if u.path == "/rest/v1/members" and "user_id" in q:
             return self._send(200, [{"role": r, "job_role": "", "display_name": acct["name"], "workspaces": w} for w, r in acct["member"]])
@@ -116,6 +118,7 @@ def env(monkeypatch, online_url):
     monkeypatch.setenv("RIYESER_ONLINE_URL", online_url)
     monkeypatch.setenv("RIYESER_ONLINE_KEY", "test-key")
     STATE["down"] = False
+    STATE["two_step_off"] = False
     CALLS.clear()
 
 
@@ -217,6 +220,25 @@ def test_two_step_code_is_needed(tmp_path):
     assert c.post("/account/code", data={"code": "111111"}).status_code == 401
     r = confirmed(c, c.post("/account/code", data={"code": "246810"}))
     assert r.status_code == 302 and users(app)["mfa@biz.test"]["role"] == "admin"
+
+
+def test_two_step_off_for_customers_no_code_asked(tmp_path):
+    # owner, 7 Dec 2026: Riyeser's switch says customers' two-step sign-in is off -> the password is enough, even with an app
+    STATE["two_step_off"] = True
+    app = make_app(tmp_path)
+    c = app.test_client()
+    r = sign_in(c, "mfa@biz.test", "mfapass123")
+    assert r.status_code == 302 and "/login" not in r.headers["Location"]
+    assert users(app)["mfa@biz.test"]["role"] == "admin"
+    assert not any(p.startswith("/auth/v1/factors/") for p, _ in CALLS), "no code challenge"
+
+
+def test_two_step_owner_reset_needs_no_code_when_off():
+    STATE["two_step_off"] = True
+    x = pr.owner_sign_in("mfa@biz.test", "mfapass123")
+    assert x["factor_id"] is None
+    STATE["two_step_off"] = False
+    assert pr.owner_sign_in("mfa@biz.test", "mfapass123")["factor_id"] == "f-1", "switch on (or no answer): the code again"
 
 
 # ---------------------------------------------------------------- offline
@@ -338,3 +360,36 @@ def test_a_linked_pc_never_asks_again(tmp_path):
     assert sign_in(app.test_client(), "owner@biz.test", "ownerpass1").status_code == 302
     r = app.test_client().post("/login", data={"username": "cashier@biz.test", "password": "cashpass12"})
     assert r.status_code == 302 and "Whose PC" not in r.get_data(as_text=True)
+
+
+# ---------------------------------------------------------------- one person, several programs on the same books
+def test_signing_in_to_another_program_keeps_this_one_signed_in(tmp_path):
+    """POS and Accounting share the company file. Signing in to Accounting with the same Riyeser account (same
+    password) must not sign the person out of POS (owner, 7 Dec 2026: "go back to POS, it logs you out")."""
+    pos = make_app(tmp_path)
+    acc = create_app({"TESTING": True, "DATABASE": str(tmp_path / "c.db"), "LOCAL_RESET": True})
+    till, books = pos.test_client(), acc.test_client()
+    assert sign_in(till, "owner@biz.test", "ownerpass1").status_code == 302
+    assert till.get("/").status_code == 200
+    saved = users(pos)["owner@biz.test"]["password_hash"]
+    assert sign_in(books, "owner@biz.test", "ownerpass1").status_code == 302
+    assert books.get("/").status_code == 200
+    assert users(pos)["owner@biz.test"]["password_hash"] == saved      # same password: the saved copy is kept
+    r = till.get("/")
+    assert r.status_code == 200, r.headers.get("Location")
+
+
+def test_a_new_riyeser_password_still_signs_out_the_old_sessions(tmp_path):
+    app = make_app(tmp_path)
+    old, new = app.test_client(), app.test_client()
+    assert sign_in(old, "owner@biz.test", "ownerpass1").status_code == 302
+    saved = users(app)["owner@biz.test"]["password_hash"]
+    ACCOUNTS["owner@biz.test"]["pw"] = "brandnew12"
+    try:
+        assert sign_in(new, "owner@biz.test", "brandnew12").status_code == 302
+    finally:
+        ACCOUNTS["owner@biz.test"]["pw"] = "ownerpass1"
+    assert users(app)["owner@biz.test"]["password_hash"] != saved
+    assert new.get("/").status_code == 200
+    r = old.get("/")
+    assert r.status_code == 302 and "/login" in r.headers["Location"]
