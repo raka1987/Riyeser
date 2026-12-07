@@ -1,0 +1,27 @@
+{% extends "base.html" %}{% block title %}Delete {{ u.username }}{% endblock %}
+{% block content %}
+{% set name = u.full_name or u.username %}
+{% set NAMES = {'pos_sales': 'sales', 'pos_shifts': 'till shifts', 'pos_orders': 'orders', 'pos_refunds': 'refunds', 'pos_returns': 'returns',
+  'journal_entries': 'invoices, bills or journals', 'audit_log': 'entries in the activity log', 'bookings': 'bookings', 'booking_time': 'time on jobs',
+  'expense_claims': 'expense claims', 'contact_notes': 'customer notes', 'stocktakes': 'stocktakes', 'stock_transfers': 'stock transfers',
+  'pos_cashier_events': 'till sign-ins', 'pos_drawer_events': 'cash drawer openings', 'deals': 'deals', 'contacts': 'customers they look after'} %}
+<div class="head"><div><h1>Delete {{ name }}?</h1><p class="sub">User name {{ u.username }}{% if u.email %} · {{ u.email }}{% endif %}</p></div></div>
+<div class="card" style="max-width:640px">
+{% if why_not %}
+  <p><b>{{ why_not }}</b></p>
+  <div class="wrow"><a class="btn" href="{{ url_for('auth.users') }}">Back to users</a></div>
+{% else %}
+  {% if kind == 'delete' %}
+  <p>{{ name }} hasn't done anything in these books yet, so they're deleted completely.</p>
+  {% else %}
+  <p>{{ name }} has {% for t, n in history.items() %}{{ n }} {{ NAMES.get(t, t.replace('_', ' ')) }}{{ ', ' if not loop.last }}{% endfor %} on record, so they're <b>removed from the list</b> instead and can't sign in. Their past work keeps their name. Their user name and email are freed for someone new.</p>
+  <p class="muted small">Changed your mind later? <b>Show removed users</b> at the bottom of Users &amp; roles can bring them back.</p>
+  {% endif %}
+  {% if linked_person %}<p class="muted small">They're also a person in your business online. To stop them using Riyeser altogether, remove them in Riyeser Central → Control centre → People too.</p>{% endif %}
+  <form method="post" style="display:flex;gap:8px;margin-top:14px">
+    <a class="btn" href="{{ url_for('auth.users') }}">Cancel</a>
+    <button class="btn pri" style="background:#b42318;border-color:#b42318">{{ 'Delete' if kind == 'delete' else 'Remove' }} {{ name }}</button>
+  </form>
+{% endif %}
+</div>
+{% endblock %}
