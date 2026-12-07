@@ -142,8 +142,15 @@ def users(app):
         return {r["email"]: dict(r) for r in get_db().execute("SELECT * FROM users WHERE email IS NOT NULL")}
 
 
+def confirmed(c, r):
+    """An unlinked PC asks "Whose PC is this?" first (7 Dec 2026): answer yes."""
+    if r.status_code == 200 and "/account/confirm" in r.get_data(as_text=True):
+        return c.post("/account/confirm", data={"answer": "yes"})
+    return r
+
+
 def sign_in(c, email, pw, remember=False):
-    return c.post("/login", data={"username": email, "password": pw, **({"remember": "1"} if remember else {})})
+    return confirmed(c, c.post("/login", data={"username": email, "password": pw, **({"remember": "1"} if remember else {})}))
 
 
 # ---------------------------------------------------------------- online
@@ -201,7 +208,7 @@ def test_several_businesses_choose_one(tmp_path):
     page = r.get_data(as_text=True).replace('&#39;', "'")
     assert "Alamode Fiji" in page and "Second Shop" in page and not (rdir(tmp_path) / "company.json").exists()
     assert c.post("/account/choose", data={"ws": "not-mine"}).status_code == 400
-    r = c.post("/account/choose", data={"ws": WS2})
+    r = confirmed(c, c.post("/account/choose", data={"ws": WS2}))
     assert r.status_code == 302 and json.loads((rdir(tmp_path) / "company.json").read_text())["workspace_id"] == WS2
 
 
@@ -211,7 +218,7 @@ def test_two_step_code_is_needed(tmp_path):
     r = sign_in(c, "mfa@biz.test", "mfapass123")
     assert "authenticator app" in r.get_data(as_text=True).replace('&#39;', "'") and "mfa@biz.test" not in users(app)
     assert c.post("/account/code", data={"code": "111111"}).status_code == 401
-    r = c.post("/account/code", data={"code": "246810"})
+    r = confirmed(c, c.post("/account/code", data={"code": "246810"}))
     assert r.status_code == 302 and users(app)["mfa@biz.test"]["role"] == "admin"
 
 
@@ -259,7 +266,7 @@ def test_new_install_sign_in_then_set_up_makes_them_the_owner(tmp_path):
     c = app.test_client()
     page = c.get("/setup").get_data(as_text=True).replace('&#39;', "'")
     assert "Have a Riyeser account?" in page and "Create your free account" in page
-    r = c.post("/account/sign-in", data={"email": "owner@biz.test", "password": "ownerpass1"})
+    r = confirmed(c, c.post("/account/sign-in", data={"email": "owner@biz.test", "password": "ownerpass1"}))
     assert r.status_code == 302 and "/setup" in r.headers["Location"]
     page = c.get("/setup").get_data(as_text=True).replace('&#39;', "'")
     assert "Signed in as" in page and 'name="password"' not in page   # no admin password to make up
@@ -318,6 +325,41 @@ def test_device_id_is_shared_with_central(tmp_path):
     os.remove(d / "device.json")
     new = account.device_id()
     assert new and json.loads((d / "device.json").read_text())["id"] == new
+
+
+# ---------------------------------------------------------------- an unlinked PC asks first (owner, 7 Dec 2026)
+def test_an_unlinked_pc_asks_whose_it_is_before_linking(tmp_path):
+    app = make_app(tmp_path)
+    c = app.test_client()
+    r = c.post("/login", data={"username": "owner@biz.test", "password": "ownerpass1"})
+    page = r.get_data(as_text=True).replace('&#39;', "'")
+    assert r.status_code == 200 and "Whose PC is this?" in page and "Alamode Fiji" in page and "owner@biz.test" in page
+    assert "its administrator" in page and "customer's own Riyeser account" in page
+    # nothing is linked, and nobody is added to the books, until they say yes
+    assert not (rdir(tmp_path) / "company.json").exists() and "owner@biz.test" not in users(app)
+    assert not any(p == "/rest/v1/rpc/link_device" for p, _ in CALLS)
+    r = c.post("/account/confirm", data={"answer": "yes"})
+    assert r.status_code == 302 and "/login" not in r.headers["Location"]
+    assert json.loads((rdir(tmp_path) / "company.json").read_text())["workspace_id"] == WS
+    assert users(app)["owner@biz.test"]["role"] == "admin"
+
+
+def test_no_on_whose_pc_leaves_the_pc_unlinked(tmp_path):
+    app = make_app(tmp_path)
+    c = app.test_client()
+    c.post("/login", data={"username": "owner@biz.test", "password": "ownerpass1"})
+    r = c.post("/account/confirm", data={"answer": "no"})
+    assert "Nothing was linked" in r.get_data(as_text=True)
+    assert not (rdir(tmp_path) / "company.json").exists() and "owner@biz.test" not in users(app)
+    assert c.post("/account/confirm", data={"answer": "yes"}).status_code == 401   # the question is gone
+    assert not (rdir(tmp_path) / "company.json").exists()
+
+
+def test_a_linked_pc_never_asks_again(tmp_path):
+    app = make_app(tmp_path)
+    assert sign_in(app.test_client(), "owner@biz.test", "ownerpass1").status_code == 302
+    r = app.test_client().post("/login", data={"username": "cashier@biz.test", "password": "cashpass12"})
+    assert r.status_code == 302 and "Whose PC" not in r.get_data(as_text=True)
 
 
 # ---------------------------------------------------------------- one person, several programs on the same books
