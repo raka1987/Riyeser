@@ -1155,7 +1155,10 @@ create or replace function public.hq_all_perms() returns text[] language sql imm
     'prices.manage',
     -- Remote fix (7 Dec 2026): ask a customer's PC to do one fixed thing, which they allow there. Only the Owner role has it
     -- at first; the Owner ticks it for Support or Senior (Team → Roles).
-    'support.remote_fix']
+    'support.remote_fix',
+    -- Shop linking help (7 Dec 2026): make an invite code for a customer's branch and accept or decline their PCs. Only the
+    -- Owner role has it at first; the Owner ticks it for Support or Senior (Team → Roles).
+    'shops.link_help']
 $$;
 -- What can NEVER be given to anyone, in any role or per-person extra, by anyone (the database refuses it everywhere, see
 -- hq_check_perm_list and the constraints on hq_role_permissions and hq_staff): seeing any password, SIP password or secret
@@ -16591,19 +16594,22 @@ begin
   update link_requests set status = 'expired' where workspace_id = ws and status = 'pending' and expires_at <= now();
   return (select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'device_id', r.device_id, 'device_name', r.device_name, 'program', r.program,
       'program_name', link_program_name(r.program), 'asked_name', r.asked_name, 'site_id', r.site_id, 'site_name', s.name, 'pc_kind', r.pc_kind,
-      'role', r.role, 'matching', r.matching, 'sent_at', r.created_at, 'expires_at', r.expires_at) order by r.created_at desc), '[]')
+      'role', r.role, 'sent_at', r.created_at, 'expires_at', r.expires_at, 'by_invite', r.invite_id is not null,
+      -- a request made with an invite code has no Riyeser account behind it: head office types the number the PC shows
+      -- (real pairing), so it isn't shown here. A signed-in person's request keeps "check the number on both screens".
+      'matching', case when r.invite_id is null then r.matching end) order by r.created_at desc), '[]')
     from link_requests r join sites s on s.id = r.site_id where r.workspace_id = ws and r.status = 'pending');
 end $$;
-create or replace function public.link_request_decide(ws uuid, request uuid, accept boolean, matching text, reason text) returns jsonb
+-- Accept (head office types the 4-digit number the PC shows: that is the pairing) or decline with a reason. The body is
+-- shared with Riyeser HQ helping a customer (hq_link_request_decide): who decides is passed in.
+create or replace function public.link_request_decide_as(ws uuid, request uuid, accept boolean, matching text, reason text, me uuid, who text) returns jsonb
   language plpgsql security definer set search_path = public, extensions as $$
-declare r link_requests; me uuid := auth.uid(); who text; st sites;
+declare r link_requests; st sites;
 begin
-  if not ms_can_manage(ws) then raise exception 'Only an owner, an admin or someone allowed to manage people can accept or decline a PC.'; end if;
   select * into r from link_requests x where x.id = request and x.workspace_id = ws for update;
   if r.id is null then raise exception 'That request isn''t in this business.'; end if;
   if r.status = 'pending' and r.expires_at <= now() then update link_requests set status = 'expired' where id = r.id; r.status := 'expired'; end if;
   if r.status <> 'pending' then raise exception 'That request has already been dealt with (%).', r.status; end if;
-  select display_name into who from members where workspace_id = ws and user_id = me;
   select * into st from sites where id = r.site_id;
   if coalesce(accept, false) then
     if coalesce(matching, '') <> r.matching then raise exception 'The numbers don''t match. Check the matching number on the PC, or decline it.'; end if;
@@ -16624,10 +16630,18 @@ begin
       jsonb_build_object('request', r.id, 'device_id', r.device_id, 'site_id', r.site_id, 'role', r.role, 'asked_by', r.asked_by));
     return jsonb_build_object('status', 'accepted', 'id', r.id);
   end if;
-  if length(trim(coalesce(link_request_decide.reason, ''))) < 3 then raise exception 'Say why, in a few words. The PC is told.'; end if;
-  update link_requests set status = 'declined', decided_by = me, decided_name = left(coalesce(who, 'An admin'), 60), decided_at = now(), reason = left(trim(link_request_decide.reason), 300) where id = r.id;
-  perform link_log(ws, me, 'pc.link_decline', trim(link_request_decide.reason), jsonb_build_object('request', r.id, 'device_id', r.device_id, 'site_id', r.site_id));
+  if length(trim(coalesce(link_request_decide_as.reason, ''))) < 3 then raise exception 'Say why, in a few words. The PC is told.'; end if;
+  update link_requests set status = 'declined', decided_by = me, decided_name = left(coalesce(who, 'An admin'), 60), decided_at = now(), reason = left(trim(link_request_decide_as.reason), 300) where id = r.id;
+  perform link_log(ws, me, 'pc.link_decline', trim(link_request_decide_as.reason), jsonb_build_object('request', r.id, 'device_id', r.device_id, 'site_id', r.site_id));
   return jsonb_build_object('status', 'declined', 'id', r.id);
+end $$;
+revoke all on function public.link_request_decide_as(uuid, uuid, boolean, text, text, uuid, text) from public, anon, authenticated;
+create or replace function public.link_request_decide(ws uuid, request uuid, accept boolean, matching text, reason text) returns jsonb
+  language plpgsql security definer set search_path = public as $$
+begin
+  if not ms_can_manage(ws) then raise exception 'Only an owner, an admin or someone allowed to manage people can accept or decline a PC.'; end if;
+  return link_request_decide_as(ws, request, accept, matching, reason, auth.uid(),
+    (select display_name from members where workspace_id = ws and user_id = auth.uid()));
 end $$;
 
 -- "Make a new code": the old code stops working at once; PCs already linked stay linked. Owners and admins.
@@ -16678,6 +16692,7 @@ begin
     'codes', (select coalesce(jsonb_agg(jsonb_build_object('site_id', s.id, 'code', c.code, 'made_at', c.issued_at) order by s.name), '[]')
       from sites s join issued_codes c on c.kind = 'link' and c.ref = s.id::text and c.state = 'in_use' where s.workspace_id = ws),
     'requests', link_requests_list(ws),
+    'invites', link_invites_list(ws),
     'settings', jsonb_build_object('matching_number', true, 'link_password', coalesce((select link_password_on from shop_groups where workspace_id = ws), false)),
     'online', link_online(ws),
     'pcs', (select coalesce(jsonb_agg(jsonb_build_object('device_id', x.device_id, 'site_id', x.site_id, 'since', x.approved_at, 'last_ping_at', x.last_ping_at,
@@ -16740,3 +16755,253 @@ grant execute on function public.link_code_lookup(text), public.link_request_sen
 -- the PC's own doors (signed out: the request's secret, or the PC's sync key; reviewed in security-test.sql)
 grant execute on function public.link_request_poll(uuid, text), public.link_request_cancel(uuid, text), public.link_request_pickup(uuid, text),
   public.sync_ping(text, text), public.sync_unlink(text, text, text) to anon, authenticated;
+
+-- ================================================================ Shop linking: invite codes (owner, 7 Dec 2026)
+-- "Admin should just be able to email a code or give a code over the phone for them to sync." Head office (an owner, an
+-- admin or someone allowed to manage people), or Riyeser HQ helping them, makes a one-time invite code for one branch:
+-- PC-7K4Q-92XM, from the same alphabet as the link codes (no 0, O, 1 or I), good for 24 hours and for one PC, and it can
+-- be cancelled. They copy it, email it, or read it out over the phone. On the new PC, Link to a shop takes the code with
+-- no Riyeser sign-in: it sends the request for that branch. The pairing is unchanged: the PC shows a 4-digit number and
+-- head office types that number to accept (a code alone never gives a PC its sync key). Only the code's SHA-256 is kept
+-- (here and on the master list of codes, as kind 'shop_invite'); nobody can read it back. Wrong codes are limited per PC
+-- (10 an hour) and for everyone together (300 an hour); a wrong code never says whose business it might have been.
+-- Tests: test/shop-invite-test.sql.
+alter table public.issued_codes drop constraint if exists issued_codes_kind_check;
+alter table public.issued_codes add constraint issued_codes_kind_check check (kind in ('link', 'company', 'invite', 'branch', 'person',
+  'email_invite', 'email_link', 'relay_setup', 'pc_key', 'api_key', 'shop_invite'));
+
+create table if not exists public.shop_invites (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  site_id uuid not null references public.sites(id) on delete cascade,
+  code_hash text not null unique check (code_hash ~ '^[0-9a-f]{64}$'),   -- sha256 of the code's letters and numbers only
+  hint text not null check (hint ~ '^[A-Z0-9]{4}$'),                    -- its last 4 characters, to tell invites apart
+  made_by uuid references auth.users(id) on delete set null,
+  made_name text not null check (length(made_name) between 1 and 60),
+  by_hq boolean not null default false,
+  emailed_to text check (length(emailed_to) <= 200),
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null default now() + interval '24 hours',
+  used_at timestamptz,
+  used_request uuid,
+  cancelled_at timestamptz
+);
+create index if not exists shop_invites_ws on public.shop_invites (workspace_id, created_at desc);
+create table if not exists public.shop_invite_attempts (device_id uuid, at timestamptz not null default now(), found boolean not null default false);
+create index if not exists shop_invite_attempts_at on public.shop_invite_attempts (at desc);
+create index if not exists shop_invite_attempts_dev on public.shop_invite_attempts (device_id, at desc);
+alter table public.shop_invites enable row level security;
+alter table public.shop_invite_attempts enable row level security;
+revoke all on public.shop_invites, public.shop_invite_attempts from anon, authenticated;
+alter table public.link_requests add column if not exists invite_id uuid references public.shop_invites(id) on delete set null;
+
+-- the code's key (letters and numbers only, capitals) and its fingerprint
+create or replace function public.shop_invite_hash(code text) returns text language sql immutable set search_path = public, extensions as $$
+  select encode(digest(code_key(code), 'sha256'), 'hex') $$;
+
+-- Make one (owners, admins, people managers, or HQ: checked by the callers). Returns the code once; only its hash is kept.
+create or replace function public.shop_invite_make(ws uuid, site uuid, actor uuid, actor_name text, hq boolean) returns jsonb
+  language plpgsql security definer set search_path = public, extensions as $$
+declare st sites; c text; h text; b bytea; i int; abc text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; tries int := 0; v shop_invites;
+begin
+  select * into st from sites s where s.id = site and s.workspace_id = ws;
+  if st.id is null then raise exception 'That branch isn''t in this business.'; end if;
+  if not st.active then raise exception 'That branch is switched off. Switch it on first.'; end if;
+  if (select count(*) from shop_invites x where x.workspace_id = ws and x.created_at > now() - interval '1 hour') >= 20 then
+    raise exception 'That''s 20 invite codes in the last hour. Wait a little, or cancel ones you don''t need.'; end if;
+  if (select count(*) from shop_invites x where x.workspace_id = ws and x.used_at is null and x.cancelled_at is null and x.expires_at > now()) >= 20 then
+    raise exception '20 invite codes are waiting to be used. Cancel some first.'; end if;
+  loop
+    tries := tries + 1;
+    if tries > 50 then raise exception 'Riyeser couldn''t make a new code just now. Try again in a moment.'; end if;
+    b := gen_random_bytes(8); c := 'PC-';
+    for i in 0 .. 7 loop c := c || substr(abc, 1 + (get_byte(b, i) % 32), 1); if i = 3 then c := c || '-'; end if; end loop;
+    h := shop_invite_hash(c);
+    continue when exists (select 1 from issued_codes x where x.code_key = code_key(c));   -- never the same as any other code
+    continue when exists (select 1 from shop_invites x where x.code_hash = h);
+    insert into shop_invites (workspace_id, site_id, code_hash, hint, made_by, made_name, by_hq)
+      values (ws, st.id, h, right(code_key(c), 4), actor, left(coalesce(nullif(trim(actor_name), ''), 'Head office'), 60), coalesce(hq, false))
+      returning * into v;
+    exit when code_claim('shop_invite', code_fp(h), ws, v.id::text);
+    raise exception 'Riyeser couldn''t make a new code just now. Try again in a moment.';
+  end loop;
+  perform link_log(ws, actor, 'pc.invite_new', case when hq then 'Riyeser Support made' else left(v.made_name, 60) || ' made' end
+    || ' a one-time invite code for ' || st.name || ' (ends …' || v.hint || ')', jsonb_build_object('invite', v.id, 'site_id', st.id, 'hint', v.hint, 'by_hq', v.by_hq));
+  return jsonb_build_object('id', v.id, 'code', c, 'hint', v.hint, 'site_id', st.id, 'site_name', st.name, 'expires_at', v.expires_at);
+end $$;
+
+create or replace function public.shop_invite_json(v shop_invites) returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('id', v.id, 'site_id', v.site_id, 'site_name', (select name from sites where id = v.site_id), 'hint', v.hint,
+    'made_name', v.made_name, 'by_hq', v.by_hq, 'emailed_to', v.emailed_to, 'created_at', v.created_at, 'expires_at', v.expires_at,
+    'status', case when v.used_at is not null then 'used' when v.cancelled_at is not null then 'cancelled' when v.expires_at <= now() then 'expired' else 'waiting' end,
+    'used_at', v.used_at) $$;
+-- the invites of the last 7 days (no codes: only their last 4 characters)
+create or replace function public.link_invites_list(ws uuid) returns jsonb
+  language plpgsql security definer set search_path = public as $$
+begin
+  if not ms_can_manage(ws) then return '[]'::jsonb; end if;
+  return (select coalesce(jsonb_agg(shop_invite_json(v) order by v.created_at desc), '[]') from shop_invites v
+    where v.workspace_id = ws and v.created_at > now() - interval '7 days');
+end $$;
+
+-- the email with the code (to whatever address head office types: the person at the shop)
+create or replace function public.shop_invite_mail(v shop_invites, code text, addr text) returns void
+  language plpgsql security definer set search_path = public as $$
+declare st sites; nm text; k text := code_key(code); shown text := 'PC-' || substr(k, 3, 4) || '-' || substr(k, 7, 4);   -- always written PC-XXXX-XXXX
+begin
+  if addr is null or trim(addr) !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' or length(trim(addr)) > 200 then raise exception 'Type the email address to send it to.'; end if;
+  select * into st from sites where id = v.site_id; select name into nm from workspaces where id = v.workspace_id;
+  perform queue_email(null, trim(addr), 'shop_invite', 'Your code to link a PC to ' || nm,
+    'Hi,' || E'\n\n' || v.made_name || ' at ' || nm || ' sent you a code to link a PC to ' || st.name || ':' || E'\n\n' || shown || E'\n\n'
+    || 'On the PC, open Riyeser POS or Accounting, go to Settings → Link to a shop (Accounting: Setup → Link to a shop), choose '
+    || '"I have an invite code" and type it. The PC then shows a 4-digit number: read it to head office so they can finish linking it.'
+    || E'\n\n' || 'The code works once, until ' || to_char(v.expires_at at time zone coalesce(st.timezone, 'UTC'), 'FMDay DD Mon, HH12:MI am') || '. '
+    || 'If you weren''t expecting this, ignore it: nothing is linked until head office accepts.', v.workspace_id, null, null);
+  update shop_invites set emailed_to = left(trim(addr), 200) where id = v.id;
+end $$;
+
+-- Head office: make one (optionally emailed straight away), email it, cancel it
+create or replace function public.link_invite_new(ws uuid, site uuid, email text) returns jsonb
+  language plpgsql security definer set search_path = public as $$
+declare r jsonb; v shop_invites;
+begin
+  if not ms_can_manage(ws) then raise exception 'Only an owner, an admin or someone allowed to manage people can invite a PC.'; end if;
+  r := shop_invite_make(ws, site, auth.uid(), (select display_name from members where workspace_id = ws and user_id = auth.uid()), false);
+  if nullif(trim(coalesce(email, '')), '') is not null then
+    select * into v from shop_invites where id = (r ->> 'id')::uuid;
+    perform shop_invite_mail(v, r ->> 'code', email);
+    r := r || jsonb_build_object('emailed_to', trim(email));
+  end if;
+  return r;
+end $$;
+create or replace function public.link_invite_email(ws uuid, invite uuid, code text, email text) returns jsonb
+  language plpgsql security definer set search_path = public as $$
+declare v shop_invites;
+begin
+  if not ms_can_manage(ws) then raise exception 'Only an owner, an admin or someone allowed to manage people can send it.'; end if;
+  select * into v from shop_invites x where x.id = invite and x.workspace_id = ws for update;
+  if v.id is null or v.code_hash <> shop_invite_hash(code) then raise exception 'That invite code isn''t this business''s.'; end if;
+  if v.used_at is not null or v.cancelled_at is not null or v.expires_at <= now() then raise exception 'That invite code can''t be used any more. Make a new one.'; end if;
+  perform shop_invite_mail(v, code, email);
+  perform link_log(ws, auth.uid(), 'pc.invite_email', 'Emailed the invite code (ends …' || v.hint || ') to ' || left(trim(email), 120), jsonb_build_object('invite', v.id));
+  return jsonb_build_object('ok', true, 'emailed_to', trim(email));
+end $$;
+create or replace function public.link_invite_cancel(ws uuid, invite uuid) returns jsonb
+  language plpgsql security definer set search_path = public as $$
+declare v shop_invites;
+begin
+  if not ms_can_manage(ws) then raise exception 'Only an owner, an admin or someone allowed to manage people can cancel it.'; end if;
+  select * into v from shop_invites x where x.id = invite and x.workspace_id = ws for update;
+  if v.id is null then raise exception 'That invite code isn''t this business''s.'; end if;
+  if v.used_at is null and v.cancelled_at is null then
+    update shop_invites set cancelled_at = now() where id = v.id returning * into v;
+    perform code_retire('shop_invite', code_fp(v.code_hash), v.id::text);
+    perform link_log(ws, auth.uid(), 'pc.invite_cancel', 'Cancelled the invite code (ends …' || v.hint || ')', jsonb_build_object('invite', v.id));
+  end if;
+  return shop_invite_json(v);
+end $$;
+
+-- The new PC: the invite code, no sign-in. It says only what it is and which program; the branch comes from the code.
+-- The PC keeps a secret of its own and sends its hash (as link_request_send): with it, it polls, cancels and collects.
+create or replace function public.link_invite_send(code text, device uuid, device_name text, program text, secret_hash text, asked_name text) returns jsonb
+  language plpgsql security definer set search_path = public, extensions as $$
+declare v shop_invites; st sites; r link_requests; nm text; rl text; asker uuid; k text := code_key(code);
+begin
+  if device is null then raise exception 'This PC has no Riyeser id yet. Update the program, then try again.'; end if;
+  if (select count(*) from shop_invite_attempts a where a.device_id = device and not a.found and a.at > now() - interval '1 hour') >= 10 then
+    return jsonb_build_object('status', 'limit', 'message', 'Too many codes tried on this PC. Wait an hour, then check the code with head office.'); end if;
+  if (select count(*) from shop_invite_attempts a where not a.found and a.at > now() - interval '1 hour') >= 300 then
+    return jsonb_build_object('status', 'limit', 'message', 'Riyeser is busy checking codes. Try again in a few minutes.'); end if;
+  if length(k) <> 10 or k not like 'PC%' then   -- not even the shape of an invite code (a link code, a Company ID…): nothing to count
+    raise exception 'That isn''t an invite code. Invite codes look like PC-7K4Q-92XM: head office makes them in the Control centre.'; end if;
+  select * into v from shop_invites x where x.code_hash = shop_invite_hash(code) for update;
+  if v.id is null then
+    insert into shop_invite_attempts (device_id) values (device);
+    return jsonb_build_object('status', 'invalid', 'message', 'We couldn''t find that invite code. Check it with head office: it looks like PC-7K4Q-92XM.');
+  end if;
+  insert into shop_invite_attempts (device_id, found) values (device, true);
+  if v.used_at is not null or v.cancelled_at is not null or v.expires_at <= now() then
+    return jsonb_build_object('status', 'used', 'message', 'That invite code has been used, cancelled, or is more than 24 hours old. Ask head office for a new one.');
+  end if;
+  select * into st from sites where id = v.site_id;
+  if st.id is null or not st.active then return jsonb_build_object('status', 'site_off', 'message', 'That branch is switched off. Ask head office which code to use.'); end if;
+  if length(trim(coalesce(device_name, ''))) not between 1 and 80 then raise exception 'What is this PC called?'; end if;
+  if program is null or program not in ('pos', 'accounting', 'accounting-basics', 'invoices', 'bookings', 'estimate', 'central') then raise exception 'Which program is asking?'; end if;
+  if secret_hash is null or secret_hash !~ '^[0-9a-f]{64}$' then raise exception 'This program needs updating before it can link (its request secret is missing).'; end if;
+  if exists (select 1 from devices x where x.id = device and x.workspace_id <> v.workspace_id and x.retired_at is null) then
+    raise exception 'This PC is linked to another business on Riyeser. Unlink it there first (Riyeser Central → Linked to Riyeser).'; end if;
+  perform pg_advisory_xact_lock(hashtext('link:' || v.workspace_id::text));
+  if (select count(*) from link_requests q where q.workspace_id = v.workspace_id and q.status = 'pending' and q.expires_at > now()) >= 50 then
+    raise exception 'Head office already has 50 PCs waiting. Ask them to accept or decline those first.'; end if;
+  -- the request is recorded as asked for the person who made the code (a request always has someone behind it)
+  asker := coalesce(v.made_by, (select m.user_id from members m where m.workspace_id = v.workspace_id and m.role = 'owner' limit 1));
+  if asker is null then raise exception 'Head office''s invite can''t be used now. Ask them for a new one.'; end if;
+  update link_requests set status = 'cancelled' where device_id = device and status = 'pending';   -- a PC asks once at a time
+  rl := case st.kind when 'head_office' then 'head_office' when 'warehouse' then 'shop_office' else case when program = 'pos' then 'till' else 'shop_office' end end;
+  insert into link_requests (workspace_id, site_id, called_code, pc_kind, role, device_id, device_name, program, asked_by, asked_name, secret_hash, matching, invite_id)
+    values (v.workspace_id, st.id, 'invite …' || v.hint, st.kind, rl, device, left(trim(device_name), 80), program, asker,
+            left(coalesce(nullif(trim(asked_name), ''), left(trim(device_name), 60)), 60), secret_hash,
+            lpad(((('x' || encode(gen_random_bytes(4), 'hex'))::bit(32)::bigint) % 10000)::text, 4, '0'), v.id)
+    returning * into r;
+  update shop_invites set used_at = now(), used_request = r.id where id = v.id;
+  perform code_retire('shop_invite', code_fp(v.code_hash), v.id::text, 'used');
+  select name into nm from workspaces where id = v.workspace_id;
+  perform link_log(v.workspace_id, null, 'pc.link_ask', r.device_name || ' used the invite code (ends …' || v.hint || ') to ask to link to ' || st.name
+    || ' from ' || link_program_name(program), jsonb_build_object('request', r.id, 'device_id', device, 'site_id', st.id, 'pc_kind', st.kind, 'program', program, 'invite', v.id));
+  return jsonb_build_object('status', 'pending', 'id', r.id, 'matching', r.matching, 'sent_at', r.created_at, 'expires_at', r.expires_at,
+    'business', nm, 'asked_name', r.asked_name, 'site', jsonb_build_object('id', st.id, 'name', st.name, 'kind', st.kind, 'code', st.code));
+end $$;
+
+-- Riyeser HQ helping a customer (permission shops.link_help, the Owner role at first): the business's branches, PCs
+-- waiting and invite codes; make an invite code; accept (typing the PC's number) or decline. A reason and the history.
+create or replace function public.hq_link_overview(ws uuid) returns jsonb
+  language plpgsql security definer set search_path = public as $$
+begin
+  perform hq_need(array['shops.link_help']);
+  update link_requests set status = 'expired' where workspace_id = ws and status = 'pending' and expires_at <= now();
+  return jsonb_build_object(
+    'sites', (select coalesce(jsonb_agg(jsonb_build_object('id', s.id, 'name', s.name, 'kind', s.kind, 'code', s.code, 'active', s.active,
+        'pcs', (select count(*) from site_devices d where d.site_id = s.id and d.retired_at is null))
+        order by s.kind = 'head_office' desc, s.kind = 'warehouse', s.name), '[]') from sites s where s.workspace_id = ws),
+    'requests', (select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'device_name', r.device_name, 'program_name', link_program_name(r.program),
+        'asked_name', r.asked_name, 'site_name', s.name, 'pc_kind', r.pc_kind, 'sent_at', r.created_at, 'by_invite', r.invite_id is not null)
+        order by r.created_at desc), '[]')
+      from link_requests r join sites s on s.id = r.site_id where r.workspace_id = ws and r.status = 'pending'),
+    'invites', (select coalesce(jsonb_agg(shop_invite_json(v) order by v.created_at desc), '[]') from shop_invites v
+      where v.workspace_id = ws and v.created_at > now() - interval '7 days'));
+end $$;
+create or replace function public.hq_link_invite_new(ws uuid, site uuid, email text, reason text, ticket_ref text) returns jsonb
+  language plpgsql security definer set search_path = public as $$
+declare tr text := hq_fix_start('shops.link_help', reason, ticket_ref); r jsonb; v shop_invites;
+begin
+  r := shop_invite_make(ws, site, auth.uid(), 'Riyeser Support', true);
+  if nullif(trim(coalesce(email, '')), '') is not null then
+    select * into v from shop_invites where id = (r ->> 'id')::uuid;
+    perform shop_invite_mail(v, r ->> 'code', email);
+    r := r || jsonb_build_object('emailed_to', trim(email));
+  end if;
+  perform hq_log('shops.link_invite', jsonb_build_object('workspace_id', ws, 'ticket', tr, 'reason', trim(reason), 'site_id', site,
+    'invite', r ->> 'id', 'hint', r ->> 'hint', 'emailed', nullif(trim(coalesce(email, '')), '') is not null));
+  return r;
+end $$;
+create or replace function public.hq_link_request_decide(ws uuid, request uuid, accept boolean, matching text, reason text, ticket_ref text) returns jsonb
+  language plpgsql security definer set search_path = public as $$
+declare tr text := hq_fix_start('shops.link_help', reason, ticket_ref); r jsonb;
+begin
+  r := link_request_decide_as(ws, request, accept, matching, reason, auth.uid(), 'Riyeser Support');
+  perform hq_log(case when coalesce(accept, false) then 'shops.link_accept' else 'shops.link_decline' end,
+    jsonb_build_object('workspace_id', ws, 'ticket', tr, 'reason', trim(reason), 'request', request));
+  return r;
+end $$;
+
+revoke all on function public.shop_invite_hash(text), public.shop_invite_make(uuid, uuid, uuid, text, boolean), public.shop_invite_json(shop_invites),
+  public.shop_invite_mail(shop_invites, text, text) from public, anon, authenticated;
+revoke all on function public.link_invites_list(uuid), public.link_invite_new(uuid, uuid, text), public.link_invite_email(uuid, uuid, text, text),
+  public.link_invite_cancel(uuid, uuid), public.link_invite_send(text, uuid, text, text, text, text),
+  public.hq_link_overview(uuid), public.hq_link_invite_new(uuid, uuid, text, text, text),
+  public.hq_link_request_decide(uuid, uuid, boolean, text, text, text) from public, anon;
+grant execute on function public.link_invites_list(uuid), public.link_invite_new(uuid, uuid, text), public.link_invite_email(uuid, uuid, text, text),
+  public.link_invite_cancel(uuid, uuid), public.hq_link_overview(uuid), public.hq_link_invite_new(uuid, uuid, text, text, text),
+  public.hq_link_request_decide(uuid, uuid, boolean, text, text, text) to authenticated;
+-- the new PC's door (signed out: the invite code; reviewed in security-test.sql)
+grant execute on function public.link_invite_send(text, uuid, text, text, text, text) to anon, authenticated;

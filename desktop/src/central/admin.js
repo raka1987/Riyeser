@@ -276,7 +276,7 @@ class AdminLock {
     const a = this.state().level === 'viewer' ? (this.touch(), this.admin) : this.require();   // a viewer: only what's checked below
     if (!a) throw new Error('This PC isn’t linked to an online business.');
     if (a.demo) return this.actDemo(name, args);
-    if (a.viewer && !((name === 'shopsAck' && a.perms.reports) || ((name === 'accessPersonSave' || name === 'linkDecide') && a.perms.people))) throw new Error('That’s for the business’s owner or an admin.');
+    if (a.viewer && !((name === 'shopsAck' && a.perms.reports) || (['accessPersonSave', 'linkDecide', 'linkInviteNew', 'linkInviteEmail', 'linkInviteCancel'].includes(name) && a.perms.people))) throw new Error('That’s for the business’s owner or an admin.');
     const o = a.online; const ws = a.ws; const q = encodeURIComponent;
     const job = (j) => (JOB_IDS.includes(j) ? j : 'staff'); const brs = (b) => (Array.isArray(b) ? b.filter(uuid) : []);
     const plan = (x = {}) => {
@@ -323,6 +323,10 @@ class AdminLock {
       case 'linkCodeNew': return o.rpc('site_link_code_new', { ws, site: need(args.site, 'shop'), why: String(args.why || 'Made a new link code').slice(0, 300) });
       case 'linkDecide': return o.rpc('link_request_decide', { ws, request: need(args.id, 'request'), accept: !!args.accept, matching: args.accept ? String(args.matching || '').slice(0, 4) : null,
         reason: args.accept ? null : String(args.reason || '').trim().slice(0, 300) });
+      // invite codes (7 Dec 2026): a one-time code for one branch, emailed with the code itself, or cancelled
+      case 'linkInviteNew': return o.rpc('link_invite_new', { ws, site: need(args.site, 'shop'), email: args.email ? String(args.email).trim().slice(0, 200) : null });
+      case 'linkInviteEmail': return o.rpc('link_invite_email', { ws, invite: need(args.id, 'invite'), code: String(args.code || '').slice(0, 20), email: String(args.email || '').trim().slice(0, 200) });
+      case 'linkInviteCancel': return o.rpc('link_invite_cancel', { ws, invite: need(args.id, 'invite') });
       case 'linkSettingsSave': return o.rpc('link_settings_save', { ws, password_on: !!args.passwordOn, password: args.password ? String(args.password).slice(0, 72) : null, why: String(args.why || '').slice(0, 300) });
       // shop linking by code, for THIS PC (Settings → This PC → Link this PC to a shop): the same phone call as the programs'
       case 'pcLinkCall': { const code = String(args.code || '').trim().slice(0, 40); const r = await o.rpc('link_code_lookup', { code });
@@ -472,7 +476,7 @@ const isoDay = (t) => { const d = new Date(t); return `${d.getFullYear()}-${Stri
 function shapeLink(l) {
   if (!l || typeof l !== 'object' || !Array.isArray(l.codes)) return null;
   const arr = (x) => (Array.isArray(x) ? x : []);
-  return { codes: arr(l.codes), requests: arr(l.requests), pcs: arr(l.pcs), recent: arr(l.recent), online: !!l.online,
+  return { codes: arr(l.codes), requests: arr(l.requests), invites: arr(l.invites), pcs: arr(l.pcs), recent: arr(l.recent), online: !!l.online,
     settings: { matching_number: true, link_password: !!(l.settings && l.settings.link_password) } };
 }
 function shapeBusiness({ biz, pcs, people, requests, branches, relay, status, groups, lic, audit, tickets, bill, pp, owner, access, invites, seats, shops, shopEvents, shopStock, accessCtl, today, from, tsPolicy, tsAlerts, link } = {}, { me = null, deviceId = null, now = Date.now() } = {}) {
