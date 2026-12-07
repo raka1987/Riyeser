@@ -16,7 +16,8 @@ const ORDER = ['accounting', 'accounting-basics', 'bookings', 'pos', 'invoices']
 // What each local API call does, for a plain message when an older program answers with an error page.
 const WHAT = { status: 'open the company file for online connections', import: 'file what came in from your website', catalog: 'publish your prices',
   stock: 'publish your stock levels', availability: 'publish your free booking times', outbox: 'read the news for your website',
-  'outbox/done': 'note the news sent', 'sync-report': 'save what Riyeser Central did' };
+  'outbox/done': 'note the news sent', 'sync-report': 'save what Riyeser Central did',
+  branch: 'read its branch settings', 'branch/apply': 'bring its products up to date from head office', 'branch/published': 'note what was sent to the branches' };
 /** Support's product id for the program that answered ("Riyeser POS" -> pos), for Get help. */
 function productOf(name) {
   const n = String(name || '');

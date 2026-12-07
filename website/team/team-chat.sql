@@ -14393,6 +14393,116 @@ end $$;
 revoke all on function public.start_plan_trial(uuid, text) from public, anon;
 grant execute on function public.start_plan_trial(uuid, text) to authenticated;
 
+-- ================================================================ POS branches, step 1: head office's products go out
+-- (owner, 3-5 Dec 2026: POS in several shops, without a server of their own; each branch US$15/month like an extra till)
+-- Head office's PC (Riyeser Central, from the company file there) publishes its whole POS product list; each branch's
+-- PC reads what changed since it last looked and brings its own products up to date. Prices, names, barcodes, tax and
+-- categories only: stock stays each branch's own. A product head office stops selling stays here as inactive, so
+-- branches see that too. One PC is head office: the first to publish; an owner or admin moves it to another PC.
+create table if not exists public.pos_branch_head (
+  workspace_id uuid primary key references public.workspaces(id) on delete cascade,
+  device uuid not null references public.devices(id) on delete cascade,
+  set_at timestamptz not null default now()
+);
+create table if not exists public.pos_branch_products (
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  product_key text not null check (product_key ~ '^[A-Za-z0-9._:/-]{1,80}$'),   -- head office's own id for it
+  sku text check (length(sku) <= 64),
+  barcodes text check (length(barcodes) <= 600),               -- comma-separated, as in the program
+  name text not null check (length(trim(name)) between 1 and 200),
+  category text check (length(category) <= 80),
+  price numeric(14, 4) not null default 0 check (price >= 0),
+  tax_code text check (length(tax_code) <= 20),
+  tax_rate numeric(7, 3) check (tax_rate between 0 and 100),
+  unit text check (length(unit) <= 20),
+  kind text not null default 'stock' check (kind in ('stock', 'service', 'non_stock')),
+  extra jsonb check (extra is null or (jsonb_typeof(extra) = 'object' and octet_length(extra::text) <= 4096)),   -- variants: parent_key, options, values
+  active boolean not null default true,
+  updated_at timestamptz not null default clock_timestamp(),
+  primary key (workspace_id, product_key)
+);
+create index if not exists pos_branch_products_since on public.pos_branch_products (workspace_id, updated_at, product_key);
+alter table public.pos_branch_head enable row level security;
+alter table public.pos_branch_products enable row level security;
+revoke all on public.pos_branch_head, public.pos_branch_products from public, anon, authenticated;
+
+-- The caller's PC is linked to the business, and they're its owner or an admin (Central's stored sign-in: no
+-- authenticator code each time, the same as publishing the website catalogue).
+create or replace function public.pos_branch_boss_pc(ws uuid, device uuid) returns boolean
+  language sql stable security definer set search_path = public as $$
+  select public.api_pc_ok(ws, device) and exists (select 1 from members m where m.workspace_id = ws and m.user_id = auth.uid() and m.role in ('owner', 'admin'))
+$$;
+
+-- items: [{key, sku, barcodes, name, category, price (before tax), tax_code, tax_rate, unit, kind, extra, active}] (all of them).
+-- What isn't in the list is marked inactive. Rows that don't fit are skipped and listed (key and why).
+create or replace function public.pos_publish_branch_products(ws uuid, device uuid, items jsonb) returns json
+  language plpgsql security definer set search_path = public as $$
+declare it jsonb; n int := 0; changed int := 0; off int := 0; skipped jsonb := '[]'; seen text[] := '{}'; head uuid; k text; nm text; pr numeric;
+begin
+  if not public.pos_branch_boss_pc(ws, device) then
+    raise exception 'Only the owner or an admin publishes products to the branches, from a PC linked to the business.' using hint = 'forbidden';
+  end if;
+  if jsonb_typeof(items) <> 'array' or jsonb_array_length(items) > 20000 then raise exception 'Send a list of up to 20000 products.'; end if;
+  select h.device into head from pos_branch_head h where h.workspace_id = ws;
+  if head is null then insert into pos_branch_head (workspace_id, device) values (ws, device) on conflict (workspace_id) do nothing;
+    select h.device into head from pos_branch_head h where h.workspace_id = ws; end if;
+  if head <> device then
+    raise exception 'Another PC is head office for the branches (%). Move head office to this PC first.',
+      coalesce((select d.device_name from devices d where d.id = head), 'another PC') using hint = 'not_head';
+  end if;
+  for it in select * from jsonb_array_elements(items) loop
+    k := it ->> 'key'; nm := trim(coalesce(it ->> 'name', ''));
+    begin pr := coalesce((it ->> 'price')::numeric, 0); exception when others then pr := -1; end;
+    if k is null or k !~ '^[A-Za-z0-9._:/-]{1,80}$' then skipped := skipped || jsonb_build_object('key', left(coalesce(k, ''), 80), 'why', 'no usable id'); continue; end if;
+    if length(nm) not between 1 and 200 then skipped := skipped || jsonb_build_object('key', k, 'why', 'no name'); continue; end if;
+    if pr < 0 or pr > 1e9 then skipped := skipped || jsonb_build_object('key', k, 'why', 'price isn''t a number of 0 or more'); continue; end if;
+    seen := seen || k; n := n + 1;
+    insert into pos_branch_products as p (workspace_id, product_key, sku, barcodes, name, category, price, tax_code, tax_rate, unit, kind, extra, active, updated_at)
+    values (ws, k, left(nullif(trim(it ->> 'sku'), ''), 64), left(nullif(trim(it ->> 'barcodes'), ''), 600), nm, left(nullif(trim(it ->> 'category'), ''), 80), pr,
+      left(nullif(trim(it ->> 'tax_code'), ''), 20), least(greatest(coalesce(nullif(it ->> 'tax_rate', '')::numeric, 0), 0), 100), left(nullif(trim(it ->> 'unit'), ''), 20),
+      case when it ->> 'kind' in ('stock', 'service', 'non_stock') then it ->> 'kind' else 'stock' end,
+      case when jsonb_typeof(it -> 'extra') = 'object' and octet_length((it -> 'extra')::text) <= 4096 then it -> 'extra' end, coalesce((it ->> 'active')::boolean, true), clock_timestamp())
+    on conflict (workspace_id, product_key) do update set sku = excluded.sku, barcodes = excluded.barcodes, extra = excluded.extra, name = excluded.name, category = excluded.category,
+      price = excluded.price, tax_code = excluded.tax_code, tax_rate = excluded.tax_rate, unit = excluded.unit, kind = excluded.kind, active = excluded.active,
+      updated_at = clock_timestamp()
+    where (p.sku, p.barcodes, p.extra, p.name, p.category, p.price, p.tax_code, p.tax_rate, p.unit, p.kind, p.active)
+      is distinct from (excluded.sku, excluded.barcodes, excluded.extra, excluded.name, excluded.category, excluded.price, excluded.tax_code, excluded.tax_rate, excluded.unit, excluded.kind, excluded.active);
+    if found then changed := changed + 1; end if;
+  end loop;
+  update pos_branch_products set active = false, updated_at = clock_timestamp() where workspace_id = ws and active and not product_key = any (seen);
+  get diagnostics off = row_count;
+  return json_build_object('products', n, 'changed', changed, 'stopped', off, 'skipped', skipped);
+end $$;
+
+-- What changed since a branch last looked (in order; page with the last updated_at and key). Any member's linked PC.
+create or replace function public.pos_branch_products_since(ws uuid, device uuid, since timestamptz, after_key text, lim int) returns json
+  language plpgsql stable security definer set search_path = public as $$
+declare rows json; n int := least(greatest(coalesce(lim, 500), 1), 2000);
+begin
+  if not public.api_pc_ok(ws, device) then raise exception 'Link this PC to the business first (Riyeser Central).' using hint = 'forbidden'; end if;
+  select coalesce(json_agg(r), '[]') into rows from (
+    select p.product_key as key, p.sku, p.barcodes, p.name, p.category, p.price, p.tax_code, p.tax_rate, p.unit, p.kind, p.extra, p.active, p.updated_at
+    from pos_branch_products p where p.workspace_id = ws
+      and (since is null or (p.updated_at, p.product_key) > (since, coalesce(after_key, '')))
+    order by p.updated_at, p.product_key limit n) r;
+  return json_build_object('items', rows, 'more', json_array_length(rows) = n,
+    'head', (select json_build_object('device', h.device, 'name', d.device_name, 'since', h.set_at) from pos_branch_head h left join devices d on d.id = h.device where h.workspace_id = ws));
+end $$;
+
+-- Move head office to this PC (the owner or an admin, from that PC).
+create or replace function public.pos_branch_make_head(ws uuid, device uuid) returns json
+  language plpgsql security definer set search_path = public as $$
+begin
+  if not public.pos_branch_boss_pc(ws, device) then raise exception 'Only the owner or an admin moves head office, from a PC linked to the business.' using hint = 'forbidden'; end if;
+  insert into pos_branch_head (workspace_id, device, set_at) values (ws, device, now())
+    on conflict (workspace_id) do update set device = excluded.device, set_at = now();
+  insert into audit_log (workspace_id, action, details) values (ws, 'pos.head_office', jsonb_build_object('device', device, 'by', auth.uid()));
+  return json_build_object('ok', true);
+end $$;
+revoke all on function public.pos_branch_boss_pc(uuid, uuid), public.pos_publish_branch_products(uuid, uuid, jsonb),
+  public.pos_branch_products_since(uuid, uuid, timestamptz, text, int), public.pos_branch_make_head(uuid, uuid) from public, anon;
+grant execute on function public.pos_publish_branch_products(uuid, uuid, jsonb), public.pos_branch_products_since(uuid, uuid, timestamptz, text, int),
+  public.pos_branch_make_head(uuid, uuid) to authenticated;
 -- ================================================================ Multi-shop, steps 0 and A (owner's decisions, 4 Dec 2026)
 -- A business ("group") with shops, a warehouse and head office ("sites"); each PC or till joined to one shop; who can
 -- do what at which shops (Control centre → People → Access); the events each shop's tills send (append-only, one row
