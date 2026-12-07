@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% block title %}Automatic reminders{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Automatic payment reminders</h1><p class="sub">Riyeser can email customers on its own when an invoice is nearly due or overdue, once at each stage, with the invoice attached. The days and wording are the follow-up rules' (Today's suggested follow-ups). To stop them for one invoice, open it and press <b>Stop reminders</b>.</p></div>
+<div class="actions"><a class="btn" href="{{ url_for('follow_ups.rules') }}">Days for each stage</a><a class="btn" href="{{ url_for('follow_ups.templates') }}">Email wording</a></div></div>
+{% if not email_on %}<div class="flash warn">Email isn't set up yet, so nothing can be sent. Add your email server in Setup, Email.</div>{% endif %}
+<form method="post" class="card">{% for r in rules %}<p><label class="check"><input type="checkbox" name="{{ r.key }}" value="1" {{ 'checked' if auto[r.key] }}{{ ' disabled' if not can('setup', 2) }}> Email <b>{{ r.label|lower }}</b> automatically: {{ r.days|join(', ') }} {{ r.unit }}{% if not r.active %} <span class="muted">(this rule is off in the follow-up rules)</span>{% endif %}</label></p>{% endfor %}
+{% if can('setup', 2) %}<button class="btn pri">Save</button>{% else %}<p class="muted">Only someone with Setup access can change these.</p>{% endif %}</form>
+<h2>Going out next</h2>
+<div class="tbl"><table><tr><th>Customer</th><th>Invoice</th><th>Why</th><th class="n">Owing</th></tr>
+{% for s, key in pending %}<tr><td>{{ s.cname }}</td><td><a href="{{ url_for('documents.view', doc_id=s.doc_id) }}">{{ s.number }}</a></td><td>{{ 'Due ' ~ s.due_date if s.rule == 'due_soon' else s.late ~ ' days overdue' }}</td><td class="n">{{ s.amount|money }}</td></tr>
+{% else %}<tr><td colspan="4" class="muted">Nothing waiting.</td></tr>{% endfor %}</table></div>
+<h2>Sent lately</h2>
+<div class="tbl"><table><tr><th>When</th><th>Customer</th><th>Invoice</th></tr>
+{% for r in sent %}<tr><td>{{ r.sent_at }}</td><td>{{ r.cname or '' }}</td><td>{% if r.document_id %}<a href="{{ url_for('documents.view', doc_id=r.document_id) }}">{{ r.number }}</a>{% endif %}</td></tr>
+{% else %}<tr><td colspan="3" class="muted">None yet.</td></tr>{% endfor %}</table></div>
+{% endblock %}

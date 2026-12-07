@@ -634,3 +634,14 @@ a.cal-slot:hover{background:var(--brand-l)}
 .pay-banked legend{font-weight:600;color:var(--ink);padding:0 4px}.pay-banked .check{margin:4px 0}
 /* Invoices on its own: no accounting columns on the lines (the default income account is still used) */
 .simple-lines th:nth-child(6),.simple-lines td:nth-child(6),.simple-lines th:nth-child(8),.simple-lines td:nth-child(8){display:none}
+/* Invoices, the Zoho way: More menu, the sent / reminders / expected payment strip, list bulk actions */
+.more-menu{position:relative;display:inline-block}
+.more-menu>summary{list-style:none;cursor:pointer}.more-menu>summary::-webkit-details-marker{display:none}
+.more-pop{position:absolute;right:0;top:calc(100% + 4px);z-index:30;min-width:210px;background:var(--surface,#fff);border:1px solid var(--line,#ddd);border-radius:8px;box-shadow:0 6px 24px rgba(0,0,0,.12);padding:6px;display:flex;flex-direction:column}
+.more-pop a,.more-pop button{display:block;text-align:left;padding:7px 10px;border-radius:6px;background:none;border:0;font:inherit;color:inherit;cursor:pointer;text-decoration:none;width:100%}
+.more-pop a:hover,.more-pop button:hover{background:var(--hover,#f2f4f7)}
+.more-pop form{margin:0}
+.inv-strip{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;padding:10px 14px;margin:0 0 14px;border:1px solid var(--line,#ddd);border-radius:8px;font-size:13.5px}
+.inv-strip .exp-pay{display:inline-flex;gap:6px;align-items:center;margin-left:auto}
+.bulk-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
+.paid-now .fields{margin-top:10px}

@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% block title %}{{ p.name }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ p.name }} {% if not p.next_date %}<span class="badge">finished</span>{% elif p.active %}<span class="badge paid">active</span>{% else %}<span class="badge void">paused</span>{% endif %}</h1>
+<p class="sub"><a href="{{ url_for('contacts.view', cid=p.contact_id) }}">{{ p.cname }}</a> · {{ every[p.every] }} from {{ p.start_date }}{% if p.end_date %} to {{ p.end_date }}{% else %}, no end date{% endif %} · {{ p.amount|money }} each{% if p.auto_email %} · emailed{% endif %}</p></div>
+<div class="actions"><a class="btn" href="{{ url_for('inv_tools.recurring_edit', pid=p.id) }}">Edit</a>
+{% if p.next_date %}<form method="post" class="inline" action="{{ url_for('inv_tools.recurring_active', pid=p.id) }}"><input type="hidden" name="on" value="{{ 0 if p.active else 1 }}"><button class="btn">{{ 'Pause' if p.active else 'Resume' }}</button></form>{% endif %}
+<form method="post" class="inline" action="{{ url_for('inv_tools.recurring_delete', pid=p.id) }}" data-confirm="Delete {{ p.name }}? The invoices it made are kept."><button class="btn danger">Delete</button></form>
+<a class="btn" href="{{ url_for('inv_tools.recurring') }}">All recurring invoices</a></div></div>
+<div class="card"><h3>Next invoice</h3><p style="margin:0">{% if p.next_date and p.active %}Made on <b>{{ p.next_date }}</b>.{% elif p.next_date %}Paused: nothing is made until you resume it.{% else %}None: this one has finished.{% endif %} Copies <a href="{{ url_for('documents.view', doc_id=p.source_id) }}">{{ p.source_number }}</a>.</p></div>
+<h2>Lines on each invoice</h2>
+<div class="tbl"><table><tr><th>Description</th><th class="n">Qty</th><th class="n">Price</th></tr>{% for l in lines %}<tr><td>{{ l.description or '' }}</td><td class="n">{{ '%g'|format(l.qty) }}</td><td class="n">{{ l.unit_price|money }}</td></tr>{% endfor %}</table></div>
+<h2>Invoices made</h2>
+<div class="tbl"><table><tr><th>Date</th><th>Invoice</th><th class="n">Total</th><th>Status</th><th>Note</th></tr>
+{% for r in runs %}<tr><td>{{ r.run_date }}</td><td>{% if r.document_id %}<a href="{{ url_for('documents.view', doc_id=r.document_id) }}">{{ r.number }}</a>{% else %}—{% endif %}</td><td class="n">{{ r.total|money if r.total is not none }}</td><td>{{ r.status or '' }}</td><td class="muted">{{ r.note or '' }}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">None yet.</td></tr>{% endfor %}</table></div>
+{% endblock %}

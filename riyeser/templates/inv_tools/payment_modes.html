@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% block title %}Payment modes{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Payment modes</h1><p class="sub">The ways customers pay you. They're offered under <b>Paid by</b> when you receive a payment, or tick "I have received the payment" on a new invoice, and show on the payment.</p></div></div>
+<form method="post" class="card"><label for="pm-modes">One per line</label>
+<textarea id="pm-modes" name="modes" rows="8" style="max-width:360px"{{ ' disabled' if not can('setup', 2) }}>{{ modes|join('\n') }}</textarea>
+{% if can('setup', 2) %}<p><button class="btn pri">Save</button></p>{% else %}<p class="muted">Only someone with Setup access can change these.</p>{% endif %}</form>
+{% endblock %}

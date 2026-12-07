@@ -277,6 +277,8 @@ def create_app(test_config=None):
     app.register_blueprint(doc_templates.bp)   # Setup → Templates: layouts, job templates, email wording
     app.register_blueprint(follow_ups.bp)   # suggested follow-ups on Today (riyeser/follow_rules.py)
     app.register_blueprint(documents.bp)
+    from .views import inv_tools
+    app.register_blueprint(inv_tools.bp)   # Zoho-style: recurring invoices, automatic reminders, write off, bulk actions
     app.register_blueprint(banking.bp)
     app.register_blueprint(inventory.bp)
     app.register_blueprint(payroll.bp)
@@ -348,6 +350,14 @@ def create_app(test_config=None):
         app.logger.error(text)
         write_error_log(app, ref, f"{request.method} {request.path}", err, text)
         return render_template("help/error.html", ref=ref), 500
+    @app.before_request
+    def invoice_autorun():   # recurring invoices and automatic reminders (riyeser/invoice_tools.py)
+        if app.config.get("TESTING") and not app.config.get("AUTORUN"):
+            return None
+        from .views.inv_tools import autorun
+        autorun(app)
+        return None
+
     return app
 
 
@@ -457,7 +467,7 @@ PRODUCT_ENDPOINTS = {"inventory.index", "inventory.edit", "inventory.view", "inv
 # showed "That's part of Riyeser Accounting Basics"); shop_link.: "Link to a shop" is on the Invoices Setup menu too;
 # follow_ups.: chasing quotes and invoices (the Email and Rules buttons on Today)
 INVOICES_APP_ENDPOINTS = ("companies.", "help.", "auth.", "backups.", "email.", "online.", "handoff.", "crm.", "shop_link.",
-                          "follow_ups.", "jobs.", "doc_templates.")
+                          "follow_ups.", "jobs.", "doc_templates.", "inv_tools.")
 INVOICES_APP_REPORTS = {"aged_receivables", "sales_customer", "sales_item"}   # who owes me, and what sold to whom
 INVOICES_APP_EXACT = {"static", "core.company", "core.invoices_upgrade", "core.bookings_app", "documents.save_pdf", "core.linked",
                       "core.dashboard", "core.today", "core.estimate_app",   # Today is the home screen

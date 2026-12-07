@@ -170,15 +170,37 @@ def edit(side, doc_id=None):
         else:
             base = dict(item_id=None, discount_pct=0, account_id=default_account, tax_code_id=default_tax, job_id=None)
             lines = [{**base, **{k: v for k, v in l.items() if v is not None}} for l in job["lines"]] or None
+    copied = None
+    src_id = opt_int(request.args.get("clone") or request.args.get("from"))
+    if src_id and not doc and not job:
+        # Zoho's Clone (a new document with the same customer and lines) and Create credit note (from an invoice)
+        src = db.execute("SELECT * FROM documents WHERE id=? AND side=?", (src_id, side)).fetchone()
+        if src is not None:
+            lines = db.execute("SELECT * FROM document_lines WHERE document_id=? ORDER BY id", (src_id,)).fetchall()
+            if fa:
+                mine = [l for l in lines if l["account_id"] == fa["id"] and not l["item_id"]]
+                if mine:
+                    freight.update(amount=sum(round(l["qty"] * l["unit_price"]) for l in mine),
+                                   tax_code_id=mine[0]["tax_code_id"])
+                    lines = [l for l in lines if l not in mine]
+            lines = [dict(l, qty=abs(l["qty"])) for l in lines] or None
+            copied = dict(id=src["id"], number=src["number"], contact_id=src["contact_id"], notes=src["notes"],
+                          reference=src["reference"], tax_inclusive=src["tax_inclusive"],
+                          credit=kind == "credit", open=src["status"] == "open" and src["kind"] == "invoice"
+                          and src["total"] > src["amount_paid"])
+    from .. import invoice_tools as IT
     from ..quote_options import of as options_of
     qoptions = options_of(db, doc_id) if doc_id else []
-    return render_template("documents/edit.html", side=side, L=L, doc=doc, lines=lines, contacts=contacts,
+    return render_template("documents/edit.html", copied=copied, terms=IT.TERMS, pay_modes=IT.payment_modes(db),  side=side, L=L, doc=doc, lines=lines, contacts=contacts,
                            qoptions=qoptions, freight=freight, line_accounts=_line_accounts(lk["accounts"], side, lines, default_account),
                            items=items, item_json=json.dumps(item_json), contact_json=json.dumps(contact_json),
                            tax_json=json.dumps(tax_json), default_account=default_account, default_tax=default_tax,
                            kind=kind,
                            preset_status=request.args.get("status", "open"),
-                           preset_contact=(job["contact_id"] if job else opt_int(request.args.get("contact"))),
+                           preset_contact=(job["contact_id"] if job else copied["contact_id"] if copied
+                                           else opt_int(request.args.get("contact"))),
+                           preset_tax_inclusive=(copied["tax_inclusive"] if copied else None),
+                           default_bank=_default_bank(db),
                            from_job=job, **lk)
 
 
@@ -283,9 +305,40 @@ def _save(side, doc_id):
         tl = labels(g.company)
         flash(f"{doc['number']} has no {tl['word']} on it. If it should, void it and enter it again with the "
               f"{tl['tax']} tax code.", "warn")  # S14
+    if side == "sale" and status == "open":
+        _after_save_extras(db, f, did, kind, header)
     if status == "open":
         _auto_pdf(db, did)
     return redirect(url_for("documents.view", doc_id=did))
+
+
+def _default_bank(db):
+    try:
+        return linked(db, "default_bank")
+    except ValueError:
+        return None
+
+
+def _after_save_extras(db, f, did, kind, header):
+    """Zoho's "I have received the payment" on a new invoice, and a credit note made from an invoice being used
+    on that invoice straight away."""
+    doc = db.execute("SELECT * FROM documents WHERE id=?", (did,)).fetchone()
+    if kind == "credit" and opt_int(f.get("apply_to")):
+        inv = db.execute("SELECT * FROM documents WHERE id=? AND contact_id=? AND status='open' AND kind='invoice'",
+                         (opt_int(f.get("apply_to")), doc["contact_id"])).fetchone()
+        if inv is not None:
+            amount = min(credit_available(doc), inv["total"] - inv["amount_paid"])
+            if amount > 0:
+                apply_credit(db, did, inv["id"], amount, header["date"])
+                flash(f"{doc['number']} is used on {inv['number']}: {pdfmod.fmt_money(amount)} off what's owed.", "ok")
+    elif kind == "invoice" and f.get("paid_now") and doc["total"] > doc["amount_paid"]:
+        bank = opt_int(f.get("paid_bank")) or _default_bank(db)
+        if not bank:
+            raise PostingError("Choose where the money went.")
+        record_payment(db, "in", doc["contact_id"], bank, f.get("paid_date") or header["date"],
+                       [(did, doc["total"] - doc["amount_paid"])], f.get("paid_reference") or None,
+                       f.get("paid_mode") or None)
+        flash(f"{doc['number']} is marked paid.", "ok")
 
 
 @bp.route("/document/<int:doc_id>")
@@ -329,6 +382,14 @@ def view(doc_id):
     from .. import setup_templates as ST
     extra["doc_title"] = ST.title_for(ST.for_document(db, doc), doc, pdfmod.doc_title(doc, g.company)) + \
         (" (VOID)" if doc["status"] == "void" else "")
+    if doc["side"] == "sale":
+        from .. import invoice_tools as IT
+        extra["ix"] = IT.extras(db, doc_id)
+        extra["recurring"] = IT.profile_of_source(db, doc_id)
+        extra["made_by"] = IT.made_by_profile(db, doc_id)
+        if extra["ix"]["written_off_by"]:
+            extra["wo_doc"] = db.execute("SELECT id, number FROM documents WHERE id=?",
+                                         (extra["ix"]["written_off_by"],)).fetchone()
     extra["footer_kind"] = pdfmod.footer_kind(doc)   # the business's footer note for this kind of document
     return render_template(tpl, doc=doc, lines=lines, pays=pays, L=LABELS[doc["side"]], **extra)
 
@@ -445,13 +506,20 @@ def save_pdf(doc_id):
 @guarded
 def email(doc_id):
     """Email an invoice, quote or credit note with its PDF (S18)."""
+    f = request.form
+    flash(send_document(get_db(), doc_id, f.get("to"), f.get("subject"), f.get("message")), "ok")
+    return redirect(url_for("documents.view", doc_id=doc_id))
+
+
+def send_document(db, doc_id, to=None, subject=None, message=None):
+    """Queue (and try to send) a document with its PDF, in the business's wording. Returns words for the person.
+    Also used for recurring invoices and bulk emailing (riyeser/views/inv_tools.py)."""
     from .email import send_or_queue
-    db = get_db()
     doc = db.execute("SELECT d.*, c.name cname, c.email cemail FROM documents d JOIN contacts c ON c.id=d.contact_id"
                      " WHERE d.id=?", (doc_id,)).fetchone() or abort(404)
     from .. import setup_templates as ST
     title = ST.title_for(ST.for_document(db, doc), doc, pdfmod.doc_title(doc, g.company))
-    to = (request.form.get("to") or doc["cemail"] or "").strip()
+    to = (to or doc["cemail"] or "").strip()
     if not to:
         raise ValueError(f"Add {doc['cname']}'s email address first (or type one in).")
     name, _ = pdfmod.document_filename(db, doc_id)
@@ -464,11 +532,13 @@ def email(doc_id):
                   due_date=doc["due_date"] if doc["status"] == "open" and due > 0 and doc["kind"] == "invoice" else "",
                   valid_until=doc["valid_until"] if doc["status"] == "quote" else "")
     subject_t, body_t, _ = ST.email(db, key)
-    body = request.form.get("message") or ST.fill(body_t, values)
-    msg = send_or_queue(db, to, request.form.get("subject") or ST.fill(subject_t, values),
+    body = message or ST.fill(body_t, values)
+    msg = send_or_queue(db, to, subject or ST.fill(subject_t, values),
                         body, (name, pdfmod.document_pdf(db, doc_id)), "document", doc_id)
-    flash(msg, "ok")
-    return redirect(url_for("documents.view", doc_id=doc_id))
+    if doc["side"] == "sale" and doc["status"] in ("open", "paid", "quote"):
+        from .. import invoice_tools as IT
+        IT.mark_sent(db, doc_id)   # Zoho's "Sent": the first time it went to the customer
+    return msg
 
 
 @bp.route("/document/<int:doc_id>/void", methods=["POST"])
@@ -513,7 +583,9 @@ def pay(side):
         docs = db.execute("SELECT * FROM documents WHERE side=? AND contact_id=? AND status='open' AND kind='invoice'"
                           " ORDER BY due_date", (side, cid)).fetchall()
         credits = [dict(c, available=credit_available(c)) for c in credits_for(db, cid, side)]
+    from .. import invoice_tools as IT
     return render_template("documents/pay.html", side=side, L=L, contacts=contacts, cid=cid, docs=docs,
+                           pay_modes=IT.payment_modes(db) if side == "sale" else [],
                            credits=credits, default_bank=linked(db, "default_bank"), **lookups(db))
 
 
@@ -530,8 +602,9 @@ def _save_payment(side):
                 raise PostingError(f"{f['date']} is before the date of {d['number']} ({d['date']}). Check the date, "
                                    "or tick \"Save anyway\".")
     amount = to_cents(f["amount"]) if (f.get("amount") or "").strip() else None
+    memo = " · ".join(x for x in ((f.get("paid_by") or "").strip()[:40], (f.get("memo") or "").strip()) if x) or None
     pid = record_payment(db, "in" if side == "sale" else "out", int(f["contact_id"]), int(f["bank_account_id"]),
-                         f["date"], allocs, f.get("reference"), f.get("memo") or None, amount=amount)
+                         f["date"], allocs, f.get("reference"), memo, amount=amount)
     extra = db.execute("SELECT number, total FROM documents WHERE payment_id=? AND kind='payment_credit'",
                        (pid,)).fetchone()
     flash("Payment recorded." + (f" {pdfmod.fmt_money(-extra['total'])} is kept as credit ({extra['number']}): use it on "

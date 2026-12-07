@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% block title %}{{ 'Edit' if p else 'New' }} recurring invoice{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ 'Edit' if p else 'New' }} recurring invoice</h1><p class="sub">Each invoice copies the lines, notes and customer of the invoice below. To change the lines, make a new invoice with the new lines and a new recurring invoice from it.</p></div></div>
+{% if not src %}<form class="card"><label for="rec-from">Copy which invoice?</label><select id="rec-from" name="from" required onchange="this.form.submit()"><option value="">Choose an invoice…</option>
+{% for i in invoices %}<option value="{{ i.id }}">{{ i.number }} · {{ i.cname }} · {{ i.date }} · {{ i.total|money }}</option>{% endfor %}</select>
+{% if not invoices %}<p class="muted">Make an invoice first: a recurring invoice copies one.</p>{% endif %}<noscript><button class="btn">Next</button></noscript></form>
+{% else %}<form method="post" class="card"><input type="hidden" name="source_id" value="{{ src.id }}">
+<p>Copies <a href="{{ url_for('documents.view', doc_id=src.id) }}">{{ src.number }}</a> for <b>{{ src.cname }}</b>: {{ src.total|money }} each time.</p>
+<div class="fields">
+<div><label for="rec-name">Name</label><input id="rec-name" name="name" maxlength="80" value="{{ p.name if p else '' }}" placeholder="e.g. Monthly service – {{ src.cname }}"></div>
+<div><label for="rec-every">How often</label><select id="rec-every" name="every">{% for k, w in every %}<option value="{{ k }}" {{ 'selected' if (p.every if p else 'month') == k }}>{{ w }}</option>{% endfor %}</select></div>
+<div><label for="rec-start">First invoice on</label><input type="date" id="rec-start" name="start_date" value="{{ start }}" required></div>
+<div><label for="rec-end">Ends on <small>(empty = never)</small></label><input type="date" id="rec-end" name="end_date" value="{{ p.end_date or '' if p else '' }}"></div>
+<div><label for="rec-terms">Payment terms, days <small>(empty = the customer's)</small></label><input id="rec-terms" name="terms_days" inputmode="numeric" value="{{ p.terms_days if p and p.terms_days is not none else '' }}" style="width:90px"></div>
+</div>
+<p><label class="check"><input type="checkbox" name="auto_email" value="1" {{ 'checked' if p and p.auto_email }}> Email each invoice to the customer when it's made (needs Setup, Email)</label></p>
+<p><button class="btn pri">Save</button> <a class="btn" href="{{ url_for('inv_tools.recurring_view', pid=p.id) if p else url_for('inv_tools.recurring') }}">Cancel</a></p></form>{% endif %}
+{% endblock %}

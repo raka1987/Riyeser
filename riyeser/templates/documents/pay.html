@@ -13,6 +13,7 @@
 <label class="check"><input type="radio" name="bank_account_id" value="{{ und.id }}"> No: cash or a cheque still to bank</label></fieldset>
 {% else %}<div><label for="pay-bank">{{ 'Deposit to' if side=='sale' else 'Pay from' }}</label>{{ account_select('bank_account_id', bank_accounts, default_bank, blank=False, id='pay-bank') }}</div>{% endif %}
 <div><label for="pay-date">Date</label><input id="pay-date" type="date" name="date" value="{{ today() }}" required></div>
+{% if pay_modes %}<div><label for="pay-by">Paid by</label><select id="pay-by" name="paid_by"><option value="">—</option>{% for m in pay_modes %}<option>{{ m }}</option>{% endfor %}</select></div>{% endif %}
 <div><label for="pay-ref">Reference</label><input id="pay-ref" name="reference" placeholder="EFT / cheque no."></div>
 <div><label for="pay-memo">Memo</label><input id="pay-memo" name="memo" value="{{ request.args.get('memo', '') }}"></div>
 <div><label for="pay-amount">Amount {{ 'received' if side=='sale' else 'paid' }} <small>(blank = the amounts applied)</small></label><input name="amount" id="pay-amount" class="right" inputmode="decimal"></div></div>
