@@ -130,3 +130,16 @@ def test_the_token_is_taken_out_of_the_environment_and_opens_the_window_there():
     assert first_path("pos", "abc123") == "/account/handoff?t=abc123&next=%2Fpos%2F"
     assert first_path("", "abc123") == "/account/handoff?t=abc123"
     assert first_path("pos", "") == "/pos/" and first_path(None, "") == ""
+
+
+def test_an_empty_handoff_link_keeps_a_signed_in_person_signed_in(tmp_path, monkeypatch):
+    """The built program's "every screen opens" check visits /account/handoff while signed in: no token is no reason
+    to send someone who is already signed in to the sign-in screen."""
+    from tests.test_pos_app import make
+    app, c, item = make(tmp_path, monkeypatch, "invoices")
+    r = c.get("/account/handoff")
+    assert r.status_code == 302 and "/login" not in r.headers["Location"]
+    assert c.get("/account/handoff?next=/jobs/").headers["Location"].endswith("/jobs/")
+    assert c.get("/").status_code == 200                       # still signed in
+    fresh = app.test_client()
+    assert "/login" in fresh.get("/account/handoff").headers["Location"]   # not signed in: the sign-in screen, as before
