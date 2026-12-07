@@ -58,7 +58,9 @@ function fakePc({ installed = [], offlineAfter = Infinity, failDownload = {}, fa
 }
 
 test('the plan becomes the programs to install: its modules, plus the free Documents and PDF', () => {
-  assert.deepEqual(fr.planPrograms(plan('plus', 'payroll', 'pos', 'calls')), ['desk', 'pdf', 'accounting', 'team', 'linkoffice', 'payroll', 'pos']);
+  // Link Office is off while it's redesigned (central/switches.js): never on the list, even with Link Chat on the plan
+  assert.deepEqual(fr.planPrograms(plan('plus', 'payroll', 'pos', 'calls')), ['desk', 'pdf', 'accounting', 'team', 'payroll', 'pos']);
+  assert.deepEqual(fr.planPrograms(plan('plus', 'payroll', 'pos', 'calls'), { linkOffice: true }), ['desk', 'pdf', 'accounting', 'team', 'linkoffice', 'payroll', 'pos']);
   // Accounting Plus covers Basics; free Invoices only when there's no Accounting app on the plan
   assert.deepEqual(fr.planPrograms(plan('basic', 'plus')), ['desk', 'pdf', 'accounting']);
   assert.deepEqual(fr.planPrograms(plan('bookings')), ['desk', 'invoices', 'pdf', 'bookings']);
@@ -69,7 +71,7 @@ test('the plan becomes the programs to install: its modules, plus the free Docum
 });
 
 test('the queue: per-user programs first, the whole-PC ones (Link Office) last so Windows asks once; installed ones skipped', () => {
-  const q = fr.buildQueue(fr.planPrograms(plan('plus', 'payroll', 'pos', 'calls')), { installed: ['pdf'] });
+  const q = fr.buildQueue(fr.planPrograms(plan('plus', 'payroll', 'pos', 'calls'), { linkOffice: true }), { installed: ['pdf'] });
   assert.deepEqual(ids(q), ['desk', 'pdf', 'accounting', 'team', 'payroll', 'pos', 'linkoffice']);
   assert.equal(q.find((i) => i.id === 'pdf').stage, 'skipped');
   assert.equal(q.find((i) => i.id === 'linkoffice').elevate, true);
@@ -84,7 +86,7 @@ test('the queue: per-user programs first, the whole-PC ones (Link Office) last s
 
 test('install a plan end to end: one after another, the whole-PC ones in one batch (one permission prompt) at the end', async () => {
   const pc = fakePc();
-  const r = fr.newRun({ ids: fr.planPrograms(plan('plus', 'pos', 'calls')) });
+  const r = fr.newRun({ ids: fr.planPrograms(plan('plus', 'pos', 'calls'), { linkOffice: true }) });
   const seen = [];
   const s = await fr.runQueue(r, pc.driver, { onChange: (x, id) => { if (id) seen.push(`${id}:${x.items.find((i) => i.id === id).stage}`); } });
   assert.equal(s.allDone, true); assert.equal(r.finished, true);
@@ -197,8 +199,10 @@ test('which first run: a business signed in -> its plan; a personal account, no 
 });
 
 test('"What is this PC for?": Office PC, Till, Reception, Everything keep the right programs of the plan', () => {
-  const p = fr.planPrograms(plan('plus', 'payroll', 'pos', 'calls', 'bookings'));
+  const p = fr.planPrograms(plan('plus', 'payroll', 'pos', 'calls', 'bookings'), { linkOffice: true });
   assert.deepEqual(fr.ROLES.map((r) => r.id), ['office', 'till', 'reception', 'everything']);
+  // while Link Office is off, Reception is Bookings, Documents and Link Chat only
+  assert.deepEqual(fr.forRole(fr.planPrograms(plan('plus', 'payroll', 'pos', 'calls', 'bookings')), 'reception'), ['desk', 'bookings', 'team']);
   assert.deepEqual(fr.forRole(p, 'everything'), p);
   assert.deepEqual(fr.forRole(p, 'office'), p.filter((id) => id !== 'pos'));        // "POS only on the till PC"
   assert.deepEqual(fr.forRole(p, 'till'), ['team', 'pos']);
@@ -267,7 +271,9 @@ test('Central wires the first run: its window steps, the IPC, offline resume, an
   const html = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'central.html'), 'utf8');
   assert.ok(html.indexOf('first-run.js') > html.indexOf('company.js'));
   const ui = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'first-run.js'), 'utf8');
-  for (const t of ['Install your plan', 'Your business', 'What is this PC for?', 'Choose programs instead', 'Get help', 'Keep using Central']) assert.ok(ui.includes(t), t);
+  for (const t of ['Choose programs', 'What would you like to try?', 'Your business', 'What is this PC for?', 'Choose programs instead', 'Get help', 'Keep using Central']) assert.ok(ui.includes(t), t);
+  assert.ok(!ui.includes('Install your plan'));
+  for (const h of ['firstrun:otherBooks']) assert.ok(main.includes(`'${h}'`), h);
   assert.doesNotMatch(ui, /\balert\(|confirm\(/);   // no pop-ups
   const cfg = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'builder.config.js'), 'utf8');
   assert.match(cfg, /name: 'riyeser-central', version: '1\.16\.\d+'/);

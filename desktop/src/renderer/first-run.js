@@ -1,11 +1,13 @@
 // Riyeser Central's first run, "One installer" (central/first-run.js has the rules):
-//   Business: 1 Sign in -> 2 Install your plan (every program on it, one after another, a bar each) -> 3 Your business -> 4 Done
+//   Business: 1 Sign in -> 2 Choose programs ("What would you like to try?": the business programs grouped by plan,
+//     nothing paid ticked, the free ones always included; then one bar each as they install) -> 3 Your business -> 4 Done
 //     a second PC of the same business first answers "What is this PC for?" (Office PC / Till / Reception / Everything)
+//     books on this PC from another business: asked first (put them away, or keep them)
 //   On your own ("Just try it", no account): 1 Get started (an optional business name) -> 2 Pick your programs -> 3 Done
 // Nothing here pops up: progress carries on in a quiet panel on the home screen if the person keeps using Central.
 /* global $, esc, bridge, toast, safe, wiz, closeWizard, CO, coLoad, afterChange, logo, refresh, reportIssue, setView, COUNTRIES, field */
 const FR = { info: null, run: null, sum: null, screen: null, choosing: false, created: null, logoUrl: '', busy: false };
-const FR_STEPS = { plan: ['Sign in', 'Install your plan', 'Your business', 'Done'], individual: ['Get started', 'Pick your programs', 'Done'] };
+const FR_STEPS = { plan: ['Sign in', 'Choose programs', 'Your business', 'Done'], individual: ['Get started', 'Pick your programs', 'Done'] };
 const frPath = () => (FR.info && FR.info.path) || 'plan';
 /** The steps across the top of the first-run screens. */
 function frSteps(n, pathName = frPath()) {
@@ -24,8 +26,12 @@ async function frAfterLinked(r = {}) {
   wiz(`${frSteps(2)}<h1>Reading your plan…</h1><p class="wsub">Finding the programs on ${esc(frBiz())}'s plan.</p>`);
   try { await frLoad(); } catch (e) { CO.err = e.message; return showChoice(); }
   if (frPath() === 'individual') return frShowPicker();
+  if (FR.info.otherBooks) return frShowOtherBooks();
+  return frAfterBooks();
+}
+function frAfterBooks() {
   if (FR.info.secondPc && !FR.info.roleChosen) return frShowRole();
-  return frStartPlan();
+  return frShowTry();
 }
 async function frStartPlan(ids = null) {
   const r = await bridge.call('firstrun:start', ids, { step: 'install' });
@@ -39,13 +45,64 @@ function frShowRole() {
   const role = FR.info.role || 'everything';
   const names = (ids) => (ids.length ? andNames(ids.map((id) => frProg(id).name)) : 'Nothing on your plan is for this yet');
   wiz(`${frSteps(2)}<h1>What is this PC for?</h1>
-    <p class="wsub">${esc(frBiz())} already uses Riyeser. Choose what this PC does, and Central installs just those programs from your plan.</p>
+    <p class="wsub">${esc(frBiz())} already uses Riyeser. Choose what this PC does, and Central ticks those programs from your plan for you to check.</p>
     <div class="frroles" role="radiogroup" aria-label="What is this PC for?">${FR.info.roles.map((r) => `<button type="button" class="fropt" role="radio" data-fr="role" data-role="${esc(r.id)}" aria-checked="${r.id === role}">
       <b>${esc(r.title)}</b><small>${esc(r.sub)}</small><span class="frwill">${esc(names(r.programs))}</span></button>`).join('')}</div>
-    <div class="wrow"><button class="btn" data-fr="role-go">Install for this PC</button></div>`);
+    <div class="wrow"><button class="btn" data-fr="role-go">Next</button></div>`);
 }
 
-// ---------------------------------------------------------------- Install your plan
+// ---------------------------------------------------------------- Another business's books on this PC
+function frShowOtherBooks() {
+  FR.screen = 'books';
+  const b = FR.info.otherBooks; const now = esc(b.now || frBiz()); const before = esc(b.before);
+  const what = `<p class="frnote">On this PC:<br>${b.folders.map(esc).join('<br>')}</p>`;
+  const safe = '<p class="lbl">Putting them away never deletes anything: the folders are renamed, and <b>Control centre → Settings → This PC → Bring back a fresh start…</b> puts them back.</p>';
+  if (b.kind === 'other') {
+    wiz(`${frSteps(2)}<h1>This PC has another business's books</h1>
+      <p class="wsub">The books of <b>${before || 'another business'}</b> are still on this PC from before. They aren't ${now}'s, so ${now}'s programs shouldn't open them: they would show ${before || 'that business'}'s name, people and details.</p>
+      ${what}<div class="wrow"><button class="btn" data-fr="books-away">Put them away and start fresh for ${now}</button></div>
+      <div class="wrow"><button class="btn s" data-fr="books-keep">Keep them on this PC</button></div>
+      <p class="lbl">If you keep them, ${now}'s programs open ${before || 'the other business'}'s books.</p>${safe}`);
+    return;
+  }
+  wiz(`${frSteps(2)}<h1>This PC already has Riyeser books</h1>
+    <p class="wsub">There are books on this PC from before${before ? ` (last used with <b>${before}</b>)` : ''}. If they're ${now}'s, keep them. If they belong to someone else, put them away so ${now} starts fresh.</p>
+    ${what}<div class="wrow"><button class="btn" data-fr="books-keep">They're ${now}'s: keep them</button></div>
+    <div class="wrow"><button class="btn s" data-fr="books-away">Put them away and start fresh for ${now}</button></div>${safe}`);
+}
+
+// ---------------------------------------------------------------- What would you like to try? (a business)
+function frTryRow(i) {
+  const p = frProg(i.id); const have = FR.info.installed.includes(i.id);
+  const tag = have ? 'Already installed on this PC' : i.onPlan ? `On your plan · ${p.desc}` : p.desc;
+  return `<label class="frrow frpick">${frIcon(i.id)}<div class="frmid"><b>${esc(p.full)}</b><span class="frtxt">${esc(tag)}</span></div>
+    <input type="checkbox" name="fr" value="${esc(i.id)}"${i.ticked || have ? ' checked' : ''}${have ? ' disabled' : ''} aria-label="${esc(p.full)}"></label>`;
+}
+function frShowTry() {
+  FR.screen = 'try';
+  const t = FR.info.try || { always: [], groups: [], all: [] };
+  const always = t.always.map((id) => `<div class="frrow frfree">${frIcon(id)}<div class="frmid"><b>${esc(frProg(id).full)}</b><span class="frtxt">${esc(frProg(id).desc)}</span></div><span class="frpill ok">Always included</span></div>`).join('');
+  const groups = t.groups.map((g) => `<details class="frgroup" data-group="${esc(g.id)}"${g.items.some((i) => i.ticked) ? ' open' : ''}>
+    <summary><span class="frgt"><b>${esc(g.title)}</b><small>${esc(g.sub)}</small></span><span class="frgn" data-count></span></summary>
+    <div class="frlist">${g.items.map(frTryRow).join('')}</div></details>`).join('');
+  wiz(`${frSteps(2)}<h1>What would you like to try?</h1>
+    <p class="wsub">Open a group and tick the programs you'd like on this PC. Only what you tick is installed, and you can add more any time from <b>Add a program</b>.</p>
+    <form id="frtry">${groups}${always ? `<div class="frgroup frfreebox"><span class="frgt"><b>Free programs</b><small>Always installed, nothing to choose.</small></span><div class="frlist">${always}</div></div>` : ''}
+    <p class="lbl">Riyeser Central itself is free forever, and so are the Free Tools on riyeser.com, which need no install.</p>
+    <div class="frbtns"><span class="grow"></span><button class="btn" id="frtrygo">Install</button></div></form>`);
+  const form = $('#frtry');
+  const count = () => {
+    form.querySelectorAll('details.frgroup').forEach((d) => { const n = d.querySelectorAll('input[name=fr]:checked:not([disabled])').length; d.querySelector('[data-count]').textContent = n ? `${n} chosen` : 'None chosen'; });
+    const n = form.querySelectorAll('input[name=fr]:checked:not([disabled])').length; const b = $('#frtrygo');
+    const plus = t.always.length ? ' and the free ones' : '';
+    b.textContent = n ? `Install ${n} program${n === 1 ? '' : 's'}${plus}` : t.always.length ? 'Install just the free programs' : 'Continue without installing';
+  };
+  form.addEventListener('change', count); count();
+  form.onsubmit = (e) => { e.preventDefault(); const ids = [...form.querySelectorAll('input[name=fr]:checked:not([disabled])')].map((x) => x.value);
+    frRun(() => frStartPlan(ids)); };
+}
+
+// ---------------------------------------------------------------- Installing what was chosen
 const frIcon = (id) => logo({ id, name: frProg(id).name }, 36);
 function frPill(i) {
   if (i.stage === 'installed') return '<span class="frpill ok">Installed</span>';
@@ -79,7 +136,7 @@ function frRow(i) {
     ${bad ? `${i.fix ? `<span class="frfix">${esc(i.fix)}</span>` : ''}<div class="frrowbtns"><button class="btn sm" data-fr="retry" data-id="${esc(i.id)}">Try again</button><button class="btn sm s" data-fr="help" data-id="${esc(i.id)}">Get help</button></div>` : ''}</div>${frPill(i)}</div>`;
 }
 /** The programs that can be chosen on the "Choose programs instead" list. */
-const frChoices = () => (frPath() === 'plan' ? FR.info.plan : FR.info.individual);
+const frChoices = () => (frPath() === 'plan' ? (FR.info.try ? FR.info.try.all : FR.info.plan) : FR.info.individual);
 function frChooseRow(id, on) {
   const p = frProg(id); const have = FR.info.installed.includes(id);
   return `<label class="frrow frpick">${frIcon(id)}<div class="frmid"><b>${esc(p.full)}</b><span class="frtxt">${esc(have ? 'Already installed on this PC' : p.desc)}</span></div>
@@ -103,7 +160,7 @@ function frShowInstall() {
   const title = s.allDone ? (plan ? `${esc(frBiz())} is installed` : 'Your programs are installed') : plan ? `Setting up ${esc(frBiz())}` : 'Installing your programs';
   const count = s.total && !s.allDone ? ` ${s.done} of ${s.total} done.` : '';
   const sub = s.allDone ? 'Everything is on this PC.'
-    : plan ? `Installing everything on your plan${role && role.id !== 'everything' ? ` for the ${esc(role.title.toLowerCase())}` : ''}. You can keep working; Central carries on by itself.`
+    : plan ? `Installing what you chose${role && role.id !== 'everything' ? ` for the ${esc(role.title.toLowerCase())}` : ''}. You can keep working; Central carries on by itself.`
       : 'You can keep working; Central carries on by itself.';
   const subText = `${sub}${count}`;
   const perm = s.needsPermission.length ? `<p class="frnote">🛡 Windows asks for permission once, for ${esc(andNames(s.needsPermission.map((id) => frProg(id).full)))}: ${s.needsPermission.length === 1 ? 'it installs' : 'they install'} for everyone on this PC. Choose <b>Yes</b>. If you don't see it, look on the taskbar.</p>` : '';
@@ -240,7 +297,9 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-fr]'); if (!b || b.disabled) return;
   const a = b.dataset.fr; const id = b.dataset.id;
   if (a === 'role') { document.querySelectorAll('.fropt').forEach((x) => x.setAttribute('aria-checked', String(x === b))); return; }
-  if (a === 'role-go') { const r = (document.querySelector('.fropt[aria-checked="true"]') || {}).dataset; return frRun(async () => { await bridge.call('firstrun:role', (r && r.role) || 'everything'); await frLoad(); await frStartPlan(); }); }
+  if (a === 'role-go') { const r = (document.querySelector('.fropt[aria-checked="true"]') || {}).dataset; return frRun(async () => { await bridge.call('firstrun:role', (r && r.role) || 'everything'); await frLoad(); frShowTry(); }); }
+  if (a === 'books-away') return frRun(async () => { const r = await bridge.call('firstrun:otherBooks', 'away'); toast(`Put away: ${andNames(r.moved)}. ${frBiz()} starts fresh.`); await frLoad(); frAfterBooks(); });
+  if (a === 'books-keep') return frRun(async () => { await bridge.call('firstrun:otherBooks', 'keep'); await frLoad(); frAfterBooks(); });
   if (a === 'choose') { FR.choosing = true; return frShowInstall(); }
   if (a === 'choose-cancel') { FR.choosing = false; return frShowInstall(); }
   if (a === 'retry') return frRun(async () => { const r = await bridge.call('firstrun:retry', id ? [id] : null); FR.run = r.run; FR.sum = r.summary; frShowInstall(); });

@@ -1,40 +1,73 @@
-// Riyeser Central's first run, "One installer": sign in, and Central installs every program on the business's plan by
-// itself, one after another, with Windows' permission asked once (the programs that install for the whole PC are run
-// together, at the end, through one permission prompt). Then "Your business" and "Done".
+// Riyeser Central's first run, "One installer": sign in, choose the programs to try, and Central installs them one
+// after another, with Windows' permission asked once (the programs that install for the whole PC are run together, at
+// the end, through one permission prompt). Then "Your business" and "Done".
 //
-//   - A business (signed in to an organisation): the plan's programs install automatically. On a second PC of the same
-//     business the same plan installs, filtered by "What is this PC for?" (Office PC / Till / Reception / Everything).
+//   - A business (signed in to an organisation): "What would you like to try?" (owner, 7 Dec 2026): the business
+//     programs grouped by plan, nothing ticked, and anything free (ALWAYS) always included. Nothing paid installs by
+//     itself. On a second PC of the same business, "What is this PC for?" (Office PC / Till / Reception / Everything)
+//     comes first and ticks that PC's programs from the plan.
 //   - Someone on their own (a personal account, no account, or "Set up later"): they tick the free and trial programs
 //     they want, those install, done. No business set-up is asked of them.
 //
 // Plain data and an injected install driver, so the tests and the Windows runner drive the same code as Central.
 const checklist = require('./checklist');
 const updates = require('./updates');
+const switches = require('./switches');
 
 // One order everywhere (the same as Central's home screen and riyeser.com).
 const ORDER = ['desk', 'invoices', 'pdf', 'accounting-basics', 'accounting', 'bookings', 'estimate', 'team', 'linkoffice', 'payroll', 'pos', 'services'];
 const byOrder = (a, b) => ORDER.indexOf(a) - ORDER.indexOf(b);
 // Free for everyone, so every business PC gets them with its plan.
 const FREE = ['desk', 'pdf'];
+// Always installed by a business's first run, with no tick box: programs that are free for everyone. Under pricing v4
+// (1 Dec 2026) none of the programs Central installs is free (Central itself and the browser Free Tools are), so it's
+// empty; FREE above is the older list that planPrograms still uses. Put a program here if one becomes free.
+const ALWAYS = [];
+// "What would you like to try?": the business programs, grouped by plan (CLAUDE.md, pricing v4).
+const TRY_GROUPS = [
+  { id: 'business', title: 'Business Suite', sub: 'Accounts, bookings, team chat, payroll and the shop till.', ids: ['accounting', 'bookings', 'team', 'linkoffice', 'payroll', 'pos'] },
+  { id: 'pro', title: 'Pro Tools', sub: 'Invoices, simpler books, PDFs, documents, measuring and quoting jobs, and as-built records.', ids: ['invoices', 'accounting-basics', 'pdf', 'desk', 'estimate', 'services'] },
+];
+/** Link Office is off while it's redesigned (switches.js): the first run never queues, offers or picks it. */
+const linkOfficeOk = (id, linkOffice = switches.LINK_OFFICE_ON) => linkOffice || id !== 'linkoffice';
 
 /** "What is this PC for?" Each keeps only the programs that PC needs (null: everything on the plan). */
 const ROLES = [
-  { id: 'office', title: 'Office PC', sub: 'Accounts, payroll, documents and phones. Everything except the till.', keep: (id) => id !== 'pos' },
-  { id: 'till', title: 'Till', sub: 'The POS till, and Riyeser Link to message the office.', keep: (id) => ['pos', 'team'].includes(id) },
-  { id: 'reception', title: 'Reception', sub: 'Bookings, the phones and Riyeser Link.', keep: (id) => ['bookings', 'team', 'linkoffice', 'desk'].includes(id) },
+  { id: 'office', title: 'Office PC', sub: `Accounts, payroll${switches.LINK_OFFICE_ON ? ', documents and phones' : ' and documents'}. Everything except the till.`, keep: (id) => id !== 'pos' },
+  { id: 'till', title: 'Till', sub: 'The POS till, and Riyeser Link Chat to message the office.', keep: (id) => ['pos', 'team'].includes(id) },
+  { id: 'reception', title: 'Reception', sub: switches.LINK_OFFICE_ON ? 'Bookings, the phones and Riyeser Link Chat.' : 'Bookings and Riyeser Link Chat.', keep: (id) => ['bookings', 'team', 'linkoffice', 'desk'].includes(id) },
   { id: 'everything', title: 'Everything', sub: 'Every program on your plan.', keep: () => true },
 ];
 const roleOf = (id) => ROLES.find((r) => r.id === id) || ROLES.find((r) => r.id === 'everything');
 
 /** The programs on the business's plan (licence.json "online".modules), plus the free ones, in Central's order. */
-function planPrograms(lic) {
+function planPrograms(lic, { linkOffice = switches.LINK_OFFICE_ON } = {}) {
   const mods = checklist.planModules(lic);
   const ids = new Set(FREE);
   for (const m of mods) for (const id of checklist.MODULE_PROGRAMS[m] || []) ids.add(id);
   if (ids.has('accounting')) ids.delete('accounting-basics');   // Accounting Plus covers Basics
   // Free Invoices only when no Accounting app is on the plan (Accounting does invoices).
   if (!ids.has('accounting') && !ids.has('accounting-basics')) ids.add('invoices');
-  return [...ids].filter((id) => ORDER.includes(id)).sort(byOrder);
+  return [...ids].filter((id) => ORDER.includes(id) && linkOfficeOk(id, linkOffice)).sort(byOrder);
+}
+
+/**
+ * "What would you like to try?" for a business: { always, groups: [{ id, title, sub, items: [{ id, onPlan, ticked }] }], all }.
+ * programIds: what Central can install; plan: the plan's programs; ticked: ids to tick (a second PC's role), else none.
+ * Only programs Central can install are listed; nothing is ticked unless asked.
+ */
+function tryChoices({ programIds = ORDER, plan = [], ticked = [], linkOffice = switches.LINK_OFFICE_ON, always: free = ALWAYS } = {}) {
+  const can = (id) => programIds.includes(id) && linkOfficeOk(id, linkOffice);
+  const always = free.filter(can).sort(byOrder);
+  const onPlan = new Set(plan); const tick = new Set(ticked);
+  const groups = TRY_GROUPS.map((g) => ({ id: g.id, title: g.title, sub: g.sub,
+    items: g.ids.filter((id) => can(id) && !always.includes(id)).map((id) => ({ id, onPlan: onPlan.has(id), ticked: tick.has(id) })) })).filter((g) => g.items.length);
+  return { always, groups, all: [...always, ...groups.flatMap((g) => g.items.map((i) => i.id))].sort(byOrder) };
+}
+/** What a business's first run installs: the ticked programs plus any always included (never Link Office while it's off). */
+function tryIds(chosen, { programIds = ORDER, linkOffice = switches.LINK_OFFICE_ON, always = ALWAYS } = {}) {
+  const all = tryChoices({ programIds, linkOffice, always }).all;
+  return [...new Set([...always, ...(chosen || [])])].filter((id) => all.includes(id)).sort(byOrder);
 }
 
 /** The plan for this PC: filtered by what it's for. */
@@ -218,5 +251,5 @@ const CURRENCIES = [['AUD', 'Australian dollar'], ['NZD', 'New Zealand dollar'],
 const COUNTRY_CURRENCY = { Fiji: 'FJD', Australia: 'AUD', 'New Zealand': 'NZD', Samoa: 'WST', Tonga: 'TOP', Vanuatu: 'VUV', 'Papua New Guinea': 'PGK', 'Solomon Islands': 'SBD' };
 const currencyFor = (country) => COUNTRY_CURRENCY[country] || 'USD';
 
-module.exports = { ORDER, FREE, ROLES, roleOf, planPrograms, forRole, INDIVIDUAL, INDIVIDUAL_DEFAULT, pathFor, buildQueue, newRun, choose, retry,
+module.exports = { ORDER, FREE, ALWAYS, TRY_GROUPS, tryChoices, tryIds, linkOfficeOk, ROLES, roleOf, planPrograms, forRole, INDIVIDUAL, INDIVIDUAL_DEFAULT, pathFor, buildQueue, newRun, choose, retry,
   summary, barPct, itemText, runQueue, isOffline, failureOf, OFFLINE, mainProgram, CURRENCIES, COUNTRY_CURRENCY, currencyFor };
