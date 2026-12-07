@@ -1143,6 +1143,7 @@ $$;
 -- Permissions. Every HQ function checks one (or one of several) with hq_need; the website only hides buttons.
 create or replace function public.hq_all_perms() returns text[] language sql immutable as $$
   select array['overview.view', 'downloads.view', 'customers.view', 'customers.notes', 'customers.edit', 'people.reset_2fa',
+    'people.signin_help',   -- sign-in help (7 Dec 2026): email a password reset or confirmation link (the Owner role at first)
     'people.change_owner', 'business.close', 'licences.view', 'licences.manage', 'support.view', 'support.reply', 'support.assign',
     'support.saved_replies', 'support.escalate', 'support.level2', 'support.level3', 'refunds.view', 'refunds.request',
     'refunds.approve', 'refunds.pay', 'offers.grant', 'offers.approve', 'emails.view', 'emails.manage', 'accounts.inactive',
@@ -3025,6 +3026,58 @@ begin
     'identity_checked', trim(identity_checked), 'factors_removed', n));
   return n;
 end $$;
+
+-- ---------------------------------------------------------------- Sign-in help (owner, 7 Dec 2026)
+-- When a customer can't sign in, Riyeser Support sees why (hq_signin_status, read-only) and can send the account's own
+-- email address a password reset link, or the sign-up confirmation again (hq_signin_help). Staff never see, set or type
+-- a password: HQ asks Supabase Auth to email the link, so only whoever has that mailbox can use it. Needs
+-- people.signin_help (the Owner role at first; the Owner ticks it for others), a reason, at most 3 links per person an
+-- hour, and every one is in the HQ history. The customer is also told it was Riyeser Support.
+create or replace function public.hq_signin_status(ws uuid, person uuid) returns json
+  language plpgsql stable security definer set search_path = public as $$
+declare m members; w workspaces; u jsonb;
+begin
+  perform hq_need(array['customers.view']);
+  select * into m from members where workspace_id = ws and user_id = person;
+  if m.user_id is null then raise exception 'That person isn''t in this business.'; end if;
+  select * into w from workspaces where id = ws;
+  select to_jsonb(x) into u from auth.users x where x.id = person;
+  return json_build_object('user_id', person, 'name', m.display_name, 'role', m.role,
+    'email', u ->> 'email', 'email_confirmed', (u ->> 'email_confirmed_at') is not null,
+    'signed_up', (u ->> 'created_at')::timestamptz, 'last_sign_in', (u ->> 'last_sign_in_at')::timestamptz,
+    'banned', coalesce((u ->> 'banned_until')::timestamptz > now(), false),
+    'two_step', public.has_two_step(person), 'recently_reset', public.two_step_recently_reset(person),
+    'trusted_devices', (select count(*) from two_step_devices d where d.user_id = person and d.revoked_at is null and d.expires_at > now()),
+    'backup_codes_left', (select count(*) from two_step_backup_codes b where b.user_id = person and b.used_at is null),
+    'business_status', w.status,
+    'links_last_hour', (select count(*) from hq_audit a where a.action = 'people.signin_help' and a.details ->> 'user_id' = person::text
+                          and a.at > now() - interval '1 hour'));
+end $$;
+-- what: 'password_reset' or 'confirm_email'. Returns the account's email for HQ to hand to Supabase Auth (resetPasswordForEmail
+-- or resend), never to show; staff who can see customers already see it on the People tab.
+create or replace function public.hq_signin_help(ws uuid, person uuid, what text, reason text, ticket_ref text) returns json
+  language plpgsql security definer set search_path = public as $$
+declare tr text := hq_fix_start('people.signin_help', reason, ticket_ref); u jsonb; n int;
+begin
+  if coalesce(what, '') not in ('password_reset', 'confirm_email') then raise exception 'Choose what to email them.'; end if;
+  if not exists (select 1 from members where workspace_id = ws and user_id = person) then raise exception 'That person isn''t in this business.'; end if;
+  select to_jsonb(x) into u from auth.users x where x.id = person;
+  if coalesce(u ->> 'email', '') !~ '^[^@\s]+@[^@\s]+$' then raise exception 'Their account has no email address to send a link to.'; end if;
+  if what = 'confirm_email' and (u ->> 'email_confirmed_at') is not null then
+    raise exception 'Their email is already confirmed. Send a password reset link instead.'; end if;
+  select count(*) into n from hq_audit where action = 'people.signin_help' and details ->> 'user_id' = person::text and at > now() - interval '1 hour';
+  if n >= 3 then raise exception 'They''ve been sent 3 links in the last hour. Ask them to check their spam folder, then try again later.'; end if;
+  perform hq_log('people.signin_help', jsonb_build_object('workspace_id', ws, 'ticket', tr, 'reason', trim(reason), 'user_id', person, 'sent', what));
+  if what = 'password_reset' then
+    perform queue_email(person, null, 'signin_help', 'Riyeser Support sent you a password reset link',
+      'Hi,' || E'\n\n' || 'At your request, Riyeser Support has sent you a link to choose a new password for your Riyeser account. '
+      || 'It arrives in a separate email. Riyeser Support never sees or chooses your password.'
+      || E'\n\n' || 'If you didn''t ask for this, ignore the link and contact Riyeser Support straight away.', ws, null, null);
+  end if;
+  return json_build_object('email', u ->> 'email', 'sent', what);
+end $$;
+revoke all on function public.hq_signin_status(uuid, uuid), public.hq_signin_help(uuid, uuid, text, text, text) from public, anon;
+grant execute on function public.hq_signin_status(uuid, uuid), public.hq_signin_help(uuid, uuid, text, text, text) to authenticated;
 
 create or replace function public.hq_change_owner(ws uuid, new_owner uuid, reason text, ticket_ref text) returns void
   language plpgsql security definer set search_path = public as $$

@@ -98,6 +98,7 @@
       ['customers.notes', 'Add internal notes', 'Write notes on a customer page. Only HQ staff see them.'],
       ['customers.edit', 'Edit business details', 'Correct a business\'s name, address or contact email (with a reason, kept in the HQ history).'],
       ['people.reset_2fa', 'Reset a customer\'s two-step sign-in', 'For someone who has lost their phone. It never shows their password.'],
+      ['people.signin_help', 'Help a customer sign in', 'Email their account a password reset link, or the sign-up confirmation again. Staff never see or set a password.'],
       ['people.change_owner', 'Change a business\'s owner', 'Hand a business over to another of its people.'],
       ['business.close', 'Close, suspend or reopen a business', 'Stop or restart a business\'s account, with a reason.'],
       ['accounts.inactive', 'Approve removing inactive accounts', 'Remove accounts that have been closed and unused for a long time.'],
@@ -328,6 +329,15 @@
       // fix-up tools
       editBusiness: (ws, profile, reason, ticket) => rpc('hq_edit_business', { ws, profile, ...fix(reason, ticket) }),
       reset2fa: (ws, person, how, reason, ticket) => rpc('hq_reset_2fa', { ws, person, identity_checked: how, ...fix(reason, ticket) }),
+      // Sign-in help: the database checks the permission, the reason and the limit and logs it; then Supabase Auth emails the
+      // link to the account's own address (staff never see or set a password).
+      signinStatus: (ws, person) => rpc('hq_signin_status', { ws, person }),
+      async signinHelp(ws, person, what, reason, ticket) {
+        const r = await rpc('hq_signin_help', { ws, person, what, ...fix(reason, ticket) });
+        if (what === 'confirm_email') ok(await sb.auth.resend({ type: 'signup', email: r.email, options: { emailRedirectTo: 'https://riyeser.com/link/' } }));
+        else ok(await sb.auth.resetPasswordForEmail(r.email, { redirectTo: 'https://riyeser.com/link/' }));
+        return { sent: r.sent };
+      },
       changeOwner: (ws, person, reason, ticket) => rpc('hq_change_owner', { ws, new_owner: person, ...fix(reason, ticket) }),
       setBusinessStatus: (ws, st, reason, ticket) => rpc('hq_set_business_status', { ws, new_status: st, ...fix(reason, ticket) }),
       // Close as duplicate closes THIS account; the account kept (keep) is optional. The database re-checks everything.
@@ -628,7 +638,15 @@
     function peopleOf(ws) { const c = cos.find((x) => x.id === ws);
       return c.people_list || (c.people_list = [{ user_id: ws + '-p1', name: c.owner_name, role: 'owner', job_role: 'owner', extension: 101, email: c.owner_email, joined: c.created_at, two_step: true, phone: c.owner_phone, last_sign_in: c.last_active_at },
         { user_id: ws + '-p2', name: 'Sam Taylor', role: 'admin', job_role: 'manager', extension: 102, email: 'sam@sample.test', joined: t(20), two_step: true, phone: '555 0201', last_sign_in: t(4) },
-        { user_id: ws + '-p3', name: 'Jordan Lee', role: 'member', job_role: 'staff', extension: 201, email: 'jordan@sample.test', joined: t(10), two_step: false, phone: null, last_sign_in: t(40) }]); }
+        { user_id: ws + '-p3', name: 'Jordan Lee', role: 'member', job_role: 'staff', extension: 201, email: 'jordan@sample.test', joined: t(10), two_step: false, phone: null, last_sign_in: t(40) },
+        { user_id: ws + '-p4', name: 'Alex Chen', role: 'member', job_role: 'staff', extension: 202, email: 'alex@sample.test', joined: t(1), two_step: false, phone: null, last_sign_in: null, email_confirmed: false }]); }
+    // Sign-in help in the demo, as hq_signin_status in team-chat.sql
+    function signinOf(ws, person) { const c = cos.find((x) => x.id === ws); const p = peopleOf(ws).find((x) => x.user_id === person);
+      if (!p) throw new Error('That person isn\'t in this business.');
+      const sent = hist.filter((a) => a.action === 'people.signin_help' && a.details.user_id === person && new Date(a.at) > new Date(Date.now() - 3600e3)).length;
+      return { user_id: person, name: p.name, role: p.role, email: p.email, email_confirmed: p.email_confirmed !== false, signed_up: p.joined, last_sign_in: p.last_sign_in,
+        banned: false, two_step: !!p.two_step, recently_reset: !!p.reset_at, trusted_devices: p.two_step ? 1 : 0, backup_codes_left: p.two_step ? 8 : 0,
+        business_status: c.status || 'active', links_last_hour: sent }; }
     const APPS = [['central', '1.8.1'], ['accounting-basics', '2.3.0'], ['pos', '1.4.0'], ['invoices', '1.2.0'], ['team', '1.1.0'], ['payroll', '2.8.1'], ['pdf', '1.3.2']];
     function pcsOf(c) { const names = ['Head office PC', 'Front counter', 'Lautoka front desk', 'Manager laptop']; const owner = c.owner_name;
       return Array.from({ length: c.id.startsWith('g') ? c.pcs : Math.max(1, Math.min(4, c.pcs)) }, (_, i) => ({ id: c.id + '-d' + i, name: names[i], platform: 'Windows', version: i === 1 ? '1.8.0' : '1.8.1',
@@ -1040,6 +1058,15 @@
       async reset2fa(ws, person, how, reason, ticket) { need('people.reset_2fa'); reasonOk(reason); if (String(how || '').trim().length < 6) throw new Error('Say how you checked who they are (for example "called back on the number on file").');
         const tr = ticketOk(ticket); const p = cos.find((c) => c.id === ws).people_list.find((x) => x.user_id === person); p.two_step = false; queue(p.email, 'Your two-step sign-in was reset', 'mfa_reset');
         log('people.reset_2fa', { workspace_id: ws, ticket: tr, reason, identity_checked: how }); return 1; },
+      async signinStatus(ws, person) { need('customers.view'); return signinOf(ws, person); },
+      async signinHelp(ws, person, what, reason, ticket) { need('people.signin_help'); reasonOk(reason); const tr = ticketOk(ticket);
+        if (!['password_reset', 'confirm_email'].includes(what)) throw new Error('Choose what to email them.');
+        const s = signinOf(ws, person);
+        if (what === 'confirm_email' && s.email_confirmed) throw new Error('Their email is already confirmed. Send a password reset link instead.');
+        if (s.links_last_hour >= 3) throw new Error('They\'ve been sent 3 links in the last hour. Ask them to check their spam folder, then try again later.');
+        log('people.signin_help', { workspace_id: ws, ticket: tr, reason, user_id: person, sent: what });
+        if (what === 'password_reset') { peopleOf(ws).find((x) => x.user_id === person).reset_at = now(); queue(s.email, 'Riyeser Support sent you a password reset link', 'signin_help'); }
+        return { sent: what }; },
       async changeOwner(ws, person, reason, ticket) { need('people.change_owner'); reasonOk(reason); const tr = ticketOk(ticket); const c = cos.find((x) => x.id === ws);
         c.people_list.forEach((p) => { if (p.role === 'owner') { p.role = 'admin'; p.job_role = 'manager'; } if (p.user_id === person) { p.role = 'owner'; p.job_role = 'owner'; c.owner_name = p.name; c.owner_email = p.email; } });
         log('people.change_owner', { workspace_id: ws, ticket: tr, reason }); },
@@ -2079,7 +2106,7 @@
     'staff.owner_made': 'made an HQ owner (SQL Editor)', 'ticket.viewed': 'opened a ticket', 'ticket.replied': 'replied to a ticket', 'ticket.note': 'added an internal note',
     'ticket.status': 'changed a ticket\'s status', 'ticket.priority': 'changed a ticket\'s priority', 'ticket.assigned': 'assigned a ticket', 'ticket.escalated': 'escalated a ticket',
     'ticket.deescalated': 'de-escalated a ticket', 'saved_reply.saved': 'saved a reply', 'saved_reply.retired': 'removed a saved reply', 'business.edited': 'edited business details',
-    'people.reset_2fa': 'reset two-step sign-in', 'people.change_owner': 'changed the owner', 'business.closed': 'closed a business', 'business.suspended': 'suspended a business',
+    'people.reset_2fa': 'reset two-step sign-in', 'people.signin_help': 'emailed a sign-in link', 'people.change_owner': 'changed the owner', 'business.closed': 'closed a business', 'business.suspended': 'suspended a business',
     'business.reopened': 'reopened a business', 'business.duplicate': 'closed as a duplicate', 'business.closed_inactive': 'closed (inactive 12 months)', 'accounts.removed': 'removed personal details of closed accounts',
     'refund.created': 'entered a refund request', 'refund.reviewing': 'started reviewing a refund', 'refund.approved': 'approved a refund', 'refund.partly_approved': 'partly approved a refund',
     'refund.declined': 'declined a refund', 'refund.second_approved': 'gave the second approval', 'refund.paid': 'marked a refund paid', 'offer.applied': 'gave a free period',
@@ -2464,7 +2491,7 @@
       ${ppl.map((x) => `<tr><td>${esc(x.name)}<small>${x.email ? `<a href="mailto:${esc(x.email)}">${esc(x.email)}</a>` : ''}</small></td><td class="nowrap">${x.phone ? `<a href="tel:${esc(String(x.phone).replace(/[^\d+]/g, ''))}">${esc(x.phone)}</a>` : '<span class="muted">—</span>'}</td>
         <td>${esc(x.role === 'owner' ? 'Owner' : x.job_role)}${x.role === 'admin' ? ' · admin' : ''}</td><td class="n">${x.extension || ''}</td><td>${esc((x.branches || []).join(', '))}</td>
         <td>${x.two_step ? '🔐 On' : x.two_step === false ? 'Off' : ''}</td><td>${x.last_sign_in ? ago(x.last_sign_in) : c.old ? '' : '<span class="muted">never</span>'}</td><td>${day(x.joined)}</td>
-        ${X ? `<td><div class="row">${can('people.reset_2fa') && x.user_id && x.two_step !== false ? `<button class="btn sm" data-r2fa="${esc(x.user_id)}">Reset two-step</button>` : ''}
+        ${X ? `<td><div class="row">${x.user_id && !c.old ? `<button class="btn sm" data-signin="${esc(x.user_id)}">Sign-in</button>` : ''}${can('people.reset_2fa') && x.user_id && x.two_step !== false ? `<button class="btn sm" data-r2fa="${esc(x.user_id)}">Reset two-step</button>` : ''}
           ${can('people.change_owner') && x.role !== 'owner' ? `<button class="btn sm" data-mkowner="${esc(x.user_id)}">Make owner</button>` : ''}
           ${can('support.reply') && !c.old ? `<button class="btn sm" data-msgto="${esc(x.user_id)}">Message</button>` : ''}</div></td>` : ''}</tr>`).join('')}</table></div>`;
   }
@@ -2718,10 +2745,46 @@
     };
     root.querySelectorAll('[data-fix]').forEach((b) => b.onclick = () => fixes[b.dataset.fix]());
     root.querySelectorAll('[data-mkowner]').forEach((b) => b.onclick = () => ownerForm(b.dataset.mkowner));
+    root.querySelectorAll('[data-signin]').forEach((b) => b.onclick = () => signinPanel(id, c.people.find((y) => y.user_id === b.dataset.signin)));
     root.querySelectorAll('[data-r2fa]').forEach((b) => b.onclick = () => { const x = c.people.find((y) => y.user_id === b.dataset.r2fa);
       fixForm(`🔐 Reset two-step sign-in for ${esc(x.name)}`, '<b>Check who they are first.</b> Never reset it just because someone asks by email or chat: call them back on the phone number already on file, or check another way you trust.',
         '<label class="f"><span>How did you check who they are?</span><input name="how" required minlength="6" maxlength="200" placeholder="e.g. called back on the number on file"></label>',
         async (f, reason, ticket) => { await api.reset2fa(id, x.user_id, String(f.get('how')).trim(), reason, ticket); await reopen(); flash(`Two-step sign-in reset for ${x.name}. They've been emailed.`); }, 'Reset it'); });
+  }
+  // Sign-in help: why someone might not get in, and (with people.signin_help) email them a link. Never a password.
+  function signinStuck(s) {
+    const why = [];
+    if (s.business_status === 'closed' || s.business_status === 'suspended') why.push(`The business is ${s.business_status}, so nobody in it can use their account until it's reopened.`);
+    if (s.banned) why.push('Their account is blocked.');
+    if (!s.email_confirmed) why.push('They never confirmed their email, so they can\'t sign in yet. Send the confirmation again, and ask them to check their spam folder.');
+    if (s.two_step && !s.trusted_devices && !s.backup_codes_left) why.push('Two-step sign-in is on and they have no backup codes left. If they lost their phone, use Reset two-step after checking who they are.');
+    if (s.recently_reset) why.push('Their password was reset or their email changed in the last 7 days, so "Email me a code" is off for now. They use their authenticator app or a backup code.');
+    if (s.links_last_hour >= 3) why.push('They\'ve already been sent 3 links in the last hour. Ask them to check their spam folder before sending more.');
+    if (!why.length) why.push(s.last_sign_in ? 'Nothing looks wrong. The usual cause is a forgotten password: send them a reset link.' : 'Nothing looks wrong, but they\'ve never signed in. Check they use this email address, then send a reset link.');
+    return why;
+  }
+  async function signinPanel(ws, x) {
+    let s; try { s = await api.signinStatus(ws, x.user_id); } catch (e) { return flash(plain(e)); }
+    const yes = (v) => (v ? 'Yes' : 'No');
+    const help = can('people.signin_help');
+    dlg(`<h3>🔑 Sign-in for ${esc(s.name)}</h3><dl class="kv" id="sinFacts">
+        <dt>Email</dt><dd>${esc(s.email || '—')}</dd><dt>Email confirmed</dt><dd>${yes(s.email_confirmed)}</dd>
+        <dt>Last sign-in</dt><dd>${s.last_sign_in ? ago(s.last_sign_in) : 'Never'}</dd><dt>Two-step sign-in</dt><dd>${s.two_step ? `On · ${s.trusted_devices} trusted device${s.trusted_devices === 1 ? '' : 's'} · ${s.backup_codes_left} backup code${s.backup_codes_left === 1 ? '' : 's'} left` : 'Off'}</dd>
+        <dt>Password reset or email change</dt><dd>${s.recently_reset ? 'In the last 7 days' : 'Not in the last 7 days'}</dd><dt>Business</dt><dd>${esc(s.business_status === 'active' ? 'Open' : s.business_status)}</dd>
+        <dt>Links sent this hour</dt><dd>${s.links_last_hour} of 3</dd></dl>
+      <div class="card" id="sinWhy" style="margin-top:10px"><b>Why they might be stuck</b>${signinStuck(s).map((w) => `<p class="small" style="margin:6px 0 0">${esc(w)}</p>`).join('')}</div>
+      ${help ? `<div class="row" style="margin-top:12px"><button class="btn" data-sin="password_reset"${s.email ? '' : ' disabled'}>Email a password reset link</button>
+        ${s.email_confirmed ? '' : '<button class="btn" data-sin="confirm_email">Send the confirmation email again</button>'}</div>
+        <p class="muted small">The link goes only to their own email address. Nobody at Riyeser sees or chooses their password.</p>`
+    : '<p class="muted small" style="margin-top:12px">Sending sign-in links needs <b>Help a customer sign in</b>. Ask the HQ Owner.</p>'}
+      <div class="mfoot"><button type="button" class="btn" data-close>Close</button></div>`, (d, close) => {
+      d.querySelectorAll('[data-sin]').forEach((b) => b.onclick = () => { const what = b.dataset.sin; close();
+        const reset = what === 'password_reset';
+        fixForm(reset ? `🔑 Email ${esc(s.name)} a password reset link` : `✉️ Send ${esc(s.name)} the confirmation email again`,
+          reset ? 'The link goes to the email address on their account, and they choose a new password themselves. Check it\'s really them asking (for example, call back on the number on file).'
+            : 'They confirm their email from the link, then they can sign in.', '',
+          async (f, reason, ticket) => { await api.signinHelp(ws, s.user_id, what, reason, ticket); flash(`They've been emailed a link (${s.email}).`); },
+          reset ? 'Email the link' : 'Send it'); }); });
   }
   const copyBtn = (text) => (text ? `<button class="btn sm cp" type="button" data-copy="${esc(text)}" title="Copy" aria-label="Copy ${esc(text)}">Copy</button>` : '');
 
@@ -3216,7 +3279,7 @@
   }
 
   // ------------------------------------------------------------------ emails
-  const TPL = { ticket_received: 'Help request received', ticket_reply: 'Reply to a help request', mfa_reset: 'Two-step reset notice', inactive_warning_30: 'Inactive: 30-day warning',
+  const TPL = { ticket_received: 'Help request received', ticket_reply: 'Reply to a help request', mfa_reset: 'Two-step reset notice', signin_help: 'Sign-in help notice', inactive_warning_30: 'Inactive: 30-day warning',
     inactive_warning_7: 'Inactive: 7-day warning', business_closed: 'Business closed', business_reopened: 'Business reopened', refund_received: 'Refund request received',
     refund_approved: 'Refund approved', refund_declined: 'Refund declined', refund_paid: 'Refund paid', free_period: 'Free period added' };
   async function emails() {
