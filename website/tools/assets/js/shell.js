@@ -12,6 +12,7 @@ export const ICONS = {
   bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
   infinity: '<path d="M7 8a4 4 0 1 0 0 8c3 0 7-8 10-8a4 4 0 1 1 0 8c-3 0-7-8-10-8z"/>',
   download: '<path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v3h16v-3"/>',
+  print: '<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
   lock: '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
   device: '<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
   upload: '<path d="M12 21V9m0 0-4 4m4-4 4 4M4 7V4h16v3"/>',
@@ -411,6 +412,60 @@ export function download(data, filename, mime = 'application/octet-stream') {
   const a = el('a', { href: url, download: filename });
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
+/**
+ * The programs' printed-document look (header, tables, footer) for printDoc: the business top left, the title in the
+ * accent colour top right with the date, a rule under both, grey-capital table headings, and a ruled footer with
+ * "Page X of Y" in the page margin (repeated on every sheet).
+ */
+export function docPrintCss(footer = 'Made with Riyeser Free Tools · riyeser.com') {
+  const f = String(footer).replace(/["\\]/g, '').replace(/[\r\n]+/g, ' ');
+  return `
+  @page { size: auto; margin: 16mm 16mm 20mm;
+    @bottom-left { content: "${f}"; font: 8pt "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; color: #5b6780; border-top: 0.6pt solid #e2e6ec; vertical-align: top; padding-top: 2mm; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 8pt "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; color: #5b6780; border-top: 0.6pt solid #e2e6ec; vertical-align: top; padding-top: 2mm; } }
+  #print-area .pdoc { font: 10.5pt/1.5 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; color: #0f1d3d; }
+  #print-area .brand-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; padding-bottom: 12px; margin-bottom: 18px; border-bottom: 2px solid #102344; }
+  #print-area .bh-biz { flex: 1 1 55%; min-width: 0; overflow-wrap: anywhere; } #print-area .bh-name { font-size: 13pt; font-weight: 700; }
+  #print-area .bh-lines, #print-area .bh-meta span { color: #5b6780; } #print-area .bh-lines { font-size: 9.5pt; }
+  #print-area .bh-doc { flex: 0 1 45%; text-align: right; overflow-wrap: anywhere; }
+  #print-area .bh-doc h1 { font-size: 19pt; color: #102344; margin: 0 0 4px; line-height: 1.15; } #print-area .bh-meta { font-size: 9.5pt; }
+  #print-area table { border-collapse: collapse; width: 100%; margin: 6px 0 12px; }
+  #print-area th, #print-area td { border: 0; border-bottom: 1px solid #e2e6ec; padding: 5px 7px; text-align: left; vertical-align: top; }
+  #print-area tr:first-child > * { border-top: 1px solid #e2e6ec; }
+  #print-area th { background: #f7f8fa; color: #5b6780; font-size: 8pt; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+  #print-area thead { display: table-header-group; } #print-area tr { break-inside: avoid; }`;
+}
+
+/**
+ * Print without a pop-up window (they can be blocked): the document goes into a print-only area of this page, and
+ * while it prints everything else, the website or program window around the tool included, is hidden
+ * (tools.css html.rft-printing). Works the same in a browser tab and in the installed app.
+ * @param {{html:string, css?:string, title?:string}} doc  html is trusted markup built by the tool (escape user text).
+ */
+export async function printDoc({ html, css = '', title = '' }) {
+  let area = document.getElementById('print-area');
+  if (!area) { area = el('div', { id: 'print-area', 'aria-hidden': 'true' }); document.body.append(area); }
+  area.innerHTML = `<style>${css}</style>${html}`;
+  const imgs = [...area.querySelectorAll('img')];
+  await Promise.all(imgs.map((i) => (i.complete ? null : new Promise((r) => { i.onload = i.onerror = r; }))));
+  await Promise.all(imgs.map((i) => i.decode?.().catch(() => {})));
+  const root = document.documentElement; const was = document.title;
+  if (title) document.title = title; // browsers suggest it as the name when saving as PDF
+  root.classList.add('rft-printing');
+  let cleaned = false;
+  const done = () => { if (cleaned) return; cleaned = true; root.classList.remove('rft-printing'); document.title = was; area.innerHTML = ''; };
+  window.addEventListener('afterprint', done, { once: true });
+  window.print();
+}
+
+/** Ctrl+P (Cmd+P on a Mac) prints the tool's own document while `when()` is true; otherwise the browser prints as usual. */
+export function onPrintKey(fn, when = () => true) {
+  document.addEventListener('keydown', (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'p' || e.repeat || !when()) return;
+    e.preventDefault(); fn();
+  }, true);
 }
 
 export async function copyText(text) {

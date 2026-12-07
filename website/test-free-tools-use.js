@@ -1,7 +1,8 @@
 // Uses every Free Tool the way a customer would and checks each download: QR (PNG, SVG, JPG), Convert (every pair),
 // Calc (every calculator), Notes (TXT, Markdown, backup and import), Tasks (CSV, backup, repeating tasks), Scan
 // (PDF, JPG, text), Templates (every template as PDF and Word, plus blank copies), Image (resize, crop, compress, batch)
-// and PDF Viewer (open, page through, search, zoom). No page errors on the way.
+// and PDF Viewer (open, page through, search, zoom). No page errors on the way. Print (QR, Tasks, Scan, Templates): the
+// Print button and Ctrl+P, in a browser tab and the program window (?app), with no pop-up and nothing but the document on paper.
 // Run: node website/build-combined.mjs, serve website/public on 8090 (or SITE_URL), then
 // `node website/test-free-tools-use.js` (FIXTURES=folder of sample files, made by the test if missing).
 const { chromium } = require('playwright');
@@ -92,6 +93,40 @@ async function fixtures() {
   };
   const noErrors = (what) => { check(!errs.length, `${what}: no page errors${errs.length ? ' (' + errs[0] + ')' : ''}`); errs = []; };
   const step = async (name, fn) => { try { await fn(); } catch (e) { check(false, `${name}: ${e.message.split('\n')[0]}`); } };
+  /**
+   * Print (no pop-up): window.print is stubbed to record the print area; then, with print media, only the print area
+   * shows (no website or program window), the sheets are rendered to a PDF to count them, and afterprint tidies up.
+   * Returns { text, html, imgs, pages }.
+   */
+  const printed = async (what, trigger) => {
+    await pg.evaluate(() => {
+      window.__printed = null;
+      window.print = () => { const a = document.getElementById('print-area');
+        window.__printed = { html: a?.innerHTML || '', text: (a?.textContent || '').replace(/\s+/g, ' '), on: document.documentElement.classList.contains('rft-printing'),
+          imgs: [...(a?.querySelectorAll('img') || [])].map((i) => (i.complete ? i.naturalWidth : 0)), title: document.title }; };
+    });
+    const popups = []; const onPop = (p) => popups.push(p); pg.on('popup', onPop);
+    await trigger();
+    await pg.waitForFunction(() => window.__printed, null, { timeout: 20000 });
+    const p = await pg.evaluate(() => window.__printed);
+    await pg.emulateMedia({ media: 'print' });
+    const vis = await pg.evaluate(() => {
+      const shown = (e) => !!e && getComputedStyle(e).display !== 'none' && e.getClientRects().length > 0;
+      return { area: shown(document.getElementById('print-area')),
+        chrome: ['.site-header', '.sidebar', '.site-footer', '.side', '.top', '.app-layout', 'main', '.toasts', '.mobile-action'].filter((s) => [...document.querySelectorAll(s)].some(shown)) };
+    });
+    const pdf = await pg.pdf({ preferCSSPageSize: true });
+    p.pages = (pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length;
+    await pg.emulateMedia({ media: null });
+    await pg.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+    const after = await pg.evaluate(() => ({ on: document.documentElement.classList.contains('rft-printing'), left: document.getElementById('print-area')?.innerHTML || '' }));
+    pg.off('popup', onPop);
+    check(p.on && vis.area && !vis.chrome.length, `${what}: on paper only the document (${vis.chrome.length ? 'also shows ' + vis.chrome.join(', ') : 'no website or window chrome'})`);
+    check(!popups.length, `${what}: prints without a pop-up window`);
+    check(!after.on && !after.left, `${what}: the page is back to normal after printing`);
+    check(p.imgs.every((w) => w > 0), `${what}: every picture loaded before printing (${p.imgs.length})`);
+    return p;
+  };
 
   // ---------------- QR ----------------
   if (want('qr')) await step('QR', async () => {
@@ -109,6 +144,18 @@ async function fixtures() {
       const [n, buf] = await dl(() => pg.click('#download'));
       check(KIND[k](buf) && n.endsWith('.' + f), `QR: downloads ${f.toUpperCase()} (${n}, ${buf.length} bytes)`);
     }
+    await pg.fill('#p-label', 'Scan for our menu');
+    let p = await printed('QR: Print', () => pg.click('#print'));
+    check(p.imgs.length === 1 && /width:\s*70mm/.test(p.html) && p.text.includes('Scan for our menu') && p.text.includes('riyeser.com/tools') && p.pages === 1,
+      `QR: prints one code 7 cm wide with its label and link, on one sheet (${p.imgs.length} code(s), ${p.pages} sheet(s))`);
+    await pg.selectOption('#p-size', 'sheet');
+    p = await printed('QR: Print a sheet of sizes', () => pg.click('#print'));
+    check(p.imgs.length === 3 && p.pages === 1, `QR: a sheet of three sizes on one sheet (${p.imgs.length} codes, ${p.pages} sheet(s))`);
+    await pg.goto(`${BASE}/tools/qr/?app`, { waitUntil: 'load' }); await pg.waitForTimeout(300);
+    await pg.locator('#payload input').first().fill('https://riyeser.com/'); await pg.waitForTimeout(300);
+    check(await pg.evaluate(() => document.documentElement.classList.contains('app-frame')), 'QR: opens in the program window (?app)');
+    p = await printed('QR in the program window: Ctrl+P', () => pg.keyboard.press('Control+p'));
+    check(p.imgs.length === 1, 'QR in the program window: Ctrl+P prints the code');
     noErrors('QR');
   });
 
@@ -209,6 +256,17 @@ async function fixtures() {
     check(KIND.csv(csv) && csv.toString().includes('Order stock'), `Tasks: CSV download (${n1})`);
     const [n2, js] = await dl(() => pg.click('#ex-json'));
     check(KIND.json(js), `Tasks: backup download (${n2})`);
+    await pg.fill('#quick-title', 'Ring the bank'); await pg.press('#quick-title', 'Enter'); await pg.waitForTimeout(200);
+    let p = await printed('Tasks: Print', () => pg.click('#print'));
+    check(/<table/.test(p.html) && /<th>Task<\/th>/.test(p.html) && p.text.includes('Order stock') && p.text.includes('Ring the bank') && /brand-head/.test(p.html) && /counter\(pages\)/.test(p.html) && p.pages === 1,
+      'Tasks: prints the list as a table in the document layout (header, "Page X of Y" footer)');
+    await pg.fill('#f-q', 'bank'); await pg.waitForTimeout(150);
+    p = await printed('Tasks: Print a filtered list', () => pg.click('#print'));
+    check(p.text.includes('Ring the bank') && !p.text.includes('Order stock') && p.text.includes('Search'), 'Tasks: prints only the filtered list, and says how it was filtered');
+    await pg.goto(`${BASE}/tools/tasks/?app`, { waitUntil: 'load' }); await pg.waitForTimeout(500);
+    await pg.click('[data-view=all]'); await pg.waitForTimeout(150);
+    p = await printed('Tasks in the program window: Ctrl+P', () => pg.keyboard.press('Control+p'));
+    check(p.text.includes('Order stock') && p.text.includes('All tasks'), 'Tasks in the program window: Ctrl+P prints the list');
     noErrors('Tasks');
   });
 
@@ -225,6 +283,8 @@ async function fixtures() {
       const k = /pdf/i.test(f) ? 'pdf' : n.endsWith('.zip') ? 'zip' : 'jpg';
       check(KIND[k](buf), `Scan: exports ${f} (${n}, ${buf.length} bytes)`);
     }
+    const p = await printed('Scan: Print', () => pg.click('#print'));
+    check(p.imgs.length === 2 && p.pages === 2, `Scan: prints each page on its own sheet (${p.imgs.length} pages, ${p.pages} sheets)`);
     noErrors('Scan');
   });
 
@@ -261,6 +321,13 @@ async function fixtures() {
       const [wn, docx] = await dl(() => pg.click('#dl-docx'));
       check(KIND.docx(docx), `Templates: ${name} → Word (${wn})`);
       if (i === 0) { const [bn, blank] = await dl(() => pg.click('#dl-blank')); check(KIND.docx(blank), `Templates: blank copy (${bn})`); }
+      if (i === 0) {
+        const p = await printed(`Templates: ${name} → Print`, () => pg.click('#print'));
+        check(/brand-head/.test(p.html) && p.text.includes('Sample 1') && /counter\(pages\)/.test(p.html) && p.pages >= 1,
+          `Templates: ${name} prints in the PDF's layout (header, filled text, "Page X of Y" footer; ${p.pages} sheet(s))`);
+        const k = await printed(`Templates: ${name} → Ctrl+P`, () => pg.keyboard.press('Control+p'));
+        check(k.text.includes('Sample 1'), `Templates: Ctrl+P prints the filled template`);
+      }
     }
     noErrors('Templates');
   });

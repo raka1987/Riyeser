@@ -1,4 +1,4 @@
-import { mountShell, toolHeader, $, $$, download, toast, confirmDialog, fmtDate, fieldError } from '../assets/js/shell.js';
+import { mountShell, toolHeader, $, $$, download, toast, confirmDialog, fmtDate, fieldError, printDoc, onPrintKey, docPrintCss } from '../assets/js/shell.js';
 import { createStore, uid, StoreError, requestPersistence, isPersistent } from '../assets/js/lib/store.js';
 import { localTz, todayIn, bucket, dueInstant, isValidDate, isValidTime, validateRule, nextOccurrence, occurrenceId, RecurError, partsInTz, zonedToUtc } from '../assets/js/lib/recur.js';
 import { toCsv } from '../assets/js/lib/csv.js';
@@ -65,15 +65,20 @@ function dueLabel(t) {
 }
 function addDay(date, n) { const [y, m, d] = date.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); }
 
-function render() {
-  for (const v of ['today', 'upcoming', 'all', 'completed']) $(`#c-${v}`).textContent = S.tasks.filter((t) => inView(t, v)).length;
-  $$('[data-view]').forEach((b) => b.setAttribute('aria-current', b.dataset.view === S.view));
-  $('#view-h').textContent = { today: 'Today', upcoming: 'Upcoming', all: 'All tasks', completed: 'Completed' }[S.view];
-  $('#quick').hidden = S.view === 'completed';
+const VIEW_NAME = { today: 'Today', upcoming: 'Upcoming', all: 'All tasks', completed: 'Completed' };
+/** The tasks on screen: the view, then the priority filter and the search, in the chosen order. */
+function shown() {
   let list = S.tasks.filter((t) => inView(t, S.view));
   if (S.prio) list = list.filter((t) => t.priority === S.prio);
   if (S.q) { const q = S.q.toLowerCase(); list = list.filter((t) => (t.title + ' ' + (t.notes || '') + ' ' + (t.checklist || []).map((c) => c.text).join(' ')).toLowerCase().includes(q)); }
-  list = sorted(list);
+  return sorted(list);
+}
+function render() {
+  for (const v of ['today', 'upcoming', 'all', 'completed']) $(`#c-${v}`).textContent = S.tasks.filter((t) => inView(t, v)).length;
+  $$('[data-view]').forEach((b) => b.setAttribute('aria-current', b.dataset.view === S.view));
+  $('#view-h').textContent = VIEW_NAME[S.view];
+  $('#quick').hidden = S.view === 'completed';
+  const list = shown();
   const item = (t) => {
     const cl = t.checklist || []; const clDone = cl.filter((c) => c.done).length;
     const over = !isDone(t) && bucket(t.due, Date.now(), TZ) === 'overdue';
@@ -254,6 +259,37 @@ $('#quick').addEventListener('submit', async (e) => {
   try { await persist(t); S.tasks.push(t); $('#quick-title').value = ''; $('#quick-due').value = ''; render(); }
   catch (err) { showErr(err.message); } finally { adding = false; }
 });
+
+// ---------- Print: the list on screen as a clean table, in the programs' document layout ----------
+const PRINT_CSS = `
+  #print-area td.st { width: 18px; font-size: 12pt; line-height: 1.1; } #print-area td.due { white-space: nowrap; }
+  #print-area tr.done .tt { text-decoration: line-through; color: #5b6780; } #print-area .over { color: #b3261e; font-weight: 600; }
+  #print-area .note { color: #5b6780; font-size: 9pt; white-space: pre-line; margin-top: 2px; }
+  #print-area .cl { margin: 3px 0 0; padding: 0; list-style: none; font-size: 9pt; } #print-area .none { color: #5b6780; margin-top: 12px; }`;
+const cap = (s) => s[0].toUpperCase() + s.slice(1);
+async function printTasks() {
+  const list = shown(); const now = Date.now();
+  const filters = [S.prio && `${cap(S.prio)} priority`, S.q && `Search: “${S.q}”`].filter(Boolean);
+  const sortName = S.view === 'completed' ? 'most recently completed' : { due: 'due date', priority: 'priority', created: 'newest', title: 'title' }[S.sort];
+  const row = (t) => {
+    const over = !isDone(t) && bucket(t.due, now, TZ) === 'overdue';
+    const cl = t.checklist || [];
+    return `<tr class="${isDone(t) ? 'done' : ''}"><td class="st">${isDone(t) ? '☑' : '☐'}</td>
+      <td><div class="tt">${esc(t.title)}</div>${t.notes ? `<div class="note">${esc(t.notes)}</div>` : ''}${cl.length ? `<ul class="cl">${cl.map((c) => `<li>${c.done ? '☑' : '☐'} ${esc(c.text)}</li>`).join('')}</ul>` : ''}</td>
+      <td class="due">${t.due ? `<span class="${over ? 'over' : ''}">${esc(dueLabel(t))}${over ? ' · overdue' : ''}</span>` : ''}${t.recurrence ? `<div class="note">Repeats ${esc(t.recurrence.freq)}${t.recurrence.interval > 1 ? ` (every ${t.recurrence.interval})` : ''}</div>` : ''}</td>
+      <td>${t.priority && t.priority !== 'none' ? esc(cap(t.priority)) : ''}</td>
+      <td class="due">${isDone(t) ? esc(fmtDate(t.completedAt, { dateStyle: 'medium' })) : ''}</td></tr>`;
+  };
+  const html = `<div class="pdoc"><div class="brand-head"><div class="bh-biz"><div class="bh-name">Tasks</div>
+      ${filters.length ? `<div class="bh-lines">${esc(filters.join(' · '))}</div>` : ''}<div class="bh-lines">Sorted by ${esc(sortName)} · times in ${esc(TZ)}</div></div>
+    <div class="bh-doc"><h1>${esc(VIEW_NAME[S.view])}</h1><div class="bh-meta"><span>Date</span> ${esc(fmtDate(new Date().toISOString(), { dateStyle: 'medium' }))}</div>
+      <div class="bh-meta"><span>Tasks</span> ${list.length}</div></div></div>
+    ${list.length ? `<table><thead><tr><th></th><th>Task</th><th>Due</th><th>Priority</th><th>Completed</th></tr></thead><tbody>${list.map(row).join('')}</tbody></table>`
+      : '<p class="none">No tasks in this list.</p>'}</div>`;
+  await printDoc({ title: `Tasks - ${VIEW_NAME[S.view]} - ${todayIn(TZ)}`, css: docPrintCss('Made with Riyeser Tasks (free) · riyeser.com') + PRINT_CSS, html });
+}
+$('#print').addEventListener('click', printTasks);
+onPrintKey(printTasks);
 
 // ---------- Export / import ----------
 $('#ex-csv').addEventListener('click', () => {

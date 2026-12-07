@@ -1,4 +1,4 @@
-import { mountShell, toolHeader, $, $$, icon, download, busy, fieldError, toast, dropzone, slugName } from '../assets/js/shell.js';
+import { mountShell, toolHeader, $, $$, icon, download, busy, fieldError, toast, dropzone, slugName, printDoc, onPrintKey } from '../assets/js/shell.js';
 import { encode, toSvg, validateUrl, wifiPayload, vcardPayload, colourWarnings, LOGO_MAX_FRACTION, QrError } from '../assets/js/lib/qr.js';
 import { esc } from '../assets/js/lib/sanitize.js';
 
@@ -168,7 +168,7 @@ function update() {
     (err && state.touched.size && !fieldFor(err) ? `<div class="alert error">${esc(err.message)}</div>` : '');
 
   const ok = !!state.qr;
-  dlButtons.forEach((b) => { b.disabled = !ok; });
+  dlButtons.forEach((b) => { b.disabled = !ok; }); $('#print').disabled = !ok;
   $('#preview').hidden = !ok; $('#preview-empty').hidden = ok;
   if (previewUrl) { URL.revokeObjectURL(previewUrl); previewUrl = null; }
   if (ok) {
@@ -237,6 +237,29 @@ async function selfCheck(canvas) {
   } catch { /* detector unavailable on this platform */ }
 }
 dlButtons.forEach((b) => b.addEventListener('click', () => doDownload(b)));
+
+// ----- Print: the code at an exact size, centred, with the optional label (vector, so it stays sharp) -----
+const PRINT_CSS = `@page { margin: 15mm; }
+  #print-area .qr-sheet { min-height: 85vh; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; align-content: center; gap: 12mm 16mm; font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; color: #0f1d3d; }
+  #print-area figure { margin: 0; text-align: center; break-inside: avoid; }
+  #print-area figure img { display: block; margin: 0 auto; }
+  #print-area figcaption b { display: block; margin-top: 3mm; font-weight: 700; overflow-wrap: anywhere; }
+  #print-area figcaption span { display: block; margin-top: 1mm; color: #5b6780; overflow-wrap: anywhere; }`;
+function printQr() {
+  if (!state.qr) { state.touched = new Set(FIELDS[state.type].map((f) => f.k)); update(); return; }
+  const svg = toSvg(state.qr, { fg: state.fg, bg: state.bg, logo: state.logo, logoFraction: state.logoFraction });
+  const src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  const label = $('#p-label').value.trim(); const v = state.values;
+  // What the code holds, in words, for people who can't scan it (never a Wi-Fi password).
+  const sub = state.type === 'url' || state.type === 'menu' ? v.url : state.type === 'wifi' ? `Wi-Fi: ${v.ssid || ''}` : '';
+  const pick = $('#p-size').value;
+  const sizes = pick === 'sheet' ? [40, 60, 90] : [Number(pick) || 70];
+  const fig = (mm) => `<figure style="width:${Math.max(mm, 40)}mm"><img src="${src}" alt="" style="width:${mm}mm;height:${mm}mm">
+    ${label || sub ? `<figcaption>${label ? `<b style="font-size:${Math.max(10, Math.round(mm * 0.2))}pt">${esc(label)}</b>` : ''}${sub ? `<span style="font-size:${Math.max(7, Math.round(mm * 0.1))}pt">${esc(sub)}</span>` : ''}</figcaption>` : ''}</figure>`;
+  return printDoc({ title: baseName(), css: PRINT_CSS, html: `<div class="qr-sheet">${sizes.map(fig).join('')}</div>` });
+}
+$('#print').addEventListener('click', printQr);
+onPrintKey(printQr, () => !!state.qr);
 $('#format').addEventListener('change', setDlLabel);
 
 // Prefill from ?url= for sharing links to the tool (never logged or sent anywhere).

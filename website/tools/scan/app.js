@@ -1,4 +1,4 @@
-import { mountShell, toolHeader, $, $$, download, busy, toast, confirmDialog, fmtDate, slugName, fmtBytes, localPaper } from '../assets/js/shell.js';
+import { mountShell, toolHeader, $, $$, download, busy, toast, confirmDialog, fmtDate, slugName, fmtBytes, localPaper, printDoc, onPrintKey } from '../assets/js/shell.js';
 import { imagesToPdf } from '../assets/js/lib/pdf.js';
 import { zip } from '../assets/js/lib/zip.js';
 import { createStore, uid } from '../assets/js/lib/store.js';
@@ -98,7 +98,7 @@ function render() {
     <img src="${p.url || p.origUrl}" alt=""><span class="n">${i + 1}</span></button>`).join('');
   const has = S.pages.length > 0;
   $('#page-actions').hidden = !has;
-  $('#export').disabled = $('#save-draft').disabled = $('#new-scan').disabled = !has;
+  $('#export').disabled = $('#print').disabled = $('#save-draft').disabled = $('#new-scan').disabled = !has;
   if (!S.stream) { $('#ed-empty').hidden = has; $('#editor').hidden = !has; }
   const p = cur();
   $('#processed').hidden = !p?.url; $('#pv-empty').hidden = !!p?.url;
@@ -210,6 +210,18 @@ $('#export').addEventListener('click', (e) => busy(e.currentTarget, async () => 
   }
   toast('Scan exported', { action: { label: 'Start new scan', onClick: () => clearScan(true) } });
 }, { label: 'Exporting…' }));
+// Print: every page on its own sheet, as large as fits, in the order shown.
+const PRINT_CSS = `@page { margin: 8mm; }
+  #print-area .sp { height: 100vh; display: flex; align-items: center; justify-content: center; break-after: page; break-inside: avoid; overflow: hidden; }
+  #print-area .sp:last-child { break-after: auto; }
+  #print-area .sp img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; }`;
+async function printScan() {
+  if (!S.pages.length) return;
+  if (S.pages.some((p) => !p.url)) return toast('Some pages are still processing. Try again in a moment.', { type: 'error' });
+  await printDoc({ title: baseName(), css: PRINT_CSS, html: S.pages.map((p, i) => `<div class="sp"><img src="${p.url}" alt="Page ${i + 1}"></div>`).join('') });
+}
+$('#print').addEventListener('click', printScan);
+onPrintKey(printScan, () => S.pages.length > 0);
 async function clearScan(skipConfirm = false) {
   if (!skipConfirm && !(await confirmDialog({ title: 'Start a new scan?', body: 'Pages that are not exported or saved as a draft will be discarded.', confirm: 'Start new scan', danger: true }))) return;
   S.pages.forEach(release); S.pages = []; S.cur = null; $('#text').value = ''; render();
