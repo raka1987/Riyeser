@@ -154,7 +154,7 @@ function installFailure(result, { name = 'The program', args = NSIS_SILENT } = {
     fix: 'Try again. If it happens again, click Get help: Riyeser Support gets the details.' };
 }
 
-// ---------- several whole-PC installers, one Windows permission prompt (the first run's "Install your plan") ----------
+// ---------- several whole-PC installers, one Windows permission prompt (the first run's "Choose programs" step) ----------
 const BATCH_MARK = 'RIYESER-BATCH';
 /**
  * The script that runs inside the one elevated PowerShell: each installer in turn, waiting for it, and one line per

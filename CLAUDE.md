@@ -120,7 +120,7 @@ private repo **raka1987/riyeser-pro-tools** (Python, their own installers), all 
   (riyeser-team), program file (Riyeser Team.exe) and data folder (%APPDATA%\Riyeser Team) keep their old names, so
   installed copies update in place. Central still recognises the old names (updates.js `also`).
 - **Riyeser Link Office is off while it's redesigned**: not on the website (its old pages forward to Link Chat), not offered
-  in Riyeser Central (`LINK_OFFICE_ON` in central-main.js), and Communications is hidden in the Control centre (`COMMS_ON`).
+  in Riyeser Central or its first run (`LINK_OFFICE_ON` in desktop/src/central/switches.js), and Communications is hidden in the Control centre (`COMMS_ON`).
 - **Calls are off too**: no Calls, Call button, My phone, extensions, ring groups or desk phones in Link Chat (`CALLS_ON` in
   website/team/team.js). The code stays: set those switches to true when the redesign ships. Tests of the calls code set
   `globalThis.__RIYESER_CALLS_ON = true` (team/test/calls-on.js); `team/test/chat-only-test.js` checks what customers see.
