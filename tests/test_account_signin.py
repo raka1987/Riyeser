@@ -296,3 +296,36 @@ def test_device_id_is_shared_with_central(tmp_path):
     os.remove(d / "device.json")
     new = account.device_id()
     assert new and json.loads((d / "device.json").read_text())["id"] == new
+
+
+# ---------------------------------------------------------------- one person, several programs on the same books
+def test_signing_in_to_another_program_keeps_this_one_signed_in(tmp_path):
+    """POS and Accounting share the company file. Signing in to Accounting with the same Riyeser account (same
+    password) must not sign the person out of POS (owner, 7 Dec 2026: "go back to POS, it logs you out")."""
+    pos = make_app(tmp_path)
+    acc = create_app({"TESTING": True, "DATABASE": str(tmp_path / "c.db"), "LOCAL_RESET": True})
+    till, books = pos.test_client(), acc.test_client()
+    assert sign_in(till, "owner@biz.test", "ownerpass1").status_code == 302
+    assert till.get("/").status_code == 200
+    saved = users(pos)["owner@biz.test"]["password_hash"]
+    assert sign_in(books, "owner@biz.test", "ownerpass1").status_code == 302
+    assert books.get("/").status_code == 200
+    assert users(pos)["owner@biz.test"]["password_hash"] == saved      # same password: the saved copy is kept
+    r = till.get("/")
+    assert r.status_code == 200, r.headers.get("Location")
+
+
+def test_a_new_riyeser_password_still_signs_out_the_old_sessions(tmp_path):
+    app = make_app(tmp_path)
+    old, new = app.test_client(), app.test_client()
+    assert sign_in(old, "owner@biz.test", "ownerpass1").status_code == 302
+    saved = users(app)["owner@biz.test"]["password_hash"]
+    ACCOUNTS["owner@biz.test"]["pw"] = "brandnew12"
+    try:
+        assert sign_in(new, "owner@biz.test", "brandnew12").status_code == 302
+    finally:
+        ACCOUNTS["owner@biz.test"]["pw"] = "ownerpass1"
+    assert users(app)["owner@biz.test"]["password_hash"] != saved
+    assert new.get("/").status_code == 200
+    r = old.get("/")
+    assert r.status_code == 302 and "/login" in r.headers["Location"]
