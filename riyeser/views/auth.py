@@ -972,6 +972,13 @@ def _account_continue(x, ws=None):
         if not b:
             flash("Choose one of your businesses.", "error")
             return _acct_page("choose", 400, email=x["email"], businesses=biz)
+        if not x.get("pc_ok"):
+            # Owner, 7 Dec 2026: the first account to sign in claims this PC and its books, so someone setting it up
+            # for a customer with their own account linked the customer's PC to their own business. Ask first;
+            # nothing is linked or written until they say yes (/account/confirm).
+            x["stage"] = "confirm"
+            x["confirm_ws"] = b["workspace_id"]
+            return _acct_page("confirm", email=x["email"], business=b)
     try:
         if lk:
             account.refresh(x, b["workspace_id"])
@@ -1079,3 +1086,18 @@ def account_choose():
         return _back_to_sign_in(400)
     x["stage"] = "signed-in"
     return _account_continue(x, ws=ws)
+
+
+@bp.route("/account/confirm", methods=["POST"])
+def account_confirm():
+    """An unlinked PC: "Yes, link this PC to <business>", or "No, sign in with a different account" (nothing linked)."""
+    x = _acct_ticket()
+    if not x or x["stage"] != "confirm":
+        return _back_to_sign_in(401)
+    if request.form.get("answer") != "yes":
+        _acct_tickets().drop(session.pop("acct_ticket", None))
+        flash("Nothing was linked. Sign in with the Riyeser account of the business this PC is for.", "ok")
+        return _back_to_sign_in(200)
+    x["pc_ok"] = True
+    x["stage"] = "signed-in"
+    return _account_continue(x, ws=x["confirm_ws"])

@@ -18,6 +18,14 @@
   {% for b in businesses %}<label class="pick" style="display:block;margin:8px 0"><input type="radio" name="ws" value="{{ b.workspace_id }}" required{% if loop.first %} checked{% endif %}> <b>{{ b.name or 'Unnamed business' }}</b>{% if b.company_code %} <small class="muted">{{ b.company_code }}</small>{% endif %}<small style="display:block" class="muted">You're {{ 'the owner' if b.role == 'owner' else ('an admin' if b.role == 'admin' else 'a member') }}</small></label>{% endfor %}
   <button class="btn pri" style="margin-top:14px;width:100%;justify-content:center">Link this PC and sign in</button>
 </form>
+{% elif step == 'confirm' %}
+<h2 style="margin:4px 0 8px">Whose PC is this?</h2>
+<p>This PC and its books will belong to <b>{{ business.name or 'your business' }}</b>, and <b>{{ email }}</b> becomes {{ 'its administrator' if business.role in ('owner', 'admin') else 'one of its users' }}.</p>
+<p class="muted">Is this the customer's own Riyeser account? If you're setting this PC up for someone else, sign in with their account, not yours.</p>
+<form method="post" action="{{ url_for('auth.account_confirm') }}">
+  <button class="btn pri" name="answer" value="yes" style="margin-top:8px;width:100%;justify-content:center">Yes, link this PC to {{ business.name or 'this business' }}</button>
+  <button class="btn" name="answer" value="no" style="margin-top:10px;width:100%;justify-content:center">No, sign in with a different account</button>
+</form>
 {% elif step == 'none' %}
 <p>Your Riyeser account isn't in a business yet.</p>
 <ul class="muted"><li><b>Your own business:</b> finish setting it up on <a href="https://riyeser.com/link/?signup" target="_blank" rel="noopener">riyeser.com</a>, then sign in here again.</li>
