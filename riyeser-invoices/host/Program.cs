@@ -55,7 +55,7 @@ namespace Riyeser.Invoices
 
         public MainWindow(string showEventName)
         {
-            Text = "Riyeser Invoices";
+            Text = "Riyeser Invoices 2";
             BackColor = Color.FromArgb(241, 243, 246);
             MinimumSize = new Size(960, 640);
             Size = new Size(1360, 880);
@@ -144,7 +144,7 @@ namespace Riyeser.Invoices
                 {
                     if (!e.Uri.StartsWith(url, StringComparison.OrdinalIgnoreCase)) { e.Cancel = true; OpenOutside(e.Uri); }
                 };
-                core.DocumentTitleChanged += (s, e) => Text = core.DocumentTitle;
+                core.DocumentTitleChanged += (s, e) => Text = core.DocumentTitle + " (new)";
                 Controls.Remove(status);
                 Controls.Add(web);
                 web.Source = new Uri(url);
