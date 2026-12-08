@@ -2,7 +2,7 @@
 import base64
 import binascii
 
-from flask import Blueprint, render_template, request, redirect, url_for, flash, abort, g
+from flask import Blueprint, render_template, request, redirect, url_for, flash, abort, g, Response
 
 from ..db import get_db, to_cents, audit, linked
 from ..biz_time import today_iso as _today
@@ -346,7 +346,32 @@ def view(iid):
     sales = db.execute("SELECT COALESCE(SUM(l.qty),0) q, COALESCE(SUM(l.net_amount),0) v FROM document_lines l"
                        " JOIN documents d ON d.id=l.document_id WHERE l.item_id=? AND d.side='sale'"
                        " AND d.status IN ('open','paid')", (iid,)).fetchone()
-    return render_template("inventory/view.html", item=item, moves=moves, sales=sales, **lookups(db))
+    from ..stock_ledger import ADJUST_REASONS, KINDS, kind_of
+    moves = [dict(m, kind_name=KINDS[kind_of(m)]) for m in moves[:20]]
+    return render_template("inventory/view.html", item=item, moves=moves, sales=sales, reasons=ADJUST_REASONS,
+                           **lookups(db))
+
+
+@bp.route("/<int:iid>/ledger")
+def ledger(iid):
+    """The product's stock ledger: every movement with its kind, signed quantity, reference, who and the running
+    balance, filtered by dates, kind and location; as CSV too; and whether it adds up to the on hand figure."""
+    db = get_db()
+    from .. import stock_ledger as SL, stock_csv as SC
+    from ..locations import several, stores
+    item = db.execute("SELECT * FROM items WHERE id=?", (iid,)).fetchone() or abort(404)
+    a = request.args
+    kind = a.get("kind") if a.get("kind") in SL.KINDS else None
+    locs = stores(db) if several(db) else []
+    loc = opt_int(a.get("loc")) if locs else None
+    rows, summary = SL.ledger(db, iid, a.get("start") or None, a.get("end") or None, kind, loc)
+    if a.get("format") == "csv":
+        return Response(SC.write(["Date", "Kind", "Qty", "Balance", "Reference", "Details", "Who", "Location"],
+                                 [[r["date"], r["kind_name"], r["qty"], r["balance"], r["reference"], r["memo"],
+                                   r["who"], r["location"]] for r in rows]), mimetype="text/csv",
+                        headers={"Content-Disposition": f"attachment; filename=stock-ledger-{item['sku']}.csv"})
+    return render_template("inventory/ledger.html", item=item, rows=rows, s=summary, kinds=SL.KINDS, kind=kind,
+                           locations=locs, loc=loc, start=a.get("start") or "", end=a.get("end") or "")
 
 
 @bp.route("/<int:iid>/adjust", methods=["POST"])
@@ -357,9 +382,12 @@ def adjust(iid):
     if not qty:
         raise ValueError("Enter a quantity change (e.g. -2 or 5).")
     from ..product_admin import sees_admin_fields
+    from ..stock_ledger import ADJUST_REASONS
     cost = to_cents(f["unit_cost"]) if f.get("unit_cost") and sees_admin_fields() else None   # else at average cost
-    stock_adjust(get_db(), iid, f["date"], qty, cost, f.get("memo") or "Inventory adjustment",
-                 account_id=opt_int(f.get("account_id")))
+    why = f.get("reason") if f.get("reason") in ADJUST_REASONS else None   # 9 Dec 2026: a reason, as the ledger shows it
+    memo = (f.get("memo") or "").strip()
+    memo = f"{why}: {memo}" if why and memo else (why or memo or "Inventory adjustment")
+    stock_adjust(get_db(), iid, f["date"], qty, cost, memo, account_id=opt_int(f.get("account_id")))
     flash("Stock adjusted.", "ok")
     return redirect(url_for("inventory.view", iid=iid))
 
@@ -367,26 +395,61 @@ def adjust(iid):
 @bp.route("/count", methods=["GET", "POST"])
 def count():
     """Stocktake: a count at one location (with more than one, chosen at the top). Opening the page starts the count:
-    what's there now is remembered, so sales during the count still count (riyeser/stocktake.py)."""
+    what's there now is remembered, so sales during the count still count (riyeser/stocktake.py).
+    Owner, 9 Dec 2026: count by category (with its sub-categories), keep the counts as a draft, download the count
+    sheet as CSV or print it, and upload the counts, "so staff can do a physical count without having to close off
+    pos"."""
     db = get_db()
-    from .. import locations as LOC, stocktake as ST
+    from .. import locations as LOC, stocktake as ST, stock_csv as SC, categories as CAT
+    if request.args.get("template"):
+        name, text = SC.template("count")
+        return Response("" + text, mimetype="text/csv", headers={"Content-Disposition": f"attachment; filename={name}"})
     locs = LOC.stores(db) if LOC.several(db) else []
     loc = LOC.store_id(db, opt_int(request.values.get("loc"))) if locs else None
-    items = db.execute("SELECT * FROM items WHERE is_inventoried=1 AND active=1 ORDER BY sku").fetchall()
+    picked = [c for c in request.values.getlist("c") if c.strip()]
+    items = _count_items(db, picked)
     if request.method == "POST":
-        return _save_count(items, loc)
+        return _save_count(items, loc, picked)
     st = ST.start(db, loc, g.user)
     db.commit()
     items = [dict(i, qty_on_hand=ST.expected(db, st, i["id"])) for i in items]
+    saved = ST.drafted(db, st["id"])
+    counts = {k: v[0] for k, v in saved.items()}
+    reasons = {k: v[1] for k, v in saved.items() if v[1] and v[1] != "Count difference"}
+    fmt = request.args.get("format")
+    if fmt == "csv":
+        return Response(SC.write(SC.COUNT_HEAD, SC.count_rows(items, counts, reasons)), mimetype="text/csv",
+                        headers={"Content-Disposition": f"attachment; filename=stocktake-{st['id']}.csv"})
+    if fmt == "print":
+        return render_template("inventory/count_print.html", items=items, st=st, picked=picked, counts=counts,
+                               blank=request.args.get("blank") == "1",
+                               loc_name=LOC.name_of(db, loc) if loc else None)
     return render_template("inventory/count.html", items=items, locations=locs, loc=loc, st=st, reasons=ST.REASONS,
-                           can_approve=perms.can("stock", perms.FULL),
+                           can_approve=perms.can("stock", perms.FULL), picked=picked, cat_groups=CAT.groups(db),
+                           counts=counts, saved_reasons=reasons,
                            waiting=db.execute("SELECT COUNT(*) FROM stocktakes WHERE status='submitted'").fetchone()[0],
                            loc_name=LOC.name_of(db, loc) if loc else None, **lookups(db))
 
 
+def _count_items(db, picked):
+    """The products on this count: every stocked product, or those in the chosen categories (and sub-categories)."""
+    from .. import categories as CAT
+    items = db.execute("SELECT * FROM items WHERE is_inventoried=1 AND active=1 ORDER BY sku").fetchall()
+    if not picked:
+        return items
+    cats = set()
+    for c in picked:
+        cats |= CAT.descendants(db, c)
+    return [i for i in items if (i["category"] or "").strip().lower() in cats]
+
+
+def _count_url(loc, picked, **kw):
+    return url_for("inventory.count", loc=loc or None, c=picked or None, **kw)
+
+
 @guarded
 @once
-def _save_count(items, loc=None):
+def _save_count(items, loc=None, picked=()):
     db = get_db()
     from .. import locations as LOC, stocktake as ST
     f = request.form
@@ -411,14 +474,45 @@ def _save_count(items, loc=None):
             raise ValueError(f"{it['sku']}: a count can't be below 0.")  # F13
         counts[it["id"]] = counted
         reasons[it["id"]] = f.get(f"reason_{it['id']}")
+    if f.get("draft"):
+        n = ST.save_draft(db, st["id"], counts, reasons)
+        flash(f"Saved: {n} count{'' if n == 1 else 's'} so far. Come back to Stocktake to carry on; nothing in stock"
+              " changes until you finish." if n else "Nothing typed yet, so nothing was saved.", "ok")
+        return redirect(_count_url(loc, list(picked)))
+    for iid, (c, why) in {k: v for k, v in ST.drafted(db, st["id"]).items() if k not in counts}.items():
+        counts[iid], reasons[iid] = c, why     # counts saved earlier (or uploaded) and not typed over
     ST.submit(db, st["id"], counts, g.user, scope=f.get("scope") or "partial", day=f.get("date") or _today(db),
-              reasons=reasons)
+              reasons=reasons, required_ids=[i["id"] for i in items] if picked else None)
     if perms.can("stock", perms.FULL):
         n = ST.approve(db, st["id"], g.user)
         flash(f"Stocktake posted: {n} adjustments." if n else "Stocktake done: every count matched.", "ok")
         return redirect(url_for("inventory.index"))
     flash("Stocktake sent for approval. The stock changes once someone with Full access to Stock approves it.", "ok")
     return redirect(url_for("inventory.stocktake_view", sid=st["id"]))
+
+
+@bp.route("/count/upload", methods=["POST"])
+@guarded
+def count_upload():
+    """Counts from a CSV (the count sheet filled in, or the template): checked row by row; if any row has a problem
+    nothing is saved and the rows are named. Good counts go into the open count as a draft to check and finish."""
+    db = get_db()
+    from .. import locations as LOC, stocktake as ST, stock_csv as SC
+    locs = LOC.stores(db) if LOC.several(db) else []
+    loc = LOC.store_id(db, opt_int(request.form.get("loc"))) if locs else None
+    picked = [c for c in request.form.getlist("c") if c.strip()]
+    items = _count_items(db, picked)
+    f = request.files.get("file")
+    text = f.read().decode("utf-8-sig", "replace") if f and f.filename else ""
+    try:
+        got = SC.check_counts(db, text, {i["id"] for i in items})
+    except ValueError as e:
+        flash(f"Nothing was loaded. {e}", "error")
+        return redirect(_count_url(loc, picked))
+    st = ST.start(db, loc, g.user)
+    n = ST.save_draft(db, st["id"], {k: v[0] for k, v in got.items()}, {k: v[1] for k, v in got.items()})
+    flash(f"{n} count{'' if n == 1 else 's'} loaded from the file. Check them below, then finish the stocktake.", "ok")
+    return redirect(_count_url(loc, picked))
 
 
 @bp.route("/stocktakes")

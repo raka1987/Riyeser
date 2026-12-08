@@ -203,7 +203,10 @@ def test_reports_are_in_the_back_office_for_administrators_only(shop):
         k.post("/login", data={"username": name, "password": "pw-synthetic1"})
         for url in ("/pos/reports", "/pos/reports/products.csv", "/pos/reports/report.pdf"):
             r = k.get(url)
-            assert r.status_code == 302 and r.headers["Location"].endswith("/pos/"), (name, url)
+            # kept out: cashiers and supervisors (on the till) go back to it, a manager stays in the back office (owner, 9 Dec 2026:
+            # only Open POS goes to the till)
+            assert r.status_code == 302 and r.headers["Location"].endswith("/today" if name == "mo" else "/pos/"), \
+                (name, url, r.headers["Location"])
         assert k.post("/pos/reports/send", data={"to": "me@example.com"}).status_code == 302
         k.post("/pos/reports/email", data={"email_to": "me@example.com", "email_on_close": "1"})
         assert "/pos/reports" not in k.get("/inventory/", follow_redirects=True).get_data(as_text=True), name

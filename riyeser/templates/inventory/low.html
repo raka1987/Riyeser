@@ -4,6 +4,11 @@
 <style>
 .low-tbl input.q{width:80px;text-align:right}.low-tbl select{min-width:170px}
 .low-tbl .why{display:block;color:var(--muted);font-size:12px}
+.low-filter fieldset{border:0;padding:0;margin:0;min-width:0}.low-filter legend{font-weight:600;font-size:14px;margin-bottom:6px}
+.lf-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.lf-cats{display:flex;flex-direction:column;gap:2px;max-height:170px;overflow:auto}
+.lf-cats .sub{padding-left:20px}
+.low-filter .opt{display:flex;gap:8px;align-items:center;margin:0 0 8px;font-weight:400}.low-filter .opt input[type=radio]{width:auto;margin:0}.low-filter select[multiple]{width:100%}
+@media (max-width:900px){.lf-grid{grid-template-columns:1fr}}
 @media (max-width:700px){
   .low-tbl table,.low-tbl tbody,.low-tbl tr,.low-tbl td{display:block;width:100%}
   .low-tbl tr.hd{display:none}
@@ -14,13 +19,29 @@
 }
 </style>
 <div class="head"><div><h1>Low stock</h1>
-<p class="sub">Items with stock at or below their reorder level. The order quantity brings each one back up to its
+<p class="sub">{% if chosen.mode == 'value' %}Products with {{ '%g'|format(chosen.upto) }} or fewer on hand{% else %}Products with stock at or below their reorder level{% endif %}. The order quantity brings each one back up to its
 "reorder up to" level (or twice the reorder level when that isn't set), less what's already on order. Change any number
 before ordering.</p></div>
 <div class="actions">{% if product.key == 'pos' %}{% if can('purchases') %}<a class="btn" href="{{ url_for('pos.purchases') }}">Purchase orders</a>{% endif %}{% else %}<a class="btn" href="{{ url_for('documents.index', side='purchase', status='order') }}">Purchase orders</a>{% endif %}
-<a class="btn" href="{{ url_for('inventory.index') }}">All stock items</a></div></div>
+{% set qs = request.query_string.decode() %}<a class="btn" href="{{ url_for('inventory.low') }}?{{ qs }}{{ '&' if qs }}format=csv">Download CSV</a><a class="btn" href="{{ url_for('inventory.low') }}?{{ qs }}{{ '&' if qs }}format=print">Print</a><a class="btn" href="{{ url_for('inventory.low_upload') }}">Upload CSV</a></div></div>
+<form method="get" class="card low-filter" aria-label="Choose what the report shows">
+<h2 style="margin:0 0 10px;font-size:16px">Show</h2>
+<div class="lf-grid">
+<fieldset><legend>Stock</legend>
+<label class="opt"><input type="radio" name="mode" value="level" {{ 'checked' if chosen.mode != 'value' }}> At or below each product's reorder level</label>
+<label class="opt"><input type="radio" name="mode" value="value" {{ 'checked' if chosen.mode == 'value' }}> At or below <input name="upto" inputmode="decimal" value="{{ '%g'|format(chosen.upto) if chosen.upto is not none else '' }}" placeholder="5" aria-label="Stock at or below this number" style="width:70px;display:inline-block" onfocus="this.form.mode[1].checked=true"></label></fieldset>
+<fieldset><legend>Categories <span class="muted">(a category includes its sub-categories)</span></legend><div class="lf-cats">
+{% for parent, names in cat_groups %}{% for n in names %}<label class="check{{ ' sub' if parent and n != parent }}"><input type="checkbox" name="c" value="{{ n }}" {{ 'checked' if n in chosen.cats }}> {{ n }}</label>{% endfor %}{% else %}<span class="muted">No categories yet.</span>{% endfor %}</div></fieldset>
+<fieldset><legend>Products <span class="muted">(optional)</span></legend>
+<select name="i" multiple size="6" aria-label="Choose products">{% for p in products %}<option value="{{ p.id }}" {{ 'selected' if p.id in chosen.ids }}>{{ p.name }} ({{ p.sku }}){% if p.category %} · {{ p.category }}{% endif %}</option>{% endfor %}</select>
+<small class="muted">Hold Ctrl to choose more than one.</small></fieldset>
+</div>
+{% if locations %}<input type="hidden" name="loc" value="{{ loc or '' }}">{% endif %}
+<p class="actions" style="justify-content:flex-start;margin:12px 0 0"><button class="btn pri">Show report</button>{% if chosen.mode == 'value' or chosen.cats or chosen.ids %}<a class="btn" href="{{ url_for('inventory.low', loc=loc) if loc else url_for('inventory.low') }}">Reset</a>{% endif %}</p>
+</form>
 {% if locations %}<div class="card" style="padding:12px 16px"><form method="get" class="loc-pick" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0">
 <label for="loc" style="margin:0;font-weight:600">Location</label>
+{% for c in chosen.cats %}<input type="hidden" name="c" value="{{ c }}">{% endfor %}{% for i in chosen.ids %}<input type="hidden" name="i" value="{{ i }}">{% endfor %}{% if chosen.mode == 'value' %}<input type="hidden" name="mode" value="value"><input type="hidden" name="upto" value="{{ '%g'|format(chosen.upto) }}">{% endif %}
 <select id="loc" name="loc" onchange="this.form.submit()" style="width:auto;min-width:200px"><option value="">All locations (total stock)</option>{% for l in locations %}<option value="{{ l.id }}" {{ 'selected' if l.id == loc }}>{{ l.name }}</option>{% endfor %}</select>
 <span class="muted" style="font-size:13px">{% if loc %}Stock at this location, against its own reorder levels where set. Move stock between locations with a <a href="{{ url_for('inventory.transfers') }}">transfer</a>.{% else %}Pick a location to see what's low there.{% endif %}</span></form></div>{% endif %}
 {% if lst.total %}{{ ls.bar(lst) }}{% endif %}
@@ -43,7 +64,7 @@ before ordering.</p></div>
 </tr>{% endfor %}</table></div>
 {% if can_order %}<p style="margin-top:14px"><button class="btn pri">Order these</button>
 <span class="muted" style="margin-left:8px;font-size:13px">Makes one purchase order for each supplier. Nothing is sent until you email or print it.</span></p>{% else %}
-<p class="muted">Purchase orders are made by someone who can add purchases.</p>{% endif %}
+<p class="muted">Ask someone who can add purchases or change stock to order these.</p>{% endif %}
 </form>{% endif %}
 
 {% if alert %}{% set a = alert.s %}<form method="post" action="{{ url_for('inventory.low_email_settings') }}" class="card" id="lowEmail" style="margin-top:18px">

@@ -1,0 +1,12 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Low stock</title>
+<style>body{font:13px/1.45 "Segoe UI",system-ui,sans-serif;margin:0;background:#fff;color:#000}.r{max-width:980px;margin:0 auto;padding:24px}
+h1{font-size:22px;margin:0 0 4px}table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border-bottom:1px solid #999;padding:6px;text-align:left;vertical-align:top}td.n,th.n{text-align:right}
+.box{display:inline-block;width:60px;height:20px;border:1px solid #000}
+@media print{.np{display:none}@page{margin:12mm}}@media (max-width:600px){.r{padding:14px}th,td{padding:5px 3px;font-size:12px}}</style><script src="{{ url_for('static', filename='print_page.js') }}"></script></head>
+<body data-home="{{ url_for('inventory.low') }}" onload="setTimeout(()=>window.print(),300)"><div class="r">
+<h1>Low stock</h1><div>{{ company.name }}{% if loc_name %} · {{ loc_name }}{% endif %}</div>
+<div style="margin-top:4px">{% if chosen.mode == 'value' %}Products with {{ '%g'|format(chosen.upto) }} or fewer on hand{% else %}Products at or below their reorder level{% endif %}{% if chosen.cats %} · {{ chosen.cats|join(', ') }}{% endif %}{% if chosen.ids %} · {{ chosen.ids|length }} chosen product{{ '' if chosen.ids|length == 1 else 's' }}{% endif %}</div>
+<table><tr><th>SKU</th><th>Product</th><th>Category</th><th class="n">On hand</th><th class="n">Reorder level</th><th class="n">On order</th><th class="n">Order qty</th><th>Supplier</th><th class="n">Ordered</th></tr>
+{% for i in rows %}<tr><td>{{ i.sku }}</td><td>{{ i.name }}</td><td>{{ i.category or '' }}</td><td class="n">{{ '%g'|format(i.qty_on_hand) }}</td><td class="n">{{ '%g'|format(i.reorder_level) }}</td><td class="n">{{ '%g'|format(i.on_order) if i.on_order else '' }}</td><td class="n">{{ i.suggested }}</td><td>{{ i.sup_name or '' }}</td><td class="n"><span class="box"></span></td></tr>
+{% else %}<tr><td colspan="9">Nothing is low.</td></tr>{% endfor %}</table>
+<p class="np" style="margin-top:24px"><button onclick="print()">Print</button> <button onclick="riyeserClose()">Close</button></p></div></body></html>
