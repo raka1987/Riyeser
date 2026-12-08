@@ -11,14 +11,21 @@ If a decision here changes, update this file **in the same pull request**.
 - Check open pull requests before starting on prices, billing or the pricing page, so two chats don't change the same
   thing.
 
-## The website is a blank shell while it's rebuilt (owner, 9 Dec 2026)
-- "Remove all programs from the site so we can rebuild it." `website/build.mjs` now builds only a home page, Terms and
-  the behind-the-scenes pages customers rely on: `/book/` (+ 404.html), `/widget/book.js`, `/status/`, `/sign/`,
-  `versions.json` and an empty `assets/catalogue.json`. `/link/`, `/team/` and `/hq/` are unchanged (build-combined.mjs).
-- Every old page (programs, products, pricing, downloads, help, manuals, Free Tools, industries, guides, developers) is
-  listed in `website/old-addresses.json` and forwards to the home page. The previous full build is in git history.
-- `help.mjs`, `content/`, `catalogue.mjs`, `redesign.mjs`, `prices.mjs` and `tools/` are no longer built into the site;
-  they stay in the repository as material for the rebuild. Rules below that talk about website pages describe the old site.
+## The new website: one product at a time (owner, 9 Dec 2026)
+- The old site was removed ("remove all programs from the site so we can rebuild it"); the new one starts with **Riyeser
+  Invoices** (US$10 a month, 3 users, free for 90 days) and grows "as we go": **POS is being redone** and shows as
+  Coming soon. More products will follow.
+- **One list drives the site**: `website/content/products.mjs` (id, name, status `available`/`soon`, price, users, app,
+  download, screenshots, features). The menu, the home page's product grid, `products/<id>.html`, `pricing.html` and the
+  sitemap are built from it by `website/build.mjs`. Add a product there; launch it by setting `status: 'available'`.
+- Styles: `website/assets/site-new.css`. Screenshots: `website/assets/inv/` (Invoices 2.1.2 with a sample Adelaide
+  business, taken from the local program).
+- Also built: Terms, and the behind-the-scenes pages customers rely on: `/book/` (+ 404.html), `/widget/book.js`,
+  `/status/`, `/sign/`, `versions.json` and an empty `assets/catalogue.json`. `/link/`, `/team/`, `/hq/` and
+  `/invoices/` (Invoices online) come from build-combined.mjs.
+- Every old page is listed in `website/old-addresses.json`: a product's old pages forward to its new page, the rest to
+  the home page. `help.mjs`, `content/features.mjs` etc. are material for the rebuild; rules below that talk about
+  website pages describe the old site.
 
 ## No apps and no Link Chat for customers while Riyeser is rebuilt (owner, 9 Dec 2026)
 - "Remove apps, we're going to start fresh, all new." Customers' accounts, businesses, people, trials and records stay
