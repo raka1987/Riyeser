@@ -131,7 +131,7 @@ await minifyDir(OUT, new Set(websiteFiles.map((f) => join(OUT, f))));
     '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].filter(Boolean);
   const browser = browsers.find((b) => existsSync(b));
   const dir = join(OUT, 'manuals');
-  const pages = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.html')) : [];
+  const pages = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.html') && readFileSync(join(dir, f), 'utf8').includes('id="pdfslot"')) : [];   // only real manuals (old addresses are forwarding pages)
   let made = 0;
   for (const f of pages) {
     const id = f.replace(/\.html$/, ''); const pdf = join(dir, `riyeser-${id}-manual.pdf`);
