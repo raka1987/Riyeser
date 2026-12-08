@@ -210,7 +210,10 @@ def receipt_bytes(r, kick=False, width=WIDTH):
     fm = r.get("money_fmt")
     if kick:
         b += PULSE
-    b += INIT + CENTRE + BOLD_ON + DOUBLE + _enc("\n".join(_wrap(r.get("company", ""), width // 2))) + b"\n" + NORMAL + BOLD_OFF
+    b += INIT + CENTRE
+    for line in r.get("top", []):   # Settings, Document design: Header (top of receipt), above the business
+        b += _enc("\n".join(_wrap(line, width))) + b"\n"
+    b += BOLD_ON + DOUBLE + _enc("\n".join(_wrap(r.get("company", ""), width // 2))) + b"\n" + NORMAL + BOLD_OFF
     for line in r.get("header", []):
         b += _enc("\n".join(_wrap(line, width))) + b"\n"
     b += LEFT + _enc("-" * width + "\n")
@@ -237,6 +240,11 @@ def receipt_bytes(r, kick=False, width=WIDTH):
     b += _enc(datetime.now().strftime("%d/%m/%Y %H:%M") + "\n")
     if r.get("barcode", True):   # Settings, Document design can leave it off
         b += receipt_barcode(r.get("number"))
+    if r.get("end"):   # Settings, Document design: End of receipt (small print, e.g. the returns policy)
+        b += CENTRE + b"\x1bM\x01"
+        for line in r["end"]:
+            b += _enc("\n".join(_wrap(line, width + width // 3))) + b"\n"
+        b += b"\x1bM\x00"
     b += LEFT + CUT
     return bytes(b)
 

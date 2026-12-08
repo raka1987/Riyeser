@@ -31,14 +31,17 @@ LOGO_MM = {"small": (40, 14), "medium": (64, 22), "large": (84, 30)}
 
 DOC_DEFAULTS = {
     "layout": "classic", "accent": "", "font": "standard", "logo_pos": "left", "logo_size": "medium",
-    "paper": "A4", "title": "", "footer": "",
+    "paper": "A4", "title": "", "footer": "", "header": "", "end": "",
     "show_tax_id": True, "show_address": True, "show_phone": True, "show_email": True, "show_website": True,
     "show_customer_address": True, "show_due_date": True, "show_payment": True, "show_notes": True,
     "show_discount": True,
     "label_description": "Description", "label_qty": "Qty", "label_price": "Unit price", "label_amount": "Amount",
 }
-RECEIPT_DEFAULTS = {"layout": "classic", "title": "", "header": "", "show_barcode": True, "show_served_by": True,
-                    "show_customer": True}
+# Receipt areas, top to bottom: "top" (Header, above the business's details), "header" (Under your details), the
+# footer (POS receipt settings, shared with Hardware) and "end" (End of receipt: small print after the barcode).
+RECEIPT_DEFAULTS = {"layout": "classic", "title": "", "header": "", "top": "", "end": "", "show_barcode": True,
+                    "show_served_by": True, "show_customer": True}
+RECEIPT_WIDTHS = {"80": "80 mm", "58": "58 mm"}   # the preview only: each till's printer width is set in Hardware
 SHOWS = (("show_tax_id", "Tax number"), ("show_address", "Business address"), ("show_phone", "Phone"),
          ("show_email", "Email"), ("show_website", "Website"), ("show_customer_address", "Customer's address"),
          ("show_due_date", "Due date"), ("show_payment", "How to pay"), ("show_notes", "Notes"),
@@ -100,7 +103,7 @@ def _clean(kind, raw):
             d[k] = _colour(v)
         elif k.startswith("label_"):
             d[k] = (str(v).strip()[:24] or std)
-        elif k in ("footer", "header"):
+        elif k in ("footer", "header", "top", "end"):
             d[k] = str(v).replace("\r", "").strip()[:500]
         elif k == "title":
             d[k] = str(v).strip()[:40]
@@ -126,6 +129,11 @@ def design(db, kind, company=None):
     for k in locks(company).get(kind, ()):
         d[k] = defaults(kind)[k]
     return d
+
+
+def lines(text, n=4):
+    """A text area's lines as printed: blank lines dropped, at most n (receipts stay short)."""
+    return [x.strip() for x in str(text or "").replace("\r", "").split("\n") if x.strip()][:n]
 
 
 def all_designs(db, company=None):

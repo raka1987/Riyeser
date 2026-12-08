@@ -15,7 +15,8 @@ from . import guarded
 from .branding import bp
 
 RECEIPT_SHOWS = (("logo", "Logo"), ("show_name", "Business name"), ("show_address", "Address"),
-                 ("show_tax_id", "Tax number"), ("show_phone", "Phone, email and website"))
+                 ("show_tax_id", "Tax number"), ("show_phone", "Phone"), ("show_email", "Email"),
+                 ("show_website", "Website"))
 
 
 def _admin():
@@ -119,9 +120,11 @@ def design_preview():
             rs["footer"] = args.get("footer", rs["footer"])
         name, head, foot = PP.receipt_brand(db, co, rs, tl)
         head = [h for h in head if h not in [x.strip() for x in DD.design(db, "receipt", co)["header"].split("\n")]]
-        head += [x.strip() for x in d["header"].split("\n") if x.strip()][:4]
+        head += DD.lines(d["header"])
+        mm = args.get("preview_mm") if args.get("preview_mm") in DD.RECEIPT_WIDTHS else "80"
         return render_template("core/doc_design_receipt.html", d=d, name=name, header=head, footer=foot,
-                               title=(d["title"] or tl["invoice"]), sample=DD.SAMPLE, rs=rs, brand=brand)
+                               title=(d["title"] or tl["invoice"]), sample=DD.SAMPLE, rs=rs, brand=brand,
+                               top=DD.lines(d["top"]), end=DD.lines(d["end"]), mm=mm)
     std_titles = {"invoice": tl["invoice"], "quote": "Quote", "credit": tl["credit"], "statement": "Statement"}
     return render_template("core/doc_design_preview.html", d=d, kind=kind, b=DD.apply_brand(brand, d, kind),
                            title=d["title"] or std_titles[kind], classes=DD.html_classes(d),

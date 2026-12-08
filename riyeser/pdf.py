@@ -153,6 +153,12 @@ class _PDF(FPDF):
             self.set_fill_color(*b["accent_rgb"])
             self.rect(0, 0, self.w, 7, style="F")
             self.set_y(max(self.get_y(), 12))
+        if d and d.get("header"):   # Settings, Document design: Header, a line at the top of the page
+            self.set_font(FONT, "", 8.5)
+            self.set_text_color(*MUTED)
+            self.multi_cell(0, 4.2, _t(d["header"]), align="C", new_x="LMARGIN", new_y="NEXT")
+            self.ln(2)
+            self.set_text_color(*INK)
         top = self.get_y()
         y = top
         title_top = top
@@ -239,6 +245,26 @@ class _PDF(FPDF):
         self.set_font(FONT, "", 9)
         self.set_text_color(*MUTED)
         self.multi_cell(0, 4.6, _t(note), align="L", new_x="LMARGIN", new_y="NEXT")
+
+    def doc_end(self):
+        """Settings, Document design: End of page, small print at the bottom of the last page (terms and
+        conditions). Nothing on the standard design."""
+        text = (self.design or {}).get("end") or ""
+        if not text:
+            return
+        self.set_font(FONT, "", 7.5)
+        w = self.w - self.l_margin - self.r_margin
+        h = len(self.multi_cell(w, 3.6, _t(text), dry_run=True, output="LINES")) * 3.6 + 3
+        bottom = self.h - 20                      # above the page footer (page number, Powered by)
+        if self.get_y() + 4 + h > bottom:
+            self.add_page()
+        self.set_y(bottom - h)
+        self.set_draw_color(*LINE)
+        self.line(self.l_margin, self.get_y(), self.w - self.r_margin, self.get_y())
+        self.ln(2)
+        self.set_text_color(*MUTED)
+        self.multi_cell(w, 3.6, _t(text), align="L", new_x="LMARGIN", new_y="NEXT")
+        self.set_text_color(*INK)
 
     def party(self, label, name, address=None, abn=None):
         self.set_font(FONT, "", 8.5)
@@ -403,6 +429,7 @@ def document_pdf(db, doc_id) -> bytes:
         _options(pdf, opts, taxn, bool(doc["tax_inclusive"]))
         pdf.notes(doc["notes"] if dd["show_notes"] else "")
         pdf.doc_footer(kind)
+        pdf.doc_end()
         from .measure.drawing import add_page
         add_page(pdf, db, doc_id, FONT)
         from .measure.photos import add_pdf_pages
@@ -426,6 +453,7 @@ def document_pdf(db, doc_id) -> bytes:
             and dd["show_payment"]:
         pdf.how_to_pay(db)
     pdf.doc_footer(kind)
+    pdf.doc_end()
     if doc["side"] == "sale" and doc["status"] == "quote":
         from .measure.drawing import add_page
         add_page(pdf, db, doc_id, FONT)   # Riyeser Estimate: what was measured, and the drawing (never map imagery)
@@ -612,6 +640,7 @@ def statement_pdf(db, contact_id, start=None, end=None, pdf=None) -> bytes:
         if dd["show_payment"]:
             pdf.how_to_pay(db)
         pdf.doc_footer("statement")
+        pdf.doc_end()
     return bytes(pdf.output()) if own else b""
 
 

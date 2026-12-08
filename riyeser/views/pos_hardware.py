@@ -50,10 +50,11 @@ def receipt_ctx(db, till_id=None, rs=None, lay=None, preview=False):
             lay = PP.computed(PP.clean_layout(dict(lay, paper=request.args["paper"])))
     logo, logo_url = PP.brand_logo(db)
     name, header, footer = PP.receipt_brand(db, co, rs, labels(co))
-    from ..doc_design import design   # Settings, Document design (the standard: as always)
+    from ..doc_design import design, lines as DDlines   # Settings, Document design (the standard: as always)
     rd = design(db, "receipt", co)
     return dict(rs=rs, lc=PP.css_vars(lay), name=name, header=header, footer=footer,
                 show_logo=bool(rs["logo"] and logo_url), preview=preview, logo_url=logo_url, rd=rd,
+                rd_top=DDlines(rd["top"]), rd_end=DDlines(rd["end"]),
                 rd_class="" if rd["layout"] == "classic" else f" rd-{rd['layout']}")
 
 
@@ -192,6 +193,9 @@ def hardware_save():
         rs = PP.receipt_settings(db)
         rs.update(logo=bool(f.get("logo")), show_name=bool(f.get("show_name")), show_address=bool(f.get("show_address")),
                   show_tax_id=bool(f.get("show_tax_id")), show_phone=bool(f.get("show_phone")),
+                  # Email and Website have their own ticks; a form from before them: they follow Phone, as they did
+                  show_email=bool(f.get("show_email" if f.get("contacts_split") else "show_phone")),
+                  show_website=bool(f.get("show_website" if f.get("contacts_split") else "show_phone")),
                   footer=(f.get("footer") or "").replace("\r", "")[:300])
         db.execute("UPDATE company SET pos_receipt_settings=? WHERE id=1", (json.dumps(rs),))
         audit(db, "pos_hw_layout", "receipt layout")
@@ -352,6 +356,8 @@ def hardware_preview():
     if a.get("live"):
         rs.update(logo=a.get("logo") == "1", show_name=a.get("show_name") == "1", show_address=a.get("show_address") == "1",
                   show_tax_id=a.get("show_tax_id") == "1", show_phone=a.get("show_phone") == "1",
+                  show_email=a.get("show_email", a.get("show_phone")) == "1",
+                  show_website=a.get("show_website", a.get("show_phone")) == "1",
                   footer=(a.get("footer") or "")[:300])
     kind, row = _target(db, a.get("target") or f"till:{a.get('till')}")
     lay = _live_layout(a, row)

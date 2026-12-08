@@ -192,7 +192,7 @@ def receipt_data(db, sid, part=None):
                 tenders=[(METHOD_LABELS.get(t["method"], t["method"]), t["amount"]) for t in tenders],
                 change=sum(t["change_given"] for t in tenders),
                 footer=foot + ([f"Served by {s['full_name'] or s['username']}"] if rd["show_served_by"] else []),
-                barcode=rd["show_barcode"]), \
+                barcode=rd["show_barcode"], **PP.receipt_areas(db, co)), \
         any(t["method"] == "cash" for t in tenders)
 
 

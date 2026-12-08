@@ -11,19 +11,24 @@
 <form method="post" id="ddf" action="{{ url_for('branding.design_save') }}"><input type="hidden" name="kind" value="{{ kind }}">
 {% set lockhint = 'Required on a tax invoice, so it can\'t be changed.' %}
 {% if kind == 'receipt' %}
+<p class="muted dd-note" style="margin:0">Receipts from the till's thermal printer (and the printed receipt page). <a href="{{ url_for('pos.hardware') }}">Hardware</a> sets each till's printer and paper width.</p>
 <div class="card"><h3>Layout</h3><div class="dd-seg" role="radiogroup" aria-label="Layout">{% for k, label in L.RECEIPT_LAYOUTS.items() %}<label class="btn{{ ' pri' if d.layout == k }}"><input type="radio" name="layout" value="{{ k }}"{{ ' checked' if d.layout == k }}>{{ label }}</label>{% endfor %}</div></div>
 <div class="card"><h3>Look</h3><table class="tbl dd-look">
 <tr><td>Title</td><td><input id="dd-title" name="title" value="{{ d.title }}" placeholder="{{ std_title }}" maxlength="40" aria-label="Title"{{ ' disabled' if 'title' in locked }}>{% if 'title' in locked %}<small class="dd-lock">{{ lockhint }}</small>{% endif %}</td></tr>
-<tr><td>Paper</td><td class="muted">80 mm or 58 mm: set for each till in <a href="{{ url_for('pos.hardware') }}">Hardware</a></td></tr>
-<tr><td>Extra lines</td><td><textarea name="header" rows="2" maxlength="500" placeholder="Open 7 days, 7am to 4pm" aria-label="Extra lines under your details (up to 4)">{{ d.header }}</textarea></td></tr>
-<tr><td>Footer</td><td><textarea name="footer" rows="2" maxlength="300" aria-label="Footer">{{ rs.footer }}</textarea></td></tr>
+<tr><td>Preview paper</td><td><div class="dd-seg" role="radiogroup" aria-label="Preview paper width">{% for k, label in L.RECEIPT_WIDTHS.items() %}<label class="btn{{ ' pri' if k == '80' }}"><input type="radio" name="preview_mm" value="{{ k }}"{{ ' checked' if k == '80' }}>{{ label }}</label>{% endfor %}</div><small class="dd-lock">Only changes this preview. Each till's printer width is set in <a href="{{ url_for('pos.hardware') }}">Hardware</a>.</small></td></tr>
+</table></div>
+<div class="card"><h3>Header &amp; footer</h3><p class="muted dd-note" style="margin:0 0 10px">From the top of the receipt to the end. Up to 4 lines each; blank areas don't print.</p><table class="tbl dd-look">
+<tr><td><label for="dd-top">Header<br><small class="muted">top of receipt</small></label></td><td><textarea id="dd-top" name="top" rows="2" maxlength="500" placeholder="Welcome to Harbour Café">{{ d.top }}</textarea></td></tr>
+<tr><td><label for="dd-under">Under your details</label></td><td><textarea id="dd-under" name="header" rows="2" maxlength="500" placeholder="Open 7 days, 7am to 4pm">{{ d.header }}</textarea></td></tr>
+<tr><td><label for="dd-rfoot">Footer</label></td><td><textarea id="dd-rfoot" name="footer" rows="2" maxlength="300">{{ rs.footer }}</textarea></td></tr>
+<tr><td><label for="dd-end">End of receipt<br><small class="muted">small print, after the barcode</small></label></td><td><textarea id="dd-end" name="end" rows="2" maxlength="500" placeholder="Returns within 14 days with this receipt.">{{ d.end }}</textarea></td></tr>
 </table></div>
 <div class="card"><h3>Show</h3><div class="dd-ticks">
 {% for k, label in receipt_shows %}{% set lock = k == 'show_tax_id' and receipt_tax_locked %}<label class="check"><input type="checkbox" name="{{ k }}" value="1"{{ ' checked' if rs[k] or lock }}{{ ' disabled' if lock }}> {{ label }}</label>{% if lock %}<input type="hidden" name="{{ k }}" value="1">{% endif %}{% endfor %}
 <label class="check"><input type="checkbox" name="show_customer" value="1"{{ ' checked' if d.show_customer }}> Customer's name</label>
 <label class="check"><input type="checkbox" name="show_served_by" value="1"{{ ' checked' if d.show_served_by }}> Who served them</label>
 <label class="check"><input type="checkbox" name="show_barcode" value="1"{{ ' checked' if d.show_barcode }}> Barcode (for refunds)</label>
-</div>{% if has_tax %}<p class="muted dd-note">"{{ tl.invoice }}", the {{ tl.tax_id }} and {{ tl.tax }} always show: they're required.</p>{% endif %}</div>
+</div><p class="muted dd-note">The logo is your business logo from <a href="{{ url_for('branding.index') }}">Business details &amp; branding</a>, printed in black and white. The name, address, {{ tl.tax_id }}, phone, email and website come from there too.</p>{% if has_tax %}<p class="muted dd-note">"{{ tl.invoice }}", the {{ tl.tax_id }} and {{ tl.tax }} always show: they're required.</p>{% endif %}</div>
 {% else %}
 <div class="card"><h3>Layout</h3><div class="dd-seg" role="radiogroup" aria-label="Layout">{% for k, label in L.LAYOUTS.items() %}<label class="btn{{ ' pri' if d.layout == k }}"><input type="radio" name="layout" value="{{ k }}"{{ ' checked' if d.layout == k }}>{{ label }}</label>{% endfor %}</div></div>
 <div class="card"><h3>Look</h3><table class="tbl dd-look">
@@ -31,6 +36,11 @@
 <tr><td>Font</td><td><select name="font" aria-label="Font">{% for k, label in L.FONTS.items() %}<option value="{{ k }}"{{ ' selected' if d.font == k }}>{{ label }}</option>{% endfor %}</select></td></tr>
 <tr><td>Logo</td><td><span class="dd-pair"><select name="logo_pos" aria-label="Logo position">{% for k, label in L.LOGO_POS.items() %}<option value="{{ k }}"{{ ' selected' if d.logo_pos == k }}>{{ label }}</option>{% endfor %}</select><select name="logo_size" aria-label="Logo size">{% for k, label in L.LOGO_SIZE.items() %}<option value="{{ k }}"{{ ' selected' if d.logo_size == k }}>{{ label }}</option>{% endfor %}</select></span></td></tr>
 <tr><td>Paper</td><td><select name="paper" aria-label="Paper">{% for k, label in L.PAPERS.items() %}<option value="{{ k }}"{{ ' selected' if d.paper == k }}>{{ label }}</option>{% endfor %}</select></td></tr>
+</table></div>
+<div class="card"><h3>Header &amp; footer</h3><table class="tbl dd-look">
+<tr><td><label for="dd-head">Header<br><small class="muted">top of the page</small></label></td><td><input id="dd-head" name="header" value="{{ d.header }}" maxlength="500" placeholder="e.g. Licensed builder 123456"></td></tr>
+<tr><td><label for="dd-foot">Footer<br><small class="muted">after the totals</small></label></td><td><textarea id="dd-foot" name="footer" rows="2" maxlength="500" placeholder="{{ std_footer or 'Empty: your note from Business details & branding' }}">{{ d.footer }}</textarea></td></tr>
+<tr><td><label for="dd-end">End of page<br><small class="muted">small print, bottom of the last page</small></label></td><td><textarea id="dd-end" name="end" rows="2" maxlength="500" placeholder="e.g. Terms: goods remain our property until paid in full.">{{ d.end }}</textarea></td></tr>
 </table></div>
 {% set main_shows = [('show_phone', 'Phone'), ('show_email', 'Email'), ('show_website', 'Website'), ('show_customer_address', 'Customer address')] + ([('show_due_date', 'Due date'), ('show_payment', 'Payment details')]) %}
 {% set more_shows = ([] if 'show_tax_id' in locked else [('show_tax_id', tl.tax_id)]) + [('show_address', 'Your address')] + ([] if kind == 'statement' else [('show_notes', 'Notes'), ('show_discount', 'Discount column')]) %}
@@ -45,7 +55,6 @@
 {% if kind == 'statement' %}<label for="dd-title">Title</label><input id="dd-title" name="title" value="{{ d.title }}" placeholder="{{ std_title }}" maxlength="40">
 {% elif 'title' not in locked %}<label for="dd-title">Invoice title</label><input id="dd-title" name="title" value="{{ d.title }}" placeholder="{{ std_title }}" maxlength="40"><small class="muted">Quotes and credit notes keep their own titles.</small>{% endif %}
 {% if kind != 'statement' %}<div class="dd-cols">{% for k, label in L.LABELS %}<div><label for="dd-{{ k }}">Column: {{ label }}</label><input id="dd-{{ k }}" name="{{ k }}" value="{{ d[k] }}" maxlength="24"></div>{% endfor %}</div>{% endif %}
-<label for="dd-foot">Footer <span class="muted">(empty: your note from Business details &amp; branding)</span></label><textarea id="dd-foot" name="footer" rows="2" maxlength="500" placeholder="{{ std_footer }}">{{ d.footer }}</textarea>
 </details></div>
 {% endif %}
 </form>

@@ -20,7 +20,7 @@ from . import drawer as D
 PAPER = {80: dict(chars=42, dots=512, css="72mm"), 58: dict(chars=32, dots=384, css="48mm")}
 PRINT_AFTER = {"ask": "Ask each time", "always": "Always print", "never": "Never (email or no receipt)"}
 RECEIPT_DEFAULTS = {"logo": True, "show_name": True, "show_address": True, "show_tax_id": True, "show_phone": True,
-                    "footer": "Thank you!"}
+                    "show_email": True, "show_website": True, "footer": "Thank you!"}
 SCANNER_DEFAULTS = {"prefix": "", "suffix": "", "capture": True, "beep": True, "unknown": "offer", "tested_at": None,
                     "enter": None}
 DRAWER_ON_DEFAULTS = {"cash_sale": True, "cash_refund": True, "no_sale": True}
@@ -45,7 +45,19 @@ def _json(raw, defaults):
 
 
 def receipt_settings(db):
-    return _json(db.execute("SELECT pos_receipt_settings FROM company WHERE id=1").fetchone()[0], RECEIPT_DEFAULTS)
+    raw = db.execute("SELECT pos_receipt_settings FROM company WHERE id=1").fetchone()[0]
+    rs = _json(raw, RECEIPT_DEFAULTS)
+    try:
+        saved = json.loads(raw) if raw else {}
+    except (ValueError, TypeError):
+        saved = {}
+    saved = saved if isinstance(saved, dict) else {}
+    # Before Settings, Document design split them, one "Phone" tick showed the phone, email and website together: a
+    # receipt saved that way keeps showing (or hiding) all three.
+    for k in ("show_email", "show_website"):
+        if k not in saved:
+            rs[k] = rs["show_phone"]
+    return rs
 
 
 def scanner_settings(db):
@@ -171,8 +183,11 @@ def header_lines(co, rs, labels, brand=None):
     tax_no = b.get("tax_number") if brand else co["abn"]
     if rs["show_tax_id"] and tax_no:
         out.append(f"{labels['tax_id']} {tax_no}")
-    if rs["show_phone"]:
-        out += [x for x in ((b.get("phone"), b.get("email"), b.get("website")) if brand else (co["phone"],)) if x]
+    if brand:
+        out += [x for k, x in (("show_phone", b.get("phone")), ("show_email", b.get("email")),
+                               ("show_website", b.get("website"))) if x and rs.get(k, rs["show_phone"])]
+    elif rs["show_phone"] and co["phone"]:
+        out.append(co["phone"])
     return [str(x) for x in out]
 
 
@@ -369,12 +384,22 @@ def alignment_job(lay, name=""):
     return _body(bytes(b), lay)
 
 
+def receipt_areas(db, co):
+    """Settings, Document design's own receipt areas: {"top": [...], "end": [...]} (empty: none, as always)."""
+    if db is None:
+        return {}
+    from .doc_design import design, lines
+    rd = design(db, "receipt", co)
+    out = {k: lines(rd[k]) for k in ("top", "end")}
+    return {k: v for k, v in out.items() if v}
+
+
 def sample_receipt(co, rs, labels, db=None):
     """What the preview and a test print show."""
     name, head, foot = receipt_brand(db, co, rs, labels) if db is not None else (
         co["name"] if rs["show_name"] else "", header_lines(co, rs, labels), footer_lines(rs))
     from .countries import money_format
-    return dict(company=name, header=head, money_fmt=money_format(co),
+    return dict(company=name, header=head, money_fmt=money_format(co), **receipt_areas(db, co),
                 number="TEST", date=datetime.now().strftime("%Y-%m-%d"), label="Test print",
                 lines=[(2, "Flat White", 910), (1, "Banana Bread", 650)], total=1560,
                 tax=142 if labels.get("has_tax") else 0, tax_name=labels.get("tax"),

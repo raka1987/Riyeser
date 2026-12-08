@@ -345,7 +345,8 @@ h3.qopts-on{margin-top:var(--sp-4)}
 .brand-head .bh-logo{display:block;max-width:240px;max-height:80px;width:auto;height:auto;object-fit:contain;margin-bottom:10px}
 .brand-head .bh-name{font-size:17px;font-weight:700;color:var(--ink);line-height:1.3}
 .brand-head .bh-legal,.brand-head .bh-lines{font-size:12.5px;color:var(--muted);line-height:1.5}
-.brand-head .bh-c+.bh-c::before{content:"·";margin:0 7px}
+.brand-head .bh-c{display:inline-block;max-width:100%}   /* a phone number or website never splits across lines */
+.brand-head .bh-c:not(:last-child)::after{content:"·";margin:0 7px}
 .brand-head .bh-doc{flex:0 1 40%;text-align:right;min-width:0;overflow-wrap:anywhere}
 .doc-print .brand-head h1,.brand-head h1{font-size:28px;color:var(--doc-accent,#102344);margin:0 0 4px;line-height:1.15}
 .brand-head .bh-no{font-weight:700;font-size:15px;margin-bottom:4px}
@@ -388,6 +389,9 @@ body.picker .side,body.picker .top,body.picker .scrim{display:none!important}bod
 .doc-print.dd-logo-small .brand-head .bh-logo{max-width:160px;max-height:50px}
 .doc-print.dd-logo-large .brand-head .bh-logo{max-width:320px;max-height:110px}
 /* the Document design page: preview on the left, choices on the right */
+.doc-print .dd-top{text-align:center;font-size:12.5px;color:var(--muted,#5b6476);margin:0 0 12px;white-space:pre-line}
+.doc-print .dd-end{margin-top:28px;padding-top:8px;border-top:1px solid var(--line,#e3e7ee);font-size:11px;line-height:1.45;color:var(--muted,#5b6476);white-space:pre-line}
+@media print{.doc-print .dd-end{break-inside:avoid}}
 .dd-new{display:inline-block;vertical-align:middle;margin-left:8px;padding:1px 9px;border-radius:999px;background:#fff4c2;color:#8a5a00;font-size:12px;font-weight:600;letter-spacing:0}
 .dd-wrap{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(300px,1fr);gap:20px;align-items:start}
 .dd-wrap .dd-preview{position:sticky;top:12px;padding:0;overflow:hidden;min-width:0}

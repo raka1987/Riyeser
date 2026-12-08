@@ -2,7 +2,7 @@
 <style>body{background:#fff}.doc-print{margin:0 auto;border:0}.sample-tag{position:fixed;top:6px;right:8px;font:600 11px system-ui;background:#fff4c2;color:#5c4a00;padding:3px 8px;border-radius:999px}</style></head>
 {#- Settings, Document design: the same markup as documents/print.html, with sample lines (no real document). -#}
 <body><span class="sample-tag">Sample</span><div class="doc-print{{ ' ' ~ classes if classes }}" style="--doc-accent:{{ b.accent }}{% if font %};font-family:{{ font }}{% endif %}">
-{% import "_brand.html" as brand %}{% set S = sample %}
+{% import "_brand.html" as brand %}{% set S = sample %}{% if d.header %}<div class="dd-top">{{ d.header }}</div>{% endif %}
 {% if kind == 'statement' %}
 {{ brand.letterhead(title, '1 Dec 2026 to 8 Dec 2026', [('Balance', '$1,240.50')], b) }}
 <p><span class="muted">Customer</span><br><b>{{ S.customer }}</b>{% if d.show_customer_address %}<br>{{ S.caddress|replace('\n', ', ') }}{% endif %}</p>
@@ -21,5 +21,5 @@
 {% if d.show_notes %}<p style="margin-top:24px">{{ S.notes }}</p>{% endif %}
 {% if kind == 'invoice' and d.show_payment %}<p style="margin-top:20px"><b>How to pay</b>{% for l in (b.pay_lines or ['Bank transfer: BSB 062-000, account 1234 5678']) %}<br>{{ l }}{% endfor %}</p>{% endif %}
 {% endif %}
-{{ brand.doc_footer(footer_kind, b) }}
+{{ brand.doc_footer(footer_kind, b) }}{% if d.end %}<div class="dd-end">{{ d.end }}</div>{% endif %}
 </div></body></html>
