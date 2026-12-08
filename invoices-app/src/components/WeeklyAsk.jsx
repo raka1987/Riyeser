@@ -14,6 +14,8 @@ const FIRST_LOOK_MS = 3000; // lets the What's new slides load first
 const RETRY_MS = 2000;
 
 export default function WeeklyAsk({ onOpenSupport }) {
+  return null; // Riyeser: no donation asks or the original project's news
+
   const [shown, setShown] = useState(null); // the state when it opened
   const firstBtn = useRef(null);
 
@@ -53,7 +55,7 @@ export default function WeeklyAsk({ onOpenSupport }) {
     <div className="modal-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
       <div className="modal-content weekly-ask" role="dialog" aria-modal="true" aria-labelledby="weekly-ask-title" aria-describedby="weekly-ask-text"
         onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } }} style={{ maxWidth: 480 }}>
-        <h2 id="weekly-ask-title" style={{ margin: '0 0 0.5rem', fontSize: '1.25rem' }}>Enjoying Free GST Billing?</h2>
+        <h2 id="weekly-ask-title" style={{ margin: '0 0 0.5rem', fontSize: '1.25rem' }}>Enjoying Riyeser Invoices?</h2>
         <p id="weekly-ask-text" style={{ margin: '0 0 1.25rem', color: 'var(--text-secondary)', lineHeight: 1.55 }}>
           {starred
             ? 'Any amount by UPI keeps it free for every business.'

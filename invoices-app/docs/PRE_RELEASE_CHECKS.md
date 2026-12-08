@@ -68,7 +68,7 @@ npm run test:upgrade
 - [ ] **Docker, fresh Ubuntu install** of the exact ZIP + the smoke suite: `npm run test:fresh-linux` (Playwright image; it unpacks the ZIP, starts the app with its own Linux start script and runs tests/smoke.mjs).
 - [ ] **`npm run test:update-unix`**: the Linux / NAS updater in Alpine and Debian.
 - [ ] **If anything under `release-templates/` changed:** run **Open App** from the extracted ZIP on Windows with a fake old Node.js first on PATH (a `node.cmd` printing `v6.10.1`) and an empty or half-done `node_modules`; it must repair itself and start (ERR-060).
-- [ ] **If `install.ps1`, `install.sh` or `start-windows.ps1` changed:** run the one-line install against the built ZIP, never your real install: `FREEGSTBILL_ZIP=<zip>`, `FREEGSTBILL_DIR=<short temp folder>`, `FREEGSTBILL_TEST=<temp folder>` (icons and backups go there, no questions, no window), `FREEGSTBILL_PORT=47412`. Run it twice (the second run is an update: a marker file in `_system/data` must survive) and once with `-Uninstall` / `--uninstall`. Linux: in `node:20-bookworm-slim` and in plain `debian:bookworm-slim` (no Node: it must fetch it). Mac: the same three runs of `install.sh` on a real Mac, then open the Free GST Billing app from Launchpad.
+- [ ] **If `install.ps1`, `install.sh` or `start-windows.ps1` changed:** run the one-line install against the built ZIP, never your real install: `FREEGSTBILL_ZIP=<zip>`, `FREEGSTBILL_DIR=<short temp folder>`, `FREEGSTBILL_TEST=<temp folder>` (icons and backups go there, no questions, no window), `FREEGSTBILL_PORT=47412`. Run it twice (the second run is an update: a marker file in `_system/data` must survive) and once with `-Uninstall` / `--uninstall`. Linux: in `node:20-bookworm-slim` and in plain `debian:bookworm-slim` (no Node: it must fetch it). Mac: the same three runs of `install.sh` on a real Mac, then open the Riyeser Invoices app from Launchpad.
 - [ ] **Every changed screen opened in a browser**, light and dark and phone width, and **the screenshots looked at**, not only the test results (an underlined button and a duplicate "Welcome" title were only caught that way).
 - [ ] Browser tests that click through the changed features pass.
 - [ ] **If phone access changed (server.js PHONE / TABLET ACCESS, src/utils/phoneAccess.js, selfSignedCert.js, pairPage.js):** `npm run test:unit` covers it by script (phone-access-test + phone-access-server-test), and `SMOKE_PHONE=1` smoke against a server started with `FGSB_PHONE_LISTEN=127.0.0.1 FGSB_PHONE_PORT=<test port>`. Then on a **real Android phone (Chrome) and a real iPhone (Safari)** on the same Wi-Fi as a test copy: scan the QR, the certificate warning, the security code matches the browser's certificate viewer, wrong PIN refused, right PIN opens the app, make an invoice and its PDF, Remove on the PC cuts it off, untick cuts it off. Windows Firewall question answered "Private".
@@ -86,10 +86,10 @@ npm run test:upgrade
 
 - [ ] Run only **one** build or gate at a time (two at once overwrite each other's files).
 - [ ] Secrets scan of the diff, then commit and push to `main`.
-- [ ] `gh release create v<ver>` with **one** file named **`Free-GST-Billing.zip`**, and the notes.
+- [ ] `gh release create v<ver>` with **one** file named **`Riyeser-Invoices.zip`**, and the notes.
 - [ ] Swap the v1.10.44 asset to the new ZIP.
 - [ ] `npm run release:winget` and `winget validate --manifest ...`, then (with the maintainer's go-ahead) the winget-pkgs pull request: see packaging/winget/README.md.
-- [ ] `gh api repos/IamRamgarhia/Free-GST-Billing-Software/releases/latest` shows the new tag and one asset; the README download link returns 200.
+- [ ] `gh api repos/raka1987/riyeser/releases/latest` shows the new tag and one asset; the README download link returns 200.
 - [ ] Upload the docs ZIP to dicecodes.com, extract it, and **open the live docs** and click three links (it must say the new version).
 
 ## 7. After

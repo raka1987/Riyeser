@@ -23,7 +23,7 @@ export default function BackupReminder({ reminder, onDone, onOpenBackups }) {
     setBusy(false);
     if (result?.ok) {
       markBackupCopied(localToday());
-      toast('Backup saved in Documents/FreeGSTBill Backups. Copy that ZIP to a USB stick or Google Drive.', 'success', 9000);
+      toast('Backup saved in Documents/RiyeserInvoices Backups. Copy that ZIP to a USB stick or Google Drive.', 'success', 9000);
       onDone();
       return;
     }

@@ -878,13 +878,13 @@ const LineItem = memo(function LineItem({
               }
             }}>
             {countryTaxRates.map(r => (
-              <option key={r} value={String(r)} title={rateTitle(r, (profileCountry || 'India') === 'India')}>{rateLabel(r, (profileCountry || 'India') === 'India')}</option>
+              <option key={r} value={String(r)} title={rateTitle(r, (profileCountry || 'Fiji') === 'India')}>{rateLabel(r, (profileCountry || 'Fiji') === 'India')}</option>
             ))}
             <option value="__custom__">{countryTaxRates.includes(Number(item.taxPercent)) ? 'Custom…' : `${item.taxPercent}% (custom)`}</option>
           </select>
         </div>
       )}
-      {showGST && invoiceOptions.showCess && (profileCountry || 'India') === 'India' && (
+      {showGST && invoiceOptions.showCess && (profileCountry || 'Fiji') === 'India' && (
         <div className="line-item-field" style={{ flex: 0.8 }}>
           <label className="form-label" title="GST Compensation Cess (tobacco / auto / coal etc.)">Cess %</label>
           <input type="number" min="0" max="500" step="any" className="form-input"
@@ -1375,7 +1375,7 @@ export default function InvoiceGenerator({ onBack, onNew, profile: profileProp, 
     ? sellerCountryConfig.taxRates
     : COUNTRIES[0].taxRates;
   // v1.10.88 - India: the old 12% and 28% come last, marked "(old)".
-  const sellerInIndia = (profile?.country || 'India') === 'India';
+  const sellerInIndia = (profile?.country || 'Fiji') === 'India';
   const countryTaxRates = useMemo(
     () => orderRates([...new Set([...baseCountryRates, ...customRates])].sort((a, b) => a - b), sellerInIndia),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2204,7 +2204,7 @@ export default function InvoiceGenerator({ onBack, onNew, profile: profileProp, 
   // Warn when the seller's state is missing for Indian GST invoices — without it, the
   // interstate detection silently defaults to intrastate (CGST+SGST) which is a real money bug.
   useEffect(() => {
-    const isIndia = (profile?.country || 'India') === 'India';
+    const isIndia = (profile?.country || 'Fiji') === 'India';
     if (!isIndia || !showGST) return;
     if (!profile?.state && client?.state) {
       const key = `gst_stateWarning_${profile?.businessName || 'profile'}`;
@@ -4958,7 +4958,7 @@ export default function InvoiceGenerator({ onBack, onNew, profile: profileProp, 
                 })()}
 
                 {/* TCS — collected by seller, ADDS to total (Section 206C, Income Tax Act) */}
-                {(profile?.country || 'India') === 'India' && (tdsTcsOn || invoiceOptions.showTCS) && (
+                {(profile?.country || 'Fiji') === 'India' && (tdsTcsOn || invoiceOptions.showTCS) && (
                   <div className={`form-group${invoiceOptions.showTCS ? ' notice notice-warn' : ''}`} style={{ marginBottom: '0.75rem', padding: '0.6rem', borderRadius: '6px', display: 'block' }}>
                     <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', fontSize: '0.82rem', cursor: 'pointer' }}>
                       <input type="checkbox" checked={!!invoiceOptions.showTCS}
@@ -5007,7 +5007,7 @@ export default function InvoiceGenerator({ onBack, onNew, profile: profileProp, 
                 )}
 
                 {/* TDS — deducted by buyer from payment, INFORMATIONAL on invoice */}
-                {(profile?.country || 'India') === 'India' && (tdsTcsOn || invoiceOptions.showTDS) && (
+                {(profile?.country || 'Fiji') === 'India' && (tdsTcsOn || invoiceOptions.showTDS) && (
                   <div className={`form-group${invoiceOptions.showTDS ? ' notice notice-info' : ''}`} style={{ marginBottom: '0.75rem', padding: '0.6rem', borderRadius: '6px', display: 'block' }}>
                     <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', fontSize: '0.82rem', cursor: 'pointer' }}>
                       <input type="checkbox" checked={!!invoiceOptions.showTDS}
@@ -5574,7 +5574,7 @@ export default function InvoiceGenerator({ onBack, onNew, profile: profileProp, 
               <div className="form-group full-width inv-row3">
                 <div className="form-group">
                   <label className="form-label" htmlFor="client-country">Country</label>
-                  <select id="client-country" className="form-input" value={client.country || profile?.country || 'India'}
+                  <select id="client-country" className="form-input" value={client.country || profile?.country || 'Fiji'}
                     onChange={(e) => {
                       setClient({ ...client, country: e.target.value, state: '' });
                       // v1.10.83 - a client abroad: their currency, on a new invoice.
@@ -6011,7 +6011,7 @@ export default function InvoiceGenerator({ onBack, onNew, profile: profileProp, 
                   (picked by hand, or kept from a copied invoice): not an export, so
                   no LUT. Say so, with one click back to "Outside India". */}
               {showGST && isForeignClient(client, profile) && !client?.isSEZ && !readOnlyDoc
-                && (profile?.country || 'India') === 'India' && getStateCode(String(details.placeOfSupply || '').trim()) && (
+                && (profile?.country || 'Fiji') === 'India' && getStateCode(String(details.placeOfSupply || '').trim()) && (
                 <div className="form-group full-width notice notice-warn" style={{ padding: '0.6rem 0.85rem', borderRadius: 6, display: 'block', fontSize: '0.82rem', lineHeight: 1.5 }}>
                   <strong>Export under LUT? Place of supply is {details.placeOfSupply}.</strong> {client?.name || 'This client'} is in {client.country}, but the place of supply is an Indian state, so this is billed as a sale in India: no LUT, and IGST is charged. For an export, the place of supply is outside India.{' '}
                   <button title="Clear the place of supply so this is billed as an export" type="button" className="btn btn-secondary" style={{ padding: '0.2rem 0.6rem', fontSize: '0.8rem', marginTop: 4 }}
@@ -6023,7 +6023,7 @@ export default function InvoiceGenerator({ onBack, onNew, profile: profileProp, 
               {/* v1.10.83 - GST switched off (Customize → Charge GST on this invoice) on a tax
                   invoice to a client abroad or in an SEZ: no place of supply, no
                   LUT box and no LUT line, with nothing saying why. */}
-              {!showGST && INVOICE_TYPES[invoiceType]?.showGST && profile?.gstin && (profile?.country || 'India') === 'India'
+              {!showGST && INVOICE_TYPES[invoiceType]?.showGST && profile?.gstin && (profile?.country || 'Fiji') === 'India'
                 && (isForeignClient(client, profile) || client?.isSEZ) && !readOnlyDoc && (
                 <div className="form-group full-width notice notice-warn" style={{ padding: '0.6rem 0.85rem', borderRadius: 6, display: 'block', fontSize: '0.82rem', lineHeight: 1.5 }}>
                   <strong>Export under LUT? GST is turned off on this invoice.</strong> Without it (Customise invoice → Charge GST on this invoice), there is no LUT box and the LUT line is not printed. A GST-registered business needs it on an export or SEZ invoice; under the LUT the tax is still 0.{' '}
@@ -6105,7 +6105,7 @@ export default function InvoiceGenerator({ onBack, onNew, profile: profileProp, 
                         {/* v1.10.86 (#209) - the operator (Flipkart, Amazon...) that
                             collects TCS on this sale: GSTR-1 Table 14. Not printed
                             on the invoice, so it is not one of ORDER_DETAIL_FIELDS. */}
-                        {['tax-invoice', 'credit-note'].includes(invoiceType) && (profile?.country || 'India') === 'India' && (() => {
+                        {['tax-invoice', 'credit-note'].includes(invoiceType) && (profile?.country || 'Fiji') === 'India' && (() => {
                           const eco = details.ecoGstin || '';
                           const ok = !eco || decodeGstin(eco)?.checksumOk;
                           return (

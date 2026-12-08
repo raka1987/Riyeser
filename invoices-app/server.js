@@ -49,7 +49,7 @@ try {
   process.exit(1);
 }
 const DATA_DIR = path.join(APP_HOME, 'data');
-// v1.10.84 - a copy installed by the Windows Setup (installer/free-gst-billing.iss
+// v1.10.84 - a copy installed by the Windows Setup (installer/riyeser-invoices.iss
 // writes this file) updates with the new Setup, never with update-windows.ps1.
 // In the Setup's test mode the file also names the test folder.
 const INSTALLED_FILE = path.join(__dirname, 'installed.txt');
@@ -80,11 +80,11 @@ try { makeDir(DATA_DIR); } catch { /* reported below */ }
   const lock = await acquireLock(LOCK_FILE, { pid: process.pid, host: LOCK_HOST, id: LOCK_ID, identify: portIdentity });
   if (!lock.ok) {
     if (lock.reason === 'other-host') {
-      console.log(`\n  These books are open in Free GST Billing on another computer (${lock.held.host}).`);
+      console.log(`\n  These books are open in Riyeser Invoices on another computer (${lock.held.host}).`);
       console.log(`  Close the app there first. If it is not running there, delete ${LOCK_FILE} and open the app again.\n`);
       process.exit(1);
     }
-    console.log(`\n  Free GST Billing is already running for these books${lock.held?.port ? ` at http://localhost:${lock.held.port}` : ''} (process ${lock.held?.pid}).`);
+    console.log(`\n  Riyeser Invoices is already running for these books${lock.held?.port ? ` at http://localhost:${lock.held.port}` : ''} (process ${lock.held?.pid}).`);
     console.log('  Not starting a second copy: two copies would overwrite each other\'s changes.\n');
     process.exit(0);
   }
@@ -204,7 +204,7 @@ try {
   const why = err.code === 'ENOSPC' ? 'The disk is full. Free some space and open the app again.'
     : (err.code === 'EACCES' || err.code === 'EPERM') ? 'The app is not allowed to write to its data folder. Move the app folder to Documents (not Program Files), or allow it in your antivirus.'
       : `The data folder could not be created (${err.code || err.message}).`;
-  console.error(`\n  Free GST Billing cannot start: ${why}\n  Data folder: ${DATA_DIR}\n  Help: https://dicecodes.com/free-gst-software-documentation/troubleshooting.html#${err.code === 'ENOSPC' ? 'disk-full' : 'no-permission'}\n`);
+  console.error(`\n  Riyeser Invoices cannot start: ${why}\n  Data folder: ${DATA_DIR}\n  Help: https://riyeser.com/help/troubleshooting.html#${err.code === 'ENOSPC' ? 'disk-full' : 'no-permission'}\n`);
   try { fs.appendFileSync(path.join(DATA_DIR, 'errors.log'), `[${new Date().toISOString()}] [startup] ${why} ${err.code || ''}\n`, 'utf-8'); } catch { /* the folder is the problem */ }
   process.exit(1);
 }
@@ -1520,7 +1520,7 @@ function phoneCertificate() {
     if (certStillGood(cert, key)) return { key, cert, fingerprint256: new crypto.X509Certificate(cert).fingerprint256 };
   } catch { /* none yet */ }
   const isIp = (h) => /^\d+\.\d+\.\d+\.\d+$/.test(h);
-  const made = makeSelfSignedCert({ names: phoneHostNames().filter((h) => !isIp(h)), ips: [...lanAddresses(), ...PHONE_EXTRA_HOSTS.filter(isIp)], commonName: `Free GST Billing on ${os.hostname()}` });
+  const made = makeSelfSignedCert({ names: phoneHostNames().filter((h) => !isIp(h)), ips: [...lanAddresses(), ...PHONE_EXTRA_HOSTS.filter(isIp)], commonName: `Riyeser Invoices on ${os.hostname()}` });
   makeDir(PHONE_DIR);
   fs.writeFileSync(PHONE_KEY, made.key, { mode: 0o600 });
   fs.writeFileSync(PHONE_CERT, made.cert);
@@ -1648,7 +1648,7 @@ function stopPhoneListener() {
 }
 
 // Headless: while no device is paired, the log shows a pairing code, and a
-// fresh one once the last has run out (docker logs free-gst-billing).
+// fresh one once the last has run out (docker logs riyeser-invoices).
 function announceFirstPairing() {
   if (!PHONE_HEADLESS || !phone.server || phoneState.devices.length || pairing.active()) return;
   const { code } = pairing.issue();
@@ -2258,6 +2258,10 @@ app.get('/api/changelog', (req, res) => {
 });
 
 app.get('/api/check-update', async (req, res) => {
+  // Riyeser: updates come from Riyeser Central (riyeser.com), never from the original project's releases.
+  res.json({ current: pkg.version, updateAvailable: false, offlineMode: false, managedBy: 'Riyeser Central' });
+  return;
+  // eslint-disable-next-line no-unreachable
   // v1.10.83 - Offline mode (Settings → Privacy & internet): no automatic
   // check. ?now=1 is the Check for Updates button, which the user clicked.
   if (readJSON(LOCAL_PREFS_PATH, {}).gst_offlineMode === '1' && req.query.now !== '1') {
@@ -2269,9 +2273,9 @@ app.get('/api/check-update', async (req, res) => {
     // so a flaky network can't lock the UI.
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), 4000);
-    const relRes = await fetch('https://api.github.com/repos/IamRamgarhia/Free-GST-Billing-Software/releases/latest', {
+    const relRes = await fetch('https://api.github.com/repos/raka1987/riyeser/releases/latest', {
       signal: ctrl.signal,
-      headers: { 'Accept': 'application/vnd.github+json', 'User-Agent': 'FreeGSTBill-update-check' },
+      headers: { 'Accept': 'application/vnd.github+json', 'User-Agent': 'RiyeserInvoices-update-check' },
     }).catch(() => null);
     clearTimeout(t);
 
@@ -2476,7 +2480,7 @@ app.post('/api/control-panel/open-data-folder', (req, res) => {
 });
 
 app.post('/api/control-panel/open-backups-folder', (req, res) => {
-  const backupsHome = path.join(process.env.USERPROFILE || process.env.HOME || '', 'Documents', 'FreeGSTBill Backups');
+  const backupsHome = path.join(process.env.USERPROFILE || process.env.HOME || '', 'Documents', 'RiyeserInvoices Backups');
   try {
     if (!fs.existsSync(backupsHome)) makeDir(backupsHome);
     if (isWindows) spawn('explorer.exe', [backupsHome], { detached: true }).unref();
@@ -2491,7 +2495,7 @@ app.post('/api/control-panel/open-backups-folder', (req, res) => {
 // clipboard, so the user presses Ctrl+V in the WhatsApp chat (a web page can
 // only hand WhatsApp text). PC-only: it lives under /api/control-panel/.
 // Never takes a path from the page; only the file just written is copied.
-const SHARE_TMP = path.join(os.tmpdir(), 'free-gst-billing-share');
+const SHARE_TMP = path.join(os.tmpdir(), 'riyeser-invoices-share');
 function runClipboard({ cmd, args, env, input }) {
   return new Promise((resolve) => {
     let child;
@@ -2532,7 +2536,7 @@ async function fetchFromGitHub(url, timeoutMs) {
   const signal = AbortSignal.timeout(timeoutMs);
   for (let hop = 0; hop < 6; hop += 1) {
     if (!allowedDownloadUrl(url)) throw new Error('The download was sent to a site that is not GitHub. Nothing was run.');
-    const res = await fetch(url, { redirect: 'manual', signal, headers: { 'User-Agent': 'FreeGSTBill-updater' } });
+    const res = await fetch(url, { redirect: 'manual', signal, headers: { 'User-Agent': 'RiyeserInvoices-updater' } });
     if (res.status < 300 || res.status >= 400) return res;
     url = new URL(res.headers.get('location') || '', url).href;
   }
@@ -2553,10 +2557,12 @@ async function updateWithSetup() {
     // whole update can be tried without publishing a release.
     fs.copyFileSync(path.join(INSTALL_TEST_ROOT, SETUP_NAME), exe);
   } else {
+    throw new Error('Riyeser Invoices is updated by Riyeser Central. Open Riyeser Central to update it.');
+    // eslint-disable-next-line no-unreachable
     let asset;
     try {
-      const rel = await fetch('https://api.github.com/repos/IamRamgarhia/Free-GST-Billing-Software/releases/latest', {
-        signal: AbortSignal.timeout(20000), headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'FreeGSTBill-updater' },
+      const rel = await fetch('https://api.github.com/repos/raka1987/riyeser/releases/latest', {
+        signal: AbortSignal.timeout(20000), headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'RiyeserInvoices-updater' },
       });
       asset = rel.ok ? setupAssetFrom(await rel.json()) : null;
     } catch {
@@ -2752,10 +2758,10 @@ function todayLocalIso() {
 // v1.10.80 (#99) - a second copy of every daily backup in a folder the user
 // picks (another drive, a USB disk, a synced folder), so a failed C: drive does
 // not take the backups with it. Stored in meta.json as `backupFolder`; the
-// copies go in "<folder>/FreeGSTBill Backups/<date>", 30 days kept, and are
+// copies go in "<folder>/RiyeserInvoices Backups/<date>", 30 days kept, and are
 // listed and restorable like the ones in data/backups.
 const BACKUP_FOLDER_KEY = 'backupFolder';
-const EXTRA_BACKUP_SUBDIR = 'FreeGSTBill Backups';
+const EXTRA_BACKUP_SUBDIR = 'RiyeserInvoices Backups';
 const DATE_DIR = /^\d{4}-\d{2}-\d{2}$/;
 const extraBackupsDir = () => {
   const folder = readJSON(META_PATH, {})[BACKUP_FOLDER_KEY];
@@ -3195,7 +3201,7 @@ app.get('{*path}', (req, res) => {
 function servePlaceholder(req, res) {
     if (req.path.startsWith('/api')) return res.status(404).json({ error: 'No such endpoint' });
     res.status(503).send(`<!doctype html>
-<html><head><meta charset="utf-8"><title>Free GST Billing Software — building…</title>
+<html><head><meta charset="utf-8"><title>Riyeser Invoices — building…</title>
 <meta http-equiv="refresh" content="3">
 <style>
   body { font-family: -apple-system, Segoe UI, Inter, sans-serif; max-width: 560px;
@@ -3210,7 +3216,7 @@ function servePlaceholder(req, res) {
   .box { background: #f8fafc; border: 1px solid #e2e8f0; padding: 0.85rem 1rem; border-radius: 8px; margin-top: 1rem; }
 </style></head>
 <body>
-  <h1>Free GST Billing Software</h1>
+  <h1>Riyeser Invoices</h1>
   <p><span class="spinner"></span> The app is still building. This page refreshes every 3 seconds.</p>
   <div class="box">
     <p style="margin:0 0 0.5rem"><strong>Local install?</strong></p>
@@ -3332,11 +3338,11 @@ function startServer(port) {
     // say how to open the app instead (Docker Desktop's Run button skips the
     // settings in docker-compose.yml, and then nothing is reachable).
     if (INSTALL_KIND === 'docker') {
-      console.log('\n  Free GST Billing Software is running in Docker.');
+      console.log('\n  Riyeser Invoices is running in Docker.');
       if (!PHONE_HEADLESS) console.warn("  It cannot be opened yet: start it with docker-compose.yml (docker compose up -d), not with Docker Desktop's Run button. The compose file opens port 47443 and sets your PIN.");
       else if (!currentLock()) console.warn('  It cannot be opened yet: set FGSB_PIN in docker-compose.yml to 6 or 8 digits (not CHANGE-ME), then run docker compose up -d again.');
       else console.log(`  Open https://127.0.0.1:${PHONE_PORT} on this computer, or https://<this computer's address>:${PHONE_PORT} on another device (https, not http). The browser warns once that the connection is not private: choose Advanced, then Continue.`);
-    } else console.log(`\n  Free GST Billing Software running at http://localhost:${port}`);
+    } else console.log(`\n  Riyeser Invoices running at http://localhost:${port}`);
     console.log(`  Data stored in: ${DATA_DIR}\n`);
     // v1.10.85 - and the phone listener, when it was left on.
     if (PHONE_HEADLESS || phoneState.enabled) startPhoneListener();

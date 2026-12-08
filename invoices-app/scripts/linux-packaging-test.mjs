@@ -31,12 +31,12 @@ const snapshot = (dir) => {
 try {
   // ---- The earlier-copy finder ----
   const home = join(tmp, 'home');
-  const oneLine = join(home, '.local', 'share', 'free-gst-billing', '_system');
+  const oneLine = join(home, '.local', 'share', 'riyeser-invoices', '_system');
   put(join(oneLine, 'server.js'), '// old');
   put(join(oneLine, 'data', 'profile.json'), JSON.stringify({ name: 'DiceCodes', gstin: '29ABCDE1234F1ZW' }));
   put(join(oneLine, 'data', 'bills', 'INV-1.json'), JSON.stringify({ id: 'INV-1', client: 'DiceCodes' }));
   put(join(oneLine, 'Saved Invoices', 'DiceCodes', 'INV-1.pdf'), '%PDF-1.4 demo');
-  const unzipped = join(home, 'Downloads', 'Free-GST-Billing', '_system');
+  const unzipped = join(home, 'Downloads', 'Riyeser-Invoices', '_system');
   put(join(unzipped, 'server.js'), '// old, never used');
   mkdirSync(join(unzipped, 'data', 'bills'), { recursive: true }); // empty: nothing to report
   put(join(home, '.cache', 'x', '_system', 'server.js'));           // hidden: not searched

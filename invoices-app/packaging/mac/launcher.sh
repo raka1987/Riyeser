@@ -1,9 +1,9 @@
 #!/bin/bash
-# Free GST Billing - the Mac app's launcher (Contents/Resources/launcher.sh).
-# Contents/MacOS/FreeGSTBilling (a tiny program, see scripts/build-mac-app.sh)
+# Riyeser Invoices - the Mac app's launcher (Contents/Resources/launcher.sh).
+# Contents/MacOS/RiyeserInvoices (a tiny program, see scripts/build-mac-app.sh)
 # runs this with bash when the app is opened.
 #
-# The books live in ~/Library/Application Support/Free GST Billing, never in
+# The books live in ~/Library/Application Support/Riyeser Invoices, never in
 # the app: a signed .app must not change, and macOS may run it from a
 # read-only copy (App Translocation). Opening the app again while it runs
 # just opens the browser at it.
@@ -14,8 +14,8 @@ set -u
 CONTENTS="$(cd "$(dirname "$0")/.." && pwd)"
 APP_DIR="$CONTENTS/Resources/app"
 NODE="$CONTENTS/MacOS/node"
-export FGSB_HOME="$HOME/Library/Application Support/Free GST Billing"
-LOG_DIR="$HOME/Library/Logs/Free GST Billing"
+export FGSB_HOME="$HOME/Library/Application Support/Riyeser Invoices"
+LOG_DIR="$HOME/Library/Logs/Riyeser Invoices"
 LOG="$LOG_DIR/server.log"
 PORT_FILE="$FGSB_HOME/data/port.txt"
 mkdir -p "$FGSB_HOME" "$LOG_DIR"
@@ -33,7 +33,7 @@ ours() {
 }
 
 open_app() {
-  echo "Free GST Billing is running at http://localhost:$1/"
+  echo "Riyeser Invoices is running at http://localhost:$1/"
   [ "${FGSB_NO_BROWSER:-}" = 1 ] || open "http://localhost:$1/"
   exit 0
 }
@@ -53,10 +53,10 @@ done
 # It exited: another copy may have the books open already.
 if ours "$(port)"; then open_app "$(port)"; fi
 
-echo "Free GST Billing did not start. The details are in $LOG" >&2
+echo "Riyeser Invoices did not start. The details are in $LOG" >&2
 if [ "${FGSB_NO_BROWSER:-}" != 1 ]; then
   osascript -e 'on run argv' \
-    -e 'display dialog "Free GST Billing did not start." & return & return & "The details are in:" & return & (item 1 of argv) buttons {"OK"} default button 1 with icon stop with title "Free GST Billing"' \
+    -e 'display dialog "Riyeser Invoices did not start." & return & return & "The details are in:" & return & (item 1 of argv) buttons {"OK"} default button 1 with icon stop with title "Riyeser Invoices"' \
     -e 'end run' "$LOG" > /dev/null 2>&1
 fi
 exit 1

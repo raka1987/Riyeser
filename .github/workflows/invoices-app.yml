@@ -1,0 +1,36 @@
+# Riyeser Invoices (invoices-app/): the new invoicing program, built on Free GST Billing Software (MIT).
+# Tests on Linux, then the Windows Setup (Inno Setup) as a downloadable artifact.
+name: Riyeser Invoices app
+on:
+  workflow_dispatch:
+  push:
+    paths: ["invoices-app/**", ".github/workflows/invoices-app.yml"]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: invoices-app } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: invoices-app/package-lock.json }
+      - run: npm ci
+      - run: npm run build
+      - run: npm run test:unit
+  windows:
+    needs: test
+    runs-on: windows-latest
+    defaults: { run: { working-directory: invoices-app } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: invoices-app/package-lock.json }
+      - run: npm ci
+      - name: Inno Setup
+        run: choco install innosetup -y --no-progress
+      - name: Build the Windows Setup
+        run: node scripts/build-installer.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Riyeser-Invoices-Windows-Setup
+          path: invoices-app/release-build/*.exe
+          if-no-files-found: error

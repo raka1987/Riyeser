@@ -27,6 +27,8 @@ const due = (screen) => screenNewsDue(readScreenNews(), screen,
   { firstDay: readAsk().firstDay, today: localDay(), appVersion: APP_VERSION });
 
 export default function ScreenNews({ screen, onOpenSupport }) {
+  return null; // Riyeser: no donation asks or the original project's news
+
   const [items, setItems] = useState(null);
   const [slides, setSlides] = useState(null);
   const okBtn = useRef(null);

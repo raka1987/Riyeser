@@ -5,9 +5,9 @@
 //
 // Writes to release-build/ (none of these is a .zip: the Windows updater
 // takes the first .zip on a release):
-//   free-gst-billing_<version>_amd64.deb
-//   Free-GST-Billing-Linux-x86_64.AppImage
-//   docker-compose.yml                 (+ the local image free-gst-billing:<version>)
+//   riyeser-invoices_<version>_amd64.deb
+//   Riyeser-Invoices-Linux-x86_64.AppImage
+//   docker-compose.yml                 (+ the local image riyeser-invoices:<version>)
 //
 // The app is staged by build-release-zip.mjs itself (into a temp folder), so
 // the packages carry exactly the server files and packages the ZIP carries.
@@ -68,13 +68,13 @@ async function download(url, file, expected) {
 }
 
 // --- 1. Stage the app exactly as the ZIP does ---
-console.log(`\n  Free GST Billing - Linux packages v${version}\n`);
+console.log(`\n  Riyeser Invoices - Linux packages v${version}\n`);
 rmSync(WORK, { recursive: true, force: true });
 mkdirSync(WORK, { recursive: true });
 mkdirSync(OUT, { recursive: true });
 const zipStage = join(WORK, 'zip-stage');
 run(process.execPath, [join(ROOT, 'scripts', 'build-release-zip.mjs'), `--outDir=${zipStage}`]);
-const system = join(zipStage, 'Free-GST-Billing', '_system');
+const system = join(zipStage, 'Riyeser-Invoices', '_system');
 const app = join(WORK, 'app');
 // Not in a package install: the Windows scripts, the ZIP's own installer /
 // starter / remover (the package manager does that), and an empty data folder
@@ -116,7 +116,7 @@ if (pkgTargets.length) {
     cpSync(join(CACHE, 'runtime-x86_64'), join(WORK, 'runtime-x86_64'));
   }
   cpSync(join(ROOT, 'packaging'), join(WORK, 'packaging'), { recursive: true });
-  for (const f of ['free-gst-billing', 'build-in-container.sh', 'old-installs.mjs', 'free-gst-billing.desktop']) {
+  for (const f of ['riyeser-invoices', 'build-in-container.sh', 'old-installs.mjs', 'riyeser-invoices.desktop']) {
     if (readFileSync(join(WORK, 'packaging', 'linux', f), 'latin1').includes('\r')) fail(`packaging/linux/${f} has Windows (CRLF) line endings.`);
   }
   run('docker', ['run', '--rm', '-v', `${WORK}:/work`, '-e', `VERSION=${version}`, BASE_IMAGE,
@@ -129,15 +129,15 @@ if (targets.has('docker')) {
   const ctx = join(WORK, 'docker');
   mkdirSync(ctx);
   cpSync(app, join(ctx, 'app'), { recursive: true });
-  run('docker', ['build', '--pull=false', '-t', `free-gst-billing:${version}`, '-t', `ghcr.io/iamramgarhia/free-gst-billing:${version}`, '-f', join(ROOT, 'packaging', 'docker', 'Dockerfile'), ctx]);
+  run('docker', ['build', '--pull=false', '-t', `riyeser-invoices:${version}`, '-t', `ghcr.io/iamramgarhia/riyeser-invoices:${version}`, '-f', join(ROOT, 'packaging', 'docker', 'Dockerfile'), ctx]);
   writeFileSync(join(OUT, 'docker-compose.yml'),
     readFileSync(join(ROOT, 'packaging', 'docker', 'docker-compose.yml'), 'utf8').replace(/\r/g, '').replace('__VERSION__', version));
 }
 
 console.log('\n  Built:');
-const outputs = [`free-gst-billing_${version}_amd64.deb`, 'Free-GST-Billing-Linux-x86_64.AppImage', 'docker-compose.yml'];
+const outputs = [`riyeser-invoices_${version}_amd64.deb`, 'Riyeser-Invoices-Linux-x86_64.AppImage', 'docker-compose.yml'];
 for (const f of outputs.filter((n) => existsSync(join(OUT, n)))) {
   console.log(`    ${join(OUT, f)}  ${(statSync(join(OUT, f)).size / 1024 / 1024).toFixed(1)} MB`);
 }
-if (targets.has('docker')) console.log(`    docker image free-gst-billing:${version} (local)`);
+if (targets.has('docker')) console.log(`    docker image riyeser-invoices:${version} (local)`);
 console.log('');

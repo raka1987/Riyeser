@@ -65,7 +65,7 @@ test('a ZIP holding a ZIP (Google Drive folder download) changes nothing', { ski
 test('a ZIP that is not a backup changes nothing', { skip }, () => {
   const r = restore('junk', zip('junk', { 'readme.txt': 'x' }));
   assert.equal(r.status, 1);
-  assert.match(r.stdout, /does not look like a Free GST Billing backup/);
+  assert.match(r.stdout, /does not look like a Riyeser Invoices backup/);
   assert.equal(r.profile, '{"name":"OLD"}');
 });
 

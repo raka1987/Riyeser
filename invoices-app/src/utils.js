@@ -284,7 +284,7 @@ export function computeInvoiceTotals(opts) {
   const items = spreadBillDiscount(rawOpts.items || [], discBeforeGst ? invoiceOptions : { ...invoiceOptions, invoiceDiscountBeforeGst: false }, !showGST || taxInclusive);
 
   const warnings = [];
-  const isIndia = (profile.country || 'India') === 'India';
+  const isIndia = (profile.country || 'Fiji') === 'India';
 
   // v1.10.83 - an export or a supply to an SEZ under a LUT is zero-rated: no
   // IGST and no cess on the invoice. The items keep their GST rate (GSTR-1 and
@@ -1009,7 +1009,7 @@ export const markUnpaidPatch = (bill) => {
 // The online documentation. Help buttons link straight to the section for
 // their screen, and the sidebar User Guide opens the start (v1.10.75). The
 // build of docs-site checks that every doc="page#section" used in src exists.
-export const DOCS_URL = 'https://dicecodes.com/free-gst-software-documentation/';
+export const DOCS_URL = 'https://riyeser.com/help/';
 export const docsLink = (doc = '') => {
   const [page, section] = String(doc).split('#');
   if (!page || page === 'index') return DOCS_URL + (section ? `#${section}` : '');
@@ -1100,11 +1100,12 @@ export const COUNTRIES = [
   { name: 'Philippines', code: 'PH', currency: 'PHP', currencySymbol: '₱', taxLabel: 'VAT', taxIdLabel: 'TIN', taxIdPlaceholder: '123-456-789-000', bankLabel: 'Bank Code', postalLabel: 'ZIP Code', stateLabel: 'Region', hasStates: false, taxRates: [0, 12] },
   { name: 'Indonesia', code: 'ID', currency: 'IDR', currencySymbol: 'Rp', taxLabel: 'PPN', taxIdLabel: 'NPWP', taxIdPlaceholder: '12.345.678.9-012.000', bankLabel: 'Bank Code', postalLabel: 'Kode Pos', stateLabel: 'Provinsi', hasStates: false, taxRates: [0, 11, 12] },
   { name: 'New Zealand', code: 'NZ', currency: 'NZD', currencySymbol: 'NZ$', taxLabel: 'GST', taxIdLabel: 'GST Number', taxIdPlaceholder: '123-456-789', bankLabel: 'Bank Branch', postalLabel: 'Postcode', stateLabel: 'Region', hasStates: false, taxRates: [0, 15] },
+  { name: 'Fiji', code: 'FJ', currency: 'FJD', currencySymbol: 'FJ$', taxLabel: 'VAT', taxIdLabel: 'TIN', taxIdPlaceholder: '50-12345-0-1', bankLabel: 'Bank Branch', postalLabel: 'Postal Code', stateLabel: 'Division', hasStates: false, taxRates: [0, 15] },
   { name: 'Other', code: 'XX', currency: 'USD', currencySymbol: '$', taxLabel: 'Tax', taxIdLabel: 'Tax ID', taxIdPlaceholder: 'Your tax registration number', bankLabel: 'Bank Routing', postalLabel: 'Postal Code', stateLabel: 'State/Region', hasStates: false, taxRates: [0, 5, 10, 15, 20] },
 ];
 
 export const getCountryConfig = (countryName) => {
-  if (!countryName) return COUNTRIES[0]; // default India
+  if (!countryName) return COUNTRIES.find(c => c.code === 'FJ'); // Riyeser: Fiji first
   return COUNTRIES.find(c => c.name === countryName) || COUNTRIES.find(c => c.code === countryName) || COUNTRIES[COUNTRIES.length - 1];
 };
 
@@ -2027,7 +2028,7 @@ export const detectCountryFromBrowser = () => {
     const locale = (navigator?.language || 'en-IN').split('-');
     const region = locale[1]?.toUpperCase() || '';
     const match = COUNTRIES.find(c => c.code === region);
-    return match?.name || 'India';
+    return match?.name || 'Fiji';
   } catch { return 'India'; }
 };
 
@@ -2693,6 +2694,7 @@ export const CURRENCY_NAMES = {
   PHP: { major: 'Pesos',    minor: 'Centavos' },
   IDR: { major: 'Rupiah',   minor: 'Sen'   },
   NZD: { major: 'Dollars',  minor: 'Cents' },
+  FJD: { major: 'Dollars',  minor: 'Cents' },
 };
 
 // v1.10.79 (#94) - where the editor keeps an invoice's PDF in Saved Invoices:

@@ -18,6 +18,7 @@ import '@fontsource/inter/500.css'
 import '@fontsource/inter/600.css'
 import '@fontsource/inter/700.css'
 import './index.css'
+import './riyeser-theme.css'   // Riyeser colours and logo
 
 // v1.10.83 - the app's code loaded: tell public/boot-guard.js, and let it
 // try again next time something goes wrong.

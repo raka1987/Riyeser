@@ -1,11 +1,11 @@
-# Free GST Billing - Windows backup.
+# Riyeser Invoices - Windows backup.
 #
 # Zips the entire data/ folder into
-#   %USERPROFILE%\Documents\FreeGSTBill Backups\YYYY-MM-DD_HH-mm-ss.zip
+#   %USERPROFILE%\Documents\RiyeserInvoices Backups\YYYY-MM-DD_HH-mm-ss.zip
 # Opens the folder in Explorer so the user knows where it went.
 
 $ErrorActionPreference = 'Stop'
-$Host.UI.RawUI.WindowTitle = 'Free GST Billing - Backup'
+$Host.UI.RawUI.WindowTitle = 'Riyeser Invoices - Backup'
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $SystemDir = $ScriptDir
@@ -30,8 +30,8 @@ if (-not (Test-Path $dataDir)) {
 $backupsHome = $null
 $candidates = @()
 $docs = [Environment]::GetFolderPath('MyDocuments')
-if ($docs) { $candidates += (Join-Path $docs 'FreeGSTBill Backups') }
-if ($env:USERPROFILE) { $candidates += (Join-Path (Join-Path $env:USERPROFILE 'Documents') 'FreeGSTBill Backups') }
+if ($docs) { $candidates += (Join-Path $docs 'RiyeserInvoices Backups') }
+if ($env:USERPROFILE) { $candidates += (Join-Path (Join-Path $env:USERPROFILE 'Documents') 'RiyeserInvoices Backups') }
 $candidates += (Join-Path $HomeDir 'backups')
 foreach ($c in $candidates) {
   try {

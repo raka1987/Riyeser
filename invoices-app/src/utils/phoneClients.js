@@ -35,7 +35,7 @@ export const newPhoneClient = (phone, name, profile, clients = []) => {
     phone: digits,
     address: '', city: '', pin: '', gstin: '', email: '', isSEZ: false,
     state: profile?.state || '',
-    country: profile?.country || 'India',
+    country: profile?.country || 'Fiji',
   };
 };
 

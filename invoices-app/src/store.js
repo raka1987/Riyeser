@@ -208,7 +208,7 @@ export const patchInvoiceDefaults = async (patch) => {
 // Stored in localStorage for instant boot — server copy is async-best-effort.
 const REGION_KEY = 'gst_regionMode';
 export const getRegionMode = () => {
-  try { return localStorage.getItem(REGION_KEY) || 'both'; } catch { return 'both'; }
+  try { return localStorage.getItem(REGION_KEY) || 'international'; } catch { return 'international'; }   // Riyeser: India's GST screens only when asked for
 };
 export const setRegionMode = (mode) => {
   if (!['india', 'international', 'both'].includes(mode)) return;
@@ -847,7 +847,7 @@ const getAppVersion = async () => {
 // `selection` shape: { profile, profiles, bills, clients, products, expenses,
 //   purchases, recurring, receipts, termsTemplates, meta, localStorage } — each bool.
 // v1.10.69 - starting an update. The "Update Now" buttons used to be links to
-// freegstbill-update://run, a URL protocol that the OLD Install FreeGSTBill.bat
+// freegstbill-update://run, a URL protocol that the OLD Install RiyeserInvoices.bat
 // registered in the registry. The HTA launcher replaced that installer in
 // v1.10.44 and registers no protocol, so on every install made since then the
 // button did nothing at all - no error, no window, nothing. The Control Panel
@@ -910,7 +910,7 @@ const updateSteps = async () => {
           }
         } catch { wentAway = true; /* stopped for the update: still installing */ }
       }
-      return { ok: false, error: `The new version did not start within 6 minutes. Open Free GST Billing again from its icon. What happened is written in ${data.log}.` };
+      return { ok: false, error: `The new version did not start within 6 minutes. Open Riyeser Invoices again from its icon. What happened is written in ${data.log}.` };
     }
     // v1.10.86 - a ZIP copy: the new files are in, but this server is still
     // the old program. Restart it (Control Panel's Restart) and reload once a
@@ -926,7 +926,7 @@ const updateSteps = async () => {
         } catch { /* still starting */ }
       }
     }
-    return { ok: false, error: 'The new version is in place, but the app could not restart by itself. Close Free GST Billing and open it again from its icon.' };
+    return { ok: false, error: 'The new version is in place, but the app could not restart by itself. Close Riyeser Invoices and open it again from its icon.' };
   } catch (e) {
     return { ok: false, error: e.message };
   } finally {

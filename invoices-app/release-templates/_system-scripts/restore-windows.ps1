@@ -1,11 +1,11 @@
-# Free GST Billing - Windows restore-from-backup.
+# Riyeser Invoices - Windows restore-from-backup.
 #
 # Prompts for a backup ZIP via a file-picker dialog. Snapshots
 # CURRENT data/ first as safety net, then puts the backup in its
 # place. Never destructive without a pre-restore snapshot.
 
 $ErrorActionPreference = 'Stop'
-$Host.UI.RawUI.WindowTitle = 'Free GST Billing - Restore'
+$Host.UI.RawUI.WindowTitle = 'Riyeser Invoices - Restore'
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $SystemDir = $ScriptDir
@@ -31,9 +31,9 @@ else {
   $owner = New-Object System.Windows.Forms.Form
   $owner.TopMost = $true
   $dlg = New-Object System.Windows.Forms.OpenFileDialog
-  $dlg.Title = 'Select a Free GST Billing backup ZIP'
+  $dlg.Title = 'Select a Riyeser Invoices backup ZIP'
   $dlg.Filter = 'ZIP files (*.zip)|*.zip'
-  if ($docs) { $dlg.InitialDirectory = Join-Path $docs 'FreeGSTBill Backups' }
+  if ($docs) { $dlg.InitialDirectory = Join-Path $docs 'RiyeserInvoices Backups' }
   $picked = $dlg.ShowDialog($owner)
   $owner.Dispose()
   if ($picked -ne 'OK') {
@@ -81,7 +81,7 @@ if (-not $source) {
     Write-Host '  choose the backup ZIP that was inside:'
     $inner | ForEach-Object { Write-Host "    $($_.Name)" }
   } else {
-    Write-Host '  This ZIP does not look like a Free GST Billing backup.' -ForegroundColor Red
+    Write-Host '  This ZIP does not look like a Riyeser Invoices backup.' -ForegroundColor Red
     Write-Host '  A backup ZIP holds profile.json and folders such as bills and clients.'
   }
   Write-Host '  Nothing was changed.'
@@ -95,8 +95,8 @@ if (-not $source) {
 if ((Test-Path -LiteralPath $dataDir) -and @(Get-ChildItem -LiteralPath $dataDir -Force).Count -gt 0) {
   $backupsHome = $null
   $candidates = @()
-  if ($docs) { $candidates += (Join-Path $docs 'FreeGSTBill Backups') }
-  if ($env:USERPROFILE) { $candidates += (Join-Path (Join-Path $env:USERPROFILE 'Documents') 'FreeGSTBill Backups') }
+  if ($docs) { $candidates += (Join-Path $docs 'RiyeserInvoices Backups') }
+  if ($env:USERPROFILE) { $candidates += (Join-Path (Join-Path $env:USERPROFILE 'Documents') 'RiyeserInvoices Backups') }
   $candidates += (Join-Path $HomeDir 'backups')
   foreach ($c in $candidates) {
     try {

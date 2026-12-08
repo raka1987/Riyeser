@@ -130,7 +130,7 @@ export default function ReportsView({ onOpenView } = {}) {
   // `currency` field are assumed INR (legacy records).
   // All distinct currencies in the filtered period
   const allCurrencies = [...new Set(allFilteredBills.map(getBillCurrency))].sort();
-  const allInInrOffered = allCurrencies.length > 1 && (ownerProfile?.country || 'India') === 'India';
+  const allInInrOffered = allCurrencies.length > 1 && (ownerProfile?.country || 'Fiji') === 'India';
   const currencyChoices = allInInrOffered ? [ALL_INR, ...allCurrencies] : allCurrencies;
   // Set currency filter to first available if current selection not in list
   useEffect(() => {

@@ -1,19 +1,19 @@
-; Free GST Billing - Windows Setup (v1.10.84). Inno Setup 6.
+; Riyeser Invoices - Windows Setup (v1.10.84). Inno Setup 6.
 ;
 ; Built by `npm run release:exe` (scripts/build-installer.mjs), which stages
 ; the app exactly like the release ZIP, adds the official portable node.exe
 ; and compiles this file:
 ;   ISCC.exe /DAppVersion=1.10.84 /DStageDir=<staged app> /DNodeExe=<node.exe>
-;            /DOutputDir=<release-build> installer\free-gst-billing.iss
+;            /DOutputDir=<release-build> installer\riyeser-invoices.iss
 ;
 ; What it does (docs/WINDOWS_SETUP.md has the long version):
 ;   - installs per user (no administrator) to
-;     %LOCALAPPDATA%\Programs\Free GST Billing, with its own node.exe - or to
-;     "...\Free GST Billing App" when the one-line installer's copy already
+;     %LOCALAPPDATA%\Programs\Riyeser Invoices, with its own node.exe - or to
+;     "...\Riyeser Invoices App" when the one-line installer's copy already
 ;     lives in the first folder (never into another program's folder);
 ;   - asks where the books are: every earlier copy found on this PC is listed
 ;     (last changed first) and the user picks one: keep it where it is, or
-;     COPY it to C:\Users\<name>\Free GST Billing; or new books there;
+;     COPY it to C:\Users\<name>\Riyeser Invoices; or new books there;
 ;   - checks first that the app can write there (Controlled folder access,
 ;     ERR-082) and that PowerShell is present; Node.js comes inside Setup;
 ;   - the top rule: NOTHING inside an earlier installation is ever written,
@@ -60,13 +60,13 @@
 
 [Setup]
 AppId={code:GetAppId}
-AppName=Free GST Billing
+AppName=Riyeser Invoices
 AppVersion={#AppVersion}
-AppVerName=Free GST Billing {#AppVersion}
-AppPublisher=DiceCodes
-AppPublisherURL=https://github.com/IamRamgarhia/Free-GST-Billing-Software
-AppSupportURL=https://github.com/IamRamgarhia/Free-GST-Billing-Software/issues
-AppUpdatesURL=https://github.com/IamRamgarhia/Free-GST-Billing-Software/releases
+AppVerName=Riyeser Invoices {#AppVersion}
+AppPublisher=Riyeser
+AppPublisherURL=https://riyeser.com
+AppSupportURL=https://riyeser.com/issues
+AppUpdatesURL=https://riyeser.com/releases
 DefaultDirName={code:GetAppDir}
 UsePreviousAppDir=no
 UsePreviousLanguage=no
@@ -74,12 +74,12 @@ DisableDirPage=yes
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 ; Review M1: two Setups at once never run (one could undo the other's copy).
-SetupMutex=FreeGSTBillingSetup
+SetupMutex=RiyeserInvoicesSetup
 OutputDir={#OutputDir}
-OutputBaseFilename=Free-GST-Billing-Windows-Setup
+OutputBaseFilename=Riyeser-Invoices-Windows-Setup
 SetupIconFile={#StageDir}\app-icon.ico
 UninstallDisplayIcon={app}\app-icon.ico
-UninstallDisplayName=Free GST Billing
+UninstallDisplayName=Riyeser Invoices
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -89,12 +89,12 @@ MinVersion=10.0
 CloseApplications=no
 RestartApplications=no
 VersionInfoVersion={#AppVersion}
-VersionInfoProductName=Free GST Billing
-VersionInfoCompany=DiceCodes
+VersionInfoProductName=Riyeser Invoices
+VersionInfoCompany=Riyeser
 
 [Tasks]
-Name: desktopicon; Description: "Put a Free GST Billing icon on the Desktop"
-Name: startup; Description: "Open Free GST Billing when Windows starts"; Flags: unchecked
+Name: desktopicon; Description: "Put a Riyeser Invoices icon on the Desktop"
+Name: startup; Description: "Open Riyeser Invoices when Windows starts"; Flags: unchecked
 
 [Files]
 ; First, so Setup can unpack them quickly to look for an earlier copy.
@@ -108,18 +108,18 @@ Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs c
 ; (No [InstallDelete]: old program files go only after the new ones are in -
 ; see "prune" in CurStepChanged. A failed update leaves a working app.)
 
-; The icons open the app's own window, Free GST Billing.exe (installer\host):
+; The icons open the app's own window, Riyeser Invoices.exe (installer\host):
 ; it starts the server through start-windows.ps1 and shows the app with
 ; WebView2 (without WebView2: Edge's app window, as before). The same
 ; AppUserModelID as the window, so a pinned taskbar icon is this program.
 [Icons]
-Name: "{code:IconDir|programs}\Free GST Billing"; Filename: "{app}\Free GST Billing.exe"; WorkingDir: "{app}"; IconFilename: "{app}\app-icon.ico"; Comment: "Free GST Billing Software"; AppUserModelID: "{code:GetAumid}"
-Name: "{code:IconDir|desktop}\Free GST Billing"; Filename: "{app}\Free GST Billing.exe"; WorkingDir: "{app}"; IconFilename: "{app}\app-icon.ico"; Comment: "Free GST Billing Software"; AppUserModelID: "{code:GetAumid}"; Tasks: desktopicon; Check: DesktopOK
+Name: "{code:IconDir|programs}\Riyeser Invoices"; Filename: "{app}\Riyeser Invoices.exe"; WorkingDir: "{app}"; IconFilename: "{app}\app-icon.ico"; Comment: "Riyeser Invoices"; AppUserModelID: "{code:GetAumid}"
+Name: "{code:IconDir|desktop}\Riyeser Invoices"; Filename: "{app}\Riyeser Invoices.exe"; WorkingDir: "{app}"; IconFilename: "{app}\app-icon.ico"; Comment: "Riyeser Invoices"; AppUserModelID: "{code:GetAumid}"; Tasks: desktopicon; Check: DesktopOK
 ; At Windows start-up: the server starts and the app waits near the clock (/tray).
-Name: "{code:IconDir|startup}\Free GST Billing"; Filename: "{app}\Free GST Billing.exe"; Parameters: "/tray"; WorkingDir: "{app}"; IconFilename: "{app}\app-icon.ico"; Comment: "Free GST Billing Software"; AppUserModelID: "{code:GetAumid}"; Tasks: startup
+Name: "{code:IconDir|startup}\Riyeser Invoices"; Filename: "{app}\Riyeser Invoices.exe"; Parameters: "/tray"; WorkingDir: "{app}"; IconFilename: "{app}\app-icon.ico"; Comment: "Riyeser Invoices"; AppUserModelID: "{code:GetAumid}"; Tasks: startup
 
 [Run]
-Filename: "{app}\Free GST Billing.exe"; WorkingDir: "{app}"; Description: "Open Free GST Billing now"; Flags: postinstall nowait skipifsilent; Check: MayStart
+Filename: "{app}\Riyeser Invoices.exe"; WorkingDir: "{app}"; Description: "Open Riyeser Invoices now"; Flags: postinstall nowait skipifsilent; Check: MayStart
 ; A silent run (an update started from the app): start the server, open no
 ; second window - the app's window reloads by itself.
 Filename: "{win}\System32\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\start-windows.ps1"" -NoWindow -Hidden"; WorkingDir: "{app}"; Flags: nowait runhidden; Check: MayStartSilent
@@ -141,8 +141,8 @@ Type: dirifempty; Name: "{code:HostDataDir}"
 [Code]
 const
   TestPortDefault = '47461';
-  LogName = 'Free GST Billing - install log.txt';
-  IconName = 'Free GST Billing.lnk';
+  LogName = 'Riyeser Invoices - install log.txt';
+  IconName = 'Riyeser Invoices.lnk';
 
 var
   TestRoot, TestPort, AppDirValue: String;
@@ -170,7 +170,7 @@ end;
 
 function GetAppId(Param: String): String;
 begin
-  if IsTest then Result := 'FreeGSTBilling-TEST' else Result := 'FreeGSTBilling';
+  if IsTest then Result := 'RiyeserInvoices-TEST' else Result := 'RiyeserInvoices';
 end;
 
 function GetAppDir(Param: String): String;
@@ -178,17 +178,17 @@ begin
   Result := AppDirValue;
 end;
 
-{ The app window's taskbar identity (installer\host\FreeGSTBilling.cs uses
+{ The app window's taskbar identity (installer\host\RiyeserInvoices.cs uses
   the same two) and its own folder: WebView2 profile, window place. }
 function GetAumid(Param: String): String;
 begin
-  if IsTest then Result := 'DiceCodes.FreeGSTBilling.Test' else Result := 'DiceCodes.FreeGSTBilling';
+  if IsTest then Result := 'Riyeser.RiyeserInvoices.Test' else Result := 'Riyeser.RiyeserInvoices';
 end;
 
 function HostDataDir(Param: String): String;
 begin
-  if IsTest then Result := TestRoot + '\LocalAppData\Free GST Billing'
-  else Result := ExpandConstant('{localappdata}\Free GST Billing');
+  if IsTest then Result := TestRoot + '\LocalAppData\Riyeser Invoices'
+  else Result := ExpandConstant('{localappdata}\Riyeser Invoices');
 end;
 
 function IconDir(Param: String): String;
@@ -206,14 +206,14 @@ begin
   end;
 end;
 
-{ The user's own folder (C:\Users\<name>\Free GST Billing), not Documents:
+{ The user's own folder (C:\Users\<name>\Riyeser Invoices), not Documents:
   Windows Security's "Controlled folder access" blocks unknown programs from
   writing in Documents and Desktop, so books there could not be saved (seen on
   the maintainer's PC, 4 Nov 2026). }
 function BooksHome: String;
 begin
-  if IsTest then Result := TestRoot + '\Free GST Billing'
-  else Result := ExpandConstant('{%USERPROFILE}\Free GST Billing');
+  if IsTest then Result := TestRoot + '\Riyeser Invoices'
+  else Result := ExpandConstant('{%USERPROFILE}\Riyeser Invoices');
 end;
 
 { A desktop that Windows will not let Setup write on: skip the Desktop icon
@@ -334,14 +334,14 @@ begin
 end;
 
 { Review H1: never install into a folder that is not ours. The one-line
-  installer (v1.10.83) put its ZIP copy in ...\Programs\Free GST Billing\_system,
-  so a Setup copy then goes to "...\Free GST Billing App". }
+  installer (v1.10.83) put its ZIP copy in ...\Programs\Riyeser Invoices\_system,
+  so a Setup copy then goes to "...\Riyeser Invoices App". }
 procedure SettleAppDir;
 var
   Base: String;
 begin
-  if IsTest then Base := TestRoot + '\Programs\Free GST Billing'
-  else Base := ExpandConstant('{localappdata}\Programs\Free GST Billing');
+  if IsTest then Base := TestRoot + '\Programs\Riyeser Invoices'
+  else Base := ExpandConstant('{localappdata}\Programs\Riyeser Invoices');
   if FileExists(Base + '\installed.txt') then AppDirValue := Base
   else if FileExists(Base + ' App\installed.txt') then AppDirValue := Base + ' App'
   else if DirExists(Base) then AppDirValue := Base + ' App'
@@ -429,7 +429,7 @@ var
   F, Dest: String;
 begin
   Result := '';
-  AddStr(Names, 'Free GST Billing.exe');
+  AddStr(Names, 'Riyeser Invoices.exe');
   AddStr(Names, 'Microsoft.Web.WebView2.Core.dll');
   AddStr(Names, 'Microsoft.Web.WebView2.WinForms.dll');
   AddStr(Names, 'WebView2Loader.dll');
@@ -440,7 +440,7 @@ begin
     if FileExists(Dest) and not DeleteFile(Dest) then
       Dest := F + '.' + GetDateTimeString('yyyymmddhhnnss', #0, #0) + '.old';
     if not RenameFile(F, Dest) then begin
-      Result := 'The file ' + F + ' could not be set aside for the update. Close Free GST Billing and run the update again.';
+      Result := 'The file ' + F + ' could not be set aside for the update. Close Riyeser Invoices and run the update again.';
       exit;
     end;
     AddStr(SetAside, F);
@@ -704,12 +704,12 @@ begin
   AddCandidatesFrom(IconDir('taskbar'), C, False);
   AddStr(C, BooksHome);
   if IsTest then begin
-    AddStr(C, TestRoot + '\Programs\Free GST Billing');
+    AddStr(C, TestRoot + '\Programs\Riyeser Invoices');
     AddGstFolders(TestRoot + '\Downloads', C);
     AddGstFolders(TestRoot + '\Desktop', C);
     AddGstFolders(TestRoot + '\Documents', C);
   end else begin
-    AddStr(C, ExpandConstant('{localappdata}\Programs\Free GST Billing'));
+    AddStr(C, ExpandConstant('{localappdata}\Programs\Riyeser Invoices'));
     AddGstFolders(ExpandConstant('{%USERPROFILE}\Downloads'), C);
     AddGstFolders(ExpandConstant('{userdesktop}'), C);
     AddGstFolders(ExpandConstant('{userdocs}'), C);
@@ -775,7 +775,7 @@ begin
   SrcSys := '';
   if (Mode = 'keep') or (Mode = 'move') then begin
     if OldHome = '' then begin
-      Result := 'No earlier copy of Free GST Billing with books was found. Use /DATAMODE=new or /DATAMODE=choose.';
+      Result := 'No earlier copy of Riyeser Invoices with books was found. Use /DATAMODE=new or /DATAMODE=choose.';
       exit;
     end;
     SrcHome := OldHome;
@@ -811,7 +811,7 @@ end;
 
 { Where the install log, the backup ZIP and the old shortcuts go: the new
   books folder - but never inside an earlier installation (keep / choose
-  point at one), then Documents\Free GST Billing (or "... Setup"). }
+  point at one), then Documents\Riyeser Invoices (or "... Setup"). }
 procedure SettleLogDir;
 begin
   LogDir := Home;
@@ -842,7 +842,7 @@ begin
   if (OldCount > 1) and ((Mode = '') or (((Mode = 'keep') or (Mode = 'move')) and (OldDir = ''))) then begin
     List := '';
     for I := 0 to OldCount - 1 do List := List + #13#10 + '  ' + CopyHome[I] + ' (' + CopyInv[I] + ' invoices, last changed ' + CopyChanged[I] + ')';
-    Result := 'Free GST Billing was found more than once:' + List + #13#10 +
+    Result := 'Riyeser Invoices was found more than once:' + List + #13#10 +
       'Run Setup without /SILENT to choose, or give /DATAMODE=keep or move with /OLDDIR=<one of these folders>. Nothing was changed.';
     exit;
   end;
@@ -863,7 +863,7 @@ begin
     Edge is optional (the default browser is used without it). PowerShell
     starts the app, and is part of every Windows 10/11 - unless removed. }
   if not FileExists(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe')) then begin
-    MsgBox('Windows PowerShell is missing on this computer, and Free GST Billing needs it to start.' + #13#10#13#10 +
+    MsgBox('Windows PowerShell is missing on this computer, and Riyeser Invoices needs it to start.' + #13#10#13#10 +
       'Turn it back on in Settings > System > Optional features (Windows PowerShell), then run Setup again. Nothing was changed.', mbError, MB_OK);
     Result := False;
     exit;
@@ -888,8 +888,8 @@ begin
   end;
   SettleAppDir;
   IsUpgrade := FileExists(GetAppDir('') + '\installed.txt') and (ReadFirstLine(GetAppDir('') + '\home.txt') <> '');
-  if IsTest then AddLog('Free GST Billing Setup {#AppVersion} - TEST MODE in ' + TestRoot)
-  else AddLog('Free GST Billing Setup {#AppVersion}');
+  if IsTest then AddLog('Riyeser Invoices Setup {#AppVersion} - TEST MODE in ' + TestRoot)
+  else AddLog('Riyeser Invoices Setup {#AppVersion}');
   AddLog('Program folder: ' + GetAppDir(''));
   if IsUpgrade then begin
     Home := ReadFirstLine(GetAppDir('') + '\home.txt');
@@ -905,7 +905,7 @@ end;
 
 function DataIntro: String;
 begin
-  Result := 'Free GST Billing is already on this computer. Its books (' + OldInvoices + ' invoices) are in:' + #13#10 + OldHome + #13#10#13#10 +
+  Result := 'Riyeser Invoices is already on this computer. Its books (' + OldInvoices + ' invoices) are in:' + #13#10 + OldHome + #13#10#13#10 +
     'Setup never changes or deletes anything in that folder. What should the new app use?';
 end;
 
@@ -916,12 +916,12 @@ var
 begin
   { v1.10.86 - an update says so in the window title too (see SayUpdating). }
   if IsUpgrade then begin
-    WizardForm.Caption := 'Updating Free GST Billing';
+    WizardForm.Caption := 'Updating Riyeser Invoices';
     exit;
   end;
   After := wpWelcome;
   if OldCount > 1 then begin
-    WhichPage := CreateInputOptionPage(wpWelcome, 'Your books', 'Free GST Billing was found more than once',
+    WhichPage := CreateInputOptionPage(wpWelcome, 'Your books', 'Riyeser Invoices was found more than once',
       'Which books do you use now? The one changed last is first. Nothing in any of these folders is changed.', True, False);
     for I := 0 to OldCount - 1 do
       WhichPage.Add(CopyHome[I] + '  -  ' + CopyInv[I] + ' invoices, last changed ' + CopyChanged[I]);
@@ -937,7 +937,7 @@ begin
   end else begin
     DataPage := CreateInputOptionPage(After, 'Your books', 'Where your invoices, clients and settings are kept',
       'Your invoices, clients and settings will be kept in:' + #13#10 + BooksHome + #13#10#13#10 +
-      'If you already use Free GST Billing on this computer, choose the folder that holds its books instead.', True, False);
+      'If you already use Riyeser Invoices on this computer, choose the folder that holds its books instead.', True, False);
     DataPage.Add('Start new books in ' + BooksHome);
     DataPage.Add('I already have my books in another folder (browse)');
     DataPage.SelectedValueIndex := 0;
@@ -997,21 +997,21 @@ begin
   case CurPageID of
     wpReady: begin
       WizardForm.PageNameLabel.Caption := 'Ready to update';
-      WizardForm.PageDescriptionLabel.Caption := 'Setup is ready to update Free GST Billing to version {#AppVersion}.';
+      WizardForm.PageDescriptionLabel.Caption := 'Setup is ready to update Riyeser Invoices to version {#AppVersion}.';
       WizardForm.ReadyLabel.Caption := 'Click Update to continue. Your books are kept as they are.';
       WizardForm.NextButton.Caption := 'Update';
     end;
     wpPreparing: begin
       WizardForm.PageNameLabel.Caption := 'Preparing to update';
-      WizardForm.PageDescriptionLabel.Caption := 'Setup is getting ready to update Free GST Billing.';
+      WizardForm.PageDescriptionLabel.Caption := 'Setup is getting ready to update Riyeser Invoices.';
     end;
     wpInstalling: begin
       WizardForm.PageNameLabel.Caption := 'Updating';
-      WizardForm.PageDescriptionLabel.Caption := 'Please wait while Setup updates Free GST Billing to version {#AppVersion}. Your books are not touched.';
+      WizardForm.PageDescriptionLabel.Caption := 'Please wait while Setup updates Riyeser Invoices to version {#AppVersion}. Your books are not touched.';
     end;
     wpFinished: begin
-      WizardForm.FinishedHeadingLabel.Caption := 'Free GST Billing is updated';
-      WizardForm.FinishedLabel.Caption := 'Free GST Billing is now version {#AppVersion}.';
+      WizardForm.FinishedHeadingLabel.Caption := 'Riyeser Invoices is updated';
+      WizardForm.FinishedLabel.Caption := 'Riyeser Invoices is now version {#AppVersion}.';
     end;
   end;
 end;
@@ -1154,7 +1154,7 @@ begin
     SaveStringsToUTF8File(ExpandConstant('{app}\home.txt'), A, False);
   end;
   SetArrayLength(A, 0);
-  AddStr(A, 'Installed by Free GST Billing Setup {#AppVersion}. Updates come as a new Setup (Update now in the app).');
+  AddStr(A, 'Installed by Riyeser Invoices Setup {#AppVersion}. Updates come as a new Setup (Update now in the app).');
   if IsTest then AddStr(A, 'testroot=' + TestRoot);
   SaveStringsToUTF8File(ExpandConstant('{app}\installed.txt'), A, False);
   { Review M5: the old version's leftovers go only now, with every new file in place. }
@@ -1168,7 +1168,7 @@ begin
       AddLog('No Desktop icon: Windows did not let Setup write on the Desktop (Controlled folder access?). The Start menu icon was made.');
       if not WizardSilent then
         MsgBox('Windows Security did not let Setup put an icon on the Desktop (its "Controlled folder access" protection is on).' + #13#10#13#10 +
-          'Open Free GST Billing from the Start menu instead. Everything else was installed.', mbInformation, MB_OK);
+          'Open Riyeser Invoices from the Start menu instead. Everything else was installed.', mbInformation, MB_OK);
     end;
     MoveOldShortcutsIn(IconDir('programs'), 'Start menu', True);
     MoveOldShortcutsIn(IconDir('startup'), 'Startup', False);
@@ -1239,7 +1239,7 @@ begin
       DeleteBooks := Lowercase(ExpandConstant('{param:DELETEBOOKS|no}')) = 'yes'
     else if not FileExists(AddBackslash(UHome) + 'server.js') then
       DeleteBooks := MsgBox('Also delete your books (invoices, clients, settings and saved PDFs)?' + #13#10#13#10 + UHome + #13#10#13#10 +
-        'Choose No to keep them (recommended): installing Free GST Billing again finds them.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
+        'Choose No to keep them (recommended): installing Riyeser Invoices again finds them.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
     { Even after a Yes, only a folder that plainly holds books, and only its
       data, Saved Invoices and Trash. }
     Why := '';

@@ -28,13 +28,15 @@ const inr = (n) => `₹${Number(n).toLocaleString('en-IN')}`;
 
 // A different line each week, so the card doesn't read as the same banner.
 const LINES = [
-  'Free GST Billing is free, with no ads and no paid version. It keeps going because users chip in.',
+  'Riyeser Invoices is free, with no ads and no paid version. It keeps going because users chip in.',
   'One developer builds this app in spare hours. A small UPI payment pays for the next fix.',
   'No subscription, no locked features. If the app saves you time, help keep it free for everyone.',
   'Every bug you report and every rupee you send goes into the next update.',
 ];
 
 export default function SupportNudge({ invoiceCount, salesCount = 0, onOpen }) {
+  return null; // Riyeser: no donation asks or the original project's news
+
   const [state, setState] = useState(read);
   const [happy, setHappy] = useState(pending);
   const [askHolds, setAskHolds] = useState(() => askHoldsToday());
@@ -61,7 +63,7 @@ export default function SupportNudge({ invoiceCount, salesCount = 0, onOpen }) {
     const close = () => { dismiss(happy); save({ ...state, hiddenOn: today, shownOn: today }); setHappy(pending()); };
     const m = MOMENTS[happy];
     return (
-      <div className="glass-panel" role="note" aria-label="Thank you for using Free GST Billing"
+      <div className="glass-panel" role="note" aria-label="Thank you for using Riyeser Invoices"
         style={{ padding: '0.9rem 1.25rem', marginBottom: '1.25rem', display: 'flex', gap: '0.9rem', alignItems: 'center', flexWrap: 'wrap' }}>
         <Sparkles size={22} style={{ color: '#d97706', flexShrink: 0 }} />
         <div style={{ flex: '1 1 300px', minWidth: 0 }}>
@@ -84,11 +86,11 @@ export default function SupportNudge({ invoiceCount, salesCount = 0, onOpen }) {
   const line = LINES[Math.floor(now.getTime() / (7 * 86400000)) % LINES.length];
   const goal = tracker?.goal;
   return (
-    <div className="glass-panel" role="note" aria-label="Support Free GST Billing"
+    <div className="glass-panel" role="note" aria-label="Support Riyeser Invoices"
       style={{ padding: '0.9rem 1.25rem', marginBottom: '1.25rem', display: 'flex', gap: '0.9rem', alignItems: 'center', flexWrap: 'wrap' }}>
       <Heart size={22} style={{ color: '#e11d48', flexShrink: 0 }} />
       <div style={{ flex: '1 1 300px', minWidth: 0 }}>
-        <div style={{ fontWeight: 700 }}>{invoiceCount} invoices made with Free GST Billing <HelpButton title="The support card" doc="dashboard#support-card" size={16} /></div>
+        <div style={{ fontWeight: 700 }}>{invoiceCount} invoices made with Riyeser Invoices <HelpButton title="The support card" doc="dashboard#support-card" size={16} /></div>
         <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>{line}</div>
         {tracker && tracker.totalReceived > 0 && (
           <div style={{ fontSize: '0.8rem', marginTop: '0.4rem' }}>

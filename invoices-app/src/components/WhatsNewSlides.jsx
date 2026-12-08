@@ -17,7 +17,7 @@ import { getPrintSettings } from '../utils/printSettings';
 import { APP_VERSION } from '../utils/problemLog';
 
 export const SEEN_KEY = 'freegstbill_lastSeenVersion';
-const REPO = 'https://github.com/IamRamgarhia/Free-GST-Billing-Software';
+const REPO = 'https://riyeser.com';
 const notesUrl = (version) => `${REPO}/releases/tag/v${encodeURIComponent(version)}`;
 
 // v1.10.88 - a thank-you slide for a version, written here (the CHANGELOG
@@ -128,6 +128,8 @@ export const whatsNewShownThisSession = () => slidesShown;
 
 // Mounted once in App. Fetches the notes only when they are to be shown.
 export function WhatsNewAfterUpdate({ blocked, onOpenSupport }) {
+  return null; // Riyeser: no donation asks or the original project's news
+
   const [entry, setEntry] = useState(null);
   useEffect(() => { if (entry && !blocked) slidesShown = true; }, [entry, blocked]);
   useEffect(() => {

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Free GST Billing - Linux / macOS / NAS updater.
+# Riyeser Invoices - Linux / macOS / NAS updater.
 #
 # The Unix counterpart of update-windows.ps1, run by the Control Panel's
 # "Update Now" button. Before v1.10.66 there was no Unix updater at all, so on
@@ -30,7 +30,7 @@ set -eu
 # installing dependencies is worse than one that finishes or rolls back.
 trap '' HUP PIPE
 
-REPO_API='https://api.github.com/repos/IamRamgarhia/Free-GST-Billing-Software/releases/latest'
+REPO_API='https://api.github.com/repos/raka1987/riyeser/releases/latest'
 
 say()  { printf '  %s\n' "$*" 2>/dev/null || true; }
 fail() { printf '\n  ERROR: %s\n\n' "$*" >&2 2>/dev/null || true; exit 1; }
@@ -50,7 +50,7 @@ FROM=unknown
 
 say ''
 say '============================================================'
-say ' Free GST Billing Software - Update'
+say ' Riyeser Invoices - Update'
 say '============================================================'
 say ''
 
@@ -118,7 +118,7 @@ else
     Alpine:           apk add unzip
   Nothing was changed.
   (Or update with the one-line install, which needs neither:
-    curl -fsSL https://raw.githubusercontent.com/IamRamgarhia/Free-GST-Billing-Software/main/install.sh | FREEGSTBILL_DIR="'"$(dirname "$SYSTEM_DIR")"'" sh )'
+    curl -fsSL https://raw.githubusercontent.com/raka1987/riyeser/main/install.sh | FREEGSTBILL_DIR="'"$(dirname "$SYSTEM_DIR")"'" sh )'
 fi
 
 FROM=$(version_of "$SYSTEM_DIR")
@@ -134,14 +134,14 @@ else
   node - "$REPO_API" "$ZIP" <<'NODE' || fail 'Could not download the update. Check the internet connection and try again. Nothing was changed.'
 const [api, out] = process.argv.slice(2);
 const fs = require('fs');
-const agent = { 'User-Agent': 'FreeGSTBill-Updater' };
+const agent = { 'User-Agent': 'RiyeserInvoices-Updater' };
 (async () => {
   if (typeof fetch !== 'function') throw new Error('Node.js 18 or newer is needed to download updates.');
   const rel = await fetch(api, { headers: { ...agent, Accept: 'application/vnd.github+json' } });
   if (!rel.ok) throw new Error(`GitHub answered ${rel.status}.`);
   const info = await rel.json();
   const assets = info.assets || [];
-  const asset = assets.find((a) => /^Free-GST-Billing-v.+\.zip$/i.test(a.name)) || assets.find((a) => /\.zip$/i.test(a.name));
+  const asset = assets.find((a) => /^Riyeser-Invoices-v.+\.zip$/i.test(a.name)) || assets.find((a) => /\.zip$/i.test(a.name));
   if (!asset) throw new Error(`Release ${info.tag_name} has no ZIP attached yet. Try again later.`);
   console.log(`  Latest release: ${info.tag_name}`);
   const res = await fetch(asset.browser_download_url, { headers: agent });
@@ -231,7 +231,7 @@ fi
 
 # --- Step 4: back up data/ before touching anything -------------------------
 if [ -d "$SYSTEM_DIR/data" ]; then
-  BACKUPS_HOME="${HOME:-$SYSTEM_DIR/..}/Documents/FreeGSTBill Backups"
+  BACKUPS_HOME="${HOME:-$SYSTEM_DIR/..}/Documents/RiyeserInvoices Backups"
   mkdir -p "$BACKUPS_HOME" || fail "Could not create $BACKUPS_HOME for the backup. Nothing was changed."
   BACKUP="$BACKUPS_HOME/pre-update-$(date +%Y-%m-%d_%H-%M-%S).tar.gz"
   say "Backing up your data to $BACKUP ..."
@@ -295,7 +295,7 @@ for launcher in "$NEW_ROOT"/*.sh "$NEW_ROOT"/*.command "$NEW_ROOT"/*.hta; do
 done
 # ...and launchers an older version had that this one no longer ships.
 if [ -n "$SHIPPED" ]; then
-  for f in "$ROOT_DIR"/'Free GST Billing - '* "$ROOT_DIR/READ ME FIRST.txt"; do
+  for f in "$ROOT_DIR"/'Riyeser Invoices - '* "$ROOT_DIR/READ ME FIRST.txt"; do
     [ -f "$f" ] || continue
     [ -e "$NEW_ROOT/$(basename "$f")" ] || rm -f "$f"
   done

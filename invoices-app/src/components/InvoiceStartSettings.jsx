@@ -43,7 +43,7 @@ export default function InvoiceStartSettings({ country }) {
   const types = Object.entries(INVOICE_TYPES).filter(([key]) => key !== 'sales-order' || salesOrdersOn || start.type === key);
   const customRates = (printSettings.customTaxRates || []).map(Number).filter((n) => isFinite(n) && n >= 0 && n <= 100);
   const baseRates = getCountryConfig(country).taxRates?.length ? getCountryConfig(country).taxRates : COUNTRIES[0].taxRates;
-  const inIndia = (country || 'India') === 'India';
+  const inIndia = (country || 'Fiji') === 'India';
   const rates = orderRates([...new Set([...baseRates, ...customRates])].sort((a, b) => a - b), inIndia);
   const set = start.dueDays !== '' && start.dueDays !== undefined && start.dueDays !== null;
   const days = set ? Math.max(0, Math.floor(Number(start.dueDays)) || 0) : (getBusinessType() === 'freelancer' ? 15 : 0);

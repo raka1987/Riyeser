@@ -4,20 +4,20 @@
 // GitHub updates every copy, no release needed. It comes from the internet, so
 // everything in it is checked before it is shown (parseSupporters).
 
-export const REPO_URL = 'https://github.com/IamRamgarhia/Free-GST-Billing-Software';
+export const REPO_URL = 'https://riyeser.com';
 // v1.10.88 - one share message for every "Share on WhatsApp" / "Tell another
 // business" button on the support asks (Support & About, the weekly ask, the
 // thank-you cards).
-export const SHARE_TEXT = `I make my GST invoices with Free GST Billing Software. It's free, works offline and keeps data on your own computer: ${REPO_URL}`;
+export const SHARE_TEXT = `I make my GST invoices with Riyeser Invoices. It's free, works offline and keeps data on your own computer: ${REPO_URL}`;
 export const WHATSAPP_SHARE_URL = `https://wa.me/?text=${encodeURIComponent(SHARE_TEXT)}`;
 
-export const SUPPORTERS_URL = 'https://raw.githubusercontent.com/IamRamgarhia/Free-GST-Billing-Software/main/supporters.json';
+export const SUPPORTERS_URL = 'https://raw.githubusercontent.com/raka1987/riyeser/main/supporters.json';
 
 // The note UPI apps fill in when the QR is scanned, so the maintainer can see
-// who paid: "Free GST Billing support - DiceCodes". Kept to letters,
+// who paid: "Riyeser Invoices support - DiceCodes". Kept to letters,
 // digits, spaces, "." and "-" (some UPI apps refuse anything else) and to 50
 // characters, which every app accepts.
-const NOTE_BASE = 'Free GST Billing support';
+const NOTE_BASE = 'Riyeser Invoices support';
 export const upiNote = (businessName = '') => {
   const name = String(businessName || '').replace(/[^A-Za-z0-9 .-]+/g, ' ').replace(/\s+/g, ' ').trim();
   if (!name) return NOTE_BASE;

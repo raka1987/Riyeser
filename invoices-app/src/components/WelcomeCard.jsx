@@ -10,7 +10,7 @@ import { SUPPORT_NUDGE_MIN_INVOICES } from '../utils/supporters';
 import HelpButton from './HelpButton';
 
 const KEY = 'freegstbill_welcomeCard';
-const SHARE_TEXT = 'I use Free GST Billing for my GST invoices. It is free, works offline and keeps the data on your own PC: https://github.com/IamRamgarhia/Free-GST-Billing-Software';
+const SHARE_TEXT = 'I use Riyeser Invoices for my GST invoices. It is free, works offline and keeps the data on your own PC: https://riyeser.com';
 
 const isClosed = () => { try { return localStorage.getItem(KEY) === 'closed'; } catch { return false; } };
 
@@ -26,7 +26,7 @@ export default function WelcomeCard({ invoiceCount, onOpenSupport }) {
       <button type="button" className="welcome-card-close" onClick={close} aria-label="Close the welcome note" title="Close the welcome note">
         <X size={18} />
       </button>
-      <h2 id="welcome-card-title">Thank you for choosing Free GST Billing <HelpButton title="The welcome note" doc="dashboard#welcome-card" size={16} /></h2>
+      <h2 id="welcome-card-title">Thank you for choosing Riyeser Invoices <HelpButton title="The welcome note" doc="dashboard#welcome-card" size={16} /></h2>
       <p className="welcome-card-lead">
         And thank you to whoever told you about it. This app grows
         because shop owners, accountants and CAs recommend it to each other.

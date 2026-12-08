@@ -86,7 +86,7 @@ testing in `pwsh` gives a false pass.
 **Symptom:** launcher window shows `â€"` and garbled button icons
 instead of `—` and emoji.
 
-**Cause:** `Free GST Billing.hta` declared no charset, so MSHTML fell
+**Cause:** `Riyeser Invoices.hta` declared no charset, so MSHTML fell
 back to the system codepage.
 
 **Rule**
@@ -113,7 +113,7 @@ eye when editing the launcher.
 
 **Version:** affected v1.10.45 and v1.10.46 · corrected at v1.10.47
 
-**Symptom:** the Releases page showed `Free-GST-Billing-v1.10.46.zip`
+**Symptom:** the Releases page showed `Riyeser-Invoices-v1.10.46.zip`
 attached to a release titled **v1.10.44**, with mismatched dates (asset
 "13 hours ago", source code "4 days ago"). No v1.10.45 or v1.10.46
 release ever existed.
@@ -138,13 +138,13 @@ Two real consequences:
 
 ```
 npm run release:zip
-gh release create v<VERSION> "release-build/Free-GST-Billing-v<VERSION>.zip" --target main
+gh release create v<VERSION> "release-build/Riyeser-Invoices-v<VERSION>.zip" --target main
 ```
 
 Then confirm what the updater will actually see:
 
 ```
-gh api repos/IamRamgarhia/Free-GST-Billing-Software/releases/latest \
+gh api repos/raka1987/riyeser/releases/latest \
   --jq '{tag: .tag_name, asset: .assets[0].name}'
 ```
 
@@ -464,8 +464,8 @@ development environment is not the one users get.
 **Verify by hand after any packaging change:**
 
 ```powershell
-Expand-Archive Free-GST-Billing-vX.Y.Z.zip -DestinationPath t
-cd t\Free-GST-Billing\_system
+Expand-Archive Riyeser-Invoices-vX.Y.Z.zip -DestinationPath t
+cd t\Riyeser-Invoices\_system
 npm install --omit=dev
 node server.js        # must print "running at http://localhost:PORT"
 ```
@@ -584,7 +584,7 @@ new update now my works start again coz update for button not works."*
 **Cause** - Windows PowerShell 5.1's `Compress-Archive` writes `\` as the path
 separator (73 entries in v1.10.65). The ZIP format allows only `/`, so Linux,
 macOS and BusyBox unzip either warn or create single files named
-`Free-GST-Billing\_system\server.js`. And the Control Panel's Update looked for
+`Riyeser-Invoices\_system\server.js`. And the Control Panel's Update looked for
 `update-unix.sh`, which never existed, so it always answered "Script not found
 for this platform".
 
@@ -802,12 +802,12 @@ and confirm the browser opens on `http://localhost:47371` with no warning.
 
 ---
 
-## ERR-098 - Update / Create Backup: "Could not find file 'FreeGSTBill Backups'"
+## ERR-098 - Update / Create Backup: "Could not find file 'RiyeserInvoices Backups'"
 
 **Version:** every Windows version before v1.10.87 · fixed in v1.10.87
 **Reported by:** #225 (Windows 11, Setup copy on 1.10.84)
 
-**Symptom** - "Update failed - New-Item : Could not find file 'FreeGSTBill Backups'. At ...\_system\update-windows.ps1:49".
+**Symptom** - "Update failed - New-Item : Could not find file 'RiyeserInvoices Backups'. At ...\_system\update-windows.ps1:49".
 **Cause** - [Environment]::GetFolderPath('MyDocuments') is empty when Documents is missing or redirected (OneDrive), so the backup folder became a bare relative name.
 **Rule** - never build a user folder from one known-folder call: try known folder, USERPROFILE\Documents, then a folder beside the app; stop with a plain message only if none works.
 **Guard** - PowerShell parse check in release:check; by hand: run the candidate block with an empty MyDocuments.
@@ -1005,12 +1005,12 @@ last answer first, `askPaidMode.js`); cancelling leaves the status as it was.
 **Reported by:** the maintainer, running the new Setup over their install (2026-11-07), with a screenshot: "this window should never come"
 
 **Symptom** - while the Setup updated the app, the open app window showed the
-browser-style "Free GST Billing Software Needs a Quick Start" page (double-click
+browser-style "Riyeser Invoices Needs a Quick Start" page (double-click
 the Desktop icon, Chrome/Edge app icons...).
 
 **Cause** - that screen is the app's own `serverDown` view (App.jsx), drawn in
 the page when `/api/profile` stops answering. An update stops the server for a
-moment. The window's guard (ERR-075 follow-up in FreeGSTBilling.cs) only looks
+moment. The window's guard (ERR-075 follow-up in RiyeserInvoices.cs) only looks
 at page loads, and this view appears without one, so it was never covered.
 
 **Rule** - inside the Windows Setup's window (`window.chrome.webview`, WebView2)
@@ -1056,7 +1056,7 @@ It fails without the fix.
 
 **Symptom** (expected, not yet reported) - with Windows Security's "Controlled
 folder access" on, Control Panel -> Open backups folder (it makes
-`Documents\FreeGSTBill Backups`), or an extra backup folder chosen inside
+`Documents\RiyeserInvoices Backups`), or an extra backup folder chosen inside
 Documents / Desktop, could make the whole app stop answering; extra backups
 could stop for good without an error.
 
@@ -1083,7 +1083,7 @@ folders (fast error).
 **Reported by:** the maintainer, trying the test exe on their own PC (2026-11-04)
 
 **Symptom** - the Setup window shows "Preparing to Install - Setup is preparing
-to install Free GST Billing on your computer." with an empty page and only
+to install Riyeser Invoices on your computer." with an empty page and only
 Cancel (greyed out), for ever. Windows Security logged event 1123: node.exe
 "has been blocked from modifying %userprofile%\Documents by Controlled Folder
 Access".
@@ -1100,7 +1100,7 @@ finished install could not have saved an invoice.
 user folder on Windows: make folders one level at a time (`makeDirs` in
 installer/setup-helper.mjs). Check that the app's own node.exe can write
 before anything is stopped or copied (`writable`). Default data folders go
-outside Documents/Desktop: `C:\Users\<name>\Free GST Billing`. A Desktop icon
+outside Documents/Desktop: `C:\Users\<name>\Riyeser Invoices`. A Desktop icon
 Windows refuses is skipped with a message, not an error.
 
 **Guard** - `scripts/installer-test.mjs`: makeDirs on a folder that cannot be
@@ -1229,10 +1229,10 @@ zero-width space, show no error; a GSTIN one character short still does.
 ## ERR-076 - Install stopped at "Opening the app in your browser now..."
 
 **Version:** broke in v1.10.83 · fixed in v1.10.84
-**Reported by:** Vijay Darshana, by email (2026-10-31), install in `F:\Apps\Free-GST-Billing`, Windows
+**Reported by:** Vijay Darshana, by email (2026-10-31), install in `F:\Apps\Riyeser-Invoices`, Windows
 
 **Symptom** - the installer printed "[OK] Install complete!", "Opening the app in
-your browser now..." and "Next time, click the Free GST Billing icon...", then
+your browser now..." and "Next time, click the Riyeser Invoices icon...", then
 nothing more: no "Starting server", no browser. The Desktop icon (run hidden)
 did nothing either. Updating and reinstalling the packages did not help.
 
@@ -1343,8 +1343,8 @@ planned with the 7 Nov guards.
 **Reported by:** the maintainer (2026-10-30): the icon "should have all things
 like running server" when opened next time.
 
-**Symptom** - after the computer was restarted, a Free GST Billing Software
-icon on the Desktop opened a window saying *Free GST Billing Software Needs a
+**Symptom** - after the computer was restarted, a Riyeser Invoices
+icon on the Desktop opened a window saying *Riyeser Invoices Needs a
 Quick Start*, and nothing started.
 
 **Cause** - that icon was not the installer's. It was made by Chrome or Edge
@@ -1357,14 +1357,14 @@ easier one.
 
 **Rule** - the only icon the app offers is the installer's: Windows
 `app-shortcut.ps1` (`New-AppShortcut`, which runs start-windows.ps1
--AppWindow -Hidden; install.ps1 has a copy), Mac `Free GST Billing.app`, Linux
-`free-gst-billing.desktop`. Never offer the browser's install prompt again.
+-AppWindow -Hidden; install.ps1 has a copy), Mac `Riyeser Invoices.app`, Linux
+`riyeser-invoices.desktop`. Never offer the browser's install prompt again.
 
 **Automated (30 Oct 2026):** `npm run release:check` fails if `beforeinstallprompt` appears anywhere in src/ ("ERR-072 ...").
 
 **Guard** - start-windows.ps1 `Move-IconsToApp` turns old launcher icons into
 app icons; the "Needs a Quick Start" screen tells anyone with a browser icon
-to use the Free GST Billing icon instead.
+to use the Riyeser Invoices icon instead.
 
 ---
 
@@ -1610,8 +1610,8 @@ if a known problem links to a missing Troubleshooting section.
 **Version:** since v1.10.66 (ZIP built with Windows tar) · fixed in v1.10.82
 **Reported by:** saraiwalaneeraj-cell, issue #120
 
-**Symptom** - double-clicking `Free GST Billing - MAC.command` showed *"The file
-"Free GST Billing - MAC.command" could not be executed because you do not have
+**Symptom** - double-clicking `Riyeser Invoices - MAC.command` showed *"The file
+"Riyeser Invoices - MAC.command" could not be executed because you do not have
 appropriate access privileges."* Get Info showed it as a plain, non-executable
 file.
 
@@ -1932,7 +1932,7 @@ quotation is not".
 **Version:** since the wizard was added · fixed in v1.10.77
 **Reported by:** @sangwanmail-eng (#84 items 1 and 4)
 
-**Symptom** - the "Welcome to Free GST Billing" wizard appeared again and
+**Symptom** - the "Welcome to Riyeser Invoices" wizard appeared again and
 again, and Region set to India came back as Both / Auto after restarting.
 
 **Cause** - these settings lived only in the browser's localStorage. Some
@@ -2149,7 +2149,7 @@ run one at a time, and a conversion takes over the original's record.
 **Reported by:** the maintainer, on their own PC
 
 **Symptom** - after downloading a new version, the PC had two Free GST
-Billing apps (`Downloads\Free-GST-Billing-v1.10.68` and `...-v1.10.74`), each
+Billing apps (`Downloads\Riyeser-Invoices-v1.10.68` and `...-v1.10.74`), each
 with its own invoices. The shortcuts moved to the new, empty one, so the
 invoices seemed to be gone. Separately, installs that started on an older
 version still had launchers and scripts under their old names, which also
@@ -2202,7 +2202,7 @@ function). By hand: one export without GSTIN must appear only in 3.1(b).
 **Version:** since the continuous server check · fixed in v1.10.73
 **Reported by:** found by the release test on a machine at 100% CPU
 
-**Symptom** - mid-session, the whole app was replaced by "Free GST Billing
+**Symptom** - mid-session, the whole app was replaced by "Riyeser Invoices
 Software Needs a Quick Start ... Starting..." although the server was running
 and answered in milliseconds a moment later.
 
@@ -2645,7 +2645,7 @@ Update Now**, the **Update Now** button in the update-available dialog, and
 
 **Cause** - all three were `<a href="freegstbill://…">` links. Those custom URL
 protocols were registered in the Windows registry by the old
-`Install FreeGSTBill.bat`. The HTA launcher replaced that installer in v1.10.44
+`Install RiyeserInvoices.bat`. The HTA launcher replaced that installer in v1.10.44
 and registers no protocol at all, so from that release on the links resolved to
 nothing. A browser silently ignores an unregistered protocol - there is no
 error to notice, which is why it survived 25 releases. The ⚙ Control Panel was

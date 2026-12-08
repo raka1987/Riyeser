@@ -1,11 +1,11 @@
-# Free GST Billing Software — User Guide
+# Riyeser Invoices — User Guide
 
 A plain-language guide for everyone who uses this app — no coding background
 needed. If you only have 2 minutes, jump to [Quick Start](#quick-start).
 
 > **TL;DR**
-> 1. [Download the ZIP](https://github.com/IamRamgarhia/Free-GST-Billing-Software/releases/latest/download/Free-GST-Billing.zip), **extract it**, and double-click **Free GST Billing - WINDOWS** once.
-> 2. Click **Install Node & App**, then **Open App**. A desktop icon appears called *Free GST Billing*. Use it from then on.
+> 1. [Download the ZIP](https://riyeser.com/releases/latest/download/Riyeser-Invoices.zip), **extract it**, and double-click **Riyeser Invoices - WINDOWS** once.
+> 2. Click **Install Node & App**, then **Open App**. A desktop icon appears called *Riyeser Invoices*. Use it from then on.
 > 3. Your data lives in the `_system\data\` folder inside the app folder. Back that folder up and you have backed up everything.
 
 ---
@@ -55,8 +55,8 @@ internet, your data stays on your machine, and there is no monthly fee — ever.
 ### If you've never installed Node.js before — that's fine.
 
 1. **Download the release ZIP** from
-   <https://github.com/IamRamgarhia/Free-GST-Billing-Software/releases/latest>
-   and save it somewhere you'll remember (e.g. `Documents\FreeGSTBill`).
+   <https://riyeser.com/releases/latest>
+   and save it somewhere you'll remember (e.g. `Documents\RiyeserInvoices`).
 
    > Use the **Releases** page, not the green *Code → Download ZIP* button.
    > The green button gives you the source code without the built app.
@@ -68,13 +68,13 @@ internet, your data stays on your machine, and there is no monthly fee — ever.
    folder and the launcher will tell you the `_system` folder is missing —
    even though you can plainly see it in the window behind. Extract first.)
 
-3. **Open the extracted folder and double-click `Free GST Billing - WINDOWS`.**
+3. **Open the extracted folder and double-click `Riyeser Invoices - WINDOWS`.**
    (Each launcher is named after the system it is for, so there is nothing to
    work out — Mac and Linux users pick theirs.)
    A small window opens with buttons. Click **Install Node & App**.
    - It installs Node.js for you if it is not already on your computer.
    - It installs the app's dependencies (one-time, takes ~2 minutes).
-   - It creates a *Free GST Billing* shortcut on your Desktop and in the
+   - It creates a *Riyeser Invoices* shortcut on your Desktop and in the
      Start Menu.
 
 4. **Click `Open App`.** Your browser opens straight to the app. From now on,
@@ -86,11 +86,11 @@ If you are comfortable with a terminal, this does all of the above by itself.
 It needs no admin rights and writes nothing outside your own user folder:
 
 ```powershell
-[Net.ServicePointManager]::SecurityProtocol='Tls12'; irm https://raw.githubusercontent.com/IamRamgarhia/Free-GST-Billing-Software/main/install.ps1 | iex
+[Net.ServicePointManager]::SecurityProtocol='Tls12'; irm https://raw.githubusercontent.com/raka1987/riyeser/main/install.ps1 | iex
 ```
 
-It installs to `%LOCALAPPDATA%\Programs\Free GST Billing`. To pick your own
-folder, run `$env:FREEGSTBILL_DIR = 'D:\Apps\Free GST Billing'` first.
+It installs to `%LOCALAPPDATA%\Programs\Riyeser Invoices`. To pick your own
+folder, run `$env:FREEGSTBILL_DIR = 'D:\Apps\Riyeser Invoices'` first.
 
 > **First-run wizard:** The first time you open the app, a 4-step wizard asks
 > for your business name, country, bank details, and so on. Pick *India*,
@@ -98,11 +98,11 @@ folder, run `$env:FREEGSTBILL_DIR = 'D:\Apps\Free GST Billing'` first.
 > adapts to your choice.
 
 ### macOS / Linux users
-The `.hta` launcher is Windows-only — use `Free GST Billing - MAC.command` or
-`Free GST Billing - LINUX.sh` from the same ZIP, or run it from source:
+The `.hta` launcher is Windows-only — use `Riyeser Invoices - MAC.command` or
+`Riyeser Invoices - LINUX.sh` from the same ZIP, or run it from source:
 ```bash
-git clone https://github.com/IamRamgarhia/Free-GST-Billing-Software.git
-cd Free-GST-Billing-Software
+git clone https://riyeser.com.git
+cd Riyeser-Invoices
 npm install
 npm start          # builds, then serves on http://localhost:47371
 ```
@@ -232,7 +232,7 @@ On the **old** computer:
    somewhere portable (USB drive, email to yourself, Google Drive).
 
 On the **new** computer:
-1. Install the app fresh (extract the ZIP, run `Free GST Billing - WINDOWS`, click
+1. Install the app fresh (extract the ZIP, run `Riyeser Invoices - WINDOWS`, click
    **Install Node & App**).
 2. Skip or fill in the welcome wizard — doesn't matter, the import will
    overwrite.
@@ -342,7 +342,7 @@ release. Your invoices, clients and settings are not touched.
 
 **Q: I want a feature that's missing.**
 A: Open an issue at
-<https://github.com/IamRamgarhia/Free-GST-Billing-Software/issues> — many
+<https://riyeser.com/issues> — many
 features in this app started as community requests (the per-line *unit*
 feature came from a user named Apurba, for example).
 
@@ -358,7 +358,7 @@ installer is plain text — you can open it in Notepad and read every line
 before running. To proceed:
 
 - **SmartScreen blue screen** → click **More info** → **Run anyway**
-- **"File came from another computer"** → right-click `Free GST Billing - WINDOWS`
+- **"File came from another computer"** → right-click `Riyeser Invoices - WINDOWS`
   → **Properties** → tick **Unblock** at the bottom → OK
 - **Antivirus quarantine** → add the project folder to your AV's exclusion
   list, then re-run the installer
@@ -368,7 +368,7 @@ Program Files or HKLM, and **does not** auto-download executables (we open
 the nodejs.org page in your browser if Node.js is missing — you download
 the signed MSI yourself).
 
-Full source: <https://github.com/IamRamgarhia/Free-GST-Billing-Software>
+Full source: <https://riyeser.com>
 
 ### "Cannot connect to server" / blank page
 The local server isn't running. Open the launcher (Desktop shortcut) and click
@@ -384,15 +384,15 @@ launcher again and click **Install App**.
 
 ### Update broke something
 Your data folder is untouched, so your bills are safe — and the updater took a
-backup to `Documents\FreeGSTBill Backups\` before it started. Either:
+backup to `Documents\RiyeserInvoices Backups\` before it started. Either:
 1. Run the update again — most updates self-heal on a second run.
 2. Or download the previous version from the
-   [Releases page](https://github.com/IamRamgarhia/Free-GST-Billing-Software/releases)
+   [Releases page](https://riyeser.com/releases)
    and extract it over the app folder (your `_system\data\` is not in the ZIP,
    so it survives).
 
 ### The launcher says "`_system` folder is missing"
-You opened `Free GST Billing - WINDOWS` while still looking **inside** the ZIP.
+You opened `Riyeser Invoices - WINDOWS` while still looking **inside** the ZIP.
 Windows unpacks just that one file to a temp folder and runs it there, so the
 rest of the app really is missing — from the temp folder, not from your
 download. Close the launcher, right-click the ZIP in your Downloads folder,
@@ -428,8 +428,8 @@ The code is React 19 + Vite 7 on the frontend, Express 5 on the backend, all
 in JavaScript (no TypeScript). Persistence is plain JSON files in `data/`.
 
 ```bash
-git clone https://github.com/IamRamgarhia/Free-GST-Billing-Software.git
-cd Free-GST-Billing-Software
+git clone https://riyeser.com.git
+cd Riyeser-Invoices
 npm install
 npm run dev        # starts both Express server + Vite dev server
 npm run lint       # ESLint
@@ -451,5 +451,5 @@ PRs welcome. The project follows
 
 ## Need help?
 
-- File an issue: <https://github.com/IamRamgarhia/Free-GST-Billing-Software/issues>
-- Email DiceCodes: contact@dicecodes.com
+- File an issue: <https://riyeser.com/issues>
+- Email DiceCodes: hello@riyeser.com

@@ -1,0 +1,30 @@
+/* Riyeser look (riyeser/static/tokens.css): the Riyeser blue, light grey page, white menu with a soft blue
+   pill for the open screen, and the Riyeser Invoices logo. Loaded after index.css, so it wins. */
+:root {
+  --primary: #0b5cff;
+  --primary-hover: #0650c8;
+  --primary-light: rgba(11, 92, 255, 0.08);
+  --primary-rgb: 11, 92, 255;
+  --primary-darker: #0a3fb0;
+  --primary-soft: #5b8dff;
+  --primary-pale: #9dbcff;
+}
+html:not([data-theme="dark"]) {
+  --bg: #f1f3f6;
+  --bg-primary: #f1f3f6;
+  --text: #0f1d3d;
+  --text-primary: #0f1d3d;
+  --text-secondary: #5b6780;
+  --border: #e2e6ec;
+}
+html:not([data-theme="dark"]) body { background: #f1f3f6; color: #2c3a5a; }
+html:not([data-theme="dark"]) .sidebar { background: #ffffff; border-right: 1px solid #e2e6ec; }
+html:not([data-theme="dark"]) .nav-btn { color: #2c3a5a; }
+html:not([data-theme="dark"]) .nav-btn:hover { background: #f1f3f6; color: #0f1d3d; }
+html:not([data-theme="dark"]) .nav-btn-active,
+html:not([data-theme="dark"]) .nav-btn-active:hover { background: #e6efff !important; color: #0a4fd6 !important; box-shadow: none; font-weight: 600; }
+.sidebar-logo { background: none !important; width: 40px; height: 40px; border-radius: 10px; overflow: hidden; }
+.sidebar-logo img.riyeser-logo { width: 40px; height: 40px; display: block; }
+html:not([data-theme="dark"]) .sidebar-title { color: #0f1d3d; }
+.btn-primary { background: #0b5cff; border-color: #0b5cff; }
+.btn-primary:hover { background: #0650c8; border-color: #0650c8; }

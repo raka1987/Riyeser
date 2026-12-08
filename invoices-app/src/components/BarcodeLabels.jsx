@@ -62,7 +62,7 @@ export default function BarcodeLabels({ productIds, bill, debitNotes = [], title
   const rows = useMemo(() => (products || []).filter((p) => p.id in draft), [products, draft]);
   const noCode = rows.filter((p) => !p.barcode);
   const tooLong = rows.filter((p) => p.barcode && !codeFitsLabel(p.barcode, prefs.layout));
-  const currency = getCountryConfig(profile.country || 'India').currency;
+  const currency = getCountryConfig(profile.country || 'Fiji').currency;
 
   // One entry per label to print (up to 999 of each product).
   const labels = useMemo(() => {
