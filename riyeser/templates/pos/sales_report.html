@@ -149,7 +149,7 @@ function hideTip(){tip.classList.remove('on');}
 document.addEventListener('mousemove',e=>{const el=e.target.closest&&e.target.closest('[data-tip]');if(el)showTip(el.getAttribute('data-tip'),e.clientX,e.clientY);else if(!e.target.closest||!e.target.closest('svg[data-hover]'))hideTip();});
 document.addEventListener('scroll',hideTip,{passive:true});
 // ---- nice axis: 0 and three steps of 1, 2, 2.5 or 5 x 10^n
-function ticks(max){if(!(max>0))max=100;const raw=max/3,p=Math.pow(10,Math.floor(Math.log10(raw)));const st=[1,2,2.5,5,10].map(m=>m*p).find(s=>s>=raw);return [0,st,st*2,st*3];}
+function ticks(max){if(!(max>=3000))max=3000;/* amounts are in cents: little or no sales yet shows $0 to $30, not "$0, $1, $1, $2" */const raw=max/3,p=Math.pow(10,Math.floor(Math.log10(raw)));const st=[1,2,2.5,5,10].map(m=>m*p).find(s=>s>=raw);return [0,st,st*2,st*3];}
 // ---- labels never overlap: each is placed at the first of its spots that's free, or not at all
 function placer(W){const boxes=[];return function(cands){for(const c of cands){const w=c.text.length*6.7+4,h=14;let x0=c.anchor==='middle'?c.x-w/2:c.anchor==='end'?c.x-w:c.x;if(x0<0||x0+w>W)continue;const b=[x0,c.y-11,x0+w,c.y-11+h];if(boxes.some(o=>!(b[2]<o[0]||b[0]>o[2]||b[3]<o[1]||b[1]>o[3])))continue;boxes.push(b);return c;}return null;};}
 function lbl(c,extra,size){return `<text x="${c.x.toFixed(1)}" y="${c.y.toFixed(1)}" text-anchor="${c.anchor||'start'}" font-size="${size||12}" ${extra||''}>${esc(c.text)}</text>`;}
