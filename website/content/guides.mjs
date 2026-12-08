@@ -12,10 +12,90 @@ import { PRICE, FOUNDING, COLLECTION_PRICE, COLLECTION_LIST, usd } from '../pric
 
 const BS = usd(COLLECTION_PRICE.business);        // Business Suite, founding price
 const BS_LIST = usd(COLLECTION_LIST.business);    // Business Suite, after the founding price
+const PT = usd(COLLECTION_PRICE.pro);             // Pro Tools, founding price
 const USERS = PRICE.users_included;
 const EXTRA = usd(PRICE.extra_user);
 
 export const GUIDES = [
+  {
+    id: 'job-management-software-tradies',
+    title: 'Job Management Software for Tradies in Australia',
+    h1: 'Job management software for tradies',
+    eyebrow: 'Guide · Trades · Bookings',
+    description: 'Book jobs and site visits, give them to your team, get the customer\'s signature on site, then invoice in one click. Windows software for tradies, 90 days free.',
+    lead: 'Riyeser Bookings is job management software for Australian tradies on a Windows PC: book jobs at the customer\'s address, give each visit to someone on your team, tick off the checklist, take before and after photos and get the customer\'s signature on a phone or tablet, then invoice the job in one click. It works offline and is free for 90 days, with no card.',
+    progs: ['bookings', 'estimate', 'invoices', 'accounting'],
+    shot: ['bookings', 'Riyeser Bookings', 'shots/bookings-day.webp', 'Riyeser Bookings day view: a column for each staff member, travel time before call-outs, hours they don\'t work shaded, and an Unassigned column for requests', 1440, 900],
+    updated: '2026-12-08',
+    body: (up) => `
+<p>If you're a plumber, electrician, builder, landscaper or any other trade business, the work between the phone call and getting paid
+is where time goes missing: who's going where, what was done on site, whether the customer agreed it was finished, and which jobs still
+haven't been invoiced. Riyeser Bookings keeps all of that in one place on your own Windows PC. It comes with the Business Suite plan and is
+<b>free for 90 days, with no card</b>.</p>
+
+<h2>What job management software for a trade business needs to do</h2>
+<p>Whatever you use, running jobs comes down to the same few things. Here is how Riyeser Bookings covers each one:</p>
+<ul class="ticks">
+  <li><b>Book the job:</b> the customer, the job address and the job type, with the time it takes filled in by itself.</li>
+  <li><b>Give it to the right person:</b> a day view with a column for each tradie, travel time before call-outs, and an Unassigned column for requests nobody has yet.</li>
+  <li><b>No double-booking:</b> Bookings warns you before you book someone who's already busy. Tick <b>Allow double-booking</b> only if you mean it.</li>
+  <li><b>Jobs with several visits:</b> time and parts for each visit, at a fixed price or time and materials.</li>
+  <li><b>On site:</b> big Start and Finish buttons record the time on site, a checklist for each job type, and before and after photos from the phone or tablet camera.</li>
+  <li><b>Sign-off:</b> the customer signs on screen and the job sheet locks, with a job sheet PDF to download or email.</li>
+  <li><b>Get paid:</b> <b>Invoice this job</b> makes the invoice, and one list shows finished jobs still waiting for an invoice.</li>
+</ul>
+
+<h2>From the phone call to the invoice</h2>
+<ol>
+  <li><b>Set up once.</b> In <b>Setup → Bookings setup</b>, choose <b>Trades &amp; site jobs</b>, add your team, and add your job types with how long they take, their price, their labour rate and an on-site checklist (for example "Turn off the water" and "Test for leaks").</li>
+  <li><b>Book it.</b> Click <b>+ New</b>, choose the service and a day, then a free time for each person. <b>Anyone free</b> gives it to whoever has the fewest bookings that day, and says who and why. Drag a booking on the calendar to move it.</li>
+  <li><b>Do the work.</b> On site, open <b>On site</b> on the phone or tablet, tap today's visit and press <b>▶ Start work</b>. Tick the checklist as you go (each tick is saved with the time) and add photos marked Before or After.</li>
+  <li><b>Finish.</b> Choose <b>Work finished</b>, <b>Return visit needed</b> or <b>Couldn't get in</b>, and press <b>■ Finish work</b>. The time on site is logged as labour. Forgot to press Start? You can type the times.</li>
+  <li><b>Sign off.</b> Go through the job sheet with the customer. They sign with a finger and type their name, and you press <b>✔ Sign and lock the job sheet</b>. A signed job sheet can't change; a manager can unlock it with a reason, and who, when and why are kept.</li>
+  <li><b>Invoice.</b> Click <b>Invoice this job</b>. For time-and-materials jobs it charges the time on site at the job type's labour rate (or the staff member's rate, or your hourly rate), plus the parts used. Fixed-price jobs charge the agreed price. The invoice includes GST and is in Riyeser Accounting and Invoices straight away.</li>
+</ol>
+
+<h2>Quotes that become jobs</h2>
+<p>If you quote first, an accepted quote in <a href="${up}programs/invoices.html">Riyeser Invoices</a> or Accounting becomes a job with
+<b>Make a booking job</b>: the customer, address and the quote's lines and price come across, ready to book a time. Invoicing it uses the
+quote's lines, so nothing is charged twice. To measure the job first, <a href="${up}programs/estimate.html">Riyeser Estimate</a> measures on a
+plan, a photo or the map and turns it into a quote with trade templates. Map sizes come from satellite imagery, so check them on site.</p>
+
+<h2>Your customers and your day</h2>
+<p><b>Today</b> is the home screen: today's bookings, unpaid invoices and the customers you said you'd call back. Each customer has a page with
+every booking, quote, invoice and payment in one list, with notes and call-back reminders. Customers who often cancel or don't show are
+flagged. Bookings opens the same company file as Accounting, Invoices and POS, so customers are shared and you don't type them in twice.
+Reminder emails go out the day before, through your own email settings.</p>
+<p>Customers can also book online (beta): a booking form on your website, or your own booking page on riyeser.com. Bookings arrive on your
+PC for you to confirm. This needs the internet, a Riyeser account and Riyeser Central running on one PC.</p>
+
+<h2>What to know before you start</h2>
+<ul class="ticks no">
+  <li><b>Windows only.</b> Bookings runs on Windows 10 and 11 PCs. There is no Mac version.</li>
+  <li><b>On site needs the same network.</b> The On site page, photos and the customer's signature work on a phone or tablet on the same network as the PC running Bookings. Check that suits the way your crew works before you rely on it.</li>
+  <li><b>Not yet:</b> text message reminders, recurring bookings, cancellation fees and sync with Google, Outlook or iCal calendars.</li>
+  <li><b>Online bookings are beta</b> and need the internet. Everything else works offline, and your records stay on your PC.</li>
+  <li><b>GST and your BAS:</b> Bookings uses your company file's tax settings. Have your accountant or BAS agent check your setup before you rely on it for tax.</li>
+</ul>
+
+<h2>What it costs</h2>
+<p>Riyeser Bookings comes with <b>Business Suite</b>: ${BS} a month per business at the founding price (the first ${FOUNDING.places}
+businesses that pay, for their first ${FOUNDING.months} months), then ${BS_LIST}. That also includes Accounting Plus (so you have proper books
+for the invoices Bookings makes), Riyeser Link Chat, Payroll and POS. ${USERS} users are included, then ${EXTRA} a month for each extra user.
+Riyeser Invoices and Estimate are in the other plan, <b>Pro Tools</b> (${PT} a month at the founding price). Each plan has its own 90-day
+free trial, and you can try both at once. Prices are in US dollars. See <a href="${up}pricing.html">Pricing</a>.</p>
+<p>Try it first: download <a href="${up}downloads.html">Riyeser Central</a>, add Bookings and choose <b>Trades &amp; site jobs</b>. The
+<a href="${up}help/bookings.html">Bookings guide</a> walks you through your first job, and <a href="${up}industries/trades.html">Trades &amp;
+construction</a> shows the other programs tradies use.</p>`,
+    faq: [
+      ['Can my team see their jobs and sign off on a phone?', 'Yes, on a phone or tablet on the same network as the PC running Bookings. They open On site, tap the visit, press Start work, tick the checklist, add photos and get the customer to sign. Bookings itself runs on a Windows PC.'],
+      ['Can I invoice a job straight from Bookings?', 'Yes. Click Invoice this job. Time-and-materials jobs charge the time on site at your labour rate plus the parts used; fixed-price jobs charge the agreed price. The invoice includes GST and appears in Riyeser Accounting and Invoices.'],
+      ['Can a job have more than one visit?', 'Yes. Trades jobs can have several visits, each with its own time on site, parts, checklist, photos and notes. The job sheet PDF shows every visit.'],
+      ['Does it send SMS reminders?', 'Not yet. Reminders go by email the day before, through your own email settings. Text message reminders, recurring bookings and calendar sync with Google or Outlook are not supported.'],
+      ['Does it work without the internet?', 'Yes. Bookings works offline and keeps your records on your PC. Online bookings from your website or booking page, and emailing job sheets, need the internet.'],
+      ['Can I try it before paying?', 'Yes. Bookings is free for 90 days with the rest of Business Suite, with no card. Download Riyeser Central from the Downloads page and add Bookings.'],
+    ],
+  },
   {
     id: 'payroll-software-australia',
     title: 'Payroll Software for Small Business in Australia',
