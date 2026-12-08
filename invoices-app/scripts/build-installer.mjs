@@ -32,6 +32,9 @@ const STAGE_ROOT = join(ROOT, 'release-build', 'installer-stage');
 const APP = join(STAGE_ROOT, 'Riyeser-Invoices', '_system');
 const CACHE = join(ROOT, '.installer-cache');
 
+// Windows PowerShell 5 with its own module path: started from PowerShell 7 (as on GitHub's runners) it
+// otherwise inherits 7's PSModulePath and can't load Get-AuthenticodeSignature.
+const winPsEnv = () => { const e = { ...process.env }; delete e.PSModulePath; delete e.PSMODULEPATH; return e; };
 const fail = (msg) => { console.error(`\n  x ${msg}\n`); process.exit(1); };
 const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { stdio: 'inherit', cwd: ROOT, ...opts });
 
@@ -145,7 +148,7 @@ const bootstrapper = resolve(process.env.WEBVIEW2_BOOTSTRAPPER || join(ROOT, '.i
   // Riyeser: Microsoft republishes the Evergreen bootstrapper, so a different hash is only a note; the
   // Microsoft Corporation signature below is what has to be right.
   if (sha !== 'cf2f2445fef0c5c14e372045f84998771eeb8bb01d59be4afd00692fa160082e') console.log(`  -> WebView2 installer SHA-256 ${sha} (a newer one than the pinned hash; its signature is checked)`);
-  const sig = execFileSync('powershell.exe', ['-NoProfile', '-Command', `$s = Get-AuthenticodeSignature -LiteralPath '${bootstrapper.replace(/'/g, "''")}'; [string]$s.Status + '|' + $s.SignerCertificate.Subject`], { encoding: 'utf8' }).trim();
+  const sig = execFileSync('powershell.exe', ['-NoProfile', '-Command', `$s = Get-AuthenticodeSignature -LiteralPath '${bootstrapper.replace(/'/g, "''")}'; [string]$s.Status + '|' + $s.SignerCertificate.Subject`], { encoding: 'utf8', env: winPsEnv() }).trim();
   if (!/^Valid\|CN=Microsoft Corporation,/.test(sig)) fail(`${bootstrapper}: signature is not a valid Microsoft one (${sig}). Not used.`);
 }
 
