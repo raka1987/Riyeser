@@ -96,6 +96,8 @@ def send_pending(db, limit=50, now=None):
                 db.execute("UPDATE email_queue SET status='sent', attempts=attempts+1, error=NULL,"
                            " sent_at=datetime('now','localtime') WHERE id=?", (r["id"],))
                 sent += 1
+                if r["kind"] in ("document", "reminder") and r["ref_id"]:
+                    _mark_document_sent(db, r["ref_id"])
             except (OSError, smtplib.SMTPException) as e:
                 db.execute("UPDATE email_queue SET status='failed', attempts=attempts+1, error=? WHERE id=?",
                            (str(e)[:300], r["id"]))
@@ -179,3 +181,21 @@ def branded(m, body, brand, kind=None):
         m.get_payload()[1].add_related(logo["image"], maintype="image", subtype=sub, cid=f"<{cid}>",
                                        filename=f"logo.{'jpg' if sub == 'jpeg' else 'png'}", disposition="inline")
     return m
+
+
+def _mark_document_sent(db, doc_id):
+    """An invoice or quote is "Sent" when the mail server took the email (handoff P0-03), not when it was queued."""
+    try:
+        from . import invoice_tools as IT
+        d = db.execute("SELECT side, status FROM documents WHERE id=?", (doc_id,)).fetchone()
+        if d and d["side"] == "sale" and d["status"] in ("open", "paid", "quote"):
+            IT.mark_sent(db, doc_id)
+    except Exception:  # noqa: BLE001 - never stop the other emails going
+        pass
+
+
+def history(db, kinds, ref_id):
+    """The emails about one record, newest first: to, subject, status (queued / sent / failed), tries, last error."""
+    marks = ",".join("?" * len(kinds))
+    return db.execute(f"SELECT id, to_addr, subject, status, attempts, error, created_at, sent_at FROM email_queue"
+                      f" WHERE kind IN ({marks}) AND ref_id=? ORDER BY id DESC LIMIT 20", (*kinds, ref_id)).fetchall()

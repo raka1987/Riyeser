@@ -277,6 +277,7 @@ def make_one(db, p, run_date):
                   kind="invoice")
     did = save_document(db, "sale", header, _copy_lines(db, src["id"]), "open")
     db.execute("INSERT INTO recurring_runs (profile_id, run_date, document_id) VALUES (?,?,?)", (p["id"], run_date, did))
+    keep_issued_pdf(db, did)
     return did
 
 
@@ -314,8 +315,7 @@ def run_recurring(db, today=None, emailer=None):
             note = ""
             if p["auto_email"] and emailer:
                 try:
-                    emailer(db, did)
-                    mark_sent(db, did)
+                    emailer(db, did)   # Sent is set when the mail server takes it (riyeser/mailer.py)
                     note = "emailed"
                 except Exception as e:   # noqa: BLE001 - the invoice is kept; the reason goes on the run
                     note = f"not emailed: {e}"[:200]
@@ -429,3 +429,31 @@ def run_due(db, company, money, show_date, emailer=None, path="", force=False):
     made = run_recurring(db, emailer=emailer)
     sent = send_reminders(db, company, money, show_date)
     return made, sent
+
+
+# ------------------------------------------------------------------ the issued PDF (handoff P0-06)
+def _pdf_table(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS issued_pdfs (
+        document_id INTEGER PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE,
+        name TEXT NOT NULL, pdf BLOB NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')))""")
+
+
+def keep_issued_pdf(db, doc_id):
+    """Keep the PDF exactly as the invoice was issued, so a later change to the customer, the template or the
+    business details can't change it. The first one is kept; a later call does nothing."""
+    from . import pdf as pdfmod
+    _pdf_table(db)
+    if db.execute("SELECT 1 FROM issued_pdfs WHERE document_id=?", (doc_id,)).fetchone():
+        return False
+    try:
+        name, _ = pdfmod.document_filename(db, doc_id)
+        data = pdfmod.document_pdf(db, doc_id)
+    except Exception:   # noqa: BLE001 - the invoice is saved whatever happens to its PDF
+        return False
+    db.execute("INSERT INTO issued_pdfs (document_id, name, pdf) VALUES (?,?,?)", (doc_id, name, data))
+    return True
+
+
+def issued_pdf(db, doc_id):
+    _pdf_table(db)
+    return db.execute("SELECT name, pdf, created_at FROM issued_pdfs WHERE document_id=?", (doc_id,)).fetchone()

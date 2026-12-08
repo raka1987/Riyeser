@@ -5,7 +5,7 @@
 <div class="head"><div><h1>{{ kname or {'quote':'Quote','order':'Order'}.get(doc.status, L.doc) }} {{ doc.number }} {{ status(doc, today()) }}</h1>
 <p class="sub"><a href="{{ url_for('contacts.view', cid=doc.contact_id) }}">{{ doc.cname }}</a> · {{ doc.date }}{% if qstate %}{% if doc.valid_until %} · valid until {{ doc.valid_until }}{% endif %}{% elif doc.due_date %} · due {{ doc.due_date }}{% endif %}{% if doc.reference %} · Ref {{ doc.reference }}{% endif %}</p></div>
 <div class="actions">
-<a class="btn" href="{{ url_for('documents.view', doc_id=doc.id, pdf=1) }}">Download PDF</a>
+{% if issued_at %}<a class="btn" href="{{ url_for('documents.view', doc_id=doc.id, pdf='issued') }}" title="Exactly as it was issued on {{ issued_at[:16] }}">Issued PDF</a><a class="btn" href="{{ url_for('documents.view', doc_id=doc.id, pdf=1) }}" title="Made now: today's balance and details">PDF with today's balance</a>{% else %}<a class="btn" href="{{ url_for('documents.view', doc_id=doc.id, pdf=1) }}"{% if doc.side == 'sale' and doc.status in ('open', 'paid') %} title="Made now from today's details: this invoice was issued before Riyeser kept issued copies"{% endif %}>Download PDF</a>{% endif %}
 <form method="post" class="inline" action="{{ url_for('documents.save_pdf', doc_id=doc.id) }}"><button class="btn" title="Save into Documents\Riyeser for Riyeser Desk Assistant">Save to Riyeser folder</button></form>
 <a data-inapp class="btn" href="{{ url_for('documents.view', doc_id=doc.id, print=1) }}">Print</a>
 <form method="post" class="inline" action="{{ url_for('documents.email', doc_id=doc.id) }}"><input name="to" type="email" value="{{ doc.cemail or '' }}" placeholder="email address" aria-label="Email to" style="width:190px"><button class="btn{{ ' pri' if qflow and qflow.stage == 'draft' }}">Email {{ 'quote' if doc.status == 'quote' else 'it' }}</button></form>
@@ -23,7 +23,7 @@
 {% if job %}<a class="btn" href="{{ url_for('bookings.job', jid=job.id) }}">Open job J-{{ '%04d'|format(job.id) }}</a>{% endif %}
 {% if lv('sales' if doc.side == 'sale' else 'purchases') >= 3 and not got %}<form method="post" class="inline" action="{{ url_for('documents.delete', doc_id=doc.id) }}" data-confirm="Delete this {{ doc.status }}?"><button class="btn danger">Delete</button></form>{% endif %}
 {% endif %}
-{% if doc.status=='open' %}<a class="btn pri" href="{{ url_for('documents.pay', side=doc.side, contact=doc.contact_id) }}">{{ 'Use or refund this credit' if doc.kind != 'invoice' else L.pay }}</a>{% endif %}
+{% if doc.status=='open' %}<a class="btn pri" href="{{ url_for('documents.pay', side=doc.side, contact=doc.contact_id, doc=doc.id if doc.kind == 'invoice' else None) }}">{{ 'Use or refund this credit' if doc.kind != 'invoice' else L.pay }}</a>{% endif %}
 {% if doc.status=='open' and not doc.amount_paid %}{% if lv('sales' if doc.side == 'sale' else 'purchases') >= 3 %}<form method="post" class="inline" action="{{ url_for('documents.void', doc_id=doc.id) }}" data-confirm="Void {{ doc.number }}? A reversing entry will be posted."><button class="btn danger">Void</button></form>{% endif %}{% endif %}
 {% if doc.side == 'sale' and doc.kind == 'invoice' and doc.status == 'open' and not doc.amount_paid and lv('sales') >= 2 %}<a class="btn" href="{{ url_for('documents.edit', side='sale', clone=doc.id, replace=doc.id) }}">Edit</a>{% endif %}
 {% if deposit_due and lv('sales') >= 2 %}<a class="btn" href="{{ url_for('documents.pay', side='sale', contact=doc.contact_id, memo='Deposit on ' ~ doc.number, **{('alloc_' ~ doc.id): '%.2f'|format(deposit_due.amount / 100)}) }}">Charge the {{ deposit_due.pct }}% deposit ({{ deposit_due.amount|money }})</a>{% endif %}
@@ -38,6 +38,10 @@
 </div></details>{% endif %}
 {% if doc.entry_id and opens_here('core.entry') %}<a class="btn" href="{{ url_for('core.entry', eid=doc.entry_id) }}">Journal #{{ doc.entry_id }}</a>{% endif %}
 </div></div>
+{% if emails %}<details class="card" {{ 'open' if emails[0].status != 'sent' }}><summary><b>Emails</b> · {% set e0 = emails[0] %}{% if e0.status == 'sent' %}sent {{ (e0.sent_at or '')[:16] }} to {{ e0.to_addr }}{% elif e0.status == 'failed' %}<span class="qd-late">not sent: {{ e0.error or 'failed' }}</span>{% else %}waiting to send to {{ e0.to_addr }}{% endif %}</summary>
+<div class="tbl" style="margin-top:8px"><table><tr><th>When</th><th>To</th><th>Subject</th><th>Status</th><th></th></tr>{% for e in emails %}<tr><td>{{ (e.sent_at or e.created_at or '')[:16] }}</td><td>{{ e.to_addr }}</td><td>{{ e.subject }}</td>
+<td>{% if e.status == 'sent' %}<span class="badge paid">sent</span>{% elif e.status == 'failed' %}<span class="badge void">failed</span> <span class="muted">{{ e.error or '' }} ({{ e.attempts }} tr{{ 'y' if e.attempts == 1 else 'ies' }})</span>{% else %}<span class="badge">queued</span>{% endif %}</td>
+<td>{% if e.status != 'sent' and lv('sales') >= 2 %}<form method="post" action="{{ url_for('inv_tools.email_retry', qid=e.id) }}"><button class="btn sm">Retry</button></form>{% endif %}</td></tr>{% endfor %}</table></div></details>{% endif %}
 {% if qflow %}{% include "inv_tools/_quote_flow.html" %}{% elif qstate %}{% include "documents/_quote_status.html" %}{% endif %}
 {% if not qflow and qdet and (qdet.title or qdet.site) and doc.status != 'quote' %}<div class="card"><b>{{ qdet.title or '' }}</b>{% if qdet.site %}<span class="muted">{{ ' · ' if qdet.title }}Site: {{ qdet.site }}</span>{% endif %}</div>{% endif %}
 {% if ix and doc.kind == 'invoice' and doc.status in ('open', 'paid') %}<div class="inv-strip">

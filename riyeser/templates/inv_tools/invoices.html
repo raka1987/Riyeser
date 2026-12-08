@@ -7,7 +7,7 @@
 <a href="{{ url_for('documents.edit', side='sale', kind='credit') }}">New credit note</a>
 <a href="{{ url_for('inv_tools.recurring') }}">Recurring invoices</a>
 <a href="{{ url_for('inv_tools.reminders') }}">Automatic reminders</a>
-<a href="{{ url_for('inv_tools.export', status={'unpaid': 'open', 'overdue': 'open', 'paid': 'paid'}.get(tab, 'all')) }}">Export to CSV</a>
+<a href="{{ url_for('inv_tools.export', tab=tab, q=q or None) }}">Export {{ dict(tabs)[tab]|lower }} to CSV</a>
 <a href="{{ url_for('documents.payments', side='sale') }}">Payments received</a></div></details>
 {% if can('sales', 2) %}<a class="btn pri" href="{{ url_for('documents.edit', side='sale') }}">+ New invoice</a>{% endif %}</div></div>
 
@@ -41,7 +41,7 @@
 <td>{{ r.date }}</td>
 <td>{% if r.status == 'open' and r.kind == 'invoice' and owing > 0 and r.late > 0 %}<span class="qd-late">{{ r.due_date }} · {{ r.late }} day{{ '' if r.late == 1 else 's' }} late</span>{% else %}{{ r.due_date or '' }}{% endif %}</td>
 <td class="n"><b>{{ (owing if r.status == 'open' else r.total)|money }}</b></td>
-<td class="qd-actions">{% if can('sales', 2) and r.status == 'open' and r.kind == 'invoice' and owing > 0 %}{% if r.late > 0 and r.cemail %}<form method="post" action="{{ url_for('inv_tools.remind', doc_id=r.id) }}"><input type="hidden" name="back" value="{{ request.full_path }}"><button class="btn sm">Remind</button></form> {% endif %}<a class="btn sm pri" href="{{ url_for('documents.pay', side='sale', contact=r.contact_id) }}">Record payment</a>{% endif %}</td></tr>
+<td class="qd-actions">{% if can('sales', 2) and r.status == 'open' and r.kind == 'invoice' and owing > 0 %}{% if r.late > 0 and r.cemail %}<form method="post" action="{{ url_for('inv_tools.remind', doc_id=r.id) }}"><input type="hidden" name="back" value="{{ request.full_path }}"><button class="btn sm">Remind</button></form> {% endif %}<a class="btn sm pri" href="{{ url_for('documents.pay', side='sale', contact=r.contact_id, doc=r.id) }}">Record payment</a>{% endif %}</td></tr>
 {% else %}<tr><td colspan="7" class="muted">{{ 'Nothing matches that search.' if q else 'Nothing here.' }}</td></tr>{% endfor %}</table></div>
 </section>
 {% endblock %}

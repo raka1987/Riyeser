@@ -3,6 +3,22 @@
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   const num = v => { const n = parseFloat(String(v || "").replace(/[,$]/g, "")); return isNaN(n) ? 0 : n; };
+  // Money the way the server works it out (riyeser/db.py round_cents and to_cents: decimal, half away from zero), so
+  // the totals on screen are the totals saved and printed (handoff P0-01: 1.25 × 1.02 showed 1.27, saved 1.28)
+  const rc = x => {   // Python's round_cents(x): Decimal(str(x)) rounded half up
+    let s = String(x); if (/e/i.test(s)) return Math.round(x);
+    const neg = s[0] === "-"; if (neg) s = s.slice(1);
+    const [i, f = ""] = s.split("."); let n = parseInt(i || "0", 10); if (f && f[0] >= "5") n += 1;
+    return neg ? -n : n;
+  };
+  const toCents = v => {   // Python's to_cents('1,234.56')
+    let s = String(v == null ? "" : v).replace(/[,$\s]/g, ""); if (!s || isNaN(+s)) return 0;
+    if (/e/i.test(s)) return rc(+s * 100);
+    const neg = s[0] === "-"; if (neg || s[0] === "+") s = s.slice(1);
+    const [i, f0 = ""] = s.split("."), f = f0 + "000"; let n = parseInt((i || "0") + f.slice(0, 2), 10);
+    if (f[2] >= "5") n += 1;
+    return neg ? -n : n;
+  };
   const money = n => (n < 0 ? "-$" : "$") + Math.abs(n).toLocaleString("en-AU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   // sidebar sections: remember which are open; close the top-bar menus on an outside click
@@ -47,6 +63,17 @@
         if (s > top) { top = s; b = f; } }); return b; };
     const best = pick(posts.filter(sameIds)) || (posts.length === 1 ? pick(posts) : null);
     if (!best) return;
+    // rows added in the browser (invoice lines…) aren't on the page that comes back: make as many rows as were sent,
+    // in order, before putting the values back (handoff P0-02: a 6-line invoice came back with 3 rows)
+    $$("[data-add-row]", best).forEach(btn => {
+      const tbl = $(btn.dataset.addRow), tpl = tbl && $("template", tbl.parentElement), body = tbl && tbl.tBodies[0];
+      if (!tpl || !body) return;
+      const names = Array.from(tpl.content.querySelectorAll("[name]")).map(x => x.name);
+      const want = Math.max(1, ...names.map(n => (F[n] || []).length));
+      if (!names.some(n => F[n])) return;
+      while (body.rows.length < want) body.appendChild(tpl.content.cloneNode(true));
+      while (body.rows.length > want) body.rows[body.rows.length - 1].remove();
+    });
     const seen = {};
     Array.from(best.elements).forEach(x => {
       const n = x.name;
@@ -103,24 +130,26 @@
   function recalc() {
     if (docForm) {
       const incl = $("#tax_inclusive", docForm).checked;
-      let sub = 0, tax = 0;
+      let sub = 0, tax = 0;   // in cents, line by line as riyeser/ledger.py calc_line does
+      const line = (q, pc, d, rate) => {
+        const gross = rc(q * pc * (1 - d / 100));
+        if (!rate) return [gross, 0];
+        if (incl) { const t = rc(gross * rate / (100 + rate)); return [gross - t, t]; }
+        return [gross, rc(gross * rate / 100)];
+      };
       $$("#lines tbody tr", docForm).forEach(tr => {
-        const q = num($("[name=line_qty]", tr).value), p = num($("[name=line_price]", tr).value);
+        const q = num($("[name=line_qty]", tr).value), pc = toCents($("[name=line_price]", tr).value);
         const d = num($("[name=line_discount]", tr).value);
-        const rate = TAX[$("[name=line_tax]", tr).value] || 0;
-        let gross = Math.round(q * p * (1 - d / 100) * 100) / 100, t, net;
-        if (incl) { t = Math.round(gross * rate / (100 + rate) * 100) / 100; net = gross - t; }
-        else { net = gross; t = Math.round(gross * rate) / 100; }
+        const [net, t] = line(q, pc, d, TAX[$("[name=line_tax]", tr).value] || 0);
         sub += net; tax += t;
-        $(".line-total", tr).textContent = money(incl ? gross : net);
+        $(".line-total", tr).textContent = money((incl ? net + t : net) / 100);
       });
-      const fr = $("#freight", docForm);   // freight at the foot: taxed like a line, on its own tax code
-      if (fr) {
-        const gross = num(fr.value), rate = TAX[($("#freight_tax", docForm) || {}).value] || 0;
-        const t = incl ? Math.round(gross * rate / (100 + rate) * 100) / 100 : Math.round(gross * rate) / 100;
-        sub += incl ? gross - t : gross; tax += t;
+      const fr = $("#freight", docForm);   // freight at the foot: a line of 1, on its own tax code
+      if (fr && toCents(fr.value)) {
+        const [net, t] = line(1, toCents(fr.value), 0, TAX[($("#freight_tax", docForm) || {}).value] || 0);
+        sub += net; tax += t;
       }
-      $("#t-sub").textContent = money(sub); $("#t-tax").textContent = money(tax); $("#t-total").textContent = money(sub + tax);
+      $("#t-sub").textContent = money(sub / 100); $("#t-tax").textContent = money(tax / 100); $("#t-total").textContent = money((sub + tax) / 100);
     }
     const jf = $("#journal-form");
     if (jf) {

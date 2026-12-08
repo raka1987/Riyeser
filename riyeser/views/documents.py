@@ -374,6 +374,8 @@ def _save(side, doc_id):
               f"{tl['tax']} tax code.", "warn")  # S14
     if side == "sale" and status == "open":
         _after_save_extras(db, f, did, kind, header)
+        from .. import invoice_tools as IT
+        IT.keep_issued_pdf(db, did)   # the PDF as issued (handoff P0-06)
     if status == "open":
         _auto_pdf(db, did)
     return redirect(url_for("documents.view", doc_id=did))
@@ -421,6 +423,11 @@ def view(doc_id):
                        " WHERE l.document_id=? ORDER BY l.id", (doc_id,)).fetchall()
     pays = db.execute("SELECT p.*, a.amount alloc FROM payment_allocations a JOIN payments p ON p.id=a.payment_id"
                       " WHERE a.document_id=? ORDER BY p.date", (doc_id,)).fetchall()
+    if request.args.get("pdf") == "issued":
+        from .. import invoice_tools as IT
+        kept = IT.issued_pdf(db, doc_id) or abort(404)
+        return Response(bytes(kept["pdf"]), mimetype="application/pdf",
+                        headers={"Content-Disposition": f'attachment; filename="{kept["name"]}"'})
     if request.args.get("pdf"):
         name, _ = pdfmod.document_filename(db, doc_id)
         return Response(pdfmod.document_pdf(db, doc_id), mimetype="application/pdf",
@@ -475,6 +482,16 @@ def view(doc_id):
         if extra["ix"]["written_off_by"]:
             extra["wo_doc"] = db.execute("SELECT id, number FROM documents WHERE id=?",
                                          (extra["ix"]["written_off_by"],)).fetchone()
+    try:   # what was emailed about it, and whether it went (handoff P0-03)
+        from .. import mailer
+        mailer.ensure(db)
+        extra["emails"] = mailer.history(db, ("document", "reminder"), doc_id)
+    except Exception:  # noqa: BLE001 - no email table yet
+        extra["emails"] = []
+    if doc["side"] == "sale" and doc["status"] in ("open", "paid", "void") and doc["kind"] in ("invoice", "credit"):
+        from .. import invoice_tools as IT
+        kept = IT.issued_pdf(db, doc_id)
+        extra["issued_at"] = kept["created_at"] if kept else None
     extra["footer_kind"] = pdfmod.footer_kind(doc)   # the business's footer note for this kind of document
     return render_template(tpl, doc=doc, lines=lines, pays=pays, L=LABELS[doc["side"]], **extra)
 
@@ -589,6 +606,7 @@ def save_pdf(doc_id):
 
 @bp.route("/document/<int:doc_id>/email", methods=["POST"])
 @guarded
+@once
 def email(doc_id):
     """Email an invoice, quote or credit note with its PDF (S18)."""
     f = request.form
@@ -620,10 +638,7 @@ def send_document(db, doc_id, to=None, subject=None, message=None):
     body = message or ST.fill(body_t, values)
     msg = send_or_queue(db, to, subject or ST.fill(subject_t, values),
                         body, (name, pdfmod.document_pdf(db, doc_id)), "document", doc_id)
-    if doc["side"] == "sale" and doc["status"] in ("open", "paid", "quote"):
-        from .. import invoice_tools as IT
-        IT.mark_sent(db, doc_id)   # Zoho's "Sent": the first time it went to the customer
-    return msg
+    return msg   # "Sent" is set when the mail server takes it (riyeser/mailer.py), not when it's queued
 
 
 @bp.route("/document/<int:doc_id>/void", methods=["POST"])

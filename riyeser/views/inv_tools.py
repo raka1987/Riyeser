@@ -311,6 +311,9 @@ def bulk():
 @bp.route("/export.csv")
 def export():
     db = get_db()
+    tab = request.args.get("tab")
+    if tab in dict(QF.INV_TABS):
+        return _export_tab(db, tab, (request.args.get("q") or "").strip()[:80])
     status = request.args.get("status", "all")
     sql = ("SELECT d.number, d.date, d.due_date, c.name customer, d.reference, d.status, d.kind, d.subtotal, d.tax_total,"
            " d.total, d.amount_paid, x.sent_at, x.expected_pay_date FROM documents d JOIN contacts c ON c.id=d.contact_id"
@@ -486,3 +489,41 @@ def invoices():
     data = QF.invoices_page(db, tab, (request.args.get("q") or "").strip()[:80], _money)
     db.commit()
     return render_template("inv_tools/invoices.html", **data, today=date.today().isoformat())
+
+
+@bp.route("/email/<int:qid>/retry", methods=["POST"])
+@guarded
+@once
+def email_retry(qid):
+    """Send a failed email again (from the document's Emails list)."""
+    from .. import mailer
+    db = get_db()
+    r = db.execute("SELECT * FROM email_queue WHERE id=?", (qid,)).fetchone() or abort(404)
+    if r["status"] == "sent":
+        raise ValueError("That email has already gone.")
+    db.execute("UPDATE email_queue SET status='queued', attempts=0, error=NULL WHERE id=?", (qid,))
+    db.commit()
+    sent, _failed = mailer.send_pending(db)
+    r = db.execute("SELECT status, error FROM email_queue WHERE id=?", (qid,)).fetchone()
+    if r and r["status"] == "sent":
+        flash("Emailed.", "ok")
+    else:
+        flash(f"Still not sent: {(r['error'] if r else None) or 'the mail server did not take it'}. Check Setup, Email.",
+              "warn")
+    return redirect(request.form.get("back") or request.referrer or url_for("inv_tools.invoices"))
+
+
+def _export_tab(db, tab, q):
+    """The CSV of exactly the rows the Invoices screen shows on that tab with that search (handoff P0-04)."""
+    rows = QF.invoices_page(db, tab, q, _money)["rows"]
+    out = io.StringIO()
+    w = csv.writer(out)
+    w.writerow(["Number", "Date", "Due date", "Days late", "Customer", "Job", "Customer PO", "Status", "Kind", "Total",
+                "Paid", "Balance due", "Sent"])
+    for r in rows:
+        bal = r["total"] - r["amount_paid"] if r["status"] == "open" else 0
+        w.writerow([r["number"], r["date"], r["due_date"] or "", r["late"] if bal > 0 and r["late"] > 0 else "",
+                    r["cname"], r["title"] or "", r["reference"] or "", r["status"], r["kind"], f"{r['total'] / 100:.2f}",
+                    f"{r['amount_paid'] / 100:.2f}", f"{bal / 100:.2f}", r["sent_at"] or ""])
+    return Response("\ufeff" + out.getvalue(), mimetype="text/csv", headers={
+        "Content-Disposition": f'attachment; filename="Invoices-{tab}-{date.today().isoformat()}.csv"'})

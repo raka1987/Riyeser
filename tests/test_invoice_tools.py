@@ -119,7 +119,7 @@ def test_bulk_and_export(tmp_path, monkeypatch):
     cust = _setup(app)
     a, b = _invoice(c, cust, item), _invoice(c, cust, item)
     page = c.get("/sale/list", follow_redirects=True).get_data(as_text=True)
-    assert 'id="bulk-form"' in page and "Export to CSV" in page
+    assert 'id="bulk-form"' in page and "to CSV" in page
     c.post("/invoices/bulk", data={"ids": [a, b], "action": "sent"})
     assert _count(app, "SELECT COUNT(*) FROM invoice_extras WHERE sent_at IS NOT NULL") == 2
     c.post("/invoices/bulk", data={"ids": [a], "action": "remind_off"})
