@@ -117,6 +117,8 @@
       <label><input type="checkbox" name="show_address" value="1" {{ 'checked' if rs.show_address }} data-live> Address</label>
       <label><input type="checkbox" name="show_tax_id" value="1" {{ 'checked' if rs.show_tax_id }} data-live> {{ tl_tax_id }} (tax number)</label>
       <label><input type="checkbox" name="show_phone" value="1" {{ 'checked' if rs.show_phone }} data-live> Phone</label>
+      <label><input type="checkbox" name="show_email" value="1" {{ 'checked' if rs.show_email }} data-live> Email</label>
+      <label><input type="checkbox" name="show_website" value="1" {{ 'checked' if rs.show_website }} data-live> Website</label><input type="hidden" name="contacts_split" value="1">
       <small class="muted">The name, address and numbers come from Setup › Company.</small></div>
     <div class="full"><label class="lb" for="footer">Footer message</label><textarea name="footer" id="footer" rows="3" maxlength="300" placeholder="e.g. Thank you! Returns within 14 days with your receipt." data-live>{{ rs.footer }}</textarea></div>
   </div></fieldset>
@@ -228,7 +230,7 @@ document.querySelectorAll('[data-testdocket]').forEach(b=>b.onclick=async()=>{co
 const fr=$('#pvFrame');
 if(fr){const lay=$('#layout');let h=null;
   function upd(){const q=new URLSearchParams({till:TILL,live:1,lay:1,paper:(lay.querySelector('[name=pv]:checked')||{value:80}).value});
-    ['logo','show_name','show_address','show_tax_id','show_phone'].forEach(k=>q.set(k,lay.querySelector('[name='+k+']').checked?'1':'0'));
+    ['logo','show_name','show_address','show_tax_id','show_phone','show_email','show_website'].forEach(k=>q.set(k,lay.querySelector('[name='+k+']').checked?'1':'0'));
     q.set('footer',lay.querySelector('[name=footer]').value);fr.classList.toggle('mm58',q.get('paper')==='58');
     fr.src='{{ url_for('pos.hardware_preview') }}?'+q.toString();}
   lay.addEventListener('input',()=>{clearTimeout(h);h=setTimeout(upd,250);});lay.addEventListener('change',()=>{clearTimeout(h);h=setTimeout(upd,50);});}

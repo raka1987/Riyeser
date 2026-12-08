@@ -246,6 +246,8 @@ def migrate(db):
         db.execute("ALTER TABLE company ADD COLUMN bookings_on INTEGER NOT NULL DEFAULT 1")
     if "till_bookings_on" not in cols:   # Settings: today's bookings listed on the till (From Bookings). On by default.
         db.execute("ALTER TABLE company ADD COLUMN till_bookings_on INTEGER NOT NULL DEFAULT 1")
+    if "doc_design" not in cols:   # Settings, Document design (riyeser/doc_design.py); empty = the standard design
+        db.execute("ALTER TABLE company ADD COLUMN doc_design TEXT")
     db.execute("""CREATE TABLE IF NOT EXISTS pos_sales (
         id INTEGER PRIMARY KEY,
         document_id INTEGER NOT NULL REFERENCES documents(id),

@@ -291,6 +291,7 @@ def create_app(test_config=None):
     app.register_blueprint(links.bp)
     app.register_blueprint(help.bp)
     from .views import branding as branding_view
+    from .views import doc_design as _doc_design_view  # noqa: F401 - Settings, Document design (routes on branding's bp)
     app.register_blueprint(branding_view.bp)
     from .views import settings_page
     app.register_blueprint(settings_page.bp)   # Settings → General settings: Bookings on/off, Start again
