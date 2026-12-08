@@ -389,9 +389,11 @@ async function installUpdates(ids, from = 'central') {
       fileFor: (u) => path.join(dir, path.basename(new URL(u.url).pathname)),
       download: (u, file, onPct) => download(u.url, file, onPct),
       verify: (u, file) => verifyDownload(file, u.file || path.basename(file), u.digest, latest),
-      closeProgram: (u) => (prog(u).length ? freshstart.closePrograms({ programs: prog(u), locate, launch }) : null),
+      // the copy Central started without a window (online connections) is closed first and not started again until the
+      // update is done: Setup said "Riyeser Invoices is using files" when nobody had it open (owner, 8 Dec 2026)
+      closeProgram: (u) => { if (localApp && prog(u).length) localApp.hold(true); return prog(u).length ? freshstart.closePrograms({ programs: prog(u), locate, launch }) : null; },
       reopen: (u) => { const exe = locate(prog(u)[0]); if (exe) launch(exe); },
-      install: (u, file, onElevate) => runInstaller(file, u.args, u.name, { id: u.id, version: u.to, elevate: !!u.elevate, onElevate }),
+      install: (u, file, onElevate) => Promise.resolve(runInstaller(file, u.args, u.name, { id: u.id, version: u.to, elevate: !!u.elevate, onElevate })).finally(() => { if (localApp) localApp.hold(false); }),
       selfInstall: (u, file) => {
         // Central updates itself: close, install quietly, then open again.
         const cmd = `timeout /t 2 /nobreak >nul & "${file}" /S & start "" "${process.execPath}"`;

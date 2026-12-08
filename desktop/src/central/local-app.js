@@ -82,6 +82,7 @@ class LocalApp {
   /** {ok, ...status} when a program is answering (starting one if needed); throws with a plain message otherwise. */
   async ensure() {
     try { return await this.request('status', { timeoutMs: 8000 }); } catch (e) { if (e.code !== 'NOT_RUNNING' && e.code !== 'bad_token') throw e; }
+    if (this.held) { const e = new Error('Waiting while a Riyeser program updates. It will be tried again in a minute.'); e.code = 'NOT_RUNNING'; throw e; }
     const prog = this.program();
     if (!prog) { const e = new Error('Riyeser Accounting, Bookings, POS or Invoices isn\'t installed on this PC.'); e.code = 'NO_PROGRAM'; throw e; }
     if (!this.spawnFn) { const e = new Error('Open Riyeser Accounting (or Bookings, POS, Invoices) on this PC.'); e.code = 'NOT_RUNNING'; throw e; }
@@ -98,6 +99,8 @@ class LocalApp {
     }
     const e = new Error('Riyeser Accounting didn\'t start in time. It will be tried again in a minute.'); e.code = 'NOT_RUNNING'; throw e;
   }
+  /** While a program is being updated: close the copy Central started and don't start one again until hold(false). */
+  hold(on) { this.held = !!on; if (on) this.stop(); }
   /** Close a copy Central started (never one a person opened). */
   stop() { if (this.child && this.child.exitCode == null) { try { this.child.kill(); } catch { /* already gone */ } } this.child = null; }
 
