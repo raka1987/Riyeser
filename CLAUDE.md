@@ -11,6 +11,15 @@ If a decision here changes, update this file **in the same pull request**.
 - Check open pull requests before starting on prices, billing or the pricing page, so two chats don't change the same
   thing.
 
+## The website is a blank shell while it's rebuilt (owner, 9 Dec 2026)
+- "Remove all programs from the site so we can rebuild it." `website/build.mjs` now builds only a home page, Terms and
+  the behind-the-scenes pages customers rely on: `/book/` (+ 404.html), `/widget/book.js`, `/status/`, `/sign/`,
+  `versions.json` and an empty `assets/catalogue.json`. `/link/`, `/team/` and `/hq/` are unchanged (build-combined.mjs).
+- Every old page (programs, products, pricing, downloads, help, manuals, Free Tools, industries, guides, developers) is
+  listed in `website/old-addresses.json` and forwards to the home page. The previous full build is in git history.
+- `help.mjs`, `content/`, `catalogue.mjs`, `redesign.mjs`, `prices.mjs` and `tools/` are no longer built into the site;
+  they stay in the repository as material for the rebuild. Rules below that talk about website pages describe the old site.
+
 ## Prices (pricing v4, 1 Dec 2026): two plans
 | Plan | Founding price* | After | Programs |
 |---|---|---|---|
