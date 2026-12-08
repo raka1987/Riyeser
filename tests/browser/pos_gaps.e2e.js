@@ -71,9 +71,13 @@ async function clickTillMenu(pg, base, label, mode) {
     const a = pg.locator('#tnav a').nth(i);
     try {
       if (top[i].open) { await a.click({ timeout: 4000 }); await pg.waitForTimeout(350);
+        if (top[i].open === 'bookings') {   // 2.17.0: today's bookings listed on the till itself, beside the products
+          if (!(await pg.isVisible('#bkPanel'))) bad.push(top[i].text + ': nothing opened');
+        } else {
         const m = top[i].open === 'tables' ? '#mTables' : '#mOrders';
         if (!(await pg.isVisible(m + '.show'))) bad.push(top[i].text + ': nothing opened');
         else { await pg.click(m + ' [data-close]'); if (await pg.isVisible(m + '.show')) bad.push(top[i].text + ': would not close'); }
+        }
       } else { await Promise.all([pg.waitForNavigation({ timeout: 8000 }), a.click({ timeout: 4000 })]); await pg.waitForLoadState('load'); if (await broken(pg)) bad.push(top[i].text + ' broke'); }
     } catch (e) { bad.push(top[i].text + ': could not be clicked'); }
     if (pg.errs.length) bad.push(top[i].text + ': ' + pg.errs.join(' | '));
@@ -167,12 +171,16 @@ async function probeLinks(pg, base, urls, label) {
   await pg.goto(Q + '/pos/promotions');
   check((await pg.textContent('.content')).includes('No promotions yet') && await pg.isVisible('#form'), 'Promotions: empty, with the form ready for the first one');
   const mk = async (f) => { if (!(await pg.isVisible('#form'))) await Promise.all([pg.waitForNavigation(), pg.click('a:has-text("+ New promotion")')]);
-    await pg.fill('#pname', f.name); await pg.check(`input[name=kind][value=${f.kind}]`); await pg.fill('#pvalue', f.value); await pg.check(`input[name=scope][value=${f.scope}]`);
-    if (f.category) await pg.selectOption('#pcat', f.category); if (f.code) await pg.fill('#pcode', f.code);
+    await pg.fill('#pname', f.name); await pg.check(`input[name=kind][value=${f.kind}]`); await pg.fill('#pvalue', f.value);
+    // Applies to: the whole sale, or chosen categories and products ("+ Add another category or product")
+    await pg.check(`input[name=scope][value=${f.scope === 'sale' ? 'sale' : 'list'}]`);
+    const tg = f.targets || (f.category ? [['cat', f.category]] : []);
+    for (let n = 0; n < tg.length; n++) { if (n) await pg.click('#tgmore'); await pg.selectOption(tg[n][0] === 'cat' ? '#tgCat' : '#tgItem', { label: tg[n][1] }); }
+    if (f.code) await pg.fill('#pcode', f.code);
     for (const d of f.days || []) await pg.check(`input[name=days][value="${d}"]`);
     if (f.from) { await pg.fill('#pfrom', f.from); await pg.fill('#pto', f.to); }
     if (f.shot) await shot(pg, f.shot, true);
-    await Promise.all([pg.waitForNavigation(), pg.click('#form .btn.pri')]); };
+    await Promise.all([pg.waitForNavigation(), pg.click('#form .pf-foot .btn.pri')]); };
   await mk({ name: 'Coffee special', kind: 'amount', value: '1.00', scope: 'category', category: 'Coffee' });
   check((await pg.textContent('.flash.ok')).includes('The till applies it by itself'), 'a promotion without a code applies by itself');
   await mk({ name: 'Welcome', kind: 'percent', value: '10', scope: 'sale', code: 'welcome10' });
@@ -212,6 +220,20 @@ async function probeLinks(pg, base, urls, label) {
   check(await pg.isVisible('a:has-text("New sale")'), 'after a sale the receipt screen offers New sale');
   await shot(pg, 'after-receipt-view-with-promotions');
   check(!pg.errs.length && !(await ownPopups(pg)).length, 'promotions and the receipt: no script errors, no new window ' + pg.errs.join(' | '));
+  // ================= 4b. a promotion for several categories and products: the till and the server agree
+  await pg.goto(Q + '/pos/promotions');
+  await mk({ name: 'Lunch deal', kind: 'percent', value: '50', scope: 'list', targets: [['cat', 'Drinks'], ['item', 'Fish & Chips (FISH)']] });
+  check((await pg.textContent('.pm-list')).includes('Drinks, Fish & Chips'), 'the list says what a promotion for several things is for: ' + (await pg.textContent('[data-promo="Lunch deal"] small')).trim());
+  await pg.goto(Q + '/pos/'); await pg.waitForTimeout(300);
+  await pg.evaluate(() => sessionStorage.clear()); await pg.reload(); await pg.waitForTimeout(300);
+  await pg.click('#otype [data-t="takeaway"]');
+  await pg.click('#grid .pt >> text=Orange Juice'); await pg.click('#grid .pt >> text=Fish & Chips'); await pg.click('#grid .pt >> text=Latte');
+  cart = await pg.textContent('#lines');
+  check((cart.match(/Lunch deal/g) || []).length === 2 && cart.includes('Coffee special −$1.00') && (await pg.textContent('#total')).trim() === '$13.75',
+    'half off the juice (Drinks) and the fish & chips (a product), the latte keeps its own: total ' + (await pg.textContent('#total')).trim());
+  await pg.click('#pay'); await pg.click('#methods [data-m="cash"]'); await pg.click('#quick [data-cash]'); await pg.click('#complete'); await pg.waitForTimeout(800);
+  check(await pg.isVisible('#pDone.show') && !(await pg.textContent('#payErr')), 'the till and the server agree on $13.75 ' + await pg.textContent('#payErr'));
+  check(!pg.errs.length, 'several categories and products: no script errors ' + pg.errs.join(' | '));
   await pg.context().close();
 
   // ================= 3. a past receipt from the sales lists (a shop with no receipt printer chosen)

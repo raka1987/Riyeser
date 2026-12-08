@@ -345,7 +345,8 @@ h3.qopts-on{margin-top:var(--sp-4)}
 .brand-head .bh-logo{display:block;max-width:240px;max-height:80px;width:auto;height:auto;object-fit:contain;margin-bottom:10px}
 .brand-head .bh-name{font-size:17px;font-weight:700;color:var(--ink);line-height:1.3}
 .brand-head .bh-legal,.brand-head .bh-lines{font-size:12.5px;color:var(--muted);line-height:1.5}
-.brand-head .bh-c+.bh-c::before{content:"·";margin:0 7px}
+.brand-head .bh-c{display:inline-block;max-width:100%}   /* a phone number or website never splits across lines */
+.brand-head .bh-c:not(:last-child)::after{content:"·";margin:0 7px}
 .brand-head .bh-doc{flex:0 1 40%;text-align:right;min-width:0;overflow-wrap:anywhere}
 .doc-print .brand-head h1,.brand-head h1{font-size:28px;color:var(--doc-accent,#102344);margin:0 0 4px;line-height:1.15}
 .brand-head .bh-no{font-weight:700;font-size:15px;margin-bottom:4px}
@@ -373,3 +374,40 @@ body.picker .side,body.picker .top,body.picker .scrim{display:none!important}bod
 .updot::after{content:"";position:absolute;top:2px;right:-6px;width:8px;height:8px;border-radius:50%;background:var(--brand);box-shadow:0 0 0 2px #fff}
 .av.updot::after{top:0;right:0}
 .updot-i{display:inline-block;width:7px;height:7px;margin-left:8px;border-radius:50%;background:var(--brand);vertical-align:middle}
+/* Settings, Document design (riyeser/doc_design.py): only with a layout or option chosen; the standard has no class */
+.doc-print.dd-modern{border-top:10px solid var(--doc-accent,#102344)}
+.doc-print.dd-modern .brand-head{border-bottom-width:4px}
+.doc-print.dd-modern .brand-head h1{text-transform:uppercase;letter-spacing:.04em}
+.doc-print.dd-modern table th{background:color-mix(in srgb,var(--doc-accent,#102344) 12%,#fff)}
+.doc-print.dd-compact{padding:24px;font-size:13px}
+.doc-print.dd-compact .brand-head{margin-bottom:14px;padding-bottom:10px}
+.doc-print.dd-compact .brand-head h1{font-size:22px}
+.doc-print.dd-compact td,.doc-print.dd-compact th{padding-top:3px;padding-bottom:3px}
+.doc-print.dd-logo-right .brand-head{flex-direction:row-reverse}
+.doc-print.dd-logo-right .brand-head .bh-biz{text-align:right}.doc-print.dd-logo-right .brand-head .bh-logo{margin-left:auto}
+.doc-print.dd-logo-right .brand-head .bh-doc{text-align:left}
+.doc-print.dd-logo-small .brand-head .bh-logo{max-width:160px;max-height:50px}
+.doc-print.dd-logo-large .brand-head .bh-logo{max-width:320px;max-height:110px}
+/* the Document design page: preview on the left, choices on the right */
+.doc-print .dd-top{text-align:center;font-size:12.5px;color:var(--muted,#5b6476);margin:0 0 12px;white-space:pre-line}
+.doc-print .dd-end{margin-top:28px;padding-top:8px;border-top:1px solid var(--line,#e3e7ee);font-size:11px;line-height:1.45;color:var(--muted,#5b6476);white-space:pre-line}
+@media print{.doc-print .dd-end{break-inside:avoid}}
+.dd-new{display:inline-block;vertical-align:middle;margin-left:8px;padding:1px 9px;border-radius:999px;background:#fff4c2;color:#8a5a00;font-size:12px;font-weight:600;letter-spacing:0}
+.dd-wrap{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(300px,1fr);gap:20px;align-items:start}
+.dd-wrap .dd-preview{position:sticky;top:12px;padding:0;overflow:hidden;min-width:0}
+.dd-wrap iframe{display:block;width:100%;height:760px;border:0;background:#fff}
+.dd-side{display:flex;flex-direction:column;gap:20px;min-width:0}.dd-side form{display:flex;flex-direction:column;gap:20px}
+.dd-side .card{margin:0}.dd-side h3{margin-bottom:12px}
+.dd-seg{display:flex;gap:6px;flex-wrap:wrap}.dd-seg label.btn{position:relative;cursor:pointer}
+.dd-seg input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.dd-seg label.btn:focus-within{outline:2px solid var(--brand);outline-offset:2px}
+.dd-look{width:100%}.dd-look td:first-child{width:38%;white-space:nowrap}.dd-look td input:not([type=checkbox]),.dd-look td select,.dd-look td textarea{margin:0}
+.dd-colour{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.dd-colour input[type=color]{width:38px;min-height:30px;height:30px;padding:2px;cursor:pointer}
+.dd-pair{display:flex;gap:6px}.dd-pair select{flex:1 1 0;min-width:0}
+.dd-ticks{display:flex;flex-wrap:wrap;gap:10px 22px}
+.dd-note{font-size:13px;margin:12px 0 0}
+.dd-more{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}.dd-more summary{cursor:pointer;color:var(--brand);font-weight:600;font-size:13.5px}
+.dd-more label{display:block;margin-top:10px}.dd-more .dd-ticks label{display:flex;margin-top:0}
+.dd-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+.dd-lock{display:block;font-size:12px;color:var(--muted)}
+@media (max-width:1000px){.dd-wrap{grid-template-columns:minmax(0,1fr)}.dd-wrap .dd-preview{position:static}}

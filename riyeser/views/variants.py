@@ -319,6 +319,9 @@ def variants_export():
 @bp.route("/variants/import", methods=["GET", "POST"])
 def variants_import():
     if request.method == "GET":
+        if request.args.get("template"):
+            from .. import csv_templates
+            return csv_templates.response("variants")
         return render_template("inventory/variants_import.html", cols=CSV_COLS)
     return _import()
 

@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% block title %}From Bookings{% endblock %}
 {% block content %}
-<div class="head"><div><h1>From Bookings</h1><p class="sub">Bookings sent to {{ dest_name }} with <b>Convert to Sale</b> in Riyeser Bookings. Open one to make a {{ 'held sale on the till' if dest == 'pos' else 'quote' }} with the customer chosen. {{ dest_name }} adds the tax, discounts and stock as usual.</p></div></div>
+<div class="head"><div><h1>From Bookings</h1><p class="sub">Bookings sent to {{ dest_name }} with <b>Convert to Sale</b> in Bookings. Open one to make a {{ 'held sale on the till' if dest == 'pos' else 'quote' }} with the customer chosen. {{ dest_name }} adds the tax, discounts and stock as usual.</p></div></div>
 {% if not linked %}
 <div class="card"><p>This computer isn't getting bookings yet. Link it to your business in <b>Riyeser Central</b> (Linked to Riyeser), and bookings sent here appear within a few minutes.</p></div>
 {% else %}
@@ -13,7 +13,7 @@
     <td>{{ x.description }}</td><td>{{ money(x.amount_cents, x.currency) }}</td>
     <td>{% if can('sales', 2) %}<form method="post" action="{{ url_for('handoff.open_draft', conv=x.id) }}"><button class="btn pri sm">Open</button></form>{% endif %}</td></tr>{% endfor %}
   </tbody></table>
-  {% else %}<p class="muted">Nothing waiting. In Riyeser Bookings, open a booking and press Convert to Sale.</p>{% endif %}
+  {% else %}<p class="muted">Nothing waiting. In Bookings, open a booking and press Convert to Sale.</p>{% endif %}
 </div>
 {% if recent %}<div class="card"><h2>Opened here</h2>
   <table class="t"><thead><tr><th>Booking</th><th>Customer</th><th>Draft</th><th>Now</th><th></th></tr></thead><tbody>

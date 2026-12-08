@@ -158,6 +158,9 @@ def feed():
     db = get_db()
     if request.method == "POST":
         return _import_feed()
+    if request.args.get("template"):
+        from .. import csv_templates
+        return csv_templates.response("bank")
     lk = lookups(db)
     aid = opt_int(request.args.get("account")) or (lk["bank_accounts"][0]["id"] if lk["bank_accounts"] else None)
     rows = db.execute("SELECT * FROM bank_feed_lines WHERE account_id=? ORDER BY (entry_id IS NOT NULL), date",

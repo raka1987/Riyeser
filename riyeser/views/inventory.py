@@ -491,6 +491,9 @@ def import_products():
     _import_allowed()
     if request.method == "POST":
         return _import_upload()
+    if request.args.get("template"):
+        from .. import csv_templates
+        return csv_templates.response("products")
     from .. import product_import as pi
     return render_template("inventory/import.html", fields=pi.FIELDS)
 

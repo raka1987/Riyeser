@@ -18,7 +18,7 @@
 {% if doc.status=='quote' %}<form method="post" class="inline" action="{{ url_for('documents.convert', doc_id=doc.id) }}"><input type="hidden" name="to" value="order"><button class="btn">Convert to order</button></form>{% endif %}
 <form method="post" class="inline" action="{{ url_for('documents.convert', doc_id=doc.id) }}"><input type="hidden" name="to" value="open"><button class="btn{{ ' pri' if qstate in (None, 'accepted') }}">{{ 'Make the invoice' if qstate == 'accepted' else 'Convert to ' ~ L.doc|lower }}</button></form>{% endif %}
 {% if qstate == 'accepted' and bookings_on and not job and product.key != 'estimate' %}<form method="post" class="inline" action="{{ url_for('documents.quote_job', doc_id=doc.id) }}"><button class="btn">Make a booking job</button></form>{% endif %}
-{% if job %}<a class="btn" href="{{ url_for('bookings.job', jid=job.id) }}">Open job J-{{ '%04d'|format(job.id) }}</a>{% endif %}
+{% if job and bookings_enabled() %}<a class="btn" href="{{ url_for('bookings.job', jid=job.id) }}">Open job J-{{ '%04d'|format(job.id) }}</a>{% endif %}
 {% if lv('sales' if doc.side == 'sale' else 'purchases') >= 3 and not got %}<form method="post" class="inline" action="{{ url_for('documents.delete', doc_id=doc.id) }}" data-confirm="Delete this {{ doc.status }}?"><button class="btn danger">Delete</button></form>{% endif %}
 {% endif %}
 {% if doc.status=='open' %}<a class="btn pri" href="{{ url_for('documents.pay', side=doc.side, contact=doc.contact_id) }}">{{ 'Use or refund this credit' if doc.kind != 'invoice' else L.pay }}</a>{% endif %}

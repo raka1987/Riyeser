@@ -2,7 +2,7 @@
 {% block content %}
 {% include "online/_styles.html" %}
 <div class="head"><div><h1>Online activity</h1><p class="sub">Every sync by Riyeser Central and everything that came in or went out: when, from where, and what happened. Kept 90 days.</p></div>
-<div class="actions"><a class="btn" href="{{ url_for('online.index') }}">Online orders &amp; bookings</a><a class="btn" href="{{ url_for('online.connect') }}">Connect your website</a><a class="btn" id="ot-csv" href="{{ url_for('online.activity_csv', day=day or None, st=st or None, kind=kind or None) }}">Export CSV</a></div></div>
+<div class="actions">{% if not feature_off('online.index') %}<a class="btn" href="{{ url_for('online.index') }}">Online orders &amp; bookings</a>{% endif %}<a class="btn" href="{{ url_for('online.connect') }}">Connect your website</a><a class="btn" id="ot-csv" href="{{ url_for('online.activity_csv', day=day or None, st=st or None, kind=kind or None) }}">Export CSV</a></div></div>
 <form class="lbar" method="get" role="search" aria-label="Filter the activity">
   <div class="lf lf-d"><label for="ot-day">Day</label><input id="ot-day" type="date" name="day" value="{{ day }}"></div>
   <div class="lf"><label for="ot-st">Status</label><select id="ot-st" name="st" onchange="this.form.submit()">{% for v, l in filters %}<option value="{{ v }}" {{ 'selected' if st == v }}>{{ l }}</option>{% endfor %}</select></div>

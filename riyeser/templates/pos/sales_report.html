@@ -1,0 +1,205 @@
+{% extends "base.html" %}
+{% block title %}{{ "Today's sales" if d.is_today else 'Sales report' }}{% endblock %}
+{% block content %}
+{# 8 Dec 2026 (owner: "a better visual of daily sales, like nice graphs and visuals"): the approved design. Charts are
+   drawn by the script at the bottom from the figures in #srData (no chart library); each one also has its figures
+   as a table ("Show as a table"), and every point, bar and cell shows its figures on hover. #}
+<style>
+.sr2{--g:#0f7b4b;--mute:#64748b;--ink:#0f172a;--gl:#e5e8ee;--dash:#94a3b8}
+.sr2 .card h3{margin:0;font-size:16px}
+.sr2 .ch{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.sr2 .ch .lg{font-size:13px;color:var(--mute);white-space:nowrap}
+.sr2 .lg i{display:inline-block;width:14px;vertical-align:middle;margin:0 4px 0 10px}
+.sr2 .lg i.s{height:3px;background:var(--g);border-radius:2px}.sr2 .lg i.d{border-top:2px dashed var(--dash)}
+.sr2 .sub2{font-weight:400;font-size:13px;color:var(--mute)}
+.sr2 .kpi .vr{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.sr2 .kpi .note{white-space:nowrap;margin:2px 0 6px;overflow:hidden;text-overflow:ellipsis}
+.sr2 .dl{display:inline-flex;align-items:center;gap:3px;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.sr2 .dl.up{background:#dcfce7;color:#166534}.sr2 .dl.down{background:#fee2e2;color:#991b1b}.sr2 .dl.same{background:#f1f5f9;color:var(--mute)}
+.sr2 .spark{height:40px}
+.sr2 .g21{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}.sr2 .g116{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr)}
+.sr2 .chart{position:relative;min-height:120px}.sr2 .chart svg{display:block;overflow:visible}
+.sr2 .paybar{display:flex;gap:2px;height:16px;margin:6px 0 14px}.sr2 .paybar span{min-width:3px}
+.sr2 .payrow{display:grid;grid-template-columns:12px minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--gl);font-size:14px}
+.sr2 .payrow .sw{width:10px;height:10px;border-radius:3px}.sr2 .payrow b{font-variant-numeric:tabular-nums;min-width:84px;text-align:right}
+.sr2 .pnote{font-size:13px;color:var(--mute);margin:12px 0 18px}
+.sr2 .tbl td.r,.sr2 .tbl th.r{text-align:right;font-variant-numeric:tabular-nums}
+.sr2 .heat{display:grid;gap:3px;font-size:11px;color:var(--mute)}.sr2 .heat .c{height:22px;border-radius:4px}
+.sr2 .heat .c:hover,.sr2 .heat .c:focus{outline:2px solid var(--ink);outline-offset:1px}
+.sr2 .hl{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12px;color:var(--mute);flex-wrap:wrap}
+.sr2 .hl span.grad{flex:0 0 120px;height:8px;border-radius:4px;background:linear-gradient(90deg,color-mix(in srgb,var(--g) 12%,#f1f5f9),var(--g))}
+.sr2 .cat{display:grid;grid-template-columns:minmax(60px,110px) minmax(0,1fr) 84px;gap:10px;align-items:center;margin:9px 0;font-size:14px}
+.sr2 .cat span.n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sr2 .cat i{display:block;height:14px;border-radius:0 4px 4px 0;background:var(--g);opacity:.85;min-width:2px}
+.sr2 .cat b{text-align:right;font-variant-numeric:tabular-nums}
+.sr2 table.tp{width:100%}.sr2 table.tp td{white-space:normal}
+.sr2 table.tp tr.go{cursor:pointer}.sr2 table.tp tr.go:hover td{background:#f1f8f4}
+.sr2 table.tp .pb{display:block;height:10px;border-radius:0 4px 4px 0;background:var(--g);opacity:.85;min-width:2px}
+.sr2 .up{color:#166534}.sr2 .down{color:#991b1b}.sr2 .flat{color:var(--mute)}
+.sr2 details.tv{margin-top:10px;font-size:13px}.sr2 details.tv summary{cursor:pointer;color:var(--mute);width:max-content}
+.sr2 details.tv .tbl{margin-top:8px;max-height:320px}
+.sr2 .none{color:var(--mute);font-size:14px;padding:18px 0}
+.sr2 .cust[hidden]{display:none}
+.sr2 .cust form.f{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+.sr2 .cust label.fl{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute);font-weight:600}
+.sr2 .ticks{display:flex;flex-wrap:wrap;gap:8px 18px;margin:10px 0}.sr2 .ticks label{display:flex;gap:6px;align-items:center;font-size:14px}
+.sr-tip{position:fixed;z-index:50;pointer-events:none;background:#0f172a;color:#fff;font-size:12.5px;line-height:1.45;padding:7px 10px;border-radius:8px;box-shadow:0 6px 20px rgba(15,23,42,.25);max-width:260px;white-space:pre-line;opacity:0;transition:opacity .08s}
+.sr-tip.on{opacity:1}
+@media (max-width:1100px){.sr2 .g21,.sr2 .g116{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:1180px){.sr2 .grid.g4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:560px){.sr2 .grid.g4{grid-template-columns:minmax(0,1fr)}.sr2 .g2{grid-template-columns:minmax(0,1fr)}}
+@media print{.side,.top,.noprint,details.tv{display:none!important}.sr2 .card{box-shadow:none;break-inside:avoid}}
+</style>
+{% set t = d.totals %}
+<div class="sr2">
+  <div class="head"><div><h1>{{ "Today's sales" if d.is_today else ('Sales: ' ~ label if d.one_day else 'Sales report') }}</h1>
+    <p class="sub">{{ label }}{% for w in scope_words %} · {{ w }}{% endfor %}{% if start <= d.today <= end %} · updated {{ (d.now.hour % 12) or 12 }}:{{ '%02d'|format(d.now.minute) }} {{ 'am' if d.now.hour < 12 else 'pm' }}{% endif %}</p></div>
+    <div class="actions noprint"><button type="button" class="btn" id="srCust" aria-expanded="false" aria-controls="srCustom">Customise</button><a class="btn" href="{{ url_for('pos.sales_report_csv', kind='summary', **q) }}">Download CSV</a><a class="btn pri" href="{{ url_for('pos.sales_report_pdf', **q) }}">Download PDF</a></div></div>
+
+  <div class="tabs noprint" role="navigation" aria-label="Dates">{% for k, name in quick %}<a href="{{ url_for('pos.sales_report', p=k, **fq) }}" class="{{ 'on' if preset == k }}">{{ name }}</a>{% endfor %}<a href="#" id="srPick" class="{{ 'on' if preset not in quick_keys }}">Pick dates…</a></div>
+
+  <div class="card cust noprint" id="srCustom" hidden>
+    <form method="get" class="f" id="srDates">
+      <input type="hidden" name="p" value="custom">
+      <label class="fl">From<input type="date" name="start" value="{{ start }}" required></label>
+      <label class="fl">To<input type="date" name="end" value="{{ end }}" required></label>
+      {% if branches %}<label class="fl">Branch<select name="branch"><option value="">Every branch</option>{% for bid, bname in branches %}<option value="{{ bid }}"{{ ' selected' if choice.branch == bid }}>{{ bname }}</option>{% endfor %}</select></label>{% endif %}
+      {% if tills|length > 1 %}<label class="fl">Till<select name="till"><option value="">All tills</option>{% for tl_ in tills %}<option value="{{ tl_.id }}"{{ ' selected' if choice.till == tl_.id }}>{{ tl_.name }}</option>{% endfor %}</select></label>{% endif %}
+      <label class="fl">Staff<select name="cashier"><option value="">All staff</option>{% for uid, uname in cashiers %}<option value="{{ uid }}"{{ ' selected' if choice.cashier == uid }}>{{ uname }}</option>{% endfor %}</select></label>
+      <button class="btn pri">Show</button>
+    </form>
+    <form method="post" style="margin-top:14px"><input type="hidden" name="back" value="{{ request.full_path }}">
+      <b style="font-size:14px">Show on this report</b>
+      <div class="ticks">{% for k, name in sections %}<label><input type="checkbox" name="s_{{ k }}" value="1"{{ ' checked' if k in show }}> {{ name }}</label>{% endfor %}</div>
+      <button class="btn sm">Save</button> <span class="muted small">Remembered for you. More detail: <a href="{{ url_for('pos.reports', start=start, end=end) }}">Sales reports</a> · <a href="{{ url_for('pos.promotions_report', start=start, end=end, p='custom') }}">Promotions report</a></span></form>
+  </div>
+
+  {# ---- the four headline figures #}
+  <div class="grid g4">{% for k in d.kpis %}
+    <div class="card kpi" id="k_{{ k.key }}"><div class="lbl">{{ k.label }}</div>
+      <div class="vr"><div class="val">{{ (k.cents|money) if k.money else k.value }}</div>{% if k.change is not none %}<span class="dl {{ 'up' if k.change > 0 else ('down' if k.change < 0 else 'same') }}" title="{{ k.change|abs }}% {{ 'more than' if k.change > 0 else ('less than' if k.change < 0 else 'the same as') }} {{ d.compare.words }}">{{ '▲' if k.change > 0 else ('▼' if k.change < 0 else '') }} {{ k.change|abs }}%</span>{% endif %}</div>
+      <div class="note">{{ k.note }} · last 14 days</div>
+      <div class="spark" data-spark="{{ k.key }}" data-money="{{ 1 if k.money else 0 }}" aria-hidden="true"></div></div>{% endfor %}
+  </div>
+
+  {% set hours_on = 'hours' in show %}{% set pay_on = 'payments' in show %}
+  {% if hours_on or pay_on %}<div class="grid{{ ' g21' if hours_on and pay_on }}">
+    {% if hours_on %}<div class="card" id="secTrend"><div class="ch"><h3>{{ d.trend.title }}</h3><span class="lg"><i class="s"></i>{{ d.trend.cur_name }}<i class="d"></i>{{ d.trend.prev_name }}</span></div>
+      <div class="chart" id="trend" role="img" aria-label="{{ d.trend.title }}: {{ d.trend.cur_name }} against {{ d.trend.prev_name|lower }}"></div>
+      <details class="tv"><summary>Show as a table</summary><div class="tbl"><table><tr><th>{{ 'Hour' if d.trend.kind == 'hour' else 'Day' }}</th><th class="r">{{ d.trend.cur_name }}</th><th class="r">Sales</th><th class="r">{{ d.trend.prev_name }}</th><th class="r">Sales</th></tr>
+        {% for p in d.trend.points %}<tr><td>{{ p.long }}</td><td class="r">{{ '' if p.cur is none else p.cur|money }}</td><td class="r">{{ '' if p.cur is none else p.cur_n }}</td><td class="r">{{ '' if p.prev is none else p.prev|money }}</td><td class="r">{{ '' if p.prev is none else p.prev_n }}</td></tr>{% endfor %}</table></div></details></div>{% endif %}
+    {% if pay_on %}<div class="card" id="secPay"><h3>Payment mix</h3>
+      {% set paid = d.pay|selectattr('cents', 'gt', 0)|list %}
+      {% if d.pay %}<div class="paybar" role="img" aria-label="How people paid">{% for m in paid %}<span data-tip="{{ m.name }}: {{ m.cents|money }} ({{ m.share }}%)" style="flex:{{ m.cents }};background:{{ m.colour }};border-radius:{{ '4px' if paid|length == 1 else ('4px 0 0 4px' if loop.first else ('0 4px 4px 0' if loop.last else '0')) }}"></span>{% endfor %}</div>
+        {% for m in d.pay %}<div class="payrow" data-tip="{{ m.name }}: {{ m.cents|money }} ({{ m.share }}%)"><span class="sw" style="background:{{ m.colour }}"></span><span>{{ m.name }}</span><span class="muted">{{ m.share }}%</span><b>{{ m.cents|money }}</b></div>{% endfor %}
+        {% if d.pay_note %}<p class="pnote">{{ d.pay_note }}</p>{% else %}<div style="height:18px"></div>{% endif %}
+      {% else %}<p class="none">No payments{{ ' yet today' if d.is_today }}.</p>{% endif %}
+      <h3 style="margin:0 0 6px">{{ 'Also today' if d.is_today else 'Also in these dates' }}</h3>
+      <div class="tbl"><table>{% if tl.has_tax %}<tr><td>{{ tl.tax }} collected</td><td class="r" id="alsoTax">{{ fig.tax.net|money }}</td></tr>{% endif %}
+        <tr><td>Refunds ({{ t.refunds }})</td><td class="r">{{ t.refund_total|money }}</td></tr>
+        {% if d.tips %}<tr><td>Tips</td><td class="r">{{ d.tips|money }}</td></tr>{% endif %}
+        {% if t.voids %}<tr><td>Voided ({{ t.voids }})</td><td class="r">{{ t.void_total|money }}</td></tr>{% endif %}</table></div></div>{% endif %}
+  </div>{% endif %}
+
+  {% set days_on = 'days' in show %}{% set heat_on = 'heat' in show %}
+  {% if days_on or heat_on %}<div class="grid{{ ' g2' if days_on and heat_on }}">
+    {% if days_on %}<div class="card" id="secDays"><h3 style="margin:0 0 4px">Last 14 days</h3>
+      <div class="chart" id="days14" role="img" aria-label="Sales for the 14 days to {{ d.last14[-1].long }}"></div>
+      <details class="tv"><summary>Show as a table</summary><div class="tbl"><table><tr><th>Day</th><th class="r">Sales</th><th class="r">Number</th></tr>
+        {% for x in d.last14 %}<tr><td>{{ x.long }}</td><td class="r">{{ x.net|money }}</td><td class="r">{{ x.count }}</td></tr>{% endfor %}</table></div></details></div>{% endif %}
+    {% if heat_on %}<div class="card" id="secHeat"><h3 style="margin:0 0 12px">Busiest times <span class="sub2">· last {{ d.heat.weeks }} weeks</span></h3>
+      {% set hx = d.heat %}
+      <div class="heat" style="grid-template-columns:36px repeat({{ hx.hours|length }},minmax(0,1fr))" role="img" aria-label="Sales by weekday and hour, last {{ hx.weeks }} weeks"><div></div>{% for h in hx.hours %}<div style="text-align:center">{{ (h % 12) or 12 }}</div>{% endfor %}
+        {% for r in hx.rows %}<div style="align-self:center">{{ r.day }}</div>{% for c in r.cells %}<div class="c" tabindex="-1" data-tip="{{ r.name }}s {{ ((c.h % 12) or 12) }}–{{ (((c.h + 1) % 12) or 12) }}{{ 'am' if c.h + 1 < 12 else 'pm' }}&#10;{{ c.cents|money }} from {{ c.count }} sale{{ '' if c.count == 1 else 's' }} over {{ hx.weeks }} weeks" style="background:{{ 'color-mix(in srgb, #0f7b4b ' ~ ((12 + c.level * 88)|round|int) ~ '%, #f1f5f9)' if c.count else '#f1f5f9' }}"></div>{% endfor %}{% endfor %}</div>
+      <div class="hl">Quiet <span class="grad"></span> Busy{% if hx.best %} · {{ hx.best.day }} {{ (hx.best.h % 12) or 12 }}–{{ ((hx.best.h + 1) % 12) or 12 }} is your busiest hour{% endif %}</div>
+      <details class="tv"><summary>Show as a table</summary><div class="tbl"><table><tr><th></th>{% for h in hx.hours %}<th class="r">{{ (h % 12) or 12 }}{{ 'am' if h < 12 else 'pm' }}</th>{% endfor %}</tr>
+        {% for r in hx.rows %}<tr><td>{{ r.day }}</td>{% for c in r.cells %}<td class="r">{{ c.cents|money if c.count else '' }}</td>{% endfor %}</tr>{% endfor %}</table></div></details></div>{% endif %}
+  </div>{% endif %}
+
+  {% set cat_on = 'categories' in show or 'promotions' in show %}{% set prod_on = 'products' in show %}
+  {% if cat_on or prod_on %}<div class="grid{{ ' g116' if cat_on and prod_on }}">
+    {% if cat_on %}<div class="card" id="secCats">
+      {% if 'categories' in show %}<h3>Sales by category</h3>
+        {% if d.cats %}{% set cmx = d.cats[0].cents %}{% for c in d.cats %}<div class="cat" data-tip="{{ c.name }}: {{ c.cents|money }} ({{ c.share }}% of sales)"><span class="n">{{ c.name }}</span><span><i style="width:{{ (c.cents / cmx * 100)|round(1) if cmx > 0 else 0 }}%"></i></span><b>{{ c.cents|money }}</b></div>{% endfor %}
+        <details class="tv"><summary>Show as a table</summary><div class="tbl"><table><tr><th>Category</th><th class="r">Sales</th><th class="r">Share</th></tr>{% for c in d.cats %}<tr><td>{{ c.name }}</td><td class="r">{{ c.cents|money }}</td><td class="r">{{ c.share }}%</td></tr>{% endfor %}</table></div></details>
+        {% else %}<p class="none">Nothing sold{{ ' yet today' if d.is_today }}.</p>{% endif %}{% endif %}
+      {% if 'promotions' in show %}<h3 style="margin:20px 0 6px" id="secPromos">{{ 'Promotions today' if d.is_today else 'Promotions' }}</h3>
+        {% if d.promo.rows %}<div class="tbl"><table>{% for r in d.promo.rows %}<tr><td>{{ r.name }}</td><td class="r">{{ r.sales }} use{{ '' if r.sales == 1 else 's' }}</td><td class="r">−{{ r.discount|money }}</td></tr>{% endfor %}</table></div>
+        {% else %}<p class="none" style="padding:6px 0">No promotions used.</p>{% endif %}{% endif %}</div>{% endif %}
+    {% if prod_on %}<div class="card" id="secProducts"><h3 style="margin:0 0 8px">Top products <span class="sub2">· tap a row to see its sales</span></h3>
+      {% if d.products %}{% set pmx = d.products|map(attribute='cents')|max %}<div class="tbl"><table class="tp"><tr><th>Product</th><th></th><th class="r">Qty</th><th class="r">Sales</th><th class="r">vs {{ d.compare.short }}</th></tr>
+        {% for p in d.products %}<tr{% if p.item_id %} class="go" tabindex="0" data-href="{{ drill_url('items', start=start, end=end, p='custom', item=p.item_id, till=choice.till, user=choice.cashier, loc=choice.branch) }}"{% endif %}><td><b>{{ p.name }}</b><div class="muted" style="font-size:12px">{{ p.category }}</div></td><td style="width:38%"><span class="pb" style="width:{{ (p.cents / pmx * 100)|round(1) if pmx > 0 else 0 }}%" data-tip="{{ p.name }}: {{ p.cents|money }}, {{ '%g'|format(p.qty) }} sold"></span></td><td class="r">{{ '%g'|format(p.qty) }}</td><td class="r" style="font-weight:600">{{ p.cents|money }}</td>
+          <td class="r {{ 'flat' if p.delta is none or p.delta == 0 else ('up' if p.delta > 0 else 'down') }}" style="font-size:13px">{% if p.delta is none or p.delta == 0 %}–{% else %}{{ '▲' if p.delta > 0 else '▼' }} {{ '%g'|format(p.delta|abs) }}{% endif %}</td></tr>{% endfor %}</table></div>
+      {% else %}<p class="none">Nothing sold{{ ' yet today' if d.is_today }}.</p>{% endif %}</div>{% endif %}
+  </div>{% endif %}
+</div>
+<div class="sr-tip" id="srTip" role="tooltip"></div>
+<script type="application/json" id="srData">{{ chart|tojson }}</script>
+<script>
+(function(){
+const D=JSON.parse(document.getElementById('srData').textContent), fmt={{ money_js() }};
+const G='#0f7b4b', MUTE='#64748b', LINE='#e5e8ee', INK='#0f172a', DASH='#94a3b8', NS='http://www.w3.org/2000/svg';
+const whole=c=>fmt(Math.round(c/100)*100).replace(/[.,]00(?=\D*$)/,'');
+const short=c=>{const v=c/100; if(Math.abs(v)<1000) return whole(c); const k=(v/1000); return fmt(100).replace(/[\d.,\s]+/, (k%1?k.toFixed(1):k.toFixed(0))+'k');};
+const esc=s=>String(s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
+// ---- the tooltip: anything with data-tip, and the charts' hover columns
+const tip=document.getElementById('srTip');
+function showTip(text,x,y){tip.textContent=text;tip.classList.add('on');const r=tip.getBoundingClientRect();let L=x+14,T=y+14;if(L+r.width>innerWidth-8)L=x-r.width-14;if(T+r.height>innerHeight-8)T=y-r.height-14;tip.style.left=Math.max(8,L)+'px';tip.style.top=Math.max(8,T)+'px';}
+function hideTip(){tip.classList.remove('on');}
+document.addEventListener('mousemove',e=>{const el=e.target.closest&&e.target.closest('[data-tip]');if(el)showTip(el.getAttribute('data-tip'),e.clientX,e.clientY);else if(!e.target.closest||!e.target.closest('svg[data-hover]'))hideTip();});
+document.addEventListener('scroll',hideTip,{passive:true});
+// ---- nice axis: 0 and three steps of 1, 2, 2.5 or 5 x 10^n
+function ticks(max){if(!(max>=3000))max=3000;/* amounts are in cents: little or no sales yet shows $0 to $30, not "$0, $1, $1, $2" */const raw=max/3,p=Math.pow(10,Math.floor(Math.log10(raw)));const st=[1,2,2.5,5,10].map(m=>m*p).find(s=>s>=raw);return [0,st,st*2,st*3];}
+// ---- labels never overlap: each is placed at the first of its spots that's free, or not at all
+function placer(W){const boxes=[];return function(cands){for(const c of cands){const w=c.text.length*6.7+4,h=14;let x0=c.anchor==='middle'?c.x-w/2:c.anchor==='end'?c.x-w:c.x;if(x0<0||x0+w>W)continue;const b=[x0,c.y-11,x0+w,c.y-11+h];if(boxes.some(o=>!(b[2]<o[0]||b[0]>o[2]||b[3]<o[1]||b[1]>o[3])))continue;boxes.push(b);return c;}return null;};}
+function lbl(c,extra,size){return `<text x="${c.x.toFixed(1)}" y="${c.y.toFixed(1)}" text-anchor="${c.anchor||'start'}" font-size="${size||12}" ${extra||''}>${esc(c.text)}</text>`;}
+// ---- the sparklines under each headline figure
+function spark(el){const vals=D.spark[el.dataset.spark]||[];const w=Math.max(el.clientWidth,60),h=40;if(vals.length<2){el.innerHTML='';return;}
+  const mx=Math.max(...vals),mn=Math.min(...vals);const pts=vals.map((v,i)=>[i*(w-4)/(vals.length-1)+2,h-4-(v-mn)/(mx-mn||1)*(h-8)]);const d=pts.map((q,i)=>(i?'L':'M')+q[0].toFixed(1)+' '+q[1].toFixed(1)).join(' ');const l=pts[pts.length-1];
+  el.innerHTML=`<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" data-hover="1"><path d="${d} L ${l[0]} ${h} L 2 ${h} Z" fill="${G}" opacity=".10"/><path d="${d}" fill="none" stroke="${G}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${l[0]}" cy="${l[1]}" r="3.5" fill="${G}" stroke="#fff" stroke-width="2"/></svg>`;
+  const money=el.dataset.money==='1';el.onmousemove=e=>{const r=el.getBoundingClientRect();const i=Math.max(0,Math.min(vals.length-1,Math.round((e.clientX-r.left-2)/(w-4)*(vals.length-1))));const day=D.last14[i];showTip(`${day.long}: ${money?fmt(vals[i]):vals[i]}`,e.clientX,e.clientY);};el.onmouseleave=hideTip;}
+// ---- sales by hour (or by day): this period's area and line against the last one, dashed
+function trend(el){const T=D.trend,P=T.points,W=Math.max(el.clientWidth,280),Ht=W<520?280:370,m={l:48,r:W<520?14:70,t:22,b:30},iw=W-m.l-m.r,ih=Ht-m.t-m.b;
+  const cur=P.map(p=>p.cur),prev=P.map(p=>p.prev);const mx=Math.max(1,...cur.filter(v=>v!=null),...prev.filter(v=>v!=null));const tk=ticks(mx),top=tk[3];
+  const n=P.length,x=i=>m.l+(n>1?i*iw/(n-1):iw/2),y=v=>m.t+ih-Math.max(v,0)/top*ih;
+  const path=a=>{let s='',on=false;a.forEach((v,i)=>{if(v==null){on=false;return;}s+=(on?'L':'M')+x(i).toFixed(1)+' '+y(v).toFixed(1);on=true;});return s;};
+  let last=-1;cur.forEach((v,i)=>{if(v!=null)last=i;});
+  const place=placer(W);let s=`<svg width="${W}" height="${Ht}" viewBox="0 0 ${W} ${Ht}" data-hover="1">`;
+  tk.forEach(v=>{s+=`<line x1="${m.l}" x2="${m.l+iw}" y1="${y(v)}" y2="${y(v)}" stroke="${LINE}"/><text x="${m.l-8}" y="${y(v)+4}" text-anchor="end" font-size="12" fill="${MUTE}">${esc(short(v))}</text>`;});
+  const every=Math.max(1,Math.ceil(n/Math.max(2,Math.floor(iw/44))));P.forEach((p,i)=>{if(i%every===0||i===n-1&&n<=12)s+=`<text x="${x(i)}" y="${Ht-8}" text-anchor="middle" font-size="12" fill="${MUTE}">${esc(p.axis)}</text>`;});
+  if(last>=0){s+=`<path d="${path(cur)} L ${x(last)} ${y(0)} L ${x(cur.findIndex(v=>v!=null))} ${y(0)} Z" fill="${G}" opacity=".12"/>`;}
+  if(prev.some(v=>v!=null))s+=`<path d="${path(prev)}" fill="none" stroke="${DASH}" stroke-width="2" stroke-dasharray="5 5"/>`;
+  if(last>=0)s+=`<path d="${path(cur)}" fill="none" stroke="${G}" stroke-width="2.5" stroke-linejoin="round"/>`;
+  let pk=-1;cur.forEach((v,i)=>{if(v!=null&&v>0&&(pk<0||v>cur[pk]))pk=i;});
+  if(n<=40)cur.forEach((v,i)=>{if(v!=null)s+=`<circle cx="${x(i)}" cy="${y(v)}" r="${i===pk?5:3}" fill="${G}" stroke="#fff" stroke-width="2"/>`;});
+  let labels='';
+  if(T.now!=null){const nx=Math.min(m.l+T.now*iw/Math.max(n-1,1),m.l+iw);{labels+=`<line x1="${nx}" x2="${nx}" y1="${m.t}" y2="${m.t+ih}" stroke="${INK}" stroke-width="1" opacity=".35"/>`;const c=place([{x:nx+6,y:m.t+12,text:T.now_label},{x:nx-6,y:m.t+12,text:T.now_label,anchor:'end'},{x:nx+6,y:m.t+ih-6,text:T.now_label}]);if(c)labels+=lbl(c,`fill="${MUTE}"`);}}
+  if(pk>=0){const word=T.kind==='hour'?((P[pk].h>=11&&P[pk].h<=13)?'lunch peak':'busiest hour'):'best day';const t=whole(cur[pk])+' '+word,px=x(pk),py=y(cur[pk]);const c=place([{x:px,y:Math.max(py-12,m.t+2),text:t,anchor:'middle'},{x:px+10,y:py+4,text:t},{x:px-10,y:py+4,text:t,anchor:'end'},{x:px,y:py+20,text:t,anchor:'middle'}]);if(c)labels+=lbl(c,`font-weight="700" fill="${INK}"`);}
+  if(last>=0&&last!==pk&&T.now!=null){const lx=x(last),ly=y(cur[last]),t=T.cur_name+' so far';const c=place([{x:lx+8,y:ly-8,text:t},{x:lx-8,y:ly-10,text:t,anchor:'end'},{x:lx+8,y:ly+16,text:t}]);if(c)labels+=lbl(c,`font-weight="700" fill="${G}"`);}
+  let lp=-1;prev.forEach((v,i)=>{if(v!=null)lp=i;});if(lp>=0&&W>=520){const c=place([{x:x(lp)+8,y:y(prev[lp])+4,text:T.prev_short},{x:x(lp)+8,y:y(prev[lp])+18,text:T.prev_short},{x:x(lp)+8,y:y(prev[lp])-10,text:T.prev_short}]);if(c)labels+=lbl(c,`fill="${MUTE}"`);}
+  s+=labels+`<line id="trGuide" x1="0" x2="0" y1="${m.t}" y2="${m.t+ih}" stroke="${INK}" stroke-width="1" opacity="0" stroke-dasharray="2 3"/></svg>`;
+  el.innerHTML=s;const svg=el.firstChild,guide=svg.querySelector('#trGuide');
+  svg.onmousemove=e=>{const r=svg.getBoundingClientRect();const i=Math.max(0,Math.min(n-1,Math.round((e.clientX-r.left-m.l)/(iw/Math.max(n-1,1)))));const p=P[i];guide.setAttribute('x1',x(i));guide.setAttribute('x2',x(i));guide.setAttribute('opacity','.4');
+    const a=p.cur==null?(T.now!=null?'not yet':'—'):`${fmt(p.cur)} (${p.cur_n} sale${p.cur_n===1?'':'s'})`,b=p.prev==null?'—':`${fmt(p.prev)} (${p.prev_n} sale${p.prev_n===1?'':'s'})`;
+    showTip(`${p.long}\n${T.cur_name}: ${a}\n${T.prev_name}${p.prev_label?' ('+p.prev_label+')':''}: ${b}`,e.clientX,e.clientY);};
+  svg.onmouseleave=()=>{guide.setAttribute('opacity','0');hideTip();};}
+// ---- the last 14 days: rounded bars, the last one solid
+function days14(el){const A=D.last14,W=Math.max(el.clientWidth,260),Ht=230,m={l:44,r:8,t:22,b:30},iw=W-m.l-m.r,ih=Ht-m.t-m.b;if(!A.length){el.innerHTML='';return;}
+  const tk=ticks(Math.max(1,...A.map(a=>a.net))),top=tk[3],bw=iw/A.length,y=v=>m.t+ih-Math.max(v,0)/top*ih;const place=placer(W);
+  let s=`<svg width="${W}" height="${Ht}" viewBox="0 0 ${W} ${Ht}">`;tk.forEach(v=>{s+=`<line x1="${m.l}" x2="${m.l+iw}" y1="${y(v)}" y2="${y(v)}" stroke="${LINE}"/><text x="${m.l-6}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="${MUTE}">${esc(short(v))}</text>`;});
+  const gap=Math.min(6,bw*.25),every=bw<26?2:1;let labels='';
+  A.forEach((a,i)=>{const last=i===A.length-1,x0=m.l+i*bw+gap/2,w=bw-gap,yy=y(a.net),r=Math.min(4,w/2,Math.max(0,m.t+ih-yy));
+    s+=`<path data-tip="${esc(a.long)}: ${esc(fmt(a.net))}\n${a.count} sale${a.count===1?'':'s'}" d="M${x0} ${m.t+ih} V${yy+r} q0 -${r} ${r} -${r} h${Math.max(w-2*r,0)} q${r} 0 ${r} ${r} V${m.t+ih} Z" fill="${G}" opacity="${last?1:.35}"/>`;
+    if((A.length-1-i)%every===0)s+=`<text x="${x0+w/2}" y="${Ht-10}" text-anchor="middle" font-size="11" fill="${last?INK:MUTE}" font-weight="${last?700:400}">${esc(a.label)}</text>`;});
+  const li=A.length-1,lx=m.l+li*bw+bw/2;if(A[li].net>0){const c=place([{x:lx,y:y(A[li].net)-6,text:whole(A[li].net),anchor:'middle'},{x:lx,y:y(A[li].net)-6,text:whole(A[li].net),anchor:'end'}]);if(c)labels+=lbl(c,`font-weight="700" fill="${INK}"`);}
+  const bi=D.best14;if(bi!=null&&bi!==li&&A[bi].net>0){const bx=m.l+bi*bw+bw/2,t='best: '+A[bi].label+' '+whole(A[bi].net);const c=place([{x:bx,y:y(A[bi].net)-6,text:t,anchor:'middle'},{x:bx,y:y(A[bi].net)-6,text:t},{x:bx,y:y(A[bi].net)-6,text:t,anchor:'end'},{x:bx,y:m.t-8,text:t,anchor:'middle'}]);if(c)labels+=lbl(c,`fill="${MUTE}"`,11);}
+  el.innerHTML=s+labels+'</svg>';}
+function draw(){document.querySelectorAll('[data-spark]').forEach(spark);const t=document.getElementById('trend');if(t)trend(t);const d=document.getElementById('days14');if(d)days14(d);}
+draw();let rt;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(draw,120);});
+// ---- rows that open their sales, Customise and Pick dates
+document.querySelectorAll('tr[data-href]').forEach(r=>{r.onclick=()=>location=r.dataset.href;r.onkeydown=e=>{if(e.key==='Enter')location=r.dataset.href;};});
+const cu=document.getElementById('srCustom'),cb=document.getElementById('srCust');function toggle(open){cu.hidden=!open;cb.setAttribute('aria-expanded',open?'true':'false');}
+cb.onclick=()=>toggle(cu.hidden);document.getElementById('srPick').onclick=e=>{e.preventDefault();toggle(true);cu.querySelector('input[type=date]').focus();};
+})();
+</script>
+{% endblock %}

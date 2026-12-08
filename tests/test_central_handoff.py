@@ -130,3 +130,16 @@ def test_the_token_is_taken_out_of_the_environment_and_opens_the_window_there():
     assert first_path("pos", "abc123") == "/account/handoff?t=abc123&next=%2Fpos%2F"
     assert first_path("", "abc123") == "/account/handoff?t=abc123"
     assert first_path("pos", "") == "/pos/" and first_path(None, "") == ""
+
+
+def test_someone_already_signed_in_is_never_signed_out_by_a_hand_off_that_fails(tmp_path, monkeypatch):
+    """The packaged-program check visits every screen while signed in, /account/handoff included: a missing or wrong
+    hand-off must leave a signed-in person signed in (it used to send them to the sign-in screen)."""
+    app = _setup(tmp_path, monkeypatch)
+    c = app.test_client()
+    assert c.get("/account/handoff", query_string={"t": _give(tmp_path), "next": "/pos/"}, environ_base=LOCAL).status_code == 302
+    assert _signed_in(c)
+    for args in ({}, {"t": "wrong", "next": "/pos/"}, {"next": "//evil.test/"}):
+        r = c.get("/account/handoff", query_string=args, environ_base=LOCAL)
+        assert r.status_code == 302 and "/login" not in r.headers["Location"] and "evil" not in r.headers["Location"]
+        assert _signed_in(c)

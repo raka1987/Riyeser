@@ -288,7 +288,7 @@ def test_promotions_screen_make_change_turn_off_remove(shop):
         ("amount", 100, "category", "Drinks", [0, 1, 2, 3, 4])
     # change it, turn it off, remove it
     edit = c.get(f"/pos/promotions?edit={hh['id']}").get_data(as_text=True)
-    assert "Change Happy hour" in edit and 'value="1.00"' in edit
+    assert "<h1>Happy hour</h1>" in edit and 'value="1.00"' in edit    # the editor is headed with its name
     promo(c, id=hh["id"], name="Happier hour", kind="amount", value="1.50", scope="category", category="Drinks")
     assert q(shop, "SELECT name, value, days FROM pos_promotions WHERE id=?", hh["id"])[0][:] == ("Happier hour", 150, None)
     r = c.post("/pos/promotions", data={"what": "off", "id": wel["id"]}, follow_redirects=True).get_data(as_text=True)

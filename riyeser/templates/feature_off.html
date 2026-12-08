@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% block title %}{{ 'Bookings is turned off' if why == 'bookings' else 'Not available yet' }}{% endblock %}
+{% block content %}
+<div class="card" style="max-width:640px">
+{% if why == 'bookings' %}
+  <h1>Bookings is turned off</h1>
+  <p>This business has Bookings turned off, so its calendar, bookings and "From Bookings" are hidden. Nothing has been deleted: turning it back on brings everything back as it was.</p>
+  {% if can('setup', 3) %}<a class="btn pri" href="{{ url_for('settings.general') }}#features">Turn it on in Settings</a>
+  {% else %}<p class="muted">Ask an administrator to turn it on in <b>Settings → General settings</b>.</p>{% endif %}
+{% else %}
+  <h1>Not available yet</h1>
+  <p>Online orders &amp; bookings from your website aren't available at the moment. We're improving them and will bring them back. Nothing has been deleted.</p>
+  <p class="muted">Online connections (sync between your PCs, branches and Link to a shop) still work as before.</p>
+{% endif %}
+</div>
+{% endblock %}

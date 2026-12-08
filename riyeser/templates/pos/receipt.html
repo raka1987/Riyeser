@@ -4,13 +4,14 @@
 @media print{.r{margin:0 0 0 {{ lc.left }};padding-left:0;padding-right:0}}
 h1{font-size:16px;text-align:center;margin:0}.c{text-align:center}hr{border:0;border-top:1px dashed #000;margin:8px 0}
 table{width:100%;border-collapse:collapse}td{padding:2px 0;vertical-align:top}td.n{text-align:right;white-space:nowrap}.t td{font-weight:bold;font-size:15px}
-@media print{.np{display:none}@page{size:{{ lc.page_mm }}mm auto;margin:0}}.rbc svg{max-width:100%;height:auto}</style><script src="{{ url_for('static', filename='print_page.js') }}"></script></head>
+@media print{.np{display:none}@page{size:{{ lc.page_mm }}mm auto;margin:0}}.rbc svg{max-width:100%;height:auto}</style>{% if rd_class is defined and rd_class %}<style>.rd-compact td{padding:0}.rd-compact hr{margin:4px 0}.rd-compact h1{font-size:14px}.rd-bold .t td{font-size:20px}.rd-bold h1{font-size:19px}</style>{% endif %}<script src="{{ url_for('static', filename='print_page.js') }}"></script></head>
 {#- The business details & branding (business_brand(), via pos_print.receipt_brand and brand_logo) with the till's
     print layout (paper width, offsets, logo size) and the receipt settings (what shows, logo on/off). -#}
-<body data-home="{{ url_for('pos.register') }}"{% if not preview %} onload="setTimeout(()=>window.print(),300)"{% endif %}><div class="r{{ ' p58' if lc.page_mm == 58 }}">
-{% if show_logo %}<img class="rb-logo{{ ' grey' if business_brand().logo_mono_is_greyscale }}" src="{{ logo_url }}" alt="{{ name }}">{% endif %}
+{% set rd = rd if rd is defined and rd else {'title': '', 'show_barcode': True, 'show_served_by': True, 'show_customer': True} %}<body data-home="{{ url_for('pos.register') }}"{% if not preview %} onload="setTimeout(()=>window.print(),300)"{% endif %}><div class="r{{ ' p58' if lc.page_mm == 58 }}{{ rd_class if rd_class is defined }}">
+{% if rd_top is defined and rd_top %}<div class="c">{{ rd_top|join('<br>'|safe) }}</div>
+{% endif %}{% if show_logo %}<img class="rb-logo{{ ' grey' if business_brand().logo_mono_is_greyscale }}" src="{{ logo_url }}" alt="{{ name }}">{% endif %}
 {% if name %}<h1>{{ name }}</h1>{% endif %}<div class="c">{{ header|join('<br>'|safe) }}</div>
-<hr><div class="c"><b>{{ tl.invoice|upper }}</b><br>{{ s.number }} · {{ s.created_at }}{% if s.voided %}<br><b>*** VOIDED ***</b>{% endif %}</div><hr>
+<hr><div class="c"><b>{{ (rd.title or tl.invoice)|upper }}</b><br>{{ s.number }} · {{ s.created_at }}{% if s.voided %}<br><b>*** VOIDED ***</b>{% endif %}</div><hr>
 <table>{% for l in lines %}<tr><td colspan="2">{{ l.description }}</td></tr>
 {#- An item with a promotion shows at its full price, then what the promotion took off (by name), so the receipt
     adds up to the total. A cashier's own discount shows as its % with the price already reduced, as before. -#}
@@ -37,7 +38,8 @@ table{width:100%;border-collapse:collapse}td{padding:2px 0;vertical-align:top}td
 {% endif %}{% endif %}{% else %}{% if s.total %}<tr><td>{{ methods[s.method] or ('Paid online' if s.method == 'online' else s.method) }}</td><td class="n">{{ s.tendered|money }}</td></tr>
 {% if s.method == 'cash' %}<tr><td>Change</td><td class="n">{{ s.change_given|money }}</td></tr>{% endif %}{% endif %}{% endfor %}</table>
 {% for t in tenders if t.receipt %}<hr><div style="white-space:pre-wrap;font-size:12px">{{ t.receipt|join('\n') }}</div>{% endfor %}
-<hr><div class="c">{% if s.cname != 'Walk-in Customer' %}Customer: {{ s.cname }}<br>{% endif %}Served by {{ s.full_name or s.username }}{% for f in footer %}<br>{% if f == 'Powered by Riyeser · riyeser.com' %}<span class="pw">Powered by <img src="{{ url_for('static', filename='logo-wordmark.svg') }}" alt="Riyeser" style="height:11px;vertical-align:-2px"> · riyeser.com</span>{% else %}{{ f }}{% endif %}{% endfor %}</div>
-<div class="c rbc" style="margin-top:8px">{{ receipt_barcode(s.number) }}<div style="font-size:11px;letter-spacing:1px">{{ s.number }}</div></div>
+<hr><div class="c">{% if s.cname != 'Walk-in Customer' and rd.show_customer %}Customer: {{ s.cname }}<br>{% endif %}{% if rd.show_served_by %}Served by {{ s.full_name or s.username }}{% endif %}{% for f in footer %}<br>{% if f == 'Powered by Riyeser · riyeser.com' %}<span class="pw">Powered by <img src="{{ url_for('static', filename='logo-wordmark.svg') }}" alt="Riyeser" style="height:11px;vertical-align:-2px"> · riyeser.com</span>{% else %}{{ f }}{% endif %}{% endfor %}</div>
+{% if rd.show_barcode %}<div class="c rbc" style="margin-top:8px">{{ receipt_barcode(s.number) }}<div style="font-size:11px;letter-spacing:1px">{{ s.number }}</div></div>{% endif %}{% if rd_end is defined and rd_end %}
+<div class="c" style="margin-top:6px;font-size:11px">{{ rd_end|join('<br>'|safe) }}</div>{% endif %}
 {% if not preview %}<p class="c np"><button onclick="print()">Print</button>
 {% if request.args.back %}<a href="{{ url_for('pos.register') }}"><button>New sale</button></a>{% else %}<button onclick="riyeserClose()">Close</button>{% endif %}</p>{% endif %}</div></body></html>

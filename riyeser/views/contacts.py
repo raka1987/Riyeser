@@ -196,7 +196,9 @@ def statement(cid):
         name = pdfmod.safe_name(f"Statement {c['name']} {end}") + ".pdf"
         return Response(pdfmod.statement_pdf(db, cid, start, end), mimetype="application/pdf",
                         headers={"Content-Disposition": f'attachment; filename="{name}"'})
-    return render_template("contacts/statement.html", st=build(db, cid, start, end), c=c,
+    from ..doc_design import design as _dd   # Settings, Document design: the statement's header and end of page
+    sd = _dd(db, "statement", db.execute("SELECT * FROM company WHERE id=1").fetchone())
+    return render_template("contacts/statement.html", st=build(db, cid, start, end), c=c, sd=sd,
                            how_to_pay=payment_details(db.execute("SELECT * FROM company WHERE id=1").fetchone()))
 
 
@@ -247,7 +249,8 @@ def statements_all():
     if request.args.get("pdf"):
         from flask import Response
         from .. import pdf as pdfmod
-        doc = pdfmod._PDF(pdfmod._company(db), db)
+        co = pdfmod._company(db)   # customers' statements: Settings, Document design
+        doc = pdfmod._PDF(co, db, design=pdfmod._design(db, "statement", co), kind="statement")
         for c in people:
             pdfmod.statement_pdf(db, c["id"], start, end, pdf=doc)
         if not people:
@@ -270,6 +273,9 @@ def import_csv(kind):
         abort(404)
     db = get_db()
     if request.method == "GET":
+        if request.args.get("template"):
+            from .. import csv_templates
+            return csv_templates.response(kind + "s")
         return render_template("contacts/import.html", kind=kind, rows=None, fields=T.FIELDS)
     f = request.files.get("file")
     text = request.form.get("csv_text") or ""

@@ -1003,6 +1003,9 @@ def price_list():
     """Supplier price list (CSV): update material rates (and costs) in your templates by matching names or stock codes."""
     db = get_db()
     if request.method == "GET":
+        if request.args.get("template"):
+            from .. import csv_templates
+            return csv_templates.response("price_list")
         return render_template("estimate/price_list.html", result=None)
     f = request.files.get("file")
     if not f or not f.filename:

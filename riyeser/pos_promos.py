@@ -30,7 +30,12 @@ from .db import round_cents
 
 KINDS = {"percent": "Percentage off", "amount": "Amount off", "fixed": "Fixed price"}
 QTY_MODES = {"": "Any quantity", "all": "When they buy at least", "next": "Buy some, get some"}
-SCOPES = {"sale": "The whole sale", "category": "A category", "item": "One product"}
+SCOPES = {"sale": "The whole sale", "category": "A category", "item": "One product",
+          "list": "Chosen categories and products"}
+# A promotion's targets (owner, 8 Dec 2026: "select a category then the items, and add more"): any number of
+# categories ("category", its name: a main category covers its sub-categories) and products ("item", its id: a product
+# with variants covers all of them), kept in pos_promo_targets. Promotions made before then have one target in their
+# category or item_id column, which reads the same way.
 DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
 
@@ -42,9 +47,48 @@ def days_of(p):
     return sorted({int(x) for x in v if str(x).isdigit() and 0 <= int(x) <= 6})
 
 
-def as_json(p):
-    """A promotion as the till's script needs it."""
-    return dict(id=p["id"], name=p["name"], kind=p["kind"], value=p["value"], scope=p["scope"],
+def legacy_targets(p):
+    """The one target of a promotion made before pos_promo_targets (its category or item_id column)."""
+    if p["scope"] == "category" and p["category"]:
+        return [dict(k="category", v=p["category"])]
+    if p["scope"] == "item" and p["item_id"]:
+        return [dict(k="item", v=p["item_id"])]
+    return []
+
+
+def targets_of(db, ids=None):
+    """{promotion id: [{k: "category"|"item", v: name or item id}]} from pos_promo_targets."""
+    out = {}
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pos_promo_targets'").fetchone():
+        return out
+    q, args = "SELECT promo_id, kind, value FROM pos_promo_targets", []
+    if ids is not None:
+        ids = list(ids)
+        if not ids:
+            return out
+        q += " WHERE promo_id IN (%s)" % ",".join("?" * len(ids))
+        args = ids
+    for r in db.execute(q + " ORDER BY id", args):
+        v = int(r["value"]) if r["kind"] == "item" and str(r["value"]).isdigit() else r["value"]
+        out.setdefault(r["promo_id"], []).append(dict(k=r["kind"], v=v))
+    return out
+
+
+def save_targets(db, pid, targets):
+    """Replace a promotion's targets. targets: [(kind, value)]."""
+    db.execute("DELETE FROM pos_promo_targets WHERE promo_id=?", (pid,))
+    db.executemany("INSERT INTO pos_promo_targets (promo_id, kind, value) VALUES (?,?,?)",
+                   [(pid, k, str(v)) for k, v in targets])
+
+
+def as_json(p, targets=None):
+    """A promotion as the till's script needs it. targets: its rows in pos_promo_targets (None or empty: the one in
+    its category or item_id column, as before)."""
+    if p["scope"] == "sale":
+        tg = []
+    else:
+        tg = targets or legacy_targets(p)
+    return dict(id=p["id"], name=p["name"], kind=p["kind"], value=p["value"], scope=p["scope"], targets=tg,
                 category=p["category"], item_id=p["item_id"], start=p["start_date"], end=p["end_date"],
                 days=days_of(p), time_from=p["time_from"], time_to=p["time_to"],
                 code=(p["code"] or "").strip().upper() or None,
@@ -77,7 +121,9 @@ def offer_text(p):
 
 
 def active_promotions(db):
-    return [as_json(p) for p in db.execute("SELECT * FROM pos_promotions WHERE active=1 ORDER BY id")]
+    rows = db.execute("SELECT * FROM pos_promotions WHERE active=1 ORDER BY id").fetchall()
+    tg = targets_of(db, [r["id"] for r in rows])
+    return [as_json(p, tg.get(p["id"])) for p in rows]
 
 
 def is_on(p, now=None, codes=()):
@@ -130,7 +176,16 @@ def when_text(p):
     return ", ".join(bits) or "Always"
 
 
+def _target_fits(t, line):
+    if t["k"] == "item":
+        return t["v"] in (line["item_id"], line.get("parent_id"))
+    return bool(t["v"]) and str(t["v"]).lower() in ((line.get("category") or "").lower(),
+                                                    (line.get("category_parent") or "").lower())
+
+
 def _fits(p, line):
+    if p["scope"] != "sale" and "targets" in p:
+        return any(_target_fits(t, line) for t in p["targets"])
     if p["scope"] == "item":
         return p["item_id"] in (line["item_id"], line.get("parent_id"))
     if p["scope"] == "category":

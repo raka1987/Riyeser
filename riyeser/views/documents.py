@@ -7,6 +7,7 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash,
 from ..db import get_db, to_cents, linked, audit
 from ..countries import labels
 from .. import pdf as pdfmod
+from .. import features
 from ..ledger import save_document, convert_document, void_document, record_payment, void_payment, add_days, \
     PostingError, credits_for, apply_credit, refund_credit, credit_available
 from . import lookups, opt_int, opt_float, form_lines, guarded, once
@@ -291,7 +292,7 @@ def view(doc_id):
     from ..quote_options import of as options_of
     extra = dict(qstate=quotes.state(doc), sources=quotes.SOURCES, qoptions=options_of(db, doc_id))
     if extra["qstate"]:
-        extra["bookings_on"] = quotes.uses_bookings(db) and perms.can("bookings", perms.EDIT)
+        extra["bookings_on"] = quotes.uses_bookings(db) and perms.can("bookings", perms.EDIT) and features.bookings_on()
         extra["job"] = db.execute("SELECT id FROM booking_jobs WHERE id=?", (doc["booking_job_id"],)).fetchone() \
             if doc["booking_job_id"] else None
     if doc["side"] == "purchase" and doc["status"] == "order":
@@ -308,6 +309,15 @@ def view(doc_id):
                                          (doc["source_document_id"],)).fetchone()
     extra["doc_title"] = pdfmod.doc_title(doc, g.company) + (" (VOID)" if doc["status"] == "void" else "")
     extra["footer_kind"] = pdfmod.footer_kind(doc)   # the business's footer note for this kind of document
+    if tpl == "documents/print.html":   # Settings, Document design (riyeser/doc_design.py); standard: as always
+        from .. import doc_design as DD
+        from ..branding import request_brand
+        dk = pdfmod.design_kind(doc)
+        dd = DD.design(db, dk, g.company) if dk else DD.defaults("invoice")
+        extra.update(dd=dd, dbrand=DD.apply_brand(request_brand(), dd, dk), dd_classes=DD.html_classes(dd),
+                     dd_font=DD.FONT_CSS.get(dd["font"], ""))
+        if dd["title"]:
+            extra["doc_title"] = dd["title"] + (" (VOID)" if doc["status"] == "void" else "")
     return render_template(tpl, doc=doc, lines=lines, pays=pays, L=LABELS[doc["side"]], **extra)
 
 
