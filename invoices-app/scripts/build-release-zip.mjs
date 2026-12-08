@@ -18,7 +18,7 @@
 //       ├── scripts/
 //       ├── public/
 //       ├── README.md
-//       ├── LICENSE
+//       ├── THIRD-PARTY-LICENCES.txt
 //       └── (all install/start/update/backup scripts flattened in)
 //
 // Usage:
@@ -123,7 +123,7 @@ const includeAtSystem = [
   'package-lock.json',
   'server.js',
   'README.md',
-  'LICENSE',
+  'THIRD-PARTY-LICENCES.txt',
   'CHANGELOG.md',
 ];
 for (const f of includeAtSystem) {

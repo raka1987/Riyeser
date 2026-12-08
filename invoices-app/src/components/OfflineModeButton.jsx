@@ -3,6 +3,7 @@
 // Same switch as Settings → Privacy & internet; what it stops must match
 // src/utils/offlineMode.js and docs-site/pages/security.mjs#offline-mode.
 import { useState } from 'react';
+import { taxWord } from '../utils';
 import { createPortal } from 'react-dom';
 import { Wifi, WifiOff, Check } from 'lucide-react';
 import HelpButton from './HelpButton';
@@ -14,7 +15,7 @@ const STOPS = [
   'Invoice PDFs are not copied to Google Drive. They are still saved on this computer.',
 ];
 const KEEPS = [
-  'Invoices, PDFs, printing, payments, stock, reports, GST returns and backups: all exactly as now.',
+  'Invoices, PDFs, printing, payments, stock, reports, ' + taxWord() + ' returns and backups: all exactly as now.',
   'Links you click (help pages, WhatsApp, the GST portal) still open in your browser.',
 ];
 

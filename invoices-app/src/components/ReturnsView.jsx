@@ -11,7 +11,7 @@ import TableExport from './TableExport';
 import HelpButton from './HelpButton';
 import { toast } from './Toast';
 import { saveBill } from '../store';
-import { formatCurrency, formatShortDate, getFYOptions, localToday } from '../utils';
+import { formatCurrency, formatShortDate, getFYOptions, localToday, taxWord } from '../utils';
 import { periodRange } from '../utils/period';
 import { returnsReport, cleanClaim, claimStatusLabel, CLAIM_STATUSES, RETURN_TYPES } from '../utils/returns';
 
@@ -55,8 +55,8 @@ function ClaimDialog({ row, onClose, onSaved }) {
         </div>
         {field('party', 'Marketplace / courier', { maxLength: 80, placeholder: 'e.g. Flipkart, Delhivery', title: 'Who the claim is filed with' })}
         {field('ticketId', 'Ticket ID', { maxLength: 80, placeholder: 'e.g. SPF claim or case number', title: "The marketplace's or courier's ticket, case or claim number" })}
-        {field('amount', 'Claim amount (₹)', { type: 'number', min: 0, step: 'any', title: 'What you asked for. To start: the value of the items that did not come back Good' })}
-        {field('received', 'Amount received (₹)', { type: 'number', min: 0, step: 'any', title: 'What was paid to you for this claim so far' })}
+        {field('amount', 'Claim amount', { type: 'number', min: 0, step: 'any', title: 'What you asked for. To start: the value of the items that did not come back Good' })}
+        {field('received', 'Amount received', { type: 'number', min: 0, step: 'any', title: 'What was paid to you for this claim so far' })}
         {field('filedOn', 'Filed on', { type: 'date', title: 'The day you filed the claim. Days pending count from here' })}
         {field('settledOn', 'Settled on', { type: 'date', title: 'The day it was approved or rejected' })}
         <div className="form-group ed-wide">
@@ -65,7 +65,7 @@ function ClaimDialog({ row, onClose, onSaved }) {
             placeholder="e.g. packing video: https://..." title="Anything to remember: the packing or unboxing video link, photos, what support said" />
         </div>
       </div>
-      <p style={{ margin: 0, fontSize: '0.78rem', ...muted }}>Saving the claim does not change the credit note, its GST or the stock.</p>
+      <p style={{ margin: 0, fontSize: '0.78rem', ...muted }}>Saving the claim does not change the credit note, its {taxWord()} or the stock.</p>
     </EditDialog>
   );
 }

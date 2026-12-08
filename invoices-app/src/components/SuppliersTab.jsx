@@ -1,4 +1,5 @@
 // v1.10.87 (#194) - Purchases -> Suppliers: suppliers saved by hand (name,
+import { MoneyIcon } from './CurrencyIcon';
 // GSTIN, address, phone, email, state), listed first in a purchase bill's
 // Supplier box. Kept per business, as purchase bills are. A bill keeps its own
 // copy of the supplier's details, so editing or deleting one here changes no
@@ -155,7 +156,7 @@ export default function SuppliersTab({ suppliers, ownerProfile, onChanged }) {
                   <td>
                     <div className="table-actions" style={{ justifyContent: 'center' }}>
                       {supplierOpeningOf(s) > 0 && (
-                        <button className="icon-btn icon-btn-green" onClick={() => openPay(s)} title="Pay opening balance: record a payment against what you owed them when you started" aria-label={`Pay opening balance to ${s.name}`}><IndianRupee size={15} /></button>
+                        <button className="icon-btn icon-btn-green" onClick={() => openPay(s)} title="Pay opening balance: record a payment against what you owed them when you started" aria-label={`Pay opening balance to ${s.name}`}><MoneyIcon size={15} /></button>
                       )}
                       <button className="icon-btn icon-btn-blue" onClick={() => setForm(blankForm(s))} title="Edit" aria-label={`Edit supplier ${s.name}`}><Edit3 size={15} /></button>
                       <button className="icon-btn icon-btn-red" onClick={() => remove(s)} title="Delete" aria-label={`Delete supplier ${s.name}`}><Trash2 size={15} /></button>

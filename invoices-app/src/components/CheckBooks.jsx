@@ -4,7 +4,7 @@
 import { useState, useEffect } from 'react';
 import { CheckCircle, AlertTriangle } from 'lucide-react';
 import { getAllProducts, getAllProductions, getAllDebitNotes, getAllStockAdjustments, getAllClients, getRegionMode } from '../store';
-import { formatCurrency, localToday } from '../utils';
+import { formatCurrency, localToday, taxWord } from '../utils';
 import { balanceSheet } from '../utils/balanceSheet';
 import { checkBooks } from '../utils/checkBooks';
 import { spotlight } from '../utils/spotlight';
@@ -47,7 +47,7 @@ export default function CheckBooks({ onOpenView }) {
           {open.length ? `${open.length} thing${open.length !== 1 ? 's' : ''} to fix` : 'Nothing to fix'}
         </span>
       </div>
-      <p style={{ ...muted, marginBottom: '0.75rem' }}>Small gaps that make GST returns, stock and the balance sheet wrong. Fix them any time; nothing here is changed for you.</p>
+      <p style={{ ...muted, marginBottom: '0.75rem' }}>Small gaps that make {taxWord()} returns, stock and the balance sheet wrong. Fix them any time; nothing here is changed for you.</p>
       {list.map((r) => (
         <div key={r.id} data-check={r.id} style={row}>
           {r.count > 0

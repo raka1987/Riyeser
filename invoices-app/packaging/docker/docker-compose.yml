@@ -25,7 +25,7 @@ services:
   riyeser-invoices:
     # Published on GitHub Packages for every release (.github/workflows/docker-image.yml).
     # To update: put the new version here, then  docker compose pull && docker compose up -d
-    image: ghcr.io/iamramgarhia/riyeser-invoices:__VERSION__
+    image: ghcr.io/raka1987/riyeser-invoices:__VERSION__
     container_name: riyeser-invoices
     restart: unless-stopped
     init: true

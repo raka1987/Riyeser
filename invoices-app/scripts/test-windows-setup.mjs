@@ -12,7 +12,7 @@
 //   A  no earlier copy: new books; the app starts from the installed node.exe;
 //      the in-app "Update now" installs the newer Setup; uninstall keeps the
 //      books; installing again finds them; uninstall /DELETEBOOKS=yes.
-//   B  an earlier ZIP copy (DiceCodes demo, 3 invoices, running, with Desktop
+//   B  an earlier ZIP copy (Kauri demo, 3 invoices, running, with Desktop
 //      and Startup icons): "keep"; a second server on the same books is
 //      refused; update; uninstall.
 //   C  the same earlier copy: "move" (copy + check, its own port, taskbar pin
@@ -164,7 +164,7 @@ function stopTestServers() {
   ps(`Get-CimInstance Win32_Process -Filter "Name='node.exe'" -OperationTimeoutSec 10 | Where-Object { $_.ExecutablePath -and $_.CommandLine -and $_.CommandLine.ToLower().Contains('${BASE.toLowerCase().replace(/['\u2018\u2019\u201A\u201B]/g, (c) => c + c)}') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`);
 }
 
-// An earlier ZIP copy: the release layout + DiceCodes demo books (3 invoices,
+// An earlier ZIP copy: the release layout + Kauri demo books (3 invoices,
 // one saved PDF, one file in Trash), its server running from its own folder,
 // a Desktop icon on its launcher and a Startup icon - all inside root.
 let zipStage = null;
@@ -186,7 +186,7 @@ async function makeOldZipCopy(root, opts = {}) {
   fs.writeFileSync(path.join(sys, 'Trash', 'deleted-note.txt'), 'demo');
   if (!running) {
     fs.mkdirSync(path.join(sys, 'data', 'bills'), { recursive: true });
-    fs.writeFileSync(path.join(sys, 'data', 'profile.json'), JSON.stringify({ businessName: 'DiceCodes', gstin: '29ABCDE1234F1ZW' }));
+    fs.writeFileSync(path.join(sys, 'data', 'profile.json'), JSON.stringify({ businessName: 'Kauri', gstin: '29ABCDE1234F1ZW' }));
     for (let n = 1; n <= invoices; n += 1) {
       const f = path.join(sys, 'data', 'bills', `INV-00${n}.json`);
       fs.writeFileSync(f, JSON.stringify({ id: `INV-00${n}`, invoiceNumber: `INV-00${n}`, invoiceDate: `2026-10-0${n}`, clientName: 'Demo Client', totalAmount: n * 1180 }));
@@ -197,13 +197,13 @@ async function makeOldZipCopy(root, opts = {}) {
   const srv = startNode(path.join(sys, 'server.js'));
   if (!await until(() => answers(OLD_PORT), 30000)) throw new Error(`The earlier copy did not start: ${srv.out}`);
   const post = (p, body, q = '') => fetch(`http://127.0.0.1:${OLD_PORT}${p}${q}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  await post('/api/profile', { businessName: 'DiceCodes', gstin: '29ABCDE1234F1ZW', state: 'Karnataka', address: 'Bengaluru' });
+  await post('/api/profile', { businessName: 'Kauri', gstin: '29ABCDE1234F1ZW', state: 'Karnataka', address: 'Bengaluru' });
   await post('/api/clients', { id: 'c1', name: 'Demo Client', gstin: '29AAAAA0000A1Z5' });
   for (const n of [1, 2, 3]) {
     await post('/api/bills', { id: `INV-00${n}`, invoiceNumber: `INV-00${n}`, invoiceDate: `2026-11-0${n}`, clientName: 'Demo Client', status: 'unpaid', totalAmount: n * 1180, payments: [], items: [],
-      data: { profile: { businessName: 'DiceCodes', gstin: '29ABCDE1234F1ZW' }, details: { invoiceNumber: `INV-00${n}` }, client: { name: 'Demo Client' }, totals: { total: n * 1180 } } });
+      data: { profile: { businessName: 'Kauri', gstin: '29ABCDE1234F1ZW' }, details: { invoiceNumber: `INV-00${n}` }, client: { name: 'Demo Client' }, totals: { total: n * 1180 } } });
   }
-  await fetch(`http://127.0.0.1:${OLD_PORT}/api/save-pdf?name=INV-001.pdf&client=Demo%20Client&month=November%202026`, { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: '%PDF-1.4 DiceCodes demo' });
+  await fetch(`http://127.0.0.1:${OLD_PORT}/api/save-pdf?name=INV-001.pdf&client=Demo%20Client&month=November%202026`, { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: '%PDF-1.4 Kauri demo' });
   await sleep(7000); // the daily backup (5 s after start) is the server's last write
   if (icons) {
     icon(path.join(root, 'Desktop'), 'Riyeser Invoices.lnk', 'C:\\Windows\\System32\\mshta.exe', `"${path.join(old, 'Riyeser Invoices - WINDOWS.hta')}"`);

@@ -14,7 +14,7 @@
 // Every block and every table row here carries data-pdf-page-boundary, so a
 // page can end between rows or blocks but never cuts through one.
 import React from 'react';
-import { filledOrderDetails, getStateCode, printedSubtotal, roundQty, sectionPrint } from '../utils';
+import { filledOrderDetails, getStateCode, printedSubtotal, roundQty, sectionPrint, taxWord } from '../utils';
 import SignatureImages from './SignatureImages';
 import { purposeCodeText } from '../utils/purposeCodes';
 import { sizeLabel, sizePieces, lineSqft, sizeHasDims } from '../utils/glass';
@@ -338,7 +338,7 @@ function TallyLayout({ ctx }) {
             {perCol && <th style={th}>per</th>}
             {ctx.hasAnyDiscount && <th style={th}>Disc.</th>}
             <th style={th}>Amount</th>
-            {t.inclGst && <th style={th}>Total incl. GST</th>}
+            {t.inclGst && <th style={th}>Total incl. {taxWord()}</th>}
           </tr>
         </thead>
         <tbody>
@@ -523,7 +523,7 @@ function BoxedLayout({ ctx }) {
               {t.rate && <th style={th}>Rate</th>}
               {ctx.hasAnyDiscount && <th style={th}>Disc.</th>}
               <th style={{ ...th, ...(t.inclGst ? {} : { borderRight: 'none' }) }}>Amount</th>
-              {t.inclGst && <th style={{ ...th, borderRight: 'none' }}>Total incl. GST</th>}
+              {t.inclGst && <th style={{ ...th, borderRight: 'none' }}>Total incl. {taxWord()}</th>}
             </tr>
           </thead>
           <tbody>

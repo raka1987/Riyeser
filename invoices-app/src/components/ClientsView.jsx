@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { MoneyIcon } from './CurrencyIcon';
 import { Users, Search, FileText, ChevronDown, ChevronUp, Trash2, X, MessageCircle, Mail, Plus, Edit3, Copy, Upload, Download, Eye, IndianRupee, Send, UserPlus } from 'lucide-react';
 import HelpButton from './HelpButton';
 import PageHeader, { BarButton } from './PageHeader';
@@ -1000,7 +1001,7 @@ export default function ClientsView({ onEdit, onDuplicate, onNew, onPrint, onNew
                         <button className="btn btn-secondary" style={{ fontSize: '0.78rem', padding: '0.35rem 0.75rem' }}
                           onClick={() => onRecordPayment(clientName)}
                           title="Record a payment from this client: a payment receipt, against one of their invoices or as an advance">
-                          <IndianRupee size={14} /> Record payment
+                          <MoneyIcon size={14} /> Record payment
                         </button>
                       )}
                       {stats.unpaid > 0.005 && (

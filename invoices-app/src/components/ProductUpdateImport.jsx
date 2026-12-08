@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { taxWord } from '../utils';
 import { getAllProducts, updateProductsFromCsv } from '../store';
 import { buildPricePlan, exportPrices } from '../utils/productUpdateCsv.js';
 
@@ -89,9 +90,9 @@ export default function ProductUpdateImport({ onClose, onDone }) {
       </p>
       <p>
         Update Purchase Price, Selling Price and HSN/SAC together. Stock is optional and disabled by default.
-        Blank cells stay unchanged; 0 explicitly sets a price or stock to zero. GST %, names and saved
+        Blank cells stay unchanged; 0 explicitly sets a price or stock to zero. {taxWord()} %, names and saved
         invoices stay unchanged. Keep the same tax-inclusive or tax-exclusive price basis you currently use;
-        this import does not convert GST.
+        this import does not convert {taxWord()}.
       </p>
       <p>
         Keep HSN/SAC as text in Excel to preserve leading zeros. Stock is the final quantity in the product’s

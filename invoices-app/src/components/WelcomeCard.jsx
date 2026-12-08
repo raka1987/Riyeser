@@ -5,12 +5,13 @@
 // business has fewer than 10 invoices (from 10 the daily support card takes
 // over, so the two never show together).
 import { useState } from 'react';
+import { taxWord } from '../utils';
 import { Heart, Share2, X } from 'lucide-react';
 import { SUPPORT_NUDGE_MIN_INVOICES } from '../utils/supporters';
 import HelpButton from './HelpButton';
 
 const KEY = 'freegstbill_welcomeCard';
-const SHARE_TEXT = 'I use Riyeser Invoices for my GST invoices. It is free, works offline and keeps the data on your own PC: https://riyeser.com';
+const SHARE_TEXT = 'I use Riyeser Invoices for my invoices. It works offline and keeps the data on your own PC: https://riyeser.com';
 
 const isClosed = () => { try { return localStorage.getItem(KEY) === 'closed'; } catch { return false; } };
 

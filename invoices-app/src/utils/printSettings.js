@@ -442,7 +442,7 @@ export function formatNumber(n, settings) {
 }
 
 export function formatCurrencyEx(n, currencyCode, settings) {
-  const symbolMap = { INR: '₹', USD: '$', EUR: '€', GBP: '£', AED: 'د.إ', SGD: 'S$', AUD: 'A$', JPY: '¥', CAD: 'C$' };
+  const symbolMap = { INR: '₹', USD: '$', EUR: '€', GBP: '£', AED: 'د.إ', SGD: 'S$', AUD: '$', NZD: '$', FJD: '$', JPY: '¥', CAD: 'C$' };
   const sym = symbolMap[currencyCode] || currencyCode;
   const num = formatNumber(n, settings);
   return settings.currencyPosition === 'after' ? `${num}${sym}` : `${sym}${num}`;

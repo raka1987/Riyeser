@@ -1,36 +1,34 @@
 import { useState } from 'react';
 import { Building2, FileText, BarChart3, Shield, ChevronRight, ChevronLeft, Check, ArrowRight, Image, PenTool } from 'lucide-react';
 import { saveProfile, setRegionMode, getEnabledModules, setEnabledModules, setBusinessType, patchInvoiceDefaults, applyTypeTerms } from '../store';
-import { getStatesForCountry, getCountryConfig, detectCountryFromBrowser, createEmptyAccount, gstinFill } from '../utils';
+import { getStatesForCountry, getCountryConfig, detectCountryFromBrowser, createEmptyAccount, gstinFill, COUNTRIES, DEFAULT_COUNTRY, FINANCIAL_YEAR } from '../utils';
 import { BUSINESS_TYPES, applyBusinessType, wizardResult } from '../utils/businessTypes';
 import { getPrintSettings, savePrintSettings } from '../utils/printSettings';
 import { toast } from './Toast';
 import HelpButton from './HelpButton';
-import SafePrivateNote from './SafePrivateNote';
 
 const STEPS = [
-  { id: 'welcome', title: 'Welcome', icon: FileText },
-  { id: 'business', title: 'Business Details', icon: Building2 },
-  { id: 'bank', title: 'Bank & UPI', icon: Shield },
+  { id: 'welcome', title: 'Country & business', icon: FileText },
+  { id: 'business', title: 'Business details', icon: Building2 },
+  { id: 'bank', title: 'Bank & logo', icon: Shield },
   { id: 'ready', title: 'You\'re All Set!', icon: BarChart3 },
 ];
 
 export default function WelcomeGuide({ onComplete }) {
   const [step, setStep] = useState(0);
-  // v1.10.74 - region starts as India (below), so the country must too; the
-  // browser country is only used when "Outside India" is picked.
+  // Riyeser: a new business starts in Australia, or the country Windows is set
+  // to when that's one we know (en-NZ gives New Zealand, and so on).
   const [profile, setProfile] = useState({
-    businessName: '', address: '', city: '', pin: '', state: '', country: 'Fiji', gstin: '', pan: '',
+    businessName: '', address: '', city: '', pin: '', state: '', country: detectCountryFromBrowser() || DEFAULT_COUNTRY, gstin: '', pan: '',
     email: '', phone: '', bankName: '', accountNumber: '', ifsc: '', swift: '',
-    logo: '', signature: '', upiId: '', googleClientId: '', googleDriveFolder: 'GST Billing Invoices',
+    logo: '', signature: '', upiId: '', googleClientId: '', googleDriveFolder: 'Riyeser Invoices',
     // v1.10.83 - asked here, with the logo; on unless they untick it.
     showInMenu: true,
   });
-  // v1.10.67 (#66 item 2, @sangwanmail-eng) — this is an India-first GST app,
-  // so India is the default. It used to be chosen from the browser locale, and
-  // a Windows set to en-US started people on "Outside India" with a United
-  // States company profile. The other two options are one click away.
-  const [region, setRegion] = useState('india');
+  // Riyeser: the region follows the country picked (India turns on India's
+  // GST screens; anywhere else uses that country's tax). "Both" stays in Settings.
+  const region = profile.country === 'India' ? 'india' : 'international';
+  const pickCountry = (name) => setProfile(p => ({ ...p, country: name, state: p.country === name ? p.state : '' }));
   // v1.10.86 - the business type is asked here (it was a second wizard after
   // this one): it sets the features, the print style and the starting terms.
   const [biz, setBiz] = useState('');
@@ -108,7 +106,9 @@ export default function WelcomeGuide({ onComplete }) {
     setSaving(false);
   };
 
-  const handleSkip = () => {
+  const handleSkip = async () => {
+    // Riyeser: skipping still keeps the country picked (Australia unless changed).
+    try { setRegionMode(region); await saveProfile(profile); } catch { /* fill in later in Settings */ }
     applySetup();
     localStorage.setItem('freegstbill_onboarded', 'true');
     onComplete(null);
@@ -121,7 +121,7 @@ export default function WelcomeGuide({ onComplete }) {
 
   return (
     <div style={{ minHeight: 'calc(100vh / var(--ui-zoom, 1))', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 'clamp(0.75rem, 3vw, 2rem)', background: 'var(--bg-primary)' }}>
-      <div style={{ maxWidth: '680px', width: '100%' }}>
+      <div style={{ maxWidth: step === 0 ? '1120px' : '680px', width: '100%' }}>
         {/* Progress */}
         <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1.25rem', justifyContent: 'center' }}>
           {STEPS.map((s, i) => (
@@ -135,63 +135,83 @@ export default function WelcomeGuide({ onComplete }) {
 
         {/* v1.10.86 - the padding shrinks on a phone; the buttons at the bottom
             stay on screen (sticky), so Get Started is never below the fold. */}
-        <div className="glass-panel" style={{ padding: 'clamp(1.1rem, 4vw, 2.25rem)', paddingBottom: 0 }}>
+        <div className={`glass-panel ${step === 0 ? 'welcome-card' : ''}`} style={{ padding: step === 0 ? 0 : 'clamp(1.1rem, 4vw, 2.25rem)', paddingBottom: 0 }}>
 
-          {/* Step 0: Welcome - v1.10.86: the business type is asked here (it was a
-              second window after this one); the feature cards made way for it. */}
+          {/* Step 0 - Riyeser: the country comes first (Australia picked to start),
+              then the kind of business. A navy panel carries the Riyeser logo. */}
           {step === 0 && (
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', marginBottom: '0.6rem' }}>
-                <div style={{ width: '48px', height: '48px', borderRadius: '12px', background: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                  <FileText size={26} color="white" />
+            <div className="welcome-split">
+              <aside className="welcome-side">
+                <div className="welcome-logo">
+                  <img src="/riyeser-wordmark.svg" alt="Riyeser" width="103" height="32" />
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                    <img src="/favicon.svg" alt="" width="40" height="40" />
+                    <b style={{ fontSize: '1.05rem', color: '#0f1d3d' }}>Invoices</b>
+                  </div>
                 </div>
-                <h1 style={{ fontSize: 'clamp(1.25rem, 4vw, 1.6rem)', fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>Welcome to Riyeser Invoices <HelpButton title="Welcome" doc="first-run#welcome" size={16} /></h1>
-              </div>
-              <p style={{ color: 'var(--text-secondary)', margin: '0 0 1rem', lineHeight: 1.5, fontSize: '0.9rem' }}>
-                Free GST billing that runs on your computer. Two minutes of setup and you can make your first bill.
-              </p>
-
-              <p style={{ fontWeight: 600, fontSize: '0.95rem', margin: '0 0 0.5rem', color: 'var(--text-primary)' }}>What kind of business do you run? <HelpButton title="Business type" doc="first-run#business-type" size={16} /></p>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '0.45rem' }}>
-                {BUSINESS_TYPES.map(t => (
-                  <button key={t.id} type="button" onClick={() => setBiz(biz === t.id ? '' : t.id)} aria-pressed={biz === t.id}
-                    title={biz === t.id ? `Unselect ${t.label}` : `Pick ${t.label} as your business type`}
-                    className={`type-chip ${biz === t.id ? 'type-chip-active' : ''}`}
-                    style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', padding: '0.5rem 0.7rem', gap: '0.1rem', textAlign: 'left' }}>
-                    <span style={{ fontWeight: 600 }}>{t.label}</span>
-                    <span style={{ fontSize: '0.68rem', color: biz === t.id ? 'inherit' : 'var(--text-muted)', fontWeight: 400, lineHeight: 1.3 }}>{t.hint}</span>
-                  </button>
-                ))}
-              </div>
-              <p style={{ fontSize: '0.7rem', color: 'var(--text-muted)', margin: '0.45rem 0 0' }}>
-                It picks the screens you see, the print style and the terms printed on your bills. Nothing is ever deleted; change it any time in Settings → Business → Business type.
-              </p>
-
-              <div style={{ marginTop: '0.9rem', padding: '0.75rem 0.9rem', borderRadius: '10px', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', textAlign: 'left' }}>
-                <p style={{ fontWeight: 600, fontSize: '0.9rem', marginBottom: '0.6rem', color: 'var(--text-primary)' }}>Where will you be invoicing from?</p>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: '0.5rem' }}>
-                  {[
-                    { id: 'india', label: '🇮🇳 India', desc: 'GST, GSTR-1/3B, UPI', tip: 'Pick this if you bill in India with GST' },
-                    { id: 'international', label: '🇫🇯 Fiji and elsewhere', desc: 'VAT / GST', tip: 'Fiji, Australia, New Zealand and other countries' },
-                    { id: 'both', label: '🌐 Both', desc: 'India + foreign clients', tip: 'Pick this if you bill in India and abroad' },
-                  ].map(opt => (
-                    <button key={opt.id} type="button" title={opt.tip}
-                      onClick={() => {
-                        setRegion(opt.id);
-                        if (opt.id === 'india') setProfile(p => ({ ...p, country: 'India' }));
-                        else if (opt.id === 'international' && profile.country === 'India') setProfile(p => ({ ...p, country: detectCountryFromBrowser() === 'India' ? 'United States' : detectCountryFromBrowser() }));
-                      }}
-                      className={`type-chip ${region === opt.id ? 'type-chip-active' : ''}`}
-                      style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', padding: '0.55rem 0.7rem', gap: '0.15rem' }}>
-                      <span style={{ fontWeight: 600 }}>{opt.label}</span>
-                      <span style={{ fontSize: '0.68rem', color: region === opt.id ? 'inherit' : 'var(--text-muted)', fontWeight: 400 }}>{opt.desc}</span>
-                    </button>
-                  ))}
+                <div>
+                  <h1 style={{ margin: 0, fontSize: 'clamp(1.4rem, 3.2vw, 1.85rem)', lineHeight: 1.15, color: '#fff', letterSpacing: '-0.4px' }}>Let&apos;s get you invoicing. <HelpButton title="Welcome" doc="first-run#welcome" size={16} /></h1>
+                  <p style={{ margin: '0.6rem 0 0', color: '#c9d3ea', lineHeight: 1.55, fontSize: '0.92rem' }}>Two quick choices and you&apos;re in. You can change any of this later in Settings.</p>
                 </div>
-                <p style={{ fontSize: '0.7rem', color: 'var(--text-muted)', margin: '0.6rem 0 0' }}>You can change this any time in Settings → Business → Region.</p>
-              </div>
+                <ol className="welcome-steps">
+                  <li className="on"><span>1</span>Your country</li>
+                  <li className="on"><span>2</span>Your kind of business</li>
+                  <li><span>3</span>Business name &amp; logo (optional)</li>
+                </ol>
+                <div className="welcome-safe">
+                  <Shield size={18} />
+                  <div><b>Your data stays on this PC</b><div>Works offline. No account needed to start. Backups you control.</div></div>
+                </div>
+              </aside>
 
-              <SafePrivateNote style={{ marginTop: '0.9rem' }} />
+              <div className="welcome-main">
+                <section aria-labelledby="wg-country">
+                  <h2 id="wg-country" className="welcome-q">1 · Where is your business?</h2>
+                  <p className="welcome-sub">Sets your currency, tax, tax number and financial year.</p>
+                  <div role="radiogroup" aria-label="Country" className="welcome-countries">
+                    {FEATURED.map(([name, flag]) => {
+                      const c = getCountryConfig(name);
+                      const on = profile.country === name;
+                      return (
+                        <button key={name} type="button" role="radio" aria-checked={on} onClick={() => pickCountry(name)}
+                          className={`welcome-country ${on ? 'on' : ''}`} title={`Invoice from ${name}`}>
+                          {name === DEFAULT_COUNTRY && <span className="welcome-default">Default</span>}
+                          <span className="welcome-country-top"><span style={{ fontSize: '1.35rem' }}>{flag}</span><b>{name}</b><span className="welcome-radio">{on && <Check size={13} />}</span></span>
+                          <span className="welcome-country-meta">{c.currency} · {c.taxLabel} {Math.max(...c.taxRates)}% · {c.taxIdLabel}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <label className="welcome-other">Somewhere else?
+                    <select className="form-input" value={FEATURED.some(([n]) => n === profile.country) ? '' : profile.country}
+                      onChange={(e) => pickCountry(e.target.value || DEFAULT_COUNTRY)} aria-label="Choose another country">
+                      <option value="">Choose a country…</option>
+                      {COUNTRIES.filter(c => !FEATURED.some(([n]) => n === c.name)).map(c => <option key={c.name} value={c.name}>{c.name}</option>)}
+                    </select>
+                  </label>
+                  <div className="welcome-facts">
+                    <div><span>Currency</span><b>{cc.currency} ({cc.currencySymbol})</b></div>
+                    <div><span>Tax</span><b>{cc.taxLabel} {Math.max(...cc.taxRates)}%</b></div>
+                    <div><span>Tax number</span><b>{cc.taxIdLabel}</b></div>
+                    <div><span>Financial year</span><b>{FINANCIAL_YEAR[profile.country] || 'Set in Settings'}</b></div>
+                  </div>
+                </section>
+
+                <section aria-labelledby="wg-biz">
+                  <h2 id="wg-biz" className="welcome-q">2 · What kind of business do you run? <HelpButton title="Business type" doc="first-run#business-type" size={16} /></h2>
+                  <p className="welcome-sub">We&apos;ll switch on the screens you need and hide the rest. Nothing is ever deleted; change it any time in Settings.</p>
+                  <div className="welcome-types">
+                    {BUSINESS_TYPES.map(t => (
+                      <button key={t.id} type="button" onClick={() => setBiz(biz === t.id ? '' : t.id)} aria-pressed={biz === t.id}
+                        title={biz === t.id ? `Unselect ${t.label}` : `Pick ${t.label} as your business type`}
+                        className={`welcome-type ${biz === t.id ? 'on' : ''}`}>
+                        <b>{t.label}</b>
+                        <span>{t.hint}</span>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              </div>
             </div>
           )}
 
@@ -207,13 +227,13 @@ export default function WelcomeGuide({ onComplete }) {
                 <div className="form-group">
                   <label className="form-label">Business Name *</label>
                   <input type="text" name="businessName" className="form-input" value={profile.businessName} onChange={handleChange}
-                    placeholder="e.g. Sharma Consultants Pvt. Ltd." />
+                    placeholder={profile.country === 'India' ? 'e.g. Sharma Consultants Pvt. Ltd.' : 'e.g. Coral Coast Plumbing Pty Ltd'} />
                 </div>
 
                 <div className="form-group">
                   <label className="form-label">Address</label>
                   <textarea name="address" className="form-input" rows={2} value={profile.address} onChange={handleChange}
-                    placeholder="e.g. 42, MG Road, Sector 15, Gurugram 122001" />
+                    placeholder={profile.country === 'India' ? 'e.g. 42, MG Road, Sector 15, Gurugram 122001' : 'e.g. 12 Harbour Street, Sydney NSW 2000'} />
                 </div>
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
@@ -237,16 +257,16 @@ export default function WelcomeGuide({ onComplete }) {
                   </div>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-                  <div className="form-group">
+                <div style={{ display: 'grid', gridTemplateColumns: profile.country === 'India' ? '1fr 1fr' : '1fr', gap: '1rem' }}>
+                  {profile.country === 'India' && <div className="form-group">
                     <label className="form-label">PAN</label>
                     <input type="text" name="pan" className="form-input" value={profile.pan} onChange={handleChange}
                       placeholder="AAAAA1234A" maxLength={10} style={{ textTransform: 'uppercase' }} />
-                  </div>
+                  </div>}
                   <div className="form-group">
                     <label className="form-label">Phone</label>
                     <input type="text" name="phone" className="form-input" value={profile.phone} onChange={handleChange}
-                      placeholder="+91 98765 43210" />
+                      placeholder={profile.country === 'India' ? '+91 98765 43210' : 'e.g. 0412 345 678'} />
                   </div>
                 </div>
 
@@ -262,7 +282,7 @@ export default function WelcomeGuide({ onComplete }) {
           {/* Step 2: Bank & UPI */}
           {step === 2 && (
             <div>
-              <h2 style={{ fontSize: '1.25rem', fontWeight: 700, marginBottom: '0.5rem', color: 'var(--text-primary)' }}>Bank & UPI Details <HelpButton title="Bank & UPI Details" doc="first-run#bank-upi" size={16} /></h2>
+              <h2 style={{ fontSize: '1.25rem', fontWeight: 700, marginBottom: '0.5rem', color: 'var(--text-primary)' }}>{region === 'india' ? 'Bank & UPI Details' : 'Bank details & logo'} <HelpButton title="Bank details" doc="first-run#bank-upi" size={16} /></h2>
               <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: '1.5rem' }}>
                 Shown on your invoices so clients know where to pay. Optional — you can add this later.
               </p>
@@ -272,12 +292,12 @@ export default function WelcomeGuide({ onComplete }) {
                   <div className="form-group">
                     <label className="form-label">Bank Name</label>
                     <input type="text" name="bankName" className="form-input" value={profile.bankName} onChange={handleChange}
-                      placeholder="e.g. HDFC Bank" />
+                      placeholder={region === 'india' ? 'e.g. HDFC Bank' : 'e.g. Commonwealth Bank'} />
                   </div>
                   <div className="form-group">
                     <label className="form-label">Account Number</label>
                     <input type="text" name="accountNumber" className="form-input" value={profile.accountNumber} onChange={handleChange}
-                      placeholder="e.g. 12345678901234" />
+                      placeholder={region === 'india' ? 'e.g. 12345678901234' : 'e.g. 1234 5678'} />
                   </div>
                 </div>
 
@@ -285,14 +305,14 @@ export default function WelcomeGuide({ onComplete }) {
                   <div className="form-group">
                     <label className="form-label">{cc.bankLabel || 'IFSC Code'}</label>
                     <input type="text" name="ifsc" className="form-input" value={profile.ifsc} onChange={handleChange}
-                      placeholder="e.g. HDFC0001234" style={{ textTransform: 'uppercase' }} />
+                      placeholder={region === 'india' ? 'e.g. HDFC0001234' : (profile.country === 'Australia' ? 'e.g. 062-000' : '')} style={{ textTransform: 'uppercase' }} />
                   </div>
-                  <div className="form-group">
+                  {region === 'india' && <div className="form-group">
                     <label className="form-label">UPI ID</label>
                     <input type="text" name="upiId" className="form-input" value={profile.upiId} onChange={handleChange}
                       placeholder="e.g. business@upi" />
                     <span className="field-hint">Auto-generates QR code on invoices</span>
-                  </div>
+                  </div>}
                 </div>
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
@@ -339,12 +359,17 @@ export default function WelcomeGuide({ onComplete }) {
               </p>
 
               <div style={{ textAlign: 'left', marginBottom: '2rem' }}>
-                {[
+                {(region === 'india' ? [
                   { num: '1', title: 'Create your first invoice', desc: 'Click "New Invoice" in the sidebar. Pick invoice type, add client details and line items.' },
                   { num: '2', title: 'Download or share', desc: 'Generate PDF, share via WhatsApp or email. UPI QR auto-appears if you added your UPI ID.' },
                   { num: '3', title: 'Check GST reports', desc: 'After a few invoices, open "GST Returns" in the sidebar. Your GSTR-1, GSTR-3B and HSN summary are built from them.' },
                   { num: '4', title: 'File GST returns', desc: 'Download the GSTR-1 JSON from GST Returns and upload it on the GST portal. The Filing Guide tab there walks you through it.' },
-                ].map((item) => (
+                ] : [
+                  { num: '1', title: 'Create your first invoice', desc: 'Click "New Invoice" in the sidebar. Pick the client, add what you sold and the ' + cc.taxLabel + ' is worked out for you.' },
+                  { num: '2', title: 'Download or share', desc: 'Save it as a PDF, print it, or send it by email.' },
+                  { num: '3', title: 'Record payments', desc: 'When a client pays, open Receipts and record it. The Dashboard shows who still owes you.' },
+                  { num: '4', title: 'Check your ' + cc.taxLabel, desc: 'Open "' + cc.taxLabel + ' Returns" in the sidebar for the ' + cc.taxLabel + ' you collected and paid' + (profile.country === 'Australia' ? ', ready for your BAS.' : '.') },
+                ]).map((item) => (
                   <div key={item.num} style={{ display: 'flex', gap: '1rem', padding: '0.75rem 0', borderBottom: '1px solid var(--border-color)' }}>
                     <div style={{ width: '28px', height: '28px', borderRadius: '50%', background: 'var(--primary)', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.8rem', fontWeight: 700, flexShrink: 0 }}>
                       {item.num}
@@ -371,7 +396,7 @@ export default function WelcomeGuide({ onComplete }) {
               {step === 0 && (
                 <button className="btn btn-secondary" onClick={handleSkip} style={{ fontSize: '0.85rem' }}
                   title="Skip setup and open the app; fill in details later in Settings">
-                  Skip Setup
+                  Skip for now ({profile.country})
                 </button>
               )}
               {step > 0 && step < 3 && (
@@ -385,7 +410,7 @@ export default function WelcomeGuide({ onComplete }) {
               {step < 3 && (
                 <button className="btn btn-primary" onClick={() => setStep(step + 1)} disabled={!canProceed()}
                   title={canProceed() ? 'Go to the next step' : 'Type your business name first'}>
-                  {step === 0 ? 'Get Started' : 'Next'} <ChevronRight size={16} />
+                  {step === 0 ? 'Continue' : 'Next'} <ChevronRight size={16} />
                 </button>
               )}
               {step === 2 && (

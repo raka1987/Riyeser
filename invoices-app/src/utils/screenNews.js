@@ -61,7 +61,7 @@ export const SCREEN_NEWS = {
     ],
     suppliers: [
       'Add an opening balance to a supplier: You owe them or They owe you, as on a date',
-      "Pay an opening balance with the green ₹ button on the supplier's row",
+      "Pay an opening balance with the green payment button on the supplier's row",
     ],
     expenses: [
       'The Vendor box lists past vendors and fills their category, GST % and GSTIN',

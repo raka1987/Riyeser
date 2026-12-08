@@ -452,4 +452,4 @@ PRs welcome. The project follows
 ## Need help?
 
 - File an issue: <https://riyeser.com/issues>
-- Email DiceCodes: hello@riyeser.com
+- Email Riyeser: hello@riyeser.com

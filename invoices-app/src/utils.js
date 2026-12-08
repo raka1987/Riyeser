@@ -44,14 +44,34 @@ export const numberToWords = (num) => {
   return (result + ' Only').replace(/\s+/g, ' ');
 };
 
-export const formatCurrency = (amount, currency = 'INR') => {
-  const locale = currency === 'INR' ? 'en-IN' : 'en-US';
-  return new Intl.NumberFormat(locale, {
+// Riyeser: the business's own currency, used wherever an amount is shown
+// without one. The app sets it from the business's country (main.jsx starts it
+// on AUD, App.jsx follows the saved profile); scripts that never set it keep INR.
+let BASE_CURRENCY = 'INR';
+export const setBaseCurrency = (code) => { if (code) BASE_CURRENCY = String(code).toUpperCase(); };
+export const getBaseCurrency = () => BASE_CURRENCY;
+// Riyeser: the business's own name for sales tax (GST in Australia, VAT in the
+// UK or Fiji...), for screen wording. Scripts that never set it keep GST.
+let TAX_WORD = 'GST';
+export const taxWord = () => TAX_WORD;
+// Sets both from the business's country (App.jsx, on every render).
+export const setBusinessCountry = (country) => {
+  const c = COUNTRIES.find(x => x.name === country) || COUNTRIES.find(x => x.name === 'Australia');
+  if (!c) return;
+  BASE_CURRENCY = c.currency;
+  TAX_WORD = c.taxLabel === 'Tax' ? 'tax' : c.taxLabel;
+};
+const CURRENCY_LOCALE = { INR: 'en-IN', AUD: 'en-AU', NZD: 'en-NZ', FJD: 'en-FJ', GBP: 'en-GB', CAD: 'en-CA', SGD: 'en-SG' };
+export const formatCurrency = (amount, currency) => {
+  const code = currency || BASE_CURRENCY || 'INR';
+  return new Intl.NumberFormat(CURRENCY_LOCALE[code] || 'en-US', {
     style: 'currency',
-    currency: currency || 'INR',
+    currency: code,
     minimumFractionDigits: 2
   }).format(amount || 0);
 };
+// The bare symbol of the business's currency ("$" for AUD, "₹" for INR).
+export const baseCurrencySymbol = () => formatCurrency(0).replace(/[\d.,\s]/g, '') || BASE_CURRENCY;
 
 // v1.10.66 (#63) — CSV cells that start with = + - @ (or a tab / carriage
 // return) are run as FORMULAS by Excel, LibreOffice and Google Sheets. A client
@@ -1104,6 +1124,12 @@ export const COUNTRIES = [
   { name: 'Other', code: 'XX', currency: 'USD', currencySymbol: '$', taxLabel: 'Tax', taxIdLabel: 'Tax ID', taxIdPlaceholder: 'Your tax registration number', bankLabel: 'Bank Routing', postalLabel: 'Postal Code', stateLabel: 'State/Region', hasStates: false, taxRates: [0, 5, 10, 15, 20] },
 ];
 
+// Riyeser: where a new business starts. Saved businesses keep their own country.
+export const DEFAULT_COUNTRY = 'Australia';
+
+// Riyeser: the financial year each country's businesses usually use (shown in setup).
+export const FINANCIAL_YEAR = { Australia: '1 Jul – 30 Jun', 'New Zealand': '1 Apr – 31 Mar', Fiji: '1 Jan – 31 Dec', India: '1 Apr – 31 Mar', 'United Kingdom': '6 Apr – 5 Apr', 'United States': '1 Jan – 31 Dec', Canada: '1 Jan – 31 Dec', Singapore: '1 Jan – 31 Dec' };
+
 export const getCountryConfig = (countryName) => {
   if (!countryName) return COUNTRIES[0]; // default India (a saved business always has its country)
   return COUNTRIES.find(c => c.name === countryName) || COUNTRIES.find(c => c.code === countryName) || COUNTRIES[COUNTRIES.length - 1];
@@ -1795,7 +1821,7 @@ export const findSameBusiness = (list, p, loaded = null) => {
 //     the worst failure available.
 //   * Every invoice, however old, stores the seller's details at save time
 //     under `data.profile`, so the GSTIN is always there to match on.
-//   * It survives a rename. This user has invoices reading "Dice Codes" and
+//   * It survives a rename. This user has invoices reading "My Business" and
 //     "Anahat Exclusive" under one GSTIN — the same business, renamed. GSTIN
 //     keeps them together; matching on name would have split them in two.
 //
@@ -2028,8 +2054,8 @@ export const detectCountryFromBrowser = () => {
     const locale = (navigator?.language || 'en-IN').split('-');
     const region = locale[1]?.toUpperCase() || '';
     const match = COUNTRIES.find(c => c.code === region && region !== 'US' && region !== 'IN');
-    return match?.name || 'Fiji';   // Riyeser: a new business starts in Fiji (Windows says en-US almost everywhere)
-  } catch { return 'Fiji'; }
+    return match?.name || DEFAULT_COUNTRY;   // Riyeser: a new business starts in Australia (Windows says en-US almost everywhere)
+  } catch { return DEFAULT_COUNTRY; }
 };
 
 // ========== Currency exchange rate snapshot ==========
@@ -2166,7 +2192,7 @@ export const isValidUpiId = (s) => /^[\w.-]+@[\w.-]+$/.test(String(s || '').trim
 // switch, one plain line each), and the other modules are grouped by the
 // screen they live on, so the Features tab reads like the app itself.
 // `module: null` = always shown (Settings, Support & About with the
-// DiceCodes branding, and Lock app, which only appears once a PIN is set).
+// Riyeser branding, and Lock app, which only appears once a PIN is set).
 // `section` is the part of the sidebar: 'main' (top) or 'bottom'.
 export const MENU_ITEMS = [
   // v1.10.88 - the menu says what the screen holds (the id stays 'dashboard';

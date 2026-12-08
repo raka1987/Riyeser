@@ -2,7 +2,7 @@
 # Smoke test of the built Mac DMG (runs on macOS; .github/workflows/mac-app.yml).
 # Opens the DMG, copies the app out as a user would, checks its signature,
 # then opens it with an empty home folder (FGSB_NO_BROWSER=1): API calls with
-# a demo DiceCodes client, open-again while running, Control Panel -> Stop,
+# a demo Kauri client, open-again while running, Control Panel -> Stop,
 # open again (the books are kept), and the signature is still intact.
 #
 #   scripts/test-mac-app.sh release-build/mac/Riyeser-Invoices-Mac.dmg
@@ -55,9 +55,9 @@ open_app
 PORT="$(cat "$BOOKS/data/port.txt")"
 api /api/version | grep -qF "\"current\":\"$VERSION\"" || fail "/api/version is not $VERSION"
 [ "$(api /api/bills)" = "[]" ] || fail "GET /api/bills is not []"
-post /api/clients '{"id":"cli_dicecodes_demo","name":"DiceCodes","state":"Punjab","email":"hello@riyeser.com"}' | grep -qF '"success":true' || fail "POST /api/clients"
-api /api/clients | grep -qF '"name":"DiceCodes"' || fail "GET /api/clients has no DiceCodes"
-[ -f "$BOOKS/data/clients/cli_dicecodes_demo.json" ] || fail "the client is not in Application Support"
+post /api/clients '{"id":"cli_kauri_demo","name":"Kauri","state":"Punjab","email":"hello@riyeser.com"}' | grep -qF '"success":true' || fail "POST /api/clients"
+api /api/clients | grep -qF '"name":"Kauri"' || fail "GET /api/clients has no Kauri"
+[ -f "$BOOKS/data/clients/cli_kauri_demo.json" ] || fail "the client is not in Application Support"
 api /api/control-panel/status | grep -qF '"installKind":"macapp"' || fail "installKind is not macapp"
 
 step "Update never runs the ZIP updater: it names the new DMG"
@@ -72,7 +72,7 @@ post /api/control-panel/launch-script '{"action":"stop"}' > /dev/null
 wait_stopped
 open_app
 PORT="$(cat "$BOOKS/data/port.txt")"
-api /api/clients | grep -qF '"name":"DiceCodes"' || fail "the client is gone after a restart"
+api /api/clients | grep -qF '"name":"Kauri"' || fail "the client is gone after a restart"
 post /api/control-panel/launch-script '{"action":"stop"}' > /dev/null
 wait_stopped
 

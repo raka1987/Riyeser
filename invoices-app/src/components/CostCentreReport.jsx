@@ -4,7 +4,7 @@
 // scripts/costcentre-test.mjs).
 import { useState, useEffect } from 'react';
 import { getAllPurchases, getAllDebitNotes } from '../store';
-import { formatCurrency, belongsToProfile } from '../utils';
+import { formatCurrency, belongsToProfile, taxWord } from '../utils';
 import { costCentreReport, centreLabel } from '../utils/costCentres';
 import { billCurrency } from '../utils/partyOutstanding';
 import { useCostCentres } from './useCostCentres';
@@ -12,7 +12,7 @@ import TableExport from './TableExport';
 import HelpButton from './HelpButton';
 import { toast } from './Toast';
 
-const HEADERS = ['Cost centre', 'Sales (taxable)', 'GST on sales', 'Sales total', 'Purchases (ex. GST)', 'Expenses (ex. GST)', 'Profit'];
+const HEADERS = ['Cost centre', 'Sales (taxable)', '' + taxWord() + ' on sales', 'Sales total', 'Purchases (ex. ' + taxWord() + ')', 'Expenses (ex. ' + taxWord() + ')', 'Profit'];
 
 // bills and expenses come from ReportsView, already narrowed to this business
 // with cancelled invoices left out. Purchases have no currency: they count as INR.
@@ -50,7 +50,7 @@ export default function CostCentreReport({ bills, expenses, profile, from, to, c
           rows={[...rows.map((r) => [nameOf(r), ...cells(r)]), ['Total', ...cells(total)]]} />
       </div>
       <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', margin: '0 1.25rem 0.75rem' }}>
-        Profit = sales (taxable) - purchases - expenses, all without GST. Credit notes are subtracted; cancelled invoices, quotations and challans are left out.
+        Profit = sales (taxable) - purchases - expenses, all without {taxWord()}. Credit notes are subtracted; cancelled invoices, quotations and challans are left out.
       </p>
       <div className="table-scroll">
         <table className="data-table" style={{ minWidth: '760px' }}>

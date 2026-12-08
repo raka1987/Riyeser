@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { TrendingUp, TrendingDown, Wallet, BarChart3, Clock, Search, X, Users, Package, Boxes, Building2, Percent, LayoutDashboard, ArrowLeftRight, Scale, ListChecks } from 'lucide-react';
 import { getAllBills, getAllExpenses, getAllProducts, getProfile, getAllPurchases } from '../store';
 import { costOfGoodsSold, costOfGoodsSoldIn } from '../utils/products';
-import { formatCurrency, getFYOptions, belongsToProfile, isCancelledBill, salesSign, parseLocalDate, amountDue } from '../utils';
+import { formatCurrency, getFYOptions, belongsToProfile, isCancelledBill, salesSign, parseLocalDate, amountDue, taxWord } from '../utils';
 import { toast } from './Toast';
 import HelpButton from './HelpButton';
 import PageHeader from './PageHeader';
@@ -130,7 +130,7 @@ export default function ReportsView({ onOpenView } = {}) {
   // `currency` field are assumed INR (legacy records).
   // All distinct currencies in the filtered period
   const allCurrencies = [...new Set(allFilteredBills.map(getBillCurrency))].sort();
-  const allInInrOffered = allCurrencies.length > 1 && (ownerProfile?.country || 'India') === 'India';
+  const allInInrOffered = allCurrencies.length > 1 && (ownerProfile?.country || 'Australia') === 'India';
   const currencyChoices = allInInrOffered ? [ALL_INR, ...allCurrencies] : allCurrencies;
   // Set currency filter to first available if current selection not in list
   useEffect(() => {
@@ -365,7 +365,7 @@ export default function ReportsView({ onOpenView } = {}) {
             </div>
             <div className="stat-card">
               <div className="stat-icon stat-icon-purple"><TrendingDown size={22} /></div>
-              <div><p className="stat-label">Expenses (ex. GST)</p><h2 className="stat-value stat-value-purple">{formatCurrency(expenseExGST, shownCurrency)}</h2></div>
+              <div><p className="stat-label">Expenses (ex. {taxWord()})</p><h2 className="stat-value stat-value-purple">{formatCurrency(expenseExGST, shownCurrency)}</h2></div>
             </div>
             <div className="stat-card">
               <div className="stat-icon" style={{ background: netProfit >= 0 ? 'var(--success-light)' : 'var(--danger-light)', color: netProfit >= 0 ? 'var(--success)' : 'var(--danger)' }}>
@@ -399,8 +399,8 @@ export default function ReportsView({ onOpenView } = {}) {
             <div className="pl-wrap">
               <div className="pl-statement">
                 <div className="pl-section">Income</div>
-                <div className="pl-row"><span>Sales (with GST)</span><span>{plMoney(totalRevenue)}</span></div>
-                <div className="pl-row"><span>Less: GST collected</span><span className={plTone(-totalTaxCollected)}>{plMoney(-totalTaxCollected)}</span></div>
+                <div className="pl-row"><span>Sales (with {taxWord()})</span><span>{plMoney(totalRevenue)}</span></div>
+                <div className="pl-row"><span>Less: {taxWord()} collected</span><span className={plTone(-totalTaxCollected)}>{plMoney(-totalTaxCollected)}</span></div>
                 <div className="pl-row pl-sub"><span>Net revenue</span><span>{plMoney(revenueExTax)}</span></div>
 
                 <div className="pl-section">Cost of sales</div>
@@ -408,8 +408,8 @@ export default function ReportsView({ onOpenView } = {}) {
                 <div className="pl-row pl-sub"><span>Gross profit{revenueExTax > 0 && <small> · margin {Math.round((grossProfit / revenueExTax) * 100)}%</small>}</span><span>{plMoney(grossProfit)}</span></div>
 
                 <div className="pl-section">Expenses</div>
-                <div className="pl-row"><span>Expenses (with GST)</span><span>{plMoney(totalExpenseAmount)}</span></div>
-                <div className="pl-row"><span>Less: GST on expenses (input credit)</span><span className={plTone(-totalExpenseGST, true)}>{plMoney(-totalExpenseGST)}</span></div>
+                <div className="pl-row"><span>Expenses (with {taxWord()})</span><span>{plMoney(totalExpenseAmount)}</span></div>
+                <div className="pl-row"><span>Less: {taxWord()} on expenses (input credit)</span><span className={plTone(-totalExpenseGST, true)}>{plMoney(-totalExpenseGST)}</span></div>
                 <div className="pl-row pl-sub"><span>Net expenses</span><span>{plMoney(expenseExGST)}</span></div>
 
                 <div className={`pl-result ${netProfit >= 0 ? 'pl-result-profit' : 'pl-result-loss'}`}>
@@ -420,7 +420,7 @@ export default function ReportsView({ onOpenView } = {}) {
 
               <aside className="pl-notes" aria-label="How this is worked out">
                 <h4>How it is worked out</h4>
-                <p>Net revenue is your sales before GST. Cost of goods sold is {cogsShown ? 'the quantity sold × the purchase price of each product (Products page), less goods returned on credit notes' : `the quantity sold × purchase price, from ${baseCurrencyOf(ownerProfile)} at the exchange rate saved on each invoice`}. Expenses count without the GST you claim back.</p>
+                <p>Net revenue is your sales before {taxWord()}. Cost of goods sold is {cogsShown ? 'the quantity sold × the purchase price of each product (Products page), less goods returned on credit notes' : `the quantity sold × purchase price, from ${baseCurrencyOf(ownerProfile)} at the exchange rate saved on each invoice`}. Expenses count without the {taxWord()} you claim back.</p>
                 {allInInr && converted.missing.length > 0 && (
                   <div className="notice notice-warn pl-note"><span>{converted.missing.length} invoice{converted.missing.length !== 1 ? 's are' : ' is'} left out: no exchange rate ({converted.missing.slice(0, 3).map(b => b.invoiceNumber).join(', ')}). Open {converted.missing.length !== 1 ? 'each' : 'it'} and add the rate next to the currency.</span></div>
                 )}
@@ -439,7 +439,7 @@ export default function ReportsView({ onOpenView } = {}) {
             <div className="glass-panel">
               <div className="table-header" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
                 <h3>Monthly Breakdown<HelpButton title="Monthly Breakdown" doc="reports#monthly-breakdown" size={16} /></h3>
-                <TableExport title="Profit and loss by month" filename={`Profit-and-loss-${periodLabel}`} subtitle={exportSubtitle('before tax, GST left out')}
+                <TableExport title="Profit and loss by month" filename={`Profit-and-loss-${periodLabel}`} subtitle={exportSubtitle('before tax, ' + taxWord() + ' left out')}
                   headers={['Month', 'Revenue', 'Cost of goods sold', 'Expenses', 'Profit/Loss']}
                   rows={[
                     ...monthlyKeys.map(key => {
@@ -496,7 +496,7 @@ export default function ReportsView({ onOpenView } = {}) {
       {activeTab === 'costcentres' && ccOn && (
         <CostCentreReport bills={bills} expenses={expenses} profile={ownerProfile}
           from={periodRange.from} to={periodRange.to} currency={shownCurrency}
-          subtitle={exportSubtitle('before tax, GST left out')} periodLabel={periodLabel} />
+          subtitle={exportSubtitle('before tax, ' + taxWord() + ' left out')} periodLabel={periodLabel} />
       )}
 
       {activeTab === 'stock' && <StockReport businessName={businessName} />}

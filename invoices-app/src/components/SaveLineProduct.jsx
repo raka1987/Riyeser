@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { taxWord } from '../utils';
 import EditDialog from './EditDialog';
 
 // v1.10.88 - "Save it to Products" from an invoice line: a small window with
@@ -30,7 +31,7 @@ export default function SaveLineProduct({ line, units, onSave, onClose, saving }
         </div>
         {box('hsn', 'HSN / SAC', 'HSN code for goods, SAC (starts with 99) for a service')}
         {box('rate', 'Selling price', 'What you charge the customer. Fills in on new invoices.', { type: 'number', min: 0, step: 'any' })}
-        {box('taxPercent', 'GST %', 'The GST rate of this item', { type: 'number', min: 0, max: 100, step: 'any' })}
+        {box('taxPercent', '' + taxWord() + ' %', 'The ' + taxWord() + ' rate of this item', { type: 'number', min: 0, max: 100, step: 'any' })}
         <div className="form-group">
           <label className="form-label" htmlFor="slp-unit">Unit</label>
           <select id="slp-unit" className="form-input" value={form.unit} onChange={set('unit')} title="The unit it is sold in">

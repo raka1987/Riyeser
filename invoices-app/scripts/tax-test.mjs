@@ -841,9 +841,9 @@ console.log('\n[V77] #86 choosing Unpaid takes back the "Paid" payment');
 
 console.log('\n[V77] #84 duplicate business profiles, terms line breaks');
 {
-  const saved = [{ id: 'a', businessName: 'Anant Exports', gstin: '09AABCU9355J1ZS' }, { id: 'b', businessName: 'DiceCodes', gstin: '' }];
+  const saved = [{ id: 'a', businessName: 'Anant Exports', gstin: '09AABCU9355J1ZS' }, { id: 'b', businessName: 'Kauri', gstin: '' }];
   eq(findSameBusiness(saved, { businessName: 'ANANT EXPORTS PVT', gstin: '09aabcu9355j1zs' })?.id, 'a', 'Same GSTIN under another spelling is the same business');
-  eq(findSameBusiness(saved, { businessName: '  dicecodes ', gstin: '' })?.id, 'b', 'No GSTIN: the same name (case and spaces ignored)');
+  eq(findSameBusiness(saved, { businessName: '  kauri ', gstin: '' })?.id, 'b', 'No GSTIN: the same name (case and spaces ignored)');
   eq(findSameBusiness(saved, { businessName: 'Anant Exports', gstin: '27AAAAA0000A1Z5' }), null, 'Same name but a different GSTIN is a different business');
   eq(findSameBusiness(saved, { businessName: 'Anant Exports', gstin: '' }), null, 'No GSTIN never overwrites a saved profile that has one');
   eq(findSameBusiness(saved, { businessName: 'Anant Exports', gstin: '09AABCU9355J1ZT' }, saved[0])?.id, 'a', 'Loaded profile with a corrected GSTIN typo: that profile is updated');
@@ -922,19 +922,19 @@ console.log('\n[V79] #96 quantities, #95 places of supply and per-business numbe
   eq([fmt({}, 'INV', 7), fmt({ ...brand, showFinYear: false }, 'INV', 7), fmt(brand, 'RPT', 3, { explicitPrefix: true })],
     ['INV/2026-27/0007', 'ACME/0007', 'RPT/2026-27/0003'], 'No brand: type prefix; no FY; a Print Settings per-type prefix is used as is');
 
-  const dicecodes = { businessName: 'DiceCodes', gstin: '29abcde1234f1zw' };
+  const kauri = { businessName: 'Kauri', gstin: '29abcde1234f1zw' };
   const anant = { businessName: '  Anant  Exports ', gstin: '' };
-  eq([businessKeyOf(dicecodes), businessKeyOf(anant), businessKeyOf(null)], ['29ABCDE1234F1ZW', 'NAME:anant exports', ''], 'A business is known by its GSTIN, else its name');
+  eq([businessKeyOf(kauri), businessKeyOf(anant), businessKeyOf(null)], ['29ABCDE1234F1ZW', 'NAME:anant exports', ''], 'A business is known by its GSTIN, else its name');
   const shared = { brandPrefix: '', startNumber: 1 };
   const map = { [businessKeyOf(anant)]: { brandPrefix: 'AE', startNumber: 502 } };
-  const a = numberSeriesFor(shared, map, businessKeyOf(dicecodes));
+  const a = numberSeriesFor(shared, map, businessKeyOf(kauri));
   const b = numberSeriesFor(shared, map, businessKeyOf(anant));
   eq([a.own, b.own, b.brandPrefix, b.startNumber, b.separator], [false, true, 'AE', 502, '/'], 'A business without its own numbering uses the shared one; one with it uses its own');
-  eq([counterKeyFor('INV', a, businessKeyOf(dicecodes)), counterKeyFor('INV', b, businessKeyOf(anant))], ['counter_INV', 'counter_INV@NAME:anant exports'], 'Each own series has its own counters');
+  eq([counterKeyFor('INV', a, businessKeyOf(kauri)), counterKeyFor('INV', b, businessKeyOf(anant))], ['counter_INV', 'counter_INV@NAME:anant exports'], 'Each own series has its own counters');
   eq([fmt(a, 'INV', nextCounterValue(1225, startFor('tax-invoice', a))), fmt(b, 'INV', nextCounterValue(undefined, startFor('tax-invoice', b)))],
     ['INV/2026-27/1226', 'AE/2026-27/0502'], '#95: firm A continues at 1226, firm B starts its own series at 0502');
 
-  const ctx = { shared: { brandPrefix: 'ACME' }, seriesMap: map, businessKey: businessKeyOf(dicecodes), customPrefixes: { 'tax-invoice': 'RPT' } };
+  const ctx = { shared: { brandPrefix: 'ACME' }, seriesMap: map, businessKey: businessKeyOf(kauri), customPrefixes: { 'tax-invoice': 'RPT' } };
   eq([!!ownPrefixProblem('', ctx), !!ownPrefixProblem('inv', ctx), !!ownPrefixProblem('ACME', ctx), !!ownPrefixProblem('AE', ctx), !!ownPrefixProblem('RPT', ctx), ownPrefixProblem('KS', ctx)],
     [true, true, true, true, true, ''], 'An own prefix must be set and unlike any other series (type prefixes, shared, other businesses, Print Settings)');
   eq(ownPrefixProblem('AE', { ...ctx, businessKey: businessKeyOf(anant) }), '', 'A business may keep its own prefix when it saves again');
@@ -1023,7 +1023,7 @@ console.log('\n[Audit 2026-10] Income tax marginal relief');
 
 console.log('\n[V80] Support page: UPI payment note and the supporters tracker');
 {
-  eq(upiNote('DiceCodes'), 'Riyeser Invoices support - DiceCodes', 'The payment note names the business that paid');
+  eq(upiNote('Kauri'), 'Riyeser Invoices support - Kauri', 'The payment note names the business that paid');
   eq(upiNote(''), 'Riyeser Invoices support', 'No business name: the plain note');
   eq(upiNote('M/S Sharma & Sons #12'), 'Riyeser Invoices support - M S Sharma Sons 12', 'Characters some UPI apps refuse are dropped');
   eq(upiNote('A Very Long Business Name Private Limited Company of India').length <= 50, true, 'The note is kept to 50 characters');
@@ -1247,7 +1247,7 @@ console.log('\n[v1.10.85 #185] Payment received while making the invoice');
   eq(withReceivedNow(undefined, null, null), [], 'no payments at all');
 
   // Status and cash book, as the Dashboard's Record Payment gives them.
-  const bill = { id: 'INV-1', invoiceNumber: 'INV-1', clientName: 'Walk-in', currency: 'INR', totalAmount: 1180, invoiceType: 'tax-invoice', data: { client: { name: 'Walk-in' }, profile: { gstin: '03AAAAA0000A1Z5', businessName: 'DiceCodes' }, totals: { total: 1180 } } };
+  const bill = { id: 'INV-1', invoiceNumber: 'INV-1', clientName: 'Walk-in', currency: 'INR', totalAmount: 1180, invoiceType: 'tax-invoice', data: { client: { name: 'Walk-in' }, profile: { gstin: '03AAAAA0000A1Z5', businessName: 'Kauri' }, totals: { total: 1180 } } };
   eq(paymentStatusFor(bill, 1180), 'paid', 'the full amount: Paid');
   eq(paymentStatusFor(bill, 500), 'partial', 'part of it: Partly paid');
   const p2 = { ...pay, id: 'pay_now' };

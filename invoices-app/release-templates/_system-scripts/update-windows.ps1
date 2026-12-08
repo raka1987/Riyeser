@@ -120,7 +120,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 # The extract may contain either the pretty release structure
 # (root has Riyeser Invoices - WINDOWS.hta + _system/) or the source zipball
-# (root has IamRamgarhia-Riyeser-Invoices-HASH/).
+# (root has raka1987-Riyeser-Invoices-HASH/).
 $extracted = Get-ChildItem -Path $tmp -Directory | Select-Object -First 1
 $candidateSystem = Join-Path $extracted.FullName '_system'
 if (Test-Path $candidateSystem) {

@@ -4,7 +4,7 @@
 // utils/balanceSheet.js; stock is the Stock report's closing stock.
 import { useState, useEffect } from 'react';
 import { getAllProducts, getAllProductions, getAllDebitNotes, getAllStockAdjustments, getAllClients } from '../store';
-import { formatCurrency, localToday, parseLocalDate } from '../utils';
+import { formatCurrency, localToday, parseLocalDate, taxWord } from '../utils';
 import { balanceSheet } from '../utils/balanceSheet';
 import { useMoneyBook } from './useMoneyBook';
 import TableExport from './TableExport';
@@ -73,7 +73,7 @@ export default function BalanceSheetReport({ businessName }) {
         <aside className="pl-notes" aria-label="How this is worked out">
           <h4>Worked out from your books</h4>
           <p>This is not an audited statement. Cash and bank are the balances on Cash &amp; bank. What clients owe and what you owe suppliers count the payments made up to this date. Stock is at purchase price, as the Stock report shows it.</p>
-          <p>Profit so far is your sales before GST, less the cost of goods sold and your expenses, from your first bill to this date. Expenses in GST Paid, Personal / Drawings and Asset Purchase are not costs here: they lower GST to pay, count as money the owner took out, or as something the business owns.</p>
+          <p>Profit so far is your sales before {taxWord()}, less the cost of goods sold and your expenses, from your first bill to this date. Expenses in {taxWord()} Paid, Personal / Drawings and Asset Purchase are not costs here: they lower {taxWord()} to pay, count as money the owner took out, or as something the business owns.</p>
           <p>Not explained by the records is usually purchases of things that are not products, or entries never made. Opening balances on Cash &amp; bank, Accounts close most of it.</p>
           {laterOpening && <div className="notice notice-warn pl-note"><span>An opening balance on Cash &amp; bank is dated after {asOnLabel}. Choose a date on or after it for correct balances.</span></div>}
           {bs.cogsMissing.length > 0 && <div className="notice notice-warn pl-note"><span>{bs.cogsMissing.length} item{bs.cogsMissing.length !== 1 ? 's' : ''} sold with no purchase price count at ₹0 cost: {bs.cogsMissing.slice(0, 3).join(', ')}{bs.cogsMissing.length > 3 ? ` and ${bs.cogsMissing.length - 3} more` : ''}.</span></div>}

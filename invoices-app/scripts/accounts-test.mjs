@@ -8,9 +8,9 @@ import { moneyAccounts, accountFor, bookLines, accountLedger, balancesOn, cashFl
 import { linkedCashLines } from '../src/utils/cashBook.js';
 
 const profile = {
-  businessName: 'DiceCodes',
+  businessName: 'Kauri',
   paymentAccounts: [
-    { id: 'hdfc', label: 'HDFC Current', bankName: 'HDFC Bank', upiId: 'dicecodes@hdfc', isDefault: true },
+    { id: 'hdfc', label: 'HDFC Current', bankName: 'HDFC Bank', upiId: 'kauri@hdfc', isDefault: true },
     { id: 'sbi', label: 'SBI Savings', bankName: 'SBI', upiId: '' },
   ],
 };

@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Printer, X, Wand2 } from 'lucide-react';
 import { getAllProducts, getProfile, saveProduct } from '../store';
-import { formatCurrency, getCountryConfig } from '../utils';
+import { formatCurrency, getCountryConfig, taxWord } from '../utils';
 import { LABEL_LAYOUTS, labelQtysFromBill, labelSheetHtml, layoutById, mrpOf, nextInternalCode, codeFitsLabel } from '../utils/barcode';
 import HelpButton from './HelpButton';
 import { toast } from './Toast';
@@ -62,7 +62,7 @@ export default function BarcodeLabels({ productIds, bill, debitNotes = [], title
   const rows = useMemo(() => (products || []).filter((p) => p.id in draft), [products, draft]);
   const noCode = rows.filter((p) => !p.barcode);
   const tooLong = rows.filter((p) => p.barcode && !codeFitsLabel(p.barcode, prefs.layout));
-  const currency = getCountryConfig(profile.country || 'India').currency;
+  const currency = getCountryConfig(profile.country || 'Australia').currency;
 
   // One entry per label to print (up to 999 of each product).
   const labels = useMemo(() => {
@@ -138,7 +138,7 @@ export default function BarcodeLabels({ productIds, bill, debitNotes = [], title
                 <label className="form-label" htmlFor="label-price">Price on the label</label>
                 <select id="label-price" className="form-input" value={prefs.price} onChange={(e) => setPref('price', e.target.value)}>
                   <option value="selling">Selling price</option>
-                  <option value="mrp">MRP (selling price with GST)</option>
+                  <option value="mrp">MRP (selling price with {taxWord()})</option>
                   <option value="none">No price</option>
                 </select>
               </div>

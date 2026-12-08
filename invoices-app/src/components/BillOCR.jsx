@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { taxWord } from '../utils';
 import { X, Upload, Loader, Wand2, Package, Sparkles, Trash2, Plus } from 'lucide-react';
 import { toast } from './Toast';
 import HelpButton from './HelpButton';
@@ -611,7 +612,7 @@ export default function BillOCR({ onClose, onExtracted }) {
                               style={{ fontSize: '0.72rem', padding: '0.2rem 0.35rem', width: '100%' }} />
                           </div>
                           <div>
-                            <label style={{ fontSize: '0.62rem', color: 'var(--text-muted)', display: 'block' }}>GST%</label>
+                            <label style={{ fontSize: '0.62rem', color: 'var(--text-muted)', display: 'block' }}>{taxWord()}%</label>
                             <input type="number" step="any" className="form-input" value={it.taxPercent ?? ''}
                               onChange={e => updateItem(idx, { taxPercent: Number(e.target.value) || 0 })}
                               style={{ fontSize: '0.72rem', padding: '0.2rem 0.35rem', width: '100%' }} />

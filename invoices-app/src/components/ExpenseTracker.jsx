@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Wallet, Plus, Edit3, Trash2, Search, X, Save, Calendar, CheckCircle, Copy } from 'lucide-react';
 import { getAllExpenses, saveExpense, deleteExpense, getProfile } from '../store';
-import { formatCurrency, getFYOptions, belongsToProfile, isUnassignedToBusiness, isInterstateSupply } from '../utils';
+import { formatCurrency, getFYOptions, belongsToProfile, isUnassignedToBusiness, isInterstateSupply, taxWord } from '../utils';
 import UnassignedBanner from './UnassignedBanner';
 import { toast } from './Toast';
 import { EXPENSE_PAYMENT, expenseStatus, expensePaid, expenseDue, expenseMarkedPaid, pastVendors } from '../utils/expensePayment';
@@ -240,7 +240,7 @@ export default function ExpenseTracker() {
     if (!form.amount || parseFloat(form.amount) <= 0) { toast('Enter a valid amount', 'warning'); return; }
     // v1.10.74 - GST % must be 0 to 100 (40% is a real rate, so no 28 cap).
     const gstPct = form.gstPercent === '' ? 0 : parseFloat(form.gstPercent);
-    if (!(gstPct >= 0 && gstPct <= 100)) { toast('GST % must be between 0 and 100', 'warning'); return; }
+    if (!(gstPct >= 0 && gstPct <= 100)) { toast('' + taxWord() + ' % must be between 0 and 100', 'warning'); return; }
     const amountNum = parseFloat(form.amount);
     const paidNum = form.paymentStatus === 'partial' ? parseFloat(form.paidAmount) : NaN;
     if (form.paymentStatus === 'partial' && !(paidNum > 0 && paidNum < amountNum)) {
@@ -385,7 +385,7 @@ export default function ExpenseTracker() {
     ['Total', '', '', r2(list.reduce((t, e) => t + (Number(e.amount) || 0), 0)), r2(list.reduce((t, e) => t + (Number(e.gstAmount) || 0), 0)), '', '', '', '', '', '', ''],
   ] : []);
   const statementRows = statementRowsFor(filtered);
-  const STATEMENT_HEADERS = ['Date', 'Description', 'Category', 'Amount', 'GST Amount', 'GST %', 'Vendor', 'Vendor GSTIN', 'Invoice No', 'Payment Mode', 'Inter-state', 'Note'];
+  const STATEMENT_HEADERS = ['Date', 'Description', 'Category', 'Amount', '' + taxWord() + ' Amount', '' + taxWord() + ' %', 'Vendor', 'Vendor GSTIN', 'Invoice No', 'Payment Mode', 'Inter-state', 'Note'];
   const statementPeriod = [
     fyOptions.find(f => f.value === fyFilter)?.label || 'all years',
     categoryFilter !== 'all' ? categoryFilter : '',
@@ -483,7 +483,7 @@ export default function ExpenseTracker() {
                   onChange={e => updateField('description', e.target.value)} placeholder="e.g. AWS Hosting - March" />
               </div>
               <div className="form-group">
-                <label className="form-label">Amount (incl. GST) *</label>
+                <label className="form-label">Amount (incl. {taxWord()}) *</label>
                 <input type="number" className="form-input" value={form.amount}
                   onChange={e => updateAmountOrGST('amount', e.target.value)}
                   placeholder="0.00" min="0" />
@@ -492,13 +492,13 @@ export default function ExpenseTracker() {
                 <label className="form-label">GST % (for ITC)</label>
                 <input type="number" className="form-input" value={form.gstPercent}
                   onChange={e => updateAmountOrGST('gstPercent', e.target.value)} placeholder="18" min="0" max="100" />
-                {form.gstAmount > 0 && <p className="field-hint">GST: {formatCurrency(form.gstAmount)}</p>}
+                {form.gstAmount > 0 && <p className="field-hint">{taxWord()}: {formatCurrency(form.gstAmount)}</p>}
               </div>
               <div className="form-group">
                 <label className="form-label">Vendor Name</label>
                 <ComboInput type="text" className="form-input" value={form.vendorName} options={vendorNames} listLabel="Past vendors"
                   onChange={e => updateVendor(e.target.value)} placeholder="Optional"
-                  title="Type, or pick a past vendor to fill in its category, GST % and GSTIN" />
+                  title={`Type, or pick a past vendor to fill in its category, ${taxWord()} % and GSTIN`} />
               </div>
               <div className="form-group">
                 <label className="form-label">Vendor GSTIN</label>
@@ -602,7 +602,7 @@ export default function ExpenseTracker() {
                   <SortTh col="category" label="Category" sort={sort} onSort={toggleSort} />
                   <SortTh col="vendor" label="Vendor" sort={sort} onSort={toggleSort} />
                   <SortTh col="amount" label="Amount" style={{ textAlign: 'right' }} sort={sort} onSort={toggleSort} />
-                  <SortTh col="gst" label="GST" style={{ textAlign: 'right' }} sort={sort} onSort={toggleSort} />
+                  <SortTh col="gst" label={`${taxWord()}`} style={{ textAlign: 'right' }} sort={sort} onSort={toggleSort} />
                   <th>Mode</th>
                   <SortTh col="payment" label="Payment" sort={sort} onSort={toggleSort} />
                   <th className="col-center">Actions</th>

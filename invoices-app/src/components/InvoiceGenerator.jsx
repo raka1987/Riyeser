@@ -3,7 +3,7 @@ import { Maximize2, ArrowLeft, Plus, Trash2, Download, UserPlus, Pencil, Setting
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
 import { saveBill, saveProduct, deleteBill, applyStockChanges, getNextInvoiceNumber, typedNumberInSeries, raiseInvoiceCounter, getTermsTemplates, getAllClients, saveClient, getProfile, getAllProducts, getInvoiceDisplayOptions, saveInvoiceDisplayOptions, patchInvoiceDefaults, getAllProfiles, getRegionMode, saveRecurring, getAllRecurring, getAllBills, getEnabledModules, getBusinessType, activePriceLevels, saveReceipt, deleteReceipt, reserveReceiptNo, getAllReceipts } from '../store';
-import { trackedStock, clientPaperPrefs, clientPaperOptions, INVOICE_TYPES, isModuleEnabled, businessKeyOf, GST_DOC_NUMBER, COUNTRIES, deliveryChargeLine, stockEffect, appliedStock, stockDelta, generateEWayBillJSON, formatCurrency, getCountryConfig, getStatesForCountry, getAllUnits, addCustomUnit, removeCustomUnit, getCountriesForRegion, TDS_SECTIONS, TCS_SECTIONS, REMOVED_TCS_SECTIONS, TDS_SECTIONS_2025, TCS_SECTIONS_2025, tdsSectionsFor, tcsSectionsFor, movedSection, sectionOptionLabel, TERMS_PRESETS, getActiveAccounts, getDefaultAccount, getAccountById, getDefaultUnitForMode, filterUnitsByMode, PAPER_SIZES, getPaperSize, computeInvoiceTotals, GST_SPLIT_EXACT, clientYearToDate, htmlHasText, ORDER_DETAIL_FIELDS, customFieldsOf, invoiceOptionOn, DEFAULT_DECLARATION, decodeGstin, safePageBoundaries, localToday, toLocalIsoDate, parseLocalDate, paymentStatusFor, getStateCode, SALES_INVOICE_TYPES, spreadBillDiscount, amountDue, withReceivedNow, receivedNowPayment } from '../utils';
+import { trackedStock, clientPaperPrefs, clientPaperOptions, INVOICE_TYPES, isModuleEnabled, businessKeyOf, GST_DOC_NUMBER, COUNTRIES, deliveryChargeLine, stockEffect, appliedStock, stockDelta, generateEWayBillJSON, formatCurrency, getCountryConfig, getStatesForCountry, getAllUnits, addCustomUnit, removeCustomUnit, getCountriesForRegion, TDS_SECTIONS, TCS_SECTIONS, REMOVED_TCS_SECTIONS, TDS_SECTIONS_2025, TCS_SECTIONS_2025, tdsSectionsFor, tcsSectionsFor, movedSection, sectionOptionLabel, TERMS_PRESETS, getActiveAccounts, getDefaultAccount, getAccountById, getDefaultUnitForMode, filterUnitsByMode, PAPER_SIZES, getPaperSize, computeInvoiceTotals, GST_SPLIT_EXACT, clientYearToDate, htmlHasText, ORDER_DETAIL_FIELDS, customFieldsOf, invoiceOptionOn, DEFAULT_DECLARATION, decodeGstin, safePageBoundaries, localToday, toLocalIsoDate, parseLocalDate, paymentStatusFor, getStateCode, SALES_INVOICE_TYPES, spreadBillDiscount, amountDue, withReceivedNow, receivedNowPayment, taxWord } from '../utils';
 import { receiptForPayment, withNextReceiptNo } from '../utils/bankMatch';
 import { PAID_MODES, lastPaidMode, rememberPaidMode } from './askPaidMode';
 import { getPrintSettings, savePrintSettings } from '../utils/printSettings';
@@ -32,7 +32,7 @@ import InvoicePreview from './InvoicePreview';
 import ScanBarcodeBox from './ScanBarcodeBox';
 import { addScannedLine, findByBarcode } from '../utils/barcode';
 import { hasAltUnit, lineInUnit } from '../utils/stock';
-import { lineFactor } from '../utils';
+import { lineFactor, getBaseCurrency } from '../utils';
 import { suggestGstRate, autoFillRate, rateText } from '../utils/hsnRates';
 import HelpButton from './HelpButton';
 import ComboInput from './ComboInput';
@@ -222,7 +222,8 @@ const DEFAULT_OPTIONS = {
   tcsRate: 0.5, // CGST section 52: 0.5% since 10 July 2024
   tcsCumulativeThisYear: 0,
   customTitle: '',
-  currency: 'INR',
+  // Riyeser: a new invoice is in the business's own currency (AUD for Australia).
+  get currency() { return getBaseCurrency(); },
   exchangeRate: '',
   selectedAccountId: null,   // null ⇒ resolve via last-used / default / first-active at render time
   showAccountLabel: false,   // when true, prints "Pay via: <account label>" above the bank block
@@ -878,13 +879,13 @@ const LineItem = memo(function LineItem({
               }
             }}>
             {countryTaxRates.map(r => (
-              <option key={r} value={String(r)} title={rateTitle(r, (profileCountry || 'India') === 'India')}>{rateLabel(r, (profileCountry || 'India') === 'India')}</option>
+              <option key={r} value={String(r)} title={rateTitle(r, (profileCountry || 'Australia') === 'India')}>{rateLabel(r, (profileCountry || 'Australia') === 'India')}</option>
             ))}
             <option value="__custom__">{countryTaxRates.includes(Number(item.taxPercent)) ? 'Custom…' : `${item.taxPercent}% (custom)`}</option>
           </select>
         </div>
       )}
-      {showGST && invoiceOptions.showCess && (profileCountry || 'India') === 'India' && (
+      {showGST && invoiceOptions.showCess && (profileCountry || 'Australia') === 'India' && (
         <div className="line-item-field" style={{ flex: 0.8 }}>
           <label className="form-label" title="GST Compensation Cess (tobacco / auto / coal etc.)">Cess %</label>
           <input type="number" min="0" max="500" step="any" className="form-input"
@@ -1375,7 +1376,7 @@ export default function InvoiceGenerator({ onBack, onNew, profile: profileProp, 
     ? sellerCountryConfig.taxRates
     : COUNTRIES[0].taxRates;
   // v1.10.88 - India: the old 12% and 28% come last, marked "(old)".
-  const sellerInIndia = (profile?.country || 'India') === 'India';
+  const sellerInIndia = (profile?.country || 'Australia') === 'India';
   const countryTaxRates = useMemo(
     () => orderRates([...new Set([...baseCountryRates, ...customRates])].sort((a, b) => a - b), sellerInIndia),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2204,7 +2205,7 @@ export default function InvoiceGenerator({ onBack, onNew, profile: profileProp, 
   // Warn when the seller's state is missing for Indian GST invoices — without it, the
   // interstate detection silently defaults to intrastate (CGST+SGST) which is a real money bug.
   useEffect(() => {
-    const isIndia = (profile?.country || 'India') === 'India';
+    const isIndia = (profile?.country || 'Australia') === 'India';
     if (!isIndia || !showGST) return;
     if (!profile?.state && client?.state) {
       const key = `gst_stateWarning_${profile?.businessName || 'profile'}`;
@@ -3251,7 +3252,7 @@ export default function InvoiceGenerator({ onBack, onNew, profile: profileProp, 
     // (letters, digits, - and /). Say so now rather than at filing time.
     if (['tax-invoice', 'credit-note'].includes(invoiceType) && savedNumber && !GST_DOC_NUMBER.test(savedNumber) && !warnedLongNumber.current) {
       warnedLongNumber.current = true;
-      toast(`${savedNumber} has ${savedNumber.length} characters; GST allows 16, so GSTR-1 will refuse it. Shorten the format in Settings → Invoice Number Format.`, 'warning', 10000);
+      toast(`${savedNumber} has ${savedNumber.length} characters; ${taxWord()} allows 16, so GSTR-1 will refuse it. Shorten the format in Settings → Invoice Number Format.`, 'warning', 10000);
     }
     return savedNumber;
   };
@@ -4958,7 +4959,7 @@ export default function InvoiceGenerator({ onBack, onNew, profile: profileProp, 
                 })()}
 
                 {/* TCS — collected by seller, ADDS to total (Section 206C, Income Tax Act) */}
-                {(profile?.country || 'India') === 'India' && (tdsTcsOn || invoiceOptions.showTCS) && (
+                {(profile?.country || 'Australia') === 'India' && (tdsTcsOn || invoiceOptions.showTCS) && (
                   <div className={`form-group${invoiceOptions.showTCS ? ' notice notice-warn' : ''}`} style={{ marginBottom: '0.75rem', padding: '0.6rem', borderRadius: '6px', display: 'block' }}>
                     <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', fontSize: '0.82rem', cursor: 'pointer' }}>
                       <input type="checkbox" checked={!!invoiceOptions.showTCS}
@@ -5007,7 +5008,7 @@ export default function InvoiceGenerator({ onBack, onNew, profile: profileProp, 
                 )}
 
                 {/* TDS — deducted by buyer from payment, INFORMATIONAL on invoice */}
-                {(profile?.country || 'India') === 'India' && (tdsTcsOn || invoiceOptions.showTDS) && (
+                {(profile?.country || 'Australia') === 'India' && (tdsTcsOn || invoiceOptions.showTDS) && (
                   <div className={`form-group${invoiceOptions.showTDS ? ' notice notice-info' : ''}`} style={{ marginBottom: '0.75rem', padding: '0.6rem', borderRadius: '6px', display: 'block' }}>
                     <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', fontSize: '0.82rem', cursor: 'pointer' }}>
                       <input type="checkbox" checked={!!invoiceOptions.showTDS}
@@ -5140,7 +5141,7 @@ export default function InvoiceGenerator({ onBack, onNew, profile: profileProp, 
                   // its own group and a name that says so; hiding the columns
                   // alone is showTaxColumns below.
                   { group: 'Tax', items: [
-                    ['showGST', 'Charge GST on this invoice (GST/VAT/etc.) - untick for no tax at all'],
+                    ['showGST', 'Charge ' + taxWord() + ' on this invoice - untick for no tax at all'],
                   ]},
                   { group: 'Items table', items: [
                     ['showHSN', 'HSN/SAC column'],
@@ -5159,10 +5160,10 @@ export default function InvoiceGenerator({ onBack, onNew, profile: profileProp, 
                     ...(batchesOn() ? [['showBatch', 'Batch and Exp. columns (lines with a batch)']] : []),
                     ['showRateColumn', 'Rate column'],
                     ['showDiscount', 'Discount column'],
-                    ['showTaxColumns', 'Tax % columns (rate and tax on each line; GST is still charged)'],
+                    ['showTaxColumns', 'Tax % columns (rate and tax on each line; ' + taxWord() + ' is still charged)'],
                     ['showCess', 'GST Cess % column (India — tobacco/auto/coal)'],
                     // v1.10.88 (#253) - printed only while GST is shown; the Amount (taxable) column stays.
-                    ['showTotalInclGst', 'Total incl. GST column', "Adds each item's full price with GST, so buyers see what one line really costs. Taxable value and GST stay on the bill."],
+                    ['showTotalInclGst', 'Total incl. ' + taxWord() + ' column', "Adds each item's full price with " + taxWord() + ", so buyers see what one line really costs. Taxable value and " + taxWord() + " stay on the bill."],
                   ]},
                   { group: 'Totals', items: [
                     ['showSubtotal', 'Subtotal row'],
@@ -5369,7 +5370,7 @@ export default function InvoiceGenerator({ onBack, onNew, profile: profileProp, 
                       if (saved) toast('Saved: new invoices start with these options', 'success');
                       else toast('Saved on this computer only: the app could not be reached. Try again when it is running.', 'warning');
                     }}
-                    title="New invoices start with these columns, print choices, paper size and design. Not GST, round-off, currency or bank account."
+                    title={`New invoices start with these columns, print choices, paper size and design. Not ${taxWord()}, round-off, currency or bank account.`}
                     style={{ fontSize: '0.72rem', padding: '0.3rem 0.6rem' }}>
                     Use these for new invoices
                   </button>
@@ -5574,7 +5575,7 @@ export default function InvoiceGenerator({ onBack, onNew, profile: profileProp, 
               <div className="form-group full-width inv-row3">
                 <div className="form-group">
                   <label className="form-label" htmlFor="client-country">Country</label>
-                  <select id="client-country" className="form-input" value={client.country || profile?.country || 'India'}
+                  <select id="client-country" className="form-input" value={client.country || profile?.country || 'Australia'}
                     onChange={(e) => {
                       setClient({ ...client, country: e.target.value, state: '' });
                       // v1.10.83 - a client abroad: their currency, on a new invoice.
@@ -5706,17 +5707,17 @@ export default function InvoiceGenerator({ onBack, onNew, profile: profileProp, 
                   <input type="checkbox" checked={taxInclusive} onChange={e => setTaxInclusive(e.target.checked)}
                     style={{ width: 16, height: 16, accentColor: 'var(--primary)', cursor: 'pointer' }} />
                   <span style={{ fontWeight: 500 }}>Prices include tax</span>
-                  <HelpButton title="Prices that already include GST" doc="invoices#tax-inclusive" size={16} />
+                  <HelpButton title={`Prices that already include ${taxWord()}`} doc="invoices#tax-inclusive" size={16} />
                 </label>
               )}
               {/* v1.10.84 (#164) - printing only: the totals stay the same. */}
               {showGST && taxInclusive && (
                 <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.82rem', cursor: 'pointer', userSelect: 'none' }}
-                  title="The Rate column prints each price without GST (rate / (1 + GST%)), so Qty x Rate matches the Amount. The totals do not change.">
+                  title={`The Rate column prints each price without ${taxWord()} (rate / (1 + ${taxWord()}%)), so Qty x Rate matches the Amount. The totals do not change.`}>
                   <input type="checkbox" checked={!!invoiceOptions.rateBeforeTax}
                     onChange={e => setInvoiceOptions(prev => ({ ...prev, rateBeforeTax: e.target.checked }))}
                     style={{ width: 16, height: 16, accentColor: 'var(--primary)', cursor: 'pointer' }} />
-                  <span>Print rates before GST</span>
+                  <span>Print rates before {taxWord()}</span>
                 </label>
               )}
               </div>
@@ -5816,14 +5817,14 @@ export default function InvoiceGenerator({ onBack, onNew, profile: profileProp, 
                   value={invoiceOptions.invoiceDiscountBeforeGst ? 'before' : 'after'}
                   onChange={(e) => setInvoiceOptions(prev => ({ ...prev, invoiceDiscountBeforeGst: e.target.value === 'before' }))}
                   style={{ width: 200 }}>
-                  <option value="after">After GST (cash discount)</option>
-                  <option value="before">Before GST (trade discount)</option>
+                  <option value="after">After {taxWord()} (cash discount)</option>
+                  <option value="before">Before {taxWord()} (trade discount)</option>
                 </select>
               )}
               <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontStyle: 'italic' }}>
                 {invoiceOptions.invoiceDiscountBeforeGst && showGST
-                  ? 'Shared over the lines before GST, so GST is worked out on the reduced value.'
-                  : 'Taken off the total after GST.'}
+                  ? 'Shared over the lines before ' + taxWord() + ', so ' + taxWord() + ' is worked out on the reduced value.'
+                  : 'Taken off the total after ' + taxWord() + '.'}
               </span>
             </div>
             )}
@@ -6011,7 +6012,7 @@ export default function InvoiceGenerator({ onBack, onNew, profile: profileProp, 
                   (picked by hand, or kept from a copied invoice): not an export, so
                   no LUT. Say so, with one click back to "Outside India". */}
               {showGST && isForeignClient(client, profile) && !client?.isSEZ && !readOnlyDoc
-                && (profile?.country || 'India') === 'India' && getStateCode(String(details.placeOfSupply || '').trim()) && (
+                && (profile?.country || 'Australia') === 'India' && getStateCode(String(details.placeOfSupply || '').trim()) && (
                 <div className="form-group full-width notice notice-warn" style={{ padding: '0.6rem 0.85rem', borderRadius: 6, display: 'block', fontSize: '0.82rem', lineHeight: 1.5 }}>
                   <strong>Export under LUT? Place of supply is {details.placeOfSupply}.</strong> {client?.name || 'This client'} is in {client.country}, but the place of supply is an Indian state, so this is billed as a sale in India: no LUT, and IGST is charged. For an export, the place of supply is outside India.{' '}
                   <button title="Clear the place of supply so this is billed as an export" type="button" className="btn btn-secondary" style={{ padding: '0.2rem 0.6rem', fontSize: '0.8rem', marginTop: 4 }}
@@ -6023,13 +6024,13 @@ export default function InvoiceGenerator({ onBack, onNew, profile: profileProp, 
               {/* v1.10.83 - GST switched off (Customize → Charge GST on this invoice) on a tax
                   invoice to a client abroad or in an SEZ: no place of supply, no
                   LUT box and no LUT line, with nothing saying why. */}
-              {!showGST && INVOICE_TYPES[invoiceType]?.showGST && profile?.gstin && (profile?.country || 'India') === 'India'
+              {!showGST && INVOICE_TYPES[invoiceType]?.showGST && profile?.gstin && (profile?.country || 'Australia') === 'India'
                 && (isForeignClient(client, profile) || client?.isSEZ) && !readOnlyDoc && (
                 <div className="form-group full-width notice notice-warn" style={{ padding: '0.6rem 0.85rem', borderRadius: 6, display: 'block', fontSize: '0.82rem', lineHeight: 1.5 }}>
                   <strong>Export under LUT? GST is turned off on this invoice.</strong> Without it (Customise invoice → Charge GST on this invoice), there is no LUT box and the LUT line is not printed. A GST-registered business needs it on an export or SEZ invoice; under the LUT the tax is still 0.{' '}
-                  <button title="Charge GST on this invoice" type="button" className="btn btn-secondary" style={{ padding: '0.2rem 0.6rem', fontSize: '0.8rem', marginTop: 4 }}
+                  <button title={`Charge ${taxWord()} on this invoice`} type="button" className="btn btn-secondary" style={{ padding: '0.2rem 0.6rem', fontSize: '0.8rem', marginTop: 4 }}
                     onClick={() => setInvoiceOptions(prev => ({ ...prev, showGST: true, showPlaceOfSupply: true }))}>
-                    Turn GST on
+                    Turn {taxWord()} on
                   </button>
                 </div>
               )}
@@ -6105,7 +6106,7 @@ export default function InvoiceGenerator({ onBack, onNew, profile: profileProp, 
                         {/* v1.10.86 (#209) - the operator (Flipkart, Amazon...) that
                             collects TCS on this sale: GSTR-1 Table 14. Not printed
                             on the invoice, so it is not one of ORDER_DETAIL_FIELDS. */}
-                        {['tax-invoice', 'credit-note'].includes(invoiceType) && (profile?.country || 'India') === 'India' && (() => {
+                        {['tax-invoice', 'credit-note'].includes(invoiceType) && (profile?.country || 'Australia') === 'India' && (() => {
                           const eco = details.ecoGstin || '';
                           const ok = !eco || decodeGstin(eco)?.checksumOk;
                           return (

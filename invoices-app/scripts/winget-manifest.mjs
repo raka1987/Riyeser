@@ -6,7 +6,7 @@
 //
 // Reads the Setup's download address and SHA-256 from the GitHub release (the
 // digest GitHub shows next to the file) and writes the three manifest files to
-// release-build/winget/manifests/d/DiceCodes/RiyeserInvoices/<version>/. They are
+// release-build/winget/manifests/r/Riyeser/RiyeserInvoices/<version>/. They are
 // submitted to github.com/microsoft/winget-pkgs as a pull request (see
 // packaging/winget/README.md) - only with the maintainer's go-ahead.
 
@@ -57,13 +57,13 @@ ManifestType: installer
 ManifestVersion: ${SCHEMA}
 `,
   [`${ID}.locale.en-US.yaml`]: `${head('defaultLocale')}PackageLocale: en-US
-Publisher: DiceCodes
+Publisher: Riyeser
 PublisherUrl: https://riyeser.com
 PublisherSupportUrl: https://github.com/${REPO}/issues
 PackageName: Riyeser Invoices
 PackageUrl: https://github.com/${REPO}
 License: MIT
-LicenseUrl: https://github.com/${REPO}/blob/main/LICENSE
+LicenseUrl: https://github.com/${REPO}/blob/main/invoices-app/THIRD-PARTY-LICENCES.txt
 ShortDescription: Free, offline GST billing and invoicing for Indian small businesses.
 Description: |-
   Make GST invoices, quotations, bills of supply, credit notes and delivery challans, and save them as PDF.
@@ -88,7 +88,7 @@ ManifestVersion: ${SCHEMA}
 `,
 };
 
-const out = join(ROOT, 'release-build', 'winget', 'manifests', 'd', 'DiceCodes', 'RiyeserInvoices', version);
+const out = join(ROOT, 'release-build', 'winget', 'manifests', 'r', 'Riyeser', 'RiyeserInvoices', version);
 mkdirSync(out, { recursive: true });
 for (const [name, text] of Object.entries(files)) writeFileSync(join(out, name), text);
 process.stdout.write(`  winget manifest for v${version} written to:\n    ${out}\n  Setup SHA-256 ${sha}\n`);

@@ -156,7 +156,7 @@ verification command above after every publish.
 **Also:** `gh` may have more than one account in its keyring. If
 `gh release create` fails with *"workflow scope may be required"*, the
 active account is probably the wrong one — check `gh auth status` and
-`gh auth switch -h github.com -u IamRamgarhia`. The error message is
+`gh auth switch -h github.com -u raka1987`. The error message is
 misleading; it is a permissions problem, not a scope problem.
 
 ---
@@ -1634,7 +1634,7 @@ mode, and `assertPortableZip()` refuses a ZIP with a non-executable launcher;
 ## ERR-061 - The docs ZIP unpacked as flat files on the web host, every link 404
 
 **Version:** docs-site upload for v1.10.81 · fixed the same day
-**Reported by:** the maintainer, uploading to dicecodes.com
+**Reported by:** the maintainer, uploading to riyeser.com
 
 **Symptom** - the host's file manager listed files named
 `free-gst-software-documentation\assets\docs.js`,

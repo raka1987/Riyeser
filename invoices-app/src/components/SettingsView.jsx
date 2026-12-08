@@ -63,7 +63,7 @@ export default function SettingsView({ onSaved, onOpenTrash }) {
   const [profile, setProfile] = useState({
     businessName: '', address: '', state: '', gstin: '', pan: '',
     email: '', phone: '', bankName: '', accountNumber: '', ifsc: '',
-    logo: '', logoHeight: 48, signature: '', signatureHeight: 60, stamp: '', stampHeight: 70, upiId: '', googleClientId: '', googleDriveFolder: 'GST Billing Invoices',
+    logo: '', logoHeight: 48, signature: '', signatureHeight: 60, stamp: '', stampHeight: 70, upiId: '', googleClientId: '', googleDriveFolder: 'Riyeser Invoices',
   });
   // v1.10.83 - Settings is tabbed: each tab shows only its own page (asked
   // for: "instead of bigger setting pages it should load as tab pages").
@@ -803,9 +803,9 @@ export default function SettingsView({ onSaved, onOpenTrash }) {
     // the first, and this is an India-first app; the browser locale guessed
     // United States on an Indian shop and started them on a US form.
     const blank = {
-      businessName: '', address: '', city: '', state: '', pin: '', country: profile.country || 'India',
+      businessName: '', address: '', city: '', state: '', pin: '', country: profile.country || 'Australia',
       gstin: '', pan: '', email: '', phone: '', bankName: '', accountNumber: '', ifsc: '', swift: '',
-      logo: '', logoHeight: 48, signature: '', signatureHeight: 60, stamp: '', stampHeight: 70, upiId: '', googleClientId: '', googleDriveFolder: 'GST Billing Invoices',
+      logo: '', logoHeight: 48, signature: '', signatureHeight: 60, stamp: '', stampHeight: 70, upiId: '', googleClientId: '', googleDriveFolder: 'Riyeser Invoices',
     };
     setProfile(blank);
     markProfileSaved(blank);
@@ -1197,7 +1197,7 @@ export default function SettingsView({ onSaved, onOpenTrash }) {
               </div>
               <div className="form-group">
                 <label className="form-label">Country</label>
-                <select name="country" className="form-input" value={profile.country || 'India'} onChange={handleChange}>
+                <select name="country" className="form-input" value={profile.country || 'Australia'} onChange={handleChange}>
                   {/* If the saved country is filtered out by the region toggle, keep it visible. */}
                   {profile.country && !visibleCountries.some(c => c.name === profile.country) && (
                     <option value={profile.country}>{profile.country}</option>
@@ -1231,7 +1231,7 @@ export default function SettingsView({ onSaved, onOpenTrash }) {
               <div className="form-group">
                 <label className="form-label">{cc.stateLabel}</label>
                 {(() => {
-                  const stateOpts = getStatesForCountry(profile.country || 'India');
+                  const stateOpts = getStatesForCountry(profile.country || 'Australia');
                   return stateOpts.length > 0 ? (
                     <select name="state" className="form-input" value={profile.state} onChange={handleChange}>
                       <option value="">Select {cc.stateLabel}</option>
@@ -1252,14 +1252,14 @@ export default function SettingsView({ onSaved, onOpenTrash }) {
                     if (taxIdWarning) setTaxIdWarning('');
                     // v1.10.86 - a full GSTIN fills in the state and PAN (empty ones only).
                     const v = e.target.value;
-                    if ((profile.country || 'India') === 'India') setProfile(prev => ({ ...prev, ...gstinFill(prev, v) }));
+                    if ((profile.country || 'Australia') === 'India') setProfile(prev => ({ ...prev, ...gstinFill(prev, v) }));
                   }}
                   onBlur={handleTaxIdBlur}
                   placeholder={cc.taxIdPlaceholder} maxLength={20} />
                 {taxIdWarning && <small style={{ color: '#d97706', fontSize: '0.7rem', display: 'block', marginTop: '0.2rem' }}>⚠ {taxIdWarning}</small>}
               </div>
               {/* v1.10.88 - next to the GSTIN (a full GSTIN fills it in); was under Payment Accounts. */}
-              {(profile.country || 'India') === 'India' && (
+              {(profile.country || 'Australia') === 'India' && (
                 <div className="form-group">
                   <label className="form-label" htmlFor="business-pan">PAN</label>
                   <input id="business-pan" type="text" name="pan" className="form-input" value={profile.pan || ''} onChange={handleChange} placeholder="e.g. AAAAA1234A" maxLength={10} />
@@ -1274,7 +1274,7 @@ export default function SettingsView({ onSaved, onOpenTrash }) {
                 <input type="text" name="phone" className="form-input" value={profile.phone} onChange={handleChange} />
               </div>
               {/* #241 - a godown the goods leave from, for e-way bills (Dispatch From). */}
-              {(profile.country || 'India') === 'India' && (
+              {(profile.country || 'Australia') === 'India' && (
                 <div id="godown" className="form-group full-width" style={{ background: 'var(--bg-secondary)', padding: '0.85rem 1rem', borderRadius: 8, border: '1px solid var(--border)' }}>
                   <label className="form-label" style={{ marginBottom: 6 }}>E-way bill dispatch address <HelpButton title="E-way bill dispatch address" doc="invoices#eway-bill" size={16} style={{ marginLeft: 6 }} /></label>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: 8 }}
@@ -1322,7 +1322,7 @@ export default function SettingsView({ onSaved, onOpenTrash }) {
                   numbers. Drive the GSTR-1 export's HSN digit-length
                   gate (the gt/cur_gt turnover boxes were removed in v1.10.83;
                   the portal no longer wants them). India-only. */}
-              {(profile.country || 'India') === 'India' && (
+              {(profile.country || 'Australia') === 'India' && (
                 <div className="form-group full-width" style={{ background: 'var(--bg-secondary)', padding: '0.85rem 1rem', borderRadius: 8, border: '1px solid var(--border)' }}>
                   <label className="form-label" style={{ marginBottom: 6 }}>GSTR filing details (used only for GSTR-1 / GSTR-3B JSON export) <HelpButton title="GSTR filing details" doc="settings#gstr-details" size={16} style={{ marginLeft: 6 }} /></label>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: 8 }}>
@@ -1363,7 +1363,7 @@ export default function SettingsView({ onSaved, onOpenTrash }) {
               )}
               {/* v1.10.83 - LUT for exports / SEZ supplies (form GST RFD-11),
                   one per financial year, per business. */}
-              {(profile.country || 'India') === 'India' && (
+              {(profile.country || 'Australia') === 'India' && (
                 <div id="lut" className="form-group full-width" style={{ background: 'var(--bg-secondary)', padding: '0.85rem 1rem', borderRadius: 8, border: '1px solid var(--border)' }}>
                   <label className="form-label" style={{ marginBottom: 6 }}>LUT for exports and SEZ supplies <HelpButton title="LUT for exports" doc="settings#lut" size={16} style={{ marginLeft: 6 }} /></label>
                   <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)', margin: '0 0 0.6rem' }}>
@@ -1406,7 +1406,7 @@ export default function SettingsView({ onSaved, onOpenTrash }) {
         {/* ---- Payment Accounts ---- */}
         {(() => {
           const bankCC = getCountryConfig(profile.country);
-          const isIndia = (profile.country || 'India') === 'India';
+          const isIndia = (profile.country || 'Australia') === 'India';
           // Show real accounts only — never the synthesised legacy entry, since this
           // panel is for editing the persistent array.
           const accounts = (profile.paymentAccounts || []).filter(a => a && a.id !== 'legacy');

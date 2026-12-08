@@ -14,7 +14,7 @@ export const WHATSAPP_SHARE_URL = `https://wa.me/?text=${encodeURIComponent(SHAR
 export const SUPPORTERS_URL = 'https://raw.githubusercontent.com/raka1987/riyeser/main/supporters.json';
 
 // The note UPI apps fill in when the QR is scanned, so the maintainer can see
-// who paid: "Riyeser Invoices support - DiceCodes". Kept to letters,
+// who paid: "Riyeser Invoices support - My Business". Kept to letters,
 // digits, spaces, "." and "-" (some UPI apps refuse anything else) and to 50
 // characters, which every app accepts.
 const NOTE_BASE = 'Riyeser Invoices support';

@@ -1,3 +1,9 @@
+Riyeser Invoices - third-party software licences
+
+Parts of Riyeser Invoices come from open-source software, used under the licence below.
+
+----------------------------------------------------------------------
+
 MIT License
 
 Copyright (c) 2026 DiceCodes (Contact@dicecodes.com)

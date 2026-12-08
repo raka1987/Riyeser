@@ -75,7 +75,7 @@ export default function ClientModal({ show, onClose, onSave, client, isEditing, 
   const cc = getCountryConfig(form.country);
   const stateOptions = getStatesForCountry(form.country);
   // v1.10.83 - a client in another country than the business.
-  const abroad = !!form.country && form.country !== (defaultCountry || 'India');
+  const abroad = !!form.country && form.country !== (defaultCountry || 'Australia');
   const currencyCodes = [...new Set(COUNTRIES.map(c => c.currency))];
 
   // v1.10.68 (#68, idea from @deppen12) — a GSTIN already says which state the
@@ -175,7 +175,7 @@ export default function ClientModal({ show, onClose, onSave, client, isEditing, 
             <label className="form-label">Phone</label>
             <input type="tel" className="form-input" value={form.phone} onChange={e => setForm(prev => ({ ...prev, phone: e.target.value }))} placeholder={abroad ? 'With country code, e.g. +1 415 555 0100' : '+91 98765 43210'} />
           </div>
-          {abroad && (defaultCountry || 'India') === 'India' && (
+          {abroad && (defaultCountry || 'Australia') === 'India' && (
             <div className="form-group notice notice-info" style={{ gridColumn: 'span 2', display: 'block', fontSize: '0.78rem', lineHeight: 1.5, padding: '0.5rem 0.75rem', borderRadius: 6 }}>
               Client outside India: no GSTIN or state is needed. Their tax ID (if they have one) and country print on the invoice, and the place of supply prints as &quot;Outside India&quot;. Invoices to them are exports: with a LUT, no IGST is charged.
               <HelpButton title="Billing clients abroad (exports)" doc="gst-basics#exports" size={14} />

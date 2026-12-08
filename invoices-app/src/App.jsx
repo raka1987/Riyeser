@@ -1,7 +1,10 @@
 import { useState, useEffect, useRef, useMemo, lazy, Suspense } from 'react';
+import TrialPill from './components/TrialPill';
+import TaxSummary from './components/TaxSummary';
+import IncomeTaxAU from './components/IncomeTaxAU';
 import { PanelLeftOpen, PanelLeftClose, Home, FileText, Settings, Plus, Users, Package, BarChart3, Wallet, RefreshCw, Receipt, BookOpen, Moon, Sun, Download, X, ShoppingCart, ChevronDown, Building2, Pencil, HelpCircle, Search, Command, Bell, Calculator, Menu, Heart, Banknote, Truck } from 'lucide-react';
 import { getAllProfilesWithHidden, saveProfile, getEnabledModules, getMenuOrder, getMenuHidden, getMenuDots, onMenuChanged, getAllBills, getAllProducts, getAllRecurring, getStockAlertSettings, runUpdateNow, getLockStatus, visibleProfiles, hasHiddenProfiles, openHiddenCompanies, hideCompaniesAgain, isOpenedHidden, DATA_SAVED_EVENT } from './store';
-import { isModuleEnabled, localToday, DOCS_URL, trackedStock } from './utils';
+import { isModuleEnabled, localToday, DOCS_URL, trackedStock, setBusinessCountry, taxWord } from './utils';
 import { orderedMenu } from './utils/businessTypes';
 import SidebarMenu, { NavDot } from './components/SidebarMenu';
 import MenuCustomise, { onOpenCustomiseMenu } from './components/MenuCustomise';
@@ -137,6 +140,9 @@ function App() {
     return last && last !== 'guide' ? fromControlPanel(last) : startView();
   });
   const [profile, setProfile] = useState(null);
+  // Riyeser: every amount shown without its own currency uses the business's
+  // (AUD for a new business; changes when the country is changed in Settings).
+  setBusinessCountry(profile?.country || 'Australia');
   // v1.10.83 - the menu's own name and logo, as last shown (see `brand` below).
   const [menuBrandCache] = useState(() => {
     try { return JSON.parse(localStorage.getItem(MENU_BRAND_KEY) || 'null'); } catch { return null; }
@@ -716,7 +722,7 @@ function App() {
     receipts: { icon: Receipt, label: 'Receipts' },
     cashbook: { icon: Banknote, label: 'Cash & bank' },
     reports: { icon: BarChart3, label: 'Reports' },
-    filing: { icon: BookOpen, label: 'GST Returns' },
+    filing: { icon: BookOpen, label: `${taxWord()} Returns` },
     incometax: { icon: Calculator, label: 'Income Tax' },
     // v1.10.75 - opens the online documentation, which covers every screen
     // and stays current; the old built-in guide had fallen far behind.
@@ -755,7 +761,7 @@ function App() {
   const brand = profile || menuBrandCache;
   const ownBrand = !!brand?.showInMenu && !!String(brand?.businessName || '').trim();
   // The window's title bar shows the page and the business, like a desktop
-  // program ("Invoices - Dice Codes"), not the long search-engine title.
+  // program ("Invoices - My Business"), not the long search-engine title.
   const pageEntry = NAV_EXTRAS[currentView] || menu.find(m => m.id === currentView);
   const pageLabel = pageEntry?.title || pageEntry?.label;
   const windowName = String(brand?.businessName || '').trim() || 'Riyeser Invoices';
@@ -1050,6 +1056,8 @@ function App() {
       </div>
       {navOpen && <div className="sidebar-backdrop" onClick={() => setNavOpen(false)} aria-hidden="true" />}
       <div className={`sidebar${navOpen ? ' sidebar-open' : ''}`} onClick={closeNavAfterPick}>
+        {/* Riyeser: the Riyeser wordmark above the program's icon and name, as on every Riyeser program. */}
+        <img className="sidebar-wordmark" src="/riyeser-wordmark.svg" alt="Riyeser" width="103" height="32" />
         <div className="sidebar-brand">
           <div className={`sidebar-logo${ownBrand && brand.logo ? ' sidebar-logo-own' : ''}`}>
             {ownBrand && brand.logo ? <img src={brand.logo} alt="" />
@@ -1058,8 +1066,8 @@ function App() {
           </div>
           {/* "by Riyeser" always stays, under their name too. */}
           <div className="sidebar-brand-text">
-            <h2 className={`sidebar-title${ownBrand ? ' sidebar-title-own' : ''}`} title={ownBrand ? `${brand.businessName} - Riyeser Invoices` : undefined}>{ownBrand ? brand.businessName : 'Riyeser Invoices'}</h2>
-            <p className="sidebar-subtitle">by Riyeser</p>
+            <h2 className={`sidebar-title${ownBrand ? ' sidebar-title-own' : ''}`} title={ownBrand ? `${brand.businessName} - Riyeser Invoices` : undefined}>{ownBrand ? brand.businessName : 'Invoices'}</h2>
+            <p className="sidebar-subtitle">{ownBrand ? 'Riyeser Invoices' : 'Pro Tools'}</p>
           </div>
           {/* v1.10.87 (maintainer) - collapse the menu to icons, or open it
               again (it no longer pops open on hover). Ctrl+B does the same. */}
@@ -1074,7 +1082,7 @@ function App() {
             menu. v1.10.87 (maintainer) - on a PC it is in the top bar again,
             before Search; the menu keeps it on a phone (index.css). */}
         <div className="sidebar-free-row">
-          <span className="topbar-free" title="Free forever: no paid version, no locked features, no ads, no tracking. Works on this computer, even offline.">Free forever</span>
+          <TrialPill />
         </div>
 
         <div className="profile-switcher" ref={profileMenuRef} style={{ position: 'relative' }}>
@@ -1113,7 +1121,7 @@ function App() {
               ))}
               {/* v1.10.88 - Settings -> Business opens on an empty form for the
                   new business (SettingsView takes ADD_BUSINESS_KEY). */}
-              <button title="Set up another business with its own invoices, numbering and GST details"
+              <button title={`Set up another business with its own invoices, numbering and ${taxWord()} details`}
                 className="profile-switcher-item profile-switcher-details profile-switcher-add"
                 onClick={() => {
                   setShowProfileMenu(false);
@@ -1215,7 +1223,7 @@ function App() {
         <div className="app-topbar" ref={barRef}>
           <div className="page-bar-title" ref={setBarTitleEl} />
           {/* v1.10.87 (maintainer) - the promise, just before Search. */}
-          <span className="topbar-free topbar-free-bar" title="Free forever: no paid version, no locked features, no ads, no tracking. Works on this computer, even offline.">Free forever</span>
+          <TrialPill className="lic-pill-bar" />
           {searchBox}
           <LockButton />
           <div className="page-bar-actions" ref={setBarActionsEl} />
@@ -1273,10 +1281,12 @@ function App() {
           <ReportsView key={businessKey} onOpenView={setCurrentView} />
         )}
         {currentView === 'filing' && (
-          <GSTReturns key={businessKey} onOpenPurchases={() => setCurrentView('purchases')} onOpenInvoice={handleEditInvoice} onOpenProducts={() => setCurrentView('inventory')} />
+          (profile?.country || 'Australia') === 'India'
+            ? <GSTReturns key={businessKey} onOpenPurchases={() => setCurrentView('purchases')} onOpenInvoice={handleEditInvoice} onOpenProducts={() => setCurrentView('inventory')} />
+            : <TaxSummary key={businessKey} onOpenPurchases={() => setCurrentView('purchases')} />
         )}
         {currentView === 'incometax' && (
-          <IncomeTax key={businessKey} />
+          (profile?.country || 'Australia') === 'India' ? <IncomeTax key={businessKey} /> : <IncomeTaxAU key={businessKey} />
         )}
         {currentView === 'settings' && (
           <SettingsView onSaved={(p) => setProfile(p)}
@@ -1286,7 +1296,7 @@ function App() {
           <SupportView />
         )}
         </Suspense>
-        {/* Version + DiceCodes line: Dashboard only, so it never takes space on working screens. */}
+        {/* Version line: Dashboard only, so it never takes space on working screens. */}
         {currentView === 'dashboard' && <AppFooter onOpenSupport={() => setCurrentView('support')} />}
         </ErrorBoundary>
         </PageBarSlots.Provider>

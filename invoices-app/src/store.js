@@ -443,6 +443,9 @@ export const saveProfile = async (profile) => {
   return apiFetch(`${API}/profile`, { method: 'POST', body: JSON.stringify(profile) });
 };
 
+// Riyeser: the free-trial days left (Pro Tools plan).
+export const getTrial = async () => apiFetch(`${API}/trial`);
+
 export const getProfile = async () => {
   return apiFetch(`${API}/profile`);
 };

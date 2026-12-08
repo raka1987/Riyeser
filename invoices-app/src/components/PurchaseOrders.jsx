@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { ClipboardList, Search, X, Eye, Edit3, Copy, Ban, FileText, Download, Printer, MessageCircle, Mail } from 'lucide-react';
 import ActionsMenu from './ActionsMenu';
-import { formatCurrency, splitPurchaseTax, parseLocalDate, numberToWords } from '../utils';
+import { formatCurrency, splitPurchaseTax, parseLocalDate, numberToWords, taxWord } from '../utils';
 import { purchaseTotals, poStatus, PO_STATUS_LABELS, purchaseLineTax } from '../utils/purchaseOrders';
 import { getPrintSettings } from '../utils/printSettings';
 import { sendPdfOnWhatsApp } from '../utils/share';
@@ -76,7 +76,7 @@ async function buildPoPdf(po, profile) {
     doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(0);
     doc.text('#', cols.n, y); doc.text('Description', cols.d, y); doc.text('HSN', cols.h, y);
     doc.text('Qty', cols.q, y, { align: 'right' }); doc.text('Unit', cols.u, y);
-    doc.text('Rate', cols.r, y, { align: 'right' }); doc.text('GST%', cols.g, y, { align: 'right' });
+    doc.text('Rate', cols.r, y, { align: 'right' }); doc.text('' + taxWord() + '%', cols.g, y, { align: 'right' });
     doc.text('Amount', R, y, { align: 'right' });
     y += 2; doc.setLineWidth(0.2); doc.setDrawColor(150); doc.line(L, y, R, y); y += 5;
     doc.setFont('helvetica', 'normal');
@@ -153,7 +153,7 @@ function poMessage(po, profile) {
     '',
     ...(po.items || []).map((it, i) => `${i + 1}. ${it.name} - ${it.quantity}${it.unit ? ` ${it.unit}` : ''} @ ${formatCurrency(it.rate)}`),
     '',
-    `*Total: ${formatCurrency(t.finalTotal)}* (with GST)`,
+    `*Total: ${formatCurrency(t.finalTotal)}* (with ${taxWord()})`,
     po.note ? `\nNotes: ${po.note}` : '',
   ].filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n').trim();
 }

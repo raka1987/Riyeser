@@ -191,7 +191,7 @@ engine every Windows 10/11 has).
 | Tray menu | The version (greyed), **Open Riyeser Invoices**, **Check for updates** (opens Settings on its App & updates tab, the app's own check), **Open books folder** (the `home.txt` folder in Explorer), **Make a backup now** (the app's own backup, Settings > Data & Backups > Backup Data: `backup-windows.ps1` into Documents\RiyeserInvoices Backups; the result is shown near the clock), **Quit (stop the app)**: Quit closes the window and the tray icon and stops this install's server by its own id (`stop-app.ps1 -Sys`, as the uninstaller), never "all node.exe". |
 | Start with Windows | The Startup icon runs `Riyeser Invoices.exe /tray`: the server starts and the app waits near the clock, no window. |
 | Events | `Local\RiyeserInvoicesHost-<first 8 bytes of SHA-1 of the lower-case program folder>` + `-show` (a second start), `-close` (the uninstaller: `stop-app.ps1 -CloseWindow`, which kills only if the window has not closed within 5 s) and `-quit`. |
-| Title | The page's `document.title` ("Invoices - DiceCodes"). |
+| Title | The page's `document.title` ("Invoices - Riyeser"). |
 | Taskbar | AppUserModelID `Riyeser.RiyeserInvoices` on the window and on the Setup's icons ([Icons] `AppUserModelID`), so a pin is this program with its icon (test mode: `Riyeser.RiyeserInvoices.Test`). |
 | One window | A mutex per program folder; a second start brings the open window forward. |
 | Size and place | `%LOCALAPPDATA%\Riyeser Invoices\window.txt` (place, size, maximized). |

@@ -8,7 +8,7 @@ import ActionsMenu from './ActionsMenu';
 import HelpButton from './HelpButton';
 import { toast } from './Toast';
 import { confirmAction } from './ConfirmModal';
-import { formatCurrency, parseLocalDate, numberToWords, localToday, businessKeyOf, stockDelta } from '../utils';
+import { formatCurrency, parseLocalDate, numberToWords, localToday, businessKeyOf, stockDelta, taxWord } from '../utils';
 import { returnableLines, returnProblem, debitNoteFromBill, debitNoteTotals, debitNoteStock, unmatchedLines, freeDnNumber } from '../utils/debitNotes';
 import { purchaseLineTax } from '../utils/purchaseOrders';
 import { getPrintSettings } from '../utils/printSettings';
@@ -79,7 +79,7 @@ async function buildDnPdf(dn, profile) {
   doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(0);
   doc.text('#', cols.n, y); doc.text('Goods returned', cols.d, y); doc.text('HSN', cols.h, y);
   doc.text('Qty', cols.q, y, { align: 'right' }); doc.text('Unit', cols.u, y);
-  doc.text('Rate', cols.r, y, { align: 'right' }); doc.text('GST%', cols.g, y, { align: 'right' });
+  doc.text('Rate', cols.r, y, { align: 'right' }); doc.text('' + taxWord() + '%', cols.g, y, { align: 'right' });
   doc.text('Taxable', R, y, { align: 'right' });
   y += 2; doc.setLineWidth(0.2); doc.setDrawColor(150); doc.line(L, y, R, y); y += 5;
   doc.setFont('helvetica', 'normal');
@@ -180,7 +180,7 @@ export function ReturnToSupplierModal({ bill, debitNotes, ownerProfile, onClose,
           <button className="icon-btn" onClick={onClose} title="Close" aria-label="Close"><X size={18} /></button>
         </div>
         <p className="text-muted" style={{ fontSize: '0.82rem', margin: '0 0 0.75rem' }}>
-          {bill.supplierName} · bill dated {showDate(bill.date)}. Enter how many of each item go back. A debit note is made against this bill: the goods go out of stock, and the GST on them comes off your input tax credit.
+          {bill.supplierName} · bill dated {showDate(bill.date)}. Enter how many of each item go back. A debit note is made against this bill: the goods go out of stock, and the {taxWord()} on them comes off your input tax credit.
         </p>
         <div className="table-scroll" style={{ marginBottom: '0.75rem' }}>
           <table className="data-table" style={{ fontSize: '0.82rem', minWidth: 560 }}>
@@ -188,7 +188,7 @@ export function ReturnToSupplierModal({ bill, debitNotes, ownerProfile, onClose,
             <tbody>
               {lines.map(l => (
                 <tr key={l.line}>
-                  <td style={{ whiteSpace: 'normal' }}>{l.name}<span className="text-muted"> · {l.taxPercent}% GST</span></td>
+                  <td style={{ whiteSpace: 'normal' }}>{l.name}<span className="text-muted"> · {l.taxPercent}% {taxWord()}</span></td>
                   <td style={{ textAlign: 'right' }}>{l.bought}</td>
                   <td style={{ textAlign: 'right' }} className="text-muted">{l.returned || '-'}</td>
                   <td style={{ textAlign: 'right' }}>{formatCurrency(l.rate)}{l.discount ? <span className="text-muted"> less {l.discountType === 'percent' ? `${l.discount}%` : formatCurrency(l.discount)}</span> : null}</td>
@@ -289,7 +289,7 @@ export default function DebitNotesList({ notes, purchases = [], ownerProfile, on
             <thead>
               <tr>
                 <th>Date</th><th>Debit note</th><th>Supplier</th><th>Against bill</th>
-                <th style={{ textAlign: 'right' }}>Taxable</th><th style={{ textAlign: 'right' }}>GST</th><th style={{ textAlign: 'right' }}>Total</th>
+                <th style={{ textAlign: 'right' }}>Taxable</th><th style={{ textAlign: 'right' }}>{taxWord()}</th><th style={{ textAlign: 'right' }}>Total</th>
                 <th>Status</th><th className="col-center">Actions</th>
               </tr>
             </thead>

@@ -14,12 +14,12 @@ After the GitHub release is published (the Setup must be attached):
 
 ```
 npm run release:winget            # writes release-build/winget/manifests/.../<version>/
-winget validate --manifest release-build\winget\manifests\d\DiceCodes\RiyeserInvoices\<version>
+winget validate --manifest release-build\winget\manifests\r\Riyeser\RiyeserInvoices\<version>
 ```
 
 Then submit the three files as a pull request to
 [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) under
-`manifests/d/DiceCodes/RiyeserInvoices/<version>/` (from the IamRamgarhia fork),
+`manifests/r/Riyeser/RiyeserInvoices/<version>/`,
 **only with the maintainer's go-ahead**: it publishes the package. Microsoft's
 checks run on the pull request; it usually merges within a few days.
 

@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { Printer, LayoutDashboard } from 'lucide-react';
 import { getAllReceipts, getAllDebitNotes, getStockAlertSettings } from '../store';
-import { formatCurrency, toLocalIsoDate } from '../utils';
+import { formatCurrency, toLocalIsoDate, taxWord } from '../utils';
 import { showInvoicesList } from '../utils/listPrefs';
 import * as ov from '../utils/overview';
 import HelpButton from './HelpButton';
@@ -250,11 +250,11 @@ export default function ReportsOverview({ bills, expenses, purchases, products, 
       <div className="stats-grid ov-cards">
         <Card label="Sales (before tax)" value={money(h.sales)} change={cmp(h.sales, ly.sales)} onClick={() => { showInvoicesList(range); onOpenView?.('dashboard'); }} />
         <Card label="Received" value={money(h.received)} change={cmp(h.received, ly.received)} onClick={open('receipts')} />
-        <Card label="Purchases (before GST)" value={money(h.purchases)} change={cmp(h.purchases, ly.purchases, false)} onClick={open('purchases')} />
-        <Card label="Expenses (before GST)" value={money(h.expenses)} change={cmp(h.expenses, ly.expenses, false)} onClick={open('expenses')} />
+        <Card label={`Purchases (before ${taxWord()})`} value={money(h.purchases)} change={cmp(h.purchases, ly.purchases, false)} onClick={open('purchases')} />
+        <Card label={`Expenses (before ${taxWord()})`} value={money(h.expenses)} change={cmp(h.expenses, ly.expenses, false)} onClick={open('expenses')} />
         <Card label={h.profit >= 0 ? 'Profit' : 'Loss'} value={money(h.profit)} tone={h.profit >= 0 ? 'stat-value-green' : 'ov-bad'}
           note="Sales less cost of goods sold and expenses" change={cmp(h.profit, ly.profit)} onClick={() => onOpenTab('pl')} />
-        <Card label="GST to pay" value={money(h.gst)} note={`For ${longMonth(h.gstMonth)}, after input credit`}
+        <Card label={`${taxWord()} to pay`} value={money(h.gst)} note={`For ${longMonth(h.gstMonth)}, after input credit`}
           change={cmp(h.gst, data.lyGst, false)} onClick={open('filing')} />
         <Card label="To receive" value={money(owed.total)} note={`${owed.count} invoice${owed.count !== 1 ? 's' : ''}, ${owed.overdue} overdue (today)`} onClick={() => onOpenTab('aging')} />
         <Card label="To pay suppliers" value={money(data.suppliers.amount)} note={`${data.suppliers.count} bill${data.suppliers.count !== 1 ? 's' : ''} (today)`} onClick={open('purchases')} />
@@ -320,9 +320,9 @@ export default function ReportsOverview({ bills, expenses, purchases, products, 
           )}
         </Panel>
 
-        <Panel title="GST by month" help="overview-gst" wide>
-          <MonthColumns rows={data.gst} money={money} onPick={showMonth} label="GST collected and input credit by month"
-            a={{ key: 'output', label: 'GST collected', color: 'var(--purple)' }}
+        <Panel title={`${taxWord()} by month`} help="overview-gst" wide>
+          <MonthColumns rows={data.gst} money={money} onPick={showMonth} label={`${taxWord()} collected and input credit by month`}
+            a={{ key: 'output', label: '' + taxWord() + ' collected', color: 'var(--purple)' }}
             b={{ key: 'itc', label: 'Input credit (ITC)', color: 'var(--success)' }}
             under={{ key: 'payable', label: 'pay' }} />
         </Panel>
@@ -340,7 +340,7 @@ export default function ReportsOverview({ bills, expenses, purchases, products, 
         </Panel>
 
         <Panel title="Expenses by category" help="overview-expenses">
-          <HBars label="Expenses by category before GST" color="var(--danger)"
+          <HBars label={`Expenses by category before ${taxWord()}`} color="var(--danger)"
             items={data.cats.map((c) => ({ label: c.name, value: c.amount, display: money(c.amount) }))} />
         </Panel>
 
@@ -361,7 +361,7 @@ export default function ReportsOverview({ bills, expenses, purchases, products, 
         </Panel>
 
         <Panel title="Purchases by supplier" help="overview-suppliers">
-          <HBars label="Purchases before GST by supplier" color="var(--ov-cyan)"
+          <HBars label={`Purchases before ${taxWord()} by supplier`} color="var(--ov-cyan)"
             items={data.suppliersBy.map((s) => ({ label: s.name, value: s.amount, display: money(s.amount) }))} />
         </Panel>
       </div>

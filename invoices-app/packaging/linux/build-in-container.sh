@@ -62,7 +62,7 @@ Section: misc
 Priority: optional
 Recommends: xdg-utils, zip
 Homepage: https://riyeser.com
-Description: Free GST billing and invoicing software for India
+Description: Riyeser Invoices - invoicing for small businesses
  GST tax invoices, credit notes, delivery challans, GSTR-1 / GSTR-3B
  exports, e-Way Bill and reports. Runs on this computer only (127.0.0.1)
  and keeps each user's books in ~/.local/share/riyeser-invoices-data.

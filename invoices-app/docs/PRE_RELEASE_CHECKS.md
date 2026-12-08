@@ -80,7 +80,7 @@ npm run test:upgrade
 - [ ] If the updater itself was broken: the manual-download warning at the top.
 - [ ] Docs pages updated for every changed screen (`docs-site/pages/`), and **READ ME FIRST.txt, README and the docs troubleshooting page say the same** for any new error message.
 - [ ] Every button and menu name in the text **checked against the code** (grep the label).
-- [ ] No real customer data, GSTIN, bank details or phone numbers in screenshots or text; use the demo business name **DiceCodes** (fake GSTIN 29ABCDE1234F1ZW, hello@dicecodes.example), never an invented shop name.
+- [ ] No real customer data, GSTIN, bank details or phone numbers in screenshots or text; use the demo business name **Riyeser** (fake GSTIN 29ABCDE1234F1ZW, hello@riyeser.example), never an invented shop name.
 
 ## 6. Publish
 
@@ -90,7 +90,7 @@ npm run test:upgrade
 - [ ] Swap the v1.10.44 asset to the new ZIP.
 - [ ] `npm run release:winget` and `winget validate --manifest ...`, then (with the maintainer's go-ahead) the winget-pkgs pull request: see packaging/winget/README.md.
 - [ ] `gh api repos/raka1987/riyeser/releases/latest` shows the new tag and one asset; the README download link returns 200.
-- [ ] Upload the docs ZIP to dicecodes.com, extract it, and **open the live docs** and click three links (it must say the new version).
+- [ ] Upload the docs ZIP to riyeser.com, extract it, and **open the live docs** and click three links (it must say the new version).
 
 ## 7. After
 

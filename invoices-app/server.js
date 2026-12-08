@@ -609,8 +609,23 @@ const PROFILE_PATH = path.join(DATA_DIR, 'profile.json');
 const DEFAULT_PROFILE = {
   businessName: '', address: '', state: '', gstin: '', pan: '',
   email: '', phone: '', bankName: '', accountNumber: '', ifsc: '',
-  logo: '', signature: '', upiId: '', googleClientId: '', googleDriveFolder: 'GST Billing Invoices',
+  logo: '', signature: '', upiId: '', googleClientId: '', googleDriveFolder: 'Riyeser Invoices',
+  country: 'Australia',   // Riyeser: a new business starts in Australia (AUD, GST 10%, ABN)
 };
+
+// Riyeser: Invoices is free for 90 days, then part of the Pro Tools plan
+// (licence entered in Riyeser Central). The clock starts on first run.
+const TRIAL_DAYS = 90;
+app.get('/api/trial', (req, res) => {
+  const p = path.join(DATA_DIR, 'riyeser-trial.json');
+  let t = readJSON(p, null);
+  if (!t || !t.startedAt || Number.isNaN(Date.parse(t.startedAt))) {
+    t = { startedAt: new Date().toISOString() };
+    try { writeJSON(p, t); } catch { /* read-only data folder: still show the pill */ }
+  }
+  const used = Math.floor((Date.now() - Date.parse(t.startedAt)) / 86400000);
+  res.json({ startedAt: t.startedAt, limit: TRIAL_DAYS, daysLeft: Math.max(0, TRIAL_DAYS - used), licensed: !!t.licensed });
+});
 
 app.get('/api/profile', (req, res) => {
   res.json(readJSON(PROFILE_PATH, DEFAULT_PROFILE));

@@ -9,7 +9,7 @@ import { getAllProducts, saveProduct } from '../store';
 import { toast } from './Toast';
 import { bulkRowToProduct } from '../utils/products';
 import { discountCell } from '../utils/priceLevels';
-import { isServiceProduct } from '../utils';
+import { isServiceProduct, taxWord } from '../utils';
 import HelpButton from './HelpButton';
 
 const FIELDS = [
@@ -18,7 +18,7 @@ const FIELDS = [
   ['purchasePrice', 'Purchase price', 'number', 100],
   ['sellingPrice', 'Selling price', 'number', 100],
   ['defaultDiscount', 'Default discount', 'text', 80], // v1.10.87 (#219) - "10%" or an amount
-  ['taxPercent', 'GST %', 'number', 70],
+  ['taxPercent', '' + taxWord() + ' %', 'number', 70],
   ['unit', 'Unit', 'unit', 90],
   ['stock', 'Stock', 'number', 80],
 ];

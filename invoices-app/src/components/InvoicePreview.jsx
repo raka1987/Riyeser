@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef, useCallback, useLayoutEffe
 import QRCode from 'qrcode';
 import SignatureImages from './SignatureImages';
 import DOMPurify from 'dompurify';
-import { sectionPrint, numberToWords, printedSubtotal, formatCurrency, INVOICE_TYPES, getCountryConfig, CURRENCY_NAMES, formatExchangeRateLine, getAccountById, getPaperSize, resolveLineDiscount, splitRowsGst, htmlHasText, splitNumberedTerms, invoiceOptionOn, DEFAULT_DECLARATION, filledOrderDetails, formatShortDate, isModuleEnabled, getStateCode, COUNTRIES } from '../utils';
+import { sectionPrint, numberToWords, printedSubtotal, formatCurrency, INVOICE_TYPES, getCountryConfig, CURRENCY_NAMES, formatExchangeRateLine, getAccountById, getPaperSize, resolveLineDiscount, splitRowsGst, htmlHasText, splitNumberedTerms, invoiceOptionOn, DEFAULT_DECLARATION, filledOrderDetails, formatShortDate, isModuleEnabled, getStateCode, COUNTRIES, taxWord } from '../utils';
 import { getEnabledModules } from '../store';
 import { getPrintSettings, getLabel, formatCurrencyEx, formatDate, formatDateTime } from '../utils/printSettings';
 import InvoiceGridLayout, { HsnSummaryTable } from './InvoiceGridLayout';
@@ -61,7 +61,7 @@ const InvoicePreview = React.forwardRef(({ profile: profileProp, client, details
   const typeConfig = INVOICE_TYPES[invoiceType] || INVOICE_TYPES['tax-invoice'];
   // Seller's country drives tax label (GST / VAT / SST / MwSt etc.) and bank label.
   const sellerCC = getCountryConfig(profile?.country);
-  const isIndia = (profile?.country || 'India') === 'India';
+  const isIndia = (profile?.country || 'Australia') === 'India';
   const taxLabel = sellerCC.taxLabel || 'GST';
 
   // Resolve the payment account once per render. Falls back to the synthesised
@@ -150,14 +150,15 @@ const InvoicePreview = React.forwardRef(({ profile: profileProp, client, details
   // (no IGST, with the LUT's ARN) or on payment of IGST. '' otherwise.
   // v1.10.84 - Customize → "Export / LUT declaration" can hide it (on unless turned off).
   const exportDecl = opt('showExportDeclaration') ? exportDeclaration({ profile, client, details, totals, options, showGST }) : null;
-  const currencySymbol = options.currency || 'INR';
+  // Riyeser: an invoice saved without a currency is in the business's own (AUD for Australia).
+  const currencySymbol = options.currency || getCountryConfig(profile?.country || 'Australia').currency;
   // v1.10.83 - a services invoice carries SAC codes only.
   const hsnHeader = (options.invoiceMode || 'goods') === 'services' ? 'SAC' : 'HSN/SAC';
   // v1.10.83 - a client abroad: their own tax ID label (VAT number, EIN...)
   // and country are printed, and an export's place of supply is outside
   // India (GST code 96), not the client's state.
   const clientCountry = String(client?.country || '').trim();
-  const clientAbroad = !!clientCountry && clientCountry !== (profile?.country || 'India');
+  const clientAbroad = !!clientCountry && clientCountry !== (profile?.country || 'Australia');
   const clientTaxIdLabel = getCountryConfig(clientAbroad ? clientCountry : profile?.country).taxIdLabel;
   const isExportSupply = isIndia && clientAbroad && !getStateCode(String(details?.placeOfSupply || '').trim());
   const placeOfSupplyText = isExportSupply ? `Outside India (${clientCountry})` : (details?.placeOfSupply || client?.state || '');
@@ -194,8 +195,8 @@ const InvoicePreview = React.forwardRef(({ profile: profileProp, client, details
     if ((_ps.numberFormat && _ps.numberFormat !== 'indian') || Number(_ps.decimalPlaces ?? 2) !== 2 || _ps.currencyPosition === 'after') {
       return formatCurrencyEx(amount, currencySymbol, _ps);
     }
-    if (currencySymbol === 'INR') return formatCurrency(amount);
-    return new Intl.NumberFormat('en-US', { style: 'currency', currency: currencySymbol, minimumFractionDigits: 2 }).format(amount || 0);
+    // Riyeser: each currency in its own country's style ($1,234.00 for AUD).
+    return formatCurrency(amount, currencySymbol);
   };
   const fmtDate = (value) => formatDate(value, _ps);
   // v1.10.87 (#230) - "Date & time" the invoice was made, off unless chosen.
@@ -209,7 +210,8 @@ const InvoicePreview = React.forwardRef(({ profile: profileProp, client, details
   const _ps_labels = _ps_dc;
   // v1.10.74 - "Total Due" follows the label language; English keeps "Total Due" (preset says "Total").
   const _totalLabel = getLabel(_ps_labels, 'total');
-  const totalDueLabel = _totalLabel === 'Total' ? 'Total Due' : _totalLabel;
+  // Riyeser: the currency code beside the total ("Total Due (AUD)"), so a customer overseas knows which dollar.
+  const totalDueLabel = (_totalLabel === 'Total' ? 'Total Due' : _totalLabel) + (currencySymbol !== 'INR' ? ` (${currencySymbol})` : '');
   const dualCurrencyOn = _ps_dc.dualCurrencyEnabled && currencySymbol === 'INR' && _ps_dc.dualCurrencyCode && Number(_ps_dc.dualCurrencyRate) > 0;
   const fmtDualSecondary = (amount) => {
     if (!dualCurrencyOn || _ps_dc.dualCurrencyPosition !== 'below') return '';
@@ -303,7 +305,7 @@ const InvoicePreview = React.forwardRef(({ profile: profileProp, client, details
   // printed on its own line, the line discounts on theirs.
   const tradeDisc = Number(totals?.billDiscountBeforeGst) || 0;
   const lineDisc = Math.round(((Number(totals?.totalDiscount) || 0) - tradeDisc) * 100) / 100;
-  const tradeDiscLabel = `Trade discount (before GST)${totals?.invoiceDiscountType === 'percent' && totals?.invoiceDiscountValue > 0 ? ` (${totals.invoiceDiscountValue}%)` : ''}`;
+  const tradeDiscLabel = `Trade discount (before ${taxWord()})${totals?.invoiceDiscountType === 'percent' && totals?.invoiceDiscountValue > 0 ? ` (${totals.invoiceDiscountValue}%)` : ''}`;
 
   // v1.10.73 - one per-line calculation for every design, the item table and
   // the HSN/SAC summary, so they can never disagree with each other.
@@ -345,7 +347,7 @@ const InvoicePreview = React.forwardRef(({ profile: profileProp, client, details
     const cess = totals.lutZeroRated ? 0 : l.taxable * (Number(item.cessPercent) || 0) / 100;
     return r2(r2(l.taxable) + r2(tax) + r2(cess));
   };
-  const inclTh = (rowSpan) => showTotalInclGst && <th className="inv-th inv-th-right" rowSpan={rowSpan}>Total incl. GST</th>;
+  const inclTh = (rowSpan) => showTotalInclGst && <th className="inv-th inv-th-right" rowSpan={rowSpan}>Total incl. {taxWord()}</th>;
   // HSN/SAC-wise tax summary (Tally's table under the items). A line counts
   // if it has an HSN/SAC or carries tax; untaxed reimbursements without a
   // code (fuel, courier) are left out, as Tally does.

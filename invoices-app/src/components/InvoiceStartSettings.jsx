@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { getInvoiceDisplayOptions, patchInvoiceDefaults, getEnabledModules, getBusinessType } from '../store';
-import { INVOICE_TYPES, getCountryConfig, isModuleEnabled, COUNTRIES } from '../utils';
+import { INVOICE_TYPES, getCountryConfig, isModuleEnabled, COUNTRIES, taxWord } from '../utils';
 import { orderRates, rateLabel, rateTitle } from '../utils/gstRateRules';
 import { usePrintSettings } from './InvoiceDefaults';
 import { PAID_MODES } from './askPaidMode';
@@ -43,7 +43,7 @@ export default function InvoiceStartSettings({ country }) {
   const types = Object.entries(INVOICE_TYPES).filter(([key]) => key !== 'sales-order' || salesOrdersOn || start.type === key);
   const customRates = (printSettings.customTaxRates || []).map(Number).filter((n) => isFinite(n) && n >= 0 && n <= 100);
   const baseRates = getCountryConfig(country).taxRates?.length ? getCountryConfig(country).taxRates : COUNTRIES[0].taxRates;
-  const inIndia = (country || 'India') === 'India';
+  const inIndia = (country || 'Australia') === 'India';
   const rates = orderRates([...new Set([...baseRates, ...customRates])].sort((a, b) => a - b), inIndia);
   const set = start.dueDays !== '' && start.dueDays !== undefined && start.dueDays !== null;
   const days = set ? Math.max(0, Math.floor(Number(start.dueDays)) || 0) : (getBusinessType() === 'freelancer' ? 15 : 0);
@@ -83,8 +83,8 @@ export default function InvoiceStartSettings({ country }) {
           </div>
         </div>
         <div className="form-group">
-          <label className="form-label" htmlFor="start-rate">GST % on a new line</label>
-          <select id="start-rate" className="form-input" title="The GST rate a new invoice line starts with" value={String(startTaxRate(start, rates))} onChange={(e) => save({ taxRate: Number(e.target.value) })}>
+          <label className="form-label" htmlFor="start-rate">{taxWord()} % on a new line</label>
+          <select id="start-rate" className="form-input" title={`The ${taxWord()} rate a new invoice line starts with`} value={String(startTaxRate(start, rates))} onChange={(e) => save({ taxRate: Number(e.target.value) })}>
             {rates.map((r) => <option key={r} value={String(r)} title={rateTitle(r, inIndia)}>{rateLabel(r, inIndia)}</option>)}
           </select>
         </div>

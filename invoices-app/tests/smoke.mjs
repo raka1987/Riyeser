@@ -2802,21 +2802,21 @@ try {
     }, modules137);
   }
 
-  // ---- v1.10.85 (#175): Bank matching - a made-up DiceCodes statement is
+  // ---- v1.10.85 (#175): Bank matching - a made-up Kauri statement is
   // imported, its credit is suggested for the unpaid invoice of that amount,
   // and Confirm records the payment (bank date, Bank transfer, reference):
   // the invoice is Paid. The same file again adds nothing.
   {
     const get85 = (url) => page.evaluate(async (url) => (await fetch(url)).json(), url);
     const prof85 = await get85('/api/profile');
-    await api('/api/bills', { id: 'smoketest-bank85', invoiceNumber: 'SMK-BANK-85', invoiceType: 'tax-invoice', clientName: 'DiceCodes Smoke Client',
+    await api('/api/bills', { id: 'smoketest-bank85', invoiceNumber: 'SMK-BANK-85', invoiceType: 'tax-invoice', clientName: 'Kauri Smoke Client',
       status: 'unpaid', totalAmount: 4720, paidAmount: 0, invoiceDate: today, payments: [], items: [],
-      data: { profile: { gstin: prof85.gstin || '', businessName: prof85.businessName || '' }, client: { name: 'DiceCodes Smoke Client' }, details: {}, totals: { total: 4720 } } });
+      data: { profile: { gstin: prof85.gstin || '', businessName: prof85.businessName || '' }, client: { name: 'Kauri Smoke Client' }, details: {}, totals: { total: 4720 } } });
     const [y, m, d] = today.split('-');
     const csv = ['Date,Narration,Chq./Ref.No.,Value Dt,Withdrawal Amt.,Deposit Amt.,Closing Balance',
-      `${d}/${m}/${y.slice(2)},NEFT CR-DICECODES SMOKE CLIENT-SMK-BANK-85,SMKREF85,${d}/${m}/${y.slice(2)},,"4,720.00","14,720.00"`].join('\n');
+      `${d}/${m}/${y.slice(2)},NEFT CR-KAURI SMOKE CLIENT-SMK-BANK-85,SMKREF85,${d}/${m}/${y.slice(2)},,"4,720.00","14,720.00"`].join('\n');
     const importCsv = async () => {
-      await page.locator('input[aria-label="Bank statement file"]').setInputFiles({ name: 'dicecodes-smoke.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+      await page.locator('input[aria-label="Bank statement file"]').setInputFiles({ name: 'kauri-smoke.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
       await sleep(2000);
     };
     await reopenView('Cash & bank');
@@ -2861,7 +2861,7 @@ try {
       localStorage.removeItem('gst_priceLevels'); // the default names: Retail, Wholesale, Dealer
     });
     const CLIENT = 'Smoke Ledger Client';
-    await api('/api/clients', { id: 'smoketest-cli-157', name: CLIENT, phone: '919800000157', email: 'ledger@dicecodes.example', creditLimit: 1000, priceLevel: '2' });
+    await api('/api/clients', { id: 'smoketest-cli-157', name: CLIENT, phone: '919800000157', email: 'ledger@kauri.example', creditLimit: 1000, priceLevel: '2' });
     await api('/api/products', { id: 'smoketest-lvl-157', name: 'Smoke Level Widget', hsn: '9608', sellingPrice: 100, rate: 100, taxPercent: 18, unit: 'Nos', levelPrices: { 2: 80 } });
     // Owes 1180 - 500 = 680 of a 1000 limit.
     await api('/api/bills', {

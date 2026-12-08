@@ -3,7 +3,7 @@ import { Package, Search, Plus, Edit3, Trash2, X, Save, Upload, FileUp, Table2, 
 import { getAllProducts, saveProduct, deleteProduct, getProfile, getStockAlertSettings, getEnabledModules, activePriceLevels } from '../store';
 import { cleanLevelPrices, levelCsvHeaders, levelCsvCells, productDiscountFields, productDiscountProblem, discountCell } from '../utils/priceLevels';
 import { PriceLevelPrices } from './PriceLevelFields';
-import { getAllUnits, getCountryConfig, formatCurrency, isModuleEnabled, isServiceProduct, trackedStock, filterUnitsByMode, getDefaultUnitForMode } from '../utils';
+import { getAllUnits, getCountryConfig, formatCurrency, isModuleEnabled, isServiceProduct, trackedStock, filterUnitsByMode, getDefaultUnitForMode, taxWord } from '../utils';
 import { productsCsvToList, PRODUCTS_SAMPLE } from '../utils/listCsv';
 import CsvListImport from './CsvListImport';
 import { bomError, unitCost, isKit, kitAvailable } from '../utils/manufacturing';
@@ -191,7 +191,7 @@ export default function InventoryView({ onOpenPurchases }) {
     // v1.10.74 - the input's min/max are not enforced by the browser on save.
     const gst = form.taxPercent === '' ? 0 : Number(form.taxPercent);
     if (!Number.isFinite(gst) || gst < 0 || gst > 100) {
-      toast('GST % must be between 0 and 100', 'warning');
+      toast('' + taxWord() + ' % must be between 0 and 100', 'warning');
       return;
     }
     // v1.10.83 (#115) - a raw materials list must be complete, positive and loop-free.
@@ -425,7 +425,7 @@ export default function InventoryView({ onOpenPurchases }) {
                 <input type="number" className="form-input" value={form.mrp}
                   onChange={e => updateField('mrp', e.target.value)}
                   placeholder="0.00" min="0" step="any"
-                  title="Maximum retail price printed on the pack. Comes onto the invoice line; it never changes the rate or GST." />
+                  title={`Maximum retail price printed on the pack. Comes onto the invoice line; it never changes the rate or ${taxWord()}.`} />
               </div>
               {/* v1.10.87 (#219) - filled in as the line's discount when this product is picked on an invoice. */}
               <div className="form-group">
@@ -443,20 +443,20 @@ export default function InventoryView({ onOpenPurchases }) {
                 </div>
               </div>
               <div className="form-group">
-                <label className="form-label">GST %</label>
+                <label className="form-label">{taxWord()} %</label>
                 <input type="number" className="form-input" value={form.taxPercent}
                   onChange={e => updateField('taxPercent', e.target.value)} placeholder="18" min="0" max="100" />
               </div>
               {/* v1.10.84 - for GSTR-1 Table 8: only matters at 0% or on a bill of supply. */}
               <div className="form-group">
-                <label className="form-label" htmlFor="gst-treatment">If no GST is charged</label>
+                <label className="form-label" htmlFor="gst-treatment">If no {taxWord()} is charged</label>
                 <select id="gst-treatment" className="form-input" value={form.gstTreatment}
                   onChange={e => updateField('gstTreatment', e.target.value)}
                   title="How GSTR-1 reports this item when it is sold at 0% or on a bill of supply">
                   <option value="">Automatic (0% = nil-rated, bill of supply = exempt)</option>
                   <option value="nil">Nil-rated</option>
                   <option value="exempt">Exempt</option>
-                  <option value="nongst">Non-GST supply</option>
+                  <option value="nongst">Non-{taxWord()} supply</option>
                 </select>
               </div>
               <div className="form-group">
@@ -579,7 +579,7 @@ export default function InventoryView({ onOpenPurchases }) {
                   <SortTh col="name" label="Name" sort={sort} onSort={toggleSort} />
                   <SortTh col="hsn" label="HSN/SAC" sort={sort} onSort={toggleSort} />
                   <SortTh col="rate" label="Rate" sort={sort} onSort={toggleSort} />
-                  <SortTh col="gst" label="GST %" sort={sort} onSort={toggleSort} />
+                  <SortTh col="gst" label={`${taxWord()} %`} sort={sort} onSort={toggleSort} />
                   <th>Unit</th>
                   <SortTh col="stock" label="Stock" sort={sort} onSort={toggleSort} />
                   <th className="col-center">Actions</th>

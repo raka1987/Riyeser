@@ -5,7 +5,7 @@
 import { WifiOff, ShieldCheck } from 'lucide-react';
 import HelpButton from './HelpButton';
 import { useOfflineMode } from '../utils/offlineMode';
-import { docsLink } from '../utils';
+import { docsLink, taxWord } from '../utils';
 
 const USES = [
   ['Checking for a new version', 'By itself: a few seconds after the app opens, then every 6 hours', 'Asks GitHub for the newest version number. Nothing about you is sent.', 'Stopped'],
@@ -64,7 +64,7 @@ export default function PrivacyInternet() {
         </table>
       </div>
       <p style={{ fontSize: '0.85rem', margin: '0.75rem 0 0' }}>
-        Nothing else. Making invoices, PDFs, printing, payments, stock, reports, GST returns, backups and reading a bill from a photo all work with no internet at all.
+        Nothing else. Making invoices, PDFs, printing, payments, stock, reports, {taxWord()} returns, backups and reading a bill from a photo all work with no internet at all.
       </p>
 
       <div style={{ marginTop: '1rem', padding: '0.75rem 0.9rem', borderRadius: 8, background: 'var(--bg-secondary)', fontSize: '0.85rem' }}>

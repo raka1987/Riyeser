@@ -1,7 +1,7 @@
 # Riyeser Invoices
 
 Quotes, invoices, credit notes, customers, products, payments and reports for small businesses, on your own PC.
-Part of Riyeser (riyeser.com). Built on Free GST Billing Software by DiceCodes (MIT licence): see NOTICE.md and LICENSE.
+Part of Riyeser (riyeser.com). Third-party licences: THIRD-PARTY-LICENCES.txt.
 
 - Run from source: `npm ci`, then `npm start` (builds and serves on http://localhost:3001).
 - Tests: `npm run test:unit`.

@@ -4,7 +4,7 @@ import { getAllRecurring, saveRecurring, deleteRecurring, getAllClients, getProf
 // v1.10.88 - Generate all due, then Print or WhatsApp each one made.
 import { invoiceShareMessage, sendPdfOnWhatsApp } from '../utils/share';
 import { billPdfBlob, billPdfName } from '../utils/billPdf';
-import { formatCurrency, INVOICE_TYPES, belongsToProfile, isUnassignedToBusiness, templateTotals, localToday, toLocalIsoDate, parseLocalDate } from '../utils';
+import { formatCurrency, INVOICE_TYPES, belongsToProfile, isUnassignedToBusiness, templateTotals, localToday, toLocalIsoDate, parseLocalDate, taxWord } from '../utils';
 import UnassignedBanner from './UnassignedBanner';
 import { toast } from './Toast';
 import { confirmAction } from './ConfirmModal';
@@ -422,7 +422,7 @@ export default function RecurringInvoices() {
                   <input type="number" className="form-input" value={item.rate} onChange={e => updateItem(idx, 'rate', e.target.value)} min="0" />
                 </div>
                 <div className="line-item-field" style={{ width: 70 }}>
-                  <label className="form-label">GST%</label>
+                  <label className="form-label">{taxWord()}%</label>
                   <input type="number" className="form-input" value={item.taxPercent} onChange={e => updateItem(idx, 'taxPercent', e.target.value)} min="0" />
                 </div>
                 <div className="line-item-delete">

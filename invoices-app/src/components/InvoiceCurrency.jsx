@@ -1,4 +1,4 @@
-import { COUNTRIES, getCountriesForRegion, formatCurrency, parseLocalDate } from '../utils';
+import { COUNTRIES, getCountriesForRegion, formatCurrency, parseLocalDate, taxWord } from '../utils';
 import HelpButton from './HelpButton';
 
 // v1.10.83 - the invoice currency and exchange rate, where the amounts are
@@ -46,7 +46,7 @@ export default function InvoiceCurrency({ options, baseCurrency, regionMode, inv
       {foreign && (
         <small style={{ display: 'block', marginTop: '0.3rem', fontSize: '0.74rem', color: hasRate ? 'var(--text-muted)' : 'var(--warn-text, #b45309)', lineHeight: 1.5 }}>
           {hasRate
-            ? <>≈ <strong>{formatCurrency(Math.round((Number(total) || 0) * rate * 100) / 100, baseCurrency)}</strong> in all, at the rate for {dateText}. GST returns and reports use this amount.</>
+            ? <>≈ <strong>{formatCurrency(Math.round((Number(total) || 0) * rate * 100) / 100, baseCurrency)}</strong> in all, at the rate for {dateText}. {taxWord()} returns and reports use this amount.</>
             : <>⚠ Enter the rate for {dateText} (your bank&apos;s rate or the RBI reference rate). GST returns and reports need this invoice in {baseCurrency}.</>}
         </small>
       )}

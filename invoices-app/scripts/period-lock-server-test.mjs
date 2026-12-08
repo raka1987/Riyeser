@@ -47,9 +47,9 @@ const call = async (method, url, body) => {
   return { status: res.status, json };
 };
 const bill = (id, date, total = 1180, over = {}) => ({
-  id, invoiceNumber: id, invoiceType: 'tax-invoice', invoiceDate: date, clientName: 'DiceCodes Labs', status: 'unpaid',
+  id, invoiceNumber: id, invoiceType: 'tax-invoice', invoiceDate: date, clientName: 'Kauri Labs', status: 'unpaid',
   totalAmount: total, totalTaxAmount: total - total / 1.18, payments: [],
-  data: { items: [{ name: 'Design', quantity: 1, rate: total / 1.18, taxPercent: 18 }], totals: { total }, profile: { businessName: 'DiceCodes', gstin: '29ABCDE1234F1ZW' } },
+  data: { items: [{ name: 'Design', quantity: 1, rate: total / 1.18, taxPercent: 18 }], totals: { total }, profile: { businessName: 'Kauri', gstin: '29ABCDE1234F1ZW' } },
   ...over,
 });
 
@@ -75,7 +75,7 @@ try {
   ok((await call('POST', '/bills', bill('DC-1005', '2026-10-05'))).status === 200, 'an invoice dated 5 Oct (after the lock): saves');
   ok((await call('POST', '/expenses', { id: 'exp_aug', date: '2026-08-10', amount: 500, description: 'Tea' })).status === 423, 'an expense dated in the closed period: refused');
   // v1.10.85 - stock adjustments are dated records too.
-  const adj = (id, date) => ({ id, date, productId: 'p1', productName: 'DiceCodes Pen', quantity: -2, reason: 'damaged', stockApplied: { p1: -2 } });
+  const adj = (id, date) => ({ id, date, productId: 'p1', productName: 'Kauri Pen', quantity: -2, reason: 'damaged', stockApplied: { p1: -2 } });
   ok((await call('POST', '/stock-adjustments', adj('adj_sep', '2026-09-20'))).status === 423, 'a stock adjustment dated in the closed period: refused');
   const saved = await call('POST', '/stock-adjustments', { ...adj('adj_oct', '2026-10-20'), stockApplied: { p1: -999, other: 5 }, extra: 'dropped' });
   ok(saved.status === 200, 'one dated after it: saves');

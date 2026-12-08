@@ -225,7 +225,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const profileAtStart = await fetch(`${APP}/api/profile`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const setProfile = (p) => fetch(`${APP}/api/profile`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) });
   // Fresh books have no business: Table 14 needs one with a GSTIN.
-  if (!profileAtStart?.gstin) await setProfile({ ...(profileAtStart || {}), businessName: 'DiceCodes', gstin: '29ABCDE1234F1ZW', state: 'Karnataka', country: 'India' });
+  if (!profileAtStart?.gstin) await setProfile({ ...(profileAtStart || {}), businessName: 'Kauri', gstin: '29ABCDE1234F1ZW', state: 'Karnataka', country: 'India' });
   const browser = await firefox.launch({ headless: true });
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 }, acceptDownloads: true });
   ctx.setDefaultNavigationTimeout(120000);

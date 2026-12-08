@@ -2,9 +2,9 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { FileText, Trash2, Plus, IndianRupee, Receipt, Edit3, TrendingUp, Search, Copy, X, CheckCircle, Clock, AlertTriangle, MessageCircle, Mail, StickyNote, Send, Package, Download, Printer, Ban, Undo2, Eye, QrCode, Upload, ClipboardList, Truck } from 'lucide-react';
 import HelpButton from './HelpButton';
 import AccountPicker from './AccountPicker';
-import CurrencyIcon from './CurrencyIcon';
+import CurrencyIcon, { MoneyIcon } from './CurrencyIcon';
 import { getAllBills, saveBill, getAllProducts, applyStockChanges, getProfile, getAllClients, getStockAlertSettings, saveReceipt, deleteReceipt, getAllReceipts, reserveReceiptNo, markSavedPdfCancelled, getEnabledModules, trashBill, getTrashedBills, restoreBillFromTrash, purgeTrashedBill, syncTakenChallans } from '../store';
-import { formatCurrency, parseLocalDate, INVOICE_TYPES, getFYOptions, numberToWords, belongsToProfile, salesSign, countsAsSales, isCancelledBill, markPaidPatch, markUnpaidPatch, stockEffect, appliedStock, stockDelta, SALES_INVOICE_TYPES, localToday, amountDue, paymentStatusFor, isModuleEnabled, TDS_SECTIONS, tdsSectionsFor, findLowStock, trackedStock, billMatchesSearch, clientKey } from '../utils';
+import { formatCurrency, getCountryConfig, parseLocalDate, INVOICE_TYPES, getFYOptions, numberToWords, belongsToProfile, salesSign, countsAsSales, isCancelledBill, markPaidPatch, markUnpaidPatch, stockEffect, appliedStock, stockDelta, SALES_INVOICE_TYPES, localToday, amountDue, paymentStatusFor, isModuleEnabled, TDS_SECTIONS, tdsSectionsFor, findLowStock, trackedStock, billMatchesSearch, clientKey, taxWord } from '../utils';
 import { billInInr, billCurrency as fxBillCurrency, baseCurrencyOf } from '../utils/fx';
 import { withClientTds, tdsEntryAllowed } from '../utils/tdsTcs';
 import { prepareEInvoices, parseIrpResponse, matchIrnEntries, downloadJson, einvoiceFileName } from '../utils/einvoice';
@@ -703,7 +703,7 @@ export default function Dashboard({ onNew, onEdit, onPrint, onDuplicate, onConve
     if (isCancelledBill(bill)) return;
     const ok = await confirmAction({
       title: 'Cancel this invoice?',
-      message: `Invoice ${bill.invoiceNumber} for ${bill.clientName} keeps its number but stops counting in totals, reports and GST returns. Stock is restored for any products on it. To undo it, click the Undo cancel arrow among the row's actions.`,
+      message: `Invoice ${bill.invoiceNumber} for ${bill.clientName} keeps its number but stops counting in totals, reports and ${taxWord()} returns. Stock is restored for any products on it. To undo it, click the Undo cancel arrow among the row's actions.`,
       confirmLabel: 'Cancel invoice',
       tone: 'danger',
     });
@@ -803,8 +803,8 @@ export default function Dashboard({ onNew, onEdit, onPrint, onDuplicate, onConve
   // returns and stock.
   const undoCancel = async (bill) => {
     const type = bill.invoiceType || 'tax-invoice';
-    const what = SALES_INVOICE_TYPES.includes(type) ? 'comes back into your totals and GST returns, and any stock it uses is taken out again.'
-      : type === 'credit-note' ? 'comes back into your GST returns, and the stock it returned is added back.'
+    const what = SALES_INVOICE_TYPES.includes(type) ? 'comes back into your totals and ' + taxWord() + ' returns, and any stock it uses is taken out again.'
+      : type === 'credit-note' ? 'comes back into your ' + taxWord() + ' returns, and the stock it returned is added back.'
         : type === 'delivery-challan' ? 'comes back, and the stock it sends out is taken out again.'
           : 'comes back as an open document.';
     const ok = await confirmAction({
@@ -1176,7 +1176,7 @@ export default function Dashboard({ onNew, onEdit, onPrint, onDuplicate, onConve
     }
     if (!await confirmAction({
       title: `Cancel ${sel.length} invoice${sel.length !== 1 ? 's' : ''}?`,
-      message: 'They keep their numbers but stop counting in totals, reports and GST returns. Stock is restored for any products on them. To undo one, click the Undo cancel arrow among the actions on its row.',
+      message: 'They keep their numbers but stop counting in totals, reports and ' + taxWord() + ' returns. Stock is restored for any products on them. To undo one, click the Undo cancel arrow among the actions on its row.',
       confirmLabel: `Cancel ${sel.length}`,
       tone: 'danger',
     })) return;
@@ -1589,18 +1589,22 @@ export default function Dashboard({ onNew, onEdit, onPrint, onDuplicate, onConve
     const openingDone = openingSkipped || openingMissing === 0;
     if (openingStepOn && !openingDone && openingMissing === null) return null; // still loading
     const hasBank = !!(profile.paymentAccounts?.length || profile.upiId || profile.accountNumber);
+    // Riyeser: the wording follows the business's country (ABN and PayID for Australia).
+    const inIndia = profile.country === 'India';
+    const cc = getCountryConfig(profile.country || 'Australia');
     const steps = [
       { key: 'business', done: !!profile.businessName?.trim(),
-        title: 'Add your business details', hint: 'Name, address and GSTIN - these print on every invoice',
+        title: 'Add your business details', hint: `Name, address and ${cc.taxIdLabel} - these print on every invoice`,
         cta: 'Open Settings', go: onOpenSettings },
       { key: 'invoice', done: allBills.length > 0,
-        title: 'Make your first invoice', hint: 'Client, what you sold, and the GST is worked out for you',
+        title: 'Make your first invoice', hint: 'Client, what you sold, and the ' + taxWord() + ' is worked out for you',
         cta: 'Start', go: onNew },
       { key: 'products', done: productCount > 0,
         title: 'Add your products or services', hint: 'Saves typing - pick them from a list on every invoice',
         cta: 'Open', go: onOpenProducts },
       { key: 'bank', done: hasBank,
-        title: 'Add bank details or UPI', hint: 'So clients can pay you, with a UPI QR on the invoice',
+        title: inIndia ? 'Add bank details or UPI' : (profile.country === 'Australia' ? 'Add bank details or PayID' : 'Add your bank details'),
+        hint: inIndia ? 'So clients can pay you, with a UPI QR on the invoice' : 'So clients know how to pay you - prints on every invoice',
         cta: 'Open Settings', go: onOpenSettings },
       // v1.10.88 - ticks itself once cash and every bank account has one.
       { key: 'opening', done: openingDone,
@@ -1644,7 +1648,7 @@ export default function Dashboard({ onNew, onEdit, onPrint, onDuplicate, onConve
           {/* v1.10.86 - which blocks show, in what order; the screen the app opens on. */}
           <BarButton icon={SlidersHorizontal} label="Customise Dashboard" onClick={() => setShowCustomise(true)}
             title="Customise Dashboard: show, hide and move the blocks of this page" />
-          <BarButton icon={IndianRupee} label="Receive payment" onClick={() => setShowReceiptForm(true)}
+          <BarButton icon={MoneyIcon} label="Receive payment" onClick={() => setShowReceiptForm(true)}
             title="Receive payment: a receipt for money from a client, for one invoice, or settled over their invoices oldest first" />
           <BulkCsvImport kind="sales" onDone={loadBills} />
           {einvoiceOn && (
@@ -1749,7 +1753,7 @@ export default function Dashboard({ onNew, onEdit, onPrint, onDuplicate, onConve
       {/* v1.10.86 - dash-totals: label and (?) on one line, every card laid out alike (index.css). */}
       <div className="stats-grid stats-grid-4 dash-totals">
         <div className="stat-card">
-          <div className="stat-icon stat-icon-blue"><IndianRupee size={22} /></div>
+          <div className="stat-icon stat-icon-blue"><MoneyIcon size={22} /></div>
           <div style={{ flex: 1 }}>
             <p className="stat-label">Total Invoiced <HelpButton title="Total Invoiced" doc="dashboard#total-invoiced" size={14} /></p>
             {Object.entries(stats.byCurrency).map(([cur, v]) => (
@@ -1837,7 +1841,7 @@ export default function Dashboard({ onNew, onEdit, onPrint, onDuplicate, onConve
             );
           })}
         </div>
-        <button type="button" title="Receive payment: a receipt for money from a client, for one invoice or settled over their invoices oldest first" className="btn btn-secondary" style={{ marginLeft: 'auto' }} onClick={() => setShowReceiptForm(true)}><IndianRupee size={16} /> Receive payment</button>
+        <button type="button" title="Receive payment: a receipt for money from a client, for one invoice or settled over their invoices oldest first" className="btn btn-secondary" style={{ marginLeft: 'auto' }} onClick={() => setShowReceiptForm(true)}><MoneyIcon size={16} /> Receive payment</button>
         <button type="button" title="Start a new invoice (Ctrl+N)" className="btn btn-primary" onClick={onNew}><Plus size={18} /> New Invoice</button>
         </div>
         <div className="filters-bar dash-filters">
@@ -2110,7 +2114,7 @@ export default function Dashboard({ onNew, onEdit, onPrint, onDuplicate, onConve
                       </td>}
                       {visibleColumns.amount && <td className="font-bold">
                         {formatCurrency(bill.totalAmount, billCurrency)}
-                        {billCurrency !== 'INR' && !visibleColumns.currency && <span className="currency-chip">{billCurrency}</span>}
+                        {billCurrency !== baseCur && !visibleColumns.currency && <span className="currency-chip">{billCurrency}</span>}
                       </td>}
                       {visibleColumns.currency && <td className="text-muted">{billCurrency}</td>}
                       {visibleColumns.dueDate && <td className="text-muted">{bill.data?.details?.dueDate ? new Date(bill.data.details.dueDate).toLocaleDateString('en-IN') : <span className="cell-empty">—</span>}</td>}

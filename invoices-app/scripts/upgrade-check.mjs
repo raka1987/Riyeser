@@ -111,9 +111,9 @@ const ENDPOINTS = ['bills', 'clients', 'products', 'purchases', 'expenses', 'rec
 
 // ---- 2. old-shaped books ------------------------------------------------
 const PROFILE = {
-  id: 'upg-profile', businessName: 'DiceCodes', address: '12 MG Road, Indiranagar', city: 'Bengaluru', pin: '560038',
-  state: 'Karnataka', country: 'India', gstin: '29ABCDE1234F1ZW', pan: 'ABCDE1234F', email: 'hello@dicecodes.example',
-  phone: '+91 98450 00000', bankName: 'Demo Bank', accountNumber: '000111222333', ifsc: 'DEMO0000123', upiId: 'dicecodes@upi',
+  id: 'upg-profile', businessName: 'Kauri', address: '12 MG Road, Indiranagar', city: 'Bengaluru', pin: '560038',
+  state: 'Karnataka', country: 'India', gstin: '29ABCDE1234F1ZW', pan: 'ABCDE1234F', email: 'hello@kauri.example',
+  phone: '+91 98450 00000', bankName: 'Demo Bank', accountNumber: '000111222333', ifsc: 'DEMO0000123', upiId: 'kauri@upi',
 };
 const CLIENTS = [
   { id: 'upg-c1', name: 'ABC Traders', address: '45 Brigade Road', city: 'Bengaluru', pin: '560025', state: 'Karnataka', country: 'India', gstin: '29AAACA1234A1Z1', email: 'accounts@abc.example', phone: '+91 98450 11111' },

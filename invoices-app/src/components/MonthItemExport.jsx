@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { FileSpreadsheet } from 'lucide-react';
 import { getAllClients } from '../store';
-import { localToday } from '../utils';
+import { localToday, taxWord } from '../utils';
 import { buildXlsx } from '../utils/xlsx';
 import { monthItemRows } from '../utils/monthItemSales';
 import { toast } from './Toast';
@@ -34,7 +34,7 @@ export default function MonthItemExport({ bills, businessName }) {
       <input type="month" className="form-input" style={{ width: 'auto' }} aria-label="Month for the item sales Excel"
         value={month} onChange={(e) => setMonth(e.target.value)} max={localToday().slice(0, 7)} />
       <button type="button" className="btn btn-secondary" onClick={download} disabled={busy || !month}
-        title="Download every item sold in this month as an Excel file: date, invoice, customer, mobile, GSTIN, qty, taxable value and GST">
+        title={`Download every item sold in this month as an Excel file: date, invoice, customer, mobile, GSTIN, qty, taxable value and ${taxWord()}`}>
         <FileSpreadsheet size={16} /> {busy ? 'Making…' : 'Month-wise item sales (Excel)'}
       </button>
     </span>

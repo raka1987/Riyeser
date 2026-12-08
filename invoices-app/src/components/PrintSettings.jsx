@@ -8,7 +8,7 @@ import { DEFAULT_PRINT_SETTINGS, getPrintSettings, savePrintSettings, buildSampl
 import HelpButton from './HelpButton';
 import { addCanvasAsA4Pages } from '../utils/billPdf';
 import { patchInvoiceDefaults, saveProfile, saveBusinessProfile, getAllProfilesWithHidden, visibleProfiles } from '../store';
-import { businessKeyOf, invoiceOptionOn } from '../utils';
+import { businessKeyOf, invoiceOptionOn, taxWord } from '../utils';
 
 // v1.9.9 — Visual design presets. Each is a starting point that flips
 // the pdfTemplate + color palette + thermal typography + a couple of
@@ -520,7 +520,7 @@ export default function PrintSettings() {
         <SettingGroup title="Content" doc="print-settings#thermal-content">
           <ToggleRow label="Show business logo" value={settings.showLogo} onChange={v => set({ showLogo: v })} />
           <ToggleRow label="Show HSN code per item" value={settings.showHSN} onChange={v => set({ showHSN: v })}
-            hint="Required for GST compliance if you're printing tax invoices. Turn off for informal counter receipts." />
+            hint={`Required for ${taxWord()} compliance if you're printing tax invoices. Turn off for informal counter receipts.`} />
           <ToggleRow label='Show "Qty × Rate" line per item' value={settings.showRateLine} onChange={v => set({ showRateLine: v })} />
           <ToggleRow label="Show amount in words" value={settings.showAmountWords} onChange={v => set({ showAmountWords: v })} />
           <ToggleRow label="Show bank details" value={settings.showBankDetails} onChange={v => set({ showBankDetails: v })} />
