@@ -72,7 +72,7 @@ const sellerGstinOf = (bill) => upper(bill?.data?.profile?.gstin);
 const isLut = (data) => !!data?.invoiceOptions?.isLUT || /\bLUT\b|Letter of Undertaking/i.test(data?.customTerms || '');
 const isExport = (data) => {
   const country = clean(data?.client?.country);
-  return (data?.profile?.country || 'Fiji') === 'India' && !!country && country !== 'India'
+  return (data?.profile?.country || 'India') === 'India' && !!country && country !== 'India'
     && !getStateCode(clean(data?.details?.placeOfSupply)) && data?.totals?.isInterstate !== false;
 };
 // v1.10.88 - a deemed export (the client's "Deemed export" tick) is DEXP in the
@@ -160,7 +160,7 @@ export const buildEInvoice = (bill, opts = {}) => {
   if (!dt) errors.push('The invoice has no date.');
   else if (toIso(isoDate) > localToday()) errors.push('The invoice date is in the future.');
   if (currency !== 'INR') errors.push(`The invoice is in ${currency}. E-invoice amounts must be in rupees; enter this one on the portal by hand.`);
-  if ((seller.country || 'Fiji') !== 'India') errors.push('Your business is not in India.');
+  if ((seller.country || 'India') !== 'India') errors.push('Your business is not in India.');
 
   // ---- seller ----
   const sGstin = upper(seller.gstin);

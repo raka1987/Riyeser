@@ -68,7 +68,7 @@ export const clientPan = (client = {}) => panOfForm({ supplierPan: client?.pan, 
 // { noPan, rate } for an invoice's TCS: the higher rate when the section is
 // one s.397(2) covers and the buyer (in India) has no valid PAN.
 export const tcsRateFor = ({ section, usualRate, client } = {}) => {
-  const noPan = tcsNoPanApplies(section) && (client?.country || 'Fiji') === 'India' && !validPan(clientPan(client));
+  const noPan = tcsNoPanApplies(section) && (client?.country || 'India') === 'India' && !validPan(clientPan(client));
   return { noPan, rate: noPan ? noPanTcsRate(usualRate) : Number(usualRate) || 0 };
 };
 

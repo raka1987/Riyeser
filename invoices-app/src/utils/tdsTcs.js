@@ -128,7 +128,7 @@ export const totalsBy = (rows, keyOf) => {
 // does not already show TDS (one that does is owed its Net Receivable).
 // v1.10.88 (#258) - moved from Dashboard.jsx; the receipt form uses it too.
 export const tdsEntryAllowed = (bill) => !!bill && SALES_INVOICE_TYPES.includes(bill.invoiceType || 'tax-invoice')
-  && (bill.data?.profile?.country || 'Fiji') === 'India' && !(Number(bill.data?.totals?.tdsAmount) > 0)
+  && (bill.data?.profile?.country || 'India') === 'India' && !(Number(bill.data?.totals?.tdsAmount) > 0)
   // v1.10.83 - a client abroad does not deduct Indian TDS.
   && ['', 'India'].includes(String(bill.data?.client?.country || '').trim());
 

@@ -36,7 +36,7 @@ export const lutCoversDate = (profile, date) => !!normaliseLutArn(profile?.lutAr
 // An export (client abroad, place of supply outside India) or a supply to an
 // SEZ, by an Indian business: the same test computeInvoiceTotals uses.
 export const isExportOrSez = ({ profile, client, details } = {}) => {
-  if ((profile?.country || 'Fiji') !== 'India') return false;
+  if ((profile?.country || 'India') !== 'India') return false;
   if (client?.isSEZ) return true;
   const country = String(client?.country || '').trim();
   return !!country && country !== 'India' && !getStateCode(String(details?.placeOfSupply || '').trim());

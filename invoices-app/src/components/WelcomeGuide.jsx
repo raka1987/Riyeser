@@ -20,7 +20,7 @@ export default function WelcomeGuide({ onComplete }) {
   // v1.10.74 - region starts as India (below), so the country must too; the
   // browser country is only used when "Outside India" is picked.
   const [profile, setProfile] = useState({
-    businessName: '', address: '', city: '', pin: '', state: '', country: 'India', gstin: '', pan: '',
+    businessName: '', address: '', city: '', pin: '', state: '', country: 'Fiji', gstin: '', pan: '',
     email: '', phone: '', bankName: '', accountNumber: '', ifsc: '', swift: '',
     logo: '', signature: '', upiId: '', googleClientId: '', googleDriveFolder: 'GST Billing Invoices',
     // v1.10.83 - asked here, with the logo; on unless they untick it.
@@ -172,7 +172,7 @@ export default function WelcomeGuide({ onComplete }) {
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: '0.5rem' }}>
                   {[
                     { id: 'india', label: '🇮🇳 India', desc: 'GST, GSTR-1/3B, UPI', tip: 'Pick this if you bill in India with GST' },
-                    { id: 'international', label: '🌍 Outside India', desc: 'VAT/SST/MwSt', tip: 'Pick this if you bill from outside India' },
+                    { id: 'international', label: '🇫🇯 Fiji and elsewhere', desc: 'VAT / GST', tip: 'Fiji, Australia, New Zealand and other countries' },
                     { id: 'both', label: '🌐 Both', desc: 'India + foreign clients', tip: 'Pick this if you bill in India and abroad' },
                   ].map(opt => (
                     <button key={opt.id} type="button" title={opt.tip}

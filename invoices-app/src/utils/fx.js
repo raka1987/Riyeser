@@ -14,7 +14,7 @@ const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 export const billCurrency = (b) => b?.currency || b?.data?.invoiceOptions?.currency || 'INR';
 
 // The currency a business keeps its books in: rupees for an Indian business.
-export const baseCurrencyOf = (profile) => getCountryConfig(profile?.country || 'Fiji').currency;
+export const baseCurrencyOf = (profile) => getCountryConfig(profile?.country || 'India').currency;
 
 // 1 unit of the invoice currency in the base currency: 1 for a base-currency
 // invoice, 0 when a foreign-currency invoice has no usable rate.
@@ -80,7 +80,7 @@ export const billsInInr = (bills, base = 'INR') => (bills || []).reduce((acc, b)
 // Is the client outside the business's country?
 export const isForeignClient = (client, profile) => {
   const country = String(client?.country || '').trim();
-  return !!country && country !== (profile?.country || 'Fiji');
+  return !!country && country !== (profile?.country || 'India');
 };
 
 // ERR-069 - billing in a foreign currency while the client is saved in India

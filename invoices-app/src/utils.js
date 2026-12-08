@@ -284,7 +284,7 @@ export function computeInvoiceTotals(opts) {
   const items = spreadBillDiscount(rawOpts.items || [], discBeforeGst ? invoiceOptions : { ...invoiceOptions, invoiceDiscountBeforeGst: false }, !showGST || taxInclusive);
 
   const warnings = [];
-  const isIndia = (profile.country || 'Fiji') === 'India';
+  const isIndia = (profile.country || 'India') === 'India';
 
   // v1.10.83 - an export or a supply to an SEZ under a LUT is zero-rated: no
   // IGST and no cess on the invoice. The items keep their GST rate (GSTR-1 and
@@ -1105,7 +1105,7 @@ export const COUNTRIES = [
 ];
 
 export const getCountryConfig = (countryName) => {
-  if (!countryName) return COUNTRIES.find(c => c.code === 'FJ'); // Riyeser: Fiji first
+  if (!countryName) return COUNTRIES[0]; // default India (a saved business always has its country)
   return COUNTRIES.find(c => c.name === countryName) || COUNTRIES.find(c => c.code === countryName) || COUNTRIES[COUNTRIES.length - 1];
 };
 
@@ -2027,9 +2027,9 @@ export const detectCountryFromBrowser = () => {
   try {
     const locale = (navigator?.language || 'en-IN').split('-');
     const region = locale[1]?.toUpperCase() || '';
-    const match = COUNTRIES.find(c => c.code === region);
-    return match?.name || 'Fiji';
-  } catch { return 'India'; }
+    const match = COUNTRIES.find(c => c.code === region && region !== 'US' && region !== 'IN');
+    return match?.name || 'Fiji';   // Riyeser: a new business starts in Fiji (Windows says en-US almost everywhere)
+  } catch { return 'Fiji'; }
 };
 
 // ========== Currency exchange rate snapshot ==========

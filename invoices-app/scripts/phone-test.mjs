@@ -38,7 +38,7 @@ const riya = newPhoneClient('+91 98765 43210', '  Riya Sharma ', profile);
 eq([riya.name, riya.phone, riya.state, riya.country, riya.gstin, riya.isSEZ], ['Riya Sharma', '9876543210', 'Punjab', 'India', '', false],
   'name trimmed, digits saved, in the business\'s own state (local sale)');
 eq(newPhoneClient('9876543210', '', profile).name, '9876543210', 'no name given: the number is the name');
-eq(newPhoneClient('9876543210', 'X', {}).country, 'Fiji', 'country defaults to Fiji (Riyeser)');
+eq(newPhoneClient('9876543210', 'X', {}).country, 'India', 'country defaults to India');
 // Bills find their customer by name, so two customers must not share one.
 eq(newPhoneClient('9123456789', 'riya', profile, clients).name, 'riya 6789', 'a name already used gets the last 4 digits');
 eq(newPhoneClient('9123456789', 'Meera', profile, clients).name, 'Meera', 'a new name stays as typed');

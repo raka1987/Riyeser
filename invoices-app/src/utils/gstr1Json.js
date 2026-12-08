@@ -246,7 +246,7 @@ export const billSplit = (bill, item, isInter, taxInclusive, isIntraUT) => {
 // exactly where it was, so tax it collected can never drop out of 3.1(a).
 export const isExportBill = (bill) => {
   const country = String(bill.data?.client?.country || '').trim();
-  return (bill.data?.profile?.country || 'Fiji') === 'India'
+  return (bill.data?.profile?.country || 'India') === 'India'
     && !!country && country !== 'India'
     && !getStateCode(String(bill.data?.details?.placeOfSupply || '').trim())
     && bill.data?.totals?.isInterstate !== false;

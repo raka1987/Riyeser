@@ -67,7 +67,7 @@ console.log('\n[FX] Currency for a client');
   eq(currencyForClient({ country: 'India' }, profile, { preferred: 'USD' }), 'USD', 'The client\'s saved currency wins');
   eq(currencyForClient({ country: 'United Arab Emirates' }, { country: 'United Arab Emirates' }), 'AED', 'A UAE business: its own currency');
   eq([isForeignClient({ country: '' }, profile), isForeignClient(usClient, profile)], [false, true], 'No country = home country');
-  eq(baseCurrencyOf({}), 'FJD', 'Base currency defaults to FJD (Riyeser: Fiji first)');
+  eq(baseCurrencyOf({}), 'INR', 'Base currency defaults to INR');
   eq(formatExchangeRateLine('USD', '84', 'INR', 100), '1 USD = 84.0000 INR · Total ₹8,400.00', 'Rate line with the rupee total');
   eq(formatExchangeRateLine('USD', '84', 'INR'), '1 USD = 84.0000 INR', 'Rate line alone');
 }

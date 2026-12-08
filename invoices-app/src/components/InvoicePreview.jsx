@@ -61,7 +61,7 @@ const InvoicePreview = React.forwardRef(({ profile: profileProp, client, details
   const typeConfig = INVOICE_TYPES[invoiceType] || INVOICE_TYPES['tax-invoice'];
   // Seller's country drives tax label (GST / VAT / SST / MwSt etc.) and bank label.
   const sellerCC = getCountryConfig(profile?.country);
-  const isIndia = (profile?.country || 'Fiji') === 'India';
+  const isIndia = (profile?.country || 'India') === 'India';
   const taxLabel = sellerCC.taxLabel || 'GST';
 
   // Resolve the payment account once per render. Falls back to the synthesised
@@ -157,7 +157,7 @@ const InvoicePreview = React.forwardRef(({ profile: profileProp, client, details
   // and country are printed, and an export's place of supply is outside
   // India (GST code 96), not the client's state.
   const clientCountry = String(client?.country || '').trim();
-  const clientAbroad = !!clientCountry && clientCountry !== (profile?.country || 'Fiji');
+  const clientAbroad = !!clientCountry && clientCountry !== (profile?.country || 'India');
   const clientTaxIdLabel = getCountryConfig(clientAbroad ? clientCountry : profile?.country).taxIdLabel;
   const isExportSupply = isIndia && clientAbroad && !getStateCode(String(details?.placeOfSupply || '').trim());
   const placeOfSupplyText = isExportSupply ? `Outside India (${clientCountry})` : (details?.placeOfSupply || client?.state || '');
