@@ -1,0 +1,25 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Sample {{ title }}</title><link rel="stylesheet" href="{{ url_for('static', filename='tokens.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+<style>body{background:#fff}.doc-print{margin:0 auto;border:0}.sample-tag{position:fixed;top:6px;right:8px;font:600 11px system-ui;background:#fff4c2;color:#5c4a00;padding:3px 8px;border-radius:999px}</style></head>
+{#- Settings, Document design: the same markup as documents/print.html, with sample lines (no real document). -#}
+<body><span class="sample-tag">Sample</span><div class="doc-print{{ ' ' ~ classes if classes }}" style="--doc-accent:{{ b.accent }}{% if font %};font-family:{{ font }}{% endif %}">
+{% import "_brand.html" as brand %}{% set S = sample %}
+{% if kind == 'statement' %}
+{{ brand.letterhead(title, '1 Dec 2026 to 8 Dec 2026', [('Balance', '$1,240.50')], b) }}
+<p><span class="muted">Customer</span><br><b>{{ S.customer }}</b>{% if d.show_customer_address %}<br>{{ S.caddress|replace('\n', ', ') }}{% endif %}</p>
+<table><tr><th>Date</th><th>Transaction</th><th>Reference</th><th class="n">Amount</th><th class="n">Balance</th></tr>
+<tr><td>1 Dec 2026</td><td>Opening balance</td><td></td><td></td><td class="n">$880.00</td></tr>
+<tr><td>3 Dec 2026</td><td>Invoice</td><td>INV-1047</td><td class="n">$360.50</td><td class="n">$1,240.50</td></tr></table>
+{% else %}
+{{ brand.letterhead(title, ('Q-0212' if kind == 'quote' else 'CN-0031' if kind == 'credit' else S.number), [('Date', S.date), ('Due', S.due if kind == 'invoice' and d.show_due_date else ''), ('Valid until', '7 Jan 2027' if kind == 'quote' else ''), ('Reference', S.reference)], b) }}
+<p><span class="muted">Bill to</span><br><b>{{ S.customer }}</b>{% if d.show_customer_address %}<br>{{ S.caddress|replace('\n', ', ') }}{% endif %}</p>
+{% set disc = d.show_discount %}
+<table><tr><th>{{ d.label_description }}</th><th class="n">{{ d.label_qty }}</th><th class="n">{{ d.label_price }}</th>{% if disc %}<th class="n">Disc</th>{% endif %}<th class="n">{{ tl.tax }}</th><th class="n">{{ d.label_amount }}</th></tr>
+{% set ns = namespace(sub=0, tax=0) %}{% for desc, q, price, pct in S.lines %}{% set net = (q * price * (100 - pct) / 100)|round|int %}{% set tax = ((net / 10)|round|int) if tl.has_tax else 0 %}{% set ns.sub = ns.sub + net %}{% set ns.tax = ns.tax + tax %}
+<tr><td>{{ desc }}</td><td class="n">{{ '%g'|format(q) }}</td><td class="n">{{ price|money }}</td>{% if disc %}<td class="n">{{ '%g%%'|format(pct) if pct }}</td>{% endif %}<td class="n">{{ tax|money }}</td><td class="n">{{ net|money }}</td></tr>{% endfor %}</table>
+<table class="totals" style="margin-top:14px"><tr><td>Subtotal (ex {{ tl.tax }})</td><td class="n">{{ ns.sub|money }}</td></tr><tr><td>{{ tl.tax }}</td><td class="n">{{ ns.tax|money }}</td></tr>
+<tr><td>Total</td><td class="n">{{ (ns.sub + ns.tax)|money }}</td></tr></table>
+{% if d.show_notes %}<p style="margin-top:24px">{{ S.notes }}</p>{% endif %}
+{% if kind == 'invoice' and d.show_payment %}<p style="margin-top:20px"><b>How to pay</b>{% for l in (b.pay_lines or ['Bank transfer: BSB 062-000, account 1234 5678']) %}<br>{{ l }}{% endfor %}</p>{% endif %}
+{% endif %}
+{{ brand.doc_footer(footer_kind, b) }}
+</div></body></html>

@@ -1,0 +1,19 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Sample receipt</title>
+<style>body{font:13px/1.4 "Courier New",monospace;margin:0;background:#f4f6f9;color:#000}.r{width:72mm;max-width:100%;margin:10px auto;padding:12px 8px;background:#fff;overflow-wrap:anywhere;box-shadow:0 1px 4px rgba(0,0,0,.12)}
+.rb-logo{display:block;margin:0 auto 6px;max-width:40mm;max-height:90px}h1{font-size:16px;text-align:center;margin:0}.c{text-align:center}hr{border:0;border-top:1px dashed #000;margin:8px 0}
+table{width:100%;border-collapse:collapse}td{padding:2px 0;vertical-align:top}td.n{text-align:right;white-space:nowrap}.t td{font-weight:bold;font-size:15px}
+.rd-compact td{padding:0}.rd-compact hr{margin:4px 0}.rd-compact h1{font-size:14px}.rd-bold .t td{font-size:20px}.rd-bold h1{font-size:19px}
+.sample-tag{position:fixed;top:6px;right:8px;font:600 11px system-ui;background:#fff4c2;color:#5c4a00;padding:3px 8px;border-radius:999px}
+.bars{height:34px;margin:6px auto 2px;width:60%;background:repeating-linear-gradient(90deg,#000 0 2px,#fff 2px 3px,#000 3px 4px,#fff 4px 6px)}</style></head>
+{#- Settings, Document design: a sample receipt with the same parts as pos/receipt.html (no real sale). -#}
+<body><span class="sample-tag">Sample</span><div class="r{{ '' if d.layout == 'classic' else ' rd-' ~ d.layout }}">
+{% if rs.logo and brand.logo_uri %}<img class="rb-logo" src="{{ brand.logo_mono_uri or brand.logo_uri }}" alt="">{% endif %}
+{% if name %}<h1>{{ name }}</h1>{% endif %}<div class="c">{{ header|join('<br>'|safe) }}</div>
+<hr><div class="c"><b>{{ title|upper }}</b><br>R-10472 · 8 Dec 2026 10:42</div><hr>
+<table><tr><td colspan="2">Flat white</td></tr><tr><td>&nbsp; 2 x $5.50</td><td class="n">$11.00</td></tr>
+<tr><td colspan="2">Banana bread</td></tr><tr><td>&nbsp; 1 x $6.00</td><td class="n">$6.00</td></tr></table>
+<hr><table><tr class="t"><td>TOTAL</td><td class="n">$17.00</td></tr>{% if tl.has_tax %}<tr><td>{{ tl.tax }} included</td><td class="n">$1.55</td></tr>{% endif %}
+<tr><td>Card</td><td class="n">$17.00</td></tr></table>
+<hr><div class="c">{% if d.show_customer %}Customer: Glenelg Rowing Club<br>{% endif %}{% if d.show_served_by %}Served by Sam{% endif %}{% for f in footer %}<br>{{ f }}{% endfor %}</div>
+{% if d.show_barcode %}<div class="bars"></div><div class="c" style="font-size:11px;letter-spacing:1px">R-10472</div>{% endif %}
+</div></body></html>

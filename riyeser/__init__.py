@@ -287,6 +287,7 @@ def create_app(test_config=None):
     app.register_blueprint(links.bp)
     app.register_blueprint(help.bp)
     from .views import branding as branding_view
+    from .views import doc_design as _doc_design_view  # noqa: F401 - Settings, Document design (routes on branding's bp)
     app.register_blueprint(branding_view.bp)
     app.jinja_env.globals["help_section"] = help.section_for
     app.jinja_env.globals["riyeser_version"] = __version__
