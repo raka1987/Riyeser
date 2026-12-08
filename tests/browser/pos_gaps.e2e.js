@@ -71,9 +71,13 @@ async function clickTillMenu(pg, base, label, mode) {
     const a = pg.locator('#tnav a').nth(i);
     try {
       if (top[i].open) { await a.click({ timeout: 4000 }); await pg.waitForTimeout(350);
+        if (top[i].open === 'bookings') {   // 2.17.0: today's bookings listed on the till itself, beside the products
+          if (!(await pg.isVisible('#bkPanel'))) bad.push(top[i].text + ': nothing opened');
+        } else {
         const m = top[i].open === 'tables' ? '#mTables' : '#mOrders';
         if (!(await pg.isVisible(m + '.show'))) bad.push(top[i].text + ': nothing opened');
         else { await pg.click(m + ' [data-close]'); if (await pg.isVisible(m + '.show')) bad.push(top[i].text + ': would not close'); }
+        }
       } else { await Promise.all([pg.waitForNavigation({ timeout: 8000 }), a.click({ timeout: 4000 })]); await pg.waitForLoadState('load'); if (await broken(pg)) bad.push(top[i].text + ' broke'); }
     } catch (e) { bad.push(top[i].text + ': could not be clicked'); }
     if (pg.errs.length) bad.push(top[i].text + ': ' + pg.errs.join(' | '));
