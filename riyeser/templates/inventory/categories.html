@@ -1,25 +1,62 @@
 {% extends "base.html" %}{% block title %}Categories{% endblock %}
 {% block content %}
 <div class="head"><div><h1>Categories</h1>
-<p class="sub">Each category is a tab on the till. Add one here, then choose it on a product. Renaming one renames the tab for all its products.</p></div>
+<p class="sub">Each main category is a tab on the till, in this order. Drag a row (or use ↑ ↓) to change the order, choose its colour, and put a category under another to make a sub-category. Renaming one renames the tab for all its products.</p></div>
 <div class="actions"><a class="btn" href="{{ url_for('inventory.index') }}">Products</a><a class="btn pri" href="{{ url_for('inventory.edit') }}">New product</a></div></div>
 {% set editing = can('stock', 2) %}
+{% set mains = rows|selectattr('depth', 'equalto', 0)|list %}
 {% if editing %}<form method="post" class="card" style="display:flex;gap:10px;align-items:end;flex-wrap:wrap">
 <input type="hidden" name="action" value="add">
 <div style="flex:1;min-width:200px"><label for="cat-new">New category</label><input id="cat-new" name="name" maxlength="40" required placeholder="e.g. Coffee, Mains, Hardware"></div>
+{% if mains %}<div style="min-width:180px"><label for="cat-under">Under (optional)</label><select id="cat-under" name="parent"><option value="">Nothing: a main category</option>{% for m in mains %}<option value="{{ m.name }}">{{ m.name }}</option>{% endfor %}</select></div>{% endif %}
 <button class="btn pri">Add category</button></form>{% endif %}
-{% if rows %}<div class="tbl"><table>
-<tr><th>Category</th><th class="n">Products</th>{% if editing %}<th>Rename</th><th>Remove</th>{% endif %}</tr>
-{% for c in rows %}<tr>
-<td><a href="{{ url_for('inventory.index', cat=c.name) }}">{{ c.name }}</a></td>
+{% if rows %}<div class="tbl"><table id="cattbl">
+<tr>{% if editing %}<th><span class="sr-only">Order</span></th>{% endif %}<th>Category</th><th class="n">Products</th>{% if editing %}<th>Colour on the till</th><th>Under</th><th>Till order</th><th><span class="sr-only">Rename or remove</span></th>{% endif %}</tr>
+{% for c in rows %}<tr data-name="{{ c.name }}" data-level="{{ c.parent or '' }}"{% if editing %} draggable="true"{% endif %}>
+{% if editing %}<td class="ord"><span class="grip" aria-hidden="true" title="Drag to change the order">⠿</span>
+<form method="post" class="inl"><input type="hidden" name="action" value="move"><input type="hidden" name="old" value="{{ c.name }}">
+<button class="btn sm" name="dir" value="up" aria-label="Move {{ c.name }} up" title="Earlier on the till">↑</button><button class="btn sm" name="dir" value="down" aria-label="Move {{ c.name }} down" title="Later on the till">↓</button></form></td>{% endif %}
+<td><span class="dot" style="background:{{ c.shown or '#cbd5e1' }}" aria-hidden="true"></span>{% if c.depth %}<span class="muted" aria-hidden="true" style="padding-left:14px">↳ </span>{% endif %}<a href="{{ url_for('inventory.index', cat=c.name) }}">{{ c.name }}</a>{% if c.depth %} <span class="muted small">in {{ c.parent }}</span>{% endif %}</td>
 <td class="n">{{ c['items'] }}</td>
-{% if editing %}<td><form method="post" style="display:flex;gap:6px;align-items:center"><input type="hidden" name="action" value="rename"><input type="hidden" name="old" value="{{ c.name }}">
-<input name="name" value="{{ c.name }}" maxlength="40" required aria-label="New name for {{ c.name }}" style="width:auto;flex:1;min-width:140px"><button class="btn sm">Rename</button></form></td>
-<td><form method="post" style="display:flex;gap:6px;flex-wrap:wrap" data-confirm="Remove {{ c.name }}?{{ ' Its products move to the category you chose.' if c['items'] }}">
+{% if editing %}<td><form method="post" class="inl"><input type="hidden" name="action" value="color"><input type="hidden" name="old" value="{{ c.name }}">
+<select name="color" aria-label="Colour of {{ c.name }} on the till" onchange="this.form.requestSubmit()"><option value="">{{ 'Same as ' ~ c.parent if c.depth else 'Automatic' }}</option>{% for h, n in colours %}<option value="{{ h }}" {{ 'selected' if (c.color or '')|lower == h }}>{{ n }}</option>{% endfor %}</select>
+<noscript><button class="btn sm">Save</button></noscript></form></td>
+<td>{% if c.children %}<span class="muted small">Has {{ c.children|length }} sub-categor{{ 'ies' if c.children|length != 1 else 'y' }}</span>{% else %}<form method="post" class="inl"><input type="hidden" name="action" value="parent"><input type="hidden" name="old" value="{{ c.name }}">
+<select name="parent" aria-label="Put {{ c.name }} under" onchange="this.form.requestSubmit()"><option value="">Main category</option>{% for m in mains if m.name != c.name %}<option value="{{ m.name }}" {{ 'selected' if (c.parent or '')|lower == m.name|lower }}>Under {{ m.name }}</option>{% endfor %}</select>
+<noscript><button class="btn sm">Save</button></noscript></form>{% endif %}</td>
+<td>{% if c['items'] %}<a class="btn sm" href="{{ url_for('inventory.categories_sort', c=c.name) }}">Sort products</a>{% else %}<span class="muted small">No products</span>{% endif %}</td>
+<td><details class="chg"><summary class="btn sm" aria-label="Rename or remove {{ c.name }}">Change…</summary><div class="chgbox"><form method="post" style="display:flex;gap:6px;align-items:center"><input type="hidden" name="action" value="rename"><input type="hidden" name="old" value="{{ c.name }}">
+<input name="name" value="{{ c.name }}" maxlength="40" required aria-label="New name for {{ c.name }}" style="width:auto;flex:1;min-width:140px"><button class="btn sm">Rename</button></form>
+<form method="post" style="display:flex;gap:6px;flex-wrap:wrap" data-confirm="Remove {{ c.name }}?{{ ' Its products move to the category you chose.' if c['items'] }}{{ ' Its sub-categories go where you chose.' if c.children }}">
 <input type="hidden" name="action" value="remove"><input type="hidden" name="old" value="{{ c.name }}">
 {% if c['items'] %}<select name="move_to" required aria-label="Move its products to"><option value="">Move its {{ c['items'] }} product{{ 's' if c['items'] != 1 }} to…</option>
-{% for o in rows if o.name != c.name %}<option value="{{ o.name }}">{{ o.name }}</option>{% endfor %}</select>{% endif %}
-<button class="btn sm">Remove</button></form></td>{% endif %}
+{% for o in rows if o.name != c.name %}<option value="{{ o.name }}">{{ o.label }}</option>{% endfor %}</select>{% endif %}
+{% if c.children %}<select name="children_to" aria-label="What happens to its sub-categories"><option value="">Its sub-categories become main ones</option>
+{% for m in mains if m.name != c.name %}<option value="{{ m.name }}">Put its sub-categories under {{ m.name }}</option>{% endfor %}</select>{% endif %}
+<button class="btn sm">Remove</button></form></div></details></td>{% endif %}
 </tr>{% endfor %}</table></div>
+{% if editing %}<form method="post" id="catorder" hidden><input type="hidden" name="action" value="order"><input type="hidden" name="order"></form>{% endif %}
 {% else %}<div class="card muted">No categories yet. Add one above, or type one when you add a product.</div>{% endif %}
+<style>
+#cattbl .dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;vertical-align:-1px}
+#cattbl .ord{white-space:nowrap}#cattbl .grip{cursor:grab;color:var(--muted);padding:0 6px;font-size:18px;vertical-align:middle}
+#cattbl .inl{display:inline-flex;gap:4px;align-items:center;margin:0}
+#cattbl tr.drag{opacity:.5}#cattbl tr.over td{box-shadow:inset 0 2px 0 var(--accent,#2563eb)}
+#cattbl details.chg>summary{list-style:none;cursor:pointer}#cattbl details.chg>summary::-webkit-details-marker{display:none}
+#cattbl .chgbox{display:grid;gap:8px;padding:8px 0;min-width:280px}#cattbl .chgbox select{max-width:280px}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+</style>
+{% if editing %}<script>
+/* Drag a category to change the till's order: only among the ones at its level (main categories, or one main
+   category's sub-categories). The new order is saved straight away; ↑ ↓ do the same without a mouse. */
+(function(){const t=document.getElementById('cattbl'),f=document.getElementById('catorder');if(!t||!f)return;let dragged=null;
+  t.addEventListener('dragstart',e=>{dragged=e.target.closest('tr[data-name]');if(dragged){dragged.classList.add('drag');e.dataTransfer.effectAllowed='move';}});
+  t.addEventListener('dragend',()=>{if(dragged)dragged.classList.remove('drag');t.querySelectorAll('.over').forEach(r=>r.classList.remove('over'));dragged=null;});
+  t.addEventListener('dragover',e=>{const r=e.target.closest('tr[data-name]');if(!dragged||!r||r===dragged||r.dataset.level!==dragged.dataset.level)return;
+    e.preventDefault();t.querySelectorAll('.over').forEach(x=>x.classList.remove('over'));r.classList.add('over');});
+  t.addEventListener('drop',e=>{const r=e.target.closest('tr[data-name]');if(!dragged||!r||r===dragged||r.dataset.level!==dragged.dataset.level)return;e.preventDefault();
+    const level=[...t.querySelectorAll('tr[data-name]')].filter(x=>x.dataset.level===dragged.dataset.level).map(x=>x.dataset.name).filter(n=>n!==dragged.dataset.name);
+    level.splice(level.indexOf(r.dataset.name),0,dragged.dataset.name);f.elements.order.value=level.join('\n');f.submit();});
+})();
+</script>{% endif %}
 {% endblock %}

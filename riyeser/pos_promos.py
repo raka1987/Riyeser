@@ -1,5 +1,12 @@
-"""Riyeser POS promotions: a percentage or an amount off a product, a category or the whole sale, with optional
-dates, days and times, and an optional code the cashier types at the till.
+"""Riyeser POS promotions: a percentage or an amount off, or a fixed price, for a product, a category or the whole
+sale, with optional dates, days and times, and an optional code the cashier types at the till. A promotion can also
+need a quantity (owner, 7 Dec 2026, from the Aronium comparison):
+
+  * "When they buy at least N": once N of them are on the sale, the promotion counts for all of them
+    (3 or more coffees: $2.00 off each).
+  * "Buy N, get M free" (or M at X% off): every N+M of them, the M cheapest are free or cheaper (buy 2 get 1 free,
+    buy 1 get the 2nd half price). Mixed items of a category: the cheapest in each set comes off first.
+  * Either can have a limit per sale (at most so many sets, or so many items).
 
 The rules, kept simple (the till's script in templates/pos/front.html works them out the same way, and the server's
 answer here is the one that counts):
@@ -9,6 +16,9 @@ answer here is the one that counts):
   * "Amount off" a product or a category comes off each one sold. "Amount off the whole sale" comes off the sale's
     total once (the biggest such promotion), after the items' own promotions, shared across the items.
   * A promotion with a code only counts when that code was typed at the till.
+  * A quantity promotion takes the items it uses as a group. It wins over the items' own best promotions only when
+    it takes more off them all together; items it doesn't use keep their own. Each quantity promotion counts once
+    per sale, and two never share an item.
 
 Money is whole cents throughout. A promotion is stored on the invoice as each line's discount, so stock, tax and
 every report stay right; pos_sale_promos remembers which promotion took how much, for the receipt.
@@ -18,7 +28,8 @@ from datetime import datetime
 
 from .db import round_cents
 
-KINDS = {"percent": "Percentage off", "amount": "Amount off"}
+KINDS = {"percent": "Percentage off", "amount": "Amount off", "fixed": "Fixed price"}
+QTY_MODES = {"": "Any quantity", "all": "When they buy at least", "next": "Buy some, get some"}
 SCOPES = {"sale": "The whole sale", "category": "A category", "item": "One product"}
 DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
@@ -36,7 +47,33 @@ def as_json(p):
     return dict(id=p["id"], name=p["name"], kind=p["kind"], value=p["value"], scope=p["scope"],
                 category=p["category"], item_id=p["item_id"], start=p["start_date"], end=p["end_date"],
                 days=days_of(p), time_from=p["time_from"], time_to=p["time_to"],
-                code=(p["code"] or "").strip().upper() or None)
+                code=(p["code"] or "").strip().upper() or None,
+                qty_mode=_col(p, "qty_mode") or None, qty_min=_col(p, "qty_min"), qty_buy=_col(p, "qty_buy"),
+                qty_get=_col(p, "qty_get"), max_uses=_col(p, "max_uses"))
+
+
+def _col(p, k):
+    """A column that only company files from 7 Dec 2026 on have (a promotion row from before reads as None)."""
+    try:
+        return p[k]
+    except (IndexError, KeyError):
+        return None
+
+
+def offer_text(p):
+    """"$2.00 off when they buy 3 or more", "Buy 2, get 1 free", "$3.00 each" for the Promotions list. p: as_json."""
+    from .countries import request_money as fmt_money     # the company's currency, as the |money filter
+    v = p["value"] or 0
+    each = f"{v:g}% off" if p["kind"] == "percent" else f"{fmt_money(int(v))} each" if p["kind"] == "fixed" \
+        else f"{fmt_money(int(v))} off"
+    mode = p.get("qty_mode")
+    if mode == "next":
+        free = (v or 0) >= 100
+        got = f"{p['qty_get']} free" if free else f"{p['qty_get']} at {v:g}% off"
+        return f"Buy {p['qty_buy']}, get {got}"
+    if mode == "all":
+        return f"{each} when they buy {p['qty_min']} or more"
+    return each
 
 
 def active_promotions(db):
@@ -97,8 +134,53 @@ def _fits(p, line):
     if p["scope"] == "item":
         return p["item_id"] in (line["item_id"], line.get("parent_id"))
     if p["scope"] == "category":
-        return bool(p["category"]) and (line.get("category") or "") == p["category"]
+        return bool(p["category"]) and p["category"] in ((line.get("category") or ""), line.get("category_parent"))
     return True
+
+
+def _unit(p, each):
+    """One item's price under a simple promotion (percent, amount or fixed), in cents (not rounded)."""
+    v = p["value"] or 0
+    if p["kind"] == "percent":
+        return each * (1 - min(max(v, 0), 100) / 100.0)
+    if p["kind"] == "fixed":
+        return min(each, max(int(v), 0))
+    return max(each - int(v), 0)
+
+
+def _group(p, idx, lines):
+    """What a quantity promotion does to the lines idx (they fit it): {line index: total in cents} for the lines it
+    uses, or None when it doesn't apply. Units are whole items (a weighed 1.5 kg counts as 1)."""
+    units = []                                    # (price each, line index), dearest first, then in sale order
+    for i in idx:
+        units += [(lines[i]["price"], i)] * int(float(lines[i]["qty"]) + 1e-9)
+    units.sort(key=lambda u: (-u[0], u[1]))
+    off = {}                                      # line index -> cents off (not rounded)
+    used = set()
+    limit = p.get("max_uses") or 0
+    if p.get("qty_mode") == "all":
+        if len(units) < max(int(p.get("qty_min") or 0), 1):
+            return None
+        for n, (each, i) in enumerate(units):
+            if limit and n >= limit:
+                break
+            off[i] = off.get(i, 0) + each - _unit(p, each)
+            used.add(i)
+    else:                                         # "next": buy N, get M at value% off (100 = free)
+        buy, get = max(int(p.get("qty_buy") or 0), 1), max(int(p.get("qty_get") or 0), 1)
+        size, sets = buy + get, len(units) // (buy + get)
+        if limit:
+            sets = min(sets, limit)
+        if not sets:
+            return None
+        pct = min(max(p["value"] or 0, 0), 100) / 100.0
+        for k in range(sets):
+            chunk = units[k * size:(k + 1) * size]
+            for each, i in chunk:
+                used.add(i)
+            for each, i in chunk[buy:]:           # the cheapest of the set
+                off[i] = off.get(i, 0) + each * pct
+    return {i: round_cents(float(lines[i]["qty"]) * lines[i]["price"] - off.get(i, 0)) for i in used}
 
 
 def price(promos, lines, now=None, codes=()):
@@ -114,19 +196,46 @@ def price(promos, lines, now=None, codes=()):
         total = round_cents(qty * each * (1 - (l.get("manual_pct") or 0) / 100.0))
         best = None
         for p in live:
-            if (p["kind"] == "amount" and p["scope"] == "sale") or not _fits(p, l):
+            if (p["kind"] == "amount" and p["scope"] == "sale") or p.get("qty_mode") or not _fits(p, l):
                 continue
-            t = round_cents(qty * each * (1 - min(max(p["value"], 0), 100) / 100.0)) if p["kind"] == "percent" \
-                else round_cents(qty * max(each - int(p["value"]), 0))
+            t = round_cents(qty * _unit(p, each))
             if best is None or t < best[0]:
                 best = (t, p)
         promo = None
         if best and best[0] < total:
             total, promo = best[0], dict(id=best[1]["id"], name=best[1]["name"], saved=base - best[0],
                                          pct=best[1]["value"] if best[1]["kind"] == "percent" else None)
-        out.append(dict(l, base=base, total=total, promo=promo, sale_share=0))
+        out.append(dict(l, base=base, total=total, promo=promo, sale_share=0, manual=round_cents(
+            qty * each * (1 - (l.get("manual_pct") or 0) / 100.0))))
+    # quantity promotions: each one takes the lines it uses as a group, when that beats what they have on their own
+    groups = [p for p in live if p.get("qty_mode") in ("all", "next")]
+    taken = set()
+    while groups:
+        best = None
+        for p in groups:
+            idx = [i for i, l in enumerate(lines) if i not in taken and _fits(p, l)]
+            res = _group(p, idx, lines) if idx else None
+            if not res:
+                continue
+            gain = sum(out[i]["total"] - min(t, out[i]["manual"]) for i, t in res.items())
+            if gain > 0 and (best is None or gain > best[0] or (gain == best[0] and p["id"] < best[1]["id"])):
+                best = (gain, p, res)
+        if not best:
+            break
+        _, p, res = best
+        for i, t in res.items():
+            x = out[i]
+            taken.add(i)
+            if t < x["manual"]:
+                x["total"], x["promo"] = t, dict(id=p["id"], name=p["name"], saved=x["base"] - t, pct=None)
+            else:                                 # the cashier's own discount on it is bigger: that's kept
+                x["total"], x["promo"] = x["manual"], None
+        groups.remove(p)
+    for x in out:
+        x.pop("manual", None)
     whole = None
-    offers = [p for p in live if p["kind"] == "amount" and p["scope"] == "sale" and p["value"] > 0]
+    offers = [p for p in live if p["kind"] == "amount" and p["scope"] == "sale" and p["value"] > 0
+              and not p.get("qty_mode")]
     total = sum(x["total"] for x in out)
     if offers and total > 0:
         p = max(offers, key=lambda x: (x["value"], -x["id"]))
@@ -166,6 +275,9 @@ def apply(db, lines, codes=(), now=None):
     cart = [dict(item_id=l["item_id"], parent_id=info[l["item_id"]]["parent_id"] if l["item_id"] in info else None,
                  category=_category(db, info.get(l["item_id"])), qty=l["qty"], price=l["unit_price"],
                  manual_pct=l["discount_pct"]) for l in lines]
+    from .categories import parent_of   # a promotion on a main category covers its sub-categories too
+    for c in cart:
+        c["category_parent"] = parent_of(db, c["category"]) if c["category"] else None
     priced, whole = price(promos, cart, now, codes)
     used = []
     for n, (l, x) in enumerate(zip(lines, priced)):

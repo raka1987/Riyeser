@@ -66,7 +66,7 @@ def edit(iid=None):
         return _save(iid)
     item = db.execute("SELECT * FROM items WHERE id=?", (iid,)).fetchone() if iid else None
     defaults = dict(income=linked(db, "default_income"), cogs=linked(db, "cogs"), asset=linked(db, "inventory"))
-    from ..categories import names as _cat_names
+    from ..categories import names as _cat_names, groups as _cat_groups
     cats = _cat_names(db)
     has_photo = bool(iid and db.execute("SELECT 1 FROM item_photos WHERE item_id=?", (iid,)).fetchone())
     suppliers = db.execute("SELECT id, name FROM contacts WHERE kind='supplier' AND active=1 ORDER BY name").fetchall()
@@ -78,8 +78,8 @@ def edit(iid=None):
     lk = lookups(db)
     from ..product_admin import ITEM_TYPES
     from ..stock_policy import mode as _neg_mode
-    return render_template("inventory/edit.html", item=item, defaults=defaults, categories=cats, has_photo=has_photo,
-                           neg_mode=_neg_mode(db), start_counting=bool(request.args.get("count")),
+    return render_template("inventory/edit.html", item=item, defaults=defaults, categories=cats, category_groups=_cat_groups(db),
+                           has_photo=has_photo, neg_mode=_neg_mode(db), start_counting=bool(request.args.get("count")),
                            suppliers=suppliers, vflags=vflags, prefill_barcode=prefill, item_types=ITEM_TYPES, **lk,
                            **_account_choices(lk["accounts"], item, defaults))
 
@@ -116,7 +116,21 @@ def _account_choices(accounts, item, defaults):
 @guarded
 def _save(iid):
     db = get_db()
+    iid = save_item(db, request.form, iid)
     f = request.form
+    if f.get("picker"):   # "+ New product" from an item list: hand the new product back to that list
+        return render_template("inventory/picked.html", item=db.execute(
+            "SELECT id, sku, name, sell_price, sale_tax_code_id, income_account_id, is_sold, active FROM items WHERE id=?", (iid,)).fetchone())
+    flash(f"Item {db.execute('SELECT sku FROM items WHERE id=?', (iid,)).fetchone()['sku']} saved.", "ok")
+    return redirect(url_for("inventory.view", iid=iid))
+
+
+def save_item(db, f, iid=None, check_barcodes=True, known_categories=None):
+    """Save the product form's fields (f: the form, or a dict with the same names) and return the product's id.
+    The product form and "Import products" (riyeser/product_import.py) both save through here, so an import does
+    exactly what typing the same values into the form does. check_barcodes=False: the caller already checked them.
+    known_categories: {lower-case name: name} the caller keeps for many saves in a row (an import), instead of
+    reading every category for each product."""
     if not f.get("sku", "").strip() or not f.get("name", "").strip():
         raise ValueError("SKU and name are required.")
     from ..product_admin import sees_admin_fields, ADMIN_COLUMNS
@@ -170,15 +184,18 @@ def _save(iid):
                          account_id=linked(db, "historical_balancing"))
     codes = ",".join(dict.fromkeys(c.strip() for c in (f.get("barcodes") or "").replace("\n", ",").split(",") if c.strip()))
     from .variants import _barcode_owner
-    for c in codes.split(",") if codes else []:      # 2.13.0 (POS-05): a barcode belongs to one product only
+    for c in (codes.split(",") if codes and check_barcodes else []):      # 2.13.0 (POS-05): a barcode belongs to one product only
         other = _barcode_owner(db, c, iid or 0)
         if other:
             raise ValueError(f"Barcode {c} is already on {other}. Each barcode must belong to one product.")
     cat = " ".join((f.get("category") or "").split()) or None
     if cat:
         from ..categories import _existing, remember
-        same = _existing(db, cat)
-        cat = same["name"] if same else cat[:40]   # "coffee" joins the existing "Coffee" instead of making a second tab
+        if known_categories is not None:
+            cat = known_categories.setdefault(cat.lower(), cat[:40])
+        else:
+            same = _existing(db, cat)
+            cat = same["name"] if same else cat[:40]   # "coffee" joins the existing "Coffee" instead of making a second tab
         remember(db, cat)
     db.execute("UPDATE items SET category=?, pos_favourite=?, barcodes=? WHERE id=?",
                (cat, 1 if f.get("pos_favourite") else 0, codes or None, iid))
@@ -195,11 +212,7 @@ def _save(iid):
     propagate(db, iid)  # a product with variants: they follow its category, accounts, tax and name
     _save_photo(db, iid, f)
     audit(db, "save_item", vals[0])
-    if f.get("picker"):   # "+ New product" from an item list: hand the new product back to that list
-        return render_template("inventory/picked.html", item=db.execute(
-            "SELECT id, sku, name, sell_price, sale_tax_code_id, income_account_id, is_sold, active FROM items WHERE id=?", (iid,)).fetchone())
-    flash(f"Item {vals[0]} saved.", "ok")
-    return redirect(url_for("inventory.view", iid=iid))
+    return iid
 
 
 PHOTO_TYPES = {"image/jpeg", "image/png", "image/webp"}
@@ -253,7 +266,7 @@ def categories():
     from .. import categories as cats
     if request.method == "POST":
         return _save_category()
-    return render_template("inventory/categories.html", rows=cats.all_categories(db))
+    return render_template("inventory/categories.html", rows=cats.all_categories(db), colours=cats.COLOURS)
 
 
 @guarded
@@ -263,19 +276,64 @@ def _save_category():
     f, act = request.form, request.form.get("action")
     if act == "add":
         n = cats.add(db, f.get("name"))
-        audit(db, "category_add", n)
+        if (f.get("parent") or "").strip():   # added straight under a main category
+            cats.set_parent(db, n, f.get("parent"))
+        audit(db, "category_add", n + (f" (under {f.get('parent')})" if f.get("parent") else ""))
         flash(f"Category {n} added. Choose it on a product to put that product on the tab.", "ok")
     elif act == "rename":
         n = cats.rename(db, f.get("old"), f.get("name"))
         audit(db, "category_rename", f"{f.get('old')} -> {n}")
         flash(f"Renamed to {n}. Its products and the till's tab use the new name.", "ok")
+    elif act == "move":   # one place up or down on the till (the buttons; drag and drop sends "order")
+        cats.move(db, f.get("old"), -1 if f.get("dir") == "up" else 1)
+        audit(db, "category_order", f"{f.get('old')} {f.get('dir')}")
+    elif act == "order":
+        cats.set_order(db, [n for n in (f.get("order") or "").split("\n") if n.strip()])
+        audit(db, "category_order", (f.get("order") or "").replace("\n", ", ")[:200])
+    elif act == "color":
+        cats.set_color(db, f.get("old"), f.get("color"))
+        audit(db, "category_color", f"{f.get('old')} {f.get('color') or 'automatic'}")
+        flash(f"{f.get('old')}'s colour on the till is saved.", "ok")
+    elif act == "parent":
+        p = cats.set_parent(db, f.get("old"), f.get("parent"))
+        audit(db, "category_parent", f"{f.get('old')} -> {p or 'main'}")
+        flash(f"{f.get('old')} is now under {p}." if p else f"{f.get('old')} is now a main category.", "ok")
     elif act == "remove":
-        moved, to = cats.remove(db, f.get("old"), f.get("move_to") or None)
+        moved, to = cats.remove(db, f.get("old"), f.get("move_to") or None, f.get("children_to") or None)
         audit(db, "category_remove", f"{f.get('old')} -> {to or '-'} ({moved} products)")
         flash(f"Category {f.get('old')} removed." + (f" {moved} product{'s' if moved != 1 else ''} moved to {to}." if moved else ""), "ok")
     else:
         abort(400)
     return redirect(url_for("inventory.categories"))
+
+
+@bp.route("/categories/sort", methods=["GET", "POST"])
+def categories_sort():
+    """The order of one category's products on the till: drag them (or Up/Down), A to Z, or Reset (by name)."""
+    db = get_db()
+    from .. import categories as cats
+    name = request.values.get("c", "")
+    c = next((x for x in cats.all_categories(db) if x["name"].lower() == name.strip().lower()), None)
+    if not c:
+        abort(404)
+    if request.method == "POST":
+        return _save_item_order(c["name"])
+    return render_template("inventory/categories_sort.html", cat=c, rows=cats.items_in(db, c["name"]))
+
+
+@guarded
+def _save_item_order(name):
+    db = get_db()
+    from .. import categories as cats
+    if request.form.get("action") == "reset":
+        cats.reset_item_order(db, name)
+        audit(db, "category_items_order", f"{name} reset")
+        flash(f"{name}'s products are back in A to Z order on the till.", "ok")
+    else:
+        cats.set_item_order(db, name, (request.form.get("ids") or "").split(","))
+        audit(db, "category_items_order", name)
+        flash(f"The order of {name}'s products on the till is saved.", "ok")
+    return redirect(url_for("inventory.categories_sort", c=name))
 
 
 @bp.route("/<int:iid>")
@@ -416,3 +474,97 @@ from . import reorder  # noqa: E402,F401  (low stock and reordering: its routes 
 from . import stock_locations  # noqa: E402,F401  (locations, transfers)
 from . import variants  # noqa: E402,F401  (product variants: options, combinations, CSV)
 from . import labels  # noqa: E402,F401  (2.13.0: barcodes for products and printable labels)
+
+
+# ------------------------------------------------------------ Import and export products (CSV)
+# Owner, 7 Dec 2026 (from the Aronium comparison): a new shop shouldn't have to type every product. Products ->
+# Import products: upload or paste a CSV, match the columns, check the preview, import (riyeser/product_import.py).
+# Administrators only: an import sets costs, accounts and opening stock, which are administrators' fields.
+def _import_allowed():
+    from ..product_admin import sees_admin_fields as admin
+    if not admin():
+        abort(403, "Only an administrator can import or export products.")
+
+
+@bp.route("/import", methods=["GET", "POST"])
+def import_products():
+    _import_allowed()
+    if request.method == "POST":
+        return _import_upload()
+    from .. import product_import as pi
+    return render_template("inventory/import.html", fields=pi.FIELDS)
+
+
+@guarded
+def _import_upload():
+    from .. import product_import as pi
+    db = get_db()
+    up = request.files.get("file")
+    if up and up.filename:
+        text, name = pi.read_text(up.read()), up.filename
+    else:
+        text, name = pi.read_text(request.form.get("paste") or ""), ""
+    if not text.strip():
+        raise ValueError("Choose a CSV file, or paste the rows into the box.")
+    pi.parse(text)          # check it reads before going on
+    key = pi.save_draft(db, text, name)
+    return redirect(url_for("inventory.import_review", key=key))
+
+
+@bp.route("/import/<key>", methods=["GET", "POST"])
+def import_review(key):
+    _import_allowed()
+    from .. import product_import as pi
+    from ..edition import app_product
+    db = get_db()
+    text, filename = pi.load_draft(db, key)
+    if text is None:
+        flash("That import is finished, or it's more than a day old. Start it again.", "ok")
+        return redirect(url_for("inventory.import_products"))
+    rows = pi.parse(text)
+    ncols = max(len(r) for r in rows)
+    f = request.form
+    if request.method == "POST":
+        has_header = bool(f.get("has_header"))
+        existing = "skip" if f.get("existing") == "skip" else "update"
+        mapping = pi.mapping_from_form(f, ncols)
+    else:
+        has_header, existing = True, "update"
+        mapping = pi.auto_match(rows[0])
+    error, plan, problems, notes, done = None, [], {}, [], None
+    try:
+        plan, problems, notes = pi.check(db, rows, mapping, has_header, existing, product_key=app_product())
+    except ValueError as e:
+        error = str(e)
+    if request.method == "POST" and f.get("action") == "import" and not error:
+        try:
+            done = pi.run(db, plan, problems)
+            pi.drop_draft(db, key)
+            db.commit()
+        except pi.ImportProblem as e:
+            db.rollback()
+            problems, error = e.rows, str(e)
+        except ValueError as e:
+            db.rollback()
+            error = f"Nothing was imported: {e}"
+        if done:
+            return render_template("inventory/import_done.html", done=done, notes=notes)
+    heads = rows[0] if has_header else [f"Column {i + 1}" for i in range(ncols)]
+    sample = rows[1:21] if has_header else rows[:20]
+    counts = {a: sum(1 for p in plan if p["action"] == a) for a in ("create", "update", "skip")}
+    return render_template("inventory/import_review.html", key=key, filename=filename, heads=heads, ncols=ncols,
+                           sample=sample, mapping=mapping, fields=pi.FIELDS, has_header=has_header, existing=existing,
+                           plan={p["row"]: p for p in plan}, problems=problems, notes=notes, error=error,
+                           counts=counts, first_row=2 if has_header else 1, total=len(plan))
+
+
+@bp.route("/export.csv")
+def export_products():
+    _import_allowed()
+    from flask import Response
+    from .. import product_import as pi
+    db = get_db()
+    audit(db, "export_products", "")
+    db.commit()
+    return Response("﻿" + pi.export_csv(db), mimetype="text/csv",
+                    headers={"Content-Disposition": f"attachment; filename=products-{_today(db)}.csv"})
