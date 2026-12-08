@@ -31,6 +31,14 @@ export function DataProvider({ children }) {
     setState((s) => ({ ...s, ready: true, settings, businesses, ...Object.fromEntries(KINDS.map((k, i) => [k, lists[i]])) }));
   }, []);
   useEffect(() => { load().catch((e) => setState((s) => ({ ...s, ready: true, error: e.message }))); }, [load]);
+  // Synced with Riyeser online: when changes come down from the phone or another PC, show them.
+  useEffect(() => {
+    let last = null;
+    const t = setInterval(() => {
+      api('online').then((o) => { if (last !== null && o.changeCount !== last) load().catch(() => {}); last = o.changeCount; setState((s) => (s.online?.lastSync === o.lastSync && s.online?.on === o.on && s.online?.lastError === o.lastError ? s : { ...s, online: o })); }).catch(() => {});
+    }, 15000);
+    return () => clearInterval(t);
+  }, [load]);
 
   const reload = useCallback(async (kind) => {
     const list = await api(kind);

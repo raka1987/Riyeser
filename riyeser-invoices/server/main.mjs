@@ -14,6 +14,8 @@ import { fileURLToPath } from 'node:url';
 import { DataFolder, KINDS } from './store.mjs';
 import { nextNumber, DEFAULT_PREFIX } from '../shared/numbering.mjs';
 import { today } from '../shared/dates.mjs';
+import { Online, OnlineError } from './sync.mjs';
+import { formatNumber } from '../shared/numbering.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..');
@@ -26,6 +28,7 @@ const VERSION = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).ver
 const TRIAL_DAYS = 90;
 
 const folder = new DataFolder(DATA);
+export const online = new Online(DATA);
 try { folder.current(); folder.dailyBackup(today()); } catch (e) { console.error('Backup failed:', e.message); }
 
 // ---- Numbers for new documents ---------------------------------------------------
@@ -41,7 +44,17 @@ function assignNumber(co, kind, rec) {
   const numbering = s.numbering || {};
   const cfg = numbering[series] || {};
   const used = new Set(co.list(kind).concat(co.list(kind, { trash: true })).map((r) => r.number).filter(Boolean));
-  const { number, counter } = nextNumber({ prefix: cfg.prefix ?? DEFAULT_PREFIX[series], counter: cfg.counter || 0, digits: cfg.digits || 4, used });
+  const prefix = cfg.prefix ?? DEFAULT_PREFIX[series];
+  // Synced with Riyeser online: numbers come from this PC's reserved block, so phones and other PCs never clash.
+  if (s.online?.on) {
+    for (let n = online.takeNumber(co, series); n !== null; n = online.takeNumber(co, series)) {
+      const number = formatNumber(prefix, n, cfg.digits || 4);
+      if (used.has(number)) continue;
+      co.setSettings({ numbering: { ...numbering, [series]: { ...cfg, counter: Math.max(Number(cfg.counter) || 0, n) } } });
+      return { ...rec, number };
+    }
+  }
+  const { number, counter } = nextNumber({ prefix, counter: cfg.counter || 0, digits: cfg.digits || 4, used });
   co.setSettings({ numbering: { ...numbering, [series]: { ...cfg, counter } } });
   return { ...rec, number };
 }
@@ -51,6 +64,30 @@ function lockedBy(co, rec) {
   const lock = co.getSettings().lockDate;
   const day = rec && (rec.date || rec.issueDate);
   return lock && day && String(day).slice(0, 10) <= lock ? lock : null;
+}
+
+// ---- Keeping in step with Riyeser online -----------------------------------------------
+let syncing = null; let syncSoon = null; let changeCount = 0;
+export async function syncNow() {
+  if (syncing) return syncing;
+  let co; try { co = folder.current(); } catch { return { skipped: true }; }
+  if (!co.getSettings().online?.on || !online.signedIn()) return { skipped: true };
+  online.state.running = true;
+  syncing = online.syncCompany(co, { onApplied: () => { changeCount += 1; } })
+    .then((r) => { online.state.lastSync = new Date().toISOString(); online.state.lastError = ''; return r; })
+    .catch((e) => { online.state.lastError = e.message; return { error: e.message, code: e.code }; })
+    .finally(() => { online.state.running = false; syncing = null; });
+  return syncing;
+}
+let timers = false;   // the every-minute sync runs in the program, not in tests
+const soon = () => { if (!timers) return; clearTimeout(syncSoon); syncSoon = setTimeout(() => syncNow().catch(() => {}), 3000); };
+
+function onlineStatus(co) {
+  const cfg = co.getSettings().online || {};
+  return { signedIn: online.signedIn(), email: online.auth?.email || '', needCode: !!online.pendingMfa, on: !!cfg.on,
+    workspaceId: cfg.workspaceId || '', workspaceName: cfg.workspaceName || '', central: Online.centralBusiness(),
+    lastSync: online.state.lastSync, running: online.state.running, lastError: online.state.lastError,
+    notices: co.syncGet('notices', []), waiting: co.dirtyRecords(1000).length, changeCount };
 }
 
 // ---- HTTP --------------------------------------------------------------------------
@@ -103,7 +140,7 @@ async function api(req, res, parts) {
     if (method === 'GET') return send(res, 200, co.getSettings());
     if (method === 'PUT') {
       const patch = await body(req);
-      const out = co.setSettings(patch);
+      const out = co.setSettings(patch); soon();
       if (patch.business?.name) folder.renameBusiness(folder.businesses().current, patch.business.name);
       return send(res, 200, out);
     }
@@ -116,6 +153,24 @@ async function api(req, res, parts) {
   }
 
   if (head === 'history' && method === 'GET') return send(res, 200, co.history());
+
+  if (head === 'online') {
+    try {
+      if (method === 'GET' && !id) return send(res, 200, onlineStatus(co));
+      const b = method === 'POST' ? await body(req) : {};
+      if (id === 'signin') { const r = await online.signIn(String(b.email || '').trim(), String(b.password || '')); return send(res, 200, { ...r, ...onlineStatus(co) }); }
+      if (id === 'code') { await online.verifyCode(b.code); return send(res, 200, onlineStatus(co)); }
+      if (id === 'businesses') return send(res, 200, await online.businesses());
+      if (id === 'link') {
+        co.setSettings({ online: { on: true, workspaceId: String(b.workspaceId), workspaceName: String(b.workspaceName || '') } });
+        const r = await syncNow(); return send(res, 200, { ...onlineStatus(co), result: r });
+      }
+      if (id === 'sync') { const r = await syncNow(); return send(res, 200, { ...onlineStatus(co), result: r }); }
+      if (id === 'off') { co.setSettings({ online: { ...(co.getSettings().online || {}), on: false } }); return send(res, 200, onlineStatus(co)); }
+      if (id === 'signout') { online.signOut(); co.setSettings({ online: { ...(co.getSettings().online || {}), on: false } }); return send(res, 200, onlineStatus(co)); }
+      if (id === 'clear-notices') { co.syncSet('notices', []); return send(res, 200, onlineStatus(co)); }
+    } catch (e) { return fail(res, e instanceof OnlineError ? 400 : 500, e.message); }
+  }
 
   if (head === 'backups') {
     if (method === 'GET') return send(res, 200, folder.backups());
@@ -132,6 +187,7 @@ async function api(req, res, parts) {
       const lock = lockedBy(co, rec);
       if (lock) return fail(res, 409, `The books are closed up to ${lock}. Pick a later date, or open the period in Settings.`);
       const made = co.transaction(() => co.insert(head, assignNumber(co, head, rec)));
+      soon();
       return send(res, 200, made);
     }
     if (method === 'PUT' && id) {
@@ -140,13 +196,16 @@ async function api(req, res, parts) {
       if (!old) return fail(res, 404, 'Not found');
       const lock = lockedBy(co, old) || lockedBy(co, rec);
       if (lock) return fail(res, 409, `The books are closed up to ${lock}: this can't change. Open the period in Settings first.`);
-      return send(res, 200, co.update(head, id, { ...rec, number: rec.number || old.number }));
+      const out = co.update(head, id, { ...rec, number: rec.number || old.number });
+      soon();
+      return send(res, 200, out);
     }
     if (method === 'DELETE' && id) {
       const old = co.get(head, id);
       if (old && lockedBy(co, old)) return fail(res, 409, `The books are closed up to ${lockedBy(co, old)}.`);
       if (new URL(req.url, 'http://x').searchParams.get('forever') === '1') return send(res, 200, { ok: co.purge(head, id) });
-      return send(res, 200, { ok: co.trash(head, id) });
+      const ok = co.trash(head, id); soon();
+      return send(res, 200, { ok });
     }
     if (method === 'POST' && id && action === 'restore') return send(res, 200, { ok: co.restore(head, id) });
   }
@@ -169,5 +228,8 @@ export const server = createServer(async (req, res) => {
 });
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  timers = true;
+  setInterval(() => syncNow().catch(() => {}), 60000).unref();
+  setTimeout(() => syncNow().catch(() => {}), 2000).unref();
   server.listen(PORT, '127.0.0.1', () => console.log(`Riyeser Invoices ${VERSION} on http://127.0.0.1:${PORT} (data: ${DATA})`));
 }

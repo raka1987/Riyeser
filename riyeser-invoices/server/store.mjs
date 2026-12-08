@@ -30,6 +30,12 @@ export class Company {
     this.db = new DatabaseSync(file);
     this.db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;');
     this.db.exec(SCHEMA);
+    // Online sync (server/sync.mjs): which records changed here since they were last sent, and the online
+    // version each was last in step with. Older company files get the columns on first open.
+    const cols = (t) => this.db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
+    if (!cols('records').includes('dirty')) this.db.exec('ALTER TABLE records ADD COLUMN dirty INTEGER NOT NULL DEFAULT 1; ALTER TABLE records ADD COLUMN remote_rev INTEGER NOT NULL DEFAULT 0;');
+    if (!cols('settings').includes('dirty')) this.db.exec("ALTER TABLE settings ADD COLUMN dirty INTEGER NOT NULL DEFAULT 1; ALTER TABLE settings ADD COLUMN changed_at TEXT NOT NULL DEFAULT '1970-01-01T00:00:00.000Z';");
+    this.db.exec('CREATE TABLE IF NOT EXISTS sync_state (key TEXT PRIMARY KEY, value TEXT NOT NULL); CREATE INDEX IF NOT EXISTS records_dirty ON records (dirty);');
   }
   close() { try { this.db.close(); } catch { /* already closed */ } }
 
@@ -54,18 +60,18 @@ export class Company {
     const at = now();
     const body = { ...data, id };
     delete body.createdAt; delete body.updatedAt; delete body.deletedAt;
-    const r = this.db.prepare('UPDATE records SET data = ?, updated_at = ? WHERE kind = ? AND id = ?').run(JSON.stringify(body), at, kind, id);
+    const r = this.db.prepare('UPDATE records SET data = ?, updated_at = ?, dirty = 1 WHERE kind = ? AND id = ?').run(JSON.stringify(body), at, kind, id);
     if (!r.changes) return null;
     this.log(kind, id, 'edit', summary(body));
     return this.get(kind, id);
   }
   trash(kind, id) {
-    const r = this.db.prepare('UPDATE records SET deleted_at = ? WHERE kind = ? AND id = ? AND deleted_at IS NULL').run(now(), kind, id);
+    const r = this.db.prepare('UPDATE records SET deleted_at = ?, updated_at = ?, dirty = 1 WHERE kind = ? AND id = ? AND deleted_at IS NULL').run(now(), now(), kind, id);
     if (r.changes) this.log(kind, id, 'delete', '');
     return r.changes > 0;
   }
   restore(kind, id) {
-    const r = this.db.prepare('UPDATE records SET deleted_at = NULL WHERE kind = ? AND id = ?').run(kind, id);
+    const r = this.db.prepare('UPDATE records SET deleted_at = NULL, updated_at = ?, dirty = 1 WHERE kind = ? AND id = ?').run(now(), kind, id);
     if (r.changes) this.log(kind, id, 'restore', '');
     return r.changes > 0;
   }
@@ -82,6 +88,49 @@ export class Company {
     finally { this.depth -= 1; }
   }
 
+  // ---- Online sync helpers (server/sync.mjs) -----------------------------------------
+  syncGet(key, fallback = null) {
+    const row = this.db.prepare('SELECT value FROM sync_state WHERE key = ?').get(key);
+    try { return row ? JSON.parse(row.value) : fallback; } catch { return fallback; }
+  }
+  syncSet(key, value) {
+    this.db.prepare('INSERT INTO sync_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, JSON.stringify(value));
+  }
+  // Records changed here and not yet sent (Trash included), oldest change first.
+  dirtyRecords(limit = 500) {
+    return this.db.prepare('SELECT kind, id, data, updated_at, deleted_at, remote_rev FROM records WHERE dirty = 1 ORDER BY updated_at LIMIT ?').all(limit)
+      .map((r) => ({ kind: r.kind, id: r.id, data: JSON.parse(r.data), changed_at: r.updated_at, deleted_at: r.deleted_at, base: r.remote_rev }));
+  }
+  // Sent: clean, unless it changed again while it was being sent.
+  markSent(list) {
+    const q = this.db.prepare('UPDATE records SET dirty = 0 WHERE kind = ? AND id = ? AND updated_at = ?');
+    this.transaction(() => { for (const r of list) q.run(r.kind, r.id, r.changed_at); });
+  }
+  dirtySettings(skip = []) {
+    return this.db.prepare('SELECT key, value, changed_at FROM settings WHERE dirty = 1').all()
+      .filter((r) => !skip.includes(r.key)).map((r) => ({ key: r.key, value: JSON.parse(r.value), changed_at: r.changed_at }));
+  }
+  markSettingsSent(list) {
+    const q = this.db.prepare('UPDATE settings SET dirty = 0 WHERE key = ? AND changed_at = ?');
+    this.transaction(() => { for (const r of list) q.run(r.key, r.changed_at); });
+  }
+  // A version from online. A record changed here and not yet sent stays as it is (it goes up next, and the online
+  // side decides which change is later); otherwise the online version replaces it.
+  applyRemote(rec) {
+    const cur = this.db.prepare('SELECT dirty FROM records WHERE kind = ? AND id = ?').get(rec.kind, rec.id);
+    if (cur?.dirty) { this.db.prepare('UPDATE records SET remote_rev = ? WHERE kind = ? AND id = ?').run(rec.rev, rec.kind, rec.id); return false; }
+    const body = JSON.stringify({ ...rec.data, id: rec.id });
+    if (cur) this.db.prepare('UPDATE records SET data = ?, updated_at = ?, deleted_at = ?, remote_rev = ?, dirty = 0 WHERE kind = ? AND id = ?').run(body, rec.changed_at, rec.deleted_at || null, rec.rev, rec.kind, rec.id);
+    else this.db.prepare('INSERT INTO records (kind, id, data, created_at, updated_at, deleted_at, dirty, remote_rev) VALUES (?, ?, ?, ?, ?, ?, 0, ?)').run(rec.kind, rec.id, body, rec.changed_at, rec.changed_at, rec.deleted_at || null, rec.rev);
+    return true;
+  }
+  applyRemoteSetting(s) {
+    const cur = this.db.prepare('SELECT dirty, changed_at FROM settings WHERE key = ?').get(s.key);
+    if (cur?.dirty && cur.changed_at > s.changed_at) return false;
+    this.db.prepare('INSERT INTO settings (key, value, dirty, changed_at) VALUES (?, ?, 0, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, dirty = 0, changed_at = excluded.changed_at').run(s.key, JSON.stringify(s.value ?? null), s.changed_at);
+    return true;
+  }
+
   getSettings() {
     const out = {};
     for (const { key, value } of this.db.prepare('SELECT key, value FROM settings').all()) {
@@ -90,8 +139,9 @@ export class Company {
     return out;
   }
   setSettings(patch) {
-    const put = this.db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
-    this.transaction(() => { for (const [k, v] of Object.entries(patch || {})) put.run(k, JSON.stringify(v)); });
+    const put = this.db.prepare('INSERT INTO settings (key, value, dirty, changed_at) VALUES (?, ?, 1, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, dirty = 1, changed_at = excluded.changed_at WHERE settings.value IS NOT excluded.value');
+    const at = now();
+    this.transaction(() => { for (const [k, v] of Object.entries(patch || {})) put.run(k, JSON.stringify(v ?? null), at); });
     return this.getSettings();
   }
   log(kind, id, action, text) {

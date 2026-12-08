@@ -11,9 +11,10 @@ import { DEFAULT_PREFIX } from '../../shared/numbering.mjs';
 import { taxIdProblem, formatAbn } from '../../shared/validate.mjs';
 import { shortDate } from '../../shared/dates.mjs';
 import { AboutBody } from './about.jsx';
+import OnlineSettings from '../parts/online-settings.jsx';
 import { useRoute } from '../app.jsx';
 
-const SECTIONS = [['business', 'Business'], ['payments', 'How you get paid'], ['invoices', 'Invoices & tax'], ['look', 'Look & printing'], ['menu', 'Menu'], ['books', 'Close the books'], ['backups', 'Backups'], ['businesses', 'Your businesses'], ['about', 'About']];
+const SECTIONS = [['business', 'Business'], ['payments', 'How you get paid'], ['invoices', 'Invoices & tax'], ['look', 'Look & printing'], ['menu', 'Menu'], ['books', 'Close the books'], ['backups', 'Backups'], ['online', 'Online access'], ['businesses', 'Your businesses'], ['about', 'About']];
 const MENU_KEYS = [['recurring', 'Recurring'], ['products', 'Products'], ['purchases', 'Purchases'], ['suppliers', 'Suppliers'], ['expenses', 'Expenses'], ['cash', 'Cash & bank'], ['reports', 'Reports'], ['tax', 'Tax returns'], ['income-tax', 'Income Tax']];
 
 export default function Settings() {
@@ -47,7 +48,7 @@ export default function Settings() {
   return (
     <>
       <PageBar title="Settings">
-        <button type="button" className="btn pri" onClick={submit} disabled={!dirty}><Icon name="check" />{dirty ? 'Save changes' : 'Saved'}</button>
+        {!['online', 'about', 'backups', 'businesses'].includes(tab) && <button type="button" className="btn pri" onClick={submit} disabled={!dirty}><Icon name="check" />{dirty ? 'Save changes' : 'Saved'}</button>}
       </PageBar>
       <div style={{ display: 'grid', gridTemplateColumns: '220px minmax(0, 1fr)', gap: 18, alignItems: 'start' }}>
         <nav className="card" style={{ padding: 8 }}>{SECTIONS.map(([k, l]) => <button key={k} type="button" className={`nav ${tab === k ? 'on' : ''}`} onClick={() => setTab(k)}>{l}</button>)}</nav>
@@ -124,6 +125,7 @@ export default function Settings() {
             <button type="button" className="btn" style={{ alignSelf: 'flex-start' }} onClick={() => { const n = window.prompt('Name of the new business'); if (n) addBusiness(n); }}><Icon name="plus" />Add another business</button>
           </>}
           {tab === 'about' && <AboutBody />}
+          {tab === 'online' && <OnlineSettings />}
         </section>
       </div>
       {confirmUi}
