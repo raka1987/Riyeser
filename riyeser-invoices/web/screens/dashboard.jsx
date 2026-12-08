@@ -102,7 +102,7 @@ export default function Dashboard() {
         <div className="card tile"><span className="ti"><Icon name="money" /></span><div><div className="lbl">Total invoiced</div><div className="val"><Money value={totalInvoiced} /></div><div className="sub">{period === 'all' ? 'All time' : 'This period'}, {taxName} inclusive</div></div></div>
         <div className="card tile"><span className="ti"><Icon name="chart" /></span><div><div className="lbl">Tax collected ({taxName})</div><div className="val"><Money value={tax} /></div><div className="sub">For your next {country.taxReturn}</div></div></div>
         <div className="card tile"><span className={`ti ${overdue.length ? 'warn' : ''}`}><Icon name="calendar" /></span><div><div className="lbl">Outstanding</div><div className="val"><Money value={outstanding} /></div><div className="sub">{owing.length} unpaid{overdue.length ? ` · ${overdue.length} overdue` : ''}</div></div></div>
-        <div className="card tile"><span className="ti ok"><Icon name="receipt" /></span><div><div className="lbl">Invoices</div><div className="val">{invoiceCount}</div><div className="sub">{docs.filter((d) => d.type === 'quote' && d.status === 'sent').length} quotes waiting</div></div></div>
+        <div className="card tile"><span className="ti ok"><Icon name="receipt" /></span><div><div className="lbl">Invoices</div><div className="val">{invoiceCount}</div><div className="sub">{(() => { const n = docs.filter((d) => d.type === 'quote' && d.status === 'sent').length; return `${n} quote${n === 1 ? '' : 's'} waiting`; })()}</div></div></div>
       </section>
 
       <section className="card" aria-label="Invoices">

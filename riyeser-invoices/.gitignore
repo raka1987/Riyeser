@@ -1,2 +1,6 @@
 node_modules/
 web/dist/
+stage/
+release/
+host/bin/
+host/obj/

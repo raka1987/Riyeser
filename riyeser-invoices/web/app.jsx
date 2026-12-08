@@ -1,14 +1,14 @@
 // Riyeser Invoices - the frame: menu, top bar, and which screen is open.
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Icon from './parts/icons.jsx';
-import { useData, api, Toasts } from './data.jsx';
+import { useData, api, Toasts, toast } from './data.jsx';
 import Welcome from './screens/welcome.jsx';
 import Dashboard from './screens/dashboard.jsx';
 import Editor from './screens/editor.jsx';
 import Clients from './screens/clients.jsx';
 import Receipts from './screens/receipts.jsx';
-import Recurring from './screens/recurring.jsx';
+import Recurring, { makeDueInvoices } from './screens/recurring.jsx';
 import Products from './screens/products.jsx';
 import Purchases from './screens/purchases.jsx';
 import Suppliers from './screens/suppliers.jsx';
@@ -19,6 +19,7 @@ import TaxReturns from './screens/tax.jsx';
 import IncomeTax from './screens/incometax.jsx';
 import About from './screens/about.jsx';
 import Settings from './screens/settings.jsx';
+import { hiddenScreens } from '../shared/business.mjs';
 
 // ---- Where we are: #/screen/id?query -------------------------------------------------
 const parse = () => {
@@ -73,7 +74,8 @@ function Business() {
 }
 
 function Side({ route, rail, setRail, taxName }) {
-  const { docs } = useData();
+  const { docs, settings } = useData();
+  const hidden = hiddenScreens(settings);
   const [shut, setShut] = useState(() => { try { return JSON.parse(localStorage.getItem('ri.menuShut') || '[]'); } catch { return []; } });
   const toggle = (g) => { const n = shut.includes(g) ? shut.filter((x) => x !== g) : [...shut, g]; setShut(n); try { localStorage.setItem('ri.menuShut', JSON.stringify(n)); } catch { /* */ } };
   const overdue = docs.some((d) => d.status === 'overdue');
@@ -97,7 +99,7 @@ function Side({ route, rail, setRail, taxName }) {
           <button type="button" className={`group ${shut.includes(m.group) ? 'shut' : ''}`} onClick={() => toggle(m.group)} aria-expanded={!shut.includes(m.group)}>
             <span>{m.group}</span><Icon name="chevron" size={14} className="chev" />
           </button>
-          {!shut.includes(m.group) && m.items.map(NavLink)}
+          {!shut.includes(m.group) && m.items.filter(([k]) => !hidden.includes(k)).map(NavLink)}
         </div>
       ))}
       <div className="bottom">
@@ -134,7 +136,8 @@ function Search() {
 }
 
 function Bell() {
-  const { docs } = useData();
+  const { docs, settings } = useData();
+  const hidden = hiddenScreens(settings);
   const [open, setOpen] = useState(false);
   const overdue = docs.filter((d) => d.status === 'overdue');
   return (
@@ -158,6 +161,15 @@ export default function App() {
   const [slots, setSlots] = useState({ title: null, actions: null });
   useEffect(() => { const f = () => { setRoute(parse()); window.scrollTo(0, 0); }; window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f); }, []);
   useEffect(() => { document.title = `${data.settings.business?.name || 'My Business'} - Riyeser Invoices`; }, [data.settings.business?.name]);
+  // Recurring invoices set to "make automatically" are made once when the program opens.
+  const ranRecurring = useRef(false);
+  useEffect(() => {
+    if (!data.ready || !data.settings.setupDone || ranRecurring.current || !data.recurring) return;
+    ranRecurring.current = true;
+    const auto = data.recurring.filter((t) => t.auto);
+    if (!auto.length) return;
+    makeDueInvoices({ ...data, recurring: auto }).then((n) => { if (n) toast(`${n} recurring invoice${n === 1 ? '' : 's'} made for today`); }).catch(() => {});
+  }, [data.ready, data.settings.setupDone, data.recurring]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!data.ready) return <div className="empty">Opening Riyeser Invoices…</div>;
   if (data.error) return <div className="empty"><b>Riyeser Invoices can&apos;t reach its data</b>{data.error}</div>;

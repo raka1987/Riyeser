@@ -1,0 +1,71 @@
+# Riyeser Invoices 2 (riyeser-invoices/): test, then build the Windows Setup.
+name: Riyeser Invoices 2
+on:
+  push:
+    paths: ['riyeser-invoices/**', '.github/workflows/riyeser-invoices.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: riyeser-invoices } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+      - run: npm run build
+  windows:
+    needs: test
+    runs-on: windows-latest
+    defaults: { run: { working-directory: riyeser-invoices, shell: pwsh } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - run: npm install --no-audit --no-fund
+      - run: npm run build
+      - run: node scripts/stage.mjs
+      - name: Build the window program
+        run: |
+          dotnet build host/RiyeserInvoices.csproj -c Release -o stage
+          if (!(Test-Path stage/RiyeserInvoices.exe)) { throw 'RiyeserInvoices.exe was not built' }
+          Get-ChildItem stage -Filter *.dll | ForEach-Object { $_.Name }
+      - name: Portable Node.js (latest 24 LTS, checked against nodejs.org's checksums)
+        run: |
+          $index = Invoke-RestMethod https://nodejs.org/dist/index.json
+          $v = ($index | Where-Object { $_.version -like 'v24.*' -and $_.lts } | Select-Object -First 1).version
+          $zip = "node-$v-win-x64.zip"
+          Invoke-WebRequest "https://nodejs.org/dist/$v/$zip" -OutFile $zip
+          $sums = (Invoke-WebRequest "https://nodejs.org/dist/$v/SHASUMS256.txt").Content -split "`n"
+          $want = (($sums | Where-Object { $_ -match " $zip$" }) -split '\s+')[0]
+          $got = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          if ($got -ne $want) { throw "Node.js download failed its checksum" }
+          Expand-Archive $zip -DestinationPath nodetmp
+          New-Item -ItemType Directory -Force stage/node | Out-Null
+          Copy-Item "nodetmp/node-$v-win-x64/node.exe" stage/node/node.exe
+          "NODE_VERSION=$v" >> $env:GITHUB_ENV
+      - name: Microsoft Edge WebView2 installer (for PCs that don't have it)
+        run: Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile stage/MicrosoftEdgeWebview2Setup.exe
+      - name: Check the staged program starts and answers
+        run: |
+          $p = Start-Process stage/node/node.exe -ArgumentList '--no-warnings','stage/app/server/main.mjs','--port=3390','--data=smoke-data' -PassThru -WindowStyle Hidden
+          Start-Sleep -Seconds 3
+          $about = Invoke-RestMethod http://127.0.0.1:3390/api/about
+          $page = (Invoke-WebRequest http://127.0.0.1:3390/).Content
+          Stop-Process $p
+          if (-not $about.version -or $page -notmatch 'app.js') { throw 'The staged program did not answer' }
+          "Started: version $($about.version), Node $env:NODE_VERSION"
+      - name: Build Setup
+        run: |
+          choco install innosetup --no-progress -y | Out-Null
+          $ver = (Get-Content package.json | ConvertFrom-Json).version
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DAppVersion=$ver" "/DStage=..\stage" installer/riyeser-invoices.iss
+          Get-ChildItem release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Riyeser-Invoices-2-Windows-Setup
+          path: riyeser-invoices/release/*.exe
+          if-no-files-found: error

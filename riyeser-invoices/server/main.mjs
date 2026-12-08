@@ -35,7 +35,7 @@ function assignNumber(co, kind, rec) {
   let series = null;
   if (kind === 'documents') series = SERIES[rec.type] || 'invoice';
   else if (kind === 'payments') series = 'receipt';
-  else if (kind === 'purchases' && rec.type === 'order') series = 'order';
+  else if (kind === 'purchases') series = rec.type === 'order' ? 'order' : 'purchase';
   if (!series || rec.number) return rec;
   const s = co.getSettings();
   const numbering = s.numbering || {};
