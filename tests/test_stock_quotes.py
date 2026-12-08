@@ -345,6 +345,7 @@ def test_online_acceptance_can_be_recorded(app, client):
     assert "Online" in client.get(f"/document/{q}").get_data(as_text=True)
 
 
+@pytest.mark.usefixtures("bookings_in_other_programs")
 def test_accepted_quote_becomes_a_booking_job_and_its_invoice_has_the_quote_lines(app, client):
     ids = setup_stock(app)
     _quote(client, ids["cust"], ids["widget"])

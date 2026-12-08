@@ -4,7 +4,7 @@
 {% if sv.state == 'not_setup' %}
 <span class="dot idle"></span>
 <div class="ol-grow"><b>Online connections aren't set up</b>
-<div class="muted small">Connect your website or online shop so bookings and orders come in by themselves.</div></div>
+<div class="muted small">Connect your website or online shop so {{ 'bookings and ' if bookings_enabled() }}orders come in by themselves.</div></div>
 {% if request.endpoint != 'online.connect' %}<a class="btn pri" href="{{ url_for('online.connect') }}" id="ol-setup">Set up</a>{% endif %}
 {% elif sv.state == 'off' %}
 <span class="dot idle"></span>

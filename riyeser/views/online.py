@@ -630,9 +630,15 @@ def guide_checklist(sync, db):
 def connect():
     db = get_db()
     sync = O.sync_status(db)
-    return render_template("online/connect.html", choices=GUIDE_CHOICES, builders=BUILDERS, sync=sync,
+    from .. import features
+    bk = features.bookings_on()   # no booking form in POS, Invoices or Accounting (owner, 9 Dec 2026): it's Riyeser Bookings'
+    choices = [c for c in GUIDE_CHOICES if bk or c[0] != "booking"]
+    pick = request.args.get("what") or ("booking" if bk else "enquiry")
+    if pick == "booking" and not bk:
+        pick = "enquiry"
+    return render_template("online/connect.html", choices=choices, builders=BUILDERS, sync=sync,
                            sv=O.sync_view(sync), ago=_ago(sync.get("at")), checklist=guide_checklist(sync, db),
-                           test=O.test_progress(db), pick=request.args.get("what") or "booking", counts=O.counts(db))
+                           test=O.test_progress(db), pick=pick, counts=O.counts(db))
 
 
 @bp.route("/connect/test", methods=["POST"])

@@ -224,6 +224,7 @@ def test_good_better_best_quote(app, client):
         assert not books_consistent(db)
 
 
+@pytest.mark.usefixtures("bookings_in_other_programs")
 def test_bookings_invoicing_a_job_made_from_the_quote_asks_too(app, client):
     with app.app_context():
         db = get_db()

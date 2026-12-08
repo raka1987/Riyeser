@@ -36,7 +36,7 @@
 {% if is_admin %}
 <div class="card gs-start" id="start-again">
   <h3 style="margin-top:0">Start again <span class="gs-new">Moved here from Company</span></h3>
-  <p class="muted" style="margin-top:0">Clears customers, sales, stock and bookings. Your current records are saved as a locked archive copy first. Nothing is deleted. Administrators only.</p>
+  <p class="muted" style="margin-top:0">Clears customers, sales and stock{{ ', and bookings' if bookings_enabled() }}. Your current records are saved as a locked archive copy first. Nothing is deleted. Administrators only.</p>
   <form method="post" action="{{ url_for('companies.start_again') }}" data-confirm="Start {{ here_name }} again? Your current records are saved as a locked archive copy first, then this company is blank." autocomplete="off">
     <label>Your password<input type="password" name="password" required autocomplete="current-password"></label>
     <label>Type {{ here_name }} to confirm<input name="confirm_name" required placeholder="{{ here_name }}"></label>

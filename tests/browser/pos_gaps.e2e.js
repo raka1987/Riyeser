@@ -82,8 +82,9 @@ async function clickTillMenu(pg, base, label, mode) {
     } catch (e) { bad.push(top[i].text + ': could not be clicked'); }
     if (pg.errs.length) bad.push(top[i].text + ': ' + pg.errs.join(' | '));
   }
-  // (2.11.9 added "From Bookings" to the top menu)
-  check(top.filter(t => t.text !== 'From Bookings').length === (mode === 'restaurant' ? 5 : 4) && !bad.length, `${label}: the till's top menu (${top.map(t => t.text).join(', ')}) all clicks ${bad.join(' ; ')}`);
+  // (2.11.9 added "From Bookings" to the top menu; 9 Dec 2026: bookings left POS, so it's gone again)
+  if (top.some(t => /Bookings/.test(t.text))) bad.push('the till still has a Bookings tab');
+  check(top.length === (mode === 'restaurant' ? 5 : 4) && !bad.length, `${label}: the till's top menu (${top.map(t => t.text).join(', ')}) all clicks ${bad.join(' ; ')}`);
   bad = [];
   await pg.goto(base + '/pos/'); await pg.click('details.um > summary');
   const menu = await pg.$$eval('details.um .dd a', as => as.map(a => ({ href: a.getAttribute('href'), text: a.textContent.trim(), inapp: a.hasAttribute('data-inapp') })).filter(a => a.href.startsWith('/') && !/logout/.test(a.href)));

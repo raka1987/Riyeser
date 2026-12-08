@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% block title %}Duplicate {{ kind }}s{% endblock %}
 {% block content %}
 {% set area = 'sales' if kind == 'customer' else 'purchases' %}
-<div class="head"><div><h1>{{ kind|title }}s entered twice</h1><p class="sub">Pairs with the same email, phone or name. Merging moves everything (quotes, invoices, payments, bookings, notes, deals) to the one you keep; the other is marked "(merged)" and made inactive.</p></div>
+<div class="head"><div><h1>{{ kind|title }}s entered twice</h1><p class="sub">Pairs with the same email, phone or name. Merging moves everything (quotes, invoices, payments, {{ 'bookings, ' if bookings_enabled() }}notes, deals) to the one you keep; the other is marked "(merged)" and made inactive.</p></div>
 <div class="actions"><a class="btn" href="{{ url_for('contacts.index', kind=kind) }}">Back to {{ kind }}s</a></div></div>
 {% if pairs %}<div class="tbl"><table><tr><th>Keep</th><th>Merge into it</th><th>Why</th><th></th></tr>
 {% for p in pairs %}<tr><td><a href="{{ url_for('contacts.view', cid=p.keep.id) }}"><b>{{ p.keep.name }}</b></a><br><span class="muted">{{ p.keep.email or '' }} {{ p.keep.phone or '' }} · {{ p.keep.docs }} document{{ '' if p.keep.docs == 1 else 's' }}</span></td>

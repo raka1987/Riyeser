@@ -40,9 +40,9 @@ def test_pos_app_shows_only_the_till(tmp_path, monkeypatch):
     page = c.get("/pos/setup").get_data(as_text=True)
     assert "Riyeser POS" in page and "ed-pos" in page
     assert "General journal" not in page and "Bank accounts" not in page and "Search transactions" not in page
-    # Accounting's screens send you back to the till
+    # Accounting's screens keep the admin in the back office (owner, 9 Dec 2026: only Open POS goes to the till)
     r = c.get("/banking/")
-    assert r.status_code == 302 and r.headers["Location"].endswith("/pos/")
+    assert r.status_code == 302 and r.headers["Location"].endswith("/today")
     # Products, customers and help are part of POS
     assert c.get("/inventory/").status_code == 200
     assert c.get("/cards/customer").status_code == 200

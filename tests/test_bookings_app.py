@@ -4,6 +4,8 @@ import pytest
 from riyeser.db import get_db
 from tests.test_pos_app import make, _trial
 
+pytestmark = pytest.mark.usefixtures("bookings_in_other_programs")   # booking screens in other programs: see conftest
+
 
 def _cust(app, name="Jo Smith"):
     with app.app_context():

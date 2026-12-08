@@ -26,7 +26,7 @@ def general():
         if not perms.can("setup", perms.EDIT):
             flash("Your user can't change settings. Ask an administrator.", "error")
             return redirect(url_for("settings.general"))
-        if request.form.get("what") == "features" and not is_bookings_app():
+        if request.form.get("what") == "features" and features.bookings_switch_shown():
             on = request.form.get("bookings_on") == "1"
             db = get_db()
             was = db.execute("SELECT bookings_on, till_bookings_on FROM company WHERE id=1").fetchone()
@@ -51,5 +51,5 @@ def general():
         here_name = ""
     here_name = here_name or ((g.get("company") or {}).get("name") if hasattr(g.get("company") or {}, "get") else "") or ""
     return render_template("settings/general.html", is_admin=_admin(), copies=copies, here_name=here_name,
-                           show_bookings=not is_bookings_app(), online_orders_on=features.ONLINE_ORDERS_ON,
+                           show_bookings=features.bookings_switch_shown(), online_orders_on=features.ONLINE_ORDERS_ON,
                            can_change=perms.can("setup", perms.EDIT))

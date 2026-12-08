@@ -29,6 +29,9 @@ def _has_bookings(db):
 
 def show_bookings(db, f=None):
     """Bookings show where the app has them, or where the company file has some (made in Riyeser Bookings)."""
+    from .. import features as feature_flags   # Bookings are out of POS, Invoices and Accounting (owner, 9 Dec 2026)
+    if not feature_flags.bookings_on():
+        return False
     f = f or features()
     return perms.can("bookings") and (f["bookings_here"] or _has_bookings(db))
 
