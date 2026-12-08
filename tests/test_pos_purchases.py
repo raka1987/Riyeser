@@ -178,7 +178,14 @@ def test_pdf_and_email(app):
     po = _new_po(c, ids, action="draft")
     pdf = c.get(f"/pos/purchases/{po}/print?pdf=1")
     assert pdf.mimetype == "application/pdf" and pdf.data[:4] == b"%PDF"
-    r = c.post(f"/pos/purchases/{po}/email", data={"to": "orders@acme.example"})
+    r = c.post(f"/pos/purchases/{po}/email", data={"to": "orders@acme.example"})   # email not set up yet
+    assert r.status_code == 302 and r.headers["Location"].endswith(f"/pos/purchases/{po}")
+    assert _q(app, "SELECT po_state FROM documents WHERE id=?", (po,))[0] == "draft"   # nothing sent: still a draft
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE company SET smtp_host='smtp.example.com', smtp_from='shop@example.com' WHERE id=1")
+        db.commit()
+    r = c.post(f"/pos/purchases/{po}/email", data={"to": "orders@acme.example"})   # queued (no real server here)
     assert r.status_code == 302 and r.headers["Location"].endswith(f"/pos/purchases/{po}")
     assert _q(app, "SELECT po_state FROM documents WHERE id=?", (po,))[0] is None   # emailed: ordered now
 

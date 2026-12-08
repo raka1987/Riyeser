@@ -3,7 +3,7 @@
 <div class="head"><div><h1>Purchase order {{ po.number }} <span class="badge {{ badge[po.state] }}">{{ label[po.state] }}</span></h1>
 <p class="sub">{{ po.cname }} · ordered {{ po.date }}{% if po.expected_date %} · expected {{ po.expected_date }}{% endif %}{% if po.reference %} · {{ po.reference }}{% endif %}</p></div>
 <div class="actions"><a class="btn" href="{{ url_for('pos.purchases') }}">All purchase orders</a>
-{% if po.state != 'cancelled' %}<a class="btn" href="{{ url_for('pos.purchase_print', doc_id=po.id, print=1) }}" target="_blank" rel="noopener">Print</a><a class="btn" href="{{ url_for('pos.purchase_print', doc_id=po.id, pdf=1) }}">PDF</a>{% endif %}
+{% if po.state != 'cancelled' %}<a class="btn" href="{{ url_for('pos.purchase_print', doc_id=po.id, print=1) }}">Print</a><a class="btn" href="{{ url_for('pos.purchase_print', doc_id=po.id, pdf=1) }}">PDF</a>{% endif %}
 {% if can_edit and po.state in ('draft', 'ordered') %}<a class="btn" href="{{ url_for('pos.purchase_edit', doc_id=po.id) }}">Change</a>{% endif %}
 {% if can_edit and po.state in ('ordered', 'part') %}<a class="btn pri" href="{{ url_for('pos.purchase_receive', doc_id=po.id) }}">Receive stock</a>{% endif %}
 {% if can_edit and po.state == 'draft' %}<form method="post" action="{{ url_for('pos.purchase_mark_ordered', doc_id=po.id) }}" style="display:inline"><button class="btn pri">Mark as ordered</button></form>{% endif %}</div></div>

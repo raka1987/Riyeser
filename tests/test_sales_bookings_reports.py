@@ -218,6 +218,7 @@ def salon(s):
 
 
 @pytest.mark.usefixtures("bookings_in_other_programs")
+@pytest.mark.usefixtures("bookings_in_other_programs")   # Bookings left POS on 9 Dec 2026
 def test_the_bookings_report_opens_in_pos_with_its_calendar_and_figures(shop):
     s, c = shop, shop["admin"]
     salon(s)
@@ -248,6 +249,7 @@ def test_the_bookings_report_opens_in_pos_with_its_calendar_and_figures(shop):
     assert {r["name"]: r["count"] for r in sm["by_staff"]} == {"Ana": 2, "Ben": 0}
 
 
+@pytest.mark.usefixtures("bookings_in_other_programs")   # Bookings left POS on 9 Dec 2026
 def test_bookings_report_filters_downloads_and_customise(shop):
     s, c = shop, shop["admin"]
     x = salon(s)

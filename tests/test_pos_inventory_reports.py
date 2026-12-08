@@ -86,7 +86,8 @@ def test_low_stock_orders_from_pos_stay_in_the_back_office(nz):
     assert 'name="pick"' in page and "Order these" in page        # POS can order now
     r = a.post("/inventory/low-stock/order", data={"pick": [p["cola"]], f"qty_{p['cola']}": "10",
                                                    f"supplier_{p['cola']}": sup})
-    assert r.status_code == 302 and "/inventory/low-stock/orders?ids=" in r.headers["Location"]
+    # POS has its own Purchases screens now (9 Dec 2026): the order opens there, still in the back office
+    assert r.status_code == 302 and "/pos/purchases" in r.headers["Location"]
     po = q(nz, "SELECT d.id, d.status, l.qty FROM documents d JOIN document_lines l ON l.document_id=d.id"
                " WHERE d.side='purchase' AND d.status='order'")
     assert len(po) == 1 and po[0]["qty"] == 10

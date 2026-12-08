@@ -76,7 +76,8 @@ def test_low_stock_suggests_quantities_and_suppliers(app, client):
     assert rows["G1"]["suggested"] == 7                        # no "up to": twice the reorder level (8) less 1 on hand
     assert rows["G1"]["order_supplier"] == ids["sup_b"] and not rows["G1"]["preferred"]  # last bought from
     page = client.get("/inventory/low-stock").get_data(as_text=True)
-    assert "Low stock" in page and "Widget" in page and "Gadget" in page and "Plenty" not in page
+    rows_html = page[page.find("<table"):page.rfind("</table>")]   # the report itself (the product picker lists all)
+    assert "Low stock" in page and "Widget" in rows_html and "Gadget" in rows_html and "Plenty" not in rows_html
     assert "Order these" in page and "Last bought from" in page
     assert "Low stock" in client.get("/inventory/").get_data(as_text=True)  # in the menu
 

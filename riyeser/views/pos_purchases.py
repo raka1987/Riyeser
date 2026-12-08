@@ -310,8 +310,12 @@ def purchase_email(doc_id):
     body = (f"Hello {po['cname']},\n\nPlease find attached purchase order {po['number']}"
             + (f", needed by {po['expected_date']}" if po["expected_date"] else "")
             + f".\n\nThank you,\n{g.company['name']}")
-    msg = send_or_queue(db, to, f"Purchase order {po['number']} from {g.company['name']}", body,
-                        (name, pdfmod.document_pdf(db, doc_id)), "document", doc_id)
+    try:
+        msg = send_or_queue(db, to, f"Purchase order {po['number']} from {g.company['name']}", body,
+                            (name, pdfmod.document_pdf(db, doc_id)), "document", doc_id)
+    except ValueError as e:   # email isn't set up yet: say so on the order, and it stays as it was
+        flash(str(e), "error")
+        return redirect(url_for("pos.purchase_view", doc_id=doc_id))
     if po["state"] == "draft":   # sent to the supplier: it's ordered now
         db.execute("UPDATE documents SET po_state=NULL WHERE id=?", (doc_id,))
     audit(db, "po_email", f"{po['number']} to {to}")
