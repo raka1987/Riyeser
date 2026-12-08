@@ -345,3 +345,7 @@ table.list th.num { text-align: right; }
   .modal-foot .btn { flex: 1; justify-content: center; min-height: 44px; }
   .modal input, .modal select, .modal textarea { font-size: 16px; }
 }
+.plan-card { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: #fff; font: inherit; color: inherit; cursor: pointer; }
+.plan-card:disabled { cursor: default; }
+.plan-card.on { border-color: var(--brand); box-shadow: 0 0 0 2px rgba(11, 92, 255, .15); }
+.plan-card .price { font-size: 22px; font-weight: 700; color: var(--ink); } .plan-card .price small { font-size: 13px; font-weight: 500; color: var(--muted); }
