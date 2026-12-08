@@ -37,9 +37,11 @@ export function DataProvider({ children }) {
   // Synced with Riyeser online: when changes come down from the phone or another PC, show them.
   useEffect(() => {
     let last = null;
-    const t = setInterval(() => {
-      api('online').then((o) => { if (last !== null && o.changeCount !== last) load().catch(() => {}); last = o.changeCount; setState((s) => (s.online?.lastSync === o.lastSync && s.online?.on === o.on && s.online?.lastError === o.lastError ? s : { ...s, online: o })); }).catch(() => {});
-    }, 15000);
+    const check = () => {
+      api('online').then((o) => { if (last !== null && o.changeCount !== last) load().catch(() => {}); last = o.changeCount; setState((s) => (s.online?.lastSync === o.lastSync && s.online?.on === o.on && s.online?.lastError === o.lastError && s.online?.noPcYet === o.noPcYet ? s : { ...s, online: o })); }).catch(() => {});
+    };
+    check();
+    const t = setInterval(check, cloud() ? 5000 : 15000);
     return () => clearInterval(t);
   }, [load]);
 

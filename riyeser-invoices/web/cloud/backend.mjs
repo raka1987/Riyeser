@@ -79,7 +79,9 @@ export class CloudBackend {
     return { cloud: true, signedIn: this.online.signedIn(), email: this.online.auth?.email || '', needCode: !!this.online.pendingMfa,
       on: !!cfg.on, workspaceId: this.ws?.id || '', workspaceName: this.ws?.name || '', central: null,
       lastSync: this.online.state.lastSync, running: this.online.state.running, lastError: this.online.state.lastError,
-      notices: co ? co.syncGet('notices', []) : [], waiting: co ? co.dirtyRecords(1000).length : 0, changeCount: this.changeCount };
+      notices: co ? co.syncGet('notices', []) : [],
+      // Nothing has ever come from a PC for this business: say so, not "Synced".
+      noPcYet: !!co && !co.records.size && !this.online.state.lastError, waiting: co ? co.dirtyRecords(1000).length : 0, changeCount: this.changeCount };
   }
 
   // A number for a new invoice, quote, receipt...: from this device's reserved block; with the internet a new block
