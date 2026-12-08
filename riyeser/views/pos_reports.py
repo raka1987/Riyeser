@@ -131,28 +131,49 @@ def _share(amount, part, whole):
     return int(round(amount * min(part / whole, 1)))
 
 
-def figures(db, start, end):
+def _scope_sql(scope, till_col, user_col):
+    """An extra WHERE part (and its values) for a report narrowed to some tills and/or one cashier (the Sales report's
+    filters, 8 Dec 2026). No scope: nothing at all, so the full report's queries are exactly as before."""
+    if not scope:
+        return "", []
+    sql, args = "", []
+    tills = scope.get("tills")
+    if tills is not None:
+        tills = sorted(int(t) for t in tills) or [-1]
+        sql += f" AND {till_col} IN ({','.join('?' * len(tills))})"
+        args += tills
+    if scope.get("user"):
+        sql += f" AND {user_col}=?"
+        args.append(int(scope["user"]))
+    return sql, args
+
+
+def figures(db, start, end, scope=None):
     """Everything the Reports screen shows for the dates start..end (inclusive). Each range is half-open (from the
-    start of the first day up to, not including, the start of the day after the last), in the business's dates."""
+    start of the first day up to, not including, the start of the day after the last), in the business's dates.
+    scope: None (everything), or dict(tills=set of till ids or None, user=user id or None) for the Sales report's
+    till, branch and cashier filters; the figures are the same sums, only over fewer sales."""
     from ..biz_time import half_open
     lo, hi = half_open(start, end)
+    sp, spa = _scope_sql(scope, "p.till_id", "p.user_id")
     users = {u["id"]: u["full_name"] or u["username"] for u in db.execute("SELECT id, full_name, username FROM users")}
     tills = {t["id"]: t["name"] for t in db.execute("SELECT id, name FROM pos_tills")}
     sales = db.execute(
         "SELECT p.id, p.document_id, p.till_id, p.user_id, p.method, p.voided, p.void_reason, p.created_at, p.change_given,"
         " d.date, d.number, d.total, d.tax_total, c.name cname FROM pos_sales p JOIN documents d ON d.id=p.document_id"
-        " LEFT JOIN contacts c ON c.id=d.contact_id WHERE d.date >= ? AND d.date < ? ORDER BY d.date, p.id",
-        (lo, hi)).fetchall()
+        " LEFT JOIN contacts c ON c.id=d.contact_id WHERE d.date >= ? AND d.date < ?" + sp + " ORDER BY d.date, p.id",
+        (lo, hi, *spa)).fetchall()
     live = [s for s in sales if not s["voided"]]
     voids = [s for s in sales if s["voided"]]
     refunds = db.execute(
         "SELECT r.*, d.number, p.till_id sale_till, p.document_id FROM pos_refunds r JOIN pos_sales p ON p.id=r.sale_id"
-        " JOIN documents d ON d.id=p.document_id WHERE r.created_at >= ? AND r.created_at < ? ORDER BY r.id",
-        (lo, hi)).fetchall()
+        " JOIN documents d ON d.id=p.document_id WHERE r.created_at >= ? AND r.created_at < ?" + _scope_sql(scope, "p.till_id",
+        "r.user_id")[0] + " ORDER BY r.id", (lo, hi, *_scope_sql(scope, "p.till_id", "r.user_id")[1])).fetchall()
 
     # returns without a receipt (POS 2.12.0) count as refunds everywhere below
-    nr = db.execute("SELECT * FROM pos_returns WHERE created_at >= ? AND created_at < ? ORDER BY id",
-                    (lo, hi)).fetchall()
+    nsq, nsa = _scope_sql(scope, "till_id", "user_id")
+    nr = db.execute("SELECT * FROM pos_returns WHERE created_at >= ? AND created_at < ?" + nsq + " ORDER BY id",
+                    (lo, hi, *nsa)).fetchall()
     refunds = list(refunds) + [dict(r, number="No receipt", sale_till=r["till_id"], sale_id=None, document_id=None,
                                     written_off=None, exchange_sale_id=None, no_receipt=True) for r in nr]
 
@@ -162,7 +183,7 @@ def figures(db, start, end):
         " COALESCE(NULLIF(i.category,''), NULLIF(par.category,''), '') cat"
         " FROM pos_sales p JOIN documents d ON d.id=p.document_id JOIN document_lines l ON l.document_id=d.id"
         " LEFT JOIN items i ON i.id=l.item_id LEFT JOIN items par ON par.id=i.parent_id"
-        " WHERE d.date >= ? AND d.date < ? AND p.voided=0 ORDER BY l.id", (lo, hi)).fetchall()
+        " WHERE d.date >= ? AND d.date < ? AND p.voided=0" + sp + " ORDER BY l.id", (lo, hi, *spa)).fetchall()
     refund_lines = []   # (refund row, line row, qty refunded, gross refunded, tax refunded)
     for r in refunds:
         if isinstance(r, dict) and r.get("no_receipt"):
@@ -220,7 +241,7 @@ def figures(db, start, end):
     tender = {}
     for r in db.execute("SELECT d.date, t.method, COALESCE(SUM(t.amount),0) a FROM pos_tenders t JOIN pos_sales p"
                         " ON p.id=t.sale_id JOIN documents d ON d.id=p.document_id WHERE p.voided=0 AND d.date"
-                        " >= ? AND d.date < ? GROUP BY d.date, t.method", (lo, hi)):
+                        " >= ? AND d.date < ?" + sp + " GROUP BY d.date, t.method", (lo, hi, *spa)):
         tender[(r["date"], r["method"])] = r["a"]
     methods = {m: dict(key=m, name=METHODS.get(m, METHOD_LABELS.get(m, m.title())), taken=0, refunded=0)
                for m in METHODS}
@@ -237,7 +258,7 @@ def figures(db, start, end):
 
     def day(d):
         return days.setdefault(d, dict(date=d, count=0, gross=0, tax=0, refunds=0, refund_total=0, refund_tax=0,
-                                       voids=0, cash=0, card=0))
+                                       voids=0, cash=0, card=0, discounts=0))
     for s in live:
         x = day(s["date"])
         x["count"] += 1
@@ -248,6 +269,8 @@ def figures(db, start, end):
     for (d, m), a in tender.items():
         if m in ("cash", "card"):
             day(d)[m] += a
+    for l, a in disc:   # each day's discounts (the cashier's and the promotions'), for the Sales report's chart
+        day(l["date"])["discounts"] += a
     for r in refunds:
         x = day(r["created_at"][:10])
         x["refunds"] += 1
@@ -290,8 +313,9 @@ def figures(db, start, end):
         s = by_sale.get(l["sale_id"])
         if s:
             person(s["user_id"])["discounts"] += a
+    esq, esa = _scope_sql(scope, "e.till_id", "e.user_id")
     no_sales = db.execute("SELECT e.* FROM pos_drawer_events e WHERE e.kind='no_sale' AND e.created_at"
-                          " >= ? AND e.created_at < ? ORDER BY e.id", (lo, hi)).fetchall()
+                          " >= ? AND e.created_at < ?" + esq + " ORDER BY e.id", (lo, hi, *esa)).fetchall()
     for e in no_sales:
         till(e["till_id"])["no_sales"] += 1
         person(e["user_id"])["no_sales"] += 1
@@ -340,8 +364,8 @@ def figures(db, start, end):
 
     # ---- what an owner checks
     shifts = db.execute("SELECT s.*, t.name till_name FROM pos_shifts s JOIN pos_tills t ON t.id=s.till_id"
-                        " WHERE s.status='closed' AND s.closed_at >= ? AND s.closed_at < ? ORDER BY s.id",
-                        (lo, hi)).fetchall()
+                        " WHERE s.status='closed' AND s.closed_at >= ? AND s.closed_at < ?" + _scope_sql(scope, "s.till_id",
+                        "s.closed_by")[0] + " ORDER BY s.id", (lo, hi, *_scope_sql(scope, "s.till_id", "s.closed_by")[1])).fetchall()
     exceptions = dict(
         voids=[dict(when=s["created_at"], number=s["number"], till=tills.get(s["till_id"]) or "", who=users.get(
             s["user_id"]) or "Unknown", amount=s["total"], reason=_void_reason(db, s)) for s in voids],
@@ -850,3 +874,4 @@ def _send_soon(app, path):
 
 
 from . import pos_insights  # noqa: E402,F401  2.13.0: detailed reports and the Today screen's drill-through
+from . import pos_sales_report  # noqa: E402,F401  8 Dec 2026: the back-office Sales report and the Promotions report

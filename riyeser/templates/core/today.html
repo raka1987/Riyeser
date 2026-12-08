@@ -15,7 +15,7 @@
 {% if sales is defined or owe is defined %}
 <div class="td-kpis">
 {% if sales is defined %}
-  <a class="card kpi" href="{{ url_for('pos.sales') if pos_here else url_for('documents.index', side='sale') }}"><div class="lbl">Today's sales</div><div class="val">{{ sales.s|money }}</div><div class="note">{{ sales.n }} sale{{ '' if sales.n == 1 else 's' }} today</div></a>
+  <a class="card kpi" href="{{ (url_for('pos.sales_report') if sales_report_ok() else url_for('pos.sales')) if pos_here else url_for('documents.index', side='sale') }}"><div class="lbl">Today's sales</div><div class="val">{{ sales.s|money }}</div><div class="note">{{ sales.n }} sale{{ '' if sales.n == 1 else 's' }} today</div></a>
   <a class="card kpi" href="{{ url_for('contacts.index', kind='customer') if pos_here else url_for('documents.payments', side='sale') }}"><div class="lbl">Money in this week</div><div class="val">{{ money_in.s|money }}</div><div class="note">{{ money_in.n }} payment{{ '' if money_in.n == 1 else 's' }} from customers since Monday</div></a>
   <a class="card kpi" href="{{ url_for('contacts.index', kind='customer') if pos_here else url_for('documents.index', side='sale') if product.key == 'bookings' else url_for('reports.show', name='aged_receivables') }}"><div class="lbl">Customers owe you</div><div class="val">{{ owed.s|money }}</div><div class="note">{{ owed.n }} unpaid invoice{{ '' if owed.n == 1 else 's' }}{% if owed.over_n %} · <b>{{ owed.over_s|money }} overdue</b>{% endif %}</div></a>
 {% endif %}

@@ -1078,3 +1078,4 @@ def customer_bookings(db, cid):
 
 
 from . import bookings_site  # noqa: E402,F401  the on-site job sheet's pages (same blueprint)
+from . import bookings_report  # noqa: E402,F401  the Bookings report: calendar, charts, CSV and PDF (8 Dec 2026)

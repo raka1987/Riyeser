@@ -445,6 +445,8 @@ def _separate_app_redirect(endpoint):
         if endpoint in ("companies.add", "companies.import_file"):
             flash("Riyeser POS keeps one business. Add other companies in Riyeser Accounting.", "error")
             return redirect(url_for("branding.index"))
+        if endpoint in BOOKINGS_REPORT_ENDPOINTS:
+            return None   # the Bookings report is in POS's Reports too (owner, 8 Dec 2026): read-only, same company file
         if endpoint.startswith(("bookings.", "bk2.")):
             return redirect(url_for("core.bookings_app"))
         if endpoint.startswith(POS_APP_AREAS + ("online.",)) or endpoint in ("static", "core.bookings_app", "core.today", "core.estimate_app", "core.linked"):
@@ -467,6 +469,9 @@ PRODUCT_ENDPOINTS = {"inventory.index", "inventory.edit", "inventory.view", "inv
                      "inventory.categories_sort",
                      "inventory.variants_export", "inventory.variants_import", "pos.photo",
                      "inventory.import_products", "inventory.import_review", "inventory.export_products"}
+
+# The Bookings report (calendar, charts, CSV and PDF): read-only, so POS shows it in its own Reports (8 Dec 2026)
+BOOKINGS_REPORT_ENDPOINTS = {"bookings.report", "bookings.report_csv", "bookings.report_pdf_route"}
 
 # crm.: the quotes pipeline, its tasks and inbox, which are sales work (owner, 7 Dec 2026: Pipeline, My tasks and Inbox
 # showed "That's part of Riyeser Accounting Basics"); shop_link.: "Link to a shop" is on the Invoices Setup menu too

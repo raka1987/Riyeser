@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Promotions report{% endblock %}
+{% block content %}
+{# 8 Dec 2026 (owner: "how are promotions monitored in reports"): how each promotion did at the till, from the
+   promotions the till records on every sale (pos_sale_promos). The same look as the Sales report. #}
+<style>
+.prr{--g:#0f7b4b;--mute:#64748b}
+.prr .new{background:#fef3c7;color:#92400e;font-size:13px;font-weight:600;padding:3px 10px;border-radius:999px;vertical-align:middle;margin-left:6px}
+.prr .card h3{margin:0 0 12px;font-size:16px}
+.prr .cust[hidden]{display:none}
+.prr .cust form{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+.prr .cust label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute);font-weight:600}
+.prr .db{display:flex;align-items:flex-end;gap:3px;height:170px;padding-top:18px}
+.prr .db>div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:0;font-size:11px;color:var(--mute)}
+.prr .db i{display:block;width:72%;max-width:34px;background:var(--g);border-radius:4px 4px 0 0;min-height:0}
+.prr .db i.z{background:transparent}
+.prr .db em{font-style:normal;margin-top:4px;white-space:nowrap;height:14px}
+.prr .tbl td.r,.prr .tbl th.r{text-align:right;font-variant-numeric:tabular-nums}
+.prr .none{color:var(--mute);font-size:14px;padding:12px 0}
+.prr-tip{position:fixed;z-index:50;pointer-events:none;background:#0f172a;color:#fff;font-size:12.5px;line-height:1.45;padding:7px 10px;border-radius:8px;max-width:260px;white-space:pre-line;opacity:0}
+.prr-tip.on{opacity:1}
+@media (max-width:900px){.prr .grid.g3{grid-template-columns:minmax(0,1fr)}}
+</style>
+<div class="prr">
+  <div class="head"><div><h1>Promotions report <span class="new">New</span></h1><p class="sub">{{ label }} · how each promotion was used at the till</p></div>
+    <div class="actions"><button type="button" class="btn" id="prPick" aria-expanded="false" aria-controls="prDates">Pick dates</button><a class="btn" href="{{ url_for('pos.promotions') }}">Promotions</a><a class="btn pri" href="{{ url_for('pos.sales_report_csv', kind='promotions', **q) }}">Download CSV</a></div></div>
+
+  <div class="tabs" role="navigation" aria-label="Dates">{% for k, name in quick %}<a href="{{ url_for('pos.promotions_report', p=k) }}" class="{{ 'on' if preset == k }}">{{ name }}</a>{% endfor %}</div>
+  <div class="card cust" id="prDates" hidden><form method="get"><input type="hidden" name="p" value="custom"><label>From<input type="date" name="start" value="{{ start }}" required></label><label>To<input type="date" name="end" value="{{ end }}" required></label><button class="btn pri">Show</button></form></div>
+
+  <div class="grid g3" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+    <div class="card kpi"><div class="lbl">Discount given</div><div class="val" id="pTotal">{{ promo.total|money }}</div><div class="note">by every promotion</div></div>
+    <div class="card kpi"><div class="lbl">Sales with a promotion</div><div class="val" id="pSales">{{ promo.sales }}</div><div class="note">sales that had at least one</div></div>
+    <div class="card kpi"><div class="lbl">Promotions used</div><div class="val">{{ promo.rows|length }}</div><div class="note"><a href="{{ url_for('pos.promotions') }}">See them all</a></div></div>
+  </div>
+
+  <div class="card"><h3>How promotions are doing</h3>
+    {% if promo.rows %}<div class="tbl"><table id="promoRows"><tr><th>Promotion</th><th class="r">Used</th><th class="r">Items</th><th class="r">Discount given</th><th class="r">Sales with it</th><th class="r">Days used</th></tr>
+      {% for r in promo.rows %}<tr><td>{{ r.name }}{% if r.whole %} <small class="muted">off the whole sale</small>{% endif %}</td><td class="r">{{ r.sales }}</td><td class="r">{{ '—' if r.whole else '%g'|format(r.qty) }}</td><td class="r">{{ r.discount|money }}</td><td class="r">{{ r.value|money }}</td><td class="r">{{ r.days|length }}</td></tr>{% endfor %}</table></div>
+    <p class="muted small" style="margin:10px 0 0">Used: how many sales it was on. Sales with it: what customers paid for the items it was on (for an amount off the whole sale, those sales' totals), after the promotion.</p>
+    {% else %}<p class="none">No promotions were used in these dates.</p>{% endif %}</div>
+
+  <div class="card"><h3>Discount by day</h3>
+    {% set big = (days|map(attribute='cents')|max) if days else 0 %}
+    {% if big > 0 %}{% set every = ((days|length) // 16) + 1 %}
+      <div class="db" role="img" aria-label="Discount given by promotions, by day">{% for x in days %}<div data-tip="{{ x.long }}: {{ x.cents|money }}"><i class="{{ 'z' if not x.cents }}" style="height:{{ (x.cents / big * 100)|round(1) }}%"></i><em>{{ x.label if loop.index0 % every == 0 else '' }}</em></div>{% endfor %}</div>
+      <details style="margin-top:10px;font-size:13px"><summary class="muted" style="cursor:pointer">Show as a table</summary><div class="tbl"><table><tr><th>Day</th><th class="r">Discount given</th></tr>{% for x in days if x.cents %}<tr><td>{{ x.long }}</td><td class="r">{{ x.cents|money }}</td></tr>{% endfor %}</table></div></details>
+    {% else %}<p class="none">No promotions were used in these dates.</p>{% endif %}</div>
+</div>
+<div class="prr-tip" id="prTip" role="tooltip"></div>
+<script>
+(function(){
+const tip=document.getElementById('prTip');
+document.addEventListener('mousemove',e=>{const el=e.target.closest&&e.target.closest('.prr [data-tip]');if(!el){tip.classList.remove('on');return;}tip.textContent=el.getAttribute('data-tip');tip.classList.add('on');const r=tip.getBoundingClientRect();let L=e.clientX+14,T=e.clientY+14;if(L+r.width>innerWidth-8)L=e.clientX-r.width-14;tip.style.left=Math.max(8,L)+'px';tip.style.top=T+'px';});
+const b=document.getElementById('prPick'),f=document.getElementById('prDates');b.onclick=()=>{f.hidden=!f.hidden;b.setAttribute('aria-expanded',f.hidden?'false':'true');};
+})();
+</script>
+{% endblock %}
