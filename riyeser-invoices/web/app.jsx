@@ -1,0 +1,188 @@
+// Riyeser Invoices - the frame: menu, top bar, and which screen is open.
+import { createContext, useContext, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import Icon from './parts/icons.jsx';
+import { useData, api, Toasts } from './data.jsx';
+import Welcome from './screens/welcome.jsx';
+import Dashboard from './screens/dashboard.jsx';
+import Editor from './screens/editor.jsx';
+import Clients from './screens/clients.jsx';
+import Receipts from './screens/receipts.jsx';
+import Recurring from './screens/recurring.jsx';
+import Products from './screens/products.jsx';
+import Purchases from './screens/purchases.jsx';
+import Suppliers from './screens/suppliers.jsx';
+import Expenses from './screens/expenses.jsx';
+import CashBank from './screens/cash.jsx';
+import Reports from './screens/reports.jsx';
+import TaxReturns from './screens/tax.jsx';
+import IncomeTax from './screens/incometax.jsx';
+import About from './screens/about.jsx';
+import Settings from './screens/settings.jsx';
+
+// ---- Where we are: #/screen/id?query -------------------------------------------------
+const parse = () => {
+  const h = window.location.hash.replace(/^#\/?/, '');
+  const [path, query = ''] = h.split('?');
+  const [screen = 'dashboard', id = ''] = path.split('/');
+  return { screen: screen || 'dashboard', id, query: Object.fromEntries(new URLSearchParams(query)) };
+};
+export const go = (to) => { window.location.hash = `#/${to}`; };
+const Route = createContext(parse());
+export const useRoute = () => useContext(Route);
+
+// Screens put their title and buttons into the top bar.
+const Slot = createContext({ title: null, actions: null });
+export function PageBar({ title, meta, children }) {
+  const slot = useContext(Slot);
+  if (!slot.title || !slot.actions) return null;
+  return <>{createPortal(<><h1>{title}</h1>{meta && <span className="meta">{meta}</span>}</>, slot.title)}{children && createPortal(children, slot.actions)}</>;
+}
+
+const MENU = [
+  { group: 'Sales', items: [['dashboard', 'Dashboard', 'home'], ['invoice/new', 'New Invoice', 'plus'], ['clients', 'Clients', 'users'], ['receipts', 'Receipts', 'receipt'], ['recurring', 'Recurring', 'repeat']] },
+  { group: 'Stock & buying', items: [['products', 'Products', 'box'], ['purchases', 'Purchases', 'cart'], ['suppliers', 'Suppliers', 'truck']] },
+  { group: 'Money & reports', items: [['expenses', 'Expenses', 'wallet'], ['cash', 'Cash & bank', 'bank'], ['reports', 'Reports', 'chart'], ['tax', 'Returns', 'book'], ['income-tax', 'Income Tax', 'calc']] },
+];
+
+function TrialPill() {
+  const [t, setT] = useState(null);
+  useEffect(() => { api('trial').then(setT).catch(() => {}); }, []);
+  if (!t || t.licensed) return null;
+  const ended = t.daysLeft <= 0; const soon = !ended && t.daysLeft <= 14;
+  return <span className={`lic ${soon ? 'soon' : ''} ${ended ? 'end' : ''}`} title={`Riyeser Invoices is free for ${t.limit} days, then part of the Pro Tools plan. Enter a licence in Riyeser Central.`}>
+    {ended ? 'Free trial ended' : `Free trial · ${t.daysLeft} day${t.daysLeft === 1 ? '' : 's'} left`}</span>;
+}
+
+function Business() {
+  const { businesses, settings, switchBusiness, addBusiness } = useData();
+  const [open, setOpen] = useState(false);
+  const name = settings.business?.name || businesses.list.find((b) => b.id === businesses.current)?.name || 'My Business';
+  return (
+    <div className="biz">
+      <button type="button" className="biz-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open} title="Switch business"><Icon name="file" /><span>{name}</span><Icon name="chevron" size={14} /></button>
+      <button type="button" className="biz-edit" title="Business details" aria-label="Business details" onClick={() => go('settings')}><Icon name="pencil" size={16} /></button>
+      {open && (
+        <div className="biz-menu">
+          {businesses.list.map((b) => <button key={b.id} type="button" className={b.id === businesses.current ? 'on' : ''} onClick={() => { setOpen(false); if (b.id !== businesses.current) switchBusiness(b.id); }}>{b.name}</button>)}
+          <button type="button" onClick={() => { setOpen(false); const n = window.prompt('Name of the new business'); if (n) addBusiness(n); }}>+ Add another business</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Side({ route, rail, setRail, taxName }) {
+  const { docs } = useData();
+  const [shut, setShut] = useState(() => { try { return JSON.parse(localStorage.getItem('ri.menuShut') || '[]'); } catch { return []; } });
+  const toggle = (g) => { const n = shut.includes(g) ? shut.filter((x) => x !== g) : [...shut, g]; setShut(n); try { localStorage.setItem('ri.menuShut', JSON.stringify(n)); } catch { /* */ } };
+  const overdue = docs.some((d) => d.status === 'overdue');
+  const active = (key) => (key === 'invoice/new' ? route.screen === 'invoice' && route.id === 'new' : route.screen === key || (key === 'dashboard' && route.screen === 'invoice' && route.id !== 'new'));
+  const NavLink = ([key, label, icon]) => (
+    <a key={key} href={`#/${key}`} className={`nav ${active(key) ? 'on' : ''}`} title={label}>
+      <Icon name={icon} /><span>{key === 'tax' ? `${taxName} Returns` : label}</span>
+      {key === 'dashboard' && overdue && <i className="dot" title="Overdue invoices" />}
+    </a>
+  );
+  return (
+    <aside className={`side ${rail ? 'rail' : ''}`} aria-label="Riyeser Invoices">
+      <div className="row" style={{ gap: 0 }}>
+        <img className="wm" src="/assets/riyeser-wordmark.svg" alt="Riyeser" width="103" height="32" />
+        <button type="button" className="collapse" onClick={() => setRail(!rail)} title={rail ? 'Open the menu' : 'Collapse the menu to icons'} aria-label={rail ? 'Open the menu' : 'Collapse the menu'}><Icon name="panel" /></button>
+      </div>
+      <div className="brand"><img src="/assets/invoices-icon.svg" alt="" /><div className="brand-text"><b>Invoices</b><small>Pro Tools</small></div></div>
+      <Business />
+      {MENU.map((m) => (
+        <div key={m.group}>
+          <button type="button" className={`group ${shut.includes(m.group) ? 'shut' : ''}`} onClick={() => toggle(m.group)} aria-expanded={!shut.includes(m.group)}>
+            <span>{m.group}</span><Icon name="chevron" size={14} className="chev" />
+          </button>
+          {!shut.includes(m.group) && m.items.map(NavLink)}
+        </div>
+      ))}
+      <div className="bottom">
+        {NavLink(['about', 'About', 'info'])}
+        {NavLink(['settings', 'Settings', 'gear'])}
+        <a className="nav" href="https://riyeser.com/help/invoices" target="_blank" rel="noopener noreferrer" title="User Guide"><Icon name="help" /><span>User Guide</span></a>
+      </div>
+    </aside>
+  );
+}
+
+function Search() {
+  const { docs, customers = [], items = [] } = useData();
+  const [q, setQ] = useState('');
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const k = (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); document.getElementById('top-search')?.focus(); } };
+    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
+  }, []);
+  const s = q.toLowerCase().trim();
+  const hits = !s ? [] : [
+    ...docs.filter((d) => `${d.number} ${d.customer?.name || ''} ${d.reference || ''}`.toLowerCase().includes(s)).slice(0, 6).map((d) => ({ key: d.id, label: `${d.number} · ${d.customer?.name || ''}`, to: `invoice/${d.id}` })),
+    ...customers.filter((c) => `${c.name} ${c.email || ''} ${c.phone || ''}`.toLowerCase().includes(s)).slice(0, 4).map((c) => ({ key: c.id, label: `Client · ${c.name}`, to: `clients/${c.id}` })),
+    ...items.filter((i) => `${i.name} ${i.sku || ''} ${i.barcode || ''}`.toLowerCase().includes(s)).slice(0, 4).map((i) => ({ key: i.id, label: `Product · ${i.name}`, to: 'products' })),
+    ...MENU.flatMap((m) => m.items).filter(([, l]) => l.toLowerCase().includes(s)).map(([k, l]) => ({ key: k, label: `Go to ${l}`, to: k })),
+  ];
+  return (
+    <div className="rel">
+      <label className="search"><Icon name="search" /><input id="top-search" value={q} onChange={(e) => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
+        onKeyDown={(e) => { if (e.key === 'Enter' && hits[0]) { go(hits[0].to); setQ(''); setOpen(false); } }} placeholder="Search…" aria-label="Search" /><kbd>Ctrl K</kbd></label>
+      {open && hits.length > 0 && <div className="picker" style={{ minWidth: 300 }}>{hits.map((h) => <button key={h.key} type="button" onMouseDown={(e) => { e.preventDefault(); go(h.to); setQ(''); setOpen(false); }}>{h.label}</button>)}</div>}
+    </div>
+  );
+}
+
+function Bell() {
+  const { docs } = useData();
+  const [open, setOpen] = useState(false);
+  const overdue = docs.filter((d) => d.status === 'overdue');
+  return (
+    <div className="rel">
+      <button type="button" className="iconbtn" onClick={() => setOpen((o) => !o)} aria-label="Notifications"><Icon name="bell" size={20} />{overdue.length > 0 && <span className="badge">{overdue.length}</span>}</button>
+      {open && <div className="menu-pop" style={{ minWidth: 300 }}>
+        {overdue.length ? overdue.slice(0, 8).map((d) => <button key={d.id} type="button" onClick={() => { setOpen(false); go(`invoice/${d.id}`); }}>{d.number} · {d.customer?.name} is overdue</button>)
+          : <div className="muted" style={{ padding: 10 }}>Nothing needs you right now.</div>}
+      </div>}
+    </div>
+  );
+}
+
+const SCREENS = { dashboard: Dashboard, invoice: Editor, clients: Clients, receipts: Receipts, recurring: Recurring, products: Products, purchases: Purchases, suppliers: Suppliers, expenses: Expenses, cash: CashBank, reports: Reports, tax: TaxReturns, 'income-tax': IncomeTax, about: About, settings: Settings };
+
+export default function App() {
+  const data = useData();
+  const [route, setRoute] = useState(parse());
+  const [rail, setRailState] = useState(() => localStorage.getItem('ri.rail') === '1');
+  const setRail = (v) => { setRailState(v); try { localStorage.setItem('ri.rail', v ? '1' : '0'); } catch { /* */ } };
+  const [slots, setSlots] = useState({ title: null, actions: null });
+  useEffect(() => { const f = () => { setRoute(parse()); window.scrollTo(0, 0); }; window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f); }, []);
+  useEffect(() => { document.title = `${data.settings.business?.name || 'My Business'} - Riyeser Invoices`; }, [data.settings.business?.name]);
+
+  if (!data.ready) return <div className="empty">Opening Riyeser Invoices…</div>;
+  if (data.error) return <div className="empty"><b>Riyeser Invoices can&apos;t reach its data</b>{data.error}</div>;
+  if (!data.settings.setupDone) return <><Welcome /><Toasts /></>;
+  const Screen = SCREENS[route.screen] || Dashboard;
+  return (
+    <Route.Provider value={route}>
+      <Slot.Provider value={slots}>
+        <div className="layout">
+          <Side route={route} rail={rail} setRail={setRail} taxName={data.taxName} />
+          <div className="main">
+            <header className="top">
+              <div className="row" ref={(el) => { if (el && el !== slots.title) setSlots((s) => ({ ...s, title: el })); }} />
+              <div className="grow" />
+              <div className="row" ref={(el) => { if (el && el !== slots.actions) setSlots((s) => ({ ...s, actions: el })); }} />
+              <Search />
+              <TrialPill />
+              <Bell />
+              <button type="button" className="iconbtn" onClick={() => go('settings')} aria-label="Settings"><Icon name="gear" size={20} /></button>
+            </header>
+            <main className="page"><Screen key={`${route.screen}/${route.id}/${JSON.stringify(route.query)}`} /></main>
+          </div>
+        </div>
+        <Toasts />
+      </Slot.Provider>
+    </Route.Provider>
+  );
+}

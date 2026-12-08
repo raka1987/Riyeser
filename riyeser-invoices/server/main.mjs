@@ -1,0 +1,169 @@
+// Riyeser Invoices - the local server. Serves the screens and a JSON API on
+// 127.0.0.1 only (nothing on the network can reach it). No outside packages:
+// Node's own http and SQLite.
+//
+//   node server/main.mjs [--port=3311] [--data=<folder>]
+//
+// Data folder: --data, else RIYESER_INVOICES_DATA, else
+// %LOCALAPPDATA%\Riyeser\Invoices (Windows) or ~/.riyeser-invoices.
+import { createServer } from 'node:http';
+import { readFileSync, existsSync, statSync, writeFileSync } from 'node:fs';
+import { join, extname, resolve, dirname } from 'node:path';
+import { homedir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { DataFolder, KINDS } from './store.mjs';
+import { nextNumber, DEFAULT_PREFIX } from '../shared/numbering.mjs';
+import { today } from '../shared/dates.mjs';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const ROOT = resolve(HERE, '..');
+const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=').slice(1).join('=');
+const PORT = Number(arg('port') || process.env.PORT || 3311);
+const DATA = resolve(arg('data') || process.env.RIYESER_INVOICES_DATA
+  || (process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, 'Riyeser', 'Invoices') : join(homedir(), '.riyeser-invoices')));
+const WEB = join(ROOT, 'web', 'dist');
+const VERSION = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
+const TRIAL_DAYS = 90;
+
+const folder = new DataFolder(DATA);
+try { folder.current(); folder.dailyBackup(today()); } catch (e) { console.error('Backup failed:', e.message); }
+
+// ---- Numbers for new documents ---------------------------------------------------
+// documents: type invoice | quote | credit; payments: receipts; purchases.
+const SERIES = { invoice: 'invoice', quote: 'quote', credit: 'credit' };
+function assignNumber(co, kind, rec) {
+  let series = null;
+  if (kind === 'documents') series = SERIES[rec.type] || 'invoice';
+  else if (kind === 'payments') series = 'receipt';
+  else if (kind === 'purchases' && rec.type === 'order') series = 'order';
+  if (!series || rec.number) return rec;
+  const s = co.getSettings();
+  const numbering = s.numbering || {};
+  const cfg = numbering[series] || {};
+  const used = new Set(co.list(kind).concat(co.list(kind, { trash: true })).map((r) => r.number).filter(Boolean));
+  const { number, counter } = nextNumber({ prefix: cfg.prefix ?? DEFAULT_PREFIX[series], counter: cfg.counter || 0, digits: cfg.digits || 4, used });
+  co.setSettings({ numbering: { ...numbering, [series]: { ...cfg, counter } } });
+  return { ...rec, number };
+}
+
+// Closed periods: nothing dated on or before the lock date can change.
+function lockedBy(co, rec) {
+  const lock = co.getSettings().lockDate;
+  const day = rec && (rec.date || rec.issueDate);
+  return lock && day && String(day).slice(0, 10) <= lock ? lock : null;
+}
+
+// ---- HTTP --------------------------------------------------------------------------
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json', '.woff2': 'font/woff2' };
+
+const send = (res, status, body, type = 'application/json; charset=utf-8') => {
+  res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+  res.end(type.startsWith('application/json') ? JSON.stringify(body) : body);
+};
+const fail = (res, status, message) => send(res, status, { error: message });
+
+async function body(req) {
+  const chunks = []; let size = 0;
+  for await (const c of req) { size += c.length; if (size > 20 * 1024 * 1024) throw new Error('Too large'); chunks.push(c); }
+  if (!chunks.length) return {};
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+}
+
+function serveStatic(req, res) {
+  let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  if (p === '/') p = '/index.html';
+  const file = resolve(WEB, `.${p}`);
+  if (!file.startsWith(WEB)) return fail(res, 403, 'Forbidden');
+  const target = existsSync(file) && statSync(file).isFile() ? file : join(WEB, 'index.html');
+  if (!existsSync(target)) return send(res, 200, '<p>Riyeser Invoices: the screens are not built yet (npm run build).</p>', 'text/html');
+  res.writeHead(200, { 'Content-Type': TYPES[extname(target)] || 'application/octet-stream', 'Cache-Control': target.endsWith('index.html') ? 'no-store' : 'max-age=3600' });
+  res.end(readFileSync(target));
+}
+
+async function api(req, res, parts) {
+  const co = folder.current();
+  const method = req.method;
+  const [head, id, action] = parts;
+
+  if (head === 'about' && method === 'GET') return send(res, 200, { version: VERSION, data: DATA });
+
+  if (head === 'trial' && method === 'GET') {
+    const file = join(DATA, 'trial.json');
+    let t = null; try { t = JSON.parse(readFileSync(file, 'utf8')); } catch { /* first run */ }
+    if (!t?.startedAt) { t = { startedAt: new Date().toISOString() }; writeFileSync(file, JSON.stringify(t)); }
+    const used = Math.floor((Date.now() - Date.parse(t.startedAt)) / 86400000);
+    return send(res, 200, { limit: TRIAL_DAYS, daysLeft: Math.max(0, TRIAL_DAYS - used), licensed: !!t.licensed });
+  }
+
+  if (head === 'settings') {
+    if (method === 'GET') return send(res, 200, co.getSettings());
+    if (method === 'PUT') {
+      const patch = await body(req);
+      const out = co.setSettings(patch);
+      if (patch.business?.name) folder.renameBusiness(folder.businesses().current, patch.business.name);
+      return send(res, 200, out);
+    }
+  }
+
+  if (head === 'businesses') {
+    if (method === 'GET') return send(res, 200, folder.businesses());
+    if (method === 'POST') { const b = await body(req); return send(res, 200, folder.addBusiness(b.name)); }
+    if (method === 'PUT' && id) return folder.switchTo(id) ? send(res, 200, { ok: true }) : fail(res, 404, 'No such business');
+  }
+
+  if (head === 'history' && method === 'GET') return send(res, 200, co.history());
+
+  if (head === 'backups') {
+    if (method === 'GET') return send(res, 200, folder.backups());
+    if (method === 'POST' && !id) { folder.dailyBackup(today()); return send(res, 200, folder.backups()); }
+    if (method === 'POST' && id === 'restore') { const b = await body(req); folder.restoreBackup(b.name); return send(res, 200, { ok: true }); }
+  }
+
+  // Records: /api/<kind>[/<id>[/restore]]
+  if (KINDS.includes(head)) {
+    if (method === 'GET' && !id) return send(res, 200, co.list(head, { trash: new URL(req.url, 'http://x').searchParams.get('trash') === '1' }));
+    if (method === 'GET' && id) { const r = co.get(head, id); return r ? send(res, 200, r) : fail(res, 404, 'Not found'); }
+    if (method === 'POST' && !id) {
+      const rec = await body(req);
+      const lock = lockedBy(co, rec);
+      if (lock) return fail(res, 409, `The books are closed up to ${lock}. Pick a later date, or open the period in Settings.`);
+      const made = co.transaction(() => co.insert(head, assignNumber(co, head, rec)));
+      return send(res, 200, made);
+    }
+    if (method === 'PUT' && id) {
+      const rec = await body(req);
+      const old = co.get(head, id);
+      if (!old) return fail(res, 404, 'Not found');
+      const lock = lockedBy(co, old) || lockedBy(co, rec);
+      if (lock) return fail(res, 409, `The books are closed up to ${lock}: this can't change. Open the period in Settings first.`);
+      return send(res, 200, co.update(head, id, { ...rec, number: rec.number || old.number }));
+    }
+    if (method === 'DELETE' && id) {
+      const old = co.get(head, id);
+      if (old && lockedBy(co, old)) return fail(res, 409, `The books are closed up to ${lockedBy(co, old)}.`);
+      if (new URL(req.url, 'http://x').searchParams.get('forever') === '1') return send(res, 200, { ok: co.purge(head, id) });
+      return send(res, 200, { ok: co.trash(head, id) });
+    }
+    if (method === 'POST' && id && action === 'restore') return send(res, 200, { ok: co.restore(head, id) });
+  }
+  return fail(res, 404, 'Unknown request');
+}
+
+export const server = createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url, 'http://x');
+    if (url.pathname.startsWith('/api/')) {
+      // Only this PC's own pages may call the API (no other website in the browser).
+      const origin = req.headers.origin;
+      if (origin && !/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin)) return fail(res, 403, 'Forbidden');
+      return await api(req, res, url.pathname.slice(5).split('/').filter(Boolean).map(decodeURIComponent));
+    }
+    return serveStatic(req, res);
+  } catch (e) {
+    return fail(res, e instanceof SyntaxError ? 400 : 500, e.message || 'Something went wrong');
+  }
+});
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  server.listen(PORT, '127.0.0.1', () => console.log(`Riyeser Invoices ${VERSION} on http://127.0.0.1:${PORT} (data: ${DATA})`));
+}
