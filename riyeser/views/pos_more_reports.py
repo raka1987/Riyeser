@@ -175,7 +175,7 @@ def trends_report():
                     [[p["long"], _m(p["cur"]), p["n"] if p["cur"] is not None else "", p["prev_long"], _m(p["prev"])]
                      for p in t["points"]])
     return render_template("pos/more_reports.html", kind="trends", t=t, by=by, bys=BY, start=start, end=end,
-                           preset=key, quick=QUICK, label=period_label(start, end))
+                           preset=key, quick=QUICK, presets=PRESETS, label=period_label(start, end))
 
 
 @bp.route("/reports/products")
@@ -195,7 +195,7 @@ def products_report():
                      for r in pr["rows"]] + [[u["sku"], u["name"], u["category"], 0, "0.00", "0.00", "", "", "", 0]
                                              for u in pr["unsold"]])
     return render_template("pos/more_reports.html", kind="products", pr=pr, start=start, end=end, preset=key,
-                           quick=QUICK, label=period_label(start, end))
+                           quick=QUICK, presets=PRESETS, label=period_label(start, end))
 
 
 @bp.route("/reports/stock-value")
@@ -210,4 +210,19 @@ def stock_value_report():
                                         "Sell price", "Value at retail"],
                     [[i["sku"], i["name"], i["category"], i["qty_on_hand"], _m(i["avg_cost"]), _m(i["at_cost"]),
                       _m(i["sell_price"]), _m(i["at_retail"])] for i in sv["products"]])
-    return render_template("pos/more_reports.html", kind="stock", sv=sv)
+    start, end, key = chosen_period(db, _default(request.args))   # kept for the other tabs; stock is as it is now
+    return render_template("pos/more_reports.html", kind="stock", sv=sv, start=start, end=end, preset=key,
+                           presets=PRESETS, health=stock_health(db, start, end))
+
+
+def stock_health(db, start, end):
+    """The Inventory tab's extra figures: low and out of stock now, and stock movements in the dates."""
+    h = db.execute("SELECT SUM(reorder_level>0 AND qty_on_hand<=reorder_level) low, SUM(qty_on_hand<=0) out_"
+                   " FROM items WHERE is_inventoried=1 AND active=1").fetchone()
+    from .. import stock_ledger as SL
+    kinds = {}
+    for m in db.execute("SELECT source_type, memo, qty FROM stock_movements WHERE date BETWEEN ? AND ?", (start, end)):
+        k = SL.kind_of(m)
+        kinds[k] = kinds.get(k, 0) + m["qty"]
+    return dict(low=h["low"] or 0, out=h["out_"] or 0,
+                moves=[(SL.KINDS[k], q) for k, q in sorted(kinds.items(), key=lambda kv: SL.KINDS[kv[0]])])

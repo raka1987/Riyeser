@@ -1,25 +1,28 @@
 {% extends "base.html" %}{% block title %}Purchase orders{% endblock %}
 {% block content %}
-{# Purchases in POS (owner, 9 Dec 2026): the same purchase orders as Riyeser Accounting, in POS's back office. #}
+{# Purchases in POS (owner, 9 Dec 2026): the same purchase orders as Riyeser Accounting, in POS's back office.
+   POS back office, 8 Dec 2026 (the reference POS's workflow): a Status filter instead of tabs; New, View, Receive and
+   Cancel open over the list (riyeser/overlay.py). The Purchases report is under Reports → Purchases. #}
 <div class="head"><div><h1>Purchase orders</h1>
 <p class="sub">Order stock from your suppliers, then receive it when it arrives. Riyeser Accounting sees the same orders.</p></div>
-<div class="actions"><a class="btn" href="{{ url_for('pos.purchase_report') }}">Purchases report</a><a class="btn" href="{{ url_for('contacts.index', kind='supplier') }}">Suppliers</a>{% if can_edit %}<a class="btn pri" href="{{ url_for('pos.purchase_edit') }}">New purchase order</a>{% endif %}</div></div>
-<div class="tabs">{% for k, n in [('open', 'Open')] + statuses|list + [('all', 'All')] %}<a class="{{ 'on' if st == k }}" href="{{ url_for('pos.purchases', status=k, **keep) }}">{{ n }}{% if k in counts %} <span class="muted">{{ counts[k] }}</span>{% elif k == 'open' %} <span class="muted">{{ counts.get('draft', 0) + counts.get('ordered', 0) + counts.get('part', 0) }}</span>{% endif %}</a>{% endfor %}</div>
-<form class="filters" method="get"><input type="hidden" name="status" value="{{ st }}">
+<div class="actions"><a class="btn" href="{{ url_for('contacts.index', kind='supplier') }}">Suppliers</a>{% if can_edit %}<a class="btn pri" href="{{ url_for('pos.purchase_edit') }}" data-dialog>New purchase order</a>{% endif %}</div></div>
+<form class="filters" method="get">
 <div><label for="po-q">Search</label><input id="po-q" name="q" value="{{ q }}" placeholder="Number, supplier or reference"></div>
+<div><label for="po-st">Status</label><select id="po-st" name="status">{% for k, n in [('open', 'Open (draft, ordered, part received)')] + statuses|list + [('all', 'All')] %}<option value="{{ k }}"{{ ' selected' if st == k }}>{{ n }}{% if k in counts %} ({{ counts[k] }}){% elif k == 'open' %} ({{ counts.get('draft', 0) + counts.get('ordered', 0) + counts.get('part', 0) }}){% endif %}</option>{% endfor %}</select></div>
 <div><label for="po-sup">Supplier</label><select id="po-sup" name="supplier"><option value="">All suppliers</option>{% for s in suppliers %}<option value="{{ s.id }}"{{ ' selected' if sup == s.id }}>{{ s.name }}</option>{% endfor %}</select></div>
 <div><label for="po-from">From</label><input type="date" id="po-from" name="from" value="{{ since }}"></div>
 <div><label for="po-to">To</label><input type="date" id="po-to" name="to" value="{{ until }}"></div>
 <button class="btn">Show</button></form>
 <div class="tbl"><table>
-<tr><th>Number</th><th>Date</th><th>Supplier</th><th>Expected</th><th>Status</th><th class="n">Received</th><th class="n">Total</th></tr>
-{% for r in rows %}<tr class="click" data-href="{{ url_for('pos.purchase_view', doc_id=r.id) }}">
-<td><a href="{{ url_for('pos.purchase_view', doc_id=r.id) }}"><b>{{ r.number }}</b></a>{% if r.reference %}<br><small class="muted">{{ r.reference }}</small>{% endif %}</td>
+<tr><th>Number</th><th>Date</th><th>Supplier</th><th>Expected</th><th>Status</th><th class="n">Received</th><th class="n">Total</th><th></th></tr>
+{% for r in rows %}<tr>
+<td><a href="{{ url_for('pos.purchase_view', doc_id=r.id) }}" data-dialog><b>{{ r.number }}</b></a>{% if r.reference %}<br><small class="muted">{{ r.reference }}</small>{% endif %}</td>
 <td>{{ r.date }}</td><td>{{ r.cname }}</td>
 <td>{% if r.expected_date %}{{ r.expected_date }}{% if r.state in ('ordered', 'part') and r.expected_date < today %} <span class="badge err">Late</span>{% endif %}{% endif %}</td>
 <td><span class="badge {{ badge[r.state] }}">{{ label[r.state] }}</span></td>
 <td class="n">{{ '%g'|format(r.received) }} of {{ '%g'|format(r.ordered) }}</td>
-<td class="n">{{ r.total|money }}</td></tr>
-{% else %}<tr><td colspan="7" class="muted">{{ 'No purchase orders match.' if (q or sup or since or until or st not in ('open', 'all')) else 'No purchase orders yet. Make one with New purchase order, or from Inventory → Low stock.' }}</td></tr>{% endfor %}
+<td class="n">{{ r.total|money }}</td>
+<td><span class="row-acts"><a class="btn sm" href="{{ url_for('pos.purchase_view', doc_id=r.id) }}" data-dialog>View</a>{% if can_edit and r.state == 'draft' %}<a class="btn sm" href="{{ url_for('pos.purchase_edit', doc_id=r.id) }}" data-dialog>Edit</a>{% endif %}{% if can_edit and r.state in ('ordered', 'part') %}<a class="btn sm pri" href="{{ url_for('pos.purchase_receive', doc_id=r.id) }}" data-dialog>Receive</a>{% endif %}{% if can_cancel and r.state in ('draft', 'ordered') %}<a class="btn sm danger" href="{{ url_for('pos.purchase_cancel', doc_id=r.id) }}" data-dialog="narrow">Cancel</a>{% endif %}</span></td></tr>
+{% else %}<tr><td colspan="8" class="muted">{{ 'No purchase orders match.' if (q or sup or since or until or st not in ('open', 'all')) else 'No purchase orders yet. Make one with New purchase order, or from Inventory → Stock → Order.' }}</td></tr>{% endfor %}
 </table></div>
 {% endblock %}

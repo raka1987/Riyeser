@@ -29,15 +29,12 @@
 {% set titles = {'trends': 'Sales trends', 'products': 'Product performance', 'stock': 'Stock value'} %}
 {% set ep = {'trends': 'pos.trends_report', 'products': 'pos.products_report', 'stock': 'pos.stock_value_report'}[kind] %}
 <div class="mr">
-<div class="head"><div><h1>{{ titles[kind] }} <span class="new">New</span></h1>
+<div class="head"><div><h1>Reports</h1>
 <p class="sub">{% if kind == 'trends' %}{{ label }} · sales by {{ bys[by]|lower }}, against the {{ (t.points|length) }} {{ bys[by]|lower }}{{ 's' if t.points|length != 1 }} before ({{ t.prev_words }}){% elif kind == 'products' %}{{ label }} · what each product sold, less refunds, with its cost and margin{% else %}Stock on hand now, valued at cost and at your sell prices{% endif %}</p></div>
-<div class="actions np">{% if kind != 'stock' %}<button type="button" class="btn" id="mrPick" aria-expanded="false" aria-controls="mrDates">Pick dates</button>{% endif %}
+<div class="actions np">
 <a class="btn" href="{{ url_for(ep, **(dict(start=start, end=end, p='custom', format='csv', by=by) if kind == 'trends' else dict(start=start, end=end, p='custom', format='csv') if kind == 'products' else dict(format='csv'))) }}">Download CSV</a>
 <button type="button" class="btn pri" onclick="print()">Print</button></div></div>
-{% if kind != 'stock' %}
-<div class="tabs np" role="navigation" aria-label="Dates">{% for k, name in quick %}<a href="{{ url_for(ep, p=k, by=by if kind == 'trends' else None) }}" class="{{ 'on' if preset == k }}">{{ name }}</a>{% endfor %}</div>
-<div class="card cust np" id="mrDates" hidden><form method="get"><input type="hidden" name="p" value="custom"><label>From<input type="date" name="start" value="{{ start }}" required></label><label>To<input type="date" name="end" value="{{ end }}" required></label>{% if kind == 'trends' %}<input type="hidden" name="by" value="{{ by }}">{% endif %}<button class="btn pri">Show</button></form></div>
-{% endif %}
+{% set rt_tab = {'trends': 'trends', 'products': 'products', 'stock': 'inventory'}[kind] %}{% set rt_start, rt_end, rt_preset, rt_presets = start, end, preset, presets %}{% include "pos/_report_tabs.html" %}
 
 {% if kind == 'trends' %}
 <div class="grid g4">
@@ -75,6 +72,11 @@
 <p class="muted" style="margin:8px 0 0;font-size:13px">The same sales figures as the Reports screen and the Z report. Cost is what each product cost when it sold (products that don't count stock have no cost, so no margin).</p></div>
 
 {% else %}
+<div class="grid g3">
+<div class="card kpi"><div class="lbl">Low stock</div><div class="val">{{ health.low }}</div><div class="note"><a href="{{ url_for('inventory.stock', lvl='low') }}">at or below reorder level →</a></div></div>
+<div class="card kpi"><div class="lbl">Out of stock</div><div class="val">{{ health.out }}</div><div class="note"><a href="{{ url_for('inventory.stock', lvl='out') }}">see them →</a></div></div>
+<div class="card kpi"><div class="lbl">Stock movements</div><div class="val">{{ health.moves|length }}</div><div class="note">kinds in these dates: {% for k, q in health.moves %}{{ k }} {{ '%+g'|format(q) }}{{ ', ' if not loop.last }}{% else %}none{% endfor %}</div></div></div>
+<div class="card np"><h3>More</h3><div style="display:flex;gap:8px;flex-wrap:wrap">{% for k, name in [('movements', 'Stock movements'), ('transfers', 'Transfers'), ('stocktakes', 'Stocktake differences'), ('overrides', 'Sold below zero')] %}<a class="btn sm" style="border-radius:999px" href="{{ url_for('pos.insight', kind=k, start=start, end=end, p='custom') }}">{{ name }}</a>{% endfor %}<a class="btn sm" style="border-radius:999px" href="{{ url_for('inventory.low') }}">Low stock list</a></div></div>
 <div class="grid g4">
 <div class="card kpi"><div class="lbl">Stock at cost</div><div class="val">{{ sv.at_cost|money }}</div><div class="note">at each product's average cost</div></div>
 <div class="card kpi"><div class="lbl">Stock at retail</div><div class="val">{{ sv.at_retail|money }}</div><div class="note">at your sell prices, ex GST</div></div>

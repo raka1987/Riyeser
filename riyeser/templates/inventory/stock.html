@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% import "_list.html" as ls %}
+{% block title %}Stock{% endblock %}
+{% block content %}
+{# Inventory → Stock (POS back office, 8 Dec 2026, from the reference POS's workflow): Stock levels and Movement history.
+   Adjust and History open over the list (riyeser/overlay.py); Order starts a purchase order for the product. #}
+<div class="head"><div><h1>Stock</h1><p class="muted">{{ counts.n or 0 }} stocked products{% if admin %} · value (average cost): <b>{{ (counts.value or 0)|money }}</b>{% endif %} · <a href="{{ url_for('inventory.stock', lvl='low', period='') }}">{{ counts.low or 0 }} low</a> · <a href="{{ url_for('inventory.stock', lvl='out') }}">{{ counts.out_ or 0 }} out of stock</a></p></div>
+  <div class="actions"><a class="btn" href="{{ url_for('inventory.count') }}">Stocktake</a><a class="btn" href="{{ url_for('inventory.transfers') }}">Transfers</a><a class="btn" href="{{ url_for('inventory.low') }}">Reorder list</a></div></div>
+<nav class="tabs" aria-label="Stock views"><a href="{{ url_for('inventory.stock') }}" class="{{ 'on' if tab == 'levels' }}">Stock levels</a><a href="{{ url_for('inventory.stock', tab='moves') }}" class="{{ 'on' if tab == 'moves' }}">Movement history</a></nav>
+{% if tab == 'levels' %}
+<div class="card">
+  {{ ls.bar(lst) }}
+  <div class="tbl"><table><tr>{{ ls.th(lst, 'sku') }}{{ ls.th(lst, 'name') }}{{ ls.th(lst, 'category') }}{{ ls.th(lst, 'qty_on_hand', cls='n') }}{{ ls.th(lst, 'reorder_level', cls='n') }}{% if admin %}{{ ls.th(lst, 'avg_cost', cls='n') }}{{ ls.th(lst, 'value', cls='n') }}{% endif %}<th></th></tr>
+  {% for r in rows %}<tr><td><b>{{ r.sku }}</b></td><td><a href="{{ url_for('inventory.view', iid=r.id) }}">{{ r.name }}</a></td><td>{{ r.category or '' }}</td>
+    <td class="n"{% if r.qty_on_hand <= 0 %} style="color:var(--err)"{% endif %}>{{ '%g'|format(r.qty_on_hand) }}{% if r.reorder_level and r.qty_on_hand <= r.reorder_level %} <span class="badge err">low</span>{% endif %}</td>
+    <td class="n">{{ '%g'|format(r.reorder_level or 0) if r.reorder_level else '—' }}</td>
+    {% if admin %}<td class="n">{{ r.avg_cost|money }}</td><td class="n">{{ r.value|money }}</td>{% endif %}
+    <td><span class="row-acts">{% if not r.has_variants %}<a class="btn sm" href="{{ url_for('inventory.adjust', iid=r.id) }}" data-dialog="narrow">Adjust</a>{% endif %}<a class="btn sm" href="{{ url_for('inventory.ledger', iid=r.id) }}" data-dialog>History</a>{% if can('purchases', 2) %}<a class="btn sm" href="{{ url_for('pos.purchase_edit', item=r.id) if product.key == 'pos' else url_for('inventory.low') }}">Order</a>{% endif %}</span></td></tr>
+  {% else %}<tr><td colspan="8" class="muted">{{ 'No products match these filters.' if lst.filtered else 'No stocked products yet. Turn on "Count stock" on a product to see it here.' }}</td></tr>{% endfor %}
+  </table></div>
+  {{ ls.pager(lst) }}
+</div>
+<p class="muted">Products that aren't stocked (made to order, services) are on the Products page only.</p>
+{% else %}
+<div class="card">
+  <form method="get" class="mk-row" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:14px">
+    <input type="hidden" name="tab" value="moves">
+    <div style="flex:2;min-width:200px"><label for="mv-q">Search</label><input id="mv-q" name="q" value="{{ q }}" placeholder="Product, SKU or note"></div>
+    <div><label for="mv-k">Type</label><select id="mv-k" name="kind"><option value="">All types</option>{% for k, t in kinds.items() %}<option value="{{ k }}"{{ ' selected' if kind == k }}>{{ t }}</option>{% endfor %}</select></div>
+    <div><label for="mv-f">From</label><input id="mv-f" type="date" name="from" value="{{ start }}"></div>
+    <div><label for="mv-t">To</label><input id="mv-t" type="date" name="to" value="{{ end }}"></div>
+    <button class="btn">Show</button>
+  </form>
+  <div class="tbl"><table><tr><th>Date</th><th>Product</th><th>Type</th><th class="n">Qty</th><th>Note</th><th>Who</th></tr>
+  {% for m in moves %}<tr><td style="white-space:nowrap">{{ m.date }}</td><td><a href="{{ url_for('inventory.ledger', iid=m.item_id) }}" data-dialog>{{ m.name }}</a> <small class="muted">{{ m.sku }}</small></td>
+    <td><span class="badge">{{ m.kind_name }}</span></td><td class="n" style="color:{{ 'var(--ok,#15803d)' if m.qty > 0 else 'var(--err)' }}">{{ '%+g'|format(m.qty) }}</td><td>{{ m.memo }}</td><td>{{ m.who }}</td></tr>
+  {% else %}<tr><td colspan="6" class="muted">No stock movements match.</td></tr>{% endfor %}
+  </table></div>
+  {% if moves|length >= limit %}<p class="muted">Showing the newest {{ limit }}. Narrow the dates to see older ones.</p>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

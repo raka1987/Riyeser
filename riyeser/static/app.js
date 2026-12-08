@@ -218,3 +218,53 @@
   window.addEventListener("load", function () { fit(); titles(); });
   window.addEventListener("resize", function () { clearTimeout(t); t = setTimeout(function () { fit(); titles(); }, 150); });
 })();
+
+// Back-office dialogs (riyeser/overlay.py, 8 Dec 2026): a link with data-dialog opens its page over the list.
+(function () {
+  const inFrame = document.body.classList.contains("dlg") && window.parent !== window;
+  if (inFrame) {
+    // forms say they came from a dialog; links that leave the dialog open in the main window
+    document.querySelectorAll("form").forEach(f => {
+      if (f.querySelector("input[name=dialog]")) return;
+      const i = document.createElement("input"); i.type = "hidden"; i.name = "dialog"; i.value = "1"; f.appendChild(i);
+    });
+    document.addEventListener("click", e => {
+      const a = e.target.closest("a[href]");
+      if (!a || a.target || a.hasAttribute("data-dialog-stay") || a.getAttribute("href").startsWith("#")) return;
+      if (a.hasAttribute("data-dialog-close")) { e.preventDefault(); parent.postMessage({ riyeserDialog: "close" }, location.origin); return; }
+      a.target = "_top";
+    });
+    const size = () => parent.postMessage({ riyeserDialog: "size", h: document.documentElement.scrollHeight }, location.origin);
+    window.addEventListener("load", size);
+    try { new ResizeObserver(size).observe(document.body); } catch (e) {}
+    return;
+  }
+  let box = null;
+  const close = () => { if (box) { box.close(); box.remove(); box = null; } };
+  function open(url, narrow) {
+    close();
+    const u = new URL(url, location.href); u.searchParams.set("dialog", "1");
+    box = document.createElement("dialog");
+    box.className = "ovl" + (narrow ? " narrow" : "");
+    box.innerHTML = '<button type="button" class="ovl-x" aria-label="Close">×</button><iframe title="Details"></iframe>';
+    box.querySelector("iframe").src = u.pathname + u.search;
+    box.querySelector(".ovl-x").addEventListener("click", close);
+    box.addEventListener("cancel", e => { e.preventDefault(); close(); });
+    box.addEventListener("click", e => { if (e.target === box) close(); });
+    document.body.appendChild(box);
+    box.showModal();
+  }
+  window.addEventListener("message", e => {
+    if (e.origin !== location.origin || !e.data || !box) return;
+    const m = e.data.riyeserDialog;
+    if (m === "done") { close(); location.reload(); }
+    else if (m === "close") close();
+    else if (m === "size") box.querySelector("iframe").style.height = Math.min(e.data.h + 4, innerHeight * 0.9) + "px";
+  });
+  document.addEventListener("click", e => {
+    const a = e.target.closest("a[data-dialog]");
+    if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault(); e.stopPropagation();
+    open(a.getAttribute("href"), a.dataset.dialog === "narrow");
+  }, true);
+})();

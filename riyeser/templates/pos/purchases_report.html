@@ -1,11 +1,8 @@
 {% extends "base.html" %}{% block title %}Purchases report{% endblock %}
 {% block content %}
-<div class="head"><div><h1>Purchases report</h1><p class="sub">Purchase orders dated {{ since }} to {{ until }}. Cancelled orders are left out of the totals.</p></div>
+<div class="head"><div><h1>Reports</h1><p class="sub">Purchases · orders dated {{ since }} to {{ until }}. Cancelled orders are left out of the totals.</p></div>
 <div class="actions"><a class="btn" href="{{ url_for('pos.purchases') }}">Purchase orders</a><a class="btn" href="{{ url_for('pos.purchase_report_csv', kind='orders', **{'from': since, 'to': until}) }}">Download CSV</a><button type="button" class="btn" onclick="print()">Print</button></div></div>
-<form class="filters" method="get">
-<div><label for="pr-from">From</label><input type="date" id="pr-from" name="from" value="{{ since }}"></div>
-<div><label for="pr-to">To</label><input type="date" id="pr-to" name="to" value="{{ until }}"></div>
-<button class="btn">Show</button></form>
+{% set rt_tab, rt_start, rt_end, rt_preset, rt_presets = 'purchases', since, until, preset, presets %}{% include "pos/_report_tabs.html" %}
 <div class="grid g4">
 <div class="card kpi"><div class="lbl">Orders</div><div class="val">{{ r.totals.orders }}</div><div class="note">{{ r.totals.cancelled }} cancelled</div></div>
 <div class="card kpi"><div class="lbl">Ordered (incl. {{ tl.tax }})</div><div class="val">{{ r.totals.amount|money }}</div><div class="note">all orders in the period</div></div>

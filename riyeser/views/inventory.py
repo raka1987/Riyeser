@@ -374,9 +374,19 @@ def ledger(iid):
                            locations=locs, loc=loc, start=a.get("start") or "", end=a.get("end") or "")
 
 
-@bp.route("/<int:iid>/adjust", methods=["POST"])
-@guarded
+@bp.route("/<int:iid>/adjust", methods=["GET", "POST"])
 def adjust(iid):
+    """Adjust stock (POS back office, 8 Dec 2026: Stock → Adjust opens over the list). GET shows the form."""
+    if request.method == "POST":
+        return _adjust(iid)
+    db = get_db()
+    item = db.execute("SELECT * FROM items WHERE id=?", (iid,)).fetchone() or abort(404)
+    from ..stock_ledger import ADJUST_REASONS
+    return render_template("inventory/adjust.html", item=item, reasons=ADJUST_REASONS, **lookups(db))
+
+
+@guarded
+def _adjust(iid):
     f = request.form
     qty = opt_float(f.get("qty"))
     if not qty:
@@ -387,9 +397,76 @@ def adjust(iid):
     why = f.get("reason") if f.get("reason") in ADJUST_REASONS else None   # 9 Dec 2026: a reason, as the ledger shows it
     memo = (f.get("memo") or "").strip()
     memo = f"{why}: {memo}" if why and memo else (why or memo or "Inventory adjustment")
-    stock_adjust(get_db(), iid, f["date"], qty, cost, memo, account_id=opt_int(f.get("account_id")))
+    stock_adjust(get_db(), iid, f.get("date") or _today(get_db()), qty, cost, memo, account_id=opt_int(f.get("account_id")))
     flash("Stock adjusted.", "ok")
+    if f.get("back") == "stock":
+        return redirect(url_for("inventory.stock"))
     return redirect(url_for("inventory.view", iid=iid))
+
+
+# ---------------------------------------------------------------- Stock (POS back office, 8 Dec 2026)
+# From the reference POS: one stock list with two tabs, Stock levels and Movement history. Riyeser keeps its low stock
+# filter, per-product history and Order. Products (the catalogue) stays on inventory.index.
+def stock_spec(categories, admin=True):
+    from ..listing import ListSpec, Col, Choice
+    cols = [Col("sku", "SKU", "code"), Col("name", "Name"), Col("category", "Category"),
+            Col("qty_on_hand", "On hand", "num"), Col("reorder_level", "Reorder at", "num")]
+    if admin:
+        cols += [Col("avg_cost", "Avg cost", "num"), Col("value", "Value", "num")]
+    return ListSpec("stock", cols, sort="name", search=("sku", "name", "category", "barcodes"),
+        search_hint="SKU, name or barcode", tiebreak="sku", noun="stocked items", choices=[
+            Choice("cat", "Category", [(c, c) for c in categories] + [("-", "(No category)")],
+                   where=lambda v, t: (" AND COALESCE(category,'')=''", []) if v == "-" else (" AND category=?", [v])),
+            Choice("lvl", "Stock", [("low", "Low stock"), ("out", "Out of stock"), ("in", "In stock")],
+                   where={"low": (" AND reorder_level>0 AND qty_on_hand<=reorder_level", []),
+                          "out": (" AND qty_on_hand<=0", []), "in": (" AND qty_on_hand>0", [])})])
+
+
+@bp.route("/stock")
+def stock():
+    db = get_db()
+    from ..listing import from_request
+    from ..product_admin import sees_admin_fields as admin
+    tab = "moves" if request.args.get("tab") == "moves" else "levels"
+    counts = db.execute("SELECT COUNT(*) n, SUM(reorder_level>0 AND qty_on_hand<=reorder_level) low,"
+                        " SUM(qty_on_hand<=0) out_, SUM(qty_on_hand*avg_cost) value FROM items"
+                        " WHERE is_inventoried=1 AND active=1").fetchone()
+    ctx = dict(tab=tab, counts=counts, admin=admin())
+    if tab == "levels":
+        cats = [r[0] for r in db.execute("SELECT DISTINCT category FROM items WHERE is_inventoried=1 AND active=1"
+                                         " AND COALESCE(category,'')<>'' ORDER BY category COLLATE NOCASE")]
+        lst = from_request(stock_spec(cats, admin()))
+        rows = lst.fetch(db, "SELECT *, qty_on_hand*avg_cost value FROM items WHERE is_inventoried=1 AND active=1")
+        ctx.update(lst=lst, rows=rows)
+    else:
+        ctx.update(_movements(db))
+    return render_template("inventory/stock.html", **ctx)
+
+
+def _movements(db, limit=300):
+    """Every product's stock movements, newest first, by kind, dates and search (the reference POS's Movement history)."""
+    from .. import stock_ledger as SL
+    a = request.args
+    kind = a.get("kind") if a.get("kind") in SL.KINDS else ""
+    q, start, end = (a.get("q") or "").strip(), a.get("from") or "", a.get("to") or ""
+    sql, args = ("SELECT m.*, i.name, i.sku FROM stock_movements m JOIN items i ON i.id=m.item_id WHERE 1=1", [])
+    if start:
+        sql += " AND m.date>=?"; args.append(start)
+    if end:
+        sql += " AND m.date<=?"; args.append(end)
+    if q:
+        sql += " AND (i.name LIKE ? OR i.sku LIKE ? OR COALESCE(m.memo,'') LIKE ?)"; args += [f"%{q}%"] * 3
+    who = SL._who(db)
+    out = []
+    for m in db.execute(sql + " ORDER BY m.date DESC, m.id DESC LIMIT 3000", args):
+        k = SL.kind_of(m)
+        if kind and k != kind:
+            continue
+        out.append(dict(date=m["date"], name=m["name"], sku=m["sku"], item_id=m["item_id"], kind=k,
+                        kind_name=SL.KINDS[k], qty=m["qty"], memo=m["memo"] or "", who=who(m)))
+        if len(out) >= limit:
+            break
+    return dict(moves=out, kinds=SL.KINDS, kind=kind, q=q, start=start, end=end, limit=limit)
 
 
 @bp.route("/count", methods=["GET", "POST"])

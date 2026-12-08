@@ -101,7 +101,7 @@ def purchases():
     keep = {k: v for k, v in (("supplier", sup), ("q", q), ("from", since), ("to", until)) if v}   # kept by the tabs
     return render_template("pos/purchases.html", rows=rows, st=st, sup=sup, q=q, since=since, until=until, keep=keep,
                            suppliers=_suppliers(db), counts=counts, statuses=STATUSES, label=STATUS_LABEL,
-                           badge=BADGE, today=today, can_edit=_can(perms.EDIT))
+                           badge=BADGE, today=today, can_edit=_can(perms.EDIT), can_cancel=_can(perms.FULL))
 
 
 # ------------------------------------------------------------------ new / edit
@@ -120,6 +120,13 @@ def purchase_edit(doc_id=None):
             return redirect(url_for("pos.purchase_view", doc_id=doc_id))
         lines = db.execute("SELECT * FROM document_lines WHERE document_id=? ORDER BY id", (doc_id,)).fetchall()
     pre_sup = opt_int(request.args.get("supplier"))
+    pre_item = opt_int(request.args.get("item")) if not doc_id else None   # Stock → Order: this product on line 1
+    if pre_item:
+        it = db.execute("SELECT * FROM items WHERE id=?", (pre_item,)).fetchone()
+        if it:
+            want = max((it["reorder_level"] or 0) - (it["qty_on_hand"] or 0), 0) or 1
+            lines = [dict(item_id=it["id"], qty=want, unit_price=it["buy_price"], tax_code_id=it["purchase_tax_code_id"])]
+            pre_sup = pre_sup or it["supplier_id"]
     return render_template("pos/purchase_edit.html", po=po, lines=lines, suppliers=_suppliers(db),
                            products=_products(db), tax_codes=_tax_codes(db), pre_sup=pre_sup,
                            today=date.today().isoformat())
@@ -206,10 +213,20 @@ def purchase_mark_ordered(doc_id):
     return redirect(url_for("pos.purchase_view", doc_id=doc_id))
 
 
-@bp.route("/purchases/<int:doc_id>/cancel", methods=["POST"])
-@guarded
+@bp.route("/purchases/<int:doc_id>/cancel", methods=["GET", "POST"])
 def purchase_cancel(doc_id):
+    """GET: the "Cancel this order?" page that opens over the list (POS back office, 8 Dec 2026)."""
+    if request.method == "POST":
+        return _cancel(doc_id)
+    po = _po(get_db(), doc_id)
+    return render_template("pos/purchase_cancel.html", po=po, can_cancel=_can(perms.FULL), label=STATUS_LABEL)
+
+
+@guarded
+def _cancel(doc_id):
     db = get_db()
+    if not _can(perms.FULL):
+        raise PostingError("Your user can't cancel purchase orders. Ask an administrator.")
     po = _po(db, doc_id)
     if po["state"] not in ("draft", "ordered"):
         raise PostingError(f"Goods have been received on {po['number']}, so it can't be cancelled. "
@@ -355,21 +372,30 @@ def report_data(db, since, until):
     return dict(by_status=by_status, totals=totals, by_supplier=by_supplier, by_product=by_product, by_month=by_month)
 
 
-def _period():
-    today = date.today()
-    since = request.args.get("from") or (today - timedelta(days=89)).isoformat()
-    until = request.args.get("to") or today.isoformat()
-    if since > until:
-        since, until = until, since
-    return since, until
+def _period(with_key=False):
+    """The report's dates: ?from=&to= (its CSV links), else Reports' shared range (?p= or ?start=&end=, This month)."""
+    a = request.args
+    if a.get("from") or a.get("to"):
+        today = date.today()
+        since = a.get("from") or (today - timedelta(days=89)).isoformat()
+        until = a.get("to") or today.isoformat()
+        if since > until:
+            since, until = until, since
+        key = "custom"
+    else:
+        from .pos_reports import chosen_period
+        from .pos_more_reports import _default
+        since, until, key = chosen_period(get_db(), _default(a))
+    return (since, until, key) if with_key else (since, until)
 
 
 @bp.route("/purchases/report")
 def purchase_report():
     db = get_db()
-    since, until = _period()
+    since, until, key = _period(with_key=True)
+    from .pos_reports import PRESETS
     return render_template("pos/purchases_report.html", r=report_data(db, since, until), since=since, until=until,
-                           statuses=STATUSES, badge=BADGE)
+                           statuses=STATUSES, badge=BADGE, preset=key, presets=PRESETS)
 
 
 @bp.route("/purchases/report/<kind>.csv")

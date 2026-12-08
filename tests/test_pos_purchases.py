@@ -74,7 +74,8 @@ def _new_po(c, ids, action="ordered", lines=None, **extra):
 def test_menu_has_purchases_and_pages_stay_in_the_back_office(app):
     c = _login(app)
     page = c.get("/pos/purchases").get_data(as_text=True)
-    assert 'data-sec="Purchases"' in page and "Purchase orders" in page and "Purchases report" in page
+    assert 'data-sec="Purchases"' in page and "Purchase orders" in page
+    assert "/pos/purchases/report" in c.get("/pos/reports").get_data(as_text=True)   # Reports → Purchases tab
     assert 'href="/pos/purchases/new"' in page and 'href="/cards/supplier"' in page
     assert 'class="tnav"' not in page   # the back office, never the till
 

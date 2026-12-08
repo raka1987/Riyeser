@@ -1,0 +1,16 @@
+{# Reports as one page (POS back office, 8 Dec 2026, the reference POS's workflow): tabs Sales · Trends · Products ·
+   Inventory · Purchases and one date range for all of them. Set before including: rt_tab, rt_start, rt_end, rt_preset.
+   The dates travel in the address (p, or start and end), so switching tabs keeps them and a bookmark does too. #}
+{% set RT = [('sales', 'Sales', 'pos.reports'), ('trends', 'Trends', 'pos.trends_report'), ('products', 'Products', 'pos.products_report'),
+             ('inventory', 'Inventory', 'pos.stock_value_report'), ('purchases', 'Purchases', 'pos.purchase_report')] %}
+{% set rt_q = {'p': rt_preset} if rt_preset and rt_preset != 'custom' else {'p': 'custom', 'start': rt_start, 'end': rt_end} %}
+{% set rt_ep = (RT|selectattr(0, 'equalto', rt_tab)|first)[2] %}
+<nav class="tabs noprint np rt-tabs" aria-label="Reports">{% for k, name, e in RT %}<a href="{{ url_for(e, **rt_q) }}" class="{{ 'on' if rt_tab == k }}"{% if rt_tab == k %} aria-current="page"{% endif %}>{{ name }}</a>{% endfor %}</nav>
+<div class="card noprint np rt-dates" style="display:flex;flex-direction:column;gap:12px;padding:18px 20px">
+  <nav class="pills rt-pills" aria-label="Dates" style="display:flex;flex-wrap:wrap;gap:8px">{% for k, name in rt_presets %}<a class="btn sm{{ ' pri' if rt_preset == k }}" style="border-radius:999px" href="{{ url_for(rt_ep, p=k) }}">{{ name }}</a>{% endfor %}</nav>
+  <form method="get" action="{{ url_for(rt_ep) }}" style="display:flex;gap:10px;align-items:end;flex-wrap:wrap"><input type="hidden" name="p" value="custom">
+    <label style="display:flex;flex-direction:column;gap:4px">From <input type="date" name="start" value="{{ rt_start }}" required></label>
+    <label style="display:flex;flex-direction:column;gap:4px">To <input type="date" name="end" value="{{ rt_end }}" required></label>
+    <button class="btn sm">Show</button>
+    <span class="muted" style="font-size:13px">{% if rt_tab == 'inventory' %}Stock value and levels are as they are now; movements and stocktakes use these dates.{% else %}One date range for every tab.{% endif %}</span></form>
+</div>

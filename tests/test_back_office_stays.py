@@ -29,7 +29,7 @@ def test_back_office_menu_has_no_way_to_the_till_but_open_pos(pos_app):
 def test_all_sales_and_receipts_open_in_the_back_office(pos_app):
     c = login(pos_app)
     page = c.get("/pos/sales/list").get_data(as_text=True)
-    assert "<h1>All sales</h1>" in page and 'class="tnav"' not in page
+    assert "<h1>Sales</h1>" in page and 'class="tnav"' not in page
     m = re.search(r'href="(/pos/receipt/(\d+)/office)"', page)
     if m:
         r = c.get(m.group(1)).get_data(as_text=True)

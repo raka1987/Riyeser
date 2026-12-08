@@ -40,7 +40,7 @@ def test_todays_sales_opens_in_the_back_office_with_the_same_figures_as_the_z_re
     s, c = shop, shop["admin"]
     a_week_of_trade(s)
     # the menu's "Today's sales" and the Today screen's card open the report, not the till
-    menu = c.get("/pos/reports").get_data(as_text=True)
+    menu = c.get("/today").get_data(as_text=True)
     assert re.search(r'href="/pos/sales-report"[^>]*>Today&#39;s sales<|href="/pos/sales-report"[^>]*>Today\'s sales<', menu)
     r = c.get("/pos/sales-report")
     html = r.get_data(as_text=True)
@@ -177,7 +177,7 @@ def test_the_promotions_report_matches_what_the_till_recorded(shop):
     # and on Today's sales
     assert "Promotions today" in c.get("/pos/sales-report").get_data(as_text=True)
     # in the Reports menu
-    assert 'href="/pos/reports/promotions"' in c.get("/pos/reports").get_data(as_text=True)
+    assert 'href="/pos/reports/promotions?' in c.get("/pos/reports").get_data(as_text=True)
     books_ok(s)
 
 

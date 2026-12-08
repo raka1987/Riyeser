@@ -29,7 +29,7 @@
 {% set q = dict(start=start, end=end, p='custom', **f) %}
 <div class="ins">
   <div class="head"><div><h1>{{ rep.title }}</h1><p class="sub">{{ label }} · {{ company.name }}{% if not admin %} · the rows behind the Today screen{% endif %}</p></div>
-    <div class="actions noprint"><a class="btn sm pri" href="{{ csv_url }}" data-csv>Download CSV</a><button type="button" class="btn sm" onclick="print()">Print</button>{% if admin %}<a class="btn sm" href="{{ url_for('pos.reports', start=start, end=end, p='custom') }}">Sales reports</a>{% else %}<a class="btn sm" href="{{ url_for('pos.sales', date=start) }}">Back to Today</a>{% endif %}<a class="btn sm" href="{{ url_for('help.index') }}#pos-reports">Help</a></div></div>
+    <div class="actions noprint"><a class="btn sm pri" href="{{ csv_url }}" data-csv>Download CSV</a><button type="button" class="btn sm" onclick="print()">Print</button>{% if admin %}<a class="btn sm" href="{{ url_for('pos.reports', start=start, end=end, p='custom') }}">Sales reports</a>{% else %}<a class="btn sm" href="{{ url_for('pos.reports', p='custom', start=start, end=end) }}">Back to Reports</a>{% endif %}<a class="btn sm" href="{{ url_for('help.index') }}#pos-reports">Help</a></div></div>
 
   {% if admin and kind not in ('sales', 'items') %}<div class="card noprint" style="display:flex;flex-direction:column;gap:10px;padding:14px 18px">
     <div class="grp"><span>Sales</span>{% for k in sales_kinds %}<nav class="pills" style="display:inline-flex"><a href="{{ links[k] }}" class="{{ 'on' if k == kind }}">{{ kinds[k][0] }}</a></nav>{% endfor %}</div>

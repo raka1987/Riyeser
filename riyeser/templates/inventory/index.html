@@ -1,16 +1,21 @@
 {% extends "base.html" %}{% block title %}Items{% endblock %}
 {% import "_list.html" as ls %}
 {% block content %}
-{% if product.stock_here %}<div class="head"><div><h1>Stock Items</h1><p class="sub">{% if admin %}Inventory value (average cost){{ " of the items shown" if lst.filtered }}: <b>{{ value|money }}</b>{% else %}Your stock items. Costs and values are for administrators.{% endif %}</p></div>
+{% set pos_list = product.key == 'pos' %}
+{% if pos_list %}{# POS back office, 8 Dec 2026 (the reference POS's workflow): the catalogue with Category and Status
+   filters; Edit opens over the list (riyeser/overlay.py). Quantities, Adjust and History are on Inventory → Stock. #}
+<div class="head"><div><h1>Products</h1><p class="sub">{{ lst.total }} product{{ '' if lst.total == 1 else 's' }}{% if admin %} · stock value (average cost){{ " of those shown" if lst.filtered }}: <b>{{ value|money }}</b>{% endif %}</p></div>
+<div class="actions"><a class="btn pri" href="{{ url_for('inventory.edit') }}" data-dialog>+ New product</a>{% if admin %}<a class="btn" href="{{ url_for('inventory.import_products') }}">Import</a><a class="btn" href="{{ url_for('inventory.export_products') }}">Export</a>{% endif %}<a class="btn" href="{{ url_for('inventory.labels') }}">Print labels</a><a class="btn" href="{{ url_for('inventory.stock') }}">Stock</a></div></div>
+{% elif product.stock_here %}<div class="head"><div><h1>Stock Items</h1><p class="sub">{% if admin %}Inventory value (average cost){{ " of the items shown" if lst.filtered }}: <b>{{ value|money }}</b>{% else %}Your stock items. Costs and values are for administrators.{% endif %}</p></div>
 <div class="actions"><a class="btn pri" href="{{ url_for('inventory.edit') }}">+ New item</a><a class="btn" href="{{ url_for('inventory.count') }}">Stocktake</a>{% if admin %}<a class="btn" href="{{ url_for('inventory.import_products') }}">Import</a><a class="btn" href="{{ url_for('inventory.export_products') }}">Export</a>{% endif %}<a class="btn" href="{{ url_for('inventory.labels') }}">Print labels</a>
 {% if product.key != 'pos' %}<a class="btn" href="{{ url_for('reports.show', name='inventory_valuation') }}">Valuation report</a>{% endif %}</div></div>
 {% else %}<div class="head"><div><h1>Products</h1><p class="sub">The products and services you sell. They're shared with every Riyeser app on this company file.</p></div>
 <div class="actions"><a class="btn pri" href="{{ url_for('inventory.edit') }}">+ New item</a>{% if admin %}<a class="btn" href="{{ url_for('inventory.import_products') }}">Import</a><a class="btn" href="{{ url_for('inventory.export_products') }}">Export</a>{% endif %}<a class="btn" href="{{ url_for('inventory.labels') }}">Print labels</a></div></div>{% endif %}
 {{ ls.bar(lst) }}
-<div class="tbl"><table><tr>{{ ls.th(lst, 'sku') }}{{ ls.th(lst, 'name') }}{{ ls.th(lst, 'category') }}{{ ls.th(lst, 'type') }}{{ ls.th(lst, 'qty_on_hand', cls='n') }}{% if admin %}{{ ls.th(lst, 'avg_cost', cls='n') }}{% endif %}{{ ls.th(lst, 'sell_price', cls='n') }}{% if admin %}{{ ls.th(lst, 'value', cls='n') }}{% endif %}</tr>
+<div class="tbl"><table><tr>{{ ls.th(lst, 'sku') }}{{ ls.th(lst, 'name') }}{{ ls.th(lst, 'category') }}{{ ls.th(lst, 'type') }}{{ ls.th(lst, 'qty_on_hand', cls='n') }}{% if admin %}{{ ls.th(lst, 'avg_cost', cls='n') }}{% endif %}{{ ls.th(lst, 'sell_price', cls='n') }}{% if admin %}{{ ls.th(lst, 'value', cls='n') }}{% endif %}{% if pos_list %}<th>Status</th><th></th>{% endif %}</tr>
 {% for i in rows %}<tr class="click {{ 'muted' if not i.active }}" data-href="{{ url_for('inventory.view', iid=i.id) }}"><td><b>{{ i.sku }}</b></td><td>{{ i.name }}</td><td>{{ i.category or '' }}</td>
 <td>{{ 'Stock' if i.is_inventoried else 'Non-stock' }}{% if i.is_inventoried and i.qty_on_hand <= i.reorder_level %} <span class="badge over">reorder</span>{% endif %}</td>
 <td class="n">{{ '%g'|format(i.qty_on_hand) if i.is_inventoried else '' }}</td>{% if admin %}<td class="n">{{ i.avg_cost|money if i.is_inventoried }}</td>{% endif %}<td class="n">{{ i.sell_price|money }}</td>
-{% if admin %}<td class="n">{{ (i.qty_on_hand*i.avg_cost)|money if i.is_inventoried }}</td>{% endif %}</tr>{% else %}<tr><td colspan="8" class="muted">{{ 'Nothing matches these filters.' if lst.filtered else 'No items.' }}</td></tr>{% endfor %}</table></div>
+{% if admin %}<td class="n">{{ (i.qty_on_hand*i.avg_cost)|money if i.is_inventoried }}</td>{% endif %}{% if pos_list %}<td>{% if i.active %}<span class="badge paid">Active</span>{% else %}<span class="badge">Inactive</span>{% endif %}</td><td><span class="row-acts"><a class="btn sm" href="{{ url_for('inventory.edit', iid=i.id) }}" data-dialog>Edit</a></span></td>{% endif %}</tr>{% else %}<tr><td colspan="10" class="muted">{{ 'Nothing matches these filters.' if lst.filtered else 'No items.' }}</td></tr>{% endfor %}</table></div>
 {{ ls.pager(lst) }}
 {% endblock %}

@@ -291,6 +291,8 @@ def create_app(test_config=None):
     from .views import handoff
     app.register_blueprint(handoff.bp)   # the Bookings tab: Convert to Sale from Riyeser Bookings
     app.register_blueprint(links.bp)
+    from . import overlay
+    overlay.init_app(app)   # back-office dialogs: View, Edit, Receive… open over the list
     app.register_blueprint(help.bp)
     from .views import branding as branding_view
     from .views import doc_design as _doc_design_view  # noqa: F401 - Settings, Document design (routes on branding's bp)

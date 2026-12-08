@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Void {{ s.number }}{% endblock %}
+{% block content %}
+{# Void a sale from the back office's Sales list (POS back office, 8 Dec 2026). The same rules as the till's Void
+   (views/pos.py void and office_void_blocked): a reason every time, managers approve their own, staff ask a manager. #}
+<div class="head"><div><h1>Void sale {{ s.number }}?</h1><p class="muted">{{ s.date }} {{ s.created_at[11:16] }} · {{ s.cname }} · {{ s.total|money }}</p></div></div>
+{% if why %}
+<div class="card"><p>{{ why }}</p><p><a class="btn" href="{{ url_for('pos.sales_office') }}" data-dialog-close>Close</a></p></div>
+{% else %}
+<form method="post" action="{{ url_for('pos.void', sid=s.id) }}" class="card">
+  <input type="hidden" name="back" value="office">
+  <p>Voiding puts the stock back and takes the sale out of the takings. It can't be undone. It goes in the Audit log.</p>
+  <label for="vr">Reason</label>
+  <select id="vr" name="reason" required>{% for r in reasons %}<option value="{{ r if r != 'Other' else '' }}"{{ ' data-other' if r == 'Other' }}>{{ r }}</option>{% endfor %}</select>
+  <div id="vo" hidden style="margin-top:10px"><label for="vot">Say what the reason is</label><input id="vot" maxlength="100"></div>
+  <div class="actions" style="margin-top:16px;display:flex;gap:8px;justify-content:flex-end">
+    <a class="btn" href="{{ url_for('pos.sales_office') }}" data-dialog-close>Cancel</a>
+    <button class="btn danger" type="submit">Void sale</button></div>
+</form>
+<script>{
+  const sel = document.getElementById('vr'), box = document.getElementById('vo'), txt = document.getElementById('vot');
+  const other = () => sel.selectedOptions[0].hasAttribute('data-other');
+  sel.addEventListener('change', () => { box.hidden = !other(); });
+  sel.form.addEventListener('submit', () => { if (other()) sel.selectedOptions[0].value = 'Other: ' + txt.value.trim(); });
+}</script>
+{% endif %}
+{% endblock %}

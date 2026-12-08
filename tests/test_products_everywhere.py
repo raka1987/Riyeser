@@ -42,7 +42,7 @@ def test_pos_still_has_its_stock_screens(tmp_path, monkeypatch):
     monkeypatch.setenv("RIYESER_APP_EDITION", "pos")
     app, c = _client(tmp_path)
     page = c.get("/inventory/").get_data(as_text=True)
-    assert "Stock Items" in page and "Stocktake" in page
+    assert "Products" in page and "Stocktake" in page and "/inventory/stock" in page
 
 
 def test_new_product_from_an_item_list_comes_back_to_it(tmp_path, monkeypatch):

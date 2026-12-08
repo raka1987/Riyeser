@@ -1,0 +1,26 @@
+{% extends "base.html" %}{% block title %}Adjust {{ item.sku }}{% endblock %}
+{% from "_macros.html" import account_select %}
+{% block content %}
+{# Stock → Adjust (POS back office, 8 Dec 2026): opens over the Stock list. Posts to inventory.adjust, as the product
+   page's Adjust stock form does; the same reasons, the stock ledger and the Audit log. #}
+<div class="head"><div><h1>Adjust stock: {{ item.name }}</h1><p class="muted">{{ item.sku }} · on hand <b id="adj-now">{{ '%g'|format(item.qty_on_hand) }}</b></p></div></div>
+{% if not item.is_inventoried %}
+<div class="card"><p>Stock isn't counted for this product. Turn on counting on its product page first.</p></div>
+{% else %}
+<form method="post" action="{{ url_for('inventory.adjust', iid=item.id) }}" class="card fields">
+  <input type="hidden" name="back" value="stock">
+  <div><label for="adj-q">Change (+ to add, − to take away)</label><input id="adj-q" name="qty" inputmode="decimal" required placeholder="e.g. 10 or -2" autofocus></div>
+  <div><label for="adj-why">Reason</label><select id="adj-why" name="reason" required><option value="">Choose…</option>{% for r in reasons %}<option>{{ r }}</option>{% endfor %}</select></div>
+  <div><label for="adj-d">Date</label><input id="adj-d" type="date" name="date" value="{{ today() }}"></div>
+  {% if sees_admin_fields() %}<div><label for="adj-c">Unit cost (for increases)</label><input id="adj-c" name="unit_cost" placeholder="{{ item.avg_cost|cents }}"></div>
+  <div><label>Adjustment account</label>{{ account_select('account_id', accounts) }}</div>{% endif %}
+  <div><label for="adj-m">Note</label><input id="adj-m" name="memo" placeholder="Optional"></div>
+  <p class="muted" style="grid-column:1/-1;margin:4px 0 0">New on hand: <b id="adj-new">{{ '%g'|format(item.qty_on_hand) }}</b>. It goes in the stock ledger and the Audit log. To set an exact count, use a <a href="{{ url_for('inventory.count') }}">stocktake</a>.</p>
+  <div style="grid-column:1/-1;display:flex;gap:8px;justify-content:flex-end"><a class="btn" href="{{ url_for('inventory.stock') }}" data-dialog-close>Cancel</a><button class="btn pri">Save adjustment</button></div>
+</form>
+<script>{
+  const q = document.getElementById('adj-q'), out = document.getElementById('adj-new'), now = {{ item.qty_on_hand|float }};
+  q.addEventListener('input', () => { const v = parseFloat(q.value); out.textContent = isNaN(v) ? now : +(now + v).toFixed(4); });
+}</script>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Today{% endblock %}
+{% block content %}
+{# The POS back office's Today page (owner, 8 Dec 2026, the reference POS's workflow): Today's performance, Selected
+   period, Inventory health and Operations (views/pos_dashboard.py). Open POS is the only way from here to the till. #}
+<style>
+.pdb .sec{font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin:22px 0 10px;font-weight:600}
+.pdb .bar-row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:22px 0 10px}
+.pdb .bar-row .sec{margin:0}.pdb .rng{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.pdb .rng .btn{border-radius:999px}
+.pdb .chart{display:flex;align-items:flex-end;gap:3px;height:130px;margin-top:6px}
+.pdb .chart span{flex:1;min-width:2px;background:var(--brand);opacity:.85;border-radius:3px 3px 0 0}
+.pdb .chart span:hover{opacity:1}
+.pdb ul.ls{list-style:none;padding:0;margin:0}.pdb ul.ls li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.pdb ul.ls li:last-child{border:0}.pdb ul.ls b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.pdb .up{color:var(--ok,#15803d)}.pdb .down{color:var(--err)}
+.pdb .kpi a{color:inherit;text-decoration:none}.pdb .kpi a:hover .val{color:var(--brand)}
+.pdb .custom{display:flex;gap:6px;align-items:center}.pdb .custom input{max-width:150px}
+</style>
+<div class="pdb">
+<div class="head"><div><h1>Today</h1><p class="sub">{{ today_label }} · {{ user.full_name or user.username }}</p></div>
+  <div class="actions">{% if sales_report_ok() %}<a class="btn" href="{{ url_for('pos.sales_report') }}">Today's sales</a>{% endif %}{% if can('sales') %}<a class="btn pri" href="{{ url_for('pos.register', me=1) }}">Open POS</a>{% endif %}</div></div>
+
+<div class="sec">Today's performance</div>
+<div class="grid g4">
+  <div class="card kpi"><div class="lbl">Net sales</div><div class="val">{{ now.net|money }}</div><div class="note">{{ now.count }} sale{{ '' if now.count == 1 else 's' }}{% if change is not none %} · <span class="{{ 'up' if change >= 0 else 'down' }}">{{ '%+d'|format(change) }}%</span> on last week's {{ last.net|money }}{% endif %}</div></div>
+  <div class="card kpi"><div class="lbl">Average sale</div><div class="val">{{ now.average|money }}</div><div class="note">{% if busiest %}Busiest hour: {{ busiest|int }}:00–{{ (busiest|int) + 1 }}:00{% else %}No sales yet today{% endif %}</div></div>
+  <div class="card kpi"><div class="lbl">Refunds &amp; voids</div><div class="val">{{ (now.refund_total + now.void_total)|money }}</div><div class="note">{{ now.refunds }} refund{{ '' if now.refunds == 1 else 's' }} · {{ now.voids }} void{{ '' if now.voids == 1 else 's' }}</div></div>
+  <div class="card kpi"><div class="lbl">Cash in drawers</div><div class="val">{{ drawers|money }}</div><div class="note">{{ open_tills }} till{{ '' if open_tills == 1 else 's' }} open · expected, with the float</div></div>
+</div>
+
+<div class="bar-row"><div class="sec">Selected period · {{ period }}</div>
+  <form class="rng" method="get">{% for k, name in ranges %}<a class="btn sm{{ ' pri' if rng == k }}" href="{{ url_for('core.today', range=k) }}">{{ name }}</a>{% endfor %}
+    <span class="custom"><input type="hidden" name="range" value="custom"><input type="date" name="start" value="{{ start }}" aria-label="From"><input type="date" name="end" value="{{ end }}" aria-label="To"><button class="btn sm{{ ' pri' if rng == 'custom' }}">Show</button></span></form></div>
+<div class="grid g3">
+  <div class="card"><h3>Sales by day</h3>
+    <div class="chart" role="img" aria-label="Sales by day, {{ period }}">{% for x in days %}<span style="height:{{ [x.net / day_max * 100, 1 if x.net else 0]|max }}%" title="{{ x.label }}: {{ x.net|money }} · {{ x.count }} sale{{ '' if x.count == 1 else 's' }}"></span>{% endfor %}</div>
+    <p class="muted" style="margin:8px 0 0">{{ fig.totals.net|money }} net · {{ fig.totals.count }} sales · average {{ fig.totals.average|money }}</p></div>
+  <div class="card"><h3>Top products</h3>{% if top %}<ul class="ls">{% for p in top %}<li><span>{{ p.name }}</span><b>{{ '%g'|format(p.net_qty if p.net_qty is defined else p.qty) }} sold · {{ p.net|money }}</b></li>{% endfor %}</ul>{% else %}<p class="muted">No sales in these dates.</p>{% endif %}</div>
+  <div class="card"><h3>How people paid</h3>{% if methods %}<ul class="ls">{% for m in methods %}<li><span>{{ m.name }}</span><b>{{ m.net|money }}</b></li>{% endfor %}</ul>{% else %}<p class="muted">No payments in these dates.</p>{% endif %}</div>
+</div>
+{% if user and user.role == 'admin' %}<p class="muted" style="margin-top:-4px"><a href="{{ url_for('pos.reports', p='custom', start=start, end=end) }}">Full reports for these dates →</a></p>{% endif %}
+
+<div class="grid g2" style="margin-top:22px">
+  <div class="card"><h3 style="display:flex;justify-content:space-between">Inventory health <a href="{{ url_for('inventory.stock') }}" style="font-size:14px">Stock list →</a></h3>
+    <div class="grid g3" style="margin:0">
+      <div class="card kpi"><a href="{{ url_for('inventory.stock', lvl='low') }}"><div class="lbl">Low stock</div><div class="val">{{ inv.low or 0 }}</div><div class="note">at or below reorder level</div></a></div>
+      <div class="card kpi"><a href="{{ url_for('inventory.stock', lvl='out') }}"><div class="lbl">Out of stock</div><div class="val">{{ inv.out_ or 0 }}</div><div class="note">{{ out_names|join(', ') or 'none' }}</div></a></div>
+      <div class="card kpi"><a href="{{ url_for('inventory.stock') }}"><div class="lbl">Stock value</div><div class="val">{% if sees_admin_fields() %}{{ inv.value|money }}{% else %}{{ inv.n }}{% endif %}</div><div class="note">{{ 'at average cost' if sees_admin_fields() else 'stocked products' }}</div></a></div>
+    </div></div>
+  <div class="card"><h3>Operations</h3><ul class="ls">
+    {% if can('purchases') %}<li><a href="{{ url_for('pos.purchases') }}">Purchase orders to receive</a><b>{{ to_receive }}{% if late %} · <span class="down">{{ late }} late</span>{% endif %}</b></li>{% endif %}
+    {% if can('stock') %}<li><a href="{{ url_for('inventory.stocktakes') }}">Stocktakes waiting for approval</a><b>{{ stocktakes }}</b></li>{% endif %}
+    <li><span>Open orders on the till (tables, kitchen)</span><b>{{ open_orders }}</b></li>
+    <li><span>Card payments to check</span><b>{{ card_checks }}</b></li>
+    {% if can('setup') %}<li><a href="{{ url_for('backups.index') }}">Last backup</a><b>{{ backup.strftime('%d %b %Y %H:%M') if backup else 'none yet' }}</b></li>{% endif %}
+  </ul></div>
+</div>
+</div>
+{% endblock %}

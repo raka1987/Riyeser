@@ -1812,14 +1812,42 @@ def receipt_office(sid):
     db = get_db()
     s = _sale(db, sid)
     refunded = db.execute("SELECT COALESCE(SUM(amount),0) FROM pos_refunds WHERE sale_id=?", (sid,)).fetchone()[0]
-    return render_template("pos/receipt_office.html", s=s, refunded=refunded)
+    return render_template("pos/receipt_office.html", s=s, refunded=refunded, void_why=office_void_blocked(db, s))
+
+
+def office_void_blocked(db, s, refunded=None):
+    """Why this sale can't be voided from the back office, or None. The same rules as the till's Void (void(), above):
+    a reason every time; only someone who approves their own (owner, manager) voids here; staff ask a manager."""
+    if s["voided"]:
+        return "This sale is already voided."
+    if refunded if refunded is not None else \
+            db.execute("SELECT 1 FROM pos_refunds WHERE sale_id=?", (s["id"],)).fetchone():
+        return "Part of this sale was refunded, so it can't be voided. Refund the rest on the till."
+    if db.execute("SELECT 1 FROM pos_terminal_txns WHERE sale_id=? AND kind='payment' AND status='approved'",
+                  (s["id"],)).fetchone():
+        return "This sale was paid on the card machine. Use Refund on the till, so the money goes back to the card."
+    if not self_approves():
+        return "Ask a manager to void this sale."
+    return None
+
+
+@bp.route("/sale/<int:sid>/void/office")
+def void_office(sid):
+    """Void a sale from the back office's Sales list (POS back office, 8 Dec 2026): opens over the list."""
+    db = get_db()
+    s = _sale(db, sid)
+    return render_template("pos/void_office.html", s=s, why=office_void_blocked(db, s), reasons=REASONS["void"])
 
 
 def _sales_list(db):
     from ..listing import ListSpec, Col, Choice, from_request
     tills = _tills(db)
     choices = [Choice("method", "Paid by", list(METHOD_LABELS.items())),
-               Choice("st", "Status", [("sold", "Sold"), ("refunded", "Part or all refunded"), ("voided", "Voided")],
+               Choice("cust", "Customer", [(str(r["id"]), r["name"]) for r in db.execute(
+                   "SELECT DISTINCT c.id, c.name FROM pos_sales p JOIN documents d ON d.id=p.document_id"
+                   " JOIN contacts c ON c.id=d.contact_id ORDER BY c.name LIMIT 500")], col="contact_id",
+                      all_label="All customers"),
+               Choice("st", "Status", [("sold", "Paid"), ("refunded", "Part or all refunded"), ("voided", "Voided")],
                       where={"sold": (" AND voided=0 AND refunded=0", []), "refunded": (" AND refunded>0", []),
                              "voided": (" AND voided=1", [])})]
     if len(tills) > 1:
@@ -1829,8 +1857,8 @@ def _sales_list(db):
         Col("till_name", "Till"), Col("method", "Paid by"), Col("total", "Total", "num"),
         Col("refunded", "Refunded", "num")],
         sort="created_at", dir="desc", date_col="date", search=("number", "cname"), search_hint="Receipt or customer",
-        choices=choices, noun="sales"))
-    rows = lst.fetch(db, "SELECT p.id, p.document_id, p.method, p.voided, p.void_reason, p.created_at, p.till_id, d.number, d.date,"
+        choices=choices, noun="sales", short_periods=True))
+    rows = lst.fetch(db, "SELECT p.id, p.document_id, p.method, p.voided, p.void_reason, p.created_at, p.till_id, d.number, d.date, d.contact_id,"
                          " d.total, d.tax_total, c.name cname, t.name till_name,"
                          " COALESCE((SELECT SUM(amount) FROM pos_refunds f WHERE f.sale_id=p.id), 0) refunded"
                          " FROM pos_sales p JOIN documents d ON d.id=p.document_id JOIN contacts c ON c.id=d.contact_id"
@@ -1869,6 +1897,8 @@ def void(sid):
     from .. import multishop
     multishop.on_void(db, sid)
     flash(f"Sale {s['number']} voided: stock returned and the takings reversed.", "ok")
+    if request.form.get("back") == "office":   # voided in the back office: stay there (only Open POS opens the till)
+        return redirect(url_for("pos.sales_office"))
     return redirect(url_for("pos.sales", date=s["date"]))
 
 

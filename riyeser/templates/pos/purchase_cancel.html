@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% block title %}Cancel {{ po.number }}{% endblock %}
+{% block content %}
+{# Purchase orders → Cancel (POS back office, 8 Dec 2026): opens over the list. Only Draft or Ordered, with nothing
+   received; once stock has arrived the order is closed instead (views/pos_purchases.py). #}
+<div class="head"><div><h1>Cancel {{ po.number }}?</h1><p class="muted">{{ po.cname }} · {{ po.total|money }} · {{ label[po.state] }}</p></div></div>
+<div class="card">
+{% if po.state not in ('draft', 'ordered') %}
+  <p>{% if po.state == 'part' %}Goods have been received on {{ po.number }}, so it can't be cancelled. Close it instead if nothing more is coming.{% else %}{{ po.number }} can't be cancelled now.{% endif %}</p>
+  <p><a class="btn" href="{{ url_for('pos.purchase_view', doc_id=po.id) }}" data-dialog-stay>View the order</a> <a class="btn" href="{{ url_for('pos.purchases') }}" data-dialog-close>Close</a></p>
+{% elif not can_cancel %}
+  <p>Your user can't cancel purchase orders. Ask an administrator.</p>
+{% else %}
+  <form method="post" action="{{ url_for('pos.purchase_cancel', doc_id=po.id) }}">
+    <p>It stays in the list as Cancelled. Nothing comes into stock, and Riyeser Accounting shows it as Void.</p>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><a class="btn" href="{{ url_for('pos.purchases') }}" data-dialog-close>Keep it</a><button class="btn danger">Cancel this order</button></div>
+  </form>
+{% endif %}
+</div>
+{% endblock %}

@@ -27,7 +27,11 @@ def dashboard():
 
 @bp.route("/today")
 def today():
-    """The same Today screen, for Riyeser POS (where the till is the home screen)."""
+    """The same Today screen; in Riyeser POS, the POS back office's dashboard (views/pos_dashboard.py, 8 Dec 2026)."""
+    from ..edition import is_pos_app
+    if is_pos_app():
+        from .pos_dashboard import dashboard_data
+        return render_template("pos/dashboard.html", **dashboard_data(get_db()))
     return dashboard()
 
 

@@ -24,7 +24,9 @@ from datetime import date, timedelta
 
 PERIODS = [("this_month", "This month"), ("last_month", "Last month"), ("this_quarter", "This quarter"),
            ("this_fy", "This financial year"), ("last_fy", "Last financial year"), ("custom", "Custom dates")]
-PERIOD_KEYS = {k for k, _ in PERIODS}
+# Day-to-day lists (the POS Sales list) also offer these; other lists keep PERIODS as they are.
+SHORT_PERIODS = [("today", "Today"), ("yesterday", "Yesterday"), ("this_week", "This week"), ("last_week", "Last week")]
+PERIOD_KEYS = {k for k, _ in PERIODS + SHORT_PERIODS}
 _YEAR = re.compile(r"^(fy|cy)(\d{4})$")
 _MONTHS = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
@@ -74,6 +76,14 @@ def year_range(value, fy_month):
 def period_range(period, fy_month, today, start=None, end=None):
     """(from, to) for a quick pick. Quarters are counted from the start of the financial year."""
     t = date.fromisoformat(today) if isinstance(today, str) else today
+    if period == "today":
+        return t.isoformat(), t.isoformat()
+    if period == "yesterday":
+        y = (t - timedelta(days=1)).isoformat()
+        return y, y
+    if period in ("this_week", "last_week"):   # weeks start on Monday
+        mon = t - timedelta(days=t.weekday()) - timedelta(days=7 if period == "last_week" else 0)
+        return mon.isoformat(), (mon + timedelta(days=6)).isoformat()
     if period == "this_month":
         return date(t.year, t.month, 1).isoformat(), _month_end(t.year, t.month).isoformat()
     if period == "last_month":
@@ -171,6 +181,7 @@ class ListSpec:
     from_param: str = "from"
     to_param: str = "to"
     noun: str = "items"
+    short_periods: bool = False   # also offer Today, Yesterday, This week and Last week
 
     def col(self, key):
         return next((c for c in self.cols if c.key == key), None)
@@ -483,7 +494,7 @@ class ListState:
 
     @property
     def periods(self):
-        return PERIODS
+        return SHORT_PERIODS + PERIODS if self.spec.short_periods else PERIODS
 
     @property
     def sort_options(self):
