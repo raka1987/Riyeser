@@ -23,7 +23,7 @@ export function withBalances(documents = [], payments = [], today = '') {
     const p = paid[d.id] || 0; const c = credited[d.id] || 0;
     let status;
     if (d.type === 'invoice') status = invoiceStatus({ total: t.total, paid: p, credited: c, dueDate: d.dueDate, cancelled: d.cancelled, draft: d.draft }, today);
-    else if (d.type === 'quote') status = d.cancelled ? 'cancelled' : d.convertedTo ? 'invoiced' : (d.quoteStatus || (d.validUntil && today && d.validUntil < today ? 'expired' : 'sent'));
+    else if (d.type === 'quote') status = d.cancelled ? 'cancelled' : d.convertedTo ? 'invoiced' : d.draft ? 'draft' : (d.quoteStatus || (d.validUntil && today && d.validUntil < today ? 'expired' : 'sent'));
     else status = d.cancelled ? 'cancelled' : (p >= t.total - 0.004 && t.total > 0 ? 'refunded' : 'issued');
     return { ...d, totals: t, total: t.total, paid: p, credited: c, balance: d.type === 'invoice' && !d.cancelled ? r2(t.total - p - c) : 0, status };
   });

@@ -7,6 +7,7 @@ import Welcome from './screens/welcome.jsx';
 import Dashboard from './screens/dashboard.jsx';
 import Editor from './screens/editor.jsx';
 import Clients from './screens/clients.jsx';
+import Quotes from './screens/quotes.jsx';
 import Receipts from './screens/receipts.jsx';
 import Recurring, { makeDueInvoices } from './screens/recurring.jsx';
 import Products from './screens/products.jsx';
@@ -41,7 +42,7 @@ export function PageBar({ title, meta, children }) {
 }
 
 const MENU = [
-  { group: 'Sales', items: [['dashboard', 'Dashboard', 'home'], ['invoice/new', 'New Invoice', 'plus'], ['clients', 'Clients', 'users'], ['receipts', 'Receipts', 'receipt'], ['recurring', 'Recurring', 'repeat']] },
+  { group: 'Sales', items: [['dashboard', 'Dashboard', 'home'], ['quotes', 'Quotes', 'file'], ['invoice/new', 'New Invoice', 'plus'], ['clients', 'Clients', 'users'], ['receipts', 'Receipts', 'receipt'], ['recurring', 'Recurring', 'repeat']] },
   { group: 'Stock & buying', items: [['products', 'Products', 'box'], ['purchases', 'Purchases', 'cart'], ['suppliers', 'Suppliers', 'truck']] },
   { group: 'Money & reports', items: [['expenses', 'Expenses', 'wallet'], ['cash', 'Cash & bank', 'bank'], ['reports', 'Reports', 'chart'], ['tax', 'Returns', 'book'], ['income-tax', 'Income Tax', 'calc']] },
 ];
@@ -61,7 +62,11 @@ function Side({ route, rail, setRail, taxName }) {
   const [shut, setShut] = useState(() => { try { return JSON.parse(localStorage.getItem('ri.menuShut') || '[]'); } catch { return []; } });
   const toggle = (g) => { const n = shut.includes(g) ? shut.filter((x) => x !== g) : [...shut, g]; setShut(n); try { localStorage.setItem('ri.menuShut', JSON.stringify(n)); } catch { /* */ } };
   const overdue = docs.some((d) => d.status === 'overdue');
-  const active = (key) => (key === 'invoice/new' ? route.screen === 'invoice' && route.id === 'new' : route.screen === key || (key === 'dashboard' && route.screen === 'invoice' && route.id !== 'new'));
+  const openDoc = route.screen === 'invoice' && route.id !== 'new' ? docs.find((d) => d.id === route.id) : null;
+  const newQuote = route.screen === 'invoice' && route.id === 'new' && route.query.type === 'quote';
+  const active = (key) => (key === 'invoice/new' ? route.screen === 'invoice' && route.id === 'new' && !newQuote
+    : key === 'quotes' ? route.screen === 'quotes' || newQuote || openDoc?.type === 'quote'
+      : route.screen === key || (key === 'dashboard' && !!openDoc && openDoc.type !== 'quote'));
   const NavLink = ([key, label, icon]) => (
     <a key={key} href={`#/${key}`} className={`nav ${active(key) ? 'on' : ''}`} title={label}>
       <Icon name={icon} /><span>{key === 'tax' ? `${taxName} Returns` : label}</span>
@@ -131,7 +136,7 @@ function Bell() {
   );
 }
 
-const SCREENS = { dashboard: Dashboard, invoice: Editor, clients: Clients, receipts: Receipts, recurring: Recurring, products: Products, purchases: Purchases, suppliers: Suppliers, expenses: Expenses, cash: CashBank, reports: Reports, tax: TaxReturns, 'income-tax': IncomeTax, about: About, settings: Settings };
+const SCREENS = { dashboard: Dashboard, quotes: Quotes, invoice: Editor, clients: Clients, receipts: Receipts, recurring: Recurring, products: Products, purchases: Purchases, suppliers: Suppliers, expenses: Expenses, cash: CashBank, reports: Reports, tax: TaxReturns, 'income-tax': IncomeTax, about: About, settings: Settings };
 
 export default function App() {
   const data = useData();

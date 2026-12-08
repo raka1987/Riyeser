@@ -73,7 +73,7 @@ export function useConfirm() {
 export function Pill({ status, children }) {
   return <span className={`pill ${status}`}>{children || LABEL[status] || status}</span>;
 }
-const LABEL = { paid: 'Paid', unpaid: 'Unpaid', overdue: 'Overdue', 'part-paid': 'Part paid', cancelled: 'Cancelled', draft: 'Draft', sent: 'Sent', accepted: 'Accepted', declined: 'Declined', expired: 'Expired', invoiced: 'Invoiced', issued: 'Issued', refunded: 'Refunded', active: 'Active', paused: 'Paused' };
+const LABEL = { paid: 'Paid', unpaid: 'Unpaid', overdue: 'Overdue', 'part-paid': 'Part paid', cancelled: 'Cancelled', draft: 'Draft', sent: 'Waiting', accepted: 'Accepted', declined: 'Declined', expired: 'Expired', invoiced: 'Invoiced', issued: 'Issued', refunded: 'Refunded', active: 'Active', paused: 'Paused' };
 
 // A button that opens a small menu of actions.
 export function MenuButton({ label, icon, items, className = 'btn' }) {

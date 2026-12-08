@@ -93,7 +93,7 @@ export default function Editor() {
         const same = customers.find((c) => c.name.trim().toLowerCase() === doc.customer.name.trim().toLowerCase());
         customerId = same?.id || (await save('customers', { name: doc.customer.name.trim(), country: settings.country })).id;
       }
-      const clean = { ...doc, customerId, lines: doc.lines.filter((l) => l.name || l.description || Number(l.price)).map(({ key, ...l }) => ({ ...l, qty: Number(l.qty) || 0, price: Number(l.price) || 0, taxRate: Number(l.taxRate) || 0, discount: Number(l.discount) || 0 })), total: totals.total };
+      const clean = { ...doc, draft: doc.type === 'quote' ? after === 'draft' || (!!existing && !!doc.draft && after !== 'send') : doc.draft, customerId, lines: doc.lines.filter((l) => l.name || l.description || Number(l.price)).map(({ key, ...l }) => ({ ...l, qty: Number(l.qty) || 0, price: Number(l.price) || 0, taxRate: Number(l.taxRate) || 0, discount: Number(l.discount) || 0 })), total: totals.total };
       delete clean.totals; delete clean.paid; delete clean.credited; delete clean.balance; delete clean.status;
       const out = await save('documents', clean);
       if (doc.fromQuote && !existing) {
@@ -102,6 +102,7 @@ export default function Editor() {
       }
       setDirty(false);
       toast(`${TYPE_NAME[out.type]} ${out.number} saved`);
+      if (after === 'draft' || (doc.type === 'quote' && !existing && !after)) { go('quotes'); return; }
       if (after === 'new') { go(`invoice/new${doc.type !== 'invoice' ? `?type=${doc.type}` : ''}`); return; }
       if (after === 'print') { go(`invoice/${out.id}?print=1`); return; }
       if (after === 'pay') { go(`invoice/${out.id}?pay=1`); return; }
@@ -126,6 +127,8 @@ export default function Editor() {
           { label: existing ? 'Save changes' : 'Save', icon: 'check', onClick: () => submit() },
           { label: 'Save and print', icon: 'print', onClick: () => submit('print') },
           { label: 'Save and start another', icon: 'plus', onClick: () => submit('new') },
+          doc.type === 'quote' && !existing && { label: 'Save as draft (not sent yet)', icon: 'file', onClick: () => submit('draft') },
+          doc.type === 'quote' && existing && doc.draft && { label: 'Finish: mark as sent', icon: 'send', onClick: () => submit('send') },
           doc.type === 'invoice' && { label: 'Save and record payment', icon: 'money', onClick: () => submit('pay') },
         ]} />}
       </PageBar>
