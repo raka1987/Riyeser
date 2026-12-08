@@ -13,12 +13,12 @@ This is the one place that decides it, so a billing backend can take over `subsc
 from .licence import TRIAL_DAYS
 
 WARN_DAYS = 14      # remind people in the last two weeks of the trial
-WHAT = {"pos": ("sale", "sales"), "basic": ("invoice", "invoices"), "bookings": ("booking", "bookings"),
+WHAT = {"pos": ("sale", "sales"), "basic": ("invoice", "invoices"), "invoices": ("invoice", "invoices"), "bookings": ("booking", "bookings"),
         "estimate": ("estimate", "estimates")}
 
 
 # Each app's paid actions and the licence module that unlocks them (riyeser/licence.py MODULES).
-MODULE = {"pos": "pos", "basic": "basic", "bookings": "bookings", "estimate": "estimate"}
+MODULE = {"pos": "pos", "basic": "basic", "invoices": "basic", "bookings": "bookings", "estimate": "estimate"}
 
 
 def _status(product=None):
@@ -48,6 +48,11 @@ def plan(db, product):
     """{'product', 'licensed', 'trial', 'left' (trial days left), 'limit' (trial length), 'used', 'locked', 'warn', 'one', 'many'}"""
     st = _status(product)
     licensed = st["mode"] == "licensed"
+    if product == "invoices" and not licensed:   # a plan with Accounting Plus covers invoicing too
+        try:
+            licensed = _status("plus")["mode"] == "licensed"
+        except Exception:  # noqa: BLE001
+            pass
     # No licence file yet (Riyeser Central not installed or not opened): treat it as the start of the trial.
     trial = st["mode"] in ("trial", "unknown")
     left = st.get("days_left", TRIAL_DAYS) if trial else 0
@@ -61,10 +66,12 @@ def plan(db, product):
 HOME_URL = "https://riyeser.com/link/"   # the Riyeser home page, where paid programs are added
 from .db import PRICES as _USD   # the one price list (riyeser/db.py PRICE_USD)
 PRICES = {k: f"{_USD[k]}/month" for k in ("basic", "plus", "pos", "bookings", "estimate")}
-NAMES = {"basic": "Accounting Basics", "plus": "Accounting Plus", "pos": "Riyeser POS", "bookings": "Riyeser Bookings",
+PRICES["invoices"] = "Pro Tools: US$15/month founding price, US$29/month after 12 months"
+NAMES = {"invoices": "Riyeser Invoices (Pro Tools)", "basic": "Accounting Basics", "plus": "Accounting Plus", "pos": "Riyeser POS", "bookings": "Riyeser Bookings",
          "estimate": "Riyeser Estimate"}
 STILL_WORKS = {
     "basic": "Quotes, customers, stock, payments and reports all still work.",
+    "invoices": "Quotes, customers, payments, statements and reports all still work.",
     "pos": "Your sales, receipts, close-till reports, products and stock are all still here.",
     "bookings": "Your calendar and every booking are still here to see and print.",
     "estimate": "Your estimates, measurements, plans and quotes are all still here to view, print and send.",

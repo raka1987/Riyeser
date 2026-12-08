@@ -34,9 +34,9 @@ def _when(s):
 STALE_MESSAGE = ("Riyeser couldn't check your licence for 30 days: connect to the internet and open Riyeser Central. "
                  "Nothing has been deleted.")
 # Which online licence module each app is: Accounting Basics, Plus (which includes its payroll pages), POS, Bookings.
-# Riyeser Invoices is free, so it has no module.
+# Riyeser Invoices is in the Pro Tools plan with Accounting Basics (pricing v4, 1 Dec 2026), so it's the basic module.
 MODULES = {"basic": "basic", "enterprise": "plus", "plus": "plus", "pos": "pos", "bookings": "bookings",
-           "estimate": "estimate"}
+           "estimate": "estimate", "invoices": "basic"}
 # Programs whose 90-day trial starts the first time they're used on this PC (not when Riyeser Central first ran),
 # so a business that has had Accounting for a year still gets its full Riyeser Estimate trial. Riyeser online
 # starts the same trial when Central first reports the program on one of the business's PCs (team-chat.sql).

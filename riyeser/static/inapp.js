@@ -168,7 +168,9 @@
     });
     // invoice lines fill in the description, price, account and tax from this list (static/app.js)
     if (window.RIYESER_ITEMS && !window.RIYESER_ITEMS[it.id])
-      window.RIYESER_ITEMS[it.id] = { name: it.name, price: (it.price || 0) / 100, account: it.account, tax: it.tax };
+      window.RIYESER_ITEMS[it.id] = { name: it.name, price: (it.price || 0) / 100, account: it.account, tax: it.tax,
+                                      sku: it.sku, codes: it.barcodes || "" };
+    if (window.riyeserItemsChanged) window.riyeserItemsChanged();
     pickFor = null;
     closeViewer();
   }

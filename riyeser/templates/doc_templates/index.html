@@ -48,7 +48,7 @@
 {% with j=j %}{% include "doc_templates/_job_form.html" %}{% endwith %}
 </details>
 {% endfor %}
-{% if can_change %}<details class="card tpl-job" id="job-new"{% if not jobs %} open{% endif %}><summary><b>+ New job template</b></summary>
+{% if can_change %}<details class="card tpl-job" id="job-new"{% if not jobs %} open{% endif %}><summary><b>+ New job type</b></summary>
 {% with j=None %}{% include "doc_templates/_job_form.html" %}{% endwith %}</details>{% endif %}
 
 {% else %}

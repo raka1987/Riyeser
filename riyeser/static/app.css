@@ -694,3 +694,30 @@ a.qd-stat:hover{text-decoration:none;border-color:var(--brand)}
 .qn-way b{font-size:16px;color:var(--brand)}
 @media (max-width:700px){.qf-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.qd-pipe{grid-template-columns:110px minmax(0,1fr) auto}}
 .qf-pane[hidden],.paid-now .fields[hidden],#quote-card[hidden]{display:none}
+/* the product form (inventory/edit.html), in sections */
+.item-form .card{margin-bottom:14px}
+.item-form .if-h{margin:0 0 12px;font-size:15px}.item-form .if-h small{font-weight:400;font-size:12.5px}
+.item-form .if-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px}.item-form .if-two .card{margin-bottom:14px}
+.item-form .if-checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px 18px;align-items:start}
+.item-form .if-checks .check{margin:0}
+.item-form .if-bc{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.item-form .if-bcprev{display:flex;gap:10px;flex-wrap:wrap}.item-form .if-bcprev figure{margin:0;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#fff;text-align:center;font:12px monospace}
+.item-form .if-bcprev svg{display:block;width:170px;height:44px}
+.item-form .if-save{position:sticky;bottom:0;background:var(--bg,#f1f3f6);padding:10px 0;margin:0}
+/* invoice lines: the product search box (static/app.js pickers) */
+input.item-pick{min-width:230px;width:100%}
+input.item-pick.nomatch{border-color:#c2410c;background:#fff7ed}
+/* the simple product form (Riyeser Invoices) */
+.item-simple{max-width:900px}
+.item-simple .is-row{display:grid;grid-template-columns:170px minmax(0,1fr);gap:12px;align-items:start;margin:0 0 14px}
+.item-simple .is-row>label,.item-simple .is-row>.lbl{padding-top:9px;font-weight:500}
+.item-simple .req::after{content:" *";color:#b42318}
+.item-simple .is-radios{display:flex;gap:22px;padding-top:8px}
+.item-simple .is-h{margin:18px 0 12px;padding-top:14px;border-top:1px solid var(--line);font-size:15px}
+.item-simple .is-more{margin-top:6px;border-top:1px solid var(--line);padding-top:12px}.item-simple .is-more summary{cursor:pointer;font-weight:600;margin-bottom:12px}
+.item-simple .is-save{margin:18px 0 0;padding-top:14px;border-top:1px solid var(--line)}
+@media (max-width:640px){.item-simple .is-row{grid-template-columns:1fr}.item-simple .is-row>label{padding-top:0}}
+/* invoice / quote form: Simplified view hides what most invoices don't need (like Zoho's); untick for everything */
+#doc-form.simple-view .full-only{display:none!important}
+#doc-form.simple-view #lines th:nth-child(5),#doc-form.simple-view #lines td:nth-child(5){display:none}
+.simple-switch{font-weight:500;white-space:nowrap}

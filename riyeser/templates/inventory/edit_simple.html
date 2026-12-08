@@ -1,0 +1,37 @@
+{% extends "base.html" %}{% block title %}{{ item.name if item else 'New item' }}{% endblock %}
+{% from "_macros.html" import tax_select %}
+{% block content %}
+<div class="head"><div><h1>{{ item.name if item else 'New item' }}</h1><p class="sub">What you sell. The accounts and stock settings are set for you; your accountant can change them under <b>Show all fields</b>.</p></div>
+<div class="actions">{% if item %}<a class="btn" href="{{ url_for('inventory.view', iid=item.id) }}">Back to the item</a>{% endif %}{% if sees_admin_fields() %}<a class="btn" href="{{ url_for('inventory.edit', iid=item.id, full=1) if item else url_for('inventory.edit', full=1) }}">Show all fields</a>{% endif %}</div></div>
+<form method="post" id="itemForm" class="card item-simple"><input type="hidden" name="simple" value="1">{% if request.values.get('picker') %}<input type="hidden" name="picker" value="1">{% endif %}
+<div class="is-row"><label for="is-name" class="req">Name</label><input id="is-name" name="name" value="{{ item.name if item else '' }}" required autofocus maxlength="120"></div>
+<div class="is-row"><span class="lbl">Type</span><div class="is-radios">
+{% set gs = 'service' if item and (item.item_type == 'service' or (not item.is_inventoried and not item.is_bought and item.item_type != 'stock')) else 'goods' %}
+<label class="check"><input type="radio" name="goods_service" value="goods" {{ 'checked' if gs == 'goods' }}> Goods</label>
+<label class="check"><input type="radio" name="goods_service" value="service" {{ 'checked' if gs == 'service' }}> Service</label></div></div>
+<h3 class="is-h">Sales information</h3>
+<div class="is-grid">
+<div class="is-row"><label for="is-price" class="req">Selling price{{ ' (' ~ tl.ex ~ ')' if tl.has_tax }}</label><input id="is-price" name="sell_price" inputmode="decimal" value="{{ item.sell_price|cents if item }}" required placeholder="0.00"></div>
+<div class="is-row"><label for="is-desc">Description</label><textarea id="is-desc" name="description" rows="2">{{ item.description or '' if item }}</textarea></div>
+<div class="is-row"><label>Tax</label>{{ tax_select('sale_tax_code_id', tax_codes, item.sale_tax_code_id if item else (tax_codes|selectattr('code','equalto','GST')|first or tax_codes|selectattr('kind','equalto','gst')|first or {'id': None}).id) }}</div>
+</div>
+<details class="is-more"{% if item and ((item.barcodes or '').strip() or not item.sku.startswith('ITEM-')) %} open{% endif %}><summary>Code and barcode <span class="muted">(optional)</span></summary>
+<div class="is-grid">
+<div class="is-row"><label for="is-sku">Item code</label><input id="is-sku" name="sku" value="{{ item.sku if item else '' }}" placeholder="Left empty: numbered for you" maxlength="40"></div>
+<div class="is-row"><label for="item-barcodes">Barcode</label><input id="item-barcodes" name="barcodes" value="{{ item.barcodes or '' if item else prefill_barcode or '' }}" placeholder="Scan, type or generate">
+<div class="if-bc"><div id="bcPrev" class="if-bcprev" aria-live="polite"></div><button type="button" class="btn sm" id="bcMake">Generate a barcode</button></div></div>
+</div></details>
+<p class="is-save"><button class="btn pri">Save</button> <a class="btn" href="{{ url_for('inventory.view', iid=item.id) if item else url_for('inventory.index') }}">Cancel</a></p>
+</form>
+<script>
+{const box=document.getElementById('item-barcodes'),prev=document.getElementById('bcPrev'),mk=document.getElementById('bcMake');
+ const codes=()=>box.value.split(',').map(x=>x.trim()).filter(Boolean);
+ let t=null;const draw=()=>{const c=codes();if(!c.length){prev.innerHTML='';return;}
+   fetch('{{ url_for("inventory.code_preview") }}?codes='+encodeURIComponent(c.join(','))).then(r=>r.json()).then(d=>{
+     prev.innerHTML='';d.codes.forEach(x=>{const f=document.createElement('figure');f.innerHTML=x.svg;const cap=document.createElement('div');cap.textContent=x.code;f.appendChild(cap);prev.appendChild(f);});}).catch(()=>{});};
+ box.addEventListener('input',()=>{clearTimeout(t);t=setTimeout(draw,350);});draw();
+ mk.addEventListener('click',()=>{mk.disabled=true;
+   fetch('{{ url_for("inventory.new_code") }}?also='+encodeURIComponent(codes().join(','))+'{{ "&iid=" ~ item.id if item else "" }}').then(r=>r.json()).then(d=>{
+     box.value=codes().concat([d.code]).join(', ');draw();}).finally(()=>{mk.disabled=false;});});}
+</script>
+{% endblock %}

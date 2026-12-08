@@ -5,7 +5,8 @@
 {% if item and item.has_variants %}<p class="sub">A product with variants. What you set here (category, accounts, tax, name) applies to all of its variants; each variant's SKU, barcode, price, cost and stock are on its Variants page.</p>
 {% elif item and item.parent_id %}<p class="sub">A variant of <a href="{{ url_for('inventory.variants', iid=item.parent_id) }}">its product</a>. Its category, accounts and tax follow the product.</p>{% endif %}</div>
 {% if item and not item.parent_id %}<div class="actions">{% if not item.has_variants %}{% if not (item.barcodes or '').strip() and can('stock', 2) %}<form method="post" action="{{ url_for('inventory.make_barcode', iid=item.id) }}" style="display:inline"><button class="btn">Make a barcode</button></form>{% endif %}<a class="btn" href="{{ url_for('inventory.labels', items=item.id, q=item.sku) }}">Print a label</a>{% endif %}<a class="btn" href="{{ url_for('inventory.variants', iid=item.id) }}">{{ 'Variants' if item.has_variants else 'Add variants (size, colour…)' }}</a></div>{% endif %}</div>
-<form method="post" class="card" id="itemForm">{% if request.values.get('picker') %}<input type="hidden" name="picker" value="1">{% endif %}<div class="fields">
+<form method="post" id="itemForm" class="item-form">{% if request.values.get('picker') %}<input type="hidden" name="picker" value="1">{% endif %}
+<section class="card"><h3 class="if-h">The basics</h3><div class="fields">
 <div><label>SKU / item number</label><input name="sku" value="{{ item.sku if item }}" required></div>
 <div><label>Name</label><input name="name" value="{{ item.name if item }}" required></div>
 {% set cur_cat = item.category or '' if item else '' %}
@@ -16,45 +17,67 @@
 <input id="item-cat-new" aria-label="New category name" maxlength="40" placeholder="e.g. Coffee, Mains, Hardware" style="margin-top:6px" hidden>
 {% if can('stock', 2) %}<p class="muted" style="margin:4px 0 0;font-size:12.5px"><a href="{{ url_for('inventory.categories') }}">Manage categories</a></p>{% endif %}</div>
 <div class="wide"><label>Description</label><input name="description" value="{{ item.description or '' if item }}"></div>
+</div></section>
+<div class="if-two">
+<section class="card"><h3 class="if-h">Price and tax</h3><div class="fields">
+<div><label>Selling price{{ ' (' ~ tl.ex ~ ')' if tl.has_tax }}{% if vf %} <small>for new variants</small>{% endif %}</label><input name="sell_price" value="{{ item.sell_price|cents if item }}"></div>
+<div><label>Tax code when sold</label>{{ tax_select('sale_tax_code_id', tax_codes, item.sale_tax_code_id if item else (tax_codes|selectattr('code','equalto','GST')|first or tax_codes|selectattr('kind','equalto','gst')|first or {'id': None}).id) }}</div>
+<div><label>Tax code when bought</label>{{ tax_select('purchase_tax_code_id', tax_codes, item.purchase_tax_code_id if item else (tax_codes|selectattr('code','equalto','GST')|first or tax_codes|selectattr('kind','equalto','gst')|first or {'id': None}).id) }}</div>
+</div></section>
+<section class="card"><h3 class="if-h">Barcode</h3>
+<label for="item-barcodes">Barcodes <small>(one or more, separated by commas)</small></label><input id="item-barcodes" placeholder="Scan it, type it, or make one" name="barcodes" value="{{ item.barcodes or '' if item else prefill_barcode or '' }}">
+<div class="if-bc"><div id="bcPrev" class="if-bcprev" aria-live="polite"></div>
+{% if not (item and (item.has_variants or item.parent_id)) %}<button type="button" class="btn" id="bcMake">{{ "Add another barcode" if item and (item.barcodes or "").strip() else "Generate a barcode" }}</button>{% endif %}</div>
+<p class="muted" style="margin:6px 0 0;font-size:12.5px">Generate makes an in-store EAN-13 barcode no other product uses. Products that come with a barcode: scan it into the box.</p></section>
+</div>
+<section class="card"><h3 class="if-h">How you use it</h3><div class="if-checks">
 {% set vf = vflags if vflags else None %}
 <label class="check"><input type="checkbox" name="is_sold" value="1" {{ 'checked' if not item or (vf.sold if vf else item.is_sold) }}> I sell this item</label>
 <label class="check"><input type="checkbox" name="is_bought" value="1" {{ 'checked' if not item or (vf.bought if vf else item.is_bought) }}> I buy this item</label>
 {% if vf %}<p class="muted" style="margin:0;font-size:13px">{{ 'Its variants track quantity and cost.' if vf.stock else "Its variants don't track stock." }}</p>{% else %}
 {# a new product in Riyeser POS tracks stock unless unticked: almost everything a shop sells is on the shelf #}
 <label class="check"><input type="checkbox" id="item-inv" name="is_inventoried" value="1" {{ 'checked' if (item and item.is_inventoried) or (not item and product.key == 'pos') or start_counting }}> <span>Count this item's stock <small class="muted">(untick for a service)</small></span></label>{% endif %}
-<label for="item-barcodes">Barcodes <small>(one or more, separated by commas)</small></label><input id="item-barcodes" name="barcodes" value="{{ item.barcodes or '' if item else prefill_barcode or '' }}">
 {% set biz_allow = neg_mode == 'allow' %}
 {% set neg_on = (item.allow_negative|int == 1) if item and item.allow_negative is not none else biz_allow %}
 <label class="check"><input type="hidden" name="allow_negative_shown" value="1"><input type="checkbox" id="item-neg" name="allow_negative" value="1" {{ 'checked' if neg_on }} {{ 'disabled' if g.user.role != 'admin' }}> <span>Allow selling when out of stock (below zero){% if g.user.role != 'admin' %} <small class="muted">only an administrator can change this</small>{% endif %}</span></label>
 <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if not item or item.active }}> Active</label>
 <label class="check"><input type="checkbox" name="pos_favourite" value="1" {{ 'checked' if item and item.pos_favourite }}> Show in POS Favourites</label>
-<div class="wide"><label>Photo for the POS (optional)</label>
+</div></section>
+<section class="card"><h3 class="if-h">Photo for the POS <small class="muted">(optional)</small></h3>
 <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">
 <img id="photoPrev" alt="" style="width:96px;height:96px;object-fit:cover;border-radius:12px;border:1px solid var(--line);background:#f8fafc;{{ '' if has_photo else 'display:none' }}" {% if has_photo %}src="{{ url_for('pos.photo', iid=item.id) }}"{% endif %}>
 <input type="file" accept="image/*" id="photoFile" style="max-width:320px">
 {% if has_photo %}<label class="check"><input type="checkbox" name="photo_remove" value="1"> Remove photo</label>{% endif %}
 <input type="hidden" name="photo_data" id="photoData"></div>
-<p class="muted" style="margin:6px 0 0;font-size:12.5px">A square-ish photo works best. It is shrunk automatically before saving.</p></div>
-<div><label>Selling price{{ ' (' ~ tl.ex ~ ')' if tl.has_tax }}{% if vf %} <small>for new variants</small>{% endif %}</label><input name="sell_price" value="{{ item.sell_price|cents if item }}"></div>
-<div><label>Tax code when sold</label>{{ tax_select('sale_tax_code_id', tax_codes, item.sale_tax_code_id if item else (tax_codes|selectattr('code','equalto','GST')|first or tax_codes|selectattr('kind','equalto','gst')|first or {'id': None}).id) }}</div>
-<div><label>Tax code when bought</label>{{ tax_select('purchase_tax_code_id', tax_codes, item.purchase_tax_code_id if item else (tax_codes|selectattr('code','equalto','GST')|first or tax_codes|selectattr('kind','equalto','gst')|first or {'id': None}).id) }}</div>
-{% if sees_admin_fields() %}<div class="wide admin-only" style="border-top:1px solid var(--line);padding-top:12px;margin-top:4px"><b>Administrators only</b> <span class="muted" style="font-size:13px">— cost, buying, reordering and accounts. Other users don't see these.</span></div>
+<p class="muted" style="margin:6px 0 0;font-size:12.5px">A square-ish photo works best. It is shrunk automatically before saving.</p>
+</section>
+{% if sees_admin_fields() %}<section class="card admin-only"><h3 class="if-h">Administrators only <small class="muted">cost, buying, reordering and accounts. Other users don't see these.</small></h3><div class="fields">
 <div><label for="buy_price">Buying price{{ ' (' ~ tl.ex ~ ')' if tl.has_tax }}</label><input id="buy_price" name="buy_price" value="{{ item.buy_price|cents if item }}"></div>
 <div><label for="item_type">Item type</label><select id="item_type" name="item_type">{% for k, n in item_types.items() %}<option value="{{ k }}" {{ 'selected' if item and (item.item_type or '') == k }}>{{ n }}</option>{% endfor %}</select></div>
 <div><label>Income account</label>{{ account_select('income_account_id', income_accounts, item.income_account_id if item else defaults.income) }}</div>
 <div><label>Expense / COGS account</label>{{ account_select('expense_account_id', cost_accounts, item.expense_account_id if item else defaults.cogs) }}</div>
 <div><label>Inventory asset account</label>{{ account_select('asset_account_id', asset_accounts, item.asset_account_id if item and item.asset_account_id else defaults.asset) }}</div>
-{% endif %}
-{% if sees_admin_fields() %}<div><label>Reorder level</label><input name="reorder_level" value="{{ '%g'|format(item.reorder_level) if item else 0 }}"></div>
+<div><label>Reorder level</label><input name="reorder_level" value="{{ '%g'|format(item.reorder_level) if item else 0 }}"></div>
 <div><label for="reorder_up_to">Reorder up to (optional)</label><input id="reorder_up_to" name="reorder_up_to" inputmode="decimal" value="{{ '%g'|format(item.reorder_up_to) if item and item.reorder_up_to }}" placeholder="e.g. 40">
 <p class="muted" style="margin:4px 0 0;font-size:12.5px">When stock falls to the reorder level, Low stock suggests ordering back up to this many.</p></div>
 <div><label for="supplier_id">Preferred supplier</label><select id="supplier_id" name="supplier_id"><option value="">—</option>{% for s in suppliers %}<option value="{{ s.id }}" {{ 'selected' if item and item.supplier_id == s.id }}>{{ s.name }}</option>{% endfor %}</select></div>
 <div><label for="supplier_code">Supplier's product code</label><input id="supplier_code" name="supplier_code" maxlength="40" value="{{ item.supplier_code or '' if item }}"></div>
 {% if not item %}<div><label>Opening quantity</label><input name="opening_qty"></div><div><label>Opening unit cost</label><input name="opening_cost"></div>
 <div><label>Opening date</label><input type="date" name="opening_date" value="{{ today() }}"></div>{% endif %}
-{% else %}<p class="wide muted" style="font-size:13px;margin:4px 0 0">Cost, supplier, reorder levels and accounts are set by an administrator.{% if not item %} Opening stock is added with a stocktake.{% endif %}</p>{% endif %}
-</div><p><button class="btn pri">Save item</button></p></form>
+</div></section>
+{% else %}<p class="muted" style="font-size:13px;margin:4px 0 12px">Cost, supplier, reorder levels and accounts are set by an administrator.{% if not item %} Opening stock is added with a stocktake.{% endif %}</p>{% endif %}
+<p class="if-save"><button class="btn pri">Save item</button></p></form>
 <script>
+/* Barcode: a preview of each code, and Generate for an in-store one (handoff / owner 8 Dec 2026). */
+{const box=document.getElementById('item-barcodes'),prev=document.getElementById('bcPrev'),mk=document.getElementById('bcMake');
+ const codes=()=>box.value.split(',').map(x=>x.trim()).filter(Boolean);
+ let t=null;const draw=()=>{const c=codes();if(!c.length){prev.innerHTML='';return;}
+   fetch('{{ url_for("inventory.code_preview") }}?codes='+encodeURIComponent(c.join(','))).then(r=>r.json()).then(d=>{
+     prev.innerHTML='';d.codes.forEach(x=>{const f=document.createElement('figure');f.innerHTML=x.svg;const cap=document.createElement('div');cap.textContent=x.code;f.appendChild(cap);prev.appendChild(f);});}).catch(()=>{});};
+ box.addEventListener('input',()=>{clearTimeout(t);t=setTimeout(draw,350);});draw();
+ if(mk)mk.addEventListener('click',()=>{mk.disabled=true;
+   fetch('{{ url_for("inventory.new_code") }}?also='+encodeURIComponent(codes().join(','))+'{{ "&iid=" ~ item.id if item else "" }}').then(r=>r.json()).then(d=>{
+     box.value=codes().concat([d.code]).join(', ');draw();mk.textContent='Add another barcode';}).finally(()=>{mk.disabled=false;});});}
 /* Category: "+ New category…" shows a box to type it; its name is what's saved. */
 {const sel=document.getElementById('item-cat'),box=document.getElementById('item-cat-new');
  const show=()=>{const n=sel.value==='__new__';box.hidden=!n;box.required=n;box.name=n?'category':'';sel.name=n?'':'category';if(n)box.focus();};

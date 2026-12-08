@@ -2,7 +2,7 @@
 {% from "_macros.html" import account_select, tax_select, job_select %}
 {% macro row(l=None, n='') -%}
 {% set ln = 'Line ' ~ n ~ ' ' if n else 'Line ' %}
-<tr><td><select name="line_item" aria-label="{{ ln }}item" data-items="sku"><option value="">—</option>{% for i in items %}<option value="{{ i.id }}" {{ 'selected' if l and l.item_id==i.id }}>{{ i.sku }}</option>{% endfor %}</select></td>
+<tr><td><select name="line_item" aria-label="{{ ln }}item" data-items="sku name"><option value="">—</option>{% for i in items %}<option value="{{ i.id }}" {{ 'selected' if l and l.item_id==i.id }}>{{ i.sku }} {{ i.name }}</option>{% endfor %}</select></td>
 <td><input name="line_description" aria-label="{{ ln }}description" value="{{ l.description if l }}"></td>
 <td><input name="line_qty" aria-label="{{ ln }}quantity" value="{{ '%g'|format(l.qty|abs if kind == 'credit' else l.qty) if l else '' }}" class="right" style="width:70px"></td>
 <td><input name="line_price" aria-label="{{ ln }}price" value="{{ l.unit_price|cents if l }}" class="right" style="width:100px"></td>
@@ -16,7 +16,8 @@
 {% set st = doc.status if doc else preset_status %}
 <div class="head"><div><h1>{{ 'Edit' if doc else 'New' }} {{ ('Credit note' if side == 'sale' else 'Supplier credit') if kind == 'credit' else {'quote':'Quote','order':'Order','open':L.doc}[st] }}</h1>
 {% if kind == 'credit' %}<p class="sub">Enter what's credited as positive amounts. It reduces what {{ 'the customer owes' if side == 'sale' else 'you owe the supplier' }}, with {{ tl.tax }}, and can be used on {{ L.doc|lower }}s or refunded.</p>{% endif %}
-<p class="sub">{{ L.title }} · {{ doc.number if doc else 'number assigned on save' }}</p></div></div>
+<p class="sub">{{ L.title }} · {{ doc.number if doc else 'number assigned on save' }}</p></div>
+{% if side == 'sale' %}<div class="actions"><label class="check simple-switch"><input type="checkbox" id="simple-toggle"> Simplified view</label></div>{% endif %}</div>
 {% if copied and copied.credit %}<div class="flash ok">Credit note for <b>{{ copied.number }}</b>: its lines are below. Take off anything not being credited, then save.{% if copied.open %} It's used on {{ copied.number }} straight away.{% endif %}</div>
 {% elif copied and copied.replace %}<div class="flash ok">Changing <b>{{ copied.number }}</b>. When you save, the new version keeps the number {{ copied.number }}; the old one is kept as void for your records.</div>
 {% elif copied %}<div class="flash ok">A copy of <b>{{ copied.number }}</b>: check the date and lines, then save. {{ copied.number }} isn't changed.</div>{% endif %}
@@ -33,9 +34,9 @@
 <div id="due-box"{% if side == 'sale' and st == 'quote' and kind != 'credit' %} hidden{% endif %}><label for="due_date">Due date</label><input type="date" name="due_date" id="due_date" value="{{ doc.due_date if doc else (copied.due_date or '') if copied and copied.replace else '' }}"></div>
 {% if side == 'sale' and kind != 'credit' %}<div id="valid-box"{% if st != 'quote' %} hidden{% endif %}><label for="valid_until">Quote valid until</label><input type="date" name="valid_until" id="valid_until" value="{{ doc.valid_until or '' if doc }}">
 <p class="muted" style="margin:4px 0 0;font-size:12.5px">Leave empty for {{ qset.valid_days if qset else 30 }} days. After this date the quote shows as Expired.</p></div>{% endif %}
-<div id="ref-box"{% if side == 'sale' and st == 'quote' and kind != 'credit' %} hidden{% endif %}><label for="doc-reference">{{ 'Customer PO' if side=='sale' else 'Supplier invoice #' }}</label><input id="doc-reference" name="reference" value="{{ doc.reference or '' if doc else from_job.reference if from_job else (copied.reference or '') if copied else '' }}"></div>
+<div class="full-only" id="ref-box"{% if side == 'sale' and st == 'quote' and kind != 'credit' %} hidden{% endif %}><label for="doc-reference">{{ 'Customer PO' if side=='sale' else 'Supplier invoice #' }}</label><input id="doc-reference" name="reference" value="{{ doc.reference or '' if doc else from_job.reference if from_job else (copied.reference or '') if copied else '' }}"></div>
 {% if kind != 'credit' %}<div><label for="doc-status">Save as</label><select id="doc-status" name="status">{% for k, v in ([('open', L.doc), ('quote', 'Quote')] if product.key == 'invoices' else [('open', L.doc ~ ' (post to ledger)'),('order','Order'),('quote','Quote')]) %}<option value="{{ k }}" {{ 'selected' if st==k }}>{{ v }}</option>{% endfor %}</select></div>{% endif %}
-<label class="check"{% if not tl.has_tax %} style="display:none"{% endif %}><input type="checkbox" name="tax_inclusive" id="tax_inclusive" value="1" {{ 'checked' if (doc.tax_inclusive if doc else (from_job.tax_inclusive if from_job else (preset_tax_inclusive if preset_tax_inclusive is not none else company.prices_include_tax))) }}> Prices include {{ tl.word }}</label>
+<label class="check full-only"{% if not tl.has_tax %} style="display:none"{% endif %}><input type="checkbox" name="tax_inclusive" id="tax_inclusive" value="1" {{ 'checked' if (doc.tax_inclusive if doc else (from_job.tax_inclusive if from_job else (preset_tax_inclusive if preset_tax_inclusive is not none else company.prices_include_tax))) }}> Prices include {{ tl.word }}</label>
 </div></div>
 {% if side == 'sale' and kind != 'credit' %}{% set qd = qdet or {} %}<div class="card" id="quote-card"{% if st != 'quote' %} hidden{% endif %}>
 <h3 style="margin-top:0">The job</h3><div class="fields">
@@ -46,16 +47,16 @@
 <div><label for="q-deposit">Deposit to start</label><select id="q-deposit" name="deposit_pct">{% for n in deposits %}<option value="{{ n if n else '' }}" {{ 'selected' if (dep or 0) == n }}>{{ n ~ '%' if n else 'No deposit' }}</option>{% endfor %}{% if dep and dep not in deposits %}<option value="{{ dep }}" selected>{{ '%g'|format(dep) }}%</option>{% endif %}</select>
 <p class="muted" style="margin:4px 0 0;font-size:12.5px">Your standard is {{ '%g'|format(qset.deposit_pct) ~ '%' if qset and qset.deposit_pct else 'no deposit' }} (<a href="{{ url_for('inv_tools.quote_settings') }}">Quote settings</a>). It prints on the quote.</p></div>
 </div></div>{% endif %}
-<div class="card"><table class="lines{{ ' simple-lines' if product.key == 'invoices' }}" id="lines"><thead><tr><th style="width:110px">Item</th><th>Description</th><th class="n">Qty</th><th class="n">Price</th><th class="n">Disc</th><th style="width:220px">Account</th><th>Tax</th><th>Job</th><th class="n">Amount</th><th></th></tr></thead>
+<div class="card"><table class="lines{{ ' simple-lines' if product.key == 'invoices' }}" id="lines"><thead><tr><th style="width:250px">Item</th><th>Description</th><th class="n">Qty</th><th class="n">Price</th><th class="n">Disc</th><th style="width:220px">Account</th><th>Tax</th><th>Job</th><th class="n">Amount</th><th></th></tr></thead>
 <tbody>{% if lines %}{% for l in lines %}{{ row(l, loop.index) }}{% endfor %}{% else %}{{ row(None, 1) }}{{ row(None, 2) }}{{ row(None, 3) }}{% endif %}</tbody></table>
 <template>{{ row() }}</template>
-<p><button type="button" class="btn sm" data-add-row="#lines">+ Add line</button>{% if freight %} <button type="button" class="btn sm" id="add-freight"{% if freight.amount %} hidden{% endif %} onclick="var r=document.getElementById('freight-row');r.hidden=false;this.hidden=true;document.getElementById('freight').focus();">+ Add shipping / freight</button>{% endif %}{% if side == 'sale' and can('stock', 2) %} <a class="btn sm" href="{{ url_for('inventory.edit') }}" data-new-item="">+ New product</a>{% endif %}</p>
+<p><button type="button" class="btn sm" data-add-row="#lines">+ Add line</button>{% if freight %} <button type="button" class="btn sm full-only" id="add-freight"{% if freight.amount %} hidden{% endif %} onclick="var r=document.getElementById('freight-row');r.hidden=false;this.hidden=true;document.getElementById('freight').focus();">+ Add shipping / freight</button>{% endif %}{% if side == 'sale' and can('stock', 2) %} <a class="btn sm" href="{{ url_for('inventory.edit') }}" data-new-item="">+ New product</a>{% endif %}</p>
 <div style="display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap"><div style="flex:1;min-width:260px"><label for="doc-notes">Notes / terms (printed)</label><textarea id="doc-notes" name="notes" rows="3">{{ doc.notes or '' if doc else from_job.notes if from_job else (copied.notes or '') if copied else (qset.terms if qset and st == 'quote' else '') }}</textarea></div>
 <table class="totals">{% if freight %}<tr id="freight-row"{% if not freight.amount %} hidden{% endif %}><td><label for="freight">Shipping / freight</label></td><td class="n"><input id="freight" name="freight" inputmode="decimal" placeholder="0.00" value="{{ freight.amount|cents if freight.amount }}" style="width:110px;text-align:right" aria-label="Freight"><input type="hidden" name="freight_tax" id="freight_tax" value="{{ freight.tax_code_id or '' }}"></td></tr>{% endif %}<tr><td>Subtotal</td><td class="n" id="t-sub"></td></tr><tr><td>{{ tl.tax }}</td><td class="n" id="t-tax"></td></tr><tr><td>Total</td><td class="n" id="t-total"></td></tr></table></div></div>
-{% if side == 'sale' %}{% if g.user.role == 'admin' %}<p><label class="check"><input type="checkbox" name="sell_anyway" value="1"> Sell anyway if there isn't enough in stock (administrator)</label>
+{% if side == 'sale' %}{% if g.user.role == 'admin' %}<p class="full-only"><label class="check"><input type="checkbox" name="sell_anyway" value="1"> Sell anyway if there isn't enough in stock (administrator)</label>
  <input name="sell_anyway_reason" maxlength="120" placeholder="Why? (recorded)" aria-label="Why sell below zero" style="max-width:320px"></p>{% endif %}{% endif %}
 {% if side == 'sale' and kind == 'invoice' and not doc %}{% set und = bank_accounts|selectattr('code', 'equalto', '1-1190')|first %}
-<div class="card paid-now" id="paid-now"><label class="check"><input type="checkbox" name="paid_now" value="1" id="paid-now-on"> I have received the payment (the invoice is saved as paid)</label>
+<div class="card paid-now full-only" id="paid-now"><label class="check"><input type="checkbox" name="paid_now" value="1" id="paid-now-on"> I have received the payment (the invoice is saved as paid)</label>
 <div class="fields" id="paid-now-fields" hidden>
 <div><label for="paid-mode">Paid by</label><select id="paid-mode" name="paid_mode">{% for m in pay_modes %}<option>{{ m }}</option>{% endfor %}</select></div>
 {% if product.key == 'invoices' and und and default_bank %}<fieldset class="pay-banked"><legend>Has this money gone into the bank?</legend>
@@ -64,11 +65,18 @@
 {% else %}<div><label for="paid-bank">Deposit to</label><select id="paid-bank" name="paid_bank">{% for b in bank_accounts %}<option value="{{ b.id }}" {{ 'selected' if b.id == default_bank }}>{{ b.name }}</option>{% endfor %}</select></div>{% endif %}
 <div><label for="paid-date">Date paid</label><input type="date" id="paid-date" name="paid_date" value="{{ today() }}"></div>
 <div><label for="paid-ref">Reference</label><input id="paid-ref" name="paid_reference" placeholder="Receipt / EFT no."></div></div></div>{% endif %}
-<p><label class="check"><input type="checkbox" name="amount_checked" value="1"> Amount checked (for an unusually large amount)</label></p>
-<button class="btn pri">Save</button> <a class="btn" href="{{ url_for('documents.index', side=side) }}">Cancel</a>
+<p class="full-only"><label class="check"><input type="checkbox" name="amount_checked" value="1"> Amount checked (for an unusually large amount)</label></p>
+{% if side == 'sale' and kind != 'credit' %}<button class="btn pri" name="then" value="send">Save and send</button> <button class="btn">Save</button>{% else %}<button class="btn pri">Save</button>{% endif %}{% if side == 'sale' and not doc %} <input type="hidden" name="draft_id" value="{{ request.args.get('draft', '') }}"><button class="btn" formaction="{{ url_for('inv_tools.draft_save') }}" formnovalidate>Save as draft</button>{% endif %} <a class="btn" href="{{ url_for('documents.index', side=side) }}">Cancel</a>
 </form>
 {% endblock %}
-{% block scripts %}<script>(function(){var s=document.getElementById('doc-status'),b=document.getElementById('valid-box'),p=document.getElementById('paid-now');
+{% block scripts %}<script>(function(){var f=document.getElementById('doc-form'),t=document.getElementById('simple-toggle');if(!f||!t)return;
+var k='riyeser.simpleView',on;try{on=localStorage.getItem(k);}catch(e){}on=on===null||on===undefined?'1':on;
+if(document.querySelector('.flash.error,.flash.warn')||document.getElementById('form-refill'))on='0';   /* a problem to fix: show everything */
+var used=[].some.call(f.querySelectorAll('[name=line_discount]'),function(i){return parseFloat(i.value)>0;})||((document.getElementById('doc-reference')||{}).value||'').trim();
+if(used)on='0';   /* something only the full view shows is filled in */
+function set(v){f.classList.toggle('simple-view',v);t.checked=v;}set(on==='1');
+t.addEventListener('change',function(){set(t.checked);try{localStorage.setItem(k,t.checked?'1':'0');}catch(e){}});})();</script>
+<script>(function(){var s=document.getElementById('doc-status'),b=document.getElementById('valid-box'),p=document.getElementById('paid-now');
 var qc=document.getElementById('quote-card'),rb=document.getElementById('ref-box'),db_=document.getElementById('due-box'),tb=document.getElementById('terms-box');
 function upd(){var q=s&&s.value==='quote';if(b)b.hidden=!q;if(p)p.hidden=s&&s.value!=='open';if(qc)qc.hidden=!q;if(rb&&qc)rb.hidden=q;if(db_&&qc)db_.hidden=q;if(tb)tb.hidden=q;}if(s)s.addEventListener('change',upd);upd();
 var pn=document.getElementById('paid-now-on'),pf=document.getElementById('paid-now-fields');if(pn&&pf)pn.addEventListener('change',function(){pf.hidden=!pn.checked;});

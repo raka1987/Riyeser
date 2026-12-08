@@ -1,7 +1,7 @@
 """Which product this copy of the app is.
 
 Six separate apps are built from this one code base. All of them open the same company files:
-  * Riyeser Invoices (free forever)                 -> APP_EDITION = "invoices"
+  * Riyeser Invoices (Pro Tools plan)                 -> APP_EDITION = "invoices"
   * Riyeser Bookings (90 days free, then US$25 a month)-> APP_EDITION = "bookings"
   * Riyeser Accounting Basics (US$25 a month)    -> APP_EDITION = "basic"
   * Riyeser Accounting Plus (US$39 a month)       -> APP_EDITION = "enterprise"

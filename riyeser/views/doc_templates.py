@@ -13,7 +13,7 @@ from ..db import audit, get_db
 from . import guarded
 
 bp = Blueprint("doc_templates", __name__, url_prefix="/setup/templates")
-TABS = {"business": "Business details", "layouts": "PDF templates", "jobs": "Job templates",
+TABS = {"business": "Business details", "layouts": "PDF templates", "jobs": "Job types",
         "emails": "Email templates"}
 
 
@@ -146,7 +146,7 @@ def save_job():
         return redirect(url_for("doc_templates.index", tab="jobs"))
     name = " ".join((f.get("name") or "").split())[:80]
     if not name:
-        raise ValueError("Give the job template a name, e.g. Plumbing callout.")
+        raise ValueError("Give the job type a name, e.g. Plumbing callout.")
     try:
         minutes = int(f.get("minutes") or 60)
     except ValueError:
@@ -163,7 +163,7 @@ def save_job():
                    " at_customer=? WHERE id=?", (name, minutes, price, desc, notes, 1 if f.get("at_customer") else 0, sid))
     else:
         if db.execute("SELECT 1 FROM bk2_services WHERE lower(name)=lower(?)", (name,)).fetchone():
-            raise ValueError(f"There's already a job template called {name}. Open it to change it.")
+            raise ValueError(f"There's already a job type called {name}. Open it to change it.")
         sid = __import__("uuid").uuid4().hex
         db.execute("INSERT INTO bk2_services (id, name, minutes, price_cents, description, job_notes, at_customer, online)"
                    " VALUES (?,?,?,?,?,?,?,0)", (sid, name, minutes, price, desc, notes, 1 if f.get("at_customer") else 0))

@@ -19,5 +19,5 @@
 <td><button type="button" class="btn sm tpl-del" aria-label="Remove line">✕</button></td></tr>{% endfor %}
 </tbody></table>
 {% if can_change %}<p><button type="button" class="btn sm" data-add-line="#lines-{{ fid }}">+ Add line</button></p>
-<p><button class="btn pri">{{ 'Save' if j else 'Add job template' }}</button>{% if j %} <button class="btn" name="archive" value="1">{{ 'Archive' if j.active else 'Bring back' }}</button>{% endif %}</p>{% endif %}
+<p><button class="btn pri">{{ 'Save' if j else 'Add job type' }}</button>{% if j %} <button class="btn" name="archive" value="1">{{ 'Archive' if j.active else 'Bring back' }}</button>{% endif %}</p>{% endif %}
 </form>

@@ -42,7 +42,7 @@ def test_job_template_fills_notes_and_the_invoice(tmp_path, monkeypatch):
     assert "Hot water install" in jobs and "2 standard lines" in jobs
     again = c.post("/setup/templates/job", data={"name": "hot water INSTALL", "minutes": "60", "price": "1"},
                    follow_redirects=True).get_data(as_text=True)
-    assert "already a job template called" in again
+    assert "already a job type called" in again
     # a job with no quote: Create invoice starts with the template's lines
     b = c.post("/jobs/book", json=dict(token=uuid.uuid4().hex, customer_id=cust, service_id=sid,
                                        date=date.today().isoformat(), time="08:00", resource_id="none")).json
@@ -79,7 +79,7 @@ def test_templates_page_tabs_and_setup_link(tmp_path, monkeypatch):
     assert 'href="/setup/templates/"' in side
     for tab, words in (("business", ("Business details", "Logo", "Save business details")),
                        ("layouts", ("PDF templates", "Standard", "Default", "+ New template", "Credit notes")),
-                       ("jobs", ("+ New job template", "Standard lines")),
+                       ("jobs", ("+ New job type", "Standard lines")),
                        ("emails", ("Sending an invoice", "Job confirmation", "{customer}"))):
         page = c.get(f"/setup/templates/?tab={tab}").get_data(as_text=True)
         assert all(w in page for w in words), (tab, [w for w in words if w not in page])
@@ -178,3 +178,16 @@ def test_only_setup_access_changes_templates(tmp_path, monkeypatch):
     assert v.post("/setup/templates/pdf/new", data={"kind": "invoice", "style": "modern"}).status_code in (302, 403)
     with app.app_context():
         assert [t["name"] for t in ST.templates(get_db(), "invoice")] == ["Standard"]
+
+
+def test_job_types_are_in_setup_and_the_booking_form(tmp_path, monkeypatch):
+    from tests.test_pos_app import make
+    app, c, _item = make(tmp_path, monkeypatch, "invoices")
+    nav = c.get("/").get_data(as_text=True)
+    assert "tab=jobs" in nav and ">Job types</a>" in nav
+    panel = c.get("/jobs/new?panel=1").get_data(as_text=True)
+    assert "+ add a job type" in panel
+    r = c.post(app.test_request_context().app.url_map.bind("x").build("doc_templates.save_job"), data={"name": "Hot water service", "minutes": "90", "price": "180"},
+               follow_redirects=True)
+    assert "Hot water service" in r.get_data(as_text=True)
+    assert "Hot water service" in c.get("/jobs/new?panel=1").get_data(as_text=True)

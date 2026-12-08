@@ -78,7 +78,11 @@ def edit(iid=None):
     lk = lookups(db)
     from ..product_admin import ITEM_TYPES
     from ..stock_policy import mode as _neg_mode
-    return render_template("inventory/edit.html", item=item, defaults=defaults, categories=cats, category_groups=_cat_groups(db),
+    from ..edition import is_invoices_app
+    tpl = "inventory/edit.html"
+    if is_invoices_app() and not request.args.get("full") and not (item and (item["has_variants"] or item["parent_id"])):
+        tpl = "inventory/edit_simple.html"   # Goods or a service, price, tax: the accountant sees to the rest
+    return render_template(tpl, item=item, defaults=defaults, categories=cats, category_groups=_cat_groups(db),
                            has_photo=has_photo, neg_mode=_neg_mode(db), start_counting=bool(request.args.get("count")),
                            suppliers=suppliers, vflags=vflags, prefill_barcode=prefill, item_types=ITEM_TYPES, **lk,
                            **_account_choices(lk["accounts"], item, defaults))
@@ -116,13 +120,61 @@ def _account_choices(accounts, item, defaults):
 @guarded
 def _save(iid):
     db = get_db()
-    iid = save_item(db, request.form, iid)
+    f = request.form
+    if f.get("simple"):
+        f = simple_form(db, f, iid)
+    iid = save_item(db, f, iid)
+    if f.get("goods_service") in ("goods", "service"):
+        db.execute("UPDATE items SET item_type=? WHERE id=?", ("stock" if f["goods_service"] == "goods" else "service", iid))
     f = request.form
     if f.get("picker"):   # "+ New product" from an item list: hand the new product back to that list
         return render_template("inventory/picked.html", item=db.execute(
             "SELECT id, sku, name, sell_price, sale_tax_code_id, income_account_id, is_sold, active FROM items WHERE id=?", (iid,)).fetchone())
     flash(f"Item {db.execute('SELECT sku FROM items WHERE id=?', (iid,)).fetchone()['sku']} saved.", "ok")
     return redirect(url_for("inventory.view", iid=iid))
+
+
+def next_sku(db):
+    """A product code for a product saved without one (the simple form doesn't ask): ITEM-0001, ITEM-0002…"""
+    n = db.execute("SELECT COUNT(*) FROM items").fetchone()[0] + 1
+    while db.execute("SELECT 1 FROM items WHERE sku=? COLLATE NOCASE", (f"ITEM-{n:04d}",)).fetchone():
+        n += 1
+    return f"ITEM-{n:04d}"
+
+
+def simple_form(db, form, iid=None):
+    """The simple product form (Riyeser Invoices, like Zoho's: name, goods or service, price, tax, description;
+    owner 8 Dec 2026: "either it's a goods or a service, the accountant figures out the rest"). Everything it doesn't
+    show keeps what the product has, or for a new one the business's defaults, so the full form and the accountant's
+    settings are never undone by it."""
+    from werkzeug.datastructures import MultiDict
+    f = MultiDict(form)
+    old = db.execute("SELECT * FROM items WHERE id=?", (iid,)).fetchone() if iid else None
+    if not (f.get("sku") or "").strip():
+        f["sku"] = old["sku"] if old else next_sku(db)
+    goods = f.get("goods_service") != "service"
+    if old:
+        for k in ("is_sold", "is_bought", "is_inventoried", "active", "pos_favourite"):
+            if old[k]:
+                f[k] = "1"
+        for k, v in (("buy_price", f"{(old['buy_price'] or 0) / 100:.2f}"), ("income_account_id", old["income_account_id"]),
+                     ("expense_account_id", old["expense_account_id"]), ("asset_account_id", old["asset_account_id"]),
+                     ("purchase_tax_code_id", old["purchase_tax_code_id"]), ("reorder_level", f"{old['reorder_level'] or 0:g}"),
+                     ("reorder_up_to", f"{old['reorder_up_to']:g}" if old["reorder_up_to"] else ""),
+                     ("supplier_id", old["supplier_id"]), ("supplier_code", old["supplier_code"]),
+                     ("category", old["category"])):
+            f[k] = "" if v is None else str(v)
+        if "barcodes" not in form:
+            f["barcodes"] = old["barcodes"] or ""
+    else:
+        f.update({"is_sold": "1", "active": "1", "buy_price": "0", "reorder_level": "0",
+                  "income_account_id": str(linked(db, "default_income") or ""),
+                  "expense_account_id": str(linked(db, "cogs") or ""),
+                  "asset_account_id": str(linked(db, "inventory") or ""),
+                  "purchase_tax_code_id": f.get("sale_tax_code_id") or ""})
+        if goods:
+            f["is_bought"] = "1"
+    return f
 
 
 def save_item(db, f, iid=None, check_barcodes=True, known_categories=None):

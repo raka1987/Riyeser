@@ -173,6 +173,59 @@
     }
   }
   window.riyeserRecalc = recalc;
+
+  // Items on a line: type part of the name, the code or a barcode (or scan it) and pick from the list, instead of
+  // scrolling a list of codes (owner, 8 Dec 2026). The list (select[name=line_item]) stays, hidden, and is what's sent.
+  const itemLabel = id => { const it = ITEMS[id]; return it ? (it.sku && it.sku !== it.name ? it.sku + " · " + it.name : it.name) : ""; };
+  function itemList() {
+    let dl = $("#items-dl");
+    if (!dl) { dl = document.createElement("datalist"); dl.id = "items-dl"; document.body.appendChild(dl); }
+    dl.innerHTML = "";
+    Object.keys(ITEMS).forEach(id => { const o = document.createElement("option"); o.value = itemLabel(id);
+      if (ITEMS[id].codes) o.label = ITEMS[id].codes; dl.appendChild(o); });
+  }
+  function findItem(text) {
+    const t = String(text || "").trim().toLowerCase(); if (!t) return "";
+    const ids = Object.keys(ITEMS);
+    let id = ids.find(i => itemLabel(i).toLowerCase() === t)
+      || ids.find(i => (ITEMS[i].sku || "").toLowerCase() === t)
+      || ids.find(i => (ITEMS[i].codes || "").split(",").some(c => c.trim().toLowerCase() === t));
+    if (!id) { const hits = ids.filter(i => (itemLabel(i) + " " + (ITEMS[i].codes || "")).toLowerCase().includes(t));
+      if (hits.length === 1) id = hits[0]; }
+    return id || null;
+  }
+  function pickers(root) {
+    $$("select[name=line_item]", root || document).forEach(sel => {
+      if (sel.dataset.picker) return; sel.dataset.picker = 1;
+      const box = document.createElement("input");
+      box.type = "search"; box.className = "item-pick"; box.setAttribute("list", "items-dl");
+      box.placeholder = "Type a name, code or barcode"; box.autocomplete = "off";
+      box.setAttribute("aria-label", sel.getAttribute("aria-label") || "Item");
+      box.value = itemLabel(sel.value);
+      sel.hidden = true; sel.insertAdjacentElement("afterend", box);
+      const choose = () => {
+        const id = findItem(box.value);
+        if (id === "") { if (sel.value) { sel.value = ""; } box.classList.remove("nomatch"); return; }
+        if (id === null) { box.classList.add("nomatch"); box.title = "No product matches. Pick one from the list, or leave it blank for a line without a product."; return; }
+        box.classList.remove("nomatch"); box.title = "";
+        if (sel.value !== String(id)) {
+          if (!Array.from(sel.options).some(o => o.value === String(id))) sel.add(new Option(itemLabel(id), String(id)));
+          sel.value = String(id); sel.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+        box.value = itemLabel(id);
+      };
+      box.addEventListener("change", choose);
+      box.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); choose();
+        const tr = box.closest("tr"), q = tr && $("[name=line_qty]", tr); if (q) q.focus(); } });
+      sel.addEventListener("change", () => { box.value = itemLabel(sel.value); });
+    });
+  }
+  if ($("select[name=line_item]")) {
+    itemList(); pickers();
+    const lines = $("#lines");
+    if (lines && window.MutationObserver) new MutationObserver(() => pickers(lines)).observe(lines, { childList: true, subtree: true });
+    window.riyeserItemsChanged = () => { itemList(); };
+  }
   document.addEventListener("input", recalc);
   document.addEventListener("change", e => {
     if (e.target.name === "line_item") {

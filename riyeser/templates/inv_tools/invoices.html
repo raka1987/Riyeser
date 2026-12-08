@@ -32,7 +32,13 @@
 <section class="card qd-list" aria-label="Invoice list">
 <div class="lst-top"><nav class="tabs" aria-label="Show">{% for k, v in tabs %}<a class="{{ 'on' if tab == k }}" href="{{ url_for('inv_tools.invoices', tab=k, q=q or None) }}">{{ v }}{% if counts.get(k) is not none %} · {{ counts[k] }}{% endif %}</a>{% endfor %}</nav>
 <form method="get"><input type="hidden" name="tab" value="{{ tab }}"><label class="muted">Search <input name="q" value="{{ q }}" placeholder="Customer, number or PO" style="width:220px"></label></form></div>
-<form method="post" id="bulk-form" action="{{ url_for('inv_tools.bulk') }}"><input type="hidden" name="back" value="{{ request.full_path }}">
+{% if tab == 'drafts' %}
+<div class="tbl"><table><tr><th>Draft</th><th>Customer</th><th>Saved</th><th class="n">Amount (before tax)</th><th></th></tr>
+{% for d in drafts %}<tr class="click" data-href="{{ url_for('inv_tools.draft_open', did=d.id) }}"><td><a href="{{ url_for('inv_tools.draft_open', did=d.id) }}"><b>{{ {'quote': 'Quote', 'credit': 'Credit note', 'invoice': 'Invoice'}[d.kind] }} draft</b></a><br><span class="qd-row-sub">no number yet</span></td>
+<td><b>{{ d.cname or '— no customer yet' }}</b><br><span class="qd-row-sub">{{ d.summary or '' }}</span></td><td>{{ d.updated_at[:16] }}</td><td class="n">{{ d.total|money }}</td>
+<td class="qd-actions"><a class="btn sm pri" href="{{ url_for('inv_tools.draft_open', did=d.id) }}">Open</a>{% if can('sales', 2) %} <form method="post" action="{{ url_for('inv_tools.draft_delete', did=d.id) }}" data-confirm="Delete this draft?"><input type="hidden" name="back" value="{{ request.full_path }}"><button class="btn sm">Delete</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">No drafts. Press <b>Save as draft</b> on a new {{ 'quote' if 'quotes' in request.path else 'invoice' }} to keep it here without a number.</td></tr>{% endfor %}</table></div>
+{% else %}<form method="post" id="bulk-form" action="{{ url_for('inv_tools.bulk') }}"><input type="hidden" name="back" value="{{ request.full_path }}">
 <div class="bulk-bar"><label for="bulk-action" class="muted">With the ticked invoices:</label><select id="bulk-action" name="action"><option value="email">Email them</option><option value="pdf">Download the PDFs (zip)</option><option value="sent">Mark as sent</option><option value="remind_off">Stop automatic reminders</option><option value="remind_on">Turn reminders back on</option></select><button class="btn sm">Go</button></div></form>
 <div class="tbl"><table><tr><th style="width:28px"><input type="checkbox" aria-label="Tick all" id="bulk-all"></th><th>Invoice</th><th>Customer · job</th><th>Date</th><th>Due</th><th class="n">{{ 'Owing' if tab in ('unpaid', 'overdue') else 'Total' }}</th><th></th></tr>
 {% for r in rows %}{% set owing = r.total - r.amount_paid %}<tr class="click" data-href="{{ url_for('documents.view', doc_id=r.id) }}"><td><input type="checkbox" name="ids" value="{{ r.id }}" form="bulk-form" aria-label="Tick {{ r.number }}" class="bulk-one"></td>
@@ -42,7 +48,7 @@
 <td>{% if r.status == 'open' and r.kind == 'invoice' and owing > 0 and r.late > 0 %}<span class="qd-late">{{ r.due_date }} · {{ r.late }} day{{ '' if r.late == 1 else 's' }} late</span>{% else %}{{ r.due_date or '' }}{% endif %}</td>
 <td class="n"><b>{{ (owing if r.status == 'open' else r.total)|money }}</b></td>
 <td class="qd-actions">{% if can('sales', 2) and r.status == 'open' and r.kind == 'invoice' and owing > 0 %}{% if r.late > 0 and r.cemail %}<form method="post" action="{{ url_for('inv_tools.remind', doc_id=r.id) }}"><input type="hidden" name="back" value="{{ request.full_path }}"><button class="btn sm">Remind</button></form> {% endif %}<a class="btn sm pri" href="{{ url_for('documents.pay', side='sale', contact=r.contact_id, doc=r.id) }}">Record payment</a>{% endif %}</td></tr>
-{% else %}<tr><td colspan="7" class="muted">{{ 'Nothing matches that search.' if q else 'Nothing here.' }}</td></tr>{% endfor %}</table></div>
+{% else %}<tr><td colspan="7" class="muted">{{ 'Nothing matches that search.' if q else 'Nothing here.' }}</td></tr>{% endfor %}</table></div>{% endif %}
 </section>
 {% endblock %}
 {% block scripts %}<script>(function(){var a=document.getElementById('bulk-all');if(!a)return;a.addEventListener('change',function(){document.querySelectorAll('.bulk-one').forEach(function(c){c.checked=a.checked;});});

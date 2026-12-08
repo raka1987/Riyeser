@@ -13,9 +13,9 @@ from datetime import date, timedelta
 from . import invoice_tools as IT
 
 DEPOSITS = (0, 10, 20, 25, 30, 40, 50, 100)
-TABS = [("waiting", "Waiting"), ("approved", "Approved"), ("visits", "Site visits"), ("expired", "Expired"),
+TABS = [("drafts", "Drafts"), ("waiting", "Waiting"), ("approved", "Approved"), ("visits", "Site visits"), ("expired", "Expired"),
         ("declined", "Declined")]
-INV_TABS = [("unpaid", "Unpaid"), ("overdue", "Overdue"), ("paid", "Paid"), ("all", "All")]
+INV_TABS = [("drafts", "Drafts"), ("unpaid", "Unpaid"), ("overdue", "Overdue"), ("paid", "Paid"), ("all", "All")]
 
 _OPEN = "d.side='sale' AND d.status='quote' AND d.converted_to IS NULL"
 
@@ -245,9 +245,11 @@ def quotes_page(db, tab, q, today=None):
     for i, m in enumerate(months):
         m["qh"], m["wh"] = pq[i], pq[i + len(months)]
 
-    counts = dict(waiting=w["n"], approved=a["n"], visits=len(vis), expired=exp["n"], declined=dec["n"])
+    qdrafts = drafts(db, ("quote",))
+    counts = dict(waiting=w["n"], approved=a["n"], visits=len(vis), expired=exp["n"], declined=dec["n"],
+                  drafts=len(qdrafts))
     rows = []
-    if tab != "visits":
+    if tab not in ("visits", "drafts"):
         where = {"waiting": (waiting_sql, [t]),
                  "approved": (f"{_OPEN} AND d.quote_status='accepted'", []),
                  "expired": (f"{_OPEN} AND d.quote_status IS NULL AND d.valid_until < ?", [t]),
@@ -269,6 +271,7 @@ def quotes_page(db, tab, q, today=None):
     return dict(stats=dict(waiting=w, approved=a, soon=soon, expired=exp, rate=(round(r90["won"] * 100 / r90["n"])
                                                                                if r90["n"] else None), r90=r90),
                 pipeline=pipeline, months=months, counts=counts, rows=rows, visits=vis if tab == "visits" else [],
+                drafts=qdrafts,
                 tab=tab, q=q, tabs=TABS)
 
 
@@ -303,7 +306,9 @@ def invoices_page(db, tab, q, money, today=None):
     for i, m in enumerate(months):
         m["ih"], m["ph"] = pc[i], pc[i + len(months)]
 
-    where = {"unpaid": "d.status='open' AND d.kind='invoice' AND d.total > d.amount_paid",
+    idrafts = drafts(db, ("invoice", "credit"))
+    where = {"drafts": "0",
+             "unpaid": "d.status='open' AND d.kind='invoice' AND d.total > d.amount_paid",
              "overdue": "d.status='open' AND d.kind='invoice' AND d.total > d.amount_paid AND d.due_date < :t",
              "paid": "d.status='paid' AND d.kind='invoice'",
              "all": "d.status IN ('open','paid','void')"}[tab]
@@ -321,9 +326,72 @@ def invoices_page(db, tab, q, money, today=None):
         r = dict(r)
         r["late"] = (today - date.fromisoformat(r["due_date"][:10])).days if r["due_date"] else 0
         rows.append(r)
-    counts = dict(unpaid=owing, overdue=od["n"])
+    counts = dict(unpaid=owing, overdue=od["n"], drafts=len(idrafts))
     return dict(stats=dict(owed=g["owed_total"], owing=owing, overdue=g["overdue"], overdue_n=od["n"],
                            oldest=(today - date.fromisoformat(od["oldest"][:10])).days if od["oldest"] else None,
                            paid=paid_m["s"], paid_n=paid_m["n"], avg=avg),
                 owed=g["owed"], owed_total=g["owed_total"], months=months, rows=rows, counts=counts, tab=tab, q=q,
-                tabs=INV_TABS)
+                tabs=INV_TABS, drafts=idrafts)
+
+
+# ------------------------------------------------------------------ drafts (owner, 8 Dec 2026: "there isn't save as a draft")
+# A draft is what was typed on a new invoice, quote or credit note, kept as it was typed: no number, nothing posted,
+# nothing in the reports. Opening it puts it back in the form (the same way a form comes back after an error), and
+# saving it for real removes the draft.
+def _drafts_table(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS doc_drafts (
+        id INTEGER PRIMARY KEY, side TEXT NOT NULL DEFAULT 'sale', kind TEXT NOT NULL, data TEXT NOT NULL,
+        contact_id INTEGER, summary TEXT, total INTEGER NOT NULL DEFAULT 0, user_id INTEGER,
+        updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime')))""")
+
+
+def draft_kind(form):
+    if (form.get("kind") or "invoice") == "credit":
+        return "credit"
+    return "quote" if form.get("status") == "quote" else "invoice"
+
+
+def save_draft(db, form, user_id=None):
+    import json
+    from .db import to_cents
+    _drafts_table(db)
+    data = {k: form.getlist(k) for k in form if k not in ("_once",) and "password" not in k}
+    kind = draft_kind(form)
+    total = 0
+    for q, p, d in zip(form.getlist("line_qty"), form.getlist("line_price"), form.getlist("line_discount")):
+        try:
+            total += round(float(q or 0) * to_cents(p or 0) * (1 - float(d or 0) / 100))
+        except ValueError:
+            pass
+    descs = [x.strip() for x in form.getlist("line_description") if x.strip()]
+    title = (form.get("job_title") or "").strip()
+    summary = (title or (descs[0] if descs else "")) + (f" and {len(descs) - 1} more" if len(descs) > 1 and not title else "")
+    contact = int(form.get("contact_id")) if (form.get("contact_id") or "").isdigit() else None
+    did = int(form.get("draft_id")) if (form.get("draft_id") or "").isdigit() else None
+    if did and db.execute("SELECT 1 FROM doc_drafts WHERE id=?", (did,)).fetchone():
+        db.execute("UPDATE doc_drafts SET kind=?, data=?, contact_id=?, summary=?, total=?, user_id=?,"
+                   " updated_at=datetime('now','localtime') WHERE id=?",
+                   (kind, json.dumps(data), contact, summary[:200], total, user_id, did))
+    else:
+        did = db.execute("INSERT INTO doc_drafts (kind, data, contact_id, summary, total, user_id) VALUES (?,?,?,?,?,?)",
+                         (kind, json.dumps(data), contact, summary[:200], total, user_id)).lastrowid
+        data["draft_id"] = [str(did)]
+        db.execute("UPDATE doc_drafts SET data=? WHERE id=?", (json.dumps(data), did))
+    return did, kind
+
+
+def drafts(db, kinds):
+    _drafts_table(db)
+    marks = ",".join("?" * len(kinds))
+    return db.execute(f"SELECT d.*, c.name cname FROM doc_drafts d LEFT JOIN contacts c ON c.id=d.contact_id"
+                      f" WHERE d.kind IN ({marks}) ORDER BY d.updated_at DESC", kinds).fetchall()
+
+
+def draft(db, did):
+    _drafts_table(db)
+    return db.execute("SELECT * FROM doc_drafts WHERE id=?", (did,)).fetchone()
+
+
+def drop_draft(db, did):
+    _drafts_table(db)
+    db.execute("DELETE FROM doc_drafts WHERE id=?", (did,))

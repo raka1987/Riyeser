@@ -527,3 +527,46 @@ def _export_tab(db, tab, q):
                     f"{r['amount_paid'] / 100:.2f}", f"{bal / 100:.2f}", r["sent_at"] or ""])
     return Response("\ufeff" + out.getvalue(), mimetype="text/csv", headers={
         "Content-Disposition": f'attachment; filename="Invoices-{tab}-{date.today().isoformat()}.csv"'})
+
+
+# ------------------------------------------------------------------ drafts
+@bp.route("/drafts/save", methods=["POST"])
+@guarded
+def draft_save():
+    db = get_db()
+    did, kind = QF.save_draft(db, request.form, g.user["id"] if g.get("user") else None)
+    flash(f"Draft saved. It has no number yet and isn't in your accounts: find it under {'Quotes' if kind == 'quote' else 'Invoices'} → Drafts.", "ok")
+    return redirect(url_for("inv_tools.quotes", tab="drafts") if kind == "quote" else url_for("inv_tools.invoices", tab="drafts"))
+
+
+@bp.route("/drafts/<int:did>")
+def draft_open(did):
+    import json
+    import secrets
+    from flask import session
+    db = get_db()
+    d = QF.draft(db, did) or abort(404)
+    args = dict(side="sale", draft=did)
+    if d["kind"] == "quote":
+        args["status"] = "quote"
+    elif d["kind"] == "credit":
+        args["kind"] = "credit"
+    target = url_for("documents.edit", **args)
+    key = secrets.token_hex(12)
+    db.execute("CREATE TABLE IF NOT EXISTS form_refill (key TEXT PRIMARY KEY, path TEXT NOT NULL, data TEXT NOT NULL,"
+               " created_at TEXT NOT NULL DEFAULT (datetime('now')))")
+    db.execute("INSERT INTO form_refill (key, path, data) VALUES (?,?,?)",
+               (key, target.split("?")[0], json.dumps({"fields": json.loads(d["data"]), "files": []})))
+    db.commit()
+    session["_refill"] = key
+    return redirect(target)
+
+
+@bp.route("/drafts/<int:did>/delete", methods=["POST"])
+@guarded
+def draft_delete(did):
+    db = get_db()
+    QF.draft(db, did) or abort(404)
+    QF.drop_draft(db, did)
+    flash("Draft deleted.", "ok")
+    return redirect(request.form.get("back") or url_for("inv_tools.invoices", tab="drafts"))

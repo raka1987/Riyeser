@@ -25,7 +25,13 @@
 <section class="card qd-list" aria-label="Quotes list">
 <div class="lst-top"><nav class="tabs" aria-label="Show">{% for k, v in tabs %}<a class="{{ 'on' if tab == k }}" href="{{ url_for('inv_tools.quotes', tab=k, q=q or None) }}">{{ v }} · {{ counts[k] }}</a>{% endfor %}</nav>
 <form method="get"><input type="hidden" name="tab" value="{{ tab }}"><label class="muted">Search <input name="q" value="{{ q }}" placeholder="Customer, job or number" style="width:220px"></label></form></div>
-{% if tab == 'visits' %}
+{% if tab == 'drafts' %}
+<div class="tbl"><table><tr><th>Draft</th><th>Customer</th><th>Saved</th><th class="n">Amount (before tax)</th><th></th></tr>
+{% for d in drafts %}<tr class="click" data-href="{{ url_for('inv_tools.draft_open', did=d.id) }}"><td><a href="{{ url_for('inv_tools.draft_open', did=d.id) }}"><b>{{ {'quote': 'Quote', 'credit': 'Credit note', 'invoice': 'Invoice'}[d.kind] }} draft</b></a><br><span class="qd-row-sub">no number yet</span></td>
+<td><b>{{ d.cname or '— no customer yet' }}</b><br><span class="qd-row-sub">{{ d.summary or '' }}</span></td><td>{{ d.updated_at[:16] }}</td><td class="n">{{ d.total|money }}</td>
+<td class="qd-actions"><a class="btn sm pri" href="{{ url_for('inv_tools.draft_open', did=d.id) }}">Open</a>{% if can('sales', 2) %} <form method="post" action="{{ url_for('inv_tools.draft_delete', did=d.id) }}" data-confirm="Delete this draft?"><input type="hidden" name="back" value="{{ request.full_path }}"><button class="btn sm">Delete</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">No drafts. Press <b>Save as draft</b> on a new {{ 'quote' if 'quotes' in request.path else 'invoice' }} to keep it here without a number.</td></tr>{% endfor %}</table></div>
+{% elif tab == 'visits' %}
 <div class="tbl"><table><tr><th>Visit</th><th>Customer · site</th><th>When</th><th></th></tr>
 {% for v in visits %}<tr><td><a href="{{ url_for('jobs.view', bid=v.id) }}"><b>{{ v.ref }}</b></a></td><td><b>{{ v.cname or '' }}</b><br><span class="qd-row-sub">{{ v.site_address or '' }}</span></td><td>{{ v.starts[:16] }}</td>
 <td class="qd-actions">{% if can('sales', 2) %}<a class="btn sm pri" href="{{ url_for('documents.edit', side='sale', status='quote', booking=v.id) }}">Make the quote</a>{% endif %}</td></tr>

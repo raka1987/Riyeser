@@ -27,7 +27,7 @@
 <label for="bj-site">Site</label>
 <input id="bj-site" name="site" list="bj-sites" value="{{ pre.site }}" placeholder="Where the work is" autocomplete="off" maxlength="300">
 <datalist id="bj-sites">{% for s in sites %}<option value="{{ s }}">{% endfor %}</datalist>
-<label for="bj-service">Job</label>
+<label for="bj-service">Job type{% if can('setup', 2) or can('bookings', 3) %} <a class="muted small" href="{{ url_for('doc_templates.index', tab='jobs') }}#job-new" style="font-weight:400">+ add a job type</a>{% endif %}</label>
 <select id="bj-service" name="service_id" required>
   {% for s in services %}<option value="{{ s.id }}" data-minutes="{{ s.minutes }}" data-notes="{{ s.job_notes or '' }}" {{ 'selected' if pre.service == s.id }}>{{ s.name }}</option>{% endfor %}
 </select>

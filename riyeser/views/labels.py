@@ -156,3 +156,23 @@ def make_barcode(iid):
         audit(db, "barcodes_made", f"{it['sku']}: {code}")
         flash(f"{it['name']} now has the barcode {code}.", "ok")
     return redirect(url_for("inventory.edit", iid=iid))
+
+
+@bp.route("/barcode/new")
+def new_code():
+    """A free in-store barcode for the product form's Generate button (not saved until the product is)."""
+    from flask import jsonify
+    db = get_db()
+    taken = taken_codes(db) | {c.strip() for c in (request.args.get("also") or "").split(",") if c.strip()}
+    iid = request.args.get("iid", type=int)
+    seed = iid or (db.execute("SELECT COALESCE(MAX(id), 0) FROM items").fetchone()[0] + 1)
+    code = BC.new_ean13(seed, taken)
+    return jsonify(code=code, svg=BC.svg(code, height=40))
+
+
+@bp.route("/barcode/preview")
+def code_preview():
+    """The barcode a code makes (the product form's preview)."""
+    from flask import jsonify
+    codes = [c.strip() for c in (request.args.get("codes") or "").split(",") if c.strip()][:6]
+    return jsonify(codes=[dict(code=c, svg=BC.svg(c, height=40)) for c in codes])

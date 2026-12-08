@@ -24,7 +24,7 @@ def test_invoices_app_shows_only_invoicing(tmp_path, monkeypatch):
     for gone in ("Bills due", "Low stock", "Today's bookings", "Expense claims"):
         assert gone not in home, gone
     page = c.get("/sale/list", follow_redirects=True).get_data(as_text=True)
-    assert "Riyeser Invoices" in page and "ed-inv" in page and "Free forever" in page
+    assert "Riyeser Invoices" in page and "ed-inv" in page and "Free trial ·" in page
     for gone in ("Bank accounts", "General journal", "Enter bill", "Stock items", "Payroll", "Search transactions"):
         assert gone not in page, gone
     assert c.get("/cards/customer").status_code == 200

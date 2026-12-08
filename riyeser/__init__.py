@@ -309,7 +309,7 @@ def create_app(test_config=None):
         """For banners and pills: how much of a free allowance is left (None when it doesn't apply here)."""
         from . import plan as P
         from .views.documents import free_invoices_apply
-        if product == "basic" and not free_invoices_apply():
+        if product in ("basic", "invoices") and not free_invoices_apply():
             return None
         try:
             return P.plan(get_db(), product)
@@ -476,6 +476,7 @@ INVOICES_APP_EXACT = {"static", "core.company", "core.invoices_upgrade", "core.b
                       # product labels and barcodes (Items), and the tax codes an invoice uses (Country & tax): the owner,
                       # 8 Dec 2026, "print label opens accounting... I want this to be an independent software"
                       "inventory.labels", "inventory.labels_sheet", "inventory.labels_barcodes", "inventory.make_barcode",
+                      "inventory.new_code", "inventory.code_preview",
                       "core.tax_codes", "documents.payment_receipt"}   # a receipt for a customer's payment
 
 

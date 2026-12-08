@@ -260,7 +260,7 @@ def _last_quote(app):
     return one(app, "SELECT id FROM documents WHERE status='quote' ORDER BY id DESC LIMIT 1")
 
 
-def test_quotes_are_in_the_free_invoices_app_even_after_any_trial(tmp_path, monkeypatch):
+def test_quotes_still_work_in_invoices_after_the_trial(tmp_path, monkeypatch):
     app, c, item = make(tmp_path, monkeypatch, "invoices")
     _trial(tmp_path, 400)
     with app.app_context():
@@ -275,7 +275,9 @@ def test_quotes_are_in_the_free_invoices_app_even_after_any_trial(tmp_path, monk
     c.post(f"/document/{q}/quote/accept", data={"accepted_name": "Jo", "source": "phone"})
     assert one(app, "SELECT quote_status FROM documents WHERE id=?", q) == "accepted"
     r = c.post(f"/document/{q}/convert", data={"to": "open"}, follow_redirects=True)
-    assert "Converted" in r.get_data(as_text=True)          # Riyeser Invoices is free forever
+    # pricing v4: Invoices is in Pro Tools, so after the 90-day trial a new invoice needs the licence
+    assert "trial has ended" in r.get_data(as_text=True)
+    assert one(app, "SELECT COUNT(*) FROM documents WHERE side='sale' AND status IN ('open','paid')") == 0
 
 
 def test_quote_valid_until_expired_and_the_list_filters(app, client):

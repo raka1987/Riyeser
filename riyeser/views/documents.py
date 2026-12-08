@@ -173,7 +173,7 @@ def edit(side, doc_id=None):
                                account=(i["income_account_id"] if side == "sale" else
                                         (i["asset_account_id"] if i["is_inventoried"] else i["expense_account_id"])),
                                tax=i["sale_tax_code_id"] if side == "sale" else i["purchase_tax_code_id"],
-                               qty=i["qty_on_hand"])
+                               qty=i["qty_on_hand"], sku=i["sku"], codes=i["barcodes"] or "")
                  for i in items}
     contact_json = {c["id"]: dict(terms=c["terms_days"] if c["terms_days"] is not None
                                   else g.company["default_terms_days"],
@@ -358,7 +358,7 @@ def _save(side, doc_id):
         record(db, stock_overrides[0], None, stock_overrides[1], "Invoice", doc["number"], g.user["id"], g.user["id"])
     if capped_quote:
         from .. import plan as P
-        flash(f"{P.capped_message('basic')} Your invoice is saved as quote {doc['number']}: convert it to an invoice "
+        flash(f"{P.capped_message(_plan_product())} Your invoice is saved as quote {doc['number']}: convert it to an invoice "
               "once the licence is in.", "warn")
         return redirect(url_for("documents.view", doc_id=did))
     if f.get("booking") and side == "sale":
@@ -372,12 +372,21 @@ def _save(side, doc_id):
         tl = labels(g.company)
         flash(f"{doc['number']} has no {tl['word']} on it. If it should, void it and enter it again with the "
               f"{tl['tax']} tax code.", "warn")  # S14
+    if side == "sale" and opt_int(f.get("draft_id")):
+        from .. import quote_flow as QF
+        QF.drop_draft(db, opt_int(f.get("draft_id")))   # saved for real: the draft has done its job
     if side == "sale" and status == "open":
         _after_save_extras(db, f, did, kind, header)
         from .. import invoice_tools as IT
         IT.keep_issued_pdf(db, did)   # the PDF as issued (handoff P0-06)
     if status == "open":
         _auto_pdf(db, did)
+    if side == "sale" and f.get("then") == "send" and status in ("open", "quote"):
+        # Save and send (like Zoho): email it to the customer with its PDF straight away
+        try:
+            flash(send_document(db, did), "ok")
+        except (ValueError, OSError) as e:
+            flash(f"{doc['number']} is saved, but it wasn't emailed: {e}", "warn")
     return redirect(url_for("documents.view", doc_id=did))
 
 
@@ -552,17 +561,23 @@ def audit_rate_choice(db, quote_id, new_id, choice):
 
 
 def free_invoices_apply():
-    """Accounting Basics (and Plus once its trial has ended without a licence) is free up to a number of invoices."""
+    """Riyeser Invoices and Accounting Basics (and Plus once its trial has ended without a licence): new invoices need
+    the licence once the 90-day trial is over (pricing v4: Invoices and Basics are in the Pro Tools plan)."""
     from ..edition import is_invoices_app
     if is_invoices_app():
-        return False  # Riyeser Invoices is free forever
+        return True
     c = g.get("company") or {}
     return c.get("edition") == "basic" or bool(c.get("plus_locked"))
 
 
 def _free_invoices_capped(db):
     from .. import plan as P
-    return free_invoices_apply() and P.plan(db, "basic")["locked"]
+    return free_invoices_apply() and P.plan(db, _plan_product())["locked"]
+
+
+def _plan_product():
+    from ..edition import is_invoices_app
+    return "invoices" if is_invoices_app() else "basic"
 
 
 BIG_FLOOR = 1_000_000_00  # $1,000,000
@@ -581,8 +596,8 @@ def _check_big(db, side, lines, header):
 
 def _check_free_invoices(db):
     from .. import plan as P
-    if free_invoices_apply() and P.plan(db, "basic")["locked"]:
-        raise PostingError(P.capped_message("basic") + " Quotes and orders can still be saved.")
+    if free_invoices_apply() and P.plan(db, _plan_product())["locked"]:
+        raise PostingError(P.capped_message(_plan_product()) + " Quotes can still be saved.")
 
 
 def _auto_pdf(db, doc_id):
