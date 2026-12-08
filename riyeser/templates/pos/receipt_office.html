@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Receipt {{ s.number }}{% endblock %}
+{% block content %}
+{# A sale's receipt in the back office (owner, 9 Dec 2026): look at it and print it without leaving for the till. #}
+<style>.rco iframe{width:100%;max-width:420px;height:70vh;border:1px solid #e3e7ee;border-radius:10px;background:#fff;display:block}</style>
+<div class="rco">
+<div class="head"><div><h1>Receipt {{ s.number }}</h1><p class="muted">{{ s.date }} {{ s.created_at[11:16] }} · {{ s.cname }} · {{ s.total|money }}{% if refunded %} · refunded {{ refunded|money }}{% endif %}{% if s.voided %} · voided{% endif %}</p></div>
+  <div class="actions"><a class="btn" href="{{ url_for('pos.sales_office') }}">Back to all sales</a><button type="button" class="btn pri" onclick="document.getElementById('rc').contentWindow.print()">Print</button></div></div>
+<iframe id="rc" title="Receipt {{ s.number }}" src="{{ url_for('pos.receipt', sid=s.id, view=1) }}"></iframe>
+</div>
+{% endblock %}

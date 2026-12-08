@@ -17,7 +17,7 @@
 <p class="sub">Items with stock at or below their reorder level. The order quantity brings each one back up to its
 "reorder up to" level (or twice the reorder level when that isn't set), less what's already on order. Change any number
 before ordering.</p></div>
-<div class="actions"><a class="btn" href="{{ url_for('documents.index', side='purchase', status='order') }}">Purchase orders</a>
+<div class="actions">{% if product.key != 'pos' %}<a class="btn" href="{{ url_for('documents.index', side='purchase', status='order') }}">Purchase orders</a>{% endif %}
 <a class="btn" href="{{ url_for('inventory.index') }}">All stock items</a></div></div>
 {% if locations %}<div class="card" style="padding:12px 16px"><form method="get" class="loc-pick" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0">
 <label for="loc" style="margin:0;font-weight:600">Location</label>

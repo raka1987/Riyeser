@@ -12,7 +12,7 @@
 <div><dt>Financial year starts</dt><dd>1 {{ ['January','February','March','April','May','June','July','August','September','October','November','December'][(company.fy_start_month or 7) - 1] }}</dd></div>
 <div><dt>Time zone</dt><dd>{{ company.timezone or 'Not set' }}</dd></div>
 </dl>
-<p class="muted small" style="margin:10px 0 0">Change any single value any time: tax codes under <a href="{{ url_for('core.tax_codes') }}">Tax codes</a>{% if not product.separate or product.key in ('basic','enterprise','invoices','bookings') %}, the rest under <a href="{{ url_for('core.company') }}">Company details</a>{% endif %}.</p></div>
+<p class="muted small" style="margin:10px 0 0">Change any single value any time: tax codes under {% if product.key == 'pos' %}Tax codes in Riyeser Accounting{% else %}<a href="{{ url_for('core.tax_codes') }}">Tax codes</a>{% endif %}{% if not product.separate or product.key in ('basic','enterprise','invoices','bookings') %}, the rest under <a href="{{ url_for('core.company') }}">Company details</a>{% endif %}.</p></div>
 <form class="card" method="get" action="{{ url_for('core.country_review') }}"><h3>Choose a country</h3>
 {% include "core/_country_picker.html" %}
 <p class="muted small">Changing the country never changes invoices, receipts or postings already saved, and keeps the tax codes you already have.</p>

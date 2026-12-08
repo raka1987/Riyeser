@@ -453,7 +453,9 @@ def _separate_app_redirect(endpoint):
             return None
         flash("That's part of Riyeser Accounting. Open it in Riyeser Accounting: it uses the same company file.",
               "error")
-        return redirect(url_for("pos.register"))
+        # stay in the back office (owner, 9 Dec 2026: "i should only go to pos if i select open pos"); cashiers, who
+        # work on the till, go back to the till
+        return redirect(url_for(_pos_home()))
     if endpoint.startswith(("bookings.", "bk2.")) and (is_accounting_app() or is_pos_app()):
         return redirect(url_for("core.bookings_app"))
     if is_accounting_app() and endpoint.startswith("pos.") and endpoint != "pos.photo":

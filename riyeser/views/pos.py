@@ -1796,7 +1796,26 @@ def sales():
 @bp.route("/sales/all")
 def sales_history():
     """Every POS sale, across days: sort by date, receipt, customer, total; filter by year, period, how paid."""
+    return render_template("pos/sales_all.html", **_sales_list(get_db()))
+
+
+@bp.route("/sales/list")
+def sales_office():
+    """All sales in the back office (owner, 9 Dec 2026: "i want to review reports in backend. i should only go to pos if
+    i select open pos"): the same list, filters and totals as the till's All sales, in the back office's layout."""
+    return render_template("pos/sales_office.html", **_sales_list(get_db()))
+
+
+@bp.route("/receipt/<int:sid>/office")
+def receipt_office(sid):
+    """One sale's receipt in the back office: the printed receipt, Print, and back to All sales."""
     db = get_db()
+    s = _sale(db, sid)
+    refunded = db.execute("SELECT COALESCE(SUM(amount),0) FROM pos_refunds WHERE sale_id=?", (sid,)).fetchone()[0]
+    return render_template("pos/receipt_office.html", s=s, refunded=refunded)
+
+
+def _sales_list(db):
     from ..listing import ListSpec, Col, Choice, from_request
     tills = _tills(db)
     choices = [Choice("method", "Paid by", list(METHOD_LABELS.items())),
@@ -1817,9 +1836,8 @@ def sales_history():
                          " FROM pos_sales p JOIN documents d ON d.id=p.document_id JOIN contacts c ON c.id=d.contact_id"
                          " LEFT JOIN pos_tills t ON t.id=p.till_id",
                      sums=("CASE WHEN voided=0 THEN total - refunded ELSE 0 END",))
-    return render_template("pos/sales_all.html", rows=rows, lst=lst, labels=METHOD_LABELS, tills=tills,
-                           card_payments=card_ctx(db), **approval_ctx(db),
-                           net=lst.sums["CASE WHEN voided=0 THEN total - refunded ELSE 0 END"])
+    return dict(rows=rows, lst=lst, labels=METHOD_LABELS, tills=tills, card_payments=card_ctx(db), **approval_ctx(db),
+                net=lst.sums["CASE WHEN voided=0 THEN total - refunded ELSE 0 END"])
 
 
 @bp.route("/sale/<int:sid>/void", methods=["POST"])
