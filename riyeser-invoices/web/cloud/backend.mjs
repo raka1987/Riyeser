@@ -3,6 +3,7 @@
 import { OnlineCore, OnlineError, SERIES } from '../../shared/online.mjs';
 import { recordRequest, RecordError, seriesOf } from '../../shared/records.mjs';
 import { BrowserCompany } from './company.mjs';
+import { canSettings, ROLES } from '../../shared/roles.mjs';
 
 export const VERSION = typeof __VERSION__ === 'undefined' ? 'dev' : __VERSION__;   // set by the build
 
@@ -80,9 +81,20 @@ export class CloudBackend {
       on: !!cfg.on, workspaceId: this.ws?.id || '', workspaceName: this.ws?.name || '', central: null,
       lastSync: this.online.state.lastSync, running: this.online.state.running, lastError: this.online.state.lastError,
       notices: co ? co.syncGet('notices', []) : [],
-      // Nothing has ever come from a PC for this business: say so, not "Synced".
-      noPcYet: !!co && !co.records.size && !this.online.state.lastError, waiting: co ? co.dirtyRecords(1000).length : 0, changeCount: this.changeCount };
+      // Used with a PC (Settings → Online access; off unless a PC has linked): until anything has come, say so.
+      pcLink: !!co?.getSettings().pcLink,
+      noPcYet: !!co && !!co.getSettings().pcLink && !co.records.size && !this.online.state.lastError,
+      team: co ? co.syncGet('team', null) : null, me: this.me(), pick: false,
+      waiting: co ? co.dirtyRecords(1000).length : 0, changeCount: this.changeCount };
   }
+
+  // The signed-in person in this business: { id, name, role } (from the last sync).
+  me() {
+    const t = this.co?.syncGet('team', null); if (!t?.me) return null;
+    const u = (t.users || []).find((x) => x.id === t.me.id);
+    return { id: t.me.id, role: t.me.role, name: u?.name || u?.email || this.online.auth?.email || '' };
+  }
+  role() { return this.me()?.role; }
 
   // A number for a new invoice, quote, receipt...: from this device's reserved block; with the internet a new block
   // is fetched when it runs out. Without one, nothing can be numbered (two devices would clash).
@@ -110,6 +122,9 @@ export class CloudBackend {
     if (head === 'settings') {
       if (method === 'GET') return co.getSettings();
       if (method === 'PUT') {
+        // pcLink is this device's view of the business, not a setting a role guards.
+        const only = Object.keys(b || {}).every((k) => k === 'pcLink');
+        if (!only && !canSettings(this.role())) throw httpError(403, `As ${ROLES[this.role()]?.label || this.role()} you can't change settings. Ask the owner.`);
         const out = co.setSettings(b);
         if (b.business?.name && this.ws) { this.ws.name = b.business.name; this.storage.write('business', this.ws); }
         this.soon(); return out;
@@ -120,7 +135,8 @@ export class CloudBackend {
     if (head === 'backups') return [];
     if (method === 'POST' && !id) { const s = seriesOf(head, b || {}); if (s && SERIES.includes(s) && !b.number) await this.readyNumber(s); }
     try {
-      const out = recordRequest(co, { method, head, id, action, query, body: b }, { takeNumber: (s) => this.online.takeNumber(co, s), changed: () => this.soon() });
+      const who = this.me()?.name;
+      const out = recordRequest(co, { method, head, id, action, query, body: b && who ? { ...b, changedBy: who } : b }, { takeNumber: (s) => this.online.takeNumber(co, s), changed: () => this.soon(), role: this.role() });
       if (out === undefined) throw httpError(404, 'Unknown request');
       return out;
     } catch (e) { if (e instanceof RecordError) throw httpError(e.status, e.message); throw e; }
@@ -132,6 +148,15 @@ export class CloudBackend {
       if (id === 'signin') { const r = await this.online.signIn(String(b?.email || '').trim(), String(b?.password || '')); return { ...r, ...this.status() }; }
       if (id === 'code') { await this.online.verifyCode(b?.code); return this.status(); }
       if (id === 'businesses') return await this.online.businesses();
+      if (id === 'create') return await this.online.createBusiness(String(b?.name || ''), String(b?.yourName || ''));
+      if (id === 'signup') return await this.online.signUp(String(b?.email || '').trim(), String(b?.password || ''));
+      if (id === 'accept') { await this.online.team(String(b.ws), 'inv_accept_invite'); return { ok: true }; }
+      if (id === 'team') {
+        if (!this.ws) throw new OnlineError('Pick a business first.');
+        await this.online.team(this.ws.id, String(b?.call || 'inv_team'), b?.args || {});
+        this.co.syncSet('team', await this.online.team(this.ws.id)); this.emit();
+        return this.status();
+      }
       if (id === 'sync') { const r = await this.sync(); this.emit(); return { ...this.status(), result: r }; }
       if (id === 'clear-notices') { this.co?.syncSet('notices', []); return this.status(); }
       if (id === 'signout') { await this.signOut(); this.emit(); return this.status(); }

@@ -13,16 +13,19 @@ import { taxIdProblem, formatAbn } from '../../shared/validate.mjs';
 import { shortDate } from '../../shared/dates.mjs';
 import { AboutBody } from './about.jsx';
 import OnlineSettings from '../parts/online-settings.jsx';
+import UsersSettings from '../parts/users-settings.jsx';
+import { canSettings } from '../../shared/roles.mjs';
 import { useRoute } from '../app.jsx';
 
-const SECTIONS = [['business', 'Business'], ['payments', 'How you get paid'], ['invoices', 'Invoices & tax'], ['look', 'Look & printing'], ['menu', 'Menu'], ['books', 'Close the books'], ['backups', 'Backups'], ['online', 'Online access'], ['businesses', 'Your businesses'], ['about', 'About']];
+const SECTIONS = [['business', 'Business'], ['payments', 'How you get paid'], ['invoices', 'Invoices & tax'], ['look', 'Look & printing'], ['menu', 'Menu'], ['books', 'Close the books'], ['backups', 'Backups'], ['online', 'Online access'], ['users', 'Users'], ['businesses', 'Your businesses'], ['about', 'About']];
 const MENU_KEYS = [['recurring', 'Recurring'], ['products', 'Products'], ['purchases', 'Purchases'], ['suppliers', 'Suppliers'], ['expenses', 'Expenses'], ['cash', 'Cash & bank'], ['reports', 'Reports'], ['tax', 'Tax returns'], ['income-tax', 'Income Tax']];
 
 export default function Settings() {
-  const { settings, saveSettings, businesses, addBusiness, switchBusiness, load } = useData();
+  const data = useData();
+  const { settings, saveSettings, businesses, addBusiness, switchBusiness, load } = data;
   const [confirm, confirmUi] = useConfirm();
   const route = useRoute();
-  const [tab, setTab] = useState(route.query.section || 'business');
+  const [tab, setTab] = useState(route.query.section || (canSettings(data.online?.me?.role) ? 'business' : 'users'));
   const [s, setS] = useState(settings);
   const [backups, setBackups] = useState(null);
   useEffect(() => { setS(settings); }, [settings]);
@@ -49,10 +52,10 @@ export default function Settings() {
   return (
     <>
       <PageBar title="Settings">
-        {!['online', 'about', 'backups', 'businesses'].includes(tab) && <button type="button" className="btn pri" onClick={submit} disabled={!dirty}><Icon name="check" />{dirty ? 'Save changes' : 'Saved'}</button>}
+        {!['online', 'users', 'about', 'backups', 'businesses'].includes(tab) && canSettings(data.online?.me?.role) && <button type="button" className="btn pri" onClick={submit} disabled={!dirty}><Icon name="check" />{dirty ? 'Save changes' : 'Saved'}</button>}
       </PageBar>
       <div style={{ display: 'grid', gridTemplateColumns: '220px minmax(0, 1fr)', gap: 18, alignItems: 'start' }}>
-        <nav className="card" style={{ padding: 8 }}>{SECTIONS.filter(([k]) => !(cloud() && ['backups', 'businesses'].includes(k))).map(([k, l]) => <button key={k} type="button" className={`nav ${tab === k ? 'on' : ''}`} onClick={() => setTab(k)}>{l}</button>)}</nav>
+        <nav className="card" style={{ padding: 8 }}>{SECTIONS.filter(([k]) => !(cloud() && ['backups', 'businesses'].includes(k)) && (canSettings(data.online?.me?.role) || ['online', 'users', 'about'].includes(k))).map(([k, l]) => <button key={k} type="button" className={`nav ${tab === k ? 'on' : ''}`} onClick={() => setTab(k)}>{l}</button>)}</nav>
         <section className="card pad" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {tab === 'business' && <>
             <h2 style={{ fontSize: 17 }}>Business details</h2>
@@ -127,6 +130,7 @@ export default function Settings() {
           </>}
           {tab === 'about' && <AboutBody />}
           {tab === 'online' && <OnlineSettings />}
+          {tab === 'users' && <UsersSettings />}
         </section>
       </div>
       {confirmUi}

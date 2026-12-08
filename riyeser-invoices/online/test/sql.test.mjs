@@ -22,7 +22,7 @@ test('online invoices database', { skip: !PG && 'set PG_TEST to run' }, async (t
     file(join(HERE, 'supabase-standin.sql'));
     file(join(HERE, '..', 'invoices-online.sql'));
     file(join(HERE, '..', 'invoices-online.sql'));   // running it twice is safe
-    psql(`insert into auth.users values ('${A}','a@x'),('${B}','b@x'),('${STRANGER}','s@x');
+    psql(`insert into auth.users values ('${A}','a@x.com'),('${B}','b@x.com'),('${STRANGER}','s@x.com');
           insert into workspaces (id, name) values ('${WS}', 'Arknet');
           insert into members values ('${WS}','${A}','Owner','owner'),('${WS}','${B}','Staff','member');`);
 
@@ -34,7 +34,53 @@ test('online invoices database', { skip: !PG && 'set PG_TEST to run' }, async (t
       assert.throws(() => as(A, `select * from inv_records`), /permission denied/);
     });
 
+    await t.test('users: the Link owner becomes the Invoices owner; others are invited, within the plan', () => {
+      // B is in the Link workspace but not an Invoices user: nothing until invited.
+      assert.deepEqual(call(B, 'inv_my_businesses()'), []);
+      assert.throws(() => as(B, `select inv_pull('${WS}', 0)`), /belongs to this business/);
+      const team = call(A, `inv_team('${WS}')`);
+      assert.equal(team.me.role, 'owner');
+      assert.deepEqual([team.plan.plan, team.plan.limit, team.plan.used, Number(team.plan.monthly_usd)], ['team', 5, 1, 20]);
+      assert.throws(() => as(B, `select inv_invite('${WS}', 'b@x.com', 'Bea', 'owner')`), /belongs to this business/);
+      call(A, `inv_invite('${WS}', 'B@X.COM', 'Bea', 'staff')`);
+      assert.deepEqual(call(B, 'inv_my_businesses()').map((b) => [b.name, b.role, b.pending]), [['Arknet', 'staff', true]]);
+      assert.throws(() => as(STRANGER, `select inv_accept_invite('${WS}')`), /no invitation/);
+      assert.equal(call(B, `inv_accept_invite('${WS}')`).role, 'staff');
+      assert.deepEqual(call(B, 'inv_my_businesses()').map((b) => [b.role, b.pending]), [['staff', false]]);
+      // Staff can't manage users or the plan.
+      assert.throws(() => as(B, `select inv_set_plan('${WS}', 'team', 1)`), /role in this business \(staff\)/);
+      // Individual = 1 user: with two, it can't change to Individual.
+      assert.throws(() => as(A, `select inv_set_plan('${WS}', 'individual', 0)`), /more users than the plan has \(1\)/);
+      // Team: 5 users; a 6th needs an extra user (US$5).
+      for (const e of ['c@x.com', 'd@x.com', 'e@x.com']) call(A, `inv_invite('${WS}', '${e}', '', 'staff')`);
+      assert.throws(() => as(A, `select inv_invite('${WS}', 'f@x.com', '', 'staff')`), /US\$5\/month/);
+      call(A, `inv_invite('${WS}', 'acc@x.com', 'Accountant', 'accountant')`);   // free, not counted
+      const more = call(A, `inv_set_plan('${WS}', 'team', 1)`);
+      assert.deepEqual([more.plan.limit, Number(more.plan.monthly_usd)], [6, 25]);
+      call(A, `inv_invite('${WS}', 'f@x.com', '', 'staff')`);
+      assert.equal(call(A, `inv_team('${WS}')`).plan.used, 6);
+      for (const e of ['c@x.com', 'd@x.com', 'e@x.com', 'f@x.com']) call(A, `inv_cancel_invite('${WS}', '${e}')`);
+      assert.equal(psql(`select count(*) from inv_plan_log`).trim().split('\n').pop(), '1');
+      // The last owner can't be removed or demoted.
+      assert.throws(() => as(A, `select inv_set_user('${WS}', '${A}', 'manager')`), /at least one owner/);
+      call(A, `inv_set_user('${WS}', '${B}', 'manager', 'Bea')`);
+    });
+
     let pcRev = 0;
+    await t.test('roles: staff change only clients, invoices and payments; accountants nothing', () => {
+      call(A, `inv_set_user('${WS}', '${B}', 'staff')`);
+      const r = call(B, `inv_push('${WS}', 'phone', '[{"kind":"documents","id":"d9","data":{"type":"quote"},"changed_at":"2026-12-09T01:00:00Z","base":0},{"kind":"expenses","id":"e9","data":{},"changed_at":"2026-12-09T01:00:00Z","base":0}]', '[{"key":"lockDate","value":"2027-01-01","changed_at":"2026-12-09T01:00:00Z"},{"key":"numbering","value":{},"changed_at":"2026-12-09T01:00:00Z"}]')`);
+      assert.equal(r.applied, 1);
+      assert.deepEqual(r.refused, [{ kind: 'expenses', id: 'e9' }, { key: 'lockDate' }]);
+      call(A, `inv_set_user('${WS}', '${B}', 'accountant')`);
+      assert.throws(() => as(B, `select inv_reserve_numbers('${WS}', 'invoice', 5, 1)`), /accountant/);
+      assert.equal(call(B, `inv_push('${WS}', 'phone', '[{"kind":"customers","id":"c9","data":{},"changed_at":"2026-12-09T01:00:00Z","base":0}]')`).applied, 0);
+      as(A, `select inv_push('${WS}', 'pc', '[{"kind":"documents","id":"d9","data":{},"changed_at":"2026-12-09T01:00:01Z","deleted_at":"2026-12-09T01:00:01Z","base":0}]')`);
+      as('00000000-0000-0000-0000-000000000000', 'select 1');
+      psql(`delete from inv_records where workspace_id = '${WS}'; delete from inv_settings where workspace_id = '${WS}';`);
+      call(A, `inv_set_user('${WS}', '${B}', 'manager')`);
+    });
+
     await t.test('the PC pushes; the phone pulls the same', () => {
       const r = call(A, `inv_push('${WS}', 'pc', '[{"kind":"customers","id":"c1","data":{"name":"Harbourside Cafe"},"changed_at":"2026-12-09T01:00:00Z","base":0}]', '[{"key":"country","value":"AU","changed_at":"2026-12-09T01:00:00Z"}]')`);
       assert.equal(r.applied, 1);

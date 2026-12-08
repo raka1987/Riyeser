@@ -38,7 +38,7 @@ export function DataProvider({ children }) {
   useEffect(() => {
     let last = null;
     const check = () => {
-      api('online').then((o) => { if (last !== null && o.changeCount !== last) load().catch(() => {}); last = o.changeCount; setState((s) => (s.online?.lastSync === o.lastSync && s.online?.on === o.on && s.online?.lastError === o.lastError && s.online?.noPcYet === o.noPcYet && s.online?.pcLink === o.pcLink ? s : { ...s, online: o })); }).catch(() => {});
+      api('online').then((o) => { if (last !== null && o.changeCount !== last) load().catch(() => {}); last = o.changeCount; setState((s) => (JSON.stringify(s.online) === JSON.stringify(o) ? s : { ...s, online: o })); }).catch(() => {});
     };
     check();
     const t = setInterval(check, cloud() ? 5000 : 15000);
@@ -72,13 +72,16 @@ export function DataProvider({ children }) {
   const switchBusiness = useCallback(async (id) => { await api(`businesses/${id}`, { method: 'PUT' }); await load(); }, [load]);
   const addBusiness = useCallback(async (name) => { await api('businesses', { method: 'POST', body: { name } }); await load(); }, [load]);
 
+  // Use a fresh online status at once (after signing in, picking who's using the PC, changing users).
+  const setOnline = useCallback((o) => setState((s) => ({ ...s, online: o })), []);
+
   const value = useMemo(() => {
     const country = countryOf(state.settings.country || DEFAULT_COUNTRY);
     const currency = state.settings.currency || country.currency;
     const day = today();
     const docs = withBalances(state.documents || [], state.payments || [], day);
-    return { ...state, country, currency, taxName: state.settings.taxName || country.tax, today: day, docs, load, reload, save, remove, restore, purge, saveSettings, switchBusiness, addBusiness };
-  }, [state, load, reload, save, remove, restore, purge, saveSettings, switchBusiness, addBusiness]);
+    return { ...state, country, currency, taxName: state.settings.taxName || country.tax, today: day, docs, load, reload, save, remove, restore, purge, saveSettings, switchBusiness, addBusiness, setOnline };
+  }, [state, setOnline, load, reload, save, remove, restore, purge, saveSettings, switchBusiness, addBusiness]);
 
   return <Data.Provider value={value}>{children}</Data.Provider>;
 }

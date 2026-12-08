@@ -17,6 +17,7 @@ export const ONLINE = {
 export const LOCAL_ONLY = ['online', 'setupDone'];
 export const SERIES = ['invoice', 'quote', 'credit', 'receipt', 'purchase', 'order'];
 const BLOCK = 20;
+export const TEAM_CALLS = ['inv_team', 'inv_invite', 'inv_cancel_invite', 'inv_set_user', 'inv_remove_user', 'inv_set_plan', 'inv_accept_invite'];
 
 export class OnlineError extends Error { constructor(message, code) { super(message); this.code = code; } }
 
@@ -78,6 +79,18 @@ export class OnlineCore {
   }
   async rpc(name, args) { return this.http(`/rest/v1/rpc/${name}`, { token: await this.token(), body: args }); }
   async businesses() { return this.rpc('inv_my_businesses', {}); }
+  async createBusiness(name, yourName = '') { return this.rpc('inv_create_business', { name, your_name: yourName }); }
+  async signUp(email, password) {
+    const t = await this.http('/auth/v1/signup', { body: { email, password } });
+    if (t?.access_token) { this.saveAuth(t); return { signedIn: true }; }
+    return { confirm: true };   // Supabase sends an email to confirm the address first
+  }
+  // Settings -> Users: the business's users, invitations and plan, and the owner's changes to them.
+  async team(ws, call = 'inv_team', args = {}) {
+    if (!TEAM_CALLS.includes(call)) throw new OnlineError('Unknown request');
+    const t = await this.rpc(call, { ...args, ws });
+    return t;
+  }
 
   // ---- Numbers from a reserved block ----------------------------------------------------------
   // The next number in this series, or null when the block is used up.
@@ -128,7 +141,9 @@ export class OnlineCore {
       since = p.rev; co.syncSet(`rev:${ws}`, since);
       if (!p.more) break;
     }
-    await this.topUpBlocks(co, ws);
+    try { co.syncSet('team', await this.rpc('inv_team', { ws })); } catch { /* older database: no users yet */ }
+    const role = co.syncGet('team', null)?.me?.role;
+    if (role !== 'accountant') await this.topUpBlocks(co, ws);
     if (conflicts.length) {
       const notices = co.syncGet('notices', []);
       notices.unshift(...conflicts.map((c) => ({ ...c, at: new Date().toISOString() })));

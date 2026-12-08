@@ -22,6 +22,7 @@ import About from './screens/about.jsx';
 import Settings from './screens/settings.jsx';
 import PhoneHome, { PhoneInvoices } from './screens/phone-home.jsx';
 import { hiddenScreens } from '../shared/business.mjs';
+import { roleHidden, ROLES } from '../shared/roles.mjs';
 import { useNarrow } from './parts/narrow.jsx';
 import { cloud } from './data.jsx';
 
@@ -59,9 +60,13 @@ function TrialPill() {
     {ended ? 'Free trial ended' : `Free trial · ${t.daysLeft} day${t.daysLeft === 1 ? '' : 's'} left`}</span>;
 }
 
+// Hidden from the menu: what the business turned off (Settings -> Menu) and what this person's role doesn't use.
+const hiddenFor = (d) => [...hiddenScreens(d.settings), ...roleHidden(d.online?.me?.role)];
+
 function Side({ route, rail, setRail, taxName }) {
-  const { docs, settings } = useData();
-  const hidden = hiddenScreens(settings);
+  const d = useData();
+  const { docs } = d;
+  const hidden = hiddenFor(d);
   const [shut, setShut] = useState(() => { try { return JSON.parse(localStorage.getItem('ri.menuShut') || '[]'); } catch { return []; } });
   const toggle = (g) => { const n = shut.includes(g) ? shut.filter((x) => x !== g) : [...shut, g]; setShut(n); try { localStorage.setItem('ri.menuShut', JSON.stringify(n)); } catch { /* */ } };
   const overdue = docs.some((d) => d.status === 'overdue');
@@ -82,7 +87,7 @@ function Side({ route, rail, setRail, taxName }) {
         <img className="wm" src="assets/riyeser-wordmark.svg" alt="Riyeser" width="103" height="32" />
         <button type="button" className="collapse" onClick={() => setRail(!rail)} title={rail ? 'Open the menu' : 'Collapse the menu to icons'} aria-label={rail ? 'Open the menu' : 'Collapse the menu'}><Icon name="panel" /></button>
       </div>
-      {MENU.map((m) => (
+      {MENU.filter((m) => m.items.some(([k]) => !hidden.includes(k))).map((m) => (
         <div key={m.group}>
           <button type="button" className={`group ${shut.includes(m.group) ? 'shut' : ''}`} onClick={() => toggle(m.group)} aria-expanded={!shut.includes(m.group)}>
             <span>{m.group}</span><Icon name="chevron" size={14} className="chev" />
@@ -150,9 +155,47 @@ const onBanner = (e) => {
   tell(e.detail === 2 ? 'max' : 'drag');
 };
 
+// ---- Who's using this PC (more than one user): pick yourself, enter your PIN ----------------------
+function WhoIsUsing() {
+  const { online, setOnline, settings } = useData();
+  const [who, setWho] = useState(null); const [pin, setPin] = useState(''); const [pin2, setPin2] = useState(''); const [err, setErr] = useState('');
+  const go2 = async () => {
+    setErr('');
+    if (!who.hasPin && pin !== pin2) { setErr("The two PINs aren't the same."); return; }
+    try { setOnline(await api('online/use', { method: 'POST', body: { userId: who.id, pin } })); } catch (e) { setErr(e.message); setPin(''); }
+  };
+  return (
+    <div className="cloud-gate"><div className="cloud-card">
+      <img src="assets/riyeser-wordmark.svg" alt="Riyeser" width="120" height="37" />
+      <h1>Who&apos;s using Invoices?</h1>
+      <p className="muted">{settings.business?.name}</p>
+      {!who ? (online.users || []).map((u) => (
+        <button key={u.id} type="button" className="btn" style={{ justifyContent: 'space-between' }} onClick={() => { setWho(u); setPin(''); setPin2(''); setErr(''); }}>
+          <b>{u.name}</b><span className="muted small">{ROLES[u.role]?.label}</span></button>))
+        : <form onSubmit={(e) => { e.preventDefault(); go2(); }} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <b>{who.name}</b>
+          <label className="field"><span>{who.hasPin ? 'Your PIN' : 'Choose a PIN (4 to 8 numbers) for this PC'}</span>
+            <input className="in" type="password" inputMode="numeric" autoComplete="off" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 8))} autoFocus /></label>
+          {!who.hasPin && <label className="field"><span>The same PIN again</span>
+            <input className="in" type="password" inputMode="numeric" autoComplete="off" value={pin2} onChange={(e) => setPin2(e.target.value.replace(/\D/g, '').slice(0, 8))} /></label>}
+          {err && <div className="notice warn">{err}</div>}
+          <button type="submit" className="btn pri" disabled={pin.length < 4}>Open</button>
+          <button type="button" className="linkbtn small" onClick={() => setWho(null)}>Someone else</button>
+          {who.hasPin && <span className="muted small">Forgot it? The owner can reset it in Settings → Users on this PC.</span>}
+        </form>}
+    </div></div>
+  );
+}
+function UserChip() {
+  const { online, setOnline } = useData();
+  if (!online?.pick || !online?.me) return null;
+  return <button type="button" className="btn sm" title="Switch user" onClick={async () => setOnline(await api('online/lock', { method: 'POST' }))}><Icon name="users" size={16} />{online.me.name}</button>;
+}
+
 function Bell() {
-  const { docs, settings } = useData();
-  const hidden = hiddenScreens(settings);
+  const d = useData();
+  const { docs } = d;
+  const hidden = hiddenFor(d);
   const [open, setOpen] = useState(false);
   const overdue = docs.filter((d) => d.status === 'overdue');
   return (
@@ -200,7 +243,7 @@ function PhoneFrame({ route, slots, setSlots, Screen, taxName, hidden }) {
         <button type="button" className={tab === 'more' ? 'on' : ''} onClick={() => setSheet('more')}><Icon name="menu" size={22} />More</button>
       </nav>
       {sheet === 'new' && <Sheet title="New" onClose={() => setSheet(null)}>
-        {[['invoice/new', 'Invoice', 'receipt'], ['invoice/new?type=quote', 'Quote', 'file'], ['receipts?new=1', 'Payment received', 'money'], ['clients?new=1', 'Client', 'users'], ['expenses?new=1', 'Expense', 'wallet']].map(([to, l, i]) => <a key={to} className="sheet-item" href={`#/${to}`}><Icon name={i} />{l}</a>)}
+        {[['invoice/new', 'Invoice', 'receipt'], ['invoice/new?type=quote', 'Quote', 'file'], ['receipts?new=1', 'Payment received', 'money'], ['clients?new=1', 'Client', 'users'], ['expenses?new=1', 'Expense', 'wallet']].filter(([to]) => !hidden.includes(to.split('?')[0])).map(([to, l, i]) => <a key={to} className="sheet-item" href={`#/${to}`}><Icon name={i} />{l}</a>)}
       </Sheet>}
       {sheet === 'more' && <Sheet title="More" onClose={() => setSheet(null)}>
         <a className="sheet-item" href="#/invoices"><Icon name="receipt" />Invoices</a>
@@ -219,7 +262,7 @@ const PHONE_SCREENS = { dashboard: PhoneHome, invoices: PhoneInvoices };
 export default function App() {
   const data = useData();
   const narrow = useNarrow();
-  const [route, setRoute] = useState(parse());
+  let [route, setRoute] = useState(parse()); // eslint-disable-line prefer-const
   const [rail, setRailState] = useState(() => localStorage.getItem('ri.rail') === '1');
   const setRail = (v) => { setRailState(v); try { localStorage.setItem('ri.rail', v ? '1' : '0'); } catch { /* */ } };
   const [slots, setSlots] = useState({ title: null, actions: null });
@@ -238,11 +281,14 @@ export default function App() {
   if (!data.ready) return <div className="empty">Opening Riyeser Invoices…</div>;
   if (data.error) return <div className="empty"><b>Riyeser Invoices can&apos;t reach its data</b>{data.error}</div>;
   if (!data.settings.setupDone) return <><Welcome /><Toasts /></>;
+  if (data.online?.pick && !data.online?.me) return <><WhoIsUsing /><Toasts /></>;
+  // A screen this person's role doesn't use goes Home.
+  if (roleHidden(data.online?.me?.role).includes(route.screen)) route = { ...route, screen: 'dashboard' };
   const Screen = (narrow && PHONE_SCREENS[route.screen]) || SCREENS[route.screen] || (narrow ? PhoneHome : Dashboard);
   if (narrow) {
     return (
       <Route.Provider value={route}><Slot.Provider value={slots}>
-        <PhoneFrame route={route} slots={slots} setSlots={setSlots} Screen={Screen} taxName={data.taxName} hidden={hiddenScreens(data.settings)} />
+        <PhoneFrame route={route} slots={slots} setSlots={setSlots} Screen={Screen} taxName={data.taxName} hidden={hiddenFor(data)} />
         <Toasts />
       </Slot.Provider></Route.Provider>
     );
@@ -259,10 +305,12 @@ export default function App() {
               <div className="row" ref={(el) => { if (el && el !== slots.actions) setSlots((s) => ({ ...s, actions: el })); }} />
               <Search />
               <TrialPill />
+              <UserChip />
               <Bell />
               <button type="button" className="iconbtn" onClick={() => go('settings')} aria-label="Settings" title="Settings"><Icon name="gear" size={20} /></button>
               <WindowButtons />
             </header>
+            {data.online?.me?.role === 'accountant' && <div className="notice" style={{ margin: '12px 24px 0' }}><Icon name="info" /><span>View only: as the accountant you can see and export everything, but not change it.</span></div>}
             <main className="page"><Screen key={`${route.screen}/${route.id}/${JSON.stringify(route.query)}`} /></main>
           </div>
         </div>

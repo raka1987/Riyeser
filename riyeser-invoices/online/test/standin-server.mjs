@@ -7,6 +7,14 @@ const SIGS = {
   inv_my_businesses: () => 'public.inv_my_businesses()',
   inv_pull: () => "public.inv_pull((:'args'::jsonb->>'ws')::uuid, (:'args'::jsonb->>'since')::bigint, coalesce((:'args'::jsonb->>'max_items')::int, 1000))",
   inv_push: () => "public.inv_push((:'args'::jsonb->>'ws')::uuid, :'args'::jsonb->>'device', :'args'::jsonb->'records', coalesce(:'args'::jsonb->'settings', '[]'))",
+  inv_create_business: () => "public.inv_create_business(:'args'::jsonb->>'name', coalesce(:'args'::jsonb->>'your_name', ''))",
+  inv_team: () => "public.inv_team((:'args'::jsonb->>'ws')::uuid)",
+  inv_accept_invite: () => "public.inv_accept_invite((:'args'::jsonb->>'ws')::uuid)",
+  inv_invite: () => "public.inv_invite((:'args'::jsonb->>'ws')::uuid, :'args'::jsonb->>'email', coalesce(:'args'::jsonb->>'name', ''), :'args'::jsonb->>'role')",
+  inv_cancel_invite: () => "public.inv_cancel_invite((:'args'::jsonb->>'ws')::uuid, :'args'::jsonb->>'email')",
+  inv_set_user: () => "public.inv_set_user((:'args'::jsonb->>'ws')::uuid, (:'args'::jsonb->>'person')::uuid, :'args'::jsonb->>'role', :'args'::jsonb->>'name')",
+  inv_remove_user: () => "public.inv_remove_user((:'args'::jsonb->>'ws')::uuid, (:'args'::jsonb->>'person')::uuid)",
+  inv_set_plan: () => "public.inv_set_plan((:'args'::jsonb->>'ws')::uuid, :'args'::jsonb->>'plan', coalesce((:'args'::jsonb->>'extra_users')::int, 0))",
   inv_reserve_numbers: () => "public.inv_reserve_numbers((:'args'::jsonb->>'ws')::uuid, :'args'::jsonb->>'series', (:'args'::jsonb->>'how_many')::int, coalesce((:'args'::jsonb->>'at_least')::int, 1))",
 };
 const tok = (o) => `x.${Buffer.from(JSON.stringify(o)).toString('base64url')}.y`;

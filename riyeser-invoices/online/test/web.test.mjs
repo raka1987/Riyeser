@@ -48,7 +48,7 @@ test('BrowserCompany keeps records like the company file', () => {
 test('the PC and the web app in step through Riyeser online', { skip: !PG && 'set PG_TEST to run' }, async (t) => {
   psql(`create database ${DB}`, 'postgres');
   const dir = mkdtempSync(join(tmpdir(), 'pc-'));
-  const { server } = standin({ pg: PG, db: DB, users: [{ id: A, email: 'owner@arknet.com.au', password: 'pw' }, { id: B, email: 'stranger@example.com', password: 'pw' }] });
+  const { server } = standin({ pg: PG, db: DB, users: [{ id: A, email: 'owner@arknet.com.au', password: 'pw' }, { id: B, email: 'stranger@example.com', password: 'pw' }, { id: '33333333-3333-3333-3333-333333333333', email: 'solo@example.com', password: 'pw' }, { id: '44444444-4444-4444-4444-444444444444', email: 'helper@example.com', password: 'pw' }] });
   await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
   const online = { url: `http://127.0.0.1:${server.address().port}`, key: 'test' };
   try {
@@ -110,6 +110,34 @@ test('the PC and the web app in step through Riyeser online', { skip: !PG && 'se
       const r = await other.sync();
       assert.match(r.error, /belongs to this business/);
       assert.equal((await other.request('customers')).length, 0);
+    });
+
+    await t.test('online only: make a business, invite staff; staff can quote but not change settings', async () => {
+      psql(`insert into auth.users values ('33333333-3333-3333-3333-333333333333','solo@example.com'), ('44444444-4444-4444-4444-444444444444','helper@example.com')`);
+      const solo = new CloudBackend({ storage: memStorage(), snapshots: memSnapshots(), online, newId: randomUUID });
+      await solo.request('online/signin', { method: 'POST', body: { email: 'solo@example.com', password: 'pw' } });
+      assert.deepEqual(await solo.request('online/businesses', { method: 'POST' }), []);
+      const b = await solo.request('online/create', { method: 'POST', body: { name: 'Solo Plumbing', yourName: 'Sam' } });
+      await solo.openBusiness(b); await solo.sync();
+      const st = await solo.request('online');
+      assert.equal(st.me.role, 'owner'); assert.equal(st.pcLink, false); assert.equal(st.noPcYet, false);
+      await solo.request('settings', { method: 'PUT', body: { country: 'FJ' } });
+      await solo.request('online/team', { method: 'POST', body: { call: 'inv_invite', args: { email: 'helper@example.com', name: 'Hana', role: 'staff' } } });
+      await solo.sync();
+      const help = new CloudBackend({ storage: memStorage(), snapshots: memSnapshots(), online, newId: randomUUID });
+      await help.request('online/signin', { method: 'POST', body: { email: 'helper@example.com', password: 'pw' } });
+      const inv = await help.request('online/businesses', { method: 'POST' });
+      assert.deepEqual(inv.map((x) => [x.name, x.role, x.pending]), [['Solo Plumbing', 'staff', true]]);
+      await help.request('online/accept', { method: 'POST', body: { ws: inv[0].id } });
+      await help.openBusiness(inv[0]); await help.sync();
+      assert.equal((await help.request('online')).me.role, 'staff');
+      assert.equal((await help.request('settings')).country, 'FJ');
+      const q = await help.request('documents', { method: 'POST', body: { type: 'quote', date: '2026-12-09', lines: [] } });
+      assert.equal(q.changedBy, 'Hana');
+      await assert.rejects(help.request('settings', { method: 'PUT', body: { country: 'AU' } }), /Staff you can't change settings/);
+      await assert.rejects(help.request('expenses', { method: 'POST', body: { date: '2026-12-09' } }), /Staff you can't change this/);
+      await help.sync(); await solo.sync();
+      assert.equal((await solo.request('documents')).find((d) => d.id === q.id).number, q.number);
     });
 
     await t.test('signing out removes the copy from the phone', async () => {

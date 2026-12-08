@@ -1,6 +1,7 @@
 // Riyeser Invoices - the rules for adding, changing and removing records, the same on the PC (server/main.mjs) and
 // on the web and phone (web/cloud). `co` is a company: the PC's SQLite file or the browser's copy.
 import { nextNumber, formatNumber, DEFAULT_PREFIX } from './numbering.mjs';
+import { canWrite, ROLES } from './roles.mjs';
 
 export const KINDS = ['customers', 'items', 'documents', 'payments', 'recurring', 'suppliers', 'purchases', 'expenses', 'accounts', 'moves', 'adjustments'];
 
@@ -41,8 +42,10 @@ export function lockedBy(co, rec) {
 export class RecordError extends Error { constructor(status, message) { super(message); this.status = status; } }
 
 // /<kind>[/<id>[/restore]] -> the answer, or throws RecordError. Returns undefined when it isn't a record request.
-export function recordRequest(co, { method, head, id, action, query = {}, body }, { takeNumber, changed = () => {} } = {}) {
+// role: the person's role (shared/roles.mjs); none = the PC's only user, who can do everything.
+export function recordRequest(co, { method, head, id, action, query = {}, body }, { takeNumber, changed = () => {}, role } = {}) {
   if (!KINDS.includes(head)) return undefined;
+  if (method !== 'GET' && !canWrite(role, head)) throw new RecordError(403, `As ${ROLES[role]?.label || role} you can't change this. Ask the owner.`);
   if (method === 'GET' && !id) return co.list(head, { trash: query.trash === '1' });
   if (method === 'GET' && id) { const r = co.get(head, id); if (!r) throw new RecordError(404, 'Not found'); return r; }
   if (method === 'POST' && !id) {

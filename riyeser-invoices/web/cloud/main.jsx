@@ -17,7 +17,7 @@ function Shell({ children }) {
 function Gate() {
   const [stage, setStage] = useState(() => (!backend.online.signedIn() ? 'signin' : backend.ws ? 'opening' : 'pick'));
   const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [code, setCode] = useState('');
-  const [list, setList] = useState(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  const [list, setList] = useState(null); const [bizName, setBizName] = useState(''); const [yourName, setYourName] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const run = async (fn) => { setBusy(true); setErr(''); try { await fn(); } catch (e) { setErr(e.message); } setBusy(false); };
   useEffect(() => backend.onChange(() => { if (!backend.online.signedIn()) setStage('signin'); else if (!backend.ws) { setList(null); setStage('pick'); } }), []);
   useEffect(() => {
@@ -39,12 +39,43 @@ function Gate() {
     {err && <div className="notice warn">{err}</div>}
     <button type="button" className="btn pri" disabled={busy || code.replace(/\D/g, '').length < 6} onClick={() => run(async () => { await backend.request('online/code', { method: 'POST', body: { code } }); setStage('pick'); })}>Continue</button>
   </Shell>;
+  if (stage === 'signup') return <Shell>
+    <p className="muted">Make a free Riyeser account. Use the email you were invited with, if someone added you.</p>
+    <label className="field"><span>Email</span><input className="in" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+    <label className="field"><span>Password (8 or more characters)</span><input className="in" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+    {err && <div className="notice warn">{err}</div>}
+    <button type="button" className="btn pri" disabled={busy || !email || password.length < 8} onClick={() => run(async () => {
+      const r = await backend.request('online/signup', { method: 'POST', body: { email, password } }); setPassword('');
+      if (r.confirm) setStage('confirm'); else setStage('pick');
+    })}>Make my account</button>
+    <button type="button" className="linkbtn small" onClick={() => setStage('signin')}>I have an account: sign in</button>
+  </Shell>;
+  if (stage === 'create') return <Shell>
+    <p>Make a new business</p>
+    <label className="field"><span>Business name</span><input className="in" value={bizName} onChange={(e) => setBizName(e.target.value)} autoFocus /></label>
+    <label className="field"><span>Your name</span><input className="in" autoComplete="name" value={yourName} onChange={(e) => setYourName(e.target.value)} /></label>
+    {err && <div className="notice warn">{err}</div>}
+    <button type="button" className="btn pri" disabled={busy || !bizName.trim()} onClick={() => run(async () => {
+      const b = await backend.request('online/create', { method: 'POST', body: { name: bizName, yourName } });
+      backend.ws = { id: b.id, name: b.name }; setStage('opening');
+    })}>Make it</button>
+    <button type="button" className="linkbtn small" onClick={() => setStage('pick')}>Back</button>
+  </Shell>;
+  if (stage === 'confirm') return <Shell>
+    <p>We&apos;ve sent an email to <b>{email}</b>. Open it and confirm your address, then sign in here.</p>
+    <button type="button" className="btn pri" onClick={() => setStage('signin')}>Sign in</button>
+  </Shell>;
   if (stage === 'pick') return <Shell>
     <p>Which business?</p>
     {!list ? <p className="muted">Looking…</p> : list.length === 0
-      ? <p className="muted">This account isn&apos;t in a business yet. Make one in Riyeser Central or at <a href="https://riyeser.com/link/">riyeser.com/link</a>, then turn on Online access in Riyeser Invoices on your PC (Settings → Online access).</p>
-      : list.map((b) => <button key={b.id} type="button" className="btn" style={{ justifyContent: 'space-between' }} disabled={busy} onClick={() => { backend.ws = { id: b.id, name: b.name }; setStage('opening'); }}><b>{b.name}</b><span className="muted small">{b.role}</span></button>)}
+      ? <p className="muted">This account isn&apos;t in a business yet. If someone is adding you, ask them to invite this email. Or make your own:</p>
+      : list.map((b) => <button key={b.id} type="button" className="btn" style={{ justifyContent: 'space-between' }} disabled={busy}
+        onClick={() => run(async () => {
+          if (b.pending) await backend.request('online/accept', { method: 'POST', body: { ws: b.id } });
+          backend.ws = { id: b.id, name: b.name }; setStage('opening');
+        })}><b>{b.name}</b><span className="muted small">{b.pending ? `Invited as ${b.role} · Join` : b.role}</span></button>)}
     {err && <div className="notice warn">{err}</div>}
+    {list && <button type="button" className="btn" onClick={() => setStage('create')}>+ Make a new business</button>}
     <button type="button" className="linkbtn small" onClick={() => run(async () => { await backend.signOut(); setStage('signin'); })}>Sign out</button>
   </Shell>;
   return <Shell>
@@ -57,7 +88,7 @@ function Gate() {
       const r = await backend.request('online/signin', { method: 'POST', body: { email, password } }); setPassword('');
       setStage(r.needCode ? 'code' : 'pick');
     })}>{busy ? 'Signing in…' : 'Sign in'}</button>
-    <p className="muted small">No account? <a href="https://riyeser.com/link/">Make one free</a>. Your business&apos;s invoices come from Riyeser Invoices on your PC, with Online access turned on.</p>
+    <p className="muted small">No account? <button type="button" className="linkbtn small" onClick={() => setStage('signup')}>Make one free</button></p>
   </Shell>;
 }
 

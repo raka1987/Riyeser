@@ -15,6 +15,8 @@ import { DataFolder, KINDS } from './store.mjs';
 import { today } from '../shared/dates.mjs';
 import { Online, OnlineError } from './sync.mjs';
 import { recordRequest, RecordError } from '../shared/records.mjs';
+import { canSettings, ROLES } from '../shared/roles.mjs';
+import { scryptSync, randomBytes, timingSafeEqual } from 'node:crypto';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..');
@@ -46,9 +48,31 @@ export async function syncNow() {
 let timers = false;   // the every-minute sync runs in the program, not in tests
 const soon = () => { if (!timers) return; clearTimeout(syncSoon); syncSoon = setTimeout(() => syncNow().catch(() => {}), 3000); };
 
+// ---- Who's using this PC -----------------------------------------------------------------
+// With online on and more than one user in the business, each person picks themselves and enters their PIN (kept on
+// this PC only, as a scrypt hash in pc-pins.json). Their role then applies here as it does online.
+let pcUser = null;   // { id, name, role }
+const pinFile = () => join(DATA, 'pc-pins.json');
+const pins = () => { try { return JSON.parse(readFileSync(pinFile(), 'utf8')); } catch { return {}; } };
+const hashPin = (pin, salt) => scryptSync(String(pin), salt, 32).toString('hex');
+function team(co) { const cfg = co.getSettings().online || {}; return cfg.on ? co.syncGet('team', null) : null; }
+function people(co) { return team(co)?.users || []; }
+// No team (online off), or one person: no picking; the signed-in account's role (owner when offline).
+function currentRole(co) {
+  const t = team(co);
+  if (!t) return undefined;
+  if (people(co).length <= 1) return t.me?.role;
+  return pcUser?.role || null;   // null: nobody picked yet
+}
+function whoStatus(co) {
+  const list = people(co); const p = pins();
+  return { users: list.map((u) => ({ id: u.id, name: u.name || u.email, role: u.role, hasPin: !!p[u.id] })), pick: list.length > 1,
+    me: list.length > 1 ? pcUser : (team(co)?.me ? { ...team(co).me, name: list[0]?.name || '' } : null), team: team(co) };
+}
+
 function onlineStatus(co) {
   const cfg = co.getSettings().online || {};
-  return { signedIn: online.signedIn(), email: online.auth?.email || '', needCode: !!online.pendingMfa, on: !!cfg.on,
+  return { ...whoStatus(co), signedIn: online.signedIn(), email: online.auth?.email || '', needCode: !!online.pendingMfa, on: !!cfg.on,
     workspaceId: cfg.workspaceId || '', workspaceName: cfg.workspaceName || '', central: Online.centralBusiness(),
     lastSync: online.state.lastSync, running: online.state.running, lastError: online.state.lastError,
     notices: co.syncGet('notices', []), waiting: co.dirtyRecords(1000).length, changeCount };
@@ -104,6 +128,7 @@ async function api(req, res, parts) {
     if (method === 'GET') return send(res, 200, co.getSettings());
     if (method === 'PUT') {
       const patch = await body(req);
+      if (!canSettings(currentRole(co))) return fail(res, 403, `As ${ROLES[currentRole(co)]?.label || 'someone not signed in'} you can't change settings. Ask the owner.`);
       const out = co.setSettings(patch); soon();
       if (patch.business?.name) folder.renameBusiness(folder.businesses().current, patch.business.name);
       return send(res, 200, out);
@@ -132,7 +157,31 @@ async function api(req, res, parts) {
       }
       if (id === 'sync') { const r = await syncNow(); return send(res, 200, { ...onlineStatus(co), result: r }); }
       if (id === 'off') { co.setSettings({ online: { ...(co.getSettings().online || {}), on: false } }); return send(res, 200, onlineStatus(co)); }
-      if (id === 'signout') { online.signOut(); co.setSettings({ online: { ...(co.getSettings().online || {}), on: false } }); return send(res, 200, onlineStatus(co)); }
+      if (id === 'signout') { pcUser = null; online.signOut(); co.setSettings({ online: { ...(co.getSettings().online || {}), on: false } }); return send(res, 200, onlineStatus(co)); }
+      if (id === 'team') {
+        const ws = co.getSettings().online?.workspaceId;
+        if (!ws) return fail(res, 400, 'Turn on Online access first.');
+        const out = await online.team(ws, String(b.call || 'inv_team'), b.args || {});
+        if (b.call !== 'inv_accept_invite') co.syncSet('team', b.call === 'inv_team' || !b.call ? out : await online.team(ws));
+        return send(res, 200, onlineStatus(co));
+      }
+      if (id === 'use') {   // pick who's using this PC: { userId, pin }
+        const u = people(co).find((x) => x.id === b.userId);
+        const pin = String(b.pin || '');
+        if (!u) return fail(res, 404, 'That person is no longer a user of this business.');
+        if (!/^\d{4,8}$/.test(pin)) return fail(res, 400, 'A PIN is 4 to 8 numbers.');
+        const all = pins(); const have = all[u.id];
+        if (!have) { const salt = randomBytes(16).toString('hex'); all[u.id] = { salt, hash: hashPin(pin, salt) }; writeFileSync(pinFile(), JSON.stringify(all), { mode: 0o600 }); }
+        else if (!timingSafeEqual(Buffer.from(hashPin(pin, have.salt), 'hex'), Buffer.from(have.hash, 'hex'))) return fail(res, 403, "That PIN isn't right.");
+        pcUser = { id: u.id, name: u.name || u.email, role: u.role };
+        return send(res, 200, onlineStatus(co));
+      }
+      if (id === 'lock') { pcUser = null; return send(res, 200, onlineStatus(co)); }
+      if (id === 'clear-pin') {   // the owner resets someone's PIN on this PC
+        if (currentRole(co) !== 'owner') return fail(res, 403, 'Only the owner can reset a PIN.');
+        const all = pins(); delete all[b.userId]; writeFileSync(pinFile(), JSON.stringify(all), { mode: 0o600 });
+        return send(res, 200, onlineStatus(co));
+      }
       if (id === 'clear-notices') { co.syncSet('notices', []); return send(res, 200, onlineStatus(co)); }
     } catch (e) { return fail(res, e instanceof OnlineError ? 400 : 500, e.message); }
   }
@@ -149,7 +198,12 @@ async function api(req, res, parts) {
     const b = method === 'POST' || method === 'PUT' ? await body(req) : undefined;
     // Synced with Riyeser online: numbers come from this PC's reserved block, so phones and other PCs never clash.
     const takeNumber = co.getSettings().online?.on ? (series) => online.takeNumber(co, series) : undefined;
-    try { return send(res, 200, recordRequest(co, { method, head, id, action, query: q, body: b }, { takeNumber, changed: soon })); }
+    const role = currentRole(co);
+    if (role === null && method !== 'GET') return fail(res, 401, "Choose who's using Riyeser Invoices first.");
+    // Who changed it, when the person is known.
+    const who = pcUser?.name || (role ? whoStatus(co).me?.name : '');
+    const withWho = b && who ? { ...b, changedBy: who } : b;
+    try { return send(res, 200, recordRequest(co, { method, head, id, action, query: q, body: withWho }, { takeNumber, changed: soon, role: role || undefined })); }
     catch (e) { if (e instanceof RecordError) return fail(res, e.status, e.message); throw e; }
   }
   return fail(res, 404, 'Unknown request');
