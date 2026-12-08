@@ -1,0 +1,89 @@
+name: Update the Riyeser Invoices online database
+
+# Runs riyeser-invoices/online/invoices-online.sql on the Riyeser Link Supabase database (the same as pasting it into
+# Supabase's SQL Editor and pressing Run). It only adds inv_* tables and functions for Riyeser Invoices online and is
+# safe to re-run. One transaction: if any part fails, nothing is changed. Connects with the TEAM_DB_URL secret, like
+# "Update the Riyeser Link database".
+#
+# First, on a throwaway PostgreSQL: the Link database as it is (website/team/team-chat.sql from module/desk-assistant),
+# then invoices-online.sql twice, then the Invoices online tests. The live database is only touched if all of it passes.
+#
+# Starts when invoices-online.sql changes on the Invoices branch, or by hand.
+on:
+  push:
+    branches: [invoices-home-dashboard]
+    paths: ['riyeser-invoices/online/invoices-online.sql', '.github/workflows/update-invoices-database.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: { group: team-database, cancel-in-progress: false }
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGOPTIONS: "-c client_min_messages=warning"
+      PG_TEST: -h localhost -p 5432 -U postgres
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with: { ref: module/desk-assistant, path: link, sparse-checkout: website/team, sparse-checkout-cone-mode: true }
+      - uses: actions/setup-node@v5
+        with: { node-version: "24" }
+      - name: On top of the Link database as it is
+        run: |
+          psql -d postgres -X -q -c "create database linkcheck"
+          psql -d linkcheck -X -q -v ON_ERROR_STOP=1 -f link/website/team/test/supabase-stub.sql > /dev/null
+          psql -d linkcheck -X -q -v ON_ERROR_STOP=1 -f link/website/team/team-chat.sql > /dev/null
+          psql -d linkcheck -X -q -v ON_ERROR_STOP=1 --single-transaction -f riyeser-invoices/online/invoices-online.sql > /dev/null
+          psql -d linkcheck -X -q -v ON_ERROR_STOP=1 --single-transaction -f riyeser-invoices/online/invoices-online.sql > /dev/null
+          echo "invoices-online.sql runs (twice) on top of team-chat.sql."
+      - name: Invoices online tests
+        working-directory: riyeser-invoices/online/test
+        run: node --test sql.test.mjs sync.test.mjs web.test.mjs
+
+  run:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DB_URL: ${{ secrets.TEAM_DB_URL }}
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+    steps:
+      - name: Set up yet?
+        run: |
+          if [ -z "$DB_URL" ]; then
+            echo "::error::The TEAM_DB_URL secret is missing. Add it under Settings → Secrets and variables → Actions (ops/RUNBOOK.md, Setting up backups)."
+            exit 1
+          fi
+      - uses: actions/checkout@v5
+        with: { sparse-checkout: "riyeser-invoices/online/invoices-online.sql\n.github/scripts/pooler-url.py", sparse-checkout-cone-mode: false }
+      - name: PostgreSQL client
+        run: command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client >/dev/null; }
+      - name: Run invoices-online.sql
+        run: |
+          echo "invoices-online.sql at $(git rev-parse --short HEAD), sha1 $(sha1sum riyeser-invoices/online/invoices-online.sql | cut -c1-12)"
+          CANDIDATES="$(python3 .github/scripts/pooler-url.py)"
+          DB_URL=""
+          while IFS= read -r c; do
+            [ -z "$c" ] && continue; echo "::add-mask::$c"
+            if [ -z "$DB_URL" ] && PGCONNECT_TIMEOUT=8 psql "$c" -X -q -t -c "select 1" >/dev/null 2>&1; then DB_URL="$c"; fi
+          done <<< "$CANDIDATES"
+          [ -n "$DB_URL" ] || { echo "::error::Couldn't connect with TEAM_DB_URL. Check the password, or put the Session pooler line from Supabase → Connect into it."; exit 1; }
+          psql "$DB_URL" -X -q -v ON_ERROR_STOP=1 --single-transaction -f riyeser-invoices/online/invoices-online.sql > /dev/null
+          n=$(psql "$DB_URL" -X -q -At -c "select count(*) from pg_proc where proname in ('inv_my_businesses','inv_pull','inv_push','inv_reserve_numbers')")
+          [ "$n" = 4 ] || { echo "::error::The functions weren't all there afterwards ($n of 4)."; exit 1; }
+          echo "Done: Riyeser Invoices online is set up in the Riyeser Link database."
