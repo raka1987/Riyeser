@@ -231,6 +231,9 @@ def rename(db, old, new):
     db.execute("UPDATE item_categories SET parent=? WHERE parent=? COLLATE NOCASE", (n, old_c["name"]))   # its subs follow
     if _promo_table(db):
         db.execute("UPDATE pos_promotions SET category=? WHERE category=? COLLATE NOCASE", (n, old_c["name"]))
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pos_promo_targets'").fetchone():
+            db.execute("UPDATE pos_promo_targets SET value=? WHERE kind='category' AND value=? COLLATE NOCASE",
+                       (n, old_c["name"]))
     return n
 
 
@@ -264,4 +267,11 @@ def remove(db, name, move_to=None, children_to=None):
     if _promo_table(db):
         if target:
             db.execute("UPDATE pos_promotions SET category=? WHERE category=? COLLATE NOCASE", (target, c["name"]))
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pos_promo_targets'").fetchone():
+            if target:   # a promotion for it now covers where its products went
+                db.execute("UPDATE pos_promo_targets SET value=? WHERE kind='category' AND value=? COLLATE NOCASE",
+                           (target, c["name"]))
+            else:        # it was empty: nothing to cover any more
+                db.execute("DELETE FROM pos_promo_targets WHERE kind='category' AND value=? COLLATE NOCASE",
+                           (c["name"],))
     return c["items"], target

@@ -378,7 +378,10 @@ function promoOn(p,now,cs){const day=ymd(now),hm=hhmm(now);if(p.start&&day<p.sta
   if(p.days&&p.days.length&&!p.days.includes((now.getDay()+6)%7))return false;
   const f=p.time_from||'',t=p.time_to||'';if(f&&t&&f>t){if(!(hm>=f||hm<t))return false;}else{if(f&&hm<f)return false;if(t&&hm>=t)return false;}
   if(p.code&&!cs.includes(p.code))return false;return true;}
-function promoFits(p,l){const it=BYID[l.id]||{};if(p.scope==='item')return p.item_id===l.id||p.item_id===(it.parent||-1);
+const lc=v=>String(v||'').toLowerCase();
+function promoFits(p,l){const it=BYID[l.id]||{};
+  if(p.scope!=='sale'&&p.targets)return p.targets.some(t=>t.k==='item'?(t.v===l.id||t.v===(it.parent||-1)):(!!t.v&&(lc(t.v)===lc(it.pcat)||lc(t.v)===lc(it.ptop))));
+  if(p.scope==='item')return p.item_id===l.id||p.item_id===(it.parent||-1);
   if(p.scope==='category')return !!p.category&&(it.pcat===p.category||it.ptop===p.category);return true;}
 function promoUnit(p,each){const v=p.value||0;return p.kind==='percent'?each*(1-Math.min(Math.max(v,0),100)/100):p.kind==='fixed'?Math.min(each,Math.max(Math.trunc(v),0)):Math.max(each-Math.trunc(v),0);}
 function promoGroup(p,idx){let units=[];idx.forEach(i=>{const n=Math.floor(cart[i].qty+1e-9);for(let k=0;k<n;k++)units.push([cart[i].price,i]);});
