@@ -126,6 +126,24 @@ Name: "{userprograms}\Riyeser\{#AppName}"; Filename: "{app}\{#AppName}.exe"
 [Run]
 Filename: "{app}\{#AppName}.exe"; Description: "Open {#AppName}"; Flags: nowait postinstall skipifsilent
 
+[Code]
+// Riyeser Central starts this program without a window (--no-window) to file website orders, sync branches and
+// pick up a shop. Setup then said "Riyeser Invoices is using files" when nobody had it open (owner, 8 Dec 2026).
+// Close only that hidden copy, quietly, before Setup checks for open programs. A copy someone has open on screen
+// is left alone, so Setup still asks before closing it (a sale on the till is never lost).
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Code: Integer;
+begin
+  Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "Get-CimInstance Win32_Process | ' +
+    'Where-Object { $_.Name -eq ''{#AppName}.exe'' -and $_.CommandLine -like ''*--no-window*'' } | ' +
+    'ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"',
+    '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Sleep(500);
+  Result := '';
+end;
+
 #if Edition != "pos" && Edition != "invoices" && Edition != "bookings" && Edition != "estimate"
 [Code]
 function OtherUninstaller(): String;
