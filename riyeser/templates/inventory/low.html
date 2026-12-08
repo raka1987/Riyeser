@@ -23,7 +23,7 @@
 "reorder up to" level (or twice the reorder level when that isn't set), less what's already on order. Change any number
 before ordering.</p></div>
 <div class="actions">{% if product.key != 'pos' %}<a class="btn" href="{{ url_for('documents.index', side='purchase', status='order') }}">Purchase orders</a>{% endif %}
-{% set qs = request.query_string.decode() %}<a class="btn" href="{{ url_for('inventory.low') }}?{{ qs }}{{ '&' if qs }}format=csv">Download CSV</a><a class="btn" href="{{ url_for('inventory.low') }}?{{ qs }}{{ '&' if qs }}format=print" target="_blank" rel="noopener">Print</a><a class="btn" href="{{ url_for('inventory.low_upload') }}">Upload CSV</a></div></div>
+{% set qs = request.query_string.decode() %}<a class="btn" href="{{ url_for('inventory.low') }}?{{ qs }}{{ '&' if qs }}format=csv">Download CSV</a><a class="btn" href="{{ url_for('inventory.low') }}?{{ qs }}{{ '&' if qs }}format=print">Print</a><a class="btn" href="{{ url_for('inventory.low_upload') }}">Upload CSV</a></div></div>
 <form method="get" class="card low-filter" aria-label="Choose what the report shows">
 <h2 style="margin:0 0 10px;font-size:16px">Show</h2>
 <div class="lf-grid">

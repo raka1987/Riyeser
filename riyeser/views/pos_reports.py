@@ -51,7 +51,8 @@ def pos_can_see_reports():
 def _guard():
     if not can_see_reports():
         flash("Sales reports are for administrators.", "error")
-        return redirect(url_for("core.today"))   # stays in the back office (owner, 9 Dec 2026)
+        from .. import _pos_home   # back-office people stay in the back office (owner, 9 Dec 2026); cashiers: the till
+        return redirect(url_for(_pos_home()))
     return None
 
 

@@ -15,7 +15,7 @@
 </style>
 {% set qs_c = picked %}
 <div class="head"><div><h1>Stocktake{% if loc_name %} at {{ loc_name }}{% endif %}{% if picked %} · {{ picked|join(', ') }}{% endif %}</h1><p class="sub">Type what you count. Selling can carry on while you count: Riyeser remembers what was here when the count started (<b>{{ st.started_at[:16] }}</b>), so sales made meanwhile still count.</p></div>
-<div class="actions"><a class="btn" href="{{ url_for('inventory.count', loc=loc or None, c=picked or None, format='csv') }}">Download CSV</a><a class="btn" href="{{ url_for('inventory.count', loc=loc or None, c=picked or None, format='print', blank=1) }}" target="_blank" rel="noopener">Print count sheet</a><a class="btn" href="{{ url_for('inventory.stocktakes') }}">Stocktakes{{ ' (' ~ waiting ~ ' waiting)' if waiting }}</a></div></div>
+<div class="actions"><a class="btn" href="{{ url_for('inventory.count', loc=loc or None, c=picked or None, format='csv') }}">Download CSV</a><a class="btn" href="{{ url_for('inventory.count', loc=loc or None, c=picked or None, format='print', blank=1) }}">Print count sheet</a><a class="btn" href="{{ url_for('inventory.stocktakes') }}">Stocktakes{{ ' (' ~ waiting ~ ' waiting)' if waiting }}</a></div></div>
 <form method="get" class="card ct-pick" style="padding:12px 16px">
 <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start">
 {% if locations %}<div><label for="loc" style="font-weight:600">Location</label>
