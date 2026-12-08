@@ -491,7 +491,9 @@ def _stock_and_quotes(db):
         ("quote_status_note", "TEXT"),       # why it was declined, or anything else worth keeping
         ("booking_job_id", "INTEGER REFERENCES booking_jobs(id)"),   # a quote: the Bookings job made from it
         ("source_document_id", "INTEGER REFERENCES documents(id)"),  # a bill: the purchase order it received
-        ("received_at", "TEXT")))            # a purchase order: everything on it has been received
+        ("received_at", "TEXT"),             # a purchase order: everything on it has been received
+        ("po_state", "TEXT"),                # a purchase order in POS (9 Dec 2026): 'draft' (not sent yet) or 'cancelled'
+        ("expected_date", "TEXT")))          # a purchase order: when the supplier said it would arrive
 
 
 def _payrun_roster(db):

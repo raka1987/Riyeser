@@ -168,7 +168,7 @@ def collapse_pay(rows, show=None):
 # Actions that remove or cancel something: they need Full.
 DESTRUCTIVE = {"documents.void", "documents.delete", "documents.payment_void", "banking.feed_delete", "core.reverse",
                "payroll.void_run", "pos.cancel_order", "estimate.delete", "estimate.template_delete",
-               "contacts.merge",
+               "contacts.merge", "pos.purchase_cancel",
                "inventory.stocktake_approve", "inventory.stocktake_cancel"}   # 2.13.0: a stocktake is approved with Full
 # pos.void and pos.refund check for themselves: staff may do them with a manager's PIN or card.
 REPORT_AREA = {
@@ -303,6 +303,8 @@ def area_of(endpoint, view_args, args, db):
                     "pos.hardware_start", "pos.hardware_test_print", "pos.hardware_test_docket",
                     "pos.hardware_scanner_tested", "pos.tables_setup", "pos.promotions"):
         return "setup"  # how the till is set up is a setup decision, not a sales one
+    if endpoint.startswith("pos.purchase"):
+        return "purchases"   # Purchases in POS (9 Dec 2026): purchase orders, receiving and the Purchases report
     if bp == "pos":
         return "sales"
     if bp == "kds":

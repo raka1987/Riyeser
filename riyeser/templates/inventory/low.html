@@ -17,7 +17,7 @@
 <p class="sub">Items with stock at or below their reorder level. The order quantity brings each one back up to its
 "reorder up to" level (or twice the reorder level when that isn't set), less what's already on order. Change any number
 before ordering.</p></div>
-<div class="actions">{% if product.key != 'pos' %}<a class="btn" href="{{ url_for('documents.index', side='purchase', status='order') }}">Purchase orders</a>{% endif %}
+<div class="actions">{% if product.key == 'pos' %}{% if can('purchases') %}<a class="btn" href="{{ url_for('pos.purchases') }}">Purchase orders</a>{% endif %}{% else %}<a class="btn" href="{{ url_for('documents.index', side='purchase', status='order') }}">Purchase orders</a>{% endif %}
 <a class="btn" href="{{ url_for('inventory.index') }}">All stock items</a></div></div>
 {% if locations %}<div class="card" style="padding:12px 16px"><form method="get" class="loc-pick" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0">
 <label for="loc" style="margin:0;font-weight:600">Location</label>
@@ -43,7 +43,7 @@ before ordering.</p></div>
 </tr>{% endfor %}</table></div>
 {% if can_order %}<p style="margin-top:14px"><button class="btn pri">Order these</button>
 <span class="muted" style="margin-left:8px;font-size:13px">Makes one purchase order for each supplier. Nothing is sent until you email or print it.</span></p>{% else %}
-<p class="muted">Purchase orders are made in Riyeser Accounting (Stock → Low stock), by someone who can add purchases.</p>{% endif %}
+<p class="muted">Purchase orders are made by someone who can add purchases.</p>{% endif %}
 </form>{% endif %}
 
 {% if alert %}{% set a = alert.s %}<form method="post" action="{{ url_for('inventory.low_email_settings') }}" class="card" id="lowEmail" style="margin-top:18px">

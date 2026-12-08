@@ -96,8 +96,8 @@ def low_after_sale(db, item_ids, location_id=None):
 
 
 def _can_order():
-    from ..edition import is_pos_app
-    return not is_pos_app() and perms.can("purchases", perms.EDIT)
+    # POS has its own Purchases now (owner, 9 Dec 2026), so Low stock → Order these works there too
+    return perms.can("purchases", perms.EDIT)
 
 
 @bp.route("/low-stock")
@@ -238,7 +238,12 @@ def _order():
     if len(made) == 1:
         flash(f"Purchase order {made[0][1]} made for {made[0][2]}. Check it, then email or print it to the supplier.",
               "ok")
-        return redirect(url_for("documents.view", doc_id=made[0][0]))
+        return redirect(url_for("pos.purchase_view" if _pos() else "documents.view", doc_id=made[0][0]))
     flash(f"{len(made)} purchase orders made: " + ", ".join(f"{n} ({s})" for _, n, s in made)
           + ". Open each one to email or print it to the supplier.", "ok")
-    return redirect(url_for("documents.index", side="purchase", status="order"))
+    return redirect(url_for("pos.purchases") if _pos() else url_for("documents.index", side="purchase", status="order"))
+
+
+def _pos():
+    from ..edition import is_pos_app
+    return is_pos_app()
