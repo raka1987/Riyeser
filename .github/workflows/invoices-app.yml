@@ -27,6 +27,14 @@ jobs:
       - run: npm ci
       - name: Inno Setup
         run: choco install innosetup -y --no-progress
+      - name: WebView2 SDK and runtime installer
+        shell: pwsh
+        run: |
+          $c = ".installer-cache"
+          New-Item -ItemType Directory -Force "$c/webview2-sdk/pkg", "$c/webview2-bootstrapper" | Out-Null
+          Invoke-WebRequest "https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/1.0.4258.31" -OutFile "$c/webview2.nupkg"
+          Expand-Archive "$c/webview2.nupkg" -DestinationPath "$c/webview2-sdk/pkg" -Force
+          Invoke-WebRequest "https://go.microsoft.com/fwlink/p/?LinkId=2124703" -OutFile "$c/webview2-bootstrapper/MicrosoftEdgeWebview2Setup.exe"
       - name: Build the Windows Setup
         run: node scripts/build-installer.mjs
       - uses: actions/upload-artifact@v4
