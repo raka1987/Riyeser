@@ -333,3 +333,15 @@ table.list th.num { text-align: right; }
 .winctl button { width: 46px; min-height: 60px; border: 0; background: none; color: var(--ink); cursor: pointer; display: grid; place-items: center; }
 .winctl button:hover { background: #eef1f5; }
 .winctl button.close:hover { background: #c42b1c; color: #fff; }
+/* Phone: forms open as a full-height sheet; the title and the Save buttons stay put, the fields scroll between them. */
+@media (max-width: 760px) {
+  .scrim { padding: 0 !important; align-items: flex-end !important; overflow: hidden !important; }
+  .modal, .modal.wide { width: 100vw !important; max-width: 100vw !important; height: 100dvh; max-height: 100dvh !important; margin: 0 !important;
+    border-radius: 0; display: flex; flex-direction: column; overflow: hidden; padding-top: env(safe-area-inset-top); }
+  .modal-head { flex: none; padding: 12px 14px; }
+  .modal-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 14px; }
+  .modal-body .grid2, .modal-body .grid3 { grid-template-columns: 1fr !important; }
+  .modal-foot { flex: none; padding: 10px 14px calc(env(safe-area-inset-bottom) + 10px); background: var(--surface); }
+  .modal-foot .btn { flex: 1; justify-content: center; min-height: 44px; }
+  .modal input, .modal select, .modal textarea { font-size: 16px; }
+}
