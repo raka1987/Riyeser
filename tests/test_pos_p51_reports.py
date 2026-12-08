@@ -192,7 +192,7 @@ def test_back_office_sidebar_is_grouped_and_follows_permissions(nz):
     page = nz["admin"].get("/pos/reports").get_data(as_text=True)
     side = page.split('<aside class="side"', 1)[1].split("</aside>", 1)[0]
     secs = re.findall(r'data-sec="([^"]+)"', side)
-    assert secs == ["Sales", "Products", "Inventory", "Reports", "Staff", "Settings"], secs
+    assert secs == ["Sales", "Products", "Inventory", "Purchases", "Reports", "Staff", "Settings"], secs
     for link in ("/pos/insights/by_item", "/inventory/labels", "/pos/sales/list", "/users"):
         assert link in side, link
     cass, _ = staff(nz, "tevita", "cashier")

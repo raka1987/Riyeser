@@ -222,7 +222,7 @@ def test_till_warns_managers_about_low_stock_without_blocking(tmp_path, monkeypa
     assert d["ok"] and d["low_stock"] == ["Coffee (2 left)"]
     assert "1 item is low on stock" in c.get("/pos/").get_data(as_text=True)
     assert c.get("/inventory/low-stock").status_code == 200            # part of Riyeser POS
-    assert "Order these" not in c.get("/inventory/low-stock").get_data(as_text=True)  # ordering is Accounting's
+    assert "Order these" in c.get("/inventory/low-stock").get_data(as_text=True)  # POS has Purchases now (9 Dec 2026)
     # a cashier (not a manager) sells on without the warning
     c.post("/users/save", data={"username": "cash", "password": "pw-staff1", "preset": "sales"})
     cashier = app.test_client()

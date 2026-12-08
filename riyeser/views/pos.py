@@ -2078,3 +2078,4 @@ from . import pos_floor  # noqa: E402,F401  tables and areas for restaurants (po
 from . import pos_promotions  # noqa: E402,F401  the Promotions screen (pos_promotions.py; rules in riyeser/pos_promos.py)
 from . import pos_reports  # noqa: E402,F401  Reports: any dates, tax, products, CSV and email (pos_reports.py)
 from . import pos_credit  # noqa: E402,F401  store credit and returns without a receipt (pos_credit.py)
+from . import pos_purchases  # noqa: E402,F401  Purchases: purchase orders, receiving and the report (pos_purchases.py)
