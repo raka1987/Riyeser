@@ -154,6 +154,7 @@ def test_only_an_administrator(app, tmp_path, user, pw):
     assert c.post("/companies/start-everything-again", data=data).status_code == 403
     assert c.get("/companies/archives").status_code == 403
     assert "Start again" not in c.get("/companies/").get_data(as_text=True)
+    assert 'id="start-again"' not in c.get("/settings/general").get_data(as_text=True)
     assert not folder(tmp_path).exists()
     assert q(str(tmp_path / "company.db"), "SELECT COUNT(*) FROM documents")[0][0] > 0
 
@@ -184,7 +185,9 @@ def test_start_again_archives_then_blanks_in_place(app, tmp_path):
     other = sqlite3.connect(db)  # someone else has the file open (on Windows it can't be replaced)
     assert other.execute("SELECT COUNT(*) FROM documents").fetchone()[0] == invoices
     c = login(app)
-    page = c.get("/companies/").get_data(as_text=True)
+    # Start again lives in Settings (owner, 8 Dec 2026); Companies only points there
+    assert "/settings/general#start-again" in c.get("/companies/").get_data(as_text=True)
+    page = c.get("/settings/general").get_data(as_text=True)
     assert "Your current records are saved as a locked archive copy first. Nothing is deleted." in page
     assert "Type Sample Plumbing Pty Ltd to confirm" in page and "Your password" in page and "Reason (optional)" in page
     assert "data-confirm=\"Start Sample Plumbing Pty Ltd again?" in page
@@ -228,7 +231,7 @@ def test_start_again_archives_then_blanks_in_place(app, tmp_path):
     # the check finds it unchanged
     page = c.get("/companies/archives").get_data(as_text=True)
     assert "All 1 archived copy is unchanged." in page and "Unchanged" in page and WARNING not in page
-    assert "Starting the real books" in c.get("/companies/").get_data(as_text=True)
+    assert "Starting the real books" in c.get("/settings/general").get_data(as_text=True)
 
 
 def test_second_start_again_chains_the_log(app, tmp_path):

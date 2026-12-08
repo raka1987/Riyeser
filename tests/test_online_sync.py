@@ -15,6 +15,14 @@ from riyeser import ledger as L
 from riyeser.views.online import token, local_api_file, write_local_api, remove_local_api
 
 
+# Online orders & bookings is switched off for now (riyeser/features.py, owner 8 Dec 2026). These tests keep its
+# screens working for when it comes back, so they run with it switched on.
+@pytest.fixture(autouse=True)
+def _online_orders_on(monkeypatch):
+    from riyeser import features
+    monkeypatch.setattr(features, "ONLINE_ORDERS_ON", True)
+
+
 @pytest.fixture
 def app(tmp_path):
     app = create_app({"TESTING": True, "DATABASE": str(tmp_path / "o.db")})
