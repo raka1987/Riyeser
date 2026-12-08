@@ -82,7 +82,6 @@ function Side({ route, rail, setRail, taxName }) {
         <img className="wm" src="assets/riyeser-wordmark.svg" alt="Riyeser" width="103" height="32" />
         <button type="button" className="collapse" onClick={() => setRail(!rail)} title={rail ? 'Open the menu' : 'Collapse the menu to icons'} aria-label={rail ? 'Open the menu' : 'Collapse the menu'}><Icon name="panel" /></button>
       </div>
-      <div className="brand"><img src="assets/invoices-icon.svg" alt="" /><div className="brand-text"><b>Invoices</b><small>Pro Tools</small></div></div>
       {MENU.map((m) => (
         <div key={m.group}>
           <button type="button" className={`group ${shut.includes(m.group) ? 'shut' : ''}`} onClick={() => toggle(m.group)} aria-expanded={!shut.includes(m.group)}>
@@ -122,6 +121,34 @@ function Search() {
     </div>
   );
 }
+
+// ---- The Windows window: no title bar; the top banner moves the window and has its buttons ---------
+const host = () => globalThis.chrome?.webview || null;
+const tell = (win) => { try { host()?.postMessage({ win }); } catch { /* not in the Windows program */ } };
+function WindowButtons() {
+  const [max, setMax] = useState(false);
+  useEffect(() => {
+    const h = host(); if (!h) return undefined;
+    const f = (e) => { if (e.data && typeof e.data.maximized === 'boolean') setMax(e.data.maximized); };
+    h.addEventListener('message', f); tell('state');
+    return () => h.removeEventListener('message', f);
+  }, []);
+  if (!host()) return null;
+  return (
+    <div className="winctl">
+      <button type="button" title="Minimise" aria-label="Minimise" onClick={() => tell('min')}><Icon name="winmin" size={16} /></button>
+      <button type="button" title={max ? 'Restore down' : 'Maximise'} aria-label={max ? 'Restore down' : 'Maximise'} onClick={() => tell('max')}><Icon name={max ? 'winrestore' : 'winmax'} size={14} /></button>
+      <button type="button" className="close" title="Close Riyeser Invoices" aria-label="Close" onClick={() => tell('close')}><Icon name="x" size={16} /></button>
+    </div>
+  );
+}
+// Press on an empty part of the banner and drag: the window moves (double-click: maximise / restore).
+const onBanner = (e) => {
+  if (!host() || e.button !== 0) return;
+  if (e.target.closest('button, a, input, select, textarea, label, [role="button"], .lic, .search, .winctl')) return;
+  e.preventDefault();
+  tell(e.detail === 2 ? 'max' : 'drag');
+};
 
 function Bell() {
   const { docs, settings } = useData();
@@ -224,14 +251,15 @@ export default function App() {
         <div className="layout">
           <Side route={route} rail={rail} setRail={setRail} taxName={data.taxName} />
           <div className="main">
-            <header className="top">
+            <header className={`top ${host() ? 'framed' : ''}`} onMouseDown={onBanner}>
               <div className="row" ref={(el) => { if (el && el !== slots.title) setSlots((s) => ({ ...s, title: el })); }} />
               <div className="grow" />
               <div className="row" ref={(el) => { if (el && el !== slots.actions) setSlots((s) => ({ ...s, actions: el })); }} />
               <Search />
               <TrialPill />
               <Bell />
-              <button type="button" className="iconbtn" onClick={() => go('settings')} aria-label="Settings"><Icon name="gear" size={20} /></button>
+              <button type="button" className="iconbtn" onClick={() => go('settings')} aria-label="Settings" title="Settings"><Icon name="gear" size={20} /></button>
+              <WindowButtons />
             </header>
             <main className="page"><Screen key={`${route.screen}/${route.id}/${JSON.stringify(route.query)}`} /></main>
           </div>

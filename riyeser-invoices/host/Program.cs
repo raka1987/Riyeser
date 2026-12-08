@@ -5,9 +5,14 @@
 // window. Closing the window stops the server. Opening the program again while
 // it runs brings the open window to the front. Links to websites open in the
 // person's own browser.
+//
+// No Windows title bar: the app's own top banner is the title bar. Pressing on an empty part of it moves the window,
+// and its minimise / maximise / close buttons send a message here. The window keeps its normal Windows frame
+// behaviour underneath (resize from the edges, snap, Win+arrows, shadow).
 using System;
 using System.Diagnostics;
 using System.Drawing;
+using System.Runtime.InteropServices;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
@@ -50,16 +55,83 @@ namespace Riyeser.Invoices
         Process server;
         int port;
 
+        // ---- Window without a title bar -------------------------------------------------------
+        const int WM_NCCALCSIZE = 0x83, WM_NCHITTEST = 0x84, WM_NCLBUTTONDOWN = 0xA1, HTCAPTION = 2;
+        const int HTLEFT = 10, HTRIGHT = 11, HTTOP = 12, HTTOPLEFT = 13, HTTOPRIGHT = 14, HTBOTTOM = 15, HTBOTTOMLEFT = 16, HTBOTTOMRIGHT = 17;
+        const int Grip = 5;   // the resize edge, in pixels around the page
+        [DllImport("user32.dll")] static extern bool ReleaseCapture();
+        [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
+        [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
+        [StructLayout(LayoutKind.Sequential)] struct Margins { public int L, R, T, B; }
+        [DllImport("dwmapi.dll")] static extern int DwmExtendFrameIntoClientArea(IntPtr h, ref Margins m);
+        [StructLayout(LayoutKind.Sequential)] struct Rect { public int L, T, R, B; }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            // Keeps the Windows shadow (and rounded corners on Windows 11) without a title bar.
+            try { var m = new Margins { L = 0, R = 0, T = 1, B = 0 }; DwmExtendFrameIntoClientArea(Handle, ref m); } catch { }
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == WM_NCCALCSIZE && m.WParam != IntPtr.Zero)
+            {
+                // The whole window is page. Maximised, Windows puts the frame off-screen, so pull the page back in.
+                if (WindowState == FormWindowState.Maximized)
+                {
+                    var r = (Rect)Marshal.PtrToStructure(m.LParam, typeof(Rect));
+                    int fx = GetSystemMetrics(32) + GetSystemMetrics(92), fy = GetSystemMetrics(33) + GetSystemMetrics(92);
+                    r.L += fx; r.R -= fx; r.T += fy; r.B -= fy;
+                    Marshal.StructureToPtr(r, m.LParam, false);
+                }
+                m.Result = IntPtr.Zero;
+                return;
+            }
+            if (m.Msg == WM_NCHITTEST && WindowState == FormWindowState.Normal)
+            {
+                var p = PointToClient(new Point(unchecked((short)(long)m.LParam), unchecked((short)((long)m.LParam >> 16))));
+                bool l = p.X < Grip, r = p.X >= ClientSize.Width - Grip, t = p.Y < Grip, b = p.Y >= ClientSize.Height - Grip;
+                int hit = t && l ? HTTOPLEFT : t && r ? HTTOPRIGHT : b && l ? HTBOTTOMLEFT : b && r ? HTBOTTOMRIGHT : l ? HTLEFT : r ? HTRIGHT : t ? HTTOP : b ? HTBOTTOM : 0;
+                if (hit != 0) { m.Result = (IntPtr)hit; return; }
+            }
+            base.WndProc(ref m);
+        }
+
+        void FitPadding() { Padding = WindowState == FormWindowState.Maximized ? Padding.Empty : new Padding(Grip); }
+
+        void TellPage()
+        {
+            try { web.CoreWebView2?.PostWebMessageAsJson("{\"maximized\":" + (WindowState == FormWindowState.Maximized ? "true" : "false") + "}"); } catch { }
+        }
+
+        // Messages from the banner: { win: drag | min | max | close | state }.
+        void OnPageMessage(string json)
+        {
+            string Has(string w) => json.Contains("\"" + w + "\"") ? w : null;
+            if (Has("drag") != null)
+            {
+                ReleaseCapture();
+                SendMessage(Handle, WM_NCLBUTTONDOWN, (IntPtr)HTCAPTION, IntPtr.Zero);
+            }
+            else if (Has("min") != null) WindowState = FormWindowState.Minimized;
+            else if (Has("max") != null) WindowState = WindowState == FormWindowState.Maximized ? FormWindowState.Normal : FormWindowState.Maximized;
+            else if (Has("close") != null) Close();
+            else if (Has("state") != null) TellPage();
+        }
+
         static string Root => AppDomain.CurrentDomain.BaseDirectory;
         static string DataDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Riyeser", "Invoices");
 
         public MainWindow(string showEventName)
         {
             Text = "Riyeser Invoices 2";
-            BackColor = Color.FromArgb(241, 243, 246);
             MinimumSize = new Size(960, 640);
             Size = new Size(1360, 880);
             StartPosition = FormStartPosition.CenterScreen;
+            BackColor = Color.FromArgb(222, 227, 234);   // the thin edge you can grab to resize
+            FitPadding();
+            Resize += (s, e) => { FitPadding(); TellPage(); };
             try { Icon = new Icon(Path.Combine(Root, "riyeser-invoices.ico")); } catch { }
             Controls.Add(status);
 
@@ -145,6 +217,7 @@ namespace Riyeser.Invoices
                     if (!e.Uri.StartsWith(url, StringComparison.OrdinalIgnoreCase)) { e.Cancel = true; OpenOutside(e.Uri); }
                 };
                 core.DocumentTitleChanged += (s, e) => Text = core.DocumentTitle + " (new)";
+                core.WebMessageReceived += (s, e) => { try { OnPageMessage(e.WebMessageAsJson ?? ""); } catch { } };
                 Controls.Remove(status);
                 Controls.Add(web);
                 web.Source = new Uri(url);
