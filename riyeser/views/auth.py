@@ -134,7 +134,7 @@ def login():
             u = db.execute("SELECT * FROM users WHERE username=? AND active=1", (uname,)).fetchone()
             ok = bool(u and check_password_hash(u["password_hash"], request.form.get("password", "")))
             if ok:
-                audit(db, "login", u["username"])
+                audit(db, "login", u["username"], "user", u["id"], user_id=u["id"])
             else:
                 audit(db, "login_failed", uname[:60])
             db.commit()
@@ -228,7 +228,8 @@ def login_pin():
     who = next((u for u in people if P.matches(u, pin)), None) if len(pin) >= 4 else None
     with co.using(path):
         db = get_db()
-        audit(db, "login_pin" if who else "login_pin_failed", who["username"] if who else "")
+        audit(db, "login_pin" if who else "login_pin_failed", who["username"] if who else "",
+              user_id=who["id"] if who else None)
         db.commit()
     if not who:
         _failed(key, now)
@@ -748,7 +749,7 @@ def save_user():
         elif preset == "admin":
             role, levels = "admin", None
         elif preset in perms.PRESETS:
-            role, levels = "accountant", dict(perms.PRESETS[preset][1])
+            role, levels = "accountant", perms.preset_levels(preset)
             changed = {a: v for a, v in perms.parse_form(f).items() if levels.get(a) != v}
             if changed:   # ticked or unticked on the Add a user form, before adding: "Cashier (customised)"
                 levels.update(changed)
@@ -966,7 +967,7 @@ def _account_sign_in(email, password, remember, cid=None, path=None):
             with co.using(path):
                 db = get_db()
                 u = account.offline_user(db, email, password)
-                audit(db, "login_offline" if u else "login_failed", (u["username"] if u else email)[:60])
+                audit(db, "login_offline" if u else "login_failed", (u["username"] if u else email)[:60], user_id=u["id"] if u else None)
                 db.commit()
             if u:
                 _fails().pop(key, None)
@@ -1089,9 +1090,9 @@ def _account_finish(x):
     with co.using(path):
         db = get_db()
         preset = perms.DEFAULT_PRESET.get(_app_key())
-        default = perms.PRESETS[preset][1] if preset in perms.PRESETS else None
+        default = perms.preset_levels(preset) if preset in perms.PRESETS else None
         u = account.own_user(db, x, x["business"], x["pw_hash"], default_perms=default)
-        audit(db, "login_riyeser", u["username"])
+        audit(db, "login_riyeser", u["username"], user_id=u["id"])
         db.commit()
     from .. import shop_link   # Settings → Link to a shop asks as this person (memory only, for a while)
     shop_link.remember(u["id"], x.get("token"), x.get("email", ""), (x.get("business") or {}).get("display_name", ""),
@@ -1197,7 +1198,7 @@ def account_handoff():
         if not u or _blocked(u):
             return fallback
         g.user = u
-        audit(db, "login_riyeser_central", u["username"])
+        audit(db, "login_riyeser_central", u["username"], user_id=u["id"])
         db.commit()
     return _start_session(co.MAIN, u)
 
@@ -1215,3 +1216,6 @@ def account_confirm():
     x["pc_ok"] = True
     x["stage"] = "signed-in"
     return _account_continue(x, ws=x["confirm_ws"])
+
+
+from . import roles  # noqa: E402,F401  Roles (permission table per role) and My password (riyeser/views/roles.py)

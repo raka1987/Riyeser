@@ -80,10 +80,16 @@ def linked(db, key) -> int:
     return row["account_id"]
 
 
-def audit(db, action, details=""):
-    uid = getattr(g, "user", None)
-    uid = uid["id"] if uid else None
-    db.execute("INSERT INTO audit_log (user_id, action, details) VALUES (?,?,?)", (uid, action, details))
+def audit(db, action, details="", entity=None, entity_id=None, user_id=None):
+    """One audit entry: who (the signed-in person), what, and from where (address and device, riyeser/admin_safety.py).
+    The audit log can't be changed or deleted afterwards."""
+    from .admin_safety import write
+    try:
+        write(db, action, details, entity, entity_id, user_id=user_id)
+    except sqlite3.OperationalError:   # an older file being upgraded: the new columns aren't there yet
+        uid = getattr(g, "user", None)
+        uid = uid["id"] if uid else None
+        db.execute("INSERT INTO audit_log (user_id, action, details) VALUES (?,?,?)", (uid, action, details))
 
 
 # ---------------------------------------------------------------- seed data
@@ -462,6 +468,8 @@ def migrate(db):
     _multishop(db)  # Multi-shop step 0: which shop this file is, item ids across files, the outbox (riyeser/multishop.py)
     from .categories import ensure_schema as _categories
     _categories(db)  # product categories made before any product is in them (riyeser/categories.py)
+    from .admin_safety import ensure_schema as _admin_safety
+    _admin_safety(db)  # audit log detail (append-only), roles' permission tables, safe refunds, inactivity lock
     db.execute("CREATE TABLE IF NOT EXISTS data_fixes (key TEXT PRIMARY KEY, done_at TEXT)")
     db.execute("INSERT OR IGNORE INTO data_fixes (key, done_at) VALUES (?, datetime('now'))", (UPGRADE_MARK,))
     db.execute("INSERT OR IGNORE INTO data_fixes (key, done_at) VALUES (?, datetime('now'))", (_MS_MARK,))

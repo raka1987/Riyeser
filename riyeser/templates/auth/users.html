@@ -4,7 +4,8 @@
 <style>.central-note{border-left:4px solid var(--accent,#1d4ed8);line-height:1.5}.central-set{margin:10px 0 0;padding:8px 12px;border-radius:8px;background:var(--soft,#eef3ff);font-size:13.5px}
 .central-set.bad{background:#fdecec;color:#9b1c1c}[data-from-central] .presets{display:none}.user-tags{margin-top:6px;display:flex;gap:6px;flex-wrap:wrap}.preset-hint{margin:6px 0 0;max-width:340px;line-height:1.4}
 .preset-field{min-width:240px}</style>
-<div class="head"><div><h1>Users &amp; roles</h1><p class="sub">Choose what each person can see and change. Administrators can do everything, including managing users.</p></div></div>
+<div class="head"><div><h1>Users &amp; roles</h1><p class="sub">Choose what each person can see and change. Administrators can do everything, including managing users.</p></div>
+  <div class="actions"><a class="btn" href="{{ url_for('auth.roles') }}">Roles</a></div></div>
 
 <div class="card perm-key"><b>Access levels:</b>
   <span><i class="lv0"></i>Hidden — not shown at all</span><span><i class="lv1"></i>View — look and print only</span>

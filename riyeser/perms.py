@@ -94,13 +94,28 @@ def app_key():
     return "accounting" if p in ("basic", "enterprise") else p
 
 
+def preset_levels(key):
+    """A starting point's levels: as an administrator set them on the Roles page (riyeser/admin_safety.py), else the
+    standard ones above."""
+    std = dict(PRESETS[key][1])
+    try:
+        from .db import get_db
+        from .admin_safety import stored_levels
+        saved = stored_levels(get_db(), key)
+    except Exception:  # noqa: BLE001  no company file open (or an older one): the standard levels
+        saved = None
+    if saved:
+        std.update({a: int(v) for a, v in saved.items() if a in AREA_KEYS and int(v) in (HIDDEN, VIEW, EDIT, FULL)})
+    return std
+
+
 def presets_for_app(key=None):
     """The starting points this app shows, in order: {key: (label, levels, hint)} (Administrator is added by the page)."""
     key = app_key() if key is None else key
     out = {}
     for k in APP_PRESETS.get(key, APP_PRESETS[None]):
-        name, levels = PRESETS[k]
-        out[k] = (PRESET_LABELS.get(k, {}).get(key, name), levels, HINTS.get(k, ""))
+        name, _levels = PRESETS[k]
+        out[k] = (PRESET_LABELS.get(k, {}).get(key, name), preset_levels(k), HINTS.get(k, ""))
     return out
 
 
@@ -193,6 +208,16 @@ def levels_for(user):
         return {a: HIDDEN for a in AREA_KEYS}
     if user["role"] == "admin":
         return _capped({a: FULL for a in AREA_KEYS}, user)
+    base = levels_for_stored(user)
+    base = _from_central(user, base)
+    return _capped(base, user)
+
+
+def levels_for_stored(user):
+    """The levels saved for this person in this company file (their role, then their own settings), before Riyeser
+    Central's People and the plan are applied. The Roles page changes these."""
+    if user["role"] == "admin":
+        return {a: FULL for a in AREA_KEYS}
     base = role_defaults(user["role"])
     raw = user["perms"] if "perms" in user.keys() else None
     if raw:
@@ -212,8 +237,7 @@ def levels_for(user):
             pass
     if user["role"] == "viewer":  # a viewer never changes anything, whatever is saved
         base = {a: min(v, VIEW) for a, v in base.items()}
-    base = _from_central(user, base)
-    return _capped(base, user)
+    return base
 
 
 def _from_central(user, base):
@@ -301,7 +325,8 @@ def area_of(endpoint, view_args, args, db):
         return "bookings"
     if endpoint in ("pos.setup", "pos.set_mode", "pos.approvals", "pos.hardware", "pos.hardware_save",
                     "pos.hardware_start", "pos.hardware_test_print", "pos.hardware_test_docket",
-                    "pos.hardware_scanner_tested", "pos.tables_setup", "pos.promotions"):
+                    "pos.hardware_scanner_tested", "pos.tables_setup", "pos.promotions",
+                    "pos.audit", "pos.audit_csv"):   # the audit log, like Accounting's audit trail, is setup
         return "setup"  # how the till is set up is a setup decision, not a sales one
     if bp == "pos":
         return "sales"

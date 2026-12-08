@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% import "_list.html" as ls %}
+{% block title %}Audit log{% endblock %}
+{% block content %}
+{# Owner, 9 Dec 2026: who did what, when and from where in Riyeser POS (riyeser/views/pos_admin.py). Read-only. #}
+<style>
+.aud .act{white-space:nowrap}.aud .when{white-space:nowrap;font-variant-numeric:tabular-nums}
+.aud .dev{color:#64748b;font-size:13px;white-space:nowrap}.aud .det{min-width:220px}
+.aud .bad{background:#fdecec;color:#9b1c1c}
+</style>
+<div class="aud">
+<div class="head"><div><h1>Audit log</h1><p class="sub">Who did what, and when: sign-ins, sales, voids, refunds, approvals, stock changes, users, roles and settings. Entries can't be changed or deleted.</p></div>
+  <div class="actions"><a class="btn" href="{{ url_for('pos.audit_csv', **request.args) }}">Download CSV</a><button type="button" class="btn" onclick="print()">Print</button></div></div>
+{{ ls.bar(lst) }}
+<div class="card"><div class="tbl-wrap" style="overflow-x:auto"><table class="tbl"><tr>{{ ls.th(lst, 'at') }}{{ ls.th(lst, 'who') }}{{ ls.th(lst, 'action') }}{{ ls.th(lst, 'details') }}{{ ls.th(lst, 'ip') }}</tr>
+{% for r in rows %}<tr><td class="when">{{ r.local }}</td><td>{{ r.who }}</td>
+  <td class="act"><span class="badge{{ ' bad' if r.action in ('login_failed', 'pos_pin_failed', 'error') }}">{{ label(r.action) }}</span></td>
+  <td class="det">{{ r.details or '' }}{% if r.entity_type %} <small class="muted">({{ r.entity_type }} {{ r.entity_id }})</small>{% endif %}</td>
+  <td class="dev">{{ r.ip or '' }}{% if r.device %}<br>{{ device_name(r.device) }}{% endif %}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">Nothing matches these filters.</td></tr>{% endfor %}</table></div>
+{{ ls.pager(lst) }}</div>
+</div>
+{% endblock %}

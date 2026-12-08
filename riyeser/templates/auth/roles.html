@@ -1,0 +1,38 @@
+{% extends "base.html" %}{% block title %}Roles{% endblock %}
+{% block content %}
+{# Owner, 9 Dec 2026: roles with a permission table an administrator can change (riyeser/views/roles.py). #}
+<style>
+.roles .mx{border:1px solid var(--line);border-radius:12px;overflow:hidden}.roles .mx th.c,.roles .mx td.c{text-align:center}
+.roles .mx td.c span{display:inline-flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap}.roles .mx td.c i{display:inline-block;width:10px;height:10px;border-radius:3px}
+.roles .role-card h2{margin:0 0 4px;font-size:18px}.roles .role-card .who{margin:8px 0 12px;font-size:13.5px}
+.roles .tag{display:inline-block;background:#fef3c7;color:#92400e;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;margin-left:6px}
+.roles .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+</style>
+<div class="roles">
+<div class="head"><div><h1>Roles</h1><p class="sub">What each kind of user can see and change. Change a role here and everyone who follows it gets the change, except areas you changed just for one person on <a href="{{ url_for('auth.users') }}">Users</a>.</p></div>
+  <div class="actions"><a class="btn" href="{{ url_for('auth.users') }}">Users</a></div></div>
+
+<div class="card perm-key"><b>Access levels:</b>
+  <span><i class="lv0"></i>Hidden — not shown at all</span><span><i class="lv1"></i>View — look and print only</span>
+  <span><i class="lv2"></i>Add &amp; edit — but not delete or void</span><span><i class="lv3"></i>Full — including delete and void</span></div>
+
+<div class="card" style="overflow-x:auto"><table class="tbl mx"><tr><th>Area</th><th class="c">Administrator</th>{% for k, (name, _, _) in offered.items() %}<th class="c"><a href="#role-{{ k }}">{{ name }}</a></th>{% endfor %}</tr>
+{% for a, aname, _ in areas %}<tr><td><b>{{ aname }}</b></td><td class="c"><span><i class="lv3"></i>Full</span></td>
+  {% for k, (_, lv, _) in offered.items() %}{% set v = lv.get(a, 0) %}<td class="c"><span><i class="lv{{ v }}"></i>{{ level_names[v][1] }}</span></td>{% endfor %}</tr>{% endfor %}
+<tr><td><b>Users &amp; roles</b></td><td class="c"><span><i class="lv3"></i>Manage</span></td>{% for k in offered %}<td class="c"><span><i class="lv0"></i>No</span></td>{% endfor %}</tr>
+</table><p class="muted small" style="margin:8px 0 0">Only administrators add users, change roles and see this page. That can't be changed.</p></div>
+
+{% for k, (name, lv, hint) in offered.items() %}
+<form class="card role-card" id="role-{{ k }}" method="post" action="{{ url_for('auth.role_save', key=k) }}">
+  <h2>{{ name }}{% if k in changed %}<span class="tag">Changed from standard</span>{% endif %}</h2>
+  <p class="muted" style="margin:0">{{ hint }}</p>
+  <p class="who">{% set f = followers[k] %}{% if f %}<b>{{ f|length }} user{{ '' if f|length == 1 else 's' }}:</b> {% for p in f %}{{ p.name }}{% if p.custom %} <span class="muted">(some areas just for them)</span>{% endif %}{{ ', ' if not loop.last }}{% endfor %}{% else %}<span class="muted">Nobody follows this role yet.</span>{% endif %}</p>
+  <table class="perm-grid"><tr><th>Area</th>{% for v, lname in level_names %}<th class="c">{{ lname }}</th>{% endfor %}</tr>
+  {% for a, aname, desc in areas %}<tr><td><b>{{ aname }}</b><div class="muted small">{{ desc }}</div></td>
+    {% for v, lname in level_names %}<td class="c"><input type="radio" name="perm_{{ a }}" value="{{ v }}" {{ 'checked' if lv.get(a, 0) == v }} aria-label="{{ name }}, {{ aname }}: {{ lname }}"></td>{% endfor %}</tr>{% endfor %}
+  </table>
+  <div class="acts"><button class="btn pri">Save {{ name }}</button>{% if k in changed %}<button class="btn" name="reset" value="1" onclick="return confirm('Set {{ name }} back to the standard permissions? People who follow it get the standard ones too.')">Back to standard</button>{% endif %}</div>
+</form>
+{% endfor %}
+</div>
+{% endblock %}
