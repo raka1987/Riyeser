@@ -1,4 +1,5 @@
 """Contacts: customers and suppliers."""
+from datetime import date
 from flask import Blueprint, render_template, request, redirect, url_for, flash, abort, g
 
 from ..db import get_db, audit, to_cents
@@ -43,10 +44,13 @@ def edit(kind, cid=None):
     db = get_db()
     if request.method == "POST":
         return _save(kind, cid)
+    from .. import setup_templates as ST
+    tpls = ST.templates(db) if kind == "customer" else []   # a customer's own PDF templates (Setup → Templates)
+    db.commit()
     c = db.execute("SELECT * FROM contacts WHERE id=?", (cid,)).fetchone() if cid else None
     from .. import crm
     return render_template("contacts/edit.html", c=c, kind=kind, people=crm.users(db), sources=crm.SOURCES,
-                           **lookups(db))
+                           pdf_templates=tpls, pdf_kinds=ST.KINDS, **lookups(db))
 
 
 @guarded
@@ -74,6 +78,14 @@ def _save(kind, cid):
             owner = None
         db.execute("UPDATE contacts SET source=?, owner_id=?, tags=? WHERE id=?",
                    (" ".join((f.get("source") or "").split())[:60] or None, owner, crm.clean_tags(f.get("tags")), cid))
+        from .. import setup_templates as ST
+        ST.ensure(db)
+        for k in ST.KINDS:   # their own template for each kind of document; blank = the default
+            if f"{k}_template_id" in f:
+                tid = opt_int(f.get(f"{k}_template_id"))
+                if tid and not db.execute("SELECT 1 FROM pdf_templates WHERE id=? AND kind=?", (tid, k)).fetchone():
+                    tid = None
+                db.execute(f"UPDATE contacts SET {k}_template_id=? WHERE id=?", (tid, cid))
     from .. import inbox
     inbox.match_new_contact(db, cid)
     audit(db, f"save_{kind}", vals[0])
@@ -181,6 +193,15 @@ def _period():
     return start, end
 
 
+def _disposition(name):
+    """?view=1: shown in the app's own viewer (Print, Save a copy: owner, 8 Dec 2026, "Print all (PDF) not working
+    correctly"); else a download. The name always ends .pdf, so a saved copy opens as a PDF."""
+    from urllib.parse import quote
+    how = "inline" if request.args.get("view") else "attachment"
+    ascii_name = "".join(ch if 32 <= ord(ch) < 127 and ch not in '"\\' else "_" for ch in name)
+    return f"{how}; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(name)}"
+
+
 @bp.route("/statement/<int:cid>")
 def statement(cid):
     """An activity statement for a period (S44), for customers and suppliers."""
@@ -195,7 +216,7 @@ def statement(cid):
         from .. import pdf as pdfmod
         name = pdfmod.safe_name(f"Statement {c['name']} {end}") + ".pdf"
         return Response(pdfmod.statement_pdf(db, cid, start, end), mimetype="application/pdf",
-                        headers={"Content-Disposition": f'attachment; filename="{name}"'})
+                        headers={"Content-Disposition": _disposition(name)})
     return render_template("contacts/statement.html", st=build(db, cid, start, end), c=c,
                            how_to_pay=payment_details(db.execute("SELECT * FROM company WHERE id=1").fetchone()))
 
@@ -203,10 +224,11 @@ def statement(cid):
 def _statement_email(db, c, start, end):
     from .. import pdf as pdfmod
     from .email import send_or_queue
+    from .. import setup_templates as ST
     co = db.execute("SELECT name FROM company WHERE id=1").fetchone()["name"]
-    return send_or_queue(db, c["email"], f"Statement from {co}, {start} to {end}",
-                         f"Hello {c['name']},\n\nYour statement from {co} for {start} to {end} is attached.\n\n"
-                         f"Thank you,\n{co}",
+    subject, body, _ = ST.email(db, "send_statement")   # Setup → Templates
+    values = dict(customer=c["name"], company=co, start=start or "", end=end or "")
+    return send_or_queue(db, c["email"], ST.fill(subject, values), ST.fill(body, values),
                          (pdfmod.safe_name(f"Statement {c['name']} {end}") + ".pdf",
                           pdfmod.statement_pdf(db, c["id"], start, end)), "statement", c["id"])
 
@@ -254,7 +276,7 @@ def statements_all():
             doc.add_page()
             doc.notes("No customer has a balance.")
         return Response(bytes(doc.output()), mimetype="application/pdf",
-                        headers={"Content-Disposition": f'attachment; filename="Statements {end}.pdf"'})
+                        headers={"Content-Disposition": _disposition(f"Statements-{end or date.today().isoformat()}.pdf")})
     from .. import mailer
     return render_template("contacts/statements.html", people=people, start=start, end=end,
                            can_email=bool(mailer.settings(db)))

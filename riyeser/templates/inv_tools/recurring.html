@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% block title %}Recurring invoices{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Recurring invoices</h1><p class="sub">An invoice copied on a schedule: every week, month, quarter or year. Each one is made on its date, and emailed to the customer if you choose. If this PC was off, the ones missed are made the next time the program opens.</p></div>
+<div class="actions"><a class="btn pri" href="{{ url_for('inv_tools.recurring_edit') }}">+ New recurring invoice</a>
+<form method="post" class="inline" action="{{ url_for('inv_tools.recurring_run') }}"><button class="btn">Make the ones due now</button></form>
+<a class="btn" href="{{ url_for('inv_tools.reminders') }}">Automatic reminders</a></div></div>
+<div class="tbl"><table><tr><th>Name</th><th>Customer</th><th>How often</th><th>Next invoice</th><th>Ends</th><th class="n">Amount</th><th class="n">Made</th><th>Status</th></tr>
+{% for p in rows %}<tr class="click" data-href="{{ url_for('inv_tools.recurring_view', pid=p.id) }}"><td><a href="{{ url_for('inv_tools.recurring_view', pid=p.id) }}"><b>{{ p.name }}</b></a></td><td>{{ p.cname }}</td><td>{{ every[p.every] }}</td>
+<td>{{ p.next_date or '—' }}</td><td>{{ p.end_date or 'Never' }}</td><td class="n">{{ p.amount|money }}</td><td class="n">{{ p.made }}</td>
+<td>{% if not p.next_date %}<span class="badge">finished</span>{% elif p.active %}<span class="badge paid">active</span>{% else %}<span class="badge void">paused</span>{% endif %}{% if p.auto_email %} <span class="badge">emails</span>{% endif %}</td></tr>
+{% else %}<tr><td colspan="8" class="muted">No recurring invoices yet. Open an invoice and press <b>Make recurring</b>, or press <b>+ New recurring invoice</b>.</td></tr>{% endfor %}</table></div>
+{% endblock %}

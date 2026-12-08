@@ -1,0 +1,23 @@
+{% set fid = j.id if j else 'new' %}
+<form method="post" action="{{ url_for('doc_templates.save_job') }}">{% if j %}<input type="hidden" name="id" value="{{ j.id }}">{% endif %}
+<div class="fields">
+<div><label for="n-{{ fid }}">Name</label><input id="n-{{ fid }}" name="name" value="{{ j.name if j }}" placeholder="e.g. Plumbing callout" required maxlength="80"{{ ' readonly' if not can_change }}></div>
+<div><label for="m-{{ fid }}">Duration (minutes)</label><input id="m-{{ fid }}" name="minutes" type="number" min="15" max="1440" step="15" value="{{ j.minutes if j else 60 }}"{{ ' readonly' if not can_change }}></div>
+<div><label for="p-{{ fid }}">Price, including {{ tl.tax }}</label><input id="p-{{ fid }}" name="price" inputmode="decimal" value="{{ j.price_cents|cents if j }}" placeholder="0.00"{{ ' readonly' if not can_change }}></div>
+<div class="wide"><label for="d-{{ fid }}">Wording on the invoice</label><input id="d-{{ fid }}" name="description" value="{{ j.description or '' if j }}" placeholder="e.g. On-site callout to investigate and resolve plumbing issue" maxlength="300"{{ ' readonly' if not can_change }}></div>
+<div class="wide"><label for="jn-{{ fid }}">Job notes or checklist</label><textarea id="jn-{{ fid }}" name="job_notes" rows="4" placeholder="Filled in when this job is booked, e.g.&#10;- Isolate water at the mains&#10;- Check pressure valve&#10;- Photos before and after"{{ ' readonly' if not can_change }}>{{ j.job_notes or '' if j }}</textarea></div>
+</div>
+<label class="check" style="margin-top:8px"><input type="checkbox" name="at_customer" value="1" {{ 'checked' if j and j.at_customer or not j }}> Done at the customer's site (travel time counts)</label>
+<h4 style="margin:16px 0 6px">Standard lines <small class="muted" style="font-weight:400">the invoice for this job starts with these when there's no quote</small></h4>
+<table class="lines tpl-lines"><thead><tr><th style="width:150px">Item</th><th>Description</th><th class="n" style="width:80px">Qty</th><th class="n" style="width:120px">Price inc {{ tl.tax }}</th><th></th></tr></thead>
+<tbody id="lines-{{ fid }}">
+{% for l in (j.lines if j and j.lines else [None]) %}<tr>
+<td><select name="line_item" aria-label="Item"><option value="">—</option>{% for i in items %}<option value="{{ i.id }}" {{ 'selected' if l and l.item_id == i.id }}>{{ i.sku }}</option>{% endfor %}</select></td>
+<td><input name="line_description" value="{{ l.description or '' if l }}" aria-label="Description" placeholder="e.g. Labour (per hour)"></td>
+<td><input name="line_qty" value="{{ '%g'|format(l.qty) if l else '1' }}" class="right" aria-label="Quantity"></td>
+<td><input name="line_price" value="{{ l.unit_price|cents if l }}" class="right" aria-label="Price" placeholder="0.00"></td>
+<td><button type="button" class="btn sm tpl-del" aria-label="Remove line">✕</button></td></tr>{% endfor %}
+</tbody></table>
+{% if can_change %}<p><button type="button" class="btn sm" data-add-line="#lines-{{ fid }}">+ Add line</button></p>
+<p><button class="btn pri">{{ 'Save' if j else 'Add job template' }}</button>{% if j %} <button class="btn" name="archive" value="1">{{ 'Archive' if j.active else 'Bring back' }}</button>{% endif %}</p>{% endif %}
+</form>

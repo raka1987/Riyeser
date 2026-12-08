@@ -28,6 +28,27 @@ def freight_account(db):
                       ).fetchone()
 
 
+def ensure_freight_account(db):
+    """Shipping / freight on a quote or invoice (owner, 8 Dec 2026: "if we are importing there should be an option to
+    add shipping or freight"): the income account it's kept on, made the first time when the chart has none."""
+    fa = freight_account(db)
+    if fa is not None:
+        return fa
+    code, n = "4-3000", 3000
+    while db.execute("SELECT 1 FROM accounts WHERE code=?", (code,)).fetchone():
+        n += 10
+        code = f"4-{n}"
+    try:
+        tax = db.execute("SELECT tax_code_id FROM accounts WHERE id=?", (linked(db, "default_income"),)).fetchone()
+    except ValueError:
+        tax = None
+    db.execute("INSERT INTO accounts (code, name, type, tax_code_id, description) VALUES (?,?,?,?,?)",
+               (code, "Freight & Shipping Collected", "income", tax["tax_code_id"] if tax else None,
+                "Shipping and freight charged to customers"))
+    db.commit()
+    return freight_account(db)
+
+
 def _line_accounts(accounts, side, lines, default_account):
     """A sale's lines go to Sales and Services accounts only, as on the product form (the owner: the other accounts don't
     relate to sales; freight has its own box); an account a line already uses, or the default, stays in the list.
@@ -84,6 +105,13 @@ def index(side):
     L = _side(side)
     db = get_db()
     status = request.args.get("status", "open")
+    from ..edition import is_invoices_app
+    if side == "sale" and is_invoices_app():
+        # Riyeser Invoices (owner, 8 Dec 2026): Quotes and Invoices are two screens with only the tabs that belong
+        if status == "quote":
+            return redirect(url_for("inv_tools.quotes", q=request.args.get("q") or None))
+        return redirect(url_for("inv_tools.invoices", tab={"paid": "paid", "void": "all", "all": "all"}.get(status, "unpaid"),
+                                q=request.args.get("q") or None))
     if status not in ("open", "quote", "order", "paid", "void", "all"):
         status = "open"
     sql = ("SELECT d.*, c.name cname, (SELECT SUM(qty_received) FROM document_lines x WHERE x.document_id=d.id) recv,"
@@ -129,7 +157,7 @@ def edit(side, doc_id=None):
                   "close it and make a new order.", "error")
             return redirect(url_for("documents.view", doc_id=doc_id))
         lines = db.execute("SELECT * FROM document_lines WHERE document_id=?", (doc_id,)).fetchall()
-    fa = freight_account(db) if side == "sale" else None
+    fa = ensure_freight_account(db) if side == "sale" else None
     freight = None
     if fa:
         freight = dict(account_id=fa["id"], tax_code_id=fa["tax_code_id"], amount=0)
@@ -156,15 +184,63 @@ def edit(side, doc_id=None):
     acct = db.execute("SELECT tax_code_id FROM accounts WHERE id=?", (default_account,)).fetchone()
     default_tax = acct["tax_code_id"] if acct and g.company.get("gst_registered", 1) else None
     kind = "credit" if (request.args.get("kind") == "credit" and not doc) else "invoice"
+    job = None
+    if request.args.get("booking") and not doc and side == "sale":
+        from . import book_job   # Create invoice, from a job: its quote's lines (or the job), customer and site
+        making_quote = request.args.get("status") == "quote"   # Make the quote, after a site visit
+        job = (book_job.quote_preset if making_quote else book_job.invoice_preset)(db, request.args.get("booking"))
+        if job is None:
+            from .. import bk_local
+            have = bk_local.document_of(db, request.args.get("booking"))
+            if have:
+                flash(f"That job is already on {have['number']}.", "ok")
+                return redirect(url_for("documents.view", doc_id=have["id"]))
+        else:
+            base = dict(item_id=None, discount_pct=0, account_id=default_account, tax_code_id=default_tax, job_id=None)
+            lines = [{**base, **{k: v for k, v in l.items() if v is not None}} for l in job["lines"]] or None
+    copied = None
+    src_id = opt_int(request.args.get("clone") or request.args.get("from"))
+    if src_id and not doc and not job:
+        # Zoho's Clone (a new document with the same customer and lines) and Create credit note (from an invoice)
+        src = db.execute("SELECT * FROM documents WHERE id=? AND side=?", (src_id, side)).fetchone()
+        if src is not None:
+            lines = db.execute("SELECT * FROM document_lines WHERE document_id=? ORDER BY id", (src_id,)).fetchall()
+            if fa:
+                mine = [l for l in lines if l["account_id"] == fa["id"] and not l["item_id"]]
+                if mine:
+                    freight.update(amount=sum(round(l["qty"] * l["unit_price"]) for l in mine),
+                                   tax_code_id=mine[0]["tax_code_id"])
+                    lines = [l for l in lines if l not in mine]
+            lines = [dict(l, qty=abs(l["qty"])) for l in lines] or None
+            copied = dict(id=src["id"], number=src["number"], contact_id=src["contact_id"], notes=src["notes"],
+                          date=src["date"], due_date=src["due_date"],
+                          replace=bool(request.args.get("replace")) and src["status"] == "open"
+                          and src["kind"] == "invoice" and not src["amount_paid"],
+                          reference=src["reference"], tax_inclusive=src["tax_inclusive"],
+                          credit=kind == "credit", open=src["status"] == "open" and src["kind"] == "invoice"
+                          and src["total"] > src["amount_paid"])
+    from .. import invoice_tools as IT
+    from .. import quote_flow as QF
+    qset = QF.settings(db) if side == "sale" else None
+    qdet = (QF.details(db, doc_id) if doc_id else None) if side == "sale" else None
+    if side == "sale" and request.args.get("callout") and not doc and not lines:
+        lines = [QF.callout_line(db, default_account, default_tax)]   # New quote → Call-out fee, then parts
+    if side == "sale" and not doc and job and job.get("making_quote"):
+        qdet = dict(title=None, site=job.get("site"), scope=job.get("visit_notes"), deposit_pct=None)
     from ..quote_options import of as options_of
     qoptions = options_of(db, doc_id) if doc_id else []
-    return render_template("documents/edit.html", side=side, L=L, doc=doc, lines=lines, contacts=contacts,
+    return render_template("documents/edit.html", copied=copied, terms=IT.TERMS, pay_modes=IT.payment_modes(db),
+                           qset=qset, qdet=qdet, deposits=QF.DEPOSITS,  side=side, L=L, doc=doc, lines=lines, contacts=contacts,
                            qoptions=qoptions, freight=freight, line_accounts=_line_accounts(lk["accounts"], side, lines, default_account),
                            items=items, item_json=json.dumps(item_json), contact_json=json.dumps(contact_json),
                            tax_json=json.dumps(tax_json), default_account=default_account, default_tax=default_tax,
                            kind=kind,
                            preset_status=request.args.get("status", "open"),
-                           preset_contact=opt_int(request.args.get("contact")), **lk)
+                           preset_contact=(job["contact_id"] if job else copied["contact_id"] if copied
+                                           else opt_int(request.args.get("contact"))),
+                           preset_tax_inclusive=(copied["tax_inclusive"] if copied else None),
+                           default_bank=_default_bank(db),
+                           from_job=job, **lk)
 
 
 @guarded
@@ -229,6 +305,17 @@ def _save(side, doc_id):
                                            " To go ahead, tick Sell anyway and give a reason."),
                                  e.confirm, e.shorts) from None
             stock_overrides = e.shorts, why
+    replacing = None
+    if side == "sale" and kind == "invoice" and status == "open" and opt_int(f.get("replace")) and not doc_id:
+        # Edit invoice (Riyeser Invoices): the old one is voided and the new one takes its number
+        replacing = db.execute("SELECT * FROM documents WHERE id=? AND side='sale' AND kind='invoice'",
+                               (opt_int(f.get("replace")),)).fetchone()
+        if replacing is None or replacing["status"] != "open" or replacing["amount_paid"]:
+            raise PostingError("That invoice can't be changed now (it's paid, part paid or void). Make a credit note "
+                               "instead.")
+        void_document(db, replacing["id"])
+        db.execute("UPDATE documents SET number=? WHERE id=?", (f"{replacing['number']} (replaced)", replacing["id"]))
+        header["number"] = replacing["number"]
     was_quote = doc_id and db.execute("SELECT status FROM documents WHERE id=?", (doc_id,)).fetchone()["status"] == "quote"
     from . import quotes
     if doc_id and status != "quote":
@@ -248,6 +335,23 @@ def _save(side, doc_id):
             sync_from_document(db, did)   # a quote with options: the option on it takes the edited lines
     if side == "sale" and (status == "quote" or was_quote):
         quotes.set_valid_until(db, doc_id if was_quote else did, f.get("valid_until"), header["date"])
+    if side == "sale" and status == "quote" and kind == "invoice" and "job_title" in f:
+        from .. import quote_flow as QF
+        QF.save_details(db, did, f)   # what the job is, the site, the scope and the deposit asked
+    if replacing is not None:
+        old = replacing["id"]
+        from .. import invoice_tools as IT, quote_flow as QF
+        IT.ensure_tables(db)
+        QF.ensure_tables(db)
+        db.execute("UPDATE documents SET converted_to=? WHERE converted_to=?", (did, old))
+        db.execute("UPDATE quote_details SET document_id=? WHERE document_id=?", (did, old))
+        db.execute("UPDATE invoice_extras SET document_id=? WHERE document_id=?", (did, old))
+        db.execute("UPDATE recurring_runs SET document_id=? WHERE document_id=?", (did, old))
+        try:
+            db.execute("UPDATE bk2_conversions SET document_id=? WHERE document_id=?", (did, old))
+        except Exception:   # noqa: BLE001 - no Bookings tables in this file
+            pass
+        audit(db, "invoice_replaced", f"{replacing['number']}: changed (old copy voided)")
     doc = db.execute("SELECT number, tax_total FROM documents WHERE id=?", (did,)).fetchone()
     if stock_overrides:
         from ..stock_policy import record
@@ -257,15 +361,51 @@ def _save(side, doc_id):
         flash(f"{P.capped_message('basic')} Your invoice is saved as quote {doc['number']}: convert it to an invoice "
               "once the licence is in.", "warn")
         return redirect(url_for("documents.view", doc_id=did))
+    if f.get("booking") and side == "sale":
+        from . import book_job
+        ref = book_job.after_invoice_saved(db, f.get("booking"), did)
+        if ref:
+            flash(f"{doc['number']} is linked to booking {ref}: the calendar shows the job as invoiced.", "ok")
     flash(f"{doc['number']} saved.", "ok")
     if side == "sale" and kind == "invoice" and status == "open" and not doc["tax_total"] \
             and g.company.get("gst_registered", 1):
         tl = labels(g.company)
         flash(f"{doc['number']} has no {tl['word']} on it. If it should, void it and enter it again with the "
               f"{tl['tax']} tax code.", "warn")  # S14
+    if side == "sale" and status == "open":
+        _after_save_extras(db, f, did, kind, header)
     if status == "open":
         _auto_pdf(db, did)
     return redirect(url_for("documents.view", doc_id=did))
+
+
+def _default_bank(db):
+    try:
+        return linked(db, "default_bank")
+    except ValueError:
+        return None
+
+
+def _after_save_extras(db, f, did, kind, header):
+    """Zoho's "I have received the payment" on a new invoice, and a credit note made from an invoice being used
+    on that invoice straight away."""
+    doc = db.execute("SELECT * FROM documents WHERE id=?", (did,)).fetchone()
+    if kind == "credit" and opt_int(f.get("apply_to")):
+        inv = db.execute("SELECT * FROM documents WHERE id=? AND contact_id=? AND status='open' AND kind='invoice'",
+                         (opt_int(f.get("apply_to")), doc["contact_id"])).fetchone()
+        if inv is not None:
+            amount = min(credit_available(doc), inv["total"] - inv["amount_paid"])
+            if amount > 0:
+                apply_credit(db, did, inv["id"], amount, header["date"])
+                flash(f"{doc['number']} is used on {inv['number']}: {pdfmod.fmt_money(amount)} off what's owed.", "ok")
+    elif kind == "invoice" and f.get("paid_now") and doc["total"] > doc["amount_paid"]:
+        bank = opt_int(f.get("paid_bank")) or _default_bank(db)
+        if not bank:
+            raise PostingError("Choose where the money went.")
+        record_payment(db, "in", doc["contact_id"], bank, f.get("paid_date") or header["date"],
+                       [(did, doc["total"] - doc["amount_paid"])], f.get("paid_reference") or None,
+                       f.get("paid_mode") or None)
+        flash(f"{doc['number']} is marked paid.", "ok")
 
 
 @bp.route("/document/<int:doc_id>")
@@ -306,7 +446,35 @@ def view(doc_id):
     if doc["source_document_id"]:
         extra["source_doc"] = db.execute("SELECT id, number FROM documents WHERE id=?",
                                          (doc["source_document_id"],)).fetchone()
-    extra["doc_title"] = pdfmod.doc_title(doc, g.company) + (" (VOID)" if doc["status"] == "void" else "")
+    from .. import setup_templates as ST
+    extra["doc_title"] = ST.title_for(ST.for_document(db, doc), doc, pdfmod.doc_title(doc, g.company)) + \
+        (" (VOID)" if doc["status"] == "void" else "")
+    if doc["side"] == "sale":
+        from .. import invoice_tools as IT
+        from .. import quote_flow as QF
+        extra["ix"] = IT.extras(db, doc_id)
+        extra["qdet"] = QF.details(db, doc_id)
+        from ..edition import is_invoices_app
+        if doc["status"] == "open" and doc["kind"] == "invoice" and extra["qdet"] and extra["qdet"].get("deposit_pct"):
+            dep = QF.deposit_amount(doc, extra["qdet"])   # owner: "once invoicing starts we can then charge deposits"
+            if doc["amount_paid"] < dep:
+                extra["deposit_due"] = dict(pct=f"{extra['qdet']['deposit_pct']:g}", amount=dep - doc["amount_paid"])
+        if doc["status"] == "quote" and is_invoices_app():
+            # Riyeser Invoices: the quote's progress and the customer's answer → the invoice (riyeser/quote_flow.py)
+            det = extra["qdet"] or {}
+            inv = db.execute("SELECT number FROM documents WHERE id=?", (doc["converted_to"],)).fetchone() \
+                if doc["converted_to"] else None
+            extra["qflow"] = dict(
+                stage=QF.stage(doc, extra["ix"]), history=QF.history(db, doc), job=QF.booking_of(db, doc_id),
+                deposit=QF.deposit_amount(doc, det), deposit_pct=f"{det.get('deposit_pct') or 0:g}",
+                invoice_number=inv["number"] if inv else None,
+                waiting=(date.today() - date.fromisoformat(extra["ix"]["sent_at"][:10])).days if extra["ix"]["sent_at"] else 0,
+                can_book=perms.can("bookings", perms.EDIT))
+        extra["recurring"] = IT.profile_of_source(db, doc_id)
+        extra["made_by"] = IT.made_by_profile(db, doc_id)
+        if extra["ix"]["written_off_by"]:
+            extra["wo_doc"] = db.execute("SELECT id, number FROM documents WHERE id=?",
+                                         (extra["ix"]["written_off_by"],)).fetchone()
     extra["footer_kind"] = pdfmod.footer_kind(doc)   # the business's footer note for this kind of document
     return render_template(tpl, doc=doc, lines=lines, pays=pays, L=LABELS[doc["side"]], **extra)
 
@@ -423,26 +591,39 @@ def save_pdf(doc_id):
 @guarded
 def email(doc_id):
     """Email an invoice, quote or credit note with its PDF (S18)."""
+    f = request.form
+    flash(send_document(get_db(), doc_id, f.get("to"), f.get("subject"), f.get("message")), "ok")
+    return redirect(url_for("documents.view", doc_id=doc_id))
+
+
+def send_document(db, doc_id, to=None, subject=None, message=None):
+    """Queue (and try to send) a document with its PDF, in the business's wording. Returns words for the person.
+    Also used for recurring invoices and bulk emailing (riyeser/views/inv_tools.py)."""
     from .email import send_or_queue
-    db = get_db()
     doc = db.execute("SELECT d.*, c.name cname, c.email cemail FROM documents d JOIN contacts c ON c.id=d.contact_id"
                      " WHERE d.id=?", (doc_id,)).fetchone() or abort(404)
-    title = pdfmod.doc_title(doc, g.company)
-    to = (request.form.get("to") or doc["cemail"] or "").strip()
+    from .. import setup_templates as ST
+    title = ST.title_for(ST.for_document(db, doc), doc, pdfmod.doc_title(doc, g.company))
+    to = (to or doc["cemail"] or "").strip()
     if not to:
         raise ValueError(f"Add {doc['cname']}'s email address first (or type one in).")
     name, _ = pdfmod.document_filename(db, doc_id)
     due = doc["total"] - doc["amount_paid"]
-    body = request.form.get("message") or (
-        f"Hello {doc['cname']},\n\nPlease find attached {title.lower()} {doc['number']}"
-        + (f" for {pdfmod.fmt_money(due)}, due {doc['due_date']}" if doc["status"] == "open" and due > 0 and
-           doc["kind"] == "invoice" else "")
-        + (f", valid until {doc['valid_until']}" if doc["status"] == "quote" and doc["valid_until"] else "")
-        + f".\n\nThank you,\n{g.company['name']}")
-    msg = send_or_queue(db, to, request.form.get("subject") or f"{title} {doc['number']} from {g.company['name']}",
+    # the wording: Setup → Templates (Riyeser's, until the business changes it)
+    key = "send_quote" if doc["status"] == "quote" else "send_credit" if doc["kind"] in ("credit", "payment_credit") \
+        else "send_invoice"
+    values = dict(customer=doc["cname"], title=title, number=doc["number"], company=g.company["name"],
+                  amount=pdfmod.fmt_money(abs(due) if doc["status"] == "open" else abs(doc["total"])),
+                  due_date=doc["due_date"] if doc["status"] == "open" and due > 0 and doc["kind"] == "invoice" else "",
+                  valid_until=doc["valid_until"] if doc["status"] == "quote" else "")
+    subject_t, body_t, _ = ST.email(db, key)
+    body = message or ST.fill(body_t, values)
+    msg = send_or_queue(db, to, subject or ST.fill(subject_t, values),
                         body, (name, pdfmod.document_pdf(db, doc_id)), "document", doc_id)
-    flash(msg, "ok")
-    return redirect(url_for("documents.view", doc_id=doc_id))
+    if doc["side"] == "sale" and doc["status"] in ("open", "paid", "quote"):
+        from .. import invoice_tools as IT
+        IT.mark_sent(db, doc_id)   # Zoho's "Sent": the first time it went to the customer
+    return msg
 
 
 @bp.route("/document/<int:doc_id>/void", methods=["POST"])
@@ -487,7 +668,9 @@ def pay(side):
         docs = db.execute("SELECT * FROM documents WHERE side=? AND contact_id=? AND status='open' AND kind='invoice'"
                           " ORDER BY due_date", (side, cid)).fetchall()
         credits = [dict(c, available=credit_available(c)) for c in credits_for(db, cid, side)]
+    from .. import invoice_tools as IT
     return render_template("documents/pay.html", side=side, L=L, contacts=contacts, cid=cid, docs=docs,
+                           pay_modes=IT.payment_modes(db) if side == "sale" else [],
                            credits=credits, default_bank=linked(db, "default_bank"), **lookups(db))
 
 
@@ -504,8 +687,9 @@ def _save_payment(side):
                 raise PostingError(f"{f['date']} is before the date of {d['number']} ({d['date']}). Check the date, "
                                    "or tick \"Save anyway\".")
     amount = to_cents(f["amount"]) if (f.get("amount") or "").strip() else None
+    memo = " · ".join(x for x in ((f.get("paid_by") or "").strip()[:40], (f.get("memo") or "").strip()) if x) or None
     pid = record_payment(db, "in" if side == "sale" else "out", int(f["contact_id"]), int(f["bank_account_id"]),
-                         f["date"], allocs, f.get("reference"), f.get("memo") or None, amount=amount)
+                         f["date"], allocs, f.get("reference"), memo, amount=amount)
     extra = db.execute("SELECT number, total FROM documents WHERE payment_id=? AND kind='payment_credit'",
                        (pid,)).fetchone()
     flash("Payment recorded." + (f" {pdfmod.fmt_money(-extra['total'])} is kept as credit ({extra['number']}): use it on "

@@ -23,7 +23,7 @@ def test_invoices_app_shows_only_invoicing(tmp_path, monkeypatch):
     assert "Unpaid invoices" in home and "Money in this week" in home
     for gone in ("Bills due", "Low stock", "Today's bookings", "Expense claims"):
         assert gone not in home, gone
-    page = c.get("/sale/list").get_data(as_text=True)
+    page = c.get("/sale/list", follow_redirects=True).get_data(as_text=True)
     assert "Riyeser Invoices" in page and "ed-inv" in page and "Free forever" in page
     for gone in ("Bank accounts", "General journal", "Enter bill", "Stock items", "Payroll", "Search transactions"):
         assert gone not in page, gone
@@ -43,7 +43,7 @@ def test_invoices_app_is_free_forever(tmp_path, monkeypatch):
     cust = _cust(app)
     _trial(tmp_path, 400)                       # long after the 90-day trial, with no licence
     assert "saved" in _invoice(c, cust, item).get_data(as_text=True)
-    assert "trial has ended" not in c.get("/sale/list").get_data(as_text=True)
+    assert "trial has ended" not in c.get("/sale/list", follow_redirects=True).get_data(as_text=True)
     with app.app_context():
         assert get_db().execute("SELECT edition FROM company").fetchone()[0] == "basic"  # Basics opens it as is
 
@@ -60,7 +60,7 @@ def test_every_invoices_sidebar_link_opens(tmp_path, monkeypatch):
     nothing (they sent you back to that same page). Every link on the Invoices sidebar opens in Invoices."""
     import re
     app, c, item = make(tmp_path, monkeypatch, "invoices")
-    page = c.get("/sale/list").get_data(as_text=True)
+    page = c.get("/sale/list", follow_redirects=True).get_data(as_text=True)
     side = page[page.find("<aside"):page.find("</aside>")]
     links = sorted({h.replace("&amp;", "&") for h in re.findall(r'href="(/[^"#]*)"', side) if not h.startswith("/static")})
     assert {"/crm/pipeline", "/crm/tasks", "/crm/inbox"} <= set(links)

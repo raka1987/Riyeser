@@ -77,7 +77,27 @@ def ensure_schema(db):
         pos_order_id INTEGER, document_id INTEGER, financial_ref TEXT, payment TEXT,
         created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')), updated_at TEXT);
     CREATE UNIQUE INDEX IF NOT EXISTS bk2_conv_one ON bk2_conversions(booking_id) WHERE state IN ('draft','billed');
+    CREATE TABLE IF NOT EXISTS bk2_requests (
+        token TEXT PRIMARY KEY, booking_id TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')));
     """)
+    db.executescript("""
+    CREATE TABLE IF NOT EXISTS staff_profiles (       -- Setup → Team: the staff record (riyeser/views/book_job.py)
+        resource_id TEXT PRIMARY KEY REFERENCES bk2_resources(id) ON DELETE CASCADE,
+        role TEXT, phone TEXT, email TEXT, colour TEXT, started TEXT, charge_rate INTEGER, cost_rate INTEGER,
+        vehicle TEXT, area TEXT, emergency TEXT, notes TEXT);
+    CREATE TABLE IF NOT EXISTS staff_skills (          -- the job templates a person can be booked for; none = any
+        resource_id TEXT NOT NULL REFERENCES bk2_resources(id) ON DELETE CASCADE,
+        service_id TEXT NOT NULL REFERENCES bk2_services(id) ON DELETE CASCADE, PRIMARY KEY (resource_id, service_id));
+    CREATE TABLE IF NOT EXISTS staff_licences (
+        id INTEGER PRIMARY KEY, resource_id TEXT NOT NULL REFERENCES bk2_resources(id) ON DELETE CASCADE,
+        name TEXT NOT NULL, number TEXT, expires TEXT);
+    """)
+    if "employee_id" not in {r["name"] for r in db.execute("PRAGMA table_info(staff_profiles)")}:
+        db.execute("ALTER TABLE staff_profiles ADD COLUMN employee_id INTEGER")   # their Payroll employee (leave owed)
+    if "minutes" not in {r["name"] for r in db.execute("PRAGMA table_info(bk2_bookings)")}:
+        # a length chosen for this booking (Book a job in Invoices); NULL = the service's length
+        db.execute("ALTER TABLE bk2_bookings ADD COLUMN minutes INTEGER")
 
 
 def setting(db, key, default=None):
@@ -208,6 +228,8 @@ def pick(db, svc, start, end, quant=1, pref=None, override=False, skip=None):
                 break
             if r["id"] in got or (pref and pref_kind and pref_kind["kind"] == kind and r["id"] != pref):
                 continue
+            if kind == "staff" and not can_do(db, r["id"], svc["id"]):
+                continue                     # not set up for this kind of job (Setup → Team)
             take = quant if r["capacity"] > 1 else 1
             if take > r["capacity"]:
                 continue
@@ -224,8 +246,21 @@ def pick(db, svc, start, end, quant=1, pref=None, override=False, skip=None):
     return got
 
 
+def can_do(db, rid, sid):
+    """A person with no jobs ticked on their record can do any job; otherwise only those."""
+    try:
+        ticked = db.execute("SELECT service_id FROM staff_skills WHERE resource_id=?", (rid,)).fetchall()
+    except Exception:  # noqa: BLE001  (an older file without the table)
+        return True
+    return not ticked or any(t["service_id"] == sid for t in ticked)
+
+
 def _place(db, b, svc, pref, override):
     start, end = _t(b["starts"]), _t(b["ends"])
+    if pref and not can_do(db, pref, svc["id"]):
+        k = db.execute("SELECT name FROM bk2_resources WHERE id=?", (pref,)).fetchone()
+        fail("invalid", f"{k['name'] if k else 'They'} isn't set up to do {svc['name']}. Choose someone else, or tick it "
+                         "on their record (Setup, Team).")
     got = pick(db, svc, start, end, b["quantity"], pref, override, b["id"])
     if got is None:
         k = db.execute("SELECT name FROM bk2_resources WHERE id=?", (pref,)).fetchone() if pref else None
@@ -317,16 +352,19 @@ def book(db, args, level, user_id=None):
     pref = args.get("resource_id") or None
     if pref and not db.execute("SELECT 1 FROM bk2_resources WHERE id=? AND active=1", (pref,)).fetchone():
         fail("not_found", "Choose a person from this business.")
+    unassigned = bool(args.get("unassigned")) and not pref   # the time is noted; someone is chosen later
+    own = _int(args.get("minutes"), 15, 24 * 60, "How long", default=0) if args.get("minutes") not in (None, "") else None
     cid = customer_from(db, args.get("customer"))
     bid = str(uuid.uuid4())
-    end = start + timedelta(minutes=svc["minutes"])
+    end = start + timedelta(minutes=own or svc["minutes"])
     db.execute("INSERT INTO bk2_bookings (id, ref, service_id, contact_id, starts, ends, quantity, status, source, notes,"
-               " site_address, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+               " site_address, created_by, minutes) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                (bid, _new_ref(db), svc["id"], cid, _s(start), _s(end), qty, "booked",
                 args.get("source") if args.get("source") in ("desk", "phone") else "desk", _txt(args.get("notes"), 2000) or None,
-                _txt(args.get("site_address"), 300) or None, user_id))
+                _txt(args.get("site_address"), 300) or None, user_id, own))
     b = db.execute("SELECT * FROM bk2_bookings WHERE id=?", (bid,)).fetchone()
-    _place(db, b, svc, pref, over)
+    if not unassigned:
+        _place(db, b, svc, pref, over)
     return booking_json(db, bid)
 
 
@@ -350,13 +388,16 @@ def reschedule(db, bid, version, args, level):
         fail("invalid", "This booking can't be moved any more.")
     svc = service(db, b["service_id"])
     start = _start(args.get("start_at")) if args.get("start_at") else _t(b["starts"])
-    end = start + timedelta(minutes=svc["minutes"])
+    end = start + timedelta(minutes=_own_minutes(b) or svc["minutes"])
     pref = args.get("resource_id") or None
     db.execute("SAVEPOINT bk2_move")
     try:
         db.execute("UPDATE bk2_bookings SET starts=?, ends=? WHERE id=?", (_s(start), _s(end), b["id"]))
         nb = db.execute("SELECT * FROM bk2_bookings WHERE id=?", (b["id"],)).fetchone()
-        _place(db, nb, svc, pref, over)
+        if args.get("unassigned") and not pref:
+            db.execute("DELETE FROM bk2_allocations WHERE booking_id=?", (b["id"],))   # nobody yet: chosen later
+        else:
+            _place(db, nb, svc, pref, over)
     except BookingError:
         db.execute("ROLLBACK TO bk2_move")      # the booking stays exactly as it was
         db.execute("RELEASE bk2_move")
@@ -364,6 +405,13 @@ def reschedule(db, bid, version, args, level):
     db.execute("RELEASE bk2_move")
     db.execute("UPDATE bk2_bookings SET version=version+1, updated_at=datetime('now','localtime') WHERE id=?", (b["id"],))
     return booking_json(db, b["id"])
+
+
+def _own_minutes(b):
+    try:
+        return b["minutes"]
+    except (IndexError, KeyError):
+        return None
 
 
 def cancel(db, bid, version, reason, late_fee, level):
@@ -755,9 +803,14 @@ def conversion_close(db, conv_id, level):
         fail("invalid", "Only a draft can be closed.")
     if c["pos_order_id"]:
         db.execute("UPDATE pos_orders SET status='cancelled', updated_at=datetime('now','localtime') WHERE id=? AND status='open'", (c["pos_order_id"],))
-    if c["document_id"] and db.execute("SELECT 1 FROM documents WHERE id=? AND status='quote' AND converted_to IS NULL", (c["document_id"],)).fetchone():
+    b = db.execute("SELECT ref FROM bk2_bookings WHERE id=?", (c["booking_id"],)).fetchone()
+    # only the draft quote Convert to Sale made is deleted; a quote someone booked a job from is theirs, so it stays
+    if c["document_id"] and b and db.execute("SELECT 1 FROM documents WHERE id=? AND status='quote' AND converted_to IS NULL"
+                                             " AND reference=?", (c["document_id"], f"Booking {b['ref']}")).fetchone():
         db.execute("UPDATE documents SET source_document_id=NULL WHERE source_document_id=?", (c["document_id"],))
         db.execute("DELETE FROM documents WHERE id=?", (c["document_id"],))
+    elif c["document_id"]:   # the booking comes off that quote; the quote stays
+        db.execute("UPDATE bk2_conversions SET state='closed', updated_at=datetime('now','localtime') WHERE id=?", (c["id"],))
     reconcile(db)
     return conversion_json(db.execute("SELECT * FROM bk2_conversions WHERE id=?", (conv_id,)).fetchone())
 
@@ -799,3 +852,52 @@ def reconcile(db):
             db.execute("UPDATE bk2_bookings SET bill_state='billed', billed_ref=? WHERE id=?", (ref, b["id"]))
         elif state in ("voided",) or (state == "closed" and b["bill_state"] == "billed"):
             db.execute("UPDATE bk2_bookings SET bill_state=CASE WHEN status='done' OR late_fee THEN 'ready' ELSE 'none' END, billed_ref=NULL WHERE id=?", (b["id"],))
+
+
+# ------------------------------------------------------------------ bookings on an invoice (Book a job, Invoices)
+def link_document(db, bid, doc_id, description):
+    """Put a booking on an invoice (or quote): the same link Convert to Sale makes, so the calendar shows it as billed
+    by that invoice and the invoice shows its visits. One invoice can have several visits; a booking has one invoice."""
+    b = _booking(db, bid)
+    reconcile(db)
+    have = db.execute("SELECT * FROM bk2_conversions WHERE booking_id=? AND state IN ('draft','billed')", (b["id"],)).fetchone()
+    if have:
+        if have["document_id"] == doc_id:
+            return conversion_json(have)
+        fail("already", f"This booking is already on {have['financial_ref'] or have['draft_ref']}.")
+    d = db.execute("SELECT id, number FROM documents WHERE id=? AND side='sale'", (doc_id,)).fetchone()
+    if not d:
+        fail("not_found", "That invoice isn't in this company file.")
+    cid = str(uuid.uuid4())
+    db.execute("INSERT INTO bk2_conversions (id, booking_id, destination, description, draft_ref, document_id)"
+               " VALUES (?,?,?,?,?,?)", (cid, b["id"], "invoices", _txt(description, 200) or "Job", d["number"], d["id"]))
+    reconcile(db)
+    return conversion_json(db.execute("SELECT * FROM bk2_conversions WHERE id=?", (cid,)).fetchone())
+
+
+def document_of(db, bid):
+    """The invoice (or draft quote) a booking is on, or None."""
+    c = db.execute("SELECT c.document_id, c.state FROM bk2_conversions c WHERE c.booking_id=? AND c.state IN ('draft','billed')"
+                   " AND c.document_id IS NOT NULL ORDER BY c.created_at DESC LIMIT 1", (bid,)).fetchone()
+    if not c:
+        return None
+    d = db.execute("SELECT id, number, status, converted_to FROM documents WHERE id=?", (c["document_id"],)).fetchone()
+    if d and d["converted_to"]:   # a quote made into an invoice: the invoice
+        d = db.execute("SELECT id, number, status, converted_to FROM documents WHERE id=?", (d["converted_to"],)).fetchone() or d
+    return d
+
+
+def visits_of_document(db, doc_id):
+    """Every booking on an invoice (and on the quote it came from), soonest first, with who's doing it."""
+    ids = [doc_id] + [r["id"] for r in db.execute("SELECT id FROM documents WHERE converted_to=?", (doc_id,))]
+    q = ",".join("?" * len(ids))
+    rows = db.execute(f"SELECT b.*, s.name sname FROM bk2_bookings b JOIN bk2_conversions c ON c.booking_id=b.id"
+                      f" LEFT JOIN bk2_services s ON s.id=b.service_id WHERE c.document_id IN ({q})"
+                      f" AND c.state IN ('draft','billed') ORDER BY b.starts", ids).fetchall()
+    return [dict(r, who=who_of(db, r["id"])) for r in rows]
+
+
+def who_of(db, bid):
+    names = [r["name"] for r in db.execute("SELECT r.name FROM bk2_allocations a JOIN bk2_resources r ON r.id=a.resource_id"
+                                           " WHERE a.booking_id=? AND r.kind='staff' ORDER BY lower(r.name)", (bid,))]
+    return ", ".join(names) or None

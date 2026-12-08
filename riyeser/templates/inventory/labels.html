@@ -11,34 +11,43 @@
   <div class="actions"><a class="btn" href="{{ url_for('inventory.index') }}">Products</a><a class="btn" href="{{ url_for('help.index') }}#labels">Help</a></div></div>
 {% if without and can_change %}<div class="card" style="display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap"><div><b>{{ without }} product{{ '' if without == 1 else 's' }} {{ 'has' if without == 1 else 'have' }} no barcode.</b><div class="muted" style="font-size:13.5px">Riyeser can give {{ 'it' if without == 1 else 'each' }} one (a 13-number in-store barcode). Until then {{ 'its' if without == 1 else 'their' }} label carries the product code, which the till also scans.</div></div>
   <form method="post" action="{{ url_for('inventory.labels_barcodes') }}"><button class="btn pri">Make barcodes for {{ 'it' if without == 1 else 'them' }}</button></form></div>{% endif %}
-<div class="card"><h2 style="margin-top:0">1 · Which products, and how many labels</h2>
+{% if any_items %}<div class="card"><h2 style="margin-top:0">1 · What to print on each label</h2>
+  <div class="lbl-opts">
+    <div><label for="lsize">Label paper</label><select id="lsize">{% for k, s in sizes.items() %}<option value="{{ k }}" {{ 'selected' if k == 'a4-24' }}>{{ s.name }}</option>{% endfor %}</select></div>
+    <div><label for="lskip">Labels already used on the first sheet</label><input id="lskip" inputmode="numeric" value="0"></div>
+    <div><label for="lbc">Barcode type</label><select id="lbc">{% for k, n in kinds %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select></div>
+    <div><label for="lstyle">Design</label><select id="lstyle">{% for k, n in styles %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select></div>
+    <div><label class="check" style="margin-top:22px"><input type="checkbox" id="lborder"> A border round each label</label></div>
+    <div style="grid-column:1/-1"><label>Print on each label</label><div class="lbl-show">{% for k, n in shows %}<label class="check"><input type="checkbox" data-show="{{ k }}" {{ 'checked' if k in ('name', 'price', 'barcode') }}> {{ n }}</label>{% endfor %}</div>
+      <input id="ltext" maxlength="40" placeholder="Your own line, e.g. SALE or Made in Fiji" aria-label="A line of your own" style="margin-top:8px;max-width:360px" hidden></div>
+  </div>
+  <p class="muted" style="font-size:13px;margin:12px 0 0">Then choose the products below. Print at 100% (“actual size”, not “fit to page”) so the labels line up with the sheet. A receipt printer prints one label after another on its roll; on a label machine, choose its label size and set its printer's paper to that size.</p>
+  </div>{% endif %}
+<div class="card"><h2 style="margin-top:0">2 · Which products, and how many labels of each</h2><p class="muted" style="margin:-4px 0 10px;font-size:13.5px">Tick the products to print. Change the number for more than one label of a product.</p>
   <form class="rt-bar" method="get"><div style="flex:1 1 220px"><label for="lq">Find a product</label><input id="lq" name="q" value="{{ q }}" placeholder="Name, code or barcode" autocomplete="off"></div>
     <div><label for="lcat">Category</label><select id="lcat" name="cat" onchange="this.form.submit()"><option value="">All</option>{% for c in cats %}<option {{ 'selected' if c == cat }}>{{ c }}</option>{% endfor %}</select></div><div><button class="btn">Show</button></div></form>
   {% if items %}<div class="lbl-tools" style="margin-bottom:10px"><button type="button" class="btn sm" data-lfill="1">1 of each shown</button><button type="button" class="btn sm" data-lfill="stock">As many as are in stock</button><button type="button" class="btn sm" data-lfill="0">Clear</button></div>
-  <div class="tbl" style="max-height:420px"><table><tr><th>Product</th><th>Code</th><th>Barcode on the label</th><th class="rt-r">Price</th><th class="rt-r">In stock</th><th class="rt-r">Labels</th></tr>
-    {% for i in items %}<tr><td>{{ i.name }}</td><td>{{ i.sku }}</td><td class="rt-code">{{ i.barcode or i.sku }}{% if not i.barcode %} <span class="muted" style="font-family:inherit">(product code)</span>{% endif %}</td>
+  <div class="tbl" style="max-height:420px"><table><tr><th style="width:34px"><input type="checkbox" id="ltall" aria-label="Tick every product shown"></th><th>Product</th><th>Code</th><th>Barcode on the label</th><th class="rt-r">Price</th><th class="rt-r">In stock</th><th class="rt-r">Labels</th></tr>
+    {% for i in items %}<tr><td><input type="checkbox" class="lbt" data-id="{{ i.id }}" aria-label="Print {{ i.name }}"></td><td>{{ i.name }}</td><td>{{ i.sku }}</td><td class="rt-code">{{ i.barcode or i.sku }}{% if not i.barcode %} <span class="muted" style="font-family:inherit">(product code)</span>{% endif %}</td>
       <td class="rt-r num">{{ i.price|money }}</td><td class="rt-r num">{{ '%g'|format(i.stock) if i.stock is not none else '' }}</td>
       <td class="rt-r"><input class="lbq" inputmode="numeric" data-id="{{ i.id }}" data-stock="{{ (i.stock or 0)|int }}" value="{{ 1 if i.id in pre else '' }}" placeholder="0" aria-label="Labels for {{ i.name }}"></td></tr>{% endfor %}</table></div>
   {% if more %}<p class="muted" style="font-size:13px;margin:8px 0 0">{{ more }} more: narrow the list with the search or a category.</p>{% endif %}
   {% elif any_items %}<div class="rt-empty"><b>No product matches</b>Try another name or category.</div>
   {% else %}<div class="rt-empty"><b>No products yet</b>Add your products first. Then come back to print their labels.{% if can('stock') %}<br><a class="btn pri" href="{{ url_for('inventory.edit') }}">Add a product</a>{% endif %}</div>{% endif %}
 </div>
-{% if any_items %}<div class="card"><h2 style="margin-top:0">2 · The labels</h2>
-  <div class="lbl-opts">
-    <div><label for="lsize">Label paper</label><select id="lsize">{% for k, s in sizes.items() %}<option value="{{ k }}" {{ 'selected' if k == 'a4-24' }}>{{ s.name }}</option>{% endfor %}</select></div>
-    <div><label for="lskip">Labels already used on the first sheet</label><input id="lskip" inputmode="numeric" value="0"></div>
-    <div><label>On each label</label><div class="lbl-show">{% for k, n in shows %}<label class="check"><input type="checkbox" data-show="{{ k }}" {{ 'checked' if k != 'sku' }}> {{ n }}</label>{% endfor %}</div></div>
-  </div>
-  <p class="muted" style="font-size:13px;margin:12px 0 0">Print at 100% (“actual size”, not “fit to page”) so the labels line up with the sheet. A receipt printer prints one label after another on its roll.</p>
-  <div class="lbl-bar"><b id="lcount">No labels chosen yet</b><span class="lbl-tools"><button type="button" class="btn" id="lprev" disabled>Preview</button><button type="button" class="btn pri" id="lprint" disabled>Print the labels</button></span></div></div>
+{% if any_items %}<div class="card" style="position:sticky;bottom:0;z-index:5"><div class="lbl-bar" style="position:static;margin:0;border:0;padding:0;border-radius:0"><b id="lcount">No labels chosen yet</b><span class="lbl-tools"><button type="button" class="btn" id="lprev" disabled>Preview</button><button type="button" class="btn pri" id="lprint" disabled>Print the labels</button></span></div></div>
 <div class="card" id="lprevCard" hidden><h2 style="margin-top:0">Preview</h2><iframe class="lbl-prev" id="lframe" title="Label preview"></iframe></div>
 <script>(function(){const $=s=>document.querySelector(s),qs=[...document.querySelectorAll('.lbq')],BASE='{{ url_for('inventory.labels_sheet') }}';
   const KEEP='riyeser.labels';let kept={};try{kept=JSON.parse(sessionStorage.getItem(KEEP)||'{}');}catch(e){}
   qs.forEach(i=>{if(!i.value&&kept[i.dataset.id])i.value=kept[i.dataset.id];});
   const chosen=()=>{const o=Object.assign({},kept);qs.forEach(i=>{const n=Math.min(parseInt(i.value,10)||0,500);if(n>0)o[i.dataset.id]=n;else delete o[i.dataset.id];});kept=o;try{sessionStorage.setItem(KEEP,JSON.stringify(o));}catch(e){}return o;};
   function url(print){const o=chosen(),show=[...document.querySelectorAll('[data-show]')].filter(c=>c.checked).map(c=>c.dataset.show).join(',');
-    return BASE+'?size='+$('#lsize').value+'&skip='+(parseInt($('#lskip').value,10)||0)+'&show='+show+'&items='+Object.entries(o).map(([k,v])=>k+'x'+v).join(',')+(print?'&print=1':'');}
-  function upd(){const o=chosen(),n=Object.values(o).reduce((a,b)=>a+b,0),p=Object.keys(o).length;$('#lcount').textContent=n?n+' label'+(n===1?'':'s')+' for '+p+' product'+(p===1?'':'s'):'No labels chosen yet';$('#lprev').disabled=$('#lprint').disabled=!n;}
+    return BASE+'?size='+$('#lsize').value+'&skip='+(parseInt($('#lskip').value,10)||0)+'&show='+show+'&bc='+$('#lbc').value+'&style='+$('#lstyle').value+'&border='+($('#lborder').checked?1:0)+'&text='+encodeURIComponent(($('#ltext')||{}).value||'')+'&items='+Object.entries(o).map(([k,v])=>k+'x'+v).join(',')+(print?'&print=1':'');}
+  function upd(){const o=chosen(),n=Object.values(o).reduce((a,b)=>a+b,0),p=Object.keys(o).length;$('#lcount').textContent=n?n+' label'+(n===1?'':'s')+' for '+p+' product'+(p===1?'':'s'):'No labels chosen yet';$('#lprev').disabled=$('#lprint').disabled=!n;document.querySelectorAll('.lbt').forEach(t=>{const b=qs.find(i=>i.dataset.id===t.dataset.id);t.checked=(parseInt(b.value,10)||0)>0;});}
+  const ts=[...document.querySelectorAll('.lbt')],box=id=>qs.find(i=>i.dataset.id===id);
+  ts.forEach(t=>t.addEventListener('change',()=>{const b=box(t.dataset.id);b.value=t.checked?(b.value&&+b.value>0?b.value:'1'):'';upd();}));
+  const all=$('#ltall');if(all)all.addEventListener('change',()=>{ts.forEach(t=>{const b=box(t.dataset.id);b.value=all.checked?(b.value&&+b.value>0?b.value:'1'):'';});upd();});
+  const tx=$('#ltext'),tc=document.querySelector('[data-show="text"]');if(tc&&tx)tc.addEventListener('change',()=>{tx.hidden=!tc.checked;if(tc.checked)tx.focus();});
   qs.forEach(i=>i.addEventListener('input',upd));
   document.addEventListener('click',e=>{const b=e.target.closest('[data-lfill]');if(!b)return;qs.forEach(i=>{i.value=b.dataset.lfill==='stock'?(+i.dataset.stock>0?i.dataset.stock:''):b.dataset.lfill==='0'?'':'1';});if(b.dataset.lfill==='0')kept={};upd();});
   $('#lprev').onclick=()=>{$('#lprevCard').hidden=false;$('#lframe').src=url(false);$('#lprevCard').scrollIntoView({behavior:'smooth',block:'nearest'});};

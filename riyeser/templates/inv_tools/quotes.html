@@ -1,0 +1,45 @@
+{% extends "base.html" %}{% block title %}Quotes{% endblock %}
+{% block content %}
+{% set S = stats %}
+<div class="head"><div><h1>Quotes</h1><p class="sub">Quotes still in play. Once a quote is made into an invoice it moves to Invoices and leaves this list.</p></div>
+<div class="actions"><a class="btn" href="{{ url_for('inv_tools.quote_settings') }}">Quote settings</a>{% if can('sales', 2) %}<a class="btn pri" href="{{ url_for('inv_tools.quote_new') }}">+ New quote</a>{% endif %}</div></div>
+
+<section class="qd-stats" aria-label="Quote totals">
+<a class="qd-stat" href="{{ url_for('inv_tools.quotes', tab='waiting') }}"><div class="lbl">Waiting for an answer</div><div class="val">{{ S.waiting.s|money }}</div><div class="note">{{ S.waiting.n }} quote{{ '' if S.waiting.n == 1 else 's' }}{% if S.waiting.old %} · {{ S.waiting.old }} sent over a week ago{% endif %}</div></a>
+<a class="qd-stat" href="{{ url_for('inv_tools.quotes', tab='approved') }}"><div class="lbl">Approved, ready to invoice</div><div class="val">{{ S.approved.s|money }}</div><div class="note">{{ S.approved.n }} quote{{ '' if S.approved.n == 1 else 's' }}</div></a>
+<a class="qd-stat" href="{{ url_for('inv_tools.quotes', tab='waiting') }}"><div class="lbl">Running out this week</div><div class="val{{ ' warn' if S.soon.n }}">{{ S.soon.s|money }}</div><div class="note">{{ S.soon.n }} quote{{ '' if S.soon.n == 1 else 's' }}{% if S.soon.n %} · chase them now{% endif %}</div></a>
+<div class="qd-stat"><div class="lbl">Won in the last 90 days</div><div class="val">{{ '%d%%'|format(S.rate) if S.rate is not none else '—' }}</div><div class="note">{% if S.r90.n %}{{ S.r90.won }} of {{ S.r90.n }} quotes approved{% else %}No quotes in the last 90 days{% endif %}</div></div>
+</section>
+
+<div class="qd-charts">
+<section class="card" aria-label="Where every quote is"><h2>Where every quote is</h2>
+<div class="qd-pipe">{% set cls = ['c-visit', 'c-draft', 'c-sent', 'c-dark', 'c-exp'] %}
+{% for p in pipeline %}<a href="{{ url_for('inv_tools.quotes', tab=p.key) }}">{{ p.label }}</a><a href="{{ url_for('inv_tools.quotes', tab=p.key) }}" title="{{ p.label }}: {{ p.n }}{{ ' · ' ~ (p.s|money) if p.s is not none }}"><div class="bar {{ cls[loop.index0] }}" style="width:{{ p.pct }}%"></div></a><span class="amt">{{ p.n }} · {{ p.s|money if p.s is not none else '—' }}</span>{% endfor %}
+</div><p class="muted" style="margin:10px 0 0;font-size:13px">Bars show the dollar value. Click one to see those quotes.</p></section>
+<section class="card" aria-label="Quoted and won by month"><h2>Quoted and won, last 6 months <span class="qd-key"><span><i class="c-light"></i>Quoted</span><span><i class="c-dark"></i>Won</span></span></h2>
+<div class="qd-months">{% for m in months %}<div class="m" title="{{ m.tip }}: {{ m.quoted|money }} quoted, {{ m.won|money }} won"><span class="c-light" style="height:{{ m.qh }}%"></span><span class="c-dark" style="height:{{ m.wh }}%"></span></div>{% endfor %}</div>
+<div class="qd-mlabels">{% for m in months %}<span>{{ m.label }}</span>{% endfor %}</div>
+{% set last = months[-1] %}<p class="muted" style="margin:10px 0 0;font-size:13px">{{ last.tip }} so far: {{ last.quoted|money }} quoted, {{ last.won|money }} won.</p></section>
+</div>
+
+<section class="card qd-list" aria-label="Quotes list">
+<div class="lst-top"><nav class="tabs" aria-label="Show">{% for k, v in tabs %}<a class="{{ 'on' if tab == k }}" href="{{ url_for('inv_tools.quotes', tab=k, q=q or None) }}">{{ v }} · {{ counts[k] }}</a>{% endfor %}</nav>
+<form method="get"><input type="hidden" name="tab" value="{{ tab }}"><label class="muted">Search <input name="q" value="{{ q }}" placeholder="Customer, job or number" style="width:220px"></label></form></div>
+{% if tab == 'visits' %}
+<div class="tbl"><table><tr><th>Visit</th><th>Customer · site</th><th>When</th><th></th></tr>
+{% for v in visits %}<tr><td><a href="{{ url_for('jobs.view', bid=v.id) }}"><b>{{ v.ref }}</b></a></td><td><b>{{ v.cname or '' }}</b><br><span class="qd-row-sub">{{ v.site_address or '' }}</span></td><td>{{ v.starts[:16] }}</td>
+<td class="qd-actions">{% if can('sales', 2) %}<a class="btn sm pri" href="{{ url_for('documents.edit', side='sale', status='quote', booking=v.id) }}">Make the quote</a>{% endif %}</td></tr>
+{% else %}<tr><td colspan="4" class="muted">No site visits waiting for a quote.{% if can('sales', 2) %} <a href="{{ url_for('inv_tools.quote_new') }}">Book one</a> from New quote.{% endif %}</td></tr>{% endfor %}</table></div>
+{% else %}
+<div class="tbl"><table><tr><th>Quote</th><th>Customer · job</th><th>{{ 'Approved' if tab == 'approved' else 'Date' }}</th><th>Valid until</th><th class="n">Amount</th><th></th></tr>
+{% for r in rows %}<tr class="click" data-href="{{ url_for('documents.view', doc_id=r.id) }}"><td><a href="{{ url_for('documents.view', doc_id=r.id) }}"><b>{{ r.number }}</b></a>{% if not r.sent_at and tab == 'waiting' %}<br><span class="badge">not sent</span>{% endif %}</td>
+<td><b>{{ r.cname }}</b><br><span class="qd-row-sub">{{ r.title or r.site or '' }}</span></td>
+<td>{% if tab == 'approved' %}{{ (r.quote_status_at or '')[:10] }}{% if r.job %}<br><span class="qd-row-sub">Job {{ r.job.ref }}</span>{% endif %}{% else %}{{ r.date }}<br><span class="qd-row-sub">{{ r.age }} day{{ '' if r.age == 1 else 's' }} ago</span>{% endif %}</td>
+<td>{% if r.left is not none and r.left >= 0 and r.left <= 7 and tab == 'waiting' %}<span class="qd-late">{{ r.valid_until }} · {{ r.left }} day{{ '' if r.left == 1 else 's' }} left</span>{% else %}{{ r.valid_until or '' }}{% endif %}</td>
+<td class="n"><b>{{ r.total|money }}</b></td>
+<td class="qd-actions"><a class="btn sm pri" href="{{ url_for('documents.view', doc_id=r.id) }}">View</a>{% if can('sales', 2) %} <a class="btn sm" href="{{ url_for('documents.edit', side='sale', doc_id=r.id) }}">Edit</a>{% endif %}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">{{ 'Nothing matches that search.' if q else 'Nothing here.' }}</td></tr>{% endfor %}</table></div>
+{% endif %}
+</section>
+{% endblock %}
+{% block scripts %}<script>document.querySelectorAll('.qd-actions').forEach(function(c){c.addEventListener('click',function(e){e.stopPropagation();});});</script>{% endblock %}

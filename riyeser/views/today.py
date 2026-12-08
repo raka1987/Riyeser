@@ -50,6 +50,25 @@ def follow_ups_due(db, day, limit=20):
         (day, *kinds, limit)).fetchall()
 
 
+def _jobs_today(db, day):
+    from .. import bk_local as K
+    from .book_job import STATUS_WORDS, _hm
+    try:
+        K.ensure_schema(db)
+        rows = db.execute("SELECT b.*, s.name sname, c.name cname FROM bk2_bookings b LEFT JOIN bk2_services s"
+                          " ON s.id=b.service_id LEFT JOIN contacts c ON c.id=b.contact_id WHERE substr(b.starts,1,10)=?"
+                          " AND b.status NOT IN ('cancelled','no_show') ORDER BY b.starts", (day,)).fetchall()
+    except Exception:  # noqa: BLE001
+        return []
+    out = []
+    for b in rows:
+        st = K._t(b["starts"])
+        out.append(dict(id=b["id"], time=_hm(st.hour * 60 + st.minute), cname=b["cname"] or "", sname=b["sname"] or "Job",
+                        who=K.who_of(db, b["id"]) or "Unassigned", status=STATUS_WORDS.get(b["status"], b["status"]),
+                        raw=b["status"]))
+    return out
+
+
 def today_data(db):
     day = g.get("today") or date.today().isoformat()
     d = date.fromisoformat(day)
@@ -73,6 +92,17 @@ def today_data(db):
             " COALESCE(SUM(CASE WHEN due_date < ? THEN total-amount_paid END),0) over_s,"
             " COUNT(CASE WHEN due_date < ? THEN 1 END) over_n"
             " FROM documents WHERE side='sale' AND status='open' AND kind='invoice'", (day, day)).fetchone()
+    if perms.can("sales") and f["product"] != "pos":   # the till has its own sales screens
+        from flask import request
+        from .. import sales_glance
+        from .. import countries as C
+        out["glance"] = sales_glance.glance(db, day, request.args.get("range", sales_glance.DEFAULT_RANGE),
+                                            C.request_money)
+    if perms.can("bookings") and f["product"] not in ("pos", "estimate"):
+        from .book_job import licences_due   # staff licences running out (Setup › Team)
+        due = licences_due(db)
+        if due:
+            out["licences"] = due
     if f["purchases"] and perms.can("purchases"):
         week = (d + timedelta(days=7)).isoformat()
         out["bills"] = db.execute(
@@ -88,7 +118,9 @@ def today_data(db):
         out["low_stock"] = db.execute(
             "SELECT * FROM items WHERE is_inventoried=1 AND active=1 AND qty_on_hand<=reorder_level"
             " ORDER BY qty_on_hand - reorder_level, sku LIMIT 8").fetchall()
-    if show_bookings(db, f):
+    if f["product"] not in ("pos", "bookings", "estimate") and perms.can("bookings"):
+        out["jobs_today"] = _jobs_today(db, day)   # Jobs: this company file's own calendar, no other program needed
+    if show_bookings(db, f) and f["product"] != "invoices":   # Invoices has Jobs instead
         from .bookings import day_bookings
         out["bookings"] = [b for b in day_bookings(db, d) if b["status"] not in ("cancelled",)]
     if visible_kinds():

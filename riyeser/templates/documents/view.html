@@ -8,24 +8,45 @@
 <a class="btn" href="{{ url_for('documents.view', doc_id=doc.id, pdf=1) }}">Download PDF</a>
 <form method="post" class="inline" action="{{ url_for('documents.save_pdf', doc_id=doc.id) }}"><button class="btn" title="Save into Documents\Riyeser for Riyeser Desk Assistant">Save to Riyeser folder</button></form>
 <a data-inapp class="btn" href="{{ url_for('documents.view', doc_id=doc.id, print=1) }}">Print</a>
-<form method="post" class="inline" action="{{ url_for('documents.email', doc_id=doc.id) }}"><input name="to" type="email" value="{{ doc.cemail or '' }}" placeholder="email address" aria-label="Email to" style="width:190px"><button class="btn">Email {{ 'quote' if doc.status == 'quote' else 'it' }}</button></form>
+<form method="post" class="inline" action="{{ url_for('documents.email', doc_id=doc.id) }}"><input name="to" type="email" value="{{ doc.cemail or '' }}" placeholder="email address" aria-label="Email to" style="width:190px"><button class="btn{{ ' pri' if qflow and qflow.stage == 'draft' }}">Email {{ 'quote' if doc.status == 'quote' else 'it' }}</button></form>
 {% if doc.status in ('quote','order') %}
 {% set is_po = doc.side == 'purchase' and doc.status == 'order' %}
 {% set got = rcv and rcv.received > 0 %}
 {% if not got and not doc.received_at %}<a class="btn" href="{{ url_for('documents.edit', side=doc.side, doc_id=doc.id) }}">Edit</a>{% endif %}
-{% if is_po %}{% if not doc.received_at %}<a class="btn pri" href="{{ url_for('documents.receive_goods', doc_id=doc.id) }}">Receive goods</a>{% endif %}
+{% if qflow %}{# the answer panel below has Make the invoice, Book the job and the deposit #}
+{% elif is_po %}{% if not doc.received_at %}<a class="btn pri" href="{{ url_for('documents.receive_goods', doc_id=doc.id) }}">Receive goods</a>{% endif %}
 {% elif doc.converted_to %}<a class="btn" href="{{ url_for('documents.view', doc_id=doc.converted_to) }}">Converted: open the {{ L.doc|lower }} / order</a>{% elif product.key == 'estimate' %}{% if estimate %}<a class="btn pri" href="{{ url_for('estimate.send', tid=estimate.id) }}">Back to the estimate</a>{% endif %}{% elif qstate != 'declined' %}
 {% if doc.status=='quote' %}<form method="post" class="inline" action="{{ url_for('documents.convert', doc_id=doc.id) }}"><input type="hidden" name="to" value="order"><button class="btn">Convert to order</button></form>{% endif %}
 <form method="post" class="inline" action="{{ url_for('documents.convert', doc_id=doc.id) }}"><input type="hidden" name="to" value="open"><button class="btn{{ ' pri' if qstate in (None, 'accepted') }}">{{ 'Make the invoice' if qstate == 'accepted' else 'Convert to ' ~ L.doc|lower }}</button></form>{% endif %}
-{% if qstate == 'accepted' and bookings_on and not job and product.key != 'estimate' %}<form method="post" class="inline" action="{{ url_for('documents.quote_job', doc_id=doc.id) }}"><button class="btn">Make a booking job</button></form>{% endif %}
+{% if qflow %}{% elif doc.status == 'quote' and qstate in (None, 'accepted') and product.key in ('invoices', 'basic', 'enterprise', None) and can('bookings', 2) and doc.side == 'sale' %}<a class="btn" href="{{ url_for('jobs.new', doc=doc.id) }}" data-book-job>Book a job for this quote</a>
+{% elif qstate == 'accepted' and bookings_on and not job and product.key != 'estimate' %}<form method="post" class="inline" action="{{ url_for('documents.quote_job', doc_id=doc.id) }}"><button class="btn">Make a booking job</button></form>{% endif %}
 {% if job %}<a class="btn" href="{{ url_for('bookings.job', jid=job.id) }}">Open job J-{{ '%04d'|format(job.id) }}</a>{% endif %}
 {% if lv('sales' if doc.side == 'sale' else 'purchases') >= 3 and not got %}<form method="post" class="inline" action="{{ url_for('documents.delete', doc_id=doc.id) }}" data-confirm="Delete this {{ doc.status }}?"><button class="btn danger">Delete</button></form>{% endif %}
 {% endif %}
 {% if doc.status=='open' %}<a class="btn pri" href="{{ url_for('documents.pay', side=doc.side, contact=doc.contact_id) }}">{{ 'Use or refund this credit' if doc.kind != 'invoice' else L.pay }}</a>{% endif %}
 {% if doc.status=='open' and not doc.amount_paid %}{% if lv('sales' if doc.side == 'sale' else 'purchases') >= 3 %}<form method="post" class="inline" action="{{ url_for('documents.void', doc_id=doc.id) }}" data-confirm="Void {{ doc.number }}? A reversing entry will be posted."><button class="btn danger">Void</button></form>{% endif %}{% endif %}
-{% if doc.entry_id %}<a class="btn" href="{{ url_for('core.entry', eid=doc.entry_id) }}">Journal #{{ doc.entry_id }}</a>{% endif %}
+{% if doc.side == 'sale' and doc.kind == 'invoice' and doc.status == 'open' and not doc.amount_paid and lv('sales') >= 2 %}<a class="btn" href="{{ url_for('documents.edit', side='sale', clone=doc.id, replace=doc.id) }}">Edit</a>{% endif %}
+{% if deposit_due and lv('sales') >= 2 %}<a class="btn" href="{{ url_for('documents.pay', side='sale', contact=doc.contact_id, memo='Deposit on ' ~ doc.number, **{('alloc_' ~ doc.id): '%.2f'|format(deposit_due.amount / 100)}) }}">Charge the {{ deposit_due.pct }}% deposit ({{ deposit_due.amount|money }})</a>{% endif %}
+{% if doc.side == 'sale' and doc.kind == 'invoice' and doc.status == 'open' and qdet and qdet.from_quote and can('bookings', 2) and product.key in ('invoices', 'basic', 'enterprise') %}<a class="btn" href="{{ url_for('jobs.new', doc=doc.id) }}" data-book-job>Book the job</a>{% endif %}
+{% if doc.side == 'sale' and doc.kind == 'invoice' and doc.status != 'void' %}{% set sl = lv('sales') %}<details class="more-menu"><summary class="btn">More ▾</summary><div class="more-pop">
+{% if sl >= 2 %}<a href="{{ url_for('inv_tools.clone', doc_id=doc.id) }}">Clone</a>{% endif %}
+{% if sl >= 2 and doc.status in ('open', 'paid') %}{% if recurring %}<a href="{{ url_for('inv_tools.recurring_view', pid=recurring.id) }}">Recurring: {{ recurring.name }}</a>{% else %}<a href="{{ url_for('inv_tools.recurring_edit', **{'from': doc.id}) }}">Make recurring</a>{% endif %}{% endif %}
+{% if sl >= 2 and doc.status == 'open' %}<a href="{{ url_for('inv_tools.credit_note', doc_id=doc.id) }}">Create credit note</a>{% endif %}
+{% if sl >= 2 and doc.status in ('open', 'paid') and not ix.sent_at %}<form method="post" action="{{ url_for('inv_tools.mark_sent', doc_id=doc.id) }}"><button>Mark as sent</button></form>{% endif %}
+{% if sl >= 2 and doc.status == 'open' %}<form method="post" action="{{ url_for('inv_tools.reminders_toggle', doc_id=doc.id) }}"><input type="hidden" name="off" value="{{ 0 if ix.reminders_off else 1 }}"><button>{{ 'Turn reminders back on' if ix.reminders_off else 'Stop reminders' }}</button></form>{% endif %}
+{% if sl >= 3 and doc.status == 'open' %}<form method="post" action="{{ url_for('inv_tools.write_off', doc_id=doc.id) }}" data-confirm="Write off the {{ (doc.total - doc.amount_paid)|money }} still owed on {{ doc.number }}? A credit note to Bad Debts is made and used on it."><input type="hidden" name="date" value="{{ today() }}"><button>Write off</button></form>{% endif %}
+</div></details>{% endif %}
+{% if doc.entry_id and opens_here('core.entry') %}<a class="btn" href="{{ url_for('core.entry', eid=doc.entry_id) }}">Journal #{{ doc.entry_id }}</a>{% endif %}
 </div></div>
-{% if qstate %}{% include "documents/_quote_status.html" %}{% endif %}
+{% if qflow %}{% include "inv_tools/_quote_flow.html" %}{% elif qstate %}{% include "documents/_quote_status.html" %}{% endif %}
+{% if not qflow and qdet and (qdet.title or qdet.site) and doc.status != 'quote' %}<div class="card"><b>{{ qdet.title or '' }}</b>{% if qdet.site %}<span class="muted">{{ ' · ' if qdet.title }}Site: {{ qdet.site }}</span>{% endif %}</div>{% endif %}
+{% if ix and doc.kind == 'invoice' and doc.status in ('open', 'paid') %}<div class="inv-strip">
+<span>{% if ix.sent_at %}✉ Sent {{ ix.sent_at[:10] }}{% else %}<span class="muted">Not sent yet</span>{% endif %}</span>
+{% if made_by %}<span>↻ Made by <a href="{{ url_for('inv_tools.recurring_view', pid=made_by.id) }}">{{ made_by.name }}</a></span>{% endif %}
+{% if wo_doc %}<span>Written off with <a href="{{ url_for('documents.view', doc_id=wo_doc.id) }}">{{ wo_doc.number }}</a></span>{% endif %}
+{% if doc.status == 'open' %}<span>{{ 'Reminders stopped' if ix.reminders_off else 'Reminders on' }}</span>
+<form method="post" class="inline exp-pay" action="{{ url_for('inv_tools.expected', doc_id=doc.id) }}"><label for="exp-date">Expected payment</label> <input type="date" id="exp-date" name="expected_pay_date" value="{{ ix.expected_pay_date or '' }}"> <input name="expected_note" value="{{ ix.expected_note or '' }}" placeholder="Note (e.g. promised on the phone)" aria-label="Expected payment note" maxlength="200" style="width:220px"> <button class="btn sm">Save</button></form>{% endif %}
+</div>{% endif %}
 {% if estimate and product.key == 'estimate' and not doc.converted_to %}<p class="muted small">Make the invoice in Riyeser Invoices or Accounting, or a job in Riyeser Bookings: they open the same company file, so this quote is already there.</p>{% elif estimate and estimate_link %}<p class="muted small">📐 Measured in Riyeser Estimate ({{ estimate.title }}). <a href="{{ url_for('core.estimate_app') }}">Open it in Riyeser Estimate</a> to measure again.</p>{% endif %}
 {% if rcv %}<div class="card"><h3>Receiving</h3><p style="margin:0">{% if doc.received_at %}Finished on {{ doc.received_at[:10] }}: {{ '%g'|format(rcv.received) }} of {{ '%g'|format(rcv.ordered) }} received.{% elif rcv.received %}{{ '%g'|format(rcv.received) }} of {{ '%g'|format(rcv.ordered) }} received so far. Press <b>Receive goods</b> when the rest arrives.{% else %}Nothing received yet. When the delivery comes, press <b>Receive goods</b>: it brings the stock in and makes the bill.{% endif %}</p>
 {% if rcv.bills %}<p class="muted" style="margin:8px 0 0">Bills: {% for b in rcv.bills %}<a href="{{ url_for('documents.view', doc_id=b.id) }}">{{ b.number }}</a>{{ ' (void)' if b.status == 'void' }}{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}</div>{% endif %}

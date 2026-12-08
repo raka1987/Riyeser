@@ -82,8 +82,10 @@ def _brand_without_db(company):
 
 
 class _PDF(FPDF):
-    def __init__(self, company, db=None, brand=None):
-        super().__init__(format="A4")
+    def __init__(self, company, db=None, brand=None, layout=None):
+        self.doc_layout = layout or {}            # Setup → Templates (riyeser/setup_templates.py); {} = Riyeser's layout
+        paper = self.doc_layout.get("paper")
+        super().__init__(format=paper if paper in ("Letter", "A5") else "A4")
         self.add_font(FONT, "", str(FONTS / "DejaVuSans.ttf"))
         self.add_font(FONT, "B", str(FONTS / "DejaVuSans-Bold.ttf"))
         self.add_font("RiyeserDevanagari", "", str(FONTS / "NotoSansDevanagari-Regular.ttf"))
@@ -98,6 +100,22 @@ class _PDF(FPDF):
         from .branding import business_brand
         self.brand = brand if brand is not None else business_brand(db, company) if db is not None else \
             _brand_without_db(company)
+        if self.doc_layout:   # the template's own choices: its colour, and which business details show
+            from .setup_templates import rgb
+            L = self.doc_layout
+            self.brand = dict(self.brand)
+            if L.get("accent"):
+                self.brand["accent_rgb"] = rgb(L["accent"])
+            if not L.get("show_logo", True):
+                self.brand["has_logo"] = False
+            if not L.get("show_tax", True):
+                self.brand["tax_line"] = ""
+            if not L.get("show_address", True):
+                self.brand["address_lines"] = []
+            if not L.get("show_contact", True):
+                self.brand["contact_lines"] = []
+            if not L.get("show_footer_note", True):
+                self.brand["footers"] = {}
         self.tl = C.labels(company)          # GST / VAT / Tax, ABN / TIN / VAT number (riyeser/countries.py)
         _MONEY.set(C.money_format(company))
         self.set_auto_page_break(True, 18)
@@ -106,6 +124,9 @@ class _PDF(FPDF):
         self.set_creator("Riyeser Accounting")
 
     def footer(self):
+        if self.doc_layout and not self.doc_layout.get("page_numbers", True) and \
+                not (self.brand or {}).get("powered", True):
+            return
         self.set_y(-12)
         self.set_font(FONT, "", 7.5)
         self.set_text_color(*MUTED)
@@ -152,7 +173,8 @@ class _PDF(FPDF):
         self.set_xy(left, y)
         self.set_font(FONT, "B", 13)
         self.set_text_color(*INK)
-        self.multi_cell(lw, 5.8, _t(b["name"]), align="L", new_x="LMARGIN", new_y="NEXT")
+        if self.doc_layout.get("show_name", True):
+            self.multi_cell(lw, 5.8, _t(b["name"]), align="L", new_x="LMARGIN", new_y="NEXT")
         self.set_font(FONT, "", 8.5)
         self.set_text_color(*MUTED)
         if b["legal_name"]:
@@ -234,37 +256,94 @@ class _PDF(FPDF):
         self.ln(5)
 
     def table(self, cols, rows, widths, aligns):
-        self.set_font(FONT, "B", 8.5)
-        self.set_fill_color(245, 247, 249)
-        self.set_text_color(*MUTED)
+        L = self.doc_layout
+        style = L.get("style", "standard")
+        size = float(L.get("font_size") or 9.5)
+        lh = round(size * 0.58, 2)                  # 5.5 mm at 9.5 pt, as before; compact: tighter
+        grid = style == "spreadsheet"               # every cell boxed
+        room = self.w - self.l_margin - self.r_margin
+        if abs(sum(widths) - room) > 0.5:           # A5, Letter: the same columns, scaled to the page
+            widths = [w * room / sum(widths) for w in widths]
+        self.set_font(FONT, "B", max(size - 1.5, 6.5))
+        from .setup_templates import rgb
+        if L.get("header_bg"):
+            self.set_fill_color(*rgb(L["header_bg"]))
+        elif style == "modern":   # a header row in the business's accent colour
+            self.set_fill_color(*self.brand["accent_rgb"])
+        elif grid:
+            self.set_fill_color(232, 236, 241)
+        else:
+            self.set_fill_color(245, 247, 249)
+        if L.get("header_fg"):
+            self.set_text_color(*rgb(L["header_fg"]))
+        elif style == "modern":
+            self.set_text_color(255, 255, 255)
+        else:
+            self.set_text_color(*(INK if grid else MUTED))
+        self.set_draw_color(*LINE)
         for c, w, a in zip(cols, widths, aligns):
-            self.cell(w, 7, _t(c.upper()), fill=True, align=a)
+            self.cell(w, 6 if style == "compact" else 7, _t(c.upper()), fill=True, align=a, border=1 if grid else 0)
         self.ln()
-        self.set_font(FONT, "", 9.5)
+        self.set_font(FONT, "", size)
         self.set_text_color(*INK)
         self.set_draw_color(*LINE)
+        bottom = self.h - 27
         for r in rows:
             cells = [_t(v) for v in r]
-            tallest = max(len(self.multi_cell(w, 5.5, v, dry_run=True, output="LINES")) for v, w in zip(cells, widths))
-            if self.get_y() + tallest * 5.5 > 270:
+            tallest = max(len(self.multi_cell(w, lh, v, dry_run=True, output="LINES")) for v, w in zip(cells, widths))
+            if self.get_y() + tallest * lh > bottom:
                 self.add_page()
             y0, x = self.get_y(), self.l_margin
             for v, w, a in zip(cells, widths, aligns):
                 self.set_xy(x, y0)
-                self.multi_cell(w, 5.5, v, align=a)
+                self.multi_cell(w, lh, v, align=a)
+                if grid:
+                    self.rect(x, y0, w, tallest * lh + 1)
                 x += w
-            self.set_y(y0 + tallest * 5.5 + 1.5)
+            if grid:
+                self.set_y(y0 + tallest * lh + 1)
+                continue
+            self.set_y(y0 + tallest * lh + (1 if style == "compact" else 1.5))
             self.line(self.l_margin, self.get_y(), self.w - self.r_margin, self.get_y())
             self.ln(1)
 
     def totals(self, rows):
         self.ln(2)
+        modern = self.doc_layout.get("style") == "modern"
+        x = self.w - self.r_margin - 84   # 110 mm on A4, as before
         for i, (label, val) in enumerate(rows):
             last = i == len(rows) - 1
-            self.set_font(FONT, "B" if last else "", 12 if last else 10)
-            self.set_x(110)
-            self.cell(50, 7, _t(label))
-            self.cell(0, 7, _t(val), align="R", new_x="LMARGIN", new_y="NEXT")
+            self.set_font(FONT, "B" if last else "", (13 if modern else 12) if last else 10)
+            if last and modern:   # the amount to pay on a band of the accent colour
+                self.set_fill_color(*self.brand["accent_rgb"])
+                self.set_text_color(255, 255, 255)
+            self.set_x(x)
+            self.cell(50, 8 if last and modern else 7, _t(label), fill=last and modern)
+            self.cell(0, 8 if last and modern else 7, _t(val), align="R", new_x="LMARGIN", new_y="NEXT",
+                      fill=last and modern)
+            self.set_text_color(*INK)
+
+    def accept_box(self):
+        """Setup → Templates: a box on a quote for the customer to sign and date."""
+        self.ln(6)
+        if self.get_y() > self.h - 50:
+            self.add_page()
+        self.set_font(FONT, "B", 10)
+        self.set_text_color(*INK)
+        self.cell(0, 6, "Accepted by", new_x="LMARGIN", new_y="NEXT")
+        self.set_font(FONT, "", 8.5)
+        self.set_text_color(*MUTED)
+        y = self.get_y() + 10
+        left, right = self.l_margin, self.w - self.r_margin
+        third = (right - left - 12) / 3
+        self.set_draw_color(*INK)
+        for i, label in enumerate(("Name", "Signature", "Date")):
+            x = left + i * (third + 6)
+            self.line(x, y, x + third, y)
+            self.set_xy(x, y + 1)
+            self.cell(third, 5, label)
+        self.set_draw_color(*LINE)
+        self.set_xy(left, y + 8)
 
     def how_to_pay(self, db):
         from .statements import payment_details
@@ -277,6 +356,44 @@ class _PDF(FPDF):
             self.set_font(FONT, "", 9.5)
             for line in lines:
                 self.multi_cell(0, 5, _t(line), new_x="LMARGIN", new_y="NEXT")
+
+    def terms(self, text):
+        """The template's terms & conditions."""
+        self.ln(6)
+        if self.get_y() > self.h - 40:
+            self.add_page()
+        self.set_font(FONT, "B", 9.5)
+        self.set_text_color(*INK)
+        self.cell(0, 5.5, "Terms & conditions", new_x="LMARGIN", new_y="NEXT")
+        self.set_font(FONT, "", 8.5)
+        self.set_text_color(*MUTED)
+        self.multi_cell(0, 4.4, _t(text), new_x="LMARGIN", new_y="NEXT")
+
+    def job_block(self, det, deposit=None):
+        """What the job is, where, and the scope of work (a quote, and the invoice made from it)."""
+        self.ln(3)
+        if det.get("title"):
+            self.set_font(FONT, "B", 11)
+            self.set_text_color(*INK)
+            self.multi_cell(0, 5.5, _t(det["title"]), new_x="LMARGIN", new_y="NEXT")
+        if det.get("site"):
+            self.set_font(FONT, "", 9.5)
+            self.set_text_color(*MUTED)
+            self.multi_cell(0, 5, _t("Site: " + det["site"]), new_x="LMARGIN", new_y="NEXT")
+        if det.get("scope"):
+            self.ln(1)
+            self.set_font(FONT, "B", 9.5)
+            self.set_text_color(*INK)
+            self.cell(0, 5.5, "Scope of work", new_x="LMARGIN", new_y="NEXT")
+            self.set_font(FONT, "", 9.5)
+            self.multi_cell(0, 5, _t(det["scope"]), new_x="LMARGIN", new_y="NEXT")
+        self.ln(2)
+
+    def deposit_line(self, text):
+        self.ln(2)
+        self.set_font(FONT, "B", 10)
+        self.set_text_color(*INK)
+        self.multi_cell(0, 5.5, _t(text), new_x="LMARGIN", new_y="NEXT")
 
     def notes(self, text):
         if text:
@@ -316,24 +433,43 @@ def footer_kind(doc):
     return "quote" if doc["status"] == "quote" else "invoice"
 
 
+def _cell(key, l, incl, skus):
+    """One cell of a document's lines table (setup_templates.columns says which)."""
+    if key == "sku":
+        return skus.get(l["item_id"], "") if l["item_id"] else ""
+    if key == "description":
+        return l["description"] or ""
+    if key == "qty":
+        return f"{l['qty']:g}"
+    if key == "price":
+        return fmt_money(l["unit_price"])
+    if key == "disc":
+        return f"{l['discount_pct']:g}%" if l["discount_pct"] else ""
+    if key == "tax":
+        return fmt_money(l["tax_amount"])
+    return fmt_money(l["net_amount"] + (l["tax_amount"] if incl else 0))
+
+
 def document_pdf(db, doc_id) -> bytes:
     doc = db.execute("SELECT d.*, c.name cname, c.address caddress, c.abn cabn FROM documents d"
                      " JOIN contacts c ON c.id=d.contact_id WHERE d.id=?", (doc_id,)).fetchone()
     lines = db.execute("SELECT * FROM document_lines WHERE document_id=? ORDER BY id", (doc_id,)).fetchall()
-    pdf = _PDF(_company(db), db)
+    from . import setup_templates as ST
+    lay = ST.for_document(db, doc)   # the customer's template for this kind of document, else the default
+    pdf = _PDF(_company(db), db, layout=lay)
     pdf.add_page()
-    title = doc_title(doc, pdf.company) + (" (VOID)" if doc["status"] == "void" else "")
+    title = ST.title_for(lay, doc, doc_title(doc, pdf.company)) + (" (VOID)" if doc["status"] == "void" else "")
     day = lambda v: C.show_date(v, pdf.company)   # the company's date format (ISO unless chosen)
-    meta = [("Date", day(doc["date"]))]
+    meta = [(lay["label_date"] or "Date", day(doc["date"]))]
     if doc["due_date"] and doc["status"] not in ("quote",):
-        meta.append(("Due", day(doc["due_date"])))
+        meta.append((lay["label_due"] or "Due", day(doc["due_date"])))
     if doc["status"] == "quote" and doc["valid_until"]:
-        meta.append(("Valid until", day(doc["valid_until"])))
+        meta.append((lay["label_valid"] or "Valid until", day(doc["valid_until"])))
     if doc["status"] == "quote" and doc["quote_status"] == "accepted":
         meta.append(("Accepted", (doc["quote_status_at"] or "")[:10]
                      + (f" by {doc['accepted_name']}" if doc["accepted_name"] else "")))
     if doc["reference"]:
-        meta.append(("Reference", doc["reference"]))
+        meta.append((lay["label_ref"] or "Reference", doc["reference"]))
     opts = []
     if doc["side"] == "sale" and doc["status"] == "quote":
         from .quote_options import of as options_of
@@ -343,13 +479,21 @@ def document_pdf(db, doc_id) -> bytes:
         meta.append(("Options", f"{picked['name']} chosen" if picked else
                      f"{len(opts)}, from {fmt_money(min(o['total'] for o in opts))}"))
     pdf.header_block(title, doc["number"], meta)
-    pdf.party("Bill to" if doc["side"] == "sale" else "Supplier", doc["cname"], doc["caddress"], doc["cabn"])
+    pdf.party((lay["label_bill_to"] or "Bill to") if doc["side"] == "sale" else "Supplier", doc["cname"],
+              doc["caddress"], doc["cabn"])
+    det = None
+    if doc["side"] == "sale":
+        from . import quote_flow as QF
+        det = QF.details(db, doc_id)
+        if det and (det.get("title") or det.get("site") or det.get("scope")):
+            pdf.job_block(det)
     incl = bool(doc["tax_inclusive"])
-    rows = [[l["description"] or "", f"{l['qty']:g}", fmt_money(l["unit_price"]),
-             f"{l['discount_pct']:g}%" if l["discount_pct"] else "", fmt_money(l["tax_amount"]),
-             fmt_money(l["net_amount"] + (l["tax_amount"] if incl else 0))] for l in lines]
     co = pdf.company
     taxn = pdf.tl["tax"]   # GST, VAT, Sales tax... (Country and tax settings; "Tax" where there's none)
+    cols = ST.columns(lay, lines, taxn)     # which columns: Setup → Templates
+    skus = {r["id"]: r["sku"] for r in db.execute(
+        "SELECT id, sku FROM items WHERE id IN (SELECT item_id FROM document_lines WHERE document_id=?)", (doc_id,))}
+    rows = [[_cell(k, l, incl, skus) for k, _, _, _ in cols] for l in lines]
     kind = footer_kind(doc)
     if opts:
         _options(pdf, opts, taxn, bool(doc["tax_inclusive"]))
@@ -360,17 +504,31 @@ def document_pdf(db, doc_id) -> bytes:
         from .measure.photos import add_pdf_pages
         add_pdf_pages(pdf, db, doc_id, FONT)
         return bytes(pdf.output())
-    pdf.table(["Description", "Qty", "Unit price", "Disc", taxn, "Amount"], rows,
-              [74, 14, 26, 14, 22, 28], ["L", "R", "R", "R", "R", "R"])
-    tot = [(f"Subtotal (ex {taxn})", fmt_money(doc["subtotal"])), (taxn, fmt_money(doc["tax_total"]))]
-    if doc["amount_paid"]:
-        tot += [("Total", fmt_money(doc["total"])), ("Paid", fmt_money(doc["amount_paid"]))]
-    tot.append(("Balance due" if doc["side"] == "sale" and doc["status"] in ("open", "paid") else "Total",
+    pdf.table([h for _, h, _, _ in cols], rows, [w for _, _, w, _ in cols], [a for _, _, _, a in cols])
+    tot = [(lay["label_subtotal"] or f"Subtotal (ex {taxn})", fmt_money(doc["subtotal"])), (taxn, fmt_money(doc["tax_total"]))]
+    if doc["amount_paid"] and lay.get("show_paid", True):
+        tot += [(lay["label_total"] or "Total", fmt_money(doc["total"])), ("Paid", fmt_money(doc["amount_paid"]))]
+    tot.append(((lay["label_balance"] or "Balance due") if doc["side"] == "sale" and doc["status"] in ("open", "paid")
+                else (lay["label_total"] or "Total"),
                 fmt_money(doc["total"] - doc["amount_paid"] if doc["status"] in ("open", "paid") else doc["total"])))
     pdf.totals(tot)
-    pdf.notes(doc["notes"])
-    if doc["side"] == "sale" and doc["status"] in ("open", "paid") and (doc["kind"] or "invoice") == "invoice":
+    if det and det.get("deposit_pct") and doc["status"] in ("quote", "open"):
+        from . import quote_flow as QF
+        dep = QF.deposit_amount(doc, det)
+        if doc["status"] == "quote":
+            pdf.deposit_line(f"Deposit to start: {det['deposit_pct']:g}% ({fmt_money(dep)}), payable when you accept"
+                             " this quote.")
+        elif (doc["kind"] or "invoice") == "invoice" and doc["amount_paid"] < dep:
+            pdf.deposit_line(f"Deposit due now: {det['deposit_pct']:g}% ({fmt_money(dep - doc['amount_paid'])}).")
+    if lay.get("show_notes", True):
+        pdf.notes(doc["notes"])
+    if lay.get("terms"):
+        pdf.terms(lay["terms"])
+    if doc["side"] == "sale" and doc["status"] in ("open", "paid") and (doc["kind"] or "invoice") == "invoice" \
+            and lay.get("how_to_pay", True):
         pdf.how_to_pay(db)
+    if doc["side"] == "sale" and doc["status"] == "quote" and lay.get("accept_box"):
+        pdf.accept_box()
     pdf.doc_footer(kind)
     if doc["side"] == "sale" and doc["status"] == "quote":
         from .measure.drawing import add_page

@@ -1,0 +1,143 @@
+{% extends "base.html" %}{% block title %}{{ t.name }} · Templates{% endblock %}
+{% set B = business_brand() %}
+{% block content %}
+<div class="head"><div>
+<p class="crumbs"><a href="{{ url_for('doc_templates.index', tab='layouts', kind=t.kind) }}">PDF templates</a> › {{ kinds[t.kind] }}</p>
+<h1>{{ t.name }}{% if t.is_default %} <span class="badge paid" style="font-size:12px;vertical-align:middle">Default</span>{% endif %}</h1>
+<p class="sub">Changes show in the preview straight away. Save to use them on your {{ kinds[t.kind]|lower }}.</p></div>
+<div class="actions">{% if sample %}<a class="btn" href="{{ url_for('documents.view', doc_id=sample.id, pdf=1) }}">See your latest one as a PDF</a>{% endif %}</div></div>
+
+<form method="post" id="tpl-form" class="tpl-editor"{% if not can_change %} inert{% endif %}>
+<input type="hidden" name="section" id="tpl-section" value="{{ section }}">
+<nav class="tpl-secs" role="tablist" aria-label="Parts of the template">
+{% for k, lab in [('general', 'General'), ('header', 'Header & business'), ('details', 'Document details'), ('table', 'Table'), ('totals', 'Totals'), ('other', 'Other details')] %}
+<button type="button" role="tab" data-sec="{{ k }}" class="{{ 'on' if k == section }}">{{ lab }}</button>{% endfor %}
+</nav>
+
+<div class="tpl-panels">
+<section data-panel="general">
+<h3>General</h3>
+<label for="f-name">Template name</label><input id="f-name" name="name" value="{{ t.name }}" maxlength="60">
+<label>Style</label>
+<div class="tpl-styles">{% for k, (name, hint) in styles.items() %}
+<label class="tpl-style" title="{{ hint }}"><input type="radio" name="style" value="{{ k }}" {{ 'checked' if s.style == k }}><span class="tpl-thumb s-{{ k }}" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><b>{{ name }}</b></label>{% endfor %}</div>
+<div class="fields">
+<div><label for="f-paper">Paper</label><select id="f-paper" name="paper">{% for k, v in papers.items() %}<option value="{{ k }}" {{ 'selected' if s.paper == k }}>{{ v }}</option>{% endfor %}</select></div>
+<div><label for="f-font">Text size</label><select id="f-font" name="font_size">{% for f in font_sizes %}<option value="{{ f }}" {{ 'selected' if s.font_size == f }}>{{ '%g'|format(f) }} pt</option>{% endfor %}</select></div>
+<div><label for="f-acc">Accent colour</label><div class="tpl-colour"><input type="color" id="f-acc-pick" value="{{ s.accent or B.accent }}" aria-label="Pick a colour"><input id="f-acc" name="accent" value="{{ s.accent }}" placeholder="Your brand colour ({{ B.accent }})" maxlength="7"></div></div>
+</div>
+</section>
+
+<section data-panel="header">
+<h3>Header &amp; business</h3>
+<p class="muted small" style="margin-top:0">Your logo and details come from <a href="{{ url_for('doc_templates.index', tab='business') }}">Business details</a>. Choose what this template shows.</p>
+<label class="check"><input type="checkbox" name="show_logo" value="1" {{ 'checked' if s.show_logo }}> Logo{% if not B.has_logo %} <span class="muted">(none added yet)</span>{% endif %}</label>
+<label class="check"><input type="checkbox" name="show_name" value="1" {{ 'checked' if s.show_name }}> Business name</label>
+<label class="check"><input type="checkbox" name="show_tax" value="1" {{ 'checked' if s.show_tax }}> {{ tl.tax_id }}{% if not B.tax_line %} <span class="muted">(not entered yet)</span>{% endif %}</label>
+<label class="check"><input type="checkbox" name="show_address" value="1" {{ 'checked' if s.show_address }}> Address</label>
+<label class="check"><input type="checkbox" name="show_contact" value="1" {{ 'checked' if s.show_contact }}> Phone, email and website</label>
+</section>
+
+<section data-panel="details">
+<h3>Document details</h3>
+<div class="fields">
+<div class="wide"><label for="f-title">Title</label><input id="f-title" name="title" value="{{ s.title }}" maxlength="40" placeholder="{{ {'invoice': tl.invoice, 'quote': 'Quote', 'credit': tl.credit}[t.kind] }}"></div>
+<div><label for="f-ldate">"Date" label</label><input id="f-ldate" name="label_date" value="{{ s.label_date }}" maxlength="40"></div>
+{% if t.kind == 'quote' %}<div><label for="f-lvalid">"Valid until" label</label><input id="f-lvalid" name="label_valid" value="{{ s.label_valid }}" maxlength="40"></div><input type="hidden" name="label_due" value="{{ s.label_due }}">
+{% else %}<div><label for="f-ldue">"Due" label</label><input id="f-ldue" name="label_due" value="{{ s.label_due }}" maxlength="40"></div><input type="hidden" name="label_valid" value="{{ s.label_valid }}">{% endif %}
+<div><label for="f-lref">"Reference" label</label><input id="f-lref" name="label_ref" value="{{ s.label_ref }}" maxlength="40"></div>
+<div><label for="f-lbill">"Bill to" label</label><input id="f-lbill" name="label_bill_to" value="{{ s.label_bill_to }}" maxlength="40"></div>
+</div>
+<p class="muted small">Leave the title blank for your country's usual one. A tax invoice must say "Tax Invoice" where the law asks for it.</p>
+</section>
+
+<section data-panel="table">
+<h3>Table</h3>
+<table class="tpl-cols"><thead><tr><th>Show</th><th>Column</th><th>Heading on the document</th></tr></thead><tbody>
+<tr><td><input type="checkbox" name="show_sku" value="1" {{ 'checked' if s.show_sku }} aria-label="Show item code"></td><td>Item code</td><td><input name="col_sku" value="{{ s.col_sku }}" maxlength="40" aria-label="Item code heading"></td></tr>
+<tr><td><input type="checkbox" checked disabled aria-label="Always shown"></td><td>Description</td><td><input name="col_description" value="{{ s.col_description }}" maxlength="40" aria-label="Description heading"></td></tr>
+<tr><td><input type="checkbox" checked disabled aria-label="Always shown"></td><td>Quantity</td><td><input name="col_qty" value="{{ s.col_qty }}" maxlength="40" aria-label="Quantity heading"></td></tr>
+<tr><td><input type="checkbox" checked disabled aria-label="Always shown"></td><td>Unit price</td><td><input name="col_price" value="{{ s.col_price }}" maxlength="40" aria-label="Unit price heading"></td></tr>
+<tr><td><select name="discount" aria-label="When to show the discount column" class="tpl-sm">{% for k, v in discount.items() %}<option value="{{ k }}" {{ 'selected' if s.discount == k }}>{{ {'auto': 'If used', 'always': 'Always', 'never': 'Never'}[k] }}</option>{% endfor %}</select></td><td>Discount</td><td><input name="col_disc" value="{{ s.col_disc }}" maxlength="40" aria-label="Discount heading"></td></tr>
+<tr><td><input type="checkbox" name="line_tax" value="1" {{ 'checked' if s.line_tax }} aria-label="Show tax on each line"></td><td>{{ tl.tax }} on each line</td><td><input name="col_tax" value="{{ s.col_tax }}" placeholder="{{ tl.tax }}" maxlength="40" aria-label="Tax heading"></td></tr>
+<tr><td><input type="checkbox" checked disabled aria-label="Always shown"></td><td>Amount</td><td><input name="col_amount" value="{{ s.col_amount }}" maxlength="40" aria-label="Amount heading"></td></tr>
+</tbody></table>
+<div class="fields" style="margin-top:12px">
+<div><label for="f-hbg">Header row colour</label><div class="tpl-colour"><input type="color" id="f-hbg-pick" value="{{ s.header_bg or '#f5f7f9' }}" aria-label="Pick a colour"><input id="f-hbg" name="header_bg" value="{{ s.header_bg }}" placeholder="The style's" maxlength="7"></div></div>
+<div><label for="f-hfg">Header text colour</label><div class="tpl-colour"><input type="color" id="f-hfg-pick" value="{{ s.header_fg or '#64748b' }}" aria-label="Pick a colour"><input id="f-hfg" name="header_fg" value="{{ s.header_fg }}" placeholder="The style's" maxlength="7"></div></div>
+</div>
+</section>
+
+<section data-panel="totals">
+<h3>Totals</h3>
+<div class="fields">
+<div><label for="f-lsub">"Subtotal" label</label><input id="f-lsub" name="label_subtotal" value="{{ s.label_subtotal }}" placeholder="Subtotal (ex {{ tl.tax }})" maxlength="40"></div>
+<div><label for="f-ltot">"Total" label</label><input id="f-ltot" name="label_total" value="{{ s.label_total }}" maxlength="40"></div>
+{% if t.kind == 'invoice' %}<div><label for="f-lbal">"Balance due" label</label><input id="f-lbal" name="label_balance" value="{{ s.label_balance }}" maxlength="40"></div>{% else %}<input type="hidden" name="label_balance" value="{{ s.label_balance }}">{% endif %}
+</div>
+{% if t.kind == 'invoice' %}<label class="check" style="margin-top:10px"><input type="checkbox" name="show_paid" value="1" {{ 'checked' if s.show_paid }}> Show the total and what's been paid when part is paid</label>{% else %}<input type="hidden" name="show_paid" value="{{ '1' if s.show_paid }}">{% endif %}
+</section>
+
+<section data-panel="other">
+<h3>Other details</h3>
+<label class="check"><input type="checkbox" name="show_notes" value="1" {{ 'checked' if s.show_notes }}> The notes typed on each document</label>
+{% if t.kind == 'invoice' %}<label class="check"><input type="checkbox" name="how_to_pay" value="1" {{ 'checked' if s.how_to_pay }}> "How to pay" with your bank details{% if not B.pay_lines %} <span class="muted">(<a href="{{ url_for('doc_templates.index', tab='business') }}">add bank details</a>)</span>{% endif %}</label>{% else %}<input type="hidden" name="how_to_pay" value="{{ '1' if s.how_to_pay }}">{% endif %}
+{% if t.kind == 'quote' %}<label class="check"><input type="checkbox" name="accept_box" value="1" {{ 'checked' if s.accept_box }}> A box for the customer to sign and date</label>{% else %}<input type="hidden" name="accept_box" value="{{ '1' if s.accept_box }}">{% endif %}
+<label class="check"><input type="checkbox" name="show_footer_note" value="1" {{ 'checked' if s.show_footer_note }}> Your note at the bottom (from Business details)</label>
+<label class="check"><input type="checkbox" name="page_numbers" value="1" {{ 'checked' if s.page_numbers }}> Page numbers</label>
+<label for="f-terms" style="margin-top:12px">Terms &amp; conditions</label>
+<textarea id="f-terms" name="terms" rows="5" maxlength="3000" placeholder="e.g. Payment within 14 days. Quotes are valid for 30 days. Goods remain ours until paid for.">{{ s.terms }}</textarea>
+</section>
+{% if can_change %}<div class="tpl-save"><button class="btn pri">Save template</button></div>{% else %}<p class="muted">Ask the owner to change templates (it needs Setup access).</p>{% endif %}
+</div>
+
+<div class="tpl-preview-card">
+<div class="tpl-paper" id="tpl-paper" style="--acc:{{ s.accent or B.accent }}" data-kind="{{ t.kind }}">
+<div class="tp-top"><div class="tp-biz">{% if B.logo_uri %}<img src="{{ B.logo_uri }}" alt="" class="tp-logo">{% endif %}<b class="tp-name">{{ B.name }}</b>
+<small class="tp-tax">{{ B.tax_line or '[Your ' ~ tl.tax_id ~ ', from Business details]' }}</small><small class="tp-addr">{{ B.address_lines|join(', ') or 'Your address' }}</small><small class="tp-contact">{{ B.contact_lines|join(' · ') or 'Phone · email · website' }}</small></div>
+<div class="tp-title"><span id="pv-title" data-default="{{ {'invoice': tl.invoice, 'quote': 'Quote', 'credit': tl.credit}[t.kind] }}"></span><b>{{ {'invoice': 'INV-1042', 'quote': 'Q-0318', 'credit': 'CN-0007'}[t.kind] }}</b>
+<small><span data-pv="label_date"></span> 9 Dec 2026</small>{% if t.kind == 'quote' %}<small><span data-pv="label_valid"></span> 8 Jan 2027</small>{% elif t.kind == 'invoice' %}<small><span data-pv="label_due"></span> 23 Dec 2026</small>{% endif %}<small><span data-pv="label_ref"></span> PO-5521</small></div></div>
+<div class="tp-rule"></div>
+<small class="tp-lab" data-pv="label_bill_to" data-upper></small><b>Pacific Resorts</b>
+<table class="tp-lines"><thead><tr><th class="c-sku" data-pv="col_sku"></th><th data-pv="col_description"></th><th class="n" data-pv="col_qty"></th><th class="n" data-pv="col_price"></th><th class="n c-disc" data-pv="col_disc"></th><th class="n c-tax" data-pv="col_tax" data-fallback="{{ tl.tax }}"></th><th class="n" data-pv="col_amount"></th></tr></thead>
+<tbody><tr><td class="c-sku">CALL</td><td>Plumbing callout</td><td class="n">1</td><td class="n">150.00</td><td class="n c-disc"></td><td class="n c-tax">15.00</td><td class="n">165.00</td></tr>
+<tr><td class="c-sku">PIPE15</td><td>15 mm copper pipe</td><td class="n">3</td><td class="n">12.00</td><td class="n c-disc">10%</td><td class="n c-tax">3.24</td><td class="n">35.64</td></tr></tbody></table>
+<div class="tp-tot"><span data-pv="label_subtotal" data-fallback="Subtotal (ex {{ tl.tax }})"></span><span>182.40</span><span>{{ tl.tax }}</span><span>18.24</span>{% if t.kind == 'invoice' %}<span class="tp-paid" data-pv="label_total"></span><span class="tp-paid">200.64</span><span class="tp-paid">Paid</span><span class="tp-paid">50.00</span><b data-pv="label_balance"></b><b>150.64</b>{% else %}<b data-pv="label_total"></b><b>200.64</b>{% endif %}</div>
+<p class="tp-notes"><i>[Sample: what you type in the {{ 'quote' if t.kind == 'quote' else 'invoice' }}'s <b>Notes / terms</b> box prints here]</i></p>
+{% if t.kind == 'invoice' %}<div class="tp-pay"><b>How to pay</b><small>{{ B.pay_lines|join(' · ') or 'Your bank details, from Business details' }}</small></div>{% endif %}
+<div class="tp-terms"><b>Terms &amp; conditions</b><small id="pv-terms"></small></div>
+{% if t.kind == 'quote' %}<div class="tp-accept"><span>Name</span><span>Signature</span><span>Date</span></div>{% endif %}
+<div class="tp-foot"><small class="tp-fnote">{{ (B.footers or {}).get(t.kind) or 'Your note at the bottom' }}</small><small class="tp-pages">{{ B.name }} · page 1</small></div>
+</div>
+<p class="muted small">A sketch with sample lines. Text in [brackets] is only a placeholder: on the real PDF it's what you typed on the document or in Business details, or nothing.</p>
+</div>
+</form>
+{% endblock %}
+{% block scripts %}<script>
+(function(){
+  var f=document.getElementById("tpl-form"),p=document.getElementById("tpl-paper"),sec=document.getElementById("tpl-section");
+  function show(k){ f.querySelectorAll("[data-sec]").forEach(function(b){b.classList.toggle("on",b.dataset.sec===k);b.setAttribute("aria-selected",b.dataset.sec===k);});
+    f.querySelectorAll("[data-panel]").forEach(function(s){s.hidden=s.dataset.panel!==k;}); sec.value=k; }
+  f.querySelectorAll("[data-sec]").forEach(function(b){ b.addEventListener("click",function(){show(b.dataset.sec);}); });
+  show(sec.value||"general");
+  [["f-acc-pick","f-acc"],["f-hbg-pick","f-hbg"],["f-hfg-pick","f-hfg"]].forEach(function(x){ var a=document.getElementById(x[0]),b=document.getElementById(x[1]);
+    a.addEventListener("input",function(){b.value=a.value;sync();}); b.addEventListener("input",function(){ if(/^#[0-9a-f]{6}$/i.test(b.value)) a.value=b.value; }); });
+  function val(n){ var e=f.elements[n]; if(!e) return ""; if(e.length&&!e.tagName){ for(var i=0;i<e.length;i++) if(e[i].checked) return e[i].value; return ""; }
+    return e.type==="checkbox"?(e.checked?"1":""):e.value; }
+  function sync(){
+    p.dataset.style=val("style")||"standard";
+    p.style.setProperty("--acc", val("accent")||"{{ B.accent }}");
+    p.style.setProperty("--hbg", val("header_bg")||""); p.style.setProperty("--hfg", val("header_fg")||"");
+    p.classList.toggle("own-hbg",!!val("header_bg")); p.classList.toggle("own-hfg",!!val("header_fg"));
+    p.style.fontSize=(parseFloat(val("font_size"))||9.5)*1.2+"px";
+    [["show_logo","no-logo"],["show_name","no-name"],["show_tax","no-taxno"],["show_address","no-addr"],["show_contact","no-contact"],["show_sku","no-sku"],
+     ["line_tax","no-tax"],["show_paid","no-paid"],["show_notes","no-notes"],["how_to_pay","no-pay"],["accept_box","no-accept"],["show_footer_note","no-fnote"],["page_numbers","no-pages"]]
+      .forEach(function(x){ p.classList.toggle(x[1],!val(x[0])); });
+    p.classList.toggle("no-disc",val("discount")==="never");
+    var t=document.getElementById("pv-title"); t.textContent=val("title").trim()||t.dataset.default;
+    p.querySelectorAll("[data-pv]").forEach(function(e){ var v=val(e.dataset.pv).trim()||e.dataset.fallback||""; e.textContent=e.hasAttribute("data-upper")?v.toUpperCase():v; });
+    var terms=val("terms").trim(); document.getElementById("pv-terms").textContent=terms; p.classList.toggle("no-terms",!terms);
+  }
+  f.addEventListener("input",sync); f.addEventListener("change",sync); sync();
+})();
+</script>{% endblock %}

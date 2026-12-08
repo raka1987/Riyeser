@@ -10,7 +10,7 @@
 <div><label>Phone</label><input name="phone" value="{{ c.phone or '' if c }}"></div>
 <div><label>Credit terms (days)</label><input type="number" name="terms_days" value="{{ c.terms_days if c and c.terms_days is not none else company.default_terms_days }}"></div>
 <div><label>Credit limit</label><input name="credit_limit" value="{{ c.credit_limit|cents if c and c.credit_limit }}"></div>
-<div><label>Default {{ 'income' if kind=='customer' else 'expense' }} account</label>{{ account_select('default_account_id', accounts, c.default_account_id if c) }}</div>
+{% if product.key == 'invoices' %}<input type="hidden" name="default_account_id" value="{{ c.default_account_id if c and c.default_account_id }}">{% else %}<div><label>Default {{ 'income' if kind=='customer' else 'expense' }} account</label>{{ account_select('default_account_id', accounts, c.default_account_id if c) }}</div>{% endif %}
 <div><label>Default tax code</label>{{ tax_select('tax_code_id', tax_codes, c.tax_code_id if c) }}</div>
 {% if kind == 'customer' %}<div><label for="ce-src">Lead source</label><input id="ce-src" name="source" list="ce-srcs" maxlength="60" value="{{ c.source or '' if c }}"><datalist id="ce-srcs">{% for s in sources %}<option value="{{ s }}">{% endfor %}</datalist></div>
 <div><label for="ce-own">Owner</label><select id="ce-own" name="owner_id"><option value="">No one yet</option>{% for p in people %}<option value="{{ p.id }}"{{ ' selected' if c and c.owner_id == p.id }}>{{ p.full_name or p.username }}</option>{% endfor %}</select></div>
@@ -18,5 +18,8 @@
 <div class="wide"><label>Address</label><textarea name="address" rows="2">{{ c.address or '' if c }}</textarea></div>
 <div class="wide"><label>Notes</label><textarea name="notes" rows="2">{{ c.notes or '' if c }}</textarea></div>
 <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if not c or c.active }}> Active</label>
+{% if kind == 'customer' and pdf_templates %}<div class="wide"><label>Their own PDF templates <span class="muted">(blank = your default)</span></label><div class="fields">
+{% for k, lab in pdf_kinds.items() %}{% set mine = pdf_templates|selectattr('kind', 'equalto', k)|list %}{% if mine|length > 1 %}<div><label for="ce-t-{{ k }}" class="muted small">{{ lab }}</label><select id="ce-t-{{ k }}" name="{{ k }}_template_id"><option value="">The default</option>{% for t in mine %}<option value="{{ t.id }}" {{ 'selected' if c and c[k ~ '_template_id'] == t.id }}>{{ t.name }}</option>{% endfor %}</select></div>{% endif %}{% endfor %}
+</div></div>{% endif %}
 </div><p><button class="btn pri">Save</button></p></form>
 {% endblock %}

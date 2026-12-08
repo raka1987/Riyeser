@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block title %}New quote{% endblock %}
+{% block content %}
+<div class="head"><div><p class="sub" style="margin:0 0 4px"><a href="{{ url_for('inv_tools.quotes') }}">Quotes</a> › New quote</p><h1>How are you quoting?</h1>
+<p class="sub">Pick one. The customer's PO number isn't needed now: it's asked for when they approve the quote.</p></div></div>
+<div class="qn-ways">
+<a class="qn-way" href="{{ url_for('documents.edit', side='sale', status='quote') }}"><b>Quote it now</b><span>You know the job. Describe it, then add the products and labour.</span></a>
+{% if can_visit %}<a class="qn-way" href="{{ url_for('jobs.new', service='visit') }}" data-book-job><b>Site visit first</b><span>Book a technician to look. After the visit, press <b>Make the quote</b> on it: the customer, site and visit notes are filled in.</span></a>{% endif %}
+<a class="qn-way" href="{{ url_for('documents.edit', side='sale', status='quote', callout=1) }}"><b>Call-out fee, then parts</b><span>Starts with your call-out fee{% if s.callout_price or s.callout_item %} ({{ s.callout_text if not s.callout_item else 'your call-out item' }}){% endif %}. Add the parts and extra hours once you know.</span></a>
+</div>
+<p class="muted" style="margin-top:16px">Your standard deposit is {{ '%g'|format(s.deposit_pct) ~ '%' if s.deposit_pct else 'none' }} and quotes are valid for {{ s.valid_days }} days. Change these in <a href="{{ url_for('inv_tools.quote_settings') }}">Quote settings</a>.</p>
+{% endblock %}

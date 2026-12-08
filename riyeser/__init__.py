@@ -47,6 +47,7 @@ def create_app(test_config=None):
     app.jinja_env.filters["money_whole"] = lambda c: _countries.format_money(c, dict(_countries.request_money_format(), decimals=0))
     app.jinja_env.globals["money_symbol"] = lambda: _countries.request_money_format()["symbol"]
     app.jinja_env.globals["today"] = lambda: date.today().isoformat()
+    app.jinja_env.globals["opens_here"] = opens_here   # hide links to another program's pages (Invoices on its own)
     from .views import refill_data as _refill_data
     app.jinja_env.globals["refill_data"] = _refill_data   # a failed save's form, typed again for them (views/__init__.py)
 
@@ -270,8 +271,14 @@ def create_app(test_config=None):
     app.register_blueprint(core.bp)
     app.register_blueprint(contacts.bp)
     app.register_blueprint(crm_view.bp)   # leads and the pipeline (riyeser/crm.py)
+    from .views import book_job
+    app.register_blueprint(book_job.bp)   # Book a job from Invoices: Riyeser Bookings' calendar, same company file
+    from .views import doc_templates
+    app.register_blueprint(doc_templates.bp)   # Setup → Templates: layouts, job templates, email wording
     app.register_blueprint(follow_ups.bp)   # suggested follow-ups on Today (riyeser/follow_rules.py)
     app.register_blueprint(documents.bp)
+    from .views import inv_tools
+    app.register_blueprint(inv_tools.bp)   # Zoho-style: recurring invoices, automatic reminders, write off, bulk actions
     app.register_blueprint(banking.bp)
     app.register_blueprint(inventory.bp)
     app.register_blueprint(payroll.bp)
@@ -343,6 +350,14 @@ def create_app(test_config=None):
         app.logger.error(text)
         write_error_log(app, ref, f"{request.method} {request.path}", err, text)
         return render_template("help/error.html", ref=ref), 500
+    @app.before_request
+    def invoice_autorun():   # recurring invoices and automatic reminders (riyeser/invoice_tools.py)
+        if app.config.get("TESTING") and not app.config.get("AUTORUN"):
+            return None
+        from .views.inv_tools import autorun
+        autorun(app)
+        return None
+
     return app
 
 
@@ -451,17 +466,37 @@ PRODUCT_ENDPOINTS = {"inventory.index", "inventory.edit", "inventory.view", "inv
                      "inventory.import_products", "inventory.import_review", "inventory.export_products"}
 
 # crm.: the quotes pipeline, its tasks and inbox, which are sales work (owner, 7 Dec 2026: Pipeline, My tasks and Inbox
-# showed "That's part of Riyeser Accounting Basics"); shop_link.: "Link to a shop" is on the Invoices Setup menu too
-INVOICES_APP_ENDPOINTS = ("companies.", "help.", "auth.", "backups.", "email.", "online.", "handoff.", "crm.", "shop_link.")
+# showed "That's part of Riyeser Accounting Basics"); shop_link.: "Link to a shop" is on the Invoices Setup menu too;
+# follow_ups.: chasing quotes and invoices (the Email and Rules buttons on Today)
+INVOICES_APP_ENDPOINTS = ("companies.", "help.", "auth.", "backups.", "email.", "online.", "handoff.", "crm.", "shop_link.",
+                          "follow_ups.", "jobs.", "doc_templates.", "inv_tools.")
+INVOICES_APP_REPORTS = {"aged_receivables", "sales_customer", "sales_item"}   # who owes me, and what sold to whom
 INVOICES_APP_EXACT = {"static", "core.company", "core.invoices_upgrade", "core.bookings_app", "documents.save_pdf", "core.linked",
-                      "core.dashboard", "core.today", "core.estimate_app"}   # Today is the home screen
+                      "core.dashboard", "core.today", "core.estimate_app",   # Today is the home screen
+                      # product labels and barcodes (Items), and the tax codes an invoice uses (Country & tax): the owner,
+                      # 8 Dec 2026, "print label opens accounting... I want this to be an independent software"
+                      "inventory.labels", "inventory.labels_sheet", "inventory.labels_barcodes", "inventory.make_barcode",
+                      "core.tax_codes", "documents.payment_receipt"}   # a receipt for a customer's payment
+
+
+def opens_here(endpoint, **view_args):
+    """Whether a link opens in this program (not the "That's part of Accounting Basics" page): templates hide the
+    ones that don't, so Invoices on its own never sends anyone to a program they don't have."""
+    from .edition import app_product
+    if app_product() != "invoices":
+        return True
+    if endpoint in INVOICES_APP_EXACT or endpoint in PRODUCT_ENDPOINTS or endpoint.startswith(INVOICES_APP_ENDPOINTS):
+        return True
+    if endpoint == "reports.show":
+        return view_args.get("name") in INVOICES_APP_REPORTS
+    return endpoint.startswith(("documents.", "contacts."))
 
 
 def _invoices_app_redirect(endpoint):
     from . import perms
     if endpoint in INVOICES_APP_EXACT or endpoint in PRODUCT_ENDPOINTS or endpoint.startswith(INVOICES_APP_ENDPOINTS):
         return None
-    if endpoint == "reports.show" and (request.view_args or {}).get("name") == "aged_receivables":
+    if endpoint == "reports.show" and (request.view_args or {}).get("name") in INVOICES_APP_REPORTS:
         return None
     if endpoint.startswith(("documents.", "contacts.")):
         try:

@@ -1181,6 +1181,8 @@ def account_handoff():
     nxt = request.args.get("next") or ""
     fallback = redirect(url_for("auth.login", next=nxt) if nxt.startswith("/") and not nxt.startswith("//")
                         else url_for("auth.login"))
+    if g.get("user"):   # already signed in here: an old or empty link keeps them where they are, never signs them out
+        fallback = redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else url_for("core.dashboard"))
     if not _local_request() or not os.path.exists(current_app.config["DATABASE"]):
         return fallback
     x = handoff.claim(request.args.get("t") or "")

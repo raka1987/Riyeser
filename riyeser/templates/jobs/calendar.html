@@ -1,0 +1,46 @@
+{% extends "base.html" %}{% block title %}Jobs · Calendar{% endblock %}
+{% block content %}
+{% set H = 52 %}
+<div class="head"><div><h1>Jobs</h1>
+<p class="sub">The same calendar as Riyeser Bookings: a job booked there shows here straight away. Click a free time to book a job then.</p></div>
+<div class="actions">{% if can_edit %}<a class="btn pri" href="{{ url_for('jobs.new', who=who if who not in ('all', 'mine', 'none') else None) }}" data-book-job>+ Book a job</a>{% endif %}</div></div>
+
+<div class="bj-bar">
+<nav class="sg-range" aria-label="View"><a href="{{ url_for('jobs.index') }}">List</a><a class="on" href="{{ url_for('jobs.calendar', week=monday.isoformat(), who=who) }}">Calendar</a></nav>
+<div class="cal-nav">
+<a class="btn sm" href="{{ url_for('jobs.calendar', week=prev_week, who=who) }}" aria-label="Previous week">‹</a>
+<a class="btn sm" href="{{ url_for('jobs.calendar', who=who) }}">This week</a>
+<a class="btn sm" href="{{ url_for('jobs.calendar', week=next_week, who=who) }}" aria-label="Next week">›</a>
+<b>{{ days[0].day }} {{ days[0].strftime('%b') if days[0].month != days[-1].month }} – {{ days[-1].day }} {{ days[-1].strftime('%b %Y') }}</b>
+</div>
+<form method="get" class="cal-who"><input type="hidden" name="week" value="{{ monday.isoformat() }}">
+<label for="cal-who" class="sr-only">Show</label>
+<select id="cal-who" name="who" onchange="this.form.submit()">
+<option value="all" {{ 'selected' if who == 'all' }}>Everyone</option>
+{% if me %}<option value="mine" {{ 'selected' if who == 'mine' }}>My jobs</option>{% endif %}
+{% for r in staff %}<option value="{{ r.id }}" {{ 'selected' if who == r.id }}>{{ r.name }}{{ ' (archived)' if not r.active }}</option>{% endfor %}
+<option value="none" {{ 'selected' if who == 'none' }}>Unassigned</option>
+</select><noscript><button class="btn sm">Show</button></noscript></form>
+</div>
+
+{% if staff and who == 'all' %}<ul class="cal-legend" aria-label="Technicians">{% for r in staff if r.active %}<li><a href="{{ url_for('jobs.calendar', week=monday.isoformat(), who=r.id) }}"><i style="background:{{ colour[r.id] }}"></i>{{ r.name }}</a></li>{% endfor %}<li><a href="{{ url_for('jobs.calendar', week=monday.isoformat(), who='none') }}"><i class="un"></i>Unassigned</a></li></ul>{% endif %}
+
+<div class="cal" style="--h:{{ H }}px;--rows:{{ hours|length }}">
+<div class="cal-head"><span></span>{% for d in days %}<span class="{{ 'today' if d == today }}"><small>{{ d.strftime('%a') }}</small><b>{{ d.day }}</b></span>{% endfor %}</div>
+<div class="cal-body">
+<div class="cal-times">{% for h in hours %}<span>{{ hm(h * 60) }}</span>{% endfor %}</div>
+{% for d in days %}
+<div class="cal-day{{ ' today' if d == today }}" aria-label="{{ d.strftime('%A') }} {{ d.day }} {{ d.strftime('%B') }}">
+{% for h in hours %}{% for m in (0, 30) %}{% if can_edit %}<a class="cal-slot{{ ' half' if m }}" href="{{ url_for('jobs.new', date=d.isoformat(), time='%02d:%02d'|format(h, m), who=who if who not in ('all', 'mine', 'none') else (me[0] if who == 'mine' and me else None)) }}" data-book-job aria-label="Book a job {{ d.strftime('%a') }} {{ hm(h * 60 + m) }}"></a>{% else %}<span class="cal-slot{{ ' half' if m }}"></span>{% endif %}{% endfor %}{% endfor %}
+{% for a in away if a.day == d %}<div class="cal-away" style="top:calc({{ '%.3f'|format(a.top) }} * var(--h));height:calc({{ '%.3f'|format(a.height) }} * var(--h))">{{ a.note }}</div>{% endfor %}
+{% for j in jobs if j.day == d %}
+<a class="cal-job{{ ' un' if j.unassigned }} st-{{ j.status }}" href="{{ url_for('jobs.view', bid=j.id) }}"
+   style="--c:{{ j.colour }};top:calc({{ '%.3f'|format(j.top) }} * var(--h));height:calc({{ '%.3f'|format(j.height) }} * var(--h) - 2px);left:calc({{ j.lane }} * 100% / {{ j.lanes }});width:calc(100% / {{ j.lanes }} - 3px)"
+   title="{{ j.time }} · {{ j.sname }} · {{ j.cname }}{{ ' · ' ~ j.site if j.site }} · {{ j.who }}">
+<b>{{ j.cname or j.sname }}</b><span>{{ j.time }}</span><span>{{ j.sname }}{% if who == 'all' %} · {{ j.who }}{% endif %}</span></a>
+{% endfor %}
+</div>
+{% endfor %}
+</div></div>
+<p class="muted small">{{ count }} job{{ '' if count == 1 else 's' }} this week{% if who == 'mine' %} for you{% elif who == 'none' %} with nobody assigned{% elif who != 'all' %} for {{ (staff|selectattr('id', 'equalto', who)|first).name }}{% endif %}. Grey blocks are time off.</p>
+{% endblock %}

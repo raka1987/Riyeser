@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% block title %}Quote settings{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Quote settings</h1><p class="sub">Your standard for every quote. Each quote can still be changed on its own.</p></div></div>
+{% set ro = not can('setup', 2) %}
+<form method="post" class="card"><div class="fields">
+<div><label for="qs-dep">Deposit to start</label><select id="qs-dep" name="deposit_pct"{{ ' disabled' if ro }}>{% for n in deposits %}<option value="{{ n }}" {{ 'selected' if s.deposit_pct == n }}>{{ n ~ '%' if n else 'No deposit' }}</option>{% endfor %}{% if s.deposit_pct not in deposits %}<option value="{{ s.deposit_pct }}" selected>{{ '%g'|format(s.deposit_pct) }}%</option>{% endif %}</select>
+<p class="muted" style="margin:4px 0 0;font-size:12.5px">Prints on the quote. When the customer approves, <b>Approve and take the deposit</b> fills in this amount.</p></div>
+<div><label for="qs-days">Quotes are valid for (days)</label><input id="qs-days" name="valid_days" inputmode="numeric" value="{{ s.valid_days }}" style="width:90px"{{ ' disabled' if ro }}></div>
+</div>
+<h3>Call-out fee</h3><p class="muted" style="margin-top:0">The first line of a "Call-out fee, then parts" quote.</p><div class="fields">
+<div><label for="qs-item">Use this item</label><select id="qs-item" name="callout_item"{{ ' disabled' if ro }}><option value="">— none: use the fee below —</option>{% for i in items %}<option value="{{ i.id }}" {{ 'selected' if s.callout_item == i.id }}>{{ i.sku }} · {{ i.name }} · {{ i.sell_price|money }}</option>{% endfor %}</select></div>
+<div><label for="qs-text">Or this description</label><input id="qs-text" name="callout_text" value="{{ s.callout_text }}" maxlength="120"{{ ' disabled' if ro }}></div>
+<div><label for="qs-price">and price</label><input id="qs-price" name="callout_price" value="{{ s.callout_price|cents if s.callout_price }}" inputmode="decimal" placeholder="0.00" style="width:120px"{{ ' disabled' if ro }}></div>
+</div>
+<h3>Terms printed on new quotes</h3>
+<textarea name="quote_terms" rows="3" aria-label="Terms printed on new quotes" placeholder="e.g. Extra work found on the day is quoted before we start it."{{ ' disabled' if ro }}>{{ s.terms }}</textarea>
+{% if not ro %}<p><button class="btn pri">Save</button></p>{% else %}<p class="muted">Only someone with Setup access can change these.</p>{% endif %}</form>
+{% endblock %}

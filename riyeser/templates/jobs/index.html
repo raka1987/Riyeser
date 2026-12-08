@@ -1,0 +1,28 @@
+{% extends "base.html" %}{% block title %}Jobs{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Jobs</h1>
+<p class="sub">Every job booked, from the same calendar as Riyeser Bookings.{% if counts.today %} {{ counts.today }} today.{% endif %}{% if counts.unassigned %} <a href="{{ url_for('jobs.index', show='unassigned') }}">{{ counts.unassigned }} still need someone</a>.{% endif %}</p></div>
+<div class="actions">{% if can_edit %}<a class="btn pri" href="{{ url_for('jobs.new') }}" data-book-job>+ Book a job</a>{% endif %}
+<a class="btn" href="{{ url_for('jobs.calendar') }}">Calendar</a></div></div>
+
+<div class="bj-bar">
+<nav class="sg-range" aria-label="View"><a class="on" href="{{ url_for('jobs.index') }}">List</a><a href="{{ url_for('jobs.calendar') }}">Calendar</a></nav>
+<nav class="sg-range" aria-label="Show">{% for k, lab in shows.items() %}<a class="{{ 'on' if k == show }}" href="{{ url_for('jobs.index', show=k, q=q or None) }}">{{ lab }}</a>{% endfor %}</nav>
+<form method="get" role="search"><input type="hidden" name="show" value="{{ show }}"><input name="q" value="{{ q }}" placeholder="Customer, reference, booking or site" aria-label="Search jobs" style="width:280px"></form>
+</div>
+
+<div class="tbl"><table class="bj-table">
+<thead><tr><th>When</th><th>Customer</th><th>Reference</th><th>Job</th><th>Technician</th><th>Status</th><th></th></tr></thead>
+<tbody>{% for j in jobs %}
+<tr class="{{ 'off' if j.status in ('cancelled', 'no_show') }}">
+<td><b>{{ j.day }}</b><br><span class="muted small">{{ j.time }}</span></td>
+<td><a href="{{ url_for('contacts.view', cid=j.contact_id) }}">{{ j.cname or '—' }}</a>{% if j.site_address %}<br><span class="muted small">{{ j.site_address }}</span>{% endif %}</td>
+<td>{% if j.doc_id %}<a href="{{ url_for('documents.view', doc_id=j.doc_id) }}">{{ j.doc_number }}</a>{% if j.doc_status == 'quote' %} <span class="muted small">quote</span>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
+<td>{{ j.sname or 'Job' }}<br><span class="muted small">{{ j.ref }}</span></td>
+<td>{% if j.who %}{{ j.who }}{% else %}<span class="bj-st st-unassigned">Unassigned</span>{% endif %}</td>
+<td><span class="bj-st st-{{ j.status }}">{{ j.status_word }}</span></td>
+<td class="n"><a class="btn sm" href="{{ url_for('jobs.view', bid=j.id) }}">Open</a></td>
+</tr>{% else %}
+<tr><td colspan="7" class="muted" style="padding:28px;text-align:center">{% if q %}No jobs match “{{ q }}”.{% elif show == 'upcoming' %}No jobs coming up. {% if can_edit %}<a href="{{ url_for('jobs.new') }}" data-book-job>Book a job</a>: choose the customer and the invoice or quote it's for.{% endif %}{% else %}Nothing here.{% endif %}</td></tr>
+{% endfor %}</tbody></table></div>
+{% endblock %}

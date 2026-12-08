@@ -1,0 +1,50 @@
+{% extends "base.html" %}{% block title %}Invoices{% endblock %}
+{% block content %}
+{% set S = stats %}
+<div class="head"><div><h1>Invoices</h1><p class="sub">What you've billed and who still owes you. Quotes are under <a href="{{ url_for('inv_tools.quotes') }}">Quotes</a>.</p></div>
+<div class="actions"><a class="btn" href="{{ url_for('documents.pay', side='sale') }}">Receive a payment</a>
+<details class="more-menu"><summary class="btn">More ▾</summary><div class="more-pop">
+<a href="{{ url_for('documents.edit', side='sale', kind='credit') }}">New credit note</a>
+<a href="{{ url_for('inv_tools.recurring') }}">Recurring invoices</a>
+<a href="{{ url_for('inv_tools.reminders') }}">Automatic reminders</a>
+<a href="{{ url_for('inv_tools.export', status={'unpaid': 'open', 'overdue': 'open', 'paid': 'paid'}.get(tab, 'all')) }}">Export to CSV</a>
+<a href="{{ url_for('documents.payments', side='sale') }}">Payments received</a></div></details>
+{% if can('sales', 2) %}<a class="btn pri" href="{{ url_for('documents.edit', side='sale') }}">+ New invoice</a>{% endif %}</div></div>
+
+<section class="qd-stats" aria-label="Invoice totals">
+<a class="qd-stat" href="{{ url_for('inv_tools.invoices', tab='unpaid') }}"><div class="lbl">Owed to you</div><div class="val">{{ S.owed|money }}</div><div class="note">{{ S.owing }} unpaid invoice{{ '' if S.owing == 1 else 's' }}</div></a>
+<a class="qd-stat" href="{{ url_for('inv_tools.invoices', tab='overdue') }}"><div class="lbl">Overdue</div><div class="val{{ ' warn' if S.overdue }}">{{ S.overdue|money }}</div><div class="note">{{ S.overdue_n }} invoice{{ '' if S.overdue_n == 1 else 's' }}{% if S.oldest %} · oldest {{ S.oldest }} days late{% endif %}</div></a>
+<a class="qd-stat" href="{{ url_for('documents.payments', side='sale') }}"><div class="lbl">Paid this month</div><div class="val">{{ S.paid|money }}</div><div class="note">{{ S.paid_n }} payment{{ '' if S.paid_n == 1 else 's' }}</div></a>
+<div class="qd-stat"><div class="lbl">Average time to get paid</div><div class="val">{{ (S.avg ~ ' day' ~ ('' if S.avg == 1 else 's')) if S.avg is not none else '—' }}</div><div class="note">Invoices paid in the last 6 months</div></div>
+</section>
+
+<div class="qd-charts">
+<section class="card" aria-label="Invoiced and paid by month"><h2>Invoiced and paid, last 6 months <span class="qd-key"><span><i class="c-light"></i>Invoiced</span><span><i class="c-dark"></i>Paid</span></span></h2>
+<div class="qd-months">{% for m in months %}<div class="m" title="{{ m.tip }}: {{ m.invoiced|money }} invoiced, {{ m.paid|money }} paid"><span class="c-light" style="height:{{ m.ih }}%"></span><span class="c-dark" style="height:{{ m.ph }}%"></span></div>{% endfor %}</div>
+<div class="qd-mlabels">{% for m in months %}<span>{{ m.label }}</span>{% endfor %}</div>
+{% set last = months[-1] %}<p class="muted" style="margin:10px 0 0;font-size:13px">{{ last.tip }} so far: {{ last.invoiced|money }} invoiced, {{ last.paid|money }} paid.</p></section>
+<section class="card" aria-label="How late the money is"><h2>How late is the {{ owed_total|money }} owed?</h2>
+<div class="qd-owe" aria-hidden="true">{% for b in owed if b.pct > 0 %}<span style="width:{{ b.pct }}%;background:{{ b.colour }}" title="{{ b.label }}: {{ b.s|money }}"></span>{% endfor %}</div>
+<div class="qd-legend">{% for b in owed %}<i style="background:{{ b.colour }}"></i><a href="{{ url_for('inv_tools.invoices', tab='unpaid' if b.key == 'current' else 'overdue') }}">{{ b.label }}</a><span class="muted">{{ b.n }} invoice{{ '' if b.n == 1 else 's' }}</span><b>{{ b.s|money }}</b>{% endfor %}</div>
+<p class="muted" style="margin:10px 0 0;font-size:13px"><a href="{{ url_for('inv_tools.reminders') }}">Automatic reminders</a> can chase overdue invoices for you.</p></section>
+</div>
+
+<section class="card qd-list" aria-label="Invoice list">
+<div class="lst-top"><nav class="tabs" aria-label="Show">{% for k, v in tabs %}<a class="{{ 'on' if tab == k }}" href="{{ url_for('inv_tools.invoices', tab=k, q=q or None) }}">{{ v }}{% if counts.get(k) is not none %} · {{ counts[k] }}{% endif %}</a>{% endfor %}</nav>
+<form method="get"><input type="hidden" name="tab" value="{{ tab }}"><label class="muted">Search <input name="q" value="{{ q }}" placeholder="Customer, number or PO" style="width:220px"></label></form></div>
+<form method="post" id="bulk-form" action="{{ url_for('inv_tools.bulk') }}"><input type="hidden" name="back" value="{{ request.full_path }}">
+<div class="bulk-bar"><label for="bulk-action" class="muted">With the ticked invoices:</label><select id="bulk-action" name="action"><option value="email">Email them</option><option value="pdf">Download the PDFs (zip)</option><option value="sent">Mark as sent</option><option value="remind_off">Stop automatic reminders</option><option value="remind_on">Turn reminders back on</option></select><button class="btn sm">Go</button></div></form>
+<div class="tbl"><table><tr><th style="width:28px"><input type="checkbox" aria-label="Tick all" id="bulk-all"></th><th>Invoice</th><th>Customer · job</th><th>Date</th><th>Due</th><th class="n">{{ 'Owing' if tab in ('unpaid', 'overdue') else 'Total' }}</th><th></th></tr>
+{% for r in rows %}{% set owing = r.total - r.amount_paid %}<tr class="click" data-href="{{ url_for('documents.view', doc_id=r.id) }}"><td><input type="checkbox" name="ids" value="{{ r.id }}" form="bulk-form" aria-label="Tick {{ r.number }}" class="bulk-one"></td>
+<td><a href="{{ url_for('documents.view', doc_id=r.id) }}"><b>{{ r.number }}</b></a>{% if r.quote_number %}<br><span class="qd-row-sub">from {{ r.quote_number }}</span>{% endif %}{% if r.kind != 'invoice' %} <span class="badge">credit</span>{% elif r.status == 'void' %} <span class="badge void">void</span>{% elif r.status == 'paid' %} <span class="badge paid">paid</span>{% endif %}</td>
+<td><b>{{ r.cname }}</b>{% if r.title or r.reference %}<br><span class="qd-row-sub">{{ r.title or '' }}{{ ' · ' if r.title and r.reference }}{{ ('PO ' ~ r.reference) if r.reference else '' }}</span>{% endif %}</td>
+<td>{{ r.date }}</td>
+<td>{% if r.status == 'open' and r.kind == 'invoice' and owing > 0 and r.late > 0 %}<span class="qd-late">{{ r.due_date }} · {{ r.late }} day{{ '' if r.late == 1 else 's' }} late</span>{% else %}{{ r.due_date or '' }}{% endif %}</td>
+<td class="n"><b>{{ (owing if r.status == 'open' else r.total)|money }}</b></td>
+<td class="qd-actions">{% if can('sales', 2) and r.status == 'open' and r.kind == 'invoice' and owing > 0 %}{% if r.late > 0 and r.cemail %}<form method="post" action="{{ url_for('inv_tools.remind', doc_id=r.id) }}"><input type="hidden" name="back" value="{{ request.full_path }}"><button class="btn sm">Remind</button></form> {% endif %}<a class="btn sm pri" href="{{ url_for('documents.pay', side='sale', contact=r.contact_id) }}">Record payment</a>{% endif %}</td></tr>
+{% else %}<tr><td colspan="7" class="muted">{{ 'Nothing matches that search.' if q else 'Nothing here.' }}</td></tr>{% endfor %}</table></div>
+</section>
+{% endblock %}
+{% block scripts %}<script>(function(){var a=document.getElementById('bulk-all');if(!a)return;a.addEventListener('change',function(){document.querySelectorAll('.bulk-one').forEach(function(c){c.checked=a.checked;});});
+document.querySelectorAll('.bulk-one').forEach(function(c){c.parentNode.addEventListener('click',function(e){e.stopPropagation();});});
+document.querySelectorAll('.qd-actions').forEach(function(c){c.addEventListener('click',function(e){e.stopPropagation();});});})();</script>{% endblock %}
