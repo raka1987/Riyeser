@@ -50,8 +50,11 @@ def receipt_ctx(db, till_id=None, rs=None, lay=None, preview=False):
             lay = PP.computed(PP.clean_layout(dict(lay, paper=request.args["paper"])))
     logo, logo_url = PP.brand_logo(db)
     name, header, footer = PP.receipt_brand(db, co, rs, labels(co))
+    from ..doc_design import design   # Settings, Document design (the standard: as always)
+    rd = design(db, "receipt", co)
     return dict(rs=rs, lc=PP.css_vars(lay), name=name, header=header, footer=footer,
-                show_logo=bool(rs["logo"] and logo_url), preview=preview, logo_url=logo_url)
+                show_logo=bool(rs["logo"] and logo_url), preview=preview, logo_url=logo_url, rd=rd,
+                rd_class="" if rd["layout"] == "classic" else f" rd-{rd['layout']}")
 
 
 def _target(db, key):

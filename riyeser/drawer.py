@@ -235,7 +235,8 @@ def receipt_bytes(r, kick=False, width=WIDTH):
     for line in r.get("footer", ["Thank you!"]):
         b += _enc("\n".join(_wrap(line, width)) + "\n")
     b += _enc(datetime.now().strftime("%d/%m/%Y %H:%M") + "\n")
-    b += receipt_barcode(r.get("number"))
+    if r.get("barcode", True):   # Settings, Document design can leave it off
+        b += receipt_barcode(r.get("number"))
     b += LEFT + CUT
     return bytes(b)
 

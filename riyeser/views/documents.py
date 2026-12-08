@@ -308,6 +308,15 @@ def view(doc_id):
                                          (doc["source_document_id"],)).fetchone()
     extra["doc_title"] = pdfmod.doc_title(doc, g.company) + (" (VOID)" if doc["status"] == "void" else "")
     extra["footer_kind"] = pdfmod.footer_kind(doc)   # the business's footer note for this kind of document
+    if tpl == "documents/print.html":   # Settings, Document design (riyeser/doc_design.py); standard: as always
+        from .. import doc_design as DD
+        from ..branding import request_brand
+        dk = pdfmod.design_kind(doc)
+        dd = DD.design(db, dk, g.company) if dk else DD.defaults("invoice")
+        extra.update(dd=dd, dbrand=DD.apply_brand(request_brand(), dd, dk), dd_classes=DD.html_classes(dd),
+                     dd_font=DD.FONT_CSS.get(dd["font"], ""))
+        if dd["title"]:
+            extra["doc_title"] = dd["title"] + (" (VOID)" if doc["status"] == "void" else "")
     return render_template(tpl, doc=doc, lines=lines, pays=pays, L=LABELS[doc["side"]], **extra)
 
 

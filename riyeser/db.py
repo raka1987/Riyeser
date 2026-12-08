@@ -242,6 +242,8 @@ def migrate(db):
         updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime')))""")
     if "auto_pdf" not in cols:
         db.execute("ALTER TABLE company ADD COLUMN auto_pdf INTEGER NOT NULL DEFAULT 0")
+    if "doc_design" not in cols:   # Settings, Document design (riyeser/doc_design.py); empty = the standard design
+        db.execute("ALTER TABLE company ADD COLUMN doc_design TEXT")
     db.execute("""CREATE TABLE IF NOT EXISTS pos_sales (
         id INTEGER PRIMARY KEY,
         document_id INTEGER NOT NULL REFERENCES documents(id),

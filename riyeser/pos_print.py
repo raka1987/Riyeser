@@ -195,7 +195,10 @@ def receipt_brand(db, co, rs, labels):
     """(name, header lines, footer lines) for a receipt, from the business details and the receipt settings."""
     b = _brand(db)
     name = ((b["name"] if b else co["name"]) or "") if rs["show_name"] else ""
-    return name, header_lines(co, rs, labels, b), footer_lines(rs, b)
+    from .doc_design import design   # Settings, Document design: extra lines under the business's details
+    extra = [x.strip() for x in design(db, "receipt", co)["header"].split("\n") if x.strip()][:4] \
+        if db is not None else []
+    return name, header_lines(co, rs, labels, b) + extra, footer_lines(rs, b)
 
 
 # ------------------------------------------------------------ the logo: PNG -> 1-bit raster

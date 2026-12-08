@@ -170,7 +170,9 @@ def receipt_data(db, sid, part=None):
         n = db.execute("SELECT COUNT(*) FROM pos_bill_parts WHERE bill_id=?", (p["bill_id"],)).fetchone()[0]
         label, total = f"Split bill: {p['label'] or 'part ' + str(p['n'])} ({p['n']} of {n})", p["amount"]
     from .. import pos_print as PP
+    from ..doc_design import design
     rs = PP.receipt_settings(db)
+    rd = design(db, "receipt", co)   # Settings, Document design (the standard: as always)
     name, head, foot = PP.receipt_brand(db, co, rs, tl)
     from ..countries import money_format
     from .. import pos_promos
@@ -189,7 +191,8 @@ def receipt_data(db, sid, part=None):
                 total=total, tax=0 if part or not tax_name else s["tax_total"], tax_name=tax_name,
                 tenders=[(METHOD_LABELS.get(t["method"], t["method"]), t["amount"]) for t in tenders],
                 change=sum(t["change_given"] for t in tenders),
-                footer=foot + [f"Served by {s['full_name'] or s['username']}"]), \
+                footer=foot + ([f"Served by {s['full_name'] or s['username']}"] if rd["show_served_by"] else []),
+                barcode=rd["show_barcode"]), \
         any(t["method"] == "cash" for t in tenders)
 
 
