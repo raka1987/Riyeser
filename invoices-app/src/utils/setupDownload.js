@@ -13,7 +13,7 @@
 import crypto from 'crypto';
 
 export const SETUP_NAME = 'Riyeser-Invoices-Windows-Setup.exe';
-const REPO_DOWNLOADS = 'https://riyeser.com/releases/download/';
+const REPO_DOWNLOADS = 'https://github.com/raka1987/riyeser/releases/download/';
 export const DOWNLOAD_HOSTS = ['github.com', 'objects.githubusercontent.com', 'release-assets.githubusercontent.com'];
 
 export function allowedDownloadUrl(url) {
