@@ -1,6 +1,6 @@
 // Riyeser Invoices online: keeps the app's own files so it opens without signal. Data is not cached here (it lives in
 // the page's own copy and Riyeser online); requests to Riyeser online always go to the network.
-const VERSION = '2.1.1';
+const VERSION = '2.1.2';
 const CACHE = `riyeser-invoices-${VERSION}`;
 const FILES = ['./', './index.html', './app.js', './styles.css', './manifest.webmanifest', './assets/riyeser-wordmark.svg', './assets/invoices-icon.svg', './assets/icon-192.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())); });
