@@ -1,16 +1,50 @@
-{% extends "base.html" %}{% block title %}Stocktake{% endblock %}
+{% extends "base.html" %}{% block title %}Stocktake<script>
+(function(){
+  function show(inp){var cell=inp.closest('tr').querySelector('.ct-diff');var v=inp.value.trim();
+    if(v===''||isNaN(+v)){cell.textContent='';cell.className='ct-diff';return;}
+    var d=Math.round((+v-(+inp.dataset.here))*1000)/1000;cell.textContent=d>0?'+'+d:String(d);cell.className='ct-diff'+(d>0?' up':d<0?' down':'');}
+  document.querySelectorAll('.ct-in').forEach(function(i){show(i);i.addEventListener('input',function(){show(i);});});
+})();
+</script>
+{% endblock %}
 {% block content %}
-<div class="head"><div><h1>Stocktake{% if loc_name %} at {{ loc_name }}{% endif %}</h1><p class="sub">Type what you count. Selling can carry on while you count: Riyeser remembers what was here when the count started (<b>{{ st.started_at[:16] }}</b>), so sales made meanwhile still count.</p></div>
-<div class="actions"><a class="btn" href="{{ url_for('inventory.stocktakes') }}">Stocktakes{{ ' (' ~ waiting ~ ' waiting)' if waiting }}</a></div></div>
-{% if locations %}<div class="card" style="padding:12px 16px"><form method="get" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0">
-<label for="loc" style="margin:0;font-weight:600">Location</label>
+<style>
+.ct-pick .ct-cats{display:flex;flex-wrap:wrap;gap:4px 14px}.ct-pick .sub{opacity:.9}
+.ct-diff{font-weight:600}.ct-diff.up{color:#0f7b4b}.ct-diff.down{color:#b91c1c}
+.ct-files{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+</style>
+{% set qs_c = picked %}
+<div class="head"><div><h1>Stocktake{% if loc_name %} at {{ loc_name }}{% endif %}{% if picked %} · {{ picked|join(', ') }}{% endif %}</h1><p class="sub">Type what you count. Selling can carry on while you count: Riyeser remembers what was here when the count started (<b>{{ st.started_at[:16] }}</b>), so sales made meanwhile still count.</p></div>
+<div class="actions"><a class="btn" href="{{ url_for('inventory.count', loc=loc or None, c=picked or None, format='csv') }}">Download CSV</a><a class="btn" href="{{ url_for('inventory.count', loc=loc or None, c=picked or None, format='print', blank=1) }}" target="_blank" rel="noopener">Print count sheet</a><a class="btn" href="{{ url_for('inventory.stocktakes') }}">Stocktakes{{ ' (' ~ waiting ~ ' waiting)' if waiting }}</a></div></div>
+<form method="get" class="card ct-pick" style="padding:12px 16px">
+<div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start">
+{% if locations %}<div><label for="loc" style="font-weight:600">Location</label>
 <select id="loc" name="loc" onchange="this.form.submit()" style="width:auto;min-width:200px">{% for l in locations %}<option value="{{ l.id }}" {{ 'selected' if l.id == loc }}>{{ l.name }}</option>{% endfor %}</select>
-<span class="muted" style="font-size:13px">Count what's at this location only.</span></form></div>{% endif %}
-<form method="post" class="card"><input type="hidden" name="loc" value="{{ loc or '' }}"><input type="hidden" name="stocktake_id" value="{{ st.id }}">
+<div class="muted" style="font-size:13px">Count what's at this location only.</div></div>{% endif %}
+<fieldset style="border:0;padding:0;margin:0;min-width:0;flex:1"><legend style="font-weight:600">Count by category <span class="muted" style="font-weight:400">(none ticked: every product; a category includes its sub-categories)</span></legend>
+<div class="ct-cats">{% for parent, names in cat_groups %}{% for n in names %}<label class="check{{ ' sub' if parent and n != parent }}"><input type="checkbox" name="c" value="{{ n }}" {{ 'checked' if n in picked }}> {{ n }}</label>{% endfor %}{% else %}<span class="muted">No categories yet.</span>{% endfor %}</div></fieldset>
+<div style="align-self:flex-end"><button class="btn">Show these</button></div></div></form>
+<form method="post" action="{{ url_for('inventory.count_upload') }}" enctype="multipart/form-data" class="card ct-files" style="padding:12px 16px">
+<input type="hidden" name="loc" value="{{ loc or '' }}">{% for c in picked %}<input type="hidden" name="c" value="{{ c }}">{% endfor %}
+<label for="ct-file" style="margin:0;font-weight:600">Counted on paper or in a spreadsheet?</label>
+<input id="ct-file" type="file" name="file" accept=".csv,text/csv" required style="max-width:280px">
+<button class="btn">Upload counts</button>
+<a href="{{ url_for('inventory.count', template=1) }}" data-template>Download a template</a>
+<span class="muted" style="font-size:13px">Use the downloaded count sheet (fill in Counted), or the template. Rows left blank aren't counted. If any row has a problem, nothing is loaded.</span></form>
+<form method="post" class="card"><input type="hidden" name="loc" value="{{ loc or '' }}">{% for c in picked %}<input type="hidden" name="c" value="{{ c }}">{% endfor %}<input type="hidden" name="stocktake_id" value="{{ st.id }}">
 <div class="fields"><div><label for="ct-date">Count date</label><input id="ct-date" type="date" name="date" value="{{ today() }}"></div>
-<div><label for="ct-scope">What are you counting?</label><select id="ct-scope" name="scope"><option value="partial">Only the items I count (leave the rest blank)</option><option value="full">Everything here (every item must be counted)</option></select></div></div>
-<div class="tbl"><table><tr><th>SKU</th><th>Name</th><th class="n">Here when counting started</th><th class="n">Avg cost</th><th class="n" style="width:130px">Counted</th><th>Reason for a difference</th></tr>
-{% for i in items %}<tr><td>{{ i.sku }}</td><td>{{ i.name }}</td><td class="n">{{ '%g'|format(i.qty_on_hand) }}</td><td class="n">{{ i.avg_cost|money }}</td><td><input name="count_{{ i.id }}" class="right" inputmode="decimal" aria-label="Counted {{ i.sku }}"></td>
-<td><select name="reason_{{ i.id }}" aria-label="Reason {{ i.sku }}" style="max-width:220px"><option value="">Count difference</option>{% for r in reasons[1:] %}<option>{{ r }}</option>{% endfor %}</select></td></tr>{% endfor %}</table></div>
-<p><button class="btn pri">{{ 'Post stocktake' if can_approve else 'Send for approval' }}</button>{% if not can_approve %} <span class="muted">Someone with Full access to Stock approves it; the stock changes then.</span>{% endif %}</p></form>
+<div><label for="ct-scope">What are you counting?</label><select id="ct-scope" name="scope"><option value="partial">Only the items I count (leave the rest blank)</option><option value="full">{{ 'Everything in these categories (every item must be counted)' if picked else 'Everything here (every item must be counted)' }}</option></select></div></div>
+<div class="tbl"><table><tr><th>SKU</th><th>Name</th><th class="n">Here when counting started</th><th class="n">Avg cost</th><th class="n" style="width:130px">Counted</th><th class="n">Difference</th><th>Reason for a difference</th></tr>
+{% for i in items %}<tr><td>{{ i.sku }}</td><td>{{ i.name }}</td><td class="n">{{ '%g'|format(i.qty_on_hand) }}</td><td class="n">{{ i.avg_cost|money }}</td><td><input name="count_{{ i.id }}" class="right ct-in" data-here="{{ i.qty_on_hand }}" inputmode="decimal" aria-label="Counted {{ i.sku }}" value="{{ '%g'|format(counts[i.id]) if i.id in counts else '' }}"></td><td class="n"><span class="ct-diff" aria-live="polite"></span></td>
+<td><select name="reason_{{ i.id }}" aria-label="Reason {{ i.sku }}" style="max-width:220px"><option value="">Count difference</option>{% for r in reasons[1:] %}<option {{ 'selected' if saved_reasons.get(i.id) == r }}>{{ r }}</option>{% endfor %}</select></td></tr>{% endfor %}</table></div>
+{% if not items %}<p class="muted">No products that count stock{{ ' in these categories' if picked }}.</p>{% endif %}
+<p><button class="btn pri">{{ 'Post stocktake' if can_approve else 'Send for approval' }}</button> <button class="btn" name="draft" value="1" formnovalidate>Save and finish later</button>{% if not can_approve %} <span class="muted">Someone with Full access to Stock approves it; the stock changes then.</span>{% endif %}</p></form>
+<script>
+(function(){
+  function show(inp){var cell=inp.closest('tr').querySelector('.ct-diff');var v=inp.value.trim();
+    if(v===''||isNaN(+v)){cell.textContent='';cell.className='ct-diff';return;}
+    var d=Math.round((+v-(+inp.dataset.here))*1000)/1000;cell.textContent=d>0?'+'+d:String(d);cell.className='ct-diff'+(d>0?' up':d<0?' down':'');}
+  document.querySelectorAll('.ct-in').forEach(function(i){show(i);i.addEventListener('input',function(){show(i);});});
+})();
+</script>
 {% endblock %}

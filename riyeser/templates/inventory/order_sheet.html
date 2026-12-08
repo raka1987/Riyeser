@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% block title %}Purchase orders{% endblock %}
+{% block content %}
+{# Riyeser POS (owner, 9 Dec 2026): "with those items we should be able to open to view and order". The purchase orders
+   made from the low stock list, to print or save as PDF for each supplier, without leaving the back office. #}
+<style>
+.po-sheet{background:#fff;border:1px solid var(--line);border-radius:10px;padding:22px;margin-bottom:18px}
+.po-sheet h2{margin:0 0 2px}.po-sheet .meta{display:flex;flex-wrap:wrap;gap:6px 24px;color:var(--muted);margin-bottom:10px}
+@media print{body *{visibility:hidden}.po-print,.po-print *{visibility:visible}.po-print{position:absolute;left:0;top:0;width:100%}.np{display:none!important}.po-sheet{border:0;page-break-after:always}}
+</style>
+<div class="head np"><div><h1>Purchase orders</h1><p class="sub">Made from the low stock list. Print them, or choose "Save as PDF" in the print box, and send each one to its supplier.</p></div>
+<div class="actions"><a class="btn" href="{{ url_for('inventory.low') }}">Back to low stock</a><button type="button" class="btn pri" onclick="print()">Print</button></div></div>
+<div class="po-print">
+{% for d, lines in docs %}<div class="po-sheet">
+<h2>Purchase order {{ d.number }}</h2>
+<div class="meta"><span><b>{{ company.name }}</b></span><span>To: <b>{{ d.supplier }}</b>{% if d.email %} · {{ d.email }}{% endif %}{% if d.phone %} · {{ d.phone }}{% endif %}</span><span>Date: {{ d.date }}</span></div>
+<div class="tbl"><table><tr><th>SKU</th><th>Product</th><th class="n">Qty</th><th class="n">Unit cost</th><th class="n">Amount</th></tr>
+{% for l in lines %}<tr><td>{{ l.sku or '' }}</td><td>{{ l.description }}</td><td class="n">{{ '%g'|format(l.qty) }}</td><td class="n">{{ l.unit_price|money }}</td><td class="n">{{ l.net_amount|money }}</td></tr>{% endfor %}
+<tr><td></td><td><b>Total (ex tax)</b></td><td></td><td></td><td class="n"><b>{{ d.subtotal|money }}</b></td></tr></table></div>
+</div>{% else %}<div class="card"><p style="margin:0">No purchase orders to show.</p></div>{% endfor %}
+</div>
+{% endblock %}

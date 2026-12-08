@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% block title %}Stock ledger: {{ item.name }}{% endblock %}
+{% block content %}
+{# 9 Dec 2026: the product's stock ledger (riyeser/stock_ledger.py). Every change to stock, oldest to newest it adds up
+   to the on hand figure. #}
+<div class="head"><div><h1>Stock ledger</h1><p class="sub"><a href="{{ url_for('inventory.view', iid=item.id) }}"><b>{{ item.sku }}</b> {{ item.name }}</a>: every change to its stock, newest first, with the balance after each one.</p></div>
+<div class="actions"><a class="btn" href="{{ url_for('inventory.ledger', iid=item.id, start=start or None, end=end or None, kind=kind, loc=loc, format='csv') }}">Download CSV</a><button type="button" class="btn" onclick="print()">Print</button><a class="btn" href="{{ url_for('inventory.view', iid=item.id) }}#adjust">Adjust stock</a></div></div>
+<div class="grid g4">
+<div class="card kpi"><div class="lbl">On hand</div><div class="val">{{ '%g'|format(s.on_hand) }}</div><div class="note">{% if s.matches %}The ledger adds up to this ✓{% else %}The ledger adds up to {{ '%g'|format(s.ledger_total) }}: tell support{% endif %}</div></div>
+<div class="card kpi"><div class="lbl">In (these dates)</div><div class="val">{{ '%g'|format(s.qty_in) }}</div><div class="note">received, returned, counted up</div></div>
+<div class="card kpi"><div class="lbl">Out (these dates)</div><div class="val">{{ '%g'|format(s.qty_out) }}</div><div class="note">sold, damaged, counted down</div></div>
+<div class="card kpi"><div class="lbl">Movements</div><div class="val">{{ rows|length }}</div><div class="note">{{ kinds[kind] if kind else 'all kinds' }}</div></div></div>
+<form method="get" class="card" style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;padding:12px 16px">
+<div><label for="lg-s">From</label><input id="lg-s" type="date" name="start" value="{{ start }}"></div>
+<div><label for="lg-e">To</label><input id="lg-e" type="date" name="end" value="{{ end }}"></div>
+<div><label for="lg-k">Kind</label><select id="lg-k" name="kind"><option value="">All kinds</option>{% for k, n in kinds.items() %}<option value="{{ k }}" {{ 'selected' if k == kind }}>{{ n }}</option>{% endfor %}</select></div>
+{% if locations %}<div><label for="lg-l">Location</label><select id="lg-l" name="loc"><option value="">All locations</option>{% for l in locations %}<option value="{{ l.id }}" {{ 'selected' if l.id == loc }}>{{ l.name }}</option>{% endfor %}</select></div>{% endif %}
+<div><button class="btn pri">Show</button>{% if start or end or kind or loc %} <a class="btn" href="{{ url_for('inventory.ledger', iid=item.id) }}">Clear</a>{% endif %}</div></form>
+<div class="tbl"><table><tr><th>Date</th><th>Kind</th><th class="n">Qty</th><th class="n">Balance</th><th>Reference</th><th>Details</th><th>Who</th>{% if locations %}<th>Location</th>{% endif %}</tr>
+{% for r in rows %}<tr><td>{{ r.date }}</td><td><span class="badge">{{ r.kind_name }}</span></td><td class="n">{{ '%+g'|format(r.qty) }}</td><td class="n">{{ '%g'|format(r.balance) }}</td><td>{{ r.reference }}</td><td>{{ r.memo }}</td><td>{{ r.who }}</td>{% if locations %}<td>{{ r.location }}</td>{% endif %}</tr>
+{% else %}<tr><td colspan="8" class="muted">No stock movements{{ ' match these filters' if start or end or kind or loc else ' yet' }}.</td></tr>{% endfor %}</table></div>
+{% endblock %}

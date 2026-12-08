@@ -13,10 +13,11 @@
 <div><label>Date</label><input type="date" name="date" value="{{ today() }}"></div><div><label>Qty change (+/-)</label><input name="qty" required></div>
 {% if sees_admin_fields() %}<div><label>Unit cost (for increases)</label><input name="unit_cost" placeholder="{{ item.avg_cost|cents }}"></div>{% endif %}
 <div><label>Adjustment account</label>{{ account_select('account_id', accounts) }}</div>
-<div><label>Memo</label><input name="memo" placeholder="Damaged stock"></div><div><label>&nbsp;</label><button class="btn pri">Post adjustment</button></div></form></div>{% endif %}
-<h2>Stock movements</h2>
+<div><label for="adj-why">Reason</label><select id="adj-why" name="reason"><option value="">Choose…</option>{% for r in reasons %}<option>{{ r }}</option>{% endfor %}</select></div>
+<div><label>Memo</label><input name="memo" placeholder="Two broken in the delivery"></div><div><label>&nbsp;</label><button class="btn pri">Post adjustment</button></div></form></div>{% endif %}
+<h2 style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">Stock movements <a class="btn sm" href="{{ url_for('inventory.ledger', iid=item.id) }}">Full stock ledger</a></h2>
 <div class="tbl"><table><tr><th>Date</th><th>Source</th><th>Memo</th><th class="n">Qty</th>{% if sees_admin_fields() %}<th class="n">Unit cost</th><th class="n">Value</th>{% endif %}</tr>
-{% for m in moves %}<tr><td>{{ m.date }}</td><td><span class="badge">{{ m.source_type }}</span></td><td>{{ m.memo or '' }}</td><td class="n">{{ '%+g'|format(m.qty) }}</td>{% if sees_admin_fields() %}<td class="n">{{ m.unit_cost|money }}</td><td class="n">{{ (m.qty*m.unit_cost)|money }}</td>{% endif %}</tr>{% endfor %}</table></div>
+{% for m in moves %}<tr><td>{{ m.date }}</td><td><span class="badge">{{ m.kind_name }}</span></td><td>{{ m.memo or '' }}</td><td class="n">{{ '%+g'|format(m.qty) }}</td>{% if sees_admin_fields() %}<td class="n">{{ m.unit_cost|money }}</td><td class="n">{{ (m.qty*m.unit_cost)|money }}</td>{% endif %}</tr>{% endfor %}</table></div>
 {% elif product.stock_here and not item.has_variants %}<div class="card" id="adjust"><h3>Stock isn't counted for this product</h3><p class="muted" style="margin:0 0 10px">Its stock on hand isn't tracked, so it doesn't show here or on the till. Press <b>Start counting its stock</b>, save, then add the stock you have with <b>Adjust stock</b> or a stocktake.</p>
 <a class="btn" href="{{ url_for('inventory.edit', iid=item.id, count=1) }}">Start counting its stock</a></div>{% endif %}
 {% endblock %}

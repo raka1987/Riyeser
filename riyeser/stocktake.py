@@ -96,14 +96,41 @@ def lines(db, sid):
                       " WHERE l.stocktake_id=? ORDER BY i.sku", (sid,)).fetchall()
 
 
-def submit(db, sid, counts, user, scope="partial", day=None, reasons=None):
-    """counts: {item_id: counted}. Records the count against what was there when counting started."""
+def save_draft(db, sid, counts, reasons=None):
+    """Keep the counts typed so far (owner, 9 Dec 2026: count over several sessions, or from a CSV) without sending
+    the stocktake. Each is recorded against what was there when counting started, the same as when it's sent."""
+    write_txn(db)
+    st = get(db, sid)
+    if not st or st["status"] != "counting":
+        raise PostingError("This stocktake has already been sent (or cancelled). Start a new count.")
+    reasons = reasons or {}
+    for iid, counted in counts.items():
+        exp = expected(db, st, iid)
+        var = round(counted - exp, 6)
+        why = (reasons.get(iid) or "").strip()[:120] or ("Count difference" if var else None)
+        db.execute("INSERT INTO stocktake_lines (stocktake_id, item_id, expected, counted, variance, reason)"
+                   " VALUES (?,?,?,?,?,?) ON CONFLICT(stocktake_id, item_id) DO UPDATE SET counted=excluded.counted,"
+                   " variance=excluded.variance, reason=excluded.reason", (sid, iid, exp, counted, var, why))
+    audit(db, "stocktake_draft", f"#{sid}: {len(counts)} counted so far")
+    return len(counts)
+
+
+def drafted(db, sid):
+    """{item_id: (counted, reason)} saved so far on a count that hasn't been sent."""
+    return {r["item_id"]: (r["counted"], r["reason"]) for r in
+            db.execute("SELECT item_id, counted, reason FROM stocktake_lines WHERE stocktake_id=?", (sid,))}
+
+
+def submit(db, sid, counts, user, scope="partial", day=None, reasons=None, required_ids=None):
+    """counts: {item_id: counted}. Records the count against what was there when counting started.
+    required_ids: for a whole count of one category, the products that must all be counted (else every product)."""
     write_txn(db)
     st = get(db, sid)
     if not st or st["status"] != "counting":
         raise PostingError("This stocktake has already been sent (or cancelled). Start a new count.")
     if scope == "full":
-        stocked = [r[0] for r in db.execute("SELECT id FROM items WHERE is_inventoried=1 AND active=1")]
+        stocked = list(required_ids) if required_ids is not None else \
+            [r[0] for r in db.execute("SELECT id FROM items WHERE is_inventoried=1 AND active=1")]
         missing = [i for i in stocked if i not in counts]
         if missing:
             sku = db.execute("SELECT sku FROM items WHERE id=?", (missing[0],)).fetchone()[0]

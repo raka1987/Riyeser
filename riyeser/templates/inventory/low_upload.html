@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% block title %}Upload reorder levels{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Upload reorder levels</h1><p class="sub">Set the reorder level, "reorder up to" and preferred supplier for many products at once from a spreadsheet saved as CSV. Nothing is saved until you check the list and press Save.</p></div>
+<div class="actions"><a class="btn" href="{{ url_for('inventory.low', template=1) }}" data-template>Download a template</a><a class="btn" href="{{ url_for('inventory.low', format='csv') }}">Download low stock</a><a class="btn" href="{{ url_for('inventory.low') }}">Back to low stock</a></div></div>
+{% if error %}<div class="card" role="alert"><h2 style="margin-top:0">Fix the file first</h2><p class="muted">Nothing was saved.</p><p>{{ error }}</p></div>{% endif %}
+{% if rows is none %}
+<form method="post" enctype="multipart/form-data" class="card stack">
+<div><label for="lu-f">CSV file</label><input id="lu-f" type="file" name="file" accept=".csv,text/csv" required></div>
+<p class="muted" style="margin:0">Columns: <b>SKU</b> (or a barcode), <b>Reorder level</b>, <b>Reorder up to</b> and <b>Supplier</b> (a supplier's name, as in Suppliers). Leave a cell empty to keep what's there.</p>
+<div><button class="btn pri">Check the file</button></div></form>
+{% else %}
+<div class="card"><h2 style="margin-top:0">{{ rows|selectattr('changes')|list|length }} product{{ '' if rows|selectattr('changes')|list|length == 1 else 's' }} to change</h2>
+<div class="tbl"><table><tr><th>Row</th><th>Product</th><th>What changes</th></tr>
+{% for r in rows %}<tr><td>{{ r.n }}</td><td><b>{{ r.item.sku }}</b> {{ r.item.name }}</td><td>{{ r.changes|join('; ') if r.changes else 'No change' }}</td></tr>{% endfor %}</table></div>
+<form method="post" style="margin-top:14px"><input type="hidden" name="text" value="{{ text }}"><input type="hidden" name="confirm" value="1">
+<button class="btn pri">Save</button> <a class="btn" href="{{ url_for('inventory.low_upload') }}">Cancel</a></form></div>
+{% endif %}
+{% endblock %}
