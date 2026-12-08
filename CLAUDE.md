@@ -13,8 +13,10 @@ If a decision here changes, update this file **in the same pull request**.
 
 ## The new website: one product at a time (owner, 9 Dec 2026)
 - The old site was removed ("remove all programs from the site so we can rebuild it"); the new one starts with **Riyeser
-  Invoices** (US$10 a month, 3 users, free for 90 days) and grows "as we go": **POS is being redone** and shows as
+  Invoices** (**US$10 a month**, 3 users, free for 90 days; owner confirmed US dollars) and grows "as we go": **POS is being redone** and shows as
   Coming soon. More products will follow.
+- **Sold worldwide** (owner, 9 Dec 2026): the website speaks to businesses anywhere (GST, VAT or sales tax, any currency),
+  not only Australia; Australian details (BAS, ABN) are examples, not the pitch. Prices are in US dollars everywhere.
 - **One list drives the site**: `website/content/products.mjs` (id, name, status `available`/`soon`, price, users, app,
   download, screenshots, features). The menu, the home page's product grid, `products/<id>.html`, `pricing.html` and the
   sitemap are built from it by `website/build.mjs`. Add a product there; launch it by setting `status: 'available'`.
