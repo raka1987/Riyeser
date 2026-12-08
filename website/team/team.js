@@ -8,6 +8,12 @@
   // extensions and ring groups are hidden; their code stays, so setting CALLS_ON back to true brings them back.
   // window.__RIYESER_CALLS_ON is a switch for the calls tests only (team/test), set before the page loads.
   const CALLS_ON = window.__RIYESER_CALLS_ON === true; const NOCALL = CALLS_ON ? '' : ' style="display:none"';
+  // Owner, 9 Dec 2026: "remove apps, we're going to start fresh, all new". While Riyeser is rebuilt, no programs, plans,
+  // downloads or billing are shown (APPS_ON) and Riyeser Link Chat is closed (CHAT_ON): signing in opens the account
+  // home (business details, people, security, help). Accounts, trials and records stay in the database untouched.
+  // The code stays: set a switch back to true to bring it back. window.__RIYESER_APPS_ON / __RIYESER_CHAT_ON are for
+  // the tests of the old screens only (team/test/apps-on.js), set before the page loads.
+  const APPS_ON = window.__RIYESER_APPS_ON === true; const CHAT_ON = window.__RIYESER_CHAT_ON === true;
   const CFG = window.RIYESER_TEAM || {};
   const CONFIGURED = !!(CFG.supabaseUrl && CFG.supabaseKey);
   const params = new URLSearchParams(location.search);
@@ -1109,6 +1115,7 @@
   let LIVE_PRICES = null;   // the published price version (published_prices), so what's shown is what's on file
   const pp = (id, founding) => { const L = LIVE_PRICES && LIVE_PRICES.plans && LIVE_PRICES.plans[id]; return L ? Number(founding ? L.founding : L.list) : planPrice(id, founding); };
   function signupPrice() {
+    if (!APPS_ON) return '';   // no programs to try while Riyeser is rebuilt
     return '<p class="sumfree"><b>Try Riyeser free for 90 days.</b> No card needed. Choose what to try once you\'re signed in.</p>';
   }
   const pwScore = (pw) => { let n = 0; if (pw.length >= 8) n++; if (pw.length >= 12) n++; if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) n++; if (/\d/.test(pw)) n++; if (/[^A-Za-z0-9]/.test(pw)) n++; return pw.length < 8 ? 0 : Math.min(4, Math.max(1, n - 1)); };
@@ -1118,13 +1125,13 @@
     const join = params.get('join');
     const joining = !!(join || params.get('invite'));
     const up = mode === 'up';
-    $app.className = 'acct'; document.title = up ? 'Start your free trial · Riyeser' : 'Riyeser'; tabIcon(false);
+    $app.className = 'acct'; document.title = up ? (APPS_ON ? 'Start your free trial · Riyeser' : 'Create your account · Riyeser') : 'Riyeser'; tabIcon(false);
     $app.innerHTML = `<div class="gate"><form class="gcard${up && !joining ? ' gwide' : ''}" id="gf" novalidate>${/Electron/.test(navigator.userAgent) ? '' : '<a class="gback" href="/">← Back to riyeser.com</a>'}
       <div class="glogo">${wordmark()}</div>
-      ${mode !== 'reset' ? `<div class="gtabs" role="tablist"><button type="button" role="tab" data-go="in" class="${mode === 'in' ? 'on' : ''}" aria-selected="${mode === 'in'}">Sign in</button><button type="button" role="tab" data-go="up" class="${up ? 'on' : ''}" aria-selected="${up}">${joining ? 'Create account' : 'Start free trial'}</button></div>` : ''}
-      <h1>${up ? (joining ? 'Create your Riyeser account' : 'Start your free trial') : mode === 'reset' ? 'Reset your password' : 'Sign in to Riyeser'}</h1>
+      ${mode !== 'reset' ? `<div class="gtabs" role="tablist"><button type="button" role="tab" data-go="in" class="${mode === 'in' ? 'on' : ''}" aria-selected="${mode === 'in'}">Sign in</button><button type="button" role="tab" data-go="up" class="${up ? 'on' : ''}" aria-selected="${up}">${joining || !APPS_ON ? 'Create account' : 'Start free trial'}</button></div>` : ''}
+      <h1>${up ? (joining || !APPS_ON ? 'Create your Riyeser account' : 'Start your free trial') : mode === 'reset' ? 'Reset your password' : 'Sign in to Riyeser'}</h1>
       ${join || params.get('invite') ? '<div class="ok ginv" id="ginv" hidden></div>' : ''}
-      <p>${join ? 'You\'ve been invited to a business on Riyeser. ' : ''}${up ? (joining ? 'Free. One account for every Riyeser program.' : 'One account for you, your business and every Riyeser program.') : mode === 'reset' ? 'We\'ll email you a link to choose a new password.' : 'One account for you, your business and all your Riyeser programs.'}</p>
+      <p>${join ? 'You\'ve been invited to a business on Riyeser. ' : ''}${up ? (joining ? 'Free. One account for every Riyeser program.' : (APPS_ON ? 'One account for you, your business and every Riyeser program.' : 'One account for you and your business.')) : mode === 'reset' ? 'We\'ll email you a link to choose a new password.' : APPS_ON ? 'One account for you, your business and all your Riyeser programs.' : 'One account for you and your business.'}</p>
       ${note}
       ${mode === 'in' && params.has('help') ? '<div class="ok ghelp"><b>Need help?</b> You don\'t have to sign in. <button type="button" class="linkbtn" id="gcontact1">Send us a message</button> and we\'ll reply by email.</div>' : ''}
       ${up ? `<label class="f"><span>Full name</span><input name="you" required maxlength="60" autocomplete="name" value="${esc(keep.you || '')}"></label>` : ''}
@@ -1142,7 +1149,7 @@
         <p class="fhint">A personal join code (like JOIN-T8VA-2QHK), a Company ID (like RIY-7K3M-Q2) or a branch code. Sign in or create a free account, then the business approves you.</p>
         <button type="button" class="btn w" id="gjoingo">Use this code</button></div>` : ''}
       <div class="alt">${mode === 'in' ? `<button type="button" class="linkbtn" data-go="reset">Forgot password?</button></div>
-      <div class="or">New to Riyeser?</div><button type="button" class="btn w" data-go="up">Start your free trial</button><div class="alt" hidden>`
+      <div class="or">New to Riyeser?</div><button type="button" class="btn w" data-go="up">${APPS_ON ? 'Start your free trial' : 'Create an account'}</button><div class="alt" hidden>`
         : `Already registered? <button type="button" class="linkbtn" data-go="in">Sign in</button>`}</div>
       <div class="alt gcontact">Can't sign in, or no account? <button type="button" class="linkbtn" id="gcontact">Contact Riyeser support</button></div></form></div>`;
     $app.querySelectorAll('[data-go]').forEach((b) => b.onclick = () => gate(b.dataset.go));
@@ -1872,6 +1879,16 @@
       <div class="cxgrid"><section class="cxcard cxsub" id="cxsub" aria-labelledby="cxsubh"><div><h2 id="cxsubh">${none ? 'Choose what to try' : 'Your subscription'}</h2>${none ? `<p class="muted small">${owner ? 'Each plan is free for 90 days from when you start it. No card needed.' : 'The owner chooses which plans to try.'}</p>` : ''}${plansHtml}</div></section>${central}</div>
       ${appsHtml}</section>`;
   }
+  // While Riyeser is rebuilt (APPS_ON off): a welcome and a plain note instead of plans, Central and the applications.
+  function cxFreshHtml() {
+    const me = S.people.find((x) => x.user_id === S.user.id) || {};
+    return `<section class="cxsec" id="cx-home" aria-labelledby="cxhomeh">
+      <h1 id="cxhomeh">Welcome${me.display_name ? ', ' + esc(me.display_name.split(' ')[0]) : ''}</h1>
+      ${S.welcome ? '<p class="cxready" role="status">Your account is ready.</p>' : ''}
+      <section class="cxcard" id="cxfresh" aria-labelledby="cxfreshh"><div><h2 id="cxfreshh">New Riyeser apps are on the way</h2>
+        <p>We’re rebuilding Riyeser from the ground up. Your account, your business details and your people are kept here, and nothing you had is deleted.</p>
+        <p class="muted small">Questions? Email <a href="mailto:info@riyeser.com">info@riyeser.com</a>.</p></div></section></section>`;
+  }
   function drawHome(top) {
     tabIcon(false); document.title = 'Riyeser';
     const admin = isAdmin(); const t = S.team; const me = S.people.find((p) => p.user_id === S.user.id) || {};
@@ -1881,26 +1898,26 @@
     const unread = Object.values(S.unread || {}).reduce((a, b) => a + (b || 0), 0);
     const calls = lic && lic.modules && lic.modules.calls;
     $app.className = 'acct home'; if (top) window.scrollTo(0, 0);
-    const nav = [['cx-home', 'Home', 'home'], ['cx-apps', 'Apps', 'grid'], ...(owner ? [['cx-billing', 'Billing', 'card']] : []), ['cx-account', 'Account', 'user']];
+    const nav = [['cx-home', 'Home', 'home'], ...(APPS_ON || CHAT_ON ? [['cx-apps', 'Apps', 'grid']] : []), ...(owner && APPS_ON ? [['cx-billing', 'Billing', 'card']] : []), ['cx-account', 'Account', 'user']];
     $app.innerHTML = `<header class="htop"><a class="hbrand" href="/" aria-label="Riyeser">${wordmark(false)}</a>
         ${S.teams.length > 1 ? `<select id="hsw" aria-label="Switch business">${S.teams.map((x) => `<option value="${x.id}"${x.id === t.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}
         <a class="hlink" href="/help.html">Help</a><button class="btn sm" id="hout">Sign out</button></header>
       <div class="cxwrap"><nav class="cxnav" aria-label="Your account">${nav.map(([id, l, i]) => `<a href="#${id}" data-cxnav="${id}"><span class="cxni" aria-hidden="true">${CX_ICONS[i]}</span>${l}</a>`).join('')}</nav>
       <main class="hmain cx" id="cxhome">
-        ${cxHomeHtml(owner)}
-        <section class="cxsec" id="cx-apps" aria-labelledby="cxappsh2"><h2 class="cxh" id="cxappsh2">Apps</h2>
-        <h3 class="hsec">Riyeser Link Chat</h3>
+        ${APPS_ON ? cxHomeHtml(owner) : cxFreshHtml()}
+        ${APPS_ON || CHAT_ON ? `<section class="cxsec" id="cx-apps" aria-labelledby="cxappsh2"><h2 class="cxh" id="cxappsh2">Apps</h2>
+        ${CHAT_ON ? `<h3 class="hsec">Riyeser Link Chat</h3>
         ${linkOff() ? `<div class="hnote lk-lock" id="hlinkoff" role="status"><b>Riyeser Link Chat is paused: chat is read-only.</b> Its 90 free days have ended. Everyone can still read every message, and nothing is deleted. ${owner ? `To send messages again, add Riyeser Link Chat to your plan (${usd(PRICE_LINK)} per business/month, ${PRICE.users_included} people included). <button class="btn p sm" id="haddlink">Add Riyeser Link Chat</button>` : `To send messages again, ask the owner to add Riyeser Link Chat on the Riyeser home page (Add to my plan).`}</div>` : ''}
         <div class="happs"><div class="happ hteam"><img src="/assets/icons/link.svg" alt=""><div><b>Riyeser Link Chat${unread ? ` <span class="badge">${unread}</span>` : ''}</b>
           <small>Business chat features for the people you work with, your staff and other locations: channels, direct messages and shared files. Included in Riyeser Business Suite.</small>
           ${linkOff() ? `<span class="pl bad">Read-only</span>` : ''} ${!owner ? '' : calls ? licLine(lic, 'calls') : '<span class="pl">Free for 90 days</span>'}</div>
           <div class="hbtns"><button class="btn p sm" id="hchat">Open</button><a class="btn sm" href="${REL}RiyeserTeam-Setup.exe">Download for Windows</a></div></div>
           ${CALLS_ON && admin ? `<button class="happ hphones" id="hphones"><img src="/assets/icons/link-office.svg" alt=""><div><b>Phones</b><small>Desk phones and Riyeser Link Office: the server address for phones, who has which phone, passwords and Do not disturb.</small>${calls && owner ? licLine(lic, 'calls') : ''}</div><span class="go">Open →</span></button>` : ''}
-          ${CALLS_ON ? '' : '<!--'}<button class="happ hphones" id="hmyphone"><img src="/assets/icons/link-office.svg" alt=""><div><b>My phone</b><small>Your extension, your desk phone, and how to set it up. Do not disturb.</small></div><span class="go">Open →</span></button>${CALLS_ON ? '' : '-->'}</div>
-        <h3 class="hsec">Applications for your computer <small>Start with Riyeser Central: it installs and updates the rest.</small></h3>
+          ${CALLS_ON ? '' : '<!--'}<button class="happ hphones" id="hmyphone"><img src="/assets/icons/link-office.svg" alt=""><div><b>My phone</b><small>Your extension, your desk phone, and how to set it up. Do not disturb.</small></div><span class="go">Open →</span></button>${CALLS_ON ? '' : '-->'}</div>` : ''}
+        ${APPS_ON ? `<h3 class="hsec">Applications for your computer <small>Start with Riyeser Central: it installs and updates the rest.</small></h3>
         <div class="happs">${APPS.map(([id, n, d, file, key]) => `<a class="happ" href="${REL}${file}"><img src="/assets/icons/${id}.svg" alt=""><div><b>${n}</b><small>${d}</small>${owner || key === 'free' ? licLine(lic, key) : ''}</div><span class="go">Download</span></a>`).join('')}</div>
-        <p class="muted small hfoot">Windows 10 and 11. <a href="/help.html">Help Centre</a> · <a href="/pricing.html">Pricing</a></p></section>
-        ${owner ? `<section class="cxsec" id="cx-billing" aria-labelledby="cxbillh"><h2 class="cxh" id="cxbillh">Billing</h2>
+        <p class="muted small hfoot">Windows 10 and 11. <a href="/help.html">Help Centre</a> · <a href="/pricing.html">Pricing</a></p>` : ''}</section>` : ''}
+        ${owner && APPS_ON ? `<section class="cxsec" id="cx-billing" aria-labelledby="cxbillh"><h2 class="cxh" id="cxbillh">Billing</h2>
         ${lic ? `<h3 class="hsec" id="hplanv">Your plan <small>${lic.seats ? `${peopleText(lic)}${lic.early_bird ? ' · founding price' : ''} · ` : ''}${S.billing ? 'To add applications or pay, use Billing below.' : 'To change your plan, contact Riyeser.'}</small></h3>
         <div class="hplan">${[['basic', 'Accounting Basics'], ['plus', 'Accounting Plus'], ['bookings', 'Bookings'], ['calls', 'Riyeser Link Chat'], ['payroll', 'Payroll'], ['pos', 'POS']]
           .filter(([k]) => lic.modules[k] && lic.modules[k].status !== 'available').map(([k, n]) => `<div><span>${n}</span><span class="hpst">${licLine(lic, k)}${S.billing && (lic.modules[k].status === 'trial' || practiceMod(k)) ? ` <button class="btn sm p" data-buynow="${k}">Buy now</button>` : ''}</span></div>`).join('')}</div>` : ''}
@@ -3206,6 +3223,7 @@
   // Calls, People, My phone and devices, Settings, Management). Details (ⓘ) open as a side sheet only when asked for.
   // On a phone: one screen at a time, with a bottom tab bar (Chats · Calls · People · Settings).
   function render(force) {
+    if (!CHAT_ON && (!S.nav || ['chat', 'people', 'channels', 'calls', 'rings'].includes(S.nav))) { S.nav = null; S.home = true; return renderHome(); }   // Link Chat is closed (CHAT_ON)
     S.view = null; tabIcon(true);
     if (!S.nav) S.nav = 'chat';
     if (!S.pane) S.pane = S.inChat ? 'main' : 'list';
@@ -3300,7 +3318,7 @@
     const el = document.getElementById('lknav'); if (!el) return;
     const un = unreadTotal(); const missed = missedNew(); const cur = S.nav === 'manage' || S.nav === 'devices' || S.nav === 'signin' ? 'settings' : S.nav === 'channels' ? 'chat' : S.nav;
     const tab = (k, icon, label, n = 0) => `<button data-nav="${k}"${cur === k ? ' class="on" aria-current="page"' : ''}>${ic(icon)}<span>${label}</span>${n ? `<b class="badge">${n}</b>` : ''}</button>`;
-    el.innerHTML = tab('chat', 'chat', 'Chats', un) + (CALLS_ON ? tab('calls', 'phone', 'Calls', missed) : '') + tab('people', 'users', 'People') + tab('settings', 'cog', 'Settings');
+    el.innerHTML = (CHAT_ON ? tab('chat', 'chat', 'Chats', un) : '') + (CALLS_ON ? tab('calls', 'phone', 'Calls', missed) : '') + (CHAT_ON ? tab('people', 'users', 'People') : '') + tab('settings', 'cog', 'Settings');
     el.querySelectorAll('[data-nav]').forEach((b) => b.onclick = () => setNav(b.dataset.nav));
   }
   // Unread in your list: muted chats, archived ones and channels you left don't count (nor in the tab title the desktop apps read).
@@ -6490,7 +6508,7 @@
         if (params.has('contact')) return contactForm();
         return gate(params.has('signup') ? 'up' : 'in', gone ? '<div class="err">That sign-in has ended (the account may have been removed). Sign in again, or create a new account.</div>' : ''); }
       S.user = s.user; Theme.fromAccount(S.user);
-      S.home = (!DEMO || params.has('help')) && !/Electron/.test(navigator.userAgent) && !params.has('chat');
+      S.home = !CHAT_ON || ((!DEMO || params.has('help')) && !/Electron/.test(navigator.userAgent) && !params.has('chat'));
       const [still, lv, teams, tsReq] = await Promise.all([api.stillThere(), api.aal().catch(() => ({ currentLevel: 'aal1', nextLevel: 'aal1' })), api.teams(S.user.id).catch((e) => e),
         api.twoStepRequired().catch(() => true)]);
       if (!still) return start();

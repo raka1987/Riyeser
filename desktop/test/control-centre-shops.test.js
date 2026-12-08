@@ -2,6 +2,7 @@
 // People → Access (roles with switches, per-person exceptions, shops and programs, the history). The database side
 // (who may, per shop, costs, the safety rules, the PCs' one door) is website/team/test/multishop-test.sql; the POS
 // side (the outbox, the sync agent, the same report definitions) is tests/test_multishop.py on the main branch.
+globalThis.__RIYESER_APPS_ON = true;   // these test Applications, Billing and Shops, which are off for customers while Riyeser is rebuilt
 const { test } = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');

@@ -1,0 +1,34 @@
+// No programs and no Riyeser Link Chat while Riyeser is rebuilt (owner, 9 Dec 2026). Checks, in the demo: signing in
+// opens the account home (welcome, "New Riyeser apps are on the way", Account, Help) with no plans, applications,
+// downloads, Billing or Apps; ?chat and the chat views go back to the home; sign-up doesn't offer a trial; the Control
+// centre has no Applications, Billing or Shops; HQ has no Products & pricing, Downloads or Products workspace.
+// Run: build the site, serve website/public on port 8090 (LINK_BASE for another), then: node website/team/test/apps-off-test.js
+// (CHROME_PATH to use an installed Chrome instead of Playwright's own browser.)
+const { chromium } = require('playwright');
+const assert = require('assert');
+const BASE = process.env.LINK_BASE || 'http://127.0.0.1:8090';
+
+(async () => {
+  const b = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}); const errs = []; let failed = 0;
+  const check = async (name, fn) => { try { await fn(); console.log('ok  ', name); } catch (e) { failed++; console.log('FAILED:', name, '\n  ', e.message.split('\n')[0]); } };
+  const open = async (url, w = 1280) => { const p = await b.newPage({ viewport: { width: w, height: 900 } }); p.on('pageerror', (e) => errs.push(e.message)); await p.goto(BASE + url); await p.waitForTimeout(2000); return p; };
+  const NO_APPS = /Applications for your computer|Your applications|Download for Windows|Business Suite|Pro Tools|Start free trial|Get Riyeser Central|Riyeser Link Chat/;
+  try {
+    const pg = await open('/link/?demo');
+    await check('signing in opens the account home, not chat', async () => { assert.ok(!(await pg.$('#lkshell'))); assert.ok(await pg.isVisible('#cxfresh')); assert.ok(await pg.isVisible('#cx-account')); });
+    await check('no plans, applications, downloads or chat on the home', async () => { const t = await pg.evaluate(() => document.body.innerText); assert.ok(!NO_APPS.test(t), (t.match(NO_APPS) || [])[0]); });
+    await check('menu: Home and Account only', async () => assert.deepEqual(await pg.$$eval('[data-cxnav]', (a) => a.map((x) => x.textContent.trim())), ['Home', 'Account']));
+    await check('no Apps or Billing sections', async () => { assert.ok(!(await pg.$('#cx-apps'))); assert.ok(!(await pg.$('#cx-billing'))); });
+    await check('?chat goes to the home too', async () => { const p = await open('/link/?demo&chat'); assert.ok(!(await p.$('#lkshell'))); assert.ok(await p.isVisible('#cxfresh')); });
+    await check('chat views go back to the home', async () => { await pg.evaluate(() => window.RiyeserTeam && window.RiyeserTeam.setNav && window.RiyeserTeam.setNav('chat')); await pg.waitForTimeout(500);
+      assert.ok(!(await pg.$('#lkshell .item'))); assert.ok(await pg.isVisible('#cxfresh')); });
+    await check('phone: the same home', async () => { const p = await open('/link/?demo', 390); assert.ok(await p.isVisible('#cxfresh')); const t = await p.evaluate(() => document.body.innerText); assert.ok(!NO_APPS.test(t)); });
+    await check('sign-up offers an account, not a trial', async () => { const p = await open('/link/?signup'); const t = await p.evaluate(() => document.body.innerText);
+      assert.ok(/Create your Riyeser account/.test(t), t.slice(0, 200)); assert.ok(!/free trial|90 days/i.test(t), (t.match(/.{0,30}(free trial|90 days).{0,30}/i) || [])[0]); });
+    await check('HQ: no Products & pricing, Downloads or Products workspace', async () => { const p = await open('/hq/?demo'); await p.waitForTimeout(1500);
+      const nav = await p.evaluate(() => (document.querySelector('#nav2') || document.body).innerText); assert.ok(!/Products & pricing|Downloads|Website listing/.test(nav), nav.match(/Products & pricing|Downloads|Website listing/));
+      await p.goto(BASE + '/hq/?demo#/prices'); await p.waitForTimeout(1500); assert.ok(/Turned off while Riyeser is rebuilt/.test(await p.evaluate(() => document.body.innerText))); });
+    await check('no script errors', async () => assert.deepEqual(errs, []));
+  } finally { await b.close(); }
+  console.log(failed ? `${failed} FAILED` : 'ALL APPS-OFF TESTS PASSED'); process.exit(failed ? 1 : 0);
+})();

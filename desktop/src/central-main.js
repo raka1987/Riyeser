@@ -153,8 +153,9 @@ function locate(p) {
 }
 // Owner, 3 Dec 2026: Riyeser Link Office is off while it's redesigned. Central doesn't offer it (only a PC that already has
 // it still sees it, so it can be removed), and the first run never installs it. The switch is in central/switches.js.
-const { LINK_OFFICE_ON } = require('./central/switches');
-const offered = (p) => LINK_OFFICE_ON || p.id !== 'linkoffice' || !!locate(p);
+// Owner, 9 Dec 2026: with APPS_ON off (no programs while Riyeser is rebuilt) only what's already on this PC is shown.
+const { LINK_OFFICE_ON, APPS_ON } = require('./central/switches');
+const offered = (p) => !!locate(p) || (APPS_ON && (LINK_OFFICE_ON || p.id !== 'linkoffice'));
 const programList = () => PROGRAMS.filter(offered).map((p) => {
   const exe = locate(p);
   // Not installed: listed under "More Riyeser apps" (As Built can still be opened online from there).
@@ -951,7 +952,7 @@ function registerIpc() {
   handle('central:checklistHide', (hidden) => checklist.setHidden(store, on, !!hidden));
   handle('central:checklistSkip', (id, skip) => checklist.setSkipped(store, id, skip !== false));
   // ---------- first run, "One installer": sign in -> choose programs -> your business -> done ----------
-  const programIds = PROGRAMS.map((p) => p.id).filter((id) => updates.PRODUCTS.some((x) => x.id === id && !x.self));
+  const programIds = APPS_ON ? PROGRAMS.map((p) => p.id).filter((id) => updates.PRODUCTS.some((x) => x.id === id && !x.self)) : [];   // nothing to install while Riyeser is rebuilt
   const installedNow = () => programList().filter((p) => p.status === 'installed').map((p) => p.id);
   const pcPrefs = () => store.get('first-run-pc', {}) || {};
   const soon = (p, ms) => Promise.race([p, new Promise((ok) => setTimeout(() => ok(null), ms))]).catch(() => null);

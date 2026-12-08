@@ -92,7 +92,9 @@
   ];
   const PAGES = GROUPS.flatMap(([gk, gt, gi, items]) => items.map((p) => ({ ...p, group: gk, groupT: gt, icon: gi })));
   const page = (k) => PAGES.find((p) => p.k === k);
-  const visible = (p) => !(p.demoOnly && !X.DEMO);
+  // Owner, 9 Dec 2026: no programs while Riyeser is rebuilt, so the Products workspace is hidden (hq.js APPS_ON).
+  const APPS_ON = globalThis.__RIYESER_APPS_ON === true;
+  const visible = (p) => !(p.demoOnly && !X.DEMO) && (APPS_ON || p.group !== 'products');
   // FIX-08: pages that aren't built yet stay out of the menu and search unless someone asks to see the plan.
   const showPlans = () => store.get('hq.v2.plans') === '1';
   const listed = (p) => visible(p) && allowed(p) && (p.kind !== 'plan' || showPlans());
@@ -237,6 +239,7 @@
     const a = m.querySelector('#again'); if (a) a.onclick = route;
   }
   function denied(p) {
+    if (!APPS_ON && (p.group === 'products' || ['prices', 'downloads'].includes(p.k))) return main(`${head(p.t, '')}${stateBox('plan', 'Turned off while Riyeser is rebuilt', 'Programs, prices and downloads are off for now (owner, 9 Dec 2026). Customer records, licences and payments are still under Customers and Finance.')}`);
     main(`${head(p.t, '')}${stateBox('denied', 'You don’t have access to this page', `Your HQ role (${esc(X.roleName(X.S.me.role))}) doesn’t include ${esc(p.kind === 'old' ? 'this page' : (p.perm || []).map(roleSays).join(' or '))}. An HQ owner can change permissions in <b>HQ team</b>. The database checks this too, so hiding the menu item isn’t the only lock.`)}`);
   }
   function notBuilt(p) {

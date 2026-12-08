@@ -1,6 +1,7 @@
 // Applications → On this PC (owner, 7 Dec 2026: "in Central you cannot even delete an application"): each installed
 // program has Repair and Uninstall… right there, a program not on this PC has Install, and Riyeser Central itself has
 // none. The buttons call the same code as the home screen's ⋯ menu (tileAction / installApp in central.js).
+globalThis.__RIYESER_APPS_ON = true;   // these test Applications, Billing and Shops, which are off for customers while Riyeser is rebuilt
 const { test } = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');

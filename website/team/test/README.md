@@ -1,5 +1,9 @@
 # Riyeser Link tests (formerly Riyeser Team)
 
+- **Apps and Link Chat are off for customers while Riyeser is rebuilt (owner, 9 Dec 2026).** `apps-off-test.js` checks
+  what customers see now. The UI tests of the old screens (chat, the Apps home, billing, shops) switch them back on with
+  `apps-on.js`: `appsOn(await chromium.launch())`, together with calls-on.js where needed: `callsOn(appsOn(browser))`.
+
 - `rules-test.sql`: the database rules (each business only sees its own team, direct messages are private,
   only your own messages can be edited, wrong invite codes are refused, signed-out visitors see nothing).
   Run on an empty PostgreSQL 16 database: `supabase-stub.sql` (a stand-in for Supabase's sign-in), then

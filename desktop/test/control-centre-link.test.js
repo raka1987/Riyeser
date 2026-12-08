@@ -4,6 +4,7 @@
 //   Shops → Requests and Needs you: each waiting PC, who asked from which program, the branch, what it will be and the
 //   matching number; Accept shows the same number; Decline needs a reason; Central asks Riyeser online with the right
 //   words for this business only. Made-up data only (Sample Trading Co).
+globalThis.__RIYESER_APPS_ON = true;   // these test Applications, Billing and Shops, which are off for customers while Riyeser is rebuilt
 const { test } = require('node:test');
 const assert = require('node:assert');
 const path = require('path');
