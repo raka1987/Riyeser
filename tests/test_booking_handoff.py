@@ -1,3 +1,4 @@
+import pytest
 """Convert to Sale from Riyeser Bookings on this PC (handover BK-06 / BK-07): the From Bookings tab in POS and Invoices
 opens a real draft (a held sale on the till, or a quote) with the customer chosen, reports its number, then the finished
 sale's or issued invoice's own number (billed), payment, closing without billing, or voiding. Pressing Open twice makes
@@ -9,6 +10,8 @@ from werkzeug.security import generate_password_hash
 
 from riyeser import create_app, booking_handoff as bh
 from riyeser.db import get_db, init_db
+
+pytestmark = pytest.mark.usefixtures("bookings_in_other_programs")   # booking screens in other programs: see conftest
 
 C1 = "11111111-aaaa-4bbb-8ccc-000000000001"
 C2 = "11111111-aaaa-4bbb-8ccc-000000000002"

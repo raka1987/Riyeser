@@ -1,0 +1,59 @@
+{% extends "base.html" %}{% block title %}{{ po.number if po else 'New purchase order' }}{% endblock %}
+{% block content %}
+<style>
+.pe-lines td{vertical-align:top}.pe-lines select{min-width:220px}.pe-lines input.q{width:90px;text-align:right}.pe-lines input.c{width:110px;text-align:right}
+.pe-tot{display:flex;justify-content:flex-end;gap:24px;font-size:15px;margin:10px 4px}.pe-tot b{font-size:18px}
+@media (max-width:760px){.pe-lines table,.pe-lines tbody,.pe-lines tr,.pe-lines td{display:block;width:100%}.pe-lines tr.hd{display:none}.pe-lines tr{border-bottom:1px solid var(--line);padding:10px}.pe-lines td{border:0;padding:3px 0}.pe-lines select{min-width:0;width:100%}}
+</style>
+<div class="head"><div><h1>{{ ('Change ' ~ po.number) if po else 'New purchase order' }}</h1>
+<p class="sub">Choose the supplier and what you're ordering. Save it as a draft, or as ordered once it's gone to the supplier.</p></div>
+<div class="actions"><a class="btn" href="{{ url_for('pos.purchase_view', doc_id=po.id) if po else url_for('pos.purchases') }}">Back</a></div></div>
+<form method="post" id="pe-form">
+<div class="card"><div class="fields">
+<div><label for="pe-sup">Supplier</label><select id="pe-sup" name="supplier_id" required><option value="">Choose…</option>{% for s in suppliers %}<option value="{{ s.id }}"{{ ' selected' if (po and po.contact_id == s.id) or (not po and pre_sup == s.id) }}>{{ s.name }}</option>{% endfor %}</select>
+<small><a href="{{ url_for('contacts.edit', kind='supplier') }}">Add a supplier</a></small></div>
+<div><label for="pe-date">Order date</label><input type="date" id="pe-date" name="date" value="{{ po.date if po else today }}" required></div>
+<div><label for="pe-exp">Expected by</label><input type="date" id="pe-exp" name="expected_date" value="{{ po.expected_date or '' if po else '' }}"></div>
+{% if not po %}<div><label for="pe-num">Number</label><input id="pe-num" name="number" placeholder="Next number (leave blank)"></div>{% endif %}
+<div><label for="pe-ref">Reference</label><input id="pe-ref" name="reference" value="{{ po.reference or '' if po else '' }}" placeholder="Optional, e.g. the supplier's quote"></div>
+<label class="check"><input type="checkbox" name="tax_inclusive" value="1"{{ ' checked' if po and po.tax_inclusive }}> Costs include {{ tl.tax }}</label>
+</div></div>
+<div class="tbl pe-lines"><table id="pe-tbl">
+<tr class="hd"><th>Product</th><th class="n">Qty</th><th class="n">Unit cost</th><th>{{ tl.tax }}</th><th class="n">Line</th><th></th></tr>
+{% set rows = lines|list if lines else [None] %}
+{% for l in rows %}<tr class="pe-row">
+<td><select name="item_id" aria-label="Product"><option value="">Choose a product…</option>{% for p in products %}<option value="{{ p.id }}" data-cost="{{ p.buy_price|cents }}" data-tax="{{ p.purchase_tax_code_id or '' }}"{{ ' selected' if l and l.item_id == p.id }}>{{ p.name }}{% if p.sku %} ({{ p.sku }}){% endif %}{% if p.is_inventoried %} · {{ '%g'|format(p.qty_on_hand) }} on hand{% endif %}</option>{% endfor %}</select></td>
+<td class="n"><input class="q" name="qty" inputmode="decimal" value="{{ '%g'|format(l.qty) if l else '' }}" aria-label="Quantity"></td>
+<td class="n"><input class="c" name="cost" inputmode="decimal" value="{{ l.unit_price|cents if l else '' }}" aria-label="Unit cost"></td>
+<td><select name="tax_code_id" aria-label="{{ tl.tax }} code"><option value="">Product's code</option>{% for t in tax_codes %}<option value="{{ t.id }}" data-rate="{{ t.rate }}"{{ ' selected' if l and l.tax_code_id == t.id }}>{{ t.code }}</option>{% endfor %}</select></td>
+<td class="n pe-line">–</td>
+<td><button type="button" class="btn sm pe-del" aria-label="Remove this line">Remove</button></td></tr>{% endfor %}
+</table></div>
+<p><button type="button" class="btn" id="pe-add">+ Add another product</button></p>
+<div class="pe-tot"><span>Subtotal <span id="pe-sub">–</span></span><span>{{ tl.tax }} <span id="pe-gst">–</span></span><span>Total <b id="pe-total">–</b></span></div>
+<div class="card"><label for="pe-notes">Notes for the supplier</label><textarea id="pe-notes" name="notes" rows="2" placeholder="Delivery instructions, anything else">{{ po.notes or '' if po else '' }}</textarea></div>
+<p class="actions"><button class="btn" name="action" value="draft">Save as draft</button> <button class="btn pri" name="action" value="ordered">Save as ordered</button></p>
+<p class="muted" style="font-size:13px">The total here is a guide: it's worked out again when you save.</p>
+</form>
+<script>
+(function(){
+  const tbl=document.getElementById('pe-tbl'),f=document.getElementById('pe-form');
+  const num=v=>{const n=parseFloat(String(v||'').replace(/[,$\s]/g,''));return isNaN(n)?0:n;};
+  const money=n=>'$'+n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g,',');
+  function rateOf(tr){const t=tr.querySelector('[name=tax_code_id]'),o=t.selectedOptions[0];let r=o&&o.dataset.rate;
+    if(!t.value){const p=tr.querySelector('[name=item_id]').selectedOptions[0],id=p&&p.dataset.tax;const m=id&&t.querySelector('option[value="'+id+'"]');r=m?m.dataset.rate:0;}return num(r)/(num(r)>1?100:1);}
+  function sums(){let sub=0,gst=0;const inc=f.tax_inclusive.checked;
+    tbl.querySelectorAll('.pe-row').forEach(tr=>{const q=num(tr.querySelector('.q').value),c=num(tr.querySelector('.c').value),r=rateOf(tr);
+      let line=q*c,net=inc?line/(1+r):line,tax=inc?line-net:line*r;sub+=net;gst+=tax;tr.querySelector('.pe-line').textContent=line?money(line):'–';});
+    document.getElementById('pe-sub').textContent=money(sub);document.getElementById('pe-gst').textContent=money(gst);document.getElementById('pe-total').textContent=money(sub+gst);}
+  tbl.addEventListener('change',e=>{if(e.target.name==='item_id'){const tr=e.target.closest('tr'),o=e.target.selectedOptions[0],c=tr.querySelector('.c');
+      if(o&&o.dataset.cost&&!c.value)c.value=o.dataset.cost;if(!tr.querySelector('.q').value)tr.querySelector('.q').value='1';}sums();});
+  tbl.addEventListener('input',sums);f.tax_inclusive.addEventListener('change',sums);
+  tbl.addEventListener('click',e=>{const b=e.target.closest('.pe-del');if(!b)return;const rows=tbl.querySelectorAll('.pe-row');
+    if(rows.length>1)b.closest('tr').remove();else b.closest('tr').querySelectorAll('input,select').forEach(x=>x.value='');sums();});
+  document.getElementById('pe-add').onclick=()=>{const rows=tbl.querySelectorAll('.pe-row'),n=rows[rows.length-1].cloneNode(true);
+    n.querySelectorAll('input,select').forEach(x=>x.value='');n.querySelector('.pe-line').textContent='–';rows[rows.length-1].after(n);n.querySelector('select').focus();};
+  sums();
+})();
+</script>
+{% endblock %}

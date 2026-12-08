@@ -51,7 +51,8 @@ def pos_can_see_reports():
 def _guard():
     if not can_see_reports():
         flash("Sales reports are for administrators.", "error")
-        return redirect(url_for("pos.register"))
+        from .. import _pos_home   # back-office people stay in the back office (owner, 9 Dec 2026); cashiers: the till
+        return redirect(url_for(_pos_home()))
     return None
 
 
@@ -875,3 +876,4 @@ def _send_soon(app, path):
 
 from . import pos_insights  # noqa: E402,F401  2.13.0: detailed reports and the Today screen's drill-through
 from . import pos_sales_report  # noqa: E402,F401  8 Dec 2026: the back-office Sales report and the Promotions report
+from . import pos_more_reports  # noqa: E402,F401  9 Dec 2026: Trends, Product performance and Stock value

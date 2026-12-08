@@ -76,7 +76,8 @@ def test_low_stock_suggests_quantities_and_suppliers(app, client):
     assert rows["G1"]["suggested"] == 7                        # no "up to": twice the reorder level (8) less 1 on hand
     assert rows["G1"]["order_supplier"] == ids["sup_b"] and not rows["G1"]["preferred"]  # last bought from
     page = client.get("/inventory/low-stock").get_data(as_text=True)
-    assert "Low stock" in page and "Widget" in page and "Gadget" in page and "Plenty" not in page
+    rows_html = page[page.find("<table"):page.rfind("</table>")]   # the report itself (the product picker lists all)
+    assert "Low stock" in page and "Widget" in rows_html and "Gadget" in rows_html and "Plenty" not in rows_html
     assert "Order these" in page and "Last bought from" in page
     assert "Low stock" in client.get("/inventory/").get_data(as_text=True)  # in the menu
 
@@ -222,7 +223,7 @@ def test_till_warns_managers_about_low_stock_without_blocking(tmp_path, monkeypa
     assert d["ok"] and d["low_stock"] == ["Coffee (2 left)"]
     assert "1 item is low on stock" in c.get("/pos/").get_data(as_text=True)
     assert c.get("/inventory/low-stock").status_code == 200            # part of Riyeser POS
-    assert "Order these" not in c.get("/inventory/low-stock").get_data(as_text=True)  # ordering is Accounting's
+    assert "Order these" in c.get("/inventory/low-stock").get_data(as_text=True)  # POS has Purchases now (9 Dec 2026)
     # a cashier (not a manager) sells on without the warning
     c.post("/users/save", data={"username": "cash", "password": "pw-staff1", "preset": "sales"})
     cashier = app.test_client()
@@ -345,6 +346,7 @@ def test_online_acceptance_can_be_recorded(app, client):
     assert "Online" in client.get(f"/document/{q}").get_data(as_text=True)
 
 
+@pytest.mark.usefixtures("bookings_in_other_programs")
 def test_accepted_quote_becomes_a_booking_job_and_its_invoice_has_the_quote_lines(app, client):
     ids = setup_stock(app)
     _quote(client, ids["cust"], ids["widget"])

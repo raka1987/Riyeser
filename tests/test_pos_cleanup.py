@@ -75,6 +75,7 @@ def _set(app, **kw):
 
 
 # ---------------------------------------------------------------- the till's From Bookings list
+@pytest.mark.usefixtures("bookings_in_other_programs")
 def test_till_lists_todays_bookings(tmp_path, monkeypatch):
     app = _app(tmp_path, monkeypatch)
     _seed_bookings(app)
@@ -89,6 +90,7 @@ def test_till_lists_todays_bookings(tmp_path, monkeypatch):
                    ("11:00", "Tom Reid", "Women's cut", "Ana", False)]   # not tomorrow's, not the cancelled one
 
 
+@pytest.mark.usefixtures("bookings_in_other_programs")
 def test_check_in_marks_the_booking(tmp_path, monkeypatch):
     app = _app(tmp_path, monkeypatch)
     _seed_bookings(app)
@@ -101,6 +103,7 @@ def test_check_in_marks_the_booking(tmp_path, monkeypatch):
     assert here["b2"] is True
 
 
+@pytest.mark.usefixtures("bookings_in_other_programs")
 def test_start_sale_puts_service_and_customer_on_the_sale(tmp_path, monkeypatch):
     app = _app(tmp_path, monkeypatch)
     _seed_bookings(app)
@@ -122,6 +125,7 @@ def test_start_sale_puts_service_and_customer_on_the_sale(tmp_path, monkeypatch)
     assert any(x["id"] == d["order_id"] for x in held)    # the till opens it from its own held sales
 
 
+@pytest.mark.usefixtures("bookings_in_other_programs")
 def test_start_sale_refuses_a_billed_booking(tmp_path, monkeypatch):
     app = _app(tmp_path, monkeypatch)
     _seed_bookings(app)
@@ -134,6 +138,7 @@ def test_start_sale_refuses_a_billed_booking(tmp_path, monkeypatch):
     assert c.post("/from-bookings/till/start-sale", json={"id": "nope"}).get_json()["ok"] is False
 
 
+@pytest.mark.usefixtures("bookings_in_other_programs")
 @pytest.mark.parametrize("off", [{"till_bookings_on": 0}, {"bookings_on": 0}])
 def test_switching_off_hides_the_till_list(tmp_path, monkeypatch, off):
     app = _app(tmp_path, monkeypatch)
@@ -154,6 +159,7 @@ def test_switching_off_hides_the_till_list(tmp_path, monkeypatch, off):
 
 
 # ---------------------------------------------------------------- Settings
+@pytest.mark.usefixtures("bookings_in_other_programs")
 def test_settings_page_matches_the_mock_up(tmp_path, monkeypatch):
     app = _app(tmp_path, monkeypatch)
     c = _login(app)
@@ -165,6 +171,7 @@ def test_settings_page_matches_the_mock_up(tmp_path, monkeypatch):
     assert 'name="bookings_on" value="1" aria-label="Bookings" checked' in page
 
 
+@pytest.mark.usefixtures("bookings_in_other_programs")
 def test_settings_switches_save(tmp_path, monkeypatch):
     app = _app(tmp_path, monkeypatch)
     c = _login(app)
@@ -190,6 +197,7 @@ def test_cashier_cannot_change_settings_or_start_again(tmp_path, monkeypatch):
     assert "Start Harbour Café again" not in page
 
 
+@pytest.mark.usefixtures("bookings_in_other_programs")
 def test_bookings_off_hides_it_everywhere(tmp_path, monkeypatch):
     app = _app(tmp_path, monkeypatch)
     _set(app, bookings_on=0)
@@ -200,6 +208,7 @@ def test_bookings_off_hides_it_everywhere(tmp_path, monkeypatch):
     assert r.status_code == 200 and "Bookings is turned off" in r.get_data(as_text=True) and "Turn it on in Settings" in r.get_data(as_text=True)
 
 
+@pytest.mark.usefixtures("bookings_in_other_programs")
 def test_bookings_label_and_no_companies_in_pos(tmp_path, monkeypatch):
     app = _app(tmp_path, monkeypatch)
     c = _login(app)
@@ -239,6 +248,7 @@ def test_start_again_comes_back_to_settings(tmp_path, monkeypatch):
     assert r.status_code in (302, 303) and r.headers["Location"].endswith("/settings/general#start-again")
 
 
+@pytest.mark.usefixtures("bookings_in_other_programs")
 def test_start_sale_finds_the_product_by_the_service_name(tmp_path, monkeypatch):
     """A service with no product linked: the product sold under the same name goes on the sale."""
     app = _app(tmp_path, monkeypatch)
@@ -255,6 +265,7 @@ def test_start_sale_finds_the_product_by_the_service_name(tmp_path, monkeypatch)
         assert [db.execute("SELECT sku FROM items WHERE id=?", (x["item_id"],)).fetchone()[0] for x in lines] == ["CUT-M"]
 
 
+@pytest.mark.usefixtures("bookings_in_other_programs")
 @pytest.mark.parametrize("edition", ["plus", "invoices"])
 def test_other_programs_link_to_general_settings(tmp_path, monkeypatch, edition):
     """Bookings on/off is in General settings, so every program's Setup menu links to it (not only POS)."""

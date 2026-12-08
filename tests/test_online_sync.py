@@ -187,6 +187,7 @@ def test_booking_conflicts_are_turned_down_with_a_reason(app):
     assert one(app, "SELECT COUNT(*) FROM online_inbox WHERE status='rejected'") == 7
 
 
+@pytest.mark.usefixtures("bookings_in_other_programs")
 def test_confirming_in_bookings_tells_the_website(app, client):
     r = file(app, item("booking", booking(next_local(10))))
     bid = one(app, "SELECT id FROM bookings")

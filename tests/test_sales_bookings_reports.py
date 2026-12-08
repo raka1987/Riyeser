@@ -1,3 +1,4 @@
+import pytest
 """The back-office Sales report ("Today's sales"), the Promotions report and the Bookings report (owner, 8 Dec 2026:
 "Today's sales opens POS again, not showing in backend. A detailed quick report should be able to click and download";
 "give me a detail report with graphs and/or calendar ... customizable"; "how are promotions monitored in reports").
@@ -216,6 +217,8 @@ def salon(s):
     return dict(ana=ana, ben=ben, cut=cut, col=col, ids=ids, other=other)
 
 
+@pytest.mark.usefixtures("bookings_in_other_programs")
+@pytest.mark.usefixtures("bookings_in_other_programs")   # Bookings left POS on 9 Dec 2026
 def test_the_bookings_report_opens_in_pos_with_its_calendar_and_figures(shop):
     s, c = shop, shop["admin"]
     salon(s)
@@ -246,6 +249,7 @@ def test_the_bookings_report_opens_in_pos_with_its_calendar_and_figures(shop):
     assert {r["name"]: r["count"] for r in sm["by_staff"]} == {"Ana": 2, "Ben": 0}
 
 
+@pytest.mark.usefixtures("bookings_in_other_programs")   # Bookings left POS on 9 Dec 2026
 def test_bookings_report_filters_downloads_and_customise(shop):
     s, c = shop, shop["admin"]
     x = salon(s)

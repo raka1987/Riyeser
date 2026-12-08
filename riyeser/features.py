@@ -5,12 +5,17 @@
   (the Bookings program itself) always has it.
 - Show today's bookings on the till: the till's From Bookings tab lists today's bookings on the till itself, with
   Check in and Start sale (company.till_bookings_on, on by default). Needs Bookings on.
+- Bookings in POS, Invoices and Accounting: removed (owner, 9 Dec 2026: "remove bookings completely … like we are
+  starting a whole new build"). BOOKINGS_IN_OTHER_PROGRAMS = False hides every Bookings menu, tile, card, till tab,
+  report and setting in those programs, and their Bookings addresses say "Bookings are in Riyeser Bookings". Riyeser
+  Bookings itself is unchanged, and no booking is deleted. Setting it to True brings back the per-business switch above.
 - Online orders & bookings (what a website sent): off for everyone until it's redesigned. ONLINE_ORDERS_ON = True
   brings it all back. Online connections (sync, branches, Link to a shop) are not part of this and stay.
 """
 from flask import g
 
 ONLINE_ORDERS_ON = False
+BOOKINGS_IN_OTHER_PROGRAMS = False
 ONLINE_ORDERS_ENDPOINTS = {"online.index", "online.view", "online.convert", "online.seen"}
 
 # Bookings' screens: the calendar and lists, the Bookings window, and making a sale from a booking ("From Bookings")
@@ -31,6 +36,9 @@ def bookings_on():
     from .edition import is_bookings_app
     if is_bookings_app():
         return True
+    from .edition import is_estimate_app
+    if not BOOKINGS_IN_OTHER_PROGRAMS and not is_estimate_app():   # Riyeser Estimate keeps its own rules
+        return False
     return _flag("bookings_on")
 
 
@@ -50,5 +58,11 @@ def off(endpoint):
     if not ONLINE_ORDERS_ON and endpoint in ONLINE_ORDERS_ENDPOINTS:
         return "online_orders"
     if is_bookings_endpoint(endpoint) and not bookings_on():
-        return "bookings"
+        return "bookings" if BOOKINGS_IN_OTHER_PROGRAMS else "bookings_elsewhere"
     return None
+
+
+def bookings_switch_shown():
+    """Settings → General settings shows the Bookings switches only while Bookings can be in this program."""
+    from .edition import is_bookings_app
+    return BOOKINGS_IN_OTHER_PROGRAMS and not is_bookings_app()

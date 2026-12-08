@@ -5,6 +5,8 @@ from riyeser import create_app
 from riyeser.db import init_db
 from riyeser.views import links
 
+pytestmark = pytest.mark.usefixtures("bookings_in_other_programs")   # booking screens in other programs: see conftest
+
 
 def _client(tmp_path):
     app = create_app({"TESTING": True, "DATABASE": str(tmp_path / "c.db"), "LOCAL_RESET": True})

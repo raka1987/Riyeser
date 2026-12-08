@@ -62,7 +62,8 @@ const total=()=>rt?rt.lines.reduce((a,l)=>a+Math.round(l.q*l.each),0):0;
 async function open(sid,o){opts=o||{};let d;
   try{d=await (await fetch(BASE+'sale/'+sid+'/lines')).json();}catch(e){toast('Riyeser isn’t answering. Try again.');return;}
   if(d.voided){toast('Receipt '+d.number+' was voided, so there’s nothing to refund.');return;}
-  rt={sid,num:d.number,method:d.method,lines:d.lines.map(l=>({...l,q:0,faulty:false}))};
+  rt={sid,num:d.number,method:d.method,lines:d.lines.map(l=>({...l,q:0,faulty:false})),
+    ref:'rf-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10)};  // one refund, sent once even if Refund is pressed twice
   if(!rt.lines.some(l=>l.left>0)){toast('Everything on receipt '+d.number+' has already been refunded.');rt=null;return;}
   draw();show('#mRet',true);}
 async function find(code,o,quiet){opts=o||opts||{};const q=String(code||'').replace(/\s+/g,'').toUpperCase();
@@ -85,7 +86,7 @@ async function send(body){const r=await fetch(BASE+'sale/'+rt.sid+'/refund',{met
   return r.json().catch(()=>({ok:false,error:'Something went wrong.'}));}
 async function doRefund(){const amt=total(),till=tillId(),RT=window.RiyeserTerminal,{lines,restock}=picked();
   let a;try{a=await requestApproval({action:'refund',ref:rt.sid,amount:amt,what:'Refund from '+rt.num,detail:'Paid back by '+(rt.method==='cash'?'cash':'card')+faultyNote(),amountLabel:fmt(amt),verb:'Approve refund'});}catch(e){return;}
-  const body={lines,restock,method:rt.method,approval_id:a.approval_id,reason:a.reason,till_id:till};
+  const body={lines,restock,method:rt.method,approval_id:a.approval_id,reason:a.reason,till_id:till,refund_ref:rt.ref};
   if(rt.method==='card'&&RT&&RT.linked(till)){  // the money goes back through the card machine first
     const pv=await send({...body,preview:true});if(!pv.ok){$('#rtErr').textContent=pv.error;return;}
     show('#mRet',false);

@@ -1575,7 +1575,7 @@ def sale():
         if oid:
             db.execute("UPDATE pos_orders SET status='paid', sale_id=?, updated_at=datetime('now','localtime')"
                        " WHERE id=? AND status='open'", (sid, oid))
-        audit(db, "pos_sale", f"#{sid} {method}")
+        audit(db, "pos_sale", f"#{sid} {number} {method} {total / 100:.2f}", "sale", sid)
         from .. import multishop
         multishop.on_sale(db, sid)   # multi-shop: its event, in this same transaction (nothing when not a shop file)
         db.commit()
@@ -1796,7 +1796,26 @@ def sales():
 @bp.route("/sales/all")
 def sales_history():
     """Every POS sale, across days: sort by date, receipt, customer, total; filter by year, period, how paid."""
+    return render_template("pos/sales_all.html", **_sales_list(get_db()))
+
+
+@bp.route("/sales/list")
+def sales_office():
+    """All sales in the back office (owner, 9 Dec 2026: "i want to review reports in backend. i should only go to pos if
+    i select open pos"): the same list, filters and totals as the till's All sales, in the back office's layout."""
+    return render_template("pos/sales_office.html", **_sales_list(get_db()))
+
+
+@bp.route("/receipt/<int:sid>/office")
+def receipt_office(sid):
+    """One sale's receipt in the back office: the printed receipt, Print, and back to All sales."""
     db = get_db()
+    s = _sale(db, sid)
+    refunded = db.execute("SELECT COALESCE(SUM(amount),0) FROM pos_refunds WHERE sale_id=?", (sid,)).fetchone()[0]
+    return render_template("pos/receipt_office.html", s=s, refunded=refunded)
+
+
+def _sales_list(db):
     from ..listing import ListSpec, Col, Choice, from_request
     tills = _tills(db)
     choices = [Choice("method", "Paid by", list(METHOD_LABELS.items())),
@@ -1817,9 +1836,8 @@ def sales_history():
                          " FROM pos_sales p JOIN documents d ON d.id=p.document_id JOIN contacts c ON c.id=d.contact_id"
                          " LEFT JOIN pos_tills t ON t.id=p.till_id",
                      sums=("CASE WHEN voided=0 THEN total - refunded ELSE 0 END",))
-    return render_template("pos/sales_all.html", rows=rows, lst=lst, labels=METHOD_LABELS, tills=tills,
-                           card_payments=card_ctx(db), **approval_ctx(db),
-                           net=lst.sums["CASE WHEN voided=0 THEN total - refunded ELSE 0 END"])
+    return dict(rows=rows, lst=lst, labels=METHOD_LABELS, tills=tills, card_payments=card_ctx(db), **approval_ctx(db),
+                net=lst.sums["CASE WHEN voided=0 THEN total - refunded ELSE 0 END"])
 
 
 @bp.route("/sale/<int:sid>/void", methods=["POST"])
@@ -1847,7 +1865,7 @@ def void(sid):
     void_document(db, s["document_id"])
     db.execute("UPDATE pos_sales SET voided=1, void_reason=?, voided_at=?, voided_by=? WHERE id=?",
                (reason, _now(), g.user["id"], sid))
-    audit(db, "pos_void", f"#{sid} {s['number']} by {g.user['username']}: {reason}")
+    audit(db, "pos_void", f"#{sid} {s['number']} by {g.user['username']}: {reason}", "sale", sid)
     from .. import multishop
     multishop.on_void(db, sid)
     flash(f"Sale {s['number']} voided: stock returned and the takings reversed.", "ok")
@@ -1887,8 +1905,17 @@ def refund(sid):
     db = get_db()
     d = request.get_json(silent=True) or {}
     till = opt_int(d.get("till_id"))
+    ref = str(d.get("refund_ref") or "").strip()[:64] or None
     try:
         write_txn(db)  # Refund pressed twice at once: the second waits, then sees what is left to refund
+        if ref and not d.get("preview"):
+            # the same refund sent again (double tap, lost reply): never recorded twice (9 Dec 2026)
+            done = db.execute("SELECT * FROM pos_refunds WHERE refund_ref=? AND sale_id=?", (ref, sid)).fetchone()
+            if done:
+                db.rollback()
+                return jsonify(ok=True, refund_id=done["id"], amount=done["amount"], drawer_opened=False,
+                               drawer_error=None, written_off=json.loads(done["written_off"] or "{}"), voucher=None,
+                               voucher_url=None, repeat=True)
         s = _sale(db, sid)
         method = d.get("method") if d.get("method") in REFUND_METHODS else \
             s["method"] if s["method"] in METHODS else "card"
@@ -2010,11 +2037,12 @@ def refund_lines(db, s, d, method, till, exchange=False):
                 db.execute("INSERT INTO journal_lines (entry_id, account_id, debit, credit, memo) VALUES"
                            " (?,?,?,?,?)", (eid, acct, dr, cr, f"Refund stock {item['sku']}"))
     shift = open_shift(db, till) if till else None
+    ref = None if exchange else (str(d.get("refund_ref") or "").strip()[:64] or None)   # safe refunds (9 Dec 2026)
     rid = db.execute("INSERT INTO pos_refunds (sale_id, entry_id, method, amount, tax, lines, reason, user_id,"
-                     " approval_id, shift_id, written_off) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                     " approval_id, shift_id, written_off, refund_ref) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                      (sid, eid, method, total, tax, json.dumps({str(k): v for k, v in want.items()}), reason,
                       g.user["id"], appr, shift["id"] if shift else None,
-                      json.dumps(written_off) if written_off else None)).lastrowid
+                      json.dumps(written_off) if written_off else None, ref)).lastrowid
     from ..biz_time import restamp
     restamp(db, "pos_refunds", rid)
     if txn_id:
@@ -2028,7 +2056,7 @@ def refund_lines(db, s, d, method, till, exchange=False):
         voucher = issue_voucher(db, total, refund_id=rid, note=f"Refund from {s['number']}")
     audit(db, "pos_exchange_return" if exchange else "pos_refund",
           f"{s['number']} {total / 100:.2f} {method}: {reason}" + (f" (faulty, not restocked: {len(written_off)})"
-                                                                     if written_off else ""))
+                                                                     if written_off else ""), "refund", rid)
     from .. import multishop
     multishop.on_refund(db, rid, "refund")
     return dict(refund_id=rid, amount=total, tax=tax, written_off=written_off, voucher=voucher)
@@ -2059,4 +2087,6 @@ from . import pos_cashier  # noqa: E402,F401  who's selling: Till PINs, switch c
 from . import pos_floor  # noqa: E402,F401  tables and areas for restaurants (pos_floor.py)
 from . import pos_promotions  # noqa: E402,F401  the Promotions screen (pos_promotions.py; rules in riyeser/pos_promos.py)
 from . import pos_reports  # noqa: E402,F401  Reports: any dates, tax, products, CSV and email (pos_reports.py)
+from . import pos_admin  # noqa: E402,F401  the audit log in the back office (pos_admin.py; riyeser/admin_safety.py)
 from . import pos_credit  # noqa: E402,F401  store credit and returns without a receipt (pos_credit.py)
+from . import pos_purchases  # noqa: E402,F401  Purchases: purchase orders, receiving and the report (pos_purchases.py)

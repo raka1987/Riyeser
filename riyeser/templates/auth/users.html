@@ -4,7 +4,8 @@
 <style>.central-note{border-left:4px solid var(--accent,#1d4ed8);line-height:1.5}.central-set{margin:10px 0 0;padding:8px 12px;border-radius:8px;background:var(--soft,#eef3ff);font-size:13.5px}
 .central-set.bad{background:#fdecec;color:#9b1c1c}[data-from-central] .presets{display:none}.user-tags{margin-top:6px;display:flex;gap:6px;flex-wrap:wrap}.preset-hint{margin:6px 0 0;max-width:340px;line-height:1.4}
 .preset-field{min-width:240px}</style>
-<div class="head"><div><h1>Users &amp; roles</h1><p class="sub">Choose what each person can see and change. Administrators can do everything, including managing users.</p></div></div>
+<div class="head"><div><h1>Users &amp; roles</h1><p class="sub">Choose what each person can see and change. Administrators can do everything, including managing users.</p></div>
+  <div class="actions"><a class="btn" href="{{ url_for('auth.roles') }}">Roles</a></div></div>
 
 <div class="card perm-key"><b>Access levels:</b>
   <span><i class="lv0"></i>Hidden — not shown at all</span><span><i class="lv1"></i>View — look and print only</span>
@@ -42,7 +43,7 @@
   <div class="perm-wrap" {% if u.role == 'admin' or (C and not C.allowed) %}hidden{% endif %} {% if from_central %}data-from-central{% endif %}>
     <div class="presets"><span class="muted">Quick set:</span>{% for key, (name, _, _) in presets.items() %}<button type="button" class="btn sm" data-preset="{{ key }}">{{ name }}</button>{% endfor %}</div>
     <table class="perm-grid"><tr><th>Area</th>{% for v, name in level_names %}<th class="c">{{ name }}</th>{% endfor %}</tr>
-    {% for a, name, desc in areas %}<tr><td><b>{{ name }}</b><div class="muted small">{{ desc if tl.bas or 'GST/BAS' not in desc else desc.replace('GST/BAS', tl.report if tl.has_tax else 'tax reports') }}</div></td>
+    {% for a, name, desc in areas %}<tr{{ ' hidden' if a == 'bookings' and not bookings_enabled() }}><td><b>{{ name }}</b><div class="muted small">{{ desc if tl.bas or 'GST/BAS' not in desc else desc.replace('GST/BAS', tl.report if tl.has_tax else 'tax reports') }}</div></td>
       {% for v, _ in level_names %}<td class="c"><input type="radio" name="perm_{{ a }}" value="{{ v }}" {{ 'checked' if L[a] == v }} {{ 'disabled' if (u.role == 'viewer' and v > 1) or from_central }} aria-label="{{ name }}: {{ level_names[v][1] }}"></td>{% endfor %}</tr>{% endfor %}
     </table>
   </div>
@@ -73,7 +74,7 @@
     <div class="presets"><span>Access for this person: <b id="newRole">{{ presets[default_preset][0] if default_preset in presets else '' }}</b></span><a href="#" id="newReset" hidden>Reset to <span id="newResetName"></span> standard</a></div>
     <p class="muted small" style="margin:0 0 8px">Starts from the role you chose. Change any area before adding them.</p>
     <table class="perm-grid"><tr><th>Area</th>{% for v, name in level_names %}<th class="c">{{ name }}</th>{% endfor %}</tr>
-    {% for a, name, desc in areas %}<tr><td><b>{{ name }}</b><div class="muted small">{{ desc if tl.bas or 'GST/BAS' not in desc else desc.replace('GST/BAS', tl.report if tl.has_tax else 'tax reports') }}</div></td>
+    {% for a, name, desc in areas %}<tr{{ ' hidden' if a == 'bookings' and not bookings_enabled() }}><td><b>{{ name }}</b><div class="muted small">{{ desc if tl.bas or 'GST/BAS' not in desc else desc.replace('GST/BAS', tl.report if tl.has_tax else 'tax reports') }}</div></td>
       {% for v, _ in level_names %}<td class="c"><input type="radio" name="perm_{{ a }}" value="{{ v }}" aria-label="{{ name }}: {{ level_names[v][1] }}"></td>{% endfor %}</tr>{% endfor %}
     </table>
     <p class="muted small" style="margin:8px 0 0">The till's own rules stay as they are: refunds, voids and “No sale” need a manager's PIN unless the person has Full access to Sales. Only an administrator can change anyone's access.</p>

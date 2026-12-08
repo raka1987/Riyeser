@@ -1,0 +1,25 @@
+{% extends "base.html" %}{% block title %}Purchases report{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Purchases report</h1><p class="sub">Purchase orders dated {{ since }} to {{ until }}. Cancelled orders are left out of the totals.</p></div>
+<div class="actions"><a class="btn" href="{{ url_for('pos.purchases') }}">Purchase orders</a><a class="btn" href="{{ url_for('pos.purchase_report_csv', kind='orders', **{'from': since, 'to': until}) }}">Download CSV</a><button type="button" class="btn" onclick="print()">Print</button></div></div>
+<form class="filters" method="get">
+<div><label for="pr-from">From</label><input type="date" id="pr-from" name="from" value="{{ since }}"></div>
+<div><label for="pr-to">To</label><input type="date" id="pr-to" name="to" value="{{ until }}"></div>
+<button class="btn">Show</button></form>
+<div class="grid g4">
+<div class="card kpi"><div class="lbl">Orders</div><div class="val">{{ r.totals.orders }}</div><div class="note">{{ r.totals.cancelled }} cancelled</div></div>
+<div class="card kpi"><div class="lbl">Ordered (incl. {{ tl.tax }})</div><div class="val">{{ r.totals.amount|money }}</div><div class="note">all orders in the period</div></div>
+<div class="card kpi"><div class="lbl">Received</div><div class="val">{{ r.totals.received|money }}</div><div class="note">bills made by receiving</div></div>
+<div class="card kpi"><div class="lbl">Still open</div><div class="val">{{ (r.by_status.draft.count + r.by_status.ordered.count + r.by_status.part.count) }}</div><div class="note">{{ (r.by_status.draft.amount + r.by_status.ordered.amount + r.by_status.part.amount)|money }}</div></div>
+</div>
+<div class="grid g2">
+<div class="card"><h3>By status</h3><div class="tbl"><table><tr><th>Status</th><th class="n">Orders</th><th class="n">Amount</th></tr>
+{% for k, n in statuses %}<tr><td><span class="badge {{ badge[k] }}">{{ n }}</span></td><td class="n">{{ r.by_status[k].count }}</td><td class="n">{{ r.by_status[k].amount|money }}</td></tr>{% endfor %}</table></div></div>
+<div class="card"><h3>By month <a class="btn sm" style="float:right" href="{{ url_for('pos.purchase_report_csv', kind='months', **{'from': since, 'to': until}) }}">CSV</a></h3><div class="tbl"><table><tr><th>Month</th><th class="n">Orders</th><th class="n">Amount</th></tr>
+{% for m in r.by_month %}<tr><td>{{ m.month }}</td><td class="n">{{ m.orders }}</td><td class="n">{{ m.amount|money }}</td></tr>{% else %}<tr><td colspan="3" class="muted">No orders in this period.</td></tr>{% endfor %}</table></div></div>
+</div>
+<div class="card"><h3>By supplier <a class="btn sm" style="float:right" href="{{ url_for('pos.purchase_report_csv', kind='suppliers', **{'from': since, 'to': until}) }}">CSV</a></h3><div class="tbl"><table><tr><th>Supplier</th><th class="n">Orders</th><th class="n">Still open</th><th class="n">Amount</th></tr>
+{% for s in r.by_supplier %}<tr class="click" data-href="{{ url_for('pos.purchases', supplier=s.id, status='all', **{'from': since, 'to': until}) }}"><td>{{ s.name }}</td><td class="n">{{ s.orders }}</td><td class="n">{{ s.open_orders }}</td><td class="n">{{ s.amount|money }}</td></tr>{% else %}<tr><td colspan="4" class="muted">No orders in this period.</td></tr>{% endfor %}</table></div></div>
+<div class="card"><h3>By product <a class="btn sm" style="float:right" href="{{ url_for('pos.purchase_report_csv', kind='products', **{'from': since, 'to': until}) }}">CSV</a></h3><div class="tbl"><table><tr><th>SKU</th><th>Product</th><th class="n">Ordered</th><th class="n">Received</th><th class="n">Amount</th></tr>
+{% for p in r.by_product %}<tr><td>{{ p.sku }}</td><td>{{ p.name }}</td><td class="n">{{ '%g'|format(p.ordered) }}</td><td class="n">{{ '%g'|format(p.received) }}</td><td class="n">{{ p.amount|money }}</td></tr>{% else %}<tr><td colspan="5" class="muted">No orders in this period.</td></tr>{% endfor %}</table></div></div>
+{% endblock %}

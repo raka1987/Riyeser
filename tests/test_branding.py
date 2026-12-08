@@ -281,6 +281,7 @@ def test_pos_receipt_80_and_58mm(tmp_path, monkeypatch):
     assert mono in r80
 
 
+@pytest.mark.usefixtures("bookings_in_other_programs")
 def test_booking_confirmation_page_and_email(client, app, monkeypatch):
     _upload(client, logo_png())
     with app.app_context():

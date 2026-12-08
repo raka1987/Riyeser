@@ -1,0 +1,14 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Stocktake count sheet</title>
+<style>body{font:13px/1.45 "Segoe UI",system-ui,sans-serif;margin:0;background:#fff;color:#000}.r{max-width:900px;margin:0 auto;padding:24px}
+h1{font-size:22px;margin:0 0 4px}table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border-bottom:1px solid #999;padding:7px 6px;text-align:left}td.n,th.n{text-align:right}
+.box{display:inline-block;width:80px;height:22px;border:1px solid #000;vertical-align:middle}
+.sig{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:40px}.sig div{border-top:1px solid #000;padding-top:4px}
+@media print{.np{display:none}@page{margin:12mm}tr{page-break-inside:avoid}}@media (max-width:600px){.r{padding:14px}th,td{padding:5px 3px;font-size:12px}.box{width:50px}}</style><script src="{{ url_for('static', filename='print_page.js') }}"></script></head>
+<body data-home="{{ url_for('inventory.count') }}" onload="setTimeout(()=>window.print(),300)"><div class="r">
+<h1>Stocktake count sheet</h1><div>{{ company.name }}{% if loc_name %} · {{ loc_name }}{% endif %}{% if picked %} · {{ picked|join(', ') }}{% endif %} · count #{{ st.id }}, started {{ st.started_at[:16] }}</div>
+<div style="margin-top:4px">Write what you count in the box. Sales can carry on: "On hand" is what was there when the count started.</div>
+<table><tr><th>SKU</th><th>Product</th><th>Category</th><th class="n">On hand</th><th class="n">Counted</th></tr>
+{% for i in items %}<tr><td>{{ i.sku }}</td><td>{{ i.name }}</td><td>{{ i.category or '' }}</td><td class="n">{{ '%g'|format(i.qty_on_hand) }}</td><td class="n">{% if not blank and i.id in counts %}{{ '%g'|format(counts[i.id]) }}{% else %}<span class="box"></span>{% endif %}</td></tr>
+{% else %}<tr><td colspan="5">No products to count.</td></tr>{% endfor %}</table>
+<div class="sig"><div>Counted by (name and signature)</div><div>Date and time</div></div>
+<p class="np" style="margin-top:24px"><button onclick="print()">Print</button> <button onclick="riyeserClose()">Close</button></p></div></body></html>

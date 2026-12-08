@@ -217,7 +217,7 @@ def page(client, url="/online/"):
 def test_never_reported_says_not_set_up_with_a_set_up_button(client):
     h = page(client)
     assert 'data-state="not_setup"' in h and "Online connections aren't set up" in h
-    assert "Connect your website or online shop so bookings and orders come in by themselves." in h
+    assert "Connect your website or online shop so orders come in by themselves." in h
     assert 'id="ol-setup"' in h and "/online/connect" in h
     assert "answered 500" not in h and "dot err" not in h
 

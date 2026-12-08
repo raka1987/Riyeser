@@ -7,7 +7,7 @@ from flask import Flask, g, session, redirect, url_for, request, abort, flash, r
 from . import db as dbmod
 from .db import fmt_money, cents_str, get_db
 
-__version__ = "2.17.0"
+__version__ = "2.18.0"
 
 
 def create_app(test_config=None):
@@ -47,6 +47,8 @@ def create_app(test_config=None):
     app.jinja_env.filters["money_whole"] = lambda c: _countries.format_money(c, dict(_countries.request_money_format(), decimals=0))
     app.jinja_env.globals["money_symbol"] = lambda: _countries.request_money_format()["symbol"]
     app.jinja_env.globals["today"] = lambda: date.today().isoformat()
+    from .admin_safety import idle_lock_minutes as _idle_lock_minutes
+    app.jinja_env.globals["idle_lock_minutes"] = _idle_lock_minutes   # Settings → Security (riyeser/admin_safety.py)
     from .views import refill_data as _refill_data
     app.jinja_env.globals["refill_data"] = _refill_data   # a failed save's form, typed again for them (views/__init__.py)
 
@@ -156,7 +158,7 @@ def create_app(test_config=None):
         if g.user is None and request.endpoint not in public:
             return redirect(url_for("auth.login", next=request.path))
         if g.user is not None and request.method == "POST" and g.user["role"] == "viewer" \
-                and request.endpoint not in ("auth.logout", "auth.login", "auth.login_pin", "auth.forgot", "auth.forgot_email", "auth.forgot_email_reset", "auth.forgot_owner", "auth.forgot_start_fresh", "auth.account_sign_in", "auth.account_code", "auth.account_choose", "auth.account_confirm", "auth.forgot_owner_code", "auth.forgot_owner_reset"):
+                and request.endpoint not in ("auth.logout", "auth.login", "auth.login_pin", "auth.my_password", "auth.screen_unlock", "auth.forgot", "auth.forgot_email", "auth.forgot_email_reset", "auth.forgot_owner", "auth.forgot_start_fresh", "auth.account_sign_in", "auth.account_code", "auth.account_choose", "auth.account_confirm", "auth.forgot_owner_code", "auth.forgot_owner_reset"):
             abort(403)
         if g.user is not None:
             from .views.backups import auto_backup, send_due_email
@@ -453,7 +455,9 @@ def _separate_app_redirect(endpoint):
             return None
         flash("That's part of Riyeser Accounting. Open it in Riyeser Accounting: it uses the same company file.",
               "error")
-        return redirect(url_for("pos.register"))
+        # stay in the back office (owner, 9 Dec 2026: "i should only go to pos if i select open pos"); cashiers, who
+        # work on the till, go back to the till
+        return redirect(url_for(_pos_home()))
     if endpoint.startswith(("bookings.", "bk2.")) and (is_accounting_app() or is_pos_app()):
         return redirect(url_for("core.bookings_app"))
     if is_accounting_app() and endpoint.startswith("pos.") and endpoint != "pos.photo":

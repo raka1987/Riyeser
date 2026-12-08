@@ -8,7 +8,7 @@ supplier (the ordinary purchase order, so it prints, saves as a PDF and emails l
 import math
 from datetime import date, timedelta
 
-from flask import render_template, request, redirect, url_for, flash, g
+from flask import render_template, request, redirect, url_for, flash, g, Response
 
 from ..db import get_db, audit
 from ..ledger import save_document, PostingError
@@ -45,13 +45,21 @@ def suggested_qty(item, coming=0):
     return max(math.ceil(target_level(item) - item["qty_on_hand"] - (coming or 0) - 1e-9), 0)
 
 
-def low_stock(db, limit=None, location_id=None):
+def low_stock(db, limit=None, location_id=None, at_most=None, cats=None, ids=None):
     """Stocked items at or below their reorder level, with what's on order, a suggested order and a supplier.
     With a location: what's at that location, against that location's own levels where it has them (else the
-    item's). Purchase orders arrive at the default location, so "on order" only counts there."""
+    item's). Purchase orders arrive at the default location, so "on order" only counts there.
+    Owner, 9 Dec 2026 ("set a value and pick items or category and it brings up a report"): at_most compares with
+    that number instead of each product's reorder level; cats (lower-case category names, sub-categories already
+    added) and ids (chosen products) narrow the list."""
     from ..locations import levels, location_reorder, default_id
     coming = on_order(db)
-    if location_id:
+    if at_most is not None or cats or ids:
+        rows = _low_custom(db, location_id, at_most, cats, ids)
+        rows = rows[:int(limit)] if limit else rows
+        if location_id and location_id != default_id(db):
+            coming = {}
+    elif location_id:
         here, own = levels(db, location_id), location_reorder(db, location_id)
         if location_id != default_id(db):
             coming = {}
@@ -71,8 +79,32 @@ def low_stock(db, limit=None, location_id=None):
     out = []
     for i in rows:
         sup = i["supplier_id"] or last_supplier(db, i["id"])
-        out.append(dict(i, on_order=coming.get(i["id"], 0), suggested=suggested_qty(i, coming.get(i["id"], 0)),
-                        target=target_level(i), order_supplier=sup, preferred=bool(i["supplier_id"])))
+        target = target_level(i)
+        if at_most is not None:   # "at or below 5": order back above it (at least twice the number, as for levels)
+            target = max(target, at_most * 2, at_most + 1)
+        got = coming.get(i["id"], 0)
+        out.append(dict(i, on_order=got, suggested=max(math.ceil(target - i["qty_on_hand"] - (got or 0) - 1e-9), 0),
+                        target=target, order_supplier=sup, preferred=bool(i["supplier_id"])))
+    return out
+
+
+def _low_custom(db, location_id, at_most, cats, ids):
+    from ..locations import levels, location_reorder
+    here = levels(db, location_id) if location_id else None
+    own = location_reorder(db, location_id) if location_id else {}
+    out = []
+    for i in db.execute("SELECT i.*, c.name supplier_name FROM items i LEFT JOIN contacts c ON c.id=i.supplier_id"
+                        " WHERE i.is_inventoried=1 AND i.active=1 ORDER BY i.sku").fetchall():
+        if cats and (i["category"] or "").strip().lower() not in cats and not (ids and i["id"] in ids):
+            continue
+        if ids and not cats and i["id"] not in ids:
+            continue
+        lv, up = own.get(i["id"], (None, None))
+        d = dict(i, qty_on_hand=here.get(i["id"], 0) if here is not None else i["qty_on_hand"],
+                 reorder_level=i["reorder_level"] if lv is None else lv,
+                 reorder_up_to=i["reorder_up_to"] if lv is None and up is None else up)
+        if d["qty_on_hand"] <= (at_most if at_most is not None else d["reorder_level"]):
+            out.append(d)
     return out
 
 
@@ -96,17 +128,44 @@ def low_after_sale(db, item_ids, location_id=None):
 
 
 def _can_order():
+    """Purchase orders from the low stock list: whoever can add purchases; in Riyeser POS (owner, 9 Dec 2026: "with
+    those items we should be able to open to view and order") whoever can change stock."""
     from ..edition import is_pos_app
-    return not is_pos_app() and perms.can("purchases", perms.EDIT)
+    if is_pos_app():
+        return perms.can("stock", perms.EDIT) or perms.can("purchases", perms.EDIT)
+    return perms.can("purchases", perms.EDIT)
+
+
+def report_filters(db, args):
+    """The low stock report's choices: (at_most or None, {lower-case categories incl. sub-categories}, {ids}, shown)."""
+    from .. import categories as CAT
+    at_most = None
+    if args.get("mode") == "value":
+        try:
+            at_most = max(float(str(args.get("upto", "")).replace(",", "")), 0)
+        except ValueError:
+            at_most = None
+    picked = [c for c in args.getlist("c") if c.strip()]
+    cats = set()
+    for c in picked:
+        cats |= CAT.descendants(db, c)
+    ids = {i for i in (opt_int(v) for v in args.getlist("i")) if i}
+    return at_most, cats, ids, dict(mode="value" if at_most is not None else "level", upto=at_most, cats=picked,
+                                     ids=ids)
 
 
 @bp.route("/low-stock")
 def low():
     db = get_db()
     from ..locations import several, stores, store_id
+    from .. import categories as CAT, stock_csv as SC
+    if request.args.get("template"):
+        name, text = SC.template("reorder")
+        return Response(text, mimetype="text/csv", headers={"Content-Disposition": f"attachment; filename={name}"})
     locs = stores(db) if several(db) else []
     loc = store_id(db, opt_int(request.args.get("loc"))) if locs and request.args.get("loc") else None
-    rows = low_stock(db, location_id=loc)
+    at_most, cats, ids, chosen = report_filters(db, request.args)
+    rows = low_stock(db, location_id=loc, at_most=at_most, cats=cats, ids=ids)
     suppliers = db.execute("SELECT id, name FROM contacts WHERE kind='supplier' AND active=1 ORDER BY name").fetchall()
     names = {s["id"]: s["name"] for s in suppliers}
     for r in rows:
@@ -123,10 +182,19 @@ def low():
             Choice("sup", "Supplier", [(str(s["id"]), s["name"]) for s in suppliers] + [("-", "(No supplier)")],
                    test=lambda r, v, t: (not r["order_supplier"]) if v == "-" else str(r["order_supplier"]) == v)]))
     rows = lst.apply(rows)
+    if request.args.get("format") == "csv":
+        return Response(SC.write(SC.LOW_HEAD, SC.low_rows(rows)), mimetype="text/csv",
+                        headers={"Content-Disposition": "attachment; filename=low-stock.csv"})
     from .. import low_stock_alerts as LSA, mailer
     admin = g.user["role"] == "admin"
+    products = db.execute("SELECT id, sku, name, category FROM items WHERE is_inventoried=1 AND active=1"
+                          " ORDER BY name COLLATE NOCASE").fetchall()
+    if request.args.get("format") == "print":
+        return render_template("inventory/low_print.html", rows=rows, chosen=chosen, loc_name=next(
+            (l["name"] for l in locs if l["id"] == loc), None))
     return render_template("inventory/low.html", rows=rows, suppliers=suppliers, can_order=_can_order(), lst=lst,
-                           locations=locs, loc=loc, admin=admin,
+                           locations=locs, loc=loc, admin=admin, chosen=chosen, cat_groups=CAT.groups(db),
+                           products=products,
                            alert=dict(s=LSA.settings(db), admins=LSA.admins(db), log=LSA.log(db),
                                       email_ready=bool(mailer.settings(db))) if admin else None)
 
@@ -235,10 +303,58 @@ def _order():
                             lines, "order")
         made.append((did, db.execute("SELECT number FROM documents WHERE id=?", (did,)).fetchone()[0], c["name"]))
     audit(db, "reorder", ", ".join(n for _, n, _ in made))
+    # POS opens its own Purchases screens (order, email, print, receive); the order sheet stays for printing a batch
     if len(made) == 1:
         flash(f"Purchase order {made[0][1]} made for {made[0][2]}. Check it, then email or print it to the supplier.",
               "ok")
-        return redirect(url_for("documents.view", doc_id=made[0][0]))
+        return redirect(url_for("pos.purchase_view" if _pos() else "documents.view", doc_id=made[0][0]))
     flash(f"{len(made)} purchase orders made: " + ", ".join(f"{n} ({s})" for _, n, s in made)
           + ". Open each one to email or print it to the supplier.", "ok")
-    return redirect(url_for("documents.index", side="purchase", status="order"))
+    return redirect(url_for("pos.purchases") if _pos() else url_for("documents.index", side="purchase", status="order"))
+
+
+def _pos():
+    from ..edition import is_pos_app
+    return is_pos_app()
+
+
+@bp.route("/low-stock/orders")
+def order_sheet():
+    """The purchase orders just made from the low stock list, ready to print (Riyeser POS)."""
+    db = get_db()
+    ids = [i for i in (opt_int(x) for x in (request.args.get("ids") or "").split(",")) if i][:50]
+    docs = []
+    for did in ids:
+        d = db.execute("SELECT d.*, c.name supplier, c.email, c.phone FROM documents d JOIN contacts c ON"
+                       " c.id=d.contact_id WHERE d.id=? AND d.side='purchase'", (did,)).fetchone()
+        if d:
+            lines = db.execute("SELECT l.*, i.sku FROM document_lines l LEFT JOIN items i ON i.id=l.item_id"
+                               " WHERE l.document_id=? ORDER BY l.id", (did,)).fetchall()
+            docs.append((d, lines))
+    return render_template("inventory/order_sheet.html", docs=docs)
+
+
+@bp.route("/low-stock/upload", methods=["GET", "POST"])
+def low_upload():
+    """Reorder levels, "reorder up to" and the preferred supplier for many products from a CSV: preview, then save."""
+    from .. import stock_csv as SC
+    db = get_db()
+    if not perms.can("stock", perms.EDIT):
+        flash("Your user can't change stock settings. Ask an administrator.", "error")
+        return redirect(url_for("inventory.low"))
+    rows, error, text = None, None, ""
+    if request.method == "POST":
+        f = request.files.get("file")
+        text = request.form.get("text") or (f.read().decode("utf-8-sig", "replace") if f and f.filename else "")
+        try:
+            rows = SC.check_reorder(db, text)
+        except ValueError as e:
+            error = str(e)
+        if rows is not None and request.form.get("confirm"):
+            n = SC.apply_reorder(db, rows)
+            audit(db, "reorder_levels_import", f"{n} products")
+            db.commit()
+            flash(f"Reorder levels saved for {n} product{'' if n == 1 else 's'}." if n else
+                  "Nothing to change: every row already matches.", "ok")
+            return redirect(url_for("inventory.low"))
+    return render_template("inventory/low_upload.html", rows=rows, error=error, text=text)

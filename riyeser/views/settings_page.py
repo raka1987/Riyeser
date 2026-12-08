@@ -26,7 +26,7 @@ def general():
         if not perms.can("setup", perms.EDIT):
             flash("Your user can't change settings. Ask an administrator.", "error")
             return redirect(url_for("settings.general"))
-        if request.form.get("what") == "features" and not is_bookings_app():
+        if request.form.get("what") == "features" and features.bookings_switch_shown():
             on = request.form.get("bookings_on") == "1"
             db = get_db()
             was = db.execute("SELECT bookings_on, till_bookings_on FROM company WHERE id=1").fetchone()
@@ -37,6 +37,23 @@ def general():
             audit(db, "settings_features", f"bookings {'on' if on else 'off'}, on the till {'on' if till else 'off'}")
             db.commit()
             flash("Saved. " + ("Bookings is on." if on else "Bookings is off: its screens are hidden and nothing was deleted."), "ok")
+        if request.form.get("what") == "idle_lock":
+            # Inactivity lock (owner, 9 Dec 2026; riyeser/admin_safety.py): off unless chosen. Administrators only.
+            from .. import admin_safety as A
+            if not _admin():
+                flash("Only an administrator can change the inactivity lock.", "error")
+                return redirect(url_for("settings.general") + "#security")
+            try:
+                m = int(request.form.get("idle_lock_minutes") or 0)
+            except ValueError:
+                m = 0
+            m = m if m in A.IDLE_CHOICES else 0
+            db = get_db()
+            db.execute("UPDATE company SET idle_lock_minutes=? WHERE id=1", (m,))
+            audit(db, "settings_idle_lock", f"{m} minutes" if m else "off")
+            db.commit()
+            flash(f"Saved. The screen locks after {m} minutes without use." if m else "Saved. The inactivity lock is off.", "ok")
+            return redirect(url_for("settings.general") + "#security")
         return redirect(url_for("settings.general") + "#features")
     copies = []
     if _admin():
@@ -51,5 +68,10 @@ def general():
         here_name = ""
     here_name = here_name or ((g.get("company") or {}).get("name") if hasattr(g.get("company") or {}, "get") else "") or ""
     return render_template("settings/general.html", is_admin=_admin(), copies=copies, here_name=here_name,
-                           show_bookings=not is_bookings_app(), online_orders_on=features.ONLINE_ORDERS_ON,
-                           can_change=perms.can("setup", perms.EDIT))
+                           show_bookings=features.bookings_switch_shown(), online_orders_on=features.ONLINE_ORDERS_ON,
+                           can_change=perms.can("setup", perms.EDIT), idle_choices=_idle_choices())
+
+
+def _idle_choices():
+    from ..admin_safety import IDLE_CHOICES
+    return [(m, f"After {m} minutes" if m else "Off") for m in IDLE_CHOICES]

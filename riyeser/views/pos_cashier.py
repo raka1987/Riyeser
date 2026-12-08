@@ -29,7 +29,9 @@ BACK_OFFICE = {"pos.setup", "pos.set_mode", "pos.approvals", "pos.hardware", "po
                "pos.kitchen_setup", "pos.tables_setup", "pos.promotions",
                # 2.12.0: the owner's Sales reports and the list of store credit are back office too
                "pos.reports", "pos.reports_csv", "pos.reports_pdf", "pos.reports_send", "pos.reports_email_settings",
-               "pos.credits_list"}
+               "pos.credits_list",
+               # 9 Dec 2026: the audit log (pos_admin.py)
+               "pos.audit", "pos.audit_csv"}
 
 
 def _company_key():

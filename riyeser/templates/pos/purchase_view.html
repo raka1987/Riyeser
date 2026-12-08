@@ -1,0 +1,34 @@
+{% extends "base.html" %}{% block title %}Purchase order {{ po.number }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Purchase order {{ po.number }} <span class="badge {{ badge[po.state] }}">{{ label[po.state] }}</span></h1>
+<p class="sub">{{ po.cname }} · ordered {{ po.date }}{% if po.expected_date %} · expected {{ po.expected_date }}{% endif %}{% if po.reference %} · {{ po.reference }}{% endif %}</p></div>
+<div class="actions"><a class="btn" href="{{ url_for('pos.purchases') }}">All purchase orders</a>
+{% if po.state != 'cancelled' %}<a class="btn" href="{{ url_for('pos.purchase_print', doc_id=po.id, print=1) }}">Print</a><a class="btn" href="{{ url_for('pos.purchase_print', doc_id=po.id, pdf=1) }}">PDF</a>{% endif %}
+{% if can_edit and po.state in ('draft', 'ordered') %}<a class="btn" href="{{ url_for('pos.purchase_edit', doc_id=po.id) }}">Change</a>{% endif %}
+{% if can_edit and po.state in ('ordered', 'part') %}<a class="btn pri" href="{{ url_for('pos.purchase_receive', doc_id=po.id) }}">Receive stock</a>{% endif %}
+{% if can_edit and po.state == 'draft' %}<form method="post" action="{{ url_for('pos.purchase_mark_ordered', doc_id=po.id) }}" style="display:inline"><button class="btn pri">Mark as ordered</button></form>{% endif %}</div></div>
+{% if po.state == 'draft' %}<div class="flash warn">This order is a draft: it hasn't gone to {{ po.cname }} yet. Email or print it, then mark it as ordered.</div>{% endif %}
+<div class="grid g4">
+<div class="card kpi"><div class="lbl">Total</div><div class="val">{{ po.total|money }}</div><div class="note">incl. {{ tl.tax }} {{ po.tax_total|money }}</div></div>
+{% set ordered = lines|sum(attribute='qty') %}{% set left = lines|sum(attribute='left') %}
+<div class="card kpi"><div class="lbl">Ordered</div><div class="val">{{ '%g'|format(ordered) }}</div><div class="note">{{ lines|length }} product{{ '' if lines|length == 1 else 's' }}</div></div>
+<div class="card kpi"><div class="lbl">Received</div><div class="val">{{ '%g'|format(ordered - left) }}</div><div class="note">{{ bills|selectattr('status', 'ne', 'void')|list|length }} deliver{{ 'y' if bills|length == 1 else 'ies' }}</div></div>
+<div class="card kpi"><div class="lbl">Still to come</div><div class="val">{{ '%g'|format(left) if po.state not in ('closed', 'cancelled') else 0 }}</div><div class="note">{{ 'Closed: no more expected' if po.state == 'closed' else ('Cancelled' if po.state == 'cancelled' else '') }}</div></div>
+</div>
+<div class="tbl"><table>
+<tr><th>SKU</th><th>Product</th><th class="n">Ordered</th><th class="n">Received</th><th class="n">Still to come</th><th class="n">Unit cost</th><th class="n">Amount</th></tr>
+{% for l in lines %}<tr><td>{{ l.sku or '' }}</td><td>{{ l.description or '' }}</td><td class="n">{{ '%g'|format(l.qty) }}</td><td class="n">{{ '%g'|format(l.qty_received) }}</td>
+<td class="n">{{ '%g'|format(l.left) if po.state not in ('closed', 'cancelled') else '–' }}</td><td class="n">{{ l.unit_price|money }}</td><td class="n">{{ (l.net_amount + l.tax_amount)|money }}</td></tr>{% endfor %}
+</table></div>
+{% if po.notes %}<div class="card"><h3>Notes</h3><p style="white-space:pre-wrap;margin:0">{{ po.notes }}</p></div>{% endif %}
+{% if bills %}<div class="card"><h3>Deliveries received</h3>
+<p class="muted" style="margin-top:0">Each delivery brought the stock in and made a bill for what you owe the supplier. Pay bills in Riyeser Accounting.</p>
+<div class="tbl"><table><tr><th>Bill</th><th>Date</th><th>Supplier's number</th><th class="n">Amount</th><th></th></tr>{% for b in bills %}
+<tr><td><b>{{ b.number }}</b></td><td>{{ b.date }}</td><td>{{ b.reference or '' }}</td><td class="n">{{ b.total|money }}</td><td>{% if b.status == 'void' %}<span class="badge void">Void</span>{% endif %}</td></tr>{% endfor %}</table></div></div>{% endif %}
+{% if po.state != 'cancelled' and can_edit %}<div class="card"><h3>Email it to the supplier</h3>
+<form method="post" action="{{ url_for('pos.purchase_email', doc_id=po.id) }}" class="fields">
+<div><label for="pv-to">Email</label><input type="email" id="pv-to" name="to" value="{{ po.cemail or '' }}" placeholder="supplier@example.com.au"></div>
+<button class="btn">Email the purchase order (PDF)</button></form>{% if po.state == 'draft' %}<p class="muted" style="font-size:13px">Emailing a draft marks it as ordered.</p>{% endif %}</div>{% endif %}
+{% if po.state == 'part' and can_edit %}<form method="post" action="{{ url_for('pos.purchase_close', doc_id=po.id) }}" data-confirm="Close {{ po.number }}? Nothing more will be expected on it."><button class="btn">The rest isn't coming: close this order</button></form>{% endif %}
+{% if po.state in ('draft', 'ordered') and can_cancel %}<form method="post" action="{{ url_for('pos.purchase_cancel', doc_id=po.id) }}" data-confirm="Cancel {{ po.number }}? It stays in the list as Cancelled." style="margin-top:12px"><button class="btn danger">Cancel this order</button></form>{% endif %}
+{% endblock %}
