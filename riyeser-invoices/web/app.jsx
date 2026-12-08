@@ -20,7 +20,10 @@ import TaxReturns from './screens/tax.jsx';
 import IncomeTax from './screens/incometax.jsx';
 import About from './screens/about.jsx';
 import Settings from './screens/settings.jsx';
+import PhoneHome, { PhoneInvoices } from './screens/phone-home.jsx';
 import { hiddenScreens } from '../shared/business.mjs';
+import { useNarrow } from './parts/narrow.jsx';
+import { cloud } from './data.jsx';
 
 // ---- Where we are: #/screen/id?query -------------------------------------------------
 const parse = () => {
@@ -76,10 +79,10 @@ function Side({ route, rail, setRail, taxName }) {
   return (
     <aside className={`side ${rail ? 'rail' : ''}`} aria-label="Riyeser Invoices">
       <div className="row" style={{ gap: 0 }}>
-        <img className="wm" src="/assets/riyeser-wordmark.svg" alt="Riyeser" width="103" height="32" />
+        <img className="wm" src="assets/riyeser-wordmark.svg" alt="Riyeser" width="103" height="32" />
         <button type="button" className="collapse" onClick={() => setRail(!rail)} title={rail ? 'Open the menu' : 'Collapse the menu to icons'} aria-label={rail ? 'Open the menu' : 'Collapse the menu'}><Icon name="panel" /></button>
       </div>
-      <div className="brand"><img src="/assets/invoices-icon.svg" alt="" /><div className="brand-text"><b>Invoices</b><small>Pro Tools</small></div></div>
+      <div className="brand"><img src="assets/invoices-icon.svg" alt="" /><div className="brand-text"><b>Invoices</b><small>Pro Tools</small></div></div>
       {MENU.map((m) => (
         <div key={m.group}>
           <button type="button" className={`group ${shut.includes(m.group) ? 'shut' : ''}`} onClick={() => toggle(m.group)} aria-expanded={!shut.includes(m.group)}>
@@ -136,10 +139,57 @@ function Bell() {
   );
 }
 
-const SCREENS = { dashboard: Dashboard, quotes: Quotes, invoice: Editor, clients: Clients, receipts: Receipts, recurring: Recurring, products: Products, purchases: Purchases, suppliers: Suppliers, expenses: Expenses, cash: CashBank, reports: Reports, tax: TaxReturns, 'income-tax': IncomeTax, about: About, settings: Settings };
+// ---- The phone layout: a top bar, the screen, and tabs along the bottom -------------------------
+function Sheet({ title, onClose, children }) {
+  return <div className="sheet-back" role="presentation" onClick={onClose}><div className="sheet" role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}><div className="sheet-grab" /><b className="sheet-title">{title}</b>{children}</div></div>;
+}
+function SyncDot() {
+  const { online } = useData();
+  if (!online?.on) return null;
+  const bad = !!online.lastError;
+  const t = online.lastSync ? Math.max(0, Math.round((Date.now() - Date.parse(online.lastSync)) / 60000)) : null;
+  return <span className={`ph-sync ${bad ? 'bad' : ''}`}><i />{bad ? 'Not synced · changes wait' : t === null ? 'Syncing…' : `Synced · ${t < 1 ? 'just now' : `${t} min ago`}`}</span>;
+}
+function PhoneFrame({ route, slots, setSlots, Screen, taxName, hidden }) {
+  const [sheet, setSheet] = useState(null);
+  useEffect(() => setSheet(null), [route]);
+  const tab = route.screen === 'dashboard' ? 'home' : route.screen === 'quotes' || (route.screen === 'invoice' && route.query.type === 'quote') ? 'quotes' : route.screen === 'clients' ? 'clients' : 'more';
+  const more = MENU.flatMap((m) => m.items).filter(([k]) => !['dashboard', 'quotes', 'invoice/new', 'clients'].includes(k) && !hidden.includes(k));
+  const T = ({ k, to, label, icon }) => <a href={`#/${to}`} className={tab === k ? 'on' : ''}><Icon name={icon} size={22} />{label}</a>;
+  return (
+    <div className="phone">
+      <header className="ph-top">
+        <div className="ph-title"><div className="row" ref={(el) => { if (el && el !== slots.title) setSlots((s) => ({ ...s, title: el })); }} /><SyncDot /></div>
+        <div className="ph-actions row" ref={(el) => { if (el && el !== slots.actions) setSlots((s) => ({ ...s, actions: el })); }} />
+      </header>
+      <main className="ph-body"><Screen key={`${route.screen}/${route.id}/${JSON.stringify(route.query)}`} query={route.query} /></main>
+      <nav className="ph-tabs" aria-label="Riyeser Invoices">
+        <T k="home" to="dashboard" label="Home" icon="home" />
+        <T k="quotes" to="quotes" label="Quotes" icon="file" />
+        <button type="button" className="plus" aria-label="New" onClick={() => setSheet('new')}><Icon name="plus" size={24} /></button>
+        <T k="clients" to="clients" label="Clients" icon="users" />
+        <button type="button" className={tab === 'more' ? 'on' : ''} onClick={() => setSheet('more')}><Icon name="menu" size={22} />More</button>
+      </nav>
+      {sheet === 'new' && <Sheet title="New" onClose={() => setSheet(null)}>
+        {[['invoice/new', 'Invoice', 'receipt'], ['invoice/new?type=quote', 'Quote', 'file'], ['receipts?new=1', 'Payment received', 'money'], ['clients?new=1', 'Client', 'users'], ['expenses?new=1', 'Expense', 'wallet']].map(([to, l, i]) => <a key={to} className="sheet-item" href={`#/${to}`}><Icon name={i} />{l}</a>)}
+      </Sheet>}
+      {sheet === 'more' && <Sheet title="More" onClose={() => setSheet(null)}>
+        <a className="sheet-item" href="#/invoices"><Icon name="receipt" />Invoices</a>
+        {more.map(([k, l, i]) => <a key={k} className="sheet-item" href={`#/${k}`}><Icon name={i} />{k === 'tax' ? `${taxName} Returns` : l}</a>)}
+        <a className="sheet-item" href="#/settings"><Icon name="gear" />Settings</a>
+        <a className="sheet-item" href="https://riyeser.com/help/invoices" target="_blank" rel="noopener noreferrer"><Icon name="help" />User Guide</a>
+      </Sheet>}
+    </div>
+  );
+}
+
+const SCREENS = { dashboard: Dashboard, quotes: Quotes, invoice: Editor, clients: Clients, receipts: Receipts, recurring: Recurring, products: Products, purchases: Purchases, suppliers: Suppliers, expenses: Expenses, cash: CashBank, reports: Reports, tax: TaxReturns, 'income-tax': IncomeTax, about: About, settings: Settings, invoices: Dashboard };
+
+const PHONE_SCREENS = { dashboard: PhoneHome, invoices: PhoneInvoices };
 
 export default function App() {
   const data = useData();
+  const narrow = useNarrow();
   const [route, setRoute] = useState(parse());
   const [rail, setRailState] = useState(() => localStorage.getItem('ri.rail') === '1');
   const setRail = (v) => { setRailState(v); try { localStorage.setItem('ri.rail', v ? '1' : '0'); } catch { /* */ } };
@@ -159,7 +209,15 @@ export default function App() {
   if (!data.ready) return <div className="empty">Opening Riyeser Invoices…</div>;
   if (data.error) return <div className="empty"><b>Riyeser Invoices can&apos;t reach its data</b>{data.error}</div>;
   if (!data.settings.setupDone) return <><Welcome /><Toasts /></>;
-  const Screen = SCREENS[route.screen] || Dashboard;
+  const Screen = (narrow && PHONE_SCREENS[route.screen]) || SCREENS[route.screen] || (narrow ? PhoneHome : Dashboard);
+  if (narrow) {
+    return (
+      <Route.Provider value={route}><Slot.Provider value={slots}>
+        <PhoneFrame route={route} slots={slots} setSlots={setSlots} Screen={Screen} taxName={data.taxName} hidden={hiddenScreens(data.settings)} />
+        <Toasts />
+      </Slot.Provider></Route.Provider>
+    );
+  }
   return (
     <Route.Provider value={route}>
       <Slot.Provider value={slots}>

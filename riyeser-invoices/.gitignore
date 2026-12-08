@@ -4,3 +4,4 @@ stage/
 release/
 host/bin/
 host/obj/
+web/dist-cloud/

@@ -1,7 +1,7 @@
 // Riyeser Invoices - Receipts: money received from clients, and a printable receipt.
 import { useMemo, useState } from 'react';
 import Icon from '../parts/icons.jsx';
-import { PageBar } from '../app.jsx';
+import { PageBar, useRoute } from '../app.jsx';
 import { useData, toast } from '../data.jsx';
 import { Money, Empty, Select, useConfirm, Modal } from '../parts/ui.jsx';
 import ReceivePayment, { METHODS } from '../parts/receive-payment.jsx';
@@ -15,7 +15,8 @@ export default function Receipts() {
   const [q, setQ] = useState('');
   const [method, setMethod] = useState('');
   const [year, setYear] = useState('');
-  const [editing, setEditing] = useState(null);
+  const newFromMenu = useRoute().query?.new === '1';
+  const [editing, setEditing] = useState(newFromMenu ? {} : null);
   const [printing, setPrinting] = useState(null);
   const fys = financialYears(today, country.fyStartMonth, 4);
   const num = (id) => docs.find((d) => d.id === id)?.number || '';

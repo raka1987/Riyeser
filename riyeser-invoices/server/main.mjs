@@ -12,10 +12,9 @@ import { join, extname, resolve, dirname } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { DataFolder, KINDS } from './store.mjs';
-import { nextNumber, DEFAULT_PREFIX } from '../shared/numbering.mjs';
 import { today } from '../shared/dates.mjs';
 import { Online, OnlineError } from './sync.mjs';
-import { formatNumber } from '../shared/numbering.mjs';
+import { recordRequest, RecordError } from '../shared/records.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..');
@@ -30,41 +29,6 @@ const TRIAL_DAYS = 90;
 const folder = new DataFolder(DATA);
 export const online = new Online(DATA);
 try { folder.current(); folder.dailyBackup(today()); } catch (e) { console.error('Backup failed:', e.message); }
-
-// ---- Numbers for new documents ---------------------------------------------------
-// documents: type invoice | quote | credit; payments: receipts; purchases.
-const SERIES = { invoice: 'invoice', quote: 'quote', credit: 'credit' };
-function assignNumber(co, kind, rec) {
-  let series = null;
-  if (kind === 'documents') series = SERIES[rec.type] || 'invoice';
-  else if (kind === 'payments') series = 'receipt';
-  else if (kind === 'purchases') series = rec.type === 'order' ? 'order' : 'purchase';
-  if (!series || rec.number) return rec;
-  const s = co.getSettings();
-  const numbering = s.numbering || {};
-  const cfg = numbering[series] || {};
-  const used = new Set(co.list(kind).concat(co.list(kind, { trash: true })).map((r) => r.number).filter(Boolean));
-  const prefix = cfg.prefix ?? DEFAULT_PREFIX[series];
-  // Synced with Riyeser online: numbers come from this PC's reserved block, so phones and other PCs never clash.
-  if (s.online?.on) {
-    for (let n = online.takeNumber(co, series); n !== null; n = online.takeNumber(co, series)) {
-      const number = formatNumber(prefix, n, cfg.digits || 4);
-      if (used.has(number)) continue;
-      co.setSettings({ numbering: { ...numbering, [series]: { ...cfg, counter: Math.max(Number(cfg.counter) || 0, n) } } });
-      return { ...rec, number };
-    }
-  }
-  const { number, counter } = nextNumber({ prefix, counter: cfg.counter || 0, digits: cfg.digits || 4, used });
-  co.setSettings({ numbering: { ...numbering, [series]: { ...cfg, counter } } });
-  return { ...rec, number };
-}
-
-// Closed periods: nothing dated on or before the lock date can change.
-function lockedBy(co, rec) {
-  const lock = co.getSettings().lockDate;
-  const day = rec && (rec.date || rec.issueDate);
-  return lock && day && String(day).slice(0, 10) <= lock ? lock : null;
-}
 
 // ---- Keeping in step with Riyeser online -----------------------------------------------
 let syncing = null; let syncSoon = null; let changeCount = 0;
@@ -116,7 +80,7 @@ function serveStatic(req, res) {
   // Never keep old screens after an update: the page names this version's files
   // (app.js?v=2.0.2) and the window always checks with the server first.
   let out = readFileSync(target);
-  if (target.endsWith('index.html')) out = out.toString('utf8').replace(/\/(app\.js|styles\.css)"/g, `/$1?v=${VERSION}"`);
+  if (target.endsWith('index.html')) out = out.toString('utf8').replace(/"\/?(app\.js|styles\.css)"/g, `"$1?v=${VERSION}"`);
   res.writeHead(200, { 'Content-Type': TYPES[extname(target)] || 'application/octet-stream', 'Cache-Control': target.endsWith('index.html') ? 'no-store' : 'no-cache' });
   res.end(out);
 }
@@ -178,36 +142,14 @@ async function api(req, res, parts) {
     if (method === 'POST' && id === 'restore') { const b = await body(req); folder.restoreBackup(b.name); return send(res, 200, { ok: true }); }
   }
 
-  // Records: /api/<kind>[/<id>[/restore]]
+  // Records: /api/<kind>[/<id>[/restore]] (shared/records.mjs)
   if (KINDS.includes(head)) {
-    if (method === 'GET' && !id) return send(res, 200, co.list(head, { trash: new URL(req.url, 'http://x').searchParams.get('trash') === '1' }));
-    if (method === 'GET' && id) { const r = co.get(head, id); return r ? send(res, 200, r) : fail(res, 404, 'Not found'); }
-    if (method === 'POST' && !id) {
-      const rec = await body(req);
-      const lock = lockedBy(co, rec);
-      if (lock) return fail(res, 409, `The books are closed up to ${lock}. Pick a later date, or open the period in Settings.`);
-      const made = co.transaction(() => co.insert(head, assignNumber(co, head, rec)));
-      soon();
-      return send(res, 200, made);
-    }
-    if (method === 'PUT' && id) {
-      const rec = await body(req);
-      const old = co.get(head, id);
-      if (!old) return fail(res, 404, 'Not found');
-      const lock = lockedBy(co, old) || lockedBy(co, rec);
-      if (lock) return fail(res, 409, `The books are closed up to ${lock}: this can't change. Open the period in Settings first.`);
-      const out = co.update(head, id, { ...rec, number: rec.number || old.number });
-      soon();
-      return send(res, 200, out);
-    }
-    if (method === 'DELETE' && id) {
-      const old = co.get(head, id);
-      if (old && lockedBy(co, old)) return fail(res, 409, `The books are closed up to ${lockedBy(co, old)}.`);
-      if (new URL(req.url, 'http://x').searchParams.get('forever') === '1') return send(res, 200, { ok: co.purge(head, id) });
-      const ok = co.trash(head, id); soon();
-      return send(res, 200, { ok });
-    }
-    if (method === 'POST' && id && action === 'restore') return send(res, 200, { ok: co.restore(head, id) });
+    const q = Object.fromEntries(new URL(req.url, 'http://x').searchParams);
+    const b = method === 'POST' || method === 'PUT' ? await body(req) : undefined;
+    // Synced with Riyeser online: numbers come from this PC's reserved block, so phones and other PCs never clash.
+    const takeNumber = co.getSettings().online?.on ? (series) => online.takeNumber(co, series) : undefined;
+    try { return send(res, 200, recordRequest(co, { method, head, id, action, query: q, body: b }, { takeNumber, changed: soon })); }
+    catch (e) { if (e instanceof RecordError) return fail(res, e.status, e.message); throw e; }
   }
   return fail(res, 404, 'Unknown request');
 }

@@ -26,7 +26,8 @@ function ClientList() {
   const { customers = [], docs, payments = [] } = useData();
   const [q, setQ] = useState('');
   const [sort, setSort] = useState('name');
-  const [editing, setEditing] = useState(null);
+  const newFromMenu = useRoute().query?.new === '1';
+  const [editing, setEditing] = useState(newFromMenu ? {} : null);
   const rows = useMemo(() => {
     const s = q.toLowerCase().trim();
     return customers.filter((c) => !s || `${c.name} ${c.email || ''} ${c.phone || ''} ${c.town || ''} ${c.taxId || ''}`.toLowerCase().includes(s))

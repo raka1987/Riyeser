@@ -43,8 +43,8 @@ export default function Welcome() {
       <div className="card welcome">
         <aside className="w-side">
           <div className="w-logo">
-            <img className="wm" src="/assets/riyeser-wordmark.svg" alt="Riyeser" width="103" height="32" />
-            <div className="row"><img src="/assets/invoices-icon.svg" alt="" width="40" height="40" /><b style={{ fontSize: 17, color: '#0f1d3d' }}>Invoices</b></div>
+            <img className="wm" src="assets/riyeser-wordmark.svg" alt="Riyeser" width="103" height="32" />
+            <div className="row"><img src="assets/invoices-icon.svg" alt="" width="40" height="40" /><b style={{ fontSize: 17, color: '#0f1d3d' }}>Invoices</b></div>
           </div>
           <div>
             <h1>Let&apos;s get you invoicing.</h1>

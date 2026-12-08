@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import Icon from '../parts/icons.jsx';
 import { PageBar } from '../app.jsx';
 import { useData, toast, api } from '../data.jsx';
+import { cloud } from '../data.jsx';
 import { Field, Input, NumberInput, Select, Text, Check, useConfirm } from '../parts/ui.jsx';
 import BusinessFields, { BankFields } from '../parts/business-fields.jsx';
 import { COUNTRIES, countryOf } from '../../shared/countries.mjs';
@@ -51,7 +52,7 @@ export default function Settings() {
         {!['online', 'about', 'backups', 'businesses'].includes(tab) && <button type="button" className="btn pri" onClick={submit} disabled={!dirty}><Icon name="check" />{dirty ? 'Save changes' : 'Saved'}</button>}
       </PageBar>
       <div style={{ display: 'grid', gridTemplateColumns: '220px minmax(0, 1fr)', gap: 18, alignItems: 'start' }}>
-        <nav className="card" style={{ padding: 8 }}>{SECTIONS.map(([k, l]) => <button key={k} type="button" className={`nav ${tab === k ? 'on' : ''}`} onClick={() => setTab(k)}>{l}</button>)}</nav>
+        <nav className="card" style={{ padding: 8 }}>{SECTIONS.filter(([k]) => !(cloud() && ['backups', 'businesses'].includes(k))).map(([k, l]) => <button key={k} type="button" className={`nav ${tab === k ? 'on' : ''}`} onClick={() => setTab(k)}>{l}</button>)}</nav>
         <section className="card pad" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {tab === 'business' && <>
             <h2 style={{ fontSize: 17 }}>Business details</h2>

@@ -7,6 +7,7 @@ import { useData, toast } from '../data.jsx';
 import { Money, Pill, Select, Empty } from '../parts/ui.jsx';
 import { shortDate, daysBetween, financialYears, inRange } from '../../shared/dates.mjs';
 import { r2, money } from '../../shared/money.mjs';
+import { useNarrow } from '../parts/narrow.jsx';
 
 const STAGES = [['draft', 'Draft', 'Not sent yet'], ['sent', 'Waiting for the customer', ''], ['accepted', 'Accepted', 'Ready to invoice'], ['declined', 'Declined', ''], ['invoiced', 'Invoiced', '']];
 const strip = ({ totals, paid, credited, balance, status, total, ...rest }) => { void totals; void paid; void credited; void balance; void status; void total; return rest; };
@@ -18,6 +19,7 @@ export function quoteWinRate(quotes) {
 }
 
 export default function Quotes() {
+  const narrow = useNarrow();
   const { docs, today, country, currency, save, settings } = useData();
   const fys = financialYears(today, country.fyStartMonth, 4);
   const [tab, setTab] = useState('');
@@ -47,6 +49,38 @@ export default function Quotes() {
   };
   const tone = (x) => (x.status === 'sent' && x.validUntil && daysBetween(today, x.validUntil) <= 7 ? 'overdue' : x.status);
 
+  if (narrow) {
+    return (
+      <>
+        <PageBar title="Quotes" meta={<>{waiting.length} waiting · <Money value={sum(waiting)} /></>}>
+          <button type="button" className="btn pri sm" onClick={() => go('invoice/new?type=quote')}><Icon name="plus" size={16} />New</button>
+        </PageBar>
+        <div className="chips">
+          <button type="button" className={`chip ${!tab ? 'on' : ''}`} onClick={() => setTab('')}>All {quotes.length}</button>
+          {[['sent', 'Waiting'], ['accepted', 'Accepted'], ['draft', 'Draft'], ['declined', 'Declined'], ['invoiced', 'Invoiced']].map(([k, l]) => <button key={k} type="button" className={`chip ${tab === k ? 'on' : ''}`} onClick={() => setTab(k)}>{l} {of(k).length}</button>)}
+        </div>
+        <label className="search" style={{ width: 'auto' }}><Icon name="search" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search quotes…" aria-label="Search quotes" /></label>
+        {rows.length === 0 && <Empty title={quotes.length ? 'Nothing here' : 'No quotes yet'}>{quotes.length ? 'Try another filter.' : 'Tap + to send your first quote.'}</Empty>}
+        {rows.slice(0, 100).map((x) => (
+          <section key={x.id} className="card pad">
+            <button type="button" className="ph-row" style={{ padding: 0 }} onClick={() => go(`invoice/${x.id}`)}>
+              <span className="t"><b>{x.customer?.name || '—'}</b><span>{x.number} · {x.reference || (x.lines || [])[0]?.name || ''}</span></span>
+              <span className="ph-amt"><Money value={x.total} currency={x.currency} /><small><Pill status={tone(x)}>{label(x)}</Pill></small></span>
+            </button>
+            {(['sent', 'expired', 'accepted', 'draft'].includes(x.status)) && <div className="btnrow">
+              {x.status === 'accepted' && <button type="button" className="btn pri" onClick={() => go(`invoice/new?from=${x.id}`)}><Icon name="arrow" size={16} />Make invoice</button>}
+              {['sent', 'expired'].includes(x.status) && <>
+                <button type="button" className="btn" onClick={() => mark(x, 'accepted')}><Icon name="check" size={16} />Said yes</button>
+                <button type="button" className="btn" onClick={() => followUp(x)}><Icon name="send" size={16} />Follow up</button>
+                <button type="button" className="iconbtn" aria-label={`${x.number}: customer said no`} onClick={() => mark(x, 'declined')}><Icon name="x" size={18} /></button>
+              </>}
+              {x.status === 'draft' && <button type="button" className="btn" onClick={() => go(`invoice/${x.id}`)}><Icon name="pencil" size={16} />Finish and send</button>}
+            </div>}
+          </section>
+        ))}
+      </>
+    );
+  }
   return (
     <>
       <PageBar title="Quotes" meta={<>{open.length} open · worth <Money value={sum(open)} /></>}>

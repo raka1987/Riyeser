@@ -17,8 +17,28 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm test
       - run: npm run build
+      - run: node scripts/build.mjs --cloud
+  online:
+    # Syncing with Riyeser online: the SQL and both sides (PC and web/phone), against PostgreSQL with a stand-in for
+    # Supabase's sign-in (online/test).
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: riyeser-invoices/online/test } }
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PG_TEST: -h localhost -p 5432 -U postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - run: node --test sql.test.mjs sync.test.mjs web.test.mjs
   windows:
-    needs: test
+    needs: [test, online]
     runs-on: windows-latest
     defaults: { run: { working-directory: riyeser-invoices, shell: pwsh } }
     steps:

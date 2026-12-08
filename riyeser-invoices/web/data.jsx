@@ -4,7 +4,10 @@ import { countryOf, DEFAULT_COUNTRY } from '../shared/countries.mjs';
 import { withBalances } from '../shared/ledger.mjs';
 import { today } from '../shared/dates.mjs';
 
+// On the web and phone (riyeser.com/invoices) the same requests are answered in the browser (web/cloud/backend.mjs).
+export const cloud = () => globalThis.riyeserBackend || null;
 export async function api(path, { method = 'GET', body } = {}) {
+  if (cloud()) return cloud().request(path, { method, body });
   const r = await fetch(`/api/${path}`, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
   const json = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(json.error || `Request failed (${r.status})`);

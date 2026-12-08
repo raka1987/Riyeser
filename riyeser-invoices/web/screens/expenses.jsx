@@ -1,7 +1,7 @@
 // Riyeser Invoices - Expenses: running costs (fuel, rent, phone...), with the tax you can claim back.
 import { useMemo, useState } from 'react';
 import Icon from '../parts/icons.jsx';
-import { PageBar } from '../app.jsx';
+import { PageBar, useRoute } from '../app.jsx';
 import { useData, toast } from '../data.jsx';
 import { Money, Empty, Modal, Field, Input, NumberInput, Select, Picker, useConfirm } from '../parts/ui.jsx';
 import { METHODS } from '../parts/receive-payment.jsx';
@@ -52,7 +52,8 @@ export default function Expenses() {
   const [cat, setCat] = useState('');
   const fys = financialYears(today, country.fyStartMonth, 4);
   const [year, setYear] = useState(fys[0].key);
-  const [editing, setEditing] = useState(null);
+  const newFromMenu = useRoute().query?.new === '1';
+  const [editing, setEditing] = useState(newFromMenu ? {} : null);
   const rows = useMemo(() => expenses.filter((e) => (!cat || e.category === cat) && (!year || inRange(e.date, fys.find((f) => f.key === year))) && (!q || `${e.description || ''} ${e.vendor || ''} ${e.category}`.toLowerCase().includes(q.toLowerCase())))
     .sort((a, b) => (b.date || '').localeCompare(a.date || '')), [expenses, cat, year, q, fys]);
   const total = r2(rows.reduce((s, e) => s + (Number(e.amount) || 0), 0));

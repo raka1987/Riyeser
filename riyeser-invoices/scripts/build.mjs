@@ -21,3 +21,26 @@ cpSync(join(ROOT, 'web', 'index.html'), join(OUT, 'index.html'));
 cpSync(join(ROOT, 'web', 'styles.css'), join(OUT, 'styles.css'));
 if (existsSync(join(ROOT, 'web', 'assets'))) cpSync(join(ROOT, 'web', 'assets'), join(OUT, 'assets'), { recursive: true });
 console.log('Built web/dist');
+
+// The web and phone app for riyeser.com/invoices (npm run build -- --cloud): the same screens, answered in the browser.
+if (process.argv.includes('--cloud')) {
+  const { readFileSync, writeFileSync } = await import('node:fs');
+  const VERSION = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
+  const C = join(ROOT, 'web', 'dist-cloud');
+  rmSync(C, { recursive: true, force: true }); mkdirSync(C, { recursive: true });
+  await build({
+    entryPoints: [join(ROOT, 'web', 'cloud', 'main.jsx')],
+    bundle: true, minify: true, format: 'esm', target: ['chrome100', 'safari15'], outfile: join(C, 'app.js'),
+    jsx: 'automatic', loader: { '.jsx': 'jsx', '.mjs': 'js' }, nodePaths,
+    define: { 'process.env.NODE_ENV': '"production"', __VERSION__: JSON.stringify(VERSION) }, logLevel: 'warning',
+  });
+  const html = readFileSync(join(ROOT, 'web', 'index.html'), 'utf8')
+    .replace('<meta name="viewport" content="width=device-width, initial-scale=1">', '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n<meta name="theme-color" content="#ffffff">\n<meta name="apple-mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-title" content="Invoices">\n<link rel="manifest" href="manifest.webmanifest">\n<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">')
+    .replace(/"(app\.js|styles\.css)"/g, `"$1?v=${VERSION}"`);
+  writeFileSync(join(C, 'index.html'), html);
+  cpSync(join(ROOT, 'web', 'styles.css'), join(C, 'styles.css'));
+  cpSync(join(ROOT, 'web', 'assets'), join(C, 'assets'), { recursive: true });
+  cpSync(join(ROOT, 'web', 'cloud', 'manifest.webmanifest'), join(C, 'manifest.webmanifest'));
+  writeFileSync(join(C, 'sw.js'), readFileSync(join(ROOT, 'web', 'cloud', 'sw.js'), 'utf8').replace('__VERSION__', VERSION));
+  console.log('Built web/dist-cloud (riyeser.com/invoices)');
+}

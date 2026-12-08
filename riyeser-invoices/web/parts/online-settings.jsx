@@ -21,7 +21,7 @@ export default function OnlineSettings() {
   return (
     <>
       <h2 style={{ fontSize: 17 }}>Online access</h2>
-      <p className="muted" style={{ margin: 0 }}>Keep this business in step with Riyeser online, so you can use it on your phone or any browser at <b>riyeser.com/invoices</b>. This PC stays the main copy and still works offline: changes wait and go when the internet is back.</p>
+      {st.cloud ? <p className="muted" style={{ margin: 0 }}>You&apos;re using Riyeser Invoices online. It stays in step with Riyeser Invoices on the office PC.</p> : <p className="muted" style={{ margin: 0 }}>Keep this business in step with Riyeser online, so you can use it on your phone or any browser at <b>riyeser.com/invoices</b>. This PC stays the main copy and still works offline: changes wait and go when the internet is back.</p>}
 
       {!st.signedIn && !st.needCode && <div className="card pad" style={{ display: 'flex', flexDirection: 'column', gap: 12, boxShadow: 'none' }}>
         <b>Sign in with your Riyeser account</b>
@@ -61,11 +61,13 @@ export default function OnlineSettings() {
           {st.lastError && <div className="notice warn"><Icon name="info" /><span>{st.lastError}</span></div>}
           <div className="row">
             <button type="button" className="btn pri" disabled={busy || st.running} onClick={() => run(async () => { const r = await api('online/sync', { method: 'POST' }); setSt(r); load(); toast(r.result?.error || 'Synced'); })}><Icon name="repeat" />Sync now</button>
-            <a className="btn" href="https://riyeser.com/invoices/" target="_blank" rel="noopener noreferrer">Open on the web</a>
+            {!st.cloud && <a className="btn" href="https://riyeser.com/invoices/" target="_blank" rel="noopener noreferrer">Open on the web</a>}
             <span className="spacer" />
-            <button type="button" className="btn danger" onClick={() => run(async () => setSt(await api('online/off', { method: 'POST' })))}>Stop syncing</button>
+            {st.cloud ? <button type="button" className="btn" onClick={() => run(async () => setSt(await api('online/leave', { method: 'POST' })))}>Switch business</button>
+              : <button type="button" className="btn danger" onClick={() => run(async () => setSt(await api('online/off', { method: 'POST' })))}>Stop syncing</button>}
           </div>
-          <p className="muted small" style={{ margin: 0 }}>On your phone: open riyeser.com/invoices, sign in, then Share → Add to Home Screen (iPhone) or ⋮ → Install app (Android).</p>
+          {st.cloud ? <p className="muted small" style={{ margin: 0 }}>This browser keeps a copy so it opens quickly and works for a while without signal; changes go up when you&apos;re back online. Signing out removes the copy.</p>
+            : <p className="muted small" style={{ margin: 0 }}>On your phone: open riyeser.com/invoices, sign in, then Share → Add to Home Screen (iPhone) or ⋮ → Install app (Android).</p>}
         </div>}
 
         {st.notices?.length > 0 && <div className="card pad" style={{ boxShadow: 'none' }}>
