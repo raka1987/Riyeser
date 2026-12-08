@@ -10,7 +10,7 @@
   const STATUS = { investigating: 'Investigating', identified: 'Cause found, fixing', monitoring: 'Fixed, watching it', resolved: 'Resolved' };
   function draw(s) {
     const open = s.open || []; const recent = s.recent || [];
-    el.innerHTML = `<header class="sh"><a href="/" class="sl">Riyeser</a><h1>Service status</h1></header>
+    el.innerHTML = `<header class="sh"><a href="/" class="sl"><picture><source srcset="/assets/logo-wordmark-light.svg" media="(prefers-color-scheme: dark)"><img src="/assets/logo-wordmark.svg" alt="Riyeser" width="90" height="28"></picture></a><h1>Service status</h1></header>
       <section class="banner ${open.length ? 'bad' : 'ok'}" role="status"><b>${open.length ? 'Some services have a problem' : 'All services are working'}</b>
         <span>Checked ${esc(when(s.generated_at || Date.now()))}</span></section>
       ${open.map((o) => `<article class="inc"><h2>${esc(o.title)}</h2><p class="meta">${esc(o.service || 'Riyeser')} · ${esc(IMPACT[o.impact] || 'Minor')} · ${esc(STATUS[o.status] || o.status)} · since ${esc(when(o.started_at))}</p>
@@ -24,7 +24,7 @@
       const r = await fetch(`${REST}/rpc/public_status`, { method: 'POST', headers: { apikey: KEY, authorization: `Bearer ${KEY}`, 'content-type': 'application/json' }, body: '{}' });
       if (!r.ok) throw new Error(String(r.status));
       draw(await r.json());
-    } catch { el.innerHTML = `<header class="sh"><a href="/" class="sl">Riyeser</a><h1>Service status</h1></header><section class="banner unk" role="status"><b>Status unknown</b><span>We couldn’t check right now. Try again in a minute.</span></section>`; }
+    } catch { el.innerHTML = `<header class="sh"><a href="/" class="sl"><picture><source srcset="/assets/logo-wordmark-light.svg" media="(prefers-color-scheme: dark)"><img src="/assets/logo-wordmark.svg" alt="Riyeser" width="90" height="28"></picture></a><h1>Service status</h1></header><section class="banner unk" role="status"><b>Status unknown</b><span>We couldn’t check right now. Try again in a minute.</span></section>`; }
   }
   load(); setInterval(load, 60000);
 })();
