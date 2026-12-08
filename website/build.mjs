@@ -239,9 +239,9 @@ const planCard = (p, up) => `<div class="card plan best" id="${p.id}"><div class
 const soonCard = (p, up) => `<div class="card plan prod soon"><div class="ph">${appIcon(p, up, 44)}<div><h3>${esc(p.name)}</h3><span class="pill soon">Coming soon</span></div></div><p>${esc(p.blurb)}</p><p class="fine">Price to be announced.</p></div>`;
 const FAQ = [
   ['Do I need a card to try it?', 'No. Every product is free for 90 days. You only pay if you decide to keep using it.'],
-  ['What does the price include?', 'One business, the number of users shown, updates and support. Prices are in US dollars, per month.'],
+  ['What does the price include?', 'One business, the number of users shown, updates and support. Prices are in US dollars a month, wherever you are.'],
   ['Does it work offline?', 'Yes. The Windows program keeps your records on your PC and works without the internet. Turn on Online access to use the same records on your phone and in a browser.'],
-  ['Is it set up for Australia?', 'Yes: GST, ABN checks, BSB and PayID, and a BAS worksheet. It also works for New Zealand, Fiji and other countries.'],
+  ['Which countries does it work in?', 'Anywhere. It’s set up for GST, VAT and sales tax, local currencies, addresses and bank details in Australia, New Zealand, the United Kingdom, Ireland, the United States, Canada, Singapore, South Africa, the United Arab Emirates, Fiji, Papua New Guinea and Samoa, and you can set your own tax rates for any other country.'],
   ['What about the other Riyeser programs?', 'We’re rebuilding Riyeser one product at a time, starting with Invoices. POS is next; more will follow. If you already use Riyeser, you can still sign in to your account.'],
 ];
 const faqHtml = () => `<div class="faq">${FAQ.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}</div>`;
@@ -253,7 +253,7 @@ page({ path: 'index.html', home: true, title: 'Riyeser: simple business software
   description: `${LEAD.name}: ${LEAD.tagline} ${usd(LEAD.price)} a month for ${LEAD.users} users, free for 90 days.`,
   body: (up) => `<section class="hero"><div class="wrap"><span class="eyebrow">New · Riyeser ${esc(LEAD.name)} ${esc(LEAD.version || '')}</span>
   <h1>Business software that gets you paid.</h1>
-  <p class="lead">Riyeser is simple software for small businesses in Australia, New Zealand and the Pacific. It starts with ${esc(LEAD.name)}: ${esc(LEAD.blurb.charAt(0).toLowerCase() + LEAD.blurb.slice(1))}</p>
+  <p class="lead">Riyeser is simple software for small businesses around the world. It starts with ${esc(LEAD.name)}: ${esc(LEAD.blurb.charAt(0).toLowerCase() + LEAD.blurb.slice(1))}</p>
   <div class="cta">${getBtns(LEAD, up)}</div><p class="fine">${usd(LEAD.price)} a month · ${LEAD.users} users · free for 90 days, no card</p>
   ${stage(LEAD, up)}</div></section>
   <section class="sec"><div class="wrap"><div class="shead"><h2>Our products</h2><p>We’re rebuilding Riyeser one product at a time. ${esc(LEAD.name)} is ready now; more are on the way.</p></div>${productGrid(up)}</div></section>
