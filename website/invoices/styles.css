@@ -324,3 +324,12 @@ table.list th.num { text-align: right; }
   .phone .ph-body > * { min-width: 0; max-width: 100%; }
   .phone .ph-body { overflow-x: hidden; }
 }
+
+/* ---- Windows program: the banner is the title bar (minimise, maximise, close on the right) -------- */
+.top.framed { padding-right: 0; padding-top: 0; padding-bottom: 0; user-select: none; }
+.top.framed > * { margin-top: 10px; margin-bottom: 10px; }
+.top.framed > .winctl { margin: 0 0 0 6px; }
+.winctl { display: flex; align-self: stretch; }
+.winctl button { width: 46px; min-height: 60px; border: 0; background: none; color: var(--ink); cursor: pointer; display: grid; place-items: center; }
+.winctl button:hover { background: #eef1f5; }
+.winctl button.close:hover { background: #c42b1c; color: #fff; }
