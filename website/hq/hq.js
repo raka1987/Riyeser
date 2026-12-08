@@ -9,6 +9,9 @@
   const CFG = window.RIYESER_TEAM || {};
   const CONFIGURED = !!(CFG.supabaseUrl && CFG.supabaseKey);
   const DEMO = new URLSearchParams(location.search).has('demo') || !CONFIGURED;
+  // Owner, 9 Dec 2026: no programs while Riyeser is rebuilt. Products & Pricing and Downloads are hidden (HQ's other
+  // pages and every customer record stay). Set APPS_ON back to true to bring them back; __RIYESER_APPS_ON is for tests.
+  const APPS_ON = window.__RIYESER_APPS_ON === true;
   // P3-022 (owner, 1 Dec 2026): the new layout is the normal HQ. ?v2=0 switches to the classic HQ (remembered on this
   // browser) and ?v2=1 switches back. If hq-v2.js can't load, the classic HQ is used.
   const V2 = (() => { const q = new URLSearchParams(location.search).get('v2');
@@ -1487,7 +1490,7 @@
     ['payments', 'Invoices & payments', can('licences.view')], ['prices', 'Products & Pricing', can('licences.view', 'prices.manage')], ['support', 'Support', can('support.view', 'support.diagnostics')], ['inbox', 'Team Inbox', can('overview.view')],
     ['inactive', 'Inactive accounts', can('customers.view', 'accounts.inactive')], ['health', 'System health', can('overview.view')], ['emails', 'Emails', can('emails.view')],
     ['downloads', 'Downloads', can('downloads.view')], ['reports', 'Business reports', can('reports.view')], ['traffic', 'Website traffic', can('reports.view')], ['team', 'HQ team', true], ['history', 'History', can('audit.view')],
-    ['settings', 'Settings', can('settings.manage')], ['test-accounts', 'Test accounts', can('test_accounts.manage')]].filter((x) => x[2]);
+    ['settings', 'Settings', can('settings.manage')], ['test-accounts', 'Test accounts', can('test_accounts.manage')]].filter((x) => x[2] && (APPS_ON || !['prices', 'downloads'].includes(x[0])));
   const VIEWS = () => ({ overview, companies, signups, licences, approvals, refunds, payments, prices, support, inbox, inactive, health, emails, downloads, reports, traffic, team, history, settings, 'test-accounts': testAccounts });
   // The left-hand menu: the same on every screen, showing only what this person's permissions allow.
   const NAV = [['Overview', '🏠', ['overview']], ['Customers', '👥', ['companies']], ['Signups', '🌱', ['signups']],

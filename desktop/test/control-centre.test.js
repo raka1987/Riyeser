@@ -1,4 +1,5 @@
 // Calls and Riyeser Link Office are off for customers (owner, 3 Dec 2026); these tests switch them back on.
+globalThis.__RIYESER_APPS_ON = true;   // these test Applications, Billing and Shops, which are off for customers while Riyeser is rebuilt
 globalThis.__RIYESER_CALLS_ON = true;
 // The Control centre (phase 1): the 🔒 Admin pop-up became a full page with a left menu, in Riyeser Central and on
 // riyeser.com/link. These tests cover the parts that can be checked without a window:

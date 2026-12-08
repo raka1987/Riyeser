@@ -19,6 +19,10 @@
   // ---------------------------------------------------------------- the menu
   // tabs: [id, label, planned?, fullOnly?]. need: 'online' = read from Riyeser online; 'pc' = this PC (Central only).
   const COMMS_ON = globalThis.__RIYESER_CALLS_ON === true;   // tests only (team/test)
+  // Owner, 9 Dec 2026: no programs while Riyeser is rebuilt. Applications, Billing and Shops (the till's takings and stock)
+  // are hidden; the code stays. __RIYESER_APPS_ON is for the tests of those screens only.
+  const APPS_ON = globalThis.__RIYESER_APPS_ON === true;
+  const APP_SECTIONS = ['applications', 'billing', 'shops'];
   const SECTIONS = [
     { id: 'overview', label: 'Overview', icon: 'home', tabs: [] },
     // multi-shop step A (owner, 4 Dec 2026): every shop's takings, reports, stock and PCs, view only
@@ -111,12 +115,12 @@
    */
   function viewerSections(ctx) {
     const p = ctx.perms || {};
-    return SECTIONS.filter((s) => (s.id === 'shops' && p.reports) || (s.id === 'people' && p.people));
+    return SECTIONS.filter((s) => ((s.id === 'shops' && p.reports && APPS_ON) || (s.id === 'people' && p.people)));
   }
   function sections(ctx = {}) {
     if (!ctx.admin) return ctx.viewer && ctx.biz !== false ? viewerSections(ctx) : [];
     // Communications (the office phones) is hidden while Riyeser Link Office is redesigned (owner, 3 Dec 2026).
-    return SECTIONS.filter((s) => (!s.ownerOnly || ctx.owner) && (!s.biz || ctx.biz) && (COMMS_ON || s.id !== 'communications') && (!ctx.chat || CHAT_SECTIONS.includes(s.id))
+    return SECTIONS.filter((s) => (!s.ownerOnly || ctx.owner) && (!s.biz || ctx.biz) && (COMMS_ON || s.id !== 'communications') && (APPS_ON || !APP_SECTIONS.includes(s.id)) && (!ctx.chat || CHAT_SECTIONS.includes(s.id))
       && (s.id !== 'shops' || !ctx.chat || ctx.shops));
   }
   function tabsOf(sec, ctx = {}, mode = 'full') {
@@ -273,7 +277,7 @@
     }
     const plan = model.plan;
     const on = new Set((model.pcs || []).flatMap((d) => (d.programs || []).map((p) => p.id)).concat(pc ? pc.programs.map((p) => p.id) : []));
-    if (plan) for (const r of plan.rows || []) if (r.tone === 'bad' && on.has((MODS.find((m) => m[0] === r.id) || [])[2])) out.push({ id: `plan-${r.id}`, icon: 'card', tone: 'warn', title: `${r.name}: ${r.text}`, detail: ctx.owner ? '' : 'The owner can pay for it under Billing.', go: ctx.owner ? 'billing' : 'applications:plan', label: ctx.owner ? 'Billing' : 'See plan' });
+    if (plan && APPS_ON) for (const r of plan.rows || []) if (r.tone === 'bad' && on.has((MODS.find((m) => m[0] === r.id) || [])[2])) out.push({ id: `plan-${r.id}`, icon: 'card', tone: 'warn', title: `${r.name}: ${r.text}`, detail: ctx.owner ? '' : 'The owner can pay for it under Billing.', go: ctx.owner ? 'billing' : 'applications:plan', label: ctx.owner ? 'Billing' : 'See plan' });
     // easier two-step: someone signed in with an emailed code (couldn't use their app). Check it was them.
     for (const a of ((model.twoStep || {}).alerts || [])) out.push({ id: `ts-${a.id}`, icon: 'shield', tone: 'warn', title: `${a.name || 'Someone'} signed in with an emailed code`, detail: `${ago(a.at, ctx.now)} · check it was them`, go: 'security:overview', label: 'Review' });
     return out;
@@ -334,7 +338,7 @@
     if (ctx.chat) return chatOverview(model, ctx, needs, today);
     const tiles = [
       ctx.biz ? stat('users', people ? people.length : '—', 'People', people ? ((model.requests || []).length ? `${model.requests.length} waiting to join` : 'in the business') : nc, '', 'people') : '',
-      stat('grid', plan ? paid + FREE.length : pc ? pc.programs.length : '—', 'Applications', plan ? `${paid} paid, ${FREE.length} free` : pc ? 'on this PC' : '', '', 'applications'),
+      !APPS_ON ? '' : stat('grid', plan ? paid + FREE.length : pc ? pc.programs.length : '—', 'Applications', plan ? `${paid} paid, ${FREE.length} free` : pc ? 'on this PC' : '', '', 'applications'),
       ctx.biz ? stat('pc', pcs ? pcs.length : '—', pcs && pcs.length === 1 ? 'PC' : 'PCs', pcs ? 'linked' : nc, '', 'devices:pcs') : (pc ? stat('pc', pc.central || '—', 'Riyeser Central', 'on this PC', '', 'devices:updates') : ''),
       ctx.biz ? stat('shield', model.audit ? model.audit.length : '—', 'Changes recorded', model.audit ? 'audit log' : nc, '', 'security:audit')
         : (pc ? stat('disk', pc.backups && pc.backups.last ? ago(pc.backups.last, ctx.now) : 'Not yet', 'Last backup', 'this PC', pc.backups && pc.backups.last ? 'ok' : 'warn', 'devices:backups') : ''),
@@ -360,7 +364,7 @@
       <div class="cc-g3">
         ${panel('Quick actions', `<div class="cc-quick">${quick.map(([i, l, a]) => `<button type="button" class="cc-qa" ${a}>${ic(i)}<span>${esc(l)}</span></button>`).join('')}</div>`)}
         ${ctx.biz ? panel('Recent activity', acts || (model.audit ? empty('Nothing yet', 'Changes to people, access, branches and PCs show here.') : empty('Needs a connection')), { right: model.audit ? go('Audit log', 'security', 'audit') : '' }) : ''}
-        ${panel(pc ? 'Applications on this PC' : 'Applications on your PCs', apps || empty(pcs ? 'No programs reported yet' : 'Needs a connection', pcs ? 'Each PC reports its programs when Riyeser Central checks in.' : ''), { right: go('See all', 'applications') })}
+        ${!APPS_ON ? '' : panel(pc ? 'Applications on this PC' : 'Applications on your PCs', apps || empty(pcs ? 'No programs reported yet' : 'Needs a connection', pcs ? 'Each PC reports its programs when Riyeser Central checks in.' : ''), { right: go('See all', 'applications') })}
       </div>
       ${ctx.tools ? panel('Tools', ctx.tools, { sub: 'Everything you could do here before, in one place' }) : ''}`;
   }

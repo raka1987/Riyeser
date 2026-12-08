@@ -27,7 +27,7 @@ test('Link Office is off: the first run never queues, offers or picks it', () =>
   assert.ok(fr.tryChoices({ programIds, linkOffice: true }).all.includes('linkoffice'));
   // Central's home screen uses the same switch
   const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'central-main.js'), 'utf8');
-  assert.match(main, /const \{ LINK_OFFICE_ON \} = require\('\.\/central\/switches'\)/);
+  assert.match(main, /const \{ LINK_OFFICE_ON, APPS_ON \} = require\('\.\/central\/switches'\)/);
   assert.doesNotMatch(main, /const LINK_OFFICE_ON = /);
 });
 
@@ -159,4 +159,14 @@ test('put away while a program has its books open: nothing moves, and it says wh
   assert.ok(fs.existsSync(path.join(pc.env.RIYESER_HOME, 'company.db')), 'rolled back');
   assert.match(freshstart.failMessage(r), /Nothing was put away/);
   assert.ok(otherBooks.check({ appData: pc.appData, env: pc.env, home: pc.home, company: online.readCompany(pc.appData) }), 'still asked');
+});
+
+test('Apps are off while Riyeser is rebuilt: Central offers and installs nothing new (owner, 9 Dec 2026)', () => {
+  assert.equal(switches.APPS_ON, false);
+  const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'central-main.js'), 'utf8');
+  // only programs already on the PC are listed, and the first run has nothing to install
+  assert.match(main, /const offered = \(p\) => !!locate\(p\) \|\| \(APPS_ON && /);
+  assert.match(main, /const programIds = APPS_ON \? /);
+  const ui = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'first-run.js'), 'utf8');
+  assert.match(ui, /if \(!\(FR\.info\.programs \|\| \[\]\)\.length\) return frPath\(\) === 'individual' \? frShowDone\(\) : frShowBusiness\(\);/);
 });

@@ -20,6 +20,25 @@ If a decision here changes, update this file **in the same pull request**.
 - `help.mjs`, `content/`, `catalogue.mjs`, `redesign.mjs`, `prices.mjs` and `tools/` are no longer built into the site;
   they stay in the repository as material for the rebuild. Rules below that talk about website pages describe the old site.
 
+## No apps and no Link Chat for customers while Riyeser is rebuilt (owner, 9 Dec 2026)
+- "Remove apps, we're going to start fresh, all new." Customers' accounts, businesses, people, trials and records stay
+  in the database untouched (no database change); only what's shown and installed changed. The code stays behind switches:
+  - **riyeser.com/link** (`website/team/team.js`): `APPS_ON` off = no plans, Riyeser Central download, applications,
+    Apps or Billing on the home, and sign-up says "Create your Riyeser account" (no trial). `CHAT_ON` off = Riyeser
+    Link Chat is closed: signing in (and ?chat, or any chat view) opens the account home (welcome, "New Riyeser apps are
+    on the way", Account, Help). Settings, Sign-in and security and Management still open.
+  - **Control centre** (`control-centre.js`, the same file in website/team and desktop/src/renderer): `APPS_ON` off hides
+    Applications, Billing and Shops, and the Overview's Applications tile and panel.
+  - **Riyeser HQ**: `APPS_ON` off hides Products & Pricing, Downloads and the Products workspace (an old link says
+    "Turned off while Riyeser is rebuilt"). Customers, licences, payments and every other page stay.
+  - **Riyeser Central** (`desktop/src/central/switches.js` `APPS_ON`): offers no programs (programs already on a PC are
+    still shown, to open, update or remove); the first run installs nothing and goes straight to the business's details.
+    Installed copies of Central only change with a new Central release.
+- Tests: `website/team/test/apps-off-test.js` and `desktop/test/apps-off.test.js` check what customers see now. Tests of
+  the old screens switch them back on: `globalThis.__RIYESER_APPS_ON` (desktop control-centre tests) or
+  `team/test/apps-on.js` (Playwright, like calls-on.js). Older website UI tests that open chat need `appsOn(browser)`.
+- Bring them back: set `APPS_ON` / `CHAT_ON` to true in each place.
+
 ## Prices (pricing v4, 1 Dec 2026): two plans
 | Plan | Founding price* | After | Programs |
 |---|---|---|---|

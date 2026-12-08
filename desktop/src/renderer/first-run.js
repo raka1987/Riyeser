@@ -25,6 +25,8 @@ async function frAfterLinked(r = {}) {
   CO.first = true;
   wiz(`${frSteps(2)}<h1>Reading your plan…</h1><p class="wsub">Finding the programs on ${esc(frBiz())}'s plan.</p>`);
   try { await frLoad(); } catch (e) { CO.err = e.message; return showChoice(); }
+  // No programs to install (switches.js APPS_ON off while Riyeser is rebuilt): straight to the business's details, or done.
+  if (!(FR.info.programs || []).length) return frPath() === 'individual' ? frShowDone() : frShowBusiness();
   if (frPath() === 'individual') return frShowPicker();
   if (FR.info.otherBooks) return frShowOtherBooks();
   return frAfterBooks();
