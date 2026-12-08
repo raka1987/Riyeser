@@ -270,6 +270,9 @@ def import_csv(kind):
         abort(404)
     db = get_db()
     if request.method == "GET":
+        if request.args.get("template"):
+            from .. import csv_templates
+            return csv_templates.response(kind + "s")
         return render_template("contacts/import.html", kind=kind, rows=None, fields=T.FIELDS)
     f = request.files.get("file")
     text = request.form.get("csv_text") or ""

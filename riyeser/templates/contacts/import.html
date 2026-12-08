@@ -1,11 +1,11 @@
 {% extends "base.html" %}{% block title %}Import {{ kind }}s{% endblock %}
 {% block content %}
 <div class="head"><div><h1>Import {{ kind }}s</h1><p class="sub">From a spreadsheet saved as CSV. Nothing is saved until you check the list and press Import.</p></div>
-<div class="actions"><a class="btn" href="{{ url_for('contacts.index', kind=kind) }}">Back to {{ kind }}s</a></div></div>
+<div class="actions"><a class="btn" href="{{ url_for('contacts.import_csv', kind=kind, template=1) }}" data-template>Download a template</a><a class="btn" href="{{ url_for('contacts.index', kind=kind) }}">Back to {{ kind }}s</a></div></div>
 {% if rows is none %}
 <form method="post" enctype="multipart/form-data" class="card stack">
 <div><label for="im-f">CSV file</label><input id="im-f" type="file" name="file" accept=".csv,text/csv" required></div>
-<p class="muted" style="margin:0">The first row must be the column headings. Riyeser reads these columns: {% for f, label in fields %}{{ label }}{{ ', ' if not loop.last else '.' }}{% endfor %} Only Name is needed. In Excel or Google Sheets: File, Save As (or Download), CSV.</p>
+<p class="muted" style="margin:0">The first row must be the column headings. Riyeser reads these columns: {% for f, label in fields %}{{ label }}{{ ', ' if not loop.last else '.' }}{% endfor %} Only Name is needed. In Excel or Google Sheets: File, Save As (or Download), CSV. Easiest: <a href="{{ url_for('contacts.import_csv', kind=kind, template=1) }}">download a template</a> with the headings and an example, and type over it.</p>
 <p class="muted" style="margin:0">Someone already here (same email, same phone or same name) isn't added twice: only the details missing on their card are filled in. Nothing already there is overwritten.</p>
 <div><button class="btn pri">Check the file</button></div></form>
 {% else %}

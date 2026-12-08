@@ -23,17 +23,59 @@
 .pq{display:grid;gap:10px}.pq .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.pq input.n{width:76px!important;min-height:44px}
 .pq label.opt{display:flex;align-items:center;gap:8px;font-weight:600;min-height:44px}.pq label.opt input{width:auto;margin:0}
 .pv{background:#f0fdf4;color:#14532d;border-radius:10px;padding:10px 14px;font-weight:600}
+.pm-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 14px;font-size:17px}.pm-h .badge{font-size:13px}
+.tglist{display:grid;margin-bottom:12px}
+.tg{padding:4px 0 12px;border-bottom:1px solid var(--line);margin-bottom:12px}
+.tg-h{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.tg-h b{flex:1;min-width:140px;font-size:15.5px}
+.tg-all{display:flex;align-items:center;gap:8px;min-height:40px}.tg-all input{width:auto;margin:0}
+.pm-deal td{white-space:normal;overflow:visible;text-overflow:clip}.pm-deal td:first-child{color:var(--muted);width:30%;white-space:nowrap}
+#tgadd{margin-bottom:12px}
+#form [hidden]{display:none!important}
+.tgadd label.lb{display:block;font-weight:600;font-size:13.5px;margin-bottom:5px}.tgadd select{min-height:44px;width:100%}
+.tg-items{display:flex;flex-wrap:wrap;gap:2px 22px}
+.tg-items label{display:flex;align-items:center;gap:8px;min-height:40px;font-weight:400}.tg-items input{width:auto;margin:0}
+.tgadd{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 18px}
+@media (max-width:760px){.tgadd{grid-template-columns:1fr}}
 .pm-how{display:flex;gap:10px;align-items:flex-start;background:var(--brand-l);color:#1e3a5f;border-radius:12px;padding:12px 14px;margin-bottom:var(--sp-4)}
 @media (max-width:760px){.pf{grid-template-columns:1fr}.pm{grid-template-columns:1fr}.pm-a{justify-content:flex-start}}
 </style>
-{% set e = edit.row if edit else None %}{% set ej = edit.j if edit else None %}
-<div class="head"><div><h1>Promotions</h1><p class="sub">Take a percentage or an amount off, or set a fixed price, for a product, a category or the whole sale. Add a quantity for deals like "buy 2, get 1 free" or "3 or more for $2.00 off each". The till applies a promotion by itself while it is running, and the receipt shows it.</p></div>
-  <div class="actions">{% if can_change and not (new or edit) %}<a class="btn pri" href="{{ url_for('pos.promotions', new=1) }}#form">+ New promotion</a>{% endif %}<a class="btn" href="{{ url_for('pos.register', me=1) }}">Open POS</a></div></div>
-<div class="pm-how"><span aria-hidden="true">ⓘ</span><div>Each item gets its one best promotion: they don't add together on an item. A quantity deal (like buy 2, get 1 free) counts for the items it uses only when it takes more off them than their own best promotions; the other items keep theirs. An amount off the whole sale comes off once, after the items' own promotions. A promotion with a code only counts when the cashier types that code at the till (<b>Promo code</b>). Staff can still give their own discount on an item at the till; the bigger of the two is used.</div></div>
+{% set e = edit.row if edit else None %}{% set ej = edit.j if edit else None %}{% set editing = can_change and (new or edit) %}
+<div class="head"><div>{% if editing %}<h1>{{ e.name if e else 'New promotion' }}</h1><p class="sub">{% if e %}Promotion · {{ edit.offer }} · {{ edit.when }}{% else %}Take money off the whole sale, or off the categories and products you choose. The till applies it by itself while it's running.{% endif %}</p>
+  {% else %}<h1>Promotions</h1><p class="sub">Take a percentage or an amount off, or set a fixed price, for the whole sale or for any categories and products you choose. Add a quantity for deals like "buy 2, get 1 free" or "3 or more for $2.00 off each". The till applies a promotion by itself while it is running, and the receipt shows it.</p>{% endif %}</div>
+  <div class="actions">{% if can_change and not editing %}<a class="btn pri" href="{{ url_for('pos.promotions', new=1) }}#form">+ New promotion</a>{% endif %}<a class="btn" href="{{ url_for('pos.promotions_export') }}" data-csv-down>Download CSV</a>{% if can_change %}<a class="btn" href="{{ url_for('pos.promotions_import') }}" data-csv-up>Upload CSV</a>{% endif %}<a class="btn" href="{{ url_for('pos.promotions_import', template=1) }}" data-template>Download a template</a>{% if editing %}<button class="btn pri" type="submit" form="form" id="psave">Save</button>{% else %}<a class="btn" href="{{ url_for('pos.register', me=1) }}">Open POS</a>{% endif %}</div></div>
+{% if not editing %}<div class="pm-how"><span aria-hidden="true">ⓘ</span><div>Each item gets its one best promotion: they don't add together on an item. A quantity deal (like buy 2, get 1 free) counts for the items it uses only when it takes more off them than their own best promotions; the other items keep theirs. An amount off the whole sale comes off once, after the items' own promotions. A promotion with a code only counts when the cashier types that code at the till (<b>Promo code</b>). Staff can still give their own discount on an item at the till; the bigger of the two is used. See how each one is doing under <a href="{{ url_for('pos.reports') }}">Reports</a>.</div></div>{% endif %}
 
-{% if can_change and (new or edit) %}
-<form method="post" class="card" id="form"><input type="hidden" name="what" value="save">{% if e %}<input type="hidden" name="id" value="{{ e.id }}">{% endif %}
-  <h2 style="margin-top:0">{{ 'Change ' ~ e.name if e else 'New promotion' }}</h2>
+{% if editing %}
+<form method="post" id="form"><input type="hidden" name="what" value="save">{% if e %}<input type="hidden" name="id" value="{{ e.id }}">{% endif %}
+{% set picked = 'sale' if not e or e.scope == 'sale' else 'list' %}
+<div class="grid g2 pm-top">
+  <div class="card"><h2 class="pm-h">Applies to <span class="badge open" id="tgbadge"></span></h2>
+    <div class="pseg" style="margin-bottom:14px"><label><input type="radio" name="scope" value="sale" {{ 'checked' if picked == 'sale' }} data-scope> The whole sale</label><label><input type="radio" name="scope" value="list" {{ 'checked' if picked == 'list' }} data-scope> Chosen categories and products</label></div>
+    <div data-for="sale"><p class="muted" style="margin:0">Every item on the sale.</p></div>
+    <div class="tgbox" data-for="list" id="tgbox">
+      <div id="tglist" class="tglist" aria-live="polite"></div>
+      <div class="tgadd" id="tgadd">
+        <div><label class="lb" for="tgCat">Add a category</label><select id="tgCat"><option value="">Choose a category…</option>{% for c in catlist %}<option value="{{ c.name }}">{{ c.label }}</option>{% endfor %}</select></div>
+        <div><label class="lb" for="tgItem">Or a product</label><select id="tgItem"><option value="">Choose a product…</option>{% for i in catalog %}<option value="{{ i.id }}">{{ i.name }}{% if i.sku %} ({{ i.sku }}){% endif %}</option>{% endfor %}</select></div>
+      </div>
+      <button type="button" class="btn pri" id="tgmore">+ Add another category or product</button>
+      <small class="muted" style="display:block;margin-top:10px">Choose a category, then keep <b>All of</b> it ticked or untick that to pick some of its products. A main category covers its sub-categories, and a product with sizes or colours covers all of them.{% if not catlist %} Your products have no categories yet: give them one under Products → Categories.{% endif %}</small>
+      <div id="tgerr" class="err" role="alert" hidden></div>
+    </div>
+  </div>
+  <div class="card"><h2 class="pm-h">Deal</h2>
+    <div class="tbl pm-deal"><table><tbody>
+      <tr><td>Kind</td><td id="dKind"></td></tr>
+      <tr><td>Days</td><td id="dDays"></td></tr>
+      <tr><td>Times</td><td id="dTimes"></td></tr>
+      <tr id="dDatesRow"><td>Dates</td><td id="dDates"></td></tr>
+      <tr id="dCodeRow"><td>Code</td><td id="dCode"></td></tr>
+      <tr><td>Example</td><td id="ppreview" aria-live="polite"></td></tr>
+    </tbody></table></div>
+    <small class="muted" style="display:block;margin-top:10px">The example uses your prices. The till works out each real sale the same way.</small>
+  </div>
+</div>
+<div class="card"><h2 style="margin-top:0">Details</h2>
   <div class="pf">
     <div class="full"><label class="lb" for="pname">Name</label><input type="text" id="pname" name="name" value="{{ e.name if e }}" maxlength="40" required placeholder="e.g. Happy hour, Winter sale, Staff special"><small>Prints on the receipt.</small></div>
     <div><span class="lb">What comes off</span><div class="pseg">{% for k, n in kinds.items() %}<label><input type="radio" name="kind" value="{{ k }}" {{ 'checked' if (e.kind if e else 'percent') == k }}> {{ n }}</label>{% endfor %}</div></div>
@@ -48,14 +90,9 @@
         <input class="n" type="number" name="qty_get" min="1" max="99" value="{{ e.qty_get or '' if e }}" placeholder="1" aria-label="How many they get">
         <select name="get_off" style="width:auto"><option value="free" {{ 'selected' if not e or e.value >= 100 }}>free</option><option value="pct" {{ 'selected' if e and qm == 'next' and e.value < 100 }}>at % off</option></select>
         <input class="n" type="number" name="get_pct" min="1" max="99" value="{{ '%g'|format(e.value) if e and qm == 'next' and e.value < 100 }}" placeholder="50" aria-label="Percent off"></div>
-      <small>Buy some, get some: in every set the cheapest ones come off, so with mixed items of a category the cheapest is free.</small>
+      <small>Buy some, get some: in every set the cheapest ones come off, so with mixed items the cheapest is free.</small>
       <div class="row" data-qonly><span>At most</span><input class="n" type="number" name="max_uses" min="1" max="999" value="{{ e.max_uses or '' if e }}" placeholder="any" aria-label="Most per sale"><span id="pmaxw">times per sale (leave empty for no limit)</span></div>
     </div>
-    <div class="full pv" id="ppreview" hidden aria-live="polite"></div>
-    <div><span class="lb">Off what</span><div class="pseg">{% for k, n in scopes.items() %}<label><input type="radio" name="scope" value="{{ k }}" {{ 'checked' if (e.scope if e else 'sale') == k }} data-scope> {{ n }}</label>{% endfor %}</div></div>
-    <div><div data-for="category"><label class="lb" for="pcat">Category</label><select id="pcat" name="category"><option value="">Choose…</option>{% for c in cats %}<option {{ 'selected' if e and e.category == c }}>{{ c }}</option>{% endfor %}</select>{% if not cats %}<small>Your products have no categories yet. Give them one under Products.</small>{% endif %}</div>
-      <div data-for="item"><label class="lb" for="pitem">Product</label><select id="pitem" name="item_id"><option value="">Choose…</option>{% for i in items %}<option value="{{ i.id }}" {{ 'selected' if e and e.item_id == i.id }}>{{ i.name }}{% if i.sku %} ({{ i.sku }}){% endif %}</option>{% endfor %}</select><small>A product with sizes or colours: the promotion covers all of them.</small></div>
-      <div data-for="sale"><span class="lb">&nbsp;</span><small style="margin-top:12px">Every item on the sale.</small></div></div>
     <div><label class="lb" for="pstart">Starts (leave empty for now)</label><input type="date" id="pstart" name="start_date" value="{{ e.start_date or '' if e }}"></div>
     <div><label class="lb" for="pend">Ends (leave empty for no end)</label><input type="date" id="pend" name="end_date" value="{{ e.end_date or '' if e }}"></div>
     <div class="full"><span class="lb">Days (none ticked means every day)</span><div class="pseg pdays">{% for d in day_names %}<label><input type="checkbox" name="days" value="{{ loop.index0 }}" {{ 'checked' if ej and loop.index0 in ej.days }}> {{ d }}</label>{% endfor %}</div></div>
@@ -63,33 +100,97 @@
     <div><label class="lb" for="pto">Until this time</label><input type="time" id="pto" name="time_to" value="{{ e.time_to or '' if e }}"></div>
     <div class="full"><label class="lb" for="pcode">Promo code (leave empty to apply by itself)</label><input type="text" id="pcode" name="code" value="{{ e.code or '' if e }}" maxlength="20" style="max-width:280px;text-transform:uppercase" autocomplete="off" placeholder="e.g. WELCOME10"><small>With a code, the promotion only counts when the cashier types the code at the till.</small></div>
   </div>
-  <div class="pf-foot"><a class="btn" href="{{ url_for('pos.promotions') }}">Cancel</a><button class="btn pri">Save promotion</button></div>
+  <div class="pf-foot"><a class="btn" href="{{ url_for('pos.promotions') }}">Cancel</a><button class="btn pri" type="submit">Save promotion</button></div>
+</div>
 </form>
 <script>
-(function(){const f=document.getElementById('form'),PRICES={{ prices|tojson }},money={{ money_js() }};
-  const val=n=>{const x=f.elements[n];return x?x.value:'';},num=n=>parseFloat(String(val(n)).replace(/[^0-9.]/g,''))||0;
-  function sync(){const s=f.querySelector('[data-scope]:checked').value,k=(f.querySelector('[name=kind]:checked')||{}).value,
+(function(){const f=document.getElementById('form'),PRICES={{ prices|tojson }},money={{ money_js() }},
+    CATALOG={{ catalog|tojson }},CATS={{ catlist|tojson }},START={{ edit_targets|tojson }},DAYS={{ day_names|tojson }};
+  const lc=v=>String(v||'').toLowerCase(),esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const $=q=>f.querySelector(q),scopeOf=()=>(f.querySelector('[data-scope]:checked')||{value:'sale'}).value;   // none while a failed save is put back
+  // ---- what the promotion is for: category rows ("All of Coffee", or some of its products) and product rows
+  const T=[];let ready=false;   // {cat, all, items:Set} or {item}
+  const inCat=c=>{const kids=CATS.filter(x=>lc(x.parent)===lc(c)).map(x=>lc(x.name));return CATALOG.filter(i=>lc(i.category)===lc(c)||kids.includes(lc(i.category)));};
+  const catOf=i=>{const c=CATS.find(x=>lc(x.name)===lc(i.category));return c&&c.parent?c.parent:i.category;};   // its row: the main category
+  const itemName=id=>{const i=CATALOG.find(x=>x.id===id);return i?i.name:'A product no longer on sale';};
+  function addCat(c,all=true){if(!c)return;if(!T.some(t=>t.cat&&lc(t.cat)===lc(c)))T.push({cat:c,all,items:new Set()});drawT();}
+  function addItem(id){if(!id)return;const i=CATALOG.find(x=>x.id===id);const c=i&&i.category?catOf(i):'';
+    const row=c&&T.find(t=>t.cat&&lc(t.cat)===lc(c));
+    if(row){if(!row.all)row.items.add(id);}else if(c)T.push({cat:c,all:false,items:new Set([id])});else if(!T.some(t=>t.item===id))T.push({item:id});
+    drawT();}
+  // a promotion being changed: its categories first, then its products under their category (or on their own)
+  function load(list){T.length=0;   // in the order they were chosen; products under their category's row
+    list.forEach(t=>{if(t.k==='category'){const r=T.find(x=>x.cat&&lc(x.cat)===lc(t.v));if(r){r.all=true;r.items.clear();}else T.push({cat:t.v,all:true,items:new Set()});return;}
+      const i=CATALOG.find(x=>x.id===t.v);const c=i&&i.category?catOf(i):'';const row=c&&T.find(r=>r.cat&&lc(r.cat)===lc(c));
+      if(row){if(!row.all)row.items.add(t.v);}else if(c)T.push({cat:c,all:false,items:new Set([t.v])});else if(!T.some(r=>r.item===t.v))T.push({item:t.v});});}
+  load(START);
+  let adding=!T.length;
+  function drawT(){if(!ready)return;const box=$('#tglist');
+    box.innerHTML=T.map((t,n)=>t.cat?`<div class="tg" data-n="${n}"><div class="tg-h"><b>${esc(t.cat)}</b><button type="button" class="btn" data-x>Remove</button></div>
+        <label class="tg-all"><input type="checkbox" data-all ${t.all?'checked':''}> All of ${esc(t.cat)}</label>
+        <div class="tg-items"${t.all?' hidden':''}>${inCat(t.cat).map(i=>`<label><input type="checkbox" data-item="${i.id}" ${t.items.has(i.id)?'checked':''}> ${esc(i.name)}</label>`).join('')||'<small class="muted">No products in this category yet.</small>'}</div></div>`
+      :`<div class="tg" data-n="${n}"><div class="tg-h"><b>${esc(itemName(t.item))}</b><span class="muted">Product</span><button type="button" class="btn" data-x>Remove</button></div></div>`).join('')
+      ||'<p class="muted" style="margin:0 0 12px">Nothing chosen yet. Choose a category or a product.</p>';
+    $('#tgadd').hidden=!adding&&T.length>0;$('#tgmore').hidden=!$('#tgadd').hidden;
+    sync();}
+  $('#tglist').addEventListener('click',e=>{const b=e.target.closest('[data-x]');if(!b)return;T.splice(+b.closest('.tg').dataset.n,1);drawT();});
+  $('#tglist').addEventListener('change',e=>{const row=T[+e.target.closest('.tg').dataset.n];if(!row)return;
+    if(e.target.matches('[data-all]')){row.all=e.target.checked;drawT();return;}
+    if(e.target.matches('[data-item]')){const id=+e.target.dataset.item;e.target.checked?row.items.add(id):row.items.delete(id);sync();}});
+  $('#tgCat').addEventListener('change',e=>{adding=false;addCat(e.target.value);e.target.value='';});
+  $('#tgItem').addEventListener('change',e=>{adding=false;addItem(+e.target.value);e.target.value='';});
+  $('#tgmore').addEventListener('click',()=>{adding=true;drawT();$('#tgCat').focus();});
+  const targets=()=>{const out=[];T.forEach(t=>{if(t.item)out.push('item:'+t.item);else if(t.all)out.push('category:'+t.cat);else t.items.forEach(i=>out.push('item:'+i));});return [...new Set(out)];};
+  function writeTargets(){f.querySelectorAll('input[name=target]').forEach(x=>x.remove());
+    targets().forEach(v=>{const h=document.createElement('input');h.type='hidden';h.name='target';h.value=v;f.appendChild(h);});}
+  f.addEventListener('submit',e=>{writeTargets();const s=scopeOf();
+    if(s==='list'&&!targets().length){e.preventDefault();const er=$('#tgerr');er.hidden=false;er.textContent='Choose at least one category or product (or some of a category\'s products), or choose The whole sale.';er.scrollIntoView({block:'center'});}});
+  // ---- the Deal card: what it does, when, and an example with the business's own prices
+  const val=n=>{const x=f.elements[n];return x?x.value:'';},num=n=>parseFloat(String(val(n)).replace(/[^0-9.]/g,''))||0,whole=n=>Math.round(num(n));
+  const targetedPriced=()=>{const out=[];targets().forEach(v=>{const k=v.slice(0,v.indexOf(':')),x=v.slice(v.indexOf(':')+1);
+      (k==='item'?PRICES.filter(p=>p.id===+x):PRICES.filter(p=>inCat(x).some(i=>i.id===p.id))).forEach(p=>{if(p.price>0&&!out.includes(p))out.push(p);});});return out;};
+  const ampm=t=>{if(!t)return '';let [h,m]=t.split(':').map(Number);const s=h>=12?'pm':'am';h=h%12||12;return `${h}:${String(m).padStart(2,'0')} ${s}`;};
+  function unitPrice(k,each){const v=num('value');return k==='percent'?each*(1-Math.min(Math.max(v,0),100)/100):k==='fixed'?Math.min(each,Math.round(v*100)):Math.max(each-Math.round(v*100),0);}
+  function example(s,k,q){const pool=s==='list'?targetedPriced():PRICES.filter(p=>p.price>0);if(!pool.length)return null;
+    const b=Math.max(1,whole('qty_buy')||1),g=Math.max(1,whole('qty_get')||1),need=q==='all'?Math.max(2,whole('qty_min')||2):q==='next'?b+g:3;
+    const basket=pool.length>1?[[pool[0],need-1],[pool[1],1]]:[[pool[0],need]];
+    let units=[];basket.forEach(([p,n])=>{for(let i=0;i<n;i++)units.push(p.price);});units.sort((x,y)=>y-x);
+    const full=units.reduce((a,x)=>a+x,0),lim=whole('max_uses');let pay=full;
+    if(k==='amount'&&s==='sale'&&!q)pay=full-Math.min(Math.round(num('value')*100),full);
+    else if(q==='next'){const pc=val('get_off')==='pct'?Math.min(num('get_pct'),100):100,size=b+g;let sets=Math.floor(units.length/size);if(lim)sets=Math.min(sets,lim);
+      pay=full;for(let n=0;n<sets;n++)units.slice(n*size,(n+1)*size).slice(b).forEach(x=>{pay-=x*pc/100;});}
+    else{pay=0;units.forEach((x,n)=>{pay+=(q==='all'&&lim&&n>=lim)?x:unitPrice(k,x);});}
+    pay=Math.round(pay);
+    const what=basket.map(([p,n])=>(n>1?n+' × ':'')+p.name).join(' + ');
+    return pay<full?`${esc(what)}: <b>${money(pay)}</b> instead of ${money(full)}`:`${esc(what)}: ${money(full)} (nothing comes off yet)`;}
+  function kindText(k,q,s){const v=val('value').trim();
+    if(q==='next'){const pc=val('get_off')==='pct'?num('get_pct')+'% off':'free';return `<b>Buy ${whole('qty_buy')||'?'}, get ${whole('qty_get')||'?'}</b> ${pc}`;}
+    const each=k==='percent'?`<b>Percentage off</b> ${v?num('value')+'%':''}`:k==='fixed'?`<b>Fixed price</b> ${v?money(Math.round(num('value')*100))+' each':''}`:
+      `<b>Amount off</b> ${v?money(Math.round(num('value')*100))+(s==='sale'&&!q?' off the sale':' each'):''}`;
+    return q==='all'?each+` when they buy ${whole('qty_min')||'?'} or more`:each;}
+  function badge(s){if(s==='sale')return 'The whole sale';if(!T.length)return 'Nothing chosen yet';if(T.length>1)return 'Several categories and products';
+    const t=T[0];return t.item?'One product':t.all?'One category':'Some of '+t.cat;}
+  function sync(){const s=scopeOf(),k=(f.querySelector('[name=kind]:checked')||{}).value,
       q=(f.querySelector('[name=qty_mode]:checked')||{}).value||'';
     f.querySelectorAll('[data-for]').forEach(d=>{d.hidden=d.dataset.for!==s;});
     f.querySelector('[data-qonly]').hidden=!q;$('#pmaxw').textContent=q==='next'?'sets per sale (leave empty for no limit)':'items per sale (leave empty for no limit)';
-    const kindBox=f.querySelector('[name=kind]').closest('div').parentElement,hm=f.querySelector('#pvalue').closest('div');
+    const kindBox=f.querySelector('[name=kind]').closest('.pseg').parentElement,hm=$('#pvalue').closest('div');
     kindBox.hidden=hm.hidden=q==='next';f.elements.get_pct.hidden=val('get_off')!=='pct';
-    f.querySelector('#pvalue').required=q!=='next';
+    $('#pvalue').required=q!=='next';
     $('#pvalueHint').textContent=k==='fixed'?'The price they pay for each one, tax included, for example 3.00.':k==='amount'?(s==='sale'&&!q?'Type 5.00 for '+money(500)+' off the sale\'s total.':'Type 2.50 for '+money(250)+' off each one.'):'Type 10 for 10% off.';
-    preview(s,k,q);}
-  function $(q){return f.querySelector(q);}
-  // "A customer buying 3 Flat whites pays $9.00 instead of $13.50" (the till works the real sale out)
-  function preview(s,k,q){const box=$('#ppreview');let it=null;if(k==='amount'&&s==='sale'&&!q){box.hidden=true;return;}
-    if(s==='item')it=PRICES.find(p=>String(p.id)===val('item_id'));else if(s==='category')it=PRICES.find(p=>p.category===val('category')&&p.price>0);
-    else it=PRICES.find(p=>p.price>0);
-    if(!it||!it.price){box.hidden=true;return;}
-    const each=it.price,unit=k==='percent'?each*(1-Math.min(num('value'),100)/100):k==='fixed'?Math.min(each,Math.round(num('value')*100)):Math.max(each-Math.round(num('value')*100),0);
-    let n=1,pay=unit;
-    if(q==='all'){n=Math.max(2,Math.round(num('qty_min'))||2);pay=n*unit;}
-    else if(q==='next'){const b=Math.max(1,Math.round(num('qty_buy'))||1),g=Math.max(1,Math.round(num('qty_get'))||1),pc=val('get_off')==='pct'?Math.min(num('get_pct'),100):100;n=b+g;pay=b*each+g*each*(1-pc/100);}
-    pay=Math.round(pay);const full=n*each;
-    box.hidden=!(pay<full);box.textContent=`Example: a customer buying ${n} × ${it.name} pays ${money(pay)} instead of ${money(full)}.`;}
-  f.addEventListener('input',sync);f.addEventListener('change',sync);sync();})();
+    $('#tgbadge').textContent=badge(s);
+    $('#dKind').innerHTML=kindText(k,q,s);
+    const d=[...f.querySelectorAll('[name=days]:checked')].map(x=>DAYS[+x.value]);$('#dDays').textContent=d.length&&d.length<7?d.join(', '):'Every day';
+    const tf=val('time_from'),tt=val('time_to');$('#dTimes').textContent=tf||tt?`${tf?ampm(tf):'Opening'} – ${tt?ampm(tt):'closing'}`:'All day';
+    const sd=val('start_date'),ed=val('end_date');$('#dDatesRow').hidden=!sd&&!ed;$('#dDates').textContent=(sd?'From '+sd:'')+(sd&&ed?' ':'')+(ed?'until '+ed:'');
+    const code=val('code').replace(/\s+/g,'').toUpperCase();$('#dCodeRow').hidden=!code;$('#dCode').textContent=code+' (the cashier types it at the till)';
+    const ex=example(s,k,q);$('#ppreview').innerHTML=ex||'<span class="muted">Choose what it applies to.</span>';}
+  f.addEventListener('input',sync);f.addEventListener('change',sync);ready=true;drawT();
+  // a save that failed comes back with what was chosen (views/__init__.py keep_form): put the choices back too
+  document.addEventListener('DOMContentLoaded',()=>{const el=document.getElementById('form-refill');if(!el)return;
+    let d;try{d=JSON.parse(el.textContent);}catch(e){return;}const raw=((d.fields||{}).target)||[];if(!raw.length)return;
+    const list=raw.map(v=>{const i=String(v).indexOf(':'),k=String(v).slice(0,i),x=String(v).slice(i+1);return k==='item'?{k,v:+x}:{k:'category',v:x};});
+    load(list);adding=!T.length;drawT();});})();
 </script>
 {% endif %}
 

@@ -1,12 +1,13 @@
 {% extends "base.html" %}{% block title %}Import products{% endblock %}
 {% block content %}
 <div class="head"><div><h1>Import products</h1><p class="sub">Add or update products from a spreadsheet. Next you match the columns and check a preview. Nothing is saved until you press Import.</p></div>
-<div class="actions"><a class="btn" href="{{ url_for('inventory.export_products') }}">Export products (CSV)</a></div></div>
+<div class="actions"><a class="btn" href="{{ url_for('inventory.import_products', template=1) }}" data-template>Download a template</a><a class="btn" href="{{ url_for('inventory.export_products') }}">Export products (CSV)</a></div></div>
 <form method="post" enctype="multipart/form-data" class="card">
 <label for="imp-file"><b>CSV file</b></label><input id="imp-file" type="file" name="file" accept=".csv,.txt,text/csv" style="max-width:420px">
 <p class="muted" style="font-size:13px;margin:10px 0 4px">Or paste the rows (with their headings) here:</p>
 <textarea id="imp-paste" name="paste" rows="6" style="width:100%;font-family:monospace;font-size:13px" placeholder="SKU,Name,Category,Barcode,Price,Cost,Tax,Quantity&#10;HAM1,Claw hammer,Tools,9312345678901,25.00,12.00,GST,20"></textarea>
 <ul class="muted" style="font-size:13px;margin:12px 0;padding-left:20px">
+<li>Not sure how to lay it out? <a href="{{ url_for('inventory.import_products', template=1) }}">Download a template</a>: the headings and two example rows to type over in Excel or Google Sheets.</li>
 <li>Columns can be in any order and called what you like: you match them in the next step. Headings from Aronium and most tills are matched for you.</li>
 <li>Each product needs a <b>SKU</b> (its code). A SKU that's already here updates that product, or is skipped: you choose.</li>
 <li>Prices and costs are <b>before tax</b>, the same as on the product form. Tax can be a code (GST) or a rate (10%).</li>
