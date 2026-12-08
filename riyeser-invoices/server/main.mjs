@@ -76,8 +76,12 @@ function serveStatic(req, res) {
   if (!file.startsWith(WEB)) return fail(res, 403, 'Forbidden');
   const target = existsSync(file) && statSync(file).isFile() ? file : join(WEB, 'index.html');
   if (!existsSync(target)) return send(res, 200, '<p>Riyeser Invoices: the screens are not built yet (npm run build).</p>', 'text/html');
-  res.writeHead(200, { 'Content-Type': TYPES[extname(target)] || 'application/octet-stream', 'Cache-Control': target.endsWith('index.html') ? 'no-store' : 'max-age=3600' });
-  res.end(readFileSync(target));
+  // Never keep old screens after an update: the page names this version's files
+  // (app.js?v=2.0.2) and the window always checks with the server first.
+  let out = readFileSync(target);
+  if (target.endsWith('index.html')) out = out.toString('utf8').replace(/\/(app\.js|styles\.css)"/g, `/$1?v=${VERSION}"`);
+  res.writeHead(200, { 'Content-Type': TYPES[extname(target)] || 'application/octet-stream', 'Cache-Control': target.endsWith('index.html') ? 'no-store' : 'no-cache' });
+  res.end(out);
 }
 
 async function api(req, res, parts) {

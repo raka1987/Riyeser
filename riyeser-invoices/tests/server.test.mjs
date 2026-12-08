@@ -52,3 +52,9 @@ test('trial and backups', async () => {
   assert.equal((await call('GET', '/trial')).json.daysLeft, 90);
   assert.ok((await call('POST', '/backups')).json.length >= 1);
 });
+test('the page always names this version\'s screens (no old ones after an update)', async () => {
+  const r = await fetch(base.replace('/api', '/'));
+  const html = await r.text();
+  if (html.includes('app.js')) assert.match(html, /app\.js\?v=\d/);
+  assert.equal(r.headers.get('cache-control'), 'no-store');
+});
