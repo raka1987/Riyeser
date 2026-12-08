@@ -38,7 +38,7 @@ export function DataProvider({ children }) {
   useEffect(() => {
     let last = null;
     const check = () => {
-      api('online').then((o) => { if (last !== null && o.changeCount !== last) load().catch(() => {}); last = o.changeCount; setState((s) => (s.online?.lastSync === o.lastSync && s.online?.on === o.on && s.online?.lastError === o.lastError && s.online?.noPcYet === o.noPcYet ? s : { ...s, online: o })); }).catch(() => {});
+      api('online').then((o) => { if (last !== null && o.changeCount !== last) load().catch(() => {}); last = o.changeCount; setState((s) => (s.online?.lastSync === o.lastSync && s.online?.on === o.on && s.online?.lastError === o.lastError && s.online?.noPcYet === o.noPcYet && s.online?.pcLink === o.pcLink ? s : { ...s, online: o })); }).catch(() => {});
     };
     check();
     const t = setInterval(check, cloud() ? 5000 : 15000);

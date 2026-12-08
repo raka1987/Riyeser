@@ -175,8 +175,9 @@ function SyncDot() {
   if (!online?.on) return null;
   const bad = !!online.lastError;
   const t = online.lastSync ? Math.max(0, Math.round((Date.now() - Date.parse(online.lastSync)) / 60000)) : null;
-  if (online.noPcYet) return <span className="ph-sync bad"><i />Not linked to your PC yet</span>;
-  return <span className={`ph-sync ${bad ? 'bad' : ''}`}><i />{bad ? 'Not synced · changes wait' : t === null ? 'Syncing…' : `Synced · ${t < 1 ? 'just now' : `${t} min ago`}`}</span>;
+  if (online.noPcYet) return <span className="ph-sync bad"><i />Waiting for your PC</span>;
+  const saved = online.cloud && !online.pcLink;   // online only: no PC to be "synced" with
+  return <span className={`ph-sync ${bad ? 'bad' : ''}`}><i />{bad ? 'Not saved online yet · changes wait' : t === null ? (saved ? 'Saving…' : 'Syncing…') : `${saved ? 'Saved online' : 'Synced'} · ${t < 1 ? 'just now' : `${t} min ago`}`}</span>;
 }
 function PhoneFrame({ route, slots, setSlots, Screen, taxName, hidden }) {
   const [sheet, setSheet] = useState(null);

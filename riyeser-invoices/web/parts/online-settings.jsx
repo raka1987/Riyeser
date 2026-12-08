@@ -13,14 +13,30 @@ export default function OnlineSettings() {
   const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [code, setCode] = useState('');
   const [list, setList] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [want, setWant] = useState(false);   // the PC: switched on here but not signed in yet
   const refresh = () => api('online').then(setSt).catch(() => {});
   useEffect(() => { refresh(); const t = setInterval(refresh, 5000); return () => clearInterval(t); }, []);
   const run = async (fn) => { setBusy(true); try { await fn(); } catch (e) { toast(e.message, 'bad'); } setBusy(false); };
   if (!st) return <p className="muted">Checking…</p>;
+  // On the PC, online is a switch, off unless turned on: while off, nothing about online shows.
+  const using = st.cloud || st.on || st.signedIn || st.needCode || want;
+  const toggle = !st.cloud && (
+    <label className="card pad" style={{ display: 'flex', gap: 12, alignItems: 'flex-start', boxShadow: 'none', cursor: 'pointer' }}>
+      <input type="checkbox" style={{ width: 20, height: 20, marginTop: 2 }} checked={using} disabled={busy}
+        onChange={(e) => {
+          if (e.target.checked) { setWant(true); return; }
+          setWant(false);
+          run(async () => { if (st.on) await api('online/off', { method: 'POST' }); setSt(await api('online/signout', { method: 'POST' })); });
+        }} />
+      <span><b>Use Riyeser Invoices online (web and phone)</b><br /><span className="muted small">Off: this PC works on its own, as it always has. On: sign in with your Riyeser account and this business is also at riyeser.com/invoices, on your phone or any browser.</span></span>
+    </label>
+  );
+  if (!using) return <><h2 style={{ fontSize: 17 }}>Online access</h2>{toggle}</>;
 
   return (
     <>
       <h2 style={{ fontSize: 17 }}>Online access</h2>
+      {toggle}
       {st.cloud ? <p className="muted" style={{ margin: 0 }}>You&apos;re using Riyeser Invoices online. It stays in step with Riyeser Invoices on the office PC.</p> : <p className="muted" style={{ margin: 0 }}>Keep this business in step with Riyeser online, so you can use it on your phone or any browser at <b>riyeser.com/invoices</b>. This PC stays the main copy and still works offline: changes wait and go when the internet is back.</p>}
 
       {!st.signedIn && !st.needCode && <div className="card pad" style={{ display: 'flex', flexDirection: 'column', gap: 12, boxShadow: 'none' }}>
@@ -56,7 +72,7 @@ export default function OnlineSettings() {
         </div>}
 
         {st.on && <div className="card pad" style={{ display: 'flex', flexDirection: 'column', gap: 10, boxShadow: 'none' }}>
-          <div className="row"><span className={`pill ${st.lastError ? 'overdue' : 'paid'}`}>{st.running ? 'Syncing…' : st.lastError ? 'Not synced' : 'In step'}</span>
+          <div className="row"><span className={`pill ${st.lastError ? 'overdue' : 'paid'}`}>{st.running ? 'Syncing…' : st.lastError ? 'Not synced' : st.cloud && !st.pcLink ? 'Saved online' : 'In step'}</span>
             <span>with <b>{st.workspaceName}</b> · last synced {ago(st.lastSync)}{st.waiting ? ` · ${st.waiting} change${st.waiting === 1 ? '' : 's'} waiting to go` : ''}</span></div>
           {st.lastError && <div className="notice warn"><Icon name="info" /><span>{st.lastError}</span></div>}
           <div className="row">
@@ -69,6 +85,12 @@ export default function OnlineSettings() {
           {st.cloud ? <p className="muted small" style={{ margin: 0 }}>This browser keeps a copy so it opens quickly and works for a while without signal; changes go up when you&apos;re back online. Signing out removes the copy.</p>
             : <p className="muted small" style={{ margin: 0 }}>On your phone: open riyeser.com/invoices, sign in, then Share → Add to Home Screen (iPhone) or ⋮ → Install app (Android).</p>}
         </div>}
+
+        {st.cloud && st.on && <label className="card pad" style={{ display: 'flex', gap: 12, alignItems: 'flex-start', boxShadow: 'none', cursor: 'pointer' }}>
+          <input type="checkbox" style={{ width: 20, height: 20, marginTop: 2 }} checked={!!st.pcLink} disabled={busy}
+            onChange={(e) => { const on = e.target.checked; run(async () => { await api('settings', { method: 'PUT', body: { pcLink: on } }); await load(); setSt(await api('online')); }); }} />
+          <span><b>Use with Riyeser Invoices on a PC</b><br /><span className="muted small">Turn on if this business also runs Riyeser Invoices on a Windows PC: the app then shows whether it&apos;s in step with the PC. Leave off to use Riyeser Invoices online only. It turns on by itself when a PC links to this business.</span></span>
+        </label>}
 
         {st.notices?.length > 0 && <div className="card pad" style={{ boxShadow: 'none' }}>
           <div className="row"><b>Changed in two places</b><span className="spacer" /><button type="button" className="btn sm" onClick={() => run(async () => setSt(await api('online/clear-notices', { method: 'POST' })))}>Clear</button></div>

@@ -126,7 +126,8 @@ async function api(req, res, parts) {
       if (id === 'code') { await online.verifyCode(b.code); return send(res, 200, onlineStatus(co)); }
       if (id === 'businesses') return send(res, 200, await online.businesses());
       if (id === 'link') {
-        co.setSettings({ online: { on: true, workspaceId: String(b.workspaceId), workspaceName: String(b.workspaceName || '') } });
+        // pcLink travels: the web and phone app then knows this business is used with a PC.
+        co.setSettings({ online: { on: true, workspaceId: String(b.workspaceId), workspaceName: String(b.workspaceName || '') }, pcLink: true });
         const r = await syncNow(); return send(res, 200, { ...onlineStatus(co), result: r });
       }
       if (id === 'sync') { const r = await syncNow(); return send(res, 200, { ...onlineStatus(co), result: r }); }
