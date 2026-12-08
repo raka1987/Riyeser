@@ -915,7 +915,14 @@ def register():
                            tills=tills, shifts=shifts, floats=floats, card_payments=card_ctx(db),
                            scanner=PP.scanner_settings(db), can_add_products=perms.can("stock", perms.EDIT),
                            promos=pos_promos.active_promotions(db), floor=floor(db) if mode == "restaurant" else [],
-                           can_setup=perms.can("setup", perms.FULL), **approval_ctx(db))
+                           can_setup=perms.can("setup", perms.FULL), till_bookings=_till_bookings(), **approval_ctx(db))
+
+
+def _till_bookings():
+    """Today's bookings on the till's From Bookings tab (Settings → General settings; views/handoff.py)."""
+    from .. import features
+    from ..edition import is_pos_app
+    return is_pos_app() and perms.can("sales") and features.till_bookings_on()
 
 
 @bp.route("/kept-sale", methods=["POST"])

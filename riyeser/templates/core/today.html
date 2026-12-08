@@ -33,7 +33,7 @@
 {% else %}<p class="td-empty">Every invoice is paid. Nothing to chase.</p>{% endif %}</div>
 {% endif %}
 
-{% if online_new is defined %}
+{% if online_new is defined and not feature_off('online.index') %}
 <div class="card td-card" id="td-online"><h3>New from your website <span class="cnt">{{ online_new|length }}</span><a href="{{ url_for('online.index') }}">All online →</a></h3>
 <ul class="td-list">{% for o in online_new %}<li><a class="row" href="{{ url_for('online.view', iid=o.id) }}"><div class="main"><b>{{ 'Order request' if o.order_request else {'booking': 'Online booking', 'order': 'Online order', 'enquiry': 'Enquiry', 'quote_accept': 'Quote accepted', 'invoice_payment': 'Payment'}.get(o.kind, 'Online') }}: {{ o.customer_name or '' }}</b><span>{{ o.reference or '' }}{% if o.state %} · {{ o.state|replace('_', ' ') }}{% endif %} · {{ o.filed_at[11:16] if o.filed_at[:10] == today else o.filed_at[:10] }}</span></div></a>
 <form method="post" action="{{ url_for('online.seen', iid=o.id) }}"><input type="hidden" name="back" value="{{ url_for('core.today') }}"><button class="btn sm" title="Hide it from Today">Seen</button></form></li>{% endfor %}</ul></div>
@@ -55,7 +55,7 @@
 {% else %}<p class="td-empty">Nothing to chase: no quotes waiting too long, and no invoices due soon or overdue.</p>{% endif %}</div>
 {% endif %}
 
-{% if bookings is defined %}
+{% if bookings is defined and bookings_enabled() %}
 <div class="card td-card"><h3>Today's bookings{% if bookings %} <span class="cnt">{{ bookings|length }}</span>{% endif %}<a href="{{ url_for('core.bookings_app') if product.bookings_separate else url_for('bookings.calendar') }}">Calendar →</a></h3>
 {% if bookings %}<ul class="td-list">{% for b in bookings %}<li><a class="row" href="{{ url_for('core.bookings_app') if product.bookings_separate else url_for('bookings.edit', bid=b.id) }}"><span class="when">{{ b.starts_at[11:16] }}</span><div class="main"><b>{{ b.customer or b.title or 'Booking' }}</b><span>{{ b.service or b.title or '' }}{% if b.resource %} · {{ b.resource }}{% endif %}</span></div>
 <span class="bk-st st-{{ b.status }}">{{ b.status|replace('_', ' ')|capitalize }}</span></a></li>{% endfor %}</ul>

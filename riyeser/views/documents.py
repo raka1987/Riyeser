@@ -7,6 +7,7 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash,
 from ..db import get_db, to_cents, linked, audit
 from ..countries import labels
 from .. import pdf as pdfmod
+from .. import features
 from ..ledger import save_document, convert_document, void_document, record_payment, void_payment, add_days, \
     PostingError, credits_for, apply_credit, refund_credit, credit_available
 from . import lookups, opt_int, opt_float, form_lines, guarded, once
@@ -291,7 +292,7 @@ def view(doc_id):
     from ..quote_options import of as options_of
     extra = dict(qstate=quotes.state(doc), sources=quotes.SOURCES, qoptions=options_of(db, doc_id))
     if extra["qstate"]:
-        extra["bookings_on"] = quotes.uses_bookings(db) and perms.can("bookings", perms.EDIT)
+        extra["bookings_on"] = quotes.uses_bookings(db) and perms.can("bookings", perms.EDIT) and features.bookings_on()
         extra["job"] = db.execute("SELECT id FROM booking_jobs WHERE id=?", (doc["booking_job_id"],)).fetchone() \
             if doc["booking_job_id"] else None
     if doc["side"] == "purchase" and doc["status"] == "order":

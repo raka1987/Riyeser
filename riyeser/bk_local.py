@@ -712,10 +712,14 @@ def convert(db, bid, dest, desc, cents, level, user_id=None):
     cid = str(uuid.uuid4())
     if dest == "pos":
         lines = []
-        if svc["product_ref"]:
-            it = db.execute("SELECT id FROM items WHERE sku=? AND active=1 AND is_sold=1", (svc["product_ref"],)).fetchone()
-            if it:
-                lines.append(dict(item_id=it["id"], qty=1.0, discount_pct=0, note=desc[:120], uid=uuid.uuid4().hex[:12]))
+        it = db.execute("SELECT id FROM items WHERE sku=? AND active=1 AND is_sold=1", (svc["product_ref"],)).fetchone() \
+            if svc["product_ref"] else None
+        if not it:   # no product linked to the service: a product sold under the service's own name (8 Dec 2026)
+            it = db.execute("SELECT id FROM items WHERE lower(name)=lower(?) AND active=1 AND is_sold=1 ORDER BY id LIMIT 1",
+                            (svc["name"],)).fetchone()
+        if it:
+            lines.append(dict(item_id=it["id"], qty=1.0, discount_pct=0,
+                              note=desc[:120], uid=uuid.uuid4().hex[:12]))
         oid = db.execute("INSERT INTO pos_orders (order_type, customer_id, lines, note, user_id) VALUES ('retail',?,?,?,?)",
                          (c["id"] if c else None, json.dumps(lines), note[:200], user_id)).lastrowid
         db.execute("INSERT INTO bk2_conversions (id, booking_id, destination, description, amount_cents, draft_ref, pos_order_id)"

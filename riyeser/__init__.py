@@ -181,6 +181,10 @@ def create_app(test_config=None):
             if stop:
                 return stop
         if g.user is not None:
+            from . import features
+            why = features.off(request.endpoint or "")
+            if why:   # Bookings turned off by the business, or Online orders & bookings off for now (riyeser/features.py)
+                return render_template("feature_off.html", why=why), 200
             sep = _separate_app_redirect(request.endpoint or "")
             if sep:
                 return sep
@@ -288,6 +292,12 @@ def create_app(test_config=None):
     app.register_blueprint(help.bp)
     from .views import branding as branding_view
     app.register_blueprint(branding_view.bp)
+    from .views import settings_page
+    app.register_blueprint(settings_page.bp)   # Settings → General settings: Bookings on/off, Start again
+    from . import features as _features
+    app.jinja_env.globals["bookings_enabled"] = _features.bookings_on   # not "bookings_on": documents pass a variable of that name
+    app.jinja_env.globals["till_bookings_on"] = _features.till_bookings_on
+    app.jinja_env.globals["feature_off"] = _features.off
     app.jinja_env.globals["help_section"] = help.section_for
     app.jinja_env.globals["riyeser_version"] = __version__
     from .views.updates import update_ready
@@ -411,8 +421,8 @@ def _separate_app_redirect(endpoint):
     from werkzeug.exceptions import NotFound
     if not endpoint and isinstance(getattr(request, "routing_exception", None), NotFound):
         return None   # no such page (e.g. the browser's /favicon.ico): a plain "not found", never "That's part of ..."
-    if endpoint in ("core.country", "core.country_review") or endpoint.startswith("branding."):
-        return None   # every app sets the business's country and tax, and its details & branding (the same file)
+    if endpoint in ("core.country", "core.country_review") or endpoint.startswith(("branding.", "settings.")):
+        return None   # every app sets the business's country and tax, its details & branding, and General settings
     if is_estimate_app():
         return _estimate_app_redirect(endpoint)
     if endpoint.startswith("estimate.") and \
@@ -427,6 +437,13 @@ def _separate_app_redirect(endpoint):
     if is_pos_app():
         if endpoint == "core.dashboard":
             return redirect(url_for(_pos_home()))
+        # One business per till (owner, 8 Dec 2026): no Companies list or adding a company in POS. Its details are in
+        # Business details & branding; Start again is in Settings → General settings.
+        if endpoint == "companies.index":
+            return redirect(url_for("branding.index"))
+        if endpoint in ("companies.add", "companies.import_file"):
+            flash("Riyeser POS keeps one business. Add other companies in Riyeser Accounting.", "error")
+            return redirect(url_for("branding.index"))
         if endpoint.startswith(("bookings.", "bk2.")):
             return redirect(url_for("core.bookings_app"))
         if endpoint.startswith(POS_APP_AREAS + ("online.",)) or endpoint in ("static", "core.bookings_app", "core.today", "core.estimate_app", "core.linked"):

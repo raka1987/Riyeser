@@ -217,14 +217,14 @@ def start_again():
     why = _confirmed(request.form)
     if why:
         flash(why, "error")
-        return redirect(url_for("companies.index") + "#start-again")
+        return redirect(url_for("settings.general") + "#start-again")
     reason = (request.form.get("reason") or "").strip()[:500]
     username = g.user["username"]
     close_db()  # the company file is rewritten below: don't hold it open
     e = co.start_again(co.current_id(), username, reason)
     flash(f"Started again with a blank company. Your old records are saved as a locked archive copy "
           f"({e['file']}). Nothing was deleted.", "ok")
-    return redirect(url_for("companies.index"))
+    return redirect(url_for("settings.general") + "#start-again")
 
 
 @bp.route("/start-everything-again", methods=["POST"])
@@ -235,11 +235,11 @@ def start_everything():
     if not co.admin_everywhere(username):
         flash("Only someone who is an administrator in every company can start everything again. "
               "You can still start this company again on its own.", "error")
-        return redirect(url_for("companies.index") + "#start-again")
+        return redirect(url_for("settings.general") + "#start-again")
     why = _confirmed(request.form)
     if why:
         flash(why, "error")
-        return redirect(url_for("companies.index") + "#start-again")
+        return redirect(url_for("settings.general") + "#start-again")
     reason = (request.form.get("reason") or "").strip()[:500]
     acc = _access()
     close_db()
@@ -255,7 +255,7 @@ def start_everything():
         return redirect(url_for("auth.login"))
     flash(f"Everything has started again. {len(done)} compan{'y was' if len(done) == 1 else 'ies were'} saved as locked "
           "archive copies first, and the other companies are archived (hidden). Nothing was deleted.", "ok")
-    return redirect(url_for("companies.index"))
+    return redirect(url_for("settings.general") + "#start-again")
 
 
 @bp.route("/archives")

@@ -242,6 +242,10 @@ def migrate(db):
         updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime')))""")
     if "auto_pdf" not in cols:
         db.execute("ALTER TABLE company ADD COLUMN auto_pdf INTEGER NOT NULL DEFAULT 0")
+    if "bookings_on" not in cols:   # Settings → General settings: Bookings on or off (owner, 8 Dec 2026). On, as before.
+        db.execute("ALTER TABLE company ADD COLUMN bookings_on INTEGER NOT NULL DEFAULT 1")
+    if "till_bookings_on" not in cols:   # Settings: today's bookings listed on the till (From Bookings). On by default.
+        db.execute("ALTER TABLE company ADD COLUMN till_bookings_on INTEGER NOT NULL DEFAULT 1")
     db.execute("""CREATE TABLE IF NOT EXISTS pos_sales (
         id INTEGER PRIMARY KEY,
         document_id INTEGER NOT NULL REFERENCES documents(id),
