@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block title %}{{ {'trends': 'Sales trends', 'products': 'Product performance', 'stock': 'Stock value'}[kind] }}{% endblock %}
+{% block content %}
+{# 9 Dec 2026 (owner: "copy all their features", from the reference POS's reports): Trends, Product performance and
+   Stock value (riyeser/views/pos_more_reports.py). The same look, colours and chart behaviour as the Sales report:
+   hover for the figures, "Show as a table" under each chart, CSV and Print. #}
+<style>
+.mr{--g:#0f7b4b;--b:#2563eb;--a:#d97706;--mute:#64748b}
+.mr .new{background:#fef3c7;color:#92400e;font-size:13px;font-weight:600;padding:3px 10px;border-radius:999px;vertical-align:middle;margin-left:6px}
+.mr .card h3{margin:0 0 12px;font-size:16px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline}
+.mr .card h3 small{font-weight:400;color:var(--mute);font-size:13px}
+.mr .kpi .note.up{color:#0f7b4b}.mr .kpi .note.down{color:#b91c1c}
+.mr .leg{display:flex;gap:14px;font-size:13px;color:var(--mute);font-weight:400}.mr .leg i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
+.mr .leg i.dash{background:repeating-linear-gradient(90deg,#94a3b8 0 5px,transparent 5px 8px)}
+.mr .chart{position:relative;width:100%}
+.mr details.tv{margin-top:10px;font-size:13px}.mr details.tv summary{cursor:pointer;color:var(--mute);width:max-content}
+.mr details.tv .tbl{margin-top:8px;max-height:320px;overflow:auto}
+.mr .tbl td.r,.mr .tbl th.r{text-align:right;font-variant-numeric:tabular-nums}
+.mr .hb{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr) auto;gap:6px 10px;align-items:center;font-size:13.5px}
+.mr .hb .bar{display:block;height:12px;border-radius:0 4px 4px 0;background:var(--g);min-width:2px}.mr .hb .bar.c2{background:var(--b)}
+.mr .hb .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mr .hb .v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mr .cust form{display:flex;gap:10px;flex-wrap:wrap;align-items:end}.mr .cust label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute);font-weight:600}
+.mr .neg{color:#b91c1c}
+.mr-tip{position:fixed;z-index:50;pointer-events:none;background:#0f172a;color:#fff;font-size:12.5px;line-height:1.45;padding:7px 10px;border-radius:8px;box-shadow:0 6px 20px rgba(15,23,42,.25);max-width:260px;white-space:pre-line;opacity:0;transition:opacity .08s}
+.mr-tip.on{opacity:1}
+@media (max-width:900px){.mr .grid.g2{grid-template-columns:minmax(0,1fr)}.mr .hb{grid-template-columns:minmax(0,120px) minmax(0,1fr) auto}}
+@media print{.mr .np,.mr details.tv summary{display:none}.mr details.tv .tbl{max-height:none}}
+</style>
+{% set titles = {'trends': 'Sales trends', 'products': 'Product performance', 'stock': 'Stock value'} %}
+{% set ep = {'trends': 'pos.trends_report', 'products': 'pos.products_report', 'stock': 'pos.stock_value_report'}[kind] %}
+<div class="mr">
+<div class="head"><div><h1>{{ titles[kind] }} <span class="new">New</span></h1>
+<p class="sub">{% if kind == 'trends' %}{{ label }} · sales by {{ bys[by]|lower }}, against the {{ (t.points|length) }} {{ bys[by]|lower }}{{ 's' if t.points|length != 1 }} before ({{ t.prev_words }}){% elif kind == 'products' %}{{ label }} · what each product sold, less refunds, with its cost and margin{% else %}Stock on hand now, valued at cost and at your sell prices{% endif %}</p></div>
+<div class="actions np">{% if kind != 'stock' %}<button type="button" class="btn" id="mrPick" aria-expanded="false" aria-controls="mrDates">Pick dates</button>{% endif %}
+<a class="btn" href="{{ url_for(ep, **(dict(start=start, end=end, p='custom', format='csv', by=by) if kind == 'trends' else dict(start=start, end=end, p='custom', format='csv') if kind == 'products' else dict(format='csv'))) }}">Download CSV</a>
+<button type="button" class="btn pri" onclick="print()">Print</button></div></div>
+{% if kind != 'stock' %}
+<div class="tabs np" role="navigation" aria-label="Dates">{% for k, name in quick %}<a href="{{ url_for(ep, p=k, by=by if kind == 'trends' else None) }}" class="{{ 'on' if preset == k }}">{{ name }}</a>{% endfor %}</div>
+<div class="card cust np" id="mrDates" hidden><form method="get"><input type="hidden" name="p" value="custom"><label>From<input type="date" name="start" value="{{ start }}" required></label><label>To<input type="date" name="end" value="{{ end }}" required></label>{% if kind == 'trends' %}<input type="hidden" name="by" value="{{ by }}">{% endif %}<button class="btn pri">Show</button></form></div>
+{% endif %}
+
+{% if kind == 'trends' %}
+<div class="grid g4">
+<div class="card kpi"><div class="lbl">Sales</div><div class="val">{{ t.total|money }}</div><div class="note {{ 'up' if t.change and t.change > 0 else 'down' if t.change and t.change < 0 }}">{% if t.change is not none %}{{ '%+d'|format(t.change) }}% on {{ t.prev_total|money }} before{% else %}nothing before to compare{% endif %}</div></div>
+<div class="card kpi"><div class="lbl">Number of sales</div><div class="val">{{ t.count }}</div><div class="note {{ 'up' if t.count_change and t.count_change > 0 else 'down' if t.count_change and t.count_change < 0 }}">{% if t.count_change is not none %}{{ '%+d'|format(t.count_change) }}% on {{ t.prev_count }} before{% else %}&nbsp;{% endif %}</div></div>
+<div class="card kpi"><div class="lbl">Average per {{ bys[by]|lower }}</div><div class="val">{{ t.average|money }}</div><div class="note">over {{ t.so_far }} {{ bys[by]|lower }}{{ 's' if t.so_far != 1 }} so far</div></div>
+<div class="card kpi"><div class="lbl">Best {{ bys[by]|lower }}</div><div class="val">{{ t.best.cur|money if t.best else '—' }}</div><div class="note">{{ t.best.long if t.best else 'no sales yet' }}</div></div></div>
+<div class="card"><h3><span>Sales by {{ bys[by]|lower }}</span><span class="leg"><span><i style="background:var(--g);height:10px;width:10px;border-radius:2px"></i>{{ label }}</span><span><i class="dash"></i>The {{ bys[by]|lower }}s before</span></span></h3>
+<div class="tabs np" style="margin:-4px 0 8px">{% for k, n in bys.items() %}<a href="{{ url_for('pos.trends_report', start=start, end=end, p='custom', by=k) }}" class="{{ 'on' if by == k }}">By {{ n|lower }}</a>{% endfor %}</div>
+<div class="chart" id="mrTrend" role="img" aria-label="Sales by {{ bys[by]|lower }}, with the same length before as a dashed line"></div>
+<details class="tv"><summary>Show as a table</summary><div class="tbl"><table><tr><th>{{ bys[by] }}</th><th class="r">Sales</th><th class="r">Number</th><th>Before</th><th class="r">Sales before</th></tr>
+{% for p in t.points %}<tr><td>{{ p.long }}</td><td class="r">{{ p.cur|money if p.cur is not none else '—' }}</td><td class="r">{{ p.n if p.cur is not none else '' }}</td><td>{{ p.prev_long }}</td><td class="r">{{ p.prev|money }}</td></tr>{% endfor %}</table></div></details></div>
+<script type="application/json" id="mrData">{{ dict(kind='trends', points=t.points)|tojson }}</script>
+
+{% elif kind == 'products' %}
+<div class="grid g4">
+<div class="card kpi"><div class="lbl">Sales</div><div class="val">{{ pr.totals.net|money }}</div><div class="note">{{ pr.rows|length }} product{{ '' if pr.rows|length == 1 else 's' }} sold</div></div>
+<div class="card kpi"><div class="lbl">Sales ex GST</div><div class="val">{{ pr.ex_tax|money }}</div><div class="note">less refunds</div></div>
+<div class="card kpi"><div class="lbl">Cost of what sold</div><div class="val">{{ pr.cost|money }}</div><div class="note">at the cost when each sold</div></div>
+<div class="card kpi"><div class="lbl">Margin</div><div class="val">{{ pr.margin|money }}</div><div class="note">{% if pr.ex_tax %}{{ (pr.margin / pr.ex_tax * 100)|round|int }}% of sales ex GST{% else %}&nbsp;{% endif %}</div></div></div>
+<div class="grid g2">
+<div class="card"><h3><span>Best sellers</span><small>by sales</small></h3>{% set top = pr.rows[:10] %}{% set mx = (top|map(attribute='net')|max) if top else 0 %}
+{% if top %}<div class="hb">{% for r in top %}<span class="nm" title="{{ r.name }}">{{ r.name }}</span><span><span class="bar" style="width:{{ [((r.net / mx * 100) if mx > 0 else 0), 0]|max }}%" data-tip="{{ r.name }}: {{ r.net|money }} · {{ '%g'|format(r.net_qty) }} sold{% if r.margin is not none %} · margin {{ r.margin|money }}{% endif %}"></span></span><span class="v">{{ r.net|money }}</span>{% endfor %}</div>{% else %}<p class="muted">No sales in these dates.</p>{% endif %}</div>
+<div class="card"><h3><span>Slowest</span><small>sold the least, or nothing</small></h3>
+{% set slow = (pr.rows|reverse|list)[:5] %}
+<div class="tbl"><table><tr><th>Product</th><th class="r">Sold</th><th class="r">On hand</th></tr>
+{% for u in pr.unsold[:10] %}<tr><td><a href="{{ url_for('inventory.view', iid=u.id) }}">{{ u.name }}</a> <span class="muted">{{ u.category }}</span></td><td class="r">0</td><td class="r">{{ '%g'|format(u.qty_on_hand) }}</td></tr>{% endfor %}
+{% for r in slow if pr.unsold|length < 10 %}<tr><td>{{ r.name }} <span class="muted">{{ r.category }}</span></td><td class="r">{{ '%g'|format(r.net_qty) }}</td><td class="r"></td></tr>{% endfor %}
+{% if not pr.unsold and not slow %}<tr><td colspan="3" class="muted">Nothing to show.</td></tr>{% endif %}</table></div>
+{% if pr.unsold|length > 10 %}<p class="muted" style="margin:8px 0 0;font-size:13px">{{ pr.unsold|length }} stocked products sold nothing in these dates (all in the CSV).</p>{% endif %}</div></div>
+<div class="card"><h3><span>Every product</span><small>best first</small></h3>
+<div class="tbl"><table><tr><th>Product</th><th>Category</th><th class="r">Sold</th><th class="r">Sales</th><th class="r">Ex GST</th><th class="r">Cost</th><th class="r">Margin</th><th class="r">Margin %</th><th class="r">Share</th></tr>
+{% for r in pr.rows %}<tr><td>{% if r.item_id %}<a href="{{ url_for('inventory.view', iid=r.item_id) }}">{{ r.name }}</a>{% else %}{{ r.name }}{% endif %}{% if r.sku %} <span class="muted">{{ r.sku }}</span>{% endif %}</td><td>{{ r.category }}</td><td class="r">{{ '%g'|format(r.net_qty) }}</td><td class="r">{{ r.net|money }}</td><td class="r">{{ r.ex_tax|money }}</td><td class="r">{{ r.cost|money if r.cost is not none else '—' }}</td><td class="r {{ 'neg' if r.margin is not none and r.margin < 0 }}">{{ r.margin|money if r.margin is not none else '—' }}</td><td class="r">{{ (r.margin_pct ~ '%') if r.margin_pct is not none else '—' }}</td><td class="r">{{ r.share }}%</td></tr>
+{% else %}<tr><td colspan="9" class="muted">No sales in these dates.</td></tr>{% endfor %}</table></div>
+<p class="muted" style="margin:8px 0 0;font-size:13px">The same sales figures as the Reports screen and the Z report. Cost is what each product cost when it sold (products that don't count stock have no cost, so no margin).</p></div>
+
+{% else %}
+<div class="grid g4">
+<div class="card kpi"><div class="lbl">Stock at cost</div><div class="val">{{ sv.at_cost|money }}</div><div class="note">at each product's average cost</div></div>
+<div class="card kpi"><div class="lbl">Stock at retail</div><div class="val">{{ sv.at_retail|money }}</div><div class="note">at your sell prices, ex GST</div></div>
+<div class="card kpi"><div class="lbl">Units on hand</div><div class="val">{{ '%g'|format(sv.units) }}</div><div class="note">{{ sv.products|length }} product{{ '' if sv.products|length == 1 else 's' }} that count stock</div></div>
+<div class="card kpi"><div class="lbl">Below zero</div><div class="val">{{ sv.below|length }}</div><div class="note">{{ 'counted as none here' if sv.below else 'none' }}</div></div></div>
+<div class="card"><h3><span>By category</span><span class="leg"><span><i style="background:var(--g);height:10px;width:10px;border-radius:2px"></i>At cost</span><span><i style="background:var(--b);height:10px;width:10px;border-radius:2px"></i>At retail</span></span></h3>
+{% set mx = (sv.rows|map(attribute='at_retail')|max) if sv.rows else 0 %}
+{% if sv.rows %}<div class="hb">{% for c in sv.rows %}<span class="nm" title="{{ c.name }}">{{ c.name }}</span><span><span class="bar" style="display:block;width:{{ (c.at_cost / mx * 100) if mx else 0 }}%" data-tip="{{ c.name }} at cost: {{ c.at_cost|money }} ({{ c.share }}% of the stock)"></span><span class="bar c2" style="display:block;margin-top:2px;width:{{ (c.at_retail / mx * 100) if mx else 0 }}%" data-tip="{{ c.name }} at retail: {{ c.at_retail|money }}"></span></span><span class="v">{{ c.at_cost|money }}</span>{% endfor %}</div>{% else %}<p class="muted">No products count stock yet.</p>{% endif %}
+<details class="tv" open><summary>Show as a table</summary><div class="tbl"><table><tr><th>Category</th><th class="r">Products</th><th class="r">Units</th><th class="r">At cost</th><th class="r">At retail</th><th class="r">Mark-up</th><th class="r">Share</th></tr>
+{% for c in sv.rows %}<tr><td>{{ c.name }}</td><td class="r">{{ c.products }}</td><td class="r">{{ '%g'|format(c.units) }}</td><td class="r">{{ c.at_cost|money }}</td><td class="r">{{ c.at_retail|money }}</td><td class="r">{{ (c.markup ~ '%') if c.markup is not none else '—' }}</td><td class="r">{{ c.share }}%</td></tr>{% endfor %}
+<tr><td><b>Total</b></td><td class="r"><b>{{ sv.products|length }}</b></td><td class="r"><b>{{ '%g'|format(sv.units) }}</b></td><td class="r"><b>{{ sv.at_cost|money }}</b></td><td class="r"><b>{{ sv.at_retail|money }}</b></td><td></td><td></td></tr></table></div></details>
+<p class="muted" style="margin:8px 0 0;font-size:13px">Every product, with its own figures, is in the CSV. <a href="{{ url_for('inventory.low') }}">Low stock</a> · <a href="{{ url_for('inventory.count') }}">Stocktake</a></p></div>
+{% endif %}
+<div class="mr-tip" id="mrTip" role="tooltip"></div>
+</div>
+<script>
+(function(){
+const pick=document.getElementById('mrPick'),box=document.getElementById('mrDates');
+if(pick&&box)pick.addEventListener('click',()=>{box.hidden=!box.hidden;pick.setAttribute('aria-expanded',String(!box.hidden));});
+const tip=document.getElementById('mrTip');
+function showTip(text,x,y){tip.textContent=text;tip.classList.add('on');const r=tip.getBoundingClientRect();let L=x+14,T=y+14;if(L+r.width>innerWidth-8)L=x-r.width-14;if(T+r.height>innerHeight-8)T=y-r.height-14;tip.style.left=Math.max(8,L)+'px';tip.style.top=Math.max(8,T)+'px';}
+function hideTip(){tip.classList.remove('on');}
+document.addEventListener('mousemove',e=>{const el=e.target.closest&&e.target.closest('[data-tip]');if(el)showTip(el.getAttribute('data-tip'),e.clientX,e.clientY);else if(!e.target.closest||!e.target.closest('svg[data-hover]'))hideTip();});
+document.addEventListener('scroll',hideTip,{passive:true});
+const dataEl=document.getElementById('mrData');if(!dataEl)return;
+const D=JSON.parse(dataEl.textContent),fmt={{ money_js() }};
+const G='#0f7b4b',MUTE='#64748b',LINE='#e5e8ee',DASH='#94a3b8';
+const whole=c=>fmt(Math.round(c/100)*100).replace(/[.,]00(?=\D*$)/,'');
+const short=c=>{const v=c/100;if(Math.abs(v)<1000)return whole(c);const k=v/1000;return fmt(100).replace(/[\d.,\s]+/,(k%1?k.toFixed(1):k.toFixed(0))+'k');};
+const esc=s=>String(s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
+function ticks(max){if(!(max>=3000))max=3000;const raw=max/3,p=Math.pow(10,Math.floor(Math.log10(raw)));const st=[1,2,2.5,5,10].map(m=>m*p).find(s=>s>=raw);return [0,st,st*2,st*3];}
+function trend(el){
+  const P=D.points,W=Math.max(el.clientWidth,280),H=W<520?260:320,m={l:52,r:14,t:16,b:30},iw=W-m.l-m.r,ih=H-m.t-m.b,n=P.length;
+  const tk=ticks(Math.max(1,...P.map(p=>p.cur||0),...P.map(p=>p.prev))),top=tk[3],y=v=>m.t+ih-Math.max(v,0)/top*ih,bw=iw/Math.max(n,1),gap=Math.min(6,bw*0.25),x=i=>m.l+i*bw+bw/2;
+  let s=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" data-hover="1">`;
+  tk.forEach(v=>{s+=`<line x1="${m.l}" x2="${m.l+iw}" y1="${y(v)}" y2="${y(v)}" stroke="${LINE}"/><text x="${m.l-8}" y="${y(v)+4}" text-anchor="end" font-size="12" fill="${MUTE}">${esc(short(v))}</text>`;});
+  const every=Math.max(1,Math.ceil(n/Math.max(2,Math.floor(iw/56))));
+  P.forEach((p,i)=>{const h=p.cur==null?0:Math.max(y(0)-y(p.cur),p.cur>0?2:0);if(h)s+=`<rect x="${(m.l+i*bw+gap/2).toFixed(1)}" y="${(y(0)-h).toFixed(1)}" width="${Math.max(bw-gap,1).toFixed(1)}" height="${h.toFixed(1)}" rx="${Math.min(4,(bw-gap)/2).toFixed(1)}" fill="${G}"/>`;if(i%every===0||i===n-1)s+=`<text x="${x(i)}" y="${H-8}" text-anchor="middle" font-size="12" fill="${MUTE}">${esc(p.label)}</text>`;});
+  if(n>1){let d='';P.forEach((p,i)=>{d+=(i?'L':'M')+x(i).toFixed(1)+' '+y(p.prev).toFixed(1);});s+=`<path d="${d}" fill="none" stroke="${DASH}" stroke-width="2" stroke-dasharray="5 4" stroke-linejoin="round"/>`;}
+  P.forEach((p,i)=>{s+=`<rect class="hit" x="${(m.l+i*bw).toFixed(1)}" y="${m.t}" width="${bw.toFixed(1)}" height="${ih}" fill="transparent" data-tip="${esc(p.long+': '+(p.cur==null?'still to come':fmt(p.cur)+' ('+p.n+' sale'+(p.n===1?'':'s')+')')+'\nBefore, '+p.prev_long+': '+fmt(p.prev))}"/>`;});
+  el.innerHTML=s+'</svg>';
+}
+const el=document.getElementById('mrTrend');if(el){trend(el);let t;addEventListener('resize',()=>{clearTimeout(t);t=setTimeout(()=>trend(el),120);});}
+})();
+</script>
+{% endblock %}
