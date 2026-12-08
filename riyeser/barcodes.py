@@ -86,16 +86,50 @@ def code128_modules(text):
     return bits
 
 
-def modules(text):
-    """(kind, bars) for a code: EAN-13 when it is one, else Code 128."""
+# Code 39: each character is 5 bars and 4 spaces, 3 of them wide (n narrow, w wide), bar first; * starts and stops
+CODE39 = {
+    "0": "nnnwwnwnn", "1": "wnnwnnnnw", "2": "nnwwnnnnw", "3": "wnwwnnnnn", "4": "nnnwwnnnw", "5": "wnnwwnnnn",
+    "6": "nnwwwnnnn", "7": "nnnwnnwnw", "8": "wnnwnnwnn", "9": "nnwwnnwnn", "A": "wnnnnwnnw", "B": "nnwnnwnnw",
+    "C": "wnwnnwnnn", "D": "nnnnwwnnw", "E": "wnnnwwnnn", "F": "nnwnwwnnn", "G": "nnnnnwwnw", "H": "wnnnnwwnn",
+    "I": "nnwnnwwnn", "J": "nnnnwwwnn", "K": "wnnnnnnww", "L": "nnwnnnnww", "M": "wnwnnnnwn", "N": "nnnnwnnww",
+    "O": "wnnnwnnwn", "P": "nnwnwnnwn", "Q": "nnnnnnwww", "R": "wnnnnnwwn", "S": "nnwnnnwwn", "T": "nnnnwnwwn",
+    "U": "wwnnnnnnw", "V": "nwwnnnnnw", "W": "wwwnnnnnn", "X": "nwnnwnnnw", "Y": "wwnnwnnnn", "Z": "nwwnwnnnn",
+    "-": "nwnnnnwnw", ".": "wwnnnnwnn", " ": "nwwnnnwnn", "$": "nwnwnwnnn", "/": "nwnwnnnwn", "+": "nwnnnwnwn",
+    "%": "nnnwnwnwn", "*": "nwnnwnwnn"}
+KINDS = (("auto", "Automatic (EAN-13 when the product has one, else Code 128)"), ("code128", "Code 128 (compact)"),
+         ("code39", "Code 39 (older scanners and label machines)"), ("ean13", "EAN-13 / UPC (retail barcodes only)"))
+
+
+def code39_modules(text, wide=3):
+    text = str(text).strip().upper()
+    if not text or any(ch not in CODE39 or ch == "*" for ch in text):
+        raise ValueError("A Code 39 barcode takes capital letters, numbers, space and - . $ / + % only.")
+    bits = []
+    for ch in "*" + text + "*":
+        for n, w in enumerate(CODE39[ch]):
+            bits.append(("1" if n % 2 == 0 else "0") * (wide if w == "w" else 1))
+        bits.append("0")   # the narrow gap between characters
+    return "".join(bits)[:-1]
+
+
+def modules(text, kind="auto"):
+    """(kind, bars) for a code. auto: EAN-13 when it is one, else Code 128. A code the chosen kind can't hold
+    falls back to Code 128, so a label always scans."""
     ean = as_ean13(text)
-    return ("ean13", ean13_modules(ean)) if ean else ("code128", code128_modules(str(text).strip()))
+    if kind == "code39":
+        try:
+            return "code39", code39_modules(text)
+        except ValueError:
+            pass
+    elif kind in ("auto", "ean13") and ean:
+        return "ean13", ean13_modules(ean)
+    return "code128", code128_modules(str(text).strip())
 
 
-def svg(text, height=40, quiet=10, cls="bc"):
+def svg(text, height=40, quiet=10, cls="bc", kind="auto"):
     """A barcode as an inline SVG (crisp at any size). The width follows the box it is put in."""
     try:
-        _kind, bits = modules(text)
+        _kind, bits = modules(text, kind)
     except ValueError:
         return ""
     width = len(bits) + 2 * quiet

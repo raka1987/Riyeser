@@ -29,8 +29,20 @@ LABEL_SIZES = {
     "letter-10": dict(name="US Letter sheet · 10 labels (4 × 2 in)", page="letter", pw=215.9, ph=279.4, cols=2, rows=5, w=101.6, h=50.8, top=12.7, left=4.0, gx=4.8, gy=0),
     "roll-58": dict(name="Receipt printer · 58 mm paper", roll=58, w=48, h=30),
     "roll-80": dict(name="Receipt printer · 80 mm paper", roll=80, w=72, h=34),
+    # label machines (Dymo, Brother, Zebra and other thermal label printers): one label a page, the page the label's size
+    "m-54x25": dict(name="Label machine · 54 × 25 mm (Dymo 11352)", machine=True, w=54, h=25),
+    "m-57x32": dict(name="Label machine · 57 × 32 mm (Dymo 11354)", machine=True, w=57, h=32),
+    "m-89x28": dict(name="Label machine · 89 × 28 mm (Dymo 99010)", machine=True, w=89, h=28),
+    "m-62x29": dict(name="Label machine · 62 × 29 mm (Brother DK-11209)", machine=True, w=62, h=29),
+    "m-40x30": dict(name="Label machine · 40 × 30 mm (thermal)", machine=True, w=40, h=30),
+    "m-50x25": dict(name="Label machine · 50 × 25 mm (thermal)", machine=True, w=50, h=25),
+    "m-58x40": dict(name="Label machine · 58 × 40 mm (thermal)", machine=True, w=58, h=40),
+    "m-100x50": dict(name="Label machine · 100 × 50 mm (thermal)", machine=True, w=100, h=50),
 }
-LABEL_SHOWS = (("name", "Product name"), ("price", "Price"), ("barcode", "Barcode"), ("sku", "Product code"))
+LABEL_STYLES = (("centred", "Centred"), ("tag", "Price tag (big price)"), ("shelf", "Shelf edge (name and price side by side)"),
+                ("band", "Bold band (name on a black band)"), ("plain", "Barcode only"))
+LABEL_SHOWS = (("name", "Product name"), ("price", "Price"), ("barcode", "Barcode"), ("sku", "Product code"),
+               ("business", "Your business name"), ("text", "A line of your own"))
 
 
 def _can_change():
@@ -71,7 +83,7 @@ def labels():
     return render_template("inventory/labels.html", items=items[:400], more=max(len(items) - 400, 0),
                            q=request.args.get("q") or "", cat=cat,
                            cats=sorted({i["category"] for i in every if i["category"]}, key=str.casefold),
-                           sizes=LABEL_SIZES, shows=LABEL_SHOWS, without=sum(1 for i in every if not i["barcode"]),
+                           sizes=LABEL_SIZES, shows=LABEL_SHOWS, kinds=BC.KINDS, styles=LABEL_STYLES, without=sum(1 for i in every if not i["barcode"]),
                            any_items=bool(every), pre=pre, can_change=_can_change())
 
 
@@ -89,12 +101,20 @@ def labels_sheet():
             n = min(max(int(n) if n.isdigit() else 1, 0), 500)
             chosen += [by_id[int(iid)]] * n
     chosen = chosen[:2000]
-    skip = 0 if size.get("roll") else min(max(opt_int(request.args.get("skip")) or 0, 0),
+    skip = 0 if size.get("roll") or size.get("machine") else min(max(opt_int(request.args.get("skip")) or 0, 0),
                                           size["cols"] * size["rows"] - 1)
     cells = [None] * skip + chosen
-    per = 1 if size.get("roll") else size["cols"] * size["rows"]
+    per = 1 if size.get("roll") or size.get("machine") else size["cols"] * size["rows"]
     pages = [cells[n:n + per] for n in range(0, len(cells), per)] or [[]]
+    from flask import g
+    text = (request.args.get("text") or "").strip()[:40]
+    if not text:
+        show.discard("text")
     return render_template("inventory/labels_sheet.html", size=size, pages=pages, show=show, count=len(chosen),
+                           text=text, business=(g.company["name"] if g.get("company") else ""),
+                           kind=request.args.get("bc") if request.args.get("bc") in dict(BC.KINDS) else "auto",
+                           style=request.args.get("style") if request.args.get("style") in dict(LABEL_STYLES) else "centred",
+                           border=request.args.get("border") == "1",
                            auto=bool(request.args.get("print")), barcode_svg=BC.svg)
 
 
