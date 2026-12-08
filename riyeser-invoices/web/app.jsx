@@ -55,24 +55,6 @@ function TrialPill() {
     {ended ? 'Free trial ended' : `Free trial · ${t.daysLeft} day${t.daysLeft === 1 ? '' : 's'} left`}</span>;
 }
 
-function Business() {
-  const { businesses, settings, switchBusiness, addBusiness } = useData();
-  const [open, setOpen] = useState(false);
-  const name = settings.business?.name || businesses.list.find((b) => b.id === businesses.current)?.name || 'My Business';
-  return (
-    <div className="biz">
-      <button type="button" className="biz-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open} title="Switch business"><Icon name="file" /><span>{name}</span><Icon name="chevron" size={14} /></button>
-      <button type="button" className="biz-edit" title="Business details" aria-label="Business details" onClick={() => go('settings')}><Icon name="pencil" size={16} /></button>
-      {open && (
-        <div className="biz-menu">
-          {businesses.list.map((b) => <button key={b.id} type="button" className={b.id === businesses.current ? 'on' : ''} onClick={() => { setOpen(false); if (b.id !== businesses.current) switchBusiness(b.id); }}>{b.name}</button>)}
-          <button type="button" onClick={() => { setOpen(false); const n = window.prompt('Name of the new business'); if (n) addBusiness(n); }}>+ Add another business</button>
-        </div>
-      )}
-    </div>
-  );
-}
-
 function Side({ route, rail, setRail, taxName }) {
   const { docs, settings } = useData();
   const hidden = hiddenScreens(settings);
@@ -93,7 +75,6 @@ function Side({ route, rail, setRail, taxName }) {
         <button type="button" className="collapse" onClick={() => setRail(!rail)} title={rail ? 'Open the menu' : 'Collapse the menu to icons'} aria-label={rail ? 'Open the menu' : 'Collapse the menu'}><Icon name="panel" /></button>
       </div>
       <div className="brand"><img src="/assets/invoices-icon.svg" alt="" /><div className="brand-text"><b>Invoices</b><small>Pro Tools</small></div></div>
-      <Business />
       {MENU.map((m) => (
         <div key={m.group}>
           <button type="button" className={`group ${shut.includes(m.group) ? 'shut' : ''}`} onClick={() => toggle(m.group)} aria-expanded={!shut.includes(m.group)}>
@@ -103,7 +84,6 @@ function Side({ route, rail, setRail, taxName }) {
         </div>
       ))}
       <div className="bottom">
-        {NavLink(['about', 'About', 'info'])}
         {NavLink(['settings', 'Settings', 'gear'])}
         <a className="nav" href="https://riyeser.com/help/invoices" target="_blank" rel="noopener noreferrer" title="User Guide"><Icon name="help" /><span>User Guide</span></a>
       </div>

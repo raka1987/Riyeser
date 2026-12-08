@@ -10,14 +10,17 @@ import { BUSINESS_TYPES, hiddenScreens } from '../../shared/business.mjs';
 import { DEFAULT_PREFIX } from '../../shared/numbering.mjs';
 import { taxIdProblem, formatAbn } from '../../shared/validate.mjs';
 import { shortDate } from '../../shared/dates.mjs';
+import { AboutBody } from './about.jsx';
+import { useRoute } from '../app.jsx';
 
-const SECTIONS = [['business', 'Business'], ['payments', 'How you get paid'], ['invoices', 'Invoices & tax'], ['look', 'Look & printing'], ['menu', 'Menu'], ['books', 'Close the books'], ['backups', 'Backups'], ['businesses', 'Your businesses']];
+const SECTIONS = [['business', 'Business'], ['payments', 'How you get paid'], ['invoices', 'Invoices & tax'], ['look', 'Look & printing'], ['menu', 'Menu'], ['books', 'Close the books'], ['backups', 'Backups'], ['businesses', 'Your businesses'], ['about', 'About']];
 const MENU_KEYS = [['recurring', 'Recurring'], ['products', 'Products'], ['purchases', 'Purchases'], ['suppliers', 'Suppliers'], ['expenses', 'Expenses'], ['cash', 'Cash & bank'], ['reports', 'Reports'], ['tax', 'Tax returns'], ['income-tax', 'Income Tax']];
 
 export default function Settings() {
   const { settings, saveSettings, businesses, addBusiness, switchBusiness, load } = useData();
   const [confirm, confirmUi] = useConfirm();
-  const [tab, setTab] = useState('business');
+  const route = useRoute();
+  const [tab, setTab] = useState(route.query.section || 'business');
   const [s, setS] = useState(settings);
   const [backups, setBackups] = useState(null);
   useEffect(() => { setS(settings); }, [settings]);
@@ -120,6 +123,7 @@ export default function Settings() {
             <table className="list"><tbody>{businesses.list.map((b) => <tr key={b.id}><td><b>{b.name}</b>{b.id === businesses.current && <span className="pill active" style={{ marginLeft: 8 }}>Open now</span>}</td><td className="num">{b.id !== businesses.current && <button type="button" className="btn sm" onClick={() => switchBusiness(b.id)}>Open</button>}</td></tr>)}</tbody></table>
             <button type="button" className="btn" style={{ alignSelf: 'flex-start' }} onClick={() => { const n = window.prompt('Name of the new business'); if (n) addBusiness(n); }}><Icon name="plus" />Add another business</button>
           </>}
+          {tab === 'about' && <AboutBody />}
         </section>
       </div>
       {confirmUi}
