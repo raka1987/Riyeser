@@ -33,6 +33,8 @@ const websiteFiles = [];
 
 // Riyeser HQ (staff back office) at /hq/: not linked from the site, not indexed, staff sign-in only.
 cpSync(join(ROOT, 'hq'), join(OUT, 'hq'), { recursive: true, filter: (src) => !basename(src).startsWith('test-') });
+// Riyeser Invoices online (web and phone app) at /invoices/: built in riyeser-invoices/ (npm run build -- --cloud).
+cpSync(join(ROOT, 'invoices'), join(OUT, 'invoices'), { recursive: true, filter: (src) => !src.endsWith('README.md') });
 // 3. Riyeser Link (the chat, formerly Riyeser Team) at /link/, and the very same files at its old address /team/:
 // the Riyeser Team desktop app 1.0 and Centrals before 1.8 open /team/ and only allow /team/ in their windows, invite
 // links and Supabase sign-up emails point there, and older Centrals read /team/config.js. So /team/ is a full copy,
