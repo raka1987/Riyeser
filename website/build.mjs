@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { minifyDir, minifyHtml } from './minify.mjs';
 import { CHECKED, FACTS } from './content/features.mjs';
+import { PRODUCTS, available, soon } from './content/products.mjs';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const OUT = process.env.OUT_DIR || join(ROOT, 'public');
@@ -171,24 +172,23 @@ const VERIFY = { google: process.env.GOOGLE_SITE_VERIFICATION || '', bing: proce
 const verifyTags = () => (VERIFY.google ? `<meta name="google-site-verification" content="${esc(VERIFY.google)}">` : '')
   + (VERIFY.bing ? `<meta name="msvalidate.01" content="${esc(VERIFY.bing)}">` : '');
 
-// ---------- the shell's pages ----------
-const STYLE = `<style>
-*{box-sizing:border-box}html{color-scheme:light dark}
-body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.6;color:#0b1b3a;background:#fff;display:flex;flex-direction:column;min-height:100vh}
-a{color:#0846d8}header,footer,main{width:100%;max-width:880px;margin:0 auto;padding:20px 24px}
-header{display:flex;align-items:center;justify-content:space-between;gap:16px}
-header img{display:block;height:34px;width:auto}nav a{margin-left:18px;text-decoration:none;font-weight:600}
-main{flex:1}h1{font-size:clamp(2rem,5vw,3rem);line-height:1.15;margin:48px 0 16px}.lead{font-size:1.2rem;color:#3c4a66;max-width:40em}
-.btns{display:flex;flex-wrap:wrap;gap:12px;margin:28px 0}.btn{display:inline-block;padding:12px 20px;border-radius:10px;font-weight:600;text-decoration:none;border:2px solid #0846d8}
-.btn.p{background:#0846d8;color:#fff}footer{color:#5b6884;font-size:.9rem;border-top:1px solid #e3e8f2}footer a{color:inherit;margin-right:14px}
-.terms h1{margin-top:24px}
-@media (prefers-color-scheme:dark){body{background:#0b1220;color:#e8eefc}.lead{color:#b5c2dc}a{color:#7fb0ff}.btn{border-color:#7fb0ff}.btn.p{background:#2f7bff;border-color:#2f7bff;color:#fff}footer{color:#93a1bd;border-color:#24304a}header .lt{display:block}header .dk{display:none}}
-header .lt{display:none}
-</style>`;
-const logo = (up) => `<a href="${up}" aria-label="Riyeser home"><img class="dk" src="${up}assets/logo-wordmark.svg" alt="Riyeser" width="110" height="34"><img class="lt" src="${up}assets/logo-wordmark-light.svg" alt="Riyeser" width="110" height="34"></a>`;
-const shell = ({ path, title, description, body, home = false }) => {
-  const up = SUBFOLDER ? BASE : '../'.repeat(path.split('/').length - 1) || './';
-  const root = SUBFOLDER ? BASE : up === './' ? '' : up;
+// ---------- the pages: home, a page per product, pricing, terms (products from content/products.mjs) ----------
+const RELEASES = 'https://github.com/raka1987/riyeser-downloads/releases/latest/download';
+const SIGNUP = 'link/?signup';
+const usd = (n) => `US$${Number(n) % 1 ? Number(n).toFixed(2) : Number(n)}`;
+const IC = {   // small line icons (24x24), drawn with currentColor
+  quote: '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h4"/>', invoice: '<path d="M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21z"/><path d="M9 8h6M9 11.5h6M9 15h4"/>',
+  paid: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6.5 9.5v5M17.5 9.5v5"/>', gst: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  repeat: '<path d="M4 12a8 8 0 0 1 14-5.3L20 9"/><path d="M20 4v5h-5M20 12a8 8 0 0 1-14 5.3L4 15"/><path d="M4 20v-5h5"/>', box: '<path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/>',
+  wallet: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M16 14.5h2"/>', chart: '<path d="M4 4v16h16"/><path d="m7 14 4-4 3 3 5-6"/>',
+  phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>', win: '<path d="M3 5.5l7.5-1v7H3zM12.5 4.2 21 3v8.5h-8.5zM3 13h7.5v7L3 19zM12.5 13H21v8l-8.5-1.2z"/>',
+  arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+};
+const ic = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k] || ''}</svg>`;
+const shell = ({ path, title, description, body, home = false, active = '' }) => {
+  const up = SUBFOLDER ? BASE : '../'.repeat(path.split('/').length - 1);
+  const ON = available();
+  const nav = [...ON.map((p) => [`${up}products/${p.id}.html`, p.name, p.id]), [`${up}pricing.html`, 'Pricing', 'pricing']];
   return `<!doctype html>
 <html lang="en-AU">
 <head>
@@ -197,42 +197,109 @@ const shell = ({ path, title, description, body, home = false }) => {
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
 <link rel="canonical" href="${SITE}/${path.replace(/(^|\/)index\.html$/, '$1')}">
-${home ? verifyTags() : ''}${iconLinks(root)}
-${STYLE}
+<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(description)}"><meta property="og:image" content="${SITE}/assets/inv/dashboard.webp">
+${home ? verifyTags() : ''}${iconLinks(up)}
+<link rel="stylesheet" href="${up}assets/site-new.css">
 </head>
 <body>
-<header>${logo(root)}<nav><a href="${root}link/">Sign in</a><a href="mailto:${EMAIL}">Contact</a></nav></header>
-<main>${body}</main>
-<footer><a href="${root}terms.html">Terms</a><a href="${root}status/">Service status</a><a href="mailto:${EMAIL}">${EMAIL}</a><span>© ${new Date().getFullYear()} Riyeser</span></footer>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top"><div class="wrap"><a class="logo" href="${up || './'}" aria-label="Riyeser home"><img src="${up}assets/logo-wordmark.svg" alt="Riyeser" width="103" height="32"></a>
+<nav aria-label="Main">${nav.map(([h, l, k]) => `<a href="${h}"${k === active ? ' aria-current="page"' : ''}>${l}</a>`).join('')}</nav>
+<div class="acts"><a class="ghost" href="${up}link/">Sign in</a><a class="btn p sm" href="${up}${SIGNUP}">Start free</a></div></div></header>
+<main id="main">${body(up)}</main>
+<footer class="foot"><div class="wrap"><img src="${up}assets/logo-wordmark.svg" alt="Riyeser" width="84" height="26">
+<nav aria-label="Footer">${ON.map((p) => `<a href="${up}products/${p.id}.html">${p.name}</a>`).join('')}<a href="${up}pricing.html">Pricing</a><a href="${up}status/">Service status</a><a href="${up}terms.html">Terms</a><a href="mailto:${EMAIL}">${EMAIL}</a></nav>
+<span>© ${new Date().getFullYear()} Riyeser</span></div></footer>
 ${TRAFFIC}
 </body>
 </html>
 `;
 };
 const PAGES = [];
-const page = (p) => { const f = join(OUT, p.path); mkdirSync(dirname(f), { recursive: true }); PAGES.push([f, shell(p)]); };
+const BUILT = new Set();
+const page = (p) => { const f = join(OUT, p.path); mkdirSync(dirname(f), { recursive: true }); PAGES.push([f, shell(p)]); BUILT.add(p.path); };
 
-page({ path: 'index.html', home: true, title: 'Riyeser', description: 'Riyeser is rebuilding its website. Existing customers can still sign in.',
-  body: `<h1>A new Riyeser website is on its way.</h1>
-<p class="lead">We're rebuilding riyeser.com from the ground up. If you already use Riyeser, everything keeps working: sign in as usual, and your booking pages stay online.</p>
-<div class="btns"><a class="btn p" href="link/">Sign in</a><a class="btn" href="mailto:${EMAIL}">Email us</a></div>` });
+const appIcon = (p, up, size = 52) => `<img src="${up}assets/icons/${p.icon}.svg" alt="" width="${size}" height="${size}">`;
+const priceLine = (p) => p.price ? `<span class="price">${usd(p.price)}<small> a month · ${p.users} users</small></span>` : '';
+const productCard = (p, up) => p.status === 'available'
+  ? `<a class="card prod" href="${up}products/${p.id}.html"><div class="ph">${appIcon(p, up)}<div><h3>${esc(p.name)}</h3><span class="pill">Available now</span></div></div>
+    <p>${esc(p.tagline)}</p><div class="pf">${priceLine(p)}<span class="btn sm">See ${esc(p.name)} ${ic('arrow')}</span></div></a>`
+  : `<div class="card prod soon"><div class="ph">${appIcon(p, up)}<div><h3>${esc(p.name)}</h3><span class="pill soon">Coming soon</span></div></div>
+    <p>${esc(p.tagline)}</p><p>${esc(p.blurb)}</p></div>`;
+const productGrid = (up) => `<div class="grid ${PRODUCTS.length > 2 ? 'g3' : 'g2'}">${PRODUCTS.map((p) => productCard(p, up)).join('')}</div>`;
+const stage = (p, up) => `<div class="stage"><div class="win"><div class="bar"><i></i><i></i><i></i></div>
+  <img src="${up}assets/${p.shots[0][0]}" width="${p.shots[0][1]}" height="${p.shots[0][2]}" alt="${esc(p.shots[0][3])}" fetchpriority="high"></div>
+  ${p.phone ? `<div class="phone"><img src="${up}assets/${p.phone[0]}" width="${p.phone[1]}" height="${p.phone[2]}" alt="${esc(p.phone[3])}" loading="lazy"></div>` : ''}</div>`;
+const features = (p) => `<div class="grid g3">${p.features.map(([k, t, d]) => `<div class="card feat"><div class="ic">${ic(k)}</div><h3>${esc(t)}</h3><p>${esc(d)}</p></div>`).join('')}</div>`;
+const getBtns = (p, up, big = true) => `<a class="btn p${big ? ' big' : ''}" href="${up}${SIGNUP}">Start free</a>${p.app ? `<a class="btn${big ? ' big' : ''}" href="${up}${p.app}/">${ic('phone')} Open ${esc(p.name)} online</a>` : ''}${p.download ? `<a class="btn${big ? ' big' : ''}" href="${RELEASES}/${p.download}">${ic('win')} Download for Windows</a>` : ''}`;
+const planCard = (p, up) => `<div class="card plan best" id="${p.id}"><div class="ph prod" style="flex-direction:row;align-items:center;gap:12px;margin-bottom:14px">${appIcon(p, up, 44)}<h3 style="margin:0">${esc(p.name)}</h3></div>
+  <div class="amt">${usd(p.price)}<small> / month</small></div><p class="fine" style="margin-top:8px">per business · ${p.users} users included</p>
+  <ul>${['Free for 90 days, no card needed', `${p.users} users included`, ...p.features.slice(0, 6).map((f) => f[1])].map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
+  <a class="btn p" href="${up}${SIGNUP}">Start free</a></div>`;
+const soonCard = (p, up) => `<div class="card plan prod soon"><div class="ph">${appIcon(p, up, 44)}<div><h3>${esc(p.name)}</h3><span class="pill soon">Coming soon</span></div></div><p>${esc(p.blurb)}</p><p class="fine">Price to be announced.</p></div>`;
+const FAQ = [
+  ['Do I need a card to try it?', 'No. Every product is free for 90 days. You only pay if you decide to keep using it.'],
+  ['What does the price include?', 'One business, the number of users shown, updates and support. Prices are in US dollars, per month.'],
+  ['Does it work offline?', 'Yes. The Windows program keeps your records on your PC and works without the internet. Turn on Online access to use the same records on your phone and in a browser.'],
+  ['Is it set up for Australia?', 'Yes: GST, ABN checks, BSB and PayID, and a BAS worksheet. It also works for New Zealand, Fiji and other countries.'],
+  ['What about the other Riyeser programs?', 'We’re rebuilding Riyeser one product at a time, starting with Invoices. POS is next; more will follow. If you already use Riyeser, you can still sign in to your account.'],
+];
+const faqHtml = () => `<div class="faq">${FAQ.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}</div>`;
+const band = (up) => `<section class="band"><div class="wrap"><h2>Start free today</h2><p>90 days free. No card. Cancel any time.</p><div class="cta"><a class="btn p big" href="${up}${SIGNUP}">Start free</a><a class="btn big" style="color:#fff;background:transparent" href="mailto:${EMAIL}">Talk to us</a></div></div></section>`;
+
+// Home: the first available product leads; every product is in the grid.
+const LEAD = available()[0];
+page({ path: 'index.html', home: true, title: 'Riyeser: simple business software for invoices and more',
+  description: `${LEAD.name}: ${LEAD.tagline} ${usd(LEAD.price)} a month for ${LEAD.users} users, free for 90 days.`,
+  body: (up) => `<section class="hero"><div class="wrap"><span class="eyebrow">New · Riyeser ${esc(LEAD.name)} ${esc(LEAD.version || '')}</span>
+  <h1>Business software that gets you paid.</h1>
+  <p class="lead">Riyeser is simple software for small businesses in Australia, New Zealand and the Pacific. It starts with ${esc(LEAD.name)}: ${esc(LEAD.blurb.charAt(0).toLowerCase() + LEAD.blurb.slice(1))}</p>
+  <div class="cta">${getBtns(LEAD, up)}</div><p class="fine">${usd(LEAD.price)} a month · ${LEAD.users} users · free for 90 days, no card</p>
+  ${stage(LEAD, up)}</div></section>
+  <section class="sec"><div class="wrap"><div class="shead"><h2>Our products</h2><p>We’re rebuilding Riyeser one product at a time. ${esc(LEAD.name)} is ready now; more are on the way.</p></div>${productGrid(up)}</div></section>
+  <section class="sec soft"><div class="wrap"><div class="shead"><h2>Everything ${esc(LEAD.name)} does</h2><p>${esc(LEAD.tagline)}</p></div>${features(LEAD)}
+  <p style="text-align:center;margin-top:36px"><a class="btn big" href="${up}products/${LEAD.id}.html">See ${esc(LEAD.name)} in detail ${ic('arrow')}</a></p></div></section>
+  <section class="sec"><div class="wrap"><div class="shead"><h2>Simple pricing</h2><p>One price per product, per business. Free for 90 days.</p></div>
+  <div class="plans">${available().map((p) => planCard(p, up)).join('')}${soon().map((p) => soonCard(p, up)).join('')}</div></div></section>
+  ${band(up)}` });
+
+// A page per available product.
+for (const p of available()) page({ path: `products/${p.id}.html`, active: p.id, title: `Riyeser ${p.name}: ${p.tagline.replace(/\.$/, '')}`,
+  description: `${p.blurb} ${usd(p.price)} a month for ${p.users} users, free for 90 days.`,
+  body: (up) => `<section class="hero"><div class="wrap"><span class="eyebrow">${appIcon(p, up, 22)} Riyeser ${esc(p.name)}</span>
+  <h1>${esc(p.tagline)}</h1><p class="lead">${esc(p.blurb)}</p>
+  <div class="cta">${getBtns(p, up)}</div><p class="fine">${usd(p.price)} a month · ${p.users} users · free for 90 days, no card</p>${stage(p, up)}</div></section>
+  <section class="sec"><div class="wrap">${p.shots.slice(1).map(([f, w, h, alt, head, text]) => `<div class="shot"><div class="txt"><h2>${esc(head)}</h2><p>${esc(text)}</p></div>
+    <div class="pic"><img src="${up}assets/${f}" width="${w}" height="${h}" alt="${esc(alt)}" loading="lazy"></div></div>`).join('')}</div></section>
+  <section class="sec soft"><div class="wrap"><div class="shead"><h2>What’s included</h2></div>${features(p)}</div></section>
+  <section class="sec"><div class="wrap"><div class="shead"><h2>Pricing</h2></div><div class="plans">${planCard(p, up)}</div></div></section>
+  <section class="sec soft"><div class="wrap"><div class="shead"><h2>Questions</h2></div>${faqHtml()}</div></section>${band(up)}` });
+
+page({ path: 'pricing.html', active: 'pricing', title: 'Pricing — Riyeser', description: `Riyeser pricing: ${available().map((p) => `${p.name} ${usd(p.price)} a month for ${p.users} users`).join(', ')}. Free for 90 days, no card.`,
+  body: (up) => `<section class="hero" style="padding-bottom:72px"><div class="wrap"><h1>Simple pricing</h1><p class="lead">One price per product, per business. Every product is free for 90 days, with no card needed.</p></div></section>
+  <section class="sec" style="padding-top:0;margin-top:-24px"><div class="wrap"><div class="plans">${available().map((p) => planCard(p, up)).join('')}${soon().map((p) => soonCard(p, up)).join('')}</div>
+  <p class="fine" style="text-align:center;margin-top:24px">Prices in US dollars a month, per business. More products are on the way.</p></div></section>
+  <section class="sec soft"><div class="wrap"><div class="shead"><h2>Questions</h2></div>${faqHtml()}</div></section>${band(up)}` });
+
 page({ path: 'terms.html', title: 'Terms of use — Riyeser', description: 'The terms of use for Riyeser.',
-  body: `<div class="terms">${readFileSync(join(ROOT, 'content', 'terms.html'), 'utf8')}</div>` });
+  body: () => `<div class="terms">${readFileSync(join(ROOT, 'content', 'terms.html'), 'utf8')}</div>` });
 
-// Old addresses (program pages, pricing, downloads, help, Free Tools...) forward to the home page.
-const OLD = JSON.parse(readFileSync(join(ROOT, 'old-addresses.json'), 'utf8'));
+// Old addresses (old program pages, downloads, help, Free Tools...) forward: a product's old pages to its new page,
+// everything else to the home page. Pages built above are never overwritten.
+const OLD = JSON.parse(readFileSync(join(ROOT, 'old-addresses.json'), 'utf8')).filter((path) => !BUILT.has(path));
 for (const path of OLD) {
+  const p = available().find((x) => new RegExp(`(^|/)${x.id}(\\.html|/)`).test(path));
+  const to = p ? `${BASE}products/${p.id}.html` : BASE;
   const f = join(OUT, path); mkdirSync(dirname(f), { recursive: true });
-  writeFileSync(f, `<!doctype html><meta charset="utf-8"><title>Riyeser</title><meta name="robots" content="noindex"><meta http-equiv="refresh" content="0; url=${BASE}"><link rel="canonical" href="${SITE}/"><p>This page has moved. <a href="${BASE}">Go to riyeser.com</a>.</p>`);
+  writeFileSync(f, `<!doctype html><meta charset="utf-8"><title>Riyeser</title><meta name="robots" content="noindex"><meta http-equiv="refresh" content="0; url=${to}"><link rel="canonical" href="${SITE}${to}"><p>This page has moved. <a href="${to}">Go to riyeser.com</a>.</p>`);
 }
-
 
 // ---------- extras ----------
 cpSync(join(ROOT, 'assets'), join(OUT, 'assets'), { recursive: true });
 if (!SUBFOLDER) cpSync(join(ROOT, 'assets', 'favicon.ico'), join(OUT, 'favicon.ico'));
 if (!SUBFOLDER) writeFileSync(join(OUT, 'CNAME'), 'riyeser.com\n');
 if (!SUBFOLDER) writeFileSync(join(OUT, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /hq/\nDisallow: /team/\nDisallow: /sign/\nSitemap: ${SITE}/sitemap.xml\n`);
-const urls = ['', 'terms.html', 'status/'];
+const urls = ['', ...available().map((p) => `products/${p.id}.html`), 'pricing.html', 'terms.html', 'status/'];
 const LASTMOD = new Date().toISOString().slice(0, 10);
 writeFileSync(join(OUT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${SITE}/${u}</loc><lastmod>${LASTMOD}</lastmod></url>`).join('\n')}\n</urlset>\n`);
 // Missing pages: the booking page's shell (shows a business's booking page for /book/<address>, "That page isn't here" otherwise).
