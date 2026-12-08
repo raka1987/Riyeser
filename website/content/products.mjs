@@ -36,9 +36,31 @@ export const PRODUCTS = [
     ],
   },
   {
-    id: 'pos', name: 'POS', icon: 'pos', status: 'soon',
+    // POS (owner, 8 Dec 2026): US$15 a month per terminal, no limit on cashiers. Screenshots from the POS back office
+    // redesign (branch feat/2026-12-08-pos-back-office-workflow), sample cafe and water-filter shop.
+    id: 'pos', name: 'POS', icon: 'pos', status: 'available',
     tagline: 'The till for shops, cafés and market stalls.',
-    blurb: 'We’re rebuilding Riyeser POS from the ground up, to work hand in hand with Invoices.',
+    blurb: 'Sell at the counter, take cash and card, keep track of stock and see how the day went. Give every staff member their own PIN and only the access they need.',
+    price: 15, per: 'terminal', who: 'Unlimited cashiers',
+    download: 'RiyeserPOS-Setup.exe',
+    shots: [
+      ['pos/till.webp', 1600, 1000, 'The Riyeser POS till: products as tiles, the current sale and a Pay button', 'A till anyone can use', 'Tap or scan items, take cash or card, and print or email the receipt.'],
+      ['pos/today.webp', 1600, 1000, 'The POS Today page: net sales, average sale, refunds and voids, top products and stock health', 'Know how today is going', 'Today’s sales against last week, your best sellers, low stock and what needs doing, on one page.'],
+      ['pos/roles.webp', 1600, 1000, 'Staff roles: Cashier, Supervisor, Stock & products, Kitchen staff, Manager and Read-only, with what each can see and change', 'Staff see only what they need', 'Give each person a role, like Cashier, Supervisor or Manager, or choose exactly what they can see and change. Refunds, voids and big discounts need a manager’s PIN.'],
+      ['pos/stock.webp', 1600, 1000, 'Stock levels with low-stock warnings, and Adjust, History and Order on every product', 'Stock that keeps up', 'Every sale takes stock off. See what’s running low, adjust counts, do a stocktake and order from your suppliers.'],
+      ['pos/reports.webp', 1600, 1000, 'Reports: sales, trends, products, inventory and purchases for any dates, with the GST summary', 'Reports for any dates', 'Sales, trends, products, stock and purchases for the dates you choose, with a GST summary for your BAS.'],
+    ],
+    features: [
+      ['till', 'A fast, simple till', 'Tap or scan items, hold sales, split bills, and handle returns and exchanges.'],
+      ['card', 'Cash and card', 'Count the float, take cash and card, and close the till with a Z report that balances.'],
+      ['users', 'Unlimited cashiers', 'Every staff member gets their own PIN, so each sale shows who made it. Add as many as you need.'],
+      ['lock', 'Roles and manager approval', 'Cashier, Supervisor, Manager or your own mix. Voids, refunds and No sale need a manager’s PIN.'],
+      ['box', 'Stock and purchase orders', 'Low-stock warnings, stocktakes, transfers between shops, and orders to your suppliers.'],
+      ['chart', 'Reports and GST', 'Sales by day, product, cashier and hour, and a GST summary for your BAS.'],
+      ['kitchen', 'Tables and kitchen screen', 'Open tables and send orders to a screen in the kitchen.'],
+      ['repeat', 'Promotions and store credit', 'Run specials and discounts, and give store credit on returns.'],
+      ['win', 'Works offline on Windows', 'Keeps selling when the internet drops. Your records stay on your PC.'],
+    ],
   },
 ];
 

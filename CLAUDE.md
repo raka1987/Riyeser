@@ -13,13 +13,17 @@ If a decision here changes, update this file **in the same pull request**.
 
 ## The new website: one product at a time (owner, 9 Dec 2026)
 - The old site was removed ("remove all programs from the site so we can rebuild it"); the new one starts with **Riyeser
-  Invoices** (US$10 a month, 3 users, free for 90 days) and grows "as we go": **POS is being redone** and shows as
-  Coming soon. More products will follow.
+  Invoices** (US$10 a month, 3 users) and grows "as we go". **POS** is on it too (owner, 8 Dec 2026): **US$15 a month
+  per terminal, unlimited cashiers** (`per: 'terminal'`, `who` in products.mjs). More products will follow.
+- **Free trial on the website: 30 days, no card, "no questions asked"** (owner, 8 Dec 2026, Invoices and POS):
+  `TRIAL` in build.mjs. The programs, Riyeser Link and billing still give 90 days (and the pricing v4 table below)
+  until the owner asks for that to change too.
 - **One list drives the site**: `website/content/products.mjs` (id, name, status `available`/`soon`, price, users, app,
   download, screenshots, features). The menu, the home page's product grid, `products/<id>.html`, `pricing.html` and the
   sitemap are built from it by `website/build.mjs`. Add a product there; launch it by setting `status: 'available'`.
 - Styles: `website/assets/site-new.css`. Screenshots: `website/assets/inv/` (Invoices 2.1.2 with a sample Adelaide
   business, taken from the local program).
+  POS screenshots: `website/assets/pos/` (the POS back office redesign, 1600×1000, from the local program).
 - Also built: Terms, and the behind-the-scenes pages customers rely on: `/book/` (+ 404.html), `/widget/book.js`,
   `/status/`, `/sign/`, `versions.json` and an empty `assets/catalogue.json`. `/link/`, `/team/`, `/hq/` and
   `/invoices/` (Invoices online) come from build-combined.mjs.
