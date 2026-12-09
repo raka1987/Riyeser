@@ -167,7 +167,13 @@
   function staffFor(sku) { return ((S.p && S.p.staff) || []).filter(function (x) { return !x.services || !x.services.length || x.services.indexOf(sku) >= 0; }); }
   function staffName(ref) { var x = ((S.p && S.p.staff) || []).filter(function (y) { return y.ref === ref; })[0]; return x ? x.name : ''; }
   function tz() { return (S.p && S.p.timezone) || 'UTC'; }
-  function hoursFor(day) { return ((S.p && S.p.hours) || []).filter(function (h) { return h.day === day; })[0]; }
+  // The hours come for the next 7 days only; a later day (Later dates) has its weekday's usual hours.
+  function hoursFor(day) {
+    var hs = (S.p && S.p.hours) || []; var h = hs.filter(function (x) { return x.day === day; })[0];
+    if (h || !hs.length || day <= hs[hs.length - 1].day) return h;
+    var wd = utcOf(parts(day)).getUTCDay();
+    return hs.filter(function (x) { return utcOf(parts(x.day)).getUTCDay() === wd; })[0];
+  }
 
   // ---------------------------------------------------------------- drawing
   function logo(p) { return '<span class="logo" aria-hidden="true">' + (p.logo ? '<img src="' + esc(p.logo) + '" alt="">' : esc(initials(p.name))) + '</span>'; }

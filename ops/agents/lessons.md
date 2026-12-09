@@ -31,3 +31,9 @@ Every problem an agent fixed: what it was, why it happened, the fix, and what to
 - Cause: desktop/src/central/sources.js `nextPayRun` used `setUTCMonth(+1)` on the pay date, which rolls 31 Feb over to 3 March; the old test even expected 1 Dec.
 - Fix: the next month's same day, capped at its last day; a month-end pay day stays at month-end. Test: desktop/test/central-next-pay-month.test.js.
 - Next time: grep all of desktop/ and website/ for `setMonth`/`setUTCMonth` (third time this pattern bit), and read existing test expectations critically: they can lock a bug in.
+
+## 2026-12-09 Booking page: a fully booked day next week said "Closed"
+- Problem: on riyeser.com/book/<business>, after "Later dates →", an open day with no free times was labelled "Closed" instead of "Full".
+- Cause: website/book/book.js `hoursFor()` only matched exact dates, but the server (`bk_public_page`) sends opening hours for the next 7 days only.
+- Fix: a day past that list uses its weekday's hours (the hours are weekly). Test: team/test/booking-page-test.js (day 8 fully booked: Full; day 13: Closed).
+- Next time: when the screen looks something up by date, check how many days the server actually sends and what happens past the end of that list.
