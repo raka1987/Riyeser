@@ -2,6 +2,9 @@
 -- the business, once ever; riyeser.com/link lists each product's state. Run on an empty PostgreSQL 16 database after
 -- test/supabase-stub.sql and ../team-chat.sql. Ends with ALL PRODUCT ACTIVATION TESTS PASSED.
 \set ON_ERROR_STOP on
+-- These rules are the retired programs' (only Invoices and POS are live from 9 Dec 2026): switch them back on to test them.
+insert into public.hq_settings (key, value) values ('programs.live', 'invoices,pos,basic,plus,bookings,calls,payroll,as_built,estimate,' || array_to_string(public.pro_tool_modules(), ','))
+  on conflict (key) do update set value = excluded.value;
 insert into auth.users (id, email, email_confirmed_at, raw_user_meta_data) values
   ('d0000000-0000-4000-8000-000000000001', 'ana@pa.test', now(), '{"riyeser_signup": {"you": "Ana", "country": "Australia", "v": 2, "terms": "2026-12"}}'),
   ('d0000000-0000-4000-8000-000000000002', 'zed@pa.test', now(), '{"riyeser_signup": {"you": "Zed", "country": "Australia", "v": 2, "terms": "2026-12"}}');

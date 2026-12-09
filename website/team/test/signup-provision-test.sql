@@ -7,6 +7,9 @@
 --   A05: nothing works before the email is confirmed; the sign-up's choices can't grant prices, roles or paid plans; a
 --        plan's trial can only start once; another business can't read the subscription.
 \set ON_ERROR_STOP on
+-- These rules are the retired programs' (only Invoices and POS are live from 9 Dec 2026): switch them back on to test them.
+insert into public.hq_settings (key, value) values ('programs.live', 'invoices,pos,basic,plus,bookings,calls,payroll,as_built,estimate,' || array_to_string(public.pro_tool_modules(), ','))
+  on conflict (key) do update set value = excluded.value;
 insert into auth.users (id, email, email_confirmed_at, raw_user_meta_data) values
   ('c0000000-0000-4000-8000-000000000001', 'ana@cx.test', '2026-12-02 09:00+00',
    '{"riyeser_signup": {"you": "Ana Kioa", "country": "Fiji", "v": 2, "terms": "2026-12", "price_version": 1}}'),

@@ -1,4 +1,7 @@
 \set ON_ERROR_STOP on
+-- These rules are the retired programs' (only Invoices and POS are live from 9 Dec 2026): switch them back on to test them.
+insert into public.hq_settings (key, value) values ('programs.live', 'invoices,pos,basic,plus,bookings,calls,payroll,as_built,estimate,' || array_to_string(public.pro_tool_modules(), ','))
+  on conflict (key) do update set value = excluded.value;
 -- Pricing v4 with the 10 Pro Tools Windows programs (Assets, Desk, Sign, Inspect, Vault, Reports, Fleet, Compliance,
 -- Automate, Draw) in the Pro Tools plan, Business Suite's prices, and the US$1 payment test. Run on an empty
 -- PostgreSQL 16 database: supabase-stub.sql, then ../team-chat.sql, then this file. Ends with ALL PRO TOOLS TESTS PASSED.

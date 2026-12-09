@@ -17191,3 +17191,68 @@ create or replace function public.module_label(m text) returns text language sql
     when 'pro_reports' then 'Reports' when 'pro_fleet' then 'Fleet' when 'pro_compliance' then 'Compliance' when 'pro_automate' then 'Automate' when 'pro_draw' then 'Draw'
     when 'payment_test' then 'Payment test (US$1)' else m end
 $$;
+
+-- ============================================================================================ Only Invoices and POS
+-- Owner, 9 Dec 2026: "delete all other apps besides invoice and pos as i am going to rebuild each one", and installed
+-- copies of the others should stop working. Every other program (Accounting Basics and Plus, Bookings, Payroll, Link Chat,
+-- As Built, Estimate, the 10 Pro Tools) is "retired": module_state says it has ended, so a program's next licence check
+-- (a refreshed signed licence) turns it off, nothing can start its trial, and it isn't listed on riyeser.com/link.
+-- Nothing is deleted: businesses, people, payments and the old company_modules rows stay as they were, so bringing a
+-- program back is taking it off this list. The US$1 payment test (HQ Owner only) isn't a program and keeps working.
+-- hq_settings 'programs.live' (a comma-separated list of modules) can change the list without a code change: bringing a
+-- program back, or a test of a retired program's old rules (like the two-step tests switch two-step back on).
+create or replace function public.riyeser_live_products() returns text[]
+  language sql stable security definer set search_path = public as $$
+  select coalesce((select array_remove(string_to_array(replace(value, ' ', ''), ','), '') from hq_settings where key = 'programs.live'),
+                  array['invoices', 'pos'])
+$$;
+create or replace function public.riyeser_retired(m text) returns boolean
+  language sql stable security definer set search_path = public as $$
+  select m is not null and m <> 'payment_test' and not (m = any (public.riyeser_live_products()))
+$$;
+-- The products a program can start, and riyeser.com/link's list: only the live ones.
+create or replace function public.riyeser_products() returns text[]
+  language sql stable security definer set search_path = public as $$
+  select array(select m from unnest(array['invoices', 'pos', 'basic', 'plus', 'bookings', 'estimate', 'payroll', 'as_built']) m
+               where m = any (public.riyeser_live_products()))
+$$;
+revoke all on function public.riyeser_live_products(), public.riyeser_retired(text), public.riyeser_products() from public, anon;
+grant execute on function public.riyeser_live_products(), public.riyeser_retired(text), public.riyeser_products() to authenticated;
+
+create or replace function public.module_state(ws uuid, mod text) returns json
+  language plpgsql stable security definer set search_path = public as $$
+declare m company_modules; joined date; te date; st text; act boolean; left_days int; wst text;
+begin
+  -- Only Invoices and POS from 9 Dec 2026 (riyeser_retired above): every other program is off, whatever was bought.
+  if public.riyeser_retired(mod) then
+    return json_build_object('status', 'ended', 'active', false, 'retired', true, 'trial_ends', null, 'paid_until', null, 'days_left', 0);
+  end if;
+  select created_at::date, status into joined, wst from workspaces where id = ws;
+  if wst is distinct from 'active' then
+    return json_build_object('status', 'closed', 'active', false, 'trial_ends', null, 'paid_until', null, 'days_left', null);
+  end if;
+  select * into m from company_modules where workspace_id = ws and module = mod;
+  if m.status = 'available' then
+    return json_build_object('status', 'available', 'active', false, 'trial_ends', null, 'paid_until', null, 'days_left', null, 'trial_days', public.trial_days());
+  end if;
+  -- Riyeser Estimate shares its plan's trial; only businesses from before that (estimate_first_use_business) count it
+  -- from first use, until Central reports it on one of their PCs.
+  if m.module is null and mod = 'estimate' and public.estimate_first_use_business(ws) then
+    return json_build_object('status', 'trial', 'active', true, 'trial_ends', null, 'paid_until', null, 'days_left', public.trial_days(),
+                             'starts_on_first_use', true);
+  end if;
+  if m.module is null or m.status = 'trial' then
+    te := coalesce(m.trial_ends, joined + public.trial_days());
+    act := te >= current_date; st := case when act then 'trial' else 'ended' end;
+    left_days := case when act then te - current_date end;
+  elsif m.status = 'active' then
+    act := m.paid_until is null or m.paid_until >= current_date; st := case when act then 'active' else 'ended' end;
+    left_days := case when act and m.paid_until is not null then m.paid_until - current_date end;
+  else
+    act := m.paid_until is not null and m.paid_until >= current_date; st := 'cancelled';
+    left_days := case when act then m.paid_until - current_date end;
+  end if;
+  return json_build_object('status', st, 'active', act, 'trial_ends', case when m.module is null or m.status = 'trial' then te end,
+                           'paid_until', m.paid_until, 'days_left', left_days);
+end $$;
+revoke all on function public.module_state(uuid, text) from public, anon, authenticated;

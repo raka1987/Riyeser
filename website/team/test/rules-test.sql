@@ -1,4 +1,7 @@
 \set ON_ERROR_STOP on
+-- These rules are the retired programs' (only Invoices and POS are live from 9 Dec 2026): switch them back on to test them.
+insert into public.hq_settings (key, value) values ('programs.live', 'invoices,pos,basic,plus,bookings,calls,payroll,as_built,estimate,' || array_to_string(public.pro_tool_modules(), ','))
+  on conflict (key) do update set value = excluded.value;
 -- These tests check the two-step rules as they are when they're on: hq_settings 'two_step.customers' = 'on'
 -- (owner, 7 Dec 2026: off for customers by default; two-step-off-test.sql checks 'off').
 update public.hq_settings set value = 'on' where key = 'two_step.customers';

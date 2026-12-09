@@ -11,6 +11,21 @@ If a decision here changes, update this file **in the same pull request**.
 - Check open pull requests before starting on prices, billing or the pricing page, so two chats don't change the same
   thing.
 
+## Only Invoices and POS: every other program is deleted (owner, 9 Dec 2026)
+- "Delete all other apps besides Invoices and POS as I am going to rebuild each one", "even in the back end", and
+  installed copies should stop working. Accounting Basics and Plus, Bookings, Payroll, Link Chat's chat and calls, Link
+  Office, PDF Plus, Documents, Estimate, As Built, the 10 Pro Tools, Riyeser Central and the Free Tools are gone from the
+  code (git history keeps it), the website and Riyeser HQ's lists. Each comes back only as a rebuilt product.
+- **Their licences are off** (team-chat.sql "Only Invoices and POS"): `module_state` says a retired module has ended
+  (`retired: true`), so an installed copy stops at its next licence check; `activate_product` refuses it and
+  riyeser.com/link doesn't list it. Nothing is deleted from the database: payments, people and the old `company_modules`
+  rows stay. The live list is `riyeser_live_products()` (Invoices and POS), or hq_settings `'programs.live'` if set.
+  Tests of the retired programs' rules put them back on that list at their start (`programs.live`); the new rules are
+  checked by `website/team/test/retired-programs-test.sql`.
+- Kept: the website (Invoices, POS), Invoices online (/invoices/), sign-in and the customer portal (/link/), Riyeser HQ,
+  the status page, and on `main` the Invoices and POS editions of the Windows program. Don't build on the sections below
+  that describe the old programs or the old plans.
+
 ## The new website: one product at a time (owner, 9 Dec 2026)
 - The old site was removed ("remove all programs from the site so we can rebuild it"); the new one starts with **Riyeser
   Invoices** (US$10 a month, 3 users) and grows "as we go". **POS** is on it too (owner, 8 Dec 2026): **US$15 a month
@@ -32,8 +47,7 @@ If a decision here changes, update this file **in the same pull request**.
 - Styles: `website/assets/site-new.css`. Screenshots: `website/assets/inv/` (Invoices 2.1.2 with a sample Adelaide
   business, taken from the local program).
   POS screenshots: `website/assets/pos/` (the POS back office redesign, 1600×1000, from the local program).
-- Also built: Terms, and the behind-the-scenes pages customers rely on: `/book/` (+ 404.html), `/widget/book.js`,
-  `/status/`, `/sign/`, `versions.json` and an empty `assets/catalogue.json`. `/link/`, `/team/`, `/hq/` and
+- Also built: Terms, a plain 404.html, `/status/`, `versions.json` and an empty `assets/catalogue.json`. `/link/`, `/team/`, `/hq/` and
   `/invoices/` (Invoices online) come from build-combined.mjs.
 - Every old page is listed in `website/old-addresses.json`: a product's old pages forward to its new page, the rest to
   the home page. `help.mjs`, `content/features.mjs` etc. are material for the rebuild; rules below that talk about
@@ -195,31 +209,6 @@ If a decision here changes, update this file **in the same pull request**.
 - Limits as for joining: 10 wrong codes and 60 calls an hour, 20 requests an hour per account and per code, 50
   waiting per business. Everything goes in `access_audit`. Tests: `website/team/test/shop-linking-test.sql`.
 
-## The 10 Pro Tools Windows programs
-Assets, Desk, Sign, Inspect, Vault, Reports, Fleet, Compliance, Automate, Draw. Separate Windows programs in the
-private repo **raka1987/riyeser-pro-tools** (Python, their own installers), all approved (1 Dec 2026).
-- Part of the Pro Tools plan: licence modules `pro_assets` … `pro_draw` (`pro_tool_modules()` in team-chat.sql).
-  Each links to the business's Riyeser account and reads the signed licence; users come from `seats.users.pro`.
-- They don't need Riyeser Central or any other program, keep data on the customer's PC, update themselves (Settings →
-  Updates, owner asked first; releases are `pro-tools-…` in raka1987/riyeser-downloads, never marked latest), and
-  Inspect, Fleet and Assets can be used on phones over the office Wi-Fi (off until the owner turns it on).
-- Sign's online signing and Vault's share links need the separate hosted service (secure.riyeser.com), not set up yet.
-- On the website they're **Coming soon** pages (`products/<id>.html`, text in `website/content/protools.mjs`) until
-  their installers are published.
-
-## Riyeser Link Chat: chat only for now (owner, 3 Dec 2026)
-- Riyeser Link is now called **Riyeser Link Chat** ("Link Chat" on the website) everywhere: website, the app, Central,
-  HQ, the database's names on invoices and emails (team-chat.sql), and the Windows app's name, shortcuts and Installed
-  apps entry. Its icon is a chat bubble (`link` in website/icons.mjs, also used for the Windows app). Internal ids, module
-  `calls`, the `/link/` address, installer files (RiyeserLink-Setup.exe, RiyeserTeam-Setup.exe), the install folder
-  (riyeser-team), program file (Riyeser Team.exe) and data folder (%APPDATA%\Riyeser Team) keep their old names, so
-  installed copies update in place. Central still recognises the old names (updates.js `also`).
-- **Riyeser Link Office is off while it's redesigned**: not on the website (its old pages forward to Link Chat), not offered
-  in Riyeser Central or its first run (`LINK_OFFICE_ON` in desktop/src/central/switches.js), and Communications is hidden in the Control centre (`COMMS_ON`).
-- **Calls are off too**: no Calls, Call button, My phone, extensions, ring groups or desk phones in Link Chat (`CALLS_ON` in
-  website/team/team.js). The code stays: set those switches to true when the redesign ships. Tests of the calls code set
-  `globalThis.__RIYESER_CALLS_ON = true` (team/test/calls-on.js); `team/test/chat-only-test.js` checks what customers see.
-
 ## Countries: Australia first, not Fiji-first (owner, 3 Dec 2026)
 - Riyeser is for **Australia, New Zealand, Fiji and other countries**. **Australia is the main country.** Don't write
   Fiji-only wording, defaults or examples (PAYE/FNPF, FJD, Suva) unless the text is specifically about Fiji.
@@ -233,45 +222,8 @@ private repo **raka1987/riyeser-pro-tools** (Python, their own installers), all 
 - When Payroll 2.7+/2.8 is released, update the website's Fiji-only Payroll copy (build.mjs, content/features.mjs, the
   hero) and the riyeser-programs skill ("Built for Fiji").
 
-## Help Centre, user manuals and "Help me fix a problem" (3 Dec 2026)
-- One source: `website/help.mjs` (one guide per program). The Help Centre pages, the printable manuals (`manuals/<id>.html`)
-  and the PDF manuals (`manuals/riyeser-<id>-manual.pdf`, made by build-combined.mjs with Chrome or Edge) all come from it,
-  so when a program changes, update its guide in help.mjs in the same pull request.
-- `website/content/troubleshoot.mjs` is the guided troubleshooter at `/help/fix.html`: common problems with steps. Keep its
-  steps in line with help.mjs; when you change a button name or a screen it mentions, change it there too.
-- Plans come with the Riyeser account (sign in, Control centre → Applications → Plan details); licence keys are the older way.
-
-## PDF and PDF Plus (owner, 3 Dec 2026)
-- The paid Windows PDF program (fill in, sign, edit, combine, redact, convert) is now **Riyeser PDF Plus** ("PDF Plus" on
-  the website) on the website, in HQ, Link Chat, the database's names on emails (team-chat.sql), Central, the Control
-  centre and the PDF window itself. Internal ids, the module `pdf`, `programs/pdf.html`, RiyeserPDF-Setup.exe, the install
-  folder, `Riyeser PDF.exe`, `app.setName`, the File Explorer right-click menu ("Riyeser PDF ▸"), "Open with" and the
-  "Riyeser PDF inbox" folder keep their old names, so installed copies update in place. Renaming those needs an installer change.
-- **Riyeser PDF** ("PDF" on the website) is a free browser tool: a PDF viewer at `/tools/pdf/` (open, zoom, rotate, find,
-  copy text, print, save a copy; nothing uploaded). Its catalogue id is `pdf-viewer` because `pdf` is PDF Plus.
-
-## Free Tools
-- Each Free Tool is installable on its own. **Installed ("downloaded"), it opens in the same program window as the paid
-  programs**: white menu with the wordmark, the tool's icon over "Free · Riyeser Free Tools", a coloured top edge
-  (`color` in tools/assets/js/tools-registry.js), the top bar with "Free forever" and Help (`mountAppFrame` in shell.js,
-  `.app-frame` in tools.css). In a browser tab it keeps the website look; add `?app` to a tool's address to preview the window.
-- Documents they make (Templates' PDF and Word, Notes' print) use the programs' document layout: the business top left,
-  the title in the accent colour top right with the date, a rule under both, grey-capital table headings, a ruled footer
-  with "Page X of Y" (pdf.js `head`, docx.js `head`, template-engine.js `brandHeader`).
-- After changing a tool, run `node website/tools/build-sw.mjs` (its offline file list and version), then
-  `website/test-free-tools.js` and `website/test-free-tools-use.js` (uses every tool and checks every download).
-- Forms and Transfer stay "In development": they need a hosted server (responses and files), which needs the owner's OK.
-
 ## Naming
 Display names have no "Riyeser" or "r." prefix on the website (Assets, not r.Assets). Program windows say
 "Riyeser Assets". Every program uses the Riyeser logo with the blue swoosh and the same look as Bookings, POS and
 Invoices.
 
-## Updates inside each program (Help → Updates)
-- Every program (Accounting family, POS, Invoices, Bookings, Estimate, Payroll, Documents, PDF Plus, As Built, Link Chat,
-  Link Office) has Help → Updates. **Riyeser Central is the only installer**: a program reads `%APPDATA%\Riyeser\updates\central.json`
-  (written by Central every minute) and asks with `request-<id>.json`; Central answers in `reply-<id>.json` and uses its own
-  Update / scheduling (`desktop/src/central/program-updates.js`). Don't add an installer to a program.
-- Same rules as Central's settings: "Only when I approve" = admins only; work hours = admins for Update now; POS waits
-  for the till to close. No pop-ups: only a small dot on the Help (or account) menu.
-- Copies of the client live in riyeser/program_updates.py (main) and Payroll's desktop/updates/: keep them in step.
