@@ -10,8 +10,12 @@ const backend = new CloudBackend();
 globalThis.riyeserBackend = backend;
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(() => {});
 
-function Shell({ children }) {
-  return <div className="cloud-gate"><div className="cloud-card"><img src="./assets/riyeser-wordmark.svg" alt="Riyeser" width="120" height="37" /><h1>Invoices</h1>{children}</div></div>;
+// With onSubmit the card is a form, so Enter (or Go on a phone's keyboard) does what its main button does.
+function Shell({ children, onSubmit }) {
+  const inner = <><img src="./assets/riyeser-wordmark.svg" alt="Riyeser" width="120" height="37" /><h1>Invoices</h1>{children}</>;
+  return <div className="cloud-gate">{onSubmit
+    ? <form className="cloud-card" onSubmit={(e) => { e.preventDefault(); onSubmit(); }}>{inner}</form>
+    : <div className="cloud-card">{inner}</div>}</div>;
 }
 
 function Gate() {
@@ -33,21 +37,21 @@ function Gate() {
 
   if (stage === 'open') return <DataProvider><App /></DataProvider>;
   if (stage === 'opening') return <Shell><p className="muted">Getting your business{busy ? '…' : ''}</p>{err && <div className="notice warn">{err}</div>}</Shell>;
-  if (stage === 'code') return <Shell>
+  if (stage === 'code') return <Shell onSubmit={() => { if (!busy && code.replace(/\D/g, '').length >= 6) run(async () => { await backend.request('online/code', { method: 'POST', body: { code } }); setStage('pick'); }); }}>
     <p>Enter the 6-digit code from your authenticator app.</p>
     <input className="in" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} autoFocus aria-label="Code" />
     {err && <div className="notice warn">{err}</div>}
-    <button type="button" className="btn pri" disabled={busy || code.replace(/\D/g, '').length < 6} onClick={() => run(async () => { await backend.request('online/code', { method: 'POST', body: { code } }); setStage('pick'); })}>Continue</button>
+    <button type="submit" className="btn pri" disabled={busy || code.replace(/\D/g, '').length < 6}>Continue</button>
   </Shell>;
-  if (stage === 'signup') return <Shell>
+  if (stage === 'signup') return <Shell onSubmit={() => { if (!busy && email && password.length >= 8) run(async () => {
+    const r = await backend.request('online/signup', { method: 'POST', body: { email, password } }); setPassword('');
+    if (r.confirm) setStage('confirm'); else setStage('pick');
+  }); }}>
     <p className="muted">Make a free Riyeser account. Use the email you were invited with, if someone added you.</p>
     <label className="field"><span>Email</span><input className="in" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
     <label className="field"><span>Password (8 or more characters)</span><input className="in" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
     {err && <div className="notice warn">{err}</div>}
-    <button type="button" className="btn pri" disabled={busy || !email || password.length < 8} onClick={() => run(async () => {
-      const r = await backend.request('online/signup', { method: 'POST', body: { email, password } }); setPassword('');
-      if (r.confirm) setStage('confirm'); else setStage('pick');
-    })}>Make my account</button>
+    <button type="submit" className="btn pri" disabled={busy || !email || password.length < 8}>Make my account</button>
     <button type="button" className="linkbtn small" onClick={() => setStage('signin')}>I have an account: sign in</button>
   </Shell>;
   if (stage === 'create') return <Shell>
@@ -78,16 +82,15 @@ function Gate() {
     {list && <button type="button" className="btn" onClick={() => setStage('create')}>+ Make a new business</button>}
     <button type="button" className="linkbtn small" onClick={() => run(async () => { await backend.signOut(); setStage('signin'); })}>Sign out</button>
   </Shell>;
-  return <Shell>
+  return <Shell onSubmit={() => { if (!busy && email && password) run(async () => {
+    const r = await backend.request('online/signin', { method: 'POST', body: { email, password } }); setPassword('');
+    setStage(r.needCode ? 'code' : 'pick');
+  }); }}>
     <p className="muted">Sign in with your Riyeser account: the same one as Riyeser Central and Link.</p>
     <label className="field"><span>Email</span><input className="in" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
-    <label className="field"><span>Password</span><input className="in" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)}
-      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.form?.requestSubmit?.(); }} /></label>
+    <label className="field"><span>Password</span><input className="in" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
     {err && <div className="notice warn">{err}</div>}
-    <button type="button" className="btn pri" disabled={busy || !email || !password} onClick={() => run(async () => {
-      const r = await backend.request('online/signin', { method: 'POST', body: { email, password } }); setPassword('');
-      setStage(r.needCode ? 'code' : 'pick');
-    })}>{busy ? 'Signing in…' : 'Sign in'}</button>
+    <button type="submit" className="btn pri" disabled={busy || !email || !password}>{busy ? 'Signing in…' : 'Sign in'}</button>
     <p className="muted small">No account? <button type="button" className="linkbtn small" onClick={() => setStage('signup')}>Make one free</button></p>
   </Shell>;
 }

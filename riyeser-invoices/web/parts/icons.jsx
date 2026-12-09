@@ -33,6 +33,7 @@ const P = {
   x: <path d="M6 6l12 12M18 6 6 18" />,
   money: <><rect x="3" y="6" width="18" height="12" rx="2" /><circle cx="12" cy="12" r="2.5" /><path d="M6 9.5v5M18 9.5v5" /></>,
   arrow: <path d="M5 12h14M13 6l6 6-6 6" />,
+  out: <path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5M15 8l4 4-4 4M19 12H9" />,
   send: <path d="M22 2 11 13M22 2l-7 20-4-9-9-4z" />,
   shield: <><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z" /><path d="m9 12 2 2 4-4" /></>,
   menu: <path d="M4 6h16M4 12h16M4 18h16" />,
