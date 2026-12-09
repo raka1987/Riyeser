@@ -1,5 +1,5 @@
 """Riyeser Estimate (Measure & Quote): geometry and units, trade templates -> quote lines, the quote it makes and
-updates, the "estimate" licence module (90 days from first use, then read-only), the separate app and the demo."""
+updates, the "estimate" licence module (30 days from first use, then read-only), the separate app and the demo."""
 import json
 import math
 import shutil
@@ -248,7 +248,7 @@ def test_estimate_is_its_own_app(tmp_path, monkeypatch):
         r = c.get(url)
         assert r.status_code == 302 and "/estimate" in r.headers["Location"], url
     assert c.get("/estimate/templates").status_code == 200 and c.get("/estimate/settings").status_code == 200
-    assert "Free trial · 90 days left" in page
+    assert "Free trial · 30 days left" in page
 
 
 def test_other_apps_dont_show_estimate_menus(tmp_path, monkeypatch):
@@ -437,7 +437,7 @@ def test_settings_units_currency_tax_and_dates(tmp_path, monkeypatch):
     assert f"{d[8:10]}/{d[5:7]}/{d[:4]}" in c.get("/estimate/quotes").get_data(as_text=True)
 
 
-# ---------------------------------------------------------------- licence: 90 days from first use, then read-only
+# ---------------------------------------------------------------- licence: 30 days from first use, then read-only
 def _days_ago(n):
     return (datetime.now(timezone.utc) - timedelta(days=n)).isoformat()
 
@@ -454,20 +454,20 @@ def test_trial_starts_on_first_use_not_when_riyeser_was_installed(tmp_path, monk
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text(json.dumps({"trialStart": _days_ago(400)}))    # Accounting has been on this PC for over a year
     st = licence.status(product="estimate")
-    assert st["mode"] == "trial" and st["days_left"] == 90 and st["started"] is False
+    assert st["mode"] == "trial" and st["days_left"] == 30 and st["started"] is False
     c.get("/estimate/")                                            # first use
     st = licence.status(product="estimate")
-    assert st["mode"] == "trial" and st["started"] and st["days_left"] == 90
+    assert st["mode"] == "trial" and st["started"] and st["days_left"] == 30
     assert licence.status(product="pos")["mode"] == "expired"        # the other programs' trial is unchanged
 
 
-def test_after_90_days_estimate_is_read_only(tmp_path, monkeypatch):
+def test_after_30_days_estimate_is_read_only(tmp_path, monkeypatch):
     app, c = est(tmp_path, monkeypatch)
     tid = _new_estimate(c)
     c.post(f"/estimate/{tid}/items", json={"kind": "count", "label": "Points", "data": {"count": "3"}})
-    _marker(tmp_path, 80)
+    _marker(tmp_path, 20)
     assert "Free trial · 10 days left" in c.get("/estimate/").get_data(as_text=True)
-    _marker(tmp_path, 91)
+    _marker(tmp_path, 31)
     page = c.get("/estimate/").get_data(as_text=True)
     assert "Read-only." in page and "Nothing has been deleted" in page.replace("nothing has been deleted", "Nothing has been deleted")
     assert "US$20/month" in page and "to be announced" not in page
@@ -492,7 +492,7 @@ def test_online_plan_decides_once_estimate_is_on_it(tmp_path, monkeypatch):
         f.write_text(json.dumps({"online": o}))
         return licence.status(now, str(f), product="estimate")
     assert st({"basic": PAID})["mode"] == "trial"                          # not on the plan yet: this PC's trial
-    not_started = {"status": "trial", "active": True, "trial_ends": None, "paid_until": None, "days_left": 90}
+    not_started = {"status": "trial", "active": True, "trial_ends": None, "paid_until": None, "days_left": 30}
     assert st({"estimate": not_started})["source"] == "local"
     assert st({"estimate": dict(PAID, paid_until=(now + timedelta(days=30)).date().isoformat())})["mode"] == "licensed"
     assert st({"estimate": ENDED})["mode"] == "expired"

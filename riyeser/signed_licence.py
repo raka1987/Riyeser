@@ -22,7 +22,7 @@ from . import ed25519
 DAY = 86400.0
 CLOCK_SLACK = 48 * 3600.0
 UNSIGNED_GRACE_DAYS = 14
-TRIAL_DAYS = 90
+TRIAL_DAYS = 30           # the free trial (owner's decision, 9 Dec 2026): 30 days from its start, running trials included
 OFFLINE_GRACE_DAYS = 30
 MARKER = ".riyeser-licence.json"
 
@@ -346,7 +346,7 @@ def check(riyeser_dir, own_dir=None, now=None, public_key=None, write=True, lic_
 
 
 def local_trial(riyeser_dir, own_dir=None, now=None, write=True, start_now=True, days=TRIAL_DAYS, lic_file=None, extra=None):
-    """The local 90-day trial: from the earlier of licence.json's trialStart and the hidden markers, so deleting one
+    """The local 30-day trial: from the earlier of licence.json's trialStart and the hidden markers, so deleting one
     doesn't restart it, and counted from the latest time seen, so winding the clock back gives no days back.
     A PC that has never been online can't be fully protected. start_now=False: don't start one (returns None).
     extra (trial_guard.py): {"starts": [seconds] from the registry, company files and Riyeser online's PC record (the

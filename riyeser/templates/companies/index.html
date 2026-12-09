@@ -40,7 +40,7 @@
     <h3>Add a company</h3><p class="muted">A new, empty set of books — for another company, trust or client. You'll be its administrator with your current sign-in.</p>
     <div class="fields"><div class="wide"><label>Company name</label><input name="name" required placeholder="e.g. Harbourview Holdings Pty Ltd"></div>
       <div><label>{{ tl.tax_id }} (optional)</label><input name="abn"></div>
-      {% if not product.separate %}<div><label>Edition</label><select name="edition"><option value="enterprise">{{ editions.enterprise.name }} (licence)</option><option value="basic">{{ editions.basic.name }} ({{ prices.basic }} a month, 90 days free)</option></select></div>{% endif %}
+      {% if not product.separate %}<div><label>Edition</label><select name="edition"><option value="enterprise">{{ editions.enterprise.name }} (licence)</option><option value="basic">{{ editions.basic.name }} ({{ prices.basic }} a month, 30 days free)</option></select></div>{% endif %}
       <div class="wide picks two">
         <label class="pick"><input type="radio" name="start" value="blank" checked> <b>Start blank (recommended)</b><small>Your own company. Nothing is filled in.</small></label>
         <label class="pick"><input type="radio" name="start" value="demo"> <b>Explore with demo data</b><small>Practice data: made-up customers and invoices. Not for real books.</small></label>

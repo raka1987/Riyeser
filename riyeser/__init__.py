@@ -206,7 +206,7 @@ def create_app(test_config=None):
                     flash(f"That's part of {ent}. An administrator can switch to {ent} under "
                           "Setup → Company (your data stays as it is).", "error")
                 else:
-                    flash(f"That's part of {ent}, which needs a licence after the 90-day free trial. "
+                    flash(f"That's part of {ent}, which needs a licence after the 30-day free trial. "
                           f"Enter a licence in Riyeser Central to unlock {ent} (your data stays as it is).", "error")
                 return redirect(url_for("core.dashboard"))
 
@@ -214,6 +214,7 @@ def create_app(test_config=None):
     def inject():
         from .licence import status as licence_status
         from . import perms
+        from . import plan as _plan
         from . import companies as co
         acc = session.get("access") or {}
         mine = [c for c in co.all_companies() if c["id"] in acc] if g.get("user") else []
@@ -248,7 +249,7 @@ def create_app(test_config=None):
                     my_companies=mine, current_company=co.current_id() if g.get("user") else None,
                     over_allowance=g.get("over_allowance"), company_allowance=co.allowance() if g.get("user") else None,
                     can=lambda area, need=1: perms.can(area, need), lv=lambda area: perms.level(area),
-                    report_area=perms.report_area, prices=dbmod.PRICES, tl=_countries.request_labels(),
+                    report_area=perms.report_area, prices=dbmod.PRICES, trial_warn_days=_plan.WARN_DAYS, tl=_countries.request_labels(),
                     bank_labels=_countries.request_bank())
 
     @app.errorhandler(403)

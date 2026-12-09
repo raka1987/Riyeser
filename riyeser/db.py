@@ -598,10 +598,10 @@ INVOICES_APP = {"name": "Invoices", "title": "Invoices", "app": "Riyeser Invoice
 # The fifth: bookings and scheduling for trades jobs, appointments and restaurant tables.
 BOOKINGS_APP = {"name": "Bookings", "title": "Bookings", "app": "Riyeser Bookings", "price": f"{PRICES['bookings']} a month"}
 
-# The sixth: measure a job (by hand, on a plan or photo, on the map) and turn it into a quote. Free for 90 days from
+# The sixth: measure a job (by hand, on a plan or photo, on the map) and turn it into a quote. Free for 30 days from
 # its first use, then US$20 a month (3 users included, US$7 a month each extra user; not part of any bundle).
 ESTIMATE_APP = {"name": "Estimate", "title": "Estimate", "app": "Riyeser Estimate",
-                "price": f"Free for 90 days, then {PRICES['estimate']} a month"}
+                "price": f"Free for 30 days, then {PRICES['estimate']} a month"}
 
 
 

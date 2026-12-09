@@ -108,7 +108,7 @@ def pos_config(db):
     return mode, on & allowed
 
 
-# ------------------------------------------------------------ 90-day free trial, then a licence (see riyeser/plan.py)
+# ------------------------------------------------------------ 30-day free trial, then a licence (see riyeser/plan.py)
 def plan(db):
     from .. import plan as P
     return P.plan(db, "pos")

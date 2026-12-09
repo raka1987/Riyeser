@@ -144,11 +144,11 @@ def test_bookings_trial_then_licence(tmp_path, monkeypatch):
     svc = c.post("/bk2/api/service", json={"name": "Visit", "minutes": 60}).get_json()
     c.post("/bk2/api/resource", json={"name": "Sam", "kind": "staff"})      # no hours set: any time
     _trial(tmp_path, 10)
-    assert "Free trial · 80 days left" in c.get("/bk2/").get_data(as_text=True)
+    assert "Free trial · 20 days left" in c.get("/bk2/").get_data(as_text=True)
     args = {"service_id": svc, "start_at": "2031-03-04 10:00", "customer": {"name": "X"}}
     _trial(tmp_path, 95)
     r = c.post("/bk2/api/book", json=args)
-    assert r.status_code == 400 and "90-day free trial has ended" in r.get_json()["error"]["message"]
+    assert r.status_code == 400 and "30-day free trial has ended" in r.get_json()["error"]["message"]
     assert c.get("/bk2/api/state").status_code == 200          # still there to see
     _trial(tmp_path, 95, licensed=True)
     assert c.post("/bk2/api/book", json=args).status_code == 200

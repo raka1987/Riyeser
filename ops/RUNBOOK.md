@@ -301,7 +301,7 @@ through Central — never by editing the company file for them. Every reset is i
 ## Prices (US dollars)
 
 All Riyeser prices are in US dollars, per business per month (pricing v2). Free forever: Central, Desk Assistant,
-Invoices, PDF. Each paid program is free for 90 days, then includes 3 users; each extra user is US$7 a month for that
+Invoices, PDF. Each paid program is free for 30 days, then includes 3 users; each extra user is US$7 a month for that
 program. Accounting Basics US$25, Accounting Plus US$39 (it includes Basics, so a business pays for one or the other),
 Bookings US$25 (3 staff calendars), Riyeser Link US$20 (chat, calls, desk phones, Riyeser Link Office and 20 GB of chat
 files; users = everyone who chats or takes calls), Payroll US$25 (3 office users who run pay or approve timesheets;
@@ -340,7 +340,7 @@ Add to my plan says paying online is still being switched on.
 - They choose the programs, how many people (3 included, then US$7 a month each for each program) and monthly or yearly
   (10 months for 12). The total comes from the price list (see "Prices"); the early bird applies by itself to the first
   100 businesses to pay. All amounts are in US dollars.
-- **Their free days aren't lost:** paid time starts when each program's 90-day trial ends (or the day they pay, if it ended).
+- **Their free days aren't lost:** paid time starts when each program's 30-day trial ends (or the day they pay, if it ended).
 - **Pay with PayPal** (a card or their PayPal balance): PayPal takes the money every month or year until they cancel.
   They come back to "Thanks, we're confirming your payment", and the programs switch on when PayPal tells Riyeser it's paid
   (usually within a minute). Riyeser Central picks it up by itself.

@@ -57,7 +57,7 @@ def test_without_an_online_section_nothing_changes(tmp_path, monkeypatch):
     start = (NOW - timedelta(days=10)).isoformat()
     p = write(tmp_path, {"trialStart": start})
     st = licence.status(NOW, p, product="pos")
-    assert st == {"mode": "trial", "days_left": 80, "buy_url": licence.BUY_URL}
+    assert st == {"mode": "trial", "days_left": 20, "buy_url": licence.BUY_URL}
     assert licence.status(NOW, p) == st                                   # the old call still works
     # licence.json gone: the hidden marker in Accounting's own folder still knows when the trial started
     assert licence.status(NOW, str(tmp_path / "missing.json")) == st

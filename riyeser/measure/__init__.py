@@ -11,7 +11,7 @@ then turn the measurements into quote lines with a trade template.
   floorplan.py  the automatic 2D floor plan of the rooms (SVG on screen, vector lines on the quote PDF)
   scan/         Import a scan: RoomPlan USDZ/JSON, GLB/glTF/OBJ/DAE/STL meshes, DXF plans, CSV room lists -> rooms
   demo.py       sample takeoffs for the demo company
-  licence.py    the "measure" licence module: 90 days free from first use, then read-only until it's on the plan
+  licence.py    the "measure" licence module: 30 days free from first use, then read-only until it's on the plan
 
 Everything is stored in SI (metres, square metres, cubic metres); the screens show the company's units.
 """

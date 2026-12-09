@@ -735,7 +735,7 @@ def test_f3_readme_has_the_90_day_trial_wording_and_no_old_caps_or_prices():
     from pathlib import Path
     text = (Path(__file__).parent.parent / "README.md").read_text()
     assert "first 50 invoices" not in text and "first 500 sales" not in text and "50 invoices" not in text
-    assert "Free for 90 days" in text and "US$" not in text
+    assert "Free for 30 days" in text and "US$" not in text
 
 
 # ------------------------------------------------------------------ M items

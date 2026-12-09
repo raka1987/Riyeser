@@ -200,8 +200,25 @@ def test_local_trial_earlier_date_wins_and_deleting_licence_json_does_not_restar
 def test_local_trial_clock_back_gives_no_days_back(tmp_path):
     f = tmp_path / "licence.json"
     f.write_text(json.dumps({"trialStart": iso(NOW)}))
-    assert licence.status(NOW + timedelta(days=80), str(f))["days_left"] == 10
-    assert licence.status(NOW + timedelta(days=10), str(f))["days_left"] == 10
+    assert licence.status(NOW + timedelta(days=20), str(f))["days_left"] == 10
+    assert licence.status(NOW + timedelta(days=5), str(f))["days_left"] == 10
+
+
+def test_trial_is_30_days_and_running_trials_are_not_grandfathered(tmp_path):
+    """The free trial is 30 days from its start (9 Dec 2026), for trials already running too."""
+    assert licence.TRIAL_DAYS == S.TRIAL_DAYS == 30
+    f = tmp_path / "licence.json"
+    f.write_text(json.dumps({"trialStart": iso(NOW - timedelta(days=40))}))   # started under the old 90 days
+    st = licence.status(NOW, str(f))
+    assert st["mode"] == "expired", st
+
+
+def test_trial_started_20_days_ago_has_10_days_left(tmp_path):
+    f = tmp_path / "licence.json"
+    f.write_text(json.dumps({"trialStart": iso(NOW - timedelta(days=20))}))
+    st = licence.status(NOW, str(f))
+    assert st["mode"] == "trial" and st["days_left"] == 10, st
+    assert P.WARN_DAYS == 7 and P.WARN_DAYS < S.TRIAL_DAYS
 
 
 def test_markers_are_shared_with_the_javascript_programs(tmp_path):

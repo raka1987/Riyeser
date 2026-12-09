@@ -351,7 +351,7 @@ def _save_company():
     if f.get("edition") == "enterprise" and not g.company["enterprise_allowed"]:
         from ..db import EDITIONS, PRICES
         flash(f"{EDITIONS['enterprise']['name']} needs a Riyeser licence. Enter one in Riyeser Central, then switch "
-              f"here. {EDITIONS['basic']['name']} is {PRICES['basic']} a month per business after the 90-day free trial.", "error")
+              f"here. {EDITIONS['basic']['name']} is {PRICES['basic']} a month per business after the 30-day free trial.", "error")
     elif f.get("edition") in ("basic", "enterprise"):
         db.execute("UPDATE company SET edition=? WHERE id=1", (f["edition"],))
     for key in [r["key"] for r in db.execute("SELECT key FROM linked_accounts")]:
