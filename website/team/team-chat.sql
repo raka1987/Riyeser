@@ -14591,9 +14591,9 @@ begin
     'Hi ' || split_part(you, ' ', 1) || E',\n\nYour Riyeser account is ready. ' ||
     case when cardinality(pls) > 0 then 'Your free trial of ' || array_to_string(array(select case x when 'pro' then 'Pro Tools' else 'Business Suite' end from unnest(pls) x), ' and ') ||
       ' runs until ' || to_char(ends, 'FMDD FMMonth YYYY') || '.'
-    else 'Choose what to try in your account: Business Suite and Pro Tools are each free for 30 days from when you start them.' end ||
+    else 'Each Riyeser program is free for 30 days from when you first sign in to it with this account.' end ||
     E' No payment is required during your free trial.\n\nYour account: https://riyeser.com/link/\n\n' ||
-    E'Then install Riyeser Central on your Windows computer and sign in with this email. It installs your applications.\n\nhttps://riyeser.com/download/central.html\n\n' ||
+    E'Download your program from riyeser.com, install it on your Windows computer and sign in with this email. Your products: https://riyeser.com/link/\n\nhttps://riyeser.com/\n\n' ||
     E'Riyeser never asks for your password by email.', ws, null, null);
   return json_build_object('status', 'ready', 'workspace_id', ws, 'plans', pls, 'trial_ends', ends,
     'price_changed', pv is not null and cur is not null and pv <> cur);
@@ -14628,8 +14628,8 @@ begin
     raise exception 'We''ve sent it 3 times in the last hour. Check your inbox (and junk folder), or wait a little.';
   end if;
   n := coalesce((select display_name from members where user_id = auth.uid() order by joined_at limit 1), 'there');
-  perform queue_email(null, lower(e), 'download_link', 'Your Riyeser Central download link',
-    'Hi ' || n || E',\n\nOpen this on your Windows computer to download Riyeser Central, your home screen for every Riyeser program:\n\nhttps://riyeser.com/download/central.html\n\nThen sign in with ' || lower(e) || E' and your programs appear.\n\nNo password is needed to download. Riyeser never puts passwords in emails.',
+  perform queue_email(null, lower(e), 'download_link', 'Your Riyeser download link',
+    'Hi ' || n || E',\n\nOpen this on your Windows computer and choose your program to download it:\n\nhttps://riyeser.com/\n\nThen sign in to it with ' || lower(e) || E': that starts its 30-day free trial.\n\nNo password is needed to download. Riyeser never puts passwords in emails.',
     (select workspace_id from members where user_id = auth.uid() order by joined_at limit 1), null, null);
   return json_build_object('sent_to', lower(e));
 end $$;
@@ -17088,3 +17088,91 @@ begin
 end $$;
 revoke all on function public.trial_30_days_once() from public, anon, authenticated;
 select public.trial_30_days_once();
+
+-- ================================================ Programs without Riyeser Central: one product at a time (owner, 9 Dec 2026)
+-- "We are not connecting Riyeser Central anymore. All apps run independently for now." A business registers on
+-- riyeser.com (or from a program's sign-in); signing in inside a program (POS, Invoices, ...) with the Riyeser account
+-- starts THAT product's 30-day trial for the business, once ever (product_trials keeps it, so ending or resetting the
+-- module row never gives a second one). A product that's already on trial, paid or cancelled is left exactly as it is.
+-- riyeser.com/link shows each product's state (my_products). Nothing here charges, changes a price or counts seats differently.
+alter table public.company_modules drop constraint if exists company_modules_module_check;
+alter table public.company_modules add constraint company_modules_module_check
+  check (module in ('basic', 'plus', 'payroll', 'pos', 'bookings', 'as_built', 'calls', 'estimate', 'invoices', 'pro_assets', 'pro_desk', 'pro_sign',
+                    'pro_inspect', 'pro_vault', 'pro_reports', 'pro_fleet', 'pro_compliance', 'pro_automate', 'pro_draw', 'payment_test'));
+create table if not exists public.product_trials (
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  module text not null,
+  started_at timestamptz not null default now(),
+  trial_ends date not null,
+  started_by uuid,
+  primary key (workspace_id, module)
+);
+alter table public.product_trials enable row level security;
+revoke all on public.product_trials from anon, authenticated;
+
+-- The products a program can start (each Windows program's licence module; Invoices is the Riyeser Invoices program).
+create or replace function public.riyeser_products() returns text[] language sql immutable as $$
+  select array['invoices', 'pos', 'basic', 'plus', 'bookings', 'estimate', 'payroll', 'as_built']
+$$;
+-- On the website now, so always listed on riyeser.com/link (the others only once the business has them).
+create or replace function public.riyeser_products_listed() returns text[] language sql immutable as $$
+  select array['invoices', 'pos']
+$$;
+
+-- Riyeser Invoices had no module before: a business that hasn't started it has it "available" (not a trial from joining).
+create or replace function public.product_state(ws uuid, mod text) returns json
+  language sql stable security definer set search_path = public as $$
+  select case when mod = 'invoices' and not exists (select 1 from company_modules where workspace_id = ws and module = 'invoices')
+                   and (select status from workspaces where id = ws) = 'active'
+              then json_build_object('status', 'available', 'active', false, 'trial_ends', null, 'paid_until', null, 'days_left', null,
+                                     'trial_days', public.trial_days())
+              else public.module_state(ws, mod) end
+$$;
+revoke all on function public.product_state(uuid, text) from public, anon, authenticated;
+
+create or replace function public.activate_product(ws uuid, mod text) returns json
+  language plpgsql security definer set search_path = public as $$
+declare st json; ends date := current_date + public.trial_days(); n int := 0;
+begin
+  -- anyone in the business, signed in: a free trial charges nothing and changes nobody's access
+  if not exists (select 1 from members m join workspaces w on w.id = m.workspace_id where m.workspace_id = ws and m.user_id = auth.uid()
+                 and w.status = 'active') then raise exception 'Sign in with an account in this business first.'; end if;
+  if mod is null or not (mod = any (public.riyeser_products())) then raise exception 'That isn''t a Riyeser product.'; end if;
+  perform pg_advisory_xact_lock(hashtext('product_trial:' || ws::text || ':' || mod));
+  if not exists (select 1 from product_trials where workspace_id = ws and module = mod)
+     and (public.product_state(ws, mod) ->> 'status') = 'available' then
+    insert into company_modules (workspace_id, module, status, trial_ends) values (ws, mod, 'trial', ends)
+      on conflict (workspace_id, module) do update set status = 'trial', trial_ends = excluded.trial_ends, updated_at = now()
+      where company_modules.status = 'available';
+    get diagnostics n = row_count;
+    if n > 0 then
+      insert into product_trials (workspace_id, module, trial_ends, started_by) values (ws, mod, ends, auth.uid());
+      insert into audit_log (workspace_id, action, details) values (ws, 'trial.start', jsonb_build_object('product', mod, 'trial_ends', ends, 'from', 'program'));
+    end if;
+  end if;
+  st := public.product_state(ws, mod);
+  return json_build_object('module', mod, 'name', public.module_label(mod), 'started', n > 0, 'state', st);
+end $$;
+
+-- riyeser.com/link "Your products": each product the business can see, with its trial or paid state.
+create or replace function public.my_products(ws uuid) returns json
+  language plpgsql stable security definer set search_path = public as $$
+declare out json;
+begin
+  if not is_member(ws) then raise exception 'Not a member of this business'; end if;
+  select coalesce(json_agg(json_build_object('module', m, 'name', public.module_label(m)) :: jsonb || (s.x :: jsonb) order by o), '[]') into out
+  from unnest(public.riyeser_products()) with ordinality u(m, o), lateral (select public.product_state(ws, m) x) s
+  where m = any (public.riyeser_products_listed()) or (s.x ->> 'status') in ('trial', 'active', 'cancelled');
+  return out;
+end $$;
+revoke all on function public.activate_product(uuid, text), public.my_products(uuid) from public, anon;
+grant execute on function public.activate_product(uuid, text), public.my_products(uuid) to authenticated;
+
+create or replace function public.module_label(m text) returns text language sql immutable as $$
+  select case m when 'basic' then 'Accounting Basics' when 'plus' then 'Accounting Plus' when 'payroll' then 'Payroll' when 'pos' then 'POS'
+    when 'bookings' then 'Bookings' when 'as_built' then 'As Built' when 'calls' then 'Riyeser Link Chat' when 'estimate' then 'Riyeser Estimate'
+    when 'invoices' then 'Invoices'
+    when 'pro_assets' then 'Assets' when 'pro_desk' then 'Desk' when 'pro_sign' then 'Sign' when 'pro_inspect' then 'Inspect' when 'pro_vault' then 'Vault'
+    when 'pro_reports' then 'Reports' when 'pro_fleet' then 'Fleet' when 'pro_compliance' then 'Compliance' when 'pro_automate' then 'Automate' when 'pro_draw' then 'Draw'
+    when 'payment_test' then 'Payment test (US$1)' else m end
+$$;

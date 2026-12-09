@@ -1364,3 +1364,14 @@ label.check.terms input { width: 20px; height: 20px; flex: none; margin: 0; acce
   .ts-foot .btn { flex: 1 1 auto; }
 }
 .gjoinbox { margin-top: 10px; } .gjoinbox .fhint { margin: 4px 0 10px; }
+
+/* Your products (programs without Riyeser Central, 9 Dec 2026) */
+#cxproducts { margin-bottom: 16px; }
+.cxprods { list-style: none; margin: 0 0 8px; padding: 0; }
+.cxprod { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--r-border, #e2e6ec); }
+.cxprod:first-child { border-top: 0; }
+.cxprod p { margin: 4px 0 0; }
+.cxpst { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: #eef1f5; color: #4a5565; margin-left: 6px; }
+.cxpst-trial { background: #e6f0ff; color: #1d4fb8; }
+.cxpst-active { background: #e5f6ec; color: #17693a; }
+.cxpst-ended, .cxpst-cancelled { background: #fdf0e6; color: #8a4a12; }

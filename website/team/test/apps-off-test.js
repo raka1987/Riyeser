@@ -17,6 +17,11 @@ const BASE = process.env.LINK_BASE || 'http://127.0.0.1:8090';
     const pg = await open('/link/?demo');
     await check('signing in opens the account home, not chat', async () => { assert.ok(!(await pg.$('#lkshell'))); assert.ok(await pg.isVisible('#cxfresh')); assert.ok(await pg.isVisible('#cx-account')); });
     await check('no plans, applications, downloads or chat on the home', async () => { const t = await pg.evaluate(() => document.body.innerText); assert.ok(!NO_APPS.test(t), (t.match(NO_APPS) || [])[0]); });
+    await check('Your products: each product with its trial state and a download', async () => {
+      await pg.waitForSelector('#cxproducts .cxprod');
+      assert.deepEqual(await pg.$$eval('#cxproducts .cxprod', (a) => a.map((x) => x.dataset.product)), ['invoices', 'pos']);
+      const t = await pg.innerText('#cxproducts'); assert.ok(/Free trial: 21 days left/.test(t), t); assert.ok(/Download it, then sign in to it/.test(t), t);
+      assert.equal(await pg.getAttribute('#cxproducts [data-product=pos] a', 'href'), '/products/pos.html'); });
     await check('menu: Home and Account only', async () => assert.deepEqual(await pg.$$eval('[data-cxnav]', (a) => a.map((x) => x.textContent.trim())), ['Home', 'Account']));
     await check('no Apps or Billing sections', async () => { assert.ok(!(await pg.$('#cx-apps'))); assert.ok(!(await pg.$('#cx-billing'))); });
     await check('?chat goes to the home too', async () => { const p = await open('/link/?demo&chat'); assert.ok(!(await p.$('#lkshell'))); assert.ok(await p.isVisible('#cxfresh')); });
