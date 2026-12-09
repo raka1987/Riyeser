@@ -20,6 +20,12 @@ If a decision here changes, update this file **in the same pull request**.
   Central (`TRIAL_DAYS` in desktop/src/core/licence.js and signed-licence.js) and the Windows programs (`TRIAL_DAYS` in
   riyeser/licence.py and signed_licence.py on `main`). **Trials already running were cut too** ("cut to 30 now"):
   `trial_30_days_once()` ended every running plan trial 60 days earlier, once; a PC's own trial counts 30 days from its start.
+- **Sold worldwide** (owner, 9 Dec 2026): the website speaks to businesses anywhere (GST, VAT or sales tax, any currency),
+  not only Australia; Australian details (BAS, ABN) are examples, not the pitch. Prices are in US dollars everywhere.
+- **Layout (owner, 9 Dec 2026: "make better for both products")**: every available product gets the same treatment, in
+  its own colour (`accent` in products.mjs: Invoices blue, POS green). Home: split hero with both apps, a spotlight per
+  product (`kicker`, `highlights`), "Why Riyeser", side-by-side pricing, questions. Product pages: hero, section menu
+  (Tour, Features, Pricing, Questions) and "Also from Riyeser" for the other products. No bundles: each has its own price.
 - **One list drives the site**: `website/content/products.mjs` (id, name, status `available`/`soon`, price, users, app,
   download, screenshots, features). The menu, the home page's product grid, `products/<id>.html`, `pricing.html` and the
   sitemap are built from it by `website/build.mjs`. Add a product there; launch it by setting `status: 'available'`.
