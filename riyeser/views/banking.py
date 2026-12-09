@@ -239,11 +239,6 @@ def _import_feed():
     return redirect(url_for("banking.feed", account=aid))
 
 
-def _parse_date(s):
-    from .. import bank_import
-    return bank_import.parse_date(s)
-
-
 @bp.route("/feed/<int:fid>/match", methods=["POST"])
 @guarded
 def feed_match(fid):

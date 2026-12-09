@@ -27,61 +27,48 @@ By default the company file is `~/.riyeser/company.db`. You can change this with
 
 To build a distributable wheel for your own install packages, run `pip wheel . -w dist --no-deps`.
 
-## Desktop app
+## Desktop apps
 
 Riyeser also runs as a normal desktop app in its own window, with no Python needed. It keeps the company file in `~/.riyeser`.
 
-* **Windows installers:** `RiyeserAccountingBasics-Setup-<version>.exe`, `RiyeserAccountingPlus-Setup-<version>.exe` and `RiyeserPOS-Setup-<version>.exe` install it for your Windows user (no admin needed), with a
-  desktop icon, a Start menu entry under *Riyeser* and an *Installed apps* listing. It works completely offline:
-  it opens in its own window and everything stays on your PC. Uninstalling keeps your company file (`%USERPROFILE%\.riyeser`).
-* **Download:** after each push to `main`, GitHub Actions ("Build desktop app") builds
-  `Riyeser Accounting.exe` (Windows), `Riyeser Accounting.app` (macOS, zipped) and `riyeser-accounting` (Linux).
-  Get them from the workflow run's **Artifacts**. Pushing a tag such as `v1.0.0` also attaches them to a GitHub Release.
-* **Build it yourself:** run `pip install ".[desktop]" pyinstaller`, then `python packaging/build_desktop.py --edition basics` (or `plus`, or `pos`). The app lands in `dist/`.
+* **Windows installers:** `RiyeserInvoices-Setup-<version>.exe` and `RiyeserPOS-Setup-<version>.exe` install it for your Windows user (no admin needed), with a
+  desktop icon, a Start menu entry under *Riyeser* and an *Installed apps* listing. It opens in its own window and
+  everything stays on your PC. Uninstalling keeps your company file (`%USERPROFILE%\.riyeser`).
+* **Download:** GitHub Actions ("Build desktop app", `.github/workflows/desktop.yml`) builds `Riyeser Invoices.exe` and
+  `Riyeser POS.exe` with their installers. Get them from the workflow run's **Artifacts**.
+* **Build it yourself:** run `pip install ".[desktop]" pyinstaller`, then `python packaging/build_desktop.py --edition invoices` (or `pos`). The app lands in `dist/`.
 * **Run from source:** run `pip install ".[desktop]"`, then `riyeser-desktop`.
 
-The builds are unsigned. Windows SmartScreen will warn ("More info → Run anyway"). On macOS, right-click the app → **Open** the first time.
+The builds are unsigned. Windows SmartScreen will warn ("More info → Run anyway").
 
 ## Forgot your password?
 
 * **Ask an administrator:** they can set a new password under **Setup → Users & Roles**.
 * **Desktop app:** click **Forgot password?** on the sign-in screen (only in the desktop app, on the computer that holds the company file). It needs proof, the same two ways as Riyeser Payroll:
   * **Email me a code** (when email is set up and the person's email address is saved under Users & Roles): a 6-digit code, good once for 15 minutes, at most 3 an hour, 5 wrong tries cancel it.
-  * **I'm the business owner:** the owner signs in with their Riyeser account (and two-step code, if they have one). The PC must be linked to their business in Riyeser Central, and they must be its owner. Then they choose the user and set the new password.
+  * **I'm the business owner:** the owner signs in with their Riyeser account (and two-step code, if they have one). The PC must be linked to their business (signed in to Riyeser in the program), and they must be its owner. Then they choose the user and set the new password.
 * There is no reset without proof, and no command-line reset. Every reset is in the audit log, and the person's other sessions are signed out.
 
-## Three apps: Accounting Basics, Accounting Plus and Riyeser POS
+## Two apps: Riyeser Invoices and Riyeser POS
 
-This code base ships as **three separate Windows apps**, so they're easy to look after. Each has its own installer, name, icon and colours, so nobody mixes them up:
+This code base ships as **two separate Windows apps**. Each has its own installer, name, icon and colours:
 
-| | **Riyeser Accounting Basics** | **Riyeser Accounting Plus** | **Riyeser POS** |
-|---|---|---|---|
-| Price | Free for 30 days, then a Riyeser licence | Free for 30 days, then a Riyeser licence | Free for 30 days, then a Riyeser licence |
-| Looks | Green, "B." logo | Blue, "P." logo | Teal, "Po." logo |
-| Has | Invoices, quotes, customers, suppliers, bills, stock, simple money in/out, key reports | Everything in Basics plus bank reconciliation, statement import, payroll, general journal, jobs, budgets, Balance Sheet and Trial Balance | The till: retail or restaurant, receipts, tables and kitchen dockets, manager approvals, refunds, close till, plus products, stock and customers |
-| Installer | `RiyeserAccountingBasics-Setup.exe` | `RiyeserAccountingPlus-Setup.exe` | `RiyeserPOS-Setup.exe` |
+| | **Riyeser Invoices** | **Riyeser POS** |
+|---|---|---|
+| Price | Free for 30 days, then a Riyeser licence | Free for 30 days, then a Riyeser licence |
+| Has | Invoices, quotes, customers, payments and the Today screen | The till: retail or restaurant, receipts, tables and kitchen dockets, manager approvals, refunds, close till, plus a back office with products, stock, customers and reports |
+| Installer | `RiyeserInvoices-Setup.exe` | `RiyeserPOS-Setup.exe` |
 
-* **Same books.** All three open the same company files in `~/.riyeser`, which no installer or uninstaller touches.
-* **Upgrade:** install Plus. It replaces Basics and opens the books exactly as they were.
-* **Downgrade:** install Basics. It asks first, then replaces Plus. Payroll, journals, jobs and budgets stay in the company file (hidden) and come back if Plus is installed again.
-* **Plus after the trial without a licence:** the everyday screens keep working; the Plus-only screens lock (nothing removed) until a licence is entered in Riyeser Central.
-* Existing *Riyeser Accounting 1.x* installs update in place to Plus.
-* **Riyeser POS installs next to Accounting** (it never replaces Basics or Plus) and works without it. Each till sale is a paid tax invoice in the same company file, so Accounting's stock, GST and reports include it straight away. Accounting Basics and Plus don't have a till of their own: their **Riyeser POS** menu item opens POS, or offers the download.
-* **30-day free trial:** every paid program is free for 30 days, with a reminder in the last week. The rule lives in one place, `riyeser/plan.py` (the trial and licence come from Riyeser Central's licence file). When the trial ends without a licence nothing is deleted or hidden; only new invoices (Basics) or new till sales (POS) stop until a licence is entered in Riyeser Central. Quotes, payments, reports, past sales and close-till all keep working. Prices are on riyeser.com.
+* **Same books.** Both open the same company files in `~/.riyeser`, which no installer or uninstaller touches.
+* **Riyeser account.** Each app signs in to riyeser.com by itself (`riyeser/account.py`, `riyeser/riyeser_session.py`):
+  signing in links the PC to the business, starts the app's free trial once and keeps its plan up to date.
+* **Trial and licence:** the rule lives in one place, `riyeser/plan.py` (the licence file is `riyeser/licence.py`). When
+  the trial ends without a licence nothing is deleted or hidden; only the paid actions stop. Prices are on riyeser.com.
+* In the POS back office, only **Open POS** opens the till.
 
-Build one: `python packaging/build_desktop.py --edition basics` (or `plus`, or `pos`). Run from source with no edition baked in, each company picks Basic or Plus under **Setup → Company** instead (set `RIYESER_APP_EDITION=basics|plus|pos` to try any of the apps). The names live in one place, `EDITIONS` in `riyeser/db.py`; the edition logic is in `riyeser/edition.py`.
-
-## Riyeser Estimate (Measure & Quote)
-
-A separate app from the same code base (`--edition estimate`, `RiyeserEstimate-Setup.exe`, orange "Es." logo): measure a job and turn it into a quote. It opens the same company file as Invoices, Bookings and Accounting, so its quotes are ordinary Riyeser quotes there (accept, then invoice or make a Bookings job).
-
-* **Six steps, one screen each:** customer and job address, how to measure (map, plan or photo, type in sizes), measure, trade template, review price (profit and margin for you only; quick rate, waste and markup changes), send (PDF preview, email, print). Every step saves as you go; the Estimates list (Draft, Sent, Accepted, Declined, Expired; search, sort, Duplicate) is the home screen.
-* **Measuring:** rooms (walls less doors and windows), areas, circles, triangles, lengths, counts, volumes and hours by hand (a Bluetooth laser in keyboard mode types into the boxes); PDF plans and photos with a scale from a known line or a drawing scale (pdf.js, multi-page, cut-outs, counts, undo/redo); the map (Leaflet on Esri World Imagery) with roof faces (pitch in degrees or rise/run, ridge/hip/valley/eave/rake edges, shared edges counted once) and fences (posts from spacing, gates). Map figures are labelled as estimates to check on site.
-* **Units and money:** metric or imperial (m, m², m³ / ft, sq ft, cu yd, roofing squares) per company with a per-estimate switch; the company's currency, tax name (GST, VAT, sales tax) and date format.
-* **Templates:** 15 trades shipped as editable starting points (waste %, coverage, pack sizes; no prices), your own templates, a supplier price list import (CSV), and "save these prices as a template" from a past job.
-* **Only your own lines are kept:** map imagery is never stored or put in a PDF; the quote's measurements page draws your lines on a plain background (plans show your own plan with the lines).
-* **Licence:** module `estimate`, free for 30 days from first use (`riyeser/licence.py` first-use trial; Riyeser online starts it when Central first reports the program), then read-only until it's on the plan. After the trial it has a monthly price per business like the other paid programs (`estimate` in `PRICE_USD`, `riyeser/db.py`; 3 users included).
-* Code: `riyeser/measure/` (geometry, units, engine, seeds, quote, drawing, demo, licence), `riyeser/views/estimate.py`, `riyeser/templates/estimate/`, `riyeser/static/measure/`; libraries in `riyeser/static/vendor/` (see its README for licences). Tests: `tests/test_estimate.py`; in a browser, `tests/browser/estimate.e2e.js` with `tests/browser/serve_estimate.py` (stand-in map tiles, never Esri).
+Build one: `python packaging/build_desktop.py --edition invoices` (or `pos`). Run from source with no edition baked in,
+the program shows the full Accounting screens (Basics or Plus, chosen under **Setup → Company**); the test suite runs
+this way. Set `RIYESER_APP_EDITION=invoices|pos` to try either app. The edition logic is in `riyeser/edition.py`.
 
 ## Features
 

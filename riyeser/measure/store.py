@@ -6,8 +6,6 @@ points it clicked on the map (latitude/longitude). Map imagery is never stored o
 """
 import json
 
-from . import seeds
-
 
 def ensure(db):
     db.execute("""CREATE TABLE IF NOT EXISTS takeoffs (
@@ -157,42 +155,6 @@ def takeoff_units(takeoff, company):
     return takeoff["units"] if takeoff and takeoff["units"] in ("metric", "imperial") else company_units(company)
 
 
-def seed_templates(db, system="metric"):
-    """Riyeser's starting templates, once per company file (for its units). Returns how many were added."""
-    if db.execute("SELECT 1 FROM measure_templates WHERE shipped=1 AND units=? LIMIT 1", (system,)).fetchone():
-        return 0
-    n = 0
-    for name, trade, notes, lines in seeds.template_rows(system):
-        tid = db.execute("INSERT INTO measure_templates (name, trade, notes, units, shipped) VALUES (?,?,?,?,1)",
-                         (name, trade, notes, system)).lastrowid
-        for ln in lines:
-            save_line(db, tid, ln)
-        n += 1
-    return n
-
-
-LINE_FIELDS = ("sort", "section", "description", "basis", "unit", "factor", "waste_pct", "pack_size", "unit_label",
-               "group_filter", "rate", "cost", "min_charge", "item_id")
-
-
-def save_line(db, template_id, ln, line_id=None):
-    vals = [ln.get(k) for k in LINE_FIELDS]
-    if line_id:
-        db.execute(f"UPDATE measure_template_lines SET {', '.join(k + '=?' for k in LINE_FIELDS)} WHERE id=? AND template_id=?",
-                   vals + [line_id, template_id])
-        return line_id
-    return db.execute(f"INSERT INTO measure_template_lines (template_id, {', '.join(LINE_FIELDS)}) VALUES (?, {', '.join('?' * len(LINE_FIELDS))})",
-                      [template_id] + vals).lastrowid
-
-
-def template(db, tid):
-    t = db.execute("SELECT * FROM measure_templates WHERE id=?", (tid,)).fetchone()
-    if not t:
-        return None, []
-    lines = [dict(r) for r in db.execute("SELECT * FROM measure_template_lines WHERE template_id=? ORDER BY sort, id", (tid,))]
-    return dict(t), lines
-
-
 def items_of(db, takeoff_id):
     out = []
     for r in db.execute("SELECT * FROM takeoff_items WHERE takeoff_id=? ORDER BY sort, id", (takeoff_id,)):
@@ -204,11 +166,3 @@ def items_of(db, takeoff_id):
         d["group"] = d.get("grp") or ""
         out.append(d)
     return out
-
-
-def template_ids(takeoff):
-    try:
-        v = json.loads(takeoff["templates"] or "[]")
-        return [int(x) for x in v if str(x).isdigit() or isinstance(x, int)]
-    except (ValueError, TypeError):
-        return []

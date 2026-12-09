@@ -462,58 +462,6 @@ def test_demo_company_books_are_consistent(app):
         assert books_consistent(db) == []
 
 
-# ---------------------------------------------------------------- bookings
-def test_new_booking_sent_twice_is_saved_once(tmp_path, monkeypatch):
-    from tests.test_pos_app import make
-    app, c, _item = make(tmp_path, monkeypatch, "bookings")
-    data = {"title": "Walk-in", "date": "2026-11-24", "time": "09:00", "minutes": "60", "status": "booked",
-            "past_ok": "1", "_once": "qa-book-1"}
-    c.post("/bookings/new", data=data)
-    c.post("/bookings/new", data=data)
-    with app.app_context():
-        assert get_db().execute("SELECT COUNT(*) FROM bookings").fetchone()[0] == 1
-
-
-def test_a_booking_longer_than_a_day_still_blocks_the_staff_member(tmp_path, monkeypatch):
-    from tests.test_pos_app import make
-    app, c, _item = make(tmp_path, monkeypatch, "bookings")
-    c.post("/bookings/setup/starters")
-    with app.app_context():
-        staff = get_db().execute("SELECT id FROM booking_resources").fetchone()[0]
-    base = {"title": "Hire", "status": "booked", "past_ok": "1", "resource_id": staff}
-    c.post("/bookings/new", data=dict(base, date="2026-12-01", time="08:00", minutes=str(3 * 24 * 60)))
-    r = c.post("/bookings/new", data=dict(base, title="Clash", date="2026-12-03", time="10:00", minutes="60"),
-               follow_redirects=True)
-    assert "already has" in r.get_data(as_text=True)
-    with app.app_context():
-        assert get_db().execute("SELECT COUNT(*) FROM bookings").fetchone()[0] == 1
-
-
-# ---------------------------------------------------------------- estimate: markup vs margin
-def test_online_booking_clash_sees_a_booking_that_started_days_earlier(app):
-    from datetime import datetime
-    from riyeser import online
-    with app.app_context():
-        db = get_db()
-        rid = db.execute("INSERT INTO booking_resources (name) VALUES ('Excavator')").lastrowid
-        db.execute("INSERT INTO bookings (resource_id, starts_at, minutes, status, title) VALUES"
-                   " (?, '2026-12-01T08:00', ?, 'booked', 'Hire')", (rid, 5 * 24 * 60))
-        assert online._clash(db, rid, datetime(2026, 12, 4, 9, 0), 60)
-        assert not online._clash(db, rid, datetime(2026, 12, 6, 9, 0), 60)
-
-
-def test_markup_is_on_cost_and_margin_is_on_the_selling_price():
-    from riyeser.measure import engine
-    lines = engine.build_lines({"name": "T"}, [
-        {"id": 1, "section": "Labour", "description": "Job", "basis": "count", "unit": "each", "rate": 10000,
-         "cost": 10000}], [{"kind": "count", "data": {"count": 1}, "label": "x"}])
-    for l in lines:   # quote.price(): a 25% markup
-        l["unit_price"] = int(round(l["unit_price"] * 1.25))
-    p = engine.profit(lines)
-    assert (p["sell"], p["cost"], p["profit"]) == (12500, 10000, 2500)
-    assert p["margin_pct"] == 20.0          # 25% markup = 20% margin
-
-
 # ---------------------------------------------------------------- bank import: identical lines in one file
 def test_identical_lines_in_one_statement_are_all_kept_and_flagged(app, client):
     with app.app_context():

@@ -68,7 +68,7 @@ def diagnostics(db):
         "os": f"{platform.system()} {platform.release()}",
         "checks": checks, "record_counts": counts, "recent_errors": errors, "recent_actions": recent,
         "error_log": _error_log(),
-        "online": _online_diag(db),
+        "clock": _clock_diag(db),
         "note": "No customer, supplier, employee or bank details are included.",
     }
 
@@ -85,15 +85,12 @@ def _error_log():
     return {"file": f, "last_lines": tail}
 
 
-def _online_diag(db):
-    """Online connections: the time zone (and whether this PC has time-zone data) and what Central last reported."""
+def _clock_diag(db):
+    """The business's time zone, and whether this PC has time-zone data for it (Windows has none of its own)."""
     try:
-        from .. import online as O
-        s = O.settings(db)
-        sync = O.sync_status(db)
-        return {"timezone": s["timezone"], "timezone_data_on_pc": not O.tz_fallback(s["timezone"]),
-                "last_sync_at": sync.get("at"), "last_sync_state": sync.get("state"), "last_error": sync.get("error"),
-                "last_error_ref": sync.get("ref")}
+        from .. import biz_time
+        tz = biz_time.default_timezone(db)
+        return {"timezone": tz, "timezone_data_on_pc": not biz_time.tz_fallback(tz)}
     except Exception as e:
         return {"error": f"{type(e).__name__}: {e}"[:200]}
 

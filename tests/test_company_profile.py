@@ -29,7 +29,7 @@ def test_reading_never_fails(tmp_path, monkeypatch):
     assert company_profile.read()["tax_number"] == "12 345 678 901"
 
 
-@pytest.mark.parametrize("edition", [None, "basics", "plus", "pos", "invoices", "bookings"])
+@pytest.mark.parametrize("edition", [None, "basics", "plus", "pos", "invoices"])
 def test_new_company_file_uses_the_profile(tmp_path, monkeypatch, edition):
     monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
     if edition:

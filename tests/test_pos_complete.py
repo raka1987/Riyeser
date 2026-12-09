@@ -927,11 +927,6 @@ def test_kds_pairing_a_screen_turns_the_screen_on(shop):
     with s["app"].app_context():
         assert get_db().execute("SELECT output FROM pos_stations").fetchone()[0] == "both"
 
-
-def test_till_has_from_bookings(shop):
-    assert "From Bookings" in shop["c"].get("/pos/").get_data(as_text=True)
-
-
 def test_kitchen_ready_shows_on_the_till_until_collected(shop):
     """The owner (30 Nov 2026), for a pizza shop: when the kitchen marks an order done on its screen, the till shows
     "Table 5 is ready" until someone taps Collected. More items sent, or a recall, make it not ready; done again: ready

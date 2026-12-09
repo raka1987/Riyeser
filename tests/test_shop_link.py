@@ -322,25 +322,6 @@ def test_version_2_15_0_and_its_help(shop):
     assert 'id="link-shop"' in acc and "Setup → Link to a shop" in acc
 
 
-def test_central_linked_this_pc_the_program_runs_the_test(shop, monkeypatch):
-    """Riyeser Central can link the PC by code too (Settings → This PC): it hands the key over as before
-    (/online/api/shop/join) and asks the program, which holds the key, for the test (/online/api/shop/test)."""
-    from riyeser.views.online import token
-    on = shop["online"]
-    monkeypatch.setattr(L, "Online", lambda *a, **k: on)
-    c = shop["app"].test_client()
-    with shop["app"].app_context():
-        h = {"X-Riyeser-Token": token(shop["app"])}
-    assert c.post("/online/api/shop/test", headers=h).status_code == 409, "not linked yet"
-    on.token = "ef" * 32
-    r = c.post("/online/api/shop/join", headers=h, json=dict(workspace_id=WS, token=on.token, role="till", device_id="d", picked_up=True,
-                                                             site=dict(id=NADI, code="NADI", name="Nadi Airport", kind="shop")))
-    assert r.get_json()["ok"]
-    t = c.post("/online/api/shop/test", headers=h).get_json()
-    assert t["ok"] and t["result"]["ping"]["ok"] and t["result"]["sync"]["ok"] and t["site"]["name"] == "Nadi Airport"
-    assert c.post("/online/api/shop/test", headers={"X-Riyeser-Token": "x"}).status_code == 401
-
-
 def test_taken_out_in_the_control_centre_the_pc_says_so_and_can_start_again(shop):
     on = shop["online"]
     _linked(shop)

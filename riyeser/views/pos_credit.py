@@ -272,9 +272,3 @@ def return_items():
                                   if b.strip()],
                         price=round_cents(i["sell_price"] * (1 + (i["rate"] or 0) / 100.0))))
     return jsonify(items=out)
-
-
-# ------------------------------------------------------------ what the till's end-of-day figures need
-def returns_for(db, where, args):
-    """Returns without a receipt matching a WHERE on pos_returns r."""
-    return db.execute(f"SELECT r.* FROM pos_returns r WHERE {where} ORDER BY r.id", args).fetchall()

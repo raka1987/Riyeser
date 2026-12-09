@@ -74,13 +74,6 @@ def new_pair_code(db):
 
 
 # ------------------------------------------------------------ who is asking: a paired device or a signed-in user
-def _company_path(co_id):
-    from .. import companies as co
-    if not co_id or co_id == co.MAIN:
-        return None
-    return co.path_of(co_id)
-
-
 def kds_guard(app):
     """Run before every kds.* request (riyeser/__init__.py). None: go ahead as a paired device (or to the pairing
     page). False: not a device; the normal sign-in rules apply (a user with the Kitchen screen permission)."""

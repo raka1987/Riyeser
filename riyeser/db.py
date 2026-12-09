@@ -193,11 +193,6 @@ def upgrade_due(db):
     return None
 
 
-def needs_upgrade_backup(db):
-    """An existing company file that hasn't been opened by this version yet (a new, empty file needs no backup)."""
-    return upgrade_due(db) is not None
-
-
 def migrate_safely(db, path):
     """POS 2.13.0 (Phase 5.1 f): before an existing file is upgraded for the first time, a backup copy is taken (in
     the company's backups folder, under "Before 2.13.0"). If anything in the upgrade fails, that copy is put back,
@@ -390,8 +385,6 @@ def migrate(db):
                           b["document_id"], b["created_by"], b["created_at"])).lastrowid
         db.execute("UPDATE bookings SET job_id=? WHERE id=?", (jid, b["id"]))
     db.execute("CREATE INDEX IF NOT EXISTS bookings_job ON bookings(job_id)")
-    from .jobsite import ensure_schema as _job_site_schema
-    _job_site_schema(db)  # on-site job sheets: times, checklists, photos, sign-off (riyeser/jobsite.py)
     # Demo companies are marked, so every screen can say so. Start again keeps a ledger head here (riyeser/archive.py).
     if "is_demo" not in {r["name"] for r in db.execute("PRAGMA table_info(company)")}:
         db.execute("ALTER TABLE company ADD COLUMN is_demo INTEGER NOT NULL DEFAULT 0")
@@ -452,16 +445,12 @@ def migrate(db):
     _card_terminal_schema(db)  # POS card payments: terminal attempts, their history, split tenders
     from .listing import _ensure_prefs
     _ensure_prefs(db)  # each person's sort and filters on each list
-    from .online import ensure_schema as _online_schema
-    _online_schema(db)  # online connections: what came in from websites, news to send back, the settings
     from .measure.store import ensure as _estimate_tables
-    _estimate_tables(db)  # Riyeser Estimate: measurements, plans and trade templates
+    _estimate_tables(db)  # Riyeser Estimate's tables (its quotes still print with their measurements in Invoices)
     from .countries import ensure_schema as _country_settings
     _country_settings(db)  # Country and tax settings (riyeser/countries.py); NULL country = Australian, as before
     from .pos_schema import ensure_schema as _pos_extras
     _pos_extras(db)  # POS 2.11: variants, stock locations and transfers, split bills, cash drawer, kitchen screen
-    from .branches import ensure_schema as _branches
-    _branches(db)  # POS branches: head office's id on each product at a branch (riyeser/branches.py)
     from .branding import ensure_schema as _branding
     _branding(db)  # Business details & branding: legal name, website, logo, footers (riyeser/branding.py)
     from .multishop import ensure_schema as _multishop, UPGRADE_MARK as _MS_MARK
@@ -595,15 +584,6 @@ POS_APP = {"name": "POS", "title": "POS", "app": "Riyeser POS", "price": f"{PRIC
 # The fourth: free invoicing on its own. Same company file, so a business can move up to Accounting Basics any time.
 INVOICES_APP = {"name": "Invoices", "title": "Invoices", "app": "Riyeser Invoices", "price": "Free"}
 
-# The fifth: bookings and scheduling for trades jobs, appointments and restaurant tables.
-BOOKINGS_APP = {"name": "Bookings", "title": "Bookings", "app": "Riyeser Bookings", "price": f"{PRICES['bookings']} a month"}
-
-# The sixth: measure a job (by hand, on a plan or photo, on the map) and turn it into a quote. Free for 30 days from
-# its first use, then US$20 a month (3 users included, US$7 a month each extra user; not part of any bundle).
-ESTIMATE_APP = {"name": "Estimate", "title": "Estimate", "app": "Riyeser Estimate",
-                "price": f"Free for 30 days, then {PRICES['estimate']} a month"}
-
-
 
 def init_db(company_name="My Company Pty Ltd", admin_password="admin", edition=None, tax_codes=None, tax_name=None):
     """A new company file. tax_codes: [(code, name, rate, kind)] from the country the person confirmed (None:
@@ -635,8 +615,8 @@ def init_db(company_name="My Company Pty Ltd", admin_password="admin", edition=N
     db.commit()
     migrate(db)
     if edition not in EDITIONS:
-        from .edition import app_edition, is_invoices_app, is_bookings_app, is_estimate_app
-        edition = app_edition() or ("basic" if is_invoices_app() or is_bookings_app() or is_estimate_app() else "enterprise")
+        from .edition import app_edition, is_invoices_app
+        edition = app_edition() or ("basic" if is_invoices_app() else "enterprise")
     db.execute("UPDATE company SET edition=? WHERE id=1", (edition,))
     db.execute("UPDATE company SET pos_negative_stock='block' WHERE id=1")   # 2.13.0: a new file never sells below 0
     db.commit()

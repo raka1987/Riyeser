@@ -1,13 +1,12 @@
 """Smoke test a built program: start it, set up a company in Fiji the way a new owner does, sign in as the admin and
 open every screen (every GET address, the same list tests/route_smoke.py uses). Fails if any screen shows
-"Sorry, something went wrong" (HTTP 500), if Setup → Online orders & bookings doesn't open, if the build has no
-time-zone data (Windows has none of its own: tzdata must be bundled), or if it isn't the optimised (-OO) build.
+"Sorry, something went wrong" (HTTP 500), if the build has no time-zone data (Windows has none of its own: tzdata must be bundled), or if it isn't the optimised (-OO) build.
 
     pip install .            # the route list comes from the source (the same code that was built)
     python packaging/smoke_packaged.py --exe "dist/Riyeser POS.exe" --edition pos
 
-The program runs with its own empty data folders (nothing on this PC is touched) and Riyeser Central's company
-profile saying the business is in Fiji, as on the owner's PC.
+The program runs with its own empty data folders (nothing on this PC is touched) and a company profile
+(company.json, written when someone logs in with their Riyeser account) saying the business is in Fiji.
 """
 import argparse
 import http.cookiejar
@@ -134,13 +133,10 @@ def main():
         st, where, _ = c.req("/login", {"username": "admin", "password": R.PASSWORD})
         if "/login" in where:
             sys.exit("Couldn't sign in as admin after setting up the company.")
-        api = json.loads((home / "local-api.json").read_text("utf-8"))   # Riyeser Central's local API key
-        token = api.get("token")
 
         for url in urls:
-            hdr = {"X-Riyeser-Token": token} if url.startswith("/online/api/") and token else {}
             try:
-                st, where, body = c.req(url, headers=hdr)
+                st, where, body = c.req(url)
             except Exception as e:   # a dropped connection is a failure too
                 failures.append((url, f"{type(e).__name__}: {e}"))
                 continue
@@ -151,21 +147,18 @@ def main():
                 sys.exit(f"{url} signed the admin out: the screens after it weren't checked.")
         print(f"Opened {len(urls)} addresses.")
 
-        st, _, page = c.req("/online/")   # every app but Estimate has it under Setup
-        if a.edition != "estimate" and (st != 200 or b"Online orders &amp; bookings" not in page):
-            failures.append(("/online/", f"Setup -> Online orders & bookings didn't open (HTTP {st})"))
         st, _, body = c.req("/help/diagnostics?download=1")
         d = json.loads(body)
         print("Diagnostics:", json.dumps({k: d.get(k) for k in ("version", "frozen_desktop_build", "python",
-                                                                "python_optimize", "os", "online")}))
+                                                                "python_optimize", "os", "clock")}))
         if not d.get("frozen_desktop_build"):
             failures.append(("diagnostics", "this isn't the packaged program"))
         if d.get("python_optimize") != a.allow_optimize:
             failures.append(("diagnostics", f"built at optimisation level {d.get('python_optimize')}, "
                                             f"expected {a.allow_optimize}"))
-        if (d.get("online") or {}).get("timezone") != "Pacific/Fiji":
-            failures.append(("diagnostics", f"online time zone is {(d.get('online') or {}).get('timezone')}"))
-        if not (d.get("online") or {}).get("timezone_data_on_pc"):
+        if (d.get("clock") or {}).get("timezone") != "Pacific/Fiji":
+            failures.append(("diagnostics", f"the business's time zone is {(d.get('clock') or {}).get('timezone')}"))
+        if not (d.get("clock") or {}).get("timezone_data_on_pc"):
             failures.append(("diagnostics", "no time-zone data in the build (tzdata isn't bundled)"))
         log = home / "riyeser-errors.log"
         if log.exists():
@@ -186,7 +179,7 @@ def main():
         for u, e in failures:
             print(" ", u, "-", e)
         sys.exit(1)
-    print("OK: every screen opened, including Setup -> Online orders & bookings")
+    print("OK: every screen opened")
 
 
 if __name__ == "__main__":

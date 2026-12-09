@@ -140,9 +140,7 @@ def test_pos_shows_only_its_presets_and_accounting_keeps_bookkeeper(shop, tmp_pa
     sel = re.search(r'<select name="preset" id="newPreset">(.*?)</select>', page, re.S).group(1)
     assert "Bookkeeper" in sel and "Payroll officer" in sel and "Cashier" not in sel and "Kitchen" not in sel
     assert 'name="till_pin"' not in page                                          # no till in Accounting
-    for key, apps in (("invoices", ["owner", "bookkeeper", "sales", "readonly"]),
-                      ("estimate", ["owner", "sales", "readonly"])):
-        assert list(perms.presets_for_app(key)) == apps
+    assert list(perms.presets_for_app("invoices")) == ["owner", "bookkeeper", "sales", "readonly"]
 
 
 def test_existing_users_keep_their_access_and_show_custom(shop):

@@ -7,7 +7,6 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash,
 from ..db import get_db, to_cents, linked, audit
 from ..countries import labels
 from .. import pdf as pdfmod
-from .. import features
 from ..ledger import save_document, convert_document, void_document, record_payment, void_payment, add_days, \
     PostingError, credits_for, apply_credit, refund_credit, credit_available
 from . import lookups, opt_int, opt_float, form_lines, guarded, once
@@ -241,7 +240,6 @@ def _save(side, doc_id):
         # S35: the quote keeps what was quoted; the order / invoice is a new document linked to it
         save_document(db, side, header, lines, "quote", doc_id)
         did = convert_document(db, doc_id, status)
-        quotes.after_convert(db, doc_id, did)
     else:
         did = save_document(db, side, header, lines, status, doc_id)
         if side == "sale" and status == "quote" and doc_id:
@@ -288,22 +286,10 @@ def view(doc_id):
                         headers={"Content-Disposition": f'attachment; filename="{name}"'})
     tpl = "documents/print.html" if request.args.get("print") else "documents/view.html"
     from . import quotes, receiving
-    from .. import perms
     from ..quote_options import of as options_of
     extra = dict(qstate=quotes.state(doc), sources=quotes.SOURCES, qoptions=options_of(db, doc_id))
-    if extra["qstate"]:
-        extra["bookings_on"] = quotes.uses_bookings(db) and perms.can("bookings", perms.EDIT) and features.bookings_on()
-        extra["job"] = db.execute("SELECT id FROM booking_jobs WHERE id=?", (doc["booking_job_id"],)).fetchone() \
-            if doc["booking_job_id"] else None
     if doc["side"] == "purchase" and doc["status"] == "order":
         extra["rcv"] = receiving.receiving_status(db, doc)
-    if doc["side"] == "sale" and doc["status"] == "quote":
-        from .estimate import estimate_for_document
-        extra["estimate"] = estimate_for_document(db, doc_id)
-        if extra["estimate"]:
-            from ..measure.licence import status as est_status
-            st = est_status()   # only while Estimate is on this business's plan, or its trial has started here
-            extra["estimate_link"] = st.get("mode") == "licensed" or (st.get("mode") == "trial" and st.get("started", True))
     if doc["source_document_id"]:
         extra["source_doc"] = db.execute("SELECT id, number FROM documents WHERE id=?",
                                          (doc["source_document_id"],)).fetchone()
@@ -338,7 +324,6 @@ def convert(doc_id):
     if ask:
         return ask   # the tax rate changed since this quote: the panel first, nothing created yet
     new = convert_document(db, doc_id, to, choice)
-    quotes.after_convert(db, doc_id, new)
     audit_rate_choice(db, doc_id, new, choice)
     num = db.execute("SELECT number FROM documents WHERE id=?", (new,)).fetchone()["number"]
     flash(f"Converted: {num}." + (" The quote is kept as it was." if new != doc_id else ""), "ok")

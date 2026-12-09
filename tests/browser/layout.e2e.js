@@ -6,12 +6,10 @@ const { chromium } = require('playwright');
 
 const APPS = JSON.parse(process.env.APPS || '{"plus":"http://127.0.0.1:8095"}');
 const SCREENS = {
-  basics: ['/', '/sale/list', '/cards/customer', '/expenses/', '/inventory/', '/inventory/low-stock', '/reports/', '/online/', '/online/settings', '/users', '/setup/company'],
-  plus: ['/', '/sale/list', '/purchase/list', '/cards/customer', '/expenses/', '/inventory/', '/inventory/low-stock', '/banking/', '/journal', '/accounts', '/setup/tax-codes', '/online/', '/users'],
-  invoices: ['/', '/sale/list', '/sale/list?status=quote', '/cards/customer', '/sale/new', '/online/', '/online/settings'],
-  bookings: ['/bookings/', '/bookings/week', '/bookings/list', '/bookings/jobs', '/bookings/site', '/cards/customer', '/online/'],
+  basics: ['/', '/sale/list', '/cards/customer', '/expenses/', '/inventory/', '/inventory/low-stock', '/reports/', '/users', '/setup/company'],
+  plus: ['/', '/sale/list', '/purchase/list', '/cards/customer', '/expenses/', '/inventory/', '/inventory/low-stock', '/banking/', '/journal', '/accounts', '/setup/tax-codes', '/users'],
+  invoices: ['/', '/sale/list', '/sale/list?status=quote', '/cards/customer', '/sale/new'],
   pos: ['/pos/', '/pos/sales', '/pos/sales/all', '/pos/approvals', '/today', '/cards/customer', '/inventory/', '/inventory/low-stock'],
-  estimate: ['/estimate/', '/estimate/1/customer', '/estimate/1/how', '/estimate/1/price', '/estimate/quotes', '/estimate/templates', '/cards/customer'],
 };
 // screens reached from a list: the first row's page
 const FIRST = { '/cards/customer': 'tr[data-href*="/cards/view/"]', '/sale/list': 'tr[data-href*="/document/"]' };

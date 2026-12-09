@@ -222,31 +222,3 @@ def test_good_better_best_quote(app, client):
         assert snap(db, q)[1:] == before[1:]                       # the quote and its options are untouched
         assert [(o["name"], o["subtotal"], o["tax_total"], o["total"]) for o in QO.of(db, q)] == opts_before
         assert not books_consistent(db)
-
-
-@pytest.mark.usefixtures("bookings_in_other_programs")
-def test_bookings_invoicing_a_job_made_from_the_quote_asks_too(app, client):
-    with app.app_context():
-        db = get_db()
-        q = make_quote(db)
-        db.execute("INSERT INTO booking_resources (name) VALUES ('Synthetic Staff')")
-        db.execute("UPDATE documents SET quote_status='accepted' WHERE id=?", (q,))
-        db.commit()
-    client.post(f"/document/{q}/quote/job")
-    with app.app_context():
-        db = get_db()
-        jid = db.execute("SELECT booking_job_id FROM documents WHERE id=?", (q,)).fetchone()[0]
-        assert jid
-        quote_total = db.execute("SELECT total FROM documents WHERE id=?", (q,)).fetchone()[0]
-        raise_rate(db)
-    r = client.post(f"/bookings/job/{jid}/invoice")
-    assert r.status_code == 200 and "has changed since this quote" in r.get_data(as_text=True)
-    with app.app_context():
-        assert invoices(get_db()) == []
-    client.post(f"/bookings/job/{jid}/invoice", data={"rate_choice": "current", "rate_how": "same_total"})
-    with app.app_context():
-        db = get_db()
-        inv = invoices(db)
-        assert len(inv) == 1 and inv[0]["total"] == quote_total and codes_on(db, inv[0]["id"]) == {"GST"}
-        assert db.execute("SELECT document_id FROM booking_jobs WHERE id=?", (jid,)).fetchone()[0] == inv[0]["id"]
-        assert not books_consistent(db)

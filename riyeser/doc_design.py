@@ -136,10 +136,6 @@ def lines(text, n=4):
     return [x.strip() for x in str(text or "").replace("\r", "").split("\n") if x.strip()][:n]
 
 
-def all_designs(db, company=None):
-    return {k: design(db, k, company) for k in KINDS}
-
-
 def is_standard(d, kind):
     return d == defaults(kind)
 
@@ -196,13 +192,6 @@ def apply_brand(brand, d, kind=None):
     if d["footer"] and kind:
         b["footers"] = dict(b.get("footers") or {}, **{kind: d["footer"]})
     return b
-
-
-def footer_for(brand, d, kind):
-    """The business's footer note for this kind, or this design's own footer text."""
-    if d and d.get("footer"):
-        return d["footer"]
-    return (brand.get("footers") or {}).get(kind) or ""
 
 
 def html_classes(d):

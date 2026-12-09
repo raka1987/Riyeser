@@ -7,33 +7,16 @@ from .. import perms
 
 
 def features():
-    """What this app has. One code base makes five apps (riyeser/edition.py); run from source, everything is here."""
+    """What this app has (riyeser/edition.py); run from source, everything is here."""
     from ..edition import app_product
     p = app_product()
     return {
         "product": p,
-        "purchases": p not in ("invoices", "bookings", "pos"),
-        "stock": p not in ("invoices", "bookings"),
-        "bookings_here": p in (None, "bookings"),   # Accounting, Invoices and POS open Riyeser Bookings separately
+        "purchases": p not in ("invoices", "pos"),
+        "stock": p != "invoices",
         "expenses": p in (None, "basic", "enterprise"),
         "overview": p in (None, "basic", "enterprise"),
     }
-
-
-def _has_bookings(db):
-    try:
-        return db.execute("SELECT 1 FROM bookings LIMIT 1").fetchone() is not None
-    except Exception:
-        return False
-
-
-def show_bookings(db, f=None):
-    """Bookings show where the app has them, or where the company file has some (made in Riyeser Bookings)."""
-    from .. import features as feature_flags   # Bookings are out of POS, Invoices and Accounting (owner, 9 Dec 2026)
-    if not feature_flags.bookings_on():
-        return False
-    f = f or features()
-    return perms.can("bookings") and (f["bookings_here"] or _has_bookings(db))
 
 
 def visible_kinds():
@@ -91,23 +74,12 @@ def today_data(db):
         out["low_stock"] = db.execute(
             "SELECT * FROM items WHERE is_inventoried=1 AND active=1 AND qty_on_hand<=reorder_level"
             " ORDER BY qty_on_hand - reorder_level, sku LIMIT 8").fetchall()
-    if show_bookings(db, f):
-        from .bookings import day_bookings
-        out["bookings"] = [b for b in day_bookings(db, d) if b["status"] not in ("cancelled",)]
     if visible_kinds():
         out["follow_ups"] = follow_ups_due(db, day)
     if perms.can("sales") and f["product"] != "pos":   # the till has no quotes or invoices of its own to chase
         from .. import follow_rules
         from .follow_ups import with_words
         out["suggested"] = with_words(follow_rules.suggestions(db, day))[:12]
-    if perms.can("sales") or perms.can("bookings"):
-        from .. import online
-        try:
-            out["online_new"] = online.new_for_today(db)
-        except Exception:
-            out["online_new"] = []
-        if not out["online_new"]:
-            out.pop("online_new")
     if f["expenses"] and perms.can("expenses", perms.FULL):
         out["claims"] = db.execute("SELECT COUNT(*) n, COALESCE(SUM(amount),0) s FROM expense_claims"
                                    " WHERE status='waiting'").fetchone()

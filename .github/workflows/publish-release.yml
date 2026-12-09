@@ -94,8 +94,7 @@ jobs:
     timeout-minutes: 45
     needs: [licence-key, downloads-repo]
     # The licence public key, built into the program (empty until licence signing is switched on)
-    # RIYESER_ESRI_KEY: Riyeser Estimate's map (ArcGIS Location Platform API key; optional, a repository secret)
-    env: { RIYESER_LICENCE_PUBLIC_KEY: "${{ needs.licence-key.outputs.key }}", RIYESER_ESRI_KEY: "${{ secrets.RIYESER_ESRI_KEY }}" }
+    env: { RIYESER_LICENCE_PUBLIC_KEY: "${{ needs.licence-key.outputs.key }}" }
     steps:
       - uses: actions/checkout@v4
         with: { ref: main }

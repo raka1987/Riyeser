@@ -1,7 +1,7 @@
 """Every screen opens, in every app, for a new company in Fiji, an older file with no country chosen and the demo
 company, and also the way the packaged Windows programs run: built with -OO, on a PC with no internet and no
-time-zone database. Plus the Online orders & bookings crash a Fiji owner saw in Riyeser POS (Setup → Online orders &
-bookings: "Sorry, something went wrong"), and where the details of such an error are kept."""
+time-zone database. Plus a PC with no time-zone data (a Fiji owner's crash in Riyeser POS), and where the details of
+an error page are kept."""
 import json
 import os
 import subprocess
@@ -11,13 +11,12 @@ from pathlib import Path
 
 import pytest
 
-from riyeser import create_app
-from riyeser import online as O
+from riyeser import biz_time, create_app
 
 from . import route_smoke
 
 ROOT = Path(__file__).resolve().parent.parent
-EDITIONS = ["source", "basics", "plus", "invoices", "bookings", "pos", "estimate"]
+EDITIONS = ["source", "basics", "plus", "invoices", "pos"]
 KINDS = ["fresh-fj", "fresh", "demo"]
 
 
@@ -53,7 +52,7 @@ def test_every_screen_opens_like_the_packaged_program(tmp_path, edition):
 # ---------------------------------------------------------------- the Fiji owner's crash
 def _pos_company(tmp_path, monkeypatch, country=None):
     monkeypatch.setenv("RIYESER_APP_EDITION", "pos")
-    prof = Path(os.environ["APPDATA"]) / "Riyeser" / "company.json"   # Riyeser Central's company profile
+    prof = Path(os.environ["APPDATA"]) / "Riyeser" / "company.json"   # the company profile
     prof.parent.mkdir(parents=True, exist_ok=True)
     prof.write_text(json.dumps({"name": "Test Fiji", "country": "Fiji"}), encoding="utf-8")
     app = create_app({"TESTING": True, "DATABASE": str(tmp_path / "co.db")})
@@ -61,44 +60,20 @@ def _pos_company(tmp_path, monkeypatch, country=None):
 
 
 @pytest.mark.parametrize("country", ["FJ", None])
-def test_online_pages_open_on_a_pc_without_time_zone_data(tmp_path, monkeypatch, country):
+def test_pages_open_on_a_pc_without_time_zone_data(tmp_path, monkeypatch, country):
     """Riyeser POS on Windows, company in Fiji: Windows has no time-zone database of its own, and builds before
-    27 November 2026 didn't bundle one (tzdata) either, so ZoneInfo('Pacific/Fiji') raised and Setup → Online orders
-    & bookings (and Online connections) showed "Sorry, something went wrong". Now standard time is used instead."""
+    27 November 2026 didn't bundle one (tzdata) either, so ZoneInfo('Pacific/Fiji') raised and pages showed "Sorry,
+    something went wrong". Now standard time is used instead."""
     def no_data(key):
         raise zoneinfo.ZoneInfoNotFoundError(f"No time zone found with key {key}")
     monkeypatch.setattr(zoneinfo, "ZoneInfo", no_data)
-    monkeypatch.setattr(O, "_TZ_CACHE", {}, raising=False)
+    monkeypatch.setattr(biz_time, "_TZ_CACHE", {})
     app, c = _pos_company(tmp_path, monkeypatch, country)
-    for url in ("/online/", "/online/?t=booking", "/online/settings", "/online/connect", "/online/activity",
-                "/online/activity.csv", "/help/diagnostics"):
+    for url in ("/pos/sales", "/today", "/help/diagnostics"):
         r = c.get(url)
-        assert r.status_code == 200, url
-    assert "Online orders &amp; bookings" in c.get("/online/").get_data(as_text=True)
+        assert r.status_code in (200, 302), url
     d = json.loads(c.get("/help/diagnostics?download=1").get_data(as_text=True))
-    assert d["online"]["timezone"] == "Pacific/Fiji" and d["online"]["timezone_data_on_pc"] is False
-
-
-def test_odd_values_in_what_central_reports_never_break_the_online_pages(tmp_path, monkeypatch):
-    app, c = _pos_company(tmp_path, monkeypatch, "FJ")
-    from riyeser.views.online import token
-    report = {"at": "2026-11-28T08:00:00.000Z", "ok": "yes", "state": "working", "received_today": "3",
-              "waiting": "lots", "failed": None, "pc": {"name": "FRONT"}, "last_publish": 5,
-              "cloud": {"keys_active": "2", "sync_pc": ["x"], "requests_24h": "n/a", "unknown": 1}}
-    r = c.post("/online/api/sync-report", json=report, headers={"X-Riyeser-Token": token(app)})
-    assert r.status_code == 200
-    with app.app_context():
-        from riyeser.db import get_db
-        s = O.sync_status(get_db())
-    assert s["received_today"] == 3 and s["waiting"] is None and s["ok"] is True and s["pc"] is None
-    assert s["cloud"] == {"keys_active": 2, "sync_pc": None, "requests_24h": None}
-    for url in ("/online/", "/online/connect", "/online/activity", "/help/diagnostics"):
-        assert c.get(url).status_code == 200, url
-    with app.app_context():   # a value stored by an older version is cleaned when it's read, too
-        db = get_db()
-        O._put(db, "sync_status", {"at": "2026-11-28T08:00:00Z", "state": "waiting", "received_today": "2"})
-        db.commit()
-    assert c.get("/online/").status_code == 200
+    assert d["clock"]["timezone"] == "Pacific/Fiji" and d["clock"]["timezone_data_on_pc"] is False
 
 
 def test_an_error_page_has_a_reference_and_the_details_are_in_the_error_log(tmp_path, monkeypatch):

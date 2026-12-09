@@ -24,7 +24,6 @@ No PINs, card numbers or passwords are ever in an event.
 import hashlib
 import json
 import os
-import secrets
 import time
 import uuid
 
@@ -372,11 +371,6 @@ def leave(db):
     state_put(db, "device_token", None)
     from .db import audit
     audit(db, "shop_leave", "This PC no longer sends to Riyeser online")
-
-
-def new_token():
-    return secrets.token_hex(32)
-
 
 # ---------------------------------------------------------------- what is waiting
 def waiting(db):

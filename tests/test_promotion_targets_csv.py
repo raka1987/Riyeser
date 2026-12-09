@@ -249,8 +249,7 @@ def test_the_template_links_are_on_the_pages_of_every_program():
                     ("inventory/import.html", "inventory.import_products', template=1"),
                     ("inventory/variants_import.html", "inventory.variants_import', template=1"),
                     ("contacts/import.html", "contacts.import_csv', kind=kind, template=1"),
-                    ("banking/feed.html", "banking.feed', template=1"),
-                    ("estimate/price_list.html", "estimate.price_list', template=1")):
+                    ("banking/feed.html", "banking.feed', template=1")):
         assert link in (ROOT / "riyeser/templates" / f).read_text(encoding="utf-8"), f
 
 

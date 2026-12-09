@@ -1,5 +1,4 @@
-import pytest
-"""The back-office Sales report ("Today's sales"), the Promotions report and the Bookings report (owner, 8 Dec 2026:
+"""The back-office Sales report ("Today's sales") and the Promotions report (owner, 8 Dec 2026:
 "Today's sales opens POS again, not showing in backend. A detailed quick report should be able to click and download";
 "give me a detail report with graphs and/or calendar ... customizable"; "how are promotions monitored in reports").
 
@@ -8,15 +7,14 @@ import csv
 import io
 import json
 import re
-from datetime import date, timedelta
+from datetime import date
 
 from riyeser.db import get_db
 from riyeser.views import pos_reports as R
 from riyeser.views import pos_sales_report as SR
-from riyeser.views import bookings_report as BR
 from riyeser.views.pos import day_summary
 from tests.test_pos_pins import shop, add_user, books_ok  # noqa: F401  (the fixture)
-from tests.test_pos_gaps import sell, promo, second_item
+from tests.test_pos_gaps import sell, promo
 from tests.test_pos_reports import a_week_of_trade, run, YDAY
 
 TODAY = date.today().isoformat()
@@ -194,80 +192,3 @@ def test_a_voided_sale_takes_its_promotion_off_the_report(shop):
 
 
 # ------------------------------------------------------------ the Bookings report
-def salon(s):
-    """Ana and Ben; a cut and a colour; today: 3 bookings (one a no-show), yesterday or tomorrow: 1 cancelled."""
-    with s["app"].app_context():
-        db = get_db()
-        db.execute("UPDATE company SET bookings_mode='appointments' WHERE id=1")
-        ana = db.execute("INSERT INTO booking_resources (name, kind, active) VALUES ('Ana','staff',1)").lastrowid
-        ben = db.execute("INSERT INTO booking_resources (name, kind, active) VALUES ('Ben','staff',1)").lastrowid
-        cut = db.execute("INSERT INTO booking_services (name, minutes, price, active) VALUES ('Cut',60,6500,1)").lastrowid
-        col = db.execute("INSERT INTO booking_services (name, minutes, price, active) VALUES ('Colour',120,12000,1)").lastrowid
-        mia = db.execute("INSERT INTO contacts (kind, name) VALUES ('customer','Mia Synthetic')").lastrowid
-        d = date.today()
-        other = d + timedelta(days=1) if d.weekday() < 6 else d - timedelta(days=1)   # the same week
-
-        def book(day, hm, who, what, status="booked", mins=None):
-            return db.execute("INSERT INTO bookings (contact_id, resource_id, service_id, starts_at, minutes, status, title)"
-                              " VALUES (?,?,?,?,?,?, '')", (mia, who, what, f"{day.isoformat()}T{hm}:00",
-                                                           mins or (60 if what == cut else 120), status)).lastrowid
-        ids = [book(d, "09:30", ana, cut, "done"), book(d, "10:00", ana, col), book(d, "11:00", ben, cut, "no_show"),
-               book(other, "14:00", ben, col, "cancelled")]
-        db.commit()
-    return dict(ana=ana, ben=ben, cut=cut, col=col, ids=ids, other=other)
-
-
-@pytest.mark.usefixtures("bookings_in_other_programs")
-@pytest.mark.usefixtures("bookings_in_other_programs")   # Bookings left POS on 9 Dec 2026
-def test_the_bookings_report_opens_in_pos_with_its_calendar_and_figures(shop):
-    s, c = shop, shop["admin"]
-    salon(s)
-    r = c.get("/bookings/report")
-    html = r.get_data(as_text=True)
-    assert r.status_code == 200, r.headers.get("Location")         # in POS, not sent to Riyeser Bookings
-    assert "Bookings report" in html and "by staff" in html and "coloured by service" in html
-    assert ">Ana<" in html and ">Ben<" in html and "Mia Synthetic · Cut" in html
-    assert "Bookings this week" in html
-    for v in ("week", "month", "list"):
-        assert c.get(f"/bookings/report?view={v}").status_code == 200, v
-    assert "Every booking" in c.get("/bookings/report?view=list").get_data(as_text=True)
-    # in POS's Reports menu
-    assert 'href="/bookings/report"' in c.get("/pos/reports").get_data(as_text=True)
-    # the other bookings screens still open Riyeser Bookings
-    assert c.get("/bookings/").status_code == 302
-    rc = ctx(s)
-    try:
-        db = get_db()
-        ch, rows = BR.chosen(db, {})
-        assert ch["view"] == "day" and ch["colour"] == "service" and len(rows) == 3
-        span, week = BR.summary_rows(db, ch, rows)
-        sm = BR.summary(db, week, *BR.period("week", ch["d"]), True)
-    finally:
-        rc.pop()
-    assert span == "week" and sm["total"] == 4 and sm["live"] == 2 and sm["no_show"] == 1 and sm["cancelled"] == 1
-    assert sm["done"] == 1 and sm["minutes"] == 180
-    assert {r["name"]: r["count"] for r in sm["by_staff"]} == {"Ana": 2, "Ben": 0}
-
-
-@pytest.mark.usefixtures("bookings_in_other_programs")   # Bookings left POS on 9 Dec 2026
-def test_bookings_report_filters_downloads_and_customise(shop):
-    s, c = shop, shop["admin"]
-    x = salon(s)
-    html = c.get(f"/bookings/report?staff={x['ben']}").get_data(as_text=True)
-    assert "Mia Synthetic · Cut" in html and 'class="hd">Ana<' not in html and 'class="hd">Ben<' in html
-    rows = read_csv(c.get("/bookings/report.csv?view=week"))
-    assert rows[0][:4] == ["Date", "Start", "End", "Minutes"] and len(rows) == 5
-    assert {r[7] for r in rows[1:]} >= {"Done", "Booked", "Cancelled"}
-    c.post("/bookings/report", data={"s_calendar": "1", "back": "/bookings/report"})
-    html = c.get("/bookings/report").get_data(as_text=True)
-    assert 'id="bkCal"' in html and 'id="bk_by_service"' not in html and 'id="bkTotal"' not in html
-    p = c.get("/bookings/report.pdf?view=week")
-    assert p.status_code == 200 and p.mimetype == "application/pdf"
-
-
-def test_overlapping_bookings_sit_side_by_side():
-    items = [dict(top=0, height=60), dict(top=30, height=60), dict(top=100, height=30), dict(top=200, height=10)]
-    out = BR.lanes(items)
-    first, second, third, fourth = sorted(out, key=lambda it: it["top"])
-    assert (first["left"], first["width"]) == (0, 50) and (second["left"], second["width"]) == (50, 50)
-    assert third["width"] == 100 and fourth["width"] == 100

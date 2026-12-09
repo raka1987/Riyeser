@@ -45,7 +45,6 @@ def test_tables_scroll_in_their_box_and_pills_stay_on_one_line():
     for sel in (".badge", ".lic-pill"):
         assert "white-space:nowrap" in _rule(css, sel), sel
     assert "white-space:nowrap" in css[css.index(".pill{"):].split("}")[0]
-    assert "white-space:nowrap" in css[css.index(".bk-st{"):].split("}")[0]
     assert "min-height:var(--ctl-h)" in _rule(css, ".btn")
 
 
@@ -88,7 +87,7 @@ def _wait(url, secs=60):
 def test_main_screens_fit_at_1280_in_every_app():
     apps, procs = {}, []
     try:
-        for app in ("basics", "plus", "invoices", "bookings", "pos", "estimate"):
+        for app in ("basics", "plus", "invoices", "pos"):
             port = _free_port()
             procs.append(subprocess.Popen([sys.executable, os.path.join(ROOT, "tests", "browser", "serve_demo.py"), str(port), app],
                                           cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))

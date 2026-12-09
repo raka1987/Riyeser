@@ -92,7 +92,7 @@ def _reset_refresh_clock():
 
 
 # ---------------------------------------------------------------- activation at sign-in
-@pytest.mark.parametrize("edition,module", [("pos", "pos"), ("estimate", "estimate"), ("bookings", "bookings"),
+@pytest.mark.parametrize("edition,module", [("pos", "pos"),
                                             ("basics", "basic"), ("plus", "plus"), ("invoices", "invoices")])
 def test_signing_in_starts_this_programs_trial_online(tmp_path, monkeypatch, edition, module):
     monkeypatch.setenv("RIYESER_APP_EDITION", edition)
@@ -158,14 +158,14 @@ def test_session_store_round_trip_and_clear(tmp_path):
 
 
 def test_refresh_rotates_the_token_and_saves_the_plan(tmp_path, monkeypatch):
-    monkeypatch.setenv("RIYESER_APP_EDITION", "estimate")
+    monkeypatch.setenv("RIYESER_APP_EDITION", "pos")
     fake = FakeOnline()
     monkeypatch.setattr(pr, "call", fake)
     riyeser_session.save("ref-0", WS, "owner@biz.test")
     assert riyeser_session.refresh_now() == "ok"
     assert riyeser_session.load()["refresh"] == "ref-r1"
     assert ("/auth/v1/token", {"refresh_token": "ref-0"}, None) in fake.calls
-    assert fake.activations() == [{"ws": WS, "mod": "estimate"}]
+    assert fake.activations() == [{"ws": WS, "mod": "pos"}]
     tokens = {t for p, _b, t in fake.calls if p == "/rest/v1/rpc/company_licence"}
     assert tokens == {"acc-r1"}
     assert json.loads((rdir(tmp_path) / "licence.json").read_text())["online"]["modules"]["pos"]

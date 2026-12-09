@@ -124,45 +124,14 @@ def test_demo_staff_match_payroll(env, monkeypatch):
 
 def test_one_shared_demo_folder_seeded_once(env, monkeypatch):
     set_demo(env, True)
-    app_for(env, monkeypatch, "bookings")                            # whichever opens first makes it
+    app_for(env, monkeypatch, "invoices")                            # whichever opens first makes it
     demo_db = env / "data" / "demo" / "company.db"
-    before = q(demo_db, "SELECT COUNT(*) FROM contacts")[0][0], q(demo_db, "SELECT COUNT(*) FROM bookings")[0][0]
-    for ed in ("pos", "invoices", "basics", "plus"):
+    before = q(demo_db, "SELECT COUNT(*) FROM contacts")[0][0], q(demo_db, "SELECT COUNT(*) FROM documents")[0][0]
+    for ed in ("pos", "basics", "plus"):
         app = app_for(env, monkeypatch, ed)
         assert app.config["DATABASE"] == str(demo_db)
-    assert (q(demo_db, "SELECT COUNT(*) FROM contacts")[0][0], q(demo_db, "SELECT COUNT(*) FROM bookings")[0][0]) == before
+    assert (q(demo_db, "SELECT COUNT(*) FROM contacts")[0][0], q(demo_db, "SELECT COUNT(*) FROM documents")[0][0]) == before
     assert sorted(os.listdir(env / "data")) == ["demo"]
-
-
-def test_bookings_demo_has_staff_services_and_bookings(env, monkeypatch):
-    set_demo(env, True)
-    app = app_for(env, monkeypatch, "bookings")
-    c = app.test_client()
-    demo_db = env / "data" / "demo" / "company.db"
-    staff = [r[0] for r in q(demo_db, "SELECT name FROM booking_resources ORDER BY id")]
-    assert staff[0] == "Staff 1" and "Jamie Example" in staff                # the suggested staff, and two technicians
-    assert {r[0] for r in q(demo_db, "SELECT name FROM booking_services")} >= {"Call-out", "Half day", "Full day"}
-    assert q(demo_db, "SELECT COUNT(*) FROM bookings")[0][0] >= 5
-    page = c.get("/bookings/week", follow_redirects=True).get_data(as_text=True)
-    assert "Riyeser Bookings" in page and BANNER in page and "Jamie Example" in page
-
-
-def test_bookings_job_invoice_shows_in_accounting(env, monkeypatch):
-    set_demo(env, True)
-    app = app_for(env, monkeypatch, "bookings")
-    c = app.test_client()
-    c.get("/")
-    demo_db = env / "data" / "demo" / "company.db"
-    bid = q(demo_db, "SELECT id FROM bookings ORDER BY starts_at")[0][0]
-    assert "Invoice made" in c.post(f"/bookings/{bid}/invoice", follow_redirects=True).get_data(as_text=True)
-    doc = q(demo_db, "SELECT j.document_id FROM bookings b JOIN booking_jobs j ON j.id=b.job_id WHERE b.id=?", (bid,))[0][0]
-    number, ref = q(demo_db, "SELECT number, reference FROM documents WHERE id=?", (doc,))[0]
-    acc = app_for(env, monkeypatch, "plus").test_client()
-    page = acc.get(f"/document/{doc}", follow_redirects=True).get_data(as_text=True)
-    assert number in page and ref in page and BANNER in page
-    assert number in acc.get("/sale/list?status=all").get_data(as_text=True) \
-        or number in acc.get("/sale/list").get_data(as_text=True)
-
 
 def test_pos_demo_has_items_and_a_sale_shows_in_accounting(env, monkeypatch):
     set_demo(env, True)

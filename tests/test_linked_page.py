@@ -33,7 +33,7 @@ def _client(tmp_path, monkeypatch, edition, linked=True):
     return c
 
 
-@pytest.mark.parametrize("edition", ["pos", "invoices", "bookings", "estimate", "plus"])
+@pytest.mark.parametrize("edition", ["pos", "invoices", "plus"])
 def test_every_program_shows_the_business_its_programs_and_people(tmp_path, monkeypatch, edition):
     c = _client(tmp_path, monkeypatch, edition)
     page = c.get("/setup/linked").get_data(as_text=True)

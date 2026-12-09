@@ -497,8 +497,8 @@ def window_selftest(webview_mod, window, guard, home, out):
     threading.Thread(target=run, daemon=True).start()
 
 
-# Screens Riyeser Central can open the app on (quick access): --page=pos opens the Shop counter.
-START_PAGES = {"pos": "/pos/", "invoice": "/sale/new", "estimate": "/estimate/new"}
+# Screens the app can open on (--page): --page=pos opens the Shop counter.
+START_PAGES = {"pos": "/pos/", "invoice": "/sale/new"}
 
 
 def start_path(page):
@@ -506,26 +506,14 @@ def start_path(page):
     return START_PAGES.get((page or "").strip().lower(), "")
 
 
-def first_path(page, handoff_token=""):
-    """Where the window opens: signed in from Riyeser Central when it handed this person over (riyeser/handoff.py),
-    then the --page screen; else the --page screen (or home) as always."""
-    to = start_path(page)
-    if not handoff_token:
-        return to
-    from urllib.parse import urlencode
-    return "/account/handoff?" + urlencode({"t": handoff_token, **({"next": to} if to else {})})
-
-
 def main(argv=None):
-    from .db import EDITIONS, POS_APP, INVOICES_APP, BOOKINGS_APP, ESTIMATE_APP
-    from .edition import app_edition, is_pos_app, is_invoices_app, is_bookings_app, is_estimate_app
+    from .db import EDITIONS, POS_APP, INVOICES_APP
+    from .edition import app_edition, is_pos_app, is_invoices_app
     ed = app_edition()
     app_name = (POS_APP["app"] if is_pos_app() else INVOICES_APP["app"] if is_invoices_app()
-                else BOOKINGS_APP["app"] if is_bookings_app()
-                else ESTIMATE_APP["app"] if is_estimate_app()
                 else EDITIONS[ed]["app"] if ed else "Riyeser Accounting")
     # Riyeser POS opens on its home screen, which is the till for cashiers and the back office for the owner and
-    # managers (riyeser/__init__.py _pos_home). Riyeser Central's quick access can still open the till: --page=pos.
+    # managers (riyeser/__init__.py _pos_home). --page=pos still opens the till.
     p = argparse.ArgumentParser(prog=app_name)
     p.add_argument("--data-dir", help="folder for the company file (default ~/.riyeser)")
     p.add_argument("--port", type=int, default=0)
@@ -534,9 +522,6 @@ def main(argv=None):
     p.add_argument("--window-selftest", help=argparse.SUPPRESS)   # packaging/smoke_packaged.py --window-check
     p.add_argument("command", nargs="?", help="init / serve / backup - same as the riyeser command")
     args, rest = p.parse_known_args(argv)
-    # Riyeser Central's one-time sign-in for this person (riyeser/handoff.py): out of the environment before anything starts
-    from .handoff import take_token
-    handoff_token = take_token()
     if args.command:  # the desktop build doubles as the full riyeser command
         from .cli import main as cli_main
         return cli_main(([] if not args.data_dir else ["--data-dir", args.data_dir]) + [args.command] + rest)
@@ -568,13 +553,6 @@ def main(argv=None):
     if not _wait_until_up(url):
         print(f"{app_name} failed to start.", file=sys.stderr)
         sys.exit(1)
-    try:  # Riyeser Central finds this program's local online-connections API here (riyeser/views/online.py)
-        import atexit
-        from .views.online import write_local_api, remove_local_api
-        write_local_api(app, port, app_name)
-        atexit.register(remove_local_api, app)
-    except OSError:
-        pass
     try:  # multi-shop: sends this shop file's sales to Riyeser online in the background (nothing for other files)
         from .shop_sync import start as _shop_sync
         _shop_sync(app)
@@ -602,7 +580,7 @@ def main(argv=None):
         box = use_system_print_dialog()
         if box:
             add_print_arg_to_pywebview()
-        window, guard = open_main_window(webview, app_name, url + first_path(args.page, handoff_token), url, ask_first=is_pos_app(),
+        window, guard = open_main_window(webview, app_name, url + start_path(args.page), url, ask_first=is_pos_app(),
                                          print_box=box)
         if args.window_selftest:
             window_selftest(webview, window, guard, url, args.window_selftest)

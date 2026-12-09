@@ -47,9 +47,9 @@ jobs:
         edition: [pos, invoices]
     runs-on: ${{ matrix.os }}
     env:
-      APP: ${{ fromJSON('{"basics":"Riyeser Accounting Basics","plus":"Riyeser Accounting Plus","pos":"Riyeser POS","invoices":"Riyeser Invoices","bookings":"Riyeser Bookings","estimate":"Riyeser Estimate"}')[matrix.edition] }}
-      LINUX_APP: ${{ fromJSON('{"basics":"riyeser-accounting-basics","plus":"riyeser-accounting-plus","pos":"riyeser-pos","invoices":"riyeser-invoices","bookings":"riyeser-bookings","estimate":"riyeser-estimate"}')[matrix.edition] }}
-      SETUP: ${{ fromJSON('{"basics":"RiyeserAccountingBasics-Setup","plus":"RiyeserAccountingPlus-Setup","pos":"RiyeserPOS-Setup","invoices":"RiyeserInvoices-Setup","bookings":"RiyeserBookings-Setup","estimate":"RiyeserEstimate-Setup"}')[matrix.edition] }}
+      APP: ${{ fromJSON('{"pos":"Riyeser POS","invoices":"Riyeser Invoices"}')[matrix.edition] }}
+      LINUX_APP: ${{ fromJSON('{"pos":"riyeser-pos","invoices":"riyeser-invoices"}')[matrix.edition] }}
+      SETUP: ${{ fromJSON('{"pos":"RiyeserPOS-Setup","invoices":"RiyeserInvoices-Setup"}')[matrix.edition] }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -90,9 +90,9 @@ jobs:
             fi
             sleep 1
           done; exit 1
-      # Start the built program (optimised -OO build, its own empty data folders, Central's profile saying Fiji),
-      # set up a company, sign in and open every screen: no "Sorry, something went wrong" anywhere, Setup -> Online
-      # orders & bookings opens, and the build carries its own time-zone data (Windows has none).
+      # Start the built program (optimised -OO build, its own empty data folders, a company profile saying Fiji),
+      # set up a company, sign in and open every screen: no "Sorry, something went wrong" anywhere, and the build
+      # carries its own time-zone data (Windows has none).
       - name: Every screen opens in the built program (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
