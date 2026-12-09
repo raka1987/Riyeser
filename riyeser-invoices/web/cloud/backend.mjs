@@ -1,6 +1,6 @@
 // Riyeser Invoices online - answers the same requests as the PC's local server (server/main.mjs), but from the
 // browser's copy of the business, kept in step with Riyeser online. The screens don't know the difference.
-import { OnlineCore, OnlineError, SERIES } from '../../shared/online.mjs';
+import { OnlineCore, OnlineError, SERIES, LOCAL_ONLY } from '../../shared/online.mjs';
 import { recordRequest, RecordError, seriesOf } from '../../shared/records.mjs';
 import { BrowserCompany } from './company.mjs';
 import { canSettings, ROLES } from '../../shared/roles.mjs';
@@ -8,10 +8,27 @@ import { canSettings, ROLES } from '../../shared/roles.mjs';
 export const VERSION = typeof __VERSION__ === 'undefined' ? 'dev' : __VERSION__;   // set by the build
 
 // ---- Where things are kept in the browser ---------------------------------------------------
-export function localStore(prefix = 'riyeser-invoices.') {
+// The sign-in (owner, 9 Dec 2026: "when I press Open Invoices online it just loads into my account... has all my details
+// there"): kept only until the browser is closed (sessionStorage), unless the person ticks "Keep me signed in on this
+// device" when signing in; then it's kept for REMEMBER_DAYS at most. Everything else stays in localStorage.
+export const REMEMBER_DAYS = 30;
+export function localStore(prefix = 'riyeser-invoices.', { local = globalThis.localStorage, session = globalThis.sessionStorage, clock = () => Date.now() } = {}) {
+  const get = (st, n) => { try { return JSON.parse(st?.getItem(prefix + n) || 'null'); } catch { return null; } };
+  const set = (st, n, v) => { try { if (v === null || v === undefined) st?.removeItem(prefix + n); else st?.setItem(prefix + n, JSON.stringify(v)); } catch { /* private mode */ } };
+  const remembered = () => { const r = get(local, 'remember'); return !!(r && Number(r.until) > clock()); };
   return {
-    read: (n) => { try { return JSON.parse(localStorage.getItem(prefix + n) || 'null'); } catch { return null; } },
-    write: (n, v) => { try { localStorage.setItem(prefix + n, JSON.stringify(v)); } catch { /* private mode */ } },
+    read: (n) => {
+      if (n !== 'signin') return get(local, n);
+      if (remembered()) { const kept = get(local, 'signin'); if (kept) return kept; }
+      else { set(local, 'signin', null); set(local, 'remember', null); }   // older copies kept it for good: forget it
+      return get(session, 'signin');
+    },
+    write: (n, v) => {
+      if (n !== 'signin') return set(local, n, v);
+      if (v?.refresh && remembered()) { set(local, 'signin', v); set(session, 'signin', null); }
+      else { set(session, 'signin', v?.refresh ? v : null); set(local, 'signin', null); }
+    },
+    remember: (on) => set(local, 'remember', on ? { until: clock() + REMEMBER_DAYS * 864e5 } : null),
   };
 }
 export function idbSnapshots(dbName = 'riyeser-invoices') {
@@ -52,7 +69,17 @@ export class CloudBackend {
     return this.co;
   }
   async leaveBusiness() { await this.co?.flush(); this.co = null; this.ws = null; this.storage.write('business', null); }
-  async signOut() { await this.leaveBusiness(); this.online.signOut(); await this.snapshots.clear(); }
+  async signOut() { await this.leaveBusiness(); this.storage.remember?.(false); this.online.signOut(); await this.snapshots.clear(); }
+  // Opened again after the sign-in was forgotten (the browser was closed): the business's copy in this browser goes too,
+  // unless it holds changes that haven't reached Riyeser online yet (they go up after the next sign-in).
+  async forgetIfSignedOut() {
+    if (this.online.signedIn() || !this.ws) return false;
+    const snap = await this.snapshots.load(this.ws.id);
+    const co = snap ? new BrowserCompany(snap, { save: () => {}, newId: this.newId }) : null;
+    if (co && (co.dirtyRecords(1).length || co.dirtySettings(LOCAL_ONLY).length)) return false;
+    this.ws = null; this.storage.write('business', null); await this.snapshots.clear();
+    return true;
+  }
 
   // ---- Keeping in step ---------------------------------------------------------------------
   sync() {
@@ -145,7 +172,7 @@ export class CloudBackend {
   async onlineRequest(method, id, b) {
     if (method === 'GET' && !id) return this.status();
     try {
-      if (id === 'signin') { const r = await this.online.signIn(String(b?.email || '').trim(), String(b?.password || '')); return { ...r, ...this.status() }; }
+      if (id === 'signin') { this.storage.remember?.(!!b?.remember); const r = await this.online.signIn(String(b?.email || '').trim(), String(b?.password || '')); return { ...r, ...this.status() }; }
       if (id === 'code') { await this.online.verifyCode(b?.code); return this.status(); }
       if (id === 'businesses') return await this.online.businesses();
       if (id === 'create') return await this.online.createBusiness(String(b?.name || ''), String(b?.yourName || ''));
