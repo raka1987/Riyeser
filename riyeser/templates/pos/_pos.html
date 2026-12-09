@@ -110,7 +110,7 @@ details.um{position:relative}details.um>summary{list-style:none;cursor:pointer}d
   {% set held_on = (mode == 'retail' and 'hold' in features) or mode == 'restaurant' %}
   <header class="tbar">
     {% set pos_app = product.key == 'pos' %}{% set tlk = tl_lock if tl_lock is defined else {} %}
-    {% set office = not tlk.pins_on or can('stock') or can('setup') %}{# a cashier signed in by PIN doesn't get the PC user's back office #}
+    {% set office = not tlk.pins_on or can('stock') or can('setup') %}{# a cashier logged in by PIN doesn't get the PC user's back office #}
     {% set back = (url_for('inventory.index') if pos_app else url_for('core.dashboard')) if office else url_for('pos.register') %}
     <a class="logo{{ ' pos' if pos_app }}" href="{{ back }}" title="{{ 'Products & setup' if pos_app else 'Back office' }}">{{ 'Po' if pos_app else 'R' }}</a>
     <div class="nm">Riyeser POS<small>{{ company.name }}</small></div><div class="vr"></div>
@@ -134,19 +134,19 @@ details.um{position:relative}details.um>summary{list-style:none;cursor:pointer}d
     {% endif %}
     <select class="tsel" id="till" aria-label="Till">{% for t in tills %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select>
     <div class="vr" style="margin:0 6px"></div>
-    {% if tlk.pins_on %}<button type="button" class="swb" id="switchBtn" title="Lock the till: back to the sign-in screen for the next person"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span><small>Selling</small>{{ tlk.cashier.name if tlk.cashier else 'Locked' }}</span></button>{% endif %}
+    {% if tlk.pins_on %}<button type="button" class="swb" id="switchBtn" title="Lock the till: back to the log-in screen for the next person"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span><small>Selling</small>{{ tlk.cashier.name if tlk.cashier else 'Locked' }}</span></button>{% endif %}
     <details class="um"><summary><span class="av{{ ' updot' if update_ready() }}" title="{{ user.full_name or user.username }}">{{ (user.full_name or user.username)|initials }}</span></summary><div class="dd">
-      <div class="who"><b>{{ user.full_name or user.username }}</b><small>{% if tlk.pins_on %}Selling at the till · this PC is signed in as {{ tlk.signed_in_name }}{% else %}{{ user.role|title }}{% endif %}</small></div>
+      <div class="who"><b>{{ user.full_name or user.username }}</b><small>{% if tlk.pins_on %}Selling at the till · this PC is logged in as {{ tlk.signed_in_name }}{% else %}{{ user.role|title }}{% endif %}</small></div>
       {% if office %}<a href="{{ back }}">{{ 'Products & setup' if pos_app else 'Back office' }}</a>{% endif %}
       {% if tlk.pins_on %}<a href="#" data-switch>Switch cashier</a>{% endif %}
       {% if can('setup') %}<a href="{{ url_for('branding.index') }}">Business details</a><a href="{{ url_for('pos.setup') }}">POS setup</a>{% if mode == 'restaurant' %}<a href="{{ url_for('pos.tables_setup') }}">Tables</a>{% endif %}<a href="{{ url_for('pos.promotions') }}">Promotions</a><a href="{{ url_for('pos.hardware') }}">Hardware</a><a href="{{ url_for('pos.card_setup') }}">Card payments</a>{% if mode == 'restaurant' %}<a href="{{ url_for('pos.kitchen_setup') }}">Kitchen &amp; screens</a>{% endif %}<a href="{{ url_for('pos.approvals') }}">Manager approvals</a>{% endif %}{% if user.role == 'admin' %}<a href="{{ url_for('multishop.settings') }}">Multi-shop</a>{% endif %}
       {% if mode == 'restaurant' and can('kitchen') %}<a data-inapp href="{{ url_for('kds.board') }}">Kitchen screen</a>{% endif %}
       <a href="{{ url_for('help.index') }}#pos">Help</a>
       {% set upd = update_ready() %}<a href="{{ url_for('help.updates') }}">Updates{% if upd %}<span class="updot-i" role="img" aria-label="update ready"></span>{% endif %}</a>
-      <a href="{{ url_for('auth.logout') }}">Sign out</a></div></details>
+      <a href="{{ url_for('auth.logout') }}">Log out</a></div></details>
   </header>
   {% set fp = pos_free_plan() %}{% if fp and fp.locked %}{% set n = locked_notice('pos') %}<div class="flash error">🔒 <b>{{ n.title if n else 'Your ' ~ fp.limit ~ '-day free trial has ended.' }}</b> {{ n.text if n else 'Nothing has been deleted: your sales, receipts, close-till reports, products and stock are all still here.' }} {% if n %}<a class="btn sm" href="{{ n.home_url }}" target="_blank" rel="noopener">Open Riyeser home</a>{% endif %}</div>
-  {% elif fp and fp.warn %}<div class="flash warn">{{ fp.left }} day{{ '' if fp.left == 1 else 's' }} left in your free trial. After that, buy Riyeser POS on riyeser.com/link and sign in with your Riyeser account to keep selling.</div>{% endif %}
+  {% elif fp and fp.warn %}<div class="flash warn">{{ fp.left }} day{{ '' if fp.left == 1 else 's' }} left in your free trial. After that, buy Riyeser POS on riyeser.com/account and log in with your Riyeser account to keep selling.</div>{% endif %}
   {% with msgs = get_flashed_messages(with_categories=true) %}{% for cat, m in msgs %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}{% endwith %}
   <main class="main">{% block body %}{% endblock %}</main>
 </div>
@@ -171,7 +171,7 @@ function toast(m){const t=document.getElementById('toast');t.textContent=m;t.sty
     <div class="pinpad" id="lkKeys">{% for k in ['1','2','3','4','5','6','7','8','9'] %}<button type="button" data-k="{{ k }}">{{ k }}</button>{% endfor %}<button type="button" data-k="clear" aria-label="Clear (C)">C</button><button type="button" data-k="0">0</button><button type="button" data-k="del" aria-label="Delete">&#9003;</button></div>
     <p class="lk-err" id="lkErr" role="alert"></p>
     <div class="lk-foot"><button type="button" class="btn" id="lkBack" hidden>Cancel</button><button type="button" class="btn go" id="lkGo" disabled>Open POS</button></div></div>
-  <p class="lk-out">This PC is signed in as {{ tlk.signed_in_name }}.{% if tlk.signed_in_office %} <a href="{{ url_for('core.today') if product.key == 'pos' else url_for('core.dashboard') }}">Back office</a> ·{% endif %} <a href="{{ url_for('auth.logout') }}">Sign out</a></p>
+  <p class="lk-out">This PC is logged in as {{ tlk.signed_in_name }}.{% if tlk.signed_in_office %} <a href="{{ url_for('core.today') if product.key == 'pos' else url_for('core.dashboard') }}">Back office</a> ·{% endif %} <a href="{{ url_for('auth.logout') }}">Log out</a></p>
 </div></div>
 <script>
 /* Till PINs: the lock screen, "Switch cashier", auto-lock after {{ tlk.lock_minutes }} minute(s) of no use, and the
@@ -202,7 +202,7 @@ window.TillLock=(function(){
   document.addEventListener('keydown',e=>{if(!scr.classList.contains('show')||$('#lkPad').hidden)return;
     if(/^[0-9]$/.test(e.key)){key(e.key);e.preventDefault();}else if(e.key==='Backspace'){key('del');e.preventDefault();}
     else if(e.key==='Escape'||e.key==='Delete'){key('clear');e.preventDefault();}else if(e.key==='Enter'){go();e.preventDefault();}},true);
-  // 2.12.0: locking signs out and goes back to the main sign-in screen (Cashier Login / Admin Login)
+  // 2.12.0: locking logs out and goes back to the main log-in screen (Cashier Login / Admin Login)
   const LOGIN='{{ url_for('auth.login') }}';
   async function lock(auto){try{await fetch(U.lock,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({auto:!!auto})});}catch(e){}location.href=LOGIN;}
   document.addEventListener('click',e=>{const s=e.target.closest('#switchBtn,[data-switch]');if(!s)return;e.preventDefault();const d=s.closest('details');if(d)d.open=false;lock(false);});
@@ -213,7 +213,7 @@ window.TillLock=(function(){
   ['pointerdown','keydown','touchstart','wheel'].forEach(ev=>document.addEventListener(ev,()=>{if(scr.classList.contains('show'))return;lastAct=Date.now();
     if(Date.now()-lastPing>60000){lastPing=Date.now();f0(U.state,{headers:{Accept:'application/json'}}).catch(()=>{});}},{passive:true,capture:true}));
   if(LOCK_MIN)setInterval(()=>{if(!scr.classList.contains('show')&&ME&&Date.now()-lastAct>LOCK_MIN*60000)lock(true);},5000);
-  if(scr.classList.contains('show'))location.href=LOGIN;   // locked: the sign-in screen
+  if(scr.classList.contains('show'))location.href=LOGIN;   // locked: the log-in screen
   return {show,lock,ask(o){return new Promise((resolve,reject)=>{waiter={resolve,reject};show(Object.assign({pinOnly:true,cancel:true},o));});},
     _idle(ms){lastAct=Date.now()-ms;}, me:ME};
 })();

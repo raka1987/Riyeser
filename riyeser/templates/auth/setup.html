@@ -5,17 +5,17 @@
 <img class="login-wm" src="{{ url_for('static', filename='logo-wordmark.svg') }}" width="103" height="32" alt="Riyeser">
 <div class="brand" style="color:var(--ink);padding:0 0 10px"><img class="logo logo-i" src="{{ url_for('static', filename='icons/' ~ product.icon ~ '.svg') }}" alt=""><div>{{ product.app }}<small>New company file</small></div></div>
 {{ flashes() }}
-{% if acct %}<div class="flash ok" role="status" style="margin-bottom:12px">Signed in as <b>{{ acct.email }}</b> for <b>{{ acct.business.name or 'your business' }}</b>. Set up the company file below: you'll be its owner, and you sign in with your Riyeser email and password (online or offline).</div>
+{% if acct %}<div class="flash ok" role="status" style="margin-bottom:12px">Logged in as <b>{{ acct.email }}</b> for <b>{{ acct.business.name or 'your business' }}</b>. Set up the company file below: you'll be its owner, and you log in with your Riyeser email and password (online or offline).</div>
 {% elif not r %}<div class="setup-step" style="margin-bottom:14px">
   <h2 class="setup-h">Have a Riyeser account?</h2>
-  <p class="muted small" style="margin-top:0">Sign in with it: this PC links to your business and its plan, and you sign in with the same email and password from then on, even offline.</p>
+  <p class="muted small" style="margin-top:0">Log in with it: this PC links to your business and its plan, and you log in with the same email and password from then on, even offline.</p>
   <form method="post" action="{{ url_for('auth.account_sign_in') }}">
     <label for="acct-email">Riyeser email</label><input id="acct-email" name="email" type="email" autocomplete="email" required>
     <label for="acct-pw" style="margin-top:10px">Password</label><input id="acct-pw" name="password" type="password" autocomplete="current-password" required>
     <label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-weight:400"><input type="checkbox" name="remember" value="1" style="width:auto;margin:0"> Remember me on this PC</label>
-    <button class="btn pri" style="margin-top:12px;width:100%;justify-content:center">Sign in with Riyeser</button>
+    <button class="btn pri" style="margin-top:12px;width:100%;justify-content:center">Log in with Riyeser</button>
   </form>
-  <p class="muted small" style="margin:10px 0 0">New to Riyeser? <a href="https://riyeser.com/link/?signup" target="_blank" rel="noopener">Create your free account</a> (it takes a minute), then sign in here. Or set up without an account below.</p>
+  <p class="muted small" style="margin:10px 0 0">New to Riyeser? <a href="https://riyeser.com/account/?signup" target="_blank" rel="noopener">Create your free account</a> (it takes a minute), then log in here. Or set up without an account below.</p>
 </div>{% endif %}
 {% if not r %}
 <form method="get" class="setup-step"><h2 class="setup-h">1. Where is your business?</h2>

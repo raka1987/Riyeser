@@ -6,7 +6,7 @@
 {% for k, v in info.counts.items() %}<tr><td>{{ k|capitalize }}</td><td class="n">{{ v }}</td>{% if current %}<td class="n">{{ current.counts[k] }}</td>{% endif %}</tr>{% endfor %}
 <tr><td>Latest transaction</td><td class="n">{{ info.last_date or '—' }}</td>{% if current %}<td class="n">{{ current.last_date or '—' }}</td>{% endif %}</tr></table></div>
 <form method="post" class="card">
-{% if first %}<p>This becomes your company file. Sign in afterwards with a user from the backup.</p>
+{% if first %}<p>This becomes your company file. Log in afterwards with a user from the backup.</p>
 <button class="btn pri" name="action" value="over">Restore {{ info.name }}</button>
 {% else %}<p><b>Restore over this company</b> ({{ current.name }}): it's replaced by the backup. A copy of it as it is now is saved in the backups folder first, so nothing is lost.</p>
 <button class="btn pri" name="action" value="over" data-confirm="Replace {{ current.name }} with the backup?">Restore over this company</button>

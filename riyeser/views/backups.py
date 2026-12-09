@@ -121,7 +121,7 @@ def restore(token):
                                                                         if before else ""))
         session.clear()  # the restored file has its own users
         flash(f"{info['name']} restored." + (f" The company as it was is kept in {before}." if before else "")
-              + " Sign in with a user from the backup.", "ok")
+              + " Log in with a user from the backup.", "ok")
         return redirect(url_for("auth.login"))
     if action == "copy":
         if not co.can_add_another():
@@ -139,7 +139,7 @@ def restore(token):
         bk.discard(token)
         audit(get_db(), "restore_copy", name)
         get_db().commit()
-        flash(f"{name} added. Sign in with a user from that backup to open it.", "ok")
+        flash(f"{name} added. Log in with a user from that backup to open it.", "ok")
         return redirect(url_for("companies.index"))
     abort(400)
 

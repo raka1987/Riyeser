@@ -216,10 +216,10 @@ def test_signing_out_of_riyeser_on_this_pc_deletes_it(tmp_path, monkeypatch):
     c = make_app(tmp_path).test_client()
     assert sign_in(c).status_code == 302
     page = c.get("/setup/linked").get_data(as_text=True)
-    assert "Signed in to Riyeser as" in page and "Sign out of Riyeser on this PC" in page
+    assert "Logged in to Riyeser as" in page and "Log out of Riyeser on this PC" in page
     c.post("/setup/linked", data={"action": "sign-out"})
     assert riyeser_session.load() is None
-    assert "Sign in with your Riyeser account" in c.get("/setup/linked").get_data(as_text=True)
+    assert "Log in with your Riyeser account" in c.get("/setup/linked").get_data(as_text=True)
 
 
 # ---------------------------------------------------------------- nothing sends customers to Central

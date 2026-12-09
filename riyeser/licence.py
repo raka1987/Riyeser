@@ -34,7 +34,7 @@ def _when(s):
         return None
 
 
-STALE_MESSAGE = ("Riyeser couldn't check your licence for 30 days: connect to the internet and sign in with your "
+STALE_MESSAGE = ("Riyeser couldn't check your licence for 30 days: connect to the internet and log in with your "
                  "Riyeser account. "
                  "Nothing has been deleted.")
 # Which online licence module each app is: Accounting Basics, Plus (which includes its payroll pages), POS, Bookings.

@@ -218,7 +218,7 @@ def create_app(test_config=None):
                           "Setup → Company (your data stays as it is).", "error")
                 else:
                     flash(f"That's part of {ent}, which needs a licence after the 30-day free trial. "
-                          f"Sign in with your Riyeser account to check your plan, or buy {ent} on riyeser.com (your data stays as it is).", "error")
+                          f"Log in with your Riyeser account to check your plan, or buy {ent} on riyeser.com (your data stays as it is).", "error")
                 return redirect(url_for("core.dashboard"))
 
     @app.context_processor
@@ -412,7 +412,7 @@ def _pin_only_redirect(endpoint):
         return None
     if endpoint in ("core.dashboard", "core.today"):
         return redirect(url_for("pos.register"))
-    flash("You signed in with your Till PIN, which opens the till only. Sign out, then sign in with your "
+    flash("You logged in with your Till PIN, which opens the till only. Log out, then log in with your "
           "username and password for the rest.", "error")
     return redirect(url_for("pos.register"))
 

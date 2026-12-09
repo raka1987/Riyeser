@@ -54,7 +54,7 @@ def test_the_app_window_never_hands_its_own_pages_to_the_web_browser(monkeypatch
     base = "http://127.0.0.1:53124"
     assert desktop.is_internal(base + "/login?next=/pos/receipt/3", base)       # what the owner saw in Chrome
     assert desktop.is_internal("http://localhost:53124/pos/receipt/3", base)
-    assert not desktop.is_internal("https://riyeser.com/link/", base)
+    assert not desktop.is_internal("https://riyeser.com/account/", base)
     assert not desktop.is_internal("https://www.paypal.com/checkout", base)
     assert not desktop.is_internal("http://127.0.0.1:8080/other-program", base)   # another program on this PC
     assert not desktop.is_internal("mailto:someone@example.com", base)
@@ -109,7 +109,7 @@ def test_route_smoke_spots_a_page_that_would_open_the_browser():
     assert route_smoke.browser_leaks('<form action="/reports/x.pdf" target="_blank">')
     assert route_smoke.browser_leaks('<a href="http://127.0.0.1:5000/pos/" target="_blank">x</a>')
     assert route_smoke.browser_leaks("<script>window.open('/pos/receipt/3')</script>")
-    assert route_smoke.browser_leaks('<a href="https://riyeser.com/link/" target="_blank" rel="noopener">x</a>') == []
+    assert route_smoke.browser_leaks('<a href="https://riyeser.com/account/" target="_blank" rel="noopener">x</a>') == []
     assert route_smoke.browser_leaks('<a href="/pos/" target="_top">x</a>') == []
 
 

@@ -106,7 +106,7 @@ def my_password():
         marks = dict(session.get("pwv") or {})
         marks[session.get("co") or co.MAIN] = pw_mark(new_hash)
         session["pwv"] = marks
-        flash("Password changed. Use the new one next time you sign in.", "ok")
+        flash("Password changed. Use the new one next time you log in.", "ok")
         return redirect(url_for("auth.my_password"))
     return render_template("auth/my_password.html", min_len=MIN_PASSWORD)
 
@@ -118,7 +118,7 @@ def screen_unlock():
     import time
     from .. import companies as co
     if not g.user:
-        return jsonify(ok=False, signed_out=True, error="Sign in again."), 401
+        return jsonify(ok=False, signed_out=True, error="Log in again."), 401
     d = request.get_json(silent=True) or {}
     path = co.path_of(session.get("co") or co.MAIN) or co.path_of(co.MAIN)
     key, now = (path, g.user["username"].lower()), time.time()

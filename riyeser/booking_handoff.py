@@ -1,4 +1,4 @@
-"""Convert to Sale from Riyeser Bookings (the web calendar at riyeser.com/link/bookings), on this PC.
+"""Convert to Sale from Riyeser Bookings (the web calendar at riyeser.com/account/bookings), on this PC.
 
 Staff press Convert to Sale on a booking and choose POS or Invoices. Riyeser Central fetches what's waiting for this
 business and keeps it in %APPDATA%\\Riyeser\\bookings-handoff.json. The Bookings tab in POS and Invoices lists it; Open

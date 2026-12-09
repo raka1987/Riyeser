@@ -64,10 +64,10 @@
 <form class="card" id="security" method="post" action="{{ url_for('settings.general') }}">
   <input type="hidden" name="what" value="idle_lock">
   <h3 style="margin-top:0">Security <span class="gs-new">New</span></h3>
-  <div class="gs-row"><div><b>Lock the screen when nobody's using it</b><div class="muted">After this long without a click or key, the screen is covered and asks for the person's password. They stay signed in and anything they were typing is kept. Off unless you choose a time.</div></div>
+  <div class="gs-row"><div><b>Lock the screen when nobody's using it</b><div class="muted">After this long without a click or key, the screen is covered and asks for the person's password. They stay logged in and anything they were typing is kept. Off unless you choose a time.</div></div>
     <select name="idle_lock_minutes" aria-label="Lock the screen when nobody's using it" {{ 'disabled' if not is_admin }}>{% for m, t in idle_choices %}<option value="{{ m }}" {{ 'selected' if idle_lock_minutes() == m }}>{{ t }}</option>{% endfor %}</select></div>
   {% if product.key == 'pos' %}<p class="muted small" style="margin:10px 0 0">The till has its own lock for Till PINs: Settings → POS setup → Cashiers.</p>{% endif %}
-  <div class="gs-row"><div><b>Your password</b><div class="muted">Change the password you sign in with.</div></div><a class="btn sm" href="{{ url_for('auth.my_password') }}">Change password</a></div>
+  <div class="gs-row"><div><b>Your password</b><div class="muted">Change the password you log in with.</div></div><a class="btn sm" href="{{ url_for('auth.my_password') }}">Change password</a></div>
   {% if is_admin %}<div class="gs-row"><div><b>Roles</b><div class="muted">What each kind of user can see and change.</div></div><a class="btn sm" href="{{ url_for('auth.roles') }}">Roles</a></div>{% endif %}
   {% if is_admin %}<p style="margin:12px 0 0"><button class="btn pri">Save</button></p>{% else %}<p class="muted small" style="margin-top:10px">Only an administrator can change the lock.</p>{% endif %}
 </form>

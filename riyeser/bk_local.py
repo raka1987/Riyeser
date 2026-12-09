@@ -1,6 +1,6 @@
 """Riyeser Bookings on this PC (the owner, 30 Nov 2026: "desktop is where 90% of it will be run from").
 
-The same screens as the online Riyeser Bookings (riyeser.com/link/bookings: app.js), with the bookings kept in the
+The same screens as the online Riyeser Bookings (riyeser.com/account/bookings: app.js), with the bookings kept in the
 company file on this PC, so it works without the internet and every till and program on this company file sees them
 at once. The rules are the online engine's (team-chat.sql bk_pick / bk_book / bk_reschedule / bk_cancel), in Python:
   * a booking holds its people for its time, plus travel before (call-outs) and time kept free after;

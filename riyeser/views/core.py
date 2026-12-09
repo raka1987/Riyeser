@@ -280,7 +280,7 @@ def linked():
             riyeser_session.clear()
             audit(get_db(), "riyeser_sign_out", "Signed this PC out of Riyeser")
             get_db().commit()
-            flash("Signed out of Riyeser on this PC. Your plan stays as it was last checked.", "ok")
+            flash("Logged out of Riyeser on this PC. Your plan stays as it was last checked.", "ok")
         return redirect(url_for("core.linked"))
     return render_template("core/linked.html", **L.overview(exe_of))
 
@@ -349,7 +349,7 @@ def _save_company():
         db.execute("UPDATE company SET currency=? WHERE id=1", (cur,))
     if f.get("edition") == "enterprise" and not g.company["enterprise_allowed"]:
         from ..db import EDITIONS, PRICES
-        flash(f"{EDITIONS['enterprise']['name']} needs a Riyeser licence. Buy it on riyeser.com/link and sign in with your Riyeser account, "
+        flash(f"{EDITIONS['enterprise']['name']} needs a Riyeser licence. Buy it on riyeser.com/account and log in with your Riyeser account, "
               f"then switch here. {EDITIONS['basic']['name']} is {PRICES['basic']} a month per business after the 30-day free trial.", "error")
     elif f.get("edition") in ("basic", "enterprise"):
         db.execute("UPDATE company SET edition=? WHERE id=1", (f["edition"],))

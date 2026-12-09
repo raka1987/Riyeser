@@ -48,13 +48,13 @@ def test_audit_log_records_who_what_where_and_cant_be_changed(shop):
             db.execute("DELETE FROM audit_log")
         db.rollback()
     page = c.get("/pos/audit").get_data(as_text=True)
-    assert "<h1>Audit log</h1>" in page and "Sign-in failed" in page and "Riyeser program" in page
+    assert "<h1>Audit log</h1>" in page and "Log-in failed" in page and "Riyeser program" in page
     assert 'class="tnav"' not in page   # back office, never the till
     # filters: a kind of action, and a person
-    only = c.get("/pos/audit?kind=Sign-in").get_data(as_text=True)
-    assert "Sign-in failed" in only and ">Sale<" not in only
+    only = c.get("/pos/audit?kind=Log-in").get_data(as_text=True)
+    assert "Log-in failed" in only and ">Sale<" not in only
     csv = c.get("/pos/audit.csv?kind=Sales").get_data(as_text=True)
-    assert csv.startswith("﻿When,Who,User name,Action") and "Sale" in csv and "Sign-in failed" not in csv
+    assert csv.startswith("﻿When,Who,User name,Action") and "Sale" in csv and "Log-in failed" not in csv
     # the menu: Staff → Audit log
     assert 'href="/pos/audit"' in c.get("/pos/reports").get_data(as_text=True)
 

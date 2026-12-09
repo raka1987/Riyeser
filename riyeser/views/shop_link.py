@@ -84,10 +84,10 @@ def sign_in():
         if x.get("factor_id"):
             if not (len(code) == 6 and code.isdigit()):
                 return _page("call", dict(kind="signin", title="Type the code from your authenticator app",
-                                          message="Your Riyeser account uses two-step sign-in: type the 6-digit code too."), 400, need_code=True, email=email)
+                                          message="Your Riyeser account uses two-step log-in: type the 6-digit code too."), 400, need_code=True, email=email)
             x["token"] = pr.owner_two_step(x, code)
     except pr.ResetError as e:
-        return _page("call", dict(kind="signin", title="That didn't sign in", message=e.message), 401, email=email)
+        return _page("call", dict(kind="signin", title="Couldn't log in", message=e.message), 401, email=email)
     L.remember(g.user["id"], x["token"], email)
     return redirect(url_for("shop_link.index"))
 
@@ -112,7 +112,7 @@ def call():
     me = _me()
     code = request.form.get("code", "")
     if not me:
-        return _page("call", dict(kind="signin", title=L.FRIENDLY["signin"], message="The request says who asked, so sign in with your Riyeser account first."), 401, typed=code)
+        return _page("call", dict(kind="signin", title=L.FRIENDLY["signin"], message="The request says who asked, so log in with your Riyeser account first."), 401, typed=code)
     a = L.call(db, _online(), me["token"], code, _my_business())
     db.commit()
     if not a.get("ok"):
@@ -126,7 +126,7 @@ def send():
     db = get_db()
     me = _me()
     if not me:
-        return _page("branch", dict(kind="signin", title=L.FRIENDLY["signin"], message="Your Riyeser sign-in has run out. Sign in again, then send the request."), 401)
+        return _page("branch", dict(kind="signin", title=L.FRIENDLY["signin"], message="Your Riyeser log-in has run out. Log in again, then send the request."), 401)
     r = L.send(db, _online(), me["token"], request.form.get("site", ""), request.form.get("kind", ""),
                request.form.get("password", ""), request.form.get("branch_code", "").strip())
     db.commit()

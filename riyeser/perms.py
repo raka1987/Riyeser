@@ -393,7 +393,7 @@ def check_request(db):
     if g.get("over_allowance") and need > VIEW:
         from .db import PRICES
         return ("This company is read-only: your plan includes fewer companies. "
-                f"Extra companies are {PRICES['extra_company']} a month each — add them on riyeser.com/link.")
+                f"Extra companies are {PRICES['extra_company']} a month each — add them on riyeser.com/account.")
     if have == HIDDEN:
         return f"{name} isn't available for your user."
     if need == FULL:

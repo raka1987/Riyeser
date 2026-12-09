@@ -243,7 +243,7 @@ def test_pos_app_locked_banner_says_what_is_locked_what_works_the_price_and_the_
     assert r.status_code == 402 and "new sales are paused" in r.get_json()["error"] and "US$29/month" in r.get_json()["error"]
     page = c.get("/pos/").get_data(as_text=True)
     assert "New sales are paused." in page and "are all still here" in page and "US$29/month" in page
-    assert 'href="https://riyeser.com/link/"' in page and "Open Riyeser home" in page
+    assert 'href="https://riyeser.com/account/"' in page and "Open Riyeser home" in page
     assert c.get("/pos/sales").status_code == 200   # past sales stay viewable
 
 

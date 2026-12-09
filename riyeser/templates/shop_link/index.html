@@ -79,7 +79,7 @@ dialog.sl-dlg::backdrop{background:rgba(15,23,42,.45)}
 {{ steps(1) }}
 <div class="sl-card" id="slInvite">
 <h3>I have an invite code from head office</h3>
-<p class="muted">The easiest way: head office makes a one-time code for your branch (Control centre → Shops &amp; PCs → <b>Invite a PC</b>) and emails it or reads it out. No Riyeser sign-in is needed here.</p>
+<p class="muted">The easiest way: head office makes a one-time code for your branch (Control centre → Shops &amp; PCs → <b>Invite a PC</b>) and emails it or reads it out. No Riyeser log-in is needed here.</p>
 <form method="post" action="{{ url_for('shop_link.invite') }}">
 <label for="slInv" class="sl-lbl">Invite code</label>
 <input id="slInv" class="sl-code" name="invite" value="{{ invite_typed or '' }}" placeholder="PC-XXXX-XXXX" autocomplete="off" spellcheck="false" required>
@@ -93,11 +93,11 @@ dialog.sl-dlg::backdrop{background:rgba(15,23,42,.45)}
 {% if not me %}
 {% if error and not invite_error %}{{ msg(error) }}{% endif %}
 <form method="post" action="{{ url_for('shop_link.sign_in') }}" class="sl-signin">
-<p class="sl-hint" style="margin:0 0 12px">First, sign in with <b>your Riyeser account</b>: the request says who asked, and head office sees it.</p>
+<p class="sl-hint" style="margin:0 0 12px">First, log in with <b>your Riyeser account</b>: the request says who asked, and head office sees it.</p>
 <div class="sl-2"><label><span class="sl-lbl">Riyeser email</span><input name="email" type="email" autocomplete="username" value="{{ email or '' }}" required style="width:100%"></label>
 <label><span class="sl-lbl">Password</span><input name="password" type="password" autocomplete="current-password" required style="width:100%"></label></div>
 {% if need_code %}<label style="display:block;margin-top:12px"><span class="sl-lbl">The 6-digit code from your authenticator app</span><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7"></label>{% endif %}
-<div class="sl-row"><span class="grow"></span><button class="btn pri big">Sign in</button></div></form>
+<div class="sl-row"><span class="grow"></span><button class="btn pri big">Log in</button></div></form>
 {% else %}
 <form method="post" action="{{ url_for('shop_link.call') }}" id="slCall">
 <label for="slCode" class="sl-lbl">Head office’s link code</label>
@@ -108,7 +108,7 @@ dialog.sl-dlg::backdrop{background:rgba(15,23,42,.45)}
 {{ answer(call, 'Answered just now · ' ~ ((call.sites or [])|rejectattr('kind', 'equalto', 'head_office')|list|length) ~ ' branches: ' ~ sl.and_words((call.sites or [])|rejectattr('kind', 'equalto', 'head_office')|map(attribute='name')|list|map('replace', 'Warehouse', 'the Warehouse')|list)) }}
 <div class="sl-row"><button class="btn big" formaction="{{ url_for('shop_link.again') }}" formnovalidate>Cancel</button><span class="grow"></span><button class="btn big" name="again" value="1">Call again</button><a class="btn pri big" href="{{ url_for('shop_link.index', step='branch') }}">Next: say which branch</a></div>
 {% else %}
-<div class="sl-row"><span class="sl-who">Signed in as {{ me.email or 'your Riyeser account' }}</span><span class="grow"></span><button class="btn pri big">Call head office</button></div>
+<div class="sl-row"><span class="sl-who">Logged in as {{ me.email or 'your Riyeser account' }}</span><span class="grow"></span><button class="btn pri big">Call head office</button></div>
 {% endif %}
 </form>
 {% endif %}

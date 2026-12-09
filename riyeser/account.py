@@ -37,10 +37,10 @@ from . import password_reset as pr
 
 log = logging.getLogger(__name__)
 
-SIGNUP_URL = "https://riyeser.com/link/?signup"
-RESET_URL = "https://riyeser.com/link/"   # its sign-in screen has "Forgot password?"
+SIGNUP_URL = "https://riyeser.com/account/?signup"
+RESET_URL = "https://riyeser.com/account/"   # its sign-in screen has "Forgot password?"
 NO_BUSINESS = ("Your Riyeser account isn't in a business yet. Finish setting it up on riyeser.com (or ask your "
-               "employer to invite you), then sign in here.")
+               "employer to invite you), then log in here.")
 AREAS = ("sales", "purchases", "banking", "stock", "bookings", "kitchen", "payroll", "expenses", "accounts", "setup")
 
 
@@ -116,7 +116,7 @@ def link_pc(x, b, device_name="This PC", app_version=""):
     """Link this PC to business b (as Riyeser Central does): company.json, the device, the plan and the people."""
     cur = _read("company.json")
     if cur.get("mode") == "online" and cur.get("workspace_id") and str(cur["workspace_id"]) != b["workspace_id"]:
-        raise pr.ResetError(409, f"This PC is linked to {cur.get('name') or 'another business'}. Sign in with a Riyeser "
+        raise pr.ResetError(409, f"This PC is linked to {cur.get('name') or 'another business'}. Log in with a Riyeser "
                                  "account in that business.")
     out = dict(cur)
     out.update({"mode": "online", "workspace_id": b["workspace_id"], "company_code": b["company_code"], "name": b["name"] or "My business",

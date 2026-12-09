@@ -28,9 +28,9 @@ MARKER = ".riyeser-licence.json"
 
 MESSAGES = {
     "update": "Update this program to keep your plan up to date (Help → Updates).",
-    "invalid": "Your Riyeser plan on this PC couldn't be checked. Sign in with your Riyeser account to check it again.",
-    "expired": "Riyeser couldn't check your plan for 30 days: connect to the internet and sign in with your Riyeser account.",
-    "clock": "This PC's date or time looks wrong. Set the clock right, then sign in with your Riyeser account to check your plan.",
+    "invalid": "Your Riyeser plan on this PC couldn't be checked. Log in with your Riyeser account to check it again.",
+    "expired": "Riyeser couldn't check your plan for 30 days: connect to the internet and log in with your Riyeser account.",
+    "clock": "This PC's date or time looks wrong. Set the clock right, then log in with your Riyeser account to check your plan.",
 }
 
 

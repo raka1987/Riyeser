@@ -289,7 +289,7 @@ async function probeLinks(pg, base, urls, label) {
   check(!(await ownPopups(pg)).length, 'a form to our own page with target="_blank" stays in this window');
   await pg.goto(R + '/pos/sales');
   const [ext] = await Promise.all([pg.context().waitForEvent('page', { timeout: 4000 }).catch(() => null),
-    pg.evaluate(() => { const a = document.createElement('a'); a.href = 'https://riyeser.com/link/'; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'x'; document.body.appendChild(a); a.click(); })]);
+    pg.evaluate(() => { const a = document.createElement('a'); a.href = 'https://riyeser.com/account/'; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'x'; document.body.appendChild(a); a.click(); })]);
   check(!!ext, 'a link to another website (riyeser.com) still opens outside the app, as it should'); await closePopups(pg);
   const POS_SCREENS = ['/pos/sales', '/pos/sales/all', '/pos/close?till=1', '/pos/shift/1', '/pos/setup', '/pos/hardware', '/pos/kitchen', '/pos/approvals', '/pos/promotions', '/pos/tables',
     '/pos/receipt/1/view', '/today', '/reports/', '/reports/sales_item', '/help/', '/online/', '/online/settings', '/inventory/', '/inventory/low-stock', '/inventory/count', '/inventory/transfers',

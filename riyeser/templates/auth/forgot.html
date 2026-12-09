@@ -29,14 +29,14 @@
 <p style="text-align:center;margin:12px 0 0"><a href="{{ url_for('auth.forgot') }}">Ask for a new code</a></p>
 
 {% elif step == 'owner_code' %}
-<p class="muted">Your Riyeser account has two-step sign-in. Type the 6-digit code from your authenticator app.</p>
+<p class="muted">Your Riyeser account has two-step log-in. Type the 6-digit code from your authenticator app.</p>
 <form method="post" action="{{ url_for('auth.forgot_owner_code') }}">
   <label for="fp-totp">Two-step code</label><input id="fp-totp" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required autofocus>
   <button class="btn pri" style="margin-top:18px;width:100%;justify-content:center">Continue</button>
 </form>
 
 {% elif step == 'owner_pick' %}
-<p class="muted">You're signed in as the owner of <b>{{ business.name if business and business.name else 'this business' }}</b>. Choose whose password to reset and type the new one.</p>
+<p class="muted">You're logged in as the owner of <b>{{ business.name if business and business.name else 'this business' }}</b>. Choose whose password to reset and type the new one.</p>
 <form method="post" action="{{ url_for('auth.forgot_owner_reset') }}">
   <label for="fp-user">User</label>
   <select id="fp-user" name="user" required>{% for c in companies %}{% if companies|length > 1 %}<optgroup label="{{ c.name }}">{% endif %}{% for u in c.users %}<option value="{{ c.id }}:{{ u.id }}">{{ u.username }}{% if u.full_name %} ({{ u.full_name }}){% endif %}{% if u.role == 'admin' %} · administrator{% endif %}</option>{% endfor %}{% if companies|length > 1 %}</optgroup>{% endif %}{% endfor %}</select>
@@ -45,7 +45,7 @@
 </form>
 
 {% else %}
-<p class="flash" style="margin:0 0 14px">Signing in with your <b>Riyeser email</b>? Reset that password on <a href="https://riyeser.com/link/" target="_blank" rel="noopener">riyeser.com</a> (Forgot password? on its sign-in screen), then sign in here with the new one while online.</p>
+<p class="flash" style="margin:0 0 14px">Logging in with your <b>Riyeser email</b>? Reset that password on <a href="https://riyeser.com/account/" target="_blank" rel="noopener">riyeser.com</a> (Forgot password? on its log-in screen), then log in here with the new one while online.</p>
 {% if fresh_ok %}<div class="way" style="border-top:0;margin-top:0;padding-top:0">
   <h2>Nothing has been recorded yet</h2>
   <p class="muted">This company file has no sales, invoices, customers or items in it yet, so you can simply set it up again and choose a new admin password. The old file is kept on this PC (renamed), not deleted.</p>
@@ -69,11 +69,11 @@
 <div class="way">
   <h2>I'm the business owner</h2>
   {% if business %}
-  <p class="muted">Sign in with your Riyeser account (the email and password you use on riyeser.com). Then you can set a new password for any user{% if business.name %} of <b>{{ business.name }}</b>{% endif %}.</p>
+  <p class="muted">Log in with your Riyeser account (the email and password you use on riyeser.com). Then you can set a new password for any user{% if business.name %} of <b>{{ business.name }}</b>{% endif %}.</p>
   <form method="post" action="{{ url_for('auth.forgot_owner') }}">
     <label for="fp-oe">Riyeser email</label><input id="fp-oe" name="email" type="email" autocomplete="email" required>
     <label for="fp-op" style="margin-top:12px">Riyeser password</label><input id="fp-op" name="password" type="password" autocomplete="current-password" required>
-    <button class="btn" style="margin-top:14px;width:100%;justify-content:center">Sign in with Riyeser</button>
+    <button class="btn" style="margin-top:14px;width:100%;justify-content:center">Log in with Riyeser</button>
   </form>
   {% else %}
   <p class="muted">{{ not_linked }}</p>
@@ -81,5 +81,5 @@
 </div>
 <p class="muted small" style="margin:16px 0 0">Or ask your administrator to set a new password under Setup → Users &amp; Roles.</p>
 {% endif %}
-<p style="text-align:center;margin:16px 0 0"><a href="{{ url_for('auth.login') }}">Back to sign in</a></p>
+<p style="text-align:center;margin:16px 0 0"><a href="{{ url_for('auth.login') }}">Back to log in</a></p>
 </div></body></html>

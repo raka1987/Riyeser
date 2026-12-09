@@ -274,7 +274,7 @@ def _save_kitchen(db, f):
         did = opt_int(f.get("device_id"))
         db.execute("UPDATE kds_devices SET revoked_at=? WHERE id=?", (now(), did))
         audit(db, "kds_device_revoke", str(did))
-        return "That screen is signed out. It needs a new pairing code to come back."
+        return "That screen is logged out. It needs a new pairing code to come back."
     if what == "lan":
         ks = kds_settings(db)
         on = f.get("on") == "1"
