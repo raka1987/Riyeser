@@ -18,7 +18,6 @@
 
   // ---------------------------------------------------------------- the menu
   // tabs: [id, label, planned?, fullOnly?]. need: 'online' = read from Riyeser online; 'pc' = this PC (Central only).
-  const COMMS_ON = globalThis.__RIYESER_CALLS_ON === true;   // tests only (team/test)
   // Owner, 9 Dec 2026: no programs while Riyeser is rebuilt. Applications, Billing and Shops (the till's takings and stock)
   // are hidden; the code stays. __RIYESER_APPS_ON is for the tests of those screens only.
   const APPS_ON = globalThis.__RIYESER_APPS_ON === true;
@@ -30,12 +29,6 @@
     { id: 'people', label: 'People', icon: 'users', need: 'online', biz: true,
       tabs: [['everyone', 'Everyone'], ['licences', 'Users & licences'], ['codes', 'Invitations & codes'], ['requests', 'Join requests'], ['access', 'Access'], ['groups', 'Groups', true, true]] },
     { id: 'applications', label: 'Applications', icon: 'grid', tabs: [['plan', 'Your plan'], ['thispc', 'On this PC', false, false, 'pc']] },
-    { id: 'communications', label: 'Communications', icon: 'phone', need: 'online', biz: true,
-      // Add phone, Connection check and Sites & relay are Central's own (they talk to the phone system on this PC)
-      // 1.13.1, in the order you set the phones up (the PC first), then look after them; Add phone is part of Desk phones
-      tabs: [['overview', 'Overview'], ['system', 'Phone system', false, false, 'pc'], ['extensions', 'Extensions'], ['phones', 'Desk phones'], ['groups', 'Ring groups'],
-        ['sites', 'Sites & relay', false, false, 'pc'], ['check', 'Troubleshoot', false, false, 'pc'], ['calls', 'Call history'],
-        ['queues', 'Queues', true, true], ['numbers', 'Numbers', true, true], ['voicemail', 'Voicemail', true, true]] },
     { id: 'devices', label: 'Devices', icon: 'pc', tabs: [['pcs', 'PCs', false, false, 'biz'], ['updates', 'Updates'], ['backups', 'Backups'], ['rules', 'Organisation rules', true, true]] },
     { id: 'security', label: 'Security', icon: 'shield', biz: true, tabs: [['overview', 'Overview'], ['signin', 'Sign-in rules'], ['audit', 'Audit log']] },
     { id: 'monitoring', label: 'Monitoring', icon: 'pulse', tabs: [] },
@@ -102,10 +95,10 @@
 
   // Riyeser Link Chat's Management (ctx.chat, owner 3 Dec 2026) is only about the chat: people, joining, branches,
   // security and the business's details. Plans, billing, programs and PCs are in Riyeser home and Riyeser Central.
-  const CHAT_SECTIONS = ['overview', 'shops', 'people', 'communications', 'security', 'settings'];   // Shops: only for a business with shops (ctx.shops)
+  const CHAT_SECTIONS = ['overview', 'shops', 'people', 'security', 'settings'];   // Shops: only for a business with shops (ctx.shops)
   const CHAT_HIDDEN_TABS = ['settings:online'];
   // Riyeser Link Chat while the phones are off: team chat only, so no extensions, branch numbers or calls between sites
-  const chatOnly = (ctx) => !!ctx.chat && !COMMS_ON;   // Users & licences stays: who may use what, and the users each plan has
+  const chatOnly = (ctx) => !!ctx.chat;   // Users & licences stays: who may use what, and the users each plan has
   /** The menu for this person: staff get nothing; only the owner gets Billing; a PC on its own has no business sections. */
   /**
    * Someone who isn't the owner or an admin, but whom People → Access lets see takings and reports (an area manager,
@@ -120,7 +113,7 @@
   function sections(ctx = {}) {
     if (!ctx.admin) return ctx.viewer && ctx.biz !== false ? viewerSections(ctx) : [];
     // Communications (the office phones) is hidden while Riyeser Link Office is redesigned (owner, 3 Dec 2026).
-    return SECTIONS.filter((s) => (!s.ownerOnly || ctx.owner) && (!s.biz || ctx.biz) && (COMMS_ON || s.id !== 'communications') && (APPS_ON || !APP_SECTIONS.includes(s.id)) && (!ctx.chat || CHAT_SECTIONS.includes(s.id))
+    return SECTIONS.filter((s) => (!s.ownerOnly || ctx.owner) && (!s.biz || ctx.biz) && (APPS_ON || !APP_SECTIONS.includes(s.id)) && (!ctx.chat || CHAT_SECTIONS.includes(s.id))
       && (s.id !== 'shops' || !ctx.chat || ctx.shops));
   }
   function tabsOf(sec, ctx = {}, mode = 'full') {
@@ -291,7 +284,7 @@
     const biz = model.business || {}; const br = (model.branches || []).length; const ppl = (model.people || []).length;
     const sub = !ctx.biz ? 'This PC' : [mode === 'full' && br ? plural(br, 'branch', 'branches') : '', ppl ? plural(ppl, 'person', 'people') : ''].filter(Boolean).join(' · ') || 'Your business';
     const me = model.me || {};
-    return `${ctx.host === 'web' ? `<button type="button" class="cc-backlink" data-cc-act="link">${ic('back')}<span>Riyeser Link Chat</span></button>` : ''}<div class="cc-hd"><b>${esc(biz.name || (ctx.biz ? 'Your business' : 'This PC'))}</b><span>${esc(sub)}</span></div>
+    return `${ctx.host === 'web' ? `<button type="button" class="cc-backlink" data-cc-act="link">${ic('back')}<span>Riyeser home</span></button>` : ''}<div class="cc-hd"><b>${esc(biz.name || (ctx.biz ? 'Your business' : 'This PC'))}</b><span>${esc(sub)}</span></div>
       <ul class="cc-menu" role="list">${secs.map((s) => `<li><button type="button" data-cc-nav="${s.id}"${state.sec === s.id ? ' class="on" aria-current="page"' : ''}>${ic(s.icon)}<span>${esc(s.label)}</span>${s.need === 'online' && !ctx.online && !ctx.loading ? `<i class="cc-noff" title="Needs a connection">${ic('cloudoff')}</i>` : b[s.id] ? `<i class="cc-nb">${b[s.id]}</i>` : ''}</button></li>`).join('')}</ul>
       <div class="cc-foot"><div class="cc-who"><b title="${esc(me.email || '')}">${ctx.locked === false ? 'Not locked' : esc(me.name || me.email || 'Unlocked')}</b><small>${ctx.locked === false ? 'This PC isn’t linked to an online business' : `${esc(ctx.viewer && !ctx.admin ? `${roleName(ctx.accessRole)} · your shops only` : ctx.owner ? 'Owner' : 'Admin')} · ${ctx.offlineLevel ? 'this PC only until you’re online' : 'unlocked · locks after 15 min'}`}</small></div>
         ${ctx.locked === false ? '' : `<button type="button" class="cc-iconbtn" data-cc-act="lock" aria-label="Lock the Control centre now" title="Lock now">${ic('lock')}</button>`}</div>`;
@@ -302,12 +295,12 @@
     const item = (k, icon, label, attrs, n = 0) => `<button type="button" ${attrs}${cur === k ? ' class="on" aria-current="page"' : ''}>${ic(icon)}<span>${label}</span>${n ? `<i class="cc-nb">${n}</i>` : ''}</button>`;
     // someone who only sees Shops (and maybe Access): those, and Lock
     if (!ctx.admin && ctx.viewer) return sections(ctx).map((s) => item(s.id, s.icon, esc(s.label), `data-cc-nav="${s.id}"`)).join('')
-      + (ctx.chat ? `<button type="button" data-cc-act="link">${ic('chat')}<span>Chats</span></button>` : `<button type="button" data-cc-act="lock">${ic('lock')}<span>Lock</span></button>`);
+      + (ctx.chat ? `<button type="button" data-cc-act="link">${ic('home')}<span>Home</span></button>` : `<button type="button" data-cc-act="lock">${ic('lock')}<span>Lock</span></button>`);
     // Riyeser Link Chat: its few sections along the bottom, and Chats to go back (no "More" page)
     if (ctx.chat) {
       const on = (k) => (state.sec === k && !state.more ? ' class="on" aria-current="page"' : '');
       return sections(ctx).map((s) => `<button type="button" data-cc-nav="${s.id}"${on(s.id)}>${ic(s.icon)}<span>${esc(s.id === 'overview' ? 'Home' : s.label)}</span>${b[s.id] ? `<i class="cc-nb">${b[s.id]}</i>` : ''}</button>`).join('')
-        + `<button type="button" data-cc-act="link">${ic('chat')}<span>Chats</span></button>`;
+        + `<button type="button" data-cc-act="link">${ic('home')}<span>Home</span></button>`;
     }
     return item('home', 'home', 'Home', 'data-cc-nav="overview"') + (ctx.shops && sections(ctx).some((s) => s.id === 'shops') ? item('shops', 'store', 'Shops', 'data-cc-nav="shops"') : '')
       + (ctx.biz ? item('people', 'users', 'People', 'data-cc-nav="people"', b.people) : '')
@@ -632,195 +625,12 @@
       ${note(`${ctx.owner ? '' : 'Only the owner can pay for programs or change the plan. '}Giving a program to one person or a group, and installing it on other PCs from here, are ${planned()}.`)}`;
   }
 
-  // ---------------------------------------------------------------- Communications (read-only in this phase)
-  const extStatus = (e) => (e.type === 'group' ? pill(`Ring group · ${plural(e.members || 0, 'person', 'people')}`) : e.dnd ? pill('Do not disturb', 'warn') : e.registered ? pill('Online', 'ok') : pill('Not connected'));
   // The office phones on this PC (Central only; the owner's Phase 2): Central runs the phone engine Link Office had
   const quick = () => [['Add a desk phone', 'phones'], ['Check connections', 'check'], ['Set up another site', 'sites']].map(([l, t]) => btn(l, `data-cc-go="communications:${t}"`, 's')).join('');
-  function phonesHere(ctx) {
-    const p = ctx.phones; if (ctx.host !== 'central' || !p) return '';
-    if (p.running) {
-      const tone = p.state === 'running' ? 'ok' : 'warn';
-      const st = p.state === 'waiting-licence' ? pill('Waiting for Riyeser Link Chat', 'warn') : p.state === 'running' ? pill('Running', 'ok') : pill(p.state === 'error' ? 'Problem: open phone settings' : 'Starting', 'warn');
-      return panel('Office phones on this PC', `<div class="cc-li"><i class="cc-dot is-${tone}"></i><div class="cc-t"><b>Riyeser Central runs the office phones on ${esc(p.pc)}</b>
-          <small>${plural(p.phones || 0, 'desk phone')} connected${p.onCalls ? ` · ${p.onCalls} on calls` : ''}${p.found ? ` · ${plural(p.found, 'new phone')} waiting to be given to someone` : ''}</small></div>${st}</div>
-        ${p.state === 'waiting-licence' ? '<p class="cc-p">The phones work while Riyeser Link Chat is on, in its free trial or paid. Start or renew it under Billing; nothing is lost meanwhile.</p>' : ''}
-        <div class="cc-frow">${btn('Phone settings', 'data-cc-go="communications:phonesettings"')}${quick()}${p.linkOffice ? btn('Uninstall Riyeser Link Office', 'data-cc-act="phones-uninstall-lo"', 's') : ''}<span class="cc-grow"></span>${btn('Stop running the phones here', 'data-cc-act="phones-off"', 's')}</div>
-        ${p.linkOffice ? '<p class="cc-p cc-meta">Riyeser Link Office isn’t needed on this PC any more: everything it had is in Riyeser Central.</p>' : ''}`, { id: 'cc-phones' });
-    }
-    return panel('Office phones on this PC', `<p class="cc-p">One always-on PC in the office runs the desk phones: people, extensions, desk phones and ring groups. Riyeser Central does it${p.linkOffice ? ', taking over from Riyeser Link Office with everything already set up' : ''}.</p>
-      <p class="cc-p cc-meta">Works while Riyeser Link Chat is on: in its free trial or paid. Calls stay inside your business.</p>
-      <div class="cc-frow">${btn('Run the office phones on this PC', 'data-cc-act="phones-on"')}${quick()}</div>`, { id: 'cc-phones' });
-  }
-  function communications(model, ctx, state) {
-    const mode = modeOf(model, ctx); const c = model.comms;
-    const here = ctx.host === 'central' && ctx.phones && ctx.phones.running;
-    const head = headHtml('Communications', here ? 'Your phone system in one place: Riyeser Link Chat and the office phones' : 'Your phone system in one place: Riyeser Link Chat and Riyeser Link Office', here ? '' : pill('Read-only for now'));
-    // Riyeser Central draws the office phones' own screens itself (cc-phones.js): every setting, on this page
-    if (ctx.host === 'central' && ctx.phonesUi) {
-      if (state.tab === 'add') state.tab = 'phones';   // Add phone is part of Desk phones now
-      if (state.tab === 'phonesettings') state.tab = 'system';
-      const t = state.tab || 'overview'; const own = ctx.phonesUi.render(t, model, ctx, state);
-      if (own != null) return head + tabsHtml('communications', t, ctx, mode, commsCounts(c, ctx)) + own;
-    }
-    // Central's own tabs work without the internet: they ask the phone system on this PC
-    const local = ctx.host === 'central' && ['add', 'check', 'sites'].includes(state.tab) ? state.tab : '';
-    if (local) {
-      const tabsL = tabsHtml('communications', local, ctx, mode, commsCounts(c, ctx));
-      return head + tabsL + (local === 'add' ? commsAdd(model, ctx) : local === 'check' ? commsCheck(model, ctx) : commsSites(model, ctx));
-    }
-    if (!c) return head + phonesHere(ctx) + offlineCard('Communications', ctx);
-    const tab = ['extensions', 'phones', 'groups', 'calls'].includes(state.tab) ? state.tab : 'overview';
-    const exts = c.extensions || []; const phones = (c.phones || []).filter((p) => p.assigned); const online = phones.filter((p) => p.registered).length;
-    const tabs = tabsHtml('communications', tab, ctx, mode, commsCounts(c, ctx));
-    const where = `${note(here ? 'Make changes on these tabs: Extensions, Desk phones, Add phone, Ring groups, Sites & relay and Phone settings.' : `${ctx.host === 'central' ? 'Ring groups and Sites &amp; relay change here. Phones and extensions change on the PC that runs the office phones, in this same place, or run them on this PC.' : `Changes are still made in <b>Riyeser Link Office</b> on the office PC, or in <b>Riyeser Link Chat → Desk phones</b> and <b>Ring groups</b>. Making them from here is ${planned()}.`}`)}
-      <div class="cc-frow">${ctx.host === 'central' ? '' : btn('Desk phones', 'data-cc-act="tool" data-tool="phones"', 's') + btn('Ring groups', 'data-cc-act="tool" data-tool="rings"', 's')}</div>`;
-    if (!c.offices || !c.offices.length) {
-      return `${head}${tabs}${phonesHere(ctx)}<div class="cc-panel">${empty('Riyeser Link Office isn’t set up yet', 'It runs on one always-on PC in your office and looks after the desk phones. Once it is running, its extensions, phones and ring groups show here.')}</div>
-        ${(c.groups || []).length && tab !== 'overview' ? '' : ''}${ringGroups(c)}${where}`;
-    }
-    const extTable = (list) => `<div class="cc-panel cc-tblwrap"><table class="cc-tbl"><thead><tr><th>Extension</th><th>Number</th><th class="cc-hide-s">Phones</th><th>Status</th></tr></thead><tbody>
-      ${list.map((e) => `<tr><td><b>${esc(e.name || '—')}</b></td><td>${esc(e.extension)}</td><td class="cc-hide-s">${e.type === 'group' ? '—' : esc([e.desk_phones ? plural(e.desk_phones, 'desk phone') : '', e.app_users ? 'Riyeser Link Chat app' : ''].filter(Boolean).join(' · ') || 'None yet')}</td><td>${extStatus(e)}</td></tr>`).join('') || `<tr><td colspan="4">${empty('No extensions yet')}</td></tr>`}</tbody></table></div>`;
-    if (tab === 'extensions') return `${head}${tabs}${extTable(exts)}${where}`;
-    if (tab === 'phones') return `${head}${tabs}<div class="cc-panel cc-tblwrap"><table class="cc-tbl"><thead><tr><th>Desk phone</th><th>Extension</th><th class="cc-hide-s">Where</th><th>Status</th></tr></thead><tbody>
-      ${phones.map((p) => `<tr><td><b>${esc(p.name || [p.vendor, p.model].filter(Boolean).join(' ') || 'Desk phone')}</b><small class="cc-sub">${esc([p.vendor, p.model].filter(Boolean).join(' '))}</small></td><td>${esc(p.extension || '—')}</td><td class="cc-hide-s">${esc(p.location || '—')}</td><td>${p.registered ? pill('Online', 'ok') : pill(p.last_registered ? `Offline since ${ago(p.last_registered, ctx.now).toLowerCase()}` : 'Not connected yet', 'warn')}</td></tr>`).join('') || `<tr><td colspan="4">${empty('No desk phones yet')}</td></tr>`}</tbody></table></div>
-      ${(c.phones || []).some((p) => !p.assigned && !p.ignored) ? `<p class="cc-p cc-meta">${plural((c.phones || []).filter((p) => !p.assigned && !p.ignored).length, 'new phone is', 'new phones are')} waiting to be given to someone.</p>` : ''}${where}`;
-    if (tab === 'groups') return `${head}${tabs}${ringGroups(c, true)}${where}`;
-    if (tab === 'calls') return `${head}${tabs}${c.calls && c.calls.length ? `<div class="cc-panel cc-tblwrap"><table class="cc-tbl"><thead><tr><th>When</th><th>From</th><th>To</th><th>Result</th></tr></thead><tbody>
-      ${c.calls.slice(0, 50).map((x) => `<tr><td>${esc(ago(x.at, ctx.now))}</td><td>${esc(x.from || '—')}</td><td>${esc(x.to || '—')}</td><td>${x.missed ? pill('Missed', 'warn') : pill(x.secs ? `${Math.max(1, Math.round(x.secs / 60))} min` : 'Answered', 'ok')}</td></tr>`).join('')}</tbody></table></div><p class="cc-p cc-meta">${esc(c.callsNote || '')}</p>`
-      : `<div class="cc-panel">${empty('Call history stays on the office PC', 'Riyeser Link Office keeps the last 90 days of calls on the PC it runs on. Open Riyeser Link Office there and choose Recent calls.')}</div>`}
-      ${note(`A business-wide call history and the calls chart are ${planned()}.`)}${where}`;
-    const off = c.offices[0]; const relay = c.relay;
-    return `${head}${tabs}${phonesHere(ctx)}
-      <div class="cc-stats">${stat('phone', exts.length, 'Extensions', plural(exts.filter((e) => e.type === 'group').length, 'ring group'))}${stat('pc', `${online} of ${phones.length}`, 'Desk phones online', phones.length - online ? `${phones.length - online} offline` : 'all on', phones.length - online ? 'warn' : 'ok')}
-        ${stat('users', (c.groups || []).length, 'Ring groups', (c.groups || []).some((g) => g.needs_review) ? 'some to check' : 'all set')}${stat('pulse', exts.filter((e) => e.dnd).length, 'Do not disturb', 'now')}</div>
-      <div class="cc-g2">
-        ${panel('Riyeser phone service', `${c.offices.map((o) => `<div class="cc-li"><i class="cc-dot ${o.fresh ? 'is-ok' : 'is-warn'}"></i><div class="cc-t"><b>Running on ${esc(o.pc_name || 'the office PC')}</b><small>Riyeser Link Office ${esc(o.version || '')} · last seen ${esc(ago(o.last_seen, ctx.now).toLowerCase())}</small></div>${o.fresh ? pill('Healthy', 'ok') : pill('Not seen lately', 'warn')}</div>`).join('')}
-          <div class="cc-li"><i class="cc-dot ${relay && relay.enabled ? 'is-ok' : ''}"></i><div class="cc-t"><b>Calls between sites (Riyeser relay)</b><small>${relay ? (relay.enabled ? `On · ${plural(relay.sites || 0, 'site')} joined` : 'Off: calls stay inside each office') : 'Not set up'}</small></div>${relay && relay.enabled ? pill('Connected', 'ok') : pill('Off')}</div>
-          <div class="cc-li"><i class="cc-dot"></i><div class="cc-t"><b>Standby phone server</b><small>A second PC that takes over if ${esc(off.pc_name || 'the office PC')} stops.</small></div>${planned()}</div>
-          <p class="cc-p cc-meta">One always-on PC on site carries the calls${here ? ': this one, in Riyeser Central' : '. Riyeser Central can run them: see Office phones on this PC'}.</p>`)}
-        ${panel(here ? 'Not in the office phones yet' : 'Not in Riyeser Link Office yet', [...(mode === 'full' ? ['Queues with waiting'] : []), 'Phone numbers and outside lines', 'Voicemail', 'Active calls, live'].map((t) => `<div class="cc-li"><div class="cc-t"><b>${t}</b></div>${planned()}</div>`).join('') + (here ? '<p class="cc-p cc-meta">The office phones are for calls inside your business. They can’t call outside numbers or emergency services.</p>' : '<p class="cc-p cc-meta">Riyeser Link Office is for calls inside your business. It can’t call outside numbers or emergency services.</p>'))}
-      </div>
-      ${extTable(exts.slice(0, 6))}${exts.length > 6 ? `<p class="cc-p cc-meta">${go(`See all ${exts.length} extensions`, 'communications', 'extensions')}</p>` : ''}${where}`;
-  }
-  const STRATEGY = { all: 'Rings everyone', order: 'Rings in order', rotate: 'Rotates' };
-  function ringGroups(c, always = false) {
-    const g = c.groups || []; if (!g.length && !always) return '';
-    return `<div class="cc-panel cc-tblwrap"><table class="cc-tbl"><thead><tr><th>Ring group</th><th>Number</th><th class="cc-hide-s">How it rings</th><th>Who answers</th></tr></thead><tbody>
-      ${g.map((x) => `<tr><td><b>${esc(x.name)}</b>${x.needs_review ? ` ${pill('Check who answers', 'warn')}` : ''}</td><td>${esc(x.extension || '—')}</td><td class="cc-hide-s">${esc(STRATEGY[x.strategy] || x.strategy || '—')}</td><td>${esc((x.members || []).map((m) => m.name).filter(Boolean).join(', ') || 'Nobody chosen')}</td></tr>`).join('') || `<tr><td colspan="4">${empty('No ring groups yet')}</td></tr>`}</tbody></table></div>`;
-  }
 
-  // ---------------------------------------------------------------- Communications: Central's own tabs
-  // Add phone, Connection check and Sites & relay. They read the phone system Central runs on this PC (ctx.phoneSys is
-  // link:status; ctx.relayChecks is link:relay-checks) and act through the same functions as the Office phones window,
-  // so what they show and change is real. On a PC that doesn't run the phones they say where to go instead.
-  const kvRow = (k, v) => `<div class="cc-kv"><span>${esc(k)}</span><b>${esc(v == null || v === '' ? '—' : v)}</b></div>`;
-  const TONE = { ok: 'ok', warn: 'warn', fail: 'bad', bad: 'bad', todo: '' };
-  const checkLine = (title, tone, text, act = '', word = '') => `<div class="cc-li"><i class="cc-dot ${tn(tone)}"></i><div class="cc-t"><b>${esc(title)}</b><small>${esc(text)}</small></div>${act}${word === false ? '' : pill(word || (tone === 'ok' ? 'OK' : tone === 'bad' ? 'Fix this' : tone === 'warn' ? 'Check' : 'Not checked'), tone)}</div>`;
-  const phoneLabel = (x) => [x.vendorName, x.model].filter(Boolean).join(' ') || 'Desk phone';
-  /** The phone system on this PC, step by step: [{ title, tone, text, act }]. */
-  function phoneChecks(sys) {
-    const out = [];
-    const lic = sys.state === 'waiting-licence';
-    out.push({ title: 'Phone system on this PC', tone: sys.state === 'running' ? 'ok' : sys.state === 'error' ? 'bad' : 'warn',
-      text: sys.state === 'running' ? `Running. Phones reach it at ${sys.host || 'this PC'}.` : lic ? 'Waiting for Riyeser Link Chat: start or renew it under Billing. Nothing is lost meanwhile.'
-        : sys.state === 'error' ? (sys.error || 'It stopped with a problem.') + ' Open Office phones for the details.' : 'Starting…' });
-    out.push({ title: 'Internet', tone: sys.offline ? 'warn' : 'ok', text: sys.offline ? 'No internet. Phones in this office still call each other; other sites and the phones page on riyeser.com can’t.' : 'Connected.' });
-    out.push({ title: 'This PC’s address', tone: sys.addressStable === false ? 'warn' : 'ok',
-      text: sys.addressStable === false ? `The router keeps changing this PC’s address (now ${sys.host || 'unknown'}). Reserve it in the router so the phones keep finding this PC.` : `Steady at ${sys.host || 'this PC'}.`,
-      act: sys.addressStable === false ? btn('Fix in Office phones', 'data-cc-act="phones-open"', 'sm s') : '' });
-    if (sys.firewall != null) out.push({ title: 'Windows Firewall', tone: sys.firewall === true ? 'ok' : 'warn',
-      text: sys.firewall === true ? 'The phones are allowed in.' : sys.firewall === 'outdated' ? 'The firewall rule is out of date: phones may not find this PC by themselves.' : 'Windows Firewall may block the phones.',
-      act: sys.firewall === true ? '' : btn('Allow the phones', 'data-cc-act="phones-firewall"', 'sm') });
-    if (sys.sleepNote) out.push({ title: 'Sleep', tone: 'warn', text: 'Windows may put this PC to sleep, which stops the phones. Set sleep to “Never” when plugged in (Settings › System › Power).' });
-    return out;
-  }
-  /** Tab counts for Communications: the online lists, plus new phones and problems from this PC. */
-  function commsCounts(c, ctx) {
-    // only what needs you, in amber: new desk phones waiting, things to fix (plain totals were noise)
-    const out = {};
-    const sys = ctx.host === 'central' && ctx.phones && ctx.phones.running ? ctx.phoneSys : null;
-    if (sys) {
-      const found = (sys.found || []).length; if (found) Object.assign(out, { phones: `${found} new`, 'phones:warn': true });
-      const bad = phoneChecks(sys).filter((x) => x.tone !== 'ok').length + (sys.phones || []).filter((p) => p.ext && !p.registered).length;
-      if (bad) Object.assign(out, { check: bad, 'check:warn': true });
-    }
-    if (c && (c.groups || []).some((g) => g.needs_review)) Object.assign(out, { groups: 'check', 'groups:warn': true });
-    return out;
-  }
-  /** On a PC that doesn't run the office phones: where they do run, and the offer to run them here. */
-  function notHere(model, ctx, what) {
-    const offices = (model.comms && model.comms.offices) || []; const o = offices[0];
-    const where = o ? `The office phones run on <b>${esc(o.pc_name || 'the office PC')}</b>${o.fresh ? '' : ` (last seen ${esc(ago(o.last_seen, ctx.now).toLowerCase())})`}. ${esc(what)} in Riyeser Central on that PC: Control centre › Communications.`
-      : `${esc(what)} on the PC that runs the office phones. No PC runs them yet.`;
-    return `<div class="cc-panel"><p class="cc-p">${where}</p></div>${phonesHere(ctx)}`;
-  }
 
-  function commsAdd(model, ctx) {
-    const sys = ctx.phones && ctx.phones.running ? ctx.phoneSys : null;
-    if (!sys) return notHere(model, ctx, 'New desk phones are added');
-    const people = (sys.people || []).filter((p) => p.ext);
-    const opts = (sel = '') => people.map((p) => `<option value="${esc(p.ext)}"${String(p.ext) === String(sel) ? ' selected' : ''}>${esc(p.ext)} · ${esc(p.name || 'No name')}</option>`).join('');
-    const found = sys.found || [];
-    const list = found.length ? `<div class="cc-tblwrap"><table class="cc-tbl"><thead><tr><th>New phone</th><th class="cc-hide-s">Address</th><th>Rings extension</th><th><span class="cc-sr">Actions</span></th></tr></thead><tbody>
-      ${found.map((f) => `<tr><td><b>${esc(phoneLabel(f))}</b><small class="cc-sub">${esc(f.macText || f.mac)}</small></td><td class="cc-hide-s">${esc(f.ip || '—')}</td>
-        <td>${people.length ? `<select data-cc-ext aria-label="Extension for the phone ${esc(f.macText || f.mac)}">${opts()}</select>` : '<span class="cc-meta">Add a person first</span>'}</td>
-        <td class="cc-r">${people.length ? btn('Give', `data-cc-act="phone-assign" data-mac="${esc(f.mac)}" data-vendor="${esc(f.vendor || '')}"`, 'sm') : ''} ${btn('Not ours', `data-cc-act="phone-ignore" data-mac="${esc(f.mac)}"`, 'sm s')}</td></tr>`).join('')}</tbody></table></div>`
-      : empty('No new phones right now', 'Plug a Yealink, Grandstream, Snom or Polycom phone into the office network and turn it on. It shows here within a minute.');
-    const m = ctx.phoneManual;
-    return `${panel('Found on your network', `${list}${found.length ? '<p class="cc-p cc-meta">Choose whose extension each phone rings, then Give. The phone sets itself up within a minute.</p>' : ''}
-        ${people.length ? '' : '<p class="cc-p cc-meta">No one has an extension yet. Add people in Office phones, or they come from Riyeser Link Chat.</p>'}`,
-        { right: btn('Look again', 'data-cc-act="phones-recheck"', 'sm s') })}
-      <div class="cc-g2">
-        ${panel('Set up a phone by hand', `<p class="cc-p">If a phone doesn’t set itself up, type these into the phone’s own page (its Account or SIP settings).</p>
-          ${people.length ? `<div class="cc-frow"><label class="cc-f">Extension<select data-cc-ext>${opts(m && m.username)}</select></label>${btn('Show the settings', 'data-cc-act="phone-manual"', 's')}</div>` : ''}
-          ${m ? `${kvRow('Server', m.server || m.address)}${kvRow('Port', m.port)}${kvRow('User name', m.username)}${kvRow('Password', 'Hidden')}
-            <div class="cc-frow">${btn('Copy password', 'data-cc-act="phone-copy"', 'sm s')}</div>` : ''}`)}
-        ${panel('Lots of phones?', `<p class="cc-p">Office phones can add several at once from a list (CSV), name them and say where each one is.</p>
-          <div class="cc-frow">${btn('Open Office phones', 'data-cc-act="phones-open"', 's')}</div>`)}
-      </div>
-      ${note('Office phones call extensions, ring groups and other sites only. They can’t call outside numbers or emergency services: keep a normal or mobile line for those.')}`;
-  }
 
-  function commsCheck(model, ctx) {
-    const sys = ctx.phones && ctx.phones.running ? ctx.phoneSys : null;
-    if (!sys) {
-      const c = model.comms; const o = c && (c.offices || [])[0]; const ph = c ? (c.phones || []).filter((p) => p.assigned) : [];
-      if (!o) return notHere(model, ctx, 'Connections are checked');
-      return `${panel('From Riyeser online', `${checkLine(`Phone system on ${o.pc_name || 'the office PC'}`, o.fresh ? 'ok' : 'warn', o.fresh ? 'Seen in the last few minutes.' : `Not seen since ${ago(o.last_seen, ctx.now).toLowerCase()}. Check that PC is on and Riyeser Central (or Link Office) is running.`)}
-          ${ph.map((p) => checkLine(p.name || phoneLabel(p), p.registered ? 'ok' : 'warn', p.registered ? `Extension ${p.extension || '—'} · connected` : `Extension ${p.extension || '—'} · not connected`)).join('')}`)}
-        ${notHere(model, ctx, 'The full check runs')}`;
-    }
-    const rows = phoneChecks(sys); const phones = (sys.phones || []);
-    return `${panel('Phone system', rows.map((r) => checkLine(r.title, r.tone, r.text, r.act || '')).join(''), { right: btn(`${ic('refresh')} Check again`, 'data-cc-act="phones-recheck"', 'sm s') })}
-      <div class="cc-panel cc-tblwrap"><table class="cc-tbl"><thead><tr><th>Desk phone</th><th>Extension</th><th class="cc-hide-s">Address</th><th>Status</th><th><span class="cc-sr">Actions</span></th></tr></thead><tbody>
-        ${phones.map((x) => `<tr><td><b>${esc(x.label || x.name || phoneLabel(x))}</b><small class="cc-sub">${esc(phoneLabel(x))}${x.firmware ? ` · ${esc(x.firmware)}` : ''}</small></td><td>${esc(x.ext || '—')}</td><td class="cc-hide-s">${esc(x.ip || '—')}</td>
-          <td>${x.registered ? pill('Connected', 'ok') : pill(x.state === 'waiting for the phone to ask for its settings' ? 'Waiting for the phone' : x.lastRegistered ? `Offline since ${ago(x.lastRegistered, ctx.now).toLowerCase()}` : 'Not connected', 'warn')}</td>
-          <td class="cc-r">${x.registered ? btn('Ring it', `data-cc-act="phone-find" data-mac="${esc(x.mac)}"`, 'sm s') : ''} ${btn('Restart', `data-cc-act="phone-restart" data-mac="${esc(x.mac)}" data-name="${esc(x.label || x.name || phoneLabel(x))}"`, 'sm s')}</td></tr>`).join('')
-          || `<tr><td colspan="5">${empty('No desk phones yet', 'Add one under Add phone, then check it here.')}</td></tr>`}</tbody></table></div>
-      ${note('<b>Ring it</b> rings the phone for 5 seconds, so you can find it and hear it works. A phone that won’t connect: check its cable and power, then Restart.')}`;
-  }
 
-  const FIXES = ['testcall', 'retryupnp', 'reregister', 'checkoutside', 'keepawake'];
-  function commsSites(model, ctx) {
-    const c = model.comms; const relay = c && c.relay; const offices = (c && c.offices) || [];
-    const sys = ctx.phones && ctx.phones.running ? ctx.phoneSys : null; const rc = sys ? ctx.relayChecks : null;
-    const sitesTbl = offices.length ? `<div class="cc-tblwrap"><table class="cc-tbl"><thead><tr><th>Site PC</th><th>Version</th><th>Last seen</th></tr></thead><tbody>${offices.map((o) => `<tr><td><b>${esc(o.pc_name || '—')}</b></td><td>${esc(o.version || '—')}</td><td>${esc(ago(o.last_seen, ctx.now))}</td></tr>`).join('')}</tbody></table></div>` : '';
-    const state = panel('Calls between sites (Riyeser relay)', `${checkLine('The relay', relay && relay.enabled ? 'ok' : '', relay ? (relay.enabled ? `On · ${plural(relay.sites || 0, 'site')} joined` : 'Off: calls stay inside each office') : c ? 'Not set up for this business' : 'Needs an internet connection to read', '', relay && relay.enabled ? 'On' : relay ? 'Off' : 'Unknown')}
-      ${sys && sys.relay ? checkLine('This site', sys.relay.connected ? 'ok' : sys.relay.idle || ['local', 'off'].includes(sys.relay.state) ? '' : 'warn', sys.relay.connected ? `Connected${sys.siteName ? ` as ${sys.siteName}` : ''}` : sys.relay.detail || 'Not connected', '', sys.relay.connected ? 'Connected' : sys.relay.idle || ['local', 'off'].includes(sys.relay.state) ? 'Not used' : 'Not connected') : ''}
-      ${sitesTbl}
-      <div class="cc-frow">${btn('Branches and join codes', 'data-web="phones"', 's')}${sys ? btn('Open Office phones', 'data-cc-act="phones-open"', 's') : ''}</div>`);
-    if (!sys) return `${state}${notHere(model, ctx, 'The relay checklist runs')}`;
-    let list;
-    if (!rc) list = `<p class="cc-p cc-meta" role="status">Checking…</p>`;
-    else if (rc.unused) list = empty('Not used yet', 'Each office keeps its own calls. To join a branch or a phone at home, turn the relay on and make a branch join code in Riyeser Link Chat.');
-    else list = (rc.steps || []).filter((x) => !x.muted).map((x) => {
-      const fix = x.fix && x.s !== 'ok' ? (FIXES.includes(x.fix.act) ? btn(esc(x.fix.label), `data-cc-act="relay-fix" data-fix="${esc(x.fix.act)}"`, 'sm') : btn('Open Office phones', 'data-cc-act="phones-open"', 'sm s')) : '';
-      return checkLine(x.title || x.k, TONE[x.s] != null ? TONE[x.s] : '', x.t || '', fix) + (x.how && x.s !== 'ok' ? `<ol class="cc-p cc-meta">${x.how.map((h) => `<li>${esc(h)}</li>`).join('')}</ol>` : '');
-    }).join('');
-    const sum = rc && !rc.unused && rc.summary ? pill(rc.summary.text, rc.summary.cls === 'ok' ? 'ok' : ['info', 'off'].includes(rc.summary.cls) ? '' : 'warn') : '';
-    return `${state}${panel('Connection checklist', list, { right: `${sum} ${btn(`${ic('refresh')} Check again`, 'data-cc-act="relay-recheck"', 'sm s')}` })}
-      ${note(`Branches and branch join codes are made in Riyeser Link Chat. A standby phone server is ${planned()}.`)}`;
-  }
 
   // ---------------------------------------------------------------- Devices
   function devices(model, ctx, state) {
@@ -1808,7 +1618,7 @@
       me: { role: 'owner', perms: ROLE_DEFAULTS.owner, all_shops: true, manage: true } }, accessControl, link };
   }
   // ---------------------------------------------------------------- one page
-  const VIEWS = { overview, shops: shopsPage, people, applications, communications, devices, security, monitoring, billing, settings };
+  const VIEWS = { overview, shops: shopsPage, people, applications, devices, security, monitoring, billing, settings };
   /** The main area's HTML for state { sec, tab, q, branch, role, person, pc, billForm, more }. */
   function render(model, ctx, state) {
     if (!ctx.admin && !ctx.viewer) return '';   // staff see none of it
@@ -2231,15 +2041,6 @@
     return { rows, people: `${plural(seats.used || 0, 'person', 'people')} in the business · ${seats.included || 5} included in each plan`, billing: lic.billing === 'yearly' ? 'yearly' : 'monthly',
       checked: lic.checked_at ? ago(lic.checked_at, now).toLowerCase() : '' };
   }
-  /** link_status(), ring_groups_list() and link_relay_status() -> what Communications shows. */
-  function commsFrom({ status, groups, relay } = {}, now = Date.now()) {
-    if (!status && !groups && !relay) return null;
-    const offices = ((status && status.offices) || []).map((o) => ({ ...o, fresh: !!o.last_seen && now - new Date(o.last_seen).getTime() < 10 * 60000 }));
-    const main = offices[0] || {};
-    return { offices, extensions: main.extensions || [], phones: main.phones || [], counts: main.counts || {}, groups: Array.isArray(groups) ? groups : [],
-      relay: relay && typeof relay === 'object' ? { enabled: !!relay.enabled, sites: (relay.offices || []).filter((o) => !o.revoked).length, offices: Array.isArray(relay.offices) ? relay.offices : [],
-        devices: Array.isArray(relay.devices) ? relay.devices : [], admin: !!relay.admin } : null, calls: null };
-  }
 
   // ---------------------------------------------------------------- demo mode: Sample Trading Co (made-up people only)
   /** Users per plan for sample data, counted the way Riyeser's server counts them (5 per plan; the owner counts; one Bookkeeper free). */
@@ -2289,9 +2090,7 @@
         { id: 'i2', code: 'JOIN-M3LE-7TQ2', name: 'Mele Tupou', job: 'staff', admin: false, programs: ['pos'], at: t(60 * 21), expires: t(-60 * 24 * 6), usedAt: t(60 * 20), usedBy: 'u-mele', open: false }],
       requests: [{ id: 'r1', name: 'Tevita Fifita', email: 'tevita@sampletrading.example', branchId: full ? 'b-ng' : 'b-hs', note: 'New on the sales desk', at: t(90) }],
       plan: planFrom(lic, now),
-      comms: commsFrom({ status: { offices: [{ office_id: 'lo1', pc_name: 'HQ-SERVER', version: '1.3.1', state: 'running', last_seen: t(1), extensions: exts, phones, counts: {} }] },
-        groups: branches.map((b) => ({ id: `g-${b.id}`, name: b.name, extension: b.ext, strategy: 'all', needs_review: false, members: b.people.map((id) => ({ name: (people.find((p) => p.id === id) || {}).name })) })),
-        relay: { enabled: full, offices: full ? [{ pc_name: 'HQ-SERVER' }, { pc_name: 'NG-OFFICE-01' }, { pc_name: 'RV-OFFICE-01' }] : [] } }, now),
+      comms: null,
       audit: [{ id: 6, at: t(12), actor: 'u-sam', action: 'members.update', details: { user_id: 'u-priya', job_role: { was: 'staff', now: 'bookkeeper' } } }, { id: 5, at: t(95), actor: 'u-alex', action: 'link.assign_phone', details: { extension: '202' } },
         { id: 4, at: t(60 * 20), actor: 'u-sam', action: 'join_request.approved', details: { display_name: 'Mele Tupou' } }, { id: 3, at: t(60 * 50), actor: 'u-alex', action: 'devices.insert', details: { device_name: 'RV-TILL-01' } },
         { id: 2, at: t(60 * 75), actor: 'u-sam', action: 'branches.insert', details: { name: 'Riverside' } }, { id: 1, at: t(60 * 100), actor: 'u-sam', action: 'workspaces.update', details: { phone: { was: '', now: '(02) 5550 0142' } } }],
@@ -2303,8 +2102,7 @@
   }
 
   return { SECTIONS, OLD_ADMIN_MAP, PLANNED, JOBS, MODS, FREE, PERSON_PROGS, AREAS, PRESETS, JOB_PRESET, presetOf, AUDIT, esc, resolve, viewMode, sections, tabsOf, needConnection, needsYou, badges, perProgram, auditLine,
-    navHtml, barHtml, render, create, actions, readForm, planFrom, commsFrom, sample, sampleSeats, progName, jobName, firstTab, ago, day, money,
+    navHtml, barHtml, render, create, actions, readForm, planFrom, sample, sampleSeats, progName, jobName, firstTab, ago, day, money,
     PERMS, ROLES, ROLE_DEFAULTS, REPORT_BY, DEMO_SHOP_ACTS, demoShopsAct, LINK_DECLINE, linkKind, qrSvg, whenLine, suggestCode, siteErrors, taxWord, shopReport, reportCsv, shopNeeds, shopsAs, dayFigures, stockMatrix, moveIdeas, sampleShops,
-    // for Riyeser Central's own screens (cc-phones.js): the same pieces, so they look the same
-    ui: { esc, plural, pill, btn, empty, panel, note, ic, tn, planned, ago, stat, kvRow, checkLine, phoneChecks, phonesHere, phoneLabel, commsAdd, commsCheck, commsSites, FIXES, TONE } };
+  };
 });
