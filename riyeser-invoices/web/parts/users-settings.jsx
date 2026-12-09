@@ -39,7 +39,7 @@ export default function UsersSettings() {
   const p = t.plan || {}; const limit = Number(p.limit) || planLimit(p.plan, p.extra_users);
   const full = p.used >= limit;
   const invite = () => call('inv_invite', { email, name, role }, () => {
-    const body = `Hi${name ? ` ${name}` : ''},\n\nYou've been added to ${settings.business?.name || 'our business'} in Riyeser Invoices.\n\n1. Go to https://riyeser.com/invoices\n2. Sign in with this email (${email}), or make a free Riyeser account with it\n3. Choose ${settings.business?.name || 'the business'} and tap Join\n\nOn a PC, install Riyeser Invoices and use Settings > Online access to sign in.\n`;
+    const body = `Hi${name ? ` ${name}` : ''},\n\nYou've been added to ${settings.business?.name || 'our business'} in Riyeser Invoices.\n\n1. Go to https://riyeser.com/invoices\n2. Log in with this email (${email}), or make a free Riyeser account with it\n3. Choose ${settings.business?.name || 'the business'} and tap Join\n\nOn a PC, install Riyeser Invoices and use Settings > Online access to log in.\n`;
     window.open(`mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent('You can now use Riyeser Invoices')}&body=${encodeURIComponent(body)}`, '_blank');
     setEmail(''); setName(''); toast('Invited');
   });
@@ -104,7 +104,7 @@ export default function UsersSettings() {
         <p className="muted small" style={{ margin: 0 }}>{ROLES[role].about}.</p>
         {full && role !== 'accountant' && <div className="notice warn"><Icon name="info" /><span>{p.plan === 'individual' ? 'Individual is for 1 user. Change to Team (US$20/month, up to 5 users) to add people.' : `All ${limit} users are used. Add one to the plan (US$5/month) first.`}</span></div>}
         <div className="row"><button type="button" className="btn pri" disabled={busy || !/^\S+@\S+\.\S+$/.test(email) || (full && role !== 'accountant')} onClick={invite}><Icon name="send" />Invite</button>
-          <span className="muted small">They sign in at riyeser.com/invoices with this email (or make a free account with it) and join.</span></div>
+          <span className="muted small">They log in at riyeser.com/invoices with this email (or make a free account with it) and join.</span></div>
       </div>}
       {!owner && <p className="muted small">Only the owner can add people or change the plan.</p>}
     </>

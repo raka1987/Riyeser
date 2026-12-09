@@ -1,4 +1,4 @@
-// Riyeser Invoices - Settings -> Online access: sign in with the Riyeser account, pick the business, and keep this
+// Riyeser Invoices - Settings -> Online access: log in with the Riyeser account, pick the business, and keep this
 // PC in step with riyeser.com/invoices (web and phone).
 import { useEffect, useState } from 'react';
 import Icon from './icons.jsx';
@@ -13,7 +13,7 @@ export default function OnlineSettings() {
   const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [code, setCode] = useState('');
   const [list, setList] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [want, setWant] = useState(false);   // the PC: switched on here but not signed in yet
+  const [want, setWant] = useState(false);   // the PC: switched on here but not logged in yet
   const refresh = () => api('online').then(setSt).catch(() => {});
   useEffect(() => { refresh(); const t = setInterval(refresh, 5000); return () => clearInterval(t); }, []);
   const run = async (fn) => { setBusy(true); try { await fn(); } catch (e) { toast(e.message, 'bad'); } setBusy(false); };
@@ -28,7 +28,7 @@ export default function OnlineSettings() {
           setWant(false);
           run(async () => { if (st.on) await api('online/off', { method: 'POST' }); setSt(await api('online/signout', { method: 'POST' })); });
         }} />
-      <span><b>Use Riyeser Invoices online (web and phone)</b><br /><span className="muted small">Off: this PC works on its own, as it always has. On: sign in with your Riyeser account and this business is also at riyeser.com/invoices, on your phone or any browser.</span></span>
+      <span><b>Use Riyeser Invoices online (web and phone)</b><br /><span className="muted small">Off: this PC works on its own, as it always has. On: log in with your Riyeser account and this business is also at riyeser.com/invoices, on your phone or any browser.</span></span>
     </label>
   );
   if (!using) return <><h2 style={{ fontSize: 17 }}>Online access</h2>{toggle}</>;
@@ -40,25 +40,25 @@ export default function OnlineSettings() {
       {st.cloud ? <p className="muted" style={{ margin: 0 }}>You&apos;re using Riyeser Invoices online. It stays in step with Riyeser Invoices on the office PC.</p> : <p className="muted" style={{ margin: 0 }}>Keep this business in step with Riyeser online, so you can use it on your phone or any browser at <b>riyeser.com/invoices</b>. This PC stays the main copy and still works offline: changes wait and go when the internet is back.</p>}
 
       {!st.signedIn && !st.needCode && <div className="card pad" style={{ display: 'flex', flexDirection: 'column', gap: 12, boxShadow: 'none' }}>
-        <b>Sign in with your Riyeser account</b>
+        <b>Log in with your Riyeser account</b>
         <div className="grid2">
           <Field label="Email"><Input type="email" value={email} onChange={setEmail} autoComplete="username" /></Field>
           <Field label="Password"><Input type="password" value={password} onChange={setPassword} autoComplete="current-password" /></Field>
         </div>
-        <div className="row"><button type="button" className="btn pri" disabled={busy || !email || !password} onClick={() => run(async () => { const r = await api('online/signin', { method: 'POST', body: { email, password } }); setPassword(''); setSt(r); })}>Sign in</button>
+        <div className="row"><button type="button" className="btn pri" disabled={busy || !email || !password} onClick={() => run(async () => { const r = await api('online/signin', { method: 'POST', body: { email, password } }); setPassword(''); setSt(r); })}>Log in</button>
           <a href="https://riyeser.com/link/" target="_blank" rel="noopener noreferrer" className="small">No account yet? Make one free</a></div>
-        <p className="muted small" style={{ margin: 0 }}>Your password isn&apos;t kept on this PC; only the sign-in is remembered, so it stays signed in.</p>
+        <p className="muted small" style={{ margin: 0 }}>Your password isn&apos;t kept on this PC; only the log-in is remembered, so it stays logged in.</p>
       </div>}
 
       {st.needCode && <div className="card pad" style={{ display: 'flex', flexDirection: 'column', gap: 12, boxShadow: 'none' }}>
-        <b>Two-step sign-in</b>
+        <b>Two-step log-in</b>
         <Field label="The 6-digit code from your authenticator app"><Input value={code} onChange={setCode} inputMode="numeric" autoFocus /></Field>
         <div className="row"><button type="button" className="btn pri" disabled={busy || code.replace(/\D/g, '').length < 6} onClick={() => run(async () => { setSt(await api('online/code', { method: 'POST', body: { code } })); setCode(''); })}>Continue</button></div>
       </div>}
 
       {st.signedIn && <>
-        <div className="row"><span>Signed in as <b>{st.email}</b></span><span className="spacer" />
-          <button type="button" className="btn sm" onClick={() => run(async () => setSt(await api('online/signout', { method: 'POST' })))}>Sign out</button></div>
+        <div className="row"><span>Logged in as <b>{st.email}</b></span><span className="spacer" />
+          <button type="button" className="btn sm" onClick={() => run(async () => setSt(await api('online/signout', { method: 'POST' })))}>Log out</button></div>
 
         {!st.on && <div className="card pad" style={{ display: 'flex', flexDirection: 'column', gap: 10, boxShadow: 'none' }}>
           <b>Which business is this?</b>
@@ -82,8 +82,8 @@ export default function OnlineSettings() {
             {st.cloud ? <button type="button" className="btn" onClick={() => run(async () => setSt(await api('online/leave', { method: 'POST' })))}>Switch business</button>
               : <button type="button" className="btn danger" onClick={() => run(async () => setSt(await api('online/off', { method: 'POST' })))}>Stop syncing</button>}
           </div>
-          {st.cloud ? <p className="muted small" style={{ margin: 0 }}>This browser keeps a copy so it opens quickly and works for a while without signal; changes go up when you&apos;re back online. Signing out removes the copy.</p>
-            : <p className="muted small" style={{ margin: 0 }}>On your phone: open riyeser.com/invoices, sign in, then Share → Add to Home Screen (iPhone) or ⋮ → Install app (Android).</p>}
+          {st.cloud ? <p className="muted small" style={{ margin: 0 }}>This browser keeps a copy so it opens quickly and works for a while without signal; changes go up when you&apos;re back online. Logging out removes the copy.</p>
+            : <p className="muted small" style={{ margin: 0 }}>On your phone: open riyeser.com/invoices, log in, then Share → Add to Home Screen (iPhone) or ⋮ → Install app (Android).</p>}
         </div>}
 
         {st.cloud && st.on && <label className="card pad" style={{ display: 'flex', gap: 12, alignItems: 'flex-start', boxShadow: 'none', cursor: 'pointer' }}>
