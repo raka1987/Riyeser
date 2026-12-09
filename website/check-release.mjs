@@ -23,7 +23,7 @@ if (!existsSync(ROOT)) { console.error(`No build at ${ROOT}: run node website/bu
 
 // 1. Routes riyeser.com must have (a website-only build leaves out /hq/ and /link/: signing in would break).
 const ROUTES = {
-  '/': ['index.html', 'terms.html', 'sitemap.xml', 'robots.txt', '404.html', 'book/index.html', 'status/index.html', 'sign/index.html', 'widget/book.js'],
+  '/': ['index.html', 'terms.html', 'sitemap.xml', 'robots.txt', '404.html', 'status/index.html'],
   '/hq/': ['hq/index.html', 'hq/hq.js', 'hq/hq.css'],
   '/link/': ['link/index.html', 'link/team.js', 'link/config.js'],
   '/team/': ['team/index.html', 'team/team.js', 'team/config.js'],

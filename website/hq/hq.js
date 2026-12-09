@@ -42,8 +42,12 @@
   const roleName = (r) => ROLE_NAMES[r] || (r && String(r).startsWith('c_') ? 'Custom role' : r);
   // The paid programs A to Z (as everywhere else). 'calls' is Riyeser Link Chat (chat only for now; calls and Link Office are off, 3 Dec 2026).
   // Riyeser Estimate ('estimate'): shares the Pro Tools plan's 30-day trial (businesses from before 3 Dec 2026 keep its first-use trial).
-  const MODULES = [['basic', 'Accounting Basics'], ['plus', 'Accounting Plus'], ['bookings', 'Bookings'], ['calls', 'Riyeser Link Chat'], ['payroll', 'Payroll'], ['pos', 'POS'], ['as_built', 'As Built'], ['estimate', 'Riyeser Estimate']];
-  const modName = (m) => (MODULES.find((x) => x[0] === m) || [m, m])[1];
+  // Owner, 9 Dec 2026: "delete all other apps besides Invoices and POS, I am going to rebuild each one". Only these two
+  // are listed; RETIRED keeps the old programs' names so a customer's history still reads properly.
+  const MODULES = [['invoices', 'Invoices'], ['pos', 'POS']];
+  const RETIRED = { basic: 'Accounting Basics (retired)', plus: 'Accounting Plus (retired)', bookings: 'Bookings (retired)', calls: 'Riyeser Link Chat (retired)',
+    payroll: 'Payroll (retired)', as_built: 'As Built (retired)', estimate: 'Riyeser Estimate (retired)' };
+  const modName = (m) => (MODULES.find((x) => x[0] === m) || [m, RETIRED[m] || (/^pro_/.test(m) ? 'Pro Tools (retired)' : m)])[1];
   // Prices: US dollars a month per business (the same as riyeser_price() in team-chat.sql and website/prices.mjs).
   // Pricing v4: two plans. Any program of a plan brings the plan: Pro Tools (list 29, founding 15) and Business Suite
   // (list 49, founding 25); 5 users included in each plan, then US$5 a user; POS 2 registers included, US$15 a register after.
@@ -76,9 +80,7 @@
     : v.status === 'cancelled' ? (v.active ? `<span class="pill warn">Cancelled · works to ${day(v.paid_until)}</span>` : '<span class="pill bad">Cancelled</span>')
     : v.status === 'closed' ? '<span class="pill bad">Business closed</span>' : '<span class="pill bad">Ended</span>');
   // Which program each installer is (older file names included).
-  const PRODUCT = [[/Central/i, 'Riyeser Central'], [/AccountingBasics/i, 'Accounting Basics'], [/Accounting(Plus)?-Setup|AccountingPlus/i, 'Accounting Plus'],
-    [/POS/i, 'POS'], [/Invoices/i, 'Invoices'], [/Bookings/i, 'Bookings'], [/Payroll/i, 'Payroll'], [/DeskAssistant|Documents-Setup/i, 'Riyeser Documents'],
-    [/PDF/i, 'PDF Plus'], [/Services|AsBuilt/i, 'As Built']];
+  const PRODUCT = [[/POS/i, 'POS'], [/Invoices/i, 'Invoices']];
   const productOf = (asset) => (PRODUCT.find(([re]) => re.test(asset)) || [null, 'Other'])[1];
   const plain = (e) => { const m = (e && (e.message || e.msg || e.error_description)) || String(e);
     if (/Invalid login/i.test(m)) return 'That email or password isn\'t right.';
@@ -143,7 +145,7 @@
   // central/remote-fix.js), the programs it can repair, and what each request is called.
   const RFIX = { recheck_licence: 'Check the licence again', check_updates: 'Check for updates', repair_program: 'Repair a program',
     send_diagnostics: 'Send a fresh diagnostic report', restart_sync: 'Restart the online sync' };
-  const RFIX_PROGRAMS = ['accounting-basics', 'accounting', 'invoices', 'pos', 'bookings', 'payroll', 'estimate', 'team', 'linkoffice', 'pdf', 'desk', 'services'];
+  const RFIX_PROGRAMS = ['invoices', 'pos'];
   const RFIX_STATUS = { waiting: ['Waiting for the customer', 'warn'], allowed: ['Allowed, running', 'blue'], declined: ['Not allowed', ''], cancelled: ['Cancelled', ''],
     expired: ['Expired (no answer)', ''], done: ['Done', 'ok'], failed: ['Didn\'t work', 'bad'] };
   const rfixLabel = (act, prog) => (act === 'repair_program' ? `Repair ${APP_NAME[prog] || prog}` : RFIX[act] || act);
@@ -217,14 +219,13 @@
   const TSTAT = { new: ['New', 'warn'], investigating: ['Investigating', 'blue'], waiting_us: ['In progress', 'violet'], waiting_customer: ['Waiting on customer', ''], done: ['Resolved', 'ok'] };
   const TSTAT_ORDER = ['new', 'investigating', 'waiting_us', 'waiting_customer', 'done'];
   // The products a ticket can be about (support_products() in team-chat.sql), with an icon for the inbox.
-  const PRODUCTS = [['central', 'Riyeser Central', '🏠'], ['accounting', 'Accounting', '📒'], ['invoices', 'Invoices', '🧾'], ['pos', 'POS', '🛒'], ['bookings', 'Bookings', '📅'],
-    ['payroll', 'Payroll', '🕒'], ['link', 'Riyeser Link Chat', '💬'], ['linkoffice', 'Link Office', '☎️'], ['pdf', 'Riyeser PDF Plus', '📕'], ['desk', 'Riyeser Documents', '🗂'],
-    ['website', 'riyeser.com', '🌐'], ['other', 'Something else', '❔']];
-  const prodName = (p) => (PRODUCTS.find((x) => x[0] === p) || [p, p ? 'Something else' : 'Not set'])[1];
+  const PRODUCTS = [['invoices', 'Invoices', '🧾'], ['pos', 'POS', '🛒'], ['website', 'riyeser.com', '🌐'], ['other', 'Something else', '❔']];
+  const OLD_PRODUCTS = { central: 'Riyeser Central', accounting: 'Accounting', bookings: 'Bookings', payroll: 'Payroll', link: 'Riyeser Link Chat', linkoffice: 'Link Office',
+    pdf: 'Riyeser PDF Plus', desk: 'Riyeser Documents' };   // retired: older tickets still show their name
+  const prodName = (p) => (PRODUCTS.find((x) => x[0] === p) || [p, OLD_PRODUCTS[p] ? `${OLD_PRODUCTS[p]} (retired)` : p ? 'Something else' : 'Not set'])[1];
   const prodIcon = (p) => (PRODUCTS.find((x) => x[0] === p) || [0, 0, '🎧'])[2];
   // Program ids in devices.programs (from Riyeser Central) for each product.
-  const PRODUCT_APPS = { central: ['central'], accounting: ['accounting', 'accounting-basics'], invoices: ['invoices'], pos: ['pos'], bookings: ['bookings'], payroll: ['payroll'],
-    link: ['team'], linkoffice: ['linkoffice'], pdf: ['pdf'], desk: ['desk'] };
+  const PRODUCT_APPS = { invoices: ['invoices'], pos: ['pos'] };
   const APP_NAMES = { central: 'Central', accounting: 'Accounting Plus', 'accounting-basics': 'Accounting Basics', invoices: 'Invoices', pos: 'POS', bookings: 'Bookings', payroll: 'Payroll',
     team: 'Riyeser Link Chat', linkoffice: 'Link Office', pdf: 'PDF Plus', desk: 'Documents', services: 'As Built', estimate: 'Estimate' };
   // "3:00 pm Fri" (this week) or "3:00 pm Fri 5 Dec"
