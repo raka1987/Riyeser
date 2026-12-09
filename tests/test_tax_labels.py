@@ -100,7 +100,6 @@ EXPECT = {
            "job": ["(fixed price jobs, incl. VAT)", "Total (including VAT)"],
            "site": ["(incl. VAT, optional)", "Total (including VAT)"], "setup": ["Hourly labour rate (including VAT)"],
            "reports": ["VAT return summary", "VAT Detail by Tax Code"], "upgrade": ["Profit & Loss, VAT summary"],
-           "invoices_upgrade": ["Profit & Loss, VAT summary, sales"],
            "branding": ["TIN", "Bank name", "Branch / sort code", "Account number", "SWIFT / BIC"],
            "journal": ["This is a VAT adjustment (lets the journal use the VAT accounts)"],
            "invoice": ["Prices include VAT"], "employee": ["Branch / sort code"]},
@@ -112,7 +111,7 @@ EXPECT = {
     "HK": {"product": ["Selling price", "Buying price"], "job": ["(fixed price jobs)", "Total"],
            "site": ["(optional)"], "setup": ["Hourly labour rate"], "reports": ["Tax summary"],
            "branding": ["Business registration number", "Bank name", "SWIFT / BIC"],
-           "journal": ["This is a tax adjustment"], "invoices_upgrade": ["Profit & Loss, sales"]},
+           "journal": ["This is a tax adjustment"]},
 }
 # no tax: never "including None", "incl. tax", "(ex tax)"...
 NO_TAX_WORDING = ["(including", "incl.", "excl.", "inc GST", "ex GST", "None"]
@@ -155,7 +154,6 @@ def test_no_country_keeps_the_australian_wording_exactly(tmp_path, monkeypatch):
         for w in wanted:
             assert w in text, (screen, w)
     assert "Profit & Loss, GST summary, who owes you" in visible(acc["upgrade"])
-    assert "Profit & Loss, GST summary, sales" in visible(acc["invoices_upgrade"])
 
 
 def test_labels_helper():

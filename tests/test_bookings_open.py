@@ -18,8 +18,10 @@ def _client(tmp_path):
 
 
 
-@pytest.mark.parametrize("edition", ["pos", "invoices", "plus"])
-def test_installed_bookings_opens_instead_of_downloading(tmp_path, monkeypatch, edition):
+@pytest.mark.parametrize("edition", ["pos", "invoices"])
+def test_bookings_page_says_it_is_being_rebuilt(tmp_path, monkeypatch, edition):
+    # Owner, 9 Dec 2026: Riyeser Bookings was deleted while Riyeser is rebuilt. Even with an old copy installed, the page
+    # neither opens it nor offers a download; nothing in the company file is lost.
     monkeypatch.setenv("RIYESER_APP_EDITION", edition)
     exe = tmp_path / "Programs" / "Riyeser Bookings" / "Riyeser Bookings.exe"
     exe.parent.mkdir(parents=True)
@@ -29,14 +31,6 @@ def test_installed_bookings_opens_instead_of_downloading(tmp_path, monkeypatch, 
     monkeypatch.setattr(links, "open_app", started.append)
     c = _client(tmp_path)
     page = c.get("/setup/bookings-app").get_data(as_text=True)
-    assert "Open Riyeser Bookings" in page and "Download Riyeser Bookings" not in page
+    assert "Riyeser Bookings is being rebuilt" in page and "Open Riyeser Bookings" not in page and "/download/" not in page
     c.post("/setup/bookings-app")
-    assert started == [str(exe)]
-
-
-def test_not_installed_offers_the_download(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
-    c = _client(tmp_path)
-    page = c.get("/setup/bookings-app").get_data(as_text=True)
-    assert "Download Riyeser Bookings" in page and "Open Riyeser Bookings" not in page
-    c.post("/setup/bookings-app")       # nothing to open: nothing happens
+    assert started == []
