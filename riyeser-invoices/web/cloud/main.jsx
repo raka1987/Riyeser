@@ -20,7 +20,8 @@ function Shell({ children, onSubmit }) {
 
 function Gate() {
   const [stage, setStage] = useState(() => (!backend.online.signedIn() ? 'signin' : backend.ws ? 'opening' : 'pick'));
-  const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [code, setCode] = useState('');
+  useEffect(() => { backend.forgetIfSignedOut().catch(() => {}); }, []);   // the browser was closed: no business copy left behind
+  const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [remember, setRemember] = useState(false); const [code, setCode] = useState('');
   const [list, setList] = useState(null); const [bizName, setBizName] = useState(''); const [yourName, setYourName] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const run = async (fn) => { setBusy(true); setErr(''); try { await fn(); } catch (e) { setErr(e.message); } setBusy(false); };
   useEffect(() => backend.onChange(() => { if (!backend.online.signedIn()) setStage('signin'); else if (!backend.ws) { setList(null); setStage('pick'); } }), []);
@@ -83,12 +84,14 @@ function Gate() {
     <button type="button" className="linkbtn small" onClick={() => run(async () => { await backend.signOut(); setStage('signin'); })}>Sign out</button>
   </Shell>;
   return <Shell onSubmit={() => { if (!busy && email && password) run(async () => {
-    const r = await backend.request('online/signin', { method: 'POST', body: { email, password } }); setPassword('');
+    const r = await backend.request('online/signin', { method: 'POST', body: { email, password, remember } }); setPassword('');
     setStage(r.needCode ? 'code' : 'pick');
   }); }}>
-    <p className="muted">Sign in with your Riyeser account: the same one as Riyeser Central and Link.</p>
+    <p className="muted">Sign in with your Riyeser account: the same one as riyeser.com.</p>
     <label className="field"><span>Email</span><input className="in" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
     <label className="field"><span>Password</span><input className="in" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+    <label className="check"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> <span>Keep me signed in on this device for 30 days</span></label>
+    <p className="muted small">Leave this off on a shared computer: you&apos;ll be signed out when the browser closes.</p>
     {err && <div className="notice warn">{err}</div>}
     <button type="submit" className="btn pri" disabled={busy || !email || !password}>{busy ? 'Signing in…' : 'Sign in'}</button>
     <p className="muted small">No account? <button type="button" className="linkbtn small" onClick={() => setStage('signup')}>Make one free</button></p>
