@@ -2,8 +2,8 @@ name: Publish Riyeser release
 
 # One button for a new public release of the Riyeser Windows programs:
 #   Actions → "Publish Riyeser release" → Run workflow
-# Builds Riyeser Central, Riyeser Documents (formerly Riyeser Desk Assistant), Riyeser PDF, As Built, Riyeser Link (formerly Riyeser Team) and Riyeser Link Office (branch module/desk-assistant) and Riyeser Accounting Basics and Plus
-# and Riyeser POS (main) and Riyeser Payroll (branch module/payroll) on Windows, installs each one to check it, then publishes a GitHub Release whose files keep the same names
+# Builds Riyeser POS and Riyeser Invoices (main) on Windows - the only programs since 9 Dec 2026 (owner: "delete all other
+# apps besides invoice and pos") - installs each one to check it, then publishes a GitHub Release whose files keep the same names
 # every time, so the website's Download buttons (…/releases/latest/download/<name>) always give the newest version.
 #
 # Where the release goes (docs/GOING-PRIVATE.md):
@@ -20,10 +20,6 @@ on:
         description: "What's new (optional, shown on the release page)"
         required: false
         default: ""
-      desktop_ref:
-        description: "Branch or commit for Central, Documents, PDF, As Built, Link and Link Office"
-        required: false
-        default: module/desk-assistant
       also_code_repo:
         description: "Also publish to this code repository (for older Riyeser Central installs; ignored when the ALSO_CODE_REPO variable is false)"
         type: boolean
@@ -92,79 +88,8 @@ jobs:
             echo "Couldn't fetch the licence public key (HTTP $code). Try again."; exit 1
           fi
 
-  desktop:
-    name: Central, Documents, PDF, As Built, Link, Link Office
-    runs-on: windows-latest
-    timeout-minutes: 45
-    needs: [licence-key, downloads-repo]
-    # The licence public key, built into the program (empty until licence signing is switched on)
-    env: { RIYESER_LICENCE_PUBLIC_KEY: "${{ needs.licence-key.outputs.key }}" }
-    defaults: { run: { working-directory: desktop } }
-    steps:
-      - uses: actions/checkout@v4
-        with: { ref: "${{ inputs.desktop_ref || 'module/desk-assistant' }}" }
-      - uses: actions/setup-node@v4
-        with: { node-version: "22" }
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - name: Install
-        run: |
-          npm ci
-          python -m pip install --quiet pillow
-      - name: Unit tests
-        run: npm test
-      - name: Build installers
-        run: node scripts/package-win.js
-      - name: Install each one and check it is registered
-        shell: pwsh
-        run: |
-          $apps = @(
-            @{ id = "central"; src = "dist-central\RiyeserCentral-Setup-*.exe";        out = "RiyeserCentral-Setup.exe";        name = "Riy*ser Central*" },
-            # Riyeser Documents (formerly Riyeser Desk Assistant): its build leaves a RiyeserDeskAssistant-Setup copy, and Windows
-            # lists it as "Riyeser Documents" (an older build as "Riyeser Desk Assistant"): "Riyeser D*" matches either.
-            @{ id = "desk"; src = "dist\RiyeserDeskAssistant-Setup-*.exe";        out = "RiyeserDeskAssistant-Setup.exe"; name = "Riyeser D*" },
-            @{ id = "pdf"; src = "dist-pdf\RiyeserPDF-Setup-*.exe";              out = "RiyeserPDF-Setup.exe";            name = "Riyeser PDF*" },
-            @{ id = "services"; src = "dist-services\RiyeserServices-Setup-*.exe";    out = "RiyeserServices-Setup.exe";       name = "As Built*" },
-            # Riyeser Link Chat (formerly Riyeser Link, and before that Riyeser Team): the same app and release file, so installed
-            # copies update in place. Windows lists it as "Riyeser Link Chat <version>" since #59 ("Riyeser Link Office" is separate).
-            @{ id = "team"; src = "dist-team\RiyeserTeam-Setup-*.exe";            out = "RiyeserTeam-Setup.exe";           name = "Riyeser Link Chat*" },
-            # Riyeser Link Office installs for the whole PC (HKLM), so its installer can add its Windows Firewall rule.
-            @{ id = "linkoffice"; src = "dist-linkoffice\RiyeserLinkOffice-Setup-*.exe"; out = "RiyeserLinkOffice-Setup.exe"; name = "Riyeser Link Office*"; machine = $true })
-          New-Item -ItemType Directory -Force -Path release | Out-Null
-          $versions = @(); $ids = [ordered]@{}
-          foreach ($a in $apps) {
-            $setup = Get-ChildItem $a.src | Select-Object -First 1
-            if (-not $setup) { throw "Missing installer: $($a.src)" }
-            Start-Process -FilePath $setup.FullName -ArgumentList "/S" -Wait
-            $hive = if ($a.machine) { "HKLM" } else { "HKCU" }
-            # The installer can hand over to a second copy of itself and return before Windows lists the program,
-            # so look for up to a minute before calling it a failure (one release, 4 Dec 2026, failed on As Built this way).
-            $entry = $null
-            for ($i = 0; $i -lt 30 -and -not $entry; $i++) {
-              $entry = Get-ItemProperty "$($hive):\Software\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue | Where-Object DisplayName -like $a.name
-              if (-not $entry) { Start-Sleep -Seconds 2 }
-            }
-            if (-not $entry) { throw "Not installed: $($a.name)" }
-            Write-Host "OK:" $entry.DisplayName
-            $versions += "$($entry.DisplayName)"
-            $v = if ($entry.DisplayVersion) { $entry.DisplayVersion } else { ($entry.DisplayName -replace '^.*?(\d+(\.\d+)+)\s*$', '$1') }
-            $ids[$a.id] = "$v"
-            Copy-Item $setup.FullName (Join-Path release $a.out)
-          }
-          # M3: Riyeser Link's installer under its new name too (the same file; RiyeserTeam-Setup.exe stays for old links and Centrals).
-          Copy-Item (Join-Path release "RiyeserTeam-Setup.exe") (Join-Path release "RiyeserLink-Setup.exe")
-          # Riyeser Documents' installer under its new name too (the same file; RiyeserDeskAssistant-Setup.exe stays for
-          # old download links and older Centrals). versions.json keeps the id "desk", which every Central looks for.
-          Copy-Item (Join-Path release "RiyeserDeskAssistant-Setup.exe") (Join-Path release "RiyeserDocuments-Setup.exe")
-          $versions | Set-Content release\versions-desktop.txt
-          # versions.json: each program's version by its id. Riyeser Central (1.7 and later) reads it first, so older
-          # Centrals still find "team" (now listed as Riyeser Link) and offer the update.
-          $ids | ConvertTo-Json | Set-Content release\versions.json
-      - uses: actions/upload-artifact@v4
-        with: { name: desktop, path: desktop/release/*, if-no-files-found: error }
-
   accounting:
-    name: Accounting Basics, Accounting Plus, POS, Invoices, Bookings and Estimate
+    name: POS and Invoices
     runs-on: windows-latest
     timeout-minutes: 45
     needs: [licence-key, downloads-repo]
@@ -176,151 +101,43 @@ jobs:
         with: { ref: main }
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - name: Build the three apps and their installers
+      - name: Build the two apps and their installers
         shell: pwsh
         run: |
           pip install . pyinstaller
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
           $ver = (Select-String -Path pyproject.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
-          foreach ($ed in "basics", "plus", "pos", "invoices", "bookings", "estimate") {
+          foreach ($ed in "pos", "invoices") {
             python packaging/build_desktop.py --edition $ed
             if ($LASTEXITCODE -ne 0) { throw "$ed build failed" }
             & $iscc "/DEdition=$ed" "/DAppVersion=$ver" packaging\installer.iss
             if ($LASTEXITCODE -ne 0) { throw "$ed installer build failed" }
           }
-      - name: Install each one to check it, and that each replaces the other
+      - name: Install each one and check it is registered
         shell: pwsh
         run: |
+          # Owner, 9 Dec 2026: only Riyeser POS and Riyeser Invoices are built; every other program was deleted.
           New-Item -ItemType Directory -Force -Path release | Out-Null
-          function Installed { @((Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object DisplayName -like "Riyeser Accounting*").DisplayName) }
-          foreach ($app in @(@{ ed = "Basics"; file = "RiyeserAccountingBasics-Setup" }, @{ ed = "Plus"; file = "RiyeserAccountingPlus-Setup" })) {
+          foreach ($app in @(@{ name = "Riyeser POS"; file = "RiyeserPOS-Setup"; v = "pos" }, @{ name = "Riyeser Invoices"; file = "RiyeserInvoices-Setup"; v = "invoices" })) {
             $setup = Get-ChildItem "dist\$($app.file)-*.exe" | Select-Object -First 1
             Start-Process $setup.FullName -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait
-            $now = @(Installed)
-            if ($now.Count -ne 1 -or $now[0] -notlike "Riyeser Accounting $($app.ed) *") { throw "Expected only Riyeser Accounting $($app.ed), found: $now" }
+            $now = @((Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object DisplayName -like "$($app.name)*").DisplayName)
+            if ($now.Count -ne 1) { throw "$($app.name) is not listed in Installed apps" }
             Write-Host "OK:" $now[0]
             Copy-Item $setup.FullName "release\$($app.file).exe"
-            "$($now[0])" | Set-Content "release\versions-accounting-$($app.ed.ToLower()).txt"
+            "$($now[0])" | Set-Content "release\versions-$($app.v).txt"
           }
-          # Riyeser POS installs next to Accounting (Plus stays installed).
-          $setup = Get-ChildItem "dist\RiyeserPOS-Setup-*.exe" | Select-Object -First 1
-          Start-Process $setup.FullName -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait
-          $pos = @((Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object DisplayName -like "Riyeser POS*").DisplayName)
-          if ($pos.Count -ne 1) { throw "Riyeser POS is not listed in Installed apps" }
-          $now = @(Installed)
-          if ($now.Count -ne 1 -or $now[0] -notlike "Riyeser Accounting Plus *") { throw "Installing POS should leave Accounting Plus installed, found: $now" }
-          Write-Host "OK:" $pos[0]
-          Copy-Item $setup.FullName "release\RiyeserPOS-Setup.exe"
-          "$($pos[0])" | Set-Content "release\versions-pos.txt"
-          # Riyeser Invoices (free) installs next to Accounting and POS too.
-          $setup = Get-ChildItem "dist\RiyeserInvoices-Setup-*.exe" | Select-Object -First 1
-          Start-Process $setup.FullName -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait
-          $inv = @((Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object DisplayName -like "Riyeser Invoices*").DisplayName)
-          if ($inv.Count -ne 1) { throw "Riyeser Invoices is not listed in Installed apps" }
-          if (@(Installed).Count -ne 1) { throw "Installing Invoices changed Accounting" }
-          Write-Host "OK:" $inv[0]
-          Copy-Item $setup.FullName "release\RiyeserInvoices-Setup.exe"
-          "$($inv[0])" | Set-Content "release\versions-invoices.txt"
-          # Riyeser Bookings installs next to them all too.
-          $setup = Get-ChildItem "dist\RiyeserBookings-Setup-*.exe" | Select-Object -First 1
-          Start-Process $setup.FullName -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait
-          $bk = @((Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object DisplayName -like "Riyeser Bookings*").DisplayName)
-          if ($bk.Count -ne 1) { throw "Riyeser Bookings is not listed in Installed apps" }
-          if (@(Installed).Count -ne 1) { throw "Installing Bookings changed Accounting" }
-          Write-Host "OK:" $bk[0]
-          Copy-Item $setup.FullName "release\RiyeserBookings-Setup.exe"
-          "$($bk[0])" | Set-Content "release\versions-bookings.txt"
-          # Riyeser Estimate (measure jobs and quote them) installs next to them all too.
-          $setup = Get-ChildItem "dist\RiyeserEstimate-Setup-*.exe" | Select-Object -First 1
-          Start-Process $setup.FullName -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait
-          $es = @((Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object DisplayName -like "Riyeser Estimate*").DisplayName)
-          if ($es.Count -ne 1) { throw "Riyeser Estimate is not listed in Installed apps" }
-          if (-not (Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object DisplayName -like "Riyeser Bookings*")) { throw "Installing Estimate removed Riyeser Bookings" }
-          if (@(Installed).Count -ne 1) { throw "Installing Estimate changed Accounting" }
-          Write-Host "OK:" $es[0]
-          Copy-Item $setup.FullName "release\RiyeserEstimate-Setup.exe"
-          "$($es[0])" | Set-Content "release\versions-estimate.txt"
-          # Older Riyeser Central (1.3.6 and before) and old links download RiyeserAccounting-Setup.exe: give them Plus.
-          Copy-Item release\RiyeserAccountingPlus-Setup.exe release\RiyeserAccounting-Setup.exe
       - uses: actions/upload-artifact@v4
         with: { name: accounting, path: release/*, if-no-files-found: error }
 
-  payroll:
-    name: Payroll
-    runs-on: windows-latest
-    timeout-minutes: 45
-    needs: [licence-key, downloads-repo]
-    # The licence public key, built into the program (empty until licence signing is switched on)
-    env: { RIYESER_LICENCE_PUBLIC_KEY: "${{ needs.licence-key.outputs.key }}" }
-    steps:
-      - uses: actions/checkout@v4
-        with: { ref: module/payroll }
-      - uses: actions/setup-node@v4
-        with: { node-version: "22" }
-      - name: Install and test
-        run: |
-          npm ci
-          npm test
-      - name: Build installer
-        working-directory: desktop
-        run: |
-          npm ci
-          npm run build
-      - name: Install it and check it is registered and starts
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force release | Out-Null
-          $setup = Get-ChildItem desktop\dist\RiyeserPayroll-Setup-*.exe | Select-Object -First 1
-          if (-not $setup) { throw "No Payroll installer was built" }
-          Start-Process -FilePath $setup.FullName -ArgumentList "/S" -Wait
-          $entry = Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*, HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* -ErrorAction SilentlyContinue | Where-Object DisplayName -like "Riyeser Payroll*" | Select-Object -First 1
-          if (-not $entry) { throw "Riyeser Payroll is not listed in Installed apps" }
-          Write-Host "OK:" $entry.DisplayName "installed in" $entry.InstallLocation
-          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs", "$env:ProgramFiles" -Recurse -Filter "Riyeser Payroll.exe" -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
-          if (-not $exe) { throw "Riyeser Payroll.exe not found after installing" }
-          Write-Host "Program:" $exe
-          if ($exe -notlike "$env:LOCALAPPDATA\Programs\*") { throw "Riyeser Payroll installed outside the user's Programs folder: $exe" }
-          $p = Start-Process -FilePath $exe -PassThru
-          $ok = $false
-          for ($i = 0; $i -lt 40; $i++) { Start-Sleep 2; try { $r = Invoke-RestMethod http://127.0.0.1:37421/api/public/setup; if ($r) { $ok = $true; break } } catch {} }
-          Get-Process | Where-Object { $_.Path -like "*riyeser-payroll*" } | Stop-Process -Force -ErrorAction SilentlyContinue
-          if (-not $ok) { throw "Riyeser Payroll did not start" }
-          $v = if ($entry.DisplayVersion) { "Riyeser Payroll $($entry.DisplayVersion)" } else { $entry.DisplayName }
-          $v | Set-Content release\versions-payroll.txt
-          Copy-Item $setup.FullName release\RiyeserPayroll-Setup.exe
-      - uses: actions/upload-artifact@v4
-        with: { name: payroll, path: release/*, if-no-files-found: error }
-
   publish:
     name: Publish release
-    needs: [desktop, accounting, payroll]
-    # Payroll is newest: if its build or check fails, the other programs are still published (Payroll joins next time).
-    if: ${{ !cancelled() && needs.desktop.result == 'success' && needs.accounting.result == 'success' }}
+    needs: [accounting]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with: { path: out, merge-multiple: true }
-      - name: Keep the previous installer of any program whose new build failed
-        env: { DL_TOKEN: "${{ secrets.DOWNLOADS_TOKEN }}", CODE_TOKEN: "${{ github.token }}" }
-        run: |
-          # Looks in the downloads repository first, then in this code repository (older releases are only here).
-          for f in RiyeserPayroll-Setup.exe; do
-            [ -f "out/$f" ] && continue
-            found=""
-            for spot in "$DOWNLOADS_REPO DL_TOKEN" "$GITHUB_REPOSITORY CODE_TOKEN"; do
-              set -- $spot; repo="$1"; export GH_TOKEN="${!2}"
-              for t in $(gh release list -R "$repo" -L 30 --json tagName -q '.[].tagName' 2>/dev/null); do
-                if gh release view "$t" -R "$repo" --json assets -q '.assets[].name' | grep -qx "$f"; then
-                  gh release download "$t" -R "$repo" -p "$f" -D out
-                  gh release view "$t" -R "$repo" --json body -q .body | grep -E "^- Riyeser Payroll " | sed 's/^- //' > out/versions-payroll.txt || true
-                  echo "Kept $f from $repo $t (its new build didn't pass)"; found=1; break
-                fi
-              done
-              [ -n "$found" ] && break
-            done
-            [ -n "$found" ] || echo "No earlier $f to keep"
-          done
       - name: Release notes
         env: { NOTES: "${{ inputs.notes }}" }
         run: |
@@ -331,7 +148,7 @@ jobs:
             echo "### In this release"
             cat out/versions-*.txt | sed 's/^/- /'
             echo
-            echo "**Installing:** run the file. If Windows shows \"Windows protected your PC\", click **More info → Run anyway**. Each program installs for your Windows user (no admin rights needed) and updates over the old version, keeping your data. Riyeser Link (formerly Riyeser Team) updates over Riyeser Team, keeping your sign-in and chats. Riyeser Documents (formerly Riyeser Desk Assistant) updates over Desk Assistant. Riyeser Link Office installs for the whole PC, so Windows asks for permission once (it adds a firewall rule so the office's desk phones can reach it)."
+            echo "**Installing:** run the file. If Windows shows \"Windows protected your PC\", click **More info → Run anyway**. Each program installs for your Windows user (no admin rights needed) and updates over the old version, keeping your data."
             echo
             echo "Every installer was built, installed and checked on Windows before publishing."
           } > notes.md
@@ -342,13 +159,9 @@ jobs:
       - name: Publish to the downloads repository (${{ env.DOWNLOADS_REPO }})
         env: { GH_TOKEN: "${{ secrets.DOWNLOADS_TOKEN }}" }
         run: |
-          # The same tag, title, notes and file names as the code repository's copy below. (Payroll's file may be
-          # missing if its job failed; the others were checked above.)
+          # The same tag, title, notes and file names as the code repository's copy below.
           files=()
-          for f in RiyeserCentral-Setup.exe RiyeserDocuments-Setup.exe RiyeserDeskAssistant-Setup.exe RiyeserPDF-Setup.exe \
-                   RiyeserServices-Setup.exe RiyeserTeam-Setup.exe RiyeserLink-Setup.exe RiyeserLinkOffice-Setup.exe versions.json \
-                   RiyeserAccountingBasics-Setup.exe RiyeserAccountingPlus-Setup.exe RiyeserAccounting-Setup.exe RiyeserPOS-Setup.exe \
-                   RiyeserInvoices-Setup.exe RiyeserBookings-Setup.exe RiyeserEstimate-Setup.exe RiyeserPayroll-Setup.exe; do
+          for f in RiyeserPOS-Setup.exe RiyeserInvoices-Setup.exe versions.json; do
             if [ -f "out/$f" ]; then files+=("out/$f"); else echo "Not in this release: $f"; fi
           done
           if gh release view "$TAG" -R "$DOWNLOADS_REPO" >/dev/null 2>&1; then
@@ -399,21 +212,7 @@ jobs:
           body_path: notes.md
           make_latest: "true"
           files: |
-            out/RiyeserCentral-Setup.exe
-            out/RiyeserDocuments-Setup.exe
-            out/RiyeserDeskAssistant-Setup.exe
-            out/RiyeserPDF-Setup.exe
-            out/RiyeserServices-Setup.exe
-            out/RiyeserTeam-Setup.exe
-            out/RiyeserLink-Setup.exe
-            out/RiyeserLinkOffice-Setup.exe
-            out/versions.json
-            out/RiyeserAccountingBasics-Setup.exe
-            out/RiyeserAccountingPlus-Setup.exe
-            out/RiyeserAccounting-Setup.exe
             out/RiyeserPOS-Setup.exe
             out/RiyeserInvoices-Setup.exe
-            out/RiyeserBookings-Setup.exe
-            out/RiyeserEstimate-Setup.exe
-            out/RiyeserPayroll-Setup.exe
-          fail_on_unmatched_files: false  # Payroll's file may be missing if its job failed; the others are checked above
+            out/versions.json
+          fail_on_unmatched_files: false  # versions.json isn't made any more

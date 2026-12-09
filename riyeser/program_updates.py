@@ -13,10 +13,10 @@ KEEP = "Your records stay: install over the top."
 
 def installer_url(product):
     """The newest installer of this program: …/releases/latest/download/RiyeserPOS-Setup.exe and so on."""
-    return f"{RELEASES}/{SETUP_FILES.get(product) or SETUP_FILES['enterprise']}"
+    return f"{RELEASES}/{SETUP_FILES.get(product) or SETUP_FILES['invoices']}"
 
 
 def view_for(name, version, product):
     """What Help → Updates shows."""
     return dict(name=name, version=version, title=f"{name} {version}", line=f"Version {version}",
-                download=installer_url(product), file=SETUP_FILES.get(product) or SETUP_FILES["enterprise"], keep=KEEP)
+                download=installer_url(product), file=SETUP_FILES.get(product) or SETUP_FILES["invoices"], keep=KEEP)

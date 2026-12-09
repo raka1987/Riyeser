@@ -1,4 +1,4 @@
-"""Help → Updates in every program built from this code (Accounting Basics and Plus, POS, Invoices, Bookings, Estimate).
+"""Help → Updates in every program built from this code (POS and Invoices; the other editions were deleted, 9 Dec 2026).
 Without Riyeser Central (owner, 9 Dec 2026): the installed version and "Download the latest", the program's own
 installer from the public downloads repository, and that installing over the top keeps the records."""
 import pytest
@@ -6,10 +6,7 @@ import pytest
 from riyeser import __version__, create_app, program_updates as pu
 from riyeser.db import init_db
 
-EDITIONS = {"pos": ("Riyeser POS", "RiyeserPOS-Setup.exe"), "plus": ("Riyeser Accounting Plus", "RiyeserAccountingPlus-Setup.exe"),
-            "basics": ("Riyeser Accounting Basics", "RiyeserAccountingBasics-Setup.exe"),
-            "invoices": ("Riyeser Invoices", "RiyeserInvoices-Setup.exe"),
-            "bookings": ("Riyeser Bookings", "RiyeserBookings-Setup.exe"), "estimate": ("Riyeser Estimate", "RiyeserEstimate-Setup.exe")}
+EDITIONS = {"pos": ("Riyeser POS", "RiyeserPOS-Setup.exe"), "invoices": ("Riyeser Invoices", "RiyeserInvoices-Setup.exe")}
 
 
 def client(tmp_path, monkeypatch, edition):
@@ -45,5 +42,6 @@ def test_no_update_dot_and_no_requests_to_central(tmp_path, monkeypatch):
 
 def test_installer_names_come_from_the_edition():
     assert pu.installer_url("pos").endswith("/releases/latest/download/RiyeserPOS-Setup.exe")
-    assert pu.installer_url("enterprise").endswith("/RiyeserAccountingPlus-Setup.exe")
-    assert pu.installer_url("unknown").endswith("/RiyeserAccountingPlus-Setup.exe")
+    assert pu.installer_url("invoices").endswith("/RiyeserInvoices-Setup.exe")
+    assert pu.installer_url("enterprise").endswith("/RiyeserInvoices-Setup.exe")   # a deleted edition: Invoices
+    assert pu.installer_url("unknown").endswith("/RiyeserInvoices-Setup.exe")
