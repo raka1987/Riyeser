@@ -17,6 +17,6 @@
 <td>{{ r.source or '' }}{% if r.pc %}<div class="muted small">{{ r.pc }}</div>{% endif %}</td>
 <td class="w"><span class="ot-st {{ r.status }}">{{ labels.get(r.status, r.status) }}</span></td>
 <td class="w">{{ r.ref or '' }}</td></tr>
-{% else %}<tr><td colspan="5" class="muted">{% if filtered %}Nothing matches these filters.{% elif sync.at %}Nothing recorded yet. A line is added here after each sync that does something.{% else %}Nothing yet. Once the sync PC is signed in with your Riyeser account, every sync shows here. <a href="{{ url_for('online.connect') }}">Connect your website</a>{% endif %}</td></tr>{% endfor %}
+{% else %}<tr><td colspan="5" class="muted">{% if filtered %}Nothing matches these filters.{% elif sync.at %}Nothing recorded yet. A line is added here after each sync that does something.{% else %}Nothing yet. Once the sync PC is logged in with your Riyeser account, every sync shows here. <a href="{{ url_for('online.connect') }}">Connect your website</a>{% endif %}</td></tr>{% endfor %}
 </tbody></table></div>
 {% endblock %}

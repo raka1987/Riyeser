@@ -156,7 +156,7 @@ def test_start_page_has_no_user_list_and_no_local_reset(tmp_path):
     page = c.get("/forgot").get_data(as_text=True)
     assert "Email me a code" in page and "I'm the business owner" in page
     assert "<select" not in page and "jo" not in re.sub(r"<[^>]+>", " ", page).split()
-    assert "Sign in with your Riyeser account in this program" in page  # not linked yet
+    assert "Log in with your Riyeser account in this program" in page  # not linked yet
     # the old "choose a user, type a password" post does nothing
     c.post("/forgot", data={"username": "admin", "password": "taken-over", "confirm": "taken-over"})
     assert not login(c, "admin", "taken-over") and login(app.test_client(), "admin", "admin-pass1")
@@ -327,7 +327,7 @@ def test_owner_resets_any_user_and_it_is_audited(tmp_path, owner_env):
     assert admin.get("/").status_code == 302  # the admin's session was signed out
     assert login(app.test_client(), "admin", "owner-set-1")
     a = audit_rows(app)
-    assert "admin: new password set by the business owner, signed in to Riyeser as owner@biz.test" in a[-1]["details"]
+    assert "admin: new password set by the business owner, logged in to Riyeser as owner@biz.test" in a[-1]["details"]
     # good once
     r = c.post("/forgot/owner/reset", data={"user": "main:2", "password": "owner-set-2", "confirm": "owner-set-2"})
     assert r.status_code == 401 and not login(app.test_client(), "jo", "owner-set-2")
@@ -368,7 +368,7 @@ def test_owner_with_two_step_must_type_the_code(tmp_path, owner_env):
     assert r.status_code == 200 and 'value="main:2"' in r.get_data(as_text=True)
     r = c.post("/forgot/owner/reset", data={"user": "main:2", "password": "jo-owner-1", "confirm": "jo-owner-1"})
     assert r.status_code == 302 and login(app.test_client(), "jo", "jo-owner-1")
-    assert "signed in to Riyeser as mfa@biz.test" in audit_rows(app)[-1]["details"]
+    assert "logged in to Riyeser as mfa@biz.test" in audit_rows(app)[-1]["details"]
 
 
 def test_two_step_code_tries_are_limited(tmp_path, owner_env):

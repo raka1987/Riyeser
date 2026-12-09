@@ -155,8 +155,8 @@ def blocked_message(user):
     from .edition import app_product
     name = {"basic": "Accounting Basics", "enterprise": "Accounting Plus", "pos": "Riyeser POS", "invoices": "Riyeser Invoices",
             "bookings": "Riyeser Bookings", "estimate": "Riyeser Estimate"}.get(app_product(), "this program")
-    return (f"{name} isn't ticked for {a['person']['name']} on riyeser.com/link (Management → People). "
-            "Ask the business owner or an admin to tick it, then sign in again.")
+    return (f"{name} isn't ticked for {a['person']['name']} on riyeser.com/account (Management → People). "
+            "Ask the business owner or an admin to tick it, then log in again.")
 
 
 def _raw(path):

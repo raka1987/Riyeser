@@ -16,7 +16,7 @@
       : { method: 'POST', cache: 'no-store', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
     catch { throw new Error('Riyeser Bookings couldn\'t reach this program. Close it and open it again.'); }
     let j = null; try { j = await r.json(); } catch { /* not JSON */ }
-    if (r.status === 401 || (r.redirected && /\/login/.test(r.url))) { location.href = '/login'; throw new Error('Sign in again.'); }
+    if (r.status === 401 || (r.redirected && /\/login/.test(r.url))) { location.href = '/login'; throw new Error('Log in again.'); }
     if (!r.ok || (j && j.error)) { const e = new Error((j && j.error && j.error.message) || 'Riyeser couldn\'t do that. Try again.'); e.code = j && j.error && j.error.code; throw e; }
     return j;
   }

@@ -1,5 +1,5 @@
 """The Bookings tab in POS and Invoices (Setup isn't needed): bookings sent here with Convert to Sale in Riyeser
-Bookings (riyeser.com/link/bookings), waiting to be opened, and the drafts opened from them. See booking_handoff.py."""
+Bookings (riyeser.com/account/bookings), waiting to be opened, and the drafts opened from them. See booking_handoff.py."""
 from flask import Blueprint, render_template, redirect, url_for, flash, g
 
 from .. import booking_handoff as bh

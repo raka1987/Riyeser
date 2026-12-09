@@ -14,7 +14,7 @@
   async function api(url, body) {
     const r = await fetch(url, { method: body === undefined ? 'GET' : 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' },
       body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin' });
-    let j = {}; try { j = await r.json(); } catch { j = { ok: false, error: 'The server didn\'t answer. Check you\'re signed in, then try again.' }; }
+    let j = {}; try { j = await r.json(); } catch { j = { ok: false, error: 'The server didn\'t answer. Check you\'re logged in, then try again.' }; }
     if (!r.ok || j.ok === false) throw new Error(j.error || 'Couldn\'t save that.');
     return j;
   }

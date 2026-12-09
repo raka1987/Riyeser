@@ -34,8 +34,8 @@ CODE_MINUTES, CODES_PER_HOUR, CODE_TRIES, TICKET_MINUTES = 15, 3, 5, 10
 SENT = ("If that matches a person with an email address, we've sent them a 6-digit code. It works once, for "
         "15 minutes. Check the inbox (and the junk folder).")
 WRONG_CODE = "That code isn't right, or it has expired. Check the newest email, or ask for a new code."
-NOT_LINKED = ("This PC isn't linked to your business on Riyeser yet. Sign in with your Riyeser account in this program "
-              "(on its sign-in screen) once, then try again.")
+NOT_LINKED = ("This PC isn't linked to your business on Riyeser yet. Log in with your Riyeser account in this program "
+              "(on its log-in screen) once, then try again.")
 
 # The tables that hold a business's records. A company file with none of them is still unused (a new install whose
 # admin password was forgotten): starting again with a new file can't expose anyone's books.
@@ -238,7 +238,7 @@ class Tickets:
         x = self._t.get(str(t or ""))
         if not x or time.time() - x["at"] > TICKET_MINUTES * 60:
             self._t.pop(str(t or ""), None)
-            raise ResetError(401, "That took too long. Start again: sign in with your Riyeser account.")
+            raise ResetError(401, "That took too long. Start again: log in with your Riyeser account.")
         return x
 
     def drop(self, t):

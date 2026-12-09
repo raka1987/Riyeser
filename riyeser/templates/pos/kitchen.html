@@ -43,7 +43,7 @@
 {% if can_change %}<form method="post"><input type="hidden" name="what" value="pair"><button class="btn{{ '' if pair else ' pri' }}">{{ 'Make a new code' if pair else 'New pairing code' }}</button></form>{% endif %}
 <h3 style="margin:16px 0 6px;font-size:15px">Paired screens</h3>
 {% for d in devices %}<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)"><div><b>{{ d.name }}</b><br><small class="muted">Paired {{ d.created_at[:16] }}{% if d.last_seen %} · last seen {{ d.last_seen[:16] }}{% endif %}</small></div>
-{% if can_change %}<form method="post" onsubmit="return confirm('Sign {{ d.name }} out? It will need a new code.')"><input type="hidden" name="what" value="revoke"><input type="hidden" name="device_id" value="{{ d.id }}"><button class="btn sm danger">Sign out</button></form>{% endif %}</div>
-{% else %}<p class="muted" style="margin:0">None yet. People signed in to Riyeser POS whose user has the <b>Kitchen screen</b> permission can also open it.</p>{% endfor %}
+{% if can_change %}<form method="post" onsubmit="return confirm('Sign {{ d.name }} out? It will need a new code.')"><input type="hidden" name="what" value="revoke"><input type="hidden" name="device_id" value="{{ d.id }}"><button class="btn sm danger">Log out</button></form>{% endif %}</div>
+{% else %}<p class="muted" style="margin:0">None yet. People logged in to Riyeser POS whose user has the <b>Kitchen screen</b> permission can also open it.</p>{% endfor %}
 </div></div>
 {% endblock %}

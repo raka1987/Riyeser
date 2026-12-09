@@ -47,9 +47,9 @@ def test_every_program_shows_the_business_its_programs_and_people(tmp_path, monk
 def test_not_linked_says_so_and_offers_the_riyeser_sign_in(tmp_path, monkeypatch):
     c = _client(tmp_path, monkeypatch, "pos", linked=False)
     page = c.get("/setup/linked").get_data(as_text=True)
-    assert "Not linked" in page and "Sign in with your Riyeser account" in page and "Sam Cashier" not in page
+    assert "Not linked" in page and "Log in with your Riyeser account" in page and "Sam Cashier" not in page
     assert 'action="/account/sign-in"' in page and "Central" not in page
-    assert "https://riyeser.com/link/?signup" in page
+    assert "https://riyeser.com/account/?signup" in page
 
 
 def test_an_unknown_address_is_not_found_without_a_stray_message(tmp_path, monkeypatch):

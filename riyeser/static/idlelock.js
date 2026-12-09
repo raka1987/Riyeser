@@ -1,6 +1,6 @@
 // The inactivity lock (Settings → General settings → Security; riyeser/admin_safety.py). Off unless chosen.
 // After N minutes without a click, key, scroll or touch, the page is covered and asks for the person's password.
-// The page underneath is left exactly as it was (nothing typed is lost) and the person stays signed in.
+// The page underneath is left exactly as it was (nothing typed is lost) and the person stays logged in.
 (function () {
   const me = document.currentScript, mins = parseInt(me && me.dataset.minutes, 10);
   if (!(mins > 0)) return;
@@ -22,7 +22,7 @@
       ' password to carry on. Everything you were doing is still here.</p>' +
       '<input type="password" name="pw" aria-label="Password" autocomplete="current-password" required>' +
       '<p class="idle-err" role="alert" hidden></p>' +
-      '<div class="idle-acts"><button class="btn pri">Unlock</button><a class="btn" href="' + (me.dataset.logout || '/logout') + '">Sign out</a></div></form>';
+      '<div class="idle-acts"><button class="btn pri">Unlock</button><a class="btn" href="' + (me.dataset.logout || '/logout') + '">Log out</a></div></form>';
     document.body.appendChild(shown);
     document.documentElement.classList.add('idle-locked');
     const f = shown.querySelector('form'), pw = f.pw, err = shown.querySelector('.idle-err');

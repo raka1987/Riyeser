@@ -76,7 +76,7 @@ class Online:
             if e.code >= 500 or e.code in (404, 408, 429):
                 raise Offline(msg or f"Riyeser online answered {e.code}")
             if e.code in (401, 403) and not msg:
-                msg = "Your Riyeser sign-in has run out. Sign in again."
+                msg = "Your Riyeser log-in has run out. Log in again."
             raise Refused(msg or f"Riyeser online refused it ({e.code})")
         except (urllib.error.URLError, OSError, TimeoutError) as e:
             raise Offline(str(getattr(e, "reason", e)))
@@ -186,7 +186,7 @@ FRIENDLY = {
     "site_off": "That branch is switched off",
     "limit": "Too many tries for now",
     "offline": "Head office isn't reachable right now",
-    "signin": "Sign in with your Riyeser account",
+    "signin": "Log in with your Riyeser account",
 }
 
 

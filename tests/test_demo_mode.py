@@ -78,7 +78,7 @@ def test_no_demo_json_uses_the_normal_folder(env, monkeypatch):
     c = app.test_client()
     assert app.config["DATABASE"] == str(env / "data" / "company.db") and not app.config["DEMO_MODE"]
     page = c.get("/login", follow_redirects=True).get_data(as_text=True)
-    assert "Demo mode: sign in" not in page
+    assert "Demo mode: log in" not in page
     c.post("/setup", data={"name": "My Real Books", "password": "secret12"})
     assert q(env / "data" / "company.db", "SELECT name, is_demo FROM company") == [("My Real Books", 0)]
     assert not (env / "data" / "demo").exists()
@@ -106,7 +106,7 @@ def test_demo_on_makes_a_ready_demo_company(env, monkeypatch):
     # signing out shows the demo sign-in, which works
     c.get("/logout")
     page = c.get("/login").get_data(as_text=True)
-    assert "Demo mode: sign in with <b>demo</b> / <b>demo</b>" in page
+    assert "Demo mode: log in with <b>demo</b> / <b>demo</b>" in page
     assert c.get("/").status_code == 302                              # not signed straight back in
     c.post("/login", data={"username": "demo", "password": "demo"})
     assert BANNER in c.get("/").get_data(as_text=True)

@@ -57,8 +57,8 @@ def write(db, action, details="", entity=None, entity_id=None, user_id=None):
 
 # What each action means, in plain words, for the POS audit log. Anything not listed shows its own name.
 LABELS = {
-    "login": "Signed in", "login_failed": "Sign-in failed", "login_pin": "Signed in with till PIN",
-    "login_offline": "Signed in (offline)", "login_pin_failed": "Wrong till PIN at sign-in", "login_riyeser": "Signed in with Riyeser", "login_riyeser_central": "Signed in from another Riyeser program",
+    "login": "Logged in", "login_failed": "Log-in failed", "login_pin": "Logged in with till PIN",
+    "login_offline": "Logged in (offline)", "login_pin_failed": "Wrong till PIN at log-in", "login_riyeser": "Logged in with Riyeser", "login_riyeser_central": "Logged in from another Riyeser program",
     "pos_pin_failed": "Wrong till PIN", "screen_unlock": "Unlocked the screen",
     "screen_unlock_failed": "Wrong password on the lock screen", "password_changed": "Changed own password",
     "password_change_failed": "Password change refused (wrong current password)",
@@ -78,7 +78,7 @@ LABELS = {
     "save_item": "Product saved", "error": "Program error",
 }
 GROUPS = {   # the Action filter: a few plain groups, like the reference's
-    "Sign-in": ("login", "login_failed", "login_pin_failed", "login_pin", "login_offline", "login_riyeser", "login_riyeser_central",
+    "Log-in": ("login", "login_failed", "login_pin_failed", "login_pin", "login_offline", "login_riyeser", "login_riyeser_central",
                 "pos_pin_failed", "password_changed", "password_change_failed", "screen_unlock", "screen_unlock_failed"),
     "Sales": ("pos_sale", "pos_void", "pos_refund", "pos_exchange_return", "pos_return_no_receipt",
               "pos_store_credit_issued", "pos_price_override", "pos_approval", "pos_till_open", "pos_till_close"),

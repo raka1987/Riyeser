@@ -11,10 +11,10 @@
   <span><i class="lv0"></i>Hidden — not shown at all</span><span><i class="lv1"></i>View — look and print only</span>
   <span><i class="lv2"></i>Add &amp; edit — but not delete or void</span><span><i class="lv3"></i>Full — including delete and void</span></div>
 
-{% if riyeser_people is not none %}<div class="card central-note"><b>Linked to your business in Riyeser.</b> Match each user here to a <b>Riyeser person</b>. Then which programs they can open and what they can do are set in one place: <b>riyeser.com/link → Management → People</b>. Users not matched keep the access you set here. Administrators here can always manage this program.
-  <a class="btn sm" style="margin-left:6px" href="https://riyeser.com/link/" target="_blank" rel="noopener">Open riyeser.com/link</a></div>{% endif %}
+{% if riyeser_people is not none %}<div class="card central-note"><b>Linked to your business in Riyeser.</b> Match each user here to a <b>Riyeser person</b>. Then which programs they can open and what they can do are set in one place: <b>riyeser.com/account → Management → People</b>. Users not matched keep the access you set here. Administrators here can always manage this program.
+  <a class="btn sm" style="margin-left:6px" href="https://riyeser.com/account/" target="_blank" rel="noopener">Open riyeser.com/account</a></div>{% endif %}
 {{ ls.bar(lst, sort_select=True) }}
-{% for e, names in shared_emails.items() %}<div class="flash warn" role="status"><b>{{ names|join(' and ') }}</b> share the email {{ e }}. Each user needs their own email: it's how they sign in with Riyeser and reset their password. Change one, or delete the user you don't need.</div>{% endfor %}
+{% for e, names in shared_emails.items() %}<div class="flash warn" role="status"><b>{{ names|join(' and ') }}</b> share the email {{ e }}. Each user needs their own email: it's how they log in with Riyeser and reset their password. Change one, or delete the user you don't need.</div>{% endfor %}
 {% if not users %}<div class="card"><p class="muted" style="margin:0">Nobody matches these filters. <a href="{{ lst.clear_url() }}">Clear filters</a></p></div>{% endif %}
 {% for u in users %}{% set L = levels(u) %}{% set C = u.central %}{% set from_central = C and u.role != 'admin' and (C.owner or not C.allowed or C.levels is not none) %}
 <form class="card user-card" method="post" action="{{ url_for('auth.save_user') }}">
@@ -39,7 +39,7 @@
       <label class="check" style="margin-top:22px"><input type="checkbox" name="active" value="1" {{ 'checked' if u.active }}> Active</label>
     </div>
   </div>
-  {% if C and u.role != 'admin' %}<div class="central-set {{ 'bad' if not C.allowed }}" data-central-set>{% if not C.allowed %}<b>Can’t open this program.</b> It isn’t ticked for {{ C.person.name }} on riyeser.com/link (Management → People).{% elif from_central %}<b>Set on riyeser.com/link (Management → People)</b> for {{ C.person.name }}{% if C.person.code %} (joined with code {{ C.person.code }}){% endif %}. Change it there: every linked program follows it.{% else %}Matched to {{ C.person.name }}. Management → People on riyeser.com/link hasn’t set their access yet, so it’s set here.{% endif %}</div>{% endif %}
+  {% if C and u.role != 'admin' %}<div class="central-set {{ 'bad' if not C.allowed }}" data-central-set>{% if not C.allowed %}<b>Can’t open this program.</b> It isn’t ticked for {{ C.person.name }} on riyeser.com/account (Management → People).{% elif from_central %}<b>Set on riyeser.com/account (Management → People)</b> for {{ C.person.name }}{% if C.person.code %} (joined with code {{ C.person.code }}){% endif %}. Change it there: every linked program follows it.{% else %}Matched to {{ C.person.name }}. Management → People on riyeser.com/account hasn’t set their access yet, so it’s set here.{% endif %}</div>{% endif %}
   <div class="perm-wrap" {% if u.role == 'admin' or (C and not C.allowed) %}hidden{% endif %} {% if from_central %}data-from-central{% endif %}>
     <div class="presets"><span class="muted">Quick set:</span>{% for key, (name, _, _) in presets.items() %}<button type="button" class="btn sm" data-preset="{{ key }}">{{ name }}</button>{% endfor %}</div>
     <table class="perm-grid"><tr><th>Area</th>{% for v, name in level_names %}<th class="c">{{ name }}</th>{% endfor %}</tr>
@@ -48,13 +48,13 @@
     </table>
   </div>
   <div class="admin-note muted" {% if u.role != 'admin' %}hidden{% endif %}>Administrators have full access to every area.</div>
-  {% if others %}<div class="also"><span class="muted">Same sign-in and access in:</span>{% for c in others %}<label class="check"><input type="checkbox" name="also" value="{{ c.id }}" {{ 'checked disabled' if u.username in c.has }}> {{ c.name }}{% if u.username in c.has %} <span class="muted small">(already)</span>{% endif %}</label>{% endfor %}</div>{% endif %}
+  {% if others %}<div class="also"><span class="muted">Same log-in and access in:</span>{% for c in others %}<label class="check"><input type="checkbox" name="also" value="{{ c.id }}" {{ 'checked disabled' if u.username in c.has }}> {{ c.name }}{% if u.username in c.has %} <span class="muted small">(already)</span>{% endif %}</label>{% endfor %}</div>{% endif %}
   <div style="margin-top:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn pri">Save {{ u.username }}</button>{% if u.id != user.id %}<a class="btn" href="{{ url_for('auth.delete_user', uid=u.id) }}" style="margin-left:auto">Delete user</a>{% endif %}</div>
 </form>
 {% endfor %}
 
 {% if removed %}<div class="card"><h3 style="margin:0">Removed users <small class="muted">· {{ removed|length }}</small></h3>
-  <p class="muted small" style="margin:4px 0 0">They can't sign in. Their past sales and work keep their names.{% if not show_removed %} <a href="{{ url_for('auth.users', removed=1) }}">Show removed users</a>{% endif %}</p>
+  <p class="muted small" style="margin:4px 0 0">They can't log in. Their past sales and work keep their names.{% if not show_removed %} <a href="{{ url_for('auth.users', removed=1) }}">Show removed users</a>{% endif %}</p>
   {% if show_removed %}<table class="tbl" style="margin-top:10px"><tr><th>Name</th><th>User name</th><th>Removed</th><th></th></tr>{% for r in removed %}
   <tr><td>{{ r.full_name or r.removed_username }}</td><td>{{ r.removed_username }}</td><td>{{ (r.removed_at or '')[:10] }}</td>
   <td><form method="post" action="{{ url_for('auth.restore_user', uid=r.id) }}" style="margin:0"><button class="btn sm">Restore</button></form></td></tr>{% endfor %}</table>{% endif %}</div>{% endif %}
@@ -68,7 +68,7 @@
     <div class="preset-field"><label for="newPreset">Starting access</label><select name="preset" id="newPreset">{% for key, (name, _, _) in presets.items() %}<option value="{{ key }}" {{ 'selected' if key == default_preset }}>{{ name }}</option>{% endfor %}<option value="admin">Administrator</option></select>
       <p class="muted small preset-hint" id="presetHint" aria-live="polite"></p></div>
     {% if till_pins %}<div><label for="newPin">Till PIN <span class="muted small">(optional)</span></label><input id="newPin" name="till_pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" autocomplete="new-password" placeholder="4 to 6 numbers" title="4 to 6 numbers">
-      <p class="muted small preset-hint">For signing in at the till and approving. Must be different from everyone else's.</p></div>{% endif %}
+      <p class="muted small preset-hint">For logging in at the till and approving. Must be different from everyone else's.</p></div>{% endif %}
   </div>
   <div class="perm-wrap" id="newPerms">
     <div class="presets"><span>Access for this person: <b id="newRole">{{ presets[default_preset][0] if default_preset in presets else '' }}</b></span><a href="#" id="newReset" hidden>Reset to <span id="newResetName"></span> standard</a></div>

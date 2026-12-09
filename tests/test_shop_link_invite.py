@@ -46,7 +46,7 @@ def test_the_invite_code_comes_first_and_needs_no_sign_in(shop):
     _invite_shop(shop)
     code, html = page(shop)
     assert code == 200 and "I have an invite code from head office" in html and 'name="invite"' in html and "PC-XXXX-XXXX" in html
-    assert "No Riyeser sign-in is needed here" in html
+    assert "No Riyeser log-in is needed here" in html
     assert html.index("I have an invite code") < html.index("Or call head office with its link code"), "the invite code comes first"
 
 

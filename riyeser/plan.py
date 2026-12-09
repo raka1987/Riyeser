@@ -59,7 +59,7 @@ def plan(db, product):
 
 
 # What's locked, what still works, the price and where to add it: the same pattern in every Riyeser program.
-HOME_URL = "https://riyeser.com/link/"   # the Riyeser home page, where paid programs are added
+HOME_URL = "https://riyeser.com/account/"   # the Riyeser home page, where paid programs are added
 from .db import PRICES as _USD   # the one price list (riyeser/db.py PRICE_USD)
 PRICES = {k: f"{_USD[k]}/month" for k in ("basic", "plus", "pos", "bookings", "estimate")}
 NAMES = {"basic": "Accounting Basics", "plus": "Accounting Plus", "pos": "Riyeser POS", "bookings": "Riyeser Bookings",

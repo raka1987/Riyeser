@@ -120,12 +120,12 @@ def till_user(db):
     timed_out = session.pop("till_timed_out", False)
     session.clear()
     if timed_out:
-        flash("The till locked after no use. Sign in to carry on.", "ok")
+        flash("The till locked after no use. Log in to carry on.", "ok")
     login = url_for("auth.login")
     if request.method == "GET" and not request.is_json and "application/json" not in (request.headers.get("Accept") or ""):
         return redirect(login)
     return jsonify(ok=False, locked=True, signed_out=True, login=login,
-                   error="The till locked. Sign in again to carry on."), 423
+                   error="The till locked. Log in again to carry on."), 423
 
 
 def lock_ctx(db):
@@ -180,7 +180,7 @@ def cashier_unlock():
     if who is None:
         target = db.execute("SELECT username FROM users WHERE id=?", (uid,)).fetchone() if uid else None
         P.record_wrong(db, dev, uid, till, "unlock")
-        audit(db, "pos_pin_failed", f"till sign-in{' as ' + target['username'] if target else ''}"
+        audit(db, "pos_pin_failed", f"till log-in{' as ' + target['username'] if target else ''}"
                                     f"{' (till ' + str(till) + ')' if till else ''}")
         db.commit()
         wait = P.wrong_left(db, dev, uid)
@@ -208,5 +208,5 @@ def cashier_lock():
         db.commit()
     session.clear()
     if auto:
-        flash("The till locked after no use. Sign in to carry on.", "ok")
+        flash("The till locked after no use. Log in to carry on.", "ok")
     return jsonify(ok=True, signed_out=True, login=url_for("auth.login"))

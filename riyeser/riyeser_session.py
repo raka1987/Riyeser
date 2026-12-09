@@ -51,7 +51,7 @@ def _dpapi(data, protect):
     fn = crypt.CryptProtectData if protect else crypt.CryptUnprotectData
     # the same arguments for both: data in, description, entropy, reserved, prompt, CRYPTPROTECT_UI_FORBIDDEN, data out
     if not fn(ctypes.byref(src), None, ctypes.byref(ent), None, None, 0x1, ctypes.byref(out)):
-        raise OSError("Windows couldn't protect the Riyeser sign-in")
+        raise OSError("Windows couldn't protect the Riyeser log-in")
     try:
         return ctypes.string_at(out.pbData, out.cbData)
     finally:
@@ -93,7 +93,7 @@ def save(refresh_token, ws, email=""):
             os.chmod(tmp, 0o600)
         os.replace(tmp, f)
     except (OSError, ValueError):
-        log.warning("Couldn't keep the Riyeser sign-in on this PC")
+        log.warning("Couldn't keep the Riyeser log-in on this PC")
         return False
     _state["last"] = time.time()   # just signed in and checked: the next refresh is in 12 hours
     return True
@@ -136,7 +136,7 @@ def refresh_now():
     except pr.ResetError as e:
         if e.status == 401 or getattr(e, "upstream", None) in (400, 401, 403):
             clear()
-            log.info("Riyeser refused the saved sign-in; it was removed. Sign in with your Riyeser account again.")
+            log.info("Riyeser refused the saved log-in; it was removed. Log in with your Riyeser account again.")
             return "refused"
         return "offline"
     if not isinstance(r, dict) or not r.get("access_token"):

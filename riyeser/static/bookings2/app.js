@@ -11,7 +11,7 @@
   // the person for its travel before and the time kept free after; working hours; leave; capacity; a move that can't
   // be had leaves the booking as it was; On my way / Arrived only for a visit. This copy keeps everything in this
   // browser only (made-up data): the real one keeps it on Riyeser's server for every PC and phone.
-  const LIVE = window.BK_LIVE || null;     // signed in at riyeser.com/link: the business's real calendar (live.js)
+  const LIVE = window.BK_LIVE || null;     // logged in at riyeser.com/account: the business's real calendar (live.js)
   const BIZ = LIVE ? LIVE.biz : 'Demo Plumbing & Salon Fiji';
   const STAFF = LIVE ? [] : [{ id: 's1', name: 'John Tui', short: 'JT', job: 'Technician' }, { id: 's2', name: 'Mere Lal', short: 'ML', job: 'Technician' },
     { id: 's3', name: 'Asha Raj', short: 'AR', job: 'Stylist' }];
@@ -179,9 +179,9 @@
         <a class="brand" href="#overview" aria-label="Riyeser Bookings home">${LOGO}<small>BOOKINGS</small></a>
         <a class="btn pri newbtn" href="#new">+ New booking</a>
         <nav class="nav">${(LIVE ? NAV.filter(([id]) => ['overview', 'calendar', 'bookings', 'customers', 'services', 'reports'].includes(id)).map(([id, l, i]) => [id, { services: 'Set up', reports: 'Settings' }[id] || l, i]) : NAV).map(([id, label, i]) => `<a href="#${id}" class="${page === id ? 'on' : ''}">${ic(i)}<span>${label}</span>${id === 'bookings' && B.some((b) => b.status === 'requested') ? `<span class="badge">${B.filter((b) => b.status === 'requested').length}</span>` : ''}</a>`).join('')}</nav>
-        <div class="foot">${LIVE ? `Signed in as <b>${esc(LIVE.me.name)}</b><br>${esc(LIVE.me.role === 'owner' ? 'Owner' : LIVE.me.role === 'admin' ? 'Admin' : ['', 'Own schedule', 'Bookings', 'Full access'][LIVE.level])}
+        <div class="foot">${LIVE ? `Logged in as <b>${esc(LIVE.me.name)}</b><br>${esc(LIVE.me.role === 'owner' ? 'Owner' : LIVE.me.role === 'admin' ? 'Admin' : ['', 'Own schedule', 'Bookings', 'Full access'][LIVE.level])}
           ${LIVE.businesses.length > 1 ? `<br><select class="i" style="margin-top:6px" aria-label="Business" onchange="BK_LIVE.switchTo(this.value)">${LIVE.businesses.map((x) => `<option value="${x.id}" ${x.id === LIVE.ws ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}
-          ${LIVE.desktop ? `<br><span class="small">${(LIVE.links || []).map((l) => `<a href="${esc(l.href)}">${esc(l.label)}</a>`).join(' · ')}</span>` : '<br><a href="../">Riyeser Link</a> · <a href="#" onclick="BK_LIVE.signOut();return false">Sign out</a>'}` : 'Signed in as <b>Demo Owner</b><br>Owner · all locations · <a href="../">Sign in for real</a>'}</div></aside>
+          ${LIVE.desktop ? `<br><span class="small">${(LIVE.links || []).map((l) => `<a href="${esc(l.href)}">${esc(l.label)}</a>`).join(' · ')}</span>` : '<br><a href="../">Riyeser Link</a> · <a href="#" onclick="BK_LIVE.signOut();return false">Log out</a>'}` : 'Logged in as <b>Demo Owner</b><br>Owner · all locations · <a href="../">Log in for real</a>'}</div></aside>
       <div class="scrim navscrim" onclick="document.body.classList.remove('navopen')" aria-hidden="true"></div>
       <div class="main"><header class="top"><button class="iconbtn menubtn" aria-label="Menu" onclick="document.body.classList.toggle('navopen')">${ic('list', 20)}</button><span class="crumb">${esc(BIZ)} / <b>Bookings</b></span>
         <label class="search">${ic('search')}<input placeholder="Search bookings, customers or reference" aria-label="Search"></label><span class="grow"></span>
@@ -550,7 +550,7 @@
           <label class="f">Day<input class="i" name="d" type="date" value="${HOME}"></label><label class="f">From<input class="i" name="a" type="time" value="00:00"></label><label class="f">To<input class="i" name="z" type="time" value="23:59"></label>
           <label class="f wide">Note<input class="i" name="note" value="Leave"></label></div><div class="row" style="margin-top:12px"><span class="grow"></span><a class="btn" href="#services?t=staff">Cancel</a><button class="btn pri">Add leave</button></div></form>` : ''}
         ${full ? `<form class="card" onsubmit="BK.saveStaff(event)"><h2>${x && x.id ? `Change ${esc(x.name)}` : 'Add a staff member'}</h2><input type="hidden" name="id" value="${esc((x && x.id) || '')}"><div class="fields">
-          <label class="f">Person<select class="i" name="user"><option value="">${LIVE.desktop ? 'Not a user here (name only)' : 'Not in Riyeser (name only)'}</option>${LIVE.members.filter((p) => !used.has(p.user_id) || (x && x.user_id === p.user_id)).map((p) => `<option value="${p.user_id}" ${x && x.user_id === p.user_id ? 'selected' : ''}>${esc(p.display_name)}</option>`).join('')}</select><small>${LIVE.desktop ? 'A user of this program (Users &amp; roles): they see their own jobs when they sign in' : 'From your business’s people on riyeser.com/link: they see their own jobs on their phone'}</small></label>
+          <label class="f">Person<select class="i" name="user"><option value="">${LIVE.desktop ? 'Not a user here (name only)' : 'Not in Riyeser (name only)'}</option>${LIVE.members.filter((p) => !used.has(p.user_id) || (x && x.user_id === p.user_id)).map((p) => `<option value="${p.user_id}" ${x && x.user_id === p.user_id ? 'selected' : ''}>${esc(p.display_name)}</option>`).join('')}</select><small>${LIVE.desktop ? 'A user of this program (Users &amp; roles): they see their own jobs when they log in' : 'From your business’s people on riyeser.com/account: they see their own jobs on their phone'}</small></label>
           <label class="f">Name on the calendar<input class="i" name="name" value="${esc((x && x.name) || '')}" placeholder="Same as the person"></label>
           <div class="f wide"><b>Working days</b><div class="row">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<label class="check sm"><input type="checkbox" name="day" value="${d}" ${h[d] ? 'checked' : ''}> ${DAYS[d]}</label>`).join('')}</div></div>
           <label class="f">Starts<input class="i" name="a" type="time" value="${hm(first[0])}"></label><label class="f">Finishes<input class="i" name="z" type="time" value="${hm(first[1] % 1440)}"></label>
@@ -623,7 +623,7 @@
       : tab === 'resources' ? `<table class="t"><thead><tr><th>Resource</th><th>Type</th><th>Capacity</th><th>Location</th><th></th></tr></thead><tbody>
         ${[['Training room', 'Room', '12 people', 'Suva'], ['Van 1', 'Vehicle', '1', 'Suva'], ['Ladder (pool of 3)', 'Equipment', '3', 'Suva'], ['Chair 1', 'Station', '1', 'Suva']].map((r) => `<tr><td><b>${r[0]}</b></td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td><td><span class="pill ok">Active</span></td></tr>`).join('')}</tbody></table>`
         : `<table class="t"><thead><tr><th>Staff</th><th>Does</th><th>Location</th><th>Bookable online</th></tr></thead><tbody>${STAFF.map((x) => `<tr><td><b>${esc(x.name)}</b></td><td>${x.job === 'Technician' ? 'Plumbing call-out, Hot water install' : 'Haircut, Consultation'}</td><td>Suva</td><td><span class="pill ok">Yes</span></td></tr>`).join('')}</tbody></table>
-        <p class="small muted">Staff are the people in your business (riyeser.com/link → Management → People). Here you only choose what each one does.</p>`;
+        <p class="small muted">Staff are the people in your business (riyeser.com/account → Management → People). Here you only choose what each one does.</p>`;
     const drawer = s ? `<div class="scrim" onclick="location.hash='services'"></div><aside class="drawer" role="dialog" aria-modal="true" aria-label="Edit ${esc(s.name)}"><header><h2>${esc(s.name)}</h2><span class="grow"></span><a class="btn ghost" href="#services">Close</a></header>
         <div class="body"><label class="f">Name<input class="i" value="${esc(s.name)}"></label>
           <div class="f"><b>Where is it done?</b>
@@ -694,7 +694,7 @@
     const perms = [['See their own schedule', true, true, true], ['See the team schedule', true, true, false], ['Make and change bookings', true, true, false], ['Update their own booking steps', true, true, true],
       ['Assign bookings to people', true, true, false], ['Customers: see all', true, true, false], ['Services, hours and online settings', true, false, false], ['Integrations & API', true, false, false]];
     const mark = (v) => (v ? '<span class="pill ok">Yes</span>' : '<span class="pill">No</span>');
-    return frame('team', `<div class="head"><div><h1>Team & privileges</h1><p>People come from your Riyeser business: added once on riyeser.com/link (Management → People), with what they can use</p></div><button class="btn pri">Add a person</button></div>
+    return frame('team', `<div class="head"><div><h1>Team & privileges</h1><p>People come from your Riyeser business: added once on riyeser.com/account (Management → People), with what they can use</p></div><button class="btn pri">Add a person</button></div>
       <div class="card" style="padding:6px 12px"><table class="t"><thead><tr><th>Bookings access</th><th>Manager</th><th>Reception</th><th>Staff</th></tr></thead><tbody>${perms.map(([p, a, b, c]) => `<tr><td>${p}</td><td>${mark(a)}</td><td>${mark(b)}</td><td>${mark(c)}</td></tr>`).join('')}</tbody></table></div>
       <section class="card"><h2>People</h2><div class="list">${[['Demo Owner', 'Owner', 'Everything'], ...STAFF.map((s) => [s.name, 'Staff', s.job + ' · own bookings'])].map(([n, r, d]) => `<div class="li"><span class="av" style="width:32px;height:32px;font-size:12px">${n.split(' ').map((x) => x[0]).join('')}</span><span class="w"><b>${esc(n)}</b><small>${esc(d)}</small></span><span class="pill bk">${r}</span><button class="btn sm">Change</button></div>`).join('')}</div></section>
       <p class="note">Each person can also have their own changes, and be limited to one location. The server checks every request, not only what the screen shows.</p>`);
@@ -711,7 +711,7 @@
       ${full && LIVE.pageGet ? '<section class="card" id="bkpage"><h2>Booking page</h2><p class="small muted">Loading…</p></section>' : ''}
       ${LIVE.desktop ? `<section class="card"><h2>Currency</h2><p style="margin:0"><b>${esc(LIVE.currency)}</b></p><p class="small muted" style="margin-bottom:0">The same as POS and Invoices: it comes from your business's country${LIVE.settingsUrl && full ? `. Change it in <a href="${esc(LIVE.settingsUrl)}">Business settings → Country</a>` : ''}.</p></section>` : ''}
       <section class="card"><h2>Who can use Bookings</h2><p>Your access: <b>${esc(LEVEL_NAME[LIVE.level] || 'None')}</b></p>
-        <p class="small muted">${LIVE.desktop ? 'People and what each can do (Full, Add & edit, or View their own jobs) are set in <b>Users &amp; roles</b> in this program, or on <b>riyeser.com/link → Management → People</b> when this PC is linked.' : 'People and what each can do (Full, Add & edit, or View their own jobs) are set in one place: <a href="../">Riyeser Link</a> → Management → People.'}</p></section>`);
+        <p class="small muted">${LIVE.desktop ? 'People and what each can do (Full, Add & edit, or View their own jobs) are set in <b>Users &amp; roles</b> in this program, or on <b>riyeser.com/account → Management → People</b> when this PC is linked.' : 'People and what each can do (Full, Add & edit, or View their own jobs) are set in one place: <a href="../">Riyeser Link</a> → Management → People.'}</p></section>`);
   }
   const LEVEL_NAME = { 3: 'Full (set up, booking page, everything)', 2: 'Add & edit bookings', 1: 'View their own jobs' };
   // ---------------------------------------------------------------- BK-01 / BK-03 / BK-04 the booking page (Full access)
@@ -783,7 +783,7 @@
       <div class="card"><div class="kv" style="grid-template-columns:84px 1fr"><span>Where</span><span>Suva (here)</span><span>Notes</span><span>First visit</span></div></div>
       <div class="card"><span class="small muted">Now</span><div style="margin:4px 0 10px">${pill('checked_in')}</div><button class="btn pri bigbtn">Start</button>
         <p class="small muted" style="margin:10px 0 0">In-house: no On my way or Arrived steps.</p></div>`, 'Home');
-    return frame('mobile', `<div class="head"><div><h1>Staff on their phones</h1><p>The same app and sign-in. Staff see their own schedule first, with big buttons and one next step.</p></div></div>
+    return frame('mobile', `<div class="head"><div><h1>Staff on their phones</h1><p>The same app and log-in. Staff see their own schedule first, with big buttons and one next step.</p></div></div>
       <div class="phones"><div>${sched}<p class="caption">My schedule: today's bookings, and new ones assigned to me.</p></div>
         <div>${visitPh}<p class="caption"><b>A call-out</b> (at the customer's address): directions and call, then On my way → Arrived → In progress → Completed.</p></div>
         <div>${herePh}<p class="caption"><b>In-house</b>: Checked in → In progress → Completed. No travel steps.</p></div></div>`);
@@ -800,7 +800,7 @@
   function route(keep) {
     const h = location.hash.slice(1) || 'overview'; const [path, qs] = h.split('?'); const q = safeQuery(qs);
     const [page, raw] = path.split('/'); const arg = ID.test(raw || '') ? raw : '';
-    // BK-10: signed in, only finished screens can be opened (no demo booking page, integrations, reports or permissions)
+    // BK-10: logged in, only finished screens can be opened (no demo booking page, integrations, reports or permissions)
     const views = LIVE ? { overview, calendar, bookings, new: newBooking, booking: () => booking(arg), customers, services: setup, reports: settings }
       : { overview, calendar, bookings, new: newBooking, booking: () => booking(arg), customers, services, availability, online, public: publicPage, integrations, team, reports, mobile };
     const view = views[page] || overview;

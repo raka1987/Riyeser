@@ -126,7 +126,7 @@ def add():
         abort(403)
     if not co.can_add_another():
         flash(f"Your plan includes {co.allowance()} compan{'y' if co.allowance() == 1 else 'ies'}. Extra companies are "
-              f"{PRICES['extra_company']} a month each — add them on riyeser.com/link, sign in with your Riyeser account, then come back here.", "error")
+              f"{PRICES['extra_company']} a month each — add them on riyeser.com/account, log in with your Riyeser account, then come back here.", "error")
         return redirect(url_for("companies.index"))
     f = request.form
     try:
@@ -140,7 +140,7 @@ def add():
     u = co.user_row(co.path_of(cid), g.user["username"])
     acc = _access(); acc[cid] = u["id"]
     session["access"] = acc
-    flash(f"{f.get('name')} added. You're its administrator, with the same sign-in.", "ok")
+    flash(f"{f.get('name')} added. You're its administrator, with the same log-in.", "ok")
     return redirect(url_for("companies.switch", cid=cid))
 
 
@@ -150,7 +150,7 @@ def import_file():
         abort(403)
     if not co.can_add_another():
         flash(f"Your plan includes {co.allowance()} compan{'y' if co.allowance() == 1 else 'ies'}. Extra companies are "
-              f"{PRICES['extra_company']} a month each — add them on riyeser.com/link, sign in with your Riyeser account, then come back here.", "error")
+              f"{PRICES['extra_company']} a month each — add them on riyeser.com/account, log in with your Riyeser account, then come back here.", "error")
         return redirect(url_for("companies.index"))
     up = request.files.get("file")
     if not up or not up.filename:
@@ -171,7 +171,7 @@ def import_file():
             pass
     audit(get_db(), "import_company", name)
     get_db().commit()
-    flash(f"{name} added. Sign in with a user from that company's file to open it.", "ok")
+    flash(f"{name} added. Log in with a user from that company's file to open it.", "ok")
     return redirect(url_for("companies.index"))
 
 
@@ -251,7 +251,7 @@ def start_everything():
         session["uid"] = acc[co.MAIN]
     else:
         session.clear()
-        flash("Everything has started again. Sign in to the main company.", "ok")
+        flash("Everything has started again. Log in to the main company.", "ok")
         return redirect(url_for("auth.login"))
     flash(f"Everything has started again. {len(done)} compan{'y was' if len(done) == 1 else 'ies were'} saved as locked "
           "archive copies first, and the other companies are archived (hidden). Nothing was deleted.", "ok")

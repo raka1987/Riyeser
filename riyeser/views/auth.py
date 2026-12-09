@@ -62,7 +62,7 @@ def setup_company():
         archive.copy_head_into(current_app.config["DATABASE"], os.path.dirname(os.path.abspath(current_app.config["DATABASE"])))
         if acct:
             return _account_finish(acct)
-        flash("Company file created. Sign in as 'admin'.", "ok")
+        flash("Company file created. Log in as 'admin'.", "ok")
         return redirect(url_for("auth.login"))
     from .. import company_profile
     prof = company_profile.read()
@@ -233,7 +233,7 @@ def login_pin():
         db.commit()
     if not who:
         _failed(key, now)
-        flash("That PIN isn't right. Try again, or sign in with your username and password.", "error")
+        flash("That PIN isn't right. Try again, or log in with your username and password.", "error")
         return redirect(url_for("auth.login"))
     _fails().pop(key, None)
     from ..linked import blocked_message
@@ -450,7 +450,7 @@ def forgot_email():
                 db.commit()
                 _deliver(settings, u["email"].strip(), f"Your {settings['company'] or 'Riyeser'} password reset code: {code}",
                          f"Hello {u['full_name'] or u['username']},\n\nSomeone asked to reset the Riyeser password for "
-                         f"the login {u['username']}.\n\nYour code: {code}\n\nType this code on the sign-in screen "
+                         f"the login {u['username']}.\n\nYour code: {code}\n\nType this code on the log-in screen "
                          f"(Forgot password?). It works once, for {pr.CODE_MINUTES} minutes.\n\nIf you didn't ask for "
                          "this, you can ignore this email: your password hasn't changed.\n")
     except _Refused as e:
@@ -486,7 +486,7 @@ def forgot_email_reset():
                     db.commit()
                     _set_password(path, u, pw, "password_reset",
                                   f"{u['username']} reset their own password with a code emailed to them")
-                    flash(f"Your password has been changed. Sign in as {u['username']} with the new password.", "ok")
+                    flash(f"Your password has been changed. Log in as {u['username']} with the new password.", "ok")
                     return redirect(url_for("auth.login"))
             db.commit()
         tries.append(time.time())
@@ -582,7 +582,7 @@ def forgot_owner_code():
             raise _Refused(e.status, e.message)
         biz = _business()
         if x["stage"] != "code":
-            raise _Refused(400, "Start again: sign in with your Riyeser account.")
+            raise _Refused(400, "Start again: log in with your Riyeser account.")
         code = "".join(request.form.get("code", "").split())
         if not (len(code) == 6 and code.isdigit()):
             return _refused_page("owner_code", _Refused(400, "Type the 6-digit code from your authenticator app."),
@@ -621,7 +621,7 @@ def forgot_owner_reset():
         if x["stage"] == "code":
             raise _Refused(403, "Type the two-step code from your authenticator app first.")
         if x["stage"] != "owner":
-            raise _Refused(403, "Start again: sign in with your Riyeser account.")
+            raise _Refused(403, "Start again: log in with your Riyeser account.")
         cid, _, uid = (request.form.get("user") or "").partition(":")
         path = co.path_of(cid) if any(c["id"] == cid for c in co.all_companies()) else None
         u = None
@@ -637,8 +637,8 @@ def forgot_owner_reset():
         _tickets().drop(t)  # good once
         session.pop("forgot_ticket", None)
         _set_password(path, u, pw, "password_reset",
-                      f"{u['username']}: new password set by the business owner, signed in to Riyeser as {x['email']}")
-        flash(f"The password for {u['username']} has been changed. Sign in with it now.", "ok")
+                      f"{u['username']}: new password set by the business owner, logged in to Riyeser as {x['email']}")
+        flash(f"The password for {u['username']} has been changed. Log in with it now.", "ok")
         return redirect(url_for("auth.login"))
     except _Refused as e:
         return _refused_page("start", e)
@@ -780,7 +780,7 @@ def _save_riyeser_person(db, uid, f):
     pid = (f.get("riyeser_person") or "").strip()
     d = linked.linked_people()
     if pid and not (d and any(x["id"] == pid for x in d["people"])):
-        raise ValueError("Choose a person from your business (riyeser.com/link → Management → People).")
+        raise ValueError("Choose a person from your business (riyeser.com/account → Management → People).")
     if pid and db.execute("SELECT 1 FROM users WHERE riyeser_person=? AND id<>?", (pid, uid)).fetchone():
         raise ValueError("That Riyeser person is already matched to another user here.")
     old = db.execute("SELECT username, riyeser_person FROM users WHERE id=?", (uid,)).fetchone()
@@ -819,7 +819,7 @@ def _email_free(db, email, uid=None):
                        (email.strip(), int(uid) if uid else None)).fetchone()
     if other:
         raise ValueError(f"{email} is already {other['full_name'] or other['username']}'s email here. Each user needs their own "
-                         "email (it's how they sign in and reset their password). Use another, leave it empty, or delete the other user.")
+                         "email (it's how they log in and reset their password). Use another, leave it empty, or delete the other user.")
 
 
 @bp.route("/users/<int:uid>/delete", methods=["GET", "POST"])
@@ -841,7 +841,7 @@ def delete_user(uid):
             flash(str(e), "error")
             return redirect(url_for("auth.delete_user", uid=uid))
         name = u["full_name"] or u["username"]
-        flash(f"{name} deleted." if kind == "delete" else f"{name} removed. They can't sign in, and their past work keeps their name.", "ok")
+        flash(f"{name} deleted." if kind == "delete" else f"{name} removed. They can't log in, and their past work keeps their name.", "ok")
         return redirect(url_for("auth.users"))
     kind, h = user_removal.plan(db, u)
     from ..linked import access_for
@@ -859,7 +859,7 @@ def delete_user(uid):
 def restore_user(uid):
     from .. import user_removal
     name = user_removal.restore(get_db(), uid)
-    flash(f"{name} is back on the list. Tick Active and save to let them sign in again.", "ok")
+    flash(f"{name} is back on the list. Tick Active and save to let them log in again.", "ok")
     return redirect(url_for("auth.users"))
 
 
@@ -915,7 +915,7 @@ def _copy_to_other_companies(db, f):
             other.commit()
         done.append(cid)
     if done:
-        flash(f"{username} can now also open {len(done)} other compan{'y' if len(done) == 1 else 'ies'} with the same sign-in and access.", "ok")
+        flash(f"{username} can now also open {len(done)} other compan{'y' if len(done) == 1 else 'ies'} with the same log-in and access.", "ok")
 
 
 # ---------------------------------------------------------------- sign in with a Riyeser account (riyeser/account.py)
@@ -959,7 +959,7 @@ def _account_sign_in(email, password, remember, cid=None, path=None):
     except pr.ResetError as e:
         if e.status == 401:
             _failed(key, now)
-            flash("That email or password isn't right. Forgot your Riyeser password? Reset it on riyeser.com/link "
+            flash("That email or password isn't right. Forgot your Riyeser password? Reset it on riyeser.com/account "
                   "(Forgot password? there).", "error")
             return _back_to_sign_in(401)
         if e.status in (503,) and path and os.path.exists(path):    # can't reach Riyeser: the copy saved on this PC
@@ -976,8 +976,8 @@ def _account_sign_in(email, password, remember, cid=None, path=None):
                     return _back_to_sign_in(403)
                 return _start_session(cid or co.MAIN, u, remember)
             _failed(key, now)
-            flash("Riyeser can't be reached to check that, and this PC hasn't saved a sign-in for that email yet "
-                  "(or the password doesn't match it). Connect to the internet once, or sign in with your username.", "error")
+            flash("Riyeser can't be reached to check that, and this PC hasn't saved a log-in for that email yet "
+                  "(or the password doesn't match it). Connect to the internet once, or log in with your username.", "error")
             return _back_to_sign_in(503)
         flash(e.message, "error")
         return _back_to_sign_in(e.status)
@@ -1035,11 +1035,11 @@ def _account_continue(x, ws=None):
         b = next((b for b in biz if b["workspace_id"] == lk["workspace_id"]), None)
         if not b:
             flash(f"That Riyeser account isn't in {lk['name'] or 'the business this PC is linked to'}. Ask the owner to "
-                  "invite you (Link Chat → Management → People), then sign in again.", "error")
+                  "invite you (Link Chat → Management → People), then log in again.", "error")
             return _back_to_sign_in(403)
     else:
         if not _local_request():
-            flash("Link this PC to your business from the PC itself (open the program there and sign in).", "error")
+            flash("Link this PC to your business from the PC itself (open the program there and log in).", "error")
             return _back_to_sign_in(403)
         if ws:
             b = next((b for b in biz if b["workspace_id"] == ws), None)
@@ -1077,7 +1077,7 @@ def _account_continue(x, ws=None):
     x["business"] = b
     if not os.path.exists(current_app.config["DATABASE"]):
         x["stage"] = "setup"            # a new install: set up the company file, with this person as its owner
-        flash(f"Signed in as {x['email']} for {b['name'] or 'your business'}. Now set up the company file.", "ok")
+        flash(f"Logged in as {x['email']} for {b['name'] or 'your business'}. Now set up the company file.", "ok")
         return redirect(url_for("auth.setup_company"))
     return _account_finish(x)
 
@@ -1213,7 +1213,7 @@ def account_confirm():
         return _back_to_sign_in(401)
     if request.form.get("answer") != "yes":
         _acct_tickets().drop(session.pop("acct_ticket", None))
-        flash("Nothing was linked. Sign in with the Riyeser account of the business this PC is for.", "ok")
+        flash("Nothing was linked. Log in with the Riyeser account of the business this PC is for.", "ok")
         return _back_to_sign_in(200)
     x["pc_ok"] = True
     x["stage"] = "signed-in"

@@ -1,7 +1,7 @@
 /* Print and view inside the app window (POS 2.11.1; the app window's X, POS 2.11.2).
    The Riyeser programs run in an app window (pywebview). A link that opens a new window (target="_blank", or
-   window.open) is handed to the computer's default web browser, which isn't signed in: a receipt opened the browser at
-   the sign-in page. So links to Riyeser's own pages never leave the app:
+   window.open) is handed to the computer's default web browser, which isn't logged in: a receipt opened the browser at
+   the log-in page. So links to Riyeser's own pages never leave the app:
      * a[data-print] and RiyeserInApp.print(url): load the page in a hidden frame; the page prints itself (receipts,
        dockets, X/Z reports) or is printed from here.
      * a[data-inapp], and any other internal link with a target (PDFs, payslips, job sheets, photos): an in-app viewer

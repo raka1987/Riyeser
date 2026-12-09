@@ -97,7 +97,7 @@ def cmd_backup(args):
 
 RESET_GONE = ("There's no command-line password reset: anyone at this computer could have used it.\n"
               "Ask an administrator to set a new password under Setup > Users & Roles, or click 'Forgot password?'\n"
-              "on the sign-in screen of the desktop app: you'll need a code emailed to you, or the business owner's\n"
+              "on the log-in screen of the desktop app: you'll need a code emailed to you, or the business owner's\n"
               "Riyeser account.")
 
 

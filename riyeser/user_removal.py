@@ -77,7 +77,7 @@ def delete(db, user, me):
     db.execute("UPDATE users SET active=0, pos_pin_hash=NULL, removed_at=datetime('now'), removed_username=username,"
                " removed_email=email, removed_riyeser_person=riyeser_person, riyeser_person=NULL, email=NULL,"
                " username=? WHERE id=?", (f"{user['username']}~removed{user['id']}", user["id"]))
-    audit(db, "remove_user", f"{user['username']} ({name}): has history, removed from the list; can't sign in")
+    audit(db, "remove_user", f"{user['username']} ({name}): has history, removed from the list; can't log in")
     return kind
 
 

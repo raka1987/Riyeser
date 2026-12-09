@@ -167,7 +167,7 @@ def check(db, now=None):
             except Exception:
                 pass
     except imaplib.IMAP4.error as e:
-        _failed(db, "The mailbox refused the sign-in. Check the username and password (Gmail and Microsoft 365 "
+        _failed(db, "The mailbox refused the log-in. Check the username and password (Gmail and Microsoft 365 "
                     "usually need an app password).", e)
     except (OSError, socket.timeout) as e:
         _failed(db, "Couldn't reach the mail server. Check the server name, port and the internet connection.", e)

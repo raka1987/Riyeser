@@ -123,9 +123,9 @@ def test_the_page_is_for_administrators_in_every_program_and_sits_under_linked_t
 def test_a_pc_must_be_signed_in_with_a_riyeser_account_to_call(shop):
     L.forget(shop["uid"])
     code, html = page(shop)
-    assert "sign in with <b>your Riyeser account</b>" in html and 'name="email"' in html
+    assert "log in with <b>your Riyeser account</b>" in html and 'name="email"' in html
     r = shop["admin"].post("/shop-link/call", data={"code": "HQ-3MZT-8RWK"}, follow_redirects=True)
-    assert r.status_code == 200 and "Sign in with your Riyeser account" in r.get_data(as_text=True)
+    assert r.status_code == 200 and "Log in with your Riyeser account" in r.get_data(as_text=True)
     assert not [c for c in shop["online"].calls if c[0] == "link_code_lookup"], "nothing is asked without a sign-in"
 
 

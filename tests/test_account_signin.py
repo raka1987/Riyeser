@@ -269,7 +269,7 @@ def test_new_install_sign_in_then_set_up_makes_them_the_owner(tmp_path):
     r = confirmed(c, c.post("/account/sign-in", data={"email": "owner@biz.test", "password": "ownerpass1"}))
     assert r.status_code == 302 and "/setup" in r.headers["Location"]
     page = c.get("/setup").get_data(as_text=True).replace('&#39;', "'")
-    assert "Signed in as" in page and 'name="password"' not in page   # no admin password to make up
+    assert "Logged in as" in page and 'name="password"' not in page   # no admin password to make up
     r = c.post("/setup", data={"name": "Alamode Fiji"})
     assert r.status_code == 302 and "/login" not in r.headers["Location"]
     assert (tmp_path / "c.db").exists() and users(app)["owner@biz.test"]["role"] == "admin"
