@@ -382,6 +382,10 @@ html.oncall #app { padding-top: 56px; }   /* the call pill sits above the page, 
 .shell { position: relative; display: grid; height: 100%; background: var(--bg); overflow: hidden;
   grid-template-columns: var(--listw) minmax(0, 1fr); grid-template-rows: var(--toph) minmax(0, 1fr); grid-template-areas: "top top" "list main"; }
 .demo-bar { position: relative; z-index: 2; }
+/* The account's pages (Settings, Sign-in and security, My devices, Management): the top bar and the page, nothing beside it
+   (Riyeser Link Chat's chat list was deleted, 9 Dec 2026). */
+.shell.acct-pages, .shell.acct-pages.inview { grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--toph) minmax(0, 1fr); grid-template-areas: "top" "main"; }
+.shell.acct-pages .main { display: flex; grid-area: main; }
 #app.lk:has(.demo-bar) .shell { height: calc(100% - 32px); }
 :root[data-theme="dark"] .demo-bar { background: #1c1240; color: #e9d5ff; border-bottom-color: #3b2a72; } :root[data-theme="dark"] .demo-bar a { color: #f0abfc; }
 

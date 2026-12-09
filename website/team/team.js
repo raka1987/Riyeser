@@ -4,16 +4,13 @@
    set up, it runs on sample data in this browser only, so anyone can try it. */
 (() => {
   'use strict';
-  // Owner, 3 Dec 2026: Riyeser Link Chat is chat only while Riyeser Link Office is redesigned. Calls, desk phones,
-  // extensions and ring groups are hidden; their code stays, so setting CALLS_ON back to true brings them back.
-  // window.__RIYESER_CALLS_ON is a switch for the calls tests only (team/test), set before the page loads.
-  const CALLS_ON = window.__RIYESER_CALLS_ON === true; const NOCALL = CALLS_ON ? '' : ' style="display:none"';
+  // Owner, 9 Dec 2026: "delete all other apps besides Invoices and POS". Riyeser Link Chat's chat, calls, desk phones
+  // (Riyeser Link Office), ring groups, the booking page and website connections were deleted from this file (they're
+  // in git history). What's left: signing in and signing up, the customer portal, and the account's own pages.
   // Owner, 9 Dec 2026: "remove apps, we're going to start fresh, all new". While Riyeser is rebuilt, no programs, plans,
-  // downloads or billing are shown (APPS_ON) and Riyeser Link Chat is closed (CHAT_ON): signing in opens the account
-  // home (business details, people, security, help). Accounts, trials and records stay in the database untouched.
-  // The code stays: set a switch back to true to bring it back. window.__RIYESER_APPS_ON / __RIYESER_CHAT_ON are for
-  // the tests of the old screens only (team/test/apps-on.js), set before the page loads.
-  const APPS_ON = window.__RIYESER_APPS_ON === true; const CHAT_ON = window.__RIYESER_CHAT_ON === true;
+  // downloads or billing are shown on the older home (APPS_ON). window.__RIYESER_APPS_ON is for the tests of those
+  // screens only (team/test/apps-on.js), set before the page loads.
+  const APPS_ON = window.__RIYESER_APPS_ON === true;
   const CFG = window.RIYESER_TEAM || {};
   const CONFIGURED = !!(CFG.supabaseUrl && CFG.supabaseKey);
   const params = new URLSearchParams(location.search);
@@ -25,7 +22,6 @@
       error: h.has('access_token') ? '' : (h.get('error_code') || h.get('error') || params.get('error_code') || ''), errorText: h.get('error_description') || params.get('error_description') || '' }; })();
   const DEMO = params.has('demo') || !CONFIGURED;
   const $app = document.getElementById('app');
-  const NAME = 'Riyeser Link Chat';
   // Prices are in US dollars a month per business (the full list is on riyeser.com/pricing.html, from website/prices.mjs).
   // PRICE is the same list as PRICE in website/prices.mjs and riyeser_price() in team-chat.sql (pay-test.js checks they agree).
   // Pricing v4 (1 Dec 2026): two plans. Any program of a plan comes with the whole plan; 5 users included in each, then
@@ -36,12 +32,8 @@
     { id: 'business', name: 'Business Suite', mods: ['plus', 'bookings', 'calls', 'payroll', 'pos'], has: 'Accounting Plus, Bookings, Riyeser Link Chat, Payroll and POS' }];
   const planOfMod = (m) => PLANS.find((p) => p.id === m || p.mods.includes(m)) || null;
   const planPrice = (id, founding = true) => PRICE[`plan_${id}${founding ? '_founding' : ''}`];
-  const PRICE_LINK = PRICE.plan_business_founding;   // Riyeser Link Chat comes with Business Suite
-  const PRICE_EXTRA_USER = PRICE.extra_user;   // each user after the 5 included, a month, per plan
-  const STORAGE_GB = { link: 20 };   // Riyeser Link Chat files per business (the database enforces it: link_storage_limit)
   const GB = 1073741824;
   const usd = (n) => `US$${n % 1 ? n.toFixed(2) : n}`;
-  const MSG_MAX = 4000;   // the longest message (messages.body in team-chat.sql); longer text goes as a .txt file (S9)
   // This page's own folder (/link/ or the old /team/), so signing out and the demo stay where they are.
   const HERE = location.pathname.replace(/[^/]*$/, '') || '/link/';
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -69,7 +61,6 @@
     if (/Invalid TOTP|mfa_verification_failed|expired/i.test(m)) return 'That code isn\'t right. Type the 6 numbers your authenticator app shows now (they change every 30 seconds).';
     if (/created_by_fkey|JWT|sub claim/i.test(m)) return 'Your sign-in has ended. Sign out, then sign in again.';
     if (/Failed to fetch|NetworkError/i.test(m)) return 'Can\'t reach Riyeser Link Chat. Check your internet connection and try again.';
-    if (/messages_body_check/i.test(m)) return `That message is too long. Messages can be up to ${MSG_MAX.toLocaleString('en')} characters: send long text as a file.`;
     if (/PGRST202|Could not find the function/i.test(m)) return 'This part of Riyeser is still being switched on. Use Get help for now.';
     return m;
   };
@@ -257,107 +248,14 @@
       async tsOff() { return ok(await sb.rpc('two_step_off')); },
       async licence(ws) { return ok(await sb.rpc('company_licence', { ws })); },
       async history(ws) { return ok(await sb.from('audit_log').select('id, at, actor, action, details').eq('workspace_id', ws).order('at', { ascending: false }).limit(200)); },
-      async joinTeam(code, you) { return ok(await sb.rpc('join_team', { code, your_name: you })); },
       async newInvite(ws) { return ok(await sb.rpc('new_invite_code', { ws })); },
       async people(ws) { return ok(await sb.from('members').select('user_id, display_name, role, job_role, extension').eq('workspace_id', ws).order('display_name')); },
-      async channels(ws) {
-        // archived channels come too (the list shows them under Archived, read-only)
-        const chans = ok(await sb.from('channels').select('id, kind, name, topic, created_by, archived').eq('workspace_id', ws).order('name'));
-        const dms = chans.filter((c) => c.kind !== 'channel').map((c) => c.id);
-        const cm = dms.length ? ok(await sb.from('channel_members').select('channel_id, user_id').in('channel_id', dms)) : [];
-        return chans.map((c) => ({ ...c, people: cm.filter((x) => x.channel_id === c.id).map((x) => x.user_id) }));
-      },
-      async createChannel(ws, uid, name, topic) {
-        return ok(await sb.from('channels').insert({ workspace_id: ws, kind: 'channel', name, topic: topic || null, created_by: uid }).select('id').single()).id;
-      },
-      async createPrivate(ws, name, topic, people) {
-        return ok(await sb.rpc('create_private_channel', { ws, channel_name: name, channel_topic: topic || '', people }));
-      },
-      async setPeople(ch, add, remove) { ok(await sb.rpc('set_channel_people', { ch, add_people: add, remove_people: remove })); },
-      async leave(ch, uid) { ok(await sb.from('channel_members').delete().eq('channel_id', ch).eq('user_id', uid)); },
-      // The channel menu. channelPrefs is null on a database without this release's team-chat.sql (Mute, Leave and the
-      // rest then hide). The database checks who may rename, change the topic or archive, and protects #general.
-      async channelPrefs(_ws, uid) {
-        const r = await soft(sb.from('channel_prefs').select('channel_id, muted, muted_until, left_at').eq('user_id', uid));   // muted_until: part 2
-        return r !== null ? r : soft(sb.from('channel_prefs').select('channel_id, muted, left_at').eq('user_id', uid));
-      },
-      async renameChannel(ch, name, topic) { ok(await sb.rpc('channel_rename', { ch, new_name: name, new_topic: topic })); },
-      async archiveChannel(ch, on) { ok(await sb.rpc('channel_archive', { ch, archive: !!on })); },
-      // until: undefined = until turned back on (or a database without channel_mute_until); else an ISO time, or null for "until I turn it back on"
-      async muteChannel(ch, on, until) {
-        if (on && until !== undefined) {
-          const r = await sb.rpc('channel_mute_until', { ch, until_at: until });
-          if (!r.error) return true; if (!missing(r.error)) throw r.error;
-        }
-        ok(await sb.rpc('channel_mute', { ch, mute_on: !!on })); return !on || until == null;
-      },
-      async leaveChannel(ch) { ok(await sb.rpc('channel_leave', { ch })); },
-      async rejoinChannel(ch) { ok(await sb.rpc('channel_rejoin', { ch })); },
-      async openDm(ws, person) { return ok(await sb.rpc('open_dm', { ws, person })); },
-      async messages(ch) {
-        const rows = ok(await sb.from('messages').select('*').eq('channel_id', ch).order('created_at', { ascending: false }).limit(200));
-        return rows.reverse();
-      },
-      async send(ws, ch, body, files) { return ok(await sb.from('messages').insert({ workspace_id: ws, channel_id: ch, body, ...(files && files.length ? { files } : {}) }).select('*').single()); },
       // ---- the Link workspace: your look (kept with your account), presence, reactions, pins, files, search
       async savePrefs(p) {
         const u = (ok(await sb.auth.getUser()) || {}).user || {}; const cur = (u.user_metadata || {}).riyeser_prefs;
         const r = ok(await sb.auth.updateUser({ data: { riyeser_prefs: { ...(cur && typeof cur === 'object' ? cur : {}), ...p } } }));
         return (r && r.user) || null;
       },
-      async presence(ws) { return soft(sb.rpc('link_presence', { ws })); },
-      async setPresence(ws, p) {
-        const r = await sb.rpc('link_status_set', { ws, st: p.status, manual_choice: p.manual || null, custom: p.text || '', on_a_call: !!p.on_call, until_at: p.until || null });
-        if (!r.error || !/PGRST202|Could not find|schema cache/i.test(String(r.error.message || r.error.code))) return ok(r);
-        // a database before "your status": At lunch and Unavailable are Away there, with no "until"
-        const old = (x) => (x === 'lunch' || x === 'unavailable' ? 'away' : x);
-        ok(await sb.rpc('link_presence_set', { ws, st: old(p.status), manual_choice: p.manual ? old(p.manual) : null, custom: p.text || '', on_a_call: !!p.on_call }));
-      },
-      async reactions(ch) { return soft(sb.from('message_reactions').select('message_id, user_id, emoji').eq('channel_id', ch)); },
-      async react(_ws, msg, uid, emoji, on) {
-        if (on) ok(await sb.from('message_reactions').insert({ message_id: msg, emoji }));
-        else ok(await sb.from('message_reactions').delete().eq('message_id', msg).eq('user_id', uid).eq('emoji', emoji));
-      },
-      async pins(_ws, uid) { const r = await soft(sb.from('channel_pins').select('channel_id').eq('user_id', uid)); return r && r.map((x) => x.channel_id); },
-      async pin(_ws, ch, uid, on) {
-        if (on) ok(await sb.from('channel_pins').upsert({ channel_id: ch, user_id: uid }, { onConflict: 'user_id,channel_id', ignoreDuplicates: true }));
-        else ok(await sb.from('channel_pins').delete().eq('channel_id', ch).eq('user_id', uid));
-      },
-      async lastMessages(ws) {
-        const rows = ok(await sb.from('messages').select('*').eq('workspace_id', ws).order('created_at', { ascending: false }).limit(300));
-        const out = {}; for (const m of rows) if (!out[m.channel_id]) out[m.channel_id] = m; return out;
-      },
-      async search(ws, q) {
-        const like = '%' + q.replace(/[\\%_]/g, (c) => '\\' + c) + '%';
-        return ok(await sb.from('messages').select('*').eq('workspace_id', ws).eq('deleted', false).ilike('body', like).order('created_at', { ascending: false }).limit(20));
-      },
-      // Files go to the private "link-files" store, in a folder for this business and chat; only people in the chat can get them.
-      async upload(ws, ch, file, name) {
-        const rnd = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)).replace(/[^0-9a-f]/gi, '').slice(0, 20);
-        const path = `${ws}/${ch}/${rnd}/${name}`;
-        ok(await sb.storage.from('link-files').upload(path, file, { contentType: file.type || 'application/octet-stream', upsert: false }));
-        return { path, name, size: file.size, type: file.type || '' };
-      },
-      async fileUrl(path, name) { return ok(await sb.storage.from('link-files').createSignedUrl(path, 120, { download: name })).signedUrl; },
-      // File storage (20 GB with Riyeser Link Chat): null on a database without this release's team-chat.sql.
-      async storage(ws) { return soft(sb.rpc('link_storage_json', { ws })); },
-      async storageFits(ws, size) { return soft(sb.rpc('link_storage_fits', { ws, size })); },
-      liveExtra(ws, fns) {
-        if (sub2) sb.removeChannel(sub2);
-        sub2 = sb.channel('link-' + ws);
-        if (fns.presence) sub2.on('postgres_changes', { event: '*', schema: 'public', table: 'presence', filter: 'workspace_id=eq.' + ws }, (p) => fns.presence(p.new));
-        if (fns.reaction) {
-          sub2.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'message_reactions', filter: 'workspace_id=eq.' + ws }, (p) => fns.reaction(p.new));
-          sub2.on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'message_reactions' }, (p) => fns.reaction(p.old));   // deletes carry only the key
-        }
-        sub2.subscribe();
-      },
-      async edit(id, body) { ok(await sb.from('messages').update({ body }).eq('id', id)); },
-      async remove(id) { ok(await sb.from('messages').update({ deleted: true, body: '(deleted)' }).eq('id', id)); },
-      // M9: when the other person last read a direct message (null on a database without this release's team-chat.sql)
-      async dmSeen(ch) { return soft(sb.rpc('dm_seen', { ch })); },
-      async markRead(ch, uid) { await sb.from('reads').upsert({ channel_id: ch, user_id: uid, last_read_at: new Date().toISOString() }); },
-      async unread(ws) { const r = ok(await sb.rpc('unread_counts', { ws })); return Object.fromEntries(r.map((x) => [x.channel_id, Number(x.unread)])); },
       async features(ws) { return ok(await sb.rpc('team_features', { ws })) || { calls: false }; },
       async branches(ws) {
         const rows = ok(await sb.from('branches').select('id, name, code, extension, branch_members(user_id)').eq('workspace_id', ws).order('extension'));
@@ -369,17 +267,6 @@
         if (add.length) ok(await sb.from('branch_members').insert(add.map((user_id) => ({ branch_id: branch, user_id }))));
         if (remove.length) ok(await sb.from('branch_members').delete().eq('branch_id', branch).in('user_id', remove));
       },
-      async setExtension(ws, person, ext) { ok(await sb.rpc('set_extension', { ws, person, ext })); },
-      // Ring groups (who answers each branch number and each group's own number). null on a database without them yet.
-      async ringGroups(ws) { return soft(sb.rpc('ring_groups_list', { ws })); },
-      async ringGroupSave(ws, grp, info, people) { return ok(await sb.rpc('ring_group_save', { ws, grp: grp || null, info, people })); },
-      async ringGroupDelete(ws, grp) { ok(await sb.rpc('ring_group_delete', { ws, grp })); },
-      async ringGroupsConfirm(ws) { return ok(await sb.rpc('ring_groups_confirm', { ws })); },
-      async ringPlan(ws, grp) { return soft(sb.rpc('ring_group_plan', { ws, grp })); },
-      async signal(ws, call, to, kind, payload) {
-        ok(await sb.from('call_signals').insert({ workspace_id: ws, call_id: call, to_user: to, kind, payload: payload || null }));
-      },
-      async tidyCall(call) { await sb.from('call_signals').delete().eq('call_id', call); },
       // Help requests, refunds and activity. These arrived with HQ: on a database that hasn't been updated yet they
       // fail, and the website hides them (touch never shows an error).
       async touch() { try { await sb.rpc('touch_activity'); } catch { /* not there yet */ } },
@@ -390,6 +277,7 @@
       async replyTicket(id, message) { ok(await sb.rpc('reply_ticket', { ticket: id, message })); },
       // live chat on a request (support-chat.js): new messages and whether Riyeser Support is there; realtime says when to look
       async supportChat(id, after, typing) { return ok(await sb.rpc('support_chat', { ticket: id, after_id: after || 0, typing: typing == null ? null : !!typing })); },
+      // support-chat.js listens for new messages on a help request (o.api.supportLive)
       supportLive(id, fn) { const ch = sb.channel('support-' + id).on('postgres_changes', { event: '*', schema: 'public', table: 'support_live', filter: 'ticket_id=eq.' + id }, () => fn()).subscribe();
         return () => sb.removeChannel(ch); },
       // Report an issue, Still having an issue, Confirm fixed and the rating (newer team-chat.sql)
@@ -422,43 +310,8 @@
       async paypalStatus() { try { return await this.paypal('status'); } catch { return { ready: false }; } },
       async paypalSubscribe(ws, mods, people, period, users, tills, buyNow) { return this.paypal('subscribe', { ws, modules: mods, people, billing: period, users: users || null, tills: tills || 1, ...(buyNow ? { buy_now: true } : {}) }); },
       async paypalCancel(ws) { return this.paypal('cancel', { ws }); },
-      // Riyeser Link Office (desk phones). null = the database hasn't had this release's team-chat.sql yet.
-      async linkStatus(ws) { try { return ok(await sb.rpc('link_status', { ws })); } catch (e) { if (/PGRST202|Could not find the function|schema cache/i.test(e.message || '')) return null; throw e; } },
-      async linkCommand(ws, office, kind, data) { return ok(await sb.rpc('link_command', { ws, office_id: office, kind, data: data || {} })); },
-      async linkCommandState(id) { return ok(await sb.rpc('link_command_state', { command: id })); },
-      async linkRevealTake(id) { return ok(await sb.rpc('link_reveal_take', { command: id })); },
-      // My phone (everyone): null = the database hasn't had this release's team-chat.sql yet
-      async linkMyPhone(ws) { try { return ok(await sb.rpc('link_my_phone', { ws })); } catch (e) { if (/PGRST202|Could not find the function|schema cache/i.test(e.message || '')) return null; throw e; } },
-      async linkMyReveal(ws, key) { return ok(await sb.rpc('link_my_reveal', { ws, pub_key: key })); },
-      async linkMyDnd(ws, on) { return ok(await sb.rpc('link_my_dnd', { ws, dnd_on: !!on })); },
-      async linkSupport(ws, allow) { return ok(await sb.rpc(allow ? 'link_support_allow' : 'link_support_end', { ws })); },
-      // The Riyeser relay (sites on different internet connections, phones at home, TURN for calls). null = the
-      // database hasn't had this release's team-chat.sql yet.
-      async linkRelayStatus(ws) { try { return ok(await sb.rpc('link_relay_status', { ws })); } catch (e) { if (/PGRST202|Could not find the function|schema cache/i.test(e.message || '')) return null; throw e; } },
-      async linkRelaySet(ws, on) { return ok(await sb.rpc('link_relay_set', { ws, enabled: !!on })); },
-      async linkRelayRevoke(ws, office, allow) { return ok(await sb.rpc('link_relay_revoke', { ws, office_id: office, allow: !!allow })); },
-      async linkRelayDeviceAdd(ws, ext, label) { return ok(await sb.rpc('link_relay_device_add', { ws, extension: String(ext), label: label || '' })); },
-      async linkRelayDeviceRemove(ws, id) { return ok(await sb.rpc('link_relay_device_remove', { ws, device: id })); },
-      // 1.3.1: change or remove the relay PC (two-step sign-in), and a set-up code for a new relay PC
-      async linkRelayManage(ws, relay, action, confirm) { return ok(await sb.rpc('link_relay_manage', { ws, relay_id: relay, action, confirm: !!confirm })); },
-      async linkRelayEnrollCode(ws, region, replaces, host) { return ok(await sb.rpc('link_relay_enroll_code', { ws, region: region || '', replaces: replaces || null, host: host || null })); },
-      async linkRelayTurn(ws) { try { return ok(await sb.rpc('link_relay_turn', { ws })); } catch (e) { if (/PGRST202|Could not find the function|schema cache/i.test(e.message || '')) return null; throw e; } },
-      // Management › Connections: the api_* functions (owners and admins with two-step sign-in). On a database without
-      // them the error is PGRST202 and the page says Connections aren't set up yet.
-      async conn(fn, args) { return ok(await sb.rpc(fn, args)); },
       async requestRefund(ws, r) { return ok(await sb.rpc('request_refund', { ws, for_what: r.for_what, period: r.period, invoice_ref: r.invoice_ref,
         amount: r.amount, currency: r.currency, reason_category: r.reason_category, explanation: r.explanation, ticket: null })); },
-      onSignals(uid, fn) {
-        sb.channel('calls-' + uid)
-          .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'call_signals', filter: 'to_user=eq.' + uid }, (p) => fn(p.new))
-          .subscribe();
-      },
-      live(ws, onChange) {
-        if (sub) sb.removeChannel(sub);
-        sub = sb.channel('team-' + ws)
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter: 'workspace_id=eq.' + ws }, (p) => onChange(p.new))
-          .subscribe();
-      },
     };
   }
 
@@ -483,225 +336,18 @@
       { id: 'd2', user_id: 'u-jordan', device_name: 'Lautoka front desk', platform: 'Windows', app_version: '1.7.0', last_seen: new Date(Date.now() - 3 * 3600000).toISOString() }];
     const brs = [{ id: 'b-head', name: 'Head office', code: 'HEA-3071', extension: 100, people: ['u-me', 'u-sam', 'u-ana'] },
       { id: 'b-lau', name: 'Lautoka branch', code: 'LAU-4821', extension: 200, people: ['u-jordan', 'u-alex'] }];
-    // Ring groups: each branch's number with the people who were in the branch (an upgraded business: "check these"),
-    // and a branch added in the demo starts with nobody chosen.
-    const rgs = brs.map((b) => ({ id: 'g-' + b.id.slice(2), branch_id: b.id, name: b.name, extension: b.extension, strategy: 'all', ring_seconds: 15, timeout_seconds: 30,
-      fallback: 'missed', fallback_group: null, fallback_user: null, needs_review: true, next: 0, members: b.people.map((user_id) => ({ user_id })) }));
-    const syncRgs = () => { for (const b of brs) { const g = rgs.find((x) => x.branch_id === b.id);
-      if (g) Object.assign(g, { name: b.name, extension: b.extension });
-      else rgs.push({ id: 'g-' + b.id.slice(2), branch_id: b.id, name: b.name, extension: b.extension, strategy: 'all', ring_seconds: 15, timeout_seconds: 30, fallback: 'missed', fallback_group: null, fallback_user: null, needs_review: false, next: 0, members: [] }); } };
-    const rgJson = (g) => ({ id: g.id, branch_id: g.branch_id, name: g.name, extension: g.extension, strategy: g.strategy, ring_seconds: g.ring_seconds, timeout_seconds: g.timeout_seconds,
-      fallback: g.fallback, fallback_group: g.fallback_group, fallback_user: g.fallback_user, needs_review: g.needs_review,
-      members: g.members.map((x) => { const q = x.user_id && ppl.find((y) => y[0] === x.user_id); return x.user_id ? (q ? { user_id: x.user_id, name: q[1], extension: q[3] == null ? null : String(q[3]) } : null) : { phone_ext: x.phone_ext, name: x.phone_name || 'Desk phone ' + x.phone_ext, extension: x.phone_ext }; }).filter(Boolean) });
-    // Calls in the demo travel between browser tabs (open the demo again with ?demo&as=u-sam to be Sam).
-    const bus = 'BroadcastChannel' in window ? new BroadcastChannel('riyeser-team-demo-calls') : null;
-    const online = new Set([AS]); let onSig = null; let onPres = null;
     const now = Date.now(); const ago = (m) => new Date(now - m * 60000).toISOString();
-    // Who's around in the demo. Other demo tabs (?demo&as=u-sam) tell each other their real status.
-    const pres = { 'u-sam': { user_id: 'u-sam', status: 'available', custom_text: '', on_call: false, fresh: true },
-      'u-jordan': { user_id: 'u-jordan', status: 'available', custom_text: '', on_call: false, desk_call: true, fresh: true },   // on a desk phone call
-      'u-alex': { user_id: 'u-alex', status: 'away', custom_text: '', on_call: false, away_since: ago(10), fresh: true },
-      'u-ana': { user_id: 'u-ana', status: 'lunch', manual: 'lunch', custom_text: '', on_call: false, until_at: new Date(now + 40 * 60000).toISOString(), fresh: true },
-      'u-me': { user_id: 'u-me', status: 'available', custom_text: 'In the office today', on_call: false, fresh: true } };
-    let myPres = null;
-    if (bus) {
-      bus.onmessage = (e) => { const m = e.data || {};
-        if (m.hello) { online.add(m.hello); if (!m.reply) bus.postMessage({ hello: AS, reply: true }); if (myPres) bus.postMessage({ presence: myPres }); return; }
-        if (m.presence) { pres[m.presence.user_id] = { ...m.presence, fresh: m.presence.status !== 'offline' }; if (onPres) onPres(pres[m.presence.user_id]); return; }
-        if (m.to === AS && onSig) onSig(m); };
-      bus.postMessage({ hello: AS });
-      addEventListener('pagehide', () => { if (myPres) bus.postMessage({ presence: { ...myPres, status: 'offline', on_call: false } }); });
-    }
-    const chans = [{ id: 'c-general', kind: 'channel', name: 'general', topic: 'Everyone in the team', people: [], created_by: 'u-me' },
-      { id: 'c-jobs', kind: 'channel', name: 'jobs', topic: 'Jobs, bookings and what\'s on today', people: [], created_by: 'u-jordan' },
-      { id: 'c-office', kind: 'channel', name: 'office', topic: 'Invoices, bills and paperwork', people: [], created_by: 'u-me' },
-      { id: 'c-exec', kind: 'private', name: 'executives', topic: 'Owners and managers only', people: ['u-me', 'u-sam'], created_by: 'u-me' },
-      { id: 'd-sam', kind: 'dm', name: null, topic: null, people: ['u-me', 'u-sam'] },
-      { id: 'd-alex', kind: 'dm', name: null, topic: null, people: ['u-me', 'u-alex'] }];
-    let n = 0; const msg = (ch, u, body, m) => ({ id: 'm' + (++n), channel_id: ch, workspace_id: ws, user_id: u, body, created_at: ago(m), edited_at: null, deleted: false });
-    const msgs = [
-      msg('c-general', 'u-sam', 'Morning all ☀️ Toolbox talk at 7:15 in the yard.', 1500),
-      msg('c-general', 'u-alex', 'Van 2 is booked in for a service Thursday, so I\'ll take van 3.', 1480),
-      msg('c-jobs', 'u-me', 'New job: Booking 12 for Jo Smith, hot water service at 4 Elm St, 10:00 today. @Jordan can you take it?', 95),
-      msg('c-jobs', 'u-jordan', 'On it 👍 Heading there after the Harbour Cafe call-out.', 90),
-      msg('c-jobs', 'u-jordan', 'Booking 12 done. Old unit removed, new 315L installed and tested. Photos in As Built.', 18),
-      msg('c-office', 'u-sam', 'INV-1047 from Sample Customer Pty Ltd is 4 days overdue ($880). I\'ll give them a call.', 60),
-      msg('c-office', 'u-sam', 'They paid! INV-1047 is cleared ✅', 8),
-      msg('c-exec', 'u-sam', 'Q3 numbers are in. Margins up 4% on last quarter. Can we talk pricing for next year on Friday?', 240),
-      msg('d-sam', 'u-sam', 'Can you approve the timesheets before 3? Pay run goes tonight.', 30),
-      msg('d-alex', 'u-alex', 'Back from the yard in 20 min, then I\'ll call the supplier.', 12),
-      msg('c-general', 'u-me', 'Morning team 👋 Quick update: the Hill Rd fit-out is on track. Please post your site notes by 4pm.', 50),
-      msg('c-general', 'u-jordan', 'Got it. I\'ll send the final test results this afternoon.', 44),
-      { ...msg('c-jobs', 'u-jordan', 'Job sheet for Booking 12, signed by the customer.', 16), files: [{ path: 'demo/c-jobs/sample/Job_12_sheet.pdf', name: 'Job_12_sheet.pdf', size: 188416, type: 'application/pdf' }] },
-      msg('c-general', 'u-sam', 'Site visit tomorrow at 8am. Gear is ready and the access team knows we\'re coming ✅', 6),
-      msg('c-general', 'u-sam', 'Bring your hard hats and hi-vis, please.', 5)];
-    const read = { 'c-general': ago(10), 'c-jobs': ago(92), 'c-office': ago(61), 'c-exec': ago(200), 'd-sam': ago(40), 'd-alex': ago(60) };
-    // reactions, pinned chats and files in the demo
-    const rx = [['m1', 'u-alex', '👍'], ['m1', 'u-jordan', '👍'], ['m1', 'u-sam', '🎉'], ['m4', 'u-me', '👍'], ['m5', 'u-sam', '✅'], ['m5', 'u-alex', '✅'], ['m5', 'u-me', '🎉'],
-      ['m7', 'u-me', '🎉'], ['m7', 'u-jordan', '🎉'], ['m7', 'u-alex', '❤️'], ['m11', 'u-sam', '👍'], ['m11', 'u-alex', '👍'], ['m11', 'u-jordan', '👍'], ['m11', 'u-ana', '🎉'],
-      ['m14', 'u-jordan', '✅']].map(([message_id, user_id, emoji]) => ({ message_id, user_id, emoji }));
-    let pinned = ['c-jobs', 'd-sam']; let onRx = null;
-    // the channel menu in the demo: owner (You) and admin (Sam) manage every channel they can see; others only the ones they made
-    const dprefs = {};
-    const dchan = (ch) => { const c = chans.find((x) => x.id === ch && (x.kind === 'channel' || x.people.includes(AS))); if (!c) throw new Error('That channel isn\'t there any more.'); return c; };
-    const dgen = (c) => c.kind === 'channel' && c.name === 'general';
-    const dmanage = (c) => c.kind !== 'dm' && (c.created_by === AS || AS === 'u-me' || AS === 'u-sam');
-    // a line in the chat for each change, like the database's channel_note ("You renamed #office to #paper-work")
+    // the business's history in the demo
     const dhist = []; const dlog = (action, details) => dhist.push({ id: 100 + dhist.length, at: new Date().toISOString(), actor: AS, action, details });
-    const dnote = (c, kind, details, body) => { const act = { rename: 'channel.rename', topic: 'channel.topic', archive: 'channel.archive', unarchive: 'channel.unarchive', add: 'channel.members', remove: 'channel.members' }[kind];
-      if (act) dlog(act,
-        kind === 'rename' ? { name: '#' + details.now, was: '#' + details.was } : kind === 'add' || kind === 'remove' ? { name: c.name, [kind === 'add' ? 'added' : 'removed']: details.people.map(dname) }
-          : kind === 'topic' ? { name: '#' + c.name, topic: details.topic } : { name: '#' + c.name }); const m = msg(c.id, AS, body, 0); m.created_at = new Date().toISOString(); m.system = { ...details, kind }; msgs.push(m); if (listener) listener({ ...m }); };
-    const dname = (u) => (ppl.find((q) => q[0] === u) || [u, u])[1];
-    const files = { 'demo/c-jobs/sample/Job_12_sheet.pdf': 'data:text/plain;charset=utf-8,' + encodeURIComponent('A sample job sheet from the Riyeser Link Chat demo.') };
-    let listener = null;
     // a message Riyeser started (from HQ's "Message customer"): it waits for the customer's reply
     const tix = [{ id: 't0', ref: 'T-10230', topic: 'other', subject: 'Welcome to Riyeser', status: 'waiting_customer', who_acts: 'customer', mine: true, from_riyeser: true, business: 'Sample Plumbing',
       created_at: ago(300), updated_at: ago(300), read: '', messages: [{ id: 1, staff: true, mine: false, from: 'Riyeser Support', body: 'Hi! We\'re here if you need a hand setting up Riyeser Central or bringing your customers across. Just reply here.', at: ago(300) }] }];
     const refs = [];
-    const lo = { office_id: 'lo-demo', pc_name: 'OFFICE-PC', version: '1.2.3', state: 'running', addresses: ['192.168.1.20'], sip_port: 5060, address_stable: true, pc_mac: '3C:52:82:1A:2B:3C',
-      licence: { active: true, state: 'trial', text: 'Free trial · 74 days left' }, first_seen: ago(20000), last_seen: ago(1),
-      counts: { people: 4, groups: 2, phones_assigned: 3, phones_connected: 2, new_phones: 1, calls_in_progress: 0, calls_made: 12 },
-      phones: [{ mac: '0015654a1b2c', vendor: 'Yealink', model: 'T31P', extension: '101', assigned: true, registered: true, last_registered: ago(0), ip: '192.168.1.31', name: 'Front desk', location: 'Head office', provisioned_at: ago(2000) },
-        { mac: '0015654a1b2d', vendor: 'Yealink', model: 'T33G', extension: '102', assigned: true, registered: true, last_registered: ago(0), ip: '192.168.1.32', name: 'Manager', location: 'Head office', provisioned_at: ago(2000) },
-        { mac: '000b82c1d2e3', vendor: 'Grandstream', model: 'GRP2601P', extension: '201', assigned: true, registered: false, last_registered: ago(300), ip: '192.168.1.41', name: 'Workshop', location: 'Lautoka branch', provisioned_at: ago(2000) },
-        { mac: '0015657d8e9f', vendor: 'Yealink', model: 'T31P', extension: null, assigned: false, registered: false, last_registered: null, ip: '192.168.1.44' },
-        { mac: '000b82c1d2f0', vendor: 'Grandstream', model: 'GRP2602P', extension: null, assigned: false, registered: false, last_registered: null, ip: '192.168.1.45' }],
-      extensions: [{ extension: '100', name: 'Head office', type: 'group', members: 2 }, { extension: '101', name: 'You', type: 'person', registered: 1, desk_phones: 1, app_users: 0, dnd: false },
-        { extension: '150', name: 'Reception', type: 'person', registered: 1, desk_phones: 1, app_users: 0, dnd: false },
-        { extension: '102', name: 'Sam Taylor', type: 'person', registered: 2, desk_phones: 1, app_users: 1, dnd: false }, { extension: '200', name: 'Lautoka branch', type: 'group', members: 2 },
-        { extension: '201', name: 'Jordan Lee', type: 'person', registered: 0, desk_phones: 1, app_users: 0, dnd: false }, { extension: '202', name: 'Alex Nguyen', type: 'person', registered: 0, desk_phones: 0, app_users: 0, dnd: true }] };
-    const loCmds = {}; const loPw = {}; let loN = 0; let loSupport = null;
-    // Link Office 1.2.3 in the demo: many phones at once, and each phone's page (the office's summary comes back)
-    const demoPhones = (kind, data, mac) => {
-      const B = window.LinkBulk; const VN = { yealink: 'Yealink', grandstream: 'Grandstream', snom: 'Snom', polycom: 'Polycom' };
-      const ph = (m) => lo.phones.find((x) => x.mac === m); const person = (e) => lo.extensions.find((x) => x.extension === String(e) && x.type === 'person');
-      const newExt = (name, start) => { const [e] = B.nextFree(start || 201, lo.extensions.map((x) => x.extension)); lo.extensions.push({ extension: e, name, type: 'person', shared: true, registered: 0, desk_phones: 0, app_users: 0, dnd: false }); lo.extensions.sort((a, b) => a.extension.localeCompare(b.extension)); return e; };
-      const give = (p, e) => { Object.assign(p, { assigned: true, ignored: false, extension: e }); setTimeout(() => { p.provisioned_at = new Date().toISOString(); }, 4000); setTimeout(() => { p.registered = true; p.last_registered = new Date().toISOString(); }, 9000); };
-      const done = []; const skipped = []; const failed = []; const out = (verb, extra = '') => ({ status: 'done', done_at: new Date().toISOString(), result: { summary: B.summary({ verb, done: done.length, skipped, failed }).replace(/\.$/, `${extra}.`), done: done.length, skipped, failed } });
-      if (kind === 'phone_settings') { const p = ph(mac); if (!p || !p.assigned) return { status: 'failed', error: 'Give the phone to someone first.' }; p.settings = B.cleanSettings((p.vendor || '').toLowerCase(), data.settings).settings; return { status: 'done', result: { applied: Object.keys(p.settings) } }; }
-      if (kind === 'phone_action') {
-        const p = ph(mac); if (!p) return { status: 'failed', error: 'That phone isn\'t on the list.' };
-        if (data.action === 'find' && !p.registered) return { status: 'failed', error: 'That phone isn\'t connected right now, so it can\'t ring.' };
-        if (data.action === 'ignore') p.ignored = true; if (data.action === 'unignore') p.ignored = false;
-        if (data.action === 'remove') lo.phones = lo.phones.filter((x) => x !== p);
-        if (data.action === 'move') give(p, data.extension || newExt(data.shared_name));
-        return { status: 'done' };
-      }
-      const act = data.action; let start = Number(data.start) || 201;
-      if (act === 'add') {
-        const pv = B.preview(data.rows || [], { phones: lo.phones.filter((p) => p.assigned).map((p) => ({ mac: p.mac, ext: p.extension })), found: lo.phones.filter((p) => !p.assigned).map((p) => ({ mac: p.mac })),
-          people: lo.extensions.filter((x) => x.type === 'person').map((x) => ({ ext: x.extension, name: x.name })), used: lo.extensions.map((x) => x.extension), start, auto: data.auto, shared: data.shared });
-        for (const r of pv.rows) {
-          if (r.state === 'skip') { skipped.push({ mac: r.mac, why: r.dup ? 'duplicates' : 'already added' }); continue; }
-          if (r.state === 'error') { failed.push({ mac: r.macText, why: r.notes[0] }); continue; }
-          const p = ph(r.mac) || (lo.phones.push({ mac: r.mac, vendor: VN[r.vendor] || r.vendorName || '', model: r.model.replace(/^\S+\s*/, '') || '', extension: null, assigned: false, registered: false, last_registered: null, ip: null }), ph(r.mac));
-          Object.assign(p, { name: r.name || p.name || '', location: r.location || p.location || '' });
-          if (r.ext) give(p, r.newExt && !person(r.ext) ? (lo.extensions.push({ extension: r.ext, name: r.extName, type: 'person', shared: !r.person, registered: 0, desk_phones: 0, app_users: 0, dnd: false }), r.ext) : r.ext);
-          done.push(r.mac);
-        }
-        return out('Added');
-      }
-      for (const m of data.macs || []) {
-        const p = ph(m); if (!p) { skipped.push({ mac: m, why: 'not on the list' }); continue; }
-        if ((act === 'give' || act === 'shared') && p.assigned) { skipped.push({ mac: m, why: 'already given to someone' }); continue; }
-        if (act === 'give') { const e = (data.to || {})[m] || (data.auto ? newExt(p.name || `Phone ${start}`, start) : null); if (!e) { skipped.push({ mac: m, why: 'no person chosen' }); continue; } if (data.auto) start = Number(e) + 1; give(p, e); }
-        if (act === 'shared') { const e = newExt(p.name || p.location || `Shared phone ${start}`, start); start = Number(e) + 1; give(p, e); }
-        if (act === 'ignore') { if (p.assigned) { skipped.push({ mac: m, why: 'given to someone (take it back first)' }); continue; } p.ignored = true; }
-        if (act === 'unignore') p.ignored = false;
-        if (act === 'unassign') { if (!p.assigned) { skipped.push({ mac: m, why: 'not given to anyone' }); continue; } lo.phones = lo.phones.filter((x) => x !== p); }
-        if (act === 'remove') lo.phones = lo.phones.filter((x) => x !== p);
-        if (act === 'location') p.location = data.location || '';
-        if ((act === 'restart' || act === 'resync') && !p.ip) { skipped.push({ mac: m, why: 'not on the network now' }); continue; }
-        done.push(m);
-      }
-      lo.extensions.forEach((x) => { x.desk_phones = lo.phones.filter((p) => p.assigned && p.extension === x.extension).length; });
-      const VERB = { give: 'Gave out', shared: 'Added as shared', ignore: 'Ignored', unignore: 'Brought back', restart: 'Restarted', resync: 'Re-sent settings to', unassign: 'Took back', remove: 'Removed', location: 'Moved' };
-      return out(VERB[act] || 'Changed', act === 'location' ? ` to ${data.location || 'no location'}` : '');
-    };
-    const demoRelay = { enabled: false, admin: true, api: 2, relays: [{ id: 'syd1', host: 'relay.riyeser.com', region: 'Sydney', online: true, priority: 1 }, { id: 'mel1', host: 'relay2.riyeser.com', region: 'Melbourne', online: true, priority: 2 }],
-      manage: [{ id: 'syd1', host: 'relay.riyeser.com', region: 'Sydney', online: true, priority: 1, managed: true, last_seen: new Date().toISOString(), version: '1.1.0' }, { id: 'mel1', host: 'relay2.riyeser.com', region: 'Melbourne', online: true, priority: 2, shared: true, last_seen: new Date().toISOString(), version: '1.1.0' }],
-      offices: [{ office_id: 'lo-demo-suva', pc_name: 'SUVA-OFFICE', relay: { state: 'off' }, revoked: false }, { office_id: 'lo-demo-nadi', pc_name: 'NADI-BRANCH', relay: { state: 'off' }, revoked: false }], devices: [] };
     // Demo file storage and Riyeser Link Chat. sessionStorage 'riyeser.demo.storage': 'nearly' = 85% of the 20 GB, 'full' = 1 MB
     // left, 'off' = Riyeser Link Chat paused (its 30 days over, not paid: chat read-only).
     const demoStore = (() => { let k = ''; try { k = sessionStorage.getItem('riyeser.demo.storage') || ''; } catch { /* private window */ }
       return k === 'full' ? { used: 20 * GB - 1048576, limit: 20 * GB, plus: true } : k === 'nearly' ? { used: 17 * GB, limit: 20 * GB, plus: true }
         : k === 'off' ? { used: 1.2 * GB, limit: 20 * GB, plus: false } : { used: 1.2 * GB, limit: 20 * GB, plus: true }; })();
-    // Management › Connections in the demo: sample keys, post box, request log and webhooks (this browser only)
-    const cn = (() => {
-      const hex = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, '0')).join('');
-      const key = (id, name, kind, mode, scopes, origins, used) => ({ id, name, kind, mode, scopes, prefix: `rk_${kind === 'widget' ? 'pub_' : ''}${mode}_${hex(4)}…`, allowed_origins: origins, allowed_ips: [],
-        created_at: ago(60 * 24 * 12), created_by_name: 'You', last_used_at: used, revoked_at: null, status: 'active', requests_24h: used ? 38 : 0 });
-      const st = { keys: [key('k1', 'Website booking form', 'widget', 'live', ['availability:read', 'bookings:write', 'enquiries:write'], ['https://www.sampleplumbing.test'], ago(4)),
-          key('k2', 'Online shop', 'secret', 'live', ['catalog:read', 'customers:write', 'orders:write', 'prices:read', 'stock:read'], [], ago(31))],
-        hooks: [{ id: 'h1', url: 'https://crm.sampleplumbing.test/hooks/riyeser', events: ['booking.received', 'enquiry.received'], mode: 'live', description: 'Our CRM', active: true, disabled_reason: null,
-          secret_hint: 'whsec_…3f9a', created_at: ago(60 * 24 * 9), last_success_at: ago(4), last_failure_at: null, failing_since: null, pending: 0 }],
-        inbox: [['booking', 'waiting', 'widget', 'k1', 'Mele Tui', 2, null], ['enquiry', 'done', 'widget', 'k1', 'Ravi Prasad', 50, { reference: 'EQ-311', state: 'received' }],
-          ['order', 'done', 'api', 'k2', 'Litia Naca', 180, { reference: 'S-2041', state: 'accepted', message: 'Ready for pick-up after 3 pm.' }],
-          ['booking', 'failed', 'widget', 'k1', 'Sam Lee', 600, null, 'Riyeser Bookings was closed on every PC for an hour.'],
-          ['booking', 'rejected', 'widget', 'k1', 'Ana Ruiz', 1500, { state: 'slot_taken', message: 'Sorry, that time was just taken.' }, 'The time was booked at the counter.']]
-          .map(([kind, status, source, kid, customer_name, m, result, error], i) => ({ id: `ev-${i + 1}`, kind, test: false, status, source, key_name: st0(kid), attempts: status === 'failed' ? 5 : 1, error: error || null,
-            result: result || {}, customer_name, taken_by_pc: status === 'done' ? 'Head office PC' : null, created_at: ago(m), updated_at: ago(Math.max(0, m - 1)) })),
-        reqs: [] };
-      function st0(kid) { return kid === 'k1' ? 'Website booking form' : 'Online shop'; }
-      [['GET', '/v1/availability', 200, null], ['GET', '/v1/availability/slots', 200, null], ['POST', '/v1/bookings', 202, null], ['POST', '/v1/bookings', 409, 'slot_not_available'], ['GET', '/v1/prices', 200, null], ['POST', '/v1/orders', 202, null], ['POST', '/v1/orders', 422, 'invalid_payload']]
-        .forEach(([method, path, status, code], i) => st.reqs.push({ id: 900 - i, key_id: /orders|prices/.test(path) ? 'k2' : 'k1', key_name: /orders|prices/.test(path) ? 'Online shop' : 'Website booking form', method, path, status, ms: 40 + i * 13, ip: '203.0.113.0', code, at: ago(i * 7 + 2) }));
-      const need = () => { if (!mfa.on) throw new Error('Only the business\'s owner or an admin, signed in with two-step sign-in, can manage online connections.'); if (!/^u-(me|sam)$/.test(AS)) throw new Error('Only the business\'s owner or an admin, signed in with two-step sign-in, can manage online connections.'); };
-      const find = (id) => { const k = st.keys.find((x) => x.id === id); if (!k) throw new Error('That key isn\'t there.'); return k; };
-      const hook = (id) => st.hooks.find((x) => x.id === id);
-      return (fn, a) => { need(); const now = new Date().toISOString();
-        switch (fn) {
-          case 'api_overview': { const box = (s) => st.inbox.filter((x) => x.status === s).length;
-            return { keys: { active: st.keys.filter((k) => k.status === 'active').length, revoked: st.keys.filter((k) => k.status !== 'active').length }, inbox: { waiting: box('waiting'), taken: box('taken'), failed: box('failed'), rejected_7d: box('rejected'), done_7d: box('done') },
-              published: { catalog_items: 42, stock_items: 40, open_times: 64, staff: 3, catalog_at: ago(20), stock_at: ago(6), availability_at: ago(9) }, webhooks: { active: st.hooks.filter((h) => h.active).length, failing: st.hooks.filter((h) => h.failing_since).length },
-              requests_24h: 213, errors_24h: 4, allowed: { any: true, bookings: true, orders: true } }; }
-          case 'api_keys_list': return st.keys.map((k) => ({ ...k }));
-          case 'api_key_create': { if (!String(a.key_name || '').trim()) throw new Error('Give the key a name (up to 60 letters), like "Website shop".');
-            if (a.key_kind === 'widget' && !(a.origins || []).length) throw new Error('Add the website address the widget is on (like https://www.example.com).');
-            const raw = `rk_${a.key_kind === 'widget' ? 'pub_' : ''}${a.key_mode}_${hex(24)}`;
-            const k = { ...key('k' + Date.now(), a.key_name.trim(), a.key_kind, a.key_mode, [...a.key_scopes].sort(), a.origins || [], null), allowed_ips: a.ips || [], created_at: now, prefix: raw.slice(0, raw.length - 40) + '…' };
-            st.keys.unshift(k); return { ...k, key: raw }; }
-          case 'api_key_rename': return Object.assign(find(a.key_id), { name: a.key_name });
-          case 'api_key_set_access': return Object.assign(find(a.key_id), { allowed_origins: a.origins, allowed_ips: a.ips });
-          case 'api_key_revoke': return Object.assign(find(a.key_id), { status: 'revoked', revoked_at: now });
-          case 'api_inbox_recent': return st.inbox.filter((x) => !a.status || x.status === a.status).map((x) => ({ ...x }));
-          case 'api_inbox_retry': { const e = st.inbox.find((x) => x.id === a.event_id); Object.assign(e, { status: 'waiting', attempts: 0, updated_at: now }); return { id: e.id, status: 'waiting' }; }
-          case 'api_requests_list': return st.reqs.filter((r) => !a.key_id || r.key_id === a.key_id).filter((r) => !a.before_id || r.id < a.before_id);
-          case 'api_webhooks_list': return st.hooks.map((h) => ({ ...h }));
-          case 'api_webhook_create': { const h = { id: 'h' + Date.now(), url: a.url, events: a.events, mode: a.hook_mode, description: a.description, active: true, disabled_reason: null, secret_hint: 'whsec_…' + hex(2), created_at: now, last_success_at: null, last_failure_at: null, failing_since: null, pending: 0 };
-            st.hooks.push(h); return { ...h, secret: 'whsec_' + hex(24) }; }
-          case 'api_webhook_update': { const h = hook(a.hook_id); if (a.url) h.url = a.url; if (a.events) h.events = a.events; if (a.active !== null && a.active !== undefined) { h.active = a.active; if (a.active) { h.failing_since = null; h.disabled_reason = null; } } return { ...h }; }
-          case 'api_webhook_rotate': return { ...hook(a.hook_id), secret: 'whsec_' + hex(24) };
-          case 'api_webhook_delete': st.hooks = st.hooks.filter((h) => h.id !== a.hook_id); return null;
-          case 'api_webhook_ping': { const h = hook(a.hook_id); (h.log = h.log || []).unshift({ id: 'dl' + Date.now(), event: 'ping', event_id: 'e' + Date.now(), status: 'delivered', attempts: 1, next_at: null, last_status: 200, last_error: null, created_at: now, delivered_at: now }); return { queued: 1 }; }
-          case 'api_webhook_deliveries_list': { const h = hook(a.hook_id); return (h.log || []).concat([{ id: 'dl0', event: 'booking.received', event_id: 'ev-1', status: 'delivered', attempts: 1, last_status: 200, last_error: null, created_at: ago(2), delivered_at: ago(2) }]); }
-          case 'api_status': return { set_up: true, keys: { active: st.keys.filter((k) => k.status === 'active').length, widget: 1, test: 0 }, webhooks: { active: 1, failing: 0 }, requests_24h: 213, last_request_at: ago(3),
-            inbox: { waiting: st.inbox.filter((x) => x.status === 'waiting').length, taken: 0, failed: 1, test_waiting: 0, done_total: 2 },
-            published: { catalog_items: 42, catalog_at: ago(20), stock_at: ago(6), availability_at: ago(9) }, sync_pc: { name: 'Head office PC', this_pc: false }, allowed: { any: true, bookings: true, orders: true }, checked_at: now };
-          case 'api_send_test': { const e = { id: 'ev-t' + Date.now(), kind: a.kind === 'order' ? 'enquiry' : a.kind, test: true, status: 'waiting', source: 'test', key_name: null, attempts: 0, error: null, result: {},
-            customer_name: 'Test Customer (from Riyeser)', taken_by_pc: null, created_at: now, updated_at: now, at: Date.now() }; st.inbox.unshift(e);
-            return { id: e.id, kind: e.kind, status: 'waiting', test: true, created_at: now }; }
-          case 'api_event_status': { const e = st.inbox.find((x) => x.id === a.event_id); if (!e) throw new Error('That test isn\'t in the post box.');
-            if (e.test && e.status === 'waiting' && Date.now() - e.at > 4000) Object.assign(e, { status: 'done', taken_by_pc: 'Head office PC', result: { state: 'received', message: 'Thanks, we\'ll be in touch. (test)' } });
-            return { id: e.id, kind: e.kind, status: e.status, test: e.test, result: e.result, taken_by_pc: e.taken_by_pc, created_at: e.created_at, updated_at: now }; }
-          // the booking page (riyeser.com/book/…): off until switched on
-          case 'booking_page_get': return bpGet();
-          case 'booking_page_slug_check': { const v = String(a.slug || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-            if (v.length < 3) return { ok: false, slug: null, message: 'The address needs at least 3 letters or numbers.' };
-            if (['admin', 'riyeser', 'book', 'demo', 'help', 'support'].includes(v)) return { ok: false, slug: null, message: `"${v}" is kept for Riyeser. Try your business's name.` };
-            if (v === 'harbour-hair') return { ok: false, slug: v, message: `riyeser.com/book/${v} is taken. Try adding your town, like ${v}-suva.` };
-            return { ok: true, slug: v, message: null }; }
-          case 'booking_page_save': { const x = a.settings || {}; const pg = st.page || (st.page = { slug: 'sample-plumbing', enabled: false, intro: null, colour: '#0e7c86', logo: null, show_prices: true, show_staff: true, show_contact: true });
-            if ('slug' in x) { const v = String(x.slug || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''); if (v.length < 3) throw new Error('The address needs at least 3 letters or numbers.'); if (v === 'harbour-hair') throw new Error(`riyeser.com/book/${v} is taken. Try another address.`); pg.slug = v; }
-            ['enabled', 'colour', 'show_prices', 'show_staff', 'show_contact'].forEach((k) => { if (k in x && x[k] != null) pg[k] = x[k]; });
-            if ('intro' in x) pg.intro = String(x.intro || '').trim() || null; if ('logo' in x) pg.logo = x.logo || null;
-            pg.updated_at = now; pg.working = pg.enabled; return bpGet(); }
-          default: throw new Error(`Could not find the function public.${fn}`);
-        }
-      };
-      function bpGet() { return { page: st.page ? { ...st.page } : null, suggested_slug: st.page ? st.page.slug : 'sample-plumbing', business: { name: 'Sample Plumbing', address: '14 Victoria Parade, Suva', phone: '330 1234' },
-        allowed: true, published: { services: 6, open_times: 64, availability_at: ago(9) }, bookings_7d: st.page && st.page.enabled ? 3 : 0 }; }
-    })();
     const demoAcc = {}; const demoInv = [{ id: 'i-1', code: 'JOIN-T8VA-2QHK', display_name: 'Ana Kioa', job_role: 'staff', make_admin: false, programs: ['pos'], created_at: ago(30), expires_at: new Date(Date.now() + 6.9 * 864e5).toISOString() }];
     // Users, counted the way Riyeser's server does (check_seats): Invoices 3, the old plans 5 each; POS cashiers are unlimited
     // (no user); the owner counts; one Bookkeeper free; waiting invitations held
@@ -722,7 +368,6 @@
     const demoView = () => { const d = demoShops(); if (AS === 'u-me' || !d.accessControl.people.some((p) => p.user_id === AS)) return AS === 'u-me' ? d.shops : { ...d.shops, sites: [], days: [], events: [], stock: [], devices: [], me: { role: 'cashier', perms: {}, all_shops: false, manage: false } };
       const { viewing, ...v } = window.RiyeserCC.shopsAs(d.shops, d.accessControl, AS); return v; };
     const demoShops = () => { if (!shopsDemo) { shopsDemo = window.RiyeserCC.sampleShops(Date.now(), ppl.map((q) => ({ id: q[0], name: q[1], role: q[2] }))); shopsDemo.pcs = devs; } return shopsDemo; };
-    const reply = (ch, from, body, ms) => setTimeout(() => { const m = msg(ch, from, body, 0); m.created_at = new Date().toISOString(); msgs.push(m); listener && listener(m); }, ms);
     return {
       demo: true,
       async session() { return { user: me }; }, async stillThere() { return true; },
@@ -736,7 +381,6 @@
         return [{ module: 'invoices', name: 'Invoices', status: 'trial', active: true, trial_ends: te, days_left: 21 }, { module: 'pos', name: 'POS', status: 'available', active: false }]; },
       async emailMeDownload() { return { sent_to: me.email }; },
       async guestTicket() { return { ref: 'T-10250' }; },
-      async conn(fn, args) { return cn(fn, args || {}); },
       async setPassword() {}, async checkPassword(_e, pw) { if (pw === 'wrong-password') throw new Error('Your current password isn\'t right.'); },
       async signOut() { location.href = HERE; },
       async teams() { return [{ id: ws, ...company, invite_code: 'DEMO1234', role: AS === 'u-me' ? 'owner' : AS === 'u-sam' ? 'admin' : 'member', myName: 'You' }]; },
@@ -862,131 +506,8 @@
         brs.push({ id: 'b-' + Date.now(), name, code: name.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase().padEnd(3, 'B') + '-' + Math.floor(1000 + Math.random() * 9000), extension: ext, people: [] }); },
       async newBranchCode(b) { const x = brs.find((y) => y.id === b); x.code = x.code.slice(0, 4) + Math.floor(1000 + Math.random() * 9000); return x.code; },
       async setBranchPeople(b, add, remove) { const x = brs.find((y) => y.id === b); x.people = [...new Set([...x.people, ...add])].filter((u) => !remove.includes(u)); },
-      async setExtension(_w, person, ext) {
-        if (ppl.some((q) => q[3] === ext && q[0] !== person) || brs.some((b) => b.extension === ext) || rgs.some((g) => g.extension === ext)) throw new Error(`Extension ${ext} is already used`);
-        ppl.find((q) => q[0] === person)[3] = ext; },
-      // ---- ring groups in the demo: like an upgraded business (each branch's people, "check these" once)
-      async ringGroups() { syncRgs(); return JSON.parse(JSON.stringify(rgs.map(rgJson))); },
-      async ringGroupSave(_w, grp, info, people) {
-        if (!mfa.on || !['u-me', 'u-sam'].includes(AS)) throw new Error('Only the owner or an admin (with two-step sign-in) can change ring groups.');
-        syncRgs(); let g = rgs.find((x) => x.id === grp);
-        if (grp && !g) throw new Error('That ring group isn\'t there any more.');
-        const fb = info.fallback || 'missed';
-        if (fb === 'voicemail') throw new Error('Voicemail is coming with Riyeser Link Office voicemail. Choose another way for now.');
-        if (fb === 'group' && (!info.fallback_group || info.fallback_group === grp)) throw new Error('Choose another group to try.');
-        if (fb === 'person' && !info.fallback_user) throw new Error('Choose the person to ring.');
-        if (!g || !g.branch_id) {
-          const nm = String(info.name || '').trim(); const ext = String(info.extension || '');
-          if (!nm || nm.length > 60) throw new Error('Give the group a name (up to 60 letters), e.g. Sales.');
-          if (!/^[0-9]{3}$/.test(ext) || +ext < 100 || +ext > 899) throw new Error('Group numbers are 3 digits, 100 to 899, so desk phones can dial them too.');
-          if (ppl.some((q) => q[3] === +ext) || brs.some((b) => b.extension === +ext) || rgs.some((x) => x.extension === +ext && x !== g)) throw new Error(`${ext} is already used by a person, a branch or another group. Choose another number.`);
-          if (!g) { g = { id: 'g-' + Date.now(), branch_id: null, next: 0 }; rgs.push(g); }
-          Object.assign(g, { name: nm, extension: +ext });
-        }
-        Object.assign(g, { strategy: info.strategy || 'all', ring_seconds: +info.ring_seconds || 15, timeout_seconds: +info.timeout_seconds || 30, fallback: fb,
-          fallback_group: fb === 'group' ? info.fallback_group : null, fallback_user: fb === 'person' ? info.fallback_user : null, needs_review: false,
-          members: (people || []).map((x) => (x.user_id ? { user_id: x.user_id } : { phone_ext: String(x.phone_ext), phone_name: x.phone_name || '' })) });
-        dlog(grp ? 'ring_group.update' : 'ring_group.insert', { name: g.name, extension: g.extension, strategy: g.strategy, members: g.members.length });
-        return g.id; },
-      async ringGroupDelete(_w, grp) { const g = rgs.find((x) => x.id === grp); if (!g) return; if (g.branch_id) throw new Error('This is a branch\'s number. It goes when the branch goes; choose who answers it instead.');
-        rgs.forEach((x) => { if (x.fallback_group === grp) { x.fallback = 'missed'; x.fallback_group = null; } }); rgs.splice(rgs.indexOf(g), 1); },
-      async ringGroupsConfirm() { let k = 0; rgs.forEach((g) => { if (g.needs_review) { g.needs_review = false; k++; } }); return k; },
-      async ringPlan(_w, grp) { syncRgs(); const g = rgs.find((x) => x.id === grp); if (!g) throw new Error('That ring group isn\'t there any more.');
-        let ids = g.members.filter((x) => x.user_id && x.user_id !== AS && ppl.some((q) => q[0] === x.user_id)).map((x) => x.user_id);
-        if (g.strategy === 'rotate' && ids.length) { const k = g.next % ids.length; ids = [...ids.slice(k), ...ids.slice(0, k)]; g.next = (k + 1) % ids.length; }
-        return { ...rgJson(g), ring: ids, skipped: [], phones: g.members.filter((x) => x.phone_ext).map((x) => ({ extension: x.phone_ext, name: x.phone_name })) }; },
       // ---- the Link workspace in the demo
       async savePrefs(p) { me.user_metadata = { ...(me.user_metadata || {}), riyeser_prefs: { ...((me.user_metadata || {}).riyeser_prefs || {}), ...p } }; return me; },
-      async presence() { return Object.values(pres).filter((x) => ppl.some((q) => q[0] === x.user_id)).map((x) => ({ ...x, manual: x.user_id === AS ? x.manual : null })); },
-      async setPresence(_w, p) { myPres = { user_id: AS, status: p.status, manual: p.manual || null, custom_text: p.text || '', on_call: !!p.on_call, away_since: p.away_since || null, until_at: p.until || null };
-        pres[AS] = { ...myPres, fresh: true }; if (bus) bus.postMessage({ presence: myPres }); },
-      async reactions(ch) { const ids = new Set(msgs.filter((m) => m.channel_id === ch).map((m) => m.id)); return rx.filter((r) => ids.has(r.message_id)).map((r) => ({ ...r })); },
-      async react(_w, msgId, uid, emoji, on) {
-        const i = rx.findIndex((r) => r.message_id === msgId && r.user_id === uid && r.emoji === emoji);
-        if (on && i < 0) rx.push({ message_id: msgId, user_id: uid, emoji }); if (!on && i >= 0) rx.splice(i, 1); },
-      async pins() { return pinned.slice(); },
-      async pin(_w, ch, _u, on) { pinned = pinned.filter((x) => x !== ch); if (on) pinned.push(ch); },
-      async lastMessages() { const out = {}; for (const m of [...msgs].sort((a, b) => b.created_at.localeCompare(a.created_at))) if (!out[m.channel_id]) out[m.channel_id] = { ...m }; return out; },
-      async search(_w, q) { const t = q.toLowerCase(); return msgs.filter((m) => !m.deleted && m.body.toLowerCase().includes(t)).slice(-20).reverse().map((m) => ({ ...m })); },
-      async upload(_w, ch, file, name) { const path = `demo/${ch}/${Date.now().toString(36)}/${name}`; files[path] = URL.createObjectURL(file); demoStore.used += file.size; return { path, name, size: file.size, type: file.type || '' }; },
-      async storage() { const d = demoStore; return { used: d.used, limit: d.limit, pct: Math.round(d.used * 1000 / d.limit) / 10, plus: d.plus, extra_gb: 0 }; },
-      async storageFits(_w, size) { return demoStore.used + size <= demoStore.limit; },
-      async fileUrl(path) { return files[path] || 'data:text/plain,' + encodeURIComponent('This demo file is gone. Files only last while the demo is open.'); },
-      liveExtra(_w, fns) { onPres = fns.presence || null; onRx = fns.reaction || null; },
-      callHistory() { const t = (m) => new Date(Date.now() - m * 60000).toISOString();
-        return [{ id: 'h1', dir: 'in', peer: 'u-alex', at: t(35), dur: 0, result: 'missed' }, { id: 'h2', dir: 'out', peer: 'u-sam', at: t(80), dur: 252, result: 'answered' },
-          { id: 'h3', dir: 'in', peer: 'u-jordan', at: t(200), dur: 95, result: 'answered' }, { id: 'h4', dir: 'out', branch: 'b-lau', label: 'Lautoka branch', at: t(1500), dur: 0, result: 'no answer' }]; },
-      async signal(_w, call, to, kind, payload) {
-        const q = pres[to];   // like the database: no ringing someone on Busy / Do not disturb, At lunch or Unavailable
-        if (kind === 'ring' && q && ['dnd', 'busy', 'lunch', 'unavailable'].includes(q.manual || q.status) && !(q.until_at && Date.parse(q.until_at) <= Date.now()))
-          throw new Error('new row violates row-level security policy for table "call_signals"');
-        const rg = kind === 'ring' && payload && payload.group ? rgs.find((g) => g.id === payload.group) : null;   // a group call: only who's chosen for it
-        if (kind === 'ring' && payload && payload.group && !(rg && (rg.members.some((x) => x.user_id === to) || (rg.fallback === 'person' && rg.fallback_user === to))))
-          throw new Error('new row violates row-level security policy for table "call_signals"');
-        const m = { call_id: call, from_user: AS, to_user: to, to, kind, payload: payload || null, created_at: new Date().toISOString() };
-        if (bus && online.has(to)) bus.postMessage(m);
-        else if (kind === 'ring' && onSig && online.size === 1) setTimeout(() => onSig({ ...m, from_user: to, to_user: AS, kind: 'accept', payload: { demo: true } }), 2200);
-      },
-      async tidyCall() {},
-      onSignals(_u, fn) { onSig = fn; },
-      async channels() { return chans.filter((c) => c.kind === 'channel' || c.people.includes(AS)).map((c) => ({ ...c, archived: !!c.archived })); },
-      async createChannel(_w, _u, name, topic) { if (name === 'general' && chans.some((c) => c.name === 'general')) throw new Error('There\'s already a #general. Choose another name.');
-        const id = 'c-' + name; chans.push({ id, kind: 'channel', name, topic, people: [], created_by: AS }); return id; },
-      async createPrivate(_w, name, topic, people) { const id = 'p-' + name; chans.push({ id, kind: 'private', name, topic, people: [AS, ...people.filter((x) => x !== AS)], created_by: AS }); return id; },
-      // the channel menu, with the same checks and messages as the database
-      async channelPrefs() { return Object.entries(dprefs).map(([channel_id, x]) => ({ channel_id, ...x })); },
-      async renameChannel(ch, name, topic) { const c = dchan(ch); if (c.kind === 'dm') throw new Error('Direct messages don\'t have a name to change.');
-        if (!dmanage(c)) throw new Error('Only whoever made this channel, or the owner or an admin, can change its name or topic.');
-        if (c.archived) throw new Error('This channel is archived. Bring it back first, then change it.');
-        if (name != null) { const n = String(name).trim().toLowerCase().replace(/^#+/, '').replace(/\s+/g, '-');
-          if (!/^[a-z0-9_-]{1,40}$/.test(n)) throw new Error('Use up to 40 lowercase letters, numbers, - or _ for the name (no spaces), e.g. hill-rd-site.');
-          if (dgen(c) && n !== 'general') throw new Error('#general keeps its name, so everyone can find it.');
-          if (!dgen(c) && n === 'general') throw new Error('There\'s already a #general. Choose another name.');
-          if (n !== c.name) { const was = c.name; c.name = n; dnote(c, 'rename', { was, now: n }, `renamed #${was} to #${n}`); } }
-        if (topic != null) { if (String(topic).trim().length > 200) throw new Error('Keep the topic under 200 characters.'); const t = String(topic).trim() || null;
-          if (t !== (c.topic || null)) { c.topic = t; dnote(c, 'topic', { topic: t }, t ? `changed the topic to: ${t}` : 'cleared the topic'); } } },
-      async archiveChannel(ch, on) { const c = dchan(ch); if (c.kind === 'dm') throw new Error('Direct messages can\'t be archived.');
-        if (!dmanage(c)) throw new Error('Only whoever made this channel, or the owner or an admin, can archive it or bring it back.');
-        if (on && dgen(c)) throw new Error('#general is where everyone in the team talks, so it can\'t be archived.');
-        if (!!c.archived !== !!on) { c.archived = !!on; dnote(c, on ? 'archive' : 'unarchive', {}, on ? 'archived this channel' : 'brought this channel back'); } },
-      async muteChannel(ch, on, until) { dchan(ch); dprefs[ch] = { muted: !!on, muted_until: on && until ? until : null, left_at: (dprefs[ch] || {}).left_at || null }; return true; },
-      async leaveChannel(ch) { const c = dchan(ch); if (c.kind === 'dm') throw new Error('You can\'t leave a direct message. Mute it instead.');
-        if (dgen(c)) throw new Error('#general is for everyone in the team, so you can\'t leave it. Mute it instead.');
-        if (c.kind === 'private') { if (!c.people.some((x) => x !== AS)) throw new Error('You\'re the only person in this channel. Add someone first, or archive it.'); dnote(c, 'left', {}, 'left'); c.people = c.people.filter((x) => x !== AS); }
-        else dprefs[ch] = { muted: !!(dprefs[ch] || {}).muted, left_at: new Date().toISOString() }; },
-      async rejoinChannel(ch) { dchan(ch); if (dprefs[ch]) dprefs[ch].left_at = null; },
-      async setPeople(ch, add, remove) { const c = chans.find((x) => x.id === ch);
-        if (!dmanage(c)) throw new Error('Only whoever made this channel, or a team owner or admin, can change who\'s in it');
-        const added = add.filter((x) => !c.people.includes(x)); const gone = remove.filter((x) => c.people.includes(x));
-        c.people = [...new Set([...c.people, ...add])].filter((x) => !remove.includes(x));
-        const names = (l) => l.map(dname).sort().join(', ');
-        if (added.length) dnote(c, 'add', { people: added }, 'added ' + names(added)); if (gone.length) dnote(c, 'remove', { people: gone }, 'removed ' + names(gone)); },
-      async leave(ch) { const i = chans.findIndex((x) => x.id === ch); if (i >= 0) chans.splice(i, 1); },
-      async openDm(_w, person) {
-        let c = chans.find((x) => x.kind === 'dm' && x.people.includes(person));
-        if (!c) { c = { id: 'd-' + person, kind: 'dm', name: null, topic: null, people: ['u-me', person] }; chans.push(c); }
-        return c.id;
-      },
-      async messages(ch) { return msgs.filter((m) => m.channel_id === ch).sort((a, b) => a.created_at.localeCompare(b.created_at)); },
-      async send(_w, ch, body, fl) {
-        if ((chans.find((c) => c.id === ch) || {}).archived) throw new Error('This channel is archived, so it\'s read-only. Whoever made it, or an owner or admin, can bring it back.');
-        const m = msg(ch, 'u-me', body, 0); m.created_at = new Date().toISOString(); if (fl && fl.length) m.files = fl; msgs.push(m);
-        const dm = chans.find((c) => c.id === ch && c.kind === 'dm');
-        if (dm) reply(ch, dm.people.find((p) => p !== 'u-me'), 'Thanks, all sorted 👍', 1800);
-        else if (/@jordan/i.test(body)) reply(ch, 'u-jordan', 'No worries, I\'ll take it.', 1800);
-        else if (ch === 'c-general') setTimeout(() => { rx.push({ message_id: m.id, user_id: 'u-sam', emoji: '👍' }); if (onRx) onRx({ message_id: m.id }); }, 1500);
-        return m;
-      },
-      async edit(id, body) { const m = msgs.find((x) => x.id === id); if (m) { m.body = body; m.edited_at = new Date().toISOString(); } },
-      async remove(id) { const m = msgs.find((x) => x.id === id); if (m) { m.deleted = true; m.body = '(deleted)'; } },
-      async markRead(ch) { read[ch] = new Date().toISOString(); },
-      async dmSeen(ch) { return ch === 'd-sam' ? new Date().toISOString() : null; },   // in the demo Sam has read everything
-      async unread() {
-        const out = {};
-        for (const c of chans) out[c.id] = msgs.filter((m) => m.channel_id === c.id && m.user_id !== 'u-me' && !m.deleted && !m.system && m.created_at > (read[c.id] || '')).length;
-        return out;
-      },
-      live(_w, fn) { listener = fn; },
       // help requests in the demo: Riyeser Support "replies" a moment later
       async touch() {}, async closedBusinesses() { return []; },
       async myTickets() { return tix.map((t) => ({ ...t, unread: t.messages.filter((m) => m.staff && m.at > (t.read || '')).length, messages: undefined })); },
@@ -1009,64 +530,6 @@
       async confirmFixed(id) { const t = tix.find((x) => x.id === id); t.messages.push({ id: t.messages.length + 1, staff: false, mine: true, from: 'You', body: 'Confirmed fixed. Thanks!', at: new Date().toISOString() }); t.status = 'done'; t.who_acts = null; t.updated_at = new Date().toISOString(); },
       async rateTicket(id, stars, comment) { const t = tix.find((x) => x.id === id); if (t.status !== 'done') throw new Error('You can rate this once it\'s resolved.'); t.rating = stars; t.rating_comment = comment || null; },
       async myRefunds() { return refs.slice(); },
-      // Riyeser Link Office in the demo: one office PC, four desk phones (one just plugged in), changes done after a moment.
-      async linkStatus() { return { now: new Date().toISOString(), calls: true, offices: [JSON.parse(JSON.stringify(lo))], support: loSupport && loSupport > Date.now() ? { until: new Date(loSupport).toISOString() } : null }; },
-      async linkCommand(_w, _o, kind, data) {
-        const id = 'cmd' + (++loN); loCmds[id] = { id, kind, status: 'pending' };
-        setTimeout(async () => {
-          const c = loCmds[id]; const ph = (m) => lo.phones.find((x) => x.mac === m); const mac = String(data.mac || '').replace(/[^0-9a-f]/gi, '').toLowerCase();
-          if (['bulk_phones', 'phone_action', 'phone_settings'].includes(kind)) { Object.assign(c, demoPhones(kind, data, mac)); return; }
-          const ext = lo.extensions.find((x) => x.extension === String(data.extension) && x.type === 'person');
-          if (kind !== 'unassign_phone' && kind !== 'name_phone' && !ext) { c.status = 'failed'; c.error = `No one has extension ${data.extension} on Riyeser Link Office.`; return; }
-          if (kind === 'assign_phone' || kind === 'add_phone') { const p = ph(mac) || (lo.phones.push({ mac, vendor: { yealink: 'Yealink', grandstream: 'Grandstream', snom: 'Snom', polycom: 'Polycom' }[data.vendor] || '', model: '', ip: null, registered: false, last_registered: null }), ph(mac));
-            Object.assign(p, { assigned: true, extension: ext.extension });
-            // in the demo the phone fetches its settings after a few seconds, then connects
-            setTimeout(() => { p.provisioned_at = new Date().toISOString(); }, 4000); setTimeout(() => { p.registered = true; p.last_registered = new Date().toISOString(); }, 9000); }
-          if (kind === 'name_phone') { const p = ph(mac); if (!p || !p.assigned) { c.status = 'failed'; c.error = 'That phone isn\'t given to anyone yet.'; return; } Object.assign(p, { name: data.name || '', location: data.branch || '', note: data.note || '' }); }
-          if (kind === 'unassign_phone') { const p = ph(mac); if (!p || !p.assigned) { c.status = 'failed'; c.error = 'That phone isn\'t given to anyone.'; return; } lo.phones = lo.phones.filter((x) => x !== p); }
-          if (kind === 'set_dnd') ext.dnd = !!data.on;
-          if (kind === 'new_password') loPw[ext.extension] = 'Demo' + Math.random().toString(36).slice(2, 14);
-          if (kind === 'reveal_password') {
-            const key = await crypto.subtle.importKey('jwk', { kty: 'RSA', n: data.key.n, e: data.key.e, alg: 'RSA-OAEP-256', ext: true }, { name: 'RSA-OAEP', hash: 'SHA-256' }, false, ['encrypt']);
-            const buf = new Uint8Array(await crypto.subtle.encrypt({ name: 'RSA-OAEP' }, key, new TextEncoder().encode(loPw[ext.extension] || 'Kq7mPx2vRt9wHs4n')));
-            c.sealed = btoa(String.fromCharCode(...buf));
-          }
-          lo.extensions.forEach((x) => { x.desk_phones = lo.phones.filter((p) => p.assigned && p.extension === x.extension).length; });
-          c.status = 'done'; c.done_at = new Date().toISOString();
-        }, 1200);
-        return id; },
-      async linkCommandState(id) { const c = loCmds[id]; return { ...c, ready: !!c.sealed, sealed: undefined }; },
-      async linkRevealTake(id) { const c = loCmds[id]; const s = c.sealed || null; c.sealed = null; return s; },
-      async linkMyPhone() { const mine = String((ppl.find((q) => q[0] === AS) || [])[3] || ''); const x = lo.extensions.find((e) => e.extension === mine);
-        return { now: new Date().toISOString(), calls: true, extension: mine || null, owner_name: 'You', first_group: { extension: '100', name: 'Head office' }, dnd: !!(x && x.dnd),
-          office: { office_id: lo.office_id, pc_name: lo.pc_name, state: lo.state, address: lo.addresses[0], sip_port: lo.sip_port, last_seen: new Date().toISOString(), online: true, licence: lo.licence },
-          phones: lo.phones.filter((p) => p.assigned && p.extension === mine).map((p) => ({ ...p })) }; },
-      async linkMyReveal(w, key) { return this.linkCommand(w, lo.office_id, 'reveal_password', { extension: String((ppl.find((q) => q[0] === AS) || [])[3]), key }); },
-      async linkMyDnd(w, on) { return this.linkCommand(w, lo.office_id, 'set_dnd', { extension: String((ppl.find((q) => q[0] === AS) || [])[3]), on: !!on }); },
-      async linkSupport(_w, allow) { loSupport = allow ? Date.now() + 3600e3 : null; return allow ? { until: new Date(loSupport).toISOString() } : null; },
-      // the Riyeser relay in the demo: switched off until you switch it on; no TURN (demo calls are in one browser)
-      async linkRelayStatus() { return JSON.parse(JSON.stringify(demoRelay)); },
-      async linkRelaySet(_w, on) { demoRelay.enabled = !!on; demoRelay.offices.forEach((o) => { o.relay = on ? { state: 'connected', relay: 'syd1', region: 'Sydney', rtt_ms: 42, udp: 'ok', backup: false } : { state: 'off' }; }); return demoRelay; },
-      async linkRelayRevoke(_w, office, allow) { const o = demoRelay.offices.find((x) => x.office_id === office); if (o) o.revoked = !allow; },
-      async linkRelayDeviceAdd(_w, ext, label) { if (!demoRelay.enabled) throw new Error('Switch the Riyeser relay on first (Phones → Sites and the relay).');
-        const d = { id: 'rd' + (demoRelay.devices.length + 1), extension: String(ext), label: label || 'Phone at home', username: 'rdemo' + String(10000 + demoRelay.devices.length).slice(-5), created_at: new Date().toISOString(), online: false };
-        demoRelay.devices.push(d);
-        return { ...d, password: 'DemoOnlyPassw0rd1234', server: 'relay.riyeser.com', domain: 'relay.riyeser.com', port: 5061, transport: 'TLS', realm: 'riyeser-relay', prov_url: 'https://relay.riyeser.com/prov/demo-only-link', prov_expires: new Date(Date.now() + 900e3).toISOString() }; },
-      async linkRelayDeviceRemove(_w, id) { demoRelay.devices = demoRelay.devices.filter((d) => d.id !== id); },
-      async linkRelayTurn() { return { ice_servers: [], ttl: 0 }; },
-      async linkRelayManage(_w, id, action, confirm) {
-        const x = demoRelay.manage.find((r) => r.id === id); if (!x) throw new Error('That relay isn\'t one your business uses.');
-        const left = demoRelay.manage.filter((r) => !r.off && r.id !== id);
-        if ((action === 'off' || action === 'remove') && !left.length && demoRelay.enabled && !confirm) throw new Error('LAST_RELAY: This is your business\'s last relay. Without it your sites can\'t call each other and phones at home stop working, so the relay will be switched off for your business. Add another relay first, or confirm.');
-        if (action === 'remove' && !x.managed) throw new Error('This relay is Riyeser\'s, so it can\'t be removed from here. Switch it off for your business instead.');
-        if (action === 'main') { demoRelay.manage = [x, ...demoRelay.manage.filter((r) => r !== x)]; x.off = false; }
-        if (action === 'off') x.off = true; if (action === 'on') x.off = false;
-        if (action === 'remove') demoRelay.manage = demoRelay.manage.filter((r) => r !== x);
-        demoRelay.relays = demoRelay.manage.filter((r) => !r.off).map((r) => ({ ...r }));
-        if (!demoRelay.relays.length) demoRelay.enabled = false;
-        return JSON.parse(JSON.stringify(demoRelay));
-      },
-      async linkRelayEnrollCode(_w, region, replaces) { return { code: 'RLY-DEMO-ONLY-CODE', expires_at: new Date(Date.now() + 1800e3).toISOString(), relay_id: 'rdemo001', replaces: replaces || null }; },
       async requestRefund(_w, r) { const f = { id: 'f' + (refs.length + 1), ref: 'R-' + (1042 + refs.length), ...r, status: 'submitted', created_at: new Date().toISOString() }; refs.unshift(f); return { id: f.id, ref: f.ref }; },
       // the demo doesn't take payments (Billing hides)
       // ?demo&billing: sample payments, to try the portal's Billing (payments, receipts, invoices, query, refund)
@@ -1086,21 +549,13 @@
   // multi-shop: someone People → Access lets see takings and reports (or manage people) opens Management at Shops only
   const canShops = () => !!S.team && !isAdmin() && !!(S.myAccess && S.myAccess.perms && (S.myAccess.perms.reports || S.myAccess.perms.people));
   const canMgmt = () => isAdmin() || canShops();
-  const WIN_APP = /\bRiyeserLinkChatApp\//.test(navigator.userAgent || '');   // the Windows Link Chat app (see manageInCentral)
   // Only the owner sees what the business pays (prices, the plan and billing). Admins run the team, not the bill.
   const isOwner = () => !!S.team && S.team.role === 'owner';
   // Owners and admins need two-step sign-in before their admin powers work (the database checks this too).
   const needs2step = () => !S.tsOff && canMgmt() && !(S.aal === 'aal2' || !!S.grant) && !(S.tsPolicy && S.tsPolicy.admins_required === false && S.mfaOn === false);
   const jobName = (j) => (JOBS.find((x) => x[0] === j) || [j, j === 'owner' ? 'Owner' : 'Staff'])[1];
   const nameOf = (uid) => (S.people.find((p) => p.user_id === uid) || {}).display_name || (S.former && S.former[uid] ? `${S.former[uid]} (left)` : 'Someone who left');
-  const isGeneral = (c) => !!c && c.kind === 'channel' && c.name === 'general';
-  // muted, and not past the time it was muted until (1 hour, 8 hours, until tomorrow, a week)
-  const muted = (id) => { const p = (S.cprefs || {})[id]; return !!(p && p.muted && !(p.until && Date.parse(p.until) <= Date.now())); };
-  const mutedUntil = (id) => (muted(id) && S.cprefs[id].until) || null;
-  // Who may rename, change the topic and archive: whoever made the channel, or an owner or admin (the database checks too).
-  const canManage = (c) => !!c && c.kind !== 'dm' && (c.created_by === S.user.id || isAdmin());
-  const chanLabel = (c) => (c.kind === 'dm' ? nameOf(c.people.find((p) => p !== S.user.id) || S.user.id) : c.name);
-  const demoBar = () => (DEMO ? `<div class="demo-bar"><span class="dbl">This is a demo with sample messages</span><span class="dbs">Demo</span>${CONFIGURED ? ` · <a href="${HERE}">Sign in for real</a>` : ''} · <a href="/programs/link.html">About Riyeser Link Chat</a></div>` : '');
+  const demoBar = () => (DEMO ? `<div class="demo-bar"><span class="dbl">This is a demo with sample details</span><span class="dbs">Demo</span>${CONFIGURED ? ` · <a href="${HERE}">Sign in for real</a>` : ''}</div>` : '');
 
   // ------------------------------------------------------------------ sign in / create account
   // A password box with an eye to show what was typed, and a Caps Lock warning.
@@ -1604,7 +1059,7 @@
   }
 
   // ---------------- company admin: requests, people & access, company profile and PCs
-  const branchTicks = (chosen, attr) => `<div class="pick">${S.branches.map((b) => `<label class="pk"><input type="checkbox" ${attr} value="${b.id}"${chosen.includes(b.id) ? ' checked' : ''}><span>${esc(b.name)}${CALLS_ON && b.extension ? ` · ${b.extension}` : ''}</span></label>`).join('') || '<p class="muted" style="padding:6px">No branches yet.</p>'}</div>`;
+  const branchTicks = (chosen, attr) => `<div class="pick">${S.branches.map((b) => `<label class="pk"><input type="checkbox" ${attr} value="${b.id}"${chosen.includes(b.id) ? ' checked' : ''}><span>${esc(b.name)}</span></label>`).join('') || '<p class="muted" style="padding:6px">No branches yet.</p>'}</div>`;
   const jobSelect = (cur, name = 'job') => `<select name="${name}">${JOBS.map(([k, l]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
   const ago = (t) => { const m = Math.round((Date.now() - new Date(t)) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(t).toLocaleDateString(); };
   // Join requests waiting (owners and admins). Before two-step sign-in only the number can be read (S7): the bell,
@@ -1616,7 +1071,7 @@
     return Array.from({ length: Math.max(0, Number(n) || 0) }, () => ({ waiting: true }));
   }
   async function refreshCompany() {
-    [S.people, S.branches, S.teams, S.groups] = await Promise.all([api.people(S.team.id), api.branches(S.team.id), api.teams(S.user.id), api.ringGroups(S.team.id).catch(() => null), tsPolicyLoad()]);
+    [S.people, S.branches, S.teams] = await Promise.all([api.people(S.team.id), api.branches(S.team.id), api.teams(S.user.id), tsPolicyLoad()]);
     S.team = S.teams.find((t) => t.id === S.team.id) || S.team;
     S.requests = await loadRequests();
     renderSide(); if (S.home) renderHome();
@@ -1647,7 +1102,7 @@
   function peopleAccess() {
     const body = () => `<h3>People & access</h3><p>What each person can do and which branches they're in. Changes apply straight away, on every device.${isOwner() ? '' : ' Only the owner can make someone an admin or take it away.'}</p>
       ${S.people.map((p) => { const mine = S.branches.filter((b) => b.people.includes(p.user_id)).map((b) => b.id); const owner = p.role === 'owner';
-        return `<details class="brm"><summary>${av(p.user_id, p.display_name)} <b>${esc(p.display_name)}</b> <span class="muted">${owner ? 'Owner' : jobName(p.job_role)}${p.role === 'admin' ? ' · admin' : ''}${CALLS_ON && p.extension ? ` · ${p.extension}` : ''}</span></summary>
+        return `<details class="brm"><summary>${av(p.user_id, p.display_name)} <b>${esc(p.display_name)}</b> <span class="muted">${owner ? 'Owner' : jobName(p.job_role)}${p.role === 'admin' ? ' · admin' : ''}</span></summary>
           <form data-person="${p.user_id}">${owner ? '<p class="muted">The owner can do everything.</p>' : `<div class="rq-grid"><label class="f"><span>Job role</span>${jobSelect(p.job_role)}</label>
           <label class="opt sm"${isOwner() ? '' : ' title="Only the owner can make someone an admin or take it away"'}><input type="checkbox" name="admin"${p.role === 'admin' ? ' checked' : ''}${isOwner() ? '' : ' disabled'}> Admin (the owner and IT staff)</label></div>`}
           <span class="pkh">Branches</span>${branchTicks(mine, 'name="br"')}
@@ -1701,98 +1156,24 @@
     });
   }
 
-  // ------------------------------------------------------------------ the chat
+  // ------------------------------------------------------------------ the business's details
+  // Owner, 9 Dec 2026: Riyeser Link Chat's chat and calls were deleted ("delete all other apps besides Invoices and POS");
+  // signing in loads the business and opens the customer portal.
   async function loadTeam(id) {
-    if (S.team && S.team.id !== id) { Mgmt.reset(); if (S.nav === 'manage') S.nav = 'chat'; }   // another business: Management locks
+    if (S.team && S.team.id !== id) { Mgmt.reset(); if (S.nav === 'manage') S.nav = 'settings'; }   // another business: Management locks
     S.team = S.teams.find((t) => t.id === id) || S.teams[0];
     try { localStorage.setItem('riyeser.team.last', S.team.id); localStorage.setItem('riyeser.member.' + S.user.id, JSON.stringify({ id: S.team.id, name: S.team.name })); } catch { /* private mode */ }
-    let all;
-    // S4: everything that doesn't depend on something else goes together
-    [S.people, all, S.unread, , S.features, S.branches, S.requests, S.groups] = await Promise.all([api.people(S.team.id), api.channels(S.team.id), api.unread(S.team.id), loadPrefs(),
-      api.features(S.team.id).catch(() => ({ calls: false })), api.branches(S.team.id).catch(() => []), loadRequests(), api.ringGroups(S.team.id).catch(() => null),
+    [S.people, S.features, S.branches, S.requests] = await Promise.all([api.people(S.team.id),
+      api.features(S.team.id).catch(() => ({})), api.branches(S.team.id).catch(() => []), loadRequests(),
       api.formerMembers(S.team.id).catch(() => null).then((r) => { S.former = Object.fromEntries((r || []).map((x) => [x.user_id, x.display_name])); }),
       // what People → Access lets this person do (multi-shop): null on an older database
       (api.accessOverview && !['owner', 'admin'].includes(S.team.role) ? api.accessOverview(S.team.id).catch(() => null) : Promise.resolve(null)).then((a) => { S.myAccess = a && a.me ? a.me : null; }),
       tsPolicyLoad(), S.ts ? null : tsLoad(), api.factors().then((f) => { S.mfaOn = f.length > 0; }).catch(() => {})]);   // easier two-step: the business's sign-in rules and mine
-    splitChans(all);
-    Calls.listen();
-    const first = S.chans.find(isGeneral) || S.chans[0];
-    api.live(S.team.id, onLive);
-    S.rxOff = false; S.ch = null;
-    Hist.start(S.home ? 'home' : narrow() && S.pane === 'main' ? 'main' : 'list');
-    if (S.home) {   // the Riyeser home shows now; the chat loads behind it (Open waits for it)
-      renderHome();
-      S.wsReady = Promise.all([loadWorkspace(), openChannel(first && first.id, false, false)]);
-      await S.wsReady;
-    } else { S.wsReady = null; await loadWorkspace(); await openChannel(first && first.id, false); }
-    if (params.has('phones') && !S.phonesShown && isAdmin()) { S.phonesShown = true; mg(() => phonesPage(S.home ? 'home' : 'manage'))(); }
-    else if (params.has('connections') && !S.connShown && isAdmin()) { S.connShown = true; mg(() => connectionsPage(S.home ? 'home' : 'manage'))(); }
-    else if (params.has('rings') && !S.ringsShown && isAdmin() && Array.isArray(S.groups)) { S.ringsShown = true; S.home = false; mg(() => openRingGroups('manage'))(); }   // from Riyeser Link Office
-    else if ((params.has('myphone') || params.has('phones')) && !S.myShown) { S.myShown = true; S.phonesShown = true; myPhonePage(S.home ? 'home' : 'chat'); }
+    S.home = true; S.wsReady = null;
+    Hist.start('home');
+    renderHome();
   }
 
-  // The channels: S.chans are the ones in your list; S.archived are read-only, under Archived; S.leftChans are everyone
-  // channels you left (Browse channels lets you join again). S.allChans is all of them.
-  function splitChans(all) {
-    const left = (c) => c.kind === 'channel' && !!(S.cprefs[c.id] || {}).left;
-    S.allChans = all || [];
-    S.chans = S.allChans.filter((c) => !c.archived && !left(c));
-    S.archived = S.allChans.filter((c) => c.archived && !left(c));
-    S.leftChans = S.allChans.filter((c) => !c.archived && left(c));
-  }
-  async function loadChans() { splitChans(await api.channels(S.team.id)); }
-  async function loadPrefs() {
-    const r = await api.channelPrefs(S.team.id, S.user.id).catch(() => null);
-    S.cprefsOff = r === null;
-    S.cprefs = Object.fromEntries((r || []).map((x) => [x.channel_id, { muted: !!x.muted, until: x.muted_until || null, left: !!x.left_at }]));
-  }
-
-  async function openChannel(id, toChat = true, draw = true) {
-    S.ch = S.chans.find((c) => c.id === id) || S.archived.find((c) => c.id === id) || null; S.editing = null;
-    const ch = S.ch;
-    const [msgs] = await Promise.all([ch ? api.messages(ch.id) : [], loadReactions()]);
-    if (S.ch !== ch) return;   // another chat was opened meanwhile
-    S.msgs = msgs;
-    if (toChat) { S.inChat = true; S.home = false; S.nav = 'chat'; S.pane = 'main'; if (!wideRight()) S.details = false; }
-    if (!draw) { /* drawn by whoever asked */ } else if (S.home) renderHome(); else render();
-    if (toChat && narrow()) Hist.move('main');   // S49
-    if (S.ch && S.ch.kind === 'dm') loadSeen();
-    if (S.ch) { await api.markRead(S.ch.id, S.user.id); S.unread[S.ch.id] = 0; renderSide(); }
-  }
-
-  function onLive(m) {
-    if (!m || !S.team || m.workspace_id !== S.team.id) return;
-    const lm = S.last && S.last[m.channel_id]; if (S.last && (!lm || lm.id === m.id || lm.created_at <= m.created_at)) S.last[m.channel_id] = m;
-    if (S.ch && m.channel_id === S.ch.id) {
-      const i = S.msgs.findIndex((x) => x.id === m.id);
-      if (i >= 0) S.msgs[i] = m; else S.msgs.push(m);
-      renderMsgs(true); renderList();
-      if (!document.hidden) api.markRead(S.ch.id, S.user.id);
-    } else if (m.user_id !== S.user.id && !m.deleted && !m.edited_at && !m.system) {   // M9: an edit isn't a new message (nor a line Link adds)
-      S.unread[m.channel_id] = (S.unread[m.channel_id] || 0) + 1;
-      if (!S.allChans.find((c) => c.id === m.channel_id)) loadChans().then(renderSide); else renderSide();
-    }
-    chatTitle();
-  }
-  // The tab title in chat: "(3) Riyeser Link Chat". The desktop apps read the unread count from it (they also still accept
-  // "(3) Riyeser Team" from before the rename). A ringing call's "📞 ..." title is left alone.
-  function chatTitle() {
-    if (/^📞/.test(document.title)) return;
-    const total = unreadTotal();
-    document.title = (total ? `(${total}) ` : '') + NAME;
-  }
-
-  // Message text: safe HTML, links, @names, and Riyeser references (INV-1047, Q-0042, Booking 12, Job #12).
-  // Links are kept whole: references and @names are only marked in the text between them (a link holding INV-1047 broke).
-  function fmt(body) {
-    return esc(body).split(/(\bhttps?:\/\/[^\s<]+)/g).map((h, i) => i % 2 ? `<a href="${h}" target="_blank" rel="noopener">${h}</a>`
-      : h.replace(/\b(INV-\d+|Q-\d+|PO-\d+)\b/g, '<span class="chip inv">$1</span>')
-        .replace(/\b((?:Booking|Job) #?\d+)\b/gi, '<span class="chip bk">$1</span>')
-        .replace(/(^|\s)@([A-Za-z][\w'-]*)/g, '$1<span class="at">@$2</span>')).join('');
-  }
-  const dayName = (d) => { const t = new Date(); const y = new Date(Date.now() - 864e5); const s = (x) => x.toDateString();
-    return s(d) === s(t) ? 'Today' : s(d) === s(y) ? 'Yesterday' : d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }); };
-  const timeOf = (d) => d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 
   // ------------------------------------------------------------------ Riyeser home (the account's front page on the website)
   // Releases are in the public downloads repository (docs/GOING-PRIVATE.md on main): change its name here.
@@ -1825,7 +1206,7 @@
     const admin = isAdmin(); const owner = isOwner();
     const lic = S.homeLic !== undefined && S.homeLicFor === t.id ? null
       : (admin ? api.licence(t.id).catch(() => null) : Promise.resolve(null)).then((v) => { S.homeLic = v; S.homeLicFor = t.id; });
-    S.homeData = Promise.all([lic, (owner ? api.storage(t.id).catch(() => null) : Promise.resolve(null)).then((v) => { S.homeStore = v; }),
+    S.homeData = Promise.all([lic,
       (admin ? api.devices(t.id).catch(() => null) : Promise.resolve(null)).then((v) => { S.homePcs = v; }),   // FIX-09: the Connect your computer step
       owner ? loadBilling() : null, loadHelp(),
       (api.subscription ? api.subscription(t.id).catch(() => null) : Promise.resolve(null)).then((v) => { S.homeSub = v; }),
@@ -2176,25 +1557,15 @@
     const solo = t.kind === 'personal'; const team = !solo || S.people.length > 1 || S.requests.length > 0;
     const owner = isOwner(); const ready = !!S.homeReady;
     const lic = S.homeLic && S.homeLic.modules ? S.homeLic : null;
-    const unread = Object.values(S.unread || {}).reduce((a, b) => a + (b || 0), 0);
-    const calls = lic && lic.modules && lic.modules.calls;
     $app.className = 'acct home'; if (top) window.scrollTo(0, 0);
-    const nav = [['cx-home', 'Home', 'home'], ...(APPS_ON || CHAT_ON ? [['cx-apps', 'Apps', 'grid']] : []), ...(owner && APPS_ON ? [['cx-billing', 'Billing', 'card']] : []), ['cx-account', 'Account', 'user']];
+    const nav = [['cx-home', 'Home', 'home'], ...(APPS_ON ? [['cx-apps', 'Apps', 'grid']] : []), ...(owner && APPS_ON ? [['cx-billing', 'Billing', 'card']] : []), ['cx-account', 'Account', 'user']];
     $app.innerHTML = `<header class="htop"><a class="hbrand" href="/" aria-label="Riyeser">${wordmark(false)}</a>
         ${S.teams.length > 1 ? `<select id="hsw" aria-label="Switch business">${S.teams.map((x) => `<option value="${x.id}"${x.id === t.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}
         <a class="hlink" href="/help.html">Help</a><button class="btn sm" id="hout">Sign out</button></header>
       <div class="cxwrap"><nav class="cxnav" aria-label="Your account">${nav.map(([id, l, i]) => `<a href="#${id}" data-cxnav="${id}"><span class="cxni" aria-hidden="true">${CX_ICONS[i]}</span>${l}</a>`).join('')}</nav>
       <main class="hmain cx" id="cxhome">
         ${APPS_ON ? cxHomeHtml(owner) : cxFreshHtml()}
-        ${APPS_ON || CHAT_ON ? `<section class="cxsec" id="cx-apps" aria-labelledby="cxappsh2"><h2 class="cxh" id="cxappsh2">Apps</h2>
-        ${CHAT_ON ? `<h3 class="hsec">Riyeser Link Chat</h3>
-        ${linkOff() ? `<div class="hnote lk-lock" id="hlinkoff" role="status"><b>Riyeser Link Chat is paused: chat is read-only.</b> Its 30 free days have ended. Everyone can still read every message, and nothing is deleted. ${owner ? `To send messages again, add Riyeser Link Chat to your plan (${usd(PRICE_LINK)} per business/month, ${PRICE.users_included} people included). <button class="btn p sm" id="haddlink">Add Riyeser Link Chat</button>` : `To send messages again, ask the owner to add Riyeser Link Chat on the Riyeser home page (Add to my plan).`}</div>` : ''}
-        <div class="happs"><div class="happ hteam"><img src="/assets/icons/link.svg" alt=""><div><b>Riyeser Link Chat${unread ? ` <span class="badge">${unread}</span>` : ''}</b>
-          <small>Business chat features for the people you work with, your staff and other locations: channels, direct messages and shared files. Included in Riyeser Business Suite.</small>
-          ${linkOff() ? `<span class="pl bad">Read-only</span>` : ''} ${!owner ? '' : calls ? licLine(lic, 'calls') : '<span class="pl">Free for 30 days</span>'}</div>
-          <div class="hbtns"><button class="btn p sm" id="hchat">Open</button><a class="btn sm" href="${REL}RiyeserTeam-Setup.exe">Download for Windows</a></div></div>
-          ${CALLS_ON && admin ? `<button class="happ hphones" id="hphones"><img src="/assets/icons/link-office.svg" alt=""><div><b>Phones</b><small>Desk phones and Riyeser Link Office: the server address for phones, who has which phone, passwords and Do not disturb.</small>${calls && owner ? licLine(lic, 'calls') : ''}</div><span class="go">Open →</span></button>` : ''}
-          ${CALLS_ON ? '' : '<!--'}<button class="happ hphones" id="hmyphone"><img src="/assets/icons/link-office.svg" alt=""><div><b>My phone</b><small>Your extension, your desk phone, and how to set it up. Do not disturb.</small></div><span class="go">Open →</span></button>${CALLS_ON ? '' : '-->'}</div>` : ''}
+        ${APPS_ON ? `<section class="cxsec" id="cx-apps" aria-labelledby="cxappsh2"><h2 class="cxh" id="cxappsh2">Apps</h2>
         ${APPS_ON ? `<h3 class="hsec">Applications for your computer <small>Start with Riyeser Central: it installs and updates the rest.</small></h3>
         <div class="happs">${APPS.map(([id, n, d, file, key]) => `<a class="happ" href="${REL}${file}"><img src="/assets/icons/${id}.svg" alt=""><div><b>${n}</b><small>${d}</small>${owner || key === 'free' ? licLine(lic, key) : ''}</div><span class="go">Download</span></a>`).join('')}</div>
         <p class="muted small hfoot">Windows 10 and 11. <a href="/help.html">Help Centre</a> · <a href="/pricing.html">Pricing</a></p>` : ''}</section>` : ''}
@@ -2202,7 +1573,6 @@
         ${lic ? `<h3 class="hsec" id="hplanv">Your plan <small>${lic.seats ? `${peopleText(lic)}${lic.early_bird ? ' · founding price' : ''} · ` : ''}${S.billing ? 'To add applications or pay, use Billing below.' : 'To change your plan, contact Riyeser.'}</small></h3>
         <div class="hplan">${[['basic', 'Accounting Basics'], ['plus', 'Accounting Plus'], ['bookings', 'Bookings'], ['calls', 'Riyeser Link Chat'], ['payroll', 'Payroll'], ['pos', 'POS']]
           .filter(([k]) => lic.modules[k] && lic.modules[k].status !== 'available').map(([k, n]) => `<div><span>${n}</span><span class="hpst">${licLine(lic, k)}${S.billing && (lic.modules[k].status === 'trial' || practiceMod(k)) ? ` <button class="btn sm p" data-buynow="${k}">Buy now</button>` : ''}</span></div>`).join('')}</div>` : ''}
-        ${S.homeStore ? `${lic ? '' : '<h3 class="hsec" id="hplanv">Your plan</h3>'}${storageHtml(S.homeStore)}` : ''}
         ${billingHtml()}</section>` : ''}
         ${!ready && (owner || admin) ? '<p class="muted small hloading" id="hloading" role="status">Loading your plan and billing…</p>' : ''}
         <section class="cxsec" id="cx-account" aria-labelledby="cxacch"><h2 class="cxh" id="cxacch">Account</h2>
@@ -2213,22 +1583,19 @@
           <dl class="hkv">${[['ABN / TIN / Tax ID', t.tax_number], ['Address', t.address], ['Phone', t.phone], ['Email', t.email], ['Country', t.country]]
             .map(([k, v]) => `<dt>${k}</dt><dd>${v ? esc(v) : `<span class="muted">${admin ? 'Not added yet' : '—'}</span>`}</dd>`).join('')}</dl></div>
           <div class="hacts"><button class="btn" id="hco">${admin ? (solo ? 'Edit my details' : 'Edit business details') : 'Business details'}</button>${admin && team ? `<button class="btn" id="hppl">People · ${S.people.length}</button>
-          <button class="btn" id="hreq">Join requests${S.requests.length ? ` <span class="badge">${S.requests.length}</span>` : ''}</button><button class="btn" id="hhist">History</button><button class="btn" id="hconn">Website connections</button>` : ''}
+          <button class="btn" id="hreq">Join requests${S.requests.length ? ` <span class="badge">${S.requests.length}</span>` : ''}</button><button class="btn" id="hhist">History</button>` : ''}
           <button class="btn" id="hsec">Security</button><button class="btn" id="hpw">Change password</button></div></section>
         ${myDetailsHtml(me, admin)}
         ${helpHtml()}</section>
       </main></div>`;
     const on = (sel, fn) => { const el = $app.querySelector(sel); if (el) el.onclick = fn; };
-    on('#hchat', async () => { if (S.wsReady) await S.wsReady.catch(() => {}); S.home = false; render(); Hist.move(narrow() ? S.pane || 'list' : 'list'); });
-    on('#hphones', mg(() => phonesPage('home'))); on('#hmyphone', () => myPhonePage('home'));
-    on('#haddlink', () => addToPlan({ add: ['calls'], buy: true }));
     $app.querySelectorAll('[data-buynow]').forEach((b) => b.onclick = () => addToPlan({ add: [b.dataset.buynow], buy: true, buyNow: true }));
     on('#hout', async () => { await api.signOut(); S.team = null; gate(); });
     on('#hco', () => companyInfo(false));
     on('#hsetupx', () => { try { localStorage.setItem('riyeser.setup.hidden.' + t.id, '1'); } catch { /* not remembered */ } const el = $app.querySelector('#hsetup'); if (el) el.remove(); });
     $app.querySelectorAll('[data-setup]').forEach((b) => b.onclick = { details: () => companyInfo(false), mfa: security, people: mg(peopleAccess),
       pc: () => { location.href = '/download/central.html'; }, plan: () => addToPlan({ buy: false }) }[b.dataset.setup]);
-    on('#hppl', mg(peopleAccess)); on('#hreq', mg(joinRequests)); on('#hhist', mg(showHistory)); on('#hconn', mg(() => connectionsPage('home'))); on('#hsec', security); on('#hpw', changePassword); on('#hmfa', security);
+    on('#hppl', mg(peopleAccess)); on('#hreq', mg(joinRequests)); on('#hhist', mg(showHistory)); on('#hsec', security); on('#hpw', changePassword); on('#hmfa', security);
     on('#hcp', async () => { try { await navigator.clipboard.writeText(t.company_code); $app.querySelector('#hcp').textContent = 'Copied'; } catch { /* nothing */ } });
     const sw = $app.querySelector('#hsw'); if (sw) sw.onchange = () => loadTeam(sw.value);
     on('#hhelp', () => getHelp()); on('#hsupchat', () => getHelp(undefined, { chat: true })); on('#hreport', () => reportIssue()); on('#hrefund', () => (needs2step() ? security() : requestRefund()));
@@ -2861,77 +2228,7 @@
     mute: '<path d="M6 16V11a6 6 0 0 1 9.5-4.9M18 11v5l2 2H8"/><path d="M10 20a2 2 0 0 0 4 0M3 3l18 18"/>', leave: '<path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10"/>',
     in: '<path d="M18 6 6 18M6 9v9h9"/>', outc: '<path d="M6 18 18 6M9 6h9v9"/>', missed: '<path d="M18 6 6 18M6 9v9h9"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>',
   };
-  // Your status: what you can choose (Available, Busy / Do not disturb, At lunch, Away, Unavailable), and what shows by itself.
-  const STATUS = { available: 'Available', dnd: 'Busy · Do not disturb', busy: 'Busy · Do not disturb', lunch: 'At lunch 🍽', away: 'Away', unavailable: 'Unavailable', call: 'On a call', offline: 'Offline' };
-  const CHOICES = CALLS_ON ? [['available', 'Available', 'Calls and messages come through'], ['dnd', 'Busy · Do not disturb', 'Calls don\'t ring you; messages arrive quietly'],
-    ['lunch', 'At lunch 🍽', 'Calls don\'t ring you'], ['away', 'Away', 'Calls still ring you'], ['unavailable', 'Unavailable', 'Calls don\'t ring you']]
-    : [['available', 'Available', 'Messages come through'], ['dnd', 'Busy · Do not disturb', 'Messages arrive quietly'],
-      ['lunch', 'At lunch 🍽', 'Out for lunch'], ['away', 'Away', 'Not at your desk'], ['unavailable', 'Unavailable', 'Not working right now']];
-  const NO_RING = ['dnd', 'lunch', 'unavailable'];   // these don't ring (the database refuses to ring them too)
-  // older choices: Busy is Busy / Do not disturb now, and "Appear offline" is Unavailable
-  const normManual = (m) => (m === 'busy' ? 'dnd' : m === 'offline' ? 'unavailable' : CHOICES.some((c) => c[0] === m) && m !== 'available' ? m : null);
-  const clock = (t) => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-  const REACTIONS = ['👍', '✅', '❤️', '😂', '🎉', '👀'];
-  const EMOJI = ['😀', '😊', '😂', '😉', '😍', '🙏', '👍', '👏', '🙌', '💪', '✅', '❌', '🎉', '🔥', '⭐', '❤️', '👀', '🤔', '😅', '😢', '☕', '🚚', '🔧', '📞'];
-  const MAX_FILE = 25 * 1024 * 1024;
-  // File storage for each business: the bar for owners and admins ("1.2 GB of 2 GB used"), a warning at 80%.
-  const gbText = (n) => { const g = n / GB; return `${g >= 10 || Number.isInteger(g) ? Math.round(g) : g.toFixed(1)} GB`; };
-  const usedText = (n) => (n < 0.1 * GB ? sizeText(n) : gbText(n));
-  // The storage is only space for files shared in Link chats (not website, email or cloud hosting). Chat files can't be
-  // deleted yet, so the full / nearly full messages point to Riyeser support (or adding Riyeser Link Chat), never "free up space".
-  const STORE_WHAT = 'space for files shared in Link chats (not website, email or cloud hosting)';
-  const STORE_MORE = (plus) => (plus ? 'Contact Riyeser support for more space.' : `Add Riyeser Link Chat to your plan to upload again (${STORAGE_GB.link} GB), or contact Riyeser support.`);
-  const STORE_FULL = (plus) => (plus ? `Your business has used its ${STORAGE_GB.link} GB of ${STORE_WHAT}. ${STORE_MORE(true)}` : `Riyeser Link Chat is paused, so new files can't be sent. ${STORE_MORE(false)}`);
-  const NEAR_FULL = 'Your business is close to its file storage limit. Ask the owner to contact Riyeser support.';
-  function storageHtml(st) {
-    if (!st || st.limit == null) return '';
-    const pct = Math.max(0, Math.min(100, Number(st.pct) || 0)); const warn = pct >= 80;
-    return `<div class="stor${warn ? ' warn' : ''}" id="stor"><div class="stor-h"><b>File storage</b><span>${usedText(Number(st.used) || 0)} of ${gbText(Number(st.limit))} used</span></div>
-      <div class="sbar" role="progressbar" aria-label="File storage used" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>
-      ${warn ? `<p class="stor-w">⚠️ ${pct >= 100 ? 'Full.' : `${Math.round(pct)}% used.`} ${STORE_MORE(!!st.plus)}</p>` : ''}
-      <small class="muted">This is ${STORE_WHAT}: ${STORAGE_GB.link} GB per business with Riyeser Link Chat. Nothing is ever deleted for you.</small></div>`;
-  }
   const personOf = (uid) => S.people.find((p) => p.user_id === uid) || null;
-  // Riyeser Link Chat is team chat only for now (owner, 3 Dec 2026): no extensions, calls or ring groups while the phones are off
-  const extOf = (uid) => (CALLS_ON && (personOf(uid) || {}).extension) || null;
-  const canCall = () => CALLS_ON && plus();
-
-  // ---- ring groups: who answers each branch's number and each group's own number (Sales 300)
-  // S.groups comes from ring_groups_list. A database without ring groups yet gives null: then a branch's number rings
-  // everyone in the branch, as it always did.
-  function groups() {
-    if (!CALLS_ON) return [];
-    if (Array.isArray(S.groups)) return S.groups;
-    return (S.branches || []).filter((b) => b.extension).map((b) => ({ id: 'b:' + b.id, branch_id: b.id, name: b.name, extension: b.extension, strategy: 'all', ring_seconds: 15,
-      timeout_seconds: 30, fallback: 'missed', legacy: true, members: b.people.map((u) => ({ user_id: u, name: nameOf(u), extension: extOf(u) })) }));
-  }
-  const groupById = (id) => groups().find((g) => g.id === id) || null;
-  const groupOfBranch = (b) => groups().find((g) => g.branch_id === b) || null;
-  const STRAT = { all: 'ring all at once', order: 'ring in order', rotate: 'rotate' };
-  const firstName = (m) => (m.user_id === S.user.id ? 'You' : String(m.name || '').split(/\s+/)[0] || m.extension);
-  // "Ana, Sam · ring in order", or that nobody is chosen yet
-  function groupWho(g, max = 3) {
-    const ms = g.members || [];
-    if (!ms.length) return g.fallback === 'group' || g.fallback === 'person' ? `Nobody chosen yet · calls go to ${fallbackText(g)}` : 'Nobody chosen yet — calls go to missed';
-    const names = ms.slice(0, max).map(firstName).join(', ') + (ms.length > max ? ` +${ms.length - max}` : '');
-    return `${names} · ${STRAT[g.strategy] || STRAT.all}`;
-  }
-  function fallbackText(g) {
-    if (g.fallback === 'group') { const o = groupById(g.fallback_group); return o ? `${o.name}${o.extension ? ` (${o.extension})` : ''}` : 'another group'; }
-    if (g.fallback === 'person') return nameOf(g.fallback_user);
-    return 'missed calls';
-  }
-  const groupsToCheck = () => (Array.isArray(S.groups) ? S.groups.filter((g) => g.needs_review) : []);
-  const plus = () => !!(S.features && S.features.calls);
-  // Riyeser Link Chat off: its trial is over and it isn't paid (team_features.link false). A database before pricing v2 has
-  // no 'link' at all, and chat stays as it was.
-  function linkOff() { return !!(S.features && S.features.link === false); }
-  const otherIn = (c) => (c && c.kind === 'dm' ? c.people.find((p) => p !== S.user.id) || S.user.id : null);
-  const dmWith = (uid) => S.chans.find((c) => c.kind === 'dm' && c.people.includes(uid) && (uid !== S.user.id || c.people.every((p) => p === uid)));
-  const sizeText = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`);
-  const whenShort = (t) => { const d = new Date(t); const y = new Date(Date.now() - 864e5);
-    return d.toDateString() === new Date().toDateString() ? timeOf(d) : d.toDateString() === y.toDateString() ? 'Yesterday' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); };
-  const durText = (s) => (s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
 
   // ---- in-page yes/no boxes and messages (never the browser's own pop-ups: they can stop typing in the Windows app)
   function ask(text, { yes = 'OK', no = 'Cancel', danger = false, title = '' } = {}) {
@@ -2946,109 +2243,6 @@
   const tell = (text, cls = 'bad') => phMsg(esc(text), cls);
 
   // ---- your status: Available, Busy / Do not disturb, At lunch, Away, Unavailable (you choose, optionally "until" a time).
-  // Away also comes by itself after 10 minutes without using Riyeser Link Chat. Never chosen: "On a call" (while a call is
-  // going on, in this app or on your desk phone) and "Offline" (Riyeser Link Chat isn't open).
-  const Presence = (() => {
-    const AWAY_AFTER = 10 * 60000; const BEAT = 60000; const STALE = 3 * 60000;
-    let lastActive = Date.now(); let awaySince = null; let lastSent = ''; let lastBeat = 0; let timer = null; let off = false; let fakeNow = null; let ticks = 0;
-    const now = () => fakeNow || Date.now();
-    const onCall = () => { const c = Calls.current; return !!(c && ['live', 'connecting', 'calling'].includes(c.status)); };
-    const timeUp = (u) => !!u && Date.parse(u) <= now();
-    function mine() {
-      const m = S.myManual || null; const st = m || (now() - lastActive > AWAY_AFTER ? 'away' : 'available');
-      if (st === 'away' && !awaySince) awaySince = new Date(m === 'away' ? now() : lastActive).toISOString();   // "Away (12m)": since they last used Riyeser Link Chat
-      if (st !== 'away') awaySince = null;
-      return { user_id: S.user.id, status: st, manual: m, custom_text: S.myText || '', on_call: onCall(), desk_call: !!S.myDesk, until_at: m ? S.myUntil || null : null,
-        away_since: awaySince, fresh: true, at: Date.now() };
-    }
-    function info(uid) {
-      if (S.user && uid === S.user.id) return mine();
-      const p = S.presence[uid]; const desk = !!(p && p.desk_call);
-      if (!p || !p.fresh || Date.now() - (p.at || 0) > STALE || p.status === 'offline') return { status: 'offline', custom_text: '', on_call: false, desk_call: desk };
-      const st = p.status === 'busy' ? 'dnd' : p.status;
-      if (p.until_at && timeUp(p.until_at) && st !== 'available') return { ...p, status: 'available', until_at: null, custom_text: '' };
-      return { ...p, status: st };
-    }
-    const calling = (p) => CALLS_ON && !!(p.on_call || p.desk_call);
-    // "At lunch until 1:00 pm", "Busy · Do not disturb", "On a call", "Away (12m)", "Offline"
-    function text(uid) {
-      const p = info(uid);
-      if (calling(p)) return 'On a call';
-      if (p.status === 'offline') return 'Offline';
-      // Away by itself (not chosen): since when
-      if (p.status === 'away' && !p.until_at && !(uid === S.user.id && S.myManual)) {
-        const m = p.away_since ? Math.max(1, Math.round((now() - Date.parse(p.away_since)) / 60000)) : 0;
-        return `Away${m ? ` (${m < 60 ? m + 'm' : Math.round(m / 60) + 'h'})` : ''}`; }
-      return (STATUS[p.status] || 'Available') + (p.until_at ? ` until ${clock(p.until_at)}` : '');
-    }
-    const note = (uid) => info(uid).custom_text || '';
-    const cls = (uid) => { const p = info(uid); return calling(p) ? 'call' : p.status; };
-    const dot = (uid) => `<i class="pd st-${cls(uid)}" title="${esc(text(uid))}"></i>`;
-    // Busy / Do not disturb, At lunch and Unavailable don't ring (whether or not their Riyeser Link Chat is open now).
-    function quiet(uid) {
-      if (S.user && uid === S.user.id) return NO_RING.includes(S.myManual);
-      const p = S.presence[uid]; if (!p) return false;
-      const chosen = p.manual || (p.status !== 'offline' ? p.status : null);
-      return NO_RING.includes(chosen === 'busy' ? 'dnd' : chosen) && !timeUp(p.until_at);
-    }
-    async function send(force) {
-      if (!S.team || off) return;
-      const p = mine(); const key = [p.status, p.manual, p.custom_text, p.on_call, p.until_at].join('|');
-      if (!force && key === lastSent && Date.now() - lastBeat < BEAT) return;
-      lastSent = key; lastBeat = Date.now();
-      try { await api.setPresence(S.team.id, { status: p.status, manual: p.manual, text: p.custom_text, on_call: p.on_call, away_since: p.away_since, until: p.until_at }); }
-      catch (e) { if (/PGRST202|Could not find|schema cache|does not exist/i.test(String(e && e.message))) off = true; }
-    }
-    function changed() { send(); paintMine(); }
-    function tick(at) {
-      if (at) fakeNow = at;
-      if (S.myManual && timeUp(S.myUntil)) { choose('available'); return; }   // "until 1pm" is over: Available again
-      const before = lastSent; send(); if (lastSent !== before) { paintMine(); paintOthers(); }
-      if (++ticks % 4 === 0 && S.team && !off) load(true).then(paintOthers).catch(() => {});   // desk phone calls (Riyeser Link Office) each minute
-    }
-    function active() { const was = now() - lastActive > AWAY_AFTER; lastActive = Date.now(); fakeNow = null; if (was) changed(); }
-    function start() {
-      if (timer) return;
-      ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach((e) => addEventListener(e, active, { passive: true }));
-      let mv = 0; addEventListener('pointermove', () => { if (Date.now() - mv > 5000) { mv = Date.now(); active(); } }, { passive: true });
-      document.addEventListener('visibilitychange', () => { if (!document.hidden) active(); });
-      addEventListener('pagehide', () => { if (S.team && !off) api.setPresence(S.team.id, { status: 'offline', manual: S.myManual || null, text: S.myText || '', on_call: false, until: S.myManual ? S.myUntil || null : null }).catch(() => {}); });
-      timer = setInterval(() => tick(), 15000);
-    }
-    async function load(again) {
-      if (!again) { S.presence = {}; off = false; }
-      const rows = await api.presence(S.team.id).catch(() => null);
-      if (rows === null) { if (!again) off = true; return; }
-      for (const r of rows) {
-        if (r.user_id === S.user.id) { S.myDesk = !!r.desk_call;
-          if (S.myManual === undefined) { S.myManual = normManual(r.manual); S.myText = r.custom_text || ''; S.myUntil = r.until_at || null; } continue; }
-        S.presence[r.user_id] = { ...r, at: Date.now() };
-      }
-    }
-    function onRow(r) { if (!r || !r.user_id || r.user_id === S.user.id) return; const was = S.presence[r.user_id] || {};
-      S.presence[r.user_id] = { desk_call: was.desk_call, ...r, fresh: r.status !== 'offline', at: Date.now() }; paintOthers(); }
-    // A choice from the status menu. until: an ISO time, or null for "until I change it". Busy / Do not disturb, At lunch
-    // and Unavailable also turn on Do not disturb on your desk phone (Riyeser Link Office), and back off afterwards.
-    async function choose(manual, opts = {}) {
-      const wasQuiet = NO_RING.includes(S.myManual); const m = normManual(manual);
-      if (m !== S.myManual) S.myUntil = null;
-      S.myManual = m; if ('until' in opts) S.myUntil = m ? opts.until : null; if (!m) S.myUntil = null;
-      if (opts.text !== undefined) S.myText = opts.text;
-      lastActive = Date.now(); changed();
-      const nowQuiet = NO_RING.includes(S.myManual);
-      if (nowQuiet !== wasQuiet && api.linkMyDnd) api.linkMyDnd(S.team.id, nowQuiet).catch(() => {});
-    }
-    return { start, load, onRow, info, text, note, dot, cls, quiet, choose, changed, tick, status: () => mine().status, get off() { return off; } };
-  })();
-  function paintMine() {
-    const b = document.getElementById('stbtn');
-    if (b) { b.innerHTML = `${Presence.dot(S.user.id)}<span class="stt">${esc(Presence.text(S.user.id))}</span>${ic('down')}`; b.dataset.st = Presence.cls(S.user.id); }
-    document.querySelectorAll('.pd-me').forEach((x) => { x.outerHTML = Presence.dot(S.user.id).replace('class="pd', 'class="pd pd-me'); });
-  }
-  function paintOthers() {
-    if (!document.getElementById('lkshell')) return;
-    renderList(); renderRight(); if (S.nav === 'people') { if (!document.activeElement || document.activeElement.id !== 'cfind') renderMain(); } else if (S.nav === 'chat' && S.ch && S.ch.kind === 'dm') renderHead();
-  }
 
   // ---- Management (owners and admins): locked. Opening it asks for a fresh code from the authenticator app (two-step
   // sign-in), every time; it locks again after 15 minutes without anything done in it, and when you sign out or reload.
@@ -3326,219 +2520,33 @@
     });
   }
 
-  // ---- call history (this device; Riyeser Link Office voicemail and a shared history come later)
-  const callKey = () => `riyeser.link.calls.${S.user.id}.${S.team.id}`;
-  function loadCalls() {
-    let mine = []; try { mine = JSON.parse(localStorage.getItem(callKey()) || '[]'); } catch { /* private mode */ }
-    const demo = api.callHistory ? api.callHistory() : [];
-    S.callLog = [...mine, ...demo.filter((d) => !mine.some((x) => x.id === d.id))].sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 100);
-    try { S.callSeen = Number(localStorage.getItem(callKey() + '.seen') || 0); } catch { S.callSeen = 0; }
-  }
-  function logCall(e) {
-    S.callLog = [e, ...(S.callLog || []).filter((x) => x.id !== e.id)].slice(0, 100);
-    try { const mine = JSON.parse(localStorage.getItem(callKey()) || '[]').filter((x) => x.id !== e.id); localStorage.setItem(callKey(), JSON.stringify([e, ...mine].slice(0, 100))); } catch { /* private mode */ }
-    if (document.getElementById('lkshell')) { renderList(); renderTop(); if (S.nav === 'calls' || S.nav === 'home') renderMain(); }
-  }
-  const missedNew = () => (S.callLog || []).filter((c) => c.result === 'missed' && Date.parse(c.at) > (S.callSeen || 0)).length;
-  function seeCalls() { S.callSeen = Date.now(); try { localStorage.setItem(callKey() + '.seen', String(S.callSeen)); } catch { /* private mode */ } }
-  const callWho = (c) => (c.peer ? nameOf(c.peer) : c.label || 'A ring group');
-  const callExt = (c) => (c.peer ? extOf(c.peer) : ((c.group && groupById(c.group)) || (c.branch && groupOfBranch(c.branch)) || {}).extension);
-  const callLine = (c) => ({ missed: 'Missed', declined: 'Declined', offline: 'Not online', answered: c.dir === 'in' ? 'Incoming' : 'Outgoing', 'no answer': 'No answer', cancelled: 'Cancelled', elsewhere: 'Answered elsewhere' }[c.result] || c.result);
-
   // ---- what you folded away: the list's sections (Pinned, Channels, Direct messages, Archived), the details panel, and the
-  // chat list down to icons (on a computer). Kept with your account (riyeser_prefs.ui, like your theme) so it follows you to
-  // every PC, and in this browser for each person so it shows straight away (and when the account can't be saved to).
-  const UI = (() => {
-    let v = { shut: {} }; let key = ''; let timer = null;
-    const clean = (x) => (x && typeof x === 'object' ? { ...x, shut: { ...(x.shut && typeof x.shut === 'object' ? x.shut : {}) } } : null);
-    function load(uid, acct) {
-      key = 'riyeser.link.ui.' + uid; v = { shut: {} };
-      try { const x = clean(JSON.parse(localStorage.getItem(key) || 'null')); if (x) v = x; } catch { /* private mode */ }
-      const a = clean(acct); if (a) { v = { ...v, ...a, shut: { ...v.shut, ...a.shut } }; keep(); }
-    }
-    const keep = () => { if (key) try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* private mode */ } };
-    function save() {
-      keep(); clearTimeout(timer);
-      timer = setTimeout(() => { if (S.user && api.savePrefs) api.savePrefs({ ui: { ...v } }).then((u) => { if (u && u.user_metadata) S.user.user_metadata = u.user_metadata; }).catch(() => { /* kept in this browser */ }); }, 600);
-    }
-    return { load, get: (k) => v[k], set: (k, x) => { v[k] = x; save(); },
-      // Archived starts folded
-      shut: (k) => (k in v.shut ? !!v.shut[k] : k === 'archived'), setShut: (k, on) => { v.shut[k] = !!on; save(); } };
-  })();
-  const wideRight = () => matchMedia('(min-width: 1281px)').matches;   // wide enough for the details panel beside the chat
-  function toggleRight() { if (S.details || S.pane === 'right') closeDetails(); else showRight(); }
-  // the chat list down to icons (a computer only; a phone shows one screen at a time). Ctrl + [ too.
-  const railOn = () => !!UI.get('rail') && !narrow();
-  function toggleRail() {
-    UI.set('rail', !UI.get('rail')); paneClasses(); renderList();
-    const b = document.getElementById('railbtn'); if (b) b.focus();
-  }
-  function toggleSec(k) {
-    UI.setShut(k, !UI.shut(k)); renderList();
-    const b = document.querySelector(`[data-sect="${k}"]`); if (b) b.focus();
-  }
-  // A list section's heading: click (or Enter / Space) to fold it away or open it again
-  // count: how many in it (a grey badge, Archived); unread: unread messages folded away with it (a red badge, so they aren't missed)
-  function secHead(k, label, extra = '', count = 0, unread = 0) {
-    const shut = UI.shut(k);
-    return `<div class="sec${shut ? ' shut' : ''}" data-sec="${k}"><button class="sech" data-sect="${k}" aria-expanded="${!shut}" aria-controls="sb-${k}" title="${shut ? 'Show' : 'Hide'} ${esc(label)}"><span class="sechi">${ic('down')}</span><span class="secl">${esc(label)}</span>${count ? `<span class="badge dim">${count}</span>` : ''}${unread ? `<span class="badge" aria-label="${unread} unread">${unread}</span>` : ''}</button>${extra}</div>`;
-  }
-  const secBody = (k, html) => `<div class="secb" id="sb-${k}"${UI.shut(k) ? ' hidden' : ''}>${html}</div>`;
-  let keysOn = false;
-  function wireKeys() {
-    if (keysOn) return; keysOn = true;
-    // Ctrl + ] opens or closes the details panel (not inside a dialog)
-    addEventListener('keydown', (e) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || !document.getElementById('lkshell') || document.querySelector('.modal')) return;
-      if ((e.code === 'BracketRight' || e.key === ']') && S.nav === 'chat' && S.ch) { e.preventDefault(); toggleRight(); }
-      if ((e.code === 'BracketLeft' || e.key === '[') && !narrow()) { e.preventDefault(); toggleRail(); }
-    });
-  }
 
-  // ---- loading what the workspace shows
-  async function loadWorkspace() {
-    UI.load(S.user.id, ((S.user.user_metadata || {}).riyeser_prefs || {}).ui); wireKeys();
-    S.nav = S.nav || 'chat'; S.pane = S.pane || 'list'; S.filter = S.filter || 'all';
-    if (wideRight() && UI.get('details') && S.nav === 'chat') S.details = true;   // the details panel stays open if you left it open
-    S.myManual = undefined; S.myText = '';
-    const [pins, last] = await Promise.all([api.pins(S.team.id, S.user.id).catch(() => null), api.lastMessages(S.team.id).catch(() => ({})), Presence.load()]);
-    if (S.myManual === undefined) S.myManual = null;
-    S.pinsOff = pins === null; S.last = last || {};
-    const meta = ((S.user.user_metadata || {}).riyeser_prefs || {});
-    S.pinned = pins === null ? (Array.isArray(meta.pinned) ? meta.pinned : []) : pins;
-    loadCalls();
-    api.liveExtra && api.liveExtra(S.team.id, { presence: Presence.off ? null : Presence.onRow, reaction: S.rxOff ? null : onReaction });
-    Presence.start(); Presence.changed();
-  }
-  async function togglePin(ch) {
-    const on = !S.pinned.includes(ch);
-    S.pinned = on ? [...S.pinned, ch] : S.pinned.filter((x) => x !== ch);
-    renderList(); renderHead(); renderRight();
-    try {
-      if (S.pinsOff) await api.savePrefs({ pinned: S.pinned }); else await api.pin(S.team.id, ch, S.user.id, on);
-    } catch (err) { S.pinned = on ? S.pinned.filter((x) => x !== ch) : [...S.pinned, ch]; renderList(); tell(plainError(err)); }
-  }
-
-  // ---- reactions
-  async function loadReactions() {
-    if (!S.ch) { S.rx = []; return; }
-    const r = await api.reactions(S.ch.id).catch(() => []);
-    if (r === null) { S.rxOff = true; S.rx = []; return; }
-    S.rx = r;
-  }
-  let rxTimer = null;
-  function onReaction(r) {
-    if (!r || !S.ch || !S.msgs.some((m) => m.id === r.message_id)) return;
-    clearTimeout(rxTimer); rxTimer = setTimeout(async () => { await loadReactions(); renderMsgs(); }, 250);
-  }
-  async function react(msgId, emoji) {
-    const mineNow = (S.rx || []).some((r) => r.message_id === msgId && r.user_id === S.user.id && r.emoji === emoji);
-    if (mineNow) S.rx = S.rx.filter((r) => !(r.message_id === msgId && r.user_id === S.user.id && r.emoji === emoji));
-    else S.rx = [...(S.rx || []), { message_id: msgId, user_id: S.user.id, emoji }];
-    renderMsgs();
-    try { await api.react(S.team.id, msgId, S.user.id, emoji, !mineNow); } catch (err) { tell(plainError(err)); await loadReactions(); renderMsgs(); }
-  }
-  function rxHtml(m) {
-    if (S.rxOff || m.deleted) return '';
-    const mine = (S.rx || []).filter((r) => r.message_id === m.id);
-    if (!mine.length) return '';
-    return `<div class="rx">${REACTIONS.filter((e) => mine.some((r) => r.emoji === e)).map((e) => { const who = mine.filter((r) => r.emoji === e);
-      const me = who.some((r) => r.user_id === S.user.id);
-      return `<button class="rxc${me ? ' me' : ''}" data-rx="${e}" aria-pressed="${me}"${S.ch && S.ch.archived ? ' disabled' : ''} title="${esc(who.map((r) => (r.user_id === S.user.id ? 'You' : nameOf(r.user_id))).join(', '))}">${e} <span>${who.length}</span></button>`; }).join('')}</div>`;
-  }
-
-  // ---- messages
-  const autoBody = (files) => '📎 ' + files.map((f) => f.name).join(', ');
-  function filesHtml(m) {
-    if (!m.files || !m.files.length || m.deleted) return '';
-    return `<div class="fcards">${m.files.map((f, i) => `<div class="fcard"><span class="fic">${ic('file')}<small>${esc(((f.name.split('.').pop() || '').slice(0, 4)).toUpperCase())}</small></span>
-      <button type="button" class="fnm" data-file="${i}" title="Open ${esc(f.name)}"><b>${esc(f.name)}</b><small>${esc(sizeText(Number(f.size) || 0))}</small>${isProgram(f.name) ? '<small class="frisk">⚠ This is a program. Only open it if you trust the sender.</small>' : ''}</button><button class="lk-ib" data-file="${i}" aria-label="Download ${esc(f.name)}" title="Download">${ic('dl')}</button></div>`).join('')}</div>`;
-  }
-  // M27: programs and scripts that run when opened
-  const isProgram = (name) => /\.(exe|msi|msix|appx|bat|cmd|com|scr|pif|ps1|vbs|vbe|js|jse|wsf|hta|jar|lnk|reg|cpl|apk|dmg|pkg|sh)$/i.test(String(name || ''));
-  // A line Riyeser Link Chat adds when a channel changes: "Ana renamed #jobs to #site-jobs", "You archived this channel".
-  const SYS_ICON = { rename: 'edit', topic: 'note', archive: 'archive', unarchive: 'archive', add: 'users', remove: 'users', left: 'leave' };
-  function sysText(m) {
-    const x = m.system || {}; const who = m.user_id === S.user.id ? 'You' : nameOf(m.user_id);
-    const ppl = (l) => (Array.isArray(l) ? l.map((u) => (u === S.user.id ? 'you' : nameOf(u))).join(', ') : '');
-    const what = { rename: x.was && x.now ? `renamed #${x.was} to #${x.now}` : '', topic: x.topic ? `changed the topic to “${x.topic}”` : 'cleared the topic',
-      archive: 'archived this channel. It\'s read-only now', unarchive: 'brought this channel back', add: x.people ? `added ${ppl(x.people)}` : '',
-      remove: x.people ? `removed ${ppl(x.people)}` : '', left: 'left', removed: '' }[x.kind];
-    return x.kind === 'removed' ? 'A change to this channel' : `${who} ${what || m.body}`;
-  }
-  const sysLine = (m) => `<div class="lk-sys" data-sys="${esc((m.system || {}).kind || '')}" role="note">${ic(SYS_ICON[(m.system || {}).kind] || 'info')}<span>${esc(sysText(m))}</span> <time title="${esc(new Date(m.created_at).toLocaleString())}">${esc(new Date(m.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))}</time></div>`;
-  function msgsHtml() {
-    if (!S.ch) return `<div class="empty"><b>No channels yet</b>Add one with + next to Channels.</div>`;
-    if (!S.msgs.length) return `<div class="empty"><b>${S.ch.kind === 'dm' ? 'Say hello 👋' : `Welcome to #${esc(S.ch.name)}`}</b>${esc(S.ch.topic || 'Nothing here yet. Write the first message below.')}</div>`;
-    let out = ''; let lastDay = ''; let prev = null;
-    for (const m of S.msgs) {
-      const d = new Date(m.created_at); const day = d.toDateString();
-      if (day !== lastDay) { out += `<div class="day"><span>${esc(dayName(d))}</span></div>`; lastDay = day; prev = null; }
-      if (m.system) { out += sysLine(m); prev = null; continue; }
-      const cont = prev && prev.user_id === m.user_id && d - new Date(prev.created_at) < 5 * 60000;
-      const mine = m.user_id === S.user.id && !m.deleted;
-      const showText = !(m.files && m.files.length && m.body === autoBody(m.files)) || m.deleted;
-      const body = S.editing === m.id
-        ? `<form class="cbox" data-edit="${m.id}"><textarea rows="2">${esc(m.body)}</textarea><button>Save</button></form>`
-        : `${showText ? `<div class="mb${m.deleted ? ' gone' : ''}${mine ? ' mine' : ''}">${m.deleted ? 'Message deleted' : fmt(m.body)}${m.edited_at && !m.deleted ? ` <span class="edited" title="Edited ${esc(new Date(m.edited_at).toLocaleString())}">(edited)</span>` : ''}</div>` : ''}${filesHtml(m)}`;
-      const acts = m.deleted || S.ch.archived ? '' : `<span class="macts">${S.rxOff ? '' : `<button data-act="react" aria-label="Add a reaction" title="React">${ic('smile')}</button>`}${mine ? '<button data-act="edit">Edit</button><button data-act="del">Delete</button>' : ''}</span>`;
-      out += `<div class="msg${cont ? ' cont' : ''}" data-id="${m.id}">${av(m.user_id, nameOf(m.user_id))}<div class="mc">
-        ${cont ? '' : `<div class="mt"><b>${esc(nameOf(m.user_id))}</b><time datetime="${m.created_at}">${esc(timeOf(d))}</time></div>`}
-        ${body}${rxHtml(m)}</div>${acts}</div>`;
-      prev = m;
-    }
-    // M9: "Seen" under your last message in a direct message, once the other person has read it
-    const lastMine = [...S.msgs].reverse().find((m) => !m.deleted);
-    if (S.ch.kind === 'dm' && lastMine && lastMine.user_id === S.user.id && S.seen && S.seen.ch === S.ch.id && S.seen.at && S.seen.at >= lastMine.created_at)
-      out += `<div class="lk-seen" id="seen" title="${esc(new Date(S.seen.at).toLocaleString())}">Seen</div>`;
-    return out;
-  }
-  async function loadSeen() {
-    const ch = S.ch; if (!ch || ch.kind !== 'dm' || !api.dmSeen) return;
-    const at = await api.dmSeen(ch.id).catch(() => null);
-    if (S.ch !== ch) return; const was = S.seen && S.seen.ch === ch.id ? S.seen.at : undefined;
-    S.seen = { ch: ch.id, at: at || null }; if (was !== S.seen.at) renderMsgs();
-  }
-  setInterval(() => { if (S.ch && S.ch.kind === 'dm' && !document.hidden && !S.home) loadSeen(); }, 20000);
-
-  // ---- the shell (concept A): a slim top bar; below it two panels, the conversation list and the open chat (or a view:
-  // Calls, People, My phone and devices, Settings, Management). Details (ⓘ) open as a side sheet only when asked for.
-  // On a phone: one screen at a time, with a bottom tab bar (Chats · Calls · People · Settings).
+  // ---- the account's pages (Settings, Sign-in and security, My devices, Management) in a simple frame: a top bar with
   function render(force) {
-    if (!CHAT_ON && (!S.nav || ['chat', 'people', 'channels', 'calls', 'rings'].includes(S.nav))) { S.nav = null; S.home = true; return renderHome(); }   // Link Chat is closed (CHAT_ON)
-    S.view = null; tabIcon(true);
-    if (!S.nav) S.nav = 'chat';
-    if (!S.pane) S.pane = S.inChat ? 'main' : 'list';
-    if (!force && document.getElementById('lkshell')) { paneClasses(); renderTop(); renderTabs(); renderList(); renderMain(); renderRight(); return; }
+    if (!S.nav || !TITLES[S.nav]) { S.nav = null; S.home = true; return renderHome(); }
+    S.view = null; tabIcon(false);
+    if (!force && document.getElementById('lkshell')) { paneClasses(); renderTop(); renderMain(); return; }
     $app.className = 'lk';
-    $app.innerHTML = `${demoBar()}<div class="shell" id="lkshell"><header class="lk-top" id="lktop"></header>
-      <section class="lk-list" id="side" aria-label="Chats"></section><section class="main" id="main"></section><aside class="lk-right" id="lkright" aria-label="Details"></aside>
-      <nav class="lk-tabbar" id="lknav" aria-label="Riyeser Link Chat"></nav><div class="lk-scrim" id="scrim"></div></div>`;
-    document.getElementById('scrim').onclick = closeDetails;
-    renderTop(); renderTabs(); renderList(); renderMain(); renderRight(); paneClasses();
+    $app.innerHTML = `${demoBar()}<div class="shell inview acct-pages" id="lkshell"><header class="lk-top" id="lktop"></header>
+      <section class="main" id="main"></section></div>`;
+    renderTop(); renderMain(); paneClasses();
   }
   const narrow = () => matchMedia('(max-width: 760px)').matches;
   function paneClasses() {
     const sh = document.getElementById('lkshell'); if (!sh) return;
-    S.inChat = S.nav === 'chat' && (S.pane === 'main' || S.pane === 'right');
-    sh.classList.toggle('inchat', S.nav === 'chat' && S.pane === 'main'); sh.classList.toggle('inright', S.pane === 'right');
-    sh.classList.toggle('inview', S.nav !== 'chat' && S.pane !== 'right'); sh.classList.toggle('details', !!S.details && S.nav === 'chat');
-    sh.dataset.nav = S.nav; sh.classList.toggle('rail', railOn());
-    sh.classList.toggle('incc', !!document.querySelector('#mview.cc-host'));   // the Control centre: its own menu, no chat list
+    sh.dataset.nav = S.nav;
+    sh.classList.toggle('incc', !!document.querySelector('#mview.cc-host'));   // the Control centre: its own menu
   }
-  function go(pane) { S.pane = pane; if (pane !== 'right' && !wideRight()) S.details = false; paneClasses(); if (narrow()) Hist.move(pane); }
 
-  // S49: the phone's Back button moves between Link's own screens (conversation -> chat list -> Riyeser home) instead of
-  // leaving riyeser.com/link. Each step deeper adds a browser history entry; Back (or an in-page back button) goes
-  // back through them. On a wide screen only home -> chat counts (the list and conversation are side by side).
+  // The phone's Back button goes from a page back to the Riyeser home instead of leaving riyeser.com/link.
   const Hist = (() => {
-    const DEPTH = { home: 0, list: 1, main: 2, right: 3 };
     let stack = []; let applying = false;
     const top = () => stack[stack.length - 1];
     function start(key) { stack = [key]; history.replaceState({ lk: key, i: 0 }, ''); }
     function move(key) {
       if (applying || !stack.length || key === top()) return;
-      if (DEPTH[key] > DEPTH[top()]) { stack.push(key); history.pushState({ lk: key, i: stack.length - 1 }, ''); return; }
+      if (key !== 'home') { stack.push(key); history.pushState({ lk: key, i: stack.length - 1 }, ''); return; }
       const j = stack.lastIndexOf(key);
       if (j >= 0) { applying = true; stack.length = j + 1; history.go(j - (history.state && Number.isInteger(history.state.i) ? history.state.i : j + 1)); setTimeout(() => { applying = false; }, 400); }
       else { stack[stack.length - 1] = key; history.replaceState({ lk: key, i: stack.length - 1 }, ''); }
@@ -3546,7 +2554,6 @@
     function show(key) {
       if (key === 'home') { if (!S.home) { S.home = true; S.view = null; renderHome(); } return; }
       if (S.home || S.view || !document.getElementById('lkshell')) { S.home = false; render(); }
-      if (narrow() && S.pane !== key) { S.pane = key; if (key !== 'right') S.details = false; paneClasses(); }
     }
     addEventListener('popstate', (e) => {
       const st = e.state; if (!st || !st.lk || !stack.length) return;
@@ -3556,55 +2563,29 @@
     });
     return { start, move, get top() { return top(); } };
   })();
-  // Refresh everything round the conversation (the list, the top bar, the tab bar, details).
-  function renderSide() { if (!document.getElementById('lkshell')) return; renderTop(); renderTabs(); renderList(); renderRight(); chatTitle(); }
 
-  const TITLES = { chat: 'Chats', calls: 'Calls', people: 'People', devices: CALLS_ON ? 'My phone and devices' : 'My devices', settings: 'Settings', signin: 'Sign-in and security', manage: 'Management', channels: 'Channels', rings: 'Ring groups' };
-  // ---- the top bar: logo, business, search, Calls and People, your status, you
+  // the top bar again, after something it shows changed (the business, join requests, two-step)
+  function renderSide() { if (document.getElementById('lkshell')) renderTop(); }
+  const TITLES = { devices: 'My devices', settings: 'Settings', signin: 'Sign-in and security', manage: 'Management' };
+  // ---- the top bar: logo, business, you
   function renderTop() {
     const el = document.getElementById('lktop'); if (!el) return;
     const me = personOf(S.user.id) || {};
-    const missed = missedNew();
     if (!el.dataset.ready) {
       el.dataset.ready = '1';
-      el.innerHTML = `<div class="lk-brand"><span class="lk-li" aria-hidden="true">Li.</span><span class="lk-ccwm" aria-hidden="true">${wordmark(false)}</span><span class="lk-biz" id="lkbiz"></span></div>
+      el.innerHTML = `<div class="lk-brand"><span class="lk-ccwm" aria-hidden="true">${wordmark(false)}</span><span class="lk-biz" id="lkbiz"></span></div>
         <b class="lk-ptitle" id="ptitle"></b>
-        <div class="lk-search" id="srch" role="search">${ic('search')}<input id="q" type="search" autocomplete="off" placeholder="Search chats and people" aria-label="Search chats and people"><div class="lk-pop lk-sres" id="sres" hidden></div></div>
         <span class="lk-sp"></span>
-        <button class="lk-ib lk-sbtn" id="srchbtn" aria-label="Search">${ic('search')}</button>
-        <button class="lk-tb" id="tbcalls" aria-label="Calls"${NOCALL}>${ic('phone')}<span>Calls</span><b class="badge" id="tbmiss" hidden></b></button>
-        <button class="lk-tb" id="tbpeople" aria-label="People">${ic('users')}<span>People</span></button>
-        <a class="lk-tb" id="tbbook" href="bookings/" aria-label="Bookings">${ic('clock')}<span>Bookings</span></a>
-        <button class="lk-status" id="stbtn" aria-haspopup="true" aria-label="Your status"></button>
-        <button class="lk-user" id="umenu" aria-haspopup="true" aria-label="You: your status, Settings and more"><span id="umav"></span></button>`;
-      el.querySelector('#srchbtn').onclick = () => { el.classList.toggle('searching'); el.querySelector('#q').focus(); };
-      el.querySelector('#q').addEventListener('blur', () => setTimeout(() => el.classList.remove('searching'), 220));
-      wireSearch(el.querySelector('#q'), el.querySelector('#sres'));
-      el.querySelector('#stbtn').onclick = (e) => statusMenu(e.currentTarget);
+        <button class="lk-user" id="umenu" aria-haspopup="true" aria-label="You: Settings and more"><span id="umav"></span></button>`;
       el.querySelector('#umenu').onclick = (e) => userMenu(e.currentTarget);
-      el.querySelector('#tbcalls').onclick = () => setNav('calls');
-      el.querySelector('#tbpeople').onclick = () => setNav('people');
     }
     el.querySelector('#lkbiz').innerHTML = S.teams.length > 1
       ? `<select id="tsw" aria-label="Switch company">${S.teams.map((t) => `<option value="${t.id}"${t.id === S.team.id ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select>`
       : `<b>${esc(S.team.name)}</b>`;
     const sw = el.querySelector('#tsw'); if (sw) sw.onchange = () => loadTeam(sw.value);
-    el.querySelector('#ptitle').textContent = TITLES[S.nav] || 'Chats';
-    el.querySelector('#tbcalls').classList.toggle('on', S.nav === 'calls'); el.querySelector('#tbpeople').classList.toggle('on', S.nav === 'people');
-    const tm = el.querySelector('#tbmiss'); tm.hidden = !missed; tm.textContent = missed;
-    el.querySelector('#umav').innerHTML = `<span class="lk-av">${av(S.user.id, me.display_name || S.user.email)}${Presence.dot(S.user.id).replace('class="pd', 'class="pd pd-me')}</span>`;
-    paintMine();
+    el.querySelector('#ptitle').textContent = TITLES[S.nav] || '';
+    el.querySelector('#umav').innerHTML = `<span class="lk-av">${av(S.user.id, me.display_name || S.user.email)}</span>`;
   }
-  // ---- the bottom tab bar on a phone
-  function renderTabs() {
-    const el = document.getElementById('lknav'); if (!el) return;
-    const un = unreadTotal(); const missed = missedNew(); const cur = S.nav === 'manage' || S.nav === 'devices' || S.nav === 'signin' ? 'settings' : S.nav === 'channels' ? 'chat' : S.nav;
-    const tab = (k, icon, label, n = 0) => `<button data-nav="${k}"${cur === k ? ' class="on" aria-current="page"' : ''}>${ic(icon)}<span>${label}</span>${n ? `<b class="badge">${n}</b>` : ''}</button>`;
-    el.innerHTML = (CHAT_ON ? tab('chat', 'chat', 'Chats', un) : '') + (CALLS_ON ? tab('calls', 'phone', 'Calls', missed) : '') + (CHAT_ON ? tab('people', 'users', 'People') : '') + tab('settings', 'cog', 'Settings');
-    el.querySelectorAll('[data-nav]').forEach((b) => b.onclick = () => setNav(b.dataset.nav));
-  }
-  // Unread in your list: muted chats, archived ones and channels you left don't count (nor in the tab title the desktop apps read).
-  const unreadTotal = () => (S.chans || []).reduce((a, c) => a + (muted(c.id) ? 0 : (S.unread || {})[c.id] || 0), 0);
 
   // A small menu under a button. Closes on Escape or a click elsewhere.
   // at: { x, y } opens it at that point instead (a right-click).
@@ -3631,292 +2612,72 @@
   }
   const closePops = () => document.querySelectorAll('.lk-menu').forEach((x) => x.remove());
 
-  // ---- your status: the choices, and "for how long" (until I change it, 30 minutes, 1 hour, until a time)
-  function statusHtml(withNote) {
-    const cur = S.myManual || 'available'; const p = Presence.info(S.user.id);
-    return `<div class="mh">Your status</div><div class="stchoices">${CHOICES.map(([k, n, h]) => `<button class="mi${cur === k ? ' on' : ''}" data-st="${k}" role="menuitemradio" aria-checked="${cur === k}"><i class="pd st-${k}"></i><span>${n}<small>${h}</small></span></button>`).join('')}</div>
-      ${S.myManual ? `<div class="stuntil"><span>For how long?</span><div class="lk-chips" role="group" aria-label="For how long">
-        <button type="button" class="chip${!S.myUntil ? ' on' : ''}" data-until="none">Until I change it</button><button type="button" class="chip" data-until="30">30 min</button><button type="button" class="chip" data-until="60">1 hour</button>
-        <select class="chip chtime${S.myUntil ? ' on' : ''}" id="sttime" aria-label="Until a time"><option value="">Until a time…</option>${untilTimes().map((t) => `<option value="${t.toISOString()}"${S.myUntil && Math.abs(Date.parse(S.myUntil) - t) < 60000 ? ' selected' : ''}>Until ${esc(clock(t))}</option>`).join('')}</select></div>
-        ${S.myUntil ? `<small class="muted">Back to Available at ${esc(clock(S.myUntil))}.</small>` : ''}</div>` : ''}
-      ${withNote ? `<form class="mform" id="stf"><label><span>Note for the team (optional)</span><input name="t" maxlength="80" placeholder="e.g. At the Elm St job" value="${esc(S.myText || '')}"></label><button class="btn sm">Save</button></form>` : ''}
-      <div class="mnote">${p.on_call || p.desk_call ? 'You\'re on a call, so others see <b>On a call</b> until it ends.' : '<b>On a call</b> and <b>Offline</b> show by themselves.'}</div>`;
-  }
-  function wireStatus(d, close, again) {
-    d.querySelectorAll('[data-st]').forEach((b) => b.onclick = () => { Presence.choose(b.dataset.st); renderRight(); if (b.dataset.st === 'available') close(); else again(); });
-    d.querySelectorAll('[data-until]').forEach((b) => b.onclick = () => { const v = b.dataset.until;
-      Presence.choose(S.myManual, { until: v === 'none' ? null : new Date(Date.now() + Number(v) * 60000).toISOString() }); again(); });
-    const tm = d.querySelector('#sttime'); if (tm) tm.onchange = () => { if (!tm.value) return; Presence.choose(S.myManual, { until: tm.value }); again(); };
-    const f = d.querySelector('#stf'); if (f) f.onsubmit = (e) => { e.preventDefault(); const t = String(new FormData(e.target).get('t') || '').replace(/[<>]/g, '').trim(); close(); Presence.choose(S.myManual || 'available', { text: t }); renderRight(); };
-  }
-  // "Until 1:00 pm": each half hour for the next 10 hours (plus the time already chosen)
-  function untilTimes() {
-    const t = new Date(); t.setSeconds(0, 0); t.setMinutes(t.getMinutes() < 30 ? 30 : 60);
-    const out = Array.from({ length: 20 }, (_, i) => new Date(t.getTime() + i * 30 * 60000));
-    if (S.myUntil && !out.some((x) => Math.abs(x - Date.parse(S.myUntil)) < 60000)) out.unshift(new Date(S.myUntil));
-    return out;
-  }
-  function statusMenu(anchor) {
-    popMenu(anchor, statusHtml(true), function w(d, close) { wireStatus(d, close, () => { d.innerHTML = statusHtml(true); w(d, close); }); }, 'stmenu');
-  }
-  // One tap on your picture: your status first, then My phone, Settings, Management (owners and admins), Help, Sign out.
+  // One tap on your picture: Settings, Management (owners and admins), Help, Riyeser home, Sign out.
   function userMenu(anchor) {
-    const me = personOf(S.user.id) || {}; const desk = /Electron/.test(navigator.userAgent) || DEMO; const waiting = isAdmin() ? S.requests.length : 0;
+    const me = personOf(S.user.id) || {}; const waiting = isAdmin() ? S.requests.length : 0;
     const html = () => `<div class="mh mhu">${av(S.user.id, me.display_name || 'You')}<span><b>${esc(me.display_name || 'You')}</b><small>${esc(S.user.email || '')}</small></span></div>
-      ${statusHtml(false)}<div class="msep"></div>
-      ${CALLS_ON ? `<button class="mi" id="um-phone">${ic('desk')}<span>My phone and devices</span></button>` : ''}
       <button class="mi" id="coset">${ic('cog')}<span>Settings</span></button>
-      ${canMgmt() ? `<button class="mi" id="um-mgmt">${ic(Mgmt.open() ? 'shield' : 'lock')}<span>${isAdmin() ? 'Management' : 'Shops'}<small>${WIN_APP ? 'Opens in Riyeser Central' : Mgmt.open() ? 'Unlocked' : 'Locked: needs your code'}</small></span>${waiting ? `<span class="badge" title="${waiting} asking to join">${waiting}</span>` : ''}</button>` : ''}
-      <button class="mi" id="um-help">${ic('help')}<span>Help</span></button>
-      ${desk ? '' : `<button class="mi" id="tohome">${ic('back')}<span>Riyeser home</span></button>`}
+      ${canMgmt() ? `<button class="mi" id="um-mgmt">${ic(Mgmt.open() ? 'shield' : 'lock')}<span>${isAdmin() ? 'Management' : 'Shops'}<small>${Mgmt.open() ? 'Unlocked' : 'Locked: needs your code'}</small></span>${waiting ? `<span class="badge" title="${waiting} asking to join">${waiting}</span>` : ''}</button>` : ''}
+      <button class="mi" id="um-help">${ic('help')}<span>Ask Riyeser for help</span></button>
+      <button class="mi" id="tohome">${ic('back')}<span>Riyeser home</span></button>
       <button class="mi" id="um-join">${ic('plus')}<span>Join another business</span></button>
       <button class="mi" id="out">${ic('out')}<span>Sign out</span></button>`;
-    popMenu(anchor, html(), function w(d, close) {
-      wireStatus(d, close, () => { d.innerHTML = html(); w(d, close); });
+    popMenu(anchor, html(), (d, close) => {
       const on = (id, fn) => { const b = d.querySelector(id); if (b) b.onclick = () => { close(); fn(); }; };
-      on('#um-phone', () => setNav('devices')); on('#coset', () => setNav('settings')); on('#um-mgmt', () => setNav('manage'));
-      on('#um-help', () => helpMenu(anchor)); on('#tohome', () => { S.home = true; renderHome(); Hist.move('home'); });
+      on('#coset', () => setNav('settings')); on('#um-mgmt', () => setNav('manage'));
+      on('#um-help', () => getHelp()); on('#tohome', () => { S.home = true; renderHome(); Hist.move('home'); });
       on('#um-join', () => setupTeam('', 'join')); on('#out', signOut);
     }, 'usermenu');
   }
   async function signOut() { Mgmt.lock(); await api.signOut(); S.team = null; gate(); }
-  function helpMenu(anchor) {
-    popMenu(anchor, `<div class="mh">Help</div><a class="mi" href="/help/link.html" target="_blank" rel="noopener">${ic('help')}<span>Riyeser Link Chat Help Centre<small>${CALLS_ON ? 'Chat, calls and desk phones' : 'Chat, step by step'}</small></span></a>
-      <button class="mi" id="hgh">${ic('chat')}<span>Ask Riyeser for help<small>We usually reply within one business day</small></span></button>
-      <button class="mi" id="hks">${ic('grid')}<span>Keyboard tips</span></button>`, (d, close) => {
-      d.querySelector('#hgh').onclick = () => { close(); getHelp(); };
-      d.querySelector('#hks').onclick = () => { close(); keyTips(); };
-    });
-  }
-  function keyTips() {
-    modal(`<h3>Keyboard tips</h3><dl class="kbd"><dt>Enter</dt><dd>Send</dd><dt>Shift + Enter</dt><dd>New line</dd><dt>Esc</dt><dd>Stop editing, close a menu</dd><dt>/</dt><dd>Search</dd><dt>Ctrl + ]</dt><dd>Open or close a chat's details</dd><dt>Right-click a chat</dt><dd>Rename, mute, pin, leave or archive it</dd></dl>
-      <p class="muted small">Type INV-1047, Q-0042 or Booking 12 in a message to point at one.</p><div class="mfoot"><button class="btn p" id="cl">Done</button></div>`, (m, c) => { m.querySelector('#cl').onclick = c; });
-  }
-  function wireSearch(input, box) {
-    let t = null; let seq = 0;
-    const hide = () => { box.hidden = true; };
-    input.addEventListener('blur', () => setTimeout(hide, 200));
-    input.addEventListener('keydown', (e) => { if (e.key === 'Escape') { input.value = ''; hide(); input.blur(); } });
-    addEventListener('keydown', (e) => { if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '') && document.getElementById('q')) { e.preventDefault(); const q = document.getElementById('q'); if (narrow()) document.getElementById('lktop').classList.add('searching'); q.focus(); } });
-    input.oninput = () => { clearTimeout(t); const q = input.value.trim(); if (!q) return hide(); t = setTimeout(() => run(q), 180); };
-    async function run(q) {
-      const my = ++seq; const ql = q.toLowerCase();
-      const ppl = S.people.filter((p) => p.display_name.toLowerCase().includes(ql) || String(p.extension || '').startsWith(q)).slice(0, 5);
-      const chs = S.chans.filter((c) => c.kind !== 'dm' && (c.name || '').toLowerCase().includes(ql)).slice(0, 5);
-      const cls = (S.callLog || []).filter((c) => callWho(c).toLowerCase().includes(ql) || String(callExt(c) || '').startsWith(q)).slice(0, 4);
-      const draw = (msgs) => {
-        if (my !== seq) return;
-        box.innerHTML = `${ppl.length ? `<div class="mh">People</div>${ppl.map((p) => `<button class="mi" data-sp="${p.user_id}"><span class="lk-av">${av(p.user_id, p.display_name)}${Presence.dot(p.user_id)}</span><span>${esc(p.display_name)}<small>${esc(Presence.text(p.user_id))}${CALLS_ON && p.extension ? ` · Ext. ${p.extension}` : ''}</small></span></button>`).join('')}` : ''}
-          ${chs.length ? `<div class="mh">Chats</div>${chs.map((c) => `<button class="mi" data-sc="${c.id}"><span class="hash">${c.kind === 'private' ? ic('lock') : '#'}</span><span>${esc(c.name)}<small>${esc(c.topic || '')}</small></span></button>`).join('')}` : ''}
-          ${CALLS_ON && cls.length ? `<div class="mh">Calls</div>${cls.map((c) => `<button class="mi" data-scl="1"><span class="hash">${ic('phone')}</span><span>${esc(callWho(c))}<small>${esc(callLine(c))} · ${esc(whenShort(c.at))}</small></span></button>`).join('')}` : ''}
-          ${msgs && msgs.length ? `<div class="mh">Messages</div>${msgs.slice(0, 6).map((m) => { const c = S.chans.find((x) => x.id === m.channel_id) || S.archived.find((x) => x.id === m.channel_id); return c ? `<button class="mi" data-sm="${m.channel_id}"><span class="hash">${ic('chat')}</span><span>${esc(m.body.slice(0, 80))}<small>${esc(nameOf(m.user_id))} in ${esc(c.kind === 'dm' ? chanLabel(c) : '#' + c.name)} · ${esc(whenShort(m.created_at))}</small></span></button>` : ''; }).join('')}` : ''}
-          ${!ppl.length && !chs.length && !cls.length && msgs && !msgs.length ? `<p class="mnote">Nothing found for “${esc(q)}”.</p>` : ''}`;
-        box.hidden = false;
-        box.querySelectorAll('[data-sp]').forEach((b) => b.onmousedown = (e) => { e.preventDefault(); hide(); input.value = ''; openDm(b.dataset.sp); });
-        box.querySelectorAll('[data-sc],[data-sm]').forEach((b) => b.onmousedown = (e) => { e.preventDefault(); hide(); input.value = ''; openChannel(b.dataset.sc || b.dataset.sm); });
-        box.querySelectorAll('[data-scl]').forEach((b) => b.onmousedown = (e) => { e.preventDefault(); hide(); input.value = ''; setNav('calls'); });
-      };
-      draw(null);
-      if (q.length >= 2) draw(await api.search(S.team.id, q).catch(() => []));
-    }
-  }
-
-  // Chat, Calls, People, My phone and devices, Settings, Management, Channels
-  // The Windows Link Chat app (its window adds "RiyeserLinkChatApp/<version>" to the user agent, desktop/src/team-main.js):
-  // the business is managed in Riyeser Central's Control centre, not inside the chat (owner, 7 Dec 2026). The app opens
-  // Central at that section (or its download page when Central isn't on this PC). riyeser.com/link in a browser keeps
-  // Management for people without Central (a Mac, a phone).
-  function manageInCentral(sec) {
-    try { window.open(`riyeser-central:admin/${encodeURIComponent(sec || 'overview')}`); } catch { /* the app handles it */ }
-    phMsg('Opening the Control centre in Riyeser Central. Not on this PC? Download Riyeser Central from riyeser.com/download.', 'ok');
-  }
   function setNav(k) {
-    if (!CALLS_ON && (k === 'calls' || k === 'rings')) k = 'chat';
-    if ((k === 'rings' && !isAdmin()) || (k === 'manage' && !canMgmt())) k = 'settings';
-    if (k === 'manage' && WIN_APP) { manageInCentral(isAdmin() ? 'overview' : 'shops'); return; }   // owner, 7 Dec 2026
-    S.nav = k; closePops(); if (k !== 'chat') S.details = false;
-    if (k === 'calls') seeCalls();
-    if (k === 'chat') { S.pane = narrow() ? 'list' : 'main'; } else S.pane = 'list';
-    if (S.home || S.view || !document.getElementById('lkshell')) { S.home = false; render(); } else { renderTop(); renderTabs(); renderList(); renderMain(); renderRight(); }
-    paneClasses(); if (narrow()) Hist.move('list');
-    const m = document.getElementById('main'); if (m && k !== 'chat') m.scrollTop = 0;
+    if (k === 'manage' && !canMgmt()) k = 'settings';
+    if (!TITLES[k]) { S.nav = null; S.home = true; renderHome(); Hist.move('home'); return; }   // the chat views were deleted: the Riyeser home
+    S.nav = k; closePops();
+    if (S.home || S.view || !document.getElementById('lkshell')) { S.home = false; render(); } else { renderTop(); renderMain(); }
+    paneClasses(); Hist.move(k);
+    const m = document.getElementById('main'); if (m) m.scrollTop = 0;
   }
 
-  // ---- the list: channels and people together, newest first (pinned at the top), with All · Channels · People · Unread
-  const FILTERS = [['all', 'All'], ['channels', 'Channels'], ['people', 'People'], ['unread', 'Unread']];
-  function chatRow(c, uid) {
-    const ch = c || null; const id = ch ? ch.id : null; const lm = id ? S.last[id] : null; const un = id ? S.unread[id] || 0 : 0;
-    const dm = uid || (ch && ch.kind === 'dm' ? otherIn(ch) : null);
-    const label = dm ? nameOf(dm) : ch.name; const on = S.nav === 'chat' && S.ch && id && S.ch.id === id;
-    const pic = dm ? `<span class="lk-av">${av(dm, label)}${Presence.dot(dm)}</span>`
-      : `<span class="lk-chic${ch.kind === 'private' ? ' prv' : ''}" aria-hidden="true">${ch.kind === 'private' ? ic('lock') : ic('hash')}</span>`;
-    const prev = lm ? (lm.deleted ? 'Message deleted' : lm.system ? esc(sysText(lm)) : `${lm.user_id === S.user.id ? 'You: ' : dm ? '' : esc(nameOf(lm.user_id).split(' ')[0]) + ': '}${esc(lm.body.replace(/\s+/g, ' ').slice(0, 70))}`)
-      : dm ? esc(Presence.text(dm)) : esc((ch && ch.topic) || 'No messages yet');
-    const pinned = id && S.pinned.includes(id); const mu = id && muted(id); const arch = !!(ch && ch.archived);
-    return `<div class="lk-row${arch ? ' arch' : ''}"><button class="item${on ? ' on' : ''}${un && !arch ? ' unread' : ''}${mu ? ' muted' : ''}" ${dm ? `data-dm="${dm}"` : `data-ch="${id}"`}>${pic}
-      <span class="lk-rb"><span class="lk-r1"><span class="nm">${esc(label)}</span>${pinned ? `<span class="pinmark" title="Pinned">${ic('pin')}</span>` : ''}${mu ? `<span class="mutei" title="Muted">${ic('mute')}</span>` : ''}${lm ? `<time>${esc(whenShort(lm.created_at))}</time>` : ''}</span>
-      <span class="lk-r2"><span class="pv">${prev}</span>${un && !arch ? `<span class="badge${mu ? ' dim' : ''}">${un}</span>` : ''}</span></span></button>
-      ${id ? `<button class="lk-more" data-cmenu="${id}" aria-haspopup="menu" aria-label="More for ${esc(label)}" title="More: pin, mute, rename…">${ic('more')}</button>` : ''}</div>`;
-  }
-  function convos() {
-    const at = (c) => (c && S.last[c.id] ? S.last[c.id].created_at : '');
-    const rows = [...S.chans.filter((c) => c.kind !== 'dm').map((c) => ({ c })),
-      ...S.people.filter((p) => p.user_id !== S.user.id).map((p) => ({ c: dmWith(p.user_id) || null, uid: p.user_id }))];
-    const pin = (r) => (r.c ? S.pinned.indexOf(r.c.id) : -1);
-    return rows.sort((a, b) => {
-      const pa = pin(a); const pb = pin(b);
-      if (pa >= 0 || pb >= 0) return pa < 0 ? 1 : pb < 0 ? -1 : pa - pb;
-      return at(b.c).localeCompare(at(a.c)) || (!!b.c - !!a.c) || (a.uid ? 1 : 0) - (b.uid ? 1 : 0)
-        || (a.uid ? nameOf(a.uid) : a.c.name).localeCompare(b.uid ? nameOf(b.uid) : b.c.name);
-    });
-  }
-  function renderList() {
-    const el = document.getElementById('side'); if (!el) return;
-    const f = S.filter || 'all';
-    const rows = convos().filter((r) => f === 'all' || (f === 'channels' ? !r.uid : f === 'people' ? !!r.uid : !!(r.c && S.unread[r.c.id] && !muted(r.c.id))));
-    const empty = { all: 'Invite your team to start chatting.', channels: 'No channels yet. Press + New to add one.', people: 'No one else is here yet. Invite your team.', unread: 'You\'re all caught up.' }[f];
-    const keep = document.getElementById('lscroll'); const y = keep ? keep.scrollTop : 0;
-    const rail = railOn();
-    // sections (each folds away, remembered): Pinned, Channels, Direct messages, then Archived. Unread is one short list.
-    const isPin = (r) => r.c && S.pinned.includes(r.c.id);
-    const unreadOf = (l) => l.reduce((a, r) => a + (r.c && !muted(r.c.id) ? S.unread[r.c.id] || 0 : 0), 0);
-    const sect = (k, label, l) => (l.length ? `${secHead(k, label, '', 0, UI.shut(k) ? unreadOf(l) : 0)}${secBody(k, l.map((r) => chatRow(r.c, r.uid)).join(''))}` : '');
-    const body = f === 'unread' ? rows.map((r) => chatRow(r.c, r.uid)).join('')
-      : sect('pinned', 'Pinned', rows.filter(isPin)) + sect('channels', 'Channels', rows.filter((r) => !isPin(r) && !r.uid)) + sect('people', 'Direct messages', rows.filter((r) => !isPin(r) && r.uid));
-    el.innerHTML = `<div class="lk-lhead"><h2>Chats</h2><span class="lk-lacts"><button class="lk-new" id="newchat" aria-label="New chat" title="New chat">${ic('plus')}<span>New</span></button>
-        <button class="lk-ib lk-railb" id="railbtn" aria-pressed="${rail}" aria-label="${rail ? 'Show the chat list' : 'Shrink the chat list to icons'}" title="${rail ? 'Show the chat list' : 'Shrink to icons'} (Ctrl + [)">${ic(rail ? 'navopen' : 'navshut')}</button></span></div>
-      <div class="lk-chips" role="tablist" aria-label="Show">${FILTERS.map(([k, n]) => `<button role="tab" class="chip${f === k ? ' on' : ''}" data-filter="${k}" aria-selected="${f === k}">${n}</button>`).join('')}</div>
-      <div class="sidescroll" id="lscroll">${body || `<p class="lk-none">${empty}</p>`}
-        ${S.archived.length && f !== 'unread' && f !== 'people' ? `${secHead('archived', 'Archived', '', S.archived.length)}${secBody('archived', `<p class="lk-none lk-archnote">Hidden for everyone and read-only. The messages are kept.</p>${S.archived.map((c) => chatRow(c)).join('')}`)}` : ''}
-        ${f === 'all' || f === 'channels' ? `<button class="linkbtn lk-browse" id="browsech">Browse channels${S.leftChans.length ? ` · join one you left` : ''}</button>` : ''}</div>
-      <button class="lk-fab" id="fabnew" aria-label="New chat">${ic('plus')}</button>`;
-    const ls = document.getElementById('lscroll'); if (ls) ls.scrollTop = y;
-    el.querySelectorAll('[data-filter]').forEach((b) => b.onclick = () => { S.filter = b.dataset.filter; renderList(); });
-    el.querySelectorAll('[data-ch]').forEach((b) => b.onclick = () => openChannel(b.dataset.ch));
-    el.querySelectorAll('[data-dm]').forEach((b) => b.onclick = () => openDm(b.dataset.dm));
-    el.querySelectorAll('[data-sect]').forEach((b) => b.onclick = () => toggleSec(b.dataset.sect));
-    const chOf = (id) => S.chans.find((c) => c.id === id) || S.archived.find((c) => c.id === id);
-    el.querySelectorAll('[data-cmenu]').forEach((b) => b.onclick = (e) => { e.stopPropagation(); const c = chOf(b.dataset.cmenu); if (c) chanMenu(b, c); });
-    // right-click (or the keyboard's menu key, or a long press) on a chat opens the same menu
-    el.querySelectorAll('.lk-row > .item[data-ch], .lk-row > .item[data-dm]').forEach((b) => b.oncontextmenu = (e) => {
-      const c = b.dataset.ch ? chOf(b.dataset.ch) : dmWith(b.dataset.dm); if (!c) return;
-      e.preventDefault(); chanMenu(b, c, e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : null);
-    });
-    const on = (id, fn) => { const b = el.querySelector(id); if (b) b.onclick = fn; };
-    on('#newchat', newChat); on('#fabnew', newChat); on('#browsech', () => setNav('channels')); on('#railbtn', toggleRail);
-    if (rail) el.querySelectorAll('.lk-row > .item').forEach((b) => { const n = b.querySelector('.nm'); if (n) { b.title = n.textContent; b.setAttribute('aria-label', n.textContent + (b.querySelector('.badge:not(.dim)') ? `, ${b.querySelector('.badge').textContent} unread` : '')); } });
-    chatTitle();
-  }
-  function callRows(list, n) {
-    if (!list.length) return `<div class="lk-vm small">${ic('phone')}<b>Your calls will show here</b><p>Calls you make and get in Riyeser Link Chat, on this device.</p></div>`;
-    return list.slice(0, n).map((c, i) => `<div class="lk-row"><button class="item lk-callrow${c.result === 'missed' ? ' miss' : ''}" data-redial="${i}" title="Call back">
-      <span class="lk-av">${c.peer ? av(c.peer, callWho(c)) + Presence.dot(c.peer) : `<span class="lk-chic" aria-hidden="true">${ic('phone')}</span>`}</span>
-      <span class="lk-rb"><span class="lk-r1"><span class="nm">${esc(callWho(c))}</span><time>${esc(whenShort(c.at))}</time></span>
-      <span class="lk-r2"><span class="pv"><span class="cdir">${ic(c.result === 'missed' ? 'missed' : c.dir === 'in' ? 'in' : 'outc')}</span>${esc(callLine(c))}${c.dur ? ` · ${durText(c.dur)}` : ''}${callExt(c) ? ` · Ext. ${callExt(c)}` : ''}</span></span></span></button></div>`).join('');
-  }
-  function redial(i) { const c = (S.callLog || [])[Number(i)]; if (!c) return; if (c.peer) Calls.start({ user: c.peer }); else if (c.group) Calls.start({ group: c.group }); else if (c.branch) Calls.start({ branch: c.branch }); }
-  async function openDm(uid) {
-    if (uid === S.user.id) return;
-    const id = await api.openDm(S.team.id, uid);
-    if (!S.chans.find((c) => c.id === id)) await loadChans();
-    openChannel(id);
-  }
-
-  // ---- the main panel: the conversation, or a view
+  // ---- the page
   function renderMain() {
     const el = document.getElementById('main'); if (!el) return;
-    if (S.nav === 'chat') {
-      if (!document.getElementById('msgs')) {
-        el.innerHTML = `<header class="mhead" id="mhead"></header><div class="msgs" id="msgs" aria-live="polite"></div>
-          <form class="composer" id="comp"><div class="lk-up" id="upl" hidden></div><div class="cbox"><button type="button" class="lk-ib" id="attach" aria-label="Attach a file" title="Attach a file (up to 25 MB)">${ic('clip')}</button>
-          <button type="button" class="lk-ib" id="emo" aria-label="Add an emoji" title="Emoji">${ic('smile')}</button>
-          <textarea id="txt" rows="1" placeholder="" aria-label="Message"></textarea><button id="send" disabled aria-label="Send" title="Send (Enter)">${ic('send')}</button></div>
-          <small class="lk-cnt" id="cnt" hidden aria-live="polite"></small>
-          <input type="file" id="file" multiple hidden></form>`;
-        wireComposer();
-      }
-      renderHead(); renderMsgs(true);
-      return;
-    }
     const k = S.nav;
     el.innerHTML = `<div class="lk-view" id="mview" data-view="${k}"><div class="lk-vtop"><h1>${esc(TITLES[k] || '')}</h1>
-      <button class="lk-ib lk-vclose" id="vclose" aria-label="Back to chat" title="Back to chat">${ic('x')}</button></div>${viewHtml(k)}</div>`;
-    el.querySelector('#vclose').onclick = () => setNav('chat');
+      <button class="lk-ib lk-vclose" id="vclose" aria-label="Back to the Riyeser home" title="Back to the Riyeser home">${ic('x')}</button></div>${viewHtml(k)}</div>`;
+    el.querySelector('#vclose').onclick = () => { S.home = true; renderHome(); Hist.move('home'); };
     el.querySelector('#mview').classList.toggle('cc-host', k === 'manage' && canMgmt() && Mgmt.open() && !(needs2step() && !S.mfaOn));
     wireView(el); paneClasses();
   }
   function card(title, body, cls = '', id = '') { return `<section class="lk-card ${cls}"${id ? ` id="${id}"` : ''}>${title ? `<h3>${title}</h3>` : ''}${body}</section>`; }
-  function personRow(p, actions = true) {
-    const me = p.user_id === S.user.id; const note = Presence.note(p.user_id);
-    return `<div class="lk-person" data-person="${p.user_id}"><span class="lk-av">${av(p.user_id, p.display_name)}${Presence.dot(p.user_id)}</span>
-      <span class="lk-pn"><b>${esc(p.display_name)}${me && p.display_name !== 'You' ? ' <small>(You)</small>' : ''}</b><small class="lk-pst">${esc(Presence.text(p.user_id))}${note ? ` · ${esc(note)}` : ''}</small></span>
-      ${CALLS_ON ? (p.extension ? `<span class="lk-ext">Ext. ${p.extension}</span>` : '<span class="lk-ext"></span>') : ''}
-      ${actions && !me && canCall() ? `<button class="lk-call" data-callp="${p.user_id}" aria-label="Call ${esc(p.display_name)}" title="Call">${ic('phone')}</button>` : ''}</div>`;
-  }
   // a small row of settings: what it is, what it says now, and a button
   const setRow = (icon, title, sub, btn = '') => `<div class="lk-srow">${ic(icon)}<span><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span>${btn}</div>`;
   function viewHtml(k) {
     const me = personOf(S.user.id) || {};
-    if (k === 'calls') {
-      const f = S.features || {};
-      const trial = f.calls && !f.calls_paid && f.trial_days_left != null ? `<span class="trialtag">Free trial · ${f.trial_days_left} days left</span>` : '';
-      return `<p class="lk-sub">${plus() ? `Call a person or a ring group (a branch's number, or a group like Sales). Calls go straight between devices, with no call charges.${me.extension ? ` Your extension is <b>${me.extension}</b>.` : ''}` : 'Riyeser Link Chat is paused, so calls are paused too.'} ${trial}</p>
-        <div class="lk-cols">
-          <div class="lk-colmain">${card(`${ic('clock')} Recent calls`, `<div class="lk-mini lk-calls">${callRows(S.callLog || [], 50)}</div>`)}
-            ${groups().length ? card(`${ic('branch')} Ring a group`, `<div class="lk-mini lk-rgl">${groups().map((g) => `<button class="mi" data-callgroup="${esc(g.id)}"><span class="lk-chic sm">${ic('phone')}</span><span>${esc(g.name)}${g.extension ? ` <span class="lk-rgx">${g.extension}</span>` : ''}<small${g.members.length ? '' : ' class="lk-none"'}>${esc(groupWho(g))}</small></span></button>`).join('')}</div>${isAdmin() ? '<button class="btn sm lk-rgedit" id="vrgedit">Choose who answers</button>' : ''}`, '', 'rgcard') : ''}
-            ${card(`${ic('vm')} Voicemail`, '<p class="muted">Coming with Riyeser Link Office voicemail. Messages people leave on your extension will show here.</p>', 'lk-quiet', 'vmcard')}</div>
-          <div class="lk-colside">${plus() ? card(`${ic('grid')} Keypad`, dialHtml('vd'), 'lk-qd') : card('', '<p class="muted">Riyeser Link Chat is paused, so calls are paused too.</p><button class="btn" id="qcup">How to turn it back on</button>')}</div></div>`;
-    }
-    if (k === 'people') {
-      return `<p class="lk-sub">Everyone at ${esc(S.team.name)}${CALLS_ON ? ': their status and extension' : ', and whether they\'re free to chat'}.</p>
-        <input class="lk-find" id="cfind" placeholder="${CALLS_ON ? 'Search name or extension' : 'Search people'}" aria-label="Search people" value="${esc(S.cq || '')}">
-        <div class="lk-dir" id="cdir">${S.people.map((p) => `<div class="lk-drow" data-name="${esc(p.display_name.toLowerCase())} ${p.extension || ''}">${personRow(p, false)}<span class="lk-job">${esc(p.role === 'owner' ? 'Owner' : jobName(p.job_role))}</span>
-          <span class="lk-dact">${p.user_id !== S.user.id ? `<button class="btn sm" data-dmp="${p.user_id}">${ic('chat')} Message</button>${canCall() ? `<button class="btn sm" data-callp="${p.user_id}">${ic('phone')} Call</button>` : ''}` : ''}</span></div>`).join('')}</div>
-        ${groups().length ? `<h2 class="lk-h2">Ring groups</h2><div class="lk-dir">${groups().map((g) => `<div class="lk-drow"><div class="lk-person"><span class="lk-chic">${ic('branch')}</span><span class="lk-pn"><b>${esc(g.name)}</b><small class="lk-pst">${esc(groupWho(g))}</small></span>${g.extension ? `<span class="lk-ext">Ext. ${g.extension}</span>` : ''}</div><span class="lk-job"></span><span class="lk-dact">${plus() ? `<button class="btn sm" data-callgroup="${esc(g.id)}">${ic('phone')} Call</button>` : ''}</span></div>`).join('')}</div>` : ''}`;
-    }
-    if (k === 'channels') {
-      const chs = S.chans.filter((c) => c.kind !== 'dm');
-      const chCard = (c, extra = '') => `<button class="lk-card lk-chcard${c.archived ? ' arch' : ''}" data-go-ch="${c.id}"><span class="lk-chic">${c.archived ? ic('archive') : c.kind === 'private' ? ic('lock') : ic('hash')}</span><b>${esc(c.name)}</b><small>${esc(c.topic || (c.kind === 'private' ? 'Private' : 'Everyone in the team'))}</small>
-          <span class="lk-chm">${c.kind === 'private' ? `${c.people.length} ${c.people.length === 1 ? 'person' : 'people'} · private` : `${S.people.length} people`}${extra}</span></button>`;
-      return `<div class="lk-vh"><p class="lk-sub">Channels everyone can see, and private ones you're in.</p><button class="btn p" id="vnewch">${ic('plus')} New channel</button></div>
-        <div class="lk-cards">${chs.map((c) => chCard(c)).join('')}</div>
-        ${S.leftChans.length ? `<h2 class="lk-h2">Channels you left</h2><div class="lk-dir">${S.leftChans.map((c) => `<div class="lk-drow"><div class="lk-person"><span class="lk-chic">${ic('hash')}</span><span class="lk-pn"><b>${esc(c.name)}</b><small class="lk-pst">${esc(c.topic || 'Everyone in the team')}</small></span></div><span class="lk-job"></span><span class="lk-dact"><button class="btn sm" data-rejoin="${c.id}">${ic('plus')} Join again</button></span></div>`).join('')}</div>` : ''}
-        ${S.archived.length ? `<h2 class="lk-h2">Archived</h2><p class="lk-sub">Hidden for everyone and read-only. The messages are kept${S.archived.some(canManage) ? '; open one to bring it back' : ''}.</p><div class="lk-cards">${S.archived.map((c) => chCard(c, ' · archived')).join('')}</div>` : ''}`;
-    }
-    if (k === 'devices') {
-      return `<p class="lk-sub">${CALLS_ON ? 'Your extension, your desk phone, and the PCs and apps you\'re signed in on.' : 'The PCs and apps you\'re signed in on.'}</p><div class="lk-cards two">
-        ${CALLS_ON ? card(`${ic('desk')} My desk phone`, '<div id="vdesk"><p class="muted">Loading…</p></div>') : '<div id="vdesk" hidden></div>'}${card(`${ic('monitor')} My PCs`, '<div id="vpcs"><p class="muted">Loading…</p></div>')}</div>`;
-    }
+    if (k === 'devices') return `<p class="lk-sub">The PCs and apps you're signed in on.</p><div class="lk-cards two"><div id="vdesk" hidden></div>${card(`${ic('monitor')} My PCs`, '<div id="vpcs"><p class="muted">Loading…</p></div>')}</div>`;
     if (k === 'settings') return settingsHtml(me);
     if (k === 'signin') return signinHtml();
     if (k === 'manage') return manageHtml();
-    if (k === 'rings') return ringsHtml();
     return '';
   }
   // Settings: about you (everyone). The business's own settings are in Management (owners and admins).
   function settingsHtml(me) {
     const th = Theme.get(); const look = `${(THEMES.find((t) => t[0] === th.theme) || THEMES[0])[1]} · ${(ACCENTS.find((a) => a[0] === th.accent) || ACCENTS[0])[1].replace(' (Riyeser Link Chat)', '')}`;
-    const np = 'Notification' in window ? Notification.permission : 'unsupported';
     const desk = /Electron/.test(navigator.userAgent) || DEMO; const twoOn = twoOk() || S.mfaOn === true;
     const role = S.team.role === 'owner' ? 'Owner' : S.team.role === 'admin' ? 'Admin' : jobName(me.job_role || 'staff');
     return `<div class="lk-set">
-      ${card('', `<div class="lk-me"><span class="lk-av">${av(S.user.id, me.display_name || 'You', 'big')}${Presence.dot(S.user.id).replace('class="pd', 'class="pd pd-me')}</span>
-        <span><b>${esc(me.display_name || 'You')}</b><small>${esc(S.user.email || '')} · ${esc(role)}${CALLS_ON && me.extension ? ` · Ext. ${me.extension}` : ''}</small></span>
+      ${card('', `<div class="lk-me"><span class="lk-av">${av(S.user.id, me.display_name || 'You', 'big')}</span>
+        <span><b>${esc(me.display_name || 'You')}</b><small>${esc(S.user.email || '')} · ${esc(role)}</small></span>
         <button class="btn sm" id="set-prof">${ic('edit')} Edit</button><button class="btn sm" id="set-email">Change my email</button></div>`, '', 'setme')}
-      ${card('Your status', setRow('user', esc(Presence.text(S.user.id)), CALLS_ON ? 'Calls don\'t ring you while you\'re Busy, At lunch or Unavailable.' : 'Shows your team whether you\'re free to chat.', '<button class="btn sm" id="set-status">Change</button>'))}
-      ${card('Notifications', `${CALLS_ON ? setRow('bell', 'Incoming calls', np === 'granted' ? 'Shown on this device, even when Riyeser Link Chat is behind other windows.' : np === 'denied' ? 'Blocked in this browser. Allow them in the site settings.' : np === 'unsupported' ? 'This browser can\'t show them.' : 'Allow them so you see who\'s calling.',
-          np === 'default' ? '<button class="btn sm" id="set-notif">Allow</button>' : '') : ''}
-        ${setRow('mute', 'Quiet chats', 'Mute a chat from its ⋯ menu: its messages won\'t add to your unread count.')}`)}
       ${card('Appearance', setRow('palette', 'Theme and colour', esc(look), '<button class="btn sm" id="set-look">Change</button>'))}
       ${card('Sign-in and security', `${needs2step() ? '<button class="mfa-nag" id="mfanag">🔐 Owners and admins need <b>two-step sign-in</b> to use Management. <u>Turn it on (2 minutes)</u></button>' : ''}
         ${setRow('shield', 'Two-step sign-in', twoOn ? `On: your authenticator app${S.ts && S.ts.backup ? `, ${S.ts.backup.left} backup code${S.ts.backup.left === 1 ? '' : 's'} left` : ''}${S.ts && (S.ts.devices || []).length ? `, ${S.ts.devices.length} trusted device${S.ts.devices.length === 1 ? '' : 's'}` : ''}.` : 'Off. Turn it on so a stolen password isn\'t enough.', `<button class="btn sm" id="set-2fa">${twoOn ? 'Manage' : 'Turn on'}</button>`)}
         ${setRow('lock', 'Password', '', '<button class="btn sm" id="set-pw">Change</button>')}`)}
-      ${!CALLS_ON ? card('My devices', setRow('monitor', 'My PCs', 'The PCs and apps you\'re signed in on.', '<button class="btn sm" id="set-dev">Devices</button>')) : card('My phone and devices', setRow('desk', me.extension ? `Extension ${me.extension}` : 'No extension yet', 'Your desk phone, Do not disturb, and the PCs you\'re signed in on.', '<button class="btn sm" id="comyphone">My phone</button><button class="btn sm" id="set-dev">Devices</button>'))}
-      ${CALLS_ON && isAdmin() && Array.isArray(S.groups) ? card('Phones &amp; calls', setRow('phone', 'Ring groups', `Who answers each branch number and group number (like Sales or Reception).${groupsToCheck().length ? ` <b>${groupsToCheck().length} to check.</b>` : ''}`, '<button class="btn sm" id="set-rg">Open</button>'), '', 'setcalls') : ''}
+      ${card('My devices', setRow('monitor', 'My PCs', 'The PCs and apps you\'re signed in on.', '<button class="btn sm" id="set-dev">Devices</button>'))}
       ${card('Company', `${setRow('building', esc(S.team.name), `Company ID <b class="mono">${esc(S.team.company_code || '')}</b>`, `<button class="btn sm" id="inv">${ic('plus')} Invite people</button>${isAdmin() ? '' : '<button class="btn sm" id="set-co">Details</button>'}`)}
         ${canShops() ? setRow(Mgmt.open() ? 'shield' : 'lock', 'Shops', 'Takings, reports and stock at the shops People → Access lets you see.', '<button class="btn sm" id="set-mgmt">Open</button>') : ''}
         ${isAdmin() ? setRow(Mgmt.open() ? 'shield' : 'lock', 'Management', `People, invitations, join requests, branches, security and history.${S.requests.length ? ` <b>${S.requests.length} waiting to join.</b>` : ''}`, '<button class="btn sm" id="set-mgmt">Open</button>') : ''}`)}
-      ${card('Help', setRow('help', 'Riyeser Link Chat Help Centre', CALLS_ON ? 'Chat, calls and desk phones, step by step.' : 'Chat, step by step.', `<a class="btn sm" href="/help/link.html" target="_blank" rel="noopener">Open</a><button class="btn sm" id="set-help">Ask us</button>`))}
+      ${card('Help', setRow('help', 'Ask Riyeser for help', 'We usually reply within one business day.', '<button class="btn sm" id="set-help">Ask us</button>'))}
       <div class="lk-setfoot">${desk ? '' : `<button class="btn" id="tohome">${ic('back')} Riyeser home</button>`}<button class="btn" id="joinother">${ic('plus')} Join another business</button><button class="btn" id="out">${ic('out')} Sign out</button></div></div>`;
   }
   // Management: locked until a fresh code; then every tool for the business. Owners and admins only.
@@ -3945,7 +2706,7 @@
     const ws = S.team.id; const soft = (p) => p.catch(() => null);
     const today = new Date(); const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     const to = iso(today); const from = iso(new Date(Date.now() - 34 * 864e5)); const has = (f) => (api[f] ? true : false);
-    const [devs, lic, hist, ls, relay, tix, acc, inv, seats, shops, shopEvents, shopStock, accessCtl] = await Promise.all([soft(api.devicesFull ? api.devicesFull(ws) : api.devices(ws)), soft(api.licence(ws)), soft(api.history(ws)), soft(api.linkStatus(ws)), soft(api.linkRelayStatus(ws)), soft(api.myTickets()),
+    const [devs, lic, hist, tix, acc, inv, seats, shops, shopEvents, shopStock, accessCtl] = await Promise.all([soft(api.devicesFull ? api.devicesFull(ws) : api.devices(ws)), soft(api.licence(ws)), soft(api.history(ws)), soft(api.myTickets()),
       soft(api.personAccess ? api.personAccess(ws) : Promise.resolve(null)), soft(api.personInvites ? api.personInvites(ws) : Promise.resolve(null)),
       soft(api.usersLicences && isAdmin() ? api.usersLicences(ws) : Promise.resolve(null)),
       soft(has('shopsOverview') ? api.shopsOverview(ws, from, to) : Promise.resolve(null)), soft(has('shopsEvents') ? api.shopsEvents(ws, from, to) : Promise.resolve(null)),
@@ -3954,7 +2715,7 @@
     if (isOwner() && S.billing === undefined) await loadBilling().catch(() => {});
     // easier two-step: the sign-in rules (Security → Sign-in rules) and emailed-code sign-ins to check (Needs you)
     const [tsAlerts] = await Promise.all([soft(api.tsAlerts && isAdmin() ? api.tsAlerts(ws) : Promise.resolve(null)), tsPolicyLoad()]);
-    if (S.team && S.team.id === ws) S.ccData = { ws, devs, lic, hist, ls, relay, tix, acc, inv, seats, at: Date.now(), tsAlerts: Array.isArray(tsAlerts) ? tsAlerts : [],
+    if (S.team && S.team.id === ws) S.ccData = { ws, devs, lic, hist, tix, acc, inv, seats, at: Date.now(), tsAlerts: Array.isArray(tsAlerts) ? tsAlerts : [],
       shops: shops && Array.isArray(shops.sites) ? { ...shops, today: to, eventsFrom: from, events: Array.isArray(shopEvents) ? shopEvents : [], stock: Array.isArray(shopStock) ? shopStock : [] } : null,
       accessCtl: accessCtl && Array.isArray(accessCtl.people) ? accessCtl : null, link: link && Array.isArray(link.codes) ? link : null };
   }
@@ -3970,13 +2731,13 @@
     return {
       business: { name: t.name, code: t.company_code || '', legal_name: t.legal_name || '', tax_number: t.tax_number || '', address: t.address || '', phone: t.phone || '', email: t.email || '', country: t.country || '', require_approval: t.require_approval !== false },
       me: { id: S.user.id, name: me.display_name || '', email: S.user.email || '', role: t.role },
-      people: S.people.map((p) => ({ id: p.user_id, name: p.display_name, role: p.role, job: p.job_role || 'staff', ext: !CALLS_ON || p.extension == null ? '' : String(p.extension) })),
+      people: S.people.map((p) => ({ id: p.user_id, name: p.display_name, role: p.role, job: p.job_role || 'staff', ext: '' })),
       requests: real.map((r) => ({ id: r.id, name: r.display_name || '', email: r.email || '', branchId: r.branch_id || null, note: r.note || '', at: r.created_at })),
       branches: S.branches.map((x) => ({ id: x.id, name: x.name, ext: x.extension == null ? '' : String(x.extension), people: x.people || [] })),
       pcs: arr(d.devs) && d.devs.map((x) => ({ id: x.id, name: x.device_name || 'A PC', userId: x.user_id, platform: x.platform || '', version: x.app_version || '', linkedAt: x.linked_at || null, lastSeen: x.last_seen,
         programs: (arr(x.programs) || []).filter((p) => p && p.id), programsAt: x.programs_at || null })),
       plan: CCX.planFrom(d.lic && d.lic.modules && d.lic.seats ? d.lic : null),
-      comms: d.ls || arr(S.groups) || d.relay ? CCX.commsFrom({ status: d.ls, groups: S.groups, relay: d.relay }) : null,
+      comms: null,   // Riyeser Link Office (desk phones) was deleted, 9 Dec 2026
       audit: arr(d.hist),
       tickets: arr(d.tix) && d.tix.map((x) => ({ ref: x.ref || '', subject: x.subject || '', status: x.status || 'new', updated: x.updated_at || x.created_at })),
       billing: b ? { subscription: sub, orders: b.orders || [], payments: b.payments || [], modules: (b.licence || {}).modules || {}, paypalReady: !!(S.paypal && S.paypal.ready) && !sub, manageUrl: manageUrl() } : null,
@@ -3992,24 +2753,19 @@
   // This page's own tools, as tiles on the Control centre's Overview (the same ids as before, so every one is still there).
   function mgToolsHtml() {
     const tile = (id, icon, title, sub, extra = '') => `<button class="lk-tile" id="${id}">${ic(icon)}<span><b>${title}</b><small>${sub}</small></span>${extra}</button>`;
-    const n = S.requests.length; const chk = groupsToCheck().length;
+    const n = S.requests.length;
     return `<div class="lk-tiles cc-tools">
       ${tile('coppl', 'users', 'People &amp; access', 'Job roles, admins and branches')}
       ${tile('coreq', 'user', 'Join requests', n ? `${n} waiting for you` : 'No one waiting', n ? `<span class="badge">${n}</span>` : '')}
       ${tile('coinfo', 'building', 'Company', 'Business details and Company ID')}
-      ${tile('mgbr', 'branch', CALLS_ON ? 'Branches &amp; extensions' : 'Branches', 'Branch join codes and who\'s in each')}
-      ${CALLS_ON && Array.isArray(S.groups) ? tile('mgrg', 'phone', 'Phones &amp; calls: Ring groups', chk ? `${chk} branch number${chk === 1 ? '' : 's'} to check` : 'Who answers each branch and group number', chk ? `<span class="badge">${chk}</span>` : '') : ''}
-      ${CALLS_ON ? tile('cophones', 'desk', 'Desk phones', 'Riyeser Link Office and every desk phone') : ''}
+      ${tile('mgbr', 'branch', 'Branches', 'Branch join codes and who\'s in each')}
       ${tile('cosec', 'shield', 'Security', 'Two-step sign-in and your password')}
       ${tile('cohist', 'clock', 'History', 'Who changed what, and when')}
       </div><p class="cc-p cc-meta lk-mgnote">Admins are for the owner and IT staff. Only the owner can make someone an admin.</p>`;
   }
-  function mgNoticeHtml() {
-    const chk = CALLS_ON ? groupsToCheck() : []; if (!chk.length) return '';   // ring groups are part of the phones, hidden for now
-    return `<div class="rg-notice" id="mgrgnote" role="status">${ic('info')}<span><b>Choose who answers each branch number</b>Calling a branch now rings only the people you choose, not everyone in it. Until you check, ${chk.length === 1 ? `${esc(chk[0].name)} rings` : 'each branch rings'} the people who were in it.</span><span class="rg-nbtns"><button class="btn sm p" id="rgnotego">Choose now</button></span></div>`;
-  }
-  const MG_TOOLS = { people: () => peopleAccess(), requests: () => joinRequests(), company: () => companyInfo(false), branches: () => manageBranches(), rings: () => openRingGroups('manage'), phones: () => phonesPage('manage'),
-    connections: () => connectionsPage('manage'), security: () => security(), history: () => showHistory(), billing: () => planBilling() };
+  function mgNoticeHtml() { return ''; }
+  const MG_TOOLS = { people: () => peopleAccess(), requests: () => joinRequests(), company: () => companyInfo(false), branches: () => manageBranches(),
+    security: () => security(), history: () => showHistory(), billing: () => planBilling() };
   function wireMgTools(el) {
     const on = (id, fn) => { const b = el.querySelector(id); if (b) b.onclick = fn; };
     const t = (id, fn) => on(id, () => (Mgmt.open() ? fn() : renderMain()));
@@ -4032,14 +2788,13 @@
       async own(name, data) {
         if (!Mgmt.open()) { renderMain(); return true; }
         if (name === 'lock') { Mgmt.lock(); return true; }
-        if (name === 'link') { setNav('chat'); return true; }
+        if (name === 'link') { S.home = true; renderHome(); Hist.move('home'); return true; }   // Riyeser home (the portal)
         // plans, billing, programs and PCs live in Riyeser home (the Riyeser Link Chat program opens it in the browser)
         if (name === 'home') { if (/Electron/.test(navigator.userAgent)) window.open('https://riyeser.com/link/#cx-billing', '_blank', 'noopener'); else { S.home = true; renderHome(); Hist.move('home'); } return true; }
         if (name === 'copy') { try { await navigator.clipboard.writeText(data.text || ''); phMsg(data.what === 'link' ? 'Link code copied. Give it to the new PC by phone or text.' : data.what === 'joinlink' ? 'Join link copied. They open it, sign in or make a free account, and you approve them.' : /^https:/.test(data.text || '') ? 'Invitation link copied.' : /^JOIN-/.test(data.text || '') ? 'Join code copied.' : 'Company ID copied.', 'ok'); } catch { /* select it instead */ } return true; }
         if (name === 'invite') { invite(); return true; }
         // shop linking: the QR maker loads the first time a code's QR is shown (it's drawn here, nothing is sent anywhere)
         if ((name === 'link-qr' || name === 'link-print') && !window.qrcode) { await qrSvg('x').catch(() => {}); return false; }
-        if (name === 'open-bookings') { location.href = 'bookings/'; return true; }
         if (name === 'report') { reportIssue(); return true; }
         if (name === 'gethelp') { getHelp(); return true; }
         if (name === 'ticket-open') { const x = ((S.ccData || {}).tix || []).find((y) => y.ref === data.ref); if (x) openTicket(x.id); return true; }
@@ -4058,24 +2813,13 @@
     if (!S.ccData || S.ccData.ws !== S.team.id || Date.now() - S.ccData.at > 60000) loadCc().then(() => { if (document.body.contains(root)) cc.draw({ keep: true }); });
   }
   function wireView(el) {
-    el.querySelectorAll('[data-go-ch]').forEach((b) => b.onclick = () => openChannel(b.dataset.goCh));
-    el.querySelectorAll('[data-rejoin]').forEach((b) => b.onclick = () => rejoinChan(b.dataset.rejoin));
-    el.querySelectorAll('[data-callp]').forEach((b) => b.onclick = () => Calls.start({ user: b.dataset.callp }));
-    el.querySelectorAll('[data-dmp]').forEach((b) => b.onclick = () => openDm(b.dataset.dmp));
-    el.querySelectorAll('[data-callgroup]').forEach((b) => b.onclick = () => Calls.start({ group: b.dataset.callgroup }));
-    el.querySelectorAll('[data-redial]').forEach((b) => b.onclick = () => redial(b.dataset.redial));
     const on = (id, fn) => { const b = el.querySelector(id); if (b) b.onclick = fn; };
-    on('#vnewch', addChannel); on('#qcup', upsell); on('#vrgedit', () => openRingGroups('calls'));
-    wireDial(el, 'vd');
-    const cf = el.querySelector('#cfind');   // kept while statuses change underneath
-    if (cf) { cf.oninput = () => { S.cq = cf.value; const q = cf.value.trim().toLowerCase(); el.querySelectorAll('#cdir .lk-drow').forEach((r) => { r.hidden = !!q && !r.dataset.name.includes(q); }); }; if (S.cq) cf.oninput(); }
-    if (el.querySelector('#vdesk')) fillDevices(el);
+    if (el.querySelector('#vpcs')) fillDevices(el);
     // Settings
     const me = personOf(S.user.id) || {};
-    on('#set-prof', () => editMyDetails(me)); on('#set-email', changeMyEmail); on('#set-status', (e) => statusMenu(e.currentTarget)); on('#set-look', appearance);
-    on('#set-notif', () => Notification.requestPermission().then(() => renderMain()).catch(() => {}));
+    on('#set-prof', () => editMyDetails(me)); on('#set-email', changeMyEmail); on('#set-look', appearance);
     on('#set-2fa', () => (twoOk() || S.mfaOn === true ? setNav('signin') : security())); on('#mfanag', security);
-    if (S.nav === 'signin') wireSignin(el); on('#set-pw', changePassword); on('#comyphone', () => myPhonePage('settings')); on('#set-dev', () => setNav('devices'));
+    if (S.nav === 'signin') wireSignin(el); on('#set-pw', changePassword); on('#set-dev', () => setNav('devices'));
     on('#inv', invite); on('#set-co', () => companyInfo(false)); on('#set-mgmt', () => setNav('manage')); on('#set-help', getHelp);
     on('#tohome', () => { S.home = true; renderHome(); Hist.move('home'); }); on('#out', signOut); on('#joinother', () => setupTeam('', 'join'));
     // Management
@@ -4096,403 +2840,13 @@
         } catch (x) { err.textContent = plainError(x); err.hidden = false; el.querySelector('#mgunlock').disabled = false; box.focus(); } };
     }
     const ccRoot = el.querySelector('#mgopen.cc-root'); if (ccRoot) mountCc(ccRoot);
-    on('#set-rg', () => openRingGroups('settings'));
-    wireRings(el);
   }
   async function fillDevices(el) {
-    const [my, devs] = await Promise.all([api.linkMyPhone(S.team.id).catch(() => null), api.devices(S.team.id).catch(() => [])]);
+    const devs = await api.devices(S.team.id).catch(() => []);
     const mine = (devs || []).filter((d) => d.user_id === S.user.id);
-    const phones = (my && my.phones) || []; const ext = (my && my.extension) || extOf(S.user.id);
-    const phoneHtml = phones.length ? phones.map((p) => `<div class="mi"><span class="lk-chic sm">${ic('desk')}</span><span>${esc(phoneLabel(p))}<small>${esc([p.vendor, p.model].filter(Boolean).join(' '))}${ext ? ` · Ext. ${esc(ext)}` : ''}</small></span><span class="lk-pill ${p.registered ? 'ok' : ''}">${p.registered ? 'Online' : 'Not connected'}</span></div>`).join('')
-      : `<p class="muted">${ext ? `No desk phone on extension ${esc(ext)} yet.` : 'No extension or desk phone yet.'}</p>`;
     const pcHtml = mine.length ? mine.map((d) => `<div class="mi"><span class="lk-chic sm">${ic('monitor')}</span><span>${esc(d.device_name || 'A PC')}<small>${esc(d.platform || '')}${d.app_version ? ' · ' + esc(d.app_version) : ''} · seen ${esc(ago(d.last_seen))}</small></span></div>`).join('')
-      : '<p class="muted">No PCs linked yet. Riyeser Central links a PC when you sign in on it.</p>';
-    const vd = el.querySelector('#vdesk'); if (vd) { vd.innerHTML = `<div class="lk-mini">${phoneHtml}</div><button class="btn" id="vmyph">${ic('desk')} Open My phone</button>`; vd.querySelector('#vmyph').onclick = () => myPhonePage('devices'); }
-    const vp = el.querySelector('#vpcs'); if (vp) vp.innerHTML = `<div class="lk-mini">${pcHtml}<div class="mi"><span class="lk-chic sm">${ic('chat')}</span><span>This ${/Electron/.test(navigator.userAgent) ? 'Riyeser Link Chat app' : 'browser'}<small>Signed in now</small></span><span class="lk-pill ok">Online</span></div></div>`;
-  }
-
-  // ---- conversation header: who or what, a green Call button, ⓘ details and ⋯
-  function renderHead() {
-    const el = document.getElementById('mhead'); if (!el) return;
-    const c = S.ch;
-    if (!c) { el.innerHTML = `<button class="back" aria-label="Back to chats">${ic('back')}</button><div class="lk-ht"><h2>No chat open</h2></div>`; el.querySelector('.back').onclick = () => go('list'); return; }
-    const o = otherIn(c); const count = c.kind === 'channel' ? S.people.length : c.people.length;
-    el.innerHTML = `<button class="back" aria-label="Back to chats">${ic('back')}</button>${c.kind === 'dm' ? `<span class="lk-av">${av(o, chanLabel(c))}${Presence.dot(o)}</span>` : `<span class="lk-chic hd${c.kind === 'private' ? ' prv' : ''}" aria-hidden="true">${c.kind === 'private' ? ic('lock') : ic('hash')}</span>`}
-      <div class="lk-ht">${c.kind === 'dm' ? `<h2>${esc(chanLabel(c))}</h2><small>${esc(Presence.text(o))}${Presence.note(o) ? ` · ${esc(Presence.note(o))}` : ''}${extOf(o) ? ` · Ext. ${extOf(o)}` : ''}</small>`
-        : `<h2>${c.kind === 'private' ? '🔒' : '#'} ${esc(c.name)}${c.archived ? ' <span class="lk-pill arch">Archived</span>' : ''}${muted(c.id) ? ` <span class="mutei" title="Muted">${ic('mute')}</span>` : ''}</h2><small>${count} ${count === 1 ? 'person' : 'people'}${c.topic ? ` · ${esc(c.topic)}` : ''}</small>`}</div>
-      <div class="lk-hacts">
-        ${c.archived || !CALLS_ON ? '' : `<button class="lk-callb" id="callbtn" aria-haspopup="menu" aria-label="Call">${ic('phone')}<span>Call</span></button>`}
-        <button class="lk-ib${S.details ? ' on' : ''}" id="infobtn" aria-label="Details" aria-expanded="${!!S.details}" title="Details (Ctrl + ])">${ic('info')}</button>
-        <button class="lk-ib" id="morebtn" aria-haspopup="menu" aria-label="More: pin, mute, rename, members, archive" title="More">${ic('more')}</button></div>`;
-    el.querySelector('.back').onclick = () => go('list');
-    el.querySelector('#infobtn').onclick = toggleRight;
-    const cb = el.querySelector('#callbtn'); if (cb) cb.onclick = (e) => callMenu(e.currentTarget);
-    el.querySelector('#morebtn').onclick = (e) => chanMenu(e.currentTarget, c);
-    composerState();
-    const t = document.getElementById('txt');
-    if (t) t.placeholder = c.kind === 'dm' ? `Message ${chanLabel(c)}` : c.kind === 'private' ? `Message 🔒 ${c.name}` : `Message #${c.name}`;
-  }
-  // The green Call button: a person (voice or video), or someone in this channel, or the keypad.
-  function callMenu(anchor) {
-    if (!plus()) return upsell();
-    const c = S.ch; if (!c) return;
-    const who = (u) => `<span class="lk-av">${av(u, nameOf(u))}${Presence.dot(u)}</span><span>${esc(nameOf(u))}<small>${Presence.quiet(u) ? `${esc(Presence.text(u))}: won't ring` : esc(Presence.text(u))}${extOf(u) ? ` · Ext. ${extOf(u)}` : ''}</small></span>`;
-    let body;
-    if (c.kind === 'dm') { const o = otherIn(c);
-      body = `<div class="mh">Call ${esc(nameOf(o))}</div><button class="mi" id="calldm">${ic('phone')}<span>Voice call<small>${Presence.quiet(o) ? `${esc(Presence.text(o))}: won't ring` : esc(Presence.text(o))}${extOf(o) ? ` · Ext. ${extOf(o)}` : ''}</small></span></button>
-        <button class="mi" id="vidbtn">${ic('video')}<span>Video call</span></button>`;
-    } else {
-      const ppl = (c.kind === 'private' ? c.people : S.people.map((p) => p.user_id)).filter((u) => u !== S.user.id);
-      body = `<div class="mh">Call someone in ${esc(c.kind === 'private' ? c.name : '#' + c.name)}</div><div class="lk-mini callpick">${ppl.map((u) => `<button class="mi" data-cw="${u}">${who(u)}</button>`).join('') || '<p class="mnote">No one else is in this chat.</p>'}</div>
-        <p class="mnote">Group calls are coming. For now, call one person.</p>`;
-    }
-    popMenu(anchor, `${body}<div class="msep"></div><button class="mi" id="callkeys">${ic('grid')}<span>Keypad<small>Dial an extension or a ring group</small></span></button>`, (d, close) => {
-      const on = (id, fn) => { const b = d.querySelector(id); if (b) b.onclick = () => { close(); fn(); }; };
-      const o = otherIn(c);
-      on('#calldm', () => Calls.start({ user: o, video: false })); on('#vidbtn', () => Calls.start({ user: o, video: true })); on('#callkeys', dialPad);   // M9
-      d.querySelectorAll('[data-cw]').forEach((b) => b.onclick = () => { close(); Calls.start({ user: b.dataset.cw }); });
-    }, 'callmenu');
-  }
-  // ---- the channel menu (⋯ in the conversation header, and ⋯ / right-click on a chat in the list)
-  // Everyone: Members, Mute, Pin, Mark as read, Leave. Whoever made it, or an owner or admin: Rename, Edit topic, Archive.
-  // #general can't be archived, renamed or left. Archiving hides it for everyone, read-only; it can be brought back.
-  const chTitle = (c) => (c.kind === 'dm' ? chanLabel(c) : `${c.kind === 'private' ? '🔒 ' : '#'}${c.name}`);
-  function chanMenu(anchor, c, at = null) {
-    const dm = c.kind === 'dm'; const gen = isGeneral(c); const arch = !!c.archived; const newDb = !S.cprefsOff;
-    const man = canManage(c) && newDb; const pinned = S.pinned.includes(c.id); const mu = muted(c.id);
-    const mi = (id, icon, label, sub = '', cls = '') => `<button class="mi${cls}" id="${id}" role="menuitem">${ic(icon)}<span>${label}${sub ? `<small>${sub}</small>` : ''}</span></button>`;
-    const nPeople = c.kind === 'private' ? c.people.length : S.people.length;
-    const html = `<div class="mh">${esc(chTitle(c))}${arch ? ' · Archived' : ''}</div>
-      ${man && !arch && !gen ? mi('mrename', 'edit', 'Rename') : ''}
-      ${man && !arch ? mi('mtopic', 'note', 'Edit topic', c.topic ? esc(c.topic.slice(0, 60)) : 'Say what it\'s for') : ''}
-      ${!dm ? mi('mmembers', 'users', 'Members', c.kind === 'private' ? `${nPeople} ${nPeople === 1 ? 'person' : 'people'} · ${canManage(c) ? 'add or remove people' : 'see who\'s in it'}` : 'Everyone in the team') : ''}
-      ${newDb ? mi('mmute', 'mute', mu ? 'Unmute' : 'Mute…', mu ? (mutedUntil(c.id) ? `Muted until ${esc(untilText(mutedUntil(c.id)))}` : 'Muted until you turn it back on') : 'For an hour, a day, a week or until you unmute') : ''}
-      ${!arch ? mi('mpin', 'pin', pinned ? 'Unpin this chat' : 'Pin this chat') : ''}
-      ${S.unread[c.id] ? mi('mread', 'chat', 'Mark as read') : ''}
-      ${!dm && !at ? mi('minfo', 'info', 'Channel info') : ''}
-      ${!dm && !gen && (c.kind === 'private' || newDb) ? mi('mleave', 'leave', 'Leave', c.kind === 'private' ? 'Someone can add you back' : 'You can join again from Browse channels', ' warn') : ''}
-      ${man && !gen && !arch ? mi('marchive', 'archive', 'Archive', 'Hides it for everyone; you can bring it back', ' warn') : ''}
-      ${man && arch ? mi('munarchive', 'archive', 'Unarchive', 'Bring it back for everyone') : ''}
-      ${gen && !dm ? '<p class="mnote">#general is for everyone, so it can\'t be archived or left.</p>'
-        : !dm && newDb && !canManage(c) ? '<p class="mnote">Only whoever made it, or an owner or admin, can rename or archive it.</p>' : ''}`;
-    popMenu(anchor, html, (d, close) => {
-      const on = (id, fn) => { const b = d.querySelector(id); if (b) b.onclick = () => { close(); fn(); }; };
-      // an owner/admin who isn't the channel's maker needs two-step sign-in first (the database checks this too)
-      const mg = (fn) => () => (c.created_by !== S.user.id && needs2step() ? security() : fn());
-      on('#mrename', mg(() => renameChan(c, 'name'))); on('#mtopic', mg(() => renameChan(c, 'topic')));
-      on('#mmembers', () => (c.kind === 'private' ? peopleOf(c) : (S.ch && S.ch.id === c.id ? showRight() : openChannel(c.id).then(() => showRight()))));
-      on('#mmute', () => muteChan(c, anchor, at)); on('#mpin', () => togglePin(c.id)); on('#minfo', () => showRight());
-      on('#mread', () => { api.markRead(c.id, S.user.id); S.unread[c.id] = 0; renderSide(); });
-      on('#mleave', () => leaveChan(c)); on('#marchive', mg(() => archiveChan(c, true))); on('#munarchive', mg(() => archiveChan(c, false)));
-    }, 'chmenu', at);
-  }
-  // After a change: keep the open chat's details fresh and redraw what shows them.
-  function afterChanChange() {
-    if (S.ch) S.ch = S.allChans.find((x) => x.id === S.ch.id) || S.ch;
-    renderSide(); if (S.nav === 'chat') { renderHead(); renderMsgs(); } else renderMain();
-  }
-  const toGeneral = () => openChannel((S.chans.find(isGeneral) || S.chans.find((x) => x.kind !== 'dm') || S.chans[0] || {}).id, false);
-  const cleanName = (v) => String(v || '').trim().toLowerCase().replace(/^#+/, '').replace(/\s+/g, '-').replace(/[^a-z0-9_-]/g, '').slice(0, 40);
-  function renameChan(c, what) {
-    const nm = what === 'name';
-    modal(`<h3>${nm ? `Rename ${esc(chTitle(c))}` : `Topic for ${esc(chTitle(c))}`}</h3><p>${nm ? 'Everyone sees the new name straight away. The messages stay as they are.' : 'A line under the name that says what this channel is for.'}</p>
-      <form id="rnf">${nm ? `<label class="f"><span>New name</span><input name="v" id="rnv" maxlength="40" required autocomplete="off" value="${esc(c.name)}"></label>
-        <p class="small muted" id="rnp" aria-live="polite"></p>`
-        : `<label class="f"><span>Topic (optional)</span><input name="v" id="rnv" maxlength="200" autocomplete="off" value="${esc(c.topic || '')}" placeholder="e.g. Jobs, bookings and what's on today"></label>`}
-      <p class="ferr" id="rne" role="alert" hidden></p>
-      <div class="mfoot"><button type="button" class="btn" id="cl">Cancel</button><button class="btn p" id="rngo">${nm ? 'Rename' : 'Save'}</button></div></form>`, (d, close) => {
-      const v = d.querySelector('#rnv'); const err = d.querySelector('#rne'); const pv = d.querySelector('#rnp');
-      d.querySelector('#cl').onclick = close; v.focus(); v.select();
-      const show = () => { if (pv) { const n = cleanName(v.value); pv.textContent = n ? `It will show as ${c.kind === 'private' ? '🔒 ' : '#'}${n}` : 'Type a name: letters, numbers, - or _.'; } };
-      v.oninput = () => { err.hidden = true; show(); }; show();
-      d.querySelector('#rnf').onsubmit = async (e) => {
-        e.preventDefault(); const val = nm ? cleanName(v.value) : v.value.trim();
-        if (nm && !val) { err.textContent = 'Type a name: letters, numbers, - or _.'; err.hidden = false; return; }
-        if (nm ? val === c.name : val === (c.topic || '')) { close(); return; }
-        d.querySelector('#rngo').disabled = true;
-        try {
-          await api.renameChannel(c.id, nm ? val : null, nm ? null : val); await loadChans(); close(); afterChanChange();
-          tell(nm ? `Renamed to ${c.kind === 'private' ? '🔒 ' : '#'}${val}.` : 'Topic saved.', 'ok');
-        } catch (x) { err.textContent = plainError(x); err.hidden = false; d.querySelector('#rngo').disabled = false; }
-      };
-    });
-  }
-  async function archiveChan(c, on) {
-    if (on && !(await ask(`Archive ${chTitle(c)}? This hides it for everyone; you can bring it back. The messages are kept, but no one can post in it while it's archived.`, { yes: 'Archive', title: 'Archive this channel?' }))) return;
-    try {
-      await api.archiveChannel(c.id, on); await loadChans();
-      if (on) { S.pinned = S.pinned.filter((x) => x !== c.id); if (S.ch && S.ch.id === c.id) await toGeneral(); else afterChanChange(); tell(`${chTitle(c)} is archived. It's under Archived at the bottom of your chats if you need it again.`, 'ok'); }
-      else { await openChannel(c.id); tell(`${chTitle(c)} is back for everyone.`, 'ok'); }
-    } catch (err) { tell(plainError(err)); }
-  }
-  // Mute: muted chats are unmuted straight away; otherwise "for how long" (the database's channel_mute_until; an older one
-  // only has "until I turn it back on").
-  const MUTE_FOR = [['1h', 'For 1 hour'], ['8h', 'For 8 hours'], ['tomorrow', 'Until tomorrow'], ['week', 'For a week'], ['ever', 'Until I turn it back on']];
-  function muteEnd(k) {
-    const d = new Date();
-    if (k === '1h') return new Date(+d + 3600e3); if (k === '8h') return new Date(+d + 8 * 3600e3); if (k === 'week') return new Date(+d + 7 * 86400e3);
-    if (k === 'tomorrow') { const t = new Date(d); t.setDate(t.getDate() + 1); t.setHours(8, 0, 0, 0); return t; }
-    return null;
-  }
-  function untilText(iso) {
-    const t = new Date(iso); const today = new Date(); const tm = new Date(today); tm.setDate(tm.getDate() + 1);
-    const time = t.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    return t.toDateString() === today.toDateString() ? time : t.toDateString() === tm.toDateString() ? `tomorrow, ${time}`
-      : `${t.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })}, ${time}`;
-  }
-  function muteChan(c, anchor, at = null) {
-    if (muted(c.id)) return setMute(c, false);
-    const a = anchor && document.body.contains(anchor) ? anchor : document.getElementById('morebtn') || document.body;
-    popMenu(a, `<div class="mh">Mute ${esc(chTitle(c))}</div><p class="mnote mtop">Its messages won't count as unread.</p>
-      ${MUTE_FOR.map(([k, l]) => `<button class="mi" id="mute-${k}" role="menuitem">${ic(k === 'ever' ? 'mute' : 'clock')}<span>${l}${k !== 'ever' ? `<small>Until ${esc(untilText(muteEnd(k).toISOString()))}</small>` : ''}</span></button>`).join('')}`,
-    (d, close) => { MUTE_FOR.forEach(([k]) => { d.querySelector('#mute-' + k).onclick = () => { close(); const e = muteEnd(k); setMute(c, true, e ? e.toISOString() : null); }; }); }, 'chmenu mutemenu', at);
-  }
-  async function setMute(c, on, until) {
-    const was = S.cprefs[c.id];
-    S.cprefs[c.id] = { ...(was || {}), muted: on, until: on ? until || null : null }; afterChanChange(); chatTitle();
-    try {
-      const timed = await api.muteChannel(c.id, on, on ? until : undefined);
-      if (on && until && timed === false) S.cprefs[c.id] = { ...S.cprefs[c.id], until: null };   // an older database: until turned back on
-      const u = S.cprefs[c.id].until; afterChanChange();
-      tell(on ? `${chTitle(c)} is muted${u ? ` until ${untilText(u)}` : ''}.` : `${chTitle(c)} is unmuted.`, 'ok');
-    } catch (err) { if (was) S.cprefs[c.id] = was; else delete S.cprefs[c.id]; afterChanChange(); tell(plainError(err)); }
-  }
-  // a timed mute ends by itself: redraw when one runs out
-  setInterval(() => {
-    if (!S.cprefs || !document.getElementById('lkshell')) return;
-    const done = Object.entries(S.cprefs).filter(([, p]) => p.muted && p.until && Date.parse(p.until) <= Date.now());
-    if (done.length) { done.forEach(([id]) => { S.cprefs[id] = { ...S.cprefs[id], muted: false, until: null }; }); afterChanChange(); chatTitle(); }
-  }, 30000);
-  async function leaveChan(c, closeBox) {
-    const priv = c.kind === 'private';
-    if (!(await ask(priv ? `Leave ${c.name}? You won't see it again unless someone adds you back.` : `Leave #${c.name}? It goes from your list. You can join again from Browse channels, at the bottom of your chats.`, { yes: 'Leave', title: 'Leave this channel?' }))) return;
-    try {
-      if (S.cprefsOff) await api.leave(c.id, S.user.id); else await api.leaveChannel(c.id);
-      await loadPrefs(); await loadChans(); if (closeBox) closeBox();
-      if (S.ch && S.ch.id === c.id) await toGeneral(); else afterChanChange();
-      tell(priv ? `You left ${c.name}.` : `You left #${c.name}. Join again any time from Browse channels.`, 'ok');
-    } catch (err) { tell(plainError(err)); }
-  }
-  async function rejoinChan(id) {
-    try { await api.rejoinChannel(id); await loadPrefs(); await loadChans(); openChannel(id); } catch (err) { tell(plainError(err)); }
-  }
-  // An archived channel is read-only: the box to type in is swapped for a note (and Unarchive, for whoever may).
-  // Riyeser Link Chat off (its 30 days over, not paid): every chat is read-only the same way, with how to add it.
-  function composerState() {
-    const f = document.getElementById('comp'); if (!f) return;
-    const c = S.ch; const off = linkOff(); const ro = !!(c && c.archived) || off; f.hidden = ro;
-    let bar = document.getElementById('archbar');
-    if (!ro) { if (bar) bar.remove(); return; }
-    if (!bar) { bar = document.createElement('div'); bar.id = 'archbar'; bar.className = 'lk-archbar'; bar.setAttribute('role', 'status'); f.before(bar); }
-    if (off) {
-      const ownerP = S.people.find((p) => p.role === 'owner');
-      bar.className = 'lk-archbar lk-lock';
-      bar.innerHTML = `${ic('lock')}<span><b>Riyeser Link Chat is paused, so chat is read-only.</b> Its 30 free days have ended. You can still read every message; nothing is deleted. ${isOwner() ? `To send messages again, add Riyeser Link Chat to your plan (${usd(PRICE_LINK)} a month, ${PRICE.users_included} people included).` : `To send messages again, ask the owner${ownerP && ownerP.user_id !== S.user.id ? ` (${esc(ownerP.display_name)})` : ''} to add Riyeser Link Chat on the Riyeser home page: <b>Add to my plan</b>.`}</span>${isOwner() ? '<button class="btn sm p" id="addlink">Add Riyeser Link Chat</button>' : ''}`;
-      const a = bar.querySelector('#addlink'); if (a) a.onclick = () => addToPlan({ add: ['calls'], buy: true });
-      return;
-    }
-    bar.className = 'lk-archbar';
-    const man = canManage(c) && !S.cprefsOff;
-    bar.innerHTML = `${ic('archive')}<span><b>This channel is archived.</b> It's read-only: the messages are kept, but no one can post here.${man ? '' : ' Whoever made it, or an owner or admin, can bring it back.'}</span>${man ? '<button class="btn sm p" id="unarch">Unarchive</button>' : ''}`;
-    const u = bar.querySelector('#unarch'); if (u) u.onclick = () => (c.created_by !== S.user.id && needs2step() ? security() : archiveChan(c, false));
-  }
-
-  // ---- details (ⓘ): a side sheet, only when asked for. A person: status, extension, Call. A channel: members, files, settings.
-  function showRight() {
-    if (!S.ch) return; S.details = true; if (!narrow()) UI.set('details', true);
-    if (narrow()) { renderRight(); go('right'); } else { renderRight(); paneClasses(); renderHead(); }
-  }
-  function closeDetails() { S.details = false; if (!narrow()) UI.set('details', false); if (S.pane === 'right') S.pane = 'main'; paneClasses(); if (narrow()) Hist.move('main'); renderHead(); }
-  function renderRight() {
-    const el = document.getElementById('lkright'); if (!el) return;
-    const c = S.ch; let body = '';
-    if (!c) body = '<p class="lk-none">Open a chat to see its details.</p>';
-    else {
-      const o = otherIn(c); const q = (S.pq || '').toLowerCase();
-      const files = S.msgs.filter((m) => m.files && m.files.length && !m.deleted).flatMap((m) => m.files.map((f, i) => ({ ...f, m: m.id, i }))).slice(-8).reverse();
-      const ppl = (c.kind === 'channel' ? S.people.map((p) => p.user_id) : c.people).map((u) => personOf(u)).filter(Boolean)
-        .sort((a, b) => (b.user_id === S.user.id) - (a.user_id === S.user.id) || a.display_name.localeCompare(b.display_name))
-        .filter((p) => !q || p.display_name.toLowerCase().includes(q) || String(p.extension || '').startsWith(q));
-      const pinned = S.pinned.includes(c.id); const mu = muted(c.id);
-      body = `<div class="lk-info">${c.kind === 'dm' ? `<div class="lk-icard"><span class="lk-av big">${av(o, nameOf(o), 'big')}${Presence.dot(o)}</span><b>${esc(nameOf(o))}</b><small>${esc(Presence.text(o))}${extOf(o) ? ` · Ext. ${extOf(o)}` : ''}</small>
-            ${Presence.note(o) ? `<small class="lk-inote">“${esc(Presence.note(o))}”</small>` : ''}
-            ${canCall() ? `<div class="row2"><button class="btn sm lk-greenb" data-callp="${o}">${ic('phone')} Call</button><button class="btn sm" data-vidp="${o}">${ic('video')} Video</button></div>` : ''}</div>`
-          : `<div class="lk-icard"><span class="lk-chic big">${c.kind === 'private' ? ic('lock') : ic('hash')}</span><b>${esc(c.name)}</b><small>${esc(c.topic || (c.kind === 'private' ? 'Private chat' : 'Everyone in the team'))}</small></div>`}
-          <div class="lk-iacts"><button class="btn sm" id="ipin">${ic('pin')} ${pinned ? 'Unpin' : 'Pin'}</button>${S.cprefsOff ? '' : `<button class="btn sm" id="imute">${ic('mute')} ${mu ? 'Unmute' : 'Mute'}</button>`}
-            ${c.kind !== 'dm' ? `<button class="btn sm" id="iset" aria-haspopup="menu" aria-label="Channel settings: rename, topic, members, archive" title="Channel settings">${ic('cog')} Settings</button>` : ''}</div>
-          ${c.kind !== 'dm' ? `<h4>${c.kind === 'private' ? 'Who\'s in it' : 'Members'} · ${c.kind === 'channel' ? S.people.length : c.people.length}</h4>
-            <div class="lk-psearch">${ic('search')}<input id="psearch" placeholder="Search people" aria-label="Search people" value="${esc(S.pq || '')}"></div>
-            <div class="lk-people" id="plist">${ppl.map((p) => personRow(p)).join('') || '<p class="lk-none">No one matches.</p>'}</div>${c.kind === 'private' ? '<button class="btn sm" id="ippl">Change who\'s in it</button>' : ''}` : ''}
-          <h4>Files</h4>${files.length ? `<div class="lk-mini">${files.map((f) => `<button class="mi" data-ifile="${f.m}:${f.i}"><span class="lk-chic sm">${ic('file')}</span><span>${esc(f.name)}<small>${esc(sizeText(Number(f.size) || 0))}</small></span>${ic('dl')}</button>`).join('')}</div>` : '<p class="muted small">Files shared here show up here.</p>'}</div>`;
-    }
-    if (c && isAdmin() && S.storeInfo) body = body.replace(/<\/div>$/, filesUse(S.storeInfo) + '</div>');
-    el.innerHTML = `<div class="lk-rhead"><button class="back" aria-label="Back">${ic('back')}</button><h3>Details</h3>
-      <button class="lk-ib lk-rclose" id="rclose" aria-label="Close details" title="Close">${ic('x')}</button></div><div class="lk-rbody">${body}</div>`;
-    el.querySelector('.back').onclick = closeDetails; el.querySelector('#rclose').onclick = closeDetails;
-    el.querySelectorAll('[data-callp]').forEach((b) => b.onclick = (e) => { e.stopPropagation(); Calls.start({ user: b.dataset.callp }); });
-    el.querySelectorAll('[data-vidp]').forEach((b) => b.onclick = () => Calls.start({ user: b.dataset.vidp, video: true }));
-    el.querySelectorAll('.lk-person[data-person]').forEach((r) => { if (r.dataset.person !== S.user.id) { r.classList.add('clk'); r.onclick = () => openDm(r.dataset.person);
-      const pn = r.querySelector('.lk-pn'); if (pn) { pn.tabIndex = 0; pn.setAttribute('role', 'button'); pn.setAttribute('aria-label', `Message ${nameOf(r.dataset.person)}`);
-        pn.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDm(r.dataset.person); } }; } } });   // M21
-    const ps = el.querySelector('#psearch'); if (ps) ps.oninput = () => { S.pq = ps.value; const pos = ps.selectionStart; renderRight(); const n = document.getElementById('psearch'); n.focus(); n.setSelectionRange(pos, pos); };
-    const on = (id, fn) => { const b = el.querySelector(id); if (b) b.onclick = fn; };
-    on('#ipin', () => togglePin(S.ch.id)); on('#imute', (e) => muteChan(S.ch, e.currentTarget)); on('#ippl', () => peopleOf()); on('#iset', (e) => chanMenu(e.currentTarget, S.ch));
-    el.querySelectorAll('[data-ifile]').forEach((b) => b.onclick = () => { const [mid, i] = b.dataset.ifile.split(':'); const m = S.msgs.find((x) => String(x.id) === mid); if (m) download(m.files[Number(i)]); });
-    if (c && isAdmin() && S.storeInfo === undefined && S.details) { S.storeInfo = null; api.storage(S.team.id).then((x) => { S.storeInfo = x || false; if (S.details) renderRight(); }).catch(() => { S.storeInfo = false; }); }
-  }
-  // Admins: how much file storage the business uses, in the Info panel. No prices here.
-  function filesUse(st) {
-    if (!st || st.limit == null) return '';
-    const warn = Number(st.pct) >= 80;
-    return `<div class="lk-files-use${warn ? ' warn' : ''}" id="ifiles"><b>Files: ${usedText(Number(st.used) || 0)} of ${gbText(Number(st.limit))}</b>
-      <div class="sbar"><i style="width:${Math.min(100, Number(st.pct) || 0)}%"></i></div>${warn ? `<small>${esc(NEAR_FULL)}</small>` : ''}</div>`;
-  }
-  // the keypad (Quick dial in the right panel, and the Calls view)
-  function dialHtml(p) {
-    const sub = { 2: 'ABC', 3: 'DEF', 4: 'GHI', 5: 'JKL', 6: 'MNO', 7: 'PQRS', 8: 'TUV', 9: 'WXYZ', 0: '+' };
-    return `<input class="lk-dn" id="${p}n" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="Extension" aria-label="Extension to call" value="${esc(S.dial[p] || '')}">
-      <div class="lk-keys">${[1, 2, 3, 4, 5, 6, 7, 8, 9, '*', 0, '#'].map((k) => `<button type="button" data-${p}k="${k}">${k}<small>${sub[k] || ''}</small></button>`).join('')}</div>
-      <div class="lk-dw" id="${p}w" aria-live="polite"></div>
-      <div class="lk-dcall"><button type="button" class="lk-green" id="${p}call" aria-label="Call">${ic('phone')}</button><button type="button" class="lk-vbtn" id="${p}vid" aria-label="Video call">${ic('video')}</button></div>`;
-  }
-  // M9: your own number says so
-  const noOne = (v) => { const me = S.people.find((q) => q.user_id === S.user.id); return me && me.extension && Number(String(v).trim()) === me.extension ? 'That\'s your own extension' : 'No one on that number'; };
-  function findDial(v) {
-    const x = Number(String(v).trim()); if (!x) return null;
-    const p = S.people.find((q) => q.extension === x && q.user_id !== S.user.id); if (p) return { user: p.user_id, label: p.display_name };
-    const g = groups().find((q) => Number(q.extension) === x); return g ? { group: g.id, label: `${g.name} · ${groupWho(g, 2)}` } : null;
-  }
-  function wireDial(root, p) {
-    const n = root.querySelector(`#${p}n`); if (!n) return; const w = root.querySelector(`#${p}w`);
-    const show = () => { S.dial[p] = n.value; const t = findDial(n.value); w.textContent = n.value ? (t ? `${t.label}${t.user ? ' · ' + Presence.text(t.user) : ''}` : noOne(n.value)) : ''; };
-    if (n.value) show();
-    n.oninput = () => { n.value = n.value.replace(/[^0-9*#]/g, '').slice(0, 4); show(); };
-    root.querySelectorAll(`[data-${p}k]`).forEach((k) => k.onclick = () => { n.value = (n.value + k.getAttribute(`data-${p}k`)).slice(0, 4); show(); });
-    n.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); root.querySelector(`#${p}call`).click(); } if (e.key === 'Backspace' && !n.value) e.preventDefault(); };
-    const go2 = (video) => { const t = findDial(n.value); if (!t) { show(); n.focus(); return; } if (video && !t.user) { w.textContent = 'Video calls are for one person at a time.'; return; } Calls.start({ ...t, video }); n.value = ''; show(); };
-    root.querySelector(`#${p}call`).onclick = () => go2(false); root.querySelector(`#${p}vid`).onclick = () => go2(true);
-  }
-
-  function renderMsgs(toBottom) {
-    const el = document.getElementById('msgs'); if (!el) return;
-    const near = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
-    el.innerHTML = msgsHtml();
-    if (toBottom || near) el.scrollTop = el.scrollHeight;
-    el.querySelectorAll('[data-act]').forEach((b) => b.onclick = async (e) => {
-      e.stopPropagation(); const id = b.closest('.msg').dataset.id;
-      if (b.dataset.act === 'react') return popMenu(b, `<div class="rxpick">${REACTIONS.map((x) => `<button class="mi" data-rxp="${x}" aria-label="React ${x}">${x}</button>`).join('')}</div>`,
-        (d, close) => d.querySelectorAll('[data-rxp]').forEach((x) => x.onclick = () => { close(); react(id, x.dataset.rxp); }), 'rxmenu');
-      if (b.dataset.act === 'del') { if (!(await ask('Delete this message?', { yes: 'Delete', danger: true }))) return; await api.remove(id); const m = S.msgs.find((x) => x.id === id); if (m) { m.deleted = true; } renderMsgs(); }
-      else { S.editing = id; renderMsgs(); const ta = el.querySelector(`[data-edit="${id}"] textarea`); ta && ta.focus(); }
-    });
-    el.querySelectorAll('[data-rx]').forEach((b) => b.onclick = () => react(b.closest('.msg').dataset.id, b.dataset.rx));
-    el.querySelectorAll('[data-file]').forEach((b) => b.onclick = () => { const m = S.msgs.find((x) => String(x.id) === b.closest('.msg').dataset.id); if (m) download(m.files[Number(b.dataset.file)]); });
-    el.querySelectorAll('.msg').forEach((m) => m.addEventListener('click', (e) => { if (matchMedia('(hover: none)').matches && !e.target.closest('button, a, form')) { el.querySelectorAll('.msg.sel').forEach((x) => x !== m && x.classList.remove('sel')); m.classList.toggle('sel'); } }));
-    el.querySelectorAll('[data-edit]').forEach((f) => {
-      const ta = f.querySelector('textarea');
-      const save = async () => { const v = ta.value.trim(); const m = S.msgs.find((x) => x.id === f.dataset.edit);
-        if (v.length > MSG_MAX) return tell(`That's ${v.length.toLocaleString('en')} characters: a message can be up to ${MSG_MAX.toLocaleString('en')}.`);
-        if (v && m && v !== m.body) { await api.edit(m.id, v); m.body = v; m.edited_at = new Date().toISOString(); } S.editing = null; renderMsgs(); };
-      f.onsubmit = (e) => { e.preventDefault(); save(); };
-      ta.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); save(); } if (e.key === 'Escape') { S.editing = null; renderMsgs(); } };
-    });
-  }
-  async function download(f) {
-    if (!f) return;
-    if (isProgram(f.name) && !(await ask(`${f.name} is a program. Only open it if you trust the sender and were expecting it.`, { yes: 'Download anyway', title: '⚠ This is a program' }))) return;
-    try { const url = await api.fileUrl(f.path, f.name); const a = document.createElement('a'); a.href = url; a.download = f.name; a.rel = 'noopener'; a.target = '_blank'; document.body.appendChild(a); a.click(); a.remove(); }
-    catch (err) { tell('That file couldn\'t be opened: ' + plainError(err)); }
-  }
-  const safeName = (n) => (String(n || 'file').normalize('NFKD').replace(/[^\w.\- ]+/g, '').replace(/\s+/g, '_').replace(/^\.+/, '').slice(-100) || 'file');
-  function wireComposer() {
-    const f = document.getElementById('comp'); const t = document.getElementById('txt'); const b = document.getElementById('send');
-    const cnt = document.getElementById('cnt');
-    const grow = () => { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 160) + 'px'; b.disabled = !t.value.trim() || !S.ch;
-      // S9: a counter near the limit; over it, Send offers to send the text as a file
-      const n = t.value.trim().length; cnt.hidden = n < MSG_MAX - 500; cnt.classList.toggle('over', n > MSG_MAX);
-      cnt.textContent = n > MSG_MAX ? `${n.toLocaleString('en')} / ${MSG_MAX.toLocaleString('en')} characters: too long for one message. Send it as a text file.` : `${n.toLocaleString('en')} / ${MSG_MAX.toLocaleString('en')}`; };
-    t.oninput = grow;
-    t.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); f.requestSubmit(); } };
-    f.onsubmit = async (e) => {
-      e.preventDefault(); const body = t.value.trim(); if (!body || !S.ch) return;
-      if (body.length > MSG_MAX) {
-        if (!(await ask(`This is ${body.length.toLocaleString('en')} characters, and a message can be up to ${MSG_MAX.toLocaleString('en')}. Send it as a text file instead?`, { yes: 'Send as a .txt file', title: 'Too long for one message' }))) return;
-        const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
-        t.value = ''; grow();
-        await sendFiles([new File([body], `message-${stamp}.txt`, { type: 'text/plain' })]);
-        return;
-      }
-      t.value = ''; grow();
-      try { const m = await api.send(S.team.id, S.ch.id, body); if (!S.msgs.find((x) => x.id === m.id)) S.msgs.push(m); S.last[S.ch.id] = m; renderMsgs(true); renderList(); }
-      catch (err) { t.value = body; grow(); tell('That message didn\'t send: ' + plainError(err)); }
-    };
-    document.getElementById('emo').onclick = (e) => popMenu(e.currentTarget, `<div class="emopick">${EMOJI.map((x) => `<button class="mi" data-em="${x}" aria-label="${x}">${x}</button>`).join('')}</div>`, (d, close) => {
-      d.querySelectorAll('[data-em]').forEach((x) => x.onclick = () => { const s0 = t.selectionStart ?? t.value.length; t.value = t.value.slice(0, s0) + x.dataset.em + t.value.slice(t.selectionEnd ?? s0); close(); grow(); t.focus(); t.setSelectionRange(s0 + x.dataset.em.length, s0 + x.dataset.em.length); });
-    }, 'emomenu');
-    const fi = document.getElementById('file');
-    document.getElementById('attach').onclick = () => { if (!S.ch) return; fi.value = ''; fi.click(); };
-    fi.onchange = () => sendFiles([...fi.files]);
-    // drop files onto the conversation
-    const main = document.getElementById('main');
-    main.ondragover = (e) => { if (S.ch && e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); main.classList.add('drop'); } };
-    main.ondragleave = () => main.classList.remove('drop');
-    main.ondrop = (e) => { main.classList.remove('drop'); if (S.ch && e.dataTransfer && e.dataTransfer.files.length) { e.preventDefault(); sendFiles([...e.dataTransfer.files]); } };
-    if (matchMedia('(min-width: 761px)').matches) t.focus();
-  }
-  async function sendFiles(list) {
-    if (!list.length || !S.ch) return;
-    if (list.length > 10) return tell('Send up to 10 files at a time.');
-    const big = list.find((x) => x.size > MAX_FILE); if (big) return tell(`${big.name} is over 25 MB. Send a smaller file, or share a link to it instead.`);
-    const empty = list.find((x) => !x.size); if (empty) return tell(`${empty.name} is empty.`);
-    const box = document.getElementById('upl'); const t = document.getElementById('txt'); const ch = S.ch;
-    const total = list.reduce((a, x) => a + x.size, 0);
-    const plusOn = !!(S.features && S.features.calls);
-    if ((await api.storageFits(S.team.id, total).catch(() => null)) === false) return tell(STORE_FULL(plusOn));
-    box.hidden = false; const done = [];
-    try {
-      for (const x of list) {
-        box.innerHTML = `<span class="spin sm"></span> Uploading ${esc(x.name)} (${esc(sizeText(x.size))})…`;
-        done.push(await api.upload(S.team.id, ch.id, x, safeName(x.name)));
-      }
-      const files = done.map((d) => ({ path: d.path, name: d.name, size: d.size, type: d.type }));
-      const text = t.value.trim(); const body = text || autoBody(files);
-      const m = await api.send(S.team.id, ch.id, body, files); if (text) { t.value = ''; t.oninput(); }
-      if (S.ch && S.ch.id === ch.id && !S.msgs.find((y) => y.id === m.id)) S.msgs.push(m); S.last[ch.id] = m; renderMsgs(true); renderList();
-      if (isAdmin() && !S.storeWarned) {   // owners and admins: a heads-up once storage passes 80%
-        const st = await api.storage(S.team.id).catch(() => null);
-        if (st && Number(st.pct) >= 80) { S.storeWarned = true; S.storeInfo = st;
-          tell(isOwner() ? `Your business has used ${usedText(Number(st.used))} of its ${gbText(Number(st.limit))} of ${STORE_WHAT} (${Math.round(Number(st.pct))}%). ${STORE_MORE(!!st.plus)}` : NEAR_FULL, 'warn'); }
-      }
-    } catch (err) {
-      const msg = plainError(err);
-      if (/row-level|policy|403|Unauthorized/i.test(msg) && (await api.storageFits(S.team.id, total).catch(() => null)) === false) return tell(STORE_FULL(plusOn));
-      tell(/bucket|not found|row-level|policy|files/i.test(msg) ? 'Files can\'t be sent here yet. Ask your business\'s owner to finish the Riyeser Link Chat update.' : 'That file didn\'t send: ' + msg);
-    } finally { box.hidden = true; box.innerHTML = ''; }
-  }
-
-  // ---- New chat: message one person, a few people (a private chat), or make a channel
-  function newChat() {
-    const others = S.people.filter((p) => p.user_id !== S.user.id);
-    modal(`<h3>New chat</h3><p>Choose one person for a direct message, or a few for a private group chat.</p>
-      <input class="lk-find" id="ncq" placeholder="Search people…" aria-label="Search people" autocomplete="off">
-      <form id="ncf"><div class="pick" id="ncl">${others.map((p) => `<label class="pk" data-n="${esc(p.display_name.toLowerCase())}"><input type="checkbox" name="p" value="${p.user_id}"><span class="lk-av">${av(p.user_id, p.display_name)}${Presence.dot(p.user_id)}</span><span>${esc(p.display_name)}<small class="lk-pst">${esc(Presence.text(p.user_id))}</small></span>${CALLS_ON && p.extension ? `<small>Ext. ${p.extension}</small>` : ''}</label>`).join('') || '<p class="muted" style="padding:8px">Invite your team first.</p>'}</div>
-      <label class="f" id="ncname" hidden><span>Name for the group chat</span><input name="name" maxlength="40" placeholder="e.g. hill-rd-site"></label>
-      <div class="mfoot"><button type="button" class="btn" id="ncch" style="margin-right:auto">${ic('hash')} New channel instead</button><button type="button" class="btn" id="cl">Cancel</button><button class="btn p" id="ncgo" disabled>Start chat</button></div></form>`, (d, close) => {
-      d.querySelector('#cl').onclick = close; d.querySelector('#ncch').onclick = () => { close(); addChannel(); };
-      const q = d.querySelector('#ncq'); q.focus();
-      q.oninput = () => { const v = q.value.trim().toLowerCase(); d.querySelectorAll('#ncl .pk').forEach((x) => { x.hidden = !!v && !x.dataset.n.includes(v); }); };
-      const upd = () => { const n = ticked(d).length; d.querySelector('#ncgo').disabled = !n; d.querySelector('#ncname').hidden = n < 2; d.querySelector('#ncgo').textContent = n > 1 ? `Start group chat (${n + 1})` : 'Start chat'; };
-      d.querySelectorAll('input[name=p]').forEach((x) => x.onchange = upd);
-      d.querySelector('#ncf').onsubmit = async (e) => {
-        e.preventDefault(); const who = ticked(d); if (!who.length) return;
-        try {
-          if (who.length === 1) { close(); return openDm(who[0]); }
-          const raw = String(new FormData(e.target).get('name') || '').trim() || who.map((u) => nameOf(u).split(' ')[0]).join('-');
-          const name = raw.toLowerCase().replace(/^#/, '').replace(/\s+/g, '-').replace(/[^a-z0-9_-]/g, '').slice(0, 40) || 'group-chat';
-          const id = await api.createPrivate(S.team.id, name, '', who); await loadChans(); close(); openChannel(id);
-        } catch (err) { tell(plainError(err)); }
-      };
-    });
+      : '<p class="muted">No PCs linked yet. A Riyeser program links a PC when you sign in on it.</p>';
+    const vp = el.querySelector('#vpcs'); if (vp) vp.innerHTML = `<div class="lk-mini">${pcHtml}<div class="mi"><span class="lk-chic sm">${ic('monitor')}</span><span>This browser<small>Signed in now</small></span><span class="lk-pill ok">Online</span></div></div>`;
   }
 
   // Plan & billing (the owner only): Riyeser home's plan section, with the file storage bar. Later: My Riyeser's Billing.
@@ -4515,8 +2869,8 @@
     modal(`<h3>Invite people to ${esc(S.team.name)}</h3><p>Send them this link, or the Company ID <b>${esc(S.team.company_code || '')}</b>. They create a free account and ask to join, then you approve them under 👋 Requests.</p>
       <div class="copyrow"><input id="il" readonly value="${esc(link())}"><button class="btn p" id="cp">Copy</button></div>
       <p style="margin:14px 0 0">Or give them the code: <span class="code" id="ic">${esc(S.team.invite_code)}</span></p>
-      ${S.branches.length ? `<p style="margin:16px 0 6px"><b>Joining a branch?</b> Use its code instead: they're put in that branch and given the next extension.</p>
-      <div class="brcodes">${S.branches.map((b) => `<div><span>${esc(b.name)}${CALLS_ON && b.extension ? ` · ${b.extension}` : ''}</span><span class="code sm">${esc(b.code || '')}</span></div>`).join('')}</div>` : ''}
+      ${S.branches.length ? `<p style="margin:16px 0 6px"><b>Joining a branch?</b> Use its code instead: they're put in that branch.</p>
+      <div class="brcodes">${S.branches.map((b) => `<div><span>${esc(b.name)}</span><span class="code sm">${esc(b.code || '')}</span></div>`).join('')}</div>` : ''}
       <div class="mfoot">${admin ? '<button class="btn" id="nc" title="The old link stops working">New code</button>' : ''}<button class="btn" id="cl">Done</button></div>`, (d, close) => {
       d.querySelector('#cp').onclick = async () => { try { await navigator.clipboard.writeText(link()); d.querySelector('#cp').textContent = 'Copied'; } catch { d.querySelector('#il').select(); } };
       d.querySelector('#cl').onclick = close;
@@ -4525,377 +2879,31 @@
         S.team.invite_code = await api.newInvite(S.team.id); d.querySelector('#il').value = link(); d.querySelector('#ic').textContent = S.team.invite_code; };
     });
   }
-  const tickList = (chosen, locked = []) => `<div class="pick">${S.people.map((p) => `<label class="pk"><input type="checkbox" name="p" value="${p.user_id}"${chosen.includes(p.user_id) ? ' checked' : ''}${locked.includes(p.user_id) ? ' disabled' : ''}>${av(p.user_id, p.display_name)}<span>${esc(p.display_name)}${p.user_id === S.user.id && p.display_name !== 'You' ? ' (you)' : ''}</span>${p.role !== 'member' ? `<small>${esc(p.role)}</small>` : ''}</label>`).join('')}</div>`;
-  const ticked = (d) => [...d.querySelectorAll('input[name=p]:checked')].map((x) => x.value);
 
-  function addChannel() {
-    modal(`<h3>Add a chat</h3><p>For a topic, a job or a group of people.</p>
-      <form id="nf"><label class="f"><span>Name</span><input name="name" required maxlength="40" placeholder="e.g. sales, executives, hill-rd-site"></label>
-      <label class="f"><span>What it's for (optional)</span><input name="topic" maxlength="200"></label>
-      <div class="f"><span>Who can see it?</span>
-        <label class="opt"><input type="radio" name="who" value="some" checked> <b>🔒 Only people I choose</b><small>Private: it doesn't even show up for anyone else</small></label>
-        <label class="opt"><input type="radio" name="who" value="all"> <b>Everyone in the team</b><small>Everyone sees it, including people who join later</small></label></div>
-      <div id="pickwrap"><span class="pkh">Choose who's in it</span>${tickList([S.user.id], [S.user.id])}</div>
-      <div class="mfoot"><button type="button" class="btn" id="cl">Cancel</button><button class="btn p">Add</button></div></form>`, (d, close) => {
-      d.querySelector('#cl').onclick = close;
-      d.querySelectorAll('input[name=who]').forEach((r) => r.onchange = () => { d.querySelector('#pickwrap').hidden = d.querySelector('input[name=who]:checked').value !== 'some'; });
-      d.querySelector('#nf').onsubmit = async (e) => {
-        e.preventDefault(); const f = new FormData(e.target);
-        const name = String(f.get('name')).trim().toLowerCase().replace(/^#/, '').replace(/\s+/g, '-').replace(/[^a-z0-9_-]/g, '').slice(0, 40);
-        if (!name) return;
-        const topic = String(f.get('topic') || '').trim();
-        try {
-          const id = f.get('who') === 'some'
-            ? await api.createPrivate(S.team.id, name, topic, ticked(d).filter((x) => x !== S.user.id))
-            : await api.createChannel(S.team.id, S.user.id, name, topic);
-          await loadChans(); close(); openChannel(id);
-        } catch (err) { tell(plainError(err)); }
-      };
-    });
-  }
-
-  // Who's in a private chat. Whoever made it, or a team owner/admin, can change it; anyone in it can leave.
-  function peopleOf(c = S.ch) {
-    if (!c || c.kind !== 'private') return;
-    const manage = c.created_by === S.user.id || S.team.role === 'owner' || S.team.role === 'admin';
-    modal(`<h3>🔒 ${esc(c.name)}</h3><p>${manage ? 'Tick who should be in this private chat. Only they can see it.' : 'Only these people can see this private chat.'}</p>
-      ${manage ? tickList(c.people) : `<div class="pick">${c.people.map((u) => `<div class="pk">${av(u, nameOf(u))}<span>${esc(nameOf(u))}${u === S.user.id ? ' (you)' : ''}</span></div>`).join('')}</div>`}
-      <div class="mfoot"><button class="btn" id="lv" style="margin-right:auto;color:#b91c1c">Leave this chat</button><button class="btn" id="cl">${manage ? 'Cancel' : 'Done'}</button>${manage ? '<button class="btn p" id="sv">Save</button>' : ''}</div>`, (d, close) => {
-      d.querySelector('#cl').onclick = close;
-      d.querySelector('#lv').onclick = () => leaveChan(c, close);
-      const sv = d.querySelector('#sv'); if (sv) sv.onclick = async () => {
-        const now = ticked(d); if (!now.length) { tell('Keep at least one person in the chat.'); return; }
-        const add = now.filter((u) => !c.people.includes(u)); const remove = c.people.filter((u) => !now.includes(u));
-        try { await api.setPeople(c.id, add, remove); await loadChans(); close();
-          const open = S.ch && S.ch.id === c.id; const still = S.allChans.find((x) => x.id === c.id);
-          if (open && !still) toGeneral(); else afterChanChange(); }
-        catch (err) { tell(plainError(err)); }
-      };
-    });
-  }
-
-
-  // ================================================================== calls (part of Riyeser Link Chat)
-  // Calls go directly between the two devices (WebRTC). The online service only carries the ringing and set-up.
-  // Calling a ring group (a branch's number or a group's own) rings only the people chosen for it (Management › Ring
-  // groups): all at once, in order, or rotating; the first to answer takes the call. 30 seconds with no answer is a missed call.
-  // With Riyeser Link Chat off (its 30 days over, not paid), calls are paused like chat.
-  function upsell() {
-    modal(`<h3>📞 Riyeser Link Chat is paused</h3><p>Calls, desk phones and sending messages are paused because Riyeser Link Chat's 30 free days have ended. Nothing is deleted: everyone can still read every chat.</p>
-      ${isOwner() ? `<p>To carry on, add <b>Riyeser Link Chat</b> to your plan: <b>Business Suite</b>: ${usd(PRICE_LINK)} a month per business for Riyeser Link Chat, Accounting Plus, Bookings, Payroll and POS (${PRICE.users_included} users included, then ${usd(PRICE_EXTRA_USER)} a month each), with ${STORAGE_GB.link} GB of ${STORE_WHAT} and no call charges.</p>` : '<p>Ask the owner to add Riyeser Link Chat on the Riyeser home page (<b>Add to my plan</b>).</p>'}
-      <div class="mfoot"><button class="btn" id="cl">Not now</button>${isOwner() ? '<button class="btn p" id="upadd">Add Riyeser Link Chat</button>' : ''}</div>`, (d, close) => { d.querySelector('#cl').onclick = close; const a = d.querySelector('#upadd'); if (a) a.onclick = () => { close(); addToPlan({ add: ['calls'], buy: true }); }; });
-  }
-
-  function dialPad() {
-    modal(`<h3>Dial an extension</h3><p>A person's number rings them; a ring group's number (like 200) rings the people chosen for it.</p>
-      <form id="dpf"><input id="dpn" class="dpn" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" aria-label="Extension">
-      <div class="keys">${[1, 2, 3, 4, 5, 6, 7, 8, 9, '', 0, '⌫'].map((k) => k === '' ? '<span></span>' : `<button type="button" data-k="${k}">${k}</button>`).join('')}</div>
-      <div class="dpwho" id="dpw"></div>
-      <div class="mfoot"><button type="button" class="btn" id="cl">Close</button><button class="btn p">📞 Call</button></div></form>`, (d, close) => {
-      const n = d.querySelector('#dpn'); const who = d.querySelector('#dpw');
-      const find = (v) => { const x = Number(v); const p = S.people.find((q) => q.extension === x && q.user_id !== S.user.id); if (p) return { user: p.user_id, label: p.display_name };
-        const g = groups().find((q) => Number(q.extension) === x); return g ? { group: g.id, label: `${g.name} · ${groupWho(g, 2)}` } : null; };
-      const show = () => { const t = find(n.value); who.textContent = n.value ? (t ? t.label : noOne(n.value)) : ''; };
-      n.oninput = show; n.focus();
-      d.querySelectorAll('[data-k]').forEach((k) => k.onclick = () => { n.value = k.dataset.k === '⌫' ? n.value.slice(0, -1) : (n.value + k.dataset.k).slice(0, 4); show(); });
-      d.querySelector('#cl').onclick = close;
-      d.querySelector('#dpf').onsubmit = (e) => { e.preventDefault(); const t = find(n.value); if (!t) { show(); return; } close(); Calls.start(t); };
-    });
-  }
-
-  // ================================================================== Ring groups (Management › Phones & calls)
-  // Owners and admins (two-step sign-in, Management unlocked) choose who answers each number: a branch's own number and
-  // any group with its own number (Sales 300, Reception 301). Only those chosen ring, never everyone in a branch by
-  // itself: all at once, in order (drag to change it), or rotating; and what happens if nobody answers. Riyeser Link Chat
-  // Office follows the same groups for the desk phones. The database checks every change (ring_group_save).
-  const RG_STRATS = [['all', 'Ring all at once', 'Everyone chosen rings together. The first to answer takes the call.'],
-    ['order', 'Ring in order', 'One at a time, top to bottom. Drag the list to change the order.'],
-    ['rotate', 'Rotate', 'One at a time, starting with the next person on each call, so calls are shared out.']];
-  function openRingGroups(from) {
-    if (!isAdmin()) return;
-    S.rg = { sel: null, draft: null, q: '', phones: S.rg ? S.rg.phones : null, msg: '', back: from || S.nav || 'manage' };
-    const first = groupsToCheck()[0]; if (first && from !== 'list') rgSelect(first.id);
-    setNav('rings');
-  }
-  const rgKey = (m) => (m.user_id ? 'u:' + m.user_id : 'p:' + m.phone_ext);
-  function rgSelect(id) {
-    const g = id === 'new' ? null : (S.groups || []).find((x) => x.id === id); if (id !== 'new' && !g) return;
-    const used = new Set([...S.people.map((p) => p.extension), ...(S.groups || []).map((x) => x.extension), ...(S.branches || []).map((b) => b.extension)].filter(Boolean).map(Number));
-    const free = [300, 400, 500, 600, 700, 800, ...Array.from({ length: 800 }, (_, i) => 100 + i)].find((n) => !used.has(n));
-    S.rg.sel = id; S.rg.err = ''; S.rg.msg = '';
-    S.rg.draft = g ? { ...g, members: g.members.map((m) => ({ ...m })) }
-      : { id: null, branch_id: null, name: '', extension: free || '', strategy: 'all', ring_seconds: 15, timeout_seconds: 30, fallback: 'missed', fallback_group: null, fallback_user: null, members: [] };
-  }
-  function rgPhones() {   // shared desk phones: extensions on Riyeser Link Office that aren't a person in Riyeser Link Chat (Reception 150)
-    const mine = new Set(S.people.map((p) => String(p.extension)));
-    const fromGroups = (S.groups || []).flatMap((g) => g.members.filter((m) => m.phone_ext).map((m) => ({ ext: String(m.phone_ext), name: m.name })));
-    const all = [...(S.rg.phones || []), ...fromGroups].filter((p) => !mine.has(p.ext));
-    return all.filter((p, i) => all.findIndex((q) => q.ext === p.ext) === i).sort((a, b) => a.ext.localeCompare(b.ext));
-  }
-  function rgClash(n, selfId) {
-    const x = Number(n);
-    const p = S.people.find((q) => Number(q.extension) === x); if (p) return p.user_id === S.user.id ? `${x} is your extension.` : `${x} is ${p.display_name}'s extension.`;
-    const g = (S.groups || []).find((q) => Number(q.extension) === x && q.id !== selfId); if (g) return `${x} is already ${g.name}'s number.`;
-    const b = (S.branches || []).find((q) => Number(q.extension) === x && !(S.groups || []).some((q2) => q2.id === selfId && q2.branch_id === q.id)); if (b) return `${x} is ${b.name}'s number.`;
-    const ph = rgPhones().find((q) => Number(q.ext) === x); if (ph) return `${x} is the ${ph.name} desk phone.`;
-    return '';
-  }
-  function rgExtMsg(d) {
-    if (d.branch_id) return '';
-    const v = String(d.extension || '');
-    if (!v) return 'Choose a 3-digit number, 100 to 899.';
-    if (!/^[0-9]{3}$/.test(v) || +v < 100 || +v > 899) return 'Group numbers are 3 digits, 100 to 899, so desk phones can dial them too.';
-    return rgClash(v, d.id);
-  }
-  function ringsHtml() {
-    if (!isAdmin()) return '';
-    if ((needs2step() && !S.mfaOn) || !Mgmt.open()) return manageHtml();
-    if (!S.rg) S.rg = { sel: null, draft: null, q: '', phones: null, msg: '', back: 'manage' };
-    if (!Array.isArray(S.groups)) return card('', `<div id="rgoff"><p><b>Ring groups are on their way.</b> Riyeser is finishing an update so you can choose who answers each branch number. Until then, a branch's number rings everyone in the branch.</p><p class="muted small">If you look after the Riyeser database yourself: run the latest <code>team-chat.sql</code> in the Supabase SQL Editor.</p></div>`);
-    const gs = S.groups; const sel = S.rg.sel; const check = groupsToCheck();
-    const row = (g) => `<button class="rg-row${sel === g.id ? ' on' : ''}" data-rg="${esc(g.id)}" aria-current="${sel === g.id}"><span class="lk-chic sm">${ic(g.branch_id ? 'branch' : 'users')}</span>
-      <span class="rg-rt"><b>${esc(g.name)}</b><small${g.members.length ? '' : ' class="lk-none"'}>${esc(groupWho(g))}</small></span>
-      ${g.needs_review ? '<span class="lk-pill rg-chk">Check</span>' : ''}<span class="lk-ext">${g.extension ? `Ext. ${g.extension}` : ''}</span></button>`;
-    return `<p class="lk-sub">Who answers each number. A branch's number rings only the people and desk phones you choose here, not everyone in the branch.</p>
-      ${check.length ? `<div class="rg-notice" id="rgnotice" role="status">${ic('info')}<span><b>Choose who answers each branch number</b>Riyeser Link Chat now rings only the people you choose. For now, ${check.length === 1 ? `${esc(check[0].name)}'s number rings` : 'each branch\'s number rings'} the people who were in ${check.length === 1 ? 'that branch' : 'the branch'}. Check ${check.length === 1 ? 'it' : 'each one'}, or keep ${check.length === 1 ? 'it' : 'them'} as ${check.length === 1 ? 'it is' : 'they are'}.</span>
-        <span class="rg-nbtns"><button class="btn sm" id="rgkeep">Keep as they are</button></span></div>` : ''}
-      ${S.rg.msg ? `<div class="rg-ok" id="rgok" role="status">${S.rg.msg}</div>` : ''}
-      <div class="rg-wrap${sel ? ' rg-editing' : ''}">
-        <section class="lk-card rg-list" aria-label="Ring groups"><div class="rg-lh"><h3>${ic('branch')} Numbers</h3><button class="btn sm" id="rgnew">${ic('plus')} New group</button></div>
-          <div class="rg-rows">${gs.map(row).join('') || '<p class="muted">No numbers yet. Add a branch, or a group with its own number.</p>'}</div>
-          <p class="muted small rg-lnote">A branch's number comes with the branch (Branches &amp; extensions). New groups get their own number, like Sales 300.</p></section>
-        <section class="lk-card rg-ed" id="rged" aria-label="Edit ring group">${sel && S.rg.draft ? rgEditorHtml(S.rg.draft) : `<div class="rg-empty">${ic('branch')}<b>Choose a number to change who answers it</b><span>Or make a new group with its own number, like Sales or Reception.</span></div>`}</section>
-      </div>`;
-  }
-  function rgChosenHtml(d) {
-    if (!d.members.length) return `<li class="rg-none">Nobody chosen yet — calls to ${d.extension ? esc(String(d.extension)) : 'this number'} go to ${esc(d.fallback === 'group' || d.fallback === 'person' ? fallbackText(d) : 'missed calls')}. Tick people or desk phones below.</li>`;
-    return d.members.map((m, i) => { const k = rgKey(m); const nm = m.user_id ? nameOf(m.user_id) : m.name || `Desk phone ${m.phone_ext}`;
-      const ext = m.user_id ? extOf(m.user_id) : m.phone_ext; const quiet = m.user_id && Presence.quiet(m.user_id);
-      return `<li class="rg-m" draggable="true" data-k="${esc(k)}"><span class="rg-grip" aria-hidden="true" title="Drag to change the order">⋮⋮</span><span class="rg-n" aria-hidden="true">${i + 1}</span>
-        ${m.user_id ? av(m.user_id, nm) : `<span class="lk-chic sm">${ic('desk')}</span>`}
-        <span class="rg-mt"><b>${esc(nm)}</b><small>${[ext ? `Ext. ${esc(String(ext))}` : '', m.user_id ? '' : 'shared desk phone', quiet ? `skipped while ${esc(Presence.text(m.user_id))}` : ''].filter(Boolean).join(' · ')}</small></span>
-        <span class="rg-mb"><button type="button" class="lk-ib" data-up="${esc(k)}" aria-label="Move ${esc(nm)} up"${i ? '' : ' disabled'}>↑</button><button type="button" class="lk-ib" data-down="${esc(k)}" aria-label="Move ${esc(nm)} down"${i < d.members.length - 1 ? '' : ' disabled'}>↓</button>
-        <button type="button" class="lk-ib" data-rm="${esc(k)}" aria-label="Take ${esc(nm)} out">${ic('x')}</button></span></li>`; }).join('');
-  }
-  function rgPicksHtml(d) {
-    const q = S.rg.q.trim().toLowerCase(); const chosen = new Set(d.members.map(rgKey));
-    const hit = (t) => !q || t.toLowerCase().includes(q);
-    const ppl = S.people.filter((p) => hit(`${p.display_name} ${p.extension || ''}`));
-    const phs = rgPhones().filter((p) => hit(`${p.name} ${p.ext} desk phone`));
-    const pick = (k, label, sub, pic) => `<label class="pk rg-pk"><input type="checkbox" data-pick="${esc(k)}"${chosen.has(k) ? ' checked' : ''}>${pic}<span>${label}<small>${sub}</small></span></label>`;
-    return `${ppl.length ? `<span class="rg-ph">People</span>${ppl.map((p) => pick('u:' + p.user_id, esc(p.display_name) + (p.user_id === S.user.id ? ' <small class="rg-you">(You)</small>' : ''), `${p.extension ? `Ext. ${p.extension} · ` : ''}${esc(Presence.text(p.user_id))}`, av(p.user_id, p.display_name))).join('')}` : ''}
-      ${phs.length ? `<span class="rg-ph">Shared desk phones</span>${phs.map((p) => pick('p:' + p.ext, esc(p.name), `Ext. ${esc(p.ext)} · on Riyeser Link Office`, `<span class="lk-chic sm">${ic('desk')}</span>`)).join('')}` : ''}
-      ${!ppl.length && !phs.length ? `<p class="muted small rg-nores">Nobody matches "${esc(S.rg.q)}".</p>` : ''}
-      ${S.rg.phones === null ? '' : !rgPhones().length ? '<p class="muted small rg-nores">Shared desk phones (like Reception) show here once they\'re added on Riyeser Link Office.</p>' : ''}`;
-  }
-  function rgHint(d) {   // in the branch but not chosen (a reminder only: choosing is up to you)
-    if (!d.branch_id) return '';
-    const b = (S.branches || []).find((x) => x.id === d.branch_id); if (!b) return '';
-    const left = b.people.filter((u) => !d.members.some((m) => m.user_id === u));
-    return left.length ? `In ${esc(b.name)} but not chosen: ${left.map((u) => esc(nameOf(u))).join(', ')}. They won't ring for ${esc(String(d.extension || 'this number'))}.` : '';
-  }
-  function rgEditorHtml(d) {
-    const isNew = !d.id; const branch = !!d.branch_id; const others = (S.groups || []).filter((g) => g.id !== d.id);
-    const opt = (v, l, cur, dis) => `<option value="${esc(v)}"${String(cur) === String(v) ? ' selected' : ''}${dis ? ' disabled' : ''}>${l}</option>`;
-    return `<form id="rgf" novalidate><div class="rg-eh"><button type="button" class="lk-ib rg-back" id="rgback" aria-label="All ring groups" title="All ring groups">${ic('back')}</button>
-        <h3>${isNew ? 'New ring group' : esc(d.name)}</h3>${branch ? '<span class="lk-pill">Branch number</span>' : ''}${!isNew && d.extension ? `<span class="lk-ext">Ext. ${d.extension}</span>` : ''}</div>
-      ${branch ? `<p class="muted small rg-bnote">${esc(d.name)}'s own number. Its name and number come with the branch (Branches &amp; extensions); who answers is chosen here.</p>`
-        : `<div class="rg-two"><label class="f"><span>Name</span><input id="rgname" maxlength="60" value="${esc(d.name)}" placeholder="e.g. Sales" autocomplete="off"></label>
-          <label class="f"><span>Number</span><input id="rgext" inputmode="numeric" maxlength="3" value="${esc(String(d.extension || ''))}" placeholder="300" autocomplete="off" aria-describedby="rgxmsg"><small id="rgxmsg" class="rg-xmsg" aria-live="polite">${esc(rgExtMsg(d))}</small></label></div>`}
-      <h4 class="rg-h">Who answers <small id="rgcount">${d.members.length ? `${d.members.length} chosen` : 'nobody yet'}</small></h4>
-      <ol class="rg-chosen${d.strategy === 'all' ? '' : ' rg-ordered'}" id="rgchosen">${rgChosenHtml(d)}</ol>
-      <p class="muted small rg-hint" id="rghint"${rgHint(d) ? '' : ' hidden'}>${rgHint(d)}</p>
-      <div class="rg-add"><input class="lk-find" id="rgq" placeholder="Search people and desk phones" aria-label="Search people and desk phones" value="${esc(S.rg.q)}" autocomplete="off">
-        <div class="rg-picks" id="rgpicks">${rgPicksHtml(d)}</div></div>
-      <h4 class="rg-h">How it rings</h4>
-      <div class="rg-strat" role="radiogroup" aria-label="How it rings">${RG_STRATS.map(([k, l, x]) => `<label class="rg-sc"><input type="radio" name="rgst" value="${k}"${d.strategy === k ? ' checked' : ''}><b>${l}</b><small>${x}</small></label>`).join('')}</div>
-      <label class="rg-inl" id="rgeach"${d.strategy === 'all' ? ' hidden' : ''}>Ring each person for <input type="number" id="rgsec" min="5" max="120" value="${d.ring_seconds}" aria-label="Seconds for each person"> seconds</label>
-      <h4 class="rg-h">If nobody answers</h4>
-      <div class="rg-fb"><label class="rg-inl">After <input type="number" id="rgto" min="5" max="300" value="${d.timeout_seconds}" aria-label="Seconds before the next step"> seconds</label>
-        <select id="rgfb" aria-label="If nobody answers">${opt('missed', 'End as a missed call', d.fallback)}${opt('group', 'Try another group', d.fallback, !others.length)}${opt('person', 'Ring a person', d.fallback)}${opt('voicemail', 'Voicemail (coming soon)', d.fallback, true)}</select>
-        <select id="rgfbg" aria-label="Group to try"${d.fallback === 'group' ? '' : ' hidden'}>${opt('', 'Choose a group…', d.fallback_group || '')}${others.map((g) => opt(g.id, `${esc(g.name)}${g.extension ? ` (${g.extension})` : ''}`, d.fallback_group || '')).join('')}</select>
-        <select id="rgfbu" aria-label="Person to ring"${d.fallback === 'person' ? '' : ' hidden'}>${opt('', 'Choose a person…', d.fallback_user || '')}${S.people.map((p) => opt(p.user_id, `${esc(p.display_name)}${p.extension ? ` (${p.extension})` : ''}`, d.fallback_user || '')).join('')}</select></div>
-      <p class="muted small rg-note">${ic('info')}<span>Skipped automatically: Do not disturb, Busy, At lunch, Unavailable and anyone already on a call. Desk phones follow these groups through Riyeser Link Office; a person's desk phone and Riyeser Link Chat ring together.</span></p>
-      <p class="ferr" id="rgerr" role="alert"${S.rg.err ? '' : ' hidden'}>${esc(S.rg.err || '')}</p>
-      <div class="rg-foot">${!isNew && !branch ? '<button type="button" class="btn rg-del" id="rgdel">Delete group</button>' : ''}<span class="rg-sp"></span><button type="button" class="btn" id="rgcancel">Cancel</button><button class="btn p" id="rgsave">${isNew ? 'Make group' : 'Save'}</button></div></form>`;
-  }
-  function wireRings(el) {
-    const root = el.querySelector('[data-view="rings"]'); if (!root || !S.rg) return;
-    if (S.rg.phones === null) { S.rg.phones = undefined;
-      api.linkStatus(S.team.id).then((st) => { const o = st && st.offices && st.offices[0];
-        S.rg.phones = o ? (o.extensions || []).filter((x) => x.type === 'person').map((x) => ({ ext: String(x.extension), name: x.name })) : [];
-        const pk = document.getElementById('rgpicks'); if (pk && S.rg.draft) pk.innerHTML = rgPicksHtml(S.rg.draft), wirePicks(); }).catch(() => { S.rg.phones = []; }); }
-    const redraw = () => { renderMain(); };
-    root.querySelectorAll('[data-rg]').forEach((b) => b.onclick = () => { rgSelect(b.dataset.rg); redraw(); const e = document.getElementById('rged'); if (e && narrow()) e.scrollIntoView({ block: 'start' }); });
-    const on = (id, fn) => { const b = root.querySelector(id); if (b) b.onclick = fn; };
-    on('#rgnew', () => { rgSelect('new'); redraw(); const n = document.getElementById('rgname'); if (n) n.focus(); });
-    on('#rgkeep', async () => { try { await api.ringGroupsConfirm(S.team.id); S.groups = await api.ringGroups(S.team.id); S.rg.msg = 'Done. Each branch\'s number keeps ringing the people chosen for it now.'; } catch (e) { tell(plainError(e)); } redraw(); });
-    const d = S.rg.draft; if (!d) return;
-    const form = root.querySelector('#rgf'); if (!form) return;
-    const close = () => { S.rg.sel = null; S.rg.draft = null; S.rg.err = ''; redraw(); };
-    on('#rgback', close); on('#rgcancel', close);
-    const drawChosen = () => {
-      const ol = root.querySelector('#rgchosen'); ol.innerHTML = rgChosenHtml(d); ol.classList.toggle('rg-ordered', d.strategy !== 'all');
-      root.querySelector('#rgcount').textContent = d.members.length ? `${d.members.length} chosen` : 'nobody yet';
-      const h = root.querySelector('#rghint'); const t = rgHint(d); h.innerHTML = t; h.hidden = !t; wireChosen();
-    };
-    const find = (k) => d.members.findIndex((m) => rgKey(m) === k);
-    const move = (k, by) => { const i = find(k); const j = i + by; if (i < 0 || j < 0 || j >= d.members.length) return; const [m] = d.members.splice(i, 1); d.members.splice(j, 0, m); drawChosen();
-      const b = root.querySelector(`[data-${by < 0 ? 'up' : 'down'}="${CSS.escape(k)}"]`); if (b && !b.disabled) b.focus(); };
-    function wireChosen() {
-      root.querySelectorAll('[data-up]').forEach((b) => b.onclick = () => move(b.dataset.up, -1));
-      root.querySelectorAll('[data-down]').forEach((b) => b.onclick = () => move(b.dataset.down, 1));
-      root.querySelectorAll('[data-rm]').forEach((b) => b.onclick = () => { const i = find(b.dataset.rm); if (i >= 0) d.members.splice(i, 1); drawChosen(); wirePicksSync(); });
-      let dragK = null;   // drag to change the order
-      root.querySelectorAll('.rg-m').forEach((li) => {
-        li.ondragstart = (e) => { dragK = li.dataset.k; li.classList.add('drag'); try { e.dataTransfer.setData('text/plain', dragK); e.dataTransfer.effectAllowed = 'move'; } catch { /* old browser */ } };
-        li.ondragend = () => { li.classList.remove('drag'); root.querySelectorAll('.rg-m.over').forEach((x) => x.classList.remove('over')); };
-        li.ondragover = (e) => { e.preventDefault(); li.classList.add('over'); };
-        li.ondragleave = () => li.classList.remove('over');
-        li.ondrop = (e) => { e.preventDefault(); const k = dragK || (e.dataTransfer && e.dataTransfer.getData('text/plain')); const i = find(k); const j = find(li.dataset.k);
-          if (i < 0 || j < 0 || i === j) return; const [m] = d.members.splice(i, 1); d.members.splice(j, 0, m); drawChosen(); };
-      });
-    }
-    function wirePicksSync() { root.querySelectorAll('[data-pick]').forEach((c) => { c.checked = find(c.dataset.pick) >= 0; }); }
-    function wirePicks() {
-      root.querySelectorAll('[data-pick]').forEach((c) => c.onchange = () => {
-        const k = c.dataset.pick; const i = find(k);
-        if (c.checked && i < 0) { if (k.startsWith('u:')) d.members.push({ user_id: k.slice(2), name: nameOf(k.slice(2)), extension: extOf(k.slice(2)) });
-          else { const ph = rgPhones().find((p) => p.ext === k.slice(2)); d.members.push({ phone_ext: k.slice(2), name: ph ? ph.name : `Desk phone ${k.slice(2)}`, extension: k.slice(2) }); } }
-        if (!c.checked && i >= 0) d.members.splice(i, 1);
-        drawChosen();
-      });
-    }
-    wireChosen(); wirePicks();
-    const q = root.querySelector('#rgq'); q.oninput = () => { S.rg.q = q.value; root.querySelector('#rgpicks').innerHTML = rgPicksHtml(d); wirePicks(); };
-    root.querySelectorAll('input[name=rgst]').forEach((r) => r.onchange = () => { d.strategy = r.value; root.querySelector('#rgeach').hidden = d.strategy === 'all'; root.querySelector('#rgchosen').classList.toggle('rg-ordered', d.strategy !== 'all'); });
-    const num = (id, k) => { const i = root.querySelector(id); if (i) i.oninput = () => { d[k] = i.value === '' ? '' : Number(i.value); }; };
-    num('#rgsec', 'ring_seconds'); num('#rgto', 'timeout_seconds');
-    const nm = root.querySelector('#rgname'); if (nm) nm.oninput = () => { d.name = nm.value; };
-    const ex = root.querySelector('#rgext'); if (ex) ex.oninput = () => { ex.value = ex.value.replace(/[^0-9]/g, '').slice(0, 3); d.extension = ex.value; const m = rgExtMsg(d); root.querySelector('#rgxmsg').textContent = m; ex.setAttribute('aria-invalid', m ? 'true' : 'false'); };
-    const fb = root.querySelector('#rgfb'); const fg = root.querySelector('#rgfbg'); const fu = root.querySelector('#rgfbu');
-    fb.onchange = () => { d.fallback = fb.value; fg.hidden = d.fallback !== 'group'; fu.hidden = d.fallback !== 'person'; };
-    fg.onchange = () => { d.fallback_group = fg.value || null; }; fu.onchange = () => { d.fallback_user = fu.value || null; };
-    on('#rgdel', async () => {
-      if (!(await ask(`Delete ${d.name} (${d.extension})? Calls to ${d.extension} won't ring anyone after this.`, { yes: 'Delete group', danger: true }))) return;
-      try { await api.ringGroupDelete(S.team.id, d.id); S.groups = await api.ringGroups(S.team.id); S.rg.sel = null; S.rg.draft = null; S.rg.msg = `${esc(d.name)} is deleted.`; } catch (e) { S.rg.err = plainError(e); }
-      redraw();
-    });
-    form.onsubmit = async (e) => {
-      e.preventDefault();
-      const err = (m) => { S.rg.err = m; const p = root.querySelector('#rgerr'); p.textContent = m; p.hidden = false; p.scrollIntoView({ block: 'nearest' }); };
-      if (!d.branch_id) { if (!String(d.name || '').trim()) return err('Give the group a name, e.g. Sales.'); const m = rgExtMsg(d); if (m) return err(m); }
-      if (!(d.ring_seconds >= 5 && d.ring_seconds <= 120)) return err('Ring each person for 5 to 120 seconds.');
-      if (!(d.timeout_seconds >= 5 && d.timeout_seconds <= 300)) return err('Choose 5 to 300 seconds for "If nobody answers".');
-      if (d.fallback === 'group' && !d.fallback_group) return err('Choose the group to try.');
-      if (d.fallback === 'person' && !d.fallback_user) return err('Choose the person to ring.');
-      const btn = root.querySelector('#rgsave'); btn.disabled = true;
-      try {
-        const id = await api.ringGroupSave(S.team.id, d.id, { name: String(d.name || '').trim(), extension: String(d.extension || ''), strategy: d.strategy, ring_seconds: d.ring_seconds,
-          timeout_seconds: d.timeout_seconds, fallback: d.fallback, fallback_group: d.fallback_group, fallback_user: d.fallback_user },
-          d.members.map((m) => (m.user_id ? { user_id: m.user_id } : { phone_ext: String(m.phone_ext), phone_name: m.name || '' })));
-        S.groups = await api.ringGroups(S.team.id);
-        const g = S.groups.find((x) => x.id === id) || S.groups.find((x) => String(x.extension) === String(d.extension));
-        S.rg.sel = null; S.rg.draft = null; S.rg.err = '';
-        S.rg.msg = g ? `${ic('check')}<span>Saved. ${esc(g.name)}${g.extension ? ` (${g.extension})` : ''} ${g.members.length ? `rings ${esc(g.members.map(firstName).join(', '))} · ${esc(STRAT[g.strategy])}` : 'has nobody chosen yet, so calls go to missed'}.</span>` : 'Saved.';
-        redraw();
-      } catch (x) { btn.disabled = false; err(plainError(x)); }
-    };
-  }
 
   // Owners and admins: branches, who's in each, their join codes, and everyone's extension.
   function manageBranches() {
-    const body = () => `<h3>${CALLS_ON ? 'Branches and extensions' : 'Branches'}</h3><p>${CALLS_ON ? 'Each branch has its own join code: staff who ask to join with it go into that branch with the next extension once you approve them.' : 'Each branch has its own code: someone who asks to join with it goes into that branch once you approve them.'}${Array.isArray(S.groups) ? ' Who answers each branch\'s number is chosen in <button type="button" class="linkbtn" id="brrg">Ring groups</button>: being in a branch doesn\'t make someone ring.' : ''}</p>
-      ${S.branches.map((b) => `<details class="brm"><summary><b>${esc(b.name)}</b>${CALLS_ON && b.extension ? ` · ${b.extension}` : ''} <span class="code sm">${esc(b.code || '')}</span></summary>
+    const body = () => `<h3>Branches</h3><p>Each branch has its own code: someone who asks to join with it goes into that branch once you approve them.</p>
+      ${S.branches.map((b) => `<details class="brm"><summary><b>${esc(b.name)}</b> <span class="code sm">${esc(b.code || '')}</span></summary>
         <div class="pick">${S.people.map((p) => `<label class="pk"><input type="checkbox" data-br="${b.id}" value="${p.user_id}"${b.people.includes(p.user_id) ? ' checked' : ''}>${av(p.user_id, p.display_name)}<span>${esc(p.display_name)}</span></label>`).join('')}</div>
         <div class="row2"><button class="btn sm" data-save="${b.id}">Save who's in it</button><button class="btn sm" data-code="${b.id}">New join code</button></div></details>`).join('')}
       <form id="nb" class="row2" style="margin-top:10px"><input name="name" required maxlength="60" placeholder="New branch, e.g. Parramatta branch" class="inl"><button class="btn sm">+ Add branch</button></form>
-      ${CALLS_ON ? `<h4 style="margin:18px 0 6px">Extensions</h4>
-      <div class="exts">${S.people.map((p) => `<label>${av(p.user_id, p.display_name)}<span>${esc(p.display_name)}</span><input type="number" min="10" max="9999" value="${p.extension || ''}" data-ext="${p.user_id}" aria-label="Extension for ${esc(p.display_name)}"></label>`).join('')}</div>
-      <div class="mfoot"><button class="btn" id="cl">Close</button><button class="btn p" id="sx">Save extensions</button></div>` : `<div class="mfoot"><button class="btn" id="cl">Close</button></div>`}`;
+      <div class="mfoot"><button class="btn" id="cl">Close</button></div>`;
     modal(body(), function wire(d, close) {
-      const refresh = async () => { [S.people, S.branches, S.groups] = await Promise.all([api.people(S.team.id), api.branches(S.team.id), api.ringGroups(S.team.id).catch(() => null)]); renderSide();
+      const refresh = async () => { [S.people, S.branches] = await Promise.all([api.people(S.team.id), api.branches(S.team.id)]); renderSide();
         d.querySelector('.mcard').innerHTML = body(); wire(d, close); };
       const run = async (fn) => { try { await fn(); } catch (err) { tell(plainError(err)); } await refresh(); };
       d.querySelector('#cl').onclick = close;
-      const rg = d.querySelector('#brrg'); if (rg) rg.onclick = () => { close(); openRingGroups('manage'); };
       d.querySelectorAll('[data-save]').forEach((b) => b.onclick = () => run(async () => {
         const br = S.branches.find((x) => x.id === b.dataset.save);
         const now = [...d.querySelectorAll(`input[data-br="${br.id}"]:checked`)].map((x) => x.value);
         await api.setBranchPeople(br.id, now.filter((u) => !br.people.includes(u)), br.people.filter((u) => !now.includes(u))); }));
       d.querySelectorAll('[data-code]').forEach((b) => b.onclick = async () => { if (await ask('Make a new join code for this branch? The old one stops working.', { yes: 'Make a new code' })) run(() => api.newBranchCode(b.dataset.code)); });
       d.querySelector('#nb').onsubmit = (e) => { e.preventDefault(); const nm = String(new FormData(e.target).get('name')).trim(); if (nm) run(() => api.createBranch(S.team.id, nm)); };
-      if (d.querySelector('#sx')) d.querySelector('#sx').onclick = () => run(async () => {
-        for (const i of d.querySelectorAll('[data-ext]')) {
-          const p = S.people.find((x) => x.user_id === i.dataset.ext); const v = i.value ? Number(i.value) : null;
-          if ((p.extension || null) !== v) await api.setExtension(S.team.id, p.user_id, v);
-        } });
     });
   }
 
-  // ------------------------------------------------------------------ Phones: Riyeser Link Office (desk phones) for owners and admins
-  // What Riyeser Link Office (the phone system on an office PC) last reported: the address to type into phones, the
-  // extensions and the desk phones, with changes sent to it (it checks every 30 seconds while the PC is on).
-  // SIP passwords stay on the office PC. "Show" makes a one-off key in this browser tab; the office PC sends the
-  // password encrypted to it, so only this tab can read it. It's taken once, within 5 minutes, and is in the history.
-  const PH = {
-    TITLE: 'Desk phones',
-    UPSELL_TEAM: 'Riyeser Link Chat is paused, so desk phones and calls are paused too. Ask the owner to add Riyeser Link Chat on the Riyeser home page (Add to my plan).',
-    UPSELL: `Riyeser Link Chat is paused, so desk phones and calls are paused too. Riyeser Link Chat (chat, calls, desk phones and Riyeser Link Office) comes with Business Suite: ${usd(PRICE_LINK)} a month per business (${PRICE.users_included} users included), with no call charges. Add it on the Riyeser home page: <b>Add to my plan</b>.`,
-    GUIDE: ['Install <b>Riyeser Link Office</b> on a PC at the office that stays on (<b>Riyeser Central → Add a program</b>, or <a href="/downloads.html">riyeser.com → Downloads</a>).', 'Sign in with your Riyeser account.', 'Plug in desk phones.'],
-    SENDING: 'Sending to Riyeser Link Office…', DONE: 'Done', SLOW: 'Riyeser Link Office hasn\'t picked this up yet. It checks every 30 seconds while the office PC is on and connected to the internet.',
-    HELP: [['🔌 Power', 'Many desk phones don\'t come with a power adapter and expect power over the network cable (PoE). Buy the phone\'s power adapter, or a small PoE switch.'],
-      ['🏢 Same office network', 'Desk phones plug into the same office network as the Riyeser Link Office PC. A phone at home or at another site can join too once the Riyeser relay is switched on (Sites and the Riyeser relay, below).'],
-      ['🚫 No emergency calls', 'These phones can only call each other. Keep a mobile or normal phone line for emergency calls (000, 111, 112, 911).'],
-      ['📶 Wi-Fi phones', 'Wi-Fi desk phones work too, once they\'re joined to the office Wi-Fi.']],
-  };
-  const OFFLINE_AFTER = 12 * 60000;   // a heartbeat every 5 minutes, a check for changes every 30 seconds
-  const prettyMac = (m) => String(m || '').toUpperCase().match(/../g)?.join(':') || '';
-  const timeShort = (t) => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }).replace(/\s/g, '').toLowerCase();
-  function officeState(o, now) {
-    const fresh = now - new Date(o.last_seen) < OFFLINE_AFTER;
-    if (!fresh) return ['Offline', 'bad', `Last heard from ${ago(o.last_seen)}. Is the office PC on and connected to the internet?`];
-    if (o.state === 'running') return ['Running', 'ok', ''];
-    if (o.state === 'waiting-licence' || o.state === 'stopping') return ['Waiting for Riyeser Link Chat', 'warn', 'Riyeser Link Office is installed but not switched on, because Riyeser Link Chat isn\'t active for your business.'];
-    if (o.state === 'error') return ['Not running', 'bad', 'Riyeser Link Office couldn\'t start. Open it on the office PC to see why.'];
-    return ['Starting', '', ''];
-  }
-  // A one-off key pair for one "Show": the private half never leaves this tab and can't be exported.
-  async function oneOffKey() {
-    if (!(window.crypto && crypto.subtle)) throw new Error('This browser can\'t show passwords safely. Try Chrome, Edge or Safari.');
-    const kp = await crypto.subtle.generateKey({ name: 'RSA-OAEP', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, false, ['encrypt', 'decrypt']);
-    const j = await crypto.subtle.exportKey('jwk', kp.publicKey);
-    return { kp, jwk: { kty: 'RSA', n: j.n, e: j.e } };
-  }
-  async function openSealed(kp, b64) {
-    const buf = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-    return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'RSA-OAEP' }, kp.privateKey, buf));
-  }
-  // Send one change and follow it: "Sending to Riyeser Link Office…", then "Done" or the reason it didn't work.
-  async function sendCmd(kind, data, show, { wantReveal = false, sending = PH.SENDING } = {}) {
-    const say = (html, cls = '') => { if (show) show(html, cls); };
-    if (needs2step()) { security(); return null; }
-    const o = S.lo && S.lo.office; if (!o) return null;
-    say(`<span class="spin sm"></span> ${esc(sending)}`);
-    let id;
-    try { id = await api.linkCommand(S.team.id, o.office_id, kind, data); } catch (err) { say(esc(plainError(err)), 'bad'); return null; }
-    return followCmd(id, show, { wantReveal });
-  }
-  // Follow a change already sent (by an admin, or by a member for their own extension) until it's done or failed.
-  async function followCmd(id, show, { wantReveal = false, page = 'phonesPage' } = {}) {
-    const say = (html, cls = '') => { if (show) show(html, cls); };
-    const start = Date.now(); let slow = false;
-    for (;;) {
-      await new Promise((r) => setTimeout(r, Date.now() - start < 20000 ? 1500 : 4000));
-      let st; try { st = await api.linkCommandState(id); } catch (err) { say(esc(plainError(err)), 'bad'); return null; }
-      if (st.status === 'done' && wantReveal) { if (st.ready) return { id, st }; say('Riyeser Link Office didn\'t send the password back. Press Show again.', 'bad'); return null; }
-      if (st.status === 'done') { say(PH.DONE, 'ok'); if (page === 'phonesPage') setTimeout(() => refreshPhones(), 600); return { id, st }; }
-      if (st.status === 'failed') { say(esc(st.error || 'That didn\'t work.'), 'bad'); return null; }
-      if (!slow && Date.now() - start > 45000) { slow = true; say(`<span class="spin sm"></span> ${esc(PH.SLOW)}`, 'warn'); }
-      if (Date.now() - start > (wantReveal ? 5 * 60000 : 10 * 60000)) return null;
-      if (!document.body.contains(document.getElementById(page))) return null;
-    }
-  }
+  // ---- a short message at the bottom of the page
   function phMsg(html, cls = '') {
     let el = document.getElementById('phmsg');
     if (!el) { el = document.createElement('div'); el.id = 'phmsg'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
@@ -4903,1882 +2911,17 @@
     clearTimeout(phMsg.t); if (cls === 'ok' || cls === 'bad' || cls === 'warn') phMsg.t = setTimeout(() => { el.hidden = true; }, cls === 'ok' ? 3500 : 9000);
   }
 
-  // ---------- 1.3.1: change or remove the relay PC, and each site's checklist (from its reports) ----------
-  const CHK_T = { pc: 'This PC can be the relay', service: 'Relay service running', address: 'Address reserved in the router', ports: 'Router ports open from the internet',
-    name: 'Web name points here', secure: 'Secure connection', registered: 'Registered with your business', switched: 'Relay switched on', internet: 'Internet',
-    reach: 'Can reach the relay', auth: 'Signed in and allowed', sound: 'Sound can get through', exts: 'Extensions announced', test: 'Test call' };
-  const CHK_I = { ok: '✓', warn: '!', fail: '✗', todo: '·' };
-  function relayManageHtml(R) {
-    const card = (x, i) => {
-      const where = x.off ? '<span class="pl">Off for your business</span>' : i === 0 ? '<span class="pl ok">Main</span>' : `<span class="pl">Backup ${i}</span>`;
-      const seen = x.pending ? (x.replaces ? `Waiting for the new PC (takes over from ${esc(x.replaces)})` : 'Waiting for it to check in') : x.online ? 'Online now' : x.last_seen ? `Last seen ${esc(ago(x.last_seen))}` : 'Never seen';
-      return `<li class="lo-rlycard${x.online ? '' : ' off'}" data-rid="${esc(x.id)}"><div class="lo-rlyhead"><b>${esc(x.region || x.id)}</b>${where}${x.shared ? '<span class="pl">Riyeser\'s</span>' : x.managed ? '<span class="pl">Your PC</span>' : ''}</div>
-        <div class="muted small"><span class="pl ${x.online ? 'ok' : x.pending ? 'warn' : 'bad'}">${seen}</span> · ${esc(x.id)}${x.version ? ` · version ${esc(x.version)}` : ''}${x.dns ? ` · ${esc(x.host)}` : ''}</div>
-        <div class="lo-rlyacts">${!x.off && i > 0 ? `<button class="btn sm" data-rlyact="main" data-rid="${esc(x.id)}">Make it the main relay</button>` : ''}
-          ${x.off ? `<button class="btn sm" data-rlyact="on" data-rid="${esc(x.id)}">Use it again</button>` : `<button class="btn sm" data-rlyact="off" data-rid="${esc(x.id)}">Stop using it</button>`}
-          ${x.managed ? `<button class="btn sm" data-rlymove="${esc(x.id)}">Move to another PC</button><button class="btn sm danger" data-rlyact="remove" data-rid="${esc(x.id)}">Remove</button>` : ''}</div></li>`;
-    };
-    return `<div class="lo-rlyman" id="lorlyman"><div class="lo-dphead"><h4>Your relays</h4><button class="btn p" id="lorlyadd">+ Add or move a relay PC</button></div>
-      <ul class="lo-rlylist">${R.manage.map(card).join('') || '<li class="muted">No relay yet.</li>'}</ul>
-      <p class="muted small">Sites use the main relay and move to the next one by themselves. Removing a lost or broken PC cuts it off: its key stops working within 30 seconds.</p></div>`;
-  }
-  function siteChecksHtml(o, R) {
-    const r = o.relay || {}; const ch = Array.isArray(r.checks) ? r.checks : [];
-    const bad = [...ch.filter((c) => c.s === 'fail'), ...ch.filter((c) => c.s === 'warn')];   // what doesn't work first
-    const sum = !ch.length ? 'No checklist yet (update its Riyeser Link Office to 1.3.1).' : bad.length ? `${bad.length} thing${bad.length === 1 ? ' needs' : 's need'} attention: ${CHK_T[bad[0].k] || bad[0].k}` : 'All good';
-    const relays = (R.relays || []);
-    return `<details class="lo-chksite c-${bad.some((c) => c.s === 'fail') ? 'bad' : bad.length ? 'warn' : 'ok'}" data-office="${esc(o.office_id)}"${S.loui && S.loui.chkOpen === o.office_id ? ' open' : ''}>
-      <summary><b>${esc(o.pc_name || 'Riyeser Link Office')}</b>${r.host ? ' <span class="pl">The relay PC</span>' : ''}<span class="lo-chksum">${esc(sum)}</span></summary>
-      <ol class="lo-rchk">${ch.map((c) => `<li class="c-${esc(c.s)}"><span class="ic" aria-label="${esc(c.s)}">${CHK_I[c.s] || '·'}</span><div><b>${esc(CHK_T[c.k] || c.k)}</b><span>${esc(c.t || '')}</span></div></li>`).join('')}</ol>
-      ${r.test ? `<p class="muted small">Last test call: ${r.test.ok ? `sound both ways · ${esc(r.test.rtt_ms)} ms · ${esc(r.test.loss)}% lost` : 'didn\'t work'}${r.test.at ? ` (${esc(ago(r.test.at))})` : ''}</p>` : ''}
-      ${R.admin ? `<div class="lo-adv"><h5>Advanced checks</h5><div class="lo-advbtns">
-        <button class="btn" data-chk="run_all">Run all checks</button><button class="btn" data-chk="test_call">Test call</button>
-        <label class="lo-advsel"><span class="muted small">One check</span><select data-chkstep>${Object.entries(CHK_T).map(([k, t]) => `<option value="${esc(k)}">${esc(t)}</option>`).join('')}</select></label><button class="btn" data-chk="run_check">Run it</button>
-        ${r.host ? '<button class="btn" data-chk="retry_upnp">Retry automatic port forwarding</button><button class="btn" data-chk="reregister">Re-register the relay</button>' : ''}
-        <button class="btn" data-chk="reset_pass">Reset this site's relay pass</button>
-        ${relays.length > 1 ? `<label class="lo-advsel"><span class="muted small">Use relay</span><select data-chkrelay>${relays.map((x) => `<option value="${esc(x.id)}">${esc(x.region || x.id)}</option>`).join('')}</select></label><button class="btn" data-chk="force_relay">Use it for now</button>` : ''}
-        <button class="btn" data-chk="details">Raw details</button></div><div class="lo-advout" id="advout-${esc(o.office_id)}">${(S.loui && S.loui.advOut && S.loui.advOut[o.office_id]) || ''}</div></div>` : ''}</details>`;
-  }
-  /** A result from a site's Link Office, as a card (never raw HTML from it). */
-  function advResultHtml(kind, res) {
-    const x = res || {};
-    if (x.test) return `<div class="lo-advcard c-${x.test.ok ? 'ok' : 'bad'}"><b>Test call: ${x.test.ok ? 'sound both ways' : 'didn\'t work'}</b><span>${esc(x.test.ok ? `${x.test.rtt_ms} ms round trip · ${x.test.loss}% lost` : x.test.error || '')}</span></div>`;
-    if (x.step) return `<div class="lo-advcard c-${x.step.s === 'ok' ? 'ok' : x.step.s === 'todo' ? '' : 'bad'}"><b>${esc(CHK_T[x.step.k] || x.step.k)}: ${esc({ ok: 'OK', warn: 'needs a look', fail: 'needs attention', todo: 'not yet' }[x.step.s] || x.step.s)}</b><span>${esc(x.step.t || '')}</span></div>`;
-    if (x.summary) return `<div class="lo-advcard c-${x.summary.problems && x.summary.problems.length ? 'bad' : 'ok'}"><b>${esc(x.summary.text)}</b></div>`;
-    if (kind === 'details') return `<div class="lo-advcard c-none"><b>Raw details</b><pre class="lo-raw">${esc(JSON.stringify(x, null, 2))}</pre><button class="btn sm" data-copyraw="1">Copy for support</button></div>`;
-    return `<div class="lo-advcard c-${x.ok === false ? 'bad' : 'ok'}"><b>${x.ok === false ? esc(x.error || 'That didn\'t work.') : 'Done.'}</b></div>`;
-  }
-  async function relayManage(id, action) {
-    const t = S.team; if (needs2step()) return security();
-    const x = ((S.lo.relay || {}).manage || []).find((r) => r.id === id) || { id };
-    const name = x.region || id;
-    const q = { main: `Make ${name} the main relay? Sites move to it for new calls within a minute.`, off: `Stop using ${name} for your business? Sites move to the next relay by themselves.`,
-      on: `Use ${name} again?`, remove: `Remove ${name}? Use this when the PC is replaced, lost or broken. Its key stops working at once, and keys copied from it stop working on the other relays within 30 seconds. Sites move to the next relay by themselves.` }[action];
-    if (!(await ask(q, { yes: action === 'remove' ? 'Remove' : 'Yes', danger: action === 'remove' }))) return;
-    try { S.lo.relay = { ...S.lo.relay, ...(await api.linkRelayManage(t.id, id, action, false)) }; phMsg(action === 'remove' ? `${esc(name)} is removed.` : 'Saved.', 'ok'); }
-    catch (err) {
-      const m = String((err && err.message) || '');
-      if (/^LAST_RELAY:/.test(m) && await ask(m.replace(/^LAST_RELAY:\s*/, ''), { yes: action === 'remove' ? 'Remove and switch the relay off' : 'Stop and switch the relay off', danger: true, title: 'This is your last relay' })) {
-        try { S.lo.relay = { ...S.lo.relay, ...(await api.linkRelayManage(t.id, id, action, true)) }; phMsg('Done. The relay is switched off for your business until another relay PC is set up.', 'warn'); } catch (e2) { phMsg(esc(plainError(e2)), 'bad'); }
-      } else if (!/^LAST_RELAY:/.test(m)) phMsg(esc(plainError(err)), 'bad');
-    }
-    refreshPhones();
-  }
-  /** Add or move a relay PC: a one-time set-up code to type into Riyeser Link Office on the new PC. */
-  function relayCode(replaces) {
-    if (needs2step()) return security();
-    const mine = ((S.lo.relay || {}).manage || []).filter((x) => x.managed);
-    modal(`<h3>Add or move a relay PC</h3><p class="muted">On the new PC: install Riyeser Link Office and open Settings → Connect your branches → This PC as the relay. It needs no web name or DNS: sites find it by itself.</p>
-      <div class="lo-rpform"><label>Where is the new PC<input id="rcregion" maxlength="60" placeholder="e.g. Suva head office"></label>
-      <label>It takes over from<select id="rcrep"><option value="">Nothing: it's an extra relay</option>${mine.map((x) => `<option value="${esc(x.id)}"${x.id === replaces ? ' selected' : ''}>${esc(x.region || x.id)} (${esc(x.id)})</option>`).join('')}</select></label>
-      <details><summary>Advanced: use your own web name</summary><label>Web name<input id="rchost" placeholder="relay.example.com" autocomplete="off"></label><p class="muted small">Only if you want one. The new PC then keeps it pointing at itself (Cloudflare or Namecheap; it asks there).</p></details></div>
-      <div id="rcout"></div><div class="mfoot"><button class="btn" id="cl">Close</button><button class="btn p" id="rcgo">Make a set-up code</button></div>`, (d, close) => {
-      d.querySelector('#cl').onclick = () => { close(); refreshPhones(); };
-      d.querySelector('#rcgo').onclick = async () => {
-        const go = d.querySelector('#rcgo'); go.disabled = true;
-        try {
-          const c = await api.linkRelayEnrollCode(S.team.id, d.querySelector('#rcregion').value.trim(), d.querySelector('#rcrep').value || null, d.querySelector('#rchost').value.trim() || null);
-          d.querySelector('#rcout').innerHTML = `<div class="lo-codebox"><span class="muted small">Set-up code (works once, for 30 minutes)</span><code id="rccode">${esc(c.code)}</code></div>
-            <ol class="lo-steps"><li>On the new PC: Riyeser Link Office → Settings → Connect your branches → This PC as the relay.</li><li>Type this code, then press <b>Set up this PC as the relay</b> and say yes when Windows asks.</li>
-            <li>${c.replaces ? `Once it's running, it takes over from ${esc(c.replaces)} by itself, the old PC is removed, and your sites reconnect to the new one.` : 'Once it\'s running, it shows here and your sites can use it.'}</li></ol>`;
-          go.remove();
-        } catch (err) { d.querySelector('#rcout').innerHTML = `<p class="err">${esc(plainError(err))}</p>`; go.disabled = false; }
-      };
-    });
-  }
-  async function refreshPhones() {
-    if (!document.getElementById('phonesPage')) return;
-    try { S.lo.status = await api.linkStatus(S.team.id); } catch { /* keep what we have */ }
-    if (api.linkRelayStatus && isAdmin()) S.lo.relay = await api.linkRelayStatus(S.team.id).catch(() => S.lo.relay);
-    drawPhones();
-  }
-  async function phonesPage(back) {
-    S.phonesBack = back || S.phonesBack || (S.home ? 'home' : 'chat'); S.view = 'phones';
-    S.lo = { status: undefined, office: null, pick: S.lo && S.lo.pick };
-    if (S.loui) Object.assign(S.loui, { tab: 'overview', cur: null });   // a fresh visit starts on Overview
-    if (!S.homeLic || S.homeLicFor !== S.team.id) { S.homeLicFor = S.team.id; S.homeLic = isAdmin() ? await api.licence(S.team.id).catch(() => null) : null; }
-    try { S.lo.status = await api.linkStatus(S.team.id); } catch (err) { S.lo.error = plainError(err); }
-    if (api.linkRelayStatus && isAdmin()) S.lo.relay = await api.linkRelayStatus(S.team.id).catch(() => null);
-    drawPhones();
-    clearInterval(S.loTimer); S.loTimer = setInterval(() => { if (!document.getElementById('phonesPage')) clearInterval(S.loTimer); else if (!document.hidden && !document.querySelector('.modal') && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#phonesPage') && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))) refreshPhones(); }, 20000);
-  }
-  function drawPhones() {
-    const t = S.team; const st = S.lo.status; const now = st && st.now ? Date.parse(st.now) : Date.now();   // the database's clock, not this device's
-    const lic = S.homeLic && S.homeLic.modules ? S.homeLic.modules.calls : null;
-    const plus = (lic && lic.active) || (st && st.calls) || (!lic && S.features && S.features.calls);
-    const offices = (st && st.offices) || [];
-    const o = offices.find((x) => x.office_id === S.lo.pick) || offices[0] || null;
-    S.lo.office = o;
-    tabIcon(false); document.title = 'Desk phones · Riyeser';
-    $app.className = 'acct home'; const keepY = S.view === 'phones' && document.getElementById('phonesPage') ? window.scrollY : 0;
-    const phones = o ? o.phones : [];
-    const found = phones.filter((p) => !p.assigned && !p.ignored); const desk = phones.filter((p) => p.assigned);
-    const dot = (on) => `<span class="dot ${on ? 'on' : ''}" title="${on ? 'Connected' : 'Not connected'}">${on ? '●' : '○'}</span>`;
-    const phoneLine = (p) => `<span class="lo-ph">${esc([p.vendor, p.model].filter(Boolean).join(' ') || 'Desk phone')} <small class="mono">${esc(prettyMac(p.mac))}</small></span>`;
-    const admin = isAdmin();
-    let body = '';
-    if (!admin) body = '<div class="lo-card"><p>Only the business\'s owner and admins can see and change the desk phones. To set up your own phone, open <b>☎ My phone</b>.</p><button class="btn p" id="phmine">☎ My phone</button></div>';
-    else if (!plus) body = `<div class="lo-card lo-up"><h2>Riyeser Link Chat is paused</h2><p>${isOwner() ? PH.UPSELL : PH.UPSELL_TEAM}</p><p class="muted small">Nothing is deleted: people, phones and extensions are kept.</p></div>`;
-    else if (!o) body = `${setupHtml(setupSteps([], now))}<div class="lo-card"><h2>Set up desk phones</h2><p>Riyeser Link Office is the office phone system: it runs on one PC at the office, and the office's desk phones connect to it and call each other. Nothing has been set up yet.</p>
-        <p>Once it's running, this page shows the address to type into phones, every desk phone and extension, and lets you give phones to people from here.</p>
-        <p><a class="btn" href="/help/link.html#desk-phones">📖 Read the guide: Setting up desk phones</a></p>${st === null ? '<p class="muted small">Riyeser is finishing an update to this page. If Riyeser Link Office is already running, its details show here soon.</p>' : ''}</div>${relayHtml(now)}`;
-    else {
-      const [stText, stCls, stWhy] = officeState(o, now);
-      const addr = (o.addresses || [])[0] || '';
-      // Link Office 1.2.0: the names the PC answers to, what desk phones are given, and its last address change
-      const named = o.phone_server && o.phone_server !== addr ? o.phone_server : '';
-      const moved = (o.address_changes || [])[0];
-      const movedNew = moved && moved.at && now - Date.parse(moved.at) < 7 * 86400000 && moved.to === addr ? moved : null;
-      const shortTo = (a, b) => { const x = String(a).split('.'); const y = String(b).split('.'); return x.length === 4 && y.length === 4 && x.slice(0, 3).join('.') === y.slice(0, 3).join('.') ? `.${y[3]}` : b; };
-      const support = st.support && new Date(st.support.until) > Date.now() ? st.support : null;
-      // Link Office 1.2.3: one control panel. Overview (what needs attention, tiles), Phones (every phone, filters, tick
-      // boxes, a bar for many at once, and a panel on the right for one), Extensions, Help and support.
-      const ui = loUi(); const rowsAll = loRows(o, now);
-      const attn = loAttention(o, now, desk, found, movedNew);
-      const tab = (k, t, badge = '') => `<button role="tab" data-lotab="${k}" aria-selected="${ui.tab === k}" class="${ui.tab === k ? 'on' : ''}">${t}${badge}</button>`;
-      const nOn = desk.filter((p) => p.registered).length; const nOff = rowsAll.filter((r) => r.status === 'Offline').length;
-      const exts = o.extensions || []; const dnd = exts.filter((x) => x.type === 'person' && x.dnd);
-      // 1.3.0: with the Riyeser relay on (or several sites), say which site a desk phone is at; phones at home are listed too
-      const multiSite = offices.length > 1 || !!(S.lo.relay && S.lo.relay.enabled);
-      const siteTag = multiSite ? ` <small class="lo-site">at ${esc(o.pc_name || 'this site')}</small>` : '';
-      const relayDevs = (ext) => (S.lo.relay && S.lo.relay.enabled ? S.lo.relay.devices || [] : []).filter((d) => String(d.extension) === String(ext));
-      const tile = (cls, h, big, p, acts = '') => `<section class="lo-tile ${cls}"><h4>${h}</h4><div class="lo-tbig">${big}</div>${p ? `<p>${p}</p>` : ''}${acts ? `<div class="lo-tacts">${acts}</div>` : ''}</section>`;
-      const num = (n, label, f) => `<button class="lo-num" data-lof="${f}"><b>${n}</b><span>${esc(label)}</span></button>`;
-      body = `${setupHtml(setupSteps(offices, now))}
-      ${offices.length > 1 ? `<label class="lo-pick">Riyeser Link Office on <select id="lopick">${offices.map((x) => `<option value="${esc(x.office_id)}"${x === o ? ' selected' : ''}>${esc(x.pc_name || 'a PC')} · seen ${ago(x.last_seen)}</option>`).join('')}</select></label>` : ''}
-      <div class="lo-shell">
-        <nav class="lo-nav" role="tablist" aria-label="Desk phones">${tab('overview', 'Overview', attn.length ? `<span class="lo-badge${attn.some((a) => a.cls !== 'info') ? ' warn' : ''}">${attn.length}</span>` : '')}${tab('phones', 'Phones', found.length ? `<span class="lo-badge">${found.length}</span>` : '')}${tab('ext', 'Extensions')}${S.lo.relay ? tab('relay', 'Sites &amp; relay', (() => { const n = relaySummary(S.lo.relay, o).problems.length; return n ? `<span class="lo-badge warn">${n}</span>` : ''; })()) : ''}${Array.isArray(S.groups) ? `<button data-lorings="1">Ring groups${groupsToCheck().length ? `<span class="lo-badge warn">${groupsToCheck().length}</span>` : ''}</button>` : ''}${tab('help', 'Help and support')}</nav>
-        <div class="lo-panes">
-        <div data-lopane="overview"${ui.tab === 'overview' ? '' : ' hidden'}>
-      <section class="lo-card lo-top">
-        <div class="lo-addr"><small>Server address to type into phones</small>
-          <div class="lo-big"><code id="loaddr">${esc(addr || '—')}</code><span>port <b id="loport">${esc(o.sip_port || 5060)}</b></span><button class="btn sm" id="locopy">Copy</button></div>
-          ${named ? `<p class="lo-name" id="loname">Desk phones are given the name <code>${esc(named)}</code>, which follows the PC when its address changes.</p>` : ''}
-          ${o.mdns_name || o.router_name ? `<p class="muted small" id="lonames">The PC also answers to ${[o.mdns_name, o.router_name].filter(Boolean).map((n) => `<code>${esc(n)}</code>`).join(' and ')} on the office network (for computers and apps that look up names).</p>` : ''}
-          <p class="muted small">Username: the person's extension. Password: <b>Set up a phone by hand</b> next to them. Yealink, Grandstream, Snom and Polycom desk phones set themselves up once you give them to someone.</p>
-          ${movedNew ? `<div class="lo-moved" id="lomoved" role="status"><b>ℹ️ The office PC's address changed from ${esc(moved.from)} to ${esc(shortTo(moved.from, moved.to))} — phones updated</b> (${esc(ago(moved.at))}). Riyeser Link Office moved by itself and asked the desk phones it set up to pick up the new address. Phones or apps typed in by hand need <code>${esc(named || addr)}</code> typed in.</div>` : ''}
-          ${o.address_stable === false ? `<div class="lo-warn"><b>⚠️ This address isn't stable.</b> The office router has given the Riyeser Link Office PC a new address several times this month, so phones may lose touch. In the router's settings, add a <b>DHCP reservation</b> (also called a "static lease") so it always gives this PC ${esc(addr)}${o.pc_mac ? ` — the PC's MAC address is <code>${esc(o.pc_mac)}</code>` : ''}. Your IT person or internet provider can do this in a few minutes. <a href="/help/link.html#stable-address">How to reserve it, router by router</a></div>`
-            : movedNew ? `<p class="muted small">To stop it changing, reserve the PC's address in your router${o.pc_mac ? ` (MAC address <code>${esc(o.pc_mac)}</code>)` : ''}: <a href="/help/link.html#stable-address">how to, router by router</a>.</p>` : ''}
-        </div>
-        <dl class="lo-kv"><dt>Riyeser Link Office</dt><dd><span class="pl ${stCls}" id="lostate">${esc(stText)}</span>${stWhy ? `<small>${esc(stWhy)}</small>` : ''}</dd>
-          <dt>Last seen</dt><dd id="loseen">${ago(o.last_seen)}</dd><dt>PC</dt><dd>${esc(o.pc_name || '—')}</dd><dt>Version</dt><dd>${esc(o.version || '—')}</dd>
-          <dt>Licence</dt><dd>${o.licence && o.licence.active ? `<span class="pl ok">${esc(o.licence.text || 'On')}</span>` : `<span class="pl bad">${esc((o.licence && o.licence.text) || 'Riyeser Link Chat isn\'t active on this PC')}</span>`}</dd>
-          <dt>Phones</dt><dd>${desk.length} · ${nOn} connected${(o.counts && o.counts.calls_in_progress) ? ` · ${o.counts.calls_in_progress} call${o.counts.calls_in_progress === 1 ? '' : 's'} now` : ''}</dd></dl>
-      </section>
-      <section class="lo-card lo-attn${attn.length ? '' : ' good'}" id="loattn">${attn.length ? `<h2>Needs attention</h2><ul>${attn.map((a) => `<li class="${a.cls}"><i aria-hidden="true"></i><span>${a.html}</span>${a.act ? `<button class="btn sm" data-loact="${a.act}">${esc(a.label)}</button>` : ''}</li>`).join('')}</ul>`
-        : '<b>✓ Nothing needs attention</b> <span class="muted">The office PC and its phones are fine.</span>'}</section>
-      <div class="lo-tiles">
-        ${tile(nOff ? 'warn' : found.length ? 'info' : desk.length ? 'ok' : '', '☎ Phones', `<div class="lo-nums">${num(nOn, 'online', 'Online')}${num(nOff, 'offline', 'Offline')}${num(found.length, 'new', 'New')}</div>`, '',
-          `${found.length ? `<button class="btn p sm" data-loact="givenew">Give out ${found.length} new phone${found.length === 1 ? '' : 's'}</button>` : ''}<button class="btn sm" data-loact="addmany">+ Add several phones</button>`)}
-        ${tile(stCls === 'ok' ? 'ok' : stCls === 'bad' ? 'bad' : 'warn', '🖥 Office PC', `<code>${esc(addr || '—')}</code>`, `${esc(o.pc_name || 'Office PC')} · ${esc(stText)} · seen ${esc(ago(o.last_seen))} · version ${esc(o.version || '—')}`)}
-        ${tile(dnd.length ? 'info' : 'ok', '👥 People', `<div class="lo-nums">${num(exts.filter((x) => x.type === 'person').length, 'extensions', 'ext')}${num(dnd.length, 'do not disturb', 'ext')}${num(exts.filter((x) => x.type === 'group').length, 'ring groups', 'ext')}</div>`, '')}
-        ${tile('ok', '↗ Calls', `<div class="lo-nums">${num((o.counts && o.counts.calls_in_progress) || 0, 'now', 'calls')}${num((o.counts && o.counts.calls_made) || 0, 'answered (kept on the PC)', 'calls')}</div>`, 'Who called whom stays on the office PC, never online.')}
-        ${Array.isArray(S.groups) ? tile(groupsToCheck().length ? 'warn' : S.groups.length ? 'ok' : '', '☏ Ring groups', `<div class="lo-nums"><button class="lo-num" data-lorings="1"><b>${S.groups.length}</b><span>numbers</span></button><button class="lo-num" data-lorings="1"><b>${groupsToCheck().length}</b><span>to check</span></button></div>`,
-          'Who answers each branch and group number (like Sales or Reception).', '<button class="btn sm" data-lorings="1">Manage ring groups</button>') : ''}
-        ${(() => { const rs = relaySummary(S.lo.relay, o); return tile(rs.cls, '🏢 Branches and relay', esc(rs.big), esc(rs.p), rs.tab ? '<button class="btn sm" data-lotab="relay">Sites and the relay</button>' : ''); })()}
-      </div>
-        </div>
-        <div data-lopane="phones"${ui.tab === 'phones' ? '' : ' hidden'}>
-      <div class="lo-dphead"><h3 class="hsec">All phones <small id="locount"></small></h3><span class="lo-dpacts"><button class="btn" id="loaddmany">+ Add several phones</button><button class="btn p" id="loaddphone">+ Add desk phone</button></span></div>
-      ${found.length ? `<div class="lo-found" id="lofoundh"><b>${found.length} new phone${found.length === 1 ? '' : 's'} found</b><span class="muted">Plugged in at the office, not given to anyone yet.</span><button class="btn p sm" data-loact="givenew">Give them out…</button><button class="btn sm" data-lof="New">Show them</button></div>` : ''}
-      <div class="lo-split" id="losplit"><div class="lo-listbox"><div class="lo-filters" id="lofilters"></div><div class="lo-bulk" id="lobulk" hidden></div><div class="lo-tbox" id="lolist"></div></div><aside class="lo-side" id="lopanel" hidden aria-label="Phone details"></aside></div>
-        </div>
-        <div data-lopane="ext"${ui.tab === 'ext' ? '' : ' hidden'}>
-      <div class="lo-dphead"><h3 class="hsec">Extensions <small>Each person's number. Their desk phones and Riyeser Link Chat apps ring together.</small></h3>${Array.isArray(S.groups) ? '<button class="btn" data-lorings="1">Ring groups: who answers each number</button>' : ''}</div>
-      <div class="lo-tw"><table class="lo lo-ext"><thead><tr><th>Ext.</th><th>Person or group</th><th>Desk phones</th><th>App users</th><th>Do not disturb</th><th></th></tr></thead><tbody>
-        ${exts.map((x) => x.type === 'group'
-          ? `<tr class="grp"><td data-l="Ext."><b>${esc(x.extension)}</b></td><td data-l="Group">${esc(x.name)} <small class="muted">ring group · ${x.members || 0} ${x.members === 1 ? 'person' : 'people'}</small></td><td data-l="Desk phones" class="muted">—</td><td data-l="App users" class="muted">—</td><td data-l="Do not disturb" class="muted">—</td><td></td></tr>`
-          : `<tr><td data-l="Ext."><b>${esc(x.extension)}</b></td><td data-l="Person">${esc(x.name)}${x.shared ? ' <small class="muted">shared phone</small>' : ''}</td>
-            <td data-l="Desk phones">${desk.filter((p) => p.extension === x.extension).map((p) => `<div>${dot(p.registered)} ${phoneLine(p)}${siteTag}</div>`).join('')}${relayDevs(x.extension).map((d) => `<div>${dot(d.online)} <span class="lo-ph">${esc(d.label || 'Phone at home')} <small class="lo-site">through the relay</small></span></div>`).join('') || (desk.some((p) => p.extension === x.extension) ? '' : '<span class="muted">None</span>')}</td>
-            <td data-l="App users">${x.app_users ? `${dot(true)} ${x.app_users}` : '<span class="muted">0</span>'}</td>
-            <td data-l="Do not disturb"><label class="sw"><input type="checkbox" data-dnd="${esc(x.extension)}"${x.dnd ? ' checked' : ''} aria-label="Do not disturb for ${esc(x.name)}"><span></span></label></td>
-            <td><button class="btn sm" data-hand="${esc(x.extension)}">Set up a phone by hand</button></td></tr>`).join('')}</tbody></table></div>
-        </div>
-        <div data-lopane="relay"${ui.tab === 'relay' ? '' : ' hidden'}>
-      ${relayHtml(now)}
-        </div>
-        <div data-lopane="help"${ui.tab === 'help' ? '' : ' hidden'}>
-      <section class="lo-card lo-help-us"><h4>🤝 Let Riyeser help</h4>${support
-        ? `<p id="losupport">Riyeser support can see and change your phone set-up until <b>${esc(timeShort(support.until))}</b>. Everything they do is in your 🕘 History.</p><button class="btn" id="losupend">End it now</button>`
-        : `<p id="losupport">Stuck? Give Riyeser support access to your phone set-up for 1 hour. They can do what you can on this page, except see passwords: if a phone needs one, they can ask Riyeser Link Office to make a new password, and only you can see it. Everything they do is in your 🕘 History, and you can end it early.</p><button class="btn" id="losupon">Let Riyeser help</button>`}</section>
-        </div>
-        </div>
-      </div>`;
-    }
-    $app.innerHTML = `<header class="htop"><button class="btn sm" id="phback">← ${backLabel(S.phonesBack)}</button><b class="hbrand-t">Management › ☎ Desk phones</b><span class="hme">${esc(t.name)}</span></header>
-      <main class="hmain lo-wide" id="phonesPage"><h1>${PH.TITLE}</h1><p class="muted lo-sub">Riyeser Link Office: the office phone system for ${esc(t.name)}.</p>
-        ${S.lo.error ? `<div class="err">${esc(S.lo.error)}</div>` : ''}${needs2step() && admin ? '<button class="hnag" id="phmfa">🔐 Turn on <b>two-step sign-in</b> to change the phones. It takes 2 minutes.</button>' : ''}
-        ${body}
-        <h3 class="hsec">Good to know</h3><div class="lo-tips">${PH.HELP.map(([h, x]) => `<div><b>${h}</b><span>${esc(x)}</span></div>`).join('')}</div>
-        <p class="muted small hfoot"><a href="/help/link.html#desk-phones">Help: Setting up desk phones</a> · <a href="/help/link.html#own-desk-phone">Set up your own desk phone</a></p></main>`;
-    window.scrollTo(0, keepY);
-    const on = (sel, fn) => { const el = $app.querySelector(sel); if (el) el.onclick = fn; };
-    on('#phback', () => { clearInterval(S.loTimer); S.view = null; goBack(S.phonesBack); });
-    on('#phmfa', security); on('#phmine', () => myPhonePage(S.phonesBack));
-    on('#locopy', async () => { try { await navigator.clipboard.writeText($app.querySelector('#loaddr').textContent); $app.querySelector('#locopy').textContent = 'Copied'; } catch { /* select it */ } });
-    on('#loaddphone', () => addDeskPhone());
-    const pk = $app.querySelector('#lopick'); if (pk) pk.onchange = () => { S.lo.pick = pk.value; drawPhones(); };
-    on('#losupon', async () => { if (needs2step()) return security();
-      if (!(await ask('Let Riyeser support see and change your phone set-up for the next hour?'))) return;
-      try { await api.linkSupport(t.id, true); phMsg('Riyeser support can help for the next hour.', 'ok'); } catch (err) { phMsg(esc(plainError(err)), 'bad'); } refreshPhones(); });
-    on('#losupend', async () => { try { await api.linkSupport(t.id, false); phMsg('Riyeser support can\'t change your phones any more.', 'ok'); } catch (err) { phMsg(esc(plainError(err)), 'bad'); } refreshPhones(); });
-    $app.querySelectorAll('[data-step]').forEach((b) => b.onclick = () => { const s = b.dataset.step;
-      if (s === 'show') S.loStepsOpen = true; if (s === 'hide') S.loStepsOpen = false; if (s === 'test') setTestTicked(true);
-      if (s === 'add') return addDeskPhone();
-      if (s === 'found') { const h = $app.querySelector('#lofoundh'); if (h) h.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
-      drawPhones(); });
-    $app.querySelectorAll('[data-hand]').forEach((b) => b.onclick = () => byHand(b.dataset.hand));
-    $app.querySelectorAll('[data-wiz]').forEach((b) => b.onclick = () => addDeskPhone(b.dataset.wiz));
-    $app.querySelectorAll('[data-dnd]').forEach((c) => c.onchange = async () => { const r = await sendCmd('set_dnd', { extension: c.dataset.dnd, on: c.checked }, phMsg); if (!r) c.checked = !c.checked; });
-    $app.querySelectorAll('[data-give]').forEach((b) => b.onclick = () => giveTo(b.dataset.give));
-    if (o && plus && admin) wireLoPanel();
-    wireRelay();
-  }
-  // ---------- Sites and the Riyeser relay: other sites on other internet connections, and phones at home ----------
-  // (link_relay_status / link_relay_set / link_relay_revoke / link_relay_device_add in team-chat.sql; design in desktop/RELAY.md)
-  function relayState(o) {
-    const r = o.relay || {};
-    if (o.revoked) return ['Disconnected from the relay', 'bad', 'An owner or admin disconnected this office. Allow it again to reconnect.'];
-    if (r.state === 'connected') return [`${r.backup ? 'Using backup relay' : 'Connected'} · ${r.region || r.relay || ''}${r.rtt_ms != null ? ` · ${r.rtt_ms} ms` : ''}`, 'ok', r.udp === 'blocked' ? 'Calls connect, but there may be no sound: this office\'s firewall blocks UDP to the relay.' : ''];
-    if (r.state === 'refused') return ['Refused by the relay', 'bad', r.error || ''];
-    if (r.state === 'connecting') return ['Not connected', 'warn', r.error ? `Trying again by itself (${r.error}).` : 'Trying again by itself. Calls inside that office work as normal.'];
-    if (!o.version || !/^1\.(?:[3-9]|\d\d)|^[2-9]\./.test(o.version)) return ['Update needed', 'warn', 'Update Riyeser Link Office to 1.3.0 or later (Riyeser Central does it) to connect this site.'];
-    return ['Not connected yet', 'warn', ''];
-  }
-  /** The Overview tile and Needs attention (1.3.0): { cls, big, p, tab, problems: [{ cls, html }] }. o: the office shown. */
-  function relaySummary(R, o) {
-    if (!R) return { cls: 'off', big: 'Not set up', p: 'Phones at your other sites and at home join through the Riyeser relay, once this page has been updated for it. Until then, phones work on the office network.', tab: false, problems: [] };
-    const relays = R.relays || []; const online = relays.filter((x) => x.online);
-    if (!relays.length) return { cls: 'off', big: 'Not set up', p: 'The Riyeser relay isn\'t running yet. Riyeser is setting it up; phones work on the office network until then.', tab: true, problems: [] };
-    if (!R.enabled) return { cls: 'off', big: 'Not set up', p: 'Switch on the Riyeser relay to join your other sites and phones at home into one phone system. Nothing to change on your routers.', tab: true, problems: [] };
-    const offs = R.offices || []; const problems = [];
-    if (!online.length) problems.push({ cls: 'bad', html: '<b>The Riyeser relays aren\'t answering.</b> Calls between sites and to phones at home don\'t connect; calls inside each office work as normal.' });
-    else if (relays[0] && !relays[0].online) problems.push({ cls: 'warn', html: `<b>The main relay (${esc(relays[0].region || relays[0].host)}) isn't answering.</b> Sites use the backup (${esc(online[0].region || online[0].host)}) by themselves.` });
-    const st = offs.map((x) => [x, relayState(x)]);
-    for (const [x, [t, c, why]] of st) if ((c !== 'ok' || why) && online.length) problems.push({ cls: c === 'bad' ? 'bad' : 'warn', html: `<b>${esc(x.pc_name || 'A site')}: ${esc(t)}.</b> ${esc(why || '')}` });
-    const okN = st.filter(([, [, c]]) => c === 'ok').length; const me = offs.find((x) => o && x.office_id === o.office_id);
-    const mine = me && me.relay && me.relay.state === 'connected' ? `${me.relay.backup ? 'Using backup relay' : 'Connected'} · ${me.relay.region || me.relay.relay || ''}${me.relay.rtt_ms != null ? ` · ${me.relay.rtt_ms} ms` : ''}` : '';
-    const devs = (R.devices || []).length;
-    return { cls: problems.some((x) => x.cls === 'bad') ? 'bad' : problems.length ? 'warn' : 'ok', big: `${okN} of ${offs.length} site${offs.length === 1 ? '' : 's'} connected`,
-      p: `${mine ? `${o.pc_name || 'This site'}: ${mine}. ` : ''}Relays: ${relays.map((x, i) => `${x.region || x.host}${i ? ' (backup)' : ' (main)'}`).join(', ')}${devs ? ` · ${devs} phone${devs === 1 ? '' : 's'} at home` : ''}.`, tab: true, problems };
-  }
-  function relayHtml(now) {
-    const R = S.lo.relay; if (!R) return '';
-    const relays = R.relays || []; const online = relays.filter((x) => x.online);
-    const avail = relays.length > 0;
-    const row = (o) => { const [t, c, why] = relayState(o); return `<tr><td data-l="Site"><b>${esc(o.pc_name || 'Riyeser Link Office')}</b>${o.version ? `<small class="muted"> · ${esc(o.version)}</small>` : ''}</td>
-      <td data-l="Relay"><span class="pl ${c}">${esc(t)}</span>${why ? `<small>${esc(why)}</small>` : ''}</td><td data-l="Last seen">${o.last_seen ? ago(o.last_seen) : '—'}</td>
-      <td>${R.admin ? `<button class="btn sm" data-relayoff="${esc(o.office_id)}" data-allow="${o.revoked ? '1' : ''}">${o.revoked ? 'Allow again' : 'Disconnect'}</button>` : ''}</td></tr>`; };
-    const dev = (d) => `<tr><td data-l="Phone"><b>${esc(d.label)}</b><small class="mono"> ${esc(d.username)}</small></td><td data-l="Extension"><b>${esc(d.extension)}</b> ${esc(extName(d.extension) || ((S.people || []).find((p) => String(p.extension) === String(d.extension)) || {}).display_name || '')}</td>
-      <td data-l="Status"><span class="pl ${d.online ? 'ok' : ''}">${d.online ? 'Online' : d.last_seen ? `Last seen ${esc(ago(d.last_seen))}` : 'Not connected yet'}</span></td><td><button class="btn sm" data-relaydev="${esc(d.id)}">Remove</button></td></tr>`;
-    return `<section class="lo-card lo-relay" id="lorelay"><h3>🌐 Sites and the Riyeser relay</h3>
-      <p class="muted">Join your branches into one phone system: a desk phone at one site can dial any extension at another, and phones at home ring like desk phones. Each site keeps its own Riyeser Link Office; nothing changes on your routers. Calls inside each office stay inside it and keep working with no internet.</p>
-      ${avail ? '' : '<p class="lo-warn" id="lorelaynone">The Riyeser relay isn\'t running yet. Riyeser is setting it up; this switches on once it is.</p>'}
-      <label class="lo-relaysw"><span class="sw"><input type="checkbox" id="lorelayon"${R.enabled ? ' checked' : ''}${!avail || !R.admin ? ' disabled' : ''}><span></span></span> <b>Connect our sites through the Riyeser relay</b></label>
-      ${avail ? `<p class="muted small" id="lorelays">Relays: ${relays.map((x, i) => `${esc(x.region || x.host)}${i === 0 ? ' (main)' : ' (backup)'} · ${x.online ? '<span class="pl ok">online</span>' : '<span class="pl bad">offline</span>'}`).join(' → ')}. If the main one stops, sites move to the backup by themselves within seconds.</p>` : ''}
-      ${R.admin && Array.isArray(R.manage) ? relayManageHtml(R) : ''}
-      ${R.enabled ? `<div class="lo-tw"><table class="lo lo-sites"><thead><tr><th>Site</th><th>Relay</th><th>Last seen</th><th></th></tr></thead><tbody>${(R.offices || []).map(row).join('') || '<tr><td colspan="4" class="muted">No Riyeser Link Office has been in touch yet.</td></tr>'}</tbody></table></div>
-        ${(R.offices || []).some((o) => o.relay && Array.isArray(o.relay.checks)) ? `<h4 class="lo-chkh">Each site's checklist</h4><div class="lo-chksites">${(R.offices || []).map((o) => siteChecksHtml(o, R)).join('')}</div>` : ''}
-        <div class="lo-dphead"><h4>Phones at home or at another site</h4><button class="btn p" id="lorelayadd">+ Set up a phone at home or another site</button></div>
-        ${(R.devices || []).length ? `<div class="lo-tw"><table class="lo lo-rdev"><thead><tr><th>Phone</th><th>Extension</th><th>Status</th><th></th></tr></thead><tbody>${R.devices.map(dev).join('')}</tbody></table></div>` : '<p class="muted small">None yet. Any SIP phone or app that can use TLS works (Linphone, Zoiper, most desk phones); it connects straight to the relay.</p>'}` : ''}
-      ${online.length || !avail ? '' : '<p class="lo-warn">The relays aren\'t answering right now. Calls inside each office still work.</p>'}</section>`;
-  }
-  function wireRelay() {
-    const t = S.team; const sw = $app.querySelector('#lorelayon');
-    if (sw) sw.onchange = async () => {
-      if (needs2step()) { sw.checked = !sw.checked; return security(); }
-      if (!sw.checked && !(await ask('Switch the Riyeser relay off? Sites can\'t call each other, and phones at home stop working, until it\'s switched on again. Calls inside each office carry on.'))) { sw.checked = true; return; }
-      try { await api.linkRelaySet(t.id, sw.checked); phMsg(sw.checked ? 'The relay is on. Each Riyeser Link Office connects within 5 minutes (or press Reconnect now in its Settings).' : 'The relay is off.', 'ok'); }
-      catch (err) { phMsg(esc(plainError(err)), 'bad'); }
-      refreshPhones();
-    };
-    $app.querySelectorAll('[data-relayoff]').forEach((b) => b.onclick = async () => {
-      const allow = !!b.dataset.allow;
-      if (!allow && !(await ask('Disconnect this office from the relay? Its phones can still call each other, but not the other sites. Its relay passes stop working within 30 seconds.'))) return;
-      try { await api.linkRelayRevoke(t.id, b.dataset.relayoff, allow); phMsg(allow ? 'Allowed again. It reconnects within 5 minutes.' : 'Disconnected from the relay.', 'ok'); } catch (err) { phMsg(esc(plainError(err)), 'bad'); }
-      refreshPhones();
-    });
-    $app.querySelectorAll('[data-relaydev]').forEach((b) => b.onclick = async () => {
-      if (!(await ask('Remove this phone from the relay? It stops working straight away.'))) return;
-      try { await api.linkRelayDeviceRemove(t.id, b.dataset.relaydev); phMsg('Removed.', 'ok'); } catch (err) { phMsg(esc(plainError(err)), 'bad'); }
-      refreshPhones();
-    });
-    const add = $app.querySelector('#lorelayadd'); if (add) add.onclick = () => relayPhone();
-    // 1.3.1: relays, and each site's checklist with Advanced checks (sent to that site's Link Office; in the history)
-    $app.querySelectorAll('[data-rlyact]').forEach((b) => b.onclick = () => relayManage(b.dataset.rid, b.dataset.rlyact));
-    $app.querySelectorAll('[data-rlymove]').forEach((b) => b.onclick = () => relayCode(b.dataset.rlymove));
-    const radd = $app.querySelector('#lorlyadd'); if (radd) radd.onclick = () => relayCode(null);
-    $app.querySelectorAll('.lo-chksite').forEach((d) => d.addEventListener('toggle', () => { S.loui = S.loui || {}; if (d.open) S.loui.chkOpen = d.dataset.office; else if (S.loui.chkOpen === d.dataset.office) S.loui.chkOpen = null; }));
-    $app.querySelectorAll('[data-chk]').forEach((b) => b.onclick = async () => {
-      if (needs2step()) return security();
-      const box = b.closest('.lo-chksite'); const office = box.dataset.office; const out = box.querySelector('.lo-advout');
-      const action = b.dataset.chk; const data = { action };
-      if (action === 'run_check') data.step = box.querySelector('[data-chkstep]').value;
-      if (action === 'force_relay') data.relay = box.querySelector('[data-chkrelay]').value;
-      const show = (html, cls = '') => { out.innerHTML = `<div class="lo-advcard c-${cls || 'none'}">${html}</div>`; };
-      show(`<span class="spin sm"></span> Asking that site's Riyeser Link Office…`);
-      let id; try { id = await api.linkCommand(t.id, office, 'relay_check', data); } catch (err) { show(esc(plainError(err)), 'bad'); return; }
-      const r = await followCmd(id, show, { page: 'phonesPage' });
-      if (r && r.st) {
-        // kept for this visit, so the page refreshing every 20 seconds doesn't lose it
-        const html = advResultHtml(action, r.st.result); S.loui = S.loui || {}; S.loui.advOut = { ...(S.loui.advOut || {}), [office]: html }; S.loui.advRaw = r.st.result;
-        const now = document.getElementById(`advout-${office}`) || out; now.innerHTML = html;
-      }
-    });
-    $app.querySelectorAll('[data-copyraw]').forEach((b) => b.onclick = () => { if (navigator.clipboard) navigator.clipboard.writeText(JSON.stringify((S.loui || {}).advRaw || {}, null, 2)); phMsg('Copied. Paste it into your message to Riyeser support.', 'ok'); });
-  }
-  /** Lazily load the QR code maker (vendor/qrcode-1.4.4.js, MIT), only when one is needed. */
+  /** Lazily load the QR code maker (vendor/qrcode-1.4.4.js, MIT), only when one is needed (a shop's link code). */
   function qrSvg(text) {
     const make = () => { const q = window.qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); };
     if (window.qrcode) return Promise.resolve(make());
     return new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'vendor/qrcode-1.4.4.js'; sc.onload = () => res(make()); sc.onerror = () => rej(new Error('The QR code couldn\'t be made. Type the details in instead.')); document.head.appendChild(sc); });
   }
-  /** Set up a phone at home (or at a site with no Riyeser Link Office): extension and name, then the details, shown once. */
-  function relayPhone(ext) {
-    const people = (S.people || []).filter((p) => p.extension);
-    modal(`<h3>Set up a phone at home or another site</h3><p class="muted">It connects straight to the Riyeser relay over the internet (TLS), and rings and dials like the person's desk phone.</p>
-      <div class="lo-rpform"><label>Whose phone<select id="rpext">${people.map((p) => `<option value="${esc(p.extension)}"${String(p.extension) === String(ext || '') ? ' selected' : ''}>${esc(p.extension)} ${esc(p.display_name || '')}</option>`).join('')}</select></label>
-      <label>Name it<input id="rplabel" maxlength="40" placeholder="e.g. Home, Mobile, Lautoka desk"></label></div>
-      <div id="rpout"></div><div class="mfoot"><button class="btn" id="cl">Close</button><button class="btn p" id="rpgo">Make the details</button></div>`, (d, close) => {
-      d.querySelector('#cl').onclick = () => { close(); refreshPhones(); };
-      d.querySelector('#rpgo').onclick = async () => {
-        const go = d.querySelector('#rpgo'); go.disabled = true;
-        try {
-          const r = await api.linkRelayDeviceAdd(S.team.id, d.querySelector('#rpext').value, d.querySelector('#rplabel').value.trim());
-          const kv = [['Server (domain)', r.server], ['Port', r.port], ['Transport', 'TLS'], ['Username', r.username], ['Password', r.password], ['Authentication name', r.username]];
-          d.querySelector('#rpout').innerHTML = `<div class="lo-relaydet"><dl class="lo-kv">${kv.map(([k, v]) => `<dt>${esc(k)}</dt><dd><code>${esc(v)}</code></dd>`).join('')}</dl>
-            <p class="lo-warn small"><b>Copy the password now:</b> it's shown only this once. If it's lost, remove the phone and make new details.</p>
-            <div class="lo-qr" id="rpqr"></div><p class="muted small">Linphone (free, iPhone, Android, Windows, Mac): <b>Assistant → Fetch remote configuration → Scan QR code</b>. The code works once, for 15 minutes. Other apps and desk phones: type the details above (choose TLS; for a desk phone, the server's port is ${esc(r.port)}).</p>
-            ${r.self_signed ? '<p class="muted small">This relay uses its own certificate. In the phone, turn off "verify the server\'s certificate" (or ask Riyeser to add one your phone trusts).</p>' : ''}</div>`;
-          go.remove(); d.querySelector('.lo-rpform').hidden = true;
-          if (r.prov_url) qrSvg(r.prov_url).then((svg) => { const q = d.querySelector('#rpqr'); if (q) q.innerHTML = svg; }).catch((e) => { const q = d.querySelector('#rpqr'); if (q) q.textContent = e.message; });
-        } catch (err) { d.querySelector('#rpout').innerHTML = `<p class="err">${esc(plainError(err))}</p>`; go.disabled = false; }
-      };
-    });
-  }
-  // ------------------------------------------------------------------ Link Office 1.2.3: the control panel's Phones list
-  // Every phone in one list (given to someone, new, ignored): search, sort, filters, tick boxes and a bar for many at
-  // once; one phone in the panel on the right. The same as Riyeser Link Office's own screen (desktop/src/renderer/link.js).
-  const LB = () => window.LinkBulk;
-  const loUi = () => { if (!S.loui || S.loui.team !== S.team.id) S.loui = { team: S.team.id, tab: 'overview', q: '', status: 'all', vendor: '', location: '', assigned: '', sort: 'status', dir: 1, sel: new Set(), cur: null }; return S.loui; };
-  const LO_ORDER = ['New', 'Offline', 'Waiting for phone', 'Configuring', 'Online', 'Ignored'];
-  const vkey = (v) => { const t = String(v || '').toLowerCase(); return t.startsWith('poly') ? 'polycom' : t; };
-  function loRows(o, now) {
-    return ((o && o.phones) || []).map((p) => {
-      const [st, cls] = p.assigned ? phoneStatus(p, now) : p.ignored ? ['Ignored', ''] : ['New', 'cfg'];
-      return { p, mac: p.mac, kind: p.assigned ? 'phone' : p.ignored ? 'ignored' : 'new', title: p.name || (p.assigned ? [p.vendor, p.model].filter(Boolean).join(' ') || 'Desk phone' : p.ignored ? 'Ignored phone' : 'New phone'),
-        location: p.location || '', ext: p.assigned ? p.extension : '', person: p.assigned ? extName(p.extension) : '', vendor: p.vendor || '', model: p.model || '', ip: p.ip || '', status: st, cls,
-        seen: p.registered ? new Date(now).toISOString() : (p.last_registered || p.last_seen || null) };
-    });
-  }
-  const versionBelow = (v, want) => { const a = String(v || '0').split('.').map(Number); const b = want.split('.').map(Number); for (let i = 0; i < 3; i++) { if ((a[i] || 0) !== b[i]) return (a[i] || 0) < b[i]; } return false; };
-  function loAttention(o, now, desk, found, movedNew) {
-    const a = []; const [stText, stCls, stWhy] = officeState(o, now);
-    if (stCls === 'bad' || stCls === 'warn') a.push({ cls: stCls === 'bad' ? 'bad' : 'warn', html: `<b>Riyeser Link Office: ${esc(stText)}.</b> ${esc(stWhy || '')}` });
-    if (o.licence && !o.licence.active) a.push({ cls: 'bad', html: 'Riyeser Link Chat isn\'t active on the office PC, so its phones are paused.' });
-    if (found.length) a.push({ cls: 'info', html: `${found.length} new phone${found.length === 1 ? '' : 's'} waiting to be given out.`, act: 'givenew', label: `Give out ${found.length} new phone${found.length === 1 ? '' : 's'}` });
-    const off = desk.filter((p) => phoneStatus(p, now)[0] === 'Offline');
-    if (off.length) a.push({ cls: 'warn', html: `${off.length} phone${off.length === 1 ? '' : 's'} offline: ${esc(off.slice(0, 3).map((p) => p.name || extName(p.extension) || prettyMac(p.mac)).join(', '))}${off.length > 3 ? '…' : ''}.`, act: 'f-Offline', label: 'Show them' });
-    if (o.address_stable === false) a.push({ cls: 'warn', html: 'The office PC\'s address keeps changing, so phones may lose touch.', act: 'stable', label: 'How to fix it' });
-    else if (movedNew) a.push({ cls: 'info', html: `The office PC's address changed to ${esc((o.addresses || [])[0] || '')}. Phones typed in by hand need it typed in.` });
-    const rg = typeof groupsToCheck === 'function' ? groupsToCheck() : [];
-    if (rg.length) a.push({ cls: 'warn', html: `${rg.length} ring group${rg.length === 1 ? '' : 's'} to check: who answers ${esc(rg.slice(0, 3).map((g) => g.name).join(', '))}.`, act: 'rings', label: 'Check ring groups' });
-    for (const p of relaySummary(S.lo.relay, o).problems) a.push({ ...p, act: 'relay', label: 'Sites and the relay' });
-    if (versionBelow(o.version, '1.2.3')) a.push({ cls: 'info', html: `Update Riyeser Link Office on ${esc(o.pc_name || 'the office PC')} (version ${esc(o.version || '?')}) to manage many phones at once and each phone's settings from here. Riyeser Central updates it.` });
-    return a;
-  }
-  function loFiltered() {
-    const ui = loUi(); const st = S.lo.status || {}; const now = st.now ? Date.parse(st.now) : Date.now(); const q = ui.q.trim().toLowerCase();
-    const rows = loRows(S.lo.office, now).filter((r) => (ui.status === 'all' || r.status === ui.status) && (!ui.vendor || r.vendor === ui.vendor) && (!ui.location || (ui.location === '-' ? !r.location : r.location === ui.location))
-      && (!ui.assigned || (ui.assigned === 'yes' ? r.kind === 'phone' : r.kind !== 'phone'))
-      && (!q || [r.title, r.location, r.ext, r.person, r.vendor, r.model, prettyMac(r.mac), r.mac, r.ip, r.status].some((v) => String(v || '').toLowerCase().includes(q))));
-    const key = { name: (r) => r.title.toLowerCase(), ext: (r) => r.ext || '~', person: (r) => (r.person || '~').toLowerCase(), model: (r) => `${r.vendor} ${r.model}`.toLowerCase(), mac: (r) => r.mac,
-      ip: (r) => (r.ip ? r.ip.split('.').map((n) => n.padStart(3, '0')).join('.') : '~'), status: (r) => LO_ORDER.indexOf(r.status), seen: (r) => (r.seen ? -Date.parse(r.seen) : Infinity) }[ui.sort] || ((r) => r.title);
-    const nm = (r) => r.title.toLowerCase();
-    return rows.sort((a, b) => { const x = key(a); const y = key(b); return ((x < y ? -1 : x > y ? 1 : 0) * ui.dir) || (nm(a) < nm(b) ? -1 : nm(a) > nm(b) ? 1 : 0); });
-  }
-  function drawLoFilters() {
-    const box = document.getElementById('lofilters'); if (!box) return;
-    const ui = loUi(); const all = loRows(S.lo.office, Date.now());
-    const vendors = [...new Set(all.map((r) => r.vendor).filter(Boolean))].sort(); const locs = [...new Set(all.map((r) => r.location).filter(Boolean))].sort();
-    const n = (st) => all.filter((r) => r.status === st).length;
-    box.innerHTML = all.length ? `<input type="search" id="loq" placeholder="Search name, extension, person, MAC, IP…" value="${esc(ui.q)}" aria-label="Search phones">
-      <select id="lost" aria-label="Status"><option value="all">All statuses</option>${LO_ORDER.filter((x) => n(x) || ui.status === x).map((x) => `<option value="${esc(x)}"${ui.status === x ? ' selected' : ''}>${esc(x)} (${n(x)})</option>`).join('')}</select>
-      <select id="lovd" aria-label="Maker"><option value="">All makers</option>${vendors.map((v) => `<option${ui.vendor === v ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>
-      <select id="loloc" aria-label="Location"><option value="">All locations</option>${locs.map((v) => `<option${ui.location === v ? ' selected' : ''}>${esc(v)}</option>`).join('')}<option value="-"${ui.location === '-' ? ' selected' : ''}>No location</option></select>
-      <select id="loas" aria-label="Given to someone"><option value="">All phones</option><option value="yes"${ui.assigned === 'yes' ? ' selected' : ''}>Assigned</option><option value="no"${ui.assigned === 'no' ? ' selected' : ''}>Not assigned</option></select>` : '';
-  }
-  function drawLoList() {
-    const box = document.getElementById('lolist'); if (!box) return;
-    const ui = loUi(); const rows = loFiltered(); const all = loRows(S.lo.office, Date.now());
-    const known = new Set(all.map((r) => r.mac)); for (const m of [...ui.sel]) if (!known.has(m)) ui.sel.delete(m);
-    const th = (k, t, cls = '') => `<th class="sort ${cls}" data-sort="${k}" aria-sort="${ui.sort === k ? (ui.dir > 0 ? 'ascending' : 'descending') : 'none'}">${t}${ui.sort === k ? `<span class="arr">${ui.dir > 0 ? '▲' : '▼'}</span>` : ''}</th>`;
-    const allOn = rows.length > 0 && rows.every((r) => ui.sel.has(r.mac));
-    box.innerHTML = !all.length ? '<p class="muted lo-empty">No desk phones yet. Plug one in at the office and it shows up here as <b>New</b>, or add them by MAC address.</p>'
-      : `<table class="lo lo-dp"><thead><tr><th class="ck"><input type="checkbox" id="loall" aria-label="Select all ${rows.length} shown"${allOn ? ' checked' : ''}></th>${th('name', 'Name · location')}${th('ext', 'Ext.')}${th('person', 'Person')}${th('model', 'Model')}${th('mac', 'MAC', 'opt')}${th('ip', 'IP', 'opt')}${th('status', 'Status')}${th('seen', 'Last seen')}<th class="lo-morec"><span class="sr">More</span></th></tr></thead><tbody>
-        ${rows.map((r) => `<tr data-mac="${esc(r.mac)}" class="${ui.sel.has(r.mac) ? 'sel' : ''}${ui.cur === r.mac ? ' cur' : ''}"><td class="ck" data-l=""><input type="checkbox" data-pick="${esc(r.mac)}"${ui.sel.has(r.mac) ? ' checked' : ''} aria-label="Select ${esc(r.title)}"></td>
-          <td data-l="Name"><span class="lo-nm"><span class="lo-ico" aria-hidden="true">☎</span><span><b>${esc(r.title)}</b><small>${esc(r.location || '—')}</small></span></span></td>
-          <td data-l="Extension">${r.ext ? `<b>${esc(r.ext)}</b>` : '<span class="muted">—</span>'}</td><td data-l="Person">${r.person ? `${esc(r.person)}${r.p.shared ? ' <small class="muted">shared</small>' : ''}` : '<span class="muted">—</span>'}</td>
-          <td data-l="Model"><span class="lo-two"><b>${esc(r.vendor || 'Not known')}</b><small>${esc(r.model || '—')}</small></span></td>
-          <td data-l="MAC" class="mono opt">${esc(prettyMac(r.mac))}</td><td data-l="IP" class="mono opt">${esc(r.ip || '—')}</td>
-          <td data-l="Status">${statusPillT(r.status, r.cls)}</td><td data-l="Last seen">${r.seen ? esc(r.p.registered ? 'Now' : ago(r.seen)) : 'Never'}</td>
-          <td class="lo-morec"><button class="btn sm lo-dots" data-more="${esc(r.mac)}" aria-label="Manage ${esc(r.title)}" title="Manage this phone">⋯</button></td></tr>`).join('')
-          || '<tr><td colspan="10" class="lo-empty">No phones match. <button class="linkbtn" data-lof="all">Clear the filters</button></td></tr>'}</tbody></table>`;
-    const c = document.getElementById('locount'); if (c) c.textContent = `${all.length} phone${all.length === 1 ? '' : 's'}${rows.length !== all.length ? ` · ${rows.length} shown` : ''}`;
-    drawLoBulk();
-  }
-  const statusPillT = (t, c) => `<span class="lo-pill ${c}" data-st="${esc(t)}"><i aria-hidden="true"></i>${esc(t)}</span>`;
-  function drawLoBulk() {
-    const bar = document.getElementById('lobulk'); if (!bar) return;
-    const ui = loUi(); const sel = loRows(S.lo.office, Date.now()).filter((r) => ui.sel.has(r.mac));
-    bar.hidden = !sel.length; if (!sel.length) { bar.innerHTML = ''; return; }
-    const n = (k) => sel.filter((r) => r.kind === k).length;
-    const b = (a, t, show = true, cls = '') => (show ? `<button class="btn sm ${cls}" data-bulk="${a}">${t}</button>` : '');
-    bar.innerHTML = `<b>${sel.length} phone${sel.length === 1 ? '' : 's'} selected</b>${b('give', 'Give to…', n('new') + n('ignored') > 0, 'p')}${b('shared', 'Add as shared phones', n('new') + n('ignored') > 0)}${b('location', 'Move location')}
-      ${b('restart', 'Restart', sel.some((r) => r.ip))}${b('resync', 'Re-send settings', sel.some((r) => r.ip && r.kind === 'phone'))}${b('unassign', 'Take back', n('phone') > 0)}
-      ${b('ignore', 'Ignore', n('new') > 0)}${b('unignore', 'Bring back', n('ignored') > 0)}${b('remove', 'Remove', true, 'lo-danger')}<span class="lo-grow"></span><button class="linkbtn" data-bulk="clear">Clear</button>`;
-  }
-  // One phone, in the panel on the right: everything about it, and what can be done to it from here.
-  function drawLoPanel() {
-    const box = document.getElementById('lopanel'); const split = document.getElementById('losplit'); if (!box) return;
-    const ui = loUi(); const st = S.lo.status || {}; const now = st.now ? Date.parse(st.now) : Date.now();
-    const r = loRows(S.lo.office, now).find((x) => x.mac === ui.cur);
-    if (!r) { box.hidden = true; split.classList.remove('open'); ui.cur = null; return; }
-    box.hidden = false; split.classList.add('open');
-    const p = r.p; const c = LB() ? LB().caps(vkey(p.vendor)) : {}; const s = p.settings || {}; const keys = s.lineKeys || [];
-    const opts = (list, cur) => list.map(([v, l]) => `<option value="${esc(v)}"${String(cur) === String(v) ? ' selected' : ''}>${esc(l)}</option>`).join('');
-    const ppl = people();
-    const old = versionBelow((S.lo.office || {}).version, '1.2.3');
-    const settings = r.kind !== 'phone' ? '' : !Object.keys(c).length ? `<h4>Phone settings</h4><p class="lo-hint">${esc(p.vendor || 'This maker')} phones aren't set up by Riyeser Link Office, so their settings are changed on the phone itself.</p>`
-      : `<h4>Phone settings <small>${esc(p.vendor)}</small></h4><form id="lopsf"><div class="lo-two2">
-        ${c.label ? `<label class="f"><span>Name on the line key</span><input name="label" maxlength="20" value="${esc(s.label || '')}" placeholder="${esc(r.person)}"></label>` : ''}
-        ${c.displayName ? `<label class="f"><span>Name shown on calls</span><input name="displayName" maxlength="40" value="${esc(s.displayName || '')}" placeholder="${esc(r.person)}"></label>` : ''}
-        ${c.timezone ? `<label class="f"><span>Time zone</span><select name="timezone"><option value="">Phone's own</option>${opts(['+14', '+13', '+12', '+11', '+10', '+9:30', '+9', '+8', '+5:30', '+0', '-5', '-8'].map((z) => [z, `UTC${z}`]), s.timezone)}</select></label>` : ''}
-        ${c.timeFormat ? `<label class="f"><span>Clock</span><select name="timeFormat"><option value="">Phone's own</option>${opts([['12', '12-hour'], ['24', '24-hour']], s.timeFormat)}</select></label>` : ''}
-        ${c.language ? `<label class="f"><span>Language</span><select name="language"><option value="">Phone's own</option>${opts(LB().LANGS, s.language)}</select></label>` : ''}
-        ${c.ringtone ? `<label class="f"><span>Ringtone</span><select name="ringtone"><option value="">Phone's own</option>${opts(Array.from({ length: c.ringtone }, (_, i) => [i + 1, `Ringtone ${i + 1}`]), s.ringtone)}</select></label>` : ''}
-        ${c.ringVolume ? `<label class="f"><span>Ring volume</span><select name="ringVolume"><option value="">Phone's own</option>${opts(Array.from({ length: 15 }, (_, i) => [i + 1, String(i + 1)]), s.ringVolume)}</select></label>` : ''}
-        ${c.dnd ? `<label class="f"><span>Do not disturb</span><select name="dnd"><option value="">Phone's own</option>${opts([['person', `Follow ${r.person || 'the person'}`], ['off', 'Off']], s.dnd)}</select></label>` : ''}</div>
-        ${c.lineKeys ? `<p class="lo-hint"><b>Speed-dial keys</b> (up to ${c.lineKeys}): an extension or ring group, called with one press. Busy lamps come later.</p><div class="lo-keys">${Array.from({ length: Math.min(c.lineKeys, Math.max(3, keys.length + 1)) }, (_, i) => `<span>Key ${i + (vkey(p.vendor) === 'yealink' ? 2 : 1)}</span><input name="kv${i}" value="${esc((keys[i] || {}).value || '')}" placeholder="e.g. 102" inputmode="numeric" maxlength="8" aria-label="Key ${i + 1} number"><input name="kl${i}" value="${esc((keys[i] || {}).label || '')}" placeholder="Label" maxlength="20" aria-label="Key ${i + 1} label">`).join('')}</div>` : ''}
-        <p class="lo-hint">Changes reach the phone when it next fetches its settings. <b>Save and restart</b> does it now.</p>
-        <div class="lo-row"><button class="btn p sm" name="go" value="restart">Save and restart</button><button class="btn sm" name="go" value="save">Save</button></div></form>`;
-    box.innerHTML = `<div class="lo-sh"><div><h3>${esc(r.title)}</h3><small>${esc(p.vendor || 'Maker not known')} ${esc(p.model || '')} · <span class="mono">${esc(prettyMac(p.mac))}</span></small></div><button class="lo-x" id="lopclose" aria-label="Close">✕</button></div>
-      ${statusPillT(r.status, r.cls)}
-      <dl class="lo-kv lo-pkv">${(S.lo.status && (S.lo.status.offices || []).length > 1) || (S.lo.relay && S.lo.relay.enabled) ? `<dt>Site</dt><dd>${esc((S.lo.office && S.lo.office.pc_name) || 'This site')}</dd>` : ''}${r.kind === 'phone' ? `<dt>Extension</dt><dd><b>${esc(r.ext)}</b> ${esc(r.person)}${p.shared ? ' <small>shared phone</small>' : ''}</dd>` : ''}<dt>Location</dt><dd>${esc(r.location || '—')}</dd>${p.note ? `<dt>Notes</dt><dd>${esc(p.note)}</dd>` : ''}
-        <dt>IP address</dt><dd class="mono">${esc(p.ip || '—')}</dd>${p.firmware ? `<dt>Firmware</dt><dd class="mono">${esc(p.firmware)}</dd>` : ''}${p.registered_since ? `<dt>Connected since</dt><dd>${esc(ago(p.registered_since))}</dd>` : ''}
-        <dt>Last seen</dt><dd>${r.seen ? esc(p.registered ? 'Now' : ago(r.seen)) : 'Never'}</dd>${r.kind === 'phone' ? `<dt>Settings fetched</dt><dd>${p.provisioned_at ? esc(ago(p.provisioned_at)) : 'Not yet'}</dd>` : ''}</dl>
-      ${old ? `<p class="lo-hint lo-old">Restart, Find this phone, Ignore, Remove and phone settings need Riyeser Link Office 1.2.3 on ${esc((S.lo.office || {}).pc_name || 'the office PC')}.</p>` : ''}
-      <h4>Actions</h4><div class="lo-pacts">
-        ${p.ip ? '<button class="btn sm" data-pa="restart">Restart</button>' : ''}${r.kind === 'phone' && p.ip ? '<button class="btn sm" data-pa="resync">Re-send settings</button>' : ''}${r.kind === 'phone' && p.registered ? '<button class="btn sm" data-pa="find">Find this phone</button>' : ''}
-        ${r.kind === 'phone' ? `<button class="btn sm" data-m="view">View setup</button>${r.status !== 'Online' ? '<button class="btn sm" data-m="trouble">Troubleshoot</button>' : ''}<button class="btn sm" data-m="replace">Replace phone</button><button class="btn sm" data-m="adv">Advanced setup (manual SIP)</button><button class="btn sm" data-m="remove">Remove from this person</button>` : ''}
-        ${r.kind === 'new' ? `<button class="btn p sm" data-give="${esc(p.mac)}">Give to…</button><button class="btn sm" data-wiz="${esc(p.mac)}">Name it and add…</button><button class="btn sm" data-pa="ignore">Ignore (not ours)</button>` : ''}
-        ${r.kind === 'ignored' ? '<button class="btn sm" data-pa="unignore">Bring back</button>' : ''}<button class="btn sm lo-danger" data-pa="remove">Remove</button></div>
-      <div id="lopstat" class="lo-stat"></div>
-      ${r.kind === 'phone' ? `<h4>Extension or person</h4><form id="lopmove" class="lo-row"><select name="to" aria-label="Who the phone is for">${ppl.map((x) => `<option value="${esc(x.extension)}"${x.extension === r.ext ? ' selected' : ''}>${esc(x.extension)} · ${esc(x.name)}${x.shared ? ' (shared)' : ''}</option>`).join('')}<option value="+shared">A new shared phone (Reception, Meeting room…)</option></select>
-        <input name="shared" placeholder="Shared phone's name" maxlength="40" hidden aria-label="Shared phone's name"><button class="btn sm">Change</button></form>` : ''}
-      ${r.kind === 'phone' ? `<h4>Name and location</h4><form id="lopname"><div class="lo-two2"><label class="f"><span>Phone name</span><input name="name" maxlength="40" value="${esc(p.name || '')}" placeholder="e.g. Reception"></label>
-        <label class="f"><span>Location</span><select name="branch">${branchOptions(p.location || '')}</select></label></div><label class="f"><span>Notes</span><input name="note" maxlength="60" value="${esc(p.note || '')}" placeholder="e.g. S/N 1234"></label>
-        <div class="lo-row"><button class="btn sm">Save</button></div></form>` : ''}
-      ${settings}
-      ${r.kind === 'phone' ? `<h4>Recent calls</h4><p class="lo-hint">Who called whom stays on the office PC (Riyeser Link Office → Calls), never online.${(S.lo.office.counts || {}).calls_in_progress ? ` Calls in progress now: ${S.lo.office.counts.calls_in_progress}.` : ''}</p>
-        <p class="lo-hint">Do not disturb and the password belong to the person: see <button class="linkbtn" data-lotab="ext">Extensions</button>.</p>` : ''}`;
-  }
-  function loSay(html, cls = '') { const el = document.getElementById('lopstat'); if (el) { el.className = `lo-stat ${cls}`; el.innerHTML = html; } else phMsg(html, cls); }
-  // Send a change for one phone or many; then show the office's own summary ("Gave out 3 phones, 1 skipped: …").
-  async function loSend(kind, data, say = phMsg, sending) {
-    const r = await sendCmd(kind, data, (h, c) => { if (c !== 'ok') say(h, c); }, sending ? { sending } : {});
-    if (r) say(esc((r.st && r.st.result && r.st.result.summary) || PH.DONE), 'ok');
-    return r;
-  }
-  function wireLoPanel() {
-    const page = document.getElementById('phonesPage'); if (!page) return;
-    const ui = loUi();
-    drawLoFilters(); drawLoList(); drawLoPanel();
-    const tabTo = (t) => { ui.tab = t; page.querySelectorAll('[data-lotab]').forEach((b) => { if (b.closest('.lo-nav')) { b.classList.toggle('on', b.dataset.lotab === t); b.setAttribute('aria-selected', b.dataset.lotab === t); } });
-      page.querySelectorAll('[data-lopane]').forEach((x) => { x.hidden = x.dataset.lopane !== t; }); };
-    const filterTo = (st) => { Object.assign(ui, { status: st, q: '', vendor: '', location: '', assigned: '' }); tabTo('phones'); drawLoFilters(); drawLoList(); };
-    page.addEventListener('click', async (e) => {
-      const t = e.target;
-      const tb = t.closest('[data-lotab]'); if (tb) { tabTo(tb.dataset.lotab); return; }
-      if (t.closest('[data-lorings]')) { clearInterval(S.loTimer); S.view = null; S.home = false; openRingGroups('manage'); return; }   // the same Ring groups page as Management
-      const lf = t.closest('[data-lof]'); if (lf) { const f = lf.dataset.lof; if (f === 'ext' || f === 'calls') tabTo('ext'); else filterTo(f); return; }
-      const la = t.closest('[data-loact]');
-      if (la) { const a = la.dataset.loact;
-        if (a === 'givenew') { tabTo('phones'); giveMany((S.lo.office.phones || []).filter((p) => !p.assigned && !p.ignored).map((p) => p.mac)); }
-        if (a === 'addmany') addManyWeb();
-        if (a.startsWith('f-')) filterTo(a.slice(2));
-        if (a === 'stable') location.href = '/help/link.html#stable-address';
-        if (a === 'relay') tabTo('relay');
-        if (a === 'rings') { clearInterval(S.loTimer); S.view = null; S.home = false; openRingGroups('manage'); }
-        return; }
-      const th = t.closest('th[data-sort]'); if (th) { const k = th.dataset.sort; if (ui.sort === k) ui.dir *= -1; else { ui.sort = k; ui.dir = 1; } drawLoList(); return; }
-      const bk = t.closest('[data-bulk]'); if (bk) { loBulk(bk.dataset.bulk); return; }
-      const more = t.closest('[data-more]'); const row = t.closest('tr[data-mac]');
-      if (more || (row && !t.closest('input,button,a,label,select'))) { const m = (more || row).dataset.more || row.dataset.mac; ui.cur = m; drawLoList(); drawLoPanel();
-        if (window.innerWidth < 1100) document.getElementById('lopanel').scrollTop = 0; return; }
-      if (t.closest('#lopclose')) { ui.cur = null; drawLoList(); drawLoPanel(); return; }
-      if (t.closest('#loaddmany')) { addManyWeb(); return; }
-      const pa = t.closest('[data-pa]'); if (pa) { loPhoneAction(pa.dataset.pa); return; }
-      const pm = t.closest('#lopanel [data-m]'); if (pm) { const m = pm.dataset.m; const mac = ui.cur; const p = (S.lo.office.phones || []).find((x) => x.mac === mac);
-        if (m === 'view') viewSetup(mac); if (m === 'trouble') troubleshoot(mac); if (m === 'replace') replacePhone(mac); if (m === 'adv' && p) byHand(p.extension); if (m === 'rename') renamePhone(mac); if (m === 'remove') removePhone(mac); return; }
-      const gv = t.closest('#lopanel [data-give]'); if (gv) { giveTo(gv.dataset.give); return; }
-      const wz = t.closest('#lopanel [data-wiz]'); if (wz) { addDeskPhone(wz.dataset.wiz); return; }
-    });
-    page.addEventListener('input', (e) => { if (e.target.id === 'loq') { ui.q = e.target.value; drawLoList(); } });
-    page.addEventListener('change', (e) => {
-      const t = e.target;
-      if (t.id === 'lost') { ui.status = t.value; drawLoList(); } if (t.id === 'lovd') { ui.vendor = t.value; drawLoList(); } if (t.id === 'loloc') { ui.location = t.value; drawLoList(); } if (t.id === 'loas') { ui.assigned = t.value; drawLoList(); }
-      if (t.id === 'loall') { const rows = loFiltered(); rows.forEach((r) => (t.checked ? ui.sel.add(r.mac) : ui.sel.delete(r.mac))); drawLoList(); }
-      if (t.dataset.pick) { if (t.checked) ui.sel.add(t.dataset.pick); else ui.sel.delete(t.dataset.pick); drawLoList(); }
-      if (t.name === 'to' && t.closest('#lopmove')) { const i = t.closest('#lopmove').querySelector('[name=shared]'); i.hidden = t.value !== '+shared'; if (!i.hidden) i.focus(); }
-    });
-    page.addEventListener('submit', async (e) => {
-      const f = e.target; if (!['lopmove', 'lopname', 'lopsf'].includes(f.id)) return;
-      e.preventDefault(); const v = Object.fromEntries(new FormData(f)); const mac = ui.cur; const btn = f.querySelector('.btn'); if (btn) btn.disabled = true;
-      try {
-        if (f.id === 'lopmove') {
-          if (v.to === '+shared' && !String(v.shared || '').trim()) { loSay('Type a name for the shared phone, like Reception.', 'bad'); return; }
-          await loSend(v.to === '+shared' ? 'phone_action' : 'assign_phone', v.to === '+shared' ? { mac, action: 'move', shared_name: String(v.shared).trim() } : { mac, extension: v.to }, loSay);
-        }
-        if (f.id === 'lopname') await loSend('name_phone', { mac, name: String(v.name || '').trim(), branch: String(v.branch || ''), note: String(v.note || '').trim() }, loSay);
-        if (f.id === 'lopsf') {
-          const keys = []; for (let i = 0; i < 12; i++) if (v[`kv${i}`]) keys.push({ value: v[`kv${i}`], label: v[`kl${i}`] || '' });
-          const settings = Object.fromEntries(Object.entries({ label: v.label, displayName: v.displayName, timezone: v.timezone, timeFormat: v.timeFormat, language: v.language, ringtone: v.ringtone, ringVolume: v.ringVolume, dnd: v.dnd }).filter(([, x]) => x));
-          if (keys.length) settings.lineKeys = keys;
-          const ok = await loSend('phone_settings', { mac, settings }, loSay, 'Saving the phone\'s settings…');
-          if (ok && e.submitter && e.submitter.value === 'restart') await loSend('phone_action', { mac, action: 'restart' }, loSay, 'Asking the phone to restart…');
-        }
-      } finally { if (btn) btn.disabled = false; }
-    });
-  }
-  async function loPhoneAction(a) {
-    const ui = loUi(); const mac = ui.cur; if (!mac) return;
-    if (a === 'remove' && !(await ask('Remove this phone from the list? If it asks for its settings again, it shows up as New.', { yes: 'Remove', danger: true }))) return;
-    const words = { restart: 'Asking the phone to restart…', resync: 'Asking the phone to fetch its settings…', find: 'Ringing the phone for 5 seconds…', ignore: 'Ignoring it…', unignore: 'Bringing it back…', remove: 'Removing it…' };
-    const r = await loSend('phone_action', { mac, action: a }, loSay, words[a]);
-    if (r && a === 'remove') { ui.cur = null; }
-  }
-  async function loBulk(a) {
-    const ui = loUi(); if (a === 'clear') { ui.sel.clear(); drawLoList(); return; }
-    const macs = [...ui.sel]; if (!macs.length) return;
-    if (a === 'give') { giveMany(macs); return; }
-    if (needs2step()) { security(); return; }
-    const n = `${macs.length} phone${macs.length === 1 ? '' : 's'}`;
-    let data = { action: a, macs };
-    if (a === 'location') {
-      const loc = await new Promise((resolve) => modal(`<h3>Move ${n}</h3><p>Their new location (one of your branches).</p><label class="f"><span>Location</span><select id="lomloc">${branchOptions('')}</select></label>
-        <div class="mfoot"><button class="btn" id="cl">Cancel</button><button class="btn p" id="ok">Move</button></div>`, (d, close) => {
-        d.querySelector('#cl').onclick = () => { close(); resolve(null); }; d.querySelector('#ok').onclick = () => { const v = d.querySelector('#lomloc').value; close(); resolve(v); }; }));
-      if (loc == null) return; data.location = loc;
-    }
-    const askFor = { remove: [`Remove ${n}? Phones given to someone stop getting their settings, and all of them leave the list. A removed phone that asks again shows up as New.`, 'Remove', true],
-      unassign: [`Take back ${n}? They stop getting their settings (they keep what they have until reset). To lock them out, also make new passwords for their people.`, 'Take back'],
-      restart: [`Restart ${n}? Calls on them are cut off.`, 'Restart'],
-      shared: [`Add ${n} as shared phones? Each gets its own new extension, named after the phone (or its location), like Reception or Meeting room.`, 'Add as shared'] }[a];
-    if (askFor && !(await ask(askFor[0], { yes: askFor[1], danger: !!askFor[2] }))) return;
-    if (a === 'shared') data.start = firstFreeExt();
-    const r = await loSend('bulk_phones', data, phMsg, `Sending to Riyeser Link Office (${n})…`);
-    if (r && ['remove', 'ignore', 'shared', 'unassign', 'unignore'].includes(a)) ui.sel.clear();
-  }
-  const firstFreeExt = () => (LB() ? LB().nextFree(201, ((S.lo.office || {}).extensions || []).map((x) => x.extension))[0] : '201') || '201';
-  // Give to…: each ticked new phone to a person, or new extensions numbered in order (one change for all of them)
-  function giveMany(macs) {
-    if (needs2step()) return security();
-    const list = (S.lo.office.phones || []).filter((p) => macs.includes(p.mac) && !p.assigned);
-    if (!list.length) { phMsg('Tick new phones to give out.', 'warn'); return; }
-    const opts = `<option value="">Who is it for?</option>${people().map((x) => `<option value="${esc(x.extension)}">${esc(x.extension)} · ${esc(x.name)}</option>`).join('')}`;
-    modal(`<h3>Give ${list.length} phone${list.length === 1 ? '' : 's'} to…</h3>
-      <label class="opt"><input type="radio" name="gm" value="each" checked> Choose a person for each</label>
-      <div class="lo-givelist">${list.map((p) => `<div class="lo-gr"><span><b>${esc(p.name || [p.vendor, p.model].filter(Boolean).join(' ') || 'New phone')}</b> <span class="mono">${esc(prettyMac(p.mac))}</span>${p.ip ? ` <small>· ${esc(p.ip)}</small>` : ''}</span><select data-gto="${esc(p.mac)}" aria-label="Who ${esc(prettyMac(p.mac))} is for">${opts}</select></div>`).join('')}</div>
-      <label class="opt"><input type="radio" name="gm" value="auto"> Give each its own new extension, in order, from <input id="gmstart" value="${esc(firstFreeExt())}" maxlength="3" inputmode="numeric" class="lo-n" aria-label="First extension"> up</label>
-      <p class="muted small">New extensions are named after each phone (its name or location), or "Phone 201".</p><div id="gmstat" class="lo-stat"></div>
-      <div class="mfoot"><button class="btn" id="cl">Cancel</button><button class="btn p" id="gmgo">Give them out</button></div>`, (d, close) => {
-      d.querySelector('#cl').onclick = close;
-      const say = (h, c) => { const el = d.querySelector('#gmstat'); el.className = `lo-stat ${c || ''}`; el.innerHTML = h; };
-      d.querySelector('#gmstart').onfocus = () => { d.querySelector('[name=gm][value=auto]').checked = true; };
-      d.querySelector('#gmgo').onclick = async () => {
-        const auto = d.querySelector('[name=gm]:checked').value === 'auto'; const to = {};
-        d.querySelectorAll('[data-gto]').forEach((x) => { if (x.value) to[x.dataset.gto] = x.value; });
-        if (!auto && !Object.keys(to).length) { say('Choose who each phone is for, or give them new extensions in order.', 'bad'); return; }
-        d.querySelector('#gmgo').disabled = true;
-        const r = await loSend('bulk_phones', auto ? { action: 'give', macs: list.map((p) => p.mac), auto: true, start: d.querySelector('#gmstart').value } : { action: 'give', macs: Object.keys(to), to }, say);
-        if (r) { loUi().sel.clear(); setTimeout(close, 1400); } else d.querySelector('#gmgo').disabled = false;
-      };
-    });
-  }
-  // Add several phones: paste MAC addresses or import a CSV, check every row here, fix it in place, then one change.
-  function addManyWeb() {
-    const o = S.lo.office; if (!o) return; if (needs2step()) return security();
-    if (!LB()) { phMsg('This page needs reloading to add several phones.', 'bad'); return; }
-    const st = { rows: [], mode: 'wait', start: firstFreeExt(), sent: false };
-    const ctx = () => ({ phones: (o.phones || []).filter((p) => p.assigned).map((p) => ({ mac: p.mac, ext: p.extension })), found: (o.phones || []).filter((p) => !p.assigned).map((p) => ({ mac: p.mac, ignored: p.ignored })),
-      people: people().map((x) => ({ ext: x.extension, name: x.name })), used: (o.extensions || []).filter((x) => x.type === 'group').map((x) => x.extension), start: st.start, auto: st.mode === 'auto', shared: st.mode === 'auto' });
-    modal(`<div class="lo-many"><h3>Add several phones</h3>
-      <p class="muted small">Paste MAC addresses, one per line, in any format (001565aabbcc, 00:15:65:AA:BB:CC, 00-15-65-…), or import a CSV with the columns MAC address, model or maker, extension, person (name or email), phone name and location. Only the MAC is needed.</p>
-      <textarea id="amtext" spellcheck="false" placeholder="00:15:65:12:34:56&#10;000B82123457&#10;00-04-F2-AA-BB-CC" aria-label="MAC addresses or CSV"></textarea>
-      <div class="lo-row"><label class="btn sm lo-file">Import a CSV…<input type="file" id="amfile" accept=".csv,.txt,text/csv,text/plain" hidden></label><a class="btn sm" id="amtpl" download="Riyeser desk phones template.csv">Download the CSV template</a><span class="muted small">Checked as you type.</span></div>
-      <div class="lo-opts"><b>Phones with no person or extension:</b><label><input type="radio" name="ammode" value="wait" checked> wait under New</label>
-        <label><input type="radio" name="ammode" value="auto"> each gets a new extension from <input id="amstart" class="lo-n" value="${esc(st.start)}" maxlength="3" inputmode="numeric" aria-label="First extension"> up</label></div>
-      <datalist id="amppl">${people().map((x) => `<option value="${esc(x.name)}">`).join('')}</datalist><datalist id="amloc">${S.branches.map((b) => `<option value="${esc(b.name)}">`).join('')}</datalist>
-      <div id="amprev"></div><div id="amstat" class="lo-stat"></div>
-      <div class="mfoot"><span class="lo-sum" id="amsum" role="status"></span><button class="btn" id="cl">Close</button><button class="btn p" id="amgo" disabled>Add phones</button></div></div>`, (d, close) => {
-      d.querySelector('.mcard').classList.add('lo-bigcard');
-      const tpl = d.querySelector('#amtpl'); tpl.href = URL.createObjectURL(new Blob([LB().csvTemplate()], { type: 'text/csv' }));
-      const say = (h, c) => { const el = d.querySelector('#amstat'); el.className = `lo-stat ${c || ''}`; el.innerHTML = h; };
-      const draw = () => {
-        const pv = LB().preview(st.rows, ctx()); const c = pv.counts;
-        const badge = (r) => (r.state === 'ok' ? '<span class="lo-pill ok">OK</span>' : r.state === 'warn' ? '<span class="lo-pill wait">Check</span>' : r.state === 'skip' ? '<span class="lo-pill">Skip</span>' : '<span class="lo-pill bad">Fix</span>');
-        d.querySelector('#amprev').innerHTML = st.rows.length ? `<div class="lo-tbox"><table class="lo lo-am"><thead><tr><th>#</th><th>MAC address</th><th>Model or maker</th><th>Ext.</th><th>Person</th><th>Phone name</th><th>Location</th><th>Check</th><th></th></tr></thead><tbody>
-          ${pv.rows.map((r, i) => `<tr data-i="${i}"><td class="muted">${i + 1}</td><td><input class="mono" data-f="macText" value="${esc(r.macText)}" aria-label="MAC address, row ${i + 1}"></td>
-            <td><input data-f="model" value="${esc(r.model)}" placeholder="${esc(r.vendorName || 'Not known')}" aria-label="Model or maker, row ${i + 1}"></td><td><input data-f="ext" value="${esc(st.rows[i].ext)}" placeholder="${esc(r.ext || '—')}" maxlength="3" inputmode="numeric" class="lo-n" aria-label="Extension, row ${i + 1}"></td>
-            <td><input data-f="person" value="${esc(st.rows[i].person)}" list="amppl" placeholder="${esc(r.person ? r.person.name : '')}" aria-label="Person, row ${i + 1}"></td><td><input data-f="name" value="${esc(r.name)}" maxlength="40" aria-label="Phone name, row ${i + 1}"></td>
-            <td><input data-f="location" value="${esc(r.location)}" maxlength="60" list="amloc" aria-label="Location, row ${i + 1}"></td>
-            <td class="lo-chk">${badge(r)} ${r.vendorName ? `<b>${esc(r.vendorName)}</b>` : ''}${r.ext ? `${r.vendorName ? ' · ' : ''}ext. <b>${esc(r.ext)}</b>${r.person ? ` (${esc(r.person.name)})` : r.newExt ? ` (new: ${esc(r.extName)})` : ''}` : ''}${r.notes.length ? `<small>${esc(r.notes.join(' · '))}</small>` : ''}</td>
-            <td><button class="btn sm" data-del="${i}" aria-label="Remove row ${i + 1}">✕</button></td></tr>`).join('')}</tbody></table></div>` : '';
-        if (!st.sent) d.querySelector('#amsum').textContent = st.rows.length ? `${c.add} phone${c.add === 1 ? '' : 's'} to add${c.skip ? ` · ${c.skip} skipped (already added or twice in the list)` : ''}${c.error ? ` · ${c.error} to fix` : ''}${c.warn ? ` · ${c.warn} to check` : ''}` : '';
-        const go = d.querySelector('#amgo'); go.disabled = !c.add; go.textContent = c.add ? `Add ${c.add} phone${c.add === 1 ? '' : 's'}` : 'Add phones';
-      };
-      const parse = () => { st.rows = LB().parseInput(d.querySelector('#amtext').value).rows; st.sent = false; draw(); };
-      d.querySelector('#amtext').addEventListener('input', () => { clearTimeout(parse.t); parse.t = setTimeout(parse, 300); });
-      d.querySelector('#amfile').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; if (f.size > 1024 * 1024) { say('That file is too big. Up to 1 MB.', 'bad'); return; } d.querySelector('#amtext').value = await f.text(); parse(); };
-      d.querySelectorAll('[name=ammode]').forEach((r) => { r.onchange = () => { st.mode = d.querySelector('[name=ammode]:checked').value; draw(); }; });
-      d.querySelector('#amstart').oninput = (e) => { st.start = e.target.value.replace(/\D/g, ''); draw(); };
-      d.addEventListener('change', (e) => { const tr = e.target.closest('tr[data-i]'); if (!tr || !e.target.dataset.f) return; st.rows[Number(tr.dataset.i)][e.target.dataset.f] = e.target.value; draw(); });
-      d.addEventListener('click', (e) => { const x = e.target.closest('[data-del]'); if (x) { st.rows.splice(Number(x.dataset.del), 1); draw(); } });
-      d.querySelector('#cl').onclick = () => { close(); refreshPhones(); };
-      d.querySelector('#amgo').onclick = async () => {
-        const pv = LB().preview(st.rows, ctx()); const rows = pv.rows.filter((r) => r.state === 'ok' || r.state === 'warn').map((r) => ({ macText: r.macText, model: r.model, ext: st.rows[pv.rows.indexOf(r)].ext, person: st.rows[pv.rows.indexOf(r)].person, name: r.name, location: r.location }));
-        d.querySelector('#amgo').disabled = true;
-        const r = await loSend('bulk_phones', { action: 'add', rows, auto: st.mode === 'auto', shared: st.mode === 'auto', start: st.start }, say, `Sending ${rows.length} phone${rows.length === 1 ? '' : 's'} to Riyeser Link Office…`);
-        if (!r) { d.querySelector('#amgo').disabled = false; return; }
-        st.sent = true; d.querySelector('#amsum').textContent = (r.st.result && r.st.result.summary) || 'Added.';
-        st.rows = pv.rows.filter((x) => x.state === 'error').map((x) => st.rows[pv.rows.indexOf(x)]); d.querySelector('#amtext').value = ''; draw();
-      };
-      d.querySelector('#amtext').focus(); draw();
-    });
-  }
 
-  // A new phone found: choose who it's for.
-  function giveTo(mac) {
-    const o = S.lo.office; const p = o.phones.find((x) => x.mac === mac);
-    modal(`<h3>Give this phone to…</h3><p>${esc([p.vendor, p.model].filter(Boolean).join(' ') || 'Desk phone')} · <span class="mono">${esc(prettyMac(mac))}</span>${p.ip ? ` · at ${esc(p.ip)}` : ''}</p>
-      <div class="lo-who">${o.extensions.filter((x) => x.type === 'person').map((x) => `<button class="btn" data-to="${esc(x.extension)}"><b>${esc(x.extension)}</b> ${esc(x.name)}</button>`).join('')}</div>
-      <div id="gstat" class="lo-stat"></div><p class="muted small">The phone sets itself up within a minute. If it doesn't, restart it.</p>
-      <div class="mfoot"><button class="btn" id="cl">Close</button></div>`, (d, close) => {
-      d.querySelector('#cl').onclick = close;
-      const say = (h, c) => { d.querySelector('#gstat').className = `lo-stat ${c || ''}`; d.querySelector('#gstat').innerHTML = h; };
-      d.querySelectorAll('[data-to]').forEach((b) => b.onclick = async () => { d.querySelectorAll('[data-to]').forEach((x) => { x.disabled = true; });
-        const r = await sendCmd('assign_phone', { mac, extension: b.dataset.to }, say);
-        if (r) setTimeout(close, 900); else d.querySelectorAll('[data-to]').forEach((x) => { x.disabled = false; }); });
-    });
-  }
-  // Set up a phone by hand: the details to type into any SIP phone or app. The password only on Show.
-  function byHand(ext) {
-    const o = S.lo.office; const x = o.extensions.find((e) => e.extension === ext) || { name: '' };
-    const addr = o.phone_server || (o.addresses || [])[0] || ''; let pw = null; let busyShow = false;
-    modal(`<h3>Set up a phone by hand <small class="lo-h3s">Advanced setup (manual SIP)</small></h3><p><b>${esc(ext)}</b> · ${esc(x.name)}. Type these into the phone's SIP account settings, or into a SIP app such as Linphone or Zoiper.</p>
-      <dl class="lo-sip"><dt>Server address</dt><dd><code>${esc(addr)}</code><button class="btn sm" data-cp="${esc(addr)}">Copy</button></dd>
-        <dt>Port</dt><dd><code>${esc(o.sip_port || 5060)}</code></dd>
-        <dt>Username</dt><dd><code>${esc(ext)}</code><button class="btn sm" data-cp="${esc(ext)}">Copy</button></dd>
-        <dt>Password</dt><dd><code id="pw">••••••••••••••••</code><button class="btn sm" id="show">Show</button><button class="btn sm" id="cppw">Copy</button></dd></dl>
-      <p class="muted small">Authentication name: the same as the username. Transport: UDP. The phone must be on the same office network as ${esc(o.pc_name || 'the Riyeser Link Office PC')}. Showing a password is recorded in your company's 🕘 History.</p>
-      ${menusHtml('hmenus')}
-      <div id="hstat" class="lo-stat"></div>
-      <div class="mfoot"><button class="btn" id="newpw" style="margin-right:auto">Make a new password</button><button class="btn p" id="cl">Done</button></div>`, (d, close) => {
-      const say = (h, c) => { const el = d.querySelector('#hstat'); el.className = `lo-stat ${c || ''}`; el.innerHTML = h; };
-      d.querySelector('#cl').onclick = () => { pw = null; close(); };
-      d.querySelectorAll('[data-cp]').forEach((b) => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.cp); b.textContent = 'Copied'; } catch { /* select it */ } });
-      const show = async () => {
-        if (pw) return pw; if (busyShow) return null; busyShow = true;
-        try {
-          const { kp, jwk } = await oneOffKey();
-          const r = await sendCmd('reveal_password', { extension: ext, key: jwk }, say, { wantReveal: true, sending: 'Asking Riyeser Link Office for the password…' });
-          if (!r) return null;
-          const sealed = await api.linkRevealTake(r.id);
-          if (!sealed) { say('That password was already shown, or 5 minutes have passed. Press Show again.', 'bad'); return null; }
-          pw = await openSealed(kp, sealed);
-          d.querySelector('#pw').textContent = pw; d.querySelector('#show').textContent = 'Hide';
-          say('Shown to you only, on this screen. It isn\'t kept anywhere online.', 'ok');
-          return pw;
-        } catch (err) { say(esc(plainError(err)), 'bad'); return null; } finally { busyShow = false; }
-      };
-      d.querySelector('#show').onclick = async () => {
-        if (pw && d.querySelector('#show').textContent === 'Hide') { d.querySelector('#pw').textContent = '••••••••••••••••'; d.querySelector('#show').textContent = 'Show'; return; }
-        if (pw) { d.querySelector('#pw').textContent = pw; d.querySelector('#show').textContent = 'Hide'; return; }
-        await show(); };
-      d.querySelector('#cppw').onclick = async () => { const v = await show(); if (!v) return; try { await navigator.clipboard.writeText(v); d.querySelector('#cppw').textContent = 'Copied'; } catch { /* shown instead */ } };
-      d.querySelector('#newpw').onclick = async () => {
-        if (!(await ask(`Make a new password for extension ${ext}? Phones using the old one stop working until they get the new one. Desk phones set up by Riyeser Link Office get it when they restart.`))) return;
-        pw = null; d.querySelector('#pw').textContent = '••••••••••••••••'; d.querySelector('#show').textContent = 'Show';
-        const r = await sendCmd('new_password', { extension: ext }, say);
-        if (r) say('New password made. Press <b>Show</b> to see it. Restart desk phones that Riyeser Link Office set up, so they get it.', 'ok');
-      };
-    });
-  }
 
-  // ------------------------------------------------------------------ Desk phones list, Add desk phone, ⋯ menu (Settings → Desk phones)
-  // A desk phone's status: Online (connected now), Configuring (fetched its settings, not connected yet), Offline (was
-  // connected, isn't now), Waiting for phone (given to someone, hasn't asked for its settings yet). The same rules as
-  // Riyeser Link Office's own screen (desktop/src/renderer/link-text.js phoneStatus).
-  function phoneStatus(p, now = Date.now()) {
-    const t = (x) => (x ? Date.parse(x) : 0); const fetched = t(p.provisioned_at); const reg = t(p.last_registered);
-    if (p.registered) return ['Online', 'ok'];
-    if (fetched && fetched > reg && now - fetched < 15 * 60000) return ['Configuring', 'cfg'];
-    if (reg) return ['Offline', 'bad'];
-    if (fetched) return ['Configuring', 'cfg'];
-    return ['Waiting for phone', 'wait'];
-  }
-  const statusPill = (p, now) => { const [t, c] = phoneStatus(p, now); return `<span class="lo-pill ${c}" data-st="${esc(t)}"><i aria-hidden="true"></i>${esc(t)}</span>`; };
-  const phoneLabel = (p) => p.name || [p.vendor, p.model].filter(Boolean).join(' ') || 'Desk phone';
-  const modelLine = (p) => `${esc([p.vendor, p.model].filter(Boolean).join(' ') || 'Desk phone')} · <span class="mono">${esc(prettyMac(p.mac))}</span>`;
-  const checkIn = (p) => (p.registered ? 'Now' : p.last_registered ? ago(p.last_registered) : 'Never');
-  const SVG_PHONE = '<svg class="pic" viewBox="0 0 64 48" aria-hidden="true"><rect x="6" y="14" width="52" height="30" rx="5" fill="#e0f2f7" stroke="#0e7490" stroke-width="2"/><path d="M10 14c0-6 6-10 22-10s22 4 22 10" fill="none" stroke="#0e7490" stroke-width="5" stroke-linecap="round"/><rect x="14" y="19" width="18" height="9" rx="2" fill="#fff" stroke="#0e7490" stroke-width="1.5"/>'
-    + [0, 1, 2].map((r) => [0, 1, 2].map((c) => `<circle cx="${40 + c * 6}" cy="${21 + r * 7}" r="2" fill="#0e7490"/>`).join('')).join('') + '</svg>';
-  const SVG_SOCKET = '<svg class="pic" viewBox="0 0 64 48" aria-hidden="true"><rect x="8" y="6" width="34" height="36" rx="4" fill="#f8fafc" stroke="#64708a" stroke-width="2"/><path d="M17 18h16v12h-4v4h-8v-4h-4z" fill="#fff" stroke="#64708a" stroke-width="2"/><path d="M25 30c0 8 6 12 14 12h20" fill="none" stroke="#1f62f0" stroke-width="4" stroke-linecap="round"/><text x="25" y="15" font-size="6" text-anchor="middle" fill="#64708a" font-family="sans-serif">LAN</text></svg>';
-  // Where to type the details on common desk phones. Menus differ by model, so this stays general.
-  const PHONE_MENUS = [
-    ['Yealink', 'Type the phone\'s IP address into a web browser (press <b>OK</b> on the phone to see it). Sign in, then go to <b>Account → Register</b>. Turn <b>Line Active</b> on and fill in <b>Register Name</b> and <b>User Name</b> (your extension), <b>Password</b>, and <b>Server Host</b> (the server address) with port 5060.'],
-    ['Grandstream', 'Type the phone\'s IP address into a web browser (it\'s in the phone\'s <b>Status</b> menu). Sign in, then go to <b>Account → Account 1 → General Settings</b>. Set <b>Account Active</b> to Yes, then fill in <b>SIP Server</b>, <b>SIP User ID</b> and <b>Authenticate ID</b> (your extension) and <b>Authenticate Password</b>.'],
-    ['Snom', 'Type the phone\'s IP address into a web browser (it\'s under the phone\'s settings or info menu). Go to <b>Identity 1 → Login</b>, then fill in <b>Account</b> (your extension), <b>Password</b> and <b>Registrar</b> (the server address).'],
-    ['Polycom / Poly', 'Type the phone\'s IP address into a web browser, starting with https:// (it\'s under <b>Settings → Status → Network</b> on the phone). Sign in as Admin, then go to <b>Settings → Lines → Line 1</b>. Fill in <b>Address</b>, <b>Auth User ID</b> (your extension), <b>Password</b>, and <b>Server 1 Address</b> with port 5060.'],
-  ];
-  const menusHtml = (id) => `<details class="lo-menus" id="${id}"><summary>Where do I type these on my phone?</summary>
-    <p class="muted small">Every phone has a settings web page at its own IP address. There, the place for these details is usually called <b>Account</b> or <b>Line</b>, then <b>Register</b>. Menus differ by model, so check the phone's manual if yours looks different.</p>
-    <dl>${PHONE_MENUS.map(([m, t]) => `<dt>${m}</dt><dd>${t}</dd>`).join('')}</dl></details>`;
-  // The office PC's checklist when a phone won't connect.
-  function troubleHtml(p, o, now) {
-    const fresh = o && now - Date.parse(o.last_seen) < OFFLINE_AFTER;
-    return `<div class="lo-trouble"><h4>🛠 Troubleshoot</h4><ol class="lo-check">
-      <li><b>Power.</b> Is the phone's screen on? Many desk phones need power over the network cable (PoE) or their own power adapter.</li>
-      <li><b>Network cable in the LAN port.</b> Plug the cable from the wall (or the network switch) into the phone's <b>LAN</b> port, not its <b>PC</b> port.</li>
-      <li><b>Same office network.</b> The phone must be on the same office network as the Riyeser Link Office PC${o && o.pc_name ? ` (${esc(o.pc_name)})` : ''}. A phone at home or at another site can connect too, once your owner or admin has switched on the Riyeser relay (Phones → Sites and the Riyeser relay).</li>
-      <li><b>The office PC is on and online.</b> ${o ? `Riyeser Link Office last reported <b>${ago(o.last_seen)}</b>${fresh ? '.' : '. Check the PC is on, awake and connected to the internet.'}` : 'Riyeser Link Office hasn\'t reported in yet.'}</li>
-      <li><b>Restart the phone.</b> Unplug its power (or the network cable, for PoE) for 10 seconds, then plug it back in.</li></ol>
-      ${p ? `<p class="small muted">Last check-in: <b>${esc(checkIn(p))}</b> · Last settings fetch: <b>${p.provisioned_at ? esc(ago(p.provisioned_at)) : 'never'}</b></p>` : ''}
-      <button class="btn" data-report="${p ? esc(p.mac) : ''}">🛠 Report a phone issue</button></div>`;
-  }
-  // "Report a phone issue": the Get help form, filled in with the phone's details.
-  function reportPhone(p, ext, extra = '') {
-    const [st] = p ? phoneStatus(p) : ['No desk phone'];
-    const lines = [p ? `Phone: ${[p.vendor, p.model].filter(Boolean).join(' ') || 'Desk phone'}${p.name ? ` (${p.name})` : ''}` : 'Phone: none yet',
-      p ? `MAC: ${prettyMac(p.mac)}` : '', p ? `Connected: ${p.registered ? 'yes' : 'no'} (${st}, last check-in ${checkIn(p)})` : '', extra, '', 'What\'s happening: '].filter((x, i) => x || i > 3);
-    getHelp(S.team.id, { topic: 'program', subject: `Phone problem: extension ${ext || '?'}`, message: lines.join('\n') });
-  }
-  const testKey = () => `riyeser.link.testcall.${S.team.id}`;
-  const testTicked = () => { try { return localStorage.getItem(testKey()) === '1'; } catch { return false; } };
-  const setTestTicked = (v) => { try { if (v) localStorage.setItem(testKey(), '1'); else localStorage.removeItem(testKey()); } catch { /* private mode */ } };
-  // "Set up your office phones": 5 steps that tick themselves off from what Riyeser Link Office reports.
-  function setupSteps(offices, now) {
-    const phones = offices.flatMap((x) => x.phones || []); const last = offices[0];
-    const fresh = offices.some((x) => now - Date.parse(x.last_seen) < 10 * 60000);
-    const called = offices.some((x) => x.counts && ((x.counts.calls_made || 0) > 0 || (x.counts.calls_in_progress || 0) > 0));
-    return [
-      { t: 'Install Riyeser Link Office on a PC at the office that stays on.', s: 'Get it from <b>Riyeser Central → Add a program</b>, or from <a href="/downloads.html">riyeser.com → Downloads</a>.', done: offices.length > 0, act: '<a class="btn sm" href="/help/link.html#desk-phones">How to install</a>' },
-      { t: 'Sign in on that PC.', s: last && !fresh ? `Riyeser Link Office last reported ${ago(last.last_seen)}. Is the PC on, and signed in to your Riyeser account?` : 'Open Riyeser Link Office and sign in with your Riyeser account. It brings in your people and extensions.', done: fresh },
-      { t: 'Plug in your desk phones.', s: 'Into a network socket at the office, and into power.', done: phones.length > 0, act: offices.length ? '<button class="btn sm" data-step="add">+ Add desk phone</button>' : '' },
-      { t: 'Give each phone to a person.', s: 'New phones show up below. Choose who each one is for.', done: phones.length > 0 && phones.every((p) => p.assigned), act: phones.some((p) => !p.assigned) ? '<button class="btn sm" data-step="found">New phones found</button>' : '' },
-      { t: 'Make a test call.', s: 'Pick up a desk phone and dial another extension.', done: called || testTicked(), act: offices.length ? '<button class="btn sm" data-step="test">Done</button>' : '' },
-    ];
-  }
-  function setupHtml(steps) {
-    const n = steps.filter((x) => x.done).length;
-    if (n === steps.length && !S.loStepsOpen) return '<div class="lo-setdone" id="losetup"><b>✓ Office phones are set up</b> · <button class="linkbtn" data-step="show">Show the steps</button></div>';
-    return `<section class="lo-card lo-setup" id="losetup"><div class="lo-sethead"><h2>Set up your office phones</h2><span class="muted small">${n} of ${steps.length} done</span></div>
-      <ol class="lo-tick">${steps.map((x, i) => `<li class="${x.done ? 'done' : ''}"><span class="tk" aria-hidden="true">${x.done ? '✓' : i + 1}</span><div><b>${x.t}</b><small>${x.s}</small></div>${!x.done && x.act ? x.act : ''}</li>`).join('')}</ol>
-      ${n === steps.length ? '<button class="linkbtn" data-step="hide">Hide the steps</button>' : ''}</section>`;
-  }
-  // The new phone's progress, live: Waiting for phone → Configuring → Online (checks every few seconds).
-  function liveStatus(box, mac, onOnline) {
-    const stages = ['Waiting for phone', 'Configuring', 'Online'];
-    const draw = () => {
-      const st = S.lo.status || {}; const now = st.now ? Date.parse(st.now) : Date.now();
-      const p = ((S.lo.office || {}).phones || []).find((x) => x.mac === mac);
-      const [t] = p ? phoneStatus(p, now) : ['Waiting for phone']; const cur = t === 'Offline' ? 0 : stages.indexOf(t);
-      box.innerHTML = `<div class="lo-live" data-st="${esc(t)}">${stages.map((s, i) => `<span class="${i < cur ? 'past' : i === cur ? 'now' : ''}">${i < cur ? '✓ ' : ''}${s}</span>`).join('<i aria-hidden="true">→</i>')}</div>`;
-      if (t === 'Online' && onOnline) { const f = onOnline; onOnline = null; f(); }
-      return t;
-    };
-    draw();
-    const tick = async () => {
-      if (!document.body.contains(box)) return;
-      try { S.lo.status = await api.linkStatus(S.team.id); const offs = (S.lo.status && S.lo.status.offices) || [];
-        S.lo.office = offs.find((x) => S.lo.office && x.office_id === S.lo.office.office_id) || offs[0] || S.lo.office; } catch { /* try again */ }
-      if (draw() !== 'Online') setTimeout(tick, 4000);
-    };
-    setTimeout(tick, 2500);
-  }
-  const people = () => ((S.lo.office || {}).extensions || []).filter((x) => x.type === 'person');
-  const extName = (ext) => (((S.lo.office || {}).extensions || []).find((x) => x.extension === ext) || {}).name || '';
-  const branchOptions = (cur) => `<option value="">No location</option>${S.branches.map((b) => `<option${b.name === cur ? ' selected' : ''}>${esc(b.name)}</option>`).join('')}`;
-  // Add desk phone: name → location → extension → identify the handset → plug it in (live status) → test call.
-  function addDeskPhone(preMac) {
-    const o = S.lo.office; if (!o) return; if (needs2step()) return security();
-    const w = { step: 1, name: '', branch: '', ext: '', pick: preMac || '', mac: '', vendor: '', sn: '' };
-    const found = () => (S.lo.office.phones || []).filter((p) => !p.assigned);
-    modal('<div id="wiz"></div>', (d, close) => {
-      const root = d.querySelector('#wiz');
-      const nav = (back, next, nextLabel = 'Next') => `<div class="mfoot">${back ? '<button type="button" class="btn" data-w="back">Back</button>' : '<button type="button" class="btn" data-w="close">Cancel</button>'}${next ? `<button class="btn p">${nextLabel}</button>` : ''}</div>`;
-      const head = (t) => `<p class="lo-wstep">Step ${w.step} of 6</p><h3>${t}</h3>`;
-      const draw = () => {
-        let h = '';
-        if (w.step === 1) h = `${head('Name the phone')}<p>So everyone knows which phone is which, like <b>Reception</b> or <b>Workshop</b>.</p>
-          <label class="f"><span>Phone name</span><input name="name" maxlength="40" required value="${esc(w.name)}" placeholder="e.g. Reception"></label>${nav(false, true)}`;
-        if (w.step === 2) h = `${head('Choose a location')}<p>Which branch is it at?</p><label class="f"><span>Location</span><select name="branch">${branchOptions(w.branch)}</select></label>${nav(true, true)}`;
-        if (w.step === 3) h = `${head('Choose the extension')}<p>Whose number rings on this phone?</p><div class="lo-pickx">${people().map((x) => `<label class="opt"><input type="radio" name="ext" value="${esc(x.extension)}"${w.ext === x.extension ? ' checked' : ''} required> <b>${esc(x.extension)}</b> ${esc(x.name)}</label>`).join('') || '<p class="muted">No one has an extension yet. Give people extensions under ⚙ Branches and extensions.</p>'}</div>
-          <p class="muted small">A shared phone, such as Reception? Give it to the person who sits there, or add a person called Reception on the Riyeser Link Office PC (People tab) and put them in the ring group. Callers can then ring the whole group.</p>${nav(true, true)}`;
-        if (w.step === 4) h = `${head('Identify the handset')}<p>Pick it from the new phones found, or type the details from the label under the phone.</p>
-          <div class="lo-pickx">${found().map((p) => `<label class="opt"><input type="radio" name="pick" value="${esc(p.mac)}"${w.pick === p.mac ? ' checked' : ''}> <b>New phone found:</b> ${modelLine(p)}${p.ip ? ` <small>at ${esc(p.ip)}</small>` : ''}</label>`).join('')}
-          <label class="opt"><input type="radio" name="pick" value=""${!w.pick ? ' checked' : ''}> <b>Type its MAC address</b></label>
-          <label class="opt lo-off" title="Coming with Riyeser Link Chat Cloud"><input type="radio" disabled> Use a setup code <small>Coming with Riyeser Link Chat Cloud.</small></label></div>
-          <div id="wtyped"${w.pick ? ' hidden' : ''}><div class="f2"><label class="f"><span>MAC address</span><input name="mac" value="${esc(w.mac)}" placeholder="e.g. 00:15:65:12:34:56" autocomplete="off" spellcheck="false"></label>
-            <label class="f"><span>S/N <small class="muted">(optional)</small></span><input name="sn" maxlength="40" value="${esc(w.sn)}" autocomplete="off" spellcheck="false"></label></div>
-            <label class="f"><span>Maker</span><select name="vendor"><option value="">Not sure</option>${['yealink', 'grandstream', 'snom', 'polycom'].map((v) => `<option value="${v}"${w.vendor === v ? ' selected' : ''}>${v[0].toUpperCase() + v.slice(1)}</option>`).join('')}</select></label></div>
-          <details class="lo-label"><summary>Where's the label?</summary><img src="/assets/help/phone-label.webp" alt="The label under a desk phone, showing its MAC and S/N, above the LAN port" loading="lazy">
-            <p class="small muted">Turn the phone over. The label shows <b>MAC</b> (12 letters and numbers, like 00:15:65:12:34:56) and <b>S/N</b> (the serial number). It's often on the box too. Labels differ by model.</p></details>
-          <div id="wstat" class="lo-stat"></div>${nav(true, true, 'Add phone')}`;
-        if (w.step === 5) h = `${head('Plug it in')}<div class="lo-plug">${SVG_SOCKET}${SVG_PHONE}<p>Plug the network cable into the phone's <b>LAN</b> port (not the PC port), and plug in power if it has an adapter. It sets itself up in a minute or two.</p></div>
-          ${w.warn ? `<div class="lo-stat warn">${w.warn}</div>` : ''}<div id="wlive"></div><p class="muted small">Not moving? <button type="button" class="linkbtn" data-w="trouble">Troubleshoot</button></p><div id="wtrouble"></div>
-          <div class="mfoot"><button type="button" class="btn" data-w="close">Close</button><button class="btn p" id="wnext" disabled>Next: test call</button></div>`;
-        if (w.step === 6) h = `${head('Make a test call')}<p>Pick up the new phone and dial another extension${S.lo.office && (S.lo.office.extensions || []).find((x) => x.type === 'group') ? `, or ${esc(S.lo.office.extensions.find((x) => x.type === 'group').extension)} to ring ${esc(S.lo.office.extensions.find((x) => x.type === 'group').name)}` : ''}.</p>
-          <label class="opt"><input type="checkbox" name="ok"${testTicked() ? ' checked' : ''}> The test call worked</label>
-          <div class="mfoot"><button class="btn p">Finish</button></div>`;
-        root.innerHTML = `<form id="wf">${h}</form>`;
-        const f = root.querySelector('#wf'); const i = f.querySelector('input:not([type=radio]):not([type=checkbox]),select'); if (i && w.step < 4) i.focus();
-        f.querySelectorAll('[data-w]').forEach((b) => b.onclick = () => {
-          if (b.dataset.w === 'back') { w.step -= 1; draw(); } else if (b.dataset.w === 'close') { close(); refreshPhones(); }
-          else if (b.dataset.w === 'trouble') { const t = f.querySelector('#wtrouble'); const p = (S.lo.office.phones || []).find((x) => x.mac === w.mac); t.innerHTML = troubleHtml(p, S.lo.office, Date.now()); wireReport(t, w.ext); } });
-        f.querySelectorAll('input[name=pick]').forEach((r) => r.onchange = () => { f.querySelector('#wtyped').hidden = !!f.querySelector('input[name=pick]:checked').value; });
-        if (w.step === 5) liveStatus(f.querySelector('#wlive'), w.mac, () => { const n = f.querySelector('#wnext'); if (n) { n.disabled = false; n.focus(); } });
-        f.onsubmit = async (e) => {
-          e.preventDefault(); const v = new FormData(f);
-          if (w.step === 1) { w.name = String(v.get('name') || '').trim(); if (!w.name) return; }
-          if (w.step === 2) w.branch = String(v.get('branch') || '');
-          if (w.step === 3) { w.ext = String(v.get('ext') || ''); if (!w.ext) return; }
-          if (w.step === 4) {
-            let last = ''; const say = (html, cls) => { last = html; const el = f.querySelector('#wstat'); el.className = `lo-stat ${cls || ''}`; el.innerHTML = html; };
-            w.pick = String(v.get('pick') || ''); w.mac = String(v.get('mac') || ''); w.vendor = String(v.get('vendor') || ''); w.sn = String(v.get('sn') || '').trim();
-            const mac = (w.pick || w.mac).replace(/[\s:.-]/g, '').toLowerCase();
-            if (!/^[0-9a-f]{12}$/.test(mac)) { say('That isn\'t a MAC address. It\'s 12 letters and numbers, on the label under the phone (like 00:15:65:12:34:56).', 'bad'); return; }
-            w.mac = mac; f.querySelector('.btn.p').disabled = true;
-            const data = { mac, extension: w.ext }; if (!w.pick && w.vendor) data.vendor = w.vendor;
-            const r = await sendCmd(w.pick ? 'assign_phone' : 'add_phone', data, say, { sending: 'Adding the phone…' });
-            // the name and location are extras: an older Riyeser Link Office (or database) can't keep them yet, and the phone still works
-            w.warn = r && !(await sendCmd('name_phone', { mac, name: w.name, branch: w.branch, note: w.sn ? `S/N ${w.sn}` : '' }, say, { sending: 'Saving its name and location…' }))
-              ? `The phone is added, but its name and location weren't saved: ${last}` : '';
-            if (!r) { f.querySelector('.btn.p').disabled = false; const t = document.createElement('div'); t.innerHTML = troubleHtml(null, S.lo.office, Date.now()); f.querySelector('#wstat').after(t); wireReport(t, w.ext); return; }
-          }
-          if (w.step === 6) { setTestTicked(!!v.get('ok')); close(); refreshPhones(); return; }
-          w.step += 1; draw();
-        };
-      };
-      draw();
-    });
-  }
-  function wireReport(root, ext) {
-    root.querySelectorAll('[data-report]').forEach((b) => b.onclick = () => {
-      const p = ((S.lo.office || {}).phones || []).find((x) => x.mac === b.dataset.report);
-      reportPhone(p, ext || (p && p.extension), S.lo.office ? `Riyeser Link Office: ${S.lo.office.pc_name || 'office PC'}, last reported ${ago(S.lo.office.last_seen)}` : '');
-    });
-  }
-  function viewSetup(mac) {
-    const o = S.lo.office; const p = o.phones.find((x) => x.mac === mac); if (!p) return;
-    modal(`<h3>Setup: ${esc(phoneLabel(p))}</h3><dl class="lo-kv lo-vs"><dt>Name</dt><dd>${esc(p.name || '—')}</dd><dt>Extension</dt><dd><b>${esc(p.extension)}</b> ${esc(extName(p.extension))}</dd>
-        <dt>Location</dt><dd>${esc(p.location || '—')}</dd><dt>Phone</dt><dd>${modelLine(p)}</dd>${p.note ? `<dt>Note</dt><dd>${esc(p.note)}</dd>` : ''}
-        <dt>Last check-in</dt><dd>${esc(checkIn(p))}</dd><dt>Settings fetched</dt><dd>${p.provisioned_at ? esc(ago(p.provisioned_at)) : 'Not yet'}</dd></dl>
-      <ol class="lo-steps"><li>Plug the network cable into the phone's <b>LAN</b> port, and plug in power if it has an adapter.</li><li>The phone asks the office for its settings (<b>Configuring</b>), then connects (<b>Online</b>). If it hasn't within a few minutes, restart it.</li><li>Make a test call: dial another extension.</li></ol>
-      <div id="vlive"></div><div class="mfoot"><button class="btn" data-t="1">Troubleshoot</button><button class="btn p" id="cl">Close</button></div>`, (d, close) => {
-      d.querySelector('#cl').onclick = close; d.querySelector('[data-t]').onclick = () => { close(); troubleshoot(mac); };
-      liveStatus(d.querySelector('#vlive'), mac);
-    });
-  }
-  function troubleshoot(mac) {
-    const o = S.lo.office; const p = o.phones.find((x) => x.mac === mac);
-    modal(`<h3>${esc(p ? phoneLabel(p) : 'Desk phone')}: not connecting</h3>${p ? `<p>${modelLine(p)} · ${statusPill(p)}</p>` : ''}${troubleHtml(p, o, Date.parse((S.lo.status || {}).now || '') || Date.now())}
-      <div class="mfoot"><button class="btn p" id="cl">Close</button></div>`, (d, close) => { d.querySelector('#cl').onclick = close; wireReport(d, p && p.extension); });
-  }
-  function renamePhone(mac) {
-    const p = S.lo.office.phones.find((x) => x.mac === mac); if (!p) return;
-    modal(`<h3>Rename or move</h3><p>${modelLine(p)}</p><form id="rnf"><label class="f"><span>Phone name</span><input name="name" maxlength="40" value="${esc(p.name || '')}" placeholder="e.g. Reception"></label>
-      <label class="f"><span>Location</span><select name="branch">${branchOptions(p.location || '')}</select></label><div id="rstat" class="lo-stat"></div>
-      <div class="mfoot"><button type="button" class="btn" id="cl">Cancel</button><button class="btn p">Save</button></div></form>`, (d, close) => {
-      d.querySelector('#cl').onclick = close;
-      const say = (h, c) => { const el = d.querySelector('#rstat'); el.className = `lo-stat ${c || ''}`; el.innerHTML = h; };
-      d.querySelector('#rnf').onsubmit = async (e) => { e.preventDefault(); const v = new FormData(e.target);
-        if (await sendCmd('name_phone', { mac, name: String(v.get('name') || '').trim(), branch: String(v.get('branch') || ''), note: p.note || '' }, say)) setTimeout(close, 700); };
-    });
-  }
-  function removePhone(mac) {
-    modal('<h3>Remove this phone from its person?</h3><p>Riyeser Link Office stops giving it settings. To lock it out completely, also make a new password for that person.</p><div class="mfoot"><button class="btn" id="cl">Cancel</button><button class="btn p" id="ok">Remove</button></div>', (d, close) => {
-      d.querySelector('#cl').onclick = close; d.querySelector('#ok').onclick = () => { close(); sendCmd('unassign_phone', { mac }, phMsg); };
-    });
-  }
-  // Replace phone: the new handset keeps the extension, name and location; the old one stops getting its settings.
-  function replacePhone(mac) {
-    const o = S.lo.office; const old = o.phones.find((x) => x.mac === mac); if (!old) return;
-    const found = o.phones.filter((p) => !p.assigned);
-    modal(`<h3>Replace ${esc(phoneLabel(old))}</h3><p>Now: ${modelLine(old)} · extension <b>${esc(old.extension)}</b> ${esc(extName(old.extension))}</p>
-      <form id="rpf"><span class="pkh">The new phone</span><div class="lo-pickx">${found.map((p) => `<label class="opt"><input type="radio" name="pick" value="${esc(p.mac)}"> <b>New phone found:</b> ${modelLine(p)}</label>`).join('')}
-        <label class="opt"><input type="radio" name="pick" value="" checked> <b>Type its MAC address</b></label></div>
-        <div class="f2" id="rptyped"><label class="f"><span>MAC address</span><input name="mac" placeholder="e.g. 00:15:65:12:34:56" autocomplete="off" spellcheck="false"></label>
-          <label class="f"><span>Maker</span><select name="vendor"><option value="">Not sure</option><option value="yealink">Yealink</option><option value="grandstream">Grandstream</option><option value="snom">Snom</option><option value="polycom">Polycom</option></select></label></div>
-        <div class="lo-warn" id="rpprev">The old phone (MAC ${esc(prettyMac(old.mac))}) stops getting its settings now; it keeps working until it's restarted or reset. To lock it out straight away, also make a new password.
-          The new phone keeps extension <b>${esc(old.extension)}</b>${old.name ? `, the name <b>${esc(old.name)}</b>` : ''}${old.location ? ` and the location <b>${esc(old.location)}</b>` : ''}.</div>
-        <div id="rpstat" class="lo-stat"></div><div id="rplive"></div>
-        <div class="mfoot"><button type="button" class="btn" id="cl">Cancel</button><button class="btn p" id="rpgo">Replace phone</button></div></form>`, (d, close) => {
-      d.querySelector('#cl').onclick = () => { close(); refreshPhones(); };
-      const f = d.querySelector('#rpf');
-      f.querySelectorAll('input[name=pick]').forEach((r) => r.onchange = () => { f.querySelector('#rptyped').hidden = !!f.querySelector('input[name=pick]:checked').value; });
-      const say = (h, c) => { const el = d.querySelector('#rpstat'); el.className = `lo-stat ${c || ''}`; el.innerHTML = h; };
-      f.onsubmit = async (e) => { e.preventDefault(); const v = new FormData(f);
-        const picked = String(v.get('pick') || ''); const nm = (picked || String(v.get('mac') || '')).replace(/[\s:.-]/g, '').toLowerCase();
-        if (!/^[0-9a-f]{12}$/.test(nm)) { say('That isn\'t a MAC address. It\'s 12 letters and numbers, on the label under the phone (like 00:15:65:12:34:56).', 'bad'); return; }
-        if (nm === old.mac) { say('That\'s the same phone. Choose the new one.', 'bad'); return; }
-        d.querySelector('#rpgo').disabled = true;
-        const data = { mac: nm, extension: old.extension }; if (!picked && v.get('vendor')) data.vendor = String(v.get('vendor'));
-        const ok = await sendCmd('unassign_phone', { mac: old.mac }, say, { sending: 'Taking the old phone off…' })
-          && await sendCmd(picked ? 'assign_phone' : 'add_phone', data, say, { sending: 'Giving the new phone the same extension…' });
-        if (!ok) { d.querySelector('#rpgo').disabled = false; return; }
-        if (old.name || old.location) await sendCmd('name_phone', { mac: nm, name: old.name || '', branch: old.location || '', note: '' }, say, { sending: 'Keeping its name and location…' });   // an extra: the phone works either way
-        say(`Replaced. Plug in the new phone: it keeps extension ${esc(old.extension)}.`, 'ok'); d.querySelector('#rpgo').hidden = true; d.querySelector('#cl').textContent = 'Close';
-        liveStatus(d.querySelector('#rplive'), nm);
-      };
-    });
-  }
-
-  // ------------------------------------------------------------------ Management › Connections (owners and admins)
-  // The business's website or online shop: API keys, the post box, the request log, webhooks and the booking widget.
-  // Every call is an api_* function in team-chat.sql that checks "owner or admin with two-step sign-in" (aal2) itself;
-  // this page also sits behind Management's fresh code. Staff never see it. A database without the api_* part of
-  // team-chat.sql answers PGRST202: the page then says it isn't set up yet.
-  const CN = {
-    SCOPES: [['bookings:write', 'Send bookings', 'Booking requests go to Riyeser Bookings'], ['enquiries:write', 'Send enquiries', 'Questions and quote requests from a contact form'],
-      ['orders:write', 'Send orders', 'Online orders go to Riyeser POS (or Accounting, as invoices)'], ['customers:write', 'Add or update customers', 'For sign-up and newsletter forms'],
-      ['quotes:write', 'Accept quotes', 'Customers accept a quote online'], ['payments:write', 'Record invoice payments', 'Payments taken on your website'],
-      ['availability:read', 'See free booking times', 'Services, staff and open times you publish'], ['catalog:read', 'See products and services', 'Names, descriptions and categories'],
-      ['prices:read', 'See prices', 'Prices of active items'], ['stock:read', 'See stock levels', 'How many are in stock']],
-    WIDGET: ['availability:read', 'bookings:write', 'enquiries:write'],
-    PRESETS: [['widget', 'Website booking widget', 'For the booking form or enquiry form on your website. Safe to put in a web page: it can only see available times and send bookings and enquiries, only from the websites you list.'],
-      ['shop', 'Online shop orders', 'For your online shop\'s server: send orders and customers, read products, prices and stock. Keep it secret.'],
-      ['custom', 'Custom / developer', 'Choose exactly what it may do. For your web developer. Keep it secret.']],
-    SHOP: ['orders:write', 'customers:write', 'catalog:read', 'prices:read', 'stock:read'],
-    EVENTS: [['booking.received', 'A booking comes in'], ['booking.confirmed', 'A booking is confirmed'], ['booking.cancelled', 'A booking is cancelled'], ['order.received', 'An order comes in'],
-      ['order.ready', 'An order is ready'], ['order.completed', 'An order is completed'], ['enquiry.received', 'An enquiry comes in'], ['quote.accepted', 'A quote is accepted'],
-      ['payment.received', 'An invoice payment comes in'], ['stock.changed', 'Stock levels change']],
-    KINDS: { booking: 'Booking', order: 'Order', enquiry: 'Enquiry', customer: 'Customer', quote_accept: 'Quote accepted', invoice_payment: 'Invoice payment' },
-    BOX: [['', 'All'], ['waiting', 'Waiting'], ['taken', 'Being filed'], ['done', 'Done'], ['failed', 'Failed'], ['rejected', 'Rejected']],
-    TABS: [['overview', 'Overview'], ['page', 'Booking page'], ['keys', 'API keys'], ['inbox', 'Post box'], ['log', 'Request log'], ['hooks', 'Webhooks'], ['site', 'Add to your website']],
-    WIDGET_JS: 'https://riyeser.com/widget/book.js',
-  };
-  const cnMissing = (e) => /PGRST202|Could not find the function|schema cache/i.test(String((e && (e.message || e.code)) || '') + ' ' + String((e && e.code) || ''));
-  const cnScope = (s) => (CN.SCOPES.find((x) => x[0] === s) || [s, s])[1];
-  const cnWhen = (t) => (t ? new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—');
-  const cnPill = (st) => { const c = { active: 'ok', done: 'ok', delivered: 'ok', waiting: 'wait', pending: 'wait', taken: 'cfg', failed: 'bad', rejected: 'bad', revoked: '' }[st] ?? '';
-    const l = { taken: 'Being filed', active: 'Active', revoked: 'Revoked', waiting: 'Waiting', done: 'Done', failed: 'Failed', rejected: 'Rejected', pending: 'Waiting', delivered: 'Delivered' }[st] || st;
-    return `<span class="lo-pill ${c}" data-st="${esc(st)}">${esc(l)}</span>`; };
-  const lines = (s) => String(s || '').split(/[\s,]+/).map((x) => x.trim()).filter(Boolean);
-  // A personal account (one person, no business) has no booking page.
-  const cnTabs = () => CN.TABS.filter(([id]) => id !== 'page' || (S.team && S.team.kind !== 'personal'));
-  async function connectionsPage(back, tab) {
-    if (!isAdmin()) return;
-    if (needs2step()) return security();
-    S.cnBack = back || S.cnBack || (S.home ? 'home' : 'manage'); S.view = 'connections'; S.home = false;
-    if (tab === 'page' && S.team.kind === 'personal') tab = 'overview';
-    S.cn = { tab: tab || (S.cn && S.cn.tab) || 'overview', box: '', reqKey: '', reqSt: '', widgetKey: S.cn && S.cn.widgetKey, site: (S.cn && S.cn.site) || { type: 'booking', accent: '#2563eb', theme: 'auto', sku: '', name: '', price: '' } };
-    drawConn(); await cnLoad(); drawConn(true);
-  }
-  async function cnLoad() {
-    const c = S.cn; const ws = S.team.id; c.err = ''; c.off = false;
-    try {
-      [c.ov, c.keys, c.hooks] = await Promise.all([api.conn('api_overview', { ws }), api.conn('api_keys_list', { ws }), api.conn('api_webhooks_list', { ws })]);
-      // where things stand for the guide's checklist (an older database has no api_status: the checklist uses the overview)
-      c.status = await api.conn('api_status', { ws, device: null }).catch(() => null);
-      if (c.tab === 'page') await bpLoad();
-      if (c.tab === 'inbox') c.inbox = await api.conn('api_inbox_recent', { ws, status: c.box || null, max_rows: 100 });
-      if (c.tab === 'log') { c.reqs = await api.conn('api_requests_list', { ws, key_id: c.reqKey || null, max_rows: 100, before_id: null }); c.more = (c.reqs || []).length >= 100; }
-    } catch (e) { if (cnMissing(e)) c.off = true; else c.err = plainError(e); }
-  }
-  function cnMsg(html, cls) { phMsg(html, cls); }
-  function drawConn(loaded) {
-    const c = S.cn; const t = S.team;
-    tabIcon(false); document.title = 'Connections · Riyeser'; $app.className = 'acct home';
-    const keepY = document.getElementById('connPage') ? window.scrollY : 0;
-    let body;
-    if (!loaded && !c.ov && !c.off) body = '<p class="muted">Loading…</p>';
-    else if (c.off) body = `<div class="lo-card cn-off" id="cnoff"><h2>Connections aren't set up yet</h2><p>Riyeser is finishing an update for online connections (your website, booking widget and webhooks). It will be here soon: nothing needs doing on your side.</p><p class="muted small">If you look after the Riyeser database yourself: run the latest <code>team-chat.sql</code> in the Supabase SQL Editor.</p></div>`;
-    else if (c.err && !c.ov) body = `<div class="err" role="alert">${esc(c.err)}</div><button class="btn" id="cnretry">Try again</button>`;
-    else body = `${c.err ? `<div class="err" role="alert">${esc(c.err)}</div>` : ''}<div class="cn-tabs" role="tablist" aria-label="Connections">${cnTabs().map(([id, l]) => `<button role="tab" class="cn-tab${c.tab === id ? ' on' : ''}" id="cnt-${id}" data-tab="${id}" aria-selected="${c.tab === id}" aria-controls="cnpanel">${l}${id === 'inbox' && c.ov && c.ov.inbox.failed ? ` <span class="badge" title="Failed">${c.ov.inbox.failed}</span>` : ''}</button>`).join('')}</div>
-      <section class="cn-panel" id="cnpanel" role="tabpanel" aria-labelledby="cnt-${c.tab}">${({ overview: cnOverview, page: cnPage, keys: cnKeys, inbox: cnInbox, log: cnLog, hooks: cnHooks, site: cnSite })[c.tab]()}</section>`;
-    $app.innerHTML = `<header class="htop"><button class="btn sm" id="cnback">← ${backLabel(S.cnBack)}</button><b class="hbrand-t">Management › Connections</b><span class="hme">${esc(t.name)}</span></header>
-      <main class="hmain" id="connPage"><h1>Connections</h1><p class="muted lo-sub">Connect ${esc(t.name)}'s website or online shop: bookings, orders and enquiries come straight into Riyeser.</p>${body}
-        <p class="muted small hfoot"><a href="/help/link.html#connections">Help: Connections</a> · <a href="/developers/">Developer docs</a> (send this to your web developer)</p></main>`;
-    window.scrollTo(0, keepY);
-    cnWire();
-  }
-  function cnPlan(ov) {
-    const a = (ov && ov.allowed) || {}; const out = [];
-    const how = isOwner() ? '<button class="btn sm" data-cnplan>See your plan</button>' : '<span class="muted small">Ask the owner to add it.</span>';
-    if (a.any === false) out.push(`<div class="lo-warn cn-plan" data-plan="any"><b>Online connections need a Riyeser program on its free trial or paid.</b> Until then your website's requests are refused (plan_required). ${how}</div>`);
-    else {
-      if (a.bookings === false) out.push(`<div class="lo-warn cn-plan" data-plan="bookings"><b>Online bookings and available times need Riyeser Bookings</b> (on its free trial or paid). The booking widget says "not available" until then. ${how}</div>`);
-      if (a.orders === false) out.push(`<div class="lo-warn cn-plan" data-plan="orders"><b>Online orders and stock need Riyeser POS or Riyeser Accounting</b> (on its free trial or paid). ${how}</div>`);
-    }
-    return out.join('');
-  }
-  function cnHooksOff() {
-    const off = (S.cn.hooks || []).filter((h) => !h.active && h.disabled_reason);
-    return off.length ? `<div class="lo-warn cn-hookoff" id="cnhookoff"><b>⚠️ ${off.length === 1 ? 'A webhook was' : `${off.length} webhooks were`} turned off</b> after failing for 3 days: ${off.map((h) => `<code>${esc(h.url)}</code>`).join(', ')}. Fix the address, then turn it back on in <button class="linkbtn" data-tab="hooks">Webhooks</button>.</div>` : '';
-  }
-  function cnOverview() {
-    const o = S.cn.ov; const p = o.published || {};
-    const stat = (id, n, l, sub = '', bad = false) => `<div class="cn-stat${bad ? ' bad' : ''}" id="${id}"><b>${n}</b><span>${l}</span>${sub ? `<small>${sub}</small>` : ''}</div>`;
-    const pub = (l, n, at, none) => `<li><b>${l}</b> ${at ? `${n} · updated ${esc(ago(at))}` : `<span class="muted">${none}</span>`}</li>`;
-    const none = !(o.keys && o.keys.active);
-    return `${cnPlan(o)}${cnHooksOff()}
-      <div class="cn-stats">${stat('cnsk', o.keys.active, 'API keys in use', o.keys.revoked ? `${o.keys.revoked} revoked` : '')}
-        ${stat('cnsw', o.inbox.waiting + o.inbox.taken, 'In the post box', `${o.inbox.done_7d} done this week`)}
-        ${stat('cnsf', o.inbox.failed, 'Failed', o.inbox.rejected_7d ? `${o.inbox.rejected_7d} rejected this week` : '', o.inbox.failed > 0)}
-        ${stat('cnsr', o.requests_24h, 'Requests today', o.errors_24h ? `${o.errors_24h} refused or failed` : 'last 24 hours')}
-        ${stat('cnsh', o.webhooks.active, 'Webhooks on', o.webhooks.failing ? `${o.webhooks.failing} failing` : '', o.webhooks.failing > 0)}</div>
-      ${cnGuide(none)}
-      <section class="lo-card"><h2>What your website can read</h2><p class="muted small">Your PCs publish a copy of these for your website. It's never your books: only what you choose to show.</p>
-        <ul class="cn-pub">${pub('Products and services', `${p.catalog_items} items`, p.catalog_at, 'Not published yet. Riyeser POS or Bookings publishes them once Connections are on.')}
-        ${pub('Stock levels', `${p.stock_items} items`, p.stock_at, 'Not published yet.')}${pub('Free booking times', `${p.open_times} open times, ${p.staff} staff`, p.availability_at, 'Not published yet. Riyeser Bookings publishes them from your calendar.')}</ul></section>
-      <section class="lo-card"><h2>When a booking comes in</h2><ol class="cn-steps"><li>Your website sends it to Riyeser. It waits in the <button class="linkbtn" data-tab="inbox">post box</button> and its time is held, so nobody else can book it.</li>
-        <li>A PC running Riyeser Bookings collects it within a minute or two and puts it in your calendar as a request (or confirmed, if you've set that).</li><li>The customer's page shows "Booking request sent", then "confirmed" when you confirm it. Webhooks tell your other systems.</li></ol>
-        <p class="muted small">Something sent with a <b>test</b> key shows in Riyeser as a test, never as a real booking or sale.</p></section>
-      <section class="lo-card"><h2>For your web developer</h2><p>Send them this page: everything they need, with examples.</p><div class="copyrow"><input readonly id="cndevurl" value="https://riyeser.com/developers/" aria-label="Developer docs address"><button class="btn" data-copy="#cndevurl">Copy</button></div></section>`;
-  }
-  // "Connect your website": five steps, a checklist ticked from what really happened (api_status / api_overview),
-  // and Send a test (api_send_test: a test through the real post box; a linked PC files it as a test within a minute).
-  const CN_GUIDE = [['booking', 'A booking form', 'Customers pick a service and an available time. Needs Riyeser Bookings.'], ['enquiry', 'An enquiry form', 'Questions and quote requests from your website.'],
-    ['order', 'An order button', '“Order” buttons on your products: you confirm each one.'], ['shop', 'An online shop', 'Your shop sends paid orders and reads prices and stock.'],
-    ['developer', 'Something my developer builds', 'The full API: send them the developer docs.']];
-  const CN_BUILDERS = [['WordPress', 'Edit the page, add a <b>Custom HTML</b> block, paste, then <b>Update</b>.'], ['Wix', '<b>Add Elements → Embed Code → Embed HTML</b>, choose <b>Code</b>, paste, <b>Update</b>, publish.'],
-    ['Squarespace', 'Add a <b>Code</b> block, paste, untick <b>Display source</b>, <b>Save</b>.'], ['Shopify', '<b>Online Store → Themes → Customize</b>, add a <b>Custom Liquid</b> section, paste, <b>Save</b>.'],
-    ['Plain HTML', 'Paste it where the form should appear, before <code>&lt;/body&gt;</code>, and upload.']];
-  function cnChecklist() {
-    const o = S.cn.ov || {}; const s = S.cn.status || null; const p = (s && s.published) || o.published || {};
-    return [['key', 'A key made (API keys)', !!(o.keys && o.keys.active)], ['request', 'Your website has talked to Riyeser Online', !!((s && s.last_request_at) || o.requests_24h)],
-      ['sync', 'A PC brings items in (Riyeser Central on the PC with the company file)', !!(s && s.sync_pc)], ['item', 'The first item filed on that PC', !!((s && s.inbox && s.inbox.done_total) || (o.inbox && o.inbox.done_7d))],
-      ['publish', 'Prices and available times published for your website', !!(p.catalog_at || p.availability_at)]];
-  }
-  function cnGuide(open) {
-    const c = S.cn; const g = c.guide || (c.guide = { pick: 'booking', test: null });
-    const cl = cnChecklist(); const all = cl.every((x) => x[2]); const widget = ['booking', 'enquiry', 'order'].includes(g.pick);
-    const step = (n, title, body, ok) => `<li class="cn-gstep${ok ? ' done' : ''}" id="cng${n}"><span class="cn-gn" aria-hidden="true">${ok ? '✓' : n}</span><div><h3>${title}</h3>${body}</div></li>`;
-    const t = g.test; const kind = g.kind || (g.pick === 'booking' ? 'booking' : ['order', 'shop'].includes(g.pick) ? 'order' : 'enquiry');
-    const prog = !t ? '' : t.err ? `<div class="cn-gprog bad" role="alert"><b>The test couldn't be sent.</b> ${esc(t.err)}</div>`
-      : t.status === 'done' || t.status === 'rejected' ? `<div class="cn-gprog ok" id="cngok" role="status"><b>✓ It arrived on ${esc(t.pc || 'your PC')}.</b> ${esc((t.result && t.result.message) || 'Filed as a test.')} Nothing was added to your books.</div>`
-        : `<div class="cn-gprog" role="status"><b>Sent.</b> It's in your <button class="linkbtn" data-tab="inbox">post box</button>${t.status === 'taken' ? `; ${esc(t.pc || 'a PC')} is filing it now` : '; the sync PC brings it in within a minute'}…</div>`;
-    return `<details class="lo-card cn-guide" id="cnguide"${(g.open ?? (open || !all)) ? ' open' : ''}><summary><h2>Connect your website</h2><span class="muted small">${all ? 'All done ✓' : `${cl.filter((x) => x[2]).length} of ${cl.length} done`}</span></summary>
-      <div class="cn-gtop"><ul class="cn-gcheck" aria-label="Checklist">${cl.map(([id, l, ok]) => `<li class="${ok ? 'on' : ''}" data-check="${id}"><span class="tk" aria-hidden="true">${ok ? '✓' : ''}</span>${esc(l)}</li>`).join('')}</ul>
-        <p class="muted small">Your website sends to your Riyeser Online post box → Riyeser Central on your sync PC collects it every minute → it's filed in Bookings, POS or Accounting. Prices, stock and available times go back the other way. <a href="/help/online.html">How it works</a></p></div>
-      <ol class="cn-gsteps">
-        ${step(1, 'Choose what you want', `<div class="cn-opts cn-gopts" role="radiogroup" aria-label="What you want">${CN_GUIDE.map(([v, l, d]) => `<label class="opt"><input type="radio" name="cngpick" value="${v}"${g.pick === v ? ' checked' : ''}> <b>${l}</b><small>${d}</small></label>`).join('')}</div>`, false)}
-        ${step(2, 'Make the key', `<p>${widget ? 'A <b>Website booking widget</b> key, with your website\'s address.' : g.pick === 'shop' ? 'An <b>Online shop orders</b> key. It\'s secret: only for your shop\'s settings.' : 'A <b>Custom / developer</b> key with only what they need.'} Make a <b>Test</b> key first to try it safely.</p><button class="btn p sm" data-cnnew="${widget ? 'widget' : g.pick === 'shop' ? 'shop' : 'custom'}">+ New key</button>`, cl[0][2])}
-        ${step(3, widget ? 'Copy the code into your website' : 'Give the key to your shop or developer', widget
-          ? `<p><button class="linkbtn" data-tab="site">Add to your website</button> fills in your key and colours. Where to paste it:</p><dl class="cn-gwhere">${CN_BUILDERS.map(([n, h]) => `<dt>${n}</dt><dd>${h}</dd>`).join('')}</dl>`
-          : `<p>${g.pick === 'shop' ? 'Your shop\'s server sends paid orders to <code>POST /v1/orders</code> and reads <code>/v1/prices</code> and <code>/v1/stock</code>.' : 'Everything they need, with examples:'} <a href="/developers/">Developer docs</a></p>`, cl[1][2])}
-        ${step(4, 'Send a test', `<p>A test through your post box: it shows on your sync PC within a minute and <b>never touches your books</b>.</p><div class="row cn-gtest"><select id="cngkind" aria-label="What to send">${[['enquiry', 'A test enquiry'], ['booking', 'A test booking'], ['order', 'A test order request']].map(([v, l]) => `<option value="${v}"${kind === v ? ' selected' : ''}>${l}</option>`).join('')}</select><button class="btn sm" id="cngsend"${t && !t.err && !['done', 'rejected'].includes(t.status) ? ' disabled' : ''}>Send a test</button></div>${prog}`, t && t.status === 'done')}
-        ${step(5, 'Done', '<p>When every line is ticked, it\'s linked. Everything that comes in is in the <button class="linkbtn" data-tab="inbox">post box</button> here and in Riyeser Central\'s <b>Activity</b> on the sync PC.</p>', all)}
-      </ol></details>`;
-  }
-  async function cnSendTest() {
-    const c = S.cn; const g = c.guide; const sel = document.getElementById('cngkind'); g.kind = sel ? sel.value : 'enquiry';
-    try { const r = await api.conn('api_send_test', { ws: S.team.id, device: null, kind: g.kind }); g.test = { id: r.id, status: 'waiting' }; } catch (e) { g.test = { err: cnMissing(e) ? 'Riyeser is finishing an update for this: try again later.' : plainError(e) }; }
-    drawConn(true); clearInterval(cnSendTest.t); let n = 0;
-    if (g.test && g.test.id) cnSendTest.t = setInterval(async () => {
-      if (S.view !== 'connections' || ++n > 60) { clearInterval(cnSendTest.t); return; }
-      try { const e = await api.conn('api_event_status', { ws: S.team.id, device: null, event_id: g.test.id }); Object.assign(g.test, { status: e.status, pc: e.taken_by_pc, result: e.result });
-        if (['done', 'rejected', 'failed'].includes(e.status)) { clearInterval(cnSendTest.t); await cnLoad(); } drawConn(true); } catch { /* still on its way */ }
-    }, 3000);
-  }
-  function cnKeyRow(k) {
-    const sc = k.kind === 'widget' ? 'Booking widget' : (k.scopes || []).map(cnScope).join(', ');
-    return `<tr data-key="${esc(k.id)}"><td data-l="Name"><div class="cn-c"><b>${esc(k.name)}</b> ${k.mode === 'test' ? '<span class="lo-pill cfg">Test</span>' : '<span class="lo-pill">Live</span>'}<small class="cn-sub">${k.kind === 'widget' ? 'Widget key (public)' : 'Secret key'} · made by ${esc(k.created_by_name || 'someone')} ${esc(ago(k.created_at))}</small></div></td>
-      <td data-l="Key"><div class="cn-c"><code class="mono cn-prefix">${esc(k.prefix)}</code></div></td><td data-l="Can"><div class="cn-c"><span class="cn-scopes">${esc(sc)}</span>${(k.allowed_origins || []).length ? `<small class="cn-sub">Websites: ${esc(k.allowed_origins.join(', '))}</small>` : ''}${(k.allowed_ips || []).length ? `<small class="cn-sub">Addresses: ${esc(k.allowed_ips.join(', '))}</small>` : ''}</div></td>
-      <td data-l="Last used"><div class="cn-c">${k.last_used_at ? esc(ago(k.last_used_at)) : '<span class="muted">Never</span>'}<small class="cn-sub">${k.requests_24h || 0} today</small></div></td><td data-l="Status"><div class="cn-c">${cnPill(k.status)}</div></td>
-      <td class="lo-morec">${k.status === 'active' ? `<button class="btn sm lo-dots" data-kmore="${esc(k.id)}" aria-label="More for ${esc(k.name)}" title="Rename, websites, requests, revoke">⋯</button>` : ''}</td></tr>`;
-  }
-  function cnKeys() {
-    const ks = S.cn.keys || []; const act = ks.filter((k) => k.status === 'active'); const rev = ks.filter((k) => k.status !== 'active');
-    const head = '<thead><tr><th>Name</th><th>Key</th><th>What it can do</th><th>Last used</th><th>Status</th><th><span class="sr">More</span></th></tr></thead>';
-    return `${cnPlan(S.cn.ov)}<div class="lo-dphead"><h3 class="hsec">API keys <small>A key lets your website or shop talk to Riyeser. Up to 25.</small></h3><button class="btn p" id="cnnewkey">+ New key</button></div>
-      ${act.length ? `<div class="lo-tw"><table class="lo cn-keys">${head}<tbody>${act.map(cnKeyRow).join('')}</tbody></table></div>` : '<p class="muted" id="cnnokeys">No keys yet. Make one for your booking widget or online shop.</p>'}
-      ${rev.length ? `<details class="cn-rev"><summary>Revoked keys (${rev.length})</summary><div class="lo-tw"><table class="lo cn-keys">${head}<tbody>${rev.map(cnKeyRow).join('')}</tbody></table></div></details>` : ''}
-      <p class="muted small">Riyeser only keeps a fingerprint of each key, so a key is shown once, when it's made. Lost one? Revoke it and make a new one.</p>`;
-  }
-  function cnInbox() {
-    const rows = S.cn.inbox; const o = S.cn.ov.inbox;
-    return `<p class="muted">What your website sends waits here until a PC running Riyeser collects it and files it (a booking in Bookings, an order in POS or Accounting). Waiting: <b id="cnwaiting">${o.waiting}</b> · being filed: ${o.taken} · failed: <b>${o.failed}</b>.</p>
-      <div class="cn-chips" role="group" aria-label="Show">${CN.BOX.map(([v, l]) => `<button class="chip${S.cn.box === v ? ' on' : ''}" data-box="${v}" aria-pressed="${S.cn.box === v}">${l}</button>`).join('')}</div>
-      ${!rows ? '<p class="muted">Loading…</p>' : !rows.length ? '<p class="muted" id="cnboxempty">Nothing here.</p>' : `<div class="lo-tw"><table class="lo cn-box"><thead><tr><th>When</th><th>What</th><th>Customer</th><th>Status</th><th>Result</th><th></th></tr></thead><tbody>
-        ${rows.map((r) => `<tr data-ev="${esc(r.id)}"><td data-l="When"><div class="cn-c">${esc(cnWhen(r.created_at))}</div></td><td data-l="What"><div class="cn-c"><b>${esc(CN.KINDS[r.kind] || r.kind)}</b>${r.test ? ' <span class="lo-pill cfg">Test</span>' : ''}<small class="cn-sub">${r.source === 'widget' ? 'Booking widget' : 'API'}${r.key_name ? ` · ${esc(r.key_name)}` : ''}</small></div></td>
-          <td data-l="Customer"><div class="cn-c">${esc(r.customer_name || '—')}</div></td><td data-l="Status"><div class="cn-c">${cnPill(r.status)}${r.attempts > 1 ? `<small class="cn-sub">${r.attempts} tries</small>` : ''}</div></td>
-          <td data-l="Result"><div class="cn-c">${r.result && (r.result.reference || r.result.message) ? `${r.result.reference ? `<b>${esc(r.result.reference)}</b> ` : ''}${esc(r.result.message || '')}` : ''}${r.error ? `<small class="cn-sub cn-err">${esc(r.error)}</small>` : ''}${r.taken_by_pc ? `<small class="cn-sub">by ${esc(r.taken_by_pc)}</small>` : ''}</div></td>
-          <td class="lo-morec">${['failed', 'rejected'].includes(r.status) ? `<button class="btn sm" data-retry="${esc(r.id)}">Try again</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`}`;
-  }
-  function cnLog() {
-    const c = S.cn; const rows = (c.reqs || []).filter((r) => !c.reqSt || (c.reqSt === 'ok' ? r.status < 400 : r.status >= 400));
-    return `<p class="muted">Every request from the last 30 days: when, which key, what was asked and Riyeser's answer. Internet addresses are shortened, and what was sent is never kept here.</p>
-      <div class="cn-filters"><label>Key <select id="cnrqkey"><option value="">All keys</option>${(c.keys || []).map((k) => `<option value="${esc(k.id)}"${c.reqKey === k.id ? ' selected' : ''}>${esc(k.name)}${k.status !== 'active' ? ' (revoked)' : ''}</option>`).join('')}</select></label>
-        <label>Answer <select id="cnrqst"><option value="">All</option><option value="ok"${c.reqSt === 'ok' ? ' selected' : ''}>Worked</option><option value="err"${c.reqSt === 'err' ? ' selected' : ''}>Refused or failed</option></select></label></div>
-      ${!c.reqs ? '<p class="muted">Loading…</p>' : !rows.length ? '<p class="muted" id="cnlogempty">No requests.</p>' : `<div class="lo-tw"><table class="lo cn-log"><thead><tr><th>Time</th><th>Key</th><th>Request</th><th>Answer</th><th>Took</th><th>From</th></tr></thead><tbody>
-        ${rows.map((r) => `<tr><td data-l="Time"><div class="cn-c">${esc(cnWhen(r.at))}</div></td><td data-l="Key"><div class="cn-c">${esc(r.key_name || '—')}</div></td><td data-l="Request"><div class="cn-c"><code class="mono">${esc(r.method)} ${esc(r.path)}</code></div></td>
-          <td data-l="Answer"><div class="cn-c"><span class="lo-pill ${r.status < 300 ? 'ok' : r.status < 500 ? 'wait' : 'bad'}">${esc(r.status)}</span>${r.code ? ` <code class="mono">${esc(r.code)}</code>` : ''}</div></td><td data-l="Took"><div class="cn-c">${esc(r.ms)} ms</div></td><td data-l="From" class="mono"><div class="cn-c">${esc(r.ip || '—')}</div></td></tr>`).join('')}</tbody></table></div>`}
-      ${c.more ? '<button class="btn" id="cnolder">Show older</button>' : ''}`;
-  }
-  function cnHooks() {
-    const hs = S.cn.hooks || []; const ev = (e) => (CN.EVENTS.find((x) => x[0] === e) || [e, e])[1];
-    return `${cnHooksOff()}<div class="lo-dphead"><h3 class="hsec">Webhooks <small>Riyeser tells your other systems when something happens. Up to 10.</small></h3><button class="btn p" id="cnaddhook">+ Add endpoint</button></div>
-      ${hs.length ? hs.map((h) => `<section class="lo-card cn-hook" data-hook="${esc(h.id)}"><div class="cn-hookhead"><code class="mono cn-url">${esc(h.url)}</code>${h.mode === 'test' ? '<span class="lo-pill cfg">Test</span>' : '<span class="lo-pill">Live</span>'}
-          ${!h.active ? `<span class="lo-pill bad" data-st="off">Turned off</span>` : h.failing_since ? `<span class="lo-pill wait" data-st="failing">Failing since ${esc(ago(h.failing_since))}</span>` : '<span class="lo-pill ok" data-st="active">On</span>'}</div>
-        ${h.description ? `<p>${esc(h.description)}</p>` : ''}${!h.active && h.disabled_reason ? `<p class="cn-offnote" role="note">⚠️ ${esc(h.disabled_reason)} Nothing is sent to it until you turn it back on.</p>` : ''}
-        <p class="muted small">${(h.events || []).map(ev).join(' · ')}</p><p class="muted small">Secret ${esc(h.secret_hint || '')} · last delivered ${h.last_success_at ? esc(ago(h.last_success_at)) : 'never'}${h.last_failure_at ? ` · last failed ${esc(ago(h.last_failure_at))}` : ''}${h.pending ? ` · ${h.pending} waiting to send` : ''}</p>
-        <div class="row cn-hookbtns"><button class="btn sm" data-whping="${esc(h.id)}">Send test</button><button class="btn sm" data-whlog="${esc(h.id)}">Deliveries</button><button class="btn sm" data-whedit="${esc(h.id)}">Change</button>
-          <button class="btn sm" data-whon="${esc(h.id)}">${h.active ? 'Turn off' : 'Turn back on'}</button><button class="btn sm" data-whrot="${esc(h.id)}">New secret</button><button class="btn sm danger" data-whrm="${esc(h.id)}">Delete</button></div></section>`).join('')
-        : '<p class="muted" id="cnnohooks">No webhooks. Add one if another system (a CRM, your shop, a spreadsheet tool) should hear about bookings, orders and stock changes.</p>'}
-      <p class="muted small">Each delivery is signed with the endpoint's secret: see <a href="/developers/webhooks.html">checking the signature</a>.</p>`;
-  }
-  const cnSnippet = (key) => { const s = S.cn.site; const a = [`src="${CN.WIDGET_JS}"`, `data-key="${key || 'rk_pub_live_…'}"`];
-    if (s.type !== 'booking') a.push(`data-type="${s.type}"`);
-    if (s.type === 'order') { if (s.sku) a.push(`data-sku="${s.sku}"`); if (s.name) a.push(`data-name="${s.name}"`); if (s.price) a.push(`data-price="${s.price}"`, `data-currency="${s.currency || 'USD'}"`); }
-    if (s.accent && s.accent.toLowerCase() !== '#2563eb') a.push(`data-accent="${s.accent}"`); if (s.theme && s.theme !== 'auto') a.push(`data-theme="${s.theme}"`);
-    return `<script ${a.join(' ')} async></` + 'script>'; };
-  function cnSite() {
-    const c = S.cn; const s = c.site; const wk = (c.keys || []).filter((k) => k.kind === 'widget' && k.status === 'active');
-    const mine = c.widgetKey && wk.find((k) => c.widgetKey.startsWith(k.prefix.replace(/…$/, '')));
-    return `${cnPlan(c.ov)}<section class="lo-card"><h2>1. Your widget key</h2>
-      ${mine ? `<p id="cnwk">Using <b>${esc(mine.name)}</b> <code class="mono">${esc(mine.prefix)}</code>. It works on ${esc((mine.allowed_origins || []).join(', '))}.</p>`
-        : `<p>The snippet needs a widget key. ${wk.length ? `You have ${wk.length === 1 ? 'one' : wk.length}: ${wk.map((k) => `<code class="mono">${esc(k.prefix)}</code>`).join(', ')}. Riyeser can't show a key again, so paste it here, or make a new one.` : 'Make one: it only works on the websites you list.'}</p>
-        <div class="copyrow"><input id="cnwkin" placeholder="rk_pub_live_…" aria-label="Your widget key" autocomplete="off" spellcheck="false" value="${esc(c.widgetKey || '')}"><button class="btn p" id="cnmkwk">+ Make a widget key</button></div>`}</section>
-      <section class="lo-card"><h2>2. What to add</h2><div class="cn-opts" role="radiogroup" aria-label="What to add">${[['booking', 'Booking form', 'Customers choose a service, a time and book.'], ['enquiry', 'Enquiry form', 'Questions and quote requests.'], ['order', 'Order button', 'An "Order" button for one product: the order request comes to you to confirm.']]
-        .map(([v, l, d]) => `<label class="opt"><input type="radio" name="cnwtype" value="${v}"${s.type === v ? ' checked' : ''}> <b>${l}</b><small>${d}</small></label>`).join('')}</div>
-        ${s.type === 'order' ? `<div class="cn-grid"><label class="f"><span>Product code (SKU)</span><input id="cnwsku" value="${esc(s.sku)}" maxlength="64" placeholder="CAKE-CHOC"></label><label class="f"><span>Name shown</span><input id="cnwname" value="${esc(s.name)}" maxlength="80" placeholder="Chocolate cake"></label>
-          <label class="f"><span>Price (optional)</span><input id="cnwprice" value="${esc(s.price)}" inputmode="decimal" maxlength="12"></label></div>` : ''}
-        <div class="cn-grid"><label class="f"><span>Colour</span><input type="color" id="cnwacc" value="${esc(s.accent)}"></label><label class="f"><span>Light or dark</span><select id="cnwtheme">${[['auto', 'Match the visitor\'s device'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<option value="${v}"${s.theme === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div></section>
-      <section class="lo-card"><h2>3. Copy this into your website</h2><p class="muted small">Paste it where the form should show (in WordPress, Wix or Squarespace: an "HTML" or "Embed code" block).</p>
-        <textarea id="cnsnip" class="cn-snip mono" readonly rows="3" aria-label="Code to copy">${esc(cnSnippet(c.widgetKey))}</textarea><div class="row"><button class="btn p" data-copy="#cnsnip">Copy code</button><a class="btn" href="/developers/widget.html">Widget guide</a></div></section>
-      <section class="lo-card"><h2>Preview</h2><p class="muted small">How it looks on your website, with sample services and times. Nothing is sent from here.</p><div id="cnprev" class="cn-prev"></div></section>`;
-  }
-  function cnPreview() {
-    const box = document.getElementById('cnprev'); if (!box) return; const s = S.cn.site;
-    const go = () => { if (window.RiyeserWidget && document.getElementById('cnprev')) window.RiyeserWidget.mount(box, { demo: true, type: s.type, sku: s.sku || 'SAMPLE', name: s.name || 'Sample product', price: s.price, currency: 'USD', accent: s.accent, theme: s.theme }); };
-    if (window.RiyeserWidget) return go();
-    const sc = document.createElement('script'); sc.src = '/widget/book.js'; sc.onload = go; sc.onerror = () => { box.innerHTML = '<p class="muted">The preview couldn\'t load.</p>'; }; document.head.appendChild(sc);
-  }
-  // ---- Connections › Booking page: riyeser.com/book/<address>, switched on with one tick (booking_page_* in team-chat.sql).
-  // Off until an owner or admin switches it on. No pop-ups or banners about it anywhere else: just this calm tab.
-  // Switching it on makes the page's own key on the server; it never appears here or in API keys.
-  const BP = { SITE: 'https://riyeser.com', MAX_LOGO: 140000 };
-  const bpUrl = (slug) => `${BP.SITE}/book/${slug}`;
-  async function bpLoad() {
-    const c = S.cn;
-    try { c.bp = await api.conn('booking_page_get', { ws: S.team.id }); c.bpOff = false; } catch (e) { if (cnMissing(e)) c.bpOff = true; else throw e; }
-    if (c.bp) { const p = c.bp.page || {}; c.bpd = c.bpd && c.bpd.ws === S.team.id ? c.bpd : { ws: S.team.id, slug: p.slug || c.bp.suggested_slug, intro: p.intro || '', colour: p.colour || '#0e7c86', logo: p.logo || null,
-      show_prices: p.show_prices !== false, show_staff: p.show_staff !== false, show_contact: p.show_contact !== false, dirty: false, check: null }; }
-  }
-  const bpOn = () => !!(S.cn.bp && S.cn.bp.page && S.cn.bp.page.enabled);
-  function bpShareTexts(url) {
-    const n = S.team.name;
-    return [['whatsapp', 'WhatsApp', `Book your next visit with ${n} online, any time: ${url}`],
-      ['facebook', 'Facebook', `You can now book with ${n} online! Choose a service and a time that suits you, and we'll confirm by text or email. Book here: ${url}`],
-      ['instagram', 'Instagram (put the link in your bio)', `📅 Book online with ${n}: link in bio\n${url}`],
-      ['google', 'Google Business Profile (Edit profile → Booking → add this link)', url]];
-  }
-  function bpPreviewCard(d) {
-    const n = S.team.name; const ini = String(n || '').split(/\s+/).slice(0, 2).map((w) => w[0] || '').join('').toUpperCase();
-    return `<div class="bp-prev" style="--bpa:${esc(d.colour)}" aria-label="How the top of your page looks"><div class="bp-pbar"></div><div class="bp-phead"><span class="bp-plogo">${d.logo ? `<img src="${esc(d.logo)}" alt="">` : esc(ini)}</span><div><b>${esc(n)}</b>${d.show_contact && S.cn.bp.business.address ? `<small>${esc(S.cn.bp.business.address)}</small>` : ''}</div></div>
-      ${d.intro ? `<p>${esc(d.intro)}</p>` : ''}<div class="bp-psvc"><span class="on">Cut &amp; style<small>45 min${d.show_prices ? ' · $45' : ''}</small></span><span>Colour<small>90 min${d.show_prices ? ' · $95' : ''}</small></span></div><span class="bp-pbtn">Request booking</span></div>`;
-  }
-  function cnPage() {
-    const c = S.cn;
-    if (c.bpOff) return '<div class="lo-card" id="bpoff"><h2>Booking pages are on their way</h2><p>Riyeser is finishing an update for booking pages. Nothing needs doing on your side.</p></div>';
-    if (!c.bp) return '<p class="muted">Loading…</p>';
-    const b = c.bp; const p = b.page || {}; const d = c.bpd; const on = bpOn(); const url = bpUrl(p.slug || d.slug);
-    const chk = d.check; const pub = b.published || {};
-    const status = on ? `<span class="lo-pill ok" data-st="on"><i></i>On</span> <a href="${esc(url)}" target="_blank" rel="noopener" id="bpopen">${esc(url.replace('https://', ''))}</a>`
-      : '<span class="lo-pill" data-st="off">Off</span> <span class="muted small">Customers can\'t see it until you switch it on.</span>';
-    const notes = [];
-    if (!b.allowed) notes.push(`<p class="bp-note" data-note="plan">Your booking page needs <b>Riyeser Bookings</b> (on its free trial or paid). Until then it says you aren't taking online bookings. ${isOwner() ? '<button class="linkbtn" data-cnplan>See your plan</button>' : 'Ask the owner to add it.'}</p>`);
-    else if (!pub.services) notes.push('<p class="bp-note" data-note="services">No services published yet. Add services with a duration in Riyeser Bookings: Riyeser Central on your PC publishes them, with your available times, within a minute.</p>');
-    const tx = bpShareTexts(url);
-    return `<section class="lo-card bp-main" id="bpcard"><div class="bp-head"><div><h2>Your booking page</h2><p class="muted">A page on riyeser.com where customers book with you. Your services, staff and available times come straight from Riyeser Bookings, and bookings arrive there for you to confirm. Nothing to paste into a website.</p></div>
-        <label class="bp-switch"><input type="checkbox" role="switch" id="bpon"${on ? ' checked' : ''}${c.bpBusy ? ' disabled' : ''} aria-describedby="bpstate"><span class="bp-track" aria-hidden="true"></span><span>Take bookings on my page</span></label></div>
-      <p class="bp-state" id="bpstate">${status}${on && b.bookings_7d ? ` <span class="muted small">· ${b.bookings_7d} booking${b.bookings_7d === 1 ? '' : 's'} from it this week</span>` : ''}</p>${notes.join('')}</section>
-    <section class="lo-card" id="bpaddr"><h2>Address</h2><p class="muted small">Letters, numbers and dashes. Changing it later breaks links and QR codes you've already shared.</p>
-      <div class="bp-slug"><span class="bp-pre" aria-hidden="true">riyeser.com/book/</span><input id="bpslug" value="${esc(d.slug)}" maxlength="60" autocomplete="off" spellcheck="false" aria-label="Your booking page address (after riyeser.com/book/)" aria-describedby="bpslugmsg"${chk && !chk.ok ? ' aria-invalid="true"' : ''}></div>
-      <p class="bp-slugmsg ${chk ? (chk.ok ? 'ok' : 'bad') : ''}" id="bpslugmsg" role="status">${chk ? (chk.ok ? `✓ riyeser.com/book/${esc(chk.slug)} is free.` : esc(chk.message)) : ''}</p></section>
-    <section class="lo-card" id="bplook"><h2>How it looks</h2><div class="bp-look"><div class="bp-fields">
-        <div class="bp-f"><span class="bp-l">Logo <small>PNG, JPEG or WebP</small></span><div class="row"><label class="btn sm bp-file">${d.logo ? 'Change logo' : 'Add your logo'}<input type="file" id="bplogo" accept="image/png,image/jpeg,image/webp" class="sr"></label>${d.logo ? '<button class="btn sm" id="bplogorm">Remove</button>' : ''}</div></div>
-        <div class="bp-f"><label class="bp-l" for="bpcol">Colour</label><div class="row bp-col"><input type="color" id="bpcol" value="${esc(d.colour)}"><code class="mono">${esc(d.colour)}</code></div></div>
-        <label class="bp-f"><span class="bp-l">Welcome text <small>optional, up to 300 letters</small></span><textarea id="bpintro" maxlength="300" rows="3" placeholder="e.g. Cuts, colour and styling by the water. We confirm by text.">${esc(d.intro)}</textarea></label>
-        <fieldset class="bp-show"><legend>Show on the page</legend>${[['show_prices', 'Prices'], ['show_staff', 'Staff names (customers can choose who)'], ['show_contact', `Your address and phone${b.business.address || b.business.phone ? '' : ' (add them in Company details)'}`]]
-          .map(([k, l]) => `<label><input type="checkbox" data-bpshow="${k}"${d[k] ? ' checked' : ''}> ${esc(l)}</label>`).join('')}</fieldset>
-        <div class="row"><button class="btn p" id="bpsave"${d.dirty && !c.bpBusy ? '' : ' disabled'}>Save changes</button><button class="btn" id="bppreview">Preview full page</button></div></div>
-      <div class="bp-side"><span class="muted small">Preview</span>${bpPreviewCard(d)}</div></div></section>
-    ${on ? `<section class="lo-card" id="bpshare"><h2>Share it</h2><div class="bp-sharegrid"><div class="bp-links"><div class="copyrow"><input readonly id="bpurl" value="${esc(url)}" aria-label="Your booking page link"><button class="btn p" data-copy="#bpurl">Copy link</button></div>
-        ${tx.map(([id, l, t]) => `<div class="bp-tx" data-share="${id}"><b>${esc(l)}</b><textarea readonly id="bptx-${id}" rows="${id === 'google' ? 1 : 3}" aria-label="Text for ${esc(l)}">${esc(t)}</textarea><div class="row"><button class="btn sm" data-copy="#bptx-${id}">Copy</button>${id === 'whatsapp' ? `<a class="btn sm" href="https://wa.me/?text=${encodeURIComponent(t)}" target="_blank" rel="noopener">Open WhatsApp</a>` : ''}</div></div>`).join('')}</div>
-        <div class="bp-qr"><div id="bpqr" class="bp-qrbox" role="img" aria-label="QR code for ${esc(url)}"><span class="muted small">Making the QR code…</span></div><p class="muted small">For the counter, a window sticker or your cards.</p><div class="row"><button class="btn sm" id="bpqrsave">Download</button><button class="btn sm" id="bpqrprint">Print</button></div></div></div></section>` : ''}`;
-  }
-  async function bpSave(patch, okMsg) {
-    const c = S.cn; c.bpBusy = true; drawConn(true);
-    try { c.bp = await api.conn('booking_page_save', { ws: S.team.id, settings: patch }); const p = c.bp.page || {};
-      Object.assign(c.bpd, { slug: p.slug, colour: p.colour, intro: p.intro || '', logo: p.logo || null, show_prices: p.show_prices, show_staff: p.show_staff, show_contact: p.show_contact, dirty: false, check: null });
-      if (okMsg) cnMsg(okMsg, 'ok');
-    } catch (e) { cnMsg(esc(cnMissing(e) ? 'Riyeser is finishing an update for booking pages: try again later.' : plainError(e)), 'bad'); }
-    c.bpBusy = false; drawConn(true);
-  }
-  const bpLook = () => { const d = S.cn.bpd; return { slug: d.slug, intro: d.intro, colour: d.colour, logo: d.logo || '', show_prices: d.show_prices, show_staff: d.show_staff, show_contact: d.show_contact }; };
-  // a picture → a PNG (or WebP/JPEG if that's smaller) at most 256 pixels across, small enough to keep with the page
-  function bpShrink(file) {
-    return new Promise((res, rej) => {
-      if (!/^image\/(png|jpeg|webp)$/.test(file.type)) return rej(new Error('Choose a PNG, JPEG or WebP picture.'));
-      if (file.size > 8e6) return rej(new Error('That picture is too big (8 MB at most).'));
-      const img = new Image(); const u = URL.createObjectURL(file);
-      img.onload = () => { URL.revokeObjectURL(u); const k = Math.min(1, 256 / Math.max(img.width, img.height)); const cv = document.createElement('canvas');
-        cv.width = Math.max(1, Math.round(img.width * k)); cv.height = Math.max(1, Math.round(img.height * k)); cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-        const tries = [cv.toDataURL('image/png'), cv.toDataURL('image/webp', 0.9), cv.toDataURL('image/jpeg', 0.88)].filter((x) => /^data:image\/(png|jpeg|webp);base64,/.test(x));
-        const best = tries.sort((a, b) => a.length - b.length)[0];
-        if (!best || best.length > BP.MAX_LOGO) rej(new Error('That logo is too detailed to keep. Try a simpler or smaller picture.')); else res(best); };
-      img.onerror = () => { URL.revokeObjectURL(u); rej(new Error('That picture couldn\'t be opened.')); };
-      img.src = u;
-    });
-  }
-  function bpWire() {
-    const c = S.cn; const d = c.bpd; if (!d) return;
-    const q = (sel) => $app.querySelector(sel);
-    const dirty = () => { d.dirty = true; const b = q('#bpsave'); if (b) b.disabled = false; const pv = q('.bp-side'); if (pv) pv.innerHTML = `<span class="muted small">Preview</span>${bpPreviewCard(d)}`; };
-    const sw = q('#bpon'); if (sw) sw.onchange = () => {
-      if (sw.checked && d.check && !d.check.ok) { sw.checked = false; cnMsg(esc(d.check.message), 'bad'); return; }
-      bpSave(sw.checked ? { ...bpLook(), enabled: true } : { enabled: false }, sw.checked ? 'Your booking page is on. Share the link or QR code below.' : 'Your booking page is off. Customers see "not taking online bookings".');
-    };
-    const sl = q('#bpslug'); if (sl) sl.oninput = () => { d.slug = sl.value; d.dirty = true; const b = q('#bpsave'); if (b) b.disabled = false;
-      clearTimeout(bpWire.t); bpWire.t = setTimeout(async () => { try { d.check = await api.conn('booking_page_slug_check', { ws: S.team.id, slug: sl.value }); } catch { d.check = null; }
-        const m = q('#bpslugmsg'); if (m && d.check) { m.className = `bp-slugmsg ${d.check.ok ? 'ok' : 'bad'}`; m.textContent = d.check.ok ? `✓ riyeser.com/book/${d.check.slug} is free.` : d.check.message; sl.setAttribute('aria-invalid', String(!d.check.ok)); } }, 350); };
-    const col = q('#bpcol'); if (col) col.oninput = () => { d.colour = col.value; const cd = col.parentElement.querySelector('code'); if (cd) cd.textContent = col.value; dirty(); };
-    const it = q('#bpintro'); if (it) it.oninput = () => { d.intro = it.value; dirty(); };
-    $app.querySelectorAll('[data-bpshow]').forEach((i) => { i.onchange = () => { d[i.dataset.bpshow] = i.checked; dirty(); }; });
-    const lg = q('#bplogo'); if (lg) lg.onchange = async () => { const f = lg.files && lg.files[0]; if (!f) return;
-      try { d.logo = await bpShrink(f); d.dirty = true; drawConn(true); } catch (e) { cnMsg(esc(e.message), 'bad'); } };
-    const rm = q('#bplogorm'); if (rm) rm.onclick = () => { d.logo = null; d.dirty = true; drawConn(true); };
-    const sv = q('#bpsave'); if (sv) sv.onclick = () => { if (d.check && !d.check.ok) { cnMsg(esc(d.check.message), 'bad'); sl && sl.focus(); return; } bpSave(bpLook(), 'Saved. Your booking page shows the changes straight away.'); };
-    const pv = q('#bppreview'); if (pv) pv.onclick = () => {
-      try { localStorage.setItem('riyeser.book.preview', JSON.stringify({ at: Date.now(), look: { name: S.team.name, intro: d.intro, colour: d.colour, logo: d.logo, address: c.bp.business.address, phone: c.bp.business.phone,
-        show_prices: d.show_prices, show_staff: d.show_staff, show_contact: d.show_contact } })); } catch { /* private window: the preview shows the sample look */ }
-      window.open('/book/?preview', '_blank', 'noopener'); };
-    const box = q('#bpqr');
-    if (box) qrSvg(bpUrl(c.bp.page.slug)).then((svg) => { if (q('#bpqr') === box) { box.innerHTML = svg; c.bpQr = svg; } }, (e) => { box.textContent = e.message; });
-    const qs = q('#bpqrsave'); if (qs) qs.onclick = () => { if (!c.bpQr) return; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([c.bpQr], { type: 'image/svg+xml' })); a.download = `booking-page-${c.bp.page.slug}.svg`; document.body.appendChild(a); a.click(); a.remove(); };
-    const qp = q('#bpqrprint'); if (qp) qp.onclick = () => { if (!c.bpQr) return; const w = window.open('', '_blank'); if (!w) return;
-      w.document.write(`<!doctype html><title>Book online: ${esc(S.team.name)}</title><style>body{font-family:system-ui,sans-serif;text-align:center;padding:40px}svg{width:320px;height:320px}h1{font-size:28px;margin:0 0 6px}p{font-size:18px;color:#333}</style><h1>Book online</h1><p>${esc(S.team.name)}</p>${c.bpQr}<p>${esc(bpUrl(c.bp.page.slug).replace('https://', ''))}</p><script>print()</` + 'script>'); w.document.close(); };
-  }
-  async function cnTab(tab) { S.cn.tab = tab; if (tab === 'inbox') S.cn.inbox = null; if (tab === 'log') S.cn.reqs = null; drawConn(true); await cnLoad(); drawConn(true); const t = document.getElementById('cnt-' + tab); if (t) t.focus(); }
-  function cnWire() {
-    const on = (sel, fn) => { const el = $app.querySelector(sel); if (el) el.onclick = fn; };
-    on('#cnback', () => { S.view = null; goBack(S.cnBack); }); on('#cnretry', () => connectionsPage());
-    $app.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => cnTab(b.dataset.tab));
-    const tl = $app.querySelector('[role=tablist]'); if (tl) tl.onkeydown = (e) => { if (!['ArrowRight', 'ArrowLeft'].includes(e.key)) return; const T = cnTabs(); const i = T.findIndex((x) => x[0] === S.cn.tab); const n = T[(i + (e.key === 'ArrowRight' ? 1 : T.length - 1)) % T.length][0]; cnTab(n); };
-    $app.querySelectorAll('[data-cnplan]').forEach((b) => b.onclick = () => { S.view = null; planBilling(); });
-    $app.querySelectorAll('[data-copy]').forEach((b) => b.onclick = async () => { const i = $app.querySelector(b.dataset.copy); try { await navigator.clipboard.writeText(i.value); b.textContent = 'Copied'; } catch { i.select(); } });
-    $app.querySelectorAll('[data-cnnew]').forEach((b) => b.onclick = () => cnNewKey(b.dataset.cnnew));
-    on('#cnnewkey', () => cnNewKey()); on('#cnmkwk', () => cnNewKey('widget')); on('#cnaddhook', () => cnHookForm());
-    on('#cngsend', () => cnSendTest());
-    const gd = $app.querySelector('#cnguide'); if (gd) gd.ontoggle = () => { S.cn.guide.open = gd.open; };
-    $app.querySelectorAll('input[name=cngpick]').forEach((i) => i.onchange = () => { S.cn.guide.pick = i.value; S.cn.guide.kind = null; drawConn(true); });
-    $app.querySelectorAll('[data-kmore]').forEach((b) => b.onclick = () => cnKeyMenu(b.dataset.kmore));
-    $app.querySelectorAll('[data-box]').forEach((b) => b.onclick = async () => { S.cn.box = b.dataset.box; S.cn.inbox = null; drawConn(true); await cnLoad(); drawConn(true); });
-    $app.querySelectorAll('[data-retry]').forEach((b) => b.onclick = async () => { b.disabled = true;
-      try { await api.conn('api_inbox_retry', { ws: S.team.id, event_id: b.dataset.retry }); cnMsg('Back in the post box: a PC will try it again.', 'ok'); } catch (e) { cnMsg(esc(plainError(e)), 'bad'); }
-      await cnLoad(); drawConn(true); });
-    const rk = $app.querySelector('#cnrqkey'); if (rk) rk.onchange = async () => { S.cn.reqKey = rk.value; S.cn.reqs = null; drawConn(true); await cnLoad(); drawConn(true); };
-    const rs = $app.querySelector('#cnrqst'); if (rs) rs.onchange = () => { S.cn.reqSt = rs.value; drawConn(true); };
-    on('#cnolder', async () => { const c = S.cn; const last = c.reqs[c.reqs.length - 1];
-      try { const more = await api.conn('api_requests_list', { ws: S.team.id, key_id: c.reqKey || null, max_rows: 100, before_id: last.id }); c.reqs = c.reqs.concat(more || []); c.more = (more || []).length >= 100; } catch (e) { cnMsg(esc(plainError(e)), 'bad'); }
-      drawConn(true); });
-    const hk = (attr, fn) => $app.querySelectorAll(`[data-${attr}]`).forEach((b) => b.onclick = () => fn((S.cn.hooks || []).find((h) => h.id === b.getAttribute(`data-${attr}`)), b));
-    hk('whping', async (h, b) => { b.disabled = true; try { await api.conn('api_webhook_ping', { ws: S.team.id, hook_id: h.id }); cnMsg('Test event on its way. It shows under Deliveries.', 'ok'); } catch (e) { cnMsg(esc(plainError(e)), 'bad'); } b.disabled = false; });
-    hk('whlog', (h) => cnDeliveries(h)); hk('whedit', (h) => cnHookForm(h));
-    hk('whon', async (h) => { try { await api.conn('api_webhook_update', { ws: S.team.id, hook_id: h.id, url: null, events: null, active: !h.active }); cnMsg(h.active ? 'Turned off.' : 'Turned back on.', 'ok'); } catch (e) { cnMsg(esc(plainError(e)), 'bad'); } await cnLoad(); drawConn(true); });
-    hk('whrot', async (h) => { if (!(await ask('Make a new secret? The old one stops working straight away: update your system with the new one.', { yes: 'Make a new secret' }))) return;
-      try { const r = await api.conn('api_webhook_rotate', { ws: S.team.id, hook_id: h.id }); cnSecretOnce(r); } catch (e) { cnMsg(esc(plainError(e)), 'bad'); } await cnLoad(); drawConn(true); });
-    hk('whrm', async (h) => { if (!(await ask(`Delete the webhook to ${h.url}? Nothing more is sent to it.`, { yes: 'Delete', danger: true }))) return;
-      try { await api.conn('api_webhook_delete', { ws: S.team.id, hook_id: h.id }); cnMsg('Webhook deleted.', 'ok'); } catch (e) { cnMsg(esc(plainError(e)), 'bad'); } await cnLoad(); drawConn(true); });
-    // Add to your website
-    const site = S.cn.site; const redraw = () => { const y = window.scrollY; drawConn(true); window.scrollTo(0, y); };
-    $app.querySelectorAll('input[name=cnwtype]').forEach((r) => r.onchange = () => { site.type = r.value; redraw(); });
-    const val = (id, k) => { const i = $app.querySelector(id); if (i) i.oninput = () => { site[k] = i.value.trim(); const sn = $app.querySelector('#cnsnip'); if (sn) sn.value = cnSnippet(S.cn.widgetKey); clearTimeout(cnWire.t); cnWire.t = setTimeout(cnPreview, 400); }; };
-    val('#cnwsku', 'sku'); val('#cnwname', 'name'); val('#cnwprice', 'price'); val('#cnwacc', 'accent');
-    const th = $app.querySelector('#cnwtheme'); if (th) th.onchange = () => { site.theme = th.value; redraw(); };
-    const wi = $app.querySelector('#cnwkin'); if (wi) wi.oninput = () => { const v = wi.value.trim(); S.cn.widgetKey = /^rk_pub_(live|test)_[0-9a-f]{8,}$/.test(v) ? v : ''; $app.querySelector('#cnsnip').value = cnSnippet(S.cn.widgetKey || ''); };
-    if (S.cn.tab === 'site') cnPreview();
-    if (S.cn.tab === 'page') bpWire();
-  }
-  // + New key: a plain-English choice first (the presets), then exactly what it may do
-  function cnNewKey(preset = 'widget') {
-    const scopeTicks = CN.SCOPES.map(([v, l, d]) => `<label class="pk cn-sc"><input type="checkbox" name="scope" value="${v}"><span>${l}<small>${d}</small></span></label>`).join('');
-    modal(`<h3>New API key</h3><form id="cnkf" novalidate><label class="f"><span>Name</span><input name="name" required maxlength="60" placeholder="e.g. Website booking form"></label>
-      <div class="f"><span>What is it for?</span>${CN.PRESETS.map(([v, l, d]) => `<label class="opt"><input type="radio" name="preset" value="${v}"${v === preset ? ' checked' : ''}> <b>${l}</b><small>${d}</small></label>`).join('')}</div>
-      <div class="f"><span>Live or test?</span><label class="opt"><input type="radio" name="mode" value="live" checked> <b>Live</b><small>Real bookings, orders and enquiries.</small></label>
-        <label class="opt"><input type="radio" name="mode" value="test"> <b>Test</b><small>For trying things out: what it sends shows in Riyeser as a test, never as a real booking or sale. Also works from http://localhost.</small></label></div>
-      <div class="f"><span>What it may do</span><div class="pick cn-scopes-pick">${scopeTicks}</div></div>
-      <label class="f" id="cnorow"><span>Websites it works on <small id="cnohint"></small></span><textarea name="origins" rows="2" placeholder="https://www.example.com" spellcheck="false"></textarea></label>
-      <label class="f" id="cniprow"><span>Only from these internet addresses <small>(optional; one per line, like 203.0.113.7 or 203.0.113.0/24. Empty: any)</small></span><textarea name="ips" rows="2" spellcheck="false"></textarea></label>
-      <p class="ferr" id="cnkerr" role="alert" hidden></p><div class="mfoot"><button type="button" class="btn" id="cl">Cancel</button><button class="btn p" id="cnkgo">Make key</button></div></form>`, (d, close) => {
-      d.dataset.mgmt = '1'; d.querySelector('#cl').onclick = close; const f = d.querySelector('#cnkf');
-      const sync = (fromPreset) => {
-        const p = f.querySelector('input[name=preset]:checked').value; const w = p === 'widget';
-        f.querySelectorAll('input[name=scope]').forEach((x) => { if (fromPreset) x.checked = w ? CN.WIDGET.includes(x.value) : p === 'shop' ? CN.SHOP.includes(x.value) : false;
-          x.disabled = w && !CN.WIDGET.includes(x.value); if (x.disabled) x.checked = false; });
-        d.querySelector('#cniprow').hidden = w;
-        d.querySelector('#cnohint').textContent = w ? '(needed: one per line, like https://www.example.com or https://*.example.com)' : '(only if this key is used inside a web page; usually leave empty)';
-      };
-      f.querySelectorAll('input[name=preset]').forEach((r) => r.onchange = () => sync(true)); sync(true);
-      f.querySelector('input[name=name]').focus();
-      f.onsubmit = async (e) => { e.preventDefault(); const err = d.querySelector('#cnkerr'); err.hidden = true; const fd = new FormData(f);
-        const kind = fd.get('preset') === 'widget' ? 'widget' : 'secret'; const scopes = fd.getAll('scope');
-        const say = (m) => { err.textContent = m; err.hidden = false; };
-        if (!String(fd.get('name') || '').trim()) return say('Give the key a name, like "Website shop".');
-        if (!scopes.length) return say('Tick at least one thing the key may do.');
-        const origins = lines(fd.get('origins')); if (kind === 'widget' && !origins.length) return say('Add the website the widget is on, like https://www.example.com');
-        d.querySelector('#cnkgo').disabled = true;
-        try { const k = await api.conn('api_key_create', { ws: S.team.id, key_name: String(fd.get('name')).trim(), key_kind: kind, key_mode: fd.get('mode'), key_scopes: scopes, origins, ips: kind === 'widget' ? [] : lines(fd.get('ips')) });
-          close(); if (k.kind === 'widget') S.cn.widgetKey = k.key; cnKeyOnce(k); await cnLoad(); drawConn(true);
-        } catch (x) { say(cnMissing(x) ? 'Connections aren\'t set up yet. Riyeser is finishing an update: try again later.' : plainError(x)); d.querySelector('#cnkgo').disabled = false; }
-      };
-    });
-  }
-  // The key, once. It isn't kept anywhere on this page afterwards (a widget key is public, so it's kept for the snippet).
-  function cnKeyOnce(k) {
-    modal(`<h3>${ic('shield')} Copy your key now</h3><p><b>${esc(k.name)}</b> · ${k.kind === 'widget' ? 'widget key' : 'secret key'} · ${k.mode === 'test' ? 'test' : 'live'}</p>
-      <div class="copyrow"><input id="cnnewkey" class="mono" readonly value="${esc(k.key)}" aria-label="Your new key"><button class="btn p" id="cnkcopy">Copy</button></div>
-      <p class="lo-warn" role="note">⚠️ <b>You won't see this key again.</b> Riyeser only keeps a fingerprint of it. ${k.kind === 'widget' ? 'It goes in your website\'s code (it\'s safe to show: it only works on your websites).' : 'Keep it secret: put it in your server\'s settings, never in a web page, an email or a chat.'} Lost it? Revoke it and make a new one.</p>
-      <div class="mfoot">${k.kind === 'widget' ? '<button class="btn" id="cnksite">Add to your website</button>' : ''}<button class="btn p" id="cnkdone">I've copied it</button></div>`, (d, close) => {
-      d.dataset.mgmt = '1'; d.onclick = null;   // not closed by a stray click outside: only by "I've copied it"
-      const i = d.querySelector('#cnnewkey'); i.focus(); i.select();
-      d.querySelector('#cnkcopy').onclick = async () => { try { await navigator.clipboard.writeText(i.value); d.querySelector('#cnkcopy').textContent = 'Copied'; } catch { i.select(); } };
-      d.querySelector('#cnkdone').onclick = close; const s = d.querySelector('#cnksite'); if (s) s.onclick = () => { close(); cnTab('site'); };
-    });
-  }
-  function cnKeyMenu(id) {
-    const k = S.cn.keys.find((x) => x.id === id);
-    modal(`<h3>${esc(k.name)}</h3><p class="muted small"><code class="mono">${esc(k.prefix)}</code> · ${k.kind === 'widget' ? 'widget key' : 'secret key'} · ${k.mode}</p>
-      <div class="lo-acts cn-kacts"><button class="btn" data-m="rename">${ic('edit')} Rename</button><button class="btn" data-m="access">${ic('shield')} Websites and addresses</button>
-      <button class="btn" data-m="log">${ic('clock')} Request log</button><button class="btn danger" data-m="revoke">${ic('x')} Revoke</button></div><div class="mfoot"><button class="btn" id="cl">Close</button></div>`, (d, close) => {
-      d.dataset.mgmt = '1'; d.querySelector('#cl').onclick = close;
-      d.querySelectorAll('[data-m]').forEach((b) => b.onclick = async () => { close(); const m = b.dataset.m; const ws = S.team.id;
-        if (m === 'log') { S.cn.reqKey = k.id; return cnTab('log'); }
-        if (m === 'revoke') {
-          if (!(await ask(`Revoke "${k.name}"? Anything using it (${k.kind === 'widget' ? 'the booking widget on your website' : 'your website or shop'}) stops working straight away. This can't be undone.`, { yes: 'Revoke key', danger: true, title: 'Revoke this key?' }))) return;
-          try { await api.conn('api_key_revoke', { ws, key_id: k.id }); if (S.cn.widgetKey && S.cn.widgetKey.startsWith(k.prefix.replace(/…$/, ''))) S.cn.widgetKey = ''; cnMsg('Key revoked.', 'ok'); } catch (e) { cnMsg(esc(plainError(e)), 'bad'); }
-          await cnLoad(); return drawConn(true);
-        }
-        const ren = m === 'rename';
-        modal(`<h3>${ren ? 'Rename key' : 'Websites and addresses'}</h3><form id="cnkef">${ren ? `<label class="f"><span>Name</span><input name="name" maxlength="60" required value="${esc(k.name)}"></label>`
-          : `<label class="f"><span>Websites it works on <small>${k.kind === 'widget' ? '(at least one)' : '(only if it\'s used inside a web page)'}</small></span><textarea name="origins" rows="3" spellcheck="false">${esc((k.allowed_origins || []).join('\n'))}</textarea></label>
-            ${k.kind === 'widget' ? '' : `<label class="f"><span>Only from these internet addresses <small>(empty: any)</small></span><textarea name="ips" rows="3" spellcheck="false">${esc((k.allowed_ips || []).join('\n'))}</textarea></label>`}
-            <p class="muted small">What it may do can't be changed: make a new key for that.</p>`}
-          <p class="ferr" id="cnkeerr" role="alert" hidden></p><div class="mfoot"><button type="button" class="btn" id="cl">Cancel</button><button class="btn p">Save</button></div></form>`, (dd, cl) => {
-          dd.dataset.mgmt = '1'; dd.querySelector('#cl').onclick = cl;
-          dd.querySelector('#cnkef').onsubmit = async (e) => { e.preventDefault(); const fd = new FormData(e.target);
-            try { if (ren) await api.conn('api_key_rename', { ws, key_id: k.id, key_name: String(fd.get('name') || '').trim() });
-              else await api.conn('api_key_set_access', { ws, key_id: k.id, origins: lines(fd.get('origins')), ips: k.kind === 'widget' ? [] : lines(fd.get('ips')) });
-              cl(); cnMsg('Saved.', 'ok'); await cnLoad(); drawConn(true);
-            } catch (x) { const er = dd.querySelector('#cnkeerr'); er.textContent = plainError(x); er.hidden = false; } };
-        });
-      });
-    });
-  }
-  function cnHookForm(h) {
-    modal(`<h3>${h ? 'Change webhook' : 'Add a webhook endpoint'}</h3><form id="cnhf" novalidate><label class="f"><span>Address (https)</span><input name="url" type="url" required maxlength="500" placeholder="https://example.com/riyeser-webhook" value="${esc(h ? h.url : '')}" spellcheck="false"></label>
-      ${h ? '' : `<label class="f"><span>What it's for (optional)</span><input name="description" maxlength="200" placeholder="e.g. Our CRM"></label>
-      <div class="f"><span>Live or test?</span><label class="opt"><input type="radio" name="mode" value="live" checked> <b>Live</b><small>What live keys send, and real news from your PCs.</small></label><label class="opt"><input type="radio" name="mode" value="test"> <b>Test</b><small>Only what test keys send.</small></label></div>`}
-      <div class="f"><span>Tell it when…</span><div class="pick">${CN.EVENTS.map(([v, l]) => `<label class="pk"><input type="checkbox" name="ev" value="${v}"${(h ? h.events || [] : ['booking.received', 'order.received', 'enquiry.received']).includes(v) ? ' checked' : ''}><span>${l}<small class="mono">${v}</small></span></label>`).join('')}</div></div>
-      <p class="ferr" id="cnherr" role="alert" hidden></p><div class="mfoot"><button type="button" class="btn" id="cl">Cancel</button><button class="btn p">${h ? 'Save' : 'Add endpoint'}</button></div></form>`, (d, close) => {
-      d.dataset.mgmt = '1'; d.querySelector('#cl').onclick = close;
-      d.querySelector('#cnhf').onsubmit = async (e) => { e.preventDefault(); const fd = new FormData(e.target); const err = d.querySelector('#cnherr'); const say = (m) => { err.textContent = m; err.hidden = false; };
-        const url = String(fd.get('url') || '').trim(); const events = fd.getAll('ev');
-        let u = null; try { u = new URL(url); } catch { /* not an address */ }
-        if (!u || u.protocol !== 'https:') return say('Use an address that starts with https:// (plain http isn\'t allowed).');
-        if (/^(localhost|.*\.local|.*\.internal|\d+\.\d+\.\d+\.\d+|\[.*\])$/i.test(u.hostname)) return say('Use a public address on the internet (not localhost, an internal name or a bare IP address).');
-        if (!events.length) return say('Tick at least one thing to be told about.');
-        try {
-          if (h) { await api.conn('api_webhook_update', { ws: S.team.id, hook_id: h.id, url, events, active: null }); close(); cnMsg('Saved.', 'ok'); }
-          else { const r = await api.conn('api_webhook_create', { ws: S.team.id, url, events, hook_mode: fd.get('mode'), description: String(fd.get('description') || '').trim() }); close(); cnSecretOnce(r); }
-          await cnLoad(); drawConn(true);
-        } catch (x) { say(plainError(x)); }
-      };
-    });
-  }
-  function cnSecretOnce(r) {
-    modal(`<h3>${ic('shield')} Copy the signing secret now</h3><p>For <code class="mono">${esc(r.url)}</code>. Your system uses it to check each delivery really came from Riyeser.</p>
-      <div class="copyrow"><input id="cnsecret" class="mono" readonly value="${esc(r.secret)}" aria-label="Signing secret"><button class="btn p" id="cnscopy">Copy</button></div>
-      <p class="lo-warn" role="note">⚠️ <b>You won't see this secret again.</b> Keep it secret. Lost it? Make a new secret.</p><div class="mfoot"><a class="btn" href="/developers/webhooks.html" target="_blank" rel="noopener">How to check it</a><button class="btn p" id="cnsdone">I've copied it</button></div>`, (d, close) => {
-      d.dataset.mgmt = '1'; d.onclick = null; const i = d.querySelector('#cnsecret'); i.select();
-      d.querySelector('#cnscopy').onclick = async () => { try { await navigator.clipboard.writeText(i.value); d.querySelector('#cnscopy').textContent = 'Copied'; } catch { i.select(); } };
-      d.querySelector('#cnsdone').onclick = close;
-    });
-  }
-  async function cnDeliveries(h) {
-    let rows = []; try { rows = await api.conn('api_webhook_deliveries_list', { ws: S.team.id, hook_id: h.id, max_rows: 50 }) || []; } catch (e) { return cnMsg(esc(plainError(e)), 'bad'); }
-    modal(`<h3>Deliveries</h3><p class="muted small"><code class="mono">${esc(h.url)}</code> · the last 30 days</p>${rows.length ? `<div class="lo-tw"><table class="lo cn-del"><thead><tr><th>When</th><th>Event</th><th>Status</th><th>Answer</th></tr></thead><tbody>
-      ${rows.map((x) => `<tr><td data-l="When"><div class="cn-c">${esc(cnWhen(x.created_at))}</div></td><td data-l="Event"><div class="cn-c"><code class="mono">${esc(x.event)}</code></div></td><td data-l="Status"><div class="cn-c">${cnPill(x.status)}${x.attempts > 1 ? `<small class="cn-sub">${x.attempts} tries${x.next_at && x.status === 'pending' ? `, next ${esc(cnWhen(x.next_at))}` : ''}</small>` : ''}</div></td>
-        <td data-l="Answer"><div class="cn-c">${x.last_status ? esc(x.last_status) : ''}${x.last_error ? ` <small class="cn-sub cn-err">${esc(x.last_error)}</small>` : ''}${x.delivered_at ? `<small class="cn-sub">delivered ${esc(cnWhen(x.delivered_at))}</small>` : ''}</div></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted" id="cndelempty">Nothing sent yet. Press <b>Send test</b> to try it.</p>'}
-      <div class="mfoot"><button class="btn" id="cl">Close</button></div>`, (d, close) => { d.dataset.mgmt = '1'; d.querySelector('#cl').onclick = close; });
-  }
-
-  // ------------------------------------------------------------------ ☎ My phone (everyone): my extension, my desk phone, how to set it up
-  // Back from the Desk phones and My phone pages: to Riyeser home, or the Link view they came from.
-  const backLabel = (b) => ({ home: 'Riyeser home', manage: 'Back to Management', settings: 'Back to Settings', devices: 'Back to My phone and devices' })[b] || 'Back to chat';
-  function goBack(b) {
-    if (b === 'home') { S.home = true; renderHome(); return; }
-    S.home = false; S.nav = ['manage', 'settings', 'devices', 'signin'].includes(b) ? b : 'chat'; S.pane = S.nav === 'chat' && S.ch && !narrow() ? 'main' : 'list'; render();
-  }
-  async function myPhonePage(back) {
-    S.myBack = back || S.myBack || (S.home ? 'home' : 'chat'); S.view = 'myphone';
-    S.my = { data: undefined, pw: null, shown: false };
-    await loadMyPhone(); drawMyPhone();
-    clearInterval(S.myTimer); S.myTimer = setInterval(async () => {
-      if (!document.getElementById('myPhonePage')) { clearInterval(S.myTimer); return; }
-      if (document.hidden || document.querySelector('.modal') || S.my.busy) return;
-      await loadMyPhone(); drawMyPhone();
-    }, 20000);
-  }
-  async function loadMyPhone() { try { S.my.data = await api.linkMyPhone(S.team.id); S.my.error = null; } catch (e) { S.my.error = plainError(e); } }
-  function drawMyPhone() {
-    const t = S.team; const d = S.my.data || {}; const me = S.people.find((p) => p.user_id === S.user.id) || {};
-    const ext = d.extension != null ? String(d.extension) : (S.my.data === null && me.extension ? String(me.extension) : null);
-    const owner = d.owner_name || (S.people.find((p) => p.role === 'owner') || {}).display_name || 'the business owner';
-    const admin = isAdmin(); const calls = d.calls != null ? !!d.calls : !!(S.features && S.features.calls);
-    const o = d.office || null; const phones = d.phones || [];
-    const grp = d.first_group || (S.branches[0] && S.branches[0].extension ? { extension: String(S.branches[0].extension), name: S.branches[0].name } : null);
-    const addr = (o && o.address) || '';
-    tabIcon(false); document.title = 'My phone · Riyeser'; $app.className = 'acct home';
-    const ready = calls && o;
-    $app.innerHTML = `<header class="htop"><button class="btn sm" id="myback">← ${backLabel(S.myBack)}</button><b class="hbrand-t">☎ My phone</b><span class="hme">${esc(t.name)}</span></header>
-      <main class="hmain" id="myPhonePage"><h1>My phone</h1>${S.my.error ? `<div class="err">${esc(S.my.error)}</div>` : ''}
-        <section class="lo-card my-ext"><small>Your extension</small>${ext ? `<p class="my-big" id="myext">Others call you by dialling <b>${esc(ext)}</b></p>`
-          : `<p id="myext">You don't have an extension yet. Ask ${esc(owner)} to give you one in People &amp; access.</p>`}</section>
-        ${!ready ? `<section class="lo-card" id="mynone">${admin ? `<p>Your business hasn't set up office phones yet.</p><button class="btn p" id="mytophones">☎ Open the Phones set-up guide</button>`
-          : `<p>Your business hasn't set up office phones yet. Ask ${esc(owner)}.</p>`}</section>` : `
-        <h3 class="hsec">Your desk phone${phones.length > 1 ? 's' : ''}</h3>
-        ${phones.length ? `<div class="hplan my-phones">${phones.map((p) => `<div><span>${SVG_PHONE}<span><b>${esc(phoneLabel(p))}</b><small>${modelLine(p)}</small></span></span>
-          <span class="my-st"><span class="dot ${p.registered ? 'on' : ''}">${p.registered ? '●' : '○'}</span> ${p.registered ? 'connected' : 'not connected'}<small>${p.registered ? 'now' : p.last_registered ? `last seen ${ago(p.last_registered)}` : 'not seen yet'}</small></span></div>`).join('')}</div>`
-          : '<p class="muted" id="mynophone">No desk phone yet.</p>'}
-        <section class="lo-card my-guide" id="myguide"><h2>Set up my desk phone</h2>
-          <ol class="lo-steps my-steps">
-            <li><div><div class="my-pics">${SVG_SOCKET}${SVG_PHONE}</div>Plug the phone into a network socket at the office (and into power, if it has an adapter).</div></li>
-            <li><div>Most phones set themselves up: your manager will see it appear and give it to you.</div></li>
-            <li><div>If it doesn't, type these into the phone's account settings:
-              ${ext ? `<dl class="lo-sip"><dt>Server address</dt><dd><code id="myaddr">${esc(addr || '—')}</code><button class="btn sm" data-cp="${esc(addr)}">Copy</button></dd>
-                <dt>Port</dt><dd><code id="myport">${esc(o.sip_port || 5060)}</code></dd>
-                <dt>Username / Account</dt><dd><code id="myuser">${esc(ext)}</code><button class="btn sm" data-cp="${esc(ext)}">Copy</button></dd>
-                <dt>Password</dt><dd><code id="mypw">${S.my.shown && S.my.pw ? esc(S.my.pw) : '••••••••••••••••'}</code><button class="btn sm" id="myshow">${S.my.shown && S.my.pw ? 'Hide' : 'Show'}</button><button class="btn sm" id="mycppw">Copy</button></dd></dl>
-                <div id="mystat" class="lo-stat"></div>
-                <p class="muted small">Your password is kept on the office PC, never online. Showing it is recorded in your business's history.</p>`
-                : '<p class="muted">You need an extension first.</p>'}
-              ${menusHtml('mymenus')}</div></li>
-            <li><div>Test it: dial another extension${grp ? `, e.g. <b>${esc(grp.extension)}</b> for ${esc(grp.name)}` : ''}.</div></li>
-          </ol></section>
-        ${ext ? `<section class="lo-card my-dnd"><label class="sw"><input type="checkbox" id="mydnd"${d.dnd ? ' checked' : ''} aria-label="Do not disturb"><span></span></label>
-          <div><b>Do not disturb</b><small>Your phones don't ring, and callers hear busy. You can also dial *78 (on) and *79 (off) on your desk phone.</small></div></section>` : ''}`}
-        <section class="lo-card"><h4>📞 Calls from this app</h4><p>You can also call people and branches from Riyeser Link Chat itself.</p>${calls ? '<button class="btn" id="mycall">📞 Call someone</button>' : ''}</section>
-        <div class="lo-warn my-sos"><b>🚫 No emergency calls.</b> Office phones can only call each other. Keep a mobile or normal phone line for emergency calls (000, 111, 112, 911).</div>
-        <h3 class="hsec">Something wrong?</h3><div class="hhelp"><button class="btn" id="myreport">🛠 Report a phone issue</button><a class="btn" href="/help/link.html#own-desk-phone">📖 Help: Set up your own desk phone</a></div>
-      </main>`;
-    const on = (sel, fn) => { const el = $app.querySelector(sel); if (el) el.onclick = fn; };
-    on('#myback', () => { clearInterval(S.myTimer); S.view = null; S.my.pw = null; goBack(S.myBack); });
-    on('#mytophones', mg(() => { clearInterval(S.myTimer); phonesPage(S.myBack === 'home' ? 'home' : 'manage'); }));
-    on('#mycall', dialPad);
-    on('#myreport', () => reportPhone(phones[0], ext, o ? `Riyeser Link Office last reported ${ago(o.last_seen)}` : ''));
-    $app.querySelectorAll('[data-cp]').forEach((b) => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.cp); b.textContent = 'Copied'; } catch { /* select it */ } });
-    const say = (h, c) => { const el = $app.querySelector('#mystat'); if (el) { el.className = `lo-stat ${c || ''}`; el.innerHTML = h; } };
-    const show = async () => {
-      if (S.my.pw) return S.my.pw; if (S.my.busy) return null; S.my.busy = true;
-      try {
-        const { kp, jwk } = await oneOffKey();
-        say(`<span class="spin sm"></span> ${esc('Asking Riyeser Link Office for your password…')}`);
-        const id = await api.linkMyReveal(t.id, jwk);
-        const r = await followCmd(id, say, { wantReveal: true, page: 'myPhonePage' });
-        if (!r) return null;
-        const sealed = await api.linkRevealTake(id);
-        if (!sealed) { say('That password was already shown, or 5 minutes have passed. Press Show again.', 'bad'); return null; }
-        S.my.pw = await openSealed(kp, sealed); S.my.shown = true;
-        $app.querySelector('#mypw').textContent = S.my.pw; $app.querySelector('#myshow').textContent = 'Hide';
-        say('Shown to you only, on this screen. It isn\'t kept anywhere online.', 'ok');
-        return S.my.pw;
-      } catch (err) { say(esc(plainError(err)), 'bad'); return null; } finally { S.my.busy = false; }
-    };
-    on('#myshow', async () => {
-      if (S.my.pw && S.my.shown) { S.my.shown = false; $app.querySelector('#mypw').textContent = '••••••••••••••••'; $app.querySelector('#myshow').textContent = 'Show'; return; }
-      if (S.my.pw) { S.my.shown = true; $app.querySelector('#mypw').textContent = S.my.pw; $app.querySelector('#myshow').textContent = 'Hide'; return; }
-      await show(); });
-    on('#mycppw', async () => { const v = await show(); if (!v) return; try { await navigator.clipboard.writeText(v); $app.querySelector('#mycppw').textContent = 'Copied'; } catch { /* shown instead */ } });
-    const dn = $app.querySelector('#mydnd');
-    if (dn) dn.onchange = async () => {
-      S.my.busy = true; const want = dn.checked;
-      try { const id = await api.linkMyDnd(t.id, want); const r = await followCmd(id, phMsg, { page: 'myPhonePage' });
-        if (r) { phMsg(want ? 'Do not disturb is on.' : 'Do not disturb is off.', 'ok'); if (S.my.data) S.my.data.dnd = want; } else dn.checked = !want; }
-      catch (err) { phMsg(esc(plainError(err)), 'bad'); dn.checked = !want; } finally { S.my.busy = false; }
-    };
-  }
   // ⚙ Settings: the Settings view (about you; the business's own settings are in Management).
   function settingsMenu() { setNav('settings'); }
 
-  const Calls = (() => {
-    // ICE: only Riyeser's own relay (its STUN/TURN, with 12-hour passwords from link_relay_turn), never Google's or anyone
-    // else's. With no relay set up, calls use only the computers' own addresses (fine on one network).
-    let ICE = CFG.iceServers || []; let iceAt = 0; let iceTtl = 0; let iceFor = null;
-    async function refreshIce() {
-      if (!S.team || !api.linkRelayTurn) return ICE;
-      if (iceFor === S.team.id && Date.now() - iceAt < (iceTtl * 1000) / 2) return ICE;
-      try {
-        const t = await Promise.race([api.linkRelayTurn(S.team.id), new Promise((r) => setTimeout(() => r(undefined), 2500))]);
-        if (t === undefined) return ICE;
-        ICE = t && Array.isArray(t.ice_servers) && t.ice_servers.length ? t.ice_servers : (CFG.iceServers || []);
-        iceAt = Date.now(); iceTtl = (t && t.ttl) || 600; iceFor = S.team.id;
-      } catch { /* keep what we have: the call still works on one network */ }
-      return ICE;
-    }
-    let call = null; let listening = null;
-    const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'c' + Date.now() + Math.random().toString(16).slice(2));
-    const send = (to, kind, payload) => api.signal(S.team.id, call.id, to, kind, payload).catch((e) => console.warn('call signal', e));
-    const myName = () => (S.people.find((p) => p.user_id === S.user.id) || {}).display_name || 'Someone';
-
-    // ---- sounds: a ring for incoming calls, a softer ring-back while calling out
-    let audio = null; let toneTimer = null;
-    function tone(kind) {
-      stopTone();
-      try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); } catch { return; }
-      const beep = (f1, f2, len) => { const t = audio.currentTime; const g = audio.createGain(); g.gain.value = kind === 'in' ? 0.12 : 0.05; g.connect(audio.destination);
-        for (const f of [f1, f2]) { const o = audio.createOscillator(); o.frequency.value = f; o.connect(g); o.start(t); o.stop(t + len); } };
-      const once = () => (kind === 'in' ? (beep(440, 480, 0.4), setTimeout(() => beep(440, 480, 0.4), 600)) : beep(400, 450, 1.0));
-      once(); toneTimer = setInterval(once, kind === 'in' ? 2500 : 3000);
-    }
-    function stopTone() { clearInterval(toneTimer); toneTimer = null; }
-
-    // ---- the call pill: a slim bar across the top while you're on a call (the page moves down for it, so it never
-    // covers the chat), a card for an incoming call, and a bigger window with video.
-    function box() { let b = document.getElementById('callbox'); if (!b) { b = document.createElement('div'); b.id = 'callbox'; document.body.appendChild(b); } return b; }
-    const fmtTime = (ms) => { const t = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
-    const extLine = () => { const e = call.peer ? extOf(call.peer) : call.group ? (groupById(call.group) || {}).extension : null; return e ? `Ext. ${e}` : ''; };
-    // a group call: who's ringing now ("Ringing Ana", "Ringing Ana, Sam", "Trying Sales: ringing Tom")
-    const ringingLine = () => { const r = (call.ringing || []).map((u) => String(nameOf(u)).split(/\s+/)[0]); const who = r.length > 3 ? `${r.slice(0, 3).join(', ')} +${r.length - 3}` : r.join(', ');
-      return `${call.trying ? `Trying ${esc(call.trying)}: ` : ''}${who ? `ringing ${esc(who)}` : 'Calling'}…`; };
-    function draw() {
-      const b = box();
-      const pill = !!call && call.status !== 'incoming' && !(call.cam || call.remoteVideo);
-      document.documentElement.classList.toggle('oncall', pill);
-      if (!call) { b.innerHTML = ''; b.className = ''; return; }
-      const who = call.peer ? nameOf(call.peer) : call.label; const ext = extLine();
-      const sub = call.status === 'incoming' ? `${ext ? ext + ' · ' : ''}Incoming call${call.via ? ` to ${esc(call.via)}` : ''}`
-        : call.status === 'calling' ? `${ext ? ext + ' · ' : ''}${call.gp ? ringingLine() : 'Calling…'}` : call.status === 'connecting' ? 'Connecting…'
-        : call.status === 'live' ? `${ext ? ext + ' · ' : ''}<span id="ctime">${fmtTime(Date.now() - call.startedAt)}</span>${call.held ? ' · <b class="chold">On hold</b>' : ''}${call.remoteHeld ? ' · <b class="chold">They put you on hold</b>' : ''}${call.sim ? ' · demo call, no sound' : ''}`
-        : esc(call.note || 'Call ended');
-      const live = call.status === 'live';
-      b.className = 'on' + (call.status === 'incoming' ? ' ringing' : pill ? ' pill' : ' bar') + (call.status === 'ended' ? ' ended' : '') + (call.cam || call.remoteVideo ? ' video' : '') + (call.cam && call.remoteVideo ? ' both' : '');
-      const btn = (id, icon, label, extra = '') => `<button class="cb${extra}" id="${id}" title="${label}" aria-label="${label}">${ic(icon)}<span>${label}</span></button>`;
-      const ctl = call.status === 'ended' ? '' : `${btn('c-mute', call.muted ? 'micoff' : 'mic', call.muted ? 'Unmute' : 'Mute', call.muted ? ' off' : '')}
-            ${btn('c-hold', 'pause', call.held ? 'Resume' : 'Hold', call.held ? ' off' : '').replace('<button', live ? '<button' : '<button disabled')}
-            ${btn('c-audio', 'speaker', 'Audio')}
-            ${live && !call.sim ? btn('c-cam', 'cam', call.cam ? 'Camera off' : 'Camera', call.cam ? ' off' : '') : ''}
-            <button class="cb no" id="c-end" title="${live ? 'End call' : 'Cancel'}" aria-label="${live ? 'End call' : 'Cancel'}">${ic('hang')}<span>${live ? 'End' : 'Cancel'}</span></button>`;
-      const pic = (big) => (call.peer ? `<span class="lk-av">${av(call.peer, who, big ? 'big' : '')}${Presence.dot(call.peer)}</span>` : `<span class="av${big ? ' big' : ''} lk-brav">${ic('phone')}</span>`);
-      b.innerHTML = pill
-        ? `<div class="cpill${live ? ' live' : ''}" role="region" aria-label="Call"><span class="cwho">${pic(false)}<span><b>${esc(who || '')}</b><small>${sub}</small></span></span>
-            <span class="cbtns">${ctl}</span><video id="rv" autoplay playsinline hidden></video><video id="lv" autoplay playsinline muted hidden></video><audio id="ra" autoplay></audio></div>`
-        : `<div class="cwin" role="dialog" aria-label="${call.status === 'incoming' ? 'Incoming call' : 'Call'}">
-        <video id="rv" autoplay playsinline ${call.remoteVideo ? '' : 'hidden'}></video><video id="lv" autoplay playsinline muted ${call.cam ? '' : 'hidden'}></video>
-        <div class="cwho">${pic(true)}<div><b>${esc(who || '')}</b><small>${sub}</small></div></div>
-        <div class="cbtns">${call.status === 'incoming'
-          ? `<button class="cb no" id="c-dec">${ic('hang')}<span>Decline</span></button><button class="cb yes" id="c-ans">${ic('phone')}<span>Answer</span></button>` : ctl}</div>
-        <audio id="ra" autoplay></audio></div>`;
-      const on = (id, fn) => { const e = b.querySelector(id); if (e) e.onclick = fn; };
-      on('#c-ans', answer); on('#c-dec', decline); on('#c-end', () => hangup()); on('#c-mute', mute); on('#c-cam', camera); on('#c-hold', hold); on('#c-audio', (e) => audioMenu(e.currentTarget));
-      const ra = b.querySelector('#ra');
-      if (call.remoteStream) { ra.srcObject = call.remoteStream; b.querySelector('#rv').srcObject = call.remoteStream; }
-      ra.muted = !!call.held; if (call.sinkId && ra.setSinkId) ra.setSinkId(call.sinkId).catch(() => {});
-      if (call.camTrack) b.querySelector('#lv').srcObject = new MediaStream([call.camTrack]);
-      if (typeof Presence !== 'undefined' && S.team) Presence.changed();
-    }
-    // Someone on Busy / Do not disturb, At lunch or Unavailable: their phone doesn't ring, and you're told so.
-    function notNow(label, why, text) {
-      const c = { id: uuid(), status: 'ended', note: text || `${label} is ${why}, so the call didn't ring. Send a message instead.` }; call = c; draw();
-      setTimeout(() => { if (call === c) { call = null; draw(); } }, 4500);
-    }
-    setInterval(() => { const t = document.getElementById('ctime'); if (t && call && call.startedAt) t.textContent = fmtTime(Date.now() - call.startedAt); }, 1000);
-    // Mute and Hold: on hold, your microphone and camera stop and you don't hear them; they see "On hold".
-    function tracks() {
-      if (!call) return;
-      if (call.local) call.local.getAudioTracks().forEach((t) => { t.enabled = !call.muted && !call.held; });
-      if (call.camTrack) call.camTrack.enabled = !call.held;
-      const ra = document.getElementById('ra'); if (ra) ra.muted = !!call.held;
-    }
-    function hold() { if (!call || call.status !== 'live') return; call.held = !call.held; tracks(); if (call.peer && !call.sim) send(call.peer, 'hold', { on: call.held }); draw(); }
-    // Audio: choose the microphone, and the speaker or headset where the browser allows it.
-    async function audioMenu(anchor) {
-      let devs = []; try { devs = await navigator.mediaDevices.enumerateDevices(); } catch { /* no list */ }
-      const ins = devs.filter((d) => d.kind === 'audioinput'); const outs = devs.filter((d) => d.kind === 'audiooutput');
-      const canOut = 'setSinkId' in HTMLMediaElement.prototype;
-      const curIn = call && call.local && call.local.getAudioTracks()[0] ? (call.local.getAudioTracks()[0].getSettings().deviceId || '') : '';
-      const opt = (d, cur, i) => `<option value="${esc(d.deviceId)}"${d.deviceId === cur ? ' selected' : ''}>${esc(d.label || `Device ${i + 1}`)}</option>`;
-      popMenu(anchor, `<div class="mh">Audio</div><form class="mform" id="audf"><label><span>Microphone</span><select id="ain">${ins.map((d, i) => opt(d, curIn, i)).join('') || '<option>Default microphone</option>'}</select></label>
-        ${canOut ? `<label><span>Speaker or headset</span><select id="aout">${outs.map((d, i) => opt(d, (call && call.sinkId) || 'default', i)).join('') || '<option value="">Default speaker</option>'}</select></label>` : '<p class="mnote">This browser plays calls through your default speaker. Change it in Windows sound settings.</p>'}</form>`, (d) => {
-        d.querySelector('#ain').onchange = async (e) => {
-          if (!call || !call.local) return;
-          try { const st = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: e.target.value }, echoCancellation: true, noiseSuppression: true } });
-            const nt = st.getAudioTracks()[0]; const old = call.local.getAudioTracks()[0];
-            const snd = call.pc && call.pc.getSenders().find((x) => x.track && x.track.kind === 'audio'); if (snd) await snd.replaceTrack(nt);
-            if (old) { call.local.removeTrack(old); old.stop(); } call.local.addTrack(nt); tracks();
-          } catch { tell('That microphone couldn\'t be used. Check it\'s plugged in.'); } };
-        const ao = d.querySelector('#aout'); if (ao) ao.onchange = async (e) => { if (!call) return; call.sinkId = e.target.value; const ra = document.getElementById('ra');
-          try { if (ra && ra.setSinkId) await ra.setSinkId(call.sinkId); } catch { tell('That speaker couldn\'t be used.'); } };
-      }, 'audmenu');
-    }
-
-    async function mic() {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('This browser can\'t make calls. Use Riyeser Central, Chrome or Edge.');
-      try { return await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: false }); }
-      catch (e) { throw new Error('Riyeser Link Chat needs your microphone for calls. Allow it when asked (or in the browser\'s site settings), then try again.'); }
-    }
-
-    // ---- start a call to a person ({user}) or a ring group ({group}; {branch} = that branch's number)
-    async function start(t) {
-      if (!S.features.calls) return upsell();
-      if (call && call.status !== 'ended') return;
-      if (t.branch && !t.group) { const g = groupOfBranch(t.branch); if (!g) return; t = { group: g.id }; }
-      if (t.group) return startGroup(t.group);
-      if (Presence.quiet(t.user)) { const p = S.presence[t.user] || {};
-        return notNow(nameOf(t.user), { lunch: 'at lunch', unavailable: 'unavailable' }[normManual(p.manual || p.status)] || 'busy (Do not disturb)'); }
-      const targets = [t.user]; const label = nameOf(t.user);
-      call = { id: uuid(), dir: 'out', status: 'calling', targets: new Set(targets), label, branch: null, peer: t.user, pendingIce: [], wantVideo: !!t.video, at: new Date().toISOString() };
-      draw();
-      try { call.local = await mic(); } catch (e) { call = null; draw(); return tell(e.message); }
-      if (!call) return;
-      tone('out');
-      ringTo(call, targets, null);
-      // M9: nobody it rings is online: 8 seconds (another tab may still wake up), then "… isn't online"; else 30 seconds
-      const allOff = !Presence.off && targets.every((u) => Presence.info(u).status === 'offline');
-      call.timeout = setTimeout(() => { if (call && call.status === 'calling') { for (const to of call.targets) send(to, 'cancel'); finish(allOff ? `${label} isn't online` : 'No answer', true); } }, allOff ? 8000 : 30000);
-    }
-    // Ring these people now (a group call says which group, so the database only lets its chosen people ring).
-    function ringTo(c, users, gid) {
-      for (const to of users) {
-        c.targets.add(to);
-        api.signal(S.team.id, c.id, to, 'ring', { from_name: myName(), via: gid ? c.label : null, ...(gid && !String(gid).startsWith('b:') ? { group: gid } : {}) }).catch((e) => {
-          // the database refused: they've just chosen Busy / Do not disturb, At lunch or Unavailable (or aren't chosen for the group any more)
-          if (call !== c || c.status !== 'calling') return;
-          if (!/row-level|policy|403/i.test(String(e && e.message))) { console.warn('call signal', e); return; }
-          c.targets.delete(to); if (!c.targets.size) { if (c.gp) stepDone(c); else { clearTimeout(c.timeout); finish(`${c.label} can't take calls right now (busy or away)`, true); } }
-        });
-      }
-    }
-
-    // ---- a ring group: only the people chosen for it (ring_group_plan), all at once, one after another, or starting
-    // with the next person each time. Busy / Do not disturb, At lunch, Unavailable and On a call are skipped. If nobody
-    // answers in the group's time: another group, one person, or a missed call (3 groups at most, never one twice).
-    async function groupPlan(g) {
-      let p = null;
-      if (!g.legacy) p = await api.ringPlan(S.team.id, g.id);
-      if (!p) {   // a database without ring_group_plan: the group as listed (and everyone in a branch on an older database)
-        let ids = (g.members || []).filter((m) => m.user_id && m.user_id !== S.user.id).map((m) => m.user_id);
-        if (g.strategy === 'rotate' && ids.length) { S.rot = S.rot || {}; const k = (S.rot[g.id] || 0) % ids.length; ids = [...ids.slice(k), ...ids.slice(0, k)]; S.rot[g.id] = k + 1; }
-        p = { ...g, ring: ids, skipped: [] };
-      }
-      return p;
-    }
-    function usePlan(c, p) {
-      const G = c.gp; const quiet = (p.ring || []).filter((u) => u === S.user.id || Presence.quiet(u));
-      Object.assign(G, { groupId: p.id, strategy: p.strategy || 'all', queue: (p.ring || []).filter((u) => !quiet.includes(u)),
-        stepMs: ((p.strategy === 'order' || p.strategy === 'rotate') ? Math.min(p.ring_seconds || 15, p.timeout_seconds || 30) : (p.timeout_seconds || 30)) * 1000,
-        timeoutMs: (p.timeout_seconds || 30) * 1000, deadline: Date.now() + (p.timeout_seconds || 30) * 1000,
-        fallback: p.fallback === 'group' && p.fallback_group ? { type: 'group', id: p.fallback_group } : p.fallback === 'person' && p.fallback_user ? { type: 'person', user: p.fallback_user } : null });
-      G.tried.add(p.id); G.chosen += (p.ring || []).length + (p.skipped || []).length; G.skipped += (p.skipped || []).length + quiet.length;
-    }
-    async function startGroup(gid) {
-      const g = groupById(gid); if (!g) return;
-      call = { id: uuid(), dir: 'out', status: 'calling', targets: new Set(), label: g.name, group: g.id, branch: g.branch_id || null, peer: null, pendingIce: [], at: new Date().toISOString(),
-        gp: { tried: new Set(), hops: 0, chosen: 0, skipped: 0, rang: 0, queue: [] } };
-      const c = call; draw();
-      let p; try { p = await groupPlan(g); } catch (e) { call = null; draw(); return tell(plainError(e)); }
-      if (call !== c) return;
-      usePlan(c, p);
-      if (!c.gp.queue.length && !c.gp.fallback) {   // nobody to ring: say why, and it's a missed call
-        call = null; draw();
-        if (!c.gp.chosen) { logCall({ id: c.id, dir: 'out', group: g.id, branch: g.branch_id || null, label: g.name, at: c.at, dur: 0, result: 'no answer' });
-          return notNow('', '', `Nobody is chosen to answer ${g.name}${g.extension ? ` (${g.extension})` : ''} yet, so it didn't ring. ${isAdmin() ? 'Choose who answers in Management › Ring groups.' : 'The owner or an admin chooses who answers it.'}`); }
-        return notNow(`Everyone chosen for ${g.name}`, 'busy or away from their desk');
-      }
-      try { c.local = await mic(); } catch (e) { call = null; draw(); return tell(e.message); }
-      if (call !== c) return;
-      tone('out');
-      ringNext(c);
-    }
-    // The current step is over (its time is up, or everyone in it said no): stop it ringing, then the next.
-    function stepDone(c) {
-      if (call !== c || c.status !== 'calling') return;
-      clearTimeout(c.timeout);
-      for (const to of c.targets) send(to, 'cancel');
-      c.targets.clear();
-      ringNext(c);
-    }
-    async function ringNext(c) {
-      const G = c.gp;
-      while (call === c && c.status === 'calling') {
-        if (G.queue.length && Date.now() < G.deadline - 300) {
-          const step = G.strategy === 'all' ? G.queue.splice(0) : [G.queue.shift()];
-          G.rang += step.length; c.ringing = step; draw();
-          ringTo(c, step, G.groupId);
-          const off = !Presence.off && step.every((u) => Presence.info(u).status === 'offline');
-          c.timeout = setTimeout(() => stepDone(c), Math.max(500, Math.min(off ? 8000 : G.stepMs, G.deadline - Date.now())));
-          return;
-        }
-        const fb = G.fallback; G.fallback = null; G.queue = [];
-        if (!fb || G.hops >= 3) break;
-        G.hops++;
-        if (fb.type === 'group') {
-          const o = groupById(fb.id); if (!o || G.tried.has(o.id)) break;
-          let p; try { p = await groupPlan(o); } catch { break; }
-          if (call !== c) return;
-          usePlan(c, p); c.trying = o.name;
-        } else if (fb.type === 'person') {
-          if (fb.user === S.user.id || Presence.quiet(fb.user)) continue;
-          Object.assign(G, { strategy: 'all', queue: [fb.user], stepMs: G.timeoutMs, deadline: Date.now() + G.timeoutMs }); c.trying = nameOf(fb.user);
-        }
-      }
-      if (call === c && c.status === 'calling') finish(G.rang ? 'No answer' : `Everyone chosen for ${c.label} is busy or away`, true);
-    }
-
-    function newPc() {
-      const pc = new RTCPeerConnection({ iceServers: ICE });
-      pc.onicecandidate = (e) => { if (e.candidate && call && call.peer) send(call.peer, 'ice', e.candidate.toJSON()); };
-      pc.ontrack = (e) => { if (!call) return; call.remoteStream = call.remoteStream || new MediaStream();
-        if (!call.remoteStream.getTracks().includes(e.track)) call.remoteStream.addTrack(e.track);
-        if (e.track.kind === 'video') { e.track.onunmute = () => { if (call) { call.remoteVideo = true; draw(); } }; e.track.onmute = () => { if (call) { call.remoteVideo = false; draw(); } }; }
-        draw(); };
-      pc.onconnectionstatechange = () => {
-        if (!call) return;
-        if (pc.connectionState === 'connected' && call.status !== 'live') { call.status = 'live'; call.startedAt = Date.now(); stopTone(); draw(); if (call.wantVideo && !call.cam) { call.wantVideo = false; camera(); } }
-        if (pc.connectionState === 'failed') { if (call.peer) send(call.peer, 'hangup'); finish('Couldn\'t connect. A network between you may be blocking calls.'); }
-      };
-      return pc;
-    }
-    async function flushIce() { if (!call || !call.pc || !call.pc.remoteDescription) return; for (const c of call.pendingIce.splice(0)) { try { await call.pc.addIceCandidate(c); } catch { /* old candidate */ } } }
-
-    async function onSignal(sig) {
-      if (!sig || !S.team) return;
-      if (sig.created_at && Date.now() - new Date(sig.created_at) > 60000) return;   // something old
-      const k = sig.kind; const from = sig.from_user; const pl = sig.payload || {};
-      if (k === 'ring') {
-        if (call && call.status !== 'ended') { api.signal(S.team.id, sig.call_id, from, 'busy').catch(() => {}); return; }
-        if (!S.features.calls) return;
-        if (Presence.quiet(S.user.id)) {   // Busy / Do not disturb, At lunch, Unavailable: it doesn't ring; they're told, you see it as missed
-          api.signal(S.team.id, sig.call_id, from, 'decline', { dnd: true }).catch(() => {});
-          logCall({ id: sig.call_id, dir: 'in', peer: from, at: new Date().toISOString(), dur: 0, result: 'missed', via: pl.via || null }); return;
-        }
-        call = { id: sig.call_id, dir: 'in', status: 'incoming', peer: from, via: pl.via || null, pendingIce: [], at: new Date().toISOString() };
-        tone('in'); draw(); alertIncoming(); return;
-      }
-      if (!call || sig.call_id !== call.id) return;
-      if (call.dir === 'in') {
-        if (k === 'cancel') return finish('Missed call');
-        if (k === 'taken') return finish('Answered by someone else');
-        if (k === 'offer' && call.pc) {
-          await call.pc.setRemoteDescription(pl);
-          call.pc.getTransceivers().forEach((t) => { if (t.receiver.track && t.receiver.track.kind === 'video') t.direction = 'sendrecv'; });
-          const ans = await call.pc.createAnswer(); await call.pc.setLocalDescription(ans);
-          send(from, 'answer', { type: ans.type, sdp: ans.sdp }); await flushIce(); return;
-        }
-      } else {
-        if (k === 'accept' && call.status === 'calling') {
-          clearTimeout(call.timeout); call.peer = from; call.targets.delete(from);
-          for (const to of call.targets) send(to, 'taken'); call.targets.clear();
-          if (pl.demo) { call.sim = true; call.status = 'live'; call.startedAt = Date.now(); stopTone(); draw(); return; }
-          call.status = 'connecting'; draw();
-          await refreshIce(); if (!call || call.status !== 'connecting') return;
-          call.pc = newPc();
-          call.local.getTracks().forEach((tr) => call.pc.addTrack(tr, call.local));
-          call.pc.addTransceiver('video', { direction: 'sendrecv' });
-          const off = await call.pc.createOffer(); await call.pc.setLocalDescription(off);
-          send(from, 'offer', { type: off.type, sdp: off.sdp }); return;
-        }
-        if (k === 'accept' && from !== call.peer) { api.signal(S.team.id, call.id, from, 'taken').catch(() => {}); return; }
-        if ((k === 'decline' || k === 'busy') && call.status === 'calling') {
-          call.targets.delete(from); if (!call.targets.size && call.gp) { stepDone(call); return; }
-          if (!call.targets.size) { clearTimeout(call.timeout); finish(k === 'busy' ? `${call.label} is on another call` : pl.dnd || pl.mic ? `${call.label} is busy and can't take calls right now` : `${call.label} declined the call`, true); }
-          return;
-        }
-        if (k === 'answer' && call.pc) { await call.pc.setRemoteDescription(pl); await flushIce(); return; }
-      }
-      if (k === 'ice' && from === call.peer) { if (call.pc && call.pc.remoteDescription) { try { await call.pc.addIceCandidate(pl); } catch { /* ignore */ } } else call.pendingIce.push(pl); return; }
-      if (k === 'hangup' && from === call.peer) return finish('Call ended');
-      if (k === 'hold' && from === call.peer) { call.remoteHeld = !!pl.on; draw(); return; }
-    }
-
-    async function answer() {
-      if (!call || call.status !== 'incoming') return;
-      stopTone(); call.status = 'connecting'; draw();
-      try { call.local = await mic(); } catch (e) { send(call.peer, 'decline', { mic: true }); finish(e.message); return; }
-      await refreshIce(); if (!call || call.status !== 'connecting') return;
-      call.pc = newPc();
-      call.local.getTracks().forEach((tr) => call.pc.addTrack(tr, call.local));
-      send(call.peer, 'accept');
-    }
-    function decline() { if (!call) return; send(call.peer, 'decline'); finish('Declined'); }
-    function hangup() {
-      if (!call) return;
-      if (call.status === 'calling') { clearTimeout(call.timeout); for (const to of call.targets) send(to, 'cancel'); return finish('Cancelled', true); }
-      if (call.peer) send(call.peer, 'hangup');
-      finish('Call ended');
-    }
-    function mute() { if (!call || !call.local) return; call.muted = !call.muted; tracks(); draw(); }
-    async function camera() {
-      if (!call || !call.pc) return;
-      const tx = call.pc.getTransceivers().find((t) => (t.receiver.track && t.receiver.track.kind === 'video'));
-      if (!tx) return;
-      if (call.cam) { await tx.sender.replaceTrack(null); call.camTrack && call.camTrack.stop(); call.camTrack = null; call.cam = false; draw(); return; }
-      try { const v = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } }); call.camTrack = v.getVideoTracks()[0];
-        await tx.sender.replaceTrack(call.camTrack); call.cam = true; tracks(); draw(); }
-      catch { tell('Riyeser Link Chat couldn\'t use your camera. Check it\'s plugged in and allowed.'); }
-    }
-
-    // ---- end: tidy up, and (caller only) leave a note in the direct message
-    async function finish(note, missed) {
-      if (!call) return;
-      const c = call; call = null; stopTone(); clearTimeout(c.timeout);
-      const result = c.startedAt ? 'answered' : c.dir === 'in' ? (note === 'Declined' ? 'declined' : note === 'Answered by someone else' ? 'elsewhere' : 'missed')
-        : note === 'Cancelled' ? 'cancelled' : / declined the call$/.test(note) ? 'declined' : / isn't online$/.test(note) ? 'offline' : 'no answer';
-      try { logCall({ id: c.id, dir: c.dir, peer: c.peer || null, branch: c.branch || null, group: c.group || null, label: c.peer ? null : c.label, via: c.via || null, at: c.at || new Date().toISOString(),
-        dur: c.startedAt ? Math.round((Date.now() - c.startedAt) / 1000) : 0, result }); } catch { /* history is a nice-to-have */ }
-      try { c.pc && c.pc.close(); } catch { /* closed */ }
-      (c.local ? c.local.getTracks() : []).forEach((t) => t.stop()); c.camTrack && c.camTrack.stop();
-      call = { ...c, status: 'ended', note, pc: null }; draw();
-      setTimeout(() => { if (call && call.status === 'ended' && call.id === c.id) { call = null; draw(); } }, 2500);
-      document.title = NAME; chatTitle();
-      if (c.dir === 'out' && (c.peer || c.targets) && !DEMO) api.tidyCall(c.id).catch(() => {});
-      if (c.dir === 'out' && c.peer) {
-        const text = c.startedAt ? `📞 Call · ${fmtTime(Date.now() - c.startedAt)}` : `📞 Missed call${c.group ? ` to ${c.label}` : ''}`;
-        try { const dm = await api.openDm(S.team.id, c.peer); const m = await api.send(S.team.id, dm, text);
-          if (S.ch && S.ch.id === dm && m && !S.msgs.find((x) => x.id === m.id)) { S.msgs.push(m); renderMsgs(true); }
-          if (!S.chans.find((x) => x.id === dm)) { await loadChans(); renderSide(); } } catch { /* chat note is a nice-to-have */ }
-      } else if (c.dir === 'out' && missed && c.group) {
-        const g = S.chans.find((x) => x.name === 'general'); if (g) api.send(S.team.id, g.id, `📞 Missed call to ${c.label}`).catch(() => {});
-      }
-    }
-
-    function alertIncoming() {
-      const who = nameOf(call.peer) + (extOf(call.peer) ? ` (ext. ${extOf(call.peer)})` : '');
-      document.title = `📞 Incoming call from ${who}`;
-      try { if ('Notification' in window && Notification.permission === 'granted') new Notification(NAME, { body: `Incoming call from ${who}${call.via ? ` (${call.via})` : ''}`, icon: 'icon-192.png' }); } catch { /* no notifications */ }
-    }
-
-    function listen() {
-      if (listening === S.user.id) return; listening = S.user.id;
-      api.onSignals(S.user.id, (sig) => onSignal(sig).catch((e) => console.warn('call', e)));
-      try { if ('Notification' in window && Notification.permission === 'default') document.addEventListener('click', () => Notification.requestPermission().catch(() => {}), { once: true }); } catch { /* no notifications */ }
-    }
-    return { start, listen, hold, get current() { return call; } };
-  })();
 
   // ------------------------------------------------------------------ start
   async function start() {
@@ -6790,7 +2933,7 @@
         if (params.has('contact')) return contactForm();
         return gate(params.has('signup') ? 'up' : 'in', gone ? '<div class="err">That sign-in has ended (the account may have been removed). Sign in again, or create a new account.</div>' : ''); }
       S.user = s.user; Theme.fromAccount(S.user);
-      S.home = !CHAT_ON || ((!DEMO || params.has('help')) && !/Electron/.test(navigator.userAgent) && !params.has('chat'));
+      S.home = true;
       const [still, lv, teams, tsReq] = await Promise.all([api.stillThere(), api.aal().catch(() => ({ currentLevel: 'aal1', nextLevel: 'aal1' })), api.teams(S.user.id).catch((e) => e),
         api.twoStepRequired().catch(() => true)]);
       if (!still) return start();
@@ -6800,7 +2943,6 @@
         const st = await tsLoad();
         if (st && st.via) { S.grant = st.via; S.grantUntil = st.until; } else if (!(await TS.tryDevice())) return codeScreen();
       }
-      if (params.get('next') === 'bookings' && !DEMO) { location.replace('bookings/'); return; }   // signed in from Riyeser Bookings: back there
       if (AUTH.recovery) return newPasswordScreen();   // the reset link: choose a new password first
       if (params.get('invite') && !DEMO) { AUTH.confirmed = false; return inviteScreen(params.get('invite')); }   // Phase 5: an email invitation
       if (AUTH.confirmed) { AUTH.confirmed = false; return confirmedScreen(); }
@@ -6848,10 +2990,9 @@
     try { due = Date.now() - Number(localStorage.getItem(k) || 0) > 3600e3; if (due) localStorage.setItem(k, String(Date.now())); } catch { /* private mode */ }
     if (due) Promise.resolve().then(() => api.touch()).catch(() => {});
   }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && S.ch && S.user) { api.markRead(S.ch.id, S.user.id); S.unread[S.ch.id] = 0; renderSide(); } });
   setInterval(async () => { if (S.team && isAdmin() && !document.hidden) { const n = await loadRequests().catch(() => S.requests); if (n.length !== S.requests.length) { S.requests = n; renderSide(); if (S.home && !S.view && $app.querySelector('.hmain')) drawHome(false); } } }, 60000);
-  window.RiyeserTeam = { state: S, demo: DEMO, calls: Calls, companyInfo, peopleAccess, joinRequests, security, showHistory, getHelp, reportIssue, requestRefund, phonesPage, myPhonePage, settingsMenu,
-    presence: Presence, theme: Theme, appearance, newChat, changePassword, setNav,
+  window.RiyeserTeam = { state: S, demo: DEMO, companyInfo, peopleAccess, joinRequests, security, showHistory, getHelp, reportIssue, requestRefund, settingsMenu,
+    theme: Theme, appearance, changePassword, setNav,
     // tests: the Management lock (tick moves its clock on, e.g. 16 minutes, to check it locks again)
     management: { get open() { return Mgmt.open(); }, lock: () => Mgmt.lock(), tick: (at) => Mgmt.tick(at), idle: Mgmt.idle } };
   api.onAuth((ev) => { if (ev === 'PASSWORD_RECOVERY') AUTH.recovery = true; });

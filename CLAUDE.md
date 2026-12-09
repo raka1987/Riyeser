@@ -53,24 +53,18 @@ If a decision here changes, update this file **in the same pull request**.
   the home page. `help.mjs`, `content/features.mjs` etc. are material for the rebuild; rules below that talk about
   website pages describe the old site.
 
-## No apps and no Link Chat for customers while Riyeser is rebuilt (owner, 9 Dec 2026)
+## No apps for customers while Riyeser is rebuilt; Link Chat's chat is deleted (owner, 9 Dec 2026)
 - "Remove apps, we're going to start fresh, all new." Customers' accounts, businesses, people, trials and records stay
-  in the database untouched (no database change); only what's shown and installed changed. The code stays behind switches:
-  - **riyeser.com/link** (`website/team/team.js`): `APPS_ON` off = no plans, Riyeser Central download, applications,
-    Apps or Billing on the home, and sign-up says "Create your Riyeser account" (no trial). `CHAT_ON` off = Riyeser
-    Link Chat is closed: signing in (and ?chat, or any chat view) opens the account home (welcome, "New Riyeser apps are
-    on the way", Account, Help). Settings, Sign-in and security and Management still open.
-  - **Control centre** (`control-centre.js`, the same file in website/team and desktop/src/renderer): `APPS_ON` off hides
-    Applications, Billing and Shops, and the Overview's Applications tile and panel.
-  - **Riyeser HQ**: `APPS_ON` off hides Products & Pricing, Downloads and the Products workspace (an old link says
-    "Turned off while Riyeser is rebuilt"). Customers, licences, payments and every other page stay.
-  - **Riyeser Central** (`desktop/src/central/switches.js` `APPS_ON`): offers no programs (programs already on a PC are
-    still shown, to open, update or remove); the first run installs nothing and goes straight to the business's details.
-    Installed copies of Central only change with a new Central release.
-- Tests: `website/team/test/apps-off-test.js` and `desktop/test/apps-off.test.js` check what customers see now. Tests of
-  the old screens switch them back on: `globalThis.__RIYESER_APPS_ON` (desktop control-centre tests) or
-  `team/test/apps-on.js` (Playwright, like calls-on.js). Older website UI tests that open chat need `appsOn(browser)`.
-- Bring them back: set `APPS_ON` / `CHAT_ON` to true in each place.
+  in the database untouched. Switches: `APPS_ON` in `website/team/team.js` (the older home's plans, downloads and
+  billing), `control-centre.js` (Applications, Billing and Shops) and Riyeser HQ (Products & Pricing, Downloads).
+  Tests of those screens switch them back on with `team/test/apps-on.js`.
+- **Riyeser Link Chat's chat and calls were deleted from riyeser.com/link** (owner: "keep sign-in and portal, delete
+  chat"): channels, messages, files, presence, calls, desk phones (Link Office), ring groups, extensions, the booking page
+  and website connections are gone from team.js and control-centre.js (git history keeps them). What's left: signing in
+  and up, the customer portal, and the account's pages (Settings, Sign-in and security, My devices, Management with the
+  Control centre) in a simple frame (`render`/`setNav` in team.js; a page that no longer exists goes to the portal).
+  The chat tables stay in the database; with `calls` retired, the database refuses new chat messages.
+- Tests: `team/test/apps-off-test.js`, `portal-test.js`.
 
 ## No Riyeser Central: each program runs on its own (owner, 9 Dec 2026)
 - "We are not connecting Riyeser Central anymore. All apps run independently for now." Nothing a customer reads in a
