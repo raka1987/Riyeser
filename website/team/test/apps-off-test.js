@@ -15,19 +15,20 @@ const BASE = process.env.LINK_BASE || 'http://127.0.0.1:8090';
   const NO_APPS = /Applications for your computer|Your applications|Download for Windows|Business Suite|Pro Tools|Start free trial|Get Riyeser Central|Riyeser Link Chat/;
   try {
     const pg = await open('/link/?demo');
-    await check('signing in opens the account home, not chat', async () => { assert.ok(!(await pg.$('#lkshell'))); assert.ok(await pg.isVisible('#cxfresh')); assert.ok(await pg.isVisible('#cx-account')); });
+    await check('signing in opens the account home, not chat', async () => { assert.ok(!(await pg.$('#lkshell'))); assert.ok(await pg.isVisible('.pt .pt-app')); assert.ok(await pg.isVisible('.pt-nav[href="#account"]')); });   // the customer portal, on My Apps
     await check('no plans, applications, downloads or chat on the home', async () => { const t = await pg.evaluate(() => document.body.innerText); assert.ok(!NO_APPS.test(t), (t.match(NO_APPS) || [])[0]); });
-    await check('Your products: each product with its trial state and a download', async () => {
-      await pg.waitForSelector('#cxproducts .cxprod');
-      assert.deepEqual(await pg.$$eval('#cxproducts .cxprod', (a) => a.map((x) => x.dataset.product)), ['invoices', 'pos']);
-      const t = await pg.innerText('#cxproducts'); assert.ok(/Free trial: 21 days left/.test(t), t); assert.ok(/Download it, then sign in to it/.test(t), t);
-      assert.equal(await pg.getAttribute('#cxproducts [data-product=pos] a', 'href'), '/products/pos.html'); });
-    await check('menu: Home and Account only', async () => assert.deepEqual(await pg.$$eval('[data-cxnav]', (a) => a.map((x) => x.textContent.trim())), ['Home', 'Account']));
+    await check('My Apps: each product with its trial state, Open and a download', async () => {
+      await pg.waitForSelector('.pt-app[data-app]');
+      assert.deepEqual(await pg.$$eval('.pt-app[data-app]', (a) => a.map((x) => x.dataset.app)), ['invoices', 'pos']);
+      const t = await pg.innerText('.pt-apps'); assert.ok(/Free trial: 21 days left/.test(t), t); assert.ok(/Download it, then sign in to it/.test(t), t);
+      assert.equal(await pg.getAttribute('.pt-app[data-app=invoices] a.btn.p', 'href'), '/invoices/');
+      assert.equal(await pg.getAttribute('.pt-app[data-app=pos] a.pt-more', 'href'), '/products/pos.html'); });
+    await check('menu: My Apps, Team, Billing, Access codes, Support, Account (no chat)', async () => assert.deepEqual(await pg.$$eval('.pt-nav > span:first-of-type', (a) => a.map((x) => x.textContent.trim())), ['My Apps', 'Team', 'Billing', 'Access codes', 'Support', 'Account']));
     await check('no Apps or Billing sections', async () => { assert.ok(!(await pg.$('#cx-apps'))); assert.ok(!(await pg.$('#cx-billing'))); });
-    await check('?chat goes to the home too', async () => { const p = await open('/link/?demo&chat'); assert.ok(!(await p.$('#lkshell'))); assert.ok(await p.isVisible('#cxfresh')); });
+    await check('?chat goes to the home too', async () => { const p = await open('/link/?demo&chat'); assert.ok(!(await p.$('#lkshell'))); assert.ok(await p.isVisible('.pt .pt-app')); });
     await check('chat views go back to the home', async () => { await pg.evaluate(() => window.RiyeserTeam && window.RiyeserTeam.setNav && window.RiyeserTeam.setNav('chat')); await pg.waitForTimeout(500);
-      assert.ok(!(await pg.$('#lkshell .item'))); assert.ok(await pg.isVisible('#cxfresh')); });
-    await check('phone: the same home', async () => { const p = await open('/link/?demo', 390); assert.ok(await p.isVisible('#cxfresh')); const t = await p.evaluate(() => document.body.innerText); assert.ok(!NO_APPS.test(t)); });
+      assert.ok(!(await pg.$('#lkshell .item'))); assert.ok(await pg.isVisible('.pt .pt-app')); });
+    await check('phone: the same home', async () => { const p = await open('/link/?demo', 390); assert.ok(await p.isVisible('.pt .pt-app')); const t = await p.evaluate(() => document.body.innerText); assert.ok(!NO_APPS.test(t)); });
     await check('sign-up offers an account, not a trial', async () => { const p = await open('/link/?signup'); const t = await p.evaluate(() => document.body.innerText);
       assert.ok(/Create your Riyeser account/.test(t), t.slice(0, 200)); assert.ok(!/free trial|30 days/i.test(t), (t.match(/.{0,30}(free trial|30 days).{0,30}/i) || [])[0]); });
     await check('HQ: no Products & pricing, Downloads or Products workspace', async () => { const p = await open('/hq/?demo'); await p.waitForTimeout(1500);

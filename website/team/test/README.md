@@ -1,5 +1,7 @@
 # Riyeser Link tests (formerly Riyeser Team)
 
+- **The customer portal (owner, 9 Dec 2026)** is the signed-in home: `portal-test.js` checks its tabs (demo, two-step off;
+  `?demo&billing` for sample payments). Tests of the older home set `window.__RIYESER_OLD_HOME` (apps-on.js does).
 - **Apps and Link Chat are off for customers while Riyeser is rebuilt (owner, 9 Dec 2026).** `apps-off-test.js` checks
   what customers see now. The UI tests of the old screens (chat, the Apps home, billing, shops) switch them back on with
   `apps-on.js`: `appsOn(await chromium.launch())`, together with calls-on.js where needed: `callsOn(appsOn(browser))`.

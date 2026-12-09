@@ -1068,7 +1068,11 @@
       async linkRelayEnrollCode(_w, region, replaces) { return { code: 'RLY-DEMO-ONLY-CODE', expires_at: new Date(Date.now() + 1800e3).toISOString(), relay_id: 'rdemo001', replaces: replaces || null }; },
       async requestRefund(_w, r) { const f = { id: 'f' + (refs.length + 1), ref: 'R-' + (1042 + refs.length), ...r, status: 'submitted', created_at: new Date().toISOString() }; refs.unshift(f); return { id: f.id, ref: f.ref }; },
       // the demo doesn't take payments (Billing hides)
-      async myBilling() { return null; }, async paypalStatus() { return { ready: false }; },
+      // ?demo&billing: sample payments, to try the portal's Billing (payments, receipts, invoices, query, refund)
+      async myBilling() { if (!params.has('billing')) return null; const pay = (ref, at, amount, mods, status = 'completed') => ({ id: ref, ref, order_ref: 'O-' + ref.slice(2), method: 'paypal', status, amount, currency: 'USD', at, period_to: null, modules: mods, module_names: mods.map((m) => ({ invoices: 'Invoices', pos: 'POS' }[m])), people: 3, billing: 'monthly', practice: false });
+        return { licence: {}, subscription: null, practice_subscription: null, paypal_env: 'live', practice_modules: [], payments: [pay('P-1048', '2026-12-09T09:00:00Z', 10, ['invoices']), pay('P-1047', '2026-12-09T09:00:00Z', 30, ['pos']), pay('P-0992', '2026-11-09T09:00:00Z', 10, ['invoices']), pay('P-0991', '2026-11-09T09:00:00Z', 30, ['pos']), pay('P-0934', '2026-10-09T09:00:00Z', 15, ['pos'], 'refunded')],
+          orders: [{ ref: 'RI-2041', method: 'bank', status: 'sent', total: 40, created_at: '2026-12-01T09:00:00Z', due_date: '2026-12-15', modules: ['invoices', 'pos'], people: 3, billing: 'monthly' }], seller: {}, bank_ready: true, grace_days: 7, paypal_manage_url: 'https://www.paypal.com/myaccount/autopay/' }; },
+      async paypalStatus() { return { ready: false }; },
     };
   }
 
@@ -1916,7 +1920,234 @@
         <p>We’re rebuilding Riyeser from the ground up. Your account, your business details and your people are kept here, and nothing you had is deleted.</p>
         <p class="muted small">Questions? Email <a href="mailto:info@riyeser.com">info@riyeser.com</a>.</p></div></section></section>`;
   }
+  // ------------------------------------------------------------------ the customer portal (owner, 9 Dec 2026)
+  // "Customer portal … clean, customers like the interface": the signed-in home is a portal with a side menu, opening on
+  // My Apps. Tabs (the address's #part): My Apps · Team · Billing · Access codes · Support · Account. Everything is the
+  // real data and the same calls as before (my_products, members.programs, person invites, join requests, my_billing,
+  // refunds, help requests). PORTAL_ON false brings back the older home (drawHome below); window.__RIYESER_OLD_HOME is
+  // for the tests of that older home only (team/test/apps-on.js sets it).
+  const PORTAL_ON = window.__RIYESER_OLD_HOME !== true;
+  const PT_APPS = {   // the apps on riyeser.com today (website/content/products.mjs): colour, words, where they open
+    invoices: { name: 'Invoices', color: '#2563eb', icon: 'invoices', text: 'Quotes, invoices and getting paid', open: '/invoices/', file: 'RiyeserInvoices-Setup.exe', page: '/products/invoices.html' },
+    pos: { name: 'POS', color: '#059669', icon: 'pos', text: 'The till for your counter', file: 'RiyeserPOS-Setup.exe', page: '/products/pos.html' },
+  };
+  const PT_PROGS = ['invoices', 'pos'];   // apps a person can be given (members.programs; null = every program)
+  const ALL_PROGS = ['accounting-basics', 'accounting', 'pos', 'invoices', 'bookings', 'estimate', 'payroll', 'link', 'documents', 'pdf', 'asbuilt'];
+  const PT_TABS = [['apps', 'My Apps', 'grid'], ['team', 'Team', 'team', 'admin'], ['billing', 'Billing', 'card', 'owner'], ['codes', 'Access codes', 'key', 'admin'], ['support', 'Support', 'help'], ['account', 'Account', 'user']];
+  const PT_IC = { ...CX_ICONS,
+    team: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.8c1.7.8 2.7 2.6 3 5.2"/></svg>',
+    key: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4.5"/><path d="M11.2 11.8 20 3M16.5 6.5l2.5 2.5M14 9l2 2"/></svg>',
+    help: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13a8 8 0 1 1 16 0v3a3 3 0 0 1-3 3h-2v-6h5M4 13v3a3 3 0 0 0 3 3h2v-6H4"/></svg>' };
+  const ptCan = (need) => !need || (need === 'admin' ? isAdmin() : isOwner());
+  const ptTab = () => { const h = location.hash.replace(/^#/, ''); const t = PT_TABS.find((x) => x[0] === h && ptCan(x[3])); return t ? t[0] : 'apps'; };
+  const ptState = (st) => ({ trial: ['Free trial', 'warn'], active: ['Paid', 'ok'], cancelled: ['Cancelled', 'warn'], ended: ['Trial ended', 'bad'] }[st] || ['Not started', '']);
+  const ptProgs = (uid) => { const a = (S.ptAccess || []).find((x) => x.user_id === uid); return a ? a.programs : null; };   // null: every program
+  const ptHas = (p, mod) => p.role === 'owner' || !ptProgs(p.user_id) || ptProgs(p.user_id).includes(mod);
+  const ptInvitesWaiting = () => (S.ptInvites || []).filter((i) => !i.used_at && !i.cancelled_at && (!i.expires_at || new Date(i.expires_at) > new Date()));
+  async function ptLoadTeam() {
+    if (!isAdmin()) return;
+    [S.ptAccess, S.ptInvites] = await Promise.all([api.personAccess ? api.personAccess(S.team.id).catch(() => null) : null, api.personInvites ? api.personInvites(S.team.id).catch(() => null) : null]);
+  }
+  function ptAppsHtml(owner, admin) {
+    const list = Array.isArray(S.homeProducts) ? S.homeProducts : null; const win = onWindows();
+    const cards = (list || []).map((p) => { const a = PT_APPS[p.module] || { name: p.name || p.module, color: '#0b1b3a', icon: 'grid', text: '' }; const [st, cls] = ptState(p.status);
+      const users = S.people.filter((x) => ptHas(x, p.module)).length;
+      return `<article class="pt-app" style="--acc:${a.color}" data-app="${esc(p.module)}"><div class="pt-apph">${a.icon !== 'grid' ? `<img src="/assets/icons/${a.icon}.svg" alt="" width="52" height="52">` : ''}<div><h2>${esc(a.name)}</h2><span>${esc(a.text)}</span></div><span class="pl ${cls}">${st}</span></div>
+        <p class="pt-line">${productLine(p)}</p>
+        <div class="pt-stats"><div><small>Status</small><b>${p.status === 'trial' ? `${p.days_left || 0} days left` : st}</b></div><div><small>People using it</small><b>${users}</b></div><div><small>${p.status === 'active' ? 'Paid until' : 'Trial ends'}</small><b>${p.status === 'active' && p.paid_until ? esc(shortDay(p.paid_until)) : p.trial_ends ? esc(shortDay(p.trial_ends)) : '—'}</b></div></div>
+        <div class="pt-btns">${a.open ? `<a class="btn p acc" href="${a.open}">Open ${esc(a.name)}</a>` : ''}${a.file ? `<a class="btn${a.open ? '' : ' p acc'}" href="${REL}${a.file}">${win ? 'Download for Windows' : 'Windows download'}</a>` : ''}${a.page ? `<a class="pt-more" href="${a.page}">What it does</a>` : ''}</div>
+</article>`; }).join('');
+    const needs = [];
+    if (admin && S.requests.length) needs.push(['team', `${S.requests.length} ${S.requests.length === 1 ? 'person wants' : 'people want'} to join`, S.requests.map((r) => r.display_name).slice(0, 3).join(', '), 'Review']);
+    (list || []).filter((p) => p.status === 'trial' && p.days_left <= 7).forEach((p) => needs.push(['apps', `${(PT_APPS[p.module] || p).name}: free trial ends in ${p.days_left} ${p.days_left === 1 ? 'day' : 'days'}`, 'Your records are kept either way.', owner ? 'See billing' : '']));
+    const due = owner && S.billing ? (S.billing.orders || []).filter((o) => o.method === 'bank' && !['paid', 'void'].includes(o.status)) : [];
+    due.forEach((o) => needs.push(['billing', `Invoice ${o.ref} is waiting to be paid`, `${money(o.total)} · due ${shortDay(o.due_date)}`, 'View']));
+    const unread = (S.tickets || []).filter((t) => Number(t.unread)); unread.forEach((t) => needs.push(['support', `New reply: ${t.subject}`, t.ref, 'Read']));
+    const me = S.people.find((x) => x.user_id === S.user.id) || {};
+    return `<div class="pt-head"><div><h1>My Apps</h1><p>${me.display_name ? `Hello, ${esc(me.display_name.split(' ')[0])}. ` : ''}Open an app, or download it for a new computer.</p></div><span class="muted small">Every app signs in with this Riyeser account</span></div>
+      ${S.welcome ? '<p class="cxready" role="status">Your account is ready.</p>' : ''}
+      ${list ? `<div class="pt-apps">${cards}</div>` : `<p class="muted" role="status">${S.homeReady ? 'Your apps couldn’t be loaded. Refresh the page to try again.' : 'Loading your apps…'}</p>`}
+      <div class="pt-two"><section class="pt-card" aria-labelledby="ptneedh"><h2 id="ptneedh">Needs you</h2>
+        ${needs.length ? needs.map(([tab, t, s, b]) => `<button class="pt-need" data-go="${tab}"><span><b>${esc(t)}</b><small>${esc(s)}</small></span>${b ? `<span class="pt-go">${b}</span>` : ''}</button>`).join('') : '<p class="muted">Nothing needs you right now.</p>'}</section>
+      <section class="pt-card" aria-labelledby="ptnexth"><h2 id="ptnexth">Coming to Riyeser</h2><p class="muted">We’re rebuilding Riyeser one app at a time. New apps will appear here, ready to try free for 30 days.</p></section></div>`;
+  }
+  function ptChips(p, mods) { return PT_PROGS.map((m) => { const a = PT_APPS[m]; const on = mods ? mods.includes(m) : ptHas(p, m);
+    return `<button type="button" class="pt-chip${on ? ' on' : ''}" style="--acc:${a.color}" aria-pressed="${on}" data-acc="${esc(p.user_id || '')}" data-mod="${m}"${p.role === 'owner' ? ' disabled title="The owner can use every app"' : ''}>${a.name}</button>`; }).join(''); }
+  function ptTeamHtml() {
+    const inv = ptInvitesWaiting(); const owner = isOwner();
+    return `<div class="pt-head"><div><h1>Team</h1><p>Choose who can use each app. Changes apply the next time they open it.</p></div><button class="btn p" id="ptadd">+ Add a team member</button></div>
+      <div class="pt-tiles">${PT_PROGS.map((m) => `<div class="pt-tile" style="--acc:${PT_APPS[m].color}"><small>${PT_APPS[m].name}</small><b>${S.people.filter((x) => ptHas(x, m)).length} ${S.people.filter((x) => ptHas(x, m)).length === 1 ? 'person' : 'people'}</b></div>`).join('')}
+        <div class="pt-tile"><small>Invitations waiting</small><b>${inv.length}</b></div></div>
+      <form class="pt-card pt-form" id="ptaddf" hidden><h2>Add a team member</h2>
+        <div class="pt-grid3"><label class="f"><span>Name</span><input name="name" required maxlength="80" placeholder="Full name"></label><label class="f"><span>Email</span><input name="email" type="email" required maxlength="200" placeholder="name@business.com"></label><label class="f"><span>Job role</span>${jobSelect('staff')}</label></div>
+        <fieldset class="pt-apps-pick"><legend>Apps they can use</legend>${PT_PROGS.map((m) => `<label class="pt-chip on" style="--acc:${PT_APPS[m].color}"><input type="checkbox" name="prog" value="${m}" checked> ${PT_APPS[m].name}</label>`).join('')}</fieldset>
+        <p class="muted small">We email them an invitation that works once. They join straight away with exactly these apps.</p>
+        <div id="pterr"></div><div class="pt-btns"><button class="btn p">Send invitation</button><button type="button" class="btn" id="ptaddx">Cancel</button></div></form>
+      ${S.requests.length ? `<section class="pt-card pt-warn" aria-labelledby="ptreqh"><h2 id="ptreqh">Asking to join</h2>${S.requests.map((r) => `<div class="pt-row"><span><b>${esc(r.display_name)}</b><small>${esc(r.email || '')} · ${ago(r.created_at)}${r.note ? ` · “${esc(r.note)}”` : ''}</small></span><span class="pt-btns"><button class="btn sm p" data-ok="${esc(r.id)}">Approve</button><button class="btn sm" data-no="${esc(r.id)}">Decline</button></span></div>`).join('')}</section>` : ''}
+      <div class="pt-card pt-tbl"><table><thead><tr><th>Person</th><th>Role</th><th>Apps</th><th class="r">Actions</th></tr></thead><tbody>
+        ${S.people.map((p) => { const own = p.role === 'owner'; const canRm = !own && p.user_id !== S.user.id && !(p.role === 'admin' && !owner);
+          return `<tr><td><b>${esc(p.display_name)}</b>${p.user_id === S.user.id ? ' <small class="muted">(you)</small>' : ''}</td><td>${own ? 'Owner' : esc(jobName(p.job_role))}${p.role === 'admin' ? ' · admin' : ''}</td><td><div class="pt-chips">${ptChips(p)}</div></td>
+            <td class="r">${canRm ? `<button class="btn sm danger" data-rm="${esc(p.user_id)}">Remove</button>` : own ? '<span class="muted small">Account owner</span>' : ''}</td></tr>`; }).join('')}
+        ${inv.filter((i) => i.email).map((i) => `<tr class="pt-pend"><td><b>${esc(i.display_name || i.email)}</b><small>${esc(i.email)}</small></td><td>${esc(jobName(i.job_role))}</td><td><div class="pt-chips">${ptChips({ user_id: '' }, i.programs || PT_PROGS).replace(/data-acc=""/g, 'disabled')}</div></td>
+            <td class="r"><span class="pl warn">Invited</span> <button class="btn sm" data-resend="${esc(i.id)}">Resend</button> <button class="btn sm" data-cancel="${esc(i.id)}">Cancel</button></td></tr>`).join('')}
+      </tbody></table></div>`;
+  }
+  function ptBillingHtml() {
+    const b = S.billing; if (!b) return `<div class="pt-head"><div><h1>Billing</h1><p>Payments, receipts and invoices.</p></div></div><section class="pt-card"><p class="muted">${S.homeReady ? 'Billing isn’t switched on for your account yet. Every app is free for 30 days in the meantime.' : 'Loading billing…'}</p></section>`;
+    const sub = realSub(); const rows = ptPayRows();
+    return `<div class="pt-head"><div><h1>Billing</h1><p>Your payments, receipts and invoices. Amounts in US dollars. Only you, the owner, see this.</p></div></div>
+      <div class="pt-tiles"><div class="pt-tile"><small>Subscription</small><b>${sub ? `${money(sub.amount)} a ${sub.billing === 'yearly' ? 'year' : 'month'}` : 'None yet'}</b><span class="muted small">${sub ? esc(subLine(sub)).replace(/<[^>]+>/g, '') : 'Your apps are on free trials. Paying per app opens soon.'}</span></div>
+        <div class="pt-tile"><small>Payment method</small><b>${sub ? 'PayPal' : '—'}</b>${sub ? `<a class="pt-more" href="${esc(manageUrl())}" target="_blank" rel="noopener">Manage in PayPal</a>` : '<span class="muted small">Added when you first pay</span>'}</div>
+        <div class="pt-tile"><small>Payments so far</small><b>${rows.filter((r) => r.kind === 'pay' && r.ok).length}</b><span class="muted small">${money(rows.filter((r) => r.kind === 'pay' && r.ok).reduce((a, r) => a + Number(r.amount || 0), 0))} in total</span></div></div>
+      <div class="pt-tools"><label class="pt-search"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr-only">Search payments</span><input id="ptq" placeholder="Search by number, date, amount or status" value="${esc(S.ptQ || '')}"></label>
+        ${[['all', 'All'], ['pay', 'Payments'], ['inv', 'Invoices']].map(([k, l]) => `<button class="pt-chip${(S.ptF || 'all') === k ? ' on' : ''}" style="--acc:#0b1b3a" aria-pressed="${(S.ptF || 'all') === k}" data-pf="${k}">${l}</button>`).join('')}
+        <button class="btn" id="ptcsv"${rows.length ? '' : ' disabled'}>Download all (CSV)</button></div>
+      <div class="pt-card pt-tbl"><table><thead><tr><th>Date</th><th>Number</th><th>For</th><th class="r">Amount</th><th>Status</th><th class="r">Documents and help</th></tr></thead><tbody id="ptpays">${ptPayRowsHtml()}</tbody></table></div>
+      ${S.refunds && S.refunds.length ? `<section class="pt-card"><h2>Refund requests</h2>${S.refunds.map((r) => `<div class="pt-row"><span><b>${money2(r.amount, r.currency)} · ${esc(r.for_what)}</b><small>${esc(r.ref)}${r.invoice_ref ? ` · for ${esc(r.invoice_ref)}` : ''} · ${ago(r.created_at)}</small></span><span class="pl ${r.status === 'paid' || r.status === 'approved' ? 'ok' : r.status === 'declined' ? 'bad' : 'warn'}">${esc({ submitted: 'Sent', reviewing: 'Being looked at', approved: 'Approved', paid: 'Refunded', declined: 'Declined' }[r.status] || r.status)}</span></div>`).join('')}</section>` : ''}
+      <p class="muted small">Refunds go back to how you paid, usually within 5–10 business days. Questions about a payment come to us as a help request under Support.</p>`;
+  }
+  function ptPayRows() {
+    const b = S.billing || {};
+    const pays = (b.payments || []).filter((p) => !p.practice).map((p) => ({ kind: 'pay', ref: p.ref || '', at: p.at, what: `${(p.module_names || []).filter(Boolean).join(', ') || 'Riyeser'} · ${p.method === 'paypal' ? 'PayPal' : 'bank transfer'}`, amount: p.amount, ok: p.status === 'completed', status: p.status === 'completed' ? 'Paid' : p.status === 'refunded' ? 'Refunded' : (p.status || ''), src: p }));
+    const invs = (b.orders || []).filter((o) => o.method === 'bank').map((o) => ({ kind: 'inv', ref: o.ref, at: o.created_at, what: orderWhat(o), amount: o.total, ok: o.status === 'paid', status: o.status === 'paid' ? 'Paid' : o.status === 'void' ? 'Cancelled' : `Due ${shortDay(o.due_date)}`, src: o }));
+    return [...pays, ...invs].sort((a, b2) => String(b2.at).localeCompare(String(a.at)));
+  }
+  function ptPayRowsHtml() {
+    const q = String(S.ptQ || '').trim().toLowerCase(); const f = S.ptF || 'all';
+    const rows = ptPayRows().filter((r) => (f === 'all' || r.kind === f) && (!q || `${r.ref} ${shortDay(r.at)} ${r.what} ${r.amount} ${money(r.amount)} ${r.status}`.toLowerCase().includes(q)));
+    if (!rows.length) return `<tr><td colspan="6" class="muted">${ptPayRows().length ? `No payments match “${esc(S.ptQ || '')}”.` : 'No payments yet. Your apps are on free trials.'}</td></tr>`;
+    return rows.map((r) => `<tr><td>${esc(shortDay(r.at))}</td><td class="num">${esc(r.ref)}</td><td>${esc(r.what)}</td><td class="r num">${money(r.amount)}</td><td><span class="pl ${r.ok ? 'ok' : r.status === 'Cancelled' || r.status === 'Refunded' ? '' : 'warn'}">${esc(r.status)}</span></td>
+      <td class="r"><span class="pt-btns end">${r.kind === 'pay' && r.ok ? `<button class="btn sm" data-rcpt2="${esc(r.ref)}">Receipt</button>` : ''}${r.kind === 'inv' ? `<button class="btn sm" data-inv2="${esc(r.ref)}">Invoice</button>` : ''}
+        <button class="btn sm" data-q="${esc(r.ref)}">Query</button>${r.ok ? `<button class="btn sm danger" data-rf="${esc(r.ref)}">Request refund</button>` : ''}</span></td></tr>`).join('');
+  }
+  function ptCodesHtml() {
+    const t = S.team; const codes = ptInvitesWaiting().filter((i) => !i.email);
+    return `<div class="pt-head"><div><h1>Access codes</h1><p>Codes for joining your business. A code never lets anyone in by itself: you approve everyone who uses the Business ID, and a join code is for one named person.</p></div></div>
+      <div class="pt-codes"><article class="pt-card"><small class="pt-kind">Business ID</small><b class="pt-code">${esc(t.company_code || '')}</b><p>Staff can use it to ask to join, and Riyeser support may ask for it. People who use it show under Team → Asking to join.</p><span class="muted small">Never changes</span>
+          <div class="pt-btns"><button class="btn p" data-copy="${esc(t.company_code || '')}">Copy</button><a class="btn" href="mailto:?subject=${encodeURIComponent(`Join ${t.name} on Riyeser`)}&amp;body=${encodeURIComponent(`Sign up at https://riyeser.com/link/?signup and ask to join with this Business ID: ${t.company_code}`)}">Email it</a></div></article>
+        <form class="pt-card" id="ptcodef"><small class="pt-kind">One-person join code</small><p>Make a code for one person. They type it when they sign up and join straight away with the apps you choose.</p>
+          <label class="f"><span>Their name</span><input name="name" required maxlength="80" placeholder="Full name"></label>
+          <fieldset class="pt-apps-pick"><legend>Apps they can use</legend>${PT_PROGS.map((m) => `<label class="pt-chip on" style="--acc:${PT_APPS[m].color}"><input type="checkbox" name="prog" value="${m}" checked> ${PT_APPS[m].name}</label>`).join('')}</fieldset>
+          <div id="ptcerr"></div><div class="pt-btns"><button class="btn p">Make a join code</button></div></form></div>
+      <section class="pt-card"><h2>Join codes waiting to be used</h2>${codes.length ? codes.map((i) => `<div class="pt-row"><span><b class="pt-code sm">${esc(i.code)}</b><small>For ${esc(i.display_name || 'someone')} · ${esc((i.programs || PT_PROGS).map((m) => (PT_APPS[m] || { name: m }).name).join(', '))} · works until ${esc(shortDay(i.expires_at))}</small></span>
+        <span class="pt-btns"><button class="btn sm" data-copy="${esc(i.code)}">Copy</button><button class="btn sm" data-cancel="${esc(i.id)}">Cancel code</button></span></div>`).join('') : '<p class="muted">None right now. Codes work once, for 7 days.</p>'}</section>`;
+  }
+  function ptSupportHtml() {
+    const tix = S.tickets || [];
+    return `<div class="pt-head"><div><h1>Support</h1><p>Ask us anything. A person who knows the app answers, usually within one business day.</p></div></div>
+      <div class="pt-two"><form class="pt-card pt-form" id="ptticket"><h2>New request</h2>
+          <div class="pt-grid2"><label class="f"><span>What's it about?</span><select name="topic">${TOPICS.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
+          <label class="f"><span>Which app?</span><select name="app"><option value="">Not about one app</option>${PT_PROGS.map((m) => `<option>${PT_APPS[m].name}</option>`).join('')}</select></label></div>
+          <label class="f"><span>Subject</span><input name="subject" required maxlength="150" placeholder="e.g. The receipt printer stopped working"></label>
+          <label class="f"><span>What happened?</span><textarea name="message" rows="5" required maxlength="5000" placeholder="What you were doing, what you expected, and what you saw"></textarea></label>
+          <div id="pterr2"></div><div class="pt-btns"><button class="btn p"${S.tickets === null ? ' disabled' : ''}>Send request</button><span class="muted small">or email <a href="mailto:info@riyeser.com">info@riyeser.com</a></span></div></form>
+        <div class="pt-stack"><section class="pt-card"><h2>Your requests</h2>${tix.length ? tix.map((t) => `<button class="pt-need" data-ticket="${esc(t.id)}"><span><b>${esc(t.subject)}</b><small>${esc(t.ref)} · ${ago(t.updated_at || t.created_at)}</small></span><span>${Number(t.unread) ? `<span class="badge">${t.unread} new</span> ` : ''}${pill(TSTATUS, t.status)}</span></button>`).join('') : '<p class="muted">No requests yet.</p>'}</section>
+          <section class="pt-card pt-row"><span><b>Service status</b><small>Sign-in, Invoices online and payments</small></span><a class="pt-more" href="/status/">See status</a></section>
+          ${api.supportChat && S.tickets !== null ? '<section class="pt-card pt-row"><span><b>Chat with Riyeser Support</b><small>Opens a chat straight away</small></span><button class="btn" id="hsupchat">Start a chat</button></section>' : ''}</div></div>`;
+  }
+  function ptAccountHtml(me, admin, solo, team) {
+    const t = S.team;
+    return `<div class="pt-head"><div><h1>Account</h1><p>Your business, your details and how you sign in.</p></div></div>
+      ${needs2step() ? '<button class="hnag" id="hmfa">Enable <b>two-factor authentication</b> to approve people, change access and manage billing. It takes 2 minutes.</button>' : ''}
+      <section class="hco pt-card"><div><small>${solo ? 'Your account' : 'Your business'}</small><h2>${esc(t.name)}</h2>
+        <div class="cid"><small>${solo ? 'Your Riyeser ID' : 'Business ID'}</small><span class="code">${esc(t.company_code || '')}</span><button class="btn sm" id="hcp">Copy</button></div>
+        <dl class="hkv">${[['Tax number', t.tax_number], ['Address', t.address], ['Phone', t.phone], ['Email', t.email], ['Country', t.country]].map(([k, v]) => `<dt>${k}</dt><dd>${v ? esc(v) : `<span class="muted">${admin ? 'Not added yet' : '—'}</span>`}</dd>`).join('')}</dl></div>
+        <div class="hacts"><button class="btn" id="hco">${admin ? (solo ? 'Edit my details' : 'Edit business details') : 'Business details'}</button>${admin && team ? '<button class="btn" id="hhist">History</button>' : ''}
+        <button class="btn" id="hsec">Security</button><button class="btn" id="hpw">Change password</button></div></section>
+      ${myDetailsHtml(me, admin)}`;
+  }
+  function drawPortal(top) {
+    tabIcon(false); const t = S.team; const admin = isAdmin(); const owner = isOwner(); const tab = ptTab();
+    const me = S.people.find((p) => p.user_id === S.user.id) || {}; const solo = t.kind === 'personal'; const team = !solo || S.people.length > 1 || S.requests.length > 0;
+    const tabs = PT_TABS.filter((x) => ptCan(x[3])); const label = (tabs.find((x) => x[0] === tab) || tabs[0])[1];
+    document.title = `${label} · Riyeser`;
+    if (tab === 'team' && S.ptAccess === undefined) { S.ptAccess = null; ptLoadTeam().then(() => { if (S.home && ptTab() === 'team') drawPortal(false); }); }
+    if (tab === 'codes' && S.ptInvites === undefined) { S.ptInvites = null; ptLoadTeam().then(() => { if (S.home && ptTab() === 'codes') drawPortal(false); }); }
+    const badge = { team: admin ? S.requests.length : 0, support: (S.tickets || []).reduce((a, x) => a + Number(x.unread || 0), 0) };
+    $app.className = 'acct home ptl'; if (top) window.scrollTo(0, 0);
+    const body = { apps: () => ptAppsHtml(owner, admin), team: ptTeamHtml, billing: ptBillingHtml, codes: ptCodesHtml, support: ptSupportHtml, account: () => ptAccountHtml(me, admin, solo, team) }[tab]();
+    $app.innerHTML = `<div class="pt"><aside class="pt-side"><a class="pt-logo" href="/" aria-label="Riyeser">${wordmark(false)}</a>
+        <div class="pt-biz"><span class="pt-av">${esc((t.name || '?').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase())}</span><span><b>${esc(t.name)}</b><small>Business ID ${esc(t.company_code || '')}</small></span></div>
+        ${S.teams.length > 1 ? `<select id="hsw" aria-label="Switch business">${S.teams.map((x) => `<option value="${x.id}"${x.id === t.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}
+        <nav aria-label="Your account">${tabs.map(([id, l, i]) => `<a href="#${id}" class="pt-nav"${id === tab ? ' aria-current="page"' : ''}>${PT_IC[i] || ''}<span>${l}</span>${badge[id] ? `<span class="badge">${badge[id]}</span>` : ''}</a>`).join('')}</nav>
+        <div class="pt-helpbox"><b>Need a hand?</b><span>A real person answers, usually the same day.</span><a class="btn sm" href="#support">Contact support</a></div>
+        <button class="pt-out" id="hout">Sign out</button></aside>
+      <div class="pt-main"><header class="pt-top"><span>Riyeser account · <b>${esc(label)}</b></span><span class="pt-me"><span class="pt-av sm">${esc((me.display_name || S.user.email || '?').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase())}</span><span><b>${esc(me.display_name || S.user.email || '')}</b><small>${owner ? 'Owner' : admin ? 'Admin' : esc(jobName(me.job_role))}</small></span></span></header>
+      <main class="hmain pt-body" id="cxhome">${body}</main></div></div>`;
+    ptWire(t, tab, me);
+    if (!S.homeReady) return;
+    if (params.has('help') && !S.helpShown) helpLink();
+    else billingLinks();
+  }
+  function ptWire(t, tab, me) {
+    const $ = (s) => $app.querySelector(s); const $$ = (s) => $app.querySelectorAll(s);
+    const on = (sel, fn) => { const el = $(sel); if (el) el.onclick = fn; };
+    const again = () => drawPortal(false);
+    on('#hout', async () => { await api.signOut(); S.team = null; gate(); });
+    const sw = $('#hsw'); if (sw) sw.onchange = () => { S.ptAccess = undefined; S.ptInvites = undefined; loadTeam(sw.value); };
+    $$('[data-go]').forEach((b) => b.onclick = () => { location.hash = b.dataset.go; });
+    $$('[data-copy]').forEach((b) => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copy); phMsg(`${esc(b.dataset.copy)} copied.`, 'ok'); } catch { phMsg(esc(b.dataset.copy), 'ok'); } });
+    $$('[data-ticket]').forEach((b) => b.onclick = () => openTicket(b.dataset.ticket));
+    // Team
+    on('#ptadd', () => { const f = $('#ptaddf'); f.hidden = !f.hidden; if (!f.hidden) f.name.focus(); });
+    on('#ptaddx', () => { $('#ptaddf').hidden = true; });
+    $$('.pt-apps-pick input').forEach((c) => c.onchange = () => c.closest('.pt-chip').classList.toggle('on', c.checked));
+    const addf = $('#ptaddf'); if (addf) addf.onsubmit = (ev) => { ev.preventDefault(); ptAdd(); }; const ptAdd = mg(async () => { const f = new FormData(addf); const programs = f.getAll('prog').map(String);
+      if (!programs.length) { $('#pterr').innerHTML = '<div class="err">Choose at least one app.</div>'; return; }
+      const btn = addf.querySelector('.btn.p'); btn.disabled = true;
+      try { const r = await api.personInviteEmail(t.id, { name: String(f.get('name')).trim(), email: String(f.get('email')).trim().toLowerCase(), job: String(f.get('job')), admin: false, branches: [], programs });
+        await ptLoadTeam(); again(); phMsg(`Invitation sent to ${esc(r.email || f.get('email'))}.`, 'ok'); }
+      catch (err) { btn.disabled = false; $('#pterr').innerHTML = `<div class="err">${esc(plainError(err))}</div>`; } });
+    $$('[data-acc][data-mod]').forEach((b) => b.onclick = mg(async () => { const p = S.people.find((x) => x.user_id === b.dataset.acc); if (!p) return;
+      const a = (S.ptAccess || []).find((x) => x.user_id === p.user_id) || {}; const cur = a.programs ? [...a.programs] : [...ALL_PROGS]; const m = b.dataset.mod;
+      const next = cur.includes(m) ? cur.filter((x) => x !== m) : [...cur, m]; b.disabled = true;
+      try { await api.setPersonAccess(t.id, p.user_id, next, a.levels || null); await ptLoadTeam(); again(); phMsg(`${esc(p.display_name)} ${next.includes(m) ? 'can now use' : 'can no longer use'} ${PT_APPS[m].name}.`, 'ok'); }
+      catch (err) { b.disabled = false; tell(plainError(err)); } }));
+    $$('[data-rm]').forEach((b) => b.onclick = mg(async () => { const n = nameOf(b.dataset.rm);
+      if (!(await ask(`Remove ${n} from ${t.name}? They can no longer sign in to its apps, on any device. Their records stay.`, { yes: 'Remove', danger: true }))) return;
+      try { await api.removePerson(t.id, b.dataset.rm); await refreshCompany(); phMsg(`${esc(n)} was removed.`, 'ok'); } catch (err) { tell(plainError(err)); } }));
+    $$('[data-ok]').forEach((b) => b.onclick = mg(async () => { try { await api.decideJoin(b.dataset.ok, true, 'staff', false, []); await refreshCompany(); phMsg('Approved. They can sign in now.', 'ok'); } catch (err) { tell(plainError(err)); } }));
+    $$('[data-no]').forEach((b) => b.onclick = mg(async () => { if (!(await ask('Decline this request?'))) return; try { await api.decideJoin(b.dataset.no, false, null, false, []); await refreshCompany(); } catch (err) { tell(plainError(err)); } }));
+    $$('[data-resend]').forEach((b) => b.onclick = mg(async () => { try { await api.personInviteResend(b.dataset.resend, true); await ptLoadTeam(); again(); phMsg('Invitation sent again.', 'ok'); } catch (err) { tell(plainError(err)); } }));
+    $$('[data-cancel]').forEach((b) => b.onclick = mg(async () => { if (!(await ask('Cancel this? It stops working straight away.', { yes: 'Cancel it', no: 'Keep it' }))) return;
+      try { await api.personInviteCancel(b.dataset.cancel); await ptLoadTeam(); again(); } catch (err) { tell(plainError(err)); } }));
+    // Access codes
+    const cf = $('#ptcodef'); if (cf) cf.onsubmit = (ev) => { ev.preventDefault(); ptCode(); }; const ptCode = mg(async () => { const f = new FormData(cf); const programs = f.getAll('prog').map(String);
+      if (!programs.length) { $('#ptcerr').innerHTML = '<div class="err">Choose at least one app.</div>'; return; }
+      try { const r = await api.personInvite(t.id, { name: String(f.get('name')).trim(), job: 'staff', admin: false, branches: [], programs }); await ptLoadTeam(); again();
+        phMsg(`Join code for ${esc(r.display_name || f.get('name'))}: <b>${esc(r.code)}</b>. It works once, for 7 days.`, 'ok'); }
+      catch (err) { $('#ptcerr').innerHTML = `<div class="err">${esc(plainError(err))}</div>`; } });
+    // Billing: search and filter redraw the rows only, so the search box keeps its place
+    const qi = $('#ptq'); if (qi) qi.oninput = () => { S.ptQ = qi.value; $('#ptpays').innerHTML = ptPayRowsHtml(); ptWirePays(); };
+    $$('[data-pf]').forEach((b) => b.onclick = () => { S.ptF = b.dataset.pf; again(); });
+    on('#ptcsv', () => { const rows = ptPayRows(); const cell = (v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+      const csv = ['Date,Number,For,Amount (USD),Status', ...rows.map((r) => [String(r.at).slice(0, 10), r.ref, r.what, Number(r.amount || 0).toFixed(2), r.status].map(cell).join(','))].join('\r\n');
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `riyeser-payments-${today()}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); });
+    ptWirePays();
+    // Support
+    const tf = $('#ptticket'); if (tf) tf.onsubmit = async (e) => { e.preventDefault(); const f = new FormData(tf); const app = String(f.get('app') || ''); const btn = tf.querySelector('.btn.p'); btn.disabled = true;
+      try { const r = await api.openTicket(t.id, String(f.get('topic')), String(f.get('subject')).trim(), `${app ? `App: ${app}\n\n` : ''}${String(f.get('message')).trim()}`);
+        S.tickets = await api.myTickets().catch(() => S.tickets); again(); phMsg(`Request <b>${esc(r.ref)}</b> sent. We’ll reply by email and here.`, 'ok'); }
+      catch (err) { btn.disabled = false; $('#pterr2').innerHTML = `<div class="err">${esc(plainError(err))}</div>`; } };
+    on('#hsupchat', () => getHelp(undefined, { chat: true }));
+    // Account (the same buttons as before)
+    on('#hco', () => companyInfo(false)); on('#hhist', mg(showHistory)); on('#hsec', security); on('#hpw', changePassword); on('#hmfa', security);
+    on('#hcp', async () => { try { await navigator.clipboard.writeText(t.company_code); $('#hcp').textContent = 'Copied'; } catch { /* nothing */ } });
+    on('#hmine', () => editMyDetails(me)); on('#hmemail', changeMyEmail); on('#hmjoin', () => setupTeam('', 'join')); on('#hmbiz', () => companyInfo(false));
+  }
+  function ptWirePays() {
+    const find = (ref) => ptPayRows().find((r) => r.ref === ref);
+    $app.querySelectorAll('[data-rcpt2]').forEach((b) => b.onclick = () => { const r = find(b.dataset.rcpt2); if (r) printDoc(receiptHtml(r.src), `Receipt ${r.ref}`); });
+    $app.querySelectorAll('[data-inv2]').forEach((b) => b.onclick = () => { const r = find(b.dataset.inv2); if (r) invoiceView(r.src); });
+    $app.querySelectorAll('[data-q]').forEach((b) => b.onclick = () => { const r = find(b.dataset.q); if (!r) return;
+      getHelp(S.team.id, { topic: 'billing', subject: `Question about ${r.ref}`, message: `About ${r.ref} (${money(r.amount)}, ${shortDay(r.at)}): ` }); });
+    $app.querySelectorAll('[data-rf]').forEach((b) => b.onclick = () => { const r = find(b.dataset.rf); if (!r) return;
+      if (needs2step()) return security();
+      requestRefund({ invoice_ref: r.ref, amount: r.amount, period: new Date(r.at).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) }); });
+  }
+  window.addEventListener('hashchange', () => { if (PORTAL_ON && S.home && S.team && $app.querySelector('.pt')) drawPortal(true); });
   function drawHome(top) {
+    if (PORTAL_ON) return drawPortal(top);
     tabIcon(false); document.title = 'Riyeser';
     const admin = isAdmin(); const t = S.team; const me = S.people.find((p) => p.user_id === S.user.id) || {};
     const solo = t.kind === 'personal'; const team = !solo || S.people.length > 1 || S.requests.length > 0;
@@ -2418,7 +2649,7 @@
     const soon = Math.abs(d - Date.now()) < 6 * 864e5; return `${tm} ${d.toLocaleDateString('en-AU', { weekday: 'short' })}${soon ? '' : ' ' + d.toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })}`; };
   const RSTATUS = { submitted: ['Received', ''], reviewing: ['Being looked at', ''], approved: ['Approved', 'ok'], partly_approved: ['Partly approved', 'ok'],
     declined: ['Not approved', 'bad'], paid: ['Paid', 'ok'] };
-  const REFUND_FOR = ['Accounting Basics', 'Accounting Plus', 'Bookings', 'Riyeser Link Chat', 'Payroll', 'POS', 'As Built', 'My whole plan', 'Something else'];
+  const REFUND_FOR = ['Invoices', 'Accounting Basics', 'Accounting Plus', 'Bookings', 'Riyeser Link Chat', 'Payroll', 'POS', 'As Built', 'My whole plan', 'Something else'];
   const REFUND_WHY = [['mistake', 'I was charged by mistake'], ['didnt_work', 'It didn\'t work for me'], ['cancelled', 'I cancelled'], ['duplicate', 'I was charged twice'], ['other', 'Something else']];
   const pill = (map, st) => { const [l, c] = map[st] || [st, '']; return `<span class="pl${c ? ' ' + c : ''}">${esc(l)}</span>`; };
   const money2 = (n, c) => `${esc(c || 'USD')} ${Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -2536,7 +2767,7 @@
     });
   }
   // The owner only: ask for a refund. It also opens a billing help request, where the conversation happens.
-  function requestRefund() {
+  function requestRefund(pre = null) {
     modal(`<h3>↩️ Request a refund</h3><p>Tell us what it's for and why. We'll look at it within 2 business days and let you know by email.</p>
       <form id="rff"><label class="f"><span>What's it for?</span><select name="for_what">${REFUND_FOR.map((x) => `<option>${x}</option>`).join('')}</select></label>
       <div class="rfrow"><label class="f"><span>Which period? <small class="opt">(e.g. November 2026)</small></span><input name="period" maxlength="80"></label>
@@ -2547,6 +2778,7 @@
       <label class="f"><span>Tell us a bit more</span><textarea name="explanation" rows="3" maxlength="2000" placeholder="What happened?"></textarea></label>
       <div id="rferr"></div><div class="mfoot"><button type="button" class="btn" id="cl">Cancel</button><button class="btn p">Send request</button></div></form>`, (d, close) => {
       d.querySelector('#cl').onclick = close;
+      if (pre) { const g = d.querySelector('#rff'); ['invoice_ref', 'amount', 'period'].forEach((k) => { if (pre[k] != null && g[k]) g[k].value = pre[k]; }); }   // from a payment's Request refund (portal)
       d.querySelector('#rff').onsubmit = async (e) => { e.preventDefault(); const f = new FormData(e.target); const v = (k) => String(f.get(k) || '').trim();
         try { const r = await api.requestRefund(S.team.id, { for_what: v('for_what'), period: v('period'), invoice_ref: v('invoice_ref'), amount: Number(v('amount')),
             currency: v('currency'), reason_category: v('reason_category'), explanation: v('explanation') });
