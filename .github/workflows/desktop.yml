@@ -44,7 +44,7 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(inputs.systems || '["windows-latest", "macos-latest", "ubuntu-latest"]') }}
-        edition: [basics, plus, pos, invoices, bookings, estimate]
+        edition: [pos, invoices]
     runs-on: ${{ matrix.os }}
     env:
       APP: ${{ fromJSON('{"basics":"Riyeser Accounting Basics","plus":"Riyeser Accounting Plus","pos":"Riyeser POS","invoices":"Riyeser Invoices","bookings":"Riyeser Bookings","estimate":"Riyeser Estimate"}')[matrix.edition] }}
@@ -170,76 +170,33 @@ jobs:
           path: |
             dist/*.exe
             dist/*-macOS.zip
-            dist/riyeser-accounting-*
             dist/riyeser-pos
             dist/riyeser-invoices
-            dist/riyeser-bookings
-            dist/riyeser-estimate
           if-no-files-found: error
 
   switch:
-    # Basics -> Plus -> Basics on one PC: only one Accounting app installed at a time, and the company file is never
-    # touched. Then Riyeser POS, which installs next to Accounting.
+    # Riyeser POS and Riyeser Invoices install side by side on one PC and open the same books, which are never touched.
     needs: build
     runs-on: windows-latest
     steps:
       - uses: actions/download-artifact@v4
         with: { pattern: "*-Windows", path: out, merge-multiple: true }
-      - name: Upgrade and downgrade keep the books
+      - name: POS and Invoices install side by side and keep the books
         shell: pwsh
         run: |
-          $basics = Get-ChildItem out\RiyeserAccountingBasics-Setup-*.exe | Select-Object -First 1
-          $plus = Get-ChildItem out\RiyeserAccountingPlus-Setup-*.exe | Select-Object -First 1
-          function Installed { (Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object DisplayName -like "Riyeser Accounting*").DisplayName }
+          function Listed($n) { (Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object DisplayName -like "$n*").DisplayName }
           function Run($f) { Start-Process $f.FullName -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait }
-          Run $basics
-          # Stand-in company file: it must come through every switch byte for byte.
           $db = "$env:USERPROFILE\.riyeser\company.db"
           New-Item -ItemType Directory -Force -Path (Split-Path $db) | Out-Null
           [IO.File]::WriteAllBytes($db, [byte[]](1..200))
           $size = (Get-FileHash $db).Hash
-          Write-Host "Basics:" (Installed)
-          Run $plus
-          $now = @(Installed); Write-Host "After Plus:" $now
-          if ($now.Count -ne 1 -or $now[0] -notlike "Riyeser Accounting Plus*") { throw "Plus should replace Basics" }
-          if ((Get-FileHash $db).Hash -ne $size) { throw "Company file changed on upgrade" }
-          Run $basics
-          $now = @(Installed); Write-Host "After Basics:" $now
-          if ($now.Count -ne 1 -or $now[0] -notlike "Riyeser Accounting Basics*") { throw "Basics should replace Plus" }
-          if ((Get-FileHash $db).Hash -ne $size) { throw "Company file changed on downgrade" }
-          Write-Host "OK: one app at a time, books kept"
-          # Riyeser POS sits next to Accounting: installing it must not remove Basics, and it opens the same books.
-          $pos = Get-ChildItem out\RiyeserPOS-Setup-*.exe | Select-Object -First 1
-          Run $pos
-          $now = @(Installed); Write-Host "After POS, Accounting:" $now
-          if ($now.Count -ne 1 -or $now[0] -notlike "Riyeser Accounting Basics*") { throw "Installing POS should leave Accounting Basics installed" }
-          $posEntry = (Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object DisplayName -like "Riyeser POS*").DisplayName
-          if (-not $posEntry) { throw "Riyeser POS is not listed in Installed apps" }
-          Run $plus
-          if (-not (Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object DisplayName -like "Riyeser POS*")) { throw "Installing Plus removed Riyeser POS" }
+          Run (Get-ChildItem out\RiyeserPOS-Setup-*.exe | Select-Object -First 1)
+          if (-not (Listed "Riyeser POS")) { throw "Riyeser POS is not listed in Installed apps" }
+          Run (Get-ChildItem out\RiyeserInvoices-Setup-*.exe | Select-Object -First 1)
+          if (-not (Listed "Riyeser Invoices")) { throw "Riyeser Invoices is not listed in Installed apps" }
+          if (-not (Listed "Riyeser POS")) { throw "Installing Invoices removed Riyeser POS" }
           if ((Get-FileHash $db).Hash -ne $size) { throw "Company file changed" }
-          Write-Host "OK: Riyeser POS installs next to Accounting:" $posEntry
-          # Riyeser Invoices (free) also sits next to Accounting and POS.
-          $inv = Get-ChildItem out\RiyeserInvoices-Setup-*.exe | Select-Object -First 1
-          Run $inv
-          if (-not (Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object DisplayName -like "Riyeser Invoices*")) { throw "Riyeser Invoices is not listed in Installed apps" }
-          if (-not (Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object DisplayName -like "Riyeser POS*")) { throw "Installing Invoices removed Riyeser POS" }
-          if (@(Installed).Count -ne 1) { throw "Installing Invoices changed Accounting" }
-          Write-Host "OK: Riyeser Invoices installs next to Accounting and POS"
-          $bk = Get-ChildItem out\RiyeserBookings-Setup-*.exe | Select-Object -First 1
-          Run $bk
-          if (-not (Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object DisplayName -like "Riyeser Bookings*")) { throw "Riyeser Bookings is not listed in Installed apps" }
-          if (-not (Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object DisplayName -like "Riyeser Invoices*")) { throw "Installing Bookings removed Riyeser Invoices" }
-          if (@(Installed).Count -ne 1) { throw "Installing Bookings changed Accounting" }
-          Write-Host "OK: Riyeser Bookings installs next to the others"
-          $es = Get-ChildItem out\RiyeserEstimate-Setup-*.exe | Select-Object -First 1
-          Run $es
-          if (-not (Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object DisplayName -like "Riyeser Estimate*")) { throw "Riyeser Estimate is not listed in Installed apps" }
-          if (-not (Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object DisplayName -like "Riyeser Bookings*")) { throw "Installing Estimate removed Riyeser Bookings" }
-          if (@(Installed).Count -ne 1) { throw "Installing Estimate changed Accounting" }
-          if ((Get-FileHash $db).Hash -ne $size) { throw "Company file changed" }
-          Write-Host "OK: Riyeser Estimate installs next to the others"
-
+          Write-Host "OK: POS and Invoices side by side, books kept"
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build

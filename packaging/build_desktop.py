@@ -1,12 +1,9 @@
 """Build a Riyeser Accounting desktop app for the current OS.
 
     pip install . pyinstaller
-    python packaging/build_desktop.py --edition basics   # Riyeser Accounting Basics (30 days free)
-    python packaging/build_desktop.py --edition plus     # Riyeser Accounting Plus (licence)
-    python packaging/build_desktop.py --edition pos      # Riyeser POS (30 days free, then a licence)
-    python packaging/build_desktop.py --edition invoices # Riyeser Invoices (free forever)
-    python packaging/build_desktop.py --edition bookings # Riyeser Bookings (30 days free, then a licence)
-    python packaging/build_desktop.py --edition estimate # Riyeser Estimate (shares the Pro Tools 30-day trial)
+    python packaging/build_desktop.py --edition pos      # Riyeser POS
+    python packaging/build_desktop.py --edition invoices # Riyeser Invoices
+(Owner, 9 Dec 2026: only these two are built; Accounting Basics and Plus, Bookings and Estimate were deleted.)
 
 Six separate apps from one code base: the edition is baked into the build (riyeser/_built_edition.py), with its own
 name, icon and colours. Output: dist/Riyeser Accounting Basics.exe / dist/Riyeser Accounting Plus.exe (Windows),
@@ -26,7 +23,7 @@ sep = os.pathsep
 system = platform.system()
 
 ap = argparse.ArgumentParser()
-ap.add_argument("--edition", choices=["basics", "plus", "pos", "invoices", "bookings", "estimate"], required=True)
+ap.add_argument("--edition", choices=["pos", "invoices"], required=True)
 EDITION = ap.parse_args().edition
 APP_NAME = {"basics": "Riyeser Accounting Basics", "plus": "Riyeser Accounting Plus", "pos": "Riyeser POS",
             "invoices": "Riyeser Invoices", "bookings": "Riyeser Bookings", "estimate": "Riyeser Estimate"}[EDITION]

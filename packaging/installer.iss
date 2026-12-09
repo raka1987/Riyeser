@@ -1,32 +1,20 @@
-; Riyeser Accounting Basics / Riyeser Accounting Plus / Riyeser POS - Windows installers (Inno Setup 6).
-; Three separate apps built from one code base. Each installs for the current Windows user (no admin needed), with its
-; own desktop and Start menu shortcut, icon and "Installed apps" entry. Everything runs on this PC.
+; Riyeser POS / Riyeser Invoices - Windows installers (Inno Setup 6).
+; Separate apps built from one code base. Each installs for the current Windows user (no admin needed), with its own
+; desktop and Start menu shortcut, icon and "Installed apps" entry. Everything runs on this PC. The company files in
+; %USERPROFILE%\.riyeser are never touched by an installer or uninstaller.
 ;
-; Both apps open the same company files in %USERPROFILE%\.riyeser, which no installer or uninstaller ever touches.
-; Only one of the two is installed at a time:
-;   * Installing Plus replaces Basics (an upgrade): the books open in Plus exactly as they were.
-;   * Installing Basics replaces Plus (a downgrade, after asking): payroll, journals, jobs and budgets are hidden but
-;     kept in the company file, and come back if Plus is installed again.
-; Plus keeps the AppId of the old single "Riyeser Accounting" app, so existing installs update in place to Plus.
-;
-; Build (on Windows, after packaging/build_desktop.py --edition basics|plus):
-;   ISCC /DEdition=basics /DAppVersion=2.0.0 packaging\installer.iss -> dist\RiyeserAccountingBasics-Setup-2.0.0.exe
-;   ISCC /DEdition=plus   /DAppVersion=2.0.0 packaging\installer.iss -> dist\RiyeserAccountingPlus-Setup-2.0.0.exe
+; Build (on Windows, after packaging/build_desktop.py --edition pos|invoices). Owner, 9 Dec 2026: only these two are
+; built; Accounting Basics and Plus, Bookings and Estimate were deleted (their blocks below are switched off with #if 0).
 ;   ISCC /DEdition=pos    /DAppVersion=2.3.0 packaging\installer.iss -> dist\RiyeserPOS-Setup-2.3.0.exe
 ;   ISCC /DEdition=invoices /DAppVersion=2.4.0 packaging\installer.iss -> dist\RiyeserInvoices-Setup-2.4.0.exe
-;   ISCC /DEdition=estimate /DAppVersion=2.11.2 packaging\installer.iss -> dist\RiyeserEstimate-Setup-2.11.2.exe
 ;
-; Riyeser Invoices (free), Riyeser Bookings and Riyeser Estimate also install NEXT TO Accounting and open the same
-; company files.
-;
-; Riyeser POS is the till on its own. It installs NEXT TO Accounting Basics or Plus (it never replaces either) and
-; opens the same company files, so till sales show in Accounting as paid invoices.
+; Riyeser POS and Riyeser Invoices install side by side and open the same company files.
 
 #ifndef AppVersion
   #define AppVersion "1.0.0"
 #endif
 #ifndef Edition
-  #define Edition "plus"
+  #define Edition "invoices"
 #endif
 
 #define PlusId "6C0B3C9E-5B0E-4E4B-9F5D-52E1A7C3A1B7"
@@ -36,19 +24,7 @@
 #define BookingsId "4B7E9C21-0D3F-4A6B-9E58-C1A2F7D3B640"
 #define EstimateId "D3A86F41-2C7B-4E19-A5D0-8B6E3F21C974"
 
-#if Edition == "estimate"
-  #define AppName "Riyeser Estimate"
-  #define ShortName "Estimate"
-  #define SetupBase "RiyeserEstimate-Setup"
-  #define IconFile "estimate.ico"
-  #define MyId EstimateId
-#elif Edition == "bookings"
-  #define AppName "Riyeser Bookings"
-  #define ShortName "Bookings"
-  #define SetupBase "RiyeserBookings-Setup"
-  #define IconFile "bookings.ico"
-  #define MyId BookingsId
-#elif Edition == "invoices"
+#if Edition == "invoices"
   #define AppName "Riyeser Invoices"
   #define ShortName "Invoices"
   #define SetupBase "RiyeserInvoices-Setup"
@@ -60,22 +36,8 @@
   #define SetupBase "RiyeserPOS-Setup"
   #define IconFile "pos.ico"
   #define MyId PosId
-#elif Edition == "basics"
-  #define AppName "Riyeser Accounting Basics"
-  #define ShortName "Accounting Basics"
-  #define SetupBase "RiyeserAccountingBasics-Setup"
-  #define IconFile "basics.ico"
-  #define MyId BasicsId
-  #define OtherId PlusId
-  #define OtherName "Riyeser Accounting Plus"
 #else
-  #define AppName "Riyeser Accounting Plus"
-  #define ShortName "Accounting Plus"
-  #define SetupBase "RiyeserAccountingPlus-Setup"
-  #define IconFile "plus.ico"
-  #define MyId PlusId
-  #define OtherId BasicsId
-  #define OtherName "Riyeser Accounting Basics"
+  #error Only the pos and invoices editions are built (owner, 9 Dec 2026: the other programs were deleted).
 #endif
 
 [Setup]
@@ -103,7 +65,7 @@ CloseApplications=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 
-#if Edition != "pos" && Edition != "invoices" && Edition != "bookings" && Edition != "estimate"
+#if 0
 [InstallDelete]
 ; The old single app (Riyeser Accounting 1.x): its program folder and shortcuts. Company files are elsewhere and kept.
 Type: filesandordirs; Name: "{localappdata}\Programs\Riyeser Accounting"
@@ -144,7 +106,7 @@ begin
   Result := '';
 end;
 
-#if Edition != "pos" && Edition != "invoices" && Edition != "bookings" && Edition != "estimate"
+#if 0
 [Code]
 function OtherUninstaller(): String;
 var
