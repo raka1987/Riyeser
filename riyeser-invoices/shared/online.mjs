@@ -66,15 +66,23 @@ export class OnlineCore {
   }
   saveAuth(t) {
     this.auth = { access: t.access_token, refresh: t.refresh_token, expires: Date.now() + (Number(t.expires_in) || 3600) * 1000, email: t.user?.email || this.auth?.email || '' };
-    this.storage.write('signin', this.auth);
+    this.storage.write('signin', { ...this.auth, session: t.user ? { user: t.user } : undefined });
   }
+  // The sign-in may be shared (Invoices online and riyeser.com/link): read it again, in case the other refreshed or logged out.
+  reload() { const a = this.storage.read('signin'); this.auth = a?.refresh ? a : null; return this.auth; }
   signOut() { this.auth = null; this.pendingMfa = null; this.storage.write('signin', {}); }
   signedIn() { return !!this.auth?.refresh; }
   async token() {
-    if (!this.signedIn()) throw new OnlineError('Sign in to Riyeser online first.', 'signin');
+    if (this.storage.lock) this.reload();
+    if (!this.signedIn()) throw new OnlineError('Log in to Riyeser first.', 'signin');
     if (Date.now() < this.auth.expires - 60000) return this.auth.access;
-    try { this.saveAuth(await this.http('/auth/v1/token?grant_type=refresh_token', { body: { refresh_token: this.auth.refresh } })); }
-    catch (e) { if (e.code !== 'offline') { this.signOut(); throw new OnlineError('Your Riyeser sign-in has ended. Sign in again.', 'signin'); } throw e; }
+    const refresh = async () => {
+      if (this.storage.lock && this.reload() && Date.now() < this.auth.expires - 60000) return;   // the other one just did it
+      if (!this.auth) throw new OnlineError('Your Riyeser log-in has ended. Log in again.', 'signin');
+      try { this.saveAuth(await this.http('/auth/v1/token?grant_type=refresh_token', { body: { refresh_token: this.auth.refresh } })); }
+      catch (e) { if (e.code !== 'offline') { this.signOut(); throw new OnlineError('Your Riyeser log-in has ended. Log in again.', 'signin'); } throw e; }
+    };
+    await (this.storage.lock ? this.storage.lock(refresh) : refresh());
     return this.auth.access;
   }
   async rpc(name, args) { return this.http(`/rest/v1/rpc/${name}`, { token: await this.token(), body: args }); }
