@@ -52,6 +52,23 @@ If a decision here changes, update this file **in the same pull request**.
   `team/test/apps-on.js` (Playwright, like calls-on.js). Older website UI tests that open chat need `appsOn(browser)`.
 - Bring them back: set `APPS_ON` / `CHAT_ON` to true in each place.
 
+## No Riyeser Central: each program runs on its own (owner, 9 Dec 2026)
+- "We are not connecting Riyeser Central anymore. All apps run independently for now." Nothing a customer reads in a
+  program, email or riyeser.com/link sends them to Central. Each program is downloaded from its product page and keeps
+  itself up to date from Help → Updates (its own installer from raka1987/riyeser-downloads, "latest").
+- **Activation is per product** ("make sure they can still register online to activate licence per product"): a business
+  registers on riyeser.com (or from a program's sign-in); signing in inside a program with the Riyeser account calls
+  `activate_product(ws, module)` (team-chat.sql), which starts THAT product's 30-day trial for the business, **once ever**
+  (`product_trials`; any member may start it, nothing is charged). A product already on trial, paid or cancelled is left
+  as it is. The program then refreshes its signed licence itself (`riyeser/account.py` on `main`, with a stored Riyeser
+  session) instead of waiting for Central.
+- riyeser.com/link's home lists **Your products** (`my_products`): Invoices and POS always (`riyeser_products_listed()`),
+  others once the business has them, each with its trial or paid state. Paying per product comes when payments open.
+- Riyeser Invoices has a module (`invoices`) online now, to record its trial; the Invoices program itself isn't locked by it yet.
+- Tests: `website/team/test/product-activation-test.sql`, the Your products check in `apps-off-test.js`.
+- The sections below about Riyeser Central (Updates inside each program, Central installing programs) describe how it
+  worked before; don't build on them.
+
 ## Prices (pricing v4, 1 Dec 2026): two plans
 | Plan | Founding price* | After | Programs |
 |---|---|---|---|

@@ -118,6 +118,7 @@
       async publishedPrices() { return ok(await sb.rpc('published_prices')); },
       async provisionSignup() { return ok(await sb.rpc('provision_signup')); },
       async subscription(ws) { return ok(await sb.rpc('my_subscription', { ws })); },
+      async products(ws) { return ok(await sb.rpc('my_products', { ws })); },   // "Your products" (programs without Central, 9 Dec 2026)
       async startPlanTrial(ws, plan) { return ok(await sb.rpc('start_plan_trial', { ws, pl: plan })); },
       async emailMeDownload() { return ok(await sb.rpc('email_me_download')); },
       // S3: a help request without signing in (a ticket; the reply comes by email)
@@ -730,6 +731,8 @@
       async subscription() { const te = new Date(Date.now() + 74 * 864e5).toISOString().slice(0, 10);
         return { plans: [{ plan: 'business', name: 'Business Suite', status: 'trial', trial_ends: te, days_left: 74 }, { plan: 'pro', name: 'Pro Tools', status: 'available', trial_ends: null, days_left: null }] }; },
       async startPlanTrial(_w, plan) { return { plan, trial_ends: new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10) }; },
+      async products() { const te = new Date(Date.now() + 21 * 864e5).toISOString().slice(0, 10);
+        return [{ module: 'invoices', name: 'Invoices', status: 'trial', active: true, trial_ends: te, days_left: 21 }, { module: 'pos', name: 'POS', status: 'available', active: false }]; },
       async emailMeDownload() { return { sent_to: me.email }; },
       async guestTicket() { return { ref: 'T-10250' }; },
       async conn(fn, args) { return cn(fn, args || {}); },
@@ -1820,7 +1823,8 @@
     S.homeData = Promise.all([lic, (owner ? api.storage(t.id).catch(() => null) : Promise.resolve(null)).then((v) => { S.homeStore = v; }),
       (admin ? api.devices(t.id).catch(() => null) : Promise.resolve(null)).then((v) => { S.homePcs = v; }),   // FIX-09: the Connect your computer step
       owner ? loadBilling() : null, loadHelp(),
-      (api.subscription ? api.subscription(t.id).catch(() => null) : Promise.resolve(null)).then((v) => { S.homeSub = v; })]).then(() => { if (S.homeFor === t.id) S.homeReady = true; });
+      (api.subscription ? api.subscription(t.id).catch(() => null) : Promise.resolve(null)).then((v) => { S.homeSub = v; }),
+      (!APPS_ON && api.products ? api.products(t.id).catch(() => null) : Promise.resolve(null)).then((v) => { S.homeProducts = v; })]).then(() => { if (S.homeFor === t.id) S.homeReady = true; });
     return S.homeData;
   }
   async function renderHome() {
@@ -1879,12 +1883,35 @@
       <div class="cxgrid"><section class="cxcard cxsub" id="cxsub" aria-labelledby="cxsubh"><div><h2 id="cxsubh">${none ? 'Choose what to try' : 'Your subscription'}</h2>${none ? `<p class="muted small">${owner ? 'Each plan is free for 30 days from when you start it. No card needed.' : 'The owner chooses which plans to try.'}</p>` : ''}${plansHtml}</div></section>${central}</div>
       ${appsHtml}</section>`;
   }
+  // Your products (owner, 9 Dec 2026: no Riyeser Central; each program runs on its own). Signing in to a program with this
+  // account starts that product's 30-day free trial for the business, once (activate_product); this lists where each stands.
+  const PRODUCT_PAGES = { invoices: 'invoices', pos: 'pos' };
+  function productLine(p) {
+    const st = p.status;
+    if (st === 'trial') return `Free trial: ${p.days_left === 1 ? '1 day' : (p.days_left || 0) + ' days'} left${p.trial_ends ? ` (ends ${esc(longDay(p.trial_ends))})` : ''}.`;
+    if (st === 'active') return p.paid_until ? `Paid until ${esc(longDay(p.paid_until))}.` : 'On.';
+    if (st === 'cancelled') return p.active && p.paid_until ? `Cancelled. Works until ${esc(longDay(p.paid_until))}.` : 'Cancelled.';
+    if (st === 'ended') return 'Free trial ended. Your records are kept.';
+    return 'Download it, then sign in to it with this account: that starts your 30-day free trial. No card needed.';
+  }
+  function cxProductsHtml() {
+    const list = Array.isArray(S.homeProducts) ? S.homeProducts : null;
+    const rows = list ? list.map((p) => {
+      const page = PRODUCT_PAGES[p.module];
+      return `<li class="cxprod" data-product="${esc(p.module)}"><div><b>${esc(p.name || p.module)}</b> <span class="cxpst cxpst-${esc(p.status || 'available')}">${esc({ trial: 'Free trial', active: 'Paid', cancelled: 'Cancelled', ended: 'Trial ended' }[p.status] || 'Not started')}</span>
+        <p class="muted small">${productLine(p)}</p></div>${page ? `<a class="btn sm" href="/products/${page}.html">${p.status === 'available' ? 'Download' : 'Details'}</a>` : ''}</li>`;
+    }).join('') : '';
+    return `<section class="cxcard" id="cxproducts" aria-labelledby="cxproductsh"><div><h2 id="cxproductsh">Your products</h2>
+      ${list ? (rows ? `<ul class="cxprods">${rows}</ul>` : '<p class="muted small">No products yet.</p>') : `<p class="muted small">${S.homeReady ? 'Your products couldn’t be loaded. Refresh the page to try again.' : 'Loading…'}</p>`}
+      <p class="muted small">Each program is free for 30 days from when someone in your business first signs in to it with their Riyeser account.</p></div></section>`;
+  }
   // While Riyeser is rebuilt (APPS_ON off): a welcome and a plain note instead of plans, Central and the applications.
   function cxFreshHtml() {
     const me = S.people.find((x) => x.user_id === S.user.id) || {};
     return `<section class="cxsec" id="cx-home" aria-labelledby="cxhomeh">
       <h1 id="cxhomeh">Welcome${me.display_name ? ', ' + esc(me.display_name.split(' ')[0]) : ''}</h1>
       ${S.welcome ? '<p class="cxready" role="status">Your account is ready.</p>' : ''}
+      ${cxProductsHtml()}
       <section class="cxcard" id="cxfresh" aria-labelledby="cxfreshh"><div><h2 id="cxfreshh">New Riyeser apps are on the way</h2>
         <p>We’re rebuilding Riyeser from the ground up. Your account, your business details and your people are kept here, and nothing you had is deleted.</p>
         <p class="muted small">Questions? Email <a href="mailto:info@riyeser.com">info@riyeser.com</a>.</p></div></section></section>`;
