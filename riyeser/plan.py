@@ -3,7 +3,8 @@
 Riyeser pricing (riyeser.com/pricing.html): every paid program — Riyeser Accounting Basics, Accounting Plus, Riyeser POS,
 Payroll, As Built and Estimate — is free for 30 days with no card, then one price per business per month in US dollars, with 3 users
 included (Basics US$25, Plus US$39, POS US$29, Bookings US$25, Payroll US$25, Estimate US$20; see PRICE_USD in riyeser/db.py).
-The trial and the licence are kept by Riyeser Central in licence.json (see riyeser/licence.py).
+The trial and the licence are kept in licence.json, saved when you sign in with your Riyeser account and refreshed by
+the program itself (see riyeser/licence.py).
 
 When the trial ends without a licence, nothing is deleted or hidden. Only the paid actions stop (a new till sale, a new
 invoice) until a licence is entered; everything else keeps working and every record stays.
@@ -27,7 +28,7 @@ def _status(product=None):
 
 
 def subscribed(product=None):
-    """True when this computer has an active Riyeser licence (kept up to date by Riyeser Central)."""
+    """True when this computer has an active Riyeser licence (kept up to date by the program, signed in with a Riyeser account)."""
     return _status(product)["mode"] == "licensed"
 
 
@@ -48,7 +49,7 @@ def plan(db, product):
     """{'product', 'licensed', 'trial', 'left' (trial days left), 'limit' (trial length), 'used', 'locked', 'warn', 'one', 'many'}"""
     st = _status(product)
     licensed = st["mode"] == "licensed"
-    # No licence file yet (Riyeser Central not installed or not opened): treat it as the start of the trial.
+    # No licence file yet (not signed in with a Riyeser account yet): treat it as the start of the trial.
     trial = st["mode"] in ("trial", "unknown")
     left = st.get("days_left", TRIAL_DAYS) if trial else 0
     one, many = WHAT[product]

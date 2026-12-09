@@ -15,6 +15,6 @@
 <td><span class="badge ol-{{ r.status }}">{{ statuses.get(r.status, r.status) }}</span>{% if r.state and r.status == 'done' %} <span class="muted small">{{ r.state|replace('_', ' ') }}</span>{% endif %}
 {% if r.status != 'done' and r.reason %}<div class="ol-why">{{ r.reason }}</div>{% elif r.reason and r.status == 'done' and not r.test %}<div class="ol-why">{{ r.reason }}</div>{% endif %}</td>
 <td>{% if l %}<a href="{{ l }}">{{ r.reference or 'Open' }}</a>{% else %}<span class="muted">{{ r.reference or '' }}</span>{% endif %}</td></tr>
-{% else %}<tr><td colspan="6" class="muted">Nothing here yet. When your website sends a booking, order, enquiry or payment, it shows here once Riyeser Central has brought it in.</td></tr>{% endfor %}
+{% else %}<tr><td colspan="6" class="muted">Nothing here yet. When your website sends a booking, order, enquiry or payment, it shows here once it has been brought in.</td></tr>{% endfor %}
 </table></div>
 {% endblock %}

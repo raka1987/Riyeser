@@ -25,7 +25,7 @@
 {% elif can('sales', 2) %}<p class="muted small">Nothing is added until you confirm it. Check the items and the price with the customer first.</p>
 <form method="post" action="{{ url_for('online.convert', iid=r.id) }}" style="display:flex;gap:8px;flex-wrap:wrap">{% for k, l in convert_as.items() %}<button class="btn{{ ' pri' if loop.first }}" name="how" value="{{ k }}">Make {{ 'an' if l[0] in 'AEIOU' else 'a' }} {{ l|lower }}</button>{% endfor %}</form>{% endif %}
 {% endif %}
-{% if news %}<h4 style="margin-top:14px">News sent back</h4><ul>{% for n in news %}<li>{{ n.event }} · {{ n.created_at[:16] }} · {% if n.sent_at %}sent {{ n.sent_at[:16] }}{% else %}waiting for Riyeser Central{% if n.error %} ({{ n.error }}){% endif %}{% endif %}</li>{% endfor %}</ul>{% endif %}
+{% if news %}<h4 style="margin-top:14px">News sent back</h4><ul>{% for n in news %}<li>{{ n.event }} · {{ n.created_at[:16] }} · {% if n.sent_at %}sent {{ n.sent_at[:16] }}{% else %}waiting to be sent{% if n.error %} ({{ n.error }}){% endif %}{% endif %}</li>{% endfor %}</ul>{% endif %}
 </div>
 <div class="card"><h3>What was sent</h3>
 {% set c = p.customer or p.accepted_by or p.payer %}

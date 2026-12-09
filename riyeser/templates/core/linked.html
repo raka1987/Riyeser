@@ -8,15 +8,16 @@
     <div><h2 style="margin:0">{{ profile.name }}</h2>
       <p class="muted" style="margin:2px 0 0">Business ID <b class="lk-code" id="lkCode">{{ profile.company_code }}</b>
       <button type="button" class="btn sm" onclick="navigator.clipboard&&navigator.clipboard.writeText(document.getElementById('lkCode').textContent).then(()=>{this.textContent='Copied'})">Copy</button></p></div></div>
-  <p style="margin:12px 0 0">This computer and the Riyeser programs on it are linked to <b>{{ profile.name }}</b>. Your plan, updates and the people below all come from this business.</p>
-  {% if central %}<form method="post" style="margin-top:12px"><button class="btn">Change business in Riyeser Central</button></form>{% endif %}
+  <p style="margin:12px 0 0">This computer and the Riyeser programs on it are linked to <b>{{ profile.name }}</b>. Your plan and the people below come from this business.</p>
+  {% if signed_in_as %}<p class="muted" style="margin:8px 0 0">Signed in to Riyeser as <b>{{ signed_in_as }}</b>. This program checks your plan by itself, about every 12 hours, while it's open and online.</p>
+  {% if user and user.role == 'admin' %}<form method="post" style="margin-top:12px"><input type="hidden" name="action" value="sign-out"><button class="btn">Sign out of Riyeser on this PC</button></form>{% endif %}
+  {% else %}<p class="muted" style="margin:8px 0 0">To keep your plan up to date by itself, sign in with your Riyeser account below.</p>{% include "core/_riyeser_sign_in.html" %}{% endif %}
 {% else %}
   <div class="lk-row"><span class="badge err lk-big">Not linked</span>
     <div><h2 style="margin:0">{{ profile.name if profile else 'No business yet' }}</h2>
       <p class="muted" style="margin:2px 0 0">{% if profile %}Kept on this computer only: not linked to a Riyeser business online.{% else %}This computer isn't linked to a Riyeser business.{% endif %}</p></div></div>
-  <p style="margin:12px 0 0">Link this computer once in <b>Riyeser Central</b>, with your <b>Business ID</b> (it looks like RIY-1234-AB) or an invite code. Every Riyeser program on this computer is linked at the same time.</p>
-  {% if central %}<form method="post" style="margin-top:12px"><button class="btn pri">Link this computer in Riyeser Central</button></form>
-  {% else %}<p><a class="btn pri" href="https://riyeser.com/download/" target="_blank" rel="noopener">Download Riyeser Central</a></p>{% endif %}
+  <p style="margin:12px 0 0">Sign in with your Riyeser account to link this computer to your business. Signing in also starts this program's free trial for your business (once). New to Riyeser? <a href="https://riyeser.com/link/?signup" target="_blank" rel="noopener">Create your free account on riyeser.com</a>, then sign in here.</p>
+  {% include "core/_riyeser_sign_in.html" %}
 {% endif %}
 </div>
 
@@ -32,8 +33,8 @@
 {% if people and people.people %}<div class="tbl"><table><tr><th>Name</th><th>Role</th><th>Job</th><th>Joined</th><th>Joined with</th></tr>
 {% for x in people.people %}<tr><td><b>{{ x.name }}</b></td><td>{{ {'owner': 'Owner', 'admin': 'Admin'}.get(x.role, 'Staff') }}</td><td>{{ x.job|replace('_', ' ')|capitalize if x.job else '' }}</td>
 <td>{{ x.joined }}</td><td>{% if x.code %}<span class="lk-code">{{ x.code }}</span>{% elif x.role == 'owner' %}Started the business{% else %}Business ID{% endif %}</td></tr>{% endfor %}</table></div>
-<p class="muted small" style="margin:8px 0 0">From Riyeser Central{% if people.at %}, {{ people.at }}{% endif %}. People are added and removed in Riyeser Central → Control centre → People.</p>
-{% else %}<p class="muted">Open Riyeser Central while connected to the internet and the people in {{ profile.name }} show here.</p>{% endif %}
+<p class="muted small" style="margin:8px 0 0">From your Riyeser business{% if people.at %}, {{ people.at }}{% endif %}. People are added and removed on <a href="https://riyeser.com/link/" target="_blank" rel="noopener">riyeser.com/link</a> (Management → People).</p>
+{% else %}<p class="muted">Sign in with your Riyeser account while connected to the internet and the people in {{ profile.name }} show here.</p>{% endif %}
 </div>{% endif %}
 <style>.lk-row{display:flex;gap:16px;align-items:center;flex-wrap:wrap}.lk-big{font-size:15px;padding:6px 12px}
 .lk-code{font-family:ui-monospace,Consolas,monospace;letter-spacing:.06em}.lk-status.on{border-left:5px solid #15885f}.lk-status.off{border-left:5px solid #c62f2f}</style>

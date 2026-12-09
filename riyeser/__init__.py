@@ -60,6 +60,17 @@ def create_app(test_config=None):
     app.jinja_env.globals["payroll_warning"] = NOT_FOR_REAL_PAY  # F12
 
     @app.before_request
+    def refresh_plan():
+        """The program keeps its plan up to date by itself (riyeser_session.py): with the Riyeser sign-in kept on this PC,
+        once when it starts and then at most every 12 hours, in the background. Tests switch it on with PLAN_REFRESH."""
+        if request.endpoint == "static" or app.config.get("DEMO_MODE"):
+            return
+        if app.config.get("TESTING") and not app.config.get("PLAN_REFRESH"):
+            return
+        from . import riyeser_session
+        riyeser_session.maybe_refresh(background=not app.config.get("PLAN_REFRESH_INLINE"))
+
+    @app.before_request
     def load_user():
         g.user = None
         g.company = None
@@ -80,7 +91,7 @@ def create_app(test_config=None):
             if not os.path.exists(app.config["DATABASE"]):  # the demo folder was moved aside: make a fresh one
                 demo_mode.ensure_company(app)
             if request.endpoint in ("auth.setup_company", "companies.start_again", "companies.start_everything"):
-                flash("This is the demo company. Leave demo mode from Riyeser Central.", "error")
+                flash("This is the demo company, so it can't be set up again or started again.", "error")
                 return redirect(url_for("core.dashboard"))
         if not os.path.exists(app.config["DATABASE"]):
             if request.endpoint not in ("auth.setup_company", "static", "backups.restore_upload", "backups.restore",
@@ -207,7 +218,7 @@ def create_app(test_config=None):
                           "Setup → Company (your data stays as it is).", "error")
                 else:
                     flash(f"That's part of {ent}, which needs a licence after the 30-day free trial. "
-                          f"Enter a licence in Riyeser Central to unlock {ent} (your data stays as it is).", "error")
+                          f"Sign in with your Riyeser account to check your plan, or buy {ent} on riyeser.com (your data stays as it is).", "error")
                 return redirect(url_for("core.dashboard"))
 
     @app.context_processor

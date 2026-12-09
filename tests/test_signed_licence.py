@@ -161,17 +161,17 @@ def test_transition_older_central_gets_14_days_then_locked(key, pc):
     assert licence.status(NOW, p, product="basic")["mode"] == "licensed"          # a signed plan seen here first
     edit(p, lambda d: (d["online"].pop("signed"), d["online"].update(checkedAt=iso(NOW + timedelta(days=1)))))
     st = licence.status(NOW + timedelta(days=1), p, product="basic")
-    assert st["mode"] == "licensed" and st["message"] == "Update Riyeser Central to keep your plan up to date."
+    assert st["mode"] == "licensed" and st["message"] == "Update this program to keep your plan up to date (Help → Updates)."
     edit(p, lambda d: d["online"].update(checkedAt=iso(NOW + timedelta(days=13))))
     assert licence.status(NOW + timedelta(days=14), p, product="basic")["mode"] == "licensed"
     st = licence.status(NOW + timedelta(days=16), p, product="basic")
-    assert st["mode"] == "expired" and st["untrusted"] == "unsigned" and "Update Riyeser Central" in st["message"]
+    assert st["mode"] == "expired" and st["untrusted"] == "unsigned" and "Update this program" in st["message"]
 
 
 def test_s13_unsigned_plan_on_a_pc_that_never_had_a_signed_one_unlocks_nothing(key, pc, tmp_path):
     p = pc(signed=None)
     st = licence.status(NOW, p, product="basic")
-    assert st["mode"] == "expired" and st["untrusted"] == "unsigned" and "Update Riyeser Central" in st["message"]
+    assert st["mode"] == "expired" and st["untrusted"] == "unsigned" and "Update this program" in st["message"]
     for marker in tmp_path.rglob(S.MARKER):                                         # deleting the markers doesn't help
         marker.unlink()
     assert licence.status(NOW + timedelta(days=1), p, product="basic")["mode"] == "expired"

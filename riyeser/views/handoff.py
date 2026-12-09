@@ -47,7 +47,7 @@ def open_draft(conv):
     bh.ensure_schema(db)
     h = db.execute("SELECT * FROM booking_handoffs WHERE conv_id=?", (conv,)).fetchone()
     if not item and not h:
-        raise ValueError("That booking isn't waiting here any more. Riyeser Central refreshes the list every few minutes.")
+        raise ValueError("That booking isn't waiting here any more. The list is refreshed every few minutes.")
     write_txn(db)
     h = bh.open_draft(db, item, dest, g.user["id"]) if item else h
     audit(db, "booking_handoff", f"{h['booking_ref']} -> {h['draft_ref']}")

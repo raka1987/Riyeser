@@ -13,7 +13,7 @@
   <button class="btn pri" style="margin-top:18px;width:100%;justify-content:center">Continue</button>
 </form>
 {% elif step == 'choose' %}
-<p class="muted">You're in more than one business. Which one is this PC for? (You can change it later in Riyeser Central.)</p>
+<p class="muted">You're in more than one business. Which one is this PC for? (To use another business later, sign in with an account in that business.)</p>
 <form method="post" action="{{ url_for('auth.account_choose') }}">
   {% for b in businesses %}<label class="pick" style="display:block;margin:8px 0"><input type="radio" name="ws" value="{{ b.workspace_id }}" required{% if loop.first %} checked{% endif %}> <b>{{ b.name or 'Unnamed business' }}</b>{% if b.company_code %} <small class="muted">{{ b.company_code }}</small>{% endif %}<small style="display:block" class="muted">You're {{ 'the owner' if b.role == 'owner' else ('an admin' if b.role == 'admin' else 'a member') }}</small></label>{% endfor %}
   <button class="btn pri" style="margin-top:14px;width:100%;justify-content:center">Link this PC and sign in</button>

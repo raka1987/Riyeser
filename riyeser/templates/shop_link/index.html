@@ -89,7 +89,7 @@ dialog.sl-dlg::backdrop{background:rgba(15,23,42,.45)}
 </div>
 <div class="sl-card">
 <h3>Or call head office with its link code</h3>
-<p class="muted">Type or paste <b>head office’s link code</b>. The owner finds it in Riyeser Central → Control centre → Shops &amp; PCs, on the Head office card.</p>
+<p class="muted">Type or paste <b>head office’s link code</b>. The owner finds it online in Riyeser, under Shops &amp; PCs, on the Head office card.</p>
 {% if not me %}
 {% if error and not invite_error %}{{ msg(error) }}{% endif %}
 <form method="post" action="{{ url_for('shop_link.sign_in') }}" class="sl-signin">
@@ -223,7 +223,7 @@ dialog.sl-dlg::backdrop{background:rgba(15,23,42,.45)}
 <div class="sl-kv"><span>The day ends</span><b>{{ 'At midnight' if site.day_end == 'midnight' else 'When the till is closed' }}</b></div>
 <div class="sl-kv"><span>Time zone</span><b>{{ site.timezone or 'This PC’s clock' }}</b></div>
 <div class="sl-kv" style="border-bottom:0"><span>Linked</span><b>{% if info.asked_name %}Asked by {{ info.asked_name.split(' ')[0] }}, accepted by {{ info.accepted_name or 'head office' }}{% else %}By {{ info.accepted_name or 'head office' }}{% endif %}{% if info.since %} · {{ sl.day_words(info.since) }}, {{ sl.time_words(info.since, False) }}{% endif %}</b></div>
-<p class="sl-foot">The same shows in Riyeser Central → Control centre → Shops &amp; PCs, under {{ site.name }}. A change in either place shows in both. What this PC sends: <a href="{{ url_for('multishop.settings') }}">Multi-shop</a>.</p></div>{% endif %}
+<p class="sl-foot">The same shows online in Riyeser, under Shops &amp; PCs, under {{ site.name }}. A change in either place shows in both. What this PC sends: <a href="{{ url_for('multishop.settings') }}">Multi-shop</a>.</p></div>{% endif %}
 <dialog class="sl-dlg" id="slUnlink"{% if unlink_open %} open{% endif %} aria-labelledby="slUnlinkT">
 <form method="post" action="{{ url_for('shop_link.unlink') }}">
 <h3 id="slUnlinkT">Unlink this PC from {{ site.name }}?</h3>

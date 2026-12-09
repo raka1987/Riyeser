@@ -3,14 +3,14 @@
 {% block content %}
 <div class="head"><div><h1>Business details &amp; branding</h1><p class="sub">Your logo and details on every invoice, quote, credit note, statement, receipt, purchase order, {{ 'booking confirmation, ' if bookings_enabled() }}payslip and email, in every Riyeser program that opens this company file.</p></div></div>
 <form method="post" enctype="multipart/form-data" action="{{ url_for('branding.save') }}">
-<div class="card"><h3>Your business</h3>{% if prefill %}<p class="muted" style="margin-top:0">Details marked <b>From Riyeser Central</b> came from Central's "Your business" step. Check them, then save.</p>{% endif %}<div class="fields">
+<div class="card"><h3>Your business</h3>{% if prefill %}<p class="muted" style="margin-top:0">Details marked <b>From your Riyeser account</b> came from your business on Riyeser. Check them, then save.</p>{% endif %}<div class="fields">
 <div><label for="b-name">Business name (trading name)</label><input id="b-name" name="name" value="{{ co.name }}" required maxlength="200"></div>
-<div><label for="b-legal">Legal name <span class="muted">(optional)</span></label><input id="b-legal" name="legal_name" value="{{ co.legal_name or '' }}" placeholder="If it's different, e.g. Smith Holdings Pty Ltd">{% if prefill.legal_name %}<small class="muted">From Riyeser Central</small>{% endif %}</div>
-<div><label for="b-tax">{{ tl.tax_id }}</label><input id="b-tax" name="abn" value="{{ co.abn or '' }}">{% if prefill.abn %}<small class="muted">From Riyeser Central</small>{% endif %}</div>
-<div><label for="b-phone">Phone</label><input id="b-phone" name="phone" value="{{ co.phone or '' }}" autocomplete="tel">{% if prefill.phone %}<small class="muted">From Riyeser Central</small>{% endif %}</div>
-<div><label for="b-email">Email</label><input id="b-email" name="email" type="email" value="{{ co.email or '' }}" autocomplete="email">{% if prefill.email %}<small class="muted">From Riyeser Central</small>{% endif %}</div>
+<div><label for="b-legal">Legal name <span class="muted">(optional)</span></label><input id="b-legal" name="legal_name" value="{{ co.legal_name or '' }}" placeholder="If it's different, e.g. Smith Holdings Pty Ltd">{% if prefill.legal_name %}<small class="muted">From your Riyeser account</small>{% endif %}</div>
+<div><label for="b-tax">{{ tl.tax_id }}</label><input id="b-tax" name="abn" value="{{ co.abn or '' }}">{% if prefill.abn %}<small class="muted">From your Riyeser account</small>{% endif %}</div>
+<div><label for="b-phone">Phone</label><input id="b-phone" name="phone" value="{{ co.phone or '' }}" autocomplete="tel">{% if prefill.phone %}<small class="muted">From your Riyeser account</small>{% endif %}</div>
+<div><label for="b-email">Email</label><input id="b-email" name="email" type="email" value="{{ co.email or '' }}" autocomplete="email">{% if prefill.email %}<small class="muted">From your Riyeser account</small>{% endif %}</div>
 <div><label for="b-web">Website</label><input id="b-web" name="website" value="{{ co.website or '' }}" placeholder="e.g. www.yourbusiness.com"></div>
-<div class="wide"><label for="b-addr">Address</label><textarea id="b-addr" name="address" rows="2" placeholder="Street, town, postcode (a new line prints as a new line)">{{ co.address or '' }}</textarea>{% if prefill.address %}<small class="muted">From Riyeser Central</small>{% endif %}</div>
+<div class="wide"><label for="b-addr">Address</label><textarea id="b-addr" name="address" rows="2" placeholder="Street, town, postcode (a new line prints as a new line)">{{ co.address or '' }}</textarea>{% if prefill.address %}<small class="muted">From your Riyeser account</small>{% endif %}</div>
 </div><p class="muted small" style="margin:10px 0 0">The label <b>{{ tl.tax_id }}</b> comes from your <a href="{{ url_for('core.country') }}">country and tax settings</a>.</p></div>
 
 <div class="card"><h3>Logo</h3>
@@ -18,8 +18,8 @@
 {% if brand.logo_mono_uri %}<div><div class="logo-prev mono"><img src="{{ brand.logo_mono_uri }}" alt="Your logo in black and white" {% if brand.logo_mono_is_greyscale %}style="filter:grayscale(1)"{% endif %}></div><small class="muted">On till receipts</small></div>{% endif %}
 <div style="min-width:0;flex:1 1 260px"><label for="b-logo">{{ 'Replace the logo' if brand.has_logo else 'Add your logo' }}</label><input id="b-logo" type="file" name="logo" accept=".png,.jpg,.jpeg,.svg,image/png,image/jpeg,image/svg+xml">
 <p class="muted small" style="margin:6px 0 0">A PNG, JPG or SVG, up to {{ max_mb }} MB. Empty margins are trimmed for you, and it's never stretched. It's kept inside your company file, so it's in your backups.</p>
-{% if brand.logo_from_central %}<p class="small" style="margin:6px 0 0">Showing the logo from <b>Riyeser Central</b>. <button class="btn sm" name="logo_action" value="central">Keep it in this company file</button></p>
-{% elif central_differs %}<p class="small" style="margin:6px 0 0"><img src="{{ central_logo_uri }}" alt="" style="max-height:24px;max-width:80px;vertical-align:middle;object-fit:contain"> Riyeser Central has a different logo. <button class="btn sm" name="logo_action" value="central">Use the logo from Riyeser Central</button></p>{% endif %}
+{% if brand.logo_from_central %}<p class="small" style="margin:6px 0 0">Showing the logo from <b>your Riyeser account</b>. <button class="btn sm" name="logo_action" value="central">Keep it in this company file</button></p>
+{% elif central_differs %}<p class="small" style="margin:6px 0 0"><img src="{{ central_logo_uri }}" alt="" style="max-height:24px;max-width:80px;vertical-align:middle;object-fit:contain"> Your Riyeser account has a different logo. <button class="btn sm" name="logo_action" value="central">Use the logo from your Riyeser account</button></p>{% endif %}
 {% if brand.has_logo %}<p style="margin:10px 0 0"><button class="btn sm danger" name="logo_action" value="remove" data-confirm="Remove the logo from your documents?">Remove logo</button></p>{% endif %}</div></div></div>
 
 <div class="card"><h3>How customers pay you</h3><p class="muted">Printed as "How to pay" on invoices and statements.</p><div class="fields">

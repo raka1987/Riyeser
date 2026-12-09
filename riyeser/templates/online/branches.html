@@ -12,5 +12,5 @@
 {% if st.role == 'head' %}<p>{{ sold }} products on sale here go to the branches.{% if st.last %} Last sent {{ st.last.at|replace('T', ' ') }}: {{ st.last.changed or 0 }} changed{% if st.last.stopped %}, {{ st.last.stopped }} stopped{% endif %}{% if st.last.skipped %}, {{ st.last.skipped }} couldn't be sent{% endif %}.{% else %} Not sent yet.{% endif %}</p>
 {% elif st.role == 'branch' %}<p>{{ from_head }} products here come from head office.{% if st.last %} Last update {{ st.last.at|replace('T', ' ') }}: {{ st.last.added }} added, {{ st.last.updated }} changed{% if st.last.stopped %}, {{ st.last.stopped }} stopped{% endif %}.{% else %} Nothing received yet.{% endif %}</p>
 {% else %}<p class="muted">Not using branches.</p>{% endif %}
-<p class="muted small">Riyeser Central on this PC sends and receives every 5 minutes while this PC is online and signed in to your Riyeser business. Each branch is US$15 a month, like an extra till. Coming next: branch sales into head office's books, stock and sales by branch, and live till status.</p></div>
+<p class="muted small">This PC sends and receives every 5 minutes while this PC is online and signed in to your Riyeser business. Each branch is US$15 a month, like an extra till. Coming next: branch sales into head office's books, stock and sales by branch, and live till status.</p></div>
 {% endblock %}

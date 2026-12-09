@@ -15,7 +15,7 @@
 {% if not site %}
 <div class="card"><h3>This company file isn't joined to a shop</h3>
 <p class="muted">It works on its own, exactly as before: nothing is sent anywhere. To make it one of your shops, an owner or admin opens
-<b>Riyeser Central → Control centre → Shops → Shops &amp; PCs</b> on this PC and chooses which shop it is in and what it does (a till, the shop's office, or head office).</p>
+<b>Shops → Shops &amp; PCs</b> (online in Riyeser) on this PC and chooses which shop it is in and what it does (a till, the shop's office, or head office).</p>
 {% if st.waiting %}<p class="flash warn">{{ st.waiting }} event{{ '' if st.waiting == 1 else 's' }} from before are kept here and will be sent if this PC joins a shop again.</p>{% endif %}</div>
 {% else %}
 {% set tone = {'up_to_date': 'ok', 'sending': 'warn', 'offline': 'warn', 'paused': 'off', 'problem': 'bad'}[st.state] %}

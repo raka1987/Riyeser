@@ -3,7 +3,7 @@
 {% include "online/_styles.html" %}
 <div class="head"><div><h1>Online connections</h1><p class="sub">What happens to {{ "bookings, " if bookings_enabled() }}orders and payments from your website, and what your website can show.</p></div>
 <div class="actions">{% if not feature_off('online.index') %}<a class="btn" href="{{ url_for('online.index') }}">Online orders &amp; bookings</a>{% endif %}</div></div>
-<div class="card"><h3>How it works</h3><p class="muted">Your website sends {{ "bookings, " if bookings_enabled() }}orders, enquiries and payments to Riyeser Online. Riyeser Central, on the PC that holds this company file, brings them in here every minute and sends back your prices, stock and free times. Keys for your website are made in Riyeser Online: Management → Connections.</p>
+<div class="card"><h3>How it works</h3><p class="muted">Your website sends {{ "bookings, " if bookings_enabled() }}orders, enquiries and payments to Riyeser Online. The PC that holds this company file brings them in here every minute and sends back your prices, stock and free times. Keys for your website are made in Riyeser Online: Management → Connections.</p>
 <div class="ol-stats"><div><b>{{ published['items']|length }}</b>items and services shown</div><div><b>{{ stock_n }}</b>stock levels</div>{% if bookings_enabled() %}<div><b>{{ staff }}</b>staff bookable</div>{% endif %}{% if bookings_enabled() %}<div><b>{{ windows }}</b>free times in the next {{ s.days_ahead }} days</div>{% endif %}</div>
 {% if published.skipped %}<p class="flash warn" style="margin-top:12px">Not shown on your website: {% for x in published.skipped %}<b>{{ x.name }}</b> ({{ x.sku }}): {{ x.reason }}{{ '; ' if not loop.last }}{% endfor %}</p>{% endif %}
 </div>

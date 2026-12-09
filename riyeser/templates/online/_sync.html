@@ -1,4 +1,4 @@
-{# Where online connections stand, as Riyeser Central reported it (sv = online.sync_view(sync)). #}
+{# Where online connections stand, as the sync reported it (sv = online.sync_view(sync)). #}
 {% set c = sync.cloud or {} %}
 <div class="card ol-sync ol-{{ sv.tone }}" id="ol-sync" data-state="{{ sv.state }}">
 {% if sv.state == 'not_setup' %}
@@ -9,15 +9,15 @@
 {% elif sv.state == 'off' %}
 <span class="dot idle"></span>
 <div class="ol-grow"><b>Off on this PC</b>
-<div class="muted small">{{ c.sync_pc or 'Another PC' }} brings in what your website sends. Change it in Riyeser Central: Settings → Online connections.</div></div>
+<div class="muted small">{{ c.sync_pc or 'Another PC' }} brings in what your website sends. Change it on that PC: Online connections.</div></div>
 {% elif sv.state == 'paused' %}
 <span class="dot idle"></span>
 <div class="ol-grow"><b>Paused: demo mode is on</b><div class="muted small">What your website sends waits in your online post box until you leave demo mode.</div></div>
 {% else %}
 <span class="dot {{ sv.tone }}"></span>
 <div class="ol-grow">
-{% if sv.stale %}<b>Riyeser Central hasn't checked in since {{ ago }}</b>
-<div class="muted small">Is {{ sync.pc or 'the sync PC' }} on, with Riyeser Central open? Nothing is lost: everything waits in your online post box.</div>
+{% if sv.stale %}<b>The sync PC hasn't checked in since {{ ago }}</b>
+<div class="muted small">Is {{ sync.pc or 'the sync PC' }} on, with Riyeser open? Nothing is lost: everything waits in your online post box.</div>
 {% elif sv.state == 'problem' %}<b>Online connections need a look</b>
 <div class="muted small">Last tried {{ ago }}{% if sync.pc %} on {{ sync.pc }}{% endif %}.</div>
 {% elif sv.state == 'offline' %}<b>No connection to Riyeser Online</b>
