@@ -1,6 +1,6 @@
 // Guides: plain-English pages for things small businesses search for ("payroll software for Fiji"), each answering the
 // question in its first paragraph, saying honestly what Riyeser does and doesn't do, and linking to the program pages,
-// pricing and the 90-day free trial. Built by build.mjs into /guides/<id>.html, listed on /guides/ and in the sitemap.
+// pricing and the 30-day free trial. Built by build.mjs into /guides/<id>.html, listed on /guides/ and in the sitemap.
 //
 // Every fact here must come from the site's own content (build.mjs, content/features.mjs, help.mjs) or CLAUDE.md.
 // Prices come from prices.mjs, never typed in. Tax and payroll rates: send readers to their accountant or the tax office.
@@ -21,7 +21,7 @@ export const GUIDES = [
     title: 'Payroll Software for Small Business in Australia',
     h1: 'Payroll software for Australian small businesses',
     eyebrow: 'Guide · Payroll · Beta',
-    description: 'Windows payroll for Australian small businesses: PAYG withholding from the ATO formulas, super, rosters, a PIN time clock and payslips. In beta, 90 days free.',
+    description: 'Windows payroll for Australian small businesses: PAYG withholding from the ATO formulas, super, rosters, a PIN time clock and payslips. In beta, 30 days free.',
     lead: 'Riyeser Payroll works out PAYG withholding from the ATO\'s own formulas and super under the Payday Super rules, on your Windows PC. Roster your staff, let them clock in with a PIN, preview the pay run, then print, email or save every payslip. Australian payroll is in beta, and it doesn\'t do Single Touch Payroll reporting yet.',
     progs: ['payroll', 'accounting', 'pos'],
     shot: ['payroll', 'Riyeser Payroll', 'shots/payroll-run.webp', 'A finished pay run in Riyeser Payroll: hours, gross pay, tax, super and net pay for each person, with payslip buttons', 1440, 630],
@@ -29,7 +29,7 @@ export const GUIDES = [
     body: (up) => `
 <p>If you run a café, a shop, a trade business or a small office in Australia, pay day means working out each person's hours, the
 tax to withhold, their super and their payslip. Riyeser Payroll does that on your own Windows PC and keeps the records there. It comes
-with the Business Suite plan and is <b>free for 90 days, with no card</b>. Australian payroll is new, so it is marked <b>beta</b>: compare
+with the Business Suite plan and is <b>free for 30 days, with no card</b>. Australian payroll is new, so it is marked <b>beta</b>: compare
 your first few pay runs with the ATO's calculator before you rely on it.</p>
 
 <h2>What it works out for Australia</h2>
@@ -77,7 +77,7 @@ only clock in or see their payslips are free. Prices are in US dollars. See <a h
       ['Does it do Single Touch Payroll?', 'Not yet. You still need to report each pay to the ATO through Single Touch Payroll another way. Ask your accountant or BAS agent.'],
       ['Can I print or email payslips?', 'Yes. Payslips show year-to-date totals. Print them, save them as PDFs, or email them once your email settings are filled in. Staff can see and print their own.'],
       ['How many employees can I pay?', `Unlimited employees. Business Suite includes ${USERS} users, then ${EXTRA} a month per extra user, and staff who only clock in or see their payslips are free.`],
-      ['Can I try it before paying?', 'Yes. Payroll is free for 90 days, with no card. Download Riyeser Central from the Downloads page and add Payroll.'],
+      ['Can I try it before paying?', 'Yes. Payroll is free for 30 days, with no card. Download Riyeser Central from the Downloads page and add Payroll.'],
     ],
   },
   {
@@ -85,7 +85,7 @@ only clock in or see their payslips are free. Prices are in US dollars. See <a h
     title: 'Payroll Software for Fiji: PAYE, FNPF and Payslips',
     h1: 'Payroll software for Fiji',
     eyebrow: 'Guide · Payroll',
-    description: 'Run Fiji pay runs on a Windows PC: rosters, a PIN time clock, PAYE and FNPF from the rates you enter, and payslips as PDFs. Free for 90 days.',
+    description: 'Run Fiji pay runs on a Windows PC: rosters, a PIN time clock, PAYE and FNPF from the rates you enter, and payslips as PDFs. Free for 30 days.',
     lead: 'Riyeser Payroll is Windows payroll software for Australia, New Zealand and Fiji, and for Fiji it works out PAYE and FNPF. Plan the roster, let staff clock in with a PIN, then run pay weekly, fortnightly, twice a month or monthly, with PAYE and FNPF worked out from the rates you enter and payslips for everyone.',
     progs: ['payroll', 'accounting', 'pos'],
     shot: ['payroll', 'Riyeser Payroll', 'shots/payroll-run.webp', 'A finished pay run in Riyeser Payroll: hours, gross pay, FNPF, PAYE and net pay for each person, with payslip buttons', 1440, 630],
@@ -94,7 +94,7 @@ only clock in or see their payslips are free. Prices are in US dollars. See <a h
 <p>If you run a shop, a restaurant, a building crew or an office in Fiji, payroll is usually the job that eats the most time each week:
 adding up hours, working out PAYE and FNPF for each person, writing payslips and keeping the records. Riyeser Payroll does that work on
 your own Windows PC, keeps your records there, and works without the internet. It comes with the Business Suite plan and is
-<b>free for 90 days, with no card</b>.</p>
+<b>free for 30 days, with no card</b>.</p>
 
 <h2>What payroll software for a Fiji business needs to do</h2>
 <p>Whatever program you use, a Fiji pay run has the same parts. Riyeser Payroll covers each of them:</p>
@@ -156,7 +156,7 @@ hours side by side. Your last pay run also shows on your Riyeser Central home sc
 businesses that pay, for their first ${FOUNDING.months} months), then ${BS_LIST}. That also includes Accounting Plus, Bookings, Riyeser Link
 Chat and POS. ${USERS} users are included, then ${EXTRA} a month for each extra user. Payroll has <b>unlimited employees</b>, and staff who
 only clock in or see their payslips are free. All prices are in US dollars. See <a href="${up}pricing.html">Pricing</a> for the details.</p>
-<p>Try it first: download <a href="${up}downloads.html">Riyeser Central</a>, add Payroll, and you have 90 days free, with no card. The
+<p>Try it first: download <a href="${up}downloads.html">Riyeser Central</a>, add Payroll, and you have 30 days free, with no card. The
 <a href="${up}help/payroll.html">Payroll guide</a> walks you through your first pay run, and <a href="${up}countries.html">Countries</a> shows
 what is filled in for Fiji.</p>`,
     faq: [
@@ -166,7 +166,7 @@ what is filled in for Fiji.</p>`,
       ['Is it for Australia or New Zealand too?', 'Yes, in beta. Payroll 2.8 works out PAYG and super for Australia, and PAYE and KiwiSaver for New Zealand. It doesn\'t do Single Touch Payroll reporting to the ATO or payday filing to Inland Revenue yet. Rates are pre-filled starting points: check them with your accountant or the tax office.'],
       ['How many employees can I pay?', `Unlimited employees. Business Suite includes ${USERS} users, then ${EXTRA} a month per extra user, and staff who only clock in or see their payslips are free.`],
       ['Can I bring in my old Excel wage sheets?', 'Yes. Import wage reports takes Excel workbooks with one sheet per person and a row per week, several months at once, and nothing is saved until you click Import.'],
-      ['Can I try it before paying?', 'Yes. Payroll is free for 90 days, with no card. Download Riyeser Central from the Downloads page and add Payroll.'],
+      ['Can I try it before paying?', 'Yes. Payroll is free for 30 days, with no card. Download Riyeser Central from the Downloads page and add Payroll.'],
     ],
   },
 ];

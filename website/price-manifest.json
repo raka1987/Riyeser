@@ -19,7 +19,7 @@
   },
   "extra_till": 15,
   "extra_user": 5,
-  "trial_days": 90,
+  "trial_days": 30,
   "published_at": "2026-12-01T00:00:00+00:00",
   "extra_company": 10,
   "tills_included": 2,

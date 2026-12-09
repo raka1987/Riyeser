@@ -1,5 +1,5 @@
 // Riyeser Estimate in Riyeser Central: a program it installs, updates and opens; its licence module 'estimate' is free
-// for 90 days from first use, then US$10 a month (3 users included, like the other paid programs; not in a bundle).
+// for 30 days from first use, then US$10 a month (3 users included, like the other paid programs; not in a bundle).
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs'); const os = require('os'); const path = require('path');
@@ -28,11 +28,11 @@ test('estimate: US$15 a month (Pro Tools) after the trial, and its plan line bef
   assert.match(licence.lockedText('estimate'), /Riyeser Estimate.*\(Pro Tools, US\$15\/month\)/);
   assert.ok(prices.BUNDLES.every(([, mods]) => !mods.includes('estimate')), 'not in any bundle');
   assert.match(prices.summary(), /Pro Tools US\$15 \([^)]*Riyeser Estimate\)/);
-  assert.match(fs.readFileSync(path.join(__dirname, '..', 'src', 'central-main.js'), 'utf8'), /turn them into quotes\. Free for 90 days, then \$\{prices\.usd\(prices\.PRICE\.estimate\)\} a month\./);
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'src', 'central-main.js'), 'utf8'), /turn them into quotes\. Free for 30 days, then \$\{prices\.usd\(prices\.PRICE\.estimate\)\} a month\./);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'est-'));
   licence.saveOnline(dir, plan(NOT_STARTED), NOW);
   let row = licence.onlinePlan(dir, NOW).rows.find((r) => r.id === 'estimate');
-  assert.equal(row.line, 'Riyeser Estimate: free for 90 days from first use');
+  assert.equal(row.line, 'Riyeser Estimate: free for 30 days from first use');
   licence.saveOnline(dir, plan({ status: 'trial', active: true, trial_ends: '2026-12-04', paid_until: null, days_left: 10 }), NOW);
   row = licence.onlinePlan(dir, NOW).rows.find((r) => r.id === 'estimate');
   assert.equal(row.line, 'Riyeser Estimate: free trial, 10 days left');

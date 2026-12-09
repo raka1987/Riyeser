@@ -15,9 +15,11 @@ If a decision here changes, update this file **in the same pull request**.
 - The old site was removed ("remove all programs from the site so we can rebuild it"); the new one starts with **Riyeser
   Invoices** (US$10 a month, 3 users) and grows "as we go". **POS** is on it too (owner, 8 Dec 2026): **US$15 a month
   per terminal, unlimited cashiers** (`per: 'terminal'`, `who` in products.mjs). More products will follow.
-- **Free trial on the website: 30 days, no card, "no questions asked"** (owner, 8 Dec 2026, Invoices and POS):
-  `TRIAL` in build.mjs. The programs, Riyeser Link and billing still give 90 days (and the pricing v4 table below)
-  until the owner asks for that to change too.
+- **The free trial is 30 days everywhere, no card, "no questions asked"** (owner, 8–9 Dec 2026; it was 90): the website
+  (`TRIAL` in build.mjs), sign-up and billing (`trial_days()` in team-chat.sql: every trial length comes from it), Riyeser
+  Central (`TRIAL_DAYS` in desktop/src/core/licence.js and signed-licence.js) and the Windows programs (`TRIAL_DAYS` in
+  riyeser/licence.py and signed_licence.py on `main`). **Trials already running were cut too** ("cut to 30 now"):
+  `trial_30_days_once()` ended every running plan trial 60 days earlier, once; a PC's own trial counts 30 days from its start.
 - **One list drives the site**: `website/content/products.mjs` (id, name, status `available`/`soon`, price, users, app,
   download, screenshots, features). The menu, the home page's product grid, `products/<id>.html`, `pricing.html` and the
   sitemap are built from it by `website/build.mjs`. Add a product there; launch it by setting `status: 'available'`.
@@ -59,11 +61,11 @@ If a decision here changes, update this file **in the same pull request**.
 \* The first 500 businesses that pay, for their first 12 months.
 - Any program of a plan brings the whole plan. Each plan includes **5 users**; **US$5 a month** each extra user, per plan.
 - POS: **2 registers** included, **US$15** each extra; unlimited cashiers; multi-branch coming soon.
-- **One free trial per plan** (owner, 3 Dec 2026): every program in a plan shares the plan's 90 days, from when the business
+- **One free trial per plan** (owner, 3 Dec 2026): every program in a plan shares the plan's 30 days, from when the business
   starts that plan's trial (or joined, for businesses made from Riyeser Central), so a business can try them all at once.
-  Riyeser Estimate is no exception any more: only businesses that existed before the change keep its old "90 days from first
+  Riyeser Estimate is no exception any more: only businesses that existed before the change keep its old "days from first
   use" (`estimate_first_use_business` in team-chat.sql). Don't add a trial that starts on its own for one program.
-- Extra companies in Accounting: US$10 a month each. Yearly = 10 months for 12. Every paid program: free for 90 days,
+- Extra companies in Accounting: US$10 a month each. Yearly = 10 months for 12. Every paid program: free for 30 days,
   no card. Free forever: Riyeser Central and the Free Tools. **No bundles.**
 - The US$1 **payment test** (`payment_test`) is for Riyeser's HQ Owner only, to try real payments; it switches nothing on.
 - **No legacy PayPal subscribers** (owner, 1 Dec 2026): every PayPal subscription so far was a test, so there is nothing to
@@ -92,8 +94,8 @@ If a decision here changes, update this file **in the same pull request**.
   sign-up**: once signed in, the owner chooses what to try. Business details, people and two-factor authentication come later.
 - The account's business is made by `provision_signup()` once the email is confirmed: exactly once (refresh, two tabs or a
   retry find the same one), with a provisional name the owner renames, and both plans `available` (not on, nothing
-  counted). Each plan's 90-day trial starts when the owner presses **Start free trial** (`start_plan_trial`, once per plan).
-- Businesses from before keep their trials as they were. Welcome email at set-up; reminders 14 and 3 days before a trial
+  counted). Each plan's 30-day trial starts when the owner presses **Start free trial** (`start_plan_trial`, once per plan).
+- Businesses from before were cut to 30 days too (9 Dec 2026, see above). Welcome email at set-up; reminders 14 and 3 days before a trial
   ends (`trial_reminder_sweep`, daily HQ job). Tests: `signup-provision-test.sql`, `signup-test.js`, `setup-test.js`.
 
 ### Where prices live (change them all together, then run the tests)

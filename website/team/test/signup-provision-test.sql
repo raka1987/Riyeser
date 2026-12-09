@@ -45,7 +45,7 @@ set role authenticated;
 select pg_temp.as_user('c0000000-0000-4000-8000-000000000001');
 do $$ declare ws uuid := (current_setting('test.r1')::json ->> 'workspace_id')::uuid; r json; begin
   r := public.start_plan_trial(ws, 'business');
-  assert (r ->> 'trial_ends')::date = current_date + 90, 'Business Suite: 90 days from when she starts it';
+  assert (r ->> 'trial_ends')::date = current_date + 30, 'Business Suite: 30 days from when she starts it';
   assert public.my_subscription(ws) -> 'plans' -> 0 ->> 'status' = 'trial' and public.my_subscription(ws) -> 'plans' -> 1 ->> 'status' = 'available', 'only Business Suite on';
 end $$;
 reset role;
@@ -76,7 +76,7 @@ do $$ declare r json := public.provision_signup(); s json; begin
   assert r ->> 'status' = 'ready', 'Ben ready: ' || r;
   s := public.my_subscription((r ->> 'workspace_id')::uuid);
   assert s -> 'plans' -> 0 ->> 'status' = 'trial' and s -> 'plans' -> 1 ->> 'status' = 'trial', 'both plans on trial: ' || s;
-  assert (s -> 'plans' -> 1 ->> 'days_left')::int = 90, '90 days left';
+  assert (s -> 'plans' -> 1 ->> 'days_left')::int = 30, '30 days left';
 end $$;
 
 -- A05: a sign-up can't hand itself a role, price or paid plan: only the plan names count, the rest is ignored
@@ -95,7 +95,7 @@ set role authenticated;
 select pg_temp.as_user('c0000000-0000-4000-8000-000000000001');
 do $$ declare ws uuid := (current_setting('test.r1')::json ->> 'workspace_id')::uuid; r json; begin
   r := public.start_plan_trial(ws, 'pro');
-  assert (r ->> 'trial_ends')::date = current_date + 90, 'Pro Tools trial: 90 days from today';
+  assert (r ->> 'trial_ends')::date = current_date + 30, 'Pro Tools trial: 30 days from today';
   assert public.my_subscription(ws) -> 'plans' -> 1 ->> 'status' = 'trial', 'now on trial';
 end $$;
 select pg_temp.refused(format('select public.start_plan_trial(%L, %L)', current_setting('test.r1')::json ->> 'workspace_id', 'pro'), 'a second Pro Tools trial');
@@ -108,11 +108,11 @@ select pg_temp.refused(format('select public.my_subscription(%L)', current_setti
 select pg_temp.as_user('c0000000-0000-4000-8000-000000000004');
 do $$ begin assert (public.provision_signup() ->> 'status') in ('no_signup', 'member'), 'older sign-ups keep the old set-up'; end $$;
 
--- Businesses from before keep their trials exactly as they were (no company_modules rows: 90 days from when they were made)
+-- Businesses from before keep their trials exactly as they were (no company_modules rows: 30 days from when they were made, owner 9 Dec 2026)
 reset role;
 do $$ declare w uuid; begin
   insert into public.workspaces (name, company_code, created_at) values ('Before Co', public.make_company_code(), now() - interval '10 days') returning id into w;
-  assert (public.module_state(w, 'pos') ->> 'status') = 'trial' and (public.module_state(w, 'pos') ->> 'days_left')::int = 80, 'old trials unchanged';
+  assert (public.module_state(w, 'pos') ->> 'status') = 'trial' and (public.module_state(w, 'pos') ->> 'days_left')::int = 20, 'old trials: 30 days from when they were made';
   assert (public.module_state(w, 'pro_assets') ->> 'status') = 'trial', 'both plans, as before';
 end $$;
 
@@ -164,3 +164,19 @@ do $$ declare ws uuid := (current_setting('test.r3b')::json ->> 'workspace_id'):
   assert public.module_state((current_setting('test.r3')::json ->> 'workspace_id')::uuid, 'plus') ->> 'status' = 'trial', 'the first business keeps its trial';
 end $$;
 select 'ALL SIGN-UP PROVISIONING TESTS PASSED';
+
+-- Trials to 30 days (owner, 9 Dec 2026, "cut to 30 now"): a running trial is cut to 30 days from its start, once
+reset role;
+do $$ declare a uuid; b uuid; begin
+  insert into public.workspaces (name, company_code) values ('Forty Days In', public.make_company_code()) returning id into a;
+  insert into public.workspaces (name, company_code) values ('Ten Days In', public.make_company_code()) returning id into b;
+  -- started 40 and 10 days ago on the old 90 days
+  insert into public.company_modules (workspace_id, module, status, trial_ends) values (a, 'pos', 'trial', current_date + 50), (b, 'pos', 'trial', current_date + 80);
+  delete from public.riyeser_once where key = 'trial_30_days';
+  perform public.trial_30_days_once();
+  assert (public.module_state(a, 'pos') ->> 'status') = 'ended', '40 days in: the trial has ended';
+  assert (public.module_state(b, 'pos') ->> 'days_left')::int = 20, '10 days in: 20 days left';
+  perform public.trial_30_days_once();
+  assert (public.module_state(b, 'pos') ->> 'days_left')::int = 20, 'running it again cuts nothing more';
+  raise notice 'trial 30 days: PASSED';
+end $$;

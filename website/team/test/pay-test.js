@@ -1,6 +1,6 @@
 // Paying for Riyeser: riyeser.com's buttons -> sign up or sign in -> Add to my plan -> PayPal or bank transfer -> Billing.
 // Against a pretend Supabase (and a pretend paypal function), at desktop and phone (390px) widths.
-//  1. Every paid program has "Start free for 90 days" and "Buy now" (pricing rows and checklists, program pages); the
+//  1. Every paid program has "Start free for 30 days" and "Buy now" (pricing rows and checklists, program pages); the
 //     calculator's "Buy this plan" carries the programs, people and yearly. All go to /link/?signup&add=…
 //  2. Sign-up keeps ?add=… in the confirmation email's link; signing in instead opens "Add to my plan" for that program.
 //  3. Add to my plan (pricing v4): the two plans, users per plan (5 included, then US$5), POS registers (2 included, then
@@ -246,7 +246,7 @@ const noScroll = async (pg) => { const r = await pg.evaluate(() => [document.doc
   await fp.goto(`${BASE}/link/?add=calls&buy=1`); await signIn(fp); await fp.waitForSelector('#apf'); await fp.click('#appaypal'); await fp.waitForURL(/\?paid=/);
   await fp.waitForFunction(() => /Payment confirmed|didn't/.test((document.querySelector('.mcard') || {}).textContent || ''), null, { timeout: 15000 });
   await fp.reload(); await fp.waitForSelector('#hbsub');
-  const grace = new Date(Date.now() + 90 * 864e5).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+  const grace = new Date(Date.now() + 30 * 864e5).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
   check((await fp.textContent('#hbsub')).includes('Payment didn\'t go through') && (await fp.textContent('#hbsub')).includes(grace), `failed payment: works until the exact date (${grace})`);
   check((await fp.textContent('#hbpay')).includes('Didn\'t go through'), 'the failed payment is in the history');
   void fst;
@@ -277,7 +277,7 @@ const noScroll = async (pg) => { const r = await pg.evaluate(() => [document.doc
   // ---- no bank details yet and no PayPal (OWNER-PAYOFF): no payment buttons, "opening soon" with the trial's end
   const nb = await newPage(1280); await fakeServer(nb, { noPayPal: true, noBank: true });
   await nb.goto(`${BASE}/link/?add=pos&buy=1`); await signIn(nb); await nb.waitForSelector('#apf'); await nb.waitForTimeout(200);
-  check(await nb.isHidden('#appaypal') && await nb.isHidden('#apbank') && /Online payments are opening soon\. Your (free trial runs until|90-day free trial starts today).*nothing to pay yet/.test(await nb.textContent('#apsoon')),
+  check(await nb.isHidden('#appaypal') && await nb.isHidden('#apbank') && /Online payments are opening soon\. Your (free trial runs until|30-day free trial starts today).*nothing to pay yet/.test(await nb.textContent('#apsoon')),
     `OWNER-PAYOFF payments not open: no buttons, ${await nb.textContent('#apsoon')}`);
 
   // ---- 7. an admin: no prices, no billing

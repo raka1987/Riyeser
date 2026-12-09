@@ -74,7 +74,7 @@ test('a new PC gets a new trial (expected and fair)', async () => {
   const later = T0 + 200 * DAY;
   await licence.syncTrialOnline(b.appData, srv.rpc, { now: later });
   const s = licence.status(b.appData, later);
-  assert.equal(s.mode, 'trial'); assert.equal(s.daysLeft, 90); assert.equal(s.trialStart, new Date(later).toISOString());
+  assert.equal(s.mode, 'trial'); assert.equal(s.daysLeft, 30); assert.equal(s.trialStart, new Date(later).toISOString());
   assert.equal(srv.rows.size, 2, 'one record per PC');
 });
 
@@ -84,15 +84,15 @@ test('reinstall: the trial date stays (the registry survives uninstalling, and s
   assert.equal(a.reg.data.suite, new Date(T0).toISOString(), 'written to HKCU\\Software\\Riyeser\\Trial');
   // uninstall + reinstall Central: its own data folder may go; licence.json and the registry stay
   fs.rmSync(licence.centralDir(a.appData), { recursive: true, force: true });
-  const s = licence.status(a.appData, T0 + 30 * DAY);
-  assert.equal(s.trialStart, new Date(T0).toISOString()); assert.equal(s.daysLeft, 60);
+  const s = licence.status(a.appData, T0 + 10 * DAY);
+  assert.equal(s.trialStart, new Date(T0).toISOString()); assert.equal(s.daysLeft, 20);
 });
 
 test('deleted AppData: the same trial comes back from the registry', () => {
   const a = as(user('aaaaaaaa-0000-4000-8000-000000000001'));
   licence.status(a.appData, T0);
   fs.rmSync(a.appData, { recursive: true, force: true }); fs.mkdirSync(a.appData);
-  const s = licence.status(a.appData, T0 + 95 * DAY);
+  const s = licence.status(a.appData, T0 + 35 * DAY);
   assert.equal(s.trialStart, new Date(T0).toISOString()); assert.equal(s.mode, 'expired');
   assert.equal(JSON.parse(fs.readFileSync(licence.licenceFile(a.appData), 'utf8')).trialStart, new Date(T0).toISOString(), 'and licence.json has it again');
 });
@@ -104,12 +104,12 @@ test('deleted AppData and registry (e.g. a new Windows install on the same PC): 
   licence.status(a.appData, T0);
   await licence.syncTrialOnline(a.appData, srv.rpc, { now: T0 + DAY });
   const fresh = as(user(guid));   // nothing on this PC any more
-  const now = T0 + 40 * DAY;
-  assert.equal(licence.status(fresh.appData, now).daysLeft, 90, 'offline: looks new (it can\'t know)');
+  const now = T0 + 10 * DAY;
+  assert.equal(licence.status(fresh.appData, now).daysLeft, 30, 'offline: looks new (it can\'t know)');
   const r = await licence.syncTrialOnline(fresh.appData, srv.rpc, { now });
   assert.ok(r.sent >= 1);
   const s = licence.status(fresh.appData, now);
-  assert.equal(s.trialStart, new Date(T0).toISOString()); assert.equal(s.daysLeft, 50);
+  assert.equal(s.trialStart, new Date(T0).toISOString()); assert.equal(s.daysLeft, 20);
   assert.equal(Date.parse(srv.rows.values().next().value.trial_start), T0, 'the server never moved it later');
 });
 
@@ -129,7 +129,7 @@ test('a new Windows user on the same PC: the same trial, through the machine-lev
 test('a restored old company file: its older date wins', () => {
   const a = as(user('aaaaaaaa-0000-4000-8000-000000000001'));
   const now = T0 + 100 * DAY;
-  assert.equal(licence.status(a.appData, now).daysLeft, 90, 'fresh install');
+  assert.equal(licence.status(a.appData, now).daysLeft, 30, 'fresh install');
   // Accounting (riyeser/trial_guard.py) opens the restored books, finds their stamp and passes it on
   G.record(a.appData, 'suite', { companyFile: T0, now });
   const s = licence.status(a.appData, now);
@@ -142,7 +142,7 @@ test('a restored old company file: its older date wins', () => {
 test('the clock rolled back: no extension, and it is noted for support', () => {
   const a = as(user('aaaaaaaa-0000-4000-8000-000000000001'));
   licence.status(a.appData, T0);
-  licence.status(a.appData, T0 + 80 * DAY);
+  licence.status(a.appData, T0 + 20 * DAY);
   // wipe AppData too: the registry still has the latest time seen
   fs.rmSync(a.appData, { recursive: true, force: true }); fs.mkdirSync(a.appData);
   const back = T0 + 5 * DAY;
@@ -195,7 +195,7 @@ test('a goodwill extension from Riyeser HQ: added while Riyeser online says so',
   licence.status(a.appData, T0);
   await licence.syncTrialOnline(a.appData, srv.rpc, { now: T0 });
   srv.rows.get(`${G.pcId()}|suite`).extra_days = 14;
-  const now = T0 + 95 * DAY;
+  const now = T0 + 35 * DAY;
   assert.equal(licence.status(a.appData, now).mode, 'expired');
   await licence.syncTrialOnline(a.appData, srv.rpc, { now });
   const s = licence.status(a.appData, now);
@@ -226,7 +226,7 @@ test('demo mode never touches the trial', async () => {
   fs.mkdirSync(path.join(a.appData, 'Riyeser'), { recursive: true });
   fs.writeFileSync(path.join(a.appData, 'Riyeser', 'demo.json'), JSON.stringify({ on: true }));
   const s = licence.status(a.appData, T0);
-  assert.equal(s.mode, 'trial'); assert.equal(s.daysLeft, 90);
+  assert.equal(s.mode, 'trial'); assert.equal(s.daysLeft, 30);
   assert.equal(licence.read(a.appData).trialStart, undefined, 'not started');
   assert.deepEqual(a.reg.data, {}, 'registry untouched');
   assert.equal((await licence.syncTrialOnline(a.appData, srv.rpc, { now: T0 })).skipped, 'demo');
@@ -243,7 +243,7 @@ test('Report an issue: the trial record (one-way PC code, dates per place), neve
   const rep = licence.trialReport(a.appData, T0 + DAY);
   assert.equal(rep.pc_id, G.pcIdFrom(a.guid)); assert.equal(rep.installs, 3); assert.equal(rep.clock_back, false);
   const suite = rep.programs.find((p) => p.program === 'suite');
-  assert.equal(suite.start, new Date(T0 - DAY).toISOString()); assert.equal(suite.days_left, 88);
+  assert.equal(suite.start, new Date(T0 - DAY).toISOString()); assert.equal(suite.days_left, 28);
   assert.deepEqual(Object.keys(suite.sources).sort(), ['company_file', 'licence_json', 'marker', 'online', 'registry']);
   assert.equal(suite.sources.company_file, new Date(T0 - DAY).toISOString());
   const diag = dg.build({ product: 'central', programs: { central: '1.9.0' }, trial: { ...rep, extra: 'C:\\Users\\sam\\x', programs: [...rep.programs, { program: 'evil', start: 'x' }] } });
@@ -255,7 +255,7 @@ test('Report an issue: the trial record (one-way PC code, dates per place), neve
   // the dates and counts are untouched by the scrub (only the PC code is checked by its own pattern instead)
   for (const p of diag.trial.programs) for (const v of [p.start, p.ends, ...Object.values(p.sources)].filter(Boolean)) assert.equal(dg.scrub(v), v);
   const rows = Object.fromEntries(dg.preview(diag, {}));
-  assert.match(rows['Free trial record'], /Riyeser trial from 2026-09-02, 88 day\(s\) left · PC code [0-9a-f]{8}…/);
+  assert.match(rows['Free trial record'], /Riyeser trial from 2026-09-02, 28 day\(s\) left · PC code [0-9a-f]{8}…/);
   // no trial given (an older Central): the report is as before
   assert.ok(!('trial' in dg.build({ product: 'central' })));
 });

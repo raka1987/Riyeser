@@ -24,7 +24,7 @@ const BASE = process.env.LINK_BASE || 'http://127.0.0.1:8090';
       assert.ok(!(await pg.$('#lkshell .item'))); assert.ok(await pg.isVisible('#cxfresh')); });
     await check('phone: the same home', async () => { const p = await open('/link/?demo', 390); assert.ok(await p.isVisible('#cxfresh')); const t = await p.evaluate(() => document.body.innerText); assert.ok(!NO_APPS.test(t)); });
     await check('sign-up offers an account, not a trial', async () => { const p = await open('/link/?signup'); const t = await p.evaluate(() => document.body.innerText);
-      assert.ok(/Create your Riyeser account/.test(t), t.slice(0, 200)); assert.ok(!/free trial|90 days/i.test(t), (t.match(/.{0,30}(free trial|90 days).{0,30}/i) || [])[0]); });
+      assert.ok(/Create your Riyeser account/.test(t), t.slice(0, 200)); assert.ok(!/free trial|30 days/i.test(t), (t.match(/.{0,30}(free trial|30 days).{0,30}/i) || [])[0]); });
     await check('HQ: no Products & pricing, Downloads or Products workspace', async () => { const p = await open('/hq/?demo'); await p.waitForTimeout(1500);
       const nav = await p.evaluate(() => (document.querySelector('#nav2') || document.body).innerText); assert.ok(!/Products & pricing|Downloads|Website listing/.test(nav), nav.match(/Products & pricing|Downloads|Website listing/));
       await p.goto(BASE + '/hq/?demo#/prices'); await p.waitForTimeout(1500); assert.ok(/Turned off while Riyeser is rebuilt/.test(await p.evaluate(() => document.body.innerText))); });

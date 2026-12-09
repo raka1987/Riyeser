@@ -159,7 +159,7 @@ function putAway({ appData, env = process.env, home = os.homedir(), centralDir, 
     }
   }
   // The licence marker (first-run date of the free trial, signed-licence.js) carries over, so a fresh start doesn't
-  // give a new 90-day trial. It's a copy: the one put away stays with everything else.
+  // give a new 30-day trial. It's a copy: the one put away stays with everything else.
   const shared = moved.find((s) => s.id === 'shared');
   if (shared) {
     try {

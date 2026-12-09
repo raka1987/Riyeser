@@ -388,7 +388,7 @@ test('Billing: Add people is its own button; it ticks the programs the business 
   const m = { ...CC.sample(), billing: b };
   const page = text(CC.render(m, owner, { sec: 'billing', tab: '' }));
   assert.match(page, /Add people .*Add programs/);
-  assert.match(page, /Programs marked Paid are paid for\. The others are free for 90 days/); assert.doesNotMatch(page, /aren’t paying for anything/);
+  assert.match(page, /Programs marked Paid are paid for\. The others are free for 30 days/); assert.doesNotMatch(page, /aren’t paying for anything/);
   const st = { billForm: null }; const cc = { state: st, draw() {} };
   const act = CC.actions(cc, { model: () => m, toast() {}, reload: async () => {}, api: {} });
   await act('bill-add', { mode: 'people' });

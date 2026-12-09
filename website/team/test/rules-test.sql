@@ -468,7 +468,7 @@ select pg_temp.as_user('66666666-6666-6666-6666-666666666666'); set role authent
 do $$ declare l json; begin
   l := public.company_licence((select id from public.workspaces where name = 'Island Traders'));
   assert (l -> 'modules' -> 'basic' ->> 'status') = 'trial', 'new company: basic on trial';
-  assert (l -> 'modules' -> 'basic' ->> 'days_left')::int between 85 and 90, 'about 90 days';
+  assert (l -> 'modules' -> 'basic' ->> 'days_left')::int between 25 and 30, 'about 30 days';
   assert (l -> 'seats' ->> 'included')::int = 5, 'five users included';
   assert (l ->> 'company_code') like 'RIY-%', 'company code';
   begin perform public.company_licence((select id from public.workspaces where name = 'Island Traders' limit 0)); exception when others then null; end;
@@ -2834,7 +2834,7 @@ do $$ declare a uuid; b uuid; begin
   insert into public.members (workspace_id, user_id, display_name, role) values (a, 'b1b1b1b1-0000-4000-8000-000000000001', 'Lisi', 'owner'),
     (a, 'b1b1b1b1-0000-4000-8000-000000000002', 'Ana', 'admin'), (a, 'b1b1b1b1-0000-4000-8000-000000000003', 'Tom', 'member'),
     (b, 'b1b1b1b1-0000-4000-8000-000000000004', 'Viliami', 'owner');
-  perform set_config('pay.a', a::text, false), set_config('pay.b', b::text, false), set_config('pay.te', (current_date + 90)::text, false);
+  perform set_config('pay.a', a::text, false), set_config('pay.b', b::text, false), set_config('pay.te', (current_date + 30)::text, false);
 end $$;
 set role authenticated;
 -- 100 businesses already have the founding price (above): a new one still gets it (500 places)
@@ -3555,7 +3555,7 @@ do $$ declare old uuid; paid uuid; long uuid; begin
   assert not public.calls_allowed(old), 'an old business: Link off before the change';
   delete from public.riyeser_once where key = 'pricing_v2_link_trial';
   perform public.pricing_v2_link_trial();
-  assert (public.module_state(old, 'calls') ->> 'trial_ends')::date = current_date + 90 and public.calls_allowed(old), '90 days from now';
+  assert (public.module_state(old, 'calls') ->> 'trial_ends')::date = current_date + 30 and public.calls_allowed(old), '30 days from now';
   assert (select status = 'active' and paid_until = current_date + 100 from public.company_modules where workspace_id = paid and module = 'calls'), 'paid: unchanged';
   assert (public.module_state(long, 'calls') ->> 'trial_ends')::date = current_date + 120, 'a longer trial is kept';
   update public.company_modules set trial_ends = current_date + 5 where workspace_id = old and module = 'calls';
@@ -4292,14 +4292,14 @@ do $$ declare w uuid; d uuid; s json; begin
   delete from public.company_modules where workspace_id = w and module = 'estimate';
   s := public.module_state(w, 'estimate');
   assert (s ->> 'status') = 'trial' and (s ->> 'active')::boolean and (s ->> 'trial_ends') is null
-    and (s ->> 'starts_on_first_use')::boolean and (s ->> 'days_left')::int = 90, format('not started yet: %s', s);
+    and (s ->> 'starts_on_first_use')::boolean and (s ->> 'days_left')::int = 30, format('not started yet: %s', s);
   assert (public.licence_json(w) -> 'modules' -> 'estimate' ->> 'status') = 'trial', 'Riyeser Central gets Estimate';
   assert public.module_label('estimate') = 'Riyeser Estimate', 'its name';
   update public.devices set programs = '[{"id": "central", "version": "2.0.0"}]' where id = d;
   assert not exists (select 1 from public.company_modules where workspace_id = w and module = 'estimate'), 'no trial without the program';
   update public.devices set programs = '[{"id": "central", "version": "2.0.0"}, {"id": "estimate", "version": "2.11.0"}]' where id = d;
   s := public.module_state(w, 'estimate');
-  assert (s ->> 'trial_ends')::date = current_date + 90 and (s ->> 'days_left')::int = 90, format('first use starts 90 days: %s', s);
+  assert (s ->> 'trial_ends')::date = current_date + 30 and (s ->> 'days_left')::int = 30, format('first use starts 30 days: %s', s);
   update public.company_modules set trial_ends = current_date + 10 where workspace_id = w and module = 'estimate';
   update public.devices set programs = programs where id = d;     -- reported again later: the trial isn't restarted
   assert (public.module_state(w, 'estimate') ->> 'trial_ends')::date = current_date + 10, 'a running trial is never restarted';
@@ -4337,10 +4337,10 @@ do $$ declare w uuid := gen_random_uuid(); w2 uuid := gen_random_uuid(); s json;
   -- no plan rows (made from Riyeser Central): every program, Estimate too, counts from when the business joined
   s := public.module_state(w, 'estimate'); b := public.module_state(w, 'basic');
   assert (s ->> 'starts_on_first_use') is null and (s ->> 'trial_ends')::date = (b ->> 'trial_ends')::date
-    and (s ->> 'trial_ends')::date = current_date + 90, format('Estimate = the rest of Pro Tools: %s / %s', s, b);
-  -- first used 80 days in: no fresh 90 days, it still ends with the plan
+    and (s ->> 'trial_ends')::date = current_date + 30, format('Estimate = the rest of Pro Tools: %s / %s', s, b);
+  -- first used 20 days in: no fresh 30 days, it still ends with the plan
   update public.riyeser_once set at = now() - interval '81 days' where key = 'estimate_trial_with_plan';  -- as if it changed 81 days ago
-  update public.workspaces set created_at = now() - interval '80 days' where id = w;
+  update public.workspaces set created_at = now() - interval '20 days' where id = w;
   insert into public.devices (id, workspace_id, user_id, programs)
     values (gen_random_uuid(), w, '11111111-1111-1111-1111-111111111111', '[{"id": "central", "version": "2.0.0"}, {"id": "estimate", "version": "2.12.0"}]');
   assert not exists (select 1 from public.company_modules where workspace_id = w and module = 'estimate'), 'using Estimate starts no trial of its own';
@@ -4351,11 +4351,11 @@ do $$ declare w uuid := gen_random_uuid(); w2 uuid := gen_random_uuid(); s json;
   insert into public.workspaces (id, name, status) values (w2, 'Signed up Co (one trial per plan)', 'active');
   insert into public.company_modules (workspace_id, module, status) select w2, m, 'available' from unnest(public.riyeser_plan_mods('pro')) m;
   assert (public.module_state(w2, 'estimate') ->> 'status') = 'available', 'not started until the owner starts Pro Tools';
-  update public.company_modules set status = 'trial', trial_ends = current_date + 90 where workspace_id = w2 and status = 'available';  -- what start_plan_trial does
+  update public.company_modules set status = 'trial', trial_ends = current_date + 30 where workspace_id = w2 and status = 'available';  -- what start_plan_trial does
   assert (public.module_state(w2, 'estimate') ->> 'trial_ends')::date = (public.module_state(w2, 'basic') ->> 'trial_ends')::date, 'Estimate starts with Pro Tools';
   insert into public.devices (id, workspace_id, user_id, programs)
     values (gen_random_uuid(), w2, '11111111-1111-1111-1111-111111111111', '[{"id": "estimate", "version": "2.12.0"}]');
-  assert (public.module_state(w2, 'estimate') ->> 'trial_ends')::date = current_date + 90, 'first use doesn''t move it';
+  assert (public.module_state(w2, 'estimate') ->> 'trial_ends')::date = current_date + 30, 'first use doesn''t move it';
   delete from public.devices where workspace_id in (w, w2); delete from public.company_modules where workspace_id in (w, w2);
   update public.workspaces set status = 'closed' where id in (w, w2);   -- kept (the audit trail points at them), closed
   update public.riyeser_once set at = now() where key = 'estimate_trial_with_plan';
@@ -5523,7 +5523,7 @@ do $$ declare a uuid; b uuid; begin
   insert into public.workspaces (name) values ('Buy Now Co') returning id into b;
   insert into public.members (workspace_id, user_id, display_name, role) values (a, 'd1d1d1d1-0000-4000-8000-000000000001', 'Pita', 'owner'),
     (b, 'd1d1d1d1-0000-4000-8000-000000000002', 'Bree', 'owner');
-  perform set_config('pl.a', a::text, false), set_config('pl.b', b::text, false), set_config('pl.te', (current_date + 90)::text, false);
+  perform set_config('pl.a', a::text, false), set_config('pl.b', b::text, false), set_config('pl.te', (current_date + 30)::text, false);
   insert into public.hq_settings (key, value) values ('paypal.env', 'sandbox') on conflict (key) do update set value = excluded.value;
 end $$;
 set role authenticated;
@@ -5709,8 +5709,8 @@ do $$ declare b uuid := current_setting('pl.b')::uuid; q json; o json; begin
   q := public.billing_quote(b, array['plus'], 3, 'monthly');
   assert not (q ->> 'charged_today')::boolean and (q ->> 'charge_from')::date = current_setting('pl.te')::date, 'default: first payment when the trial ends';
   q := public.billing_quote(b, array['plus'], 3, 'monthly', null, 1, true);
-  assert (q ->> 'charged_today')::boolean and (q ->> 'charge_from')::date = current_date and (q ->> 'buy_now')::boolean and (q ->> 'trial_days_left')::int = 90,
-    'PAYPAL-LIVE buy now: charged today, 90 free days end today: ' || q::text;
+  assert (q ->> 'charged_today')::boolean and (q ->> 'charge_from')::date = current_date and (q ->> 'buy_now')::boolean and (q ->> 'trial_days_left')::int = 30,
+    'PAYPAL-LIVE buy now: charged today, 30 free days end today: ' || q::text;
   o := public.billing_start(b, array['plus'], 3, 'monthly', 'paypal', null, 1, true);
   assert (o ->> 'starts_on')::date = current_date and (o ->> 'buy_now')::boolean, 'PAYPAL-LIVE buy now order starts today (the function sends no later start_time)';
   perform set_config('pl.bn', o ->> 'id', false), set_config('pl.bntotal', o ->> 'total', false);

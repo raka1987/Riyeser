@@ -7,6 +7,10 @@
 
 create extension if not exists pgcrypto;
 
+-- The free trial (owner, 9 Dec 2026: "change the trial to 30 days everywhere"; it was 90). Every trial length in this file
+-- comes from here. Trials already running were cut to 30 days from their start (trial_30_days_once, at the end).
+create or replace function public.trial_days() returns int language sql immutable as $$ select 30 $$;
+
 -- ---------------------------------------------------------------- tables
 create table if not exists public.workspaces (
   id uuid primary key default gen_random_uuid(),
@@ -438,7 +442,7 @@ create index if not exists call_signals_to on public.call_signals (to_user, crea
 create or replace function public.calls_allowed(ws uuid) returns boolean
   language sql stable security definer set search_path = public as $$
   select exists (select 1 from workspaces where id = ws
-                 and (created_at > now() - interval '90 days' or calls_paid_until > now()))
+                 and (created_at > now() - make_interval(days => public.trial_days()) or calls_paid_until > now()))
 $$;
 
 create or replace function public.team_features(ws uuid) returns json
@@ -447,7 +451,7 @@ create or replace function public.team_features(ws uuid) returns json
     'calls', public.calls_allowed(ws),
     'calls_paid', coalesce(w.calls_paid_until > now(), false),
     'calls_paid_until', w.calls_paid_until,
-    'trial_days_left', greatest(0, 90 - extract(day from now() - w.created_at)::int))
+    'trial_days_left', greatest(0, public.trial_days() - extract(day from now() - w.created_at)::int))
   from workspaces w where w.id = ws and public.is_member(ws)
 $$;
 
@@ -1367,10 +1371,10 @@ begin
     'pcs_active_30d', (select count(*) from devices where retired_at is null and last_seen > now() - interval '30 days'),
     'requests_waiting', (select count(*) from join_requests where status = 'pending'),
     'calls_paid', (select count(*) from workspaces where calls_paid_until > now()),
-    'calls_trial', (select count(*) from workspaces where created_at > now() - interval '90 days' and coalesce(calls_paid_until, '-infinity') <= now()),
+    'calls_trial', (select count(*) from workspaces where created_at > now() - make_interval(days => public.trial_days()) and coalesce(calls_paid_until, '-infinity') <= now()),
     'trials_ending', (select coalesce(json_agg(t order by t.days_left), '[]') from (
-        select w.id, w.name, w.company_code, 90 - extract(day from now() - w.created_at)::int as days_left from workspaces w
-        where w.created_at between now() - interval '90 days' and now() - interval '76 days' and coalesce(w.calls_paid_until, '-infinity') <= now()) t),
+        select w.id, w.name, w.company_code, public.trial_days() - extract(day from now() - w.created_at)::int as days_left from workspaces w
+        where w.created_at between now() - make_interval(days => public.trial_days()) and now() - make_interval(days => public.trial_days() - 14) and coalesce(w.calls_paid_until, '-infinity') <= now()) t),
     'versions', (select coalesce(json_agg(v order by v.pcs desc), '[]') from (
         select coalesce(app_version, 'unknown') as version, count(*) as pcs from devices where last_seen > now() - interval '30 days' group by 1) v),
     'countries', (select coalesce(json_agg(c order by c.companies desc), '[]') from (
@@ -1394,7 +1398,7 @@ begin
     (select count(*) from branches b where b.workspace_id = w.id),
     (select count(*) from devices d where d.workspace_id = w.id and public.pc_active(d)),
     (select max(d.last_seen) from devices d where d.workspace_id = w.id),
-    w.calls_paid_until, greatest(0, 90 - extract(day from now() - w.created_at)::int),
+    w.calls_paid_until, greatest(0, public.trial_days() - extract(day from now() - w.created_at)::int),
     (select m.display_name from members m where m.workspace_id = w.id and m.role = 'owner' limit 1),
     (select u.email::text from members m join auth.users u on u.id = m.user_id where m.workspace_id = w.id and m.role = 'owner' limit 1)
   from workspaces w
@@ -1414,7 +1418,7 @@ begin
     'profile', (select json_build_object('id', w.id, 'name', w.name, 'company_code', w.company_code, 'legal_name', w.legal_name,
         'tax_number', w.tax_number, 'address', w.address, 'phone', w.phone, 'email', w.email, 'country', w.country,
         'created_at', w.created_at, 'calls_paid_until', w.calls_paid_until, 'require_approval', w.require_approval,
-        'trial_days_left', greatest(0, 90 - extract(day from now() - w.created_at)::int), 'kind', w.kind,
+        'trial_days_left', greatest(0, public.trial_days() - extract(day from now() - w.created_at)::int), 'kind', w.kind,
         'status', w.status, 'closed_at', w.closed_at, 'closed_reason', w.closed_reason, 'last_active_at', w.last_active_at,
         'duplicate_of', w.duplicate_of, 'duplicate_of_name', (select d.name from workspaces d where d.id = w.duplicate_of),
         'removal_state', w.removal_state) from workspaces w where w.id = ws),
@@ -1618,11 +1622,11 @@ begin
   -- Riyeser Estimate: its 90-day trial starts on first use (company_modules_first_use below), not when the company
   -- joined. Until then it's a trial that hasn't started: the PC's own first-use trial counts.
   if m.module is null and mod = 'estimate' then
-    return json_build_object('status', 'trial', 'active', true, 'trial_ends', null, 'paid_until', null, 'days_left', 90,
+    return json_build_object('status', 'trial', 'active', true, 'trial_ends', null, 'paid_until', null, 'days_left', public.trial_days(),
                              'starts_on_first_use', true);
   end if;
   if m.module is null or m.status = 'trial' then
-    te := coalesce(m.trial_ends, joined + 90);
+    te := coalesce(m.trial_ends, joined + public.trial_days());
     act := te >= current_date; st := case when act then 'trial' else 'ended' end;
     left_days := case when act then te - current_date end;
   elsif m.status = 'active' then
@@ -1696,7 +1700,7 @@ create or replace function public.pricing_v2_link_trial() returns void
 begin
   if not exists (select 1 from public.riyeser_once where key = 'pricing_v2_link_trial') then
     insert into public.company_modules (workspace_id, module, status, trial_ends)
-      select w.id, 'calls', 'trial', current_date + 90 from public.workspaces w
+      select w.id, 'calls', 'trial', current_date + public.trial_days() from public.workspaces w
       where not (coalesce(w.calls_paid_until > now(), false)
                  or exists (select 1 from public.company_modules c where c.workspace_id = w.id and c.module = 'calls' and c.status = 'active'
                             and (c.paid_until is null or c.paid_until >= current_date)))
@@ -2002,7 +2006,7 @@ create or replace function public.published_prices() returns json
     'tills_included', (v.prices ->> 'tills_included')::int, 'extra_till', (v.prices ->> 'extra_till')::numeric,
     'extra_company', (v.prices ->> 'extra_company')::numeric,
     'founding', json_build_object('places', (v.prices ->> 'founding_places')::int, 'months', (v.prices ->> 'founding_months')::int),
-    'trial_days', 90, 'yearly_months_charged', 10)
+    'trial_days', public.trial_days(), 'yearly_months_charged', 10)
   from (select id, published_at, public.riyeser_price_defaults() || prices as prices from price_versions
         where status = 'published' order by published_at desc, id desc limit 1) v
 $$;
@@ -4008,7 +4012,7 @@ begin
       if st ->> 'status' not in ('trial', 'ended') or exists (select 1 from company_modules c where c.workspace_id = o.workspace_id and c.module = m and c.status <> 'trial') then
         raise exception '% isn''t on a free trial. Add free time to its paid period instead.', module_label(m); end if;
       base := greatest(coalesce((st ->> 'trial_ends')::date,
-                                case when (st ->> 'starts_on_first_use')::boolean then current_date + 90 end, current_date), current_date);
+                                case when (st ->> 'starts_on_first_use')::boolean then current_date + public.trial_days() end, current_date), current_date);
       newd := case when o.length_unit = 'months' then (base + make_interval(months => o.length_amount))::date else base + o.length_amount end;
       perform licence_set_module(o.workspace_id, m, 'trial', newd, null);
     else
@@ -4135,7 +4139,7 @@ begin
       (select count(*) from members m where m.workspace_id = w.id) as people,
       (select count(*) from devices d where d.workspace_id = w.id and public.pc_active(d)) as pcs,
       (select max(d.last_seen) from devices d where d.workspace_id = w.id) as last_seen,
-      w.calls_paid_until, greatest(0, 90 - extract(day from now() - w.created_at)::int) as trial_days_left,
+      w.calls_paid_until, greatest(0, public.trial_days() - extract(day from now() - w.created_at)::int) as trial_days_left,
       (select m.display_name from members m where m.workspace_id = w.id and m.role = 'owner' limit 1) as owner_name,
       (select u.email::text from members m join auth.users u on u.id = m.user_id where m.workspace_id = w.id and m.role = 'owner' limit 1) as owner_email
     from workspaces w
@@ -5453,9 +5457,9 @@ begin
       min(x.te) filter (where x.st = 'trial') as trial_end
     from base b cross join unnest(array['basic', 'plus', 'bookings', 'calls', 'payroll', 'pos', 'as_built']) mm(m)
     left join company_modules c on c.workspace_id = b.id and c.module = mm.m
-    cross join lateral (select coalesce(c.trial_ends, b.created_at::date + 90) as te,
+    cross join lateral (select coalesce(c.trial_ends, b.created_at::date + public.trial_days()) as te,
       case when b.status <> 'active' then 'closed'
-           when c.module is null or c.status = 'trial' then case when coalesce(c.trial_ends, b.created_at::date + 90) >= current_date then 'trial' else 'ended' end
+           when c.module is null or c.status = 'trial' then case when coalesce(c.trial_ends, b.created_at::date + public.trial_days()) >= current_date then 'trial' else 'ended' end
            when c.status = 'active' then case when c.paid_until is null or c.paid_until >= current_date then 'paid' else 'ended' end
            else case when c.paid_until >= current_date then 'cancelled' else 'ended' end end as st) x
     group by b.id
@@ -5549,17 +5553,17 @@ begin
         select w.id, w.name, w.company_code, min(z.te) as trial_ends, min(z.te) - current_date as days_left, array_agg(mm.m order by mm.m) as modules,
           (select m.display_name from members m where m.workspace_id = w.id and m.role = 'owner' limit 1) as owner_name
         from workspaces w cross join unnest(mods) mm(m) left join company_modules c on c.workspace_id = w.id and c.module = mm.m
-        cross join lateral (select coalesce(c.trial_ends, w.created_at::date + 90) as te) z
+        cross join lateral (select coalesce(c.trial_ends, w.created_at::date + public.trial_days()) as te) z
         where w.status = 'active' and (c.module is null or c.status = 'trial') and z.te between current_date and current_date + 30
         group by w.id, w.name, w.company_code limit 1000) x),
     'conversion', (select coalesce(json_agg(x order by x.module), '[]') from (
         select mm.m as module,
           count(*) filter (where c.paid_since >= current_date - 30) as paid_30,
           count(*) filter (where c.paid_since >= current_date - 30 or (coalesce(c.status, 'trial') = 'trial'
-            and coalesce(c.trial_ends, w.created_at::date + 90) between current_date - 30 and current_date - 1)) as ended_30,
+            and coalesce(c.trial_ends, w.created_at::date + public.trial_days()) between current_date - 30 and current_date - 1)) as ended_30,
           count(*) filter (where c.paid_since >= current_date - 90) as paid_90,
           count(*) filter (where c.paid_since >= current_date - 90 or (coalesce(c.status, 'trial') = 'trial'
-            and coalesce(c.trial_ends, w.created_at::date + 90) between current_date - 90 and current_date - 1)) as ended_90
+            and coalesce(c.trial_ends, w.created_at::date + public.trial_days()) between current_date - 90 and current_date - 1)) as ended_90
         from workspaces w cross join unnest(mods) mm(m) left join company_modules c on c.workspace_id = w.id and c.module = mm.m
         group by mm.m) x),
     -- money (estimate)
@@ -5646,7 +5650,7 @@ begin
         select w.id, w.name, w.company_code, min(z.te) - current_date as days_left, array_agg(mm.m order by mm.m) as modules
         from workspaces w cross join unnest(array['basic', 'plus', 'bookings', 'calls', 'payroll', 'pos', 'as_built']) mm(m)
         left join company_modules c on c.workspace_id = w.id and c.module = mm.m
-        cross join lateral (select coalesce(c.trial_ends, w.created_at::date + 90) as te) z
+        cross join lateral (select coalesce(c.trial_ends, w.created_at::date + public.trial_days()) as te) z
         where w.status = 'active' and (c.module is null or c.status = 'trial') and z.te between current_date and current_date + 3
           and not exists (select 1 from company_modules p where p.workspace_id = w.id and p.status = 'active' and (p.paid_until is null or p.paid_until >= current_date))
         group by w.id, w.name, w.company_code limit 50) x) end,
@@ -5739,7 +5743,7 @@ begin
     select w.id, min(z.te) as ends, bool_or(z.paid) as paid, array_agg(distinct mm.m) as modules
     from workspaces w cross join unnest(array['basic', 'plus', 'bookings', 'calls', 'payroll', 'pos', 'as_built']) mm(m)
     left join company_modules c on c.workspace_id = w.id and c.module = mm.m
-    cross join lateral (select case when c.status = 'active' then c.paid_until else coalesce(c.trial_ends, w.created_at::date + 90) end as te,
+    cross join lateral (select case when c.status = 'active' then c.paid_until else coalesce(c.trial_ends, w.created_at::date + public.trial_days()) end as te,
                                coalesce(c.status = 'active', false) as paid) z
     where w.status = 'active' and (c.module is null or c.status in ('trial', 'active')) and z.te between current_date and current_date + 7
     group by w.id
@@ -6725,7 +6729,7 @@ create or replace function public.billing_trial_end_before(ws uuid, mod text) re
   language sql stable security definer set search_path = public as $$
   select coalesce(
     (select (o.trial_ends_before ->> mod)::date from billing_orders o where o.workspace_id = ws and o.trial_ends_before ? mod order by o.created_at limit 1),
-    greatest((select created_at::date + 90 from workspaces where id = ws),
+    greatest((select created_at::date + public.trial_days() from workspaces where id = ws),
              (select min(o.starts_on) from billing_orders o where o.workspace_id = ws and mod = any (o.modules) and o.method = 'paypal' and o.paypal_env = 'sandbox')))
 $$;
 -- A program's state for paying (quotes, the first charge, what a payment extends): as module_state, except that while
@@ -9095,7 +9099,7 @@ create or replace function public.company_modules_first_use() returns trigger
 begin
   if coalesce(new.programs, '[]'::jsonb) @> '[{"id": "estimate"}]'::jsonb and public.estimate_first_use_business(new.workspace_id) then
     insert into company_modules (workspace_id, module, status, trial_ends)
-      values (new.workspace_id, 'estimate', 'trial', current_date + 90)
+      values (new.workspace_id, 'estimate', 'trial', current_date + public.trial_days())
       on conflict (workspace_id, module) do nothing;
   end if;
   return new;
@@ -9106,7 +9110,7 @@ create trigger company_modules_first_use after insert or update of programs on p
   for each row execute function public.company_modules_first_use();
 -- PCs that already have Riyeser Estimate: start their business's trial today (never shortens one already running)
 insert into public.company_modules (workspace_id, module, status, trial_ends)
-  select distinct d.workspace_id, 'estimate', 'trial', current_date + 90 from public.devices d
+  select distinct d.workspace_id, 'estimate', 'trial', current_date + public.trial_days() from public.devices d
   where coalesce(d.programs, '[]'::jsonb) @> '[{"id": "estimate"}]'::jsonb and public.estimate_first_use_business(d.workspace_id)
   on conflict (workspace_id, module) do nothing;
 
@@ -11584,7 +11588,7 @@ create or replace function public.hq_trial_pcs() returns json
 begin
   perform hq_need(array['licences.view']);
   return (select coalesce(json_agg(json_build_object('program', x.program, 'pcs', x.pcs, 'on_trial', x.on_trial, 'seen_30d', x.seen_30d) order by x.program), '[]')
-    from (select p.program, count(*) as pcs, count(*) filter (where p.trial_start + make_interval(days => 90 + p.extra_days) > now()) as on_trial,
+    from (select p.program, count(*) as pcs, count(*) filter (where p.trial_start + make_interval(days => public.trial_days() + p.extra_days) > now()) as on_trial,
             count(*) filter (where p.last_seen > now() - interval '30 days') as seen_30d from pc_trials p group by p.program) x);
 end $$;
 
@@ -11635,7 +11639,7 @@ begin
   perform hq_log('trial.extended', jsonb_build_object('ticket', t.ref, 'workspace_id', t.workspace_id, 'diagnostic', d.ref, 'program', r.program,
     'days', days, 'extra_days', r.extra_days, 'reason', left(trim(reason), 500), 'pc', left(pc, 8)));
   return json_build_object('program', r.program, 'trial_start', r.trial_start, 'extra_days', r.extra_days,
-    'trial_ends', r.trial_start + make_interval(days => 90 + r.extra_days));
+    'trial_ends', r.trial_start + make_interval(days => public.trial_days() + r.extra_days));
 end $$;
 revoke all on function public.hq_trial_pcs(), public.hq_ticket_trial(uuid), public.hq_trial_extend(uuid, text, int, text) from public, anon;
 grant execute on function public.hq_trial_pcs(), public.hq_ticket_trial(uuid), public.hq_trial_extend(uuid, text, int, text) to authenticated;
@@ -11697,7 +11701,7 @@ begin
     ending as (
       select w.id from w cross join unnest(array['basic', 'plus', 'bookings', 'calls', 'payroll', 'pos', 'as_built']) mm(m)
       left join company_modules c on c.workspace_id = w.id and c.module = mm.m
-      cross join lateral (select case when c.status = 'active' then c.paid_until else coalesce(c.trial_ends, w.created_at::date + 90) end as te) z
+      cross join lateral (select case when c.status = 'active' then c.paid_until else coalesce(c.trial_ends, w.created_at::date + public.trial_days()) end as te) z
       where w.status = 'active' and (c.module is null or c.status in ('trial', 'active')) and z.te between current_date and current_date + 7
       group by w.id),
     rec as (
@@ -11795,10 +11799,10 @@ begin
     'pcs_active_30d', (select count(*) from d where retired_at is null and last_seen > now() - interval '30 days'),
     'requests_waiting', (select count(*) from join_requests j join w on w.id = j.workspace_id where j.status = 'pending'),
     'calls_paid', (select count(*) from w where calls_paid_until > now()),
-    'calls_trial', (select count(*) from w where created_at > now() - interval '90 days' and coalesce(calls_paid_until, '-infinity') <= now()),
+    'calls_trial', (select count(*) from w where created_at > now() - make_interval(days => public.trial_days()) and coalesce(calls_paid_until, '-infinity') <= now()),
     'trials_ending', (select coalesce(json_agg(t order by t.days_left), '[]') from (
-        select w.id, w.name, w.company_code, 90 - extract(day from now() - w.created_at)::int as days_left from w
-        where w.created_at between now() - interval '90 days' and now() - interval '76 days' and coalesce(w.calls_paid_until, '-infinity') <= now()) t),
+        select w.id, w.name, w.company_code, public.trial_days() - extract(day from now() - w.created_at)::int as days_left from w
+        where w.created_at between now() - make_interval(days => public.trial_days()) and now() - make_interval(days => public.trial_days() - 14) and coalesce(w.calls_paid_until, '-infinity') <= now()) t),
     'versions', (select coalesce(json_agg(v order by v.pcs desc), '[]') from (
         select coalesce(app_version, 'unknown') as version, count(*) as pcs from d where last_seen > now() - interval '30 days' group by 1) v),
     'countries', (select coalesce(json_agg(c order by c.companies desc), '[]') from (
@@ -11833,7 +11837,7 @@ begin
         select w.id, w.name, w.company_code, min(z.te) - current_date as days_left, array_agg(mm.m order by mm.m) as modules
         from workspaces w cross join unnest(array['basic', 'plus', 'bookings', 'calls', 'payroll', 'pos', 'as_built']) mm(m)
         left join company_modules c on c.workspace_id = w.id and c.module = mm.m
-        cross join lateral (select coalesce(c.trial_ends, w.created_at::date + 90) as te) z
+        cross join lateral (select coalesce(c.trial_ends, w.created_at::date + public.trial_days()) as te) z
         where w.status = 'active' and (inc or w.account_kind = 'customer') and (c.module is null or c.status = 'trial') and z.te between current_date and current_date + 3
           and not exists (select 1 from company_modules p where p.workspace_id = w.id and p.status = 'active' and (p.paid_until is null or p.paid_until >= current_date))
         group by w.id, w.name, w.company_code limit 50) x) end,
@@ -13417,7 +13421,7 @@ begin
       if st ->> 'status' not in ('trial', 'ended') or exists (select 1 from company_modules c where c.workspace_id = o.workspace_id and c.module = m and c.status <> 'trial') then
         raise exception '% isn''t on a free trial. Add free time to its paid period instead.', module_label(m); end if;
       base := greatest(coalesce((st ->> 'trial_ends')::date,
-                                case when (st ->> 'starts_on_first_use')::boolean then current_date + 90 end, current_date), current_date);
+                                case when (st ->> 'starts_on_first_use')::boolean then current_date + public.trial_days() end, current_date), current_date);
       newd := case when o.length_unit = 'months' then (base + make_interval(months => o.length_amount))::date else base + o.length_amount end;
       perform licence_set_module(o.workspace_id, m, 'trial', newd, null);
     else
@@ -14488,16 +14492,16 @@ begin
   end if;
   select * into m from company_modules where workspace_id = ws and module = mod;
   if m.status = 'available' then
-    return json_build_object('status', 'available', 'active', false, 'trial_ends', null, 'paid_until', null, 'days_left', null, 'trial_days', 90);
+    return json_build_object('status', 'available', 'active', false, 'trial_ends', null, 'paid_until', null, 'days_left', null, 'trial_days', public.trial_days());
   end if;
   -- Riyeser Estimate shares its plan's trial; only businesses from before that (estimate_first_use_business) count it
   -- from first use, until Central reports it on one of their PCs.
   if m.module is null and mod = 'estimate' and public.estimate_first_use_business(ws) then
-    return json_build_object('status', 'trial', 'active', true, 'trial_ends', null, 'paid_until', null, 'days_left', 90,
+    return json_build_object('status', 'trial', 'active', true, 'trial_ends', null, 'paid_until', null, 'days_left', public.trial_days(),
                              'starts_on_first_use', true);
   end if;
   if m.module is null or m.status = 'trial' then
-    te := coalesce(m.trial_ends, joined + 90);
+    te := coalesce(m.trial_ends, joined + public.trial_days());
     act := te >= current_date; st := case when act then 'trial' else 'ended' end;
     left_days := case when act then te - current_date end;
   elsif m.status = 'active' then
@@ -14567,7 +14571,7 @@ begin
   -- a name to start with; the owner renames it under Account (no business details needed to start)
   r := create_company(left(you || '''s business', 60), you, jsonb_build_object('country', ctry, 'email', u.email, 'kind', 'business'));
   ws := (r ->> 'workspace_id')::uuid;
-  ends := u.email_confirmed_at::date + 90;
+  ends := u.email_confirmed_at::date + public.trial_days();
   foreach pl in array array['pro', 'business'] loop
     foreach mo in array riyeser_plan_mods(pl) loop
       insert into company_modules (workspace_id, module, status, trial_ends)
@@ -14587,7 +14591,7 @@ begin
     'Hi ' || split_part(you, ' ', 1) || E',\n\nYour Riyeser account is ready. ' ||
     case when cardinality(pls) > 0 then 'Your free trial of ' || array_to_string(array(select case x when 'pro' then 'Pro Tools' else 'Business Suite' end from unnest(pls) x), ' and ') ||
       ' runs until ' || to_char(ends, 'FMDD FMMonth YYYY') || '.'
-    else 'Choose what to try in your account: Business Suite and Pro Tools are each free for 90 days from when you start them.' end ||
+    else 'Choose what to try in your account: Business Suite and Pro Tools are each free for 30 days from when you start them.' end ||
     E' No payment is required during your free trial.\n\nYour account: https://riyeser.com/link/\n\n' ||
     E'Then install Riyeser Central on your Windows computer and sign in with this email. It installs your applications.\n\nhttps://riyeser.com/download/central.html\n\n' ||
     E'Riyeser never asks for your password by email.', ws, null, null);
@@ -14599,7 +14603,7 @@ end $$;
 -- start another.
 create or replace function public.start_plan_trial(ws uuid, pl text) returns json
   language plpgsql security definer set search_path = public as $$
-declare n int; ends date := current_date + 90;
+declare n int; ends date := current_date + public.trial_days();
 begin
   -- the owner, signed in (two-step sign-in isn't needed: a free trial charges nothing and changes nobody's access)
   if not exists (select 1 from members m join workspaces w on w.id = m.workspace_id where m.workspace_id = ws and m.user_id = auth.uid()
@@ -14794,7 +14798,7 @@ grant execute on function public.create_team(text, text) to authenticated;
 -- Start a plan's 90-day trial: the owner, once per plan for that business and once per plan for the person.
 create or replace function public.start_plan_trial(ws uuid, pl text) returns json
   language plpgsql security definer set search_path = public as $$
-declare n int; ends date := current_date + 90;
+declare n int; ends date := current_date + public.trial_days();
 begin
   if not exists (select 1 from members m join workspaces w on w.id = m.workspace_id where m.workspace_id = ws and m.user_id = auth.uid()
                  and m.role = 'owner' and w.status = 'active') then raise exception 'Only the business owner can start a free trial.'; end if;
@@ -17064,3 +17068,23 @@ grant execute on function public.link_invites_list(uuid), public.link_invite_new
   public.hq_link_request_decide(uuid, uuid, boolean, text, text, text) to authenticated;
 -- the new PC's door (signed out: the invite code; reviewed in security-test.sql)
 grant execute on function public.link_invite_send(text, uuid, text, text, text, text) to anon, authenticated;
+
+-- Trials to 30 days (owner, 9 Dec 2026), once: "cut to 30 now". Every trial that is running is 30 days from its start,
+-- including ones already part-way through, so anyone more than 30 days in has come to the end of it. A plan's trial ended
+-- on trial_ends = start + 90 (start_plan_trial, provision_signup, Estimate, pricing v2), so it now ends 60 days earlier.
+-- HQ extensions given before this are cut the same way. A PC's own trial (pc_trials) follows trial_days() by itself.
+-- Paid programs, paid_until and everything else are untouched. Re-running never cuts again (riyeser_once marker).
+create or replace function public.trial_30_days_once() returns void
+  language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  if exists (select 1 from public.riyeser_once where key = 'trial_30_days') then return; end if;
+  update public.company_modules set trial_ends = trial_ends - 60, updated_at = now()
+    where status = 'trial' and trial_ends is not null and trial_ends >= current_date;
+  get diagnostics n = row_count;
+  insert into public.audit_log (workspace_id, action, details)
+    values (null, 'trial.length', jsonb_build_object('from', 90, 'to', public.trial_days(), 'trials_cut', n));
+  insert into public.riyeser_once (key) values ('trial_30_days');
+end $$;
+revoke all on function public.trial_30_days_once() from public, anon, authenticated;
+select public.trial_30_days_once();
