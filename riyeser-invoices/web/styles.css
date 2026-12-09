@@ -293,6 +293,7 @@ table.list th.num { text-align: right; }
 .sheet-title { color: var(--ink); padding: 0 8px 6px; }
 .sheet-item { display: flex; align-items: center; gap: 12px; padding: 13px 8px; border-top: 1px solid #eef1f5; color: var(--ink); font-weight: 500; }
 .sheet-item:hover { text-decoration: none; background: #f5f8ff; }
+button.sheet-item { width: 100%; background: none; border: 0; border-top: 1px solid #eef1f5; font: inherit; font-weight: 500; text-align: left; cursor: pointer; }
 @media (max-width: 760px) {
   body { font-size: 15px; }
   .phone .card-head { flex-wrap: wrap; }
