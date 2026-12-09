@@ -1,5 +1,5 @@
 // Riyeser Control centre (phase 1): one layout for the business's owner and admins, in Riyeser Central and on
-// riyeser.com/link. This file is the same in both places (desktop/src/renderer and website/team; a test checks it).
+// riyeser.com/link (website/team). The Windows copy in Riyeser Central was deleted with Central (owner, 9 Dec 2026).
 //
 // It only draws. Each host (central.js, team.js) gives it a plain "model" of what it could read just now and handles
 // the actions; nothing here talks to a server. Parts of the model that are null couldn't be read (no internet, or

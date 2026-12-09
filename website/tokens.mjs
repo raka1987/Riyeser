@@ -1,7 +1,5 @@
 // Writes the shared design tokens (tokens.json) for each kind of app, and checks their contrast (WCAG 2: 4.5:1 for text).
 //   assets/tokens.css                  --r-<name> (light) and --r-dark-<name>; apps map their own variables to these
-//   ../desktop/src/renderer/tokens.css the same, for Riyeser Central, Link, Documents and PDF (Electron)
-//   tools/assets/css/tokens.css        the same, the Free Tools' own copy (they stay independent of the main site)
 //   tokens.py                          TOKENS = {'light': {...}, 'dark': {...}} for the Python programs (copy into each app)
 // node website/tokens.mjs [--check]   (--check: only the contrast check; exits 1 if a pair fails)
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -27,7 +25,5 @@ ${vars(Object.fromEntries(Object.entries(T.shadow).map(([k, v]) => [`shadow-${k}
 }
 `;
 writeFileSync(`${here}assets/tokens.css`, css);
-writeFileSync(`${here}../desktop/src/renderer/tokens.css`, css);
-writeFileSync(`${here}tools/assets/css/tokens.css`, css);   // the Free Tools stay independent: their own copy
 writeFileSync(`${here}tokens.py`, `# Riyeser shared design tokens (Phase 5). Made by website/tokens.mjs from website/tokens.json: don't edit by hand.\n# The Python programs copy this file and read colours from it (their own framework; no website CSS).\nTOKENS = ${JSON.stringify({ light: T.light, dark: T.dark, size: T.size }, null, 1).replace(/true/g, 'True').replace(/false/g, 'False')}\n`);
 console.log('tokens written; contrast OK');

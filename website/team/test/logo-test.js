@@ -6,7 +6,7 @@ const root = path.join(__dirname, '..', '..', '..');
 const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
 const [sw, word] = [...read('website/assets/logo-wordmark.svg').matchAll(/ d="([^"]+)"/g)].map((m) => m[1]);
 let failed = 0; const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (!ok) failed++; };
-const copies = ['website/hq/hq.js', 'website/team/team.js', 'website/book/book.js', 'desktop/src/renderer/company.js', 'desktop/src/renderer/central.html', 'website/hq/hq-v2.js'];
+const copies = ['website/hq/hq.js', 'website/team/team.js', 'website/hq/hq-v2.js'];
 for (const f of copies) {
   if (!fs.existsSync(path.join(root, f))) { check(false, `${f} exists`); continue; }
   const s = read(f);

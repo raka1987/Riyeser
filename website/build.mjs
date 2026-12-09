@@ -7,10 +7,7 @@
 // somewhere. The previous full build is in git history (website/build.mjs before this change).
 //
 // Kept, because customers and the apps use them behind the scenes:
-//   /book/ and 404.html   businesses' online booking pages (riyeser.com/book/<address>)
-//   /widget/book.js       the booking widget other websites load
 //   /status/              the public service status page
-//   /sign/                the signing page for documents sent from PDF Plus
 //   versions.json         program versions in the newest release
 //   assets/catalogue.json the product list HQ reads (empty for now)
 //   /link/, /team/, /hq/  added by build-combined.mjs, unchanged
@@ -63,48 +60,8 @@ function withCsp(html) {
   return html.replace('<meta charset="utf-8">', `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}">`);
 }
 
-const API_BASE = `${SUPABASE_ORIGIN || 'https://goaugynxeatzqzifpoes.supabase.co'}/functions/v1/api`;
-// The booking widget (riyeser.com/widget/book.js): websites load it from here; it calls the API above.
-mkdirSync(join(OUT, 'widget'), { recursive: true });
-writeFileSync(join(OUT, 'widget', 'book.js'), readFileSync(join(ROOT, 'widget', 'book.js'), 'utf8').replace("'__RIYESER_API__'", JSON.stringify(API_BASE)));
-
-// ---------- the hosted booking page: riyeser.com/book/<address> (website/book) ----------
-// riyeser.com is static (GitHub Pages behind Cloudflare), so there's no page per business: /book/index.html reads
-// the address from the URL. A clean riyeser.com/book/harbour-hair isn't a file, so the host answers it with 404.html,
-// which is the same page (it shows "That page isn't here" for any other missing address). /book/?b=harbour-hair works
-// on any host too. The page talks only to the API (connect-src) and shows only the business's logo (img-src data:).
-mkdirSync(join(OUT, 'book'), { recursive: true });
-// …and Riyeser Bookings' own engine: the REST API with the public (publishable) key from team/config.js
 const PUB_KEY = (() => { try { return (/supabaseKey:\s*"([^"]+)"/.exec(readFileSync(join(ROOT, 'team', 'config.js'), 'utf8')) || [])[1] || ''; } catch { return ''; } })();
-const bookJs = readFileSync(join(ROOT, 'book', 'book.js'), 'utf8').replace("'__RIYESER_API__'", JSON.stringify(API_BASE))
-  .replace("'__RIYESER_REST__'", JSON.stringify(SUPABASE_ORIGIN ? `${SUPABASE_ORIGIN}/rest/v1` : '__RIYESER_REST__')).replace("'__RIYESER_ANON__'", JSON.stringify(PUB_KEY || '__RIYESER_ANON__'));
-const bookCss = readFileSync(join(ROOT, 'book', 'book.css'), 'utf8');
-writeFileSync(join(OUT, 'book', 'book.js'), bookJs);
-writeFileSync(join(OUT, 'book', 'book.css'), bookCss);
 const stamp8 = (t) => createHash('sha256').update(t).digest('hex').slice(0, 8);
-const bookShell = (title) => withCsp(`<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="light dark">
-<meta name="referrer" content="no-referrer">
-<meta name="robots" content="noindex">
-<title>${title}</title>
-<meta name="description" content="Book online with a Riyeser business: choose a service and an available appointment time.">
-<meta property="og:title" content="Book online">
-<meta property="og:description" content="Choose a service and an available appointment time. No account needed.">
-${iconLinks(BASE)}
-<link rel="stylesheet" href="${BASE}assets/tokens.css"><link rel="stylesheet" href="${BASE}book/book.css?v=${stamp8(bookCss)}">
-</head>
-<body data-base="${BASE}">
-<div class="wrap" id="app"><p class="foot">Loading…</p></div>
-<div id="live" class="sr" aria-live="polite"></div>
-<script src="${BASE}book/book.js?v=${stamp8(bookJs)}" defer></script>
-</body>
-</html>
-`);
-writeFileSync(join(OUT, 'book', 'index.html'), bookShell('Book online · Riyeser'));
 
 // ---------- the public status page: riyeser.com/status/ (website/status; P3-011) ----------
 // Reads public_status() with the public key: only incidents Riyeser HQ marked public, their public title and updates.
@@ -129,40 +86,6 @@ ${iconLinks(BASE)}
 <body>
 <main class="wrap" id="app"><p class="muted">Checking…</p></main>
 <script src="${BASE}status/status.js?v=${stamp8(statusJs)}" defer></script>
-</body>
-</html>
-`));
-
-// ---------- the signing page: riyeser.com/sign/?t=<link> (website/sign) ----------
-// For people asked to sign a PDF from Riyeser PDF Plus ("Ask someone to sign"). Their emailed link is the key; the page talks
-// only to Riyeser's "sign" Edge Function (connect-src), draws the PDF with pdf.js (the same copy As Built uses) and
-// keeps nothing in the browser. Not for search engines: noindex here and Disallow: /sign/ in robots.txt.
-mkdirSync(join(OUT, 'sign', 'vendor'), { recursive: true });
-const SIGN_API = `${SUPABASE_ORIGIN || 'https://goaugynxeatzqzifpoes.supabase.co'}/functions/v1/sign`;
-const signJs = readFileSync(join(ROOT, 'sign', 'sign.js'), 'utf8').replace("'__RIYESER_SIGN__'", JSON.stringify(SIGN_API));
-const signCss = readFileSync(join(ROOT, 'sign', 'sign.css'), 'utf8');
-writeFileSync(join(OUT, 'sign', 'sign.js'), signJs);
-writeFileSync(join(OUT, 'sign', 'sign.css'), signCss);
-for (const f of ['pdf.min.mjs', 'pdf.worker.min.mjs']) cpSync(join(ROOT, 'services', 'vendor', f), join(OUT, 'sign', 'vendor', f));
-writeFileSync(join(OUT, 'sign', 'index.html'), withCsp(`<!doctype html>
-<html lang="en-AU">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="light dark">
-<meta name="referrer" content="no-referrer">
-<meta name="robots" content="noindex, nofollow">
-<title>Sign a document · Riyeser</title>
-<meta name="description" content="Read and sign a document someone sent you with Riyeser PDF Plus: an electronic signature with an audit trail.">
-${iconLinks(BASE)}
-<link rel="stylesheet" href="${BASE}assets/tokens.css"><link rel="stylesheet" href="${BASE}sign/sign.css?v=${stamp8(signCss)}">
-</head>
-<body>
-<a class="skip" href="#main">Skip to the document</a>
-<header class="top"><a class="brand" href="${BASE}"><picture><source srcset="${BASE}assets/logo-wordmark-light.svg" media="(prefers-color-scheme: dark)"><img src="${BASE}assets/logo-wordmark.svg" alt="Riyeser" width="96" height="30"></picture></a><span class="tagline">Electronic signature with an audit trail</span></header>
-<div class="wrap" id="app"><main id="main" class="loading" tabindex="-1">Loading…</main></div>
-<footer class="foot">Powered by <a href="${BASE}">Riyeser</a> · sent with Riyeser PDF Plus<span id="live" class="sr" aria-live="polite"></span></footer>
-<script type="module" src="${BASE}sign/sign.js?v=${stamp8(signJs)}"></script>
 </body>
 </html>
 `));
@@ -314,6 +237,10 @@ page({ path: 'pricing.html', active: 'pricing', title: 'Pricing — Riyeser', de
   <p class="fine" style="text-align:center;margin-top:24px">Prices in US dollars a month: Invoices per business, POS per terminal. Use one or both. More products are on the way.</p></div></section>
   <section class="sec soft"><div class="wrap"><div class="shead"><h2>Questions</h2></div>${faqHtml()}</div></section>${band(up)}` });
 
+// Missing pages: a plain "not here" page. Served at any address, so its links start from the site's root (<base>).
+page({ path: '404.html', title: 'Page not found — Riyeser', description: 'That page isn\'t here.',
+  body: () => `<section class="hero"><div class="wrap"><h1>That page isn't here</h1><p class="lead">It may have moved while Riyeser is rebuilt.</p><p><a class="btn p" href="./">Go to the home page</a></p></div></section>` });
+PAGES[PAGES.length - 1][1] = PAGES[PAGES.length - 1][1].replace('<meta charset="utf-8">', `<meta charset="utf-8"><base href="${BASE}">`).replace('<link rel="canonical"', '<meta name="robots" content="noindex"><link rel="canonical"');
 page({ path: 'terms.html', title: 'Terms of use — Riyeser', description: 'The terms of use for Riyeser.',
   body: () => `<div class="terms">${readFileSync(join(ROOT, 'content', 'terms.html'), 'utf8')}</div>` });
 
@@ -331,12 +258,10 @@ for (const path of OLD) {
 cpSync(join(ROOT, 'assets'), join(OUT, 'assets'), { recursive: true });
 if (!SUBFOLDER) cpSync(join(ROOT, 'assets', 'favicon.ico'), join(OUT, 'favicon.ico'));
 if (!SUBFOLDER) writeFileSync(join(OUT, 'CNAME'), 'riyeser.com\n');
-if (!SUBFOLDER) writeFileSync(join(OUT, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /hq/\nDisallow: /team/\nDisallow: /sign/\nSitemap: ${SITE}/sitemap.xml\n`);
+if (!SUBFOLDER) writeFileSync(join(OUT, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /hq/\nDisallow: /team/\nSitemap: ${SITE}/sitemap.xml\n`);
 const urls = ['', ...available().map((p) => `products/${p.id}.html`), 'pricing.html', 'terms.html', 'status/'];
 const LASTMOD = new Date().toISOString().slice(0, 10);
 writeFileSync(join(OUT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${SITE}/${u}</loc><lastmod>${LASTMOD}</lastmod></url>`).join('\n')}\n</urlset>\n`);
-// Missing pages: the booking page's shell (shows a business's booking page for /book/<address>, "That page isn't here" otherwise).
-writeFileSync(join(OUT, '404.html'), bookShell('Riyeser'));
 // versions.json: program versions in the newest release (kept for anything that reads it).
 writeFileSync(join(OUT, 'versions.json'), JSON.stringify({ release: CHECKED.release, checked: CHECKED.date,
   programs: Object.fromEntries(Object.entries(FACTS).filter(([, f]) => f && f.version).map(([id, f]) => [id, f.version])) }, null, 2) + '\n');
