@@ -54,11 +54,11 @@ def test_registry_shim_and_iso_dates(reg):
 def test_reinstall_keeps_the_trial(reg):
     central_started()
     st = L.status(now=T0 + timedelta(days=10), product="basic")
-    assert st["mode"] == "trial" and st["days_left"] == 80
+    assert st["mode"] == "trial" and st["days_left"] == 20
     assert reg.data["suite"] == iso(T0.timestamp())
     # uninstall + reinstall: the program's own folder goes; licence.json and the registry stay
     shutil.rmtree(os.environ["RIYESER_HOME"], ignore_errors=True)
-    assert L.status(now=T0 + timedelta(days=30), product="basic")["days_left"] == 60
+    assert L.status(now=T0 + timedelta(days=20), product="basic")["days_left"] == 10
 
 
 def test_deleted_appdata_the_registry_brings_it_back(reg):
@@ -73,22 +73,22 @@ def test_deleted_appdata_the_registry_brings_it_back(reg):
 def test_new_windows_user_same_pc_gets_the_online_date_from_central(reg):
     # Riyeser Central (desktop/src/core/trial-guard.js) fetched the PC record with the machine-level PC code and kept it
     # in this Windows user's registry: Accounting adopts the earliest
-    reg.data.update({"suite.Online": iso(T0.timestamp()), "OnlineCheckedAt": iso((T0 + timedelta(days=40)).timestamp()), "suite.OnlineExtra": "0"})
-    central_started(T0 + timedelta(days=40))   # this Windows user's own (later) start
-    st = L.status(now=T0 + timedelta(days=40), product="basic")
-    assert st["days_left"] == 50
+    reg.data.update({"suite.Online": iso(T0.timestamp()), "OnlineCheckedAt": iso((T0 + timedelta(days=20)).timestamp()), "suite.OnlineExtra": "0"})
+    central_started(T0 + timedelta(days=20))   # this Windows user's own (later) start
+    st = L.status(now=T0 + timedelta(days=20), product="basic")
+    assert st["days_left"] == 10
 
 
 def test_goodwill_extension_from_riyeser_online(reg):
     central_started()
     reg.data.update({"suite.Online": iso(T0.timestamp()), "OnlineCheckedAt": iso(T0.timestamp()), "suite.OnlineExtra": "14"})
-    st = L.status(now=T0 + timedelta(days=95), product="basic")
+    st = L.status(now=T0 + timedelta(days=35), product="basic")
     assert st["mode"] == "trial" and st["days_left"] == 9
 
 
 def test_clock_rolled_back_gives_no_days(reg):
     central_started()
-    L.status(now=T0 + timedelta(days=80), product="basic")
+    L.status(now=T0 + timedelta(days=20), product="basic")
     wipe_appdata()   # even with the markers gone, the registry has the latest time seen
     central_started()
     st = L.status(now=T0 + timedelta(days=5), product="basic")
@@ -176,7 +176,7 @@ def test_estimate_first_use_trial_per_program(reg, tmp_path):
     G.sync_company(con, rdir(), now=T0)
     con.close()
     assert reg.data["estimate.CompanyFile"] == iso((T0 - timedelta(days=10)).timestamp())
-    assert L.first_use_status("estimate", T0)["days_left"] == 80
+    assert L.first_use_status("estimate", T0)["days_left"] == 20
 
 
 def test_a_paid_licence_and_a_signed_in_business_are_unaffected(reg, tmp_path):

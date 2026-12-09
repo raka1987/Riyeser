@@ -1,4 +1,4 @@
-"""Riyeser POS as its own app: the till on its own, Accounting without the till, and the 90-day free trial."""
+"""Riyeser POS as its own app: the till on its own, Accounting without the till, and the 30-day free trial."""
 import json
 from datetime import datetime, timezone
 
@@ -90,29 +90,29 @@ def _trial(tmp_path, days_ago, licensed=False):
     f.write_text(json.dumps(d))
 
 
-def test_pos_is_free_for_90_days_then_a_licence(tmp_path, monkeypatch):
+def test_pos_is_free_for_30_days_then_a_licence(tmp_path, monkeypatch):
     app, c, item = make(tmp_path, monkeypatch, "pos")
     _trial(tmp_path, 10)
     assert sell(c, item).get_json()["ok"]
     page = c.get("/pos/").get_data(as_text=True)
     assert "left in your free trial" not in page and "trial has ended" not in page   # no nagging early on
-    _trial(tmp_path, 80)                               # last two weeks: a reminder on the till
-    assert "10 days left in your free trial" in c.get("/pos/").get_data(as_text=True)
+    _trial(tmp_path, 25)                               # last week: a reminder on the till
+    assert "5 days left in your free trial" in c.get("/pos/").get_data(as_text=True)
     assert sell(c, item).get_json()["ok"]
-    _trial(tmp_path, 91)                               # trial over, no licence: new sales stop
+    _trial(tmp_path, 31)                               # trial over, no licence: new sales stop
     r = sell(c, item)
-    assert r.status_code == 402 and "90-day free trial has ended" in r.get_json()["error"]
+    assert r.status_code == 402 and "30-day free trial has ended" in r.get_json()["error"]
     page = c.get("/pos/").get_data(as_text=True)
     assert "free trial has ended" in page and "Nothing has been deleted" in page
     assert c.get("/pos/sales").status_code == 200   # past sales stay viewable
     with app.app_context():
         assert get_db().execute("SELECT COUNT(*) FROM pos_sales").fetchone()[0] == 2
-    _trial(tmp_path, 91, licensed=True)                # a licence from Riyeser Central: selling again
+    _trial(tmp_path, 31, licensed=True)                # a licence from Riyeser Central: selling again
     assert sell(c, item).get_json()["ok"]
     assert "free trial" not in c.get("/pos/").get_data(as_text=True).lower()
 
 
-def test_accounting_basics_is_free_for_90_days(tmp_path, monkeypatch):
+def test_accounting_basics_is_free_for_30_days(tmp_path, monkeypatch):
     app, c, item = make(tmp_path, monkeypatch, "basics")
     with app.app_context():
         cust = get_db().execute("INSERT INTO contacts (kind, name) VALUES ('customer','Jo')").lastrowid
@@ -124,12 +124,12 @@ def test_accounting_basics_is_free_for_90_days(tmp_path, monkeypatch):
                                          "line_price": "4", "line_discount": "", "line_account": "", "line_tax": "",
                                          "line_job": ""}, follow_redirects=True)
 
-    _trial(tmp_path, 30)
+    _trial(tmp_path, 10)
     assert "saved" in invoice().get_data(as_text=True)
-    assert "Free trial · 60 days left" in c.get("/").get_data(as_text=True)
+    assert "Free trial · 20 days left" in c.get("/").get_data(as_text=True)
     _trial(tmp_path, 95)
     page = invoice().get_data(as_text=True)
-    assert "90-day free trial has ended" in page
+    assert "30-day free trial has ended" in page
     assert "saved" in invoice("quote").get_data(as_text=True)       # quotes are still allowed
     with app.app_context():
         n = get_db().execute("SELECT COUNT(*) FROM documents WHERE side='sale' AND status!='quote'").fetchone()[0]

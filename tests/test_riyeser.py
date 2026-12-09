@@ -467,9 +467,9 @@ def test_licence_status_from_central_file(tmp_path):
     f = tmp_path / "licence.json"
     now = datetime(2026, 5, 1, tzinfo=timezone.utc)
     assert status(now, str(f))["mode"] == "unknown"  # no Riyeser Central yet: show nothing
-    f.write_text(json.dumps({"trialStart": (now - timedelta(days=80)).isoformat()}))
+    f.write_text(json.dumps({"trialStart": (now - timedelta(days=20)).isoformat()}))
     assert status(now, str(f)) == {"mode": "trial", "days_left": 10, "buy_url": "https://riyeser.com/pricing.html"}
-    f.write_text(json.dumps({"trialStart": (now - timedelta(days=95)).isoformat()}))
+    f.write_text(json.dumps({"trialStart": (now - timedelta(days=35)).isoformat()}))
     assert status(now, str(f))["mode"] == "expired"
     f.write_text(json.dumps({"trialStart": (now - timedelta(days=95)).isoformat(), "key": "K",
                              "licence": {"status": "active", "plan": "Riyeser · 5 users", "checkedAt": (now - timedelta(days=3)).isoformat()}}))

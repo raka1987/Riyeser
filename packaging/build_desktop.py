@@ -1,12 +1,12 @@
 """Build a Riyeser Accounting desktop app for the current OS.
 
     pip install . pyinstaller
-    python packaging/build_desktop.py --edition basics   # Riyeser Accounting Basics (90 days free)
+    python packaging/build_desktop.py --edition basics   # Riyeser Accounting Basics (30 days free)
     python packaging/build_desktop.py --edition plus     # Riyeser Accounting Plus (licence)
-    python packaging/build_desktop.py --edition pos      # Riyeser POS (90 days free, then a licence)
+    python packaging/build_desktop.py --edition pos      # Riyeser POS (30 days free, then a licence)
     python packaging/build_desktop.py --edition invoices # Riyeser Invoices (free forever)
-    python packaging/build_desktop.py --edition bookings # Riyeser Bookings (90 days free, then a licence)
-    python packaging/build_desktop.py --edition estimate # Riyeser Estimate (shares the Pro Tools 90-day trial)
+    python packaging/build_desktop.py --edition bookings # Riyeser Bookings (30 days free, then a licence)
+    python packaging/build_desktop.py --edition estimate # Riyeser Estimate (shares the Pro Tools 30-day trial)
 
 Six separate apps from one code base: the edition is baked into the build (riyeser/_built_edition.py), with its own
 name, icon and colours. Output: dist/Riyeser Accounting Basics.exe / dist/Riyeser Accounting Plus.exe (Windows),

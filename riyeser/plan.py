@@ -1,7 +1,7 @@
-"""Free for 90 days, then a subscription.
+"""Free for 30 days, then a subscription.
 
 Riyeser pricing (riyeser.com/pricing.html): every paid program — Riyeser Accounting Basics, Accounting Plus, Riyeser POS,
-Payroll, As Built and Estimate — is free for 90 days with no card, then one price per business per month in US dollars, with 3 users
+Payroll, As Built and Estimate — is free for 30 days with no card, then one price per business per month in US dollars, with 3 users
 included (Basics US$25, Plus US$39, POS US$29, Bookings US$25, Payroll US$25, Estimate US$20; see PRICE_USD in riyeser/db.py).
 The trial and the licence are kept by Riyeser Central in licence.json (see riyeser/licence.py).
 
@@ -12,7 +12,7 @@ This is the one place that decides it, so a billing backend can take over `subsc
 """
 from .licence import TRIAL_DAYS
 
-WARN_DAYS = 14      # remind people in the last two weeks of the trial
+WARN_DAYS = 7       # remind people in the last week of the trial
 WHAT = {"pos": ("sale", "sales"), "basic": ("invoice", "invoices"), "bookings": ("booking", "bookings"),
         "estimate": ("estimate", "estimates")}
 

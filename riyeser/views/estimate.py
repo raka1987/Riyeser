@@ -5,7 +5,7 @@
 
 Every step saves as you go and you can jump back to any step. Measurements are saved one at a time (JSON from the
 measuring screen, or a plain form when typing sizes), so nothing is lost if the phone goes to sleep on site.
-After the 90-day trial without Estimate on the plan, everything is read-only (riyeser/measure/licence.py).
+After the 30-day trial without Estimate on the plan, everything is read-only (riyeser/measure/licence.py).
 """
 import base64
 import csv
@@ -132,7 +132,7 @@ def _api_error(msg, code=400):
 
 @bp.before_request
 def _licence():
-    """Using Riyeser Estimate starts its 90-day trial on this PC. After it (without Estimate on the plan): read-only."""
+    """Using Riyeser Estimate starts its 30-day trial on this PC. After it (without Estimate on the plan): read-only."""
     if not g.get("user"):
         return None
     st = _safe(ML.touch) or {}

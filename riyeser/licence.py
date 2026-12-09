@@ -2,9 +2,9 @@
 
 %APPDATA%\\Riyeser\\licence.json on Windows (~/.config/Riyeser/licence.json elsewhere).
 Accounting only READS it to show where the free trial or licence stands; licences are entered in Riyeser Central.
-Same rules as Central (desktop/src/core/licence.js): a 90-day trial, and a licence checked online stays valid
+Same rules as Central (desktop/src/core/licence.js): a 30-day trial, and a licence checked online stays valid
 for 30 days offline. When the PC is linked to an online company, Central also saves the company's licence from
-Riyeser online under "online": then each paid program (module) is unlocked on its own (status(product=...)). Every paid program is free for those 90 days, then needs a licence (riyeser/plan.py); once the trial ends without one, companies open in
+Riyeser online under "online": then each paid program (module) is unlocked on its own (status(product=...)). Every paid program is free for those 30 days, then needs a licence (riyeser/plan.py); once the trial ends without one, companies open in
 Basic (their Enterprise records stay, and come back with a licence). Nothing here deletes anything.
 Once licences are signed (a public key built in), only a licence Riyeser signed for this business and this PC counts:
 riyeser/signed_licence.py checks it, and keeps the trial's first-run date in a second, hidden place.
@@ -13,7 +13,8 @@ import json
 import os
 from datetime import datetime, timezone
 
-TRIAL_DAYS = 90
+from .signed_licence import TRIAL_DAYS  # one place for the trial's length (30 days)
+
 OFFLINE_GRACE_DAYS = 30
 BUY_URL = "https://riyeser.com/pricing.html"
 EXTRA_COMPANY_PRICE = 10  # US dollars a month for each company after the first
@@ -37,7 +38,7 @@ STALE_MESSAGE = ("Riyeser couldn't check your licence for 30 days: connect to th
 # Riyeser Invoices is free, so it has no module.
 MODULES = {"basic": "basic", "enterprise": "plus", "plus": "plus", "pos": "pos", "bookings": "bookings",
            "estimate": "estimate"}
-# Programs whose 90-day trial starts the first time they're used on this PC (not when Riyeser Central first ran),
+# Programs whose 30-day trial starts the first time they're used on this PC (not when Riyeser Central first ran),
 # so a business that has had Accounting for a year still gets its full Riyeser Estimate trial. Riyeser online
 # starts the same trial when Central first reports the program on one of the business's PCs (team-chat.sql).
 FIRST_USE_MODULES = {"estimate"}
@@ -130,7 +131,7 @@ def status(now=None, path=None, product=_AUTO):
     When Riyeser Central has fetched the company's licence from Riyeser online (licence.json "online"), that decides,
     module by module; it stays good for 30 days without the internet. Once licences are signed (a public key is
     built into this app), only a licence Riyeser signed for this business and this PC counts (signed_licence.py):
-    an edited, copied or expired one counts as none. Without it, the local 90-day trial decides.
+    an edited, copied or expired one counts as none. Without it, the local 30-day trial decides.
     """
     from . import signed_licence as S
     now = now or datetime.now(timezone.utc)
@@ -213,9 +214,9 @@ def _first_use_dirs(riyeser_dir=None):
 
 
 def first_use_status(module, now=None, riyeser_dir=None):
-    """{'mode': 'trial'|'expired', 'days_left', 'started'}: 90 days from this program's first use on this PC.
+    """{'mode': 'trial'|'expired', 'days_left', 'started'}: 30 days from this program's first use on this PC.
     Kept in two places (this program's own folder and the Riyeser folder): the earliest start and the latest time seen
-    count, so deleting one file or putting the clock back gives no days back. Not started yet: 90 days left."""
+    count, so deleting one file or putting the clock back gives no days back. Not started yet: 30 days left."""
     import math
     from . import trial_guard as G
     now = now or datetime.now(timezone.utc)

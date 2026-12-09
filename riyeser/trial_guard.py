@@ -1,4 +1,4 @@
-"""Trial guard: the 90-day free trial keeps its start date when Riyeser is reinstalled or its data folders are wiped.
+"""Trial guard: the 30-day free trial keeps its start date when Riyeser is reinstalled or its data folders are wiped.
 
 The trial's start is the EARLIEST valid date found in any of these (per program: "suite" is the trial every Riyeser
 program shares, "estimate" is Riyeser Estimate's own first-use trial):

@@ -1,4 +1,4 @@
-"""The "estimate" licence module: Riyeser Estimate is free for 90 days from its first use, then needs to be on the
+"""The "estimate" licence module: Riyeser Estimate is free for 30 days from its first use, then needs to be on the
 business's Riyeser plan (US$20 a month, 3 users included). After the trial without it, everything
 is read-only: estimates, measurements, plans and quotes stay to view, print and send; nothing new is measured or
 priced. Nothing is ever deleted."""
@@ -14,7 +14,7 @@ def status(now=None):
 
 
 def touch(now=None):
-    """Riyeser Estimate is being used: start its 90-day trial on this PC (once)."""
+    """Riyeser Estimate is being used: start its 30-day trial on this PC (once)."""
     st = status(now)
     if st.get("mode") == "trial" and "started" in st:   # this PC's first-use trial (started or not): note the use
         L.start_first_use(MODULE, now)
@@ -45,5 +45,5 @@ def pill(now=None):
     if st.get("mode") == "expired":
         return {"text": "Free trial ended · read-only", "cls": "end", "title": message()}
     left = int(st.get("days_left") or L.TRIAL_DAYS)
-    return {"text": f"Free trial · {left} day{'' if left == 1 else 's'} left", "cls": "soon" if left <= 14 else "",
+    return {"text": f"Free trial · {left} day{'' if left == 1 else 's'} left", "cls": "soon" if left <= P.WARN_DAYS else "",
             "title": f"{NAME} is free for {L.TRIAL_DAYS} days from when you first use it, then {P.PRICES[MODULE]}."}

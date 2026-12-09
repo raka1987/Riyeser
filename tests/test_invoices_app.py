@@ -41,7 +41,7 @@ def test_invoices_app_shows_only_invoicing(tmp_path, monkeypatch):
 def test_invoices_app_is_free_forever(tmp_path, monkeypatch):
     app, c, item = make(tmp_path, monkeypatch, "invoices")
     cust = _cust(app)
-    _trial(tmp_path, 400)                       # long after the 90-day trial, with no licence
+    _trial(tmp_path, 400)                       # long after the 30-day trial, with no licence
     assert "saved" in _invoice(c, cust, item).get_data(as_text=True)
     assert "trial has ended" not in c.get("/sale/list").get_data(as_text=True)
     with app.app_context():
