@@ -703,18 +703,19 @@
         allowed: true, published: { services: 6, open_times: 64, availability_at: ago(9) }, bookings_7d: st.page && st.page.enabled ? 3 : 0 }; }
     })();
     const demoAcc = {}; const demoInv = [{ id: 'i-1', code: 'JOIN-T8VA-2QHK', display_name: 'Ana Kioa', job_role: 'staff', make_admin: false, programs: ['pos'], created_at: ago(30), expires_at: new Date(Date.now() + 6.9 * 864e5).toISOString() }];
-    // Users per plan, counted the way Riyeser's server does (5 each; the owner counts; one Bookkeeper free; waiting invitations held)
-    const planOfProg = (x) => (['accounting-basics', 'estimate', 'asbuilt'].includes(x) ? 'pro' : ['accounting', 'pos', 'bookings', 'payroll', 'link'].includes(x) ? 'business' : '');
+    // Users, counted the way Riyeser's server does (check_seats): Invoices 3, the old plans 5 each; POS cashiers are unlimited
+    // (no user); the owner counts; one Bookkeeper free; waiting invitations held
+    const planOfProg = (x) => (x === 'invoices' ? 'invoices' : ['accounting-basics', 'estimate', 'asbuilt'].includes(x) ? 'pro' : ['accounting', 'bookings', 'payroll', 'link'].includes(x) ? 'business' : '');
     const demoSeats = () => {
       const open = demoInv.filter((c) => !c.used_at && !c.cancelled_at && new Date(c.expires_at).getTime() > Date.now());
       const holders = ppl.map((q) => ({ kind: 'member', id: q[0], role: q[2], job: q[4], programs: q[2] === 'owner' ? null : (demoAcc[q[0]] || {}).programs || null }))
         .concat(open.map((c) => ({ kind: 'invite', id: c.id, role: c.make_admin ? 'admin' : 'member', job: c.job_role, programs: c.programs || null })));
       const fa = holders.find((h) => h.job === 'bookkeeper' && h.role !== 'owner'); holders.forEach((h) => { h.free = h === fa; });
       const needs = (h, pl) => !h.free && (h.role === 'owner' || !h.programs || h.programs.some((x) => planOfProg(x) === pl));
-      return { plans: [['business', 'Business Suite', true], ['pro', 'Pro Tools', false]].map(([pl, name, paid]) => ({ plan: pl, name, on: true, paid, included: 5, seats: 5,
+      return { plans: [['business', 'Business Suite', true, 5], ['pro', 'Pro Tools', false, 5], ['invoices', 'Invoices', false, 3]].map(([pl, name, paid, n]) => ({ plan: pl, name, on: true, paid, included: n, seats: n,
           assigned: holders.filter((h) => h.kind === 'member' && needs(h, pl)).length, reserved: holders.filter((h) => h.kind === 'invite' && needs(h, pl)).length })),
         free_accountant: fa ? { kind: fa.kind, id: fa.id } : null,
-        people: holders.filter((h) => h.kind === 'member').map((h) => ({ id: h.id, free: h.free, plans: ['business', 'pro'].filter((pl) => needs(h, pl)) })),
+        people: holders.filter((h) => h.kind === 'member').map((h) => ({ id: h.id, free: h.free, plans: ['business', 'pro', 'invoices'].filter((pl) => needs(h, pl)) })),
         tills: { included: 2, total: 2 }, devices: 3, extra_user_price: 5, billing: 'monthly' };
     };
     let shopsDemo = null;
@@ -761,7 +762,7 @@
       async personInviteCancel(id) { const c = demoInv.find((x) => x.id === id); if (c) c.cancelled_at = new Date().toISOString(); },
       async personInviteEmail(_w, f) { const e = String(f.email || '').toLowerCase(); if (demoInv.some((x) => x.email === e && !x.used_at && !x.cancelled_at)) throw new Error('That email already has an invitation waiting. Use Resend on it instead.');
         const sl = demoSeats(); const full = sl.plans.find((p) => p.on && p.assigned + p.reserved >= p.seats && (!f.programs || f.programs.some((x) => planOfProg(x) === p.plan)));
-        if (full && f.job !== 'bookkeeper') throw new Error(`All ${full.seats} users on your ${full.name} plan are taken. Buy another user under People → Users & licences, cancel a waiting invitation, or remove someone first.`);
+        if (full && f.job !== 'bookkeeper') throw new Error(full.plan === 'invoices' ? `All ${full.seats} Invoices users are taken. Remove someone or cancel a waiting invitation under Team, or switch Invoices off for this person. For more users, contact Riyeser.` : `All ${full.seats} users on your ${full.name} plan are taken. Remove someone or cancel a waiting invitation under Team. For more users, contact Riyeser.`);
         const c = { id: `i-${Date.now()}`, code: 'MAIL', email: e, sent_count: 1, display_name: f.name, job_role: f.job, make_admin: !!f.admin, programs: f.programs, created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 7 * 864e5).toISOString() };
         demoInv.unshift(c); return { id: c.id, email: e, link: 'https://riyeser.com/link/?invite=demo-link-not-real', emailed: true, expires_at: c.expires_at, display_name: c.display_name }; },
       async personInviteEdit(f) { const c = demoInv.find((x) => x.id === f.id); if (!c) throw new Error('That invitation isn’t waiting any more.');
@@ -1928,8 +1929,8 @@
   // for the tests of that older home only (team/test/apps-on.js sets it).
   const PORTAL_ON = window.__RIYESER_OLD_HOME !== true;
   const PT_APPS = {   // the apps on riyeser.com today (website/content/products.mjs): colour, words, where they open
-    invoices: { name: 'Invoices', color: '#2563eb', icon: 'invoices', text: 'Quotes, invoices and getting paid', open: '/invoices/', file: 'RiyeserInvoices-Setup.exe', page: '/products/invoices.html' },
-    pos: { name: 'POS', color: '#059669', icon: 'pos', text: 'The till for your counter', file: 'RiyeserPOS-Setup.exe', page: '/products/pos.html' },
+    invoices: { name: 'Invoices', color: '#2563eb', icon: 'invoices', text: 'Quotes, invoices and getting paid', users: '3 users included · one bookkeeper free', open: '/invoices/', file: 'RiyeserInvoices-Setup.exe', page: '/products/invoices.html' },
+    pos: { name: 'POS', color: '#059669', icon: 'pos', text: 'The till for your counter', users: 'Unlimited cashiers', file: 'RiyeserPOS-Setup.exe', page: '/products/pos.html' },
   };
   const PT_PROGS = ['invoices', 'pos'];   // apps a person can be given (members.programs; null = every program)
   const ALL_PROGS = ['accounting-basics', 'accounting', 'pos', 'invoices', 'bookings', 'estimate', 'payroll', 'link', 'documents', 'pdf', 'asbuilt'];
@@ -1977,7 +1978,7 @@
   function ptTeamHtml() {
     const inv = ptInvitesWaiting(); const owner = isOwner();
     return `<div class="pt-head"><div><h1>Team</h1><p>Choose who can use each app. Changes apply the next time they open it.</p></div><button class="btn p" id="ptadd">+ Add a team member</button></div>
-      <div class="pt-tiles">${PT_PROGS.map((m) => `<div class="pt-tile" style="--acc:${PT_APPS[m].color}"><small>${PT_APPS[m].name}</small><b>${S.people.filter((x) => ptHas(x, m)).length} ${S.people.filter((x) => ptHas(x, m)).length === 1 ? 'person' : 'people'}</b></div>`).join('')}
+      <div class="pt-tiles">${PT_PROGS.map((m) => `<div class="pt-tile" style="--acc:${PT_APPS[m].color}"><small>${PT_APPS[m].name}</small><b>${S.people.filter((x) => ptHas(x, m)).length} ${S.people.filter((x) => ptHas(x, m)).length === 1 ? 'person' : 'people'}</b><span class="muted small">${PT_APPS[m].users}</span></div>`).join('')}
         <div class="pt-tile"><small>Invitations waiting</small><b>${inv.length}</b></div></div>
       <form class="pt-card pt-form" id="ptaddf" hidden><h2>Add a team member</h2>
         <div class="pt-grid3"><label class="f"><span>Name</span><input name="name" required maxlength="80" placeholder="Full name"></label><label class="f"><span>Email</span><input name="email" type="email" required maxlength="200" placeholder="name@business.com"></label><label class="f"><span>Job role</span>${jobSelect('staff')}</label></div>

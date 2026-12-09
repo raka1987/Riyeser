@@ -113,7 +113,13 @@ If a decision here changes, update this file **in the same pull request**.
 - When nothing is charged yet, nothing is deleted when a trial or subscription ends: records stay viewable, new work
   needs a licence.
 
-### Users (seats), owner's rules 2 Dec 2026 (Phase 5)
+### Users (seats), owner's rules 2 Dec 2026 (Phase 5), updated 9 Dec 2026
+- **Users per product now** (owner, 9 Dec 2026: "please update users", as the website sells them): **Riyeser Invoices
+  includes 3 users** per business (`riyeser_invoices_users()`; counted as the 'invoices' "plan" in `check_seats` once
+  Invoices is on trial or paid; more only from `company_plans.users->invoices`, set after a payment) and **POS has
+  unlimited cashiers**: people who only use POS take no user (`program_plan('pos')` is null). The owner still counts, one
+  Bookkeeper is still free, waiting invitations still hold a user, nobody already in is removed. The full message says to
+  remove someone or cancel an invitation under Team, or contact Riyeser. The old plan rules below stay for the old programs.
 - 5 users included **per plan**; the **owner counts**; **one accountant** (job role Bookkeeper, not the owner) is free;
   someone using programs from both plans takes one user in each. A plan that's off (no program on trial or paid) isn't counted.
 - Enforced in the database (`check_seats`, trigger `members_seat_check`) for every way in, with the business row locked.

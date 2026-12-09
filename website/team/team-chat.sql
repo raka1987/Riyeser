@@ -14032,24 +14032,34 @@ grant execute on function public.published_catalogue() to anon, authenticated;
 -- join codes hold ("reserve") a user until they're used, cancelled or 7 days old. Nobody already in a business is ever
 -- removed or blocked by this: it only stops new people (or more programs) once the plan is full.
 
+-- Users per product (owner, 9 Dec 2026: "please update users", the website's prices): Riyeser Invoices includes 3 users
+-- per business ('invoices' below, counted like a plan); POS is priced per till with unlimited cashiers, so people who
+-- only use POS take no user. The owner still counts and one accountant (Bookkeeper) is still free.
+create or replace function public.riyeser_invoices_users() returns int language sql immutable as $$ select 3 $$;
 create or replace function public.program_plan(p text) returns text language sql immutable as $$
-  select case when p in ('accounting-basics', 'estimate', 'asbuilt') then 'pro'
-              when p in ('accounting', 'pos', 'bookings', 'payroll', 'link') then 'business' end
+  select case when p = 'invoices' then 'invoices'
+              when p in ('accounting-basics', 'estimate', 'asbuilt') then 'pro'
+              when p in ('accounting', 'bookings', 'payroll', 'link') then 'business' end
 $$;
 -- Does a person with these programs need a user in this plan? (owner, or "every program", always does)
 create or replace function public.needs_plan(progs text[], rl text, pl text) returns boolean language sql immutable as $$
   select rl = 'owner' or progs is null or exists (select 1 from unnest(progs) x where public.program_plan(x) = pl)
 $$;
+-- plpgsql: product_state comes later in this file
 create or replace function public.plan_on(ws uuid, pl text) returns boolean
-  language sql stable security definer set search_path = public as $$
-  select exists (select 1 from unnest(riyeser_plan_mods(pl)) m where coalesce((module_state(ws, m) ->> 'active')::boolean, false))
-$$;
+  language plpgsql stable security definer set search_path = public as $$
+begin
+  if pl = 'invoices' then return coalesce((public.product_state(ws, 'invoices') ->> 'active')::boolean, false); end if;
+  return exists (select 1 from unnest(riyeser_plan_mods(pl)) m where coalesce((module_state(ws, m) ->> 'active')::boolean, false));
+end $$;
 -- Users a business has in a plan: 5 included, or more once paid for (plan users, or HQ's extra users)
 create or replace function public.plan_seats(ws uuid, pl text) returns int
   language sql stable security definer set search_path = public as $$
-  select greatest(riyeser_price('users_included')::int + coalesce(p.extra_users, 0),
+  select case when pl = 'invoices' then greatest(public.riyeser_invoices_users(),
+      coalesce(case when jsonb_typeof(p.users -> 'invoices') = 'number' then (p.users ->> 'invoices')::numeric::int end, 0))
+    else greatest(riyeser_price('users_included')::int + coalesce(p.extra_users, 0),
     coalesce((select max((p.users ->> k)::numeric::int) from unnest(array[pl] || array_remove(riyeser_plan_mods(pl), 'pos')) k
-              where jsonb_typeof(p.users) = 'object' and jsonb_typeof(p.users -> k) = 'number'), 0))
+              where jsonb_typeof(p.users) = 'object' and jsonb_typeof(p.users -> k) = 'number'), 0)) end
   from (select 1) x left join company_plans p on p.workspace_id = ws
 $$;
 -- Everyone holding a user: the people in the business, and invitations/codes still waiting. "free" marks the one free accountant.
@@ -14079,11 +14089,15 @@ begin
   free_acc := job = 'bookkeeper' and coalesce(rl, 'member') <> 'owner'
     and not exists (select 1 from seat_holders(ws, skip_user, skip_invite) h where h.free);
   if free_acc then return; end if;
-  foreach pl in array array['business', 'pro'] loop
+  foreach pl in array array['invoices', 'business', 'pro'] loop
     continue when pl = any (coalesce(already, '{}')) or not needs_plan(progs, coalesce(rl, 'member'), pl) or not plan_on(ws, pl);
     n := seat_used(ws, pl, skip_user, skip_invite); cap := plan_seats(ws, pl);
     if n >= cap then
-      raise exception 'All % users on your % plan are taken. Buy another user under People → Users & licences, cancel a waiting invitation, or remove someone first.',
+      if pl = 'invoices' then
+        raise exception 'All % Invoices users are taken. Remove someone or cancel a waiting invitation under Team, or switch Invoices off for this person. For more users, contact Riyeser.',
+          cap using errcode = 'RSF01';
+      end if;
+      raise exception 'All % users on your % plan are taken. Remove someone or cancel a waiting invitation under Team. For more users, contact Riyeser.',
         cap, case pl when 'pro' then 'Pro Tools' else 'Business Suite' end using errcode = 'RSF01';
     end if;
   end loop;
@@ -14098,7 +14112,7 @@ begin
   if tg_op = 'INSERT' then
     perform check_seats(new.workspace_id, new.role, new.job_role, new.programs, new.user_id, null);
   elsif old.programs is distinct from new.programs or old.job_role is distinct from new.job_role or old.role is distinct from new.role then
-    select coalesce(array_agg(pl), '{}') into had from unnest(array['pro', 'business']) pl
+    select coalesce(array_agg(pl), '{}') into had from unnest(array['invoices', 'pro', 'business']) pl
       where exists (select 1 from seat_holders(new.workspace_id) h where h.kind = 'member' and h.id = old.user_id and not h.free
                     and needs_plan(h.programs, h.role, pl));
     perform check_seats(new.workspace_id, new.role, new.job_role, new.programs, new.user_id, null, had);
@@ -14428,16 +14442,17 @@ declare plans json; p company_plans;
 begin
   if not is_admin(ws) then raise exception 'Only the company''s owner or an admin can see users and licences'; end if;
   select * into p from company_plans where workspace_id = ws;
-  select json_agg(json_build_object('plan', pl, 'name', case pl when 'pro' then 'Pro Tools' else 'Business Suite' end,
-      'on', plan_on(ws, pl), 'included', riyeser_price('users_included')::int, 'seats', plan_seats(ws, pl),
+  select json_agg(json_build_object('plan', pl, 'name', case pl when 'pro' then 'Pro Tools' when 'invoices' then 'Invoices' else 'Business Suite' end,
+      'on', plan_on(ws, pl), 'included', case when pl = 'invoices' then riyeser_invoices_users() else riyeser_price('users_included')::int end, 'seats', plan_seats(ws, pl),
       'assigned', (select count(*) from seat_holders(ws) h where h.kind = 'member' and not h.free and needs_plan(h.programs, h.role, pl)),
       'reserved', (select count(*) from seat_holders(ws) h where h.kind = 'invite' and not h.free and needs_plan(h.programs, h.role, pl)),
-      'paid', exists (select 1 from unnest(riyeser_plan_mods(pl)) m where module_state(ws, m) ->> 'status' = 'active'))
-    order by o) into plans from unnest(array['business', 'pro']) with ordinality u(pl, o);
+      'paid', case when pl = 'invoices' then public.product_state(ws, 'invoices') ->> 'status' = 'active'
+               else exists (select 1 from unnest(riyeser_plan_mods(pl)) m where module_state(ws, m) ->> 'status' = 'active') end)
+    order by o) into plans from unnest(array['business', 'pro', 'invoices']) with ordinality u(pl, o);
   return json_build_object('plans', plans,
     'free_accountant', (select json_build_object('kind', h.kind, 'id', h.id) from seat_holders(ws) h where h.free),
     'people', (select coalesce(json_agg(json_build_object('id', h.id, 'plans',
-        (select coalesce(json_agg(pl), '[]') from unnest(array['business', 'pro']) pl where not h.free and needs_plan(h.programs, h.role, pl)), 'free', h.free)), '[]')
+        (select coalesce(json_agg(pl), '[]') from unnest(array['invoices', 'business', 'pro']) pl where not h.free and needs_plan(h.programs, h.role, pl)), 'free', h.free)), '[]')
       from seat_holders(ws) h where h.kind = 'member'),
     'tills', json_build_object('included', riyeser_price('tills_included')::int, 'total', greatest(coalesce(p.tills, 1), riyeser_price('tills_included')::int)),
     'devices', (select count(*) from devices where workspace_id = ws),
