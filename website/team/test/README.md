@@ -1,13 +1,14 @@
 # Riyeser Link tests (formerly Riyeser Team)
 
 - **The customer portal (owner, 9 Dec 2026)** is the signed-in home: `portal-test.js` checks its tabs (demo, two-step off;
-  `?demo&billing` for sample payments). Tests of the older home set `window.__RIYESER_OLD_HOME` (apps-on.js does).
+  `?demo&billing` for sample payments). The older home (before the portal) and its test switch were deleted (9 Dec 2026).
 - **Apps and Link Chat are off for customers while Riyeser is rebuilt (owner, 9 Dec 2026).** `apps-off-test.js` checks
-  what customers see now. The UI tests of the old screens (chat, the Apps home, billing, shops) switch them back on with
-  `apps-on.js`: `appsOn(await chromium.launch())`.
+  what customers see now.
 - **Only Invoices and POS (owner, 9 Dec 2026).** The tests of the deleted programs and of Link Chat's chat and calls
   (Bookings, the booking page and widget, the signing page, Pro Tools billing, calls, phones, relay, chat) were deleted
-  with them; they are in git history.
+  with them; they are in git history. So were the tests of the old website's Help Centre and developer pages
+  (`developers-test.js`, `online-help-test.js`), private chats (`private-test.js`) and the Bookings stand-in server
+  (`fake-supabase.py`), in the website clean-up (9 Dec 2026).
 
 - `rules-test.sql`: the database rules (each business only sees its own team, direct messages are private,
   only your own messages can be edited, wrong invite codes are refused, signed-out visitors see nothing).
@@ -69,19 +70,6 @@
 - `demo-test.js` and `signin-test.js` (Playwright): build the site (`node website/build-combined.mjs`), serve
   `website/public` on port 8090, then run them with node. The tests use the main address, /link/;
   `oldaddress-test.js` checks the old address, /team/, still works (`?signup`, `?join=`, a sign-in link's `#...`).
-- `private-test.js`: private chats with chosen people. `calls-test.js`: real calls between browser tabs in the
-  demo (fake microphone and camera): person to person, a ring group (first to answer), declining, the dial pad,
-  branches and extensions, and Riyeser Link paused. Ring groups with chosen members: Management's one-time "Choose who
-  answers each branch number" (Choose now, Keep as they are), only the chosen ring (someone in the branch but not chosen
-  doesn't), a new group with its own number (a person's or a branch's number refused), Ring in order (the next after its
-  seconds), Rotate (someone else first on the next call), Do not disturb skipped, nobody chosen → on to another group,
-  a new branch with nobody chosen (not rung, the caller is told), staff can't open it; and the Ring groups page, the
-  Management notice and the Calls card at 1280 at 125%, 1366, 1920 and 390, light and dark. Exits 1 on failure.
-  `rules-test.sql` covers the database side: the upgrade (each branch's people, "check these", safe to repeat), a new
-  branch with nobody chosen, `ring_group_save` (order, desk phones, numbers that clash, who may), `ring_group_plan`
-  (only the chosen, in order, rotate, Do not disturb / Busy / At lunch / Unavailable / On a call skipped, the fallback),
-  a group ring only reaching the chosen (`call_signals`), `ring_group_delete`, `ring_groups_confirm`, leaving the
-  business, and another business seeing and changing nothing. Riyeser Link Office: `desktop/test/link-ringgroups.test.js`.
 - `company-test.js`: Company ID, join requests (approve with job role and branch), people & access, company details,
   linked PCs, and ask-to-join → waiting → approved against a pretend server.
 - `two-step-test.sql`: easier two-step sign-in (same set-up as `rules-test.sql`; ends with `ALL TWO-STEP TESTS PASSED`):
@@ -111,13 +99,6 @@
 - HQ: `../../hq/test-hq.js` (every tab in demo mode) and `../../hq/test-hq-ops.js` (Support, fix-ups, refunds with a
   second approver, free periods and Approvals, permissions, Inactive accounts, Emails, History filters and CSV, phone
   widths, and the "run the latest team-chat.sql" message on an older database).
-- `phones-test.js`: the Phones page (Riyeser Link Office, desk phones) against a pretend Supabase: the set-up guide with
-  no Link Office yet; the server address, extensions and desk phones from a heartbeat; a new phone → Give to… → the
-  change is sent and done; Set up a phone by hand → Show (a one-off key goes out, the password comes back encrypted to
-  it); Make a new password; Do not disturb; add by MAC; Let Riyeser help and End it now; Riyeser Link paused; an older
-  database; phone widths. Exits 1 on failure. `rules-test.sql` covers the database side (who can report, read, send
-  changes and take a password; the 5-minute window; HQ needs `link.support` plus the customer's grant, and can never Show a
-  password, only Set a new password, which Link Office makes itself: SEC-009).
 - HQ: `../../hq/test-hq-link.js` checks `hq-link.js` filling `#cpLink` (summary line, phones, no Show password, Set a new password, not set up).
 - HQ customer page & reports: `rules-test.sql` also covers the customer page RPCs (contact details from sign-up, PCs'
   programs via `report_programs`, only for members and their own PCs), staff-started tickets ("Message customer": seen by
@@ -129,11 +110,6 @@
   replaced (kept, never deleted), `retire_duplicate_pcs()` for the rows already there (safe to repeat), and that HQ counts only
   PCs not replaced and seen in 60 days. `test-hq-customer.js` opens "3 PCs" on the Programs tab (each PC's name, who linked
   it, last seen, programs and versions; "Older PCs (not seen since …)"). Riyeser Central: `desktop/test/program-reports.test.js`.
-- `myphone-test.js`: ☎ My phone for every member against a pretend Supabase: a connected desk phone, no phone (the guide), Show my own
-  password (through `link_my_reveal`, encrypted to a one-off key, taken once), Do not disturb, Report a phone issue (prefilled), Call
-  someone, no extension, Riyeser Link off, no Link Office yet, an older database, the ways in, phone widths. `phones-test.js` also covers
-  Set up your office phones (5 steps), the Desk phones list's four statuses, Add desk phone through to Online, Replace phone,
-  Troubleshoot and Advanced setup being for admins only; `rules-test.sql` covers `link_my_*` and `name_phone`.
 - Support workspace: `rules-test.sql` covers `support_report` (one diagnostic report and one ticket; logs, emails, long
   numbers and passwords scrubbed; a DG- reference from Central linked instead), diagnostics privacy (only whoever made a
   report reads it; other businesses can't; HQ needs `support.diagnostics`), the HQ inbox filters, product, planned
@@ -143,34 +119,6 @@
   "How did we do?" and the `?help#T-…` email link. HQ: `../../hq/test-hq-support.js` (three columns, filters, assign,
   status, separate drafts with the audience line, Log a call, Next update, diagnostics, support notes, phone width).
   Riyeser Central: `desktop/test/diagnostics.test.js` (scrubbing, 200 lines / 64 KB, the preview is what's sent).
-- `link-ui-test.js`: the Riyeser Link workspace (concept A: one list, one chat) in the demo and against a pretend Supabase: the
-  slim top bar and two panels (All · Channels · People · Unread, one badge a row, pinned at the top, in folding sections), Calls (with Voicemail)
-  and People as views, details (ⓘ) only when asked for; your status (Available, Busy / Do not disturb, At lunch, Away,
-  Unavailable; 30 min / 1 hour / until a time, then back to Available; Away after 10 idle minutes; On a call and Offline
-  can't be chosen) next to names; reactions, pins, New chat, files; the keypad only from Call or Calls; the call pill between
-  two tabs (mute, hold, audio, end, nothing covered, "On a call" by itself and back afterwards); an incoming call (Answer /
-  Decline, the 📞 title); Busy, At lunch and Unavailable don't ring (the caller is told; a ring the database refuses doesn't
-  ring either); Management locked (a fresh code each time, the demo's code shown, locks after 15 idle minutes, Lock now, a
-  reload); staff never see Management or any admin item; themes and contrast; phone width (Chats · Calls · People · Settings
-  along the bottom, a chat full screen, the status menu); files (link-files); an older database. `rules-test.sql` covers
-  presence, the new statuses and "until", no ringing on Busy / At lunch / Unavailable, desk phone "On a call", owner-only
-  admins, reactions, pins and file rules.
-- `channel-menu-test.js`: the ⋯ channel menu (header, hover and right-click in the list; on a phone the chat's own ⋯): Rename, Edit topic, Members, Mute,
-  Pin, Leave / Join again, Archive (the in-page question, the folded Archived section, read-only, Unarchive); #general can't
-  be archived, renamed or left; a member only sees what they may do; the details (ⓘ) only on demand (Ctrl + ]) and the
-  filter chips; phone width; light and dark; against a
-  pretend Supabase (channel_rename / channel_archive / channel_mute, the database's refusal in the dialog, an older
-  database). `rules-test.sql` covers the database side (who may rename and archive, two-step sign-in for admins,
-  #general, read-only archived channels, mute and leave are each person's own, another business can't touch any of it).
-  Part 2: Mute for 1 hour / 8 hours / until tomorrow / a week / until turned back on (`channel_mute_until`; a timed mute ends by
-  itself); a line in the chat for each change ("You renamed #office to #paper-work", topic, archived / brought back, added /
-  removed / left a private channel), not counted as unread; the change history (renames, topics, archiving, who's in a private
-  channel); the list's sections (Pinned, Channels, Direct messages, Archived) fold away, the list shrinks to icons (Ctrl + [) and
-  the details stay open, all remembered with the account (`riyeser_prefs.ui`) and in the browser, including after a reload and
-  from the account alone; the layout at 1280 at 125%, 1366, 1920 and 390, light and dark (nothing cut off or wrapping, no
-  sideways scroll); a database with the channel menu but not part 2. `rules-test.sql`: the lines (only the database adds them,
-  nobody edits them, from whoever made the change, none when nothing changed, not unread, not seen by another business),
-  `channel.topic` / `channel.members` in the history, `channel_mute_until` (within a year), `set_channel_people` permissions.
 - Every browser test takes `LINK_BASE=http://127.0.0.1:8091` to use another port. Confirmations are in-page now (`#askyes`).
 - `pricing-test.js`: the website's prices (pricing v2: US dollars, per business per month, 3 users included in each program;
   Riyeser Link US$20 is a paid program; POS 1 till and unlimited cashiers, US$15 a till; bundles Shop US$59, Office US$59,
@@ -215,12 +163,6 @@
   {business}", their old messages show "{name} (left)", and an empty name on the join form says what's missing (S59).
   `rules-test.sql` covers the database side: the owners/admins email (once), `join_request_count`, `invite_info`, an
   extension for people who join without a branch, `former_members` (members only; the removed person reads nothing).
-- `chat-test.js`: chat details in the demo: a counter near the 4,000-character limit and longer text sent as a .txt file (S9); on
-  a phone, Back from a conversation shows the chat list and Back again the Riyeser home (S49, pretend Supabase);
-  more checks are added to it for the round-20 fix list (see its header).
-  `people-test.js` also covers help without signing in (S3): `?help` signed out offers it first, the sign-in page links to it,
-  `?contact` (Contact support on riyeser.com) opens it, the request number shows; `rules-test.sql` (end) covers `guest_ticket`
-  (the auto-reply with the number, the limits, HQ sees who to reply to, HQ's reply is emailed).
 - `paypal-live-test.js` (PAYPAL-LIVE): Add to my plan / Pay once PayPal is live, for an owner with a practice (PayPal sandbox)
   subscription, at 1366 and 390: "Pay with PayPal" shows (no "You already pay by PayPal", no "opening soon", no bank wording
   without Riyeser's bank details); on the free trial "Start paying when my free trial ends" (ticked: "Nothing is charged
@@ -254,27 +196,6 @@
   lease, retries then failed, rejected, FOR UPDATE SKIP LOCKED with a second connection through `dblink`), published catalogue/stock/open times
   and free start times (a widget booking holds its time), webhooks (https only, the secret shown once, retries with backoff, turned off after
   3 days failing), the request log (addresses truncated, 30 days) and `api_sweep` (90/30 days). Needs the `dblink` extension (in PostgreSQL's contrib).
-- `connections-test.js`: Management › Connections against a pretend Supabase answering the `api_*` functions: the fresh two-step code
-  first (no `api_*` call before it), the Overview, + New key (presets, widget keys need a website and can't send orders, the key shown
-  once with Copy, then only its prefix: never in the page, browser storage or the change history), rename, websites and addresses, revoke
-  (the in-page question), the post box (filters, Try again), the request log (per key, refused only, Show older), webhooks (https only,
-  the secret once, Send test, Deliveries, turned off → Turn back on), Add to your website (snippet, live preview), plan messages, the
-  database's refusal, an older database (PGRST202), staff (nothing at all), no two-step sign-in, and 390px.
-- `booking-page-test.js`: the hosted booking page (`website/book`, riyeser.com/book/<address>) against a pretend API (the
-  `/v1/pages/…` routes). It serves `website/public` itself on 18732 the way GitHub Pages does (a missing file gets `404.html`,
-  so the clean address works): the profile (name, colour, address, hours, services), service → who → day → time → details →
-  request (no key, no cookies, a UUID Idempotency-Key) → confirmed; the time gone (409), a refused field (422), a dropped
-  connection retried with the same key; unknown / switched off / paused / no Bookings licence; `/book/demo` and the owner's
-  `?preview`; phone width, dark, keyboard only, a pale brand colour still readable, no storage. Run `node website/build.mjs` first.
-  `connections-test.js` (13) covers the owner's side (Management → Connections → Booking page) and `rules-test.sql` the
-  database (`booking_page_*`, `api_page_auth`, `api_page_profile`, the hidden page key, limits).
-- `widget-test.js`: the booking widget (`website/widget/book.js`, served at `/widget/book.js`) on another website (8093) against a pretend
-  API (8094) with real CORS, plus a website not on the key (8095): book a slot through to "confirmed", an idempotent retry after a cut-off
-  answer (one booking), no free time, 409 slot gone, 402 plan, 422, 429, the enquiry form and the order button, dark, 390px, keyboard,
-  no cookies or storage. Uses ports 8093-8095.
-- `developers-test.js`: riyeser.com/developers/ (from `website/developers.mjs`): every page under the CSP, every endpoint with curl and
-  JavaScript, the webhook signature known answer, the widget preview, help and footer links, the sitemap, 390px.
-- `online-help-test.js` (node, no browser): the "Online connections" help guide (diagram, five set-up steps, where to paste the code, checklist, Send a test, Activity, problems); after a build it checks help/online.html too. `connections-test.js` step 12 covers the "Connect your website" guide on Management → Connections (checklist from `api_status`, Send a test through `api_send_test` / `api_event_status`).
 - Real downloads and installs (HQ → Downloads): `rules-test.sql` covers `record_download` (the download function's
   service role only; values tidied; 30 a visitor an hour), `track_install` (anonymous; new/existing once per PC, the same
   update once, 50 notes a day), `install_link` (members only, once), `hq_real_downloads` (downloads.view; real = no
@@ -285,11 +206,6 @@
   staff/test/where-from, then the GitHub file; straight to GitHub when the counter is down). `csp-test.js` and
   `a11y-test.js` include the hand-off page. The function itself: `deno test supabase/functions/download` (branch main).
   Riyeser Central's side: `desktop/test/usage-counts.test.js`.
-- `relay-remove-ui-test.js` (Link Office 1.3.1): Sites & relay — your relays (make main, stop using, Riyeser's can't be
-  removed), each site's checklist from its reports, Advanced checks run on a chosen site's Link Office (test call, one
-  check, raw details), Move to another PC (a set-up code), removing the last relay (a warning first, then switched off),
-  and a phone (one column, big buttons). `rules-test.sql` covers the database side (set-up codes, own keys, takeover,
-  removal and the changed cluster secret, last relay, `relay_leave`, `relay_check`). Screenshots go to the folder given.
 - PDF signing requests (Riyeser PDF → Ask someone to sign): `sign-test.sql` (same set-up as `rules-test.sql`, on its own
   empty database; it ends with `ALL SIGNING TESTS PASSED`): only the sender sees and changes a request (not staff, not the
   business's owner, not another business, not someone who left), the private `sign-docs` bucket's rules (only that draft's
@@ -303,14 +219,6 @@
   and the audit trail can't be changed. `security-test.sql` also tries every signing function as another business and as
   someone in no business, checks no HQ function reads the signing tables, HQ staff can't read the bucket, and nobody signed
   in or out can run `sign_pub_*` (only the `sign` Edge Function's service role).
-- `sign-page-test.js`: the signing page riyeser.com/sign/?t=… (`website/sign`) against a pretend `sign` function: sign
-  (drawn and typed, every field, I agree), decline (a reason is needed), expired, a wrong link, a link of the wrong shape (never
-  sent), completed (download), too many tries, a document whose fingerprint doesn't match; nothing loaded from elsewhere, no
-  cookies or storage, no referrer, noindex and `Disallow: /sign/`, no CSP refusals, no sideways scrolling at 390, and with
-  `AXE=…/axe.min.js` axe-core on each screen. Run after `node website/build-combined.mjs`: `node website/team/test/sign-page-test.js <shots>`.
-  The function itself: `deno test --allow-env --allow-read --allow-net supabase/functions/sign` on branch main (with
-  `SIGN_TEST_PG=postgres://…` it also runs end to end on a local database with this team-chat.sql). Riyeser PDF's side:
-  `desktop/test/sign-request.test.js`.
 - Trial guard (the free trial's anonymous PC record): `rules-test.sql` checks `pc_trial_seen` keeps the earliest date per
   PC code and program (a reinstall's later date never moves it later, a restored company file's older date wins, a look-up
   makes nothing, another PC gets nothing of this one's) and that `pc_trials` keeps only the PC code, program, dates and
@@ -360,16 +268,9 @@
   Planned tabs can't be pressed; the keyboard; Lock now; an admin has no Billing and sees no amounts; staff have no Control centre at all;
   Simple and Full; dark. No database change: `rules-test.sql` and `security-test.sql` are as they were. Riyeser Central:
   `desktop/test/control-centre.test.js` and `desktop/test/ui/control-centre-ui.js`; the documents are in `docs/control-centre/`.
-- `bookings-engine-test.sql`: Riyeser Bookings 2.0, the shared calendar (book any minute, buffers and travel, hours and
-  leave, rooms and staff together, moves that fail leave the booking as it was, cancelling frees the time,
-  Idempotency-Key, On my way only at the customer's address, View sees only their own, another business sees nothing).
-  Same set-up as `rules-test.sql`. Then `PSQL="psql -d <that database>" sh bookings-race-test.sh`: two people take the
-  last slot at once and only one gets it.
 - `pro-tools-test.sql`: pricing v4 with the 10 Pro Tools Windows programs (Assets, Desk, Sign, Inspect, Vault, Reports,
   Fleet, Compliance, Automate, Draw; licence modules `pro_*`) in the Pro Tools plan, Business Suite's prices, and the
   US$1 payment test. Same set-up as `rules-test.sql`; it ends with `ALL PRO TOOLS TESTS PASSED`. Buying any Pro Tools
   program brings the whole plan and switches all ten on. Pro Tools is US$15 founding (then US$29), Business Suite US$25
   (then US$49), 5 users included, US$5 each extra, 2 registers, US$15 each extra, yearly 10 months. The licence shows
   each program, and the payment test is for the HQ owner only, on its own, charged today, switching nothing on.
-  `pro-tools-pay-test.js` (Playwright): Add to my plan says Pro Tools includes the Windows programs and switches them
-  on; extra users; the payment test for the HQ owner only.

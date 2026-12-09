@@ -19,7 +19,8 @@
   // ---------------------------------------------------------------- the menu
   // tabs: [id, label, planned?, fullOnly?]. need: 'online' = read from Riyeser online; 'pc' = this PC (Central only).
   // Owner, 9 Dec 2026: no programs while Riyeser is rebuilt. Applications, Billing and Shops (the till's takings and stock)
-  // are hidden; the code stays. __RIYESER_APPS_ON is for the tests of those screens only.
+  // are hidden; the code stays (billing and POS shops come back with the rebuilt products). Nothing sets
+  // __RIYESER_APPS_ON on the live site.
   const APPS_ON = globalThis.__RIYESER_APPS_ON === true;
   const APP_SECTIONS = ['applications', 'billing', 'shops'];
   const SECTIONS = [
@@ -195,12 +196,8 @@
   const PROG_NAME = { central: 'Riyeser Central', 'accounting-basics': 'Accounting Basics', accounting: 'Accounting Plus', bookings: 'Bookings', team: 'Riyeser Link Chat', linkoffice: 'Riyeser Link Office',
     payroll: 'Payroll', pos: 'POS', services: 'As Built', estimate: 'Riyeser Estimate', invoices: 'Invoices', desk: 'Riyeser Documents', pdf: 'PDF Plus' };
   const progName = (id) => PROG_NAME[id] || id;
-  // Option 1 icons (Phase 5): each program's own icon when the host says where they are (setIcons); letters otherwise.
-  const ICON_KEY = { central: 'central', 'accounting-basics': 'accounting-basics', accounting: 'accounting', bookings: 'bookings', team: 'link', linkoffice: 'link-office',
-    payroll: 'payroll', pos: 'pos', services: 'as-built', estimate: 'estimate', invoices: 'invoices', desk: 'documents', pdf: 'pdf' };
-  let iconUrl = null;
-  function setIcons(fn) { iconUrl = typeof fn === 'function' ? fn : null; }
-  const chip = (id) => { const k = ICON_KEY[id]; if (iconUrl && k) return `<img class="cc-logo cc-logo-i" src="${esc(iconUrl(k))}" alt="" title="${esc(progName(id))}" aria-hidden="true">`;
+  // Each program's letters in its colour (the host never set program icons: setIcons wasn't exported, so it was removed).
+  const chip = (id) => {
     const p = PROG[id] || [String(id).slice(0, 2), '#5d6a82']; return `<span class="cc-logo" style="background:${p[1]}" title="${esc(progName(id))}" aria-hidden="true">${esc(p[0])}</span>`; };
 
   // A person's programs and what they can do inside them. The ids are the server's (valid_programs); the areas, levels
@@ -224,7 +221,6 @@
     ['readonly', 'Read-only (no payroll)', lvAll(1, { payroll: 0 })], ['full', 'Everything', lvAll(3)]];
   const JOB_PRESET = { manager: 'manager', bookkeeper: 'bookkeeper', sales: 'sales', payroll: 'payroll', staff: 'cashier', readonly: 'readonly' };
   const presetOf = (levels) => (PRESETS.find((p) => AREA_IDS.every((a) => (p[2][a] || 0) === ((levels || {})[a] || 0))) || [''])[0];
-  const progLabel = (id) => (PERSON_PROGS.find((p) => p[0] === id) || [id, id])[1];
 
   // The change history's plain words (audit_log.action), the same as Riyeser Link Chat's History.
   const AUDIT = {
@@ -480,7 +476,7 @@
           <label class="cc-check sm"><input type="radio" name="how" value="code"${v.how === 'code' ? ' checked' : ''}><span><b>Make a join code to give them</b><small>For someone without email: print it or read it out.</small></span></label>
           <label class="cc-f" data-cc-email${v.how === 'code' ? ' style="display:none"' : ''}><span>Their email</span><input name="email" type="email" maxlength="254" autocomplete="off" inputmode="email" value="${esc(v.email || '')}" placeholder="ana@example.com"></label></fieldset>
           ${seatWarn(model, ctx)}` : ''}
-        <label class="cc-check"><input type="checkbox" name="admin"${ctx.owner ? '' : ' disabled'}><span><b>Admin</b><small>Can open the Control centre and change people, branches${COMMS_ON ? ', PCs and phones' : ' and PCs'}. Never billing. ${ctx.owner ? 'For your IT person.' : 'Only the owner can make someone an admin.'}</small></span></label>
+        <label class="cc-check"><input type="checkbox" name="admin"${ctx.owner ? '' : ' disabled'}><span><b>Admin</b><small>Can open the Control centre and change people, branches and PCs. Never billing. ${ctx.owner ? 'For your IT person.' : 'Only the owner can make someone an admin.'}</small></span></label>
         ${(model.branches || []).length ? `<fieldset class="cc-fs"><legend>Branches</legend>${model.branches.map((b) => `<label class="cc-check sm"><input type="checkbox" name="br" value="${esc(b.id)}"><span>${esc(b.name)}</span></label>`).join('')}</fieldset>` : ''}
         ${accessFields(null, v.job || 'staff')}
         <label class="cc-f cc-ext"><span>Phone extension <small>(optional: only if they use the office phones)</small></span><input name="ext" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="For example 105"></label>
@@ -567,7 +563,7 @@
           <label class="cc-f"><span>Name <small>(as everyone sees it)</small></span><input name="name" maxlength="60" autocomplete="off" value="${esc(p.name)}" data-was="${esc(p.name)}"${owner && !ctx.owner ? ' disabled' : ''}></label>
           ${p.email ? `<div class="cc-kv"><span>Log-in email</span><b>${esc(p.email)}</b></div>` : ''}<p class="cc-p cc-meta">${me ? 'To change your log-in email: Settings → Your details → Change my email.' : 'Their log-in email belongs to their own Riyeser account: they change it themselves in Settings → Your details → Change my email.'}</p>
           ${owner ? '<p class="cc-p">The owner can do everything, and can’t be made an admin or staff here.</p>' : `<label class="cc-f"><span>Job role</span><select name="job">${JOBS.map(([k, l]) => `<option value="${k}"${k === p.job ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
-          <label class="cc-check"><input type="checkbox" name="admin"${p.role === 'admin' ? ' checked' : ''}${ctx.owner ? '' : ' disabled'}><span><b>Admin</b><small>Can open the Control centre and change people, branches${COMMS_ON ? ', PCs and phones' : ' and PCs'}. Never billing. ${ctx.owner ? 'For the owner’s IT person.' : 'Only the owner can change this.'}</small></span></label>`}
+          <label class="cc-check"><input type="checkbox" name="admin"${p.role === 'admin' ? ' checked' : ''}${ctx.owner ? '' : ' disabled'}><span><b>Admin</b><small>Can open the Control centre and change people, branches and PCs. Never billing. ${ctx.owner ? 'For the owner’s IT person.' : 'Only the owner can change this.'}</small></span></label>`}
           ${(model.branches || []).length ? `<fieldset class="cc-fs"><legend>Branches</legend>${model.branches.map((b) => `<label class="cc-check sm"><input type="checkbox" name="br" value="${esc(b.id)}"${mine.includes(b.id) ? ' checked' : ''}><span>${esc(b.name)}</span></label>`).join('')}</fieldset>` : ''}
           <div class="cc-frow">${canRemove ? btn('Remove from the business', `data-cc-act="person-remove" data-id="${esc(p.id)}" data-name="${esc(p.name)}"`, 'danger') : ''}<span class="cc-grow"></span><button class="cc-btn">Save</button></div></form>
         ${!a ? panel('What this person can do', `${note('<b>Job roles are labels for now.</b> Choosing “Bookkeeper” or “Sales” doesn’t yet change what the person can open or do inside a program. Today everyone who can open a program can use all of it.')}
@@ -624,12 +620,6 @@
       <div class="cc-frow">${ctx.host === 'central' ? btn('Plan details', 'data-lic="open"', 's') + btn('Check now', 'data-lic="refresh"', 's') : ''}${ctx.owner && ctx.online ? btn('Add programs or people', 'data-cc-go="billing"') : ''}</div>
       ${note(`${ctx.owner ? '' : 'Only the owner can pay for programs or change the plan. '}Giving a program to one person or a group, and installing it on other PCs from here, are ${planned()}.`)}`;
   }
-
-  // The office phones on this PC (Central only; the owner's Phase 2): Central runs the phone engine Link Office had
-  const quick = () => [['Add a desk phone', 'phones'], ['Check connections', 'check'], ['Set up another site', 'sites']].map(([l, t]) => btn(l, `data-cc-go="communications:${t}"`, 's')).join('');
-
-
-
 
 
   // ---------------------------------------------------------------- Devices
@@ -2072,8 +2062,6 @@
     const lic = { modules: { plus: { status: 'active', active: true, paid_until: d(16), days_left: 16 }, payroll: { status: 'active', active: true, paid_until: d(16), days_left: 16 }, bookings: { status: 'active', active: true, paid_until: d(16), days_left: 16 },
       pos: { status: 'active', active: true, paid_until: d(16), days_left: 16 }, calls: { status: 'active', active: true, paid_until: d(16), days_left: 16 }, estimate: { status: 'trial', active: true, trial_ends: d(41), days_left: 41 } },
       seats: { included: 3, used: people.length, users: { plus: 6, payroll: 4, bookings: 9, calls: people.length }, tills: full ? 3 : 1 }, billing: 'monthly', checked_at: t(3) };
-    const exts = [{ extension: '100', name: 'Front desk · Harbour Street', type: 'group', members: 4 }, ...people.map((p, i) => ({ extension: p.ext, name: p.name, type: 'person', registered: i === 5 ? 0 : 1, desk_phones: 1, app_users: i < 2 ? 1 : 0, dnd: i === 3 }))];
-    const phones = people.map((p, i) => ({ mac: `00156500000${i}`, vendor: i % 2 ? 'Grandstream' : 'Yealink', model: i % 2 ? 'GRP2602' : 'T33G', extension: p.ext, assigned: true, registered: i !== 5, last_registered: t(i === 5 ? 190 : 1), name: p.name, location: (branches.find((b) => b.people.includes(p.id)) || {}).name }));
     const ms = sampleShops(now, people);
     return {
       ...ms,
