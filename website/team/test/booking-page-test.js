@@ -61,7 +61,7 @@ async function api(route) {
   if (!rest && r.method() === 'GET') return send(200, pg);
   if (rest === '/slots') {
     const from = u.searchParams.get('from'); const staff = u.searchParams.get('staff'); const svc = u.searchParams.get('service'); const slots = [];
-    for (let i = 0; i < 7; i++) { const d = new Date(Date.parse(from + 'T00:00:00Z') + i * 864e5).toISOString().slice(0, 10); if (d < day(1) || d > day(12)) continue;
+    for (let i = 0; i < 7; i++) { const d = new Date(Date.parse(from + 'T00:00:00Z') + i * 864e5).toISOString().slice(0, 10); if (d < day(1) || d > day(12) || d === day(8)) continue;   // day 8: fully booked
       for (const t of staff === 'sam' ? ['13:00', '13:45'] : ['09:00', '09:45', '10:30', '14:00', '15:15']) { const start = new Date(`${d}T${t}:00+12:00`).toISOString(); if (start === st.taken) continue;
         slots.push({ start, end: new Date(Date.parse(start) + 45 * 60e3).toISOString(), local_start: `${d}T${t}`, staff: [staff || 'amy'], capacity: 1 }); } }
     return send(200, { timezone: 'Pacific/Fiji', service: svc, duration_minutes: 45, slots });
@@ -148,6 +148,9 @@ async function api(route) {
     await pg.click('[data-a=next]'); await pg.waitForSelector('.times [data-slot]');
     check(st.seen.some((s) => s.path.endsWith('/slots') && s.search.includes('from=' + day(7))), 'Later dates asks for the next week');
     check(!!(await pg.$('[data-a=prev]')), 'and Earlier comes back');
+    // the hours come for 7 days only: next week a fully booked open day is "Full", a day the business never opens "Closed"
+    const small = (d) => pg.textContent(`[data-day="${day(d)}"] small`);
+    check(await small(8) === 'Full' && await small(13) === 'Closed', `next week: a fully booked open day says Full, a closed weekday Closed (${await small(8)}, ${await small(13)})`);
     await pg.context().close();
 
     // ---- 3. the time went, a field refused, a dropped connection
