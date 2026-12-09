@@ -141,7 +141,8 @@ ${home ? verifyTags() : ''}${iconLinks(up)}
 <a class="skip" href="#main">Skip to the content</a>
 <header class="top"><div class="wrap"><a class="logo" href="${up || './'}" aria-label="Riyeser home"><img src="${up}assets/logo-wordmark.svg" alt="Riyeser" width="103" height="32"></a>
 <nav aria-label="Main">${nav.map(([h, l, k]) => { const p = ON.find((x) => x.id === k); return `<a href="${h}"${k === active ? ' aria-current="page"' : ''}>${p ? `<img src="${up}assets/icons/${p.icon}.svg" alt="" width="20" height="20">` : ''}${l}</a>`; }).join('')}</nav>
-<div class="acts"><a class="ghost" href="${up}link/">Sign in</a><a class="btn p sm" href="${up}${SIGNUP}">Start free</a></div></div></header>
+<div class="acts"><a class="btn sm signin" href="${up}link/">Sign in</a><a class="btn p sm" href="${up}${SIGNUP}">Start free</a>
+<details class="mnav"><summary aria-label="Menu"><span></span></summary><div class="mpanel">${nav.map(([h, l, k]) => `<a href="${h}"${k === active ? ' aria-current="page"' : ''}>${l}</a>`).join('')}<a href="${up}link/">Sign in to your account</a><a class="btn p" href="${up}${SIGNUP}">Start free for ${TRIAL}</a></div></details></div></div></header>
 <main id="main">${body(up)}</main>
 <footer class="foot"><div class="wrap"><img src="${up}assets/logo-wordmark.svg" alt="Riyeser" width="84" height="26">
 <nav aria-label="Footer">${ON.map((p) => `<a href="${up}products/${p.id}.html">${p.name}</a>`).join('')}<a href="${up}pricing.html">Pricing</a><a href="${up}status/">Service status</a><a href="${up}terms.html">Terms</a><a href="mailto:${EMAIL}">${EMAIL}</a></nav>

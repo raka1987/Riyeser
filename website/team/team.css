@@ -1448,9 +1448,43 @@ label.check.terms input { width: 20px; height: 20px; flex: none; margin: 0; acce
 .ptl .pt-row small { display: block; font-size: 13px; color: #5b6884; }
 .ptl .hco.pt-card { display: flex; flex-direction: row; flex-wrap: wrap; justify-content: space-between; }
 .ptl .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-@media (max-width: 700px) { .ptl .pt-side { max-width: none; flex-basis: 100%; border-right: 0; border-bottom: 1px solid #e4e9f2; padding: 14px; gap: 10px; }
-  .ptl .pt-side nav { flex-direction: row; flex-wrap: wrap; } .ptl .pt-nav { padding: 8px 10px; font-size: 14px; } .ptl .pt-helpbox { display: none; }
-  .ptl .pt-stats { grid-template-columns: 1fr 1fr 1fr; } .ptl .pt-head h1 { font-size: 26px; } }
+/* Phones (owner, 10 Dec 2026: "nothing spaced well"): one compact bar on top (logo, business, Sign out), the tabs in one
+   row that scrolls sideways, and tighter cards. The name bar under it says nothing new on a phone, so it's hidden. */
+@media (max-width: 700px) {
+  .ptl .pt { display: block; }
+  .ptl .pt-side { position: sticky; top: 0; z-index: 5; max-width: none; min-width: 0; width: 100%; border-right: 0; border-bottom: 1px solid #e4e9f2;
+    padding: 10px 14px 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; box-shadow: 0 2px 10px rgba(11, 27, 58, .05); }
+  .ptl .pt-logo { padding: 0; } .ptl .pt-logo .wm { width: 84px; }
+  .ptl .pt-biz { border: 0; background: none; padding: 0; gap: 8px; min-width: 0; }
+  .ptl .pt-biz .pt-av { width: 30px; height: 30px; font-size: 12px; border-radius: 8px; }
+  .ptl .pt-biz b { display: block; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ptl .pt-biz small { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ptl .pt-biz > span:last-child { min-width: 0; }
+  .ptl .pt-out { grid-column: 3; grid-row: 1; border: 1px solid #d5ddea; border-radius: 9px; padding: 7px 12px; font-size: 13px; color: #0b1b3a; background: #fff; }
+  .ptl #hsw { grid-column: 1 / -1; }
+  .ptl .pt-side nav { grid-column: 1 / -1; flex-direction: row; flex-wrap: nowrap; gap: 2px; overflow-x: auto; margin: 0 -14px; padding: 0 10px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .ptl .pt-side nav::-webkit-scrollbar { display: none; }
+  .ptl .pt-nav { flex: none; white-space: nowrap; padding: 10px 12px 11px; font-size: 14px; gap: 7px; border-radius: 0; border-bottom: 3px solid transparent; }
+  .ptl .pt-nav span:first-of-type { flex: none; }
+  .ptl .pt-nav svg { width: 17px; height: 17px; }
+  .ptl .pt-nav[aria-current="page"] { background: none; border-bottom-color: #1d4ed8; }
+  .ptl .pt-nav .badge { margin-left: 2px; }
+  .ptl .pt-helpbox, .ptl .pt-top { display: none; }
+  .ptl .pt-body { padding: 18px 14px 40px; gap: 14px; }
+  .ptl .pt-head h1 { font-size: 24px; } .ptl .pt-head p { font-size: 15px; }
+  .ptl .pt-apps, .ptl .pt-two, .ptl .pt-codes { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .ptl .pt-app { padding: 16px; gap: 12px; border-radius: 16px; }
+  .ptl .pt-apph { gap: 12px; align-items: flex-start; } .ptl .pt-apph h2 { font-size: 19px; }
+  .ptl .pt-apph img, .ptl .pt-apph svg { width: 44px; height: 44px; }
+  .ptl .pt-line { font-size: 14px; line-height: 1.45; }
+  .ptl .pt-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .ptl .pt-stats div { padding: 8px 10px; } .ptl .pt-stats small { font-size: 11px; } .ptl .pt-stats b { font-size: 14px; }
+  .ptl .pt-btns { gap: 8px; } .ptl .pt-btns > .btn { flex: 1 1 140px; }
+  .ptl .pt-more { flex-basis: 100%; text-align: center; padding: 4px 0; }
+  .ptl .pt-card { padding: 16px; border-radius: 14px; }
+  .ptl .pt-tiles, .ptl .pt-grid3, .ptl .pt-grid2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+  .ptl .pt-tile { padding: 12px; } .ptl .pt-tile b { font-size: 18px; }
+}
 :root[data-theme="dark"] #app.ptl { color-scheme: light; }
 .ptl [hidden] { display: none !important; }
 .ptl .btn { display: inline-flex; align-items: center; justify-content: center; padding: 9px 16px; font-size: 14px; font-weight: 600; border-radius: 10px; line-height: 1.2; min-height: 40px; box-sizing: border-box; text-decoration: none; }
