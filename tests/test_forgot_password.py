@@ -156,7 +156,7 @@ def test_start_page_has_no_user_list_and_no_local_reset(tmp_path):
     page = c.get("/forgot").get_data(as_text=True)
     assert "Email me a code" in page and "I'm the business owner" in page
     assert "<select" not in page and "jo" not in re.sub(r"<[^>]+>", " ", page).split()
-    assert "sign in to it with your Riyeser account on this PC" in page  # not linked yet
+    assert "Sign in with your Riyeser account in this program" in page  # not linked yet
     # the old "choose a user, type a password" post does nothing
     c.post("/forgot", data={"username": "admin", "password": "taken-over", "confirm": "taken-over"})
     assert not login(c, "admin", "taken-over") and login(app.test_client(), "admin", "admin-pass1")

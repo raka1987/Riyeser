@@ -69,7 +69,7 @@
 <div class="way">
   <h2>I'm the business owner</h2>
   {% if business %}
-  <p class="muted">Sign in with your Riyeser account (the one you use in Riyeser Central). Then you can set a new password for any user{% if business.name %} of <b>{{ business.name }}</b>{% endif %}.</p>
+  <p class="muted">Sign in with your Riyeser account (the email and password you use on riyeser.com). Then you can set a new password for any user{% if business.name %} of <b>{{ business.name }}</b>{% endif %}.</p>
   <form method="post" action="{{ url_for('auth.forgot_owner') }}">
     <label for="fp-oe">Riyeser email</label><input id="fp-oe" name="email" type="email" autocomplete="email" required>
     <label for="fp-op" style="margin-top:12px">Riyeser password</label><input id="fp-op" name="password" type="password" autocomplete="current-password" required>

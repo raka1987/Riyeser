@@ -1,0 +1,8 @@
+{#- "Sign in with your Riyeser account" (views/auth.py account_sign_in): links this PC, starts this program's free trial once, keeps the plan up to date. -#}
+<form method="post" action="{{ url_for('auth.account_sign_in') }}" class="lk-signin" autocomplete="on">
+  <label>Email<input type="email" name="email" required autocomplete="username"></label>
+  <label>Password<input type="password" name="password" required autocomplete="current-password"></label>
+  <button class="btn pri">Sign in with your Riyeser account</button>
+  <small class="muted">Forgot your password? <a href="https://riyeser.com/link/" target="_blank" rel="noopener">Reset it on riyeser.com/link</a>.</small>
+</form>
+<style>.lk-signin{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:12px}.lk-signin label{display:flex;flex-direction:column;gap:4px;margin:0}.lk-signin small{flex-basis:100%}</style>

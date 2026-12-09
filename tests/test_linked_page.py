@@ -1,5 +1,6 @@
 """Linked to Riyeser (the owner): every program shows which business this PC is linked to, its own programs and their
-plans, and who is attached. Read from what Riyeser Central keeps on the PC; Link / Change opens Central."""
+plans, and who is attached. Without Riyeser Central (owner, 9 Dec 2026): linking is signing in with a Riyeser account in
+the program itself."""
 import json
 
 import pytest
@@ -37,20 +38,18 @@ def test_every_program_shows_the_business_its_programs_and_people(tmp_path, monk
     c = _client(tmp_path, monkeypatch, edition)
     page = c.get("/setup/linked").get_data(as_text=True)
     assert "✓ Linked" in page and "RIY-DEMO-01" in page and "Demo Cafe" in page
-    assert "Riyeser POS" in page and "Riyeser Invoices" in page and "Riyeser Central" in page
+    assert "Riyeser POS" in page and "Riyeser Invoices" in page and "Riyeser Central" not in page
     assert "Riyeser Bookings" not in page.split("Your Riyeser programs")[1].split("People in")[0]   # not installed here
     assert "Sam Cashier" in page and "JOIN-4K7P" in page and "20 Nov 2026" in page and "Started the business" in page
     assert "Linked to Riyeser" in c.get("/setup/linked").get_data(as_text=True).split("</aside>")[0]   # in the menu
 
 
-def test_not_linked_says_so_and_links_in_central(tmp_path, monkeypatch):
+def test_not_linked_says_so_and_offers_the_riyeser_sign_in(tmp_path, monkeypatch):
     c = _client(tmp_path, monkeypatch, "pos", linked=False)
-    started = []
-    monkeypatch.setattr(links, "open_app", lambda exe, args=(): started.append((exe, list(args))))
     page = c.get("/setup/linked").get_data(as_text=True)
-    assert "Not linked" in page and "Link this computer in Riyeser Central" in page and "Sam Cashier" not in page
-    c.post("/setup/linked")
-    assert started and started[0][0].endswith("Riyeser Central.exe") and started[0][1] == ["--open=company"]
+    assert "Not linked" in page and "Sign in with your Riyeser account" in page and "Sam Cashier" not in page
+    assert 'action="/account/sign-in"' in page and "Central" not in page
+    assert "https://riyeser.com/link/?signup" in page
 
 
 def test_an_unknown_address_is_not_found_without_a_stray_message(tmp_path, monkeypatch):

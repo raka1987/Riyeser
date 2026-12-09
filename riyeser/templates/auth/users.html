@@ -11,8 +11,8 @@
   <span><i class="lv0"></i>Hidden — not shown at all</span><span><i class="lv1"></i>View — look and print only</span>
   <span><i class="lv2"></i>Add &amp; edit — but not delete or void</span><span><i class="lv3"></i>Full — including delete and void</span></div>
 
-{% if riyeser_people is not none %}<div class="card central-note"><b>Linked to your business in Riyeser.</b> Match each user here to a <b>Riyeser person</b>. Then which programs they can open and what they can do are set in one place: <b>Riyeser Central → Control centre → People</b>. Users not matched keep the access you set here. Administrators here can always manage this program.
-  <form method="post" action="{{ url_for('core.linked') }}" style="display:inline"><button class="btn sm" style="margin-left:6px">Open Riyeser Central</button></form></div>{% endif %}
+{% if riyeser_people is not none %}<div class="card central-note"><b>Linked to your business in Riyeser.</b> Match each user here to a <b>Riyeser person</b>. Then which programs they can open and what they can do are set in one place: <b>riyeser.com/link → Management → People</b>. Users not matched keep the access you set here. Administrators here can always manage this program.
+  <a class="btn sm" style="margin-left:6px" href="https://riyeser.com/link/" target="_blank" rel="noopener">Open riyeser.com/link</a></div>{% endif %}
 {{ ls.bar(lst, sort_select=True) }}
 {% for e, names in shared_emails.items() %}<div class="flash warn" role="status"><b>{{ names|join(' and ') }}</b> share the email {{ e }}. Each user needs their own email: it's how they sign in with Riyeser and reset their password. Change one, or delete the user you don't need.</div>{% endfor %}
 {% if not users %}<div class="card"><p class="muted" style="margin:0">Nobody matches these filters. <a href="{{ lst.clear_url() }}">Clear filters</a></p></div>{% endif %}
@@ -22,7 +22,7 @@
   <div class="user-head">
     <div class="av">{{ ((u.full_name or u.username)|initials)[:1] }}</div>
     <div><b>{{ u.username }}</b>{% if not u.active %} <span class="badge void">inactive</span>{% endif %}<div class="muted">{{ u.full_name or '' }}</div>
-      <div class="user-tags">{% if from_central %}<span class="badge {{ 'void' if not C.allowed else 'paid' }}">{{ 'No access here' if not C.allowed else 'From Riyeser Central' }}</span>{% else %}<span class="badge" title="Their access matches this starting point. You can still fine-tune it below.">{{ 'Administrator' if u.preset == 'admin' else (presets[u.preset][0] ~ (' (customised)' if u.customised else '')) if u.preset else 'Custom' }}</span>{% endif %}{% if till_pins %} <span class="badge {{ 'paid' if u.pos_pin_hash else '' }}" data-pin-state>{{ 'PIN set' if u.pos_pin_hash else 'No PIN' }}</span>{% endif %}</div></div>
+      <div class="user-tags">{% if from_central %}<span class="badge {{ 'void' if not C.allowed else 'paid' }}">{{ 'No access here' if not C.allowed else 'From your Riyeser business' }}</span>{% else %}<span class="badge" title="Their access matches this starting point. You can still fine-tune it below.">{{ 'Administrator' if u.preset == 'admin' else (presets[u.preset][0] ~ (' (customised)' if u.customised else '')) if u.preset else 'Custom' }}</span>{% endif %}{% if till_pins %} <span class="badge {{ 'paid' if u.pos_pin_hash else '' }}" data-pin-state>{{ 'PIN set' if u.pos_pin_hash else 'No PIN' }}</span>{% endif %}</div></div>
     <div class="user-fields">
       <div><label>Full name</label><input name="full_name" value="{{ u.full_name or '' }}"></div>
       <div><label>Email (for password reset codes)</label><input name="email" type="email" value="{{ u.email or '' }}" autocomplete="off"></div>
@@ -39,7 +39,7 @@
       <label class="check" style="margin-top:22px"><input type="checkbox" name="active" value="1" {{ 'checked' if u.active }}> Active</label>
     </div>
   </div>
-  {% if C and u.role != 'admin' %}<div class="central-set {{ 'bad' if not C.allowed }}" data-central-set>{% if not C.allowed %}<b>Can’t open this program.</b> It isn’t ticked for {{ C.person.name }} in Riyeser Central → People.{% elif from_central %}<b>Set in Riyeser Central → People</b> for {{ C.person.name }}{% if C.person.code %} (joined with code {{ C.person.code }}){% endif %}. Change it there: every linked program follows it.{% else %}Matched to {{ C.person.name }}. Riyeser Central → People hasn’t set their access yet, so it’s set here.{% endif %}</div>{% endif %}
+  {% if C and u.role != 'admin' %}<div class="central-set {{ 'bad' if not C.allowed }}" data-central-set>{% if not C.allowed %}<b>Can’t open this program.</b> It isn’t ticked for {{ C.person.name }} on riyeser.com/link (Management → People).{% elif from_central %}<b>Set on riyeser.com/link (Management → People)</b> for {{ C.person.name }}{% if C.person.code %} (joined with code {{ C.person.code }}){% endif %}. Change it there: every linked program follows it.{% else %}Matched to {{ C.person.name }}. Management → People on riyeser.com/link hasn’t set their access yet, so it’s set here.{% endif %}</div>{% endif %}
   <div class="perm-wrap" {% if u.role == 'admin' or (C and not C.allowed) %}hidden{% endif %} {% if from_central %}data-from-central{% endif %}>
     <div class="presets"><span class="muted">Quick set:</span>{% for key, (name, _, _) in presets.items() %}<button type="button" class="btn sm" data-preset="{{ key }}">{{ name }}</button>{% endfor %}</div>
     <table class="perm-grid"><tr><th>Area</th>{% for v, name in level_names %}<th class="c">{{ name }}</th>{% endfor %}</tr>

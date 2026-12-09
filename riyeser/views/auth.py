@@ -544,8 +544,7 @@ def forgot_owner():
         biz = _business()  # before anything is sent to Riyeser
         email, password = request.form.get("email", "").strip()[:200], request.form.get("password", "")
         if not pr.is_email(email) or not password:
-            raise _Refused(400, "Type the email and password of your Riyeser account (the one you sign in to Riyeser "
-                                "Central with).")
+            raise _Refused(400, "Type the email and password of your Riyeser account (the ones you use on riyeser.com).")
         fails = _recent_fails(("owner", email.lower()))
         if len(fails) >= 5:
             raise _Refused(429, "Too many tries for that account. Wait 10 minutes, then try again.")
@@ -781,7 +780,7 @@ def _save_riyeser_person(db, uid, f):
     pid = (f.get("riyeser_person") or "").strip()
     d = linked.linked_people()
     if pid and not (d and any(x["id"] == pid for x in d["people"])):
-        raise ValueError("Choose a person from your business in Riyeser Central → People.")
+        raise ValueError("Choose a person from your business (riyeser.com/link → Management → People).")
     if pid and db.execute("SELECT 1 FROM users WHERE riyeser_person=? AND id<>?", (pid, uid)).fetchone():
         raise ValueError("That Riyeser person is already matched to another user here.")
     old = db.execute("SELECT username, riyeser_person FROM users WHERE id=?", (uid,)).fetchone()
@@ -1064,6 +1063,7 @@ def _account_continue(x, ws=None):
             return _acct_page("confirm", email=x["email"], business=b)
     try:
         if lk:
+            account.activate(x, b["workspace_id"])   # this program's free trial, once (never fails the sign-in)
             account.refresh(x, b["workspace_id"])
         else:
             import platform
@@ -1072,6 +1072,8 @@ def _account_continue(x, ws=None):
     except pr.ResetError as e:
         flash(e.message, "error")
         return _back_to_sign_in(e.status)
+    from .. import riyeser_session   # stay signed in on this PC: the program refreshes its plan by itself
+    riyeser_session.save(x.get("refresh"), b["workspace_id"], x.get("email", ""))
     x["business"] = b
     if not os.path.exists(current_app.config["DATABASE"]):
         x["stage"] = "setup"            # a new install: set up the company file, with this person as its owner

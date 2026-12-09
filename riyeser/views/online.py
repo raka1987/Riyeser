@@ -133,7 +133,7 @@ WHAT = {"online_api.api_status": "open the company file for online connections",
         "online_api.api_catalog": "publish your prices", "online_api.api_stock": "publish your stock levels",
         "online_api.api_availability": "publish your free booking times",
         "online_api.api_outbox": "read the news for your website", "online_api.api_outbox_done": "note the news sent",
-        "online_api.api_sync_report": "save what Riyeser Central did"}
+        "online_api.api_sync_report": "save what the sync did"}
 
 
 def plain_reason(e):
@@ -171,7 +171,7 @@ def api_error(e):
     """Any error in the local API: a JSON answer with a plain message and a reference, never a bare 500."""
     if isinstance(e, HTTPException):
         return jsonify(error=f"http_{e.code}", message=f"{program_name()} doesn't know {request.path} "
-                       "(Riyeser Central may be newer than this program: update it)."), e.code
+                       "(Riyeser may be newer than this program: update it in Help → Updates)."), e.code
     ref = "OA-" + secrets.token_hex(3).upper()
     what = WHAT.get(request.endpoint or "", "do that")
     reason = plain_reason(e)
@@ -207,7 +207,7 @@ def _api_guard():
     if not hmac.compare_digest(given.encode(), token().encode()):
         return jsonify(error="bad_token"), 401
     if current_app.config.get("DEMO_MODE"):
-        return jsonify(error="demo", message="Demo mode is on in Riyeser Central: online items wait until it's off."), 409
+        return jsonify(error="demo", message="Demo mode is on: online items wait until it's off."), 409
     if not os.path.exists(current_app.config["DATABASE"]):
         return jsonify(error="no_company", message="There's no company file on this PC yet."), 409
     from .. import db as dbmod
@@ -372,8 +372,8 @@ def api_shop_leave():
 
 @api.route("/<path:rest>", methods=["GET", "POST"])
 def api_unknown(rest):
-    return jsonify(error="not_found", message=f"{program_name()} doesn't know /online/api/{rest[:60]} (Riyeser Central "
-                   "may be newer than this program: update it)."), 404
+    return jsonify(error="not_found", message=f"{program_name()} doesn't know /online/api/{rest[:60]} (Riyeser "
+                   "may be newer than this program: update it in Help → Updates)."), 404
 
 
 # ---------------------------------------------------------------- screens
@@ -532,7 +532,7 @@ def branches():
         try:
             BR.set_role(db, request.form.get("role", ""), request.form.get("branch_name", ""))
             db.commit()
-            flash("Saved. Riyeser Central on this PC takes it from here (within 5 minutes).", "ok")
+            flash("Saved. This PC takes it from here (within 5 minutes).", "ok")
         except ValueError as e:
             flash(str(e), "error")
         return redirect(url_for("online.branches"))
@@ -591,7 +591,7 @@ def _save():
         publish_stock=bool(f.get("publish_stock")), timezone=(f.get("timezone") or "UTC").strip(),
         days_ahead=num("days_ahead", 1, 365, 30), slot_minutes=num("slot_minutes", 5, 240, 15),
         min_notice_minutes=num("min_notice_minutes", 0, 43200, 60), hours=hours))
-    flash("Saved. Riyeser Central sends the changes to your website within a few minutes.", "ok")
+    flash("Saved. The changes go to your website within a few minutes.", "ok")
     return redirect(url_for("online.settings"))
 
 
@@ -620,7 +620,7 @@ def guide_checklist(sync, db):
     return [
         ("key", "A key made in Riyeser Link", bool(c.get("keys_active"))),
         ("request", "Your website has talked to Riyeser Online", bool(c.get("last_request_at"))),
-        ("sync", "Riyeser Central on this PC brings items in", bool(sync.get("at")) and sync.get("state") != "off"),
+        ("sync", "This PC brings items in", bool(sync.get("at")) and sync.get("state") != "off"),
         ("item", "The first item arrived here", got_here > 0),
         ("publish", "Prices and free times published", bool(c.get("catalog_at") or sync.get("last_publish"))),
     ]
@@ -648,7 +648,7 @@ def connect_test():
     db.commit()
     if request.headers.get("Accept", "").startswith("application/json"):
         return jsonify(O.test_progress(db))
-    flash("Test asked for. Riyeser Central sends it within a minute and it shows below when it arrives.", "ok")
+    flash("Test asked for. It is sent within a minute and shows below when it arrives.", "ok")
     return redirect(url_for("online.connect") + "#test")
 
 

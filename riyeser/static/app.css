@@ -367,7 +367,7 @@ body.picker .side,body.picker .top,body.picker .scrim{display:none!important}bod
 /* Phase 5: Option 1 program icons in the header and on sign-in (the tile is the icon itself: no gradient, no letters) */
 .brand img.logo-i, .login img.logo-i, img.logo.logo-i { background: none !important; box-shadow: none; padding: 0; object-fit: contain; border-radius: 10px; }
 .brand img.logo-i::after { display: none; }
-/* Help → Updates: the Help menu in the top bar, with a small dot while Riyeser Central has an update ready */
+/* Help → Updates: the Help menu in the top bar (the small dot is kept for a future update check) */
 .top .helpmenu>summary.tlink{padding:6px 4px}
 .top .helpmenu .dd{min-width:230px}
 .updot{position:relative}

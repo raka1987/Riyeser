@@ -1,11 +1,13 @@
-"""Riyeser licence status, read from the file Riyeser Central keeps for the whole suite.
+"""Riyeser licence status, read from the licence file every Riyeser program on this PC shares.
 
 %APPDATA%\\Riyeser\\licence.json on Windows (~/.config/Riyeser/licence.json elsewhere).
-Accounting only READS it to show where the free trial or licence stands; licences are entered in Riyeser Central.
-Same rules as Central (desktop/src/core/licence.js): a 30-day trial, and a licence checked online stays valid
-for 30 days offline. When the PC is linked to an online company, Central also saves the company's licence from
-Riyeser online under "online": then each paid program (module) is unlocked on its own (status(product=...)). Every paid program is free for those 30 days, then needs a licence (riyeser/plan.py); once the trial ends without one, companies open in
-Basic (their Enterprise records stay, and come back with a licence). Nothing here deletes anything.
+The programs only READ it to show where the free trial or licence stands. Owner, 9 Dec 2026: the programs run on their
+own (no Riyeser Central): signing in with a Riyeser account in a program links the PC, starts that program's 30-day
+trial for the business online (once) and saves the business's plan under "online" (riyeser/account.py); the program then
+refreshes it by itself (riyeser/riyeser_session.py). A licence checked online stays valid for 30 days offline. With the
+plan saved, each paid program (module) is unlocked on its own (status(product=...)). Every paid program is free for those
+30 days, then needs a licence (riyeser/plan.py); once the trial ends without one, companies open in Basic (their
+Enterprise records stay, and come back with a licence). Nothing here deletes anything.
 Once licences are signed (a public key built in), only a licence Riyeser signed for this business and this PC counts:
 riyeser/signed_licence.py checks it, and keeps the trial's first-run date in a second, hidden place.
 """
@@ -32,7 +34,8 @@ def _when(s):
         return None
 
 
-STALE_MESSAGE = ("Riyeser couldn't check your licence for 30 days: connect to the internet and open Riyeser Central. "
+STALE_MESSAGE = ("Riyeser couldn't check your licence for 30 days: connect to the internet and sign in with your "
+                 "Riyeser account. "
                  "Nothing has been deleted.")
 # Which online licence module each app is: Accounting Basics, Plus (which includes its payroll pages), POS, Bookings.
 # Riyeser Invoices is free, so it has no module.
@@ -110,7 +113,7 @@ def _online_status(online, module, now, ev=None):
     if not checked or now.timestamp() >= expires:
         return {"mode": "expired", "stale": True, "message": STALE_MESSAGE, "buy_url": BUY_URL, "extra_companies": extra,
                 "source": "online"}
-    note = {"message": ev["message"]} if ev.get("message") else {}   # e.g. "Update Riyeser Central to keep your plan up to date."
+    note = {"message": ev["message"]} if ev.get("message") else {}   # e.g. "Update this program to keep your plan up to date."
     m = (online.get("modules") or {}).get(module) or {}
     live = S.module_state(online, module, now)
     if live["active"]:

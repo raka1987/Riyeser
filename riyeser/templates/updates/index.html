@@ -1,86 +1,23 @@
 {% extends "base.html" %}{% block title %}Updates{% endblock %}
 {% block content %}
-<div class="head"><div><h1>Updates</h1><p class="sub">Riyeser Central installs updates for every Riyeser program on this computer. Ask it here to update {{ v.name }}.</p></div></div>
+<div class="head"><div><h1>Updates</h1><p class="sub">Get the newest {{ v.name }} and install it on this computer.</p></div></div>
 
-<div class="card up-card" id="upCard" data-state="{{ v.state }}">
+<div class="card up-card" id="upCard">
   <div class="up-row">
     <img class="up-ic" src="{{ url_for('static', filename='icons/' ~ product.icon ~ '.svg') }}" alt="">
     <div class="up-what"><h2>{{ v.title }}</h2>
-      <p class="up-line"><span class="badge {{ 'paid' if v.state == 'up-to-date' else 'open' if v.state == 'ready' else 'draft' }}">{% if v.state == 'up-to-date' %}✓ {% endif %}{{ v.line }}</span>{% if v.notes %}<span class="up-notes"><span class="muted">What’s new:</span> {{ v.notes }}</span>{% endif %}</p></div>
+      <p class="up-line"><span class="badge draft">{{ v.line }}</span> <span class="muted">installed on this computer</span></p></div>
   </div>
-
-  {% if v.message %}<p class="up-msg{{ ' admin' if v.admin_only }}" role="status">{{ v.message }}</p>{% endif %}
-  {% if v.state == 'ready' and open_warning and v.schedule %}<div class="up-msg warn" role="alert" id="upOpen"><b>Before {{ v.name }} updates</b><br>{{ open_warning }}</div>{% endif %}
-  <div class="up-msg warn" role="alert" id="upBusy" hidden></div>
-  <div class="up-msg" role="status" id="upResult" hidden></div>
-
-  {% if v.state == 'ready' and v.schedule %}
-  <div class="up-time" id="upTime" hidden>
-    <label class="up-opt"><input type="radio" name="upwhen" value="tonight" checked><span><b>{{ v.tonight }}</b><small>After work hours, once {{ v.name }} is closed.</small></span></label>
-    <label class="up-opt"><input type="radio" name="upwhen" value="at"><span><b>At a time I choose</b><small><input type="datetime-local" id="upAt" aria-label="Date and time"></small></span></label>
-  </div>
-  {% endif %}
-
-  {% if (v.state == 'ready' and v.schedule) or v.central in ('closed', 'missing') %}<div class="up-acts" id="upActs">
-    {% if v.state == 'ready' and v.schedule %}
-      <button type="button" class="btn" data-up="back" id="upBack" hidden>Back</button>
-      <button type="button" class="btn" data-up="time" id="upTimeBtn">Choose a time…</button>
-      <button type="button" class="btn pri" data-up="schedule" id="upSchedule" hidden>Schedule</button>
-      {% if open_warning %}<button type="button" class="btn pri" data-up="after-close">{{ later_label }}</button>
-      {% elif v.now %}<button type="button" class="btn" data-up="after-close" id="upLater" hidden>{{ 'Update after closing the till' if is_pos else 'Update when I close ' ~ v.name }}</button><button type="button" class="btn pri" data-up="now" id="upNow">Update now</button>{% endif %}
-    {% elif v.central == 'closed' %}
-      <a class="btn" href="{{ download }}" target="_blank" rel="noopener">Download from riyeser.com</a>
-      <form method="post" action="{{ url_for('help.updates_open_central') }}" class="up-inline"><button class="btn pri">Open Riyeser Central</button></form>
-    {% elif v.central == 'missing' %}
-      <a class="btn" href="https://riyeser.com/download/central.html" target="_blank" rel="noopener">Get Riyeser Central</a>
-      <a class="btn pri" href="{{ download }}" target="_blank" rel="noopener">Download from riyeser.com</a>
-    {% endif %}
-  </div>{% endif %}
-  <p class="up-foot muted">{% if v.central in ('closed', 'missing') %}You have version {{ v.version }}{% if v.latest %}; {{ v.latest }} is the newest{% endif %}. Downloads come from <a href="{{ download }}" target="_blank" rel="noopener">riyeser.com</a>.{% else %}Updating closes {{ v.name }} for about a minute; it opens again by itself.{% endif %}</p>
+  <p class="up-msg" role="status">{{ v.keep }} Download the latest, close {{ v.name }}, then open the file you downloaded ({{ v.file }}) and follow the steps.</p>
+  <div class="up-acts"><a class="btn pri" href="{{ download }}" target="_blank" rel="noopener">Download the latest</a></div>
 </div>
 <style>
 .up-card{max-width:720px}
-.up-card [hidden]{display:none!important}
 .up-row{display:flex;gap:16px;align-items:center}
 .up-ic{width:48px;height:48px;border-radius:12px;flex:none}
 .up-what h2{margin:0 0 6px;font-size:18px}
 .up-line{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:0}
-.up-notes{font-size:14px}
 .up-msg{margin:16px 0 0;padding:10px 14px;border-radius:10px;background:#f1f5f9;color:var(--ink)}
-.up-msg.warn{background:#fff4d6;color:#7a4a00}
-.up-msg.admin{color:var(--muted)}
-.up-time{display:grid;gap:8px;margin-top:16px}
-.up-opt{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;margin:0;border:1px solid var(--line);border-radius:10px;cursor:pointer;font-weight:400;text-align:left}
-.up-opt:has(input:checked){border-color:var(--brand);background:var(--brand-l,#eef4ff)}
-.up-opt input[type=radio]{width:auto;flex:none;margin:3px 0 0}.up-opt>span{display:flex;flex-direction:column;gap:4px;flex:1;min-width:0}.up-opt small{color:var(--muted);font-size:13px}
-.up-opt input[type=datetime-local]{width:auto;max-width:260px;font:inherit;padding:5px 8px;border:1px solid var(--line-2);border-radius:8px;margin-top:2px}
-.up-acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:18px}.up-acts:empty{display:none}
-.up-inline{display:inline;margin:0}
-.up-foot{margin:14px 0 0;font-size:13px}
+.up-acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:18px}
 </style>
-<script>
-(function(){
-  const $=(s)=>document.querySelector(s);const card=$('#upCard');if(!card)return;
-  // a sale still being rung up on this PC's till (kept by the till for this session)
-  function cartOpen(){try{for(let i=0;i<sessionStorage.length;i++){const k=sessionStorage.key(i);if(k&&k.indexOf('riyeser.cart.')===0){const v=JSON.parse(sessionStorage.getItem(k)||'null');if(v&&((Array.isArray(v)&&v.length)||(v.lines&&v.lines.length)||(v.cart&&v.cart.length)))return true;}}}catch(e){}return false;}
-  const show=(el,text)=>{el.textContent=text;el.hidden=!text;};
-  const at=$('#upAt');if(at){const d=new Date(Date.now()+3600000),p=(n)=>String(n).padStart(2,'0');at.value=`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:00`;}
-  if(cartOpen()&&$('#upNow')){show($('#upBusy'),'A sale is open on the till. Finish or park it first: updating closes {{ v.name }} for about a minute.');$('#upNow').hidden=true;$('#upLater').hidden=false;$('#upLater').classList.add('pri');}
-  async function ask(action,when){
-    card.querySelectorAll('.up-acts .btn').forEach((b)=>{b.disabled=true;});show($('#upResult'),'Asking Riyeser Central…');
-    let r;try{const res=await fetch('{{ url_for('help.updates_ask') }}',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},credentials:'same-origin',body:JSON.stringify({action,at:when||0,cart:action==='now'&&cartOpen()})});r=await res.json();}
-    catch(e){r={ok:false,message:'Couldn’t reach this program’s window. Try again.'};}
-    card.querySelectorAll('.up-acts .btn').forEach((b)=>{b.disabled=false;});
-    if(r.state==='busy'){show($('#upResult'),'');show($('#upBusy'),r.message);if($('#upNow')){$('#upNow').hidden=true;}if($('#upLater')){$('#upLater').hidden=false;$('#upLater').classList.add('pri');$('#upLater').textContent=r.later||$('#upLater').textContent;}return;}
-    const el=$('#upResult');el.classList.toggle('warn',!r.ok);show(el,r.message||'');
-    if(r.ok){if($('#upActs'))$('#upActs').hidden=true;if($('#upTime'))$('#upTime').hidden=true;if($('#upBusy'))$('#upBusy').hidden=true;if($('#upOpen'))$('#upOpen').hidden=true;}
-  }
-  card.addEventListener('click',(e)=>{const b=e.target.closest('[data-up]');if(!b)return;const w=b.dataset.up;
-    const later=card.querySelector('[data-up="after-close"]');
-    if(w==='time'){$('#upTime').hidden=false;b.hidden=true;$('#upSchedule').hidden=false;$('#upBack').hidden=false;card.dataset.now=$('#upNow')&&!$('#upNow').hidden?'1':'';card.dataset.later=later&&!later.hidden?'1':'';if($('#upNow'))$('#upNow').hidden=true;if(later)later.hidden=true;return;}
-    if(w==='back'){$('#upTime').hidden=true;b.hidden=true;$('#upSchedule').hidden=true;$('#upTimeBtn').hidden=false;if($('#upNow'))$('#upNow').hidden=!card.dataset.now;if(later)later.hidden=!card.dataset.later;return;}
-    if(w==='schedule'){const pick=card.querySelector('input[name=upwhen]:checked');let ms=0;if(pick&&pick.value==='at'){ms=new Date(at.value).getTime();if(!(ms>Date.now())){at.focus();return;}}ask('at',ms);return;}
-    ask(w);});
-})();
-</script>
 {% endblock %}

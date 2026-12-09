@@ -74,7 +74,7 @@ def test_a_program_not_ticked_for_them_cant_be_signed_in_to(tmp_path, monkeypatc
     c = app.test_client()
     r = c.post("/login", data={"username": "lee", "password": "staff-pass1"})
     assert r.status_code == 403
-    assert "Riyeser POS isn&#39;t ticked for Lee Books in Riyeser Central → People" in r.get_data(as_text=True)
+    assert "Riyeser POS isn&#39;t ticked for Lee Books on riyeser.com/link (Management → People)" in r.get_data(as_text=True)
     assert all(v == 0 for v in _levels(app, "lee").values())
     assert c.post("/login", data={"username": "sam", "password": "staff-pass1"}).status_code == 302
 
@@ -99,9 +99,9 @@ def test_users_page_matches_users_to_riyeser_people_and_says_where_access_is_set
     app = _setup(tmp_path, monkeypatch)
     c = _admin(app)
     page = c.get("/users").get_data(as_text=True)
-    assert "Linked to your business in Riyeser." in page and "Open Riyeser Central" in page
+    assert "Linked to your business in Riyeser." in page and "Open riyeser.com/link" in page
     assert 'name="riyeser_person"' in page and "Sam Cashier" in page
-    assert "Set in Riyeser Central → People</b> for Sam Cashier (joined with code JOIN-4K7P-AB2C)" in page
+    assert "Set on riyeser.com/link (Management → People)</b> for Sam Cashier (joined with code JOIN-4K7P-AB2C)" in page
     assert "It isn’t ticked for Lee Books" in page
     assert "hasn’t set their access yet" in page   # Kim
 

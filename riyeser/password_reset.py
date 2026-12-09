@@ -34,8 +34,8 @@ CODE_MINUTES, CODES_PER_HOUR, CODE_TRIES, TICKET_MINUTES = 15, 3, 5, 10
 SENT = ("If that matches a person with an email address, we've sent them a 6-digit code. It works once, for "
         "15 minutes. Check the inbox (and the junk folder).")
 WRONG_CODE = "That code isn't right, or it has expired. Check the newest email, or ask for a new code."
-NOT_LINKED = ("This PC isn't linked to your business on Riyeser yet. Install Riyeser Central (riyeser.com/downloads), "
-              "sign in to it with your Riyeser account on this PC, then try again.")
+NOT_LINKED = ("This PC isn't linked to your business on Riyeser yet. Sign in with your Riyeser account in this program "
+              "(on its sign-in screen) once, then try again.")
 
 # The tables that hold a business's records. A company file with none of them is still unused (a new install whose
 # admin password was forgotten): starting again with a new file can't expose anyone's books.
@@ -280,6 +280,7 @@ def owner_two_step(x, code):
         raise
     if not isinstance(v, dict) or not v.get("access_token") or aal_of(v["access_token"]) != "aal2":
         raise wrong
+    x["refresh"] = v.get("refresh_token")   # the two-step sign-in's own (the password-only one can't do as much)
     return v["access_token"]
 
 

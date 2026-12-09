@@ -9,7 +9,7 @@ from riyeser import create_app, demo_mode
 from riyeser.db import get_db
 from riyeser.demo import DEMO_STAFF
 
-BANNER = "Leave demo mode from Riyeser Central."
+BANNER = "Demo mode is on: your real books are safe."
 
 
 def set_demo(tmp_path, on):
@@ -99,7 +99,7 @@ def test_demo_on_makes_a_ready_demo_company(env, monkeypatch):
     c = app.test_client()
     page = c.get("/", follow_redirects=True).get_data(as_text=True)   # signed in as demo straight away
     assert "Demo company: practice data, not real books." in page and BANNER in page
-    assert "Start again with a blank company" not in page            # the way out is Central
+    assert "Start again with a blank company" not in page            # demo mode is switched on and off for the whole PC
     assert c.get("/setup").status_code == 302
     r = c.post("/companies/start-again", data={"confirm_name": "Sample Trading Co (demo)", "reason": "test"})
     assert r.status_code == 302 and q(demo_db, "SELECT is_demo FROM company") == [(1,)]

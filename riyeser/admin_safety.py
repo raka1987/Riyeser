@@ -58,7 +58,7 @@ def write(db, action, details="", entity=None, entity_id=None, user_id=None):
 # What each action means, in plain words, for the POS audit log. Anything not listed shows its own name.
 LABELS = {
     "login": "Signed in", "login_failed": "Sign-in failed", "login_pin": "Signed in with till PIN",
-    "login_offline": "Signed in (offline)", "login_pin_failed": "Wrong till PIN at sign-in", "login_riyeser": "Signed in with Riyeser", "login_riyeser_central": "Signed in from Riyeser Central",
+    "login_offline": "Signed in (offline)", "login_pin_failed": "Wrong till PIN at sign-in", "login_riyeser": "Signed in with Riyeser", "login_riyeser_central": "Signed in from another Riyeser program",
     "pos_pin_failed": "Wrong till PIN", "screen_unlock": "Unlocked the screen",
     "screen_unlock_failed": "Wrong password on the lock screen", "password_changed": "Changed own password",
     "password_change_failed": "Password change refused (wrong current password)",
@@ -168,7 +168,7 @@ def device_name(ua):
         return ""
     for key, name in (("pywebview", "Riyeser program"), ("WebView2", "Riyeser program"), ("Edg/", "Edge"),
                       ("OPR/", "Opera"), ("Firefox/", "Firefox"), ("Chrome/", "Chrome"), ("Safari/", "Safari"),
-                      ("python-requests", "Riyeser Central"), ("Werkzeug", "Test"), ("node", "Riyeser Central")):
+                      ("python-requests", "Riyeser"), ("Werkzeug", "Test"), ("node", "Riyeser")):
         if key in u:
             return name
     return u[:40]

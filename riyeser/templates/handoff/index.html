@@ -2,7 +2,7 @@
 {% block content %}
 <div class="head"><div><h1>From Bookings</h1><p class="sub">Bookings sent to {{ dest_name }} with <b>Convert to Sale</b> in Bookings. Open one to make a {{ 'held sale on the till' if dest == 'pos' else 'quote' }} with the customer chosen. {{ dest_name }} adds the tax, discounts and stock as usual.</p></div></div>
 {% if not linked %}
-<div class="card"><p>This computer isn't getting bookings yet. Link it to your business in <b>Riyeser Central</b> (Linked to Riyeser), and bookings sent here appear within a few minutes.</p></div>
+<div class="card"><p>This computer isn't getting bookings yet. Link it to your business: <b>sign in with your Riyeser account</b> in this program (Setup → Linked to Riyeser), and bookings sent here appear within a few minutes.</p></div>
 {% else %}
 <div class="card">
   <h2>Waiting <span class="muted small">· checked {{ at[:16].replace('T', ' ') if at else 'not yet' }}</span></h2>

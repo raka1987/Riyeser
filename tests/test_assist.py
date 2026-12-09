@@ -95,7 +95,7 @@ def test_no_signed_licence_no_request(app, online, monkeypatch, tmp_path):
     switch_on(app)
     monkeypatch.setattr(assist.licence, "licence_file", lambda: str(tmp_path / "none.json"))
     page = login(app).get(f"/follow-ups/email?key={key}").get_data(as_text=True)
-    assert "Rewrite with AI" not in page and "Riyeser Central" in page
+    assert "Rewrite with AI" not in page and "sign in with your Riyeser account" in page
     with app.app_context():
         with pytest.raises(assist.AssistError):
             assist.ask(get_db(), "draft", {})

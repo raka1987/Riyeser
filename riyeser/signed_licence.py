@@ -27,10 +27,10 @@ OFFLINE_GRACE_DAYS = 30
 MARKER = ".riyeser-licence.json"
 
 MESSAGES = {
-    "update": "Update Riyeser Central to keep your plan up to date.",
-    "invalid": "Your Riyeser plan on this PC couldn't be checked. Open Riyeser Central and sign in to check it again.",
-    "expired": "Riyeser couldn't check your plan for 30 days: connect to the internet and open Riyeser Central.",
-    "clock": "This PC's date or time looks wrong. Set the clock right, then open Riyeser Central to check your plan.",
+    "update": "Update this program to keep your plan up to date (Help → Updates).",
+    "invalid": "Your Riyeser plan on this PC couldn't be checked. Sign in with your Riyeser account to check it again.",
+    "expired": "Riyeser couldn't check your plan for 30 days: connect to the internet and sign in with your Riyeser account.",
+    "clock": "This PC's date or time looks wrong. Set the clock right, then sign in with your Riyeser account to check your plan.",
 }
 
 

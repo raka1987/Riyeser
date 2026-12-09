@@ -79,9 +79,9 @@ def save():
     elif action == "central":
         cl = B.central_logo()
         if not cl:
-            raise ValueError("Riyeser Central doesn't have a logo saved on this computer.")
+            raise ValueError("There's no logo from your Riyeser account saved on this computer.")
         B.save_logo(db, cl, source="central")
-        msg = "Logo from Riyeser Central saved in your company file."
+        msg = "Logo from your Riyeser account saved in your company file."
     elif new_logo:
         B.save_logo(db, new_logo)
         msg = "Logo saved. It's on your documents now, and in your backups."

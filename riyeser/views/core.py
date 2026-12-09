@@ -260,17 +260,18 @@ def upgrade():
 @bp.route("/setup/linked", methods=["GET", "POST"])
 def linked():
     """Linked to Riyeser: the business this PC's programs are linked to, which of them are here and their plans, and who
-    is attached. The same page in every program. Link this PC / Change opens Riyeser Central at Your account."""
+    is attached. The same page in every program. Linking is signing in with a Riyeser account in the program; "Sign out
+    of Riyeser on this PC" stops the program refreshing its plan by itself (the plan already saved stays)."""
     from .. import linked as L
-    from .links import app_exe, open_app, _local_desktop
+    from .. import riyeser_session
+    from .links import app_exe, _local_desktop
     exe_of = app_exe if _local_desktop() else (lambda name: None)
     if request.method == "POST":
-        central = exe_of("Riyeser Central")
-        if central:
-            open_app(central, ["--open=company"])
-            flash("Opening Riyeser Central…", "ok")
-        else:
-            flash("Riyeser Central isn't on this computer. Download it from riyeser.com, then link this PC there.", "error")
+        if request.form.get("action") == "sign-out" and g.user and g.user["role"] == "admin":
+            riyeser_session.clear()
+            audit(get_db(), "riyeser_sign_out", "Signed this PC out of Riyeser")
+            get_db().commit()
+            flash("Signed out of Riyeser on this PC. Your plan stays as it was last checked.", "ok")
         return redirect(url_for("core.linked"))
     return render_template("core/linked.html", **L.overview(exe_of))
 
@@ -350,8 +351,8 @@ def _save_company():
         db.execute("UPDATE company SET currency=? WHERE id=1", (cur,))
     if f.get("edition") == "enterprise" and not g.company["enterprise_allowed"]:
         from ..db import EDITIONS, PRICES
-        flash(f"{EDITIONS['enterprise']['name']} needs a Riyeser licence. Enter one in Riyeser Central, then switch "
-              f"here. {EDITIONS['basic']['name']} is {PRICES['basic']} a month per business after the 30-day free trial.", "error")
+        flash(f"{EDITIONS['enterprise']['name']} needs a Riyeser licence. Buy it on riyeser.com/link and sign in with your Riyeser account, "
+              f"then switch here. {EDITIONS['basic']['name']} is {PRICES['basic']} a month per business after the 30-day free trial.", "error")
     elif f.get("edition") in ("basic", "enterprise"):
         db.execute("UPDATE company SET edition=? WHERE id=1", (f["edition"],))
     for key in [r["key"] for r in db.execute("SELECT key FROM linked_accounts")]:

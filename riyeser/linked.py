@@ -1,7 +1,8 @@
 """"Linked to Riyeser" (the owner: it must be obvious which business each program is linked to, which of your own
 programs are linked, and who is attached). One page, the same in every Riyeser program, read from what Riyeser Central
 keeps on this PC: company.json (the business and its Business ID), licence.json (each program's plan) and people.json
-(the business's people, refreshed with the licence). Linking and changing business is done in Riyeser Central."""
+(the business's people, refreshed with the licence). This PC is linked by signing in with a Riyeser account in the
+program (riyeser/account.py); the program then keeps its plan up to date by itself (riyeser/riyeser_session.py)."""
 import json
 import os
 from datetime import datetime
@@ -9,8 +10,7 @@ from datetime import datetime
 from . import company_profile, licence
 
 # The Riyeser programs, as installed on Windows (%LOCALAPPDATA%\Programs\<name>\<name>.exe), and their plan module.
-PROGRAMS = (("Riyeser Central", None, "Runs the plan, updates and linking for every program"),
-            ("Riyeser Accounting Basics", "basic", ""), ("Riyeser Accounting Plus", "plus", ""),
+PROGRAMS = (("Riyeser Accounting Basics", "basic", ""), ("Riyeser Accounting Plus", "plus", ""),
             ("Riyeser POS", "pos", ""), ("Riyeser Invoices", None, "Free"), ("Riyeser Bookings", "bookings", ""),
             ("Riyeser Estimate", "estimate", ""), ("Riyeser Payroll", "payroll", ""))
 
@@ -78,8 +78,8 @@ def overview(app_exe, now=None):
         text, tone = ("Free", "ok") if name == "Riyeser Invoices" else (plan_text(module, now) if module else ("", ""))
         progs.append(dict(name=name, plan=text, tone=tone, note=note))
     ppl = read_people() if linked else None
-    return dict(profile=p, linked=linked, programs=progs, people=ppl,
-                central=bool(app_exe("Riyeser Central")))
+    from . import riyeser_session
+    return dict(profile=p, linked=linked, programs=progs, people=ppl, signed_in_as=riyeser_session.signed_in_as())
 
 
 def _levels(v):
@@ -155,7 +155,7 @@ def blocked_message(user):
     from .edition import app_product
     name = {"basic": "Accounting Basics", "enterprise": "Accounting Plus", "pos": "Riyeser POS", "invoices": "Riyeser Invoices",
             "bookings": "Riyeser Bookings", "estimate": "Riyeser Estimate"}.get(app_product(), "this program")
-    return (f"{name} isn't ticked for {a['person']['name']} in Riyeser Central → People. "
+    return (f"{name} isn't ticked for {a['person']['name']} on riyeser.com/link (Management → People). "
             "Ask the business owner or an admin to tick it, then sign in again.")
 
 

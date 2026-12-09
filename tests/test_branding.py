@@ -413,7 +413,7 @@ def test_centrals_logo_and_details_flow_to_the_apps(client, app, tmp_path, monke
         b = B.business_brand(get_db())
     assert b["has_logo"] and b["logo_from_central"]
     page = client.get("/setup/branding/").get_data(as_text=True)
-    assert "From Riyeser Central" in page and "1 Central Way" in page and "Coral Coast Holdings Pty Ltd" in page
+    assert "From your Riyeser account" in page and "1 Central Way" in page and "Coral Coast Holdings Pty Ltd" in page
     assert "Keep it in this company file" in page
     ids = _setup_docs(app)
     reader, _ = _pdf(client.get(f"/document/{ids['inv']}?pdf=1").data)

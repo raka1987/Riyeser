@@ -17,7 +17,7 @@
   <p>{{ name }} has {% for t, n in history.items() %}{{ n }} {{ NAMES.get(t, t.replace('_', ' ')) }}{{ ', ' if not loop.last }}{% endfor %} on record, so they're <b>removed from the list</b> instead and can't sign in. Their past work keeps their name. Their user name and email are freed for someone new.</p>
   <p class="muted small">Changed your mind later? <b>Show removed users</b> at the bottom of Users &amp; roles can bring them back.</p>
   {% endif %}
-  {% if linked_person %}<p class="muted small">They're also a person in your business online. To stop them using Riyeser altogether, remove them in Riyeser Central → Control centre → People too.</p>{% endif %}
+  {% if linked_person %}<p class="muted small">They're also a person in your business online. To stop them using Riyeser altogether, remove them on riyeser.com/link (Management → People) too.</p>{% endif %}
   <form method="post" style="display:flex;gap:8px;margin-top:14px">
     <a class="btn" href="{{ url_for('auth.users') }}">Cancel</a>
     <button class="btn pri" style="background:#b42318;border-color:#b42318">{{ 'Delete' if kind == 'delete' else 'Remove' }} {{ name }}</button>

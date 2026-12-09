@@ -12,13 +12,18 @@ Online, with the Riyeser email and password (and the two-step code when the acco
      business and this PC) and people.json (the business's people and their access, Central → People).
   3. The person's own user in this company file: the one matched to their Riyeser person (riyeser_person), else the one
      with their email, else a new one (owner and admins: admin; anyone else: the program's starting preset, and
-     Central → People decides their access from then on, perms._from_central). A hash of the password they just used
+     the business's people settings online decide their access from then on, perms._from_central). A hash of the password they just used
      is kept on it, so the same email and password also work offline.
 
 Offline (Riyeser can't be reached): the same email and password are checked against that saved hash, only for a user
 matched to a Riyeser person. A wrong password online is never retried offline.
+
+Owner, 9 Dec 2026: "We are not connecting Riyeser Central anymore. All apps run independently for now." Signing in
+here also starts this program's 30-day free trial for the business online, once (activate), and keeps the sign-in on
+this PC (riyeser_session.py) so the program refreshes its plan by itself.
 """
 import json
+import logging
 import os
 import re
 import secrets
@@ -29,6 +34,8 @@ from datetime import datetime, timezone
 from werkzeug.security import check_password_hash
 
 from . import password_reset as pr
+
+log = logging.getLogger(__name__)
 
 SIGNUP_URL = "https://riyeser.com/link/?signup"
 RESET_URL = "https://riyeser.com/link/"   # its sign-in screen has "Forgot password?"
@@ -97,7 +104,7 @@ def device_id():
     if d.get("id"):
         return str(d["id"])
     new = str(uuid.uuid4())
-    _write("device.json", {"id": new, "note": "This PC in Riyeser online. Written by a Riyeser program (Riyeser Central uses the same one)."})
+    _write("device.json", {"id": new, "note": "This PC in Riyeser online. Written by a Riyeser program (every Riyeser program on this PC uses the same one)."})
     return new
 
 
@@ -109,8 +116,8 @@ def link_pc(x, b, device_name="This PC", app_version=""):
     """Link this PC to business b (as Riyeser Central does): company.json, the device, the plan and the people."""
     cur = _read("company.json")
     if cur.get("mode") == "online" and cur.get("workspace_id") and str(cur["workspace_id"]) != b["workspace_id"]:
-        raise pr.ResetError(409, f"This PC is linked to {cur.get('name') or 'another business'}. Sign in with an account "
-                                 "in that business (or unlink this PC in Riyeser Central first).")
+        raise pr.ResetError(409, f"This PC is linked to {cur.get('name') or 'another business'}. Sign in with a Riyeser "
+                                 "account in that business.")
     out = dict(cur)
     out.update({"mode": "online", "workspace_id": b["workspace_id"], "company_code": b["company_code"], "name": b["name"] or "My business",
                 "legal_name": b["legal_name"], "tax_number": b["tax_number"], "address": b["address"], "phone": b["phone"],
@@ -122,9 +129,34 @@ def link_pc(x, b, device_name="This PC", app_version=""):
         _rpc(x, "link_device", {"ws": b["workspace_id"], "device": dev, "device_name": device_name[:60],
                                 "platform": "win32" if os.name == "nt" else os.name, "app_version": app_version[:40]})
     except pr.ResetError:
-        pass   # the plan below still decides; Central (or the next sign-in) links the device again
+        pass   # the plan below still decides; the next sign-in (or refresh) links the device again
+    activate(x, b["workspace_id"])
     refresh(x, b["workspace_id"])
     return out
+
+
+def product_module():
+    """This program's product online, for its free trial: the licence module, 'invoices' for Riyeser Invoices (free,
+    so it has no licence module: the sign-up is only recorded), or None (run from source with no edition)."""
+    from . import licence
+    from .edition import is_invoices_app
+    if is_invoices_app():
+        return "invoices"
+    return licence.module_for_app()
+
+
+def activate(x, ws):
+    """Start this program's 30-day free trial for the business online, once ever (Riyeser's activate_product; after
+    that it only answers how the plan stands). Owner, 9 Dec 2026: each program is activated on its own by signing in
+    with the Riyeser account. Never fails a sign-in: anything wrong is logged and the plan is refreshed as usual."""
+    mod = product_module()
+    if not mod or not ws:
+        return None
+    try:
+        return _rpc(x, "activate_product", {"ws": ws, "mod": mod})
+    except Exception as e:  # noqa: BLE001 - an older database, offline, refused: carry on to refresh()
+        log.warning("Couldn't start the %s trial online just now (%s)", mod, getattr(e, "status", type(e).__name__))
+        return None
 
 
 def refresh(x, ws):

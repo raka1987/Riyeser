@@ -45,7 +45,7 @@ def signed_envelope():
 def status(db):
     on = bool(db.execute("SELECT ai_on FROM company WHERE id=1").fetchone()["ai_on"])
     ready = signed_envelope() is not None
-    why = None if ready else ("This PC isn't linked to your Riyeser account yet: open Riyeser Central and sign in. "
+    why = None if ready else ("This PC isn't linked to your Riyeser account yet: sign in with your Riyeser account in this program. "
                               "It's needed so Riyeser knows the request is from a customer.")
     return dict(on=on, ready=ready, usable=on and ready, why=why)
 
