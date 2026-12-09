@@ -8,27 +8,42 @@ import { canSettings, ROLES } from '../../shared/roles.mjs';
 export const VERSION = typeof __VERSION__ === 'undefined' ? 'dev' : __VERSION__;   // set by the build
 
 // ---- Where things are kept in the browser ---------------------------------------------------
-// The sign-in (owner, 9 Dec 2026: "when I press Open Invoices online it just loads into my account... has all my details
-// there"): kept only until the browser is closed (sessionStorage), unless the person ticks "Keep me signed in on this
-// device" when signing in; then it's kept for REMEMBER_DAYS at most. Everything else stays in localStorage.
+// One log-in for riyeser.com (owner, 9 Dec 2026: "once logged in it goes to My Apps, from there we choose the application
+// to start but we shouldn't need to log in again"). Invoices online keeps the same Riyeser session as riyeser.com/link
+// (supabase-js, key SESSION_KEY): log in on either and the other is logged in; log out of either and both are.
+// The session is kept only until the browser is closed (sessionStorage), unless "Keep me logged in on this device" was
+// ticked (REMEMBER_KEY, REMEMBER_DAYS at most); then it's in localStorage. riyeser.com/link's team.js uses the same rule.
 export const REMEMBER_DAYS = 30;
+export const SESSION_KEY = 'riyeser.team.session';
+export const REMEMBER_KEY = 'riyeser.remember';
 export function localStore(prefix = 'riyeser-invoices.', { local = globalThis.localStorage, session = globalThis.sessionStorage, clock = () => Date.now() } = {}) {
-  const get = (st, n) => { try { return JSON.parse(st?.getItem(prefix + n) || 'null'); } catch { return null; } };
-  const set = (st, n, v) => { try { if (v === null || v === undefined) st?.removeItem(prefix + n); else st?.setItem(prefix + n, JSON.stringify(v)); } catch { /* private mode */ } };
-  const remembered = () => { const r = get(local, 'remember'); return !!(r && Number(r.until) > clock()); };
+  const raw = (st, k) => { try { return JSON.parse(st?.getItem(k) || 'null'); } catch { return null; } };
+  const put = (st, k, v) => { try { if (v === null || v === undefined) st?.removeItem(k); else st?.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } };
+  const remembered = () => { const r = raw(local, REMEMBER_KEY); return !!(r && Number(r.until) > clock()); };
+  const shared = () => {
+    if (!remembered()) { put(local, SESSION_KEY, null); put(local, REMEMBER_KEY, null); }
+    return (remembered() && raw(local, SESSION_KEY)) || raw(session, SESSION_KEY);
+  };
   return {
     read: (n) => {
-      if (n !== 'signin') return get(local, n);
-      if (remembered()) { const kept = get(local, 'signin'); if (kept) return kept; }
-      else { set(local, 'signin', null); set(local, 'remember', null); }   // older copies kept it for good: forget it
-      return get(session, 'signin');
+      if (n !== 'signin') return raw(local, prefix + n);
+      put(local, prefix + 'signin', null);   // older versions kept their own copy, for good: gone
+      const t = shared();
+      return t?.refresh_token ? { access: t.access_token, refresh: t.refresh_token, expires: Number(t.expires_at || 0) * 1000, email: t.user?.email || '' } : null;
     },
     write: (n, v) => {
-      if (n !== 'signin') return set(local, n, v);
-      if (v?.refresh && remembered()) { set(local, 'signin', v); set(session, 'signin', null); }
-      else { set(session, 'signin', v?.refresh ? v : null); set(local, 'signin', null); }
+      if (n !== 'signin') return put(local, prefix + n, v);
+      if (!v?.refresh) { put(session, SESSION_KEY, null); put(local, SESSION_KEY, null); return; }
+      const before = shared() || {};
+      const t = { ...before, ...(v.session || {}), access_token: v.access, refresh_token: v.refresh, token_type: 'bearer',
+        expires_at: Math.floor(v.expires / 1000), expires_in: Math.max(0, Math.round((v.expires - clock()) / 1000)),
+        user: v.session?.user || before.user || { email: v.email } };
+      if (remembered()) { put(local, SESSION_KEY, t); put(session, SESSION_KEY, null); } else { put(session, SESSION_KEY, t); put(local, SESSION_KEY, null); }
     },
-    remember: (on) => set(local, 'remember', on ? { until: clock() + REMEMBER_DAYS * 864e5 } : null),
+    remember: (on) => put(local, REMEMBER_KEY, on ? { until: clock() + REMEMBER_DAYS * 864e5 } : null),
+    // riyeser.com/link (supabase-js) refreshes the same session under this lock: take it too, so the two never both
+    // spend the same refresh token.
+    lock: (fn) => (globalThis.navigator?.locks ? globalThis.navigator.locks.request(`lock:${SESSION_KEY}`, fn) : fn()),
   };
 }
 export function idbSnapshots(dbName = 'riyeser-invoices') {

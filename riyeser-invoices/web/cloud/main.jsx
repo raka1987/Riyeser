@@ -1,4 +1,4 @@
-// Riyeser Invoices online (riyeser.com/invoices): sign in with the Riyeser account, pick the business, then the same
+// Riyeser Invoices online (riyeser.com/invoices): log in with the Riyeser account, pick the business, then the same
 // screens as the Windows program, answered from the browser's copy (backend.mjs) and kept in step with the PC.
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -19,14 +19,20 @@ function Shell({ children, onSubmit }) {
 }
 
 function Gate() {
-  const [stage, setStage] = useState(() => (!backend.online.signedIn() ? 'signin' : backend.ws ? 'opening' : 'pick'));
+  // Opened from My Apps on riyeser.com/account (?ws=the business): already logged in there, so straight into that business.
+  const [wantWs] = useState(() => { const w = new URLSearchParams(location.search).get('ws'); if (w) history.replaceState(null, '', location.pathname + location.hash); return w; });
+  const [stage, setStage] = useState(() => (!backend.online.signedIn() ? 'signin' : backend.ws && (!wantWs || backend.ws.id === wantWs) ? 'opening' : 'pick'));
   useEffect(() => { backend.forgetIfSignedOut().catch(() => {}); }, []);   // the browser was closed: no business copy left behind
   const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [remember, setRemember] = useState(false); const [code, setCode] = useState('');
   const [list, setList] = useState(null); const [bizName, setBizName] = useState(''); const [yourName, setYourName] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const run = async (fn) => { setBusy(true); setErr(''); try { await fn(); } catch (e) { setErr(e.message); } setBusy(false); };
   useEffect(() => backend.onChange(() => { if (!backend.online.signedIn()) setStage('signin'); else if (!backend.ws) { setList(null); setStage('pick'); } }), []);
   useEffect(() => {
-    if (stage === 'pick' && !list) run(async () => setList(await backend.request('online/businesses', { method: 'POST' })));
+    if (stage === 'pick' && !list) run(async () => {
+      const l = await backend.request('online/businesses', { method: 'POST' });
+      const hit = wantWs && (l || []).find((b) => String(b.id) === wantWs && !b.pending);
+      if (hit) { if (backend.ws && backend.ws.id !== String(hit.id)) await backend.leaveBusiness(); backend.ws = { id: String(hit.id), name: hit.name }; setStage('opening'); } else setList(l);
+    });
     if (stage === 'opening') run(async () => {
       await backend.openBusiness(backend.ws);
       const hadCopy = backend.co.list('documents').length || backend.co.list('customers').length;
@@ -53,7 +59,7 @@ function Gate() {
     <label className="field"><span>Password (8 or more characters)</span><input className="in" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
     {err && <div className="notice warn">{err}</div>}
     <button type="submit" className="btn pri" disabled={busy || !email || password.length < 8}>Make my account</button>
-    <button type="button" className="linkbtn small" onClick={() => setStage('signin')}>I have an account: sign in</button>
+    <button type="button" className="linkbtn small" onClick={() => setStage('signin')}>I have an account: log in</button>
   </Shell>;
   if (stage === 'create') return <Shell>
     <p>Make a new business</p>
@@ -67,8 +73,8 @@ function Gate() {
     <button type="button" className="linkbtn small" onClick={() => setStage('pick')}>Back</button>
   </Shell>;
   if (stage === 'confirm') return <Shell>
-    <p>We&apos;ve sent an email to <b>{email}</b>. Open it and confirm your address, then sign in here.</p>
-    <button type="button" className="btn pri" onClick={() => setStage('signin')}>Sign in</button>
+    <p>We&apos;ve sent an email to <b>{email}</b>. Open it and confirm your address, then log in here.</p>
+    <button type="button" className="btn pri" onClick={() => setStage('signin')}>Log in</button>
   </Shell>;
   if (stage === 'pick') return <Shell>
     <p>Which business?</p>
@@ -81,19 +87,19 @@ function Gate() {
         })}><b>{b.name}</b><span className="muted small">{b.pending ? `Invited as ${b.role} · Join` : b.role}</span></button>)}
     {err && <div className="notice warn">{err}</div>}
     {list && <button type="button" className="btn" onClick={() => setStage('create')}>+ Make a new business</button>}
-    <button type="button" className="linkbtn small" onClick={() => run(async () => { await backend.signOut(); setStage('signin'); })}>Sign out</button>
+    <button type="button" className="linkbtn small" onClick={() => run(async () => { await backend.signOut(); setStage('signin'); })}>Log out</button>
   </Shell>;
   return <Shell onSubmit={() => { if (!busy && email && password) run(async () => {
     const r = await backend.request('online/signin', { method: 'POST', body: { email, password, remember } }); setPassword('');
     setStage(r.needCode ? 'code' : 'pick');
   }); }}>
-    <p className="muted">Sign in with your Riyeser account: the same one as riyeser.com.</p>
+    <p className="muted">Log in with your Riyeser account: the same one as riyeser.com.</p>
     <label className="field"><span>Email</span><input className="in" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
     <label className="field"><span>Password</span><input className="in" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
-    <label className="check"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> <span>Keep me signed in on this device for 30 days</span></label>
-    <p className="muted small">Leave this off on a shared computer: you&apos;ll be signed out when the browser closes.</p>
+    <label className="check"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> <span>Keep me logged in on this device for 30 days</span></label>
+    <p className="muted small">Leave this off on a shared computer: you&apos;ll be logged out when the browser closes.</p>
     {err && <div className="notice warn">{err}</div>}
-    <button type="submit" className="btn pri" disabled={busy || !email || !password}>{busy ? 'Signing in…' : 'Sign in'}</button>
+    <button type="submit" className="btn pri" disabled={busy || !email || !password}>{busy ? 'Logging in…' : 'Log in'}</button>
     <p className="muted small">No account? <button type="button" className="linkbtn small" onClick={() => setStage('signup')}>Make one free</button></p>
   </Shell>;
 }

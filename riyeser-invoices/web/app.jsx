@@ -63,13 +63,13 @@ function TrialPill() {
 // Hidden from the menu: what the business turned off (Settings -> Menu) and what this person's role doesn't use.
 const hiddenFor = (d) => [...hiddenScreens(d.settings), ...roleHidden(d.online?.me?.role)];
 
-// Online (riyeser.com/invoices): sign out of this browser. What changed here is sent first, because signing out
+// Online (riyeser.com/invoices): log out of this browser. What changed here is sent first, because logging out
 // clears this browser's copy; anything that still can't be sent (no internet) is only lost if the person says so.
 async function signOut() {
   await api('online/sync', { method: 'POST' }).catch(() => null);
   const st = await api('online').catch(() => null);
   const n = st?.waiting || 0;
-  if (n && !window.confirm(`${n} change${n === 1 ? ' hasn’t' : 's haven’t'} reached Riyeser online yet (check the internet connection). Sign out anyway and lose ${n === 1 ? 'it' : 'them'}?`)) return;
+  if (n && !window.confirm(`${n} change${n === 1 ? ' hasn’t' : 's haven’t'} reached Riyeser online yet (check the internet connection). Log out anyway and lose ${n === 1 ? 'it' : 'them'}?`)) return;
   await api('online/signout', { method: 'POST' });
 }
 
@@ -108,7 +108,7 @@ function Side({ route, rail, setRail, taxName }) {
       <div className="bottom">
         {NavLink(['settings', 'Settings', 'gear'])}
         <a className="nav" href="https://riyeser.com/help/invoices" target="_blank" rel="noopener noreferrer" title="User Guide"><Icon name="help" /><span>User Guide</span></a>
-        {cloud() && <button type="button" className="nav" onClick={signOut} title="Sign out"><Icon name="out" /><span>Sign out</span></button>}
+        {cloud() && <button type="button" className="nav" onClick={signOut} title="Log out"><Icon name="out" /><span>Log out</span></button>}
       </div>
     </aside>
   );
@@ -261,7 +261,7 @@ function PhoneFrame({ route, slots, setSlots, Screen, taxName, hidden }) {
         {more.map(([k, l, i]) => <a key={k} className="sheet-item" href={`#/${k}`}><Icon name={i} />{k === 'tax' ? `${taxName} Returns` : l}</a>)}
         <a className="sheet-item" href="#/settings"><Icon name="gear" />Settings</a>
         <a className="sheet-item" href="https://riyeser.com/help/invoices" target="_blank" rel="noopener noreferrer"><Icon name="help" />User Guide</a>
-        {cloud() && <button type="button" className="sheet-item" onClick={signOut}><Icon name="out" />Sign out</button>}
+        {cloud() && <button type="button" className="sheet-item" onClick={signOut}><Icon name="out" />Log out</button>}
       </Sheet>}
     </div>
   );

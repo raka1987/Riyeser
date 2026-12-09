@@ -42,7 +42,7 @@ export default function PhoneHome() {
       <PageBar title={settings.business?.name || 'Home'} />
       {data.online?.noPcYet && <section className="card pad" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <b style={{ color: 'var(--ink)' }}>Waiting for your PC</b>
-        <span className="muted">On the office PC, open Riyeser Invoices 2 → Settings → Online access, sign in with this same account and pick this business. Everything comes across here within a minute. Only using it online? Turn off “Use with Riyeser Invoices on a PC” in Settings → Online access.</span>
+        <span className="muted">On the office PC, open Riyeser Invoices 2 → Settings → Online access, log in with this same account and pick this business. Everything comes across here within a minute. Only using it online? Turn off “Use with Riyeser Invoices on a PC” in Settings → Online access.</span>
       </section>}
       <div className="ph-tiles">
         <button type="button" className="card ph-tile" onClick={() => go('invoices?status=unpaid')}><span className="l">Owed to you</span><span className="v"><Money value={sum(owing, (d) => d.balance)} /></span><span className="s">{overdue.length ? `${overdue.length} overdue` : `${owing.length} unpaid`}</span></button>

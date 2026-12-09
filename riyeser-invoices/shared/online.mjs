@@ -1,8 +1,8 @@
 // Riyeser Invoices - keeping a business in step with Riyeser online (the Riyeser Link Supabase project, see
-// online/invoices-online.sql). Shared by the Windows program (server/sync.mjs keeps the sign-in in a file) and the
+// online/invoices-online.sql). Shared by the Windows program (server/sync.mjs keeps the log-in in a file) and the
 // web and phone app at riyeser.com/invoices (web/cloud keeps it in the browser).
 //
-//   * Sign in with the Riyeser account (two-step code if the account has one). Only the sign-in is kept, never the
+//   * Log in with the Riyeser account (two-step code if the account has one). Only the log-in is kept, never the
 //     password.
 //   * Send what changed here (push), then fetch what changed online (pull). Offline, changes wait and go later. The
 //     online side decides which of two changes to the same record is later; the other is kept there, and a notice
@@ -47,7 +47,7 @@ export class OnlineCore {
     return json;
   }
 
-  // ---- Signing in ------------------------------------------------------------------------
+  // ---- Logging in ------------------------------------------------------------------------
   async signIn(email, password) {
     const t = await this.http('/auth/v1/token?grant_type=password', { body: { email, password } });
     const factor = (t.user?.factors || []).find((f) => f.status === 'verified' && (f.factor_type || 'totp') === 'totp');
@@ -57,7 +57,7 @@ export class OnlineCore {
   }
   async verifyCode(code) {
     const p = this.pendingMfa;
-    if (!p) throw new OnlineError('Sign in again first.');
+    if (!p) throw new OnlineError('Log in again first.');
     const ch = await this.http(`/auth/v1/factors/${p.factor}/challenge`, { token: p.token, body: {} });
     const t = await this.http(`/auth/v1/factors/${p.factor}/verify`, { token: p.token, body: { challenge_id: ch.id, code: String(code).replace(/\s/g, '') } });
     this.pendingMfa = null;
@@ -66,15 +66,23 @@ export class OnlineCore {
   }
   saveAuth(t) {
     this.auth = { access: t.access_token, refresh: t.refresh_token, expires: Date.now() + (Number(t.expires_in) || 3600) * 1000, email: t.user?.email || this.auth?.email || '' };
-    this.storage.write('signin', this.auth);
+    this.storage.write('signin', { ...this.auth, session: t.user ? { user: t.user } : undefined });
   }
+  // The log-in may be shared (Invoices online and riyeser.com/link): read it again, in case the other refreshed or logged out.
+  reload() { const a = this.storage.read('signin'); this.auth = a?.refresh ? a : null; return this.auth; }
   signOut() { this.auth = null; this.pendingMfa = null; this.storage.write('signin', {}); }
   signedIn() { return !!this.auth?.refresh; }
   async token() {
-    if (!this.signedIn()) throw new OnlineError('Sign in to Riyeser online first.', 'signin');
+    if (this.storage.lock) this.reload();
+    if (!this.signedIn()) throw new OnlineError('Log in to Riyeser first.', 'signin');
     if (Date.now() < this.auth.expires - 60000) return this.auth.access;
-    try { this.saveAuth(await this.http('/auth/v1/token?grant_type=refresh_token', { body: { refresh_token: this.auth.refresh } })); }
-    catch (e) { if (e.code !== 'offline') { this.signOut(); throw new OnlineError('Your Riyeser sign-in has ended. Sign in again.', 'signin'); } throw e; }
+    const refresh = async () => {
+      if (this.storage.lock && this.reload() && Date.now() < this.auth.expires - 60000) return;   // the other one just did it
+      if (!this.auth) throw new OnlineError('Your Riyeser log-in has ended. Log in again.', 'signin');
+      try { this.saveAuth(await this.http('/auth/v1/token?grant_type=refresh_token', { body: { refresh_token: this.auth.refresh } })); }
+      catch (e) { if (e.code !== 'offline') { this.signOut(); throw new OnlineError('Your Riyeser log-in has ended. Log in again.', 'signin'); } throw e; }
+    };
+    await (this.storage.lock ? this.storage.lock(refresh) : refresh());
     return this.auth.access;
   }
   async rpc(name, args) { return this.http(`/rest/v1/rpc/${name}`, { token: await this.token(), body: args }); }
