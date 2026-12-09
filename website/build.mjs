@@ -214,7 +214,7 @@ ${home ? verifyTags() : ''}${iconLinks(up)}
 <body>
 <a class="skip" href="#main">Skip to the content</a>
 <header class="top"><div class="wrap"><a class="logo" href="${up || './'}" aria-label="Riyeser home"><img src="${up}assets/logo-wordmark.svg" alt="Riyeser" width="103" height="32"></a>
-<nav aria-label="Main">${nav.map(([h, l, k]) => `<a href="${h}"${k === active ? ' aria-current="page"' : ''}>${l}</a>`).join('')}</nav>
+<nav aria-label="Main">${nav.map(([h, l, k]) => { const p = ON.find((x) => x.id === k); return `<a href="${h}"${k === active ? ' aria-current="page"' : ''}>${p ? `<img src="${up}assets/icons/${p.icon}.svg" alt="" width="20" height="20">` : ''}${l}</a>`; }).join('')}</nav>
 <div class="acts"><a class="ghost" href="${up}link/">Sign in</a><a class="btn p sm" href="${up}${SIGNUP}">Start free</a></div></div></header>
 <main id="main">${body(up)}</main>
 <footer class="foot"><div class="wrap"><img src="${up}assets/logo-wordmark.svg" alt="Riyeser" width="84" height="26">
@@ -230,65 +230,85 @@ const BUILT = new Set();
 const page = (p) => { const f = join(OUT, p.path); mkdirSync(dirname(f), { recursive: true }); PAGES.push([f, shell(p)]); BUILT.add(p.path); };
 
 const appIcon = (p, up, size = 52) => `<img src="${up}assets/icons/${p.icon}.svg" alt="" width="${size}" height="${size}">`;
+const acc = (p) => `--acc:${p.accent || '#0b57f5'}`;
 const priceLine = (p) => p.price ? `<span class="price">${usd(p.price)}<small>${per(p)} · ${who(p)}</small></span>` : '';
-const productCard = (p, up) => p.status === 'available'
-  ? `<a class="card prod" href="${up}products/${p.id}.html"><div class="ph">${appIcon(p, up)}<div><h3>${esc(p.name)}</h3><span class="pill">Available now</span></div></div>
-    <p>${esc(p.tagline)}</p><div class="pf">${priceLine(p)}<span class="btn sm">See ${esc(p.name)} ${ic('arrow')}</span></div></a>`
-  : `<div class="card prod soon"><div class="ph">${appIcon(p, up)}<div><h3>${esc(p.name)}</h3><span class="pill soon">Coming soon</span></div></div>
-    <p>${esc(p.tagline)}</p><p>${esc(p.blurb)}</p></div>`;
-const productGrid = (up) => `<div class="grid ${PRODUCTS.length > 2 ? 'g3' : 'g2'}">${PRODUCTS.map((p) => productCard(p, up)).join('')}</div>`;
-const stage = (p, up) => `<div class="stage"><div class="win"><div class="bar"><i></i><i></i><i></i></div>
-  <img src="${up}assets/${p.shots[0][0]}" width="${p.shots[0][1]}" height="${p.shots[0][2]}" alt="${esc(p.shots[0][3])}" fetchpriority="high"></div>
-  ${p.phone ? `<div class="phone"><img src="${up}assets/${p.phone[0]}" width="${p.phone[1]}" height="${p.phone[2]}" alt="${esc(p.phone[3])}" loading="lazy"></div>` : ''}</div>`;
+const win = (src, w, h, alt, up, cls = '', lazy = true) => `<figure class="win ${cls}"><div class="bar"><i></i><i></i><i></i></div><img src="${up}assets/${src}" width="${w}" height="${h}" alt="${esc(alt)}"${lazy ? ' loading="lazy"' : ' fetchpriority="high"'}></figure>`;
+const shotWin = (p, i, up, cls = '', lazy = true) => { const [f, w, h, alt] = p.shots[i]; return win(f, w, h, alt, up, cls, lazy); };
+const phoneOf = (p, up, cls = '') => p.phone ? `<div class="phone ${cls}"><img src="${up}assets/${p.phone[0]}" width="${p.phone[1]}" height="${p.phone[2]}" alt="${esc(p.phone[3])}" loading="lazy"></div>` : '';
+const checks = (items) => `<ul class="checks">${items.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`;
 const features = (p) => `<div class="grid g3">${p.features.map(([k, t, d]) => `<div class="card feat"><div class="ic">${ic(k)}</div><h3>${esc(t)}</h3><p>${esc(d)}</p></div>`).join('')}</div>`;
 const getBtns = (p, up, big = true) => `<a class="btn p${big ? ' big' : ''}" href="${up}${SIGNUP}">Start free</a>${p.app ? `<a class="btn${big ? ' big' : ''}" href="${up}${p.app}/">${ic('phone')} Open ${esc(p.name)} online</a>` : ''}${p.download ? `<a class="btn${big ? ' big' : ''}" href="${RELEASES}/${p.download}">${ic('win')} Download for Windows</a>` : ''}`;
-const planCard = (p, up) => `<div class="card plan best" id="${p.id}"><div class="ph prod" style="flex-direction:row;align-items:center;gap:12px;margin-bottom:14px">${appIcon(p, up, 44)}<h3 style="margin:0">${esc(p.name)}</h3></div>
-  <div class="amt">${usd(p.price)}<small> / month</small></div><p class="fine" style="margin-top:8px">${p.per === 'terminal' ? `per terminal (till) · ${who(p).toLowerCase()}` : `per business · ${p.users} users included`}</p>
-  <ul>${[`Free for ${TRIAL}, no card needed`, ...(p.per === 'terminal' ? [] : [`${p.users} users included`]), ...p.features.slice(0, 6).map((f) => f[1])].map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
-  <a class="btn p" href="${up}${SIGNUP}">Start free</a></div>`;
-const soonCard = (p, up) => `<div class="card plan prod soon"><div class="ph">${appIcon(p, up, 44)}<div><h3>${esc(p.name)}</h3><span class="pill soon">Coming soon</span></div></div><p>${esc(p.blurb)}</p><p class="fine">Price to be announced.</p></div>`;
+const planCard = (p, up) => `<div class="card plan" id="${p.id}" style="${acc(p)}"><div class="phd">${appIcon(p, up, 44)}<div><h3>${esc(p.name)}</h3><span class="fine">${esc(p.kicker || '')}</span></div></div>
+  <div class="amt">${usd(p.price)}<small> / month</small></div><p class="fine">${p.per === 'terminal' ? `per terminal (till) · ${who(p).toLowerCase()}` : `per business · ${p.users} users included`}</p>
+  ${checks([`Free for ${TRIAL}, no card needed`, ...(p.per === 'terminal' ? [] : [`${p.users} users included`]), ...p.features.slice(0, 6).map((f) => f[1])])}
+  <a class="btn p" href="${up}${SIGNUP}">Start free</a><a class="more" href="${up}products/${p.id}.html">See everything in ${esc(p.name)} ${ic('arrow')}</a></div>`;
+const soonCard = (p, up) => `<div class="card plan soon"><div class="phd">${appIcon(p, up, 44)}<div><h3>${esc(p.name)}</h3><span class="pill soon">Coming soon</span></div></div><p>${esc(p.blurb)}</p><p class="fine">Price to be announced.</p></div>`;
+const plans = (up, list = available()) => `<div class="plans">${list.map((p) => planCard(p, up)).join('')}${list === available() ? soon().map((p) => soonCard(p, up)).join('') : ''}</div>`;
 const FAQ = [
   ['Do I need a card to try it?', `No. Every product is free for ${TRIAL}, no questions asked. You only pay if you decide to keep using it.`],
-  ['What does the price include?', 'Invoices: one business and the number of users shown. POS: each terminal (till), with as many cashiers as you like. Updates and support are included. Prices are in US dollars, per month.'],
-  ['Does it work offline?', 'Yes. The Windows program keeps your records on your PC and works without the internet. Turn on Online access to use the same records on your phone and in a browser.'],
-  ['Is it set up for Australia?', 'Yes: GST, ABN checks, BSB and PayID, and a BAS worksheet. It also works for New Zealand, Fiji and other countries.'],
+  ['What does the price include?', 'Invoices: one business and the number of users shown. POS: each terminal (till), with as many cashiers as you like. Updates and support are included. Prices are in US dollars a month, wherever you are.'],
+  ['Can I use Invoices and POS together?', 'Yes. Each is priced on its own, so you only pay for what you use, and both sign in with the same Riyeser account.'],
+  ['Does it work offline?', 'Yes. The Windows programs keep your records on your PC and keep working without the internet. Invoices can also show the same records on your phone and in a browser when you turn on Online access.'],
+  ['Which countries does it work in?', 'Anywhere. It’s set up for GST, VAT and sales tax, local currencies, addresses and bank details in Australia, New Zealand, the United Kingdom, Ireland, the United States, Canada, Singapore, South Africa, the United Arab Emirates, Fiji, Papua New Guinea and Samoa, and you can set your own tax rates for any other country.'],
   ['What about the other Riyeser programs?', 'We’re rebuilding Riyeser one product at a time: Invoices and POS are ready, and more will follow. If you already use Riyeser, you can still sign in to your account.'],
 ];
 const faqHtml = () => `<div class="faq">${FAQ.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}</div>`;
-const band = (up) => `<section class="band"><div class="wrap"><h2>Start free today</h2><p>${TRIAL} free. No card. Cancel any time.</p><div class="cta"><a class="btn p big" href="${up}${SIGNUP}">Start free</a><a class="btn big" style="color:#fff;background:transparent" href="mailto:${EMAIL}">Talk to us</a></div></div></section>`;
+const band = (up) => `<section class="band"><div class="wrap"><h2>Start free today</h2><p>${TRIAL} free. No card. Cancel any time.</p><div class="cta"><a class="btn p big" href="${up}${SIGNUP}">Start free</a><a class="btn big ghostw" href="mailto:${EMAIL}">Talk to us</a></div></div></section>`;
+const WHY = [
+  ['win', 'Works offline', 'The Windows programs keep working when the internet drops, and your records stay on your own PC.'],
+  ['gst', 'Your country’s tax', 'GST, VAT or sales tax, your currency and your tax number, on every invoice and receipt.'],
+  ['card', 'One simple price', `A flat monthly price in US dollars, ${TRIAL} free, no card to start and no lock-in.`],
+  ['users', 'Real people to help', `Questions or a problem? Email ${EMAIL} and a person who knows the product will answer.`],
+];
 
-// Home: the first available product leads; every product is in the grid.
-const LEAD = available()[0];
-page({ path: 'index.html', home: true, title: 'Riyeser: simple business software for invoices and more',
-  description: `${LEAD.name}: ${LEAD.tagline} ${priceSummary(LEAD)}, free for ${TRIAL}.`,
-  body: (up) => `<section class="hero"><div class="wrap"><span class="eyebrow">New · Riyeser ${esc(LEAD.name)} ${esc(LEAD.version || '')}</span>
-  <h1>Business software that gets you paid.</h1>
-  <p class="lead">Riyeser is simple software for small businesses in Australia, New Zealand and the Pacific. It starts with ${esc(LEAD.name)}: ${esc(LEAD.blurb.charAt(0).toLowerCase() + LEAD.blurb.slice(1))}</p>
-  <div class="cta">${getBtns(LEAD, up)}</div><p class="fine">${priceSummary(LEAD)} · free for ${TRIAL}, no card</p>
-  ${stage(LEAD, up)}</div></section>
-  <section class="sec"><div class="wrap"><div class="shead"><h2>Our products</h2><p>We’re rebuilding Riyeser one product at a time. ${available().map((p) => esc(p.name)).join(' and ')} ${available().length > 1 ? 'are' : 'is'} ready now; more are on the way.</p></div>${productGrid(up)}</div></section>
-  <section class="sec soft"><div class="wrap"><div class="shead"><h2>Everything ${esc(LEAD.name)} does</h2><p>${esc(LEAD.tagline)}</p></div>${features(LEAD)}
-  <p style="text-align:center;margin-top:36px"><a class="btn big" href="${up}products/${LEAD.id}.html">See ${esc(LEAD.name)} in detail ${ic('arrow')}</a></p></div></section>
-  <section class="sec"><div class="wrap"><div class="shead"><h2>Simple pricing</h2><p>One simple price per product. Free for ${TRIAL}.</p></div>
-  <div class="plans">${available().map((p) => planCard(p, up)).join('')}${soon().map((p) => soonCard(p, up)).join('')}</div></div></section>
+// Home: every available product gets the same spotlight, in its own colour.
+const [P1, P2] = available();
+page({ path: 'index.html', home: true, title: `Riyeser: ${available().map((p) => p.name).join(' and ')} for small businesses`,
+  description: `Simple software for small businesses around the world: ${available().map((p) => `${p.name} (${priceSummary(p)})`).join(' and ')}. Free for ${TRIAL}, no card.`,
+  body: (up) => `<section class="hero home"><div class="wrap split">
+  <div class="htxt"><span class="eyebrow">New: ${available().map((p) => esc(p.name)).join(' and ')}, rebuilt from the ground up</span>
+  <h1>Simple software to run your business.</h1>
+  <p class="lead">${available().map((p) => `<b>${esc(p.name)}</b>: ${esc(p.tagline.charAt(0).toLowerCase() + p.tagline.slice(1))}`).join(' ')} Use one, or both: each has its own simple price.</p>
+  <div class="cta left"><a class="btn p big" href="${up}${SIGNUP}">Start free for ${TRIAL}</a><a class="btn big" href="${up}pricing.html">See pricing</a></div>
+  <div class="chips">${available().map((p) => `<a class="chip" style="${acc(p)}" href="${up}products/${p.id}.html">${appIcon(p, up, 28)}<span><b>${esc(p.name)}</b><small>${usd(p.price)}${per(p)}</small></span>${ic('arrow')}</a>`).join('')}</div></div>
+  <div class="hvis">${P2 ? shotWin(P2, 0, up, 'back', false) : ''}${shotWin(P1, 0, up, 'front', false)}${phoneOf(P1, up)}</div></div></section>
+
+  <section class="sec"><div class="wrap"><div class="shead"><h2>Pick what your business needs</h2><p>Each product does one job well, with its own simple price. More are on the way.</p></div>
+  ${available().map((p, i) => `<article class="spot${i % 2 ? ' flip' : ''}" style="${acc(p)}"><div class="stxt">
+    <div class="phd">${appIcon(p, up, 48)}<div><span class="kick">${esc(p.kicker || '')}</span><h2>${esc(p.name)}</h2></div></div>
+    <p class="big">${esc(p.blurb)}</p>${checks(p.highlights || p.features.slice(0, 4).map((f) => f[1]))}
+    <div class="sfoot">${priceLine(p)}</div>
+    <div class="cta left"><a class="btn acc" href="${up}products/${p.id}.html">See ${esc(p.name)} ${ic('arrow')}</a><a class="btn" href="${up}${SIGNUP}">Start free</a></div></div>
+    <div class="svis">${shotWin(p, 0, up, 'main')}${p.shots[1] ? shotWin(p, 1, up, 'second') : ''}</div></article>`).join('')}
+  ${soon().map((p) => `<div class="card prod soon">${appIcon(p, up, 44)}<div><h3>${esc(p.name)} <span class="pill soon">Coming soon</span></h3><p>${esc(p.blurb)}</p></div></div>`).join('')}</div></section>
+
+  <section class="sec soft"><div class="wrap"><div class="shead"><h2>Why businesses choose Riyeser</h2></div>
+  <div class="grid g4">${WHY.map(([k, t, d]) => `<div class="feat plain"><div class="ic">${ic(k)}</div><h3>${esc(t)}</h3><p>${esc(d)}</p></div>`).join('')}</div></div></section>
+
+  <section class="sec"><div class="wrap"><div class="shead"><h2>Simple pricing</h2><p>One price per product, in US dollars. Free for ${TRIAL}, no card.</p></div>${plans(up)}</div></section>
+  <section class="sec soft"><div class="wrap"><div class="shead"><h2>Questions</h2></div>${faqHtml()}</div></section>
   ${band(up)}` });
 
-// A page per available product.
+// A page per available product, in its colour, with a section menu and the other products at the end.
 for (const p of available()) page({ path: `products/${p.id}.html`, active: p.id, title: `Riyeser ${p.name}: ${p.tagline.replace(/\.$/, '')}`,
   description: `${p.blurb} ${priceSummary(p)}, free for ${TRIAL}.`,
-  body: (up) => `<section class="hero"><div class="wrap"><span class="eyebrow">${appIcon(p, up, 22)} Riyeser ${esc(p.name)}</span>
+  body: (up) => `<div style="${acc(p)}"><section class="hero prodhero"><div class="wrap split">
+  <div class="htxt"><span class="eyebrow">${appIcon(p, up, 22)} Riyeser ${esc(p.name)} · ${esc(p.kicker || '')}</span>
   <h1>${esc(p.tagline)}</h1><p class="lead">${esc(p.blurb)}</p>
-  <div class="cta">${getBtns(p, up)}</div><p class="fine">${priceSummary(p)} · free for ${TRIAL}, no card</p>${stage(p, up)}</div></section>
-  <section class="sec"><div class="wrap">${p.shots.slice(1).map(([f, w, h, alt, head, text]) => `<div class="shot"><div class="txt"><h2>${esc(head)}</h2><p>${esc(text)}</p></div>
-    <div class="pic"><img src="${up}assets/${f}" width="${w}" height="${h}" alt="${esc(alt)}" loading="lazy"></div></div>`).join('')}</div></section>
-  <section class="sec soft"><div class="wrap"><div class="shead"><h2>What’s included</h2></div>${features(p)}</div></section>
-  <section class="sec"><div class="wrap"><div class="shead"><h2>Pricing</h2></div><div class="plans">${planCard(p, up)}</div></div></section>
-  <section class="sec soft"><div class="wrap"><div class="shead"><h2>Questions</h2></div>${faqHtml()}</div></section>${band(up)}` });
+  <div class="cta left">${getBtns(p, up)}</div><p class="fine">${priceSummary(p)} · free for ${TRIAL}, no card</p></div>
+  <div class="hvis one">${shotWin(p, 0, up, 'front', false)}${phoneOf(p, up)}</div></div></section>
+  <nav class="subnav" aria-label="${esc(p.name)}"><div class="wrap"><b>${appIcon(p, up, 22)} ${esc(p.name)}</b><a href="#tour">Tour</a><a href="#features">Features</a><a href="#pricing">Pricing</a><a href="#faq">Questions</a><a class="btn p sm" href="${up}${SIGNUP}">Start free</a></div></nav>
+  <section class="sec" id="tour"><div class="wrap">${p.shots.slice(1).map(([f, w, h, alt, head, text]) => `<div class="shot"><div class="txt"><h2>${esc(head)}</h2><p>${esc(text)}</p></div>
+    ${win(f, w, h, alt, up, 'pic')}</div>`).join('')}</div></section>
+  <section class="sec soft" id="features"><div class="wrap"><div class="shead"><h2>What’s included</h2><p>Everything below comes with ${esc(p.name)}, for one price.</p></div>${features(p)}</div></section>
+  <section class="sec" id="pricing"><div class="wrap"><div class="shead"><h2>Pricing</h2></div>${plans(up, [p])}
+  ${available().filter((x) => x !== p).map((x) => `<a class="also" style="${acc(x)}" href="${up}products/${x.id}.html">${appIcon(x, up, 40)}<span><small>Also from Riyeser</small><b>${esc(x.name)}</b> ${esc(x.tagline)}</span><span class="price">${usd(x.price)}<small>${per(x)}</small></span>${ic('arrow')}</a>`).join('')}</div></section>
+  <section class="sec soft" id="faq"><div class="wrap"><div class="shead"><h2>Questions</h2></div>${faqHtml()}</div></section>${band(up)}</div>` });
 
 page({ path: 'pricing.html', active: 'pricing', title: 'Pricing — Riyeser', description: `Riyeser pricing: ${available().map((p) => `${p.name} ${priceSummary(p)}`).join(', ')}. Free for ${TRIAL}, no card.`,
-  body: (up) => `<section class="hero" style="padding-bottom:72px"><div class="wrap"><h1>Simple pricing</h1><p class="lead">One simple price per product. Every product is free for ${TRIAL}, with no card needed.</p></div></section>
-  <section class="sec" style="padding-top:0;margin-top:-24px"><div class="wrap"><div class="plans">${available().map((p) => planCard(p, up)).join('')}${soon().map((p) => soonCard(p, up)).join('')}</div>
-  <p class="fine" style="text-align:center;margin-top:24px">Prices in US dollars a month: Invoices per business, POS per terminal. More products are on the way.</p></div></section>
+  body: (up) => `<section class="hero slim"><div class="wrap"><h1>Simple pricing</h1><p class="lead">One price per product, in US dollars, wherever you are. Every product is free for ${TRIAL}, with no card needed.</p></div></section>
+  <section class="sec" style="padding-top:0"><div class="wrap">${plans(up)}
+  <p class="fine" style="text-align:center;margin-top:24px">Prices in US dollars a month: Invoices per business, POS per terminal. Use one or both. More products are on the way.</p></div></section>
   <section class="sec soft"><div class="wrap"><div class="shead"><h2>Questions</h2></div>${faqHtml()}</div></section>${band(up)}` });
 
 page({ path: 'terms.html', title: 'Terms of use — Riyeser', description: 'The terms of use for Riyeser.',
